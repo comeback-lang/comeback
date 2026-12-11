@@ -31,18 +31,22 @@
 //	      for everything else, and is never a bare return
 //	CG09  nil only as the error operand of a return or in a comparison with an error
 //	CG10  no recover
-//	CG11  function literals only as call arguments or as the operand of defer
+//	CG11  a function literal is called, passed as an argument, or bound to a local
+//	      variable; a local function value is never returned or stored
 //	CG12  no init functions, no goto, no go:linkname, no assembly
 //	CG13  only the fmt print and format functions; formats are constants using only
 //	      %d %s %q %x %%, with operands of basic types
-//	CG14  range over a map only to collect its keys into a slice that the next statement
-//	      sorts; maps.Keys, maps.Values and maps.All only inside slices.Sorted
+//	CG14  range over a map either collects its keys into a slice that the next statement
+//	      sorts, or is a loop whose result cannot depend on the order (integer counting,
+//	      constant flags, writes under the loop key, constant returns); maps.Keys,
+//	      maps.Values and maps.All only inside slices.Sorted
 //
 // # What it cannot check
 //
-// Three Stage 0 rules are not mechanical and remain matters for code review: slice aliasing
-// beyond what CG05 and CG06 catch, an interface value whose dynamic value is also referenced
-// from elsewhere, and the interning of repeated strings.
+// Some Stage 0 rules are not mechanical and remain matters for code review: slice aliasing
+// beyond what CG05 and CG06 catch, a closure that the function it is passed to keeps, an
+// interface value whose dynamic value is also referenced from elsewhere, and the interning
+// of repeated strings.
 package main
 
 import (

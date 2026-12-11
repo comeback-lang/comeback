@@ -38,6 +38,7 @@ var commands = []command{
 	{"convert", "translate Go source to comeback"},
 	{"get", "add or update a dependency"},
 	{"mod", "maintain the module file"},
+	{"explain", "explain a diagnostic code"},
 	{"version", "print the cb version"},
 }
 

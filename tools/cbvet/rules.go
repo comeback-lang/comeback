@@ -5,6 +5,7 @@ import (
 	"go/constant"
 	"go/token"
 	"go/types"
+	"sort"
 	"strconv"
 	"strings"
 )
@@ -184,6 +185,9 @@ func (c *checker) visit(n ast.Node) {
 			if c.isSliceOfSlice(elt) {
 				c.report(elt.Pos(), "CG06", "slice expression stored in a composite literal")
 			}
+			if c.isLocalFuncVar(elt) {
+				c.report(elt.Pos(), "CG11", "function value stored in a composite literal")
+			}
 		}
 	case *ast.BranchStmt:
 		if n.Tok == token.GOTO {
@@ -360,6 +364,9 @@ func (c *checker) checkAssign(n *ast.AssignStmt) {
 				c.blessed[call] = true
 			}
 		}
+		if c.isLocalFuncVar(rhs) && !c.isLocalIdent(lhs) {
+			c.report(rhs.Pos(), "CG11", "function value stored outside a local variable")
+		}
 		if !c.isSliceOfSlice(rhs) {
 			continue
 		}
@@ -408,14 +415,348 @@ func (c *checker) checkRange(n *ast.RangeStmt) {
 	if _, isMap := t.Underlying().(*types.Map); !isMap {
 		return
 	}
-	keys := c.collectedKeys(n)
-	if keys == nil {
-		c.report(n.Pos(), "CG14", "range over a map: only `for k := range m { keys = append(keys, k) }` is allowed, then sort the keys")
+	if keys := c.collectedKeys(n); keys != nil {
+		if !c.sortedNext(n, keys) {
+			c.report(n.Pos(), "CG14", "keys collected from a map must be sorted by the next statement")
+		}
 		return
 	}
-	if !c.sortedNext(n, keys) {
-		c.report(n.Pos(), "CG14", "keys collected from a map must be sorted by the next statement")
+	if !c.orderIndependent(n) {
+		c.report(n.Pos(), "CG14", "range over a map: the result must not depend on the order; collect and sort the keys, or keep the loop to integer counting, constant flags, writes under the loop key and constant returns")
 	}
+}
+
+// A loop over a map is order independent when running its iterations in any order leaves
+// the same state behind. The check below accepts only loops built from statements for which
+// that is evident, and rejects everything else:
+//
+//   - integer accumulation: x += e, x++, counts[e]++ and the like (not floats or strings,
+//     whose sums depend on the order)
+//   - a write or delete under the loop key: dst[k] = e, delete(dst, k)
+//   - assigning one constant to a variable: found = true
+//   - if, continue, and declarations of variables local to one iteration
+//   - break, or a return of constants, provided the loop accumulates and writes nothing,
+//     every way out of it is the same (the same flags set, the same statement), and no flag
+//     is set anywhere else
+//
+// On top of that, no expression may call anything but a few pure functions, and none may
+// read a variable the loop writes, since its value would depend on how far the loop has got.
+type mapLoop struct {
+	c       *checker
+	key     types.Object          // the loop's key variable, nil if it has none
+	locals  map[types.Object]bool // variables that live for one iteration
+	written map[types.Object]bool // variables from outside that the loop writes
+	kinds   map[string]int        // how each written place is written
+	consts  map[string]string     // the constant assigned to each flag
+	reads   []ast.Expr            // every expression the loop evaluates
+	flagAt  map[ast.Stmt]string   // statements that set a flag, with what they set
+	exitAt  map[ast.Stmt]string   // break and return statements, with what they return
+	flags   int                   // how many statements set a flag
+	covered int                   // how many of them sit right before a way out
+	exit    string                // what every way out does
+	exits   bool
+}
+
+// The ways a loop may write a place. One place must be written in one way only.
+const (
+	writeConst = 1 << iota
+	writeFold
+	writeKeyed
+)
+
+func (c *checker) orderIndependent(n *ast.RangeStmt) bool {
+	l := &mapLoop{
+		c: c, locals: map[types.Object]bool{}, written: map[types.Object]bool{},
+		kinds: map[string]int{}, consts: map[string]string{},
+		flagAt: map[ast.Stmt]string{}, exitAt: map[ast.Stmt]string{},
+	}
+	for _, e := range []ast.Expr{n.Key, n.Value} {
+		if e == nil {
+			continue
+		}
+		id, ok := e.(*ast.Ident)
+		if !ok || n.Tok != token.DEFINE {
+			return false // the loop variables outlive the loop and keep its last entry
+		}
+		if obj := c.info.Defs[id]; obj != nil {
+			l.locals[obj] = true
+		}
+	}
+	if id, ok := n.Key.(*ast.Ident); ok {
+		l.key = c.info.Defs[id]
+	}
+	if !l.block(n.Body.List) {
+		return false
+	}
+	folds := false
+	for _, kind := range l.kinds {
+		if kind != writeConst && kind != writeFold && kind != writeKeyed {
+			return false // one place written in two ways
+		}
+		folds = folds || kind != writeConst
+	}
+	if l.exits && (folds || l.covered != l.flags) {
+		return false // leaving early would keep a partial result
+	}
+	for _, e := range l.reads {
+		if !l.pure(e) {
+			return false
+		}
+	}
+	return true
+}
+
+func (l *mapLoop) block(list []ast.Stmt) bool {
+	for _, s := range list {
+		if !l.stmt(s) {
+			return false
+		}
+	}
+	if len(list) == 0 {
+		return true
+	}
+	how, leaves := l.exitAt[list[len(list)-1]]
+	if !leaves {
+		return true
+	}
+	// A way out of the loop: the flags this block sets, then how it leaves.
+	var set []string
+	for _, s := range list {
+		if flag, ok := l.flagAt[s]; ok {
+			set = append(set, flag)
+			l.covered++
+		}
+	}
+	sort.Strings(set)
+	exit := strings.Join(set, "; ") + " | " + how
+	if l.exits && exit != l.exit {
+		return false // two ways out that leave different results
+	}
+	l.exits, l.exit = true, exit
+	return true
+}
+
+func (l *mapLoop) stmt(s ast.Stmt) bool {
+	switch s := s.(type) {
+	case *ast.BlockStmt:
+		return l.block(s.List)
+	case *ast.IfStmt:
+		if s.Init != nil && !l.stmt(s.Init) {
+			return false
+		}
+		l.reads = append(l.reads, s.Cond)
+		if !l.block(s.Body.List) {
+			return false
+		}
+		return s.Else == nil || l.stmt(s.Else)
+	case *ast.BranchStmt:
+		if s.Label != nil {
+			return false
+		}
+		if s.Tok == token.BREAK {
+			l.exitAt[s] = "break"
+		}
+		return s.Tok == token.BREAK || s.Tok == token.CONTINUE
+	case *ast.ReturnStmt:
+		sig := "return"
+		for _, r := range s.Results {
+			switch tv := l.c.info.Types[r]; {
+			case tv.Value != nil:
+				sig += " " + tv.Value.ExactString()
+			case l.c.isNil(r):
+				sig += " nil"
+			default:
+				return false
+			}
+		}
+		l.exitAt[s] = sig
+		return true
+	case *ast.DeclStmt:
+		gen, ok := s.Decl.(*ast.GenDecl)
+		if !ok || gen.Tok != token.VAR {
+			return ok
+		}
+		for _, spec := range gen.Specs {
+			vs := spec.(*ast.ValueSpec)
+			for _, name := range vs.Names {
+				if obj := l.c.info.Defs[name]; obj != nil {
+					l.locals[obj] = true
+				}
+			}
+			l.reads = append(l.reads, vs.Values...)
+		}
+		return true
+	case *ast.IncDecStmt:
+		return l.accumulate(s.X)
+	case *ast.AssignStmt:
+		return l.assign(s)
+	case *ast.ExprStmt:
+		call, ok := s.X.(*ast.CallExpr)
+		if !ok || !l.c.isBuiltin(call.Fun, "delete") || len(call.Args) != 2 || !l.isKey(call.Args[1]) {
+			return false
+		}
+		return l.write(call.Args[0], types.ExprString(call.Args[0]), writeKeyed)
+	}
+	return false
+}
+
+func (l *mapLoop) assign(s *ast.AssignStmt) bool {
+	switch s.Tok {
+	case token.DEFINE:
+		for _, lhs := range s.Lhs {
+			id, ok := lhs.(*ast.Ident)
+			if !ok {
+				return false
+			}
+			if obj := l.c.info.Defs[id]; obj != nil {
+				l.locals[obj] = true
+			} else if id.Name != "_" && !l.locals[l.c.info.Uses[id]] {
+				return false // := that reuses a variable from outside the loop
+			}
+		}
+		l.reads = append(l.reads, s.Rhs...)
+		return true
+	case token.ASSIGN:
+		if len(s.Lhs) != 1 || len(s.Rhs) != 1 {
+			return false
+		}
+		lhs, rhs := ast.Unparen(s.Lhs[0]), s.Rhs[0]
+		l.reads = append(l.reads, rhs)
+		if l.isLocal(lhs) {
+			return true
+		}
+		if ix, ok := lhs.(*ast.IndexExpr); ok {
+			if !isMap(l.c.info.TypeOf(ix.X)) || !l.isKey(ix.Index) {
+				return false
+			}
+			return l.write(ix.X, types.ExprString(ix.X), writeKeyed)
+		}
+		tv := l.c.info.Types[rhs]
+		if tv.Value == nil {
+			return false
+		}
+		name := types.ExprString(lhs)
+		if old, seen := l.consts[name]; seen && old != tv.Value.ExactString() {
+			return false
+		}
+		l.consts[name] = tv.Value.ExactString()
+		l.flagAt[s] = name + " = " + tv.Value.ExactString()
+		l.flags++
+		return l.write(lhs, name, writeConst)
+	case token.ADD_ASSIGN, token.SUB_ASSIGN, token.MUL_ASSIGN, token.AND_ASSIGN, token.OR_ASSIGN, token.XOR_ASSIGN:
+		if len(s.Lhs) != 1 || len(s.Rhs) != 1 {
+			return false
+		}
+		l.reads = append(l.reads, s.Rhs[0])
+		return l.accumulate(s.Lhs[0])
+	}
+	return false
+}
+
+// accumulate handles x++ and x += e, which commute only for integers.
+func (l *mapLoop) accumulate(x ast.Expr) bool {
+	x = ast.Unparen(x)
+	basic, ok := l.c.info.TypeOf(x).Underlying().(*types.Basic)
+	if !ok || basic.Info()&types.IsInteger == 0 {
+		return false
+	}
+	if l.isLocal(x) {
+		return true
+	}
+	if ix, ok := x.(*ast.IndexExpr); ok {
+		if !isMap(l.c.info.TypeOf(ix.X)) {
+			return false
+		}
+		l.reads = append(l.reads, ix.Index)
+		return l.write(ix.X, types.ExprString(ix.X), writeFold)
+	}
+	return l.write(x, types.ExprString(x), writeFold)
+}
+
+// write records that the loop writes a place: a variable, or a chain of fields from one.
+func (l *mapLoop) write(place ast.Expr, name string, kind int) bool {
+	for {
+		switch e := ast.Unparen(place).(type) {
+		case *ast.SelectorExpr:
+			if id, ok := e.X.(*ast.Ident); ok {
+				if _, isPkg := l.c.info.Uses[id].(*types.PkgName); isPkg {
+					place = e.Sel
+					continue
+				}
+			}
+			place = e.X
+			continue
+		case *ast.StarExpr:
+			place = e.X
+			continue
+		case *ast.Ident:
+			obj := l.c.info.Uses[e]
+			if obj == nil {
+				return false
+			}
+			l.written[obj] = true
+			l.kinds[name] |= kind
+			return true
+		}
+		return false
+	}
+}
+
+func (l *mapLoop) isLocal(expr ast.Expr) bool {
+	id, ok := ast.Unparen(expr).(*ast.Ident)
+	return ok && (id.Name == "_" || l.locals[l.c.info.Uses[id]])
+}
+
+func (l *mapLoop) isKey(expr ast.Expr) bool {
+	id, ok := ast.Unparen(expr).(*ast.Ident)
+	return ok && l.key != nil && l.c.info.Uses[id] == l.key
+}
+
+func isMap(t types.Type) bool {
+	if t == nil {
+		return false
+	}
+	_, ok := t.Underlying().(*types.Map)
+	return ok
+}
+
+// pure reports whether evaluating an expression has no effect and does not see how far the
+// loop has got.
+func (l *mapLoop) pure(expr ast.Expr) bool {
+	ok := true
+	ast.Inspect(expr, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.FuncLit:
+			ok = false
+		case *ast.UnaryExpr:
+			if n.Op == token.ARROW || n.Op == token.AND {
+				ok = false
+			}
+		case *ast.CallExpr:
+			if !l.pureCall(n) {
+				ok = false
+			}
+		case *ast.Ident:
+			if obj := l.c.info.Uses[n]; obj != nil && l.written[obj] {
+				ok = false
+			}
+		}
+		return ok
+	})
+	return ok
+}
+
+func (l *mapLoop) pureCall(call *ast.CallExpr) bool {
+	if tv, found := l.c.info.Types[call.Fun]; found && tv.IsType() {
+		return true // a conversion
+	}
+	for _, name := range []string{"len", "cap", "min", "max"} {
+		if l.c.isBuiltin(call.Fun, name) {
+			return true
+		}
+	}
+	pkg, _ := l.c.callee(call)
+	return pkg == "strings" || pkg == "unicode" || pkg == "unicode/utf8" || pkg == "math"
 }
 
 // collectedKeys returns the slice a range over a map appends each key to, when the loop does
@@ -653,6 +994,9 @@ func (c *checker) checkReturn(n *ast.ReturnStmt) {
 		if c.isSliceOfSlice(r) {
 			c.report(r.Pos(), "CG06", "slice expression returned: return an owned slice or a pair of indices")
 		}
+		if c.isLocalFuncVar(r) {
+			c.report(r.Pos(), "CG11", "local function value returned: a closure must not outlive the function that made it")
+		}
 	}
 	sig := c.enclosingSignature()
 	if sig == nil || sig.Results().Len() < 2 {
@@ -750,18 +1094,48 @@ func (c *checker) nilAllowed(id *ast.Ident) bool {
 // ---- CG11
 
 func (c *checker) checkFuncLit(lit *ast.FuncLit) {
-	call, ok := c.ancestor(0).(*ast.CallExpr)
-	if ok {
-		for _, arg := range call.Args {
+	switch parent := c.ancestor(0).(type) {
+	case *ast.CallExpr:
+		// Called on the spot (which covers defer), or passed as an argument.
+		if ast.Unparen(parent.Fun) == ast.Expr(lit) {
+			return
+		}
+		for _, arg := range parent.Args {
 			if ast.Unparen(arg) == ast.Expr(lit) {
 				return
 			}
 		}
-		if _, deferred := c.ancestor(1).(*ast.DeferStmt); deferred && ast.Unparen(call.Fun) == ast.Expr(lit) {
+	case *ast.AssignStmt:
+		// Bound to a local variable.
+		if len(parent.Lhs) == len(parent.Rhs) {
+			for i, rhs := range parent.Rhs {
+				if ast.Unparen(rhs) == ast.Expr(lit) && c.isLocalIdent(parent.Lhs[i]) {
+					return
+				}
+			}
+		}
+	case *ast.ValueSpec:
+		// Declared with var inside a function.
+		if c.enclosingSignature() != nil {
 			return
 		}
 	}
-	c.report(lit.Pos(), "CG11", "function literal must be a call argument or the operand of defer")
+	c.report(lit.Pos(), "CG11", "function literal must be called, passed as an argument, or bound to a local variable")
+}
+
+// isLocalFuncVar reports whether an expression names a local variable that holds a function.
+// Such a variable may hold a closure, which must not outlive the function that made it.
+func (c *checker) isLocalFuncVar(expr ast.Expr) bool {
+	id, ok := ast.Unparen(expr).(*ast.Ident)
+	if !ok {
+		return false
+	}
+	v, ok := c.info.Uses[id].(*types.Var)
+	if !ok || v.Kind() != types.LocalVar {
+		return false
+	}
+	_, isFunc := v.Type().Underlying().(*types.Signature)
+	return isFunc
 }
 
 // ---- CG12
