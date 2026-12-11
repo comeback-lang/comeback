@@ -6,10 +6,13 @@
 //	tests/run/<name>.out    its exact standard output
 //	tests/run/<name>.exit   its exit code (optional, default 0)
 //
-// A fail case is a program the compiler must reject with exactly the expected diagnostics:
+// A fail case is a program the compiler must reject with exactly the expected messages:
 //
 //	tests/fail/<name>.cb    the program
-//	tests/fail/<name>.err   one diagnostic a line, as `line:col: CODE: message`
+//	tests/fail/<name>.err   the compiler's standard error, to the byte
+//
+// The whole rendered message is the expectation, not only its code and position: what the
+// compiler tells the programmer is part of the language's behavior and is tested like it.
 //
 // The file formats are language neutral on purpose: this harness is Go test code and will be
 // rewritten in comeback when the compiler hosts itself.
@@ -19,7 +22,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -98,8 +100,8 @@ func CheckRun(c Case, run Runner, update bool) []string {
 	if res.Stdout != string(wantOut) {
 		problems = append(problems, fmt.Sprintf("standard output:\n got: %q\nwant: %q", res.Stdout, wantOut))
 	}
-	if len(problems) > 0 && res.Stderr != "" {
-		problems = append(problems, "standard error:\n"+res.Stderr)
+	if res.Stderr != "" {
+		problems = append(problems, "standard error is not empty:\n"+indent(res.Stderr))
 	}
 	return problems
 }
@@ -120,27 +122,26 @@ func writeRunExpectations(outPath, exitPath string, res Result) []string {
 	return nil
 }
 
-// CheckFail compiles a fail case into binPath and returns every way in which the compiler's
-// diagnostics missed the expected ones. The compile must exit 1 and must not leave a binary.
+// CheckFail compiles a fail case into binPath and returns every way in which the compiler
+// missed the expectation. The compile must exit 1, print exactly the expected messages on
+// standard error, print nothing on standard output, and must not leave a binary.
 func CheckFail(c Case, run Runner, binPath string, update bool) []string {
 	res, err := run([]string{"build", "-o", binPath, c.Source})
 	if err != nil {
 		return []string{"running cb: " + err.Error()}
 	}
-	got := ParseDiagnostics(res.Stderr)
 	errPath := c.sibling(".err")
 	if update {
-		if err := os.WriteFile(errPath, []byte(strings.Join(got, "\n")+"\n"), 0o644); err != nil {
+		if err := os.WriteFile(errPath, []byte(res.Stderr), 0o644); err != nil {
 			return []string{err.Error()}
 		}
 		return nil
 	}
 
-	data, err := os.ReadFile(errPath)
+	want, err := os.ReadFile(errPath)
 	if err != nil {
 		return []string{"missing expectation: " + err.Error()}
 	}
-	want := nonEmptyLines(string(data))
 	var problems []string
 	if res.Exit != 1 {
 		problems = append(problems, fmt.Sprintf("exit code %d, want 1", res.Exit))
@@ -148,46 +149,18 @@ func CheckFail(c Case, run Runner, binPath string, update bool) []string {
 	if _, err := os.Stat(binPath); err == nil {
 		problems = append(problems, "the compiler produced a binary for a program it rejected")
 	}
-	if strings.Join(got, "\n") != strings.Join(want, "\n") {
-		problems = append(problems, fmt.Sprintf("diagnostics:\n got:\n%s\nwant:\n%s",
-			indent(got), indent(want)))
+	if res.Stdout != "" {
+		problems = append(problems, "the compiler wrote to standard output:\n"+res.Stdout)
+	}
+	if res.Stderr != string(want) {
+		problems = append(problems, "standard error:\n got:\n"+indent(res.Stderr)+"\nwant:\n"+indent(string(want)))
 	}
 	return problems
 }
 
-var diagnosticLine = regexp.MustCompile(`^.*?:(\d+):(\d+): error\[([A-Z]\d{4})\]: (.*)$`)
-
-// ParseDiagnostics turns the compiler's standard error into the form the .err files use.
-// A rendered diagnostic `path:line:col: error[CODE]: message` becomes `line:col: CODE:
-// message`. Any other non empty line is kept, marked with `?:`, so that stray output makes
-// a fail case fail instead of going unnoticed.
-func ParseDiagnostics(stderr string) []string {
-	var out []string
-	for _, line := range nonEmptyLines(stderr) {
-		m := diagnosticLine.FindStringSubmatch(line)
-		if m == nil {
-			out = append(out, "?: "+line)
-			continue
-		}
-		out = append(out, m[1]+":"+m[2]+": "+m[3]+": "+m[4])
+func indent(text string) string {
+	if strings.TrimSpace(text) == "" {
+		return "    (nothing)"
 	}
-	return out
-}
-
-func nonEmptyLines(text string) []string {
-	var lines []string
-	for _, line := range strings.Split(text, "\n") {
-		line = strings.TrimRight(line, "\r")
-		if strings.TrimSpace(line) != "" {
-			lines = append(lines, line)
-		}
-	}
-	return lines
-}
-
-func indent(lines []string) string {
-	if len(lines) == 0 {
-		return "    (none)"
-	}
-	return "    " + strings.Join(lines, "\n    ")
+	return "    " + strings.ReplaceAll(strings.TrimRight(text, "\n"), "\n", "\n    ")
 }

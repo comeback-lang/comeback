@@ -1,0 +1,31 @@
+error[E0201]: undefined name `prinln`
+  at fail/several_errors.cb:4:2
+  |
+4 |     prinln("a")
+  |     ^^^^^^ nothing with this name is declared
+  |
+help: a builtin with a similar name exists
+  |
+4 |     println("a")
+  |         +
+
+error[E0205]: this string is not used
+  at fail/several_errors.cb:5:2
+  |
+5 |     "b"
+  |     ^^^ a value by itself does nothing
+  |
+help: to print it, pass it to `println`
+  |
+5 |     println("b")
+  |     ++++++++   +
+
+error[E0201]: undefined name `show`
+  at fail/several_errors.cb:6:2
+  |
+6 |     show("c")
+  |     ^^^^ nothing with this name is declared
+  |
+help: check the spelling, or declare a function with this name
+
+cb: found 3 errors; run `cb explain E0201` to read more about the first

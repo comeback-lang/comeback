@@ -1,0 +1,19 @@
+package main
+
+func main() {
+	größe()
+	日本()
+	_under_score1()
+}
+
+func größe() {
+	println("größe")
+}
+
+func 日本() {
+	println("日本")
+}
+
+func _under_score1() {
+	println("_under_score1")
+}

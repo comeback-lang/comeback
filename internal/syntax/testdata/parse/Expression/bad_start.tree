@@ -1,0 +1,10 @@
+File package=main
+  FuncDecl main
+    Block
+      Bad
+
+error[E0101]: expected an expression, found `,`
+  at Expression/bad_start.cb:4:10
+  |
+4 |     println(,)
+  |             ^ this cannot start an expression

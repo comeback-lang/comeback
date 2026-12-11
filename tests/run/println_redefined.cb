@@ -1,0 +1,9 @@
+package main
+
+// A function of the program may take the name of a builtin.
+func println() {
+}
+
+func main() {
+	println()
+}

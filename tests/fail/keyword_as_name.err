@@ -1,0 +1,9 @@
+error[E0101]: `type` is a keyword and cannot be the name of a function
+  at fail/keyword_as_name.cb:3:6
+  |
+3 | func type() {
+  |      ^^^^ expected the name of the function here
+  |
+help: keywords are reserved words of the language; choose another name
+
+cb: found 1 error; run `cb explain E0101` to read more about it

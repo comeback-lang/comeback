@@ -1,0 +1,6 @@
+package main
+
+extern func puts(s unsafe.Pointer) c.int
+
+func main() {
+}

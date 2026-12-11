@@ -1,0 +1,13 @@
+error[E0202]: package `hello` is not a program
+  at fail/not_main_package.cb:1:9
+  |
+1 | package hello
+  |         ^^^^^ a program is `package main`
+  |
+note: cb builds and runs programs; a program is a package named `main` with a function `main`, where execution starts
+help: name the package
+  |
+1 | package main
+  |         ++++
+
+cb: found 1 error; run `cb explain E0202` to read more about it

@@ -1,0 +1,9 @@
+File package=main
+  FuncDecl main
+    Block
+      ExprStmt
+        Call
+          Ident println
+          String "a"
+          String "b"
+          String "c"

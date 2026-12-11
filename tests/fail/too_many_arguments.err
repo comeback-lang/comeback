@@ -1,0 +1,15 @@
+error[E0206]: `greet` takes no arguments, but 2 were given
+  at fail/too_many_arguments.cb:8:8
+  |
+3 | func greet() {
+  |      ~~~~~ `greet` is declared here without parameters
+ ...
+8 |     greet("World", "again")
+  |           ^^^^^^^^^^^^^^^^ unexpected arguments
+  |
+help: call it without arguments
+  |
+8 |     greet("World", "again")
+  |           ----------------
+
+cb: found 1 error; run `cb explain E0206` to read more about it

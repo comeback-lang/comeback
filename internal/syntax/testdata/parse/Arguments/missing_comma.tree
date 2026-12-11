@@ -1,0 +1,16 @@
+File package=main
+  FuncDecl main
+    Block
+      Bad
+
+error[E0101]: expected `,` or `)`, found string literal
+  at Arguments/missing_comma.cb:4:14
+  |
+4 |     println("a" "b")
+  |            ~ the argument list starts here
+  |                 ^^^ the argument list is still open here
+  |
+help: separate the arguments with a comma
+  |
+4 |     println("a", "b")
+  |                +

@@ -1,0 +1,6 @@
+package main
+
+func (p point) show() {
+}
+
+func main() {}

@@ -1,0 +1,236 @@
+// Package build drives a compilation from a source file to an executable: the front
+// end, the LLVM IR file, and clang.
+package build
+
+import (
+	"path/filepath"
+	"strconv"
+	"strings"
+
+	"github.com/comeback-lang/comeback/internal/check"
+	"github.com/comeback-lang/comeback/internal/codegen"
+	"github.com/comeback-lang/comeback/internal/diag"
+	"github.com/comeback-lang/comeback/internal/host"
+	"github.com/comeback-lang/comeback/internal/source"
+	"github.com/comeback-lang/comeback/internal/syntax"
+	"github.com/comeback-lang/comeback/internal/toolchain"
+)
+
+// Extension is the extension of a comeback source file.
+const Extension = ".cb"
+
+// Options says what to build and how to report.
+type Options struct {
+	Source   string // the source file
+	Output   string // the executable to write; empty means the default, see DefaultOutput
+	EmitLL   bool   // keep the generated LLVM IR beside the executable
+	Manifest string // if set, do not run clang: write its command line to this file
+	JSON     bool   // report diagnostics as JSON, one object a line
+	Color    bool   // color the text form of diagnostics
+}
+
+// Front runs the front end on one file and returns its LLVM IR. Each pass runs only
+// when the passes before it found nothing, so no message is ever about a mistake that
+// was already reported.
+func Front(file source.File) (string, []diag.Diagnostic) {
+	toks, diags := syntax.Lex(file)
+	tree, parseDiags := syntax.Parse(file, toks)
+	diags = append(diags, parseDiags...)
+	if len(diags) > 0 {
+		diag.Sort(diags)
+		return "", diags
+	}
+	info, checkDiags := check.Check(tree)
+	if len(checkDiags) > 0 {
+		return "", checkDiags
+	}
+	return codegen.Emit(tree, info), diags
+}
+
+// Report returns diagnostics in the form the options ask for. The text form ends with
+// a line that counts the errors and names the command that explains them.
+func Report(file source.File, diags []diag.Diagnostic, opts Options) string {
+	if len(diags) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	for i, d := range diags {
+		switch {
+		case opts.JSON:
+			b.WriteString(diag.JSON(file, d) + "\n")
+		case opts.Color:
+			b.WriteString(diag.RenderColor(file, d) + "\n")
+		default:
+			b.WriteString(diag.Render(file, d) + "\n")
+		}
+		if i == len(diags)-1 && !opts.JSON {
+			if len(diags) == 1 {
+				b.WriteString("cb: found 1 error; run `cb explain " + diags[0].Code + "` to read more about it\n")
+			} else {
+				b.WriteString("cb: found " + strconv.Itoa(len(diags)) + " errors; run `cb explain " + diags[0].Code + "` to read more about the first\n")
+			}
+		}
+	}
+	return b.String()
+}
+
+// DefaultOutput returns where the executable of a source file goes when no output is
+// named: the current directory, under the name of the source file without its extension.
+func DefaultOutput(sourcePath string) string {
+	name := strings.TrimSuffix(filepath.Base(sourcePath), Extension)
+	if name == "" || name == "." || name == string(filepath.Separator) {
+		return "program"
+	}
+	return name
+}
+
+func fileError(message string, err error) []diag.Diagnostic {
+	return []diag.Diagnostic{{
+		Code:      diag.FileError,
+		Message:   message,
+		Unlocated: true,
+		Notes:     []string{"the operating system reported: " + err.Error()},
+	}}
+}
+
+// Build compiles a program. It returns the text for standard error and whether the
+// build succeeded.
+func Build(opts Options) (string, bool) {
+	text, err := host.ReadFile(opts.Source)
+	if err != nil {
+		return Report(source.New(opts.Source, ""), fileError("cannot read `"+opts.Source+"`", err), opts), false
+	}
+	file := source.New(opts.Source, text)
+	ir, diags := Front(file)
+	if len(diags) > 0 {
+		return Report(file, diags, opts), false
+	}
+
+	output := opts.Output
+	if output == "" {
+		output = DefaultOutput(opts.Source)
+	}
+	if host.IsDirectory(output) {
+		// Caught here because the linker's own message about it reads like a defect in cb.
+		return Report(file, []diag.Diagnostic{{
+			Code:      diag.FileError,
+			Message:   "cannot write the executable `" + output + "`",
+			Unlocated: true,
+			Notes:     []string{"a directory with that name is in the way"},
+			Help:      []string{"name another output with the flag -o"},
+		}}, opts), false
+	}
+	if opts.EmitLL || opts.Manifest != "" {
+		diags = link(opts, ir, output+".ll", output, true)
+		return Report(file, diags, opts), len(diags) == 0
+	}
+	dir, err := host.MakeTempDir("cb-build-")
+	if err != nil {
+		return Report(file, fileError("cannot create a directory for temporary files", err), opts), false
+	}
+	diags = link(opts, ir, filepath.Join(dir, DefaultOutput(opts.Source)+".ll"), output, false)
+	if err := host.RemoveAll(dir); err != nil && len(diags) == 0 {
+		diags = fileError("cannot remove the temporary directory `"+dir+"`", err)
+	}
+	return Report(file, diags, opts), len(diags) == 0
+}
+
+// link writes the LLVM IR and has clang turn it into the executable.
+func link(opts Options, ir string, llPath string, output string, kept bool) []diag.Diagnostic {
+	if err := host.WriteFile(llPath, ir); err != nil {
+		return fileError("cannot write `"+llPath+"`", err)
+	}
+	args := []string{"-Wno-override-module", "-o", output, llPath}
+	if opts.Manifest != "" {
+		name, _ := toolchain.ClangName()
+		if err := host.WriteFile(opts.Manifest, CommandLine(name, args)+"\n"); err != nil {
+			return fileError("cannot write `"+opts.Manifest+"`", err)
+		}
+		return []diag.Diagnostic{}
+	}
+	clang, diags := toolchain.FindClang()
+	if len(diags) > 0 {
+		return diags
+	}
+	out, err := host.Run(clang.Path, args)
+	if err == nil && out.Code == 0 {
+		return diags
+	}
+	d := diag.Diagnostic{
+		Code:      diag.ClangFailed,
+		Message:   "clang could not build the program",
+		Unlocated: true,
+		Notes:     []string{"the command was: " + CommandLine(clang.Path, args)},
+	}
+	if err != nil {
+		d.Notes = append(d.Notes, "it could not be started: "+err.Error())
+	}
+	const most = 12
+	lines := strings.Split(strings.TrimSpace(out.Stderr), "\n")
+	for i, line := range lines {
+		if i == most {
+			d.Notes = append(d.Notes, "clang said "+strconv.Itoa(len(lines)-most)+" more lines, left out here")
+			break
+		}
+		if strings.TrimSpace(line) != "" {
+			d.Notes = append(d.Notes, "clang said: "+strings.TrimRight(line, " \t\r"))
+		}
+	}
+	d.Notes = append(d.Notes, "cb found nothing wrong with the program, so the cause is a defect in cb, or the installation of clang or of the system linker")
+	if !kept {
+		d.Help = append(d.Help, "build again with --emit-ll to keep the LLVM IR that clang was given")
+	}
+	d.Help = append(d.Help, "if clang builds C programs on this machine, please report this as a defect in cb, with the program")
+	return []diag.Diagnostic{d}
+}
+
+// CommandLine returns a command as one line of text, with the arguments that need it
+// in double quotes.
+func CommandLine(program string, args []string) string {
+	parts := []string{program}
+	parts = append(parts, args...)
+	for i, part := range parts {
+		plain := part != ""
+		for _, r := range part {
+			if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("_-./=+:,@%", r)) {
+				plain = false
+			}
+		}
+		if !plain {
+			parts[i] = strconv.Quote(part)
+		}
+	}
+	return strings.Join(parts, " ")
+}
+
+// Run compiles a program into a temporary directory and runs it with the given
+// arguments and the standard streams of this process. It returns the exit code for cb
+// and the text for standard error. The program's own exit code is passed on.
+func Run(opts Options, args []string) (int, string) {
+	dir, err := host.MakeTempDir("cb-run-")
+	if err != nil {
+		diags := fileError("cannot create a directory for temporary files", err)
+		return 1, Report(source.New(opts.Source, ""), diags, opts)
+	}
+	opts.Output = filepath.Join(dir, DefaultOutput(opts.Source))
+	opts.EmitLL = true // the LLVM IR goes into the same directory and is removed with it
+	opts.Manifest = ""
+	stderr, ok := Build(opts)
+	if !ok {
+		if err := host.RemoveAll(dir); err != nil {
+			stderr += "cb run: cannot remove the temporary directory " + dir + ": " + err.Error() + "\n"
+		}
+		return 1, stderr
+	}
+	out, err := host.RunInherit(opts.Output, args)
+	if rmErr := host.RemoveAll(dir); rmErr != nil {
+		stderr += "cb run: cannot remove the temporary directory " + dir + ": " + rmErr.Error() + "\n"
+	}
+	switch {
+	case err != nil:
+		return 1, stderr + "cb run: the program was built but could not be started: " + err.Error() + "\n"
+	case out.Code < 0:
+		return 1, stderr + "cb run: the program was stopped before it finished: " + out.Cause + "\n"
+	}
+	return out.Code, stderr
+}

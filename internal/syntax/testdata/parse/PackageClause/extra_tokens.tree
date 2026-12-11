@@ -1,0 +1,9 @@
+File package=main
+  FuncDecl main
+    Block
+
+error[E0101]: expected the end of the line, found identifier `extra`
+  at PackageClause/extra_tokens.cb:1:14
+  |
+1 | package main extra
+  |              ^^^^^ the package clause ends after the package name

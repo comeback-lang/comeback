@@ -1,0 +1,9 @@
+error[E0001]: unexpected character `#`
+  at fail/unexpected_character.cb:4:16
+  |
+4 |     println("hi") # print a greeting
+  |                   ^ no part of the language starts with this character
+  |
+help: a comment starts with `//`
+
+cb: found 1 error; run `cb explain E0001` to read more about it

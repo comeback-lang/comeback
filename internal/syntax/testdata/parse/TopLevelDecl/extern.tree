@@ -1,0 +1,19 @@
+File package=main
+  FuncDecl main
+    Block
+
+error[E0199]: `extern` declarations are not supported yet
+  at TopLevelDecl/extern.cb:3:1
+  |
+3 | extern func free(p sink unsafe.Pointer)
+  | ^^^^^^ not supported by this version of cb
+  |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+
+error[E0199]: `extern` declarations are not supported yet
+  at TopLevelDecl/extern.cb:5:1
+  |
+5 | extern blocking func read(fd c.int, buf unsafe.Pointer, n c.size_t) c.ssize_t
+  | ^^^^^^ not supported by this version of cb
+  |
+note: this is part of the comeback language, but this version of cb does not compile it yet

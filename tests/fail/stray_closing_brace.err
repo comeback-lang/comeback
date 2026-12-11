@@ -1,0 +1,9 @@
+error[E0101]: unexpected `}`
+  at fail/stray_closing_brace.cb:6:1
+  |
+6 | }
+  | ^ this `}` does not close anything
+  |
+help: remove it, or add the opening bracket it was meant to close
+
+cb: found 1 error; run `cb explain E0101` to read more about it

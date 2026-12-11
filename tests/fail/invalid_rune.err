@@ -1,0 +1,12 @@
+error[E0004]: character literal holds 5 characters
+  at fail/invalid_rune.cb:4:10
+  |
+4 |     println('Hello')
+  |             ^^^^^^^ a character literal holds exactly one character
+  |
+help: text of more than one character is a string; use double quotes
+  |
+4 |     println("Hello")
+  |             +++++++
+
+cb: found 1 error; run `cb explain E0004` to read more about it

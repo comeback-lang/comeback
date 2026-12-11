@@ -1,0 +1,13 @@
+package main
+
+func greet() {
+	println("hi")
+}
+
+func main() {
+	greet()
+}
+
+func greet() {
+	println("hello")
+}

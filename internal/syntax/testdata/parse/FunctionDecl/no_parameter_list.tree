@@ -1,0 +1,7 @@
+File package=main
+
+error[E0101]: expected `(`, found `{`
+  at FunctionDecl/no_parameter_list.cb:3:11
+  |
+3 | func main {
+  |           ^ a function name is followed by its parameter list

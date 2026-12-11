@@ -1,0 +1,12 @@
+File package=main
+  FuncDecl main
+    Block
+      Bad
+
+error[E0199]: composite literals are not supported yet
+  at Operand/composite.cb:4:10
+  |
+4 |     println([]string{"a"})
+  |             ^ not supported by this version of cb
+  |
+note: this is part of the comeback language, but this version of cb does not compile it yet

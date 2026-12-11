@@ -1,0 +1,9 @@
+error[E0003]: raw string literal is not closed
+  at fail/unterminated_raw_string.cb:4:10
+  |
+4 |     println(`Hello,
+  |             ^ the raw string starts here and runs to the end of the file
+  |
+help: add the closing backquote after the last character of the text
+
+cb: found 1 error; run `cb explain E0003` to read more about it

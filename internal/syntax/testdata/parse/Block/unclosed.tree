@@ -1,0 +1,15 @@
+File package=main
+  FuncDecl main
+    Block
+      ExprStmt
+        Call
+          Ident println
+          String "hi"
+
+error[E0101]: expected `}`, found end of file
+  at Block/unclosed.cb:3:13
+  |
+3 | func main() {
+  |             ^ this `{` has no matching `}`
+  |
+help: add `}` where the block ends

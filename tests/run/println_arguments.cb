@@ -1,0 +1,10 @@
+package main
+
+func main() {
+	println()
+	println("one")
+	println("one", "two", "three")
+	println("")
+	println("", "")
+	println("ends with a space ")
+}

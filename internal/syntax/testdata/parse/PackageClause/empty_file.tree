@@ -1,0 +1,10 @@
+File
+
+error[E0102]: missing package clause
+  at PackageClause/empty_file.cb:1:1
+  |
+1 |
+  | ^ expected `package` before this
+  |
+note: every source file begins by naming its package
+help: for a program, make `package main` the first line of the file

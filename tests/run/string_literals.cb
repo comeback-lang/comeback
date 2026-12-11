@@ -1,0 +1,12 @@
+package main
+
+func main() {
+	println("tab:\there", "quote: \"", "backslash: \\")
+	println("octal \101, hex \x42, unicode \u00e9 \U0001F600")
+	println("percent %d %s is plain text")
+	println(`a raw string keeps \n and "quotes" as they are`)
+	println(`a raw string
+	may span lines`)
+	println("größe, 日本語, ελληνικά")
+	println("two\nlines")
+}

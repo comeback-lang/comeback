@@ -1,0 +1,12 @@
+File package=main
+  FuncDecl main
+    Block
+      Bad
+
+error[E0199]: function literals are not supported yet
+  at Operand/function_literal.cb:4:2
+  |
+4 |     func() {
+  |     ^^^^ not supported by this version of cb
+  |
+note: this is part of the comeback language, but this version of cb does not compile it yet

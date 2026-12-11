@@ -1,0 +1,9 @@
+File package=main
+
+error[E0199]: type parameters are not supported yet
+  at FunctionDecl/type_parameters.cb:3:11
+  |
+3 | func first[T any]() {
+  |           ^^^^^^^ not supported by this version of cb
+  |
+note: this is part of the comeback language, but this version of cb does not compile it yet

@@ -1,0 +1,13 @@
+error[E0001]: string literal between typographic quotes
+  at fail/typographic_quotes.cb:4:10
+  |
+4 |     println(“Hello”)
+  |             ^^^^^^^ these quotes are not the plain double quote `"`
+  |
+note: word processors replace plain quotes with typographic ones; the language uses only the plain ones
+help: use plain double quotes
+  |
+4 |     println("Hello")
+  |             +++++++
+
+cb: found 1 error; run `cb explain E0001` to read more about it

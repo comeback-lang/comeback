@@ -1,0 +1,12 @@
+File package=main
+  FuncDecl main
+    Block
+      Block
+        ExprStmt
+          Call
+            Ident println
+            String "inner"
+      ExprStmt
+        Call
+          Ident println
+          String "outer"

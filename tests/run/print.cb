@@ -1,0 +1,11 @@
+package main
+
+func main() {
+	print("no newline, ")
+	print("no", "spaces", "\n")
+	print()
+	print("")
+	print("a", " ", "b")
+	println()
+	print("the last line has no newline")
+}

@@ -1,0 +1,12 @@
+error[E0205]: the function `greet` is named but not called
+  at fail/function_not_called.cb:8:2
+  |
+8 |     greet
+  |     ^^^^^ a name by itself does nothing
+  |
+help: to call it, add parentheses
+  |
+8 |     greet()
+  |          ++
+
+cb: found 1 error; run `cb explain E0205` to read more about it

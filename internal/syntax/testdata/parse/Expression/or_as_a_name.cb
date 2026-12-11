@@ -1,0 +1,8 @@
+package main
+
+func or() {}
+
+func main() {
+	or()
+	println(or)
+}

@@ -1,0 +1,12 @@
+File package=main
+  FuncDecl or
+    Block
+  FuncDecl main
+    Block
+      ExprStmt
+        Call
+          Ident or
+      ExprStmt
+        Call
+          Ident println
+          Ident or

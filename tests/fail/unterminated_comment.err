@@ -1,0 +1,9 @@
+error[E0005]: comment is not closed
+  at fail/unterminated_comment.cb:7:1
+  |
+7 | /* The rest of the file
+  | ^^ the comment starts here and runs to the end of the file
+  |
+help: close the comment with `*/`, or start each of its lines with `//`
+
+cb: found 1 error; run `cb explain E0005` to read more about it

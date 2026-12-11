@@ -1,0 +1,13 @@
+File package=main
+  FuncDecl main
+    Block
+      Bad
+
+error[E0101]: expected `,` or `)`, found end of line
+  at Arguments/unclosed.cb:4:13
+  |
+4 |     println("a"
+  |            ~ the argument list starts here
+  |                ^ the argument list is still open here
+  |
+help: close the list with `)`, or end the line with `,` if more arguments follow on the next line

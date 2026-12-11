@@ -1,0 +1,8 @@
+package main
+
+func greet() {
+}
+
+func main() {
+	println(greet)
+}

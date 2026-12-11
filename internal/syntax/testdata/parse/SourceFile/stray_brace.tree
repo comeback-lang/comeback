@@ -1,0 +1,11 @@
+File package=main
+  FuncDecl main
+    Block
+
+error[E0101]: unexpected `}`
+  at SourceFile/stray_brace.cb:4:1
+  |
+4 | }
+  | ^ this `}` does not close anything
+  |
+help: remove it, or add the opening bracket it was meant to close

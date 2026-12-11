@@ -1,0 +1,9 @@
+File
+
+error[E0101]: `func` is a keyword and cannot be the name of a package
+  at PackageClause/keyword_name.cb:1:9
+  |
+1 | package func
+  |         ^^^^ expected the name of the package here
+  |
+help: keywords are reserved words of the language; choose another name

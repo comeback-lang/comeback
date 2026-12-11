@@ -1,0 +1,10 @@
+error[E0002]: string literal is not closed
+  at fail/unterminated_string.cb:4:10
+  |
+4 |     println("Hello, World!)
+  |             ^ the string starts here and is still open at the end of the line
+  |
+help: add the closing `"`
+help: for text that spans several lines, use a raw string between backquotes
+
+cb: found 1 error; run `cb explain E0002` to read more about it

@@ -1,0 +1,8 @@
+File package=main
+  FuncDecl extern
+    Block
+  FuncDecl main
+    Block
+      ExprStmt
+        Call
+          Ident extern

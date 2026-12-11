@@ -1,0 +1,6 @@
+File package=main
+  FuncDecl main
+    Block
+      ExprStmt
+        Call
+          Ident hello

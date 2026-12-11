@@ -1,0 +1,12 @@
+error[E0201]: undefined name `prnt`
+  at fail/print_misspelled.cb:4:2
+  |
+4 |     prnt("Hello")
+  |     ^^^^ nothing with this name is declared
+  |
+help: a builtin with a similar name exists
+  |
+4 |     print("Hello")
+  |       +
+
+cb: found 1 error; run `cb explain E0201` to read more about it

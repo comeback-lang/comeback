@@ -1,0 +1,7 @@
+error[E0101]: expected the end of the statement, found identifier `println`
+  at fail/two_statements_on_a_line.cb:4:15
+  |
+4 |     println("a") println("b")
+  |                  ^^^^^^^ a new statement must start on a new line, or after `;`
+
+cb: found 1 error; run `cb explain E0101` to read more about it

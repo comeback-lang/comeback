@@ -1,0 +1,7 @@
+error[E0007]: `0x` is not a valid number
+  at fail/invalid_number.cb:4:10
+  |
+4 |     println(0x)
+  |             ^^ a hexadecimal literal needs at least one digit after `0x`
+
+cb: found 1 error; run `cb explain E0007` to read more about it

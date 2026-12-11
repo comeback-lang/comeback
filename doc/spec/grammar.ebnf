@@ -1,0 +1,140 @@
+// The grammar of comeback.
+//
+// This file is the reference for the lexer and the parser of every comeback compiler.
+// It is written in the notation of the Go Programming Language Specification:
+//
+//     Production = name "=" [ Expression ] "." .
+//     Expression = Term { "|" Term } .
+//     Term       = Factor { Factor } .
+//     Factor     = name | token [ "…" token ] | "(" Expression ")" |
+//                  "[" Expression "]" | "{" Expression "}" .
+//
+// [ ] is an option (zero or one), { } is a repetition (zero or more), ( ) groups,
+// and a … b is any single character from a through b. Tokens are in double quotes
+// or back quotes. Lexical productions are in lower case, syntactic ones in CamelCase.
+//
+// The file is checked by the test suite: every name must be defined, every production
+// must be reachable from SourceFile or token, the keyword and operator lists must match
+// the lexer, and every syntactic production must have parser tests under
+// internal/syntax/testdata/parse/<Production>/.
+//
+// The syntactic part grows with the compiler. It lists what this version parses;
+// valid comeback outside it is reported as not supported yet (E0199).
+//
+// The lexical productions follow those of the Go Programming Language Specification
+// (https://go.dev/ref/spec), which is licensed under the Creative Commons Attribution
+// 4.0 License. comeback adds the token "?".
+
+// ---- Characters
+//
+// These four classes are defined in prose:
+//
+//     newline         the Unicode code point U+000A
+//     unicode_char    an arbitrary Unicode code point except newline
+//     unicode_letter  a Unicode code point categorized as "Letter"
+//     unicode_digit   a Unicode code point categorized as "Number, decimal digit"
+//
+// Source text is UTF-8. A byte order mark at the start of a file is ignored.
+
+letter        = unicode_letter | "_" .
+decimal_digit = "0" … "9" .
+binary_digit  = "0" | "1" .
+octal_digit   = "0" … "7" .
+hex_digit     = "0" … "9" | "A" … "F" | "a" … "f" .
+
+// ---- Tokens
+//
+// White space (spaces, tabs, carriage returns and newlines) separates tokens and is
+// otherwise ignored, as are comments: a line comment runs from // to the end of the
+// line, a general comment from /* to the next */. A general comment that holds a
+// newline acts like a newline.
+//
+// Semicolons: when the last token of a line is an identifier, a literal, one of the
+// keywords break, continue, fallthrough or return, or one of the tokens
+// ++ -- ) ] } ? a semicolon is inserted after it. A semicolon may be left out before
+// a closing ")" or "}".
+
+token = identifier | keyword | operator | literal .
+
+identifier = letter { letter | unicode_digit } .
+
+keyword = "break" | "case" | "chan" | "const" | "continue" | "default" | "defer" |
+          "else" | "fallthrough" | "for" | "func" | "go" | "goto" | "if" | "import" |
+          "interface" | "map" | "package" | "range" | "return" | "select" | "struct" |
+          "switch" | "type" | "var" .
+
+operator = "+" | "-" | "*" | "/" | "%" | "&" | "|" | "^" | "<<" | ">>" | "&^" |
+           "+=" | "-=" | "*=" | "/=" | "%=" | "&=" | "|=" | "^=" | "<<=" | ">>=" | "&^=" |
+           "&&" | "||" | "<-" | "++" | "--" | "==" | "<" | ">" | "=" | "!" | "~" |
+           "!=" | "<=" | ">=" | ":=" | "..." | "(" | ")" | "[" | "]" | "{" | "}" |
+           "," | ";" | "." | ":" | "?" .
+
+literal = int_lit | float_lit | imaginary_lit | rune_lit | string_lit .
+
+// ---- Integer literals
+
+int_lit        = decimal_lit | binary_lit | octal_lit | hex_lit .
+decimal_lit    = "0" | ( "1" … "9" ) [ [ "_" ] decimal_digits ] .
+binary_lit     = "0" ( "b" | "B" ) [ "_" ] binary_digits .
+octal_lit      = "0" [ "o" | "O" ] [ "_" ] octal_digits .
+hex_lit        = "0" ( "x" | "X" ) [ "_" ] hex_digits .
+
+decimal_digits = decimal_digit { [ "_" ] decimal_digit } .
+binary_digits  = binary_digit { [ "_" ] binary_digit } .
+octal_digits   = octal_digit { [ "_" ] octal_digit } .
+hex_digits     = hex_digit { [ "_" ] hex_digit } .
+
+// ---- Floating point and imaginary literals
+
+float_lit         = decimal_float_lit | hex_float_lit .
+decimal_float_lit = decimal_digits "." [ decimal_digits ] [ decimal_exponent ] |
+                    decimal_digits decimal_exponent |
+                    "." decimal_digits [ decimal_exponent ] .
+decimal_exponent  = ( "e" | "E" ) [ "+" | "-" ] decimal_digits .
+hex_float_lit     = "0" ( "x" | "X" ) hex_mantissa hex_exponent .
+hex_mantissa      = [ "_" ] hex_digits "." [ hex_digits ] |
+                    [ "_" ] hex_digits |
+                    "." hex_digits .
+hex_exponent      = ( "p" | "P" ) [ "+" | "-" ] decimal_digits .
+
+imaginary_lit = ( decimal_digits | int_lit | float_lit ) "i" .
+
+// ---- Rune and string literals
+
+rune_lit         = "'" ( unicode_value | byte_value ) "'" .
+unicode_value    = unicode_char | little_u_value | big_u_value | escaped_char .
+byte_value       = octal_byte_value | hex_byte_value .
+octal_byte_value = `\` octal_digit octal_digit octal_digit .
+hex_byte_value   = `\` "x" hex_digit hex_digit .
+little_u_value   = `\` "u" hex_digit hex_digit hex_digit hex_digit .
+big_u_value      = `\` "U" hex_digit hex_digit hex_digit hex_digit
+                           hex_digit hex_digit hex_digit hex_digit .
+escaped_char     = `\` ( "a" | "b" | "f" | "n" | "r" | "t" | "v" | `\` | "'" | `"` ) .
+
+string_lit             = raw_string_lit | interpreted_string_lit .
+raw_string_lit         = "`" { unicode_char | newline } "`" .
+interpreted_string_lit = `"` { unicode_value | byte_value } `"` .
+
+// ---- Source files
+
+SourceFile    = PackageClause ";" { TopLevelDecl ";" } .
+PackageClause = "package" identifier .
+TopLevelDecl  = FunctionDecl .
+
+// ---- Functions
+
+FunctionDecl = "func" identifier Signature Block .
+Signature    = "(" ")" .
+
+// ---- Statements
+
+Block          = "{" { Statement ";" } "}" .
+Statement      = ExpressionStmt | Block .
+ExpressionStmt = Expression .
+
+// ---- Expressions
+
+Expression  = PrimaryExpr .
+PrimaryExpr = Operand { Arguments } .
+Operand     = identifier | string_lit .
+Arguments   = "(" [ Expression { "," Expression } [ "," ] ] ")" .

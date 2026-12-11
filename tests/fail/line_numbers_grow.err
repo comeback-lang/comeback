@@ -1,0 +1,13 @@
+error[E0204]: `greet` is declared twice
+  at fail/line_numbers_grow.cb:19:6
+   |
+ 3 | func greet() {
+   |      ~~~~~ first declared here
+  ...
+19 | func greet() {
+   |      ^^^^^ declared again here
+   |
+note: a name can be declared only once in a package
+help: remove one of the two declarations, or give one a different name
+
+cb: found 1 error; run `cb explain E0204` to read more about it

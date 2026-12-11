@@ -1,0 +1,9 @@
+tab:	here quote: " backslash: \
+octal A, hex B, unicode é 😀
+percent %d %s is plain text
+a raw string keeps \n and "quotes" as they are
+a raw string
+	may span lines
+größe, 日本語, ελληνικά
+two
+lines

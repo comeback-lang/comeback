@@ -1,0 +1,20 @@
+package main
+
+func greet() {
+	println("hi")
+}
+
+// The two declarations are far apart, and the line numbers
+// of the second have more digits than those of the first.
+//
+//
+//
+//
+//
+//
+func main() {
+	greet()
+}
+
+func greet() {
+}

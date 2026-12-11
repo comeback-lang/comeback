@@ -1,0 +1,12 @@
+error[E0201]: undefined name `prinln`
+  at fail/undefined_builtin.cb:4:2
+  |
+4 |     prinln("Hello, World!")
+  |     ^^^^^^ nothing with this name is declared
+  |
+help: a builtin with a similar name exists
+  |
+4 |     println("Hello, World!")
+  |         +
+
+cb: found 1 error; run `cb explain E0201` to read more about it

@@ -1,0 +1,11 @@
+File package=main
+  FuncDecl main
+    Block
+
+error[E0199]: function results are not supported yet
+  at Signature/result.cb:3:15
+  |
+3 | func answer() int {
+  |               ^^^ not supported by this version of cb
+  |
+note: this is part of the comeback language, but this version of cb does not compile it yet

@@ -1,0 +1,16 @@
+File package=main
+  FuncDecl main
+    Block
+      Bad
+      ExprStmt
+        Call
+          Ident println
+          String "after"
+
+error[E0199]: `for` statements are not supported yet
+  at Statement/for.cb:4:2
+  |
+4 |     for i := 0; i < 3; i++ {
+  |     ^^^ not supported by this version of cb
+  |
+note: this is part of the comeback language, but this version of cb does not compile it yet

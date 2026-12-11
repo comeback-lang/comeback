@@ -1,0 +1,9 @@
+error[E0101]: expected `}`, found end of file
+  at fail/missing_closing_brace.cb:3:13
+  |
+3 | func main() {
+  |             ^ this `{` has no matching `}`
+  |
+help: add `}` where the block ends
+
+cb: found 1 error; run `cb explain E0101` to read more about it

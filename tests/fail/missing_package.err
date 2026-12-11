@@ -1,0 +1,10 @@
+error[E0102]: missing package clause
+  at fail/missing_package.cb:1:1
+  |
+1 | func main() {
+  | ^^^^ expected `package` before this
+  |
+note: every source file begins by naming its package
+help: for a program, make `package main` the first line of the file
+
+cb: found 1 error; run `cb explain E0102` to read more about it

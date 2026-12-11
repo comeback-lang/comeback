@@ -1,0 +1,16 @@
+File package=main
+  FuncDecl main
+    Block
+      Block
+        ExprStmt
+          Call
+            Ident println
+            String "hi"
+
+error[E0101]: expected `}`, found end of file
+  at Block/unclosed_nested.cb:4:2
+  |
+4 |     {
+  |     ^ this `{` has no matching `}`
+  |
+help: add `}` where the block ends

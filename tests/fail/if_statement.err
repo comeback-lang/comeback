@@ -1,0 +1,9 @@
+error[E0199]: `if` statements are not supported yet
+  at fail/if_statement.cb:4:2
+  |
+4 |     if ready {
+  |     ^^ not supported by this version of cb
+  |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+
+cb: found 1 error; run `cb explain E0199` to read more about it

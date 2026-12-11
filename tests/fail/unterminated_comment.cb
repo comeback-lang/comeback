@@ -1,0 +1,8 @@
+package main
+
+func main() {
+	println("hi")
+}
+
+/* The rest of the file
+is a comment that never ends.

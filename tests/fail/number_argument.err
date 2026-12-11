@@ -1,0 +1,9 @@
+error[E0199]: number literals are not supported yet
+  at fail/number_argument.cb:4:27
+  |
+4 |     println("The answer is", 42)
+  |                              ^^ not supported by this version of cb
+  |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+
+cb: found 1 error; run `cb explain E0199` to read more about it

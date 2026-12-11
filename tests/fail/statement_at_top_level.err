@@ -1,0 +1,9 @@
+error[E0101]: expected a declaration, found identifier `println`
+  at fail/statement_at_top_level.cb:3:1
+  |
+3 | println("hi")
+  | ^^^^^^^ only declarations can appear at the top level of a file
+  |
+help: statements belong inside a function, such as `func main() { ... }`
+
+cb: found 1 error; run `cb explain E0101` to read more about it

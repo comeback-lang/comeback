@@ -1,0 +1,12 @@
+File package=main
+  FuncDecl main
+    Block
+      Bad
+
+error[E0199]: `or` expressions are not supported yet
+  at Expression/or.cb:4:17
+  |
+4 |     println(find() or "none")
+  |                    ^^ not supported by this version of cb
+  |
+note: this is part of the comeback language, but this version of cb does not compile it yet

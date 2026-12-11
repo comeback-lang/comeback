@@ -1,0 +1,10 @@
+error[E0201]: `init` cannot be called or named
+  at fail/init_called.cb:8:2
+  |
+8 |     init()
+  |     ^^^^ `init` is not a name a program can use
+  |
+note: the functions named `init` run by themselves, in the order they are written, before `main` starts
+help: put the code in a function with another name, and call that from `init` and from here
+
+cb: found 1 error; run `cb explain E0201` to read more about it

@@ -1,0 +1,9 @@
+error[E0199]: `or` expressions are not supported yet
+  at fail/or_expression.cb:7:17
+  |
+7 |     println(find() or "none")
+  |                    ^^ not supported by this version of cb
+  |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+
+cb: found 1 error; run `cb explain E0199` to read more about it

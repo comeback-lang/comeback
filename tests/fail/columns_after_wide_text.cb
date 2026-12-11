@@ -1,0 +1,5 @@
+package main
+
+func main() {
+	println("größe 日本語", nme)
+}

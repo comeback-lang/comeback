@@ -1,0 +1,11 @@
+File package=main
+  FuncDecl a
+    Block
+  FuncDecl main
+    Block
+
+error[E0101]: expected the end of the line, found keyword `func`
+  at SourceFile/two_declarations_on_a_line.cb:3:13
+  |
+3 | func a() {} func main() {}
+  |             ^^^^ a declaration must end before the next one starts

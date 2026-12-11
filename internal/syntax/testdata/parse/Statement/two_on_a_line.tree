@@ -1,0 +1,17 @@
+File package=main
+  FuncDecl main
+    Block
+      ExprStmt
+        Call
+          Ident println
+          String "a"
+      ExprStmt
+        Call
+          Ident println
+          String "c"
+
+error[E0101]: expected the end of the statement, found identifier `println`
+  at Statement/two_on_a_line.cb:4:15
+  |
+4 |     println("a") println("b")
+  |                  ^^^^^^^ a new statement must start on a new line, or after `;`

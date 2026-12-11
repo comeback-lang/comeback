@@ -1,0 +1,7 @@
+File package=main
+
+error[E0101]: expected a function name, found `{`
+  at FunctionDecl/no_name.cb:3:6
+  |
+3 | func {
+  |      ^ the name of the function goes here

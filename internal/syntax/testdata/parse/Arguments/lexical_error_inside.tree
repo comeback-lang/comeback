@@ -1,0 +1,17 @@
+File package=main
+  FuncDecl main
+    Block
+      Bad
+      ExprStmt
+        Call
+          Ident println
+          String "b"
+
+error[E0002]: string literal is not closed
+  at Arguments/lexical_error_inside.cb:4:10
+  |
+4 |     println("a)
+  |             ^ the string starts here and is still open at the end of the line
+  |
+help: add the closing `"`
+help: for text that spans several lines, use a raw string between backquotes

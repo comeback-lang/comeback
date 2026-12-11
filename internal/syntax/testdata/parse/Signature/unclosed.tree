@@ -1,0 +1,8 @@
+File package=main
+
+error[E0101]: expected `)`, found `{`
+  at Signature/unclosed.cb:3:12
+  |
+3 | func main( {
+  |          ~ this `(` is not closed
+  |            ^ the parameter list is still open here

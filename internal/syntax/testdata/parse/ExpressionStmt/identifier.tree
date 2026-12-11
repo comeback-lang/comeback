@@ -1,0 +1,5 @@
+File package=main
+  FuncDecl main
+    Block
+      ExprStmt
+        Ident println

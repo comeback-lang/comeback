@@ -1,0 +1,12 @@
+File package=main
+  FuncDecl main
+    Block
+
+error[E0199]: `import` declarations are not supported yet
+  at TopLevelDecl/import_group.cb:3:1
+  |
+3 | import (
+  | ^^^^^^ not supported by this version of cb
+  |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: to print a line, call the builtin `println`, which needs no import

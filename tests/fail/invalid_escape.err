@@ -1,0 +1,12 @@
+error[E0006]: unknown escape sequence `\d`
+  at fail/invalid_escape.cb:4:13
+  |
+4 |     println("C:\dir\file")
+  |                ^^ no escape sequence starts this way
+  |
+help: to write a backslash itself, double it
+  |
+4 |     println("C:\\dir\file")
+  |                 +
+
+cb: found 1 error; run `cb explain E0006` to read more about it

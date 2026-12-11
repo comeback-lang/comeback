@@ -1,0 +1,13 @@
+error[E0207]: a string cannot be called
+  at fail/string_called.cb:4:2
+  |
+4 |     "Hello, World!"()
+  |     ^^^^^^^^^^^^^^^ this is a string, not a function
+  |
+note: only functions can be called
+help: to print the string, pass it to `println`
+  |
+4 |     println("Hello, World!")
+  |     +++++++++++++++++++++++
+
+cb: found 1 error; run `cb explain E0207` to read more about it

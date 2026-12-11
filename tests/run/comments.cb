@@ -1,0 +1,9 @@
+/* A general comment
+   before the package clause. */
+package main // the program
+
+// main prints one line.
+func main() { /* inside */
+	println("comments are skipped") // trailing
+	// println("not printed")
+}

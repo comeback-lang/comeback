@@ -1,0 +1,16 @@
+error[E0101]: expected `,` or `)`, found end of line
+  at fail/missing_final_comma.cb:6:10
+  |
+4 |     println(
+  |            ~ the argument list starts here
+5 |         "Hello",
+6 |         "World"
+  |                ^ the argument list is still open here
+  |
+note: a line that ends with a value ends the statement, so the `)` on the next line comes too late
+help: add a comma after the last argument
+  |
+6 |         "World",
+  |                +
+
+cb: found 1 error; run `cb explain E0101` to read more about it

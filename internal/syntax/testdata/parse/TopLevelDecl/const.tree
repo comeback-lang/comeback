@@ -1,0 +1,11 @@
+File package=main
+  FuncDecl main
+    Block
+
+error[E0199]: `const` declarations are not supported yet
+  at TopLevelDecl/const.cb:3:1
+  |
+3 | const greeting = "hi"
+  | ^^^^^ not supported by this version of cb
+  |
+note: this is part of the comeback language, but this version of cb does not compile it yet

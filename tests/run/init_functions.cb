@@ -1,0 +1,19 @@
+package main
+
+// The init functions run before main, in the order they are written.
+func init() {
+	println("first init")
+}
+
+func main() {
+	println("main")
+}
+
+func init() {
+	println("second init")
+	helper()
+}
+
+func helper() {
+	println("called from init")
+}

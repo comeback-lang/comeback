@@ -1,0 +1,9 @@
+File
+  FuncDecl main
+    Block
+
+error[E0101]: missing package name
+  at PackageClause/no_name.cb:1:1
+  |
+1 | package
+  | ^^^^^^^ a name must follow on the same line, as in `package main`

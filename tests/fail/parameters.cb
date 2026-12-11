@@ -1,0 +1,9 @@
+package main
+
+func greet(name string) {
+	println("Hello", name)
+}
+
+func main() {
+	greet("World")
+}

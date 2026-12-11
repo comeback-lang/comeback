@@ -1,0 +1,9 @@
+error[E0201]: undefined name `show`
+  at fail/undefined_nothing_similar.cb:4:2
+  |
+4 |     show("hi")
+  |     ^^^^ nothing with this name is declared
+  |
+help: check the spelling, or declare a function with this name
+
+cb: found 1 error; run `cb explain E0201` to read more about it

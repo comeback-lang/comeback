@@ -1,0 +1,23 @@
+package main
+
+// Functions may be called before they are declared.
+func main() {
+	first()
+	second()
+	{
+		println("in a block")
+		{
+			first()
+		}
+	}
+	println("done")
+}
+
+func first() {
+	println("first")
+}
+
+func second() {
+	println("second, then")
+	first()
+}

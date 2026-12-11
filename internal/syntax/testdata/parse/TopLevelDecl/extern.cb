@@ -1,0 +1,7 @@
+package main
+
+extern func free(p sink unsafe.Pointer)
+
+extern blocking func read(fd c.int, buf unsafe.Pointer, n c.size_t) c.ssize_t
+
+func main() {}

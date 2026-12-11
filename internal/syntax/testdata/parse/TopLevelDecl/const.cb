@@ -1,0 +1,5 @@
+package main
+
+const greeting = "hi"
+
+func main() {}

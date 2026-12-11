@@ -1,0 +1,12 @@
+File
+  FuncDecl main
+    Block
+
+error[E0102]: missing package clause
+  at PackageClause/missing.cb:1:1
+  |
+1 | func main() {}
+  | ^^^^ expected `package` before this
+  |
+note: every source file begins by naming its package
+help: for a program, make `package main` the first line of the file

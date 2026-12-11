@@ -89,47 +89,57 @@ func TestCheckRunUpdate(t *testing.T) {
 	}
 }
 
-func TestParseDiagnostics(t *testing.T) {
-	stderr := "tests/fail/a.cb:3:5: error[E0101]: expected `)`, found `}`\n" +
-		"\n" +
-		"some stray line\n" +
-		"/abs/path/b.cb:10:1: error[E0201]: undefined: foo\n"
-	got := ParseDiagnostics(stderr)
-	want := []string{
-		"3:5: E0101: expected `)`, found `}`",
-		"?: some stray line",
-		"10:1: E0201: undefined: foo",
-	}
-	if strings.Join(got, "\n") != strings.Join(want, "\n") {
-		t.Errorf("got:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
-	}
-}
-
 func TestCheckFail(t *testing.T) {
 	dir := t.TempDir()
 	c := Case{Name: "bad", Source: write(t, dir, "bad.cb", "")}
-	write(t, dir, "bad.err", "1:1: E0101: boom\n")
+	message := "error[E0101]: boom\n  at bad.cb:1:1\n  |\n1 | x\n  | ^ here\n"
+	write(t, dir, "bad.err", message)
 	bin := filepath.Join(dir, "out")
-	good := Result{Stderr: "bad.cb:1:1: error[E0101]: boom\n", Exit: 1}
+	good := Result{Stderr: message, Exit: 1}
 
 	if p := CheckFail(c, fake(good), bin, false); len(p) != 0 {
-		t.Errorf("matching diagnostics reported problems: %v", p)
+		t.Errorf("matching output reported problems: %v", p)
 	}
-	wrongText := Result{Stderr: "bad.cb:1:1: error[E0101]: bang\n", Exit: 1}
+	wrongText := Result{Stderr: strings.Replace(message, "boom", "bang", 1), Exit: 1}
 	if p := CheckFail(c, fake(wrongText), bin, false); len(p) != 1 {
-		t.Errorf("wrong message: got %d problems, want 1: %v", len(p), p)
+		t.Errorf("wrong headline: got %d problems, want 1: %v", len(p), p)
 	}
-	wrongPos := Result{Stderr: "bad.cb:1:2: error[E0101]: boom\n", Exit: 1}
-	if p := CheckFail(c, fake(wrongPos), bin, false); len(p) != 1 {
-		t.Errorf("wrong position: got %d problems, want 1: %v", len(p), p)
+	wrongLabel := Result{Stderr: strings.Replace(message, "^ here", "^ there", 1), Exit: 1}
+	if p := CheckFail(c, fake(wrongLabel), bin, false); len(p) != 1 {
+		t.Errorf("wrong label: got %d problems, want 1: %v", len(p), p)
 	}
-	wrongExit := Result{Stderr: good.Stderr, Exit: 0}
+	wrongMark := Result{Stderr: strings.Replace(message, "| ^ here", "|  ^ here", 1), Exit: 1}
+	if p := CheckFail(c, fake(wrongMark), bin, false); len(p) != 1 {
+		t.Errorf("mark one column off: got %d problems, want 1: %v", len(p), p)
+	}
+	extra := Result{Stderr: message + "stray line\n", Exit: 1}
+	if p := CheckFail(c, fake(extra), bin, false); len(p) != 1 {
+		t.Errorf("extra output: got %d problems, want 1: %v", len(p), p)
+	}
+	wrongExit := Result{Stderr: message, Exit: 0}
 	if p := CheckFail(c, fake(wrongExit), bin, false); len(p) != 1 {
 		t.Errorf("wrong exit code: got %d problems, want 1: %v", len(p), p)
+	}
+	onStdout := Result{Stderr: message, Stdout: "hello\n", Exit: 1}
+	if p := CheckFail(c, fake(onStdout), bin, false); len(p) != 1 {
+		t.Errorf("output on standard output: got %d problems, want 1: %v", len(p), p)
 	}
 
 	write(t, dir, "out", "")
 	if p := CheckFail(c, fake(good), bin, false); len(p) != 1 {
 		t.Errorf("leftover binary: got %d problems, want 1: %v", len(p), p)
+	}
+}
+
+func TestCheckFailUpdate(t *testing.T) {
+	dir := t.TempDir()
+	c := Case{Name: "bad", Source: write(t, dir, "bad.cb", "")}
+	message := "error[E0101]: boom\n\ncb: found 1 error\n"
+	if p := CheckFail(c, fake(Result{Stderr: message, Exit: 1}), filepath.Join(dir, "out"), true); len(p) != 0 {
+		t.Fatalf("update reported problems: %v", p)
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "bad.err"))
+	if err != nil || string(data) != message {
+		t.Errorf("update wrote %q, %v", data, err)
 	}
 }

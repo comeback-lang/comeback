@@ -1,0 +1,6 @@
+package main
+
+func answer() int {
+}
+
+func main() {}

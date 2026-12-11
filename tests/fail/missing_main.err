@@ -1,0 +1,9 @@
+error[E0203]: the program has no function `main`
+  at fail/missing_main.cb:1:9
+  |
+1 | package main
+  |         ^^^^ `package main` is a program, and a program starts in `main`
+  |
+help: declare it: `func main() {}`
+
+cb: found 1 error; run `cb explain E0203` to read more about it
