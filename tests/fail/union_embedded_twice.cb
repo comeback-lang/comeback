@@ -1,0 +1,13 @@
+package main
+
+type Value interface {
+	int | string
+}
+
+type Twice interface {
+	Value
+	Value
+}
+
+func main() {
+}

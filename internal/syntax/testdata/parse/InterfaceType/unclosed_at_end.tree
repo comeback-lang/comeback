@@ -1,0 +1,9 @@
+File package=main
+
+error[E0101]: expected `}`, found end of file
+  at InterfaceType/unclosed_at_end.cb:3:22
+  |
+3 | type Shape interface {
+  |                      ^ this `{` has no matching `}`
+  |
+help: add `}` after the last line of the interface type

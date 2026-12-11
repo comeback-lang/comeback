@@ -1,0 +1,11 @@
+error[E0608]: no member of `Token` implements `Shape`
+  at fail/type_assertion_union_to_interface.cb:15:10
+   |
+15 |     s := t.(Shape) or return
+   |          ~ this is a `Token`
+   |             ^^^^^ this type assertion can never succeed
+   |
+note: a `Token` holds exactly one of: `Number`, `Word`
+note: for one, `Number` has no method `Area`
+
+cb: found 1 error; run `cb explain E0608` to read more about it

@@ -3,12 +3,10 @@ File package=main
     name: Ident main
     signature: Signature
     body: Block
-      Bad
-
-error[E0199]: type assertions are not supported yet
-  at Selector/type_assertion.cb:4:8
-  |
-4 |     n := x.(int)
-  |           ^^ not supported by this version of cb
-  |
-note: this is part of the comeback language, but this version of cb does not compile it yet
+      Assign :=
+        left:
+          Ident n
+        right:
+          TypeAssert
+            operand: Ident x
+            type: Ident int

@@ -1,0 +1,12 @@
+error[E0506]: `or return` passes on a `Missing`, but `age` returns errors of type `Denied`
+  at fail/or_return_error_type.cb:21:20
+   |
+20 | func age(name string) int ! Denied {
+   |                             ~~~~~~ `age` is declared with this error type
+21 |     n := lookup(name) or return
+   |                       ^^^^^^^^^ a `Missing` is not a `Denied`
+   |
+note: `or return` passes the error on as it is, so its type must be assignable to the error type of the enclosing function
+help: say which error the caller gets, in a block: `or { return ... }` with a `Denied`; inside the block the error is named `err`
+
+cb: found 1 error; run `cb explain E0506` to read more about it

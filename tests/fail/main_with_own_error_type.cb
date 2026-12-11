@@ -1,0 +1,9 @@
+package main
+
+type Missing struct{ key string }
+
+func (m Missing) Error() string { return "missing " + m.key }
+
+func main() ! Missing {
+	return Missing{"config"}
+}

@@ -1,0 +1,25 @@
+square 9 / a square of side 3
+rectangle 10 / something that scales, now 10
+dot 0 / a dot
+path 12 / a path
+door 12 / a rectangle called door
+rectangle 16 / something that scales, now 16
+total 59
+largest: rectangle at 5
+true
+square doubles to a square of side 6 with area 36
+rectangle doubles to something that scales, now 40 with area 40
+dot does not scale
+path does not scale
+door doubles to something that scales, now 48 with area 48
+rectangle doubles to a square of side 8 with area 64
+3 0 true false
+door 6 2 rectangle door
+false true true true true
+square 11
+rectangle 2
+dot 2
+door 1
+rectangle 1
+7 5 10 3 9 -1 -2 0 
+false 0

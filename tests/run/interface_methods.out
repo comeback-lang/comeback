@@ -1,0 +1,13 @@
+6 1 2 true
+add 16 true 1 true
+100 105 108 6
+it is add large
+div 30 true 0 false
+100 200 10000 16
+it is div
+chain of add div 4 true 0 false
+100 101 103 3
+it is chain of add div
+chain of chain of div add add 14 true 0 false
+100 101 103 3
+it is chain of chain of div add add

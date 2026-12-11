@@ -1,0 +1,19 @@
+package main
+
+type Circle struct {
+	r int
+}
+
+type Square struct {
+	side int
+}
+
+type Shape interface {
+	Circle | Square
+}
+
+
+func main() {
+	var s Shape = Circle{1}
+	println(s)
+}

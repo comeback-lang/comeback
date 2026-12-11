@@ -1,0 +1,11 @@
+error[E0508]: this `or` block must leave: `split("x")` yields 2 values
+  at fail/or_block_for_two_values.cb:16:26
+   |
+16 |     a, b := split("x") or { "" }
+   |             ~~~~~~~~~~ `split("x")` is 2 values, or an error of type `Missing`, and its value is used
+   |                             ^^ one value cannot stand for 2
+   |
+note: no expression has several values, so a block cannot supply them: it has to leave the function or the loop
+help: leave with `return`, `break`, `continue` or `panic`
+
+cb: found 1 error; run `cb explain E0508` to read more about it

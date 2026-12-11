@@ -1,0 +1,11 @@
+File package=main
+  VarDecl
+    VarSpec
+      names:
+        Ident x
+      type: OptionalType
+        element: StructType
+          Field
+            names:
+              Ident a
+            type: Ident int

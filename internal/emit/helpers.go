@@ -11,19 +11,20 @@ import (
 // saved is the state of the function under construction, set aside while a helper
 // function is generated.
 type saved struct {
-	head []string
-	body []string
-	n    int
+	head    []string
+	body    []string
+	n       int
+	guarded bool
 }
 
 func (e *emitter) aside() saved {
-	s := saved{head: e.head, body: e.body, n: e.n}
-	e.head, e.body, e.n = []string{}, []string{}, 0
+	s := saved{head: e.head, body: e.body, n: e.n, guarded: e.guarded}
+	e.head, e.body, e.n, e.guarded = []string{}, []string{}, 0, false
 	return s
 }
 
 func (e *emitter) back(s saved) {
-	e.head, e.body, e.n = s.head, s.body, s.n
+	e.head, e.body, e.n, e.guarded = s.head, s.body, s.n, s.guarded
 }
 
 // equalAt returns the i1 that says whether the values of a type at two addresses are
@@ -43,6 +44,11 @@ func (e *emitter) equalAt(t types.Type, a string, b string) string {
 func (e *emitter) equality(t types.Type) string {
 	T := e.p.Types
 	u := T.Underlying(t)
+	if T.IsDynamic(u) {
+		// One routine compares the interface values of every type: what they hold
+		// says how.
+		return e.rt("cb.iface.equal")
+	}
 	if name, ok := e.eqs[u]; ok {
 		return name
 	}
@@ -52,6 +58,8 @@ func (e *emitter) equality(t types.Type) string {
 	ty := e.ty(u)
 	lines := []string{"; " + T.String(t), "define internal i1 " + name + "(ptr %a, ptr %b)" + e.attributes() + " {", "entry:"}
 	switch T.Kind(u) {
+	case types.KindOptional, types.KindInterface:
+		e.equalAlternatives(u)
 	case types.KindStruct:
 		for i := 0; i < T.NumFields(u); i++ {
 			if T.Field(u, i).Name == "_" {
@@ -164,6 +172,9 @@ func (e *emitter) hashAt(t types.Type, at string, h string) string {
 func (e *emitter) hashing(t types.Type) string {
 	T := e.p.Types
 	u := T.Underlying(t)
+	if T.IsDynamic(u) {
+		return e.rt("cb.iface.hash")
+	}
 	if name, ok := e.hashes[u]; ok {
 		return name
 	}
@@ -173,6 +184,8 @@ func (e *emitter) hashing(t types.Type) string {
 	ty := e.ty(u)
 	lines := []string{"; " + T.String(t), "define internal i64 " + name + "(ptr %p, i64 %h)" + e.attributes() + " {", "entry:"}
 	switch T.Kind(u) {
+	case types.KindOptional, types.KindInterface:
+		e.hashAlternatives(u)
 	case types.KindStruct:
 		h := "%h"
 		for i := 0; i < T.NumFields(u); i++ {

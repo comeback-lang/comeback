@@ -1,0 +1,14 @@
+error[E0101]: `?` cannot follow the list of results
+  at fail/optional_result_list.cb:5:27
+  |
+5 | func read(n int) (int ! E)? {
+  |                  ~~~~~~~~~ the parentheses after the parameters hold the results of the function
+  |                           ^ this `?` has no type on its left
+  |
+note: after the parameters, `(` opens the list of results; a type that itself starts with `(` stands inside that list
+help: for one optional result, put the whole type in parentheses
+  |
+5 | func read(n int) ((int ! E)?) {
+  |                  +          +
+
+cb: found 1 error; run `cb explain E0101` to read more about it

@@ -1,0 +1,16 @@
+package main
+
+type Lit struct {
+	value int
+}
+
+type Neg struct {
+	inner Expr
+}
+
+type Expr interface {
+	Lit | Neg
+}
+
+func main() {
+}

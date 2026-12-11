@@ -5,7 +5,7 @@ error[E0411]: comeback has no two value form of `ages["Ada"]`
   |     ~~~~~~~ 2 variables
   |                ^^^^^^^^^^^ this yields one value of type `int?`, which may be absent
   |
-note: in Go the second value tells a missing key from a zero value; in comeback the optional type `int?` does that, and it is handled with `or`
-note: optional types arrive with a later version of cb
+note: in Go the second value tells a missing key from a zero value; in comeback the optional type `int?` does that
+help: `if v := ages["Ada"] { ... } else { ... }` runs the first block when the key is there, and `ages["Ada"] or { ... }` gives a value to use when it is not
 
 cb: found 1 error; run `cb explain E0411` to read more about it

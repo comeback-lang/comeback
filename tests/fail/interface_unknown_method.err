@@ -1,0 +1,15 @@
+error[E0219]: `Shape` has no field or method `Aera`
+  at fail/interface_unknown_method.cb:8:12
+  |
+3 | type Shape interface {
+  |      ~~~~~ `Shape` is declared here
+ ...
+8 |     println(s.Aera())
+  |               ^^^^ nothing in `Shape` has this name
+  |
+help: a field or method with a similar name exists
+  |
+8 |     println(s.Area())
+  |                ++
+
+cb: found 1 error; run `cb explain E0219` to read more about it

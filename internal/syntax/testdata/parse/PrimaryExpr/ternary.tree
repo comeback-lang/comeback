@@ -1,0 +1,14 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Bad
+
+error[E0101]: comeback has no `? :` operator
+  at PrimaryExpr/ternary.cb:4:10
+  |
+4 |     x := ok ? 1 : 2
+  |             ^ after a value, `?` can only make an optional type, as in `int?(n)`
+  |
+help: choose between two values with `if` and `else`

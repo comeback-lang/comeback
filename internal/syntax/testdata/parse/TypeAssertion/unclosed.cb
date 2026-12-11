@@ -1,0 +1,6 @@
+package main
+
+func main() {
+	n := x.(int
+	println(n)
+}

@@ -1,0 +1,4 @@
+package main
+
+func next(s string) int? ! ParseError {
+}

@@ -1,0 +1,86 @@
+package types
+
+// FlawKind says why a type does not implement an interface.
+type FlawKind uint8
+
+// The reasons a type does not have a method that an interface asks for.
+const (
+	NoFlaw          FlawKind = iota
+	MethodMissing            // nothing in the type has the name
+	MethodIsField            // the name is a field of the type
+	MethodAmbiguous          // two embedded fields at the same depth have the name
+	MethodDiffers            // the type has the method with another signature: Have
+	// MethodChanges is a method that takes its receiver by `inout` or by `sink`. What a
+	// call through an interface may do to the value is ruled with ownership; until then
+	// only methods with a default receiver count toward an interface.
+	MethodChanges
+	// HoldsError is a result, or an optional of one: a value that may hold an error
+	// that nothing has handled. Stored in an interface value it would look like any
+	// other value, and the error would be forgotten without a word.
+	HoldsError
+)
+
+// CarriesError reports whether x is a result type, or an optional of one.
+func (t Table) CarriesError(x Type) bool {
+	switch t.Under(x) {
+	case KindResult:
+		return true
+	case KindOptional:
+		return t.CarriesError(t.Elem(x))
+	}
+	return false
+}
+
+// Flaw is the first method that keeps a type from implementing an interface.
+type Flaw struct {
+	Kind  FlawKind
+	Asked IMethod   // the method the interface asks for
+	Found Selection // what the name selects in the type, when it selects a method
+	Have  Type      // MethodDiffers: the signature the type has
+}
+
+// Implements reports whether type x has every method that the interface asks for: a
+// value of x can then be stored in a value of the interface. The answer is the zero
+// Flaw when it has, and otherwise the first method that is missing or does not fit.
+// The members that an interface may list are not looked at.
+//
+// A type that is itself an interface has the methods it asks for. Any other type has
+// the methods declared on it and those promoted from its embedded fields.
+func (t Table) Implements(x Type, iface Type) Flaw {
+	if t.CarriesError(x) {
+		return Flaw{Kind: HoldsError}
+	}
+	for i := 0; i < t.NumIMethods(iface); i++ {
+		asked := t.IMethod(iface, i)
+		if t.Under(x) == KindInterface {
+			at := t.IMethodIndex(x, asked.Name)
+			if at < 0 {
+				return Flaw{Kind: MethodMissing, Asked: asked}
+			}
+			if have := t.IMethod(x, at); have.Sig != asked.Sig {
+				return Flaw{Kind: MethodDiffers, Asked: asked, Have: have.Sig}
+			}
+			continue
+		}
+		sel := t.Lookup(x, asked.Name)
+		switch sel.Kind {
+		case NotFound:
+			return Flaw{Kind: MethodMissing, Asked: asked}
+		case FieldSel:
+			return Flaw{Kind: MethodIsField, Asked: asked}
+		case Ambiguous:
+			return Flaw{Kind: MethodAmbiguous, Asked: asked}
+		case SinkNotPromoted:
+			return Flaw{Kind: MethodChanges, Asked: asked, Found: sel}
+		}
+		switch {
+		case sel.Method.Mode != ModeDefault:
+			return Flaw{Kind: MethodChanges, Asked: asked, Found: sel}
+		case sel.Method.Sig == Invalid:
+			// The signature of the method has a mistake that was reported.
+		case sel.Method.Sig != asked.Sig:
+			return Flaw{Kind: MethodDiffers, Asked: asked, Found: sel, Have: sel.Method.Sig}
+		}
+	}
+	return Flaw{}
+}

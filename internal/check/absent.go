@@ -1,0 +1,1298 @@
+package check
+
+import (
+	"strconv"
+
+	"github.com/comeback-lang/comeback/internal/diag"
+	"github.com/comeback-lang/comeback/internal/source"
+	"github.com/comeback-lang/comeback/internal/syntax"
+	"github.com/comeback-lang/comeback/internal/types"
+)
+
+// This file checks the types that say a value may not be there: the optional `T?` and
+// the result `T ! E`, with `none`, `or` and the test for presence `if v := x`.
+
+// optional returns the type `T?`. node is where the program asks for it.
+func (c *checker) optional(elem types.Type, node int32) types.Type {
+	return c.info.Types.Optional(elem)
+}
+
+// result returns the type `T ! E`.
+func (c *checker) result(value types.Type, err types.Type, node int32) types.Type {
+	return c.info.Types.Result(value, err)
+}
+
+// wraps reports whether a type is an optional or a result: a value of it has to be
+// handled before what it holds can be used.
+func (c *checker) wraps(t types.Type) bool {
+	k := c.info.Types.Under(t)
+	return t != types.Invalid && (k == types.KindOptional || k == types.KindResult)
+}
+
+// inside returns the type of the one value an optional or a result holds, or the
+// invalid type when a result holds no value or several.
+func (c *checker) inside(t types.Type) types.Type {
+	T := &c.info.Types
+	if T.Under(t) == types.KindOptional {
+		return T.Elem(t)
+	}
+	if value := T.Value(t); T.Kind(value) != types.KindTuple {
+		return value
+	}
+	return types.Invalid
+}
+
+// holds says what a value of an optional or result type is: "a `User`, or nothing".
+func (c *checker) holds(t types.Type) string {
+	T := &c.info.Types
+	if T.Under(t) == types.KindOptional {
+		return c.a(T.Elem(t)) + ", or nothing"
+	}
+	value, err := T.Value(t), "an error of type `"+c.typeName(T.Err(t))+"`"
+	switch {
+	case T.Kind(value) != types.KindTuple:
+		return c.a(value) + ", or " + err
+	case T.Count(value) == 0:
+		return "nothing, or " + err
+	}
+	return strconv.Itoa(T.Count(value)) + " values, or " + err
+}
+
+// typed returns an operand that stands for some value of a type.
+func typed(t types.Type) operand {
+	return operand{mode: modeValue, typ: t}
+}
+
+// ---- Implicit conversions
+
+// The outcomes of looking for the way a value takes into a type.
+const (
+	wayNone      = 0 // the value does not fit
+	wayFound     = 1
+	wayAmbiguous = 2 // the value fits two alternatives of one type
+)
+
+// way is how a value comes to fit the type of the place it is stored in.
+type way struct {
+	state int
+	// steps are the implicit conversions on the way, the innermost first. With no step
+	// the value is assignable as it is.
+	steps []Conv
+	// leaf is the type an untyped value takes before the first step.
+	leaf types.Type
+	// first and second are two alternatives of the type in that the value fits both.
+	first  types.Type
+	second types.Type
+	in     types.Type
+}
+
+// way finds how the value of an operand fits a target type. A value that is assignable
+// by Go's rule fits as it is. Beyond that, a `T` fits `T?`, `none` fits any optional, a
+// `T` or an `E` fits `T ! E`, a member fits its union, and a value of a type that has
+// the methods fits an interface; each of these is a step that lowering carries out.
+// Nothing is recorded or reported here.
+func (c *checker) way(x operand, target types.Type) way {
+	T := &c.info.Types
+	untyped := x.mode != modeNone && T.IsUntyped(x.typ)
+	if x.mode != modeNone && !untyped && T.AssignableTo(x.typ, target) {
+		return way{state: wayFound, leaf: target}
+	}
+	c.resolveNamed(target)
+	switch T.Under(target) {
+	case types.KindOptional:
+		if x.mode == modeNone {
+			return way{state: wayFound, steps: []Conv{{Kind: ConvNone, To: target}}}
+		}
+		w := c.way(x, T.Elem(target))
+		if w.state == wayFound {
+			w.steps = append(w.steps, Conv{Kind: ConvSome, To: target})
+		}
+		return w
+	case types.KindResult:
+		value, err := T.Value(target), T.Err(target)
+		we := c.way(x, err)
+		if we.state == wayFound {
+			we.steps = append(we.steps, Conv{Kind: ConvError, To: target})
+		}
+		if T.Kind(value) == types.KindTuple {
+			// No value, or several: one expression can only be the error.
+			return we
+		}
+		wv := c.way(x, value)
+		if wv.state == wayFound {
+			wv.steps = append(wv.steps, Conv{Kind: ConvValue, To: target})
+		}
+		switch {
+		case wv.state == wayAmbiguous:
+			return wv
+		case we.state == wayAmbiguous:
+			return we
+		case wv.state == wayFound && we.state == wayFound:
+			// A constant that only one of the two sides can hold goes to that side:
+			// `1.5` is no `int`, so in an `int ! float64` it is the error.
+			if untyped && x.mode == modeConst && wv.leaf != types.Invalid && we.leaf != types.Invalid {
+				asValue, asError := c.representable(x, wv.leaf), c.representable(x, we.leaf)
+				if asValue && !asError {
+					return wv
+				}
+				if asError && !asValue {
+					return we
+				}
+			}
+			return way{state: wayAmbiguous, first: value, second: err, in: target}
+		case wv.state == wayFound:
+			return wv
+		}
+		return we
+	case types.KindInterface:
+		if !T.IsUnion(target) {
+			// A value of any type that has the methods. A constant takes the type it
+			// has by default: `var a any = 1` holds an `int`.
+			if x.mode == modeNone {
+				return way{}
+			}
+			leaf := x.typ
+			if untyped {
+				leaf = T.Default(x.typ)
+			}
+			if c.flaw(leaf, target).Kind != types.NoFlaw {
+				return way{}
+			}
+			return way{state: wayFound, leaf: leaf, steps: []Conv{{Kind: ConvInterface, To: target}}}
+		}
+		if x.mode != modeNone && !untyped {
+			if at := T.MemberIndex(target, x.typ); at >= 0 {
+				return way{state: wayFound, leaf: x.typ, steps: []Conv{{Kind: ConvMember, To: target, Index: int32(at)}}}
+			}
+		}
+		found := way{}
+		for i := 0; i < T.NumMembers(target); i++ {
+			member := T.Member(target, i)
+			w := c.way(x, member)
+			if w.state == wayAmbiguous {
+				return w
+			}
+			if w.state != wayFound {
+				continue
+			}
+			if found.state == wayFound {
+				// A constant that only one of the two members can hold is that member:
+				// `1.5` is no `int`.
+				before, now := true, true
+				if untyped && x.mode == modeConst {
+					before, now = c.representable(x, found.leaf), c.representable(x, w.leaf)
+				}
+				if before && !now {
+					continue
+				}
+				if before == now {
+					return way{state: wayAmbiguous, first: found.first, second: member, in: target}
+				}
+			}
+			found = w
+			found.first = member
+			found.steps = append(found.steps, Conv{Kind: ConvMember, To: target, Index: int32(i)})
+		}
+		return found
+	}
+	if untyped && c.fitsKind(x.typ, target) {
+		return way{state: wayFound, leaf: target}
+	}
+	return way{}
+}
+
+// representable reports whether a constant fits a type, and says nothing when it does
+// not.
+func (c *checker) representable(x operand, target types.Type) bool {
+	before := c.diags
+	_, ok := c.represent(x.val, target, x.node)
+	c.diags = before
+	return ok
+}
+
+// fitsKind reports whether an untyped value is the kind of value a type holds: a number
+// for a numeric type, and so on. Whether a constant also fits the range of the type is
+// found when it is converted, where a value that is too large gets its own message.
+func (c *checker) fitsKind(untyped types.Type, target types.Type) bool {
+	T := &c.info.Types
+	switch untyped {
+	case types.UntypedBool:
+		return T.IsBoolean(target)
+	case types.UntypedString:
+		return T.IsString(target)
+	}
+	return T.IsNumeric(target)
+}
+
+// follow takes an operand along the way that was found for it: an untyped operand gets
+// its type, and the steps are recorded for lowering. The operand comes back with the
+// target type, or invalid when a constant did not fit or a window would be stored.
+func (c *checker) follow(x *operand, w way, target types.Type) {
+	T := &c.info.Types
+	if x.mode != modeNone && T.IsUntyped(x.typ) {
+		c.convertUntyped(x, w.leaf)
+		if x.mode == modeInvalid {
+			return
+		}
+	}
+	if len(w.steps) == 0 {
+		return
+	}
+	if x.mode != modeNone && x.window && T.Under(x.typ) == types.KindSlice {
+		c.noWindow(*x, "stored in "+c.a(target))
+		x.mode = modeInvalid
+		return
+	}
+	node := x.node
+	if x.mode == modeNone {
+		// `none` has no value of its own to compute: the step replaces the name itself.
+		node = c.strip(node)
+	}
+	c.info.Conv[node] = c.steps(w.steps, x.typ)
+	*x = operand{mode: modeValue, typ: target, node: x.node}
+}
+
+// steps stores a chain of conversions and returns the index of its first step. from is
+// the type of the value before the first step.
+func (c *checker) steps(list []Conv, from types.Type) int32 {
+	first := int32(len(c.info.Convs))
+	for i, s := range list {
+		s.Next = 0
+		if i < len(list)-1 {
+			s.Next = first + int32(i) + 1
+		}
+		if s.Kind == ConvInterface {
+			c.stores(from)
+		}
+		from = s.To
+		c.info.Convs = append(c.info.Convs, s)
+	}
+	return first
+}
+
+// ambiguous reports a value that fits two alternatives of the type it is stored in.
+func (c *checker) ambiguous(x operand, w way, context string) {
+	T := &c.info.Types
+	text := c.tree.Text(x.node)
+	first, second := c.typeName(w.first), c.typeName(w.second)
+	d := diag.Diagnostic{
+		Code:    diag.AmbiguousWrap,
+		Message: "`" + c.text(x.node) + "` could be the value or the error of `" + c.typeName(w.in) + "`",
+		Primary: diag.Label{Span: c.span(x.node), Text: "this fits `" + first + "` and `" + second + "`"},
+		Notes:   []string{"a value is wrapped by itself only when one alternative can take it; here " + context + " could hold it in two ways, and the compiler does not guess"},
+		Fixes: []diag.Fix{
+			{Span: c.span(x.node), Replacement: first + "(" + text + ")", Text: "for the value, say so with a conversion"},
+			{Span: c.span(x.node), Replacement: second + "(" + text + ")", Text: "for the error, convert to its type"},
+		},
+	}
+	if T.IsUnion(w.in) {
+		d.Message = "`" + c.text(x.node) + "` could be more than one member of `" + c.typeName(w.in) + "`"
+		d.Fixes = []diag.Fix{
+			{Span: c.span(x.node), Replacement: first + "(" + text + ")", Text: "say which member is meant with a conversion"},
+			{Span: c.span(x.node), Replacement: second + "(" + text + ")", Text: "or the other one"},
+		}
+	}
+	c.report(d)
+}
+
+// noType reports `none` where nothing says which optional type is meant.
+func (c *checker) noType(x operand) {
+	c.report(diag.Diagnostic{
+		Code:    diag.NoneWithoutType,
+		Message: "`none` has no type here",
+		Primary: diag.Label{Span: c.span(x.node), Text: "nothing says which optional type this is the absent value of"},
+		Notes:   []string{"`none` takes its type from the place it is stored in: a variable, a parameter or a result of an optional type, written `T?`"},
+		Help:    []string{"name the type, in a declaration such as `var x int? = none` or with a conversion such as `int?(none)`"},
+	})
+}
+
+// noneNotOptional reports `none` stored in a place whose type is never absent.
+func (c *checker) noneNotOptional(x operand, target types.Type, context string, decl int32) {
+	d := diag.Diagnostic{
+		Code:    diag.NoneWithoutType,
+		Message: "`none` cannot be stored in " + context + ", which is `" + c.typeName(target) + "`",
+		Primary: diag.Label{Span: c.span(x.node), Text: c.a(target) + " is always there"},
+		Notes:   []string{"`none` is the absent value of an optional type, written `T?`"},
+	}
+	if decl != 0 {
+		d.Related = []diag.Label{{Span: c.span(decl), Text: context + " is declared here"}}
+		d.Help = []string{"if " + context + " may be absent, declare it as `" + c.typeName(c.info.Types.Optional(target)) + "`"}
+	}
+	c.report(d)
+}
+
+// origin adds to a diagnostic where the optional or result type of an expression comes
+// from: the declaration of the variable, the function that was called, or the rule
+// that makes the expression optional.
+func (c *checker) origin(d *diag.Diagnostic, node int32, t types.Type) {
+	inner := c.strip(node)
+	n := c.tree.Node(inner)
+	name := c.a(t)
+	switch n.Kind {
+	case syntax.NodeIdent:
+		if obj := c.info.Ref[inner]; obj != 0 && c.info.Objects[obj].Ident != 0 {
+			o := c.info.Objects[obj]
+			d.Related = append(d.Related, diag.Label{Span: c.span(o.Ident), Text: "`" + o.Name + "` is declared here, as " + name})
+		}
+	case syntax.NodeCall:
+		call := c.info.Calls[inner]
+		switch {
+		case call.Kind == CallFunc || call.Kind == CallMethod || call.Kind == CallInterface:
+			if f := c.info.Funcs[call.Func]; f.Decl != 0 {
+				d.Related = append(d.Related, diag.Label{Span: c.span(c.tree.Node(f.Decl).A), Text: "`" + f.Name + "` is declared to return `" + c.typeName(t) + "`"})
+			}
+		case call.Kind == CallBuiltin && call.Builtin == BuiltinDelete:
+			d.Notes = append(d.Notes, "`delete` yields the entry it removed as an optional, because the key may be missing")
+		}
+	case syntax.NodeIndex:
+		d.Notes = append(d.Notes, "reading a map yields an optional, because the key may be missing")
+	case syntax.NodeTypeAssert:
+		d.Notes = append(d.Notes, "a type assertion yields an optional, because the value may hold another type")
+	}
+}
+
+// mayBeAbsent reports an optional or a result that is used as the value it may hold.
+// headline is the first line. enclosed says that a fix has to put the expression in
+// parentheses, because something is selected from it or it is indexed.
+func (c *checker) mayBeAbsent(x operand, headline string, enclosed bool) {
+	T := &c.info.Types
+	text := c.text(x.node)
+	d := diag.Diagnostic{
+		Code:    diag.MayBeAbsent,
+		Message: headline,
+		Primary: diag.Label{Span: c.span(x.node), Text: "this is " + c.a(x.typ) + ": " + c.holds(x.typ)},
+	}
+	c.origin(&d, x.node, x.typ)
+	failing := T.Under(x.typ) == types.KindResult
+	if failing {
+		d.Notes = append(d.Notes, "a result is handled before its value is used: the program says what happens when it holds an error")
+	} else {
+		d.Notes = append(d.Notes, "an optional is unwrapped before it is used: the program says what happens when there is no value")
+	}
+	if c.orReturn(0, x, true) {
+		fix := diag.Fix{Span: source.Span{Start: c.span(x.node).End, End: c.span(x.node).End}, Replacement: " or return", Text: "to leave the function when there is no value, write `or return`"}
+		if failing {
+			fix.Text = "to pass the error on to the caller, write `or return`"
+		}
+		if enclosed {
+			fix.Span = c.span(x.node)
+			fix.Replacement = "(" + c.tree.Text(x.node) + " or return)"
+		}
+		d.Fixes = []diag.Fix{fix}
+	}
+	if c.inside(x.typ) != types.Invalid {
+		d.Help = []string{"`" + text + " or { ... }` gives a value to use in its place, and `if v := " + text + " { ... }` runs only when the value is there"}
+	} else {
+		d.Help = []string{"`" + text + " or { ... }` handles the error where it happens"}
+	}
+	c.report(d)
+}
+
+// prefixBeforeOr reports a prefix operator on an optional or a result that an `or`
+// follows, as in `-find(k) or { 0 }`. The `or` handles the whole unary expression, so
+// the operator meets the value before anything said what happens without it. What was
+// meant is the other reading, and the fix writes it.
+func (c *checker) prefixBeforeOr(node int32, x operand, op string, needs string) {
+	n := c.tree.Node(node)
+	inner := source.Span{Start: c.span(n.A).Start, End: c.tree.Node(c.orWhole).Span.End}
+	d := diag.Diagnostic{
+		Code:    diag.MayBeAbsent,
+		Message: "`" + op + "` needs " + needs + ", and `" + c.text(n.A) + "` " + c.lost(x.typ),
+		Primary: diag.Label{Span: c.span(x.node), Text: "this is " + c.a(x.typ) + ": " + c.holds(x.typ)},
+	}
+	c.origin(&d, x.node, x.typ)
+	d.Related = append(d.Related, diag.Label{Span: c.handlerSpan(c.orWhole), Text: "this `or` handles `" + c.text(node) + "` as a whole, the `" + op + "` included"})
+	d.Notes = append(d.Notes, "`or` handles the unary expression on its left, and a prefix operator is part of that expression: `"+op+"` is applied first, to a value that may not be there")
+	d.Fixes = []diag.Fix{{Span: inner, Replacement: "(" + c.tree.File.Slice(inner) + ")", Text: "put the `or` in parentheses with what it handles"}}
+	c.report(d)
+}
+
+// lost says how an optional or a result may fail to hold its value: "may be absent".
+func (c *checker) lost(t types.Type) string {
+	if c.info.Types.Under(t) == types.KindResult {
+		return "may hold an error"
+	}
+	return "may be absent"
+}
+
+// ---- Comparing with none
+
+// compareNone checks `x == none` and `x != none`, which ask whether an optional holds a
+// value. They are allowed for every optional, also one whose values cannot be compared.
+func (c *checker) compareNone(node int32, x operand, y operand) operand {
+	T := &c.info.Types
+	if x.mode == modeNone && y.mode == modeNone {
+		c.noType(x)
+		return invalid()
+	}
+	none, other := &y, &x
+	if x.mode == modeNone {
+		none, other = &x, &y
+	}
+	c.single(other)
+	if other.mode == modeInvalid {
+		return invalid()
+	}
+	if T.IsUntyped(other.typ) || T.Under(other.typ) != types.KindOptional {
+		c.defaultType(other)
+		if other.mode == modeInvalid {
+			return invalid()
+		}
+		d := diag.Diagnostic{
+			Code:    diag.NeverAbsent,
+			Message: "`" + c.text(other.node) + "` is always there: it is " + c.describe(*other),
+			Primary: diag.Label{Span: c.span(none.node), Text: "only an optional, written `T?`, can be compared with `none`"},
+			Related: []diag.Label{{Span: c.span(other.node), Text: "this is " + c.kindOf(*other)}},
+		}
+		if T.Under(other.typ) == types.KindResult {
+			d.Message = "`" + c.text(other.node) + "` is a result, not an optional: it is " + c.describe(*other)
+			d.Help = []string{"to act on the error, write `" + c.text(other.node) + " or { ... }`; to act on the value, `if v := " + c.text(other.node) + " { ... }`"}
+		}
+		c.report(d)
+		return invalid()
+	}
+	c.follow(none, way{state: wayFound, steps: []Conv{{Kind: ConvNone, To: other.typ}}}, other.typ)
+	c.info.Aux[node] = 1
+	return operand{mode: modeValue, typ: types.UntypedBool}
+}
+
+// ---- or
+
+// handlerSpan returns the span of an `or` handler with its keyword: `or return`.
+func (c *checker) handlerSpan(node int32) source.Span {
+	n := c.tree.Node(node)
+	at := c.between(n.A, n.C, "or")
+	return source.Span{Start: at.Start, End: n.Span.End}
+}
+
+// orExpr checks `x or return`, `x or { ... }` and `x or e { ... }`.
+func (c *checker) orExpr(node int32) operand {
+	T := &c.info.Types
+	n := c.tree.Node(node)
+	statement := c.orStmt == node
+	c.orStmt = 0
+	c.orWhole, c.orOperand = node, n.A
+	x := c.expr(n.A)
+	c.single(&x)
+	c.defaultType(&x)
+	if x.mode != modeInvalid && !c.wraps(x.typ) {
+		c.report(diag.Diagnostic{
+			Code:    diag.NeverAbsent,
+			Message: "`" + c.text(n.A) + "` is always there, so `or` has nothing to handle",
+			Primary: diag.Label{Span: c.handlerSpan(node), Text: "`or` handles a value that is missing, or an error"},
+			Related: []diag.Label{{Span: c.span(n.A), Text: "this is " + c.kindOf(x) + ", which is neither an optional nor a result"}},
+			Fixes:   []diag.Fix{{Span: source.Span{Start: c.span(n.A).End, End: n.Span.End}, Replacement: "", Text: "remove the `or`"}},
+		})
+		x.mode = modeInvalid
+	}
+	value, failing := types.Invalid, false
+	if x.mode != modeInvalid {
+		failing = T.Under(x.typ) == types.KindResult
+		if failing {
+			value = T.Value(x.typ)
+		} else {
+			value = T.Elem(x.typ)
+		}
+	}
+	if c.tree.Node(n.C).Kind == syntax.NodeReturn {
+		if x.mode == modeInvalid || !c.orReturn(node, x, false) {
+			return invalid()
+		}
+	} else if !c.orBlock(node, x, value, failing, statement) {
+		return invalid()
+	}
+	switch {
+	case T.Kind(value) != types.KindTuple:
+		return operand{mode: modeValue, typ: value}
+	case T.Count(value) == 0:
+		return operand{mode: modeNoValue}
+	}
+	return operand{mode: modeValue, typ: value}
+}
+
+// orReturn checks `x or return` against what the enclosing function returns. An error
+// is passed on when the function returns errors of a type that takes it, and absence
+// when the function returns an optional or nothing. With quiet set nothing is reported
+// or recorded: the answer says whether `or return` could be written after x.
+func (c *checker) orReturn(node int32, x operand, quiet bool) bool {
+	T := &c.info.Types
+	if c.fn < 0 {
+		if !quiet {
+			c.report(diag.Diagnostic{
+				Code:    diag.ErrorDiscarded,
+				Message: "`or return` is used outside a function",
+				Primary: diag.Label{Span: c.handlerSpan(node), Text: "there is no function here to return from"},
+				Help:    []string{"give a value to use instead, as in `or { ... }`, or compute the value in a function"},
+			})
+		}
+		return false
+	}
+	f := c.info.Funcs[c.fn]
+	name := c.tree.Node(f.Decl).A
+	if T.Under(x.typ) == types.KindResult {
+		err := T.Err(x.typ)
+		switch {
+		case f.Fails && f.Err == types.Invalid:
+			return false // the error type of the function was reported
+		case f.Fails:
+			w := c.way(typed(err), f.Err)
+			if w.state == wayFound {
+				if !quiet && len(w.steps) > 0 {
+					c.info.Conv[c.tree.Node(node).C] = c.steps(w.steps, err)
+				}
+				return true
+			}
+			if !quiet {
+				d := diag.Diagnostic{
+					Code:    diag.ErrorTypeMismatch,
+					Message: "`or return` passes on " + c.a(err) + ", but `" + f.Name + "` returns errors of type `" + c.typeName(f.Err) + "`",
+					Primary: diag.Label{Span: c.handlerSpan(node), Text: c.a(err) + " is not " + c.a(f.Err)},
+					Related: []diag.Label{{Span: c.span(c.errNode(c.fn)), Text: "`" + f.Name + "` is declared with this error type"}},
+					Notes:   []string{"`or return` passes the error on as it is, so its type must be assignable to the error type of the enclosing function"},
+					Help:    []string{"say which error the caller gets, in a block: `or { return ... }` with " + c.a(f.Err) + "; inside the block the error is named `err`"},
+				}
+				if T.IsDynamic(f.Err) {
+					// Say what keeps the error from being one of the interface.
+					l := c.lack(err, f.Err, c.flaw(err, f.Err))
+					d.Primary.Text = "`" + c.typeName(err) + "` does not implement `" + c.typeName(f.Err) + "`: it " + l.reason
+					d.Related = append(d.Related, l.related...)
+					d.Notes = append(d.Notes, l.notes...)
+				}
+				c.report(d)
+			}
+			return false
+		}
+		if !quiet {
+			d := diag.Diagnostic{
+				Code:    diag.ErrorDiscarded,
+				Message: "`or return` would discard the error of `" + c.text(c.tree.Node(node).A) + "`",
+				Primary: diag.Label{Span: c.handlerSpan(node), Text: "`" + f.Name + "` cannot return " + c.a(err)},
+				Related: []diag.Label{{Span: c.span(name), Text: "`" + f.Name + "` is declared without an error type"}},
+				Notes:   []string{"`or return` passes the error on to the caller, which only a function declared with `! " + c.typeName(err) + "` can do"},
+				Help:    []string{"handle the error here, in a block: `or { ... }`"},
+			}
+			if !c.entry(c.fn) {
+				d.Help = []string{"declare that `" + f.Name + "` can fail, by adding `! " + c.typeName(err) + "` after its results, or handle the error here, in a block: `or { ... }`"}
+			}
+			if len(f.Results) == 1 {
+				// A named type that is a result underneath: one value for the caller.
+				if rt := c.info.Objects[f.Results[0]].Type; rt != types.Invalid && T.Under(rt) == types.KindResult {
+					d.Related = []diag.Label{{Span: c.resultsSpan(c.fn), Text: "`" + f.Name + "` returns a `" + c.typeName(rt) + "`, a type of its own: for `or return` the function itself has to say `!`"}}
+					d.Help = []string{"write the result of `" + f.Name + "` as `" + c.typeName(T.Underlying(rt)) + "`, or handle the error here, in a block: `or { ... }`"}
+				}
+			}
+			c.report(d)
+		}
+		return false
+	}
+	// An optional: its absence is passed on.
+	switch {
+	case !f.Fails && len(f.Results) == 0:
+		return true
+	case !f.Fails && len(f.Results) == 1:
+		t := c.info.Objects[f.Results[0]].Type
+		if t == types.Invalid {
+			return false
+		}
+		if T.Under(t) == types.KindOptional {
+			return true
+		}
+	}
+	if quiet {
+		return false
+	}
+	d := diag.Diagnostic{
+		Code:    diag.AbsenceNotReturned,
+		Message: "`or return` cannot pass on the absence of `" + c.text(c.tree.Node(node).A) + "`",
+		Primary: diag.Label{Span: c.handlerSpan(node), Text: "`" + f.Name + "` has no way to return \"nothing\""},
+		Notes:   []string{"on an optional, `or return` returns `none` from a function whose result is optional, and simply returns from a function without results"},
+	}
+	if f.Fails {
+		d.Related = []diag.Label{{Span: c.span(c.errNode(c.fn)), Text: "`" + f.Name + "` returns an error of this type, and absence is not an error"}}
+		d.Help = []string{"say which error the caller gets, in a block: `or { return ... }` with " + c.a(f.Err)}
+	} else {
+		d.Related = []diag.Label{{Span: c.resultsSpan(c.fn), Text: "`" + f.Name + "` returns this, which is never absent"}}
+		d.Help = []string{"say what is returned, in a block: `or { return ... }`, or give a value to go on with: `or { ... }`"}
+	}
+	c.report(d)
+	return false
+}
+
+// entry reports whether a function is `main` or an `init`, whose signature is fixed.
+func (c *checker) entry(fi int32) bool {
+	f := c.info.Funcs[fi]
+	return !f.Method && (f.Name == "main" || f.Name == "init")
+}
+
+// orBlock checks the block of an `or` expression. value is what the operand holds
+// when it is there, or the invalid type when the operand could not be checked.
+func (c *checker) orBlock(node int32, x operand, value types.Type, failing bool, statement bool) bool {
+	T := &c.info.Types
+	n := c.tree.Node(node)
+	block := c.tree.Node(n.C)
+	ok := x.mode != modeInvalid
+	c.open()
+	switch {
+	case failing || x.mode == modeInvalid:
+		// The error is in scope as `err`, or under the name the program gives it. After
+		// a mistake in the operand it is declared all the same, without a type, so that
+		// the block can name it without a second message.
+		o := Object{Kind: ObjVar, Name: "err", Func: c.fn, state: resolved, Used: true}
+		if failing {
+			o.Type = T.Err(x.typ)
+		}
+		if n.B != 0 {
+			o.Name, o.Ident, o.Used = c.tree.Name(n.B), n.B, false
+			c.info.TypeOf[n.B] = o.Type
+		}
+		obj := c.add(o)
+		c.declare(obj)
+		c.info.Implicit[node] = obj
+	case n.B != 0:
+		c.report(diag.Diagnostic{
+			Code:    diag.NothingToBind,
+			Message: "an `or` block on an optional has nothing to name",
+			Primary: diag.Label{Span: c.span(n.B), Text: "`" + c.text(n.A) + "` is " + c.holds(x.typ) + ": there is no error"},
+			Notes:   []string{"`or e { ... }` names the error of a result, written `T ! E`; an optional that is absent carries no information"},
+			Fixes:   []diag.Fix{{Span: source.Span{Start: c.span(n.B).Start, End: block.Span.Start}, Replacement: "", Text: "remove the name"}},
+		})
+		ok = false
+	}
+	// The statements of the block have a scope of their own inside the one that holds
+	// the error, as the block of an `if` has inside its header: a block may declare
+	// its own `err`.
+	c.open()
+	single := value != types.Invalid && T.Kind(value) != types.KindTuple
+	several := value != types.Invalid && T.Kind(value) == types.KindTuple && T.Count(value) > 0
+	wanted := !statement && (single || several)
+	count := c.tree.ListLen(block.A)
+	last := int32(0)
+	if count > 0 {
+		last = c.tree.ListAt(block.A, count-1)
+	}
+	ends := OrEnds
+	if last != 0 && c.tree.Node(last).Kind == syntax.NodeExprStmt && (wanted || x.mode == modeInvalid) {
+		// The last statement is an expression: the value to use, unless it is a call
+		// that never returns.
+		for i := 0; i < count-1; i++ {
+			c.stmt(c.tree.ListAt(block.A, i))
+		}
+		e := c.tree.Node(last).A
+		y := c.expr(e)
+		switch {
+		case y.mode == modeNoValue && c.terminates(last):
+			ends = OrLeaves
+		case x.mode == modeInvalid:
+			// What the block has to end in is not known, after a mistake in the operand.
+			if y.mode != modeNoValue {
+				c.discard(&y)
+			}
+		case y.mode == modeNoValue:
+			c.orEnd(node, x, value, last, "`"+c.text(e)+"` returns nothing")
+			ok = false
+		case several:
+			c.discard(&y)
+			c.orEnd(node, x, value, last, "one value cannot stand for "+strconv.Itoa(T.Count(value)))
+			ok = false
+		default:
+			c.assign(&y, value, "the value of this `or` expression", 0)
+			c.noWindow(y, "used as the value of an `or` block")
+			if y.mode == modeInvalid {
+				ok = false
+			}
+			ends = OrFallback
+		}
+	} else {
+		c.stmtList(block.A)
+		leaves := false
+		if last != 0 {
+			k := c.tree.Node(last).Kind
+			leaves = c.terminates(last) || k == syntax.NodeBreak || k == syntax.NodeContinue
+		}
+		switch {
+		case leaves:
+			ends = OrLeaves
+		case wanted && x.mode != modeInvalid:
+			c.orEnd(node, x, value, 0, "the block ends here without a value")
+			ok = false
+		}
+	}
+	c.info.Aux[node] = int32(ends)
+	c.closeScope()
+	c.closeScope()
+	return ok
+}
+
+// orEnd reports an `or` block that neither leaves nor ends in the value that is wanted.
+// at is the statement that was taken for the value, or 0 for the end of the block.
+func (c *checker) orEnd(node int32, x operand, value types.Type, at int32, label string) {
+	T := &c.info.Types
+	n := c.tree.Node(node)
+	end := c.span(n.C).End
+	d := diag.Diagnostic{
+		Code:    diag.OrBlockEnd,
+		Message: "this `or` block must leave or end in " + c.a(value),
+		Primary: diag.Label{Span: source.Span{Start: end - 1, End: end}, Text: label},
+		Related: []diag.Label{{Span: c.span(n.A), Text: "`" + c.text(n.A) + "` is " + c.holds(x.typ) + ", and its value is used"}},
+		Help:    []string{"end the block with a value of type `" + c.typeName(value) + "`, or leave with `return`, `break`, `continue` or `panic`"},
+	}
+	if at != 0 {
+		d.Primary.Span = c.span(at)
+	}
+	if T.Kind(value) == types.KindTuple {
+		d.Message = "this `or` block must leave: `" + c.text(n.A) + "` yields " + strconv.Itoa(T.Count(value)) + " values"
+		d.Notes = []string{"no expression has several values, so a block cannot supply them: it has to leave the function or the loop"}
+		d.Help = []string{"leave with `return`, `break`, `continue` or `panic`"}
+	}
+	c.report(d)
+}
+
+// ---- Testing for presence
+
+// ifPresent checks `if v := x { ... } else { ... }`, where x is an optional or a
+// result: the first block runs with the value, and the second without it. The scope
+// of the statement is open, and its init statement has been checked.
+func (c *checker) ifPresent(node int32) {
+	T := &c.info.Types
+	n := c.tree.Node(node)
+	decl := c.tree.Node(n.B)
+	nl, nr := c.tree.ListLen(decl.A), c.tree.ListLen(decl.B)
+	names := source.Span{Start: c.span(c.tree.ListAt(decl.A, 0)).Start, End: c.span(c.tree.ListAt(decl.A, nl-1)).End}
+	parts := []types.Type{}
+	x := invalid()
+	if nr != 1 {
+		for i := 0; i < nr; i++ {
+			y := c.expr(c.tree.ListAt(decl.B, i))
+			c.single(&y)
+			c.defaultType(&y)
+		}
+		first, last := c.tree.ListAt(decl.B, 0), c.tree.ListAt(decl.B, nr-1)
+		c.report(diag.Diagnostic{
+			Code:    diag.AssignmentCount,
+			Message: "a test for presence takes one value, and here are " + strconv.Itoa(nr),
+			Primary: diag.Label{Span: source.Span{Start: c.span(first).Start, End: c.span(last).End}, Text: plural(nr, "value")},
+			Notes:   []string{"`if v := x { ... }` tests one optional or one result, and runs the block when it holds a value"},
+			Help:    []string{"to declare variables for a condition, end the declaration with `;` and write the condition after it"},
+		})
+	} else {
+		value := c.tree.ListAt(decl.B, 0)
+		x = c.expr(value)
+		c.single(&x)
+		c.defaultType(&x)
+		switch {
+		case x.mode == modeInvalid:
+		case !c.wraps(x.typ):
+			d := diag.Diagnostic{
+				Code:    diag.NeverAbsent,
+				Message: "`" + c.text(value) + "` is always there: it is " + c.describe(x),
+				Primary: diag.Label{Span: c.span(value), Text: "`if v := x` tests whether an optional or a result holds a value"},
+				Help:    []string{"Go's form takes a condition after a semicolon, as in `if v := " + c.text(value) + "; v > 0 { ... }`"},
+			}
+			if T.IsBoolean(x.typ) && nl == 1 {
+				end := c.span(value).End
+				d.Fixes = []diag.Fix{{Span: source.Span{Start: end, End: end}, Replacement: "; " + c.tree.Text(c.tree.ListAt(decl.A, 0)), Text: "to test the value itself, name it as the condition"}}
+				d.Help = []string{}
+			}
+			c.report(d)
+			x.mode = modeInvalid
+		case T.Under(x.typ) == types.KindOptional:
+			parts = append(parts, T.Elem(x.typ))
+		case T.Kind(T.Value(x.typ)) != types.KindTuple:
+			parts = append(parts, T.Value(x.typ))
+		default:
+			for i := 0; i < T.Count(T.Value(x.typ)); i++ {
+				parts = append(parts, T.At(T.Value(x.typ), i))
+			}
+			if len(parts) == 0 {
+				c.report(diag.Diagnostic{
+					Code:    diag.NothingToBind,
+					Message: "`" + c.text(value) + "` yields no value to name",
+					Primary: diag.Label{Span: names, Text: "there is nothing for this name"},
+					Related: []diag.Label{{Span: c.span(value), Text: "this is " + c.holds(x.typ)}},
+					Help:    []string{"to act on the error, write `" + c.text(value) + " or { ... }`"},
+				})
+				x.mode = modeInvalid
+			}
+		}
+		if x.mode != modeInvalid && len(parts) != nl {
+			c.report(diag.Diagnostic{
+				Code:    diag.AssignmentCount,
+				Message: "`" + c.text(value) + "` holds " + plural(len(parts), "value") + ", but there are " + plural(nl, "name") + " on the left",
+				Primary: diag.Label{Span: c.span(value), Text: "this is " + c.holds(x.typ)},
+				Related: []diag.Label{{Span: names, Text: plural(nl, "name")}},
+			})
+			x.mode = modeInvalid
+		}
+	}
+	// The names are in scope in the first block only.
+	c.open()
+	declared := []int32{}
+	for i := 0; i < nl; i++ {
+		l := c.tree.ListAt(decl.A, i)
+		if c.tree.Node(l).Kind != syntax.NodeIdent {
+			c.report(diag.Diagnostic{
+				Code:    diag.NoNewVariables,
+				Message: "`:=` declares variables, and `" + c.text(l) + "` is not a name",
+				Primary: diag.Label{Span: c.span(l), Text: "only names can stand on the left of `:=`"},
+			})
+			continue
+		}
+		t := types.Invalid
+		if x.mode != modeInvalid {
+			t = parts[i]
+		}
+		if c.tree.Name(l) == "_" {
+			// Whether `_` may stand here is a question for the language designer; until
+			// it is ruled on, the test names its value.
+			d := diag.Diagnostic{
+				Code:    diag.NoNewVariables,
+				Message: "a test for presence names the value it finds, and `_` is not a name",
+				Primary: diag.Label{Span: c.span(l), Text: "`:=` declares a variable for the first block"},
+			}
+			switch {
+			case x.mode == modeInvalid:
+			case T.Under(x.typ) == types.KindOptional && nl == 1:
+				d.Fixes = []diag.Fix{{Span: c.span(n.B), Replacement: c.tree.Text(c.tree.ListAt(decl.B, 0)) + " != none", Text: "to ask only whether a value is there, compare with `none`"}}
+			case nl == 1:
+				d.Help = []string{"to act on the error alone, write `" + c.text(c.tree.ListAt(decl.B, 0)) + " or { ... }`"}
+			default:
+				d.Help = []string{"give the value a name, and leave it unread where it is not needed"}
+			}
+			c.report(d)
+			continue
+		}
+		obj := c.add(Object{Kind: ObjVar, Name: c.tree.Name(l), Type: t, Ident: l, Func: c.fn, state: resolved})
+		c.declare(obj)
+		declared = append(declared, obj)
+		c.info.TypeOf[l] = t
+	}
+	c.stmt(n.C)
+	for _, obj := range declared {
+		o := c.info.Objects[obj]
+		if o.Used || o.Type == types.Invalid {
+			continue
+		}
+		// A name that nothing reads: the test was for presence alone.
+		d := diag.Diagnostic{
+			Code:    diag.UnusedVariable,
+			Message: "variable `" + o.Name + "` is declared and never used",
+			Primary: diag.Label{Span: c.span(o.Ident), Text: "nothing reads `" + o.Name + "`"},
+		}
+		value := c.tree.ListAt(decl.B, 0)
+		if T.Under(x.typ) == types.KindOptional {
+			d.Fixes = []diag.Fix{{Span: c.span(n.B), Replacement: c.tree.Text(value) + " != none", Text: "to ask only whether a value is there, compare with `none`"}}
+		} else {
+			d.Help = []string{"to act on the error alone, write `" + c.text(value) + " or { ... }`"}
+		}
+		c.report(d)
+		c.info.Objects[obj].Used = true
+	}
+	c.closeScope()
+	if n.D == 0 {
+		return
+	}
+	// The second block of a result sees the error as `err`.
+	outer := c.gone
+	c.gone = []int32{}
+	for _, g := range outer {
+		c.gone = append(c.gone, g)
+	}
+	for i := 0; i < nl; i++ {
+		if l := c.tree.ListAt(decl.A, i); c.tree.Node(l).Kind == syntax.NodeIdent {
+			c.gone = append(c.gone, l)
+		}
+	}
+	c.open()
+	if x.mode == modeInvalid || T.Under(x.typ) == types.KindResult {
+		o := Object{Kind: ObjVar, Name: "err", Func: c.fn, state: resolved, Used: true}
+		if x.mode != modeInvalid {
+			o.Type = T.Err(x.typ)
+		}
+		obj := c.add(o)
+		c.declare(obj)
+		c.info.Implicit[node] = obj
+	}
+	c.stmt(n.D)
+	c.closeScope()
+	c.gone = outer
+}
+
+// ---- Errors that are ignored, and values without a zero
+
+// ignoredError reports a call whose result is dropped although it may hold an error.
+func (c *checker) ignoredError(node int32, x operand) {
+	T := &c.info.Types
+	direct := T.Under(x.typ) == types.KindResult
+	err := c.a(T.Err(c.carried(x.typ)))
+	span := c.span(node)
+	d := diag.Diagnostic{
+		Code:    diag.IgnoredError,
+		Message: "the error of `" + c.text(node) + "` is ignored",
+		Primary: diag.Label{Span: span, Text: "this call can fail with " + err + ", and nothing looks at it"},
+		Notes:   []string{"an error is handled, passed on to the caller, or discarded in writing; it is never dropped without a trace"},
+		Help:    []string{"to handle it here, write `" + c.text(node) + " or { ... }`; inside the block the error is named `err`"},
+	}
+	if c.tree.Node(c.strip(node)).Kind != syntax.NodeCall {
+		d.Primary.Text = "what is left here can still hold " + err + ", and nothing looks at it"
+	}
+	switch {
+	case direct:
+	case T.Kind(x.typ) == types.KindTuple:
+		d.Primary.Text = "one of the values of this call is `" + c.typeName(c.carried(x.typ)) + "`, which can hold " + err + ", and nothing looks at it"
+		d.Help = []string{"to handle it, give the values names and write `or { ... }` after the one that can hold the error"}
+	default:
+		// A result that may be absent as a whole.
+		d.Primary.Text = "this is " + c.a(x.typ) + ": when it is there it can hold " + err + ", and nothing looks at it"
+		d.Help = []string{"to handle both, write one `or` for the absence and a second one for the error: `" + c.text(node) + " or { ... } or { ... }`"}
+	}
+	if f, found := c.declared(c.info.Calls[c.strip(node)]); found && f.Decl != 0 {
+		if sig := c.tree.Node(c.tree.Node(f.Decl).B); sig.C != 0 {
+			d.Related = []diag.Label{{Span: c.span(sig.C), Text: "`" + f.Name + "` is declared with this error type"}}
+		}
+	}
+	if direct && c.orReturn(0, x, true) {
+		d.Fixes = append(d.Fixes, diag.Fix{Span: source.Span{Start: span.End, End: span.End}, Replacement: " or return", Text: "to pass the error on to the caller, write `or return`"})
+	}
+	blanks := "_"
+	if T.Kind(x.typ) == types.KindTuple {
+		for i := 1; i < T.Count(x.typ); i++ {
+			blanks += ", _"
+		}
+	}
+	d.Fixes = append(d.Fixes, diag.Fix{Span: source.Span{Start: span.Start, End: span.Start}, Replacement: blanks + " = ", Text: "to discard the error on purpose, assign the result to `_`"})
+	c.report(d)
+}
+
+// inResult writes a type as it stands on one side of the `!` of a result type: a
+// result there takes parentheses.
+func (c *checker) inResult(t types.Type) string {
+	if c.info.Types.Kind(t) == types.KindResult {
+		return "(" + c.typeName(t) + ")"
+	}
+	return c.typeName(t)
+}
+
+// errNode returns the node that gives a function its error type: what follows the `!`
+// of its signature, or the one result whose type is a result under another name.
+func (c *checker) errNode(fi int32) int32 {
+	f := c.info.Funcs[fi]
+	if f.Through != 0 {
+		return f.Through
+	}
+	return c.tree.Node(c.tree.Node(f.Decl).B).C
+}
+
+// carried returns the result type whose error is lost when a value of type t is
+// dropped: t itself, a result that an optional may hold, or one of several values.
+// It returns types.Invalid when t carries no error.
+func (c *checker) carried(t types.Type) types.Type {
+	T := &c.info.Types
+	if T.Kind(t) == types.KindTuple {
+		for i := 0; i < T.Count(t); i++ {
+			if r := c.carried(T.At(t, i)); r != types.Invalid {
+				return r
+			}
+		}
+		return types.Invalid
+	}
+	switch T.Under(t) {
+	case types.KindResult:
+		return t
+	case types.KindOptional:
+		return c.carried(T.Elem(t))
+	}
+	return types.Invalid
+}
+
+// noZero reports a place that would start at the zero value of a type that has none.
+// what names the place: "variable `s`"; label says what leaves it without a value.
+// declared is set for a variable or a named result, which a later version follows to
+// its first assignment.
+func (c *checker) noZero(at int32, t types.Type, what string, label string, help string, declared bool) {
+	T := &c.info.Types
+	why := c.a(t) + " holds a type that has no zero value"
+	switch k := T.Under(t); {
+	case k == types.KindStruct:
+		for i := 0; i < T.NumFields(t); i++ {
+			if f := T.Field(t, i); !T.HasZero(f.Type) {
+				why = "its field `" + f.Name + "` is " + c.a(f.Type) + ", which has no zero value"
+				break
+			}
+		}
+	case k == types.KindArray:
+		why = "its elements are of type `" + c.typeName(T.Elem(t)) + "`, which has no zero value"
+	case k == types.KindResult:
+		why = "a result is a value or an error, and neither can be chosen for the program"
+	case T.IsUnion(t):
+		why = "a union holds exactly one of its members, and none of them can be chosen for the program"
+	case k == types.KindInterface:
+		why = "an interface value holds a value of some type that implements it, and none can be chosen for the program"
+	}
+	d := diag.Diagnostic{
+		Code:    diag.NoZeroValue,
+		Message: what + " needs a value: `" + c.typeName(t) + "` has no zero value",
+		Primary: diag.Label{Span: c.span(at), Text: label},
+		Notes:   []string{why},
+		Help:    []string{help},
+	}
+	if declared {
+		d.Notes = append(d.Notes, "this version of cb asks for the value in the declaration; a later version follows a variable to its first assignment")
+	}
+	c.report(d)
+}
+
+// needsValue reports whether a type is known and has no zero value.
+func (c *checker) needsValue(t types.Type) bool {
+	if t == types.Invalid {
+		return false
+	}
+	c.complete(t)
+	return !c.info.Types.HasZero(t)
+}
+
+// distinct checks that the value and the error of a result type can be told apart: no
+// expression may be assignable to both.
+func (c *checker) distinct(value types.Type, err types.Type, valueNode int32, errNode int32) bool {
+	forward, backward := c.way(typed(value), err), c.way(typed(err), value)
+	if forward.state == wayNone && backward.state == wayNone {
+		return true
+	}
+	d := diag.Diagnostic{
+		Code:    diag.IndistinctResult,
+		Message: "the value and the error of `" + c.inResult(value) + " ! " + c.inResult(err) + "` cannot be told apart",
+		Primary: diag.Label{Span: source.Span{Start: c.span(valueNode).Start, End: c.span(errNode).End}, Text: c.a(err) + " can be stored where " + c.a(value) + " is expected"},
+		Notes:   []string{"where a `T ! E` is expected, a `T` is the value and an `E` is the error, with no keyword to say which; so neither type may be assignable to the other"},
+		Help:    []string{"give the error a type of its own, as in `type Failure struct { ... }`"},
+	}
+	if value == err {
+		d.Primary.Text = "the value and the error have the same type"
+	} else if forward.state != wayNone {
+		d.Primary.Text = c.a(value) + " can be stored where " + c.a(err) + " is expected"
+	}
+	if T := &c.info.Types; value != err && T.IsDynamic(value) && backward.state != wayNone {
+		d.Help = []string{"say what the value can be with a type that an error is not: a struct that holds the `" + c.typeName(value) + "`, or a union that lists the types it may have"}
+	}
+	c.report(d)
+	return false
+}
+
+// ---- Returning from a function that can fail
+
+// returnResult checks a `return` in a function declared with `! E`.
+func (c *checker) returnResult(node int32) {
+	T := &c.info.Types
+	n := c.tree.Node(node)
+	f := c.info.Funcs[c.fn]
+	count, results := c.tree.ListLen(n.A), len(f.Results)
+	whole := c.results(c.fn)
+	promises := func() string {
+		switch results {
+		case 0:
+			return "nothing, or an error"
+		case 1:
+			return "1 value, or an error"
+		}
+		return strconv.Itoa(results) + " values, or an error"
+	}
+	declared := c.span(c.errNode(c.fn))
+	if results > 0 && f.Through == 0 {
+		declared.Start = c.resultsSpan(c.fn).Start
+	}
+	switch {
+	case count == 0:
+		if results == 0 || c.info.Objects[f.Results[0]].Name != "" {
+			return // success, with the named results as they stand
+		}
+		c.report(diag.Diagnostic{
+			Code:    diag.WrongResultCount,
+			Message: "this `return` gives nothing, but `" + f.Name + "` returns " + promises(),
+			Primary: diag.Label{Span: n.Span, Text: "a value or an error is missing"},
+			Related: []diag.Label{{Span: declared, Text: "`" + f.Name + "` promises this"}},
+		})
+	case count == 1 && results == 0 && c.isNil(c.tree.ListAt(n.A, 0)):
+		// Go's `return nil`: no error.
+		value := c.span(c.tree.ListAt(n.A, 0))
+		c.report(diag.Diagnostic{
+			Code:    diag.WrongResultCount,
+			Message: "this `return` says \"no error\" with `nil`, which comeback does not have",
+			Primary: diag.Label{Span: value, Text: "a `return` without a value is success"},
+			Related: []diag.Label{{Span: declared, Text: "`" + f.Name + "` returns nothing, or an error"}},
+			Notes:   []string{"in Go a function that can fail returns an error value, and `nil` says that there is none; in comeback the function either succeeds or returns an error, so success needs no word"},
+			Fixes:   []diag.Fix{{Span: source.Span{Start: n.Span.Start + len("return"), End: value.End}, Replacement: "", Text: "return without a value"}},
+		})
+	case count == 1:
+		value := c.tree.ListAt(n.A, 0)
+		x := c.expr(value)
+		if x.mode == modeValue && T.Kind(x.typ) == types.KindTuple && T.Count(x.typ) == results && results > 1 {
+			// The values of a call become the values of this function.
+			for i := 0; i < results; i++ {
+				c.assignable(T.At(x.typ, i), c.info.Objects[f.Results[i]].Type, value, i, "result "+strconv.Itoa(i+1)+" of `"+c.text(value)+"`", "result "+strconv.Itoa(i+1)+" of `"+f.Name+"`", c.resultNode(c.fn, i))
+			}
+			return
+		}
+		if whole.mode == modeInvalid {
+			if x.mode != modeNone {
+				c.single(&x)
+				c.defaultType(&x)
+			}
+			return
+		}
+		if results != 1 && x.mode != modeInvalid && x.mode != modeNoValue {
+			// One expression can only be the error here, or a whole result of the same type.
+			probe := x
+			if probe.mode != modeNone {
+				c.single(&probe)
+			}
+			if probe.mode == modeInvalid {
+				return
+			}
+			if c.way(probe, whole.typ).state == wayNone {
+				c.defaultType(&probe)
+				if probe.mode == modeInvalid {
+					return
+				}
+				d := diag.Diagnostic{
+					Code:    diag.WrongResultCount,
+					Message: "`" + f.Name + "` returns " + promises() + ", and `" + c.text(value) + "` is neither",
+					Primary: diag.Label{Span: c.span(value), Text: "this is " + c.kindOf(probe) + ", not " + c.a(f.Err)},
+					Related: []diag.Label{{Span: declared, Text: "`" + f.Name + "` promises this"}},
+				}
+				if results == 0 {
+					d.Help = []string{"a `return` without a value is success; to fail, return " + c.a(f.Err)}
+				}
+				c.report(d)
+				return
+			}
+			x = probe
+		}
+		context := "the result of `" + f.Name + "`"
+		c.assign(&x, whole.typ, context, 0)
+		c.noWindow(x, "returned")
+	case count == results:
+		for i := 0; i < count; i++ {
+			x := c.expr(c.tree.ListAt(n.A, i))
+			c.assign(&x, c.info.Objects[f.Results[i]].Type, "result "+strconv.Itoa(i+1)+" of `"+f.Name+"`", c.resultNode(c.fn, i))
+			c.noWindow(x, "returned")
+		}
+	default:
+		// Go returns a value and an error side by side: `return n, nil` for success and
+		// `return 0, err` for failure. Each gets a message of its own, and a `nil`
+		// among the values is not reported a second time as a name nothing declares.
+		first, last := c.tree.ListAt(n.A, 0), c.tree.ListAt(n.A, count-1)
+		together := count == results+1 && whole.mode != modeInvalid
+		fails := false
+		for i := 0; i < count; i++ {
+			at := c.tree.ListAt(n.A, i)
+			if c.isNil(at) {
+				continue
+			}
+			x := c.expr(at)
+			if x.mode == modeNone {
+				continue
+			}
+			c.single(&x)
+			if at == last && together && x.mode != modeInvalid && x.mode != modeNoValue {
+				fails = c.way(x, f.Err).state != wayNone
+			}
+			c.defaultType(&x)
+		}
+		before := c.span(c.tree.ListAt(n.A, count-2))
+		if together && c.isNil(last) {
+			c.report(diag.Diagnostic{
+				Code:    diag.WrongResultCount,
+				Message: "this `return` says \"no error\" with `nil`, which comeback does not have",
+				Primary: diag.Label{Span: c.span(last), Text: "returning " + pick(results == 1, "the value", "the values") + " alone is success"},
+				Related: []diag.Label{{Span: declared, Text: "`" + f.Name + "` returns " + promises() + ": never both"}},
+				Notes:   []string{"in Go a function returns its values and an error side by side, and `nil` says that there is no error; in comeback the result is one or the other, so success needs no word"},
+				Fixes:   []diag.Fix{{Span: source.Span{Start: before.End, End: c.span(last).End}, Replacement: "", Text: "return " + pick(results == 1, "the value", "the values") + " alone"}},
+			})
+			return
+		}
+		if fails {
+			values := source.Span{Start: c.span(first).Start, End: before.End}
+			c.report(diag.Diagnostic{
+				Code:    diag.WrongResultCount,
+				Message: "`" + f.Name + "` returns " + promises() + ", but this `return` gives both",
+				Primary: diag.Label{Span: values, Text: "nobody would see " + pick(results == 1, "this value", "these values") + ": the error is all that is returned"},
+				Related: []diag.Label{{Span: declared, Text: "`" + f.Name + "` promises this"}, {Span: c.span(last), Text: "this is the error"}},
+				Notes:   []string{"in Go a function that fails returns a value beside the error, which the caller is trusted to ignore; in comeback the result is one or the other, and there is nothing to ignore"},
+				Fixes:   []diag.Fix{{Span: source.Span{Start: values.Start, End: c.span(last).Start}, Replacement: "", Text: "return the error alone"}},
+			})
+			return
+		}
+		c.report(diag.Diagnostic{
+			Code:    diag.WrongResultCount,
+			Message: "`" + f.Name + "` returns " + promises() + ", but this `return` gives " + plural(count, "value"),
+			Primary: diag.Label{Span: source.Span{Start: c.span(first).Start, End: c.span(last).End}, Text: plural(count, "value")},
+			Related: []diag.Label{{Span: declared, Text: "`" + f.Name + "` promises this"}},
+		})
+	}
+}
+
+// isNil reports whether an expression is Go's `nil`, which no declaration of the
+// program gives another meaning.
+func (c *checker) isNil(node int32) bool {
+	n := c.tree.Node(node)
+	return n.Kind == syntax.NodeIdent && c.tree.Name(node) == "nil" && c.lookup("nil") == 0
+}
+
+// pick returns one of two texts.
+func pick(first bool, a string, b string) string {
+	if first {
+		return a
+	}
+	return b
+}
+
+// discard checks an operand whose value goes nowhere, after a mistake that has been
+// reported: nothing more is said about a `none` that has no type there.
+func (c *checker) discard(x *operand) {
+	if x.mode == modeNone {
+		x.mode = modeInvalid
+		return
+	}
+	c.single(x)
+	c.defaultType(x)
+}
+
+// a returns the name of a type with its article, for a message: "an `int`".
+func (c *checker) a(t types.Type) string {
+	return article(c.typeName(t))
+}
+
+// article puts a name in a message with its article: "an `int`", "a `User`".
+func article(name string) string {
+	switch name[0] {
+	case 'a', 'e', 'i', 'o', 'A', 'E', 'I', 'O':
+		return "an `" + name + "`"
+	}
+	return "a `" + name + "`"
+}
+
+// absentPlace reports `x++` or `x += y` on a place whose value may be absent. node is
+// the statement.
+func (c *checker) absentPlace(node int32, x operand) bool {
+	if !c.wraps(x.typ) {
+		return false
+	}
+	n := c.tree.Node(node)
+	place := c.tree.Node(node).A
+	if n.Kind == syntax.NodeAssign {
+		place = c.tree.ListAt(n.A, 0)
+	}
+	text := c.text(place)
+	x.node = place
+	d := diag.Diagnostic{
+		Code:    diag.MayBeAbsent,
+		Message: "`" + n.Op.String() + "` changes `" + text + "` in place, and `" + text + "` " + c.lost(x.typ),
+		Primary: diag.Label{Span: c.span(place), Text: "this is " + c.a(x.typ) + ": " + c.holds(x.typ)},
+		Notes:   []string{"an optional is unwrapped before it is used: the program says what happens when there is no value"},
+		Help:    []string{"take the value out and store the new one, as in `if v := " + text + " { " + text + " = ... }`"},
+	}
+	if c.info.Types.Under(x.typ) == types.KindResult {
+		d.Notes = []string{"a result is handled before its value is used: the program says what happens when it holds an error"}
+	}
+	c.origin(&d, place, x.typ)
+	c.report(d)
+	return true
+}

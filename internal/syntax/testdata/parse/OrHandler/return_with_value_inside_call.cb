@@ -1,0 +1,5 @@
+package main
+
+func main() {
+	println(parse(s) or return 0)
+}

@@ -2,6 +2,7 @@ package check
 
 import (
 	"strconv"
+	"strings"
 
 	"github.com/comeback-lang/comeback/internal/constant"
 	"github.com/comeback-lang/comeback/internal/diag"
@@ -68,6 +69,9 @@ func (c *checker) call(node int32) operand {
 		if f.mode == modeMethod {
 			kind = CallMethod
 		}
+		if c.info.Funcs[fi].Abstract {
+			kind = CallInterface
+		}
 		c.info.Calls[node] = Call{Kind: kind, Func: fi}
 		return c.arguments(node, fi)
 	case modeNoValue:
@@ -99,6 +103,16 @@ func (c *checker) results(fi int32) operand {
 			return invalid()
 		}
 		list = append(list, t)
+	}
+	if f.Fails {
+		// A function that can fail yields one value: its results, or the error.
+		switch {
+		case f.Err == types.Invalid:
+			return invalid()
+		case len(list) == 1:
+			return operand{mode: modeValue, typ: T.Result(list[0], f.Err)}
+		}
+		return operand{mode: modeValue, typ: T.Result(T.Tuple(list), f.Err)}
 	}
 	switch len(list) {
 	case 0:
@@ -152,7 +166,7 @@ func (c *checker) arguments(node int32, fi int32) operand {
 		}
 		for i := 0; i < count; i++ {
 			t, context, decl := c.parameter(fi, name, i)
-			c.assignable(T.At(parts, i), t, args[0].node, "result "+strconv.Itoa(i+1)+" of `"+c.text(args[0].node)+"`", context, decl)
+			c.assignable(T.At(parts, i), t, args[0].node, i, "result "+strconv.Itoa(i+1)+" of `"+c.text(args[0].node)+"`", context, decl)
 		}
 		call := c.info.Calls[node]
 		call.Spread = true
@@ -170,7 +184,7 @@ func (c *checker) arguments(node int32, fi int32) operand {
 				Related: []diag.Label{{Span: c.span(c.tree.Node(f.Decl).B), Text: "`" + name + "` has no `...` parameter"}},
 			})
 			for i := range args {
-				c.single(&args[i])
+				c.discard(&args[i])
 			}
 			return result
 		}
@@ -182,7 +196,7 @@ func (c *checker) arguments(node int32, fi int32) operand {
 				Notes:   []string{"a `...` parameter takes either separate values or one slice followed by `...`, never both"},
 			})
 			for i := range args {
-				c.single(&args[i])
+				c.discard(&args[i])
 			}
 			return result
 		}
@@ -197,8 +211,7 @@ func (c *checker) arguments(node int32, fi int32) operand {
 	if nargs != nparams && !(variadic && nargs >= nparams-1) {
 		c.argumentCount(node, fi, nargs, "")
 		for i := range args {
-			c.single(&args[i])
-			c.defaultType(&args[i])
+			c.discard(&args[i])
 		}
 		return result
 	}
@@ -236,6 +249,12 @@ func (c *checker) argumentCount(node int32, fi int32, count int, because string)
 	decl := c.tree.Node(f.Decl)
 	nargs := c.tree.ListLen(n.B)
 	switch {
+	case f.Decl == 0:
+		// A method of a predeclared type: there is no declaration to show.
+		first, last := c.tree.ListAt(n.B, 0), c.tree.ListAt(n.B, nargs-1)
+		d.Primary = diag.Label{Span: source.Span{Start: c.span(first).Start, End: c.span(last).End}, Text: "unexpected"}
+		d.Notes = []string{"the method is `" + f.Name + strings.TrimPrefix(c.typeName(f.Sig), "func") + "`"}
+		d.Fixes = []diag.Fix{{Span: source.Span{Start: c.span(first).Start, End: c.span(last).End}, Replacement: "", Text: "call it without arguments"}}
 	case because != "":
 		d.Primary = diag.Label{Span: c.span(c.tree.ListAt(n.B, 0)), Text: because}
 		d.Related = []diag.Label{{Span: c.span(decl.B), Text: "`" + name + "` declares " + plural(nparams, "parameter")}}
@@ -344,6 +363,50 @@ func (c *checker) readOnly(obj int32) bool {
 	return o.Kind == ObjVar && o.Param && o.Mode == types.ModeDefault && o.Type != types.Invalid && !c.info.Types.IsCopy(o.Type)
 }
 
+// moves says why a type is a move type, as the start of a sentence about it: "a type
+// that holds a slice or a map". An interface value is one because of what it may hold.
+func (c *checker) moves(t types.Type) string {
+	if c.dynamic(t, 0) {
+		return "a type that holds an interface value, which may in turn hold a slice or a map,"
+	}
+	return "a type that holds a slice or a map"
+}
+
+// dynamic reports whether a value of a type holds an interface value in place.
+func (c *checker) dynamic(t types.Type, depth int) bool {
+	T := &c.info.Types
+	if t == types.Invalid || depth > 64 {
+		return false
+	}
+	switch T.Under(t) {
+	case types.KindInterface:
+		for i := 0; i < T.NumMembers(t); i++ {
+			if c.dynamic(T.Member(t, i), depth+1) {
+				return true
+			}
+		}
+		return T.IsDynamic(t)
+	case types.KindArray, types.KindOptional:
+		return c.dynamic(T.Elem(t), depth+1)
+	case types.KindResult:
+		return c.dynamic(T.Value(t), depth+1) || c.dynamic(T.Err(t), depth+1)
+	case types.KindStruct:
+		for i := 0; i < T.NumFields(t); i++ {
+			if c.dynamic(T.Field(t, i).Type, depth+1) {
+				return true
+			}
+		}
+	}
+	if T.Kind(t) == types.KindTuple {
+		for i := 0; i < T.Count(t); i++ {
+			if c.dynamic(T.At(t, i), depth+1) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // frozen reports a write through a parameter or receiver that is read only. verb says
 // what the write does, to follow the name of the place: "is assigned", "is grown".
 func (c *checker) frozen(node int32, root int32, action string) {
@@ -354,7 +417,7 @@ func (c *checker) frozen(node int32, root int32, action string) {
 		Message: action + ", but the " + what + " `" + o.Name + "` is read only",
 		Primary: diag.Label{Span: c.span(node), Text: "this would change what the caller lent"},
 		Related: []diag.Label{{Span: c.span(o.Ident), Text: "`" + o.Name + "` is declared in the default mode, which borrows it for reading"}},
-		Notes:   []string{"a " + what + " of a type that holds a slice or a map is lent by the caller; only the mode `inout` lets the function change it"},
+		Notes:   []string{"a " + what + " of " + c.moves(o.Type) + " is lent by the caller; only the mode `inout` lets the function change it"},
 	}
 	f := c.info.Funcs[o.Func]
 	if f.Recv == root {
@@ -533,7 +596,9 @@ func (c *checker) builtin(node int32, b Builtin) operand {
 		if !c.writable(m, "`delete` removes an entry from `"+c.text(arg(0))+"`") {
 			return invalid()
 		}
-		return operand{mode: modeNoValue}
+		// `delete` yields the entry it removed, as an optional: the key may be missing.
+		// As a statement the value is dropped.
+		return operand{mode: modeValue, typ: T.Optional(T.Elem(m.typ))}
 
 	case BuiltinClear:
 		if !c.builtinCount(node, 1, 1) {
@@ -548,6 +613,10 @@ func (c *checker) builtin(node int32, b Builtin) operand {
 			return c.badArgument(arg(0), "`clear` empties a map or zeroes a slice, and `"+c.text(arg(0))+"` is "+c.describe(x), "neither a map nor a slice", []string{}, []string{})
 		}
 		if !c.writable(x, "`clear` writes to `"+c.text(arg(0))+"`") {
+			return invalid()
+		}
+		if T.Under(x.typ) == types.KindSlice && c.needsValue(T.Elem(x.typ)) {
+			c.noZero(arg(0), T.Elem(x.typ), "each element of `"+c.text(arg(0))+"`", "`clear` sets every element to the zero value of its type", "to empty the slice, shorten it: `"+c.text(arg(0))+" = "+c.text(arg(0))+"[:0]`", false)
 			return invalid()
 		}
 		return operand{mode: modeNoValue}
@@ -580,7 +649,15 @@ func (c *checker) builtin(node int32, b Builtin) operand {
 			if !c.builtinCount(node, 2, 3) {
 				return invalid()
 			}
+			reported := len(c.diags)
 			length := c.size(arg(1), "length")
+			if length != 0 && len(c.diags) == reported && c.needsValue(T.Elem(t.typ)) {
+				c.noZero(arg(1), T.Elem(t.typ), "each element of this slice", "`make` fills the slice with zero values", "make the slice empty and `append` its values: `make("+c.text(arg(0))+", 0, "+c.text(arg(1))+")`", false)
+				if count == 3 {
+					c.rest(n.B, 2)
+				}
+				return invalid()
+			}
 			if count == 3 {
 				capacity := c.size(arg(2), "capacity")
 				if length >= 0 && capacity >= 0 && length > capacity {
@@ -624,7 +701,7 @@ func (c *checker) builtin(node int32, b Builtin) operand {
 				continue
 			}
 			before, y := acc, x
-			if !c.unify(&acc, &y, false) {
+			if !c.unify(&acc, &y, false, true) {
 				c.report(diag.Diagnostic{
 					Code:    diag.MismatchedTypes,
 					Message: "the arguments of `" + name + "` are of two types: " + c.kindOf(before) + " and " + c.kindOf(x),
@@ -668,14 +745,23 @@ func (c *checker) builtin(node int32, b Builtin) operand {
 		if x.mode == modeInvalid {
 			return operand{mode: modeNoValue}
 		}
+		if c.wraps(x.typ) && T.IsString(c.inside(x.typ)) {
+			c.mayBeAbsent(x, "`panic` takes a message, and `"+c.text(arg(0))+"` "+c.lost(x.typ), false)
+			return operand{mode: modeNoValue}
+		}
 		if !T.IsString(x.typ) {
-			c.report(diag.Diagnostic{
+			d := diag.Diagnostic{
 				Code:    diag.NotImplemented,
 				Message: "`panic` with a value that is not a string is not supported yet",
 				Primary: diag.Label{Span: c.span(arg(0)), Text: "this is " + c.describe(x)},
-				Notes:   []string{"`panic` takes a value of any type, and the type that holds any value arrives with a later version of cb"},
+				Notes:   []string{"`panic` takes a value of any type; what happens to a value that is not a message arrives with `recover`, in a later version of cb"},
 				Help:    []string{"pass a string that says what went wrong, as in `panic(\"index out of range\")`"},
-			})
+			}
+			if method, found := c.textMethod(x.typ); found {
+				d.Help = []string{}
+				d.Fixes = []diag.Fix{{Span: c.span(arg(0)), Replacement: c.enclose(arg(0)) + "." + method + "()", Text: "pass its text"}}
+			}
+			c.report(d)
 		}
 		return operand{mode: modeNoValue}
 
@@ -684,13 +770,72 @@ func (c *checker) builtin(node int32, b Builtin) operand {
 			x := c.argument(arg(i))
 			c.single(&x)
 			c.defaultType(&x)
-			if x.mode != modeInvalid && !T.IsBasic(x.typ) {
+			switch {
+			case x.mode == modeInvalid || T.IsBasic(x.typ):
+			case c.wraps(x.typ):
+				c.mayBeAbsent(x, "`"+name+"` cannot write `"+c.text(arg(i))+"`, which "+c.lost(x.typ), false)
+			case c.printText(arg(i), x, name):
+			case T.IsUnion(x.typ):
+				c.badArgument(arg(i), "`"+name+"` cannot write `"+c.text(arg(i))+"`, which is "+c.describe(x), "this holds one of: "+c.members(x.typ), []string{"the builtin `" + name + "` writes numbers, strings and booleans; formatting of other values arrives with the standard library"}, []string{"switch on the type it holds, as in `switch v := " + c.text(arg(i)) + ".(type) { ... }`, and write the member"})
+			case T.IsDynamic(x.typ):
+				c.badArgument(arg(i), "`"+name+"` cannot write `"+c.text(arg(i))+"`, which is "+c.describe(x), "an interface value holds a value of a type that is known only when the program runs", []string{"the builtin `" + name + "` writes numbers, strings and booleans; formatting of other values arrives with the standard library"}, []string{"switch on the type it holds, as in `switch v := " + c.text(arg(i)) + ".(type) { ... }`, and write that"})
+			default:
 				c.badArgument(arg(i), "`"+name+"` cannot write `"+c.text(arg(i))+"`, which is "+c.describe(x), "not a number, a string or a boolean", []string{"the builtin `" + name + "` writes numbers, strings and booleans; formatting of other values arrives with the standard library"}, []string{"write its parts one by one"})
 			}
 		}
 		return operand{mode: modeNoValue}
 	}
 	return invalid()
+}
+
+// textMethod finds the method that gives the text of a value: `Error() string`, as an
+// error has, or `String() string`.
+func (c *checker) textMethod(t types.Type) (string, bool) {
+	T := &c.info.Types
+	c.complete(t)
+	want := T.Func([]types.Type{}, false, T.Tuple([]types.Type{types.String}))
+	for _, name := range []string{"Error", "String"} {
+		sel := T.Lookup(t, name)
+		switch sel.Kind {
+		case types.InterfaceSel:
+			if sel.Asked.Sig == want {
+				return name, true
+			}
+		case types.MethodSel:
+			c.resolve(c.info.Funcs[sel.Method.Func].Object)
+			if c.info.Funcs[sel.Method.Func].Sig == want && sel.Method.Mode == types.ModeDefault {
+				return name, true
+			}
+		}
+	}
+	return "", false
+}
+
+// enclose returns the text of an expression as something can be selected from it: in
+// parentheses when it is more than a name, a selection, an index or a call.
+func (c *checker) enclose(node int32) string {
+	switch c.tree.Node(node).Kind {
+	case syntax.NodeIdent, syntax.NodeSelector, syntax.NodeIndex, syntax.NodeCall, syntax.NodeParen:
+		return c.tree.Text(node)
+	}
+	return "(" + c.tree.Text(node) + ")"
+}
+
+// printText reports a value given to `print` or `println` that they cannot write, but
+// that has a method which returns its text.
+func (c *checker) printText(node int32, x operand, builtin string) bool {
+	method, found := c.textMethod(x.typ)
+	if !found {
+		return false
+	}
+	c.report(diag.Diagnostic{
+		Code:    diag.InvalidArgument,
+		Message: "`" + builtin + "` cannot write `" + c.text(node) + "`, which is " + c.describe(x),
+		Primary: diag.Label{Span: c.span(node), Text: "not a number, a string or a boolean"},
+		Notes:   []string{"the builtin `" + builtin + "` writes numbers, strings and booleans; it does not call the method `" + method + "` by itself"},
+		Fixes:   []diag.Fix{{Span: c.span(node), Replacement: c.enclose(node) + "." + method + "()", Text: "write the text that `" + method + "` returns"}},
+	})
+	return true
 }
 
 // appendCall checks a call of append.

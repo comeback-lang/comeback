@@ -1,0 +1,102 @@
+// compat: go
+package main
+
+// An interface value holds a value of any type that has the methods, and a call
+// goes to the method of the type it holds.
+
+type Shape interface {
+	Area() int
+	Name() string
+}
+
+type Square struct {
+	side int
+}
+
+func (s Square) Area() int    { return s.side * s.side }
+func (s Square) Name() string { return "square" }
+
+type Rect struct {
+	w, h  int
+	label string
+}
+
+func (r Rect) Area() int    { return r.w * r.h }
+func (r Rect) Name() string { return "rect " + r.label }
+
+// A type that is no struct has methods too.
+type Dot int
+
+func (d Dot) Area() int    { return 0 }
+func (d Dot) Name() string { return "dot" }
+
+type Drawing struct {
+	title  string
+	first  Shape
+	shapes []Shape
+}
+
+func describe(s Shape) {
+	println(s.Name(), s.Area())
+}
+
+func largest(shapes []Shape) Shape {
+	best := shapes[0]
+	for i := 1; i < len(shapes); i++ {
+		if shapes[i].Area() > best.Area() {
+			best = shapes[i]
+		}
+	}
+	return best
+}
+
+func pick(wide bool) Shape {
+	if wide {
+		return Rect{4, 1, "wide"}
+	}
+	return Square{2}
+}
+
+func main() {
+	var a Shape = Square{3}
+	var b Shape = Rect{2, 5, "tall"}
+	var c Shape = Dot(1)
+	describe(a)
+	describe(b)
+	describe(c)
+
+	// An interface value is assigned, passed, returned and stored like any value.
+	shapes := []Shape{a, b, c, Square{4}}
+	total := 0
+	for i := 0; i < len(shapes); i++ {
+		total += shapes[i].Area()
+	}
+	println("total", total)
+	describe(largest(shapes))
+	describe(pick(true))
+	describe(pick(false))
+
+	a = b
+	describe(a)
+	a = Dot(7)
+	describe(a)
+	describe(b)
+
+	d := Drawing{"plan", Square{1}, shapes}
+	println(d.title, d.first.Name(), len(d.shapes), d.shapes[1].Name())
+	d.first = d.shapes[3]
+	println(d.first.Area())
+
+	// The value in the interface is a copy: changing the variable it came from
+	// changes nothing.
+	r := Rect{1, 1, "one"}
+	var held Shape = r
+	r.w = 100
+	r.label = "changed"
+	println(held.Name(), held.Area(), r.Area())
+
+	shapes = append(shapes, r, Dot(2))
+	println(len(shapes), shapes[4].Name(), shapes[5].Name())
+	grid := [2]Shape{Square{5}, Rect{5, 5, "same"}}
+	println(grid[0].Area() == grid[1].Area())
+}

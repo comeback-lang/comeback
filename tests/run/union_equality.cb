@@ -1,0 +1,58 @@
+// Unions are equal when they are the same member and hold equal values.
+package main
+
+type Meters struct {
+	n int
+}
+
+type Feet struct {
+	n int
+}
+
+type Length interface {
+	Meters | Feet | int | string
+}
+
+type Tagged struct {
+	name   string
+	length Length
+}
+
+func main() {
+	var a Length = Meters{3}
+	var b Length = Meters{3}
+	var c Length = Feet{3}
+	var d Length = 3
+	var e Length = "3"
+	println(a == b, a == c, a == d, c == d, d == e)
+	println(a != b, a != c)
+	println(d == 3, e == "3", a == Meters{3}, a == Feet{3})
+
+	seen := map[Length]string{}
+	seen[Meters{1}] = "one meter"
+	seen[Feet{1}] = "one foot"
+	seen[1] = "one"
+	seen["1"] = "the text"
+	println(len(seen))
+	println(seen[Meters{1}] or { "?" })
+	println(seen[Feet{1}] or { "?" })
+	println(seen[1] or { "?" })
+	println(seen["1"] or { "?" })
+	println(seen[Meters{2}] or { "?" })
+	seen[Feet{1}] = "a foot"
+	println(len(seen), seen[c] or { "?" }, seen[Feet{1}] or { "?" })
+	println(delete(seen, 1) or { "gone" }, delete(seen, 1) or { "gone" }, len(seen))
+
+	x := Tagged{"x", Meters{2}}
+	y := Tagged{"x", Meters{2}}
+	z := Tagged{"x", Feet{2}}
+	println(x == y, x == z)
+	lists := [2]Length{1, "a"}
+	same := [2]Length{1, "a"}
+	println(lists == same, lists == [2]Length{"a", 1})
+
+	var o Length? = Meters{1}
+	var p Length? = Meters{1}
+	var q Length?
+	println(o == p, o == q, o == Meters{1})
+}

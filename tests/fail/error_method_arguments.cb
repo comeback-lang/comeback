@@ -1,0 +1,8 @@
+package main
+
+func show(e error) {
+	println(e.Error(true))
+}
+
+func main() {
+}

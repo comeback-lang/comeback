@@ -1,0 +1,28 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Assign :=
+        left:
+          Ident n
+        right:
+          Binary +
+            Or
+              operand: Call
+                function: Ident find
+                arguments:
+                  Ident a
+              handler: Block
+                ExprStmt
+                  Int 0
+            Binary *
+              Or
+                operand: Call
+                  function: Ident find
+                  arguments:
+                    Ident b
+                handler: Block
+                  ExprStmt
+                    Int 1
+              Int 2

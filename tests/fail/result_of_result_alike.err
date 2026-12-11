@@ -1,0 +1,10 @@
+error[E0509]: the value and the error of `(int ! Failed) ! Failed` cannot be told apart
+  at fail/result_of_result_alike.cb:5:26
+  |
+5 | func retry(text string) (int ! Failed) ! Failed {
+  |                          ^^^^^^^^^^^^^^^^^^^^^^ a `Failed` can be stored where an `int ! Failed` is expected
+  |
+note: where a `T ! E` is expected, a `T` is the value and an `E` is the error, with no keyword to say which; so neither type may be assignable to the other
+help: give the error a type of its own, as in `type Failure struct { ... }`
+
+cb: found 1 error; run `cb explain E0509` to read more about it

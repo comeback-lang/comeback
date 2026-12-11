@@ -1,0 +1,11 @@
+error[E0607]: interface `Node` embeds itself
+  at fail/interface_embeds_itself.cb:4:2
+  |
+3 | type Node interface {
+  |      ~~~~ `Node` is declared here
+4 |     Node
+  |     ^^^^ the methods of `Node` are needed here, and they are still being listed
+  |
+note: an embedded interface gives its methods to the interface that embeds it, so an interface cannot embed itself, directly or through another
+
+cb: found 1 error; run `cb explain E0607` to read more about it

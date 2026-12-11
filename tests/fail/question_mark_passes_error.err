@@ -1,0 +1,13 @@
+error[E0101]: `?` does not pass an error on in comeback
+  at fail/question_mark_passes_error.cb:11:17
+   |
+11 |     n := find(name)?
+   |                    ^ `?` only makes an optional type, as in `int?`
+   |
+note: a value that may be missing, or an error, is handled with `or`: `or return` passes it on to the caller, and `or { ... }` handles it here
+help: write `or return`
+   |
+11 |     n := find(name) or return
+   |                     +++++++++
+
+cb: found 1 error; run `cb explain E0101` to read more about it

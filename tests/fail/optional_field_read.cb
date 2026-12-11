@@ -1,0 +1,11 @@
+package main
+
+type User struct {
+	name string
+}
+
+var users = map[int]User{1: User{"Ada"}}
+
+func main() {
+	println(users[1].name)
+}

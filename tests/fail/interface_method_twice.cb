@@ -1,0 +1,10 @@
+package main
+
+type File interface {
+	Close()
+	Read() string
+	Close()
+}
+
+func main() {
+}

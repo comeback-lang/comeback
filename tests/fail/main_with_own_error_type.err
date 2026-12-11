@@ -1,0 +1,13 @@
+error[E0217]: function `main` can fail only with an `error`, and this is a `Missing`
+  at fail/main_with_own_error_type.cb:7:15
+  |
+7 | func main() ! Missing {
+  |               ^^^^^^^ not `error`
+  |
+note: an error that reaches the end of `main` is written to standard error as `error: ...`, and the program exits with status 1
+help: a `Missing` is an `error`: declare `main` with that type
+  |
+7 | func main() ! error {
+  |               +++++
+
+cb: found 1 error; run `cb explain E0217` to read more about it

@@ -216,7 +216,7 @@ func (p *parser) varSpec(keyword Token, grouped bool) (int32, bool) {
 			Help:    []string{"give it a type, as in `var " + name + " int`, or a value, as in `var " + name + " = 0`"},
 		})
 		return 0, false
-	case k != Assign && !p.startsType(p.tok()):
+	case k != Assign && k != Not && !p.startsType(p.tok()):
 		d := p.expected("a type or `=`", "the type of the variable goes here, or `=` and its value")
 		if k == Int || k == Float || k == Rune || k == String {
 			at := p.tok().Span.Start
@@ -444,9 +444,10 @@ func (p *parser) pointerReceiver(name int32, flag uint8) {
 	p.fail(d)
 }
 
-// Signature = Parameters [ Result ] .
-// Result    = Parameters | Type .
+// Signature = Parameters [ Result ] [ "!" PlainType ] .
+// Result    = Parameters | PlainType .
 //
+// The type after `!` is the error the function may return in place of its results.
 // The second result says whether the signature has one result written without
 // parentheses.
 func (p *parser) signature() (int32, bool, bool) {
@@ -463,26 +464,42 @@ func (p *parser) signature() (int32, bool, bool) {
 		if !ok {
 			return 0, false, false
 		}
+		if mark := p.tok(); mark.Kind == Question {
+			// `func f() (int ! E)?`: the parentheses were read as the list of results.
+			whole := source.Span{Start: tok.Span.Start, End: mark.Span.End}
+			p.fail(diag.Diagnostic{
+				Code:    diag.UnexpectedToken,
+				Message: "`?` cannot follow the list of results",
+				Primary: diag.Label{Span: mark.Span, Text: "this `?` has no type on its left"},
+				Related: []diag.Label{{Span: source.Span{Start: tok.Span.Start, End: mark.Span.Start}, Text: "the parentheses after the parameters hold the results of the function"}},
+				Notes:   []string{"after the parameters, `(` opens the list of results; a type that itself starts with `(` stands inside that list"},
+				Fixes:   []diag.Fix{{Span: whole, Replacement: "(" + p.file.Slice(whole) + ")", Text: "for one optional result, put the whole type in parentheses"}},
+			})
+			return 0, false, false
+		}
 	case p.isWord(tok, "from") && p.peek().Kind != LeftBrace:
 	case p.startsType(tok):
-		typ, ok := p.parseType()
+		typ, ok := p.plainType()
 		if !ok {
 			return 0, false, false
 		}
 		single = true
 		results = append(results, p.add(Node{Kind: NodeParam, Span: p.tree.Nodes[typ].Span, A: p.addList([]int32{}), B: typ}))
 	}
+	failure := int32(0)
 	if p.tok().Kind == Not {
-		p.unsupportedWithHelp(p.through(), "results that can fail (`T ! E`)", []string{
-			"until then, report failure with a second result, as in `func find(key string) (int, bool)`",
-		})
-		return 0, false, false
+		f, ok := p.errorType()
+		if !ok {
+			return 0, false, false
+		}
+		failure = f
+		single = false
 	}
 	if p.isWord(p.tok(), "from") && p.peek().Kind != LeftBrace {
 		p.unsupported(p.through(), "`from` clauses")
 		return 0, false, false
 	}
-	return p.add(Node{Kind: NodeSignature, Span: p.span(start), A: p.addList(params), B: p.addList(results)}), single, true
+	return p.add(Node{Kind: NodeSignature, Span: p.span(start), A: p.addList(params), B: p.addList(results), C: failure}), single, true
 }
 
 // Parameters    = "(" [ ParameterList [ "," ] ] ")" .
@@ -588,11 +605,28 @@ func (p *parser) mixedParameters(what string, bare int32, named int32) {
 		return
 	}
 	p.quiet = true
-	p.diags = append(p.diags, diag.Diagnostic{
+	d := diag.Diagnostic{
 		Code:    diag.UnexpectedToken,
 		Message: "a " + what + " list cannot mix " + what + "s that have names with " + what + "s that have none",
 		Primary: diag.Label{Span: p.tree.Nodes[bare].Span, Text: "this is a name without a type, or a type without a name"},
 		Related: []diag.Label{{Span: p.tree.Nodes[named].Span, Text: "this " + what + " has a name"}},
 		Help:    []string{"give every " + what + " a name and a type, as in `(a int, b string)`, or only types, as in `(int, string)`"},
-	})
+	}
+	if n := p.tree.Nodes[bare]; n.Kind == NodeResultType && n.A != 0 && p.tree.Nodes[n.A].Kind == NodeIdent {
+		// `e ! E` is one type, a value of type `e` or an error. The other reading, a
+		// name and the type `! E`, takes parentheses.
+		name := p.file.Slice(p.tree.Nodes[n.A].Span)
+		rest := source.Span{Start: p.tree.Nodes[n.A].Span.End, End: n.Span.End}
+		for rest.Start < rest.End && p.file.Text[rest.Start] == ' ' {
+			rest.Start++
+		}
+		d.Primary.Text = "this is one type: a value of type `" + name + "`, or an error"
+		d.Help = []string{"a name followed by `!` is read as the value type of a result type"}
+		d.Fixes = []diag.Fix{{
+			Span:        rest,
+			Replacement: "(" + p.file.Slice(rest) + ")",
+			Text:        "for a " + what + " named `" + name + "` that holds only an error, put its type in parentheses",
+		}}
+	}
+	p.diags = append(p.diags, d)
 }

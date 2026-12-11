@@ -1,0 +1,15 @@
+package main
+
+func split(text string) (string, string) ! string {
+	for i := 0; i < len(text); i++ {
+		if text[i] == '=' {
+			return text[:i], text[i+1:], nil
+		}
+	}
+	return "no = in the text"
+}
+
+func main() {
+	a, b := split("k=v") or { return }
+	println(a, b)
+}

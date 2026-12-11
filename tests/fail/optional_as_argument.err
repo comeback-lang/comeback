@@ -1,0 +1,17 @@
+error[E0502]: `find("Ada")` may be absent, but parameter `n` of `double` is `int`
+  at fail/optional_as_argument.cb:15:17
+   |
+ 5 | func find(name string) int? {
+   |      ~~~~ `find` is declared to return `int?`
+  ...
+15 |     println(double(find("Ada")))
+   |                    ^^^^^^^^^^^ this is an `int?`: an `int`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `find("Ada") or { ... }` gives a value to use in its place, and `if v := find("Ada") { ... }` runs only when the value is there
+help: to leave the function when there is no value, write `or return`
+   |
+15 |     println(double(find("Ada") or return))
+   |                                +++++++++
+
+cb: found 1 error; run `cb explain E0502` to read more about it

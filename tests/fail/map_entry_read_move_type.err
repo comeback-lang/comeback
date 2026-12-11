@@ -1,0 +1,11 @@
+error[E0199]: reading a map entry whose type is a move type is not supported yet
+  at fail/map_entry_read_move_type.cb:5:9
+  |
+5 |     row := rows["a"]
+  |            ^^^^^^^^^ this would copy a `[]int` out of the map
+  |
+note: a type that holds a slice or a map is a move type: each value has one owner, and reading the entry would make a second one
+note: borrowing the entry in place, written `&rows["a"]`, arrives with a later version of cb
+help: to take the entry out of the map, write `delete(rows, "a")`, which yields it as an optional
+
+cb: found 1 error; run `cb explain E0199` to read more about it

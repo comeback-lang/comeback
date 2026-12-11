@@ -1,0 +1,27 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      TypeSwitch
+        guard: TypeAssert
+          operand: Ident x
+        cases:
+          Case
+            values:
+              Ident int
+            body:
+              ExprStmt
+                Call
+                  function: Ident println
+                  arguments:
+                    Int 1
+          Case
+            values:
+              Ident string
+            body:
+              ExprStmt
+                Call
+                  function: Ident println
+                  arguments:
+                    Int 2

@@ -1,0 +1,25 @@
+package main
+
+type Circle struct {
+	r int
+}
+
+type Square struct {
+	side int
+}
+
+type Shape interface {
+	Circle | Square
+}
+
+
+func area(s Shape) int {
+	switch v := s.(type) {
+	case Circle:
+		return 3 * v.r * v.r
+	}
+}
+
+func main() {
+	println(area(Circle{1}))
+}

@@ -19,7 +19,7 @@ const (
 	// Declarations.
 	NodeFuncDecl  // a function or, with a receiver, a method
 	NodeReceiver  // Flag: FlagInout or FlagSink for those modes
-	NodeSignature // parameters and results
+	NodeSignature // parameters and results; the error type of `T ! E`, when there is one
 	NodeParam     // names that share one type; Flag: FlagVariadic
 	NodeConstDecl // Flag: FlagGrouped when written with parentheses
 	NodeConstSpec
@@ -33,7 +33,12 @@ const (
 	NodeSliceType
 	NodeMapType
 	NodeStructType
-	NodeField // Flag: FlagEmbedded for a field that is only a type name
+	NodeField         // Flag: FlagEmbedded for a field that is only a type name
+	NodeOptionalType  // `T?`
+	NodeResultType    // `T ! E`; the value is absent for `! E`
+	NodeInterfaceType // its elements are NodeMethodSpec and NodeUnion
+	NodeMethodSpec    // a method an interface asks for
+	NodeUnion         // `A | B | C` in an interface; also one type alone, embedded or a single member
 
 	// Statements. Declarations are statements too.
 	NodeBlock
@@ -44,7 +49,8 @@ const (
 	NodeFor
 	NodeRange // Op: `:=`, `=`, or EOF when the loop has no variables
 	NodeSwitch
-	NodeCase // Flag: FlagDefault for the default clause
+	NodeTypeSwitch // the guard is `x.(type)` or the short declaration `v := x.(type)`
+	NodeCase       // Flag: FlagDefault for the default clause; the values of a type switch are types
 	NodeReturn
 	NodeBreak
 	NodeContinue
@@ -66,6 +72,8 @@ const (
 	NodeSlice
 	NodeCompositeLit // A is 0 for an element whose type is left out
 	NodeKeyValue
+	NodeOr         // `x or return`, `x or { ... }`, `x or e { ... }`; the handler is a NodeReturn or a NodeBlock
+	NodeTypeAssert // `x.(T)`; the type is absent for the `x.(type)` of a type switch
 
 	nodeKindCount
 )
@@ -107,7 +115,21 @@ func layout(kind NodeKind) [4]string {
 	case NodeReceiver:
 		return [4]string{"n:name", "n:type"}
 	case NodeSignature:
-		return [4]string{"l:parameters", "l:results"}
+		return [4]string{"l:parameters", "l:results", "n:error"}
+	case NodeOptionalType:
+		return [4]string{"n:element"}
+	case NodeResultType:
+		return [4]string{"n:value", "n:error"}
+	case NodeInterfaceType, NodeUnion:
+		return [4]string{"l:"}
+	case NodeMethodSpec:
+		return [4]string{"n:name", "n:signature"}
+	case NodeTypeSwitch:
+		return [4]string{"n:init", "n:guard", "l:cases"}
+	case NodeOr:
+		return [4]string{"n:operand", "n:name", "n:handler"}
+	case NodeTypeAssert:
+		return [4]string{"n:operand", "n:type"}
 	case NodeParam, NodeField:
 		return [4]string{"l:names", "n:type"}
 	case NodeConstDecl, NodeVarDecl, NodeTypeDecl, NodeStructType, NodeReturn:
@@ -165,14 +187,18 @@ var nodeKindNames = [nodeKindCount]string{
 	NodeTypeDecl: "TypeDecl", NodeTypeSpec: "TypeSpec",
 	NodeArrayType: "ArrayType", NodeSliceType: "SliceType", NodeMapType: "MapType",
 	NodeStructType: "StructType", NodeField: "Field",
+	NodeOptionalType: "OptionalType", NodeResultType: "ResultType", NodeInterfaceType: "InterfaceType",
+	NodeMethodSpec: "MethodSpec", NodeUnion: "Union",
 	NodeBlock: "Block", NodeExprStmt: "ExprStmt", NodeAssign: "Assign", NodeIncDec: "IncDec",
 	NodeIf: "If", NodeFor: "For", NodeRange: "Range", NodeSwitch: "Switch", NodeCase: "Case",
-	NodeReturn: "Return", NodeBreak: "Break", NodeContinue: "Continue",
+	NodeTypeSwitch: "TypeSwitch",
+	NodeReturn:     "Return", NodeBreak: "Break", NodeContinue: "Continue",
 	NodeFallthrough: "Fallthrough", NodeLabeled: "Labeled",
 	NodeIdent: "Ident", NodeInt: "Int", NodeFloat: "Float", NodeRune: "Rune", NodeString: "String",
 	NodeParen: "Paren", NodeUnary: "Unary", NodeBinary: "Binary", NodeCall: "Call",
 	NodeSelector: "Selector", NodeIndex: "Index", NodeSlice: "Slice",
 	NodeCompositeLit: "CompositeLit", NodeKeyValue: "KeyValue",
+	NodeOr: "Or", NodeTypeAssert: "TypeAssert",
 }
 
 // String returns the name of a node kind, as the tree dump prints it.

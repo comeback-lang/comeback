@@ -13,6 +13,9 @@ import (
 func (l *lowerer) call(node int32) []mir.Operand {
 	node = l.strip(node)
 	n := l.tree.Node(node)
+	if n.Kind == syntax.NodeOr {
+		return l.orExpr(node)
+	}
 	if n.Kind != syntax.NodeCall {
 		return []mir.Operand{l.value(node, types.Invalid)}
 	}
@@ -25,11 +28,12 @@ func (l *lowerer) call(node int32) []mir.Operand {
 		return []mir.Operand{l.conversion(node)}
 	case check.CallBuiltin:
 		return l.builtin(node, target.Builtin)
+	case check.CallInterface:
+		return l.callInterface(node)
 	case check.CallFunc, check.CallMethod:
 	default:
 		broken("a call the checker did not resolve")
 	}
-	T := &l.info.Types
 	span := n.Span
 	callee := l.info.Funcs[target.Func]
 	args := []mir.Arg{}
@@ -56,6 +60,28 @@ func (l *lowerer) call(node int32) []mir.Operand {
 		}
 	}
 
+	values := l.arguments(node, callee)
+	if lent {
+		// The place is checked after the arguments are computed: computing them
+		// may have changed what its indices are compared with.
+		p, _ := l.commit(receiver)
+		args = append(args, mir.Arg{Value: mir.Copy(p, l.info.Objects[callee.Recv].Type), Ref: true})
+	}
+	for _, v := range values {
+		args = append(args, mir.Arg{Value: v})
+	}
+	dests, results := l.yields(callee, span)
+	l.invoke(mir.Term{Kind: mir.TermCall, Func: target.Func, Args: args, Dests: dests, Span: span})
+	return results
+}
+
+// arguments lowers the arguments of a call of a function or a method: one value for
+// each parameter, of the type of the parameter.
+func (l *lowerer) arguments(node int32, callee check.Func) []mir.Operand {
+	T := &l.info.Types
+	n := l.tree.Node(node)
+	span := n.Span
+	target := l.info.Calls[node]
 	// The values of the arguments, one for each parameter.
 	params := len(callee.Params)
 	variadic := T.Variadic(callee.Sig)
@@ -71,7 +97,10 @@ func (l *lowerer) call(node int32) []mir.Operand {
 	spread := n.Flag&syntax.FlagVariadic != 0
 	switch {
 	case target.Spread:
-		values = l.call(l.tree.ListAt(n.B, 0))
+		from := l.tree.ListAt(n.B, 0)
+		for i, v := range l.call(from) {
+			values = append(values, l.part(from, i, v))
+		}
 	case spread:
 		for i := 0; i < count; i++ {
 			values = append(values, l.argument(n.B, i, l.info.Objects[callee.Params[i]].Type))
@@ -101,31 +130,102 @@ func (l *lowerer) call(node int32) []mir.Operand {
 		kept = append(kept, packed)
 		values = kept
 	}
-	if lent {
-		// The place is checked after the arguments are computed: computing them
-		// may have changed what its indices are compared with.
-		p, _ := l.commit(receiver)
-		args = append(args, mir.Arg{Value: mir.Copy(p, l.info.Objects[callee.Recv].Type), Ref: true})
+	for i := range values {
+		values[i].Type = l.info.Objects[callee.Params[i]].Type
 	}
-	for i, v := range values {
-		v.Type = l.info.Objects[callee.Params[i]].Type
-		args = append(args, mir.Arg{Value: v})
-	}
+	return values
+}
 
+// yields makes the temporaries the results of a call go to, and returns them as
+// places and as the values of the call.
+func (l *lowerer) yields(callee check.Func, span source.Span) ([]mir.Place, []mir.Operand) {
 	results := []mir.Operand{}
 	dests := []mir.Place{}
-	for _, obj := range callee.Results {
-		t := l.info.Objects[obj].Type
+	if callee.Fails {
+		// One value: what the function declares, or its error.
+		t := l.resultType(callee)
 		dest := mir.LocalPlace(l.temp(t, span))
 		dests = append(dests, dest)
 		results = append(results, mir.Copy(dest, t))
+	} else {
+		for _, obj := range callee.Results {
+			t := l.info.Objects[obj].Type
+			dest := mir.LocalPlace(l.temp(t, span))
+			dests = append(dests, dest)
+			results = append(results, mir.Copy(dest, t))
+		}
 	}
+	return dests, results
+}
+
+// invoke ends the current block with a terminator that continues in a new block: a
+// call, or another step that may panic.
+func (l *lowerer) invoke(t mir.Term) {
 	if l.f.Blocks[l.cur].Term.Kind != mir.TermNone {
 		l.dead()
 	}
 	next := l.block()
-	l.end(mir.Term{Kind: mir.TermCall, Func: target.Func, Args: args, Dests: dests, Then: next, Span: span})
+	t.Then = next
+	l.end(t)
 	l.cur = next
+}
+
+// callInterface lowers the call of a method that an interface asks for. On an
+// interface value the call goes through its method table. On a union it goes to the
+// method of the member the value holds: a switch on the tag, and a direct call.
+func (l *lowerer) callInterface(node int32) []mir.Operand {
+	T := &l.info.Types
+	n := l.tree.Node(node)
+	span := n.Span
+	callee := l.info.Funcs[l.info.Calls[node].Func]
+	selector := l.strip(n.A)
+	sel := l.info.Selections[l.info.Sel[selector]]
+	from := l.tree.Node(selector).A
+	receiver := l.value(from, types.Invalid)
+	if l.rest(n.B) || T.IsUnion(receiver.Type) {
+		// The value the method is called on is the one the receiver had before the
+		// arguments ran.
+		receiver = mir.Copy(l.hold(receiver, span), receiver.Type)
+	}
+	values := l.arguments(node, callee)
+	dests, results := l.yields(callee, span)
+	if !T.IsUnion(receiver.Type) {
+		if receiver.Kind != mir.OperandCopy {
+			receiver = mir.Copy(l.hold(receiver, span), receiver.Type)
+		}
+		args := []mir.Arg{{Value: receiver}}
+		for _, v := range values {
+			args = append(args, mir.Arg{Value: v})
+		}
+		l.invoke(mir.Term{Kind: mir.TermCallMethod, Slot: sel.Index, Args: args, Dests: dests, Span: span})
+		return results
+	}
+	ut := receiver.Type
+	held := receiver.Place.Root
+	done := l.block()
+	targets := []int32{}
+	for i := 0; i < T.NumMembers(ut); i++ {
+		targets = append(targets, l.block())
+	}
+	l.split(held, ut, targets, span)
+	for i := 0; i < T.NumMembers(ut); i++ {
+		l.cur = targets[i]
+		own := T.Lookup(T.Member(ut, i), sel.Asked.Name)
+		if own.Kind != types.MethodSel {
+			broken("a member of a union without a method the union lists")
+		}
+		method := l.info.Funcs[own.Method.Func]
+		place := mir.Payload(held, i)
+		for _, field := range own.Path {
+			place = mir.Field(place, int(field))
+		}
+		args := []mir.Arg{{Value: mir.Copy(place, l.info.Objects[method.Recv].Type)}}
+		for _, v := range values {
+			args = append(args, mir.Arg{Value: v})
+		}
+		l.end(mir.Term{Kind: mir.TermCall, Func: own.Method.Func, Args: args, Dests: dests, Then: done, Span: span})
+	}
+	l.cur = done
 	return results
 }
 
@@ -187,10 +287,18 @@ func (l *lowerer) builtin(node int32, b check.Builtin) []mir.Operand {
 		return []mir.Operand{l.compute(types.Int, mir.Stmt{Rv: mir.RvCopy, A: dst, B: src}, span)}
 	case check.BuiltinDelete:
 		from := l.path(arg(0))
-		key := l.fix(l.value(arg(1), T.Key(T.Underlying(l.typeOf(arg(0))))), span)
+		u := T.Underlying(l.typeOf(arg(0)))
+		key := l.fix(l.value(arg(1), T.Key(u)), span)
+		key.Type = T.Key(u)
+		l.hashable(key, l.span(arg(1)))
 		m, _ := l.commit(from)
-		l.emit(mir.Stmt{Kind: mir.StmtDelete, Base: m, A: key, Span: span})
-		return none
+		if l.unused == node {
+			l.emit(mir.Stmt{Kind: mir.StmtDelete, Base: m, A: key, Span: span})
+			return none
+		}
+		// The entry that was removed is the value of the call.
+		key.Type = T.Key(u)
+		return []mir.Operand{l.compute(T.Optional(T.Elem(u)), mir.Stmt{Rv: mir.RvMapTake, Base: m, A: key}, span)}
 	case check.BuiltinClear:
 		p, _ := l.place(arg(0))
 		l.emit(mir.Stmt{Kind: mir.StmtClear, Base: p, Span: span})

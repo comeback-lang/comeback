@@ -1,0 +1,10 @@
+error[E0425]: values of type `Data` cannot be compared with `==`
+  at fail/union_not_comparable.cb:18:12
+   |
+18 |     println(a == b)
+   |               ^^ `==` is not defined on `Data`
+   |
+note: a union can be compared when every member can, and slices and maps have no `==`
+help: switch on the type it holds, and compare the members
+
+cb: found 1 error; run `cb explain E0425` to read more about it

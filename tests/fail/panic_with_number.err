@@ -4,7 +4,7 @@ error[E0199]: `panic` with a value that is not a string is not supported yet
 4 |     panic(42)
   |           ^^ this is of type `int`
   |
-note: `panic` takes a value of any type, and the type that holds any value arrives with a later version of cb
+note: `panic` takes a value of any type; what happens to a value that is not a message arrives with `recover`, in a later version of cb
 help: pass a string that says what went wrong, as in `panic("index out of range")`
 
 cb: found 1 error; run `cb explain E0199` to read more about it

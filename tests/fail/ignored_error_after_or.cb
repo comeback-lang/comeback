@@ -1,0 +1,21 @@
+package main
+
+type Failed struct{}
+
+func parse(text string) int ! Failed {
+	if text == "" {
+		return Failed{}
+	}
+	return len(text)
+}
+
+func attempt(text string?) ((int ! Failed)?) {
+	t := text or return
+	return parse(t)
+}
+
+func main() {
+	// The `or` handles the absence; what is left is a result that nothing handles.
+	attempt("") or return
+	println("done")
+}

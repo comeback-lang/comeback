@@ -1,0 +1,11 @@
+package main
+
+func main() {
+	if v := find(a) {
+		println(v)
+	} else if w := find(b) {
+		println(w)
+	} else {
+		println(0)
+	}
+}

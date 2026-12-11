@@ -1,0 +1,22 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      If
+        condition: Assign :=
+          left:
+            Ident a
+            Ident b
+          right:
+            Call
+              function: Ident split
+              arguments:
+                Ident s
+        then: Block
+          ExprStmt
+            Call
+              function: Ident println
+              arguments:
+                Ident a
+                Ident b

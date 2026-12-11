@@ -1,0 +1,26 @@
+package main
+
+// A main that can fail and does not: the program ends as any other.
+
+type Stop struct{}
+
+func (s Stop) Error() string { return "stopped" }
+
+func step(n int) int ! error {
+	if n > 100 {
+		return Stop{}
+	}
+	return n * 2
+}
+
+func main() ! error {
+	n := 1
+	for i := 0; i < 5; i++ {
+		n = step(n) or return
+	}
+	println(n)
+	if n > 1000 {
+		return Stop{}
+	}
+	println("done")
+}

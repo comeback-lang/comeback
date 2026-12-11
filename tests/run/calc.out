@@ -1,0 +1,20 @@
+1 + 2 * 3 => (1 + (2 * 3)) = 7 with 3 numbers in 5 nodes
+(1 + 2) * 3 => ((1 + 2) * 3) = 9 with 3 numbers in 5 nodes
+2 ^ 3 ^ 2 => (2 ^ (3 ^ 2)) = 512 with 3 numbers in 5 nodes
+-(4 - 10) / 2 => (-(4 - 10) / 2) = 3 with 3 numbers in 6 nodes
+100 / (5 - 5) => (100 / (5 - 5)) fails: division by zero / node 4 divides by zero
+7 - -3 => (7 - -3) = 10 with 2 numbers in 4 nodes
+2 ^ (1 - 3) => (2 ^ (1 - 3)) fails: the power -2 is negative / an exponent of -2
+8 / 2 / 2 => ((8 / 2) / 2) = 2 with 3 numbers in 5 nodes
+12 + => syntax: the expression ends too early at position 5
+(1 + 2 => syntax: expected ) at position 7
+3 $ 4 => syntax: unexpected $ at position 3
+1 2 => syntax: unexpected 2 at position 3
+1234567890 => syntax: the number is too long at position 1
+ => syntax: the expression ends too early at position 1
+42
+9 / 0 divides by zero at node 2
+2 * is no expression: the expression ends too early at position 4
+0 ^ -1 cannot be computed: the power -1 is negative
+1026
+true false true true

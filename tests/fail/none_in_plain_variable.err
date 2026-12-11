@@ -1,0 +1,11 @@
+error[E0501]: `none` cannot be stored in variable `age`, which is `int`
+  at fail/none_in_plain_variable.cb:4:16
+  |
+4 |     var age int = none
+  |             ~~~ variable `age` is declared here
+  |                   ^^^^ an `int` is always there
+  |
+note: `none` is the absent value of an optional type, written `T?`
+help: if variable `age` may be absent, declare it as `int?`
+
+cb: found 1 error; run `cb explain E0501` to read more about it

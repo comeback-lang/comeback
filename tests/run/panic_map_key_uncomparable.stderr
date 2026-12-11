@@ -1,0 +1,2 @@
+panic: a value of the type map[string]int, which cannot be compared, is used as the key of a map
+  at run/panic_map_key_uncomparable.cb:17:16

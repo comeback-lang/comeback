@@ -6,7 +6,7 @@ error[E0431]: this loop would copy each element of `groups`, and a `[]int` is ne
   |
 note: a type that holds a slice or a map is a move type: each value has one owner, and a copy has to be asked for
 note: `range &groups`, which lends each element in place, arrives with a later version of cb
-note: reading the entry of one key, `groups[k]`, yields an optional and arrives with a later version of cb too: until then a map with such values can be filled, updated and counted, and not read back
+note: reading the entry of one key in place, `&groups[k]`, arrives with a later version of cb too; `delete(groups, k)` takes an entry out of the map and yields it as an optional
 help: loop over the keys alone: `for k := range groups`
 
 cb: found 1 error; run `cb explain E0431` to read more about it

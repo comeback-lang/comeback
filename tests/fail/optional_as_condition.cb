@@ -1,0 +1,9 @@
+package main
+
+var flags = map[string]bool{"fast": true}
+
+func main() {
+	if flags["fast"] {
+		println("fast")
+	}
+}

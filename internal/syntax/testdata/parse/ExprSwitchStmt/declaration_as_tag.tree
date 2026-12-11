@@ -1,0 +1,15 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Bad
+
+error[E0101]: a `switch` cannot test a declaration
+  at ExprSwitchStmt/declaration_as_tag.cb:4:9
+  |
+4 |     switch n := f() {
+  |            ^^^^^^^^ this declares a variable; it is not a value to compare
+  |
+help: to declare a variable for the switch, end the declaration with `;` and name the value after it: `switch x := f(); x { ... }`
+help: to switch on the type a value holds, write `switch v := x.(type) { ... }`

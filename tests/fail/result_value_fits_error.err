@@ -1,0 +1,10 @@
+error[E0509]: the value and the error of `Circle ! Shape` cannot be told apart
+  at fail/result_value_fits_error.cb:16:13
+   |
+16 | func unit() Circle ! Shape {
+   |             ^^^^^^^^^^^^^^ a `Circle` can be stored where a `Shape` is expected
+   |
+note: where a `T ! E` is expected, a `T` is the value and an `E` is the error, with no keyword to say which; so neither type may be assignable to the other
+help: give the error a type of its own, as in `type Failure struct { ... }`
+
+cb: found 1 error; run `cb explain E0509` to read more about it

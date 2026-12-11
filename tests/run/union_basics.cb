@@ -1,0 +1,166 @@
+// Closed unions: a value that is exactly one of the types listed.
+package main
+
+type Circle struct {
+	radius int
+}
+
+type Rect struct {
+	w int
+	h int
+}
+
+type Label string
+
+type Shape interface {
+	Circle | Rect | Label
+}
+
+// A union with a member that is a slice is a move type, as the slice is.
+type Data interface {
+	[]int | string | bool
+}
+
+type Drawing struct {
+	name  string
+	shape Shape
+}
+
+func area(s Shape) int {
+	switch v := s.(type) {
+	case Circle:
+		return 3 * v.radius * v.radius
+	case Rect:
+		return v.w * v.h
+	case Label:
+		return len(v)
+	}
+}
+
+func size(d Data) int {
+	switch v := d.(type) {
+	case []int:
+		total := 0
+		for _, n := range v {
+			total += n
+		}
+		return total
+	case string:
+		return len(v)
+	case bool:
+		if v {
+			return 1
+		}
+		return 0
+	}
+}
+
+// One case for two members: the variable keeps the type of the union.
+func kind(s Shape) string {
+	switch v := s.(type) {
+	case Circle, Rect:
+		return "a figure of area " + digits(area(v))
+	default:
+		return "something else"
+	}
+}
+
+// A switch on the type alone.
+func isLabel(s Shape) bool {
+	switch s.(type) {
+	case Label:
+		return true
+	default:
+		return false
+	}
+}
+
+func digits(n int) string {
+	if n == 0 {
+		return "0"
+	}
+	text := ""
+	for n > 0 {
+		text = string(rune('0'+n%10)) + text
+		n /= 10
+	}
+	return text
+}
+
+func largest(shapes []Shape) Shape {
+	best := shapes[0]
+	for _, s := range shapes {
+		if area(s) > area(best) {
+			best = s
+		}
+	}
+	return best
+}
+
+func main() {
+	var s Shape = Circle{2}
+	println(area(s), kind(s), isLabel(s))
+	s = Rect{3, 4}
+	println(area(s), kind(s), isLabel(s))
+	s = Label("hello")
+	println(area(s), kind(s), isLabel(s))
+
+	// A type assertion asks for one member, and yields an optional.
+	if r := s.(Rect) {
+		println("a rect", r.w)
+	} else {
+		println("not a rect")
+	}
+	s = Rect{5, 6}
+	if r := s.(Rect) {
+		println("a rect", r.w)
+	}
+	c := s.(Circle) or { Circle{1} }
+	println(c.radius)
+	println(s.(Label) == none, s.(Rect) != none)
+
+	// Unions as fields, elements and results.
+	d := Drawing{name: "d", shape: Circle{1}}
+	println(d.name, area(d.shape))
+	d.shape = Rect{2, 2}
+	println(d.name, area(d.shape))
+	shapes := []Shape{Circle{1}, Rect{2, 5}, Label("abc"), Circle{3}}
+	shapes = append(shapes, Rect{1, 1})
+	total := 0
+	for _, each := range shapes {
+		total += area(each)
+	}
+	println(len(shapes), total)
+	println(kind(largest(shapes)))
+	pair := [2]Shape{Label("a"), Rect{7, 1}}
+	println(area(pair[0]), area(pair[1]))
+	byName := map[string]Shape{"unit": Circle{1}}
+	byName["wide"] = Rect{10, 1}
+	println(area(byName["unit"] or { return }), area(byName["wide"] or { return }))
+
+	// A copy is a value of its own.
+	before := d.shape
+	d.shape = Label("changed")
+	println(area(before), area(d.shape))
+
+	// A union that holds a slice.
+	println(size([]int{1, 2, 3}), size("four"), size(true), size(false))
+	data := []Data{[]int{4, 5}, "x"}
+	data = append(data, true)
+	sizes := 0
+	for i := range data {
+		sizes += size(data[i])
+	}
+	println(len(data), sizes)
+	held := map[string]Data{"list": []int{6}}
+	taken := delete(held, "list") or { return }
+	println(size(taken), len(held))
+
+	// An optional union.
+	var o Shape?
+	println(o == none)
+	o = Circle{2}
+	if inner := o {
+		println(area(inner))
+	}
+}

@@ -1,0 +1,16 @@
+File package=main
+  FuncDecl
+    name: Ident show
+    signature: Signature
+      parameters:
+        Param
+          names:
+            Ident v
+          type: InterfaceType
+            MethodSpec
+              name: Ident String
+              signature: Signature
+                results:
+                  Param
+                    type: Ident string
+    body: Block

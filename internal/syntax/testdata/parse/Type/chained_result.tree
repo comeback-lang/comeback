@@ -1,0 +1,10 @@
+File package=main
+
+error[E0101]: a result type has one `!`
+  at Type/chained_result.cb:3:24
+  |
+3 | var r int ! ParseError ! IOError = parse(s)
+  |           ~ the error type starts after this `!`
+  |                        ^ a second `!` cannot follow here
+  |
+help: when the value or the error is itself a result, put it in parentheses, as in `(int ! ParseError) ! error`

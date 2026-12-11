@@ -1,0 +1,15 @@
+error[E0502]: the condition of this `if` may be absent: `flags["fast"]` is not a boolean
+  at fail/optional_as_condition.cb:6:5
+  |
+6 |     if flags["fast"] {
+  |        ^^^^^^^^^^^^^ this is a `bool?`: a `bool`, or nothing
+  |
+note: reading a map yields an optional, because the key may be missing
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `flags["fast"] or { ... }` gives a value to use in its place, and `if v := flags["fast"] { ... }` runs only when the value is there
+help: to leave the function when there is no value, write `or return`
+  |
+6 |     if flags["fast"] or return {
+  |                      +++++++++
+
+cb: found 1 error; run `cb explain E0502` to read more about it

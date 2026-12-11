@@ -1,0 +1,11 @@
+error[E0606]: `Both` does not implement `Namer`: it gets `Name` from more than one embedded field, so it has no `Name` of its own
+  at fail/interface_method_through_two_paths.cb:21:16
+   |
+ 4 |     Name() string
+   |     ~~~~~~~~~~~~~ the interface asks for `Name() string`
+  ...
+21 |     var n Namer = Both{}
+   |           ~~~~~ variable `n` is declared here
+   |                   ^^^^^^ this is of type `Both`, and variable `n` is a `Namer`
+
+cb: found 1 error; run `cb explain E0606` to read more about it

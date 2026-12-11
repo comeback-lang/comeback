@@ -1,0 +1,26 @@
+a is a Word: word
+a is no Num
+4 -1
+12 true true
+a is a Stringer: word
+a is a Sizer: 4
+b is a Stringer: num
+b is no Sizer
+true
+st is a Sizer: 4
+and back: both
+token Word word
+true false true
+t is a Num: 8
+true
+t is a Stringer: num
+true
+t is a Sizer: 5
+item is an Other: shared
+item is a Token: true
+true true 5
+true false
+true true false true
+some word
+none
+xy

@@ -1,0 +1,24 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Assign :=
+        left:
+          Ident n
+        right:
+          Or
+            operand: Call
+              function: Ident parse
+              arguments:
+                Ident s
+            handler: Block
+              Return
+
+error[E0101]: expected `}`, found end of file
+  at OrHandler/unclosed_block.cb:3:13
+  |
+3 | func main() {
+  |             ^ this `{` has no matching `}`
+  |
+help: add `}` where the block ends

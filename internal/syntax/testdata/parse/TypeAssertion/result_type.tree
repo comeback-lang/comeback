@@ -1,0 +1,13 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Bad
+
+error[E0101]: expected `)`, found `!`
+  at TypeAssertion/result_type.cb:4:14
+  |
+4 |     n := x.(int ! ParseError)
+  |            ~ the type assertion opens here
+  |                 ^ the type assertion is still open here

@@ -1,0 +1,12 @@
+error[E0607]: interface `Reader` embeds itself
+  at fail/interface_embeds_through_another.cb:8:2
+  |
+3 | type Reader interface {
+  |      ~~~~~~ `Reader` is declared here
+ ...
+8 |     Reader
+  |     ^^^^^^ the methods of `Reader` are needed here, and they are still being listed
+  |
+note: an embedded interface gives its methods to the interface that embeds it, so an interface cannot embed itself, directly or through another
+
+cb: found 1 error; run `cb explain E0607` to read more about it

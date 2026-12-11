@@ -1,0 +1,142 @@
+package main
+
+type NotFound struct {
+	key string
+}
+
+type Bad struct {
+	code int
+}
+
+type Circle struct {
+	r int
+}
+
+type Square struct {
+	side int
+}
+
+type Shape interface {
+	Circle | Square
+}
+
+type Failure interface {
+	NotFound | Bad
+}
+
+var table = map[string]int{"a": 1}
+
+func find(k string) int? {
+	return table[k]
+}
+
+func lookup(k string) int ! NotFound {
+	v := table[k] or {
+		return NotFound{k}
+	}
+	return v
+}
+
+func both(k string) (int, string) ! NotFound {
+	v := lookup(k) or return
+	return v, k
+}
+
+func nothing(k string) ! NotFound {
+	lookup(k) or return
+	_ = lookup(k)
+	return
+}
+
+func wide(k string) int ! Failure {
+	v := lookup(k) or return
+	if v > 10 {
+		return Bad{v}
+	}
+	return v + 1
+}
+
+func first(k string) int? {
+	v := find(k) or return
+	return v
+}
+
+func area(s Shape) int {
+	switch v := s.(type) {
+	case Circle:
+		return 3 * v.r * v.r
+	case Square:
+		return v.side * v.side
+	}
+}
+
+func side(s Shape) int {
+	q := s.(Square) or {
+		return 0
+	}
+	return q.side
+}
+
+func main() {
+	var o int? = none
+	o = 3
+	if o == none {
+		println("none")
+	}
+	if o != none && o == 3 {
+		println("three")
+	}
+	if v := o {
+		println(v)
+	} else {
+		println("absent")
+	}
+	if v := lookup("a") {
+		println(v)
+	} else {
+		println(err.key)
+	}
+	n := find("a") or { 0 }
+	m := lookup("b") or e {
+		println(e.key)
+		0
+	}
+	println(n, m)
+	a, b := both("a") or {
+		println(err.key)
+		return
+	}
+	println(a, b)
+	nothing("a") or {
+		println(err.key)
+	}
+	var s Shape = Circle{2}
+	s = Square{3}
+	println(area(s), side(s))
+	var oo int?? = none
+	oo = int?(none)
+	oo = 4
+	_ = oo
+	w := wide("a") or {
+		switch f := err.(type) {
+		case NotFound:
+			println(f.key)
+		case Bad:
+			println(f.code)
+		}
+		-1
+	}
+	println(w)
+	for i := 0; i < 3; i++ {
+		x := find("zz") or { continue }
+		println(x)
+	}
+	old := delete(table, "a") or { -1 }
+	println(old)
+	switch o {
+	case none:
+		println("none")
+	case 3:
+		println("3")
+	}
+}

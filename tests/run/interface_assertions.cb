@@ -1,0 +1,145 @@
+package main
+
+// `x.(T)` yields a `T?`: the value as a T when x holds one, and nothing otherwise.
+
+type Stringer interface {
+	String() string
+}
+
+type Sizer interface {
+	Size() int
+}
+
+type Num struct{ v int }
+type Word struct{ s string }
+type Mark struct{}
+
+func (n Num) String() string  { return "num" }
+func (w Word) String() string { return w.s }
+func (w Word) Size() int      { return len(w.s) }
+
+// A union of two types, a wider one, and one that shares a single member.
+type Token interface {
+	Num | Word
+}
+
+type Item interface {
+	Num | Word | Mark | int
+}
+
+type Other interface {
+	Mark | Word | string
+}
+
+func show(o string?) {
+	if s := o {
+		println("some", s)
+	} else {
+		println("none")
+	}
+}
+
+func main() {
+	var a any = Word{"word"}
+	var b any = Num{4}
+	var c any = 12
+
+	// From an interface value to a type that is no interface.
+	if w := a.(Word) {
+		println("a is a Word:", w.s)
+	}
+	if n := a.(Num) {
+		println("a is a Num:", n.v)
+	} else {
+		println("a is no Num")
+	}
+	n := b.(Num) or { Num{-1} }
+	m := c.(Num) or { Num{-1} }
+	println(n.v, m.v)
+	i := c.(int) or { 0 }
+	println(i, c.(string) == none, c.(int) != none)
+
+	// From an interface value to another interface type: the value has the methods
+	// or it does not, which is known when the program runs.
+	if s := a.(Stringer) {
+		println("a is a Stringer:", s.String())
+	}
+	if s := a.(Sizer) {
+		println("a is a Sizer:", s.Size())
+	}
+	if s := b.(Stringer) {
+		println("b is a Stringer:", s.String())
+	}
+	if s := b.(Sizer) {
+		println("b is a Sizer:", s.Size())
+	} else {
+		println("b is no Sizer")
+	}
+	println(c.(Stringer) == none)
+	var st Stringer = Word{"both"}
+	if z := st.(Sizer) {
+		println("st is a Sizer:", z.Size())
+		if back := z.(Stringer) {
+			println("and back:", back.String())
+		}
+	}
+
+	// From an interface value to a union: the value is one of the members.
+	if t := a.(Token) {
+		switch v := t.(type) {
+		case Num:
+			println("token Num", v.v)
+		case Word:
+			println("token Word", v.s)
+		}
+	}
+	println(b.(Token) != none, c.(Token) != none, c.(Item) != none)
+
+	// From a union to one of its members.
+	var t Token = Num{8}
+	if v := t.(Num) {
+		println("t is a Num:", v.v)
+	}
+	println(t.(Word) == none)
+
+	// From a union to an interface type, which some of its members implement.
+	if s := t.(Stringer) {
+		println("t is a Stringer:", s.String())
+	}
+	println(t.(Sizer) == none)
+	t = Word{"sized"}
+	if s := t.(Sizer) {
+		println("t is a Sizer:", s.Size())
+	}
+
+	// From a union to another union: the member the value holds is in both, or not.
+	var item Item = Word{"shared"}
+	if o := item.(Other) {
+		if w := o.(Word) {
+			println("item is an Other:", w.s)
+		}
+	}
+	if tok := item.(Token) {
+		println("item is a Token:", tok.(Word) != none)
+	}
+	item = 5
+	println(item.(Other) == none, item.(Token) == none, item.(int) or { 0 })
+	item = Mark{}
+	println(item.(Other) != none, item.(Token) != none)
+
+	// A union stored in an interface value is stored as the member it holds.
+	var held any = t
+	println(held.(Word) != none, held.(Token) != none, held.(Num) != none, held.(Item) != none)
+
+	// An assertion is an expression like any other.
+	first := a.(Word) or { Word{""} }
+	show(first.s)
+	show(none)
+	words := []any{Word{"x"}, 1, Word{"y"}}
+	text := ""
+	for k := 0; k < len(words); k++ {
+		w := words[k].(Word) or { continue }
+		text += w.s
+	}
+	println(text)
+}

@@ -1,0 +1,15 @@
+error[E0412]: function `size` can reach its end without returning a value
+  at fail/type_switch_on_interface_returns.cb:10:1
+   |
+ 3 | func size(a any) int {
+   |                  ~~~ `size` promises to return a value
+ 4 |     switch v := a.(type) {
+   |     ~~~~~~ when no case matches, this switch does nothing
+  ...
+10 | }
+   | ^ the function ends here
+   |
+note: only a type switch over a union can cover every type; an interface value may hold a type that no case names
+help: add a `default:` case that returns, or a `return` after the switch
+
+cb: found 1 error; run `cb explain E0412` to read more about it

@@ -1,0 +1,13 @@
+error[E0606]: `Named` does not implement `Shape`: it has no method `Area`
+  at fail/interface_asks_for_less.cb:18:16
+   |
+ 4 |     Area() float64
+   |     ~~~~~~~~~~~~~~ the interface asks for `Area() float64`
+  ...
+18 |     var s Shape = n
+   |           ~~~~~ variable `s` is declared here
+   |                   ^ this is of type `Named`, and variable `s` is a `Shape`
+   |
+help: to ask whether the value it holds is a `Shape`, write a type assertion: `n.(Shape)` yields `Shape?`
+
+cb: found 1 error; run `cb explain E0606` to read more about it

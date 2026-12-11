@@ -1,0 +1,9 @@
+error[E0505]: `or return` is used outside a function
+  at fail/or_return_outside_function.cb:10:23
+   |
+10 | var ada = find("Ada") or return
+   |                       ^^^^^^^^^ there is no function here to return from
+   |
+help: give a value to use instead, as in `or { ... }`, or compute the value in a function
+
+cb: found 1 error; run `cb explain E0505` to read more about it

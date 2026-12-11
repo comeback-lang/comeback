@@ -1,0 +1,75 @@
+// A value becomes an interface value by a construction, a call through one names the
+// slot of the method, and what an interface value holds is read only behind the test
+// that found its type. A comparison that can panic, and the check of a map key that
+// can, are terminators.
+package main
+
+type Shape interface {
+	Area() int
+	Scale(by int) Shape
+}
+
+type Square struct {
+	side int
+}
+
+func (s Square) Area() int          { return s.side * s.side }
+func (s Square) Scale(by int) Shape { return Square{s.side * by} }
+
+type Namer interface {
+	Name() string
+}
+
+type Token interface {
+	Square | Count
+	Area() int
+}
+
+type Count int
+
+func (c Count) Area() int { return int(c) }
+
+func twice(s Shape) int {
+	return s.Scale(2).Area()
+}
+
+func side(s Shape) int {
+	q := s.(Square) or { return 0 }
+	return q.side
+}
+
+func name(a any) string {
+	switch v := a.(type) {
+	case Namer:
+		return v.Name()
+	case string:
+		return v
+	}
+	return "?"
+}
+
+func widen(s Shape) any {
+	return s
+}
+
+func same(a any, b any) bool {
+	return a == b
+}
+
+func count(m map[any]int, k any) int {
+	return m[k] or { 0 }
+}
+
+func area(t Token) int {
+	return t.Area()
+}
+
+func store(t Token) any {
+	return t
+}
+
+func main() {
+	var s Shape = Square{3}
+	println(twice(s), side(s), name(widen(s)), same(1, "1"), count(map[any]int{}, 2))
+	println(area(Count(4)), same(store(Square{1}), Square{1}))
+}

@@ -1,0 +1,10 @@
+package main
+
+type Failed struct{}
+
+func retry(text string) (int ! Failed) ! Failed {
+	return len(text)
+}
+
+func main() {
+}

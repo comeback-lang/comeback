@@ -1,0 +1,8 @@
+package main
+
+func init() ! error {
+	return
+}
+
+func main() {
+}

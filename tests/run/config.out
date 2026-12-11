@@ -1,0 +1,20 @@
+good: comeback on port 8080 with 4 workers, verbose true
+  gives up after 30 seconds
+short: small on port 80 with 1 workers, verbose false
+  never gives up
+no equals: line 2: expected name = value (syntax, line 2)
+no name: line 2: a setting needs a name (syntax, line 2)
+twice: line 3: the setting name is there twice (syntax, line 3)
+missing: no setting named workers (missing workers)
+letters: setting port: "80a" is not a number at position 3 (value of port)
+too large: setting workers: "65" is not between 1 and 64 (value of workers)
+too long: setting port: "1234567890" is not a number at position 10 (value of port)
+flag: setting verbose: "maybe" is neither true nor false (value of verbose)
+timeout: setting timeout: "soon" is not a number at position 1 (value of timeout)
+empty: no setting named name (missing name)
+7 expected name = value
+[key] [value]
+stops at 2
+80 host?
+comeback on port 8080 with 4 workers, verbose true
+  gives up after 30 seconds

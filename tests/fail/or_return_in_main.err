@@ -1,0 +1,12 @@
+error[E0505]: `or return` would discard the error of `lookup("Ada")`
+  at fail/or_return_in_main.cb:17:21
+   |
+16 | func main() {
+   |      ~~~~ `main` is declared without an error type
+17 |     n := lookup("Ada") or return
+   |                        ^^^^^^^^^ `main` cannot return a `Missing`
+   |
+note: `or return` passes the error on to the caller, which only a function declared with `! Missing` can do
+help: handle the error here, in a block: `or { ... }`
+
+cb: found 1 error; run `cb explain E0505` to read more about it

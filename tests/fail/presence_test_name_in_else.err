@@ -1,0 +1,12 @@
+error[E0201]: undefined name `age`
+  at fail/presence_test_name_in_else.cb:14:11
+   |
+11 |     if age := find("Ada") {
+   |        ~~~ `age` names the value in the first block only
+  ...
+14 |         println(age)
+   |                 ^^^ `age` does not exist in this block
+   |
+note: the `else` block of `if age := x` runs when there is no value, so there is nothing for `age` to name
+
+cb: found 1 error; run `cb explain E0201` to read more about it

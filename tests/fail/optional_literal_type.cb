@@ -1,0 +1,6 @@
+package main
+
+func main() {
+	ages := []int?{36, none}
+	println(len(ages))
+}

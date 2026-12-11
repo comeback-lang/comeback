@@ -1,0 +1,32 @@
+package main
+
+// One member too many for the byte that says which member a value holds.
+type Wide interface {
+	[1]int8 | [2]int8 | [3]int8 | [4]int8 | [5]int8 | [6]int8 | [7]int8 | [8]int8 | [9]int8 | [10]int8 | [11]int8 | [12]int8 |
+	[13]int8 | [14]int8 | [15]int8 | [16]int8 | [17]int8 | [18]int8 | [19]int8 | [20]int8 | [21]int8 | [22]int8 | [23]int8 | [24]int8 |
+	[25]int8 | [26]int8 | [27]int8 | [28]int8 | [29]int8 | [30]int8 | [31]int8 | [32]int8 | [33]int8 | [34]int8 | [35]int8 | [36]int8 |
+	[37]int8 | [38]int8 | [39]int8 | [40]int8 | [41]int8 | [42]int8 | [43]int8 | [44]int8 | [45]int8 | [46]int8 | [47]int8 | [48]int8 |
+	[49]int8 | [50]int8 | [51]int8 | [52]int8 | [53]int8 | [54]int8 | [55]int8 | [56]int8 | [57]int8 | [58]int8 | [59]int8 | [60]int8 |
+	[61]int8 | [62]int8 | [63]int8 | [64]int8 | [65]int8 | [66]int8 | [67]int8 | [68]int8 | [69]int8 | [70]int8 | [71]int8 | [72]int8 |
+	[73]int8 | [74]int8 | [75]int8 | [76]int8 | [77]int8 | [78]int8 | [79]int8 | [80]int8 | [81]int8 | [82]int8 | [83]int8 | [84]int8 |
+	[85]int8 | [86]int8 | [87]int8 | [88]int8 | [89]int8 | [90]int8 | [91]int8 | [92]int8 | [93]int8 | [94]int8 | [95]int8 | [96]int8 |
+	[97]int8 | [98]int8 | [99]int8 | [100]int8 | [101]int8 | [102]int8 | [103]int8 | [104]int8 | [105]int8 | [106]int8 | [107]int8 | [108]int8 |
+	[109]int8 | [110]int8 | [111]int8 | [112]int8 | [113]int8 | [114]int8 | [115]int8 | [116]int8 | [117]int8 | [118]int8 | [119]int8 | [120]int8 |
+	[121]int8 | [122]int8 | [123]int8 | [124]int8 | [125]int8 | [126]int8 | [127]int8 | [128]int8 | [129]int8 | [130]int8 | [131]int8 | [132]int8 |
+	[133]int8 | [134]int8 | [135]int8 | [136]int8 | [137]int8 | [138]int8 | [139]int8 | [140]int8 | [141]int8 | [142]int8 | [143]int8 | [144]int8 |
+	[145]int8 | [146]int8 | [147]int8 | [148]int8 | [149]int8 | [150]int8 | [151]int8 | [152]int8 | [153]int8 | [154]int8 | [155]int8 | [156]int8 |
+	[157]int8 | [158]int8 | [159]int8 | [160]int8 | [161]int8 | [162]int8 | [163]int8 | [164]int8 | [165]int8 | [166]int8 | [167]int8 | [168]int8 |
+	[169]int8 | [170]int8 | [171]int8 | [172]int8 | [173]int8 | [174]int8 | [175]int8 | [176]int8 | [177]int8 | [178]int8 | [179]int8 | [180]int8 |
+	[181]int8 | [182]int8 | [183]int8 | [184]int8 | [185]int8 | [186]int8 | [187]int8 | [188]int8 | [189]int8 | [190]int8 | [191]int8 | [192]int8 |
+	[193]int8 | [194]int8 | [195]int8 | [196]int8 | [197]int8 | [198]int8 | [199]int8 | [200]int8 | [201]int8 | [202]int8 | [203]int8 | [204]int8 |
+	[205]int8 | [206]int8 | [207]int8 | [208]int8 | [209]int8 | [210]int8 | [211]int8 | [212]int8 | [213]int8 | [214]int8 | [215]int8 | [216]int8 |
+	[217]int8 | [218]int8 | [219]int8 | [220]int8 | [221]int8 | [222]int8 | [223]int8 | [224]int8 | [225]int8 | [226]int8 | [227]int8 | [228]int8 |
+	[229]int8 | [230]int8 | [231]int8 | [232]int8 | [233]int8 | [234]int8 | [235]int8 | [236]int8 | [237]int8 | [238]int8 | [239]int8 | [240]int8 |
+	[241]int8 | [242]int8 | [243]int8 | [244]int8 | [245]int8 | [246]int8 | [247]int8 | [248]int8 | [249]int8 | [250]int8 | [251]int8 | [252]int8 |
+	[253]int8 | [254]int8 | [255]int8 | [256]int8 | [257]int8
+}
+
+func main() {
+	var w Wide = [1]int8{}
+	_ = w
+}

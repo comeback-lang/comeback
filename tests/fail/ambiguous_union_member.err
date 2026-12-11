@@ -1,0 +1,17 @@
+error[E0510]: `1` could be more than one member of `Number`
+  at fail/ambiguous_union_member.cb:8:17
+  |
+8 |     var n Number = 1
+  |                    ^ this fits `int` and `float64`
+  |
+note: a value is wrapped by itself only when one alternative can take it; here variable `n` could hold it in two ways, and the compiler does not guess
+help: say which member is meant with a conversion
+  |
+8 |     var n Number = int(1)
+  |                    ++++ +
+help: or the other one
+  |
+8 |     var n Number = float64(1)
+  |                    ++++++++ +
+
+cb: found 1 error; run `cb explain E0510` to read more about it

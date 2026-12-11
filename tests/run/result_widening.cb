@@ -1,0 +1,99 @@
+// Results that hold optionals, errors that widen into a union, results kept in places.
+package main
+
+type NotFound struct {
+	key string
+}
+
+type Malformed struct {
+	line int
+}
+
+type LoadError interface {
+	NotFound | Malformed
+}
+
+var store = map[string]string{"a": "1", "b": "", "c": "x"}
+
+func get(key string) string ! NotFound {
+	return store[key] or { return NotFound{key} }
+}
+
+func parse(text string, line int) int ! Malformed {
+	if len(text) != 1 || text[0] < '0' || text[0] > '9' {
+		return Malformed{line}
+	}
+	return int(text[0] - '0')
+}
+
+// or return turns each error into the union the function returns.
+func load(key string, line int) int ! LoadError {
+	text := get(key) or return
+	n := parse(text, line) or return
+	return n
+}
+
+// A result whose value is an optional: three outcomes.
+func maybe(key string) int? ! NotFound {
+	text := get(key) or return
+	if text == "" {
+		return none
+	}
+	return len(text)
+}
+
+func describe(e LoadError) string {
+	switch v := e.(type) {
+	case NotFound:
+		return "no key " + v.key
+	case Malformed:
+		return "bad value"
+	}
+}
+
+type Attempt struct {
+	key    string
+	answer int ! LoadError
+}
+
+func main() {
+	for i, key := range []string{"a", "b", "c", "d"} {
+		n := load(key, i) or {
+			println(key, "failed:", describe(err))
+			continue
+		}
+		println(key, "is", n)
+	}
+
+	for _, key := range []string{"a", "b", "zz"} {
+		if o := maybe(key) {
+			if n := o {
+				println(key, "has", n)
+			} else {
+				println(key, "is empty")
+			}
+		} else {
+			println(key, "is missing:", err.key)
+		}
+	}
+
+	// Results as fields and as elements.
+	tries := []Attempt{}
+	for i, key := range []string{"a", "c", "q"} {
+		tries = append(tries, Attempt{key: key, answer: load(key, i)})
+	}
+	for _, t := range tries {
+		if n := t.answer {
+			println(t.key, n)
+		} else {
+			println(t.key, describe(err))
+		}
+	}
+	answers := [](int ! LoadError){load("a", 0), load("b", 1)}
+	good := 0
+	for _, a := range answers {
+		_ = a or { continue }
+		good++
+	}
+	println(good, "of", len(answers))
+}

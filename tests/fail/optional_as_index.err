@@ -1,0 +1,17 @@
+error[E0502]: an index must be an integer, and `find("Ada")` may be absent
+  at fail/optional_as_index.cb:12:16
+   |
+ 5 | func find(name string) int? {
+   |      ~~~~ `find` is declared to return `int?`
+  ...
+12 |     println(names[find("Ada")])
+   |                   ^^^^^^^^^^^ this is an `int?`: an `int`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `find("Ada") or { ... }` gives a value to use in its place, and `if v := find("Ada") { ... }` runs only when the value is there
+help: to leave the function when there is no value, write `or return`
+   |
+12 |     println(names[find("Ada") or return])
+   |                               +++++++++
+
+cb: found 1 error; run `cb explain E0502` to read more about it

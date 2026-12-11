@@ -1,0 +1,181 @@
+func main.find(_0 k string) (_1 int?) {
+    _2 bool
+    _3 int?
+    _4 int
+    _5 int?
+b0:
+    _1 = zero int?
+    _2 = _0 == ""
+    branch _2, b1, b2
+b1:
+    _3 = build none
+    _1 = _3
+    return
+b2:
+    _4 = len(_0)
+    _5 = build some(_4)
+    _1 = _5
+    return
+b3:
+    goto b2
+b4:
+    unreachable
+}
+
+func main.parse(_0 s string) (_1 int ! Failure) {
+    _2 bool
+    _3 Failure
+    _4 int ! Failure
+    _5 int
+    _6 int ! Failure
+b0:
+    _2 = _0 == ""
+    branch _2, b1, b2
+b1:
+    _3 = zero Failure
+    _3.code = 1
+    _4 = build error(_3)
+    _1 = _4
+    return
+b2:
+    _5 = len(_0)
+    _6 = build value(_5)
+    _1 = _6
+    return
+b3:
+    goto b2
+b4:
+    unreachable
+}
+
+func main.fallback(_0 k string) (_1 int) {
+    _2 int?
+    _3 int
+b0:
+    _1 = zero int
+    _2 = call main.find(_0) -> b1
+b1:
+    switch _2 [none: b2, some: b3]
+b2:
+    _3 = -1
+    goto b4
+b3:
+    _3 = _2.some
+    goto b4
+b4:
+    _1 = _3
+    return
+b5:
+    unreachable
+}
+
+func main.pass(_0 k string) (_1 int?) {
+    _2 int?
+    _3 int
+    _4 int
+    _5 int?
+b0:
+    _1 = zero int?
+    _2 = call main.find(_0) -> b1
+b1:
+    switch _2 [none: b2, some: b3]
+b2:
+    _1 = build none
+    return
+b3:
+    _3 = _2.some
+    _4 = 2 * _3
+    _5 = build some(_4)
+    _1 = _5
+    return
+b4:
+    unreachable
+b5:
+    unreachable
+}
+
+func main.both(_0 s string) (_1 int ! Failure) {
+    _2 int ! Failure
+    _3 Failure
+    _4 int
+    _5 n int
+    _6 int ! Failure
+    _7 e Failure
+    _8 Failure
+    _9 int
+    _10 int ! Failure
+    _11 int
+    _12 m int
+    _13 int
+    _14 int ! Failure
+b0:
+    _2 = call main.parse(_0) -> b1
+b1:
+    switch _2 [error: b2, value: b3]
+b2:
+    _3 = _2.error
+    _1 = build error(_3)
+    return
+b3:
+    _4 = _2.value
+    _5 = _4
+    _6 = call main.parse(_0) -> b5
+b4:
+    unreachable
+b5:
+    switch _6 [error: b6, value: b7]
+b6:
+    _7 = _6.error
+    _8 = zero Failure
+    _9 = _7.code + 1
+    _8.code = _9
+    _10 = build error(_8)
+    _1 = _10
+    return
+b7:
+    _11 = _6.value
+    _12 = _11
+    _13 = _5 + _12
+    _14 = build value(_13)
+    _1 = _14
+    return
+b8:
+    unreachable
+b9:
+    unreachable
+}
+
+func main.main() {
+    _0 int
+    _1 int?
+    _2 int
+    _3 int ! Failure
+    _4 err Failure
+    _5 int
+b0:
+    _0 = call main.fallback("a") -> b1
+b1:
+    _1 = call main.pass("b") -> b2
+b2:
+    switch _1 [none: b3, some: b4]
+b3:
+    _2 = 0
+    goto b5
+b4:
+    _2 = _1.some
+    goto b5
+b5:
+    _3 = call main.both("c") -> b6
+b6:
+    switch _3 [error: b7, value: b8]
+b7:
+    _4 = _3.error
+    _5 = 0
+    goto b9
+b8:
+    _5 = _3.value
+    goto b9
+b9:
+    println(_0, _2, _5)
+    return
+}

@@ -1,0 +1,10 @@
+error[E0101]: a result type has one `!`
+  at fail/result_type_chained.cb:4:23
+  |
+4 |     outcome int ! string ! bool
+  |                 ~ the error type starts after this `!`
+  |                          ^ a second `!` cannot follow here
+  |
+help: when the value or the error is itself a result, put it in parentheses, as in `(int ! ParseError) ! error`
+
+cb: found 1 error; run `cb explain E0101` to read more about it

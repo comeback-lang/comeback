@@ -3,9 +3,9 @@
 // Every local of a function is a slot on the stack that statements load from and
 // store to; LLVM's own passes turn the slots into registers. A boolean is a byte that
 // holds 0 or 1. A string is a pointer and a length, a slice a pointer, a length and a
-// capacity. Structs, arrays and maps live in memory and are copied as bytes: a
-// function receives the address of a copy made for it, and returns its results
-// through addresses the caller passes.
+// capacity. Structs, arrays, the values with alternatives and interface values live in
+// memory and are copied as bytes: a function receives the address of a copy made for
+// it, and returns its results through addresses the caller passes.
 //
 // The IR names no target and uses nothing that differs between the versions of LLVM
 // that cb supports, so one text serves every target and version.
@@ -38,6 +38,18 @@ type emitter struct {
 	hashes map[types.Type]string // the functions that hash a value of a type, for the keys of maps
 	descs  map[types.Type]string // the descriptors of the map types
 	made   []string              // helper functions generated on the way, in order
+	tys    map[types.Type]string // the LLVM type of each type asked for so far
+	sized  []types.Type          // the types with alternatives whose room the compiler computed itself, in order
+
+	// Interface values: see iface.go.
+	typeDescs  map[types.Type]string // the descriptors of the types an interface value may hold
+	typeList   []types.Type          // those types, in the order of their numbers
+	itabs      map[string]string     // the method tables, by type and interface type
+	thunks     map[string]string     // the functions in the method tables, by type and method
+	found      map[types.Type]string // the functions that find a method table, by interface type
+	finderList []types.Type          // those interface types, in order
+	fits       map[types.Type]bool   // the types whose values are kept in the second word
+	inlined    []types.Type          // those types, in order
 
 	// The function being emitted.
 	f      mir.Func
@@ -50,14 +62,19 @@ type emitter struct {
 	// memory; allocating lists those routines.
 	asks       bool
 	allocating map[string]bool
-	// guarded is set when the function has a second check of an index, a bound or a
-	// position: it then gets the block those checks leave to.
+	// guarded is set when the function has a second check of an index, a bound, a
+	// position or a tag: it then gets the block those checks leave to.
 	guarded bool
 }
 
 // Emit returns the LLVM IR of a program.
 func Emit(p mir.Program, opts Options) string {
 	e := emitter{p: p, opts: opts, used: map[string]bool{}, eqs: map[types.Type]string{}, hashes: map[types.Type]string{}, descs: map[types.Type]string{}, made: []string{}}
+	e.tys, e.sized = map[types.Type]string{}, []types.Type{}
+	e.typeDescs, e.typeList = map[types.Type]string{}, []types.Type{}
+	e.itabs, e.thunks = map[string]string{}, map[string]string{}
+	e.found, e.finderList = map[types.Type]string{}, []types.Type{}
+	e.fits, e.inlined = map[types.Type]bool{}, []types.Type{}
 	e.allocating = rtir.Allocating()
 	e.m = llvmir.New(path.Base(strings.ReplaceAll(p.File.Path, "\\", "/")))
 	for _, g := range p.Globals {
@@ -68,14 +85,10 @@ func Emit(p mir.Program, opts Options) string {
 		functions = append(functions, e.function(p.Funcs[i]))
 	}
 
-	// The entry point the C runtime calls: it runs what must run before main, then
-	// the program's main, and reports success.
-	entry := []string{"define i32 @main()" + e.attributes() + " {", "entry:"}
-	for _, f := range p.Start {
-		entry = append(entry, "  call void "+llvmir.Global(p.Funcs[f].Name)+"()")
-	}
-	entry = append(entry, "  call void "+llvmir.Global(p.Funcs[p.Main].Name)+"()")
-	entry = append(entry, "  ret i32 0", "}")
+	// Every type that an interface value can hold is known now, and so is every type
+	// whose room the program must check before it runs anything else.
+	e.finders()
+	entry := e.entryPoint()
 
 	groups := rtir.Select(e.used)
 	provided := map[string]bool{}
@@ -99,7 +112,7 @@ func Emit(p mir.Program, opts Options) string {
 	for _, text := range functions {
 		e.m.Define(text)
 	}
-	e.m.Define(strings.Join(entry, "\n"))
+	e.m.Define(entry)
 	return e.m.Text()
 }
 
@@ -166,8 +179,19 @@ const (
 
 // ty returns the LLVM type of a comeback type.
 func (e *emitter) ty(t types.Type) string {
+	u := e.p.Types.Underlying(t)
+	if text, ok := e.tys[u]; ok {
+		return text
+	}
+	text := e.shape(u)
+	e.tys[u] = text
+	return text
+}
+
+// shape returns the LLVM type of a type that is not a named one.
+func (e *emitter) shape(u types.Type) string {
 	T := e.p.Types
-	u := T.Underlying(t)
+	t := u
 	switch T.Kind(u) {
 	case types.KindBool:
 		return "i8"
@@ -200,16 +224,34 @@ func (e *emitter) ty(t types.Type) string {
 			return "{}"
 		}
 		return "{ " + strings.Join(fields, ", ") + " }"
+	case types.KindTuple:
+		// The several values a result holds when it succeeds, or none.
+		parts := []string{}
+		for i := 0; i < T.Count(u); i++ {
+			parts = append(parts, e.ty(T.At(u, i)))
+		}
+		if len(parts) == 0 {
+			return "{}"
+		}
+		return "{ " + strings.Join(parts, ", ") + " }"
+	case types.KindInterface:
+		if T.IsDynamic(u) {
+			return ifaceType
+		}
+		return e.alternatives(u)
+	case types.KindOptional, types.KindResult:
+		return e.alternatives(u)
 	}
 	broken("the type " + T.String(t))
 	return ""
 }
 
-// inMemory reports whether values of a type are handled by their address: structs
-// and arrays. The other types are values LLVM holds in registers.
+// inMemory reports whether values of a type are handled by their address: structs,
+// arrays, the values with alternatives, which are optionals, results and unions, and
+// interface values. The other types are values LLVM holds in registers.
 func (e *emitter) inMemory(t types.Type) bool {
 	switch e.kind(t) {
-	case types.KindStruct, types.KindArray:
+	case types.KindStruct, types.KindArray, types.KindOptional, types.KindResult, types.KindInterface:
 		return true
 	}
 	return false
@@ -327,12 +369,7 @@ func (e *emitter) function(f mir.Func) string {
 		}
 		e.term(block.Term)
 	}
-	if e.guarded {
-		text := "cb made a mistake in " + f.Name + ": an index, a bound or a position is used without the check it needs; please report it"
-		e.mark(guardBlock)
-		e.line("call void " + e.rt("cb.panic.message") + "(ptr " + e.m.Constant(text) + ", i64 " + strconv.Itoa(len(text)) + ", ptr null, i64 0)")
-		e.line("unreachable")
-	}
+	e.guard("cb made a mistake in " + f.Name + ": an index, a bound, a position, an alternative or an interface value is used without the check it needs; please report it")
 	lines := []string{"define internal void " + llvmir.Global(f.Name) + "(" + strings.Join(params, ", ") + ")" + e.attributes() + " {", "entry:"}
 	lines = append(lines, e.head...)
 	lines = append(lines, "  br label %b0")
@@ -372,6 +409,17 @@ func (e *emitter) proceed(ok string) {
 	e.guarded = true
 }
 
+// guard ends the function under construction with the block its second checks leave
+// to, when it has any: the program stops there with a message.
+func (e *emitter) guard(text string) {
+	if !e.guarded {
+		return
+	}
+	e.mark(guardBlock)
+	e.line("call void " + e.rt("cb.panic.message") + "(ptr " + e.m.Constant(text) + ", i64 " + strconv.Itoa(len(text)) + ", ptr null, i64 0)")
+	e.line("unreachable")
+}
+
 // address returns the address of a place and the type of what it holds.
 func (e *emitter) address(place mir.Place) (string, types.Type) {
 	T := e.p.Types
@@ -392,6 +440,12 @@ func (e *emitter) address(place mir.Place) (string, types.Type) {
 		switch step.Kind {
 		case mir.ProjField:
 			at = e.def("getelementptr inbounds " + e.ty(t) + ", ptr " + at + ", i32 0, i32 " + strconv.Itoa(int(step.Field)))
+		case mir.ProjPayload:
+			// The second check of the tag: see the note in alt.go.
+			e.proceed(e.def("icmp eq i8 " + e.tag(at) + ", " + strconv.Itoa(int(step.Field))))
+			at = e.payload(at, t)
+		case mir.ProjConcrete:
+			at = e.concrete(at, step.Type)
 		case mir.ProjIndex:
 			index := strconv.FormatInt(step.Const, 10)
 			if step.Local >= 0 {

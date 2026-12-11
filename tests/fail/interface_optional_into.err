@@ -1,0 +1,17 @@
+error[E0502]: `find(1)` may be absent, but variable `s` is `Shape`
+  at fail/interface_optional_into.cb:19:16
+   |
+11 | func find(r float64) Circle? {
+   |      ~~~~ `find` is declared to return `Circle?`
+  ...
+19 |     var s Shape = find(1)
+   |                   ^^^^^^^ this is a `Circle?`: a `Circle`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `find(1) or { ... }` gives a value to use in its place, and `if v := find(1) { ... }` runs only when the value is there
+help: to leave the function when there is no value, write `or return`
+   |
+19 |     var s Shape = find(1) or return
+   |                           +++++++++
+
+cb: found 1 error; run `cb explain E0502` to read more about it

@@ -1,0 +1,12 @@
+package main
+
+// A `~T` term describes a set of types for generic code. A union that is used as a
+// value holds one of the types it names.
+type Number interface {
+	~int | float64
+}
+
+func main() {
+	var n Number = 1.5
+	_ = n
+}

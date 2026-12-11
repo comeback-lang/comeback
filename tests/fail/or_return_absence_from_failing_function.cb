@@ -1,0 +1,21 @@
+package main
+
+var ages = map[string]int{"Ada": 36}
+
+func find(name string) int? {
+	return ages[name]
+}
+
+type Missing struct {
+	name string
+}
+
+
+func age(name string) int ! Missing {
+	n := find(name) or return
+	return n
+}
+
+func main() {
+	println(age("Ada") or { 0 })
+}

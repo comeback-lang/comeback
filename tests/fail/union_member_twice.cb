@@ -1,0 +1,23 @@
+package main
+
+type Circle struct {
+	r int
+}
+
+type Square struct {
+	side int
+}
+
+type Shape interface {
+	Circle | Square
+}
+
+
+type Round interface {
+	Circle | Square | Circle
+}
+
+func main() {
+	var r Round = Circle{1}
+	_ = r
+}

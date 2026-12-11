@@ -1,0 +1,4 @@
+package main
+
+func keep(r int ! ParseError, e (! ParseError)) {
+}

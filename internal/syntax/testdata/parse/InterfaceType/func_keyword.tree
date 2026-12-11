@@ -1,0 +1,12 @@
+File package=main
+
+error[E0101]: a method of an interface is written without `func`
+  at InterfaceType/func_keyword.cb:4:2
+  |
+4 |     func Area() float64
+  |     ^^^^ expected the name of the method here
+  |
+help: remove `func`
+  |
+4 |     func Area() float64
+  |     ----

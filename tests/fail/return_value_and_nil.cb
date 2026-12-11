@@ -1,0 +1,19 @@
+package main
+
+type Missing struct {
+	name string
+}
+
+func (m Missing) Error() string { return m.name + " is missing" }
+
+// Written as in Go: the value, and nil for "no error".
+func age(name string) int ! error {
+	if name == "" {
+		return Missing{name}
+	}
+	return len(name), nil
+}
+
+func main() {
+	println(age("Ada") or { 0 })
+}

@@ -1,0 +1,10 @@
+error[E0601]: `Triangle` is not a member of `Shape`
+  at fail/type_assertion_not_a_member.cb:22:10
+   |
+22 |     t := s.(Triangle) or { Triangle{0} }
+   |          ~ this is a `Shape`
+   |             ^^^^^^^^ this type assertion can never succeed
+   |
+note: a `Shape` holds exactly one of: `Circle`, `Square`
+
+cb: found 1 error; run `cb explain E0601` to read more about it

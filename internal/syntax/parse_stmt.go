@@ -256,9 +256,16 @@ func (p *parser) rangeClause(start int, variables []int32, op Kind) (int32, int,
 // header parses what stands between `if` or `switch` and the `{`: a simple statement
 // followed by `;`, then an expression. Either part may be missing; the caller decides
 // whether that is allowed. The results are the statement and the expression.
+//
+// In place of the expression there may be a short declaration: the presence test
+// `if v := opt` and the guard `switch v := x.(type)`. It is returned as it is, a
+// NodeAssign, and the caller says whether it fits.
 func (p *parser) header() (int32, int32, bool) {
 	if p.tok().Kind == LeftBrace {
 		return 0, 0, true
+	}
+	if p.varInHeader() {
+		return 0, 0, false
 	}
 	init := int32(0)
 	if !written(p.tok()) {
@@ -267,30 +274,7 @@ func (p *parser) header() (int32, int32, bool) {
 			return 0, 0, false
 		}
 		if !written(p.tok()) {
-			if kind == simpleExpr {
-				return 0, expr, true
-			}
-			n := p.tree.Nodes[expr]
-			last := int32(0)
-			if n.Kind == NodeAssign && p.tree.ListLen(n.B) > 0 {
-				last = p.tree.ListAt(n.B, p.tree.ListLen(n.B)-1)
-			}
-			switch {
-			case p.tok().Kind == LeftBrace && last != 0 && p.tree.Nodes[last].Kind == NodeIdent && p.literalInHeader(last, true):
-			case n.Kind == NodeAssign && n.Op == Assign && p.tok().Kind == LeftBrace:
-				p.fail(diag.Diagnostic{
-					Code:    diag.UnexpectedToken,
-					Message: "expected a condition, found an assignment",
-					Primary: diag.Label{Span: p.assignAt, Text: "`=` assigns a value; it does not compare"},
-					Fixes:   []diag.Fix{{Span: p.assignAt, Replacement: "==", Text: "compare with `==`"}},
-				})
-			default:
-				d := p.expected("`;`", "a statement in this place is followed by `;` and the value to test")
-				d.Related = []diag.Label{{Span: n.Span, Text: "this is a statement, not a value"}}
-				d.Help = []string{"the full form is `if x := f(); x > 0 { ... }`"}
-				p.fail(d)
-			}
-			return 0, 0, false
+			return p.tested(0, expr, kind)
 		}
 		init = p.wrap(expr, kind)
 	}
@@ -298,14 +282,85 @@ func (p *parser) header() (int32, int32, bool) {
 	if p.tok().Kind == LeftBrace {
 		return init, 0, true
 	}
-	value, ok := p.expression("an expression")
+	if p.varInHeader() {
+		return 0, 0, false
+	}
+	expr, kind, ok := p.simple(false)
 	if !ok {
 		return 0, 0, false
 	}
-	return init, value, true
+	return p.tested(init, expr, kind)
 }
 
-// IfStmt = "if" [ SimpleStmt ";" ] Expression Block [ "else" ( IfStmt | Block ) ] .
+// varInHeader reports a `var` declaration in the header of an `if` or a `switch`,
+// where only the short form is allowed.
+func (p *parser) varInHeader() bool {
+	tok := p.tok()
+	if tok.Kind != Var {
+		return false
+	}
+	d := diag.Diagnostic{
+		Code:    diag.UnexpectedToken,
+		Message: "a `var` declaration cannot stand in the header of a statement",
+		Primary: diag.Label{Span: tok.Span, Text: "a header declares its variables with `:=`"},
+	}
+	if p.peek().Kind == Ident && p.peekAt(2).Kind == Assign {
+		name := p.file.Slice(p.peek().Span)
+		d.Fixes = []diag.Fix{{
+			Span:        source.Span{Start: tok.Span.Start, End: p.peekAt(2).Span.End},
+			Replacement: name + " :=",
+			Text:        "use the short form",
+		}}
+	} else {
+		d.Help = []string{"use the short form, as in `if v := f() { ... }`, or declare the variable before the statement"}
+	}
+	p.fail(d)
+	return true
+}
+
+// tested checks the last part of a header: an expression, or a short declaration.
+func (p *parser) tested(init int32, expr int32, kind int) (int32, int32, bool) {
+	if kind == simpleExpr {
+		return init, expr, true
+	}
+	n := p.tree.Nodes[expr]
+	last := int32(0)
+	if n.Kind == NodeAssign && p.tree.ListLen(n.B) > 0 {
+		last = p.tree.ListAt(n.B, p.tree.ListLen(n.B)-1)
+	}
+	switch {
+	case p.tok().Kind == LeftBrace && last != 0 && p.tree.Nodes[last].Kind == NodeIdent && p.literalInHeader(last, true):
+	case n.Kind == NodeAssign && n.Op == Define && p.tok().Kind == LeftBrace:
+		return init, expr, true
+	case n.Kind == NodeAssign && n.Op == Assign && p.tok().Kind == LeftBrace && last != 0 && p.tree.Nodes[last].Kind == NodeTypeAssert && p.tree.Nodes[last].B == 0:
+		p.fail(diag.Diagnostic{
+			Code:    diag.UnexpectedToken,
+			Message: "a type switch declares its variable with `:=`",
+			Primary: diag.Label{Span: p.assignAt, Text: "`=` assigns to a variable that exists; the variable of a type switch is new in each case"},
+			Fixes:   []diag.Fix{{Span: p.assignAt, Replacement: ":=", Text: "write `:=`"}},
+		})
+	case n.Kind == NodeAssign && n.Op == Assign && p.tok().Kind == LeftBrace:
+		p.fail(diag.Diagnostic{
+			Code:    diag.UnexpectedToken,
+			Message: "expected a condition, found an assignment",
+			Primary: diag.Label{Span: p.assignAt, Text: "`=` assigns a value; it does not compare"},
+			Fixes:   []diag.Fix{{Span: p.assignAt, Replacement: "==", Text: "compare with `==`"}},
+		})
+	default:
+		d := p.expected("`;`", "a statement in this place is followed by `;` and the value to test")
+		d.Related = []diag.Label{{Span: n.Span, Text: "this is a statement, not a value"}}
+		d.Help = []string{"the full form is `if x := f(); x > 0 { ... }`"}
+		p.fail(d)
+	}
+	return 0, 0, false
+}
+
+// IfStmt = "if" [ SimpleStmt ";" ] ( Expression | ShortVarDecl ) Block
+//
+//	[ "else" ( IfStmt | Block ) ] .
+//
+// With a short declaration in place of the condition the statement tests an optional
+// or a result for presence: the first block runs with the value, the second without.
 func (p *parser) ifStmt() (int32, bool) {
 	keyword := p.tok()
 	start := keyword.Span.Start
@@ -491,9 +546,15 @@ func (p *parser) forHeader(start int) (int32, bool) {
 	return p.add(Node{Kind: NodeFor, Span: p.span(start), A: init, B: condition, C: post}), true
 }
 
-// SwitchStmt = "switch" [ SimpleStmt ";" ] [ Expression ] "{" { CaseClause } "}" .
-// CaseClause = SwitchCase ":" StatementList .
-// SwitchCase = "case" ExpressionList | "default" .
+// SwitchStmt      = ExprSwitchStmt | TypeSwitchStmt .
+// ExprSwitchStmt  = "switch" [ SimpleStmt ";" ] [ Expression ] "{" { CaseClause } "}" .
+// CaseClause      = SwitchCase ":" StatementList .
+// SwitchCase      = "case" ExpressionList | "default" .
+// TypeSwitchStmt  = "switch" [ SimpleStmt ";" ] TypeSwitchGuard "{" { TypeCaseClause } "}" .
+// TypeSwitchGuard = [ identifier ":=" ] PrimaryExpr "." "(" "type" ")" .
+// TypeCaseClause  = TypeSwitchCase ":" StatementList .
+// TypeSwitchCase  = "case" TypeList | "default" .
+// TypeList        = PlainType { "," PlainType } .
 func (p *parser) switchStmt() (int32, bool) {
 	keyword := p.tok()
 	start := keyword.Span.Start
@@ -504,6 +565,45 @@ func (p *parser) switchStmt() (int32, bool) {
 	p.noLit = outer
 	if !ok {
 		return 0, false
+	}
+	types := false
+	if tag != 0 {
+		n := p.tree.Nodes[tag]
+		guard := tag
+		if n.Kind == NodeAssign {
+			guard = 0
+			if p.tree.ListLen(n.A) == 1 && p.tree.ListLen(n.B) == 1 {
+				guard = p.tree.ListAt(n.B, 0)
+			}
+		}
+		types = guard != 0 && p.tree.Nodes[guard].Kind == NodeTypeAssert && p.tree.Nodes[guard].B == 0
+		if n.Kind == NodeAssign && !types && p.tree.ListLen(n.A) > 1 && p.tree.ListLen(n.B) == 1 {
+			right := p.tree.Nodes[p.tree.ListAt(n.B, 0)]
+			if right.Kind == NodeTypeAssert && right.B == 0 {
+				first := p.tree.Nodes[p.tree.ListAt(n.A, 0)].Span
+				last := p.tree.Nodes[p.tree.ListAt(n.A, p.tree.ListLen(n.A)-1)].Span
+				p.fail(diag.Diagnostic{
+					Code:    diag.UnexpectedToken,
+					Message: "a type switch declares one variable",
+					Primary: diag.Label{Span: source.Span{Start: first.Start, End: last.End}, Text: "one name goes here"},
+					Notes:   []string{"in each case the variable is the value, with the type that the case names; there is no second value to receive"},
+					Help:    []string{"write `switch " + p.file.Slice(first) + " := " + p.file.Slice(right.Span) + " { ... }`"},
+				})
+				return 0, false
+			}
+		}
+		if n.Kind == NodeAssign && !types {
+			p.fail(diag.Diagnostic{
+				Code:    diag.UnexpectedToken,
+				Message: "a `switch` cannot test a declaration",
+				Primary: diag.Label{Span: n.Span, Text: "this declares a variable; it is not a value to compare"},
+				Help: []string{
+					"to declare a variable for the switch, end the declaration with `;` and name the value after it: `switch x := f(); x { ... }`",
+					"to switch on the type a value holds, write `switch v := x.(type) { ... }`",
+				},
+			})
+			return 0, false
+		}
 	}
 	if !p.openBrace(start, "a `switch` statement", "its header", "statement") {
 		p.fail(p.expected("`{`", "the cases of the `switch` must start here"))
@@ -541,12 +641,20 @@ func (p *parser) switchStmt() (int32, bool) {
 		switch {
 		case tok.Kind == Default:
 			flag = FlagDefault
+		case p.tok().Kind == Colon && types:
+			d := p.expected("a type", "the types this case matches go here")
+			d.Related = []diag.Label{{Span: tok.Span, Text: "a `case` of a type switch names at least one type"}}
+			d.Help = []string{"for the statements to run when no case matches, write `default:`"}
+			p.fail(d)
+			good = false
 		case p.tok().Kind == Colon:
 			d := p.expected("a value", "the values this case matches go here")
 			d.Related = []diag.Label{{Span: tok.Span, Text: "a `case` names at least one value"}}
 			d.Help = []string{"for the statements to run when no case matches, write `default:`"}
 			p.fail(d)
 			good = false
+		case types:
+			values, good = p.typeList()
 		default:
 			values, good = p.expressionList("a value")
 		}
@@ -577,7 +685,34 @@ func (p *parser) switchStmt() (int32, bool) {
 	if p.tok().Kind == RightBrace {
 		p.advance()
 	}
+	if types {
+		return p.add(Node{Kind: NodeTypeSwitch, Span: p.span(start), A: init, B: tag, C: p.addList(cases)}), true
+	}
 	return p.add(Node{Kind: NodeSwitch, Span: p.span(start), A: init, B: tag, C: p.addList(cases)}), true
+}
+
+// typeList parses the types of one case of a type switch.
+func (p *parser) typeList() ([]int32, bool) {
+	list := []int32{}
+	for {
+		if !p.startsType(p.tok()) {
+			d := p.expected("a type", "a case of a type switch names the types it matches")
+			if k := p.tok().Kind; k == Int || k == Float || k == String || k == Rune {
+				d.Help = []string{"this switch is on the type of a value, so its cases are types such as `int` or `Circle`, not values"}
+			}
+			p.fail(d)
+			return list, false
+		}
+		typ, ok := p.plainType()
+		if !ok {
+			return list, false
+		}
+		list = append(list, typ)
+		if p.tok().Kind != Comma {
+			return list, true
+		}
+		p.advance()
+	}
 }
 
 // syncCase skips the rest of a case header that could not be parsed: through its `:`

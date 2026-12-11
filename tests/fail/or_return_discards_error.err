@@ -1,0 +1,12 @@
+error[E0505]: `or return` would discard the error of `lookup(name)`
+  at fail/or_return_discards_error.cb:17:20
+   |
+16 | func age(name string) int? {
+   |      ~~~ `age` is declared without an error type
+17 |     n := lookup(name) or return
+   |                       ^^^^^^^^^ `age` cannot return a `Missing`
+   |
+note: `or return` passes the error on to the caller, which only a function declared with `! Missing` can do
+help: declare that `age` can fail, by adding `! Missing` after its results, or handle the error here, in a block: `or { ... }`
+
+cb: found 1 error; run `cb explain E0505` to read more about it

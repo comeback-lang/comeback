@@ -1,0 +1,13 @@
+error[E0502]: `parse("")` may hold an error, but parameter `value` of `show` is `any`
+  at fail/result_into_any.cb:19:7
+   |
+ 5 | func parse(text string) int ! Failed {
+   |      ~~~~~ `parse` is declared to return `int ! Failed`
+  ...
+19 |     show(parse(""))
+   |          ^^^^^^^^^ this is an `int ! Failed`: an `int`, or an error of type `Failed`
+   |
+note: a result is handled before its value is used: the program says what happens when it holds an error
+help: `parse("") or { ... }` gives a value to use in its place, and `if v := parse("") { ... }` runs only when the value is there
+
+cb: found 1 error; run `cb explain E0502` to read more about it

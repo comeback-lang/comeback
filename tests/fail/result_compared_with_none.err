@@ -1,0 +1,10 @@
+error[E0503]: `lookup("Ada")` is a result, not an optional: it is of type `int ! Missing`
+  at fail/result_compared_with_none.cb:17:22
+   |
+17 |     if lookup("Ada") == none {
+   |        ~~~~~~~~~~~~~ this is `int ! Missing`
+   |                         ^^^^ only an optional, written `T?`, can be compared with `none`
+   |
+help: to act on the error, write `lookup("Ada") or { ... }`; to act on the value, `if v := lookup("Ada") { ... }`
+
+cb: found 1 error; run `cb explain E0503` to read more about it

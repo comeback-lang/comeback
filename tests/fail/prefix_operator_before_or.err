@@ -1,0 +1,17 @@
+error[E0502]: `-` needs a number, and `find("abcd")` may be absent
+  at fail/prefix_operator_before_or.cb:11:11
+   |
+ 3 | func find(key string) int? {
+   |      ~~~~ `find` is declared to return `int?`
+  ...
+11 |     println(-find("abcd") or { 0 })
+   |              ^^^^^^^^^^^^ this is an `int?`: an `int`, or nothing
+   |                           ~~~~~~~~ this `or` handles `-find("abcd")` as a whole, the `-` included
+   |
+note: `or` handles the unary expression on its left, and a prefix operator is part of that expression: `-` is applied first, to a value that may not be there
+help: put the `or` in parentheses with what it handles
+   |
+11 |     println(-(find("abcd") or { 0 }))
+   |              +                     +
+
+cb: found 1 error; run `cb explain E0502` to read more about it

@@ -1,8 +1,9 @@
 package diag
 
 // The codes of every diagnostic the compiler can produce. A code is never reused for a
-// different problem. E00xx are lexical, E01xx syntactic, E02xx about names and types, and
-// E03xx about files and the external toolchain.
+// different problem. E00xx are lexical, E01xx syntactic, E02xx about names and types,
+// E03xx about files and the external toolchain, E04xx about expressions and statements,
+// E05xx about absence and errors, and E06xx about interfaces and unions.
 const (
 	UnexpectedCharacter   = "E0001"
 	UnterminatedString    = "E0002"
@@ -71,6 +72,26 @@ const (
 	RangeCopiesMove       = "E0431"
 	InvalidVariadic       = "E0433"
 	BlankValue            = "E0436"
+	NoneWithoutType       = "E0501"
+	MayBeAbsent           = "E0502"
+	NeverAbsent           = "E0503"
+	IgnoredError          = "E0504"
+	ErrorDiscarded        = "E0505"
+	ErrorTypeMismatch     = "E0506"
+	AbsenceNotReturned    = "E0507"
+	OrBlockEnd            = "E0508"
+	IndistinctResult      = "E0509"
+	AmbiguousWrap         = "E0510"
+	NoZeroValue           = "E0511"
+	NothingToBind         = "E0512"
+	NotAMember            = "E0601"
+	NotExhaustive         = "E0602"
+	BadUnionMember        = "E0603"
+	MisplacedTypeGuard    = "E0604"
+	NotAUnion             = "E0605"
+	DoesNotImplement      = "E0606"
+	BadInterface          = "E0607"
+	ImpossibleAssertion   = "E0608"
 )
 
 // Entry is the long explanation of one code, as `cb explain` prints it.
@@ -507,6 +528,17 @@ Declare it plainly:
 
     func main() {
     }
+
+One thing main may declare: that it can fail, with the type error and no other.
+
+    func main() ! error {
+        config := load("app.conf") or return
+        run(config)
+    }
+
+An error that reaches the end of main is written to standard error as "error: " followed
+by the text of its method Error, and the program exits with status 1. A function init
+cannot fail: it has no caller to pass an error on to.
 `},
 	{NoNewVariables, "a := that declares nothing", `
 The short declaration := declares at least one new variable in the current block. When
@@ -887,6 +919,26 @@ Example of the mistake:
 Return every result:
 
     return a / b, a % b
+
+A function that returns an optional says "no value" in words, with return none. A function
+that can fail, declared with ! E, returns its values or an error, never both, so there is
+no nil to put beside a value and no value to put beside an error:
+
+    func age(name string) int ! error {
+        if name == "" {
+            return 0, Missing{name}     // wrong: the error alone is returned
+        }
+        return len(name), nil           // wrong: the value alone is success
+    }
+
+    func age(name string) int ! error {
+        if name == "" {
+            return Missing{name}
+        }
+        return len(name)
+    }
+
+In a function declared with ! E and no results, a return without a value is success.
 `},
 	{NotBoolean, "a condition that is not a boolean", `
 The condition of an if, of a for, and of a case in a switch without a value must be a
@@ -1181,6 +1233,532 @@ Give the value a name if it is needed later:
 
     x := 3
     println(x)
+`},
+	{NoneWithoutType, "none where no optional type is expected", `
+none stands for the absent value of an optional type, written T?. It has no type of its
+own: it takes the type of the place it is written to. Where nothing names an optional
+type, as in x := none, the compiler cannot tell what is absent.
+
+Example of the mistake:
+
+    func main() {
+        x := none
+        println(x == none)
+    }
+
+Say which optional type is meant, in the declaration or with a conversion:
+
+    var x int? = none
+
+    x := int?(none)
+`},
+	{MayBeAbsent, "an optional or a result used as the value it may hold", `
+A value of type T? is a T or nothing, and a value of type T ! E is a T or an error. Neither
+can be used as a T until the program has said what happens in the other case. This is
+what replaces nil: the compiler checks every use.
+
+Example of the mistake:
+
+    func find(id int) string? {
+        if id == 1 {
+            return "ada"
+        }
+        return none
+    }
+
+    func main() {
+        name := find(2)
+        println(len(name))
+    }
+
+Give a value to use in its place, leave the function, or test for presence:
+
+    name := find(2) or { "nobody" }
+
+    name := find(2) or return
+
+    if name := find(2) {
+        println(len(name))
+    }
+
+or handles the unary expression on its left, with its prefix operator. In
+-count(k) or { 0 }, where count returns an int?, the minus is applied first, to a value
+that may not be there; the parentheses say that the fallback comes first:
+
+    n := -(count(k) or { 0 })
+`},
+	{NeverAbsent, "a test for absence on a value that is always there", `
+or, a test for presence written if v := x, and a comparison with none all ask whether a
+value is there. They apply to an optional (T?) and, the first two, to a result (T ! E). A
+value of any other type is always there, so the test could never choose the other way.
+
+Example of the mistake:
+
+    func main() {
+        n := 3
+        m := n or { 0 }
+        println(m)
+    }
+
+Remove the test:
+
+    m := n
+
+Go's form of if with a declaration takes a condition after a semicolon:
+
+    if v := compute(); v > 0 {
+        println(v)
+    }
+`},
+	{IgnoredError, "a result whose error is ignored", `
+A function declared with ! E can fail, and a call of it yields a value or an error. Calling
+it as a statement would drop the error without a trace, so it is not allowed. Every error
+is handled, passed on, or discarded in writing.
+
+Example of the mistake:
+
+    type DiskFull struct{}
+
+    func save(text string) ! DiskFull {
+        return DiskFull{}
+    }
+
+    func main() {
+        save("notes")
+    }
+
+Handle the error, pass it on to the caller, or discard it where a reader can see it:
+
+    save("notes") or {
+        println("not saved")
+    }
+
+    save("notes") or return
+
+    _ = save("notes")
+`},
+	{ErrorDiscarded, "or return in a function that cannot return the error", `
+or return passes an error on to the caller of the enclosing function. That works only when
+the enclosing function is itself declared with an error type. In a function that returns
+nothing, a plain value or an optional, the error would have nowhere to go.
+
+Example of the mistake:
+
+    type BadNumber struct{}
+
+    func parse(s string) int ! BadNumber {
+        return BadNumber{}
+    }
+
+    func show(s string) {
+        n := parse(s) or return
+        println(n)
+    }
+
+Declare that the function can fail, or handle the error in a block:
+
+    func show(s string) ! BadNumber {
+        n := parse(s) or return
+        println(n)
+    }
+
+    func show(s string) {
+        n := parse(s) or {
+            println("not a number")
+            return
+        }
+        println(n)
+    }
+`},
+	{ErrorTypeMismatch, "or return with an error of another type", `
+or return passes the error on as it is, so its type must be assignable to the error type
+of the enclosing function: the same type, an interface it implements, or a union it is a
+member of.
+
+Example of the mistake:
+
+    type BadNumber struct{}
+    type BadFile struct{}
+
+    func parse(s string) int ! BadNumber {
+        return BadNumber{}
+    }
+
+    func load(path string) int ! BadFile {
+        n := parse(path) or return
+        return n
+    }
+
+Say which error the caller gets, in a block:
+
+    func load(path string) int ! BadFile {
+        n := parse(path) or {
+            return BadFile{}
+        }
+        return n
+    }
+`},
+	{AbsenceNotReturned, "or return on an optional in a function that cannot return absence", `
+On an optional, or return passes the absence on: the enclosing function returns none, or
+simply returns when it has no result. A function that returns an error, or a value that is
+not optional, has no way to say "nothing here", so the program has to say what is returned.
+
+Example of the mistake:
+
+    type NotFound struct{}
+
+    func find(id int) string? {
+        return none
+    }
+
+    func greet(id int) ! NotFound {
+        name := find(id) or return
+        println("hello", name)
+    }
+
+Name the error, or the value, in a block:
+
+    func greet(id int) ! NotFound {
+        name := find(id) or {
+            return NotFound{}
+        }
+        println("hello", name)
+    }
+`},
+	{OrBlockEnd, "an or block that neither leaves nor gives a value", `
+Where the value of x or { ... } is used, the block has to supply what is missing. It either
+leaves, by ending in return, break, continue or a call of panic, or it ends in an
+expression of the type that is wanted, which becomes the value.
+
+A block may simply end only where no value is wanted: after a function declared ! E with
+no value, or when the whole expression is a statement.
+
+Example of the mistake:
+
+    func find(id int) string? {
+        return none
+    }
+
+    func main() {
+        name := find(2) or {
+            println("nobody with that number")
+        }
+        println(name)
+    }
+
+End the block with a value, or leave:
+
+    name := find(2) or {
+        println("nobody with that number")
+        "nobody"
+    }
+
+    name := find(2) or {
+        println("nobody with that number")
+        return
+    }
+`},
+	{IndistinctResult, "a result type whose value and error cannot be told apart", `
+Wherever a T ! E is expected, a value of type T means success and a value of type E means
+failure: return n succeeds and return err fails, with no keyword to say which. That only
+works when no expression can be both, so a result type in which either type is assignable
+to the other is rejected where it is written.
+
+Example of the mistake:
+
+    func parse(s string) int ! int {
+        return 0
+    }
+
+Give the error a type of its own:
+
+    type BadNumber struct {
+        code int
+    }
+
+    func parse(s string) int ! BadNumber {
+        return 0
+    }
+`},
+	{AmbiguousWrap, "a value that fits more than one alternative", `
+A value is wrapped by itself when it is stored where a result (T ! E) or a union is
+expected: it becomes the value, the error, or the one member it is assignable to. When it
+is assignable to more than one of them, as a constant without a type is to two numeric
+types, the compiler does not guess.
+
+Example of the mistake:
+
+    type Number interface {
+        int | float64
+    }
+
+    func main() {
+        var n Number = 1
+        _ = n
+    }
+
+Say which one is meant with a conversion:
+
+    var n Number = int(1)
+
+    var n Number = float64(1)
+`},
+	{NoZeroValue, "a variable of a type without a zero value, declared without a value", `
+A variable declared without a value starts at the zero value of its type: 0, the empty
+string, none for an optional. A result (T ! E), a union and an interface have no zero
+value, because there is no value, member or implementation that the compiler could pick
+on the programmer's behalf. The same holds for a struct or an array that holds one.
+
+Until a later version of cb follows a variable from its declaration to its first
+assignment, such a variable takes its value where it is declared. This also applies to a
+named result, to the elements that make creates, and to a field or an element that a
+literal leaves out.
+
+Example of the mistake:
+
+    type Shape interface {
+        Circle | Square
+    }
+
+    type Circle struct{ r int }
+    type Square struct{ side int }
+
+    func main() {
+        var s Shape
+        s = Circle{1}
+        _ = s
+    }
+
+Give the value in the declaration:
+
+    var s Shape = Circle{1}
+`},
+	{NothingToBind, "a name for something that is not there", `
+An or block may name the error it handles, as in or e { ... }, and a test for presence
+names the value, as in if v := x { ... }. An optional carries no error, and a function
+declared ! E yields no value on success, so in those places there is nothing to name.
+
+Example of the mistake:
+
+    func find(id int) string? {
+        return none
+    }
+
+    func main() {
+        name := find(2) or e {
+            return
+        }
+        println(name)
+    }
+
+Leave the name out:
+
+    name := find(2) or {
+        return
+    }
+`},
+	{NotAMember, "a type that is not a member of the union", `
+A closed union holds exactly one of the types it lists. A type assertion x.(T) and the
+cases of a type switch can only ask for one of those members: the value can never be of
+any other type.
+
+Example of the mistake:
+
+    type Shape interface {
+        Circle | Square
+    }
+
+    type Circle struct{ r int }
+    type Square struct{ side int }
+    type Triangle struct{ a, b, c int }
+
+    func main() {
+        var s Shape = Circle{1}
+        t := s.(Triangle) or return
+        println(t.a)
+    }
+
+Ask for a member, or add the type to the union:
+
+    c := s.(Circle) or return
+
+    type Shape interface {
+        Circle | Square | Triangle
+    }
+`},
+	{NotExhaustive, "a type switch that does not cover every member of a union", `
+A type switch over a closed union must have a case for every member, or a default. When a
+member is added to the union, every switch without a default stops compiling, which is how
+the compiler shows each place that has to deal with the new member.
+
+Example of the mistake:
+
+    type Shape interface {
+        Circle | Square
+    }
+
+    type Circle struct{ r int }
+    type Square struct{ side int }
+
+    func area(s Shape) int {
+        switch v := s.(type) {
+        case Circle:
+            return 3 * v.r * v.r
+        }
+        return 0
+    }
+
+Add the missing case, or a default:
+
+    switch v := s.(type) {
+    case Circle:
+        return 3 * v.r * v.r
+    case Square:
+        return v.side * v.side
+    }
+`},
+	{BadUnionMember, "a union with a member it cannot have", `
+The members of a closed union are types that are not interfaces, each listed once. The
+value of a union is stored as a tag that says which member it holds, and the member
+itself, so every member has to be a type whose values can be stored directly.
+
+Example of the mistake:
+
+    type Shape interface {
+        Circle | Square | Circle
+    }
+
+    type Circle struct{ r int }
+    type Square struct{ side int }
+
+List each member once:
+
+    type Shape interface {
+        Circle | Square
+    }
+`},
+	{MisplacedTypeGuard, "x.(type) outside the header of a type switch", `
+x.(type) is not an expression with a value. It is the header of a type switch, which runs
+the case that names the type the value holds.
+
+Example of the mistake:
+
+    func describe(s Shape) {
+        t := s.(type)
+        println(t)
+    }
+
+Write a type switch, or ask for one type with a type assertion:
+
+    switch v := s.(type) {
+    case Circle:
+        println("circle", v.r)
+    case Square:
+        println("square", v.side)
+    }
+
+    c := s.(Circle) or return
+`},
+	{NotAUnion, "a question about the type of a value whose type is known", `
+A type assertion x.(T) and a type switch ask which type a value holds when the program
+runs. That is a question only for a union or an interface value. The type of any other
+value is known when the program is compiled, so there is nothing to ask.
+
+Example of the mistake:
+
+    func main() {
+        n := 3
+        m := n.(int) or return
+        println(m)
+    }
+
+Use the value as it is:
+
+    m := n
+`},
+	{DoesNotImplement, "a type that does not implement an interface", `
+An interface lists methods. A type implements it when it has every one of them, under the
+same name and with the same parameters and results; nothing has to be declared for that.
+A value can be stored where the interface is expected only when its type implements it.
+
+The message names the first method that stands in the way: one the type does not have,
+one it has with another signature, or a name that is a field of the type and not a method.
+
+Example of the mistake:
+
+    type Shape interface {
+        Area() float64
+    }
+
+    type Square struct{ side float64 }
+
+    func (s Square) area() float64 {
+        return s.side * s.side
+    }
+
+    func main() {
+        var s Shape = Square{2}
+        println(s.Area())
+    }
+
+Give the type the method the interface asks for:
+
+    func (s Square) Area() float64 {
+        return s.side * s.side
+    }
+
+The same holds for a union that lists methods: every member has to implement them, since
+a method of the union can be called whichever member the value holds.
+`},
+	{BadInterface, "a mistake in the declaration of an interface", `
+An interface asks for each method once. Its methods are those it lists and those of the
+interfaces it embeds. Two of them may have the same name only when they come from embedded
+interfaces and have the same signature; with two signatures no type could have both. Every
+method has a name, and an interface cannot embed itself.
+
+Example of the mistake:
+
+    type Reader interface {
+        Read() string
+    }
+
+    type Source interface {
+        Reader
+        Read() int
+    }
+
+Give one of the two methods another name, or the same signature:
+
+    type Source interface {
+        Reader
+        ReadNumber() int
+    }
+`},
+	{ImpossibleAssertion, "a question about a type that the value can never hold", `
+A type assertion x.(T) and the cases of a type switch ask which type an interface value
+holds. An interface value holds a value of a type that implements the interface. Asking
+for a type that does not implement it has only one answer, so the question is a mistake.
+The same goes for asking a union for an interface that none of its members implements.
+
+Example of the mistake:
+
+    type Shape interface {
+        Area() float64
+    }
+
+    type Label struct{ text string }
+
+    func describe(s Shape) {
+        l := s.(Label) or return
+        println(l.text)
+    }
+
+Label has no method Area, so no Shape is ever a Label. Ask for a type that implements the
+interface, or give Label the method:
+
+    func (l Label) Area() float64 {
+        return 0
+    }
 `},
 }
 

@@ -1,0 +1,17 @@
+error[E0413]: `age` returns 1 value, or an error, but this `return` gives both
+  at fail/return_value_and_error_together.cb:12:10
+   |
+10 | func age(name string) int ! error {
+   |                       ~~~~~~~~~~~ `age` promises this
+11 |     if name == "" {
+12 |         return 0, Missing{name}
+   |                ^ nobody would see this value: the error is all that is returned
+   |                   ~~~~~~~~~~~~~ this is the error
+   |
+note: in Go a function that fails returns a value beside the error, which the caller is trusted to ignore; in comeback the result is one or the other, and there is nothing to ignore
+help: return the error alone
+   |
+12 |         return 0, Missing{name}
+   |                --
+
+cb: found 1 error; run `cb explain E0413` to read more about it

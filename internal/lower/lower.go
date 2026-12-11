@@ -29,12 +29,16 @@ type lowerer struct {
 	prog    mir.Program
 	globals map[int32]int32 // the object of a package variable to its index in prog.Globals
 
-	// The function being lowered.
+	// The function being lowered. fn is its index among the functions of the checker,
+	// or -1 for the function that gives the package variables their values.
+	fn      int32
 	f       mir.Func
 	cur     int32           // the block statements are added to
 	locals  map[int32]int32 // the object of a variable to its local
 	jumps   map[int32]jump  // a loop or switch statement to its blocks
 	through int32           // the block `fallthrough` goes to, or -1
+	// unused is a call that stands as a statement: whatever it yields is dropped.
+	unused int32
 }
 
 // Lower returns the MIR of a program.
@@ -71,6 +75,11 @@ func Lower(tree syntax.Tree, info check.Info) mir.Program {
 		isInit[fi] = i
 	}
 	for fi, cf := range info.Funcs {
+		if cf.Abstract {
+			// A method that an interface asks for has no body. The checker puts all
+			// of them after the functions of the file, so the indices stay the same.
+			continue
+		}
 		name := l.pkg + "." + cf.Name
 		if cf.Method {
 			name = l.pkg + "." + info.Types.Name(cf.RecvType) + "." + cf.Name
@@ -82,8 +91,10 @@ func Lower(tree syntax.Tree, info check.Info) mir.Program {
 		}
 		l.prog.Funcs = append(l.prog.Funcs, l.signature(name, cf))
 	}
-	for fi := range info.Funcs {
-		l.function(int32(fi))
+	for fi, cf := range info.Funcs {
+		if !cf.Abstract {
+			l.function(int32(fi))
+		}
 	}
 	if len(info.Globals) > 0 {
 		l.prog.Start = append(l.prog.Start, int32(len(l.prog.Funcs)))
@@ -117,6 +128,18 @@ func (l *lowerer) signature(name string, cf check.Func) mir.Func {
 	for _, obj := range cf.Params {
 		f.Params = append(f.Params, add(obj, mir.LocalParam))
 	}
+	if cf.Fails {
+		// A function that can fail has one result: what it declares, or its error.
+		// Results it gives names to are variables of its body, which a `return` gathers.
+		if l.namesResults(cf) {
+			for _, obj := range cf.Results {
+				add(obj, mir.LocalVar)
+			}
+		}
+		f.Locals = append(f.Locals, mir.Local{Kind: mir.LocalResult, Type: l.resultType(cf), Span: f.Span})
+		f.Results = append(f.Results, int32(len(f.Locals)-1))
+		return f
+	}
 	for _, obj := range cf.Results {
 		f.Results = append(f.Results, add(obj, mir.LocalResult))
 	}
@@ -126,6 +149,7 @@ func (l *lowerer) signature(name string, cf check.Func) mir.Func {
 // function lowers the body of one function of the program.
 func (l *lowerer) function(fi int32) {
 	cf := l.info.Funcs[fi]
+	l.fn = fi
 	l.f = l.prog.Funcs[fi]
 	l.locals = map[int32]int32{}
 	l.jumps = map[int32]jump{}
@@ -138,18 +162,35 @@ func (l *lowerer) function(fi int32) {
 	for i, obj := range cf.Params {
 		l.locals[obj] = l.f.Params[at+i]
 	}
-	for i, obj := range cf.Results {
-		l.locals[obj] = l.f.Results[i]
+	// The results the function declares, which start at their zero values, named or
+	// not. In a function that can fail only named results are variables: they are
+	// the locals after the parameters.
+	declared := l.f.Results
+	if cf.Fails {
+		declared = []int32{}
+		if l.namesResults(cf) {
+			for i := range cf.Results {
+				declared = append(declared, int32(len(l.f.Params)+i))
+			}
+		}
+	}
+	for i := range declared {
+		l.locals[cf.Results[i]] = declared[i]
 	}
 	l.cur = l.block()
 	span := l.f.Span
-	// Results start at their zero values, named or not.
-	for _, r := range l.f.Results {
+	for _, r := range declared {
 		l.use(mir.LocalPlace(r), mir.Zero(l.f.Locals[r].Type), span)
 	}
 	body := l.tree.Node(cf.Decl).C
 	l.stmts(l.tree.Node(body).A)
-	l.finish(len(l.f.Results) == 0, source.Span{Start: l.tree.Node(body).Span.End - 1, End: l.tree.Node(body).Span.End})
+	end := source.Span{Start: l.tree.Node(body).Span.End - 1, End: l.tree.Node(body).Span.End}
+	if cf.Fails && len(cf.Results) == 0 {
+		// Reaching the end of a function that returns nothing but an error is success.
+		l.succeed([]mir.Operand{}, end)
+		l.leave(end)
+	}
+	l.finish(len(l.f.Results) == 0, end)
 	l.prog.Funcs[fi] = l.f
 }
 
@@ -157,6 +198,7 @@ func (l *lowerer) function(fi int32) {
 // the order the checker found.
 func (l *lowerer) initializer() {
 	span := l.tree.Node(l.tree.Root).Span
+	l.fn = -1
 	l.f = mir.Func{Name: l.pkg + ".$init", Span: span, Params: []int32{}, Results: []int32{}, Locals: []mir.Local{}, Blocks: []mir.Block{}}
 	l.locals = map[int32]int32{}
 	l.jumps = map[int32]jump{}
@@ -171,13 +213,20 @@ func (l *lowerer) initializer() {
 			l.declare(l.tree.ListAt(spec.A, int(g.Index)), l.tree.ListAt(spec.C, int(g.Index)))
 			continue
 		}
-		results := l.call(l.tree.ListAt(spec.C, 0))
+		value := l.tree.ListAt(spec.C, 0)
+		results := l.call(value)
 		for k := 0; k < l.tree.ListLen(spec.A); k++ {
-			l.store(l.tree.ListAt(spec.A, k), results[k])
+			l.store(l.tree.ListAt(spec.A, k), l.part(value, k, results[k]))
 		}
 	}
 	l.finish(true, span)
 	l.prog.Funcs = append(l.prog.Funcs, l.f)
+}
+
+// namesResults reports whether a function gives its results names. Either all of them
+// have one or none has.
+func (l *lowerer) namesResults(cf check.Func) bool {
+	return len(cf.Results) > 0 && l.info.Objects[cf.Results[0]].Name != ""
 }
 
 // finish ends the function: a block that control can still leave returns, or is

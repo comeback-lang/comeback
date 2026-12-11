@@ -1,0 +1,9 @@
+error[E0604]: `s.(type)` can only be the header of a type switch
+  at fail/type_guard_outside_switch.cb:18:8
+   |
+18 |     t := s.(type)
+   |           ^^^^^^^ `.(type)` is not an expression with a value
+   |
+help: write `switch v := s.(type) { case ...: }`, or ask for one type with a type assertion, as in `s.(T)`
+
+cb: found 1 error; run `cb explain E0604` to read more about it

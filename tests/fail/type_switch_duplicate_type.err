@@ -1,0 +1,12 @@
+error[E0416]: the type `Circle` appears in two cases of this `switch`
+  at fail/type_switch_duplicate_type.cb:21:15
+   |
+19 |     case Circle:
+   |          ~~~~~~ the first case with this type
+20 |         println("circle")
+21 |     case Square, Circle:
+   |                  ^^^^^^ this case can never be chosen
+   |
+note: the cases are tried in order, and the first that matches is taken
+
+cb: found 1 error; run `cb explain E0416` to read more about it

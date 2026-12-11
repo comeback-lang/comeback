@@ -1,0 +1,78 @@
+// Two rules that are easy to get wrong: what a test for presence looks at, and what
+// an `or` belongs to.
+package main
+
+func setting(name string) bool? {
+	switch name {
+	case "quiet":
+		return false
+	case "loud":
+		return true
+	}
+	return none
+}
+
+func parse(s string) int ! string {
+	if s == "" {
+		return "empty"
+	}
+	return len(s)
+}
+
+func find(s string) int? {
+	if s == "" {
+		return none
+	}
+	return len(s)
+}
+
+func main() {
+	// A bool? that is present enters the first block, also when it is false: the
+	// test asks whether there is a value, not what the value is.
+	for _, name := range []string{"quiet", "loud", "other"} {
+		if on := setting(name) {
+			println(name, "is set to", on)
+		} else {
+			println(name, "is not set")
+		}
+	}
+
+	// The name is in scope in the first block only: the else block sees the outer v.
+	v := "outer"
+	if v := find("four") {
+		println("inside:", v)
+	} else {
+		println("not printed", v)
+	}
+	if v := find("") {
+		println("not printed", v)
+	} else {
+		println("in the else block:", v)
+	}
+	println("after:", v)
+
+	// The else block may be left out, for an optional and for a result.
+	if n := find("") {
+		println("not printed", n)
+	}
+	if n := parse("abc") {
+		println("parsed", n)
+	}
+	if n := parse("") {
+		println("not printed", n)
+	} else {
+		println("failed:", err)
+	}
+
+	// `or` handles the unary expression on its left and binds tighter than every
+	// binary operator: the fallback is added to base, it does not replace the sum.
+	base := 100
+	println(base + parse("") or { 1 })
+	println(base + parse("ab") or { 1 })
+	println(base * find("") or { 2 } + find("abc") or { 5 })
+	println(base - find("") or { 30 } - find("") or { 3 })
+	// A prefix operator is part of what `or` handles, so the parentheses say that the
+	// fallback comes first.
+	println(-(find("abcd") or { 0 }), !(setting("other") or { true }))
+	println(base+find("") or { 1 } > base, find("") or { 7 } == 7 && find("x") or { 7 } == 1)
+}

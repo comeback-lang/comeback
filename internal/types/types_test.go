@@ -249,3 +249,334 @@ func TestLookup(t *testing.T) {
 		t.Errorf("Methods is wrong")
 	}
 }
+
+// TestAlternatives covers the types whose values are one of several things: optionals,
+// results and unions.
+func TestAlternatives(t *testing.T) {
+	tab := New()
+	circle := tab.NewNamed("Circle", 1)
+	tab.SetUnderlying(circle, tab.Struct([]Field{{Name: "r", Type: Int}}))
+	rows := tab.NewNamed("Rows", 2)
+	tab.SetUnderlying(rows, tab.Slice(Int))
+	missing := tab.NewNamed("Missing", 3)
+	tab.SetUnderlying(missing, tab.Struct([]Field{{Name: "key", Type: String}}))
+	none := tab.Tuple([]Type{})
+
+	optInt, optRows := tab.Optional(Int), tab.Optional(rows)
+	res := tab.Result(Int, missing)
+	resNone := tab.Result(none, missing)
+	resTwo := tab.Result(tab.Tuple([]Type{Int, String}), missing)
+	shape := tab.Interface([]IMethod{}, []Type{circle, Int})
+	data := tab.Interface([]IMethod{}, []Type{circle, rows})
+	empty := tab.Interface([]IMethod{}, []Type{})
+
+	if tab.Optional(Int) != optInt || tab.Optional(optInt) == optInt || tab.Optional(String) == optInt {
+		t.Errorf("optionals are not interned by element type")
+	}
+	if tab.Result(Int, missing) != res || tab.Result(Int, circle) == res || tab.Result(String, missing) == res {
+		t.Errorf("results are not interned by value and error type")
+	}
+	if tab.Interface([]IMethod{}, []Type{Int, circle}) != shape {
+		t.Errorf("the order of its members makes two unions")
+	}
+	if shape == data || shape == empty {
+		t.Errorf("unions with different members are one type")
+	}
+
+	names := []struct {
+		t    Type
+		want string
+	}{
+		{optInt, "int?"},
+		{tab.Optional(optInt), "int??"},
+		{tab.Optional(tab.Slice(Int)), "[]int?"},
+		{tab.Slice(optInt), "[](int?)"},
+		{tab.Map(String, optInt), "map[string](int?)"},
+		{tab.Array(optInt, 3), "[3](int?)"},
+		{res, "int ! Missing"},
+		{resNone, "! Missing"},
+		{resTwo, "(int, string) ! Missing"},
+		{tab.Result(optInt, missing), "int? ! Missing"},
+		{tab.Optional(res), "(int ! Missing)?"},
+		{tab.Slice(res), "[](int ! Missing)"},
+		{shape, "interface{ Circle | int }"},
+	}
+	for _, c := range names {
+		if got := tab.String(c.t); got != c.want {
+			t.Errorf("String: got %q, want %q", got, c.want)
+		}
+	}
+
+	if tab.Kind(optInt) != KindOptional || tab.Kind(res) != KindResult || tab.Kind(shape) != KindInterface {
+		t.Errorf("kinds are wrong")
+	}
+	if tab.Elem(optInt) != Int || tab.Value(res) != Int || tab.Err(res) != missing || tab.Value(resNone) != none {
+		t.Errorf("the parts of an optional or a result are wrong")
+	}
+	if !tab.IsUnion(shape) || tab.IsUnion(empty) || tab.IsUnion(optInt) {
+		t.Errorf("IsUnion is wrong")
+	}
+	if tab.NumMembers(shape) != 2 || tab.Member(shape, 0) != circle || tab.Member(shape, 1) != Int {
+		t.Errorf("members are not kept in the order they are written")
+	}
+	if tab.MemberIndex(shape, Int) != 1 || tab.MemberIndex(shape, circle) != 0 || tab.MemberIndex(shape, String) != -1 {
+		t.Errorf("MemberIndex is wrong")
+	}
+
+	predicates := []struct {
+		name       string
+		t          Type
+		comparable bool
+		copies     bool
+		zero       bool
+	}{
+		{"int?", optInt, true, true, true},
+		{"Rows?", optRows, false, false, true},
+		{"int ! Missing", res, false, true, false},
+		{"! Missing", resNone, false, true, false},
+		{"Rows ! Missing", tab.Result(rows, missing), false, false, false},
+		{"Circle | int", shape, true, true, false},
+		{"Circle | Rows", data, false, false, false},
+		{"(Circle | int)?", tab.Optional(shape), true, true, true},
+		{"struct with a union", tab.Struct([]Field{{Name: "s", Type: shape}}), true, true, false},
+		{"struct with an optional", tab.Struct([]Field{{Name: "o", Type: optInt}}), true, true, true},
+		{"[2]union", tab.Array(shape, 2), true, true, false},
+		{"[0]union", tab.Array(shape, 0), true, true, true},
+		{"[]union", tab.Slice(shape), false, false, true},
+		{"map of unions", tab.Map(String, shape), false, false, true},
+	}
+	for _, c := range predicates {
+		if got := tab.Comparable(c.t); got != c.comparable {
+			t.Errorf("Comparable(%s) = %v", c.name, got)
+		}
+		if got := tab.IsCopy(c.t); got != c.copies {
+			t.Errorf("IsCopy(%s) = %v", c.name, got)
+		}
+		if got := tab.HasZero(c.t); got != c.zero {
+			t.Errorf("HasZero(%s) = %v", c.name, got)
+		}
+	}
+
+	// Go's assignability knows nothing of wrapping: that is the checker's business,
+	// which records each step for the passes that follow.
+	if tab.AssignableTo(Int, optInt) || tab.AssignableTo(Int, res) || tab.AssignableTo(circle, shape) {
+		t.Errorf("AssignableTo wraps a value by itself")
+	}
+	if !tab.AssignableTo(optInt, optInt) || !tab.AssignableTo(res, res) || !tab.AssignableTo(shape, shape) {
+		t.Errorf("a type is not assignable to itself")
+	}
+}
+
+// TestLayout checks sizes and alignments that can be worked out by hand, for a target
+// with pointers of eight bytes. The emitter's tests compare many more with LLVM.
+func TestLayout(t *testing.T) {
+	T := New()
+	l := Layout{Pointer: 8}
+	empty := T.Struct([]Field{})
+	mixed := T.Struct([]Field{{Name: "a", Type: Int8}, {Name: "b", Type: Int32}, {Name: "c", Type: Int8}})
+	union := T.Interface([]IMethod{}, []Type{Int8, String})
+	small := T.Interface([]IMethod{}, []Type{Int8, Bool})
+	// What a value of an interface without members holds is known when the program
+	// runs: the value is two pointers, whatever it holds.
+	anything := T.Interface([]IMethod{}, []Type{})
+	failure := T.Interface([]IMethod{{Name: "Error", Sig: T.Func([]Type{}, false, String)}}, []Type{})
+	cases := []struct {
+		t     Type
+		size  int64
+		align int64
+	}{
+		{Bool, 1, 1},
+		{Int16, 2, 2},
+		{Float32, 4, 4},
+		{Int, 8, 8},
+		{String, 16, 8},
+		{T.Slice(Int8), 24, 8},
+		{T.Map(String, Int), 8, 8},
+		{empty, 0, 1},
+		{mixed, 12, 4},
+		{T.Array(mixed, 3), 36, 4},
+		{T.Array(Int, 0), 0, 8},
+		{T.Optional(Int8), 2, 1},
+		{T.Optional(Int), 16, 8},
+		{T.Optional(String), 24, 8},
+		{T.Optional(empty), 1, 1},
+		{T.Optional(T.Optional(Int16)), 6, 2},
+		{union, 24, 8},
+		{small, 2, 1},
+		{anything, 16, 8},
+		{failure, 16, 8},
+		{named(&T, "Failure", failure), 16, 8},
+		{T.Optional(anything), 24, 8},
+		{T.Result(Int8, failure), 24, 8},
+		{T.Array(failure, 3), 48, 8},
+		{T.Result(Int32, Int8), 8, 4},
+		{T.Result(T.Tuple([]Type{}), empty), 1, 1},
+		{T.Result(T.Tuple([]Type{Int8, Int}), Bool), 24, 8},
+		{T.Result(T.Tuple([]Type{Int8, Int16, Int8}), Int8), 8, 2},
+	}
+	for _, c := range cases {
+		if size, align := T.Size(c.t, l), T.Align(c.t, l); size != c.size || align != c.align {
+			t.Errorf("%s: size %d and alignment %d, want %d and %d", T.String(c.t), size, align, c.size, c.align)
+		}
+	}
+	// The room of a union: the largest member, as aligned as the most aligned one.
+	odd := T.Interface([]IMethod{}, []Type{T.Array(Int8, 5), Int32})
+	if size, align := T.Payload(odd, l); size != 8 || align != 4 {
+		t.Errorf("%s: room of %d bytes aligned to %d, want 8 and 4", T.String(odd), size, align)
+	}
+	// Only pointers follow the width of a pointer.
+	narrow := Layout{Pointer: 4}
+	if T.Size(T.Map(String, Int), narrow) != 4 || T.Size(Int, narrow) != 8 || T.Size(String, narrow) != 16 {
+		t.Errorf("sizes for pointers of four bytes: %d, %d, %d", T.Size(T.Map(String, Int), narrow), T.Size(Int, narrow), T.Size(String, narrow))
+	}
+	if T.Size(anything, narrow) != 8 || T.Align(failure, narrow) != 4 {
+		t.Errorf("an interface value for pointers of four bytes: size %d, alignment %d", T.Size(anything, narrow), T.Align(failure, narrow))
+	}
+}
+
+// named returns a new named type with the underlying type given.
+func named(T *Table, name string, underlying Type) Type {
+	n := T.NewNamed(name, 0)
+	T.SetUnderlying(n, underlying)
+	return n
+}
+
+// TestHoldsDynamic checks which types can hold a value whose type is known only when
+// the program runs. Comparing two values of such a type can panic, so the compiler
+// must know each of them.
+func TestHoldsDynamic(t *testing.T) {
+	T := New()
+	anything := T.Interface([]IMethod{}, []Type{})
+	failure := named(&T, "Failure", T.Interface([]IMethod{{Name: "Error", Sig: T.Func([]Type{}, false, String)}}, []Type{}))
+	union := T.Interface([]IMethod{}, []Type{Int8, String})
+	pair := T.Struct([]Field{{Name: "a", Type: Int}, {Name: "b", Type: anything}})
+	plain := T.Struct([]Field{{Name: "a", Type: Int}, {Name: "b", Type: union}})
+	yes := []Type{
+		anything, failure, T.Optional(anything), T.Optional(T.Optional(failure)), T.Array(failure, 2), pair,
+		named(&T, "Pair", pair), T.Array(pair, 4), T.Result(Int, failure), T.Result(anything, Int),
+		T.Result(T.Tuple([]Type{Int, anything}), Bool), T.Struct([]Field{{Name: "p", Type: T.Optional(pair)}}),
+		T.Interface([]IMethod{}, []Type{Int, pair}),
+	}
+	no := []Type{
+		Int, String, Bool, union, plain, T.Optional(union), T.Array(plain, 2), T.Result(Int, String),
+		T.Result(T.Tuple([]Type{Int, String}), union), named(&T, "Plain", plain),
+		// Slices and maps cannot be compared at all, whatever they hold.
+		T.Slice(anything), T.Map(String, failure),
+	}
+	for _, x := range yes {
+		if !T.HoldsDynamic(x) {
+			t.Errorf("%s: not seen to hold a value of an interface without members", T.String(x))
+		}
+	}
+	for _, x := range no {
+		if T.HoldsDynamic(x) {
+			t.Errorf("%s: seen to hold a value of an interface without members", T.String(x))
+		}
+	}
+}
+
+// TestImplements checks which types have the methods an interface asks for, and the
+// reason that is given for one that has not.
+func TestImplements(t *testing.T) {
+	T := New()
+	nothing := T.Tuple([]Type{})
+	text := T.Func([]Type{}, false, T.Tuple([]Type{String}))
+	number := T.Func([]Type{}, false, T.Tuple([]Type{Int}))
+	action := T.Func([]Type{Int}, false, nothing)
+
+	stringer := T.Interface([]IMethod{{Name: "String", Sig: text, Func: 7}}, []Type{})
+	both := T.Interface([]IMethod{{Name: "String", Sig: text}, {Name: "Do", Sig: action}}, []Type{})
+	empty := T.Interface([]IMethod{}, []Type{})
+
+	named := func(name string, under Type) Type {
+		n := T.NewNamed(name, 0)
+		T.SetUnderlying(n, under)
+		return n
+	}
+	method := func(on Type, name string, mode Mode, sig Type) {
+		T.AddMethod(on, Method{Name: name, Mode: mode, Func: 1})
+		T.SetMethodSig(on, name, sig)
+	}
+
+	good := named("Good", Int)
+	method(good, "String", ModeDefault, text)
+	method(good, "Do", ModeDefault, action)
+	wrong := named("Wrong", Int)
+	method(wrong, "String", ModeDefault, number)
+	changes := named("Changes", Int)
+	method(changes, "String", ModeInout, text)
+	consumes := named("Consumes", Int)
+	method(consumes, "String", ModeSink, text)
+	unknown := named("Unknown", Int)
+	T.AddMethod(unknown, Method{Name: "String", Func: 1})
+	field := named("Field", T.Struct([]Field{{Name: "String", Type: Int}}))
+	outer := named("Outer", T.Struct([]Field{{Name: "Good", Type: good, Embedded: true}, {Name: "n", Type: Int}}))
+	twice := named("Twice", T.Struct([]Field{{Name: "Good", Type: good, Embedded: true}, {Name: "Wrong", Type: wrong, Embedded: true}}))
+	hidden := named("Hidden", T.Struct([]Field{{Name: "Consumes", Type: consumes, Embedded: true}}))
+	iface := named("Iface", both)
+	union := T.Interface([]IMethod{{Name: "String", Sig: text}}, []Type{good, outer})
+
+	cases := []struct {
+		name  string
+		x     Type
+		iface Type
+		want  FlawKind
+	}{
+		{"every method", good, both, NoFlaw},
+		{"more than asked", good, stringer, NoFlaw},
+		{"no methods asked", Int, empty, NoFlaw},
+		{"a slice into the empty interface", T.Slice(Int), empty, NoFlaw},
+		{"an optional into the empty interface", T.Optional(Int), empty, NoFlaw},
+		{"a basic type", Int, stringer, MethodMissing},
+		{"an optional has no methods", T.Optional(good), stringer, MethodMissing},
+		{"one method of two", wrong, both, MethodMissing}, // Do comes first by name
+		{"another signature", wrong, stringer, MethodDiffers},
+		{"an inout receiver", changes, stringer, MethodChanges},
+		{"a sink receiver", consumes, stringer, MethodChanges},
+		{"a signature with a mistake keeps quiet", unknown, stringer, NoFlaw},
+		{"a field of the name", field, stringer, MethodIsField},
+		{"promoted from an embedded field", outer, both, NoFlaw},
+		{"two embedded fields with the name", twice, stringer, MethodAmbiguous},
+		{"a sink method is not promoted", hidden, stringer, MethodChanges},
+		{"an interface that asks for more", iface, stringer, NoFlaw},
+		{"an interface that asks for less", stringer, both, MethodMissing},
+		{"an interface with another signature", T.Interface([]IMethod{{Name: "String", Sig: number}}, []Type{}), stringer, MethodDiffers},
+		{"a union that lists the method", union, stringer, NoFlaw},
+		{"a union that does not list it", T.Interface([]IMethod{}, []Type{good, outer}), stringer, MethodMissing},
+	}
+	for _, c := range cases {
+		if got := T.Implements(c.x, c.iface); got.Kind != c.want {
+			t.Errorf("%s: `%s` into `%s`: got flaw %d on `%s`, want %d", c.name, T.String(c.x), T.String(c.iface), got.Kind, got.Asked.Name, c.want)
+		}
+	}
+	if f := T.Implements(wrong, stringer); f.Have != number || f.Asked.Func != 7 || f.Found.Recv != wrong {
+		t.Errorf("a method with another signature: the flaw is %+v", f)
+	}
+
+	// The methods of an interface are found by name, in the order of their names.
+	if sel := T.Lookup(iface, "String"); sel.Kind != InterfaceSel || sel.Index != 1 || sel.Asked.Sig != text {
+		t.Errorf("String in `Iface`: %+v", sel)
+	}
+	if sel := T.Lookup(union, "String"); sel.Kind != InterfaceSel || sel.Index != 0 {
+		t.Errorf("String in the union: %+v", sel)
+	}
+	if sel := T.Lookup(empty, "String"); sel.Kind != NotFound {
+		t.Errorf("String in `any`: %+v", sel)
+	}
+	if got := T.Names(iface); len(got) != 2 || got[0] != "Do" || got[1] != "String" {
+		t.Errorf("the names in `Iface`: %v", got)
+	}
+
+	// Two interfaces that ask for the same methods are one type, whatever the order,
+	// and keep the declaration that was met first.
+	again := T.Interface([]IMethod{{Name: "Do", Sig: action, Func: 9}, {Name: "String", Sig: text, Func: 9}}, []Type{})
+	if again != both || T.IMethod(again, 0).Func != 0 {
+		t.Errorf("the same methods in another order gave another type, or another declaration")
+	}
+	if !T.IsDynamic(empty) || !T.IsDynamic(iface) || T.IsDynamic(union) || !T.IsInterface(union) || T.IsInterface(good) {
+		t.Errorf("IsDynamic or IsInterface is wrong for one of the types")
+	}
+	if got := T.String(empty) + ", " + T.String(stringer) + ", " + T.String(union); got != "any, interface{ String() string }, interface{ String() string; Good | Outer }" {
+		t.Errorf("interfaces are written as %q", got)
+	}
+}

@@ -7,6 +7,7 @@
 package types
 
 import (
+	"sort"
 	"strconv"
 	"strings"
 )
@@ -52,6 +53,9 @@ const (
 	KindNamed
 	KindTuple // the results of a call that returns several values, or none
 	KindFunc
+	KindOptional  // T?: a T or nothing
+	KindResult    // T ! E: a value or an error
+	KindInterface // a set of methods, or a closed union of member types, or both
 )
 
 // The predeclared types. `byte` is Uint8 and `rune` is Int32.
@@ -110,16 +114,29 @@ type Method struct {
 	Name string
 	Mode Mode  // of the receiver
 	Func int32 // what the checker needs to find the function: its own index for it
+	Sig  Type  // a function type, without the receiver; invalid until SetMethodSig
 	next int32 // the next method of the same type, or -1
+}
+
+// IMethod is one method that an interface asks for.
+type IMethod struct {
+	Name string
+	Sig  Type // a function type, without the receiver
+	// Func is what the checker needs to find the declaration: its own index for it. Two
+	// interface types written in two places are one type when they ask for the same
+	// methods, and the declaration is then the one that was met first.
+	Func int32
 }
 
 type info struct {
 	kind     Kind
-	elem     Type   // Array and Slice: the element; Map: the value; Named: the underlying type
-	key      Type   // Map: the key
+	elem     Type   // Array, Slice and Optional: the element; Map: the value; Named: the underlying type; Result: the value
+	key      Type   // Map: the key; Result: the error
 	length   int64  // Array
-	first    int32  // Struct: its fields in Table.fields; Tuple and Func: its types in Table.elems
+	first    int32  // Struct: its fields in Table.fields; Tuple, Func and Interface: its types in Table.elems
 	count    int32  // how many of them
+	mfirst   int32  // Interface: its methods in Table.imethods
+	mcount   int32  // how many of them
 	results  Type   // Func: a tuple
 	variadic bool   // Func: the last parameter is `...T`; its type here is the slice
 	name     string // Named
@@ -133,6 +150,7 @@ type Table struct {
 	fields   []Field
 	elems    []Type
 	methods  []Method
+	imethods []IMethod
 	interned map[string]Type
 }
 
@@ -230,6 +248,58 @@ func (t *Table) Func(params []Type, variadic bool, results Type) Type {
 	return t.list("func(", params, suffix, info{kind: KindFunc, results: results, variadic: variadic})
 }
 
+// Optional returns the type `T?`: a value of the element type, or nothing.
+func (t *Table) Optional(elem Type) Type {
+	return t.add(info{kind: KindOptional, elem: elem}, id(elem)+"?")
+}
+
+// Result returns the type `T ! E`: a value, or an error of type err. The value is one
+// type, or a tuple: the empty tuple for `! E`, which succeeds without a value, and a
+// tuple of several types for the results of a function declared `(A, B) ! E`.
+func (t *Table) Result(value Type, err Type) Type {
+	return t.add(info{kind: KindResult, elem: value, key: err}, id(value)+"!"+id(err))
+}
+
+// MaxMembers is how many members a union may list: a value keeps one byte to say
+// which of them it holds.
+const MaxMembers = 256
+
+// Interface returns an interface type. methods are the methods it asks for, embedded
+// interfaces included. members are the types of a closed union, in the order they are
+// written; an interface with members is a value that holds exactly one of them. Two
+// interfaces are identical when they ask for the same methods and list the same
+// members, in any order.
+func (t *Table) Interface(methods []IMethod, members []Type) Type {
+	sorted := make([]IMethod, len(methods))
+	copy(sorted, methods)
+	sort.Slice(sorted, func(i int, j int) bool { return sorted[i].Name < sorted[j].Name })
+	ids := []int{}
+	for _, m := range members {
+		ids = append(ids, int(m))
+	}
+	sort.Ints(ids)
+	var key strings.Builder
+	key.WriteString("interface{")
+	for _, m := range sorted {
+		key.WriteString(m.Name + " " + id(m.Sig) + ";")
+	}
+	for _, m := range ids {
+		key.WriteString("|" + strconv.Itoa(m))
+	}
+	key.WriteString("}")
+	if found, ok := t.interned[key.String()]; ok {
+		return found
+	}
+	n := info{kind: KindInterface}
+	n.first = int32(len(t.elems))
+	n.count = int32(len(members))
+	t.elems = append(t.elems, members...)
+	n.mfirst = int32(len(t.imethods))
+	n.mcount = int32(len(sorted))
+	t.imethods = append(t.imethods, sorted...)
+	return t.add(n, key.String())
+}
+
 // NewNamed adds a named type whose underlying type is not known yet. decl is the syntax
 // node that declares it.
 func (t *Table) NewNamed(name string, decl int32) Type {
@@ -256,6 +326,19 @@ func (t *Table) AddMethod(named Type, m Method) {
 		last = t.methods[last].next
 	}
 	t.methods[last].next = index
+}
+
+// SetMethodSig gives a method of a named type its signature, which is known later than
+// its name.
+func (t *Table) SetMethodSig(named Type, name string, sig Type) {
+	if t.types[named].kind != KindNamed {
+		return
+	}
+	for i := t.types[named].methods; i >= 0; i = t.methods[i].next {
+		if t.methods[i].Name == name {
+			t.methods[i].Sig = sig
+		}
+	}
 }
 
 // Methods returns the methods of a named type itself, in the order they were added.
@@ -289,9 +372,88 @@ func (t Table) Under(x Type) Kind {
 	return t.types[t.Underlying(x)].kind
 }
 
-// Elem returns the element type of an array or slice, or the value type of a map.
+// Elem returns the element type of an array, a slice or an optional, or the value type
+// of a map.
 func (t Table) Elem(x Type) Type {
 	return t.types[t.Underlying(x)].elem
+}
+
+// Value returns what a result type holds when it is not an error: one type, or a tuple.
+func (t Table) Value(x Type) Type {
+	return t.types[t.Underlying(x)].elem
+}
+
+// Err returns the error type of a result type.
+func (t Table) Err(x Type) Type {
+	return t.types[t.Underlying(x)].key
+}
+
+// IsUnion reports whether x is a closed union: an interface that lists member types.
+func (t Table) IsUnion(x Type) bool {
+	n := t.types[t.Underlying(x)]
+	return n.kind == KindInterface && n.count > 0
+}
+
+// NumMembers returns the number of member types of a union.
+func (t Table) NumMembers(x Type) int {
+	n := t.types[t.Underlying(x)]
+	if n.kind != KindInterface {
+		return 0
+	}
+	return int(n.count)
+}
+
+// Member returns one member type of a union. Its position is the tag of the member.
+func (t Table) Member(x Type, i int) Type {
+	return t.elems[int(t.types[t.Underlying(x)].first)+i]
+}
+
+// MemberIndex returns the position of a type among the members of a union, or -1.
+func (t Table) MemberIndex(x Type, member Type) int {
+	for i := 0; i < t.NumMembers(x); i++ {
+		if t.Member(x, i) == member {
+			return i
+		}
+	}
+	return -1
+}
+
+// NumIMethods returns the number of methods an interface asks for.
+func (t Table) NumIMethods(x Type) int {
+	n := t.types[t.Underlying(x)]
+	if n.kind != KindInterface {
+		return 0
+	}
+	return int(n.mcount)
+}
+
+// IMethod returns one method an interface asks for. They are sorted by name, and the
+// position of a method is its slot in every method table of the interface.
+func (t Table) IMethod(x Type, i int) IMethod {
+	return t.imethods[int(t.types[t.Underlying(x)].mfirst)+i]
+}
+
+// IMethodIndex returns the position of a method among those an interface asks for, or -1.
+func (t Table) IMethodIndex(x Type, name string) int {
+	for i := 0; i < t.NumIMethods(x); i++ {
+		if t.IMethod(x, i).Name == name {
+			return i
+		}
+	}
+	return -1
+}
+
+// IsInterface reports whether x is an interface type of any sort: a set of methods, a
+// closed union, or both.
+func (t Table) IsInterface(x Type) bool {
+	return t.Under(x) == KindInterface
+}
+
+// IsDynamic reports whether x is an interface that lists no member types: a value of it
+// holds a value of any type that has the methods, and says which when the program runs.
+func (t Table) IsDynamic(x Type) bool {
+	n := t.types[t.Underlying(x)]
+	return n.kind == KindInterface && n.count == 0
 }
 
 // Key returns the key type of a map.
@@ -348,16 +510,63 @@ func (t Table) Decl(x Type) int32 {
 	return t.types[x].decl
 }
 
+// inner writes a type that stands inside another type. The postfix `?` and the `!` of a
+// result apply to everything on their left, so there they take parentheses.
+func (t Table) inner(x Type) string {
+	if k := t.types[x].kind; k == KindOptional || k == KindResult {
+		return "(" + t.String(x) + ")"
+	}
+	return t.String(x)
+}
+
 // String returns a type as a program writes it, for messages.
 func (t Table) String(x Type) string {
 	n := t.types[x]
 	switch n.kind {
 	case KindArray:
-		return "[" + strconv.FormatInt(n.length, 10) + "]" + t.String(n.elem)
+		return "[" + strconv.FormatInt(n.length, 10) + "]" + t.inner(n.elem)
 	case KindSlice:
-		return "[]" + t.String(n.elem)
+		return "[]" + t.inner(n.elem)
 	case KindMap:
-		return "map[" + t.String(n.key) + "]" + t.String(n.elem)
+		key := t.String(n.key)
+		if t.types[n.key].kind == KindResult {
+			key = "(" + key + ")"
+		}
+		return "map[" + key + "]" + t.inner(n.elem)
+	case KindOptional:
+		if t.types[n.elem].kind == KindResult {
+			return "(" + t.String(n.elem) + ")?"
+		}
+		return t.String(n.elem) + "?"
+	case KindResult:
+		err := t.String(n.key)
+		if t.types[n.key].kind == KindResult {
+			err = "(" + err + ")"
+		}
+		switch {
+		case t.types[n.elem].kind == KindTuple && t.types[n.elem].count == 0:
+			return "! " + err
+		case t.types[n.elem].kind == KindResult:
+			return "(" + t.String(n.elem) + ") ! " + err
+		}
+		return t.String(n.elem) + " ! " + err
+	case KindInterface:
+		if n.count == 0 && n.mcount == 0 {
+			return "any"
+		}
+		parts := []string{}
+		for i := 0; i < int(n.mcount); i++ {
+			m := t.imethods[int(n.mfirst)+i]
+			parts = append(parts, m.Name+strings.TrimPrefix(t.String(m.Sig), "func"))
+		}
+		if n.count > 0 {
+			members := []string{}
+			for i := 0; i < int(n.count); i++ {
+				members = append(members, t.String(t.elems[int(n.first)+i]))
+			}
+			parts = append(parts, strings.Join(members, " | "))
+		}
+		return "interface{ " + strings.Join(parts, "; ") + " }"
 	case KindStruct:
 		if n.count == 0 {
 			return "struct{}"
@@ -493,15 +702,24 @@ func (t Table) Default(x Type) Type {
 }
 
 // Comparable reports whether values of x can be compared with `==`. Slices and maps
-// cannot, and neither can a struct or array that holds one.
+// cannot, and neither can a struct or array that holds one. An optional is comparable
+// when its element is, and a union when every member is. A result is handled, not
+// compared. An interface without members is comparable: whether the two values it holds
+// are is found when the program runs.
 func (t Table) Comparable(x Type) bool {
 	u := t.Underlying(x)
 	n := t.types[u]
 	switch n.kind {
-	case KindInvalid, KindSlice, KindMap, KindTuple, KindFunc:
+	case KindInvalid, KindSlice, KindMap, KindTuple, KindFunc, KindResult:
 		return false
-	case KindArray:
+	case KindArray, KindOptional:
 		return t.Comparable(n.elem)
+	case KindInterface:
+		for i := 0; i < int(n.count); i++ {
+			if !t.Comparable(t.elems[int(n.first)+i]) {
+				return false
+			}
+		}
 	case KindStruct:
 		for i := 0; i < int(n.count); i++ {
 			if !t.Comparable(t.fields[int(n.first)+i].Type) {
@@ -512,6 +730,43 @@ func (t Table) Comparable(x Type) bool {
 	return true
 }
 
+// HoldsDynamic reports whether a value of x holds, itself or in a field, an element or
+// an alternative, a value of an interface that lists no members. What such a value
+// holds is known only when the program runs, so comparing two of them, or using one as
+// the key of a map, can meet a type that cannot be compared, and panics then.
+func (t Table) HoldsDynamic(x Type) bool {
+	u := t.Underlying(x)
+	n := t.types[u]
+	switch n.kind {
+	case KindArray, KindOptional:
+		return t.HoldsDynamic(n.elem)
+	case KindResult:
+		return t.HoldsDynamic(n.elem) || t.HoldsDynamic(n.key)
+	case KindInterface:
+		if n.count == 0 {
+			return true
+		}
+		for i := 0; i < int(n.count); i++ {
+			if t.HoldsDynamic(t.elems[int(n.first)+i]) {
+				return true
+			}
+		}
+	case KindTuple:
+		for i := 0; i < int(n.count); i++ {
+			if t.HoldsDynamic(t.elems[int(n.first)+i]) {
+				return true
+			}
+		}
+	case KindStruct:
+		for i := 0; i < int(n.count); i++ {
+			if t.HoldsDynamic(t.fields[int(n.first)+i].Type) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // Ordered reports whether values of x can be compared with `<`: numbers and strings.
 func (t Table) Ordered(x Type) bool {
 	return t.IsNumeric(x) || t.IsString(x)
@@ -519,15 +774,34 @@ func (t Table) Ordered(x Type) bool {
 
 // IsCopy reports whether x is a copy type: one whose values are copied implicitly.
 // Numbers, booleans and strings are, and so are arrays and structs made only of copy
-// types. Slices and maps are move types, and so is anything that holds one.
+// types. Slices and maps are move types, and so is anything that holds one: an optional,
+// a result or a union is a copy type when everything it can hold is. An interface
+// without members may hold anything, so it is a move type.
 func (t Table) IsCopy(x Type) bool {
 	u := t.Underlying(x)
 	n := t.types[u]
 	switch n.kind {
-	case KindSlice, KindMap, KindTuple, KindFunc:
+	case KindSlice, KindMap, KindFunc:
 		return false
-	case KindArray:
+	case KindTuple:
+		for i := 0; i < int(n.count); i++ {
+			if !t.IsCopy(t.elems[int(n.first)+i]) {
+				return false
+			}
+		}
+	case KindArray, KindOptional:
 		return t.IsCopy(n.elem)
+	case KindResult:
+		return t.IsCopy(n.elem) && t.IsCopy(n.key)
+	case KindInterface:
+		if n.count == 0 {
+			return false
+		}
+		for i := 0; i < int(n.count); i++ {
+			if !t.IsCopy(t.elems[int(n.first)+i]) {
+				return false
+			}
+		}
 	case KindStruct:
 		for i := 0; i < int(n.count); i++ {
 			if !t.IsCopy(t.fields[int(n.first)+i].Type) {
@@ -538,11 +812,26 @@ func (t Table) IsCopy(x Type) bool {
 	return true
 }
 
-// HasZero reports whether x has a zero value. Every type this version of the compiler
-// knows has one; the types that have none (`*T`, channels and the others the
-// specification lists) arrive with later milestones.
+// HasZero reports whether x has a zero value. The zero value of an optional is none. A
+// result, a union and an interface have none: there is no value or error, no member and
+// no implementation to choose for the programmer. An array or a struct that holds such
+// a type has none either.
 func (t Table) HasZero(x Type) bool {
-	return t.types[x].kind != KindInvalid
+	u := t.Underlying(x)
+	n := t.types[u]
+	switch n.kind {
+	case KindInvalid, KindResult, KindInterface:
+		return false
+	case KindArray:
+		return n.length == 0 || t.HasZero(n.elem)
+	case KindStruct:
+		for i := 0; i < int(n.count); i++ {
+			if !t.HasZero(t.fields[int(n.first)+i].Type) {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // AssignableTo reports whether a value of type v may be assigned to a variable of type

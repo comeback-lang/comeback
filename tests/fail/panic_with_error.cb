@@ -1,0 +1,17 @@
+package main
+
+type Missing struct{ key string }
+
+func (m Missing) Error() string { return "missing " + m.key }
+
+func find(key string) int ! error {
+	if key == "" {
+		return Missing{key}
+	}
+	return len(key)
+}
+
+func main() {
+	n := find("") or { panic(err) }
+	println(n)
+}

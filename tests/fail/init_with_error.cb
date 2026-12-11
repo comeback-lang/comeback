@@ -1,0 +1,13 @@
+package main
+
+type Missing struct {
+	name string
+}
+
+
+func init() ! Missing {
+	return
+}
+
+func main() {
+}

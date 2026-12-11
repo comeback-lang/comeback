@@ -1,0 +1,17 @@
+package main
+
+type Full struct{}
+
+func (f Full) Error() string { return "the disk is full" }
+
+// Written as in Go: nil for "no error".
+func save(name string) ! error {
+	if name == "" {
+		return Full{}
+	}
+	return nil
+}
+
+func main() {
+	save("notes") or { println(err.Error()) }
+}

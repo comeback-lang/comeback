@@ -1,0 +1,13 @@
+error[E0219]: `Token` does not list a method `Text`
+  at fail/union_method_not_listed.cb:15:12
+   |
+ 3 | type Token interface {
+   |      ~~~~~ `Token` is declared here
+  ...
+15 |     println(t.Text())
+   |               ^^^^ every member has this method, but the union does not ask for it
+   |
+note: a `Token` holds exactly one of: `Number`, `Word`
+help: add `Text() string` to the declaration of `Token`; the call then goes to the method of the member the value holds
+
+cb: found 1 error; run `cb explain E0219` to read more about it

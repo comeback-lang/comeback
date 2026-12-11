@@ -1,0 +1,12 @@
+error[E0502]: `++` changes `age` in place, and `age` may be absent
+  at fail/optional_changed_in_place.cb:12:2
+   |
+11 |     age := find("Ada")
+   |     ~~~ `age` is declared here, as an `int?`
+12 |     age++
+   |     ^^^ this is an `int?`: an `int`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: take the value out and store the new one, as in `if v := age { age = ... }`
+
+cb: found 1 error; run `cb explain E0502` to read more about it

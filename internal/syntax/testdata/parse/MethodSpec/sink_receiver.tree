@@ -1,0 +1,10 @@
+File package=main
+
+error[E0199]: `sink` methods in an interface are not supported yet
+  at MethodSpec/sink_receiver.cb:4:2
+  |
+4 |     sink Close()
+  |     ^^^^ not supported by this version of cb
+  |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: until then an interface lists methods that only read their receiver

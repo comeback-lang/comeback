@@ -1,0 +1,24 @@
+package main
+
+type Circle struct {
+	r int
+}
+
+type Square struct {
+	side int
+}
+
+type Shape interface {
+	Circle | Square
+}
+
+
+type Triangle struct {
+	base int
+}
+
+func main() {
+	var s Shape = Circle{1}
+	t := s.(Triangle) or { Triangle{0} }
+	println(t.base)
+}

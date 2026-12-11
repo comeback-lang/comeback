@@ -1,0 +1,10 @@
+error[E0501]: `none` has no type here
+  at fail/none_without_type.cb:4:9
+  |
+4 |     age := none
+  |            ^^^^ nothing says which optional type this is the absent value of
+  |
+note: `none` takes its type from the place it is stored in: a variable, a parameter or a result of an optional type, written `T?`
+help: name the type, in a declaration such as `var x int? = none` or with a conversion such as `int?(none)`
+
+cb: found 1 error; run `cb explain E0501` to read more about it

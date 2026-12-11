@@ -1,0 +1,46 @@
+package main
+
+// A package variable whose value comes from a call through an interface is given its
+// value after everything the methods it may reach read. Go does not follow a call
+// through an interface when it orders the variables, and prints an empty first line
+// for this program.
+
+type Namer interface {
+	Name() string
+}
+
+type Plain struct{}
+
+func (p Plain) Name() string { return prefix + "plain" }
+
+type Titled struct{}
+
+func (t Titled) Name() string { return title }
+
+var first = label.Name()
+var label Namer = pick()
+var title = prefix + "title"
+var prefix = "the "
+
+func pick() Namer {
+	if len(prefix) > 3 {
+		return Titled{}
+	}
+	return Plain{}
+}
+
+var names = []Namer{Plain{}, Titled{}}
+var joined = join()
+
+func join() string {
+	s := ""
+	for i := 0; i < len(names); i++ {
+		s += names[i].Name() + ";"
+	}
+	return s
+}
+
+func main() {
+	println(first)
+	println(joined)
+}

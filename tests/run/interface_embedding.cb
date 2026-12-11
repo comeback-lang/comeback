@@ -1,0 +1,84 @@
+// compat: go
+package main
+
+// A method promoted from an embedded field counts toward an interface, an interface
+// can embed others, and a value of an interface type is a value of every interface
+// type that asks for less.
+
+type Namer interface {
+	Name() string
+}
+
+type Sizer interface {
+	Size() int
+}
+
+type Thing interface {
+	Namer
+	Sizer
+	Weight() int
+}
+
+type Base struct {
+	name string
+}
+
+func (b Base) Name() string { return b.name }
+
+type Measured struct {
+	size int
+}
+
+func (m Measured) Size() int { return m.size }
+
+// Crate has Name through Base and Size through Measured.
+type Crate struct {
+	Base
+	Measured
+	weight int
+}
+
+func (c Crate) Weight() int { return c.weight }
+
+// Pallet has all three through Crate, two of them two fields deep.
+type Pallet struct {
+	count int
+	Crate
+}
+
+// Its own Size hides the promoted one.
+func (p Pallet) Size() int { return p.count * p.Crate.Size() }
+
+func name(n Namer) string { return n.Name() }
+func size(s Sizer) int    { return s.Size() }
+
+func report(t Thing) {
+	println(t.Name(), t.Size(), t.Weight())
+	// A Thing is a Namer and a Sizer.
+	println(name(t), size(t))
+}
+
+func main() {
+	c := Crate{Base{"crate"}, Measured{3}, 10}
+	p := Pallet{4, Crate{Base{"pallet"}, Measured{5}, 70}}
+	report(c)
+	report(p)
+	var n Namer = c.Base
+	println(n.Name())
+	var t Thing = p
+	n = t
+	var s Sizer = t
+	println(n.Name(), s.Size())
+	var a any = t
+	var b any = s
+	_, _ = a, b
+	things := []Thing{c, p}
+	namers := []Namer{}
+	for i := 0; i < len(things); i++ {
+		namers = append(namers, things[i])
+	}
+	namers = append(namers, Base{"base"})
+	for i := 0; i < len(namers); i++ {
+		println(namers[i].Name())
+	}
+}

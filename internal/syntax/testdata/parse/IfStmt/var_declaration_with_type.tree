@@ -1,0 +1,14 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Bad
+
+error[E0101]: a `var` declaration cannot stand in the header of a statement
+  at IfStmt/var_declaration_with_type.cb:4:5
+  |
+4 |     if var v int = find(k) {
+  |        ^^^ a header declares its variables with `:=`
+  |
+help: use the short form, as in `if v := f() { ... }`, or declare the variable before the statement

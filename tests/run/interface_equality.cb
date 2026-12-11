@@ -1,0 +1,87 @@
+// compat: go
+package main
+
+// Two interface values are equal when they hold values of the same type that are
+// equal. Values of different types are never equal, whatever they look like.
+
+type Celsius int
+type Meters int
+
+type Point struct {
+	x, y int
+}
+
+type Named struct {
+	name string
+	tag  any
+}
+
+type Shape interface {
+	Sides() int
+}
+
+type Square struct{ side int }
+type Triangle struct{ a, b, c int }
+
+func (s Square) Sides() int   { return 4 }
+func (t Triangle) Sides() int { return 3 }
+
+func same(a, b any) bool {
+	return a == b
+}
+
+func which(v any) string {
+	switch v {
+	case 1:
+		return "the int one"
+	case "one":
+		return "the string one"
+	case Celsius(1):
+		return "one degree"
+	case Point{1, 1}:
+		return "the point"
+	case true:
+		return "true"
+	}
+	return "unknown"
+}
+
+func main() {
+	println(same(1, 1), same(1, 2), same("a", "a"), same("a", "b"))
+	println(same(1, "1"), same(1, int64(1)), same(1, Celsius(1)), same(Celsius(1), Meters(1)))
+	println(same(Celsius(5), Celsius(5)), same(true, true), same(true, false), same(uint8(255), uint8(255)))
+	println(same(Point{1, 2}, Point{1, 2}), same(Point{1, 2}, Point{2, 1}), same([2]int{1, 2}, [2]int{1, 2}))
+	println(same(1.5, 1.5), same(float32(1.5), 1.5), same("", 0), same(struct{}{}, struct{}{}))
+
+	var a any = 42
+	var b any = 42
+	println(a == b, a != b, a == 42, 42 == a, a != 43, a == "42")
+	b = "text"
+	println(a == b, a != b, b == "text", b != "text")
+
+	var s Shape = Square{2}
+	var t Shape = Square{2}
+	var u Shape = Triangle{3, 4, 5}
+	println(s == t, s == u, s != u, s == Square{2}, s == Square{3}, u == Triangle{3, 4, 5})
+	var anyS any = s
+	println(anyS == Square{2}, anyS == t, anyS == u)
+
+	// Values that hold interface values are compared part by part.
+	n1 := Named{"n", 1}
+	n2 := Named{"n", 1}
+	n3 := Named{"n", "1"}
+	n4 := Named{"n", Point{0, 0}}
+	println(n1 == n2, n1 == n3, n1 != n3, n4 == Named{"n", Point{0, 0}}, n4 == Named{"m", Point{0, 0}})
+	pair := [2]any{1, "x"}
+	println(pair == [2]any{1, "x"}, pair == [2]any{"x", 1})
+	nested := Named{"outer", Named{"inner", Celsius(3)}}
+	println(nested == Named{"outer", Named{"inner", Celsius(3)}}, nested == Named{"outer", Named{"inner", Meters(3)}})
+
+	println(which(1), which("one"), which(Celsius(1)), which(Meters(1)), which(Point{1, 1}), which(true), which(false))
+
+	// A value that cannot be compared is still unequal to a value of another type.
+	var list any = []int{1}
+	println(list == 1, list != "x", same(list, Point{1, 1}))
+	// And a comparison stops at the first parts that differ.
+	println(Named{"a", []int{1}} == Named{"b", []int{1}})
+}

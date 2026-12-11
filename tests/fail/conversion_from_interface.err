@@ -1,0 +1,10 @@
+error[E0408]: `a`, which is of type `any`, cannot be converted to `int`
+  at fail/conversion_from_interface.cb:4:13
+  |
+4 |     return 2 * int(a)
+  |                ^^^^^^ no conversion from `any` to `int`
+  |
+note: an `any` holds a value of a type that is known only when the program runs, so a conversion cannot say what to do when it is not an `int`
+help: ask for the type with a type assertion: `a.(int)` yields `int?`, which is none when the value is of another type
+
+cb: found 1 error; run `cb explain E0408` to read more about it

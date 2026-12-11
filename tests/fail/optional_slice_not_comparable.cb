@@ -1,0 +1,9 @@
+package main
+
+var rows = map[string][]int{}
+
+func main() {
+	a := delete(rows, "a")
+	b := delete(rows, "b")
+	println(a == b)
+}

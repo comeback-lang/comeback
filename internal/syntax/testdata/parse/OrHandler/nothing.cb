@@ -1,0 +1,6 @@
+package main
+
+func main() {
+	n := find(k) or
+	println(n)
+}

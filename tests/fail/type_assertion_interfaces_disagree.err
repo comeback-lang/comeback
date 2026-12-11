@@ -1,0 +1,10 @@
+error[E0608]: no type implements both `Shape` and `Sized`
+  at fail/type_assertion_interfaces_disagree.cb:12:10
+   |
+12 |     z := s.(Sized) or return
+   |          ~ this is a `Shape`
+   |             ^^^^^ this type assertion can never succeed
+   |
+note: `Shape` asks for `Area() float64`, and `Sized` for `Area() int`; a type has one method of each name
+
+cb: found 1 error; run `cb explain E0608` to read more about it

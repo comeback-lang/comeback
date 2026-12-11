@@ -1,0 +1,2 @@
+panic: comparing two values of the type Bag, which cannot be compared
+  at run/panic_compare_uncomparable.cb:23:10

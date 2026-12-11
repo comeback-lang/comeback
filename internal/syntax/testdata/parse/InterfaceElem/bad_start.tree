@@ -1,0 +1,7 @@
+File package=main
+
+error[E0101]: expected a method or a type, found `+`
+  at InterfaceElem/bad_start.cb:4:2
+  |
+4 |     + Area() float64
+  |     ^ an interface lists methods, as in `Area() float64`, or member types, as in `Circle | Square`

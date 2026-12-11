@@ -1,8 +1,0 @@
-package main
-
-func find() {
-}
-
-func main() {
-	println(find() or "none")
-}

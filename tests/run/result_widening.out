@@ -1,0 +1,11 @@
+a is 1
+b failed: bad value
+c failed: bad value
+d failed: no key d
+a has 1
+b is empty
+zz is missing: zz
+a 1
+c bad value
+q no key q
+1 of 2

@@ -1,0 +1,8 @@
+package main
+
+type Odd interface {
+	_()
+}
+
+func main() {
+}

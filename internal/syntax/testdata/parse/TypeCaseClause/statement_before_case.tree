@@ -1,0 +1,20 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      TypeSwitch
+        guard: TypeAssert
+          operand: Ident x
+        cases:
+          Case
+            values:
+              Ident int
+
+error[E0101]: expected `case` or `default`, found identifier `println`
+  at TypeCaseClause/statement_before_case.cb:5:3
+  |
+4 |     switch x.(type) {
+  |     ~~~~~~ the body of this `switch` starts without one
+5 |         println(1)
+  |         ^^^^^^^ a statement of a `switch` must belong to a case

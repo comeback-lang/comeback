@@ -1,0 +1,17 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Bad
+
+error[E0101]: a type switch declares its variable with `:=`
+  at TypeSwitchGuard/assignment.cb:4:11
+  |
+4 |     switch v = x.(type) {
+  |              ^ `=` assigns to a variable that exists; the variable of a type switch is new in each case
+  |
+help: write `:=`
+  |
+4 |     switch v := x.(type) {
+  |              +

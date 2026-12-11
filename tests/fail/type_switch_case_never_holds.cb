@@ -1,0 +1,21 @@
+package main
+
+type Shape interface {
+	Area() float64
+}
+
+type Circle struct{ r float64 }
+
+func (c Circle) Area() float64 { return 3 * c.r * c.r }
+
+func describe(s Shape) {
+	switch s.(type) {
+	case Circle:
+		println("circle")
+	case string:
+		println("text")
+	}
+}
+
+func main() {
+}

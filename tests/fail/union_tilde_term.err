@@ -1,0 +1,10 @@
+error[E0199]: `~T` terms are not supported yet
+  at fail/union_tilde_term.cb:6:2
+  |
+6 |     ~int | float64
+  |     ^ not supported by this version of cb
+  |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: `~T` describes a set of types for generic code; a union that is used as a value lists its member types by name
+
+cb: found 1 error; run `cb explain E0199` to read more about it

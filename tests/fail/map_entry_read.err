@@ -1,10 +1,15 @@
-error[E0199]: reading a map entry is not supported yet
+error[E0502]: `println` cannot write `ages["Ada"]`, which may be absent
   at fail/map_entry_read.cb:5:10
   |
 5 |     println(ages["Ada"])
-  |             ^^^^^^^^^^^ this yields `int?`, a value that may be absent
+  |             ^^^^^^^^^^^ this is an `int?`: an `int`, or nothing
   |
-note: in comeback `m[k]` yields an optional, because the key may be missing; optional types arrive with a later version of cb
-note: what works today: `m[k] = v`, updates in place such as `m[k] += v` and `m[k]++`, `delete`, `len`, `clear` and `range`
+note: reading a map yields an optional, because the key may be missing
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `ages["Ada"] or { ... }` gives a value to use in its place, and `if v := ages["Ada"] { ... }` runs only when the value is there
+help: to leave the function when there is no value, write `or return`
+  |
+5 |     println(ages["Ada"] or return)
+  |                         +++++++++
 
-cb: found 1 error; run `cb explain E0199` to read more about it
+cb: found 1 error; run `cb explain E0502` to read more about it

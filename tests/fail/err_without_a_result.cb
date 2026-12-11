@@ -1,0 +1,16 @@
+package main
+
+var ages = map[string]int{"Ada": 36}
+
+func find(name string) int? {
+	return ages[name]
+}
+
+
+func main() {
+	if age := find("Ada") {
+		println(age)
+	} else {
+		println(err.name)
+	}
+}

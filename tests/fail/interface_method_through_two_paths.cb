@@ -1,0 +1,23 @@
+package main
+
+type Namer interface {
+	Name() string
+}
+
+type Base struct{}
+
+func (b Base) Name() string { return "base" }
+
+type Left struct{ Base }
+
+type Right struct{ Base }
+
+type Both struct {
+	Left
+	Right
+}
+
+func main() {
+	var n Namer = Both{}
+	println(n.Name())
+}

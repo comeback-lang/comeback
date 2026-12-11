@@ -1,0 +1,6 @@
+package main
+
+type Cell struct {
+	value int ! ParseError
+	next  Cell?
+}

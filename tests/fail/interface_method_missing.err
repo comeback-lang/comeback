@@ -1,0 +1,13 @@
+error[E0606]: `Square` does not implement `Shape`: it has no method `Area`
+  at fail/interface_method_missing.cb:14:16
+   |
+ 4 |     Area() float64
+   |     ~~~~~~~~~~~~~~ the interface asks for `Area() float64`
+  ...
+14 |     var s Shape = Square{2}
+   |           ~~~~~ variable `s` is declared here
+   |                   ^^^^^^^^^ this is of type `Square`, and variable `s` is a `Shape`
+   |
+help: `Square` has `area`; a method implements another only under exactly the same name, capital letters included
+
+cb: found 1 error; run `cb explain E0606` to read more about it

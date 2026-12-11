@@ -1,0 +1,5 @@
+package main
+
+func main() {
+	n := parse(s) or return 0
+}

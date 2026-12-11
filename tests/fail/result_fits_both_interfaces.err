@@ -1,0 +1,17 @@
+error[E0510]: `p` could be the value or the error of `Named ! error`
+  at fail/result_fits_both_interfaces.cb:13:9
+   |
+13 |     return p
+   |            ^ this fits `Named` and `error`
+   |
+note: a value is wrapped by itself only when one alternative can take it; here the result of `check` could hold it in two ways, and the compiler does not guess
+help: for the value, say so with a conversion
+   |
+13 |     return Named(p)
+   |            ++++++ +
+help: for the error, convert to its type
+   |
+13 |     return error(p)
+   |            ++++++ +
+
+cb: found 1 error; run `cb explain E0510` to read more about it

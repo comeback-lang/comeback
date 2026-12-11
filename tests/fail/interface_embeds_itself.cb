@@ -1,0 +1,9 @@
+package main
+
+type Node interface {
+	Node
+	Value() int
+}
+
+func main() {
+}

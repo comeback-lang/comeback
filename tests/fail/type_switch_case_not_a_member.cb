@@ -1,0 +1,33 @@
+package main
+
+type Circle struct {
+	r int
+}
+
+type Square struct {
+	side int
+}
+
+type Shape interface {
+	Circle | Square
+}
+
+
+type Triangle struct {
+	base int
+}
+
+func sides(s Shape) int {
+	switch s.(type) {
+	case Circle:
+		return 0
+	case Square:
+		return 4
+	case Triangle:
+		return 3
+	}
+}
+
+func main() {
+	println(sides(Circle{1}))
+}

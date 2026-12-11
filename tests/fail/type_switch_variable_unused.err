@@ -1,0 +1,12 @@
+error[E0209]: variable `v` is declared and never used
+  at fail/type_switch_variable_unused.cb:18:9
+   |
+18 |     switch v := s.(type) {
+   |            ^ no case reads `v`
+   |
+help: switch on the type alone
+   |
+18 |     switch v := s.(type) {
+   |            ----
+
+cb: found 1 error; run `cb explain E0209` to read more about it

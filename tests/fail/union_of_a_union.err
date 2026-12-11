@@ -1,0 +1,10 @@
+error[E0603]: `Shape` is a union, and a member of a union cannot be one
+  at fail/union_of_a_union.cb:21:2
+   |
+21 |     Shape | Missing
+   |     ^^^^^ this member is a union
+   |
+note: a union is stored as a tag that says which member it holds, and the member itself; an interface is not one type but any type that implements it
+help: list its members here: `Circle`, `Square`
+
+cb: found 1 error; run `cb explain E0603` to read more about it

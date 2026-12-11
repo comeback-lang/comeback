@@ -1,0 +1,136 @@
+package main
+
+type Shape interface {
+	Area() float64
+	Name() string
+}
+
+type Named interface {
+	Name() string
+}
+
+type Circle struct{ r float64 }
+
+func (c Circle) Area() float64 { return 3.0 * c.r * c.r }
+func (c Circle) Name() string  { return "circle" }
+
+type Square struct{ side float64 }
+
+func (s Square) Area() float64 { return s.side * s.side }
+func (s Square) Name() string  { return "square" }
+
+type ParseError struct {
+	line int
+	msg  string
+}
+
+func (e ParseError) Error() string { return e.msg }
+
+type Token interface {
+	Number | Word
+	Text() string
+}
+
+type Number struct{ v int }
+type Word struct{ s string }
+
+func (n Number) Text() string { return "number" }
+func (w Word) Text() string   { return w.s }
+
+type Node interface {
+	Next() Node?
+	Value() int
+}
+
+type Both interface {
+	Shape
+	Named
+	Extra() int ! error
+}
+
+func total(shapes []Shape) float64 {
+	sum := 0.0
+	for i := range shapes {
+		sum += shapes[i].Area()
+	}
+	return sum
+}
+
+func parse(s string) int ! error {
+	if s == "" {
+		return ParseError{1, "empty"}
+	}
+	return len(s)
+}
+
+func parse2(s string) int ! ParseError {
+	if s == "" {
+		return ParseError{1, "empty"}
+	}
+	return len(s)
+}
+
+func widen(s string) int ! error {
+	n := parse2(s) or return
+	return n + 1
+}
+
+func describe(a any) string {
+	switch v := a.(type) {
+	case int:
+		return "int"
+	case string:
+		return v
+	case Shape:
+		return v.Name()
+	case error:
+		return v.Error()
+	}
+	return "?"
+}
+
+func name(n Named) string { return n.Name() }
+
+func text(t Token) string { return t.Text() }
+
+var global Shape = Circle{1}
+var anything any = 42
+
+func main() ! error {
+	shapes := []Shape{Circle{1}, Square{2}}
+	println(total(shapes))
+	var s Shape = Square{3}
+	println(name(s))
+	var a any = s
+	if c := a.(Circle) {
+		println(c.r)
+	}
+	n := a.(Named) or { Circle{0} }
+	println(n.Name())
+	println(describe(1), describe("x"), describe(s))
+	v := widen("abc") or return
+	println(v)
+	e := parse("") or { println(err.Error()); 0 }
+	println(e)
+	var t Token = Number{1}
+	println(text(t), t.Text())
+	if s == global {
+		println("same")
+	}
+	if a == 42 {
+		println("no")
+	}
+	m := map[any]int{1: 1, "a": 2}
+	println(len(m))
+	var err2 error = ParseError{2, "bad"}
+	println(err2.Error())
+	x := error(ParseError{3, "c"})
+	_ = x
+	y := any(3)
+	_ = y
+	type Texter interface{ Text() string }
+	if sh := t.(Texter) {
+		_ = sh
+	}
+	return ParseError{9, "end"}
+}

@@ -1,9 +1,6 @@
 File package=main
-
-error[E0199]: interface types are not supported yet
-  at Type/interface.cb:3:7
-  |
-3 | var x interface{}
-  |       ^^^^^^^^^ not supported by this version of cb
-  |
-note: this is part of the comeback language, but this version of cb does not compile it yet
+  VarDecl
+    VarSpec
+      names:
+        Ident x
+      type: InterfaceType

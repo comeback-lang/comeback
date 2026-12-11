@@ -1,0 +1,13 @@
+package main
+
+var rows = map[string][]int{}
+
+func first() []int? {
+	return delete(rows, "a")
+}
+
+func main() {
+	for i := range first() {
+		println(i)
+	}
+}

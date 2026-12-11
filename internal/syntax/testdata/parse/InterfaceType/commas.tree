@@ -1,0 +1,9 @@
+File package=main
+
+error[E0101]: the lines of an interface type are not separated by commas
+  at InterfaceType/commas.cb:4:16
+  |
+4 |     Area() float64,
+  |                   ^ expected the end of the line, `;` or `|`
+  |
+help: the member types of a union are separated by `|`, as in `interface { Circle | Square }`; methods stand on lines of their own

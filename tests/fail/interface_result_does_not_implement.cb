@@ -1,0 +1,22 @@
+package main
+
+type Shape interface {
+	Area() float64
+}
+
+type Label struct{ text string }
+
+func load() (int, Label) {
+	return 1, Label{"x"}
+}
+
+type Circle struct{ r float64 }
+
+func (c Circle) Area() float64 { return 3 * c.r * c.r }
+
+func main() {
+	var s Shape = Circle{1}
+	n := 0
+	n, s = load()
+	println(n, s.Area())
+}

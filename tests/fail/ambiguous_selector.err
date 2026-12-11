@@ -1,4 +1,4 @@
-error[E0220]: `x.Name` is ambiguous: more than one embedded field of `Both` has a `Name`
+error[E0220]: `x.Name` is ambiguous: more than one embedded field of `Both` has `Name`
   at fail/ambiguous_selector.cb:18:12
    |
 18 |     println(x.Name)

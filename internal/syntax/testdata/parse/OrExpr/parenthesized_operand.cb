@@ -1,0 +1,5 @@
+package main
+
+func main() {
+	n := (a + find(k) or { 0 }) or return
+}

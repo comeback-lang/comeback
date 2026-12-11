@@ -1,0 +1,12 @@
+error[E0101]: `[]int?` is an optional slice, and a literal builds the slice itself
+  at fail/optional_literal_type.cb:4:15
+  |
+4 |     ages := []int?{36, none}
+  |                  ^ `?` applies to the whole type on its left
+  |
+help: for a slice of optional values, put the element type in parentheses
+  |
+4 |     ages := [](int?){36, none}
+  |               +    +
+
+cb: found 1 error; run `cb explain E0101` to read more about it

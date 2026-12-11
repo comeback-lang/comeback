@@ -1,0 +1,48 @@
+// A member becomes its union by a build, and a type switch is one switch on the tag:
+// each case is the target of the members it names.
+package main
+
+type Circle struct {
+	radius int
+}
+
+type Rect struct {
+	w int
+	h int
+}
+
+type Shape interface {
+	Circle | Rect | int
+}
+
+func area(s Shape) int {
+	switch v := s.(type) {
+	case Circle:
+		return 3 * v.radius * v.radius
+	case Rect:
+		return v.w * v.h
+	case int:
+		return v
+	}
+}
+
+func flat(s Shape) bool {
+	switch s.(type) {
+	case Circle, Rect:
+		return false
+	default:
+		return true
+	}
+}
+
+func radius(s Shape) int {
+	c := s.(Circle) or { return 0 }
+	return c.radius
+}
+
+func main() {
+	var s Shape = Circle{2}
+	println(area(s), flat(s), radius(s))
+	s = 7
+	println(area(s), flat(s), radius(s))
+}

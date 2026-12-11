@@ -1,0 +1,14 @@
+package main
+
+func size(a any) int {
+	switch v := a.(type) {
+	case int:
+		return v
+	case string:
+		return len(v)
+	}
+}
+
+func main() {
+	println(size(1))
+}

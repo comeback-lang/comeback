@@ -1,0 +1,13 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      TypeSwitch
+        guard: TypeAssert
+          operand: Ident x
+        cases:
+          Case default
+          Case
+            values:
+              Ident int

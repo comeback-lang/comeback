@@ -1,0 +1,9 @@
+File package=main
+
+error[E0101]: an interface type has no fields
+  at InterfaceType/field.cb:4:2
+  |
+4 |     name string
+  |     ^^^^^^^^^^^ this reads as a field named `name`
+  |
+help: an interface lists methods, as in `name() string`; fields belong to a struct

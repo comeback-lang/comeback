@@ -1,0 +1,12 @@
+error[E0222]: a method cannot be declared on `Shape`, which is an interface
+  at fail/method_on_interface.cb:7:9
+  |
+3 | type Shape interface {
+  |      ~~~~~ `Shape` is declared here
+ ...
+7 | func (s Shape) Double() float64 {
+  |         ^^^^^ an interface lists the methods of other types and has none of its own
+  |
+help: write a function that takes a `Shape`, as in `func Double(x Shape)`
+
+cb: found 1 error; run `cb explain E0222` to read more about it

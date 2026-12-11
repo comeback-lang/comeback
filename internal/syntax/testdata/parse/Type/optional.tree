@@ -1,10 +1,7 @@
 File package=main
-
-error[E0199]: optional types (`T?`) are not supported yet
-  at Type/optional.cb:3:7
-  |
-3 | var x int?
-  |       ^^^^ not supported by this version of cb
-  |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: until then, say whether the value is there with a second value of type `bool`
+  VarDecl
+    VarSpec
+      names:
+        Ident x
+      type: OptionalType
+        element: Ident int

@@ -1,0 +1,17 @@
+error[E0413]: `words` returns 2 values, or an error, but this `return` gives both
+  at fail/return_nil_and_error_together.cb:5:10
+  |
+3 | func words(text string) ([]string, int) ! string {
+  |                          ~~~~~~~~~~~~~~~~~~~~~~~ `words` promises this
+4 |     if text == "" {
+5 |         return nil, 0, "no text"
+  |                ^^^^^^ nobody would see these values: the error is all that is returned
+  |                        ~~~~~~~~~ this is the error
+  |
+note: in Go a function that fails returns a value beside the error, which the caller is trusted to ignore; in comeback the result is one or the other, and there is nothing to ignore
+help: return the error alone
+  |
+5 |         return nil, 0, "no text"
+  |                -------
+
+cb: found 1 error; run `cb explain E0413` to read more about it

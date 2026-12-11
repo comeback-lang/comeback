@@ -1,0 +1,15 @@
+error[E0502]: `users[1].name` reads from `users[1]`, which may be absent
+  at fail/optional_field_read.cb:10:10
+   |
+10 |     println(users[1].name)
+   |             ^^^^^^^^ this is a `User?`: a `User`, or nothing
+   |
+note: reading a map yields an optional, because the key may be missing
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `users[1] or { ... }` gives a value to use in its place, and `if v := users[1] { ... }` runs only when the value is there
+help: to leave the function when there is no value, write `or return`
+   |
+10 |     println((users[1] or return).name)
+   |             +         ++++++++++
+
+cb: found 1 error; run `cb explain E0502` to read more about it

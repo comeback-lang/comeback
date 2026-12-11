@@ -1,0 +1,11 @@
+error[E0511]: variable `d` needs a value: `Drawing` has no zero value
+  at fail/struct_without_zero_value.cb:22:6
+   |
+22 |     var d Drawing
+   |         ^ declared without a value
+   |
+note: its field `shape` is a `Shape`, which has no zero value
+note: this version of cb asks for the value in the declaration; a later version follows a variable to its first assignment
+help: give it a value in the declaration: `var d Drawing = ...`
+
+cb: found 1 error; run `cb explain E0511` to read more about it

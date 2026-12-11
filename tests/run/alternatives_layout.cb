@@ -1,0 +1,212 @@
+// Values with alternatives of many sizes, side by side: none may reach into another.
+package main
+
+type Small struct {
+	a int8
+}
+
+type Wide struct {
+	a float64
+	b int8
+	c float64
+}
+
+type Odd struct {
+	a [3]int16
+	b bool
+}
+
+type Empty struct{}
+
+type Text struct {
+	s string
+	n int32
+}
+
+type Any interface {
+	Small | Wide | Odd | Empty | Text | bool | int64 | [5]uint8
+}
+
+type Bytes interface {
+	int8 | uint8 | bool
+}
+
+type Slot struct {
+	before uint8
+	value  Any
+	after  uint8
+}
+
+type Tight struct {
+	a int8?
+	b Bytes
+	c bool?
+	d int16?
+	e Empty?
+}
+
+func code(v Any) int {
+	switch x := v.(type) {
+	case Small:
+		return int(x.a)
+	case Wide:
+		return int(x.a) + int(x.b) + int(x.c)
+	case Odd:
+		n := int(x.a[0]) + int(x.a[1]) + int(x.a[2])
+		if x.b {
+			n++
+		}
+		return n
+	case Empty:
+		return -1
+	case Text:
+		return len(x.s) + int(x.n)
+	case bool:
+		if x {
+			return 1
+		}
+		return 0
+	case int64:
+		return int(x)
+	case [5]uint8:
+		n := 0
+		for _, b := range x {
+			n += int(b)
+		}
+		return n
+	}
+}
+
+func value(i int) Any {
+	switch i % 8 {
+	case 0:
+		return Small{int8(i)}
+	case 1:
+		return Wide{float64(i), int8(i), float64(2 * i)}
+	case 2:
+		return Odd{[3]int16{int16(i), int16(i), int16(i)}, true}
+	case 3:
+		return Empty{}
+	case 4:
+		return Text{"abcdefgh"[:i%5], int32(i)}
+	case 5:
+		return i%2 == 1
+	case 6:
+		return int64(i) * 1000
+	}
+	return [5]uint8{uint8(i), 1, 2, 3, 4}
+}
+
+func want(i int) int {
+	switch i % 8 {
+	case 0:
+		return i
+	case 1:
+		return 4 * i
+	case 2:
+		return 3*i + 1
+	case 3:
+		return -1
+	case 4:
+		return i%5 + i
+	case 5:
+		return i % 2
+	case 6:
+		return i * 1000
+	}
+	return i + 10
+}
+
+func main() {
+	// A slice of slots, each written as one member and its neighbors as others.
+	slots := []Slot{}
+	for i := 0; i < 40; i++ {
+		slots = append(slots, Slot{before: uint8(i), value: value(i), after: uint8(200 - i)})
+	}
+	wrong := 0
+	for i := range slots {
+		if code(slots[i].value) != want(i) || int(slots[i].before) != i || int(slots[i].after) != 200-i {
+			wrong++
+		}
+	}
+	println("wrong after filling:", wrong)
+
+	// Every slot becomes another member, the large ones small and the small ones large.
+	for i := range slots {
+		slots[i].value = value(i + 3)
+	}
+	for i := range slots {
+		if code(slots[i].value) != want(i+3) || int(slots[i].before) != i || int(slots[i].after) != 200-i {
+			wrong++
+		}
+	}
+	println("wrong after changing:", wrong)
+
+	// The same in an array of arrays, and as the values of a map.
+	grid := [2][2]Slot{
+		{Slot{0, value(0), 0}, Slot{0, value(1), 1}},
+		{Slot{1, value(2), 0}, Slot{1, value(3), 1}},
+	}
+	for i := 0; i < 2; i++ {
+		for j := 0; j < 2; j++ {
+			if code(grid[i][j].value) != want(i*2+j) || int(grid[i][j].before) != i || int(grid[i][j].after) != j {
+				wrong++
+			}
+			grid[i][j] = Slot{uint8(i), value(i*2 + j + 4), uint8(j)}
+		}
+	}
+	for i := 0; i < 2; i++ {
+		for j := 0; j < 2; j++ {
+			if code(grid[i][j].value) != want(i*2+j+4) || int(grid[i][j].before) != i || int(grid[i][j].after) != j {
+				wrong++
+			}
+		}
+	}
+	byNumber := map[int]Any{}
+	for i := 0; i < 24; i++ {
+		byNumber[i] = value(i)
+	}
+	for i := 0; i < 24; i++ {
+		if code(byNumber[i] or { Empty{} }) != want(i) {
+			wrong++
+		}
+	}
+	println("wrong in the grid and the map:", wrong)
+
+	// Alternatives of one byte each, packed next to each other.
+	t := Tight{a: -5, b: uint8(250), c: true, d: -300, e: Empty{}}
+	println(t.a or { 0 }, t.c or { false }, t.d or { 0 }, t.e != none)
+	switch v := t.b.(type) {
+	case int8:
+		println("int8", v)
+	case uint8:
+		println("uint8", v)
+	case bool:
+		println("bool", v)
+	}
+	t.a = none
+	t.b = int8(-128)
+	t.d = none
+	println(t.a == none, t.c or { false }, t.d == none, t.e != none)
+	switch v := t.b.(type) {
+	case int8:
+		println("int8", v)
+	case uint8:
+		println("uint8", v)
+	case bool:
+		println("bool", v)
+	}
+
+	// Optionals of every width in an array.
+	var wide [4](float64?)
+	var narrow [4](int8?)
+	for i := 0; i < 4; i++ {
+		if i%2 == 0 {
+			wide[i] = float64(i) + 0.5
+			narrow[i] = int8(-i)
+		}
+	}
+	for i := 0; i < 4; i++ {
+		println(wide[i] or { -1.0 }, narrow[i] or { 99 })
+	}
+}

@@ -1,0 +1,27 @@
+// An `or` block may end the program: a panic leaves, as `return` does.
+package main
+
+type Failure struct {
+	why string
+}
+
+func find(k string) int? {
+	if k == "a" {
+		return 1
+	}
+	return none
+}
+
+func parse(s string) int ! Failure {
+	if s == "" {
+		return Failure{"empty"}
+	}
+	return len(s)
+}
+
+func main() {
+	println(find("a") or { panic("no a") })
+	println(parse("abc") or { panic("cannot parse: " + err.why) })
+	println(parse("") or { panic("cannot parse: " + err.why) })
+	println("not reached")
+}

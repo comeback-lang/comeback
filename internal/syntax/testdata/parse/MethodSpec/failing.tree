@@ -1,0 +1,22 @@
+File package=main
+  TypeDecl
+    TypeSpec
+      name: Ident Reader
+      type: InterfaceType
+        MethodSpec
+          name: Ident Read
+          signature: Signature
+            parameters:
+              Param
+                names:
+                  Ident p
+                type: SliceType
+                  element: Ident byte
+            results:
+              Param
+                type: Ident int
+            error: Ident error
+        MethodSpec
+          name: Ident Close
+          signature: Signature
+            error: Ident error

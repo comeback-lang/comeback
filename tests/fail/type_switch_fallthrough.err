@@ -1,0 +1,10 @@
+error[E0415]: `fallthrough` cannot be used in a type switch
+  at fail/type_switch_fallthrough.cb:20:3
+   |
+20 |         fallthrough
+   |         ^^^^^^^^^^^ the next case is for a value of another type
+   |
+note: in each case of a type switch the value has the type that the case names, so the statements of one case make no sense for another
+help: name both types in one case, as in `case A, B:`
+
+cb: found 1 error; run `cb explain E0415` to read more about it

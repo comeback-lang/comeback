@@ -1,0 +1,10 @@
+error[E0511]: every element of this literal needs a value: `Shape` has no zero value
+  at fail/array_literal_without_all_elements.cb:17:9
+   |
+17 |     row := [3]Shape{Circle{1}}
+   |            ^^^^^^^^^^^^^^^^^^^ this literal leaves 2 elements out
+   |
+note: a union holds exactly one of its members, and none of them can be chosen for the program
+help: give every element a value
+
+cb: found 1 error; run `cb explain E0511` to read more about it

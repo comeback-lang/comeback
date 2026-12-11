@@ -1,0 +1,15 @@
+package main
+
+type Shape interface {
+	Area() float64
+}
+
+type Label struct{ text string }
+
+func describe(s Shape) {
+	l := s.(Label) or return
+	println(l.text)
+}
+
+func main() {
+}

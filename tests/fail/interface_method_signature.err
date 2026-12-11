@@ -1,0 +1,14 @@
+error[E0606]: `Square` does not implement `Shape`: it has the method `Area` with another signature
+  at fail/interface_method_signature.cb:14:16
+   |
+ 4 |     Area() float64
+   |     ~~~~~~~~~~~~~~ the interface asks for `Area() float64`
+  ...
+ 9 | func (s Square) Area() int {
+   |                 ~~~~~~~~~~ `Square` has `Area() int`
+  ...
+14 |     var s Shape = Square{2}
+   |           ~~~~~ variable `s` is declared here
+   |                   ^^^^^^^^^ this is of type `Square`, and variable `s` is a `Shape`
+
+cb: found 1 error; run `cb explain E0606` to read more about it

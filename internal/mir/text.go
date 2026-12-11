@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/comeback-lang/comeback/internal/constant"
+	"github.com/comeback-lang/comeback/internal/types"
 )
 
 var opText = []string{
@@ -18,6 +19,7 @@ var opText = []string{
 var panicText = []string{
 	PanicNone: "?", PanicIndex: "index", PanicSliceHigh: "high bound", PanicSliceLow: "low bound",
 	PanicDivide: "divisor", PanicShift: "shift count", PanicMakeLen: "length", PanicMakeCap: "capacity",
+	PanicHash: "key",
 }
 
 // Text returns a program in the text form of MIR, which `cb build --emit-mir` writes
@@ -102,6 +104,14 @@ func placeText(p Program, f Func, place Place) string {
 				name = p.Types.Field(u, int(step.Field)).Name
 			}
 			text += "." + name
+		case ProjPayload:
+			if p.Types.Under(t) == types.KindInterface {
+				text += ".(" + AltName(p.Types, t, int(step.Field)) + ")"
+			} else {
+				text += "." + AltName(p.Types, t, int(step.Field))
+			}
+		case ProjConcrete:
+			text += ".(" + p.Types.String(step.Type) + ")"
 		case ProjIndex:
 			if step.Local < 0 {
 				text += "[" + strconv.FormatInt(step.Const, 10) + "]"
@@ -196,6 +206,27 @@ func stmtText(p Program, f Func, s Stmt) string {
 		value = "value(" + base + ", " + a + ")"
 	case RvDecode:
 		value = "decode(" + a + ", " + b + ")"
+	case RvMapLookup:
+		value = "lookup " + base + "[" + a + "]"
+	case RvMapTake:
+		value = "take " + base + "[" + a + "]"
+	case RvBuild:
+		value = "build " + AltName(p.Types, PlaceType(p, f, s.Dest), int(s.Alt))
+		if len(s.Args) > 0 {
+			parts := []string{}
+			for _, arg := range s.Args {
+				parts = append(parts, operandText(p, f, arg))
+			}
+			value += "(" + strings.Join(parts, ", ") + ")"
+		}
+	case RvTag:
+		value = "tag(" + base + ")"
+	case RvInterface:
+		value = "interface " + p.Types.String(PlaceType(p, f, s.Dest)) + "(" + a + ")"
+	case RvAs:
+		value = a + " as " + p.Types.String(PlaceType(p, f, s.Dest))
+	case RvAsMaybe:
+		value = a + " as? " + p.Types.String(p.Types.Elem(PlaceType(p, f, s.Dest)))
 	}
 	return placeText(p, f, s.Dest) + " = " + value
 }
@@ -211,7 +242,15 @@ func termText(p Program, f Func, t Term) string {
 		return "branch " + operandText(p, f, t.A) + ", " + block(t.Then) + ", " + block(t.Else)
 	case TermReturn:
 		return "return"
-	case TermCall:
+	case TermIs:
+		return "branch " + operandText(p, f, t.A) + " is " + p.Types.String(t.Type) + ", " + block(t.Then) + ", " + block(t.Else)
+	case TermCompare:
+		text := "compare " + operandText(p, f, t.X) + " " + opText[t.Op] + " " + operandText(p, f, t.Y) + " -> " + block(t.Then)
+		if len(t.Dests) == 1 {
+			text = placeText(p, f, t.Dests[0]) + " = " + text
+		}
+		return text
+	case TermCall, TermCallMethod:
 		args := []string{}
 		for _, arg := range t.Args {
 			text := operandText(p, f, arg.Value)
@@ -224,7 +263,14 @@ func termText(p Program, f Func, t Term) string {
 		for _, d := range t.Dests {
 			dests = append(dests, placeText(p, f, d))
 		}
-		text := "call " + p.Funcs[t.Func].Name + "(" + strings.Join(args, ", ") + ") -> " + block(t.Then)
+		name := "?"
+		if t.Kind == TermCall {
+			name = p.Funcs[t.Func].Name
+		} else if len(t.Args) > 0 && int(t.Slot) >= 0 && int(t.Slot) < p.Types.NumIMethods(t.Args[0].Value.Type) {
+			// The interface type the value is seen as, and the method it asks for.
+			name = "(" + p.Types.String(t.Args[0].Value.Type) + ")." + p.Types.IMethod(t.Args[0].Value.Type, int(t.Slot)).Name
+		}
+		text := "call " + name + "(" + strings.Join(args, ", ") + ") -> " + block(t.Then)
 		if len(dests) > 0 {
 			text = strings.Join(dests, ", ") + " = " + text
 		}
@@ -241,12 +287,20 @@ func termText(p Program, f Func, t Term) string {
 			need = x + " != 0"
 		case PanicShift, PanicMakeLen:
 			need = x + " >= 0"
+		case PanicHash:
+			need = x + " can be hashed"
 		}
 		return "check " + panicText[t.Panic] + " " + need + " -> " + block(t.Then)
 	case TermPanic:
 		return "panic " + operandText(p, f, t.A)
 	case TermUnreachable:
 		return "unreachable"
+	case TermSwitch:
+		parts := []string{}
+		for alt, target := range t.Targets {
+			parts = append(parts, AltName(p.Types, t.A.Type, alt)+": "+block(target))
+		}
+		return "switch " + operandText(p, f, t.A) + " [" + strings.Join(parts, ", ") + "]"
 	}
 	return "?"
 }

@@ -1,0 +1,17 @@
+package main
+
+type Missing struct {
+	name string
+}
+
+
+func save(name string) ! Missing {
+	if name == "" {
+		return Missing{name}
+	}
+	return
+}
+
+func main() {
+	save("Ada")
+}

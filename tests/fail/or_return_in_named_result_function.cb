@@ -1,0 +1,22 @@
+package main
+
+type Failed struct{}
+
+// A type of its own that is a result underneath.
+type Parsed int ! Failed
+
+func parse(text string) int ! Failed {
+	if text == "" {
+		return Failed{}
+	}
+	return len(text)
+}
+
+func twice(text string) Parsed {
+	n := parse(text) or return
+	return 2 * n
+}
+
+func main() {
+	println(twice("ab") or { 0 })
+}

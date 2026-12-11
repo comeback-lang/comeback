@@ -1,0 +1,9 @@
+error[E0501]: `none` cannot be stored in the result of this conversion, which is `any`
+  at fail/none_converted_to_any.cb:4:14
+  |
+4 |     held := any(none)
+  |                 ^^^^ an `any` is always there
+  |
+note: `none` is the absent value of an optional type, written `T?`
+
+cb: found 1 error; run `cb explain E0501` to read more about it

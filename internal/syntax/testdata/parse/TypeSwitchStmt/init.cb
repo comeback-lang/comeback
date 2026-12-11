@@ -1,0 +1,8 @@
+package main
+
+func main() {
+	switch x := shape(); v := x.(type) {
+	case Circle:
+		println(v.r)
+	}
+}

@@ -1,0 +1,23 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Assign :=
+        left:
+          Ident n
+        right:
+          Binary +
+            Call
+              function: Selector
+                operand: TypeAssert
+                  operand: Ident x
+                  type: Ident Shape
+                name: Ident Area
+            Index
+              operand: Selector
+                operand: TypeAssert
+                  operand: Ident y
+                  type: Ident Pair
+                name: Ident left
+              index: Int 0

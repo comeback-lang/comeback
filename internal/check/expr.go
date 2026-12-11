@@ -57,7 +57,7 @@ func (c *checker) between(from int32, to int32, text string) source.Span {
 func (c *checker) expr(node int32) operand {
 	x := c.exprNode(node)
 	x.node = node
-	if x.mode == modeInvalid || x.mode == modeNoValue || x.mode == modeBuiltin {
+	if x.mode == modeInvalid || x.mode == modeNoValue || x.mode == modeBuiltin || x.mode == modeNone {
 		x.typ = types.Invalid
 	}
 	c.info.TypeOf[node] = x.typ
@@ -116,6 +116,9 @@ func (c *checker) exprNode(node int32) operand {
 	case syntax.NodeBinary:
 		x := c.expr(n.A)
 		y := c.expr(n.B)
+		if (n.Op == syntax.Equal || n.Op == syntax.NotEqual) && (x.mode == modeNone || y.mode == modeNone) {
+			return c.compareNone(node, x, y)
+		}
 		c.single(&x)
 		c.single(&y)
 		if n.Op == syntax.Shl || n.Op == syntax.Shr {
@@ -138,6 +141,16 @@ func (c *checker) exprNode(node int32) operand {
 			return invalid()
 		}
 		return operand{mode: modeType, typ: t}
+	case syntax.NodeOptionalType, syntax.NodeInterfaceType:
+		t := c.typ(node)
+		if t == types.Invalid {
+			return invalid()
+		}
+		return operand{mode: modeType, typ: t}
+	case syntax.NodeOr:
+		return c.orExpr(node)
+	case syntax.NodeTypeAssert:
+		return c.typeAssert(node)
 	case syntax.NodeKeyValue:
 		c.report(diag.Diagnostic{
 			Code:    diag.InvalidLiteral,
@@ -170,7 +183,7 @@ func (c *checker) ident(node int32) operand {
 		return invalid()
 	}
 	c.info.Ref[node] = obj
-	if o := c.info.Objects[obj]; o.Ident != 0 && o.state == unresolved && o.Func < 0 {
+	if o := c.info.Objects[obj]; o.Ident != 0 && o.state == unresolved && o.Func == -1 {
 		c.resolve(obj)
 	}
 	o := c.info.Objects[obj]
@@ -185,7 +198,7 @@ func (c *checker) ident(node int32) operand {
 		}
 		return operand{mode: modeConst, typ: o.Type, val: o.Value}
 	case ObjVar:
-		if o.Func < 0 {
+		if o.Func == -1 {
 			c.use(obj)
 		} else if node != c.skipUse || o.Window {
 			c.info.Objects[obj].Used = true
@@ -208,6 +221,8 @@ func (c *checker) ident(node int32) operand {
 		return operand{mode: modeFunc, typ: o.Type, obj: obj}
 	case ObjBuiltin:
 		return operand{mode: modeBuiltin, obj: obj}
+	case ObjAbsent:
+		return operand{mode: modeNone}
 	}
 	return invalid()
 }
@@ -274,17 +289,14 @@ func (c *checker) noValue(node int32, consequence string) {
 	}
 	target := c.info.Calls[node]
 	switch target.Kind {
-	case CallFunc, CallMethod:
-		d.Related = []diag.Label{{Span: c.span(c.tree.Node(c.info.Funcs[target.Func].Decl).A), Text: "`" + name + "` is declared here without a result"}}
+	case CallFunc, CallMethod, CallInterface:
+		if decl := c.info.Funcs[target.Func].Decl; decl != 0 {
+			d.Related = []diag.Label{{Span: c.span(c.tree.Node(decl).A), Text: "`" + name + "` is declared here without a result"}}
+		}
 	case CallBuiltin:
 		switch target.Builtin {
 		case BuiltinPrint, BuiltinPrintln:
 			d.Notes = []string{"the builtin `" + name + "` writes its arguments to standard output and returns nothing"}
-		case BuiltinDelete:
-			d.Code = diag.NotImplemented
-			d.Message = "the value of `delete` is not supported yet"
-			d.Primary.Text = "not supported by this version of cb"
-			d.Notes = []string{"`delete` yields the removed value as an optional, and optional types arrive with a later version of cb"}
 		default:
 			d.Notes = []string{"the builtin `" + name + "` returns nothing"}
 		}
@@ -340,15 +352,31 @@ func (c *checker) single(x *operand) {
 			Primary: diag.Label{Span: c.span(x.node), Text: "`" + c.text(x.node) + "` is a method, and it is not called here"},
 			Notes:   []string{"this is part of the comeback language, but this version of cb does not compile it yet"},
 		})
+	case modeNone:
+		c.noType(*x)
 	case modeMapEntry:
+		// Reading `m[k]` yields an optional, because the key may be missing.
+		if T.IsCopy(x.typ) {
+			t := c.optional(x.typ, x.node)
+			for node := x.node; ; node = c.tree.Node(node).A {
+				c.info.TypeOf[node] = t
+				if c.tree.Node(node).Kind != syntax.NodeParen {
+					break
+				}
+			}
+			*x = operand{mode: modeValue, typ: t, node: x.node}
+			return
+		}
+		entry := c.strip(x.node)
 		c.report(diag.Diagnostic{
 			Code:    diag.NotImplemented,
-			Message: "reading a map entry is not supported yet",
-			Primary: diag.Label{Span: c.span(x.node), Text: "this yields `" + c.typeName(x.typ) + "?`, a value that may be absent"},
+			Message: "reading a map entry whose type is a move type is not supported yet",
+			Primary: diag.Label{Span: c.span(x.node), Text: "this would copy " + c.a(x.typ) + " out of the map"},
 			Notes: []string{
-				"in comeback `m[k]` yields an optional, because the key may be missing; optional types arrive with a later version of cb",
-				"what works today: `m[k] = v`, updates in place such as `m[k] += v` and `m[k]++`, `delete`, `len`, `clear` and `range`",
+				c.moves(x.typ) + " is a move type: each value has one owner, and reading the entry would make a second one",
+				"borrowing the entry in place, written `&" + c.text(entry) + "`, arrives with a later version of cb",
 			},
+			Help: []string{"to take the entry out of the map, write `delete(" + c.text(c.tree.Node(entry).A) + ", " + c.text(c.tree.Node(entry).B) + ")`, which yields it as an optional"},
 		})
 	}
 	x.mode = modeInvalid
@@ -490,8 +518,8 @@ func (c *checker) convertUntyped(x *operand, target types.Type) bool {
 	if numeric && !T.IsInteger(target) {
 		c.report(diag.Diagnostic{
 			Code:    diag.InvalidShift,
-			Message: "a shift cannot produce a `" + c.typeName(target) + "`",
-			Primary: diag.Label{Span: c.span(x.node), Text: "this shift is used as a `" + c.typeName(target) + "`"},
+			Message: "a shift cannot produce " + c.a(target),
+			Primary: diag.Label{Span: c.span(x.node), Text: "this shift is used as " + c.a(target)},
 			Notes:   []string{"a constant that is shifted by a count known only when the program runs takes its type from where the result is used, and only integers can be shifted"},
 			Help:    []string{"give the shifted value an integer type, as in `int(1) << n`, and convert the result"},
 		})
@@ -555,6 +583,14 @@ func (c *checker) wrongType(node int32, found string, is string, target types.Ty
 	if decl != 0 {
 		d.Related = []diag.Label{{Span: c.span(decl), Text: context + " is declared here"}}
 	}
+	switch T := &c.info.Types; {
+	case T.IsUnion(target):
+		d.Notes = []string{c.a(target) + " holds exactly one of: " + c.members(target)}
+	case T.Under(target) == types.KindResult && T.Kind(T.Value(target)) != types.KindTuple:
+		d.Notes = []string{c.a(target) + " takes " + c.a(T.Value(target)) + " as its value, or " + c.a(T.Err(target)) + " as its error"}
+	case T.Under(target) == types.KindResult:
+		d.Notes = []string{"one value can only be the error here: " + c.a(T.Err(target))}
+	}
 	switch {
 	case fix && c.tree.Node(c.strip(node)).Kind == syntax.NodeBinary:
 		// Converting the result and converting the operands are both reasonable, and
@@ -573,7 +609,9 @@ func (c *checker) wrongType(node int32, found string, is string, target types.Ty
 // as "parameter `n` of `fib`", and decl is the node that declares it, or 0.
 func (c *checker) assign(x *operand, target types.Type, context string, decl int32) {
 	T := &c.info.Types
-	c.single(x)
+	if x.mode != modeNone {
+		c.single(x)
+	}
 	if x.mode == modeInvalid {
 		return
 	}
@@ -581,24 +619,40 @@ func (c *checker) assign(x *operand, target types.Type, context string, decl int
 		x.mode = modeInvalid
 		return
 	}
-	if T.IsUntyped(x.typ) {
-		if !c.convertUntyped(x, target) {
-			c.wrongType(x.node, c.kindOf(*x), c.describe(*x), target, context, decl, false)
-			x.mode = modeInvalid
-		}
+	w := c.way(*x, target)
+	switch {
+	case w.state == wayFound:
+		c.follow(x, w, target)
 		return
-	}
-	if !T.AssignableTo(x.typ, target) {
+	case w.state == wayAmbiguous:
+		c.ambiguous(*x, w, context)
+	case x.mode == modeNone:
+		c.noneNotOptional(*x, target, context, decl)
+	case T.IsUntyped(x.typ) && T.IsDynamic(target):
+		c.doesNotImplement(*x, T.Default(x.typ), target, context, decl)
+	case T.IsUntyped(x.typ):
+		c.wrongType(x.node, c.kindOf(*x), c.describe(*x), target, context, decl, false)
+	case c.wraps(x.typ) && c.inside(x.typ) != types.Invalid && c.way(typed(c.inside(x.typ)), target).state == wayFound:
+		c.mayBeAbsent(*x, "`"+c.text(x.node)+"` "+c.lost(x.typ)+", but "+context+" is `"+c.typeName(target)+"`", false)
+	case T.IsDynamic(target):
+		c.doesNotImplement(*x, x.typ, target, context, decl)
+	default:
 		c.wrongType(x.node, c.kindOf(*x), c.describe(*x), target, context, decl, T.IsNumeric(x.typ) && T.IsNumeric(target))
-		x.mode = modeInvalid
 	}
+	x.mode = modeInvalid
 }
 
 // assignable checks one value of a call that returns several: a value of type v, stored
-// where the target type is needed. what names the value.
-func (c *checker) assignable(v types.Type, target types.Type, at int32, what string, context string, decl int32) bool {
+// where the target type is needed. what names the value, and index is its position
+// among the values of the node at. The implicit conversions it goes through are
+// recorded under that node and position.
+func (c *checker) assignable(v types.Type, target types.Type, at int32, index int, what string, context string, decl int32) bool {
 	T := &c.info.Types
 	if v == types.Invalid || target == types.Invalid || T.AssignableTo(v, target) {
+		return true
+	}
+	if w := c.way(typed(v), target); w.state == wayFound {
+		c.info.Parts = append(c.info.Parts, PartConv{Node: at, Index: int32(index), Conv: c.steps(w.steps, v)})
 		return true
 	}
 	d := diag.Diagnostic{
@@ -608,6 +662,16 @@ func (c *checker) assignable(v types.Type, target types.Type, at int32, what str
 	}
 	if decl != 0 {
 		d.Related = []diag.Label{{Span: c.span(decl), Text: context + " is declared here"}}
+	}
+	if T.IsDynamic(target) {
+		l := c.lack(v, target, c.flaw(v, target))
+		d.Code = l.code
+		d.Message = what + " is of type `" + c.typeName(v) + "`, which does not implement `" + c.typeName(target) + "`: it " + l.reason
+		d.Primary.Text = context + " is " + c.a(target)
+		related := l.related
+		related = append(related, d.Related...)
+		d.Related = related
+		d.Notes, d.Help = l.notes, l.help
 	}
 	c.report(d)
 	return false
@@ -622,6 +686,11 @@ func (c *checker) condition(x *operand, keyword string) {
 	}
 	if T.IsBoolean(x.typ) {
 		c.defaultType(x)
+		return
+	}
+	if c.wraps(x.typ) {
+		c.mayBeAbsent(*x, "the condition of this `"+keyword+"` "+c.lost(x.typ)+": `"+c.text(x.node)+"` is not a boolean", false)
+		x.mode = modeInvalid
 		return
 	}
 	d := diag.Diagnostic{
@@ -683,6 +752,14 @@ func (c *checker) unary(node int32) operand {
 		ok, needs = T.IsInteger(x.typ), "an integer"
 	}
 	op := n.Op.String()
+	if !ok && c.wraps(x.typ) && c.orOperand == node {
+		c.prefixBeforeOr(node, x, op, needs)
+		return invalid()
+	}
+	if !ok && c.wraps(x.typ) {
+		c.mayBeAbsent(x, "`"+op+"` needs "+needs+", and `"+c.text(n.A)+"` "+c.lost(x.typ), true)
+		return invalid()
+	}
 	if !ok {
 		d := diag.Diagnostic{
 			Code:    diag.InvalidOperation,
@@ -758,10 +835,31 @@ func class(t types.Type) int {
 // the type of the other, and two untyped numbers take the wider kind. It returns false
 // when the types do not go together, and leaves the report to the caller. An operand
 // may come back invalid, when a constant did not fit; that has been reported.
-func (c *checker) unify(x *operand, y *operand, comparison bool) bool {
+//
+// In a comparison one side may also be wrapped to the type of the other, as the `h` of
+// `c.head == h` is when `c.head` is optional. both says whether that may happen to y
+// too: the value of a `switch` is compared with every case and keeps its type.
+func (c *checker) unify(x *operand, y *operand, comparison bool, both bool) bool {
 	T := &c.info.Types
 	xu, yu := T.IsUntyped(x.typ), T.IsUntyped(y.typ)
+	wrap := func(from *operand, to *operand) bool {
+		w := c.way(*from, to.typ)
+		switch {
+		case w.state == wayFound && (len(w.steps) > 0 || T.IsUntyped(from.typ)):
+			c.follow(from, w, to.typ)
+			return true
+		case w.state == wayAmbiguous:
+			c.ambiguous(*from, w, "the other side of the comparison")
+			from.mode = modeInvalid
+			return true
+		}
+		return false
+	}
 	switch {
+	case comparison && xu && !yu && (c.wraps(y.typ) || T.IsInterface(y.typ)):
+		return wrap(x, y)
+	case comparison && yu && !xu && both && (c.wraps(x.typ) || T.IsInterface(x.typ)):
+		return wrap(y, x)
 	case xu && yu:
 		if class(x.typ) != class(y.typ) {
 			return false
@@ -780,7 +878,47 @@ func (c *checker) unify(x *operand, y *operand, comparison bool) bool {
 	if x.typ == y.typ {
 		return true
 	}
-	return comparison && (T.AssignableTo(x.typ, y.typ) || T.AssignableTo(y.typ, x.typ))
+	if !comparison {
+		return false
+	}
+	if T.AssignableTo(x.typ, y.typ) || T.AssignableTo(y.typ, x.typ) {
+		return true
+	}
+	// When each side could be wrapped to the type of the other, as an `any` and an
+	// `any?` can, the answer must not depend on which one stands on the left: a T is
+	// made a T?, and nothing is stored in an interface for the sake of a comparison.
+	if both && c.viaInterface(*x, y.typ) && !c.viaInterface(*y, x.typ) && c.way(*y, x.typ).state == wayFound {
+		return wrap(y, x)
+	}
+	return wrap(x, y) || (both && wrap(y, x))
+}
+
+// viaInterface reports whether the way of a value to a type puts it into an
+// interface value.
+func (c *checker) viaInterface(x operand, target types.Type) bool {
+	w := c.way(x, target)
+	for _, step := range w.steps {
+		if step.Kind == ConvInterface {
+			return true
+		}
+	}
+	return false
+}
+
+// unifies reports whether two values could stand on the two sides of an operator,
+// without recording or reporting anything.
+func (c *checker) unifies(x operand, y operand, comparison bool) bool {
+	T := &c.info.Types
+	xu, yu := T.IsUntyped(x.typ), T.IsUntyped(y.typ)
+	switch {
+	case xu && yu:
+		return class(x.typ) == class(y.typ)
+	case xu:
+		return c.fitsKind(x.typ, y.typ)
+	case yu:
+		return c.fitsKind(y.typ, x.typ)
+	}
+	return x.typ == y.typ || (comparison && (T.AssignableTo(x.typ, y.typ) || T.AssignableTo(y.typ, x.typ)))
 }
 
 // conversionFix offers to convert one side of an operation on two numeric types.
@@ -818,7 +956,55 @@ func (c *checker) binaryOp(node int32, op syntax.Kind, x operand, y operand) ope
 	at := c.between(x.node, y.node, text)
 	comparison := isComparison(op)
 	before, after := x, y
-	if !c.unify(&x, &y, comparison) {
+	if op == syntax.Equal || op == syntax.NotEqual {
+		// A value compared with an interface value is stored in one first. When its
+		// own type has no `==`, the comparison could only panic.
+		for _, side := range []operand{before, after} {
+			other := after
+			if side.node == after.node {
+				other = before
+			}
+			if side.mode == modeNone || other.mode == modeNone || T.IsUntyped(side.typ) || T.IsUntyped(other.typ) || !T.IsDynamic(other.typ) || T.Comparable(side.typ) || c.way(side, other.typ).state != wayFound {
+				continue
+			}
+			c.report(diag.Diagnostic{
+				Code:    diag.NotComparable,
+				Message: "`" + c.text(side.node) + "` is of type `" + c.typeName(side.typ) + "`, whose values cannot be compared with `" + text + "`",
+				Primary: diag.Label{Span: at, Text: "`" + text + "` is not defined on `" + c.typeName(side.typ) + "`"},
+				Related: []diag.Label{{Span: c.span(side.node), Text: "this would be stored in " + c.a(other.typ) + " and then compared"}},
+				Notes: []string{
+					"two interface values are equal when they hold values of the same type that are equal; for a type without `==` there is no answer, and the comparison stops the program with a panic",
+					"slices and maps have no `==`, and neither has a struct or an array that holds one",
+				},
+			})
+			return invalid()
+		}
+	}
+	if !c.unify(&x, &y, comparison, true) {
+		// An optional or a result on one side, whose value would go with the other side.
+		// A result is never compared, so when one side is a result it is the one to
+		// handle, whatever the other side is.
+		sides := []operand{before, after}
+		if T.Under(after.typ) == types.KindResult && T.Under(before.typ) != types.KindResult {
+			sides = []operand{after, before}
+		}
+		for _, side := range sides {
+			other := after
+			if side.node == after.node {
+				other = before
+			}
+			if !c.wraps(side.typ) || c.inside(side.typ) == types.Invalid {
+				continue
+			}
+			held := typed(c.inside(side.typ))
+			if c.wraps(other.typ) && c.inside(other.typ) != types.Invalid {
+				other = typed(c.inside(other.typ))
+			}
+			if c.unifies(held, other, comparison) {
+				c.mayBeAbsent(side, "`"+text+"` needs a value on each side, and `"+c.text(side.node)+"` "+c.lost(side.typ), true)
+				return invalid()
+			}
+		}
 		c.report(diag.Diagnostic{
 			Code:    diag.MismatchedTypes,
 			Message: "`" + c.text(x.node) + " " + text + " " + c.text(y.node) + "` mixes two types: " + c.kindOf(before) + " and " + c.kindOf(after),
@@ -849,17 +1035,33 @@ func (c *checker) binaryOp(node int32, op syntax.Kind, x operand, y operand) ope
 	case syntax.Equal, syntax.NotEqual:
 		ok = T.IsUntyped(typ) || (T.Comparable(x.typ) && T.Comparable(y.typ))
 		if !ok {
-			c.report(diag.Diagnostic{
+			d := diag.Diagnostic{
 				Code:    diag.NotComparable,
 				Message: "values of type `" + c.typeName(typ) + "` cannot be compared with `" + text + "`",
 				Primary: diag.Label{Span: at, Text: "`" + text + "` is not defined on `" + c.typeName(typ) + "`"},
 				Notes:   []string{"slices and maps have no `==`, and neither has a struct or an array that holds one"},
 				Help:    []string{"compare the lengths and then the elements, one by one"},
-			})
+			}
+			switch {
+			case T.Under(typ) == types.KindResult:
+				d.Notes = []string{"a result is a value or an error; it is handled, not compared"}
+				d.Help = []string{"take the value out first, with `or` or with `if v := ...`, and compare that"}
+			case T.Under(typ) == types.KindOptional:
+				d.Notes = []string{"an optional can be compared when the type it holds can, and `" + c.typeName(T.Elem(typ)) + "` cannot: slices and maps have no `==`"}
+				d.Help = []string{"to ask whether a value is there, compare with `none`"}
+			case T.IsUnion(typ):
+				d.Notes = []string{"a union can be compared when every member can, and slices and maps have no `==`"}
+				d.Help = []string{"switch on the type it holds, and compare the members"}
+			}
+			c.report(d)
 			return invalid()
 		}
 	case syntax.Less, syntax.LessEqual, syntax.Greater, syntax.GreaterEqual:
 		ok, works = T.Ordered(typ), "numbers and strings"
+	}
+	if !ok && c.wraps(typ) {
+		c.mayBeAbsent(before, "`"+text+"` needs a value on each side, and `"+c.text(before.node)+"` "+c.lost(typ), true)
+		return invalid()
 	}
 	if !ok {
 		d := diag.Diagnostic{
@@ -1153,7 +1355,7 @@ func (c *checker) conversion(node int32, target types.Type) operand {
 			d.Message = "a conversion takes one value, and `...` cannot spread a slice into it"
 		}
 		if count > 1 && T.Under(target) == types.KindStruct {
-			d.Help = []string{"to build a `" + c.typeName(target) + "` from its parts, write a literal with braces: `" + c.text(n.A) + "{...}`"}
+			d.Help = []string{"to build " + c.a(target) + " from its parts, write a literal with braces: `" + c.text(n.A) + "{...}`"}
 		}
 		c.report(d)
 		c.rest(n.B, 0)
@@ -1161,17 +1363,49 @@ func (c *checker) conversion(node int32, target types.Type) operand {
 	}
 	arg := c.tree.ListAt(n.B, 0)
 	x := c.argument(arg)
+	c.complete(target)
+	if c.wraps(target) || T.IsInterface(target) {
+		// `int?(n)`, `Shape(c)`, `error(e)`: the conversion says in writing what an
+		// assignment does by itself.
+		if x.mode != modeNone {
+			c.single(&x)
+		}
+		if x.mode == modeInvalid {
+			return invalid()
+		}
+		w := c.way(x, target)
+		switch {
+		case w.state == wayFound:
+			c.follow(&x, w, target)
+			if x.mode == modeInvalid {
+				return invalid()
+			}
+			return operand{mode: modeValue, typ: target}
+		case w.state == wayAmbiguous:
+			c.ambiguous(x, w, "`"+c.typeName(target)+"`")
+			return invalid()
+		case x.mode == modeNone:
+			c.noneNotOptional(x, target, "the result of this conversion", 0)
+			return invalid()
+		case T.IsDynamic(target) && !(c.wraps(x.typ) && c.inside(x.typ) != types.Invalid && c.way(typed(c.inside(x.typ)), target).state == wayFound):
+			c.doesNotImplement(x, T.Default(x.typ), target, "the type of the conversion", 0)
+			return invalid()
+		}
+	}
 	c.single(&x)
 	if x.mode == modeInvalid {
 		return invalid()
 	}
-	c.complete(target)
 	impossible := func() operand {
 		d := diag.Diagnostic{
 			Code:    diag.InvalidConversion,
 			Message: "`" + c.text(arg) + "`, which is " + c.describe(x) + ", cannot be converted to `" + c.typeName(target) + "`",
 			Primary: diag.Label{Span: n.Span, Text: "no conversion from " + c.kindOf(x) + " to `" + c.typeName(target) + "`"},
 			Notes:   []string{"conversions exist between the numeric types, between a string and a slice of bytes or of runes, and between types that are built the same way"},
+		}
+		if T.IsInterface(x.typ) && !T.IsInterface(target) && !c.wraps(target) {
+			d.Notes = []string{c.a(x.typ) + " holds a value of a type that is known only when the program runs, so a conversion cannot say what to do when it is not " + c.a(target)}
+			d.Help = []string{"ask for the type with a type assertion: `" + c.text(arg) + ".(" + c.text(n.A) + ")` yields `" + c.typeName(T.Optional(target)) + "`, which is none when the value is of another type"}
 		}
 		if (T.IsString(x.typ) && T.IsNumeric(target)) || (T.IsNumeric(x.typ) && !T.IsInteger(x.typ) && T.IsString(target)) {
 			d.Help = []string{"turning text into a number, or a number into text, is the work of library functions, which arrive with the standard library"}

@@ -1,0 +1,8 @@
+package main
+
+func same(a any, list []int) bool {
+	return a == list
+}
+
+func main() {
+}

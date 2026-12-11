@@ -108,9 +108,14 @@ func (v *verifier) fresh() {
 			switch b.Term.Kind {
 			case TermGoto:
 				next = append(next, b.Term.Then)
-			case TermBranch:
+			case TermBranch, TermIs:
 				next = append(next, b.Term.Then, b.Term.Else)
-			case TermCall:
+			case TermSwitch:
+				next = append(next, b.Term.Targets...)
+			case TermCompare:
+				// A comparison runs no code of the program.
+				next = append(next, b.Term.Then)
+			case TermCall, TermCallMethod:
 				out = facts{locals: make([]bool, len(f.Locals)), consts: []int64{}}
 				next = append(next, b.Term.Then)
 			case TermAssert:

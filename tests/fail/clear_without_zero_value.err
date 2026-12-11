@@ -1,0 +1,10 @@
+error[E0511]: each element of `row` needs a value: `Shape` has no zero value
+  at fail/clear_without_zero_value.cb:18:8
+   |
+18 |     clear(row)
+   |           ^^^ `clear` sets every element to the zero value of its type
+   |
+note: a union holds exactly one of its members, and none of them can be chosen for the program
+help: to empty the slice, shorten it: `row = row[:0]`
+
+cb: found 1 error; run `cb explain E0511` to read more about it

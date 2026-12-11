@@ -1,0 +1,11 @@
+error[E0607]: this interface asks for the method `Read` with two signatures
+  at fail/interface_method_two_signatures.cb:9:2
+  |
+8 |     Reader
+  |     ~~~~~~ `Reader` asks for `Read() string`
+9 |     Read() int
+  |     ^^^^ here it is `Read() int`
+  |
+note: a type has one method of each name, so no type could implement both
+
+cb: found 1 error; run `cb explain E0607` to read more about it

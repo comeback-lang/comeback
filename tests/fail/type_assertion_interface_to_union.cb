@@ -1,0 +1,20 @@
+package main
+
+type Shape interface {
+	Area() float64
+}
+
+type Token interface {
+	Number | Word
+}
+
+type Number struct{ v int }
+type Word struct{ s string }
+
+func describe(s Shape) {
+	t := s.(Token) or return
+	_ = t
+}
+
+func main() {
+}

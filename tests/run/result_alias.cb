@@ -1,0 +1,76 @@
+// A result type under another name. An alias is the type itself, so a function
+// declared with it can fail exactly as one that writes the `!` out.
+package main
+
+type Bad struct {
+	code int
+}
+
+type Parsed = int ! Bad
+
+type Done = ! Bad
+
+func parse(s string) Parsed {
+	if s == "" {
+		return Bad{1}
+	}
+	return len(s)
+}
+
+// or return passes the error on from a function declared through the alias.
+func twice(s string) Parsed {
+	n := parse(s) or return
+	return 2 * n
+}
+
+// A bare return is success, and so is the end of the function.
+func check(s string) Done {
+	if s == "skip" {
+		return
+	}
+	_ = parse(s) or return
+}
+
+// The alias and the written form are one type.
+func written(s string) int ! Bad {
+	return twice(s)
+}
+
+// A constant that only one side can hold goes to that side; one that both can hold
+// says which it is.
+func limit(high bool) int ! float64 {
+	if high {
+		return 1.5
+	}
+	return int(2)
+}
+
+func small(n int) int8 ! int16 {
+	if n > 0 {
+		return 300
+	}
+	return int8(100)
+}
+
+func main() {
+	println(parse("abc") or { -1 }, parse("") or { -err.code })
+	println(twice("abcd") or { -1 }, twice("") or { -err.code }, written("xy") or { -1 })
+	check("skip") or { println("not printed") }
+	check("ok") or { println("not printed") }
+	check("") or { println("check failed with", err.code) }
+	if n := twice("abcdef") {
+		println("twice gives", n)
+	} else {
+		println("not printed", err.code)
+	}
+	println(limit(false) or { -1 }, limit(true) or { int(err * 10) })
+	println(small(0) or { -1 }, small(1) or { int8(err - 200) })
+
+	// A block may declare a name of its own in place of the error it was given.
+	n := parse("") or {
+		err := "nothing to parse"
+		println(err)
+		0
+	}
+	println(n)
+}

@@ -1,0 +1,14 @@
+File package=main
+  TypeDecl
+    TypeSpec
+      name: Ident Expr
+      type: InterfaceType
+        MethodSpec
+          name: Ident String
+          signature: Signature
+            results:
+              Param
+                type: Ident string
+        Union
+          Ident Literal
+          Ident Binary

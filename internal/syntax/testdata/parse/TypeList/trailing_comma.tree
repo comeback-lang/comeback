@@ -1,0 +1,19 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      TypeSwitch
+        guard: TypeAssert
+          operand: Ident x
+        cases:
+          Case
+            values:
+              Ident int
+              Ident string
+
+error[E0101]: expected a type, found `:`
+  at TypeList/trailing_comma.cb:5:19
+  |
+5 |     case int, string,:
+  |                      ^ a case of a type switch names the types it matches

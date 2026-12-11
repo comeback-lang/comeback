@@ -1,0 +1,14 @@
+(n+-(n+three)) -4
+n 5 10 true 120 true
+-n -5 0 false 0 false
+(n+n) 11 22 true 22 false
+seven 7 14 true 168 true
+<n> <-n> <(n+-(n+three))>
+a Text: seven 7
+an Expr again: 7
+Num 5
+Shower -n
+Shower (n+n)
+Shower seven
+1 n 2
+60 5

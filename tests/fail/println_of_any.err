@@ -1,0 +1,10 @@
+error[E0422]: `println` cannot write `a`, which is of type `any`
+  at fail/println_of_any.cb:4:10
+  |
+4 |     println(a)
+  |             ^ an interface value holds a value of a type that is known only when the program runs
+  |
+note: the builtin `println` writes numbers, strings and booleans; formatting of other values arrives with the standard library
+help: switch on the type it holds, as in `switch v := a.(type) { ... }`, and write that
+
+cb: found 1 error; run `cb explain E0422` to read more about it

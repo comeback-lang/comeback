@@ -1,0 +1,11 @@
+error[E0603]: this interface lists its member types in two places
+  at fail/union_in_two_lists.cb:13:2
+   |
+12 |     Circle
+   |     ~~~~~~ the first list is here
+13 |     Square
+   |     ^^^^^^ a second list of members
+   |
+note: a union lists all of its members in one list, separated by `|`; the list may run over several lines when each line but the last ends in `|`
+
+cb: found 1 error; run `cb explain E0603` to read more about it

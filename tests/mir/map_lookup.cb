@@ -1,0 +1,19 @@
+// Reading a map is a lookup that yields an optional and adds nothing; `delete` used as
+// a value takes the entry out.
+package main
+
+func count(m map[string]int, k string) int {
+	return m[k] or { 0 }
+}
+
+func has(m map[string]int, k string) bool {
+	return m[k] != none
+}
+
+func main() {
+	m := map[string]int{"a": 1}
+	println(count(m, "a"), has(m, "b"))
+	old := delete(m, "a")
+	delete(m, "b")
+	println(old == 1)
+}

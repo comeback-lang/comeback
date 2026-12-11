@@ -1,0 +1,12 @@
+error[E0505]: `or return` would discard the error of `parse(text)`
+  at fail/or_return_in_named_result_function.cb:16:19
+   |
+15 | func twice(text string) Parsed {
+   |                         ~~~~~~ `twice` returns a `Parsed`, a type of its own: for `or return` the function itself has to say `!`
+16 |     n := parse(text) or return
+   |                      ^^^^^^^^^ `twice` cannot return a `Failed`
+   |
+note: `or return` passes the error on to the caller, which only a function declared with `! Failed` can do
+help: write the result of `twice` as `int ! Failed`, or handle the error here, in a block: `or { ... }`
+
+cb: found 1 error; run `cb explain E0505` to read more about it

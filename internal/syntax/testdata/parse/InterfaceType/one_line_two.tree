@@ -1,0 +1,17 @@
+File package=main
+  TypeDecl
+    TypeSpec
+      name: Ident Shape
+      type: InterfaceType
+        MethodSpec
+          name: Ident Area
+          signature: Signature
+            results:
+              Param
+                type: Ident float64
+        MethodSpec
+          name: Ident Name
+          signature: Signature
+            results:
+              Param
+                type: Ident string

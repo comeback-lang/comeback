@@ -1,0 +1,6 @@
+package main
+
+type ReadWriter interface {
+	Reader
+	Writer
+}

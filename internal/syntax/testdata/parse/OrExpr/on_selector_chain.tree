@@ -1,0 +1,22 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Assign :=
+        left:
+          Ident n
+        right:
+          Or
+            operand: Call
+              function: Selector
+                operand: Call
+                  function: Selector
+                    operand: Ident cfg
+                    name: Ident section
+                  arguments:
+                    Ident name
+                name: Ident value
+              arguments:
+                Ident key
+            handler: Return

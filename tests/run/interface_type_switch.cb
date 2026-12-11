@@ -1,0 +1,132 @@
+// compat: go
+package main
+
+// A type switch on an interface value asks which type the value is of. The cases
+// are asked in order; a case that names an interface type takes every value that has
+// its methods.
+
+type Celsius int
+type Meters int
+
+type Stringer interface {
+	String() string
+}
+
+type Point struct {
+	x, y int
+}
+
+func (p Point) String() string { return "point" }
+
+type Label string
+
+func (l Label) String() string { return string(l) }
+
+type Pair struct {
+	a, b any
+}
+
+func describe(v any) string {
+	switch x := v.(type) {
+	case int:
+		if x < 0 {
+			return "negative int"
+		}
+		return "int"
+	case string:
+		return "string " + x
+	case bool:
+		if x {
+			return "true"
+		}
+		return "false"
+	case Celsius:
+		return "celsius"
+	case Meters:
+		return "meters"
+	case uint8, int64:
+		return "uint8 or int64"
+	case Point:
+		if x.x == x.y {
+			return "diagonal point"
+		}
+		return "point"
+	case Stringer:
+		return "stringer " + x.String()
+	case []int:
+		if len(x) == 0 {
+			return "no ints"
+		}
+		return "ints"
+	case [2]string:
+		return "two strings: " + x[0] + x[1]
+	case map[string]int:
+		return "map"
+	case Pair:
+		return "pair of " + describe(x.a) + " and " + describe(x.b)
+	case error:
+		return "error " + x.Error()
+	}
+	return "something else"
+}
+
+type Failure struct {
+	code int
+}
+
+func (f Failure) Error() string { return "failure" }
+
+// The first case that matches is taken: every Point is a Stringer.
+func order(v any) string {
+	switch v.(type) {
+	case Stringer:
+		return "stringer first"
+	case Point:
+		return "never"
+	default:
+		return "neither"
+	}
+}
+
+// The default case may stand anywhere.
+func middle(v any) int {
+	switch x := v.(type) {
+	default:
+		_ = x
+		return 0
+	case int:
+		return x + 1
+	case string:
+		return len(x)
+	}
+}
+
+func main() {
+	values := []any{
+		7, -7, "text", true, false, Celsius(20), Meters(20), uint8(1), int64(1),
+		Point{1, 2}, Point{3, 3}, Label("label"), []int{1}, []int{}, [2]string{"a", "b"},
+		map[string]int{}, Pair{1, "one"}, Pair{Pair{true, Celsius(1)}, []int{}},
+		Failure{3}, 2.5, uint16(9), [3]string{"a", "b", "c"},
+	}
+	for i := 0; i < len(values); i++ {
+		println(describe(values[i]))
+	}
+	println(order(Point{1, 1}), order(Label("x")), order(1))
+	println(middle(41), middle("four"), middle(true))
+
+	// A switch on a value of an interface type with methods.
+	var s Stringer = Label("held")
+	switch v := s.(type) {
+	case Point:
+		println("a point", v.x)
+	case Label:
+		println("a label of length", len(v))
+	}
+	s = Point{5, 6}
+	switch v := s.(type) {
+	case Label:
+		println("a label of length", len(v))
+	case Point:
+		println("a point", v.x, v.y)
+	}
+}

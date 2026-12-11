@@ -1,0 +1,11 @@
+package main
+
+func ready() bool {
+	return true
+}
+
+func main() {
+	if ok := ready() {
+		println(ok)
+	}
+}

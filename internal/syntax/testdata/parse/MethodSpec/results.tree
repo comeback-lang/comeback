@@ -1,0 +1,13 @@
+File package=main
+  TypeDecl
+    TypeSpec
+      name: Ident Pair
+      type: InterfaceType
+        MethodSpec
+          name: Ident Both
+          signature: Signature
+            results:
+              Param
+                type: Ident int
+              Param
+                type: Ident string

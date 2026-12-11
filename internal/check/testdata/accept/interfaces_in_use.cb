@@ -1,0 +1,114 @@
+package main
+
+type Base struct{ id int }
+
+func (b Base) ID() int { return b.id }
+
+type User struct {
+	Base
+	name string
+}
+
+func (u User) Name() string { return u.name }
+
+type Entity interface {
+	ID() int
+}
+
+type NamedEntity interface {
+	Entity
+	Name() string
+}
+
+type MyErr error
+
+type Alias = Entity
+
+type Finder interface {
+	Find(id int) Entity?
+	Load(id int) (Entity, int) ! error
+	Each(ids ...int) int
+}
+
+type Repo struct{ users []User }
+
+func (r Repo) Find(id int) Entity? {
+	for i := range r.users {
+		if r.users[i].ID() == id {
+			return r.users[i]
+		}
+	}
+	return none
+}
+
+type NotFound struct{ id int }
+
+func (n NotFound) Error() string { return "not found" }
+
+func (r Repo) Load(id int) (Entity, int) ! error {
+	e := r.Find(id) or { return NotFound{id} }
+	return e, 1
+}
+
+func (r Repo) Each(ids ...int) int { return len(ids) }
+
+type Pair struct {
+	first  Entity
+	second any
+	err    error?
+}
+
+func use(f Finder) int ! error {
+	e, n := f.Load(1) or return
+	if x := f.Find(2) {
+		return x.ID() + n
+	}
+	return e.ID() + f.Each(1, 2, 3)
+}
+
+func wrap(e error) MyErr { return e }
+
+func narrow(n NamedEntity) Entity { return n }
+
+func choose(flag bool) Entity {
+	type local interface{ ID() int }
+	var l local = Base{1}
+	if flag {
+		return l
+	}
+	return User{Base{2}, "u"}
+}
+
+var registry = map[string]Entity{"a": Base{1}}
+var list = []any{1, "two", 3.0, Base{4}}
+
+func main() {
+	r := Repo{[]User{{Base{1}, "ann"}}}
+	n := use(r) or { println(err.Error()); return }
+	println(n)
+	p := Pair{Base{1}, "x", none}
+	p.err = NotFound{3}
+	p.second = p.first
+	var a Alias = p.first
+	println(a.ID())
+	var me MyErr = NotFound{1}
+	var back error = me
+	println(back.Error(), wrap(back).Error())
+	println(narrow(User{Base{5}, "z"}).ID(), choose(true).ID())
+	for k := range registry {
+		println(k)
+	}
+	if e := p.err {
+		println(e.Error())
+	}
+	switch p.first {
+	case Base{1}:
+		println("one")
+	}
+	var opt int? = 3
+	var any2 any = opt
+	if o := any2.(int?) {
+		_ = o
+	}
+	println(len(list))
+}

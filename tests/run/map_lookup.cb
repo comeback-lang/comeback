@@ -1,0 +1,85 @@
+// Reading a map yields an optional: the key may be missing. Nothing is added.
+package main
+
+type Point struct {
+	x int
+	y int
+}
+
+var registry map[string]int
+
+func count(m map[string]int, k string) int {
+	return m[k] or { 0 }
+}
+
+func main() {
+	ages := map[string]int{"ada": 36, "zero": 0}
+	if a := ages["ada"] {
+		println("ada", a)
+	}
+	if a := ages["zero"] {
+		println("zero is there:", a)
+	}
+	if a := ages["bob"] {
+		println("bob", a)
+	} else {
+		println("no bob")
+	}
+	println(ages["ada"] == none, ages["bob"] == none, ages["zero"] != none)
+	println(count(ages, "ada"), count(ages, "bob"))
+
+	// Reading never adds an entry.
+	println(len(ages))
+	_ = ages["x"]
+	_ = ages["y"] or { 1 }
+	println(len(ages))
+
+	// A map that was never made reads as empty.
+	println(registry["a"] == none, len(registry))
+	var local map[int]string
+	println(local[1] or { "empty" })
+
+	// Struct values and array keys.
+	points := map[[2]int]Point{}
+	points[[2]int{0, 1}] = Point{5, 6}
+	p := points[[2]int{0, 1}] or { Point{} }
+	q := points[[2]int{1, 0}] or { Point{-1, -1} }
+	println(p.x, p.y, q.x, q.y)
+
+	// delete yields the entry it removed.
+	removed := delete(ages, "ada")
+	println(removed == 36, len(ages))
+	again := delete(ages, "ada")
+	println(again == none, len(ages))
+	println(delete(ages, "zero") or { -1 }, delete(ages, "zero") or { -1 })
+	delete(ages, "nobody")
+	println(len(ages))
+
+	// An update that depends on what is there.
+	words := []string{"a", "b", "a", "c", "a", "b"}
+	seen := map[string]int{}
+	for _, w := range words {
+		seen[w] = (seen[w] or { 0 }) + 1
+	}
+	println(seen["a"] or { 0 }, seen["b"] or { 0 }, seen["c"] or { 0 }, seen["d"] or { 0 })
+
+	// A map whose values are optional: an entry may hold nothing.
+	nick := map[string](string?){"ada": "countess", "bob": none}
+	for _, name := range []string{"ada", "bob", "cy"} {
+		if entry := nick[name] {
+			println(name, entry or { "(no nickname)" })
+		} else {
+			println(name, "(unknown)")
+		}
+	}
+
+	// The key is computed once.
+	println(seen[next()] or { -1 }, keys)
+}
+
+var keys int
+
+func next() string {
+	keys++
+	return "b"
+}

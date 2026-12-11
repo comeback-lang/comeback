@@ -1,0 +1,14 @@
+package main
+
+type E struct{}
+
+func read(n int) (int ! E)? {
+	if n == 0 {
+		return none
+	}
+	return n
+}
+
+func main() {
+	_ = read(1)
+}

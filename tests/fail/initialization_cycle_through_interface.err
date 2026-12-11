@@ -1,0 +1,15 @@
+error[E0216]: the value of `heading` depends on itself
+  at fail/initialization_cycle_through_interface.cb:15:5
+   |
+ 9 | func (t Title) Name() string { return heading }
+   |                ~~~~ `Title.Name` reads `heading`
+10 |
+11 | func first(n Named) string {
+   |      ~~~~~ `first` calls a method through an interface, and it may be `Title.Name`
+  ...
+15 | var heading = first(Title{})
+   |     ^^^^^^^ to compute `heading`, `first` is called
+   |
+note: a package variable is initialized after the variables its value uses, directly or through the functions it calls; here that order has no start
+
+cb: found 1 error; run `cb explain E0216` to read more about it

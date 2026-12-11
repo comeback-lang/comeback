@@ -1,0 +1,142 @@
+// Results: a value or an error, and the ways to handle the error.
+package main
+
+type ParseError struct {
+	text   string
+	column int
+}
+
+type Code int
+
+const (
+	Missing Code = 1
+	Denied  Code = 2
+)
+
+func digit(c byte, column int) int ! ParseError {
+	if c < '0' || c > '9' {
+		return ParseError{"not a digit", column}
+	}
+	return int(c - '0')
+}
+
+// or return passes the error on.
+func number(s string) int ! ParseError {
+	if len(s) == 0 {
+		return ParseError{"empty", 0}
+	}
+	n := 0
+	for i := 0; i < len(s); i++ {
+		n = n*10 + (digit(s[i], i) or return)
+	}
+	return n
+}
+
+// A function that returns nothing but an error: reaching the end is success.
+func check(n int) ! Code {
+	if n < 0 {
+		return Missing
+	}
+	if n > 100 {
+		return Denied
+	}
+}
+
+func checkAll(list []int) ! Code {
+	for _, n := range list {
+		check(n) or return
+	}
+	return
+}
+
+// Named results, and a `return` that takes them as they stand.
+func divide(a int, b int) (q int, r int) ! string {
+	if b == 0 {
+		return "division by zero"
+	}
+	q = a / b
+	r = a % b
+	return
+}
+
+func explain(c Code) string {
+	switch c {
+	case Missing:
+		return "missing"
+	case Denied:
+		return "denied"
+	}
+	return "unknown"
+}
+
+func main() {
+	// A block that gives a value to go on with; the error is `err` inside it.
+	a := number("123") or { -1 }
+	b := number("12x") or {
+		println("error:", err.text, "at", err.column)
+		-1
+	}
+	println(a, b)
+
+	// The error under another name.
+	c := number("") or e {
+		println("error:", e.text)
+		0
+	}
+	println(c)
+
+	// Testing for the value: the other block sees the error.
+	if n := number("77") {
+		println("parsed", n)
+	} else {
+		println("failed", err.text)
+	}
+	if n := number("7 7") {
+		println("parsed", n)
+	} else {
+		println("failed", err.text, err.column)
+	}
+
+	// A result kept whole, and handled later.
+	kept := number("9")
+	later := kept or { 0 }
+	println(later)
+
+	// Errors without a value.
+	check(5) or {
+		println("not printed")
+	}
+	check(-1) or {
+		println("check:", explain(err))
+	}
+	checkAll([]int{1, 2, 3}) or {
+		println("not printed")
+	}
+	checkAll([]int{1, 200, -3}) or {
+		println("checkAll:", explain(err))
+	}
+	if n := checkCount([]int{1, 2}) {
+		println("count", n)
+	}
+
+	// An error discarded in writing.
+	_ = check(-5)
+	_ = number("zz")
+
+	// Several values or an error.
+	q, r := divide(17, 5) or {
+		println("not printed")
+		return
+	}
+	println(q, r)
+	if q, r := divide(1, 0) {
+		println(q, r)
+	} else {
+		println("divide:", err)
+	}
+}
+
+func checkCount(list []int) int ! Code {
+	checkAll(list) or return
+	return len(list)
+}

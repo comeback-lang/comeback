@@ -1,0 +1,10 @@
+error[E0199]: structs that embed an interface are not supported yet
+  at fail/struct_embeds_interface.cb:8:2
+  |
+8 |     Shape
+  |     ^^^^^ not supported by this version of cb
+  |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: give the field a name, as in `shape Shape`, and call the methods through it
+
+cb: found 1 error; run `cb explain E0199` to read more about it

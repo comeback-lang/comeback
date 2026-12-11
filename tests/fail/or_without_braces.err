@@ -1,0 +1,13 @@
+error[E0101]: expected `return` or a block after `or`, found number `0`
+  at fail/or_without_braces.cb:11:24
+   |
+11 |     age := find("Ada") or 0
+   |                        ~~ `or` is followed by `return`, by `{ ... }`, or by a name for the error and `{ ... }`
+   |                           ^ what to do when the value is missing goes here
+   |
+help: a fallback value goes in braces
+   |
+11 |     age := find("Ada") or { 0 }
+   |                           +   +
+
+cb: found 1 error; run `cb explain E0101` to read more about it

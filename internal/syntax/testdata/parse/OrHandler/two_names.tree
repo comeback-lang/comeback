@@ -1,0 +1,15 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Bad
+
+error[E0101]: expected `return` or a block after `or`, found identifier `e`
+  at OrHandler/two_names.cb:4:19
+  |
+4 |     n := parse(s) or e f {
+  |                   ~~ `or` is followed by `return`, by `{ ... }`, or by a name for the error and `{ ... }`
+  |                      ^ what to do when the value is missing goes here
+  |
+help: the block of an `or` can name one thing, the error: `or e { ... }`

@@ -1,0 +1,13 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Bad
+
+error[E0101]: expected a type, found `)`
+  at TypeAssertion/no_type.cb:4:10
+  |
+4 |     n := x.()
+  |           ~~ `.(` starts a type assertion, as in `x.(Circle)`
+  |             ^ the type the value is tested for goes here

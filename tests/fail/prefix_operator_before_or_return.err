@@ -1,0 +1,17 @@
+error[E0502]: `!` needs a boolean, and `ready(key)` may hold an error
+  at fail/prefix_operator_before_or_return.cb:11:6
+   |
+ 3 | func ready(key string) bool ! string {
+   |      ~~~~~ `ready` is declared to return `bool ! string`
+  ...
+11 |     if !ready(key) or return {
+   |         ^^^^^^^^^^ this is a `bool ! string`: a `bool`, or an error of type `string`
+   |                    ~~~~~~~~~ this `or` handles `!ready(key)` as a whole, the `!` included
+   |
+note: `or` handles the unary expression on its left, and a prefix operator is part of that expression: `!` is applied first, to a value that may not be there
+help: put the `or` in parentheses with what it handles
+   |
+11 |     if !(ready(key) or return) {
+   |         +                    +
+
+cb: found 1 error; run `cb explain E0502` to read more about it

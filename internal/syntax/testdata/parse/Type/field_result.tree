@@ -1,0 +1,16 @@
+File package=main
+  TypeDecl
+    TypeSpec
+      name: Ident Cell
+      type: StructType
+        Field
+          names:
+            Ident value
+          type: ResultType
+            value: Ident int
+            error: Ident ParseError
+        Field
+          names:
+            Ident next
+          type: OptionalType
+            element: Ident Cell

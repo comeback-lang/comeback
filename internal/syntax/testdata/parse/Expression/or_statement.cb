@@ -1,5 +1,5 @@
 package main
 
 func main() {
-	load() or panic("no file")
+	load() or return
 }

@@ -1,0 +1,28 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Assign :=
+        left:
+          Ident n
+        right:
+          Or
+            operand: TypeAssert
+              operand: Ident x
+              type: Ident Circle
+            handler: Return
+      Assign :=
+        left:
+          Ident m
+        right:
+          Or
+            operand: TypeAssert
+              operand: Ident x
+              type: Ident Square
+            handler: Block
+              ExprStmt
+                CompositeLit
+                  type: Ident Square
+                  elements:
+                    Int 1

@@ -1,0 +1,12 @@
+error[E0606]: `Number` is listed as a member of this union and has no method `Text`
+  at fail/union_member_without_method.cb:4:2
+  |
+4 |     Number | Word
+  |     ^^^^^^ every member needs the method `Text`
+5 |     Text() string
+  |     ~~~~~~~~~~~~~ the interface asks for `Text() string`
+  |
+note: a method that a union lists can be called on its values, whichever member they hold; so every member has to implement it
+help: declare the method on `Number`: `func (x Number) Text() string { ... }`
+
+cb: found 1 error; run `cb explain E0606` to read more about it

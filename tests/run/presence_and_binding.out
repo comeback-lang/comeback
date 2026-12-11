@@ -1,0 +1,14 @@
+quiet is set to false
+loud is set to true
+other is not set
+inside: 4
+in the else block: outer
+after: outer
+parsed 3
+failed: empty
+101
+102
+203
+67
+-4 false
+true true

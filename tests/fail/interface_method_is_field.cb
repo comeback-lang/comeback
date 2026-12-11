@@ -1,0 +1,12 @@
+package main
+
+type Shape interface {
+	Area() float64
+}
+
+type Plot struct{ Area float64 }
+
+func main() {
+	var s Shape = Plot{2}
+	println(s.Area())
+}

@@ -1,0 +1,10 @@
+File package=main
+  VarDecl
+    VarSpec
+      names:
+        Ident x
+      type: SliceType
+        element: Paren
+          ResultType
+            value: Ident int
+            error: Ident ParseError

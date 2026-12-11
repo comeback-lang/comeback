@@ -1,0 +1,11 @@
+error[E0413]: `save` returns nothing, or an error, and `len(name)` is neither
+  at fail/return_value_without_value_result.cb:9:9
+  |
+8 | func save(name string) ! Missing {
+  |                          ~~~~~~~ `save` promises this
+9 |     return len(name)
+  |            ^^^^^^^^^ this is `int`, not a `Missing`
+  |
+help: a `return` without a value is success; to fail, return a `Missing`
+
+cb: found 1 error; run `cb explain E0413` to read more about it

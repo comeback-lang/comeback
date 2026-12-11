@@ -1,0 +1,14 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Bad
+
+error[E0101]: comeback has no `?.` operator
+  at PrimaryExpr/question_then_call.cb:4:15
+  |
+4 |     x := parse(s)?.value
+  |                  ^^ a field or a method is selected from a value that is there
+  |
+note: a value that may be missing is handled before it is used: `or return` passes the absence on to the caller, `or { ... }` gives a value to use in its place, and `if v := x { ... }` runs only when the value is there

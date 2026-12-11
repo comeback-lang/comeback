@@ -1,0 +1,10 @@
+error[E0509]: the value and the error of `any ! error` cannot be told apart
+  at fail/result_any_or_error.cb:3:23
+  |
+3 | func load(key string) any ! error {
+  |                       ^^^^^^^^^^^ an `error` can be stored where an `any` is expected
+  |
+note: where a `T ! E` is expected, a `T` is the value and an `E` is the error, with no keyword to say which; so neither type may be assignable to the other
+help: say what the value can be with a type that an error is not: a struct that holds the `any`, or a union that lists the types it may have
+
+cb: found 1 error; run `cb explain E0509` to read more about it

@@ -1,0 +1,9 @@
+error[E0413]: this `return` gives nothing, but `age` returns 1 value, or an error
+  at fail/return_nothing_from_failing_function.cb:17:2
+   |
+16 | func age(name string) int ! Missing {
+   |                       ~~~~~~~~~~~~~ `age` promises this
+17 |     return
+   |     ^^^^^^ a value or an error is missing
+
+cb: found 1 error; run `cb explain E0413` to read more about it

@@ -1,0 +1,7 @@
+package main
+
+func main() {
+	if v := find(k) {
+		println(v)
+	}
+}

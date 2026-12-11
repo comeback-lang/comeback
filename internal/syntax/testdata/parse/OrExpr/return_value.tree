@@ -1,0 +1,12 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Return
+        Or
+          operand: Call
+            function: Ident parse
+            arguments:
+              Ident s
+          handler: Return

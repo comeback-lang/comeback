@@ -1,0 +1,16 @@
+error[E0413]: this `return` says "no error" with `nil`, which comeback does not have
+  at fail/return_nil_for_success.cb:12:9
+   |
+ 8 | func save(name string) ! error {
+   |                          ~~~~~ `save` returns nothing, or an error
+  ...
+12 |     return nil
+   |            ^^^ a `return` without a value is success
+   |
+note: in Go a function that can fail returns an error value, and `nil` says that there is none; in comeback the function either succeeds or returns an error, so success needs no word
+help: return without a value
+   |
+12 |     return nil
+   |            ---
+
+cb: found 1 error; run `cb explain E0413` to read more about it

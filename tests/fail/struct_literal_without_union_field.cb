@@ -1,0 +1,24 @@
+package main
+
+type Circle struct {
+	r int
+}
+
+type Square struct {
+	side int
+}
+
+type Shape interface {
+	Circle | Square
+}
+
+
+type Drawing struct {
+	name  string
+	shape Shape
+}
+
+func main() {
+	d := Drawing{name: "plan"}
+	println(d.name)
+}

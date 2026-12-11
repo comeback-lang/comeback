@@ -1,0 +1,11 @@
+File package=main
+  FuncDecl
+    name: Ident save
+    signature: Signature
+      parameters:
+        Param
+          names:
+            Ident path
+          type: Ident string
+      error: Ident IOError
+    body: Block

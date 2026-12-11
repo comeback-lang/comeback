@@ -1,0 +1,121 @@
+// `or` wherever an expression stands, with every way its block can end.
+package main
+
+var calls int
+
+func find(k string) int? {
+	calls++
+	switch k {
+	case "one":
+		return 1
+	case "two":
+		return 2
+	}
+	return none
+}
+
+func note(s string) int {
+	println("  note", s)
+	return 0
+}
+
+// or return in a function without results: it returns.
+func report(k string) {
+	v := find(k) or return
+	println("found", v)
+}
+
+// or return in a function with an optional result: it returns none.
+func double(k string) int? {
+	return 2 * (find(k) or return)
+}
+
+// The operands are evaluated in order, and what follows the `or` is not when it leaves.
+func ordered(k string) int? {
+	return note("left") + (find(k) or return) + note("right")
+}
+
+func sum(keys []string) int {
+	total := 0
+	for _, k := range keys {
+		total += find(k) or { continue }
+	}
+	return total
+}
+
+func firstMissing(keys []string) int {
+	at := -1
+	for i, k := range keys {
+		_ = find(k) or {
+			at = i
+			break
+		}
+	}
+	return at
+}
+
+func nested(a string, b string) int {
+	return find(a) or {
+		find(b) or { -1 }
+	}
+}
+
+func arguments(a string, b string) int {
+	return add(find(a) or { 10 }, find(b) or { 20 })
+}
+
+func add(x int, y int) int {
+	return x + y
+}
+
+func grid() int {
+	count := 0
+outer:
+	for _, a := range []string{"one", "none", "two"} {
+		for _, b := range []string{"two", "one"} {
+			x := find(a) or { continue outer }
+			y := find(b) or { break outer }
+			count += x * y
+		}
+	}
+	return count
+}
+
+func drain(keys []string) int {
+	i := 0
+	total := 0
+	for i < len(keys) {
+		total += find(keys[i]) or { return total }
+		i++
+	}
+	return total
+}
+
+func main() {
+	report("one")
+	report("three")
+	println(double("two") or { -1 }, double("x") or { -1 })
+	println(ordered("one") or { -1 })
+	println(ordered("x") or { -1 })
+	println(sum([]string{"one", "x", "two", "y"}))
+	println(firstMissing([]string{"one", "two"}), firstMissing([]string{"one", "x", "two"}))
+	println(nested("one", "two"), nested("x", "two"), nested("x", "y"))
+	println(arguments("one", "two"), arguments("x", "two"), arguments("x", "y"))
+	println(grid())
+	println(drain([]string{"one", "two", "x", "one"}))
+
+	// As a statement, a block may simply end.
+	before := calls
+	find("x") or {
+		println("nothing there")
+	}
+	find("one") or {
+		println("not printed")
+	}
+	println(calls - before)
+
+	// In a condition.
+	if (find("two") or { 0 }) > 1 {
+		println("two is large")
+	}
+}

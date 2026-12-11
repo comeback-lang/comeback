@@ -1,0 +1,10 @@
+error[E0422]: `println` cannot write `s`, which is of type `Shape`
+  at fail/println_of_union.cb:18:10
+   |
+18 |     println(s)
+   |             ^ this holds one of: `Circle`, `Square`
+   |
+note: the builtin `println` writes numbers, strings and booleans; formatting of other values arrives with the standard library
+help: switch on the type it holds, as in `switch v := s.(type) { ... }`, and write the member
+
+cb: found 1 error; run `cb explain E0422` to read more about it

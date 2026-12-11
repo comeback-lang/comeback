@@ -1,0 +1,10 @@
+error[E0206]: `s.Area` takes no arguments, but 1 was given
+  at fail/interface_method_arguments.cb:8:17
+  |
+4 |     Area() float64
+  |     ~~~~ `s.Area` is declared here without parameters
+ ...
+8 |     println(s.Area(2))
+  |                    ^ unexpected argument
+
+cb: found 1 error; run `cb explain E0206` to read more about it

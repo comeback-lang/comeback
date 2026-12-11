@@ -1,10 +1,14 @@
 File package=main
-
-error[E0199]: optional types (`T?`) are not supported yet
-  at Signature/optional_result.cb:3:21
-  |
-3 | func find(k string) int? {
-  |                     ^^^^ not supported by this version of cb
-  |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: until then, say whether the value is there with a second value of type `bool`
+  FuncDecl
+    name: Ident find
+    signature: Signature
+      parameters:
+        Param
+          names:
+            Ident k
+          type: Ident string
+      results:
+        Param
+          type: OptionalType
+            element: Ident int
+    body: Block

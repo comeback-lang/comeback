@@ -1,0 +1,25 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      For
+        body: Block
+          Bad
+          ExprStmt
+            Call
+              function: Ident println
+              arguments:
+                Ident n
+
+error[E0101]: expected `return` or a block after `or`, found keyword `continue`
+  at OrHandler/bare_continue.cb:5:18
+  |
+5 |         n := next() or continue
+  |                     ~~ `or` is followed by `return`, by `{ ... }`, or by a name for the error and `{ ... }`
+  |                        ^^^^^^^^ what to do when the value is missing goes here
+  |
+help: put the `continue` in a block
+  |
+5 |         n := next() or { continue }
+  |                        +          +

@@ -1,0 +1,11 @@
+error[E0431]: this loop would copy each element of `shapes`, and a `Shape` is never copied silently
+  at fail/range_copies_interface_values.cb:9:9
+  |
+9 |     for _, s := range shapes {
+  |            ^ `s` would be a copy of an element
+  |
+note: a type that holds an interface value, which may in turn hold a slice or a map, is a move type: each value has one owner, and a copy has to be asked for
+note: `range &shapes`, which lends each element in place, arrives with a later version of cb
+help: loop over the indices and use the element in place: `for i := range shapes { ... shapes[i] ... }`
+
+cb: found 1 error; run `cb explain E0431` to read more about it

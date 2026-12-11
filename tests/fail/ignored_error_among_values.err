@@ -1,0 +1,14 @@
+error[E0504]: the error of `both("")` is ignored
+  at fail/ignored_error_among_values.cb:18:2
+   |
+18 |     both("")
+   |     ^^^^^^^^ one of the values of this call is `int ! Failed`, which can hold a `Failed`, and nothing looks at it
+   |
+note: an error is handled, passed on to the caller, or discarded in writing; it is never dropped without a trace
+help: to handle it, give the values names and write `or { ... }` after the one that can hold the error
+help: to discard the error on purpose, assign the result to `_`
+   |
+18 |     _, _ = both("")
+   |     ++++++
+
+cb: found 1 error; run `cb explain E0504` to read more about it

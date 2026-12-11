@@ -1,0 +1,10 @@
+package main
+
+func main() {
+	switch v := x.(type) {
+	case Circle:
+		println(v.r)
+	case Square:
+		println(v.side)
+	}
+}

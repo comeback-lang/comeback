@@ -379,8 +379,8 @@ func TestSanitize(t *testing.T) {
 	fmt.Printf("sanitize: %d run cases\n", len(cases))
 }
 
-// TestReadme runs what the README shows. Its first program must print exactly what the
-// README says it prints, and the program with the mistake must get exactly the message
+// TestReadme runs what the README shows. Its two programs must print exactly what the
+// README says they print, and the program with the mistake must get exactly the message
 // the README quotes.
 func TestReadme(t *testing.T) {
 	if os.Getenv("CB_GOLDEN") == "" {
@@ -404,23 +404,27 @@ func TestReadme(t *testing.T) {
 		}
 		return body + "\n", rest
 	}
-	program, rest := block(string(data), "```go")
-	session, rest := block(rest, "```")
-	command, want, _ := strings.Cut(session, "\n")
-	if command != "$ cb run count.cb" {
-		t.Fatalf("the block after the program starts with %q", command)
-	}
 	dir := t.TempDir()
-	path := filepath.Join(dir, "count.cb")
-	if err := os.WriteFile(path, []byte(program), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	res, err := run([]string{"run", path})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if res.Exit != 0 || res.Stderr != "" || res.Stdout != want {
-		t.Errorf("the program of the README: exit code %d\nstdout:\n%s\nstderr:\n%s\nthe README says:\n%s", res.Exit, res.Stdout, res.Stderr, want)
+	rest := string(data)
+	for _, name := range []string{"count.cb", "reply.cb"} {
+		program, after := block(rest, "```go")
+		session, after := block(after, "```")
+		rest = after
+		command, want, _ := strings.Cut(session, "\n")
+		if command != "$ cb run "+name {
+			t.Fatalf("the block after the program %s starts with %q", name, command)
+		}
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte(program), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		res, err := run([]string{"run", path})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.Exit != 0 || res.Stderr != "" || res.Stdout != want {
+			t.Errorf("the program %s of the README: exit code %d\nstdout:\n%s\nstderr:\n%s\nthe README says:\n%s", name, res.Exit, res.Stdout, res.Stderr, want)
+		}
 	}
 
 	// The diagnostic the README quotes, for Hello World with `println` misspelled.
@@ -429,7 +433,7 @@ func TestReadme(t *testing.T) {
 	if err := os.WriteFile(hello, []byte("package main\n\nfunc main() {\n\tprinln(\"Hello, World!\")\n}\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	res, err = run([]string{"build", "-o", filepath.Join(dir, "hello"), hello})
+	res, err := run([]string{"build", "-o", filepath.Join(dir, "hello"), hello})
 	if err != nil {
 		t.Fatal(err)
 	}

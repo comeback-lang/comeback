@@ -1,0 +1,18 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Bad
+
+error[E0101]: expected `return` or a block after `or`, found number `0`
+  at OrHandler/bare_fallback.cb:4:18
+  |
+4 |     n := find(k) or 0
+  |                  ~~ `or` is followed by `return`, by `{ ... }`, or by a name for the error and `{ ... }`
+  |                     ^ what to do when the value is missing goes here
+  |
+help: a fallback value goes in braces
+  |
+4 |     n := find(k) or { 0 }
+  |                     +   +

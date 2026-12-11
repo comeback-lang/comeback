@@ -1,0 +1,12 @@
+error: not a digit at 2
+123 -1
+error: empty
+0
+parsed 77
+failed not a digit 1
+9
+check: missing
+checkAll: denied
+count 2
+3 2
+divide: division by zero

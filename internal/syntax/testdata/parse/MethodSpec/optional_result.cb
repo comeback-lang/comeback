@@ -1,0 +1,5 @@
+package main
+
+type Finder interface {
+	Find(key string) int?
+}

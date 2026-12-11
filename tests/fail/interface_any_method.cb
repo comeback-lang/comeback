@@ -1,0 +1,8 @@
+package main
+
+func show(a any) {
+	println(a.Name())
+}
+
+func main() {
+}

@@ -1,0 +1,44 @@
+// `or` is a switch on which alternative a value holds. What the value holds is read
+// only in the block of that alternative.
+package main
+
+type Failure struct {
+	code int
+}
+
+func find(k string) int? {
+	if k == "" {
+		return none
+	}
+	return len(k)
+}
+
+func parse(s string) int ! Failure {
+	if s == "" {
+		return Failure{1}
+	}
+	return len(s)
+}
+
+// A value to go on with.
+func fallback(k string) int {
+	return find(k) or { -1 }
+}
+
+// The absence becomes the absence of this function.
+func pass(k string) int? {
+	return 2 * (find(k) or return)
+}
+
+// The error becomes the error of this function, and is named in a block.
+func both(s string) int ! Failure {
+	n := parse(s) or return
+	m := parse(s) or e {
+		return Failure{e.code + 1}
+	}
+	return n + m
+}
+
+func main() {
+	println(fallback("a"), pass("b") or { 0 }, both("c") or { 0 })
+}

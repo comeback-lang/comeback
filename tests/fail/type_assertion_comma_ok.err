@@ -1,0 +1,11 @@
+error[E0411]: comeback has no two value form of `s.(Circle)`
+  at fail/type_assertion_comma_ok.cb:18:11
+   |
+18 |     c, ok := s.(Circle)
+   |     ~~~~~ 2 variables
+   |              ^^^^^^^^^^ this yields one value of type `Circle?`, which may be absent
+   |
+note: in Go the second value says whether the assertion held; in comeback the optional type `Circle?` does that
+help: `if v := s.(Circle) { ... } else { ... }` runs the first block when the assertion holds, and `s.(Circle) or { ... }` gives a value to use when it does not
+
+cb: found 1 error; run `cb explain E0411` to read more about it

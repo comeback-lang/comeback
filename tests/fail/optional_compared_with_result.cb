@@ -1,0 +1,15 @@
+package main
+
+type Failed struct{}
+
+func parse(text string) int ! Failed {
+	if text == "" {
+		return Failed{}
+	}
+	return len(text)
+}
+
+func main() {
+	var wanted int? = 3
+	println(wanted == parse("abc"))
+}

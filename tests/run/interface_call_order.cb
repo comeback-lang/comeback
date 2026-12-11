@@ -1,0 +1,62 @@
+package main
+
+// A call through an interface value is evaluated from left to right: first the value
+// the method is called on, then the arguments. What an argument does to the variable
+// the value came from does not change which method runs.
+
+type Calc interface {
+	Apply(a int, b int) int
+	Name() string
+}
+
+type Add struct{}
+
+func (x Add) Apply(a int, b int) int { return a + b }
+func (x Add) Name() string           { return "add" }
+
+type Mul struct {
+	scale int
+}
+
+func (m Mul) Apply(a int, b int) int { return m.scale * a * b }
+func (m Mul) Name() string           { return "mul" }
+
+type Op interface {
+	Add | Mul
+	Apply(a int, b int) int
+}
+
+var current Calc = Add{}
+var op Op = Add{}
+var slots = []Calc{Add{}, Mul{1}}
+var trace string
+
+// replace changes every variable a call is made through while the call is on its way.
+func replace(n int) int {
+	trace += "r"
+	current = Mul{100}
+	op = Mul{100}
+	slots[0] = Mul{100}
+	return n
+}
+
+func pick() Calc {
+	trace += "p"
+	return current
+}
+
+func main() {
+	println(current.Apply(8, replace(2)), current.Name())
+	println(current.Apply(8, 2))
+	op = Add{}
+	println(op.Apply(8, replace(2)), op.Apply(8, 2))
+
+	slots[0] = Add{}
+	println(slots[0].Apply(replace(1), replace(2)), slots[0].Apply(1, 2))
+
+	current = Add{}
+	trace = ""
+	println(pick().Apply(replace(3), replace(4)), trace)
+	trace = ""
+	println(pick().Apply(pick().Apply(1, replace(1)), 5), trace)
+}

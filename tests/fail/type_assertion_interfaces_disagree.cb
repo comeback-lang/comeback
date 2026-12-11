@@ -1,0 +1,17 @@
+package main
+
+type Shape interface {
+	Area() float64
+}
+
+type Sized interface {
+	Area() int
+}
+
+func describe(s Shape) {
+	z := s.(Sized) or return
+	println(z.Area())
+}
+
+func main() {
+}

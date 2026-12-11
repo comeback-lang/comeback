@@ -1,0 +1,26 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      TypeSwitch
+        guard: TypeAssert
+          operand: Ident x
+        cases:
+          Case
+            values:
+              Ident int
+            body:
+              ExprStmt
+                Call
+                  function: Ident println
+                  arguments:
+                    Int 1
+
+error[E0101]: expected `}`, found end of file
+  at TypeSwitchStmt/unclosed.cb:3:13
+  |
+3 | func main() {
+  |             ^ this `{` has no matching `}`
+  |
+help: add `}` where the block ends

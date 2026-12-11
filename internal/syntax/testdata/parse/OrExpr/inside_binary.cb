@@ -1,0 +1,5 @@
+package main
+
+func main() {
+	n := find(a) or { 0 } + find(b) or { 1 } * 2
+}

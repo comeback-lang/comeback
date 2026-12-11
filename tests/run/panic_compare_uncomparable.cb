@@ -1,0 +1,25 @@
+package main
+
+// Comparing two interface values that hold values of one type that cannot be
+// compared ends the program.
+
+type Bag struct {
+	items []int
+}
+
+type Labeled struct {
+	label string
+	held  any
+}
+
+func main() {
+	var a any = Bag{[]int{1}}
+	var b any = 1
+	println(a == b)
+	x := Labeled{"x", Bag{[]int{}}}
+	y := Labeled{"y", Bag{[]int{}}}
+	println(x == y)
+	z := Labeled{"x", Bag{[]int{}}}
+	println(x != z)
+	println("not reached")
+}

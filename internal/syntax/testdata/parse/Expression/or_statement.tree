@@ -3,12 +3,8 @@ File package=main
     name: Ident main
     signature: Signature
     body: Block
-      Bad
-
-error[E0199]: `or` expressions are not supported yet
-  at Expression/or_statement.cb:4:9
-  |
-4 |     load() or panic("no file")
-  |            ^^ not supported by this version of cb
-  |
-note: this is part of the comeback language, but this version of cb does not compile it yet
+      ExprStmt
+        Or
+          operand: Call
+            function: Ident load
+          handler: Return

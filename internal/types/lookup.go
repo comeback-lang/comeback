@@ -13,6 +13,9 @@ const (
 	// receiver by `sink`. Such a method is not promoted: calling it through the outer
 	// value would move a field out of it with nothing at the call to show it.
 	SinkNotPromoted
+	// InterfaceSel is a method that an interface asks for: Index is its position among
+	// the methods of the interface, and Asked the method.
+	InterfaceSel
 )
 
 // Selection is the result of looking a name up in a type.
@@ -25,6 +28,8 @@ type Selection struct {
 	Type   Type   // FieldSel: the type of the field
 	Recv   Type   // MethodSel and SinkNotPromoted: the named type that declares the method
 	Method Method // MethodSel and SinkNotPromoted
+	Index  int32  // InterfaceSel
+	Asked  IMethod
 }
 
 // method returns the method of a named type with the given name.
@@ -41,26 +46,49 @@ func (t Table) method(x Type, name string) (Method, bool) {
 }
 
 // Lookup finds the field or method that `x.name` selects in a value of type x, by Go's
-// rule: the shallowest one wins, and two at the same depth are ambiguous.
+// rule: the shallowest one wins, and two at the same depth are ambiguous. A type that
+// is embedded by two paths of the same depth is there twice, so what is found in it,
+// or below it, is ambiguous as well.
 func (t Table) Lookup(x Type, name string) Selection {
 	type candidate struct {
-		typ  Type
-		path []int32
+		typ   Type
+		path  []int32
+		twice bool
 	}
 	level := []candidate{{typ: x, path: []int32{}}}
 	seen := map[Type]bool{}
 	for len(level) > 0 {
 		found := []Selection{}
 		next := []candidate{}
+		times := map[Type]int{}
 		for _, c := range level {
+			times[c.typ]++
+			if c.twice {
+				times[c.typ]++
+			}
+		}
+		done := []Type{}
+		for _, c := range level {
+			twice := false
 			if t.types[c.typ].kind == KindNamed {
 				if seen[c.typ] {
 					continue
 				}
 				seen[c.typ] = true
+				done = append(done, c.typ)
+				twice = times[c.typ] > 1
 				if m, ok := t.method(c.typ, name); ok {
-					found = append(found, Selection{Kind: MethodSel, Path: c.path, Recv: c.typ, Method: m})
+					sel := Selection{Kind: MethodSel, Path: c.path, Recv: c.typ, Method: m}
+					found = append(found, sel)
+					if twice {
+						found = append(found, sel)
+					}
 					continue
+				}
+			}
+			if len(c.path) == 0 && t.Under(c.typ) == KindInterface {
+				if at := t.IMethodIndex(c.typ, name); at >= 0 {
+					return Selection{Kind: InterfaceSel, Path: c.path, Index: int32(at), Asked: t.IMethod(c.typ, at)}
 				}
 			}
 			if t.Under(c.typ) != KindStruct {
@@ -75,9 +103,13 @@ func (t Table) Lookup(x Type, name string) Selection {
 				copy(path, c.path)
 				path = append(path, int32(i))
 				if f.Name == name {
-					found = append(found, Selection{Kind: FieldSel, Path: path, Type: f.Type})
+					sel := Selection{Kind: FieldSel, Path: path, Type: f.Type}
+					found = append(found, sel)
+					if twice {
+						found = append(found, sel)
+					}
 				} else {
-					next = append(next, candidate{typ: f.Type, path: path})
+					next = append(next, candidate{typ: f.Type, path: path, twice: twice})
 				}
 			}
 		}
@@ -116,6 +148,12 @@ func (t Table) Names(x Type) []string {
 						have[m.Name] = true
 						names = append(names, m.Name)
 					}
+				}
+			}
+			for i := 0; i < t.NumIMethods(typ); i++ {
+				if m := t.IMethod(typ, i); !have[m.Name] {
+					have[m.Name] = true
+					names = append(names, m.Name)
 				}
 			}
 			for i := 0; i < t.NumFields(typ); i++ {

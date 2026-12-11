@@ -1,0 +1,10 @@
+error[E0511]: each element of this slice needs a value: `Shape` has no zero value
+  at fail/make_without_zero_value.cb:17:23
+   |
+17 |     row := make([]Shape, 3)
+   |                          ^ `make` fills the slice with zero values
+   |
+note: a union holds exactly one of its members, and none of them can be chosen for the program
+help: make the slice empty and `append` its values: `make([]Shape, 0, 3)`
+
+cb: found 1 error; run `cb explain E0511` to read more about it

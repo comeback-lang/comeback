@@ -1,0 +1,15 @@
+error[E0413]: this `return` gives no value, but `first` returns 1 value
+  at fail/return_nothing_from_optional_function.cb:5:3
+  |
+3 | func first(list []int) int? {
+  |                        ~~~~ `first` promises this
+4 |     if len(list) == 0 {
+5 |         return
+  |         ^^^^^^ a value, or `none`, is missing
+  |
+help: to return no value, say so with `none`
+  |
+5 |         return none
+  |                ++++
+
+cb: found 1 error; run `cb explain E0413` to read more about it

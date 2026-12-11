@@ -1,0 +1,6 @@
+package main
+
+func main() {
+	switch v := shapes[i].outline().(type) {
+	}
+}

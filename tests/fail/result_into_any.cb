@@ -1,0 +1,20 @@
+package main
+
+type Failed struct{}
+
+func parse(text string) int ! Failed {
+	if text == "" {
+		return Failed{}
+	}
+	return len(text)
+}
+
+func show(value any) {
+	if n := value.(int) {
+		println(n)
+	}
+}
+
+func main() {
+	show(parse(""))
+}

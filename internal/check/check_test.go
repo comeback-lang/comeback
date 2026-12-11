@@ -570,7 +570,6 @@ func TestRejects(t *testing.T) {
 		{"make with a negative length", inMain("s := make([]int, -1)\n_ = s"), "E0422@4:18"},
 		{"delete from a slice", inMain("s := []int{1}\ndelete(s, 0)"), "E0422@5:8"},
 		{"delete with the wrong key", inMain("m := map[string]int{}\ndelete(m, 1)"), "E0402@5:11"},
-		{"value of delete", inMain("m := map[string]int{}\nv := delete(m, \"a\")\n_ = v"), "E0199@5:6"},
 		{"print of a struct", program("type P struct{ X int }\nfunc main() { print(P{1}) }"), "E0422@4:21"},
 		{"spread into len", inMain("s := []int{}\nprintln(len(s...))"), "E0433@5:13"},
 		{"min of a boolean", inMain(`println(min(true, false))`), "E0422@4:13"},
@@ -795,7 +794,7 @@ func main() {
 // program that still parses must go through the checker without a panic.
 func TestNeverPanics(t *testing.T) {
 	paths := []string{}
-	for _, pattern := range []string{"../../tests/run/*.cb", "../../tests/fail/*.cb", "../../tests/mir/*.cb", "../syntax/testdata/parse/*/*.cb"} {
+	for _, pattern := range []string{"../../tests/run/*.cb", "../../tests/fail/*.cb", "../../tests/mir/*.cb", "../syntax/testdata/parse/*/*.cb", "testdata/accept/*.cb"} {
 		found, err := filepath.Glob(pattern)
 		if err != nil {
 			t.Fatal(err)

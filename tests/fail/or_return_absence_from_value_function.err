@@ -1,0 +1,12 @@
+error[E0507]: `or return` cannot pass on the absence of `find(name)`
+  at fail/or_return_absence_from_value_function.cb:11:18
+   |
+10 | func age(name string) int {
+   |                       ~~~ `age` returns this, which is never absent
+11 |     n := find(name) or return
+   |                     ^^^^^^^^^ `age` has no way to return "nothing"
+   |
+note: on an optional, `or return` returns `none` from a function whose result is optional, and simply returns from a function without results
+help: say what is returned, in a block: `or { return ... }`, or give a value to go on with: `or { ... }`
+
+cb: found 1 error; run `cb explain E0507` to read more about it

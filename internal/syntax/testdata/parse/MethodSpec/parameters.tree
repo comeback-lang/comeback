@@ -1,0 +1,21 @@
+File package=main
+  TypeDecl
+    TypeSpec
+      name: Ident Writer
+      type: InterfaceType
+        MethodSpec
+          name: Ident Write
+          signature: Signature
+            parameters:
+              Param
+                names:
+                  Ident p
+                type: SliceType
+                  element: Ident byte
+              Param
+                names:
+                  Ident flush
+                type: Ident bool
+            results:
+              Param
+                type: Ident int

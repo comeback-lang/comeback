@@ -1,0 +1,12 @@
+name ada
+failed: no `=` in nothing
+a b
+5 -1
+7 seven
+forward: not ok
+y x
+l r
+p+q
+a 1
+b 2
+stopped: no `=` in c

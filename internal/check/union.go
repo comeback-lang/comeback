@@ -1,0 +1,907 @@
+package check
+
+import (
+	"strconv"
+	"strings"
+
+	"github.com/comeback-lang/comeback/internal/diag"
+	"github.com/comeback-lang/comeback/internal/source"
+	"github.com/comeback-lang/comeback/internal/syntax"
+	"github.com/comeback-lang/comeback/internal/types"
+)
+
+// This file checks interface types that list member types, which are closed unions:
+// their declaration, the type assertion `x.(T)` and the type switch.
+
+// members lists the members of a union for a message: "`Circle`, `Square`".
+func (c *checker) members(t types.Type) string {
+	T := &c.info.Types
+	names := []string{}
+	for i := 0; i < T.NumMembers(t); i++ {
+		names = append(names, "`"+c.typeName(T.Member(t, i))+"`")
+	}
+	return strings.Join(names, ", ")
+}
+
+// asked writes a method that an interface asks for: "Area() float64".
+func (c *checker) asked(m types.IMethod) string {
+	return m.Name + strings.TrimPrefix(c.typeName(m.Sig), "func")
+}
+
+// isInterface reports whether a type is an interface. For a type whose declaration is
+// still being checked the answer comes from how the declaration is written, and known
+// is false: what the interface asks for cannot be read yet.
+func (c *checker) isInterface(t types.Type) (is bool, known bool) {
+	T := &c.info.Types
+	if t == types.Invalid {
+		return false, true
+	}
+	c.resolveNamed(t)
+	if T.Kind(t) != types.KindNamed || T.Decl(t) == 0 {
+		return T.Under(t) == types.KindInterface, true
+	}
+	spec := c.tree.Node(T.Decl(t))
+	if obj := c.info.Ref[spec.A]; obj == 0 || c.info.Objects[obj].state == resolved {
+		return T.Under(t) == types.KindInterface, true
+	}
+	return c.tree.Node(c.strip(spec.B)).Kind == syntax.NodeInterfaceType, false
+}
+
+// interfaceType resolves an interface type: the methods it asks for, its own and those
+// of the interfaces it embeds, and the member types it lists when it is a union.
+func (c *checker) interfaceType(node int32) types.Type {
+	T := &c.info.Types
+	n := c.tree.Node(node)
+	members := []types.Type{}
+	at := []int32{}
+	methods := []types.IMethod{}
+	from := []int32{} // where each method comes from: its name, or the embedded type
+	valid := true
+	lists, twoLists := int32(0), false
+	for i := 0; i < c.tree.ListLen(n.A); i++ {
+		e := c.tree.ListAt(n.A, i)
+		en := c.tree.Node(e)
+		if en.Kind == syntax.NodeMethodSpec {
+			name := c.tree.Name(en.A)
+			fi := int32(len(c.info.Funcs))
+			obj := c.add(Object{Kind: ObjFunc, Name: name, Ident: en.A, Func: fi})
+			c.info.Funcs = append(c.info.Funcs, Func{Decl: e, Object: obj, Name: name, Abstract: true})
+			c.info.Ref[en.A] = obj
+			c.signature(fi)
+			switch {
+			case name == "_":
+				c.report(diag.Diagnostic{
+					Code:    diag.BadInterface,
+					Message: "a method of an interface needs a name",
+					Primary: diag.Label{Span: c.span(en.A), Text: "`_` names nothing that could be called"},
+				})
+				valid = false
+			case !c.sound(fi):
+				valid = false
+			case c.method(&methods, &from, types.IMethod{Name: name, Sig: c.info.Funcs[fi].Sig, Func: fi}, en.A, true):
+			default:
+				valid = false
+			}
+			continue
+		}
+		terms := c.tree.ListLen(en.A)
+		if terms == 1 {
+			// One type alone on a line is an embedded interface, or a union of one member.
+			term := c.tree.ListAt(en.A, 0)
+			if c.embedsItself(term) {
+				valid = false
+				continue
+			}
+			t := c.typeExpr(term)
+			if t == types.Invalid {
+				valid = false
+				continue
+			}
+			is, known := c.isInterface(t)
+			if is && !known {
+				// Still being declared, and reached through a slice or a map.
+				c.embedsItself(term)
+				valid = false
+				continue
+			}
+			if is {
+				c.embedded[term] = true
+				for k := 0; k < T.NumIMethods(t); k++ {
+					if !c.method(&methods, &from, T.IMethod(t, k), term, false) {
+						valid = false
+					}
+				}
+				if !T.IsUnion(t) {
+					continue
+				}
+				// A union that is embedded gives its members to this interface.
+				for k := 0; k < T.NumMembers(t); k++ {
+					members = append(members, T.Member(t, k))
+					at = append(at, term)
+				}
+			} else {
+				members = append(members, t)
+				at = append(at, term)
+			}
+		} else {
+			for k := 0; k < terms; k++ {
+				term := c.tree.ListAt(en.A, k)
+				t := c.typeExpr(term)
+				if t == types.Invalid {
+					valid = false
+					continue
+				}
+				members = append(members, t)
+				at = append(at, term)
+			}
+		}
+		if lists != 0 {
+			c.report(diag.Diagnostic{
+				Code:    diag.BadUnionMember,
+				Message: "this interface lists its member types in two places",
+				Primary: diag.Label{Span: en.Span, Text: "a second list of members"},
+				Related: []diag.Label{{Span: c.span(lists), Text: "the first list is here"}},
+				Notes:   []string{"a union lists all of its members in one list, separated by `|`; the list may run over several lines when each line but the last ends in `|`"},
+			})
+			valid, twoLists = false, true
+		} else {
+			lists = e
+		}
+	}
+	for i := 0; i < len(members) && !twoLists; i++ {
+		for k := 0; k < i; k++ {
+			if members[k] != members[i] {
+				continue
+			}
+			d := diag.Diagnostic{
+				Code:    diag.BadUnionMember,
+				Message: "`" + c.typeName(members[i]) + "` is listed twice in this union",
+				Primary: diag.Label{Span: c.span(at[i]), Text: "listed again here"},
+				Related: []diag.Label{{Span: c.span(at[k]), Text: "first listed here"}},
+				Notes:   []string{"the members of a union are different types, each listed once: the value says which of them it holds"},
+			}
+			if at[i] != at[k] {
+				d.Fixes = []diag.Fix{{Span: c.memberSpan(at[i]), Replacement: "", Text: "remove the second one"}}
+			}
+			c.report(d)
+			valid = false
+			break
+		}
+	}
+	if valid && len(members) > types.MaxMembers {
+		limit := strconv.Itoa(types.MaxMembers)
+		c.notYet(c.span(at[types.MaxMembers]), "unions with more than "+limit+" members", []string{"a union keeps one byte to say which member it holds, and this one lists " + strconv.Itoa(len(members)) + " members", "in place of a group of the members, list one struct that holds a smaller union of them"})
+		valid = false
+	}
+	if !valid {
+		return types.Invalid
+	}
+	if len(members) > 0 {
+		// Whether a member is itself an interface, and whether every member has the
+		// methods, is known once every type is resolved.
+		c.unions = append(c.unions, node)
+	}
+	return T.Interface(methods, members)
+}
+
+// embedsItself reports an interface that stands alone on a line of an interface while
+// its own declaration is still being checked: its methods are needed and not known.
+func (c *checker) embedsItself(term int32) bool {
+	ident := c.strip(term)
+	if c.tree.Node(ident).Kind != syntax.NodeIdent {
+		return false
+	}
+	obj := c.lookup(c.tree.Name(ident))
+	if obj == 0 {
+		return false
+	}
+	o := c.info.Objects[obj]
+	if o.Kind != ObjType || o.state != resolving || o.spec == 0 || c.tree.Node(c.strip(c.tree.Node(o.spec).B)).Kind != syntax.NodeInterfaceType {
+		return false
+	}
+	c.info.Ref[ident] = obj
+	c.report(diag.Diagnostic{
+		Code:    diag.BadInterface,
+		Message: "interface `" + o.Name + "` embeds itself",
+		Primary: diag.Label{Span: c.span(term), Text: "the methods of `" + o.Name + "` are needed here, and they are still being listed"},
+		Related: []diag.Label{{Span: c.span(o.Ident), Text: "`" + o.Name + "` is declared here"}},
+		Notes:   []string{"an embedded interface gives its methods to the interface that embeds it, so an interface cannot embed itself, directly or through another"},
+	})
+	return true
+}
+
+// method adds a method to the list of those an interface asks for. where is the name of
+// the method, or the embedded interface it comes from. An interface may get a method
+// twice through the interfaces it embeds, when both ask for the same signature.
+func (c *checker) method(methods *[]types.IMethod, from *[]int32, m types.IMethod, where int32, own bool) bool {
+	list, origin := *methods, *from
+	for i, have := range list {
+		if have.Name != m.Name {
+			continue
+		}
+		first := "first listed here"
+		if c.tree.Node(origin[i]).Kind != syntax.NodeIdent || c.info.Ref[origin[i]] == 0 || c.info.Objects[c.info.Ref[origin[i]]].Kind != ObjFunc {
+			first = "`" + c.text(origin[i]) + "` asks for `" + c.asked(have) + "`"
+		}
+		switch {
+		case have.Sig == m.Sig && (!own || first != "first listed here"):
+			// Through an embedded interface a method may arrive a second time, in
+			// either order of the lines; only two lines of the interface itself that
+			// name one method are a mistake.
+			return true
+		case have.Sig == m.Sig:
+			d := diag.Diagnostic{
+				Code:    diag.BadInterface,
+				Message: "this interface lists the method `" + m.Name + "` twice",
+				Primary: diag.Label{Span: c.span(where), Text: "listed again here"},
+				Related: []diag.Label{{Span: c.span(origin[i]), Text: first}},
+				Notes:   []string{"an interface asks for each method once"},
+				Help:    []string{"remove one of the two"},
+			}
+			if spec := c.info.Funcs[m.Func].Decl; spec != 0 && c.lineOf(spec) != c.span(spec) {
+				d.Help = []string{}
+				d.Fixes = []diag.Fix{{Span: c.lineOf(spec), Replacement: "", Text: "remove the second one"}}
+			}
+			c.report(d)
+			return false
+		}
+		d := diag.Diagnostic{
+			Code:    diag.BadInterface,
+			Message: "this interface asks for the method `" + m.Name + "` with two signatures",
+			Primary: diag.Label{Span: c.span(where), Text: "here it is `" + c.asked(m) + "`"},
+			Related: []diag.Label{{Span: c.span(origin[i]), Text: first}},
+			Notes:   []string{"a type has one method of each name, so no type could implement both"},
+		}
+		if !own {
+			d.Primary.Text = "`" + c.text(where) + "` asks for `" + c.asked(m) + "`"
+		}
+		c.report(d)
+		return false
+	}
+	list = append(list, m)
+	origin = append(origin, where)
+	*methods, *from = list, origin
+	return true
+}
+
+// memberSpan returns what a fix removes to take one member out of a union: the type
+// and the `|` before it.
+func (c *checker) memberSpan(term int32) source.Span {
+	span := c.span(term)
+	text := c.tree.File.Text
+	start := span.Start
+	for start > 0 && (text[start-1] == ' ' || text[start-1] == '\t' || text[start-1] == '\n') {
+		start--
+	}
+	if start > 0 && text[start-1] == '|' {
+		start--
+		for start > 0 && (text[start-1] == ' ' || text[start-1] == '\t') {
+			start--
+		}
+		return source.Span{Start: start, End: span.End}
+	}
+	return span
+}
+
+// checkUnions checks what could not be known when an interface type was met: that no
+// member of a union is an interface, that every member has the methods the union lists,
+// and that the results of the methods an interface asks for tell value and error
+// apart. It runs when every type is resolved.
+func (c *checker) checkUnions() {
+	T := &c.info.Types
+	for _, node := range c.unions {
+		n := c.tree.Node(node)
+		union := c.info.TypeOf[node]
+		where := map[types.Type]int32{}
+		for i := 0; i < c.tree.ListLen(n.A); i++ {
+			en := c.tree.Node(c.tree.ListAt(n.A, i))
+			if en.Kind != syntax.NodeUnion {
+				continue
+			}
+			for k := 0; k < c.tree.ListLen(en.A); k++ {
+				term := c.tree.ListAt(en.A, k)
+				t := c.info.TypeOf[term]
+				if t == types.Invalid {
+					continue
+				}
+				if c.embedded[term] {
+					for m := 0; m < T.NumMembers(t); m++ {
+						where[T.Member(t, m)] = term
+					}
+					continue
+				}
+				where[t] = term
+				if T.Under(t) != types.KindInterface {
+					continue
+				}
+				union = types.Invalid
+				d := diag.Diagnostic{
+					Code:    diag.BadUnionMember,
+					Message: "`" + c.typeName(t) + "` is an interface, and a member of a union cannot be one",
+					Primary: diag.Label{Span: c.span(term), Text: "this member is an interface"},
+					Notes:   []string{"a union is stored as a tag that says which member it holds, and the member itself; an interface is not one type but any type that implements it"},
+				}
+				if T.IsUnion(t) {
+					d.Message = "`" + c.typeName(t) + "` is a union, and a member of a union cannot be one"
+					d.Primary.Text = "this member is a union"
+					d.Help = []string{"list its members here: " + c.members(t)}
+				}
+				c.report(d)
+			}
+		}
+		if union == types.Invalid {
+			continue
+		}
+		for i := 0; i < T.NumMembers(union); i++ {
+			member := T.Member(union, i)
+			f := c.flaw(member, union)
+			if f.Kind == types.NoFlaw {
+				continue
+			}
+			l := c.lack(member, union, f)
+			at := n.Span
+			if term, found := where[member]; found {
+				at = c.span(term)
+			}
+			notes := []string{"a method that a union lists can be called on its values, whichever member they hold; so every member has to implement it"}
+			notes = append(notes, l.notes...)
+			c.report(diag.Diagnostic{
+				Code:    l.code,
+				Message: "`" + c.typeName(member) + "` is listed as a member of this union and " + l.reason,
+				Primary: diag.Label{Span: at, Text: "every member needs the method `" + f.Asked.Name + "`"},
+				Related: l.related,
+				Notes:   notes,
+				Help:    l.help,
+			})
+		}
+	}
+	c.unions = []int32{}
+	for _, r := range c.pairs {
+		c.distinct(r.value, r.err, r.valueNode, r.errNode)
+	}
+	c.pairs = []resultPair{}
+}
+
+// ---- Implementing an interface
+
+// flaw finds what keeps a type from implementing an interface: the first method the
+// interface asks for that the type does not have as asked.
+func (c *checker) flaw(v types.Type, iface types.Type) types.Flaw {
+	T := &c.info.Types
+	c.complete(v)
+	c.resolveNamed(iface)
+	for i := 0; i < T.NumIMethods(iface); i++ {
+		// The signature of a method is found when it is first needed.
+		if sel := T.Lookup(v, T.IMethod(iface, i).Name); sel.Kind == types.MethodSel {
+			c.resolve(c.info.Funcs[sel.Method.Func].Object)
+		}
+	}
+	return T.Implements(v, iface)
+}
+
+// lack is what a message says about a type that does not implement an interface.
+type lack struct {
+	code    string
+	reason  string // follows the name of the type: "has no method `Area`"
+	limit   string // set when the type would implement the interface but for a limit of this version: what the limit is about
+	related []diag.Label
+	notes   []string
+	help    []string
+}
+
+// lack puts a flaw into words.
+func (c *checker) lack(v types.Type, iface types.Type, f types.Flaw) lack {
+	T := &c.info.Types
+	name := f.Asked.Name
+	l := lack{code: diag.DoesNotImplement, related: []diag.Label{}, notes: []string{}, help: []string{}}
+	if f.Kind == types.HoldsError {
+		l.reason = "may hold an error that nothing has handled"
+		l.notes = append(l.notes, "an interface value holds a value that is there; a result is handled first, with `or` or with `if v := ...`, and what it held is stored")
+		return l
+	}
+	if decl := c.info.Funcs[f.Asked.Func].Decl; decl != 0 {
+		l.related = append(l.related, diag.Label{Span: c.span(decl), Text: "the interface asks for `" + c.asked(f.Asked) + "`"})
+	} else {
+		l.notes = append(l.notes, "`"+c.typeName(iface)+"` asks for `"+c.asked(f.Asked)+"`")
+	}
+	own := func() []diag.Label {
+		// Where the type declares the method it has.
+		if f.Found.Kind != types.MethodSel && f.Found.Kind != types.SinkNotPromoted {
+			return []diag.Label{}
+		}
+		have := c.info.Funcs[f.Found.Method.Func]
+		decl := c.tree.Node(have.Decl)
+		text := "`" + c.typeName(f.Found.Recv) + "` has `" + c.tree.Text(decl.A) + strings.TrimPrefix(c.typeName(have.Sig), "func") + "`"
+		return []diag.Label{{Span: source.Span{Start: c.span(decl.A).Start, End: c.span(decl.B).End}, Text: text}}
+	}
+	switch f.Kind {
+	case types.MethodMissing:
+		l.reason = "has no method `" + name + "`"
+		similar, found := closest(name, T.Names(v))
+		switch {
+		case found:
+			l.help = append(l.help, "`"+c.typeName(v)+"` has `"+similar+"`; a method implements another only under exactly the same name, capital letters included")
+		case T.IsInterface(v):
+		case c.wraps(v):
+			l.notes = append(l.notes, "an optional or a result has no methods of its own; what it holds is taken out first, with `or` or with `if v := ...`")
+		case T.Kind(v) == types.KindNamed && T.Decl(v) != 0:
+			l.help = append(l.help, "declare the method on `"+c.typeName(v)+"`: `func (x "+c.typeName(v)+") "+c.asked(f.Asked)+" { ... }`")
+		default:
+			l.notes = append(l.notes, "`"+c.typeName(v)+"` has no methods: only a type that the program declares with `type` can have them")
+		}
+	case types.MethodIsField:
+		l.reason = "has a field `" + name + "`, where the interface asks for a method"
+	case types.MethodAmbiguous:
+		l.reason = "gets `" + name + "` from more than one embedded field, so it has no `" + name + "` of its own"
+	case types.MethodDiffers:
+		l.reason = "has the method `" + name + "` with another signature"
+		related := own()
+		related = append(related, l.related...)
+		l.related = related
+		if T.IsInterface(v) {
+			l.notes = append(l.notes, "`"+c.typeName(v)+"` asks for `"+name+strings.TrimPrefix(c.typeName(f.Have), "func")+"`")
+		}
+	case types.MethodChanges:
+		mode := "inout"
+		if f.Found.Method.Mode == types.ModeSink {
+			mode = "sink"
+		}
+		l.code = diag.NotImplemented
+		l.limit = "its method `" + name + "` has " + article(mode) + " receiver"
+		l.reason = "has the method `" + name + "` with " + article(mode) + " receiver"
+		recv := c.tree.Node(c.tree.Node(c.info.Funcs[f.Found.Method.Func].Decl).D)
+		related := []diag.Label{{Span: recv.Span, Text: "`" + name + "` takes its receiver by `" + mode + "`"}}
+		related = append(related, l.related...)
+		l.related = related
+		l.notes = append(l.notes, "what a call through an interface may do to the value it holds is ruled together with ownership; until then, in this version of cb, only a method with a default receiver counts toward an interface")
+	}
+	return l
+}
+
+// doesNotImplement reports a value stored where an interface is expected, of a type
+// that does not implement it. v is the type of the value.
+func (c *checker) doesNotImplement(x operand, v types.Type, target types.Type, context string, decl int32) {
+	f := c.flaw(v, target)
+	l := c.lack(v, target, f)
+	d := diag.Diagnostic{
+		Code:    l.code,
+		Message: "`" + c.typeName(v) + "` does not implement `" + c.typeName(target) + "`: it " + l.reason,
+		Primary: diag.Label{Span: c.span(x.node), Text: "this is " + c.describe(x) + ", and " + context + " is " + c.a(target)},
+		Related: l.related,
+		Notes:   l.notes,
+		Help:    l.help,
+	}
+	if c.info.Types.IsUntyped(x.typ) {
+		d.Primary.Text = "this constant is stored as " + c.a(v) + ", and " + context + " is " + c.a(target)
+	}
+	if l.limit != "" {
+		d.Message = "storing " + c.a(v) + " in " + c.a(target) + " is not supported yet: " + l.limit
+	}
+	if T := &c.info.Types; T.IsDynamic(v) && f.Kind == types.MethodMissing {
+		// The value it holds may still be of a type that has the method.
+		d.Help = append(d.Help, "to ask whether the value it holds is "+c.a(target)+", write a type assertion: `"+c.enclose(x.node)+".("+c.typeName(target)+")` yields `"+c.typeName(T.Optional(target))+"`")
+	}
+	if decl != 0 {
+		d.Related = append(d.Related, diag.Label{Span: c.span(decl), Text: context + " is declared here"})
+	}
+	c.report(d)
+}
+
+// stores notes that a value of type v is stored in an interface somewhere in the
+// program: from then on its methods may be called through an interface.
+func (c *checker) stores(v types.Type) {
+	T := &c.info.Types
+	if v == types.Invalid || T.IsUntyped(v) {
+		return
+	}
+	if T.IsUnion(v) {
+		for i := 0; i < T.NumMembers(v); i++ {
+			c.stores(T.Member(v, i))
+		}
+		return
+	}
+	if T.IsInterface(v) || c.stored[v] {
+		return
+	}
+	c.stored[v] = true
+	c.storedList = append(c.storedList, v)
+}
+
+// throughInterfaces gives every call through an interface the functions it may reach:
+// the method of each type that implements the interface and is stored in an interface
+// somewhere in the program. No other method can be what such a call finds. The order
+// in which package variables are initialized depends on it: whatever a method reads
+// must have its value before a call that may reach the method runs.
+func (c *checker) throughInterfaces() {
+	T := &c.info.Types
+	for _, call := range c.dynamicCalls {
+		for _, v := range c.storedList {
+			if c.flaw(v, call.iface).Kind != types.NoFlaw {
+				continue
+			}
+			sel := T.Lookup(v, call.name)
+			if sel.Kind != types.MethodSel {
+				continue
+			}
+			obj := c.info.Funcs[sel.Method.Func].Object
+			known := false
+			for _, have := range c.uses[call.from] {
+				known = known || have == obj
+			}
+			if known {
+				continue
+			}
+			list := c.uses[call.from]
+			list = append(list, obj)
+			c.uses[call.from] = list
+			c.indirectUse[edge{from: call.from, to: obj}] = true
+		}
+	}
+	c.dynamicCalls = []dynamicCall{}
+}
+
+// isA reports whether a value of the type m is found where a type assertion or a case
+// of a type switch asks for t: t is m itself, a union that lists m, or an interface
+// that m implements.
+func (c *checker) isA(m types.Type, t types.Type) bool {
+	T := &c.info.Types
+	switch {
+	case m == t:
+		return true
+	case T.IsUnion(t):
+		return T.MemberIndex(t, m) >= 0
+	case T.IsDynamic(t):
+		return c.flaw(m, t).Kind == types.NoFlaw
+	}
+	return false
+}
+
+// canHold checks that a value of the interface type xt may hold what a type assertion
+// or a case of a type switch asks for, and reports a question that has only one answer.
+// at is the type that is asked for, value the expression that is asked, and where says
+// what can never happen.
+func (c *checker) canHold(xt types.Type, t types.Type, at int32, value int32, where string) bool {
+	T := &c.info.Types
+	c.complete(t)
+	d := diag.Diagnostic{
+		Code:    diag.ImpossibleAssertion,
+		Primary: diag.Label{Span: c.span(at), Text: where},
+		Related: []diag.Label{{Span: c.span(value), Text: "this is " + c.a(xt)}},
+	}
+	if T.IsUnion(xt) {
+		for i := 0; i < T.NumMembers(xt); i++ {
+			if c.isA(T.Member(xt, i), t) {
+				return true
+			}
+		}
+		if !T.IsInterface(t) {
+			c.notAMember(at, t, xt, value, where)
+			return false
+		}
+		d.Message = "no member of `" + c.typeName(xt) + "` is " + c.a(t)
+		d.Notes = []string{c.a(xt) + " holds exactly one of: " + c.members(xt)}
+		if T.IsUnion(t) {
+			d.Notes = append(d.Notes, c.a(t)+" holds exactly one of: "+c.members(t))
+		} else {
+			d.Message = "no member of `" + c.typeName(xt) + "` implements `" + c.typeName(t) + "`"
+			first := T.Member(xt, 0)
+			d.Notes = append(d.Notes, "for one, `"+c.typeName(first)+"` "+c.lack(first, t, c.flaw(first, t)).reason)
+		}
+		c.report(d)
+		return false
+	}
+	switch {
+	case T.IsUnion(t):
+		for i := 0; i < T.NumMembers(t); i++ {
+			if c.flaw(T.Member(t, i), xt).Kind == types.NoFlaw {
+				return true
+			}
+		}
+		first := T.Member(t, 0)
+		d.Message = "no member of `" + c.typeName(t) + "` implements `" + c.typeName(xt) + "`"
+		d.Notes = []string{
+			c.a(xt) + " holds a value of a type that implements it, and " + c.a(t) + " holds exactly one of: " + c.members(t),
+			"for one, `" + c.typeName(first) + "` " + c.lack(first, xt, c.flaw(first, xt)).reason,
+		}
+		c.report(d)
+		return false
+	case T.IsDynamic(t):
+		for i := 0; i < T.NumIMethods(t); i++ {
+			m := T.IMethod(t, i)
+			k := T.IMethodIndex(xt, m.Name)
+			if k < 0 || T.IMethod(xt, k).Sig == m.Sig {
+				continue
+			}
+			d.Message = "no type implements both `" + c.typeName(xt) + "` and `" + c.typeName(t) + "`"
+			d.Notes = []string{"`" + c.typeName(xt) + "` asks for `" + c.asked(T.IMethod(xt, k)) + "`, and `" + c.typeName(t) + "` for `" + c.asked(m) + "`; a type has one method of each name"}
+			c.report(d)
+			return false
+		}
+		return true
+	}
+	f := c.flaw(t, xt)
+	if f.Kind == types.NoFlaw {
+		return true
+	}
+	l := c.lack(t, xt, f)
+	d.Message = "`" + c.text(value) + "` never holds " + c.a(t) + ": `" + c.typeName(t) + "` does not implement `" + c.typeName(xt) + "`"
+	d.Primary.Text = "`" + c.typeName(t) + "` " + l.reason
+	d.Related = append(d.Related, l.related...)
+	notes := []string{c.a(xt) + " holds a value of a type that implements it; " + strings.ToLower(where[:1]) + where[1:] + " because no such value is " + c.a(t)}
+	notes = append(notes, l.notes...)
+	d.Notes = notes
+	d.Help = l.help
+	c.report(d)
+	return false
+}
+
+// notAMember reports a type that a union can never hold.
+func (c *checker) notAMember(at int32, t types.Type, union types.Type, value int32, where string) {
+	c.report(diag.Diagnostic{
+		Code:    diag.NotAMember,
+		Message: "`" + c.typeName(t) + "` is not a member of `" + c.typeName(union) + "`",
+		Primary: diag.Label{Span: c.span(at), Text: where},
+		Related: []diag.Label{{Span: c.span(value), Text: "this is " + c.a(union)}},
+		Notes:   []string{c.a(union) + " holds exactly one of: " + c.members(union)},
+	})
+}
+
+// notAUnion reports a type assertion or a type switch on a value whose type is known
+// when the program is compiled.
+func (c *checker) notAUnion(x operand, at source.Span, what string) {
+	d := diag.Diagnostic{
+		Code:    diag.NotAUnion,
+		Message: "`" + c.text(x.node) + "` is " + c.describe(x) + ", so there is no type to ask for",
+		Primary: diag.Label{Span: at, Text: what + " asks which type a union or an interface value holds"},
+		Related: []diag.Label{{Span: c.span(x.node), Text: "the type of this is known when the program is compiled"}},
+	}
+	if c.wraps(x.typ) {
+		d.Help = []string{"to find out whether a value is there, write `" + c.text(x.node) + " or { ... }` or `if v := " + c.text(x.node) + " { ... }`"}
+	}
+	c.report(d)
+}
+
+// typeAssert checks `x.(T)`, which yields a `T?`: the value when x holds a `T`.
+func (c *checker) typeAssert(node int32) operand {
+	T := &c.info.Types
+	n := c.tree.Node(node)
+	if n.B == 0 {
+		c.expr(n.A)
+		c.report(diag.Diagnostic{
+			Code:    diag.MisplacedTypeGuard,
+			Message: "`" + c.text(node) + "` can only be the header of a type switch",
+			Primary: diag.Label{Span: source.Span{Start: c.span(n.A).End, End: n.Span.End}, Text: "`.(type)` is not an expression with a value"},
+			Help:    []string{"write `switch v := " + c.text(n.A) + ".(type) { case ...: }`, or ask for one type with a type assertion, as in `" + c.text(n.A) + ".(T)`"},
+		})
+		return invalid()
+	}
+	x := c.expr(n.A)
+	c.single(&x)
+	c.defaultType(&x)
+	t := c.typ(n.B)
+	if x.mode == modeInvalid || t == types.Invalid {
+		return invalid()
+	}
+	c.complete(x.typ)
+	if T.Under(x.typ) != types.KindInterface {
+		c.notAUnion(x, source.Span{Start: c.span(n.A).End, End: n.Span.End}, "a type assertion")
+		return invalid()
+	}
+	if !c.canHold(x.typ, t, n.B, n.A, "this type assertion can never succeed") {
+		return invalid()
+	}
+	if at := T.MemberIndex(x.typ, t); at >= 0 {
+		c.info.Aux[node] = int32(at)
+	}
+	return operand{mode: modeValue, typ: c.optional(t, node)}
+}
+
+// typeSwitch checks a type switch.
+func (c *checker) typeSwitch(node int32, label string) {
+	T := &c.info.Types
+	n := c.tree.Node(node)
+	c.open()
+	if n.A != 0 {
+		c.stmt(n.A)
+	}
+	guard, bind := n.B, int32(0)
+	if g := c.tree.Node(guard); g.Kind == syntax.NodeAssign {
+		bind, guard = c.tree.ListAt(g.A, 0), c.tree.ListAt(g.B, 0)
+	}
+	if bind != 0 && (c.tree.Node(bind).Kind != syntax.NodeIdent || c.tree.Name(bind) == "_") {
+		if c.tree.Node(bind).Kind != syntax.NodeIdent {
+			c.report(diag.Diagnostic{
+				Code:    diag.NoNewVariables,
+				Message: "`:=` declares variables, and `" + c.text(bind) + "` is not a name",
+				Primary: diag.Label{Span: c.span(bind), Text: "only a name can stand on the left of `:=`"},
+			})
+		}
+		bind = 0
+	}
+	value := c.tree.Node(guard).A
+	x := c.expr(value)
+	c.single(&x)
+	c.defaultType(&x)
+	if x.mode != modeInvalid {
+		c.complete(x.typ)
+		if T.Under(x.typ) != types.KindInterface {
+			c.notAUnion(x, source.Span{Start: c.span(value).End, End: c.span(guard).End}, "a type switch")
+			x.mode = modeInvalid
+		}
+	}
+	union := x.mode != modeInvalid && T.IsUnion(x.typ)
+	covered := []bool{}
+	if union {
+		covered = make([]bool, T.NumMembers(x.typ))
+	}
+	c.targets = append(c.targets, target{node: node, label: label})
+	seen := map[types.Type]int32{}
+	defaultAt := int32(0)
+	used, open := false, false
+	cases := c.tree.ListLen(n.C)
+	for i := 0; i < cases; i++ {
+		clause := c.tree.ListAt(n.C, i)
+		cn := c.tree.Node(clause)
+		if cn.Flag&syntax.FlagDefault != 0 {
+			if defaultAt != 0 {
+				c.report(diag.Diagnostic{
+					Code:    diag.DuplicateCase,
+					Message: "this `switch` has two `default` clauses",
+					Primary: diag.Label{Span: source.Span{Start: cn.Span.Start, End: cn.Span.Start + len("default")}, Text: "a second `default`"},
+					Related: []diag.Label{{Span: source.Span{Start: c.span(defaultAt).Start, End: c.span(defaultAt).Start + len("default")}, Text: "the first is here"}},
+				})
+			} else {
+				defaultAt = clause
+			}
+		}
+		// The variable of the switch has the type of the case when the case names one
+		// type, and the type of the value otherwise.
+		narrowed, count := types.Invalid, c.tree.ListLen(cn.A)
+		for k := 0; k < count; k++ {
+			v := c.tree.ListAt(cn.A, k)
+			t := c.typ(v)
+			if t == types.Invalid {
+				continue
+			}
+			if first, twice := seen[t]; twice {
+				c.report(diag.Diagnostic{
+					Code:    diag.DuplicateCase,
+					Message: "the type `" + c.typeName(t) + "` appears in two cases of this `switch`",
+					Primary: diag.Label{Span: c.span(v), Text: "this case can never be chosen"},
+					Related: []diag.Label{{Span: c.span(first), Text: "the first case with this type"}},
+					Notes:   []string{"the cases are tried in order, and the first that matches is taken"},
+				})
+				continue
+			}
+			seen[t] = v
+			if x.mode == modeInvalid || !c.canHold(x.typ, t, v, value, "this case can never be chosen") {
+				continue
+			}
+			if union {
+				// A case covers every member that is of its type: an interface may
+				// cover several.
+				for m := range covered {
+					if c.isA(T.Member(x.typ, m), t) {
+						covered[m] = true
+					}
+				}
+				if at := T.MemberIndex(x.typ, t); at >= 0 {
+					c.info.Aux[v] = int32(at)
+				}
+			}
+			if count == 1 {
+				narrowed = t
+			}
+		}
+		c.open()
+		obj := int32(0)
+		if bind != 0 {
+			t := narrowed
+			if x.mode != modeInvalid && (count != 1 || cn.Flag&syntax.FlagDefault != 0) {
+				t = x.typ
+			}
+			obj = c.add(Object{Kind: ObjVar, Name: c.tree.Name(bind), Type: t, Ident: bind, Func: c.fn, state: resolved})
+			c.declare(obj)
+			c.info.Implicit[clause] = obj
+		}
+		body := c.tree.ListLen(cn.B)
+		for k := 0; k < body; k++ {
+			s := c.tree.ListAt(cn.B, k)
+			if k == body-1 && c.tree.Node(s).Kind == syntax.NodeFallthrough {
+				c.report(diag.Diagnostic{
+					Code:    diag.MisplacedBranch,
+					Message: "`fallthrough` cannot be used in a type switch",
+					Primary: diag.Label{Span: c.span(s), Text: "the next case is for a value of another type"},
+					Notes:   []string{"in each case of a type switch the value has the type that the case names, so the statements of one case make no sense for another"},
+					Help:    []string{"name both types in one case, as in `case A, B:`"},
+				})
+				continue
+			}
+			c.stmt(s)
+		}
+		if body == 0 || !c.terminates(c.tree.ListAt(cn.B, body-1)) {
+			open = true
+		}
+		if obj != 0 {
+			used = used || c.info.Objects[obj].Used || c.info.Objects[obj].Type == types.Invalid
+			c.info.Objects[obj].Used = true
+		}
+		c.closeScope()
+	}
+	if bind != 0 {
+		c.info.TypeOf[bind] = x.typ
+		if !used && x.mode != modeInvalid {
+			c.report(diag.Diagnostic{
+				Code:    diag.UnusedVariable,
+				Message: "variable `" + c.tree.Name(bind) + "` is declared and never used",
+				Primary: diag.Label{Span: c.span(bind), Text: "no case reads `" + c.tree.Name(bind) + "`"},
+				Fixes:   []diag.Fix{{Span: source.Span{Start: c.span(bind).Start, End: c.span(value).Start}, Replacement: "", Text: "switch on the type alone"}},
+			})
+		}
+	}
+	exhaustive := defaultAt != 0
+	if union && defaultAt == 0 {
+		missing := []string{}
+		add := ""
+		indent := c.indentOf(node)
+		for i, have := range covered {
+			if !have {
+				name := c.typeName(T.Member(x.typ, i))
+				missing = append(missing, "`"+name+"`")
+				add += indent + "case " + name + ":\n"
+			}
+		}
+		exhaustive = len(missing) == 0
+		if !exhaustive {
+			end := n.Span.End
+			d := diag.Diagnostic{
+				Code:    diag.NotExhaustive,
+				Message: "this type switch does not cover every member of `" + c.typeName(x.typ) + "`",
+				Primary: diag.Label{Span: c.span(guard), Text: "no case for " + list(missing)},
+				Notes:   []string{"a type switch over a union has a case for every member, or a `default`; that is how the compiler shows every place a new member has to be dealt with"},
+			}
+			// With empty cases the switch can reach its end. That changes nothing when it
+			// could before; otherwise the code after it may have to change too.
+			if lineStart := c.lineStart(end - 1); open && lineStart >= 0 {
+				d.Fixes = []diag.Fix{{Span: source.Span{Start: lineStart, End: lineStart}, Replacement: add, Text: "add the missing cases"}}
+			} else {
+				d.Help = []string{"add a case for " + list(missing) + ", or a `default:`"}
+			}
+			c.report(d)
+			c.info.Aux[node] = 2
+		}
+	}
+	if exhaustive {
+		c.info.Aux[node] = 1
+	}
+	c.leaveTarget()
+	c.closeScope()
+}
+
+// indentOf returns the white space that starts the line of a node.
+func (c *checker) indentOf(node int32) string {
+	text := c.tree.File.Text
+	start := c.span(node).Start
+	for start > 0 && text[start-1] != '\n' {
+		start--
+	}
+	end := start
+	for end < len(text) && (text[end] == ' ' || text[end] == '\t') {
+		end++
+	}
+	return text[start:end]
+}
+
+// lineStart returns where the line of an offset starts, when nothing but white space
+// stands before the offset on that line; otherwise -1.
+func (c *checker) lineStart(offset int) int {
+	text := c.tree.File.Text
+	start := offset
+	for start > 0 && (text[start-1] == ' ' || text[start-1] == '\t') {
+		start--
+	}
+	if start == 0 || text[start-1] == '\n' {
+		return start
+	}
+	return -1
+}

@@ -1,0 +1,9 @@
+package main
+
+func main() {
+	age := 36
+	switch age {
+	case none:
+		println("unknown")
+	}
+}

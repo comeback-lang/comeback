@@ -1,0 +1,253 @@
+package emit
+
+import (
+	"strconv"
+	"strings"
+
+	"github.com/comeback-lang/comeback/internal/mir"
+	"github.com/comeback-lang/comeback/internal/types"
+)
+
+// Values with alternatives: optionals, results and unions.
+//
+// In memory such a value is a tag of one byte, which says which alternative it is, and
+// after it the room for what that alternative holds. An optional `T?` is `{ i8, T }`.
+// A result or a union has alternatives of several types, so its room is an array of
+// integers: as aligned as its most aligned alternative, and as large as its largest.
+// What an alternative holds is read and written through the address of the room.
+//
+// These values live in memory and are copied as memory, never loaded as a whole: the
+// bytes past a small alternative hold nothing, and no instruction ever looks at them.
+// Equality and hashing go by the tag and touch only the alternative that is there.
+//
+// Where the tag is and where the room starts is known to the three functions `tag`,
+// `setTag` and `payload` and to nothing else, so a denser layout for some type changes
+// these and no other code.
+//
+// Memory safety rests on two things here. What one alternative holds must never be
+// read as another: lowering reaches it only behind the switch that found it, the
+// verifier of MIR checks that on every program, and the emitter compares the tag once
+// more at every use (ProjPayload in `address`). And the room must be large enough for
+// every alternative: the compiler computes it with the rules LLVM lays out types by,
+// and the program compares it with LLVM's own answer before it runs anything else
+// (`rooms`). Neither second check ever fails in a correct compiler, and the optimizer
+// removes both.
+
+// pointerBytes is the width of a pointer on every target cb supports. A target with
+// another width changes this number; `rooms` catches a number that is wrong.
+const pointerBytes = 8
+
+var layout = types.Layout{Pointer: pointerBytes}
+
+// alternatives returns the LLVM type of an optional, a result or a union.
+func (e *emitter) alternatives(u types.Type) string {
+	T := e.p.Types
+	if T.Kind(u) == types.KindOptional {
+		return "{ i8, " + e.ty(T.Elem(u)) + " }"
+	}
+	if T.IsDynamic(u) {
+		broken("an interface value laid out as a value with alternatives")
+	}
+	if mir.Alternatives(T, u) > mir.MaxAlternatives {
+		// Two alternatives would share a tag, and one would be read as the other.
+		broken("a value with more alternatives than its tag can tell apart")
+	}
+	size, align := T.Payload(u, layout)
+	e.sized = append(e.sized, u)
+	return "{ i8, [" + strconv.FormatInt(size/align, 10) + " x i" + strconv.FormatInt(8*align, 10) + "] }"
+}
+
+// tag returns the tag of the value with alternatives at an address.
+func (e *emitter) tag(at string) string {
+	return e.def("load i8, ptr " + at)
+}
+
+// setTag makes the value with alternatives at an address the alternative alt.
+func (e *emitter) setTag(at string, alt int) {
+	e.line("store i8 " + strconv.Itoa(alt) + ", ptr " + at)
+}
+
+// payload returns the address of what the value of type t at an address holds.
+func (e *emitter) payload(at string, t types.Type) string {
+	return e.def("getelementptr inbounds " + e.ty(t) + ", ptr " + at + ", i32 0, i32 1")
+}
+
+// rooms returns the instructions that compare, as the program starts, the room each
+// result and union type was given with what its alternatives need on the target, and
+// the room of a word with what each type kept in the second word of an interface value
+// needs.
+func (e *emitter) rooms() []string {
+	T := e.p.Types
+	lines := []string{}
+	n := 0
+	ok := ""
+	holds := func(text string) {
+		n++
+		name := "%room." + strconv.Itoa(n)
+		lines = append(lines, "  "+name+" = "+text)
+		if ok != "" {
+			n++
+			both := "%room." + strconv.Itoa(n)
+			lines = append(lines, "  "+both+" = and i1 "+ok+", "+name)
+			name = both
+		}
+		ok = name
+	}
+	// settle ends one row of comparisons: the program goes on at a label when all of
+	// them hold, and stops with a message otherwise.
+	settle := func(text string, small string, next string) {
+		if ok == "" {
+			return
+		}
+		lines = append(lines, "  br i1 "+ok+", label %"+next+", label %"+small)
+		lines = append(lines, small+":")
+		lines = append(lines, "  call void "+e.rt("cb.panic.message")+"(ptr "+e.m.Constant(text)+", i64 "+strconv.Itoa(len(text))+", ptr null, i64 0)")
+		lines = append(lines, "  unreachable")
+		lines = append(lines, next+":")
+		ok = ""
+	}
+	sizeOf := func(ty string) string {
+		return "ptrtoint (ptr getelementptr (" + ty + ", ptr null, i32 1) to i64)"
+	}
+	alignOf := func(ty string) string {
+		return "ptrtoint (ptr getelementptr ({ i8, " + ty + " }, ptr null, i32 0, i32 1) to i64)"
+	}
+	// Asking for the type of an alternative may meet a type that was not needed
+	// before, which is then checked too.
+	for i := 0; i < len(e.sized); i++ {
+		u := e.sized[i]
+		size, align := T.Payload(u, layout)
+		for alt := 0; alt < mir.Alternatives(T, u); alt++ {
+			ty := e.ty(mir.Holds(T, u, alt))
+			holds("icmp ule i64 " + sizeOf(ty) + ", " + strconv.FormatInt(size, 10))
+			holds("icmp ule i64 " + alignOf(ty) + ", " + strconv.FormatInt(align, 10))
+		}
+	}
+	settle("cb made a mistake: a value with alternatives has less room than one of its alternatives needs on this target; please report it", "room.small", "start")
+	for _, t := range e.inlined {
+		ty := e.ty(t)
+		holds("icmp ule i64 " + sizeOf(ty) + ", " + sizeOf("ptr"))
+		holds("icmp ule i64 " + alignOf(ty) + ", " + alignOf("ptr"))
+	}
+	settle("cb made a mistake: an interface value keeps in a word a value that needs more room on this target; please report it", "word.small", "ready")
+	return lines
+}
+
+// build emits an RvBuild: the destination becomes one alternative, holding the
+// operands.
+func (e *emitter) build(s mir.Stmt) {
+	T := e.p.Types
+	at, t := e.address(s.Dest)
+	e.setTag(at, int(s.Alt))
+	if len(s.Args) == 0 {
+		return
+	}
+	room := e.payload(at, t)
+	holds := mir.Holds(T, t, int(s.Alt))
+	if T.Kind(holds) != types.KindTuple {
+		e.put(room, s.Args[0])
+		return
+	}
+	// The several values of a result that succeeds.
+	for i, arg := range s.Args {
+		e.put(e.def("getelementptr inbounds "+e.ty(holds)+", ptr "+room+", i32 0, i32 "+strconv.Itoa(i)), arg)
+	}
+}
+
+// branchOnTag emits a TermSwitch. A tag that names no alternative cannot be: it would
+// be a mistake of the compiler, and leaves through the block of the second checks.
+func (e *emitter) branchOnTag(t mir.Term) {
+	at, _ := e.address(t.A.Place)
+	tag := e.tag(at)
+	cases := []string{}
+	for alt, target := range t.Targets {
+		cases = append(cases, "i8 "+strconv.Itoa(alt)+", label %b"+strconv.Itoa(int(target)))
+	}
+	e.line("switch i8 " + tag + ", label %" + guardBlock + " [ " + strings.Join(cases, " ") + " ]")
+	e.guarded = true
+}
+
+// mapLookup emits RvMapLookup and RvMapTake: the destination, an optional, becomes the
+// value the map holds under a key, or nothing.
+func (e *emitter) mapLookup(s mir.Stmt) {
+	T := e.p.Types
+	m, mt := e.header(s.Base)
+	elem := T.Elem(e.under(mt))
+	key := e.held(s.A)
+	desc := e.descriptor(mt)
+	found := e.def("call ptr " + e.rt("cb.map.lookup") + "(ptr " + m + ", ptr " + desc + ", ptr " + key + ")")
+	at, dt := e.address(s.Dest)
+	have, none, done := e.label("have"), e.label("none"), e.label("done")
+	e.line("br i1 " + e.def("icmp ne ptr "+found+", null") + ", label %" + have + ", label %" + none)
+	e.mark(have)
+	value := e.def("getelementptr inbounds " + e.entryType(mt) + ", ptr " + found + ", i32 0, i32 2")
+	e.setTag(at, mir.AltPresent)
+	room := e.payload(at, dt)
+	if e.inMemory(elem) {
+		e.copy(room, value, elem)
+	} else {
+		e.line("store " + e.ty(elem) + " " + e.def("load "+e.ty(elem)+", ptr "+value) + ", ptr " + room)
+	}
+	if s.Rv == mir.RvMapTake {
+		e.line("call void " + e.rt("cb.map.delete") + "(ptr " + m + ", ptr " + desc + ", ptr " + key + ")")
+	}
+	e.line("br label %" + done)
+	e.mark(none)
+	e.setTag(at, mir.AltAbsent)
+	e.line("br label %" + done)
+	e.mark(done)
+}
+
+// equalAlternatives emits the body of the function that compares two values of an
+// optional or a union type at %a and %b: they are equal when they are the same
+// alternative and hold equal values.
+func (e *emitter) equalAlternatives(u types.Type) {
+	T := e.p.Types
+	tag := e.tag("%a")
+	e.line("br i1 " + e.def("icmp eq i8 "+tag+", "+e.tag("%b")) + ", label %tags, label %differ")
+	e.mark("tags")
+	cases := []string{}
+	for alt := 0; alt < mir.Alternatives(T, u); alt++ {
+		if mir.Holds(T, u, alt) != types.Invalid {
+			cases = append(cases, "i8 "+strconv.Itoa(alt)+", label %alt"+strconv.Itoa(alt))
+		}
+	}
+	e.line("switch i8 " + tag + ", label %equal [ " + strings.Join(cases, " ") + " ]")
+	for alt := 0; alt < mir.Alternatives(T, u); alt++ {
+		holds := mir.Holds(T, u, alt)
+		if holds == types.Invalid {
+			continue
+		}
+		e.mark("alt" + strconv.Itoa(alt))
+		e.line("ret i1 " + e.equalAt(holds, e.payload("%a", u), e.payload("%b", u)))
+	}
+	e.mark("equal")
+	e.line("ret i1 true")
+	e.mark("differ")
+	e.line("ret i1 false")
+}
+
+// hashAlternatives emits the body of the function that mixes a value of an optional
+// or a union type at %p into the hash %h: the tag, then what the alternative holds.
+func (e *emitter) hashAlternatives(u types.Type) {
+	T := e.p.Types
+	tag := e.tag("%p")
+	h := e.def("call i64 " + e.rt("cb.hash.word") + "(i64 " + e.def("zext i8 "+tag+" to i64") + ", i64 %h)")
+	cases := []string{}
+	for alt := 0; alt < mir.Alternatives(T, u); alt++ {
+		if mir.Holds(T, u, alt) != types.Invalid {
+			cases = append(cases, "i8 "+strconv.Itoa(alt)+", label %alt"+strconv.Itoa(alt))
+		}
+	}
+	e.line("switch i8 " + tag + ", label %plain [ " + strings.Join(cases, " ") + " ]")
+	for alt := 0; alt < mir.Alternatives(T, u); alt++ {
+		holds := mir.Holds(T, u, alt)
+		if holds == types.Invalid {
+			continue
+		}
+		e.mark("alt" + strconv.Itoa(alt))
+		e.line("ret i64 " + e.hashAt(holds, e.payload("%p", u), h))
+	}
+	e.mark("plain")
+	e.line("ret i64 " + h)
+}

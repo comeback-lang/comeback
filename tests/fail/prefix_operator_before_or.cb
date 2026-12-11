@@ -1,0 +1,12 @@
+package main
+
+func find(key string) int? {
+	if key == "" {
+		return none
+	}
+	return len(key)
+}
+
+func main() {
+	println(-find("abcd") or { 0 })
+}

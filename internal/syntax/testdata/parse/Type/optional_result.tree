@@ -1,0 +1,14 @@
+File package=main
+  VarDecl
+    VarSpec
+      names:
+        Ident r
+      type: ResultType
+        value: OptionalType
+          element: Ident int
+        error: Ident ParseError
+      values:
+        Call
+          function: Ident parse
+          arguments:
+            Ident s

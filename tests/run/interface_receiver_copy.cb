@@ -1,0 +1,45 @@
+// compat: go
+package main
+
+// A method called through an interface value works on a copy of the value, as it
+// does in a direct call: what it does to its receiver stays with it.
+
+type Counter interface {
+	Next() int
+	Peek() int
+}
+
+type Small struct {
+	n int32
+}
+
+func (s Small) Next() int {
+	s.n++
+	return int(s.n)
+}
+
+func (s Small) Peek() int { return int(s.n) }
+
+// Too large for a word: the interface value keeps it in a box.
+type Large struct {
+	n     int
+	trail [4]int
+}
+
+func (l Large) Next() int {
+	l.n++
+	l.trail[0] = l.n
+	return l.n + l.trail[0]
+}
+
+func (l Large) Peek() int { return l.n + l.trail[0] }
+
+func main() {
+	var a Counter = Small{10}
+	var b Counter = Large{20, [4]int{1, 2, 3, 4}}
+	println(a.Next(), a.Next(), a.Peek())
+	println(b.Next(), b.Next(), b.Peek())
+	c := a
+	d := b
+	println(c.Next(), a.Peek(), d.Next(), b.Peek())
+}

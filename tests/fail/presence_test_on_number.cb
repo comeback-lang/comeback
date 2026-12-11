@@ -1,0 +1,8 @@
+package main
+
+func main() {
+	age := 36
+	if v := age {
+		println(v)
+	}
+}

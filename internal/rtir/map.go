@@ -152,7 +152,7 @@ number:
 func mapGroup() Group {
 	return Group{
 		Name:     "map",
-		Routines: []string{"cb.map.make", "cb.map.own", "cb.map.view", "cb.map.entry", "cb.map.delete", "cb.map.clear", "cb.map.next"},
+		Routines: []string{"cb.map.make", "cb.map.own", "cb.map.view", "cb.map.entry", "cb.map.lookup", "cb.map.delete", "cb.map.clear", "cb.map.next"},
 		Needs:    []string{"alloc", "panic", "hash"},
 		Declares: []string{declMemcpy, declMemset, declUmax, declUmin, declUmul},
 		Text: `; What a map that never held an entry is read as. Nothing writes to it.
@@ -384,6 +384,21 @@ add:
   %live2 = add i64 %live, 1
   store i64 %live2, ptr %livep
   ret ptr %e
+}
+
+; The entry under a key, or null when the map has none. Nothing is added to the map.
+define internal ptr @cb.map.lookup(ptr %m, ptr %desc, ptr %key) {
+entry:
+  %stored = call i64 @cb.map.hash(ptr %desc, ptr %key)
+  %slot = call i64 @cb.map.find(ptr %m, ptr %desc, ptr %key, i64 %stored)
+  %have = icmp ne i64 %slot, -1
+  br i1 %have, label %found, label %absent
+found:
+  %stride = load i64, ptr %desc
+  %e = call ptr @cb.map.at(ptr %m, i64 %stride, i64 %slot)
+  ret ptr %e
+absent:
+  ret ptr null
 }
 
 ; Removes the entry under a key, if the map has one. Its position stays behind,

@@ -1,0 +1,11 @@
+error[E0508]: this `or` block must leave or end in an `int`
+  at fail/or_block_without_value.cb:12:3
+   |
+11 |     age := find("Ada") or {
+   |            ~~~~~~~~~~~ `find("Ada")` is an `int`, or nothing, and its value is used
+12 |         println("unknown")
+   |         ^^^^^^^^^^^^^^^^^^ `println("unknown")` returns nothing
+   |
+help: end the block with a value of type `int`, or leave with `return`, `break`, `continue` or `panic`
+
+cb: found 1 error; run `cb explain E0508` to read more about it

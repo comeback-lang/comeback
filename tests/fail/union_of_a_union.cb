@@ -1,0 +1,25 @@
+package main
+
+type Circle struct {
+	r int
+}
+
+type Square struct {
+	side int
+}
+
+type Shape interface {
+	Circle | Square
+}
+
+
+type Missing struct {
+	name string
+}
+
+type Outcome interface {
+	Shape | Missing
+}
+
+func main() {
+}

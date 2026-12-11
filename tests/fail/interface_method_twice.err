@@ -1,0 +1,16 @@
+error[E0607]: this interface lists the method `Close` twice
+  at fail/interface_method_twice.cb:6:2
+  |
+4 |     Close()
+  |     ~~~~~ first listed here
+5 |     Read() string
+6 |     Close()
+  |     ^^^^^ listed again here
+  |
+note: an interface asks for each method once
+help: remove the second one
+  |
+6 |     Close()
+  |     -------
+
+cb: found 1 error; run `cb explain E0607` to read more about it

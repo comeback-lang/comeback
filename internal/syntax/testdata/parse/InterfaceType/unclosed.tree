@@ -1,0 +1,16 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+
+error[E0101]: expected `}`, found keyword `func`
+  at InterfaceType/unclosed.cb:6:1
+  |
+3 | type Shape interface {
+  |                      ~ this `{` has no matching `}`
+ ...
+6 | func main() {
+  | ^^^^ a function cannot be declared inside an interface type
+  |
+help: add `}` after the last line of the interface type

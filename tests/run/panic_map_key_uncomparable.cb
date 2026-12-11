@@ -1,0 +1,19 @@
+package main
+
+// A key that holds a value of a type that cannot be compared ends the program, also
+// when the map is empty.
+
+type Key struct {
+	id   int
+	what any
+}
+
+func main() {
+	m := map[Key]int{}
+	m[Key{1, "one"}] = 1
+	println(len(m), m[Key{1, "one"}] or { 0 })
+	empty := map[any]bool{}
+	var k any = map[string]int{}
+	println(empty[k] or { false })
+	println("not reached")
+}

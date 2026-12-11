@@ -1,0 +1,13 @@
+package main
+
+type Reader interface {
+	Source
+}
+
+type Source interface {
+	Reader
+	Name() string
+}
+
+func main() {
+}

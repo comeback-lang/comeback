@@ -1,0 +1,15 @@
+package main
+
+type Token interface {
+	Number | Word
+}
+
+type Number struct{ v int }
+type Word struct{ s string }
+
+func (t Token) Text() string {
+	return ""
+}
+
+func main() {
+}

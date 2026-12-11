@@ -1,0 +1,16 @@
+error[E0413]: this `return` says "no error" with `nil`, which comeback does not have
+  at fail/return_value_and_nil.cb:14:20
+   |
+10 | func age(name string) int ! error {
+   |                       ~~~~~~~~~~~ `age` returns 1 value, or an error: never both
+  ...
+14 |     return len(name), nil
+   |                       ^^^ returning the value alone is success
+   |
+note: in Go a function returns its values and an error side by side, and `nil` says that there is no error; in comeback the result is one or the other, so success needs no word
+help: return the value alone
+   |
+14 |     return len(name), nil
+   |                     -----
+
+cb: found 1 error; run `cb explain E0413` to read more about it

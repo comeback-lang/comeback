@@ -1,0 +1,254 @@
+// A reader of settings, written the way Go programs are, without the four lines of
+// `if err != nil` after every call. Each function says in its result what can go
+// wrong; `or return` hands a failure to the caller, and a block adds what the caller
+// needs to know. The error that reaches the end of main ends the program.
+package main
+
+// SyntaxError is a line that is no setting.
+type SyntaxError struct {
+	line   int
+	reason string
+}
+
+func (e SyntaxError) Error() string { return "line " + digits(e.line) + ": " + e.reason }
+
+// MissingKey is a setting that has to be there and is not.
+type MissingKey struct {
+	key string
+}
+
+func (e MissingKey) Error() string { return "no setting named " + e.key }
+
+// BadValue is a setting whose text cannot be read as what it should be.
+type BadValue struct {
+	key    string
+	text   string
+	reason string
+}
+
+func (e BadValue) Error() string {
+	return "setting " + e.key + ": \"" + e.text + "\" " + e.reason
+}
+
+// NotANumber says where a text stops being a number.
+type NotANumber struct {
+	at int
+}
+
+type Config struct {
+	name    string
+	port    int
+	workers int
+	verbose bool
+	// Seconds to wait; none means for ever.
+	timeout int?
+}
+
+func digits(n int) string {
+	if n == 0 {
+		return "0"
+	}
+	text := ""
+	for n > 0 {
+		text = string(rune('0'+n%10)) + text
+		n /= 10
+	}
+	return text
+}
+
+func lines(s string) []string {
+	out := []string{}
+	start := 0
+	for i := 0; i < len(s); i++ {
+		if s[i] == '\n' {
+			out = append(out, s[start:i])
+			start = i + 1
+		}
+	}
+	if start < len(s) {
+		out = append(out, s[start:])
+	}
+	return out
+}
+
+func trim(s string) string {
+	low, high := 0, len(s)
+	for low < high && s[low] == ' ' {
+		low++
+	}
+	for high > low && s[high-1] == ' ' {
+		high--
+	}
+	return s[low:high]
+}
+
+// split cuts a line at its `=`. It returns two values, or the reason it cannot.
+func split(line string, number int) (string, string) ! SyntaxError {
+	for i := 0; i < len(line); i++ {
+		if line[i] == '=' {
+			key := trim(line[:i])
+			if key == "" {
+				return SyntaxError{number, "a setting needs a name"}
+			}
+			return key, trim(line[i+1:])
+		}
+	}
+	return SyntaxError{number, "expected name = value"}
+}
+
+// parse reads every setting of a text. The error of split is a SyntaxError, and
+// `or return` passes it on as an error, which it implements.
+func parse(text string) map[string]string ! error {
+	out := map[string]string{}
+	all := lines(text)
+	for i := 0; i < len(all); i++ {
+		line := trim(all[i])
+		if line == "" || line[0] == '#' {
+			continue
+		}
+		key, value := split(line, i+1) or return
+		if out[key] != none {
+			return SyntaxError{i + 1, "the setting " + key + " is there twice"}
+		}
+		out[key] = value
+	}
+	return out
+}
+
+// An error type of its own costs nothing: no interface value is made for it.
+func number(text string) int ! NotANumber {
+	if text == "" {
+		return NotANumber{0}
+	}
+	n := 0
+	for i := 0; i < len(text); i++ {
+		if text[i] < '0' || text[i] > '9' || i > 8 {
+			return NotANumber{i}
+		}
+		n = n*10 + int(text[i]-'0')
+	}
+	return n
+}
+
+// need turns absence into an error: a lookup says only that nothing is there, and
+// the function says which failure that is.
+func need(settings map[string]string, key string) string ! MissingKey {
+	return settings[key] or { return MissingKey{key} }
+}
+
+func between(settings map[string]string, key string, low int, high int) int ! error {
+	text := need(settings, key) or return
+	n := number(text) or {
+		return BadValue{key, text, "is not a number at position " + digits(err.at+1)}
+	}
+	if n < low || n > high {
+		return BadValue{key, text, "is not between " + digits(low) + " and " + digits(high)}
+	}
+	return n
+}
+
+func flag(settings map[string]string, key string) bool ! error {
+	text := need(settings, key) or return
+	switch text {
+	case "true", "yes":
+		return true
+	case "false", "no":
+		return false
+	}
+	return BadValue{key, text, "is neither true nor false"}
+}
+
+// A setting that may be left out: the value of the result is an optional.
+func perhaps(settings map[string]string, key string) int? ! error {
+	text := settings[key] or { return none }
+	n := number(text) or e {
+		return BadValue{key, text, "is not a number at position " + digits(e.at+1)}
+	}
+	return n
+}
+
+func load(text string) Config ! error {
+	settings := parse(text) or return
+	name := need(settings, "name") or return
+	port := between(settings, "port", 1, 65535) or return
+	workers := between(settings, "workers", 1, 64) or return
+	verbose := flag(settings, "verbose") or return
+	timeout := perhaps(settings, "timeout") or return
+	return Config{name, port, workers, verbose, timeout}
+}
+
+func show(c Config) {
+	println(c.name, "on port", c.port, "with", c.workers, "workers, verbose", c.verbose)
+	if t := c.timeout {
+		println("  gives up after", t, "seconds")
+	} else {
+		println("  never gives up")
+	}
+}
+
+// kind asks an error what it is.
+func kind(e error) string {
+	switch v := e.(type) {
+	case SyntaxError:
+		return "syntax, line " + digits(v.line)
+	case MissingKey:
+		return "missing " + v.key
+	case BadValue:
+		return "value of " + v.key
+	}
+	return "something else"
+}
+
+func try(label string, text string) {
+	c := load(text) or {
+		println(label+":", err.Error(), "("+kind(err)+")")
+		return
+	}
+	print(label + ": ")
+	show(c)
+}
+
+const good = `# the server
+name = comeback
+port = 8080
+workers = 4
+
+verbose = yes
+timeout = 30
+`
+
+const short = "name = small\nport=80\nworkers=1\nverbose=no"
+
+func main() ! error {
+	try("good", good)
+	try("short", short)
+	try("no equals", "name = a\nport 80\n")
+	try("no name", "name = a\n = 80\n")
+	try("twice", "name = a\nport = 1\nname = b\n")
+	try("missing", "name = a\nport = 80\nverbose = no\n")
+	try("letters", "name = a\nport = 80a\nworkers = 2\nverbose = no\n")
+	try("too large", "name = a\nport = 80\nworkers = 65\nverbose = no\n")
+	try("too long", "name = a\nport = 1234567890\nworkers = 2\nverbose = no\n")
+	try("flag", "name = a\nport = 80\nworkers = 2\nverbose = maybe\n")
+	try("timeout", "name = a\nport = 80\nworkers = 2\nverbose = no\ntimeout = soon\n")
+	try("empty", "")
+
+	// The errors of split, need and number keep their own types where they are made.
+	split("no setting here", 7) or { println(err.line, err.reason) }
+	a, b := split(" key =  value ", 1) or { return err }
+	println("["+a+"]", "["+b+"]")
+	if n := number("12x") {
+		println("a number:", n)
+	} else {
+		println("stops at", err.at)
+	}
+	settings := parse(short) or return
+	println(need(settings, "port") or { "none" }, need(settings, "host") or { err.key + "?" })
+
+	// From here on every failure ends the program, with the error as its last word.
+	first := load(good) or return
+	show(first)
+	second := load("name = last\nport = 0\nworkers = 2\nverbose = no\n") or return
+	show(second)
+	println("never printed")
+}

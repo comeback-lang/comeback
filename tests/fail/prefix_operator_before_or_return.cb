@@ -1,0 +1,18 @@
+package main
+
+func ready(key string) bool ! string {
+	if key == "" {
+		return "no key"
+	}
+	return true
+}
+
+func open(key string) ! string {
+	if !ready(key) or return {
+		return "not ready"
+	}
+}
+
+func main() {
+	open("door") or { println(err) }
+}

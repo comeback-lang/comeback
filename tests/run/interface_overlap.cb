@@ -1,0 +1,41 @@
+// compat: go
+// A method may reach an interface twice, through the interfaces it embeds and
+// through its own lines, in any order, as long as every time it is the same method.
+package main
+
+type Narrow interface {
+	B() string
+	C(n int) int
+}
+
+type Wide interface {
+	A() int
+	Narrow
+}
+
+type First interface {
+	C(n int) int
+	Wide
+}
+
+type Last interface {
+	Wide
+	Narrow
+	A() int
+}
+
+type T struct{ n int }
+
+func (t T) A() int      { return t.n }
+func (t T) B() string   { return "b" }
+func (t T) C(n int) int { return t.n * n }
+
+func main() {
+	var f First = T{3}
+	var l Last = T{4}
+	var w Wide = f
+	println(f.A(), f.B(), f.C(2), l.A(), l.B(), l.C(2), w.C(5))
+	f = l
+	l = w
+	println(f.A(), l.A())
+}

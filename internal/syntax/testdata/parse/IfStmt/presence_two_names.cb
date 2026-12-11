@@ -1,0 +1,7 @@
+package main
+
+func main() {
+	if a, b := split(s) {
+		println(a, b)
+	}
+}

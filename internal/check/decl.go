@@ -58,6 +58,7 @@ func (c *checker) collect() {
 			}
 		}
 	}
+	c.declareError()
 	for _, fi := range methods {
 		c.collectMethod(fi)
 	}
@@ -93,7 +94,7 @@ func (c *checker) collectConsts(decl int32) []int32 {
 			ident := c.tree.ListAt(s.A, k)
 			obj := c.add(Object{Kind: ObjConst, Name: c.tree.Name(ident), Ident: ident, Func: -1, spec: spec, from: from, place: int32(k), iota: int64(j)})
 			objs = append(objs, obj)
-			if c.fn < 0 {
+			if c.fn == -1 {
 				c.declare(obj)
 			}
 		}
@@ -154,6 +155,25 @@ func (c *checker) collectMethod(fi int32) {
 			Related: []diag.Label{{Span: c.span(c.info.Objects[obj].Ident), Text: "declared here with `=`"}},
 			Notes:   []string{"a method belongs to a type that the same package declares with `type`"},
 		})
+		return
+	}
+	if T := &c.info.Types; T.Under(named) == types.KindInterface {
+		d := diag.Diagnostic{
+			Code:    diag.BadReceiver,
+			Message: "a method cannot be declared on `" + typeName + "`, which is an interface",
+			Primary: diag.Label{Span: c.span(base), Text: "an interface lists the methods of other types and has none of its own"},
+			Related: []diag.Label{{Span: c.span(c.info.Objects[obj].Ident), Text: "`" + typeName + "` is declared here"}},
+			Help:    []string{"write a function that takes " + c.a(named) + ", as in `func " + name + "(x " + typeName + ")`"},
+		}
+		if T.IsUnion(named) {
+			d.Message = "a method cannot be declared on `" + typeName + "`, which is a union"
+			d.Primary.Text = "a union has the methods that its declaration lists, and each member implements them"
+			d.Help = []string{
+				"to call `" + name + "` on " + c.a(named) + ", list it in the declaration of `" + typeName + "` and declare it on every member: " + c.members(named),
+				"or write a function that takes " + c.a(named) + " and switches on the type it holds",
+			}
+		}
+		c.report(d)
 		return
 	}
 	f := c.info.Funcs[fi]
@@ -237,7 +257,7 @@ func (c *checker) resolve(obj int32) {
 		c.resolveConst(obj)
 		c.leave(s)
 	case ObjVar:
-		if o.Func < 0 {
+		if o.Func == -1 {
 			s := c.enterPackage()
 			c.resolveVarSpec(o.spec)
 			c.leave(s)
@@ -260,7 +280,7 @@ func (c *checker) resolveAll() {
 		}
 	}
 	for obj := int32(1); obj < last; obj++ {
-		if o := c.info.Objects[obj]; o.Ident != 0 && (o.Kind != ObjVar || o.Func < 0) {
+		if o := c.info.Objects[obj]; o.Ident != 0 && (o.Kind != ObjVar || o.Func == -1) {
 			c.resolve(obj)
 		}
 	}
@@ -293,10 +313,34 @@ func (c *checker) resolveAll() {
 func (c *checker) entryPoints() {
 	check := func(fi int32) {
 		f := c.info.Funcs[fi]
+		decl := c.tree.Node(f.Decl)
+		if f.Fails && (f.Name == "init" || (f.Err != types.Invalid && f.Err != c.info.Error)) {
+			// An error that leaves `main` is written with its method `Error`, which the
+			// interface `error` promises.
+			at := c.tree.Node(decl.B).C
+			d := diag.Diagnostic{
+				Code:    diag.BadEntrySignature,
+				Message: "function `main` can fail only with an `error`, and this is " + c.a(f.Err),
+				Primary: diag.Label{Span: c.span(at), Text: "not `error`"},
+				Notes:   []string{"an error that reaches the end of `main` is written to standard error as `error: ...`, and the program exits with status 1"},
+				Help:    []string{"declare it as `func main() ! error`, or handle the error in `main`"},
+			}
+			if f.Name == "main" && c.flaw(f.Err, c.info.Error).Kind == types.NoFlaw {
+				// Every error the body returns is still one after the change.
+				d.Help = []string{}
+				d.Fixes = []diag.Fix{{Span: c.span(at), Replacement: "error", Text: c.a(f.Err) + " is an `error`: declare `main` with that type"}}
+			}
+			if f.Name == "init" {
+				d.Message = "function `init` cannot return an error"
+				d.Primary.Text = "`init` is called by the program's start, which has nowhere to pass an error on to"
+				d.Notes = []string{}
+				d.Help = []string{"handle the error in `init`, with `or { ... }`"}
+			}
+			c.report(d)
+		}
 		if len(f.Params) == 0 && len(f.Results) == 0 {
 			return
 		}
-		decl := c.tree.Node(f.Decl)
 		what := "parameters"
 		if len(f.Params) == 0 {
 			what = "results"
@@ -355,9 +399,9 @@ func (c *checker) recursive(use int32, obj int32) {
 	c.report(diag.Diagnostic{
 		Code:    diag.RecursiveType,
 		Message: "type `" + o.Name + "` contains itself",
-		Primary: diag.Label{Span: c.span(use), Text: "a `" + o.Name + "` would hold another `" + o.Name + "` here, without end"},
+		Primary: diag.Label{Span: c.span(use), Text: article(o.Name) + " would hold another `" + o.Name + "` here, without end"},
 		Related: []diag.Label{{Span: c.span(o.Ident), Text: "`" + o.Name + "` is declared here"}},
-		Notes:   []string{"a struct or an array holds its fields and elements in place, so a type cannot be a part of itself"},
+		Notes:   []string{"a struct, an array, an optional and a union hold their parts in place, so a type cannot be a part of itself"},
 		Help:    []string{"a slice can refer to the type it is part of, as in `[]" + o.Name + "`"},
 	})
 }
@@ -489,8 +533,17 @@ func (c *checker) resolveVarSpec(spec int32) {
 			c.info.Objects[obj].state = resolved
 		}
 	}
+	if n.B != 0 && c.tree.ListLen(n.C) == 0 && c.needsValue(declared) {
+		for _, obj := range objs {
+			o := c.info.Objects[obj]
+			c.noZero(o.Ident, declared, "variable `"+o.Name+"`", "declared without a value", "give it a value in the declaration: `var "+o.Name+" "+c.text(n.B)+" = ...`", true)
+		}
+	}
 	c.depends = objs[0]
+	outer := c.fn
+	c.fn = inValue
 	result := c.initializers(n.A, declared, n.B, n.C, objs)
+	c.fn = outer
 	for k, obj := range objs {
 		o := c.info.Objects[obj]
 		if n.B == 0 {
@@ -523,10 +576,10 @@ func (c *checker) initializers(names int32, declared types.Type, typeNode int32,
 				c.depends = globals[i]
 			}
 			x := c.expr(value)
-			c.single(&x)
 			if typed {
 				c.assign(&x, declared, "variable `"+c.tree.Name(c.tree.ListAt(names, i))+"`", typeNode)
 			} else {
+				c.single(&x)
 				c.defaultType(&x)
 				result[i] = types.Invalid
 				if x.mode != modeInvalid {
@@ -546,8 +599,12 @@ func (c *checker) initializers(names int32, declared types.Type, typeNode int32,
 			return result
 		}
 		if x.mode != modeValue || c.info.Types.Kind(x.typ) != types.KindTuple || c.info.Types.Count(x.typ) != nl {
-			c.countMismatch(names, values, what, false)
-			c.single(&x)
+			if T := &c.info.Types; x.mode == modeValue && T.Under(x.typ) == types.KindResult && T.Kind(T.Value(x.typ)) == types.KindTuple && T.Count(T.Value(x.typ)) == nl {
+				c.mayBeAbsent(x, "`"+c.text(value)+"` may hold an error instead of its "+strconv.Itoa(nl)+" values", false)
+			} else {
+				c.countMismatch(names, values, what, false)
+				c.discard(&x)
+			}
 			for i := 0; i < nl; i++ {
 				if !typed {
 					result[i] = types.Invalid
@@ -558,7 +615,7 @@ func (c *checker) initializers(names int32, declared types.Type, typeNode int32,
 		for i := 0; i < nl; i++ {
 			part := c.info.Types.At(x.typ, i)
 			if typed {
-				c.assignable(part, declared, value, "result "+strconv.Itoa(i+1)+" of `"+c.text(value)+"`", "variable `"+c.tree.Name(c.tree.ListAt(names, i))+"`", typeNode)
+				c.assignable(part, declared, value, i, "result "+strconv.Itoa(i+1)+" of `"+c.text(value)+"`", "variable `"+c.tree.Name(c.tree.ListAt(names, i))+"`", typeNode)
 			} else {
 				result[i] = part
 			}
@@ -567,7 +624,7 @@ func (c *checker) initializers(names int32, declared types.Type, typeNode int32,
 		c.countMismatch(names, values, what, false)
 		for i := 0; i < nr; i++ {
 			x := c.expr(c.tree.ListAt(values, i))
-			c.single(&x)
+			c.discard(&x)
 		}
 		for i := 0; i < nl; i++ {
 			if !typed {
@@ -610,7 +667,7 @@ func (c *checker) signature(fi int32) {
 	for i := 0; i < count; i++ {
 		group := c.tree.ListAt(sig.A, i)
 		g := c.tree.Node(group)
-		t := c.typ(g.B)
+		t := c.sigType(g.B, f.Abstract)
 		if g.Flag&syntax.FlagVariadic != 0 {
 			switch {
 			case i != count-1 || c.tree.ListLen(g.A) > 1:
@@ -642,7 +699,7 @@ func (c *checker) signature(fi int32) {
 	for i := 0; i < c.tree.ListLen(sig.B); i++ {
 		group := c.tree.ListAt(sig.B, i)
 		g := c.tree.Node(group)
-		t := c.typ(g.B)
+		t := c.sigType(g.B, f.Abstract)
 		if g.Flag&syntax.FlagVariadic != 0 {
 			c.report(diag.Diagnostic{
 				Code:    diag.InvalidVariadic,
@@ -659,16 +716,97 @@ func (c *checker) signature(fi int32) {
 				o.Ident = c.tree.ListAt(g.A, k)
 				o.Name = c.tree.Name(o.Ident)
 				c.info.TypeOf[o.Ident] = t
+				if o.Name != "_" && !f.Abstract && c.needsValue(t) {
+					c.noZero(o.Ident, t, "result `"+o.Name+"`", "a named result starts at the zero value of its type", "leave the result without a name, and give the value in each `return`", true)
+				}
 			}
 			f.Results = append(f.Results, c.add(o))
 			resultTypes = append(resultTypes, t)
 		}
 	}
-	f.Sig = c.info.Types.Func(paramTypes, variadic, c.info.Types.Tuple(resultTypes))
+	results := c.info.Types.Tuple(resultTypes)
+	if sig.C == 0 && len(resultTypes) == 1 && c.info.Types.Kind(resultTypes[0]) == types.KindResult {
+		only := c.tree.Node(c.tree.ListAt(sig.B, 0))
+		if c.tree.ListLen(only.A) == 0 {
+			// The one result is a result type under another name, an alias. The alias is
+			// the type itself, so the function can fail, as if the `!` stood here.
+			T := &c.info.Types
+			whole := resultTypes[0]
+			f.Fails, f.Err, f.Through = true, T.Err(whole), only.B
+			values := []types.Type{T.Value(whole)}
+			if T.Kind(values[0]) == types.KindTuple {
+				values = []types.Type{}
+				for i := 0; i < T.Count(T.Value(whole)); i++ {
+					values = append(values, T.At(T.Value(whole), i))
+				}
+			}
+			f.Results = []int32{}
+			for _, t := range values {
+				f.Results = append(f.Results, c.add(Object{Kind: ObjVar, Type: t, Func: fi, Result: true, state: resolved}))
+			}
+		}
+	}
+	if sig.C != 0 {
+		// `T ! E`: the call yields one value, a result that holds the values or the error.
+		f.Fails = true
+		f.Err = c.sigType(sig.C, f.Abstract)
+		value, valid := results, f.Err != types.Invalid
+		for _, t := range resultTypes {
+			valid = valid && t != types.Invalid
+		}
+		if valid && len(resultTypes) == 1 {
+			value = resultTypes[0]
+			valueNode := c.tree.Node(c.tree.ListAt(sig.B, 0)).B
+			switch {
+			case f.Abstract:
+				// The interface may be one of the two types, and is not complete yet.
+				c.pairs = append(c.pairs, resultPair{value: value, err: f.Err, valueNode: valueNode, errNode: sig.C})
+			case !c.distinct(value, f.Err, valueNode, sig.C):
+				f.Err = types.Invalid
+				valid = false
+			}
+		}
+		if valid {
+			results = c.info.Types.Tuple([]types.Type{c.result(value, f.Err, sig.C)})
+		}
+	}
+	f.Sig = c.info.Types.Func(paramTypes, variadic, results)
 	c.info.Funcs[fi] = f
+	if f.Method && f.RecvType != types.Invalid && c.sound(fi) {
+		c.info.Types.SetMethodSig(f.RecvType, f.Name, f.Sig)
+	}
 	o := c.info.Objects[f.Object]
 	o.Type, o.state = f.Sig, resolved
 	c.info.Objects[f.Object] = o
+}
+
+// sigType resolves the type of a parameter or a result. A method that an interface asks
+// for may name the interface itself, as in `Next() Node`: a signature does not hold its
+// types, so this is no type that contains itself.
+func (c *checker) sigType(node int32, abstract bool) types.Type {
+	if !abstract {
+		return c.typ(node)
+	}
+	c.indirect++
+	t := c.typeExpr(node)
+	c.indirect--
+	return t
+}
+
+// sound reports whether every type in the signature of a function was found.
+func (c *checker) sound(fi int32) bool {
+	f := c.info.Funcs[fi]
+	for _, p := range f.Params {
+		if c.info.Objects[p].Type == types.Invalid {
+			return false
+		}
+	}
+	for _, r := range f.Results {
+		if c.info.Objects[r].Type == types.Invalid {
+			return false
+		}
+	}
+	return !f.Fails || f.Err != types.Invalid
 }
 
 // ---- Types
@@ -767,6 +905,27 @@ func (c *checker) typeOf(node int32) types.Type {
 		return c.info.Types.Map(key, value)
 	case syntax.NodeStructType:
 		return c.structType(node)
+	case syntax.NodeOptionalType:
+		elem := c.typeExpr(n.A)
+		if elem == types.Invalid {
+			return types.Invalid
+		}
+		return c.optional(elem, node)
+	case syntax.NodeResultType:
+		value := c.info.Types.Tuple([]types.Type{})
+		if n.A != 0 {
+			value = c.typeExpr(n.A)
+		}
+		err := c.typeExpr(n.B)
+		if value == types.Invalid || err == types.Invalid {
+			return types.Invalid
+		}
+		if n.A != 0 && !c.distinct(value, err, n.A, n.B) {
+			return types.Invalid
+		}
+		return c.result(value, err, node)
+	case syntax.NodeInterfaceType:
+		return c.interfaceType(node)
 	}
 	c.report(diag.Diagnostic{
 		Code:    diag.NotAType,
@@ -804,6 +963,12 @@ func (c *checker) structType(node int32) types.Type {
 		embedded := f.Flag&syntax.FlagEmbedded != 0
 		if embedded {
 			idents = append(idents, f.B)
+		}
+		if is, _ := c.isInterface(t); embedded && t != types.Invalid && is {
+			name := c.tree.Name(f.B)
+			c.notYet(f.Span, "structs that embed an interface", []string{"give the field a name, as in `" + strings.ToLower(name[:1]) + name[1:] + " " + name + "`, and call the methods through it"})
+			valid = false
+			continue
 		}
 		for k := 0; k < c.tree.ListLen(f.A); k++ {
 			idents = append(idents, c.tree.ListAt(f.A, k))
@@ -880,7 +1045,7 @@ func (c *checker) arrayLength(node int32) (int64, bool) {
 func (c *checker) bodies() {
 	for fi := int32(0); fi < int32(len(c.info.Funcs)); fi++ {
 		f := c.info.Funcs[fi]
-		if f.Sig == types.Invalid && c.info.Objects[f.Object].state != resolved {
+		if f.Abstract || (f.Sig == types.Invalid && c.info.Objects[f.Object].state != resolved) {
 			continue
 		}
 		decl := c.tree.Node(f.Decl)
@@ -908,13 +1073,23 @@ func (c *checker) bodies() {
 				Start: c.span(c.tree.ListAt(first, 0)).Start,
 				End:   c.span(c.tree.ListAt(last, c.tree.ListLen(last)-1)).End,
 			}
-			c.report(diag.Diagnostic{
+			d := diag.Diagnostic{
 				Code:    diag.MissingReturn,
 				Message: "function `" + f.Name + "` can reach its end without returning a value",
 				Primary: diag.Label{Span: source.Span{Start: end - 1, End: end}, Text: "the function ends here"},
 				Related: []diag.Label{{Span: results, Text: "`" + f.Name + "` promises to return a value"}},
 				Help:    []string{"end every path through the function with a `return`"},
-			})
+			}
+			if list := c.tree.Node(decl.C).A; c.tree.ListLen(list) > 0 {
+				// A type switch on an interface value cannot name every type.
+				last := c.tree.ListAt(list, c.tree.ListLen(list)-1)
+				if c.tree.Node(last).Kind == syntax.NodeTypeSwitch && c.info.Aux[last] == 0 {
+					d.Related = append(d.Related, diag.Label{Span: source.Span{Start: c.span(last).Start, End: c.span(last).Start + len("switch")}, Text: "when no case matches, this switch does nothing"})
+					d.Notes = []string{"only a type switch over a union can cover every type; an interface value may hold a type that no case names"}
+					d.Help = []string{"add a `default:` case that returns, or a `return` after the switch"}
+				}
+			}
+			c.report(d)
 		}
 		for _, l := range c.labels {
 			if !l.used {
@@ -1145,6 +1320,13 @@ func (c *checker) initCycle(specs []int32, needs [][]int, done []bool, start int
 	}
 	step := func(i int) string {
 		this, next := c.info.Objects[path[i]], c.info.Objects[path[(i+1)%len(path)]]
+		if c.indirectUse[edge{from: path[i], to: path[(i+1)%len(path)]}] {
+			// A call through an interface, which may find this method.
+			if this.Kind == ObjVar {
+				return "to compute `" + this.Name + "`, a method is called through an interface, and it may be `" + next.Name + "`"
+			}
+			return "`" + this.Name + "` calls a method through an interface, and it may be `" + next.Name + "`"
+		}
 		switch {
 		case this.Kind == ObjVar && next.Kind == ObjVar && path[i] == path[(i+1)%len(path)]:
 			return "`" + this.Name + "` is read to compute its own value"

@@ -1,0 +1,20 @@
+package main
+
+type Circle struct {
+	r int
+}
+
+type Square struct {
+	side int
+}
+
+type Shape interface {
+	Circle | Square
+}
+
+
+func main() {
+	c := Circle{1}
+	d := c.(Circle) or { Circle{0} }
+	println(d.r)
+}

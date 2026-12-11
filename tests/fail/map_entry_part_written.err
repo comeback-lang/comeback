@@ -1,0 +1,10 @@
+error[E0199]: changing part of a map entry in place is not supported yet
+  at fail/map_entry_part_written.cb:9:2
+  |
+9 |     points["a"].x = 1
+  |     ^^^^^^^^^^^^^ this writes into the entry `points["a"]`
+  |
+note: the key may be missing, so an entry is changed in place through a borrow, written `&points["a"]`, and borrows arrive with a later version of cb
+help: build the new value and store it whole: `points["a"] = ...`
+
+cb: found 1 error; run `cb explain E0199` to read more about it

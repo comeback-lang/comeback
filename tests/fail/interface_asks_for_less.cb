@@ -1,0 +1,20 @@
+package main
+
+type Shape interface {
+	Area() float64
+}
+
+type Named interface {
+	Name() string
+}
+
+type Circle struct{ r float64 }
+
+func (c Circle) Area() float64 { return 3 * c.r * c.r }
+func (c Circle) Name() string  { return "circle" }
+
+func main() {
+	var n Named = Circle{1}
+	var s Shape = n
+	println(s.Area())
+}

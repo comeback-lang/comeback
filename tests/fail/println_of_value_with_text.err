@@ -1,0 +1,13 @@
+error[E0422]: `println` cannot write `Point{1, 2}`, which is of type `Point`
+  at fail/println_of_value_with_text.cb:8:10
+  |
+8 |     println(Point{1, 2})
+  |             ^^^^^^^^^^^ not a number, a string or a boolean
+  |
+note: the builtin `println` writes numbers, strings and booleans; it does not call the method `String` by itself
+help: write the text that `String` returns
+  |
+8 |     println((Point{1, 2}).String())
+  |             +           ++++++++++
+
+cb: found 1 error; run `cb explain E0422` to read more about it

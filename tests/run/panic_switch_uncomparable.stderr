@@ -1,0 +1,2 @@
+panic: comparing two values of the type []string, which cannot be compared
+  at run/panic_switch_uncomparable.cb:9:7

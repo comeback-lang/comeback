@@ -1,0 +1,29 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      TypeSwitch
+        guard: TypeAssert
+          operand: Ident x
+        cases:
+          Case
+            values:
+              Ident int
+            body:
+              ExprStmt
+                Call
+                  function: Ident println
+                  arguments:
+                    Int 1
+
+error[E0101]: expected `:`, found end of line
+  at TypeCaseClause/missing_colon.cb:5:10
+  |
+5 |     case int
+  |             ^ the values of a case end with `:`
+  |
+help: add the `:`
+  |
+5 |     case int:
+  |             +

@@ -1,0 +1,18 @@
+package main
+
+type Named interface {
+	Name() string
+}
+
+type Problem struct{ what string }
+
+func (p Problem) Name() string  { return "problem" }
+func (p Problem) Error() string { return p.what }
+
+func check(p Problem) Named ! error {
+	return p
+}
+
+func main() {
+	_ = check(Problem{"x"})
+}

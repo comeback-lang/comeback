@@ -1,0 +1,10 @@
+error[E0606]: `(int ! Failed)?` does not implement `any`: it may hold an error that nothing has handled
+  at fail/optional_result_into_any.cb:13:17
+   |
+13 |     var held any = attempt("x")
+   |              ~~~ variable `held` is declared here
+   |                    ^^^^^^^^^^^^ this is of type `(int ! Failed)?`, and variable `held` is an `any`
+   |
+note: an interface value holds a value that is there; a result is handled first, with `or` or with `if v := ...`, and what it held is stored
+
+cb: found 1 error; run `cb explain E0606` to read more about it

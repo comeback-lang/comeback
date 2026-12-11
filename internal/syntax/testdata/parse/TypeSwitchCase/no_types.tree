@@ -1,0 +1,19 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      TypeSwitch
+        guard: TypeAssert
+          operand: Ident x
+        cases:
+          Case
+
+error[E0101]: expected a type, found `:`
+  at TypeSwitchCase/no_types.cb:5:6
+  |
+5 |     case:
+  |     ~~~~ a `case` of a type switch names at least one type
+  |         ^ the types this case matches go here
+  |
+help: for the statements to run when no case matches, write `default:`

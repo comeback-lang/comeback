@@ -50,6 +50,69 @@ not 1
 words: 6
 ```
 
+A value that may be missing and a call that may fail are types, and the compiler does not
+let a program forget either. There is no `nil`:
+
+```go
+package main
+
+type User struct {
+	name  string
+	email string? // a string, or nothing
+}
+
+type NotFound struct{ name string }
+
+func (e NotFound) Error() string { return "no user named " + e.name }
+
+// A User, or an error. Reading a map yields an optional, because the key may be
+// missing, and the `or` block says what happens then.
+func find(users map[string]User, name string) User ! error {
+	return users[name] or { return NotFound{name} }
+}
+
+// A Reply is one of these two types and nothing else.
+type Reply interface {
+	Address | Silent
+}
+
+type Address struct{ email string }
+type Silent struct{ name string }
+
+// `or return` passes the error of find on to the caller.
+func reply(users map[string]User, name string) Reply ! error {
+	u := find(users, name) or return
+	if email := u.email {
+		return Address{email}
+	}
+	return Silent{u.name}
+}
+
+func main() {
+	users := map[string]User{"ada": {"Ada", "ada@example.com"}, "grace": {"Grace", none}}
+	for _, name := range []string{"ada", "grace", "linus"} {
+		r := reply(users, name) or {
+			println(name+":", err.Error())
+			continue
+		}
+		// The switch has to name every member of Reply.
+		switch v := r.(type) {
+		case Address:
+			println(name+":", "write to", v.email)
+		case Silent:
+			println(name+":", v.name, "left no address")
+		}
+	}
+}
+```
+
+```
+$ cb run reply.cb
+ada: write to ada@example.com
+grace: Grace left no address
+linus: no user named linus
+```
+
 In the language so far:
 
 * Booleans, every sized integer, `float32` and `float64`, strings, arrays, slices, maps and
@@ -60,11 +123,27 @@ In the language so far:
   default receiver or an `inout` receiver.
 * `if`, the three forms of `for`, `range` over an integer, a slice, an array, a string and a
   map, `switch` with `fallthrough`, labels with `break` and `continue`.
+* Optionals: `T?` is a `T` or nothing, written `none`. Results: `T ! E` is a `T` or an error
+  of type `E`, `! E` is success or an error, `(A, B) ! E` several values or an error.
+* `or` to handle both: `x := f() or return` passes the error or the absence on to the
+  caller, `or { ... }` handles it in place with the error named `err`, and
+  `if v := opt { ... } else { ... }` tests for a value.
+* Interfaces with methods and embedding, `error` and `any`, type assertions and type
+  switches. Closed unions: an interface that lists types with `|` is a value that holds
+  exactly one of them.
 * The builtins `len`, `cap`, `append`, `copy`, `delete`, `clear`, `make`, `min`, `max`,
   `print`, `println` and `panic`.
 
 Where comeback already differs from Go:
 
+* There is no `nil`. A value that may be missing has the type `T?`, and it cannot be used
+  as a `T` before the program has said what happens without it. An interface value always
+  holds a value.
+* A function returns its values or an error, never both, and an error cannot be ignored:
+  a call whose result may be an error is handled with `or`, or discarded in writing with
+  `_ = f()`. `func main() ! error` ends the program with the error it returns.
+* Go's two value forms yield an optional instead: `m[k]`, `delete(m, k)` and `x.(T)`.
+* A type switch over a closed union must name every member or carry a `default`.
 * A method that changes its receiver declares it `inout` where Go takes a pointer.
 * A slice passed to a function is lent for the call: the function may read it and pass it
   on, and may not return it or keep it. It returns a slice of its own instead, such as
@@ -79,13 +158,16 @@ Where comeback already differs from Go:
   place on both sides.
 * A variable that is only ever written counts as unused.
 
-Not there yet: packages and imports, optional and error types (so `m[k]` cannot be read
-yet, only assigned and updated), pointers, function values and closures, interfaces,
-generics, goroutines and channels, and the ownership checks that will make the language
-memory safe without a garbage collector. Memory is not freed yet, and a panic prints its
-message with the position and ends the program. Whatever the compiler does not handle yet
-is reported with a diagnostic code of its own (`E0199`) that says what to write meanwhile,
-so a limit of the compiler is never mistaken for a mistake in the program.
+Not there yet: packages and imports, pointers, function values and closures, generics,
+goroutines and channels, and the ownership checks that will make the language memory safe
+without a garbage collector. Until those checks exist, some forms wait for them: a variable
+of a type without a zero value (a result, an interface, a union) is given its value where it
+is declared, a parameter of an interface type is read only, `m[k]` reads values of copy
+types, and only methods with a default receiver count toward an interface. Memory is not
+freed yet, and a panic prints its message with the position and ends the program. Whatever
+the compiler does not handle yet is reported with a diagnostic code of its own (`E0199`)
+that says what to write meanwhile, so a limit of the compiler is never mistaken for a
+mistake in the program.
 
 Commands:
 

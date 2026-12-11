@@ -1,0 +1,13 @@
+error[E0606]: `int` does not implement `Shape`: it has no method `Area`
+  at fail/interface_constant_does_not_implement.cb:8:16
+  |
+4 |     Area() float64
+  |     ~~~~~~~~~~~~~~ the interface asks for `Area() float64`
+ ...
+8 |     var s Shape = 3
+  |           ~~~~~ variable `s` is declared here
+  |                   ^ this constant is stored as an `int`, and variable `s` is a `Shape`
+  |
+note: `int` has no methods: only a type that the program declares with `type` can have them
+
+cb: found 1 error; run `cb explain E0606` to read more about it

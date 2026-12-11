@@ -1,0 +1,13 @@
+error[E0215]: type `Neg` contains itself
+  at fail/union_contains_itself.cb:12:8
+   |
+ 7 | type Neg struct {
+   |      ~~~ `Neg` is declared here
+  ...
+12 |     Lit | Neg
+   |           ^^^ a `Neg` would hold another `Neg` here, without end
+   |
+note: a struct, an array, an optional and a union hold their parts in place, so a type cannot be a part of itself
+help: a slice can refer to the type it is part of, as in `[]Neg`
+
+cb: found 1 error; run `cb explain E0215` to read more about it

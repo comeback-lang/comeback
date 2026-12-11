@@ -1,0 +1,13 @@
+error[E0222]: a method cannot be declared on `Token`, which is a union
+  at fail/method_on_union.cb:10:9
+   |
+ 3 | type Token interface {
+   |      ~~~~~ `Token` is declared here
+  ...
+10 | func (t Token) Text() string {
+   |         ^^^^^ a union has the methods that its declaration lists, and each member implements them
+   |
+help: to call `Text` on a `Token`, list it in the declaration of `Token` and declare it on every member: `Number`, `Word`
+help: or write a function that takes a `Token` and switches on the type it holds
+
+cb: found 1 error; run `cb explain E0222` to read more about it

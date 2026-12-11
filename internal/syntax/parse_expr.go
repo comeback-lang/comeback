@@ -66,8 +66,147 @@ func (p *parser) binary(least int, what string) (int32, bool) {
 	}
 }
 
-// UnaryExpr = PrimaryExpr | unary_op UnaryExpr .
+// OrExpr    = UnaryExpr { "or" OrHandler } .
+// OrHandler = "return" | [ identifier ] Block .
+//
+// `or` handles the unary expression on its left and binds tighter than every binary
+// operator. A handler always shows where it ends, so `or` can stand inside any
+// expression. Two operands never stand side by side, so after an operand `or` is the
+// keyword and not a name.
 func (p *parser) unary(what string) (int32, bool) {
+	node, ok := p.prefixed(what)
+	if !ok {
+		return 0, false
+	}
+	for p.isWord(p.tok(), "or") {
+		node, ok = p.orHandler(node)
+		if !ok {
+			return 0, false
+		}
+	}
+	return node, true
+}
+
+func (p *parser) orHandler(operand int32) (int32, bool) {
+	keyword := p.tok()
+	start := p.start(operand)
+	p.advance()
+	tok := p.tok()
+	switch {
+	case tok.Kind == Return:
+		p.advance()
+		if next := p.tok(); p.startsExpression(next) && precedence(next.Kind) == 0 {
+			end := next.Span.End
+			for i := p.pos; i < len(p.toks) && p.toks[i].Kind != Semicolon && p.toks[i].Kind != EOF; i++ {
+				end = p.toks[i].Span.End
+			}
+			rest := source.Span{Start: tok.Span.Start, End: end}
+			d := diag.Diagnostic{
+				Code:    diag.UnexpectedToken,
+				Message: "`or return` takes no value",
+				Primary: diag.Label{Span: next.Span, Text: "expected the end of the expression here"},
+				Related: []diag.Label{{Span: source.Span{Start: keyword.Span.Start, End: tok.Span.End}, Text: "`or return` passes the error, or the absence, on to the caller as it is"}},
+			}
+			if p.parens == 0 && p.braces == 0 && !p.noLit {
+				d.Fixes = []diag.Fix{{Span: rest, Replacement: "{ " + p.file.Slice(rest) + " }", Text: "to return something else, use a block"}}
+			} else {
+				d.Help = []string{"to return something else, use a block: `or { return ... }`"}
+			}
+			p.fail(d)
+			return 0, false
+		}
+		handler := p.add(Node{Kind: NodeReturn, Span: tok.Span, A: p.addList([]int32{})})
+		return p.add(Node{Kind: NodeOr, Span: p.span(start), A: operand, C: handler}), true
+	case tok.Kind == LeftBrace:
+		handler := p.handlerBlock()
+		return p.add(Node{Kind: NodeOr, Span: p.span(start), A: operand, C: handler}), true
+	case tok.Kind == Ident && p.peek().Kind == LeftBrace:
+		name := p.ident()
+		handler := p.handlerBlock()
+		return p.add(Node{Kind: NodeOr, Span: p.span(start), A: operand, B: name, C: handler}), true
+	}
+	d := p.expected("`return` or a block after `or`", "what to do when the value is missing goes here")
+	d.Related = []diag.Label{{Span: keyword.Span, Text: "`or` is followed by `return`, by `{ ... }`, or by a name for the error and `{ ... }`"}}
+	switch tok.Kind {
+	case Ident, Int, Float, Rune, String:
+		end, whole := p.operandEnd()
+		rest := source.Span{Start: tok.Span.Start, End: end}
+		switch {
+		case tok.Kind == Ident && p.peek().Kind == Ident && p.peekAt(2).Kind == LeftBrace:
+			d.Help = []string{"the block of an `or` can name one thing, the error: `or e { ... }`"}
+		case whole && p.isWord(tok, "panic") && p.peek().Kind == LeftParen:
+			d.Fixes = []diag.Fix{{Span: rest, Replacement: "{ " + p.file.Slice(rest) + " }", Text: "put the call in a block"}}
+		case whole:
+			d.Fixes = []diag.Fix{{Span: rest, Replacement: "{ " + p.file.Slice(rest) + " }", Text: "a fallback value goes in braces"}}
+		default:
+			d.Help = []string{"a fallback value goes in braces, as in `or { 0 }`"}
+		}
+	case Break, Continue:
+		d.Fixes = []diag.Fix{{Span: tok.Span, Replacement: "{ " + tok.Kind.String() + " }", Text: "put the `" + tok.Kind.String() + "` in a block"}}
+	default:
+		if p.startsExpression(tok) {
+			d.Help = []string{"a fallback value goes in braces, as in `or { 0 }`"}
+		}
+	}
+	p.fail(d)
+	return 0, false
+}
+
+// operandEnd looks ahead over an operand written without operators, such as `0`,
+// `cfg.limit` or `other(k)`, starting at the current token. It returns where the
+// operand ends and whether the expression around it ends there too.
+func (p *parser) operandEnd() (int, bool) {
+	i := p.pos + 1
+	for i < len(p.toks) {
+		k := p.toks[i].Kind
+		if k == Period && i+1 < len(p.toks) && p.toks[i+1].Kind == Ident {
+			i += 2
+			continue
+		}
+		if k != LeftParen && k != LeftBracket {
+			break
+		}
+		depth := 0
+		closed := false
+		for j := i; j < len(p.toks) && !closed; j++ {
+			switch p.toks[j].Kind {
+			case LeftParen, LeftBracket, LeftBrace:
+				depth++
+			case RightParen, RightBracket, RightBrace:
+				depth--
+				if depth == 0 {
+					closed = true
+					i = j + 1
+				}
+			case EOF:
+				return p.toks[p.pos].Span.End, false
+			}
+		}
+		if !closed {
+			return p.toks[p.pos].Span.End, false
+		}
+	}
+	end := p.toks[i-1].Span.End
+	if i >= len(p.toks) {
+		return end, true
+	}
+	k := p.toks[i].Kind
+	return end, k == Semicolon || k == RightParen || k == Comma || k == RightBracket || k == RightBrace || k == EOF
+}
+
+// handlerBlock parses the block of an `or`. The block is a statement list like any
+// other, so what the expression around it has open is set aside and put back.
+func (p *parser) handlerBlock() int32 {
+	parens, braces, noLit := p.parens, p.braces, p.noLit
+	block := p.block()
+	if !p.quiet {
+		p.parens, p.braces, p.noLit = parens, braces, noLit
+	}
+	return block
+}
+
+// UnaryExpr = PrimaryExpr | unary_op UnaryExpr .
+func (p *parser) prefixed(what string) (int32, bool) {
 	tok := p.tok()
 	switch tok.Kind {
 	case Add, Sub, Not, Xor:
@@ -76,7 +215,7 @@ func (p *parser) unary(what string) (int32, bool) {
 			p.valueAfter(tok)
 			return 0, false
 		}
-		operand, ok := p.unary("an expression")
+		operand, ok := p.prefixed("an expression")
 		if !ok {
 			return 0, false
 		}
@@ -106,18 +245,21 @@ func (p *parser) unary(what string) (int32, bool) {
 
 // PrimaryExpr = Operand | Conversion | PrimaryExpr Selector | PrimaryExpr Index |
 //
-//	PrimaryExpr Slice | PrimaryExpr Arguments .
+//	PrimaryExpr Slice | PrimaryExpr Arguments | PrimaryExpr TypeAssertion .
+//
+// TypeAssertion = "." "(" PlainType ")" .
 //
 // Operand     = Literal | OperandName | "(" Expression ")" .
 // Literal     = BasicLit | CompositeLit .
 // BasicLit    = int_lit | float_lit | rune_lit | string_lit .
 // OperandName = identifier .
-// Conversion  = Type "(" Expression [ "," ] ")" .
+// Conversion  = PlainType "(" Expression [ "," ] ")" .
 // Selector    = "." identifier .
 // Index       = "[" Expression "]" .
 // Slice       = "[" [ Expression ] ":" [ Expression ] "]" .
 //
-// A conversion is parsed as a call whose function is a type.
+// A conversion is parsed as a call whose function is a type. The `?` of an optional type
+// follows its operand like the other suffixes, as in `int?(n)`.
 func (p *parser) primary(what string) (int32, bool) {
 	tok := p.tok()
 	node := int32(0)
@@ -159,8 +301,8 @@ func (p *parser) primary(what string) (int32, bool) {
 		p.advance()
 		p.parens--
 		node = p.add(Node{Kind: NodeParen, Span: p.span(tok.Span.Start), A: inner})
-	case LeftBracket, Map, Struct:
-		typ, ok := p.parseType()
+	case LeftBracket, Map, Struct, Interface:
+		typ, ok := p.coreType()
 		if !ok {
 			return 0, false
 		}
@@ -170,9 +312,6 @@ func (p *parser) primary(what string) (int32, bool) {
 		return 0, false
 	case Chan:
 		p.unsupported(tok.Span, "channel types")
-		return 0, false
-	case Interface:
-		p.unsupported(tok.Span, "interface types")
 		return 0, false
 	default:
 		d := p.expected(what, "this cannot start "+what)
@@ -211,13 +350,68 @@ func (p *parser) primary(what string) (int32, bool) {
 			})
 			ok = false
 		case tok.Kind == Question:
-			p.unsupported(tok.Span, "`?` expressions")
-			ok = false
-		case p.isWord(tok, "or"):
-			// Two operands never stand side by side, so after an operand this is the
-			// keyword and not a name.
-			p.unsupported(tok.Span, "`or` expressions")
-			ok = false
+			k := p.tree.Nodes[node].Kind
+			passes := tok.Span.Start == p.previousEnd(0) && (k == NodeCall || k == NodeIndex || k == NodeSlice || k == NodeTypeAssert)
+			if next := p.peek(); !passes && p.startsExpression(next) && next.Kind != LeftParen {
+				p.fail(diag.Diagnostic{
+					Code:    diag.UnexpectedToken,
+					Message: "comeback has no `? :` operator",
+					Primary: diag.Label{Span: tok.Span, Text: "after a value, `?` can only make an optional type, as in `int?(n)`"},
+					Help:    []string{"choose between two values with `if` and `else`"},
+				})
+				ok = false
+				break
+			}
+			if next := p.peek(); next.Kind == Period && next.Span.Start == tok.Span.End {
+				p.fail(diag.Diagnostic{
+					Code:    diag.UnexpectedToken,
+					Message: "comeback has no `?.` operator",
+					Primary: diag.Label{Span: source.Span{Start: tok.Span.Start, End: next.Span.End}, Text: "a field or a method is selected from a value that is there"},
+					Notes:   []string{"a value that may be missing is handled before it is used: `or return` passes the absence on to the caller, `or { ... }` gives a value to use in its place, and `if v := x { ... }` runs only when the value is there"},
+				})
+				ok = false
+				break
+			}
+			if passes {
+				d := diag.Diagnostic{
+					Code:    diag.UnexpectedToken,
+					Message: "`?` does not pass an error on in comeback",
+					Primary: diag.Label{Span: tok.Span, Text: "`?` only makes an optional type, as in `int?`"},
+					Notes:   []string{"a value that may be missing, or an error, is handled with `or`: `or return` passes it on to the caller, and `or { ... }` handles it here"},
+				}
+				if next := p.peek().Kind; next == Semicolon || next == RightParen || next == Comma || next == RightBracket || next == RightBrace {
+					d.Fixes = []diag.Fix{{Span: tok.Span, Replacement: " or return", Text: "write `or return`"}}
+				}
+				p.fail(d)
+				ok = false
+				break
+			}
+			if p.peek().Kind == LeftBrace && !p.noLit && (k == NodeSliceType || k == NodeArrayType || k == NodeMapType) {
+				// `[]int?{1, none}`: the `?` makes the whole slice optional.
+				what, lead, elem := "slice", "a slice", p.tree.Nodes[node].A
+				switch k {
+				case NodeArrayType:
+					what, lead, elem = "array", "an array", p.tree.Nodes[node].B
+				case NodeMapType:
+					what, lead, elem = "map", "a map", p.tree.Nodes[node].B
+				}
+				text := p.file.Text
+				inner := text[p.start(elem):p.tree.Nodes[elem].Span.End]
+				p.fail(diag.Diagnostic{
+					Code:    diag.UnexpectedToken,
+					Message: "`" + text[p.start(node):tok.Span.End] + "` is an optional " + what + ", and a literal builds the " + what + " itself",
+					Primary: diag.Label{Span: tok.Span, Text: "`?` applies to the whole type on its left"},
+					Fixes: []diag.Fix{{
+						Span:        source.Span{Start: p.start(elem), End: tok.Span.End},
+						Replacement: "(" + inner + "?)",
+						Text:        "for " + lead + " of optional values, put the element type in parentheses",
+					}},
+				})
+				ok = false
+				break
+			}
+			p.advance()
+			node = p.add(Node{Kind: NodeOptionalType, Span: p.span(p.start(node)), A: node})
 		default:
 			return node, true
 		}
@@ -231,12 +425,36 @@ func (p *parser) selector(operand int32) (int32, bool) {
 	dot := p.tok()
 	next := p.peek()
 	switch {
-	case next.Kind == LeftParen && p.peekAt(2).Kind == Type:
-		p.unsupported(source.Span{Start: dot.Span.Start, End: p.peekAt(2).Span.End}, "type switches")
-		return 0, false
 	case next.Kind == LeftParen:
-		p.unsupported(source.Span{Start: dot.Span.Start, End: next.Span.End}, "type assertions")
-		return 0, false
+		p.advance()
+		p.advance()
+		p.parens++
+		typ := int32(0)
+		if p.tok().Kind == Type {
+			p.advance()
+		} else {
+			if !p.startsType(p.tok()) {
+				d := p.expected("a type", "the type the value is tested for goes here")
+				d.Related = []diag.Label{{Span: source.Span{Start: dot.Span.Start, End: next.Span.End}, Text: "`.(` starts a type assertion, as in `x.(Circle)`"}}
+				p.fail(d)
+				return 0, false
+			}
+			t, ok := p.plainType()
+			if !ok {
+				return 0, false
+			}
+			typ = t
+		}
+		if p.tok().Kind != RightParen {
+			d := p.expected("`)`", "the type assertion is still open here")
+			d.Related = []diag.Label{{Span: next.Span, Text: "the type assertion opens here"}}
+			p.fail(d)
+			p.abandon(next)
+			return 0, false
+		}
+		p.advance()
+		p.parens--
+		return p.add(Node{Kind: NodeTypeAssert, Span: p.span(p.start(operand)), A: operand, B: typ}), true
 	case next.Kind != Ident:
 		p.advance()
 		d := p.expected("a name after `.`", "the name of a field or method goes here")

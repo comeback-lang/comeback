@@ -1,0 +1,7 @@
+File package=main
+
+error[E0101]: expected a type after `|`, found `}`
+  at TypeUnion/no_right_member.cb:5:1
+  |
+5 | }
+  | ^ the next member type of the union goes here

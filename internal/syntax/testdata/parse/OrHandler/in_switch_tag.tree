@@ -1,0 +1,18 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Switch
+        tag: Or
+          operand: Call
+            function: Ident find
+            arguments:
+              Ident k
+          handler: Block
+            ExprStmt
+              Int 0
+        cases:
+          Case
+            values:
+              Int 1

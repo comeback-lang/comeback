@@ -1,0 +1,199 @@
+// An inventory. Absence is everywhere in it: a price nobody has set yet, a shelf an
+// item was never given, a name the store does not know, and a rule for reordering
+// that says "never". Every one of them is an optional, and none of them can be used
+// as a value before the program has said what to do when it is missing.
+package main
+
+type Item struct {
+	name  string
+	count int
+	price int?
+	shelf string?
+}
+
+type Store struct {
+	items map[string]Item
+	// The count below which an item is ordered again. An entry that holds none says
+	// that the item is never ordered again; no entry says that nobody decided.
+	reorder map[string](int?)
+	log     []string
+}
+
+func digits(n int) string {
+	if n == 0 {
+		return "0"
+	}
+	text := ""
+	for n > 0 {
+		text = string(rune('0'+n%10)) + text
+		n /= 10
+	}
+	return text
+}
+
+// add puts count pieces into the store. A price of none leaves the price as it is.
+func (s inout Store) add(name string, count int, price int?) {
+	item := s.items[name] or { Item{name, 0, none, none} }
+	item.count += count
+	if p := price {
+		item.price = p
+	}
+	s.items[name] = item
+}
+
+func (s inout Store) place(name string, shelf string) bool {
+	item := s.items[name] or { return false }
+	item.shelf = shelf
+	s.items[name] = item
+	return true
+}
+
+// remove takes count pieces out. An item that reaches zero leaves the store, and
+// delete hands back what it removed.
+func (s inout Store) remove(name string, count int) bool {
+	item := s.items[name] or { return false }
+	if item.count < count {
+		return false
+	}
+	if item.count > count {
+		item.count -= count
+		s.items[name] = item
+		return true
+	}
+	gone := delete(s.items, name) or { return false }
+	s.log = append(s.log, "sold out: "+gone.name+" from "+(gone.shelf or { "no shelf" }))
+	return true
+}
+
+// value is what the pieces of one item are worth: none for a name the store does
+// not know, and none while the item has no price.
+func (s Store) value(name string) int? {
+	item := s.items[name] or return
+	price := item.price or return
+	return price * item.count
+}
+
+// total adds up every value that is known and counts the others.
+func (s Store) total() (int, int) {
+	sum, unknown := 0, 0
+	for name := range s.items {
+		if v := s.value(name) {
+			sum += v
+		} else {
+			unknown++
+		}
+	}
+	return sum, unknown
+}
+
+func (s Store) rule(name string) int?? {
+	return s.reorder[name]
+}
+
+// advice tells the three answers of a rule apart.
+func (s Store) advice(name string) string {
+	if entry := s.rule(name) {
+		if level := entry {
+			count := 0
+			if item := s.items[name] {
+				count = item.count
+			}
+			if count < level {
+				return "order " + digits(level-count) + " more"
+			}
+			return "enough"
+		}
+		return "never ordered again"
+	}
+	return "no rule"
+}
+
+func describe(found Item?) string {
+	item := found or { return "not in the store" }
+	text := digits(item.count) + " of " + item.name
+	if p := item.price {
+		text += " at " + digits(p)
+	}
+	if at := item.shelf {
+		text += " on " + at
+	}
+	return text
+}
+
+// cheapest is the name of the item with the lowest price, when any item has one.
+func (s Store) cheapest() string? {
+	var best string?
+	var lowest int?
+	for name, item := range s.items {
+		price := item.price or { continue }
+		if price < (lowest or { price + 1 }) {
+			lowest = price
+			best = name
+		}
+	}
+	return best
+}
+
+func main() {
+	s := Store{items: map[string]Item{}, reorder: map[string](int?){}, log: []string{}}
+	s.add("bolt", 40, 12)
+	s.add("nut", 100, none)
+	s.add("washer", 15, 3)
+	s.add("gear", 2, none)
+	s.add("bolt", 10, none)
+	println(s.place("bolt", "A1"), s.place("washer", "B7"), s.place("spring", "C3"))
+
+	println(describe(s.items["bolt"]))
+	println(describe(s.items["nut"]))
+	println(describe(s.items["washer"]))
+	println(describe(s.items["spring"]))
+
+	// A value that may be missing is asked for, with a fallback or with a test.
+	println(s.value("bolt") or { -1 }, s.value("nut") or { -1 }, s.value("spring") or { -1 })
+	sum, unknown := s.total()
+	println("worth", sum, "and", unknown, "without a price")
+	s.add("nut", 0, 2)
+	sum, unknown = s.total()
+	println("worth", sum, "and", unknown, "without a price")
+	println("cheapest:", s.cheapest() or { "nothing" })
+
+	// Optionals compare: none equals none, and differs from every value.
+	println(s.value("gear") == s.value("spring"), s.value("gear") == none, s.value("bolt") == 600, s.value("bolt") != s.value("nut"))
+	println(s.items["bolt"] == s.items["bolt"], s.items["bolt"] == s.items["nut"], s.items["spring"] == none)
+
+	// No entry, an entry that holds none, and an entry that holds a number.
+	s.reorder["bolt"] = 60
+	s.reorder["nut"] = 50
+	s.reorder["gear"] = none
+	s.reorder["spring"] = 5
+	for _, name := range []string{"bolt", "nut", "gear", "washer", "spring"} {
+		println(name+":", s.advice(name))
+	}
+	var never int?? = int?(none)
+	var undecided int??
+	println(s.rule("gear") == never, s.rule("washer") == undecided, s.rule("gear") == undecided, s.rule("bolt") == 60)
+
+	println(s.remove("bolt", 20), s.remove("gear", 5), s.remove("gear", 2), s.remove("washer", 15), s.remove("spring", 1))
+	println(describe(s.items["bolt"]))
+	println(describe(s.items["gear"]))
+	for i := 0; i < len(s.log); i++ {
+		println(s.log[i])
+	}
+	println("cheapest:", s.cheapest() or { "nothing" })
+
+	// An optional is a key like any other value that can be compared.
+	priced := map[int?]int{}
+	for _, item := range s.items {
+		priced[item.price]++
+	}
+	s.add("crate", 1, none)
+	priced[none]++
+	for price, n := range priced {
+		if p := price {
+			println(n, "at", p)
+		} else {
+			println(n, "without a price")
+		}
+	}
+	println(len(s.items), delete(s.items, "crate") != none, delete(s.items, "crate") != none, len(s.items))
+}

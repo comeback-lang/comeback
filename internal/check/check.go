@@ -19,6 +19,10 @@ import (
 	"github.com/comeback-lang/comeback/internal/types"
 )
 
+// inValue stands for the function of a local variable that is declared in the value of
+// a package variable.
+const inValue = -2
+
 // ObjectKind says what a name stands for.
 type ObjectKind uint8
 
@@ -30,6 +34,7 @@ const (
 	ObjType
 	ObjFunc
 	ObjBuiltin
+	ObjAbsent // the predeclared `none`
 )
 
 // Builtin identifies a builtin function.
@@ -101,6 +106,52 @@ type Func struct {
 	Params   []int32    // the objects of the parameters, named or not
 	Results  []int32    // the objects of the results, named or not
 	Sig      types.Type // parameters (without the receiver) and results
+	// Fails is set for a function declared with `! E`, and Err is that error type. A call
+	// of such a function yields one value of a result type.
+	Fails bool
+	Err   types.Type
+	// Through is the node of the result type of a function that can fail without a
+	// `!` of its own: `func load() Loaded`, with `type Loaded = Config ! error`.
+	Through int32
+	// Abstract is set for a method that an interface asks for. It has a signature and
+	// no body, and its Decl is the NodeMethodSpec, or 0 for the method of the
+	// predeclared `error`. Every such entry comes after the functions of the file.
+	Abstract bool
+}
+
+// ConvKind says what an implicit conversion does.
+type ConvKind uint8
+
+// The implicit conversions. Each wraps a value into a type that has alternatives.
+const (
+	ConvNone   ConvKind = iota // `none` becomes the absent value of an optional type
+	ConvSome                   // a T becomes a T?
+	ConvValue                  // a T becomes the value of a T ! E
+	ConvError                  // an E becomes the error of a T ! E
+	ConvMember                 // a member becomes its union; Index is its position
+	// ConvInterface stores a value in an interface that lists no members. The value is
+	// of a type that has the methods, of a union, which is stored as the member it
+	// holds, or of another interface, whose value is stored as it is.
+	ConvInterface
+)
+
+// Conv is one step of the implicit conversions an expression goes through where it is
+// stored: `return 1` in a function that returns `int? ! E` takes two steps, to `int?`
+// and then to the result type. The checker records every step, so that lowering never
+// has to guess how a value came to fit its place.
+type Conv struct {
+	Kind  ConvKind
+	To    types.Type // the type the step yields
+	Index int32      // ConvMember: the position of the member in the union
+	Next  int32      // the step that follows, an index into Info.Convs; 0 for none
+}
+
+// PartConv holds the conversions of one value of a call that returns several, as in
+// `a, b = f()`, which no syntax node stands for alone.
+type PartConv struct {
+	Node  int32 // the call, or the variable of a `range` loop
+	Index int32 // which of its values
+	Conv  int32 // the first step, an index into Info.Convs
 }
 
 // CallKind says what a call expression does.
@@ -113,14 +164,18 @@ const (
 	CallMethod                     // a method; the selection is in Info.Sel of the callee
 	CallBuiltin                    // a builtin
 	CallConversion                 // T(x)
+	// CallInterface is a method called on a value of an interface type; the selection is
+	// in Info.Sel of the callee, and Func is the method the interface asks for. On a
+	// union the call goes to the method of the member the value holds.
+	CallInterface
 )
 
 // Call is what the checker learned about one call expression.
 type Call struct {
 	Kind    CallKind
 	Builtin Builtin
-	Func    int32 // CallFunc and CallMethod: the index in Info.Funcs
-	Spread  bool  // CallFunc and CallMethod: the one argument is a call whose results are the arguments
+	Func    int32 // CallFunc, CallMethod and CallInterface: the index in Info.Funcs
+	Spread  bool  // the same kinds: the one argument is a call whose results are the arguments
 }
 
 // Global is one step of package initialization.
@@ -152,9 +207,46 @@ type Info struct {
 	// 1 when it truncates its owner in place, as in `s = s[:n]`. The position of any
 	// other element of a literal is not recorded: such an element may be a literal
 	// itself, which needs the number for its own length.
+	//
+	// An `or` expression: how its block ends (OrLeaves, OrFallback or OrEnds). A
+	// comparison with `none`: 1. A type assertion on a union: the position of the member
+	// it asks for. A type switch: 1 when it covers every case, by a `default` or by
+	// naming every member.
 	Aux        []int32
 	Calls      []Call
 	Selections []types.Selection
+
+	// Conv is the first implicit conversion of an expression, an index into Convs; 0 for
+	// none. TypeOf holds the type the expression has before them.
+	Conv  []int32
+	Convs []Conv
+	Parts []PartConv
+	// Implicit holds the object a node declares without naming it where it is used. An
+	// `or` expression, and an `if` that tests for presence: the error its block sees. A
+	// case of a type switch: the variable of the switch, with the type it has there.
+	Implicit []int32
+
+	// Error and Any are the predeclared types `error` and `any`.
+	Error types.Type
+	Any   types.Type
+}
+
+// How the block of an `or` expression ends.
+const (
+	OrLeaves   = 1 // it never reaches its end: it returns, breaks, continues or panics
+	OrFallback = 2 // its last statement is the value to use
+	OrEnds     = 3 // it ends, where no value is wanted
+)
+
+// PartConv returns the first implicit conversion of one value of a call that returns
+// several, or 0.
+func (info Info) PartConv(node int32, index int) int32 {
+	for _, p := range info.Parts {
+		if p.Node == node && int(p.Index) == index {
+			return p.Conv
+		}
+	}
+	return 0
 }
 
 // operand is the result of checking one expression.
@@ -191,6 +283,7 @@ const (
 	modeBuiltin              // a builtin that is not called
 	modeFunc                 // a function that is not called
 	modeMethod               // a method that is not called: x.m
+	modeNone                 // `none`: it has no type until it is stored where an optional is expected
 )
 
 type scope struct {
@@ -211,6 +304,14 @@ type label struct {
 	used  bool
 }
 
+// resultPair is a result type `T ! E` as it is written: its two types and where.
+type resultPair struct {
+	value     types.Type
+	err       types.Type
+	valueNode int32
+	errNode   int32
+}
+
 type checker struct {
 	tree  syntax.Tree
 	info  Info
@@ -222,7 +323,10 @@ type checker struct {
 	current  int32 // the innermost scope
 
 	// State of the function whose body is being checked.
-	fn      int32 // index into info.Funcs, or -1 outside a function
+	// fn is the function being checked, an index into info.Funcs. Outside a function
+	// it is -1, and inValue while the value of a package variable is checked: a
+	// variable declared there, in the block of an `or`, is a local one.
+	fn      int32
 	targets []target
 	labels  []label
 	// pending is the label of the statement about to be checked, or the empty string.
@@ -241,6 +345,27 @@ type checker struct {
 	appendFor  int32
 	appendTo   int32
 	appendStmt int32
+	// orStmt is an `or` expression that stands as a statement: nothing takes its value.
+	orStmt int32
+	// orWhole is the `or` expression that was entered last, and orOperand what it
+	// handles: a prefix operator there needs a message of its own.
+	orWhole   int32
+	orOperand int32
+	// gone holds the names that tests for presence declared for their first block,
+	// while their second block is checked.
+	gone []int32
+	// written holds the nodes of the place being written to, from the whole expression
+	// down to the variable.
+	written []int32
+	// unions holds the union types whose members could not be checked when they were
+	// met, because a type among them was still being declared.
+	unions []int32
+	// embedded holds the types that stand alone on a line of an interface and are
+	// interfaces themselves: they give their methods, and are no members.
+	embedded map[int32]bool
+	// pairs holds the result types of the methods that interfaces ask for: whether
+	// value and error can be told apart is known when every type is resolved.
+	pairs []resultPair
 
 	// State of constant declarations.
 	iota   int64
@@ -253,11 +378,33 @@ type checker struct {
 	// uses[i] lists the package variables and functions that object i refers to.
 	uses    map[int32][]int32
 	depends int32 // the object whose initializer or body is being checked, or 0
+	// stored holds the types whose values are stored in an interface somewhere, and
+	// storedList the same types in the order they were met. dynamicCalls holds the
+	// calls through an interface, and indirectUse the entries of uses that such a call
+	// stands behind.
+	stored       map[types.Type]bool
+	storedList   []types.Type
+	dynamicCalls []dynamicCall
+	indirectUse  map[edge]bool
+}
+
+// dynamicCall is a method called on a value of an interface type: from is the object
+// whose initializer or body holds the call.
+type dynamicCall struct {
+	from  int32
+	iface types.Type
+	name  string
+}
+
+// edge is one entry of the uses of an object.
+type edge struct {
+	from int32
+	to   int32
 }
 
 // Check checks a file.
 func Check(tree syntax.Tree) (Info, []diag.Diagnostic) {
-	c := checker{tree: tree, fn: -1, uses: map[int32][]int32{}, broken: map[int32]bool{}}
+	c := checker{tree: tree, fn: -1, uses: map[int32][]int32{}, broken: map[int32]bool{}, embedded: map[int32]bool{}, stored: map[types.Type]bool{}, indirectUse: map[edge]bool{}}
 	n := len(tree.Nodes)
 	c.info = Info{
 		Types:      types.New(),
@@ -270,6 +417,9 @@ func Check(tree syntax.Tree) (Info, []diag.Diagnostic) {
 		Aux:        make([]int32, n),
 		Calls:      make([]Call, n),
 		Selections: []types.Selection{{}},
+		Conv:       make([]int32, n),
+		Convs:      []Conv{{}},
+		Implicit:   make([]int32, n),
 	}
 	c.universe = c.push(-1)
 	c.declareUniverse()
@@ -278,6 +428,8 @@ func Check(tree syntax.Tree) (Info, []diag.Diagnostic) {
 	c.collect()
 	c.resolveAll()
 	c.bodies()
+	c.checkUnions()
+	c.throughInterfaces()
 	c.initOrder()
 	diag.Sort(c.diags)
 	return c.info, c.diags
@@ -340,6 +492,8 @@ func (c *checker) what(obj int32) string {
 		return "function"
 	case ObjBuiltin:
 		return "builtin"
+	case ObjAbsent:
+		return "predeclared value"
 	}
 	return "name"
 }
@@ -422,9 +576,30 @@ func (c *checker) declareUniverse() {
 	}
 	c.declare(c.add(Object{Kind: ObjConst, Name: "true", Type: types.UntypedBool, Value: constant.MakeBool(true), state: resolved, Func: -1}))
 	c.declare(c.add(Object{Kind: ObjConst, Name: "false", Type: types.UntypedBool, Value: constant.MakeBool(false), state: resolved, Func: -1}))
+	c.declare(c.add(Object{Kind: ObjAbsent, Name: "none", state: resolved, Func: -1}))
+	// `any` is another name for the interface that asks for nothing, and `error` a type
+	// of its own: `interface { Error() string }`.
+	T := &c.info.Types
+	c.info.Any = T.Interface([]types.IMethod{}, []types.Type{})
+	c.declare(c.add(Object{Kind: ObjType, Name: "any", Type: c.info.Any, state: resolved, Func: -1}))
+	c.info.Error = T.NewNamed("error", 0)
+	c.declare(c.add(Object{Kind: ObjType, Name: "error", Type: c.info.Error, state: resolved, Func: -1}))
 	for b := BuiltinAppend; b <= BuiltinPrintln; b++ {
 		c.declare(c.add(Object{Kind: ObjBuiltin, Name: builtinNames[b], Builtin: b, state: resolved, Func: -1}))
 	}
+}
+
+// declareError says what `error` is: an interface that asks for `Error() string`. It
+// runs when the functions of the file are counted and before any type is looked into,
+// so that the method takes its place after them.
+func (c *checker) declareError() {
+	T := &c.info.Types
+	fi := int32(len(c.info.Funcs))
+	text := c.add(Object{Kind: ObjVar, Type: types.String, Func: fi, Result: true, state: resolved})
+	sig := T.Func([]types.Type{}, false, T.Tuple([]types.Type{types.String}))
+	method := c.add(Object{Kind: ObjFunc, Name: "error.Error", Type: sig, Func: fi, state: resolved})
+	c.info.Funcs = append(c.info.Funcs, Func{Object: method, Name: "Error", Params: []int32{}, Results: []int32{text}, Sig: sig, Abstract: true})
+	T.SetUnderlying(c.info.Error, T.Interface([]types.IMethod{{Name: "Error", Sig: sig, Func: fi}}, []types.Type{}))
 }
 
 // later recognizes the names the language declares by itself but that this version of
@@ -433,7 +608,7 @@ func later(name string) (string, bool) {
 	switch name {
 	case "clone", "close", "complex", "imag", "new", "real", "recover", "replace", "shared", "swap", "take":
 		return "builtin function", true
-	case "any", "comparable", "complex64", "complex128", "error":
+	case "comparable", "complex64", "complex128":
 		return "predeclared type", true
 	}
 	return "", false
@@ -487,10 +662,26 @@ func (c *checker) undefined(ident int32) {
 		Message: "undefined name `" + name + "`",
 		Primary: diag.Label{Span: span, Text: "nothing with this name is declared"},
 	}
+	for _, g := range c.gone {
+		if c.tree.Name(g) != name {
+			continue
+		}
+		d.Primary.Text = "`" + name + "` does not exist in this block"
+		d.Related = []diag.Label{{Span: c.span(g), Text: "`" + name + "` names the value in the first block only"}}
+		d.Notes = []string{"the `else` block of `if " + name + " := x` runs when there is no value, so there is nothing for `" + name + "` to name"}
+		c.report(d)
+		return
+	}
+	if name == "err" {
+		d.Notes = []string{"`err` names the error in the block of an `or`, and in the `else` block of `if v := x`, when the value that is handled is a result, written `T ! E`; an optional that is absent carries no error"}
+		c.report(d)
+		return
+	}
 	switch {
 	case name == "nil":
 		d.Primary.Text = "comeback has no `nil`"
 		d.Notes = []string{"in comeback a value that may be absent has an optional type, written `T?`, and the compiler checks every use of it"}
+		d.Help = []string{"the absent value of an optional type is written `none`"}
 	case name == "iota":
 		d.Message = "`iota` is used outside a constant declaration"
 		d.Primary.Text = "`iota` has a value only inside `const`"
@@ -531,6 +722,11 @@ func (c *checker) similar(name string) (string, string, bool) {
 			seen[candidate] = true
 			if len(name) <= 2 && !strings.EqualFold(name, candidate) {
 				continue // too short to guess from
+			}
+			if c.info.Objects[c.scopes[s].names[candidate]].Kind == ObjAbsent && !strings.EqualFold(name, candidate) {
+				// A stored value is rarely meant to be `none`; only another spelling of
+				// the word itself, such as `None`, is taken for it.
+				continue
 			}
 			d := distance(name, candidate)
 			if d <= limit && (!found || d < bestDistance) {
@@ -617,6 +813,16 @@ func (c *checker) use(obj int32) {
 	list := c.uses[c.depends]
 	list = append(list, obj)
 	c.uses[c.depends] = list
+}
+
+// declared returns the function a call goes to, when the file declares it: a function,
+// a method, or a method that an interface asks for.
+func (c *checker) declared(call Call) (Func, bool) {
+	switch call.Kind {
+	case CallFunc, CallMethod, CallInterface:
+		return c.info.Funcs[call.Func], true
+	}
+	return Func{}, false
 }
 
 // notYet reports something that is comeback but that this version does not compile.

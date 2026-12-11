@@ -1,0 +1,13 @@
+package main
+
+type Shape interface {
+	Area() float64
+}
+
+type Tagged struct {
+	Shape
+	tag string
+}
+
+func main() {
+}

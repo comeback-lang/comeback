@@ -1,0 +1,8 @@
+File package=main
+
+error[E0101]: expected a type, found `=`
+  at Type/result_without_error.cb:3:13
+  |
+3 | var r int ! = parse(s)
+  |           ~ in a type, `!` is followed by the type of the error, as in `int ! error`
+  |             ^ the type of the error goes here

@@ -1,0 +1,18 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Bad
+
+error[E0101]: `or return` takes no value
+  at OrHandler/return_with_value.cb:4:26
+  |
+4 |     n := parse(s) or return 0
+  |                   ~~~~~~~~~ `or return` passes the error, or the absence, on to the caller as it is
+  |                             ^ expected the end of the expression here
+  |
+help: to return something else, use a block
+  |
+4 |     n := parse(s) or { return 0 }
+  |                      +          +

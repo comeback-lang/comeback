@@ -1,0 +1,8 @@
+package main
+
+func main() {
+	n := parse(s) or e {
+		println("bad number", e)
+		return
+	}
+}

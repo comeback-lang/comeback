@@ -1,0 +1,33 @@
+// The test for presence binds what the value holds in the first block, and the error
+// of a result in the second.
+package main
+
+type Failure struct {
+	code int
+}
+
+func split(s string) (string, string) ! Failure {
+	if len(s) < 2 {
+		return Failure{len(s)}
+	}
+	return s[:1], s[1:]
+}
+
+func length(o string?) int {
+	if s := o {
+		return len(s)
+	}
+	return 0
+}
+
+func halves(s string) int {
+	if a, b := split(s) {
+		return len(a) + len(b)
+	} else {
+		return -err.code
+	}
+}
+
+func main() {
+	println(length("abc"), length(none), halves("xyz"), halves("x"))
+}

@@ -1,0 +1,11 @@
+error[E0511]: result `s` needs a value: `Shape` has no zero value
+  at fail/named_result_without_zero_value.cb:16:14
+   |
+16 | func unit() (s Shape) {
+   |              ^ a named result starts at the zero value of its type
+   |
+note: a union holds exactly one of its members, and none of them can be chosen for the program
+note: this version of cb asks for the value in the declaration; a later version follows a variable to its first assignment
+help: leave the result without a name, and give the value in each `return`
+
+cb: found 1 error; run `cb explain E0511` to read more about it

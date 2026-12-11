@@ -1,0 +1,26 @@
+package main
+
+type Named interface {
+	Name() string
+}
+
+type Token interface {
+	Number | Word | Mark
+}
+
+type Number struct{ v int }
+type Word struct{ s string }
+type Mark struct{ c byte }
+
+func (n Number) Name() string { return "number" }
+func (w Word) Name() string   { return "word" }
+
+func describe(t Token) {
+	switch v := t.(type) {
+	case Named:
+		println(v.Name())
+	}
+}
+
+func main() {
+}

@@ -1,0 +1,9 @@
+error[E0201]: undefined name `err`
+  at fail/err_without_a_result.cb:14:11
+   |
+14 |         println(err.name)
+   |                 ^^^ nothing with this name is declared
+   |
+note: `err` names the error in the block of an `or`, and in the `else` block of `if v := x`, when the value that is handled is a result, written `T ! E`; an optional that is absent carries no error
+
+cb: found 1 error; run `cb explain E0201` to read more about it

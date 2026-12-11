@@ -1,0 +1,37 @@
+// A T compared with a T? is made a T? first, also when T is an interface that could
+// hold the optional itself: the answer does not depend on which side stands left.
+package main
+
+type Empty interface{}
+
+type Stringer interface {
+	String() string
+}
+
+type Word string
+
+func (w Word) String() string { return string(w) }
+
+func main() {
+	var a any = 1
+	var o any? = 1
+	var missing any?
+	println(o == a, a == o, missing == a, a == missing)
+
+	var e Empty = "x"
+	var eo Empty? = "x"
+	println(eo == e, e == eo)
+
+	var s Stringer = Word("w")
+	var so Stringer? = Word("w")
+	println(so == s, s == so)
+
+	var oo any?? = 1
+	println(oo == o, o == oo, oo == a, a == oo)
+
+	// An optional that is stored in an any stays an optional there, so an any that
+	// holds an int? is not equal to an any that holds an int.
+	var n int? = 1
+	var held any = n
+	println(held == a, a == held)
+}

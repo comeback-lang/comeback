@@ -1,0 +1,9 @@
+error[E0503]: `age` is always there: it is of type `int`
+  at fail/presence_test_on_number.cb:5:10
+  |
+5 |     if v := age {
+  |             ^^^ `if v := x` tests whether an optional or a result holds a value
+  |
+help: Go's form takes a condition after a semicolon, as in `if v := age; v > 0 { ... }`
+
+cb: found 1 error; run `cb explain E0503` to read more about it

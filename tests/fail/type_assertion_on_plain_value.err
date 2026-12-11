@@ -1,0 +1,8 @@
+error[E0605]: `c` is of type `Circle`, so there is no type to ask for
+  at fail/type_assertion_on_plain_value.cb:18:8
+   |
+18 |     d := c.(Circle) or { Circle{0} }
+   |          ~ the type of this is known when the program is compiled
+   |           ^^^^^^^^^ a type assertion asks which type a union or an interface value holds
+
+cb: found 1 error; run `cb explain E0605` to read more about it

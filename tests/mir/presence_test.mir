@@ -1,0 +1,122 @@
+func main.split(_0 s string) (_1 (string, string) ! Failure) {
+    _2 int
+    _3 bool
+    _4 Failure
+    _5 int
+    _6 (string, string) ! Failure
+    _7 int
+    _8 string
+    _9 int
+    _10 string
+b0:
+    _2 = len(_0)
+    _3 = _2 < 2
+    branch _3, b1, b2
+b1:
+    _4 = zero Failure
+    _5 = len(_0)
+    _4.code = _5
+    _6 = build error(_4)
+    _1 = _6
+    return
+b2:
+    _7 = len(_0)
+    check high bound 1 <= _7 -> b4
+b3:
+    goto b2
+b4:
+    _8 = _0[0:1]
+    _9 = len(_0)
+    check low bound 1 <= _9 -> b5
+b5:
+    _10 = _0[1:_9]
+    _1 = build value(_8, _10)
+    return
+b6:
+    unreachable
+}
+
+func main.length(_0 o string?) (_1 int) {
+    _2 string?
+    _3 string
+    _4 s string
+    _5 int
+b0:
+    _1 = zero int
+    _2 = _0
+    switch _2 [none: b2, some: b1]
+b1:
+    _3 = _2.some
+    _4 = _3
+    _5 = len(_4)
+    _1 = _5
+    return
+b2:
+    _1 = 0
+    return
+b3:
+    goto b2
+b4:
+    unreachable
+}
+
+func main.halves(_0 s string) (_1 int) {
+    _2 (string, string) ! Failure
+    _3 string
+    _4 string
+    _5 a string
+    _6 b string
+    _7 int
+    _8 int
+    _9 int
+    _10 err Failure
+    _11 int
+b0:
+    _1 = zero int
+    _2 = call main.split(_0) -> b1
+b1:
+    switch _2 [error: b4, value: b2]
+b2:
+    _3 = _2.value.0
+    _4 = _2.value.1
+    _5 = _3
+    _6 = _4
+    _7 = len(_5)
+    _8 = len(_6)
+    _9 = _7 + _8
+    _1 = _9
+    return
+b3:
+    unreachable
+b4:
+    _10 = _2.error
+    _11 = -_10.code
+    _1 = _11
+    return
+b5:
+    goto b3
+b6:
+    goto b3
+}
+
+func main.main() {
+    _0 string?
+    _1 int
+    _2 string?
+    _3 int
+    _4 int
+    _5 int
+b0:
+    _0 = build some("abc")
+    _1 = call main.length(_0) -> b1
+b1:
+    _2 = build none
+    _3 = call main.length(_2) -> b2
+b2:
+    _4 = call main.halves("xyz") -> b3
+b3:
+    _5 = call main.halves("x") -> b4
+b4:
+    println(_1, _3, _4, _5)
+    return
+}

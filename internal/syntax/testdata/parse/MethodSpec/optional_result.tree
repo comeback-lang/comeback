@@ -1,0 +1,17 @@
+File package=main
+  TypeDecl
+    TypeSpec
+      name: Ident Finder
+      type: InterfaceType
+        MethodSpec
+          name: Ident Find
+          signature: Signature
+            parameters:
+              Param
+                names:
+                  Ident key
+                type: Ident string
+            results:
+              Param
+                type: OptionalType
+                  element: Ident int

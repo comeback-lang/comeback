@@ -1,0 +1,137 @@
+// compat: go
+package main
+
+// Methods called through an interface value take and return whatever a method can.
+
+type Node interface {
+	Value() int
+	Rest() Node
+	Last() bool
+}
+
+type End struct{}
+
+func (e End) Value() int { return 0 }
+func (e End) Rest() Node { return e }
+func (e End) Last() bool { return true }
+
+type Cell struct {
+	value int
+	rest  []Node
+}
+
+func (c Cell) Value() int { return c.value }
+func (c Cell) Rest() Node { return c.rest[0] }
+func (c Cell) Last() bool { return false }
+
+func cons(v int, rest Node) Node {
+	return Cell{v, []Node{rest}}
+}
+
+func sum(n Node) int {
+	total := 0
+	at := n
+	for !at.Last() {
+		total += at.Value()
+		at = at.Rest()
+	}
+	return total
+}
+
+type Calc interface {
+	Apply(a int, b int) (int, bool)
+	Fold(first int, rest ...int) int
+	Name() string
+	With(other Calc) Calc
+	Describe(prefix string, p Pair) string
+}
+
+type Pair struct {
+	a, b int
+}
+
+type Add struct{}
+
+func (Add) Apply(a int, b int) (int, bool) { return a + b, true }
+func (Add) Name() string                   { return "add" }
+func (x Add) With(other Calc) Calc         { return Chain{[]Calc{x, other}} }
+func (Add) Fold(first int, rest ...int) int {
+	for i := 0; i < len(rest); i++ {
+		first += rest[i]
+	}
+	return first
+}
+func (x Add) Describe(prefix string, p Pair) string {
+	r, _ := x.Apply(p.a, p.b)
+	if r > 10 {
+		return prefix + " add large"
+	}
+	return prefix + " add small"
+}
+
+type Div struct {
+	scale int
+}
+
+func (d Div) Apply(a int, b int) (int, bool) {
+	if b == 0 {
+		return 0, false
+	}
+	return d.scale * a / b, true
+}
+func (d Div) Name() string         { return "div" }
+func (d Div) With(other Calc) Calc { return Chain{[]Calc{d, other}} }
+func (d Div) Fold(first int, rest ...int) int {
+	for i := 0; i < len(rest); i++ {
+		first, _ = d.Apply(first, rest[i])
+	}
+	return first
+}
+func (d Div) Describe(prefix string, p Pair) string {
+	return prefix + " div"
+}
+
+// Chain applies its parts one after the other.
+type Chain struct {
+	parts []Calc
+}
+
+func (c Chain) Apply(a int, b int) (int, bool) {
+	ok := true
+	for i := 0; i < len(c.parts); i++ {
+		a, ok = c.parts[i].Apply(a, b)
+		if !ok {
+			return 0, false
+		}
+	}
+	return a, true
+}
+func (c Chain) Name() string {
+	name := "chain of"
+	for i := 0; i < len(c.parts); i++ {
+		name += " " + c.parts[i].Name()
+	}
+	return name
+}
+func (c Chain) With(other Calc) Calc { return Chain{[]Calc{c, other}} }
+func (c Chain) Fold(first int, rest ...int) int {
+	return first + len(rest)
+}
+func (c Chain) Describe(prefix string, p Pair) string {
+	return prefix + " " + c.Name()
+}
+
+func main() {
+	list := cons(1, cons(2, cons(3, End{})))
+	println(sum(list), list.Value(), list.Rest().Value(), list.Rest().Rest().Rest().Last())
+
+	calcs := []Calc{Add{}, Div{10}, Add{}.With(Div{1}), Div{2}.With(Add{}).With(Add{})}
+	for i := 0; i < len(calcs); i++ {
+		c := calcs[i]
+		r, ok := c.Apply(12, 4)
+		z, zok := c.Apply(1, 0)
+		println(c.Name(), r, ok, z, zok)
+		println(c.Fold(100), c.Fold(100, 5), c.Fold(100, 5, 2, 1), c.Fold(1, []int{2, 3}...))
+		println(c.Describe("it is", Pair{6, 6}))
+	}
+}

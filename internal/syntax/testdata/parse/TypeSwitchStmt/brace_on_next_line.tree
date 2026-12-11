@@ -1,0 +1,25 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      TypeSwitch
+        guard: TypeAssert
+          operand: Ident x
+        cases:
+          Case
+            values:
+              Ident int
+
+error[E0101]: the `{` of a `switch` statement must be on the same line as its header
+  at TypeSwitchStmt/brace_on_next_line.cb:5:2
+  |
+4 |     switch x.(type)
+  |                    ~ a line break here ends the statement
+5 |     {
+  |     ^ this `{` starts a new line
+  |
+help: move the `{` up
+  |
+4 |     switch x.(type) {
+  |                    +

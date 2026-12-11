@@ -1,0 +1,2 @@
+panic: comparing two values of the type Path, which cannot be compared
+  at run/shapes_iface.cb:205:10

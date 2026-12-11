@@ -7,7 +7,7 @@ error[E0215]: type `Node` contains itself
 5 |     next  Node
   |           ^^^^ a `Node` would hold another `Node` here, without end
   |
-note: a struct or an array holds its fields and elements in place, so a type cannot be a part of itself
+note: a struct, an array, an optional and a union hold their parts in place, so a type cannot be a part of itself
 help: a slice can refer to the type it is part of, as in `[]Node`
 
 cb: found 1 error; run `cb explain E0215` to read more about it

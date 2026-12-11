@@ -1,0 +1,12 @@
+package main
+
+type Shape interface {
+	Area() float64
+}
+
+func (s Shape) Double() float64 {
+	return 2 * s.Area()
+}
+
+func main() {
+}

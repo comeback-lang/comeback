@@ -1,0 +1,9 @@
+package main
+
+func parse(s string) int ! int {
+	return len(s)
+}
+
+func main() {
+	_ = parse("12")
+}

@@ -1,0 +1,19 @@
+package main
+
+type Bytes struct {
+	b []byte
+}
+
+type Text struct {
+	s string
+}
+
+type Data interface {
+	Bytes | Text
+}
+
+func main() {
+	var a Data = Text{"a"}
+	var b Data = Text{"a"}
+	println(a == b)
+}

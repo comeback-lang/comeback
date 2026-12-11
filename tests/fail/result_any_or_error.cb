@@ -1,0 +1,9 @@
+package main
+
+func load(key string) any ! error {
+	return key
+}
+
+func main() {
+	_ = load("a")
+}

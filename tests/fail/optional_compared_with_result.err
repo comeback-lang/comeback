@@ -1,0 +1,13 @@
+error[E0502]: `==` needs a value on each side, and `parse("abc")` may hold an error
+  at fail/optional_compared_with_result.cb:14:20
+   |
+ 5 | func parse(text string) int ! Failed {
+   |      ~~~~~ `parse` is declared to return `int ! Failed`
+  ...
+14 |     println(wanted == parse("abc"))
+   |                       ^^^^^^^^^^^^ this is an `int ! Failed`: an `int`, or an error of type `Failed`
+   |
+note: a result is handled before its value is used: the program says what happens when it holds an error
+help: `parse("abc") or { ... }` gives a value to use in its place, and `if v := parse("abc") { ... }` runs only when the value is there
+
+cb: found 1 error; run `cb explain E0502` to read more about it

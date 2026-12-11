@@ -1,0 +1,30 @@
+package main
+
+// An error that main returns ends the program: what was printed is written, then
+// the text of the error on standard error, and the exit status is 1.
+
+type Failed struct {
+	step string
+	code int
+}
+
+func (f Failed) Error() string {
+	if f.code > 1 {
+		return "step " + f.step + " failed more than once"
+	}
+	return "step " + f.step + " failed"
+}
+
+func run(step string, good bool) ! error {
+	println("running", step)
+	if !good {
+		return Failed{step, 2}
+	}
+}
+
+func main() ! error {
+	run("one", true) or return
+	run("two", false) or return
+	run("three", true) or return
+	println("done")
+}

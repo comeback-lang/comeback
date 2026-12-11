@@ -1,0 +1,23 @@
+package main
+
+type Circle struct {
+	r int
+}
+
+type Square struct {
+	side int
+}
+
+type Shape interface {
+	Circle | Square
+}
+
+
+func unit() (s Shape) {
+	s = Circle{1}
+	return
+}
+
+func main() {
+	_ = unit()
+}

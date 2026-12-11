@@ -1,0 +1,16 @@
+package main
+
+type Shape interface {
+	Area() float64
+}
+
+func total(shapes []Shape) float64 {
+	sum := 0.0
+	for _, s := range shapes {
+		sum += s.Area()
+	}
+	return sum
+}
+
+func main() {
+}

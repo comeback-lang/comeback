@@ -1,0 +1,9 @@
+File package=main
+  TypeDecl
+    TypeSpec
+      name: Ident Expr
+      type: InterfaceType
+        Union
+          Ident Literal
+          Ident Binary
+          Ident Unary

@@ -1,0 +1,13 @@
+error[E0503]: `age` is always there, so `or` has nothing to handle
+  at fail/or_on_plain_value.cb:5:15
+  |
+5 |     known := age or { 0 }
+  |              ~~~ this is `int`, which is neither an optional nor a result
+  |                  ^^^^^^^^ `or` handles a value that is missing, or an error
+  |
+help: remove the `or`
+  |
+5 |     known := age or { 0 }
+  |                  --------
+
+cb: found 1 error; run `cb explain E0503` to read more about it

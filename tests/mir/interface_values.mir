@@ -1,0 +1,267 @@
+func main.Square.Area(_0 s Square) (_1 int) {
+    _2 int
+b0:
+    _1 = zero int
+    _2 = _0.side * _0.side
+    _1 = _2
+    return
+b1:
+    unreachable
+}
+
+func main.Square.Scale(_0 s Square, _1 by int) (_2 Shape) {
+    _3 Square
+    _4 int
+    _5 Shape
+b0:
+    _2 = zero Shape
+    _3 = zero Square
+    _4 = _0.side * _1
+    _3.side = _4
+    _5 = interface Shape(_3)
+    _2 = _5
+    return
+b1:
+    unreachable
+}
+
+func main.Count.Area(_0 c Count) (_1 int) {
+b0:
+    _1 = zero int
+    _1 = _0
+    return
+b1:
+    unreachable
+}
+
+func main.twice(_0 s Shape) (_1 int) {
+    _2 Shape
+    _3 int
+b0:
+    _1 = zero int
+    _2 = call (Shape).Scale(_0, 2) -> b1
+b1:
+    _3 = call (Shape).Area(_2) -> b2
+b2:
+    _1 = _3
+    return
+b3:
+    unreachable
+}
+
+func main.side(_0 s Shape) (_1 int) {
+    _2 Shape
+    _3 Square?
+    _4 Square
+    _5 q Square
+b0:
+    _1 = zero int
+    _2 = _0
+    branch _2 is Square, b2, b3
+b1:
+    switch _3 [none: b4, some: b5]
+b2:
+    _3 = build some(_2.(Square))
+    goto b1
+b3:
+    _3 = build none
+    goto b1
+b4:
+    _1 = 0
+    return
+b5:
+    _4 = _3.some
+    _5 = _4
+    _1 = _5.side
+    return
+b6:
+    unreachable
+b7:
+    unreachable
+}
+
+func main.name(_0 a any) (_1 string) {
+    _2 any
+    _3 Namer?
+    _4 v Namer
+    _5 v string
+    _6 string
+b0:
+    _1 = zero string
+    _2 = _0
+    _3 = _2 as? Namer
+    switch _3 [none: b4, some: b5]
+b1:
+    _6 = call (Namer).Name(_4) -> b8
+b2:
+    _1 = _5
+    return
+b3:
+    _1 = "?"
+    return
+b4:
+    branch _2 is string, b6, b7
+b5:
+    _4 = _3.some
+    goto b1
+b6:
+    _5 = _2.(string)
+    goto b2
+b7:
+    goto b3
+b8:
+    _1 = _6
+    return
+b9:
+    goto b3
+b10:
+    goto b3
+b11:
+    unreachable
+}
+
+func main.widen(_0 s Shape) (_1 any) {
+    _2 any
+b0:
+    _1 = zero any
+    _2 = _0 as any
+    _1 = _2
+    return
+b1:
+    unreachable
+}
+
+func main.same(_0 a any, _1 b any) (_2 bool) {
+    _3 bool
+b0:
+    _2 = zero bool
+    _3 = compare _0 == _1 -> b1
+b1:
+    _2 = _3
+    return
+b2:
+    unreachable
+}
+
+func main.count(_0 m map[any]int, _1 k any) (_2 int) {
+    _3 any
+    _4 int?
+    _5 int
+b0:
+    _2 = zero int
+    _3 = _1
+    check key _3 can be hashed -> b1
+b1:
+    _4 = lookup _0[_3]
+    switch _4 [none: b2, some: b3]
+b2:
+    _5 = 0
+    goto b4
+b3:
+    _5 = _4.some
+    goto b4
+b4:
+    _2 = _5
+    return
+b5:
+    unreachable
+}
+
+func main.area(_0 t Token) (_1 int) {
+    _2 Token
+    _3 int
+b0:
+    _1 = zero int
+    _2 = _0
+    switch _2 [Square: b2, Count: b3]
+b1:
+    _1 = _3
+    return
+b2:
+    _3 = call main.Square.Area(_2.(Square)) -> b1
+b3:
+    _3 = call main.Count.Area(_2.(Count)) -> b1
+b4:
+    unreachable
+}
+
+func main.store(_0 t Token) (_1 any) {
+    _2 Token
+    _3 any
+b0:
+    _1 = zero any
+    _2 = _0
+    switch _2 [Square: b2, Count: b3]
+b1:
+    _1 = _3
+    return
+b2:
+    _3 = interface any(_2.(Square))
+    goto b1
+b3:
+    _3 = interface any(_2.(Count))
+    goto b1
+b4:
+    unreachable
+}
+
+func main.main() {
+    _0 Square
+    _1 Shape
+    _2 s Shape
+    _3 int
+    _4 int
+    _5 any
+    _6 string
+    _7 any
+    _8 any
+    _9 bool
+    _10 map[any]int
+    _11 any
+    _12 int
+    _13 Token
+    _14 int
+    _15 Square
+    _16 Token
+    _17 any
+    _18 Square
+    _19 any
+    _20 bool
+b0:
+    _0 = zero Square
+    _0.side = 3
+    _1 = interface Shape(_0)
+    _2 = _1
+    _3 = call main.twice(_2) -> b1
+b1:
+    _4 = call main.side(_2) -> b2
+b2:
+    _5 = call main.widen(_2) -> b3
+b3:
+    _6 = call main.name(_5) -> b4
+b4:
+    _7 = interface any(1)
+    _8 = interface any("1")
+    _9 = call main.same(_7, _8) -> b5
+b5:
+    _10 = make(map[any]int)
+    _11 = interface any(2)
+    _12 = call main.count(_10, _11) -> b6
+b6:
+    println(_3, _4, _6, _9, _12)
+    _13 = build Count(4)
+    _14 = call main.area(_13) -> b7
+b7:
+    _15 = zero Square
+    _15.side = 1
+    _16 = build Square(_15)
+    _17 = call main.store(_16) -> b8
+b8:
+    _18 = zero Square
+    _18.side = 1
+    _19 = interface any(_18)
+    _20 = call main.same(_17, _19) -> b9
+b9:
+    println(_14, _20)
+    return
+}

@@ -1,0 +1,10 @@
+package main
+
+type Number interface {
+	int | float64
+}
+
+func main() {
+	var n Number = 1
+	_ = n
+}

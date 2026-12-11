@@ -1,0 +1,4 @@
+package main
+
+func split(s string) (head string, tail string) ! ParseError {
+}

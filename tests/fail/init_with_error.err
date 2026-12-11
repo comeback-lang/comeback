@@ -1,0 +1,9 @@
+error[E0217]: function `init` cannot return an error
+  at fail/init_with_error.cb:8:15
+  |
+8 | func init() ! Missing {
+  |               ^^^^^^^ `init` is called by the program's start, which has nowhere to pass an error on to
+  |
+help: handle the error in `init`, with `or { ... }`
+
+cb: found 1 error; run `cb explain E0217` to read more about it

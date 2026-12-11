@@ -1,0 +1,7 @@
+package main
+
+func main() {
+	age := 36
+	known := age or { 0 }
+	println(known)
+}

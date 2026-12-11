@@ -1,0 +1,84 @@
+package main
+
+// An interface value can be the key of a map, alone or inside a struct or an array.
+// Two keys are the same key when they are equal: the same type and the same value.
+
+type Celsius int
+
+type Point struct {
+	x, y int
+}
+
+type Key struct {
+	kind string
+	id   any
+}
+
+type Shape interface {
+	Sides() int
+}
+
+type Square struct{ side int }
+type Triangle struct{ a, b, c int }
+
+func (s Square) Sides() int   { return 4 }
+func (t Triangle) Sides() int { return 3 }
+
+func main() {
+	m := map[any]string{}
+	m[1] = "int one"
+	m["1"] = "string one"
+	m[Celsius(1)] = "one degree"
+	m[int64(1)] = "int64 one"
+	m[Point{1, 1}] = "point"
+	m[true] = "true"
+	m[[2]int{1, 1}] = "array"
+	println(len(m))
+	println(m[1] or { "?" }, m["1"] or { "?" }, m[Celsius(1)] or { "?" }, m[int64(1)] or { "?" })
+	println(m[Point{1, 1}] or { "?" }, m[true] or { "?" }, m[[2]int{1, 1}] or { "?" })
+	println(m[2] or { "?" }, m[uint8(1)] or { "?" }, m[Point{1, 2}] or { "?" }, m[false] or { "?" })
+	m[1] = "int one again"
+	println(len(m), m[1] or { "?" })
+	var k any = "1"
+	println(delete(m, k) or { "nothing" }, delete(m, k) or { "nothing" }, len(m))
+
+	// Every key is found again, whatever its type.
+	keys := []any{1, Celsius(1), int64(1), Point{1, 1}, true, [2]int{1, 1}}
+	found := 0
+	for i := 0; i < len(keys); i++ {
+		if m[keys[i]] != none {
+			found++
+		}
+	}
+	println(found, len(keys))
+
+	shapes := map[Shape]int{Square{1}: 1, Triangle{3, 4, 5}: 2, Square{2}: 3}
+	shapes[Square{1}] += 10
+	println(len(shapes), shapes[Square{1}] or { 0 }, shapes[Square{2}] or { 0 }, shapes[Triangle{3, 4, 5}] or { 0 }, shapes[Square{3}] or { 0 })
+
+	byKey := map[Key]int{}
+	byKey[Key{"n", 1}] = 1
+	byKey[Key{"n", "1"}] = 2
+	byKey[Key{"n", Point{0, 0}}] = 3
+	byKey[Key{"m", 1}] = 4
+	byKey[Key{"n", 1}]++
+	println(len(byKey), byKey[Key{"n", 1}] or { 0 }, byKey[Key{"n", "1"}] or { 0 }, byKey[Key{"n", Point{0, 0}}] or { 0 }, byKey[Key{"n", 2}] or { 0 })
+
+	pairs := map[[2]any]bool{{1, "a"}: true, {"a", 1}: false}
+	println(len(pairs), pairs[[2]any{1, "a"}] or { false }, pairs[[2]any{"a", 1}] or { true }, pairs[[2]any{1, 1}] == none)
+
+	// Many keys of mixed types, so that the map grows.
+	big := map[any]int{}
+	for i := 0; i < 200; i++ {
+		big[i] = i
+		big[Celsius(i)] = 2 * i
+		big[Point{i, i}] = 3 * i
+	}
+	sum := 0
+	for i := 0; i < 200; i++ {
+		sum += big[i] or { 0 }
+		sum += big[Celsius(i)] or { 0 }
+		sum += big[Point{i, i}] or { 0 }
+	}
+	println(len(big), sum)
+}

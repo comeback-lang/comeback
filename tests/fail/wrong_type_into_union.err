@@ -1,0 +1,10 @@
+error[E0402]: `Triangle{3}` is of type `Triangle`, but variable `s` is `Shape`
+  at fail/wrong_type_into_union.cb:21:16
+   |
+21 |     var s Shape = Triangle{3}
+   |           ~~~~~ variable `s` is declared here
+   |                   ^^^^^^^^^^^ expected `Shape`, found `Triangle`
+   |
+note: a `Shape` holds exactly one of: `Circle`, `Square`
+
+cb: found 1 error; run `cb explain E0402` to read more about it

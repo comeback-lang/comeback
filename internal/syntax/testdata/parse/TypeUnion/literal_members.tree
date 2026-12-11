@@ -1,0 +1,14 @@
+File package=main
+  TypeDecl
+    TypeSpec
+      name: Ident Value
+      type: InterfaceType
+        Union
+          Ident int
+          SliceType
+            element: Ident string
+          MapType
+            key: Ident string
+            value: Ident int
+          OptionalType
+            element: Ident string

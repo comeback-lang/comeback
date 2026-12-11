@@ -1,0 +1,10 @@
+error[E0415]: `return` is used outside a function
+  at fail/return_outside_function.cb:11:2
+   |
+11 |     return
+   |     ^^^^^^ there is no function here to return from
+   |
+note: the value of a package variable is computed before `main` starts
+help: end the block with the value to use instead, or stop the program with `panic`
+
+cb: found 1 error; run `cb explain E0415` to read more about it

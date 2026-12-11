@@ -1,0 +1,22 @@
+package main
+
+type Missing struct {
+	name string
+}
+
+var ages = map[string]int{"Ada": 36}
+
+func lookup(name string) int ! Missing {
+	return ages[name] or {
+		return Missing{name}
+	}
+}
+
+
+func older(name string) int ! Missing {
+	return lookup(name) + 1
+}
+
+func main() {
+	println(older("Ada") or { 0 })
+}

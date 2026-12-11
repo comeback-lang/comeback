@@ -1,0 +1,17 @@
+error[E0502]: `+` needs a value on each side, and `lookup(name)` may hold an error
+  at fail/result_as_value_in_failing_function.cb:17:9
+   |
+ 9 | func lookup(name string) int ! Missing {
+   |      ~~~~~~ `lookup` is declared to return `int ! Missing`
+  ...
+17 |     return lookup(name) + 1
+   |            ^^^^^^^^^^^^ this is an `int ! Missing`: an `int`, or an error of type `Missing`
+   |
+note: a result is handled before its value is used: the program says what happens when it holds an error
+help: `lookup(name) or { ... }` gives a value to use in its place, and `if v := lookup(name) { ... }` runs only when the value is there
+help: to pass the error on to the caller, write `or return`
+   |
+17 |     return (lookup(name) or return) + 1
+   |            +             ++++++++++
+
+cb: found 1 error; run `cb explain E0502` to read more about it

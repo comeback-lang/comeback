@@ -73,18 +73,31 @@ type ProjKind uint8
 
 // The kinds of projection.
 const (
-	ProjField ProjKind = iota // a field of a struct
-	ProjIndex                 // an element of an array or slice, or a byte of a string
+	ProjField    ProjKind = iota // a field of a struct, or one of the several values a result holds
+	ProjIndex                    // an element of an array or slice, or a byte of a string
+	ProjPayload                  // what a value with alternatives holds when it is the alternative Field
+	ProjConcrete                 // what an interface value holds when that is a value of the type Type
 )
 
 // Proj is one step from a value to a part of it. The index of a ProjIndex is a local
 // of type `int` or, when Local is negative, the constant Const. Lowering has already
 // checked it against the length.
+//
+// A ProjPayload is the first step of a place, from a local that is known to hold the
+// alternative it names: the place is used behind the edge of a TermSwitch for that
+// alternative, with no assignment to the local since. The verifier holds every
+// program to that, and the emitter compares the tag once more at every use.
+//
+// A ProjConcrete is the same for an interface value: the first step of a place, from a
+// local that is known to hold a value of the type it names, behind the edge of a TermIs
+// for that type. Such a place is only read: what it names may be shared with every
+// copy of the interface value.
 type Proj struct {
 	Kind  ProjKind
 	Field int32
 	Local int32
 	Const int64
+	Type  types.Type
 }
 
 // Place is a variable or a part of one.
@@ -166,6 +179,13 @@ const (
 	RvMapNext                     // the first position of the map Base from A on, before B, that holds an entry; -1 when there is none
 	RvMapKey                      // the key of the map Base at position A
 	RvMapValue                    // the value of the map Base at position A
+	RvMapLookup                   // the value of the map Base under the key A, as an optional: nothing when the map has no such entry, and none is made
+	RvMapTake                     // as RvMapLookup, and the entry is removed from the map
+	RvBuild                       // a value with alternatives: the alternative Alt, holding Args
+	RvTag                         // which alternative the place Base holds, as an int
+	RvInterface                   // A, a value of a type that is no interface, stored in an interface value: the type of the destination
+	RvAs                          // the interface value A as another interface type, that of the destination, which asks for no method A's type lacks
+	RvAsMaybe                     // the interface value A as the interface type the destination, an optional, holds; nothing when what A holds lacks a method
 	// RvDecode reads the character of the string A that starts at byte B. The result
 	// is an int: the character in its low 32 bits and, above them, the number of bytes
 	// it takes.
@@ -195,6 +215,7 @@ type Stmt struct {
 	Base Place
 	Args []Operand
 	Flag bool
+	Alt  int32
 }
 
 // PanicKind says which check of a TermAssert failed, and so what the panic says.
@@ -210,6 +231,10 @@ const (
 	PanicShift               // needs X >= 0: the shift count X
 	PanicMakeLen             // needs X >= 0: the length X of a new slice
 	PanicMakeCap             // needs X <= Y: the length X and the capacity Y of a new slice
+	// PanicHash needs X, the key of a map, to hold no value of a type that cannot be
+	// compared. An interface value may hold one, which is known only when the program
+	// runs. The check comes before the statement that uses the key.
+	PanicHash
 )
 
 // TermKind says how a block ends.
@@ -225,6 +250,18 @@ const (
 	TermAssert                      // continues at Then when the check holds, panics otherwise
 	TermPanic                       // panics with the message A, a string
 	TermUnreachable                 // control never gets here
+	TermSwitch                      // continues at the one of Targets for the alternative that A, a whole local, holds
+	// TermCallMethod calls a method through an interface value: Args[0] is the value,
+	// and Slot the position of the method among those its interface type asks for. The
+	// other arguments, the results and the block to continue at are those of a TermCall.
+	TermCallMethod
+	// TermIs continues at Then when A, a whole local of an interface type, holds a
+	// value of the type Type, and at Else otherwise.
+	TermIs
+	// TermCompare puts X Op Y, where Op is == or !=, in Dests[0] and continues at Then.
+	// X and Y hold interface values, so the comparison panics when it meets two values
+	// of one type that cannot be compared. It is a terminator for the reason a call is.
+	TermCompare
 )
 
 // Arg is one argument of a call. With Ref set the callee gets the place of the value
@@ -248,6 +285,12 @@ type Term struct {
 	Panic PanicKind
 	X     Operand
 	Y     Operand
+	// Targets has one block for each alternative of the type of A, in the order of
+	// their tags.
+	Targets []int32
+	Op      Op         // TermCompare
+	Slot    int32      // TermCallMethod
+	Type    types.Type // TermIs
 }
 
 // LocalPlace returns the place of a whole local.
@@ -282,6 +325,17 @@ func IndexConst(p Place, index int64) Place {
 	proj = append(proj, p.Proj...)
 	proj = append(proj, Proj{Kind: ProjIndex, Local: -1, Const: index})
 	return Place{Global: p.Global, Root: p.Root, Proj: proj}
+}
+
+// Payload returns the place of what a local holds when it is one alternative.
+func Payload(local int32, alt int) Place {
+	return Place{Root: local, Proj: []Proj{{Kind: ProjPayload, Field: int32(alt)}}}
+}
+
+// Concrete returns the place of what a local of an interface type holds when that is a
+// value of the type t.
+func Concrete(local int32, t types.Type) Place {
+	return Place{Root: local, Proj: []Proj{{Kind: ProjConcrete, Type: t}}}
 }
 
 // Copy returns the operand that copies what a place holds.
@@ -327,8 +381,22 @@ func Step(table types.Table, t types.Type, step Proj) types.Type {
 	u := table.Underlying(t)
 	switch step.Kind {
 	case ProjField:
+		if step.Field < 0 {
+			break
+		}
 		if table.Kind(u) == types.KindStruct && int(step.Field) < table.NumFields(u) {
 			return table.Field(u, int(step.Field)).Type
+		}
+		if table.Kind(u) == types.KindTuple && int(step.Field) < table.Count(u) {
+			return table.At(u, int(step.Field))
+		}
+	case ProjPayload:
+		if step.Field >= 0 && int(step.Field) < Alternatives(table, t) {
+			return Holds(table, t, int(step.Field))
+		}
+	case ProjConcrete:
+		if table.IsDynamic(t) && step.Type != types.Invalid && !table.IsInterface(step.Type) {
+			return step.Type
 		}
 	case ProjIndex:
 		switch table.Kind(u) {
@@ -339,4 +407,79 @@ func Step(table types.Table, t types.Type, step Proj) types.Type {
 		}
 	}
 	return types.Invalid
+}
+
+// A value with alternatives is an optional, a result or a union: a tag that says which
+// alternative it is, and what that alternative holds. The tags are these:
+//
+//	T?      0 nothing, 1 a T
+//	T ! E   0 an E, 1 a T (or the several values, or nothing at all, of a success)
+//	union   the position of the member in the union
+//
+// Tag 0 is what cleared memory reads as, so the zero value of an optional is nothing,
+// at every level of `T??`.
+//
+// An interface that lists no members is not such a value: what it holds is of any type
+// that has its methods. It is looked into with TermIs and ProjConcrete.
+const (
+	AltAbsent  = 0 // an optional that holds nothing, or a result that holds its error
+	AltPresent = 1 // an optional or a result that holds its value
+)
+
+// MaxAlternatives is how many alternatives a tag can tell apart: it is one byte. The
+// checker rejects a union with more members, the verifier a type with more
+// alternatives, and the emitter refuses to lay one out.
+const MaxAlternatives = types.MaxMembers
+
+// Alternatives returns how many alternatives the values of a type have, or 0 for a
+// type whose values have none.
+func Alternatives(table types.Table, t types.Type) int {
+	switch table.Under(t) {
+	case types.KindOptional, types.KindResult:
+		return 2
+	case types.KindInterface:
+		return table.NumMembers(t)
+	}
+	return 0
+}
+
+// Holds returns the type of what a value of t holds when it is the alternative alt.
+// An optional that is absent holds nothing, which the invalid type stands for here. A
+// result that succeeds may hold a tuple: no value, or several.
+func Holds(table types.Table, t types.Type, alt int) types.Type {
+	switch table.Under(t) {
+	case types.KindOptional:
+		if alt == AltPresent {
+			return table.Elem(t)
+		}
+	case types.KindResult:
+		if alt == AltPresent {
+			return table.Value(t)
+		}
+		return table.Err(t)
+	case types.KindInterface:
+		return table.Member(t, alt)
+	}
+	return types.Invalid
+}
+
+// AltName returns the name of an alternative in the text form of MIR.
+func AltName(table types.Table, t types.Type, alt int) string {
+	switch table.Under(t) {
+	case types.KindOptional:
+		if alt == AltPresent {
+			return "some"
+		}
+		return "none"
+	case types.KindResult:
+		if alt == AltPresent {
+			return "value"
+		}
+		return "error"
+	case types.KindInterface:
+		if alt >= 0 && alt < table.NumMembers(t) {
+			return table.String(table.Member(t, alt))
+		}
+	}
+	return "?"
 }

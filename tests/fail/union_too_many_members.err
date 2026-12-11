@@ -1,0 +1,11 @@
+error[E0199]: unions with more than 256 members are not supported yet
+  at fail/union_too_many_members.cb:26:50
+   |
+26 |     [253]int8 | [254]int8 | [255]int8 | [256]int8 | [257]int8
+   |                                                     ^^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: a union keeps one byte to say which member it holds, and this one lists 257 members
+help: in place of a group of the members, list one struct that holds a smaller union of them
+
+cb: found 1 error; run `cb explain E0199` to read more about it

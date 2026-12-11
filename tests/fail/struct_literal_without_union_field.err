@@ -1,0 +1,10 @@
+error[E0511]: field `shape` of `Drawing` needs a value: `Shape` has no zero value
+  at fail/struct_literal_without_union_field.cb:22:7
+   |
+22 |     d := Drawing{name: "plan"}
+   |          ^^^^^^^^^^^^^^^^^^^^^ this literal leaves `shape` out
+   |
+note: a union holds exactly one of its members, and none of them can be chosen for the program
+help: give it a value in the literal: `shape: ...`
+
+cb: found 1 error; run `cb explain E0511` to read more about it

@@ -1,0 +1,167 @@
+// compat: go
+package main
+
+// Values of every size and alignment go into an interface value and come out
+// unchanged: those that fit a word are kept in the value itself, the others in a box.
+
+type Sized interface {
+	Sum() int
+}
+
+type Nothing struct{}
+
+func (n Nothing) Sum() int { return 0 }
+
+type One uint8
+
+func (o One) Sum() int { return int(o) }
+
+type Flag bool
+
+func (f Flag) Sum() int {
+	if f {
+		return 1
+	}
+	return 0
+}
+
+type Two struct {
+	a int8
+	b uint8
+}
+
+func (t Two) Sum() int { return int(t.a) + int(t.b) }
+
+type Four struct {
+	a int16
+	b uint8
+	c int8
+}
+
+func (f Four) Sum() int { return int(f.a) + int(f.b) + int(f.c) }
+
+type Eight struct {
+	a int32
+	b int16
+	c int8
+	d uint8
+}
+
+func (e Eight) Sum() int { return int(e.a) + int(e.b) + int(e.c) + int(e.d) }
+
+type Word int64
+
+func (w Word) Sum() int { return int(w) }
+
+type Nine struct {
+	a int64
+	b int8
+}
+
+func (n Nine) Sum() int { return int(n.a) + int(n.b) }
+
+type Text string
+
+func (t Text) Sum() int { return len(t) }
+
+type List []int
+
+func (l List) Sum() int {
+	s := 0
+	for i := 0; i < len(l); i++ {
+		s += l[i]
+	}
+	return s
+}
+
+type Table map[string]int
+
+func (t Table) Sum() int { return len(t) }
+
+type Block [5]int32
+
+func (b Block) Sum() int {
+	s := 0
+	for i := 0; i < len(b); i++ {
+		s += int(b[i])
+	}
+	return s
+}
+
+type Big struct {
+	name  string
+	parts [3]Nine
+	tail  uint16
+}
+
+func (b Big) Sum() int {
+	return len(b.name) + b.parts[0].Sum() + b.parts[1].Sum() + b.parts[2].Sum() + int(b.tail)
+}
+
+func kind(s Sized) string {
+	switch v := s.(type) {
+	case Nothing:
+		return "Nothing"
+	case One:
+		return "One"
+	case Flag:
+		if v {
+			return "Flag true"
+		}
+		return "Flag false"
+	case Two:
+		return "Two"
+	case Four:
+		return "Four"
+	case Eight:
+		return "Eight"
+	case Word:
+		return "Word"
+	case Nine:
+		return "Nine"
+	case Text:
+		return "Text " + string(v)
+	case List:
+		return "List"
+	case Table:
+		return "Table"
+	case Block:
+		return "Block"
+	case Big:
+		return "Big " + v.name
+	}
+	return "?"
+}
+
+func main() {
+	all := []Sized{
+		Nothing{},
+		One(200),
+		Flag(true),
+		Flag(false),
+		Two{-100, 250},
+		Four{-30000, 255, -128},
+		Eight{-2000000000, 32767, -1, 255},
+		Word(-9000000000000000000),
+		Nine{9000000000000000000, -7},
+		Text("some text"),
+		List{1, 2, 3, 4},
+		Table{"a": 1, "b": 2},
+		Block{1, -2, 3, -4, 2000000000},
+		Big{"big", [3]Nine{{1, 2}, {3, 4}, {5, 6}}, 65535},
+	}
+	for i := 0; i < len(all); i++ {
+		println(kind(all[i]), all[i].Sum())
+	}
+	// The same values again, after they were copied around.
+	again := []Sized{}
+	for i := len(all) - 1; i >= 0; i-- {
+		v := all[i]
+		again = append(again, v)
+	}
+	sum := 0
+	for i := 0; i < len(again); i++ {
+		sum += again[i].Sum() % 1000
+	}
+	println(sum)
+}

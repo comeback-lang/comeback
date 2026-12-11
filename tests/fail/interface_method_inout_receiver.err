@@ -1,0 +1,16 @@
+error[E0199]: storing a `Counter` in a `Stepper` is not supported yet: its method `Step` has an `inout` receiver
+  at fail/interface_method_inout_receiver.cb:15:18
+   |
+ 4 |     Step() int
+   |     ~~~~~~~~~~ the interface asks for `Step() int`
+  ...
+ 9 | func (c inout Counter) Step() int {
+   |      ~~~~~~~~~~~~~~~~~ `Step` takes its receiver by `inout`
+  ...
+15 |     var s Stepper = Counter{0}
+   |           ~~~~~~~ variable `s` is declared here
+   |                     ^^^^^^^^^^ this is of type `Counter`, and variable `s` is a `Stepper`
+   |
+note: what a call through an interface may do to the value it holds is ruled together with ownership; until then, in this version of cb, only a method with a default receiver counts toward an interface
+
+cb: found 1 error; run `cb explain E0199` to read more about it

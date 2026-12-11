@@ -1,0 +1,8 @@
+error[E0503]: `age` is always there: it is of type `int`
+  at fail/none_compared_with_plain_value.cb:5:12
+  |
+5 |     if age == none {
+  |        ~~~ this is `int`
+  |               ^^^^ only an optional, written `T?`, can be compared with `none`
+
+cb: found 1 error; run `cb explain E0503` to read more about it

@@ -1,0 +1,12 @@
+package main
+
+type Shape interface {
+	Area() float64
+}
+
+func show(s Shape) {
+	println(s.Aera())
+}
+
+func main() {
+}

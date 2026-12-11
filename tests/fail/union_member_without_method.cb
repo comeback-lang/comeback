@@ -1,0 +1,16 @@
+package main
+
+type Token interface {
+	Number | Word
+	Text() string
+}
+
+type Number struct{ v int }
+type Word struct{ s string }
+
+func (w Word) Text() string { return w.s }
+
+func main() {
+	var t Token = Word{"w"}
+	println(t.Text())
+}

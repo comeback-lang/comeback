@@ -1,0 +1,10 @@
+error[E0425]: values of type `int ! Missing` cannot be compared with `==`
+  at fail/result_compared.cb:17:19
+   |
+17 |     if lookup("Ada") == lookup("Bob") {
+   |                      ^^ `==` is not defined on `int ! Missing`
+   |
+note: a result is a value or an error; it is handled, not compared
+help: take the value out first, with `or` or with `if v := ...`, and compare that
+
+cb: found 1 error; run `cb explain E0425` to read more about it

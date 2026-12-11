@@ -1,0 +1,13 @@
+error[E0502]: `split("x")` may hold an error instead of its 2 values
+  at fail/result_of_two_values_not_handled.cb:16:10
+   |
+ 8 | func split(s string) (string, string) ! Missing {
+   |      ~~~~~ `split` is declared to return `(string, string) ! Missing`
+  ...
+16 |     a, b := split("x")
+   |             ^^^^^^^^^^ this is a `(string, string) ! Missing`: 2 values, or an error of type `Missing`
+   |
+note: a result is handled before its value is used: the program says what happens when it holds an error
+help: `split("x") or { ... }` handles the error where it happens
+
+cb: found 1 error; run `cb explain E0502` to read more about it

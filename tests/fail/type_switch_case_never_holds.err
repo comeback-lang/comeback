@@ -1,0 +1,16 @@
+error[E0608]: `s` never holds a `string`: `string` does not implement `Shape`
+  at fail/type_switch_case_never_holds.cb:15:7
+   |
+ 4 |     Area() float64
+   |     ~~~~~~~~~~~~~~ the interface asks for `Area() float64`
+  ...
+12 |     switch s.(type) {
+   |            ~ this is a `Shape`
+  ...
+15 |     case string:
+   |          ^^^^^^ `string` has no method `Area`
+   |
+note: a `Shape` holds a value of a type that implements it; this case can never be chosen because no such value is a `string`
+note: `string` has no methods: only a type that the program declares with `type` can have them
+
+cb: found 1 error; run `cb explain E0608` to read more about it

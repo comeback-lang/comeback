@@ -44,6 +44,9 @@ func (c *checker) stmt(node int32) {
 		if !c.place(&x, n.A, "`"+c.text(n.A)+"` is changed") {
 			return
 		}
+		if c.absentPlace(node, x) {
+			return
+		}
 		if !c.info.Types.IsNumeric(x.typ) {
 			c.report(diag.Diagnostic{
 				Code:    diag.InvalidOperation,
@@ -68,6 +71,11 @@ func (c *checker) stmt(node int32) {
 		c.open()
 		if n.A != 0 {
 			c.stmt(n.A)
+		}
+		if c.tree.Node(n.B).Kind == syntax.NodeAssign {
+			c.ifPresent(node)
+			c.closeScope()
+			return
 		}
 		x := c.expr(n.B)
 		c.condition(&x, "if")
@@ -96,6 +104,8 @@ func (c *checker) stmt(node int32) {
 		c.rangeStmt(node, label)
 	case syntax.NodeSwitch:
 		c.switchStmt(node, label)
+	case syntax.NodeTypeSwitch:
+		c.typeSwitch(node, label)
 	case syntax.NodeReturn:
 		c.returnStmt(node)
 	case syntax.NodeBreak, syntax.NodeContinue:
@@ -114,7 +124,7 @@ func (c *checker) stmt(node int32) {
 			return
 		}
 		switch c.tree.Node(n.B).Kind {
-		case syntax.NodeFor, syntax.NodeRange, syntax.NodeSwitch:
+		case syntax.NodeFor, syntax.NodeRange, syntax.NodeSwitch, syntax.NodeTypeSwitch:
 			c.pending = c.tree.Name(n.A)
 		}
 		c.stmt(n.B)
@@ -137,18 +147,44 @@ func (c *checker) leaveTarget() {
 // of it, so the variable at the bottom of the place is not marked as used.
 func (c *checker) lhs(node int32) operand {
 	root := c.strip(node)
+	path := []int32{}
 	for {
 		n := c.tree.Node(root)
 		if n.Kind != syntax.NodeSelector && n.Kind != syntax.NodeIndex && n.Kind != syntax.NodeParen {
 			break
 		}
+		path = append(path, root)
 		root = n.A
 	}
-	outer := c.skipUse
-	c.skipUse = root
+	outer, outerPlace := c.skipUse, c.written
+	c.skipUse, c.written = root, path
 	x := c.expr(node)
-	c.skipUse = outer
+	c.skipUse, c.written = outer, outerPlace
 	return x
+}
+
+// entryInPlace reports a write to part of a map entry, as in `m[k].x = 1`. It says
+// whether it did: node selects from, or indexes, the entry x.
+func (c *checker) entryInPlace(node int32, x operand) bool {
+	if x.mode != modeMapEntry {
+		return false
+	}
+	onPath := false
+	for _, p := range c.written {
+		onPath = onPath || p == node
+	}
+	if !onPath {
+		return false
+	}
+	entry := c.text(c.tree.Node(node).A)
+	c.report(diag.Diagnostic{
+		Code:    diag.NotImplemented,
+		Message: "changing part of a map entry in place is not supported yet",
+		Primary: diag.Label{Span: c.span(node), Text: "this writes into the entry `" + entry + "`"},
+		Notes:   []string{"the key may be missing, so an entry is changed in place through a borrow, written `&" + entry + "`, and borrows arrive with a later version of cb"},
+		Help:    []string{"build the new value and store it whole: `" + entry + " = ...`"},
+	})
+	return true
 }
 
 // place checks that an operand can be written to. action says what the statement does,
@@ -287,7 +323,7 @@ func (c *checker) assignment(node int32) {
 				continue
 			}
 			context, decl := c.contextOf(c.tree.ListAt(n.A, i))
-			c.assignable(T.At(x.typ, i), lefts[i].typ, value, "result "+strconv.Itoa(i+1)+" of `"+c.text(value)+"`", context, decl)
+			c.assignable(T.At(x.typ, i), lefts[i].typ, value, i, "result "+strconv.Itoa(i+1)+" of `"+c.text(value)+"`", context, decl)
 		}
 	default:
 		c.countMismatch(n.A, n.B, "place", false)
@@ -317,11 +353,22 @@ func (c *checker) several(x *operand, names int32, value int32, what string) boo
 			Message: "comeback has no two value form of `" + c.text(value) + "`",
 			Primary: diag.Label{Span: c.span(value), Text: "this yields one value of type `" + c.typeName(x.typ) + "?`, which may be absent"},
 			Related: []diag.Label{{Span: left, Text: plural(nl, what)}},
-			Notes: []string{
-				"in Go the second value tells a missing key from a zero value; in comeback the optional type `" + c.typeName(x.typ) + "?` does that, and it is handled with `or`",
-				"optional types arrive with a later version of cb",
-			},
+			Notes:   []string{"in Go the second value tells a missing key from a zero value; in comeback the optional type `" + c.typeName(x.typ) + "?` does that"},
+			Help:    []string{"`if v := " + c.text(value) + " { ... } else { ... }` runs the first block when the key is there, and `" + c.text(value) + " or { ... }` gives a value to use when it is not"},
 		})
+		return false
+	case x.mode == modeValue && c.tree.Node(c.strip(value)).Kind == syntax.NodeTypeAssert && x.typ != types.Invalid:
+		c.report(diag.Diagnostic{
+			Code:    diag.AssignmentCount,
+			Message: "comeback has no two value form of `" + c.text(value) + "`",
+			Primary: diag.Label{Span: c.span(value), Text: "this yields one value of type `" + c.typeName(x.typ) + "`, which may be absent"},
+			Related: []diag.Label{{Span: left, Text: plural(nl, what)}},
+			Notes:   []string{"in Go the second value says whether the assertion held; in comeback the optional type `" + c.typeName(x.typ) + "` does that"},
+			Help:    []string{"`if v := " + c.text(value) + " { ... } else { ... }` runs the first block when the assertion holds, and `" + c.text(value) + " or { ... }` gives a value to use when it does not"},
+		})
+		return false
+	case x.mode == modeValue && T.Under(x.typ) == types.KindResult && T.Kind(T.Value(x.typ)) == types.KindTuple && T.Count(T.Value(x.typ)) == nl:
+		c.mayBeAbsent(*x, "`"+c.text(value)+"` may hold an error instead of its "+strconv.Itoa(nl)+" values", false)
 		return false
 	case x.mode == modeValue && T.Kind(x.typ) == types.KindTuple && T.Count(x.typ) == nl:
 		return true
@@ -461,6 +508,9 @@ func (c *checker) opAssign(node int32) {
 		c.defaultType(&y)
 		return
 	}
+	if y.mode != modeInvalid && c.absentPlace(node, x) {
+		return
+	}
 	// The place is read as a value: `m[k] += v` starts from zero when the key is missing.
 	x.mode = modeVar
 	op := plainOp(n.Op)
@@ -517,6 +567,9 @@ func (c *checker) localVar(spec int32) {
 	for k := 0; k < c.tree.ListLen(n.A); k++ {
 		ident := c.tree.ListAt(n.A, k)
 		t, window := result[k], false
+		if c.tree.ListLen(n.C) == 0 && c.needsValue(t) {
+			c.noZero(ident, t, "variable `"+c.tree.Name(ident)+"`", "declared without a value", "give it a value in the declaration: `var "+c.tree.Name(ident)+" "+c.text(n.B)+" = ...`", true)
+		}
 		if paired {
 			value := c.tree.ListAt(n.C, k)
 			window = t != types.Invalid && c.windowOf(value)
@@ -593,7 +646,7 @@ func (c *checker) shortDecl(node int32) {
 				part := T.At(x.typ, i)
 				if existing[i] > 0 {
 					if o := c.info.Objects[existing[i]]; o.Kind == ObjVar {
-						c.assignable(part, o.Type, value, "result "+strconv.Itoa(i+1)+" of `"+c.text(value)+"`", c.what(existing[i])+" `"+o.Name+"`", o.Ident)
+						c.assignable(part, o.Type, value, i, "result "+strconv.Itoa(i+1)+" of `"+c.text(value)+"`", c.what(existing[i])+" `"+o.Name+"`", o.Ident)
 					}
 					continue
 				}
@@ -676,8 +729,19 @@ func (c *checker) exprStmt(node int32) {
 		case x.mode == modeInvalid || x.mode == modeNoValue:
 		case call.Kind == CallConversion:
 			unused("the result of this conversion is not used", "this computes a value and drops it", []string{"assign it to a variable, or remove the statement"})
-		case call.Kind == CallBuiltin && call.Builtin != BuiltinCopy:
+		case call.Kind == CallBuiltin && call.Builtin != BuiltinCopy && call.Builtin != BuiltinDelete:
 			unused("the result of `"+builtinNames[call.Builtin]+"` is not used", "this computes a value and drops it", []string{"assign it to a variable, or remove the statement"})
+		case x.mode == modeValue && c.carried(x.typ) != types.Invalid:
+			c.ignoredError(n.A, x)
+		}
+	case syntax.NodeOr:
+		// As a statement, `f() or { ... }` asks for no value: the block may simply end.
+		// What the `or` leaves may be a result of its own, and that one is not dropped.
+		c.orStmt = inner
+		x := c.expr(n.A)
+		c.orStmt = 0
+		if x.mode == modeValue && c.carried(x.typ) != types.Invalid {
+			c.ignoredError(n.A, x)
 		}
 	case syntax.NodeString:
 		c.expr(n.A)
@@ -772,6 +836,8 @@ func (c *checker) rangeStmt(node int32, label string) {
 			key, value = types.Int, T.Elem(x.typ)
 		case T.Under(x.typ) == types.KindMap:
 			key, value = T.Key(x.typ), T.Elem(x.typ)
+		case c.wraps(x.typ):
+			c.mayBeAbsent(x, "a loop cannot range over `"+c.text(n.B)+"`, which "+c.lost(x.typ), false)
 		default:
 			c.report(diag.Diagnostic{
 				Code:    diag.InvalidRange,
@@ -792,17 +858,17 @@ func (c *checker) rangeStmt(node int32, label string) {
 		if c.tree.Node(second).Kind != syntax.NodeIdent || c.tree.Name(second) != "_" {
 			d := diag.Diagnostic{
 				Code:    diag.RangeCopiesMove,
-				Message: "this loop would copy each element of `" + c.text(n.B) + "`, and a `" + c.typeName(value) + "` is never copied silently",
+				Message: "this loop would copy each element of `" + c.text(n.B) + "`, and " + c.a(value) + " is never copied silently",
 				Primary: diag.Label{Span: c.span(second), Text: "`" + c.text(second) + "` would be a copy of an element"},
 				Notes: []string{
-					"a type that holds a slice or a map is a move type: each value has one owner, and a copy has to be asked for",
+					c.moves(value) + " is a move type: each value has one owner, and a copy has to be asked for",
 					"`range &" + c.text(n.B) + "`, which lends each element in place, arrives with a later version of cb",
 				},
 			}
 			if T.Under(x.typ) == types.KindMap {
-				// The honest state of things: the keys can be listed, and the entry of
-				// a key cannot be read until optional types exist.
-				d.Notes = append(d.Notes, "reading the entry of one key, `"+c.text(n.B)+"[k]`, yields an optional and arrives with a later version of cb too: until then a map with such values can be filled, updated and counted, and not read back")
+				// The honest state of things: the keys can be listed, and an entry can
+				// be taken out, but not read in place until borrows exist.
+				d.Notes = append(d.Notes, "reading the entry of one key in place, `&"+c.text(n.B)+"[k]`, arrives with a later version of cb too; `delete("+c.text(n.B)+", k)` takes an entry out of the map and yields it as an optional")
 				d.Help = []string{"loop over the keys alone: `for k := range " + c.text(n.B) + "`"}
 			} else {
 				d.Help = []string{"loop over the indices and use the element in place: `for i := range " + c.text(n.B) + " { ... " + c.text(n.B) + "[i] ... }`"}
@@ -840,7 +906,7 @@ func (c *checker) rangeStmt(node int32, label string) {
 			continue
 		}
 		context, decl := c.contextOf(v)
-		c.assignable(t, lhs.typ, v, what, context, decl)
+		c.assignable(t, lhs.typ, v, 0, what, context, decl)
 	}
 	c.targets = append(c.targets, target{node: node, label: label, loop: true})
 	c.stmt(n.C)
@@ -896,13 +962,40 @@ func (c *checker) switchStmt(node int32, label string) {
 				c.condition(&x, "case")
 				continue
 			}
+			if x.mode == modeNone {
+				// `case none:` asks whether an optional is absent.
+				switch {
+				case tag.mode == modeInvalid:
+				case T.Under(tag.typ) != types.KindOptional:
+					c.report(diag.Diagnostic{
+						Code:    diag.NeverAbsent,
+						Message: "`" + c.text(n.B) + "` is always there: it is " + c.describe(tag),
+						Primary: diag.Label{Span: c.span(v), Text: "only an optional, written `T?`, can be compared with `none`"},
+						Related: []diag.Label{{Span: c.span(n.B), Text: "this is " + c.kindOf(tag)}},
+					})
+				default:
+					if first, twice := seen["none"]; twice {
+						c.report(diag.Diagnostic{
+							Code:    diag.DuplicateCase,
+							Message: "`none` appears in two cases of this `switch`",
+							Primary: diag.Label{Span: c.span(v), Text: "this case can never be chosen"},
+							Related: []diag.Label{{Span: c.span(first), Text: "the first case with this value"}},
+							Notes:   []string{"the cases are tried in order, and the first that matches is taken"},
+						})
+						continue
+					}
+					seen["none"] = v
+					c.follow(&x, way{state: wayFound, steps: []Conv{{Kind: ConvNone, To: tag.typ}}}, tag.typ)
+				}
+				continue
+			}
 			c.single(&x)
 			if x.mode == modeInvalid || tag.mode == modeInvalid {
 				c.defaultType(&x)
 				continue
 			}
 			before, t := x, tag
-			if !c.unify(&x, &t, true) {
+			if !c.unify(&x, &t, true, false) {
 				c.report(diag.Diagnostic{
 					Code:    diag.MismatchedTypes,
 					Message: "this `case` is " + c.kindOf(before) + ", but the `switch` compares values of type `" + c.typeName(tag.typ) + "`",
@@ -980,26 +1073,9 @@ func (c *checker) collectLabels(node int32) {
 		return
 	}
 	n := c.tree.Node(node)
-	switch n.Kind {
-	case syntax.NodeBlock:
-		for i := 0; i < c.tree.ListLen(n.A); i++ {
-			c.collectLabels(c.tree.ListAt(n.A, i))
-		}
-	case syntax.NodeIf:
-		c.collectLabels(n.C)
-		c.collectLabels(n.D)
-	case syntax.NodeFor:
-		c.collectLabels(n.D)
-	case syntax.NodeRange:
-		c.collectLabels(n.C)
-	case syntax.NodeSwitch:
-		for i := 0; i < c.tree.ListLen(n.C); i++ {
-			body := c.tree.Node(c.tree.ListAt(n.C, i)).B
-			for k := 0; k < c.tree.ListLen(body); k++ {
-				c.collectLabels(c.tree.ListAt(body, k))
-			}
-		}
-	case syntax.NodeLabeled:
+	// A statement can stand anywhere an expression can, in the block of an `or`: the
+	// whole tree of the body is searched.
+	if n.Kind == syntax.NodeLabeled {
 		name := c.tree.Name(n.A)
 		twice := false
 		for _, l := range c.labels {
@@ -1017,7 +1093,9 @@ func (c *checker) collectLabels(node int32) {
 		if !twice {
 			c.labels = append(c.labels, label{name: name, ident: n.A})
 		}
-		c.collectLabels(n.B)
+	}
+	for _, child := range c.tree.Children(node) {
+		c.collectLabels(child)
 	}
 }
 
@@ -1048,7 +1126,7 @@ func (c *checker) branch(node int32) {
 		if n.Kind == syntax.NodeBreak {
 			d.Message = "`break` is not inside a loop or a `switch`"
 			d.Primary.Text = "there is nothing here to leave"
-			if len(c.info.Funcs[c.fn].Results) == 0 {
+			if c.fn >= 0 && len(c.info.Funcs[c.fn].Results) == 0 {
 				d.Help = []string{"to leave the function, write `return`"}
 			}
 		}
@@ -1116,6 +1194,9 @@ func (c *checker) branch(node int32) {
 // resultNode returns the node that declares result i of a function: its name, or its
 // type when it has none.
 func (c *checker) resultNode(fi int32, i int) int32 {
+	if through := c.info.Funcs[fi].Through; through != 0 {
+		return through
+	}
 	sig := c.tree.Node(c.tree.Node(c.info.Funcs[fi].Decl).B)
 	at := 0
 	for g := 0; g < c.tree.ListLen(sig.B); g++ {
@@ -1146,9 +1227,28 @@ func (c *checker) resultsSpan(fi int32) source.Span {
 func (c *checker) returnStmt(node int32) {
 	T := &c.info.Types
 	n := c.tree.Node(node)
+	if c.fn < 0 {
+		// In the `or` block of the value of a package variable.
+		for i := 0; i < c.tree.ListLen(n.A); i++ {
+			x := c.expr(c.tree.ListAt(n.A, i))
+			c.discard(&x)
+		}
+		c.report(diag.Diagnostic{
+			Code:    diag.MisplacedBranch,
+			Message: "`return` is used outside a function",
+			Primary: diag.Label{Span: n.Span, Text: "there is no function here to return from"},
+			Notes:   []string{"the value of a package variable is computed before `main` starts"},
+			Help:    []string{"end the block with the value to use instead, or stop the program with `panic`"},
+		})
+		return
+	}
 	f := c.info.Funcs[c.fn]
 	decl := c.tree.Node(f.Decl)
 	count, results := c.tree.ListLen(n.A), len(f.Results)
+	if f.Fails {
+		c.returnResult(node)
+		return
+	}
 	values := source.Span{}
 	if count > 0 {
 		values = source.Span{Start: c.span(c.tree.ListAt(n.A, 0)).Start, End: c.span(c.tree.ListAt(n.A, count-1)).End}
@@ -1169,12 +1269,17 @@ func (c *checker) returnStmt(node int32) {
 		if c.info.Objects[f.Results[0]].Name != "" {
 			return // the named results are returned as they stand
 		}
-		c.report(diag.Diagnostic{
+		d := diag.Diagnostic{
 			Code:    diag.WrongResultCount,
 			Message: "this `return` gives no value, but `" + f.Name + "` returns " + plural(results, "value"),
 			Primary: diag.Label{Span: n.Span, Text: "a value is missing"},
 			Related: []diag.Label{{Span: c.resultsSpan(c.fn), Text: "`" + f.Name + "` promises this"}},
-		})
+		}
+		if rt := c.info.Objects[f.Results[0]].Type; results == 1 && c.info.Types.Kind(rt) == types.KindOptional {
+			d.Primary.Text = "a value, or `none`, is missing"
+			d.Fixes = []diag.Fix{{Span: source.Span{Start: n.Span.End, End: n.Span.End}, Replacement: " none", Text: "to return no value, say so with `none`"}}
+		}
+		c.report(d)
 	case results == 0:
 		list := check()
 		d := diag.Diagnostic{
@@ -1204,7 +1309,7 @@ func (c *checker) returnStmt(node int32) {
 		x := c.expr(value)
 		if x.mode == modeValue && T.Kind(x.typ) == types.KindTuple && T.Count(x.typ) == results {
 			for i := 0; i < results; i++ {
-				c.assignable(T.At(x.typ, i), c.info.Objects[f.Results[i]].Type, value, "result "+strconv.Itoa(i+1)+" of `"+c.text(value)+"`", "result "+strconv.Itoa(i+1)+" of `"+f.Name+"`", c.resultNode(c.fn, i))
+				c.assignable(T.At(x.typ, i), c.info.Objects[f.Results[i]].Type, value, i, "result "+strconv.Itoa(i+1)+" of `"+c.text(value)+"`", "result "+strconv.Itoa(i+1)+" of `"+f.Name+"`", c.resultNode(c.fn, i))
 			}
 			return
 		}
@@ -1280,6 +1385,21 @@ func (c *checker) terminates(node int32) bool {
 			}
 		}
 		return hasDefault
+	case syntax.NodeTypeSwitch:
+		// A type switch that covers every member of a union has a clause for every value.
+		// One that does not was reported, and is taken to cover them here: the message
+		// about the missing cases is the only one.
+		if c.broken[node] || c.info.Aux[node] == 0 {
+			return false
+		}
+		for i := 0; i < c.tree.ListLen(n.C); i++ {
+			clause := c.tree.Node(c.tree.ListAt(n.C, i))
+			length := c.tree.ListLen(clause.B)
+			if length == 0 || !c.terminates(c.tree.ListAt(clause.B, length-1)) {
+				return false
+			}
+		}
+		return true
 	}
 	return false
 }

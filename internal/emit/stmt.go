@@ -141,6 +141,17 @@ func (e *emitter) stmt(s mir.Stmt) {
 		set(e.def("call i64 " + e.rt("cb.utf8.decode") + "(" + e.text(s.A) + ", i64 " + e.value(s.B) + ")"))
 	case mir.RvMapEntry, mir.RvMapEnd, mir.RvMapNext, mir.RvMapKey, mir.RvMapValue:
 		e.mapRvalue(s)
+	case mir.RvMapLookup, mir.RvMapTake:
+		e.mapLookup(s)
+	case mir.RvBuild:
+		e.build(s)
+	case mir.RvTag:
+		at, _ := e.address(s.Base)
+		set(e.def("zext i8 " + e.tag(at) + " to i64"))
+	case mir.RvInterface:
+		e.makeInterface(s)
+	case mir.RvAs, mir.RvAsMaybe:
+		e.asInterface(s)
 	default:
 		broken("an rvalue without an emitter")
 	}
@@ -506,6 +517,32 @@ func (e *emitter) clear(s mir.Stmt) {
 
 // ---- Terminators
 
+// arguments returns the arguments of a call, from the argument first on, and the
+// addresses its results go to, as the call instruction lists them.
+func (e *emitter) arguments(t mir.Term, first int) []string {
+	args := []string{}
+	for i := first; i < len(t.Args); i++ {
+		arg := t.Args[i]
+		switch {
+		case arg.Ref:
+			at, _ := e.address(arg.Value.Place)
+			args = append(args, "ptr "+at)
+		case e.inMemory(arg.Value.Type):
+			// The callee gets a copy of its own.
+			at := e.slot(e.ty(arg.Value.Type))
+			e.put(at, arg.Value)
+			args = append(args, "ptr "+at)
+		default:
+			args = append(args, e.ty(arg.Value.Type)+" "+e.value(arg.Value))
+		}
+	}
+	for _, d := range t.Dests {
+		at, _ := e.address(d)
+		args = append(args, "ptr "+at)
+	}
+	return args
+}
+
 func (e *emitter) term(t mir.Term) {
 	block := func(i int32) string {
 		return "label %b" + strconv.Itoa(int(i))
@@ -521,28 +558,41 @@ func (e *emitter) term(t mir.Term) {
 	case mir.TermUnreachable:
 		e.line("unreachable")
 	case mir.TermCall:
-		args := []string{}
-		for _, arg := range t.Args {
-			switch {
-			case arg.Ref:
-				at, _ := e.address(arg.Value.Place)
-				args = append(args, "ptr "+at)
-			case e.inMemory(arg.Value.Type):
-				// The callee gets a copy of its own.
-				at := e.slot(e.ty(arg.Value.Type))
-				e.put(at, arg.Value)
-				args = append(args, "ptr "+at)
-			default:
-				args = append(args, e.ty(arg.Value.Type)+" "+e.value(arg.Value))
-			}
+		e.line("call void " + llvmir.Global(e.p.Funcs[t.Func].Name) + "(" + strings.Join(e.arguments(t, 0), ", ") + ")")
+		e.line("br " + block(t.Then))
+	case mir.TermCallMethod:
+		// The function in the method table gets the address of the value, and makes
+		// the copy the method works on before any code of the program runs.
+		e.fitsSlot(t)
+		at, _ := e.address(t.Args[0].Value.Place)
+		function, self := e.method(at, int(t.Slot))
+		args := []string{"ptr " + self}
+		args = append(args, e.arguments(t, 1)...)
+		e.line("call void " + function + "(" + strings.Join(args, ", ") + ")")
+		e.line("br " + block(t.Then))
+	case mir.TermIs:
+		at, _ := e.address(t.A.Place)
+		desc := e.def("load ptr, ptr " + e.table(at))
+		is := e.def("icmp eq ptr " + desc + ", " + e.typeDesc(t.Type))
+		e.line("br i1 " + is + ", " + block(t.Then) + ", " + block(t.Else))
+	case mir.TermCompare:
+		e.where(t)
+		equal := e.def("call i1 " + e.equality(t.X.Type) + "(ptr " + e.pointer(t.X) + ", ptr " + e.pointer(t.Y) + ")")
+		if t.Op == mir.OpNe {
+			equal = e.def("xor i1 " + equal + ", true")
 		}
-		for _, d := range t.Dests {
-			at, _ := e.address(d)
-			args = append(args, "ptr "+at)
-		}
-		e.line("call void " + llvmir.Global(e.p.Funcs[t.Func].Name) + "(" + strings.Join(args, ", ") + ")")
+		at, _ := e.address(t.Dests[0])
+		e.line("store i8 " + e.truth(equal) + ", ptr " + at)
 		e.line("br " + block(t.Then))
 	case mir.TermAssert:
+		if t.Panic == mir.PanicHash {
+			// Hashing the key finds a value that cannot be compared, and the hash is
+			// then dropped: the statement that uses the key computes it again.
+			e.where(t)
+			e.def("call i64 " + e.hashing(t.X.Type) + "(ptr " + e.held(t.X) + ", i64 0)")
+			e.line("br " + block(t.Then))
+			return
+		}
 		x := e.value(t.X)
 		xt := e.ty(t.X.Type)
 		y := "0"
@@ -571,6 +621,8 @@ func (e *emitter) term(t mir.Term) {
 		pos, size := e.position(t.Span)
 		e.line("call void " + e.rt("cb.panic.check") + "(i32 " + strconv.Itoa(int(t.Panic)) + ", i64 " + e.widen(x, t.X.Type) + ", i64 " + y + ", ptr " + pos + ", i64 " + size + ")")
 		e.line("unreachable")
+	case mir.TermSwitch:
+		e.branchOnTag(t)
 	case mir.TermPanic:
 		message := e.text(t.A)
 		pos, size := e.position(t.Span)

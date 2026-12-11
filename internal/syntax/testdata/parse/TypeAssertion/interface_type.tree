@@ -1,0 +1,18 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Assign :=
+        left:
+          Ident n
+        right:
+          TypeAssert
+            operand: Ident x
+            type: InterfaceType
+              MethodSpec
+                name: Ident String
+                signature: Signature
+                  results:
+                    Param
+                      type: Ident string

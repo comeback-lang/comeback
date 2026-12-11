@@ -27,7 +27,9 @@ func (l *lowerer) stmt(node int32) {
 			l.varSpec(l.tree.ListAt(n.A, i))
 		}
 	case syntax.NodeExprStmt:
+		l.unused = l.strip(n.A)
 		l.call(n.A)
+		l.unused = 0
 	case syntax.NodeAssign:
 		l.assignment(node)
 	case syntax.NodeIncDec:
@@ -46,6 +48,8 @@ func (l *lowerer) stmt(node int32) {
 		l.rangeStmt(node)
 	case syntax.NodeSwitch:
 		l.switchStmt(node)
+	case syntax.NodeTypeSwitch:
+		l.typeSwitch(node)
 	case syntax.NodeReturn:
 		l.returnStmt(node)
 	case syntax.NodeBreak, syntax.NodeContinue:
@@ -86,9 +90,10 @@ func (l *lowerer) varSpec(spec int32) {
 			l.declare(l.tree.ListAt(n.A, i), l.tree.ListAt(n.C, i))
 		}
 	default:
-		results := l.call(l.tree.ListAt(n.C, 0))
+		value := l.tree.ListAt(n.C, 0)
+		results := l.call(value)
 		for i := 0; i < names; i++ {
-			l.store(l.tree.ListAt(n.A, i), results[i])
+			l.store(l.tree.ListAt(n.A, i), l.part(value, i, results[i]))
 		}
 	}
 }
@@ -124,6 +129,7 @@ type target struct {
 	typ   types.Type  // the type of the value assigned
 	owner types.Type  // entry: the type of the map
 	key   mir.Operand // entry: the key, fixed
+	keyAt source.Span // entry: where the key is written
 }
 
 // target lowers the left side of an assignment as far as it can be before the right
@@ -141,7 +147,7 @@ func (l *lowerer) target(node int32) target {
 			m := l.path(n.A)
 			u := T.Underlying(mt)
 			key := l.fix(l.value(n.B, T.Key(u)), n.Span)
-			return target{entry: true, path: m, typ: T.Elem(u), owner: mt, key: key}
+			return target{entry: true, path: m, typ: T.Elem(u), owner: mt, key: key, keyAt: l.span(n.B)}
 		}
 	}
 	return target{path: l.path(node), typ: l.typeOf(node)}
@@ -153,7 +159,7 @@ func (l *lowerer) target(node int32) target {
 func (l *lowerer) reach(t target, span source.Span) mir.Place {
 	p, _ := l.commit(t.path)
 	if t.entry {
-		return l.entry(p, t.owner, t.key, span)
+		return l.entry(p, t.owner, t.key, t.keyAt, span)
 	}
 	return p
 }
@@ -258,9 +264,10 @@ func (l *lowerer) assignment(node int32) {
 		for i := 0; i < left; i++ {
 			targets = append(targets, l.left(l.tree.ListAt(n.A, i), n.Op == syntax.Define))
 		}
-		results := l.call(l.tree.ListAt(n.B, 0))
+		value := l.tree.ListAt(n.B, 0)
+		results := l.call(value)
 		for i, t := range targets {
-			l.put(t, results[i], span)
+			l.put(t, l.part(value, i, results[i]), span)
 		}
 	default:
 		// Every value is computed before any is assigned, as in `a, b = b, a`.
@@ -318,6 +325,10 @@ func (l *lowerer) left(node int32, define bool) target {
 
 func (l *lowerer) ifStmt(node int32) {
 	n := l.tree.Node(node)
+	if l.tree.Node(n.B).Kind == syntax.NodeAssign {
+		l.ifPresent(node)
+		return
+	}
 	if n.A != 0 {
 		l.stmt(n.A)
 	}
@@ -383,6 +394,10 @@ func (l *lowerer) rangeStmt(node int32) {
 			return
 		}
 		t := l.left(variable, define)
+		if first := l.info.PartConv(variable, 0); first != 0 {
+			// The variable is of a wider type: an optional of what the loop yields, say.
+			v = l.wrap(v, first, l.span(variable))
+		}
 		v.Type = t.typ
 		l.put(t, v, l.span(variable))
 	}
@@ -542,9 +557,14 @@ func (l *lowerer) switchStmt(node int32) {
 		}
 		for j := 0; j < l.tree.ListLen(c.A); j++ {
 			v := l.tree.ListAt(c.A, j)
-			cond := l.value(v, tagType)
-			if tagged {
-				cond = l.compute(types.Bool, mir.Stmt{Rv: mir.RvBinary, Op: mir.OpEq, A: tag, B: cond}, l.span(v))
+			cond := mir.Operand{}
+			switch {
+			case tagged && l.isNone(v):
+				cond = l.absent(tag, false, types.Bool, l.span(v))
+			case tagged:
+				cond = l.compare(mir.OpEq, types.Bool, tag, l.value(v, tagType), l.span(v))
+			default:
+				cond = l.value(v, tagType)
 			}
 			next := l.block()
 			l.branch(cond, bodies[i], next, l.span(v))
@@ -569,6 +589,10 @@ func (l *lowerer) switchStmt(node int32) {
 }
 
 func (l *lowerer) returnStmt(node int32) {
+	if l.fn >= 0 && l.info.Funcs[l.fn].Fails {
+		l.returnFailing(node)
+		return
+	}
 	n := l.tree.Node(node)
 	span := n.Span
 	count := l.tree.ListLen(n.A)
@@ -577,7 +601,10 @@ func (l *lowerer) returnStmt(node int32) {
 	switch {
 	case count == 0:
 	case count == 1 && len(results) > 1:
-		values = l.call(l.tree.ListAt(n.A, 0))
+		value := l.tree.ListAt(n.A, 0)
+		for i, v := range l.call(value) {
+			values = append(values, l.part(value, i, v))
+		}
 	default:
 		for i := 0; i < count; i++ {
 			v := l.value(l.tree.ListAt(n.A, i), l.f.Locals[results[i]].Type)

@@ -152,21 +152,37 @@ MethodDecl   = "func" Receiver identifier Signature Block .
 Receiver     = "(" [ identifier [ Mode ] ] Type ")" .
 Mode         = "inout" | "sink" .
 
-Signature     = Parameters [ Result ] .
-Result        = Parameters | Type .
+// The type after "!" is the error the function may return in place of its results.
+
+Signature     = Parameters [ Result ] [ "!" PlainType ] .
+Result        = Parameters | PlainType .
 Parameters    = "(" [ ParameterList [ "," ] ] ")" .
 ParameterList = ParameterDecl { "," ParameterDecl } .
 ParameterDecl = [ IdentifierList ] [ "..." ] Type .
 
 // ---- Types
+//
+// The postfix "?" makes an optional type and applies to the whole type on its left:
+// []int? is an optional slice, and a slice of optional numbers is written [](int?).
+// "!" makes a result type, a value or an error; it binds loosest and does not chain.
+// In a parameter list a name followed by "!" is a type.
 
-Type     = TypeName | TypeLit | "(" Type ")" .
-TypeName = identifier .
-TypeLit  = ArrayType | SliceType | MapType | StructType .
+Type      = [ PlainType ] "!" PlainType | PlainType .
+PlainType = CoreType { "?" } .
+CoreType  = TypeName | TypeLit | "(" Type ")" .
+TypeName  = identifier .
+TypeLit   = ArrayType | SliceType | MapType | StructType | InterfaceType .
 
-ArrayType = "[" ( Expression | "..." ) "]" Type .
-SliceType = "[" "]" Type .
-MapType   = "map" "[" Type "]" Type .
+ArrayType = "[" ( Expression | "..." ) "]" CoreType .
+SliceType = "[" "]" CoreType .
+MapType   = "map" "[" PlainType "]" CoreType .
+
+// An interface lists methods, or the member types of a closed union, or both.
+
+InterfaceType = "interface" "{" { InterfaceElem ";" } "}" .
+InterfaceElem = MethodSpec | TypeUnion .
+MethodSpec    = identifier Signature .
+TypeUnion     = PlainType { "|" PlainType } .
 
 StructType    = "struct" "{" { FieldDecl ";" } "}" .
 FieldDecl     = IdentifierList Type | EmbeddedField .
@@ -196,11 +212,22 @@ BreakStmt       = "break" [ identifier ] .
 ContinueStmt    = "continue" [ identifier ] .
 FallthroughStmt = "fallthrough" .
 
-IfStmt = "if" [ SimpleStmt ";" ] Expression Block [ "else" ( IfStmt | Block ) ] .
+// With a short declaration in place of its condition, an "if" tests an optional or a
+// result for presence: the first block runs with the value, the second without it.
 
-SwitchStmt = "switch" [ SimpleStmt ";" ] [ Expression ] "{" { CaseClause } "}" .
-CaseClause = SwitchCase ":" StatementList .
-SwitchCase = "case" ExpressionList | "default" .
+IfStmt = "if" [ SimpleStmt ";" ] ( Expression | ShortVarDecl ) Block
+         [ "else" ( IfStmt | Block ) ] .
+
+SwitchStmt     = ExprSwitchStmt | TypeSwitchStmt .
+ExprSwitchStmt = "switch" [ SimpleStmt ";" ] [ Expression ] "{" { CaseClause } "}" .
+CaseClause     = SwitchCase ":" StatementList .
+SwitchCase     = "case" ExpressionList | "default" .
+
+TypeSwitchStmt  = "switch" [ SimpleStmt ";" ] TypeSwitchGuard "{" { TypeCaseClause } "}" .
+TypeSwitchGuard = [ identifier ":=" ] PrimaryExpr "." "(" "type" ")" .
+TypeCaseClause  = TypeSwitchCase ":" StatementList .
+TypeSwitchCase  = "case" TypeList | "default" .
+TypeList        = PlainType { "," PlainType } .
 
 ForStmt     = "for" [ Condition | ForClause | RangeClause ] Block .
 Condition   = Expression .
@@ -212,8 +239,13 @@ RangeClause = [ ExpressionList "=" | IdentifierList ":=" ] "range" Expression .
 // Binary operators have five levels of precedence. From the one that binds tightest:
 // mul_op, add_op, rel_op, "&&", "||". Operators of one level associate to the left.
 // A type may stand as an argument, as in make([]int, 3).
+//
+// "or" handles the unary expression on its left when that is absent or an error, and
+// binds tighter than every binary operator. Its handler always shows where it ends.
 
-Expression = UnaryExpr | Expression binary_op Expression .
+Expression = OrExpr | Expression binary_op Expression .
+OrExpr     = UnaryExpr { "or" OrHandler } .
+OrHandler  = "return" | [ identifier ] Block .
 UnaryExpr  = PrimaryExpr | unary_op UnaryExpr .
 
 binary_op = "||" | "&&" | rel_op | add_op | mul_op .
@@ -224,13 +256,14 @@ unary_op  = "+" | "-" | "!" | "^" .
 assign_op = "=" | "+=" | "-=" | "|=" | "^=" | "*=" | "/=" | "%=" | "<<=" | ">>=" | "&=" | "&^=" .
 
 PrimaryExpr = Operand | Conversion | PrimaryExpr Selector | PrimaryExpr Index |
-              PrimaryExpr Slice | PrimaryExpr Arguments .
+              PrimaryExpr Slice | PrimaryExpr Arguments | PrimaryExpr TypeAssertion .
 
-Selector   = "." identifier .
-Index      = "[" Expression "]" .
-Slice      = "[" [ Expression ] ":" [ Expression ] "]" .
-Arguments  = "(" [ ExpressionList [ "..." ] [ "," ] ] ")" .
-Conversion = Type "(" Expression [ "," ] ")" .
+Selector      = "." identifier .
+Index         = "[" Expression "]" .
+Slice         = "[" [ Expression ] ":" [ Expression ] "]" .
+Arguments     = "(" [ ExpressionList [ "..." ] [ "," ] ] ")" .
+TypeAssertion = "." "(" PlainType ")" .
+Conversion    = PlainType "(" Expression [ "," ] ")" .
 
 Operand     = Literal | OperandName | "(" Expression ")" .
 Literal     = BasicLit | CompositeLit .

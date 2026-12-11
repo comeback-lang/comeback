@@ -1,0 +1,14 @@
+error[E0603]: `Circle` is listed twice in this union
+  at fail/union_member_twice.cb:17:20
+   |
+17 |     Circle | Square | Circle
+   |     ~~~~~~ first listed here
+   |                       ^^^^^^ listed again here
+   |
+note: the members of a union are different types, each listed once: the value says which of them it holds
+help: remove the second one
+   |
+17 |     Circle | Square | Circle
+   |                     --------
+
+cb: found 1 error; run `cb explain E0603` to read more about it

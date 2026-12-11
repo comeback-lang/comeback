@@ -1,0 +1,19 @@
+package main
+
+type Named interface {
+	Name() string
+}
+
+type Title struct{}
+
+func (t Title) Name() string { return heading }
+
+func first(n Named) string {
+	return n.Name()
+}
+
+var heading = first(Title{})
+
+func main() {
+	println(heading)
+}

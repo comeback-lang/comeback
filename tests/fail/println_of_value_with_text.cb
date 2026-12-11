@@ -1,0 +1,9 @@
+package main
+
+type Point struct{ x, y int }
+
+func (p Point) String() string { return "point" }
+
+func main() {
+	println(Point{1, 2})
+}

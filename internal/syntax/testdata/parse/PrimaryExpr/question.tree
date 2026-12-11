@@ -5,10 +5,14 @@ File package=main
     body: Block
       Bad
 
-error[E0199]: `?` expressions are not supported yet
+error[E0101]: `?` does not pass an error on in comeback
   at PrimaryExpr/question.cb:4:15
   |
 4 |     x := parse(s)?
-  |                  ^ not supported by this version of cb
+  |                  ^ `?` only makes an optional type, as in `int?`
   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
+note: a value that may be missing, or an error, is handled with `or`: `or return` passes it on to the caller, and `or { ... }` handles it here
+help: write `or return`
+  |
+4 |     x := parse(s) or return
+  |                   +++++++++

@@ -14,13 +14,81 @@ func (p *parser) startsType(tok Token) bool {
 	return false
 }
 
-// Type      = TypeName | TypeLit | "(" Type ")" .
-// TypeName  = identifier .
-// TypeLit   = ArrayType | SliceType | MapType | StructType .
-// ArrayType = "[" ( Expression | "..." ) "]" Type .
-// SliceType = "[" "]" Type .
-// MapType   = "map" "[" Type "]" Type .
+// Type       = [ PlainType ] "!" PlainType | PlainType .
+// PlainType  = CoreType { "?" } .
+//
+// The postfix `?` applies to the whole type on its left: `[]int?` is an optional slice,
+// and a slice of optional numbers is `[](int?)`. `!` binds loosest and does not chain.
+// In a parameter list a name followed by `!` is a type, so `(x ! error)` has one
+// parameter without a name, of type `x ! error`.
 func (p *parser) parseType() (int32, bool) {
+	start := p.tok().Span.Start
+	value := int32(0)
+	if p.tok().Kind != Not {
+		v, ok := p.plainType()
+		if !ok {
+			return 0, false
+		}
+		if p.tok().Kind != Not {
+			return v, true
+		}
+		value = v
+	}
+	failure, ok := p.errorType()
+	if !ok {
+		return 0, false
+	}
+	return p.add(Node{Kind: NodeResultType, Span: p.span(start), A: value, B: failure}), true
+}
+
+// errorType parses the `! E` of a result type, from the `!` on.
+func (p *parser) errorType() (int32, bool) {
+	bang := p.tok()
+	p.advance()
+	if !p.startsType(p.tok()) {
+		d := p.expected("a type", "the type of the error goes here")
+		d.Related = []diag.Label{{Span: bang.Span, Text: "in a type, `!` is followed by the type of the error, as in `int ! error`"}}
+		p.fail(d)
+		return 0, false
+	}
+	failure, ok := p.plainType()
+	if !ok {
+		return 0, false
+	}
+	if p.tok().Kind == Not {
+		p.fail(diag.Diagnostic{
+			Code:    diag.UnexpectedToken,
+			Message: "a result type has one `!`",
+			Primary: diag.Label{Span: p.tok().Span, Text: "a second `!` cannot follow here"},
+			Related: []diag.Label{{Span: bang.Span, Text: "the error type starts after this `!`"}},
+			Help:    []string{"when the value or the error is itself a result, put it in parentheses, as in `(int ! ParseError) ! error`"},
+		})
+		return 0, false
+	}
+	return failure, true
+}
+
+// plainType parses a type without a `!` of its own.
+func (p *parser) plainType() (int32, bool) {
+	start := p.tok().Span.Start
+	node, ok := p.coreType()
+	if !ok {
+		return 0, false
+	}
+	for p.tok().Kind == Question {
+		p.advance()
+		node = p.add(Node{Kind: NodeOptionalType, Span: p.span(start), A: node})
+	}
+	return node, true
+}
+
+// CoreType      = TypeName | TypeLit | "(" Type ")" .
+// TypeName      = identifier .
+// TypeLit       = ArrayType | SliceType | MapType | StructType | InterfaceType .
+// ArrayType     = "[" ( Expression | "..." ) "]" CoreType .
+// SliceType     = "[" "]" CoreType .
+// MapType       = "map" "[" PlainType "]" CoreType .
+func (p *parser) coreType() (int32, bool) {
 	tok := p.tok()
 	start := tok.Span.Start
 	node := int32(0)
@@ -82,7 +150,7 @@ func (p *parser) parseType() (int32, bool) {
 			p.fail(d)
 			return 0, false
 		}
-		element, ok := p.parseType()
+		element, ok := p.coreType()
 		if !ok {
 			return 0, false
 		}
@@ -102,7 +170,7 @@ func (p *parser) parseType() (int32, bool) {
 		open := p.tok()
 		p.advance()
 		p.parens++
-		key, ok := p.parseType()
+		key, ok := p.plainType()
 		if !ok {
 			return 0, false
 		}
@@ -121,7 +189,7 @@ func (p *parser) parseType() (int32, bool) {
 			p.fail(d)
 			return 0, false
 		}
-		value, ok := p.parseType()
+		value, ok := p.coreType()
 		if !ok {
 			return 0, false
 		}
@@ -159,8 +227,11 @@ func (p *parser) parseType() (int32, bool) {
 		p.unsupported(tok.Span, "function types")
 		return 0, false
 	case Interface:
-		p.unsupported(tok.Span, "interface types")
-		return 0, false
+		i, ok := p.interfaceType()
+		if !ok {
+			return 0, false
+		}
+		node = i
 	case Chan, Arrow:
 		p.unsupported(tok.Span, "channel types")
 		return 0, false
@@ -168,14 +239,153 @@ func (p *parser) parseType() (int32, bool) {
 		p.fail(p.expected("a type", "this cannot start a type"))
 		return 0, false
 	}
-	if p.tok().Kind == Question {
-		span := source.Span{Start: start, End: p.tok().Span.End}
-		p.unsupportedWithHelp(span, "optional types (`T?`)", []string{
-			"until then, say whether the value is there with a second value of type `bool`",
+	return node, true
+}
+
+// InterfaceType = "interface" "{" { InterfaceElem ";" } "}" .
+// InterfaceElem = MethodSpec | TypeUnion .
+// MethodSpec    = identifier Signature .
+// TypeUnion     = PlainType { "|" PlainType } .
+//
+// The semicolon before the closing brace may be left out.
+func (p *parser) interfaceType() (int32, bool) {
+	keyword := p.tok()
+	start := keyword.Span.Start
+	p.advance()
+	if p.tok().Kind != LeftBrace {
+		d := p.expected("`{`", "the methods or the member types of an interface go between braces")
+		if lineEnd(p.tok()) && p.peek().Kind == LeftBrace {
+			d.Fixes = []diag.Fix{{
+				Span:        source.Span{Start: keyword.Span.End, End: p.peek().Span.End},
+				Replacement: " {",
+				Text:        "move the `{` up",
+			}}
+		}
+		p.fail(d)
+		return 0, false
+	}
+	open := p.tok()
+	p.advance()
+	p.braces++
+	elements := []int32{}
+	for p.tok().Kind != RightBrace {
+		tok := p.tok()
+		if tok.Kind == Semicolon {
+			p.advance()
+			continue
+		}
+		if tok.Kind == EOF {
+			p.fail(diag.Diagnostic{
+				Code:    diag.UnexpectedToken,
+				Message: "expected `}`, found end of file",
+				Primary: diag.Label{Span: open.Span, Text: "this `{` has no matching `}`"},
+				Help:    []string{"add `}` after the last line of the interface type"},
+			})
+			return 0, false
+		}
+		if _, column := p.file.Position(tok.Span.Start); tok.Kind == Func && column == 1 {
+			// A declaration that starts in the first column: the interface was left open.
+			p.fail(diag.Diagnostic{
+				Code:    diag.UnexpectedToken,
+				Message: "expected `}`, found keyword `func`",
+				Primary: diag.Label{Span: tok.Span, Text: "a function cannot be declared inside an interface type"},
+				Related: []diag.Label{{Span: open.Span, Text: "this `{` has no matching `}`"}},
+				Help:    []string{"add `}` after the last line of the interface type"},
+			})
+			return 0, false
+		}
+		element, ok := p.interfaceElement()
+		if !ok {
+			return 0, false
+		}
+		elements = append(elements, element)
+		switch k := p.tok().Kind; {
+		case k == Semicolon || k == RightBrace:
+		case k == Comma:
+			p.fail(diag.Diagnostic{
+				Code:    diag.UnexpectedToken,
+				Message: "the lines of an interface type are not separated by commas",
+				Primary: diag.Label{Span: p.tok().Span, Text: "expected the end of the line, `;` or `|`"},
+				Help:    []string{"the member types of a union are separated by `|`, as in `interface { Circle | Square }`; methods stand on lines of their own"},
+			})
+			return 0, false
+		default:
+			e := p.tree.Nodes[element]
+			if e.Kind == NodeUnion && p.tree.ListLen(e.A) == 1 && p.tree.Nodes[p.tree.ListAt(e.A, 0)].Kind == NodeIdent && p.startsType(p.tok()) {
+				name := p.file.Slice(e.Span)
+				p.fail(diag.Diagnostic{
+					Code:    diag.UnexpectedToken,
+					Message: "an interface type has no fields",
+					Primary: diag.Label{Span: source.Span{Start: e.Span.Start, End: p.tok().Span.End}, Text: "this reads as a field named `" + name + "`"},
+					Help:    []string{"an interface lists methods, as in `" + name + "() " + p.file.Slice(p.tok().Span) + "`; fields belong to a struct"},
+				})
+				return 0, false
+			}
+			p.fail(p.expected("the end of the line", "each method or union stands on a line of its own, or after `;`"))
+			return 0, false
+		}
+	}
+	p.advance()
+	p.braces--
+	return p.add(Node{Kind: NodeInterfaceType, Span: p.span(start), A: p.addList(elements)}), true
+}
+
+func (p *parser) interfaceElement() (int32, bool) {
+	tok := p.tok()
+	start := tok.Span.Start
+	if p.isMode(tok) && p.peek().Kind == Ident && p.peekAt(2).Kind == LeftParen {
+		mode := p.file.Slice(tok.Span)
+		p.unsupportedWithHelp(tok.Span, "`"+mode+"` methods in an interface", []string{
+			"until then an interface lists methods that only read their receiver",
 		})
 		return 0, false
 	}
-	return node, true
+	if tok.Kind == Ident && p.peek().Kind == LeftParen {
+		name := p.ident()
+		signature, _, ok := p.signature()
+		if !ok {
+			return 0, false
+		}
+		return p.add(Node{Kind: NodeMethodSpec, Span: p.span(start), A: name, B: signature}), true
+	}
+	terms := []int32{}
+	for {
+		if p.tok().Kind == Tilde {
+			p.unsupportedWithHelp(p.tok().Span, "`~T` terms", []string{
+				"`~T` describes a set of types for generic code; a union that is used as a value lists its member types by name",
+			})
+			return 0, false
+		}
+		if p.tok().Kind == Func {
+			p.fail(diag.Diagnostic{
+				Code:    diag.UnexpectedToken,
+				Message: "a method of an interface is written without `func`",
+				Primary: diag.Label{Span: p.tok().Span, Text: "expected the name of the method here"},
+				Fixes:   []diag.Fix{{Span: source.Span{Start: p.tok().Span.Start, End: p.peek().Span.Start}, Replacement: "", Text: "remove `func`"}},
+			})
+			return 0, false
+		}
+		if !p.startsType(p.tok()) {
+			what := "a method or a type"
+			label := "an interface lists methods, as in `Area() float64`, or member types, as in `Circle | Square`"
+			if len(terms) > 0 {
+				what = "a type after `|`"
+				label = "the next member type of the union goes here"
+			}
+			p.fail(p.expected(what, label))
+			return 0, false
+		}
+		term, ok := p.plainType()
+		if !ok {
+			return 0, false
+		}
+		terms = append(terms, term)
+		if p.tok().Kind != Or {
+			break
+		}
+		p.advance()
+	}
+	return p.add(Node{Kind: NodeUnion, Span: p.span(start), A: p.addList(terms)}), true
 }
 
 // StructType    = "struct" "{" { FieldDecl ";" } "}" .

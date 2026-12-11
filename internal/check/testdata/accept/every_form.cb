@@ -1,0 +1,285 @@
+package main
+
+type NotFound struct {
+	key string
+}
+
+type Bad struct {
+	code int
+}
+
+type Failure interface {
+	NotFound | Bad
+}
+
+type Circle struct {
+	r int
+}
+
+type Square struct {
+	side int
+}
+
+type Shape interface {
+	Circle | Square
+}
+
+type Lit struct {
+	v int
+}
+
+type Add struct {
+	args []Expr
+}
+
+type Expr interface {
+	Lit | Add
+}
+
+type User struct {
+	name string
+	age  int?
+	form Shape
+}
+
+type MaybeInt int?
+
+type Number interface {
+	int | float64 | string
+}
+
+var table = map[string]int{"a": 1}
+var cache = map[string](int?){}
+var shapes = []Shape{Circle{1}, Square{2}}
+var start Shape = Circle{1}
+var maybe Shape? = Circle{2}
+
+func find(k string) int? {
+	if k == "" {
+		return none
+	}
+	return table[k]
+}
+
+func lookup(k string) int ! NotFound {
+	v := table[k] or {
+		return NotFound{k}
+	}
+	return v
+}
+
+func again(k string) int ! NotFound {
+	return lookup(k)
+}
+
+func pair(k string) (int, string) ! NotFound {
+	if k == "" {
+		return NotFound{k}
+	}
+	return 1, k
+}
+
+func pair2(k string) (int, string) ! NotFound {
+	return pair(k)
+}
+
+func pair3(k string) (n int, s string) ! NotFound {
+	n, s = pair(k) or return
+	return
+}
+
+func run(k string) ! NotFound {
+	if k == "" {
+		return NotFound{k}
+	}
+	return
+}
+
+func wide(k string) int ! Failure {
+	run(k) or return
+	v := lookup(k) or return
+	if v > 3 {
+		return Bad{v}
+	}
+	return v
+}
+
+func make1(k string) Shape ! NotFound {
+	if k == "c" {
+		return Circle{1}
+	}
+	return NotFound{k}
+}
+
+func pick(n int) Shape {
+	if n > 0 {
+		return Circle{n}
+	}
+	return Square{-n}
+}
+
+func opt(n int) Shape? {
+	if n == 0 {
+		return none
+	}
+	return Square{n}
+}
+
+func eval(e Expr) int {
+	switch v := e.(type) {
+	case Lit:
+		return v.v
+	case Add:
+		sum := 0
+		for i := range v.args {
+			sum += eval(v.args[i])
+		}
+		return sum
+	}
+}
+
+func describe(s Shape) string {
+	switch s.(type) {
+	case Circle:
+		return "circle"
+	default:
+		return "other"
+	}
+}
+
+func size(s Shape) int {
+	switch v := s.(type) {
+	case Circle, Square:
+		return describeLen(v)
+	}
+}
+
+func describeLen(s Shape) int {
+	return len(describe(s))
+}
+
+func take(o int?) int {
+	return o or { -1 }
+}
+
+func loop() int {
+	total := 0
+outer:
+	for i := 0; i < 3; i++ {
+		for j := 0; j < 3; j++ {
+			v := find("a") or { continue outer }
+			w := find("b") or { break }
+			total += v + w
+		}
+	}
+	n := find("zz") or { panic("gone") }
+	return total + n
+}
+
+func main() {
+	var o int? = 3
+	o = none
+	o = 4
+	println(o == o, o == 4, 4 == o, o != none)
+	u := User{name: "a", age: none, form: Circle{1}}
+	u.age = 3
+	u.form = Square{2}
+	list := [](int?){1, none, 3}
+	list[0] = none
+	list = append(list, 4)
+	list = append(list, none)
+	println(len(list), take(none), take(3), take(o))
+	cache["a"] = 1
+	cache["b"] = none
+	if v := cache["a"] {
+		if w := v {
+			println(w)
+		}
+	}
+	var oo int?? = none
+	oo = int?(none)
+	oo = o
+	oo = 5
+	if oo == none {
+		println("none")
+	}
+	x := lookup("a")
+	y := x or { 0 }
+	if v := x {
+		println(v, y)
+	} else {
+		println(err.key)
+	}
+	p := pair("a")
+	a, b := p or {
+		println(err.key)
+		return
+	}
+	println(a, b)
+	if c, d := pair("b") {
+		println(c, d)
+	} else {
+		println(err.key)
+	}
+	r := run("a")
+	r or e {
+		println(e.key)
+	}
+	_ = run("a")
+	_ = lookup("a")
+	println((find("a") or { 0 }) + 1)
+	println(-(find("a") or { 0 }))
+	n := lookup("a") or {
+		m := lookup("b") or {
+			println(err.key)
+			0
+		}
+		println(err.key)
+		m
+	}
+	println(n)
+	var s Shape = pick(1)
+	println(s == Circle{1}, Circle{1} == s, s == start, s != pick(2))
+	var os Shape? = Circle{1}
+	os = opt(1)
+	os = none
+	if q := os {
+		println(describe(q))
+	}
+	var m MaybeInt = none
+	m = 3
+	_ = m
+	var num Number = "x"
+	num = 1.5
+	num = int(1)
+	num = Number(int(2))
+	_ = num
+	e := Add{[]Expr{Lit{1}, Add{[]Expr{Lit{2}, Lit{3}}}}}
+	println(eval(e), eval(Lit{4}), size(s))
+	sh := make1("c") or { Square{0} }
+	println(describe(sh), describe(maybe or { start }))
+	c := s.(Circle) or { Circle{0} }
+	if sq := s.(Square) {
+		println(sq.side)
+	}
+	println(c.r, loop())
+	old := delete(table, "a")
+	delete(table, "b")
+	println(old or { 0 }, wide("a") or { 0 })
+	shapes = append(shapes, Circle{3})
+	shapes[0] = Square{1}
+	by := map[string]Shape{"a": Circle{1}}
+	by["b"] = Square{2}
+	got := by["a"] or { Square{0} }
+	println(describe(got), len(shapes), u.name)
+	switch o {
+	case none:
+		println("none")
+	case 3, 4:
+		println("some")
+	}
+	pair2("a") or {
+		println(err.key)
+	}
+	_, _ = pair3("a") or { return }
+}

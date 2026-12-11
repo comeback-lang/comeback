@@ -1,0 +1,13 @@
+error[E0506]: `or return` passes on a `Missing`, but `load` returns errors of type `error`
+  at fail/or_return_not_an_error.cb:13:17
+   |
+12 | func load(key string) int ! error {
+   |                             ~~~~~ `load` is declared with this error type
+13 |     n := find(key) or return
+   |                    ^^^^^^^^^ `Missing` does not implement `error`: it has no method `Error`
+   |
+note: `or return` passes the error on as it is, so its type must be assignable to the error type of the enclosing function
+note: `error` asks for `Error() string`
+help: say which error the caller gets, in a block: `or { return ... }` with an `error`; inside the block the error is named `err`
+
+cb: found 1 error; run `cb explain E0506` to read more about it

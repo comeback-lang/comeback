@@ -1,0 +1,45 @@
+// A named type that is an optional or a result underneath may have methods. They are
+// called on the value as it is, absent or not.
+package main
+
+type MaybeInt int?
+
+func (m MaybeInt) OrZero() int {
+	v := m or { return 0 }
+	return v
+}
+
+func (m MaybeInt) String() string {
+	if m == none {
+		return "nothing"
+	}
+	return "a number"
+}
+
+type Outcome int ! string
+
+func (o Outcome) Text() string {
+	n := o or { return "failed: " + err }
+	if n > 9 {
+		return "large"
+	}
+	return "small"
+}
+
+type Stringer interface {
+	String() string
+}
+
+func main() {
+	var some MaybeInt = 4
+	var nothing MaybeInt
+	println(some.OrZero(), nothing.OrZero(), some.String(), nothing.String())
+	var s Stringer = some
+	println(s.String())
+	s = nothing
+	println(s.String())
+
+	var good Outcome = 12
+	var bad Outcome = "no input"
+	println(good.Text(), "/", bad.Text())
+}

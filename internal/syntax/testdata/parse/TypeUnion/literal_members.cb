@@ -1,0 +1,5 @@
+package main
+
+type Value interface {
+	int | []string | map[string]int | string?
+}

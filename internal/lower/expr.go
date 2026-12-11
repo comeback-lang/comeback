@@ -12,7 +12,24 @@ import (
 // value lowers an expression that has one value and returns it as an operand. want is
 // the type the context gives a constant, or the invalid type when the context gives
 // none; an expression that is not a constant keeps its own type.
+//
+// Where the checker found that the value is stored as an alternative of a wider type,
+// a T in a `T?` or a member in its union, the operand is that wider value.
 func (l *lowerer) value(node int32, want types.Type) mir.Operand {
+	first := l.info.Conv[node]
+	if first == 0 {
+		return l.plain(node, want)
+	}
+	o := mir.Operand{}
+	if l.info.Convs[first].Kind != check.ConvNone {
+		// The expression has its own type here, and the first step says what it becomes.
+		o = l.plain(node, types.Invalid)
+	}
+	return l.wrap(o, first, l.span(node))
+}
+
+// plain lowers an expression to its value, before any implicit conversion.
+func (l *lowerer) plain(node int32, want types.Type) mir.Operand {
 	if v := l.info.ValueOf[node]; v.Kind != constant.Unknown {
 		t := want
 		if t == types.Invalid || l.info.Types.IsUntyped(t) {
@@ -25,16 +42,21 @@ func (l *lowerer) value(node int32, want types.Type) mir.Operand {
 	case syntax.NodeParen:
 		return l.value(n.A, want)
 	case syntax.NodeIdent, syntax.NodeSelector, syntax.NodeIndex:
+		if n.Kind == syntax.NodeIndex && l.under(l.typeOf(n.A)) == types.KindMap {
+			return l.lookup(node)
+		}
 		p, t := l.place(node)
 		return mir.Copy(p, t)
 	case syntax.NodeSlice:
 		return l.window(node)
-	case syntax.NodeCall:
+	case syntax.NodeCall, syntax.NodeOr:
 		results := l.call(node)
 		if len(results) != 1 {
-			broken("a call with " + plural(len(results)) + " where one value is needed")
+			broken("an expression with " + plural(len(results)) + " where one value is needed")
 		}
 		return results[0]
+	case syntax.NodeTypeAssert:
+		return l.typeAssert(node)
 	case syntax.NodeUnary:
 		return l.unary(node)
 	case syntax.NodeBinary:
@@ -107,8 +129,8 @@ func (l *lowerer) path(node int32) path {
 		}
 		return p
 	case syntax.NodeIndex:
-		if l.info.ValueOf[node].Kind != constant.Unknown {
-			break
+		if l.info.ValueOf[node].Kind != constant.Unknown || l.under(l.typeOf(n.A)) == types.KindMap {
+			break // a constant, or what a map holds under a key: a value, not a place
 		}
 		p := l.path(n.A)
 		index := mir.Operand{}
@@ -194,6 +216,9 @@ func (l *lowerer) index(node int32) mir.Operand {
 // could change a variable an earlier operand named.
 func (l *lowerer) calls(node int32) bool {
 	n := l.tree.Node(node)
+	if n.Kind == syntax.NodeOr && l.tree.Node(n.C).Kind == syntax.NodeBlock {
+		return true // the block may run anything
+	}
 	if n.Kind == syntax.NodeCall {
 		call := l.info.Calls[node]
 		pure := call.Kind == check.CallConversion
@@ -320,6 +345,14 @@ func (l *lowerer) binary(node int32) mir.Operand {
 	case mir.OpShl, mir.OpShr:
 		return l.shift(op, t, l.first(n.A, t, n.B), n.B, span)
 	case mir.OpEq, mir.OpNe, mir.OpLt, mir.OpLe, mir.OpGt, mir.OpGe:
+		if l.info.Aux[node] == 1 && (l.isNone(n.A) || l.isNone(n.B)) {
+			// A comparison with `none` asks which alternative an optional is.
+			other := n.A
+			if l.isNone(n.A) {
+				other = n.B
+			}
+			return l.absent(l.value(other, types.Invalid), op == mir.OpNe, t, span)
+		}
 		// The operands have one type: that of the side that is not an untyped constant.
 		operands := l.info.TypeOf[n.A]
 		if T.IsUntyped(operands) || operands == types.Invalid {
@@ -327,7 +360,7 @@ func (l *lowerer) binary(node int32) mir.Operand {
 		}
 		x := l.first(n.A, operands, n.B)
 		y := l.value(n.B, operands)
-		return l.compute(t, mir.Stmt{Rv: mir.RvBinary, Op: op, A: x, B: y}, span)
+		return l.compare(op, t, x, y, span)
 	}
 	x := l.first(n.A, t, n.B)
 	y := l.value(n.B, t)
@@ -437,7 +470,7 @@ func (l *lowerer) composite(node int32) mir.Operand {
 			e := l.tree.Node(l.tree.ListAt(n.B, i))
 			key := l.fix(l.value(e.A, T.Key(u)), e.Span)
 			value := l.fix(l.value(e.B, T.Elem(u)), e.Span)
-			l.use(l.entry(result, t, key, e.Span), value, e.Span)
+			l.use(l.entry(result, t, key, l.span(e.A), e.Span), value, e.Span)
 		}
 	default:
 		broken("a literal of the type " + T.String(t))
@@ -446,9 +479,10 @@ func (l *lowerer) composite(node int32) mir.Operand {
 }
 
 // entry returns the place of the entry of a map under a key, creating the entry when
-// the map has none.
-func (l *lowerer) entry(m mir.Place, t types.Type, key mir.Operand, span source.Span) mir.Place {
+// the map has none. at is where the program wrote the key.
+func (l *lowerer) entry(m mir.Place, t types.Type, key mir.Operand, at source.Span, span source.Span) mir.Place {
 	T := &l.info.Types
+	l.hashable(key, at)
 	l.f.Locals = append(l.f.Locals, mir.Local{Kind: mir.LocalTemp, Type: T.Elem(T.Underlying(t)), Ref: true, Span: span})
 	ref := mir.LocalPlace(int32(len(l.f.Locals) - 1))
 	l.emit(mir.Stmt{Kind: mir.StmtAssign, Rv: mir.RvMapEntry, Dest: ref, Base: m, A: key, Span: span})

@@ -1,0 +1,11 @@
+error[E0501]: `none` cannot be stored in variable `a`, which is `any`
+  at fail/interface_none_into_any.cb:4:14
+  |
+4 |     var a any = none
+  |           ~~~ variable `a` is declared here
+  |                 ^^^^ an `any` is always there
+  |
+note: `none` is the absent value of an optional type, written `T?`
+help: if variable `a` may be absent, declare it as `any?`
+
+cb: found 1 error; run `cb explain E0501` to read more about it

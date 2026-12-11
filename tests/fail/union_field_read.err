@@ -1,0 +1,13 @@
+error[E0219]: `Shape` has no field or method `r`
+  at fail/union_field_read.cb:18:12
+   |
+11 | type Shape interface {
+   |      ~~~~~ `Shape` is declared here
+  ...
+18 |     println(s.r)
+   |               ^ a union has no fields of its own
+   |
+note: a `Shape` holds exactly one of: `Circle`, `Square`
+help: find out which member it holds, with `switch v := s.(type) { ... }` or a type assertion, and read `r` from that
+
+cb: found 1 error; run `cb explain E0219` to read more about it

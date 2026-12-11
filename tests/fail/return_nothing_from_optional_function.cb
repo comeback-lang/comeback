@@ -1,0 +1,12 @@
+package main
+
+func first(list []int) int? {
+	if len(list) == 0 {
+		return
+	}
+	return list[0]
+}
+
+func main() {
+	println(first([]int{}) or { -1 })
+}

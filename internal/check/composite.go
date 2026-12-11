@@ -2,6 +2,7 @@ package check
 
 import (
 	"strconv"
+	"strings"
 
 	"github.com/comeback-lang/comeback/internal/constant"
 	"github.com/comeback-lang/comeback/internal/diag"
@@ -25,6 +26,9 @@ func (c *checker) selector(node int32) operand {
 		c.notYet(n.Span, "method expressions", []string{"call the method on a value of the type: `x." + name + "(...)`"})
 		return invalid()
 	}
+	if c.entryInPlace(node, x) {
+		return invalid()
+	}
 	c.single(&x)
 	c.defaultType(&x)
 	if x.mode == modeInvalid {
@@ -32,6 +36,12 @@ func (c *checker) selector(node int32) operand {
 	}
 	c.complete(x.typ)
 	sel := T.Lookup(x.typ, name)
+	if c.wraps(x.typ) && !(sel.Kind == types.MethodSel && len(sel.Path) == 0) {
+		// A named optional or result type may have methods of its own, and those are
+		// called on the value as it is. Everything else is read from what it holds.
+		c.mayBeAbsent(x, "`"+c.text(node)+"` reads from `"+c.text(n.A)+"`, which "+c.lost(x.typ), true)
+		return invalid()
+	}
 	switch sel.Kind {
 	case types.FieldSel:
 		c.info.Selections = append(c.info.Selections, sel)
@@ -54,6 +64,23 @@ func (c *checker) selector(node int32) operand {
 			return invalid()
 		}
 		return operand{mode: modeMethod, typ: c.info.Objects[f.Object].Type, obj: f.Object}
+	case types.InterfaceSel:
+		// A method that the interface asks for. On a union the call goes to the method
+		// of the member the value holds, so the call depends on each of them.
+		c.info.Selections = append(c.info.Selections, sel)
+		c.info.Sel[node] = int32(len(c.info.Selections) - 1)
+		for i := 0; i < T.NumMembers(x.typ); i++ {
+			if own := T.Lookup(T.Member(x.typ, i), name); own.Kind == types.MethodSel {
+				f := c.info.Funcs[own.Method.Func]
+				c.resolve(f.Object)
+				c.use(f.Object)
+			}
+		}
+		if T.IsDynamic(x.typ) && c.depends != 0 {
+			// Which methods the call may reach is known when the whole file is checked.
+			c.dynamicCalls = append(c.dynamicCalls, dynamicCall{from: c.depends, iface: x.typ, name: name})
+		}
+		return operand{mode: modeMethod, typ: sel.Asked.Sig, obj: c.info.Funcs[sel.Asked.Func].Object}
 	case types.Ambiguous:
 		// Name the embedded fields that lead to the name.
 		ways := []string{}
@@ -64,7 +91,7 @@ func (c *checker) selector(node int32) operand {
 		}
 		d := diag.Diagnostic{
 			Code:    diag.AmbiguousSelector,
-			Message: "`" + c.text(node) + "` is ambiguous: more than one embedded field of `" + c.typeName(x.typ) + "` has a `" + name + "`",
+			Message: "`" + c.text(node) + "` is ambiguous: more than one embedded field of `" + c.typeName(x.typ) + "` has `" + name + "`",
 			Primary: diag.Label{Span: c.span(n.B), Text: "which `" + name + "` is meant?"},
 			Notes:   []string{"a name is promoted from an embedded field only when no other embedded field at the same depth has it"},
 		}
@@ -132,13 +159,44 @@ func (c *checker) noSuchName(node int32, t types.Type, name string, literal stri
 		Message: "`" + c.typeName(t) + "` has no " + what + " `" + name + "`",
 		Primary: diag.Label{Span: c.span(at), Text: "nothing in `" + c.typeName(t) + "` has this name"},
 	}
-	if T.Kind(t) == types.KindNamed {
+	if T.Kind(t) == types.KindNamed && T.Decl(t) != 0 {
 		spec := c.tree.Node(T.Decl(t))
 		d.Related = []diag.Label{{Span: c.span(spec.A), Text: "`" + c.typeName(t) + "` is declared here"}}
 	}
 	switch similar, found := closest(name, candidates); {
 	case found:
 		d.Fixes = []diag.Fix{{Span: c.span(at), Replacement: similar, Text: "a " + what + " with a similar name exists"}}
+	case T.IsUnion(t) && literal == "":
+		d.Primary.Text = "a union has no fields of its own"
+		d.Notes = []string{c.a(t) + " holds exactly one of: " + c.members(t)}
+		d.Help = []string{"find out which member it holds, with `switch v := " + c.text(c.tree.Node(node).A) + ".(type) { ... }` or a type assertion, and read `" + name + "` from that"}
+		// A method that every member has can be called on the union once it lists it.
+		shared, sig := true, types.Invalid
+		for i := 0; i < T.NumMembers(t); i++ {
+			own := T.Lookup(T.Member(t, i), name)
+			if own.Kind != types.MethodSel || own.Method.Mode != types.ModeDefault {
+				shared = false
+				break
+			}
+			c.resolve(c.info.Funcs[own.Method.Func].Object)
+			have := c.info.Funcs[own.Method.Func].Sig
+			if i > 0 && have != sig {
+				shared = false
+				break
+			}
+			sig = have
+		}
+		if shared && sig != types.Invalid {
+			d.Message = "`" + c.typeName(t) + "` does not list a method `" + name + "`"
+			d.Primary.Text = "every member has this method, but the union does not ask for it"
+			d.Help = []string{"add `" + name + strings.TrimPrefix(c.typeName(sig), "func") + "` to the declaration of `" + c.typeName(t) + "`; the call then goes to the method of the member the value holds"}
+		}
+	case T.IsDynamic(t) && literal == "":
+		d.Primary.Text = "the interface does not ask for a method of this name"
+		if len(candidates) == 0 {
+			d.Notes = []string{"`" + c.typeName(t) + "` asks for no methods, so nothing can be called on it"}
+		}
+		d.Help = []string{"find out which type it holds, with `switch v := " + c.text(c.tree.Node(node).A) + ".(type) { ... }` or a type assertion, and use that"}
 	case len(candidates) == 0:
 		d.Notes = []string{"`" + c.typeName(t) + "` has no fields and no methods"}
 	case T.Under(t) == types.KindStruct && T.NumFields(t) > 0 && T.NumFields(t) <= 8:
@@ -198,7 +256,7 @@ func (c *checker) receiver(node int32, x operand, sel types.Selection) bool {
 				{Span: c.span(o.Ident), Text: "`" + o.Name + "` is declared in the default mode, which borrows it for reading"},
 				declared,
 			},
-			Notes: []string{"a " + what + " of a type that holds a slice or a map is lent by the caller; only the mode `inout` lets the function change it"},
+			Notes: []string{"a " + what + " of " + c.moves(o.Type) + " is lent by the caller; only the mode `inout` lets the function change it"},
 		}
 		f := c.info.Funcs[o.Func]
 		if f.Recv == x.root && sel.Method.Mode == types.ModeInout {
@@ -274,6 +332,10 @@ func (c *checker) indexValue(node int32, bound bool, length int64, of string) (i
 		}
 		return value, true
 	}
+	if c.wraps(x.typ) && T.IsInteger(c.inside(x.typ)) {
+		c.mayBeAbsent(x, one(what)+" must be an integer, and `"+c.text(node)+"` "+c.lost(x.typ), false)
+		return -1, false
+	}
 	if !T.IsInteger(x.typ) {
 		return bad(one(what)+" must be an integer, and `"+c.text(node)+"` is "+c.describe(x), "not an integer")
 	}
@@ -307,6 +369,11 @@ func (c *checker) index(node int32) operand {
 		c.notYet(n.Span, "generic types", []string{})
 		return invalid()
 	}
+	if c.entryInPlace(node, x) {
+		y := c.expr(n.B)
+		c.discard(&y)
+		return invalid()
+	}
 	c.single(&x)
 	c.defaultType(&x)
 	if x.mode == modeInvalid {
@@ -314,6 +381,12 @@ func (c *checker) index(node int32) operand {
 		return invalid()
 	}
 	c.complete(x.typ)
+	if c.wraps(x.typ) {
+		y := c.expr(n.B)
+		c.discard(&y)
+		c.mayBeAbsent(x, "`"+c.text(node)+"` indexes `"+c.text(n.A)+"`, which "+c.lost(x.typ), true)
+		return invalid()
+	}
 	switch T.Under(x.typ) {
 	case types.KindString:
 		limit, of := int64(-1), ""
@@ -388,6 +461,11 @@ func (c *checker) sliceExpr(node int32) operand {
 		return invalid()
 	}
 	c.complete(x.typ)
+	if c.wraps(x.typ) {
+		bounds(-1, "")
+		c.mayBeAbsent(x, "`"+c.text(node)+"` slices `"+c.text(n.A)+"`, which "+c.lost(x.typ), true)
+		return invalid()
+	}
 	switch T.Under(x.typ) {
 	case types.KindString:
 		limit, of := int64(-1), ""
@@ -557,6 +635,7 @@ func (c *checker) structLit(node int32, t types.Type) bool {
 	ok := true
 	switch {
 	case count == 0:
+		ok = c.unset(node, t, map[int]int32{})
 	case keyed == count:
 		first := map[int]int32{}
 		for i := 0; i < count; i++ {
@@ -599,6 +678,9 @@ func (c *checker) structLit(node int32, t types.Type) bool {
 			if !c.element(en.B, T.Field(t, at).Type, "field `"+name+"` of `"+c.typeName(t)+"`") {
 				ok = false
 			}
+		}
+		if !c.unset(node, t, first) {
+			ok = false
 		}
 	case keyed > 0:
 		c.report(diag.Diagnostic{
@@ -715,7 +797,28 @@ func (c *checker) listLit(node int32, elem types.Type, length int64, t types.Typ
 		next++
 		size = max(size, next)
 	}
+	// An element the literal leaves out would start at the zero value of its type.
+	if total := max(size, length); int64(len(first)) < total && c.needsValue(elem) {
+		c.noZero(node, elem, "every element of this literal", "this literal leaves "+plural(int(total)-len(first), "element")+" out", "give every element a value", false)
+		ok = false
+	}
 	return size, ok
+}
+
+// unset reports the fields that a struct literal leaves out although their type has no
+// zero value. set holds the fields that the literal names.
+func (c *checker) unset(node int32, t types.Type, set map[int]int32) bool {
+	T := &c.info.Types
+	ok := true
+	for k := 0; k < T.NumFields(t); k++ {
+		f := T.Field(t, k)
+		if _, given := set[k]; given || !c.needsValue(f.Type) {
+			continue
+		}
+		c.noZero(node, f.Type, "field `"+f.Name+"` of `"+c.typeName(t)+"`", "this literal leaves `"+f.Name+"` out", "give it a value in the literal: `"+f.Name+": ...`", false)
+		ok = false
+	}
+	return ok
 }
 
 // mapLit checks the entries of a map literal.

@@ -1,0 +1,22 @@
+package main
+
+type Base struct {
+	id int
+}
+
+func (b Base) Name() string { return "base" }
+
+type Left struct{ Base }
+
+type Right struct{ Base }
+
+// Both embedded fields bring a Base, so Name and id are there twice.
+type Both struct {
+	Left
+	Right
+}
+
+func main() {
+	b := Both{}
+	println(b.Name(), b.id)
+}

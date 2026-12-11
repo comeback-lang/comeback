@@ -1,0 +1,17 @@
+error[E0502]: a loop cannot range over `first()`, which may be absent
+  at fail/optional_in_range.cb:10:17
+   |
+ 5 | func first() []int? {
+   |      ~~~~~ `first` is declared to return `[]int?`
+  ...
+10 |     for i := range first() {
+   |                    ^^^^^^^ this is a `[]int?`: a `[]int`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `first() or { ... }` gives a value to use in its place, and `if v := first() { ... }` runs only when the value is there
+help: to leave the function when there is no value, write `or return`
+   |
+10 |     for i := range first() or return {
+   |                            +++++++++
+
+cb: found 1 error; run `cb explain E0502` to read more about it

@@ -1,10 +1,14 @@
 File package=main
-
-error[E0199]: results that can fail (`T ! E`) are not supported yet
-  at Signature/failing_result.cb:3:26
-  |
-3 | func parse(s string) int ! ParseError {
-  |                          ^^^^^^^^^^^^ not supported by this version of cb
-  |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: until then, report failure with a second result, as in `func find(key string) (int, bool)`
+  FuncDecl
+    name: Ident parse
+    signature: Signature
+      parameters:
+        Param
+          names:
+            Ident s
+          type: Ident string
+      results:
+        Param
+          type: Ident int
+      error: Ident ParseError
+    body: Block

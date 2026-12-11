@@ -1,0 +1,5 @@
+package main
+
+type Writer interface {
+	Write(p []byte, flush bool) int
+}

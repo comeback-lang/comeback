@@ -1,0 +1,122 @@
+// Optionals: a value or nothing, in every kind of place.
+package main
+
+type Point struct {
+	x int
+	y int
+}
+
+type Record struct {
+	name  string
+	age   int?
+	where Point?
+	tags  []string?
+}
+
+var counter int?
+
+func half(n int) int? {
+	if n%2 != 0 {
+		return none
+	}
+	return n / 2
+}
+
+func show(label string, o int?) {
+	if v := o {
+		println(label, v)
+	} else {
+		println(label, "none")
+	}
+}
+
+func origin(flag bool) Point? {
+	if flag {
+		return Point{1, 2}
+	}
+	return none
+}
+
+func name(o string?) string {
+	return o or { "nobody" }
+}
+
+func total(list [](int?)) int {
+	sum := 0
+	for _, o := range list {
+		sum += o or { 0 }
+	}
+	return sum
+}
+
+func main() {
+	// The zero value is none, for a variable of the package and of a function.
+	var local int?
+	println(counter == none, local == none)
+	counter = 5
+	local = counter
+	println(counter != none, local != none)
+	show("counter", counter)
+	counter = none
+	show("counter", counter)
+
+	// A T goes where a T? is expected.
+	show("half of 8", half(8))
+	show("half of 7", half(7))
+	show("constant", 42)
+	show("nothing", none)
+
+	// or with a value to go on with.
+	a := half(10) or { -1 }
+	b := half(11) or { -1 }
+	println(a, b)
+
+	// Optional structs, strings and slices.
+	if p := origin(true) {
+		println(p.x, p.y)
+	}
+	println(origin(false) == none)
+	println(name("ada"), name(none))
+	var words []string? = []string{"a", "b"}
+	if w := words {
+		println(len(w), w[1])
+	}
+	words = none
+	println(words == none)
+
+	// Fields that are optional start as none.
+	r := Record{name: "r"}
+	println(r.age == none, r.where == none, r.tags == none)
+	r.age = 30
+	r.where = Point{3, 4}
+	r.tags = []string{"x"}
+	show("age", r.age)
+	if p := r.where {
+		println(p.x + p.y)
+	}
+	if t := r.tags {
+		println(t[0])
+	}
+	r.age = none
+	show("age", r.age)
+
+	// Elements that are optional.
+	list := [](int?){1, none, 3}
+	println(total(list))
+	list[1] = 10
+	list = append(list, none, 5)
+	println(len(list), total(list))
+	var grid [3](int?)
+	grid[1] = 7
+	for i, o := range grid {
+		show("grid", o)
+		_ = i
+	}
+
+	// A copy of an optional is a value of its own.
+	first := r.where
+	r.where = Point{9, 9}
+	if p := first {
+		println(p.x, p.y)
+	}
+}

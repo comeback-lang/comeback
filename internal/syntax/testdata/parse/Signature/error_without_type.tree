@@ -1,0 +1,8 @@
+File package=main
+
+error[E0101]: expected a type, found `{`
+  at Signature/error_without_type.cb:3:28
+  |
+3 | func parse(s string) int ! {
+  |                          ~ in a type, `!` is followed by the type of the error, as in `int ! error`
+  |                            ^ the type of the error goes here

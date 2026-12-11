@@ -1,0 +1,15 @@
+error[E0606]: `Label` does not implement `Shape`: it has no method `Area`
+  at fail/interface_method_not_declared.cb:14:16
+   |
+ 4 |     Area() float64
+   |     ~~~~~~~~~~~~~~ the interface asks for `Area() float64`
+  ...
+ 9 | func total(s Shape) float64 {
+   |            ~ parameter `s` of `total` is declared here
+  ...
+14 |     println(total(Label{"x"}))
+   |                   ^^^^^^^^^^ this is of type `Label`, and parameter `s` of `total` is a `Shape`
+   |
+help: declare the method on `Label`: `func (x Label) Area() float64 { ... }`
+
+cb: found 1 error; run `cb explain E0606` to read more about it

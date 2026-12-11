@@ -1,0 +1,20 @@
+File package=main
+  FuncDecl
+    name: Ident split
+    signature: Signature
+      parameters:
+        Param
+          names:
+            Ident s
+          type: Ident string
+      results:
+        Param
+          names:
+            Ident head
+          type: Ident string
+        Param
+          names:
+            Ident tail
+          type: Ident string
+      error: Ident ParseError
+    body: Block

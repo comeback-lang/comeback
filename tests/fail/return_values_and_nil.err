@@ -1,0 +1,16 @@
+error[E0413]: this `return` says "no error" with `nil`, which comeback does not have
+  at fail/return_values_and_nil.cb:6:33
+  |
+3 | func split(text string) (string, string) ! string {
+  |                          ~~~~~~~~~~~~~~~~~~~~~~~~ `split` returns 2 values, or an error: never both
+ ...
+6 |             return text[:i], text[i+1:], nil
+  |                                          ^^^ returning the values alone is success
+  |
+note: in Go a function returns its values and an error side by side, and `nil` says that there is no error; in comeback the result is one or the other, so success needs no word
+help: return the values alone
+  |
+6 |             return text[:i], text[i+1:], nil
+  |                                        -----
+
+cb: found 1 error; run `cb explain E0413` to read more about it

@@ -1,0 +1,19 @@
+package main
+
+type Circle struct {
+	r int
+}
+
+type Square struct {
+	side int
+}
+
+type Shape interface {
+	Circle | Square
+}
+
+
+func main() {
+	row := [3]Shape{Circle{1}}
+	println(len(row))
+}

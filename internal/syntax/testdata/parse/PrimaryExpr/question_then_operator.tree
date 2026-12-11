@@ -1,0 +1,14 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Bad
+
+error[E0101]: `?` does not pass an error on in comeback
+  at PrimaryExpr/question_then_operator.cb:4:15
+  |
+4 |     x := parse(s)? + 1
+  |                  ^ `?` only makes an optional type, as in `int?`
+  |
+note: a value that may be missing, or an error, is handled with `or`: `or return` passes it on to the caller, and `or { ... }` handles it here

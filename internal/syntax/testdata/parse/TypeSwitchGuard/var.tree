@@ -1,0 +1,17 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Bad
+
+error[E0101]: a `var` declaration cannot stand in the header of a statement
+  at TypeSwitchGuard/var.cb:4:9
+  |
+4 |     switch var v = x.(type) {
+  |            ^^^ a header declares its variables with `:=`
+  |
+help: use the short form
+  |
+4 |     switch v := x.(type) {
+  |              +

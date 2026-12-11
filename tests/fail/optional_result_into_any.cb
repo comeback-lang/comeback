@@ -1,0 +1,15 @@
+package main
+
+type Failed struct{}
+
+func attempt(text string) ((int ! Failed)?) {
+	if text == "" {
+		return none
+	}
+	return len(text)
+}
+
+func main() {
+	var held any = attempt("x")
+	println(held == 1)
+}

@@ -1,0 +1,14 @@
+error[E0608]: `s` never holds a `Label`: `Label` does not implement `Shape`
+  at fail/type_assertion_never_holds.cb:10:10
+   |
+ 4 |     Area() float64
+   |     ~~~~~~~~~~~~~~ the interface asks for `Area() float64`
+  ...
+10 |     l := s.(Label) or return
+   |          ~ this is a `Shape`
+   |             ^^^^^ `Label` has no method `Area`
+   |
+note: a `Shape` holds a value of a type that implements it; this type assertion can never succeed because no such value is a `Label`
+help: declare the method on `Label`: `func (x Label) Area() float64 { ... }`
+
+cb: found 1 error; run `cb explain E0608` to read more about it

@@ -1,0 +1,298 @@
+// A calculator. An expression is one of three things and nothing else, and the
+// compiler knows it: a type switch over Expr has to name every member, so adding a
+// fourth kind of expression points at every place that must learn about it. What can
+// go wrong is a closed list as well, and the switch that explains a failure is
+// checked the same way.
+package main
+
+type Literal struct {
+	value int
+}
+
+type Unary struct {
+	op      byte
+	operand int
+}
+
+type Binary struct {
+	op          byte
+	left, right int
+}
+
+// Expr holds exactly one of its members, in place: a tag and the largest of them.
+// The operands of an expression are positions in the list of all expressions of a
+// tree; a tree that owns its branches arrives with owning pointers.
+type Expr interface {
+	Literal | Unary | Binary
+}
+
+type DivideByZero struct {
+	at int
+}
+
+type BadPower struct {
+	exponent int
+}
+
+func (d DivideByZero) Error() string { return "division by zero" }
+func (b BadPower) Error() string     { return "the power " + show(b.exponent) + " is negative" }
+
+// EvalError is a union that lists a method: every member has it, and a value of the
+// union can be asked directly.
+type EvalError interface {
+	DivideByZero | BadPower
+	Error() string
+}
+
+type SyntaxError struct {
+	at     int
+	reason string
+}
+
+func (s SyntaxError) Error() string { return s.reason + " at position " + show(s.at+1) }
+
+func show(n int) string {
+	if n < 0 {
+		return "-" + show(-n)
+	}
+	if n < 10 {
+		return string(rune('0' + n))
+	}
+	return show(n/10) + string(rune('0'+n%10))
+}
+
+type Parser struct {
+	text  string
+	at    int
+	nodes []Expr
+}
+
+// add stores an expression and returns its position. A Literal, a Unary or a Binary
+// is an Expr with no conversion written.
+func (p inout Parser) add(e Expr) int {
+	p.nodes = append(p.nodes, e)
+	return len(p.nodes) - 1
+}
+
+// peek is the next character that is not a space, when there is one.
+func (p inout Parser) peek() byte? {
+	for p.at < len(p.text) && p.text[p.at] == ' ' {
+		p.at++
+	}
+	if p.at == len(p.text) {
+		return none
+	}
+	return p.text[p.at]
+}
+
+func (p inout Parser) sum() int ! SyntaxError {
+	left := p.product() or return
+	for {
+		op := p.peek() or { return left }
+		if op != '+' && op != '-' {
+			return left
+		}
+		p.at++
+		right := p.product() or return
+		left = p.add(Binary{op, left, right})
+	}
+}
+
+func (p inout Parser) product() int ! SyntaxError {
+	left := p.power() or return
+	for {
+		op := p.peek() or { return left }
+		if op != '*' && op != '/' {
+			return left
+		}
+		p.at++
+		right := p.power() or return
+		left = p.add(Binary{op, left, right})
+	}
+}
+
+func (p inout Parser) power() int ! SyntaxError {
+	base := p.atom() or return
+	if (p.peek() or { ' ' }) != '^' {
+		return base
+	}
+	p.at++
+	exponent := p.power() or return
+	return p.add(Binary{'^', base, exponent})
+}
+
+func (p inout Parser) atom() int ! SyntaxError {
+	c := p.peek() or { return SyntaxError{p.at, "the expression ends too early"} }
+	switch {
+	case c == '-':
+		p.at++
+		operand := p.atom() or return
+		return p.add(Unary{'-', operand})
+	case c == '(':
+		p.at++
+		inner := p.sum() or return
+		if (p.peek() or { ' ' }) != ')' {
+			return SyntaxError{p.at, "expected )"}
+		}
+		p.at++
+		return inner
+	case c >= '0' && c <= '9':
+		n := 0
+		start := p.at
+		for p.at < len(p.text) && p.text[p.at] >= '0' && p.text[p.at] <= '9' {
+			if p.at-start == 9 {
+				return SyntaxError{start, "the number is too long"}
+			}
+			n = n*10 + int(p.text[p.at]-'0')
+			p.at++
+		}
+		return p.add(Literal{n})
+	}
+	return SyntaxError{p.at, "unexpected " + string(rune(c))}
+}
+
+func (p inout Parser) parse() int ! SyntaxError {
+	root := p.sum() or return
+	if p.peek() != none {
+		return SyntaxError{p.at, "unexpected " + string(rune(p.text[p.at]))}
+	}
+	return root
+}
+
+func apply(op byte, l int, r int, at int) int ! EvalError {
+	switch op {
+	case '+':
+		return l + r
+	case '-':
+		return l - r
+	case '*':
+		return l * r
+	case '/':
+		if r == 0 {
+			return DivideByZero{at}
+		}
+		return l / r
+	}
+	if r < 0 {
+		return BadPower{r}
+	}
+	result := 1
+	for i := 0; i < r; i++ {
+		result *= l
+	}
+	return result
+}
+
+// eval covers every member of Expr. Leave a case out and the program does not
+// compile.
+func eval(nodes []Expr, at int) int ! EvalError {
+	switch v := nodes[at].(type) {
+	case Literal:
+		return v.value
+	case Unary:
+		operand := eval(nodes, v.operand) or return
+		return -operand
+	case Binary:
+		l := eval(nodes, v.left) or return
+		r := eval(nodes, v.right) or return
+		return apply(v.op, l, r, at)
+	}
+}
+
+// text writes an expression back with every pair of parentheses.
+func text(nodes []Expr, at int) string {
+	switch v := nodes[at].(type) {
+	case Literal:
+		return show(v.value)
+	case Unary:
+		return "-" + text(nodes, v.operand)
+	case Binary:
+		return "(" + text(nodes, v.left) + " " + string(rune(v.op)) + " " + text(nodes, v.right) + ")"
+	}
+}
+
+// A switch with a default need not name every member.
+func literals(nodes []Expr) int {
+	count := 0
+	for _, e := range nodes {
+		switch e.(type) {
+		case Literal:
+			count++
+		default:
+		}
+	}
+	return count
+}
+
+// calculate fails in two ways, and its caller sees one type: error. A SyntaxError
+// is passed on as the error it implements; an EvalError is stored as the member it
+// holds, so the caller can ask for a DivideByZero.
+func calculate(source string) int ! error {
+	p := Parser{source, 0, []Expr{}}
+	root := p.parse() or return
+	return eval(p.nodes, root) or return
+}
+
+func explain(e EvalError) string {
+	switch v := e.(type) {
+	case DivideByZero:
+		return "node " + show(v.at) + " divides by zero"
+	case BadPower:
+		return "an exponent of " + show(v.exponent)
+	}
+}
+
+func run(source string) {
+	p := Parser{source, 0, []Expr{}}
+	root := p.parse() or {
+		println(source, "=> syntax:", err.Error())
+		return
+	}
+	shown := text(p.nodes, root)
+	value := eval(p.nodes, root) or {
+		println(source, "=>", shown, "fails:", err.Error(), "/", explain(err))
+		return
+	}
+	println(source, "=>", shown, "=", value, "with", literals(p.nodes), "numbers in", len(p.nodes), "nodes")
+}
+
+func main() {
+	run("1 + 2 * 3")
+	run("(1 + 2) * 3")
+	run("2 ^ 3 ^ 2")
+	run("-(4 - 10) / 2")
+	run("100 / (5 - 5)")
+	run("7 - -3")
+	run("2 ^ (1 - 3)")
+	run("8 / 2 / 2")
+	run("12 +")
+	run("(1 + 2")
+	run("3 $ 4")
+	run("1 2")
+	run("1234567890")
+	run("")
+
+	println(calculate("6 * 7") or { -1 })
+	total := 0
+	for _, source := range []string{"1 + 1", "9 / 0", "2 *", "2 ^ 10", "0 ^ -1"} {
+		total += calculate(source) or {
+			// What failed is still known: the member of the union, the union, or neither.
+			if zero := err.(DivideByZero) {
+				println(source, "divides by zero at node", zero.at)
+			} else if failed := err.(EvalError) {
+				println(source, "cannot be computed:", failed.Error())
+			} else {
+				println(source, "is no expression:", err.Error())
+			}
+			continue
+		}
+	}
+	println(total)
+
+	// Two values of a union are equal when they hold the same member with the same
+	// value.
+	var a Expr = Literal{3}
+	var b Expr = Literal{3}
+	var c Expr = Unary{'-', 3}
+	println(a == b, a == c, c == Unary{'-', 3}, a != Literal{4})
+}

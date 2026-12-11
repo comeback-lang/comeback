@@ -1,0 +1,18 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      TypeSwitch
+        guard: TypeAssert
+          operand: Ident x
+        cases:
+          Case
+
+error[E0101]: expected a type, found number `1`
+  at TypeSwitchCase/value.cb:5:7
+  |
+5 |     case 1:
+  |          ^ a case of a type switch names the types it matches
+  |
+help: this switch is on the type of a value, so its cases are types such as `int` or `Circle`, not values

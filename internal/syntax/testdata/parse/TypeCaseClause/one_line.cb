@@ -1,0 +1,8 @@
+package main
+
+func main() {
+	switch x.(type) {
+	case int: println(1)
+	case string: println(2)
+	}
+}

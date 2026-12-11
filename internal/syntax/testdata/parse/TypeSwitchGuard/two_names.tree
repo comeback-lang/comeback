@@ -1,0 +1,15 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Bad
+
+error[E0101]: a type switch declares one variable
+  at TypeSwitchGuard/two_names.cb:4:9
+  |
+4 |     switch v, w := x.(type) {
+  |            ^^^^ one name goes here
+  |
+note: in each case the variable is the value, with the type that the case names; there is no second value to receive
+help: write `switch v := x.(type) { ... }`

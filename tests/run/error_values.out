@@ -1,0 +1,21 @@
+1
+failed: n9 not found
+-1
+n2
+invalid: empty
+invalid: no digit
+n7 not found
+found at 2
+not found: zz not found / missing zz / invalid: wrapped zz not found
+status: code 404
+status: some code a code
+7 seven
+no pair: some code
+true false true code 404
+a not found / missing a
+code 404 / a code
+invalid: late / bad line
+invalid: wrapped code 404 / bad input
+a
+an error in an any: code 404
+12 empty

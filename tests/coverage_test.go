@@ -1,0 +1,372 @@
+package tests
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// A use is a run case that exercises a rule, with a piece of its source that shows
+// the rule at work. The piece is looked for in the file, so a case that is rewritten
+// and loses the form is found.
+type use struct {
+	file string
+	text string
+}
+
+// A rule is one row of a table, or one rule, of the specification, with the cases
+// that exercise it: programs that run, and programs the compiler must reject. A rule
+// that a program cannot break says why in onlyRuns; a rule that only forbids says so
+// in onlyFails.
+type rule struct {
+	section   string
+	rule      string
+	runs      []use
+	fails     []string
+	onlyRuns  string
+	onlyFails string
+}
+
+const (
+	absence    = "Nullability and error handling"
+	sums       = "Sum types"
+	interfaces = "Interfaces"
+	limits     = "Limits of this version"
+)
+
+// rules is the exit test of milestone 4 made mechanical: every row of the tables in
+// Nullability and error handling, every paragraph ruled under it, and every rule of
+// Sum types. Interfaces and the limits of this version follow, so that each must-fail
+// case of the milestone belongs to a rule.
+var rules = []rule{
+	// ---- The table of forms.
+	{
+		section: absence, rule: "`T?`: a T or nothing; must be unwrapped before use",
+		runs:  []use{{"optional_basics", "int?"}, {"inventory", "price int?"}, {"optional_named_methods", "type MaybeInt int?"}},
+		fails: []string{"optional_in_arithmetic", "optional_field_read", "optional_as_argument", "optional_as_condition", "optional_as_index", "optional_in_range", "optional_changed_in_place", "interface_optional_into", "prefix_operator_before_or"},
+	},
+	{
+		section: absence, rule: "`T ! E`: a T or an error of type E; errors are ordinary values",
+		runs:  []use{{"result_basics", ") int ! "}, {"error_values", "int ! error"}, {"config", "int ! NotANumber"}},
+		fails: []string{"result_as_value", "result_as_value_in_failing_function", "result_compared", "prefix_operator_before_or_return", "optional_compared_with_result", "result_into_any", "optional_result_into_any"},
+	},
+	{
+		section: absence, rule: "`! E`: success with no value, or an error",
+		runs:  []use{{"result_basics", "func check(n int) ! Code"}, {"error_values", "func status(code int) ! error"}, {"main_returns_error", "func run(step string, good bool) ! error"}},
+		fails: []string{"return_value_without_value_result"},
+	},
+	{
+		section: absence, rule: "`(A, B) ! E`: several values, or an error",
+		runs:  []use{{"result_several", ") ! "}, {"config", "(string, string) ! SyntaxError"}, {"error_values", "(int, string) ! error"}},
+		fails: []string{"result_of_two_values_not_handled", "or_block_for_two_values"},
+	},
+	{
+		section: absence, rule: "`x := f() or return`: propagate the error or the absence",
+		runs:  []use{{"or_forms", "v := find(k) or return"}, {"config", "settings := parse(text) or return"}},
+		fails: []string{"or_return_outside_function", "or_on_plain_value"},
+	},
+	{
+		section: absence, rule: "`x := f() or { ... }`: handle it inline, leaving or ending in the fallback value",
+		runs:  []use{{"or_forms", "find(b) or { -1 }"}, {"inventory", "or { return false }"}},
+		fails: []string{"or_block_without_value", "or_block_value_of_wrong_type"},
+	},
+	{
+		section: absence, rule: "`if v := opt { ... } else { ... }`: test for presence without a fallback",
+		runs:  []use{{"map_lookup", "if a := ages[\"ada\"] {"}, {"error_values", "if v := find(names, \"zz\") {"}, {"presence_and_binding", "if on := setting(name) {"}},
+		fails: []string{"presence_test_on_plain_value", "presence_test_on_number", "presence_test_without_value", "presence_test_name_unused", "presence_test_blank_name"},
+	},
+	{
+		section: absence, rule: "`none`: the absent value, wherever a T? is expected",
+		runs:  []use{{"optional_basics", "return none"}, {"inventory", "s.add(\"nut\", 100, none)"}},
+		fails: []string{"none_in_plain_variable", "return_none_from_plain_function", "switch_none_on_plain_value"},
+	},
+
+	// ---- The paragraphs ruled under the table.
+	{
+		section: absence, rule: "The error name: `err` by default, another name with `or e { ... }`, nothing bound on a T?",
+		runs:  []use{{"result_alias", "err := \"nothing to parse\""}, {"error_values", "status(500) or e {"}, {"error_values", "println(\"failed:\", err.Error())"}, {"config", "n := number(text) or e {"}},
+		fails: []string{"or_name_on_optional", "err_without_a_result"},
+	},
+	{
+		section: absence, rule: "Writing absence: none has no type of its own, a T is assignable to T?, a bare return in a T? function is an error",
+		runs:  []use{{"optional_basics", "return none"}, {"inventory", "item.price = p"}, {"inventory", "lowest = price"}},
+		fails: []string{"none_without_type", "interface_none_into_any", "none_converted_to_any", "return_nothing_from_optional_function"},
+	},
+	{
+		section: absence, rule: "Comparing optionals: with none always, with each other when T is comparable; such a T? is a map key",
+		runs:  []use{{"interface_optional_equality", "println(o == a, a == o, missing == a, a == missing)"}, {"optional_equality", "println(a == b, a == c, a == n, n == n)"}, {"optional_equality", "seen[none] = \"nothing\""}, {"optional_basics", "println(counter == none, local == none)"}, {"inventory", "s.value(\"gear\") == s.value(\"spring\")"}, {"inventory", "map[int?]int{}"}},
+		fails: []string{"none_compared_with_plain_value", "result_compared_with_none", "optional_slice_not_comparable"},
+	},
+	{
+		section: absence, rule: "Optionals of optionals: T?? tells a missing key from a key stored with none; the inner none is V?(none)",
+		runs:     []use{{"optional_nested", "int?(none)"}, {"optional_nested", "m[\"missing\"] or { 100 } or { 200 }"}, {"inventory", "func (s Store) rule(name string) int??"}},
+		onlyRuns: "a T?? is a T? whose T is an optional: every mistake with one is a mistake with a T?, and has its case there",
+	},
+	{
+		section: absence, rule: "How the types are written: `?` applies to the whole type on its left, `!` binds loosest and does not chain",
+		runs:  []use{{"result_widening", "[](int ! LoadError)"}, {"result_widening", "int? ! NotFound"}, {"optional_nested", "map[string](int?)"}},
+		fails: []string{"result_type_chained", "optional_literal_type", "question_mark_passes_error", "optional_result_list"},
+	},
+	{
+		section: absence, rule: "Where `or` attaches: to the unary expression on its left, tighter than every binary operator; a handler is `return` or a block",
+		runs:  []use{{"presence_and_binding", "base + parse(\"\") or { 1 }"}, {"or_forms", "total += find(k) or { continue }"}},
+		fails: []string{"or_without_braces", "prefix_operator_before_or", "prefix_operator_before_or_return"},
+	},
+	{
+		section: absence, rule: "How an `or` block ends: it leaves, or ends in the fallback value, or simply ends where no value is wanted; on (A, B) ! E it must leave",
+		runs:  []use{{"or_forms", "or { continue outer }"}, {"or_forms", "println(\"nothing there\")"}, {"panic_in_or_block", "panic("}, {"error_values", "a, b := pair(true) or { return }"}},
+		fails: []string{"or_block_without_value", "or_block_empty", "or_block_for_two_values", "or_block_value_of_wrong_type"},
+	},
+	{
+		section: absence, rule: "Testing without a fallback: the name is in scope in the first block only, `err` in the else block of a result, a present false enters the first block",
+		runs:  []use{{"presence_and_binding", "println(name, \"is set to\", on)"}, {"presence_and_binding", "println(\"in the else block:\", v)"}, {"presence_and_binding", "println(\"failed:\", err)"}},
+		fails: []string{"presence_test_name_in_else", "presence_test_without_value"},
+	},
+	{
+		section: absence, rule: "The error type: E may be any type; an interface value holds a value of pointer size or less inline and boxes a larger one",
+		runs:     []use{{"result_basics", "! string"}, {"config", "int ! NotANumber"}, {"interface_sizes", "type Sized interface {"}, {"error_values", "type Code int"}},
+		onlyRuns: "how a value is stored is not visible to a program; the unit tests of the emitter plant each mistake in the layout",
+	},
+	{
+		section: absence, rule: "Errors from main: `func main() ! error` only; the error goes to standard error and the status is 1",
+		runs:  []use{{"main_returns_error", "func main() ! error"}, {"main_returns_success", "func main() ! error"}, {"config", "first := load(good) or return"}},
+		fails: []string{"main_with_error", "main_with_own_error_type", "init_with_error", "init_with_error_interface", "or_return_in_main"},
+	},
+
+	// ---- The table "Rules for or return".
+	{
+		section: absence, rule: "or return, `T ! E` in a function that returns `U ! E2` with E assignable to E2: propagates the error",
+		runs:  []use{{"result_basics", "or return"}, {"error_values", "n := parse(text, 1) or return"}, {"result_widening", "text := get(key) or return"}, {"calc", "return eval(p.nodes, root) or return"}},
+		fails: []string{"or_return_error_type", "or_return_not_an_error", "or_return_in_named_result_function"},
+	},
+	{
+		section: absence, rule: "or return, `T ! E` in a function that returns `U?` or nothing: compile error, the error would be discarded",
+		fails:     []string{"or_return_discards_error", "or_return_in_main"},
+		onlyFails: "the row forbids",
+	},
+	{
+		section: absence, rule: "or return, `T?` in a function that returns `U?`: propagates absence",
+		runs:     []use{{"or_forms", "return 2 * (find(k) or return)"}, {"inventory", "price := item.price or return"}},
+		onlyRuns: "the row allows; the neighbouring rows hold the mistakes",
+	},
+	{
+		section: absence, rule: "or return, `T?` in a function that returns nothing: returns",
+		runs:  []use{{"or_forms", "func report(k string) {\n\tv := find(k) or return"}},
+		fails: []string{"or_return_absence_from_value_function"},
+	},
+	{
+		section: absence, rule: "or return, `T?` in a function that returns `U ! E`: compile error, say which error",
+		fails:     []string{"or_return_absence_from_failing_function"},
+		onlyFails: "the row forbids",
+	},
+
+	// ---- Other rules.
+	{
+		section: absence, rule: "Adding context while propagating uses the block form",
+		runs:     []use{{"config", "return BadValue{key, text, \"is not a number at position \" + digits(err.at+1)}"}},
+		onlyRuns: "the block form is the `or` block, whose mistakes have their cases above",
+	},
+	{
+		section: absence, rule: "`return expr` is a value if assignable to T and an error if assignable to E, wherever a T ! E is expected; the two types must be distinguishable",
+		runs:  []use{{"result_basics", "return"}, {"result_widening", "Attempt{"}, {"config", "return SyntaxError{number, \"expected name = value\"}"}, {"result_alias", "return 1.5"}, {"result_alias", "type Parsed = int ! Bad"}},
+		fails: []string{"result_any_or_error", "result_value_and_error_alike", "result_value_fits_error", "result_of_result_alike", "result_fits_both_interfaces", "return_neither_value_nor_error"},
+	},
+	{
+		section: absence, rule: "In a function that returns `! E`, a bare return is success",
+		runs:  []use{{"result_basics", "\treturn\n}"}, {"result_alias", "if s == \"skip\" {\n\t\treturn\n\t}"}},
+		fails: []string{"return_nothing_from_failing_function", "return_nil_for_success"},
+	},
+	{
+		section: absence, rule: "Ignoring a `T ! E` or `! E` result is a compile error; the discard is written `_ = f()`",
+		runs:  []use{{"result_basics", "_ = check(-5)"}},
+		fails: []string{"ignored_error", "ignored_error_in_failing_function", "ignored_error_among_values", "ignored_error_in_optional", "ignored_error_after_or"},
+	},
+	{
+		section: absence, rule: "A function cannot return a value and an error together",
+		fails:     []string{"return_value_and_error_together", "return_nil_and_error_together", "return_value_and_nil", "return_values_and_nil"},
+		onlyFails: "the rule forbids",
+	},
+	{
+		section: absence, rule: "Go's comma ok forms yield T?: map lookup and type assertion",
+		runs:  []use{{"map_lookup", "delete(ages, \"zero\") or { -1 }"}, {"interface_assertions", ".(Word)"}, {"inventory", "item := s.items[name] or return"}},
+		fails: []string{"map_comma_ok", "type_assertion_comma_ok", "map_entry_read"},
+	},
+
+	// ---- Sum types.
+	{
+		section: sums, rule: "An interface that lists types with `|` is a value type that holds exactly one of them",
+		runs:  []use{{"union_basics", " | "}, {"calc", "Literal | Unary | Binary"}},
+		fails: []string{"wrong_type_into_union", "ambiguous_union_member", "type_assertion_not_a_member", "type_switch_case_not_a_member", "union_field_read"},
+	},
+	{
+		section: sums, rule: "A type switch over a closed union must cover every member or carry a default",
+		runs:  []use{{"calc", "switch v := nodes[at].(type) {"}, {"calc", "default:"}, {"union_basics", ".(type)"}},
+		fails: []string{"type_switch_not_exhaustive", "type_switch_not_exhaustive_returns", "type_switch_interface_case_not_exhaustive", "type_switch_duplicate_type", "type_switch_fallthrough", "type_switch_variable_unused"},
+	},
+	{
+		section: sums, rule: "The value is stored inline as a tag plus the largest member; a union is a copy type if every member is",
+		runs:     []use{{"alternatives_layout", "interface"}, {"calc", "for _, e := range nodes {"}},
+		onlyRuns: "how a value is stored is not visible to a program; TestSizesAgreeWithLLVM and TestRoomIsLargeEnough check the layout, TestSecondCheckStopsAWrongAlternative plants the mistake",
+	},
+	{
+		section: sums, rule: "A union interface may also list methods; every member must implement them",
+		runs:  []use{{"union_methods", "Eval() int"}, {"calc", "DivideByZero | BadPower\n\tError() string"}},
+		fails: []string{"union_member_without_method", "union_method_not_listed", "method_on_union"},
+	},
+	{
+		section: sums, rule: "The members are types that are not interfaces, each listed once; a `~T` term has no meaning in a value type",
+		runs:  []use{{"union_basics", " | "}, {"union_many_members", "[255]int8 | [256]int8"}},
+		fails: []string{"union_member_twice", "union_of_a_union", "union_in_two_lists", "union_embedded_twice", "union_tilde_term", "union_contains_itself", "union_too_many_members"},
+	},
+	{
+		section: sums, rule: "A union stored in another interface is stored as its member; an optional stored in any stays an optional",
+		runs:  []use{{"calc", "if zero := err.(DivideByZero) {"}, {"calc", "} else if failed := err.(EvalError) {"}, {"shapes_iface", "case int?:"}, {"interface_assertions", "any"}, {"interface_optional_equality", "println(held == a, a == held)"}},
+		fails: []string{"type_assertion_interface_to_union", "type_assertion_union_to_interface"},
+	},
+	{
+		section: sums, rule: "`==` on interface values is Go's; comparing two values of a type that cannot be compared panics, and so does using one as a map key",
+		runs:  []use{{"interface_equality", "=="}, {"interface_map_keys", "map["}, {"panic_compare_uncomparable", "=="}, {"panic_map_key_uncomparable", "map["}, {"panic_switch_uncomparable", "switch"}, {"shapes_iface", "println(p == shapes[3])"}},
+		fails: []string{"interface_compared_with_slice", "union_not_comparable"},
+	},
+	{
+		section: sums, rule: "`x.(T)` yields `T?` for a concrete T and for an interface T alike",
+		runs:  []use{{"interface_assertions", ".("}, {"shapes_iface", "scaler := s.(Scaler) or return"}, {"shapes_iface", "first := shapes[0].(Square) or { Square{0} }"}},
+		fails: []string{"type_assertion_on_plain_value", "type_assertion_never_holds", "type_assertion_interfaces_disagree", "type_switch_on_plain_value", "type_switch_case_never_holds", "type_guard_outside_switch", "conversion_from_interface"},
+	},
+	{
+		section: sums, rule: "`T?` behaves as the union of T and nothing, and `T ! E` as the union of T and E, with their own syntax",
+		runs:     []use{{"alternatives_layout", "?"}, {"optional_equality", "=="}, {"union_equality", "=="}},
+		onlyRuns: "the rule describes one shape for three kinds of value; tests/mir shows it, and the mistakes of each kind have their cases above",
+	},
+
+	// ---- Interfaces, which arrive with this milestone.
+	{
+		section: interfaces, rule: "A type implements an interface by having its methods, promoted ones included; only methods with a default receiver count",
+		runs:  []use{{"interface_values", "interface {"}, {"interface_embedding", "interface {"}, {"shapes_iface", "func (t Tagged) Name() string"}, {"interface_methods", "interface {"}},
+		fails: []string{"interface_method_missing", "interface_method_signature", "interface_method_is_field", "interface_method_not_declared", "interface_asks_for_less", "interface_constant_does_not_implement", "interface_result_does_not_implement", "interface_method_inout_receiver", "interface_unknown_method", "interface_any_method", "interface_method_through_two_paths"},
+	},
+	{
+		section: interfaces, rule: "An interface lists each method once, may embed other interfaces, and has no methods of its own declared on it",
+		runs:  []use{{"interface_embedding", "interface {"}, {"shapes_iface", "type Scaler interface {\n\tShape"}, {"interface_overlap", "Wide\n\tNarrow\n\tA() int"}},
+		fails: []string{"interface_method_twice", "interface_method_two_signatures", "interface_method_blank", "interface_embeds_itself", "interface_embeds_through_another", "interface_embedded_disagree", "method_on_interface", "interface_method_arguments", "error_method_arguments"},
+	},
+	{
+		section: interfaces, rule: "A type switch over an interface tries its cases in order and needs no default; a function that ends in one still returns after it",
+		runs:  []use{{"interface_type_switch", ".(type)"}, {"shapes_iface", "case Scaler:"}, {"config", "switch v := e.(type) {"}},
+		fails: []string{"type_switch_on_interface_returns"},
+	},
+	{
+		section: interfaces, rule: "`print`, `println` and `panic` take no optional, result, interface value or union",
+		runs:      nil,
+		fails:     []string{"optional_println", "println_of_any", "println_of_error", "println_of_union", "println_of_value_with_text", "panic_with_error"},
+		onlyFails: "the rule forbids",
+	},
+	{
+		section: interfaces, rule: "The order of initialization follows calls through interfaces",
+		runs:  []use{{"interface_init_order", "var "}},
+		fails: []string{"initialization_cycle_through_interface"},
+	},
+
+	// ---- What waits for ownership, each with a message that says so.
+	{
+		section: limits, rule: "A variable, a field, an element or a named result of a type with no zero value is given a value where it is declared",
+		runs:  []use{{"interface_values", "var "}, {"union_basics", "var "}},
+		fails: []string{"variable_without_zero_value", "interface_variable_without_value", "package_variable_without_zero_value", "named_result_without_zero_value", "struct_without_zero_value", "struct_literal_without_union_field", "array_literal_without_all_elements", "make_without_zero_value", "clear_without_zero_value"},
+	},
+	{
+		section: limits, rule: "Interface values are move types: no copy by a loop, and `m[k]` reads copy types only",
+		runs:  []use{{"interface_in_values", "for "}, {"shapes_iface", "for i := 0; i < len(shapes); i++ {"}},
+		fails: []string{"range_copies_interface_values", "map_entry_read_move_type", "map_entry_part_written"},
+	},
+	{
+		section: limits, rule: "Not in this milestone: a struct that embeds an interface, a type that holds itself through an optional",
+		fails:     []string{"struct_embeds_interface", "optional_contains_itself"},
+		onlyFails: "the forms are rejected until a later milestone",
+	},
+}
+
+// TestEveryRuleOfMilestone4HasItsCases is the exit test of milestone 4: every form in
+// Nullability and error handling and in Sum types has a program that runs and, where a
+// mistake is possible, a program that must fail. It checks that each case exists, that
+// each run case still holds the form it is named for, and, the other way round, that
+// every must-fail case of the two new families of codes belongs to a rule.
+func TestEveryRuleOfMilestone4HasItsCases(t *testing.T) {
+	named := map[string]bool{}
+	sources := map[string]string{}
+	read := func(path string) (string, bool) {
+		if text, ok := sources[path]; ok {
+			return text, true
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return "", false
+		}
+		sources[path] = string(data)
+		return string(data), true
+	}
+	counts := map[string]int{}
+	for _, r := range rules {
+		counts[r.section]++
+		switch {
+		case len(r.runs) == 0 && r.onlyFails == "":
+			t.Errorf("%s: %s: no run case, and no reason why none is possible", r.section, r.rule)
+		case len(r.fails) == 0 && r.onlyRuns == "":
+			t.Errorf("%s: %s: no must-fail case, and no reason why none is possible", r.section, r.rule)
+		case len(r.runs) != 0 && r.onlyFails != "", len(r.fails) != 0 && r.onlyRuns != "":
+			t.Errorf("%s: %s: a reason for a missing case beside the case", r.section, r.rule)
+		}
+		for _, u := range r.runs {
+			text, ok := read(filepath.Join("run", u.file+".cb"))
+			if !ok {
+				t.Errorf("%s: %s: no run case %s", r.section, r.rule, u.file)
+				continue
+			}
+			if _, ok := read(filepath.Join("run", u.file+".out")); !ok {
+				t.Errorf("%s: %s: the run case %s has no expected output", r.section, r.rule, u.file)
+			}
+			if !strings.Contains(text, u.text) {
+				t.Errorf("%s: %s: the run case %s no longer holds %q", r.section, r.rule, u.file, u.text)
+			}
+		}
+		for _, name := range r.fails {
+			named[name] = true
+			if _, ok := read(filepath.Join("fail", name+".cb")); !ok {
+				t.Errorf("%s: %s: no must-fail case %s", r.section, r.rule, name)
+				continue
+			}
+			expected, ok := read(filepath.Join("fail", name+".err"))
+			if !ok || !errorHeader.MatchString(expected) {
+				t.Errorf("%s: %s: the must-fail case %s has no expected diagnostic", r.section, r.rule, name)
+			}
+		}
+	}
+	// The two sections of the exit test, by the count of their rows and rules in the
+	// specification: 8 forms, 10 paragraphs, 5 rows for `or return`, 6 other rules
+	// (the one on Go's Read is about a library that does not exist yet, and the rule
+	// on returning both takes its place in the count); 9 rules of Sum types.
+	if counts[absence] != 29 {
+		t.Errorf("%s: %d rules, want 29", absence, counts[absence])
+	}
+	if counts[sums] != 9 {
+		t.Errorf("%s: %d rules, want 9", sums, counts[sums])
+	}
+
+	// Every must-fail case whose first diagnostic is of the families E05xx (absence and
+	// errors) or E06xx (interfaces and unions) is named by a rule.
+	paths, err := filepath.Glob("fail/*.err")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range paths {
+		expected, _ := read(path)
+		m := errorHeader.FindStringSubmatch(expected)
+		if m == nil || m[1] < "E0500" || m[1] >= "E0700" {
+			continue
+		}
+		name := strings.TrimSuffix(filepath.Base(path), ".err")
+		if !named[name] {
+			t.Errorf("the must-fail case %s (%s) belongs to no rule of the coverage table", name, m[1])
+		}
+	}
+}

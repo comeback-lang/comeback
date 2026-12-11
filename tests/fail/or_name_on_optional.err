@@ -1,0 +1,13 @@
+error[E0512]: an `or` block on an optional has nothing to name
+  at fail/or_name_on_optional.cb:11:24
+   |
+11 |     age := find("Ada") or e { 0 }
+   |                           ^ `find("Ada")` is an `int`, or nothing: there is no error
+   |
+note: `or e { ... }` names the error of a result, written `T ! E`; an optional that is absent carries no information
+help: remove the name
+   |
+11 |     age := find("Ada") or e { 0 }
+   |                           -
+
+cb: found 1 error; run `cb explain E0512` to read more about it

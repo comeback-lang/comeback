@@ -1,0 +1,21 @@
+package main
+
+type Shape interface {
+	Area() float64
+}
+
+type Circle struct{ r float64 }
+
+func (c Circle) Area() float64 { return 3 * c.r * c.r }
+
+func find(r float64) Circle? {
+	if r > 0 {
+		return Circle{r}
+	}
+	return none
+}
+
+func main() {
+	var s Shape = find(1)
+	println(s.Area())
+}

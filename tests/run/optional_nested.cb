@@ -1,0 +1,58 @@
+// An optional of an optional: "no entry" and "an entry that holds nothing" differ.
+package main
+
+func describe(o int??) string {
+	if inner := o {
+		if v := inner {
+			if v == 0 {
+				return "zero"
+			}
+			return "a number"
+		}
+		return "an entry without a value"
+	}
+	return "no entry"
+}
+
+func layers(o int??) int {
+	inner := o or { return 0 }
+	_ = inner or { return 1 }
+	return 2
+}
+
+func lookup(m map[string](int?), k string) int?? {
+	return m[k]
+}
+
+func main() {
+	var o int??
+	println(describe(o), layers(o))
+	o = int?(none)
+	println(describe(o), layers(o))
+	o = 0
+	println(describe(o), layers(o))
+	o = 12
+	println(describe(o), layers(o))
+	o = none
+	println(describe(o), layers(o))
+
+	// Comparing with none looks at the outer layer only.
+	var some int?? = int?(none)
+	println(some == none, some != none)
+
+	// Equality goes through every layer.
+	var a int?? = 3
+	var b int?? = 3
+	var c int?? = int?(none)
+	var d int??
+	println(a == b, a == c, c == d, c == c, d == d)
+
+	m := map[string](int?){"set": 5, "empty": none}
+	println(describe(lookup(m, "set")))
+	println(describe(lookup(m, "empty")))
+	println(describe(lookup(m, "missing")))
+	v := m["set"] or { 100 } or { 200 }
+	w := m["empty"] or { 100 } or { 200 }
+	x := m["missing"] or { 100 } or { 200 }
+	println(v, w, x)
+}

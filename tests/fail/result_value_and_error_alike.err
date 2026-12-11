@@ -1,0 +1,10 @@
+error[E0509]: the value and the error of `int ! int` cannot be told apart
+  at fail/result_value_and_error_alike.cb:3:22
+  |
+3 | func parse(s string) int ! int {
+  |                      ^^^^^^^^^ the value and the error have the same type
+  |
+note: where a `T ! E` is expected, a `T` is the value and an `E` is the error, with no keyword to say which; so neither type may be assignable to the other
+help: give the error a type of its own, as in `type Failure struct { ... }`
+
+cb: found 1 error; run `cb explain E0509` to read more about it

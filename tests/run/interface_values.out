@@ -1,0 +1,15 @@
+square 9
+rect tall 10
+dot 0
+total 35
+square 16
+rect wide 4
+square 4
+rect tall 10
+dot 0
+rect tall 10
+plan square 4 rect tall
+16
+rect one 1 100
+6 rect changed dot
+true

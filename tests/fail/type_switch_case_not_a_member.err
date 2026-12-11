@@ -1,0 +1,12 @@
+error[E0601]: `Triangle` is not a member of `Shape`
+  at fail/type_switch_case_not_a_member.cb:26:7
+   |
+21 |     switch s.(type) {
+   |            ~ this is a `Shape`
+  ...
+26 |     case Triangle:
+   |          ^^^^^^^^ this case can never be chosen
+   |
+note: a `Shape` holds exactly one of: `Circle`, `Square`
+
+cb: found 1 error; run `cb explain E0601` to read more about it

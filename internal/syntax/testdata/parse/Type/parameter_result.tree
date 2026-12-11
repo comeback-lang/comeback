@@ -1,0 +1,14 @@
+File package=main
+
+error[E0101]: a parameter list cannot mix parameters that have names with parameters that have none
+  at Type/parameter_result.cb:3:31
+  |
+3 | func keep(r int ! ParseError, e ! ParseError) {
+  |           ~ this parameter has a name
+  |                               ^^^^^^^^^^^^^^ this is one type: a value of type `e`, or an error
+  |
+help: a name followed by `!` is read as the value type of a result type
+help: for a parameter named `e` that holds only an error, put its type in parentheses
+  |
+3 | func keep(r int ! ParseError, e (! ParseError)) {
+  |                                 +            +

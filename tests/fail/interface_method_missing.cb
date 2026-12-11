@@ -1,0 +1,16 @@
+package main
+
+type Shape interface {
+	Area() float64
+}
+
+type Square struct{ side float64 }
+
+func (s Square) area() float64 {
+	return s.side * s.side
+}
+
+func main() {
+	var s Shape = Square{2}
+	println(s.Area())
+}

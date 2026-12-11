@@ -1,0 +1,11 @@
+error[E0511]: variable `s` needs a value: `Shape` has no zero value
+  at fail/variable_without_zero_value.cb:17:6
+   |
+17 |     var s Shape
+   |         ^ declared without a value
+   |
+note: a union holds exactly one of its members, and none of them can be chosen for the program
+note: this version of cb asks for the value in the declaration; a later version follows a variable to its first assignment
+help: give it a value in the declaration: `var s Shape = ...`
+
+cb: found 1 error; run `cb explain E0511` to read more about it

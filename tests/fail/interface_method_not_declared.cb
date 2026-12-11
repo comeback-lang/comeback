@@ -1,0 +1,15 @@
+package main
+
+type Shape interface {
+	Area() float64
+}
+
+type Label struct{ text string }
+
+func total(s Shape) float64 {
+	return s.Area()
+}
+
+func main() {
+	println(total(Label{"x"}))
+}

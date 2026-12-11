@@ -1,0 +1,7 @@
+error[E0402]: `"unknown"` is a string, but the value of this `or` expression is `int`
+  at fail/or_block_value_of_wrong_type.cb:11:26
+   |
+11 |     age := find("Ada") or { "unknown" }
+   |                             ^^^^^^^^^ expected `int`, found a string
+
+cb: found 1 error; run `cb explain E0402` to read more about it

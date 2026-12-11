@@ -1,0 +1,13 @@
+package main
+
+func words(text string) ([]string, int) ! string {
+	if text == "" {
+		return nil, 0, "no text"
+	}
+	return []string{text}, 1
+}
+
+func main() {
+	list, n := words("one") or { return }
+	println(len(list), n)
+}

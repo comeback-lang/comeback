@@ -1,0 +1,18 @@
+package main
+
+type Missing struct {
+	name string
+}
+
+
+func split(s string) (string, string) ! Missing {
+	if s == "" {
+		return Missing{s}
+	}
+	return s, s
+}
+
+func main() {
+	a, b := split("x") or { "" }
+	println(a, b)
+}

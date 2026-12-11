@@ -1,0 +1,17 @@
+package main
+
+type Reader interface {
+	Read() string
+}
+
+type Counter interface {
+	Read() int
+}
+
+type Both interface {
+	Reader
+	Counter
+}
+
+func main() {
+}

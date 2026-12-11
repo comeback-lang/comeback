@@ -1,0 +1,117 @@
+package main
+
+// Interface values inside other values: optionals, results, structs, arrays, slices,
+// maps and unions.
+
+type Shape interface {
+	Area() int
+}
+
+type Square struct{ side int }
+type Rect struct{ w, h int }
+
+func (s Square) Area() int { return s.side * s.side }
+func (r Rect) Area() int   { return r.w * r.h }
+
+type Slot struct {
+	name  string
+	shape Shape?
+	extra any?
+}
+
+type Either interface {
+	Slot | int
+}
+
+func first(shapes []Shape) Shape? {
+	if len(shapes) == 0 {
+		return none
+	}
+	return shapes[0]
+}
+
+func build(kind string, n int) Shape ! string {
+	switch kind {
+	case "square":
+		return Square{n}
+	case "rect":
+		return Rect{n, 2}
+	}
+	return "no shape is called " + kind
+}
+
+func area(o Shape?) int {
+	s := o or { return -1 }
+	return s.Area()
+}
+
+func main() {
+	var o Shape? = Square{3}
+	println(area(o), area(none), area(first([]Shape{})), area(first([]Shape{Rect{2, 3}})))
+	o = none
+	println(o == none, area(o))
+	o = Rect{1, 1}
+	if s := o {
+		println("holds", s.Area())
+	}
+
+	// An optional any: none, or a value of any type, which may itself be an optional.
+	var a any? = 5
+	var b any? = none
+	var inner int? = 7
+	var c any = inner
+	println(a != none, b == none, c.(int) == none, c.(int?) != none)
+	if v := c.(int?) {
+		println("an optional in an any:", v or { 0 })
+	}
+
+	s := build("square", 4) or { Square{0} }
+	println(s.Area())
+	if r := build("rect", 5) {
+		println(r.Area())
+	}
+	if r := build("circle", 5) {
+		println(r.Area())
+	} else {
+		println(err)
+	}
+
+	slots := []Slot{{"empty", none, none}, {"full", Square{2}, "note"}, {"half", Rect{2, 2}, none}}
+	for i := 0; i < len(slots); i++ {
+		note := "no note"
+		if e := slots[i].extra {
+			note = e.(string) or { "?" }
+		}
+		println(slots[i].name, area(slots[i].shape), note)
+	}
+	slots[0].shape = slots[1].shape
+	slots[1].shape = none
+	println(area(slots[0].shape), area(slots[1].shape))
+
+	var e Either = slots[2]
+	switch v := e.(type) {
+	case Slot:
+		println("a slot with", area(v.shape))
+	case int:
+		println("an int", v)
+	}
+
+	grid := [2][2]Shape{{Square{1}, Square{2}}, {Rect{1, 3}, Rect{2, 2}}}
+	total := 0
+	for i := 0; i < 2; i++ {
+		for j := 0; j < 2; j++ {
+			total += grid[i][j].Area()
+		}
+	}
+	println(total)
+
+	byName := map[string]Shape{"s": Square{6}}
+	byName["r"] = Rect{6, 7}
+	byName["s"] = Square{7}
+	println(len(byName), (delete(byName, "s") or { Square{0} }).Area(), (delete(byName, "r") or { Square{0} }).Area(), len(byName))
+	for name := range map[string]Shape{"only": Rect{3, 3}} {
+		println(name)
+	}
+	rows := [][]Shape{{}, {Square{1}}, {Square{1}, Square{2}}}
+	println(len(rows[0]), rows[2][1].Area())
+}

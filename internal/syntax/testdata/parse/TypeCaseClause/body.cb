@@ -1,0 +1,9 @@
+package main
+
+func main() {
+	switch v := x.(type) {
+	case int:
+		n := v + 1
+		println(n)
+	}
+}

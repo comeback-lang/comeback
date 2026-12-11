@@ -1,0 +1,142 @@
+package main
+
+// `error` is an interface like any other: a value of any type with a method
+// `Error() string`. A function that can fail says so with `! error`.
+
+type NotFound struct {
+	name string
+}
+
+func (n NotFound) Error() string { return n.name + " not found" }
+
+type Invalid struct {
+	line   int
+	reason string
+}
+
+func (i Invalid) Error() string { return "invalid: " + i.reason }
+
+// A type that is no struct can be an error too.
+type Code int
+
+func (c Code) Error() string {
+	if c == 404 {
+		return "code 404"
+	}
+	return "some code"
+}
+
+func find(names []string, name string) int ! error {
+	for i := 0; i < len(names); i++ {
+		if names[i] == name {
+			return i
+		}
+	}
+	return NotFound{name}
+}
+
+// A function with an error type of its own.
+func parse(text string, line int) int ! Invalid {
+	if text == "" {
+		return Invalid{line, "empty"}
+	}
+	if text[0] < '0' || text[0] > '9' {
+		return Invalid{line, "no digit"}
+	}
+	return int(text[0] - '0')
+}
+
+// `or return` passes an Invalid on as an error, and an error as an error.
+func lookup(names []string, text string) string ! error {
+	n := parse(text, 1) or return
+	at := find(names, "n"+text) or return
+	return names[(at+n)%len(names)]
+}
+
+// An error is made from another one.
+func wrap(e error) error {
+	return Invalid{0, "wrapped " + e.Error()}
+}
+
+func status(code int) ! error {
+	if code != 200 {
+		return Code(code)
+	}
+}
+
+func pair(ok bool) (int, string) ! error {
+	if !ok {
+		return Code(1)
+	}
+	return 7, "seven"
+}
+
+func explain(e error) string {
+	switch v := e.(type) {
+	case NotFound:
+		return "missing " + v.name
+	case Invalid:
+		if v.line > 0 {
+			return "bad line"
+		}
+		return "bad input"
+	case Code:
+		return "a code"
+	}
+	return "unknown"
+}
+
+func main() {
+	names := []string{"n1", "n2", "n3"}
+	println(find(names, "n2") or { -1 })
+	i := find(names, "n9") or {
+		println("failed:", err.Error())
+		-1
+	}
+	println(i)
+	println(lookup(names, "1") or { err.Error() })
+	println(lookup(names, "") or { err.Error() })
+	println(lookup(names, "x") or { err.Error() })
+	println(lookup(names, "7") or { err.Error() })
+
+	if v := find(names, "n3") {
+		println("found at", v)
+	} else {
+		println("not found:", err.Error())
+	}
+	if v := find(names, "zz") {
+		println("found at", v)
+	} else {
+		println("not found:", err.Error(), "/", explain(err), "/", wrap(err).Error())
+	}
+
+	status(200) or { println("unexpected", err.Error()) }
+	status(404) or { println("status:", err.Error()) }
+	status(500) or e { println("status:", e.Error(), explain(e)) }
+	a, b := pair(true) or { return }
+	println(a, b)
+	if x, y := pair(false) {
+		println(x, y)
+	} else {
+		println("no pair:", err.Error())
+	}
+
+	// An error is a value: it is stored, compared and asked for its type.
+	var first error = NotFound{"a"}
+	var second error = NotFound{"a"}
+	var third error = Code(404)
+	println(first == second, first == third, third == Code(404), third.Error())
+	problems := []error{first, third, Invalid{3, "late"}, wrap(third)}
+	for k := 0; k < len(problems); k++ {
+		println(problems[k].Error(), "/", explain(problems[k]))
+	}
+	if nf := first.(NotFound) {
+		println(nf.name)
+	}
+	var anything any = third
+	if e := anything.(error) {
+		println("an error in an any:", e.Error())
+	}
+	// The error of a function with an error type of its own keeps that type.
+	parse("", 12) or { println(err.line, err.reason) }
+}

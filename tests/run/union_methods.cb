@@ -1,0 +1,108 @@
+package main
+
+// A union can list methods: every member has them, and a call on the union goes to
+// the method of the member it holds.
+
+type Expr interface {
+	Num | Neg | Sum | Text
+	Eval() int
+	Show() string
+	Scaled(by int, times ...int) (int, bool)
+}
+
+type Num struct{ v int }
+
+type Neg struct{ of []Expr }
+
+type Sum struct {
+	left, right []Expr
+}
+
+// A member with its method through an embedded field.
+type Text struct {
+	Num
+	text string
+}
+
+func (n Num) Eval() int    { return n.v }
+func (n Num) Show() string { return "n" }
+func (n Num) Scaled(by int, times ...int) (int, bool) {
+	r := n.v * by
+	for i := 0; i < len(times); i++ {
+		r *= times[i]
+	}
+	return r, true
+}
+
+func (n Neg) Eval() int    { return -n.of[0].Eval() }
+func (n Neg) Show() string { return "-" + n.of[0].Show() }
+func (n Neg) Scaled(by int, times ...int) (int, bool) {
+	return 0, false
+}
+
+func (s Sum) Eval() int    { return s.left[0].Eval() + s.right[0].Eval() }
+func (s Sum) Show() string { return "(" + s.left[0].Show() + "+" + s.right[0].Show() + ")" }
+func (s Sum) Scaled(by int, times ...int) (int, bool) {
+	return s.Eval() * by, len(times) == 0
+}
+
+func (t Text) Show() string { return t.text }
+
+type Shower interface {
+	Show() string
+}
+
+func sum(a Expr, b Expr) Expr {
+	return Sum{[]Expr{a}, []Expr{b}}
+}
+
+func neg(a Expr) Expr {
+	return Neg{[]Expr{a}}
+}
+
+func show(s Shower) string {
+	return "<" + s.Show() + ">"
+}
+
+var calls int
+
+func next() Expr {
+	calls++
+	return Num{calls}
+}
+
+func main() {
+	e := sum(Num{1}, neg(sum(Num{2}, Text{Num{3}, "three"})))
+	println(e.Show(), e.Eval())
+	all := []Expr{Num{5}, neg(Num{5}), sum(Num{5}, Num{6}), Text{Num{7}, "seven"}}
+	for i := 0; i < len(all); i++ {
+		r, ok := all[i].Scaled(2)
+		r3, ok3 := all[i].Scaled(2, 3, 4)
+		println(all[i].Show(), all[i].Eval(), r, ok, r3, ok3)
+	}
+
+	// A union that lists methods is stored in an interface as the member it holds.
+	println(show(all[0]), show(all[1]), show(e))
+	var s Shower = all[3]
+	if t := s.(Text) {
+		println("a Text:", t.text, t.v)
+	}
+	if back := s.(Expr) {
+		println("an Expr again:", back.Eval())
+	}
+
+	// In a type switch over the union, a case may name an interface type.
+	for i := 0; i < len(all); i++ {
+		switch v := all[i].(type) {
+		case Num:
+			println("Num", v.v)
+		case Shower:
+			println("Shower", v.Show())
+		}
+	}
+
+	// The value the method is called on is computed once.
+	println(next().Eval(), next().Show(), calls)
+	total, _ := next().Scaled(next().Eval(), next().Eval())
+	println(total, calls)
+}

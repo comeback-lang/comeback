@@ -1,0 +1,27 @@
+true true false
+50 of bolt at 12 on A1
+100 of nut
+15 of washer at 3 on B7
+not in the store
+600 -1 -1
+worth 645 and 2 without a price
+worth 845 and 1 without a price
+cheapest: nut
+true true true true
+true false true
+bolt: order 10 more
+nut: enough
+gear: never ordered again
+washer: no rule
+spring: order 5 more
+true true false true
+true false true true false
+30 of bolt at 12 on A1
+not in the store
+sold out: gear from no shelf
+sold out: washer from B7
+cheapest: nut
+1 at 12
+1 at 2
+1 without a price
+3 true false 2

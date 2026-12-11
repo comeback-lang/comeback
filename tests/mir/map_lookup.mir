@@ -1,0 +1,67 @@
+func main.count(_0 m map[string]int, _1 k string) (_2 int) {
+    _3 string
+    _4 int?
+    _5 int
+b0:
+    _2 = zero int
+    _3 = _1
+    _4 = lookup _0[_3]
+    switch _4 [none: b1, some: b2]
+b1:
+    _5 = 0
+    goto b3
+b2:
+    _5 = _4.some
+    goto b3
+b3:
+    _2 = _5
+    return
+b4:
+    unreachable
+}
+
+func main.has(_0 m map[string]int, _1 k string) (_2 bool) {
+    _3 string
+    _4 int?
+    _5 int
+    _6 bool
+b0:
+    _2 = zero bool
+    _3 = _1
+    _4 = lookup _0[_3]
+    _5 = tag(_4)
+    _6 = _5 != 0
+    _2 = _6
+    return
+b1:
+    unreachable
+}
+
+func main.main() {
+    _0 map[string]int
+    _1 ref int
+    _2 m map[string]int
+    _3 int
+    _4 bool
+    _5 int?
+    _6 old int?
+    _7 int?
+    _8 bool
+b0:
+    _0 = make(map[string]int)
+    _1 = entry _0["a"]
+    _1 = 1
+    _2 = _0
+    _3 = call main.count(_2, "a") -> b1
+b1:
+    _4 = call main.has(_2, "b") -> b2
+b2:
+    println(_3, _4)
+    _5 = take _2["a"]
+    _6 = _5
+    delete(_2, "b")
+    _7 = build some(1)
+    _8 = _6 == _7
+    println(_8)
+    return
+}

@@ -1,0 +1,9 @@
+package main
+
+func age(name string) int {
+	return none
+}
+
+func main() {
+	println(age("Ada"))
+}

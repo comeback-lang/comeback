@@ -1,0 +1,9 @@
+package main
+
+func main() {
+	switch x.(type) {
+	case int:
+		fallthrough
+	case string:
+	}
+}

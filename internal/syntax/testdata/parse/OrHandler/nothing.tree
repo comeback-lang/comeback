@@ -1,0 +1,18 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Bad
+      ExprStmt
+        Call
+          function: Ident println
+          arguments:
+            Ident n
+
+error[E0101]: expected `return` or a block after `or`, found end of line
+  at OrHandler/nothing.cb:4:17
+  |
+4 |     n := find(k) or
+  |                  ~~ `or` is followed by `return`, by `{ ... }`, or by a name for the error and `{ ... }`
+  |                    ^ what to do when the value is missing goes here

@@ -1,0 +1,8 @@
+package main
+
+func main() {
+	save(path) or return
+	save(path) or {
+		println("not saved")
+	}
+}

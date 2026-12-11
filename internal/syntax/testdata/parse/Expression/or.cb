@@ -1,5 +1,5 @@
 package main
 
 func main() {
-	println(find() or "none")
+	n := a + find(k) or { 0 } * 2
 }

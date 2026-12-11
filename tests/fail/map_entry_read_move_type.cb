@@ -1,0 +1,7 @@
+package main
+
+func main() {
+	rows := map[string][]int{}
+	row := rows["a"]
+	println(len(row))
+}

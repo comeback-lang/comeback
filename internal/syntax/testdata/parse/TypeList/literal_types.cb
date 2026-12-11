@@ -1,0 +1,7 @@
+package main
+
+func main() {
+	switch x.(type) {
+	case []int, map[string]int, [4]byte, int?:
+	}
+}

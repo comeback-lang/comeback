@@ -1,0 +1,8 @@
+package main
+
+func double(a any) int {
+	return 2 * int(a)
+}
+
+func main() {
+}

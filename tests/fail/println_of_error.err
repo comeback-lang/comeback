@@ -1,0 +1,13 @@
+error[E0422]: `println` cannot write `err`, which is of type `error`
+  at fail/println_of_error.cb:16:11
+   |
+16 |         println(err)
+   |                 ^^^ not a number, a string or a boolean
+   |
+note: the builtin `println` writes numbers, strings and booleans; it does not call the method `Error` by itself
+help: write the text that `Error` returns
+   |
+16 |         println(err.Error())
+   |                    ++++++++
+
+cb: found 1 error; run `cb explain E0422` to read more about it

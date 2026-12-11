@@ -1,0 +1,8 @@
+error[E0605]: `n` is of type `int`, so there is no type to ask for
+  at fail/type_switch_on_plain_value.cb:5:10
+  |
+5 |     switch n.(type) {
+  |            ~ the type of this is known when the program is compiled
+  |             ^^^^^^^ a type switch asks which type a union or an interface value holds
+
+cb: found 1 error; run `cb explain E0605` to read more about it

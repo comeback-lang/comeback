@@ -1,0 +1,97 @@
+// Functions that return several values or an error.
+package main
+
+type Failure struct {
+	why string
+}
+
+func split(s string) (string, string) ! Failure {
+	for i := 0; i < len(s); i++ {
+		if s[i] == '=' {
+			return s[:i], s[i+1:]
+		}
+	}
+	return Failure{"no `=` in " + s}
+}
+
+// The values of a call become the values of this function.
+func pair() (int, string) {
+	return 7, "seven"
+}
+
+func forward(ok bool) (int, string) ! Failure {
+	if !ok {
+		return Failure{"not ok"}
+	}
+	return pair()
+}
+
+// or return with several values.
+func keyLength(s string) int ! Failure {
+	key, value := split(s) or return
+	return len(key) + len(value)
+}
+
+func join(a string, b string) string {
+	return a + "+" + b
+}
+
+func swap(s string) (string, string) ! Failure {
+	k, v := split(s) or return
+	return v, k
+}
+
+func main() {
+	k, v := split("name=ada") or {
+		println("not printed")
+		return
+	}
+	println(k, v)
+
+	if k, v := split("nothing") {
+		println(k, v)
+	} else {
+		println("failed:", err.why)
+	}
+	if k, v := split("a=b") {
+		println(k, v)
+	} else {
+		println("failed:", err.why)
+	}
+
+	println(keyLength("abc=de") or { -1 }, keyLength("abcde") or { -1 })
+
+	n, s := forward(true) or {
+		println("not printed")
+		return
+	}
+	println(n, s)
+	forward(false) or {
+		println("forward:", err.why)
+	}
+
+	a, b := swap("x=y") or {
+		return
+	}
+	println(a, b)
+
+	// Assigning to variables that exist.
+	var left string
+	var right string
+	left, right = split("l=r") or {
+		return
+	}
+	println(left, right)
+
+	// The values as arguments.
+	println(join(split("p=q") or { return }))
+
+	// A loop that stops at the first failure.
+	for _, line := range []string{"a=1", "b=2", "c", "d=4"} {
+		key, value := split(line) or {
+			println("stopped:", err.why)
+			break
+		}
+		println(key, value)
+	}
+}
