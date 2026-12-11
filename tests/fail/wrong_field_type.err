@@ -1,0 +1,7 @@
+error[E0402]: `"36"` is a string, but field `Age` of `User` is `int`
+  at fail/wrong_field_type.cb:9:30
+  |
+9 |     u := User{Name: "Ada", Age: "36"}
+  |                                 ^^^^ expected `int`, found a string
+
+cb: found 1 error; run `cb explain E0402` to read more about it

@@ -1,0 +1,9 @@
+File package=main
+
+error[E0101]: expected a type, found end of line
+  at MapType/no_value.cb:3:18
+  |
+3 | var m map[string]
+  |                  ^ the type of the map's values goes here
+  |
+help: a map type names the type of its keys and of its values, as in `map[string]int`

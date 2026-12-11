@@ -1,0 +1,106 @@
+package main
+
+// Keys that test what a map does with equality: floats that equal nothing or equal
+// each other under two forms, structs with a field that has no name, and one key
+// inserted and deleted a great many times.
+
+type point struct {
+	x int
+	_ int
+	y int
+}
+
+type counts map[int]int
+
+type table struct {
+	hits counts
+	seen map[int]int
+}
+
+func main() {
+	// A value that is not a number equals nothing, itself included: every use of
+	// it as a key adds an entry, and none of them can be found again.
+	zero := 0.0
+	nan := zero / zero
+	f := map[float64]int{}
+	for i := 0; i < 20000; i++ {
+		f[nan] = i
+	}
+	delete(f, nan)
+	println("not a number:", len(f))
+
+	// The two zeros are equal, so they are one key.
+	z := map[float64]string{}
+	z[zero] = "plus"
+	z[-zero] += " and minus"
+	for k, v := range z {
+		println("zero:", k, v, len(z))
+	}
+
+	// A float32 key.
+	var half float32 = 0.5
+	g := map[float32]int{}
+	g[half]++
+	g[0.5]++
+	g[half*2]++
+	for k, v := range g {
+		println("float32:", k, v)
+	}
+
+	// A field without a name takes no part in a comparison.
+	p := map[point]string{}
+	p[point{x: 1, y: 2}] = "a"
+	p[point{x: 1, y: 2}] += "b"
+	p[point{x: 2, y: 1}] = "c"
+	for k, v := range p {
+		println("point:", k.x, k.y, v)
+	}
+
+	// One key that comes and goes. The map stays as fast as it was.
+	t := map[int]int{}
+	for i := 0; i < 300000; i++ {
+		t[7] = i
+		delete(t, 7)
+	}
+	t[7] = 1
+	println("toggled:", len(t))
+
+	// Many keys deleted from a full table, then looked for again.
+	s := map[int]int{}
+	for i := 0; i < 1000; i++ {
+		s[i] = i
+	}
+	for i := 0; i < 1000; i += 2 {
+		delete(s, i)
+	}
+	for i := 1; i < 1000; i += 2 {
+		s[i] += 1000
+	}
+	sum := 0
+	for k, v := range s {
+		sum += v - k
+	}
+	println("after deletions:", len(s), sum)
+
+	// A map seen through another map type is the map itself, also before it holds
+	// its first entry.
+	var tb table
+	counts(tb.seen)[3] = 30
+	counts(tb.seen)[4] += 40
+	delete(counts(tb.seen), 3)
+	tb.hits[1] = 1
+	for k, v := range counts(tb.seen) {
+		println("seen:", k, v)
+	}
+	clear(counts(tb.seen))
+	println("lengths:", len(tb.seen), len(tb.hits))
+
+	// A map that never held an entry can be read in every way.
+	var none map[string]int
+	delete(none, "x")
+	clear(none)
+	for k := range none {
+		println("never:", k)
+	}
+	println("empty:", len(none))
+}

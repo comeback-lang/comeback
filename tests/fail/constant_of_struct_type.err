@@ -1,0 +1,9 @@
+error[E0406]: a constant cannot have the type `Point`
+  at fail/constant_of_struct_type.cb:7:14
+  |
+7 | const origin Point = 0
+  |              ^^^^^ constants are numbers, strings and booleans
+  |
+help: declare it with `var` instead
+
+cb: found 1 error; run `cb explain E0406` to read more about it

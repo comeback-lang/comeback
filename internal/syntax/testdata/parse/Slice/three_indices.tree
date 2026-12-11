@@ -1,0 +1,15 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Bad
+
+error[E0199]: slices with three indices (`s[a:b:c]`) are not supported yet
+  at Slice/three_indices.cb:4:12
+  |
+4 |     w := s[1:3:5]
+  |               ^ not supported by this version of cb
+  |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write `s[a:b]`; a window never has spare capacity, so there is nothing for the third index to limit

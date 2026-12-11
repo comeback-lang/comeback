@@ -1,0 +1,9 @@
+error[E0404]: the constant `300` does not fit in `uint8`
+  at fail/constant_overflow.cb:4:16
+  |
+4 |     var b uint8 = 300
+  |                   ^^^ `uint8` cannot hold 300
+  |
+note: `uint8` holds whole numbers from 0 to 255
+
+cb: found 1 error; run `cb explain E0404` to read more about it

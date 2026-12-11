@@ -1,0 +1,9 @@
+error[E0403]: the builtin `len` can only be called
+  at fail/builtin_as_value.cb:4:7
+  |
+4 |     f := len
+  |          ^^^ `len` is not called here
+  |
+note: a builtin function is not a value: it cannot be stored or passed
+
+cb: found 1 error; run `cb explain E0403` to read more about it

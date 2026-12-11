@@ -1,0 +1,20 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      ConstDecl
+        ConstSpec
+          names:
+            Ident limit
+          values:
+            Int 10
+      VarDecl
+        VarSpec
+          names:
+            Ident count
+          type: Ident int
+      TypeDecl
+        TypeSpec
+          name: Ident Celsius
+          type: Ident float64

@@ -1,0 +1,14 @@
+error[E0216]: the value of `a` depends on itself
+  at fail/initialization_cycle.cb:3:5
+  |
+3 | var a = b + 1
+  |     ^ to compute `a`, `b` is needed
+4 | var b = next()
+  |     ~ to compute `b`, `next` is called
+5 |
+6 | func next() int {
+  |      ~~~~ `next` reads `a`
+  |
+note: a package variable is initialized after the variables its value uses, directly or through the functions it calls; here that order has no start
+
+cb: found 1 error; run `cb explain E0216` to read more about it

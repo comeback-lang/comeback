@@ -1,0 +1,50 @@
+var @0 main.total int
+var @1 main.first int
+var @2 main.names []string
+
+start main.$init, main.init.0
+
+func main.double(_0 n int) (_1 int) {
+    _2 int
+b0:
+    _1 = zero int
+    _2 = _0 * 2
+    _1 = _2
+    return
+b1:
+    unreachable
+}
+
+func main.init.0() {
+    _0 int
+b0:
+    _0 = len(@2)
+    @2 = grow(@2, 1)
+    @2[_0] = "c"
+    return
+}
+
+func main.main() {
+    _0 int
+b0:
+    _0 = len(@2)
+    println(@0, _0)
+    return
+}
+
+func main.$init() {
+    _0 int
+    _1 int
+    _2 []string
+b0:
+    _0 = call main.double(2) -> b1
+b1:
+    @1 = _0
+    _1 = @1 + 1
+    @0 = _1
+    _2 = make([]string, 2, 2)
+    _2[0] = "a"
+    _2[1] = "b"
+    @2 = _2
+    return
+}

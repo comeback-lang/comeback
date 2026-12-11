@@ -1,0 +1,12 @@
+package main
+
+func double(n int) int {
+	if n == 0 {
+		return
+	}
+	return n * 2
+}
+
+func main() {
+	println(double(2))
+}

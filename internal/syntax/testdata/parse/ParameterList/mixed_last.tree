@@ -1,0 +1,10 @@
+File package=main
+
+error[E0101]: a parameter list cannot mix parameters that have names with parameters that have none
+  at ParameterList/mixed_last.cb:3:15
+  |
+3 | func f(a int, b) {
+  |        ~ this parameter has a name
+  |               ^ this is a name without a type, or a type without a name
+  |
+help: give every parameter a name and a type, as in `(a int, b string)`, or only types, as in `(int, string)`

@@ -1,0 +1,9 @@
+package main
+
+func main() {
+	switch x {
+		println("lost")
+	case 1:
+		println("one")
+	}
+}

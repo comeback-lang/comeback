@@ -1,0 +1,23 @@
+package main
+
+type book struct {
+	pages []map[string]int
+}
+
+func (b inout book) empty() int {
+	b.pages = b.pages[:0]
+	return 0
+}
+
+func main() {
+	b := book{pages: []map[string]int{{"x": 1, "y": 2}}}
+	keys := []string{""}
+	n := 0
+	// The first entry is read and assigned; working out where the key goes
+	// empties the slice the map is reached through, and the loop finds that out
+	// when it comes back for the next entry.
+	for keys[b.empty()], n = range b.pages[0] {
+		println(keys[0], n)
+	}
+	println("not reached")
+}

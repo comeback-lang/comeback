@@ -1,0 +1,7 @@
+File package=main
+  ConstDecl
+    ConstSpec
+      names:
+        Ident limit
+      values:
+        Int 10

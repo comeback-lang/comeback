@@ -1,0 +1,20 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Bad
+      ExprStmt
+        Call
+          function: Ident println
+          arguments:
+            Ident s
+
+error[E0101]: expected `,` or `}`, found end of line
+  at LiteralValue/unclosed.cb:4:17
+  |
+4 |     s := []int{1, 2
+  |               ~ the composite literal starts here
+  |                    ^ the composite literal is still open here
+  |
+help: close the list with `}`, or end the line with `,` if more elements follow on the next line

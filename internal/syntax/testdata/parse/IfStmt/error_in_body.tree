@@ -1,0 +1,28 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      If
+        condition: Binary >
+          Ident x
+          Int 0
+        then: Block
+          Bad
+          ExprStmt
+            Call
+              function: Ident println
+              arguments:
+                String "positive"
+      ExprStmt
+        Call
+          function: Ident println
+          arguments:
+            String "after"
+
+error[E0101]: expected a value after `:=`, found `)`
+  at IfStmt/error_in_body.cb:5:8
+  |
+5 |         y := )
+  |           ~~ this `:=` needs a value on its right
+  |              ^ this cannot start an expression

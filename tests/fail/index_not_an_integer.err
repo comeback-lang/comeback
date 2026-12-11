@@ -1,0 +1,7 @@
+error[E0418]: an index must be an integer, and `"first"` is a string
+  at fail/index_not_an_integer.cb:5:17
+  |
+5 |     println(values["first"])
+  |                    ^^^^^^^ not an integer
+
+cb: found 1 error; run `cb explain E0418` to read more about it

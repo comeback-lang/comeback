@@ -1,0 +1,8 @@
+package main
+
+func (s []int) Len() int {
+	return len(s)
+}
+
+func main() {
+}

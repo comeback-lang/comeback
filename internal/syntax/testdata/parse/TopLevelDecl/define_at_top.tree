@@ -1,0 +1,9 @@
+File package=main
+
+error[E0101]: expected a declaration, found identifier `x`
+  at TopLevelDecl/define_at_top.cb:3:1
+  |
+3 | x := 1
+  | ^ only declarations can appear at the top level of a file
+  |
+help: `:=` declares a variable inside a function; at the top level write `var x = ...`

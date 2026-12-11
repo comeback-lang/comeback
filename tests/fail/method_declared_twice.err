@@ -1,0 +1,13 @@
+error[E0204]: method `Point.Sum` is declared twice
+  at fail/method_declared_twice.cb:11:16
+   |
+ 7 | func (p Point) Sum() int {
+   |                ~~~ first declared here
+  ...
+11 | func (p Point) Sum() int {
+   |                ^^^ declared again here
+   |
+note: a type can have only one method of each name
+help: remove one of the two declarations, or give one a different name
+
+cb: found 1 error; run `cb explain E0204` to read more about it

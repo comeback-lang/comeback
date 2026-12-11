@@ -1,0 +1,9 @@
+error[E0404]: this integer constant is too large
+  at fail/integer_literal_too_large.cb:4:10
+  |
+4 |     println(1000000000000000000000000000000000000000000000000000000000000000000000000000000 > 1)
+  |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ needs more than 256 bits
+  |
+note: integer constants are exact up to 256 bits in this compiler
+
+cb: found 1 error; run `cb explain E0404` to read more about it

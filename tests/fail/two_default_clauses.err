@@ -1,0 +1,10 @@
+error[E0416]: this `switch` has two `default` clauses
+  at fail/two_default_clauses.cb:10:2
+   |
+ 6 |     default:
+   |     ~~~~~~~ the first is here
+  ...
+10 |     default:
+   |     ^^^^^^^ a second `default`
+
+cb: found 1 error; run `cb explain E0416` to read more about it

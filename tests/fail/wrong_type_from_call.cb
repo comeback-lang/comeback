@@ -1,0 +1,12 @@
+package main
+
+func parse() (int, string) {
+	return 1, "one"
+}
+
+func main() {
+	var n int
+	var m int
+	n, m = parse()
+	println(n, m)
+}

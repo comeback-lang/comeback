@@ -1,0 +1,9 @@
+error[E0411]: constant `limit` is declared without a value
+  at fail/constant_without_value.cb:3:7
+  |
+3 | const limit int
+  |       ^^^^^ expected `=` and a value after this
+  |
+note: only a line of a `const ( ... )` group may leave its value out, and it then repeats the line before it
+
+cb: found 1 error; run `cb explain E0411` to read more about it

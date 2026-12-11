@@ -1,0 +1,4 @@
+package main
+
+func pair() int string {
+}

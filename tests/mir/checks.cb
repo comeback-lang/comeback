@@ -1,0 +1,7 @@
+package main
+
+func main() {
+	nums := [3]int8{1, 2, 3}
+	i, by := 1, 2
+	println(nums[i]/nums[2], nums[i]<<by, nums[0]%nums[i])
+}

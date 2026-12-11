@@ -1,0 +1,9 @@
+error[E0420]: `int` has no literal written with braces
+  at fail/literal_of_number_type.cb:4:7
+  |
+4 |     n := int{3}
+  |          ^^^^^^ braces build structs, arrays, slices and maps
+  |
+help: to convert a value to `int`, use parentheses: `int(x)`
+
+cb: found 1 error; run `cb explain E0420` to read more about it

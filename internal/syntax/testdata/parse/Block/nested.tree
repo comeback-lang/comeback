@@ -1,12 +1,16 @@
 File package=main
-  FuncDecl main
-    Block
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
       Block
         ExprStmt
           Call
-            Ident println
-            String "inner"
+            function: Ident println
+            arguments:
+              String "inner"
       ExprStmt
         Call
-          Ident println
-          String "outer"
+          function: Ident println
+          arguments:
+            String "outer"

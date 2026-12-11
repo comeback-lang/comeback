@@ -1,0 +1,48 @@
+package main
+
+type Meter struct {
+	total int
+	reads int
+}
+
+func (m inout Meter) Record(n int) {
+	m.total += n
+	m.reads++
+}
+
+func (m Meter) Average() int {
+	if m.reads == 0 {
+		return 0
+	}
+	return m.total / m.reads
+}
+
+type Sensor struct {
+	Meter
+	name string
+}
+
+type Station struct {
+	Sensor
+	sensors []Sensor
+}
+
+func (s inout Station) Sample(n int) {
+	s.Record(n)
+	for i := range s.sensors {
+		s.sensors[i].Record(n * (i + 1))
+	}
+}
+
+func main() {
+	s := Sensor{name: "t"}
+	s.Record(10)
+	s.Record(20)
+	s.Meter.Record(30)
+	println(s.total, s.reads, s.Average(), s.name)
+
+	st := Station{sensors: []Sensor{{name: "a"}, {name: "b"}}}
+	st.Sample(4)
+	st.Sample(6)
+	println(st.total, st.Average(), st.sensors[0].total, st.sensors[1].total, st.sensors[1].Average())
+}

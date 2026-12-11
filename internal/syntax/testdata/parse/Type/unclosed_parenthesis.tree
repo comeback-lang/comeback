@@ -1,0 +1,8 @@
+File package=main
+
+error[E0101]: expected `)`, found end of line
+  at Type/unclosed_parenthesis.cb:3:11
+  |
+3 | var x (int
+  |       ~ the parenthesis opens here
+  |           ^ the parenthesis is still open here

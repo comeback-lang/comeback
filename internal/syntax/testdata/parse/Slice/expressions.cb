@@ -1,0 +1,5 @@
+package main
+
+func main() {
+	w := s[i+1 : len(s)-1]
+}

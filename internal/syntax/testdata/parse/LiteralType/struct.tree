@@ -1,0 +1,19 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Assign :=
+        left:
+          Ident p
+        right:
+          CompositeLit
+            type: StructType
+              Field
+                names:
+                  Ident x
+                  Ident y
+                type: Ident int
+            elements:
+              Int 1
+              Int 2

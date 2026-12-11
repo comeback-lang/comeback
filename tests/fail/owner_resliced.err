@@ -1,0 +1,10 @@
+error[E0430]: `s` owns its buffer from the first element, so its start cannot move
+  at fail/owner_resliced.cb:5:8
+  |
+5 |     s = s[1:]
+  |           ^ a low bound above zero
+  |
+note: a slice that owns its buffer can be shortened at the end, as in `s = s[:n]`, but it always starts where the buffer starts
+help: keep an index that says where the part still needed starts, or look at that part through a new variable: `rest := s[1:]`
+
+cb: found 1 error; run `cb explain E0430` to read more about it

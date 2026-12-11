@@ -1,0 +1,9 @@
+error[E0219]: `int` has no field or method `size`
+  at fail/field_of_number.cb:5:12
+  |
+5 |     println(n.size)
+  |               ^^^^ nothing in `int` has this name
+  |
+note: `int` has no fields and no methods
+
+cb: found 1 error; run `cb explain E0219` to read more about it

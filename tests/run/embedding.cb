@@ -1,0 +1,42 @@
+// compat: go
+package main
+
+type Animal struct {
+	Name string
+	Legs int
+}
+
+func (a Animal) Describe() string { return a.Name + " walks" }
+
+func (a Animal) Kind() string { return "animal" }
+
+type Dog struct {
+	Animal
+	Breed string
+}
+
+// Kind hides the method the embedded Animal brings.
+func (d Dog) Kind() string { return "dog" }
+
+type Puppy struct {
+	Dog
+	Months int
+}
+
+type Tagged struct {
+	Animal
+	Name string
+}
+
+func main() {
+	d := Dog{Animal{"rex", 4}, "collie"}
+	println(d.Name, d.Legs, d.Animal.Name, d.Breed)
+	println(d.Describe(), d.Kind(), d.Animal.Kind())
+	p := Puppy{Dog: d, Months: 3}
+	p.Name = "bit"
+	p.Dog.Animal.Legs = 3
+	println(p.Name, p.Legs, p.Describe(), p.Kind(), d.Name, d.Legs)
+	println(p.Dog == d, p.Dog.Breed == d.Breed, p.Months)
+	t := Tagged{Animal{"inner", 2}, "outer"}
+	println(t.Name, t.Animal.Name, t.Describe(), t.Legs)
+}

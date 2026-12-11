@@ -1,0 +1,11 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      ExprStmt
+        Call
+          function: Ident println
+          arguments:
+            String "a\tb"
+            String `raw\n`

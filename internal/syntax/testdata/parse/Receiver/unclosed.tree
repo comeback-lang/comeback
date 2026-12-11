@@ -1,0 +1,8 @@
+File package=main
+
+error[E0101]: expected `)`, found identifier `Add`
+  at Receiver/unclosed.cb:3:17
+  |
+3 | func (c Counter Add() {
+  |      ~ the receiver starts here
+  |                 ^^^ the receiver is still open here

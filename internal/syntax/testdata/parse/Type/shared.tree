@@ -1,0 +1,9 @@
+File package=main
+
+error[E0199]: `shared` types are not supported yet
+  at Type/shared.cb:3:7
+  |
+3 | var c shared Config
+  |       ^^^^^^ not supported by this version of cb
+  |
+note: this is part of the comeback language, but this version of cb does not compile it yet

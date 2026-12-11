@@ -1,0 +1,25 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Switch
+        tag: Ident x
+        cases:
+          Case
+            values:
+              Int 1
+            body:
+              ExprStmt
+                Call
+                  function: Ident println
+                  arguments:
+                    String "one"
+
+error[E0101]: expected `case` or `default`, found identifier `println`
+  at SwitchStmt/statement_before_case.cb:5:3
+  |
+4 |     switch x {
+  |     ~~~~~~ the body of this `switch` starts without one
+5 |         println("lost")
+  |         ^^^^^^^ a statement of a `switch` must belong to a case

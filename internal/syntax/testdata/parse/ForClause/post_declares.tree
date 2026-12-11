@@ -1,0 +1,17 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Bad
+
+error[E0101]: the last part of a `for` header cannot declare a variable
+  at ForClause/post_declares.cb:4:24
+  |
+4 |     for i := 0; i < 10; j := i {
+  |                           ^^ `:=` declares a new variable each time around
+  |
+help: assign with `=`
+  |
+4 |     for i := 0; i < 10; j := i {
+  |                           -

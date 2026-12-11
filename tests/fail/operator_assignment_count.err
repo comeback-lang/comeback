@@ -1,0 +1,8 @@
+error[E0411]: `+=` takes one place and one value, and here are 2 and 2
+  at fail/operator_assignment_count.cb:5:7
+  |
+5 |     a, b += 1, 2
+  |     ~~~~~~~~~~~~ write one statement for each place
+  |          ^^ this updates one place
+
+cb: found 1 error; run `cb explain E0411` to read more about it

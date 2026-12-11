@@ -1,0 +1,10 @@
+error[E0425]: values of type `[]int` cannot be compared with `==`
+  at fail/compare_slices.cb:6:12
+  |
+6 |     println(a == b)
+  |               ^^ `==` is not defined on `[]int`
+  |
+note: slices and maps have no `==`, and neither has a struct or an array that holds one
+help: compare the lengths and then the elements, one by one
+
+cb: found 1 error; run `cb explain E0425` to read more about it

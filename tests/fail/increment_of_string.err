@@ -1,0 +1,7 @@
+error[E0403]: `++` needs a number, and `s` is of type `string`
+  at fail/increment_of_string.cb:5:2
+  |
+5 |     s++
+  |     ^^^ `++` adds 1 to a number, and `--` takes 1 away
+
+cb: found 1 error; run `cb explain E0403` to read more about it

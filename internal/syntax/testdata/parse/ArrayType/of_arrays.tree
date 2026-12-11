@@ -1,0 +1,10 @@
+File package=main
+  VarDecl
+    VarSpec
+      names:
+        Ident grid
+      type: ArrayType
+        length: Int 3
+        element: ArrayType
+          length: Int 4
+          element: Ident float64

@@ -1,0 +1,15 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Bad
+
+error[E0101]: `:=` declares new variables, so only names can stand on its left
+  at ShortVarDecl/not_a_name.cb:4:2
+  |
+4 |     p.x := 1
+  |     ^^^ this is not a name
+  |         ~~ declared here
+  |
+help: to assign to something that exists already, use `=`

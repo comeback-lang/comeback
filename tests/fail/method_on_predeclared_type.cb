@@ -1,0 +1,8 @@
+package main
+
+func (n int) Double() int {
+	return n * 2
+}
+
+func main() {
+}

@@ -1,11 +1,12 @@
 File package=main
-  FuncDecl main
-    Block
-
-error[E0199]: methods are not supported yet
-  at FunctionDecl/method.cb:3:6
-  |
-3 | func (p point) show() {
-  |      ^^^^^^^^^ not supported by this version of cb
-  |
-note: this is part of the comeback language, but this version of cb does not compile it yet
+  FuncDecl
+    name: Ident show
+    signature: Signature
+    body: Block
+    receiver: Receiver
+      name: Ident p
+      type: Ident point
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block

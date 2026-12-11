@@ -1,0 +1,12 @@
+error[E0412]: function `find` can reach its end without returning a value
+  at fail/missing_return_after_loop.cb:9:1
+  |
+3 | func find(values []int, v int) int {
+  |                                ~~~ `find` promises to return a value
+ ...
+9 | }
+  | ^ the function ends here
+  |
+help: end every path through the function with a `return`
+
+cb: found 1 error; run `cb explain E0412` to read more about it

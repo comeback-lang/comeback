@@ -1,0 +1,27 @@
+package main
+
+type Item struct {
+	v int
+}
+
+func (i inout Item) Set(v int) {
+	i.v = v
+}
+
+type Shelf struct {
+	items []Item
+}
+
+func (s inout Shelf) Empty() int {
+	s.items = []Item{}
+	return 1
+}
+
+func main() {
+	s := Shelf{items: []Item{{1}, {2}}}
+	i := 1
+	// The element is there when the call starts and gone when its argument has
+	// been computed.
+	s.items[i].Set(s.Empty())
+	println(len(s.items))
+}

@@ -1,0 +1,19 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Assign :=
+        left:
+          Ident a
+        right:
+          CompositeLit
+            type: ArrayType ellipsis
+              element: Ident string
+            elements:
+              KeyValue
+                key: Int 2
+                value: String "c"
+              KeyValue
+                key: Int 0
+                value: String "a"

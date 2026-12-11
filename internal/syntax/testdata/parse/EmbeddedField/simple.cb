@@ -1,0 +1,6 @@
+package main
+
+type Circle struct {
+	Shape
+	radius float64
+}

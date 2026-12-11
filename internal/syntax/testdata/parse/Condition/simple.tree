@@ -1,0 +1,12 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      For
+        condition: Binary <
+          Ident i
+          Ident n
+        body: Block
+          IncDec ++
+            Ident i

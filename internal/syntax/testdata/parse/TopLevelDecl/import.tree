@@ -1,6 +1,8 @@
 File package=main
-  FuncDecl main
-    Block
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
 
 error[E0199]: `import` declarations are not supported yet
   at TopLevelDecl/import.cb:3:1

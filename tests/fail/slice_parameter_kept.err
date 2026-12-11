@@ -1,0 +1,39 @@
+error[E0410]: the parameter `lines` is read only and cannot be stored in `l.lines`
+  at fail/slice_parameter_kept.cb:11:12
+   |
+10 | func (l inout log) take(lines []string) {
+   |                         ~~~~~ `lines` is declared in the default mode, which borrows it for reading
+11 |     l.lines = lines
+   |               ^^^^^ this would keep or give away what the caller lent
+   |
+note: a parameter of a type that holds a slice or a map is lent by the caller for the length of the call: the function may read it and pass it on as an argument, and the caller still owns it afterwards
+note: a function that takes over what it is given declares the parameter `sink`, which arrives with a later version of cb
+help: to keep the elements, copy them into a slice of their own: `append([]string{}, lines...)`
+
+error[E0410]: the parameter `lines` is read only and cannot be assigned to a variable that exists already
+  at fail/slice_parameter_kept.cb:12:8
+   |
+10 | func (l inout log) take(lines []string) {
+   |                         ~~~~~ `lines` is declared in the default mode, which borrows it for reading
+11 |     l.lines = lines
+12 |     all = lines
+   |           ^^^^^ this would keep or give away what the caller lent
+   |
+note: a parameter of a type that holds a slice or a map is lent by the caller for the length of the call: the function may read it and pass it on as an argument, and the caller still owns it afterwards
+note: a function that takes over what it is given declares the parameter `sink`, which arrives with a later version of cb
+help: to keep the elements, copy them into a slice of their own: `append([]string{}, lines...)`
+
+error[E0410]: the parameter `lines` is read only and cannot be stored in `l.last`
+  at fail/slice_parameter_kept.cb:13:11
+   |
+10 | func (l inout log) take(lines []string) {
+   |                         ~~~~~ `lines` is declared in the default mode, which borrows it for reading
+  ...
+13 |     l.last = []string(lines)
+   |              ^^^^^^^^^^^^^^^ this would keep or give away what the caller lent
+   |
+note: a parameter of a type that holds a slice or a map is lent by the caller for the length of the call: the function may read it and pass it on as an argument, and the caller still owns it afterwards
+note: a function that takes over what it is given declares the parameter `sink`, which arrives with a later version of cb
+help: to keep the elements, copy them into a slice of their own: `append([]string{}, []string(lines)...)`
+
+cb: found 3 errors; run `cb explain E0410` to read more about the first

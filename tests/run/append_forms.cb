@@ -1,0 +1,29 @@
+package main
+
+type shelf struct {
+	rows  [][]int
+	names map[string][]string
+}
+
+func main() {
+	// The place that grows may be reached through an index that is computed, as
+	// long as it is written the same way on both sides and runs no code.
+	s := shelf{rows: [][]int{{}, {}, {}}}
+	for i := 0; i < 9; i++ {
+		s.rows[i%3] = append(s.rows[i%3], i)
+		s.rows[(i + 1) % 3] = append(s.rows[(i+1)%3], i*10)
+	}
+	for i := range 3 {
+		println(len(s.rows[i]), s.rows[i][0], s.rows[i][5])
+	}
+
+	// In an assignment of several values, each append still grows its own place.
+	total := 0
+	s.names["a"], total = append(s.names["a"], "x"), 1
+	s.names["a"], s.names["b"] = append(s.names["a"], "y", "z"), append(s.names["b"], "w")
+	s.rows[0], s.rows[1], total = append(s.rows[0], 100), append(s.rows[1], s.rows[0]...), total+1
+	println(len(s.names), total, len(s.rows[0]), len(s.rows[1]))
+	for k := range s.names {
+		println(k)
+	}
+}

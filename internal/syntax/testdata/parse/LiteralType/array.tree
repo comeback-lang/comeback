@@ -1,0 +1,16 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Assign :=
+        left:
+          Ident a
+        right:
+          CompositeLit
+            type: ArrayType
+              length: Int 2
+              element: Ident int
+            elements:
+              Int 1
+              Int 2

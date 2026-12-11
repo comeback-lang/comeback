@@ -1,0 +1,12 @@
+error[E0415]: `fallthrough` in the last clause of a `switch` has nowhere to go
+  at fail/fallthrough_in_last_case.cb:10:3
+   |
+10 |         fallthrough
+   |         ^^^^^^^^^^^ no clause follows this one
+   |
+help: remove it
+   |
+10 |         fallthrough
+   |         -----------
+
+cb: found 1 error; run `cb explain E0415` to read more about it

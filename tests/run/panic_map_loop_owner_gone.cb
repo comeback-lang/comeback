@@ -1,0 +1,17 @@
+package main
+
+type Index struct {
+	tables []map[int]int
+}
+
+func main() {
+	x := Index{tables: []map[int]int{{1: 1, 2: 2, 3: 3}}}
+	i := 0
+	for k := range x.tables[i] {
+		println(k)
+		// The slice that held the map is emptied: the loop cannot reach the map
+		// for its next entry.
+		x.tables = []map[int]int{}
+	}
+	println("not reached")
+}

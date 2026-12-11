@@ -1,0 +1,10 @@
+error[E0220]: `x.Name` is ambiguous: more than one embedded field of `Both` has a `Name`
+  at fail/ambiguous_selector.cb:18:12
+   |
+18 |     println(x.Name)
+   |               ^^^^ which `Name` is meant?
+   |
+note: a name is promoted from an embedded field only when no other embedded field at the same depth has it
+help: name the embedded field: `x.A.Name` or `x.B.Name`
+
+cb: found 1 error; run `cb explain E0220` to read more about it

@@ -1,0 +1,13 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Bad
+
+error[E0101]: expected `)`, found end of line
+  at Operand/unclosed_parenthesis.cb:4:13
+  |
+4 |     x := (a + b
+  |          ~ the parenthesis opens here
+  |                ^ the parenthesis is still open here

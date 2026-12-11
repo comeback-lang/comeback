@@ -1,0 +1,10 @@
+File package=main
+
+error[E0199]: type parameters are not supported yet
+  at TypeSpec/type_parameters.cb:3:10
+  |
+3 | type List[T any] struct {
+  |          ^^^^^^^ not supported by this version of cb
+  |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: declare the type for the concrete types it is used with

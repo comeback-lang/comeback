@@ -1,0 +1,6 @@
+File package=main
+  VarDecl
+    VarSpec
+      names:
+        Ident x
+      type: Ident shared

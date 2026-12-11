@@ -1,0 +1,7 @@
+package main
+
+func main() {
+	var small int8 = 3
+	var large int64 = 1000
+	println(large + small)
+}

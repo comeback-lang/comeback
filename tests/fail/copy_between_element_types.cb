@@ -1,0 +1,8 @@
+package main
+
+func main() {
+	a := make([]int, 3)
+	b := []string{"x"}
+	copy(a, b)
+	println(a[0])
+}

@@ -1,0 +1,10 @@
+package main
+
+func main() {
+	inout := 1
+	sink := 2
+	view := 3
+	from := 4
+	shared := 5
+	println(inout, sink, view, from, shared)
+}

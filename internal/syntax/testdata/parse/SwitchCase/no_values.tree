@@ -1,0 +1,24 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Switch
+        tag: Ident x
+        cases:
+          Case
+            body:
+              ExprStmt
+                Call
+                  function: Ident println
+                  arguments:
+                    String "one"
+
+error[E0101]: expected a value, found `:`
+  at SwitchCase/no_values.cb:5:6
+  |
+5 |     case:
+  |     ~~~~ a `case` names at least one value
+  |         ^ the values this case matches go here
+  |
+help: for the statements to run when no case matches, write `default:`

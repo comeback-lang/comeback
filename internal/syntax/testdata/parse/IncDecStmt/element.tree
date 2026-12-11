@@ -1,0 +1,13 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      IncDec ++
+        Index
+          operand: Ident counts
+          index: Ident i
+      IncDec --
+        Selector
+          operand: Ident p
+          name: Ident x

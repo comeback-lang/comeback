@@ -1,0 +1,506 @@
+// Package emit turns MIR into LLVM IR.
+//
+// Every local of a function is a slot on the stack that statements load from and
+// store to; LLVM's own passes turn the slots into registers. A boolean is a byte that
+// holds 0 or 1. A string is a pointer and a length, a slice a pointer, a length and a
+// capacity. Structs, arrays and maps live in memory and are copied as bytes: a
+// function receives the address of a copy made for it, and returns its results
+// through addresses the caller passes.
+//
+// The IR names no target and uses nothing that differs between the versions of LLVM
+// that cb supports, so one text serves every target and version.
+package emit
+
+import (
+	"path"
+	"sort"
+	"strconv"
+	"strings"
+
+	"github.com/comeback-lang/comeback/internal/llvmir"
+	"github.com/comeback-lang/comeback/internal/mir"
+	"github.com/comeback-lang/comeback/internal/rtir"
+	"github.com/comeback-lang/comeback/internal/source"
+	"github.com/comeback-lang/comeback/internal/types"
+)
+
+// Options says how to emit.
+type Options struct {
+	Sanitize bool // mark every function for AddressSanitizer
+}
+
+type emitter struct {
+	p      mir.Program
+	opts   Options
+	m      llvmir.Module
+	used   map[string]bool       // the support routines the program calls
+	eqs    map[types.Type]string // the functions that compare two values of a type kept in memory
+	hashes map[types.Type]string // the functions that hash a value of a type, for the keys of maps
+	descs  map[types.Type]string // the descriptors of the map types
+	made   []string              // helper functions generated on the way, in order
+
+	// The function being emitted.
+	f      mir.Func
+	head   []string // the entry block: the slots
+	body   []string
+	n      int      // numbers the values and labels of the function
+	addr   []string // for each local, the address of its slot
+	direct []string // for a Ref parameter, the address it stands for
+	// asks is set when the statement being emitted calls a routine that may ask for
+	// memory; allocating lists those routines.
+	asks       bool
+	allocating map[string]bool
+	// guarded is set when the function has a second check of an index, a bound or a
+	// position: it then gets the block those checks leave to.
+	guarded bool
+}
+
+// Emit returns the LLVM IR of a program.
+func Emit(p mir.Program, opts Options) string {
+	e := emitter{p: p, opts: opts, used: map[string]bool{}, eqs: map[types.Type]string{}, hashes: map[types.Type]string{}, descs: map[types.Type]string{}, made: []string{}}
+	e.allocating = rtir.Allocating()
+	e.m = llvmir.New(path.Base(strings.ReplaceAll(p.File.Path, "\\", "/")))
+	for _, g := range p.Globals {
+		e.m.Variable(llvmir.Global(g.Name) + " = internal global " + e.ty(g.Type) + " zeroinitializer")
+	}
+	functions := []string{}
+	for i := range p.Funcs {
+		functions = append(functions, e.function(p.Funcs[i]))
+	}
+
+	// The entry point the C runtime calls: it runs what must run before main, then
+	// the program's main, and reports success.
+	entry := []string{"define i32 @main()" + e.attributes() + " {", "entry:"}
+	for _, f := range p.Start {
+		entry = append(entry, "  call void "+llvmir.Global(p.Funcs[f].Name)+"()")
+	}
+	entry = append(entry, "  call void "+llvmir.Global(p.Funcs[p.Main].Name)+"()")
+	entry = append(entry, "  ret i32 0", "}")
+
+	groups := rtir.Select(e.used)
+	provided := map[string]bool{}
+	for _, g := range groups {
+		for _, r := range g.Routines {
+			provided[r] = true
+		}
+		for _, d := range g.Declares {
+			e.m.Declare(d)
+		}
+		e.m.Variable(e.marked(g.Text))
+	}
+	for _, name := range sortedNames(e.used) {
+		if !provided[name] {
+			broken("a call of the support routine " + name + ", which does not exist")
+		}
+	}
+	for _, text := range e.made {
+		e.m.Define(text)
+	}
+	for _, text := range functions {
+		e.m.Define(text)
+	}
+	e.m.Define(strings.Join(entry, "\n"))
+	return e.m.Text()
+}
+
+// attributes returns what follows the parameter list of every function definition.
+func (e *emitter) attributes() string {
+	if e.opts.Sanitize {
+		return " sanitize_address"
+	}
+	return ""
+}
+
+// marked returns the text of support routines with the attributes of this build on
+// every definition.
+func (e *emitter) marked(text string) string {
+	if !e.opts.Sanitize {
+		return text
+	}
+	lines := strings.Split(text, "\n")
+	for i, line := range lines {
+		if strings.HasPrefix(line, "define ") && strings.HasSuffix(line, " {") {
+			lines[i] = strings.TrimSuffix(line, " {") + " sanitize_address {"
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+// call records that a support routine is used and returns its IR name.
+func (e *emitter) rt(name string) string {
+	e.used[name] = true
+	if e.allocating[name] {
+		e.asks = true
+	}
+	return "@" + name
+}
+
+// sortedNames returns the names of a set in order.
+func sortedNames(set map[string]bool) []string {
+	names := []string{}
+	for name := range set {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	return names
+}
+
+func broken(what string) {
+	panic("internal compiler error: the emitter met " + what)
+}
+
+// ---- Types
+
+func (e *emitter) under(t types.Type) types.Type {
+	return e.p.Types.Underlying(t)
+}
+
+func (e *emitter) kind(t types.Type) types.Kind {
+	return e.p.Types.Under(t)
+}
+
+const (
+	stringType = "{ ptr, i64 }"
+	sliceType  = "{ ptr, i64, i64 }"
+)
+
+// ty returns the LLVM type of a comeback type.
+func (e *emitter) ty(t types.Type) string {
+	T := e.p.Types
+	u := T.Underlying(t)
+	switch T.Kind(u) {
+	case types.KindBool:
+		return "i8"
+	case types.KindInt8, types.KindUint8:
+		return "i8"
+	case types.KindInt16, types.KindUint16:
+		return "i16"
+	case types.KindInt32, types.KindUint32:
+		return "i32"
+	case types.KindInt, types.KindInt64, types.KindUint, types.KindUint64, types.KindUintptr:
+		return "i64"
+	case types.KindFloat32:
+		return "float"
+	case types.KindFloat64:
+		return "double"
+	case types.KindString:
+		return stringType
+	case types.KindSlice:
+		return sliceType
+	case types.KindMap:
+		return "ptr"
+	case types.KindArray:
+		return "[" + strconv.FormatInt(T.Len(u), 10) + " x " + e.ty(T.Elem(u)) + "]"
+	case types.KindStruct:
+		fields := []string{}
+		for i := 0; i < T.NumFields(u); i++ {
+			fields = append(fields, e.ty(T.Field(u, i).Type))
+		}
+		if len(fields) == 0 {
+			return "{}"
+		}
+		return "{ " + strings.Join(fields, ", ") + " }"
+	}
+	broken("the type " + T.String(t))
+	return ""
+}
+
+// inMemory reports whether values of a type are handled by their address: structs
+// and arrays. The other types are values LLVM holds in registers.
+func (e *emitter) inMemory(t types.Type) bool {
+	switch e.kind(t) {
+	case types.KindStruct, types.KindArray:
+		return true
+	}
+	return false
+}
+
+// size returns the size of a type in bytes, as a constant LLVM computes for the
+// target, so that the IR itself holds no fact about a target.
+func (e *emitter) size(t types.Type) string {
+	return "ptrtoint (ptr getelementptr (" + e.ty(t) + ", ptr null, i32 1) to i64)"
+}
+
+func (e *emitter) isSigned(t types.Type) bool {
+	return !e.p.Types.IsUnsigned(e.under(t))
+}
+
+func (e *emitter) isInt(t types.Type) bool {
+	return e.p.Types.IsInteger(e.under(t))
+}
+
+func (e *emitter) isFloat(t types.Type) bool {
+	return e.p.Types.IsFloat(e.under(t))
+}
+
+// ---- Building a function
+
+func (e *emitter) tmp() string {
+	e.n++
+	return "%t" + strconv.Itoa(e.n)
+}
+
+func (e *emitter) label(prefix string) string {
+	e.n++
+	return prefix + strconv.Itoa(e.n)
+}
+
+func (e *emitter) line(text string) {
+	e.body = append(e.body, "  "+text)
+}
+
+func (e *emitter) mark(label string) {
+	e.body = append(e.body, label+":")
+}
+
+// def adds `%tN = text` and returns the name.
+func (e *emitter) def(text string) string {
+	name := e.tmp()
+	e.line(name + " = " + text)
+	return name
+}
+
+// slot adds a slot of a type to the entry block and returns its address.
+func (e *emitter) slot(ty string) string {
+	e.n++
+	name := "%s" + strconv.Itoa(e.n)
+	e.head = append(e.head, "  "+name+" = alloca "+ty)
+	return name
+}
+
+func (e *emitter) function(f mir.Func) string {
+	e.f = f
+	e.head, e.body, e.n, e.guarded = []string{}, []string{}, 0, false
+	e.addr = make([]string, len(f.Locals))
+	e.direct = make([]string, len(f.Locals))
+	params := []string{}
+	for k, local := range f.Params {
+		l := f.Locals[local]
+		name := "%p" + strconv.Itoa(k)
+		switch {
+		case l.Ref:
+			e.direct[local] = name
+			params = append(params, "ptr "+name)
+		case e.inMemory(l.Type):
+			// The caller made this copy for the function, which uses it as its own.
+			e.addr[local] = name
+			params = append(params, "ptr "+name)
+		default:
+			e.addr[local] = "%l" + strconv.Itoa(int(local))
+			e.head = append(e.head, "  "+e.addr[local]+" = alloca "+e.ty(l.Type))
+			e.head = append(e.head, "  store "+e.ty(l.Type)+" "+name+", ptr "+e.addr[local])
+			params = append(params, e.ty(l.Type)+" "+name)
+		}
+	}
+	for k, local := range f.Results {
+		e.addr[local] = "%r" + strconv.Itoa(k)
+		params = append(params, "ptr "+e.addr[local])
+	}
+	for i, l := range f.Locals {
+		if e.addr[i] != "" || e.direct[i] != "" {
+			continue
+		}
+		e.addr[i] = "%l" + strconv.Itoa(i)
+		if l.Ref {
+			e.head = append(e.head, "  "+e.addr[i]+" = alloca ptr")
+		} else {
+			e.head = append(e.head, "  "+e.addr[i]+" = alloca "+e.ty(l.Type))
+		}
+	}
+	for i, block := range f.Blocks {
+		e.mark("b" + strconv.Itoa(i))
+		for _, s := range block.Stmts {
+			// A statement that may ask for memory says where it is first, for the
+			// message when there is none. Whether it may is known once it is
+			// emitted, so its lines are gathered apart and added after the note.
+			before := e.body
+			e.body = []string{}
+			e.asks = false
+			e.stmt(s)
+			if e.asks {
+				pos, size := e.position(s.Span)
+				before = append(before, "  store ptr "+pos+", ptr @cb.alloc.at")
+				before = append(before, "  store i64 "+size+", ptr @cb.alloc.at.n")
+			}
+			before = append(before, e.body...)
+			e.body = before
+		}
+		e.term(block.Term)
+	}
+	if e.guarded {
+		text := "cb made a mistake in " + f.Name + ": an index, a bound or a position is used without the check it needs; please report it"
+		e.mark(guardBlock)
+		e.line("call void " + e.rt("cb.panic.message") + "(ptr " + e.m.Constant(text) + ", i64 " + strconv.Itoa(len(text)) + ", ptr null, i64 0)")
+		e.line("unreachable")
+	}
+	lines := []string{"define internal void " + llvmir.Global(f.Name) + "(" + strings.Join(params, ", ") + ")" + e.attributes() + " {", "entry:"}
+	lines = append(lines, e.head...)
+	lines = append(lines, "  br label %b0")
+	lines = append(lines, e.body...)
+	lines = append(lines, "}")
+	return strings.Join(lines, "\n")
+}
+
+// ---- Places and operands
+
+// Memory safety rests on one thing in this part of the compiler: every index into a
+// slice, a string or an array, every bound of a window and every position of a map
+// is inside what it addresses when it is used. Lowering checks each of them where
+// the program wrote it and reports the mistake of the program there, with its
+// position. A mistake of the compiler in that work, a check left out or made before
+// code that can change the length, must not become a read or a write outside the
+// buffer: so the emitter checks again, at the instruction that uses the address. This
+// second check never fails in a correct compiler, and where the first one is in
+// sight the optimizer removes it.
+
+const guardBlock = "unchecked"
+
+// within continues only when x is below n, both unsigned.
+func (e *emitter) within(x string, n string) {
+	e.proceed(e.def("icmp ult i64 " + x + ", " + n))
+}
+
+// atMost continues only when x is at most n, both unsigned.
+func (e *emitter) atMost(x string, n string) {
+	e.proceed(e.def("icmp ule i64 " + x + ", " + n))
+}
+
+func (e *emitter) proceed(ok string) {
+	next := e.label("in")
+	e.line("br i1 " + ok + ", label %" + next + ", label %" + guardBlock)
+	e.mark(next)
+	e.guarded = true
+}
+
+// address returns the address of a place and the type of what it holds.
+func (e *emitter) address(place mir.Place) (string, types.Type) {
+	T := e.p.Types
+	at := ""
+	t := mir.RootType(e.p, e.f, place)
+	switch {
+	case place.Global:
+		at = llvmir.Global(e.p.Globals[place.Root].Name)
+	case e.direct[place.Root] != "":
+		at = e.direct[place.Root]
+	case e.f.Locals[place.Root].Ref:
+		at = e.def("load ptr, ptr " + e.addr[place.Root])
+	default:
+		at = e.addr[place.Root]
+	}
+	for _, step := range place.Proj {
+		u := T.Underlying(t)
+		switch step.Kind {
+		case mir.ProjField:
+			at = e.def("getelementptr inbounds " + e.ty(t) + ", ptr " + at + ", i32 0, i32 " + strconv.Itoa(int(step.Field)))
+		case mir.ProjIndex:
+			index := strconv.FormatInt(step.Const, 10)
+			if step.Local >= 0 {
+				index = e.def("load i64, ptr " + e.addr[step.Local])
+			}
+			if T.Kind(u) == types.KindArray {
+				if step.Local >= 0 {
+					e.within(index, strconv.FormatInt(T.Len(u), 10))
+				}
+				at = e.def("getelementptr inbounds " + e.ty(t) + ", ptr " + at + ", i64 0, i64 " + index)
+			} else {
+				// A slice or a string: the pointer to its elements is its first field,
+				// and its length the second.
+				data := e.def("load ptr, ptr " + at)
+				length := e.def("getelementptr inbounds " + stringType + ", ptr " + at + ", i32 0, i32 1")
+				e.within(index, e.def("load i64, ptr "+length))
+				at = e.def("getelementptr inbounds " + e.ty(mir.Step(T, t, step)) + ", ptr " + data + ", i64 " + index)
+			}
+		}
+		t = mir.Step(T, t, step)
+	}
+	return at, t
+}
+
+// value returns an operand of a type LLVM holds in a register.
+func (e *emitter) value(o mir.Operand) string {
+	if e.inMemory(o.Type) {
+		broken("a value of the type " + e.p.Types.String(o.Type) + " where a register is needed")
+	}
+	switch o.Kind {
+	case mir.OperandConst:
+		return e.constant(o)
+	case mir.OperandZero:
+		switch {
+		case e.isFloat(o.Type):
+			return "0.0"
+		case e.isInt(o.Type) || e.kind(o.Type) == types.KindBool:
+			return "0"
+		case e.kind(o.Type) == types.KindMap:
+			return "null"
+		}
+		return "zeroinitializer"
+	case mir.OperandCopy:
+		at, _ := e.address(o.Place)
+		return e.def("load " + e.ty(o.Type) + ", ptr " + at)
+	}
+	broken("an operand without a value")
+	return ""
+}
+
+// pointer returns the address of the value of an operand of a type kept in memory.
+func (e *emitter) pointer(o mir.Operand) string {
+	switch o.Kind {
+	case mir.OperandCopy:
+		at, _ := e.address(o.Place)
+		return at
+	case mir.OperandZero:
+		at := e.slot(e.ty(o.Type))
+		e.zero(at, o.Type)
+		return at
+	}
+	broken("a constant of a type kept in memory")
+	return ""
+}
+
+// zero sets the value of a type at an address to zero.
+func (e *emitter) zero(at string, t types.Type) {
+	e.m.Declare("void @llvm.memset.p0.i64(ptr, i8, i64, i1)")
+	e.line("call void @llvm.memset.p0.i64(ptr " + at + ", i8 0, i64 " + e.size(t) + ", i1 false)")
+}
+
+// copy copies the value of a type kept in memory from one address to another.
+func (e *emitter) copy(to string, from string, t types.Type) {
+	e.m.Declare("void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1)")
+	e.line("call void @llvm.memcpy.p0.p0.i64(ptr " + to + ", ptr " + from + ", i64 " + e.size(t) + ", i1 false)")
+}
+
+// put stores the value of an operand at an address.
+func (e *emitter) put(at string, o mir.Operand) {
+	if !e.inMemory(o.Type) {
+		e.line("store " + e.ty(o.Type) + " " + e.value(o) + ", ptr " + at)
+		return
+	}
+	if o.Kind == mir.OperandZero {
+		e.zero(at, o.Type)
+		return
+	}
+	e.copy(at, e.pointer(o), o.Type)
+}
+
+// position returns a constant that says where a span of the source is, for the
+// message of a panic, and its length.
+func (e *emitter) position(span source.Span) (string, string) {
+	line, column := e.p.File.Position(span.Start)
+	text := "  at " + e.p.File.Path + ":" + strconv.Itoa(line) + ":" + strconv.Itoa(column) + "\n"
+	return e.m.Constant(text), strconv.Itoa(len(text))
+}
+
+// part returns field i of a value of an aggregate register type: a string or a slice.
+func (e *emitter) part(ty string, v string, i int) string {
+	return e.def("extractvalue " + ty + " " + v + ", " + strconv.Itoa(i))
+}
+
+// pack builds a value of an aggregate register type from its fields, given with
+// their types.
+func (e *emitter) pack(ty string, fields []string) string {
+	v := "poison"
+	for i, f := range fields {
+		v = e.def("insertvalue " + ty + " " + v + ", " + f + ", " + strconv.Itoa(i))
+	}
+	return v
+}

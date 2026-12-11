@@ -1,0 +1,2 @@
+panic: integer divide by zero
+  at run/panic_in_initializer.cb:6:15

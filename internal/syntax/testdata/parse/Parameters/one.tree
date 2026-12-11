@@ -1,0 +1,10 @@
+File package=main
+  FuncDecl
+    name: Ident f
+    signature: Signature
+      parameters:
+        Param
+          names:
+            Ident a
+          type: Ident int
+    body: Block

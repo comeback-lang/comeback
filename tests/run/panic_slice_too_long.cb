@@ -1,0 +1,12 @@
+package main
+
+type nothing struct{}
+
+func main() {
+	// Elements that take no room can be counted very far, and no further than the
+	// largest int.
+	z := make([]nothing, 1<<62)
+	println(len(z))
+	z = append(z, z...)
+	println(len(z))
+}

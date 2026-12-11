@@ -1,0 +1,26 @@
+package main
+
+type names []string
+
+type group struct {
+	members names
+}
+
+func (n names) first() string {
+	mine := n
+	return mine[0]
+}
+
+func pack(members names) group {
+	return group{members: members}
+}
+
+func pair(a []int) [][]int {
+	b := []int(a)
+	return [][]int{a, b}
+}
+
+func main() {
+	g := pack(names{"x"})
+	println(g.members.first(), len(pair([]int{1})))
+}

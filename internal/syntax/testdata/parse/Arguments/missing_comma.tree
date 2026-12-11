@@ -1,6 +1,8 @@
 File package=main
-  FuncDecl main
-    Block
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
       Bad
 
 error[E0101]: expected `,` or `)`, found string literal

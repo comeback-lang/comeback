@@ -1,0 +1,9 @@
+error[E0217]: function `main` cannot have results
+  at fail/main_with_result.cb:3:10
+  |
+3 | func main() int {
+  |          ^^^^^^ `main` is declared as `func main()`
+  |
+note: `main` and `init` are called by the program's start, which passes nothing and expects nothing back
+
+cb: found 1 error; run `cb explain E0217` to read more about it

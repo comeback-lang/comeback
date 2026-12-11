@@ -1,0 +1,13 @@
+package main
+
+func ends(nums ...int) (first, last int) {
+	if len(nums) == 0 {
+		return
+	}
+	return nums[0], nums[len(nums)-1]
+}
+
+func main() {
+	a, b := ends(1, 2, 3)
+	println(a, b)
+}

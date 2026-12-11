@@ -1,0 +1,8 @@
+package main
+
+func main() {
+	a[i] = 1
+	p.x = 2
+	m["k"] = 3
+	_ = f()
+}

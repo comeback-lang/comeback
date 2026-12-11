@@ -1,0 +1,30 @@
+10 3 8
+range 0
+range 1
+range 2
+7
+0 0
+0 1
+1 0
+1 1
+zero
+small
+small
+small
+big
+zero
+zero or one
+zero or one
+two
+other
+medium 20
+only default
+second
+odd 1
+odd 3
+not one 0
+not one 2
+less
+false true true false
+short circuit
+true

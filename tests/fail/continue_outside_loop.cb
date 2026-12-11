@@ -1,0 +1,9 @@
+package main
+
+func main() {
+	n := 2
+	switch n {
+	case 2:
+		continue
+	}
+}

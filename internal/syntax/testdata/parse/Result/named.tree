@@ -1,0 +1,21 @@
+File package=main
+  FuncDecl
+    name: Ident divide
+    signature: Signature
+      parameters:
+        Param
+          names:
+            Ident a
+            Ident b
+          type: Ident int
+      results:
+        Param
+          names:
+            Ident q
+          type: Ident int
+        Param
+          names:
+            Ident ok
+          type: Ident bool
+    body: Block
+      Return

@@ -1,0 +1,9 @@
+error[E0205]: `a + b` is computed and never used
+  at fail/expression_not_used.cb:5:2
+  |
+5 |     a + b
+  |     ^^^^^ a value by itself does nothing
+  |
+help: assign it to a variable, or remove the statement
+
+cb: found 1 error; run `cb explain E0205` to read more about it

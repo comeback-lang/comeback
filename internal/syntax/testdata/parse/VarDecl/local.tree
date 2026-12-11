@@ -1,0 +1,16 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      VarDecl
+        VarSpec
+          names:
+            Ident count
+          type: Ident int
+      VarDecl
+        VarSpec
+          names:
+            Ident name
+          values:
+            String "cb"

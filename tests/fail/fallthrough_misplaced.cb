@@ -1,0 +1,14 @@
+package main
+
+func main() {
+	n := 1
+	switch n {
+	case 1:
+		if n > 0 {
+			fallthrough
+		}
+		println("one")
+	case 2:
+		println("two")
+	}
+}

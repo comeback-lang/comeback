@@ -1,0 +1,7 @@
+package main
+
+func main() {
+	const limit = 10
+	var count int
+	type Celsius float64
+}

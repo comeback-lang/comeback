@@ -1,0 +1,4 @@
+package main
+
+func () Add(n int) {
+}

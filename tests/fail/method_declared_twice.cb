@@ -1,0 +1,16 @@
+package main
+
+type Point struct {
+	X, Y int
+}
+
+func (p Point) Sum() int {
+	return p.X + p.Y
+}
+
+func (p Point) Sum() int {
+	return p.Y + p.X
+}
+
+func main() {
+}

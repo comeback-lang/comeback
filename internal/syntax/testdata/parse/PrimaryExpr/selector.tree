@@ -1,13 +1,12 @@
 File package=main
-  FuncDecl main
-    Block
-      Bad
-
-error[E0199]: selectors (`x.y`) are not supported yet
-  at PrimaryExpr/selector.cb:4:5
-  |
-4 |     fmt.Println("hi")
-  |        ^^^^^^^^ not supported by this version of cb
-  |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: to print a line, call the builtin `println`, as in `println("Hello")`
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      ExprStmt
+        Call
+          function: Selector
+            operand: Ident fmt
+            name: Ident Println
+          arguments:
+            String "hi"

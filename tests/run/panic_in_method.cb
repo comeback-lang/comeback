@@ -1,0 +1,18 @@
+package main
+
+type Queue struct {
+	items []string
+}
+
+func (q inout Queue) Pop() string {
+	first := q.items[0]
+	copy(q.items, q.items[1:])
+	q.items = q.items[:len(q.items)-1]
+	return first
+}
+
+func main() {
+	q := Queue{items: []string{"a", "b"}}
+	println(q.Pop(), q.Pop())
+	println(q.Pop())
+}

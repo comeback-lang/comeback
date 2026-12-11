@@ -1,0 +1,10 @@
+package main
+
+func main() {
+	switch x {
+	case 1:
+		fallthrough
+	case 2:
+		println("low")
+	}
+}

@@ -1,0 +1,9 @@
+package main
+
+func main() {
+	nums := []int{1, 2, 3}
+	println("before")
+	i := 5
+	println(nums[i])
+	println("after")
+}

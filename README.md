@@ -13,30 +13,84 @@ Go or Google.
 
 ## Status
 
-What works today is the smallest program:
+What works today is the core of the language that comeback shares with Go:
 
 ```go
 package main
 
+type Counter struct {
+	counts map[string]int
+	total  int
+}
+
+// An inout receiver is the value the method was called on.
+func (c inout Counter) Add(word string) {
+	c.counts[word]++
+	c.total++
+}
+
 func main() {
-	println("Hello, World!")
+	c := Counter{counts: map[string]int{}}
+	for _, w := range []string{"to", "be", "or", "not", "to", "be"} {
+		c.Add(w)
+	}
+	for word, n := range c.counts {
+		println(word, n)
+	}
+	println("words:", c.total)
 }
 ```
 
 ```
-$ cb run hello.cb
-Hello, World!
+$ cb run count.cb
+to 2
+be 2
+or 1
+not 1
+words: 6
 ```
 
-The compiler handles functions without parameters or results, calls between them, `init`
-functions, string literals, and the builtins `println` and `print`, which write their
-arguments to standard output. Every
-other part of the language is reported as not supported yet, with a diagnostic code of its
-own (`E0199`), so a limit of the compiler is never mistaken for a mistake in the program.
+In the language so far:
+
+* Booleans, every sized integer, `float32` and `float64`, strings, arrays, slices, maps and
+  structs, with embedding and promoted fields and methods.
+* Constants, typed and untyped, with `iota`; package variables, set in the order their
+  values need; `init` functions.
+* Functions with several results, named results and variadic parameters; methods with a
+  default receiver or an `inout` receiver.
+* `if`, the three forms of `for`, `range` over an integer, a slice, an array, a string and a
+  map, `switch` with `fallthrough`, labels with `break` and `continue`.
+* The builtins `len`, `cap`, `append`, `copy`, `delete`, `clear`, `make`, `min`, `max`,
+  `print`, `println` and `panic`.
+
+Where comeback already differs from Go:
+
+* A method that changes its receiver declares it `inout` where Go takes a pointer.
+* A slice passed to a function is lent for the call: the function may read it and pass it
+  on, and may not return it or keep it. It returns a slice of its own instead, such as
+  `append([]int{}, s...)`.
+* A map keeps its entries in the order they were inserted, and a loop over a map may assign,
+  delete and insert.
+* Every integer operation has one defined result: arithmetic wraps, a shift by the width of
+  the type or more gives 0 or -1, and a float that does not fit an integer type converts to
+  the nearest value that does.
+* Operands are computed strictly from left to right.
+* `s[a:b]` is a window with no spare capacity, and `p = append(p, v)` must name the same
+  place on both sides.
+* A variable that is only ever written counts as unused.
+
+Not there yet: packages and imports, optional and error types (so `m[k]` cannot be read
+yet, only assigned and updated), pointers, function values and closures, interfaces,
+generics, goroutines and channels, and the ownership checks that will make the language
+memory safe without a garbage collector. Memory is not freed yet, and a panic prints its
+message with the position and ends the program. Whatever the compiler does not handle yet
+is reported with a diagnostic code of its own (`E0199`) that says what to write meanwhile,
+so a limit of the compiler is never mistaken for a mistake in the program.
 
 Commands:
 
-* `cb build file.cb` compiles a program to an executable. `--emit-ll` keeps the LLVM IR.
+* `cb build file.cb` compiles a program to an executable. `-o` names it, `-O` optimizes,
+  `--emit-ll` keeps the LLVM IR and `--emit-mir` writes the compiler's middle representation.
 * `cb run file.cb [arguments]` compiles a program and runs it.
 * `cb explain [code]` explains a diagnostic code, or lists them all.
 * `cb version`
@@ -83,6 +137,8 @@ LLVM's.
 ```
 just build        # builds _OUT/cb
 just check        # formatting, static checks, unit tests and the golden suite
+just compat       # the programs that are also Go programs must print the same in Go
+just sanitize     # the golden programs again, built with AddressSanitizer
 just              # lists every recipe
 ```
 
@@ -95,12 +151,16 @@ just              # lists every recipe
 | `internal/host` | the only package that talks to the operating system |
 | `internal/diag` | diagnostics: their structure, text and JSON forms, and the explanations behind `cb explain` |
 | `internal/syntax` | lexer, parser and syntax tree |
-| `internal/check` | the checker |
-| `internal/codegen`, `internal/llvmir` | LLVM IR generation |
+| `internal/constant`, `internal/types` | exact constant values, and the table of types |
+| `internal/check` | the checker: names, types, constants, statements |
+| `internal/mir` | the middle representation: a control flow graph over places, with its verifier |
+| `internal/lower` | the checked tree to MIR |
+| `internal/emit`, `internal/llvmir` | MIR to LLVM IR |
+| `internal/rtir` | what a program needs at run time (printing, strings, slices, maps, panics), in LLVM IR |
 | `internal/build` | the driver: source file to LLVM IR to executable, through clang |
 | `doc/spec/grammar.ebnf` | the grammar; the tests keep it in step with the lexer and the parser |
 | `tools/cbvet` | the analyzer that keeps Stage 0 inside Convertible Go |
-| `tests/` | the golden harness, with programs that must run (`run/`) and programs the compiler must reject (`fail/`) |
+| `tests/` | the golden harness, with programs that must run (`run/`), programs the compiler must reject (`fail/`) and programs with their expected MIR (`mir/`) |
 
 ## License
 

@@ -1,0 +1,1171 @@
+package check
+
+import (
+	"strconv"
+	"strings"
+
+	"github.com/comeback-lang/comeback/internal/constant"
+	"github.com/comeback-lang/comeback/internal/diag"
+	"github.com/comeback-lang/comeback/internal/source"
+	"github.com/comeback-lang/comeback/internal/syntax"
+	"github.com/comeback-lang/comeback/internal/types"
+)
+
+// ---- Collecting the package level declarations
+
+// collect creates an object for every package level name, before anything is
+// resolved, so that declarations may refer to each other in any order.
+func (c *checker) collect() {
+	root := c.tree.Node(c.tree.Root)
+	methods := []int32{}
+	for i := 0; i < c.tree.ListLen(root.A); i++ {
+		index := c.tree.ListAt(root.A, i)
+		decl := c.tree.Node(index)
+		switch decl.Kind {
+		case syntax.NodeConstDecl:
+			c.collectConsts(index)
+		case syntax.NodeVarDecl:
+			for j := 0; j < c.tree.ListLen(decl.A); j++ {
+				spec := c.tree.ListAt(decl.A, j)
+				names := c.tree.Node(spec).A
+				for k := 0; k < c.tree.ListLen(names); k++ {
+					ident := c.tree.ListAt(names, k)
+					c.declare(c.add(Object{Kind: ObjVar, Name: c.tree.Name(ident), Ident: ident, Func: -1, spec: spec, place: int32(k)}))
+				}
+				c.info.Globals = append(c.info.Globals, Global{Spec: spec, Index: -1})
+			}
+		case syntax.NodeTypeDecl:
+			for j := 0; j < c.tree.ListLen(decl.A); j++ {
+				c.declareType(c.tree.ListAt(decl.A, j))
+			}
+		case syntax.NodeFuncDecl:
+			name := c.tree.Name(decl.A)
+			fi := int32(len(c.info.Funcs))
+			obj := c.add(Object{Kind: ObjFunc, Name: name, Ident: decl.A, Func: fi})
+			c.info.Funcs = append(c.info.Funcs, Func{Decl: index, Object: obj, Name: name})
+			c.info.Ref[decl.A] = obj
+			switch {
+			case decl.D != 0:
+				methods = append(methods, fi)
+			case name == "init":
+				// A package may have any number of init functions. They are not names:
+				// they run by themselves before main, in the order they are written.
+				c.info.Inits = append(c.info.Inits, fi)
+			default:
+				if c.declare(obj) && name == "main" {
+					c.info.Main = fi
+				}
+			}
+		}
+	}
+	for _, fi := range methods {
+		c.collectMethod(fi)
+	}
+}
+
+// declareType creates the object of a type declaration and puts it into the current
+// scope. A declared type is a new named type; an alias is only another name.
+func (c *checker) declareType(spec int32) int32 {
+	n := c.tree.Node(spec)
+	name := c.tree.Name(n.A)
+	o := Object{Kind: ObjType, Name: name, Ident: n.A, Func: -1, spec: spec}
+	if n.Flag&syntax.FlagAlias == 0 {
+		o.Type = c.info.Types.NewNamed(name, spec)
+	}
+	obj := c.add(o)
+	c.declare(obj)
+	return obj
+}
+
+// collectConsts creates the objects of a constant declaration. A line of a group that
+// gives no value repeats the type and the values of the line before it.
+func (c *checker) collectConsts(decl int32) []int32 {
+	objs := []int32{}
+	n := c.tree.Node(decl)
+	from := int32(0)
+	for j := 0; j < c.tree.ListLen(n.A); j++ {
+		spec := c.tree.ListAt(n.A, j)
+		s := c.tree.Node(spec)
+		if c.tree.ListLen(s.C) > 0 || s.B != 0 {
+			from = spec
+		}
+		for k := 0; k < c.tree.ListLen(s.A); k++ {
+			ident := c.tree.ListAt(s.A, k)
+			obj := c.add(Object{Kind: ObjConst, Name: c.tree.Name(ident), Ident: ident, Func: -1, spec: spec, from: from, place: int32(k), iota: int64(j)})
+			objs = append(objs, obj)
+			if c.fn < 0 {
+				c.declare(obj)
+			}
+		}
+	}
+	return objs
+}
+
+// collectMethod attaches a method to the type its receiver names.
+func (c *checker) collectMethod(fi int32) {
+	decl := c.tree.Node(c.info.Funcs[fi].Decl)
+	recv := c.tree.Node(decl.D)
+	base := recv.B
+	for c.tree.Node(base).Kind == syntax.NodeParen {
+		base = c.tree.Node(base).A
+	}
+	name := c.tree.Name(decl.A)
+	if c.tree.Node(base).Kind != syntax.NodeIdent {
+		c.report(diag.Diagnostic{
+			Code:    diag.BadReceiver,
+			Message: "a method cannot be declared on `" + c.text(base) + "`",
+			Primary: diag.Label{Span: c.span(base), Text: "the receiver must be a type declared with a name"},
+			Notes:   []string{"a method belongs to a type that the same package declares with `type`"},
+			Help:    []string{"declare a type for it, as in `type List " + c.text(base) + "`, and use that as the receiver"},
+		})
+		return
+	}
+	typeName := c.tree.Name(base)
+	obj, ok := c.scopes[c.pkg].names[typeName]
+	if !ok {
+		if u, predeclared := c.scopes[c.universe].names[typeName]; predeclared && c.info.Objects[u].Kind == ObjType {
+			c.report(diag.Diagnostic{
+				Code:    diag.BadReceiver,
+				Message: "a method cannot be declared on the predeclared type `" + typeName + "`",
+				Primary: diag.Label{Span: c.span(base), Text: "`" + typeName + "` is not declared in this package"},
+				Notes:   []string{"a method belongs to a type that the same package declares with `type`"},
+				Help:    []string{"declare a type for it, as in `type My" + strings.ToUpper(typeName[:1]) + typeName[1:] + " " + typeName + "`, and use that as the receiver"},
+			})
+			return
+		}
+		c.undefined(base)
+		return
+	}
+	c.info.Ref[base] = obj
+	if c.info.Objects[obj].Kind != ObjType {
+		c.notAType(base, obj)
+		return
+	}
+	c.resolve(obj)
+	named := c.info.Objects[obj].Type
+	if named == types.Invalid {
+		return
+	}
+	if c.info.Types.Kind(named) != types.KindNamed {
+		c.report(diag.Diagnostic{
+			Code:    diag.BadReceiver,
+			Message: "a method cannot be declared on `" + typeName + "`, which is another name for `" + c.typeName(named) + "`",
+			Primary: diag.Label{Span: c.span(base), Text: "this is an alias, not a type of its own"},
+			Related: []diag.Label{{Span: c.span(c.info.Objects[obj].Ident), Text: "declared here with `=`"}},
+			Notes:   []string{"a method belongs to a type that the same package declares with `type`"},
+		})
+		return
+	}
+	f := c.info.Funcs[fi]
+	f.Method = true
+	f.RecvType = named
+	c.info.Funcs[fi] = f
+	c.info.Objects[f.Object].Name = typeName + "." + name
+	for _, m := range c.info.Types.Methods(named) {
+		if m.Name == name {
+			d := diag.Diagnostic{
+				Code:    diag.Redeclared,
+				Message: "method `" + typeName + "." + name + "` is declared twice",
+				Primary: diag.Label{Span: c.span(decl.A), Text: "declared again here"},
+				Related: []diag.Label{{Span: c.span(c.tree.Node(c.info.Funcs[m.Func].Decl).A), Text: "first declared here"}},
+				Notes:   []string{"a type can have only one method of each name"},
+				Help:    []string{"remove one of the two declarations, or give one a different name"},
+			}
+			c.report(d)
+			return
+		}
+	}
+	mode := types.ModeDefault
+	switch {
+	case recv.Flag&syntax.FlagInout != 0:
+		mode = types.ModeInout
+	case recv.Flag&syntax.FlagSink != 0:
+		mode = types.ModeSink
+	}
+	c.info.Types.AddMethod(named, types.Method{Name: name, Mode: mode, Func: fi})
+}
+
+func (c *checker) notAType(node int32, obj int32) {
+	o := c.info.Objects[obj]
+	d := diag.Diagnostic{
+		Code:    diag.NotAType,
+		Message: "`" + o.Name + "` is not a type",
+		Primary: diag.Label{Span: c.span(node), Text: "a type is expected here, and `" + o.Name + "` is a " + c.what(obj)},
+	}
+	if o.Ident != 0 {
+		d.Related = []diag.Label{{Span: c.span(o.Ident), Text: "`" + o.Name + "` is declared here"}}
+	}
+	c.report(d)
+}
+
+// ---- Resolving declarations
+
+// saved is the part of the checker's state that belongs to the declaration being
+// checked. Resolving another declaration on demand must not disturb it.
+type saved struct {
+	current  int32
+	fn       int32
+	iota     int64
+	iotaOK   bool
+	indirect int
+	depends  int32
+}
+
+func (c *checker) enterPackage() saved {
+	s := saved{current: c.current, fn: c.fn, iota: c.iota, iotaOK: c.iotaOK, indirect: c.indirect, depends: c.depends}
+	c.current, c.fn, c.iotaOK, c.indirect, c.depends = c.pkg, -1, false, 0, 0
+	return s
+}
+
+func (c *checker) leave(s saved) {
+	c.current, c.fn, c.iota, c.iotaOK, c.indirect, c.depends = s.current, s.fn, s.iota, s.iotaOK, s.indirect, s.depends
+}
+
+// resolve makes sure a package level object has its type, and a constant its value.
+func (c *checker) resolve(obj int32) {
+	o := c.info.Objects[obj]
+	if o.state != unresolved || o.Ident == 0 {
+		return
+	}
+	switch o.Kind {
+	case ObjType:
+		s := c.enterPackage()
+		c.resolveType(obj)
+		c.leave(s)
+	case ObjConst:
+		s := c.enterPackage()
+		c.resolveConst(obj)
+		c.leave(s)
+	case ObjVar:
+		if o.Func < 0 {
+			s := c.enterPackage()
+			c.resolveVarSpec(o.spec)
+			c.leave(s)
+		}
+	case ObjFunc:
+		s := c.enterPackage()
+		c.signature(o.Func)
+		c.leave(s)
+	}
+}
+
+// resolveAll resolves every package level declaration, then checks what can only be
+// checked once all types are known.
+func (c *checker) resolveAll() {
+	last := int32(len(c.info.Objects))
+	// Types first: what follows looks inside them.
+	for obj := int32(1); obj < last; obj++ {
+		if o := c.info.Objects[obj]; o.Ident != 0 && o.Kind == ObjType {
+			c.resolve(obj)
+		}
+	}
+	for obj := int32(1); obj < last; obj++ {
+		if o := c.info.Objects[obj]; o.Ident != 0 && (o.Kind != ObjVar || o.Func < 0) {
+			c.resolve(obj)
+		}
+	}
+	// A struct type cannot have a field and a method of one name.
+	for obj := int32(1); obj < last; obj++ {
+		o := c.info.Objects[obj]
+		if o.Kind != ObjType || o.Ident == 0 || o.Type == types.Invalid || c.info.Types.Kind(o.Type) != types.KindNamed {
+			continue
+		}
+		for _, m := range c.info.Types.Methods(o.Type) {
+			for i := 0; i < c.info.Types.NumFields(o.Type); i++ {
+				if c.info.Types.Field(o.Type, i).Name != m.Name {
+					continue
+				}
+				c.report(diag.Diagnostic{
+					Code:    diag.Redeclared,
+					Message: "type `" + o.Name + "` has a field and a method that are both named `" + m.Name + "`",
+					Primary: diag.Label{Span: c.span(c.tree.Node(c.info.Funcs[m.Func].Decl).A), Text: "the method is declared here"},
+					Related: []diag.Label{{Span: c.span(o.Ident), Text: "the type has a field `" + m.Name + "`"}},
+					Notes:   []string{"`x." + m.Name + "` could mean either, so a type cannot have both"},
+					Help:    []string{"give the field or the method a different name"},
+				})
+			}
+		}
+	}
+	c.entryPoints()
+}
+
+// entryPoints checks main and the init functions.
+func (c *checker) entryPoints() {
+	check := func(fi int32) {
+		f := c.info.Funcs[fi]
+		if len(f.Params) == 0 && len(f.Results) == 0 {
+			return
+		}
+		decl := c.tree.Node(f.Decl)
+		what := "parameters"
+		if len(f.Params) == 0 {
+			what = "results"
+		}
+		c.report(diag.Diagnostic{
+			Code:    diag.BadEntrySignature,
+			Message: "function `" + f.Name + "` cannot have " + what,
+			Primary: diag.Label{Span: c.span(decl.B), Text: "`" + f.Name + "` is declared as `func " + f.Name + "()`"},
+			Notes:   []string{"`main` and `init` are called by the program's start, which passes nothing and expects nothing back"},
+		})
+	}
+	for _, fi := range c.info.Inits {
+		check(fi)
+	}
+	if c.info.Main >= 0 {
+		check(c.info.Main)
+		return
+	}
+	if c.tree.Package == 0 || c.tree.Name(c.tree.Package) != "main" {
+		return
+	}
+	d := diag.Diagnostic{
+		Code:    diag.MissingMain,
+		Message: "the program has no function `main`",
+		Primary: diag.Label{Span: c.span(c.tree.Package), Text: "`package main` is a program, and a program starts in `main`"},
+		Help:    []string{"declare it: `func main() {}`"},
+	}
+	if obj, ok := c.scopes[c.pkg].names["main"]; ok && c.info.Objects[obj].Kind != ObjFunc {
+		d.Related = []diag.Label{{Span: c.span(c.info.Objects[obj].Ident), Text: "this `main` is a " + c.what(obj) + ", not a function"}}
+	}
+	c.report(d)
+}
+
+// resolveType finds the underlying type of a declared type.
+func (c *checker) resolveType(obj int32) {
+	c.info.Objects[obj].state = resolving
+	spec := c.tree.Node(c.info.Objects[obj].spec)
+	under := c.typeExpr(spec.B)
+	o := c.info.Objects[obj]
+	switch {
+	case under == types.Invalid:
+		o.Type = types.Invalid
+	case spec.Flag&syntax.FlagAlias != 0:
+		o.Type = under
+	default:
+		c.info.Types.SetUnderlying(o.Type, under)
+	}
+	o.state = resolved
+	c.info.Objects[obj] = o
+	c.info.TypeOf[spec.A] = o.Type
+}
+
+// recursive reports a type that contains itself.
+func (c *checker) recursive(use int32, obj int32) {
+	o := c.info.Objects[obj]
+	c.report(diag.Diagnostic{
+		Code:    diag.RecursiveType,
+		Message: "type `" + o.Name + "` contains itself",
+		Primary: diag.Label{Span: c.span(use), Text: "a `" + o.Name + "` would hold another `" + o.Name + "` here, without end"},
+		Related: []diag.Label{{Span: c.span(o.Ident), Text: "`" + o.Name + "` is declared here"}},
+		Notes:   []string{"a struct or an array holds its fields and elements in place, so a type cannot be a part of itself"},
+		Help:    []string{"a slice can refer to the type it is part of, as in `[]" + o.Name + "`"},
+	})
+}
+
+// resolveConst computes the type and value of a constant.
+func (c *checker) resolveConst(obj int32) {
+	o := c.info.Objects[obj]
+	o.state = resolving
+	c.info.Objects[obj] = o
+	typ, val := c.constValue(obj)
+	o = c.info.Objects[obj]
+	o.Type, o.Value, o.state = typ, val, resolved
+	c.info.Objects[obj] = o
+	c.info.TypeOf[o.Ident] = typ
+	c.info.ValueOf[o.Ident] = val
+}
+
+func (c *checker) constValue(obj int32) (types.Type, constant.Value) {
+	o := c.info.Objects[obj]
+	names := c.tree.Node(o.spec).A
+	if o.from == 0 || c.tree.ListLen(c.tree.Node(o.from).C) == 0 {
+		c.report(diag.Diagnostic{
+			Code:    diag.AssignmentCount,
+			Message: "constant `" + o.Name + "` is declared without a value",
+			Primary: diag.Label{Span: c.span(o.Ident), Text: "expected `=` and a value after this"},
+			Notes:   []string{"only a line of a `const ( ... )` group may leave its value out, and it then repeats the line before it"},
+		})
+		return types.Invalid, constant.Value{}
+	}
+	from := c.tree.Node(o.from)
+	count := int32(c.tree.ListLen(from.C))
+	if count != int32(c.tree.ListLen(names)) {
+		if o.place == 0 {
+			c.countMismatch(names, from.C, "constant", o.spec != o.from)
+		}
+		return types.Invalid, constant.Value{}
+	}
+	c.iota, c.iotaOK = o.iota, true
+	value := c.tree.ListAt(from.C, int(o.place))
+	x := c.expr(value)
+	c.iotaOK = false
+	declared := types.Invalid
+	if from.B != 0 {
+		declared = c.typ(from.B)
+		if declared == types.Invalid {
+			return types.Invalid, constant.Value{}
+		}
+		if !c.info.Types.IsBasic(declared) {
+			c.report(diag.Diagnostic{
+				Code:    diag.NotConstant,
+				Message: "a constant cannot have the type `" + c.typeName(declared) + "`",
+				Primary: diag.Label{Span: c.span(from.B), Text: "constants are numbers, strings and booleans"},
+				Help:    []string{"declare it with `var` instead"},
+			})
+			return types.Invalid, constant.Value{}
+		}
+	}
+	if x.mode == modeInvalid {
+		return types.Invalid, constant.Value{}
+	}
+	if x.mode != modeConst {
+		c.single(&x)
+		if x.mode != modeInvalid {
+			c.report(diag.Diagnostic{
+				Code:    diag.NotConstant,
+				Message: "the value of constant `" + o.Name + "` is not constant",
+				Primary: diag.Label{Span: c.span(value), Text: "this is computed when the program runs"},
+				Notes:   []string{"the value of a constant is known when the program is compiled: it is built from literals, other constants and operators"},
+				Help:    []string{"declare `" + o.Name + "` with `var` instead of `const`"},
+			})
+		}
+		return types.Invalid, constant.Value{}
+	}
+	if declared != types.Invalid {
+		c.assign(&x, declared, "constant `"+o.Name+"`", from.B)
+		if x.mode == modeInvalid {
+			return types.Invalid, constant.Value{}
+		}
+	}
+	return x.typ, x.val
+}
+
+// countMismatch reports a declaration or assignment whose two sides differ in length.
+func (c *checker) countMismatch(left int32, right int32, what string, repeated bool) {
+	nl, nr := c.tree.ListLen(left), c.tree.ListLen(right)
+	first, last := c.tree.ListAt(right, 0), c.tree.ListAt(right, nr-1)
+	d := diag.Diagnostic{
+		Code:    diag.AssignmentCount,
+		Message: plural(nl, what) + " cannot take " + plural(nr, "value"),
+		Primary: diag.Label{Span: source.Span{Start: c.span(first).Start, End: c.span(last).End}, Text: plural(nr, "value")},
+		Related: []diag.Label{{
+			Span: source.Span{Start: c.span(c.tree.ListAt(left, 0)).Start, End: c.span(c.tree.ListAt(left, nl-1)).End},
+			Text: plural(nl, what),
+		}},
+		Notes: []string{"each name on the left takes one value from the right"},
+	}
+	if repeated {
+		d.Notes = []string{"this line gives no values, so it repeats those of the line above, and it must declare as many names"}
+	}
+	c.report(d)
+}
+
+func plural(n int, what string) string {
+	if n == 1 {
+		return "1 " + what
+	}
+	return strconv.Itoa(n) + " " + what + "s"
+}
+
+// resolveVarSpec finds the types of the package variables one line declares, and
+// checks their values.
+func (c *checker) resolveVarSpec(spec int32) {
+	n := c.tree.Node(spec)
+	objs := []int32{}
+	for k := 0; k < c.tree.ListLen(n.A); k++ {
+		objs = append(objs, c.info.Ref[c.tree.ListAt(n.A, k)])
+	}
+	for _, obj := range objs {
+		c.info.Objects[obj].state = resolving
+	}
+	declared := types.Invalid
+	if n.B != 0 {
+		// With a declared type the variables are known before their values are
+		// checked: a value that refers back to them is a matter of initialization
+		// order, not of types.
+		declared = c.typ(n.B)
+		for _, obj := range objs {
+			c.info.Objects[obj].Type = declared
+			c.info.Objects[obj].state = resolved
+		}
+	}
+	c.depends = objs[0]
+	result := c.initializers(n.A, declared, n.B, n.C, objs)
+	for k, obj := range objs {
+		o := c.info.Objects[obj]
+		if n.B == 0 {
+			o.Type = result[k]
+		}
+		o.state = resolved
+		c.info.Objects[obj] = o
+		c.info.TypeOf[o.Ident] = o.Type
+	}
+}
+
+// initializers checks the values of a `var` declaration against its names and returns
+// the type of each variable. typeNode is the type the declaration names, or 0.
+func (c *checker) initializers(names int32, declared types.Type, typeNode int32, values int32, globals []int32) []types.Type {
+	typed, what := typeNode != 0, "variable"
+	nl, nr := c.tree.ListLen(names), c.tree.ListLen(values)
+	result := make([]types.Type, nl)
+	for i := 0; i < nl; i++ {
+		result[i] = declared
+	}
+	switch {
+	case nr == 0:
+		return result
+	case nr == nl:
+		for i := 0; i < nr; i++ {
+			value := c.tree.ListAt(values, i)
+			if len(globals) > 0 {
+				// Each package variable with a value of its own is a step of
+				// initialization of its own.
+				c.depends = globals[i]
+			}
+			x := c.expr(value)
+			c.single(&x)
+			if typed {
+				c.assign(&x, declared, "variable `"+c.tree.Name(c.tree.ListAt(names, i))+"`", typeNode)
+			} else {
+				c.defaultType(&x)
+				result[i] = types.Invalid
+				if x.mode != modeInvalid {
+					result[i] = x.typ
+				}
+			}
+		}
+	case nr == 1:
+		value := c.tree.ListAt(values, 0)
+		x := c.expr(value)
+		if x.mode == modeInvalid {
+			for i := 0; i < nl; i++ {
+				if !typed {
+					result[i] = types.Invalid
+				}
+			}
+			return result
+		}
+		if x.mode != modeValue || c.info.Types.Kind(x.typ) != types.KindTuple || c.info.Types.Count(x.typ) != nl {
+			c.countMismatch(names, values, what, false)
+			c.single(&x)
+			for i := 0; i < nl; i++ {
+				if !typed {
+					result[i] = types.Invalid
+				}
+			}
+			return result
+		}
+		for i := 0; i < nl; i++ {
+			part := c.info.Types.At(x.typ, i)
+			if typed {
+				c.assignable(part, declared, value, "result "+strconv.Itoa(i+1)+" of `"+c.text(value)+"`", "variable `"+c.tree.Name(c.tree.ListAt(names, i))+"`", typeNode)
+			} else {
+				result[i] = part
+			}
+		}
+	default:
+		c.countMismatch(names, values, what, false)
+		for i := 0; i < nr; i++ {
+			x := c.expr(c.tree.ListAt(values, i))
+			c.single(&x)
+		}
+		for i := 0; i < nl; i++ {
+			if !typed {
+				result[i] = types.Invalid
+			}
+		}
+	}
+	return result
+}
+
+// signature resolves the parameter and result types of a function and creates their
+// objects.
+func (c *checker) signature(fi int32) {
+	f := c.info.Funcs[fi]
+	c.info.Objects[f.Object].state = resolving
+	decl := c.tree.Node(f.Decl)
+	sig := c.tree.Node(decl.B)
+	if decl.D != 0 {
+		// A receiver whose type could not be found is declared all the same, with the
+		// invalid type, so that the body can name it without a second message.
+		recv := c.tree.Node(decl.D)
+		o := Object{Kind: ObjVar, Type: f.RecvType, Func: fi, Param: true, Ident: recv.A, state: resolved}
+		if recv.A != 0 {
+			o.Name = c.tree.Name(recv.A)
+		}
+		switch {
+		case recv.Flag&syntax.FlagInout != 0:
+			o.Mode = types.ModeInout
+		case recv.Flag&syntax.FlagSink != 0:
+			o.Mode = types.ModeSink
+		}
+		f.Recv = c.add(o)
+		if f.RecvType != types.Invalid {
+			c.info.TypeOf[recv.B] = f.RecvType
+		}
+	}
+	paramTypes := []types.Type{}
+	variadic := false
+	count := c.tree.ListLen(sig.A)
+	for i := 0; i < count; i++ {
+		group := c.tree.ListAt(sig.A, i)
+		g := c.tree.Node(group)
+		t := c.typ(g.B)
+		if g.Flag&syntax.FlagVariadic != 0 {
+			switch {
+			case i != count-1 || c.tree.ListLen(g.A) > 1:
+				c.report(diag.Diagnostic{
+					Code:    diag.InvalidVariadic,
+					Message: "only the last parameter of a function can be variadic",
+					Primary: diag.Label{Span: c.span(group), Text: "`...` on a parameter that is not the last one"},
+					Notes:   []string{"a variadic parameter takes every argument from its position on, so nothing can come after it"},
+				})
+				t = types.Invalid
+			case t != types.Invalid:
+				t = c.info.Types.Slice(t)
+				variadic = true
+			}
+		}
+		names := c.tree.ListLen(g.A)
+		for k := 0; k < max(names, 1); k++ {
+			o := Object{Kind: ObjVar, Type: t, Func: fi, Param: true, state: resolved}
+			if names > 0 {
+				o.Ident = c.tree.ListAt(g.A, k)
+				o.Name = c.tree.Name(o.Ident)
+				c.info.TypeOf[o.Ident] = t
+			}
+			f.Params = append(f.Params, c.add(o))
+			paramTypes = append(paramTypes, t)
+		}
+	}
+	resultTypes := []types.Type{}
+	for i := 0; i < c.tree.ListLen(sig.B); i++ {
+		group := c.tree.ListAt(sig.B, i)
+		g := c.tree.Node(group)
+		t := c.typ(g.B)
+		if g.Flag&syntax.FlagVariadic != 0 {
+			c.report(diag.Diagnostic{
+				Code:    diag.InvalidVariadic,
+				Message: "a result cannot be variadic",
+				Primary: diag.Label{Span: c.span(group), Text: "`...` is only for the last parameter"},
+				Help:    []string{"to return any number of values, return a slice: `[]" + c.text(g.B) + "`"},
+			})
+			t = types.Invalid
+		}
+		names := c.tree.ListLen(g.A)
+		for k := 0; k < max(names, 1); k++ {
+			o := Object{Kind: ObjVar, Type: t, Func: fi, Result: true, state: resolved}
+			if names > 0 {
+				o.Ident = c.tree.ListAt(g.A, k)
+				o.Name = c.tree.Name(o.Ident)
+				c.info.TypeOf[o.Ident] = t
+			}
+			f.Results = append(f.Results, c.add(o))
+			resultTypes = append(resultTypes, t)
+		}
+	}
+	f.Sig = c.info.Types.Func(paramTypes, variadic, c.info.Types.Tuple(resultTypes))
+	c.info.Funcs[fi] = f
+	o := c.info.Objects[f.Object]
+	o.Type, o.state = f.Sig, resolved
+	c.info.Objects[f.Object] = o
+}
+
+// ---- Types
+
+// typ resolves a type written in an expression or a declaration of a value.
+func (c *checker) typ(node int32) types.Type {
+	outer := c.indirect
+	c.indirect = 0
+	t := c.typeExpr(node)
+	c.indirect = outer
+	return t
+}
+
+// typeExpr resolves a type expression.
+func (c *checker) typeExpr(node int32) types.Type {
+	t := c.typeOf(node)
+	c.info.TypeOf[node] = t
+	return t
+}
+
+func (c *checker) typeOf(node int32) types.Type {
+	n := c.tree.Node(node)
+	switch n.Kind {
+	case syntax.NodeIdent:
+		name := c.tree.Name(node)
+		obj := c.lookup(name)
+		if obj == 0 {
+			c.undefined(node)
+			return types.Invalid
+		}
+		c.info.Ref[node] = obj
+		o := c.info.Objects[obj]
+		if o.Kind != ObjType {
+			c.notAType(node, obj)
+			return types.Invalid
+		}
+		named := o.Type != types.Invalid && c.info.Types.Kind(o.Type) == types.KindNamed
+		switch {
+		case o.state == resolved:
+		case o.state == resolving && named && c.indirect > 0:
+			// The type refers to itself through a slice or a map, which is fine.
+		case o.state == resolving:
+			c.recursive(node, obj)
+			return types.Invalid
+		case named && c.indirect > 0:
+			// Its underlying type is not needed yet.
+		default:
+			c.resolve(obj)
+		}
+		return c.info.Objects[obj].Type
+	case syntax.NodeParen:
+		return c.typeExpr(n.A)
+	case syntax.NodeArrayType:
+		if n.Flag&syntax.FlagEllipsis != 0 {
+			c.report(diag.Diagnostic{
+				Code:    diag.InvalidArrayLength,
+				Message: "`[...]` needs a composite literal to count",
+				Primary: diag.Label{Span: c.span(node), Text: "there are no elements here to take the length from"},
+				Notes:   []string{"`[...]T{a, b, c}` is an array as long as the list of its elements; without the list the length must be written"},
+			})
+			c.typeExpr(n.B)
+			return types.Invalid
+		}
+		length, ok := c.arrayLength(n.A)
+		elem := c.typeExpr(n.B)
+		if !ok || elem == types.Invalid {
+			return types.Invalid
+		}
+		return c.info.Types.Array(elem, length)
+	case syntax.NodeSliceType:
+		c.indirect++
+		elem := c.typeExpr(n.A)
+		c.indirect--
+		if elem == types.Invalid {
+			return types.Invalid
+		}
+		return c.info.Types.Slice(elem)
+	case syntax.NodeMapType:
+		c.indirect++
+		key := c.typeExpr(n.A)
+		value := c.typeExpr(n.B)
+		c.indirect--
+		if key == types.Invalid || value == types.Invalid {
+			return types.Invalid
+		}
+		c.resolveNamed(key)
+		if !c.info.Types.Comparable(key) {
+			c.report(diag.Diagnostic{
+				Code:    diag.NotComparable,
+				Message: "`" + c.typeName(key) + "` cannot be the key type of a map",
+				Primary: diag.Label{Span: c.span(n.A), Text: "values of this type cannot be compared with `==`"},
+				Notes:   []string{"a map finds an entry by comparing keys, so its key type must be comparable: slices and maps are not, and neither is a struct or array that holds one"},
+			})
+			return types.Invalid
+		}
+		return c.info.Types.Map(key, value)
+	case syntax.NodeStructType:
+		return c.structType(node)
+	}
+	c.report(diag.Diagnostic{
+		Code:    diag.NotAType,
+		Message: "`" + c.text(node) + "` is not a type",
+		Primary: diag.Label{Span: c.span(node), Text: "a type is expected here"},
+	})
+	return types.Invalid
+}
+
+// resolveNamed makes sure the underlying type of a named type is known, when a check
+// needs to look inside it.
+func (c *checker) resolveNamed(t types.Type) {
+	if c.info.Types.Kind(t) != types.KindNamed {
+		return
+	}
+	spec := c.info.Types.Decl(t)
+	obj := c.info.Ref[c.tree.Node(spec).A]
+	if obj != 0 && c.info.Objects[obj].state == unresolved {
+		c.resolve(obj)
+	}
+}
+
+func (c *checker) structType(node int32) types.Type {
+	n := c.tree.Node(node)
+	fields := []types.Field{}
+	first := map[string]int32{}
+	valid := true
+	for i := 0; i < c.tree.ListLen(n.A); i++ {
+		f := c.tree.Node(c.tree.ListAt(n.A, i))
+		t := c.typeExpr(f.B)
+		if t == types.Invalid {
+			valid = false
+		}
+		idents := []int32{}
+		embedded := f.Flag&syntax.FlagEmbedded != 0
+		if embedded {
+			idents = append(idents, f.B)
+		}
+		for k := 0; k < c.tree.ListLen(f.A); k++ {
+			idents = append(idents, c.tree.ListAt(f.A, k))
+		}
+		for _, ident := range idents {
+			name := c.tree.Name(ident)
+			if before, dup := first[name]; dup && name != "_" {
+				c.report(diag.Diagnostic{
+					Code:    diag.Redeclared,
+					Message: "field `" + name + "` is declared twice",
+					Primary: diag.Label{Span: c.span(ident), Text: "declared again here"},
+					Related: []diag.Label{{Span: c.span(before), Text: "first declared here"}},
+					Notes:   []string{"a struct can have only one field of each name; an embedded field is named after its type"},
+				})
+				valid = false
+				continue
+			}
+			first[name] = ident
+			fields = append(fields, types.Field{Name: name, Type: t, Embedded: embedded})
+		}
+	}
+	if !valid {
+		return types.Invalid
+	}
+	return c.info.Types.Struct(fields)
+}
+
+// arrayLength evaluates the length of an array type.
+func (c *checker) arrayLength(node int32) (int64, bool) {
+	x := c.expr(node)
+	if x.mode == modeInvalid {
+		return 0, false
+	}
+	bad := func(label string, note string) (int64, bool) {
+		d := diag.Diagnostic{
+			Code:    diag.InvalidArrayLength,
+			Message: "the length of an array must be a constant integer that is not negative",
+			Primary: diag.Label{Span: c.span(node), Text: label},
+		}
+		if note != "" {
+			d.Notes = []string{note}
+		}
+		c.report(d)
+		return 0, false
+	}
+	if x.mode != modeConst {
+		c.single(&x)
+		if x.mode == modeInvalid {
+			return 0, false
+		}
+		return bad("this is computed when the program runs", "an array has the same length for its whole life; for a length that is known only when the program runs, use a slice: `make([]T, n)`")
+	}
+	if x.val.Kind != constant.Integer && x.val.Kind != constant.Float {
+		return bad("this is a constant of type `"+c.typeName(x.typ)+"`", "")
+	}
+	length, whole := constant.ToInt(x.val)
+	switch {
+	case !whole:
+		return bad("`"+x.val.String()+"` is not a whole number", "")
+	case length.Sign() < 0:
+		return bad("`"+length.String()+"` is negative", "")
+	case !length.Fits(31, false):
+		return bad("`"+length.String()+"` is too large for an array", "")
+	}
+	if c.info.Types.IsUntyped(x.typ) {
+		c.convertUntyped(&x, types.Int)
+	}
+	return int64(length.Uint64()), true
+}
+
+// ---- Function bodies
+
+// bodies checks the body of every function.
+func (c *checker) bodies() {
+	for fi := int32(0); fi < int32(len(c.info.Funcs)); fi++ {
+		f := c.info.Funcs[fi]
+		if f.Sig == types.Invalid && c.info.Objects[f.Object].state != resolved {
+			continue
+		}
+		decl := c.tree.Node(f.Decl)
+		c.fn = fi
+		c.depends = f.Object
+		c.current = c.pkg
+		c.open()
+		if f.Recv != 0 {
+			c.declare(f.Recv)
+		}
+		for _, p := range f.Params {
+			c.declare(p)
+		}
+		for _, r := range f.Results {
+			c.declare(r)
+		}
+		c.targets = []target{}
+		c.labels = []label{}
+		c.collectLabels(decl.C)
+		c.stmtList(c.tree.Node(decl.C).A)
+		if len(f.Results) > 0 && !c.terminates(decl.C) {
+			end := c.span(decl.C).End
+			first, last := c.tree.Node(decl.B).B, c.tree.Node(decl.B).B
+			results := source.Span{
+				Start: c.span(c.tree.ListAt(first, 0)).Start,
+				End:   c.span(c.tree.ListAt(last, c.tree.ListLen(last)-1)).End,
+			}
+			c.report(diag.Diagnostic{
+				Code:    diag.MissingReturn,
+				Message: "function `" + f.Name + "` can reach its end without returning a value",
+				Primary: diag.Label{Span: source.Span{Start: end - 1, End: end}, Text: "the function ends here"},
+				Related: []diag.Label{{Span: results, Text: "`" + f.Name + "` promises to return a value"}},
+				Help:    []string{"end every path through the function with a `return`"},
+			})
+		}
+		for _, l := range c.labels {
+			if !l.used {
+				c.report(diag.Diagnostic{
+					Code:    diag.UnusedLabel,
+					Message: "label `" + l.name + "` is never used",
+					Primary: diag.Label{Span: c.span(l.ident), Text: "no `break` or `continue` names this label"},
+					Fixes:   []diag.Fix{{Span: c.labelSpan(l.ident), Replacement: "", Text: "remove the label"}},
+				})
+			}
+		}
+		c.closeScope()
+	}
+	c.fn = -1
+	c.depends = 0
+	c.current = c.pkg
+}
+
+// labelSpan returns what a fix removes to remove a label: the label and its colon,
+// and the whole line when the label stands alone on it.
+func (c *checker) labelSpan(ident int32) source.Span {
+	span := c.span(ident)
+	text := c.tree.File.Text
+	start, end := span.Start, span.End
+	for end < len(text) && (text[end] == ' ' || text[end] == '\t') {
+		end++
+	}
+	if end < len(text) && text[end] == ':' {
+		end++
+	}
+	for end < len(text) && (text[end] == ' ' || text[end] == '\t') {
+		end++
+	}
+	for start > 0 && (text[start-1] == ' ' || text[start-1] == '\t') {
+		start--
+	}
+	if (start == 0 || text[start-1] == '\n') && end < len(text) && text[end] == '\n' {
+		return source.Span{Start: start, End: end + 1}
+	}
+	return source.Span{Start: span.Start, End: end}
+}
+
+// closeScope leaves the current scope and reports the local variables it declared
+// that nothing reads.
+func (c *checker) closeScope() {
+	names := c.scopes[c.current].names
+	for _, name := range sortedNames(names) {
+		o := c.info.Objects[names[name]]
+		if o.Kind != ObjVar || o.Param || o.Result || o.Used || o.Type == types.Invalid {
+			continue
+		}
+		c.report(diag.Diagnostic{
+			Code:    diag.UnusedVariable,
+			Message: "variable `" + o.Name + "` is declared and never used",
+			Primary: diag.Label{Span: c.span(o.Ident), Text: "nothing reads `" + o.Name + "`"},
+			Help:    []string{"remove the variable, or assign what it would hold to `_` if only the side effect is wanted"},
+		})
+	}
+	c.close()
+}
+
+// ---- Order of initialization
+
+// initOrder puts the package variable declarations into the order they are
+// initialized: each after the variables its value depends on, directly or through the
+// functions it calls, and otherwise in the order they are written.
+func (c *checker) initOrder() {
+	// One step initializes one variable, or every variable of a declaration whose
+	// values come from a single call. A step is known by its first object.
+	steps := []int32{}
+	owner := map[int32]int{} // the object of a step to its position
+	for _, g := range c.info.Globals {
+		names := c.tree.Node(g.Spec).A
+		for k := 0; k < c.tree.ListLen(names); k++ {
+			obj := c.info.Ref[c.tree.ListAt(names, k)]
+			if c.stepOf(obj) == obj {
+				owner[obj] = len(steps)
+				steps = append(steps, obj)
+			}
+		}
+	}
+	// needs[i] lists the steps that step i depends on.
+	needs := make([][]int, len(steps))
+	for i, start := range steps {
+		seen := map[int32]bool{start: true}
+		queue := []int32{start}
+		for at := 0; at < len(queue); at++ {
+			obj := queue[at]
+			for _, used := range c.uses[obj] {
+				if c.info.Objects[used].Kind == ObjVar {
+					if j, ok := owner[c.stepOf(used)]; ok {
+						needs[i] = append(needs[i], j)
+					}
+					continue
+				}
+				if !seen[used] {
+					seen[used] = true
+					queue = append(queue, used)
+				}
+			}
+		}
+	}
+	done := make([]bool, len(steps))
+	order := []int32{}
+	for len(order) < len(steps) {
+		progress := false
+		for i := range steps {
+			if done[i] {
+				continue
+			}
+			ready := true
+			for _, j := range needs[i] {
+				if !done[j] {
+					ready = false
+				}
+			}
+			if ready {
+				done[i] = true
+				order = append(order, steps[i])
+				progress = true
+				break
+			}
+		}
+		if progress {
+			continue
+		}
+		// What is left depends on itself. Report the first of it and go on in the
+		// order written.
+		for i := range steps {
+			if !done[i] {
+				c.initCycle(steps, needs, done, i)
+				break
+			}
+		}
+		for i := range steps {
+			if !done[i] {
+				done[i] = true
+				order = append(order, steps[i])
+			}
+		}
+	}
+	globals := []Global{}
+	for _, obj := range order {
+		o := c.info.Objects[obj]
+		g := Global{Spec: o.spec, Index: o.place}
+		if c.joint(o.spec) {
+			g.Index = -1
+		}
+		globals = append(globals, g)
+	}
+	c.info.Globals = globals
+}
+
+// joint reports whether the variables of a declaration get their values from one call,
+// as in `var a, b = f()`, and so are initialized in one step.
+func (c *checker) joint(spec int32) bool {
+	n := c.tree.Node(spec)
+	return c.tree.ListLen(n.A) > 1 && c.tree.ListLen(n.C) == 1
+}
+
+// stepOf returns the object that stands for the step of initialization a package
+// variable belongs to: the variable itself, or the first variable of its declaration
+// when one call gives all of them their values.
+func (c *checker) stepOf(obj int32) int32 {
+	o := c.info.Objects[obj]
+	if c.joint(o.spec) {
+		return obj - o.place
+	}
+	return obj
+}
+
+// initCycle reports package variables whose values depend on each other. It names
+// every step of the circle, through variables and functions.
+func (c *checker) initCycle(specs []int32, needs [][]int, done []bool, start int) {
+	first := specs[start]
+	// Find a way from the variable back to itself.
+	rep := func(obj int32) int32 {
+		if c.info.Objects[obj].Kind == ObjVar {
+			return c.stepOf(obj)
+		}
+		return obj
+	}
+	from := map[int32]int32{}
+	queue := []int32{first}
+	closing := int32(0)
+	for at := 0; at < len(queue) && closing == 0; at++ {
+		obj := queue[at]
+		for _, used := range c.uses[obj] {
+			next := rep(used)
+			if next == first {
+				closing = obj
+				break
+			}
+			if _, seen := from[next]; !seen {
+				from[next] = obj
+				queue = append(queue, next)
+			}
+		}
+	}
+	if closing == 0 {
+		// The variable is not on a circle itself: it waits for one that is.
+		for i := range specs {
+			if !done[i] && i != start {
+				for _, j := range needs[i] {
+					if j == i {
+						c.initCycle(specs, needs, done, i)
+						return
+					}
+				}
+			}
+		}
+		for i := range specs {
+			if !done[i] && i != start {
+				done[start] = true
+				c.initCycle(specs, needs, done, i)
+				return
+			}
+		}
+		return
+	}
+	backward := []int32{closing}
+	for backward[len(backward)-1] != first {
+		backward = append(backward, from[backward[len(backward)-1]])
+	}
+	path := []int32{}
+	for i := len(backward) - 1; i >= 0; i-- {
+		path = append(path, backward[i])
+	}
+	step := func(i int) string {
+		this, next := c.info.Objects[path[i]], c.info.Objects[path[(i+1)%len(path)]]
+		switch {
+		case this.Kind == ObjVar && next.Kind == ObjVar && path[i] == path[(i+1)%len(path)]:
+			return "`" + this.Name + "` is read to compute its own value"
+		case this.Kind == ObjVar && next.Kind == ObjVar:
+			return "to compute `" + this.Name + "`, `" + next.Name + "` is needed"
+		case this.Kind == ObjVar:
+			return "to compute `" + this.Name + "`, `" + next.Name + "` is called"
+		case next.Kind == ObjVar:
+			return "`" + this.Name + "` reads `" + next.Name + "`"
+		}
+		return "`" + this.Name + "` calls `" + next.Name + "`"
+	}
+	name := c.info.Objects[first].Name
+	d := diag.Diagnostic{
+		Code:    diag.InitCycle,
+		Message: "the value of `" + name + "` depends on itself",
+		Primary: diag.Label{Span: c.span(c.info.Objects[first].Ident), Text: step(0)},
+		Notes:   []string{"a package variable is initialized after the variables its value uses, directly or through the functions it calls; here that order has no start"},
+	}
+	for i := 1; i < len(path); i++ {
+		d.Related = append(d.Related, diag.Label{Span: c.span(c.info.Objects[path[i]].Ident), Text: step(i)})
+	}
+	c.report(d)
+}

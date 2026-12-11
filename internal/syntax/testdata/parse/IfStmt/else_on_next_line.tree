@@ -1,0 +1,39 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      If
+        condition: Binary >
+          Ident x
+          Int 0
+        then: Block
+          ExprStmt
+            Call
+              function: Ident println
+              arguments:
+                String "positive"
+        else: Block
+          ExprStmt
+            Call
+              function: Ident println
+              arguments:
+                String "not positive"
+      ExprStmt
+        Call
+          function: Ident println
+          arguments:
+            String "done"
+
+error[E0101]: `else` must be on the same line as the `}` before it
+  at IfStmt/else_on_next_line.cb:7:2
+  |
+6 |     }
+  |      ~ a line break here ends the `if` statement
+7 |     else {
+  |     ^^^^ this `else` starts a new line
+  |
+help: move the `else` up
+  |
+6 |     } else {
+  |      +

@@ -1,0 +1,7 @@
+File package=main
+
+error[E0101]: expected a variable name, found `=`
+  at IdentifierList/trailing_comma.cb:3:8
+  |
+3 | var a, = 1
+  |        ^ a name must follow the `,`

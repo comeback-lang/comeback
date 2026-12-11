@@ -1,0 +1,101 @@
+package main
+
+type Counter struct {
+	n    int
+	name string
+}
+
+// A default receiver of a copy type is the method's own copy.
+func (c Counter) Next() int {
+	c.n++
+	return c.n
+}
+
+// An inout receiver is the value the method was called on.
+func (c inout Counter) Inc() {
+	c.n++
+}
+
+func (c inout Counter) Add(k int) int {
+	c.n += k
+	return c.n
+}
+
+func (c inout Counter) Twice() {
+	c.Inc()
+	c.Inc()
+}
+
+func (c Counter) Name() string { return c.name }
+
+type Celsius float64
+
+func (c Celsius) Fahrenheit() float64 { return float64(c)*9/5 + 32 }
+
+type Stack struct {
+	items []int
+}
+
+func (s inout Stack) Push(v int) {
+	s.items = append(s.items, v)
+}
+
+func (s inout Stack) Pop() int {
+	last := s.items[len(s.items)-1]
+	s.items = s.items[:len(s.items)-1]
+	return last
+}
+
+func (s Stack) Len() int { return len(s.items) }
+
+type IDs []int
+
+func (ids IDs) Sum() int {
+	t := 0
+	for _, id := range ids {
+		t += id
+	}
+	return t
+}
+
+func (ids inout IDs) Add(id int) {
+	ids = append(ids, id)
+}
+
+type Pair struct {
+	a, b Counter
+}
+
+func main() {
+	c := Counter{name: "c"}
+	println(c.Next(), c.Next(), c.n)
+	c.Inc()
+	c.Inc()
+	println(c.n, c.Add(10), c.n, c.Name())
+	c.Twice()
+	println(c.n)
+
+	var s Stack
+	s.Push(1)
+	s.Push(2)
+	s.Push(3)
+	println(s.Len(), s.Pop(), s.Pop(), s.Len())
+
+	println(Celsius(100).Fahrenheit(), Celsius(-40).Fahrenheit())
+
+	// An inout receiver may be an element or a field.
+	cs := []Counter{{}, {n: 5}}
+	cs[1].Inc()
+	println(cs[0].n, cs[1].n)
+	var arr [2]Counter
+	arr[0].Inc()
+	println(arr[0].n, arr[1].n)
+	pr := Pair{}
+	pr.b.Add(3)
+	println(pr.a.n, pr.b.n)
+
+	var ids IDs
+	ids.Add(4)
+	ids.Add(5)
+	println(len(ids), ids.Sum(), IDs{1, 2, 3}.Sum())
+}

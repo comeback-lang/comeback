@@ -1,0 +1,9 @@
+error[E0426]: the length of an array must be a constant integer that is not negative
+  at fail/array_length_not_constant.cb:5:9
+  |
+5 |     var a [n]int
+  |            ^ this is computed when the program runs
+  |
+note: an array has the same length for its whole life; for a length that is known only when the program runs, use a slice: `make([]T, n)`
+
+cb: found 1 error; run `cb explain E0426` to read more about it

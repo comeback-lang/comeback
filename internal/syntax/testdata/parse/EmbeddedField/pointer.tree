@@ -1,0 +1,9 @@
+File package=main
+
+error[E0199]: pointer types (`*T`) are not supported yet
+  at EmbeddedField/pointer.cb:4:2
+  |
+4 |     *Shape
+  |     ^ not supported by this version of cb
+  |
+note: this is part of the comeback language, but this version of cb does not compile it yet

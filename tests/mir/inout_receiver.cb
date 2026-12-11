@@ -1,0 +1,20 @@
+package main
+
+type Counter struct {
+	n int
+}
+
+func (c inout Counter) Add(k int) int {
+	c.n += k
+	return c.n
+}
+
+func (c Counter) Next() int {
+	c.n++
+	return c.n
+}
+
+func main() {
+	var c Counter
+	println(c.Add(2), c.Next())
+}

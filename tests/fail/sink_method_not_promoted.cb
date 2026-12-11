@@ -1,0 +1,20 @@
+package main
+
+type Conn struct {
+	fd int
+}
+
+func (c sink Conn) Close() {
+	println("closed", c.fd)
+}
+
+type Client struct {
+	Conn
+	name string
+}
+
+func main() {
+	c := Client{name: "a"}
+	println(c.name)
+	c.Close()
+}

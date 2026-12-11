@@ -1,0 +1,5 @@
+package main
+
+func main() {
+	println(42, 1_000, 0x2A, 0o52, 0b101010, 052)
+}

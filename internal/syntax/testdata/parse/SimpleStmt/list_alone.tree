@@ -1,0 +1,13 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Bad
+
+error[E0101]: expected `=` or `:=`, found end of line
+  at SimpleStmt/list_alone.cb:4:6
+  |
+4 |     a, b
+  |     ~~~~ this is a list of two expressions
+  |         ^ a list of expressions must be assigned to, or declared

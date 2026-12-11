@@ -10,27 +10,177 @@ import (
 // NodeKind identifies a node of the syntax tree.
 type NodeKind uint8
 
-// The node kinds, with what the fields A and B of each hold.
+// The node kinds. What the fields A to D of each kind hold is recorded once, in layout.
 const (
-	NodeNone     NodeKind = iota // index 0 of every tree: stands for "no node"
-	NodeBad                      // a construct that could not be parsed and was reported
-	NodeFile                     // A: list of declarations
-	NodeFuncDecl                 // A: name (NodeIdent), B: body (NodeBlock)
-	NodeBlock                    // A: list of statements
-	NodeExprStmt                 // A: expression
-	NodeCall                     // A: the function called, B: list of arguments
-	NodeIdent                    // Name: the identifier
-	NodeString                   // a string literal; its text is the node's span
+	NodeNone NodeKind = iota // index 0 of every tree: stands for "no node"
+	NodeBad                  // a construct that could not be parsed and was reported
+	NodeFile
+
+	// Declarations.
+	NodeFuncDecl  // a function or, with a receiver, a method
+	NodeReceiver  // Flag: FlagInout or FlagSink for those modes
+	NodeSignature // parameters and results
+	NodeParam     // names that share one type; Flag: FlagVariadic
+	NodeConstDecl // Flag: FlagGrouped when written with parentheses
+	NodeConstSpec
+	NodeVarDecl
+	NodeVarSpec
+	NodeTypeDecl
+	NodeTypeSpec // Flag: FlagAlias for `type A = B`
+
+	// Types. A type name is a NodeIdent.
+	NodeArrayType // Flag: FlagEllipsis for `[...]T`, which has no length node
+	NodeSliceType
+	NodeMapType
+	NodeStructType
+	NodeField // Flag: FlagEmbedded for a field that is only a type name
+
+	// Statements. Declarations are statements too.
+	NodeBlock
+	NodeExprStmt
+	NodeAssign // Op: `=`, `:=` or an operator with assignment such as `+=`
+	NodeIncDec // Op: `++` or `--`
+	NodeIf
+	NodeFor
+	NodeRange // Op: `:=`, `=`, or EOF when the loop has no variables
+	NodeSwitch
+	NodeCase // Flag: FlagDefault for the default clause
+	NodeReturn
+	NodeBreak
+	NodeContinue
+	NodeFallthrough
+	NodeLabeled
+
+	// Expressions.
+	NodeIdent  // Name: the identifier
+	NodeInt    // the literals keep their text in the node's span
+	NodeFloat  //
+	NodeRune   //
+	NodeString //
+	NodeParen
+	NodeUnary  // Op: the operator
+	NodeBinary // Op: the operator
+	NodeCall   // also a conversion, when the callee is a type; Flag: FlagVariadic for `f(xs...)`
+	NodeSelector
+	NodeIndex
+	NodeSlice
+	NodeCompositeLit // A is 0 for an element whose type is left out
+	NodeKeyValue
+
+	nodeKindCount
+)
+
+// Flags of a node. Each kind uses the ones named in its comment above.
+const (
+	FlagVariadic uint8 = 1 << iota
+	FlagGrouped
+	FlagAlias
+	FlagEllipsis
+	FlagEmbedded
+	FlagDefault
+	FlagInout
+	FlagSink
 )
 
 // Node is one node of the syntax tree. Nodes refer to each other by index, never by
 // pointer, and every node keeps the exact span of the source it was parsed from.
 type Node struct {
 	Kind NodeKind
+	Flag uint8
+	Op   Kind // the operator of the kinds that have one
 	Span source.Span
 	Name int32 // id of an identifier in Tree.Names
 	A    int32
 	B    int32
+	C    int32
+	D    int32
+}
+
+// layout says what the fields A to D of a node kind hold. Each entry is empty, or a
+// letter, a colon and a label: n for a node (0 when it is absent), l for a list.
+func layout(kind NodeKind) [4]string {
+	switch kind {
+	case NodeFile, NodeBlock:
+		return [4]string{"l:"}
+	case NodeFuncDecl:
+		return [4]string{"n:name", "n:signature", "n:body", "n:receiver"}
+	case NodeReceiver:
+		return [4]string{"n:name", "n:type"}
+	case NodeSignature:
+		return [4]string{"l:parameters", "l:results"}
+	case NodeParam, NodeField:
+		return [4]string{"l:names", "n:type"}
+	case NodeConstDecl, NodeVarDecl, NodeTypeDecl, NodeStructType, NodeReturn:
+		return [4]string{"l:"}
+	case NodeConstSpec, NodeVarSpec:
+		return [4]string{"l:names", "n:type", "l:values"}
+	case NodeTypeSpec:
+		return [4]string{"n:name", "n:type"}
+	case NodeArrayType:
+		return [4]string{"n:length", "n:element"}
+	case NodeSliceType:
+		return [4]string{"n:element"}
+	case NodeMapType:
+		return [4]string{"n:key", "n:value"}
+	case NodeExprStmt, NodeParen, NodeUnary, NodeIncDec:
+		return [4]string{"n:"}
+	case NodeAssign:
+		return [4]string{"l:left", "l:right"}
+	case NodeIf:
+		return [4]string{"n:init", "n:condition", "n:then", "n:else"}
+	case NodeFor:
+		return [4]string{"n:init", "n:condition", "n:post", "n:body"}
+	case NodeRange:
+		return [4]string{"l:variables", "n:over", "n:body"}
+	case NodeSwitch:
+		return [4]string{"n:init", "n:tag", "l:cases"}
+	case NodeCase:
+		return [4]string{"l:values", "l:body"}
+	case NodeBreak, NodeContinue:
+		return [4]string{"n:label"}
+	case NodeLabeled:
+		return [4]string{"n:label", "n:statement"}
+	case NodeBinary:
+		return [4]string{"n:", "n:"}
+	case NodeCall:
+		return [4]string{"n:function", "l:arguments"}
+	case NodeSelector:
+		return [4]string{"n:operand", "n:name"}
+	case NodeIndex:
+		return [4]string{"n:operand", "n:index"}
+	case NodeSlice:
+		return [4]string{"n:operand", "n:low", "n:high"}
+	case NodeCompositeLit:
+		return [4]string{"n:type", "l:elements"}
+	case NodeKeyValue:
+		return [4]string{"n:key", "n:value"}
+	}
+	return [4]string{}
+}
+
+var nodeKindNames = [nodeKindCount]string{
+	NodeNone: "None", NodeBad: "Bad", NodeFile: "File",
+	NodeFuncDecl: "FuncDecl", NodeReceiver: "Receiver", NodeSignature: "Signature", NodeParam: "Param",
+	NodeConstDecl: "ConstDecl", NodeConstSpec: "ConstSpec", NodeVarDecl: "VarDecl", NodeVarSpec: "VarSpec",
+	NodeTypeDecl: "TypeDecl", NodeTypeSpec: "TypeSpec",
+	NodeArrayType: "ArrayType", NodeSliceType: "SliceType", NodeMapType: "MapType",
+	NodeStructType: "StructType", NodeField: "Field",
+	NodeBlock: "Block", NodeExprStmt: "ExprStmt", NodeAssign: "Assign", NodeIncDec: "IncDec",
+	NodeIf: "If", NodeFor: "For", NodeRange: "Range", NodeSwitch: "Switch", NodeCase: "Case",
+	NodeReturn: "Return", NodeBreak: "Break", NodeContinue: "Continue",
+	NodeFallthrough: "Fallthrough", NodeLabeled: "Labeled",
+	NodeIdent: "Ident", NodeInt: "Int", NodeFloat: "Float", NodeRune: "Rune", NodeString: "String",
+	NodeParen: "Paren", NodeUnary: "Unary", NodeBinary: "Binary", NodeCall: "Call",
+	NodeSelector: "Selector", NodeIndex: "Index", NodeSlice: "Slice",
+	NodeCompositeLit: "CompositeLit", NodeKeyValue: "KeyValue",
+}
+
+// String returns the name of a node kind, as the tree dump prints it.
+func (k NodeKind) String() string {
+	if k < nodeKindCount {
+		return nodeKindNames[k]
+	}
+	return "Unknown"
 }
 
 // Tree is the syntax tree of one file. All its nodes live in one slice.
@@ -72,50 +222,93 @@ func (t Tree) Name(index int32) string {
 	return t.Names.Name(t.Nodes[index].Name)
 }
 
+// Children returns the nodes directly below a node, in source order of their fields.
+func (t Tree) Children(index int32) []int32 {
+	n := t.Nodes[index]
+	fields := [4]int32{n.A, n.B, n.C, n.D}
+	children := []int32{}
+	for i, what := range layout(n.Kind) {
+		switch {
+		case strings.HasPrefix(what, "n:"):
+			if fields[i] != 0 {
+				children = append(children, fields[i])
+			}
+		case strings.HasPrefix(what, "l:"):
+			for j := 0; j < t.ListLen(fields[i]); j++ {
+				children = append(children, t.ListAt(fields[i], j))
+			}
+		}
+	}
+	return children
+}
+
 // Dump returns the tree as indented text, one node a line, for tests and debugging.
 func Dump(t Tree) string {
 	var b strings.Builder
-	dumpNode(&b, t, t.Root, 0)
+	dumpNode(&b, t, t.Root, 0, "")
 	return b.String()
 }
 
-func dumpNode(b *strings.Builder, t Tree, index int32, depth int) {
+func dumpNode(b *strings.Builder, t Tree, index int32, depth int, label string) {
 	n := t.Nodes[index]
 	b.WriteString(strings.Repeat("  ", depth))
+	if label != "" {
+		b.WriteString(label + ": ")
+	}
+	b.WriteString(n.Kind.String())
 	switch n.Kind {
 	case NodeFile:
-		b.WriteString("File")
 		if t.Package != 0 {
 			b.WriteString(" package=" + t.Name(t.Package))
 		}
-		b.WriteString("\n")
-		dumpList(b, t, n.A, depth+1)
-	case NodeFuncDecl:
-		b.WriteString("FuncDecl " + t.Name(n.A) + "\n")
-		dumpNode(b, t, n.B, depth+1)
-	case NodeBlock:
-		b.WriteString("Block\n")
-		dumpList(b, t, n.A, depth+1)
-	case NodeExprStmt:
-		b.WriteString("ExprStmt\n")
-		dumpNode(b, t, n.A, depth+1)
-	case NodeCall:
-		b.WriteString("Call\n")
-		dumpNode(b, t, n.A, depth+1)
-		dumpList(b, t, n.B, depth+1)
 	case NodeIdent:
-		b.WriteString("Ident " + t.Name(index) + "\n")
-	case NodeString:
-		b.WriteString("String " + t.Text(index) + "\n")
-	case NodeBad:
-		b.WriteString("Bad\n")
-	default:
-		b.WriteString("None\n")
+		b.WriteString(" " + t.Name(index))
+	case NodeInt, NodeFloat, NodeRune, NodeString:
+		b.WriteString(" " + t.Text(index))
+	case NodeUnary, NodeBinary, NodeAssign, NodeIncDec:
+		b.WriteString(" " + n.Op.String())
+	case NodeRange:
+		if n.Op != EOF {
+			b.WriteString(" " + n.Op.String())
+		}
 	}
-}
-
-func dumpList(b *strings.Builder, t Tree, list int32, depth int) {
-	for i := 0; i < t.ListLen(list); i++ {
-		dumpNode(b, t, t.ListAt(list, i), depth)
+	for _, flag := range []struct {
+		bit  uint8
+		text string
+	}{
+		{FlagVariadic, "variadic"}, {FlagGrouped, "grouped"}, {FlagAlias, "alias"},
+		{FlagEllipsis, "ellipsis"}, {FlagEmbedded, "embedded"}, {FlagDefault, "default"},
+		{FlagInout, "inout"}, {FlagSink, "sink"},
+	} {
+		if n.Flag&flag.bit != 0 {
+			b.WriteString(" " + flag.text)
+		}
+	}
+	b.WriteString("\n")
+	fields := [4]int32{n.A, n.B, n.C, n.D}
+	for i, what := range layout(n.Kind) {
+		if what == "" {
+			continue
+		}
+		name := what[2:]
+		switch what[0] {
+		case 'n':
+			if fields[i] != 0 {
+				dumpNode(b, t, fields[i], depth+1, name)
+			}
+		case 'l':
+			count := t.ListLen(fields[i])
+			if count == 0 {
+				continue
+			}
+			inner := depth + 1
+			if name != "" {
+				b.WriteString(strings.Repeat("  ", depth+1) + name + ":\n")
+				inner = depth + 2
+			}
+			for j := 0; j < count; j++ {
+				dumpNode(b, t, t.ListAt(fields[i], j), inner, "")
+			}
+		}
 	}
 }

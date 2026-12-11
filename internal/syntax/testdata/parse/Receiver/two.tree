@@ -1,0 +1,9 @@
+File package=main
+
+error[E0101]: a method has exactly one receiver
+  at Receiver/two.cb:3:16
+  |
+3 | func (a Counter, b Counter) Add() {
+  |                ^ expected `)` here
+  |
+help: the other values are parameters: they go in the list after the method's name

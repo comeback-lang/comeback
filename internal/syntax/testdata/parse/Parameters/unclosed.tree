@@ -1,0 +1,8 @@
+File package=main
+
+error[E0101]: expected `,` or `)`, found `{`
+  at Parameters/unclosed.cb:3:14
+  |
+3 | func f(a int {
+  |       ~ the parameter list starts here
+  |              ^ the parameter list is still open here

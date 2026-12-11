@@ -1,0 +1,5 @@
+File package=main
+  TypeDecl
+    TypeSpec alias
+      name: Ident Text
+      type: Ident string

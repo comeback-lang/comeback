@@ -1,0 +1,9 @@
+error[E0409]: `s[0]` cannot be assigned to: a string cannot be changed in place
+  at fail/assign_to_string_byte.cb:5:2
+  |
+5 |     s[0] = 'H'
+  |     ^^^^ this is one byte of a string
+  |
+help: to change bytes, work on a slice of them: `b := []byte(s)`
+
+cb: found 1 error; run `cb explain E0409` to read more about it

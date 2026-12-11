@@ -1,0 +1,44 @@
+package main
+
+// Package variables are set in the order their values need, whatever the order
+// they are written in, and then the init functions run, in the order they are
+// written in.
+var total = first + second
+
+var first = twice(10)
+
+var second = len(words) + offset
+
+var words = []string{"a", "b", "c"}
+
+var offset, scale = 1, 100
+
+var table = map[string]int{"x": scale, "y": scale * 2}
+
+var grid [2][2]int
+
+var report string
+
+func twice(n int) int {
+	println("twice runs")
+	return n * 2
+}
+
+func init() {
+	println("first init", total, first, second)
+	grid[1][0] = total
+	report = "ready"
+}
+
+func init() {
+	println("second init", grid[1][0], report)
+	words = append(words, "d")
+	table["z"] = 1
+}
+
+func main() {
+	println(total, len(words), words[3], grid[1][0], grid[0][0], report)
+	for k, v := range table {
+		println(k, v)
+	}
+}

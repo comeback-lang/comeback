@@ -1,0 +1,19 @@
+package main
+
+var total = first + 1
+
+var first = double(2)
+
+var names = []string{"a", "b"}
+
+func double(n int) int {
+	return n * 2
+}
+
+func init() {
+	names = append(names, "c")
+}
+
+func main() {
+	println(total, len(names))
+}

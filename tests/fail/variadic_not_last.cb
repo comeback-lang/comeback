@@ -1,0 +1,8 @@
+package main
+
+func sum(nums ...int, scale int) int {
+	return scale + len(nums)
+}
+
+func main() {
+}

@@ -1,0 +1,14 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Bad
+
+error[E0199]: type switches are not supported yet
+  at SwitchStmt/type_switch.cb:4:15
+  |
+4 |     switch v := x.(type) {
+  |                  ^^^^^^ not supported by this version of cb
+  |
+note: this is part of the comeback language, but this version of cb does not compile it yet

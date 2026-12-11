@@ -1,0 +1,898 @@
+package check
+
+import (
+	"strconv"
+
+	"github.com/comeback-lang/comeback/internal/constant"
+	"github.com/comeback-lang/comeback/internal/diag"
+	"github.com/comeback-lang/comeback/internal/source"
+	"github.com/comeback-lang/comeback/internal/syntax"
+	"github.com/comeback-lang/comeback/internal/types"
+)
+
+// argument checks one argument of a call. A call without a value is reported here,
+// in the words that fit an argument.
+func (c *checker) argument(node int32) operand {
+	x := c.expr(node)
+	if x.mode == modeNoValue {
+		c.noValue(node, "so it cannot be an argument")
+		x.mode = modeInvalid
+	}
+	return x
+}
+
+// rest checks the arguments from a position on only for their own mistakes, after the
+// call itself could not be checked.
+func (c *checker) rest(list int32, from int) {
+	for i := from; i < c.tree.ListLen(list); i++ {
+		x := c.argument(c.tree.ListAt(list, i))
+		if x.mode == modeType {
+			// What is called is unknown, and it may take a type, as `new(int)` does.
+			continue
+		}
+		c.single(&x)
+		c.defaultType(&x)
+	}
+}
+
+// call checks a call, which may be a conversion or the call of a builtin.
+func (c *checker) call(node int32) operand {
+	n := c.tree.Node(node)
+	count := c.tree.ListLen(n.B)
+	if callee := c.strip(n.A); c.tree.Node(callee).Kind == syntax.NodeString {
+		d := diag.Diagnostic{
+			Code:    diag.NotCallable,
+			Message: "a string cannot be called",
+			Primary: diag.Label{Span: c.span(n.A), Text: "this is a string, not a function"},
+			Notes:   []string{"only functions can be called"},
+		}
+		if count == 0 {
+			d.Fixes = []diag.Fix{{Span: n.Span, Replacement: "println(" + c.tree.Text(n.A) + ")", Text: "to print the string, pass it to `println`"}}
+		}
+		c.report(d)
+		c.rest(n.B, 0)
+		return invalid()
+	}
+	f := c.expr(n.A)
+	switch f.mode {
+	case modeInvalid:
+		c.rest(n.B, 0)
+		return invalid()
+	case modeType:
+		return c.conversion(node, f.typ)
+	case modeBuiltin:
+		return c.builtin(node, c.info.Objects[f.obj].Builtin)
+	case modeFunc, modeMethod:
+		fi := c.info.Objects[f.obj].Func
+		kind := CallFunc
+		if f.mode == modeMethod {
+			kind = CallMethod
+		}
+		c.info.Calls[node] = Call{Kind: kind, Func: fi}
+		return c.arguments(node, fi)
+	case modeNoValue:
+		c.noValue(n.A, "so there is nothing here to call")
+		c.rest(n.B, 0)
+		return invalid()
+	}
+	c.single(&f)
+	if f.mode != modeInvalid {
+		c.report(diag.Diagnostic{
+			Code:    diag.NotCallable,
+			Message: "`" + c.text(n.A) + "` is " + c.describe(f) + " and cannot be called",
+			Primary: diag.Label{Span: c.span(n.A), Text: "this is not a function"},
+			Notes:   []string{"only functions can be called"},
+		})
+	}
+	c.rest(n.B, 0)
+	return invalid()
+}
+
+// results returns what a call of a function yields.
+func (c *checker) results(fi int32) operand {
+	T := &c.info.Types
+	f := c.info.Funcs[fi]
+	list := []types.Type{}
+	for _, r := range f.Results {
+		t := c.info.Objects[r].Type
+		if t == types.Invalid {
+			return invalid()
+		}
+		list = append(list, t)
+	}
+	switch len(list) {
+	case 0:
+		return operand{mode: modeNoValue}
+	case 1:
+		return operand{mode: modeValue, typ: list[0]}
+	}
+	return operand{mode: modeValue, typ: T.Tuple(list)}
+}
+
+// parameter returns the type argument i of a call must have, what to call the
+// parameter in a message, and the node that declares it.
+func (c *checker) parameter(fi int32, name string, i int) (types.Type, string, int32) {
+	T := &c.info.Types
+	f := c.info.Funcs[fi]
+	at := min(i, len(f.Params)-1)
+	o := c.info.Objects[f.Params[at]]
+	t := o.Type
+	if T.Variadic(f.Sig) && i >= len(f.Params)-1 && t != types.Invalid {
+		t = T.Elem(t)
+	}
+	if o.Name == "" || o.Name == "_" {
+		return t, "argument " + strconv.Itoa(i+1) + " of `" + name + "`", 0
+	}
+	return t, "parameter `" + o.Name + "` of `" + name + "`", o.Ident
+}
+
+// arguments checks the arguments of a call of a function or method of the file.
+func (c *checker) arguments(node int32, fi int32) operand {
+	T := &c.info.Types
+	n := c.tree.Node(node)
+	c.resolve(c.info.Funcs[fi].Object)
+	f := c.info.Funcs[fi]
+	name := c.text(n.A)
+	result := c.results(fi)
+	variadic := T.Variadic(f.Sig)
+	nparams, nargs := len(f.Params), c.tree.ListLen(n.B)
+	args := []operand{}
+	for i := 0; i < nargs; i++ {
+		args = append(args, c.argument(c.tree.ListAt(n.B, i)))
+	}
+	spread := n.Flag&syntax.FlagVariadic != 0
+
+	// f(g()), where g returns several values that become the arguments.
+	if nargs == 1 && !spread && args[0].mode == modeValue && T.Kind(args[0].typ) == types.KindTuple {
+		parts := args[0].typ
+		count := T.Count(parts)
+		if count != nparams && !(variadic && count >= nparams-1) {
+			c.argumentCount(node, fi, count, "`"+c.text(args[0].node)+"` returns "+strconv.Itoa(count)+" values")
+			return result
+		}
+		for i := 0; i < count; i++ {
+			t, context, decl := c.parameter(fi, name, i)
+			c.assignable(T.At(parts, i), t, args[0].node, "result "+strconv.Itoa(i+1)+" of `"+c.text(args[0].node)+"`", context, decl)
+		}
+		call := c.info.Calls[node]
+		call.Spread = true
+		c.info.Calls[node] = call
+		return result
+	}
+
+	if spread {
+		last := c.tree.ListAt(n.B, nargs-1)
+		if !variadic {
+			c.report(diag.Diagnostic{
+				Code:    diag.InvalidVariadic,
+				Message: "`" + name + "` does not take a variable number of arguments, so `...` cannot spread a slice into it",
+				Primary: diag.Label{Span: source.Span{Start: c.span(last).Start, End: n.Span.End - 1}, Text: "`...` passes the elements of a slice as the arguments of a `...` parameter"},
+				Related: []diag.Label{{Span: c.span(c.tree.Node(f.Decl).B), Text: "`" + name + "` has no `...` parameter"}},
+			})
+			for i := range args {
+				c.single(&args[i])
+			}
+			return result
+		}
+		if nargs != nparams {
+			c.report(diag.Diagnostic{
+				Code:    diag.InvalidVariadic,
+				Message: "with `...`, a call gives one argument for each parameter: `" + name + "` has " + strconv.Itoa(nparams) + ", and " + given(nargs),
+				Primary: diag.Label{Span: source.Span{Start: c.span(last).Start, End: n.Span.End - 1}, Text: "this slice becomes the whole `...` parameter"},
+				Notes:   []string{"a `...` parameter takes either separate values or one slice followed by `...`, never both"},
+			})
+			for i := range args {
+				c.single(&args[i])
+			}
+			return result
+		}
+		for i := range args {
+			o := c.info.Objects[f.Params[i]]
+			_, context, decl := c.parameter(fi, name, i)
+			c.assign(&args[i], o.Type, context, decl)
+		}
+		return result
+	}
+
+	if nargs != nparams && !(variadic && nargs >= nparams-1) {
+		c.argumentCount(node, fi, nargs, "")
+		for i := range args {
+			c.single(&args[i])
+			c.defaultType(&args[i])
+		}
+		return result
+	}
+	for i := range args {
+		t, context, decl := c.parameter(fi, name, i)
+		c.assign(&args[i], t, context, decl)
+		if variadic && i >= nparams-1 {
+			// The values of a `...` parameter are stored in a new slice.
+			c.noWindow(args[i], "passed as one of the values of a `...` parameter")
+		}
+	}
+	return result
+}
+
+// argumentCount reports a call with the wrong number of arguments. because says where
+// the count comes from when it is not the list written at the call.
+func (c *checker) argumentCount(node int32, fi int32, count int, because string) {
+	T := &c.info.Types
+	n := c.tree.Node(node)
+	f := c.info.Funcs[fi]
+	name := c.text(n.A)
+	nparams := len(f.Params)
+	variadic := T.Variadic(f.Sig)
+	takes := plural(nparams, "argument")
+	switch {
+	case variadic:
+		takes = "at least " + plural(nparams-1, "argument")
+	case nparams == 0:
+		takes = "no arguments"
+	}
+	d := diag.Diagnostic{
+		Code:    diag.WrongArgumentCount,
+		Message: "`" + name + "` takes " + takes + ", but " + given(count),
+	}
+	decl := c.tree.Node(f.Decl)
+	nargs := c.tree.ListLen(n.B)
+	switch {
+	case because != "":
+		d.Primary = diag.Label{Span: c.span(c.tree.ListAt(n.B, 0)), Text: because}
+		d.Related = []diag.Label{{Span: c.span(decl.B), Text: "`" + name + "` declares " + plural(nparams, "parameter")}}
+	case count > nparams:
+		first, last := c.tree.ListAt(n.B, nparams), c.tree.ListAt(n.B, nargs-1)
+		label := "unexpected argument"
+		if count-nparams > 1 {
+			label = "unexpected arguments"
+		}
+		d.Primary = diag.Label{Span: source.Span{Start: c.span(first).Start, End: c.span(last).End}, Text: label}
+		if nparams == 0 {
+			d.Related = []diag.Label{{Span: c.span(decl.A), Text: "`" + name + "` is declared here without parameters"}}
+			if f.Sig != types.Invalid && c.tree.Node(c.strip(n.A)).Kind == syntax.NodeIdent {
+				d.Fixes = []diag.Fix{{Span: n.Span, Replacement: name + "()", Text: "call it without arguments"}}
+			}
+		} else {
+			d.Related = []diag.Label{{Span: c.span(decl.B), Text: "`" + name + "` declares " + plural(nparams, "parameter")}}
+		}
+	default:
+		missing := []string{}
+		needed := nparams
+		if variadic {
+			needed = nparams - 1
+		}
+		for i := count; i < needed; i++ {
+			o := c.info.Objects[f.Params[i]]
+			if o.Name == "" || o.Name == "_" {
+				missing = append(missing, "argument "+strconv.Itoa(i+1))
+			} else {
+				missing = append(missing, "`"+o.Name+"`")
+			}
+		}
+		label := "an argument for " + list(missing) + " is missing"
+		if len(missing) > 1 {
+			label = "arguments for " + list(missing) + " are missing"
+		}
+		d.Primary = diag.Label{Span: source.Span{Start: n.Span.End - 1, End: n.Span.End}, Text: label}
+		d.Related = []diag.Label{{Span: c.span(decl.B), Text: "`" + name + "` declares " + plural(nparams, "parameter")}}
+	}
+	c.report(d)
+}
+
+// list joins phrases as a sentence does: "a", "a and b", "a, b and c".
+func list(items []string) string {
+	text := ""
+	for i, item := range items {
+		switch {
+		case i == 0:
+		case i == len(items)-1:
+			text += " and "
+		default:
+			text += ", "
+		}
+		text += item
+	}
+	return text
+}
+
+// ---- Builtins
+
+// builtinCount checks the number of arguments of a builtin.
+func (c *checker) builtinCount(node int32, least int, most int) bool {
+	n := c.tree.Node(node)
+	count := c.tree.ListLen(n.B)
+	if count >= least && (most < 0 || count <= most) {
+		return true
+	}
+	name := c.text(n.A)
+	takes := plural(least, "argument")
+	switch {
+	case most < 0:
+		takes = "at least " + plural(least, "argument")
+	case most > least:
+		takes = strconv.Itoa(least) + " or " + plural(most, "argument")
+	}
+	d := diag.Diagnostic{
+		Code:    diag.WrongArgumentCount,
+		Message: "`" + name + "` takes " + takes + ", but " + given(count),
+		Primary: diag.Label{Span: source.Span{Start: n.Span.End - 1, End: n.Span.End}, Text: "an argument is missing"},
+	}
+	if most >= 0 && count > most {
+		first, last := c.tree.ListAt(n.B, most), c.tree.ListAt(n.B, count-1)
+		d.Primary = diag.Label{Span: source.Span{Start: c.span(first).Start, End: c.span(last).End}, Text: "unexpected"}
+	}
+	c.report(d)
+	c.rest(n.B, 0)
+	return false
+}
+
+// badArgument reports an argument a builtin cannot take.
+func (c *checker) badArgument(node int32, message string, label string, notes []string, help []string) operand {
+	c.report(diag.Diagnostic{
+		Code:    diag.InvalidArgument,
+		Message: message,
+		Primary: diag.Label{Span: c.span(node), Text: label},
+		Notes:   notes,
+		Help:    help,
+	})
+	return invalid()
+}
+
+// readOnly reports whether a variable is lent to the function for reading only: a
+// parameter or receiver of a move type in the default mode.
+func (c *checker) readOnly(obj int32) bool {
+	o := c.info.Objects[obj]
+	return o.Kind == ObjVar && o.Param && o.Mode == types.ModeDefault && o.Type != types.Invalid && !c.info.Types.IsCopy(o.Type)
+}
+
+// frozen reports a write through a parameter or receiver that is read only. verb says
+// what the write does, to follow the name of the place: "is assigned", "is grown".
+func (c *checker) frozen(node int32, root int32, action string) {
+	o := c.info.Objects[root]
+	what := c.what(root)
+	d := diag.Diagnostic{
+		Code:    diag.ReadOnly,
+		Message: action + ", but the " + what + " `" + o.Name + "` is read only",
+		Primary: diag.Label{Span: c.span(node), Text: "this would change what the caller lent"},
+		Related: []diag.Label{{Span: c.span(o.Ident), Text: "`" + o.Name + "` is declared in the default mode, which borrows it for reading"}},
+		Notes:   []string{"a " + what + " of a type that holds a slice or a map is lent by the caller; only the mode `inout` lets the function change it"},
+	}
+	f := c.info.Funcs[o.Func]
+	if f.Recv == root {
+		recv := c.tree.Node(c.tree.Node(f.Decl).D)
+		d.Fixes = []diag.Fix{{Span: c.span(recv.B), Replacement: "inout " + c.tree.Text(recv.B), Text: "declare the receiver `inout`"}}
+	} else {
+		d.Help = []string{"`inout` parameters arrive with a later version of cb; until then, return the new value and let the caller store it"}
+	}
+	c.report(d)
+}
+
+// writable checks that a builtin may write through its argument.
+func (c *checker) writable(x operand, action string) bool {
+	if x.root != 0 && c.readOnly(x.root) {
+		c.frozen(x.node, x.root, action)
+		return false
+	}
+	return true
+}
+
+// size checks a length or capacity given to make. It returns the value when it is a
+// constant, and -1 otherwise.
+func (c *checker) size(node int32, what string) int64 {
+	T := &c.info.Types
+	x := c.argument(node)
+	c.single(&x)
+	if x.mode == modeInvalid {
+		return -1
+	}
+	if x.mode == modeConst && (x.val.Kind == constant.Integer || x.val.Kind == constant.Float) {
+		v, whole := constant.ToInt(x.val)
+		switch {
+		case !whole:
+			c.badArgument(node, "the "+what+" given to `make` must be a whole number, and this is "+x.val.String(), "not a whole number", []string{}, []string{})
+			return -1
+		case v.Sign() < 0:
+			c.badArgument(node, "the "+what+" given to `make` cannot be negative, and this is "+v.String(), "negative", []string{}, []string{})
+			return -1
+		}
+		if T.IsUntyped(x.typ) {
+			c.convertUntyped(&x, types.Int)
+		}
+		if x.mode == modeInvalid || !v.Fits(63, false) {
+			return -1
+		}
+		return int64(v.Uint64())
+	}
+	if !T.IsInteger(x.typ) {
+		c.badArgument(node, "the "+what+" given to `make` must be an integer, and `"+c.text(node)+"` is "+c.describe(x), "not an integer", []string{}, []string{})
+		return -1
+	}
+	c.defaultType(&x)
+	return -1
+}
+
+// pure reports whether an expression has no call in it, so that evaluating it does
+// nothing but yield its value.
+func (c *checker) pure(node int32) bool {
+	if c.tree.Node(node).Kind == syntax.NodeCall {
+		return false
+	}
+	for _, child := range c.tree.Children(node) {
+		if !c.pure(child) {
+			return false
+		}
+	}
+	return true
+}
+
+func (c *checker) builtin(node int32, b Builtin) operand {
+	T := &c.info.Types
+	n := c.tree.Node(node)
+	name := builtinNames[b]
+	c.info.Calls[node] = Call{Kind: CallBuiltin, Builtin: b}
+	count := c.tree.ListLen(n.B)
+	arg := func(i int) int32 {
+		return c.tree.ListAt(n.B, i)
+	}
+	if b == BuiltinAppend {
+		return c.appendCall(node)
+	}
+	if n.Flag&syntax.FlagVariadic != 0 {
+		last := arg(count - 1)
+		c.report(diag.Diagnostic{
+			Code:    diag.InvalidVariadic,
+			Message: "`...` cannot spread a slice into the arguments of `" + name + "`",
+			Primary: diag.Label{Span: source.Span{Start: c.span(last).Start, End: n.Span.End - 1}, Text: "of the builtins, only `append` takes a slice followed by `...`"},
+		})
+		c.rest(n.B, 0)
+		return invalid()
+	}
+	switch b {
+	case BuiltinLen, BuiltinCap:
+		if !c.builtinCount(node, 1, 1) {
+			return invalid()
+		}
+		x := c.argument(arg(0))
+		c.single(&x)
+		c.defaultType(&x)
+		if x.mode == modeInvalid {
+			return invalid()
+		}
+		switch T.Under(x.typ) {
+		case types.KindString:
+			if b == BuiltinLen {
+				if x.mode == modeConst {
+					return operand{mode: modeConst, typ: types.Int, val: constant.MakeInt(constant.FromInt64(int64(len(x.val.S))))}
+				}
+				return operand{mode: modeValue, typ: types.Int}
+			}
+		case types.KindArray:
+			if c.pure(arg(0)) {
+				return operand{mode: modeConst, typ: types.Int, val: constant.MakeInt(constant.FromInt64(T.Len(T.Underlying(x.typ))))}
+			}
+			return operand{mode: modeValue, typ: types.Int}
+		case types.KindSlice:
+			return operand{mode: modeValue, typ: types.Int}
+		case types.KindMap:
+			if b == BuiltinLen {
+				return operand{mode: modeValue, typ: types.Int}
+			}
+		}
+		has, lacks := "strings, arrays, slices and maps have a length", "this has no length"
+		if b == BuiltinCap {
+			has, lacks = "arrays and slices have a capacity", "this has no capacity"
+		}
+		return c.badArgument(arg(0), "`"+name+"` cannot be applied to `"+c.text(arg(0))+"`, which is "+c.describe(x), lacks, []string{has}, []string{})
+
+	case BuiltinCopy:
+		if !c.builtinCount(node, 2, 2) {
+			return invalid()
+		}
+		dst := c.argument(arg(0))
+		c.single(&dst)
+		src := c.argument(arg(1))
+		c.single(&src)
+		c.defaultType(&src)
+		if dst.mode == modeInvalid || src.mode == modeInvalid {
+			return invalid()
+		}
+		if T.Under(dst.typ) != types.KindSlice {
+			return c.badArgument(arg(0), "`copy` writes into a slice, and `"+c.text(arg(0))+"` is "+c.describe(dst), "not a slice", []string{}, []string{})
+		}
+		if !c.writable(dst, "`copy` writes into `"+c.text(arg(0))+"`") {
+			return invalid()
+		}
+		elem := T.Elem(dst.typ)
+		switch {
+		case T.Under(src.typ) == types.KindSlice && T.Elem(src.typ) == elem:
+		case T.Under(src.typ) == types.KindString && T.Under(elem) == types.KindUint8:
+		default:
+			return c.badArgument(arg(1), "`copy` cannot copy from `"+c.text(arg(1))+"`, which is "+c.describe(src), "the destination holds `"+c.typeName(elem)+"` elements", []string{"`copy(dst, src)` needs two slices with the same element type; a string may be copied into a slice of bytes"}, []string{})
+		}
+		return operand{mode: modeValue, typ: types.Int}
+
+	case BuiltinDelete:
+		if !c.builtinCount(node, 2, 2) {
+			return invalid()
+		}
+		m := c.argument(arg(0))
+		c.single(&m)
+		if m.mode == modeInvalid {
+			c.rest(n.B, 1)
+			return invalid()
+		}
+		if T.Under(m.typ) != types.KindMap {
+			c.rest(n.B, 1)
+			help := []string{}
+			if T.Under(m.typ) == types.KindSlice {
+				help = []string{"a slice has no `delete`; to drop its last element, shorten it: `s = s[:len(s)-1]`"}
+			}
+			return c.badArgument(arg(0), "`delete` removes an entry from a map, and `"+c.text(arg(0))+"` is "+c.describe(m), "not a map", []string{}, help)
+		}
+		k := c.argument(arg(1))
+		c.assign(&k, T.Key(m.typ), "the key of `"+c.typeName(m.typ)+"`", 0)
+		if !c.writable(m, "`delete` removes an entry from `"+c.text(arg(0))+"`") {
+			return invalid()
+		}
+		return operand{mode: modeNoValue}
+
+	case BuiltinClear:
+		if !c.builtinCount(node, 1, 1) {
+			return invalid()
+		}
+		x := c.argument(arg(0))
+		c.single(&x)
+		if x.mode == modeInvalid {
+			return invalid()
+		}
+		if k := T.Under(x.typ); k != types.KindMap && k != types.KindSlice {
+			return c.badArgument(arg(0), "`clear` empties a map or zeroes a slice, and `"+c.text(arg(0))+"` is "+c.describe(x), "neither a map nor a slice", []string{}, []string{})
+		}
+		if !c.writable(x, "`clear` writes to `"+c.text(arg(0))+"`") {
+			return invalid()
+		}
+		return operand{mode: modeNoValue}
+
+	case BuiltinMake:
+		if count == 0 {
+			c.builtinCount(node, 1, 3)
+			return invalid()
+		}
+		t := c.expr(arg(0))
+		if t.mode == modeInvalid {
+			c.rest(n.B, 1)
+			return invalid()
+		}
+		if t.mode != modeType {
+			c.rest(n.B, 1)
+			return c.badArgument(arg(0), "the first argument of `make` is a type, and `"+c.text(arg(0))+"` is not one", "a slice or map type is expected here", []string{}, []string{"as in `make([]int, 10)` or `make(map[string]int)`"})
+		}
+		switch T.Under(t.typ) {
+		case types.KindSlice:
+			if count == 1 {
+				c.report(diag.Diagnostic{
+					Code:    diag.WrongArgumentCount,
+					Message: "`make` of a slice needs a length",
+					Primary: diag.Label{Span: source.Span{Start: n.Span.End - 1, End: n.Span.End}, Text: "the length is missing"},
+					Help:    []string{"for an empty slice that can grow, write `make(" + c.text(arg(0)) + ", 0)` or the literal `" + c.text(arg(0)) + "{}`"},
+				})
+				return invalid()
+			}
+			if !c.builtinCount(node, 2, 3) {
+				return invalid()
+			}
+			length := c.size(arg(1), "length")
+			if count == 3 {
+				capacity := c.size(arg(2), "capacity")
+				if length >= 0 && capacity >= 0 && length > capacity {
+					return c.badArgument(arg(1), "the length "+strconv.FormatInt(length, 10)+" given to `make` is larger than the capacity "+strconv.FormatInt(capacity, 10), "the length", []string{"a slice cannot be longer than the room it has"}, []string{})
+				}
+			}
+		case types.KindMap:
+			if !c.builtinCount(node, 1, 2) {
+				return invalid()
+			}
+			if count == 2 {
+				c.size(arg(1), "size")
+			}
+		default:
+			c.rest(n.B, 1)
+			return c.badArgument(arg(0), "`make` builds slices and maps, and `"+c.typeName(t.typ)+"` is neither", "not a slice or map type", []string{}, []string{"a variable of this type starts at its zero value: `var x " + c.text(arg(0)) + "`"})
+		}
+		return operand{mode: modeValue, typ: t.typ}
+
+	case BuiltinMin, BuiltinMax:
+		if !c.builtinCount(node, 1, -1) {
+			return invalid()
+		}
+		args := []operand{}
+		for i := 0; i < count; i++ {
+			x := c.argument(arg(i))
+			c.single(&x)
+			args = append(args, x)
+		}
+		acc := args[0]
+		allConst := true
+		for i, x := range args {
+			if x.mode == modeInvalid || acc.mode == modeInvalid {
+				return invalid()
+			}
+			if !T.Ordered(x.typ) {
+				return c.badArgument(x.node, "`"+name+"` compares numbers or strings, and `"+c.text(x.node)+"` is "+c.describe(x), "this cannot be ordered", []string{}, []string{})
+			}
+			allConst = allConst && x.mode == modeConst
+			if i == 0 {
+				continue
+			}
+			before, y := acc, x
+			if !c.unify(&acc, &y, false) {
+				c.report(diag.Diagnostic{
+					Code:    diag.MismatchedTypes,
+					Message: "the arguments of `" + name + "` are of two types: " + c.kindOf(before) + " and " + c.kindOf(x),
+					Primary: diag.Label{Span: c.span(x.node), Text: "this is " + c.kindOf(x)},
+					Related: []diag.Label{{Span: c.span(before.node), Text: "this is " + c.kindOf(before)}},
+					Notes:   []string{"`" + name + "` returns one of its arguments, so they must all be of one type"},
+					Fixes:   c.conversionFix(before, x),
+				})
+				return invalid()
+			}
+			if acc.mode == modeInvalid || y.mode == modeInvalid {
+				return invalid()
+			}
+			if acc.mode == modeConst && y.mode == modeConst {
+				op := syntax.Less
+				if b == BuiltinMax {
+					op = syntax.Greater
+				}
+				if better, _ := c.fold(op, y.val, acc.val, T.IsInteger(acc.typ)); better.B {
+					acc.val = y.val
+				}
+			}
+			acc.node = before.node
+		}
+		if allConst {
+			return operand{mode: modeConst, typ: acc.typ, val: acc.val}
+		}
+		typ := T.Default(acc.typ)
+		for i := range args {
+			c.convertUntyped(&args[i], typ)
+		}
+		return operand{mode: modeValue, typ: typ}
+
+	case BuiltinPanic:
+		if !c.builtinCount(node, 1, 1) {
+			return invalid()
+		}
+		x := c.argument(arg(0))
+		c.single(&x)
+		c.defaultType(&x)
+		if x.mode == modeInvalid {
+			return operand{mode: modeNoValue}
+		}
+		if !T.IsString(x.typ) {
+			c.report(diag.Diagnostic{
+				Code:    diag.NotImplemented,
+				Message: "`panic` with a value that is not a string is not supported yet",
+				Primary: diag.Label{Span: c.span(arg(0)), Text: "this is " + c.describe(x)},
+				Notes:   []string{"`panic` takes a value of any type, and the type that holds any value arrives with a later version of cb"},
+				Help:    []string{"pass a string that says what went wrong, as in `panic(\"index out of range\")`"},
+			})
+		}
+		return operand{mode: modeNoValue}
+
+	case BuiltinPrint, BuiltinPrintln:
+		for i := 0; i < count; i++ {
+			x := c.argument(arg(i))
+			c.single(&x)
+			c.defaultType(&x)
+			if x.mode != modeInvalid && !T.IsBasic(x.typ) {
+				c.badArgument(arg(i), "`"+name+"` cannot write `"+c.text(arg(i))+"`, which is "+c.describe(x), "not a number, a string or a boolean", []string{"the builtin `" + name + "` writes numbers, strings and booleans; formatting of other values arrives with the standard library"}, []string{"write its parts one by one"})
+			}
+		}
+		return operand{mode: modeNoValue}
+	}
+	return invalid()
+}
+
+// appendCall checks a call of append.
+func (c *checker) appendCall(node int32) operand {
+	T := &c.info.Types
+	n := c.tree.Node(node)
+	target, statement := int32(0), c.appendStmt == node
+	if c.appendFor == node {
+		target = c.appendTo
+	}
+	c.appendFor, c.appendTo, c.appendStmt = 0, 0, 0
+	count := c.tree.ListLen(n.B)
+	if count == 0 {
+		c.builtinCount(node, 1, -1)
+		return invalid()
+	}
+	first := c.tree.ListAt(n.B, 0)
+	s := c.argument(first)
+	grows := func(what string) operand {
+		c.rest(n.B, 1)
+		return c.badArgument(first, "`"+c.text(first)+"` is a window and cannot grow", what,
+			[]string{"a window refers to part of a slice that something else owns, and has no room of its own; `append` needs the slice that owns the buffer"},
+			[]string{"to build a new slice from these elements, append them to an empty one: `append([]" + c.typeName(T.Elem(s.typ)) + "{}, " + c.text(first) + "...)`"})
+	}
+	switch s.mode {
+	case modeVar, modeMapEntry:
+		if s.root != 0 && c.info.Objects[s.root].Window && T.Under(s.typ) == types.KindSlice {
+			return grows("`" + c.info.Objects[s.root].Name + "` was declared from a slice expression")
+		}
+		if s.root != 0 && c.readOnly(s.root) {
+			// When the result goes back to the same place, the assignment has said it.
+			if target == 0 || !c.samePlace(target, first) {
+				c.frozen(first, s.root, "`append` takes over `"+c.text(first)+"`")
+			}
+			c.rest(n.B, 1)
+			return invalid()
+		}
+		if target == 0 || !c.samePlace(target, first) {
+			d := diag.Diagnostic{
+				Code:    diag.AppendNotAssigned,
+				Message: "the result of `append` must be assigned back to `" + c.text(first) + "`",
+				Primary: diag.Label{Span: n.Span, Text: "`append` takes over `" + c.text(first) + "` and returns the slice that replaces it"},
+				Notes:   []string{"`append` may move the elements to a larger buffer, so the slice it was given is no longer valid; the result goes back where the argument came from"},
+			}
+			switch {
+			case statement:
+				d.Fixes = []diag.Fix{{Span: source.Span{Start: n.Span.Start, End: n.Span.Start}, Replacement: c.tree.Text(first) + " = ", Text: "assign the result back"}}
+			case target != 0 && c.sameTree(target, first):
+				// Written alike, and still not certain to be one place: there is a
+				// call in it, which may return something else the second time.
+				d.Related = []diag.Label{{Span: c.span(target), Text: "this is computed on its own, and may name another place"}}
+				d.Notes = append(d.Notes, "`"+c.text(first)+"` contains a call, and cb does not assume that two calls return the same value")
+				d.Help = []string{"compute the result of the call once, into a variable, and use the variable in both places"}
+			case target != 0:
+				d.Related = []diag.Label{{Span: c.span(target), Text: "the result goes to `" + c.text(target) + "` instead"}}
+				d.Help = []string{"write `" + c.text(first) + " = " + c.text(node) + "`"}
+			default:
+				d.Help = []string{"write `" + c.text(first) + " = " + c.text(node) + "` in a statement of its own, then use `" + c.text(first) + "`"}
+			}
+			c.report(d)
+			c.rest(n.B, 1)
+			return invalid()
+		}
+	default:
+		c.single(&s)
+		if s.mode != modeInvalid && s.window {
+			return grows("a slice expression yields a window")
+		}
+	}
+	if s.mode == modeInvalid {
+		c.rest(n.B, 1)
+		return invalid()
+	}
+	if T.Under(s.typ) != types.KindSlice {
+		c.rest(n.B, 1)
+		return c.badArgument(first, "`append` adds to a slice, and `"+c.text(first)+"` is "+c.describe(s), "not a slice", []string{}, []string{})
+	}
+	elem := T.Elem(s.typ)
+	if n.Flag&syntax.FlagVariadic != 0 {
+		last := c.tree.ListAt(n.B, count-1)
+		if count != 2 {
+			c.report(diag.Diagnostic{
+				Code:    diag.InvalidVariadic,
+				Message: "with `...`, `append` takes the slice to grow and one slice to add, but " + given(count-1) + " after the first",
+				Primary: diag.Label{Span: source.Span{Start: c.span(last).Start, End: n.Span.End - 1}, Text: "`...` adds every element of this slice"},
+				Notes:   []string{"`append` adds either separate values or one slice followed by `...`, never both"},
+			})
+			c.rest(n.B, 1)
+			return invalid()
+		}
+		y := c.argument(last)
+		c.single(&y)
+		c.defaultType(&y)
+		if y.mode == modeInvalid {
+			return invalid()
+		}
+		switch {
+		case T.Under(y.typ) == types.KindSlice && T.Elem(y.typ) == elem:
+		case T.Under(y.typ) == types.KindString && T.Under(elem) == types.KindUint8:
+		default:
+			return c.badArgument(last, "`"+c.text(last)+"...` cannot be added to a `"+c.typeName(s.typ)+"`: it is "+c.describe(y), "the elements must be `"+c.typeName(elem)+"`", []string{}, []string{})
+		}
+		return operand{mode: modeValue, typ: s.typ}
+	}
+	for i := 1; i < count; i++ {
+		x := c.argument(c.tree.ListAt(n.B, i))
+		c.assign(&x, elem, "an element of `"+c.typeName(s.typ)+"`", 0)
+		c.noWindow(x, "stored in a slice")
+	}
+	return operand{mode: modeValue, typ: s.typ}
+}
+
+// samePlace reports whether two expressions name the same storage: the same variable,
+// the same field of it, the same element.
+func (c *checker) samePlace(a int32, b int32) bool {
+	a, b = c.strip(a), c.strip(b)
+	na, nb := c.tree.Node(a), c.tree.Node(b)
+	if na.Kind != nb.Kind {
+		return false
+	}
+	switch na.Kind {
+	case syntax.NodeIdent:
+		return c.info.Ref[a] != 0 && c.info.Ref[a] == c.info.Ref[b]
+	case syntax.NodeSelector:
+		return c.tree.Name(na.B) == c.tree.Name(nb.B) && c.samePlace(na.A, nb.A)
+	case syntax.NodeIndex:
+		return c.samePlace(na.A, nb.A) && c.sameValue(na.B, nb.B)
+	}
+	return false
+}
+
+// sameValue reports whether two expressions of one statement are certain to have the
+// same value: the same constant, the same place, or the same expression written
+// twice with no call in it, such as `i%5` and `i % 5`.
+func (c *checker) sameValue(a int32, b int32) bool {
+	a, b = c.strip(a), c.strip(b)
+	va, vb := c.info.ValueOf[a], c.info.ValueOf[b]
+	if va.Kind != constant.Unknown || vb.Kind != constant.Unknown {
+		return va.Kind == vb.Kind && va.String() == vb.String()
+	}
+	if c.samePlace(a, b) {
+		return true
+	}
+	return c.pure(a) && c.pure(b) && c.sameTree(a, b)
+}
+
+// sameTree reports whether two expressions are written alike: the same operations on
+// the same names and literals, whatever the spaces and parentheses.
+func (c *checker) sameTree(a int32, b int32) bool {
+	a, b = c.strip(a), c.strip(b)
+	na, nb := c.tree.Node(a), c.tree.Node(b)
+	if na.Kind != nb.Kind || na.Op != nb.Op || na.Flag != nb.Flag {
+		return false
+	}
+	if na.Kind == syntax.NodeIdent && c.info.Ref[a] != c.info.Ref[b] {
+		return false
+	}
+	ca, cb := c.tree.Children(a), c.tree.Children(b)
+	if len(ca) != len(cb) {
+		return false
+	}
+	if len(ca) == 0 {
+		return c.tree.Text(a) == c.tree.Text(b)
+	}
+	for i := range ca {
+		if !c.sameTree(ca[i], cb[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+// noWindow reports a window that is put where only a value that owns its storage may
+// go. how says what happens to it: "returned", "stored in a slice".
+func (c *checker) noWindow(x operand, how string) {
+	if x.mode == modeInvalid || !x.window || c.info.Types.Under(x.typ) != types.KindSlice {
+		return
+	}
+	if x.lent != 0 {
+		o := c.info.Objects[x.lent]
+		what := c.what(x.lent)
+		c.report(diag.Diagnostic{
+			Code:    diag.ReadOnly,
+			Message: "the " + what + " `" + o.Name + "` is read only and cannot be " + how,
+			Primary: diag.Label{Span: c.span(x.node), Text: "this would keep or give away what the caller lent"},
+			Related: []diag.Label{{Span: c.span(o.Ident), Text: "`" + o.Name + "` is declared in the default mode, which borrows it for reading"}},
+			Notes: []string{
+				"a " + what + " of a type that holds a slice or a map is lent by the caller for the length of the call: the function may read it and pass it on as an argument, and the caller still owns it afterwards",
+				"a function that takes over what it is given declares the parameter `sink`, which arrives with a later version of cb",
+			},
+			Help: []string{"to keep the elements, copy them into a slice of their own: `append(" + c.typeName(x.typ) + "{}, " + c.text(x.node) + "...)`"},
+		})
+		return
+	}
+	c.report(diag.Diagnostic{
+		Code:    diag.NotImplemented,
+		Message: "a window that is " + how + " is not supported yet",
+		Primary: diag.Label{Span: c.span(x.node), Text: "this refers to part of a slice that something else owns"},
+		Notes: []string{
+			"a slice expression yields a window, which borrows from the slice it was taken from; the rules for where a borrow may go arrive with a later version of cb",
+			"what works today: a window as an argument, as the operand of `range`, `len`, an index or another slice expression, and as the value of a new variable",
+		},
+		Help: []string{"to keep the elements, copy them into a slice of their own: `append(" + c.typeName(x.typ) + "{}, " + c.text(x.node) + "...)`"},
+	})
+}

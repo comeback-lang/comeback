@@ -1,0 +1,55 @@
+package main
+
+func main() {
+	m := map[int]string{}
+	for i := 0; i < 6; i++ {
+		m[i] = "old"
+	}
+
+	// The body of a loop over a map may assign, delete and insert. An entry that is
+	// deleted before the loop reaches it is not produced, and neither is one the
+	// body inserts.
+	seen := 0
+	for k, v := range m {
+		seen++
+		println(k, v)
+		m[k] = "new"
+		delete(m, k+1)
+		m[k+100] = "added"
+	}
+	println(seen, len(m))
+	for k, v := range m {
+		println(k, v)
+	}
+
+	// Deleting everything on the way.
+	for k := range m {
+		delete(m, k)
+	}
+	println(len(m))
+	m[7] = "again"
+	for k, v := range m {
+		println(k, v)
+	}
+
+	// Clearing inside the loop ends it: nothing is left to produce.
+	n := map[string]int{"a": 1, "b": 2, "c": 3}
+	rounds := 0
+	for range n {
+		rounds++
+		clear(n)
+		n["later"] = 9
+	}
+	println(rounds, len(n))
+
+	// Growing inside the loop moves the entries, and the loop goes on.
+	g := map[int]int{0: 0, 1: 1, 2: 2}
+	total := 0
+	for k, v := range g {
+		for i := 0; i < 100; i++ {
+			g[1000+k*100+i] = i
+		}
+		total += v
+	}
+	println(total, len(g))
+}

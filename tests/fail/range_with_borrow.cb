@@ -1,0 +1,13 @@
+package main
+
+type User struct {
+	Name  string
+	Score int
+}
+
+func main() {
+	users := []User{{"Ada", 1}}
+	for _, u := range &users {
+		println(u.Name)
+	}
+}

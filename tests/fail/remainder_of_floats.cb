@@ -1,0 +1,6 @@
+package main
+
+func main() {
+	x := 7.5
+	println(x % 2)
+}

@@ -1,0 +1,7 @@
+error[E0418]: the index 7 is out of range for an array of 7 elements
+  at fail/index_out_of_range.cb:5:15
+  |
+5 |     println(days[7])
+  |                  ^ the last element has the index 6
+
+cb: found 1 error; run `cb explain E0418` to read more about it

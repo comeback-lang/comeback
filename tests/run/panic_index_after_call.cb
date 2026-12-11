@@ -1,0 +1,33 @@
+package main
+
+type Box struct {
+	n     int
+	items []int
+	rows  [][]int
+	maps  []map[string]int
+}
+
+// Take changes the box and returns a number: what an expression sees of the box
+// depends on whether it looks before or after the call.
+func (b inout Box) Take(k int) int {
+	b.n += k
+	b.items = append(b.items, k)
+	return b.n
+}
+
+// Reset leaves the box with nothing in it.
+func (b inout Box) Reset() int {
+	b.items = []int{}
+	b.rows = [][]int{}
+	b.maps = []map[string]int{}
+	return 0
+}
+
+func main() {
+	b := Box{items: []int{1, 2, 3}}
+	i := 2
+	// The index is in range when it is computed and out of range when the element
+	// is assigned, because the right side empties the slice.
+	b.items[i] = b.Reset() + 5
+	println(len(b.items))
+}

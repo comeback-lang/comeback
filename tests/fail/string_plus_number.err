@@ -1,0 +1,11 @@
+error[E0401]: `"count: " + count` mixes two types: a string and `int`
+  at fail/string_plus_number.cb:5:20
+  |
+5 |     println("count: " + count)
+  |             ~~~~~~~~~ this is a string
+  |                       ^ `+` needs both sides to be of one type
+  |                         ~~~~~ this is `int`
+  |
+note: comeback, like Go, never converts between types by itself
+
+cb: found 1 error; run `cb explain E0401` to read more about it

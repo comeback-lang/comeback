@@ -1,0 +1,7 @@
+package main
+
+func main() {
+	s := "comeback"
+	lo, hi := 5, 2
+	println(s[lo:hi])
+}

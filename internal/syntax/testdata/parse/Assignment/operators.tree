@@ -1,0 +1,60 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Assign +=
+        left:
+          Ident x
+        right:
+          Int 1
+      Assign -=
+        left:
+          Ident x
+        right:
+          Int 1
+      Assign *=
+        left:
+          Ident x
+        right:
+          Int 2
+      Assign /=
+        left:
+          Ident x
+        right:
+          Int 2
+      Assign %=
+        left:
+          Ident x
+        right:
+          Int 2
+      Assign &=
+        left:
+          Ident x
+        right:
+          Int 1
+      Assign |=
+        left:
+          Ident x
+        right:
+          Int 1
+      Assign ^=
+        left:
+          Ident x
+        right:
+          Int 1
+      Assign <<=
+        left:
+          Ident x
+        right:
+          Int 1
+      Assign >>=
+        left:
+          Ident x
+        right:
+          Int 1
+      Assign &^=
+        left:
+          Ident x
+        right:
+          Int 1

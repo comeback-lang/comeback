@@ -1,0 +1,10 @@
+File package=main
+  VarDecl
+    VarSpec
+      names:
+        Ident a
+        Ident b
+      type: Ident int
+      values:
+        Int 1
+        Int 2

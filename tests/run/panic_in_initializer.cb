@@ -1,0 +1,11 @@
+package main
+
+var limit = bound(0)
+
+func bound(n int) int {
+	return 100 / n
+}
+
+func main() {
+	println(limit)
+}

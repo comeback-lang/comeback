@@ -1,14 +1,18 @@
 File package=main
-  FuncDecl main
-    Block
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
       ExprStmt
         Call
-          Ident println
-          String "a"
+          function: Ident println
+          arguments:
+            String "a"
       ExprStmt
         Call
-          Ident println
-          String "c"
+          function: Ident println
+          arguments:
+            String "c"
 
 error[E0101]: expected the end of the statement, found identifier `println`
   at Statement/two_on_a_line.cb:4:15

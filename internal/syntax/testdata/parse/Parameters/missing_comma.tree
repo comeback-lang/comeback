@@ -1,0 +1,13 @@
+File package=main
+
+error[E0101]: expected `,` or `)`, found identifier `b`
+  at Parameters/missing_comma.cb:3:14
+  |
+3 | func f(a int b string) {
+  |       ~ the parameter list starts here
+  |              ^ the parameter list is still open here
+  |
+help: separate the parameters with a comma
+  |
+3 | func f(a int, b string) {
+  |             +

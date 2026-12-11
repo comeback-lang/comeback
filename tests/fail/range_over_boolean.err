@@ -1,0 +1,7 @@
+error[E0421]: `ready` is of type `bool`, which a loop cannot range over
+  at fail/range_over_boolean.cb:5:17
+  |
+5 |     for i := range ready {
+  |                    ^^^^^ not a number, a string, an array, a slice or a map
+
+cb: found 1 error; run `cb explain E0421` to read more about it

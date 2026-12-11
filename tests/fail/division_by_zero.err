@@ -1,0 +1,9 @@
+error[E0405]: division by zero
+  at fail/division_by_zero.cb:5:14
+  |
+5 |     println(n / 0)
+  |                 ^ this divisor is the constant 0
+  |
+note: dividing an integer by zero stops the program with a panic, so a divisor that is known to be zero is rejected when the program is compiled
+
+cb: found 1 error; run `cb explain E0405` to read more about it

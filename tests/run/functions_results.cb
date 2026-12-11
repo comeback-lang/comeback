@@ -1,0 +1,125 @@
+// compat: go
+package main
+
+func divmod(a, b int) (int, int) {
+	return a / b, a % b
+}
+
+func minmax(nums ...int) (lo, hi int) {
+	if len(nums) == 0 {
+		return
+	}
+	lo, hi = nums[0], nums[0]
+	for _, n := range nums {
+		if n < lo {
+			lo = n
+		}
+		if n > hi {
+			hi = n
+		}
+	}
+	return
+}
+
+func fib(n int) int {
+	if n < 2 {
+		return n
+	}
+	return fib(n-1) + fib(n-2)
+}
+
+func isEven(n int) bool {
+	if n == 0 {
+		return true
+	}
+	return isOdd(n - 1)
+}
+
+func isOdd(n int) bool {
+	if n == 0 {
+		return false
+	}
+	return isEven(n - 1)
+}
+
+// A parameter of a copy type is the function's own copy.
+func countdown(n int) int {
+	steps := 0
+	for n > 0 {
+		n--
+		steps++
+	}
+	return steps
+}
+
+func swap(a, b string) (string, string) {
+	return b, a
+}
+
+func join(sep string, parts ...string) string {
+	out := ""
+	for i, p := range parts {
+		if i > 0 {
+			out += sep
+		}
+		out += p
+	}
+	return out
+}
+
+func forward(x, y int) (int, int) {
+	return divmod(x, y)
+}
+
+func named(n int) (double int, text string) {
+	double = n * 2
+	if n < 0 {
+		text = "negative"
+		return 0, text
+	}
+	text = "fine"
+	return
+}
+
+func nothing() {}
+
+func early(n int) {
+	if n > 0 {
+		return
+	}
+	println("not positive")
+}
+
+func main() {
+	q, r := divmod(17, 5)
+	println(q, r)
+	lo, hi := minmax(3, -1, 4, 1, -5, 9)
+	println(lo, hi)
+	lo, hi = minmax()
+	println(lo, hi)
+	println(fib(20), isEven(10), isOdd(7))
+	n := 5
+	println(countdown(n), n)
+	a, b := swap("left", "right")
+	println(a, b)
+	a, b = b, a
+	println(a, b)
+	println(join(", ", "a", "b", "c"), join("+"), join("-", "x"))
+	words := []string{"p", "q"}
+	println(join("/", words...))
+	_, r = divmod(9, 4)
+	println(r)
+	q, r = forward(100, 7)
+	println(q, r)
+	d, text := named(21)
+	println(d, text)
+	d, text = named(-1)
+	println(d, text)
+	nothing()
+	early(1)
+	early(0)
+	println(min(3, 1, 2), max(7, n), min("b", "a"), max(n, 2, 9))
+	i, j, k := 1, 2, 3
+	i, j, k = k, i, j
+	println(i, j, k)
+}

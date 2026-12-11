@@ -1,0 +1,8 @@
+error[E0420]: field `X` is set twice in this literal
+  at fail/struct_literal_field_twice.cb:8:19
+  |
+8 |     p := Point{X: 1, X: 2}
+  |                ~ first set here
+  |                      ^ set again here
+
+cb: found 1 error; run `cb explain E0420` to read more about it

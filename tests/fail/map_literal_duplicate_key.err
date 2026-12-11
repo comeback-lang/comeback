@@ -1,0 +1,10 @@
+error[E0420]: the key "Ada" appears twice in this map literal
+  at fail/map_literal_duplicate_key.cb:4:47
+  |
+4 |     ages := map[string]int{"Ada": 36, "Bob": 41, "Ada": 37}
+  |                            ~~~~~ first given here
+  |                                                  ^^^^^ given again here
+  |
+note: a map holds one value for each key, so the second entry would silently replace the first
+
+cb: found 1 error; run `cb explain E0420` to read more about it

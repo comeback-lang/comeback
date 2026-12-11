@@ -1,0 +1,11 @@
+error[E0431]: this loop would copy each element of `rows`, and a `[]int` is never copied silently
+  at fail/range_copies_move_type.cb:5:9
+  |
+5 |     for _, row := range rows {
+  |            ^^^ `row` would be a copy of an element
+  |
+note: a type that holds a slice or a map is a move type: each value has one owner, and a copy has to be asked for
+note: `range &rows`, which lends each element in place, arrives with a later version of cb
+help: loop over the indices and use the element in place: `for i := range rows { ... rows[i] ... }`
+
+cb: found 1 error; run `cb explain E0431` to read more about it

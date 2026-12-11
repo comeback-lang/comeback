@@ -1,0 +1,7 @@
+File package=main
+
+error[E0101]: expected a method name, found `(`
+  at MethodDecl/no_name.cb:3:18
+  |
+3 | func (c Counter) () {
+  |                  ^ the name of the method goes here

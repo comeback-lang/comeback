@@ -1,0 +1,12 @@
+package main
+
+func main() {
+	// What was printed before a panic is written before its message.
+	for i := 0; i < 2000; i++ {
+		print("0123456789")
+	}
+	println()
+	var none []int
+	none[0] = 1
+	println(len(none))
+}

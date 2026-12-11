@@ -1,0 +1,15 @@
+error[E0401]: `n * f` mixes two types: `int` and `float64`
+  at fail/mismatched_types.cb:6:12
+  |
+6 |     println(n * f)
+  |             ~ this is `int`
+  |               ^ `*` needs both sides to be of one type
+  |                 ~ this is `float64`
+  |
+note: comeback, like Go, never converts between types by itself
+help: convert one side to the type of the other
+  |
+6 |     println(float64(n) * f)
+  |             ++++++++ +
+
+cb: found 1 error; run `cb explain E0401` to read more about it

@@ -1,0 +1,9 @@
+File package=main
+
+error[E0101]: expected `}`, found end of file
+  at StructType/unclosed.cb:3:19
+  |
+3 | type Point struct {
+  |                   ^ this `{` has no matching `}`
+  |
+help: add `}` after the last field of the struct type

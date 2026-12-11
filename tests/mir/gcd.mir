@@ -1,0 +1,37 @@
+func main.gcd(_0 a int, _1 b int) (_2 int) {
+    _3 bool
+    _4 int
+    _5 int
+    _6 int
+b0:
+    _2 = zero int
+    goto b1
+b1:
+    _3 = _1 != 0
+    branch _3, b2, b4
+b2:
+    _4 = _1
+    _5 = _1
+    check divisor _5 != 0 -> b5
+b3:
+    goto b1
+b4:
+    _2 = _0
+    return
+b5:
+    _6 = _0 % _5
+    _0 = _4
+    _1 = _6
+    goto b3
+b6:
+    unreachable
+}
+
+func main.main() {
+    _0 int
+b0:
+    _0 = call main.gcd(12, 18) -> b1
+b1:
+    println(_0)
+    return
+}

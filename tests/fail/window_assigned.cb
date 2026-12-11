@@ -1,0 +1,8 @@
+package main
+
+func main() {
+	s := []int{1, 2, 3}
+	t := []int{4}
+	t = s[1:]
+	println(len(t))
+}

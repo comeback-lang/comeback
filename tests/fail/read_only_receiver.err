@@ -1,0 +1,15 @@
+error[E0410]: `s.items` is assigned, but the receiver `s` is read only
+  at fail/read_only_receiver.cb:8:2
+  |
+7 | func (s Stack) Push(v int) {
+  |       ~ `s` is declared in the default mode, which borrows it for reading
+8 |     s.items = append(s.items, v)
+  |     ^^^^^^^ this would change what the caller lent
+  |
+note: a receiver of a type that holds a slice or a map is lent by the caller; only the mode `inout` lets the function change it
+help: declare the receiver `inout`
+  |
+7 | func (s inout Stack) Push(v int) {
+  |         +++++
+
+cb: found 1 error; run `cb explain E0410` to read more about it

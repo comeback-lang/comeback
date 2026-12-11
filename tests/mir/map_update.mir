@@ -1,0 +1,43 @@
+func main.main() {
+    _0 map[string]int
+    _1 ref int
+    _2 m map[string]int
+    _3 ref int
+    _4 int
+    _5 int
+    _6 int
+    _7 int
+    _8 bool
+    _9 string
+    _10 int
+    _11 k string
+    _12 v int
+b0:
+    _0 = make(map[string]int)
+    _1 = entry _0["a"]
+    _1 = 1
+    _2 = _0
+    _3 = entry _2["b"]
+    _4 = _3 + 2
+    _3 = _4
+    delete(_2, "a")
+    _5 = end(_2)
+    _6 = 0
+    goto b1
+b1:
+    _7 = next(_2, _6, _5)
+    _8 = _7 >= 0
+    branch _8, b2, b4
+b2:
+    _6 = _7 + 1
+    _9 = key(_2, _7)
+    _10 = value(_2, _7)
+    _11 = _9
+    _12 = _10
+    println(_11, _12)
+    goto b3
+b3:
+    goto b1
+b4:
+    return
+}

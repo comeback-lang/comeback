@@ -1,0 +1,16 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      If
+        init: Assign :=
+          left:
+            Ident x
+          right:
+            Call
+              function: Ident f
+        condition: Binary >
+          Ident x
+          Int 0
+        then: Block

@@ -1,0 +1,25 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Assign :=
+        left:
+          Ident ps
+        right:
+          CompositeLit
+            type: SliceType
+              element: Ident Point
+            elements:
+              CompositeLit
+                elements:
+                  Int 1
+                  Int 2
+              CompositeLit
+                elements:
+                  KeyValue
+                    key: Ident x
+                    value: Int 3
+                  KeyValue
+                    key: Ident y
+                    value: Int 4

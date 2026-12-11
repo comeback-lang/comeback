@@ -1,0 +1,14 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Bad
+
+error[E0101]: expected a value after `+`, found `}`
+  at Expression/no_right_operand.cb:5:1
+  |
+4 |     x = a +
+  |           ~ this `+` needs a value on its right
+5 | }
+  | ^ this cannot start an expression

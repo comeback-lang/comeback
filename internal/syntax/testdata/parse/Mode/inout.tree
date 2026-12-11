@@ -1,0 +1,20 @@
+File package=main
+  FuncDecl
+    name: Ident Add
+    signature: Signature
+      parameters:
+        Param
+          names:
+            Ident n
+          type: Ident int
+    body: Block
+      Assign +=
+        left:
+          Selector
+            operand: Ident c
+            name: Ident n
+        right:
+          Ident n
+    receiver: Receiver inout
+      name: Ident c
+      type: Ident Counter

@@ -1,0 +1,15 @@
+package main
+
+type Point struct {
+	X, Y int
+}
+
+func (p Point) Sum() int {
+	return p.X + p.Y
+}
+
+func main() {
+	p := Point{1, 2}
+	f := p.Sum
+	println(f)
+}

@@ -1,0 +1,10 @@
+error[E0411]: 2 variables cannot take 1 value
+  at fail/assignment_count.cb:4:10
+  |
+4 |     a, b := 1
+  |     ~~~~ 2 variables
+  |             ^ 1 value
+  |
+note: each name on the left takes one value from the right; only a call that returns several values can fill several names
+
+cb: found 1 error; run `cb explain E0411` to read more about it

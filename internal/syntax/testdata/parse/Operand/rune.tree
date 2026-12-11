@@ -1,12 +1,10 @@
 File package=main
-  FuncDecl main
-    Block
-      Bad
-
-error[E0199]: character literals are not supported yet
-  at Operand/rune.cb:4:10
-  |
-4 |     println('a')
-  |             ^^^ not supported by this version of cb
-  |
-note: this is part of the comeback language, but this version of cb does not compile it yet
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      ExprStmt
+        Call
+          function: Ident println
+          arguments:
+            Rune 'a'

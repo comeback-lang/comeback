@@ -1,0 +1,10 @@
+error[E0422]: `println` cannot write `values`, which is of type `[]int`
+  at fail/println_of_slice.cb:5:10
+  |
+5 |     println(values)
+  |             ^^^^^^ not a number, a string or a boolean
+  |
+note: the builtin `println` writes numbers, strings and booleans; formatting of other values arrives with the standard library
+help: write its parts one by one
+
+cb: found 1 error; run `cb explain E0422` to read more about it

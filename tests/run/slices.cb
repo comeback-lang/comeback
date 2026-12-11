@@ -1,0 +1,99 @@
+// compat: go
+package main
+
+func sum(nums []int) int {
+	t := 0
+	for _, n := range nums {
+		t += n
+	}
+	return t
+}
+
+func fill(n int) []int {
+	out := make([]int, 0, n)
+	for i := 0; i < n; i++ {
+		out = append(out, i)
+	}
+	return out
+}
+
+func main() {
+	var empty []int
+	println(len(empty), cap(empty), sum(empty))
+	s := []int{1, 2, 3}
+	s = append(s, 4)
+	s = append(s, 5, 6, 7)
+	println(len(s), sum(s), s[6])
+	more := []int{8, 9}
+	s = append(s, more...)
+	s = append(s, s...)
+	println(len(s), sum(s), s[17])
+	s = s[:4]
+	println(len(s), sum(s))
+	s = s[:0]
+	println(len(s))
+	s = append(s, 42)
+	println(s[0], len(s))
+
+	t := fill(10)
+	println(len(t), cap(t), sum(t[2:5]), sum(t[:3]), sum(t[7:]), sum(t[:]))
+	w := t[3:6]
+	println(len(w), w[0], w[2])
+	lo, hi := 4, 9
+	println(sum(t[lo:hi]), sum(t[lo:lo]), sum(t[hi:]), sum(t[:lo]))
+
+	// make
+	m := make([]string, 3)
+	m[1] = "mid"
+	println(len(m), cap(m), m[0] == "", m[1])
+	z := make([]int, 2, 10)
+	z = append(z, 1)
+	println(len(z), cap(z), z[2])
+	var size uint8 = 4
+	sized := make([]bool, size)
+	println(len(sized), sized[3])
+
+	// copy, also within one slice
+	src := []int{1, 2, 3, 4, 5}
+	dst := make([]int, 3)
+	println(copy(dst, src), dst[0], dst[2])
+	println(copy(src[1:], src), src[0], src[1], src[4])
+	println(copy(src, src[2:]), src[0], src[1], src[2], src[3])
+	bs := make([]byte, 5)
+	println(copy(bs, "héllo"), bs[0], bs[4])
+
+	// Growing keeps the elements.
+	var g []int
+	for i := 0; i < 1000; i++ {
+		g = append(g, i*i)
+	}
+	println(len(g), g[999], g[0], cap(g) >= 1000)
+
+	// Slices of slices.
+	rows := [][]string{{"a"}, {"b", "c"}}
+	rows[0] = append(rows[0], "z")
+	rows = append(rows, []string{"d"})
+	println(len(rows), len(rows[0]), rows[0][1], rows[2][0])
+
+	// A loop over a slice fixes its length when it starts.
+	r := []int{1, 2, 3}
+	for i, v := range r {
+		if i == 0 {
+			r = append(r, 100)
+		}
+		println(i, v)
+	}
+	println(len(r))
+	clear(r)
+	println(r[0], r[3], len(r))
+	for i := range r {
+		r[i] = i
+	}
+	println(sum(r))
+	r[1], r[2] = r[2], r[1]
+	r[3] += 10
+	r[0]--
+	println(r[0], r[1], r[2], r[3])
+	keyed := []string{2: "c", 0: "a"}
+	println(len(keyed), keyed[0], keyed[1] == "", keyed[2])
+}

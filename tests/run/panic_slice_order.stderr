@@ -1,0 +1,2 @@
+panic: slice bounds out of range [5:2]
+  at run/panic_slice_order.cb:6:12

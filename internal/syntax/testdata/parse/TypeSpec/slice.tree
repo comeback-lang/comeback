@@ -1,0 +1,6 @@
+File package=main
+  TypeDecl
+    TypeSpec
+      name: Ident Rows
+      type: SliceType
+        element: Ident Row

@@ -1,0 +1,1257 @@
+package check
+
+import (
+	"strconv"
+	"strings"
+
+	"github.com/comeback-lang/comeback/internal/constant"
+	"github.com/comeback-lang/comeback/internal/diag"
+	"github.com/comeback-lang/comeback/internal/source"
+	"github.com/comeback-lang/comeback/internal/syntax"
+	"github.com/comeback-lang/comeback/internal/types"
+)
+
+func invalid() operand {
+	return operand{mode: modeInvalid}
+}
+
+// strip removes the parentheses around an expression.
+func (c *checker) strip(node int32) int32 {
+	for node != 0 && c.tree.Node(node).Kind == syntax.NodeParen {
+		node = c.tree.Node(node).A
+	}
+	return node
+}
+
+// bare removes the parentheses and the conversions around an expression: what is left
+// says where its value comes from.
+func (c *checker) bare(node int32) int32 {
+	for node != 0 {
+		n := c.tree.Node(node)
+		switch {
+		case n.Kind == syntax.NodeParen:
+			node = n.A
+		case n.Kind == syntax.NodeCall && c.info.Calls[node].Kind == CallConversion && c.tree.ListLen(n.B) == 1:
+			node = c.tree.ListAt(n.B, 0)
+		default:
+			return node
+		}
+	}
+	return node
+}
+
+// between finds a token written between two nodes, such as the operator of a binary
+// expression. When it is not found the span of both nodes is returned.
+func (c *checker) between(from int32, to int32, text string) source.Span {
+	start, end := c.span(from).End, c.span(to).Start
+	src := c.tree.File.Text
+	if start <= end && end <= len(src) {
+		if at := strings.Index(src[start:end], text); at >= 0 {
+			return source.Span{Start: start + at, End: start + at + len(text)}
+		}
+	}
+	return source.Span{Start: c.span(from).Start, End: c.span(to).End}
+}
+
+// expr checks an expression and records what it learned about it.
+func (c *checker) expr(node int32) operand {
+	x := c.exprNode(node)
+	x.node = node
+	if x.mode == modeInvalid || x.mode == modeNoValue || x.mode == modeBuiltin {
+		x.typ = types.Invalid
+	}
+	c.info.TypeOf[node] = x.typ
+	if x.mode == modeConst {
+		c.info.ValueOf[node] = x.val
+	}
+	return x
+}
+
+func (c *checker) exprNode(node int32) operand {
+	n := c.tree.Node(node)
+	switch n.Kind {
+	case syntax.NodeIdent:
+		return c.ident(node)
+	case syntax.NodeInt:
+		v, ok := constant.ParseInt(c.tree.Text(node))
+		if !ok {
+			c.report(diag.Diagnostic{
+				Code:    diag.ConstantOverflow,
+				Message: "this integer constant is too large",
+				Primary: diag.Label{Span: n.Span, Text: "needs more than " + strconv.Itoa(constant.Bits) + " bits"},
+				Notes:   []string{"integer constants are exact up to " + strconv.Itoa(constant.Bits) + " bits in this compiler"},
+			})
+			return invalid()
+		}
+		return operand{mode: modeConst, typ: types.UntypedInt, val: constant.MakeInt(v)}
+	case syntax.NodeFloat:
+		f, ok := constant.ParseFloat(c.tree.Text(node))
+		if !ok {
+			c.report(diag.Diagnostic{
+				Code:    diag.ConstantOverflow,
+				Message: "this floating point constant is too large",
+				Primary: diag.Label{Span: n.Span, Text: "larger than a `float64` can hold"},
+				Notes:   []string{"floating point constants are held as `float64` in this compiler, whose largest value is about 1.8e308"},
+			})
+			return invalid()
+		}
+		return operand{mode: modeConst, typ: types.UntypedFloat, val: constant.MakeFloat(f)}
+	case syntax.NodeRune:
+		text, err := strconv.Unquote(c.tree.Text(node))
+		runes := []rune(text)
+		if err != nil || len(runes) != 1 {
+			return invalid() // the lexer reported it
+		}
+		return operand{mode: modeConst, typ: types.UntypedRune, val: constant.MakeInt(constant.FromInt64(int64(runes[0])))}
+	case syntax.NodeString:
+		text, err := strconv.Unquote(c.tree.Text(node))
+		if err != nil {
+			return invalid() // the lexer reported it
+		}
+		return operand{mode: modeConst, typ: types.UntypedString, val: constant.MakeString(text)}
+	case syntax.NodeParen:
+		return c.expr(n.A)
+	case syntax.NodeUnary:
+		return c.unary(node)
+	case syntax.NodeBinary:
+		x := c.expr(n.A)
+		y := c.expr(n.B)
+		c.single(&x)
+		c.single(&y)
+		if n.Op == syntax.Shl || n.Op == syntax.Shr {
+			return c.shift(node, n.Op, x, y)
+		}
+		return c.binaryOp(node, n.Op, x, y)
+	case syntax.NodeCall:
+		return c.call(node)
+	case syntax.NodeSelector:
+		return c.selector(node)
+	case syntax.NodeIndex:
+		return c.index(node)
+	case syntax.NodeSlice:
+		return c.sliceExpr(node)
+	case syntax.NodeCompositeLit:
+		return c.composite(node, types.Invalid)
+	case syntax.NodeArrayType, syntax.NodeSliceType, syntax.NodeMapType, syntax.NodeStructType:
+		t := c.typ(node)
+		if t == types.Invalid {
+			return invalid()
+		}
+		return operand{mode: modeType, typ: t}
+	case syntax.NodeKeyValue:
+		c.report(diag.Diagnostic{
+			Code:    diag.InvalidLiteral,
+			Message: "`key: value` can only be written inside a composite literal",
+			Primary: diag.Label{Span: n.Span, Text: "there is no literal around this"},
+		})
+		c.expr(n.B)
+	}
+	return invalid()
+}
+
+// ident checks a name used as an expression.
+func (c *checker) ident(node int32) operand {
+	name := c.tree.Name(node)
+	if name == "_" {
+		c.report(diag.Diagnostic{
+			Code:    diag.BlankValue,
+			Message: "`_` has no value",
+			Primary: diag.Label{Span: c.span(node), Text: "`_` can only be assigned to"},
+			Notes:   []string{"the blank name `_` takes a value and drops it; nothing can be read from it"},
+		})
+		return invalid()
+	}
+	obj := c.lookup(name)
+	if obj == 0 {
+		if name == "iota" && c.iotaOK {
+			return operand{mode: modeConst, typ: types.UntypedInt, val: constant.MakeInt(constant.FromInt64(c.iota))}
+		}
+		c.undefined(node)
+		return invalid()
+	}
+	c.info.Ref[node] = obj
+	if o := c.info.Objects[obj]; o.Ident != 0 && o.state == unresolved && o.Func < 0 {
+		c.resolve(obj)
+	}
+	o := c.info.Objects[obj]
+	if o.state == resolving {
+		c.selfReference(node, obj)
+		return invalid()
+	}
+	switch o.Kind {
+	case ObjConst:
+		if o.Type == types.Invalid {
+			return invalid()
+		}
+		return operand{mode: modeConst, typ: o.Type, val: o.Value}
+	case ObjVar:
+		if o.Func < 0 {
+			c.use(obj)
+		} else if node != c.skipUse || o.Window {
+			c.info.Objects[obj].Used = true
+		}
+		if o.Type == types.Invalid {
+			return invalid()
+		}
+		x := operand{mode: modeVar, typ: o.Type, root: obj, window: o.Window}
+		if c.readOnly(obj) && c.info.Types.Under(o.Type) == types.KindSlice {
+			x.window, x.lent = true, obj
+		}
+		return x
+	case ObjType:
+		if o.Type == types.Invalid {
+			return invalid()
+		}
+		return operand{mode: modeType, typ: o.Type}
+	case ObjFunc:
+		c.use(obj)
+		return operand{mode: modeFunc, typ: o.Type, obj: obj}
+	case ObjBuiltin:
+		return operand{mode: modeBuiltin, obj: obj}
+	}
+	return invalid()
+}
+
+// selfReference reports a declaration that needs itself.
+func (c *checker) selfReference(use int32, obj int32) {
+	o := c.info.Objects[obj]
+	d := diag.Diagnostic{
+		Code:    diag.InitCycle,
+		Message: "`" + o.Name + "` is defined in terms of itself",
+		Primary: diag.Label{Span: c.span(use), Text: "`" + o.Name + "` is used here, inside its own declaration"},
+		Related: []diag.Label{{Span: c.span(o.Ident), Text: "`" + o.Name + "` is declared here"}},
+	}
+	switch o.Kind {
+	case ObjConst:
+		d.Notes = []string{"the value of a constant must be known before the constant is used"}
+	case ObjVar:
+		d.Notes = []string{"the type of `" + o.Name + "` comes from its value, and its value needs the type of `" + o.Name + "`"}
+		d.Help = []string{"write the type in the declaration, as in `var " + o.Name + " int = ...`"}
+	}
+	c.report(d)
+}
+
+// ---- What an operand is, in words
+
+// kindOf names the type of an operand for a message: the type in backquotes, or a
+// phrase for an untyped constant.
+func (c *checker) kindOf(x operand) string {
+	switch x.typ {
+	case types.UntypedBool:
+		return "a boolean"
+	case types.UntypedInt:
+		return "an integer constant"
+	case types.UntypedRune:
+		return "a character constant"
+	case types.UntypedFloat:
+		return "a floating point constant"
+	case types.UntypedString:
+		return "a string"
+	}
+	return "`" + c.typeName(x.typ) + "`"
+}
+
+// describe says what an operand is, to follow "is": "a string", "of type `int`".
+func (c *checker) describe(x operand) string {
+	if c.info.Types.IsUntyped(x.typ) {
+		return c.kindOf(x)
+	}
+	return "of type `" + c.typeName(x.typ) + "`"
+}
+
+// ---- One value
+
+// noValue reports a call that stands where a value is needed.
+func (c *checker) noValue(node int32, consequence string) {
+	node = c.strip(node)
+	call := c.tree.Node(node)
+	name := c.text(call.A)
+	d := diag.Diagnostic{
+		Code:    diag.NoValue,
+		Message: "`" + name + "` does not return a value",
+		Primary: diag.Label{Span: call.Span, Text: "this call produces no value, " + consequence},
+		Help:    []string{"call `" + name + "` in a statement of its own"},
+	}
+	target := c.info.Calls[node]
+	switch target.Kind {
+	case CallFunc, CallMethod:
+		d.Related = []diag.Label{{Span: c.span(c.tree.Node(c.info.Funcs[target.Func].Decl).A), Text: "`" + name + "` is declared here without a result"}}
+	case CallBuiltin:
+		switch target.Builtin {
+		case BuiltinPrint, BuiltinPrintln:
+			d.Notes = []string{"the builtin `" + name + "` writes its arguments to standard output and returns nothing"}
+		case BuiltinDelete:
+			d.Code = diag.NotImplemented
+			d.Message = "the value of `delete` is not supported yet"
+			d.Primary.Text = "not supported by this version of cb"
+			d.Notes = []string{"`delete` yields the removed value as an optional, and optional types arrive with a later version of cb"}
+		default:
+			d.Notes = []string{"the builtin `" + name + "` returns nothing"}
+		}
+	}
+	c.report(d)
+}
+
+// single makes sure an operand is one value. Anything else is reported, and the operand
+// becomes invalid.
+func (c *checker) single(x *operand) {
+	T := &c.info.Types
+	switch x.mode {
+	case modeInvalid, modeConst, modeVar:
+		return
+	case modeValue:
+		if T.Kind(x.typ) != types.KindTuple {
+			return
+		}
+		c.report(diag.Diagnostic{
+			Code:    diag.MultipleValues,
+			Message: "`" + c.text(x.node) + "` returns " + strconv.Itoa(T.Count(x.typ)) + " values, and one is needed here",
+			Primary: diag.Label{Span: c.span(x.node), Text: "this call yields " + strconv.Itoa(T.Count(x.typ)) + " values: `" + c.typeName(x.typ) + "`"},
+			Help:    []string{"take the values apart first, as in `a, b := " + c.text(x.node) + "`"},
+		})
+	case modeNoValue:
+		c.noValue(x.node, "but a value is needed here")
+	case modeType:
+		c.report(diag.Diagnostic{
+			Code:    diag.TypeNotValue,
+			Message: "`" + c.text(x.node) + "` is a type, not a value",
+			Primary: diag.Label{Span: c.span(x.node), Text: "a value is needed here"},
+			Help:    []string{"to make a value of this type, convert one, as in `" + c.text(x.node) + "(x)`, or write a literal"},
+		})
+	case modeBuiltin:
+		name := c.info.Objects[x.obj].Name
+		c.report(diag.Diagnostic{
+			Code:    diag.InvalidOperation,
+			Message: "the builtin `" + name + "` can only be called",
+			Primary: diag.Label{Span: c.span(x.node), Text: "`" + name + "` is not called here"},
+			Notes:   []string{"a builtin function is not a value: it cannot be stored or passed"},
+		})
+	case modeFunc:
+		c.report(diag.Diagnostic{
+			Code:    diag.NotImplemented,
+			Message: "functions used as values are not supported yet",
+			Primary: diag.Label{Span: c.span(x.node), Text: "`" + c.text(x.node) + "` is a function, and it is not called here"},
+			Notes:   []string{"this is part of the comeback language, but this version of cb does not compile it yet"},
+		})
+	case modeMethod:
+		c.report(diag.Diagnostic{
+			Code:    diag.NotImplemented,
+			Message: "methods used as values are not supported yet",
+			Primary: diag.Label{Span: c.span(x.node), Text: "`" + c.text(x.node) + "` is a method, and it is not called here"},
+			Notes:   []string{"this is part of the comeback language, but this version of cb does not compile it yet"},
+		})
+	case modeMapEntry:
+		c.report(diag.Diagnostic{
+			Code:    diag.NotImplemented,
+			Message: "reading a map entry is not supported yet",
+			Primary: diag.Label{Span: c.span(x.node), Text: "this yields `" + c.typeName(x.typ) + "?`, a value that may be absent"},
+			Notes: []string{
+				"in comeback `m[k]` yields an optional, because the key may be missing; optional types arrive with a later version of cb",
+				"what works today: `m[k] = v`, updates in place such as `m[k] += v` and `m[k]++`, `delete`, `len`, `clear` and `range`",
+			},
+		})
+	}
+	x.mode = modeInvalid
+	c.info.TypeOf[x.node] = types.Invalid
+}
+
+// ---- Untyped constants
+
+// limits says which values an integer type holds.
+func (c *checker) limits(t types.Type) string {
+	T := &c.info.Types
+	bits := T.Bits(t)
+	one := constant.FromUint64(1)
+	if T.IsUnsigned(t) {
+		top, _ := constant.Shl(one, uint(bits))
+		top, _ = constant.Sub(top, one)
+		return "`" + c.typeName(t) + "` holds whole numbers from 0 to " + top.String()
+	}
+	top, _ := constant.Shl(one, uint(bits-1))
+	low := constant.Neg(top)
+	top, _ = constant.Sub(top, one)
+	return "`" + c.typeName(t) + "` holds whole numbers from " + low.String() + " to " + top.String()
+}
+
+// represent returns a constant as a value of the given type. A value the type cannot
+// hold is reported.
+func (c *checker) represent(val constant.Value, target types.Type, node int32) (constant.Value, bool) {
+	T := &c.info.Types
+	switch {
+	case T.IsBoolean(target):
+		return val, val.Kind == constant.Bool
+	case T.IsString(target):
+		return val, val.Kind == constant.String
+	case T.IsInteger(target):
+		if val.Kind != constant.Integer && val.Kind != constant.Float {
+			return val, false
+		}
+		i, whole := constant.ToInt(val)
+		if !whole {
+			c.report(diag.Diagnostic{
+				Code:    diag.ConstantTruncated,
+				Message: "the constant `" + val.String() + "` is not a whole number, and `" + c.typeName(target) + "` holds only whole numbers",
+				Primary: diag.Label{Span: c.span(node), Text: "this would lose its fraction"},
+				Notes:   []string{"a constant is never rounded silently; a value computed when the program runs can be converted, and then the fraction is cut off"},
+			})
+			return val, false
+		}
+		if T.IsUntyped(target) {
+			return constant.MakeInt(i), true
+		}
+		if !i.Fits(T.Bits(target), !T.IsUnsigned(target)) {
+			c.report(diag.Diagnostic{
+				Code:    diag.ConstantOverflow,
+				Message: "the constant `" + i.String() + "` does not fit in `" + c.typeName(target) + "`",
+				Primary: diag.Label{Span: c.span(node), Text: "`" + c.typeName(target) + "` cannot hold " + i.String()},
+				Notes:   []string{c.limits(target)},
+			})
+			return val, false
+		}
+		return constant.MakeInt(i), true
+	case T.IsFloat(target):
+		if val.Kind != constant.Integer && val.Kind != constant.Float {
+			return val, false
+		}
+		f := constant.ToFloat(val)
+		if T.Under(target) == types.KindFloat32 {
+			// What is still exact is rounded once, to the float32: an integer, and a
+			// literal, whose text is at hand. Anything else was rounded to a float64
+			// when it was computed.
+			r, ok := constant.Round32(f)
+			inner, negative := c.strip(node), false
+			if in := c.tree.Node(inner); node != 0 && in.Kind == syntax.NodeUnary && in.Op == syntax.Sub {
+				inner, negative = c.strip(in.A), true
+			}
+			switch {
+			case val.Kind == constant.Integer:
+				r, ok = val.I.Float32()
+			case node != 0 && c.tree.Node(inner).Kind == syntax.NodeFloat:
+				r, ok = constant.ParseFloat32(c.tree.Text(inner))
+				if negative {
+					r = -r
+				}
+			}
+			if !ok {
+				c.report(diag.Diagnostic{
+					Code:    diag.ConstantOverflow,
+					Message: "the constant `" + val.String() + "` does not fit in `" + c.typeName(target) + "`",
+					Primary: diag.Label{Span: c.span(node), Text: "larger than a `float32` can hold"},
+					Notes:   []string{"the largest `float32` is about 3.4e38"},
+				})
+				return val, false
+			}
+			f = r
+		}
+		return constant.MakeFloat(f), true
+	}
+	return val, false
+}
+
+// convertUntyped gives an untyped operand a type. It returns false when the operand is
+// not the kind of value the type holds, and leaves the report to the caller. A constant
+// that is the right kind but does not fit is reported here, and the operand becomes
+// invalid.
+func (c *checker) convertUntyped(x *operand, target types.Type) bool {
+	T := &c.info.Types
+	if x.mode == modeInvalid || !T.IsUntyped(x.typ) || target == types.Invalid || T.IsUntyped(target) {
+		return true
+	}
+	numeric := false
+	switch x.typ {
+	case types.UntypedBool:
+		if !T.IsBoolean(target) {
+			return false
+		}
+	case types.UntypedString:
+		if !T.IsString(target) {
+			return false
+		}
+	default:
+		numeric = true
+		if !T.IsNumeric(target) {
+			return false
+		}
+	}
+	if x.mode == modeConst {
+		v, ok := c.represent(x.val, target, x.node)
+		if !ok {
+			x.mode = modeInvalid
+			c.info.TypeOf[x.node] = types.Invalid
+			return true
+		}
+		x.val, x.typ = v, target
+		c.info.TypeOf[x.node] = target
+		c.info.ValueOf[x.node] = v
+		return true
+	}
+	// A value computed when the program runs that has no type yet: the result of a
+	// comparison, or a constant shifted by a count that is not constant.
+	if numeric && !T.IsInteger(target) {
+		c.report(diag.Diagnostic{
+			Code:    diag.InvalidShift,
+			Message: "a shift cannot produce a `" + c.typeName(target) + "`",
+			Primary: diag.Label{Span: c.span(x.node), Text: "this shift is used as a `" + c.typeName(target) + "`"},
+			Notes:   []string{"a constant that is shifted by a count known only when the program runs takes its type from where the result is used, and only integers can be shifted"},
+			Help:    []string{"give the shifted value an integer type, as in `int(1) << n`, and convert the result"},
+		})
+		x.mode = modeInvalid
+		c.info.TypeOf[x.node] = types.Invalid
+		return true
+	}
+	c.finalize(x.node, target)
+	x.typ = target
+	return true
+}
+
+// finalize records the type that an untyped expression computed at run time finally
+// takes, in the expression and in its operands.
+func (c *checker) finalize(node int32, target types.Type) {
+	T := &c.info.Types
+	if !T.IsUntyped(c.info.TypeOf[node]) {
+		return
+	}
+	c.info.TypeOf[node] = target
+	if c.info.ValueOf[node].Kind != constant.Unknown {
+		if v, ok := c.represent(c.info.ValueOf[node], target, node); ok {
+			c.info.ValueOf[node] = v
+		}
+		return
+	}
+	n := c.tree.Node(node)
+	switch n.Kind {
+	case syntax.NodeParen, syntax.NodeUnary:
+		c.finalize(n.A, target)
+	case syntax.NodeBinary:
+		switch {
+		case isComparison(n.Op):
+			// Its operands got their types when the comparison was checked.
+		case n.Op == syntax.Shl || n.Op == syntax.Shr:
+			c.finalize(n.A, target)
+		default:
+			c.finalize(n.A, target)
+			c.finalize(n.B, target)
+		}
+	}
+}
+
+// defaultType gives an untyped operand the type it has when nothing asks for another:
+// `int` for an integer constant, and so on.
+func (c *checker) defaultType(x *operand) {
+	if x.mode != modeInvalid && c.info.Types.IsUntyped(x.typ) {
+		c.convertUntyped(x, c.info.Types.Default(x.typ))
+	}
+}
+
+// ---- Assignability
+
+// wrongType reports a value that does not have the type its place needs.
+func (c *checker) wrongType(node int32, found string, is string, target types.Type, context string, decl int32, fix bool) {
+	d := diag.Diagnostic{
+		Code:    diag.WrongType,
+		Message: "`" + c.text(node) + "` is " + is + ", but " + context + " is `" + c.typeName(target) + "`",
+		Primary: diag.Label{Span: c.span(node), Text: "expected `" + c.typeName(target) + "`, found " + found},
+	}
+	if decl != 0 {
+		d.Related = []diag.Label{{Span: c.span(decl), Text: context + " is declared here"}}
+	}
+	switch {
+	case fix && c.tree.Node(c.strip(node)).Kind == syntax.NodeBinary:
+		// Converting the result and converting the operands are both reasonable, and
+		// they differ when the operation loses precision: say so instead of choosing.
+		d.Notes = []string{"comeback, like Go, never converts between types by itself"}
+		d.Help = []string{"to convert the result, write `" + c.typeName(target) + "(" + c.text(node) + ")`; to compute in `" + c.typeName(target) + "`, convert the operands instead"}
+	case fix:
+		d.Notes = []string{"comeback, like Go, never converts between types by itself"}
+		d.Fixes = []diag.Fix{{Span: c.span(node), Replacement: c.typeName(target) + "(" + c.tree.Text(node) + ")", Text: "convert the value"}}
+	}
+	c.report(d)
+}
+
+// assign checks that an operand can be stored where a value of the target type is
+// needed, and gives an untyped operand that type. context names what takes the value,
+// as "parameter `n` of `fib`", and decl is the node that declares it, or 0.
+func (c *checker) assign(x *operand, target types.Type, context string, decl int32) {
+	T := &c.info.Types
+	c.single(x)
+	if x.mode == modeInvalid {
+		return
+	}
+	if target == types.Invalid {
+		x.mode = modeInvalid
+		return
+	}
+	if T.IsUntyped(x.typ) {
+		if !c.convertUntyped(x, target) {
+			c.wrongType(x.node, c.kindOf(*x), c.describe(*x), target, context, decl, false)
+			x.mode = modeInvalid
+		}
+		return
+	}
+	if !T.AssignableTo(x.typ, target) {
+		c.wrongType(x.node, c.kindOf(*x), c.describe(*x), target, context, decl, T.IsNumeric(x.typ) && T.IsNumeric(target))
+		x.mode = modeInvalid
+	}
+}
+
+// assignable checks one value of a call that returns several: a value of type v, stored
+// where the target type is needed. what names the value.
+func (c *checker) assignable(v types.Type, target types.Type, at int32, what string, context string, decl int32) bool {
+	T := &c.info.Types
+	if v == types.Invalid || target == types.Invalid || T.AssignableTo(v, target) {
+		return true
+	}
+	d := diag.Diagnostic{
+		Code:    diag.WrongType,
+		Message: what + " is of type `" + c.typeName(v) + "`, but " + context + " is `" + c.typeName(target) + "`",
+		Primary: diag.Label{Span: c.span(at), Text: "expected `" + c.typeName(target) + "`, found `" + c.typeName(v) + "`"},
+	}
+	if decl != 0 {
+		d.Related = []diag.Label{{Span: c.span(decl), Text: context + " is declared here"}}
+	}
+	c.report(d)
+	return false
+}
+
+// condition checks the condition of an `if`, a `for` or a `case`.
+func (c *checker) condition(x *operand, keyword string) {
+	T := &c.info.Types
+	c.single(x)
+	if x.mode == modeInvalid {
+		return
+	}
+	if T.IsBoolean(x.typ) {
+		c.defaultType(x)
+		return
+	}
+	d := diag.Diagnostic{
+		Code:    diag.NotBoolean,
+		Message: "the condition of this `" + keyword + "` is " + c.kindOf(*x) + ", not a boolean",
+		Primary: diag.Label{Span: c.span(x.node), Text: "`" + keyword + "` needs a value that is `true` or `false`"},
+		Notes:   []string{"comeback, like Go, does not read a number or a string as true or false"},
+	}
+	switch {
+	case T.IsNumeric(x.typ):
+		d.Fixes = []diag.Fix{{Span: c.span(x.node), Replacement: c.tree.Text(x.node) + " != 0", Text: "compare it with zero"}}
+	case T.IsString(x.typ):
+		d.Fixes = []diag.Fix{{Span: c.span(x.node), Replacement: c.tree.Text(x.node) + " != \"\"", Text: "compare it with the empty string"}}
+	}
+	c.defaultType(x)
+	c.report(d)
+	x.mode = modeInvalid
+}
+
+// ---- Operators
+
+func isComparison(op syntax.Kind) bool {
+	switch op {
+	case syntax.Equal, syntax.NotEqual, syntax.Less, syntax.LessEqual, syntax.Greater, syntax.GreaterEqual:
+		return true
+	}
+	return false
+}
+
+func (c *checker) unary(node int32) operand {
+	n := c.tree.Node(node)
+	T := &c.info.Types
+	switch n.Op {
+	case syntax.And:
+		c.expr(n.A)
+		c.notYet(n.Span, "borrows written with `&`", []string{"`&` marks an argument of an `inout` parameter, and parameter modes arrive with a later version of cb"})
+		return invalid()
+	case syntax.Mul:
+		c.expr(n.A)
+		c.notYet(n.Span, "pointers", []string{})
+		return invalid()
+	case syntax.Arrow:
+		c.expr(n.A)
+		c.notYet(n.Span, "channels", []string{})
+		return invalid()
+	}
+	x := c.expr(n.A)
+	c.single(&x)
+	if x.mode == modeInvalid {
+		return invalid()
+	}
+	ok, needs := false, ""
+	switch n.Op {
+	case syntax.Add, syntax.Sub:
+		ok, needs = T.IsNumeric(x.typ), "a number"
+	case syntax.Not:
+		ok, needs = T.IsBoolean(x.typ), "a boolean"
+	case syntax.Xor:
+		ok, needs = T.IsInteger(x.typ), "an integer"
+	}
+	op := n.Op.String()
+	if !ok {
+		d := diag.Diagnostic{
+			Code:    diag.InvalidOperation,
+			Message: "`" + op + "` needs " + needs + ", and `" + c.text(n.A) + "` is " + c.describe(x),
+			Primary: diag.Label{Span: n.Span, Text: "`" + op + "` cannot be applied to " + c.kindOf(x)},
+		}
+		if n.Op == syntax.Not && T.IsNumeric(x.typ) {
+			d.Fixes = []diag.Fix{{Span: n.Span, Replacement: c.tree.Text(n.A) + " == 0", Text: "to test a number for zero, compare it"}}
+		}
+		c.report(d)
+		return invalid()
+	}
+	if x.mode != modeConst {
+		return operand{mode: modeValue, typ: x.typ}
+	}
+	val := x.val
+	switch n.Op {
+	case syntax.Sub:
+		if val.Kind == constant.Float {
+			val = constant.MakeFloat(-val.F)
+		} else {
+			val = constant.MakeInt(constant.Neg(val.I))
+		}
+	case syntax.Not:
+		val = constant.MakeBool(!val.B)
+	case syntax.Xor:
+		if T.IsUnsigned(x.typ) {
+			mask, _ := constant.Shl(constant.FromUint64(1), uint(T.Bits(x.typ)))
+			mask, _ = constant.Sub(mask, constant.FromUint64(1))
+			r, _ := constant.Xor(val.I, mask)
+			val = constant.MakeInt(r)
+		} else {
+			r, fits := constant.Not(val.I)
+			if !fits {
+				c.tooLarge(node)
+				return invalid()
+			}
+			val = constant.MakeInt(r)
+		}
+	}
+	if !T.IsUntyped(x.typ) {
+		v, fits := c.represent(val, x.typ, node)
+		if !fits {
+			return invalid()
+		}
+		val = v
+	}
+	return operand{mode: modeConst, typ: x.typ, val: val}
+}
+
+// tooLarge reports a constant expression whose value passed the compiler's limit.
+func (c *checker) tooLarge(node int32) {
+	c.report(diag.Diagnostic{
+		Code:    diag.ConstantOverflow,
+		Message: "the value of this constant expression is too large",
+		Primary: diag.Label{Span: c.span(node), Text: "needs more than " + strconv.Itoa(constant.Bits) + " bits"},
+		Notes:   []string{"integer constants are exact up to " + strconv.Itoa(constant.Bits) + " bits in this compiler"},
+	})
+}
+
+// class sorts the untyped types into booleans, strings and numbers.
+func class(t types.Type) int {
+	switch t {
+	case types.UntypedBool:
+		return 0
+	case types.UntypedString:
+		return 1
+	}
+	return 2
+}
+
+// unify gives two operands of one operation a common type: an untyped operand takes
+// the type of the other, and two untyped numbers take the wider kind. It returns false
+// when the types do not go together, and leaves the report to the caller. An operand
+// may come back invalid, when a constant did not fit; that has been reported.
+func (c *checker) unify(x *operand, y *operand, comparison bool) bool {
+	T := &c.info.Types
+	xu, yu := T.IsUntyped(x.typ), T.IsUntyped(y.typ)
+	switch {
+	case xu && yu:
+		if class(x.typ) != class(y.typ) {
+			return false
+		}
+		if class(x.typ) == 2 {
+			// Integer, character, floating point: the later one wins.
+			wide := max(x.typ, y.typ)
+			x.typ, y.typ = wide, wide
+		}
+		return true
+	case xu:
+		return c.convertUntyped(x, y.typ)
+	case yu:
+		return c.convertUntyped(y, x.typ)
+	}
+	if x.typ == y.typ {
+		return true
+	}
+	return comparison && (T.AssignableTo(x.typ, y.typ) || T.AssignableTo(y.typ, x.typ))
+}
+
+// conversionFix offers to convert one side of an operation on two numeric types.
+func (c *checker) conversionFix(x operand, y operand) []diag.Fix {
+	T := &c.info.Types
+	if T.IsUntyped(x.typ) || T.IsUntyped(y.typ) || !T.IsNumeric(x.typ) || !T.IsNumeric(y.typ) {
+		return []diag.Fix{}
+	}
+	// Convert toward the type that loses less: an integer becomes a float, and a
+	// narrow type becomes the wide one.
+	from, to := y, x
+	switch {
+	case T.IsFloat(x.typ) != T.IsFloat(y.typ):
+		if T.IsFloat(y.typ) {
+			from, to = x, y
+		}
+	case T.Bits(y.typ) > T.Bits(x.typ):
+		from, to = x, y
+	}
+	return []diag.Fix{{
+		Span:        c.span(from.node),
+		Replacement: c.typeName(to.typ) + "(" + c.tree.Text(from.node) + ")",
+		Text:        "convert one side to the type of the other",
+	}}
+}
+
+// binaryOp checks `x op y` for every operator but the shifts. node is the expression
+// or, for `x op= y`, the assignment.
+func (c *checker) binaryOp(node int32, op syntax.Kind, x operand, y operand) operand {
+	T := &c.info.Types
+	if x.mode == modeInvalid || y.mode == modeInvalid {
+		return invalid()
+	}
+	text := op.String()
+	at := c.between(x.node, y.node, text)
+	comparison := isComparison(op)
+	before, after := x, y
+	if !c.unify(&x, &y, comparison) {
+		c.report(diag.Diagnostic{
+			Code:    diag.MismatchedTypes,
+			Message: "`" + c.text(x.node) + " " + text + " " + c.text(y.node) + "` mixes two types: " + c.kindOf(before) + " and " + c.kindOf(after),
+			Primary: diag.Label{Span: at, Text: "`" + text + "` needs both sides to be of one type"},
+			Related: []diag.Label{
+				{Span: c.span(x.node), Text: "this is " + c.kindOf(before)},
+				{Span: c.span(y.node), Text: "this is " + c.kindOf(after)},
+			},
+			Notes: []string{"comeback, like Go, never converts between types by itself"},
+			Fixes: c.conversionFix(before, after),
+		})
+		return invalid()
+	}
+	if x.mode == modeInvalid || y.mode == modeInvalid {
+		return invalid()
+	}
+	typ := x.typ
+	ok, works := false, ""
+	switch op {
+	case syntax.Add:
+		ok, works = T.IsNumeric(typ) || T.IsString(typ), "numbers and strings"
+	case syntax.Sub, syntax.Mul, syntax.Quo:
+		ok, works = T.IsNumeric(typ), "numbers"
+	case syntax.Rem, syntax.And, syntax.Or, syntax.Xor, syntax.AndNot:
+		ok, works = T.IsInteger(typ), "integers"
+	case syntax.LogicalAnd, syntax.LogicalOr:
+		ok, works = T.IsBoolean(typ), "booleans"
+	case syntax.Equal, syntax.NotEqual:
+		ok = T.IsUntyped(typ) || (T.Comparable(x.typ) && T.Comparable(y.typ))
+		if !ok {
+			c.report(diag.Diagnostic{
+				Code:    diag.NotComparable,
+				Message: "values of type `" + c.typeName(typ) + "` cannot be compared with `" + text + "`",
+				Primary: diag.Label{Span: at, Text: "`" + text + "` is not defined on `" + c.typeName(typ) + "`"},
+				Notes:   []string{"slices and maps have no `==`, and neither has a struct or an array that holds one"},
+				Help:    []string{"compare the lengths and then the elements, one by one"},
+			})
+			return invalid()
+		}
+	case syntax.Less, syntax.LessEqual, syntax.Greater, syntax.GreaterEqual:
+		ok, works = T.Ordered(typ), "numbers and strings"
+	}
+	if !ok {
+		d := diag.Diagnostic{
+			Code:    diag.InvalidOperation,
+			Message: "the operator `" + text + "` is not defined on " + c.kindOf(before),
+			Primary: diag.Label{Span: at, Text: "`" + text + "` works on " + works},
+			Related: []diag.Label{{Span: c.span(x.node), Text: "this is " + c.kindOf(before)}},
+		}
+		switch {
+		case op == syntax.Rem && T.IsFloat(typ):
+			d.Help = []string{"the remainder of floating point numbers is a library function, which arrives with the standard library"}
+		case (op == syntax.And || op == syntax.Or) && T.IsBoolean(typ):
+			d.Fixes = []diag.Fix{{Span: at, Replacement: text + text, Text: "for booleans, write the operator twice"}}
+		}
+		c.report(d)
+		return invalid()
+	}
+	// A float that is not a constant may be divided by zero: the result is an
+	// infinity or not a number, as the arithmetic of floats defines.
+	if (op == syntax.Quo || op == syntax.Rem) && y.mode == modeConst && isZero(y.val) && (T.IsInteger(typ) || x.mode == modeConst) {
+		c.report(diag.Diagnostic{
+			Code:    diag.DivisionByZero,
+			Message: "division by zero",
+			Primary: diag.Label{Span: c.span(y.node), Text: "this divisor is the constant 0"},
+			Notes:   []string{"dividing an integer by zero stops the program with a panic, so a divisor that is known to be zero is rejected when the program is compiled"},
+		})
+		return invalid()
+	}
+	if x.mode == modeConst && y.mode == modeConst {
+		val, fits := c.fold(op, x.val, y.val, T.IsInteger(typ))
+		if !fits {
+			if x.val.Kind == constant.Float || y.val.Kind == constant.Float {
+				c.report(diag.Diagnostic{
+					Code:    diag.ConstantOverflow,
+					Message: "the value of this constant expression is too large",
+					Primary: diag.Label{Span: c.span(node), Text: "larger than a `float64` can hold"},
+					Notes:   []string{"floating point constants are held as `float64` values in this compiler, and the largest is about 1.8e308"},
+				})
+				return invalid()
+			}
+			c.tooLarge(node)
+			return invalid()
+		}
+		if comparison {
+			return operand{mode: modeConst, typ: types.UntypedBool, val: val}
+		}
+		if !T.IsUntyped(typ) {
+			v, fits := c.represent(val, typ, node)
+			if !fits {
+				return invalid()
+			}
+			val = v
+		}
+		return operand{mode: modeConst, typ: typ, val: val}
+	}
+	if comparison {
+		if T.IsUntyped(typ) {
+			// Neither side has a type: both take the default.
+			c.convertUntyped(&x, T.Default(typ))
+			c.convertUntyped(&y, T.Default(typ))
+			if x.mode == modeInvalid || y.mode == modeInvalid {
+				return invalid()
+			}
+		}
+		return operand{mode: modeValue, typ: types.UntypedBool}
+	}
+	return operand{mode: modeValue, typ: typ}
+}
+
+func isZero(v constant.Value) bool {
+	switch v.Kind {
+	case constant.Integer:
+		return v.I.IsZero()
+	case constant.Float:
+		return v.F == 0
+	}
+	return false
+}
+
+// fold computes a constant operation. integer says whether both operands have integer
+// types: only then is a division an integer division. The second result is false when
+// the value passed the compiler's limit.
+func (c *checker) fold(op syntax.Kind, x constant.Value, y constant.Value, integer bool) (constant.Value, bool) {
+	switch {
+	case x.Kind == constant.Bool:
+		switch op {
+		case syntax.LogicalAnd:
+			return constant.MakeBool(x.B && y.B), true
+		case syntax.LogicalOr:
+			return constant.MakeBool(x.B || y.B), true
+		case syntax.Equal:
+			return constant.MakeBool(x.B == y.B), true
+		case syntax.NotEqual:
+			return constant.MakeBool(x.B != y.B), true
+		}
+	case x.Kind == constant.String:
+		if op == syntax.Add {
+			return constant.MakeString(x.S + y.S), true
+		}
+		return constant.MakeBool(compare(op, strings.Compare(x.S, y.S))), true
+	case integer:
+		a, _ := constant.ToInt(x)
+		b, _ := constant.ToInt(y)
+		r, ok := constant.Int{}, true
+		switch op {
+		case syntax.Add:
+			r, ok = constant.Add(a, b)
+		case syntax.Sub:
+			r, ok = constant.Sub(a, b)
+		case syntax.Mul:
+			r, ok = constant.Mul(a, b)
+		case syntax.Quo:
+			r = constant.Quo(a, b)
+		case syntax.Rem:
+			r = constant.Rem(a, b)
+		case syntax.And:
+			r, ok = constant.And(a, b)
+		case syntax.Or:
+			r, ok = constant.Or(a, b)
+		case syntax.Xor:
+			r, ok = constant.Xor(a, b)
+		case syntax.AndNot:
+			r, ok = constant.AndNot(a, b)
+		default:
+			return constant.MakeBool(compare(op, constant.Cmp(a, b))), true
+		}
+		return constant.MakeInt(r), ok
+	default:
+		f, g := constant.ToFloat(x), constant.ToFloat(y)
+		r := 0.0
+		switch op {
+		case syntax.Add:
+			r = f + g
+		case syntax.Sub:
+			r = f - g
+		case syntax.Mul:
+			r = f * g
+		case syntax.Quo:
+			r = f / g
+		default:
+			order := 0
+			switch {
+			case f < g:
+				order = -1
+			case f > g:
+				order = 1
+			}
+			return constant.MakeBool(compare(op, order)), true
+		}
+		if r != r || r-r != 0 {
+			return constant.Value{}, false // not a number, or infinite
+		}
+		return constant.MakeFloat(r), true
+	}
+	return constant.Value{}, false
+}
+
+// compare turns the order of two values (below, equal, above) into the result of a
+// comparison operator.
+func compare(op syntax.Kind, order int) bool {
+	switch op {
+	case syntax.Equal:
+		return order == 0
+	case syntax.NotEqual:
+		return order != 0
+	case syntax.Less:
+		return order < 0
+	case syntax.LessEqual:
+		return order <= 0
+	case syntax.Greater:
+		return order > 0
+	}
+	return order >= 0
+}
+
+// shift checks `x << y` and `x >> y`. node is the expression or, for `x <<= y`, the
+// assignment.
+func (c *checker) shift(node int32, op syntax.Kind, x operand, y operand) operand {
+	T := &c.info.Types
+	if x.mode == modeInvalid || y.mode == modeInvalid {
+		return invalid()
+	}
+	text := op.String()
+	bad := func(at int32, message string, label string, notes []string) operand {
+		c.report(diag.Diagnostic{
+			Code:    diag.InvalidShift,
+			Message: message,
+			Primary: diag.Label{Span: c.span(at), Text: label},
+			Notes:   notes,
+		})
+		return invalid()
+	}
+	// The count.
+	count := uint(0)
+	switch {
+	case y.mode == modeConst:
+		if y.val.Kind != constant.Integer && y.val.Kind != constant.Float {
+			return bad(y.node, "a shift count must be an integer, and `"+c.text(y.node)+"` is "+c.describe(y), "this says how many bits to shift by", []string{})
+		}
+		n, whole := constant.ToInt(y.val)
+		switch {
+		case !whole:
+			return bad(y.node, "a shift count must be a whole number, and this is "+y.val.String(), "this says how many bits to shift by", []string{})
+		case n.Sign() < 0:
+			return bad(y.node, "a shift count cannot be negative, and this is "+n.String(), "this says how many bits to shift by", []string{"to shift the other way, use the other operator: `<<` moves bits up and `>>` moves them down"})
+		case !n.Fits(64, false):
+			return bad(y.node, "the shift count "+n.String()+" is too large", "a shift count is at most "+constant.FromUint64(1<<64-1).String(), []string{})
+		case !n.Fits(16, false) && x.mode == modeConst:
+			return bad(y.node, "the shift count "+n.String()+" is too large", "no integer constant has this many bits", []string{"a constant is shifted when the program is compiled, where a count this large is taken for a mistake, as in Go; a variable may be shifted by any count, and then every bit is shifted out"})
+		case !n.Fits(16, false):
+			// A variable shifted by this much: computed when the program runs, where
+			// every bit is shifted out. The count is not used here.
+			n = constant.Int{}
+		}
+		count = uint(n.Uint64())
+		if T.IsUntyped(y.typ) {
+			c.convertUntyped(&y, types.Uint)
+		}
+	case !T.IsInteger(y.typ):
+		return bad(y.node, "a shift count must be an integer, and `"+c.text(y.node)+"` is "+c.describe(y), "this says how many bits to shift by", []string{})
+	case T.IsUntyped(y.typ):
+		c.convertUntyped(&y, types.Uint)
+	}
+	// The value that is shifted.
+	if x.mode == modeConst && T.IsUntyped(x.typ) {
+		if x.val.Kind != constant.Integer && x.val.Kind != constant.Float {
+			return bad(x.node, "only integers can be shifted, and `"+c.text(x.node)+"` is "+c.describe(x), "`"+text+"` moves the bits of this value", []string{})
+		}
+		v, whole := constant.ToInt(x.val)
+		if !whole {
+			return bad(x.node, "only integers can be shifted, and this is "+x.val.String(), "`"+text+"` moves the bits of this value", []string{})
+		}
+		typ := x.typ
+		if typ == types.UntypedFloat {
+			typ = types.UntypedInt
+		}
+		if y.mode != modeConst {
+			// The result is computed when the program runs. Its type comes from where
+			// it is used, and the constant takes that type too.
+			c.info.TypeOf[x.node] = typ
+			c.info.ValueOf[x.node] = constant.MakeInt(v)
+			return operand{mode: modeValue, typ: typ}
+		}
+		if op == syntax.Shr {
+			return operand{mode: modeConst, typ: typ, val: constant.MakeInt(constant.Shr(v, count))}
+		}
+		r, fits := constant.Shl(v, count)
+		if !fits {
+			c.tooLarge(node)
+			return invalid()
+		}
+		return operand{mode: modeConst, typ: typ, val: constant.MakeInt(r)}
+	}
+	if !T.IsInteger(x.typ) {
+		return bad(x.node, "only integers can be shifted, and `"+c.text(x.node)+"` is "+c.describe(x), "`"+text+"` moves the bits of this value", []string{})
+	}
+	if x.mode != modeConst || y.mode != modeConst {
+		return operand{mode: modeValue, typ: x.typ}
+	}
+	val := constant.MakeInt(constant.Shr(x.val.I, count))
+	if op == syntax.Shl {
+		r, fits := constant.Shl(x.val.I, count)
+		if !fits {
+			c.tooLarge(node)
+			return invalid()
+		}
+		val = constant.MakeInt(r)
+	}
+	val, fits := c.represent(val, x.typ, node)
+	if !fits {
+		return invalid()
+	}
+	return operand{mode: modeConst, typ: x.typ, val: val}
+}
+
+// ---- Conversions
+
+// conversion checks `T(x)`.
+func (c *checker) conversion(node int32, target types.Type) operand {
+	T := &c.info.Types
+	n := c.tree.Node(node)
+	c.info.Calls[node] = Call{Kind: CallConversion}
+	count := c.tree.ListLen(n.B)
+	if count != 1 || n.Flag&syntax.FlagVariadic != 0 {
+		d := diag.Diagnostic{
+			Code:    diag.WrongArgumentCount,
+			Message: "a conversion takes one value, but " + given(count),
+			Primary: diag.Label{Span: n.Span, Text: "`" + c.text(n.A) + "(x)` converts the one value `x` to `" + c.typeName(target) + "`"},
+		}
+		if n.Flag&syntax.FlagVariadic != 0 {
+			d.Message = "a conversion takes one value, and `...` cannot spread a slice into it"
+		}
+		if count > 1 && T.Under(target) == types.KindStruct {
+			d.Help = []string{"to build a `" + c.typeName(target) + "` from its parts, write a literal with braces: `" + c.text(n.A) + "{...}`"}
+		}
+		c.report(d)
+		c.rest(n.B, 0)
+		return invalid()
+	}
+	arg := c.tree.ListAt(n.B, 0)
+	x := c.argument(arg)
+	c.single(&x)
+	if x.mode == modeInvalid {
+		return invalid()
+	}
+	c.complete(target)
+	impossible := func() operand {
+		d := diag.Diagnostic{
+			Code:    diag.InvalidConversion,
+			Message: "`" + c.text(arg) + "`, which is " + c.describe(x) + ", cannot be converted to `" + c.typeName(target) + "`",
+			Primary: diag.Label{Span: n.Span, Text: "no conversion from " + c.kindOf(x) + " to `" + c.typeName(target) + "`"},
+			Notes:   []string{"conversions exist between the numeric types, between a string and a slice of bytes or of runes, and between types that are built the same way"},
+		}
+		if (T.IsString(x.typ) && T.IsNumeric(target)) || (T.IsNumeric(x.typ) && !T.IsInteger(x.typ) && T.IsString(target)) {
+			d.Help = []string{"turning text into a number, or a number into text, is the work of library functions, which arrive with the standard library"}
+		}
+		c.report(d)
+		return invalid()
+	}
+	if x.mode == modeConst && T.IsBasic(target) {
+		switch {
+		case T.IsString(target) && (x.val.Kind == constant.Integer) && T.IsInteger(x.typ):
+			// string(65) is "A", as in Go.
+			r := rune(0xFFFD)
+			if x.val.I.Fits(32, true) && x.val.I.Sign() >= 0 {
+				if v := x.val.I.Uint64(); v <= 0x10FFFF && (v < 0xD800 || v > 0xDFFF) {
+					r = rune(v)
+				}
+			}
+			return operand{mode: modeConst, typ: target, val: constant.MakeString(string(r))}
+		case T.IsNumeric(target) && (x.val.Kind == constant.Integer || x.val.Kind == constant.Float),
+			T.IsString(target) && x.val.Kind == constant.String,
+			T.IsBoolean(target) && x.val.Kind == constant.Bool:
+			v, fits := c.represent(x.val, target, arg)
+			if !fits {
+				return invalid()
+			}
+			return operand{mode: modeConst, typ: target, val: v}
+		}
+		return impossible()
+	}
+	if T.IsUntyped(x.typ) {
+		// A constant converted to a type that is not basic, such as `[]byte("abc")`, or a
+		// value without a type that is computed when the program runs.
+		natural := T.Default(x.typ)
+		if x.mode != modeConst && c.convertUntyped(&x, target) {
+			if x.mode == modeInvalid {
+				return invalid()
+			}
+			return operand{mode: modeValue, typ: target}
+		}
+		c.convertUntyped(&x, natural)
+		if x.mode == modeInvalid {
+			return invalid()
+		}
+	}
+	if !T.ConvertibleTo(x.typ, target) {
+		return impossible()
+	}
+	if T.Under(x.typ) == types.KindSlice && T.Under(target) == types.KindSlice {
+		// The same slice under another type: still a window if it was one.
+		return operand{mode: modeValue, typ: target, window: x.window, lent: x.lent}
+	}
+	return operand{mode: modeValue, typ: target}
+}
+
+// given counts arguments in words: "2 were given".
+func given(count int) string {
+	switch count {
+	case 0:
+		return "none was given"
+	case 1:
+		return "1 was given"
+	}
+	return strconv.Itoa(count) + " were given"
+}
+
+// complete makes sure the checker can look inside a type: its underlying type is
+// resolved, and so are the types of its embedded fields.
+func (c *checker) complete(t types.Type) {
+	c.completeTo(t, 0)
+}
+
+func (c *checker) completeTo(t types.Type, depth int) {
+	T := &c.info.Types
+	c.resolveNamed(t)
+	if depth > 16 || T.Under(t) != types.KindStruct {
+		return
+	}
+	for i := 0; i < T.NumFields(t); i++ {
+		if f := T.Field(t, i); f.Embedded {
+			c.completeTo(f.Type, depth+1)
+		}
+	}
+}

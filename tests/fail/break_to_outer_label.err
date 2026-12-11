@@ -1,0 +1,12 @@
+error[E0415]: `break first` is not inside the statement that `first` labels
+  at fail/break_to_outer_label.cb:10:4
+   |
+ 4 | first:
+   | ~~~~~ `first` is declared here
+  ...
+10 |             break first
+   |             ^^^^^^^^^^^ outside the statement labelled `first`
+   |
+note: a label names the loop or `switch` written after it, and `break` can refer to it only from inside that statement
+
+cb: found 1 error; run `cb explain E0415` to read more about it

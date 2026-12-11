@@ -1,0 +1,9 @@
+error[E0422]: the length 10 given to `make` is larger than the capacity 5
+  at fail/make_length_above_capacity.cb:4:19
+  |
+4 |     s := make([]int, 10, 5)
+  |                      ^^ the length
+  |
+note: a slice cannot be longer than the room it has
+
+cb: found 1 error; run `cb explain E0422` to read more about it

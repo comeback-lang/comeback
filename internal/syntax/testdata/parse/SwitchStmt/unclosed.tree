@@ -1,0 +1,25 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Switch
+        tag: Ident x
+        cases:
+          Case
+            values:
+              Int 1
+            body:
+              ExprStmt
+                Call
+                  function: Ident println
+                  arguments:
+                    String "one"
+
+error[E0101]: expected `}`, found end of file
+  at SwitchStmt/unclosed.cb:4:11
+  |
+4 |     switch x {
+  |              ^ this `{` has no matching `}`
+  |
+help: add `}` where the block ends

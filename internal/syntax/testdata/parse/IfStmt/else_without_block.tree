@@ -1,0 +1,13 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Bad
+
+error[E0101]: expected `{` or `if`, found identifier `println`
+  at IfStmt/else_without_block.cb:5:9
+  |
+5 |     } else println("no")
+  |       ~~~~ after this `else`
+  |            ^^^^^^^ `else` is followed by a block or by another `if`

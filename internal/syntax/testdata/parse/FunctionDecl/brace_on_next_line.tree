@@ -1,4 +1,13 @@
 File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      ExprStmt
+        Call
+          function: Ident println
+          arguments:
+            String "hi"
 
 error[E0101]: the `{` of a function body must be on the same line as the signature
   at FunctionDecl/brace_on_next_line.cb:4:1

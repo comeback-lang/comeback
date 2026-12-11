@@ -1,0 +1,16 @@
+File package=main
+
+error[E0101]: expected `,` or `)`, found end of line
+  at Parameters/missing_final_comma.cb:5:10
+  |
+3 | func f(
+  |       ~ the parameter list starts here
+4 |     a int,
+5 |     b string
+  |             ^ the parameter list is still open here
+  |
+note: a line that ends with a value ends the statement, so the `)` on the next line comes too late
+help: add a comma after the last parameter
+  |
+5 |     b string,
+  |             +

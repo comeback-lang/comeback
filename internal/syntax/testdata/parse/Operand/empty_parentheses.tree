@@ -1,0 +1,12 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Bad
+
+error[E0101]: expected an expression, found `)`
+  at Operand/empty_parentheses.cb:4:8
+  |
+4 |     x := ()
+  |           ^ this cannot start an expression

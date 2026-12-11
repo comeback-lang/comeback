@@ -1,0 +1,12 @@
+error[E0402]: `n / 2` is of type `int`, but the result of `half` is `float64`
+  at fail/wrong_result_type.cb:4:9
+  |
+3 | func half(n int) float64 {
+  |                  ~~~~~~~ the result of `half` is declared here
+4 |     return n / 2
+  |            ^^^^^ expected `float64`, found `int`
+  |
+note: comeback, like Go, never converts between types by itself
+help: to convert the result, write `float64(n / 2)`; to compute in `float64`, convert the operands instead
+
+cb: found 1 error; run `cb explain E0402` to read more about it

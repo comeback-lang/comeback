@@ -1,0 +1,14 @@
+package main
+
+type Point struct {
+	X, Y int
+}
+
+func scale(p Point, f float64) Point {
+	return Point{p.X * f, p.Y}
+}
+
+func main() {
+	p := scale(Point{1, 2}, "two")
+	println(p.Z)
+}

@@ -1,0 +1,7 @@
+error[E0418]: `n` is of type `int` and has no elements to index
+  at fail/index_of_number.cb:5:10
+  |
+5 |     println(n[0])
+  |             ^ not a string, an array, a slice or a map
+
+cb: found 1 error; run `cb explain E0418` to read more about it

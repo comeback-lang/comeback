@@ -1,0 +1,10 @@
+package main
+
+func main() {
+	switch {
+	case x > 0:
+		println("positive")
+	case x < 0:
+		println("negative")
+	}
+}

@@ -1,0 +1,15 @@
+package main
+
+func main() {
+	ready := len("go") == 2
+	if ready {
+		println("go")
+	}
+	if !ready {
+		println("wait")
+	} else if n := 3; n > 2 {
+		println("else if", n)
+	} else {
+		println("else")
+	}
+}

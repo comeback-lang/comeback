@@ -1,0 +1,7 @@
+package main
+
+func main() {
+	switch v := x.(type) {
+	case int:
+	}
+}

@@ -1,0 +1,59 @@
+package main
+
+// The variables of a loop over a map may be any places, and working out a place may
+// run code of the program. That code may replace the map. The key and the value of an
+// entry are both read before either is assigned, so they belong together, and the
+// loop goes on with the map that is there afterwards.
+
+type store struct {
+	words map[string]int
+}
+
+func (s inout store) replace() int {
+	s.words = map[string]int{"z": 26}
+	return 0
+}
+
+type book struct {
+	pages []map[string]int
+}
+
+func (b inout book) keep(n int) int {
+	b.pages = b.pages[:n]
+	return 0
+}
+
+type heap struct {
+	nums []int
+}
+
+func (h inout heap) double() int {
+	for i := range h.nums {
+		h.nums[i] *= 2
+	}
+	return 0
+}
+
+func main() {
+	st := store{words: map[string]int{"a": 1, "b": 2, "c": 3, "d": 4}}
+	keys := []string{""}
+	n := 0
+	for keys[st.replace()], n = range st.words {
+		println(keys[0], n)
+	}
+	println(len(st.words))
+
+	// The same with a slice: the element is read before the index variable is
+	// assigned through a call that changes the elements.
+	h := heap{nums: []int{10, 20, 30}}
+	at := []int{0}
+	v := 0
+	for at[h.double()], v = range h.nums {
+		println(at[0], v, h.nums[at[0]])
+	}
+
+	b := book{pages: []map[string]int{{"x": 1, "y": 2}, {"q": 9}}}
+	for keys[b.keep(2)], n = range b.pages[1] {
+		println(keys[0], n)
+	}
+}

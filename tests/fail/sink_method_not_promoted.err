@@ -1,0 +1,16 @@
+error[E0221]: `Close` consumes its receiver, so it cannot be called through `c`
+  at fail/sink_method_not_promoted.cb:19:4
+   |
+ 7 | func (c sink Conn) Close() {
+   |              ~~~~ `Close` takes its receiver by `sink`
+  ...
+19 |     c.Close()
+   |       ^^^^^ `Close` is a method of the embedded field `Conn`
+   |
+note: a method with a `sink` receiver takes ownership of the value it is called on; called through the outer value it would take a field out of it with nothing at the call to show it, so such a method is not promoted
+help: name the field that is consumed
+   |
+19 |     c.Conn.Close()
+   |        +++++
+
+cb: found 1 error; run `cb explain E0221` to read more about it

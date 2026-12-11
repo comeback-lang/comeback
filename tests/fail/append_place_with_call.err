@@ -1,0 +1,12 @@
+error[E0423]: the result of `append` must be assigned back to `rows[pick()]`
+  at fail/append_place_with_call.cb:9:17
+  |
+9 |     rows[pick()] = append(rows[pick()], 1)
+  |     ~~~~~~~~~~~~ this is computed on its own, and may name another place
+  |                    ^^^^^^^^^^^^^^^^^^^^^^^ `append` takes over `rows[pick()]` and returns the slice that replaces it
+  |
+note: `append` may move the elements to a larger buffer, so the slice it was given is no longer valid; the result goes back where the argument came from
+note: `rows[pick()]` contains a call, and cb does not assume that two calls return the same value
+help: compute the result of the call once, into a variable, and use the variable in both places
+
+cb: found 1 error; run `cb explain E0423` to read more about it

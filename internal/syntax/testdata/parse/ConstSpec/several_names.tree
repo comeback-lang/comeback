@@ -1,0 +1,9 @@
+File package=main
+  ConstDecl
+    ConstSpec
+      names:
+        Ident a
+        Ident b
+      values:
+        Int 1
+        Int 2

@@ -1,0 +1,38 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Assign =
+        left:
+          Ident x
+        right:
+          Binary +
+            Ident a
+            Binary *
+              Ident b
+              Ident c
+      Assign =
+        left:
+          Ident y
+        right:
+          Binary +
+            Binary *
+              Ident a
+              Ident b
+            Ident c
+      Assign =
+        left:
+          Ident z
+        right:
+          Binary ||
+            Ident a
+            Binary &&
+              Ident b
+              Binary ==
+                Ident c
+                Binary +
+                  Ident d
+                  Binary *
+                    Ident e
+                    Ident f

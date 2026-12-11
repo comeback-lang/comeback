@@ -1,0 +1,6 @@
+package main
+
+func main() {
+	for _, v := range []Point{{1, 2}} {
+	}
+}

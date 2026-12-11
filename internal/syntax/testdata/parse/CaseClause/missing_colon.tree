@@ -1,0 +1,37 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Switch
+        tag: Ident x
+        cases:
+          Case
+            values:
+              Int 1
+            body:
+              ExprStmt
+                Call
+                  function: Ident println
+                  arguments:
+                    String "one"
+          Case
+            values:
+              Int 2
+            body:
+              ExprStmt
+                Call
+                  function: Ident println
+                  arguments:
+                    String "two"
+
+error[E0101]: expected `:`, found end of line
+  at CaseClause/missing_colon.cb:5:8
+  |
+5 |     case 1
+  |           ^ the values of a case end with `:`
+  |
+help: add the `:`
+  |
+5 |     case 1:
+  |           +

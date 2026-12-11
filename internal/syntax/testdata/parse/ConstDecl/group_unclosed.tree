@@ -1,0 +1,9 @@
+File package=main
+
+error[E0101]: expected `)`, found end of file
+  at ConstDecl/group_unclosed.cb:3:7
+  |
+3 | const (
+  |       ^ this `(` has no matching `)`
+  |
+help: add `)` on a line of its own after the last constant of the group

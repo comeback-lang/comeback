@@ -1,0 +1,11 @@
+error[E0199]: a window that is assigned to a variable that exists already is not supported yet
+  at fail/window_assigned.cb:6:6
+  |
+6 |     t = s[1:]
+  |         ^^^^^ this refers to part of a slice that something else owns
+  |
+note: a slice expression yields a window, which borrows from the slice it was taken from; the rules for where a borrow may go arrive with a later version of cb
+note: what works today: a window as an argument, as the operand of `range`, `len`, an index or another slice expression, and as the value of a new variable
+help: to keep the elements, copy them into a slice of their own: `append([]int{}, s[1:]...)`
+
+cb: found 1 error; run `cb explain E0199` to read more about it

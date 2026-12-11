@@ -1,0 +1,9 @@
+File package=main
+
+error[E0101]: expected `{`, found identifier `string`
+  at FunctionDecl/two_results_without_parentheses.cb:3:17
+  |
+3 | func pair() int string {
+  |                 ^^^^^^ the body of the function must start here
+  |
+help: to return several values, put their types in parentheses, as in `(int, string)`

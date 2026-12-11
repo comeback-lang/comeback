@@ -1,0 +1,13 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Range
+        over: Int 3
+        body: Block
+          ExprStmt
+            Call
+              function: Ident println
+              arguments:
+                String "again"

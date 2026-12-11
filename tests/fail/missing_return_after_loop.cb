@@ -1,0 +1,13 @@
+package main
+
+func find(values []int, v int) int {
+	for i, x := range values {
+		if x == v {
+			return i
+		}
+	}
+}
+
+func main() {
+	println(find([]int{1, 2}, 2))
+}

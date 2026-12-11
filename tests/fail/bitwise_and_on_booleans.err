@@ -1,0 +1,13 @@
+error[E0403]: the operator `&` is not defined on `bool`
+  at fail/bitwise_and_on_booleans.cb:5:7
+  |
+5 |     if a & b {
+  |        ~ this is `bool`
+  |          ^ `&` works on integers
+  |
+help: for booleans, write the operator twice
+  |
+5 |     if a && b {
+  |           +
+
+cb: found 1 error; run `cb explain E0403` to read more about it

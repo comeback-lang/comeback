@@ -1,0 +1,4 @@
+package main
+
+func f(names []string, ages map[string]int, grid [3][3]int) {
+}

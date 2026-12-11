@@ -1,0 +1,11 @@
+package main
+
+func pick() int {
+	return 1
+}
+
+func main() {
+	rows := [][]int{{}, {}}
+	rows[pick()] = append(rows[pick()], 1)
+	println(len(rows[1]))
+}

@@ -1,0 +1,8 @@
+File package=main
+
+error[E0101]: expected `]`, found identifier `int`
+  at ArrayType/unclosed_length.cb:3:10
+  |
+3 | var a [3 int
+  |       ~ the array type starts here
+  |          ^^^ the array length is still open here

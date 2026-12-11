@@ -1,0 +1,10 @@
+error[E0423]: the result of `append` must be assigned back to `s`
+  at fail/append_to_another_variable.cb:5:7
+  |
+5 |     t := append(s, 3)
+  |          ^^^^^^^^^^^^ `append` takes over `s` and returns the slice that replaces it
+  |
+note: `append` may move the elements to a larger buffer, so the slice it was given is no longer valid; the result goes back where the argument came from
+help: write `s = append(s, 3)` in a statement of its own, then use `s`
+
+cb: found 1 error; run `cb explain E0423` to read more about it

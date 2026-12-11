@@ -1,0 +1,19 @@
+package main
+
+type row []int
+
+func top() row {
+	var cells [8]int
+	return row(cells[:4])
+}
+
+func rest() row {
+	var cells [8]int
+	w := row(cells[4:])
+	v := []int(w)
+	return row(v)
+}
+
+func main() {
+	println(len(top()), len(rest()))
+}

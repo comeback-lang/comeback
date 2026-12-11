@@ -1,0 +1,7 @@
+File package=main
+
+error[E0101]: expected a constant name, found number `1`
+  at ConstSpec/number_name.cb:4:2
+  |
+4 |     1 = 1
+  |     ^ each line of the group declares a constant, as in `const limit = 10`

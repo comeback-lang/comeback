@@ -1,0 +1,60 @@
+package main
+
+// A conversion yields a value of its own. What is done to that value is not done to
+// the variable it was read from, and what is done to the variable afterwards does not
+// change the value.
+
+type celsius int
+type kelvin int
+
+func (k inout kelvin) warm() {
+	k++
+}
+
+type list []int
+
+func (l inout list) shrink() int {
+	l = l[:0]
+	return 0
+}
+
+type box struct {
+	c     celsius
+	items list
+}
+
+func (b inout box) next() int {
+	b.c++
+	return int(b.c)
+}
+
+func main() {
+	var c celsius = 1
+	kelvin(c).warm()
+	println(c)
+
+	var k kelvin = 5
+	(+k).warm()
+	println(k)
+
+	b := box{c: 1, items: list{1, 2, 3}}
+	kelvin(b.c).warm()
+	println(b.c)
+
+	// The slice under another type is read before the index is worked out, so the
+	// index finds the three elements that were there.
+	println([]int(b.items)[b.items.shrink()+2], len(b.items))
+
+	s := list{4, 5, 6}
+	println([]int(s)[s.shrink()+2], len(s))
+
+	// The value a switch compares is worked out once, before the cases.
+	switch b.c {
+	case celsius(b.next()):
+		println("not reached: the switch compares the value from before the call")
+	case 1:
+		println("one", b.c)
+	default:
+		println("other")
+	}
+}

@@ -1,0 +1,9 @@
+error[E0206]: a conversion takes one value, but 2 were given
+  at fail/conversion_of_two_values.cb:8:7
+  |
+8 |     p := Point(1, 2)
+  |          ^^^^^^^^^^^ `Point(x)` converts the one value `x` to `Point`
+  |
+help: to build a `Point` from its parts, write a literal with braces: `Point{...}`
+
+cb: found 1 error; run `cb explain E0206` to read more about it

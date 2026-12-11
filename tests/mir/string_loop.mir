@@ -1,0 +1,32 @@
+func main.main() {
+    _0 string
+    _1 int
+    _2 int
+    _3 bool
+    _4 int
+    _5 int
+    _6 i int
+    _7 int32
+    _8 r int32
+b0:
+    _0 = "aé"
+    _1 = len(_0)
+    _2 = 0
+    goto b1
+b1:
+    _3 = _2 < _1
+    branch _3, b2, b4
+b2:
+    _4 = decode(_0, _2)
+    _5 = _4 >> 32
+    _6 = _2
+    _7 = int32(_4)
+    _8 = _7
+    println(_6, _8)
+    goto b3
+b3:
+    _2 = _2 + _5
+    goto b1
+b4:
+    return
+}

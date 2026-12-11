@@ -1,7 +1,14 @@
 File package=main
-  FuncDecl main
-    Block
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
       Bad
+      ExprStmt
+        Call
+          function: Ident println
+          arguments:
+            String "b"
 
 error[E0101]: expected `,` or `)`, found end of line
   at Arguments/unclosed.cb:4:13

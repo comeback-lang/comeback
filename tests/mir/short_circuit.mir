@@ -1,0 +1,33 @@
+func main.pick(_0 a bool, _1 b bool, _2 c bool) (_3 bool) {
+    _4 bool
+    _5 bool
+    _6 bool
+b0:
+    _3 = zero bool
+    _5 = _0
+    branch _5, b1, b2
+b1:
+    _5 = _1
+    goto b2
+b2:
+    _4 = _5
+    branch _4, b4, b3
+b3:
+    _6 = !_2
+    _4 = _6
+    goto b4
+b4:
+    _3 = _4
+    return
+b5:
+    unreachable
+}
+
+func main.main() {
+    _0 bool
+b0:
+    _0 = call main.pick(true, false, true) -> b1
+b1:
+    println(_0)
+    return
+}

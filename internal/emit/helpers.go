@@ -1,0 +1,284 @@
+package emit
+
+import (
+	"strconv"
+	"strings"
+
+	"github.com/comeback-lang/comeback/internal/mir"
+	"github.com/comeback-lang/comeback/internal/types"
+)
+
+// saved is the state of the function under construction, set aside while a helper
+// function is generated.
+type saved struct {
+	head []string
+	body []string
+	n    int
+}
+
+func (e *emitter) aside() saved {
+	s := saved{head: e.head, body: e.body, n: e.n}
+	e.head, e.body, e.n = []string{}, []string{}, 0
+	return s
+}
+
+func (e *emitter) back(s saved) {
+	e.head, e.body, e.n = s.head, s.body, s.n
+}
+
+// equalAt returns the i1 that says whether the values of a type at two addresses are
+// equal.
+func (e *emitter) equalAt(t types.Type, a string, b string) string {
+	if e.inMemory(t) {
+		return e.def("call i1 " + e.equality(t) + "(ptr " + a + ", ptr " + b + ")")
+	}
+	ty := e.ty(t)
+	x := e.def("load " + ty + ", ptr " + a)
+	y := e.def("load " + ty + ", ptr " + b)
+	return e.compare(mir.OpEq, t, x, y)
+}
+
+// equality returns the name of the function that compares two values of a type, given
+// their addresses. The function is generated when first asked for.
+func (e *emitter) equality(t types.Type) string {
+	T := e.p.Types
+	u := T.Underlying(t)
+	if name, ok := e.eqs[u]; ok {
+		return name
+	}
+	name := "@cb.eq." + strconv.Itoa(len(e.eqs))
+	e.eqs[u] = name
+	state := e.aside()
+	ty := e.ty(u)
+	lines := []string{"; " + T.String(t), "define internal i1 " + name + "(ptr %a, ptr %b)" + e.attributes() + " {", "entry:"}
+	switch T.Kind(u) {
+	case types.KindStruct:
+		for i := 0; i < T.NumFields(u); i++ {
+			if T.Field(u, i).Name == "_" {
+				continue // a field without a name takes no part in a comparison
+			}
+			field := strconv.Itoa(i)
+			fa := e.def("getelementptr inbounds " + ty + ", ptr %a, i32 0, i32 " + field)
+			fb := e.def("getelementptr inbounds " + ty + ", ptr %b, i32 0, i32 " + field)
+			same := e.equalAt(T.Field(u, i).Type, fa, fb)
+			next := e.label("field")
+			e.line("br i1 " + same + ", label %" + next + ", label %differ")
+			e.mark(next)
+		}
+		e.line("ret i1 true")
+	case types.KindArray:
+		e.line("br label %loop")
+		e.mark("loop")
+		e.line("%i = phi i64 [ 0, %entry ], [ %next, %step ]")
+		e.line("%more = icmp ult i64 %i, " + strconv.FormatInt(T.Len(u), 10))
+		e.line("br i1 %more, label %element, label %equal")
+		e.mark("element")
+		ea := e.def("getelementptr inbounds " + ty + ", ptr %a, i64 0, i64 %i")
+		eb := e.def("getelementptr inbounds " + ty + ", ptr %b, i64 0, i64 %i")
+		same := e.equalAt(T.Elem(u), ea, eb)
+		e.line("br i1 " + same + ", label %step, label %differ")
+		e.mark("step")
+		e.line("%next = add i64 %i, 1")
+		e.line("br label %loop")
+		e.mark("equal")
+		e.line("ret i1 true")
+	default:
+		// A type LLVM holds in a register: the keys of a map are compared through
+		// a function whatever their type.
+		same := e.equalAt(t, "%a", "%b")
+		e.line("ret i1 " + same)
+	}
+	if T.Kind(u) == types.KindStruct || T.Kind(u) == types.KindArray {
+		e.mark("differ")
+		e.line("ret i1 false")
+	}
+	lines = append(lines, e.body...)
+	lines = append(lines, "}")
+	e.back(state)
+	e.made = append(e.made, strings.Join(lines, "\n"))
+	return name
+}
+
+// ---- Maps
+
+const descriptorType = "{ i64, i64, i64, ptr, ptr }"
+
+// entryType returns the LLVM type of an entry of a map type: the hash, the key and
+// the value.
+func (e *emitter) entryType(m types.Type) string {
+	T := e.p.Types
+	u := T.Underlying(m)
+	return "{ i64, " + e.ty(T.Key(u)) + ", " + e.ty(T.Elem(u)) + " }"
+}
+
+// stride returns the size of an entry of a map type in bytes.
+func (e *emitter) stride(m types.Type) string {
+	return "ptrtoint (ptr getelementptr (" + e.entryType(m) + ", ptr null, i32 1) to i64)"
+}
+
+// descriptor returns the name of the constant that tells the map routines what
+// differs between map types. It is emitted when first asked for.
+func (e *emitter) descriptor(m types.Type) string {
+	T := e.p.Types
+	u := T.Underlying(m)
+	if name, ok := e.descs[u]; ok {
+		return name
+	}
+	name := "@cb.map.type." + strconv.Itoa(len(e.descs))
+	e.descs[u] = name
+	key := T.Key(u)
+	keyAt := "ptrtoint (ptr getelementptr (" + e.entryType(m) + ", ptr null, i32 0, i32 1) to i64)"
+	e.m.Variable("; " + T.String(u) + "\n" + name + " = internal constant " + descriptorType + " { i64 " + e.stride(m) + ", i64 " + keyAt + ", i64 " + e.size(key) + ", ptr " + e.hashing(key) + ", ptr " + e.equality(key) + " }")
+	return name
+}
+
+// hashAt mixes the value of a type at an address into a hash so far and returns the
+// new hash. Values that are equal must hash alike: the two zeros of a float do.
+func (e *emitter) hashAt(t types.Type, at string, h string) string {
+	T := e.p.Types
+	u := T.Underlying(t)
+	ty := e.ty(t)
+	switch {
+	case e.inMemory(t):
+		return e.def("call i64 " + e.hashing(t) + "(ptr " + at + ", i64 " + h + ")")
+	case T.IsString(u):
+		v := e.def("load " + stringType + ", ptr " + at)
+		return e.def("call i64 " + e.rt("cb.hash.bytes") + "(ptr " + e.part(stringType, v, 0) + ", i64 " + e.part(stringType, v, 1) + ", i64 " + h + ")")
+	case T.IsFloat(u):
+		// Widening a float32 keeps what is equal equal, the two zeros included.
+		v := e.def("load " + ty + ", ptr " + at)
+		if ty == "float" {
+			v = e.def("fpext float " + v + " to double")
+		}
+		return e.def("call i64 " + e.rt("cb.hash.float") + "(double " + v + ", i64 " + h + ")")
+	}
+	word := e.def("load " + ty + ", ptr " + at)
+	if ty != "i64" {
+		word = e.def("zext " + ty + " " + word + " to i64")
+	}
+	return e.def("call i64 " + e.rt("cb.hash.word") + "(i64 " + word + ", i64 " + h + ")")
+}
+
+// hashing returns the name of the function that mixes a value of a type, given its
+// address, into a hash so far. The function is generated when first asked for.
+func (e *emitter) hashing(t types.Type) string {
+	T := e.p.Types
+	u := T.Underlying(t)
+	if name, ok := e.hashes[u]; ok {
+		return name
+	}
+	name := "@cb.hash." + strconv.Itoa(len(e.hashes))
+	e.hashes[u] = name
+	state := e.aside()
+	ty := e.ty(u)
+	lines := []string{"; " + T.String(t), "define internal i64 " + name + "(ptr %p, i64 %h)" + e.attributes() + " {", "entry:"}
+	switch T.Kind(u) {
+	case types.KindStruct:
+		h := "%h"
+		for i := 0; i < T.NumFields(u); i++ {
+			if T.Field(u, i).Name == "_" {
+				continue // nor in a hash, then: values that are equal must hash alike
+			}
+			at := e.def("getelementptr inbounds " + ty + ", ptr %p, i32 0, i32 " + strconv.Itoa(i))
+			h = e.hashAt(T.Field(u, i).Type, at, h)
+		}
+		e.line("ret i64 " + h)
+	case types.KindArray:
+		e.line("br label %loop")
+		e.mark("loop")
+		e.line("%i = phi i64 [ 0, %entry ], [ %next, %element ]")
+		e.line("%sofar = phi i64 [ %h, %entry ], [ %mixed, %element ]")
+		e.line("%more = icmp ult i64 %i, " + strconv.FormatInt(T.Len(u), 10))
+		e.line("br i1 %more, label %element, label %done")
+		e.mark("element")
+		at := e.def("getelementptr inbounds " + ty + ", ptr %p, i64 0, i64 %i")
+		mixed := e.hashAt(T.Elem(u), at, "%sofar")
+		e.line("%mixed = add i64 " + mixed + ", 0")
+		e.line("%next = add i64 %i, 1")
+		e.line("br label %loop")
+		e.mark("done")
+		e.line("ret i64 %sofar")
+	default:
+		e.line("ret i64 " + e.hashAt(t, "%p", "%h"))
+	}
+	lines = append(lines, e.body...)
+	lines = append(lines, "}")
+	e.back(state)
+	e.made = append(e.made, strings.Join(lines, "\n"))
+	return name
+}
+
+// held returns the address of the value of an operand of any type: where it is, or
+// a slot it is put in.
+func (e *emitter) held(o mir.Operand) string {
+	if e.inMemory(o.Type) {
+		return e.pointer(o)
+	}
+	at := e.slot(e.ty(o.Type))
+	e.line("store " + e.ty(o.Type) + " " + e.value(o) + ", ptr " + at)
+	return at
+}
+
+// header returns the header of the map at a place, to read from, and the type of
+// the map. A map that never held an entry reads as the empty one.
+func (e *emitter) header(p mir.Place) (string, types.Type) {
+	at, t := e.address(p)
+	held := e.def("load ptr, ptr " + at)
+	return e.def("call ptr " + e.rt("cb.map.view") + "(ptr " + held + ")"), t
+}
+
+func (e *emitter) mapDelete(s mir.Stmt) {
+	m, mt := e.header(s.Base)
+	e.line("call void " + e.rt("cb.map.delete") + "(ptr " + m + ", ptr " + e.descriptor(mt) + ", ptr " + e.held(s.A) + ")")
+}
+
+func (e *emitter) mapRvalue(s mir.Stmt) {
+	T := e.p.Types
+	m, mt := "", types.Invalid
+	if s.Rv == mir.RvMapEntry {
+		// The one operation that writes: the map gets its header now if it has none.
+		at, t := e.address(s.Base)
+		m, mt = e.def("call ptr "+e.rt("cb.map.own")+"(ptr "+at+")"), t
+	} else {
+		m, mt = e.header(s.Base)
+	}
+	u := T.Underlying(mt)
+	entry := e.entryType(mt)
+	// set stores a number in the destination.
+	set := func(v string) {
+		at, _ := e.address(s.Dest)
+		e.line("store i64 " + v + ", ptr " + at)
+	}
+	// give copies what is at an address to the destination.
+	give := func(from string, t types.Type) {
+		at, _ := e.address(s.Dest)
+		if e.inMemory(t) {
+			e.copy(at, from, t)
+			return
+		}
+		e.line("store " + e.ty(t) + " " + e.def("load "+e.ty(t)+", ptr "+from) + ", ptr " + at)
+	}
+	// part returns the address of a field of the entry at a position.
+	part := func(field string) string {
+		used := e.def("getelementptr inbounds " + mapType + ", ptr " + m + ", i32 0, i32 2")
+		e.within(e.value(s.A), e.def("load i64, ptr "+used))
+		entries := e.def("load ptr, ptr " + m)
+		return e.def("getelementptr inbounds " + entry + ", ptr " + entries + ", i64 " + e.value(s.A) + ", i32 " + field)
+	}
+	switch s.Rv {
+	case mir.RvMapEntry:
+		found := e.def("call ptr " + e.rt("cb.map.entry") + "(ptr " + m + ", ptr " + e.descriptor(mt) + ", ptr " + e.held(s.A) + ")")
+		value := e.def("getelementptr inbounds " + entry + ", ptr " + found + ", i32 0, i32 2")
+		// The destination stands for the value of the entry from here on.
+		e.line("store ptr " + value + ", ptr " + e.addr[s.Dest.Root])
+	case mir.RvMapEnd:
+		used := e.def("getelementptr inbounds " + mapType + ", ptr " + m + ", i32 0, i32 2")
+		set(e.def("load i64, ptr " + used))
+	case mir.RvMapNext:
+		set(e.def("call i64 " + e.rt("cb.map.next") + "(ptr " + m + ", i64 " + e.stride(mt) + ", i64 " + e.value(s.A) + ", i64 " + e.value(s.B) + ")"))
+	case mir.RvMapKey:
+		give(part("1"), T.Key(u))
+	case mir.RvMapValue:
+		give(part("2"), T.Elem(u))
+	}
+}

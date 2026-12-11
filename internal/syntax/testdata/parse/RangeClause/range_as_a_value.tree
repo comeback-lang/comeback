@@ -1,0 +1,14 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Bad
+
+error[E0101]: expected an expression, found keyword `range`
+  at RangeClause/range_as_a_value.cb:4:10
+  |
+4 |     println(range items)
+  |             ^^^^^ `range` can only stand in the header of a `for` statement
+  |
+help: to loop over the elements, write `for i, v := range x { ... }`

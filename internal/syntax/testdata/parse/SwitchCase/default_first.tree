@@ -1,0 +1,24 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Switch
+        tag: Ident x
+        cases:
+          Case default
+            body:
+              ExprStmt
+                Call
+                  function: Ident println
+                  arguments:
+                    String "any"
+          Case
+            values:
+              Int 1
+            body:
+              ExprStmt
+                Call
+                  function: Ident println
+                  arguments:
+                    String "one"

@@ -1,0 +1,10 @@
+File package=main
+
+error[E0199]: `sink` parameters are not supported yet
+  at Mode/sink_parameter.cb:3:15
+  |
+3 | func send(msg sink Message) {
+  |               ^^^^ not supported by this version of cb
+  |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: a method can already take its receiver this way: `func (x sink T) name()`

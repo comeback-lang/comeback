@@ -1,0 +1,7 @@
+package main
+
+func main() {
+	if x := f(); x > 0 {
+		println(x)
+	}
+}

@@ -1,0 +1,8 @@
+package main
+
+var limit = 10
+
+func main() {
+	var x limit
+	println(x)
+}

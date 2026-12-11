@@ -1,0 +1,138 @@
+// compat: go
+package main
+
+func classify(n int) string {
+	switch n {
+	case 0:
+		return "zero"
+	case 1, 2, 3:
+		return "small"
+	default:
+		return "big"
+	}
+}
+
+func never() bool {
+	panic("this operand must not be evaluated")
+}
+
+func main() {
+	// The three forms of for.
+	sum := 0
+	for i := 0; i < 5; i++ {
+		sum += i
+	}
+	n := 0
+	for n < 3 {
+		n++
+	}
+	k := 0
+	for {
+		k += 2
+		if k > 6 {
+			break
+		}
+	}
+	println(sum, n, k)
+
+	for i := range 3 {
+		println("range", i)
+	}
+	count := 0
+	for range 4 {
+		count++
+	}
+	var small uint8 = 3
+	for i := range small {
+		count += int(i)
+	}
+	println(count)
+
+	// Labels.
+outer:
+	for i := 0; i < 3; i++ {
+		for j := 0; j < 3; j++ {
+			if j == 2 {
+				continue outer
+			}
+			if i == 2 {
+				break outer
+			}
+			println(i, j)
+		}
+	}
+
+	// Switch: values, lists, fallthrough, no tag, an init statement.
+	for i := 0; i < 5; i++ {
+		println(classify(i))
+	}
+	for i := 0; i < 4; i++ {
+		switch i {
+		case 0:
+			println("zero")
+			fallthrough
+		case 1:
+			println("zero or one")
+		case 2:
+			println("two")
+		default:
+			println("other")
+		}
+	}
+	switch x := sum * 2; {
+	case x > 30:
+		println("large", x)
+	case x > 5:
+		println("medium", x)
+	}
+	switch {
+	default:
+		println("only default")
+	}
+	switch word := "b"; word {
+	case "a":
+		println("first")
+	default:
+		println("neither")
+	case "b":
+		println("second")
+	}
+loop:
+	for i := 0; ; i++ {
+		switch {
+		case i == 5:
+			break loop
+		case i%2 == 0:
+			continue
+		}
+		println("odd", i)
+	}
+	for i := 0; i < 3; i++ {
+		switch i {
+		case 1:
+			break
+		default:
+			println("not one", i)
+		}
+	}
+
+	if a, b := 3, 4; a < b {
+		println("less")
+	} else if a == b {
+		println("same")
+	} else {
+		println("more")
+	}
+
+	// The right side of && and || runs only when it decides the result.
+	yes, no := true, false
+	println(no && never(), yes || never(), yes && !no, no || no)
+	if no && never() || yes {
+		println("short circuit")
+	}
+	var done bool
+	for i := 10; !done; i-- {
+		done = i < 8 || i > 100
+	}
+	println(done)
+}

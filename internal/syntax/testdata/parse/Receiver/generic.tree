@@ -1,0 +1,9 @@
+File package=main
+
+error[E0199]: type arguments are not supported yet
+  at Receiver/generic.cb:3:13
+  |
+3 | func (l List[T]) Len() int {
+  |             ^^^ not supported by this version of cb
+  |
+note: this is part of the comeback language, but this version of cb does not compile it yet

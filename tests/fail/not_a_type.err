@@ -1,0 +1,10 @@
+error[E0213]: `limit` is not a type
+  at fail/not_a_type.cb:6:8
+  |
+3 | var limit = 10
+  |     ~~~~~ `limit` is declared here
+ ...
+6 |     var x limit
+  |           ^^^^^ a type is expected here, and `limit` is a variable
+
+cb: found 1 error; run `cb explain E0213` to read more about it

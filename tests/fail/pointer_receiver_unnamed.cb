@@ -1,0 +1,11 @@
+package main
+
+type Counter struct {
+	total int
+}
+
+func (*Counter) Reset() {
+}
+
+func main() {
+}

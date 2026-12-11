@@ -253,6 +253,10 @@ func TestGrammarMatchesLexer(t *testing.T) {
 	for _, text := range lexerOperators {
 		known[text] = true
 	}
+	// comeback's own keywords are contextual: the lexer returns them as identifiers.
+	for _, text := range contextual {
+		known[text] = true
+	}
 	for name, p := range byName {
 		if !isSyntactic(name) {
 			continue

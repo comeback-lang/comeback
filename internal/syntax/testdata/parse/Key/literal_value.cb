@@ -1,0 +1,5 @@
+package main
+
+func main() {
+	m := map[Point]string{{1, 2}: "a"}
+}

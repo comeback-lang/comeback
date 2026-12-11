@@ -1,0 +1,9 @@
+package main
+
+func area(width int, height int) int {
+	return width * height
+}
+
+func main() {
+	println(area(3))
+}

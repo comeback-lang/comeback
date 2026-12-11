@@ -1,0 +1,12 @@
+error[E0204]: field `Name` is declared twice
+  at fail/field_declared_twice.cb:6:2
+  |
+4 |     Name string
+  |     ~~~~ first declared here
+5 |     Age  int
+6 |     Name string
+  |     ^^^^ declared again here
+  |
+note: a struct can have only one field of each name; an embedded field is named after its type
+
+cb: found 1 error; run `cb explain E0204` to read more about it

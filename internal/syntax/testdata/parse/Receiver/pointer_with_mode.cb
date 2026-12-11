@@ -1,0 +1,4 @@
+package main
+
+func (c inout *Counter) Add(n int) {
+}

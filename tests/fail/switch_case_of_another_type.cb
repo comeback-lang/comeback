@@ -1,0 +1,11 @@
+package main
+
+func main() {
+	n := 3
+	switch n {
+	case 1:
+		println("one")
+	case "two":
+		println("two")
+	}
+}

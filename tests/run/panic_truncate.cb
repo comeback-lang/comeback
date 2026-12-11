@@ -1,0 +1,13 @@
+package main
+
+func main() {
+	nums := make([]int, 3, 10)
+	n := 2
+	nums = nums[:n]
+	println(len(nums), cap(nums))
+	// The room is there, and the elements are not: a slice is never made longer
+	// this way.
+	n = 5
+	nums = nums[:n]
+	println(len(nums))
+}

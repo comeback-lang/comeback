@@ -1,0 +1,19 @@
+package main
+
+type A struct {
+	Name string
+}
+
+type B struct {
+	Name string
+}
+
+type Both struct {
+	A
+	B
+}
+
+func main() {
+	var x Both
+	println(x.Name)
+}

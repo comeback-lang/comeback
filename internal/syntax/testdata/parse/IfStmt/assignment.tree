@@ -1,0 +1,17 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Bad
+
+error[E0101]: expected a condition, found an assignment
+  at IfStmt/assignment.cb:4:7
+  |
+4 |     if x = 5 {
+  |          ^ `=` assigns a value; it does not compare
+  |
+help: compare with `==`
+  |
+4 |     if x == 5 {
+  |           +

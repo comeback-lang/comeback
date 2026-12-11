@@ -112,10 +112,15 @@ of the source file, without the extension.
 Flags:
 
     -o output             write the executable to this path instead
+    -O                    optimize the program
     --emit-ll             keep the generated LLVM IR, in a file named as the
                           executable with .ll added
+    --emit-mir            write the middle representation of the program, in a file
+                          named as the executable with .mir added
     --manifest file       do not run clang: write the LLVM IR, and write the clang
                           command that builds it into this file
+    --sanitize=address    build with AddressSanitizer, which stops the program at the
+                          first memory error and says where; for work on cb itself
     --diagnostics=json    report errors as JSON, one object a line (default: text)
 `
 
@@ -126,6 +131,9 @@ program. cb exits with the exit code of the program.
 
 Flags:
 
+    -O                    optimize the program
+    --sanitize=address    build with AddressSanitizer, which stops the program at the
+                          first memory error and says where; for work on cb itself
     --diagnostics=json    report errors as JSON, one object a line (default: text)
 `
 
@@ -173,8 +181,16 @@ func parseRequest(name string, args []string) (request, string) {
 			}
 		case arg == "--diagnostics":
 			return request{}, "the format is part of the flag: write --diagnostics=json or --diagnostics=text"
+		case arg == "-O":
+			req.opts.Optimize = true
+		case arg == "--sanitize=address":
+			req.opts.Sanitize = true
+		case strings.HasPrefix(arg, "--sanitize"):
+			return request{}, "the only sanitizer is address: write --sanitize=address"
 		case isBuild && arg == "--emit-ll":
 			req.opts.EmitLL = true
+		case isBuild && arg == "--emit-mir":
+			req.opts.EmitMIR = true
 		case isBuild && (arg == "-o" || arg == "--manifest"):
 			if i >= len(args) || args[i] == "" {
 				return request{}, "the flag " + arg + " needs a file name after it"

@@ -1,0 +1,25 @@
+File package=main
+  FuncDecl
+    name: Ident f
+    signature: Signature
+      parameters:
+        Param
+          names:
+            Ident names
+          type: SliceType
+            element: Ident string
+        Param
+          names:
+            Ident ages
+          type: MapType
+            key: Ident string
+            value: Ident int
+        Param
+          names:
+            Ident grid
+          type: ArrayType
+            length: Int 3
+            element: ArrayType
+              length: Int 3
+              element: Ident int
+    body: Block

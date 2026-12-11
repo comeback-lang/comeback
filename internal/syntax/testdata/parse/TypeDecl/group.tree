@@ -1,0 +1,13 @@
+File package=main
+  TypeDecl grouped
+    TypeSpec
+      name: Ident Celsius
+      type: Ident float64
+    TypeSpec
+      name: Ident Point
+      type: StructType
+        Field
+          names:
+            Ident x
+            Ident y
+          type: Ident int

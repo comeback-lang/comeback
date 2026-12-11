@@ -1,0 +1,157 @@
+package main
+
+type Point struct {
+	X, Y int
+}
+
+type Counter struct {
+	counts map[string]int
+	total  int
+}
+
+func (c inout Counter) Add(word string) {
+	c.counts[word]++
+	c.total++
+}
+
+func size(m map[string]int) int {
+	return len(m)
+}
+
+func build(n int) map[int]string {
+	m := make(map[int]string)
+	for i := 0; i < n; i++ {
+		m[i] = "v"
+	}
+	return m
+}
+
+func main() {
+	// A map keeps its entries in the order they were inserted.
+	m := map[string]int{}
+	m["one"] = 1
+	m["two"] = 2
+	m["three"] = 3
+	m["two"] += 40
+	m["four"]++
+	println(len(m), size(m))
+	for k, v := range m {
+		println(k, v)
+	}
+	delete(m, "one")
+	delete(m, "absent")
+	println(len(m))
+	for k := range m {
+		println(k)
+	}
+	m["one"] = 11
+	for k, v := range m {
+		println(k, v)
+	}
+
+	// Many keys: the map grows several times.
+	big := make(map[int]int)
+	for i := 0; i < 1000; i++ {
+		big[i*7] = i
+	}
+	sum := 0
+	for k, v := range big {
+		sum += k - v*7
+	}
+	println(len(big), sum)
+	for i := 0; i < 1000; i += 2 {
+		delete(big, i*7)
+	}
+	println(len(big))
+	n := 0
+	first := -1
+	for k, v := range big {
+		if first < 0 {
+			first = k
+		}
+		n += v
+	}
+	println(n, first)
+
+	clear(big)
+	println(len(big))
+	big[5] = 6
+	for k, v := range big {
+		println(k, v)
+	}
+
+	built := build(20)
+	println(len(built))
+
+	// Every comparable type can be a key.
+	pts := map[Point]string{{1, 2}: "a", {3, 4}: "b"}
+	pts[Point{1, 2}] = "c"
+	for p, s := range pts {
+		println(p.X, p.Y, s)
+	}
+	arr := map[[2]string]bool{}
+	arr[[2]string{"a", "b"}] = true
+	arr[[2]string{"a", "b"}] = false
+	arr[[2]string{"b", "a"}] = true
+	println(len(arr))
+	b := map[bool]uint8{true: 1}
+	b[false] += 200
+	b[false] += 100
+	for k, v := range b {
+		println(k, v)
+	}
+	runes := map[rune]int{}
+	for _, r := range "hello, world" {
+		runes[r]++
+	}
+	for r, k := range runes {
+		if k > 1 {
+			println(string(r), k)
+		}
+	}
+	small := map[int8]string{-1: "minus", 1: "plus"}
+	small[-1] += " one"
+	for k, v := range small {
+		println(k, v)
+	}
+
+	// The two zeros of a float are one key, and what is not a number is never
+	// found again.
+	fl := map[float64]int{}
+	zero := 0.0
+	fl[zero] = 1
+	fl[-zero] += 1
+	println(len(fl))
+	nan := zero / zero
+	fl[nan] = 1
+	fl[nan] = 2
+	println(len(fl))
+
+	// Values of every kind, changed in place.
+	c := Counter{counts: map[string]int{}}
+	c.Add("x")
+	c.Add("y")
+	c.Add("x")
+	for w, k := range c.counts {
+		println(w, k)
+	}
+	println(c.total)
+	lists := map[string][]int{}
+	lists["a"] = append(lists["a"], 1)
+	lists["a"] = append(lists["a"], 2, 3)
+	lists["b"] = []int{9}
+	println(len(lists))
+	where := map[string]Point{}
+	where["home"] = Point{1, 2}
+	where["work"] = Point{X: 5}
+	for name, p := range where {
+		println(name, p.X, p.Y)
+	}
+	text := map[int]string{}
+	for i := 0; i < 3; i++ {
+		text[i%2] += "x"
+	}
+	for k, v := range text {
+		println(k, v)
+	}
+}

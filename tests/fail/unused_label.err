@@ -1,0 +1,12 @@
+error[E0211]: label `outer` is never used
+  at fail/unused_label.cb:4:1
+  |
+4 | outer:
+  | ^^^^^ no `break` or `continue` names this label
+  |
+help: remove the label
+  |
+4 | outer:
+  | ------
+
+cb: found 1 error; run `cb explain E0211` to read more about it

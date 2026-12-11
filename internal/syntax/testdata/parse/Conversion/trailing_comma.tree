@@ -1,0 +1,13 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Assign :=
+        left:
+          Ident n
+        right:
+          Call
+            function: Ident int
+            arguments:
+              Ident f

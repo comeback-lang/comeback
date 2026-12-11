@@ -1,0 +1,10 @@
+error[E0420]: this literal gives 1 value, but `Point` has 2 fields
+  at fail/struct_literal_too_few_values.cb:8:7
+  |
+8 |     p := Point{1}
+  |          ^^^^^^^^ without field names, every field needs a value
+  |
+note: the fields are, in order: `X` and `Y`
+help: name the fields that are set, as in `Point{X: ...}`; the others start at their zero value
+
+cb: found 1 error; run `cb explain E0420` to read more about it

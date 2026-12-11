@@ -1,0 +1,8 @@
+error[E0403]: the operator `-` is not defined on `bool`
+  at fail/operator_on_booleans.cb:5:12
+  |
+5 |     println(a - b)
+  |             ~ this is `bool`
+  |               ^ `-` works on numbers
+
+cb: found 1 error; run `cb explain E0403` to read more about it

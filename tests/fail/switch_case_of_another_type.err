@@ -1,0 +1,12 @@
+error[E0401]: this `case` is a string, but the `switch` compares values of type `int`
+  at fail/switch_case_of_another_type.cb:8:7
+  |
+5 |     switch n {
+  |            ~ this is `int`
+ ...
+8 |     case "two":
+  |          ^^^^^ this is a string
+  |
+note: each `case` is compared with the value of the `switch` using `==`, so they must be of one type
+
+cb: found 1 error; run `cb explain E0401` to read more about it

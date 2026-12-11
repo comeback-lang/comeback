@@ -1,0 +1,14 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Bad
+
+error[E0101]: expected a value after `-`, found `}`
+  at UnaryExpr/no_operand.cb:5:1
+  |
+4 |     x = -
+  |         ~ this `-` needs a value on its right
+5 | }
+  | ^ this cannot start an expression

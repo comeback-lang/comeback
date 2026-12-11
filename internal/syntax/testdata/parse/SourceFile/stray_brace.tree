@@ -1,6 +1,8 @@
 File package=main
-  FuncDecl main
-    Block
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
 
 error[E0101]: unexpected `}`
   at SourceFile/stray_brace.cb:4:1

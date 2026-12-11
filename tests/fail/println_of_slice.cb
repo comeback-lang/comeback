@@ -1,0 +1,6 @@
+package main
+
+func main() {
+	values := []int{1, 2, 3}
+	println(values)
+}

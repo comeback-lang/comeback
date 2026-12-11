@@ -1,0 +1,9 @@
+error[E0433]: only the last parameter of a function can be variadic
+  at fail/variadic_not_last.cb:3:10
+  |
+3 | func sum(nums ...int, scale int) int {
+  |          ^^^^^^^^^^^ `...` on a parameter that is not the last one
+  |
+note: a variadic parameter takes every argument from its position on, so nothing can come after it
+
+cb: found 1 error; run `cb explain E0433` to read more about it

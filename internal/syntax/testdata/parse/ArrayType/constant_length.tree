@@ -1,0 +1,10 @@
+File package=main
+  VarDecl
+    VarSpec
+      names:
+        Ident a
+      type: ArrayType
+        length: Binary *
+          Ident N
+          Int 2
+        element: Ident int

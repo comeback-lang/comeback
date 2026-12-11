@@ -1,8 +1,12 @@
 File package=main
-  FuncDecl extern
-    Block
-  FuncDecl main
-    Block
+  FuncDecl
+    name: Ident extern
+    signature: Signature
+    body: Block
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
       ExprStmt
         Call
-          Ident extern
+          function: Ident extern

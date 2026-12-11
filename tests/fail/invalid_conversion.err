@@ -1,0 +1,10 @@
+error[E0408]: `"42"`, which is a string, cannot be converted to `int`
+  at fail/invalid_conversion.cb:4:7
+  |
+4 |     n := int("42")
+  |          ^^^^^^^^^ no conversion from a string to `int`
+  |
+note: conversions exist between the numeric types, between a string and a slice of bytes or of runes, and between types that are built the same way
+help: turning text into a number, or a number into text, is the work of library functions, which arrive with the standard library
+
+cb: found 1 error; run `cb explain E0408` to read more about it

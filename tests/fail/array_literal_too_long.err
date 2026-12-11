@@ -1,0 +1,9 @@
+error[E0420]: this literal has an element at index 2, but `[2]int` has 2 elements
+  at fail/array_literal_too_long.cb:4:20
+  |
+4 |     a := [2]int{1, 2, 3}
+  |                       ^ past the end of the array
+  |
+help: make the array longer, or write `[...]int{...}` and let the literal count
+
+cb: found 1 error; run `cb explain E0420` to read more about it

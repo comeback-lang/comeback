@@ -1,0 +1,67 @@
+// compat: go
+package main
+
+func total(a [4]int) int {
+	a[0] = 100
+	t := 0
+	for _, v := range a {
+		t += v
+	}
+	return t
+}
+
+func identity() [2][2]int {
+	return [2][2]int{{1, 0}, {0, 1}}
+}
+
+func main() {
+	var a [4]int
+	for i := range a {
+		a[i] = i * i
+	}
+	b := a
+	b[3] = -1
+	println(a[3], b[3], len(a), a == b, a != b)
+	println(total(a), a[0])
+	c := [...]string{"x", "y", "z"}
+	println(len(c), c[0]+c[1]+c[2])
+	d := [5]int{1: 10, 3: 30}
+	println(d[0], d[1], d[2], d[3], d[4])
+	var grid [3][4]int
+	for i := 0; i < 3; i++ {
+		for j := 0; j < 4; j++ {
+			grid[i][j] = i*10 + j
+		}
+	}
+	row := grid[1]
+	row[0] = 99
+	println(grid[1][0], grid[2][3], row[0], len(grid), len(grid[0]))
+	for i, v := range c {
+		println(i, v)
+	}
+	// A loop with a value variable works on a copy of the array.
+	e := [3]int{1, 2, 3}
+	for i, v := range e {
+		e[2] = 10
+		println(i, v)
+	}
+	println(e[2])
+	const n = 3
+	var f [n * 2]byte
+	f[n] = 'x'
+	println(len(f), f[3], f[0])
+	var bools [2]bool
+	println(bools[0], bools == [2]bool{false, false})
+	k := 2
+	e[k] = 5
+	e[k-1]++
+	println(e[k], e[1])
+	m := identity()
+	m[0][1] = 7
+	println(m[0][0], m[0][1], m[1][1], m == identity())
+	var none [0]int
+	println(len(none), none == [0]int{})
+	words := [2][]string{{"a"}, {"b", "c"}}
+	words[1] = append(words[1], "d")
+	println(len(words[0]), len(words[1]), words[1][2])
+}

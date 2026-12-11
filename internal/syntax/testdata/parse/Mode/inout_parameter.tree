@@ -1,0 +1,10 @@
+File package=main
+
+error[E0199]: `inout` parameters are not supported yet
+  at Mode/inout_parameter.cb:3:16
+  |
+3 | func add(total inout int, n int) {
+  |                ^^^^^ not supported by this version of cb
+  |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: a method can already take its receiver this way: `func (x inout T) name()`

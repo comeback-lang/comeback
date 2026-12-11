@@ -1,0 +1,11 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Labeled
+        label: Ident outer
+        statement: For
+          body: Block
+            Break
+              label: Ident outer

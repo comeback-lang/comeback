@@ -1,0 +1,10 @@
+error[E0413]: this `return` gives no value, but `double` returns 1 value
+  at fail/return_without_value.cb:5:3
+  |
+3 | func double(n int) int {
+  |                    ~~~ `double` promises this
+4 |     if n == 0 {
+5 |         return
+  |         ^^^^^^ a value is missing
+
+cb: found 1 error; run `cb explain E0413` to read more about it

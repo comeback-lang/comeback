@@ -1,0 +1,9 @@
+error[E0422]: `copy` cannot copy from `b`, which is of type `[]string`
+  at fail/copy_between_element_types.cb:6:10
+  |
+6 |     copy(a, b)
+  |             ^ the destination holds `int` elements
+  |
+note: `copy(dst, src)` needs two slices with the same element type; a string may be copied into a slice of bytes
+
+cb: found 1 error; run `cb explain E0422` to read more about it

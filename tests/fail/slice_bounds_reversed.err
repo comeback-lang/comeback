@@ -1,0 +1,7 @@
+error[E0419]: the bounds of this slice expression are the wrong way round: 2 is above 1
+  at fail/slice_bounds_reversed.cb:5:16
+  |
+5 |     println(len(s[2:1]))
+  |                   ^^^ `x[low:high]` needs `low` to be at most `high`
+
+cb: found 1 error; run `cb explain E0419` to read more about it

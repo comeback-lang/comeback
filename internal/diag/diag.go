@@ -190,7 +190,7 @@ func fixMarks(file source.File, fix Fix) []mark {
 
 	// A fix that wraps the text it replaces, as `println(` and `)` around a value, adds
 	// on both sides of it: mark the two additions and leave what stays unmarked.
-	if at := strings.Index(replacement, old); old != "" && at > 0 && at+len(old) < len(replacement) {
+	if at := strings.LastIndex(replacement, old); old != "" && at > 0 && at+len(old) < len(replacement) {
 		fixed := source.New(file.Path, file.Text[:start]+replacement+file.Text[end:])
 		marks := spanMarks(fixed, start, start+at, true)
 		marks = append(marks, spanMarks(fixed, start+at+len(old), start+len(replacement), true)...)

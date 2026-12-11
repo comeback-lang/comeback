@@ -1,0 +1,12 @@
+error[E0208]: `greet` does not return a value
+  at fail/no_value_assigned.cb:8:7
+  |
+3 | func greet() {
+  |      ~~~~~ `greet` is declared here without a result
+ ...
+8 |     x := greet()
+  |          ^^^^^^^ this call produces no value, but a value is needed here
+  |
+help: call `greet` in a statement of its own
+
+cb: found 1 error; run `cb explain E0208` to read more about it

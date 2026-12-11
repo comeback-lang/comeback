@@ -1,0 +1,12 @@
+error[E0416]: the value 1 appears in two cases of this `switch`
+  at fail/duplicate_case.cb:7:10
+  |
+5 |     case 1:
+  |          ~ the first case with this value
+6 |         return "one"
+7 |     case 2, 1:
+  |             ^ this case can never be chosen
+  |
+note: the cases are tried in order, and the first that matches is taken
+
+cb: found 1 error; run `cb explain E0416` to read more about it

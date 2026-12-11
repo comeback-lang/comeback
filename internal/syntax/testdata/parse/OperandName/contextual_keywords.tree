@@ -1,0 +1,39 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Assign :=
+        left:
+          Ident inout
+        right:
+          Int 1
+      Assign :=
+        left:
+          Ident sink
+        right:
+          Int 2
+      Assign :=
+        left:
+          Ident view
+        right:
+          Int 3
+      Assign :=
+        left:
+          Ident from
+        right:
+          Int 4
+      Assign :=
+        left:
+          Ident shared
+        right:
+          Int 5
+      ExprStmt
+        Call
+          function: Ident println
+          arguments:
+            Ident inout
+            Ident sink
+            Ident view
+            Ident from
+            Ident shared

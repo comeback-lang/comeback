@@ -1,0 +1,11 @@
+File package=main
+  VarDecl grouped
+    VarSpec
+      names:
+        Ident count
+      type: Ident int
+    VarSpec
+      names:
+        Ident name
+      values:
+        String "cb"

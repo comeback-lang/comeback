@@ -1,0 +1,10 @@
+error[E0199]: reading a map entry is not supported yet
+  at fail/map_entry_read.cb:5:10
+  |
+5 |     println(ages["Ada"])
+  |             ^^^^^^^^^^^ this yields `int?`, a value that may be absent
+  |
+note: in comeback `m[k]` yields an optional, because the key may be missing; optional types arrive with a later version of cb
+note: what works today: `m[k] = v`, updates in place such as `m[k] += v` and `m[k]++`, `delete`, `len`, `clear` and `range`
+
+cb: found 1 error; run `cb explain E0199` to read more about it

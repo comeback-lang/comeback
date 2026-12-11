@@ -116,25 +116,131 @@ raw_string_lit         = "`" { unicode_char | newline } "`" .
 interpreted_string_lit = `"` { unicode_value | byte_value } `"` .
 
 // ---- Source files
+//
+// Besides the keywords above, comeback has contextual keywords: inout, sink, view, from,
+// shared, or, extern and blocking. The lexer returns them as identifiers, and they are
+// keywords only where a production below names them.
 
 SourceFile    = PackageClause ";" { TopLevelDecl ";" } .
 PackageClause = "package" identifier .
-TopLevelDecl  = FunctionDecl .
+TopLevelDecl  = Declaration | FunctionDecl | MethodDecl .
 
-// ---- Functions
+// ---- Declarations
+//
+// In a group, the semicolon before the closing ")" may be left out.
+
+Declaration = ConstDecl | TypeDecl | VarDecl .
+
+ConstDecl = "const" ( ConstSpec | "(" { ConstSpec ";" } ")" ) .
+ConstSpec = IdentifierList [ [ Type ] "=" ExpressionList ] .
+
+TypeDecl = "type" ( TypeSpec | "(" { TypeSpec ";" } ")" ) .
+TypeSpec = identifier [ "=" ] Type .
+
+VarDecl = "var" ( VarSpec | "(" { VarSpec ";" } ")" ) .
+VarSpec = IdentifierList ( Type [ "=" ExpressionList ] | "=" ExpressionList ) .
+
+IdentifierList = identifier { "," identifier } .
+ExpressionList = Expression { "," Expression } .
+
+// ---- Functions and methods
+//
+// Either every parameter of a list has a name or none has.
 
 FunctionDecl = "func" identifier Signature Block .
-Signature    = "(" ")" .
+MethodDecl   = "func" Receiver identifier Signature Block .
+Receiver     = "(" [ identifier [ Mode ] ] Type ")" .
+Mode         = "inout" | "sink" .
+
+Signature     = Parameters [ Result ] .
+Result        = Parameters | Type .
+Parameters    = "(" [ ParameterList [ "," ] ] ")" .
+ParameterList = ParameterDecl { "," ParameterDecl } .
+ParameterDecl = [ IdentifierList ] [ "..." ] Type .
+
+// ---- Types
+
+Type     = TypeName | TypeLit | "(" Type ")" .
+TypeName = identifier .
+TypeLit  = ArrayType | SliceType | MapType | StructType .
+
+ArrayType = "[" ( Expression | "..." ) "]" Type .
+SliceType = "[" "]" Type .
+MapType   = "map" "[" Type "]" Type .
+
+StructType    = "struct" "{" { FieldDecl ";" } "}" .
+FieldDecl     = IdentifierList Type | EmbeddedField .
+EmbeddedField = TypeName .
 
 // ---- Statements
+//
+// The semicolon before a closing "}" may be left out. In the header of an "if", "for"
+// or "switch" statement, a "{" after an identifier opens the statement's block: a
+// composite literal that starts with a type name must be put in parentheses there.
 
-Block          = "{" { Statement ";" } "}" .
-Statement      = ExpressionStmt | Block .
+Block         = "{" StatementList "}" .
+StatementList = { Statement ";" } .
+
+Statement = Declaration | LabeledStmt | SimpleStmt | ReturnStmt | BreakStmt |
+            ContinueStmt | FallthroughStmt | Block | IfStmt | SwitchStmt | ForStmt .
+
+SimpleStmt     = ExpressionStmt | IncDecStmt | Assignment | ShortVarDecl .
 ExpressionStmt = Expression .
+IncDecStmt     = Expression ( "++" | "--" ) .
+Assignment     = ExpressionList assign_op ExpressionList .
+ShortVarDecl   = IdentifierList ":=" ExpressionList .
+
+LabeledStmt     = identifier ":" [ Statement ] .
+ReturnStmt      = "return" [ ExpressionList ] .
+BreakStmt       = "break" [ identifier ] .
+ContinueStmt    = "continue" [ identifier ] .
+FallthroughStmt = "fallthrough" .
+
+IfStmt = "if" [ SimpleStmt ";" ] Expression Block [ "else" ( IfStmt | Block ) ] .
+
+SwitchStmt = "switch" [ SimpleStmt ";" ] [ Expression ] "{" { CaseClause } "}" .
+CaseClause = SwitchCase ":" StatementList .
+SwitchCase = "case" ExpressionList | "default" .
+
+ForStmt     = "for" [ Condition | ForClause | RangeClause ] Block .
+Condition   = Expression .
+ForClause   = [ SimpleStmt ] ";" [ Condition ] ";" [ SimpleStmt ] .
+RangeClause = [ ExpressionList "=" | IdentifierList ":=" ] "range" Expression .
 
 // ---- Expressions
+//
+// Binary operators have five levels of precedence. From the one that binds tightest:
+// mul_op, add_op, rel_op, "&&", "||". Operators of one level associate to the left.
+// A type may stand as an argument, as in make([]int, 3).
 
-Expression  = PrimaryExpr .
-PrimaryExpr = Operand { Arguments } .
-Operand     = identifier | string_lit .
-Arguments   = "(" [ Expression { "," Expression } [ "," ] ] ")" .
+Expression = UnaryExpr | Expression binary_op Expression .
+UnaryExpr  = PrimaryExpr | unary_op UnaryExpr .
+
+binary_op = "||" | "&&" | rel_op | add_op | mul_op .
+rel_op    = "==" | "!=" | "<" | "<=" | ">" | ">=" .
+add_op    = "+" | "-" | "|" | "^" .
+mul_op    = "*" | "/" | "%" | "<<" | ">>" | "&" | "&^" .
+unary_op  = "+" | "-" | "!" | "^" .
+assign_op = "=" | "+=" | "-=" | "|=" | "^=" | "*=" | "/=" | "%=" | "<<=" | ">>=" | "&=" | "&^=" .
+
+PrimaryExpr = Operand | Conversion | PrimaryExpr Selector | PrimaryExpr Index |
+              PrimaryExpr Slice | PrimaryExpr Arguments .
+
+Selector   = "." identifier .
+Index      = "[" Expression "]" .
+Slice      = "[" [ Expression ] ":" [ Expression ] "]" .
+Arguments  = "(" [ ExpressionList [ "..." ] [ "," ] ] ")" .
+Conversion = Type "(" Expression [ "," ] ")" .
+
+Operand     = Literal | OperandName | "(" Expression ")" .
+Literal     = BasicLit | CompositeLit .
+BasicLit    = int_lit | float_lit | rune_lit | string_lit .
+OperandName = identifier .
+
+CompositeLit = LiteralType LiteralValue .
+LiteralType  = TypeName | ArrayType | SliceType | MapType | StructType .
+LiteralValue = "{" [ ElementList [ "," ] ] "}" .
+ElementList  = KeyedElement { "," KeyedElement } .
+KeyedElement = [ Key ":" ] Element .
+Key          = Expression | LiteralValue .
+Element      = Expression | LiteralValue .

@@ -1,11 +1,14 @@
 File package=main
-  FuncDecl main
-    Block
-
-error[E0199]: function parameters are not supported yet
-  at Signature/parameters.cb:3:11
-  |
-3 | func greet(name string) {
-  |           ^^^^^^^^^^^^^ not supported by this version of cb
-  |
-note: this is part of the comeback language, but this version of cb does not compile it yet
+  FuncDecl
+    name: Ident greet
+    signature: Signature
+      parameters:
+        Param
+          names:
+            Ident name
+          type: Ident string
+    body: Block
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block

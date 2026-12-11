@@ -1,0 +1,8 @@
+package main
+
+func main() {
+	ready := true
+	for i := range ready {
+		println(i)
+	}
+}

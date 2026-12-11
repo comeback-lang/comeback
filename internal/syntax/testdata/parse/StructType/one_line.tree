@@ -1,0 +1,13 @@
+File package=main
+  TypeDecl
+    TypeSpec
+      name: Ident Point
+      type: StructType
+        Field
+          names:
+            Ident x
+          type: Ident int
+        Field
+          names:
+            Ident y
+          type: Ident int

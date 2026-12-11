@@ -1,0 +1,36 @@
+error[E0410]: `Push` changes its receiver, but the receiver `s` is read only
+  at fail/inout_method_on_read_only.cb:12:2
+   |
+ 7 | func (s inout Stack) Push(v int) {
+   |               ~~~~~ `Push` takes its receiver by `inout`
+  ...
+11 | func (s Stack) PushTwice(v int) {
+   |       ~ `s` is declared in the default mode, which borrows it for reading
+12 |     s.Push(v)
+   |     ^ this would change what the caller lent
+   |
+note: a receiver of a type that holds a slice or a map is lent by the caller; only the mode `inout` lets the function change it
+help: declare the receiver `inout`
+   |
+11 | func (s inout Stack) PushTwice(v int) {
+   |         +++++
+
+error[E0410]: `Push` changes its receiver, but the receiver `s` is read only
+  at fail/inout_method_on_read_only.cb:13:2
+   |
+ 7 | func (s inout Stack) Push(v int) {
+   |               ~~~~~ `Push` takes its receiver by `inout`
+  ...
+11 | func (s Stack) PushTwice(v int) {
+   |       ~ `s` is declared in the default mode, which borrows it for reading
+12 |     s.Push(v)
+13 |     s.Push(v)
+   |     ^ this would change what the caller lent
+   |
+note: a receiver of a type that holds a slice or a map is lent by the caller; only the mode `inout` lets the function change it
+help: declare the receiver `inout`
+   |
+11 | func (s inout Stack) PushTwice(v int) {
+   |         +++++
+
+cb: found 2 errors; run `cb explain E0410` to read more about the first

@@ -1,0 +1,15 @@
+package main
+
+func total(nums []int) int {
+	t := 0
+	for _, n := range nums {
+		t += n
+	}
+	return t
+}
+
+func main() {
+	nums := make([]int, 3, 10)
+	hi := 4
+	println(total(nums[1:hi]))
+}

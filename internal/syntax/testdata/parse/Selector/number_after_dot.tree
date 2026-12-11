@@ -1,0 +1,12 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Bad
+
+error[E0101]: expected a name after `.`, found a number
+  at Selector/number_after_dot.cb:4:11
+  |
+4 |     println(p.1)
+  |              ^^ a field or method is selected by its name

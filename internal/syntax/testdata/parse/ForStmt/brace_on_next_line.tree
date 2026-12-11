@@ -1,0 +1,23 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      For
+        condition: Binary <
+          Ident i
+          Ident n
+        body: Block
+
+error[E0101]: the `{` of a `for` statement must be on the same line as its header
+  at ForStmt/brace_on_next_line.cb:5:2
+  |
+4 |     for i < n
+  |              ~ a line break here ends the statement
+5 |     {
+  |     ^ this `{` starts a new line
+  |
+help: move the `{` up
+  |
+4 |     for i < n {
+  |              +

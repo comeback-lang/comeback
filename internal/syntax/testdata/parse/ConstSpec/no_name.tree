@@ -1,0 +1,7 @@
+File package=main
+
+error[E0101]: expected a constant name, found `=`
+  at ConstSpec/no_name.cb:3:7
+  |
+3 | const = 1
+  |       ^ the name of the constant goes here

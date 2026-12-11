@@ -1,0 +1,14 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Bad
+
+error[E0101]: expected `{`, found identifier `i`
+  at ForStmt/no_braces.cb:4:12
+  |
+4 |     for i < n i++
+  |               ^ the body of the loop must start here
+  |
+help: the statements a loop repeats always stand between braces: `for i < n { ... }`

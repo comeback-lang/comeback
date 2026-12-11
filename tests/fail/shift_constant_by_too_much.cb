@@ -1,0 +1,8 @@
+package main
+
+const k = -7
+
+func main() {
+	n := 1
+	println(n<<100000, k>>100000, n<<18446744073709551616)
+}

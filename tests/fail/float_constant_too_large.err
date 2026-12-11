@@ -1,0 +1,9 @@
+error[E0404]: the value of this constant expression is too large
+  at fail/float_constant_too_large.cb:3:14
+  |
+3 | const huge = 1e308 * 10
+  |              ^^^^^^^^^^ larger than a `float64` can hold
+  |
+note: floating point constants are held as `float64` values in this compiler, and the largest is about 1.8e308
+
+cb: found 1 error; run `cb explain E0404` to read more about it

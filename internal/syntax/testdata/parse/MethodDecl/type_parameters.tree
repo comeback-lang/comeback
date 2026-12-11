@@ -1,0 +1,10 @@
+File package=main
+
+error[E0199]: type parameters are not supported yet
+  at MethodDecl/type_parameters.cb:3:21
+  |
+3 | func (c Counter) Map[T any](x T) {
+  |                     ^^^^^^^ not supported by this version of cb
+  |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the method for the concrete types it is used with

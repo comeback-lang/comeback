@@ -1,0 +1,7 @@
+package main
+
+const huge = 1e308 * 10
+
+func main() {
+	println(huge / 10)
+}

@@ -1,0 +1,13 @@
+package main
+
+func fill(values []int, v int) {
+	for i := range values {
+		values[i] = v
+	}
+}
+
+func main() {
+	values := make([]int, 3)
+	fill(values, 7)
+	println(values[0])
+}

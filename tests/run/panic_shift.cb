@@ -1,0 +1,9 @@
+package main
+
+func main() {
+	one := 1
+	by := 3
+	println(one << by)
+	by = -3
+	println(one << by)
+}

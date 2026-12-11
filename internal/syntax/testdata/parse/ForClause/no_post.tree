@@ -1,0 +1,15 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      For
+        init: Assign :=
+          left:
+            Ident i
+          right:
+            Int 0
+        condition: Binary <
+          Ident i
+          Int 10
+        body: Block

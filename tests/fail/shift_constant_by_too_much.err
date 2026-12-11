@@ -1,0 +1,15 @@
+error[E0424]: the shift count 100000 is too large
+  at fail/shift_constant_by_too_much.cb:7:24
+  |
+7 |     println(n<<100000, k>>100000, n<<18446744073709551616)
+  |                           ^^^^^^ no integer constant has this many bits
+  |
+note: a constant is shifted when the program is compiled, where a count this large is taken for a mistake, as in Go; a variable may be shifted by any count, and then every bit is shifted out
+
+error[E0424]: the shift count 18446744073709551616 is too large
+  at fail/shift_constant_by_too_much.cb:7:35
+  |
+7 |     println(n<<100000, k>>100000, n<<18446744073709551616)
+  |                                      ^^^^^^^^^^^^^^^^^^^^ a shift count is at most 18446744073709551615
+
+cb: found 2 errors; run `cb explain E0424` to read more about the first

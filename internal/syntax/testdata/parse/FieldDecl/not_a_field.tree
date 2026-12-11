@@ -1,0 +1,7 @@
+File package=main
+
+error[E0101]: expected a field, found number `3`
+  at FieldDecl/not_a_field.cb:4:2
+  |
+4 |     3 int
+  |     ^ a field is a name followed by its type, as in `count int`

@@ -1,4 +1,4 @@
-// Package tests runs the golden and must-fail suites through a built cb binary.
+// Package tests runs the golden, must-fail and MIR suites through a built cb binary.
 //
 // Use `just golden`. It builds cb and sets the two variables this test needs:
 // CB_GOLDEN=1 to turn the suite on, and CB_BIN with the absolute path of the binary.
@@ -7,6 +7,7 @@ package tests
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -16,7 +17,9 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/comeback-lang/comeback/internal/diag"
 	"github.com/comeback-lang/comeback/tests/golden"
@@ -44,7 +47,11 @@ func TestGolden(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	fmt.Printf("golden: %d run cases, %d fail cases\n", len(runCases), len(failCases))
+	mirCases, err := golden.Discover("mir")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fmt.Printf("golden: %d run cases, %d fail cases, %d MIR cases\n", len(runCases), len(failCases), len(mirCases))
 
 	run := runner(bin)
 	for _, c := range runCases {
@@ -62,14 +69,41 @@ func TestGolden(t *testing.T) {
 			}
 		})
 	}
+	for _, c := range mirCases {
+		t.Run("mir/"+c.Name, func(t *testing.T) {
+			for _, problem := range golden.CheckMIR(c, run, t.TempDir(), *update) {
+				t.Error(problem)
+			}
+		})
+	}
 }
+
+// caseLimit is how long one run of cb, and of the program it builds, may take. A
+// defect in the compiler can make a test program loop for ever; the case then fails,
+// and the rest of the suite goes on.
+const caseLimit = 2 * time.Minute
 
 func runner(bin string) golden.Runner {
 	return func(args []string) (golden.Result, error) {
 		var stdout, stderr bytes.Buffer
-		cmd := exec.Command(bin, args...)
+		ctx, cancel := context.WithTimeout(context.Background(), caseLimit)
+		defer cancel()
+		cmd := exec.CommandContext(ctx, bin, args...)
+		// cb and the program it runs are one process group, so that both can be
+		// stopped together.
+		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+		cmd.Cancel = func() error {
+			return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		}
+		cmd.WaitDelay = 10 * time.Second
+		// A program built with AddressSanitizer would report at its end every
+		// buffer it let go of, and this version of cb frees nothing on purpose.
+		cmd.Env = append(os.Environ(), "ASAN_OPTIONS=detect_leaks=0")
 		cmd.Stdout, cmd.Stderr = &stdout, &stderr
 		err := cmd.Run()
+		if ctx.Err() != nil {
+			return golden.Result{}, fmt.Errorf("`cb %s` did not end within %s and was stopped", strings.Join(args, " "), caseLimit)
+		}
 		res := golden.Result{Stdout: stdout.String(), Stderr: stderr.String()}
 		var exit *exec.ExitError
 		if errors.As(err, &exit) {
@@ -83,7 +117,7 @@ func runner(bin string) golden.Runner {
 var errorHeader = regexp.MustCompile(`(?m)^error\[(E\d{4})\]: `)
 
 // TestEveryCodeHasAFailCase requires a must-fail case for every diagnostic code that a
-// source file can cause. The codes from E0300 on are about the machine, not the program
+// source file can cause. The codes E0300 to E0399 are about the machine, not the program
 // (a missing clang, a file that cannot be read); they are tested with the build driver.
 func TestEveryCodeHasAFailCase(t *testing.T) {
 	paths, err := filepath.Glob("fail/*.err")
@@ -111,7 +145,7 @@ func TestEveryCodeHasAFailCase(t *testing.T) {
 		}
 	}
 	for _, entry := range diag.Catalog() {
-		if entry.Code < "E0300" && !seen[entry.Code] {
+		if (entry.Code < "E0300" || entry.Code >= "E0400") && !seen[entry.Code] {
 			t.Errorf("no case under tests/fail produces %s (%s)", entry.Code, entry.Title)
 		}
 	}
@@ -120,7 +154,7 @@ func TestEveryCodeHasAFailCase(t *testing.T) {
 // TestExpectationsArePaired finds programs without an expectation and expectations
 // without a program, either of which would mean a case that silently tests nothing.
 func TestExpectationsArePaired(t *testing.T) {
-	for _, pair := range [][2]string{{"run", ".out"}, {"fail", ".err"}} {
+	for _, pair := range [][2]string{{"run", ".out"}, {"fail", ".err"}, {"mir", ".mir"}} {
 		dir, ext := pair[0], pair[1]
 		programs, err := filepath.Glob(dir + "/*.cb")
 		if err != nil {
@@ -131,7 +165,7 @@ func TestExpectationsArePaired(t *testing.T) {
 				t.Errorf("%s has no %s file; run `just golden-update` and review the result", path, ext)
 			}
 		}
-		for _, other := range []string{".out", ".err", ".exit"} {
+		for _, other := range []string{".out", ".err", ".exit", ".stderr", ".mir"} {
 			files, err := filepath.Glob(dir + "/*" + other)
 			if err != nil {
 				t.Fatal(err)
@@ -253,5 +287,212 @@ func TestFixes(t *testing.T) {
 	fmt.Printf("fixes: %d applied, %d of them had to make the program compile\n", applied, compiled)
 	if applied == 0 {
 		t.Errorf("no must-fail case offers a fix; the test checks nothing")
+	}
+}
+
+// compatMark is the first line of a run case that is also a Go program.
+const compatMark = "// compat: go\n"
+
+// TestCompat uses Go as the oracle. A run case whose first line is `// compat: go` is
+// also a valid Go program that means the same in Go, so Go must print exactly what
+// the case expects of cb. It holds the expectation files, and so cb, to Go's integer
+// arithmetic, conversions, strings and control flow. Go's println writes to standard
+// error; a case that prints floating point numbers, loops over a map with more than
+// one entry or panics cannot be marked, because there the two languages differ on
+// purpose.
+//
+// Use `just compat`. Without CB_COMPAT the test is skipped.
+func TestCompat(t *testing.T) {
+	if os.Getenv("CB_COMPAT") == "" {
+		t.Skip("the comparison with Go is off; run `just compat`")
+	}
+	cases, err := golden.Discover("run")
+	if err != nil {
+		t.Fatal(err)
+	}
+	compared := 0
+	for _, c := range cases {
+		text, err := os.ReadFile(c.Source)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.HasPrefix(string(text), compatMark) {
+			continue
+		}
+		compared++
+		t.Run(c.Name, func(t *testing.T) {
+			want, err := os.ReadFile(strings.TrimSuffix(c.Source, ".cb") + ".out")
+			if err != nil {
+				t.Fatal(err)
+			}
+			dir := t.TempDir()
+			if err := os.WriteFile(filepath.Join(dir, "main.go"), text, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			var stdout, stderr bytes.Buffer
+			cmd := exec.Command("go", "run", "main.go")
+			cmd.Dir = dir
+			cmd.Env = append(os.Environ(), "GOFLAGS=", "GO111MODULE=off")
+			cmd.Stdout, cmd.Stderr = &stdout, &stderr
+			if err := cmd.Run(); err != nil {
+				t.Fatalf("go run: %v\n%s", err, stderr.String())
+			}
+			if stderr.String() != string(want) {
+				t.Errorf("Go prints something else than the case expects of cb:\n  go: %q\nwant: %q", stderr.String(), want)
+			}
+			if stdout.Len() != 0 {
+				t.Errorf("Go wrote to standard output: %q", stdout.String())
+			}
+		})
+	}
+	fmt.Printf("compat: %d run cases compared with Go\n", compared)
+	if compared == 0 {
+		t.Errorf("no run case is marked as a Go program; the test checks nothing")
+	}
+}
+
+// TestSanitize runs every run case built with AddressSanitizer, which stops a program
+// at the first read or write outside what it owns. The support routines are written
+// by hand in LLVM IR, where nothing else would notice such a mistake.
+//
+// Use `just sanitize`. Without CB_SANITIZE the test is skipped.
+func TestSanitize(t *testing.T) {
+	if os.Getenv("CB_SANITIZE") == "" {
+		t.Skip("the sanitizer suite is off; run `just sanitize`")
+	}
+	bin := os.Getenv("CB_BIN")
+	if bin == "" {
+		t.Fatal("CB_SANITIZE is set but CB_BIN is not")
+	}
+	cases, err := golden.Discover("run")
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := runner(bin)
+	for _, c := range cases {
+		t.Run(c.Name, func(t *testing.T) {
+			for _, problem := range golden.CheckRunWith(c, run, []string{"--sanitize=address"}) {
+				t.Error(problem)
+			}
+		})
+	}
+	fmt.Printf("sanitize: %d run cases\n", len(cases))
+}
+
+// TestReadme runs what the README shows. Its first program must print exactly what the
+// README says it prints, and the program with the mistake must get exactly the message
+// the README quotes.
+func TestReadme(t *testing.T) {
+	if os.Getenv("CB_GOLDEN") == "" {
+		t.Skip("golden suite is off; run `just golden`")
+	}
+	run := runner(os.Getenv("CB_BIN"))
+	data, err := os.ReadFile("../README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// block returns the text of the first fenced block after a marker, and the text
+	// that follows the block.
+	block := func(text string, fence string) (string, string) {
+		_, after, ok := strings.Cut(text, "\n"+fence+"\n")
+		if !ok {
+			t.Fatalf("the README has no block that opens with %q", fence)
+		}
+		body, rest, ok := strings.Cut(after, "\n```\n")
+		if !ok {
+			t.Fatalf("a block of the README does not close")
+		}
+		return body + "\n", rest
+	}
+	program, rest := block(string(data), "```go")
+	session, rest := block(rest, "```")
+	command, want, _ := strings.Cut(session, "\n")
+	if command != "$ cb run count.cb" {
+		t.Fatalf("the block after the program starts with %q", command)
+	}
+	dir := t.TempDir()
+	path := filepath.Join(dir, "count.cb")
+	if err := os.WriteFile(path, []byte(program), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	res, err := run([]string{"run", path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Exit != 0 || res.Stderr != "" || res.Stdout != want {
+		t.Errorf("the program of the README: exit code %d\nstdout:\n%s\nstderr:\n%s\nthe README says:\n%s", res.Exit, res.Stdout, res.Stderr, want)
+	}
+
+	// The diagnostic the README quotes, for Hello World with `println` misspelled.
+	message, _ := block(rest, "```")
+	hello := filepath.Join(dir, "hello.cb")
+	if err := os.WriteFile(hello, []byte("package main\n\nfunc main() {\n\tprinln(\"Hello, World!\")\n}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	res, err = run([]string{"build", "-o", filepath.Join(dir, "hello"), hello})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := strings.ReplaceAll(res.Stderr, hello, "hello.cb")
+	if res.Exit != 1 || got != message {
+		t.Errorf("the diagnostic of the README: exit code %d\ngot:\n%s\nthe README says:\n%s", res.Exit, got, message)
+	}
+}
+
+// twoNames is a program that keeps two names for one map, which the rules of
+// ownership will reject once cb checks them. Until then it must behave as it would in
+// Go, where the two names are one map. It is here, and not among the run cases,
+// because every run case is a program that stays valid.
+const twoNames = `package main
+
+type index struct {
+	words map[string]int
+}
+
+func main() {
+	a := make(map[int]int)
+	b := a
+	for i := 0; i < 20; i++ {
+		a[i] = i
+	}
+	for i := 100; i < 120; i++ {
+		b[i] = i
+	}
+	delete(b, 0)
+	a[500] = 1
+	println(len(a), len(b))
+
+	x := index{words: map[string]int{"one": 1}}
+	y := x
+	y.words["two"] = 2
+	delete(x.words, "one")
+	for k, v := range x.words {
+		println(k, v)
+	}
+	println(len(x.words), len(y.words))
+}
+`
+
+// TestTwoNamesForAMap: a copy of a map value is another name for the same map. With
+// a map kept as a header inside its variable, the two copies shared the entries and
+// each counted them on its own, until one of them searched a full table for ever.
+func TestTwoNamesForAMap(t *testing.T) {
+	if os.Getenv("CB_GOLDEN") == "" {
+		t.Skip("golden suite is off; run `just golden`")
+	}
+	run := runner(os.Getenv("CB_BIN"))
+	path := filepath.Join(t.TempDir(), "two_names.cb")
+	if err := os.WriteFile(path, []byte(twoNames), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	want := "40 40\ntwo 2\n1 1\n"
+	for _, flags := range [][]string{{"run"}, {"run", "-O"}} {
+		res, err := run(append(flags, path))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.Stdout != want || res.Exit != 0 {
+			t.Errorf("cb %s: status %d\n stdout: %q\n   want: %q\n stderr: %s", strings.Join(flags, " "), res.Exit, res.Stdout, want, res.Stderr)
+		}
 	}
 }

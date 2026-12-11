@@ -1,0 +1,15 @@
+error[E0219]: `User` has no field `Agee`
+  at fail/struct_literal_unknown_field.cb:9:25
+  |
+3 | type User struct {
+  |      ~~~~ `User` is declared here
+ ...
+9 |     u := User{Name: "Ada", Agee: 36}
+  |                            ^^^^ nothing in `User` has this name
+  |
+help: a field with a similar name exists
+  |
+9 |     u := User{Name: "Ada", Agee: 36}
+  |                               -
+
+cb: found 1 error; run `cb explain E0219` to read more about it

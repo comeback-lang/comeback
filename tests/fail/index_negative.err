@@ -1,0 +1,7 @@
+error[E0418]: an index cannot be negative, and this is -1
+  at fail/index_negative.cb:5:17
+  |
+5 |     println(values[-1])
+  |                    ^^ elements are counted from 0
+
+cb: found 1 error; run `cb explain E0418` to read more about it

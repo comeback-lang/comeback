@@ -1,0 +1,15 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Bad
+
+error[E0199]: `goto` statements are not supported yet
+  at Statement/goto.cb:4:2
+  |
+4 |     goto done
+  |     ^^^^ not supported by this version of cb
+  |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: to leave or repeat an outer loop, label it and use `break` or `continue` with the label

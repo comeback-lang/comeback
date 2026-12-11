@@ -1,0 +1,7 @@
+error[E0424]: only integers can be shifted, and `f` is of type `float64`
+  at fail/shift_of_float.cb:5:10
+  |
+5 |     println(f << 2)
+  |             ^ `<<` moves the bits of this value
+
+cb: found 1 error; run `cb explain E0424` to read more about it

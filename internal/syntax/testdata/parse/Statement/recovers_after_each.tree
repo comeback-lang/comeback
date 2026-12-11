@@ -1,0 +1,31 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Bad
+      Assign :=
+        left:
+          Ident y
+        right:
+          Int 2
+      Bad
+      ExprStmt
+        Call
+          function: Ident println
+          arguments:
+            Ident y
+
+error[E0101]: expected a value after `:=`, found `)`
+  at Statement/recovers_after_each.cb:4:7
+  |
+4 |     x := )
+  |       ~~ this `:=` needs a value on its right
+  |          ^ this cannot start an expression
+
+error[E0101]: expected a value after `:=`, found `]`
+  at Statement/recovers_after_each.cb:6:7
+  |
+6 |     z := ]
+  |       ~~ this `:=` needs a value on its right
+  |          ^ this cannot start an expression

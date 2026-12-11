@@ -1,0 +1,13 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Bad
+
+error[E0101]: expected `]`, found `)`
+  at Index/unclosed.cb:4:13
+  |
+4 |     println(a[1)
+  |              ~ the index opens here
+  |                ^ the index is still open here

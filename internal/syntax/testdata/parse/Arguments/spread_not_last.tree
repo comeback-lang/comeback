@@ -1,0 +1,13 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Bad
+
+error[E0101]: expected `)`, found number `1`
+  at Arguments/spread_not_last.cb:4:21
+  |
+4 |     println(sum(xs..., 1))
+  |                   ~~~ `...` spreads the last argument
+  |                        ^ nothing can follow the argument that is spread

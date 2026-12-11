@@ -1,0 +1,15 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Bad
+
+error[E0199]: loops over a borrow (`range &x`) are not supported yet
+  at RangeClause/borrow.cb:4:14
+  |
+4 |     for i, v := range &items {
+  |                 ^^^^^^^ not supported by this version of cb
+  |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: range over the value itself: `for i, v := range x { ... }` gives a copy of each element

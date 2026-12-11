@@ -1,0 +1,9 @@
+error[E0205]: the result of `len` is not used
+  at fail/result_not_used.cb:5:2
+  |
+5 |     len(s)
+  |     ^^^^^^ this computes a value and drops it
+  |
+help: assign it to a variable, or remove the statement
+
+cb: found 1 error; run `cb explain E0205` to read more about it

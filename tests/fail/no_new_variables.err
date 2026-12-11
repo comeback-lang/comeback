@@ -1,0 +1,13 @@
+error[E0218]: `:=` declares no new variable here
+  at fail/no_new_variables.cb:5:4
+  |
+5 |     x := 2
+  |       ^^ every name on the left exists already in this block
+  |
+note: `:=` declares at least one new variable; `=` assigns to variables that exist
+help: assign instead
+  |
+5 |     x := 2
+  |       -
+
+cb: found 1 error; run `cb explain E0218` to read more about it

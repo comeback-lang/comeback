@@ -1,0 +1,6 @@
+package main
+
+func main() {
+	for i, j := 0, 10; i < j; i, j = i+1, j-1 {
+	}
+}

@@ -1,6 +1,4 @@
 File
-  FuncDecl main
-    Block
 
 error[E0101]: missing package name
   at PackageClause/no_name.cb:1:1

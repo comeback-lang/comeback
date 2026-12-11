@@ -1,0 +1,7 @@
+File package=main
+
+error[E0101]: expected the end of the line, found identifier `B`
+  at ConstDecl/two_on_a_line.cb:4:8
+  |
+4 |     A = 1 B = 2
+  |           ^ each constant of a group is declared on a line of its own

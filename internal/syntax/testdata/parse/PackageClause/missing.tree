@@ -1,6 +1,8 @@
 File
-  FuncDecl main
-    Block
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
 
 error[E0102]: missing package clause
   at PackageClause/missing.cb:1:1

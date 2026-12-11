@@ -1,0 +1,18 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Bad
+
+error[E0101]: expected `,` or `}`, found number `2`
+  at LiteralValue/missing_comma.cb:4:15
+  |
+4 |     s := []int{1 2}
+  |               ~ the composite literal starts here
+  |                  ^ the composite literal is still open here
+  |
+help: separate the elements with a comma
+  |
+4 |     s := []int{1, 2}
+  |                 +

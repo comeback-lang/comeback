@@ -1,0 +1,50 @@
+error[E0410]: the receiver `n` is read only and cannot be copied to another variable
+  at fail/slice_parameter_copied.cb:10:10
+   |
+ 9 | func (n names) first() string {
+   |       ~ `n` is declared in the default mode, which borrows it for reading
+10 |     mine := n
+   |             ^ this would keep or give away what the caller lent
+   |
+note: a receiver of a type that holds a slice or a map is lent by the caller for the length of the call: the function may read it and pass it on as an argument, and the caller still owns it afterwards
+note: a function that takes over what it is given declares the parameter `sink`, which arrives with a later version of cb
+help: to keep the elements, copy them into a slice of their own: `append(names{}, n...)`
+
+error[E0410]: the parameter `members` is read only and cannot be stored in a literal
+  at fail/slice_parameter_copied.cb:15:24
+   |
+14 | func pack(members names) group {
+   |           ~~~~~~~ `members` is declared in the default mode, which borrows it for reading
+15 |     return group{members: members}
+   |                           ^^^^^^^ this would keep or give away what the caller lent
+   |
+note: a parameter of a type that holds a slice or a map is lent by the caller for the length of the call: the function may read it and pass it on as an argument, and the caller still owns it afterwards
+note: a function that takes over what it is given declares the parameter `sink`, which arrives with a later version of cb
+help: to keep the elements, copy them into a slice of their own: `append(names{}, members...)`
+
+error[E0410]: the parameter `a` is read only and cannot be copied to another variable
+  at fail/slice_parameter_copied.cb:19:7
+   |
+18 | func pair(a []int) [][]int {
+   |           ~ `a` is declared in the default mode, which borrows it for reading
+19 |     b := []int(a)
+   |          ^^^^^^^^ this would keep or give away what the caller lent
+   |
+note: a parameter of a type that holds a slice or a map is lent by the caller for the length of the call: the function may read it and pass it on as an argument, and the caller still owns it afterwards
+note: a function that takes over what it is given declares the parameter `sink`, which arrives with a later version of cb
+help: to keep the elements, copy them into a slice of their own: `append([]int{}, []int(a)...)`
+
+error[E0410]: the parameter `a` is read only and cannot be stored in a literal
+  at fail/slice_parameter_copied.cb:20:17
+   |
+18 | func pair(a []int) [][]int {
+   |           ~ `a` is declared in the default mode, which borrows it for reading
+19 |     b := []int(a)
+20 |     return [][]int{a, b}
+   |                    ^ this would keep or give away what the caller lent
+   |
+note: a parameter of a type that holds a slice or a map is lent by the caller for the length of the call: the function may read it and pass it on as an argument, and the caller still owns it afterwards
+note: a function that takes over what it is given declares the parameter `sink`, which arrives with a later version of cb
+help: to keep the elements, copy them into a slice of their own: `append([]int{}, a...)`
+
+cb: found 4 errors; run `cb explain E0410` to read more about the first

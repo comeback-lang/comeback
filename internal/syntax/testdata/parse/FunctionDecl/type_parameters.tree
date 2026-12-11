@@ -7,3 +7,4 @@ error[E0199]: type parameters are not supported yet
   |           ^^^^^^^ not supported by this version of cb
   |
 note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with

@@ -1,0 +1,122 @@
+package main
+
+type Point struct {
+	X, Y int
+}
+
+// A default receiver of a copy type is the method's own copy.
+func (p Point) Moved(dx, dy int) Point {
+	p.X += dx
+	p.Y += dy
+	return p
+}
+
+type Shape struct {
+	Name   string
+	Origin Point
+}
+
+func (s Shape) Describe() string {
+	return s.Name
+}
+
+// An inout receiver is the shape the method was called on.
+func (s inout Shape) MoveTo(p Point) {
+	s.Origin = p
+}
+
+type Rect struct {
+	Shape
+	W, H int
+}
+
+func (r Rect) Area() int { return r.W * r.H }
+
+func (r Rect) Contains(p Point) bool {
+	return p.X >= r.Origin.X && p.X < r.Origin.X+r.W && p.Y >= r.Origin.Y && p.Y < r.Origin.Y+r.H
+}
+
+func (r inout Rect) Scale(by int) {
+	r.W *= by
+	r.H *= by
+}
+
+type Square struct {
+	Rect
+}
+
+func NewSquare(name string, side int) Square {
+	return Square{Rect{Shape{name, Point{}}, side, side}}
+}
+
+type Canvas struct {
+	rects  []Rect
+	points []Point
+}
+
+func (c inout Canvas) Add(r Rect) {
+	c.rects = append(c.rects, r)
+}
+
+func (c inout Canvas) Mark(p Point) {
+	c.points = append(c.points, p)
+}
+
+func (c inout Canvas) ScaleAll(by int) {
+	for i := range c.rects {
+		c.rects[i].Scale(by)
+	}
+}
+
+func (c Canvas) TotalArea() int {
+	total := 0
+	for _, r := range c.rects {
+		total += r.Area()
+	}
+	return total
+}
+
+// Hits counts the marked points each rectangle contains.
+func (c Canvas) Hits() []int {
+	hits := make([]int, len(c.rects))
+	for i, r := range c.rects {
+		for _, p := range c.points {
+			if r.Contains(p) {
+				hits[i]++
+			}
+		}
+	}
+	return hits
+}
+
+func main() {
+	var canvas Canvas
+	canvas.Add(Rect{Shape{"door", Point{1, 1}}, 2, 4})
+	canvas.Add(Rect{Shape: Shape{Name: "window"}, W: 3, H: 3})
+	sq := NewSquare("tile", 2)
+	sq.MoveTo(Point{10, 10})
+	canvas.Add(sq.Rect)
+
+	// The canvas holds its own copy of the square.
+	sq.Scale(5)
+	println(sq.Name, sq.Area(), canvas.rects[2].Area(), sq.Describe())
+
+	origin := Point{}
+	for i := 0; i < 4; i++ {
+		canvas.Mark(origin.Moved(i, i))
+	}
+	canvas.Mark(Point{11, 11})
+	println(origin.X, origin.Y, len(canvas.points))
+
+	for i, r := range canvas.rects {
+		println(i, r.Describe(), r.Origin.X, r.Origin.Y, r.W, r.H, r.Area())
+	}
+	hits := canvas.Hits()
+	for i, n := range hits {
+		println(canvas.rects[i].Name, "holds", n)
+	}
+	println("area", canvas.TotalArea())
+	canvas.ScaleAll(2)
+	canvas.rects[0].MoveTo(Point{})
+	println("area", canvas.TotalArea(), canvas.rects[0].Origin == origin, canvas.rects[1].Contains(Point{5, 5}))
+}

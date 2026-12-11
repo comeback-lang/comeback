@@ -1,12 +1,12 @@
 File package=main
-  FuncDecl main
-    Block
-      Bad
-
-error[E0199]: operators are not supported yet
-  at Expression/comparison.cb:4:12
-  |
-4 |     println(a == b)
-  |               ^^ not supported by this version of cb
-  |
-note: this is part of the comeback language, but this version of cb does not compile it yet
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      ExprStmt
+        Call
+          function: Ident println
+          arguments:
+            Binary ==
+              Ident a
+              Ident b

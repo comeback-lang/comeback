@@ -1,0 +1,9 @@
+File package=main
+
+error[E0101]: expected `[`, found identifier `string`
+  at MapType/no_key.cb:3:11
+  |
+3 | var m map string
+  |           ^^^^^^ `map` is followed by its key type in brackets
+  |
+help: a map type names the type of its keys and of its values, as in `map[string]int`

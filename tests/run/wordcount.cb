@@ -1,0 +1,46 @@
+package main
+
+const text = `the quick brown fox jumps over the lazy dog
+the dog barks and the fox runs away
+a quick brown dog is a happy dog`
+
+// Words splits a text at spaces and line ends.
+func words(s string) []string {
+	out := []string{}
+	start := -1
+	for i := 0; i < len(s); i++ {
+		if s[i] == ' ' || s[i] == '\n' {
+			if start >= 0 {
+				out = append(out, s[start:i])
+				start = -1
+			}
+		} else if start < 0 {
+			start = i
+		}
+	}
+	if start >= 0 {
+		out = append(out, s[start:])
+	}
+	return out
+}
+
+func main() {
+	counts := map[string]int{}
+	total := 0
+	for _, w := range words(text) {
+		counts[w]++
+		total++
+	}
+
+	// A map keeps its entries in the order they were inserted: each word shows
+	// where the text first has it.
+	most, best := "", 0
+	for w, n := range counts {
+		println(w, n)
+		if n > best {
+			most, best = w, n
+		}
+	}
+	println("words:", total, "distinct:", len(counts))
+	println("most frequent:", most, best)
+}

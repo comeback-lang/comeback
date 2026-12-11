@@ -1,10 +1,13 @@
 File package=main
-  FuncDecl main
-    Block
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
       ExprStmt
         Call
-          Ident println
-          String "hi"
+          function: Ident println
+          arguments:
+            String "hi"
 
 error[E0101]: expected `}`, found end of file
   at Block/unclosed.cb:3:13

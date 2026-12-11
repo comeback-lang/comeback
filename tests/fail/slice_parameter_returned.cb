@@ -1,0 +1,17 @@
+package main
+
+// A slice that is lent may be a window of an array of the caller. Returned, it would
+// outlive the array.
+
+func longest(a []int, b []int) []int {
+	if len(a) >= len(b) {
+		return a
+	}
+	return b
+}
+
+func main() {
+	var first [4]int
+	second := []int{1, 2, 3, 4, 5}
+	println(len(longest(first[:], second)))
+}

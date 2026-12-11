@@ -1,0 +1,14 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Bad
+
+error[E0101]: `++` changes one value, not a list
+  at IncDecStmt/list.cb:4:6
+  |
+4 |     a, b++
+  |         ^^ this follows a list of two expressions
+  |
+help: write one statement for each value

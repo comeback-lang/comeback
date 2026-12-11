@@ -1,0 +1,2 @@
+panic: slice bounds out of range [:5] with length 2
+  at run/panic_truncate.cb:11:15

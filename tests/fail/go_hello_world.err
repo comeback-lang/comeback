@@ -7,13 +7,4 @@ error[E0199]: `import` declarations are not supported yet
 note: this is part of the comeback language, but this version of cb does not compile it yet
 help: to print a line, call the builtin `println`, which needs no import
 
-error[E0199]: selectors (`x.y`) are not supported yet
-  at fail/go_hello_world.cb:6:5
-  |
-6 |     fmt.Println("Hello, World!")
-  |        ^^^^^^^^ not supported by this version of cb
-  |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: to print a line, call the builtin `println`, as in `println("Hello")`
-
-cb: found 2 errors; run `cb explain E0199` to read more about the first
+cb: found 1 error; run `cb explain E0199` to read more about it

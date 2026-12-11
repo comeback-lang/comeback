@@ -1,12 +1,10 @@
 File package=main
-  FuncDecl main
-    Block
-      Bad
-
-error[E0199]: variadic arguments are not supported yet
-  at Arguments/variadic.cb:4:15
-  |
-4 |     println(parts...)
-  |                  ^^^ not supported by this version of cb
-  |
-note: this is part of the comeback language, but this version of cb does not compile it yet
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      ExprStmt
+        Call variadic
+          function: Ident println
+          arguments:
+            Ident parts

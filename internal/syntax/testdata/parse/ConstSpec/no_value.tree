@@ -1,0 +1,9 @@
+File package=main
+
+error[E0101]: expected a value after `=`, found end of file
+  at ConstSpec/no_value.cb:4:1
+  |
+3 | const a = 
+  |         ~ this `=` needs a value on its right
+4 |
+  | ^ this cannot start an expression

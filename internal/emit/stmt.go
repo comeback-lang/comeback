@@ -1,0 +1,582 @@
+package emit
+
+import (
+	"math"
+	"strconv"
+	"strings"
+
+	"github.com/comeback-lang/comeback/internal/constant"
+	"github.com/comeback-lang/comeback/internal/llvmir"
+	"github.com/comeback-lang/comeback/internal/mir"
+	"github.com/comeback-lang/comeback/internal/types"
+)
+
+// A map is the address of a header, or null for a map that never held an entry. The
+// header has the entries in the order they were inserted, the table that finds an
+// entry by its key, and four counts.
+const mapType = "{ ptr, ptr, i64, i64, i64, i64 }"
+
+// constant returns a constant operand as LLVM writes it.
+func (e *emitter) constant(o mir.Operand) string {
+	T := e.p.Types
+	u := T.Underlying(o.Type)
+	switch {
+	case T.IsBoolean(u):
+		if o.Value.B {
+			return "1"
+		}
+		return "0"
+	case T.IsString(u):
+		if o.Value.S == "" {
+			return "zeroinitializer"
+		}
+		return "{ ptr " + e.m.Constant(o.Value.S) + ", i64 " + strconv.Itoa(len(o.Value.S)) + " }"
+	case T.IsInteger(u):
+		i, ok := constant.ToInt(o.Value)
+		if !ok {
+			broken("the constant " + o.Value.String() + " as an integer")
+		}
+		return i.String()
+	case T.IsFloat(u):
+		f := constant.ToFloat(o.Value)
+		if T.Kind(u) == types.KindFloat32 {
+			f = float64(float32(f))
+		}
+		// The bits in hexadecimal: the one spelling LLVM reads back exactly.
+		hex := strings.ToUpper(strconv.FormatUint(math.Float64bits(f), 16))
+		return "0x" + strings.Repeat("0", 16-len(hex)) + hex
+	}
+	broken("a constant of the type " + T.String(o.Type))
+	return ""
+}
+
+func (e *emitter) stmt(s mir.Stmt) {
+	switch s.Kind {
+	case mir.StmtPrint:
+		e.print(s)
+		return
+	case mir.StmtDelete:
+		e.mapDelete(s)
+		return
+	case mir.StmtClear:
+		e.clear(s)
+		return
+	}
+	T := e.p.Types
+	dt := mir.PlaceType(e.p, e.f, s.Dest)
+	// set stores the value an rvalue produced in the destination.
+	set := func(v string) {
+		at, _ := e.address(s.Dest)
+		e.line("store " + e.ty(dt) + " " + v + ", ptr " + at)
+	}
+	switch s.Rv {
+	case mir.RvUse:
+		if !e.inMemory(dt) {
+			set(e.value(s.A))
+			return
+		}
+		at, _ := e.address(s.Dest)
+		e.put(at, s.A)
+	case mir.RvUnary:
+		x := e.value(s.A)
+		ty := e.ty(dt)
+		switch {
+		case s.Op == mir.OpNot:
+			set(e.def("xor i8 " + x + ", 1"))
+		case s.Op == mir.OpCompl:
+			set(e.def("xor " + ty + " " + x + ", -1"))
+		case e.isFloat(dt):
+			set(e.def("fneg " + ty + " " + x))
+		default:
+			set(e.def("sub " + ty + " 0, " + x))
+		}
+	case mir.RvBinary:
+		set(e.binary(s))
+	case mir.RvConvert:
+		set(e.convert(s.A, dt))
+	case mir.RvLen:
+		switch e.kind(s.A.Type) {
+		case types.KindMap:
+			m := e.def("call ptr " + e.rt("cb.map.view") + "(ptr " + e.value(s.A) + ")")
+			live := e.def("getelementptr inbounds " + mapType + ", ptr " + m + ", i32 0, i32 3")
+			set(e.def("load i64, ptr " + live))
+		default:
+			set(e.part(e.ty(s.A.Type), e.value(s.A), 1))
+		}
+	case mir.RvCap:
+		set(e.part(sliceType, e.value(s.A), 2))
+	case mir.RvMakeMap:
+		set(e.def("call ptr " + e.rt("cb.map.make") + "()"))
+	case mir.RvMakeSlice:
+		elem := T.Elem(e.under(dt))
+		set(e.def("call " + sliceType + " " + e.rt("cb.slice.make") + "(i64 " + e.value(s.A) + ", i64 " + e.value(s.B) + ", i64 " + e.size(elem) + ")"))
+	case mir.RvWindow:
+		set(e.window(s))
+	case mir.RvGrow:
+		elem := T.Elem(e.under(dt))
+		v := e.value(s.A)
+		set(e.def("call " + sliceType + " " + e.rt("cb.slice.grow") + "(ptr " + e.part(sliceType, v, 0) + ", i64 " + e.part(sliceType, v, 1) + ", i64 " + e.part(sliceType, v, 2) + ", i64 " + e.value(s.B) + ", i64 " + e.size(elem) + ")"))
+	case mir.RvAppend:
+		elem := T.Elem(e.under(dt))
+		v := e.value(s.A)
+		more := e.text(s.B)
+		set(e.def("call " + sliceType + " " + e.rt("cb.slice.append") + "(ptr " + e.part(sliceType, v, 0) + ", i64 " + e.part(sliceType, v, 1) + ", i64 " + e.part(sliceType, v, 2) + ", " + more + ", i64 " + e.size(elem) + ")"))
+	case mir.RvCopy:
+		elem := T.Elem(e.under(s.A.Type))
+		to := e.value(s.A)
+		from := e.value(s.B)
+		ft := e.ty(s.B.Type)
+		e.m.Declare("i64 @llvm.umin.i64(i64, i64)")
+		e.m.Declare("void @llvm.memmove.p0.p0.i64(ptr, ptr, i64, i1)")
+		count := e.def("call i64 @llvm.umin.i64(i64 " + e.part(sliceType, to, 1) + ", i64 " + e.part(ft, from, 1) + ")")
+		bytes := e.def("mul i64 " + count + ", " + e.size(elem))
+		e.line("call void @llvm.memmove.p0.p0.i64(ptr " + e.part(sliceType, to, 0) + ", ptr " + e.part(ft, from, 0) + ", i64 " + bytes + ", i1 false)")
+		set(count)
+	case mir.RvDecode:
+		if s.A.Kind == mir.OperandConst {
+			e.within(e.value(s.B), strconv.Itoa(len(s.A.Value.S)))
+		} else {
+			e.within(e.value(s.B), e.part(stringType, e.value(s.A), 1))
+		}
+		set(e.def("call i64 " + e.rt("cb.utf8.decode") + "(" + e.text(s.A) + ", i64 " + e.value(s.B) + ")"))
+	case mir.RvMapEntry, mir.RvMapEnd, mir.RvMapNext, mir.RvMapKey, mir.RvMapValue:
+		e.mapRvalue(s)
+	default:
+		broken("an rvalue without an emitter")
+	}
+}
+
+// text returns the pointer and the length of a string operand, or of a slice operand,
+// as two arguments of a call. A constant string needs no instruction for it.
+func (e *emitter) text(o mir.Operand) string {
+	if o.Kind == mir.OperandConst {
+		if o.Value.S == "" {
+			return "ptr null, i64 0"
+		}
+		return "ptr " + e.m.Constant(o.Value.S) + ", i64 " + strconv.Itoa(len(o.Value.S))
+	}
+	ty := e.ty(o.Type)
+	v := e.value(o)
+	return "ptr " + e.part(ty, v, 0) + ", i64 " + e.part(ty, v, 1)
+}
+
+// window emits `base[low:high]`.
+func (e *emitter) window(s mir.Stmt) string {
+	T := e.p.Types
+	base, bt := e.address(s.Base)
+	low, high := e.value(s.A), e.value(s.B)
+	e.atMost(low, high)
+	size := e.def("sub i64 " + high + ", " + low)
+	switch e.kind(bt) {
+	case types.KindArray:
+		e.atMost(high, strconv.FormatInt(T.Len(e.under(bt)), 10))
+		start := e.def("getelementptr inbounds " + e.ty(bt) + ", ptr " + base + ", i64 0, i64 " + low)
+		return e.pack(sliceType, []string{"ptr " + start, "i64 " + size, "i64 " + size})
+	case types.KindString:
+		data := e.def("load ptr, ptr " + base)
+		e.atMost(high, e.def("load i64, ptr "+e.def("getelementptr inbounds "+stringType+", ptr "+base+", i32 0, i32 1")))
+		start := e.def("getelementptr inbounds i8, ptr " + data + ", i64 " + low)
+		return e.pack(stringType, []string{"ptr " + start, "i64 " + size})
+	}
+	whole := e.def("load " + sliceType + ", ptr " + base)
+	data := e.part(sliceType, whole, 0)
+	e.atMost(high, e.part(sliceType, whole, 1))
+	start := e.def("getelementptr inbounds " + e.ty(T.Elem(e.under(bt))) + ", ptr " + data + ", i64 " + low)
+	room := size
+	if s.Flag {
+		// A truncation in place: the owner keeps all of its buffer.
+		room = e.part(sliceType, whole, 2)
+	}
+	return e.pack(sliceType, []string{"ptr " + start, "i64 " + size, "i64 " + room})
+}
+
+// truth turns the i1 of a comparison into a boolean.
+func (e *emitter) truth(bit string) string {
+	return e.def("zext i1 " + bit + " to i8")
+}
+
+var intCompare = map[mir.Op]string{mir.OpEq: "eq", mir.OpNe: "ne", mir.OpLt: "lt", mir.OpLe: "le", mir.OpGt: "gt", mir.OpGe: "ge"}
+var floatCompare = map[mir.Op]string{mir.OpEq: "oeq", mir.OpNe: "une", mir.OpLt: "olt", mir.OpLe: "ole", mir.OpGt: "ogt", mir.OpGe: "oge"}
+var plainOps = map[mir.Op]string{mir.OpAdd: "add", mir.OpSub: "sub", mir.OpMul: "mul", mir.OpAnd: "and", mir.OpOr: "or", mir.OpXor: "xor"}
+var floatOps = map[mir.Op]string{mir.OpAdd: "fadd", mir.OpSub: "fsub", mir.OpMul: "fmul", mir.OpDiv: "fdiv"}
+
+// strings returns the i1 of `x op y` for two strings, each given as the two arguments
+// that are its pointer and its length.
+func (e *emitter) strings(op mir.Op, x string, y string) string {
+	args := "(" + x + ", " + y + ")"
+	if op == mir.OpEq || op == mir.OpNe {
+		equal := e.def("call i1 " + e.rt("cb.string.equal") + args)
+		if op == mir.OpNe {
+			return e.def("xor i1 " + equal + ", true")
+		}
+		return equal
+	}
+	order := e.def("call i32 " + e.rt("cb.string.compare") + args)
+	return e.def("icmp s" + intCompare[op] + " i32 " + order + ", 0")
+}
+
+// compare returns the i1 of `x op y` for two values of one type held in registers.
+func (e *emitter) compare(op mir.Op, t types.Type, x string, y string) string {
+	ty := e.ty(t)
+	switch {
+	case e.kind(t) == types.KindString:
+		args := "(ptr " + e.part(ty, x, 0) + ", i64 " + e.part(ty, x, 1) + ", ptr " + e.part(ty, y, 0) + ", i64 " + e.part(ty, y, 1) + ")"
+		if op == mir.OpEq || op == mir.OpNe {
+			equal := e.def("call i1 " + e.rt("cb.string.equal") + args)
+			if op == mir.OpNe {
+				return e.def("xor i1 " + equal + ", true")
+			}
+			return equal
+		}
+		order := e.def("call i32 " + e.rt("cb.string.compare") + args)
+		return e.def("icmp s" + intCompare[op] + " i32 " + order + ", 0")
+	case e.isFloat(t):
+		return e.def("fcmp " + floatCompare[op] + " " + ty + " " + x + ", " + y)
+	}
+	cond := intCompare[op]
+	if op != mir.OpEq && op != mir.OpNe {
+		if e.isSigned(t) {
+			cond = "s" + cond
+		} else {
+			cond = "u" + cond
+		}
+	}
+	return e.def("icmp " + cond + " " + ty + " " + x + ", " + y)
+}
+
+func (e *emitter) binary(s mir.Stmt) string {
+	t := s.A.Type
+	ty := e.ty(t)
+	switch s.Op {
+	case mir.OpEq, mir.OpNe, mir.OpLt, mir.OpLe, mir.OpGt, mir.OpGe:
+		if e.inMemory(t) {
+			equal := e.def("call i1 " + e.equality(t) + "(ptr " + e.pointer(s.A) + ", ptr " + e.pointer(s.B) + ")")
+			if s.Op == mir.OpNe {
+				equal = e.def("xor i1 " + equal + ", true")
+			}
+			return e.truth(equal)
+		}
+		if e.kind(t) == types.KindString {
+			x := e.text(s.A)
+			return e.truth(e.strings(s.Op, x, e.text(s.B)))
+		}
+		x := e.value(s.A)
+		return e.truth(e.compare(s.Op, t, x, e.value(s.B)))
+	case mir.OpShl, mir.OpShr:
+		return e.shift(s)
+	}
+	if e.kind(t) == types.KindString && s.Op == mir.OpAdd {
+		x := e.text(s.A)
+		return e.def("call " + stringType + " " + e.rt("cb.string.concat") + "(" + x + ", " + e.text(s.B) + ")")
+	}
+	x := e.value(s.A)
+	y := e.value(s.B)
+	switch {
+	case e.kind(t) == types.KindString:
+		// min and max: the one that sorts first, or last.
+		order := e.def("call i32 " + e.rt("cb.string.compare") + "(ptr " + e.part(ty, x, 0) + ", i64 " + e.part(ty, x, 1) + ", ptr " + e.part(ty, y, 0) + ", i64 " + e.part(ty, y, 1) + ")")
+		cond := "sle"
+		if s.Op == mir.OpMax {
+			cond = "sge"
+		}
+		first := e.def("icmp " + cond + " i32 " + order + ", 0")
+		return e.def("select i1 " + first + ", " + ty + " " + x + ", " + ty + " " + y)
+	case e.isFloat(t):
+		if s.Op == mir.OpMin || s.Op == mir.OpMax {
+			name := "llvm.minimum."
+			if s.Op == mir.OpMax {
+				name = "llvm.maximum."
+			}
+			suffix := "f64"
+			if ty == "float" {
+				suffix = "f32"
+			}
+			e.m.Declare(ty + " @" + name + suffix + "(" + ty + ", " + ty + ")")
+			return e.def("call " + ty + " @" + name + suffix + "(" + ty + " " + x + ", " + ty + " " + y + ")")
+		}
+		return e.def(floatOps[s.Op] + " " + ty + " " + x + ", " + y)
+	}
+	signed := e.isSigned(t)
+	switch s.Op {
+	case mir.OpAdd, mir.OpSub, mir.OpMul, mir.OpAnd, mir.OpOr, mir.OpXor:
+		// No `nsw` or `nuw`: overflow wraps, as the language says.
+		return e.def(plainOps[s.Op] + " " + ty + " " + x + ", " + y)
+	case mir.OpAndNot:
+		return e.def("and " + ty + " " + x + ", " + e.def("xor "+ty+" "+y+", -1"))
+	case mir.OpMin, mir.OpMax:
+		name := "llvm.umin."
+		switch {
+		case s.Op == mir.OpMin && signed:
+			name = "llvm.smin."
+		case s.Op == mir.OpMax && signed:
+			name = "llvm.smax."
+		case s.Op == mir.OpMax:
+			name = "llvm.umax."
+		}
+		e.m.Declare(ty + " @" + name + ty + "(" + ty + ", " + ty + ")")
+		return e.def("call " + ty + " @" + name + ty + "(" + ty + " " + x + ", " + ty + " " + y + ")")
+	case mir.OpDiv, mir.OpRem:
+		// The divisor is not zero: a check before this statement saw to it.
+		if !signed {
+			if s.Op == mir.OpDiv {
+				return e.def("udiv " + ty + " " + x + ", " + y)
+			}
+			return e.def("urem " + ty + " " + x + ", " + y)
+		}
+		// The smallest value divided by -1 does not fit, and LLVM leaves that
+		// division undefined. The language says it wraps: x / -1 is 0 - x, and
+		// x % -1 is 0. So -1 is never given to the instruction.
+		minus := e.def("icmp eq " + ty + " " + y + ", -1")
+		safe := e.def("select i1 " + minus + ", " + ty + " 1, " + ty + " " + y)
+		if s.Op == mir.OpDiv {
+			quotient := e.def("sdiv " + ty + " " + x + ", " + safe)
+			negated := e.def("sub " + ty + " 0, " + x)
+			return e.def("select i1 " + minus + ", " + ty + " " + negated + ", " + ty + " " + quotient)
+		}
+		remainder := e.def("srem " + ty + " " + x + ", " + safe)
+		return e.def("select i1 " + minus + ", " + ty + " 0, " + ty + " " + remainder)
+	}
+	broken("a binary operator without an emitter")
+	return ""
+}
+
+// shift emits `x << count` and `x >> count`. LLVM leaves a shift by the width or more
+// undefined, and the language gives it a value: 0, or for a negative signed value
+// shifted right, -1. So the count the instruction gets is always below the width.
+func (e *emitter) shift(s mir.Stmt) string {
+	T := e.p.Types
+	t := s.A.Type
+	ty := e.ty(t)
+	width := T.Bits(e.under(t))
+	cty := e.ty(s.B.Type)
+	cwidth := T.Bits(e.under(s.B.Type))
+	x := e.value(s.A)
+	count := e.value(s.B)
+	// The count is compared in its own type, before it is made as wide as x: cutting
+	// it first could turn a large count into a small one.
+	large := e.def("icmp uge " + cty + " " + count + ", " + strconv.Itoa(width))
+	switch {
+	case cwidth > width:
+		count = e.def("trunc " + cty + " " + count + " to " + ty)
+	case cwidth < width:
+		count = e.def("zext " + cty + " " + count + " to " + ty)
+	}
+	if s.Op == mir.OpShr && e.isSigned(t) {
+		// Shifting by width - 1 leaves only copies of the sign.
+		capped := e.def("select i1 " + large + ", " + ty + " " + strconv.Itoa(width-1) + ", " + ty + " " + count)
+		return e.def("ashr " + ty + " " + x + ", " + capped)
+	}
+	op := "shl"
+	if s.Op == mir.OpShr {
+		op = "lshr"
+	}
+	capped := e.def("select i1 " + large + ", " + ty + " 0, " + ty + " " + count)
+	shifted := e.def(op + " " + ty + " " + x + ", " + capped)
+	return e.def("select i1 " + large + ", " + ty + " 0, " + ty + " " + shifted)
+}
+
+// widen returns an integer value as an i64, by its sign.
+func (e *emitter) widen(v string, t types.Type) string {
+	ty := e.ty(t)
+	if ty == "i64" {
+		return v
+	}
+	if e.isSigned(t) {
+		return e.def("sext " + ty + " " + v + " to i64")
+	}
+	return e.def("zext " + ty + " " + v + " to i64")
+}
+
+// convert emits the conversion of an operand to another type.
+func (e *emitter) convert(o mir.Operand, to types.Type) string {
+	T := e.p.Types
+	from := o.Type
+	fty, tty := e.ty(from), e.ty(to)
+	fromKind, toKind := e.kind(from), e.kind(to)
+	v := ""
+	if fromKind != types.KindString {
+		v = e.value(o)
+	}
+	switch {
+	case e.isInt(from) && e.isInt(to):
+		fw, tw := T.Bits(e.under(from)), T.Bits(e.under(to))
+		switch {
+		case fw > tw:
+			return e.def("trunc " + fty + " " + v + " to " + tty)
+		case fw < tw && e.isSigned(from):
+			return e.def("sext " + fty + " " + v + " to " + tty)
+		case fw < tw:
+			return e.def("zext " + fty + " " + v + " to " + tty)
+		}
+		return v
+	case e.isInt(from) && e.isFloat(to):
+		if e.isSigned(from) {
+			return e.def("sitofp " + fty + " " + v + " to " + tty)
+		}
+		return e.def("uitofp " + fty + " " + v + " to " + tty)
+	case e.isFloat(from) && e.isInt(to):
+		// The saturating conversions: a value out of range becomes the nearest the
+		// type has, and NaN becomes 0. The plain ones are undefined there.
+		name := "llvm.fptoui.sat."
+		if e.isSigned(to) {
+			name = "llvm.fptosi.sat."
+		}
+		suffix := "f64"
+		if fty == "float" {
+			suffix = "f32"
+		}
+		e.m.Declare(tty + " @" + name + tty + "." + suffix + "(" + fty + ")")
+		return e.def("call " + tty + " @" + name + tty + "." + suffix + "(" + fty + " " + v + ")")
+	case e.isFloat(from) && e.isFloat(to):
+		switch {
+		case fty == "float" && tty == "double":
+			return e.def("fpext float " + v + " to double")
+		case fty == "double" && tty == "float":
+			return e.def("fptrunc double " + v + " to float")
+		}
+		return v
+	case e.isInt(from) && toKind == types.KindString:
+		return e.def("call " + stringType + " " + e.rt("cb.string.fromrune") + "(i64 " + e.widen(v, from) + ")")
+	case fromKind == types.KindString && toKind == types.KindSlice:
+		name := "cb.string.tobytes"
+		if T.Bits(e.under(T.Elem(e.under(to)))) == 32 {
+			name = "cb.string.torunes"
+		}
+		return e.def("call " + sliceType + " " + e.rt(name) + "(" + e.text(o) + ")")
+	case fromKind == types.KindSlice && toKind == types.KindString:
+		name := "cb.string.frombytes"
+		if T.Bits(e.under(T.Elem(e.under(from)))) == 32 {
+			name = "cb.string.fromrunes"
+		}
+		return e.def("call " + stringType + " " + e.rt(name) + "(ptr " + e.part(sliceType, v, 0) + ", i64 " + e.part(sliceType, v, 1) + ")")
+	}
+	broken("a conversion from " + T.String(from) + " to " + T.String(to))
+	return ""
+}
+
+func (e *emitter) print(s mir.Stmt) {
+	T := e.p.Types
+	for i, arg := range s.Args {
+		if i > 0 && s.Flag {
+			e.line("call void " + e.rt("cb.print.space") + "()")
+		}
+		ty := e.ty(arg.Type)
+		u := e.under(arg.Type)
+		v := ""
+		if !T.IsString(u) {
+			v = e.value(arg)
+		}
+		switch {
+		case T.IsBoolean(u):
+			e.line("call void " + e.rt("cb.print.bool") + "(i8 " + v + ")")
+		case T.IsString(u):
+			e.line("call void " + e.rt("cb.print.string") + "(" + e.text(arg) + ")")
+		case T.IsFloat(u):
+			single := "false"
+			if ty == "float" {
+				v = e.def("fpext float " + v + " to double")
+				single = "true"
+			}
+			e.line("call void " + e.rt("cb.print.float") + "(double " + v + ", i1 " + single + ")")
+		case e.isSigned(arg.Type):
+			e.line("call void " + e.rt("cb.print.int") + "(i64 " + e.widen(v, arg.Type) + ")")
+		default:
+			e.line("call void " + e.rt("cb.print.uint") + "(i64 " + e.widen(v, arg.Type) + ")")
+		}
+	}
+	if s.Flag {
+		e.line("call void " + e.rt("cb.print.line") + "()")
+	}
+	e.line("call void " + e.rt("cb.out.flush") + "()")
+}
+
+func (e *emitter) clear(s mir.Stmt) {
+	T := e.p.Types
+	at, t := e.address(s.Base)
+	if e.kind(t) == types.KindMap {
+		m, _ := e.header(s.Base)
+		e.line("call void " + e.rt("cb.map.clear") + "(ptr " + m + ", i64 " + e.stride(t) + ")")
+		return
+	}
+	v := e.def("load " + sliceType + ", ptr " + at)
+	bytes := e.def("mul i64 " + e.part(sliceType, v, 1) + ", " + e.size(T.Elem(e.under(t))))
+	e.m.Declare("void @llvm.memset.p0.i64(ptr, i8, i64, i1)")
+	e.line("call void @llvm.memset.p0.i64(ptr " + e.part(sliceType, v, 0) + ", i8 0, i64 " + bytes + ", i1 false)")
+}
+
+// ---- Terminators
+
+func (e *emitter) term(t mir.Term) {
+	block := func(i int32) string {
+		return "label %b" + strconv.Itoa(int(i))
+	}
+	switch t.Kind {
+	case mir.TermGoto:
+		e.line("br " + block(t.Then))
+	case mir.TermBranch:
+		bit := e.def("icmp ne i8 " + e.value(t.A) + ", 0")
+		e.line("br i1 " + bit + ", " + block(t.Then) + ", " + block(t.Else))
+	case mir.TermReturn:
+		e.line("ret void")
+	case mir.TermUnreachable:
+		e.line("unreachable")
+	case mir.TermCall:
+		args := []string{}
+		for _, arg := range t.Args {
+			switch {
+			case arg.Ref:
+				at, _ := e.address(arg.Value.Place)
+				args = append(args, "ptr "+at)
+			case e.inMemory(arg.Value.Type):
+				// The callee gets a copy of its own.
+				at := e.slot(e.ty(arg.Value.Type))
+				e.put(at, arg.Value)
+				args = append(args, "ptr "+at)
+			default:
+				args = append(args, e.ty(arg.Value.Type)+" "+e.value(arg.Value))
+			}
+		}
+		for _, d := range t.Dests {
+			at, _ := e.address(d)
+			args = append(args, "ptr "+at)
+		}
+		e.line("call void " + llvmir.Global(e.p.Funcs[t.Func].Name) + "(" + strings.Join(args, ", ") + ")")
+		e.line("br " + block(t.Then))
+	case mir.TermAssert:
+		x := e.value(t.X)
+		xt := e.ty(t.X.Type)
+		y := "0"
+		ok := ""
+		switch t.Panic {
+		case mir.PanicIndex:
+			// One unsigned comparison also catches a negative index.
+			y = e.value(t.Y)
+			ok = e.def("icmp ult i64 " + x + ", " + y)
+		case mir.PanicSliceHigh, mir.PanicSliceLow:
+			y = e.value(t.Y)
+			ok = e.def("icmp ule i64 " + x + ", " + y)
+		case mir.PanicMakeCap:
+			y = e.value(t.Y)
+			ok = e.def("icmp sle i64 " + x + ", " + y)
+		case mir.PanicDivide:
+			ok = e.def("icmp ne " + xt + " " + x + ", 0")
+		case mir.PanicShift, mir.PanicMakeLen:
+			ok = e.def("icmp sge " + xt + " " + x + ", 0")
+		default:
+			broken("a check of an unknown kind")
+		}
+		fail := e.label("fail")
+		e.line("br i1 " + ok + ", " + block(t.Then) + ", label %" + fail)
+		e.mark(fail)
+		pos, size := e.position(t.Span)
+		e.line("call void " + e.rt("cb.panic.check") + "(i32 " + strconv.Itoa(int(t.Panic)) + ", i64 " + e.widen(x, t.X.Type) + ", i64 " + y + ", ptr " + pos + ", i64 " + size + ")")
+		e.line("unreachable")
+	case mir.TermPanic:
+		message := e.text(t.A)
+		pos, size := e.position(t.Span)
+		e.line("call void " + e.rt("cb.panic.message") + "(" + message + ", ptr " + pos + ", i64 " + size + ")")
+		e.line("unreachable")
+	default:
+		broken("a block without a terminator")
+	}
+}

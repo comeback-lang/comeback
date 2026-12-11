@@ -1,0 +1,7 @@
+error[E0426]: the length of an array must be a constant integer that is not negative
+  at fail/array_length_negative.cb:4:9
+  |
+4 |     var a [-1]int
+  |            ^^ `-1` is negative
+
+cb: found 1 error; run `cb explain E0426` to read more about it

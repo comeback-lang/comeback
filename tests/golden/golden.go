@@ -2,9 +2,13 @@
 //
 // A run case is a program that must compile, run and print exactly what is expected:
 //
-//	tests/run/<name>.cb     the program
-//	tests/run/<name>.out    its exact standard output
-//	tests/run/<name>.exit   its exit code (optional, default 0)
+//	tests/run/<name>.cb       the program
+//	tests/run/<name>.out      its exact standard output
+//	tests/run/<name>.stderr   its exact standard error (optional, default nothing)
+//	tests/run/<name>.exit     its exit code (optional, default 0)
+//
+// Every run case is built and run twice, without and with optimization, and must behave
+// the same both times: generated code that leans on undefined behavior tends to differ.
 //
 // A fail case is a program the compiler must reject with exactly the expected messages:
 //
@@ -13,6 +17,14 @@
 //
 // The whole rendered message is the expectation, not only its code and position: what the
 // compiler tells the programmer is part of the language's behavior and is tested like it.
+//
+// A MIR case is a program whose middle representation must be exactly what is expected:
+//
+//	tests/mir/<name>.cb     the program
+//	tests/mir/<name>.mir    its MIR, as `cb build --emit-mir` writes it
+//
+// It pins what the compiler understood of a program, apart from the code it then
+// generates for it.
 //
 // The file formats are language neutral on purpose: this harness is Go test code and will be
 // rewritten in comeback when the compiler hosts itself.
@@ -70,28 +82,63 @@ func (c Case) sibling(ext string) string {
 	return strings.TrimSuffix(c.Source, ".cb") + ext
 }
 
-// CheckRun runs a run case and returns every way in which it missed its expectations.
-// With update set it rewrites the expectation files from the actual result instead.
+// CheckRun runs a run case, without and with optimization, and returns every way in
+// which it missed its expectations. With update set it rewrites the expectation files
+// from the result of the run without optimization instead, and still holds the
+// optimized run to them.
 func CheckRun(c Case, run Runner, update bool) []string {
-	res, err := run([]string{"run", c.Source})
+	var problems []string
+	for _, flags := range [][]string{{"run"}, {"run", "-O"}} {
+		res, err := run(append(flags, c.Source))
+		if err != nil {
+			return []string{"running cb: " + err.Error()}
+		}
+		if update && len(flags) == 1 {
+			if failed := writeRunExpectations(c, res); failed != nil {
+				return failed
+			}
+			continue
+		}
+		prefix := ""
+		if len(flags) > 1 {
+			prefix = "with -O: "
+		}
+		for _, problem := range compareRun(c, res) {
+			if strings.HasPrefix(problem, "missing expectation") {
+				return []string{problem}
+			}
+			problems = append(problems, prefix+problem)
+		}
+	}
+	return problems
+}
+
+// CheckRunWith runs a run case with extra flags for `cb run`, such as
+// --sanitize=address, and returns every way in which it missed its expectations.
+func CheckRunWith(c Case, run Runner, flags []string) []string {
+	args := append([]string{"run"}, flags...)
+	res, err := run(append(args, c.Source))
 	if err != nil {
 		return []string{"running cb: " + err.Error()}
 	}
-	outPath, exitPath := c.sibling(".out"), c.sibling(".exit")
-	if update {
-		return writeRunExpectations(outPath, exitPath, res)
-	}
+	return compareRun(c, res)
+}
 
+func compareRun(c Case, res Result) []string {
 	var problems []string
-	wantOut, err := os.ReadFile(outPath)
+	wantOut, err := os.ReadFile(c.sibling(".out"))
 	if err != nil {
 		return []string{"missing expectation: " + err.Error()}
 	}
+	wantErr, err := os.ReadFile(c.sibling(".stderr"))
+	if err != nil && !os.IsNotExist(err) {
+		return []string{err.Error()}
+	}
 	wantExit := 0
-	if data, err := os.ReadFile(exitPath); err == nil {
+	if data, err := os.ReadFile(c.sibling(".exit")); err == nil {
 		wantExit, err = strconv.Atoi(strings.TrimSpace(string(data)))
 		if err != nil {
-			return []string{exitPath + " does not hold an exit code"}
+			return []string{c.sibling(".exit") + " does not hold an exit code"}
 		}
 	}
 	if res.Exit != wantExit {
@@ -100,23 +147,35 @@ func CheckRun(c Case, run Runner, update bool) []string {
 	if res.Stdout != string(wantOut) {
 		problems = append(problems, fmt.Sprintf("standard output:\n got: %q\nwant: %q", res.Stdout, wantOut))
 	}
-	if res.Stderr != "" {
-		problems = append(problems, "standard error is not empty:\n"+indent(res.Stderr))
+	if res.Stderr != string(wantErr) {
+		problems = append(problems, "standard error:\n got:\n"+indent(res.Stderr)+"\nwant:\n"+indent(string(wantErr)))
 	}
 	return problems
 }
 
-func writeRunExpectations(outPath, exitPath string, res Result) []string {
-	if err := os.WriteFile(outPath, []byte(res.Stdout), 0o644); err != nil {
-		return []string{err.Error()}
-	}
-	if res.Exit == 0 {
-		if err := os.Remove(exitPath); err != nil && !os.IsNotExist(err) {
-			return []string{err.Error()}
+// writeOrRemove writes a file that has content and removes one that has none.
+func writeOrRemove(path string, content string) error {
+	if content == "" {
+		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+			return err
 		}
 		return nil
 	}
-	if err := os.WriteFile(exitPath, []byte(strconv.Itoa(res.Exit)+"\n"), 0o644); err != nil {
+	return os.WriteFile(path, []byte(content), 0o644)
+}
+
+func writeRunExpectations(c Case, res Result) []string {
+	if err := os.WriteFile(c.sibling(".out"), []byte(res.Stdout), 0o644); err != nil {
+		return []string{err.Error()}
+	}
+	if err := writeOrRemove(c.sibling(".stderr"), res.Stderr); err != nil {
+		return []string{err.Error()}
+	}
+	exit := ""
+	if res.Exit != 0 {
+		exit = strconv.Itoa(res.Exit) + "\n"
+	}
+	if err := writeOrRemove(c.sibling(".exit"), exit); err != nil {
 		return []string{err.Error()}
 	}
 	return nil
@@ -156,6 +215,38 @@ func CheckFail(c Case, run Runner, binPath string, update bool) []string {
 		problems = append(problems, "standard error:\n got:\n"+indent(res.Stderr)+"\nwant:\n"+indent(string(want)))
 	}
 	return problems
+}
+
+// CheckMIR has the compiler write the MIR of a case into the directory dir and returns
+// every way in which it missed the expectation. clang is not run.
+func CheckMIR(c Case, run Runner, dir string, update bool) []string {
+	out := filepath.Join(dir, "out")
+	res, err := run([]string{"build", "--emit-mir", "--manifest", filepath.Join(dir, "manifest"), "-o", out, c.Source})
+	if err != nil {
+		return []string{"running cb: " + err.Error()}
+	}
+	if res.Exit != 0 || res.Stderr != "" {
+		return []string{fmt.Sprintf("the compiler did not accept the program: exit code %d\n%s", res.Exit, indent(res.Stderr))}
+	}
+	got, err := os.ReadFile(out + ".mir")
+	if err != nil {
+		return []string{"the compiler wrote no MIR: " + err.Error()}
+	}
+	mirPath := c.sibling(".mir")
+	if update {
+		if err := os.WriteFile(mirPath, got, 0o644); err != nil {
+			return []string{err.Error()}
+		}
+		return nil
+	}
+	want, err := os.ReadFile(mirPath)
+	if err != nil {
+		return []string{"missing expectation: " + err.Error()}
+	}
+	if string(got) != string(want) {
+		return []string{"MIR:\n got:\n" + indent(string(got)) + "\nwant:\n" + indent(string(want))}
+	}
+	return nil
 }
 
 func indent(text string) string {

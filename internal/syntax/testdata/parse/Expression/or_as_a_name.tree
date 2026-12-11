@@ -1,12 +1,17 @@
 File package=main
-  FuncDecl or
-    Block
-  FuncDecl main
-    Block
+  FuncDecl
+    name: Ident or
+    signature: Signature
+    body: Block
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
       ExprStmt
         Call
-          Ident or
+          function: Ident or
       ExprStmt
         Call
-          Ident println
-          Ident or
+          function: Ident println
+          arguments:
+            Ident or

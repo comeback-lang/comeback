@@ -1,0 +1,7 @@
+package main
+
+func main() {
+	n, room := 5, 2
+	buf := make([]byte, n, room)
+	println(len(buf))
+}

@@ -1,0 +1,8 @@
+package main
+
+const first = second + 1
+const second = first * 2
+
+func main() {
+	println(first)
+}

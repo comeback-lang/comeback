@@ -1,6 +1,8 @@
 File package=main
-  FuncDecl main
-    Block
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
 
 error[E0101]: expected a declaration, found identifier `println`
   at SourceFile/statement_at_top.cb:3:1

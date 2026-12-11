@@ -1,0 +1,9 @@
+File package=main
+
+error[E0101]: expected a receiver, found `)`
+  at Receiver/empty.cb:3:7
+  |
+3 | func () Add(n int) {
+  |       ^ the type this method belongs to goes here
+  |
+help: a receiver is a name and a type, as in `func (c Counter) Value() int`; a function has no parentheses before its name

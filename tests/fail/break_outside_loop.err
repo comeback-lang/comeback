@@ -1,0 +1,9 @@
+error[E0415]: `break` is not inside a loop or a `switch`
+  at fail/break_outside_loop.cb:5:2
+  |
+5 |     break
+  |     ^^^^^ there is nothing here to leave
+  |
+help: to leave the function, write `return`
+
+cb: found 1 error; run `cb explain E0415` to read more about it

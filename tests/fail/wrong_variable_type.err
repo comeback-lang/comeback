@@ -1,0 +1,8 @@
+error[E0402]: `"three"` is a string, but variable `count` is `int`
+  at fail/wrong_variable_type.cb:4:18
+  |
+4 |     var count int = "three"
+  |               ~~~ variable `count` is declared here
+  |                     ^^^^^^^ expected `int`, found a string
+
+cb: found 1 error; run `cb explain E0402` to read more about it

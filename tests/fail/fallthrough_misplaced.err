@@ -1,0 +1,9 @@
+error[E0415]: `fallthrough` stands where it cannot be used
+  at fail/fallthrough_misplaced.cb:8:4
+  |
+8 |             fallthrough
+  |             ^^^^^^^^^^^ not the last statement of a `case`
+  |
+note: `fallthrough` goes on with the statements of the next `case`, so it must be the last statement of a `case` that has another one after it
+
+cb: found 1 error; run `cb explain E0415` to read more about it

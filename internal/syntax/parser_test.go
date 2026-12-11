@@ -89,25 +89,11 @@ func checkTree(t *testing.T, tree Tree) {
 		if n.Span.Start < parent.Start || n.Span.End > parent.End {
 			t.Errorf("node %d (%d..%d) is outside its parent (%d..%d)", index, n.Span.Start, n.Span.End, parent.Start, parent.End)
 		}
-		list := func(l int32) {
-			for i := 0; i < tree.ListLen(l); i++ {
-				walk(tree.ListAt(l, i), n.Span)
-			}
-		}
-		switch n.Kind {
-		case NodeFile, NodeBlock:
-			list(n.A)
-		case NodeFuncDecl:
-			walk(n.A, n.Span)
-			walk(n.B, n.Span)
-		case NodeExprStmt:
-			walk(n.A, n.Span)
-		case NodeCall:
-			walk(n.A, n.Span)
-			list(n.B)
-		case NodeIdent, NodeString, NodeBad:
-		default:
+		if n.Kind == NodeNone || n.Kind >= nodeKindCount {
 			t.Errorf("node %d has the unexpected kind %d", index, n.Kind)
+		}
+		for _, child := range tree.Children(index) {
+			walk(child, n.Span)
 		}
 	}
 	walk(tree.Root, source.Span{Start: 0, End: size})

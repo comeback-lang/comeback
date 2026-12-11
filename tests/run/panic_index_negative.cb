@@ -1,0 +1,8 @@
+package main
+
+func main() {
+	nums := []int{1, 2, 3}
+	i := -1
+	nums[i] = 4
+	println(nums[0])
+}

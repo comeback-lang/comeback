@@ -1,0 +1,11 @@
+File package=main
+  FuncDecl
+    name: Ident all
+    signature: Signature
+      results:
+        Param
+          type: SliceType
+            element: Ident string
+    body: Block
+      Return
+        Ident names

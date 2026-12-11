@@ -1,0 +1,18 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Bad
+
+error[E0101]: `~` is not an operator on values
+  at UnaryExpr/tilde.cb:4:6
+  |
+4 |     a = ~mask
+  |         ^ expected an expression
+  |
+note: the operator that inverts every bit of an integer is `^`, as in `^x`
+help: write `^`
+  |
+4 |     a = ^mask
+  |         +

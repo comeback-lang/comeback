@@ -1,0 +1,10 @@
+package main
+
+func share(total, people int) int {
+	return total / people
+}
+
+func main() {
+	println(share(10, 2))
+	println(share(10, 0))
+}

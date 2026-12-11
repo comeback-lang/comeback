@@ -1,0 +1,35 @@
+error[E0401]: `p.X * f` mixes two types: `int` and `float64`
+  at fail/several_type_errors.cb:8:19
+  |
+8 |     return Point{p.X * f, p.Y}
+  |                  ~~~ this is `int`
+  |                      ^ `*` needs both sides to be of one type
+  |                        ~ this is `float64`
+  |
+note: comeback, like Go, never converts between types by itself
+help: convert one side to the type of the other
+  |
+8 |     return Point{float64(p.X) * f, p.Y}
+  |                  ++++++++   +
+
+error[E0402]: `"two"` is a string, but parameter `f` of `scale` is `float64`
+  at fail/several_type_errors.cb:12:26
+   |
+ 7 | func scale(p Point, f float64) Point {
+   |                     ~ parameter `f` of `scale` is declared here
+  ...
+12 |     p := scale(Point{1, 2}, "two")
+   |                             ^^^^^ expected `float64`, found a string
+
+error[E0219]: `Point` has no field or method `Z`
+  at fail/several_type_errors.cb:13:12
+   |
+ 3 | type Point struct {
+   |      ~~~~~ `Point` is declared here
+  ...
+13 |     println(p.Z)
+   |               ^ nothing in `Point` has this name
+   |
+note: its fields are `X` and `Y`
+
+cb: found 3 errors; run `cb explain E0401` to read more about the first

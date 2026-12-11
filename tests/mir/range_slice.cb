@@ -1,0 +1,13 @@
+package main
+
+func total(nums []int) int {
+	t := 0
+	for i, n := range nums {
+		t += i * n
+	}
+	return t
+}
+
+func main() {
+	println(total([]int{4, 5, 6}))
+}

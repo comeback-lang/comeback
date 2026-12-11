@@ -1,0 +1,12 @@
+File package=main
+
+error[E0101]: expected a type or `=`, found number `3`
+  at VarSpec/bad_type.cb:3:11
+  |
+3 | var count 3
+  |           ^ the type of the variable goes here, or `=` and its value
+  |
+help: give the value with `=`
+  |
+3 | var count = 3
+  |           +

@@ -1,0 +1,9 @@
+error[E0214]: `int` is a type, not a value
+  at fail/type_as_value.cb:4:7
+  |
+4 |     x := int
+  |          ^^^ a value is needed here
+  |
+help: to make a value of this type, convert one, as in `int(x)`, or write a literal
+
+cb: found 1 error; run `cb explain E0214` to read more about it

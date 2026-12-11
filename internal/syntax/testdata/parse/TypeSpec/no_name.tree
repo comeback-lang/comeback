@@ -1,0 +1,7 @@
+File package=main
+
+error[E0101]: expected a type name, found `=`
+  at TypeSpec/no_name.cb:3:6
+  |
+3 | type = int
+  |      ^ the name of the type goes here

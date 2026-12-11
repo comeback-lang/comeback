@@ -1,0 +1,12 @@
+File package=main
+
+error[E0101]: the fields of a struct type are not separated by commas
+  at StructType/commas.cb:3:25
+  |
+3 | type Point struct{ x int, y int }
+  |                         ^ expected the end of the line or `;`
+  |
+help: write `;`, or start a new line
+  |
+3 | type Point struct{ x int; y int }
+  |                         +

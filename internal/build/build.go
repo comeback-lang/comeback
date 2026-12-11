@@ -8,9 +8,11 @@ import (
 	"strings"
 
 	"github.com/comeback-lang/comeback/internal/check"
-	"github.com/comeback-lang/comeback/internal/codegen"
 	"github.com/comeback-lang/comeback/internal/diag"
+	"github.com/comeback-lang/comeback/internal/emit"
 	"github.com/comeback-lang/comeback/internal/host"
+	"github.com/comeback-lang/comeback/internal/lower"
+	"github.com/comeback-lang/comeback/internal/mir"
 	"github.com/comeback-lang/comeback/internal/source"
 	"github.com/comeback-lang/comeback/internal/syntax"
 	"github.com/comeback-lang/comeback/internal/toolchain"
@@ -24,27 +26,60 @@ type Options struct {
 	Source   string // the source file
 	Output   string // the executable to write; empty means the default, see DefaultOutput
 	EmitLL   bool   // keep the generated LLVM IR beside the executable
+	EmitMIR  bool   // write the MIR beside the executable
 	Manifest string // if set, do not run clang: write its command line to this file
+	Optimize bool   // have clang optimize the program
+	Sanitize bool   // build with AddressSanitizer, which finds memory errors as the program runs
 	JSON     bool   // report diagnostics as JSON, one object a line
 	Color    bool   // color the text form of diagnostics
 }
 
-// Front runs the front end on one file and returns its LLVM IR. Each pass runs only
-// when the passes before it found nothing, so no message is ever about a mistake that
-// was already reported.
-func Front(file source.File) (string, []diag.Diagnostic) {
+// Middle runs the passes that understand the program, on one file, and returns its
+// MIR. Each pass runs only when the passes before it found nothing, so no message is
+// ever about a mistake that was already reported.
+func Middle(file source.File) (mir.Program, []diag.Diagnostic) {
 	toks, diags := syntax.Lex(file)
 	tree, parseDiags := syntax.Parse(file, toks)
 	diags = append(diags, parseDiags...)
 	if len(diags) > 0 {
 		diag.Sort(diags)
-		return "", diags
+		return mir.Program{}, diags
 	}
 	info, checkDiags := check.Check(tree)
 	if len(checkDiags) > 0 {
-		return "", checkDiags
+		return mir.Program{}, checkDiags
 	}
-	return codegen.Emit(tree, info), diags
+	program := lower.Lower(tree, info)
+	if problems := mir.Verify(program); len(problems) > 0 {
+		// The program passed every check, and cb itself then produced something
+		// wrong. Saying so beats handing clang code that may do anything.
+		d := diag.Diagnostic{
+			Code:      diag.InternalError,
+			Message:   "cb made a mistake while compiling this program",
+			Unlocated: true,
+			Notes:     []string{"the program is correct as far as cb can tell; the fault is in cb's own middle representation of it"},
+			Help:      []string{"please report this as a defect in cb, with the program"},
+		}
+		const most = 5
+		for i, problem := range problems {
+			if i == most {
+				d.Notes = append(d.Notes, strconv.Itoa(len(problems)-most)+" more findings are left out here")
+				break
+			}
+			d.Notes = append(d.Notes, "the verifier found: "+problem)
+		}
+		return mir.Program{}, []diag.Diagnostic{d}
+	}
+	return program, diags
+}
+
+// Front runs the whole front end on one file and returns its LLVM IR.
+func Front(file source.File) (string, []diag.Diagnostic) {
+	program, diags := Middle(file)
+	if len(diags) > 0 {
+		return "", diags
+	}
+	return emit.Emit(program, emit.Options{}), diags
 }
 
 // Report returns diagnostics in the form the options ask for. The text form ends with
@@ -101,10 +136,11 @@ func Build(opts Options) (string, bool) {
 		return Report(source.New(opts.Source, ""), fileError("cannot read `"+opts.Source+"`", err), opts), false
 	}
 	file := source.New(opts.Source, text)
-	ir, diags := Front(file)
+	program, diags := Middle(file)
 	if len(diags) > 0 {
 		return Report(file, diags, opts), false
 	}
+	ir := emit.Emit(program, emit.Options{Sanitize: opts.Sanitize})
 
 	output := opts.Output
 	if output == "" {
@@ -119,6 +155,11 @@ func Build(opts Options) (string, bool) {
 			Notes:     []string{"a directory with that name is in the way"},
 			Help:      []string{"name another output with the flag -o"},
 		}}, opts), false
+	}
+	if opts.EmitMIR {
+		if err := host.WriteFile(output+".mir", mir.Text(program)); err != nil {
+			return Report(file, fileError("cannot write `"+output+".mir`", err), opts), false
+		}
 	}
 	if opts.EmitLL || opts.Manifest != "" {
 		diags = link(opts, ir, output+".ll", output, true)
@@ -140,7 +181,16 @@ func link(opts Options, ir string, llPath string, output string, kept bool) []di
 	if err := host.WriteFile(llPath, ir); err != nil {
 		return fileError("cannot write `"+llPath+"`", err)
 	}
-	args := []string{"-Wno-override-module", "-o", output, llPath}
+	args := []string{"-Wno-override-module"}
+	if opts.Optimize {
+		args = append(args, "-O2")
+	}
+	if opts.Sanitize {
+		args = append(args, "-fsanitize=address")
+	}
+	// The math library last: on some targets LLVM turns an operation on floating
+	// point numbers into a call of it.
+	args = append(args, "-o", output, llPath, "-lm")
 	if opts.Manifest != "" {
 		name, _ := toolchain.ClangName()
 		if err := host.WriteFile(opts.Manifest, CommandLine(name, args)+"\n"); err != nil {

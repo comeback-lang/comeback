@@ -1,0 +1,6 @@
+package main
+
+func main() {
+	var days [7]int
+	println(days[7])
+}

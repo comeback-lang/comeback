@@ -1,0 +1,2 @@
+panic: index out of range [2] with length 0
+  at run/panic_index_after_call.cb:31:10

@@ -1,0 +1,20 @@
+package main
+
+type log struct {
+	lines []string
+	last  []string
+}
+
+var all []string
+
+func (l inout log) take(lines []string) {
+	l.lines = lines
+	all = lines
+	l.last = []string(lines)
+}
+
+func main() {
+	var l log
+	l.take([]string{"a", "b"})
+	println(len(l.lines), len(l.last), len(all))
+}

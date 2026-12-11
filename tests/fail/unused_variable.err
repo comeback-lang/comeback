@@ -1,0 +1,9 @@
+error[E0209]: variable `total` is declared and never used
+  at fail/unused_variable.cb:4:2
+  |
+4 |     total := 0
+  |     ^^^^^ nothing reads `total`
+  |
+help: remove the variable, or assign what it would hold to `_` if only the side effect is wanted
+
+cb: found 1 error; run `cb explain E0209` to read more about it

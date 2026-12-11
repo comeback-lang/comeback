@@ -1,0 +1,9 @@
+File package=main
+
+error[E0199]: `view struct` types are not supported yet
+  at TypeSpec/view_struct.cb:3:11
+  |
+3 | type Line view struct {
+  |           ^^^^^^^^^^^ not supported by this version of cb
+  |
+note: this is part of the comeback language, but this version of cb does not compile it yet

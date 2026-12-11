@@ -1,16 +1,18 @@
 File package=main
-  FuncDecl main
-    Block
-      Bad
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      If
+        condition: Ident ready
+        then: Block
+          ExprStmt
+            Call
+              function: Ident println
+              arguments:
+                String "go"
       ExprStmt
         Call
-          Ident println
-          String "after"
-
-error[E0199]: `if` statements are not supported yet
-  at Statement/if.cb:4:2
-  |
-4 |     if ready {
-  |     ^^ not supported by this version of cb
-  |
-note: this is part of the comeback language, but this version of cb does not compile it yet
+          function: Ident println
+          arguments:
+            String "after"

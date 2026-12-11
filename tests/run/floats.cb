@@ -1,0 +1,42 @@
+package main
+
+func half(f float64) float64 { return f / 2 }
+
+func main() {
+	x := 1.5
+	y := 0.25
+	println(x+y, x-y, x*y, x/y, -x, half(x))
+	println(0.1+0.2, 1.0/3.0, 2.0/3.0)
+	println(1e21, 1e20, 1e-6, 1e-7, 123456789.0, 1.0, 100.0, 0.000001234, 5e-324, 1.7976931348623157e308)
+	var f float32 = 0.1
+	println(f, f*3, float64(f), float32(16777217), float32(3.4e38), float32(1e-45))
+	zero := 0.0
+	nan := zero / zero
+	println(1/zero, -1/zero, nan, -zero, zero)
+	println(x < y, x > y, x <= x, x == 1.5, nan == nan, nan != nan, nan < 1, zero == -zero)
+
+	// To an integer: toward zero. Out of range gives the nearest value the type
+	// has, and what is not a number gives 0.
+	huge := 1e30
+	println(int(x*2.6), int(-x*2.6), int64(huge), int64(-huge), int32(huge), int32(-huge))
+	println(int8(huge), int8(-huge), uint8(-huge), uint8(huge), uint64(huge), uint64(-x), int(nan), uint32(nan))
+	println(int(1/zero), int(-1/zero), uint16(1/zero))
+
+	// From an integer.
+	n := 7
+	var most uint64 = 18446744073709551615
+	var least int64 = -9223372036854775808
+	println(float64(n)/2, float32(n)/2, float64(most), float64(least), float32(most))
+	var total float64
+	for i := 1; i <= 10; i++ {
+		total += float64(i) / 10
+	}
+	println(total, total == 5.5, min(x, y, 0.5), max(x, y))
+	x += 1
+	x *= 2
+	x -= 0.5
+	x /= 3
+	println(x, float32(x))
+	const third = 1.0 / 3
+	println(third, third*3 == 1, float32(third))
+}

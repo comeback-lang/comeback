@@ -1,0 +1,11 @@
+package main
+
+func limit() int {
+	return 10
+}
+
+const max = limit()
+
+func main() {
+	println(max)
+}

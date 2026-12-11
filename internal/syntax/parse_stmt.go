@@ -1,0 +1,660 @@
+package syntax
+
+import (
+	"github.com/comeback-lang/comeback/internal/diag"
+	"github.com/comeback-lang/comeback/internal/source"
+)
+
+// Block = "{" StatementList "}" .
+func (p *parser) block() int32 {
+	open := p.tok()
+	p.advance()
+	stmts := p.statementList(open, false)
+	if p.tok().Kind == RightBrace {
+		p.advance()
+	}
+	return p.add(Node{Kind: NodeBlock, Span: source.Span{Start: open.Span.Start, End: p.previousEnd(open.Span.End)}, A: p.addList(stmts)})
+}
+
+// StatementList = { Statement ";" } .
+//
+// The semicolon after the last statement may be left out. The list ends at the `}` of
+// the block that holds it, and inside a `switch` also at the next `case` or `default`.
+func (p *parser) statementList(open Token, clauses bool) []int32 {
+	stmts := []int32{}
+	for {
+		k := p.tok().Kind
+		if k == RightBrace || (clauses && (k == Case || k == Default)) {
+			return stmts
+		}
+		p.quiet = false
+		p.lexical = false
+		p.parens = 0
+		p.braces = 0
+		p.noLit = false
+		if k == EOF {
+			p.unclosedBlock(open)
+			return stmts
+		}
+		if k == Semicolon {
+			p.advance()
+			continue
+		}
+		stmts = append(stmts, p.statement())
+		k = p.tok().Kind
+		if k != Semicolon && k != RightBrace && k != EOF && !(clauses && (k == Case || k == Default)) {
+			p.fail(p.expected("the end of the statement", "a new statement must start on a new line, or after `;`"))
+			p.syncStatement(false)
+		}
+	}
+}
+
+// Statement = Declaration | LabeledStmt | SimpleStmt | ReturnStmt | BreakStmt |
+//
+//	ContinueStmt | FallthroughStmt | Block | IfStmt | SwitchStmt | ForStmt .
+//
+// FallthroughStmt = "fallthrough" .
+func (p *parser) statement() int32 {
+	tok := p.tok()
+	start := tok.Span.Start
+	node := int32(0)
+	ok := false
+	lineEndOnly := false
+	switch tok.Kind {
+	case LeftBrace:
+		return p.block()
+	case Const, Var, Type:
+		node, ok = p.declaration()
+	case If:
+		lineEndOnly = true
+		node, ok = p.ifStmt()
+	case For:
+		lineEndOnly = true
+		node, ok = p.forStmt()
+	case Switch:
+		lineEndOnly = true
+		node, ok = p.switchStmt()
+	case Return:
+		node, ok = p.returnStmt()
+	case Break, Continue:
+		node, ok = p.branchStmt()
+	case Fallthrough:
+		p.advance()
+		node, ok = p.add(Node{Kind: NodeFallthrough, Span: tok.Span}), true
+	case Goto:
+		lineEndOnly = true
+		p.unsupportedWithHelp(tok.Span, "`goto` statements", []string{
+			"to leave or repeat an outer loop, label it and use `break` or `continue` with the label",
+		})
+	case Defer, Go, Select:
+		lineEndOnly = true
+		p.unsupported(tok.Span, "`"+tok.Kind.String()+"` statements")
+	case Func:
+		lineEndOnly = true
+		if p.peek().Kind == Ident {
+			p.fail(diag.Diagnostic{
+				Code:    diag.UnexpectedToken,
+				Message: "a function cannot be declared inside another function",
+				Primary: diag.Label{Span: source.Span{Start: start, End: p.peek().Span.End}, Text: "this declaration is inside a function body"},
+				Help:    []string{"move the declaration to the top level of the file"},
+			})
+		} else {
+			p.unsupported(tok.Span, "function literals")
+		}
+	default:
+		if tok.Kind == Ident && p.peek().Kind == Colon {
+			return p.labeled()
+		}
+		expr, kind, fine := p.simple(false)
+		if fine {
+			node, ok = p.wrap(expr, kind), true
+		}
+	}
+	if !ok {
+		p.syncStatement(lineEndOnly)
+		return p.bad(start)
+	}
+	return node
+}
+
+// The kinds of simple statement that simple tells apart for its callers.
+const (
+	simpleExpr  = iota // an expression; the node is the expression itself
+	simpleOther        // an assignment, a short declaration, `x++` or `x--`
+	simpleRange        // the range clause of a `for` statement: a NodeRange without its body
+)
+
+// wrap turns what simple returned into a statement node.
+func (p *parser) wrap(node int32, kind int) int32 {
+	if kind != simpleExpr {
+		return node
+	}
+	return p.add(Node{Kind: NodeExprStmt, Span: p.tree.Nodes[node].Span, A: node})
+}
+
+func isAssignOp(k Kind) bool {
+	switch k {
+	case Assign, AddAssign, SubAssign, MulAssign, QuoAssign, RemAssign, AndAssign,
+		OrAssign, XorAssign, ShlAssign, ShrAssign, AndNotAssign:
+		return true
+	}
+	return false
+}
+
+// SimpleStmt     = ExpressionStmt | IncDecStmt | Assignment | ShortVarDecl .
+// ExpressionStmt = Expression .
+// IncDecStmt     = Expression ( "++" | "--" ) .
+// Assignment     = ExpressionList assign_op ExpressionList .
+// ShortVarDecl   = IdentifierList ":=" ExpressionList .
+// RangeClause    = [ ExpressionList "=" | IdentifierList ":=" ] "range" Expression .
+//
+// A range clause is accepted only where the caller says so: in a `for` header.
+func (p *parser) simple(rangeOK bool) (int32, int, bool) {
+	start := p.tok().Span.Start
+	left, ok := p.expressionList("a statement")
+	if !ok {
+		return 0, 0, false
+	}
+	op := p.tok()
+	switch k := op.Kind; {
+	case k == Define || isAssignOp(k):
+		if k == Define {
+			for _, item := range left {
+				if p.tree.Nodes[item].Kind != NodeIdent {
+					p.fail(diag.Diagnostic{
+						Code:    diag.UnexpectedToken,
+						Message: "`:=` declares new variables, so only names can stand on its left",
+						Primary: diag.Label{Span: p.tree.Nodes[item].Span, Text: "this is not a name"},
+						Related: []diag.Label{{Span: op.Span, Text: "declared here"}},
+						Help:    []string{"to assign to something that exists already, use `=`"},
+					})
+					return 0, 0, false
+				}
+			}
+		}
+		p.assignAt = op.Span
+		p.advance()
+		if p.tok().Kind == Range && (k == Define || k == Assign) {
+			if !rangeOK {
+				d := p.expected("an expression", "`range` can only stand in the header of a `for` statement")
+				d.Help = []string{"to loop over the elements, write `for i, v := range x { ... }`"}
+				p.fail(d)
+				return 0, 0, false
+			}
+			return p.rangeClause(start, left, k)
+		}
+		if !p.valueAfter(op) {
+			return 0, 0, false
+		}
+		right, ok := p.expressionList("an expression")
+		if !ok {
+			return 0, 0, false
+		}
+		node := p.add(Node{Kind: NodeAssign, Op: k, Span: p.span(start), A: p.addList(left), B: p.addList(right)})
+		return node, simpleOther, true
+	case k == Inc || k == Dec:
+		if len(left) != 1 {
+			p.fail(diag.Diagnostic{
+				Code:    diag.UnexpectedToken,
+				Message: "`" + k.String() + "` changes one value, not a list",
+				Primary: diag.Label{Span: op.Span, Text: "this follows a list of " + count(len(left)) + " expressions"},
+				Help:    []string{"write one statement for each value"},
+			})
+			return 0, 0, false
+		}
+		p.advance()
+		return p.add(Node{Kind: NodeIncDec, Op: k, Span: p.span(start), A: left[0]}), simpleOther, true
+	case k == Arrow:
+		p.unsupported(op.Span, "channel operations")
+		return 0, 0, false
+	}
+	if len(left) > 1 {
+		d := p.expected("`=` or `:=`", "a list of expressions must be assigned to, or declared")
+		d.Related = []diag.Label{{
+			Span: source.Span{Start: start, End: p.previousEnd(start)},
+			Text: "this is a list of " + count(len(left)) + " expressions",
+		}}
+		p.fail(d)
+		return 0, 0, false
+	}
+	return left[0], simpleExpr, true
+}
+
+// count writes a small number in words, for messages.
+func count(n int) string {
+	words := []string{"no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"}
+	if n >= 0 && n < len(words) {
+		return words[n]
+	}
+	return "many"
+}
+
+// rangeClause parses from `range` on. The loop's body is added by forStmt.
+func (p *parser) rangeClause(start int, variables []int32, op Kind) (int32, int, bool) {
+	keyword := p.tok()
+	p.advance()
+	if p.tok().Kind == And {
+		p.unsupportedWithHelp(source.Span{Start: keyword.Span.Start, End: p.tok().Span.End}, "loops over a borrow (`range &x`)", []string{
+			"range over the value itself: `for i, v := range x { ... }` gives a copy of each element",
+		})
+		return 0, 0, false
+	}
+	if !p.startsExpression(p.tok()) {
+		d := p.expected("an expression", "what the loop ranges over goes here")
+		d.Related = []diag.Label{{Span: keyword.Span, Text: "`range` needs a value on its right"}}
+		p.fail(d)
+		return 0, 0, false
+	}
+	over, ok := p.expression("an expression")
+	if !ok {
+		return 0, 0, false
+	}
+	node := p.add(Node{Kind: NodeRange, Op: op, Span: p.span(start), A: p.addList(variables), B: over})
+	return node, simpleRange, true
+}
+
+// header parses what stands between `if` or `switch` and the `{`: a simple statement
+// followed by `;`, then an expression. Either part may be missing; the caller decides
+// whether that is allowed. The results are the statement and the expression.
+func (p *parser) header() (int32, int32, bool) {
+	if p.tok().Kind == LeftBrace {
+		return 0, 0, true
+	}
+	init := int32(0)
+	if !written(p.tok()) {
+		expr, kind, ok := p.simple(false)
+		if !ok {
+			return 0, 0, false
+		}
+		if !written(p.tok()) {
+			if kind == simpleExpr {
+				return 0, expr, true
+			}
+			n := p.tree.Nodes[expr]
+			last := int32(0)
+			if n.Kind == NodeAssign && p.tree.ListLen(n.B) > 0 {
+				last = p.tree.ListAt(n.B, p.tree.ListLen(n.B)-1)
+			}
+			switch {
+			case p.tok().Kind == LeftBrace && last != 0 && p.tree.Nodes[last].Kind == NodeIdent && p.literalInHeader(last, true):
+			case n.Kind == NodeAssign && n.Op == Assign && p.tok().Kind == LeftBrace:
+				p.fail(diag.Diagnostic{
+					Code:    diag.UnexpectedToken,
+					Message: "expected a condition, found an assignment",
+					Primary: diag.Label{Span: p.assignAt, Text: "`=` assigns a value; it does not compare"},
+					Fixes:   []diag.Fix{{Span: p.assignAt, Replacement: "==", Text: "compare with `==`"}},
+				})
+			default:
+				d := p.expected("`;`", "a statement in this place is followed by `;` and the value to test")
+				d.Related = []diag.Label{{Span: n.Span, Text: "this is a statement, not a value"}}
+				d.Help = []string{"the full form is `if x := f(); x > 0 { ... }`"}
+				p.fail(d)
+			}
+			return 0, 0, false
+		}
+		init = p.wrap(expr, kind)
+	}
+	p.advance()
+	if p.tok().Kind == LeftBrace {
+		return init, 0, true
+	}
+	value, ok := p.expression("an expression")
+	if !ok {
+		return 0, 0, false
+	}
+	return init, value, true
+}
+
+// IfStmt = "if" [ SimpleStmt ";" ] Expression Block [ "else" ( IfStmt | Block ) ] .
+func (p *parser) ifStmt() (int32, bool) {
+	keyword := p.tok()
+	start := keyword.Span.Start
+	p.advance()
+	outer := p.noLit
+	p.noLit = true
+	init, condition, ok := p.header()
+	p.noLit = outer
+	if !ok {
+		return 0, false
+	}
+	if condition == 0 {
+		p.fail(diag.Diagnostic{
+			Code:    diag.UnexpectedToken,
+			Message: "this `if` has no condition",
+			Primary: diag.Label{Span: p.tok().Span, Text: "expected a condition before this `{`"},
+			Related: []diag.Label{{Span: keyword.Span, Text: "an `if` runs its block when the condition after it is true"}},
+		})
+		return 0, false
+	}
+	if !p.openBrace(start, "an `if` statement", "its condition", "statement") {
+		d := p.expected("`{`", "the block of the `if` must start here")
+		d.Help = []string{"the statements an `if` runs always stand between braces: `if x > 0 { ... }`"}
+		p.fail(d)
+		return 0, false
+	}
+	then := p.block()
+	otherwise := int32(0)
+	switch tok := p.tok(); {
+	case tok.Kind == Else:
+		p.advance()
+		switch p.tok().Kind {
+		case If:
+			otherwise, ok = p.ifStmt()
+			if !ok {
+				return 0, false
+			}
+		case LeftBrace:
+			otherwise = p.block()
+		default:
+			d := p.expected("`{` or `if`", "`else` is followed by a block or by another `if`")
+			d.Related = []diag.Label{{Span: tok.Span, Text: "after this `else`"}}
+			p.fail(d)
+			return 0, false
+		}
+	case lineEnd(tok) && p.peek().Kind == Else:
+		other := p.peek()
+		d := diag.Diagnostic{
+			Code:    diag.UnexpectedToken,
+			Message: "`else` must be on the same line as the `}` before it",
+			Primary: diag.Label{Span: other.Span, Text: "this `else` starts a new line"},
+			Related: []diag.Label{{Span: tok.Span, Text: "a line break here ends the `if` statement"}},
+		}
+		if p.blank(tok.Span.Start, other.Span.Start) {
+			d.Fixes = []diag.Fix{{
+				Span:        source.Span{Start: tok.Span.Start, End: other.Span.Start},
+				Replacement: " ",
+				Text:        "move the `else` up",
+			}}
+		}
+		p.fail(d)
+		p.advance()
+		p.advance()
+		switch p.tok().Kind {
+		case If:
+			otherwise, ok = p.ifStmt()
+			if !ok {
+				return 0, false
+			}
+		case LeftBrace:
+			otherwise = p.block()
+		default:
+			return 0, false
+		}
+	}
+	return p.add(Node{Kind: NodeIf, Span: p.span(start), A: init, B: condition, C: then, D: otherwise}), true
+}
+
+// ForStmt   = "for" [ Condition | ForClause | RangeClause ] Block .
+// Condition = Expression .
+// ForClause = [ SimpleStmt ] ";" [ Condition ] ";" [ SimpleStmt ] .
+func (p *parser) forStmt() (int32, bool) {
+	keyword := p.tok()
+	start := keyword.Span.Start
+	p.advance()
+	outer := p.noLit
+	p.noLit = true
+	node, ok := p.forHeader(start)
+	p.noLit = outer
+	if !ok {
+		return 0, false
+	}
+	if !p.openBrace(start, "a `for` statement", "its header", "statement") {
+		d := p.expected("`{`", "the body of the loop must start here")
+		d.Help = []string{"the statements a loop repeats always stand between braces: `for i < n { ... }`"}
+		p.fail(d)
+		return 0, false
+	}
+	body := p.block()
+	if p.tree.Nodes[node].Kind == NodeRange {
+		p.tree.Nodes[node].C = body
+	} else {
+		p.tree.Nodes[node].D = body
+	}
+	p.tree.Nodes[node].Span = p.span(start)
+	return node, true
+}
+
+// forHeader parses what stands between `for` and the `{`, and returns a NodeFor or a
+// NodeRange that has no body yet.
+func (p *parser) forHeader(start int) (int32, bool) {
+	if p.tok().Kind == LeftBrace {
+		return p.add(Node{Kind: NodeFor, Span: p.span(start)}), true
+	}
+	if p.tok().Kind == Range {
+		node, _, ok := p.rangeClause(start, []int32{}, EOF)
+		return node, ok
+	}
+	full := "the full form is `for i := 0; i < n; i++ { ... }`"
+	init := int32(0)
+	if !written(p.tok()) {
+		expr, kind, ok := p.simple(true)
+		if !ok {
+			return 0, false
+		}
+		if kind == simpleRange {
+			return expr, true
+		}
+		if !written(p.tok()) {
+			if kind != simpleExpr {
+				d := p.expected("`;`", "a loop that starts with a statement goes on with `;` and its condition")
+				d.Related = []diag.Label{{Span: p.tree.Nodes[expr].Span, Text: "this is a statement, not a condition"}}
+				d.Help = []string{full}
+				p.fail(d)
+				return 0, false
+			}
+			return p.add(Node{Kind: NodeFor, Span: p.span(start), B: expr}), true
+		}
+		init = p.wrap(expr, kind)
+	}
+	p.advance()
+	condition := int32(0)
+	if p.tok().Kind != Semicolon {
+		c, ok := p.expression("a condition")
+		if !ok {
+			return 0, false
+		}
+		condition = c
+	}
+	if !written(p.tok()) {
+		d := p.expected("`;`", "the condition of a loop with three parts is followed by `;`")
+		if p.tok().Kind == LeftBrace {
+			after := p.previousEnd(0)
+			d.Fixes = []diag.Fix{{Span: source.Span{Start: after, End: after}, Replacement: ";", Text: "add the `;`"}}
+		} else {
+			d.Help = []string{full}
+		}
+		p.fail(d)
+		return 0, false
+	}
+	p.advance()
+	post := int32(0)
+	if p.tok().Kind != LeftBrace {
+		expr, kind, ok := p.simple(false)
+		if !ok {
+			return 0, false
+		}
+		if n := p.tree.Nodes[expr]; n.Kind == NodeAssign && n.Op == Define {
+			p.tree.Broken = true
+			if !p.quiet {
+				p.quiet = true
+				p.diags = append(p.diags, diag.Diagnostic{
+					Code:    diag.UnexpectedToken,
+					Message: "the last part of a `for` header cannot declare a variable",
+					Primary: diag.Label{Span: p.assignAt, Text: "`:=` declares a new variable each time around"},
+					Fixes:   []diag.Fix{{Span: p.assignAt, Replacement: "=", Text: "assign with `=`"}},
+				})
+			}
+			return 0, false
+		}
+		post = p.wrap(expr, kind)
+	}
+	return p.add(Node{Kind: NodeFor, Span: p.span(start), A: init, B: condition, C: post}), true
+}
+
+// SwitchStmt = "switch" [ SimpleStmt ";" ] [ Expression ] "{" { CaseClause } "}" .
+// CaseClause = SwitchCase ":" StatementList .
+// SwitchCase = "case" ExpressionList | "default" .
+func (p *parser) switchStmt() (int32, bool) {
+	keyword := p.tok()
+	start := keyword.Span.Start
+	p.advance()
+	outer := p.noLit
+	p.noLit = true
+	init, tag, ok := p.header()
+	p.noLit = outer
+	if !ok {
+		return 0, false
+	}
+	if !p.openBrace(start, "a `switch` statement", "its header", "statement") {
+		p.fail(p.expected("`{`", "the cases of the `switch` must start here"))
+		return 0, false
+	}
+	open := p.tok()
+	p.advance()
+	cases := []int32{}
+	for p.tok().Kind != RightBrace {
+		p.quiet = false
+		p.lexical = false
+		p.parens = 0
+		p.braces = 0
+		p.noLit = false
+		tok := p.tok()
+		if tok.Kind == EOF {
+			p.unclosedBlock(open)
+			break
+		}
+		if tok.Kind == Semicolon {
+			p.advance()
+			continue
+		}
+		if tok.Kind != Case && tok.Kind != Default {
+			d := p.expected("`case` or `default`", "a statement of a `switch` must belong to a case")
+			d.Related = []diag.Label{{Span: keyword.Span, Text: "the body of this `switch` starts without one"}}
+			p.fail(d)
+			p.syncStatement(false)
+			continue
+		}
+		p.advance()
+		flag := uint8(0)
+		values := []int32{}
+		good := true
+		switch {
+		case tok.Kind == Default:
+			flag = FlagDefault
+		case p.tok().Kind == Colon:
+			d := p.expected("a value", "the values this case matches go here")
+			d.Related = []diag.Label{{Span: tok.Span, Text: "a `case` names at least one value"}}
+			d.Help = []string{"for the statements to run when no case matches, write `default:`"}
+			p.fail(d)
+			good = false
+		default:
+			values, good = p.expressionList("a value")
+		}
+		if good && p.tok().Kind != Colon {
+			label := "the values of a case end with `:`"
+			if tok.Kind == Default {
+				label = "`default` is followed by `:`"
+			}
+			d := p.expected("`:`", label)
+			after := p.previousEnd(0)
+			if lineEnd(p.tok()) || p.file.LineOf(p.tok().Span.Start) != p.file.LineOf(after) {
+				// Only the `:` is missing: the statements of the case follow as they are.
+				d.Primary = diag.Label{Span: source.Span{Start: after, End: after}, Text: label}
+				d.Fixes = []diag.Fix{{Span: source.Span{Start: after, End: after}, Replacement: ":", Text: "add the `:`"}}
+				p.fail(d)
+			} else {
+				p.fail(d)
+				p.syncCase()
+			}
+		} else if good {
+			p.advance()
+		} else {
+			p.syncCase()
+		}
+		body := p.statementList(open, true)
+		cases = append(cases, p.add(Node{Kind: NodeCase, Flag: flag, Span: p.span(tok.Span.Start), A: p.addList(values), B: p.addList(body)}))
+	}
+	if p.tok().Kind == RightBrace {
+		p.advance()
+	}
+	return p.add(Node{Kind: NodeSwitch, Span: p.span(start), A: init, B: tag, C: p.addList(cases)}), true
+}
+
+// syncCase skips the rest of a case header that could not be parsed: through its `:`
+// when the line has one, and otherwise to the end of the line.
+func (p *parser) syncCase() {
+	p.parens = 0
+	p.braces = 0
+	depth := 0
+	for {
+		tok := p.tok()
+		switch tok.Kind {
+		case EOF:
+			return
+		case LeftParen, LeftBracket, LeftBrace:
+			depth++
+		case RightParen, RightBracket:
+			if depth > 0 {
+				depth--
+			}
+		case RightBrace:
+			if depth == 0 {
+				return
+			}
+			depth--
+		case Colon:
+			if depth == 0 {
+				p.advance()
+				return
+			}
+		case Semicolon:
+			if depth == 0 {
+				return
+			}
+		}
+		p.advance()
+	}
+}
+
+// LabeledStmt = identifier ":" [ Statement ] .
+func (p *parser) labeled() int32 {
+	start := p.tok().Span.Start
+	label := p.ident()
+	p.advance()
+	stmt := int32(0)
+	if k := p.tok().Kind; k != RightBrace && k != Semicolon && k != EOF && k != Case && k != Default {
+		stmt = p.statement()
+	}
+	return p.add(Node{Kind: NodeLabeled, Span: p.span(start), A: label, B: stmt})
+}
+
+// ReturnStmt = "return" [ ExpressionList ] .
+func (p *parser) returnStmt() (int32, bool) {
+	keyword := p.tok()
+	p.advance()
+	values := []int32{}
+	if k := p.tok().Kind; k != Semicolon && k != RightBrace && k != EOF && k != Case && k != Default {
+		list, ok := p.expressionList("a value to return")
+		if !ok {
+			return 0, false
+		}
+		values = list
+	}
+	return p.add(Node{Kind: NodeReturn, Span: p.span(keyword.Span.Start), A: p.addList(values)}), true
+}
+
+// BreakStmt    = "break" [ identifier ] .
+// ContinueStmt = "continue" [ identifier ] .
+func (p *parser) branchStmt() (int32, bool) {
+	keyword := p.tok()
+	p.advance()
+	kind := NodeBreak
+	if keyword.Kind == Continue {
+		kind = NodeContinue
+	}
+	label := int32(0)
+	if p.tok().Kind == Ident {
+		label = p.ident()
+	}
+	return p.add(Node{Kind: kind, Span: p.span(keyword.Span.Start), A: label}), true
+}

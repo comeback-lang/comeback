@@ -1,0 +1,12 @@
+File package=main
+  FuncDecl
+    name: Ident f
+    signature: Signature
+      parameters:
+        Param
+          names:
+            Ident a
+            Ident b
+            Ident c
+          type: Ident float64
+    body: Block

@@ -1,0 +1,128 @@
+package main
+
+// A map checked against a model made of plain arrays: what it holds, and the order
+// its entries were inserted in. Each round fills a new map to a size around a power
+// of two, where its table is fullest, then deletes, inserts and updates at random.
+// The table is laid out differently in every run of the program; what the map holds
+// must not depend on it.
+
+const span = 8192
+
+type model struct {
+	has   [span]bool
+	value [span]int
+	order []int
+}
+
+func (d inout model) set(k int, v int) {
+	if !d.has[k] {
+		d.has[k] = true
+		d.order = append(d.order, k)
+	}
+	d.value[k] = v
+}
+
+func (d inout model) remove(k int) {
+	if !d.has[k] {
+		return
+	}
+	d.has[k] = false
+	n := 0
+	for i := 0; i < len(d.order); i++ {
+		if d.order[i] != k {
+			d.order[n] = d.order[i]
+			n++
+		}
+	}
+	d.order = d.order[:n]
+}
+
+// agree reports whether a map holds what the model holds, in the same order.
+func agree(m map[int]int, d model) bool {
+	if len(m) != len(d.order) {
+		return false
+	}
+	i := 0
+	for k, v := range m {
+		if i >= len(d.order) || d.order[i] != k || d.value[k] != v {
+			return false
+		}
+		i++
+	}
+	return i == len(d.order)
+}
+
+type random struct {
+	state uint64
+}
+
+func (r inout random) next(below int) int {
+	r.state = r.state*6364136223846793005 + 1442695040888963407
+	return int(r.state>>33) % below
+}
+
+func main() {
+	sizes := []int{1, 7, 8, 9, 15, 16, 17, 63, 64, 65, 500, 1023, 1024, 1025, 4096}
+	r := random{state: 2026}
+	differences := 0
+	rounds := 0
+	steps := 0
+	for round := 0; round < 45; round++ {
+		size := sizes[round%len(sizes)]
+		m := map[int]int{}
+		var d model
+		for len(m) < size {
+			k := r.next(span)
+			m[k] = k * 3
+			d.set(k, k*3)
+		}
+		if !agree(m, d) {
+			differences++
+		}
+		every := size/4 + 1
+		for step := 0; step < size*4; step++ {
+			k := r.next(span)
+			if step%2 == 0 && len(d.order) > 0 {
+				// A key the map holds, so that most deletions delete something.
+				k = d.order[r.next(len(d.order))]
+			}
+			switch r.next(4) {
+			case 0, 1:
+				delete(m, k)
+				d.remove(k)
+			case 2:
+				m[k] = step
+				d.set(k, step)
+			case 3:
+				m[k] += 5
+				if d.has[k] {
+					d.set(k, d.value[k]+5)
+				} else {
+					d.set(k, 5)
+				}
+			}
+			steps++
+			if step%every == 0 && !agree(m, d) {
+				differences++
+			}
+		}
+		if !agree(m, d) {
+			differences++
+		}
+		// Empty it one key at a time, then use it again.
+		for len(d.order) > 0 {
+			k := d.order[len(d.order)-1]
+			delete(m, k)
+			d.remove(k)
+		}
+		m[round] = round
+		d.set(round, round)
+		if !agree(m, d) {
+			differences++
+		}
+		rounds++
+	}
+	println("rounds:", rounds)
+	println("steps:", steps)
+	println("differences:", differences)
+}

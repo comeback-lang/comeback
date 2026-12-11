@@ -1,0 +1,10 @@
+error[E0206]: `area` takes 2 arguments, but 3 were given
+  at fail/too_many_arguments_with_parameters.cb:8:21
+  |
+3 | func area(width int, height int) int {
+  |          ~~~~~~~~~~~~~~~~~~~~~~~~~~~ `area` declares 2 parameters
+ ...
+8 |     println(area(3, 4, 5))
+  |                        ^ unexpected argument
+
+cb: found 1 error; run `cb explain E0206` to read more about it

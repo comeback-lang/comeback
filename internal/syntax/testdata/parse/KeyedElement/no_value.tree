@@ -1,0 +1,13 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Bad
+
+error[E0101]: expected a value after `:`, found `}`
+  at KeyedElement/no_value.cb:4:16
+  |
+4 |     p := Point{x: }
+  |                 ~ this `:` needs a value on its right
+  |                   ^ this cannot start an expression

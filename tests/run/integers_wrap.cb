@@ -1,0 +1,89 @@
+// compat: go
+package main
+
+func main() {
+	// Arithmetic wraps around at the ends of every integer type.
+	var a int8 = 127
+	a++
+	var b uint8 = 0
+	b--
+	var c int16 = -32768
+	c--
+	var d uint16 = 65535
+	d += 2
+	println(a, b, c, d)
+	var e int32 = 2147483647
+	e += 1
+	var f uint32 = 4000000000
+	f *= 2
+	var g int64 = 9223372036854775807
+	g++
+	var h uint64 = 18446744073709551615
+	h++
+	println(e, f, g, h)
+	var i int = -9223372036854775808
+	i--
+	var u uint = 0
+	u--
+	println(i, u, -i, i+i, i*i)
+	var m int32 = 46341
+	println(m*m, m*m*m)
+	var neg int8 = -128
+	println(-neg, neg-1, neg*neg)
+
+	// Division rounds toward zero, and the remainder has the sign of the dividend.
+	seven, two, three := 7, 2, 3
+	println(seven/two, -seven/two, seven/-two, -seven/-two)
+	println(seven%three, -seven%three, seven%-three, -seven%-three)
+	var u7 uint8 = 7
+	println(u7/2, u7%4, 200/u7, 255%u7)
+
+	// The one division that overflows wraps, and its remainder is zero.
+	minus := -1
+	var m8 int8 = -128
+	println(m8/int8(minus), m8%int8(minus))
+	var m32 int32 = -2147483648
+	println(m32/int32(minus), m32%int32(minus))
+	var m64 int64 = -9223372036854775808
+	println(m64/int64(minus), m64%int64(minus))
+
+	// A shift by the width of the type or more gives 0, or -1 for a negative value
+	// shifted right.
+	var one int32 = 1
+	n := 31
+	println(one<<n, one<<(n+1), one<<(n+40))
+	var eight int32 = -8
+	println(eight>>1, eight>>31, eight>>32, eight>>100, eight<<29, eight<<30)
+	var top uint32 = 0x80000000
+	println(top>>31, top>>32, top<<1, top>>n)
+	var s8 uint8 = 3
+	println(1<<s8, int64(1)<<62<<s8, uint8(1)<<s8<<s8<<s8)
+	var big uint64 = 1
+	var count uint64 = 64
+	println(big<<63, big<<count, big<<(count-1)>>(count-1), big<<count>>count)
+	var wide int64 = -1
+	println(wide>>63, wide>>64, wide<<63, wide<<64)
+	var k8 int8 = 1
+	println(k8<<7, k8<<8, k8<<6)
+
+	// Bits.
+	var x uint8 = 0b11001010
+	var y uint8 = 0b10101100
+	println(x&y, x|y, x^y, x&^y, ^x)
+	var sx int16 = -256
+	println(sx&0xff, sx|0xff, sx^-1, sx&^0x0f00, ^sx)
+	x <<= 1
+	y >>= 2
+	x |= 1
+	y &= 0xf
+	x ^= 0xff
+	y &^= 1
+	println(x, y)
+	p := 10
+	p *= p
+	p -= 1
+	p /= 7
+	p %= 5
+	p <<= 4
+	println(p, -p, +p, ^p)
+}

@@ -17,14 +17,24 @@ build:
 test:
     go test ./...
 
-# Golden and must-fail suites, run through the freshly built cb. After the cases, every
-# fix the compiler offers in a must-fail case is applied and the result compiled.
+# Golden, must-fail and MIR suites, run through the freshly built cb. After the cases,
+# every fix the compiler offers in a must-fail case is applied and the result compiled,
+# and what the README shows is run.
 golden: build
-    CB_GOLDEN=1 CB_BIN="{{justfile_directory()}}/{{bin}}" go test ./tests -run '^(TestGolden|TestFixes)$' -count=1 -v
+    CB_GOLDEN=1 CB_BIN="{{justfile_directory()}}/{{bin}}" go test ./tests -run '^(TestGolden|TestFixes|TestReadme|TestTwoNamesForAMap)$' -count=1 -v
 
 # Rewrite the golden expectation files from what cb produces now. Review the diff afterwards.
 golden-update: build
     CB_GOLDEN=1 CB_BIN="{{justfile_directory()}}/{{bin}}" go test ./tests -run '^TestGolden$' -count=1 -v -args -update
+
+# Go as the oracle: every run case that is also a Go program must print the same in Go.
+compat:
+    CB_COMPAT=1 go test ./tests -run '^TestCompat$' -count=1 -v
+
+# The run suite built with AddressSanitizer, which finds memory errors in the support
+# routines and in generated code. Needs the sanitizer runtime of clang.
+sanitize: build
+    CB_SANITIZE=1 CB_GOLDEN=1 CB_BIN="{{justfile_directory()}}/{{bin}}" go test ./tests -run '^TestSanitize$' -count=1 -v
 
 # Static checks: go vet, then the Convertible Go analyzer over the Stage 0 source.
 vet:

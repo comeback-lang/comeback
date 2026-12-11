@@ -1,0 +1,15 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      If
+        condition: Binary >
+          Ident x
+          Int 0
+        then: Block
+          ExprStmt
+            Call
+              function: Ident println
+              arguments:
+                String "positive"

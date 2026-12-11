@@ -1,0 +1,7 @@
+File package=main
+
+error[E0101]: expected a type, found end of line
+  at FieldDecl/no_type.cb:4:6
+  |
+4 |     x, y
+  |         ^ the type of the field goes here

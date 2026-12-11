@@ -1,0 +1,11 @@
+package main
+
+func main() {
+	if x > 0 {
+		println("positive")
+	} else if x < 0 {
+		println("negative")
+	} else {
+		println("zero")
+	}
+}

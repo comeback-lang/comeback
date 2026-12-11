@@ -1,0 +1,30 @@
+package main
+
+type Index struct {
+	tables []map[int]int
+}
+
+func main() {
+	big := map[int]int{}
+	for i := 0; i < 100; i++ {
+		big[i] = i
+	}
+	// The body gives the variable another, smaller map. The loop goes on over the
+	// positions the new map has, and never looks past them.
+	seen := 0
+	for k := range big {
+		seen++
+		if k == 0 {
+			big = map[int]int{7: 7, 8: 8}
+		}
+	}
+	println(seen, len(big))
+
+	x := Index{tables: []map[int]int{{1: 1, 2: 2, 3: 3}, {4: 4}}}
+	rounds := 0
+	for k, v := range x.tables[0] {
+		rounds += k + v
+		x.tables[0], x.tables[1] = x.tables[1], x.tables[0]
+	}
+	println(rounds, len(x.tables[0]), len(x.tables[1]))
+}

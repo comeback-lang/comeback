@@ -1,0 +1,12 @@
+error[E0410]: `delete` removes an entry from `seen`, but the parameter `seen` is read only
+  at fail/delete_from_read_only.cb:4:9
+  |
+3 | func forget(seen map[string]bool, name string) {
+  |             ~~~~ `seen` is declared in the default mode, which borrows it for reading
+4 |     delete(seen, name)
+  |            ^^^^ this would change what the caller lent
+  |
+note: a parameter of a type that holds a slice or a map is lent by the caller; only the mode `inout` lets the function change it
+help: `inout` parameters arrive with a later version of cb; until then, return the new value and let the caller store it
+
+cb: found 1 error; run `cb explain E0410` to read more about it

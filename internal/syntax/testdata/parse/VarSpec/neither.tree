@@ -1,0 +1,9 @@
+File package=main
+
+error[E0101]: variable `count` has neither a type nor a value
+  at VarSpec/neither.cb:3:5
+  |
+3 | var count
+  |     ^^^^^ expected a type or `=` after this
+  |
+help: give it a type, as in `var count int`, or a value, as in `var count = 0`

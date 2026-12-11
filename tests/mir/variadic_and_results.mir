@@ -1,0 +1,57 @@
+func main.ends(_0 nums []int) (_1 first int, _2 last int) {
+    _3 int
+    _4 bool
+    _5 int
+    _6 int
+    _7 int
+    _8 int
+    _9 int
+    _10 int
+    _11 int
+b0:
+    _1 = zero int
+    _2 = zero int
+    _3 = len(_0)
+    _4 = _3 == 0
+    branch _4, b1, b2
+b1:
+    return
+b2:
+    _5 = len(_0)
+    check index 0 < _5 -> b4
+b3:
+    goto b2
+b4:
+    _6 = _0[0]
+    _7 = len(_0)
+    _8 = _7 - 1
+    _9 = _8
+    _10 = len(_0)
+    check index _9 < _10 -> b5
+b5:
+    _11 = _0[_9]
+    _1 = _6
+    _2 = _11
+    return
+b6:
+    unreachable
+}
+
+func main.main() {
+    _0 a int
+    _1 b int
+    _2 []int
+    _3 int
+    _4 int
+b0:
+    _2 = make([]int, 3, 3)
+    _2[0] = 1
+    _2[1] = 2
+    _2[2] = 3
+    _3, _4 = call main.ends(_2) -> b1
+b1:
+    _0 = _3
+    _1 = _4
+    println(_0, _1)
+    return
+}

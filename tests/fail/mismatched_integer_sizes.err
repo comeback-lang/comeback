@@ -1,0 +1,15 @@
+error[E0401]: `large + small` mixes two types: `int64` and `int8`
+  at fail/mismatched_integer_sizes.cb:6:16
+  |
+6 |     println(large + small)
+  |             ~~~~~ this is `int64`
+  |                   ^ `+` needs both sides to be of one type
+  |                     ~~~~~ this is `int8`
+  |
+note: comeback, like Go, never converts between types by itself
+help: convert one side to the type of the other
+  |
+6 |     println(large + int64(small))
+  |                     ++++++     +
+
+cb: found 1 error; run `cb explain E0401` to read more about it

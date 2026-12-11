@@ -1,0 +1,9 @@
+error[E0409]: `origin().X` cannot be assigned to
+  at fail/assign_to_call_result.cb:12:2
+   |
+12 |     origin().X = 1
+   |     ^^^^^^^^^^ this is part of a value that no variable holds
+   |
+note: the value is gone when the statement ends, so nothing could read what was assigned
+
+cb: found 1 error; run `cb explain E0409` to read more about it

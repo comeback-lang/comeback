@@ -1,0 +1,9 @@
+File package=main
+  VarDecl
+    VarSpec
+      names:
+        Ident m
+      type: MapType
+        key: Ident string
+        value: SliceType
+          element: Ident int

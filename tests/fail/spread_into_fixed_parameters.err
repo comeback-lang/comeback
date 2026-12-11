@@ -1,0 +1,10 @@
+error[E0433]: `add` does not take a variable number of arguments, so `...` cannot spread a slice into it
+  at fail/spread_into_fixed_parameters.cb:9:14
+  |
+3 | func add(a, b int) int {
+  |         ~~~~~~~~~~~~~~ `add` has no `...` parameter
+ ...
+9 |     println(add(values...))
+  |                 ^^^^^^^^^ `...` passes the elements of a slice as the arguments of a `...` parameter
+
+cb: found 1 error; run `cb explain E0433` to read more about it

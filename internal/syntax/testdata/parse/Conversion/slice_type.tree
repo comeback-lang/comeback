@@ -1,0 +1,14 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Assign :=
+        left:
+          Ident b
+        right:
+          Call
+            function: SliceType
+              element: Ident byte
+            arguments:
+              Ident s

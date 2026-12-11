@@ -1,0 +1,18 @@
+package main
+
+func name(n int) string {
+	switch n {
+	case 0:
+		return "none"
+	case 1, 2:
+		fallthrough
+	case 3:
+		return "few"
+	default:
+		return "many"
+	}
+}
+
+func main() {
+	println(name(2))
+}

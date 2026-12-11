@@ -1,0 +1,13 @@
+File package=main
+
+error[E0101]: a `const` declaration gives its value with `=`, not `:=`
+  at ConstDecl/define.cb:3:13
+  |
+3 | const limit := 10
+  | ~~~~~ `const` already declares the name
+  |             ^^ expected `=`
+  |
+help: write `=`
+  |
+3 | const limit := 10
+  |             -

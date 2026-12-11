@@ -1,0 +1,5 @@
+package main
+
+func main() {
+	q, ok := divide(7, 2)
+}

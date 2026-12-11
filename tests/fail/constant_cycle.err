@@ -1,0 +1,11 @@
+error[E0216]: `first` is defined in terms of itself
+  at fail/constant_cycle.cb:4:16
+  |
+3 | const first = second + 1
+  |       ~~~~~ `first` is declared here
+4 | const second = first * 2
+  |                ^^^^^ `first` is used here, inside its own declaration
+  |
+note: the value of a constant must be known before the constant is used
+
+cb: found 1 error; run `cb explain E0216` to read more about it

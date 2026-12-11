@@ -1,0 +1,10 @@
+File package=main
+
+error[E0199]: types of other packages are not supported yet
+  at EmbeddedField/qualified.cb:4:2
+  |
+4 |     geo.Shape
+  |     ^^^^^^^^^ not supported by this version of cb
+  |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: this version of cb compiles one package, so every type is declared in the file itself

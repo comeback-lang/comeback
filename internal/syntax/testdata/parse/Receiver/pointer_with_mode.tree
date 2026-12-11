@@ -1,0 +1,13 @@
+File package=main
+
+error[E0103]: a method cannot have a pointer receiver
+  at Receiver/pointer_with_mode.cb:3:15
+  |
+3 | func (c inout *Counter) Add(n int) {
+  |               ^ a receiver is never a pointer
+  |
+note: a method that changes its receiver declares it `inout`, and the change is made to the caller's value
+help: remove the `*`
+  |
+3 | func (c inout *Counter) Add(n int) {
+  |               -

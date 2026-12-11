@@ -1,0 +1,11 @@
+not a number: 20000
+zero: 0 plus and minus 1
+float32: 0.5 2
+float32: 1 1
+point: 1 2 ab
+point: 2 1 c
+toggled: 1
+after deletions: 500 500000
+seen: 4 40
+lengths: 0 1
+empty: 0

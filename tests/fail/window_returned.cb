@@ -1,0 +1,9 @@
+package main
+
+func tail(values []int) []int {
+	return values[1:]
+}
+
+func main() {
+	println(len(tail([]int{1, 2})))
+}

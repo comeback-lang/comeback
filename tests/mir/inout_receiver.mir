@@ -1,0 +1,37 @@
+func main.Counter.Add(_0 c ref Counter, _1 k int) (_2 int) {
+    _3 int
+    _4 int
+b0:
+    _2 = zero int
+    _3 = _1
+    _4 = _0.n + _3
+    _0.n = _4
+    _2 = _0.n
+    return
+b1:
+    unreachable
+}
+
+func main.Counter.Next(_0 c Counter) (_1 int) {
+b0:
+    _1 = zero int
+    _0.n = _0.n + 1
+    _1 = _0.n
+    return
+b1:
+    unreachable
+}
+
+func main.main() {
+    _0 c Counter
+    _1 int
+    _2 int
+b0:
+    _0 = zero Counter
+    _1 = call main.Counter.Add(&_0, 2) -> b1
+b1:
+    _2 = call main.Counter.Next(_0) -> b2
+b2:
+    println(_1, _2)
+    return
+}

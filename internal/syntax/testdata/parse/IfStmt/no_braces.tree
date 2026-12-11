@@ -1,0 +1,14 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Bad
+
+error[E0101]: expected `{`, found identifier `println`
+  at IfStmt/no_braces.cb:4:11
+  |
+4 |     if x > 0 println("positive")
+  |              ^^^^^^^ the block of the `if` must start here
+  |
+help: the statements an `if` runs always stand between braces: `if x > 0 { ... }`

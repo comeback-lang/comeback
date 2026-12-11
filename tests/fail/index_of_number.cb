@@ -1,0 +1,6 @@
+package main
+
+func main() {
+	n := 42
+	println(n[0])
+}

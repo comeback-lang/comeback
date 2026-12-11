@@ -1,0 +1,759 @@
+package check
+
+import (
+	"strconv"
+
+	"github.com/comeback-lang/comeback/internal/constant"
+	"github.com/comeback-lang/comeback/internal/diag"
+	"github.com/comeback-lang/comeback/internal/source"
+	"github.com/comeback-lang/comeback/internal/syntax"
+	"github.com/comeback-lang/comeback/internal/types"
+)
+
+// ---- Selectors
+
+// selector checks `x.name`: a field or a method.
+func (c *checker) selector(node int32) operand {
+	T := &c.info.Types
+	n := c.tree.Node(node)
+	name := c.tree.Name(n.B)
+	x := c.expr(n.A)
+	if x.mode == modeInvalid {
+		return invalid()
+	}
+	if x.mode == modeType {
+		c.notYet(n.Span, "method expressions", []string{"call the method on a value of the type: `x." + name + "(...)`"})
+		return invalid()
+	}
+	c.single(&x)
+	c.defaultType(&x)
+	if x.mode == modeInvalid {
+		return invalid()
+	}
+	c.complete(x.typ)
+	sel := T.Lookup(x.typ, name)
+	switch sel.Kind {
+	case types.FieldSel:
+		c.info.Selections = append(c.info.Selections, sel)
+		c.info.Sel[node] = int32(len(c.info.Selections) - 1)
+		c.info.TypeOf[n.B] = sel.Type
+		if sel.Type == types.Invalid {
+			return invalid()
+		}
+		if x.mode == modeVar {
+			return operand{mode: modeVar, typ: sel.Type, root: x.root}
+		}
+		return operand{mode: modeValue, typ: sel.Type}
+	case types.MethodSel:
+		c.info.Selections = append(c.info.Selections, sel)
+		c.info.Sel[node] = int32(len(c.info.Selections) - 1)
+		f := c.info.Funcs[sel.Method.Func]
+		c.resolve(f.Object)
+		c.use(f.Object)
+		if !c.receiver(node, x, sel) {
+			return invalid()
+		}
+		return operand{mode: modeMethod, typ: c.info.Objects[f.Object].Type, obj: f.Object}
+	case types.Ambiguous:
+		// Name the embedded fields that lead to the name.
+		ways := []string{}
+		for i := 0; i < T.NumFields(x.typ); i++ {
+			if f := T.Field(x.typ, i); f.Embedded && T.Lookup(f.Type, name).Kind != types.NotFound {
+				ways = append(ways, "`"+c.text(n.A)+"."+f.Name+"."+name+"`")
+			}
+		}
+		d := diag.Diagnostic{
+			Code:    diag.AmbiguousSelector,
+			Message: "`" + c.text(node) + "` is ambiguous: more than one embedded field of `" + c.typeName(x.typ) + "` has a `" + name + "`",
+			Primary: diag.Label{Span: c.span(n.B), Text: "which `" + name + "` is meant?"},
+			Notes:   []string{"a name is promoted from an embedded field only when no other embedded field at the same depth has it"},
+		}
+		if len(ways) > 1 {
+			d.Help = []string{"name the embedded field: " + choice(ways)}
+		}
+		c.report(d)
+	case types.SinkNotPromoted:
+		// Spell out the path to the field that has the method.
+		path, t := "", x.typ
+		for _, step := range sel.Path {
+			f := T.Field(t, int(step))
+			path += f.Name + "."
+			t = f.Type
+		}
+		c.report(diag.Diagnostic{
+			Code:    diag.SinkNotPromoted,
+			Message: "`" + name + "` consumes its receiver, so it cannot be called through `" + c.text(n.A) + "`",
+			Primary: diag.Label{Span: c.span(n.B), Text: "`" + name + "` is a method of the embedded field `" + path[:len(path)-1] + "`"},
+			Related: []diag.Label{{Span: c.span(c.tree.Node(c.tree.Node(c.info.Funcs[sel.Method.Func].Decl).D).B), Text: "`" + name + "` takes its receiver by `sink`"}},
+			Notes:   []string{"a method with a `sink` receiver takes ownership of the value it is called on; called through the outer value it would take a field out of it with nothing at the call to show it, so such a method is not promoted"},
+			Fixes:   []diag.Fix{{Span: c.span(n.B), Replacement: path + name, Text: "name the field that is consumed"}},
+		})
+	default:
+		c.noSuchName(node, x.typ, name, "")
+	}
+	return invalid()
+}
+
+// choice joins alternatives: "a or b", "a, b or c".
+func choice(items []string) string {
+	text := ""
+	for i, item := range items {
+		switch {
+		case i == 0:
+		case i == len(items)-1:
+			text += " or "
+		default:
+			text += ", "
+		}
+		text += item
+	}
+	return text
+}
+
+// noSuchName reports a selector, or a key of a struct literal, that names nothing in
+// its type. literal is the text of the literal's type, or empty for a selector.
+func (c *checker) noSuchName(node int32, t types.Type, name string, literal string) {
+	T := &c.info.Types
+	at := node
+	if literal == "" {
+		at = c.tree.Node(node).B
+	}
+	candidates := T.Names(t)
+	what := "field or method"
+	if literal != "" {
+		what = "field"
+		candidates = []string{}
+		for i := 0; i < T.NumFields(t); i++ {
+			candidates = append(candidates, T.Field(t, i).Name)
+		}
+	}
+	d := diag.Diagnostic{
+		Code:    diag.NoFieldOrMethod,
+		Message: "`" + c.typeName(t) + "` has no " + what + " `" + name + "`",
+		Primary: diag.Label{Span: c.span(at), Text: "nothing in `" + c.typeName(t) + "` has this name"},
+	}
+	if T.Kind(t) == types.KindNamed {
+		spec := c.tree.Node(T.Decl(t))
+		d.Related = []diag.Label{{Span: c.span(spec.A), Text: "`" + c.typeName(t) + "` is declared here"}}
+	}
+	switch similar, found := closest(name, candidates); {
+	case found:
+		d.Fixes = []diag.Fix{{Span: c.span(at), Replacement: similar, Text: "a " + what + " with a similar name exists"}}
+	case len(candidates) == 0:
+		d.Notes = []string{"`" + c.typeName(t) + "` has no fields and no methods"}
+	case T.Under(t) == types.KindStruct && T.NumFields(t) > 0 && T.NumFields(t) <= 8:
+		fields := []string{}
+		for i := 0; i < T.NumFields(t); i++ {
+			fields = append(fields, "`"+T.Field(t, i).Name+"`")
+		}
+		if len(fields) == 1 {
+			d.Notes = []string{"its only field is " + fields[0]}
+		} else {
+			d.Notes = []string{"its fields are " + list(fields)}
+		}
+	}
+	c.report(d)
+}
+
+// receiver checks that a method may be called on an operand: a method that changes or
+// consumes its receiver needs one that the function may change.
+func (c *checker) receiver(node int32, x operand, sel types.Selection) bool {
+	n := c.tree.Node(node)
+	name := c.tree.Name(n.B)
+	if sel.Method.Mode == types.ModeDefault {
+		return true
+	}
+	does := "changes"
+	if sel.Method.Mode == types.ModeSink {
+		does = "consumes"
+	}
+	recv := c.tree.Node(c.tree.Node(c.info.Funcs[sel.Method.Func].Decl).D)
+	mode := "inout"
+	if sel.Method.Mode == types.ModeSink {
+		mode = "sink"
+	}
+	declared := diag.Label{Span: c.span(recv.B), Text: "`" + name + "` takes its receiver by `" + mode + "`"}
+	if x.lent != 0 {
+		// A slice the caller lent, under another type: as read only as the parameter.
+		x.root = x.lent
+	}
+	switch {
+	case x.mode == modeConst:
+		c.report(diag.Diagnostic{
+			Code:    diag.NotAssignable,
+			Message: "`" + name + "` " + does + " its receiver, and `" + c.text(n.A) + "` is a constant",
+			Primary: diag.Label{Span: c.span(n.A), Text: "a constant cannot be changed"},
+			Related: []diag.Label{declared},
+			Help:    []string{"copy the constant into a variable and call `" + name + "` on that"},
+		})
+		return false
+	case x.root != 0 && c.readOnly(x.root):
+		o := c.info.Objects[x.root]
+		what := c.what(x.root)
+		d := diag.Diagnostic{
+			Code:    diag.ReadOnly,
+			Message: "`" + name + "` " + does + " its receiver, but the " + what + " `" + o.Name + "` is read only",
+			Primary: diag.Label{Span: c.span(n.A), Text: "this would change what the caller lent"},
+			Related: []diag.Label{
+				{Span: c.span(o.Ident), Text: "`" + o.Name + "` is declared in the default mode, which borrows it for reading"},
+				declared,
+			},
+			Notes: []string{"a " + what + " of a type that holds a slice or a map is lent by the caller; only the mode `inout` lets the function change it"},
+		}
+		f := c.info.Funcs[o.Func]
+		if f.Recv == x.root && sel.Method.Mode == types.ModeInout {
+			outer := c.tree.Node(c.tree.Node(f.Decl).D)
+			d.Fixes = []diag.Fix{{Span: c.span(outer.B), Replacement: "inout " + c.tree.Text(outer.B), Text: "declare the receiver `inout`"}}
+		} else {
+			d.Help = []string{"`inout` and `sink` parameters arrive with a later version of cb"}
+		}
+		c.report(d)
+		return false
+	case x.window && c.info.Types.Under(x.typ) == types.KindSlice:
+		c.report(diag.Diagnostic{
+			Code:    diag.NotImplemented,
+			Message: "calling `" + name + "` on a window is not supported yet",
+			Primary: diag.Label{Span: c.span(n.A), Text: "this refers to part of a slice that something else owns"},
+			Related: []diag.Label{declared},
+			Notes: []string{
+				"`" + name + "` " + does + " its receiver, and a window borrows from the slice or array it was taken from; the rules for what may be done to a borrow arrive with a later version of cb",
+			},
+			Help: []string{"copy the elements into a slice of their own first: `append(" + c.typeName(x.typ) + "{}, " + c.text(n.A) + "...)`"},
+		})
+		return false
+	}
+	return true
+}
+
+// ---- Index and slice expressions
+
+// indexValue checks an index, or a bound of a slice expression when bound is set. It
+// returns the value when it is a constant, and -1 otherwise. length is the number of
+// elements when that is known, or -1, and of says what has them.
+func (c *checker) indexValue(node int32, bound bool, length int64, of string) (int64, bool) {
+	T := &c.info.Types
+	what := "index"
+	if bound {
+		what = "bound"
+	}
+	x := c.expr(node)
+	c.single(&x)
+	if x.mode == modeInvalid {
+		return -1, false
+	}
+	bad := func(message string, label string) (int64, bool) {
+		c.report(diag.Diagnostic{
+			Code:    diag.InvalidIndex,
+			Message: message,
+			Primary: diag.Label{Span: c.span(node), Text: label},
+		})
+		return -1, false
+	}
+	if x.mode == modeConst && (x.val.Kind == constant.Integer || x.val.Kind == constant.Float) {
+		v, whole := constant.ToInt(x.val)
+		switch {
+		case !whole:
+			return bad(one(what)+" must be a whole number, and this is "+x.val.String(), "not a whole number")
+		case v.Sign() < 0:
+			return bad(one(what)+" cannot be negative, and this is "+v.String(), "elements are counted from 0")
+		case !v.Fits(63, false):
+			return bad("the "+what+" "+v.String()+" is too large", "too large")
+		}
+		value := int64(v.Uint64())
+		switch {
+		case length < 0:
+		case bound && value > length:
+			return bad("the bound "+v.String()+" is out of range for "+of, "the largest bound is "+strconv.FormatInt(length, 10))
+		case !bound && length == 0:
+			return bad("the index "+v.String()+" is out of range for "+of, "there is no element to index")
+		case !bound && value >= length:
+			return bad("the index "+v.String()+" is out of range for "+of, "the last element has the index "+strconv.FormatInt(length-1, 10))
+		}
+		if T.IsUntyped(x.typ) {
+			c.convertUntyped(&x, types.Int)
+		}
+		return value, true
+	}
+	if !T.IsInteger(x.typ) {
+		return bad(one(what)+" must be an integer, and `"+c.text(node)+"` is "+c.describe(x), "not an integer")
+	}
+	c.defaultType(&x)
+	return -1, true
+}
+
+// one puts the article before "index" or "bound".
+func one(what string) string {
+	if what == "index" {
+		return "an " + what
+	}
+	return "a " + what
+}
+
+// elements says how many elements something has, for a message.
+func elements(length int64) string {
+	if length == 1 {
+		return "1 element"
+	}
+	return strconv.FormatInt(length, 10) + " elements"
+}
+
+// index checks `x[i]`.
+func (c *checker) index(node int32) operand {
+	T := &c.info.Types
+	n := c.tree.Node(node)
+	x := c.expr(n.A)
+	if x.mode == modeType {
+		c.expr(n.B)
+		c.notYet(n.Span, "generic types", []string{})
+		return invalid()
+	}
+	c.single(&x)
+	c.defaultType(&x)
+	if x.mode == modeInvalid {
+		c.expr(n.B)
+		return invalid()
+	}
+	c.complete(x.typ)
+	switch T.Under(x.typ) {
+	case types.KindString:
+		limit, of := int64(-1), ""
+		if x.mode == modeConst {
+			limit, of = int64(len(x.val.S)), "a string of "+strconv.Itoa(len(x.val.S))+" bytes"
+		}
+		if _, ok := c.indexValue(n.B, false, limit, of); !ok {
+			return invalid()
+		}
+		return operand{mode: modeValue, typ: types.Uint8}
+	case types.KindArray:
+		length := T.Len(T.Underlying(x.typ))
+		if _, ok := c.indexValue(n.B, false, length, "an array of "+elements(length)); !ok {
+			return invalid()
+		}
+		elem := T.Elem(x.typ)
+		if x.mode == modeVar {
+			return operand{mode: modeVar, typ: elem, root: x.root}
+		}
+		return operand{mode: modeValue, typ: elem}
+	case types.KindSlice:
+		if _, ok := c.indexValue(n.B, false, -1, ""); !ok {
+			return invalid()
+		}
+		return operand{mode: modeVar, typ: T.Elem(x.typ), root: x.root}
+	case types.KindMap:
+		k := c.expr(n.B)
+		c.assign(&k, T.Key(x.typ), "the key of `"+c.typeName(x.typ)+"`", 0)
+		if k.mode == modeInvalid {
+			return invalid()
+		}
+		return operand{mode: modeMapEntry, typ: T.Elem(x.typ), root: x.root}
+	}
+	c.expr(n.B)
+	c.report(diag.Diagnostic{
+		Code:    diag.InvalidIndex,
+		Message: "`" + c.text(n.A) + "` is " + c.describe(x) + " and has no elements to index",
+		Primary: diag.Label{Span: c.span(n.A), Text: "not a string, an array, a slice or a map"},
+	})
+	return invalid()
+}
+
+// sliceExpr checks `x[low:high]`.
+func (c *checker) sliceExpr(node int32) operand {
+	T := &c.info.Types
+	n := c.tree.Node(node)
+	x := c.expr(n.A)
+	c.single(&x)
+	c.defaultType(&x)
+	bounds := func(limit int64, of string) bool {
+		low, high, ok := int64(-1), int64(-1), true
+		if n.B != 0 {
+			v, fine := c.indexValue(n.B, true, limit, of)
+			low, ok = v, fine
+		}
+		if n.C != 0 {
+			v, fine := c.indexValue(n.C, true, limit, of)
+			high, ok = v, ok && fine
+		}
+		if ok && low >= 0 && high >= 0 && low > high {
+			c.report(diag.Diagnostic{
+				Code:    diag.InvalidSlice,
+				Message: "the bounds of this slice expression are the wrong way round: " + strconv.FormatInt(low, 10) + " is above " + strconv.FormatInt(high, 10),
+				Primary: diag.Label{Span: source.Span{Start: c.span(n.B).Start, End: c.span(n.C).End}, Text: "`x[low:high]` needs `low` to be at most `high`"},
+			})
+			return false
+		}
+		return ok
+	}
+	if x.mode == modeInvalid {
+		bounds(-1, "")
+		return invalid()
+	}
+	c.complete(x.typ)
+	switch T.Under(x.typ) {
+	case types.KindString:
+		limit, of := int64(-1), ""
+		if x.mode == modeConst {
+			limit, of = int64(len(x.val.S)), "a string of "+strconv.Itoa(len(x.val.S))+" bytes"
+		}
+		if !bounds(limit, of) {
+			return invalid()
+		}
+		return operand{mode: modeValue, typ: x.typ}
+	case types.KindArray:
+		length := T.Len(T.Underlying(x.typ))
+		if !bounds(length, "an array of "+elements(length)) {
+			return invalid()
+		}
+		if x.mode != modeVar {
+			c.report(diag.Diagnostic{
+				Code:    diag.InvalidSlice,
+				Message: "`" + c.text(n.A) + "` is an array that no variable holds, so no window can refer to it",
+				Primary: diag.Label{Span: c.span(n.A), Text: "this array is gone when the expression ends"},
+				Help:    []string{"store the array in a variable first, then take the window from the variable"},
+			})
+			return invalid()
+		}
+		return operand{mode: modeValue, typ: T.Slice(T.Elem(x.typ)), root: x.root, window: true}
+	case types.KindSlice:
+		if !bounds(-1, "") {
+			return invalid()
+		}
+		return operand{mode: modeValue, typ: x.typ, root: x.root, window: true}
+	}
+	bounds(-1, "")
+	c.report(diag.Diagnostic{
+		Code:    diag.InvalidSlice,
+		Message: "`" + c.text(n.A) + "` is " + c.describe(x) + " and has no part to take",
+		Primary: diag.Label{Span: c.span(n.A), Text: "not a string, an array or a slice"},
+	})
+	return invalid()
+}
+
+// ---- Composite literals
+
+// composite checks a composite literal. hint is the type of a literal written without
+// one, as the elements of `[]Point{{1, 2}, {3, 4}}` are.
+func (c *checker) composite(node int32, hint types.Type) operand {
+	T := &c.info.Types
+	n := c.tree.Node(node)
+	t := hint
+	counted := false
+	switch {
+	case n.A == 0:
+		if hint == types.Invalid {
+			c.report(diag.Diagnostic{
+				Code:    diag.InvalidLiteral,
+				Message: "this literal does not say what type it builds",
+				Primary: diag.Label{Span: n.Span, Text: "a type is needed before `{`"},
+				Notes:   []string{"only an element of an array, slice or map literal may leave its type out, because the outer literal gives it"},
+			})
+			c.elementsOnly(n.B)
+			return invalid()
+		}
+	case c.tree.Node(n.A).Kind == syntax.NodeArrayType && c.tree.Node(n.A).Flag&syntax.FlagEllipsis != 0:
+		elem := c.typ(c.tree.Node(n.A).B)
+		if elem == types.Invalid {
+			c.elementsOnly(n.B)
+			return invalid()
+		}
+		t, counted = T.Array(elem, 0), true
+	default:
+		t = c.typ(n.A)
+		if t == types.Invalid {
+			c.elementsOnly(n.B)
+			return invalid()
+		}
+	}
+	c.complete(t)
+	ok := true
+	switch T.Under(t) {
+	case types.KindStruct:
+		ok = c.structLit(node, t)
+	case types.KindArray:
+		elem := T.Elem(t)
+		length := T.Len(T.Underlying(t))
+		if counted {
+			length = -1
+		}
+		size, fine := c.listLit(node, elem, length, t)
+		ok = fine
+		if counted && fine {
+			t = T.Array(elem, size)
+			c.info.TypeOf[n.A] = t
+		}
+	case types.KindSlice:
+		size, fine := c.listLit(node, T.Elem(t), -1, t)
+		ok = fine
+		c.info.Aux[node] = int32(size)
+	case types.KindMap:
+		ok = c.mapLit(node, t)
+	default:
+		c.report(diag.Diagnostic{
+			Code:    diag.InvalidLiteral,
+			Message: "`" + c.typeName(t) + "` has no literal written with braces",
+			Primary: diag.Label{Span: n.Span, Text: "braces build structs, arrays, slices and maps"},
+			Help:    []string{"to convert a value to `" + c.typeName(t) + "`, use parentheses: `" + c.typeName(t) + "(x)`"},
+		})
+		c.elementsOnly(n.B)
+		ok = false
+	}
+	if !ok {
+		return invalid()
+	}
+	return operand{mode: modeValue, typ: t}
+}
+
+// elementsOnly checks the elements of a literal whose type is not known, for their own
+// mistakes.
+func (c *checker) elementsOnly(list int32) {
+	for i := 0; i < c.tree.ListLen(list); i++ {
+		e := c.tree.ListAt(list, i)
+		if en := c.tree.Node(e); en.Kind == syntax.NodeKeyValue {
+			e = en.B
+		}
+		if c.tree.Node(e).Kind == syntax.NodeCompositeLit && c.tree.Node(e).A == 0 {
+			c.elementsOnly(c.tree.Node(e).B)
+			continue
+		}
+		x := c.expr(e)
+		c.single(&x)
+		c.defaultType(&x)
+	}
+}
+
+// element checks one value of a literal against the type its place has.
+func (c *checker) element(node int32, t types.Type, context string) bool {
+	if n := c.tree.Node(node); n.Kind == syntax.NodeCompositeLit && n.A == 0 {
+		x := c.composite(node, t)
+		x.node = node
+		if x.mode == modeInvalid {
+			c.info.TypeOf[node] = types.Invalid
+			return false
+		}
+		c.info.TypeOf[node] = x.typ
+		return true
+	}
+	x := c.expr(node)
+	if x.mode == modeNoValue {
+		c.noValue(node, "so it cannot be an element")
+		return false
+	}
+	c.assign(&x, t, context, 0)
+	c.noWindow(x, "stored in a literal")
+	return x.mode != modeInvalid
+}
+
+// structLit checks the elements of a struct literal.
+func (c *checker) structLit(node int32, t types.Type) bool {
+	T := &c.info.Types
+	n := c.tree.Node(node)
+	count := c.tree.ListLen(n.B)
+	fields := T.NumFields(t)
+	keyed := 0
+	for i := 0; i < count; i++ {
+		if c.tree.Node(c.tree.ListAt(n.B, i)).Kind == syntax.NodeKeyValue {
+			keyed++
+		}
+	}
+	ok := true
+	switch {
+	case count == 0:
+	case keyed == count:
+		first := map[int]int32{}
+		for i := 0; i < count; i++ {
+			e := c.tree.ListAt(n.B, i)
+			en := c.tree.Node(e)
+			if c.tree.Node(en.A).Kind != syntax.NodeIdent {
+				c.report(diag.Diagnostic{
+					Code:    diag.InvalidLiteral,
+					Message: "`" + c.text(en.A) + "` is not the name of a field",
+					Primary: diag.Label{Span: c.span(en.A), Text: "in a struct literal, the name of a field stands before `:`"},
+				})
+				c.elementsOnly(n.B)
+				return false
+			}
+			name := c.tree.Name(en.A)
+			at := -1
+			for k := 0; k < fields; k++ {
+				if T.Field(t, k).Name == name {
+					at = k
+				}
+			}
+			if at < 0 {
+				c.noSuchName(en.A, t, name, c.typeName(t))
+				x := c.expr(en.B)
+				c.single(&x)
+				ok = false
+				continue
+			}
+			if before, twice := first[at]; twice {
+				c.report(diag.Diagnostic{
+					Code:    diag.InvalidLiteral,
+					Message: "field `" + name + "` is set twice in this literal",
+					Primary: diag.Label{Span: c.span(en.A), Text: "set again here"},
+					Related: []diag.Label{{Span: c.span(before), Text: "first set here"}},
+				})
+				ok = false
+			}
+			first[at] = en.A
+			c.info.Aux[e] = int32(at)
+			if !c.element(en.B, T.Field(t, at).Type, "field `"+name+"` of `"+c.typeName(t)+"`") {
+				ok = false
+			}
+		}
+	case keyed > 0:
+		c.report(diag.Diagnostic{
+			Code:    diag.InvalidLiteral,
+			Message: "this literal names some of its fields and not others",
+			Primary: diag.Label{Span: n.Span, Text: "either every value has its field's name, or none has"},
+			Notes:   []string{"without names the values are taken in the order the fields are declared, and then all of them must be given"},
+		})
+		c.elementsOnly(n.B)
+		return false
+	case count != fields:
+		names := []string{}
+		for k := 0; k < fields; k++ {
+			names = append(names, "`"+T.Field(t, k).Name+"`")
+		}
+		d := diag.Diagnostic{
+			Code:    diag.InvalidLiteral,
+			Message: "this literal gives " + plural(count, "value") + ", but `" + c.typeName(t) + "` has " + plural(fields, "field"),
+			Primary: diag.Label{Span: n.Span, Text: "without field names, every field needs a value"},
+		}
+		if fields > 0 && fields <= 8 {
+			d.Notes = []string{"the fields are, in order: " + list(names)}
+		}
+		if count < fields && fields > 0 {
+			d.Help = []string{"name the fields that are set, as in `" + c.typeName(t) + "{" + T.Field(t, 0).Name + ": ...}`; the others start at their zero value"}
+		}
+		c.report(d)
+		c.elementsOnly(n.B)
+		return false
+	default:
+		for i := 0; i < count; i++ {
+			e := c.tree.ListAt(n.B, i)
+			f := T.Field(t, i)
+			if !c.element(e, f.Type, "field `"+f.Name+"` of `"+c.typeName(t)+"`") {
+				ok = false
+			}
+		}
+	}
+	return ok
+}
+
+// listLit checks the elements of an array or slice literal. length is the length of
+// the array, or -1 when the literal decides it. It returns the number of elements the
+// literal describes.
+func (c *checker) listLit(node int32, elem types.Type, length int64, t types.Type) (int64, bool) {
+	n := c.tree.Node(node)
+	ok := true
+	next, size := int64(0), int64(0)
+	first := map[int64]int32{}
+	context := "an element of `" + c.typeName(t) + "`"
+	if length < 0 && c.info.Types.Under(t) == types.KindArray {
+		context = "an element of `[...]" + c.typeName(elem) + "`"
+	}
+	for i := 0; i < c.tree.ListLen(n.B); i++ {
+		e := c.tree.ListAt(n.B, i)
+		value := e
+		if en := c.tree.Node(e); en.Kind == syntax.NodeKeyValue {
+			value = en.B
+			x := c.expr(en.A)
+			c.single(&x)
+			if x.mode == modeInvalid {
+				c.element(value, elem, context)
+				ok = false
+				continue
+			}
+			if x.mode != modeConst {
+				c.report(diag.Diagnostic{
+					Code:    diag.InvalidLiteral,
+					Message: "the index of an element in a literal must be a constant",
+					Primary: diag.Label{Span: c.span(en.A), Text: "this is computed when the program runs"},
+					Help:    []string{"build the value first and assign the element afterwards: `x[" + c.text(en.A) + "] = ...`"},
+				})
+				c.element(value, elem, context)
+				ok = false
+				continue
+			}
+			at, whole := constant.ToInt(x.val)
+			if (x.val.Kind != constant.Integer && x.val.Kind != constant.Float) || !whole || at.Sign() < 0 || !at.Fits(31, false) {
+				c.report(diag.Diagnostic{
+					Code:    diag.InvalidLiteral,
+					Message: "the index of an element must be a whole number that is not negative, and this is " + x.val.String(),
+					Primary: diag.Label{Span: c.span(en.A), Text: "not usable as an index"},
+				})
+				c.element(value, elem, context)
+				ok = false
+				continue
+			}
+			c.convertUntyped(&x, types.Int)
+			next = int64(at.Uint64())
+		}
+		if length >= 0 && next >= length {
+			c.report(diag.Diagnostic{
+				Code:    diag.InvalidLiteral,
+				Message: "this literal has an element at index " + strconv.FormatInt(next, 10) + ", but `" + c.typeName(t) + "` has " + elements(length),
+				Primary: diag.Label{Span: c.span(e), Text: "past the end of the array"},
+				Help:    []string{"make the array longer, or write `[...]" + c.typeName(elem) + "{...}` and let the literal count"},
+			})
+			c.element(value, elem, context)
+			return size, false
+		}
+		if before, twice := first[next]; twice {
+			c.report(diag.Diagnostic{
+				Code:    diag.InvalidLiteral,
+				Message: "this literal sets the element at index " + strconv.FormatInt(next, 10) + " twice",
+				Primary: diag.Label{Span: c.span(e), Text: "set again here"},
+				Related: []diag.Label{{Span: c.span(before), Text: "first set here"}},
+			})
+			ok = false
+		}
+		first[next] = e
+		if !c.element(value, elem, context) {
+			ok = false
+		}
+		next++
+		size = max(size, next)
+	}
+	return size, ok
+}
+
+// mapLit checks the entries of a map literal.
+func (c *checker) mapLit(node int32, t types.Type) bool {
+	T := &c.info.Types
+	n := c.tree.Node(node)
+	ok := true
+	first := map[string]int32{}
+	for i := 0; i < c.tree.ListLen(n.B); i++ {
+		e := c.tree.ListAt(n.B, i)
+		en := c.tree.Node(e)
+		if en.Kind != syntax.NodeKeyValue {
+			c.report(diag.Diagnostic{
+				Code:    diag.InvalidLiteral,
+				Message: "an entry of a map literal needs a key",
+				Primary: diag.Label{Span: c.span(e), Text: "written as `key: value`"},
+			})
+			c.elementsOnly(n.B)
+			return false
+		}
+		if !c.element(en.A, T.Key(t), "the key of `"+c.typeName(t)+"`") {
+			ok = false
+		} else if v := c.info.ValueOf[en.A]; v.Kind != constant.Unknown {
+			if before, twice := first[v.String()]; twice {
+				c.report(diag.Diagnostic{
+					Code:    diag.InvalidLiteral,
+					Message: "the key " + v.String() + " appears twice in this map literal",
+					Primary: diag.Label{Span: c.span(en.A), Text: "given again here"},
+					Related: []diag.Label{{Span: c.span(before), Text: "first given here"}},
+					Notes:   []string{"a map holds one value for each key, so the second entry would silently replace the first"},
+				})
+				ok = false
+			}
+			first[v.String()] = en.A
+		}
+		if !c.element(en.B, T.Elem(t), "a value of `"+c.typeName(t)+"`") {
+			ok = false
+		}
+	}
+	return ok
+}

@@ -1,0 +1,2 @@
+panic: index out of range [0] with length 0
+  at run/panic_map_loop_owner_gone.cb:10:26

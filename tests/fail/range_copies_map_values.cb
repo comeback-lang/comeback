@@ -1,0 +1,9 @@
+package main
+
+func main() {
+	groups := map[string][]int{}
+	groups["even"] = append(groups["even"], 2, 4)
+	for name, members := range groups {
+		println(name, len(members))
+	}
+}

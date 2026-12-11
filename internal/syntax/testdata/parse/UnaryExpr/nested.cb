@@ -1,0 +1,7 @@
+package main
+
+func main() {
+	a = - -x
+	b = !!ok
+	c = -x * -y
+}

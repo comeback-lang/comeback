@@ -1,0 +1,7 @@
+package main
+
+func main() {
+	var none []string
+	println(len(none))
+	println(none[0])
+}

@@ -1,0 +1,7 @@
+package main
+
+func main() {
+	s := "héllo"
+	n := len(s)
+	println(s[n-1], s[n])
+}

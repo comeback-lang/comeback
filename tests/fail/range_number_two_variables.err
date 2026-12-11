@@ -1,0 +1,9 @@
+error[E0421]: a loop over a number yields one value, and this loop has 2 variables
+  at fail/range_number_two_variables.cb:4:9
+  |
+4 |     for i, v := range 10 {
+  |            ^ there is nothing for this variable
+  |
+note: `for i := range n` counts `i` from 0 to `n-1`
+
+cb: found 1 error; run `cb explain E0421` to read more about it

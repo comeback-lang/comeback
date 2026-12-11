@@ -1,0 +1,12 @@
+error[E0409]: `limit` is a constant and cannot be assigned to
+  at fail/assign_to_constant.cb:6:2
+  |
+3 | const limit = 10
+  |       ~~~~~ `limit` is declared as a constant here
+ ...
+6 |     limit = 20
+  |     ^^^^^ a constant keeps its value
+  |
+help: declare `limit` with `var` if it has to change
+
+cb: found 1 error; run `cb explain E0409` to read more about it

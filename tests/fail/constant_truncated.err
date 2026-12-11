@@ -1,0 +1,9 @@
+error[E0407]: the constant `2.5` is not a whole number, and `int` holds only whole numbers
+  at fail/constant_truncated.cb:4:14
+  |
+4 |     var n int = 2.5
+  |                 ^^^ this would lose its fraction
+  |
+note: a constant is never rounded silently; a value computed when the program runs can be converted, and then the fraction is cut off
+
+cb: found 1 error; run `cb explain E0407` to read more about it

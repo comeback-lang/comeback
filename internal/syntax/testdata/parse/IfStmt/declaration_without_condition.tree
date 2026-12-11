@@ -1,0 +1,15 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Bad
+
+error[E0101]: expected `;`, found `{`
+  at IfStmt/declaration_without_condition.cb:4:14
+  |
+4 |     if x := f() {
+  |        ~~~~~~~~ this is a statement, not a value
+  |                 ^ a statement in this place is followed by `;` and the value to test
+  |
+help: the full form is `if x := f(); x > 0 { ... }`

@@ -1,0 +1,10 @@
+File package=main
+
+error[E0199]: struct tags are not supported yet
+  at StructType/tag.cb:4:14
+  |
+4 |     Name string `json:"name"`
+  |                 ^^^^^^^^^^^^^ not supported by this version of cb
+  |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: remove the tag: nothing can read it yet

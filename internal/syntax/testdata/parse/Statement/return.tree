@@ -1,16 +1,11 @@
 File package=main
-  FuncDecl main
-    Block
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
       ExprStmt
         Call
-          Ident println
-          String "before"
-      Bad
-
-error[E0199]: `return` statements are not supported yet
-  at Statement/return.cb:5:2
-  |
-5 |     return
-  |     ^^^^^^ not supported by this version of cb
-  |
-note: this is part of the comeback language, but this version of cb does not compile it yet
+          function: Ident println
+          arguments:
+            String "before"
+      Return

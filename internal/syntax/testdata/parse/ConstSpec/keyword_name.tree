@@ -1,0 +1,9 @@
+File package=main
+
+error[E0101]: `for` is a keyword and cannot be the name of a constant
+  at ConstSpec/keyword_name.cb:4:2
+  |
+4 |     for = 1
+  |     ^^^ expected the name of a constant here
+  |
+help: keywords are reserved words of the language; choose another name

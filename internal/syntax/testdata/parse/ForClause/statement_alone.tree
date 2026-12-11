@@ -1,0 +1,15 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Bad
+
+error[E0101]: expected `;`, found `{`
+  at ForClause/statement_alone.cb:4:13
+  |
+4 |     for i := 0 {
+  |         ~~~~~~ this is a statement, not a condition
+  |                ^ a loop that starts with a statement goes on with `;` and its condition
+  |
+help: the full form is `for i := 0; i < n; i++ { ... }`

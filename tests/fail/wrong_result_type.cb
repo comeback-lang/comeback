@@ -1,0 +1,9 @@
+package main
+
+func half(n int) float64 {
+	return n / 2
+}
+
+func main() {
+	println(half(3))
+}

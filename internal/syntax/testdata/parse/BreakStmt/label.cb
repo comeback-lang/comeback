@@ -1,0 +1,10 @@
+package main
+
+func main() {
+	outer:
+		for {
+			for {
+				break outer
+			}
+		}
+}

@@ -1,0 +1,9 @@
+error[E0402]: result 2 of `parse()` is of type `string`, but variable `m` is `int`
+  at fail/wrong_type_from_call.cb:10:9
+   |
+ 9 |     var m int
+   |         ~ variable `m` is declared here
+10 |     n, m = parse()
+   |            ^^^^^^^ expected `int`, found `string`
+
+cb: found 1 error; run `cb explain E0402` to read more about it

@@ -1,0 +1,8 @@
+package main
+
+func main() {
+	name := "Ada"
+	for name {
+		println(name)
+	}
+}

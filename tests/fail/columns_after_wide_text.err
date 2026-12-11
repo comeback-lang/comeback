@@ -4,6 +4,6 @@ error[E0201]: undefined name `nme`
 4 |     println("größe 日本語", nme)
   |                             ^^^ nothing with this name is declared
   |
-help: check the spelling, or declare a function with this name
+help: check the spelling, or declare a variable with this name before this line
 
 cb: found 1 error; run `cb explain E0201` to read more about it

@@ -1,0 +1,10 @@
+error[E0424]: a shift cannot produce a `float64`
+  at fail/shift_used_as_float.cb:5:18
+  |
+5 |     var f float64 = 1 << n
+  |                     ^^^^^^ this shift is used as a `float64`
+  |
+note: a constant that is shifted by a count known only when the program runs takes its type from where the result is used, and only integers can be shifted
+help: give the shifted value an integer type, as in `int(1) << n`, and convert the result
+
+cb: found 1 error; run `cb explain E0424` to read more about it

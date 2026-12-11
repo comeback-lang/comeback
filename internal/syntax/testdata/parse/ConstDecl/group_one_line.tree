@@ -1,0 +1,12 @@
+File package=main
+  ConstDecl grouped
+    ConstSpec
+      names:
+        Ident A
+      values:
+        Int 1
+    ConstSpec
+      names:
+        Ident B
+      values:
+        Int 2

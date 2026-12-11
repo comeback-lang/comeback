@@ -1,0 +1,12 @@
+error[E0219]: `Point` has no field or method `Depth`
+  at fail/unknown_field_nothing_similar.cb:9:12
+  |
+3 | type Point struct {
+  |      ~~~~~ `Point` is declared here
+ ...
+9 |     println(p.Depth)
+  |               ^^^^^ nothing in `Point` has this name
+  |
+note: its fields are `X` and `Y`
+
+cb: found 1 error; run `cb explain E0219` to read more about it

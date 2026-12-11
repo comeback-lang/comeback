@@ -1,0 +1,16 @@
+File package=main
+  ConstDecl
+    ConstSpec
+      names:
+        Ident limit
+      values:
+        Int 10
+  VarDecl
+    VarSpec
+      names:
+        Ident count
+      type: Ident int
+  TypeDecl
+    TypeSpec
+      name: Ident Celsius
+      type: Ident float64

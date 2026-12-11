@@ -1,0 +1,5 @@
+package main
+
+type Line view struct {
+	text []byte
+}

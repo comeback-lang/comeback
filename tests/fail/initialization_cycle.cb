@@ -1,0 +1,12 @@
+package main
+
+var a = b + 1
+var b = next()
+
+func next() int {
+	return a
+}
+
+func main() {
+	println(a, b)
+}

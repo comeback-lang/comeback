@@ -1,0 +1,9 @@
+error[E0413]: `divmod` returns 2 values, but this `return` gives 1 value
+  at fail/return_count.cb:4:9
+  |
+3 | func divmod(a, b int) (int, int) {
+  |                        ~~~~~~~~ `divmod` promises 2 values
+4 |     return a / b
+  |            ^^^^^ 1 value
+
+cb: found 1 error; run `cb explain E0413` to read more about it

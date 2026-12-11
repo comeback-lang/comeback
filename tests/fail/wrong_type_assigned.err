@@ -1,0 +1,9 @@
+error[E0402]: `36` is an integer constant, but variable `name` is `string`
+  at fail/wrong_type_assigned.cb:5:9
+  |
+4 |     name := "Ada"
+  |     ~~~~ variable `name` is declared here
+5 |     name = 36
+  |            ^^ expected `string`, found an integer constant
+
+cb: found 1 error; run `cb explain E0402` to read more about it

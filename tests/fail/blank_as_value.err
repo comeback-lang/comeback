@@ -1,0 +1,9 @@
+error[E0436]: `_` has no value
+  at fail/blank_as_value.cb:5:10
+  |
+5 |     println(_)
+  |             ^ `_` can only be assigned to
+  |
+note: the blank name `_` takes a value and drops it; nothing can be read from it
+
+cb: found 1 error; run `cb explain E0436` to read more about it

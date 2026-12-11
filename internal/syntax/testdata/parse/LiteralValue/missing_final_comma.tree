@@ -1,0 +1,26 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Bad
+      ExprStmt
+        Call
+          function: Ident println
+          arguments:
+            Ident s
+
+error[E0101]: expected `,` or `}`, found end of line
+  at LiteralValue/missing_final_comma.cb:6:6
+  |
+4 |     s := []string{
+  |                  ~ the composite literal starts here
+5 |         "a",
+6 |         "b"
+  |            ^ the composite literal is still open here
+  |
+note: a line that ends with a value ends the statement, so the `}` on the next line comes too late
+help: add a comma after the last element
+  |
+6 |         "b",
+  |            +

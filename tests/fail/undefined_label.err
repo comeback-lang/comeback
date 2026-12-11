@@ -1,0 +1,12 @@
+error[E0210]: label `outr` is not declared in this function
+  at fail/undefined_label.cb:8:11
+  |
+8 |                 break outr
+  |                       ^^^^ no statement has this label
+  |
+help: a label with a similar name exists
+  |
+8 |                 break outer
+  |                          +
+
+cb: found 1 error; run `cb explain E0210` to read more about it

@@ -1,0 +1,27 @@
+// compat: go
+package main
+
+type Celsius int16
+
+func main() {
+	x := 300
+	println(int8(x), uint8(x), int16(x), int32(x))
+	y := -1
+	println(uint8(y), uint16(y), uint32(y), uint64(y), uint(y), uintptr(y))
+	var z uint64 = 1<<63 + 5
+	println(int64(z), int32(z), int8(z), int(z))
+	var w int8 = -5
+	println(int64(w), uint64(w), uint16(w), int16(uint8(w)), int(uint8(w)))
+	var r rune = 'é'
+	println(r, byte(r), int8(r), string(r))
+	var b byte = 200
+	println(int8(b), rune(b), int(b)*2, uint16(b)<<8)
+	const k = 1 << 40
+	println(k>>38, uint8(k>>36), int64(k))
+	t := Celsius(x)
+	println(t, int(t)+1, Celsius(40000-65536), int8(t))
+	var u32 uint32 = 3000000000
+	println(int32(u32), int64(u32), int64(int32(u32)), uint64(int32(u32)))
+	var yes bool = x > 5
+	println(yes, !yes)
+}

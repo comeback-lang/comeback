@@ -1,0 +1,5 @@
+package main
+
+func divide(a, b int) (q int, ok bool) {
+	return
+}

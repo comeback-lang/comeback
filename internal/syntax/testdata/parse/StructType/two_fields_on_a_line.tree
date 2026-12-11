@@ -1,0 +1,7 @@
+File package=main
+
+error[E0101]: expected the end of the line, found identifier `y`
+  at StructType/two_fields_on_a_line.cb:4:8
+  |
+4 |     x int y int
+  |           ^ each field is declared on a line of its own, or after `;`

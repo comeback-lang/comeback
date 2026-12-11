@@ -1,0 +1,9 @@
+error[E0404]: the constant `200` does not fit in `int8`
+  at fail/constant_arithmetic_overflow.cb:6:10
+  |
+6 |     println(limit * 2)
+  |             ^^^^^^^^^ `int8` cannot hold 200
+  |
+note: `int8` holds whole numbers from -128 to 127
+
+cb: found 1 error; run `cb explain E0404` to read more about it

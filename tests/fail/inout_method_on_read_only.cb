@@ -1,0 +1,19 @@
+package main
+
+type Stack struct {
+	items []int
+}
+
+func (s inout Stack) Push(v int) {
+	s.items = append(s.items, v)
+}
+
+func (s Stack) PushTwice(v int) {
+	s.Push(v)
+	s.Push(v)
+}
+
+func main() {
+	var s Stack
+	s.PushTwice(1)
+}

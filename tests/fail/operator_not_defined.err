@@ -1,0 +1,11 @@
+error[E0401]: `ready + 1` mixes two types: `bool` and an integer constant
+  at fail/operator_not_defined.cb:5:16
+  |
+5 |     println(ready + 1 > 0)
+  |             ~~~~~ this is `bool`
+  |                   ^ `+` needs both sides to be of one type
+  |                     ~ this is an integer constant
+  |
+note: comeback, like Go, never converts between types by itself
+
+cb: found 1 error; run `cb explain E0401` to read more about it

@@ -1,0 +1,29 @@
+// compat: go
+package main
+
+const big = 1<<60 + 1<<36 + 1
+
+func main() {
+	// A constant is rounded once, from its exact value, to the type it gets.
+	var f float32 = big
+	println(f == 1<<60+1<<37, f == 1<<60)
+	var g float32 = 1.000000059604644775390626
+	println(g == 1, g > 1)
+	var h float32 = -1.000000059604644775390626
+	println(h == -1, h < -1)
+
+	// A constant has no negative zero.
+	x := -0.0
+	println(1/x > 0)
+	var y float64 = 0.0 * -1
+	println(1/y > 0)
+
+	// A float that is not a constant may be divided by zero.
+	v := 2.5
+	println(v/0 > 1e300, -v/0.0 < -1e300, v/0 == v/0, (v-v)/0 == (v-v)/0)
+
+	// A variable may be shifted by any count: every bit is shifted out.
+	n := 5
+	var u uint8 = 200
+	println(n<<65536, n>>100000, (-n)>>100000, u<<70000, u>>70000)
+}

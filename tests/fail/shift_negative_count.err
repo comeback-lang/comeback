@@ -1,0 +1,9 @@
+error[E0424]: a shift count cannot be negative, and this is -1
+  at fail/shift_negative_count.cb:5:15
+  |
+5 |     println(n >> -1)
+  |                  ^^ this says how many bits to shift by
+  |
+note: to shift the other way, use the other operator: `<<` moves bits up and `>>` moves them down
+
+cb: found 1 error; run `cb explain E0424` to read more about it

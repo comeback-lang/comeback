@@ -1,0 +1,36 @@
+package main
+
+// At a power of two the floats below are twice as close together as the floats
+// above. The shortest decimal that reads back as the value is then not always the
+// decimal nearest to it.
+
+func main() {
+	x := 1.0
+	for i := 1; i <= 1074; i++ {
+		x = x / 2
+		if i == 24 || i == 44 || i == 54 || i == 77 || i == 87 || i%150 == 0 || i > 1071 {
+			println(i, x)
+		}
+	}
+	y := 1.0
+	for i := 1; i <= 1023; i++ {
+		y = y * 2
+		if i == 70 || i == 89 || i == 96 || i == 99 || i%200 == 0 || i == 1023 {
+			println(i, y)
+		}
+	}
+	var a float32 = 1
+	for i := 1; i <= 149; i++ {
+		a = a / 2
+		if i == 96 || i == 100 || i == 126 || i == 149 {
+			println(i, a)
+		}
+	}
+	var b float32 = 1
+	for i := 1; i <= 127; i++ {
+		b = b * 2
+		if i == 87 || i == 90 || i == 127 {
+			println(i, b)
+		}
+	}
+}

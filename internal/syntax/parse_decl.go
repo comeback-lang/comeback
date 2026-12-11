@@ -1,0 +1,598 @@
+package syntax
+
+import (
+	"github.com/comeback-lang/comeback/internal/diag"
+	"github.com/comeback-lang/comeback/internal/source"
+)
+
+// isMode reports whether a token is one of the parameter modes, `inout` or `sink`.
+func (p *parser) isMode(tok Token) bool {
+	return p.isWord(tok, "inout") || p.isWord(tok, "sink")
+}
+
+// ---- Constants, variables and types
+
+// Declaration = ConstDecl | TypeDecl | VarDecl .
+// ConstDecl   = "const" ( ConstSpec | "(" { ConstSpec ";" } ")" ) .
+// TypeDecl    = "type" ( TypeSpec | "(" { TypeSpec ";" } ")" ) .
+// VarDecl     = "var" ( VarSpec | "(" { VarSpec ";" } ")" ) .
+//
+// The semicolon before the closing parenthesis may be left out.
+func (p *parser) declaration() (int32, bool) {
+	keyword := p.tok()
+	start := keyword.Span.Start
+	p.advance()
+	kind := NodeConstDecl
+	what := "constant"
+	switch keyword.Kind {
+	case Var:
+		kind = NodeVarDecl
+		what = "variable"
+	case Type:
+		kind = NodeTypeDecl
+		what = "type"
+	}
+	specs := []int32{}
+	flag := uint8(0)
+	if p.tok().Kind != LeftParen {
+		spec, ok := p.spec(keyword, false)
+		if !ok {
+			return 0, false
+		}
+		specs = append(specs, spec)
+		return p.add(Node{Kind: kind, Span: p.span(start), A: p.addList(specs)}), true
+	}
+	open := p.tok()
+	flag = FlagGrouped
+	p.advance()
+	p.parens++
+	for p.tok().Kind != RightParen {
+		if p.tok().Kind == Semicolon {
+			p.advance()
+			continue
+		}
+		if p.tok().Kind == EOF {
+			p.fail(diag.Diagnostic{
+				Code:    diag.UnexpectedToken,
+				Message: "expected `)`, found end of file",
+				Primary: diag.Label{Span: open.Span, Text: "this `(` has no matching `)`"},
+				Help:    []string{"add `)` on a line of its own after the last " + what + " of the group"},
+			})
+			return 0, false
+		}
+		spec, ok := p.spec(keyword, true)
+		if !ok {
+			return 0, false
+		}
+		specs = append(specs, spec)
+		if k := p.tok().Kind; k != Semicolon && k != RightParen {
+			p.fail(p.expected("the end of the line", "each "+what+" of a group is declared on a line of its own"))
+			return 0, false
+		}
+	}
+	p.advance()
+	p.parens--
+	return p.add(Node{Kind: kind, Flag: flag, Span: p.span(start), A: p.addList(specs)}), true
+}
+
+func (p *parser) spec(keyword Token, grouped bool) (int32, bool) {
+	switch keyword.Kind {
+	case Var:
+		return p.varSpec(keyword, grouped)
+	case Type:
+		return p.typeSpec(keyword, grouped)
+	}
+	return p.constSpec(keyword, grouped)
+}
+
+// declared checks that the name of a declaration stands at the current token.
+func (p *parser) declared(keyword Token, grouped bool, what string, example string) bool {
+	tok := p.tok()
+	if tok.Kind == Ident {
+		return true
+	}
+	if !grouped {
+		p.nameExpected(keyword, what, example)
+		return false
+	}
+	if tok.Kind.IsKeyword() {
+		p.fail(diag.Diagnostic{
+			Code:    diag.UnexpectedToken,
+			Message: "`" + tok.Kind.String() + "` is a keyword and cannot be the name of a " + what,
+			Primary: diag.Label{Span: tok.Span, Text: "expected the name of a " + what + " here"},
+			Help:    []string{"keywords are reserved words of the language; choose another name"},
+		})
+		return false
+	}
+	p.fail(p.expected("a "+what+" name", "each line of the group declares a "+what+", as in `"+example+"`"))
+	return false
+}
+
+// IdentifierList = identifier { "," identifier } .
+func (p *parser) identifierList(what string) ([]int32, bool) {
+	names := []int32{p.ident()}
+	for p.tok().Kind == Comma {
+		p.advance()
+		if p.tok().Kind != Ident {
+			p.fail(p.expected("a "+what+" name", "a name must follow the `,`"))
+			return names, false
+		}
+		names = append(names, p.ident())
+	}
+	return names, true
+}
+
+// ExpressionList = Expression { "," Expression } .
+func (p *parser) expressionList(what string) ([]int32, bool) {
+	list := []int32{}
+	for {
+		expr, ok := p.expression(what)
+		if !ok {
+			return list, false
+		}
+		list = append(list, expr)
+		if p.tok().Kind != Comma {
+			return list, true
+		}
+		comma := p.tok()
+		p.advance()
+		if !p.valueAfter(comma) {
+			return list, false
+		}
+		what = "an expression"
+	}
+}
+
+// defineInDeclaration reports `:=` where a declaration wants `=`.
+func (p *parser) defineInDeclaration(keyword Token) {
+	word := "`" + keyword.Kind.String() + "`"
+	p.fail(diag.Diagnostic{
+		Code:    diag.UnexpectedToken,
+		Message: "a " + word + " declaration gives its value with `=`, not `:=`",
+		Primary: diag.Label{Span: p.tok().Span, Text: "expected `=`"},
+		Related: []diag.Label{{Span: keyword.Span, Text: word + " already declares the name"}},
+		Fixes:   []diag.Fix{{Span: p.tok().Span, Replacement: "=", Text: "write `=`"}},
+	})
+}
+
+// ConstSpec = IdentifierList [ [ Type ] "=" ExpressionList ] .
+func (p *parser) constSpec(keyword Token, grouped bool) (int32, bool) {
+	if !p.declared(keyword, grouped, "constant", "const limit = 10") {
+		return 0, false
+	}
+	start := p.tok().Span.Start
+	names, ok := p.identifierList("constant")
+	if !ok {
+		return 0, false
+	}
+	typ := int32(0)
+	if k := p.tok().Kind; k != Assign && k != Define && k != Semicolon && k != RightParen && k != EOF {
+		typ, ok = p.parseType()
+		if !ok {
+			return 0, false
+		}
+	}
+	values := []int32{}
+	switch p.tok().Kind {
+	case Define:
+		p.defineInDeclaration(keyword)
+		return 0, false
+	case Assign:
+		op := p.tok()
+		p.advance()
+		if !p.valueAfter(op) {
+			return 0, false
+		}
+		values, ok = p.expressionList("a value")
+		if !ok {
+			return 0, false
+		}
+	}
+	return p.add(Node{Kind: NodeConstSpec, Span: p.span(start), A: p.addList(names), B: typ, C: p.addList(values)}), true
+}
+
+// VarSpec = IdentifierList ( Type [ "=" ExpressionList ] | "=" ExpressionList ) .
+func (p *parser) varSpec(keyword Token, grouped bool) (int32, bool) {
+	if !p.declared(keyword, grouped, "variable", "var count int") {
+		return 0, false
+	}
+	start := p.tok().Span.Start
+	names, ok := p.identifierList("variable")
+	if !ok {
+		return 0, false
+	}
+	typ := int32(0)
+	switch k := p.tok().Kind; {
+	case k == Define:
+		p.defineInDeclaration(keyword)
+		return 0, false
+	case k == Semicolon || k == RightParen || k == EOF:
+		last := p.tree.Nodes[names[len(names)-1]]
+		name := p.tree.Names.Name(last.Name)
+		p.fail(diag.Diagnostic{
+			Code:    diag.UnexpectedToken,
+			Message: "variable `" + name + "` has neither a type nor a value",
+			Primary: diag.Label{Span: last.Span, Text: "expected a type or `=` after this"},
+			Help:    []string{"give it a type, as in `var " + name + " int`, or a value, as in `var " + name + " = 0`"},
+		})
+		return 0, false
+	case k != Assign && !p.startsType(p.tok()):
+		d := p.expected("a type or `=`", "the type of the variable goes here, or `=` and its value")
+		if k == Int || k == Float || k == Rune || k == String {
+			at := p.tok().Span.Start
+			d.Fixes = []diag.Fix{{Span: source.Span{Start: at, End: at}, Replacement: "= ", Text: "give the value with `=`"}}
+		}
+		p.fail(d)
+		return 0, false
+	case k != Assign:
+		typ, ok = p.parseType()
+		if !ok {
+			return 0, false
+		}
+	}
+	values := []int32{}
+	switch p.tok().Kind {
+	case Define:
+		p.defineInDeclaration(keyword)
+		return 0, false
+	case Assign:
+		op := p.tok()
+		p.advance()
+		if !p.valueAfter(op) {
+			return 0, false
+		}
+		values, ok = p.expressionList("a value")
+		if !ok {
+			return 0, false
+		}
+	}
+	return p.add(Node{Kind: NodeVarSpec, Span: p.span(start), A: p.addList(names), B: typ, C: p.addList(values)}), true
+}
+
+// startsTypeParameters reports whether the `[` at the current token opens a list of type
+// parameters, as in `type List[T any]`, and not an array or slice type, as in
+// `type Row [N]int`.
+func (p *parser) startsTypeParameters() bool {
+	if p.tok().Kind != LeftBracket || p.peek().Kind != Ident {
+		return false
+	}
+	switch p.peekAt(2).Kind {
+	case Ident, Comma, Interface, Tilde, Mul, LeftBracket, Map, Func, Chan, Struct:
+		return true
+	}
+	return false
+}
+
+// TypeSpec = identifier [ "=" ] Type .
+func (p *parser) typeSpec(keyword Token, grouped bool) (int32, bool) {
+	if !p.declared(keyword, grouped, "type", "type Celsius float64") {
+		return 0, false
+	}
+	start := p.tok().Span.Start
+	name := p.ident()
+	flag := uint8(0)
+	if p.startsTypeParameters() {
+		p.unsupportedWithHelp(p.group(), "type parameters", []string{"declare the type for the concrete types it is used with"})
+		return 0, false
+	}
+	if p.tok().Kind == Assign {
+		flag = FlagAlias
+		p.advance()
+	}
+	if p.isWord(p.tok(), "view") && p.peek().Kind == Struct {
+		p.unsupported(source.Span{Start: p.tok().Span.Start, End: p.peek().Span.End}, "`view struct` types")
+		return 0, false
+	}
+	if k := p.tok().Kind; k == Semicolon || k == RightParen || k == EOF {
+		text := p.tree.Name(name)
+		p.fail(diag.Diagnostic{
+			Code:    diag.UnexpectedToken,
+			Message: "type `" + text + "` is declared without a type to stand for",
+			Primary: diag.Label{Span: p.tree.Nodes[name].Span, Text: "expected a type after this"},
+			Help:    []string{"say what the new type is made of, as in `type " + text + " struct { ... }` or `type " + text + " int`"},
+		})
+		return 0, false
+	}
+	typ, ok := p.parseType()
+	if !ok {
+		return 0, false
+	}
+	return p.add(Node{Kind: NodeTypeSpec, Flag: flag, Span: p.span(start), A: name, B: typ}), true
+}
+
+// ---- Functions and methods
+
+// FunctionDecl = "func" identifier Signature Block .
+// MethodDecl   = "func" Receiver identifier Signature Block .
+func (p *parser) funcDecl() (int32, bool) {
+	keyword := p.tok()
+	start := keyword.Span.Start
+	p.advance()
+	receiver := int32(0)
+	what := "function"
+	example := "func main() {}"
+	after := keyword
+	if p.tok().Kind == LeftParen {
+		r, ok := p.receiver()
+		if !ok {
+			return 0, false
+		}
+		receiver = r
+		what = "method"
+		example = "func (c Counter) Value() int { ... }"
+		after = p.toks[p.pos-1]
+	}
+	if p.tok().Kind != Ident {
+		p.nameExpected(after, what, example)
+		return 0, false
+	}
+	name := p.ident()
+	if p.tok().Kind == LeftBracket {
+		p.unsupportedWithHelp(p.group(), "type parameters", []string{"write the " + what + " for the concrete types it is used with"})
+		return 0, false
+	}
+	if p.tok().Kind != LeftParen {
+		p.fail(p.expected("`(`", "a "+what+" name is followed by its parameter list"))
+		return 0, false
+	}
+	signature, single, ok := p.signature()
+	if !ok {
+		return 0, false
+	}
+	signatureEnd := p.previousEnd(start)
+	if !p.openBrace(start, "a function body", "the signature", "declaration") {
+		tok := p.tok()
+		switch {
+		case p.quiet:
+		case tok.Kind == Semicolon || tok.Kind == EOF:
+			p.fail(diag.Diagnostic{
+				Code:    diag.UnexpectedToken,
+				Message: what + " `" + p.tree.Name(name) + "` has no body",
+				Primary: diag.Label{Span: source.Span{Start: start, End: signatureEnd}, Text: "expected `{` after this"},
+				Help:    []string{"a " + what + " needs a body, even an empty one: `" + p.file.Slice(source.Span{Start: start, End: signatureEnd}) + " {}`"},
+			})
+		default:
+			d := p.expected("`{`", "the body of the "+what+" must start here")
+			if single && p.startsType(tok) {
+				d.Help = []string{"to return several values, put their types in parentheses, as in `(int, string)`"}
+			}
+			p.fail(d)
+		}
+		return 0, false
+	}
+	body := p.block()
+	return p.add(Node{Kind: NodeFuncDecl, Span: p.span(start), A: name, B: signature, C: body, D: receiver}), true
+}
+
+// Receiver = "(" [ identifier [ Mode ] ] Type ")" .
+// Mode     = "inout" | "sink" .
+func (p *parser) receiver() (int32, bool) {
+	open := p.tok()
+	start := open.Span.Start
+	p.advance()
+	p.parens++
+	if p.tok().Kind == RightParen {
+		d := p.expected("a receiver", "the type this method belongs to goes here")
+		d.Help = []string{"a receiver is a name and a type, as in `func (c Counter) Value() int`; a function has no parentheses before its name"}
+		p.fail(d)
+		return 0, false
+	}
+	name := int32(0)
+	flag := uint8(0)
+	// A name comes first unless the receiver is a type alone: `(T)`, `(pkg.T)` or
+	// `(T[A])`. In `(s []int)` the bracket starts a slice type, not type arguments.
+	if next := p.peek().Kind; p.tok().Kind == Ident && next != RightParen && next != Period && (next != LeftBracket || p.peekAt(2).Kind == RightBracket) {
+		name = p.ident()
+		if p.isMode(p.tok()) && p.peek().Kind != RightParen {
+			flag = FlagInout
+			if p.isWord(p.tok(), "sink") {
+				flag = FlagSink
+			}
+			p.advance()
+		}
+	}
+	if p.tok().Kind == Mul {
+		p.pointerReceiver(name, flag)
+		return 0, false
+	}
+	typ, ok := p.parseType()
+	if !ok {
+		return 0, false
+	}
+	if p.tok().Kind == Comma {
+		p.fail(diag.Diagnostic{
+			Code:    diag.UnexpectedToken,
+			Message: "a method has exactly one receiver",
+			Primary: diag.Label{Span: p.tok().Span, Text: "expected `)` here"},
+			Help:    []string{"the other values are parameters: they go in the list after the method's name"},
+		})
+		return 0, false
+	}
+	if p.tok().Kind != RightParen {
+		d := p.expected("`)`", "the receiver is still open here")
+		d.Related = []diag.Label{{Span: open.Span, Text: "the receiver starts here"}}
+		p.fail(d)
+		p.abandon(open)
+		return 0, false
+	}
+	p.advance()
+	p.parens--
+	return p.add(Node{Kind: NodeReceiver, Flag: flag, Span: p.span(start), A: name, B: typ}), true
+}
+
+// pointerReceiver reports Go's `(c *Counter)`. comeback writes `(c inout Counter)`.
+func (p *parser) pointerReceiver(name int32, flag uint8) {
+	star := p.tok()
+	d := diag.Diagnostic{
+		Code:    diag.PointerReceiver,
+		Message: "a method cannot have a pointer receiver",
+		Primary: diag.Label{Span: star.Span, Text: "a receiver is never a pointer"},
+		Notes:   []string{"a method that changes its receiver declares it `inout`, and the change is made to the caller's value"},
+	}
+	typeName := "T"
+	if p.peek().Kind == Ident {
+		typeName = p.file.Slice(p.peek().Span)
+	}
+	switch {
+	case name != 0 && flag == 0:
+		d.Fixes = []diag.Fix{{Span: star.Span, Replacement: "inout ", Text: "declare the receiver `inout`"}}
+	case name != 0:
+		d.Fixes = []diag.Fix{{Span: star.Span, Replacement: "", Text: "remove the `*`"}}
+	default:
+		d.Help = []string{"name the receiver and declare it `inout`, as in `(x inout " + typeName + ")`"}
+	}
+	p.fail(d)
+}
+
+// Signature = Parameters [ Result ] .
+// Result    = Parameters | Type .
+//
+// The second result says whether the signature has one result written without
+// parentheses.
+func (p *parser) signature() (int32, bool, bool) {
+	start := p.tok().Span.Start
+	params, ok := p.parameters("parameter")
+	if !ok {
+		return 0, false, false
+	}
+	results := []int32{}
+	single := false
+	switch tok := p.tok(); {
+	case tok.Kind == LeftParen:
+		results, ok = p.parameters("result")
+		if !ok {
+			return 0, false, false
+		}
+	case p.isWord(tok, "from") && p.peek().Kind != LeftBrace:
+	case p.startsType(tok):
+		typ, ok := p.parseType()
+		if !ok {
+			return 0, false, false
+		}
+		single = true
+		results = append(results, p.add(Node{Kind: NodeParam, Span: p.tree.Nodes[typ].Span, A: p.addList([]int32{}), B: typ}))
+	}
+	if p.tok().Kind == Not {
+		p.unsupportedWithHelp(p.through(), "results that can fail (`T ! E`)", []string{
+			"until then, report failure with a second result, as in `func find(key string) (int, bool)`",
+		})
+		return 0, false, false
+	}
+	if p.isWord(p.tok(), "from") && p.peek().Kind != LeftBrace {
+		p.unsupported(p.through(), "`from` clauses")
+		return 0, false, false
+	}
+	return p.add(Node{Kind: NodeSignature, Span: p.span(start), A: p.addList(params), B: p.addList(results)}), single, true
+}
+
+// Parameters    = "(" [ ParameterList [ "," ] ] ")" .
+// ParameterList = ParameterDecl { "," ParameterDecl } .
+// ParameterDecl = [ IdentifierList ] [ "..." ] Type .
+//
+// As in Go, either every parameter has a name or none has. what is "parameter" or
+// "result".
+func (p *parser) parameters(what string) ([]int32, bool) {
+	type entry struct {
+		name     int32 // 0 when the entry is a type alone, or a name that waits for its type
+		typ      int32
+		variadic bool
+	}
+	open := p.tok()
+	p.advance()
+	p.parens++
+	entries := []entry{}
+	for p.tok().Kind != RightParen {
+		if k := p.tok().Kind; k == LeftBrace || k == Semicolon || k == EOF {
+			d := p.expected("`)`", "the "+what+" list is still open here")
+			d.Related = []diag.Label{{Span: open.Span, Text: "the " + what + " list starts here"}}
+			p.fail(d)
+			p.abandon(open)
+			return []int32{}, false
+		}
+		e := entry{}
+		if p.tok().Kind == Ident && (p.startsType(p.peek()) || p.peek().Kind == Ellipsis) {
+			e.name = p.ident()
+			if p.isMode(p.tok()) && (p.startsType(p.peek()) || p.peek().Kind == Ellipsis) {
+				mode := p.file.Slice(p.tok().Span)
+				p.unsupportedWithHelp(p.tok().Span, "`"+mode+"` parameters", []string{
+					"a method can already take its receiver this way: `func (x " + mode + " T) name()`",
+				})
+				return []int32{}, false
+			}
+		}
+		if p.tok().Kind == Ellipsis {
+			e.variadic = true
+			p.advance()
+		}
+		typ, ok := p.parseType()
+		if !ok {
+			return []int32{}, false
+		}
+		e.typ = typ
+		entries = append(entries, e)
+		if !p.separator(open, what+" list", what, RightParen) {
+			return []int32{}, false
+		}
+	}
+	p.advance()
+	p.parens--
+
+	named := int32(0)
+	for _, e := range entries {
+		if e.name != 0 && named == 0 {
+			named = e.name
+		}
+	}
+	list := []int32{}
+	if named == 0 {
+		for _, e := range entries {
+			flag := uint8(0)
+			if e.variadic {
+				flag = FlagVariadic
+			}
+			list = append(list, p.add(Node{Kind: NodeParam, Flag: flag, Span: p.tree.Nodes[e.typ].Span, A: p.addList([]int32{}), B: e.typ}))
+		}
+		return list, true
+	}
+	waiting := []int32{}
+	for _, e := range entries {
+		if e.name == 0 {
+			if p.tree.Nodes[e.typ].Kind != NodeIdent || e.variadic {
+				p.mixedParameters(what, e.typ, named)
+				return []int32{}, false
+			}
+			waiting = append(waiting, e.typ)
+			continue
+		}
+		waiting = append(waiting, e.name)
+		flag := uint8(0)
+		if e.variadic {
+			flag = FlagVariadic
+		}
+		span := source.Span{Start: p.start(waiting[0]), End: p.tree.Nodes[e.typ].Span.End}
+		list = append(list, p.add(Node{Kind: NodeParam, Flag: flag, Span: span, A: p.addList(waiting), B: e.typ}))
+		waiting = []int32{}
+	}
+	if len(waiting) > 0 {
+		p.mixedParameters(what, waiting[0], named)
+		return []int32{}, false
+	}
+	return list, true
+}
+
+// mixedParameters reports a list where some parameters have names and others do not.
+// The list is already parsed, so the message is added whatever the token at hand is.
+func (p *parser) mixedParameters(what string, bare int32, named int32) {
+	p.tree.Broken = true
+	if p.quiet {
+		return
+	}
+	p.quiet = true
+	p.diags = append(p.diags, diag.Diagnostic{
+		Code:    diag.UnexpectedToken,
+		Message: "a " + what + " list cannot mix " + what + "s that have names with " + what + "s that have none",
+		Primary: diag.Label{Span: p.tree.Nodes[bare].Span, Text: "this is a name without a type, or a type without a name"},
+		Related: []diag.Label{{Span: p.tree.Nodes[named].Span, Text: "this " + what + " has a name"}},
+		Help:    []string{"give every " + what + " a name and a type, as in `(a int, b string)`, or only types, as in `(int, string)`"},
+	})
+}

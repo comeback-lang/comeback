@@ -1,0 +1,53 @@
+func main.name(_0 n int) (_1 string) {
+    _2 int
+    _3 bool
+    _4 bool
+    _5 bool
+    _6 bool
+b0:
+    _1 = zero string
+    _2 = _0
+    _3 = _2 == 0
+    branch _3, b1, b6
+b1:
+    _1 = "none"
+    return
+b2:
+    goto b3
+b3:
+    _1 = "few"
+    return
+b4:
+    _1 = "many"
+    return
+b5:
+    unreachable
+b6:
+    _4 = _2 == 1
+    branch _4, b2, b7
+b7:
+    _5 = _2 == 2
+    branch _5, b2, b8
+b8:
+    _6 = _2 == 3
+    branch _6, b3, b9
+b9:
+    goto b4
+b10:
+    goto b5
+b11:
+    goto b5
+b12:
+    goto b5
+b13:
+    goto b5
+}
+
+func main.main() {
+    _0 string
+b0:
+    _0 = call main.name(2) -> b1
+b1:
+    println(_0)
+    return
+}

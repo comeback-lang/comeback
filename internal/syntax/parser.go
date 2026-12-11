@@ -20,12 +20,23 @@ type parser struct {
 	diags    []diag.Diagnostic
 	quiet    bool // a mistake was reported and the parser has not resynchronized yet
 	unclosed bool // an unclosed block was reported; the blocks around it are unclosed too
-	parens   int  // argument lists that are open at the current token
+	parens   int  // parentheses and square brackets that are open at the current token
+	braces   int  // braces of composite literals and struct types that are open there
 	// lexical is set when the statement being parsed holds a token the lexer reported.
 	// Such a token, an unclosed string above all, has usually swallowed the brackets
 	// that would close the statement, so recovery does not wait for them.
 	lexical bool
+	// noLit is set while the header of an `if`, `for` or `switch` is parsed. There a `{`
+	// after a name opens the statement's block and not a composite literal, as in Go.
+	noLit bool
+	// assignAt is where the operator of the assignment parsed last stands, for the
+	// messages about an assignment in a place that cannot have one.
+	assignAt source.Span
 }
+
+// contextual lists the words comeback adds to Go's keywords. They are keywords only where
+// the grammar expects them; the lexer returns them as identifiers.
+var contextual = []string{"inout", "sink", "view", "from", "shared", "or", "extern", "blocking"}
 
 // Parse builds the syntax tree of a file from its tokens.
 func Parse(file source.File, toks []Token) (Tree, []diag.Diagnostic) {
@@ -47,10 +58,171 @@ func (p *parser) tok() Token {
 }
 
 func (p *parser) peek() Token {
-	if p.pos+1 < len(p.toks) {
-		return p.toks[p.pos+1]
+	return p.peekAt(1)
+}
+
+// peekAt returns the token n places after the current one, or the end of file.
+func (p *parser) peekAt(n int) Token {
+	if p.pos+n < len(p.toks) {
+		return p.toks[p.pos+n]
 	}
 	return p.toks[len(p.toks)-1]
+}
+
+// span returns the span from an offset to the end of the token before the current one.
+func (p *parser) span(start int) source.Span {
+	return source.Span{Start: start, End: p.previousEnd(start)}
+}
+
+// start returns where a node begins.
+func (p *parser) start(node int32) int {
+	return p.tree.Nodes[node].Span.Start
+}
+
+// expect consumes a token of the given kind. When another token is there it reports
+// that, with the label saying why the token was needed.
+func (p *parser) expect(kind Kind, label string) bool {
+	if p.tok().Kind == kind {
+		p.advance()
+		return true
+	}
+	p.fail(p.expected("`"+kind.String()+"`", label))
+	return false
+}
+
+// written reports whether a token is a semicolon that stands in the source, as opposed
+// to one the lexer inserted at the end of a line.
+func written(tok Token) bool {
+	return tok.Kind == Semicolon && tok.Span.End > tok.Span.Start
+}
+
+// lineEnd reports whether a token is a semicolon the lexer inserted at the end of a line.
+func lineEnd(tok Token) bool {
+	return tok.Kind == Semicolon && tok.Span.End == tok.Span.Start
+}
+
+// blank reports whether the source between two offsets holds only white space, so that a
+// fix may replace it without losing a comment.
+func (p *parser) blank(from int, to int) bool {
+	for _, c := range p.file.Slice(source.Span{Start: from, End: to}) {
+		if c != ' ' && c != '\t' && c != '\r' && c != '\n' {
+			return false
+		}
+	}
+	return true
+}
+
+// separator stands after an item of a list in brackets. It consumes a comma, or leaves
+// the closing bracket to the caller. Anything else is reported: list names the list
+// ("argument list") and item one of its members ("argument").
+func (p *parser) separator(open Token, list string, item string, closer Kind) bool {
+	tok := p.tok()
+	if tok.Kind == Comma {
+		p.advance()
+		return true
+	}
+	if tok.Kind == closer {
+		return true
+	}
+	closing := "`" + closer.String() + "`"
+	d := p.expected("`,` or "+closing, "the "+list+" is still open here")
+	d.Related = []diag.Label{{Span: open.Span, Text: "the " + list + " starts here"}}
+	switch {
+	case lineEnd(tok) && p.peek().Kind == closer:
+		d.Notes = []string{"a line that ends with a value ends the statement, so the " + closing + " on the next line comes too late"}
+		d.Fixes = []diag.Fix{{Span: tok.Span, Replacement: ",", Text: "add a comma after the last " + item}}
+	case lineEnd(tok):
+		d.Help = []string{"close the list with " + closing + ", or end the line with `,` if more " + item + "s follow on the next line"}
+		p.abandon(open)
+	case tok.Kind == Ident || tok.Kind == String || tok.Kind == Int || tok.Kind == Float || tok.Kind == Rune:
+		// The comma goes right after the item before it, as gofmt would put it.
+		after := p.previousEnd(0)
+		d.Fixes = []diag.Fix{{
+			Span:        source.Span{Start: after, End: after},
+			Replacement: ",",
+			Text:        "separate the " + item + "s with a comma",
+		}}
+	}
+	p.fail(d)
+	return false
+}
+
+// abandon is called when a line ends inside a bracket that was opened on that same
+// line. Such a bracket was most likely never closed, so recovery stops waiting for its
+// closing bracket, which would otherwise be taken from the code that follows.
+func (p *parser) abandon(open Token) {
+	if !lineEnd(p.tok()) || p.file.LineOf(open.Span.Start) != p.file.LineOf(p.tok().Span.Start) {
+		return
+	}
+	if open.Kind == LeftBrace {
+		if p.braces > 0 {
+			p.braces--
+		}
+		return
+	}
+	if p.parens > 0 {
+		p.parens--
+	}
+}
+
+// valueAfter checks that an expression can start at the current token, right after an
+// operator or a comma that needs a value on its right.
+func (p *parser) valueAfter(op Token) bool {
+	if p.tok().Kind == LeftBrace || p.startsExpression(p.tok()) {
+		return true
+	}
+	text := "`" + op.Kind.String() + "`"
+	d := p.expected("a value after "+text, "this cannot start an expression")
+	d.Related = []diag.Label{{Span: op.Span, Text: "this " + text + " needs a value on its right"}}
+	p.fail(d)
+	return false
+}
+
+// openBrace checks that the block of a function or statement starts at the current
+// token. A `{` that was put on the next line gets its own message, and the block is
+// parsed all the same. Anything else is left to the caller, which knows what to say.
+// what names the construct ("a function body"), header what the brace must follow ("the
+// signature"), and ends what the line break ended.
+func (p *parser) openBrace(start int, what string, header string, ends string) bool {
+	tok := p.tok()
+	if tok.Kind == LeftBrace {
+		return true
+	}
+	if lineEnd(tok) && p.peek().Kind == LeftBrace {
+		brace := p.peek()
+		headerEnd := p.previousEnd(start)
+		d := diag.Diagnostic{
+			Code:    diag.UnexpectedToken,
+			Message: "the `{` of " + what + " must be on the same line as " + header,
+			Primary: diag.Label{Span: brace.Span, Text: "this `{` starts a new line"},
+			Related: []diag.Label{{Span: tok.Span, Text: "a line break here ends the " + ends}},
+		}
+		if p.blank(headerEnd, brace.Span.Start) {
+			d.Fixes = []diag.Fix{{
+				Span:        source.Span{Start: start, End: brace.Span.End},
+				Replacement: p.file.Slice(source.Span{Start: start, End: headerEnd}) + " {",
+				Text:        "move the `{` up",
+			}}
+		}
+		p.fail(d)
+		p.advance()
+		return true
+	}
+	return false
+}
+
+// unclosedBlock reports a `{` that the end of the file leaves open, once for a file.
+func (p *parser) unclosedBlock(open Token) {
+	if !p.unclosed {
+		p.fail(diag.Diagnostic{
+			Code:    diag.UnexpectedToken,
+			Message: "expected `}`, found end of file",
+			Primary: diag.Label{Span: open.Span, Text: "this `{` has no matching `}`"},
+			Help:    []string{"add `}` where the block ends"},
+		})
+	}
+	p.tree.Broken = true
+	p.unclosed = true
 }
 
 func (p *parser) advance() {
@@ -237,20 +409,44 @@ func startsDeclaration(k Kind) bool {
 }
 
 // syncDeclaration skips to the next top level declaration.
+//
+// A declaration starts a line. Inside brackets that are still open only a keyword in the
+// first column counts: `type` may be a mistake inside a struct type, but a bracket that
+// was never closed must not swallow the declarations after it.
 func (p *parser) syncDeclaration() {
+	depth := p.parens + p.braces
+	if p.lexical {
+		depth = 0
+	}
 	p.parens = 0
-	depth := 0
+	p.braces = 0
 	for p.tok().Kind != EOF {
-		switch k := p.tok().Kind; {
+		tok := p.tok()
+		k := tok.Kind
+		if (startsDeclaration(k) || p.startsExtern()) && p.startsLine() {
+			start := tok.Span.Start
+			if depth == 0 || start == 0 || p.file.Text[start-1] == '\n' {
+				return
+			}
+		}
+		switch {
 		case k == LeftBrace || k == LeftParen || k == LeftBracket:
 			depth++
 		case (k == RightBrace || k == RightParen || k == RightBracket) && depth > 0:
 			depth--
-		case depth == 0 && (startsDeclaration(k) || p.startsExtern()):
-			return
 		}
 		p.advance()
 	}
+}
+
+// startsLine reports whether the current token is the first of a statement or
+// declaration: the first of the file, or one that follows a semicolon or a `}`.
+func (p *parser) startsLine() bool {
+	if p.pos == 0 {
+		return true
+	}
+	k := p.toks[p.pos-1].Kind
+	return k == Semicolon || k == RightBrace
 }
 
 // syncStatement skips to the end of the current statement: a semicolon or the `}` of the
@@ -258,12 +454,14 @@ func (p *parser) syncDeclaration() {
 // whole blocks (`for i := 0; i < n; i++ { ... }`), so for those only the end of a line
 // counts, once every bracket is closed.
 func (p *parser) syncStatement(lineEndOnly bool) {
-	parens := p.parens // an argument list that was left open still has to close
+	parens := p.parens // a bracket that was left open still has to close
+	braces := p.braces
 	if p.lexical {
 		parens = 0
+		braces = 0
 	}
 	p.parens = 0
-	braces := 0
+	p.braces = 0
 	for {
 		tok := p.tok()
 		switch tok.Kind {
@@ -298,6 +496,10 @@ func (p *parser) parseFile() {
 	decls := []int32{}
 	for p.tok().Kind != EOF {
 		p.quiet = false
+		p.lexical = false
+		p.parens = 0
+		p.braces = 0
+		p.noLit = false
 		tok := p.tok()
 		switch {
 		case tok.Kind == Semicolon:
@@ -309,17 +511,19 @@ func (p *parser) parseFile() {
 				continue
 			}
 			decls = append(decls, decl)
-			if p.tok().Kind != Semicolon && p.tok().Kind != EOF {
-				p.fail(p.expected("the end of the line", "a declaration must end before the next one starts"))
+			p.endOfDeclaration()
+		case tok.Kind == Const || tok.Kind == Var || tok.Kind == Type:
+			decl, ok := p.declaration()
+			if !ok {
+				p.syncDeclaration()
+				continue
 			}
+			decls = append(decls, decl)
+			p.endOfDeclaration()
 		case tok.Kind == Import:
 			p.unsupportedWithHelp(tok.Span, "`import` declarations", []string{
 				"to print a line, call the builtin `println`, which needs no import",
 			})
-			p.advance()
-			p.syncDeclaration()
-		case startsDeclaration(tok.Kind):
-			p.unsupported(tok.Span, "`"+tok.Kind.String()+"` declarations")
 			p.advance()
 			p.syncDeclaration()
 		case p.startsExtern():
@@ -344,7 +548,11 @@ func (p *parser) parseFile() {
 			p.syncDeclaration()
 		default:
 			d := p.expected("a declaration", "only declarations can appear at the top level of a file")
-			if tok.Kind == Ident || tok.Kind == String {
+			switch {
+			case tok.Kind == Ident && p.peek().Kind == Define:
+				name := p.file.Slice(tok.Span)
+				d.Help = []string{"`:=` declares a variable inside a function; at the top level write `var " + name + " = ...`"}
+			case tok.Kind == Ident || tok.Kind == String:
 				d.Help = []string{"statements belong inside a function, such as `func main() { ... }`"}
 			}
 			p.fail(d)
@@ -354,6 +562,14 @@ func (p *parser) parseFile() {
 	}
 	end := p.tok().Span.End
 	p.tree.Root = p.add(Node{Kind: NodeFile, Span: source.Span{Start: 0, End: end}, A: p.addList(decls)})
+}
+
+// endOfDeclaration checks that a top level declaration is followed by the end of its line.
+func (p *parser) endOfDeclaration() {
+	if p.tok().Kind != Semicolon && p.tok().Kind != EOF {
+		p.fail(p.expected("the end of the line", "a declaration must end before the next one starts"))
+		p.syncDeclaration()
+	}
 }
 
 // PackageClause = "package" identifier .
@@ -381,306 +597,4 @@ func (p *parser) packageClause() {
 		p.fail(p.expected("the end of the line", "the package clause ends after the package name"))
 		p.syncDeclaration()
 	}
-}
-
-// FunctionDecl = "func" identifier Signature Block .
-// Signature    = "(" ")" .
-func (p *parser) funcDecl() (int32, bool) {
-	keyword := p.tok()
-	start := keyword.Span.Start
-	p.advance()
-	if p.tok().Kind == LeftParen {
-		p.unsupported(p.group(), "methods")
-		return 0, false
-	}
-	if p.tok().Kind != Ident {
-		p.nameExpected(keyword, "function", "func main() {}")
-		return 0, false
-	}
-	name := p.ident()
-	if p.tok().Kind == LeftBracket {
-		p.unsupported(p.group(), "type parameters")
-		return 0, false
-	}
-	if p.tok().Kind != LeftParen {
-		p.fail(p.expected("`(`", "a function name is followed by its parameter list"))
-		return 0, false
-	}
-	open := p.tok()
-	list := p.group()
-	p.advance()
-	if p.tok().Kind != RightParen {
-		if k := p.tok().Kind; k == EOF || k == Semicolon || k == LeftBrace {
-			d := p.expected("`)`", "the parameter list is still open here")
-			d.Related = []diag.Label{{Span: open.Span, Text: "this `(` is not closed"}}
-			p.fail(d)
-		} else {
-			p.unsupported(list, "function parameters")
-		}
-		return 0, false
-	}
-	signatureEnd := p.tok().Span.End
-	p.advance()
-
-	switch tok := p.tok(); {
-	case tok.Kind == LeftBrace:
-	case tok.Kind == Semicolon && tok.Span.Start == tok.Span.End && p.peek().Kind == LeftBrace:
-		brace := p.peek()
-		p.fail(diag.Diagnostic{
-			Code:    diag.UnexpectedToken,
-			Message: "the `{` of a function body must be on the same line as the signature",
-			Primary: diag.Label{Span: brace.Span, Text: "this `{` starts a new line"},
-			Related: []diag.Label{{Span: tok.Span, Text: "a line break here ends the declaration"}},
-			Fixes: []diag.Fix{{
-				Span:        source.Span{Start: start, End: brace.Span.End},
-				Replacement: p.file.Slice(source.Span{Start: start, End: signatureEnd}) + " {",
-				Text:        "move the `{` up",
-			}},
-		})
-		return 0, false
-	case tok.Kind == Semicolon || tok.Kind == EOF:
-		p.fail(diag.Diagnostic{
-			Code:    diag.UnexpectedToken,
-			Message: "function `" + p.tree.Name(name) + "` has no body",
-			Primary: diag.Label{Span: source.Span{Start: start, End: signatureEnd}, Text: "expected `{` after this"},
-			Help:    []string{"a function needs a body, even an empty one: `func " + p.tree.Name(name) + "() {}`"},
-		})
-		return 0, false
-	case tok.Kind == LeftParen:
-		p.unsupported(p.group(), "function results")
-		return 0, false
-	default:
-		p.unsupported(p.through(), "function results")
-		return 0, false
-	}
-	body := p.block()
-	return p.add(Node{Kind: NodeFuncDecl, Span: source.Span{Start: start, End: p.previousEnd(start)}, A: name, B: body}), true
-}
-
-// Block = "{" { Statement ";" } "}" .
-// The semicolon before the closing brace may be left out.
-func (p *parser) block() int32 {
-	open := p.tok()
-	p.advance()
-	stmts := []int32{}
-	for p.tok().Kind != RightBrace {
-		p.quiet = false
-		p.lexical = false
-		if p.tok().Kind == EOF {
-			if !p.unclosed {
-				p.fail(diag.Diagnostic{
-					Code:    diag.UnexpectedToken,
-					Message: "expected `}`, found end of file",
-					Primary: diag.Label{Span: open.Span, Text: "this `{` has no matching `}`"},
-					Help:    []string{"add `}` where the block ends"},
-				})
-			}
-			p.tree.Broken = true
-			p.unclosed = true
-			break
-		}
-		if p.tok().Kind == Semicolon {
-			p.advance()
-			continue
-		}
-		stmts = append(stmts, p.statement())
-		if k := p.tok().Kind; k != Semicolon && k != RightBrace && k != EOF {
-			p.fail(p.expected("the end of the statement", "a new statement must start on a new line, or after `;`"))
-			p.syncStatement(false)
-		}
-	}
-	if p.tok().Kind == RightBrace {
-		p.advance()
-	}
-	return p.add(Node{Kind: NodeBlock, Span: source.Span{Start: open.Span.Start, End: p.previousEnd(open.Span.End)}, A: p.addList(stmts)})
-}
-
-func startsStatementKeyword(k Kind) bool {
-	switch k {
-	case If, For, Switch, Select, Return, Break, Continue, Goto, Fallthrough, Defer, Go, Var, Const, Type:
-		return true
-	}
-	return false
-}
-
-func isBinaryOperator(k Kind) bool {
-	switch k {
-	case Add, Sub, Mul, Quo, Rem, And, Or, Xor, Shl, Shr, AndNot, LogicalAnd, LogicalOr,
-		Equal, NotEqual, Less, LessEqual, Greater, GreaterEqual:
-		return true
-	}
-	return false
-}
-
-func isAssignment(k Kind) bool {
-	switch k {
-	case Assign, Define, AddAssign, SubAssign, MulAssign, QuoAssign, RemAssign, AndAssign,
-		OrAssign, XorAssign, ShlAssign, ShrAssign, AndNotAssign, Inc, Dec, Comma:
-		return true
-	}
-	return false
-}
-
-// Statement      = ExpressionStmt | Block .
-// ExpressionStmt = Expression .
-func (p *parser) statement() int32 {
-	tok := p.tok()
-	start := tok.Span.Start
-	if tok.Kind == LeftBrace {
-		return p.block()
-	}
-	if startsStatementKeyword(tok.Kind) {
-		p.unsupported(tok.Span, "`"+tok.Kind.String()+"` statements")
-		p.syncStatement(true)
-		return p.bad(start)
-	}
-	expr, ok := p.expression("a statement")
-	if ok {
-		switch k := p.tok().Kind; {
-		case k == Inc || k == Dec:
-			p.unsupported(p.tok().Span, "`++` and `--` statements")
-			ok = false
-		case k == Define:
-			p.unsupported(p.tok().Span, "variable declarations")
-			ok = false
-		case isAssignment(k):
-			p.unsupported(p.tok().Span, "assignments")
-			ok = false
-		case k == Colon:
-			p.unsupported(p.tok().Span, "labels")
-			ok = false
-		case k == Arrow:
-			p.unsupported(p.tok().Span, "channel operations")
-			ok = false
-		}
-	}
-	if !ok {
-		p.syncStatement(false)
-		return p.bad(start)
-	}
-	return p.add(Node{Kind: NodeExprStmt, Span: p.tree.Nodes[expr].Span, A: expr})
-}
-
-// Expression  = PrimaryExpr .
-// PrimaryExpr = Operand { Arguments } .
-// Operand     = identifier | string_lit .
-//
-// The argument says what the expression is, for the message when there is none.
-func (p *parser) expression(what string) (int32, bool) {
-	tok := p.tok()
-	node := int32(0)
-	switch tok.Kind {
-	case Ident:
-		node = p.ident()
-	case String:
-		p.advance()
-		node = p.add(Node{Kind: NodeString, Span: tok.Span})
-	case Int, Float, Imaginary:
-		p.unsupported(tok.Span, "number literals")
-		return 0, false
-	case Rune:
-		p.unsupported(tok.Span, "character literals")
-		return 0, false
-	case LeftParen:
-		p.unsupported(tok.Span, "parenthesized expressions")
-		return 0, false
-	case Func:
-		p.unsupported(tok.Span, "function literals")
-		return 0, false
-	case Add, Sub, Not, Xor, Mul, And, Arrow, Tilde:
-		p.unsupported(tok.Span, "unary operators")
-		return 0, false
-	case LeftBracket, Struct, Map, Chan, Interface:
-		p.unsupported(tok.Span, "composite literals")
-		return 0, false
-	default:
-		p.fail(p.expected(what, "this cannot start "+what))
-		return 0, false
-	}
-	for {
-		switch tok := p.tok(); {
-		case tok.Kind == LeftParen:
-			call, ok := p.arguments(node)
-			if !ok {
-				return 0, false
-			}
-			node = call
-		case tok.Kind == Period:
-			span := tok.Span
-			if next := p.peek(); next.Kind == Ident && next.Span.Start == span.End {
-				span.End = next.Span.End
-			}
-			help := []string{}
-			if p.tree.Nodes[node].Kind == NodeIdent && p.tree.Name(node) == "fmt" {
-				help = append(help, "to print a line, call the builtin `println`, as in `println(\"Hello\")`")
-			}
-			p.unsupportedWithHelp(span, "selectors (`x.y`)", help)
-			return 0, false
-		case tok.Kind == LeftBracket:
-			p.unsupported(tok.Span, "index expressions")
-			return 0, false
-		case isBinaryOperator(tok.Kind):
-			p.unsupported(tok.Span, "operators")
-			return 0, false
-		case tok.Kind == Question:
-			p.unsupported(tok.Span, "`?` expressions")
-			return 0, false
-		case p.isWord(tok, "or"):
-			// Two operands never stand side by side, so after an operand this is the
-			// keyword and not a name.
-			p.unsupported(tok.Span, "`or` expressions")
-			return 0, false
-		default:
-			return node, true
-		}
-	}
-}
-
-// Arguments = "(" [ Expression { "," Expression } [ "," ] ] ")" .
-func (p *parser) arguments(callee int32) (int32, bool) {
-	open := p.tok()
-	p.advance()
-	p.parens++
-	args := []int32{}
-	for p.tok().Kind != RightParen {
-		arg, ok := p.expression("an expression")
-		if !ok {
-			return 0, false
-		}
-		args = append(args, arg)
-		switch tok := p.tok(); {
-		case tok.Kind == Comma:
-			p.advance()
-		case tok.Kind == RightParen:
-		case tok.Kind == Ellipsis:
-			p.unsupported(tok.Span, "variadic arguments")
-			return 0, false
-		default:
-			d := p.expected("`,` or `)`", "the argument list is still open here")
-			d.Related = []diag.Label{{Span: open.Span, Text: "the argument list starts here"}}
-			lineEnd := tok.Kind == Semicolon && tok.Span.Start == tok.Span.End
-			switch {
-			case lineEnd && p.peek().Kind == RightParen:
-				d.Notes = []string{"a line that ends with a value ends the statement, so the `)` on the next line comes too late"}
-				d.Fixes = []diag.Fix{{Span: tok.Span, Replacement: ",", Text: "add a comma after the last argument"}}
-			case lineEnd:
-				d.Help = []string{"close the list with `)`, or end the line with `,` if more arguments follow on the next line"}
-			case tok.Kind == Ident || tok.Kind == String || tok.Kind == Int || tok.Kind == Float || tok.Kind == Rune:
-				// The comma goes right after the argument before it, as gofmt would put it.
-				after := p.previousEnd(0)
-				d.Fixes = []diag.Fix{{
-					Span:        source.Span{Start: after, End: after},
-					Replacement: ",",
-					Text:        "separate the arguments with a comma",
-				}}
-			}
-			p.fail(d)
-			return 0, false
-		}
-	}
-	end := p.tok().Span.End
-	p.advance()
-	p.parens--
-	span := source.Span{Start: p.tree.Nodes[callee].Span.Start, End: end}
-	return p.add(Node{Kind: NodeCall, Span: span, A: callee, B: p.addList(args)}), true
 }

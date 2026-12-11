@@ -1,0 +1,10 @@
+error[E0222]: a method cannot be declared on the predeclared type `int`
+  at fail/method_on_predeclared_type.cb:3:9
+  |
+3 | func (n int) Double() int {
+  |         ^^^ `int` is not declared in this package
+  |
+note: a method belongs to a type that the same package declares with `type`
+help: declare a type for it, as in `type MyInt int`, and use that as the receiver
+
+cb: found 1 error; run `cb explain E0222` to read more about it

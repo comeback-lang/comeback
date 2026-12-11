@@ -1,0 +1,8 @@
+File package=main
+
+error[E0101]: expected `]`, found identifier `int`
+  at MapType/unclosed_key.cb:3:18
+  |
+3 | var m map[string int
+  |          ~ the key type starts here
+  |                  ^^^ the key type is still open here

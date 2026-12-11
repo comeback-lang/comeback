@@ -1,0 +1,28 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      If
+        condition: Binary >
+          Ident x
+          Int 0
+        then: Block
+          ExprStmt
+            Call
+              function: Ident println
+              arguments:
+                String "positive"
+
+error[E0101]: the `{` of an `if` statement must be on the same line as its condition
+  at IfStmt/brace_on_next_line.cb:5:2
+  |
+4 |     if x > 0
+  |             ~ a line break here ends the statement
+5 |     {
+  |     ^ this `{` starts a new line
+  |
+help: move the `{` up
+  |
+4 |     if x > 0 {
+  |             +

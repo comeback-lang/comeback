@@ -1,0 +1,17 @@
+File package=main
+  TypeDecl
+    TypeSpec
+      name: Ident Table
+      type: StructType
+        Field
+          names:
+            Ident rows
+          type: SliceType
+            element: SliceType
+              element: Ident string
+        Field
+          names:
+            Ident index
+          type: MapType
+            key: Ident string
+            value: Ident int

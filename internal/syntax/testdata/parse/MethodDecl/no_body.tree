@@ -1,0 +1,9 @@
+File package=main
+
+error[E0101]: method `Value` has no body
+  at MethodDecl/no_body.cb:3:1
+  |
+3 | func (c Counter) Value() int
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `{` after this
+  |
+help: a method needs a body, even an empty one: `func (c Counter) Value() int {}`

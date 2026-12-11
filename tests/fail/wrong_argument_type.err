@@ -1,0 +1,10 @@
+error[E0402]: `"ten"` is a string, but parameter `n` of `fib` is `int`
+  at fail/wrong_argument_type.cb:11:14
+   |
+ 3 | func fib(n int) int {
+   |          ~ parameter `n` of `fib` is declared here
+  ...
+11 |     println(fib("ten"))
+   |                 ^^^^^ expected `int`, found a string
+
+cb: found 1 error; run `cb explain E0402` to read more about it

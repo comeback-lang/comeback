@@ -1,0 +1,9 @@
+File package=main
+
+error[E0199]: `from` clauses are not supported yet
+  at Signature/from_clause.cb:3:27
+  |
+3 | func first(s []int) []int from s {
+  |                           ^^^^^^ not supported by this version of cb
+  |
+note: this is part of the comeback language, but this version of cb does not compile it yet

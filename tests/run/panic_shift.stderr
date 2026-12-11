@@ -1,0 +1,2 @@
+panic: negative shift amount
+  at run/panic_shift.cb:8:17

@@ -1,0 +1,15 @@
+package main
+
+func widest(rows ...[]int) int {
+	n := 0
+	for i := range rows {
+		n = max(n, len(rows[i]))
+	}
+	return n
+}
+
+func main() {
+	var cells [8]int
+	half := cells[:4]
+	println(widest(cells[:], half, []int{1}))
+}

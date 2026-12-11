@@ -1,0 +1,15 @@
+File package=main
+  VarDecl
+    VarSpec
+      names:
+        Ident x
+      type: SliceType
+        element: MapType
+          key: Ident string
+          value: ArrayType
+            length: Int 2
+            element: StructType
+              Field
+                names:
+                  Ident n
+                type: Ident int

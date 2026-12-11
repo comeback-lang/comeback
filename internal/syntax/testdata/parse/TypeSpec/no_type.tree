@@ -1,0 +1,9 @@
+File package=main
+
+error[E0101]: type `Celsius` is declared without a type to stand for
+  at TypeSpec/no_type.cb:3:6
+  |
+3 | type Celsius
+  |      ^^^^^^^ expected a type after this
+  |
+help: say what the new type is made of, as in `type Celsius struct { ... }` or `type Celsius int`

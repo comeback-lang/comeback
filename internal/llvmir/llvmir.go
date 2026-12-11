@@ -17,6 +17,7 @@ type Module struct {
 	names     map[string]string // the bytes of a string constant to its global name
 	declared  map[string]bool
 	declares  []string
+	globals   []string
 	functions []string
 }
 
@@ -60,6 +61,18 @@ func (m *Module) Function(header string, body []string) {
 	m.functions = append(m.functions, b.String())
 }
 
+// Define adds a function definition written out in full, from `define` to the closing
+// brace.
+func (m *Module) Define(text string) {
+	m.functions = append(m.functions, strings.TrimRight(text, "\n"))
+}
+
+// Variable adds the definition of a global variable, or of anything else that stands
+// before the functions of a module.
+func (m *Module) Variable(definition string) {
+	m.globals = append(m.globals, strings.TrimRight(definition, "\n"))
+}
+
 // Text returns the module as LLVM IR.
 func (m Module) Text() string {
 	var b strings.Builder
@@ -68,6 +81,12 @@ func (m Module) Text() string {
 	if len(m.constants) > 0 {
 		b.WriteString("\n")
 		for _, line := range m.constants {
+			b.WriteString(line + "\n")
+		}
+	}
+	if len(m.globals) > 0 {
+		b.WriteString("\n")
+		for _, line := range m.globals {
 			b.WriteString(line + "\n")
 		}
 	}

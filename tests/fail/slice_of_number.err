@@ -1,0 +1,7 @@
+error[E0419]: `n` is of type `int` and has no part to take
+  at fail/slice_of_number.cb:5:10
+  |
+5 |     println(n[1:2])
+  |             ^ not a string, an array or a slice
+
+cb: found 1 error; run `cb explain E0419` to read more about it

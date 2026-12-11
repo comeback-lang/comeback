@@ -1,0 +1,9 @@
+error[E0420]: this literal names some of its fields and not others
+  at fail/struct_literal_mixed.cb:8:7
+  |
+8 |     p := Point{X: 1, 2}
+  |          ^^^^^^^^^^^^^^ either every value has its field's name, or none has
+  |
+note: without names the values are taken in the order the fields are declared, and then all of them must be given
+
+cb: found 1 error; run `cb explain E0420` to read more about it

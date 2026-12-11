@@ -1,0 +1,7 @@
+package main
+
+func main() {
+	x = a + b - c | d ^ e
+	y = a * b / c % d << e >> f & g &^ h
+	z = a == b || a != b || a < b || a <= b || a > b || a >= b && ok
+}

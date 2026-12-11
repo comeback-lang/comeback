@@ -1,0 +1,13 @@
+error[E0414]: the condition of this `for` is `string`, not a boolean
+  at fail/condition_is_a_string.cb:5:6
+  |
+5 |     for name {
+  |         ^^^^ `for` needs a value that is `true` or `false`
+  |
+note: comeback, like Go, does not read a number or a string as true or false
+help: compare it with the empty string
+  |
+5 |     for name != "" {
+  |              +++++
+
+cb: found 1 error; run `cb explain E0414` to read more about it

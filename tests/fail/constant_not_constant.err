@@ -1,0 +1,10 @@
+error[E0406]: the value of constant `max` is not constant
+  at fail/constant_not_constant.cb:7:13
+  |
+7 | const max = limit()
+  |             ^^^^^^^ this is computed when the program runs
+  |
+note: the value of a constant is known when the program is compiled: it is built from literals, other constants and operators
+help: declare `max` with `var` instead of `const`
+
+cb: found 1 error; run `cb explain E0406` to read more about it

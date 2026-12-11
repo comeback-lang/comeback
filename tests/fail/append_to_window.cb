@@ -1,0 +1,8 @@
+package main
+
+func main() {
+	s := []int{1, 2, 3}
+	w := s[0:2]
+	w = append(w, 9)
+	println(len(s))
+}

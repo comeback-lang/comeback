@@ -1,0 +1,6 @@
+package main
+
+type Table struct {
+	rows [][]string
+	index map[string]int
+}

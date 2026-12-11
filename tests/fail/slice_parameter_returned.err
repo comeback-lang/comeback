@@ -1,0 +1,27 @@
+error[E0410]: the parameter `a` is read only and cannot be returned
+  at fail/slice_parameter_returned.cb:8:10
+  |
+6 | func longest(a []int, b []int) []int {
+  |              ~ `a` is declared in the default mode, which borrows it for reading
+7 |     if len(a) >= len(b) {
+8 |         return a
+  |                ^ this would keep or give away what the caller lent
+  |
+note: a parameter of a type that holds a slice or a map is lent by the caller for the length of the call: the function may read it and pass it on as an argument, and the caller still owns it afterwards
+note: a function that takes over what it is given declares the parameter `sink`, which arrives with a later version of cb
+help: to keep the elements, copy them into a slice of their own: `append([]int{}, a...)`
+
+error[E0410]: the parameter `b` is read only and cannot be returned
+  at fail/slice_parameter_returned.cb:10:9
+   |
+ 6 | func longest(a []int, b []int) []int {
+   |                       ~ `b` is declared in the default mode, which borrows it for reading
+  ...
+10 |     return b
+   |            ^ this would keep or give away what the caller lent
+   |
+note: a parameter of a type that holds a slice or a map is lent by the caller for the length of the call: the function may read it and pass it on as an argument, and the caller still owns it afterwards
+note: a function that takes over what it is given declares the parameter `sink`, which arrives with a later version of cb
+help: to keep the elements, copy them into a slice of their own: `append([]int{}, b...)`
+
+cb: found 2 errors; run `cb explain E0410` to read more about the first

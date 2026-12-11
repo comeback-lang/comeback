@@ -1,0 +1,50 @@
+func main.total(_0 nums []int) (_1 int) {
+    _2 t int
+    _3 []int
+    _4 int
+    _5 int
+    _6 bool
+    _7 i int
+    _8 n int
+    _9 int
+    _10 int
+b0:
+    _1 = zero int
+    _2 = 0
+    _3 = _0
+    _4 = len(_3)
+    _5 = 0
+    goto b1
+b1:
+    _6 = _5 < _4
+    branch _6, b2, b4
+b2:
+    _7 = _5
+    _8 = _3[_5]
+    _9 = _7 * _8
+    _10 = _2 + _9
+    _2 = _10
+    goto b3
+b3:
+    _5 = _5 + 1
+    goto b1
+b4:
+    _1 = _2
+    return
+b5:
+    unreachable
+}
+
+func main.main() {
+    _0 []int
+    _1 int
+b0:
+    _0 = make([]int, 3, 3)
+    _0[0] = 4
+    _0[1] = 5
+    _0[2] = 6
+    _1 = call main.total(_0) -> b1
+b1:
+    println(_1)
+    return
+}

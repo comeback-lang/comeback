@@ -1,0 +1,14 @@
+error[E0413]: `double` has no result, but this `return` gives 1 value
+  at fail/return_value_without_result.cb:4:9
+  |
+3 | func double(n int) {
+  |      ~~~~~~ `double` is declared here without a result
+4 |     return n * 2
+  |            ^^^^^ unexpected
+  |
+help: declare the result
+  |
+3 | func double(n int) int {
+  |                    +++
+
+cb: found 1 error; run `cb explain E0413` to read more about it

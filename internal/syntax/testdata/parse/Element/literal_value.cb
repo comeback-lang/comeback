@@ -1,0 +1,5 @@
+package main
+
+func main() {
+	ps := []Point{{1, 2}, {x: 3, y: 4}}
+}

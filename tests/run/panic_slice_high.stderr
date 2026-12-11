@@ -1,0 +1,2 @@
+panic: slice bounds out of range [:4] with length 3
+  at run/panic_slice_high.cb:14:23

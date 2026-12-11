@@ -1,0 +1,6 @@
+package main
+
+func main() {
+	ages := map[string]int{"Ada": 36, "Bob": 41, "Ada": 37}
+	println(len(ages))
+}

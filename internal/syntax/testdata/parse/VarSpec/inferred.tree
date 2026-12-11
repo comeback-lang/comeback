@@ -1,0 +1,7 @@
+File package=main
+  VarDecl
+    VarSpec
+      names:
+        Ident name
+      values:
+        String "cb"

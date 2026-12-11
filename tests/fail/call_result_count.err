@@ -1,0 +1,10 @@
+error[E0411]: `divmod(7, 2)` returns 2 values, but there are 3 variables on the left
+  at fail/call_result_count.cb:8:13
+  |
+8 |     q, r, s := divmod(7, 2)
+  |     ~~~~~~~ 3 variables
+  |                ^^^^^^^^^^^^ returns `(int, int)`
+  |
+help: give every value a place, and use `_` for a value that is not needed
+
+cb: found 1 error; run `cb explain E0411` to read more about it

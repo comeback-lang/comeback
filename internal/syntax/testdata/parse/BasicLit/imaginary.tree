@@ -1,0 +1,14 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Bad
+
+error[E0199]: complex numbers are not supported yet
+  at BasicLit/imaginary.cb:4:10
+  |
+4 |     println(2i)
+  |             ^^ not supported by this version of cb
+  |
+note: this is part of the comeback language, but this version of cb does not compile it yet

@@ -1,0 +1,14 @@
+error[E0401]: the arguments of `min` are of two types: `int` and `float64`
+  at fail/min_of_two_types.cb:6:17
+  |
+6 |     println(min(a, b))
+  |                 ~ this is `int`
+  |                    ^ this is `float64`
+  |
+note: `min` returns one of its arguments, so they must all be of one type
+help: convert one side to the type of the other
+  |
+6 |     println(min(float64(a), b))
+  |                 ++++++++ +
+
+cb: found 1 error; run `cb explain E0401` to read more about it

@@ -1,0 +1,15 @@
+error[E0219]: `Stack` has no field or method `Psuh`
+  at fail/unknown_method.cb:13:4
+   |
+ 3 | type Stack struct {
+   |      ~~~~~ `Stack` is declared here
+  ...
+13 |     s.Psuh(1)
+   |       ^^^^ nothing in `Stack` has this name
+   |
+help: a field or method with a similar name exists
+   |
+13 |     s.Push(1)
+   |        ++
+
+cb: found 1 error; run `cb explain E0219` to read more about it

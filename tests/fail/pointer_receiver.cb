@@ -1,0 +1,15 @@
+package main
+
+type Counter struct {
+	n int
+}
+
+func (c *Counter) Add(n int) {
+	c.n += n
+}
+
+func main() {
+	var c Counter
+	c.Add(2)
+	println(c.n)
+}

@@ -1,0 +1,26 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Switch
+        tag: Ident x
+        cases:
+          Case default
+            body:
+              ExprStmt
+                Call
+                  function: Ident println
+                  arguments:
+                    String "any"
+
+error[E0101]: expected `:`, found identifier `println`
+  at SwitchCase/default_without_colon.cb:5:9
+  |
+5 |     default
+  |            ^ `default` is followed by `:`
+  |
+help: add the `:`
+  |
+5 |     default:
+  |            +

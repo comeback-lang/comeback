@@ -1,0 +1,10 @@
+package main
+
+func forget(seen map[string]bool, name string) {
+	delete(seen, name)
+}
+
+func main() {
+	seen := map[string]bool{"a": true}
+	forget(seen, "a")
+}

@@ -1,0 +1,5 @@
+package main
+
+func all() []string {
+	return names
+}

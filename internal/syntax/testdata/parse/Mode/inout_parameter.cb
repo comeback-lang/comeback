@@ -1,0 +1,4 @@
+package main
+
+func add(total inout int, n int) {
+}

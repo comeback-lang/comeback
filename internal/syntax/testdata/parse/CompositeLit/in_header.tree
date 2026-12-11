@@ -1,0 +1,18 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Bad
+
+error[E0101]: a composite literal that starts with a type name needs parentheses here
+  at CompositeLit/in_header.cb:4:10
+  |
+4 |     if p == Point{1, 2} {
+  |             ^^^^^^^^^^^ this literal stands in the header of a statement
+  |
+note: in the header of an `if`, `for` or `switch` statement, a `{` after a name opens the block of the statement
+help: put the literal in parentheses
+  |
+4 |     if p == (Point{1, 2}) {
+  |             +           +

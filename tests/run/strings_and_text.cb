@@ -1,0 +1,63 @@
+// compat: go
+package main
+
+func reverse(s string) string {
+	out := ""
+	for _, r := range s {
+		out = string(r) + out
+	}
+	return out
+}
+
+func describe(s string) string {
+	switch s {
+	case "":
+		return "empty"
+	case "go", "comeback":
+		return "a language"
+	}
+	return "something else"
+}
+
+func main() {
+	s := "héllo, wörld"
+	println(len(s), s[0], s[1], s[2])
+	println(s+"!", ""+s == s, s < "i", s > "h", "abc" < "abd", "ab" < "abc", "" < "a", "b" >= "b", "a" != "b")
+	for i, r := range "aé😀\xffz" {
+		println(i, r)
+	}
+	for i := range "héy" {
+		println(i)
+	}
+	bs := []byte(s)
+	println(len(bs), bs[1], bs[2])
+	bs[0] = 'H'
+	println(string(bs), s)
+	rs := []rune(s)
+	println(len(rs), rs[1])
+	rs[1] = 'e'
+	println(string(rs))
+	code := 65
+	println(string(rune(code)), string(rune(code+0x1F5BF)), string(rune(-code)), string(rune(code+0xD7BF)), len(string(rune(code+0x10FFFF))))
+	println(reverse("añb😀"))
+	t := ""
+	for i := 0; i < 5; i++ {
+		t += "ab"
+	}
+	println(t, len(t))
+	sub := s[1:3]
+	println(sub, len(sub), s[8:], s[:6], s[:], s[3:3] == "")
+	println(describe(""), describe("comeback"), describe(sub))
+	println("tab\there", "quote\"s", `raw \n text`, "\u00e9\U0001F600", len("\x00"))
+	var zero string
+	println(zero == "", len(zero), zero+zero)
+
+	// Bytes that are not UTF-8 read as U+FFFD, one byte at a time.
+	bad := "a\xc3(\xe2\x82"
+	for i, r := range bad {
+		println(i, r)
+	}
+	println(len([]rune(bad)), len(string([]rune(bad))))
+	raw := []byte{104, 105, 0xff}
+	println(string(raw[:2]), len(string(raw)))
+}

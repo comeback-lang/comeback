@@ -1,0 +1,7 @@
+File package=main
+  FuncDecl
+    name: Ident Zero
+    signature: Signature
+    body: Block
+    receiver: Receiver
+      type: Ident Counter

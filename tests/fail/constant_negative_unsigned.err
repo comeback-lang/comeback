@@ -1,0 +1,9 @@
+error[E0404]: the constant `-1` does not fit in `uint`
+  at fail/constant_negative_unsigned.cb:4:15
+  |
+4 |     var n uint = -1
+  |                  ^^ `uint` cannot hold -1
+  |
+note: `uint` holds whole numbers from 0 to 18446744073709551615
+
+cb: found 1 error; run `cb explain E0404` to read more about it

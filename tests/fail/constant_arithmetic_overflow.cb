@@ -1,0 +1,7 @@
+package main
+
+const limit int8 = 100
+
+func main() {
+	println(limit * 2)
+}

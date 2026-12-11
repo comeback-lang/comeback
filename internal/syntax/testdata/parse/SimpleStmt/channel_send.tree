@@ -1,0 +1,14 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Bad
+
+error[E0199]: channel operations are not supported yet
+  at SimpleStmt/channel_send.cb:4:5
+  |
+4 |     ch <- 1
+  |        ^^ not supported by this version of cb
+  |
+note: this is part of the comeback language, but this version of cb does not compile it yet

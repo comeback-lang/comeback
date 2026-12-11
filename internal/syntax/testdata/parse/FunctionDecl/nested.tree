@@ -1,0 +1,14 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Bad
+
+error[E0101]: a function cannot be declared inside another function
+  at FunctionDecl/nested.cb:4:2
+  |
+4 |     func helper() {
+  |     ^^^^^^^^^^^ this declaration is inside a function body
+  |
+help: move the declaration to the top level of the file

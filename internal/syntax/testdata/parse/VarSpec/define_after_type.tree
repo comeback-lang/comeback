@@ -1,0 +1,13 @@
+File package=main
+
+error[E0101]: a `var` declaration gives its value with `=`, not `:=`
+  at VarSpec/define_after_type.cb:3:15
+  |
+3 | var count int := 3
+  | ~~~ `var` already declares the name
+  |               ^^ expected `=`
+  |
+help: write `=`
+  |
+3 | var count int := 3
+  |               -

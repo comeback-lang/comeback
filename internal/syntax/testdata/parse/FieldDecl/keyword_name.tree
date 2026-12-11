@@ -1,0 +1,9 @@
+File package=main
+
+error[E0101]: `type` is a keyword and cannot be the name of a field
+  at FieldDecl/keyword_name.cb:4:2
+  |
+4 |     type int
+  |     ^^^^ expected the name of a field here
+  |
+help: keywords are reserved words of the language; choose another name

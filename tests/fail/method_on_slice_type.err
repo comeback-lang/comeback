@@ -1,0 +1,10 @@
+error[E0222]: a method cannot be declared on `[]int`
+  at fail/method_on_slice_type.cb:3:9
+  |
+3 | func (s []int) Len() int {
+  |         ^^^^^ the receiver must be a type declared with a name
+  |
+note: a method belongs to a type that the same package declares with `type`
+help: declare a type for it, as in `type List []int`, and use that as the receiver
+
+cb: found 1 error; run `cb explain E0222` to read more about it

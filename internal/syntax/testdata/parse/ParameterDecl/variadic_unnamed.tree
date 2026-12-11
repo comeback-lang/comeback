@@ -1,0 +1,8 @@
+File package=main
+  FuncDecl
+    name: Ident sum
+    signature: Signature
+      parameters:
+        Param variadic
+          type: Ident int
+    body: Block

@@ -1,0 +1,2 @@
+panic: check: the number is negative
+  at run/panic_message.cb:5:3

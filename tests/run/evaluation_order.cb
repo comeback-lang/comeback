@@ -1,0 +1,85 @@
+package main
+
+type Box struct {
+	n     int
+	items []int
+	rows  [][]int
+	maps  []map[string]int
+}
+
+// Take changes the box and returns a number: what an expression sees of the box
+// depends on whether it looks before or after the call.
+func (b inout Box) Take(k int) int {
+	b.n += k
+	b.items = append(b.items, k)
+	return b.n
+}
+
+// Reset leaves the box with nothing in it.
+func (b inout Box) Reset() int {
+	b.items = []int{}
+	b.rows = [][]int{}
+	b.maps = []map[string]int{}
+	return 0
+}
+
+type Item struct {
+	v int
+}
+
+func (i inout Item) Set(v int) {
+	i.v = v
+}
+
+type Shelf struct {
+	items []Item
+}
+
+func (s inout Shelf) Grow() int {
+	s.items = append(s.items, Item{}, Item{})
+	return len(s.items)
+}
+
+func three(a, b, c int) int {
+	return a*100 + b*10 + c
+}
+
+func main() {
+	// Operands are computed from left to right, and a value read before a call is
+	// the value from before the call.
+	b := Box{n: 2, items: []int{7, 8, 9}}
+	println(b.n + b.Take(10))
+	println(b.n*2 + b.Take(1) + b.n)
+	println(three(b.n, b.Take(1), b.n))
+	arr := [3]int{b.n, b.Take(1), b.n}
+	println(arr[0], arr[1], arr[2])
+	println(b.items[2]+b.Reset(), len(b.items))
+
+	// In an assignment, what the left side is made of comes first, then the right
+	// side, and the left side is checked and assigned to last.
+	b = Box{items: []int{1, 2, 3}}
+	b.items[b.Take(0)+3] = b.Take(5) * 100
+	println(len(b.items), b.items[3], b.items[4])
+	b.items[0], b.items[1] = b.Take(1), b.items[0]
+	println(b.items[0], b.items[1], len(b.items))
+
+	// x op= y computes y before it reads x.
+	b = Box{n: 2}
+	b.n += b.Take(10)
+	println(b.n)
+	b.items[0] <<= b.Take(0) - 23
+	println(b.items[0])
+
+	// The receiver of an inout method is reached after the arguments are computed.
+	s := Shelf{items: []Item{{1}}}
+	s.items[0].Set(s.Grow())
+	println(len(s.items), s.items[0].v)
+	last := len(s.items) + 1
+	s.items[last].Set(s.Grow() * 10)
+	println(len(s.items), s.items[last].v)
+
+	// The bounds of a window are computed before the length they are held to.
+	b = Box{items: []int{1, 2, 3}}
+	w := b.items[b.Take(0)+1 : b.Take(0)+4]
+	println(len(w), w[0], len(b.items))
+}

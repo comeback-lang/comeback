@@ -1,0 +1,9 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      For
+        condition: Call
+          function: Ident more
+        body: Block

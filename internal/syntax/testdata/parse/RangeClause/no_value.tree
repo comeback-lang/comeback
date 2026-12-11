@@ -1,0 +1,13 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Bad
+
+error[E0101]: expected an expression, found `{`
+  at RangeClause/no_value.cb:4:17
+  |
+4 |     for i := range {
+  |              ~~~~~ `range` needs a value on its right
+  |                    ^ what the loop ranges over goes here

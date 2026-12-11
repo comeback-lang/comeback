@@ -1,0 +1,7 @@
+error[E0415]: `continue` is not inside a loop
+  at fail/continue_outside_loop.cb:7:3
+  |
+7 |         continue
+  |         ^^^^^^^^ there is no loop here to go on with
+
+cb: found 1 error; run `cb explain E0415` to read more about it

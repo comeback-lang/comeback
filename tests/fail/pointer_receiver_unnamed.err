@@ -1,0 +1,10 @@
+error[E0103]: a method cannot have a pointer receiver
+  at fail/pointer_receiver_unnamed.cb:7:7
+  |
+7 | func (*Counter) Reset() {
+  |       ^ a receiver is never a pointer
+  |
+note: a method that changes its receiver declares it `inout`, and the change is made to the caller's value
+help: name the receiver and declare it `inout`, as in `(x inout Counter)`
+
+cb: found 1 error; run `cb explain E0103` to read more about it

@@ -1,0 +1,46 @@
+func main.main() {
+    _0 [3]int8
+    _1 nums [3]int8
+    _2 i int
+    _3 by int
+    _4 int
+    _5 int8
+    _6 int8
+    _7 int
+    _8 int
+    _9 int8
+    _10 int
+    _11 int8
+    _12 int8
+b0:
+    _0 = zero [3]int8
+    _0[0] = 1
+    _0[1] = 2
+    _0[2] = 3
+    _1 = _0
+    _2 = 1
+    _3 = 2
+    _4 = _2
+    check index _4 < 3 -> b1
+b1:
+    _5 = _1[2]
+    check divisor _5 != 0 -> b2
+b2:
+    _6 = _1[_4] / _5
+    _7 = _2
+    check index _7 < 3 -> b3
+b3:
+    _8 = _3
+    check shift count _8 >= 0 -> b4
+b4:
+    _9 = _1[_7] << _8
+    _10 = _2
+    check index _10 < 3 -> b5
+b5:
+    _11 = _1[_10]
+    check divisor _11 != 0 -> b6
+b6:
+    _12 = _1[0] % _11
+    println(_6, _9, _12)
+    return
+}

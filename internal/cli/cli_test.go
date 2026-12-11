@@ -92,6 +92,10 @@ func TestBuildAndRunUsageErrors(t *testing.T) {
 		{[]string{"build", "--diagnostics=xml", "a.cb"}, `unknown diagnostics format "xml"; the formats are text and json`},
 		{[]string{"build", "--diagnostics", "json", "a.cb"}, "write --diagnostics=json or --diagnostics=text"},
 		{[]string{"build", "-o", "a.cb", "a.cb"}, "the output would overwrite the source file a.cb"},
+		{[]string{"build", "--sanitize=thread", "a.cb"}, "the only sanitizer is address: write --sanitize=address"},
+		{[]string{"run", "--sanitize", "a.cb"}, "the only sanitizer is address"},
+		{[]string{"run", "--emit-mir", "a.cb"}, "unknown flag --emit-mir"},
+		{[]string{"build", "-O2", "a.cb"}, "unknown flag -O2"},
 	}
 	for _, c := range cases {
 		res := Run(c.args)
@@ -183,7 +187,7 @@ func TestBuildManifest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := "clang -Wno-override-module -o " + out + " " + out + ".ll\n"; string(command) != want {
+	if want := "clang -Wno-override-module -o " + out + " " + out + ".ll -lm\n"; string(command) != want {
 		t.Errorf("manifest holds %q, want %q", command, want)
 	}
 	ir, err := os.ReadFile(out + ".ll")
@@ -192,6 +196,44 @@ func TestBuildManifest(t *testing.T) {
 	}
 	if _, err := os.Stat(out); err == nil {
 		t.Errorf("manifest mode must not build the executable")
+	}
+}
+
+// TestBuildFlags checks that the flags of this milestone reach the build: -O and the
+// sanitizer change the clang command and the IR, and --emit-mir writes the MIR.
+func TestBuildFlags(t *testing.T) {
+	path := writeProgram(t, "package main\n\nfunc double(n int) int {\n\treturn n * 2\n}\n\nfunc main() {\n\tprintln(double(21))\n}\n")
+	dir := filepath.Dir(path)
+	out, manifest := filepath.Join(dir, "prog"), filepath.Join(dir, "commands.txt")
+	t.Setenv("CB_CLANG", "")
+	res := Run([]string{"build", "-O", "--sanitize=address", "--emit-mir", "--manifest=" + manifest, "-o", out, path})
+	if res.Code != ExitOK || res.Stdout != "" || res.Stderr != "" {
+		t.Fatalf("got code %d, stdout %q, stderr %q", res.Code, res.Stdout, res.Stderr)
+	}
+	command, err := os.ReadFile(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "clang -Wno-override-module -O2 -fsanitize=address -o " + out + " " + out + ".ll -lm\n"; string(command) != want {
+		t.Errorf("manifest holds %q, want %q", command, want)
+	}
+	ir, err := os.ReadFile(out + ".ll")
+	if err != nil || !strings.Contains(string(ir), "define internal void @main.double(i64 %p0, ptr %r0) sanitize_address {") {
+		t.Errorf("the LLVM IR is not marked for the sanitizer: %v\n%s", err, ir)
+	}
+	middle, err := os.ReadFile(out + ".mir")
+	if err != nil || !strings.HasPrefix(string(middle), "func main.double(_0 n int) (_1 int) {\n") || !strings.Contains(string(middle), "= call main.double(21) -> b1\n") {
+		t.Errorf("--emit-mir wrote: %v\n%s", err, middle)
+	}
+
+	// Without the flags nothing of them shows.
+	res = Run([]string{"build", "--manifest", manifest, "-o", out, path})
+	if res.Code != ExitOK {
+		t.Fatalf("got code %d, stderr %q", res.Code, res.Stderr)
+	}
+	ir, _ = os.ReadFile(out + ".ll")
+	if strings.Contains(string(ir), "sanitize_address") {
+		t.Errorf("a build without --sanitize is marked for the sanitizer")
 	}
 }
 

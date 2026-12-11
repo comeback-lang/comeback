@@ -1,0 +1,9 @@
+error[E0425]: `[]int` cannot be the key type of a map
+  at fail/map_key_not_comparable.cb:4:14
+  |
+4 |     seen := map[[]int]bool{}
+  |                 ^^^^^ values of this type cannot be compared with `==`
+  |
+note: a map finds an entry by comparing keys, so its key type must be comparable: slices and maps are not, and neither is a struct or array that holds one
+
+cb: found 1 error; run `cb explain E0425` to read more about it

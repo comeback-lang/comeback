@@ -1,0 +1,15 @@
+package main
+
+func name(n int) string {
+	switch n {
+	case 1:
+		return "one"
+	case 2, 1:
+		return "uno"
+	}
+	return "many"
+}
+
+func main() {
+	println(name(1))
+}

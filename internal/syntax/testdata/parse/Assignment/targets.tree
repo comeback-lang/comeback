@@ -1,0 +1,32 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Assign =
+        left:
+          Index
+            operand: Ident a
+            index: Ident i
+        right:
+          Int 1
+      Assign =
+        left:
+          Selector
+            operand: Ident p
+            name: Ident x
+        right:
+          Int 2
+      Assign =
+        left:
+          Index
+            operand: Ident m
+            index: String "k"
+        right:
+          Int 3
+      Assign =
+        left:
+          Ident _
+        right:
+          Call
+            function: Ident f

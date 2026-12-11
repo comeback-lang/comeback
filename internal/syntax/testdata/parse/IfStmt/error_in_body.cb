@@ -1,0 +1,9 @@
+package main
+
+func main() {
+	if x > 0 {
+		y := )
+		println("positive")
+	}
+	println("after")
+}

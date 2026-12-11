@@ -1,0 +1,12 @@
+error[E0201]: undefined name `cuont`
+  at fail/undefined_variable.cb:5:10
+  |
+5 |     println(cuont)
+  |             ^^^^^ nothing with this name is declared
+  |
+help: a variable with a similar name exists
+  |
+5 |     println(count)
+  |              ++
+
+cb: found 1 error; run `cb explain E0201` to read more about it

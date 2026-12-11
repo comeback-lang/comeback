@@ -1,0 +1,12 @@
+error[E0403]: `!` needs a boolean, and `n` is of type `int`
+  at fail/not_on_a_number.cb:5:5
+  |
+5 |     if !n {
+  |        ^^ `!` cannot be applied to `int`
+  |
+help: to test a number for zero, compare it
+  |
+5 |     if n == 0 {
+  |        ++++++
+
+cb: found 1 error; run `cb explain E0403` to read more about it

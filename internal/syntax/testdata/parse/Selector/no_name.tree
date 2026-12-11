@@ -1,0 +1,13 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Bad
+
+error[E0101]: expected a name after `.`, found `)`
+  at Selector/no_name.cb:4:12
+  |
+4 |     println(p.)
+  |              ~ this `.` selects a field or a method
+  |               ^ the name of a field or method goes here

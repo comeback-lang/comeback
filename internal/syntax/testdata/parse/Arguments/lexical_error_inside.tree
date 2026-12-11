@@ -1,11 +1,14 @@
 File package=main
-  FuncDecl main
-    Block
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
       Bad
       ExprStmt
         Call
-          Ident println
-          String "b"
+          function: Ident println
+          arguments:
+            String "b"
 
 error[E0002]: string literal is not closed
   at Arguments/lexical_error_inside.cb:4:10

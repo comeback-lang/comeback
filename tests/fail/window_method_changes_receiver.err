@@ -1,0 +1,25 @@
+error[E0199]: calling `push` on a window is not supported yet
+  at fail/window_method_changes_receiver.cb:17:2
+   |
+ 5 | func (s inout stack) push(v int) {
+   |               ~~~~~ `push` takes its receiver by `inout`
+  ...
+17 |     w.push(1)
+   |     ^ this refers to part of a slice that something else owns
+   |
+note: `push` changes its receiver, and a window borrows from the slice or array it was taken from; the rules for what may be done to a borrow arrive with a later version of cb
+help: copy the elements into a slice of their own first: `append(stack{}, w...)`
+
+error[E0199]: calling `push` on a window is not supported yet
+  at fail/window_method_changes_receiver.cb:18:2
+   |
+ 5 | func (s inout stack) push(v int) {
+   |               ~~~~~ `push` takes its receiver by `inout`
+  ...
+18 |     stack(cells[:]).push(2)
+   |     ^^^^^^^^^^^^^^^ this refers to part of a slice that something else owns
+   |
+note: `push` changes its receiver, and a window borrows from the slice or array it was taken from; the rules for what may be done to a borrow arrive with a later version of cb
+help: copy the elements into a slice of their own first: `append(stack{}, stack(cells[:])...)`
+
+cb: found 2 errors; run `cb explain E0199` to read more about the first

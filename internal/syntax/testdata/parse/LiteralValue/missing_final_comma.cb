@@ -1,0 +1,9 @@
+package main
+
+func main() {
+	s := []string{
+		"a",
+		"b"
+	}
+	println(s)
+}

@@ -63,3 +63,17 @@ jobs:
 
       - name: Check
         run: just check
+
+      - name: Compare with Go
+        run: just compat
+
+      - name: Sanitizer suite
+        if: runner.os == 'Linux'
+        run: |
+          # AddressSanitizer needs its runtime library, which a clang package may lack.
+          printf 'int main(void) { return 0; }\n' > "$RUNNER_TEMP/probe.c"
+          if "$CB_CLANG" -fsanitize=address -o "$RUNNER_TEMP/probe" "$RUNNER_TEMP/probe.c"; then
+            just sanitize
+          else
+            echo "::warning::this clang has no AddressSanitizer runtime; the sanitizer suite did not run"
+          fi
