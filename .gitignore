@@ -32,3 +32,9 @@ go.work.sum
 # Editor/IDE
 # .idea/
 # .vscode/
+
+# cb build output
+_OUT/
+
+# Golden test expectations end in .out, which the coverage rule above would ignore.
+!/tests/run/*.out
