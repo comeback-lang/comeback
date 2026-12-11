@@ -1,0 +1,42 @@
+package main
+
+// A union can be stored in an interface that it does not name when every one of its
+// members has the methods: it is stored as the member it holds.
+
+type Stringer interface {
+	String() string
+}
+
+type Number struct{ n int }
+
+func (n Number) String() string { return "number" }
+
+type Word struct{ w string }
+
+func (w Word) String() string { return "word " + w.w }
+
+type Token interface {
+	Number | Word
+}
+
+func show(s Stringer) {
+	println(s.String())
+}
+
+func main() {
+	var t Token = Word{"hi"}
+	var s Stringer = t
+	println(s.String())
+	show(t)
+	t = Number{3}
+	show(t)
+	var a any = t
+	if n := a.(Number) {
+		println("a number", n.n)
+	}
+	list := []Stringer{t, Word{"x"}}
+	for i := 0; i < len(list); i++ {
+		println(list[i].String())
+	}
+	println(s == t)
+}

@@ -210,3 +210,105 @@ entry:
 `,
 	}
 }
+
+// stackGroup asks, for a function whose variables take much room, whether the stack
+// still has that room, and ends the program with a message when it has not. Every
+// function probes its frame, so a frame that does not fit can never reach other
+// memory; this group is what turns the largest of them into a message. It knows the
+// stack of the thread the program starts on, from the limit the system reports. The
+// checks at every function entry, and the stacks of goroutines, arrive with the runtime.
+func stackGroup() Group {
+	return Group{
+		Name:     "stack",
+		Routines: []string{"cb.stack.room"},
+		Needs:    []string{"out", "panic"},
+		Declares: []string{"i32 @getrlimit(i32, ptr)", "ptr @llvm.frameaddress.p0(i32)", "i64 @strlen(ptr)"},
+		Text: `@cb.stack.limit = internal global i64 0
+@cb.text.fatal = private unnamed_addr constant [13 x i8] c"fatal error: "
+@environ = external global ptr
+
+; Finds the lowest address a frame may reach: the top of the stack, less the size the
+; system gives the stack, plus a reserve for the frames that are not asked about. The
+; system counts that size from the top, above the arguments and the environment of the
+; program, which can be large; so the top is taken to be where the last string of the
+; environment ends, and where main stands when there is none. When the system names
+; no limit the address stays 0, and every frame is let through to the probes.
+define internal void @cb.stack.init() {
+entry:
+  %r = alloca [2 x i64]
+  %rc = call i32 @getrlimit(i32 3, ptr %r)
+  %failed = icmp ne i32 %rc, 0
+  br i1 %failed, label %done, label %known
+known:
+  %size = load i64, ptr %r
+  %open = icmp ugt i64 %size, 1099511627776
+  br i1 %open, label %done, label %bounded
+bounded:
+  %fp = call ptr @llvm.frameaddress.p0(i32 0)
+  %base = ptrtoint ptr %fp to i64
+  %env = load ptr, ptr @environ
+  %bare = icmp eq ptr %env, null
+  br i1 %bare, label %topped, label %scan
+scan:
+  %i = phi i64 [ 0, %bounded ], [ %i1, %measure ]
+  %high = phi i64 [ %base, %bounded ], [ %high1, %measure ]
+  %slot = getelementptr inbounds ptr, ptr %env, i64 %i
+  %s = load ptr, ptr %slot
+  %last = icmp eq ptr %s, null
+  br i1 %last, label %topped, label %measure
+measure:
+  ; A string counts when it ends above what was found so far and lies on the stack:
+  ; less than the size of the stack above main.
+  %n = call i64 @strlen(ptr %s)
+  %start = ptrtoint ptr %s to i64
+  %body = add i64 %start, %n
+  %end = add i64 %body, 1
+  %above = icmp ugt i64 %end, %high
+  %span = sub i64 %end, %base
+  %near = icmp ult i64 %span, %size
+  %take = and i1 %above, %near
+  %high1 = select i1 %take, i64 %end, i64 %high
+  %i1 = add i64 %i, 1
+  br label %scan
+topped:
+  %top = phi i64 [ %base, %bounded ], [ %high, %scan ]
+  %half = lshr i64 %size, 1
+  %small = icmp ult i64 %half, 262144
+  %reserve = select i1 %small, i64 %half, i64 262144
+  %usable = sub i64 %size, %reserve
+  %under = icmp ult i64 %top, %usable
+  br i1 %under, label %done, label %set
+set:
+  %limit = sub i64 %top, %usable
+  store i64 %limit, ptr @cb.stack.limit
+  br label %done
+done:
+  ret void
+}
+
+; Called before a function with a large frame is entered: need is the room its
+; variables take. The frame would start just below this one.
+define internal void @cb.stack.room(i64 %need, ptr %msg, i64 %n, ptr %pos, i64 %posn) noinline {
+entry:
+  %fp = call ptr @llvm.frameaddress.p0(i32 0)
+  %at = ptrtoint ptr %fp to i64
+  %limit = load i64, ptr @cb.stack.limit
+  %huge = icmp ugt i64 %need, %at
+  br i1 %huge, label %over, label %fits
+fits:
+  %low = sub i64 %at, %need
+  %bad = icmp ult i64 %low, %limit
+  br i1 %bad, label %over, label %fine
+fine:
+  ret void
+over:
+  call void @cb.out.flush()
+  store i32 2, ptr @cb.out.fd
+  call void @cb.out.bytes(ptr @cb.text.fatal, i64 13)
+  call void @cb.out.bytes(ptr %msg, i64 %n)
+  call void @cb.panic.end(ptr %pos, i64 %posn)
+  unreachable
+}
+`,
+	}
+}

@@ -306,3 +306,148 @@ func TestSecondCheckIsAtEveryUse(t *testing.T) {
 		t.Errorf("only %d indexed addresses were found in the run suite; the pattern no longer matches what the emitter writes", checked)
 	}
 }
+
+// TestEveryFunctionProbesItsFrame: a frame that is larger than the guard below the
+// stack could step over it into other memory. Every function of a program, the support
+// routines included, is told to touch each page on its way down.
+func TestEveryFunctionProbesItsFrame(t *testing.T) {
+	for _, opts := range []emit.Options{{}, {Sanitize: true}} {
+		for path, text := range programs(t) {
+			for _, line := range strings.Split(emitText(t, path, text, opts), "\n") {
+				if strings.HasPrefix(line, "define ") && !strings.Contains(line, ` "probe-stack"="inline-asm"`) {
+					t.Fatalf("%s: a function that does not probe its frame: %s", path, line)
+				}
+			}
+		}
+	}
+}
+
+// TestLargeFrameAsksFirst: a function whose variables take much room is emitted as
+// two. The one under its name asks whether the stack has the room before the frame
+// exists, and the one that holds the frame is never merged into its caller, where the
+// question would come too late. A function with a small frame stays one.
+// TestFrameTooLargeIsNeverEntered: no stack holds 2 GiB of variables, and past 4 GiB a
+// frame is not even laid out right on every target. A function that needs so much
+// reports it whenever it is called, and the part that would hold the frame is not
+// in the program at all. The account of the room cannot wrap to a small number.
+func TestFrameTooLargeIsNeverEntered(t *testing.T) {
+	ir := emitText(t, "frame.cb", `package main
+
+type Block [1 << 28]int
+
+type Wide [1 << 30][128]int
+
+func big() int {
+	var a Block
+	a[0] = 1
+	return a[0]
+}
+
+func wide() int {
+	var a, b, c, d, e, f, g, h Wide
+	a[0][0], b[0][0], c[0][0], d[0][0], e[0][0], f[0][0], g[0][0], h[0][0] = 1, 2, 3, 4, 5, 6, 7, 8
+	return a[0][0] + b[0][0] + c[0][0] + d[0][0] + e[0][0] + f[0][0] + g[0][0] + h[0][0]
+}
+
+var grid [70000]int = fill()
+
+func fill() [70000]int {
+	var t [70000]int
+	return t
+}
+
+func init() {
+	var q [100000]int
+	q[1] = grid[1]
+	println(q[1])
+}
+
+func main() {
+	println(len(grid))
+	if len(grid) == 0 {
+		println(big(), wide())
+	}
+}
+`, emit.Options{})
+	for _, want := range []string{
+		"define internal void @main.big(ptr %r0) \"probe-stack\"=\"inline-asm\" {\nentry:\n  call void @cb.stack.room(i64 -1, ",
+		"define internal void @main.wide(ptr %r0) \"probe-stack\"=\"inline-asm\" {\nentry:\n  call void @cb.stack.room(i64 -1, ",
+		"stack overflow: `main.big` needs 2147483",
+		"stack overflow: `main.wide` needs 8796093022",
+		"stack overflow: `main.fill` needs 560000 bytes of stack",
+		"stack overflow: `main.init` needs 8000",
+		"stack overflow: setting the package variables needs 560000 bytes of stack",
+	} {
+		if !strings.Contains(ir, want) {
+			t.Errorf("the IR does not hold %q", want)
+		}
+	}
+	for _, line := range strings.Split(ir, "\n") {
+		if strings.Contains(line, "alloca") && (strings.Contains(line, "[268435456 x i64]") || strings.Contains(line, "[1073741824 x [128 x i64]]")) {
+			t.Errorf("a frame that is never entered is still in the program: %s", line)
+		}
+	}
+	if strings.Contains(ir, "main.init.0` needs") || strings.Contains(ir, "$init` needs") {
+		t.Error("a message names a function by a name the program does not have")
+	}
+}
+
+func TestLargeFrameAsksFirst(t *testing.T) {
+	ir := emitText(t, "frame.cb", `package main
+
+type Table [20000]int
+
+func (t Table) First() int { return t[0] }
+
+type Firster interface{ First() int }
+
+func big(n int) int {
+	var a [100000]int
+	a[n] = n
+	return a[n]
+}
+
+func small(n int) int {
+	var a [100]int
+	a[n] = n
+	return a[n]
+}
+
+func main() {
+	var t Table
+	var f Firster = t
+	println(big(1), small(1), f.First())
+}
+`, emit.Options{})
+	for _, want := range []string{
+		"  call void @cb.stack.room(i64 8000",
+		"stack overflow: `main.big` needs 8000",
+		"  call void @cb.stack.init()",
+		"define internal void @main.big(i64 %p0, ptr %r0) \"probe-stack\"=\"inline-asm\" {\nentry:\n  call void @cb.stack.room(",
+		"define internal void @cb.thunk.0(ptr %self, ptr %r0) \"probe-stack\"=\"inline-asm\" {\nentry:\n  call void @cb.stack.room(i64 160000, ",
+		"stack overflow: a call of `main.Table.First` through an interface needs 160000 bytes of stack",
+	} {
+		if !strings.Contains(ir, want) {
+			t.Errorf("the IR does not hold %q", want)
+		}
+	}
+	frames := 0
+	for _, line := range strings.Split(ir, "\n") {
+		if strings.HasPrefix(line, "define internal void @cb.frame.") {
+			frames++
+			if !strings.Contains(line, " noinline ") {
+				t.Errorf("a function that holds a large frame may be merged into its caller: %s", line)
+			}
+		}
+	}
+	// big, main (it holds a Table and its copies), the method and its thunk.
+	if frames < 3 {
+		t.Errorf("%d functions were emitted in two parts, want at least big, main and the thunk", frames)
+	}
+	if strings.Contains(ir, "define internal void @main.small(i64 %p0, ptr %r0) \"probe-stack\"=\"inline-asm\" {\nentry:\n  call void @cb.stack.room(") {
+		t.Error("a function with a small frame asks for room")
+	}
+	if plain := emitText(t, "plain.cb", "package main\n\nfunc main() {\n\tprintln(1)\n}\n", emit.Options{}); strings.Contains(plain, "cb.stack") {
+		t.Error("a program without a large frame carries the routines that ask for room")
+	}
+}

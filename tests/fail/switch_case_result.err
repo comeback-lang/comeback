@@ -1,0 +1,12 @@
+error[E0425]: this `case` is compared with `n` using `==`, and values of type `int ! string` cannot be compared
+  at fail/switch_case_result.cb:13:7
+   |
+12 |     switch n {
+   |            ~ this is `int`
+13 |     case parse("abc"):
+   |          ^^^^^^^^^^^^ this is `int ! string`
+   |
+note: a result is a value or an error; it is handled, not compared
+help: take the value out first, with `or` or with `if v := ...`, and compare that
+
+cb: found 1 error; run `cb explain E0425` to read more about it

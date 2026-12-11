@@ -1,0 +1,26 @@
+package main
+
+type Stringer interface {
+	String() string
+}
+
+type Fixed struct{}
+
+func (f Fixed) String() string { return "fixed" }
+
+type Counter struct{ n int }
+
+func (c inout Counter) String() string {
+	c.n++
+	return "counter"
+}
+
+type Either interface {
+	Fixed | Counter
+}
+
+func main() {
+	var e Either = Fixed{}
+	var s Stringer = e
+	println(s.String())
+}

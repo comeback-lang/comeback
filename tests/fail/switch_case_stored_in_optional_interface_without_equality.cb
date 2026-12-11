@@ -1,0 +1,12 @@
+package main
+
+func main() {
+	var o any? = 3
+	list := []int{1, 2}
+	switch o {
+	case 3:
+		println("three")
+	case list:
+		println("the list")
+	}
+}

@@ -204,10 +204,17 @@ func (l *lowerer) initializer() {
 	l.jumps = map[int32]jump{}
 	l.through = -1
 	l.cur = l.block()
+	placed := false
 	for _, g := range l.info.Globals {
 		spec := l.tree.Node(g.Spec)
 		if l.tree.ListLen(spec.C) == 0 {
 			continue // the variable keeps its zero value
+		}
+		if !placed {
+			// A message about the function as a whole, as one about the room it needs
+			// is, points at the first variable that is given a value.
+			l.f.Span = spec.Span
+			placed = true
 		}
 		if g.Index >= 0 {
 			l.declare(l.tree.ListAt(spec.A, int(g.Index)), l.tree.ListAt(spec.C, int(g.Index)))

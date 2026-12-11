@@ -1,0 +1,10 @@
+error[E0425]: a `switch` compares its value with each `case`, and values of type `int ! string` cannot be compared
+  at fail/switch_on_result.cb:11:9
+   |
+11 |     switch parse("abc") {
+   |            ^^^^^^^^^^^^ `==` is not defined on `int ! string`
+   |
+note: a result is a value or an error; it is handled, not compared
+help: take the value out first, with `or` or with `if v := ...`, and compare that
+
+cb: found 1 error; run `cb explain E0425` to read more about it

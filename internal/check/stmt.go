@@ -922,17 +922,26 @@ func (c *checker) switchStmt(node int32, label string) {
 		c.stmt(n.A)
 	}
 	tag := invalid()
+	noneOnly := false
 	if n.B != 0 {
 		tag = c.expr(n.B)
 		c.single(&tag)
 		c.defaultType(&tag)
-		if tag.mode != modeInvalid && !T.Comparable(tag.typ) {
-			c.report(diag.Diagnostic{
+		// An optional of a type without `==` can still be asked whether it is there:
+		// `case none` looks at nothing it holds. Any other case is reported where it
+		// stands.
+		noneOnly = tag.mode != modeInvalid && !T.Comparable(tag.typ) && T.Under(tag.typ) == types.KindOptional
+		if tag.mode != modeInvalid && !T.Comparable(tag.typ) && !noneOnly {
+			d := diag.Diagnostic{
 				Code:    diag.NotComparable,
 				Message: "a `switch` compares its value with each `case`, and values of type `" + c.typeName(tag.typ) + "` cannot be compared",
 				Primary: diag.Label{Span: c.span(n.B), Text: "`==` is not defined on `" + c.typeName(tag.typ) + "`"},
-				Notes:   []string{"slices and maps have no `==`, and neither has a struct or an array that holds one"},
-			})
+			}
+			d.Notes, d.Help = c.noEquality(tag.typ)
+			if T.IsUnion(tag.typ) {
+				d.Help = []string{"switch on the type it holds: `switch v := " + c.tree.Text(n.B) + ".(type) { ... }`"}
+			}
+			c.report(d)
 			tag.mode = modeInvalid
 		}
 	}
@@ -994,8 +1003,49 @@ func (c *checker) switchStmt(node int32, label string) {
 				c.defaultType(&x)
 				continue
 			}
+			if noneOnly {
+				held := c.typeName(T.Elem(tag.typ))
+				c.report(diag.Diagnostic{
+					Code:    diag.NotComparable,
+					Message: "this `case` is compared with `" + c.text(n.B) + "` using `==`, and values of type `" + c.typeName(tag.typ) + "` cannot be compared",
+					Primary: diag.Label{Span: c.span(v), Text: "`==` is not defined on `" + c.typeName(tag.typ) + "`"},
+					Related: []diag.Label{{Span: c.span(n.B), Text: "this is " + c.kindOf(tag)}},
+					Notes:   []string{"an optional can be compared when the type it holds can, and `" + held + "` cannot: slices and maps have no `==`"},
+					Help:    []string{"`case none` is the one case such a `switch` can have; to look at the value, take it out first with `if v := " + c.tree.Text(n.B) + "`"},
+				})
+				c.defaultType(&x)
+				tag.mode = modeInvalid
+				continue
+			}
+			// The two are compared as `tag == case` would compare them, and that may
+			// wrap the value of the switch for this one case: an `int` compared with
+			// an `int?` is made an `int?`. What `==` would record on the value itself
+			// is recorded on the case, since the value keeps its type for the others.
+			if !T.IsUntyped(x.typ) && !T.Comparable(x.typ) && c.viaInterface(x, tag.typ) && c.way(x, tag.typ).state == wayFound {
+				// As for `==`: the case would be stored in an interface value and then
+				// compared, and for a type without `==` that could only panic.
+				c.report(diag.Diagnostic{
+					Code:    diag.NotComparable,
+					Message: "`" + c.text(v) + "` is of type `" + c.typeName(x.typ) + "`, whose values cannot be compared with `==`",
+					Primary: diag.Label{Span: c.span(v), Text: "this would be stored in " + c.a(tag.typ) + " and then compared"},
+					Related: []diag.Label{{Span: c.span(n.B), Text: "a `switch` compares this with each `case` using `==`"}},
+					Notes: []string{
+						"two interface values are equal when they hold values of the same type that are equal; for a type without `==` there is no answer, and the comparison stops the program with a panic",
+						"slices and maps have no `==`, and neither has a struct or an array that holds one",
+					},
+				})
+				continue
+			}
 			before, t := x, tag
-			if !c.unify(&x, &t, true, false) {
+			key, shown, leaf := c.caseKey(x, tag.typ)
+			kept := c.info.Conv[t.node]
+			c.caseNode, c.caseTag = v, t.node
+			fits := c.unify(&t, &x, true, true)
+			c.caseNode, c.caseTag = 0, 0
+			if !fits && c.unwrapFirst(tag, before, "a `case` is compared using `==`, which needs a value on each side", true) {
+				continue
+			}
+			if !fits {
 				c.report(diag.Diagnostic{
 					Code:    diag.MismatchedTypes,
 					Message: "this `case` is " + c.kindOf(before) + ", but the `switch` compares values of type `" + c.typeName(tag.typ) + "`",
@@ -1005,18 +1055,42 @@ func (c *checker) switchStmt(node int32, label string) {
 				})
 				continue
 			}
-			if x.mode != modeConst {
+			if c.info.Conv[t.node] != kept {
+				c.info.Tag[v] = c.info.Conv[t.node]
+				c.info.Conv[t.node] = kept
+			}
+			if x.mode == modeInvalid || t.mode == modeInvalid {
 				continue
 			}
-			key := x.val.String()
+			if !T.Comparable(t.typ) {
+				d := diag.Diagnostic{
+					Code:    diag.NotComparable,
+					Message: "this `case` is compared with `" + c.text(n.B) + "` using `==`, and values of type `" + c.typeName(t.typ) + "` cannot be compared",
+					Primary: diag.Label{Span: c.span(v), Text: "this is " + c.kindOf(before)},
+					Related: []diag.Label{{Span: c.span(n.B), Text: "this is " + c.kindOf(tag)}},
+				}
+				d.Notes, d.Help = c.noEquality(t.typ)
+				c.report(d)
+				continue
+			}
+			if key == "" {
+				continue
+			}
 			if first, twice := seen[key]; twice {
-				c.report(diag.Diagnostic{
+				d := diag.Diagnostic{
 					Code:    diag.DuplicateCase,
-					Message: "the value " + key + " appears in two cases of this `switch`",
+					Message: "the value " + shown + " appears in two cases of this `switch`",
 					Primary: diag.Label{Span: c.span(v), Text: "this case can never be chosen"},
 					Related: []diag.Label{{Span: c.span(first), Text: "the first case with this value"}},
 					Notes:   []string{"the cases are tried in order, and the first that matches is taken"},
-				})
+				}
+				if c.tree.Text(first) != c.tree.Text(v) {
+					// Two spellings of one value, as `0.1` and `0.10000000001` are in a
+					// `float32`: say what they both are.
+					d.Message = "`" + c.text(v) + "` is the value of an earlier case of this `switch`"
+					d.Notes = append(d.Notes, "`"+c.text(first)+"` and `"+c.text(v)+"` are the same value of type `"+c.typeName(leaf)+"`: "+shown)
+				}
+				c.report(d)
 				continue
 			}
 			seen[key] = v
@@ -1044,6 +1118,32 @@ func (c *checker) switchStmt(node int32, label string) {
 	}
 	c.leaveTarget()
 	c.closeScope()
+}
+
+// caseKey names the constant of a `case` together with the type it is compared as, so
+// that two cases with one value are found also when the value is wrapped on its way:
+// the `1` of `case 1` in a switch over an `int?`, or over an `any`. shown is the value
+// alone, for the message. Both are empty for a case that is not a constant.
+func (c *checker) caseKey(x operand, tag types.Type) (string, string, types.Type) {
+	T := &c.info.Types
+	if x.mode != modeConst {
+		return "", "", types.Invalid
+	}
+	leaf := x.typ
+	if T.IsUntyped(x.typ) {
+		w := c.way(x, tag)
+		if w.state != wayFound || w.leaf == types.Invalid {
+			return "", "", types.Invalid
+		}
+		leaf = w.leaf
+	}
+	before := c.diags
+	v, fits := c.represent(x.val, leaf, x.node)
+	c.diags = before
+	if !fits {
+		return "", "", types.Invalid
+	}
+	return strconv.Itoa(int(leaf)) + " " + v.String(), v.String(), leaf
 }
 
 // lineOf returns the span of the whole line a statement stands on, with its line
@@ -1257,8 +1357,12 @@ func (c *checker) returnStmt(node int32) {
 		list := []operand{}
 		for i := 0; i < count; i++ {
 			x := c.expr(c.tree.ListAt(n.A, i))
-			c.single(&x)
-			c.defaultType(&x)
+			if x.mode != modeNone {
+				// `none` is not asked for its type here: the number of values is the
+				// mistake, and one mistake gets one message.
+				c.single(&x)
+				c.defaultType(&x)
+			}
 			list = append(list, x)
 		}
 		return list
@@ -1289,7 +1393,11 @@ func (c *checker) returnStmt(node int32) {
 			Related: []diag.Label{{Span: c.span(decl.A), Text: "`" + f.Name + "` is declared here without a result"}},
 		}
 		entry := !f.Method && (f.Name == "main" || f.Name == "init")
-		if count == 1 && list[0].mode != modeInvalid && !entry && (T.IsBasic(list[0].typ) || T.Kind(list[0].typ) == types.KindNamed) {
+		switch {
+		case count == 1 && list[0].mode == modeNone:
+			d.Primary.Text = "`none` is the absent value of an optional, and there is no result to be absent"
+			d.Fixes = []diag.Fix{{Span: source.Span{Start: n.Span.Start + len("return"), End: values.End}, Replacement: "", Text: "to leave the function, write `return` alone"}}
+		case count == 1 && list[0].mode != modeInvalid && !entry && (T.IsBasic(list[0].typ) || T.Kind(list[0].typ) == types.KindNamed):
 			end := c.span(decl.B).End
 			d.Fixes = []diag.Fix{{Span: source.Span{Start: end, End: end}, Replacement: " " + c.typeName(list[0].typ), Text: "declare the result"}}
 		}

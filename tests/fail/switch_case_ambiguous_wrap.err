@@ -1,0 +1,13 @@
+error[E0510]: this `case` cannot be compared with `o`, which could be stored in an `any?` in two ways
+  at fail/switch_case_ambiguous_wrap.cb:9:7
+  |
+6 |     switch o {
+  |            ~ this is an `int?`, and it is compared with each `case` using `==`
+ ...
+9 |     case a:
+  |          ^ this is an `any?`
+  |
+note: the `any` could hold the optional itself, and would then be there also when `o` is absent; or the optional could be unwrapped. The two differ, and the compiler does not guess
+help: compare the two with `==` before the `switch`, where a conversion says which is meant, as in `any(o) == a`
+
+cb: found 1 error; run `cb explain E0510` to read more about it

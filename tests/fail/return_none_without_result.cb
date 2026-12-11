@@ -1,0 +1,12 @@
+package main
+
+func report(n int) {
+	if n < 0 {
+		return none
+	}
+	println(n)
+}
+
+func main() {
+	report(3)
+}

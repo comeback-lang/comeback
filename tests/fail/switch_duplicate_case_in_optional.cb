@@ -1,0 +1,15 @@
+package main
+
+func main() {
+	var port int? = 80
+	switch port {
+	case 80:
+		println("http")
+	case 443:
+		println("https")
+	case 80:
+		println("http again")
+	case none:
+		println("not set")
+	}
+}

@@ -22,7 +22,7 @@ type Group struct {
 
 // Groups returns every group, in the order they are emitted.
 func Groups() []Group {
-	return []Group{outGroup(), printGroup(), floatGroup(), panicGroup(), allocGroup(), stringGroup(), sliceGroup(), utf8Group(), hashGroup(), mapGroup(), ifaceGroup(), exitGroup()}
+	return []Group{outGroup(), printGroup(), floatGroup(), panicGroup(), allocGroup(), stringGroup(), sliceGroup(), utf8Group(), hashGroup(), mapGroup(), ifaceGroup(), exitGroup(), stackGroup()}
 }
 
 // Select returns the groups a program needs, given the routines it calls, with the

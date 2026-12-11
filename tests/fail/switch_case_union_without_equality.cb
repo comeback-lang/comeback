@@ -1,0 +1,14 @@
+package main
+
+type Key interface {
+	int | []int
+}
+
+func main() {
+	n := 3
+	var k Key = 3
+	switch n {
+	case k:
+		println("the key")
+	}
+}

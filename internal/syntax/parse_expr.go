@@ -66,13 +66,15 @@ func (p *parser) binary(least int, what string) (int32, bool) {
 	}
 }
 
-// OrExpr    = UnaryExpr { "or" OrHandler } .
+// UnaryExpr = OrExpr | unary_op UnaryExpr .
+// OrExpr    = PrimaryExpr { "or" OrHandler } .
 // OrHandler = "return" | [ identifier ] Block .
 //
-// `or` handles the unary expression on its left and binds tighter than every binary
-// operator. A handler always shows where it ends, so `or` can stand inside any
-// expression. Two operands never stand side by side, so after an operand `or` is the
-// keyword and not a name.
+// `or` handles the primary expression on its left and binds tighter than every
+// operator, the prefix operators included: in `-count(k) or { 0 }` the `-` negates
+// what the `or` yields. A handler always shows where it ends, so `or` can stand inside
+// any expression. Two operands never stand side by side, so after an operand `or` is
+// the keyword and not a name.
 func (p *parser) unary(what string) (int32, bool) {
 	node, ok := p.prefixed(what)
 	if !ok {
@@ -205,7 +207,8 @@ func (p *parser) handlerBlock() int32 {
 	return block
 }
 
-// UnaryExpr = PrimaryExpr | unary_op UnaryExpr .
+// prefixed parses a prefix operator with its operand, or a primary expression. The
+// operand of a prefix operator is a unary expression with the `or` that follows it.
 func (p *parser) prefixed(what string) (int32, bool) {
 	tok := p.tok()
 	switch tok.Kind {
@@ -215,7 +218,7 @@ func (p *parser) prefixed(what string) (int32, bool) {
 			p.valueAfter(tok)
 			return 0, false
 		}
-		operand, ok := p.prefixed("an expression")
+		operand, ok := p.unary("an expression")
 		if !ok {
 			return 0, false
 		}

@@ -1,0 +1,17 @@
+error[E0606]: `Token` does not implement `Stringer`: it has the member `Word`, which has no method `String`
+  at fail/union_member_lacks_method.cb:19:19
+   |
+ 4 |     String() string
+   |     ~~~~~~~~~~~~~~~ the interface asks for `String() string`
+  ...
+13 | type Token interface {
+   |      ~~~~~ `Token` is declared here, and does not list `String` itself
+  ...
+19 |     var s Stringer = t
+   |           ~~~~~~~~ variable `s` is declared here
+   |                      ^ this is of type `Token`, and variable `s` is a `Stringer`
+   |
+note: a union is stored in an interface as the member it holds, so it fits when it lists the methods the interface asks for, or when every one of its members has them
+help: declare the method on `Word`: `func (x Word) String() string { ... }`
+
+cb: found 1 error; run `cb explain E0606` to read more about it

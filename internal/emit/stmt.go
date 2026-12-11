@@ -529,7 +529,7 @@ func (e *emitter) arguments(t mir.Term, first int) []string {
 			args = append(args, "ptr "+at)
 		case e.inMemory(arg.Value.Type):
 			// The callee gets a copy of its own.
-			at := e.slot(e.ty(arg.Value.Type))
+			at := e.room(arg.Value.Type)
 			e.put(at, arg.Value)
 			args = append(args, "ptr "+at)
 		default:

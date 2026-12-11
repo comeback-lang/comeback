@@ -1,0 +1,12 @@
+error[E0425]: this `case` is compared with `n` using `==`, and values of type `Key` cannot be compared
+  at fail/switch_case_union_without_equality.cb:11:7
+   |
+10 |     switch n {
+   |            ~ this is `int`
+11 |     case k:
+   |          ^ this is `Key`
+   |
+note: a union can be compared when every member can, and slices and maps have no `==`
+help: switch on the type it holds, and compare the members
+
+cb: found 1 error; run `cb explain E0425` to read more about it

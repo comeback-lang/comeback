@@ -270,6 +270,17 @@ of a construct it cannot compile and does not look further into it, so the messa
 nothing about whether the rest of the construct is written correctly.
 
 Until the feature arrives, the construct has to be avoided.
+
+The same code reports the limits of this version: a union with more than 256 members,
+a type whose values would take more than 1 TiB, and package variables that take more
+than 1 GiB together. The second keeps every size a program works with far from the 64
+bits in which sizes are counted, so that none can wrap around to a small number. The
+third is how far the code of a program reaches for its variables. What is that large
+belongs in a slice, which gets its room when the program runs:
+
+    type Grid [1 << 30][1 << 30]int     // 8 EiB: reported
+
+    grid := make([]int, width*height)
 `},
 	{Undefined, "a name that is not declared", `
 The program uses a name that nothing declares. Usually the name is misspelled, or the
@@ -1124,6 +1135,11 @@ Example of the mistake:
     }
 
 Compare the lengths and then the elements, one by one.
+
+A value compared with an interface value, or with an optional of one, is stored in an
+interface first. When its own type has no ==, the comparison could only stop the program
+with a panic, so it is reported here. A switch compares its value with each case using
+==, and the same holds for each case. A result is never compared: it is handled first.
 `},
 	{InvalidArrayLength, "an array length that is not a constant count", `
 The length of an array is part of its type, so it must be known when the program is
@@ -1281,11 +1297,13 @@ Give a value to use in its place, leave the function, or test for presence:
         println(len(name))
     }
 
-or handles the unary expression on its left, with its prefix operator. In
--count(k) or { 0 }, where count returns an int?, the minus is applied first, to a value
-that may not be there; the parentheses say that the fallback comes first:
+or binds tighter than a prefix operator. In -count(k) or { 0 }, where count returns an
+int?, the or supplies the fallback first and the minus is applied to what it yields.
+Parentheses around the operator turn that around, and then the minus meets a value that
+may not be there:
 
-    n := -(count(k) or { 0 })
+    n := (-count(k)) or { 0 }    // rejected
+    n := -count(k) or { 0 }      // the fallback first, then the minus
 `},
 	{NeverAbsent, "a test for absence on a value that is always there", `
 or, a test for presence written if v := x, and a comparison with none all ask whether a
@@ -1336,6 +1354,15 @@ Handle the error, pass it on to the caller, or discard it where a reader can see
     save("notes") or return
 
     _ = save("notes")
+
+A test for presence on a result, if v := f(), needs its else block for the same reason:
+without it the error would be dropped without a word. The else block sees the error as
+err, and it may be empty, which is the written discard:
+
+    if n := parse(text) {
+        println(n)
+    } else {
+    }
 `},
 	{ErrorDiscarded, "or return in a function that cannot return the error", `
 or return passes an error on to the caller of the enclosing function. That works only when
@@ -1502,6 +1529,20 @@ Say which one is meant with a conversion:
     var n Number = int(1)
 
     var n Number = float64(1)
+
+An optional stored in an optional interface is the same kind of question. In
+
+    var count int? = none
+    var o any? = count
+
+the any could hold the optional itself, and o would then be there although count is
+absent; or count could be unwrapped, and o be absent with it. Say which is meant: any(count)
+stores the optional itself, and a test for presence stores what it holds:
+
+    var o any? = none
+    if v := count {
+        o = v
+    }
 `},
 	{NoZeroValue, "a variable of a type without a zero value, declared without a value", `
 A variable declared without a value starts at the zero value of its type: 0, the empty
@@ -1636,6 +1677,15 @@ List each member once:
     type Shape interface {
         Circle | Square
     }
+
+A result, T ! E, cannot be a member either, nor can an optional of one. A result is
+handled where it is made. Inside a union it would travel on as one more member, and a
+union is stored in an interface value as the member it holds, where the error would be
+forgotten without a word. List the value and the error as two members:
+
+    type Parsed interface {
+        int | ParseError
+    }
 `},
 	{MisplacedTypeGuard, "x.(type) outside the header of a type switch", `
 x.(type) is not an expression with a value. It is the header of a type switch, which runs
@@ -1709,6 +1759,10 @@ Give the type the method the interface asks for:
 
 The same holds for a union that lists methods: every member has to implement them, since
 a method of the union can be called whichever member the value holds.
+
+A union that lists no methods can still be stored in an interface when every one of its
+members has the methods the interface asks for: it is stored as the member it holds. The
+message then names the member that does not have one.
 `},
 	{BadInterface, "a mistake in the declaration of an interface", `
 An interface asks for each method once. Its methods are those it lists and those of the

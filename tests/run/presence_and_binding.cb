@@ -57,6 +57,7 @@ func main() {
 	}
 	if n := parse("abc") {
 		println("parsed", n)
+	} else {
 	}
 	if n := parse("") {
 		println("not printed", n)

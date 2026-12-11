@@ -1,0 +1,61 @@
+package main
+
+// `if _ := x` tests an optional or a result without naming the value. On a result the
+// `else` block is required, and sees the error as `err`.
+
+type Bad struct{ text string }
+
+var ages = map[string]int{"Ada": 36}
+
+func find(name string) int? {
+	return ages[name]
+}
+
+func parse(s string) int ! Bad {
+	if s == "" {
+		return Bad{"nothing to parse"}
+	}
+	return len(s)
+}
+
+func split(s string) (string, int) ! Bad {
+	if s == "" {
+		return Bad{"nothing to split"}
+	}
+	return s, len(s)
+}
+
+func main() {
+	if _ := find("Ada") {
+		println("Ada is known")
+	}
+	if _ := find("Bob") {
+		println("Bob is known")
+	} else {
+		println("Bob is not known")
+	}
+	if _ := parse("abc") {
+		println("abc parses")
+	} else {
+		println("abc does not parse:", err.text)
+	}
+	if _ := parse("") {
+		println("the empty text parses")
+	} else {
+		println("the empty text does not parse:", err.text)
+	}
+	if _, n := split("hello") {
+		println("split into", n)
+	} else {
+	}
+	if _, _ := split("") {
+		println("split")
+	} else {
+		println("not split:", err.text)
+	}
+	// An empty `else` block is the written discard of the error.
+	if n := parse("") {
+		println(n)
+	} else {
+	}
+}

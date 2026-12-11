@@ -151,6 +151,7 @@ func render(file source.File, d Diagnostic, color bool) string {
 		}
 		b.WriteString(blank + "\n")
 		shown, column := 0, 0
+		shift, limit := 0, 0
 		for _, m := range edits[i] {
 			if m.line != shown {
 				// A new line of source; marks on the same line share one row below it.
@@ -159,12 +160,24 @@ func render(file source.File, d Diagnostic, color bool) string {
 				}
 				number := strconv.Itoa(m.line)
 				b.WriteString(paint(color, styleFrame, strings.Repeat(" ", gutter-len(number))+number+" |"))
-				if m.text != "" {
-					b.WriteString(" " + strings.ReplaceAll(m.text, "\t", strings.Repeat(" ", tabWidth)))
+				from, to := 0, 0
+				for _, other := range edits[i] {
+					if other.line == m.line {
+						if to == 0 {
+							from = other.column
+						}
+						from, to = min(from, other.column), max(to, other.column+other.width)
+					}
+				}
+				text := ""
+				text, shift, limit = fit(m.text, from, to)
+				if text != "" {
+					b.WriteString(" " + text)
 				}
 				b.WriteString("\n" + blank + " ")
 				shown, column = m.line, 0
 			}
+			m = moved(m, shift, limit)
 			symbol, style := "+", styleAdded
 			if !m.primary {
 				symbol, style = "-", styleGone
@@ -268,16 +281,27 @@ func renderSource(b *strings.Builder, file source.File, d Diagnostic, marks []ma
 	blank := paint(color, styleFrame, strings.Repeat(" ", gutter)+" |")
 	b.WriteString(blank + "\n")
 	shown := 0
+	shift, limit := 0, 0
 	for _, m := range marks {
 		if m.line != shown {
 			if shown != 0 && m.line-shown == 2 {
-				writeSourceLine(b, file, shown+1, gutter, color)
+				text, _, _ := fit(file.Line(shown+1), 0, 0)
+				writeSourceLine(b, shown+1, text, gutter, color)
 			} else if shown != 0 && m.line-shown > 2 {
 				b.WriteString(paint(color, styleFrame, strings.Repeat(" ", gutter)+"...") + "\n")
 			}
-			writeSourceLine(b, file, m.line, gutter, color)
+			from, to := m.column, m.column+m.width
+			for _, other := range marks {
+				if other.line == m.line {
+					from, to = min(from, other.column), max(to, other.column+other.width)
+				}
+			}
+			text := ""
+			text, shift, limit = fit(file.Line(m.line), from, to)
+			writeSourceLine(b, m.line, text, gutter, color)
 			shown = m.line
 		}
+		m = moved(m, shift, limit)
 		symbol, style := "~", styleOther
 		if m.primary {
 			symbol, style = "^", styleError
@@ -293,13 +317,81 @@ func renderSource(b *strings.Builder, file source.File, d Diagnostic, marks []ma
 	}
 }
 
-func writeSourceLine(b *strings.Builder, file source.File, line int, gutter int, color bool) {
+// writeSourceLine writes one line of source as fit returned it.
+func writeSourceLine(b *strings.Builder, line int, text string, gutter int, color bool) {
 	number := strconv.Itoa(line)
 	b.WriteString(paint(color, styleFrame, strings.Repeat(" ", gutter-len(number))+number+" |"))
-	if text := file.Line(line); text != "" {
-		b.WriteString(" " + strings.ReplaceAll(text, "\t", strings.Repeat(" ", tabWidth)))
+	if text != "" {
+		b.WriteString(" " + text)
 	}
 	b.WriteString("\n")
+}
+
+// The widest stretch of a source line that a message shows, in columns, and how much
+// of the line is kept before the first mark when the line is cut.
+const (
+	maxSource = 120
+	lead      = 24
+	cut       = "..."
+)
+
+// fit returns a source line as a message shows it: tabs as spaces, and a line that is
+// wider than maxSource cut down to the stretch its marks stand under, with `...` where
+// text was left out. from and to are the columns of the first and of the end of the
+// last mark on the line. shift is what a mark's column moves by, and limit the column
+// after the last one shown, or 0 when the line is whole.
+func fit(text string, from int, to int) (shown string, shift int, limit int) {
+	whole := strings.ReplaceAll(text, "\t", strings.Repeat(" ", tabWidth))
+	width := displayWidth(text)
+	if width <= maxSource {
+		return whole, 0, 0
+	}
+	start := 0
+	if to > maxSource-len(cut) {
+		// The marks do not all stand in the first stretch: begin a little before them.
+		start = max(from-lead, 0)
+	}
+	end := start + maxSource
+	var b strings.Builder
+	column := 0
+	for _, r := range whole {
+		w := runeWidth(r)
+		if column >= start && column+w <= end {
+			b.WriteRune(r)
+		}
+		column += w
+	}
+	shown = b.String()
+	if start > 0 {
+		shown = cut + shown
+		shift = len(cut) - start
+	} else {
+		shift = 0
+	}
+	if end < width {
+		shown += cut
+	}
+	return shown, shift, end + shift
+}
+
+// moved returns a mark as it stands under a line that fit has cut: moved with the
+// text, and ending where the text shown ends. A mark that stood wholly in what was
+// left out is put under the `...` that stands for it.
+func moved(m mark, shift int, limit int) mark {
+	if limit == 0 {
+		return m
+	}
+	m.column += shift
+	if m.column >= limit {
+		m.column, m.width = limit, len(cut)
+		return m
+	}
+	if m.column < 0 {
+		m.width += m.column
+		m.column = 0
+	}
+	m.width = max(min(m.width, limit-m.column), 1)
+	return m
 }
 
 // makeMark places a label on the line where its span starts. A span that runs past the end

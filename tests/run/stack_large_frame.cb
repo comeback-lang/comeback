@@ -1,0 +1,34 @@
+package main
+
+// A function whose variables take much room asks, before it is entered, whether the
+// stack still has that room. Here it has: 800 KB for the array, and as much again for
+// the copy a method gets of its receiver.
+
+type Grid [100000]int
+
+func (g Grid) Sum() int {
+	total := 0
+	for _, v := range g {
+		total += v
+	}
+	return total
+}
+
+type Summer interface {
+	Sum() int
+}
+
+func fill(n int) Grid {
+	var g Grid
+	for i := 0; i < n; i++ {
+		g[i] = i
+	}
+	return g
+}
+
+func main() {
+	g := fill(1000)
+	println(g.Sum())
+	var s Summer = g
+	println(s.Sum())
+}

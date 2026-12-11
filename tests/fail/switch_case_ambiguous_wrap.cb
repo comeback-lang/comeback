@@ -1,0 +1,12 @@
+package main
+
+func main() {
+	var o int? = 3
+	var a any? = 3
+	switch o {
+	case 3:
+		println("three")
+	case a:
+		println("the same as a")
+	}
+}

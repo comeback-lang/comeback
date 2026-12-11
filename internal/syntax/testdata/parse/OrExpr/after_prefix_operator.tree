@@ -7,12 +7,12 @@ File package=main
         left:
           Ident n
         right:
-          Or
-            operand: Unary -
-              Call
+          Unary -
+            Or
+              operand: Call
                 function: Ident find
                 arguments:
                   Ident a
-            handler: Block
-              ExprStmt
-                Int 0
+              handler: Block
+                ExprStmt
+                  Int 0

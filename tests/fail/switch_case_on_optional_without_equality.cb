@@ -1,0 +1,11 @@
+package main
+
+func main() {
+	var names []string? = none
+	switch names {
+	case none:
+		println("no list")
+	case []string{}:
+		println("an empty list")
+	}
+}

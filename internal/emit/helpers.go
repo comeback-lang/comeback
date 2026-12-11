@@ -15,16 +15,17 @@ type saved struct {
 	body    []string
 	n       int
 	guarded bool
+	frame   int64
 }
 
 func (e *emitter) aside() saved {
-	s := saved{head: e.head, body: e.body, n: e.n, guarded: e.guarded}
-	e.head, e.body, e.n, e.guarded = []string{}, []string{}, 0, false
+	s := saved{head: e.head, body: e.body, n: e.n, guarded: e.guarded, frame: e.frame}
+	e.head, e.body, e.n, e.guarded, e.frame = []string{}, []string{}, 0, false, 0
 	return s
 }
 
 func (e *emitter) back(s saved) {
-	e.head, e.body, e.n, e.guarded = s.head, s.body, s.n, s.guarded
+	e.head, e.body, e.n, e.guarded, e.frame = s.head, s.body, s.n, s.guarded, s.frame
 }
 
 // equalAt returns the i1 that says whether the values of a type at two addresses are
@@ -227,7 +228,7 @@ func (e *emitter) held(o mir.Operand) string {
 	if e.inMemory(o.Type) {
 		return e.pointer(o)
 	}
-	at := e.slot(e.ty(o.Type))
+	at := e.room(o.Type)
 	e.line("store " + e.ty(o.Type) + " " + e.value(o) + ", ptr " + at)
 	return at
 }

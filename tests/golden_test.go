@@ -16,6 +16,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -497,6 +498,143 @@ func TestTwoNamesForAMap(t *testing.T) {
 		}
 		if res.Stdout != want || res.Exit != 0 {
 			t.Errorf("cb %s: status %d\n stdout: %q\n   want: %q\n stderr: %s", strings.Join(flags, " "), res.Exit, res.Stdout, want, res.Stderr)
+		}
+	}
+}
+
+// largeFrame is a program with a function whose variables take 8 MB.
+const largeFrame = `package main
+
+func big(n int) int {
+	var a [1000000]int
+	a[n] = n
+	return a[n] + a[0]
+}
+
+func main() {
+	println(big(3))
+}
+`
+
+// A frame of 7 MB: it fits a stack of 8 MB, unless the environment of the program
+// takes a good part of that stack first.
+const sevenMegabytes = `package main
+
+func big(n int) int {
+	var a [875000]int
+	a[n] = n
+	return a[n] + a[0]
+}
+
+func main() {
+	println(big(3))
+}
+`
+
+// A frame of 2 GiB, which no stack is asked to hold.
+const twoGigabytes = `package main
+
+type Block [1 << 28]int
+
+func big(n int) int {
+	var a Block
+	a[n] = n
+	return a[n] + a[0]
+}
+
+func main() {
+	println("before")
+	println(big(3))
+}
+`
+
+// TestLargeFrameIsReported: a function whose variables do not fit the stack ends the
+// program with a message that names it, not with a signal and never by reaching other
+// memory. The size of the stack is set here, so that the answer does not depend on
+// the machine: with 1 MB the frame does not fit, and with 32 MB it does.
+func TestLargeFrameIsReported(t *testing.T) {
+	if os.Getenv("CB_GOLDEN") == "" {
+		t.Skip("golden suite is off; run `just golden`")
+	}
+	run := runner(os.Getenv("CB_BIN"))
+	dir := t.TempDir()
+	path := filepath.Join(dir, "frame.cb")
+	if err := os.WriteFile(path, []byte(largeFrame), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// The environment of the program is a part of its stack. extra is how many
+	// variables of 100000 bytes it gets beyond the usual ones.
+	extra := 0
+	under := func(kilobytes string, program string) (string, string, int) {
+		cmd := exec.Command("sh", "-c", "ulimit -s "+kilobytes+" && exec \"$0\"", program)
+		cmd.Env = os.Environ()
+		for i := 0; i < extra; i++ {
+			cmd.Env = append(cmd.Env, "CB_TEST_FILL_"+strconv.Itoa(i)+"="+strings.Repeat("x", 100000))
+		}
+		var stdout, stderr bytes.Buffer
+		cmd.Stdout, cmd.Stderr = &stdout, &stderr
+		err := cmd.Run()
+		status := 0
+		var exit *exec.ExitError
+		if errors.As(err, &exit) {
+			status = exit.ExitCode()
+		} else if err != nil {
+			t.Fatal(err)
+		}
+		return stdout.String(), stderr.String(), status
+	}
+	for _, flags := range [][]string{{"build"}, {"build", "-O"}} {
+		name := strings.Join(flags, " ")
+		program := filepath.Join(dir, "frame"+strings.ReplaceAll(name, " ", ""))
+		res, err := run(append(flags, "-o", program, path))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.Exit != 0 {
+			t.Fatalf("cb %s: status %d\n%s", name, res.Exit, res.Stderr)
+		}
+		want := "fatal error: stack overflow: `main.big` needs 8000032 bytes of stack\n  at " + path + ":3:1\n"
+		if stdout, stderr, status := under("1024", program); stdout != "" || stderr != want || status != 2 {
+			t.Errorf("cb %s, with a stack of 1 MB: status %d\n stdout: %q\n stderr: %q\n   want: %q", name, status, stdout, stderr, want)
+		}
+		if stdout, stderr, status := under("32768", program); stdout != "3\n" || stderr != "" || status != 0 {
+			t.Errorf("cb %s, with a stack of 32 MB: status %d\n stdout: %q\n stderr: %q", name, status, stdout, stderr)
+		}
+
+		// The room that is left is counted from the top of the stack, above the
+		// environment, and not from where main stands.
+		seven := filepath.Join(dir, "seven.cb")
+		if err := os.WriteFile(seven, []byte(sevenMegabytes), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		program = filepath.Join(dir, "seven"+strings.ReplaceAll(name, " ", ""))
+		if res, err := run(append(flags, "-o", program, seven)); err != nil || res.Exit != 0 {
+			t.Fatalf("cb %s: %v, status %d\n%s", name, err, res.Exit, res.Stderr)
+		}
+		if stdout, stderr, status := under("8192", program); stdout != "3\n" || stderr != "" || status != 0 {
+			t.Errorf("cb %s, 7 MB on a stack of 8 MB: status %d\n stdout: %q\n stderr: %q", name, status, stdout, stderr)
+		}
+		extra = 15
+		want = "fatal error: stack overflow: `main.big` needs 7000032 bytes of stack\n  at " + seven + ":3:1\n"
+		if stdout, stderr, status := under("8192", program); stdout != "" || stderr != want || status != 2 {
+			t.Errorf("cb %s, 7 MB on a stack of 8 MB with an environment of 1.5 MB: status %d\n stdout: %q\n stderr: %q\n   want: %q", name, status, stdout, stderr, want)
+		}
+		extra = 0
+
+		// A frame of 2 GiB is not entered, whatever the system says about the stack.
+		two := filepath.Join(dir, "two.cb")
+		if err := os.WriteFile(two, []byte(twoGigabytes), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		program = filepath.Join(dir, "two"+strings.ReplaceAll(name, " ", ""))
+		if res, err := run(append(flags, "-o", program, two)); err != nil || res.Exit != 0 {
+			t.Fatalf("cb %s: %v, status %d\n%s", name, err, res.Exit, res.Stderr)
+		}
+		want = "fatal error: stack overflow: `main.big` needs 2147483680 bytes of stack\n  at " + two + ":5:1\n"
+		for _, limit := range []string{"8192", "unlimited"} {
+			if stdout, stderr, status := under(limit, program); stdout != "before\n" || stderr != want || status != 2 {
+				t.Errorf("cb %s, 2 GiB with a stack of %s: status %d\n stdout: %q\n stderr: %q\n   want: %q", name, limit, status, stdout, stderr, want)
+			}
 		}
 	}
 }

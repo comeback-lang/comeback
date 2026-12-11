@@ -1,0 +1,44 @@
+package main
+
+// `or` binds tighter than the prefix operators: the operator is applied to what the
+// `or` yields.
+
+type Missing struct{ key string }
+
+func count(key string) int? {
+	if key == "" {
+		return none
+	}
+	return len(key)
+}
+
+func ready(key string) bool ! Missing {
+	if key == "" {
+		return Missing{key}
+	}
+	return key == "yes"
+}
+
+func mask(key string) uint8? {
+	if key == "" {
+		return none
+	}
+	return uint8(len(key))
+}
+
+func refused(key string) bool ! Missing {
+	// `!` inverts what `or return` lets through.
+	return !ready(key) or return
+}
+
+func main() {
+	println(-count("abcd") or { 0 }, -count("") or { 7 })
+	println(+count("ab") or { 0 }, 10 - -count("abc") or { 0 })
+	println(!ready("yes") or { false }, !ready("no") or { false }, !ready("") or { false })
+	println(^mask("abc") or { 0 }, ^mask("") or { 0 })
+	println(- -count("abcd") or { 0 }, !!ready("yes") or { false })
+	a := refused("yes") or { true }
+	b := refused("no") or { false }
+	c := refused("") or { println("missing key"); false }
+	println(a, b, c)
+}

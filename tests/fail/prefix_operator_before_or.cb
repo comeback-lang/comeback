@@ -8,5 +8,5 @@ func find(key string) int? {
 }
 
 func main() {
-	println(-find("abcd") or { 0 })
+	println((-find("abcd")) or { 0 })
 }

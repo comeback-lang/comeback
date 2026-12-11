@@ -1,0 +1,13 @@
+error[E0425]: this `case` is compared with `names` using `==`, and values of type `[]string?` cannot be compared
+  at fail/switch_case_on_optional_without_equality.cb:8:7
+  |
+5 |     switch names {
+  |            ~~~~~ this is `[]string?`
+ ...
+8 |     case []string{}:
+  |          ^^^^^^^^^^ `==` is not defined on `[]string?`
+  |
+note: an optional can be compared when the type it holds can, and `[]string` cannot: slices and maps have no `==`
+help: `case none` is the one case such a `switch` can have; to look at the value, take it out first with `if v := names`
+
+cb: found 1 error; run `cb explain E0425` to read more about it

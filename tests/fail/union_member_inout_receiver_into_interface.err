@@ -1,0 +1,20 @@
+error[E0199]: storing an `Either` in a `Stringer` is not supported yet: the method `String` of its member `Counter` has an `inout` receiver
+  at fail/union_member_inout_receiver_into_interface.cb:24:19
+   |
+ 4 |     String() string
+   |     ~~~~~~~~~~~~~~~ the interface asks for `String() string`
+  ...
+13 | func (c inout Counter) String() string {
+   |      ~~~~~~~~~~~~~~~~~ `String` takes its receiver by `inout`
+  ...
+18 | type Either interface {
+   |      ~~~~~~ `Either` is declared here, and does not list `String` itself
+  ...
+24 |     var s Stringer = e
+   |           ~~~~~~~~ variable `s` is declared here
+   |                      ^ this is of type `Either`, and variable `s` is a `Stringer`
+   |
+note: what a call through an interface may do to the value it holds is ruled together with ownership; until then, in this version of cb, only a method with a default receiver counts toward an interface
+note: a union is stored in an interface as the member it holds, so it fits when it lists the methods the interface asks for, or when every one of its members has them
+
+cb: found 1 error; run `cb explain E0199` to read more about it

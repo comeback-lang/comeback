@@ -561,6 +561,16 @@ func (l *lowerer) switchStmt(node int32) {
 			switch {
 			case tagged && l.isNone(v):
 				cond = l.absent(tag, false, types.Bool, l.span(v))
+			case tagged && l.info.Tag[v] != 0:
+				// For this case the value of the switch is wrapped first, as the left
+				// side of `==` would be.
+				first := l.info.Tag[v]
+				to := types.Invalid
+				for at := first; at != 0; at = l.info.Convs[at].Next {
+					to = l.info.Convs[at].To
+				}
+				wide := l.fix(l.wrap(tag, first, l.span(v)), l.span(v))
+				cond = l.compare(mir.OpEq, types.Bool, wide, l.value(v, to), l.span(v))
 			case tagged:
 				cond = l.compare(mir.OpEq, types.Bool, tag, l.value(v, tagType), l.span(v))
 			default:

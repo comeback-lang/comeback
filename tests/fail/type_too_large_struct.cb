@@ -1,0 +1,14 @@
+package main
+
+type Row [1 << 30][64]int
+
+type Sheet struct {
+	a Row
+	b Row
+	c Row
+}
+
+func main() {
+	var s Sheet
+	println(s.a[0][0])
+}

@@ -117,6 +117,7 @@ func main() {
 	}
 	if n := checkCount([]int{1, 2}) {
 		println("count", n)
+	} else {
 	}
 
 	// An error discarded in writing.

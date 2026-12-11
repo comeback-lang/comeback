@@ -69,6 +69,7 @@ func main() {
 	println(s.Area())
 	if r := build("rect", 5) {
 		println(r.Area())
+	} else {
 	}
 	if r := build("circle", 5) {
 		println(r.Area())

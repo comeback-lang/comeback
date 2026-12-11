@@ -37,6 +37,9 @@ type Flaw struct {
 	Asked IMethod   // the method the interface asks for
 	Found Selection // what the name selects in the type, when it selects a method
 	Have  Type      // MethodDiffers: the signature the type has
+	// Member is set when the type is a union that does not list the method: the member
+	// that does not have it. The other fields then speak of that member.
+	Member Type
 }
 
 // Implements reports whether type x has every method that the interface asks for: a
@@ -44,43 +47,64 @@ type Flaw struct {
 // Flaw when it has, and otherwise the first method that is missing or does not fit.
 // The members that an interface may list are not looked at.
 //
-// A type that is itself an interface has the methods it asks for. Any other type has
-// the methods declared on it and those promoted from its embedded fields.
+// A type that is itself an interface has the methods it asks for. A union has, beyond
+// those it lists, every method that all of its members have: it is stored in an
+// interface as the member it holds, so the members are what must fit. Any other type
+// has the methods declared on it and those promoted from its embedded fields.
 func (t Table) Implements(x Type, iface Type) Flaw {
 	if t.CarriesError(x) {
 		return Flaw{Kind: HoldsError}
 	}
 	for i := 0; i < t.NumIMethods(iface); i++ {
 		asked := t.IMethod(iface, i)
-		if t.Under(x) == KindInterface {
-			at := t.IMethodIndex(x, asked.Name)
-			if at < 0 {
-				return Flaw{Kind: MethodMissing, Asked: asked}
-			}
-			if have := t.IMethod(x, at); have.Sig != asked.Sig {
-				return Flaw{Kind: MethodDiffers, Asked: asked, Have: have.Sig}
+		if t.Under(x) != KindInterface {
+			if f := t.has(x, asked); f.Kind != NoFlaw {
+				return f
 			}
 			continue
 		}
-		sel := t.Lookup(x, asked.Name)
-		switch sel.Kind {
-		case NotFound:
-			return Flaw{Kind: MethodMissing, Asked: asked}
-		case FieldSel:
-			return Flaw{Kind: MethodIsField, Asked: asked}
-		case Ambiguous:
-			return Flaw{Kind: MethodAmbiguous, Asked: asked}
-		case SinkNotPromoted:
-			return Flaw{Kind: MethodChanges, Asked: asked, Found: sel}
-		}
+		at := t.IMethodIndex(x, asked.Name)
 		switch {
-		case sel.Method.Mode != ModeDefault:
-			return Flaw{Kind: MethodChanges, Asked: asked, Found: sel}
-		case sel.Method.Sig == Invalid:
-			// The signature of the method has a mistake that was reported.
-		case sel.Method.Sig != asked.Sig:
-			return Flaw{Kind: MethodDiffers, Asked: asked, Found: sel, Have: sel.Method.Sig}
+		case at >= 0:
+			if have := t.IMethod(x, at); have.Sig != asked.Sig {
+				return Flaw{Kind: MethodDiffers, Asked: asked, Have: have.Sig}
+			}
+		case t.IsUnion(x):
+			for m := 0; m < t.NumMembers(x); m++ {
+				member := t.Member(x, m)
+				if f := t.has(member, asked); f.Kind != NoFlaw {
+					f.Member = member
+					return f
+				}
+			}
+		default:
+			return Flaw{Kind: MethodMissing, Asked: asked}
 		}
+	}
+	return Flaw{}
+}
+
+// has reports whether a type that is not an interface has a method an interface asks
+// for, declared on it or promoted from an embedded field.
+func (t Table) has(x Type, asked IMethod) Flaw {
+	sel := t.Lookup(x, asked.Name)
+	switch sel.Kind {
+	case NotFound:
+		return Flaw{Kind: MethodMissing, Asked: asked}
+	case FieldSel:
+		return Flaw{Kind: MethodIsField, Asked: asked}
+	case Ambiguous:
+		return Flaw{Kind: MethodAmbiguous, Asked: asked}
+	case SinkNotPromoted:
+		return Flaw{Kind: MethodChanges, Asked: asked, Found: sel}
+	}
+	switch {
+	case sel.Method.Mode != ModeDefault:
+		return Flaw{Kind: MethodChanges, Asked: asked, Found: sel}
+	case sel.Method.Sig == Invalid:
+		// The signature of the method has a mistake that was reported.
+	case sel.Method.Sig != asked.Sig:
+		return Flaw{Kind: MethodDiffers, Asked: asked, Found: sel, Have: sel.Method.Sig}
 	}
 	return Flaw{}
 }

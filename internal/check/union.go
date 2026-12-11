@@ -283,6 +283,21 @@ func (c *checker) memberSpan(term int32) source.Span {
 	return span
 }
 
+// apart names what a result, or an optional of one, is made of, as members of a
+// union: "`int | string`".
+func (c *checker) apart(t types.Type) string {
+	T := &c.info.Types
+	for T.Under(t) == types.KindOptional {
+		t = T.Elem(t)
+	}
+	parts := []string{}
+	if v := T.Value(t); v != types.Invalid && T.Kind(v) != types.KindTuple {
+		parts = append(parts, c.typeName(v))
+	}
+	parts = append(parts, c.typeName(T.Err(t)))
+	return "`" + strings.Join(parts, " | ") + "`"
+}
+
 // checkUnions checks what could not be known when an interface type was met: that no
 // member of a union is an interface, that every member has the methods the union lists,
 // and that the results of the methods an interface asks for tell value and error
@@ -311,6 +326,21 @@ func (c *checker) checkUnions() {
 					continue
 				}
 				where[t] = term
+				if T.CarriesError(t) {
+					// A union is stored in an interface as the member it holds, and a
+					// result is never stored in one: the error would be forgotten there.
+					union = types.Invalid
+					c.report(diag.Diagnostic{
+						Code:    diag.BadUnionMember,
+						Message: "`" + c.typeName(t) + "` may hold an error, and a member of a union cannot",
+						Primary: diag.Label{Span: c.span(term), Text: "this member is " + c.a(t)},
+						Notes: []string{
+							"a result is handled where it is made; inside a union it would travel on as one more member, and in an interface value the union is stored in, the error would be forgotten without a word",
+						},
+						Help: []string{"list the value and the error as two members: " + c.apart(t)},
+					})
+					continue
+				}
 				if T.Under(t) != types.KindInterface {
 					continue
 				}
@@ -375,6 +405,15 @@ func (c *checker) flaw(v types.Type, iface types.Type) types.Flaw {
 		if sel := T.Lookup(v, T.IMethod(iface, i).Name); sel.Kind == types.MethodSel {
 			c.resolve(c.info.Funcs[sel.Method.Func].Object)
 		}
+		if T.IsUnion(v) {
+			// A union may get the method from every one of its members.
+			for m := 0; m < T.NumMembers(v); m++ {
+				c.complete(T.Member(v, m))
+				if sel := T.Lookup(T.Member(v, m), T.IMethod(iface, i).Name); sel.Kind == types.MethodSel {
+					c.resolve(c.info.Funcs[sel.Method.Func].Object)
+				}
+			}
+		}
 	}
 	return T.Implements(v, iface)
 }
@@ -393,6 +432,21 @@ type lack struct {
 func (c *checker) lack(v types.Type, iface types.Type, f types.Flaw) lack {
 	T := &c.info.Types
 	name := f.Asked.Name
+	if f.Member != types.Invalid {
+		// A union that does not list the method: one of its members is what lacks it.
+		member := f.Member
+		f.Member = types.Invalid
+		l := c.lack(member, iface, f)
+		l.reason = "has the member `" + c.typeName(member) + "`, which " + l.reason
+		if l.limit != "" {
+			l.limit = "the method `" + name + "` of its member `" + c.typeName(member) + "`" + strings.TrimPrefix(l.limit, "its method `"+name+"`")
+		}
+		if decl := T.Decl(v); decl != 0 {
+			l.related = append(l.related, diag.Label{Span: c.span(c.tree.Node(decl).A), Text: "`" + c.typeName(v) + "` is declared here, and does not list `" + name + "` itself"})
+		}
+		l.notes = append(l.notes, "a union is stored in an interface as the member it holds, so it fits when it lists the methods the interface asks for, or when every one of its members has them")
+		return l
+	}
 	l := lack{code: diag.DoesNotImplement, related: []diag.Label{}, notes: []string{}, help: []string{}}
 	if f.Kind == types.HoldsError {
 		l.reason = "may hold an error that nothing has handled"

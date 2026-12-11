@@ -1,0 +1,13 @@
+error[E0416]: `0.10000000001` is the value of an earlier case of this `switch`
+  at fail/switch_duplicate_case_two_spellings.cb:8:7
+  |
+6 |     case 0.1:
+  |          ~~~ the first case with this value
+7 |         println("a tenth")
+8 |     case 0.10000000001:
+  |          ^^^^^^^^^^^^^ this case can never be chosen
+  |
+note: the cases are tried in order, and the first that matches is taken
+note: `0.1` and `0.10000000001` are the same value of type `float32`: 0.10000000149011612
+
+cb: found 1 error; run `cb explain E0416` to read more about it

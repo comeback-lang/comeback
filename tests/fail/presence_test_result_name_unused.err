@@ -1,0 +1,12 @@
+error[E0209]: variable `n` is declared and never used
+  at fail/presence_test_result_name_unused.cb:13:5
+   |
+13 |     if n := parse("abc") {
+   |        ^ nothing reads `n`
+   |
+help: to test without naming the value, write `_`
+   |
+13 |     if _ := parse("abc") {
+   |        +
+
+cb: found 1 error; run `cb explain E0209` to read more about it

@@ -18,8 +18,66 @@ type extent struct {
 	align int64
 }
 
+// MaxSize is the most bytes a value of one type may take: 1 TiB. A type that needs
+// more is rejected where it is written, so every size that reaches the emitter and
+// LLVM is far from the 64 bits where their arithmetic would wrap.
+const MaxSize = 1 << 40
+
+// unbounded is what a size is held at once it has passed every bound. The arithmetic
+// below never goes past it, so it cannot wrap.
+const unbounded = 1 << 62
+
+func clamp(n int64) int64 {
+	if n < 0 || n > unbounded {
+		return unbounded
+	}
+	return n
+}
+
+// times multiplies two sizes without wrapping.
+func times(a int64, b int64) int64 {
+	if a <= 0 || b <= 0 {
+		return 0
+	}
+	if a > unbounded/b {
+		return unbounded
+	}
+	return a * b
+}
+
 func roundUp(n int64, to int64) int64 {
-	return (n + to - 1) / to * to
+	return clamp((n + to - 1) / to * to)
+}
+
+// TooLarge reports whether a value of x takes more than MaxSize bytes. own says
+// whether that is the doing of x itself: it is false when a part of x, an element, a
+// field or an alternative, is too large already.
+func (t Table) TooLarge(x Type, l Layout) (large bool, own bool) {
+	if t.extent(x, l).size <= MaxSize {
+		return false, false
+	}
+	n := t.types[t.Underlying(x)]
+	parts := []Type{}
+	switch n.kind {
+	case KindArray, KindOptional:
+		parts = append(parts, n.elem)
+	case KindResult:
+		parts = append(parts, n.elem, n.key)
+	case KindStruct:
+		for i := 0; i < int(n.count); i++ {
+			parts = append(parts, t.fields[int(n.first)+i].Type)
+		}
+	case KindTuple, KindInterface:
+		for i := 0; i < int(n.count); i++ {
+			parts = append(parts, t.elems[int(n.first)+i])
+		}
+	}
+	for _, p := range parts {
+		if t.extent(p, l).size > MaxSize {
+			return true, false
+		}
+	}
+	return true, true
 }
 
 // row returns the extent of parts laid out one after the other, each at the next
@@ -27,7 +85,7 @@ func roundUp(n int64, to int64) int64 {
 func row(parts []extent) extent {
 	whole := extent{size: 0, align: 1}
 	for _, p := range parts {
-		whole.size = roundUp(whole.size, p.align) + p.size
+		whole.size = clamp(roundUp(whole.size, p.align) + p.size)
 		whole.align = max(whole.align, p.align)
 	}
 	whole.size = roundUp(whole.size, whole.align)
@@ -90,7 +148,7 @@ func (t Table) extent(x Type, l Layout) extent {
 		return pointer
 	case KindArray:
 		e := t.extent(n.elem, l)
-		return extent{size: n.length * roundUp(e.size, e.align), align: e.align}
+		return extent{size: times(n.length, roundUp(e.size, e.align)), align: e.align}
 	case KindStruct:
 		parts := []extent{}
 		for i := 0; i < int(n.count); i++ {

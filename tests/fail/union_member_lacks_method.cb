@@ -1,0 +1,21 @@
+package main
+
+type Stringer interface {
+	String() string
+}
+
+type Number struct{ n int }
+
+func (n Number) String() string { return "number" }
+
+type Word struct{ w string }
+
+type Token interface {
+	Number | Word
+}
+
+func main() {
+	var t Token = Word{"hi"}
+	var s Stringer = t
+	println(s.String())
+}

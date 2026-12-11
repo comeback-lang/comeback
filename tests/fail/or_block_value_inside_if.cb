@@ -1,0 +1,20 @@
+package main
+
+type Bad struct{ why string }
+
+func half(n int) int ! Bad {
+	if n%2 != 0 {
+		return Bad{"odd"}
+	}
+	return n / 2
+}
+
+func main() {
+	strict := false
+	h := half(7) or {
+		if !strict {
+			0
+		}
+	}
+	println(h)
+}

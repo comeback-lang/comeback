@@ -1,0 +1,63 @@
+package main
+
+// A `switch` compares its value with each case as `==` would: the value is wrapped
+// for the one case that needs it and keeps its type for the others.
+
+type Token interface {
+	int | string
+}
+
+func kind(n int, o int?, a any, t Token) string {
+	switch n {
+	case o:
+		return "the optional"
+	case a:
+		return "the any"
+	case t:
+		return "the token"
+	case 7:
+		return "seven"
+	}
+	return "none of them"
+}
+
+func stored(a any, o any?) string {
+	switch a {
+	case o:
+		return "same"
+	}
+	return "different"
+}
+
+func listed(names []string?) string {
+	// An optional of a type without `==` can still be asked whether it is there.
+	switch names {
+	case none:
+		return "no list"
+	default:
+		return "a list"
+	}
+}
+
+func main() {
+	println(kind(1, 1, 2, 3), 1 == int?(1))
+	println(kind(1, none, 1, 3))
+	println(kind(1, 2, "one", 1))
+	println(kind(7, none, "x", "y"))
+	println(kind(8, none, "x", "y"))
+
+	var three any = 3
+	println(stored(three, 3), three == any?(3))
+	println(stored(three, none), three == any?(none))
+	println(stored(three, "3"))
+
+	println(listed(none), listed([]string{"a"}))
+
+	var nested int?? = int?(5)
+	switch nested {
+	case none:
+		println("nothing")
+	case 5:
+		println("five, two levels down")
+	}
+}

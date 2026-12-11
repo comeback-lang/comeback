@@ -1,0 +1,18 @@
+package main
+
+type Bad struct{ text string }
+
+func parse(s string) int ! Bad {
+	if s == "" {
+		return Bad{"nothing to parse"}
+	}
+	return len(s)
+}
+
+func main() {
+	if n := parse("abc") {
+		println("it parses")
+	} else {
+		println("it does not:", err.text)
+	}
+}

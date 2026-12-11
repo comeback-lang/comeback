@@ -848,6 +848,10 @@ func (c *checker) unify(x *operand, y *operand, comparison bool, both bool) bool
 		case w.state == wayFound && (len(w.steps) > 0 || T.IsUntyped(from.typ)):
 			c.follow(from, w, to.typ)
 			return true
+		case w.state == wayAmbiguous && c.caseNode != 0 && from.node == c.caseTag:
+			c.ambiguousCase(*from, w)
+			from.mode = modeInvalid
+			return true
 		case w.state == wayAmbiguous:
 			c.ambiguous(*from, w, "the other side of the comparison")
 			from.mode = modeInvalid
@@ -897,6 +901,10 @@ func (c *checker) unify(x *operand, y *operand, comparison bool, both bool) bool
 // interface value.
 func (c *checker) viaInterface(x operand, target types.Type) bool {
 	w := c.way(x, target)
+	if w.twice {
+		// An optional that the interface of an optional interface could hold.
+		return true
+	}
 	for _, step := range w.steps {
 		if step.Kind == ConvInterface {
 			return true
@@ -945,6 +953,25 @@ func (c *checker) conversionFix(x operand, y operand) []diag.Fix {
 	}}
 }
 
+// noEquality says why the values of a type have no `==`, and what to do in its
+// place: the notes and the help of a message. `==`, `!=` and a `switch` say the same.
+func (c *checker) noEquality(typ types.Type) ([]string, []string) {
+	T := &c.info.Types
+	switch {
+	case T.Under(typ) == types.KindResult:
+		return []string{"a result is a value or an error; it is handled, not compared"},
+			[]string{"take the value out first, with `or` or with `if v := ...`, and compare that"}
+	case T.Under(typ) == types.KindOptional:
+		return []string{"an optional can be compared when the type it holds can, and `" + c.typeName(T.Elem(typ)) + "` cannot: slices and maps have no `==`"},
+			[]string{"to ask whether a value is there, compare with `none`"}
+	case T.IsUnion(typ):
+		return []string{"a union can be compared when every member can, and slices and maps have no `==`"},
+			[]string{"switch on the type it holds, and compare the members"}
+	}
+	return []string{"slices and maps have no `==`, and neither has a struct or an array that holds one"},
+		[]string{"compare the lengths and then the elements, one by one"}
+}
+
 // binaryOp checks `x op y` for every operator but the shifts. node is the expression
 // or, for `x op= y`, the assignment.
 func (c *checker) binaryOp(node int32, op syntax.Kind, x operand, y operand) operand {
@@ -964,7 +991,7 @@ func (c *checker) binaryOp(node int32, op syntax.Kind, x operand, y operand) ope
 			if side.node == after.node {
 				other = before
 			}
-			if side.mode == modeNone || other.mode == modeNone || T.IsUntyped(side.typ) || T.IsUntyped(other.typ) || !T.IsDynamic(other.typ) || T.Comparable(side.typ) || c.way(side, other.typ).state != wayFound {
+			if side.mode == modeNone || other.mode == modeNone || T.IsUntyped(side.typ) || T.IsUntyped(other.typ) || T.Comparable(side.typ) || !c.viaInterface(side, other.typ) || c.way(side, other.typ).state != wayFound {
 				continue
 			}
 			c.report(diag.Diagnostic{
@@ -982,28 +1009,8 @@ func (c *checker) binaryOp(node int32, op syntax.Kind, x operand, y operand) ope
 	}
 	if !c.unify(&x, &y, comparison, true) {
 		// An optional or a result on one side, whose value would go with the other side.
-		// A result is never compared, so when one side is a result it is the one to
-		// handle, whatever the other side is.
-		sides := []operand{before, after}
-		if T.Under(after.typ) == types.KindResult && T.Under(before.typ) != types.KindResult {
-			sides = []operand{after, before}
-		}
-		for _, side := range sides {
-			other := after
-			if side.node == after.node {
-				other = before
-			}
-			if !c.wraps(side.typ) || c.inside(side.typ) == types.Invalid {
-				continue
-			}
-			held := typed(c.inside(side.typ))
-			if c.wraps(other.typ) && c.inside(other.typ) != types.Invalid {
-				other = typed(c.inside(other.typ))
-			}
-			if c.unifies(held, other, comparison) {
-				c.mayBeAbsent(side, "`"+text+"` needs a value on each side, and `"+c.text(side.node)+"` "+c.lost(side.typ), true)
-				return invalid()
-			}
+		if c.unwrapFirst(before, after, "`"+text+"` needs a value on each side", comparison) {
+			return invalid()
 		}
 		c.report(diag.Diagnostic{
 			Code:    diag.MismatchedTypes,
@@ -1039,20 +1046,8 @@ func (c *checker) binaryOp(node int32, op syntax.Kind, x operand, y operand) ope
 				Code:    diag.NotComparable,
 				Message: "values of type `" + c.typeName(typ) + "` cannot be compared with `" + text + "`",
 				Primary: diag.Label{Span: at, Text: "`" + text + "` is not defined on `" + c.typeName(typ) + "`"},
-				Notes:   []string{"slices and maps have no `==`, and neither has a struct or an array that holds one"},
-				Help:    []string{"compare the lengths and then the elements, one by one"},
 			}
-			switch {
-			case T.Under(typ) == types.KindResult:
-				d.Notes = []string{"a result is a value or an error; it is handled, not compared"}
-				d.Help = []string{"take the value out first, with `or` or with `if v := ...`, and compare that"}
-			case T.Under(typ) == types.KindOptional:
-				d.Notes = []string{"an optional can be compared when the type it holds can, and `" + c.typeName(T.Elem(typ)) + "` cannot: slices and maps have no `==`"}
-				d.Help = []string{"to ask whether a value is there, compare with `none`"}
-			case T.IsUnion(typ):
-				d.Notes = []string{"a union can be compared when every member can, and slices and maps have no `==`"}
-				d.Help = []string{"switch on the type it holds, and compare the members"}
-			}
+			d.Notes, d.Help = c.noEquality(typ)
 			c.report(d)
 			return invalid()
 		}

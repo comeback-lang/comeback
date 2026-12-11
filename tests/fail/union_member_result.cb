@@ -1,0 +1,15 @@
+package main
+
+type Parsed interface {
+	int | (int ! string)
+}
+
+func main() {
+	var p Parsed = 1
+	switch v := p.(type) {
+	case int:
+		println(v)
+	default:
+		println("something else")
+	}
+}

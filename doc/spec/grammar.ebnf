@@ -240,13 +240,14 @@ RangeClause = [ ExpressionList "=" | IdentifierList ":=" ] "range" Expression .
 // mul_op, add_op, rel_op, "&&", "||". Operators of one level associate to the left.
 // A type may stand as an argument, as in make([]int, 3).
 //
-// "or" handles the unary expression on its left when that is absent or an error, and
-// binds tighter than every binary operator. Its handler always shows where it ends.
+// "or" handles the primary expression on its left when that is absent or an error, and
+// binds tighter than every operator, the prefix operators included: in -n(k) or { 0 }
+// the "-" negates what the "or" yields. Its handler always shows where it ends.
 
-Expression = OrExpr | Expression binary_op Expression .
-OrExpr     = UnaryExpr { "or" OrHandler } .
+Expression = UnaryExpr | Expression binary_op Expression .
+UnaryExpr  = OrExpr | unary_op UnaryExpr .
+OrExpr     = PrimaryExpr { "or" OrHandler } .
 OrHandler  = "return" | [ identifier ] Block .
-UnaryExpr  = PrimaryExpr | unary_op UnaryExpr .
 
 binary_op = "||" | "&&" | rel_op | add_op | mul_op .
 rel_op    = "==" | "!=" | "<" | "<=" | ">" | ">=" .

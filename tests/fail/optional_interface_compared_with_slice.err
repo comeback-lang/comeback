@@ -1,0 +1,11 @@
+error[E0425]: `list` is of type `[]int`, whose values cannot be compared with `==`
+  at fail/optional_interface_compared_with_slice.cb:6:12
+  |
+6 |     println(o == list)
+  |               ^^ `==` is not defined on `[]int`
+  |                  ~~~~ this would be stored in an `any?` and then compared
+  |
+note: two interface values are equal when they hold values of the same type that are equal; for a type without `==` there is no answer, and the comparison stops the program with a panic
+note: slices and maps have no `==`, and neither has a struct or an array that holds one
+
+cb: found 1 error; run `cb explain E0425` to read more about it

@@ -1,0 +1,14 @@
+error[E0510]: `count` is an `int?`, and it could be stored in an `any?` in two ways
+  at fail/optional_into_optional_interface.cb:5:15
+  |
+5 |     var o any? = count
+  |                  ^^^^^ an optional, on its way into an optional `any`
+  |
+note: the `any` could hold the optional itself, and would then be there also when `count` is absent; or the optional could be unwrapped, and nothing stored when it is absent. The two differ, and the compiler does not guess
+help: to store nothing when `count` is absent, test it first: `if v := count { ... } else { ... }`, and store `v` in one block and `none` in the other
+help: to store the optional itself, say so with a conversion
+  |
+5 |     var o any? = any(count)
+  |                  ++++     +
+
+cb: found 1 error; run `cb explain E0510` to read more about it

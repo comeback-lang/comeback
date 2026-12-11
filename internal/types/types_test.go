@@ -435,6 +435,52 @@ func TestLayout(t *testing.T) {
 }
 
 // named returns a new named type with the underlying type given.
+// TestSizesDoNotWrap: the size of a type is counted in 64 bits, and a type can be
+// written whose size does not fit them. Such a size must come out as too large, never
+// as a small number: a frame would be made for the small number and written past.
+func TestSizesDoNotWrap(t *testing.T) {
+	T := New()
+	l := Layout{Pointer: 8}
+	row := T.Array(Int, 1<<30)                               // 8 GiB
+	fits := T.Array(Int, 1<<37)                              // 1 TiB, the most there is
+	grid := T.Array(row, 1<<30)                              // 2^63 bytes: negative, if it wrapped
+	zero := T.Array(T.Array(T.Array(Int, 16), 1<<30), 1<<30) // 2^67 bytes: 0, if it wrapped
+	sum := T.Array(T.Array(Int, 1<<29), 1<<30)               // 2^62 bytes: four of them wrap
+	four := T.Struct([]Field{{Name: "a", Type: sum}, {Name: "b", Type: sum}, {Name: "c", Type: sum}, {Name: "d", Type: sum}})
+	three := T.Struct([]Field{{Name: "a", Type: fits}, {Name: "b", Type: fits}, {Name: "c", Type: fits}})
+	cases := []struct {
+		name  string
+		t     Type
+		large bool
+		own   bool
+	}{
+		{"8 GiB", row, false, false},
+		{"1 TiB", fits, false, false},
+		{"one byte more than 1 TiB", T.Optional(fits), true, true},
+		{"2^63 bytes", grid, true, true},
+		{"2^67 bytes", zero, true, true},
+		{"2^62 bytes", sum, true, true},
+		{"four times 2^62 bytes", four, true, false},
+		{"three times 1 TiB", three, true, true},
+		{"a result of 2^63 bytes", T.Result(grid, String), true, false},
+		{"a union with 2^67 bytes", T.Interface([]IMethod{}, []Type{Int, zero}), true, false},
+		{"a tuple of 2^62 bytes twice", T.Tuple([]Type{sum, sum}), true, false},
+		{"an array of structs of 3 TiB", T.Array(three, 1<<40), true, false},
+	}
+	for _, c := range cases {
+		size := T.Size(c.t, l)
+		if size < 0 || (c.large && size <= MaxSize) || (!c.large && size > MaxSize) {
+			t.Errorf("%s: size %d", c.name, size)
+		}
+		if large, own := T.TooLarge(c.t, l); large != c.large || own != c.own {
+			t.Errorf("%s: TooLarge = %v, %v, want %v, %v", c.name, large, own, c.large, c.own)
+		}
+	}
+	if size, _ := T.Payload(T.Result(grid, String), l); size <= MaxSize {
+		t.Errorf("the room for a result of 2^63 bytes: %d", size)
+	}
+}
+
 func named(T *Table, name string, underlying Type) Type {
 	n := T.NewNamed(name, 0)
 	T.SetUnderlying(n, underlying)
@@ -542,7 +588,9 @@ func TestImplements(t *testing.T) {
 		{"an interface that asks for less", stringer, both, MethodMissing},
 		{"an interface with another signature", T.Interface([]IMethod{{Name: "String", Sig: number}}, []Type{}), stringer, MethodDiffers},
 		{"a union that lists the method", union, stringer, NoFlaw},
-		{"a union that does not list it", T.Interface([]IMethod{}, []Type{good, outer}), stringer, MethodMissing},
+		{"a union whose members all have it", T.Interface([]IMethod{}, []Type{good, outer}), stringer, NoFlaw},
+		{"a union with a member that lacks it", T.Interface([]IMethod{}, []Type{good, field}), stringer, MethodIsField},
+		{"a union with a member that has another signature", T.Interface([]IMethod{}, []Type{good, wrong}), stringer, MethodDiffers},
 	}
 	for _, c := range cases {
 		if got := T.Implements(c.x, c.iface); got.Kind != c.want {

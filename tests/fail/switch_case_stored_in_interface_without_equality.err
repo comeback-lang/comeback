@@ -1,0 +1,13 @@
+error[E0425]: `odd` is of type `[]int`, whose values cannot be compared with `==`
+  at fail/switch_case_stored_in_interface_without_equality.cb:9:7
+  |
+6 |     switch v {
+  |            ~ a `switch` compares this with each `case` using `==`
+ ...
+9 |     case odd:
+  |          ^^^ this would be stored in an `any` and then compared
+  |
+note: two interface values are equal when they hold values of the same type that are equal; for a type without `==` there is no answer, and the comparison stops the program with a panic
+note: slices and maps have no `==`, and neither has a struct or an array that holds one
+
+cb: found 1 error; run `cb explain E0425` to read more about it

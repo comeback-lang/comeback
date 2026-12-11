@@ -1,0 +1,7 @@
+package main
+
+func main() {
+	var count int? = none
+	var o any? = count
+	println(o == none)
+}

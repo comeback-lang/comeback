@@ -21,7 +21,7 @@ test:
 # every fix the compiler offers in a must-fail case is applied and the result compiled,
 # and what the README shows is run.
 golden: build
-    CB_GOLDEN=1 CB_BIN="{{justfile_directory()}}/{{bin}}" go test ./tests -run '^(TestGolden|TestFixes|TestReadme|TestTwoNamesForAMap)$' -count=1 -v
+    CB_GOLDEN=1 CB_BIN="{{justfile_directory()}}/{{bin}}" go test ./tests -run '^(TestGolden|TestFixes|TestReadme|TestTwoNamesForAMap|TestLargeFrameIsReported)$' -count=1 -v
 
 # Rewrite the golden expectation files from what cb produces now. Review the diff afterwards.
 golden-update: build

@@ -1,0 +1,10 @@
+package main
+
+type Row [1 << 30][128]int
+
+func main() {
+	m := map[string]Row{}
+	if r := m["a"] {
+		println(r[0][0])
+	}
+}

@@ -84,6 +84,9 @@ type way struct {
 	first  types.Type
 	second types.Type
 	in     types.Type
+	// twice is set when the value is an optional and the type is an optional
+	// interface: the optional could be what the interface holds, or be unwrapped.
+	twice bool
 }
 
 // way finds how the value of an operand fits a target type. A value that is assignable
@@ -104,6 +107,12 @@ func (c *checker) way(x operand, target types.Type) way {
 			return way{state: wayFound, steps: []Conv{{Kind: ConvNone, To: target}}}
 		}
 		w := c.way(x, T.Elem(target))
+		if w.state == wayFound && !untyped && T.Under(x.typ) == types.KindOptional && len(w.steps) > 0 && w.steps[0].Kind == ConvInterface {
+			// An optional on its way into an optional interface: the interface can hold
+			// the optional itself, and would then be present also when the optional is
+			// absent. The two readings differ, and the compiler does not pick.
+			return way{state: wayAmbiguous, in: target, first: T.Elem(target), twice: true}
+		}
 		if w.state == wayFound {
 			w.steps = append(w.steps, Conv{Kind: ConvSome, To: target})
 		}
@@ -129,13 +138,14 @@ func (c *checker) way(x operand, target types.Type) way {
 			return we
 		case wv.state == wayFound && we.state == wayFound:
 			// A constant that only one of the two sides can hold goes to that side:
-			// `1.5` is no `int`, so in an `int ! float64` it is the error.
+			// `1.5` is no `int`, so in an `int ! float64` it is the error. One that
+			// neither can hold is taken as the value, where it is reported as such.
 			if untyped && x.mode == modeConst && wv.leaf != types.Invalid && we.leaf != types.Invalid {
 				asValue, asError := c.representable(x, wv.leaf), c.representable(x, we.leaf)
-				if asValue && !asError {
+				if !asError {
 					return wv
 				}
-				if asError && !asValue {
+				if !asValue {
 					return we
 				}
 			}
@@ -168,6 +178,10 @@ func (c *checker) way(x operand, target types.Type) way {
 		found := way{}
 		for i := 0; i < T.NumMembers(target); i++ {
 			member := T.Member(target, i)
+			if T.CarriesError(member) {
+				// A result cannot be a member, and was reported where it is listed.
+				continue
+			}
 			w := c.way(x, member)
 			if w.state == wayAmbiguous {
 				return w
@@ -177,15 +191,15 @@ func (c *checker) way(x operand, target types.Type) way {
 			}
 			if found.state == wayFound {
 				// A constant that only one of the two members can hold is that member:
-				// `1.5` is no `int`.
+				// `1.5` is no `int`. A member that cannot hold it is no candidate.
 				before, now := true, true
 				if untyped && x.mode == modeConst {
 					before, now = c.representable(x, found.leaf), c.representable(x, w.leaf)
 				}
-				if before && !now {
+				if !now {
 					continue
 				}
-				if before == now {
+				if before {
 					return way{state: wayAmbiguous, first: found.first, second: member, in: target}
 				}
 			}
@@ -285,6 +299,21 @@ func (c *checker) ambiguous(x operand, w way, context string) {
 			{Span: c.span(x.node), Replacement: second + "(" + text + ")", Text: "for the error, convert to its type"},
 		},
 	}
+	if w.twice {
+		held := c.typeName(w.first)
+		d = diag.Diagnostic{
+			Code:    diag.AmbiguousWrap,
+			Message: "`" + c.text(x.node) + "` is " + c.a(x.typ) + ", and it could be stored in " + c.a(w.in) + " in two ways",
+			Primary: diag.Label{Span: c.span(x.node), Text: "an optional, on its way into an optional `" + held + "`"},
+			Notes: []string{
+				"the `" + held + "` could hold the optional itself, and would then be there also when `" + c.text(x.node) + "` is absent; or the optional could be unwrapped, and nothing stored when it is absent. The two differ, and the compiler does not guess",
+			},
+			Help:  []string{"to store nothing when `" + c.text(x.node) + "` is absent, test it first: `if v := " + c.text(x.node) + " { ... } else { ... }`, and store `v` in one block and `none` in the other"},
+			Fixes: []diag.Fix{{Span: c.span(x.node), Replacement: held + "(" + text + ")", Text: "to store the optional itself, say so with a conversion"}},
+		}
+		c.report(d)
+		return
+	}
 	if T.IsUnion(w.in) {
 		d.Message = "`" + c.text(x.node) + "` could be more than one member of `" + c.typeName(w.in) + "`"
 		d.Fixes = []diag.Fix{
@@ -293,6 +322,59 @@ func (c *checker) ambiguous(x operand, w way, context string) {
 		}
 	}
 	c.report(d)
+}
+
+// ambiguousCase reports a `case` whose comparison would wrap the value of the `switch`
+// in a way that is not clear. The value is wrapped for that one case only, so the
+// message stands on the case, and no conversion of the value is offered: it would
+// change how every other case compares.
+func (c *checker) ambiguousCase(tag operand, w way) {
+	value := c.text(tag.node)
+	d := diag.Diagnostic{
+		Code:    diag.AmbiguousWrap,
+		Message: "this `case` cannot be compared with `" + value + "`, which could be stored in " + c.a(w.in) + " in two ways",
+		Primary: diag.Label{Span: c.span(c.caseNode), Text: "this is " + c.a(w.in)},
+		Related: []diag.Label{{Span: c.span(tag.node), Text: "this is " + c.a(tag.typ) + ", and it is compared with each `case` using `==`"}},
+		Notes:   []string{"for the comparison one side takes the type of the other; here `" + value + "` fits `" + c.typeName(w.first) + "` and `" + c.typeName(w.second) + "`, and the compiler does not guess"},
+		Help:    []string{"compare the two with `==` before the `switch`, where a conversion says which is meant"},
+	}
+	if w.twice {
+		held := c.typeName(w.first)
+		d.Notes = []string{"the `" + held + "` could hold the optional itself, and would then be there also when `" + value + "` is absent; or the optional could be unwrapped. The two differ, and the compiler does not guess"}
+		d.Help = []string{"compare the two with `==` before the `switch`, where a conversion says which is meant, as in `" + held + "(" + c.tree.Text(tag.node) + ") == " + c.tree.Text(c.caseNode) + "`"}
+	}
+	c.report(d)
+}
+
+// unwrapFirst reports two operands of a comparison that do not go together when one
+// of them is an optional or a result whose value would go with the other side: the
+// mistake is that it was not unwrapped. A result is never compared, so when one side
+// is a result it is the one to handle, whatever the other side is. lead starts the
+// message, as in "`==` needs a value on each side".
+func (c *checker) unwrapFirst(left operand, right operand, lead string, comparison bool) bool {
+	T := &c.info.Types
+	sides := []operand{left, right}
+	if T.Under(right.typ) == types.KindResult && T.Under(left.typ) != types.KindResult {
+		sides = []operand{right, left}
+	}
+	for _, side := range sides {
+		other := right
+		if side.node == right.node {
+			other = left
+		}
+		if !c.wraps(side.typ) || c.inside(side.typ) == types.Invalid {
+			continue
+		}
+		held := typed(c.inside(side.typ))
+		if c.wraps(other.typ) && c.inside(other.typ) != types.Invalid {
+			other = typed(c.inside(other.typ))
+		}
+		if c.unifies(held, other, comparison) {
+			c.mayBeAbsent(side, lead+", and `"+c.text(side.node)+"` "+c.lost(side.typ), true)
+			return true
+		}
+	}
+	return false
 }
 
 // noType reports `none` where nothing says which optional type is meant.
@@ -388,22 +470,23 @@ func (c *checker) mayBeAbsent(x operand, headline string, enclosed bool) {
 	c.report(d)
 }
 
-// prefixBeforeOr reports a prefix operator on an optional or a result that an `or`
-// follows, as in `-find(k) or { 0 }`. The `or` handles the whole unary expression, so
-// the operator meets the value before anything said what happens without it. What was
-// meant is the other reading, and the fix writes it.
+// prefixBeforeOr reports a prefix operator on an optional or a result, put in
+// parentheses before an `or`, as in `(-find(k)) or { 0 }`. `or` binds tighter than a
+// prefix operator, so `-find(k) or { 0 }` negates what the `or` yields; the parentheses
+// turn that around, and the operator meets the value before anything said what happens
+// without it. The fix removes them.
 func (c *checker) prefixBeforeOr(node int32, x operand, op string, needs string) {
 	n := c.tree.Node(node)
-	inner := source.Span{Start: c.span(n.A).Start, End: c.tree.Node(c.orWhole).Span.End}
+	whole := c.tree.Node(c.orWhole).A
 	d := diag.Diagnostic{
 		Code:    diag.MayBeAbsent,
 		Message: "`" + op + "` needs " + needs + ", and `" + c.text(n.A) + "` " + c.lost(x.typ),
 		Primary: diag.Label{Span: c.span(x.node), Text: "this is " + c.a(x.typ) + ": " + c.holds(x.typ)},
 	}
 	c.origin(&d, x.node, x.typ)
-	d.Related = append(d.Related, diag.Label{Span: c.handlerSpan(c.orWhole), Text: "this `or` handles `" + c.text(node) + "` as a whole, the `" + op + "` included"})
-	d.Notes = append(d.Notes, "`or` handles the unary expression on its left, and a prefix operator is part of that expression: `"+op+"` is applied first, to a value that may not be there")
-	d.Fixes = []diag.Fix{{Span: inner, Replacement: "(" + c.tree.File.Slice(inner) + ")", Text: "put the `or` in parentheses with what it handles"}}
+	d.Related = append(d.Related, diag.Label{Span: c.handlerSpan(c.orWhole), Text: "this `or` handles what stands in the parentheses, the `" + op + "` included"})
+	d.Notes = append(d.Notes, "`or` binds tighter than a prefix operator: without the parentheses, `"+op+"` is applied to what the `or` yields, which is always a value")
+	d.Fixes = []diag.Fix{{Span: c.span(whole), Replacement: c.tree.Text(node), Text: "remove the parentheses"}}
 	c.report(d)
 }
 
@@ -471,7 +554,7 @@ func (c *checker) orExpr(node int32) operand {
 	n := c.tree.Node(node)
 	statement := c.orStmt == node
 	c.orStmt = 0
-	c.orWhole, c.orOperand = node, n.A
+	c.orWhole, c.orOperand = node, c.strip(n.A)
 	x := c.expr(n.A)
 	c.single(&x)
 	c.defaultType(&x)
@@ -688,11 +771,11 @@ func (c *checker) orBlock(node int32, x operand, value types.Type, failing bool,
 				c.discard(&y)
 			}
 		case y.mode == modeNoValue:
-			c.orEnd(node, x, value, last, "`"+c.text(e)+"` returns nothing")
+			c.orEnd(node, x, value, last, "`"+c.text(e)+"` returns nothing", []source.Span{})
 			ok = false
 		case several:
 			c.discard(&y)
-			c.orEnd(node, x, value, last, "one value cannot stand for "+strconv.Itoa(T.Count(value)))
+			c.orEnd(node, x, value, last, "one value cannot stand for "+strconv.Itoa(T.Count(value)), []source.Span{})
 			ok = false
 		default:
 			c.assign(&y, value, "the value of this `or` expression", 0)
@@ -703,6 +786,7 @@ func (c *checker) orBlock(node int32, x operand, value types.Type, failing bool,
 			ends = OrFallback
 		}
 	} else {
+		reported := len(c.diags)
 		c.stmtList(block.A)
 		leaves := false
 		if last != 0 {
@@ -713,7 +797,7 @@ func (c *checker) orBlock(node int32, x operand, value types.Type, failing bool,
 		case leaves:
 			ends = OrLeaves
 		case wanted && x.mode != modeInvalid:
-			c.orEnd(node, x, value, 0, "the block ends here without a value")
+			c.orEnd(node, x, value, 0, "the block ends here without a value", c.strays(reported, last))
 			ok = false
 		}
 	}
@@ -723,9 +807,33 @@ func (c *checker) orBlock(node int32, x operand, value types.Type, failing bool,
 	return ok
 }
 
+// strays takes back the reports of values that are computed and never used inside the
+// last statement of an `or` block that has to end in a value, and returns where those
+// values stand. In `x := f() or { if c { 1 } }` the `1` was meant as the value of the
+// block: that the block has none is the one mistake, and its message points at the `1`.
+// first is the number of reports before the block was checked.
+func (c *checker) strays(first int, last int32) []source.Span {
+	found := []source.Span{}
+	if last == 0 {
+		return found
+	}
+	within := c.span(last)
+	kept := []diag.Diagnostic{}
+	for i, d := range c.diags {
+		if i >= first && d.Code == diag.UnusedValue && d.Primary.Span.Start >= within.Start && d.Primary.Span.End <= within.End {
+			found = append(found, d.Primary.Span)
+			continue
+		}
+		kept = append(kept, d)
+	}
+	c.diags = kept
+	return found
+}
+
 // orEnd reports an `or` block that neither leaves nor ends in the value that is wanted.
-// at is the statement that was taken for the value, or 0 for the end of the block.
-func (c *checker) orEnd(node int32, x operand, value types.Type, at int32, label string) {
+// at is the statement that was taken for the value, or 0 for the end of the block. stray
+// holds the values inside the last statement that the block does not end in.
+func (c *checker) orEnd(node int32, x operand, value types.Type, at int32, label string, stray []source.Span) {
 	T := &c.info.Types
 	n := c.tree.Node(node)
 	end := c.span(n.C).End
@@ -738,6 +846,12 @@ func (c *checker) orEnd(node int32, x operand, value types.Type, at int32, label
 	}
 	if at != 0 {
 		d.Primary.Span = c.span(at)
+	}
+	for _, span := range stray {
+		d.Related = append(d.Related, diag.Label{Span: span, Text: "this is not the value of the block: it stands inside another statement, which has no value"})
+	}
+	if len(stray) > 0 {
+		d.Help = []string{"end the block with a value of type `" + c.typeName(value) + "` after that statement, or leave with `return`, `break`, `continue` or `panic`"}
 	}
 	if T.Kind(value) == types.KindTuple {
 		d.Message = "this `or` block must leave: `" + c.text(n.A) + "` yields " + strconv.Itoa(T.Count(value)) + " values"
@@ -842,23 +956,8 @@ func (c *checker) ifPresent(node int32) {
 			t = parts[i]
 		}
 		if c.tree.Name(l) == "_" {
-			// Whether `_` may stand here is a question for the language designer; until
-			// it is ruled on, the test names its value.
-			d := diag.Diagnostic{
-				Code:    diag.NoNewVariables,
-				Message: "a test for presence names the value it finds, and `_` is not a name",
-				Primary: diag.Label{Span: c.span(l), Text: "`:=` declares a variable for the first block"},
-			}
-			switch {
-			case x.mode == modeInvalid:
-			case T.Under(x.typ) == types.KindOptional && nl == 1:
-				d.Fixes = []diag.Fix{{Span: c.span(n.B), Replacement: c.tree.Text(c.tree.ListAt(decl.B, 0)) + " != none", Text: "to ask only whether a value is there, compare with `none`"}}
-			case nl == 1:
-				d.Help = []string{"to act on the error alone, write `" + c.text(c.tree.ListAt(decl.B, 0)) + " or { ... }`"}
-			default:
-				d.Help = []string{"give the value a name, and leave it unread where it is not needed"}
-			}
-			c.report(d)
+			// `if _ := x` tests without naming the value (ruling of 2026-12-11).
+			c.info.TypeOf[l] = t
 			continue
 		}
 		obj := c.add(Object{Kind: ObjVar, Name: c.tree.Name(l), Type: t, Ident: l, Func: c.fn, state: resolved})
@@ -879,16 +978,29 @@ func (c *checker) ifPresent(node int32) {
 			Primary: diag.Label{Span: c.span(o.Ident), Text: "nothing reads `" + o.Name + "`"},
 		}
 		value := c.tree.ListAt(decl.B, 0)
-		if T.Under(x.typ) == types.KindOptional {
+		if T.Under(x.typ) == types.KindOptional && nl == 1 {
 			d.Fixes = []diag.Fix{{Span: c.span(n.B), Replacement: c.tree.Text(value) + " != none", Text: "to ask only whether a value is there, compare with `none`"}}
 		} else {
-			d.Help = []string{"to act on the error alone, write `" + c.text(value) + " or { ... }`"}
+			d.Fixes = []diag.Fix{{Span: c.span(o.Ident), Replacement: "_", Text: "to test without naming the value, write `_`"}}
 		}
 		c.report(d)
 		c.info.Objects[obj].Used = true
 	}
 	c.closeScope()
 	if n.D == 0 {
+		if x.mode != modeInvalid && T.Under(x.typ) == types.KindResult {
+			// Without the second block the error would be dropped without a word.
+			value := c.tree.ListAt(decl.B, 0)
+			end := c.span(n.C).End
+			c.report(diag.Diagnostic{
+				Code:    diag.IgnoredError,
+				Message: "this test has no `else` block, so the error of `" + c.text(value) + "` would be dropped",
+				Primary: diag.Label{Span: c.span(value), Text: "this is " + c.a(x.typ) + ": " + c.holds(x.typ)},
+				Related: []diag.Label{{Span: source.Span{Start: end - 1, End: end}, Text: "an `else` block is expected here"}},
+				Notes:   []string{"a test for presence on a result needs its `else` block, which sees the error as `err`; the only way to discard an error is to write the discard, and an empty `else` block is that"},
+				Fixes:   []diag.Fix{{Span: source.Span{Start: end, End: end}, Replacement: " else {\n" + c.indentOf(node) + "}", Text: "add the `else` block; left empty, it discards the error in plain sight"}},
+			})
+		}
 		return
 	}
 	// The second block of a result sees the error as `err`.

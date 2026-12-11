@@ -1,0 +1,11 @@
+error[E0199]: types whose values take more than 1 TiB are not supported yet
+  at fail/type_too_large_struct.cb:5:12
+  |
+5 | type Sheet struct {
+  |            ^^^^^^^^ not supported by this version of cb
+  |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: a value of type `struct{ a Row; b Row; c Row }` would take more than 1099511627776 bytes; cb keeps every size far from the 64 bits in which sizes are counted, so that none can wrap around
+help: what is that large belongs in a slice, which gets its room when the program runs: `make([]T, n)`
+
+cb: found 1 error; run `cb explain E0199` to read more about it

@@ -1,0 +1,13 @@
+package main
+
+func main() {
+	var v any = 2
+	switch v {
+	case 1, 2:
+		println("small")
+	case 2.0:
+		println("a float")
+	case "two", 2:
+		println("two")
+	}
+}

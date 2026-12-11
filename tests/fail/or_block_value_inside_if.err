@@ -1,0 +1,15 @@
+error[E0508]: this `or` block must leave or end in an `int`
+  at fail/or_block_value_inside_if.cb:18:2
+   |
+14 |     h := half(7) or {
+   |          ~~~~~~~ `half(7)` is an `int`, or an error of type `Bad`, and its value is used
+15 |         if !strict {
+16 |             0
+   |             ~ this is not the value of the block: it stands inside another statement, which has no value
+17 |         }
+18 |     }
+   |     ^ the block ends here without a value
+   |
+help: end the block with a value of type `int` after that statement, or leave with `return`, `break`, `continue` or `panic`
+
+cb: found 1 error; run `cb explain E0508` to read more about it

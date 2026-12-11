@@ -1,0 +1,10 @@
+error[E0206]: `sum` takes 2 arguments, but 60 were given
+  at fail/long_line_cut_at_the_end.cb:8:20
+  |
+3 | func sum(a int, b int) int {
+  |         ~~~~~~~~~~~~~~~~~~ `sum` declares 2 parameters
+ ...
+8 |     println(sum(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 2...
+  |                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unexpected arguments
+
+cb: found 1 error; run `cb explain E0206` to read more about it

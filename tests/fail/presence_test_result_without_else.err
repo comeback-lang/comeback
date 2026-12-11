@@ -1,0 +1,18 @@
+error[E0504]: this test has no `else` block, so the error of `parse("abc")` would be dropped
+  at fail/presence_test_result_without_else.cb:13:10
+   |
+13 |     if n := parse("abc") {
+   |             ^^^^^^^^^^^^ this is an `int ! Bad`: an `int`, or an error of type `Bad`
+14 |         println("parsed", n)
+15 |     }
+   |     ~ an `else` block is expected here
+   |
+note: a test for presence on a result needs its `else` block, which sees the error as `err`; the only way to discard an error is to write the discard, and an empty `else` block is that
+help: add the `else` block; left empty, it discards the error in plain sight
+   |
+15 |     } else {
+   |       ++++++
+16 |     }
+   |     +
+
+cb: found 1 error; run `cb explain E0504` to read more about it

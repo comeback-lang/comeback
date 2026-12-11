@@ -1,0 +1,12 @@
+package main
+
+func main() {
+	var v any = 3
+	odd := []int{1, 3, 5}
+	switch v {
+	case 3:
+		println("three")
+	case odd:
+		println("the odd ones")
+	}
+}

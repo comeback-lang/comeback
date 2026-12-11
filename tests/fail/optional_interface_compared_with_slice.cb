@@ -1,0 +1,7 @@
+package main
+
+func main() {
+	var o any? = 3
+	list := []int{1, 2}
+	println(o == list)
+}

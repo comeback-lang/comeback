@@ -1,0 +1,9 @@
+error[E0201]: undefined name `total`
+  at fail/long_line_cut_at_both_ends.cb:4:164
+  |
+4 | ...aaaaaaaaaaaaaaaaaaaaa", total, "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb...
+  |                            ^^^^^ nothing with this name is declared
+  |
+help: check the spelling, or declare a variable with this name before this line
+
+cb: found 1 error; run `cb explain E0201` to read more about it

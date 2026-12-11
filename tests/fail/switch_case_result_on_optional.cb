@@ -1,0 +1,16 @@
+package main
+
+func parse(s string) int ! string {
+	if s == "" {
+		return "empty"
+	}
+	return len(s)
+}
+
+func main() {
+	var o int? = 3
+	switch o {
+	case parse("abc"):
+		println("three letters")
+	}
+}

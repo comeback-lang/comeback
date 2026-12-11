@@ -49,7 +49,7 @@ var rules = []rule{
 	{
 		section: absence, rule: "`T ! E`: a T or an error of type E; errors are ordinary values",
 		runs:  []use{{"result_basics", ") int ! "}, {"error_values", "int ! error"}, {"config", "int ! NotANumber"}},
-		fails: []string{"result_as_value", "result_as_value_in_failing_function", "result_compared", "prefix_operator_before_or_return", "optional_compared_with_result", "result_into_any", "optional_result_into_any"},
+		fails: []string{"result_as_value", "result_as_value_in_failing_function", "result_compared", "prefix_operator_before_or_return", "optional_compared_with_result", "switch_case_result_on_optional", "result_into_any", "optional_result_into_any"},
 	},
 	{
 		section: absence, rule: "`! E`: success with no value, or an error",
@@ -73,8 +73,8 @@ var rules = []rule{
 	},
 	{
 		section: absence, rule: "`if v := opt { ... } else { ... }`: test for presence without a fallback",
-		runs:  []use{{"map_lookup", "if a := ages[\"ada\"] {"}, {"error_values", "if v := find(names, \"zz\") {"}, {"presence_and_binding", "if on := setting(name) {"}},
-		fails: []string{"presence_test_on_plain_value", "presence_test_on_number", "presence_test_without_value", "presence_test_name_unused", "presence_test_blank_name"},
+		runs:  []use{{"map_lookup", "if a := ages[\"ada\"] {"}, {"error_values", "if v := find(names, \"zz\") {"}, {"presence_and_binding", "if on := setting(name) {"}, {"presence_test_blank", "if _ := parse(\"\") {"}, {"presence_test_blank", "if _, n := split(\"hello\") {"}},
+		fails: []string{"presence_test_on_plain_value", "presence_test_on_number", "presence_test_without_value", "presence_test_name_unused", "presence_test_result_name_unused", "presence_test_result_without_else"},
 	},
 	{
 		section: absence, rule: "`none`: the absent value, wherever a T? is expected",
@@ -109,14 +109,14 @@ var rules = []rule{
 		fails: []string{"result_type_chained", "optional_literal_type", "question_mark_passes_error", "optional_result_list"},
 	},
 	{
-		section: absence, rule: "Where `or` attaches: to the unary expression on its left, tighter than every binary operator; a handler is `return` or a block",
-		runs:  []use{{"presence_and_binding", "base + parse(\"\") or { 1 }"}, {"or_forms", "total += find(k) or { continue }"}},
+		section: absence, rule: "Where `or` attaches: to the primary expression on its left, tighter than every operator, the prefix operators included; a handler is `return` or a block",
+		runs:  []use{{"presence_and_binding", "base + parse(\"\") or { 1 }"}, {"or_forms", "total += find(k) or { continue }"}, {"or_after_prefix_operator", "-count(\"abcd\") or { 0 }"}, {"or_after_prefix_operator", "return !ready(key) or return"}},
 		fails: []string{"or_without_braces", "prefix_operator_before_or", "prefix_operator_before_or_return"},
 	},
 	{
 		section: absence, rule: "How an `or` block ends: it leaves, or ends in the fallback value, or simply ends where no value is wanted; on (A, B) ! E it must leave",
 		runs:  []use{{"or_forms", "or { continue outer }"}, {"or_forms", "println(\"nothing there\")"}, {"panic_in_or_block", "panic("}, {"error_values", "a, b := pair(true) or { return }"}},
-		fails: []string{"or_block_without_value", "or_block_empty", "or_block_for_two_values", "or_block_value_of_wrong_type"},
+		fails: []string{"or_block_without_value", "or_block_empty", "or_block_for_two_values", "or_block_value_of_wrong_type", "or_block_value_inside_if"},
 	},
 	{
 		section: absence, rule: "Testing without a fallback: the name is in scope in the first block only, `err` in the else block of a result, a present false enters the first block",
@@ -196,7 +196,7 @@ var rules = []rule{
 	// ---- Sum types.
 	{
 		section: sums, rule: "An interface that lists types with `|` is a value type that holds exactly one of them",
-		runs:  []use{{"union_basics", " | "}, {"calc", "Literal | Unary | Binary"}},
+		runs:  []use{{"union_basics", " | "}, {"calc", "Literal | Unary | Binary"}, {"union_constant_one_member_holds", "var m Mix = 3.5"}},
 		fails: []string{"wrong_type_into_union", "ambiguous_union_member", "type_assertion_not_a_member", "type_switch_case_not_a_member", "union_field_read"},
 	},
 	{
@@ -217,12 +217,12 @@ var rules = []rule{
 	{
 		section: sums, rule: "The members are types that are not interfaces, each listed once; a `~T` term has no meaning in a value type",
 		runs:  []use{{"union_basics", " | "}, {"union_many_members", "[255]int8 | [256]int8"}},
-		fails: []string{"union_member_twice", "union_of_a_union", "union_in_two_lists", "union_embedded_twice", "union_tilde_term", "union_contains_itself", "union_too_many_members"},
+		fails: []string{"union_member_twice", "union_of_a_union", "union_in_two_lists", "union_embedded_twice", "union_tilde_term", "union_contains_itself", "union_too_many_members", "union_member_result"},
 	},
 	{
 		section: sums, rule: "A union stored in another interface is stored as its member; an optional stored in any stays an optional",
-		runs:  []use{{"calc", "if zero := err.(DivideByZero) {"}, {"calc", "} else if failed := err.(EvalError) {"}, {"shapes_iface", "case int?:"}, {"interface_assertions", "any"}, {"interface_optional_equality", "println(held == a, a == held)"}},
-		fails: []string{"type_assertion_interface_to_union", "type_assertion_union_to_interface"},
+		runs:  []use{{"calc", "if zero := err.(DivideByZero) {"}, {"calc", "} else if failed := err.(EvalError) {"}, {"shapes_iface", "case int?:"}, {"interface_assertions", "any"}, {"interface_optional_equality", "println(held == a, a == held)"}, {"union_into_interface_by_members", "var s Stringer = t"}},
+		fails: []string{"type_assertion_interface_to_union", "type_assertion_union_to_interface", "union_member_lacks_method", "optional_into_optional_interface", "switch_case_ambiguous_wrap"},
 	},
 	{
 		section: sums, rule: "`==` on interface values is Go's; comparing two values of a type that cannot be compared panics, and so does using one as a map key",

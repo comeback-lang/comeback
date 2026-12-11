@@ -1,0 +1,38 @@
+package main
+
+type Level int8
+
+type Mix interface {
+	Level | int | float64
+}
+
+type Small interface {
+	Level | float32
+}
+
+func show(m Mix) {
+	switch v := m.(type) {
+	case Level:
+		println("level", v)
+	case int:
+		println("int", v)
+	case float64:
+		println("float64", v)
+	}
+}
+
+func main() {
+	// A constant goes to the one member that can hold it.
+	var m Mix = 3.5
+	show(m)
+	println(m == 3.5)
+	var s Small = 1000
+	switch v := s.(type) {
+	case Level:
+		println("level", v)
+	case float32:
+		println("float32", v)
+	}
+	show(int(300))
+	show(Level(3))
+}

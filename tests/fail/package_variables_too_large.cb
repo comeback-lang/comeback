@@ -1,0 +1,11 @@
+package main
+
+type Block [1 << 26]int
+
+var first Block
+var second, third Block
+
+func main() {
+	first[0], second[0], third[0] = 1, 2, 3
+	println(first[0] + second[0] + third[0])
+}

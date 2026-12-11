@@ -1,0 +1,14 @@
+error[E0413]: `main` has no result, but this `return` gives 1 value
+  at fail/long_line_fix_shown_cut.cb:4:183
+  |
+3 | func main() {
+  |      ~~~~ `main` is declared here without a result
+4 | ...aa"); if false { return none }; println("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb...
+  |                            ^^^^ `none` is the absent value of an optional, and there is no result to be absent
+  |
+help: to leave the function, write `return` alone
+  |
+4 | ...aa"); if false { return none }; println("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb...
+  |                            ----
+
+cb: found 1 error; run `cb explain E0413` to read more about it

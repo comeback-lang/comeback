@@ -10,6 +10,7 @@ package check
 
 import (
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/comeback-lang/comeback/internal/constant"
@@ -221,6 +222,11 @@ type Info struct {
 	Conv  []int32
 	Convs []Conv
 	Parts []PartConv
+	// Tag is, for the value of a `case`, the first implicit conversion the value of
+	// its `switch` goes through before the two are compared; 0 for none. `switch n`
+	// with `case o`, where o is an `int?`, compares as `n == o` does: n is made an
+	// `int?` for that case, and keeps its own type for the others.
+	Tag []int32
 	// Implicit holds the object a node declares without naming it where it is used. An
 	// `or` expression, and an `if` that tests for presence: the error its block sees. A
 	// case of a type switch: the variable of the switch, with the type it has there.
@@ -351,6 +357,10 @@ type checker struct {
 	// handles: a prefix operator there needs a message of its own.
 	orWhole   int32
 	orOperand int32
+	// caseNode is the value of a `case` while it is compared with the value of its
+	// `switch`, and caseTag the node of that value; both 0 elsewhere.
+	caseNode int32
+	caseTag  int32
 	// gone holds the names that tests for presence declared for their first block,
 	// while their second block is checked.
 	gone []int32
@@ -418,6 +428,7 @@ func Check(tree syntax.Tree) (Info, []diag.Diagnostic) {
 		Calls:      make([]Call, n),
 		Selections: []types.Selection{{}},
 		Conv:       make([]int32, n),
+		Tag:        make([]int32, n),
 		Convs:      []Conv{{}},
 		Implicit:   make([]int32, n),
 	}
@@ -429,6 +440,7 @@ func Check(tree syntax.Tree) (Info, []diag.Diagnostic) {
 	c.resolveAll()
 	c.bodies()
 	c.checkUnions()
+	c.sizes()
 	c.throughInterfaces()
 	c.initOrder()
 	diag.Sort(c.diags)
@@ -438,6 +450,76 @@ func Check(tree syntax.Tree) (Info, []diag.Diagnostic) {
 func (c *checker) report(d diag.Diagnostic) {
 	c.diags = append(c.diags, d)
 }
+
+// sizes reports every type that takes more room than a value can have. The sizes of
+// the types of a program are computed with 64 bits, by cb and by LLVM alike; a type
+// such as `[1 << 30][1 << 30]int` would wrap them, and a frame made for it would be
+// smaller than what the program writes to. A type is reported where it is written,
+// and one that is never written, as the type of a literal is, at the first value of it.
+// The package variables have a bound of their own. All of it is checked last, in a
+// program that has no other mistake.
+func (c *checker) sizes() {
+	T := &c.info.Types
+	layout := types.Layout{Pointer: 8}
+	seen := map[types.Type]bool{}
+	look := func(node int32) {
+		t := c.info.TypeOf[node]
+		if t == types.Invalid || T.IsUntyped(t) || T.Kind(t) == types.KindTuple || seen[T.Underlying(t)] {
+			return
+		}
+		large, own := T.TooLarge(t, layout)
+		if !large {
+			return
+		}
+		seen[T.Underlying(t)] = true
+		if !own {
+			return // the part that is too large is reported where it is written
+		}
+		c.notYet(c.span(node), "types whose values take more than 1 TiB", []string{
+			"a value of type `" + c.typeName(t) + "` would take more than " + strconv.FormatInt(types.MaxSize, 10) + " bytes; cb keeps every size far from the 64 bits in which sizes are counted, so that none can wrap around",
+			"what is that large belongs in a slice, which gets its room when the program runs: `make([]T, n)`",
+		})
+	}
+	if len(c.diags) > 0 {
+		// A type that was reported may have no size at all, as one that contains
+		// itself has not.
+		return
+	}
+	for pass := 0; pass < 2; pass++ {
+		for i := 1; i < len(c.info.TypeOf); i++ {
+			node := int32(i)
+			k := c.tree.Node(node).Kind
+			written := k == syntax.NodeArrayType || k == syntax.NodeStructType || k == syntax.NodeInterfaceType || k == syntax.NodeOptionalType || k == syntax.NodeResultType
+			if written == (pass == 0) {
+				look(node)
+			}
+		}
+	}
+	if len(c.diags) > 0 {
+		return
+	}
+	// The package variables lie together in the program, where its code reaches them
+	// with offsets of 32 bits. Past that the linker gives up, in words of its own.
+	total := int64(0)
+	for _, o := range c.info.Objects {
+		if o.Kind != ObjVar || o.Func != -1 || o.Ident == 0 || o.Type == types.Invalid {
+			continue
+		}
+		size := T.Size(o.Type, layout)
+		if size <= maxGlobals-total {
+			total += size
+			continue
+		}
+		c.notYet(c.span(o.Ident), "package variables that take more than 1 GiB together", []string{
+			"`" + o.Name + "` takes " + strconv.FormatInt(size, 10) + " bytes, which brings the package variables of the program past " + strconv.FormatInt(maxGlobals, 10) + " bytes; they lie together in the program, within the reach of its code",
+			"what is that large belongs in a slice, which gets its room when the program runs: `make([]T, n)`",
+		})
+		return
+	}
+}
+
+// maxGlobals is the most bytes the package variables of a program may take together.
+const maxGlobals = 1 << 30
 
 // ---- Scopes and objects
 

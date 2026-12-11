@@ -138,7 +138,7 @@ func (e *emitter) thunk(c types.Type, method string) string {
 		t = T.Field(T.Underlying(t), int(field)).Type
 	}
 	if e.inMemory(t) {
-		own := e.slot(e.ty(t))
+		own := e.room(t)
 		e.copy(own, at, t)
 		args = append(args, "ptr "+own)
 	} else {
@@ -160,12 +160,12 @@ func (e *emitter) thunk(c types.Type, method string) string {
 	}
 	e.line("call void " + llvmir.Global(callee.Name) + "(" + strings.Join(args, ", ") + ")")
 	e.line("ret void")
-	lines := []string{"; " + T.String(c) + "." + method + ", for a call through an interface value", "define internal void " + name + "(" + strings.Join(params, ", ") + ")" + e.attributes() + " {", "entry:"}
+	lines := []string{}
 	lines = append(lines, e.head...)
 	lines = append(lines, e.body...)
-	lines = append(lines, "}")
+	text := e.define("; "+T.String(c)+"."+method+", for a call through an interface value", name, params, lines, "a call of `"+callee.Name+"` through an interface needs", callee.Span)
 	e.back(state)
-	e.made = append(e.made, strings.Join(lines, "\n"))
+	e.made = append(e.made, text)
 	return name
 }
 
@@ -341,7 +341,7 @@ func (e *emitter) where(t mir.Term) {
 func (e *emitter) entryPoint() string {
 	T := e.p.Types
 	p := e.p
-	e.head, e.body, e.n, e.guarded = []string{}, []string{}, 0, false
+	e.head, e.body, e.n, e.guarded, e.frame = []string{}, []string{}, 0, false, 0
 	for _, f := range p.Start {
 		e.line("call void " + llvmir.Global(p.Funcs[f].Name) + "()")
 	}
@@ -370,6 +370,10 @@ func (e *emitter) entryPoint() string {
 	e.guard("cb made a mistake: the error that main returned has no value; please report it")
 	lines := []string{"define i32 @main()" + e.attributes() + " {", "entry:"}
 	lines = append(lines, e.head...)
+	if e.used["cb.stack.room"] {
+		// Where the stack ends is found before anything else runs.
+		lines = append(lines, "  call void @cb.stack.init()")
+	}
 	lines = append(lines, e.rooms()...)
 	lines = append(lines, e.body...)
 	lines = append(lines, "}")

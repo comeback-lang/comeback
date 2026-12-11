@@ -1,0 +1,15 @@
+error[E0413]: `report` has no result, but this `return` gives 1 value
+  at fail/return_none_without_result.cb:5:10
+  |
+3 | func report(n int) {
+  |      ~~~~~~ `report` is declared here without a result
+4 |     if n < 0 {
+5 |         return none
+  |                ^^^^ `none` is the absent value of an optional, and there is no result to be absent
+  |
+help: to leave the function, write `return` alone
+  |
+5 |         return none
+  |                ----
+
+cb: found 1 error; run `cb explain E0413` to read more about it

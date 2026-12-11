@@ -42,7 +42,7 @@ source_filename = "hello.cb"
 	if !strings.HasPrefix(ir, head) {
 		t.Errorf("the IR starts wrongly:\n%s", ir)
 	}
-	want := `define internal void @main.main() {
+	want := `define internal void @main.main() "probe-stack"="inline-asm" {
 entry:
   br label %b0
 b0:
@@ -52,7 +52,7 @@ b0:
   ret void
 }
 
-define i32 @main() {
+define i32 @main() "probe-stack"="inline-asm" {
 entry:
   call void @main.main()
   ret i32 0
@@ -79,7 +79,7 @@ func TestFrontFunctions(t *testing.T) {
 	if len(diags) != 0 {
 		t.Fatalf("unexpected diagnostics: %+v", diags)
 	}
-	want := `define internal void @main.main() {
+	want := `define internal void @main.main() "probe-stack"="inline-asm" {
 entry:
   br label %b0
 b0:
@@ -99,14 +99,14 @@ b1:
   ret void
 }
 
-define internal void @"main.gr\C3\B6\C3\9Fe"() {
+define internal void @"main.gr\C3\B6\C3\9Fe"() "probe-stack"="inline-asm" {
 entry:
   br label %b0
 b0:
   ret void
 }
 
-define i32 @main() {
+define i32 @main() "probe-stack"="inline-asm" {
 entry:
   call void @main.main()
   ret i32 0
@@ -410,7 +410,7 @@ func TestFrontInitAndPrint(t *testing.T) {
 	if len(diags) != 0 {
 		t.Fatalf("unexpected diagnostics: %+v", diags)
 	}
-	want := `define internal void @main.init.0() {
+	want := `define internal void @main.init.0() "probe-stack"="inline-asm" {
 entry:
   br label %b0
 b0:
@@ -420,7 +420,7 @@ b0:
   ret void
 }
 
-define internal void @main.main() {
+define internal void @main.main() "probe-stack"="inline-asm" {
 entry:
   br label %b0
 b0:
@@ -433,14 +433,14 @@ b0:
   ret void
 }
 
-define internal void @main.init.1() {
+define internal void @main.init.1() "probe-stack"="inline-asm" {
 entry:
   br label %b0
 b0:
   ret void
 }
 
-define i32 @main() {
+define i32 @main() "probe-stack"="inline-asm" {
 entry:
   call void @main.init.0()
   call void @main.init.1()

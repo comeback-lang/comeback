@@ -8,7 +8,7 @@ func ready(key string) bool ! string {
 }
 
 func open(key string) ! string {
-	if !ready(key) or return {
+	if (!ready(key)) or return {
 		return "not ready"
 	}
 }
