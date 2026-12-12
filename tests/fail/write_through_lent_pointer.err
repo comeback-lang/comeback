@@ -1,0 +1,24 @@
+error[E0410]: `n.value` is assigned, but the parameter `n` is read only
+  at fail/write_through_lent_pointer.cb:9:2
+  |
+8 | func set(n *Node) {
+  |          ~ `n` is declared in the default mode, which borrows it for reading
+9 |     n.value = 3
+  |     ^^^^^^^ this would change what the caller lent
+  |
+note: an owning pointer is a move type, and a parameter of a move type is lent by the caller; only the mode `inout` lets the function change it
+help: to change the caller's value, declare the parameter `inout`, with the type the pointer owns: `n inout Node`; the caller then passes a variable as `&x`, and what a pointer owns as `&*p`
+
+error[E0410]: `*n` is assigned, but the parameter `n` is read only
+  at fail/write_through_lent_pointer.cb:10:2
+   |
+ 8 | func set(n *Node) {
+   |          ~ `n` is declared in the default mode, which borrows it for reading
+ 9 |     n.value = 3
+10 |     *n = Node{value: 4, next: none}
+   |     ^^ this would change what the caller lent
+   |
+note: an owning pointer is a move type, and a parameter of a move type is lent by the caller; only the mode `inout` lets the function change it
+help: to change the caller's value, declare the parameter `inout`, with the type the pointer owns: `n inout Node`; the caller then passes a variable as `&x`, and what a pointer owns as `&*p`
+
+cb: found 2 errors; run `cb explain E0410` to read more about the first

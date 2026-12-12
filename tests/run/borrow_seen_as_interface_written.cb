@@ -1,0 +1,126 @@
+package main
+
+type Circle struct{ r int }
+
+func (c Circle) Name() string { return "circle" }
+
+func (c inout Circle) Grow() { c.r++ }
+
+type Label struct {
+	text string
+	tags []string
+}
+
+func (l Label) Name() string { return l.text }
+
+func (l inout Label) Grow() {
+	l.text += "!"
+	l.tags = append(l.tags, l.text)
+}
+
+type Dot struct{}
+
+type Namer interface {
+	Name() string
+}
+
+type Grower interface {
+	inout Grow()
+	Name() string
+}
+
+type Shape interface {
+	Circle | Label | Dot
+}
+
+func grow(a inout any) bool {
+	switch v := &a.(type) {
+	case Grower:
+		v.Grow()
+		return true
+	}
+	return false
+}
+
+func regrow(s inout Shape) int {
+	if g := &s.(Grower) {
+		g.Grow()
+		more(&g)
+		return 2
+	}
+	return 0
+}
+
+func more(g inout Grower) {
+	g.Grow()
+}
+
+func twice(s inout Shape) string {
+	g := &s.(Grower) or { return "no" }
+	g.Grow()
+	g.Grow()
+	return g.Name()
+}
+
+func each(list inout []Shape) int {
+	n := 0
+	for i := range list {
+		switch v := &list[i].(type) {
+		case Grower:
+			v.Grow()
+			n++
+		case Dot:
+			n += 10
+		}
+	}
+	return n
+}
+
+func show(s Shape) {
+	switch v := &s.(type) {
+	case Circle:
+		println("circle", v.r)
+	case Label:
+		println("label", v.text, len(v.tags))
+	case Dot:
+		println("dot")
+	}
+}
+
+func main() {
+	var a any = Circle{r: 1}
+	println(grow(&a), grow(&a))
+	if c := &a.(Circle) {
+		println(c.r)
+	}
+	var n any = 12
+	println(grow(&n))
+	var b any = Label{text: "b"}
+	println(grow(&b))
+	if l := &b.(Label) {
+		println(l.text, len(l.tags))
+	}
+	var s Shape = Label{text: "x"}
+	println(regrow(&s), twice(&s))
+	show(s)
+	var t Shape = Circle{r: 5}
+	println(regrow(&t), twice(&t))
+	show(t)
+	var d Shape = Dot{}
+	println(regrow(&d), twice(&d))
+	list := []Shape{Circle{}, Dot{}, Label{text: "l"}}
+	println(each(&list), each(&list))
+	for i := range list {
+		show(list[i])
+	}
+	var g Grower = Circle{r: 40}
+	if again := &g.(Grower) {
+		again.Grow()
+	}
+	if nm := &g.(Namer) {
+		println(nm.Name())
+	}
+	if c := &g.(Circle) {
+		println(c.r)
+	}
+}

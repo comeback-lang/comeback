@@ -1,0 +1,11 @@
+error[E0223]: the cleanup method of `File` cannot be called
+  at fail/cleanup_called.cb:11:4
+   |
+11 |     f.cleanup()
+   |       ^^^^^^^ the compiler calls this when the owner of the value dies
+   |
+note: `cleanup` runs once for every value, when its owner dies; a call written in the program would make it run twice
+help: to release the value sooner, let its owner end: give the value to a function that takes it as a `sink` parameter, or close the block the variable lives in
+help: for something the program does on purpose, declare a method under another name, such as `Close`
+
+cb: found 1 error; run `cb explain E0223` to read more about it

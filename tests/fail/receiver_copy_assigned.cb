@@ -1,0 +1,13 @@
+package main
+
+type Celsius float64
+
+func (c Celsius) Reset() {
+	c = 0
+}
+
+func main() {
+	c := Celsius(3)
+	c.Reset()
+	println(float64(c))
+}

@@ -1,0 +1,10 @@
+package main
+
+func finish(n int) (int, string ! error) {
+	return n, "ok"
+}
+
+func main() {
+	defer finish(1)
+	println("working")
+}

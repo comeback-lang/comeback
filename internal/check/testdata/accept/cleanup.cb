@@ -1,0 +1,43 @@
+package main
+
+type File struct {
+	fd   int
+	name string
+}
+
+func (f inout File) cleanup() {
+	if f.fd >= 0 {
+		println("closing", f.name)
+		f.fd = -1
+	}
+}
+
+func (f sink File) Close() ! error {
+	f.fd = -1
+}
+
+type Token struct {
+	id int
+	_  nocopy
+}
+
+func open(name string) File {
+	return File{fd: 3, name: name}
+}
+
+func use(f File) int {
+	return f.fd
+}
+
+func main() {
+	f := open("a")
+	println(use(f))
+	g := f
+	println(g.name)
+	t := Token{id: 1}
+	u := t
+	println(u.id)
+	g.Close() or {
+		println("close failed")
+	}
+}

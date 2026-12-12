@@ -1,0 +1,14 @@
+error[E0701]: `rows[0]` cannot be stored in `more`: that would move it out of the slice `rows`
+  at fail/move_into_append.cb:8:22
+  |
+6 |     rows := []Row{{cells: []int{1}}}
+  |     ~~~~ `rows` is declared here
+7 |     more := []Row{}
+8 |     more = append(more, rows[0])
+  |                         ^^^^^^^ a `Row` is moved, not copied
+  |
+note: a `Row` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(rows[0])`
+help: to take the value and leave another in its place, write `replace(&rows[0], ...)`
+
+cb: found 1 error; run `cb explain E0701` to read more about it

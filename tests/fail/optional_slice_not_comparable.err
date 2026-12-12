@@ -1,7 +1,7 @@
 error[E0425]: values of type `[]int?` cannot be compared with `==`
-  at fail/optional_slice_not_comparable.cb:8:12
+  at fail/optional_slice_not_comparable.cb:7:12
   |
-8 |     println(a == b)
+7 |     println(a == b)
   |               ^^ `==` is not defined on `[]int?`
   |
 note: an optional can be compared when the type it holds can, and `[]int` cannot: slices and maps have no `==`

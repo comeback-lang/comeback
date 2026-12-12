@@ -3,7 +3,8 @@ package diag
 // The codes of every diagnostic the compiler can produce. A code is never reused for a
 // different problem. E00xx are lexical, E01xx syntactic, E02xx about names and types,
 // E03xx about files and the external toolchain, E04xx about expressions and statements,
-// E05xx about absence and errors, and E06xx about interfaces and unions.
+// E05xx about absence and errors, E06xx about interfaces and unions, E07xx about
+// ownership and moves, and E08xx about borrows and the aliasing rule.
 const (
 	UnexpectedCharacter   = "E0001"
 	UnterminatedString    = "E0002"
@@ -37,6 +38,8 @@ const (
 	AmbiguousSelector     = "E0220"
 	SinkNotPromoted       = "E0221"
 	BadReceiver           = "E0222"
+	BadCleanup            = "E0223"
+	BadNoCopy             = "E0224"
 	ClangNotFound         = "E0301"
 	ClangUnsupported      = "E0302"
 	ClangFailed           = "E0303"
@@ -72,6 +75,7 @@ const (
 	RangeCopiesMove       = "E0431"
 	InvalidVariadic       = "E0433"
 	BlankValue            = "E0436"
+	CopyChanged           = "E0437"
 	NoneWithoutType       = "E0501"
 	MayBeAbsent           = "E0502"
 	NeverAbsent           = "E0503"
@@ -92,6 +96,27 @@ const (
 	DoesNotImplement      = "E0606"
 	BadInterface          = "E0607"
 	ImpossibleAssertion   = "E0608"
+	MovedOutOfPlace       = "E0701"
+	CannotClone           = "E0702"
+	UsedAfterMove         = "E0703"
+	UsedBeforeValue       = "E0704"
+	BorrowMisplaced       = "E0801"
+	MissingBorrow         = "E0802"
+	NotBorrowable         = "E0803"
+	DependentEscapes      = "E0804"
+	OwnerOrWindow         = "E0805"
+	WindowLength          = "E0806"
+	CaptureEscapes        = "E0807"
+	CallNeedsExclusive    = "E0808"
+	HeldByLoop            = "E0809"
+	ChangedWhileBorrowed  = "E0810"
+	MovedWhileBorrowed    = "E0811"
+	UsedWhileLent         = "E0812"
+	BorrowOutlives        = "E0813"
+	OperandsOverlap       = "E0814"
+	LentAndNamed          = "E0815"
+	CaptureRebound        = "E0816"
+	ModeAsName            = "E0817"
 )
 
 // Entry is the long explanation of one code, as `cb explain` prints it.
@@ -649,6 +674,78 @@ Declare a type of your own and put the method on it:
         return n * 2
     }
 `},
+	{BadCleanup, "a cleanup method that is declared or used the wrong way", `
+A type may declare a cleanup method. The compiler calls it when the owner of a value of
+that type dies: at the end of the block of a local variable, when a value is assigned
+over, when the slice or the struct that holds it is freed. It is how a file is closed
+and a lock released without a line of code at every exit.
+
+    type File struct{ fd int }
+
+    func (f inout File) cleanup() {
+        if f.fd >= 0 {
+            println("closing", f.fd)
+            f.fd = -1
+        }
+    }
+
+The method has one shape. Its receiver is inout: it is called on the value itself and
+leaves it in place, and the fields are freed after it returns. It has no parameters,
+since the compiler has nothing to pass, and no results, since an error would have
+nowhere to go.
+
+Example of the mistake:
+
+    func (f File) cleanup() ! error {
+        return
+    }
+
+The name is reserved for this one use. A program cannot call the method, name it as a
+value, or list it in an interface, so nothing is cleaned up twice:
+
+    f := File{fd: 3}
+    f.cleanup()
+
+To release a value before its block ends, let its owner end: give the value to a
+function that takes it as a sink parameter. For something a program does on purpose and
+that can fail, declare a method under another name:
+
+    func (f sink File) Close() ! error {
+        return
+    }
+
+A type with a cleanup method is a move type, whatever its fields are: a copy would be
+released twice. For the same reason clone does not accept it, and a field cannot be
+moved out of its values.
+`},
+	{BadNoCopy, "nocopy used as something else than the type of a field", `
+nocopy is a predeclared type that holds nothing and takes no space. It has one use: a
+struct with a field of this type is a move type. That is how a type says that a copy of
+its values would be a bug, as for a token that must be handed in once.
+
+    type Token struct {
+        id int
+        _  nocopy
+    }
+
+    func main() {
+        t := Token{id: 1}
+        u := t
+        println(u.id)
+    }
+
+Here u := t moves the token: t cannot be used afterwards. Without the marker a Token
+would be a copy type, since an int is one.
+
+nocopy is not the type of a variable, a parameter, an element or a result: there is no
+value of it to hold.
+
+Example of the mistake:
+
+    var mark nocopy
+
+Declare a struct with the marker and use that type.
+`},
 	{ClangNotFound, "the clang compiler was not found", `
 cb turns a program into LLVM IR and uses clang to produce the executable. No clang was
 found on this machine.
@@ -830,8 +927,18 @@ Example of the mistake:
 Declare a variable when the value has to change:
 
     var limit = 10
+
+A part of a map entry is not a place either, as in Go: in points["a"].x = 1 the key may
+be missing, and then there is no entry to write into. Borrow the entry, which says what
+happens when the key is not there, and write through the borrow:
+
+    if p := &points["a"] {
+        p.x = 1
+    }
+
+or build the new value and store it whole with points["a"] = v.
 `},
-	{ReadOnly, "a parameter or receiver that is read only is changed, kept or given away", `
+	{ReadOnly, "something that is read only is changed, kept or given away: a parameter, a receiver, or a package variable after initialization", `
 A parameter or receiver in the default mode is borrowed from the caller for reading,
 when its type holds a slice or a map. The function cannot change it. The mode inout
 borrows it for writing. A parameter of a type that is copied, such as an int or a struct
@@ -874,8 +981,40 @@ Return a slice that owns its elements:
         return append([]int{}, b...)
     }
 
-A function that takes over what it is given will declare the parameter sink. That mode
-arrives with a later version of cb.
+A function that takes over what it is given declares the parameter sink: the caller then
+gives the value away, and the function owns it.
+
+A package variable is read only as well, once its package is initialized. It is written
+by its own value and in the body of an init function, and nowhere else: when main starts,
+every part of the program can read it without asking who else does.
+
+Example of the mistake:
+
+    var hits int
+
+    func record() {
+        hits++
+    }
+
+State that changes while the program runs is a local variable, lent with & to the
+functions that change it:
+
+    func record(hits inout int) {
+        hits++
+    }
+
+    func main() {
+        hits := 0
+        record(&hits)
+    }
+
+A helper that fills a package variable for init takes it as an inout parameter too.
+
+A function literal that is stored, returned or given away may be called at any time, so
+it never writes a package variable, not even when it is written inside init: package
+variables are written only while the package is initialized. Every way of writing
+counts: an assignment, a method that changes its receiver, a call that is given the
+variable with &, and a write through a borrow of it.
 `},
 	{AssignmentCount, "an assignment with a different number of places and values", `
 Each place on the left of an assignment or declaration takes one value from the right.
@@ -1210,11 +1349,25 @@ Example of the mistake:
         }
     }
 
-Loop over the indices and use each element in place:
+Borrow the elements: range &rows lends each one in place, and row is then a borrow of
+the element, not a copy.
+
+    for _, row := range &rows {
+        println(len(row))
+    }
+
+While such a loop runs, rows is frozen: nothing else reads or changes it. What the loop
+may do through row is what it may do to rows, so the elements can be changed when rows
+can be.
+
+Or loop over the indices and use each element where it is:
 
     for i := range rows {
         println(len(rows[i]))
     }
+
+For a map the same holds for the keys and the values: range &m lends each entry, the
+key for reading and the value as the map allows.
 `},
 	{InvalidVariadic, "a misuse of the three dots", `
 In a declaration, the last parameter of a function may be written name ...T, and then
@@ -1249,6 +1402,44 @@ Give the value a name if it is needed later:
 
     x := 3
     println(x)
+`},
+	{CopyChanged, "a method that changes its own copy of the receiver and nothing else", `
+A method whose receiver is of a copy type, declared in the default mode, gets a copy of
+the value it is called on. The copy belongs to the method: it may change it, and the
+value of the caller stays as it was.
+
+Example of the mistake:
+
+    type Counter struct{ n int }
+
+    func (c Counter) Add() {
+        c.n++
+    }
+
+    func main() {
+        c := Counter{}
+        c.Add()
+        println(c.n)
+    }
+
+This prints 0. Add counts in its copy, the copy is gone when the method returns, and
+nothing ever reads it. Go accepts the same program without a word, and it is one of the
+classic mistakes there. A method that is meant to change the value it is called on
+declares its receiver inout:
+
+    func (c inout Counter) Add() {
+        c.n++
+    }
+
+The call does not change: c.Add() lends c for writing, as Go takes the address for a
+pointer receiver.
+
+A method that changes its copy and then uses it is not a mistake, and is accepted:
+
+    func (c Counter) Next() Counter {
+        c.n++
+        return c
+    }
 `},
 	{NoneWithoutType, "none where no optional type is expected", `
 none stands for the absent value of an optional type, written T?. It has no type of its
@@ -1363,6 +1554,23 @@ err, and it may be empty, which is the written discard:
         println(n)
     } else {
     }
+
+A deferred call is no exception. It runs when the function returns, where no statement
+is left to handle its error, so defer log.Flush() with a Flush that can fail is the same
+mistake. Defer a function literal that handles the error or discards it in writing:
+
+    defer func() {
+        log.Flush() or {
+            println("not flushed")
+        }
+    }()
+
+    defer func() { _ = log.Flush() }()
+
+A type with a cleanup method releases what it holds when its owner dies, so the deferred
+call that Go needs is often not needed at all: the message offers to remove the line. A
+method that takes its receiver over, declared with a sink receiver, is not deferred: it
+is called where the value is last used, and its error is handled there.
 `},
 	{ErrorDiscarded, "or return in a function that cannot return the error", `
 or return passes an error on to the caller of the enclosing function. That works only when
@@ -1544,16 +1752,18 @@ stores the optional itself, and a test for presence stores what it holds:
         o = v
     }
 `},
-	{NoZeroValue, "a variable of a type without a zero value, declared without a value", `
+	{NoZeroValue, "a zero value is needed for a type that has none", `
 A variable declared without a value starts at the zero value of its type: 0, the empty
-string, none for an optional. A result (T ! E), a union and an interface have no zero
-value, because there is no value, member or implementation that the compiler could pick
-on the programmer's behalf. The same holds for a struct or an array that holds one.
+string, none for an optional. A result (T ! E), a union, an interface, an owning pointer
+and a function have no zero value, because there is no value, member or implementation
+that the compiler could pick on the programmer's behalf. The same holds for a struct or
+an array that holds one.
 
-Until a later version of cb follows a variable from its declaration to its first
-assignment, such a variable takes its value where it is declared. This also applies to a
-named result, to the elements that make creates, and to a field or an element that a
-literal leaves out.
+A local variable or a named result of such a type may still be declared without a value:
+the compiler follows it and sees to it that it is assigned before it is used (E0704).
+Where nothing can be followed, the value has to be given: for a package variable, for
+the elements that make creates, for what new(T) puts on the heap, and for a field or an
+element that a literal leaves out.
 
 Example of the mistake:
 
@@ -1564,15 +1774,19 @@ Example of the mistake:
     type Circle struct{ r int }
     type Square struct{ side int }
 
+    var unit Shape
+
     func main() {
-        var s Shape
-        s = Circle{1}
-        _ = s
+        shapes := make([]Shape, 3)
+        println(len(shapes))
     }
 
-Give the value in the declaration:
+Give the package variable its value in the declaration, and build the slice empty, with
+room for its elements:
 
-    var s Shape = Circle{1}
+    var unit Shape = Circle{1}
+
+    shapes := make([]Shape, 0, 3)
 `},
 	{NothingToBind, "a name for something that is not there", `
 An or block may name the error it handles, as in or e { ... }, and a test for presence
@@ -1757,6 +1971,40 @@ Give the type the method the interface asks for:
         return s.side * s.side
     }
 
+An interface also says what each method may do to the value it is called on. A method
+that is listed without a mode only reads the value. One that is listed as inout may
+change it:
+
+    type Stepper interface {
+        inout Step() int
+    }
+
+A type implements a method when its own receiver asks for no more than the interface
+grants. A method declared with an inout receiver does not implement one that the
+interface lists without a mode: a call through the interface would change a value that
+the caller was told is only read.
+
+    type Counter struct{ n int }
+
+    func (c inout Counter) Step() int {
+        c.n++
+        return c.n
+    }
+
+    type Reader interface {
+        Step() int
+    }
+
+    func main() {
+        var r Reader = Counter{}
+        println(r.Step())
+    }
+
+List the method as inout Step() int in the interface, or declare the receiver without
+inout when the method changes nothing. A method whose receiver only reads implements both
+kinds. The same rule holds between two interfaces: one that grants inout to a method does
+not fit where the method is only allowed to read.
+
 The same holds for a union that lists methods: every member has to implement them, since
 a method of the union can be called whichever member the value holds.
 
@@ -1813,6 +2061,975 @@ interface, or give Label the method:
     func (l Label) Area() float64 {
         return 0
     }
+`},
+	{MovedOutOfPlace, "a value of a move type is taken out of a place that cannot be left empty", `
+Every value has one owner. A value of a copy type, such as an int, a string or a struct
+of them, is copied wherever it is stored. A value of a move type is not: a slice, a map,
+an owning pointer, a function value, an interface value, and every struct, array, optional
+or result that holds one. Storing it somewhere else, returning it, or passing it to a
+sink parameter moves it, and the place it came from is left without a value.
+
+Only two kinds of place can be left without a value: a whole local variable and a sink
+parameter, and a field of one of them. An element of a slice, an entry of a map, a
+package variable, and anything reached through a parameter that the caller only lent
+must keep their values.
+
+Example of the mistake:
+
+    type Box struct{ items []int }
+
+    func main() {
+        boxes := []Box{{items: []int{1}}, {items: []int{2, 3}}}
+        first := boxes[0]
+        println(len(first.items))
+    }
+
+There are three ways out, and the message names those that apply. To look at the value
+where it is, borrow it:
+
+    first := &boxes[0]
+
+To have a second, independent value, ask for the copy:
+
+    first := clone(boxes[0])
+
+To take the value out, leave another one behind:
+
+    first := replace(&boxes[0], Box{})
+
+For an optional, take(&place) takes the value and leaves none. A function that keeps what
+it is given declares the parameter sink, and its caller gives the value away:
+
+    func keep(b sink Box) Box {
+        return b
+    }
+
+The same holds where a value is wrapped: passing a slice where a []int? is expected
+stores it in a new optional, which moves it. A conversion that wraps, as Box?(b) or
+Shape(circle) for a union Shape, moves its operand the same way, and so does a key that
+a map lookup has to wrap: m[k] on a map[Shape?]int with k of the type Shape. A key that
+the map sees as an interface value is only lent.
+
+A function literal that is stored, returned or given away owns what it captures, so the
+values of move types that it uses are moved into it, by the same rule. Inside a function
+literal, a captured variable is never moved from: the literal may be called twice, and
+the second call would find nothing. There, replace and take are the way to take a value
+out.
+`},
+	{CannotClone, "a clone of a value that cannot be copied", `
+clone(x) makes a second, independent value: a deep copy of a slice, a map or an owning
+pointer, and of every struct, array, optional, result or union that holds them. Four
+kinds of value cannot be copied that way. A value of a type with a cleanup method
+releases something when it dies, and two copies would release it twice. A struct with a
+nocopy field says that it must not be copied. What a function value captured cannot be
+copied. And the type of what an interface value holds is not known where the clone is
+written, so it may be any of the other three.
+
+Example of the mistake:
+
+    type Shape interface {
+        Area() int
+    }
+
+    func twice(s Shape) int {
+        t := clone(s)
+        return s.Area() + t.Area()
+    }
+
+An interface whose values should be copied lists a method for it, and each type that
+implements the interface says how its values are copied:
+
+    type Shape interface {
+        Area() int
+        Clone() Shape
+    }
+
+For a type with a cleanup method, write a method that makes a second value with
+everything of its own, as a second handle for a file that is open.
+`},
+	{UsedAfterMove, "a value is used after it was moved", `
+Every value of a move type has one owner: a slice, a map, an owning pointer, a function
+value, an interface value, and every struct, array, optional or result that holds one.
+Storing such a value somewhere else, returning it, or passing it to a sink parameter
+moves it. The variable it came from holds no value afterwards, and cannot be read, lent
+or moved again until it is given a new one.
+
+Example of the mistake:
+
+    func archive(users sink []string) {
+        println(len(users))
+    }
+
+    func main() {
+        users := []string{"ada", "grace"}
+        archive(users)
+        println(len(users))
+    }
+
+The compiler follows every way through the function. A move on one branch of an if is
+enough to refuse a use after the if, and a move inside a loop is a use after a move
+when the next turn of the loop can reach it again:
+
+    for i := 0; i < 2; i++ {
+        archive(users)
+    }
+
+There are several ways out, and the message names those that apply. To keep the value,
+move a copy of it:
+
+    archive(clone(users))
+
+To let a function look at the value without taking it, declare the parameter without
+sink: it then borrows the value for the call, and the caller keeps it. To use the
+variable again after the move, give it a new value first:
+
+    archive(users)
+    users = []string{}
+
+A struct can give away one field and keep the others. The fields that were not moved
+can still be used by name, and the struct is whole again once the field has a new
+value.
+
+Every operand of a statement is worked out before the statement uses any of them. In
+both(b, any(b)) the second argument moves b into a new value, and the first argument
+would lend b to the call afterwards: the move is written later and done sooner.
+`},
+	{UsedBeforeValue, "a variable or a result is used before it has a value", `
+Most types have a zero value, and a variable of such a type that is declared without a
+value starts there, as in Go: 0, false, the empty string, an empty slice or map, none.
+Some types have none: an owning pointer, an interface value, a function value, a result
+type, and every struct or array that holds one. A variable of such a type holds nothing
+until it is assigned, and the compiler checks, on every way through the function, that
+it is assigned before it is used.
+
+Example of the mistake:
+
+    type Shape interface {
+        Area() int
+    }
+
+    type Square struct{ side int }
+
+    func (s Square) Area() int { return s.side * s.side }
+
+    func pick(big bool) int {
+        var s Shape
+        if big {
+            s = Square{10}
+        }
+        return s.Area()
+    }
+
+When big is false, s was never assigned. Assign it on every way that leads to the use:
+
+    var s Shape
+    if big {
+        s = Square{10}
+    } else {
+        s = Square{1}
+    }
+
+The same holds for a named result: it must have a value on every way to a return.
+`},
+	{BorrowMisplaced, "an & where no borrow can be written", `
+The prefix & borrows a place: it lends the variable, field or element itself, not a copy
+of its value. It is written in a few positions only: on an argument for an inout
+parameter, on the right of := or = where a local borrow is made, after range, before the
+operand of a form that unwraps (if v := &x, &x or ..., &x.(T)), and on the arguments of
+swap, replace and take.
+
+An argument for a parameter in the default mode is lent for reading without any mark, and
+an argument for a sink parameter is given away. Neither takes an &.
+
+Example of the mistake:
+
+    func total(xs []int) int {
+        sum := 0
+        for i := 0; i < len(xs); i++ {
+            sum += xs[i]
+        }
+        return sum
+    }
+
+    func main() {
+        xs := []int{1, 2, 3}
+        println(total(&xs))
+    }
+
+Remove the &:
+
+    println(total(xs))
+
+A mode follows the name of its parameter: p inout []int. In func total(inout []int) the
+word inout is the name of the parameter, as it would be in Go, and the parameter is lent
+for reading. Give it a name, with the mode after it, when the function is to change what
+it is given.
+
+comeback has no pointers to variables: &x is not a value that can be stored in a struct,
+kept in a slice or returned. For a value that lives on the heap, see new and the type *T.
+`},
+	{MissingBorrow, "an argument for an inout parameter without its &", `
+A parameter declared inout borrows the caller's value for writing: what the function does
+to it is seen by the caller. The argument is written with &, so that the call itself
+shows which values may come back changed.
+
+Example of the mistake:
+
+    func bump(n inout int) {
+        n++
+    }
+
+    func main() {
+        count := 1
+        bump(count)
+        println(count)
+    }
+
+Write the & at the call:
+
+    bump(&count)
+
+The argument has to be something that can be written to: a variable, a field, an element
+or what a pointer owns. The value of an expression such as count + 1 belongs to no
+variable; store it in one first. A receiver needs no mark: buf.Write(p) lends buf for
+writing when Write declares an inout receiver, as Go takes the address by itself.
+`},
+	{NotBorrowable, "an & on something that is not a place", `
+The prefix & borrows a place, which is storage that has a name: a variable, a field, an
+element of a slice or an array, or what a pointer owns. A constant is not storage, so it
+cannot be borrowed.
+
+Example of the mistake:
+
+    const limit = 10
+
+    func bump(n inout int) {
+        n++
+    }
+
+    func main() {
+        bump(&limit)
+    }
+
+Store the value in a variable, and borrow that:
+
+    n := limit
+    bump(&n)
+
+An entry of a map is a place only when the key is there. A borrow needs a value to refer
+to, so the program says what happens when the key is missing:
+
+    hits := map[string]int{"a": 1}
+    bump(&hits["a"] or { return })
+
+or runs a block only when it is there:
+
+    if n := &hits["a"] {
+        bump(&n)
+    }
+
+A value that no variable holds, such as the value of a call, lives until the end of its
+statement. A borrow of it can be passed to a call of that statement. It cannot be kept
+in a variable: declare the variable without the &, and it holds the value itself.
+
+What an interface value holds can be borrowed where it is, under the type it was stored
+with or under an interface type that is a set of methods:
+
+    switch v := &a.(type) {
+    case Circle:
+        v.r++
+    case Named:
+        println(v.Name())
+    }
+
+It cannot be borrowed as a union that the interface value is not stored as. A union is
+a value that is built around one of its members, and what is built is a value of its
+own: there is nothing inside a for the borrow to refer to. Borrow what a holds as each
+member of the union in turn, or leave out the & and take the value out.
+`},
+	{DependentEscapes, "a window that would outlive what it borrows from", `
+A slice expression, s[a:b], copies no elements: it makes a window, a value that refers
+to part of a slice or an array that something else owns. A parameter of a slice type in
+the default or the inout mode is a window too, of whatever the caller lent. A window can
+be read, passed as an argument and held in a local variable. It cannot be returned,
+given to a sink parameter, or stored in a struct, a slice, a map or a package variable:
+there it could outlive the slice it refers to, and would then refer to memory that has
+been freed.
+
+Example of the mistake:
+
+    func tail(values []int) []int {
+        return values[1:]
+    }
+
+To keep the elements, copy them into a slice of their own:
+
+    func tail(values []int) []int {
+        return clone(values[1:])
+    }
+
+To avoid the copy, do the work where the slice lives: a window can be passed down to any
+function that reads it or writes its elements.
+
+    func sum(values []int) int {
+        total := 0
+        for i := 0; i < len(values); i++ {
+            total += values[i]
+        }
+        return total
+    }
+
+    func main() {
+        all := []int{1, 2, 3}
+        println(sum(all[1:]))
+    }
+
+A function that returns a window of what it was lent says so in its signature with from,
+which arrives with a later version of cb.
+`},
+	{OwnerOrWindow, "a variable that would be an owner at one time and a window at another", `
+A local variable of a slice type is one of two things for its whole life. It owns its
+elements when it is declared from a literal, a call or another owner: the elements are
+freed when the variable dies. Or it holds a window, when it is declared from a slice
+expression such as s[a:b]: it refers to elements that another variable owns, and frees
+nothing. The declaration decides which, and an assignment cannot change it: the same
+variable would have to free its elements on one path and leave them alone on another.
+
+Example of the mistake:
+
+    func main() {
+        s := []int{1, 2, 3}
+        t := []int{4}
+        t = s[1:]
+        println(len(t))
+    }
+
+t owns the slice it was declared with, and s[1:] is a window of s. To keep the elements,
+copy them:
+
+    t = clone(s[1:])
+
+To look at them without a copy, use a variable that holds windows:
+
+    w := s[1:]
+    println(len(w))
+
+The other direction is the same mistake: a variable that holds a window cannot be
+assigned a slice that owns its elements, since nothing would free them. Take a window of
+the owner:
+
+    w = t[:]
+
+A variable that is declared without a value, as in var head []int, is decided by the
+first value it is assigned.
+`},
+	{WindowLength, "a value that is only lent in part, changed as a whole", `
+Some values that a function is lent for writing are a part or a view of what the caller
+has, not the caller's variable itself. Their contents can be changed, and they cannot be
+given another value as a whole.
+
+A parameter of a slice type that is declared inout is a window of the caller's slice. The
+function can read its elements and write them. It cannot change how many there are: the
+caller may have lent a part of a slice, as in &buf[4:], and a part of a slice cannot
+grow or shrink. So the parameter is never assigned as a whole, and never appended to.
+
+Example of the mistake:
+
+    func reset(xs inout []int) {
+        xs = []int{}
+    }
+
+A function that changes the length of a slice takes the slice over and returns the new
+one, as append does:
+
+    func reset(xs sink []int) []int {
+        return []int{}
+    }
+
+    func main() {
+        xs := []int{1, 2, 3}
+        xs = reset(xs)
+        println(len(xs))
+    }
+
+When the slice is a field of a struct, lend the struct: a field of an inout parameter
+is a place like any other, and can be assigned and appended to.
+
+    type Stack struct{ items []int }
+
+    func (s inout Stack) Push(v int) {
+        s.items = append(s.items, v)
+    }
+
+The same holds for a variable that holds a window: swap, replace and take change values
+that their places own, and a window owns nothing. Name the elements to change, as in
+swap(&w[0], &w[1]).
+
+An inout parameter of an interface type borrows the caller's value under the interface.
+The caller may have lent a variable of any type that implements it, so another value of
+the interface may not fit in that variable. The methods of the value can be called, also
+those the interface lists as inout, which change the caller's value where it is, and it
+can be passed on. To give the caller another value, return it.
+
+    type Stepper interface {
+        inout Step() int
+    }
+
+    func restart(s inout Stepper) {
+        s = Counter{}
+    }
+
+The caller of restart may have written restart(&log) with a variable of another type
+that implements Stepper, and a Counter cannot be stored in that variable. A borrow of
+such a parameter, b := &s, stands for the same value and cannot be assigned as a whole
+either.
+
+A borrow that sees what a value holds as an interface type is the same kind of value:
+
+    switch v := &shape.(type) {
+    case Grower:
+        v.Grow()
+    }
+
+Here v reaches what shape holds, where it is, as a Grower. Its methods can change that
+value. Another Grower cannot be assigned to v: shape holds only the types it was declared
+for, and the new value may be of none of them. Assign to shape itself instead.
+`},
+	{CaptureEscapes, "a function literal that escapes captures a borrow or a window", `
+A function literal can use the variables of the function it is written in. How it holds
+them depends on what happens to the literal.
+
+A literal that is called where it is written, passed for a function parameter, or kept
+in a local variable that is only called or passed that way, borrows what it uses: it
+cannot outlive the variables, so nothing is copied or moved.
+
+A literal that is stored in a field, an element or a package variable, returned, or
+given to a sink parameter escapes: it may be called after the function that made it
+has returned. Such a function value owns everything it captured. Values of copy types
+are copied into it and values of move types are moved into it.
+
+A borrow or a window cannot be owned: it refers to a value that some other place owns,
+and that place may be gone when the function value is called.
+
+Example of the mistake:
+
+    func counter(all []int) func() int {
+        w := all[1:]
+        return func() int { return len(w) }
+    }
+
+Give the function value something of its own. Compute what it needs before the literal:
+
+    func counter(all []int) func() int {
+        n := len(all[1:])
+        return func() int { return n }
+    }
+
+or copy the elements, so that the literal captures a slice that owns them:
+
+    func counter(all []int) func() int {
+        mine := clone(all[1:])
+        return func() int { return len(mine) }
+    }
+`},
+	{CallNeedsExclusive, "a function value called through a place that can only be read", `
+The type of a function value does not say whether calling it changes what it captured.
+A counter and a pure function have the same type:
+
+    next := func() int {
+        n++
+        return n
+    }
+    same := func() int { return n }
+
+So every call through a function value counts as a change to the value, and needs the
+same access as a write: the place that holds the function value must be one that the
+caller of the function value may change.
+
+A local variable, an inout or sink parameter, and a parameter of a function type in
+the default mode can be called. A function value in a place that is only lent for
+reading cannot: a field of a parameter in the default mode, and a package variable once
+the package is initialized.
+
+Example of the mistake:
+
+    type Button struct{ onClick func() }
+
+    func press(b Button) {
+        b.onClick()
+    }
+
+Without the rule, the same function value could be entered twice through two read only
+borrows, and the second call could free something the first still uses.
+
+Lend the struct for writing:
+
+    func press(b inout Button) {
+        b.onClick()
+    }
+
+    func main() {
+        b := Button{onClick: func() { println("click") }}
+        press(&b)
+    }
+
+or pass the function value itself, which a parameter of a function type lends
+exclusively:
+
+    func run(f func()) {
+        f()
+    }
+
+A function that is named by its declaration is not a value in a place, and is called
+from anywhere.
+
+Passing a function value on for a parameter counts as calling it, since the function
+that receives it may call it. So call(b.onClick) in press above is the same mistake as
+b.onClick(), and has the same ways out.
+`},
+	{HeldByLoop, "a slice or a map assigned inside a loop that ranges over it", `
+A range loop holds the slice or the map it ranges over until it ends. The body may
+change what is inside: it may assign elements of the slice, and it may assign, insert
+and delete entries of the map. It may not give the variable another value: for a slice
+that means growing it with append, shortening it or replacing it, and for a map
+replacing it. The loop would go on over storage that is gone.
+
+Example of the mistake:
+
+    func main() {
+        xs := []int{1, 2, 3}
+        for _, v := range xs {
+            if v == 2 {
+                xs = append(xs, v)
+            }
+        }
+        println(len(xs))
+    }
+
+In Go this loop walks the three elements that xs had when the loop started, while xs
+grows behind it. Here the slice has one owner and the old storage is freed when it
+grows, so the loop is rejected.
+
+A loop that counts holds nothing, and its body may change the slice freely:
+
+    n := len(xs)
+    for i := 0; i < n; i++ {
+        if xs[i] == 2 {
+            xs = append(xs, xs[i])
+        }
+    }
+
+For a map, build the new one in another variable and assign it after the loop.
+
+The same holds for something the slice or map is part of: inside a loop over
+x.tables[0], x.tables cannot be assigned.
+
+The loop holds the variable against every way of replacing it, not only an assignment
+that is written in the body. Lending it for writing to a function that could replace
+it is rejected too:
+
+    type Bag struct{ items []int }
+
+    func (b inout Bag) Add(v int) { b.items = append(b.items, v) }
+
+    func main() {
+        b := Bag{}
+        b.Add(1)
+        for _, v := range b.items {
+            b.Add(v)
+        }
+    }
+
+Collect what to add in another slice inside the loop, and add it after the loop.
+`},
+	{ChangedWhileBorrowed, "a value changed while a borrow of it is still used", `
+A borrow refers to a value where it is: u := &users[0] makes u another name for the
+first element of users, and a window w := nums[1:3] refers to two elements of nums.
+Nothing is copied.
+
+That is safe as long as the value stays where it is and what it is. So while a borrow
+is in use, the value it was made from may be read and may be borrowed again for reading,
+and may not be changed: not assigned, not grown or shortened, not lent for writing.
+
+Example of the mistake:
+
+    func main() {
+        nums := []int{1, 2, 3}
+        first := &nums[0]
+        nums = append(nums, 4)
+        println(first)
+    }
+
+append may move the elements to larger storage and free the old. first would refer to
+storage that is gone. In Go the garbage collector keeps the old storage alive and first
+silently refers to a stale copy; here the program is rejected.
+
+A borrow is in use from where it is made to where it is last used, not to the end of
+its block. Everything is allowed again after the last use:
+
+    func main() {
+        nums := []int{1, 2, 3}
+        first := &nums[0]
+        println(first)
+        nums = append(nums, 4)
+    }
+
+or borrow again after the change:
+
+    nums = append(nums, 4)
+    first := &nums[0]
+    println(first)
+
+Two fields of one struct are different places: a borrow of p.name does not stop a
+change to p.age. Two elements of one slice are not told apart, since the compiler
+cannot know that two indices differ: a borrow of xs[i] stops a change to xs[j].
+
+A borrow made from a borrow keeps the first one in use: with v := &u.name, the value u
+was made from stays unchanged until v is last used.
+
+A function literal that is held in a variable, and a deferred call, reach the
+variables they use where they are, and borrow what those variables hold where the
+literal or the defer statement is written. A variable that holds a window or a borrow
+is therefore not given another one while the function value is still used:
+
+    func main() {
+        xs := []int{1, 2, 3}
+        ys := []int{4, 5, 6}
+        w := xs[0:2]
+        first := func() int { return w[0] }
+        w = ys[0:1]
+        ys = append(ys, 7)
+        println(first())
+    }
+
+first would read through w, which now refers to ys, and ys was never lent to it.
+Declare a second variable for the other window, or use first for the last time before
+w is given another value.
+`},
+	{MovedWhileBorrowed, "a value moved while a borrow of it is still used", `
+A borrow refers to a value where it is. A value of a move type that is assigned to
+another variable, returned, or passed to a sink parameter leaves its place, and the
+place holds nothing afterwards. A borrow of it would be left with nothing to refer to.
+
+Example of the mistake:
+
+    func consume(xs sink []int) int { return len(xs) }
+
+    func main() {
+        nums := []int{1, 2, 3}
+        w := nums[0:2]
+        n := consume(nums)
+        println(n, len(w))
+    }
+
+A borrow is in use from where it is made to where it is last used. Use it for the last
+time before the value moves:
+
+    func main() {
+        nums := []int{1, 2, 3}
+        w := nums[0:2]
+        k := len(w)
+        n := consume(nums)
+        println(n, k)
+    }
+`},
+	{UsedWhileLent, "a value used while a borrow that is written through holds it", `
+A borrow that the function writes through holds its value alone. From where the borrow
+is made to where it is last used, no other name reaches the value: not to change it,
+and not to read it either.
+
+A borrow made with & is such a borrow when the function writes through it. A window
+made with &, as w := &nums[1:3], always is.
+
+Example of the mistake:
+
+    type user struct{ score int }
+
+    func main() {
+        users := []user{{score: 1}, {score: 2}}
+        u := &users[0]
+        u.score = users[1].score + 1
+        println(u.score)
+    }
+
+The compiler cannot tell users[1] from users[0], so it cannot know that the read does
+not see the element that u is about to change. Two borrows for writing of the same
+slice are rejected for the same reason.
+
+Read what is needed before the borrow is made:
+
+    func main() {
+        users := []user{{score: 1}, {score: 2}}
+        other := users[1].score
+        u := &users[0]
+        u.score = other + 1
+        println(u.score)
+    }
+
+or reach the value through the borrow until its last use. For two elements of one
+slice, the builtin swap exchanges them, as swap(&xs[i], &xs[j]).
+
+Two fields of one struct are different places, and can be borrowed for writing at the
+same time.
+
+A function literal that is only called, or passed to a function, borrows the variables
+it uses, from where it is written to the last use of the function value. One that
+writes a variable borrows it for writing:
+
+    total := 0
+    add := func(n int) { total += n }
+    add(1)
+    println(total)
+    add(2)
+
+total is read while add, which writes it, is still used. Read it after the last call
+of add. A method value that is kept in a variable borrows its receiver the same way,
+for writing when the method has an inout receiver.
+`},
+	{BorrowOutlives, "a borrow that is used after the value it refers to is freed", `
+A variable lives until the block that declares it ends, and what it owns is freed
+there. A borrow of it that is still used afterwards would refer to storage that is
+gone.
+
+Example of the mistake:
+
+    func main() {
+        var w []int
+        {
+            inner := []int{1, 2, 3}
+            w = inner[0:2]
+        }
+        println(len(w))
+    }
+
+inner is freed at the closing brace of the inner block, and w is read after it.
+
+Declare the value where the borrow is declared, so that it lives as long:
+
+    func main() {
+        inner := []int{1, 2, 3}
+        w := inner[0:2]
+        println(len(w))
+    }
+
+or keep a value that owns what it holds in place of the borrow, with clone:
+
+    func main() {
+        var kept []int
+        {
+            inner := []int{1, 2, 3}
+            kept = clone(inner[0:2])
+        }
+        println(len(kept))
+    }
+
+A deferred call runs when the function returns. A function literal that is deferred
+uses the variables it names as they are then, so each of them has to live until the
+function returns. A variable that a loop declares ends with every turn:
+
+    for i := 0; i < 3; i++ {
+        defer func() { println(i) }()
+    }
+
+Pass the value as an argument: an argument is computed where the defer statement
+stands, and belongs to the call.
+
+    for i := 0; i < 3; i++ {
+        defer func(n int) { println(n) }(i)
+    }
+
+The same holds for a borrow that a loop makes in every turn, as r in
+for _, r := range &rows: a deferred call that is lent r would hold it after the turn
+ended. Do in the loop what does not have to wait, or defer one call outside the loop
+that goes through the values again.
+
+A value that no variable holds lives until its statement ends. A deferred call owns
+such a value when it is given the whole of it, as in defer show(load()) and
+defer grow(&load()). A window or a part of it is a borrow, and the value is gone when
+the deferred call runs:
+
+    defer show(load()[1:])
+
+Give the value a name first, in a block that lasts until the function returns.
+`},
+	{OperandsOverlap, "two operands of one call or builtin that reach the same value", `
+An argument that is lent for writing with &, or given away to a sink parameter, has
+to be the only way the call reaches that value. The function is compiled knowing that
+what it may write is not also what it reads through another parameter.
+
+Example of the mistake:
+
+    func addAll(dst inout []int, src []int) {
+        for i, v := range src {
+            dst[i] += v
+        }
+    }
+
+    func main() {
+        nums := []int{1, 2, 3}
+        addAll(&nums, nums)
+        println(nums[0])
+    }
+
+Give the call two values that do not overlap. Read or clone one of them first:
+
+    func main() {
+        nums := []int{1, 2, 3}
+        same := clone(nums)
+        addAll(&nums, same)
+        println(nums[0])
+    }
+
+Arguments that are only read may overlap freely, and so may two different fields of
+one struct: f(&p.x, p.y) is accepted.
+
+The builtins that take two places follow the same rule. swap(&a, &a) and
+swap(&p, &p.next) are rejected, and replace(&x, x) is rejected because the new value
+would be moved out of the place it is stored in. One exception is made, because swap
+is known to handle it: two elements of one slice or array, as swap(&xs[i], &xs[j]),
+are accepted, and nothing happens when the two indices are equal.
+
+append and copy read elements and write elements, and both are written for a source
+that is a part of the slice they change, as Go's are: xs = append(xs, xs...) and
+copy(buf, buf[2:]) are accepted.
+
+A function value that changes a value is a way to that value too. A call that is
+given such a function value and is also lent the value has two ways to it:
+
+    push := bag.Push
+    defer each(bag.items, push)
+
+each would read bag.items while push changes bag. Give the call a copy or a clone of
+what it reads.
+
+An argument that is copied is read before the call takes over an argument that is
+moved, so eat(d, d.n) with a sink parameter for d passes what d.n held. An argument
+that is lent is lent when the call is made: both(d, d), which lends d and gives it
+away in one call, is rejected.
+`},
+	{LentAndNamed, "a package variable lent for writing to a function that uses it by name", `
+A package variable is written only while its package is initialized: in its
+initializer and in the init functions. After that it is frozen, and every function
+reads it freely.
+
+While the package is initialized, an init function may lend a package variable for
+writing with &. The function that receives it then has two ways to the same value
+when it also uses the variable by its name: its parameter, which it may write, and the
+name, which it reads. That is the mistake of two arguments that overlap (E0814), in a
+form no call shows.
+
+Example of the mistake:
+
+    type config struct{ items []string }
+
+    var cfg config
+
+    func setup(c inout config) {
+        first := &cfg.items[0]
+        c.items = append(c.items, "b")
+        println(first)
+    }
+
+    func init() {
+        cfg.items = append(cfg.items, "a")
+        setup(&cfg)
+    }
+
+append moves the items to larger storage through c, and first still refers to the old
+storage through cfg.
+
+Use the parameter alone in the function that is lent the variable:
+
+    func setup(c inout config) {
+        c.items = append(c.items, "b")
+        println(c.items[0])
+    }
+
+The rule looks through calls: a function that is lent the variable may not call another
+that uses the variable by name. A call through an interface value or through a
+function value is taken to reach every function of the program, since the compiler
+does not follow which ones can stand behind it: it counts as using every package
+variable that some function names.
+
+A deferred call is checked the same way. defer setup(&cfg) in an init function lends
+cfg until init returns, and setup must not use cfg by name.
+`},
+	{CaptureRebound, "a borrow or a window given something else to refer to inside a function literal", `
+A borrow and a window refer to a value that another place owns. cb checks, in the
+function that declares them, that the value outlives them and is not changed while
+they are used.
+
+A function literal can use a borrow or a window of the function around it: it reads
+and writes through it. It cannot make it refer to something else. The literal runs
+when it is called, perhaps many times, and the check of the function around it does
+not follow what a call would change.
+
+Example of the mistake:
+
+    func main() {
+        a := []int{1, 2, 3}
+        b := []int{4, 5, 6}
+        w := a[0:2]
+        pick := func() { w = b[0:1] }
+        pick()
+        println(w[0])
+    }
+
+Give the window its new elements in the function that declares it. The literal can
+return what is needed to choose them:
+
+    func main() {
+        a := []int{1, 2, 3}
+        b := []int{4, 5, 6}
+        w := a[0:2]
+        second := func() bool { return len(a) > 2 }
+        if second() {
+            w = b[0:1]
+        }
+        println(w[0])
+    }
+
+A window that only the literal needs is declared inside it:
+
+    pick := func() int {
+        mine := b[0:1]
+        return mine[0]
+    }
+
+To write the value a borrow refers to, assign without &: u = v writes through u, and
+u = &v would make u refer to v.
+`},
+	{ModeAsName, "inout or sink as the name of a parameter that needs no name", `
+The words inout and sink are modes only where they follow the name of a parameter:
+
+    func fill(p inout []byte) int
+
+Before a type, with no name in front, the word is the name of the parameter, as it is in
+Go, where a parameter may be called sink. So in
+
+    type Filler func(inout []byte) int
+
+the function type has one parameter in the default mode, and inout is its name. In a
+function type and in a method of an interface the name of a parameter is never used, so
+the mode was most likely meant, and the compiler says so.
+
+Example of the mistake:
+
+    type Reader interface {
+        Read(inout []byte) int
+    }
+
+Give the parameter the name _, and the word after it is its mode:
+
+    type Reader interface {
+        Read(_ inout []byte) int
+    }
+
+A name of your own does as well, and tells the reader more: Read(p inout []byte) int.
+
+In the declaration of a function the same spelling is accepted, since Go code names
+parameters that way: func drain(sink Writer) has a parameter named sink that is lent for
+reading. A call that passes &x for it gets a message that points at the name (E0801).
 `},
 }
 

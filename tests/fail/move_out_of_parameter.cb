@@ -1,0 +1,11 @@
+package main
+
+type Box struct{ items []int }
+
+func items(b Box) []int {
+	return b.items
+}
+
+func main() {
+	println(len(items(Box{items: []int{1}})))
+}

@@ -1,0 +1,10 @@
+package main
+
+func done() {
+	println("done")
+}
+
+func main() {
+	defer (done())
+	println("working")
+}

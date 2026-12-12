@@ -1,0 +1,19 @@
+package main
+
+type Box struct{ items []int }
+
+func total(xs sink []int) int {
+	sum := 0
+	for i := 0; i < len(xs); i++ {
+		sum += xs[i]
+	}
+	return sum
+}
+
+func weigh(b Box) int {
+	return total(b.items)
+}
+
+func main() {
+	println(weigh(Box{items: []int{1, 2}}))
+}

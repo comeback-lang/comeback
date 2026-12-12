@@ -1,9 +1,10 @@
 File package=main
 
-error[E0199]: pointer types (`*T`) are not supported yet
+error[E0101]: a struct cannot embed a pointer
   at EmbeddedField/pointer.cb:4:2
   |
 4 |     *Shape
-  |     ^ not supported by this version of cb
+  |     ^ expected the name of a field here
   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
+note: an embedded field is the name of a type alone; a pointer is held in a field that has a name
+help: give the field a name, as in `shape *Shape`

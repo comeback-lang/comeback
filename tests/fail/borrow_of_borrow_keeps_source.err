@@ -1,0 +1,17 @@
+error[E0810]: `users` is changed while `t` borrows from it
+  at fail/borrow_of_borrow_keeps_source.cb:12:2
+   |
+10 |     u := &users[0]
+   |          ~~~~~~~~~ `u` borrows `users` here
+11 |     t := &u.tags
+12 |     users = append(users, user{name: "bob"})
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `users` is changed here
+13 |     println(len(t))
+   |                 ~ `t` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: `t` was made from `u`: a borrow that is made from another keeps in use what the first one borrowed
+help: use `t` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+cb: found 1 error; run `cb explain E0810` to read more about it

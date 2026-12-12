@@ -1,0 +1,15 @@
+package main
+
+type Row []int
+
+func (r Row) Len() int { return len(r) }
+
+type Sized interface {
+	Len() int
+}
+
+func main() {
+	all := []int{1, 2, 3, 4}
+	var s Sized = Row(all[1:])
+	println(s.Len())
+}

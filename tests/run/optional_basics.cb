@@ -52,13 +52,14 @@ func total(list [](int?)) int {
 func main() {
 	// The zero value is none, for a variable of the package and of a function.
 	var local int?
+	var tally int?
 	println(counter == none, local == none)
-	counter = 5
-	local = counter
-	println(counter != none, local != none)
-	show("counter", counter)
-	counter = none
-	show("counter", counter)
+	tally = 5
+	local = tally
+	println(tally != none, local != none)
+	show("counter", tally)
+	tally = none
+	show("counter", tally)
 
 	// A T goes where a T? is expected.
 	show("half of 8", half(8))

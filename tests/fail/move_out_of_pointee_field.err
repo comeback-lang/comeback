@@ -1,0 +1,17 @@
+error[E0701]: `b.items` cannot be stored in the new variable `items`: that would move it out of what `b` points at
+  at fail/move_out_of_pointee_field.cb:7:11
+  |
+6 |     b := new(Box{items: []int{1}})
+  |     ~ `b` is declared here
+7 |     items := b.items
+  |              ^^^^^^^ a `[]int` is moved, not copied
+  |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(b.items)`
+help: to take the value and leave another in its place, write `replace(&b.items, ...)`
+help: to look at the value where it is, borrow it
+  |
+7 |     items := &b.items
+  |              +
+
+cb: found 1 error; run `cb explain E0701` to read more about it

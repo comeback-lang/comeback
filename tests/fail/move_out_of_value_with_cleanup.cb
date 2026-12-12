@@ -1,0 +1,16 @@
+package main
+
+type File struct {
+	fd    int
+	lines []string
+}
+
+func (f inout File) cleanup() {
+	f.fd = -1
+}
+
+func main() {
+	f := File{fd: 3}
+	lines := f.lines
+	println(len(lines))
+}

@@ -1,0 +1,26 @@
+package main
+
+type config struct {
+	items []string
+}
+
+var cfg config
+
+func count() int {
+	return len(cfg.items)
+}
+
+func setup(items inout []string) {
+	items[0] = "changed"
+	println(count())
+}
+
+func init() {
+	cfg.items = append(cfg.items, "a")
+	c := &cfg
+	setup(&c.items)
+}
+
+func main() {
+	println(len(cfg.items))
+}

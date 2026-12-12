@@ -1,0 +1,15 @@
+package main
+
+type Box struct{ items []int }
+
+func find(n int) Box? {
+	if n == 0 {
+		return none
+	}
+	return Box{items: []int{n}}
+}
+
+func main() {
+	b := &find(1) or { return }
+	println(len(b.items))
+}

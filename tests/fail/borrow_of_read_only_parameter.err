@@ -1,0 +1,12 @@
+error[E0410]: `&xs` lends `xs` for writing, but the parameter `xs` is read only
+  at fail/borrow_of_read_only_parameter.cb:10:7
+   |
+ 9 | func zero(xs []int) {
+   |           ~~ `xs` is declared in the default mode, which borrows it for reading
+10 |     fill(&xs, 0)
+   |          ^^^ this would change what the caller lent
+   |
+note: a slice is a move type, and a parameter of a move type is lent by the caller; only the mode `inout` lets the function change it
+help: to change the caller's value, declare the parameter `inout`: `xs inout []int`; the caller then passes it with `&`
+
+cb: found 1 error; run `cb explain E0410` to read more about it

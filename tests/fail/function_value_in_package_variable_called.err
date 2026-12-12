@@ -1,0 +1,13 @@
+error[E0808]: `op` cannot be called: it is held in the package variable `op`, which is read only once the package is initialized
+  at fail/function_value_in_package_variable_called.cb:8:10
+  |
+5 | var op = double
+  |     ~~ `op` is a package variable
+ ...
+8 |     println(op(2))
+  |             ^^ the function may change what it captured
+  |
+note: the type of a function does not say whether calling it changes what it captured, so every call through a function value counts as a write to the place that holds it
+help: for a choice among functions that are known, call them by name in a `switch`; a function that is passed along goes through a parameter
+
+cb: found 1 error; run `cb explain E0808` to read more about it

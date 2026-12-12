@@ -1,0 +1,217 @@
+package types
+
+// Facts about ownership that messages need in words: why a type is a move type, and
+// whether a value of it can be cloned. And one that frees need: whether a value owns
+// anything.
+
+// NeedsDrop reports whether a value of x may own something that has to be given back
+// when the owner of the value dies: the bytes of a string, the buffer of a slice, a
+// map, what a pointer owns, what an interface value holds, a function value with what
+// it captured, and anything that holds one of them. A value of a type with a cleanup
+// method needs the call of that method. Numbers and booleans own nothing, nor does
+// what is made only of them.
+func (t Table) NeedsDrop(x Type) bool {
+	if t.HasCleanup(x) {
+		return true
+	}
+	u := t.Underlying(x)
+	n := t.types[u]
+	switch n.kind {
+	case KindString, KindSlice, KindMap, KindPointer, KindFunc:
+		return true
+	case KindArray:
+		return n.length > 0 && t.NeedsDrop(n.elem)
+	case KindOptional:
+		return t.NeedsDrop(n.elem)
+	case KindResult:
+		return t.NeedsDrop(n.elem) || t.NeedsDrop(n.key)
+	case KindInterface:
+		if n.count == 0 {
+			return true
+		}
+		for i := 0; i < int(n.count); i++ {
+			if t.NeedsDrop(t.elems[int(n.first)+i]) {
+				return true
+			}
+		}
+	case KindTuple:
+		for i := 0; i < int(n.count); i++ {
+			if t.NeedsDrop(t.elems[int(n.first)+i]) {
+				return true
+			}
+		}
+	case KindStruct:
+		for i := 0; i < int(n.count); i++ {
+			if t.NeedsDrop(t.fields[int(n.first)+i].Type) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// ZeroCleans reports whether freeing a zero value of x would call a cleanup method:
+// a type that has one, and an array, struct, tuple, result or union that holds such a
+// type in place. The none of an optional, an empty slice or map and a pointer hold
+// nothing to clean up.
+func (t Table) ZeroCleans(x Type) bool {
+	if t.HasCleanup(x) {
+		return true
+	}
+	u := t.Underlying(x)
+	n := t.types[u]
+	switch n.kind {
+	case KindArray:
+		return n.length > 0 && t.ZeroCleans(n.elem)
+	case KindResult:
+		return t.ZeroCleans(n.elem) || t.ZeroCleans(n.key)
+	case KindInterface, KindTuple:
+		for i := 0; i < int(n.count); i++ {
+			if t.ZeroCleans(t.elems[int(n.first)+i]) {
+				return true
+			}
+		}
+	case KindStruct:
+		for i := 0; i < int(n.count); i++ {
+			if t.ZeroCleans(t.fields[int(n.first)+i].Type) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// article puts a name in a message with its article: "an `int`", "a `User`".
+func article(name string) string {
+	switch name[0] {
+	case 'a', 'e', 'i', 'o', 'A', 'E', 'I', 'O':
+		return "an `" + name + "`"
+	}
+	return "a `" + name + "`"
+}
+
+// WhyMoves says why a type is a move type, as a clause: "a slice is a move type", "a
+// `Box` holds a slice, which makes it a move type".
+func (T Table) WhyMoves(t Type) string {
+	part, direct := T.owns(t, map[Type]bool{})
+	switch {
+	case part == "":
+		return "`" + T.String(t) + "` is a move type"
+	case direct && T.IsDynamic(t):
+		return "an interface value owns what it holds, so `" + T.String(t) + "` is a move type"
+	case direct && T.Kind(t) == KindNamed:
+		return article(T.String(t)) + " is " + part + ", and " + part + " is a move type"
+	case direct:
+		return part + " is a move type"
+	}
+	return article(T.String(t)) + " holds " + part + ", which makes it a move type"
+}
+
+// owns names what makes a type a move type: "a slice", "an owning pointer". The second
+// result says whether the type is that itself, or holds one.
+func (T Table) owns(t Type, seen map[Type]bool) (string, bool) {
+	if t == Invalid || seen[t] || T.IsCopy(t) {
+		return "", false
+	}
+	seen[t] = true
+	if T.HasCleanup(t) {
+		return "a type with a cleanup method", true
+	}
+	inside := func(u Type) string {
+		part, _ := T.owns(u, seen)
+		return part
+	}
+	switch T.Under(t) {
+	case KindSlice:
+		return "a slice", true
+	case KindMap:
+		return "a map", true
+	case KindPointer:
+		return "an owning pointer", true
+	case KindFunc:
+		return "a function value", true
+	case KindNoCopy:
+		return "a `nocopy` field", false
+	case KindInterface:
+		if T.IsDynamic(t) {
+			return "an interface value", true
+		}
+		for i := 0; i < T.NumMembers(t); i++ {
+			if part := inside(T.Member(t, i)); part != "" {
+				return part, false
+			}
+		}
+	case KindArray, KindOptional:
+		return inside(T.Elem(t)), false
+	case KindResult:
+		if part := inside(T.Value(t)); part != "" {
+			return part, false
+		}
+		return inside(T.Err(t)), false
+	case KindStruct:
+		for i := 0; i < T.NumFields(t); i++ {
+			if part := inside(T.Field(t, i).Type); part != "" {
+				return part, false
+			}
+		}
+	}
+	if T.Kind(t) == KindTuple {
+		for i := 0; i < T.Count(t); i++ {
+			if part := inside(T.At(t, i)); part != "" {
+				return part, false
+			}
+		}
+	}
+	return "", false
+}
+
+// Cloneable reports whether `clone` accepts a value of a type: everything but a type
+// with a cleanup method or a `nocopy` field, a function value and an interface value.
+func (T Table) Cloneable(t Type) bool {
+	return T.clones(t, map[Type]bool{})
+}
+
+// clones is Cloneable for one type; seen holds the types that are being looked into,
+// since a type may hold itself behind a slice, a map or a pointer.
+func (T Table) clones(t Type, seen map[Type]bool) bool {
+	if t == Invalid || seen[t] {
+		return true
+	}
+	seen[t] = true
+	if T.HasCleanup(t) {
+		return false
+	}
+	switch T.Under(t) {
+	case KindFunc, KindNoCopy:
+		return false
+	case KindInterface:
+		if T.IsDynamic(t) {
+			return false
+		}
+		for i := 0; i < T.NumMembers(t); i++ {
+			if !T.clones(T.Member(t, i), seen) {
+				return false
+			}
+		}
+	case KindArray, KindOptional, KindSlice, KindPointer:
+		return T.clones(T.Elem(t), seen)
+	case KindMap:
+		return T.clones(T.Key(t), seen) && T.clones(T.Elem(t), seen)
+	case KindResult:
+		return T.clones(T.Value(t), seen) && T.clones(T.Err(t), seen)
+	case KindStruct:
+		for i := 0; i < T.NumFields(t); i++ {
+			if !T.clones(T.Field(t, i).Type, seen) {
+				return false
+			}
+		}
+	}
+	if T.Kind(t) == KindTuple {
+		for i := 0; i < T.Count(t); i++ {
+			if !T.clones(T.At(t, i), seen) {
+				return false
+			}
+		}
+	}
+	return true
+}

@@ -1,0 +1,13 @@
+error[E0810]: a deferred call changes `xs` while another deferred call has it lent
+  at fail/deferred_calls_conflict.cb:10:17
+   |
+ 9 |     defer show(xs)
+   |                ~~ `xs` is lent to this deferred call until the function returns
+10 |     defer func() { xs = append(xs, 4, 5, 6, 7, 8, 9) }()
+   |                    ^^ this deferred call changes `xs` when it runs
+   |
+note: the deferred calls of a function run when it returns, the last one first; what one of them was lent has to stay as it is until every one of them has run
+help: give the call that was lent `xs` a value of its own: a copy or a `clone`
+help: or defer one function literal that does both, in the order that is meant
+
+cb: found 1 error; run `cb explain E0810` to read more about it

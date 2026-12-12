@@ -1,0 +1,16 @@
+error[E0810]: `s` is changed while `area` holds it as its receiver
+  at fail/method_value_receiver_changed.cb:18:2
+   |
+17 |     area := s.Area
+   |             ~ the method value borrows `s` here
+18 |     s = rect{w: 2, h: 5}
+   |     ^^^^^^^^^^^^^^^^^^^^ `s` is changed here
+19 |     println(area(), s.Area())
+   |             ~~~~~~ `area` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: a method value that is only called, or lent to a call, borrows its receiver: from where it is written to the last use of the function value
+help: use `area` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+cb: found 1 error; run `cb explain E0810` to read more about it

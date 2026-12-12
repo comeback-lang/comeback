@@ -1,0 +1,33 @@
+package main
+
+type Counter struct{ n int }
+
+func (c inout Counter) Add(k int) { c.n += k }
+func (c Counter) Get() int        { return c.n }
+
+type Bag struct{ items []int }
+
+func (b inout Bag) Push(n int) { b.items = append(b.items, n) }
+
+func keep(f sink func(int)) func(int) { return f }
+
+func main() {
+	c := Counter{}
+	add := c.Add
+	add(4)
+	add(5)
+	println(c.n)
+	get := c.Get
+	stored := []func() int{}
+	stored = append(stored, get)
+	c.Add(1)
+	println(stored[0](), c.Get())
+	b := Bag{}
+	push := b.Push
+	push(1)
+	defer push(2)
+	b2 := Bag{}
+	held := keep(b2.Push)
+	held(3)
+	held(4)
+}

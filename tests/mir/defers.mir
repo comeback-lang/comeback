@@ -1,0 +1,244 @@
+func main.missing.Error(_0 m missing) (_1 string) {
+b0:
+    _1 = "missing"
+    return
+b1:
+    unreachable
+}
+
+func main.show(_0 xs lent []int) {
+    _1 int
+b0:
+    _1 = len(_0)
+    println(_1)
+    return
+}
+
+func main.sum(_0 xs lent []int) (_1 total int) {
+    _2 lent int
+    _3 lent int
+    _4 lent []int
+    _5 int
+    _6 int
+    _7 bool
+    _8 v int
+    _9 int
+    _10 int
+    _11 int
+    _12 int
+b0:
+    _2 = 0
+    _3 = 0
+    _1 = zero int
+    _2 = defer main.sum.defer1(&_1)
+    _4 = hold _0
+    _5 = 0
+    goto b1
+b1:
+    _6 = len(_4)
+    _7 = _5 < _6
+    branch _7, b2, b4
+b2:
+    _8 = _4[_5]
+    _3 = defer main.sum.defer2(_8), in a loop
+    _9 = _8
+    _10 = _1 + _9
+    _1 = _10
+    end _8
+    goto b3
+b3:
+    _5 = _5 + 1
+    goto b1
+b4:
+    _1 = _1
+    _11 = run deferred _2, _3
+    return
+b5:
+    unreachable
+}
+
+func main.find(_0 xs lent []int, _1 want int) (_3 int ! error) {
+    _2 at int
+    _4 lent int
+    _5 lent []int
+    _6 int
+    _7 int
+    _8 bool
+    _9 i int
+    _10 v int
+    _11 bool
+    _12 int ! error
+    _13 int
+    _14 int
+    _15 int
+    _16 missing
+    _17 error
+    _18 int ! error
+    _19 int
+    _20 int
+    _21 int
+    _22 int
+b0:
+    _4 = 0
+    _2 = zero int
+    _4 = defer main.find.defer1(&_2)
+    _5 = hold _0
+    _6 = 0
+    goto b1
+b1:
+    _7 = len(_5)
+    _8 = _6 < _7
+    branch _8, b2, b4
+b2:
+    _9 = _6
+    _10 = _5[_6]
+    _11 = _10 == _1
+    branch _11, b5, b6
+b3:
+    _6 = _6 + 1
+    goto b1
+b4:
+    _16 = zero missing
+    _17 = interface error(_16)
+    _18 = build error(move _17)
+    switch _18 [error: b12, value: b11]
+b5:
+    _12 = build value(_9)
+    switch _12 [error: b8, value: b7]
+b6:
+    end _10, _9
+    goto b3
+b7:
+    _14 = _12.value
+    _2 = _14
+    _15 = run deferred _4
+    _3 = build value(_2)
+    drop _12
+    end _12
+    end _10, _9
+    end _2
+    return
+b8:
+    _3 = move _12
+    _13 = run deferred _4
+    end _12
+    end _10, _9
+    end _2
+    return
+b9:
+    unreachable
+b10:
+    goto b6
+b11:
+    _20 = _18.value
+    _2 = _20
+    _21 = run deferred _4
+    _3 = build value(_2)
+    drop _18
+    end _18, _17, _16
+    end _2
+    return
+b12:
+    _3 = move _18
+    _19 = run deferred _4
+    end _18, _17, _16
+    end _2
+    return
+b13:
+    unreachable
+b14:
+    unreachable
+}
+
+func main.main() {
+    _0 lent int
+    _1 []int
+    _2 xs []int
+    _3 int
+    _4 int ! error
+    _5 int
+    _6 err error
+    _7 at int
+    _8 int
+    _9 int
+b0:
+    _0 = 0
+    _1 = make([]int, 3, 3)
+    _1[0] = 1, first value
+    _1[1] = 2, first value
+    _1[2] = 3, first value
+    _2 = move _1
+    end _1
+    _0 = defer main.main.defer1(lend _2)
+    _3 = call main.sum(lend _2) -> b1 unwind b6
+b1:
+    println(_3)
+    _4 = call main.find(lend _2, 2) -> b2 unwind b6
+b2:
+    switch _4 [error: b3, value: b4]
+b3:
+    _6 = move _4.error
+    end _4
+    _5 = -1
+    drop _6
+    end _6
+    goto b5
+b4:
+    _5 = _4.value
+    drop _4
+    end _4
+    goto b5
+b5:
+    _7 = _5
+    println(_7)
+    _8 = run deferred _0
+    drop _2
+    end _7, _2
+    return
+b6:
+    _9 = run deferred _0
+    drop _2
+    end _2
+    resume
+}
+
+func main.sum.func1(_0 total ref int) {
+    _1 int
+b0:
+    _1 = _0 * 2
+    _0 = _1
+    return
+}
+
+func main.find.func1(_0 at ref int) {
+b0:
+    _0 = _0 + 1
+    return
+}
+
+func main.sum.defer1(_0 ref int) {
+b0:
+    call main.sum.func1(&_0) -> b1
+b1:
+    return
+}
+
+func main.sum.defer2(_0 int) {
+b0:
+    println(_0)
+    return
+}
+
+func main.find.defer1(_0 ref int) {
+b0:
+    call main.find.func1(&_0) -> b1
+b1:
+    return
+}
+
+func main.main.defer1(_0 lent []int) {
+b0:
+    call main.show(lend _0) -> b1
+b1:
+    return
+}

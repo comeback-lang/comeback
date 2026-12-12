@@ -1,0 +1,14 @@
+package main
+
+func main() {
+	run(func() ! error {
+		v := load() or return
+		each(v, func(x int) {
+			println(x)
+		})
+		w := find(v) or {
+			return
+		}
+		return
+	})
+}

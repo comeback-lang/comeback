@@ -451,14 +451,14 @@ func TestRejects(t *testing.T) {
 		{"init is not a name", inMain(`init()`), "E0201@4:1"},
 		{"nil", inMain(`println(nil)`), "E0201@4:9"},
 		{"iota outside a constant", inMain(`println(iota)`), "E0201@4:9"},
-		{"later builtin", inMain(`x := new(int)` + "\n_ = x"), "E0199@4:6"},
 		{"undefined with a similar function", program("func greet() {}\nfunc main() { great() }"), "E0201@4:15 fix=greet"},
 		{"short names get no guess", inMain("x := 1\nprintln(x, y)"), "E0201@5:12"},
 
 		{"unused in an inner block", inMain("if true {\n\tx := 1\n}"), "E0209@5:2"},
 		{"only assigned", inMain("x := 1\nx = 2\nx++\nx += 3"), "E0209@4:1"},
 		{"field assigned only", program("type P struct{ X int }\nfunc main() {\n\tvar p P\n\tp.X = 1\n}"), "E0209@5:6"},
-		{"window written through is used", inMain("s := []int{1, 2}\nw := s[1:]\nw[0] = 5"), ""},
+		{"window written through is used", inMain("s := []int{1, 2}\nw := &s[1:]\nw[0] = 5"), ""},
+		{"window to read through is written", inMain("s := []int{1, 2}\nw := s[1:]\nw[0] = 5"), "E0410@6:1 fix=&"},
 		{"unused range variable", inMain("for i, v := range []int{1} {\n\tprintln(i)\n}"), "E0209@4:8"},
 		{"shadowed and unused", inMain("x := 1\n{\n\tx := 2\n}\nprintln(x)"), "E0209@6:2"},
 
@@ -519,7 +519,7 @@ func TestRejects(t *testing.T) {
 
 		{"assign to a function", program("func f() {}\nfunc main() { f = 1 }"), "E0409@4:15"},
 		{"assign to a type", inMain(`int = 1`), "E0409@4:1"},
-		{"assign to a map entry field", program("type P struct{ X int }\nfunc main() {\n\tm := map[string]P{}\n\tm[\"a\"].X = 1\n\tprintln(len(m))\n}"), "E0199@6:2"},
+		{"assign to a map entry field", program("type P struct{ X int }\nfunc main() {\n\tm := map[string]P{}\n\tm[\"a\"].X = 1\n\tprintln(len(m))\n}"), "E0409@6:2"},
 		{"increment of a constant", program("const k = 1\nfunc main() { k++ }"), "E0409@4:15"},
 		{"inout method on a constant", program("type N int\nfunc (n inout N) Inc() { n++ }\nconst k N = 1\nfunc main() { k.Inc() }"), "E0409@6:15"},
 		{"whole read only parameter assigned", program("func f(s []int) { s = []int{} }\nfunc main() { f([]int{}) }"), "E0410@3:19"},
@@ -559,8 +559,8 @@ func TestRejects(t *testing.T) {
 		{"slice literal index negative", inMain(`_ = []int{-1: 1}`), "E0420@4:11"},
 		{"key in a struct literal that is not a name", program("type P struct{ X int }\nfunc main() { _ = P{1 + 2: 3} }"), "E0420@4:21"},
 
-		{"range over a function", program("func f() {}\nfunc main() {\n\tfor range f {\n\t}\n}"), "E0199@5:12"},
-		{"range value of a map of slices", inMain("m := map[string][]int{}\nfor k, v := range m {\n\tprintln(k, len(v))\n}"), "E0431@5:8"},
+		{"range over a function", program("func f() {}\nfunc main() {\n\tfor range f {\n\t}\n}"), "E0421@5:12"},
+		{"range value of a map of slices", inMain("m := map[string][]int{}\nfor k, v := range m {\n\tprintln(k, len(v))\n}"), "E0431@5:8 fix=&"},
 		{"range over a map of slices by key", inMain("m := map[string][]int{}\nfor k := range m {\n\tprintln(k)\n}"), ""},
 
 		{"cap of a map", inMain("m := map[int]int{}\nprintln(cap(m))"), "E0422@5:13"},
@@ -580,15 +580,17 @@ func TestRejects(t *testing.T) {
 		{"append of a literal goes anywhere", inMain("t := append([]int{1}, 2)\nprintln(len(t))"), ""},
 		{"append of a window", inMain("s := []int{1, 2}\nt := append(s[:1], 9)\nprintln(len(t))"), "E0422@5:13"},
 
-		{"window stored in a struct", program("type T struct{ s []int }\nfunc main() {\n\ta := []int{1}\n\tt := T{a[:1]}\n\tprintln(len(t.s))\n}"), "E0199@6:9"},
-		{"window copied to another variable", inMain("a := []int{1}\nw := a[:1]\nv := w\nprintln(len(v))"), "E0199@6:6"},
-		{"window variable assigned", inMain("a := []int{1}\nw := a[:1]\nw = a[1:]\nprintln(len(w))"), "E0199@6:1"},
+		{"window stored in a struct", program("type T struct{ s []int }\nfunc main() {\n\ta := []int{1}\n\tt := T{a[:1]}\n\tprintln(len(t.s))\n}"), "E0804@6:9 fix=clone(a[:1])"},
+		{"window copied to another variable", inMain("a := []int{1}\nw := a[:1]\nv := w\nprintln(len(v))"), ""},
+		{"window variable assigned", inMain("a := []int{1}\nw := a[:1]\nw = a[1:]\nprintln(len(w))"), ""},
+		{"window variable assigned an owner", inMain("a := []int{1}\nw := a[:1]\nw = []int{2}\nprintln(len(w))"), "E0805@6:5"},
+		{"owner assigned a window", inMain("a := []int{1}\nb := []int{2}\nb = a[:1]\nprintln(len(b))"), "E0805@6:5 fix=clone(a[:1])"},
 		{"truncation with a low bound of a variable", inMain("s := []int{1, 2}\nn := 1\ns = s[n:]\nprintln(len(s))"), "E0430@6:7"},
 
 		{"value used as a statement", inMain("x := 1\nx"), "E0205@5:1"},
 		{"function named in a statement", program("func f(n int) {}\nfunc main() { f }"), "E0205@4:15"},
 		{"conversion as a statement", inMain("x := 1\nfloat64(x)"), "E0205@5:1"},
-		{"function as an argument", program("func f() {}\nfunc g(n int) {}\nfunc main() { g(f) }"), "E0199@5:17"},
+		{"function as an argument", program("func f() {}\nfunc g(n int) {}\nfunc main() { g(f) }"), "E0402@5:17"},
 		{"call of a call without a value", program("func f() {}\nfunc main() { f()() }"), "E0208@4:15"},
 		{"too many arguments for no parameters", program("func f() {}\nfunc main() { f(1) }"), "E0206@4:17 fix=f()"},
 		{"comma ok in an assignment", inMain("m := map[string]int{}\nvar v int\nvar ok bool\nv, ok = m[\"a\"]\nprintln(v, ok)"), "E0411@7:9"},

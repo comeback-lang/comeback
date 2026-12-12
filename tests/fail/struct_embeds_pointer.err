@@ -1,0 +1,10 @@
+error[E0101]: a struct cannot embed a pointer
+  at fail/struct_embeds_pointer.cb:8:2
+  |
+8 |     *Shape
+  |     ^ expected the name of a field here
+  |
+note: an embedded field is the name of a type alone; a pointer is held in a field that has a name
+help: give the field a name, as in `shape *Shape`
+
+cb: found 1 error; run `cb explain E0101` to read more about it

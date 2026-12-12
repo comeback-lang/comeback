@@ -1,7 +1,6 @@
 func main.Square.Area(_0 s Square) (_1 int) {
     _2 int
 b0:
-    _1 = zero int
     _2 = _0.side * _0.side
     _1 = _2
     return
@@ -14,12 +13,12 @@ func main.Square.Scale(_0 s Square, _1 by int) (_2 Shape) {
     _4 int
     _5 Shape
 b0:
-    _2 = zero Shape
     _3 = zero Square
     _4 = _0.side * _1
-    _3.side = _4
+    _3.side = _4, first value
     _5 = interface Shape(_3)
-    _2 = _5
+    _2 = move _5
+    end _5, _3
     return
 b1:
     unreachable
@@ -27,35 +26,38 @@ b1:
 
 func main.Count.Area(_0 c Count) (_1 int) {
 b0:
-    _1 = zero int
     _1 = _0
     return
 b1:
     unreachable
 }
 
-func main.twice(_0 s Shape) (_1 int) {
+func main.twice(_0 s lent Shape) (_1 int) {
     _2 Shape
     _3 int
 b0:
-    _1 = zero int
-    _2 = call (Shape).Scale(_0, 2) -> b1
+    _2 = call (Shape).Scale(lend _0, 2) -> b1
 b1:
-    _3 = call (Shape).Area(_2) -> b2
+    _3 = call (Shape).Area(lend _2) -> b2 unwind b4
 b2:
     _1 = _3
+    drop _2
+    end _2
     return
 b3:
     unreachable
+b4:
+    drop _2
+    end _2
+    resume
 }
 
-func main.side(_0 s Shape) (_1 int) {
-    _2 Shape
+func main.side(_0 s lent Shape) (_1 int) {
+    _2 lent Shape
     _3 Square?
     _4 Square
     _5 q Square
 b0:
-    _1 = zero int
     _2 = _0
     branch _2 is Square, b2, b3
 b1:
@@ -67,12 +69,16 @@ b3:
     _3 = build none
     goto b1
 b4:
+    end _3
     _1 = 0
     return
 b5:
     _4 = _3.some
+    end _3
     _5 = _4
+    end _4
     _1 = _5.side
+    end _5
     return
 b6:
     unreachable
@@ -80,19 +86,17 @@ b7:
     unreachable
 }
 
-func main.name(_0 a any) (_1 string) {
-    _2 any
-    _3 Namer?
-    _4 v Namer
-    _5 v string
+func main.name(_0 a lent any) (_1 string) {
+    _2 ref any
+    _3 lent Namer
+    _4 v ref Namer
+    _5 v ref string
     _6 string
 b0:
-    _1 = zero string
-    _2 = _0
-    _3 = _2 as? Namer
-    switch _3 [none: b4, some: b5]
+    _2 = &_0
+    branch _2 is Namer, b4, b5
 b1:
-    _6 = call (Namer).Name(_4) -> b8
+    _6 = call (Namer).Name(lend _4) -> b8
 b2:
     _1 = _5
     return
@@ -100,17 +104,20 @@ b3:
     _1 = "?"
     return
 b4:
-    branch _2 is string, b6, b7
-b5:
-    _4 = _3.some
+    _3 = _2 as Namer (tested)
+    _4 = &_3
     goto b1
+b5:
+    branch _2 is string, b6, b7
 b6:
-    _5 = _2.(string)
+    _5 = &_2.(string)
     goto b2
 b7:
     goto b3
 b8:
     _1 = _6
+    drop _6
+    end _6
     return
 b9:
     goto b3
@@ -123,18 +130,17 @@ b11:
 func main.widen(_0 s Shape) (_1 any) {
     _2 any
 b0:
-    _1 = zero any
-    _2 = _0 as any
-    _1 = _2
+    _2 = move _0 as any
+    _1 = move _2
+    end _2
     return
 b1:
     unreachable
 }
 
-func main.same(_0 a any, _1 b any) (_2 bool) {
+func main.same(_0 a lent any, _1 b lent any) (_2 bool) {
     _3 bool
 b0:
-    _2 = zero bool
     _3 = compare _0 == _1 -> b1
 b1:
     _2 = _3
@@ -143,22 +149,23 @@ b2:
     unreachable
 }
 
-func main.count(_0 m map[any]int, _1 k any) (_2 int) {
-    _3 any
+func main.count(_0 m lent map[any]int, _1 k lent any) (_2 int) {
+    _3 lent any
     _4 int?
     _5 int
 b0:
-    _2 = zero int
     _3 = _1
     check key _3 can be hashed -> b1
 b1:
     _4 = lookup _0[_3]
     switch _4 [none: b2, some: b3]
 b2:
+    end _4
     _5 = 0
     goto b4
 b3:
     _5 = _4.some
+    end _4
     goto b4
 b4:
     _2 = _5
@@ -171,35 +178,40 @@ func main.area(_0 t Token) (_1 int) {
     _2 Token
     _3 int
 b0:
-    _1 = zero int
     _2 = _0
     switch _2 [Square: b2, Count: b3]
 b1:
     _1 = _3
+    end _2
     return
 b2:
-    _3 = call main.Square.Area(_2.(Square)) -> b1
+    _3 = call main.Square.Area(_2.(Square)) -> b1 unwind b5
 b3:
-    _3 = call main.Count.Area(_2.(Count)) -> b1
+    _3 = call main.Count.Area(_2.(Count)) -> b1 unwind b5
 b4:
     unreachable
+b5:
+    end _2
+    resume
 }
 
 func main.store(_0 t Token) (_1 any) {
     _2 Token
     _3 any
 b0:
-    _1 = zero any
     _2 = _0
     switch _2 [Square: b2, Count: b3]
 b1:
-    _1 = _3
+    _1 = move _3
+    end _3
     return
 b2:
     _3 = interface any(_2.(Square))
+    end _2
     goto b1
 b3:
     _3 = interface any(_2.(Count))
+    end _2
     goto b1
 b4:
     unreachable
@@ -227,41 +239,104 @@ func main.main() {
     _18 Square
     _19 any
     _20 bool
+    _21 flag of _2 bool
 b0:
+    _21 = false
     _0 = zero Square
-    _0.side = 3
+    _0.side = 3, first value
     _1 = interface Shape(_0)
-    _2 = _1
-    _3 = call main.twice(_2) -> b1
+    _2 = move _1
+    _21 = true
+    end _1, _0
+    _3 = call main.twice(lend _2) -> b1 unwind b10
 b1:
-    _4 = call main.side(_2) -> b2
+    _4 = call main.side(lend _2) -> b2 unwind b10
 b2:
-    _5 = call main.widen(_2) -> b3
+    _21 = false
+    _5 = call main.widen(move _2) -> b3 unwind b10
 b3:
-    _6 = call main.name(_5) -> b4
+    _6 = call main.name(lend _5) -> b4 unwind b11
 b4:
     _7 = interface any(1)
     _8 = interface any("1")
-    _9 = call main.same(_7, _8) -> b5
+    _9 = call main.same(lend _7, lend _8) -> b5 unwind b12
 b5:
     _10 = make(map[any]int)
     _11 = interface any(2)
-    _12 = call main.count(_10, _11) -> b6
+    _12 = call main.count(lend _10, lend _11) -> b6 unwind b13
 b6:
     println(_3, _4, _6, _9, _12)
+    drop _11
+    drop _10
+    drop _8
+    drop _7
+    drop _6
+    drop _5
+    end _11, _10, _8, _7, _6, _5
     _13 = build Count(4)
-    _14 = call main.area(_13) -> b7
+    _14 = call main.area(_13) -> b7 unwind b14
 b7:
     _15 = zero Square
-    _15.side = 1
+    _15.side = 1, first value
     _16 = build Square(_15)
-    _17 = call main.store(_16) -> b8
+    _17 = call main.store(_16) -> b8 unwind b15
 b8:
     _18 = zero Square
-    _18.side = 1
+    _18.side = 1, first value
     _19 = interface any(_18)
-    _20 = call main.same(_17, _19) -> b9
+    _20 = call main.same(lend _17, lend _19) -> b9 unwind b16
 b9:
     println(_14, _20)
+    drop _19
+    drop _17
+    end _19, _18, _17, _16, _15, _13
+    end _2
+    _21 = false
     return
+b10:
+    branch _21, b17, b18
+b11:
+    drop _5
+    end _5, _2
+    _21 = false
+    resume
+b12:
+    drop _8
+    drop _7
+    drop _6
+    drop _5
+    end _8, _7, _6, _5, _2
+    _21 = false
+    resume
+b13:
+    drop _11
+    drop _10
+    drop _8
+    drop _7
+    drop _6
+    drop _5
+    end _11, _10, _8, _7, _6, _5, _2
+    _21 = false
+    resume
+b14:
+    end _13, _2
+    _21 = false
+    resume
+b15:
+    end _16, _15, _13, _2
+    _21 = false
+    resume
+b16:
+    drop _19
+    drop _17
+    end _19, _18, _17, _16, _15, _13, _2
+    _21 = false
+    resume
+b17:
+    drop _2
+    goto b18
+b18:
+    end _2
+    _21 = false
+    resume
 }

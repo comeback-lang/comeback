@@ -1,0 +1,12 @@
+package main
+
+func consume(xs sink []int) int {
+	return len(xs)
+}
+
+func main() {
+	nums := []int{1, 2, 3}
+	w := nums[0:2]
+	n := consume(nums)
+	println(n, len(w))
+}

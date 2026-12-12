@@ -1,0 +1,64 @@
+package main
+
+type File struct {
+	fd   int
+	name string
+}
+
+func (f inout File) cleanup() {
+	if f.fd >= 0 {
+		println("closing", f.name)
+		f.fd = -1
+	}
+}
+
+func (f sink File) Close() ! error {
+	println("Close", f.name)
+	f.fd = -1
+}
+
+type Pair struct {
+	first  File
+	second File
+}
+
+func open(name string) File {
+	return File{fd: 3, name: name}
+}
+
+func use(f File) int {
+	return f.fd
+}
+
+func keep(f sink File) {
+	println("kept", f.name)
+}
+
+func main() {
+	a := open("a")
+	b := open("b")
+	println(use(a))
+	if use(b) == 3 {
+		c := open("c")
+		println(c.name)
+	}
+	p := Pair{first: open("p1"), second: open("p2")}
+	println(p.first.name)
+	a = open("a2")
+	keep(b)
+	d := open("d")
+	d.Close() or {
+		println("close failed")
+	}
+	fs := []File{open("s1"), open("s2")}
+	fs = append(fs, open("s3"))
+	m := map[string]File{"k": open("m1")}
+	m["k"] = open("m2")
+	m["j"] = open("m3")
+	old := delete(m, "j")
+	if got := &old {
+		println("took", got.name)
+	}
+	println(len(fs), len(m))
+	println("end of main")
+}

@@ -1,0 +1,6 @@
+package main
+
+func main() {
+	table := make([]func(int) int, 3)
+	handlers := map[string]func(){}
+}

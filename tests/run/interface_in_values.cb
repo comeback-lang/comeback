@@ -23,11 +23,11 @@ type Either interface {
 	Slot | int
 }
 
-func first(shapes []Shape) Shape? {
-	if len(shapes) == 0 {
+func first(sides []int) Shape? {
+	if len(sides) == 0 {
 		return none
 	}
-	return shapes[0]
+	return Square{sides[0]}
 }
 
 func build(kind string, n int) Shape ! string {
@@ -41,13 +41,13 @@ func build(kind string, n int) Shape ! string {
 }
 
 func area(o Shape?) int {
-	s := o or { return -1 }
+	s := &o or { return -1 }
 	return s.Area()
 }
 
 func main() {
 	var o Shape? = Square{3}
-	println(area(o), area(none), area(first([]Shape{})), area(first([]Shape{Rect{2, 3}})))
+	println(area(o), area(none), area(first([]int{})), area(first([]int{6})))
 	o = none
 	println(o == none, area(o))
 	o = Rect{1, 1}
@@ -80,16 +80,16 @@ func main() {
 	slots := []Slot{{"empty", none, none}, {"full", Square{2}, "note"}, {"half", Rect{2, 2}, none}}
 	for i := 0; i < len(slots); i++ {
 		note := "no note"
-		if e := slots[i].extra {
+		if e := &slots[i].extra {
 			note = e.(string) or { "?" }
 		}
 		println(slots[i].name, area(slots[i].shape), note)
 	}
-	slots[0].shape = slots[1].shape
+	slots[0].shape = Square{2}
 	slots[1].shape = none
 	println(area(slots[0].shape), area(slots[1].shape))
 
-	var e Either = slots[2]
+	var e Either = Slot{"half", Rect{2, 2}, none}
 	switch v := e.(type) {
 	case Slot:
 		println("a slot with", area(v.shape))

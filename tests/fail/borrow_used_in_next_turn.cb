@@ -1,0 +1,12 @@
+package main
+
+func main() {
+	var w []int
+	for i := 0; i < 2; i++ {
+		if i == 1 {
+			println(w[0])
+		}
+		turn := []int{i}
+		w = turn[0:1]
+	}
+}

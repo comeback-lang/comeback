@@ -1,0 +1,14 @@
+package main
+
+type Handler struct {
+	name string
+	run  func() int
+}
+
+func call(h Handler) int {
+	return h.run()
+}
+
+func main() {
+	println(call(Handler{name: "a", run: func() int { return 1 }}))
+}

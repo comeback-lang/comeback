@@ -1,0 +1,182 @@
+func main.Dog.Name(_0 d Dog) (_1 string) {
+b0:
+    _1 = _0.name
+    drop _0
+    return
+b1:
+    unreachable
+}
+
+func main.Box.Name(_0 b lent Box) (_1 string) {
+b0:
+    _1 = "box"
+    return
+b1:
+    unreachable
+}
+
+func main.fill(_0 n int) (_1 []int) {
+    _2 []int
+    _3 out []int
+    _4 i int
+    _5 bool
+    _6 int
+    _7 int
+b0:
+    _2 = make([]int, 0, 0)
+    _3 = move _2
+    end _2
+    _4 = 0
+    goto b1
+b1:
+    _5 = _4 < _0
+    branch _5, b2, b4
+b2:
+    _6 = _4
+    _7 = len(_3)
+    _3 = grow(_3, 1)
+    _3[_7] = _6, first value
+    goto b3
+b3:
+    _4 = _4 + 1
+    goto b1
+b4:
+    end _4
+    _1 = move _3
+    end _3
+    return
+b5:
+    unreachable
+}
+
+func main.reads(_0 n lent Named) (_1 int) {
+    _2 lent Named
+    _3 v Dog
+    _4 int
+b0:
+    _2 = _0
+    branch _2 is Dog, b3, b4
+b1:
+    _4 = len(_3.name)
+    _1 = _4
+    drop _3
+    end _3
+    return
+b2:
+    _1 = 0
+    return
+b3:
+    _3 = _2.(Dog)
+    goto b1
+b4:
+    goto b2
+b5:
+    goto b2
+b6:
+    unreachable
+}
+
+func main.takes(_0 n Named) (_1 []int) {
+    _2 Named
+    _3 v Box
+    _4 []int
+b0:
+    _2 = move _0
+    branch _2 is Box, b3, b4
+b1:
+    _1 = move _3.items
+    end _3
+    drop shell _2
+    end _2
+    return
+b2:
+    drop _2
+    end _2
+    _4 = make([]int, 0, 0)
+    _1 = move _4
+    end _4
+    return
+b3:
+    _3 = move _2.(Box)
+    goto b1
+b4:
+    goto b2
+b5:
+    goto b2
+b6:
+    unreachable
+}
+
+func main.main() {
+    _0 []int
+    _1 a []int
+    _2 []int
+    _3 b []int
+    _4 int
+    _5 int
+    _6 int
+    _7 Dog
+    _8 Named
+    _9 int
+    _10 Box
+    _11 Named
+    _12 []int
+    _13 int
+b0:
+    _0 = call main.fill(2) -> b1
+b1:
+    _1 = move _0
+    end _0
+    _2 = call main.fill(3) -> b2 unwind b6
+b2:
+    _3 = move _2
+    end _2
+    _4 = len(_1)
+    check high bound 1 <= _4 -> b3 unwind b7
+b3:
+    _1 = truncate _1[0:1]
+    _5 = len(_1)
+    _6 = len(_3)
+    println(_5, _6)
+    _7 = zero Dog
+    _7.name = "rex", first value
+    _8 = interface Named(_7)
+    _9 = call main.reads(lend _8) -> b4 unwind b8
+b4:
+    _10 = zero Box
+    _10.items = move _3, first value
+    _11 = interface Named(move _10)
+    _12 = call main.takes(move _11) -> b5 unwind b9
+b5:
+    _13 = len(_12)
+    println(_9, _13)
+    drop _12
+    drop _8
+    drop _7
+    end _12, _11, _10, _8, _7
+    drop _1
+    end _3, _1
+    return
+b6:
+    drop _1
+    end _1
+    resume
+b7:
+    drop _3
+    drop _1
+    end _3, _1
+    resume
+b8:
+    drop _8
+    drop _7
+    drop _3
+    drop _1
+    end _8, _7, _3, _1
+    resume
+b9:
+    drop _8
+    drop _7
+    drop _1
+    end _11, _10, _8, _7, _3, _1
+    resume
+}

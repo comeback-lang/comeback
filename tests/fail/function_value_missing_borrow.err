@@ -1,0 +1,16 @@
+error[E0802]: parameter `n` of `bump` is `inout`, so the argument is written with `&`
+  at fail/function_value_missing_borrow.cb:6:7
+  |
+4 |     bump := func(n inout int) { n++ }
+  |                  ~ declared `inout` here
+5 |     n := 1
+6 |     bump(n)
+  |          ^ the function may change this
+  |
+note: an `inout` parameter borrows the caller's value for writing; the `&` shows, where the call is made, that the value may come back changed
+help: add the `&`
+  |
+6 |     bump(&n)
+  |          +
+
+cb: found 1 error; run `cb explain E0802` to read more about it

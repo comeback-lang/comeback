@@ -1,0 +1,46 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Assign =
+        left:
+          Unary *
+            Ident p
+        right:
+          Int 5
+      IncDec ++
+        Unary *
+          Ident p
+      Assign :=
+        left:
+          Ident n
+        right:
+          Binary +
+            Unary *
+              Ident p
+            Int 1
+      Assign =
+        left:
+          Selector
+            operand: Paren
+              Unary *
+                Ident p
+            name: Ident x
+        right:
+          Int 1
+      Assign =
+        left:
+          Unary *
+            Unary *
+              Ident pp
+        right:
+          Int 2
+      Assign :=
+        left:
+          Ident m
+        right:
+          Binary *
+            Ident a
+            Unary *
+              Ident p

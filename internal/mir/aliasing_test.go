@@ -91,7 +91,7 @@ func TestResultDoesNotGoToALentPlace(t *testing.T) {
 		Blocks: []Block{
 			{
 				Stmts: []Stmt{{Kind: StmtAssign, Rv: RvBuild, Dest: LocalPlace(0), Alt: 0, Args: []Operand{Int(7)}}},
-				Term:  Term{Kind: TermCall, Func: 0, Args: []Arg{{Value: Copy(LocalPlace(0), u), Ref: true}}, Dests: []Place{LocalPlace(1)}, Then: 1},
+				Term:  Term{Kind: TermCall, Func: 0, Args: []Arg{{Value: Copy(LocalPlace(0), u), Pass: PassInout}}, Dests: []Place{LocalPlace(1)}, Then: 1},
 			},
 			{Stmts: []Stmt{}, Term: Term{Kind: TermReturn}},
 		},

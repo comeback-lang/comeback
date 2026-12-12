@@ -1,0 +1,73 @@
+package main
+
+type Stepper interface {
+	inout Step() int
+}
+
+type Counter struct{ n int }
+
+func (c inout Counter) Step() int {
+	c.n++
+	return c.n
+}
+
+type Log struct {
+	lines []string
+}
+
+func (l inout Log) Step() int {
+	l.lines = append(l.lines, "step")
+	return len(l.lines)
+}
+
+// Either lists the method it shares: it can be called on the union itself.
+type Either interface {
+	Counter | Log
+	inout Step() int
+}
+
+// Plain lists nothing: its members have the method, so it fits a Stepper.
+type Plain interface {
+	Counter | Log
+}
+
+func drive(s inout Stepper) int { return s.Step() + s.Step() }
+
+func both(e inout Either) int {
+	return e.Step() + drive(&e)
+}
+
+func plain(p inout Plain) int {
+	return drive(&p)
+}
+
+func owned(e sink Either) Stepper {
+	return e
+}
+
+func main() {
+	var e Either = Counter{n: 1}
+	println(e.Step(), both(&e))
+	var f Either = Log{}
+	println(f.Step(), both(&f))
+	if l := &f.(Log) {
+		println(len(l.lines))
+	}
+	var p Plain = Counter{n: 10}
+	println(plain(&p), plain(&p))
+	var q Plain = Log{}
+	println(plain(&q))
+	s := owned(f)
+	println(s.Step())
+	var t Stepper = p
+	println(t.Step())
+	m := e.Step
+	println(m(), m())
+	defer e.Step()
+	list := []Either{Counter{}, Log{}}
+	total := 0
+	for i := range list {
+		total += list[i].Step() + drive(&list[i])
+	}
+	println(total)
+}

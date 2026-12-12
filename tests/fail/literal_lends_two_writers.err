@@ -1,0 +1,15 @@
+error[E0812]: `gr` is captured by a function literal that writes it while `gr2` captures it for writing
+  at fail/literal_lends_two_writers.cb:13:7
+   |
+11 |     gr2 := func() { gr() }
+   |                     ~~ the function literal calls `gr` here
+12 |     w := func() {
+13 |         two(gr, gr2)
+   |             ^^ `gr` is captured by a function literal that writes it here
+   |                 ~~~ `gr2` is used here, by the same statement
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: a function literal that is only called, or lent to a call, borrows the variables it uses from the function around it: from where the literal is written to the last use of the function value
+help: use `gr2` for the last time before this, or reach the value through `gr2` until then
+
+cb: found 1 error; run `cb explain E0812` to read more about it

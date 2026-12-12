@@ -1,0 +1,12 @@
+package main
+
+type Box struct{ items []int }
+
+func mix(a Box, b inout Box) {
+	swap(&a, &b)
+}
+
+func main() {
+	b := Box{}
+	mix(Box{}, &b)
+}

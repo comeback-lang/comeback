@@ -1,0 +1,16 @@
+package main
+
+type User struct {
+	name string
+	tags []string
+}
+
+func first(users []User) func() string {
+	u := &users[0]
+	return func() string { return u.name }
+}
+
+func main() {
+	f := first([]User{{name: "a"}})
+	println(f())
+}

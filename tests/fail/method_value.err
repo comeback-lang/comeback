@@ -1,9 +1,10 @@
-error[E0199]: methods used as values are not supported yet
-  at fail/method_value.cb:13:7
+error[E0422]: `println` cannot write `f`, which is of type `func() int`
+  at fail/method_value.cb:14:10
    |
-13 |     f := p.Sum
-   |          ^^^^^ `p.Sum` is a method, and it is not called here
+14 |     println(f)
+   |             ^ not a number, a string or a boolean
    |
-note: this is part of the comeback language, but this version of cb does not compile it yet
+note: the builtin `println` writes numbers, strings and booleans; formatting of other values arrives with the standard library
+help: write its parts one by one
 
-cb: found 1 error; run `cb explain E0199` to read more about it
+cb: found 1 error; run `cb explain E0422` to read more about it

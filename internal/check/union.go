@@ -25,7 +25,27 @@ func (c *checker) members(t types.Type) string {
 
 // asked writes a method that an interface asks for: "Area() float64".
 func (c *checker) asked(m types.IMethod) string {
-	return m.Name + strings.TrimPrefix(c.typeName(m.Sig), "func")
+	mode := ""
+	switch m.Mode {
+	case types.ModeInout:
+		mode = "inout "
+	case types.ModeSink:
+		mode = "sink "
+	}
+	return mode + m.Name + strings.TrimPrefix(c.typeName(m.Sig), "func")
+}
+
+// methodLine returns the first line of a method of a type that implements a method an
+// interface asks for: the mode stands before the type of the receiver there.
+func (c *checker) methodLine(t types.Type, m types.IMethod) string {
+	mode := ""
+	switch m.Mode {
+	case types.ModeInout:
+		mode = "inout "
+	case types.ModeSink:
+		mode = "sink "
+	}
+	return "func (x " + mode + c.typeName(t) + ") " + m.Name + strings.TrimPrefix(c.typeName(m.Sig), "func")
 }
 
 // isInterface reports whether a type is an interface. For a type whose declaration is
@@ -63,6 +83,22 @@ func (c *checker) interfaceType(node int32) types.Type {
 		en := c.tree.Node(e)
 		if en.Kind == syntax.NodeMethodSpec {
 			name := c.tree.Name(en.A)
+			if name == types.Cleanup {
+				c.cleanupAsked(en.A)
+				valid = false
+				continue
+			}
+			mode := types.ModeDefault
+			if en.Flag&syntax.FlagInout != 0 {
+				// The method may change the value the interface value holds.
+				mode = types.ModeInout
+			}
+			if en.Flag&syntax.FlagSink != 0 {
+				c.notYet(source.Span{Start: en.Span.Start, End: c.span(en.A).End}, "`sink` methods in an interface", []string{
+					"until then an interface lists methods that read their receiver, and `inout` methods that change it",
+				})
+				valid = false
+			}
 			fi := int32(len(c.info.Funcs))
 			obj := c.add(Object{Kind: ObjFunc, Name: name, Ident: en.A, Func: fi})
 			c.info.Funcs = append(c.info.Funcs, Func{Decl: e, Object: obj, Name: name, Abstract: true})
@@ -78,7 +114,7 @@ func (c *checker) interfaceType(node int32) types.Type {
 				valid = false
 			case !c.sound(fi):
 				valid = false
-			case c.method(&methods, &from, types.IMethod{Name: name, Sig: c.info.Funcs[fi].Sig, Func: fi}, en.A, true):
+			case c.method(&methods, &from, types.IMethod{Name: name, Sig: c.info.Funcs[fi].Sig, Func: fi, Mode: mode}, en.A, true):
 			default:
 				valid = false
 			}
@@ -224,12 +260,12 @@ func (c *checker) method(methods *[]types.IMethod, from *[]int32, m types.IMetho
 			first = "`" + c.text(origin[i]) + "` asks for `" + c.asked(have) + "`"
 		}
 		switch {
-		case have.Sig == m.Sig && (!own || first != "first listed here"):
+		case have.Sig == m.Sig && have.Mode == m.Mode && (!own || first != "first listed here"):
 			// Through an embedded interface a method may arrive a second time, in
 			// either order of the lines; only two lines of the interface itself that
 			// name one method are a mistake.
 			return true
-		case have.Sig == m.Sig:
+		case have.Sig == m.Sig && have.Mode == m.Mode:
 			d := diag.Diagnostic{
 				Code:    diag.BadInterface,
 				Message: "this interface lists the method `" + m.Name + "` twice",
@@ -479,7 +515,12 @@ func (c *checker) lack(v types.Type, iface types.Type, f types.Flaw) lack {
 		case c.wraps(v):
 			l.notes = append(l.notes, "an optional or a result has no methods of its own; what it holds is taken out first, with `or` or with `if v := ...`")
 		case T.Kind(v) == types.KindNamed && T.Decl(v) != 0:
-			l.help = append(l.help, "declare the method on `"+c.typeName(v)+"`: `func (x "+c.typeName(v)+") "+c.asked(f.Asked)+" { ... }`")
+			l.help = append(l.help, "declare the method on `"+c.typeName(v)+"`: `"+c.methodLine(v, f.Asked)+" { ... }`")
+		case T.Under(v) == types.KindPointer:
+			l.notes = append(l.notes, "a pointer has no methods of its own: the methods of `"+c.typeName(T.Elem(v))+"` are called through it, and it is what the pointer owns that implements an interface")
+			if T.Lookup(T.Elem(v), name).Kind == types.MethodSel {
+				l.help = append(l.help, "pass what the pointer owns: write `*` before the value")
+			}
 		default:
 			l.notes = append(l.notes, "`"+c.typeName(v)+"` has no methods: only a type that the program declares with `type` can have them")
 		}
@@ -496,18 +537,47 @@ func (c *checker) lack(v types.Type, iface types.Type, f types.Flaw) lack {
 			l.notes = append(l.notes, "`"+c.typeName(v)+"` asks for `"+name+strings.TrimPrefix(c.typeName(f.Have), "func")+"`")
 		}
 	case types.MethodChanges:
+		if f.Found.Kind != types.InterfaceSel {
+			return c.lackChanges(l, v, iface, f)
+		}
+		// An interface whose method may change the value, stored in one that only
+		// grants reading.
+		l.reason = "asks for `" + c.asked(f.Found.Asked) + "`, which may change the value, and `" + c.typeName(iface) + "` only lets `" + name + "` read it"
+		if decl := c.info.Funcs[f.Found.Asked.Func].Decl; decl != 0 {
+			related := []diag.Label{{Span: c.span(decl), Text: "`" + c.typeName(v) + "` lists the method as `inout`"}}
+			related = append(related, l.related...)
+			l.related = related
+		}
+		l.notes = append(l.notes, "an interface grants each method what it may do to the value: a method listed as `inout M()` may change it, and one listed without a mode only reads it; a value fits when its methods ask for no more than the interface grants")
+		l.help = append(l.help, "list the method as `inout "+c.asked(f.Asked)+"` in `"+c.typeName(iface)+"`")
+	}
+	return l
+}
+
+// lackChanges puts into words a method whose receiver asks for more than the interface
+// grants.
+func (c *checker) lackChanges(l lack, v types.Type, iface types.Type, f types.Flaw) lack {
+	name := f.Asked.Name
+	{
 		mode := "inout"
 		if f.Found.Method.Mode == types.ModeSink {
 			mode = "sink"
 		}
-		l.code = diag.NotImplemented
-		l.limit = "its method `" + name + "` has " + article(mode) + " receiver"
 		l.reason = "has the method `" + name + "` with " + article(mode) + " receiver"
 		recv := c.tree.Node(c.tree.Node(c.info.Funcs[f.Found.Method.Func].Decl).D)
 		related := []diag.Label{{Span: recv.Span, Text: "`" + name + "` takes its receiver by `" + mode + "`"}}
 		related = append(related, l.related...)
 		l.related = related
-		l.notes = append(l.notes, "what a call through an interface may do to the value it holds is ruled together with ownership; until then, in this version of cb, only a method with a default receiver counts toward an interface")
+		if mode == "sink" {
+			l.code = diag.NotImplemented
+			l.limit = "its method `" + name + "` has a `sink` receiver"
+			l.notes = append(l.notes, "an interface may list a method as `sink`, which takes the value over; this version of cb does not compile such an interface yet")
+			return l
+		}
+		l.reason += ", and the interface only lets `" + name + "` read the value"
+		l.notes = append(l.notes, "an interface grants each method what it may do to the value: a method listed as `inout M()` may change it, and one listed without a mode only reads it; a type implements the method when its own receiver asks for no more than the interface grants")
+		l.help = append(l.help, "to let the method change the value through the interface, list it as `inout "+c.asked(f.Asked)+"` in `"+c.typeName(iface)+"`")
+		l.help = append(l.help, "or declare the receiver of `"+name+"` without `inout`, when the method changes nothing")
 	}
 	return l
 }
@@ -729,6 +799,9 @@ func (c *checker) typeAssert(node int32) operand {
 		})
 		return invalid()
 	}
+	// Under `&` the assertion borrows what it finds, where it is.
+	amp, direct, asked := c.ampFor == node, c.unwrapOf == node, c.askedOf == node
+	c.ampFor, c.unwrapOf, c.askedOf = 0, 0, 0
 	x := c.expr(n.A)
 	c.single(&x)
 	c.defaultType(&x)
@@ -747,7 +820,72 @@ func (c *checker) typeAssert(node int32) operand {
 	if at := T.MemberIndex(x.typ, t); at >= 0 {
 		c.info.Aux[node] = int32(at)
 	}
-	return operand{mode: modeValue, typ: c.optional(t, node)}
+	if x.lent != 0 {
+		x.root = x.lent
+	}
+	place := x.mode == modeVar || x.place
+	found := operand{mode: modeValue, typ: c.optional(t, node)}
+	switch {
+	case amp && !place:
+		c.notAPlace(n.A)
+		found.dropped = true
+	case amp:
+		found.root, found.place, found.amp = x.root, true, true
+		if T.IsUnion(t) && T.MemberIndex(x.typ, t) < 0 {
+			// What is found is seen as a union it is no member of: a borrow of it
+			// would be a value that is built, which is no place. As a set of methods
+			// it is an interface value that is lent (seenFrom).
+			c.seenAsUnion(n.B, n.A, x.typ, t, "`&"+c.text(n.A)+".(", ")`", "or take the value out, without the `&`: `"+c.text(n.A)+".("+c.typeName(t)+")` is a `"+c.typeName(t)+"` of its own")
+		}
+	case asked:
+		// Compared with `none`: nothing is taken out.
+	case place && !T.IsCopy(t):
+		// The value moves out of the place the assertion is made on.
+		how := "taken out by a type assertion"
+		if direct {
+			how = unwrapping
+		}
+		if !c.consume(&x, how) {
+			return invalid()
+		}
+	}
+	return found
+}
+
+// SwitchTakes is what Aux holds for the guard of a type switch, the `x.(type)`, when a
+// case takes what x holds out of it: x is used up by the switch. Without it the switch
+// only reads x.
+const SwitchTakes = 1
+
+// seenAsUnion reports a form that borrows what a value holds and names for it a union
+// the value is no member of: the borrow would be a value that is built, which is no
+// place. This is a rule of the language, not a limit of this version. A form that
+// names a set of methods is compiled: the borrow is an interface value that is lent.
+// node is the name of the union, held the value that is looked into and stored its
+// type. before and after are what a borrow of one member is written with around the
+// name of the member, and taken is the help that says how to take the value out.
+func (c *checker) seenAsUnion(node int32, held int32, stored types.Type, u types.Type, before string, after string, taken string) {
+	T := &c.info.Types
+	members := []string{}
+	for i := 0; i < T.NumMembers(u) && i < 3; i++ {
+		members = append(members, before+c.typeName(T.Member(u, i))+after)
+	}
+	list := strings.Join(members, ", ")
+	if T.NumMembers(u) > 3 {
+		list += " and so on"
+	}
+	name := c.typeName(u)
+	c.report(diag.Diagnostic{
+		Code:    diag.NotBorrowable,
+		Message: "what `" + c.text(held) + "` holds cannot be borrowed as the union `" + name + "`",
+		Primary: diag.Label{Span: c.span(node), Text: "a `" + name + "` would have to be built around the value, and what is built is no place"},
+		Related: []diag.Label{{Span: c.span(held), Text: "`" + c.text(held) + "` is " + c.a(stored) + ", which holds each value as the type it was stored with"}},
+		Notes:   []string{"a borrow of what a value holds names a type the value is stored as, or an interface type that is a set of methods"},
+		Help: []string{
+			"borrow it as each type that `" + name + "` lists, in turn: " + list,
+			taken,
+		},
+	})
 }
 
 // typeSwitch checks a type switch.
@@ -772,10 +910,24 @@ func (c *checker) typeSwitch(node int32, label string) {
 		}
 		bind = 0
 	}
+	// With `&x.(type)` the variable of each case borrows what the value holds.
+	amp, from := false, guard
+	if g := c.tree.Node(guard); g.Kind == syntax.NodeUnary && g.Op == syntax.And {
+		amp, guard = true, g.A
+	}
 	value := c.tree.Node(guard).A
 	x := c.expr(value)
 	c.single(&x)
 	c.defaultType(&x)
+	if x.lent != 0 {
+		x.root = x.lent
+	}
+	place := x.mode == modeVar || x.place
+	if amp && x.mode != modeInvalid && !place {
+		c.notAPlace(value)
+		amp = false
+	}
+	taken := false
 	if x.mode != modeInvalid {
 		c.complete(x.typ)
 		if T.Under(x.typ) != types.KindInterface {
@@ -854,7 +1006,22 @@ func (c *checker) typeSwitch(node int32, label string) {
 			if x.mode != modeInvalid && (count != 1 || cn.Flag&syntax.FlagDefault != 0) {
 				t = x.typ
 			}
-			obj = c.add(Object{Kind: ObjVar, Name: c.tree.Name(bind), Type: t, Ident: bind, Func: c.fn, state: resolved})
+			o := Object{Kind: ObjVar, Name: c.tree.Name(bind), Type: t, Ident: bind, Func: c.fn, state: resolved}
+			if amp && x.mode != modeInvalid {
+				// A borrow of a slice is a window that can be written through.
+				o.Borrow, o.Window = T.Under(t) != types.KindSlice, T.Under(t) == types.KindSlice
+				o.ReadOnly, o.Source, o.From = c.locked(x.root), x.root, from
+				if count == 1 && cn.Flag&syntax.FlagDefault == 0 {
+					// The variable is what the case found, seen as the type the case
+					// names. As a set of methods it is an interface value that is lent,
+					// which can be read. As a union it would have to be built.
+					o.Seen = T.IsDynamic(t)
+					if T.IsUnion(t) && T.MemberIndex(x.typ, t) < 0 {
+						c.seenAsUnion(c.tree.ListAt(cn.A, 0), value, x.typ, t, "`case ", ":`", "or switch on the value without the `&`: the variable of this case is then a `"+c.typeName(t)+"` of its own")
+					}
+				}
+			}
+			obj = c.add(o)
 			c.declare(obj)
 			c.info.Implicit[clause] = obj
 		}
@@ -875,6 +1042,16 @@ func (c *checker) typeSwitch(node int32, label string) {
 		}
 		if body == 0 || !c.terminates(c.tree.ListAt(cn.B, body-1)) {
 			open = true
+		}
+		if o := c.info.Objects[obj]; obj != 0 && o.Used && !amp && x.mode != modeInvalid && o.Type != types.Invalid && !T.IsCopy(o.Type) {
+			// This case takes what the value holds out of it. Said once.
+			c.info.Aux[guard] = SwitchTakes
+			if place && !taken {
+				taken = true
+				y := x
+				y.node = value
+				c.consume(&y, unwrapping)
+			}
 		}
 		if obj != 0 {
 			used = used || c.info.Objects[obj].Used || c.info.Objects[obj].Type == types.Invalid

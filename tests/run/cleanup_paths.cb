@@ -1,0 +1,122 @@
+// What is freed where depends on the way the program took: a value that moved on one
+// way is freed by its new owner, and one that stayed is freed where its scope ends.
+package main
+
+type Res struct {
+	name string
+}
+
+func (r inout Res) cleanup() {
+	println("  free", r.name)
+}
+
+type Pair struct {
+	left  Res
+	right Res
+}
+
+type Holder struct {
+	inner *Res
+	label string
+}
+
+func res(name string) Res {
+	return Res{name: name}
+}
+
+func sink(r sink Res) {
+	println("  sink has", r.name)
+}
+
+func maybe(give bool) {
+	println("maybe", give)
+	r := res("r")
+	if give {
+		sink(r)
+	}
+	println("  after")
+}
+
+func loop() {
+	println("loop")
+	for i := 0; i < 3; i++ {
+		r := res("turn")
+		if i == 1 {
+			sink(r)
+			continue
+		}
+		println("  kept", i)
+	}
+}
+
+func parts(takeLeft bool) {
+	println("parts", takeLeft)
+	p := Pair{left: res("left"), right: res("right")}
+	if takeLeft {
+		sink(p.left)
+	}
+	println("  after")
+}
+
+func pointer(open bool) {
+	println("pointer", open)
+	h := Holder{inner: new(res("boxed")), label: "h"}
+	if open {
+		r := *h.inner
+		println("  took", r.name)
+	}
+	println("  after", h.label)
+}
+
+func optional(unwrap bool) {
+	println("optional", unwrap)
+	o := Res?(res("some"))
+	if unwrap {
+		if r := o {
+			println("  got", r.name)
+		}
+	}
+	println("  after")
+}
+
+func again() {
+	println("again")
+	r := res("first")
+	sink(r)
+	r = res("second")
+	println("  holds", r.name)
+}
+
+func early(stop bool) int {
+	println("early", stop)
+	a := res("a")
+	if stop {
+		return 1
+	}
+	b := res("b")
+	println("  both", a.name, b.name)
+	return 2
+}
+
+func zero() {
+	println("zero")
+	var r Res
+	println("  declared", len(r.name))
+	rs := make([]Res, 2)
+	println("  made", len(rs))
+}
+
+func main() {
+	maybe(true)
+	maybe(false)
+	loop()
+	parts(true)
+	parts(false)
+	pointer(true)
+	pointer(false)
+	optional(true)
+	optional(false)
+	again()
+	println(early(true), early(false))
+	zero()
+}

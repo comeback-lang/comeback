@@ -1,0 +1,13 @@
+error[E0701]: `c.names` cannot be captured by a function literal that escapes: that would move it out of the parameter `c`, which the caller lent
+  at fail/literal_captures_lent_parameter.cb:6:33
+  |
+5 | func counter(c Config) func() int {
+  |              ~ `c` is declared in the default mode, which borrows it from the caller
+6 |     return func() int { return len(c.names) }
+  |                                    ^^^^^^^ a `[]string` is moved, not copied
+  |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to give the function a copy of its own, make it before the literal and use that inside: `mine := clone(c.names)`
+help: to take the caller's value over, declare the parameter `sink`
+
+cb: found 1 error; run `cb explain E0701` to read more about it

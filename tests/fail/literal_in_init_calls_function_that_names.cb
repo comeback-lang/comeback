@@ -1,0 +1,19 @@
+package main
+
+var hits int
+
+func report() {
+	println(hits)
+}
+
+func init() {
+	bump := func() {
+		hits++
+		report()
+	}
+	bump()
+}
+
+func main() {
+	println(hits)
+}

@@ -1,0 +1,16 @@
+package main
+
+type Filler func(inout []byte) int
+
+func zero(p inout []byte) int {
+	for i := range p {
+		p[i] = 0
+	}
+	return len(p)
+}
+
+func main() {
+	var f Filler = zero
+	buf := []byte{1, 2, 3}
+	println(f(&buf))
+}

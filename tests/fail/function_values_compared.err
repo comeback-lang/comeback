@@ -1,0 +1,9 @@
+error[E0425]: values of type `func()` cannot be compared with `==`
+  at fail/function_values_compared.cb:8:12
+  |
+8 |     println(f == g)
+  |               ^^ `==` is not defined on `func()`
+  |
+note: function values are never compared: two of them are the same function only if they are one value, and a value has one owner
+
+cb: found 1 error; run `cb explain E0425` to read more about it

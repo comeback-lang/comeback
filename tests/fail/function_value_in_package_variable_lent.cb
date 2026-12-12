@@ -1,0 +1,9 @@
+package main
+
+func call(f func()) { f() }
+
+var op = func() { println("op") }
+
+func main() {
+	call(op)
+}

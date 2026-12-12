@@ -1,0 +1,66 @@
+package main
+
+type Stepper interface {
+	inout Step() int
+}
+
+type Named interface {
+	Name() string
+}
+
+type Both interface {
+	inout Step() int
+	Name() string
+}
+
+type Counter struct{ n int }
+
+func (c inout Counter) Step() int {
+	c.n++
+	return c.n
+}
+
+func (c Counter) Name() string { return "counter" }
+
+type Big struct {
+	a, b, c int
+	tags    []string
+}
+
+func (b inout Big) Step() int {
+	b.a++
+	b.tags = append(b.tags, "t")
+	return b.a + len(b.tags)
+}
+
+func (b Big) Name() string { return "big" }
+
+func step(s inout Stepper) int { return s.Step() }
+
+// narrow lends a value it was lent under one interface under another.
+func narrow(b inout Both) int {
+	return step(&b)*10 + len(b.Name())
+}
+
+func name(n Named) string { return n.Name() }
+
+func look(b inout Both) string {
+	return name(b)
+}
+
+func main() {
+	c := Counter{}
+	println(narrow(&c), c.n, look(&c))
+	g := Big{}
+	println(narrow(&g), g.a, len(g.tags), look(&g))
+	var b Both = Counter{n: 4}
+	println(narrow(&b), step(&b), look(&b))
+	var h Both = Big{a: 1}
+	println(narrow(&h), step(&h), look(&h))
+	list := []Both{Counter{n: 1}, Big{}}
+	for i := range list {
+		println(narrow(&list[i]), step(&list[i]))
+	}
+	f := c.Step
+	println(f(), f(), c.n)
+}

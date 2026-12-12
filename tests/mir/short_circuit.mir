@@ -3,7 +3,6 @@ func main.pick(_0 a bool, _1 b bool, _2 c bool) (_3 bool) {
     _5 bool
     _6 bool
 b0:
-    _3 = zero bool
     _5 = _0
     branch _5, b1, b2
 b1:

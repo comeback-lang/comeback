@@ -1,0 +1,17 @@
+package main
+
+type File struct{ fd int }
+
+func (f inout File) cleanup() {
+	f.fd = -1
+}
+
+func (f inout File) Close() ! error {
+	f.fd = -1
+}
+
+func main() {
+	f := File{fd: 3}
+	defer f.Close()
+	println(f.fd)
+}

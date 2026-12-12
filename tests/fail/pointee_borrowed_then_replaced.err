@@ -1,0 +1,15 @@
+error[E0810]: `p` is changed while `t` borrows from it
+  at fail/pointee_borrowed_then_replaced.cb:11:2
+   |
+10 |     t := &p.tags
+   |          ~~~~~~~ `t` borrows `p` here
+11 |     p = new(node{value: 2})
+   |     ^^^^^^^^^^^^^^^^^^^^^^^ `p` is changed here
+12 |     println(len(t), p.value)
+   |                 ~ `t` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `t` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+cb: found 1 error; run `cb explain E0810` to read more about it

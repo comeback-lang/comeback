@@ -1,0 +1,15 @@
+error[E0813]: a value that no variable holds does not live as long as the borrow of it
+  at fail/window_of_temporary_lent_to_deferred_call.cb:8:13
+   |
+ 8 |     defer show(make3()[1:])
+   |                ^^^^^^^^^^^ `make3()[1:]` is borrowed here
+   |                           ~ the value is freed here, where its statement ends
+ 9 |     println("body")
+10 | }
+   | ~ and the borrow is used here, after that
+   |
+note: a borrow refers to a value where it is, so the value has to be there for as long as the borrow is used; a value that no variable holds is freed when its statement ends
+help: give the value a name where the borrow is declared, so that it lives as long
+help: or keep a value of its own in place of the borrow: a copy, or a `clone`
+
+cb: found 1 error; run `cb explain E0813` to read more about it

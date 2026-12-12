@@ -1,0 +1,17 @@
+error[E0801]: `&` marks an argument that the function may change, and parameter `inout` of `total` is not `inout`
+  at fail/borrow_for_parameter_named_like_mode.cb:13:16
+   |
+ 3 | func total(inout []int) int {
+   |            ~~~~~ `inout` is the name of this parameter, not its mode
+  ...
+13 |     println(total(&xs))
+   |                   ^ the function only reads its argument
+   |
+note: a mode follows the name of the parameter it applies to, so that a parameter that Go code names `inout` keeps its meaning
+help: to declare the mode, give the parameter a name and write `inout` after it, as in `p inout []byte`
+help: remove the `&`
+   |
+13 |     println(total(&xs))
+   |                   -
+
+cb: found 1 error; run `cb explain E0801` to read more about it

@@ -1,0 +1,10 @@
+package main
+
+func main() {
+	var w []int
+	{
+		inner := []int{1, 2, 3}
+		w = inner[0:2]
+	}
+	println(len(w))
+}

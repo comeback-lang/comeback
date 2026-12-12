@@ -1,0 +1,12 @@
+package main
+
+type Bag struct{ items []int }
+
+func both(a Bag, b sink any) {
+	println(len(a.items))
+}
+
+func main() {
+	b := Bag{items: []int{1, 2}}
+	both(b, any(b))
+}

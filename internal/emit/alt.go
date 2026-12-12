@@ -12,6 +12,8 @@ import (
 //
 // In memory such a value is a tag of one byte, which says which alternative it is, and
 // after it the room for what that alternative holds. An optional `T?` is `{ i8, T }`.
+// One optional is denser: a pointer is never null, so `*T?` is one word, and the null
+// pointer is `none` (see `dense`).
 // A result or a union has alternatives of several types, so its room is an array of
 // integers: as aligned as its most aligned alternative, and as large as its largest.
 // What an alternative holds is read and written through the address of the room.
@@ -39,9 +41,20 @@ const pointerBytes = 8
 
 var layout = types.Layout{Pointer: pointerBytes}
 
+// dense reports whether a type is an optional of a pointer, which is kept in the one
+// word of the pointer: null when it holds nothing. The package types lays it out the
+// same way.
+func (e *emitter) dense(t types.Type) bool {
+	T := e.p.Types
+	return T.Under(t) == types.KindOptional && T.Under(T.Elem(T.Underlying(t))) == types.KindPointer
+}
+
 // alternatives returns the LLVM type of an optional, a result or a union.
 func (e *emitter) alternatives(u types.Type) string {
 	T := e.p.Types
+	if e.dense(u) {
+		return "ptr"
+	}
 	if T.Kind(u) == types.KindOptional {
 		return "{ i8, " + e.ty(T.Elem(u)) + " }"
 	}
@@ -57,18 +70,32 @@ func (e *emitter) alternatives(u types.Type) string {
 	return "{ i8, [" + strconv.FormatInt(size/align, 10) + " x i" + strconv.FormatInt(8*align, 10) + "] }"
 }
 
-// tag returns the tag of the value with alternatives at an address.
-func (e *emitter) tag(at string) string {
+// tag returns the tag of the value of type t, one with alternatives, at an address.
+func (e *emitter) tag(at string, t types.Type) string {
+	if e.dense(t) {
+		return e.def("zext i1 " + e.def("icmp ne ptr "+e.def("load ptr, ptr "+at)+", null") + " to i8")
+	}
 	return e.def("load i8, ptr " + at)
 }
 
-// setTag makes the value with alternatives at an address the alternative alt.
-func (e *emitter) setTag(at string, alt int) {
+// setTag makes the value of type t at an address the alternative alt. What the
+// alternative holds is stored after it.
+func (e *emitter) setTag(at string, t types.Type, alt int) {
+	if e.dense(t) {
+		// The pointer that is stored next is the tag. Nothing is null.
+		if alt == mir.AltAbsent {
+			e.line("store ptr null, ptr " + at)
+		}
+		return
+	}
 	e.line("store i8 " + strconv.Itoa(alt) + ", ptr " + at)
 }
 
 // payload returns the address of what the value of type t at an address holds.
 func (e *emitter) payload(at string, t types.Type) string {
+	if e.dense(t) {
+		return at
+	}
 	return e.def("getelementptr inbounds " + e.ty(t) + ", ptr " + at + ", i32 0, i32 1")
 }
 
@@ -135,10 +162,10 @@ func (e *emitter) rooms() []string {
 
 // build emits an RvBuild: the destination becomes one alternative, holding the
 // operands.
-func (e *emitter) build(s mir.Stmt) {
+func (e *emitter) build(s mir.Stmt, owns bool) {
 	T := e.p.Types
 	at, t := e.address(s.Dest)
-	e.setTag(at, int(s.Alt))
+	e.setTag(at, t, int(s.Alt))
 	if len(s.Args) == 0 {
 		return
 	}
@@ -146,19 +173,26 @@ func (e *emitter) build(s mir.Stmt) {
 	holds := mir.Holds(T, t, int(s.Alt))
 	if T.Kind(holds) != types.KindTuple {
 		e.put(room, s.Args[0])
+		if owns {
+			e.kept(s.Args[0], room)
+		}
 		return
 	}
 	// The several values of a result that succeeds.
 	for i, arg := range s.Args {
-		e.put(e.def("getelementptr inbounds "+e.ty(holds)+", ptr "+room+", i32 0, i32 "+strconv.Itoa(i)), arg)
+		at := e.def("getelementptr inbounds " + e.ty(holds) + ", ptr " + room + ", i32 0, i32 " + strconv.Itoa(i))
+		e.put(at, arg)
+		if owns {
+			e.kept(arg, at)
+		}
 	}
 }
 
 // branchOnTag emits a TermSwitch. A tag that names no alternative cannot be: it would
 // be a mistake of the compiler, and leaves through the block of the second checks.
 func (e *emitter) branchOnTag(t mir.Term) {
-	at, _ := e.address(t.A.Place)
-	tag := e.tag(at)
+	at, vt := e.address(t.A.Place)
+	tag := e.tag(at, vt)
 	cases := []string{}
 	for alt, target := range t.Targets {
 		cases = append(cases, "i8 "+strconv.Itoa(alt)+", label %b"+strconv.Itoa(int(target)))
@@ -169,7 +203,7 @@ func (e *emitter) branchOnTag(t mir.Term) {
 
 // mapLookup emits RvMapLookup and RvMapTake: the destination, an optional, becomes the
 // value the map holds under a key, or nothing.
-func (e *emitter) mapLookup(s mir.Stmt) {
+func (e *emitter) mapLookup(s mir.Stmt, owns bool) {
 	T := e.p.Types
 	m, mt := e.header(s.Base)
 	elem := T.Elem(e.under(mt))
@@ -181,19 +215,20 @@ func (e *emitter) mapLookup(s mir.Stmt) {
 	e.line("br i1 " + e.def("icmp ne ptr "+found+", null") + ", label %" + have + ", label %" + none)
 	e.mark(have)
 	value := e.def("getelementptr inbounds " + e.entryType(mt) + ", ptr " + found + ", i32 0, i32 2")
-	e.setTag(at, mir.AltPresent)
+	e.setTag(at, dt, mir.AltPresent)
 	room := e.payload(at, dt)
-	if e.inMemory(elem) {
-		e.copy(room, value, elem)
-	} else {
-		e.line("store " + e.ty(elem) + " " + e.def("load "+e.ty(elem)+", ptr "+value) + ", ptr " + room)
-	}
+	e.move(room, value, elem)
 	if s.Rv == mir.RvMapTake {
-		e.line("call void " + e.rt("cb.map.delete") + "(ptr " + m + ", ptr " + desc + ", ptr " + key + ")")
+		// The value leaves the map: the entry is removed, and only its key is freed
+		// with it.
+		e.line("call void " + e.rt("cb.map.delete") + "(ptr " + m + ", ptr " + e.describe(mt, false) + ", ptr " + key + ")")
+	} else if owns {
+		// A copy of what the map holds, with its own counts.
+		e.keepAt(room, elem)
 	}
 	e.line("br label %" + done)
 	e.mark(none)
-	e.setTag(at, mir.AltAbsent)
+	e.setTag(at, dt, mir.AltAbsent)
 	e.line("br label %" + done)
 	e.mark(done)
 }
@@ -203,8 +238,8 @@ func (e *emitter) mapLookup(s mir.Stmt) {
 // alternative and hold equal values.
 func (e *emitter) equalAlternatives(u types.Type) {
 	T := e.p.Types
-	tag := e.tag("%a")
-	e.line("br i1 " + e.def("icmp eq i8 "+tag+", "+e.tag("%b")) + ", label %tags, label %differ")
+	tag := e.tag("%a", u)
+	e.line("br i1 " + e.def("icmp eq i8 "+tag+", "+e.tag("%b", u)) + ", label %tags, label %differ")
 	e.mark("tags")
 	cases := []string{}
 	for alt := 0; alt < mir.Alternatives(T, u); alt++ {
@@ -231,7 +266,7 @@ func (e *emitter) equalAlternatives(u types.Type) {
 // or a union type at %p into the hash %h: the tag, then what the alternative holds.
 func (e *emitter) hashAlternatives(u types.Type) {
 	T := e.p.Types
-	tag := e.tag("%p")
+	tag := e.tag("%p", u)
 	h := e.def("call i64 " + e.rt("cb.hash.word") + "(i64 " + e.def("zext i8 "+tag+" to i64") + ", i64 %h)")
 	cases := []string{}
 	for alt := 0; alt < mir.Alternatives(T, u); alt++ {

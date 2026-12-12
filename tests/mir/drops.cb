@@ -1,0 +1,43 @@
+// What drop elaboration writes: a free where an owner dies, a drop flag for a value
+// that moved on some ways only, the parts of a struct that a field moved out of, and the
+// allocation of a pointer whose value left it.
+package main
+
+type Pair struct {
+	left  []int
+	right []int
+}
+
+func keep(xs sink []int) int {
+	return len(xs)
+}
+
+func flagged(give bool) int {
+	xs := []int{1, 2}
+	n := 0
+	if give {
+		n = keep(xs)
+	}
+	return n
+}
+
+func parts() int {
+	p := Pair{left: []int{1}, right: []int{2, 3}}
+	return keep(p.left)
+}
+
+func shell() int {
+	p := new([]int{1, 2, 3})
+	xs := *p
+	return len(xs)
+}
+
+func replaced() int {
+	xs := []int{1}
+	xs = []int{1, 2}
+	return len(xs)
+}
+
+func main() {
+	println(flagged(true), flagged(false), parts(), shell(), replaced())
+}

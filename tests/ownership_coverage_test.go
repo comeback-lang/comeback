@@ -1,0 +1,348 @@
+package tests
+
+import (
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+const (
+	yields     = "Places and borrows: what a place yields when used"
+	unwraps    = "Places and borrows: unwrapping, temporaries, dependent locals"
+	liveness   = "Places and borrows: liveness and freezing"
+	chaining   = "Places and borrows: chaining"
+	mayNot     = "Places and borrows: what a dependent value may not do"
+	dependents = "Places and borrows: variables that hold dependent values"
+	containers = "Places and borrows: slices, maps and owning pointers"
+	values     = "Memory model: values, moves and frees"
+	functions  = "Memory model: function values, defer and package variables"
+	lending    = "Interfaces: values that are lent"
+)
+
+// ownershipRules is the exit test of milestone 5 made mechanical: every row of the
+// place table, every bullet of Liveness and freezing, every item of What a dependent
+// value may not do and every rule on the variables that hold dependent values, each
+// with the programs that run by it and the programs the compiler must reject. The
+// sections after those give every other must-fail case of ownership and borrows the
+// rule it belongs to.
+var ownershipRules = []rule{
+	// ---- The place table, row by row; a row is two rules where its columns differ.
+	{
+		section: yields, rule: "`y := x` of a whole local or `sink` parameter, copy type: a copy",
+		runs:     []use{{"callbacks", "n := start"}, {"windows_in_variables", "v := w"}},
+		onlyRuns: "a copy leaves both values good, so the row forbids nothing",
+	},
+	{
+		section: yields, rule: "`y := x` of a whole local or `sink` parameter, move type: a move",
+		runs:  []use{{"moves_followed", "q := p"}, {"tree", "cur = next"}, {"list", "node := rest or { break }"}},
+		fails: []string{"moved_then_used", "moved_twice", "moved_in_one_branch", "moved_then_borrowed", "moved_then_assigned_from", "moved_before_fallthrough", "moved_in_or_block", "stored_in_literal_then_used", "field_moved_then_whole_used", "whole_moved_then_field_assigned", "whole_moved_then_field_used", "pointer_moved_then_used", "interface_value_moved_then_used"},
+	},
+	{
+		section: yields, rule: "`y := place` of any other place, copy type: a copy",
+		runs:     []use{{"resources", "name := c.name"}, {"tree", "if key == node.key {"}, {"records", "if c == sep {"}},
+		onlyRuns: "a copy leaves the place as it was, so the row forbids nothing",
+	},
+	{
+		section: yields, rule: "`y := place` of any other place, move type: an error that offers a borrow, `clone`, or a builtin that takes the value out",
+		runs:  []use{{"clone", "d := clone(b.items)"}, {"owners_in_every_place", "old := replace(&ptr.items, []int{1})"}, {"resources", "old := replace(&s.backup, must(\"spare\"))"}},
+		fails: []string{"move_out_of_element", "move_out_of_element_field", "move_out_of_pointee_field", "move_whole_parameter", "pointer_copied", "replace_with_borrowed_value", "move_into_literal", "move_into_append", "map_key_moved_from_slice", "new_of_borrowed_value", "move_out_of_value_with_cleanup", "slice_parameter_kept", "slice_parameter_copied", "function_parameter_stored", "range_borrow_moved_out", "conversion_field_of_value_with_cleanup"},
+	},
+	{
+		section: yields, rule: "`y := &place`: a local borrow",
+		runs:  []use{{"borrows_read", "u := &users[1]"}, {"tree", "cur := &t.root"}, {"borrows_live", "first := &nums[0]"}},
+		fails: []string{"borrow_of_temporary", "borrow_of_constant", "borrow_of_literal", "borrow_of_map_entry", "borrow_misplaced", "borrow_of_read_only_written", "borrow_written_given_read_only"},
+	},
+	{
+		section: yields, rule: "An argument to a default parameter: a read only borrow for the call",
+		runs:  []use{{"tree", "walk(node.left, visit)"}, {"records", "show(all)"}, {"callbacks", "less(players[j], players[j-1])"}},
+		fails: []string{"read_only_parameter", "read_only_receiver", "write_through_lent_pointer", "delete_from_read_only", "swap_of_read_only", "inout_method_on_read_only", "borrow_of_read_only_parameter", "borrow_on_default_parameter", "move_whole_parameter", "move_out_of_parameter", "move_out_of_lent_pointee"},
+	},
+	{
+		section: yields, rule: "`&place` as an argument to an `inout` parameter: a mutable borrow for the call",
+		runs:  []use{{"inout_parameters", "inc(&p.y)"}, {"resources", "conditional(&pool, true)"}, {"tree", "next := takeMin(&right) or {"}},
+		fails: []string{"borrow_missing", "borrow_missing_on_value", "borrow_missing_on_results", "function_value_missing_borrow", "defer_missing_borrow", "argument_lent_twice", "argument_lent_for_writing_twice", "argument_part_of_another", "move_out_of_inout_parameter"},
+	},
+	{
+		section: yields, rule: "An argument to a `sink` parameter or the operand of `return`, copy type: a copy",
+		runs:     []use{{"records", "return len(w)"}, {"callbacks", "return n"}},
+		onlyRuns: "a copy leaves the place as it was, so the row forbids nothing; a send waits for channels",
+	},
+	{
+		section: yields, rule: "An argument to a `sink` parameter or the operand of `return`, move type: a move, only from a whole local, a `sink` parameter, or a movable field of one",
+		runs:  []use{{"resources", "pool.Put(c)"}, {"resources", "pool.Put(p.right)"}, {"tree", "return least"}, {"callbacks", "b.handlers = append(b.handlers, handler)"}, {"arguments_read_before_moves", "eat(d, d.n)"}},
+		fails: []string{"slice_parameter_returned", "move_into_sink_argument", "move_out_of_parameter", "move_out_of_lent_pointee", "move_out_of_package_variable", "move_through_conversion", "move_by_sink_receiver", "move_variadic_value", "sink_receiver_then_used", "borrow_on_sink_parameter", "wrapped_for_parameter_then_used", "value_moved_inside_statement_that_lends_it", "value_moved_and_lent_by_one_call"},
+	},
+	{
+		section: yields, rule: "`s[a:b]`: a read only window",
+		runs:  []use{{"records", "line := rest[:end]"}, {"windows_in_variables", "w := all[1:4]"}},
+		fails: []string{"window_read_only_written", "window_of_read_only_written", "window_method_changes_receiver", "window_to_write_given_read_only", "window_written_before_read_only", "window_of_temporary"},
+	},
+	{
+		section: yields, rule: "`&s[a:b]`: a mutable window",
+		runs:  []use{{"windows_in_variables", "tail := &all[3:]"}, {"records", "redact(&buffer[first+1:second])"}, {"inout_forms", "fill(&xs[1:], v+1)"}},
+		fails: []string{"two_windows_for_writing", "window_then_lent_for_writing", "written_window_copied"},
+	},
+	{
+		section: yields, rule: "A local borrow is read only unless the function writes through it; then it is exclusive for as long as it is live",
+		runs:  []use{{"borrows_written", "u := &users[1]"}, {"tree", "node.count++"}},
+		fails: []string{"written_borrow_then_read", "written_borrow_then_lent", "two_elements_for_writing"},
+	},
+	{
+		section: yields, rule: "A value leaves a place that cannot be left empty through `swap`, `replace` or `take`, which leave a valid value behind",
+		runs:  []use{{"tree", "least := take(&cur) or { return none }"}, {"tree", "old := replace(&t, Tree{})"}, {"callbacks", "swap(&players[j], &players[j-1])"}, {"list", "take(&l.head)"}},
+		fails: []string{"swap_without_borrow", "swap_same_place", "swap_part_of_place", "replace_of_temporary", "replace_with_itself", "swap_of_windows"},
+	},
+
+	// ---- Unwrapping, temporaries, and the decisions on dependent locals.
+	{
+		section: unwraps, rule: "Unwrapping moves out of a whole local or `sink` parameter; on any other place it needs `&` and binds a borrow",
+		runs:  []use{{"list", "node := rest or { break }"}, {"tree", "node := &cur or { break }"}, {"borrows_read", "switch v := &s.(type) {"}, {"borrows_read", "a := &byName[\"ada\"] or { return }"}},
+		fails: []string{"unwrap_moves_optional", "unwrap_moves_in_if", "unwrap_moves_assertion", "unwrap_moves_type_switch", "unwrap_moves_error", "unwrapped_then_used", "type_switch_takes_then_used", "move_as_or_value", "map_entry_read_move_type", "borrow_of_assertion", "borrow_with_fallback_value", "borrow_of_temporary_unwrapped", "unwrapped_borrow_then_assigned", "type_switch_borrow_then_assigned"},
+	},
+	{
+		section: unwraps, rule: "A temporary is owned by its statement: a borrow of it may not outlive the statement",
+		runs:  []use{{"windows_in_variables", "longest([][]int{{1}, {1, 2, 3}, {1, 2}})"}, {"records", "show(math)"}},
+		fails: []string{"window_of_temporary", "borrow_of_temporary", "borrow_of_literal"},
+	},
+	{
+		section: unwraps, rule: "`u = v` writes through a borrow and `u = &place` gives it another place; a window variable is a value of its own",
+		runs:  []use{{"list", "cur = &node.next"}, {"tree", "cur = new(Node{key: key, count: 1, left: none, right: none})"}, {"windows_in_variables", "w = all[4:]"}, {"records", "rest = rest[cut+1:]"}},
+		fails: []string{"captured_borrow_given_other_place", "captured_window_given_other_elements", "range_borrow_into_old_variable", "package_variable_written_through_borrow"},
+	},
+	{
+		section: unwraps, rule: "`&` is written on an `inout` argument, on the right of a local borrow, after `range`, before the operand of an unwrapping form, and on the arguments of `swap`, `replace` and `take`, and nowhere else",
+		runs:  []use{{"inout_forms", "bump(&p.y)"}, {"range_borrows", "for _, u := range &users {"}, {"tree", "left := take(&gone.left)"}},
+		fails: []string{"borrow_misplaced", "clone_with_borrow", "borrow_on_default_parameter", "borrow_on_sink_parameter", "borrow_missing", "swap_without_borrow", "range_borrow_of_number", "range_borrow_of_string", "borrow_for_parameter_named_like_mode"},
+	},
+	{
+		section: unwraps, rule: "A mode follows the name of its parameter; in a function type and in a method of an interface, a parameter that is only named `inout` or `sink` is an error",
+		runs:  []use{{"interface_method_parameter_modes", "inout"}, {"callbacks", "inout"}},
+		fails: []string{"mode_as_name_in_function_type", "mode_as_name_in_interface_method"},
+	},
+	{
+		section: unwraps, rule: "Storing a value of a move type into an optional, a result or a union moves it, also where the wrapping is implicit",
+		runs:  []use{{"owners_in_every_place", "opt := Bag?(none)"}, {"tree", "cur = next"}},
+		fails: []string{"move_wrapped_argument", "wrapped_for_parameter_then_used", "window_wrapped_into_optional", "conversion_wraps_borrowed_value", "map_key_wrapped_from_borrowed_place"},
+	},
+	{
+		section: unwraps, rule: "A move inside a loop follows the paths: one that a later turn can reach again is a use after move",
+		runs:  []use{{"list", "for {\n\t\tnode := rest or { break }"}, {"cleanup_paths", "sink(r)\n\t\t\tcontinue"}},
+		fails: []string{"moved_in_loop", "moved_at_end_of_loop_body", "moved_in_nested_loop", "moved_then_loop_condition"},
+	},
+	{
+		section: unwraps, rule: "`copy` and `append(a, b...)` need elements of a copy type; Go's builtins that write take no `&`, and `copy` and `swap` may be given two parts of one slice",
+		runs:  []use{{"frees", "n := copy(names[1:], names)"}, {"borrows_live", "swap(&nums[1], &nums[1])"}, {"callbacks", "swap(&xs[store], &xs[last])"}},
+		fails: []string{"copy_of_move_type", "append_spread_of_move_type", "append_source_grown_by_same_assignment", "swap_same_place"},
+	},
+
+	// ---- Liveness and freezing, bullet by bullet.
+	{
+		section: liveness, rule: "A dependent value is live from its creation to its last use, not to the end of its scope",
+		runs:  []use{{"borrows_live", "first := &nums[0]"}, {"records", "name := rest[from:to]"}, {"tree", "node := &cur or { return false }"}},
+		fails: []string{"borrowed_then_appended", "borrow_outlives_block", "borrow_used_in_next_turn"},
+	},
+	{
+		section: liveness, rule: "While a read only dependent value is live, its source may be read and borrowed read only, but not mutated, moved or freed",
+		runs:  []use{{"borrows_read", "tags := &u.tags"}, {"records", "if same(rest[:cut], tag) {"}, {"callbacks", "if p.score > players[best].score {"}},
+		fails: []string{"borrowed_then_appended", "window_then_element_assigned", "borrowed_then_moved", "field_borrowed_then_struct_assigned", "pointee_borrowed_then_replaced", "entry_borrowed_then_deleted", "entry_borrowed_then_inserted", "window_then_lent_for_writing", "argument_lent_while_window_passed", "range_lends_then_element_assigned", "range_map_lends_then_inserted", "borrow_outlives_block"},
+	},
+	{
+		section: liveness, rule: "While a mutable borrow is live, its source may not be used at all",
+		runs:  []use{{"borrows_written", "c := &count"}, {"list", "cur = new(Node{"}, {"tree", "cur = take(&least.right)"}},
+		fails: []string{"written_borrow_then_read", "written_borrow_then_lent", "two_windows_for_writing", "two_elements_for_writing", "range_lends_for_writing_then_read", "swap_part_of_place", "borrow_beside_writing_closure"},
+	},
+	{
+		section: liveness, rule: "Borrows of different fields of one struct do not conflict; borrows of two elements of one slice or map do, and `swap` exchanges two elements",
+		runs:  []use{{"inout_forms", "move(&l.from, 1)\n\tmove(&l.to, 1)"}, {"tree", "left := take(&gone.left)\n\tright := take(&gone.right)"}, {"callbacks", "swap(&xs[i], &xs[store])"}},
+		fails: []string{"two_elements_for_writing", "argument_part_of_another"},
+	},
+
+	// ---- Chaining.
+	{
+		section: chaining, rule: "A dependent value made from another has the source of the first: the owner at the root stays frozen until every value derived from it is dead",
+		runs:  []use{{"windows_in_variables", "inner := v[1:]"}, {"records", "from, to := trimmed(rest[:cut])\n\tname := rest[from:to]"}, {"borrows_read", "tags := &u.tags"}},
+		fails: []string{"window_of_window_keeps_source", "borrow_of_borrow_keeps_source"},
+	},
+
+	// ---- What a dependent value may not do, item by item. A send on a channel waits
+	// for channels.
+	{
+		section: mayNot, rule: "A dependent value may not be stored in a struct field",
+		fails:     []string{"window_stored_in_field", "window_as_variadic_value", "new_of_window"},
+		onlyFails: "the rule forbids",
+	},
+	{
+		section: mayNot, rule: "A dependent value may not be stored in a package variable",
+		fails:     []string{"window_stored_in_package_variable"},
+		onlyFails: "the rule forbids",
+	},
+	{
+		section: mayNot, rule: "A dependent value may not be stored in an owned interface value",
+		fails:     []string{"window_into_interface_value"},
+		onlyFails: "the rule forbids",
+	},
+	{
+		section: mayNot, rule: "A dependent value may not be captured by a function literal that escapes",
+		runs:  []use{{"callbacks", "each(players, add)"}, {"closures_borrow", "each(xs, func(x int) { add(x * 10) })"}},
+		fails: []string{"literal_captures_window", "literal_captures_borrow", "closure_variable_given_other_function"},
+	},
+	{
+		section: mayNot, rule: "A dependent value may not be passed to a `sink` parameter",
+		fails:     []string{"window_into_sink_argument", "window_given_away_before_assigned"},
+		onlyFails: "the rule forbids",
+	},
+	{
+		section: mayNot, rule: "A dependent value may not be returned (`from` arrives with views)",
+		fails:     []string{"window_returned", "window_converted"},
+		onlyFails: "the rule forbids until views exist",
+	},
+
+	// ---- Variables that hold dependent values, rule by rule.
+	{
+		section: dependents, rule: "A local variable is an owner or a dependent value for its whole life",
+		runs:  []use{{"windows_in_variables", "var head []int"}, {"records", "rest := buffer"}},
+		fails: []string{"window_assigned", "window_variable_assigned_owner", "window_variable_assigned_call", "window_given_away_before_assigned"},
+	},
+	{
+		section: dependents, rule: "A dependent value whose source is a parameter may not be assigned to a variable declared outside the function, nor through an `inout` parameter",
+		fails:     []string{"window_stored_in_field", "window_stored_in_package_variable", "inout_slice_assigned"},
+		onlyFails: "the rule forbids",
+	},
+	{
+		section: dependents, rule: "Liveness is decided path by path: a dependent value used on one path does not freeze its source on another",
+		runs:  []use{{"borrows_live", "first := &nums[0]"}, {"tree", "if node.left == none {\n\t\t\tbreak\n\t\t}\n\t\tcur = &node.left"}},
+		fails: []string{"borrow_from_two_sources"},
+	},
+	{
+		section: dependents, rule: "A dependent variable may be assigned from different sources on different paths, and each is frozen while the variable may hold it",
+		runs:  []use{{"tree", "if key < node.key {\n\t\t\tcur = &node.left\n\t\t} else {\n\t\t\tcur = &node.right\n\t\t}"}, {"windows_in_variables", "best = rows[i][:]"}},
+		fails: []string{"borrow_from_two_sources"},
+	},
+	{
+		section: dependents, rule: "A read only dependent value is copied like a copy type; a mutable borrow is not copied, it moves",
+		runs:  []use{{"windows_in_variables", "v := w"}, {"records", "rest := line"}},
+		fails: []string{"written_window_copied"},
+	},
+
+	// ---- Slices, maps and owning pointers.
+	{
+		section: containers, rule: "An `inout []T` parameter is a mutable window: its elements may be written, its length may not change",
+		runs:  []use{{"records", "func redact(part inout []byte) int {"}, {"callbacks", "func quick(xs inout []int, low int, high int, less func(int, int) bool) {"}, {"windows_from_inout_slices", "v := w\n\tv[0] = 0"}},
+		fails: []string{"inout_slice_assigned", "window_copy_of_inout_slice_used_beside_it", "window_from_inout_slice_given_read_only_window"},
+	},
+	{
+		section: containers, rule: "A loop over a slice or a map holds it: `range x` fixes the variable, `range &x` lends each element and freezes it",
+		runs:  []use{{"range_borrows", "for i, u := range &users {"}, {"records", "for _, r := range &records {"}, {"map_loop_changes", "range"}},
+		fails: []string{"slice_grown_in_loop", "owner_assigned_in_loop", "map_assigned_in_loop", "range_held_through_call", "range_map_held_through_call", "closure_grows_ranged_slice", "range_lends_then_element_assigned", "range_map_lends_then_inserted", "range_lends_for_writing_then_read", "range_borrow_of_read_only_written"},
+	},
+	{
+		section: containers, rule: "`*T` is a unique owning pointer: `v := *p` moves the value out of an owning local, and a pointee that is lent stays where it is",
+		runs:  []use{{"cleanup_paths", "r := *h.inner"}, {"tree", "cur = new(Node{key: key, count: 1, left: none, right: none})"}, {"pointers", "new("}},
+		fails: []string{"pointer_copied", "pointer_moved_then_used", "move_out_of_lent_pointee", "move_out_of_pointee_field", "pointee_borrowed_then_replaced", "pointer_without_value", "write_through_lent_pointer"},
+	},
+
+	// ---- Values, moves and frees.
+	{
+		section: values, rule: "A variable of a type with no zero value is given a value before it is used, on every path",
+		runs:  []use{{"moves_followed", "var s Shape"}},
+		fails: []string{"variable_used_before_value", "variable_without_value_on_one_path", "interface_variable_without_value", "struct_without_zero_value", "function_type_without_zero", "field_assigned_before_value", "pointer_without_value", "result_never_assigned", "result_without_value"},
+	},
+	{
+		section: values, rule: "`clone` makes an owner of its own, for every type that can be copied",
+		runs:  []use{{"clone", "copyOf := clone(list)"}, {"clone", "own := clone(w)"}},
+		fails: []string{"clone_of_interface", "clone_of_nocopy", "clone_with_borrow"},
+	},
+	{
+		section: values, rule: "An owner is freed where it dies: locals in the reverse order of their declaration, a value that moved by its new owner, and a cleanup method before the fields",
+		runs:     []use{{"resources", "func (c inout Conn) cleanup() {"}, {"resources", "if keep {\n\t\tpool.Put(c)\n\t}"}, {"cleanup_order", "func (f inout File) cleanup() {"}, {"cleanup_paths", "if give {\n\t\tsink(r)\n\t}"}, {"frees", "grid = grid[:2]"}, {"half_built_literal_cleanup", "s := []Res{Res{\"s0\"}, open(name) or { println(\"  left\"); return }, Res{\"s2\"}}"}},
+		onlyRuns: "the frees are the compiler's own, and the address sanitizer with its leak checker judges them on every run case",
+	},
+
+	// ---- Function values, defer and package variables.
+	{
+		section: functions, rule: "A function literal that is called where it is written, held in a local that is only called, or passed to a default parameter borrows what it uses; in any other position it escapes and owns it",
+		runs:  []use{{"callbacks", "sort(&players, func(a Player, b Player) bool {\n\t\tcalls++"}, {"callbacks", "return func() int {\n\t\tn += step\n\t\treturn n\n\t}"}, {"tree", "walk(t.root, func(key int, count int) { keys = append(keys, key) })"}, {"closures_borrow", "add := func(n int) { total += n }"}},
+		fails: []string{"literal_captures_lent_parameter", "literal_held_then_stored", "literal_in_literal_escapes", "literal_moves_captured", "literal_captures_borrow", "literal_captures_window", "closure_variable_given_other_function"},
+	},
+	{
+		section: functions, rule: "What a borrowing function value captured is lent to it while it is live, and a call through it writes what it writes",
+		runs:  []use{{"callbacks", "each(players, add)\n\tadd(0, players[0])"}, {"callbacks", "sort(&players, func(a Player, b Player) bool { return rank(a) > rank(b) })"}},
+		fails: []string{"closure_grows_lent_slice", "closure_grows_beside_window", "closure_grows_ranged_slice", "closure_lent_twice", "borrow_beside_writing_closure", "literal_captures_slice_and_its_writer", "literal_passes_on_writer_in_loop", "literal_captures_receiver_and_method_value", "literal_lends_two_writers", "deferred_call_beside_writing_literal", "window_rebound_while_captured", "window_rebound_while_captured_for_writing", "row_rebound_while_captured"},
+	},
+	{
+		section: functions, rule: "Calling a function value needs exclusive access to the place that holds it",
+		runs:  []use{{"callbacks", "b.handlers[i](text)"}, {"closures_places", "b.click(b.label)"}},
+		fails: []string{"function_value_in_read_only_field", "function_value_in_package_variable_called", "function_value_in_field_lent_to_be_called", "function_value_in_package_variable_lent"},
+	},
+	{
+		section: functions, rule: "A method value holds its receiver by the rules for function literals; a method with a `sink` receiver has none",
+		runs:  []use{{"callbacks", "first := players[0].Describe"}, {"method_values_held", "defer push(2)"}},
+		fails: []string{"method_value_moves_receiver", "method_value_of_sink_method", "method_value_receiver_changed", "method_value_receiver_moved", "interface_method_value_holds_for_writing"},
+	},
+	{
+		section: functions, rule: "A deferred call holds what it was given until the function exits, and deferred calls run last in, first out, before the frees",
+		runs:  []use{{"resources", "defer shut(c)"}, {"resources", "defer a.Send(\"goodbye\")"}, {"defer_forms", "defer f.Note(\"late\")"}, {"deferred_call_owns_temporary", "defer grow(&mk(8))"}},
+		fails: []string{"deferred_argument_changed", "deferred_calls_conflict", "moved_while_deferred_call_needs_it", "deferred_closure_uses_turn_variable", "deferred_literal_uses_turn_variable", "deferred_literal_uses_turn_window", "defer_missing_borrow", "window_rebound_while_deferred_literal_reaches_it", "window_rebound_while_lent_to_deferred_call", "deferred_call_given_function_value_and_what_it_changes", "deferred_call_lent_part_of_temporary", "deferred_call_uses_borrow_of_loop_turn", "deferred_call_uses_loop_borrow_and_slice_grows", "window_of_temporary_lent_to_deferred_call"},
+	},
+	{
+		section: functions, rule: "A package variable is read only once the package is initialized, and one that is lent for writing during initialization is not also used by name",
+		runs:  []use{{"package_variables_frozen", "listen(&config, 443)"}, {"closures_places", "bump := func() { hits++ }"}},
+		fails: []string{"package_variable_assigned", "package_variable_assigned_in_main", "package_variable_grown", "package_variable_map_changed", "package_variable_method_changes", "package_variable_lent_for_writing", "package_variable_written_through_borrow", "literal_writes_package_variable", "package_variable_lent_and_named", "package_variable_lent_through_borrow", "literal_in_init_calls_function_that_names", "literal_in_init_beside_borrow", "move_out_of_package_variable", "deferred_call_lends_package_variable_it_names", "deferred_function_value_lends_package_variable", "deferred_interface_call_lends_package_variable", "deferred_literal_lends_package_variable", "deferred_method_lends_package_variable_it_names", "package_variable_lent_to_function_that_calls_through_interface", "escaping_literal_writes_package_variable_by_method", "escaping_literal_writes_package_variable_through_borrow"},
+	},
+
+	// ---- Interface values that are lent.
+	{
+		section: lending, rule: "An `inout` parameter of an interface type lends what the caller's variable holds, and never the variable: it is not given another value as a whole",
+		runs:  []use{{"interface_lent_for_writing", "inout"}, {"interface_lent_narrowed", "inout"}, {"interface_lent_inspected", "inout"}},
+		fails: []string{"inout_interface_assigned", "interface_parameters_swapped", "interface_parameter_replaced_through_borrow", "interface_parameter_replaced_before_rebinding", "interface_parameter_replaced_in_default_case", "interface_lend_of_read_only_parameter", "interface_lend_of_package_variable", "interface_lent_for_writing_twice", "interface_lent_for_writing_and_read", "interface_lent_beside_borrow", "interface_lent_beside_loop_borrow", "interface_value_lent_given_by_several_results"},
+	},
+	{
+		section: lending, rule: "A borrow of a value seen as an interface it implements lends the value in place, for writing where the function writes through it",
+		runs:  []use{{"borrow_seen_as_interface_written", "&"}, {"interface_inout_methods", "inout"}},
+		fails: []string{"seen_interface_given_other_value", "seen_interface_replaced_through_borrow", "seen_interface_replaced_in_literal", "seen_interface_of_read_only_parameter", "seen_interface_of_package_variable", "seen_interface_source_changed", "seen_interface_source_borrowed", "seen_interface_source_moved", "interface_inout_method_beside_borrow", "interface_inout_method_on_read_only_parameter", "interface_inout_method_on_package_variable"},
+	},
+	{
+		section: lending, rule: "A borrow of what a value holds names a type the value is stored as, or an interface type that is a set of methods: never a union the value is no member of",
+		runs:  []use{{"borrow_seen_as_interface_written", "&"}},
+		fails: []string{"borrow_seen_as_union_case", "borrow_seen_as_union_assertion"},
+	},
+}
+
+// TestEveryRuleOfMilestone5HasItsCases is the exit test of milestone 5: every row of the
+// place table, every bullet of Liveness and freezing, every item of What a dependent
+// value may not do and every rule on dependent variables has a program that runs by it
+// and, where a mistake is possible, a program that must fail. The other way round,
+// every must-fail case of the families E07xx (ownership and moves) and E08xx (borrows
+// and the aliasing rule) belongs to a rule.
+func TestEveryRuleOfMilestone5HasItsCases(t *testing.T) {
+	named, counts := checkRules(t, ownershipRules)
+
+	// The counts follow the specification. The place table has 8 rows; three of them
+	// differ between a copy type and a move type and are two rules each, and the two
+	// paragraphs under the table are one rule each: 13. Liveness and freezing has 4
+	// bullets. What a dependent value may not do lists 7 things, and one of them, a
+	// send on a channel, waits for channels: 6. Variables that hold dependent values
+	// has 5 rules.
+	want := map[string]int{yields: 13, liveness: 4, chaining: 1, mayNot: 6, dependents: 5}
+	for section, n := range want {
+		if counts[section] != n {
+			t.Errorf("%s: %d rules, want %d", section, counts[section], n)
+		}
+	}
+
+	paths, err := filepath.Glob("fail/*.err")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range paths {
+		expected, _ := readCase(path)
+		m := errorHeader.FindStringSubmatch(expected)
+		if m == nil || m[1] < "E0700" || m[1] >= "E0900" {
+			continue
+		}
+		name := strings.TrimSuffix(filepath.Base(path), ".err")
+		if !named[name] {
+			t.Errorf("the must-fail case %s (%s) belongs to no rule of the ownership table", name, m[1])
+		}
+	}
+}

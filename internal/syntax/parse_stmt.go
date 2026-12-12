@@ -51,7 +51,7 @@ func (p *parser) statementList(open Token, clauses bool) []int32 {
 
 // Statement = Declaration | LabeledStmt | SimpleStmt | ReturnStmt | BreakStmt |
 //
-//	ContinueStmt | FallthroughStmt | Block | IfStmt | SwitchStmt | ForStmt .
+//	ContinueStmt | FallthroughStmt | Block | IfStmt | SwitchStmt | ForStmt | DeferStmt .
 //
 // FallthroughStmt = "fallthrough" .
 func (p *parser) statement() int32 {
@@ -86,20 +86,31 @@ func (p *parser) statement() int32 {
 		p.unsupportedWithHelp(tok.Span, "`goto` statements", []string{
 			"to leave or repeat an outer loop, label it and use `break` or `continue` with the label",
 		})
-	case Defer, Go, Select:
+	case Defer:
+		lineEndOnly = true
+		node, ok = p.deferStmt()
+	case Go, Select:
 		lineEndOnly = true
 		p.unsupported(tok.Span, "`"+tok.Kind.String()+"` statements")
 	case Func:
 		lineEndOnly = true
 		if p.peek().Kind == Ident {
+			name := p.file.Slice(p.peek().Span)
 			p.fail(diag.Diagnostic{
 				Code:    diag.UnexpectedToken,
 				Message: "a function cannot be declared inside another function",
 				Primary: diag.Label{Span: source.Span{Start: start, End: p.peek().Span.End}, Text: "this declaration is inside a function body"},
-				Help:    []string{"move the declaration to the top level of the file"},
+				Help: []string{
+					"move the declaration to the top level of the file",
+					"or hold a function literal in a variable: `" + name + " := func(...) { ... }`",
+				},
 			})
 		} else {
-			p.unsupported(tok.Span, "function literals")
+			// A function literal that is called where it stands.
+			expr, kind, fine := p.simple(false)
+			if fine {
+				node, ok = p.wrap(expr, kind), true
+			}
 		}
 	default:
 		if tok.Kind == Ident && p.peek().Kind == Colon {
@@ -229,16 +240,11 @@ func count(n int) string {
 	return "many"
 }
 
-// rangeClause parses from `range` on. The loop's body is added by forStmt.
+// rangeClause parses from `range` on. The loop's body is added by forStmt. With `&`
+// before what it ranges over, the loop borrows each element in place.
 func (p *parser) rangeClause(start int, variables []int32, op Kind) (int32, int, bool) {
 	keyword := p.tok()
 	p.advance()
-	if p.tok().Kind == And {
-		p.unsupportedWithHelp(source.Span{Start: keyword.Span.Start, End: p.tok().Span.End}, "loops over a borrow (`range &x`)", []string{
-			"range over the value itself: `for i, v := range x { ... }` gives a copy of each element",
-		})
-		return 0, 0, false
-	}
 	if !p.startsExpression(p.tok()) {
 		d := p.expected("an expression", "what the loop ranges over goes here")
 		d.Related = []diag.Label{{Span: keyword.Span, Text: "`range` needs a value on its right"}}
@@ -251,6 +257,60 @@ func (p *parser) rangeClause(start int, variables []int32, op Kind) (int32, int,
 	}
 	node := p.add(Node{Kind: NodeRange, Op: op, Span: p.span(start), A: p.addList(variables), B: over})
 	return node, simpleRange, true
+}
+
+// DeferStmt = "defer" Expression .
+//
+// The expression must be a call. Its function and its arguments are computed where the
+// statement stands, and the call runs when the function around it returns.
+func (p *parser) deferStmt() (int32, bool) {
+	keyword := p.tok()
+	p.advance()
+	if !p.startsExpression(p.tok()) {
+		d := p.expected("a call", "the call to run when the function returns goes here")
+		d.Related = []diag.Label{{Span: keyword.Span, Text: "`defer` is followed by a call, as in `defer f.Close()`"}}
+		p.fail(d)
+		return 0, false
+	}
+	call, ok := p.expression("a call")
+	if !ok {
+		return 0, false
+	}
+	n := p.tree.Nodes[call]
+	if n.Kind != NodeCall {
+		d := diag.Diagnostic{
+			Code:    diag.UnexpectedToken,
+			Message: "`defer` needs a call",
+			Primary: diag.Label{Span: n.Span, Text: "this is not a call"},
+			Related: []diag.Label{{Span: keyword.Span, Text: "`defer` runs a call when the function around it returns"}},
+		}
+		switch {
+		case n.Kind == NodeIdent || n.Kind == NodeSelector:
+			d.Fixes = []diag.Fix{{Span: source.Span{Start: n.Span.End, End: n.Span.End}, Replacement: "()", Text: "call it"}}
+		case n.Kind == NodeFuncLit:
+			d.Primary.Text = "this function literal is never called"
+			d.Fixes = []diag.Fix{{Span: source.Span{Start: n.Span.End, End: n.Span.End}, Replacement: "()", Text: "call the literal"}}
+		case n.Kind == NodeParen && p.tree.Nodes[n.A].Kind == NodeCall:
+			d.Primary.Text = "the call stands in parentheses"
+			d.Fixes = []diag.Fix{{Span: n.Span, Replacement: p.file.Slice(p.tree.Nodes[n.A].Span), Text: "remove the parentheses"}}
+		case n.Kind == NodeOr:
+			d.Primary.Text = "this is a call with an `or`, which yields a value"
+			d.Help = []string{"to handle what a deferred call returns, defer a function literal: `defer func() { ... }()`"}
+		}
+		p.failParsed(d)
+		return 0, false
+	}
+	return p.add(Node{Kind: NodeDefer, Span: p.span(keyword.Span.Start), A: call}), true
+}
+
+// guard reports whether an expression is the guard of a type switch: `x.(type)`, or
+// `&x.(type)` for a switch that borrows what the value holds.
+func (p *parser) guard(node int32) bool {
+	n := p.tree.Nodes[node]
+	if n.Kind == NodeUnary && n.Op == And {
+		n = p.tree.Nodes[n.A]
+	}
+	return n.Kind == NodeTypeAssert && n.B == 0
 }
 
 // header parses what stands between `if` or `switch` and the `{`: a simple statement
@@ -332,7 +392,7 @@ func (p *parser) tested(init int32, expr int32, kind int) (int32, int32, bool) {
 	case p.tok().Kind == LeftBrace && last != 0 && p.tree.Nodes[last].Kind == NodeIdent && p.literalInHeader(last, true):
 	case n.Kind == NodeAssign && n.Op == Define && p.tok().Kind == LeftBrace:
 		return init, expr, true
-	case n.Kind == NodeAssign && n.Op == Assign && p.tok().Kind == LeftBrace && last != 0 && p.tree.Nodes[last].Kind == NodeTypeAssert && p.tree.Nodes[last].B == 0:
+	case n.Kind == NodeAssign && n.Op == Assign && p.tok().Kind == LeftBrace && last != 0 && p.guard(last):
 		p.fail(diag.Diagnostic{
 			Code:    diag.UnexpectedToken,
 			Message: "a type switch declares its variable with `:=`",
@@ -551,7 +611,7 @@ func (p *parser) forHeader(start int) (int32, bool) {
 // CaseClause      = SwitchCase ":" StatementList .
 // SwitchCase      = "case" ExpressionList | "default" .
 // TypeSwitchStmt  = "switch" [ SimpleStmt ";" ] TypeSwitchGuard "{" { TypeCaseClause } "}" .
-// TypeSwitchGuard = [ identifier ":=" ] PrimaryExpr "." "(" "type" ")" .
+// TypeSwitchGuard = [ identifier ":=" ] [ "&" ] PrimaryExpr "." "(" "type" ")" .
 // TypeCaseClause  = TypeSwitchCase ":" StatementList .
 // TypeSwitchCase  = "case" TypeList | "default" .
 // TypeList        = PlainType { "," PlainType } .
@@ -576,10 +636,10 @@ func (p *parser) switchStmt() (int32, bool) {
 				guard = p.tree.ListAt(n.B, 0)
 			}
 		}
-		types = guard != 0 && p.tree.Nodes[guard].Kind == NodeTypeAssert && p.tree.Nodes[guard].B == 0
+		types = guard != 0 && p.guard(guard)
 		if n.Kind == NodeAssign && !types && p.tree.ListLen(n.A) > 1 && p.tree.ListLen(n.B) == 1 {
 			right := p.tree.Nodes[p.tree.ListAt(n.B, 0)]
-			if right.Kind == NodeTypeAssert && right.B == 0 {
+			if p.guard(p.tree.ListAt(n.B, 0)) {
 				first := p.tree.Nodes[p.tree.ListAt(n.A, 0)].Span
 				last := p.tree.Nodes[p.tree.ListAt(n.A, p.tree.ListLen(n.A)-1)].Span
 				p.fail(diag.Diagnostic{

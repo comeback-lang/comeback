@@ -1,0 +1,65 @@
+package main
+
+type Filler interface {
+	Fill(buf inout []int) int
+	inout Take(items sink []int) int
+	Sum(items []int) int
+}
+
+type Stepper interface {
+	inout Step() int
+}
+
+type Counter struct{ n int }
+
+func (c inout Counter) Step() int {
+	c.n++
+	return c.n
+}
+
+type Ones struct{ kept []int }
+
+func (o Ones) Fill(buf inout []int) int {
+	for i := range buf {
+		buf[i] = 1
+	}
+	return len(buf)
+}
+
+func (o inout Ones) Take(items sink []int) int {
+	o.kept = items
+	return len(o.kept)
+}
+
+func (o Ones) Sum(items []int) int {
+	t := 0
+	for _, v := range items {
+		t += v
+	}
+	return t + len(o.kept)
+}
+
+type Driver interface {
+	Drive(s inout Stepper) int
+}
+
+type Twice struct{}
+
+func (t Twice) Drive(s inout Stepper) int { return s.Step() + s.Step() }
+
+func use(f inout Filler) int {
+	buf := make([]int, 4)
+	n := f.Fill(&buf)
+	total := f.Sum(buf)
+	return n + total + f.Take(buf)
+}
+
+func main() {
+	var f Filler = Ones{}
+	println(use(&f))
+	o := Ones{}
+	println(use(&o), len(o.kept))
+	var d Driver = Twice{}
+	c := Counter{}
+	println(d.Drive(&c), c.n)
+}

@@ -1,0 +1,29 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      If
+        condition: Call
+          function: FuncLit
+            signature: Signature
+              results:
+                Param
+                  type: Ident bool
+            body: Block
+              Return
+                Ident true
+        then: Block
+      Range :=
+        variables:
+          Ident _
+          Ident f
+        over: CompositeLit
+          type: SliceType
+            element: FuncType
+              signature: Signature
+          elements:
+            FuncLit
+              signature: Signature
+              body: Block
+        body: Block

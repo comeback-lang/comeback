@@ -15,22 +15,25 @@ func (e End) Value() int { return 0 }
 func (e End) Rest() Node { return e }
 func (e End) Last() bool { return true }
 
-type Cell struct {
+// Count is a list that is never stored: each cell makes the one after it.
+type Count struct {
 	value int
-	rest  []Node
 }
 
-func (c Cell) Value() int { return c.value }
-func (c Cell) Rest() Node { return c.rest[0] }
-func (c Cell) Last() bool { return false }
+func (c Count) Value() int { return c.value }
+func (c Count) Rest() Node { return count(c.value - 1) }
+func (c Count) Last() bool { return false }
 
-func cons(v int, rest Node) Node {
-	return Cell{v, []Node{rest}}
+func count(n int) Node {
+	if n == 0 {
+		return End{}
+	}
+	return Count{n}
 }
 
 func sum(n Node) int {
-	total := 0
-	at := n
+	total := n.Value()
+	at := n.Rest()
 	for !at.Last() {
 		total += at.Value()
 		at = at.Rest()
@@ -42,7 +45,7 @@ type Calc interface {
 	Apply(a int, b int) (int, bool)
 	Fold(first int, rest ...int) int
 	Name() string
-	With(other Calc) Calc
+	With(scale int) Calc
 	Describe(prefix string, p Pair) string
 }
 
@@ -54,7 +57,7 @@ type Add struct{}
 
 func (Add) Apply(a int, b int) (int, bool) { return a + b, true }
 func (Add) Name() string                   { return "add" }
-func (x Add) With(other Calc) Calc         { return Chain{[]Calc{x, other}} }
+func (x Add) With(scale int) Calc          { return Chain{[]Calc{x, Div{scale}}} }
 func (Add) Fold(first int, rest ...int) int {
 	for i := 0; i < len(rest); i++ {
 		first += rest[i]
@@ -80,7 +83,7 @@ func (d Div) Apply(a int, b int) (int, bool) {
 	return d.scale * a / b, true
 }
 func (d Div) Name() string         { return "div" }
-func (d Div) With(other Calc) Calc { return Chain{[]Calc{d, other}} }
+func (d Div) With(scale int) Calc  { return Chain{[]Calc{d, Div{scale}}} }
 func (d Div) Fold(first int, rest ...int) int {
 	for i := 0; i < len(rest); i++ {
 		first, _ = d.Apply(first, rest[i])
@@ -113,7 +116,9 @@ func (c Chain) Name() string {
 	}
 	return name
 }
-func (c Chain) With(other Calc) Calc { return Chain{[]Calc{c, other}} }
+func (c Chain) With(scale int) Calc {
+	return Chain{[]Calc{Chain{[]Calc{Div{len(c.parts)}}}, Div{scale}}}
+}
 func (c Chain) Fold(first int, rest ...int) int {
 	return first + len(rest)
 }
@@ -122,16 +127,15 @@ func (c Chain) Describe(prefix string, p Pair) string {
 }
 
 func main() {
-	list := cons(1, cons(2, cons(3, End{})))
+	list := count(3)
 	println(sum(list), list.Value(), list.Rest().Value(), list.Rest().Rest().Rest().Last())
 
-	calcs := []Calc{Add{}, Div{10}, Add{}.With(Div{1}), Div{2}.With(Add{}).With(Add{})}
+	calcs := []Calc{Add{}, Div{10}, Add{}.With(1), Div{2}.With(1).With(3)}
 	for i := 0; i < len(calcs); i++ {
-		c := calcs[i]
-		r, ok := c.Apply(12, 4)
-		z, zok := c.Apply(1, 0)
-		println(c.Name(), r, ok, z, zok)
-		println(c.Fold(100), c.Fold(100, 5), c.Fold(100, 5, 2, 1), c.Fold(1, []int{2, 3}...))
-		println(c.Describe("it is", Pair{6, 6}))
+		r, ok := calcs[i].Apply(12, 4)
+		z, zok := calcs[i].Apply(1, 0)
+		println(calcs[i].Name(), r, ok, z, zok)
+		println(calcs[i].Fold(100), calcs[i].Fold(100, 5), calcs[i].Fold(100, 5, 2, 1), calcs[i].Fold(1, []int{2, 3}...))
+		println(calcs[i].Describe("it is", Pair{6, 6}))
 	}
 }

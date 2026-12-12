@@ -1,0 +1,27 @@
+package main
+
+type Stepper interface {
+	inout Step() int
+}
+
+type Counter struct{ n int }
+
+func (c inout Counter) Step() int {
+	c.n++
+	return c.n
+}
+
+// In the second turn of the loop, `b` stands for the caller's value.
+func late(s inout Stepper) {
+	var mine Stepper = Counter{}
+	b := &mine
+	for i := 0; i < 2; i++ {
+		b = Counter{n: 5}
+		b = &s
+	}
+}
+
+func main() {
+	c := Counter{}
+	late(&c)
+}

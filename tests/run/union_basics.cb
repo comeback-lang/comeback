@@ -38,7 +38,7 @@ func area(s Shape) int {
 }
 
 func size(d Data) int {
-	switch v := d.(type) {
+	switch v := &d.(type) {
 	case []int:
 		total := 0
 		for _, n := range v {

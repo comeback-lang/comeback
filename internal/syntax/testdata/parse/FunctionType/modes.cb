@@ -1,0 +1,5 @@
+package main
+
+type Visit func(n inout Node, depth int)
+
+type Consume func(data sink []byte) ! error

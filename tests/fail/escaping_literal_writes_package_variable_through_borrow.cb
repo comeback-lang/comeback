@@ -1,0 +1,17 @@
+package main
+
+type Task struct{ run func() }
+
+var table = []int{1, 2, 3}
+
+func init() {
+	t := Task{run: func() {
+		row := &table
+		row[0] = 7
+	}}
+	t.run()
+}
+
+func main() {
+	println(table[0])
+}

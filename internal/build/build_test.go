@@ -12,9 +12,9 @@ import (
 
 const hello = "package main\n\nfunc main() {\n\tprintln(\"Hello, World!\")\n}\n"
 
-// own returns the part of the LLVM IR that comes from the program itself: its
+// program returns the part of the LLVM IR that comes from the program itself: its
 // functions and the entry point, without the support routines before them.
-func own(t *testing.T, ir string) string {
+func program(t *testing.T, ir string) string {
 	t.Helper()
 	at := strings.Index(ir, "\ndefine internal void @main.")
 	if quoted := strings.Index(ir, "\ndefine internal void @\"main."); quoted >= 0 && (at < 0 || quoted < at) {
@@ -58,7 +58,7 @@ entry:
   ret i32 0
 }
 `
-	if got := own(t, ir); got != want {
+	if got := program(t, ir); got != want {
 		t.Errorf("got\n%s\nwant\n%s", got, want)
 	}
 	// Only the support routines the program uses are in its module, and nothing names
@@ -112,7 +112,7 @@ entry:
   ret i32 0
 }
 `
-	if got := own(t, ir); got != want {
+	if got := program(t, ir); got != want {
 		t.Errorf("got\n%s\nwant\n%s", got, want)
 	}
 	for _, constant := range []string{
@@ -145,7 +145,7 @@ func TestFrontStagesStopAtTheFirstThatFails(t *testing.T) {
 	}{
 		{"package main\n\nfunc main() {\n\tprinln(\"a)\n}\n", "E0002"},                 // lexical only, though the name is undefined too
 		{"package main\n\nfunc main() {\n\tprinln(\"a\" \"b\")\n}\n", "E0101"},         // syntax only
-		{"package main\n\nfunc main() {\n\tx := new(int)\n\tprintln(x)\n}\n", "E0199"}, // not in this version, and nothing else
+		{"package main\n\nfunc work() {}\n\nfunc main() {\n\tgo work()\n}\n", "E0199"}, // not in this version, and nothing else
 		{"package main\n\nfunc main() {\n\tprinln(\"a\")\n\tprinln(\"b\")\n}\n", "E0201 E0201"},
 		{"package main\n\nfunc main() {\n\tprintln(\"a)\n\tprintln(\"b\" \"c\")\n}\n", "E0002 E0101"}, // two mistakes, two messages
 	}
@@ -448,7 +448,7 @@ entry:
   ret i32 0
 }
 `
-	if got := own(t, ir); got != want {
+	if got := program(t, ir); got != want {
 		t.Errorf("got\n%s\nwant\n%s", got, want)
 	}
 }

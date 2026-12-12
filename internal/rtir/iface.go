@@ -14,8 +14,9 @@ import (
 //
 // The descriptor of a type has a number that no other type of the program has, the
 // size and the alignment of its values, the function that compares two of them and
-// the one that hashes one (each null for a type that cannot be compared), room for
-// the function that will drop one, and the name of the type.
+// the one that hashes one (each null for a type that cannot be compared), the function
+// that frees what one owns (null for a type whose values own nothing), and the name of
+// the type.
 //
 // The emitter builds all three; the routines here read them.
 const (
@@ -52,7 +53,7 @@ func text(name string, s string) (string, string) {
 // value. The checker lets no program do that, so it is a mistake of the compiler.
 const UnsetText = "cb made a mistake: an interface value is used before it has a value; please report it"
 
-// ifaceGroup compares and hashes interface values.
+// ifaceGroup compares, hashes and frees interface values.
 func ifaceGroup() Group {
 	unset, unsetN := text("@cb.text.unset", UnsetText)
 	comparing, comparingN := text("@cb.text.comparing", "comparing two values of the type ")
@@ -107,6 +108,52 @@ here:
 boxed:
   %box = load ptr, ptr %wordat
   ret ptr %box
+}
+
+; Frees the box of the interface value at v, when its value is kept in one, and not
+; the value: that has left it, or was freed.
+define internal void @cb.iface.release(ptr %v) {
+entry:
+  %t = load ptr, ptr %v
+  %unset = icmp eq ptr %t, null
+  br i1 %unset, label %done, label %set
+set:
+  %howat = getelementptr inbounds HEAD, ptr %t, i32 0, i32 1
+  %how = load i64, ptr %howat
+  %inline = icmp eq i64 %how, 0
+  br i1 %inline, label %done, label %boxed
+boxed:
+  %wordat = getelementptr inbounds IFACE, ptr %v, i32 0, i32 1
+  %box = load ptr, ptr %wordat
+  call void @free(ptr %box)
+  br label %done
+done:
+  ret void
+}
+
+; Frees what the interface value at v owns: what the value it holds owns, by the
+; function its type has for that, and the box the value is kept in. An interface value
+; of zero bytes holds nothing.
+define internal void @cb.iface.drop(ptr %v) {
+entry:
+  %t = load ptr, ptr %v
+  %unset = icmp eq ptr %t, null
+  br i1 %unset, label %done, label %set
+set:
+  %d = load ptr, ptr %t
+  %dropat = getelementptr inbounds DESC, ptr %d, i32 0, i32 5
+  %drop = load ptr, ptr %dropat
+  %plain = icmp eq ptr %drop, null
+  br i1 %plain, label %box, label %value
+value:
+  %p = call ptr @cb.iface.value(ptr %v)
+  call void %drop(ptr %p)
+  br label %box
+box:
+  call void @cb.iface.release(ptr %v)
+  br label %done
+done:
+  ret void
 }
 
 ; a == b for two interface values: they hold values of one type, and the values are
@@ -179,8 +226,9 @@ mix:
 	}
 	return Group{
 		Name:     "iface",
-		Routines: []string{"cb.iface.equal", "cb.iface.hash", "cb.iface.value", "cb.panic.where"},
+		Routines: []string{"cb.iface.equal", "cb.iface.hash", "cb.iface.value", "cb.iface.drop", "cb.iface.release", "cb.panic.where"},
 		Needs:    []string{"out", "panic", "hash"},
+		Declares: []string{declFree},
 		Text:     body,
 	}
 }

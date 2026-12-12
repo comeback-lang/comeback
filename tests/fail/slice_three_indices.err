@@ -1,0 +1,13 @@
+error[E0101]: a slice expression has two indices, not three
+  at fail/slice_three_indices.cb:5:12
+  |
+5 |     w := s[1:3:5]
+  |               ^^ comeback has no `s[a:b:c]`
+  |
+note: in Go the third index limits the capacity of the result; in comeback `s[a:b]` is a window, which never has spare capacity, so there is nothing to limit
+help: remove the third index
+  |
+5 |     w := s[1:3:5]
+  |               --
+
+cb: found 1 error; run `cb explain E0101` to read more about it

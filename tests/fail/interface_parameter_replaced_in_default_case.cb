@@ -1,0 +1,34 @@
+package main
+
+type Stepper interface {
+	inout Step() int
+}
+
+type Counter struct{ n int }
+
+func (c inout Counter) Step() int {
+	c.n++
+	return c.n
+}
+
+type Log struct {
+	lines []string
+}
+
+func (l inout Log) Step() int {
+	l.lines = append(l.lines, "step")
+	return len(l.lines)
+}
+func reset(s inout Stepper) {
+	switch v := &s.(type) {
+	case Counter:
+		v.n = 0
+	default:
+		v = Counter{}
+	}
+}
+
+func main() {
+	l := Log{}
+	reset(&l)
+}

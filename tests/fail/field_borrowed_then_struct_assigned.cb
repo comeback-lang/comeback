@@ -1,0 +1,13 @@
+package main
+
+type point struct {
+	name string
+	tags []string
+}
+
+func main() {
+	p := point{name: "a", tags: []string{"x"}}
+	t := &p.tags
+	p = point{name: "b"}
+	println(len(t))
+}

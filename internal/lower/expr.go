@@ -28,6 +28,21 @@ func (l *lowerer) value(node int32, want types.Type) mir.Operand {
 	return l.wrap(o, first, l.span(node))
 }
 
+// looked lowers an expression whose value is only looked at: an operand of a
+// comparison. It is value, but for the implicit conversions, which borrow a value
+// that a place holds in place of taking it over.
+func (l *lowerer) looked(node int32, want types.Type) mir.Operand {
+	first := l.info.Conv[node]
+	if first == 0 {
+		return l.plain(node, want)
+	}
+	o := mir.Operand{}
+	if l.info.Convs[first].Kind != check.ConvNone {
+		o = l.plain(node, types.Invalid)
+	}
+	return l.wrapAs(o, first, true, l.span(node))
+}
+
 // plain lowers an expression to its value, before any implicit conversion.
 func (l *lowerer) plain(node int32, want types.Type) mir.Operand {
 	if v := l.info.ValueOf[node]; v.Kind != constant.Unknown {
@@ -41,12 +56,23 @@ func (l *lowerer) plain(node int32, want types.Type) mir.Operand {
 	switch n.Kind {
 	case syntax.NodeParen:
 		return l.value(n.A, want)
+	case syntax.NodeFuncLit:
+		return l.funcLit(node)
 	case syntax.NodeIdent, syntax.NodeSelector, syntax.NodeIndex:
 		if n.Kind == syntax.NodeIndex && l.under(l.typeOf(n.A)) == types.KindMap {
 			return l.lookup(node)
 		}
+		if fi := l.namedFunc(node); fi >= 0 {
+			// A function named by its declaration holds nothing.
+			return l.closure(l.typeOf(node), l.funcAt[fi], []mir.Arg{}, true, n.Span)
+		}
+		if l.isMethodValue(node) {
+			return l.methodValue(node)
+		}
 		p, t := l.place(node)
-		return mir.Copy(p, t)
+		o := mir.Copy(p, t)
+		o.Span = n.Span
+		return o
 	case syntax.NodeSlice:
 		return l.window(node)
 	case syntax.NodeCall, syntax.NodeOr:
@@ -88,10 +114,17 @@ type path struct {
 	root  mir.Place
 	typ   types.Type // of the root
 	steps []step
+	// cap is set, in place of root, for a path that starts at a variable of a function
+	// around the literal being lowered: the parameter that stands for the captured
+	// place is found when the path is whole.
+	cap int32
 }
 
-// step is one field or one index of a path.
+// step is one field or one index of a path, the place as it is under another name for
+// its type, or what a pointer in the place owns.
 type step struct {
+	as    types.Type  // when valid: the type the place is seen as, and nothing else is set
+	deref bool        // what the pointer owns, when the place holds a pointer; nothing else is set
 	field int         // the field, or -1 for an index
 	index mir.Operand // the index: a constant, or a temporary of type int
 	at    source.Span // the index expression
@@ -106,24 +139,46 @@ func (l *lowerer) path(node int32) path {
 	switch n.Kind {
 	case syntax.NodeParen:
 		return l.path(n.A)
+	case syntax.NodeUnary:
+		if n.Op == syntax.And {
+			// The place a borrow stands for: a place of the program, or what an `or`
+			// under the `&` finds in one.
+			if inner := l.strip(n.A); l.tree.Node(inner).Kind == syntax.NodeOr {
+				return l.orPlace(inner)
+			}
+			return l.path(n.A)
+		}
+		if n.Op == syntax.Mul {
+			// `*p`: what the pointer owns.
+			return l.base(n.A)
+		}
 	case syntax.NodeIdent:
 		if l.info.ValueOf[node].Kind != constant.Unknown {
 			break
 		}
 		obj := l.info.Ref[node]
+		if l.namedFunc(node) >= 0 {
+			break // a function used as a value
+		}
 		if obj == 0 || l.info.Objects[obj].Kind != check.ObjVar {
 			broken("the name `" + l.tree.Name(node) + "` used as a variable")
+		}
+		if l.foreign(obj) {
+			return path{cap: obj, typ: l.info.Objects[obj].Type, steps: []step{}}
 		}
 		return path{root: l.variable(obj), typ: l.info.Objects[obj].Type, steps: []step{}}
 	case syntax.NodeSelector:
 		if l.info.ValueOf[node].Kind != constant.Unknown {
 			break
 		}
+		if l.isMethodValue(node) {
+			break // a method used as a value
+		}
 		sel := l.info.Selections[l.info.Sel[node]]
 		if sel.Kind != types.FieldSel {
 			broken("a selector that is not a field")
 		}
-		p := l.path(n.A)
+		p := l.base(n.A)
 		for _, field := range sel.Path {
 			p.steps = append(p.steps, step{field: int(field)})
 		}
@@ -143,27 +198,88 @@ func (l *lowerer) path(node int32) path {
 		p.steps = append(p.steps, step{field: -1, index: index, at: l.span(n.B), whole: l.span(node)})
 		return p
 	case syntax.NodeCall:
-		// A map seen through another map type is the map itself: `delete(M(t.m), k)`
-		// deletes from `t.m`, also when `t.m` never held an entry and has no header
-		// that the two could share.
+		// A conversion of a copy type yields a value of its own. A value of a move
+		// type has one owner, so a place seen through another name for its type is
+		// the place itself: `delete(M(t.m), k)` deletes from `t.m`, also when `t.m`
+		// never held an entry and has no header that the two could share, and
+		// `len(Names(t.list))` reads the slice where it is.
 		T := &l.info.Types
-		if l.info.Calls[node].Kind == check.CallConversion && l.tree.ListLen(n.B) == 1 {
+		if l.info.ValueOf[node].Kind == constant.Unknown && l.info.Calls[node].Kind == check.CallConversion && l.tree.ListLen(n.B) == 1 {
 			arg := l.tree.ListAt(n.B, 0)
-			if T.Under(l.typeOf(node)) == types.KindMap && T.Under(l.typeOf(arg)) == types.KindMap && l.isPlace(arg) {
-				return l.path(arg)
+			same := T.Underlying(l.typeOf(node)) == T.Underlying(l.typeOf(arg))
+			if same && !T.IsCopy(l.typeOf(arg)) && l.info.Conv[arg] == 0 && l.placeUnder(arg) {
+				p := l.path(arg)
+				p.steps = append(p.steps, step{as: l.typeOf(node)})
+				return p
 			}
 		}
 	}
+	// A path is read, written or lent, and never used up: a value of a move type that
+	// the expression read from a place stays there.
 	o := l.value(node, types.Invalid)
-	return path{root: l.hold(o, n.Span), typ: o.Type, steps: []step{}}
+	return path{root: l.view(o, n.Span), typ: o.Type, steps: []step{}}
+}
+
+// placeUnder reports whether an expression is a place, or a place seen through
+// conversions between names for one type: `Bag(Bag2(b))` is `b`.
+func (l *lowerer) placeUnder(node int32) bool {
+	T := &l.info.Types
+	if l.isPlace(node) {
+		return true
+	}
+	node = l.strip(node)
+	n := l.tree.Node(node)
+	if n.Kind != syntax.NodeCall || l.info.ValueOf[node].Kind != constant.Unknown || l.info.Calls[node].Kind != check.CallConversion || l.tree.ListLen(n.B) != 1 {
+		return false
+	}
+	arg := l.tree.ListAt(n.B, 0)
+	same := T.Underlying(l.typeOf(node)) == T.Underlying(l.typeOf(arg))
+	return same && !T.IsCopy(l.typeOf(arg)) && l.info.Conv[arg] == 0 && l.placeUnder(arg)
+}
+
+// base lowers the expression that a field or a method is selected on, or that `*` is
+// written before: fields and methods are reached through a pointer, so the path goes on
+// to what the pointer owns when the expression is one.
+func (l *lowerer) base(node int32) path {
+	p := l.path(node)
+	p.steps = append(p.steps, step{deref: true})
+	return p
+}
+
+// pathFor lowers the place a borrow stands for. write is set when the borrow is made to
+// write through.
+func (l *lowerer) pathFor(node int32, write bool) path {
+	outer := l.writes
+	l.writes = write
+	p := l.path(node)
+	l.writes = outer
+	return p
 }
 
 // commit checks the indices of a path and returns the place, with its type. No code
 // of the program may run between this and the use of the place.
 func (l *lowerer) commit(p path) (mir.Place, types.Type) {
 	T := &l.info.Types
+	if p.cap != 0 {
+		p = l.resolve(p)
+	}
 	place, t := p.root, p.typ
 	for _, s := range p.steps {
+		if s.as != types.Invalid {
+			t = s.as
+			continue
+		}
+		if s.deref || (s.field >= 0 && T.Under(t) == types.KindPointer) {
+			// A field of what a pointer owns is reached through the pointer, also
+			// where the pointer is an embedded field on the way.
+			if T.Under(t) == types.KindPointer {
+				place = mir.Deref(place)
+				t = T.Elem(T.Underlying(t))
+			}
+			if s.deref {
+				continue
+			}
+		}
 		u := T.Underlying(t)
 		if s.field >= 0 {
 			place = mir.Field(place, s.field)
@@ -212,6 +328,15 @@ func (l *lowerer) index(node int32) mir.Operand {
 	return mir.Copy(mir.LocalPlace(local), types.Int)
 }
 
+// condition lowers the condition of an `if` or a `for`. What it makes on the way is
+// over before control divides, so that each way starts with nothing left behind.
+func (l *lowerer) condition(node int32) mir.Operand {
+	l.open(false)
+	cond := l.value(node, types.Bool)
+	l.close(l.span(node))
+	return cond
+}
+
 // calls reports whether evaluating an expression may run code of the program, which
 // could change a variable an earlier operand named.
 func (l *lowerer) calls(node int32) bool {
@@ -245,7 +370,7 @@ func (l *lowerer) calls(node int32) bool {
 func (l *lowerer) first(node int32, want types.Type, right int32) mir.Operand {
 	x := l.value(node, want)
 	if l.calls(right) {
-		return l.fix(x, l.span(node))
+		return l.read(x, l.span(node))
 	}
 	return x
 }
@@ -260,23 +385,42 @@ func (l *lowerer) length(p mir.Place, t types.Type, span source.Span) mir.Operan
 	return l.compute(types.Int, mir.Stmt{Rv: mir.RvLen, A: mir.Copy(p, t)}, span)
 }
 
-// window lowers `x[low:high]`.
-func (l *lowerer) window(node int32) mir.Operand {
-	T := &l.info.Types
+// A cut is a window on its way to being made: what it is cut from and its bounds are
+// computed, in the order they are written, and nothing is compared with the length
+// yet, since computing a bound may change the length.
+type cut struct {
+	node  int32
+	from  path
+	low   mir.Operand
+	high  mir.Operand
+	write bool // elements are written through the window
+}
+
+// cut lowers `x[low:high]` as far as computing x and the bounds.
+func (l *lowerer) cut(node int32) cut {
 	n := l.tree.Node(node)
-	span := n.Span
-	// The bounds are computed first, in the order they are written, and compared
-	// with the length only then: computing a bound may change the length.
-	from := l.path(n.A)
-	low, high := mir.Int(0), mir.Operand{}
+	c := cut{node: node, from: l.path(n.A), low: mir.Int(0)}
 	if n.B != 0 {
-		low = l.index(n.B)
+		c.low = l.index(n.B)
 	}
 	if n.C != 0 {
-		high = l.index(n.C)
+		c.high = l.index(n.C)
 	}
-	base, t := l.commit(from)
-	size := l.length(base, t, span)
+	return c
+}
+
+// window lowers `x[low:high]`.
+func (l *lowerer) window(node int32) mir.Operand {
+	return l.slice(l.cut(node))
+}
+
+// bounds finds the place a cut is taken from and compares the bounds with the length.
+// It returns the place and the two bounds.
+func (l *lowerer) bounds(c cut) (mir.Place, mir.Operand, mir.Operand) {
+	n := l.tree.Node(c.node)
+	low, high := c.low, c.high
+	base, t := l.commit(c.from)
+	size := l.length(base, t, n.Span)
 	if n.C != 0 {
 		l.check(mir.PanicSliceHigh, high, size, l.span(n.C))
 	} else {
@@ -285,17 +429,52 @@ func (l *lowerer) window(node int32) mir.Operand {
 	if n.B != 0 {
 		l.check(mir.PanicSliceLow, low, high, l.span(n.B))
 	}
+	return base, low, high
+}
+
+// slice compares the bounds of a cut with the length and makes the window. No code of
+// the program may run between this and the use of the window.
+func (l *lowerer) slice(c cut) mir.Operand {
+	T := &l.info.Types
+	node := c.node
+	span := l.span(node)
+	base, low, high := l.bounds(c)
 	result := l.typeOf(node)
 	if T.Under(result) != types.KindString && T.Under(result) != types.KindSlice {
 		broken("a window of the type " + T.String(result))
 	}
-	return l.compute(result, mir.Stmt{Rv: mir.RvWindow, Base: base, A: low, B: high, Flag: l.info.Aux[node] == 1}, span)
+	if l.shortens(node) {
+		broken("a slice that is made shorter where it is, outside an assignment to it")
+	}
+	window := l.compute(result, mir.Stmt{Rv: mir.RvWindow, Base: base, A: low, B: high, Mut: c.write}, span)
+	if T.Under(result) == types.KindSlice {
+		// A window of a slice covers elements that the slice owns. A window of a
+		// string is a string, which shares its bytes.
+		l.f.Locals[window.Place.Root].Dependent = true
+	}
+	return window
+}
+
+// shortens reports whether a node is the `s[:n]` of `s = s[:n]`, which makes a slice
+// shorter where it is: the slice stays the owner it was.
+func (l *lowerer) shortens(node int32) bool {
+	return l.tree.Node(node).Kind == syntax.NodeSlice && l.info.Aux[node] == 1
+}
+
+// shorten makes the slice in a place shorter where it is, to the length high.
+func (l *lowerer) shorten(base mir.Place, high mir.Operand, span source.Span) {
+	l.emit(mir.Stmt{Kind: mir.StmtAssign, Rv: mir.RvWindow, Dest: base, Base: base, A: mir.Int(0), B: high, Flag: true, Span: span})
 }
 
 var unaryOps = map[syntax.Kind]mir.Op{syntax.Sub: mir.OpNeg, syntax.Not: mir.OpNot, syntax.Xor: mir.OpCompl}
 
 func (l *lowerer) unary(node int32) mir.Operand {
 	n := l.tree.Node(node)
+	if n.Op == syntax.And || n.Op == syntax.Mul {
+		// A borrow where a value is read, or what a pointer owns: what the place holds.
+		p, pt := l.place(node)
+		return mir.Copy(p, pt)
+	}
 	t := l.typeOf(node)
 	x := l.value(n.A, t)
 	if n.Op == syntax.Add {
@@ -332,7 +511,11 @@ func (l *lowerer) binary(node int32) mir.Operand {
 			l.branch(mir.Copy(mir.LocalPlace(result), t), done, right, span)
 		}
 		l.cur = right
+		// What the right operand makes is over where it has been computed: the other
+		// way never made it.
+		l.open(false)
 		l.use(mir.LocalPlace(result), l.value(n.B, t), span)
+		l.close(l.span(n.B))
 		l.jump(done, span)
 		l.cur = done
 		return mir.Copy(mir.LocalPlace(result), t)
@@ -351,6 +534,9 @@ func (l *lowerer) binary(node int32) mir.Operand {
 			if l.isNone(n.A) {
 				other = n.B
 			}
+			if inner := l.strip(other); l.tree.Node(inner).Kind == syntax.NodeTypeAssert && l.info.Conv[other] == 0 && l.info.Conv[inner] == 0 {
+				return l.asked(inner, op == mir.OpNe, t)
+			}
 			return l.absent(l.value(other, types.Invalid), op == mir.OpNe, t, span)
 		}
 		// The operands have one type: that of the side that is not an untyped constant.
@@ -358,8 +544,11 @@ func (l *lowerer) binary(node int32) mir.Operand {
 		if T.IsUntyped(operands) || operands == types.Invalid {
 			operands = l.typeOf(n.B)
 		}
-		x := l.first(n.A, operands, n.B)
-		y := l.value(n.B, operands)
+		x := l.looked(n.A, operands)
+		if l.calls(n.B) {
+			x = l.read(x, l.span(n.A))
+		}
+		y := l.looked(n.B, operands)
 		return l.compare(op, t, x, y, span)
 	}
 	x := l.first(n.A, t, n.B)
@@ -432,8 +621,23 @@ func (l *lowerer) composite(node int32) mir.Operand {
 		}
 		return e, e
 	}
+	// The parts of a value with a cleanup method are all computed before the room for
+	// them is made. A part can leave the function, as `parse(s) or return` does, and
+	// what is freed then is what was built: a cleanup method never sees the room of a
+	// value that was not finished.
+	staged := []mir.Operand{}
+	first := T.Kind(u) == types.KindStruct && T.ZeroCleans(t) ||
+		(T.Kind(u) == types.KindArray || T.Kind(u) == types.KindSlice) && T.ZeroCleans(T.Elem(u))
 	switch T.Kind(u) {
 	case types.KindStruct:
+		for i := 0; first && i < count; i++ {
+			e, v := part(i)
+			field := i
+			if e != v {
+				field = int(l.info.Aux[e])
+			}
+			staged = append(staged, l.fix(l.value(v, T.Field(u, field).Type), l.span(v)))
+		}
 		l.use(result, mir.Zero(t), span)
 		for i := 0; i < count; i++ {
 			e, v := part(i)
@@ -442,16 +646,24 @@ func (l *lowerer) composite(node int32) mir.Operand {
 				field = int(l.info.Aux[e])
 			}
 			ft := T.Field(u, field).Type
-			l.use(mir.Field(result, field), l.value(v, ft), l.span(v))
+			if first {
+				l.fill(mir.Field(result, field), staged[i], l.span(v))
+				continue
+			}
+			l.fill(mir.Field(result, field), l.value(v, ft), l.span(v))
 		}
 	case types.KindArray, types.KindSlice:
+		elem := T.Elem(u)
+		for i := 0; first && i < count; i++ {
+			_, v := part(i)
+			staged = append(staged, l.fix(l.value(v, elem), l.span(v)))
+		}
 		if T.Kind(u) == types.KindArray {
 			l.use(result, mir.Zero(t), span)
 		} else {
 			size := mir.Int(int64(l.info.Aux[node]))
 			l.emit(mir.Stmt{Kind: mir.StmtAssign, Rv: mir.RvMakeSlice, Dest: result, A: size, B: size, Span: span})
 		}
-		elem := T.Elem(u)
 		// An element with an index is put there, and one without follows the element
 		// before it.
 		at := int64(0)
@@ -461,7 +673,11 @@ func (l *lowerer) composite(node int32) mir.Operand {
 				index, _ := constant.ToInt(l.info.ValueOf[l.tree.Node(e).A])
 				at = int64(index.Uint64())
 			}
-			l.use(mir.IndexConst(result, at), l.value(v, elem), l.span(v))
+			if first {
+				l.fill(mir.IndexConst(result, at), staged[i], l.span(v))
+			} else {
+				l.fill(mir.IndexConst(result, at), l.value(v, elem), l.span(v))
+			}
 			at++
 		}
 	case types.KindMap:
@@ -470,7 +686,7 @@ func (l *lowerer) composite(node int32) mir.Operand {
 			e := l.tree.Node(l.tree.ListAt(n.B, i))
 			key := l.fix(l.value(e.A, T.Key(u)), e.Span)
 			value := l.fix(l.value(e.B, T.Elem(u)), e.Span)
-			l.use(l.entry(result, t, key, l.span(e.A), e.Span), value, e.Span)
+			l.fill(l.entry(result, t, key, l.span(e.A), e.Span, true), value, e.Span)
 		}
 	default:
 		broken("a literal of the type " + T.String(t))
@@ -479,12 +695,14 @@ func (l *lowerer) composite(node int32) mir.Operand {
 }
 
 // entry returns the place of the entry of a map under a key, creating the entry when
-// the map has none. at is where the program wrote the key.
-func (l *lowerer) entry(m mir.Place, t types.Type, key mir.Operand, at source.Span, span source.Span) mir.Place {
+// the map has none. at is where the program wrote the key. With fresh the value of an
+// entry that is there is given up, and the caller stores the first value of the place.
+func (l *lowerer) entry(m mir.Place, t types.Type, key mir.Operand, at source.Span, span source.Span, fresh bool) mir.Place {
 	T := &l.info.Types
 	l.hashable(key, at)
-	l.f.Locals = append(l.f.Locals, mir.Local{Kind: mir.LocalTemp, Type: T.Elem(T.Underlying(t)), Ref: true, Span: span})
+	l.f.Locals = append(l.f.Locals, mir.Local{Kind: mir.LocalTemp, Type: T.Elem(T.Underlying(t)), Ref: true, Dependent: true, Span: span})
 	ref := mir.LocalPlace(int32(len(l.f.Locals) - 1))
-	l.emit(mir.Stmt{Kind: mir.StmtAssign, Rv: mir.RvMapEntry, Dest: ref, Base: m, A: key, Span: span})
+	// The map takes the key over: it keeps it in a new entry.
+	l.emit(mir.Stmt{Kind: mir.StmtAssign, Rv: mir.RvMapEntry, Dest: ref, Base: m, A: l.give(key), Flag: fresh, Span: span})
 	return ref
 }

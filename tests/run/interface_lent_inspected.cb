@@ -1,0 +1,80 @@
+package main
+
+type Stepper interface {
+	inout Step() int
+	Value() int
+}
+
+type Valued interface {
+	Value() int
+}
+
+type Counter struct{ n int }
+
+func (c inout Counter) Step() int {
+	c.n++
+	return c.n
+}
+
+func (c Counter) Value() int { return c.n }
+
+type Log struct {
+	lines []string
+	count int
+}
+
+func (l inout Log) Step() int {
+	l.lines = append(l.lines, "step")
+	l.count++
+	return l.count
+}
+
+func (l Log) Value() int { return len(l.lines) }
+
+func value(v Valued) int { return v.Value() }
+
+func same(a Stepper, b Stepper) bool { return a == b }
+
+// inspect looks at a value that was lent for writing in every way a reader can.
+func inspect(s inout Stepper) int {
+	total := value(s)
+	switch v := s.(type) {
+	case Counter:
+		total += v.n * 100
+	default:
+		total += 1000
+	}
+	switch v := &s.(type) {
+	case Counter:
+		v.n += 10
+		total += v.n
+	case Log:
+		v.count += 20
+		total += v.count
+	}
+	if c := &s.(Counter) {
+		c.n++
+	}
+	var w Valued = Counter{n: 1}
+	_ = w
+	total += s.Step()
+	return total
+}
+
+func pass(s inout Stepper) int {
+	return inspect(&s) + s.Step()
+}
+
+func main() {
+	c := Counter{n: 2}
+	println(inspect(&c), c.n)
+	l := Log{}
+	println(inspect(&l), l.count, len(l.lines))
+	println(pass(&c), c.n)
+	var s Stepper = Counter{n: 7}
+	println(inspect(&s), s.Value())
+	var t Stepper = Log{}
+	println(pass(&t), t.Value())
+	d := Counter{n: 14}
+	println(same(c, d), same(c, Counter{n: c.n}))
+}

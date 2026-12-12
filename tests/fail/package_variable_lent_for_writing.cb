@@ -1,0 +1,12 @@
+package main
+
+var count int
+
+func bump(n inout int) {
+	n++
+}
+
+func main() {
+	bump(&count)
+	println(count)
+}

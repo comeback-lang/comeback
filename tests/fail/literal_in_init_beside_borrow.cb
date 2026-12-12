@@ -1,0 +1,17 @@
+package main
+
+type config struct{ items []string }
+
+var cfg config
+
+func init() {
+	cfg.items = append(cfg.items, "a")
+	first := &cfg.items[0]
+	grow := func() { cfg.items = append(cfg.items, "b") }
+	grow()
+	println(first)
+}
+
+func main() {
+	println(len(cfg.items))
+}

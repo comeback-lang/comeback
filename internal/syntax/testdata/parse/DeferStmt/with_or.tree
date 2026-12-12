@@ -1,0 +1,15 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Bad
+
+error[E0101]: `defer` needs a call
+  at DeferStmt/with_or.cb:4:8
+  |
+4 |     defer f.Close() or {
+  |     ~~~~~ `defer` runs a call when the function around it returns
+  |           ^^^^^^^^^^^^^^ this is a call with an `or`, which yields a value
+  |
+help: to handle what a deferred call returns, defer a function literal: `defer func() { ... }()`

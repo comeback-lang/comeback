@@ -1,0 +1,11 @@
+package main
+
+type File struct{ fd int }
+
+func (f sink File) Close() int { return f.fd }
+
+func main() {
+	f := File{fd: 3}
+	done := f.Close
+	println(done())
+}

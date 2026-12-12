@@ -1,0 +1,8 @@
+package main
+
+func main() {
+	nums := []int{1, 2, 3}
+	w := nums[1:3]
+	nums[0] = 9
+	println(w[0])
+}

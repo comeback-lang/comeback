@@ -1,0 +1,9 @@
+error[E0425]: values of type `*Box` cannot be compared with `==`
+  at fail/pointer_compared_boxes.cb:8:12
+  |
+8 |     println(p == q)
+  |               ^^ `==` is not defined on `*Box`
+  |
+note: an owning pointer is the only pointer to its value, so two of them are never the same
+
+cb: found 1 error; run `cb explain E0425` to read more about it

@@ -1,0 +1,15 @@
+error[E0805]: `w` holds a window, and `other` is a slice that owns its elements
+  at fail/window_variable_assigned_owner.cb:7:6
+  |
+6 |     w := all[1:]
+  |     ~ `w` holds a window
+7 |     w = other
+  |         ^^^^^ nothing would own this slice
+  |
+note: a variable holds a value it owns, or a window, for its whole life: an owner frees its elements when it dies, and a window never does
+help: to look at `other` through `w`, take a window of it
+  |
+7 |     w = other[:]
+  |              +++
+
+cb: found 1 error; run `cb explain E0805` to read more about it

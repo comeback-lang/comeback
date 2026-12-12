@@ -1,0 +1,277 @@
+package emit
+
+import (
+	"strconv"
+	"strings"
+
+	"github.com/comeback-lang/comeback/internal/llvmir"
+	"github.com/comeback-lang/comeback/internal/mir"
+)
+
+// This file emits function values and deferred calls.
+//
+// A function value is two words: the code and an environment. The code is an entry
+// the emitter writes for the function: it takes the environment first, then what the
+// type of the function says, finds in the environment what the function captured,
+// and calls the function itself with those places first.
+//
+// The environment of a function value that borrows lives in the frame of the function
+// that made it, and holds the addresses of the captured places. The environment of
+// one that owns what it captured is allocated: its first word is the function that
+// frees it, and the captured values follow. A function that captures nothing has no
+// environment, and the word is null.
+
+// funcType is the LLVM type of a function value: the entry, and the environment.
+const funcType = "{ ptr, ptr }"
+
+// envType returns the type of the environment of a function value that owns what it
+// captured.
+func (e *emitter) envType(f mir.Func) string {
+	fields := []string{"ptr"}
+	for i := 0; i < int(f.Captures); i++ {
+		fields = append(fields, e.ty(f.Locals[f.Params[i]].Type))
+	}
+	return "{ " + strings.Join(fields, ", ") + " }"
+}
+
+// sizeOf returns the size of an LLVM type in bytes, as a constant LLVM computes.
+func sizeOf(ty string) string {
+	return "ptrtoint (ptr getelementptr (" + ty + ", ptr null, i32 1) to i64)"
+}
+
+// entry returns the name of the entry of a function for function values that own what
+// they captured, or that borrow it. It is written when first asked for.
+func (e *emitter) entry(index int32, owning bool) string {
+	f := e.p.Funcs[index]
+	key := f.Name + " lent"
+	name := f.Name + "$lent"
+	if owning || f.Captures == 0 {
+		key, name = f.Name+" owned", f.Name+"$owned"
+	}
+	if known, ok := e.entries[key]; ok {
+		return known
+	}
+	name = llvmir.Global(name)
+	e.entries[key] = name
+	state := e.aside()
+	params := []string{"ptr %env"}
+	args := []string{}
+	env := e.envType(f)
+	for k, local := range f.Params {
+		l := f.Locals[local]
+		if k < int(f.Captures) {
+			if owning {
+				args = append(args, "ptr "+e.def("getelementptr inbounds "+env+", ptr %env, i32 0, i32 "+strconv.Itoa(k+1)))
+			} else {
+				slot := e.def("getelementptr inbounds ptr, ptr %env, i64 " + strconv.Itoa(k))
+				args = append(args, "ptr "+e.def("load ptr, ptr "+slot))
+			}
+			continue
+		}
+		ty := e.ty(l.Type)
+		if l.Ref || e.inMemory(l.Type) {
+			ty = "ptr"
+		}
+		p := "%a" + strconv.Itoa(k)
+		params = append(params, ty+" "+p)
+		args = append(args, ty+" "+p)
+	}
+	for k := range f.Results {
+		p := "%r" + strconv.Itoa(k)
+		params = append(params, "ptr "+p)
+		args = append(args, "ptr "+p)
+	}
+	e.line("call void " + llvmir.Global(f.Name) + "(" + strings.Join(args, ", ") + ")")
+	e.line("ret void")
+	lines := []string{}
+	lines = append(lines, e.head...)
+	lines = append(lines, e.body...)
+	e.made = append(e.made, e.define("; calls "+f.Name+" through a function value", name, params, lines, needs(f.Name), f.Span))
+	e.back(state)
+	return name
+}
+
+// envFree returns the name of the function that frees the environment of a function
+// value that owns what it captured: the captured values, and the allocation.
+func (e *emitter) envFree(index int32) string {
+	f := e.p.Funcs[index]
+	key := f.Name + " free"
+	if known, ok := e.entries[key]; ok {
+		return known
+	}
+	name := llvmir.Global(f.Name + "$free")
+	e.entries[key] = name
+	state := e.aside()
+	e.m.Declare("void @free(ptr)")
+	env := e.envType(f)
+	for i := 0; i < int(f.Captures); i++ {
+		t := f.Locals[f.Params[i]].Type
+		if e.p.Types.NeedsDrop(t) {
+			e.dropAt(e.def("getelementptr inbounds "+env+", ptr %p, i32 0, i32 "+strconv.Itoa(i+1)), t)
+		}
+	}
+	e.line("call void @free(ptr %p)")
+	e.finish(state, "frees what a function value of "+f.Name+" captured", name)
+	return name
+}
+
+// closure emits an RvClosure.
+func (e *emitter) closure(s mir.Stmt) {
+	f := e.p.Funcs[s.Func]
+	at, _ := e.address(s.Dest)
+	code := e.entry(s.Func, s.Flag)
+	env := "null"
+	switch {
+	case len(s.Args) == 0:
+	case s.Flag:
+		ty := e.envType(f)
+		env = e.def("call ptr " + e.rt("cb.alloc") + "(i64 " + sizeOf(ty) + ")")
+		e.line("store ptr " + e.envFree(s.Func) + ", ptr " + env)
+		for i, arg := range s.Args {
+			field := e.def("getelementptr inbounds " + ty + ", ptr " + env + ", i32 0, i32 " + strconv.Itoa(i+1))
+			e.put(field, arg)
+			e.kept(arg, field)
+		}
+	default:
+		env = e.slot("[" + strconv.Itoa(len(s.Args)) + " x ptr]")
+		e.takes(int64(len(s.Args)) * layout.Pointer)
+		for i, arg := range s.Args {
+			place, _ := e.address(arg.Place)
+			e.line("store ptr " + place + ", ptr " + e.def("getelementptr inbounds ptr, ptr "+env+", i64 "+strconv.Itoa(i)))
+		}
+	}
+	e.line("store " + funcType + " " + e.pack(funcType, []string{"ptr " + code, "ptr " + env}) + ", ptr " + at)
+}
+
+// dropFunc frees what the function value at an address owns: its environment, by the
+// function the environment names first.
+func (e *emitter) dropFunc(at string) {
+	env := e.def("load ptr, ptr " + e.def("getelementptr inbounds "+funcType+", ptr "+at+", i32 0, i32 1"))
+	owned, done := e.label("env"), e.label("freed")
+	e.line("br i1 " + e.def("icmp eq ptr "+env+", null") + ", label %" + done + ", label %" + owned)
+	e.mark(owned)
+	e.line("call void " + e.def("load ptr, ptr "+env) + "(ptr " + env + ")")
+	e.line("br label %" + done)
+	e.mark(done)
+}
+
+// callValue emits a TermCallValue up to the jump that follows it.
+func (e *emitter) callValue(t mir.Term) {
+	v := e.value(t.A)
+	args := []string{"ptr " + e.part(funcType, v, 1)}
+	args = append(args, e.arguments(t, 0)...)
+	e.line("call void " + e.part(funcType, v, 0) + "(" + strings.Join(args, ", ") + ")")
+}
+
+// ---- Deferred calls
+
+// A deferred call is a record: the record before it, the function that runs it, and
+// what the call was given. The records of a function are a list, the last made first.
+// A `defer` statement outside a loop runs at most once in a call of the function, so
+// its record lives in the frame; one inside a loop allocates. The function that runs a
+// record reads the arguments out of it, makes the call, and frees a record that was
+// allocated.
+
+// deferList returns the address of the head of the list of deferred calls of the
+// function being emitted.
+func (e *emitter) deferList() string {
+	if e.defers == "" {
+		e.defers = "%defers"
+		e.head = append(e.head, "  %defers = alloca ptr", "  store ptr null, ptr %defers")
+		e.takes(layout.Pointer)
+	}
+	return e.defers
+}
+
+// recordType returns the type of the record of an RvDefer.
+func (e *emitter) recordType(s mir.Stmt) string {
+	fields := []string{"ptr", "ptr"}
+	for i, arg := range s.Args {
+		if s.Passes[i] == mir.PassInout || s.Passes[i] == mir.PassRef {
+			fields = append(fields, "ptr")
+		} else {
+			fields = append(fields, e.ty(arg.Type))
+		}
+	}
+	return "{ " + strings.Join(fields, ", ") + " }"
+}
+
+// deferCall emits an RvDefer: the record is filled and put first in the list.
+func (e *emitter) deferCall(s mir.Stmt) {
+	f := e.p.Funcs[s.Func]
+	ty := e.recordType(s)
+	list := e.deferList()
+	rec := ""
+	if s.Flag {
+		rec = e.def("call ptr " + e.rt("cb.alloc") + "(i64 " + sizeOf(ty) + ")")
+	} else {
+		rec = e.slot(ty)
+		size := int64(2 * layout.Pointer)
+		for i, arg := range s.Args {
+			if s.Passes[i] == mir.PassInout || s.Passes[i] == mir.PassRef {
+				size += layout.Pointer
+			} else {
+				size += e.p.Types.Size(arg.Type, layout) + layout.Pointer
+			}
+		}
+		e.takes(size)
+	}
+	for i, arg := range s.Args {
+		field := e.def("getelementptr inbounds " + ty + ", ptr " + rec + ", i32 0, i32 " + strconv.Itoa(i+2))
+		if s.Passes[i] == mir.PassInout || s.Passes[i] == mir.PassRef {
+			place, _ := e.address(arg.Place)
+			e.line("store ptr " + place + ", ptr " + field)
+			continue
+		}
+		e.put(field, arg)
+		if s.Passes[i] == mir.PassCopy {
+			e.kept(arg, field)
+		}
+	}
+	// The function that runs the record.
+	key := f.Name + " run"
+	run, ok := e.entries[key]
+	if !ok {
+		run = llvmir.Global(f.Name + "$run")
+		e.entries[key] = run
+		state := e.aside()
+		args := []string{}
+		for i, arg := range s.Args {
+			field := e.def("getelementptr inbounds " + ty + ", ptr %p, i32 0, i32 " + strconv.Itoa(i+2))
+			switch {
+			case s.Passes[i] == mir.PassInout || s.Passes[i] == mir.PassRef:
+				args = append(args, "ptr "+e.def("load ptr, ptr "+field))
+			case e.inMemory(arg.Type):
+				args = append(args, "ptr "+field)
+			default:
+				args = append(args, e.ty(arg.Type)+" "+e.def("load "+e.ty(arg.Type)+", ptr "+field))
+			}
+		}
+		e.line("call void " + llvmir.Global(f.Name) + "(" + strings.Join(args, ", ") + ")")
+		if s.Flag {
+			e.m.Declare("void @free(ptr)")
+			e.line("call void @free(ptr %p)")
+		}
+		e.finish(state, "runs a deferred call", run)
+	}
+	e.line("store ptr " + e.def("load ptr, ptr "+list) + ", ptr " + rec)
+	e.line("store ptr " + run + ", ptr " + e.def("getelementptr inbounds "+ty+", ptr "+rec+", i32 0, i32 1"))
+	e.line("store ptr " + rec + ", ptr " + list)
+}
+
+// runDefers emits an RvRunDefers: the records of the list are run, the last made
+// first, and each leaves the list before it runs.
+func (e *emitter) runDefers() {
+	list := e.deferList()
+	head, run, done := e.label("deferred"), e.label("run"), e.label("ran")
+	e.line("br label %" + head)
+	e.mark(head)
+	rec := e.def("load ptr, ptr " + list)
+	e.line("br i1 " + e.def("icmp eq ptr "+rec+", null") + ", label %" + done + ", label %" + run)
+	e.mark(run)
+	e.line("store ptr " + e.def("load ptr, ptr "+rec) + ", ptr " + list)
+	code := e.def("load ptr, ptr " + e.def("getelementptr inbounds { ptr, ptr }, ptr "+rec+", i32 0, i32 1"))
+	e.line("call void " + code + "(ptr " + rec + ")")
+	e.line("br label %" + head)
+	e.mark(done)
+}

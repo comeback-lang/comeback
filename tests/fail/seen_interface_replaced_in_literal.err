@@ -1,0 +1,13 @@
+error[E0806]: `v` lends what `s` holds, seen as a `Grower`, and cannot be given another value
+  at fail/seen_interface_replaced_in_literal.cb:23:21
+   |
+21 |     switch v := &s.(type) {
+   |            ~ `v` borrows what `s` holds here, as a `Grower`
+22 |     case Grower:
+23 |         reset := func() { v = Circle{} }
+   |                           ^ `s` is a place that another `Grower` may not fit in
+   |
+note: a borrow of what a value holds under an interface type reaches the value where it is: its methods can be called, also those that change it, and it can be passed on; it cannot be replaced, since the place it lives in holds only the types it was declared for, and another `Grower` may be of none of them
+help: to store another value, assign to `s` itself: `s = ...`
+
+cb: found 1 error; run `cb explain E0806` to read more about it

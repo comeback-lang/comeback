@@ -1,0 +1,12 @@
+error[E0410]: `&l` lends `l` for writing, but the parameter `l` is read only
+  at fail/interface_lend_of_read_only_parameter.cb:32:15
+   |
+31 | func show(l Log) int {
+   |           ~ `l` is declared in the default mode, which borrows it for reading
+32 |     return drive(&l)
+   |                  ^^ this would change what the caller lent
+   |
+note: a `Log` holds a slice, which makes it a move type, and a parameter of a move type is lent by the caller; only the mode `inout` lets the function change it
+help: to change the caller's value, declare the parameter `inout`: `l inout Log`; the caller then passes it with `&`
+
+cb: found 1 error; run `cb explain E0410` to read more about it

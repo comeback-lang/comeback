@@ -1,0 +1,13 @@
+package main
+
+func main() {
+	grid := [][]int{[]int{1, 2}, []int{3, 4}}
+	row := &grid[0]
+	f := func() int { return row[0] }
+	{
+		other := [][]int{[]int{7, 8}}
+		row = &other[0]
+		println(row[0])
+	}
+	println(f())
+}

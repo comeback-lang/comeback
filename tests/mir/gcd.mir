@@ -4,7 +4,6 @@ func main.gcd(_0 a int, _1 b int) (_2 int) {
     _5 int
     _6 int
 b0:
-    _2 = zero int
     goto b1
 b1:
     _3 = _1 != 0

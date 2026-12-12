@@ -1,0 +1,13 @@
+error[E0402]: `&xs` lends a `[]int`, but parameter `xs` of `reset` is `[]int?`
+  at fail/borrow_wrapped.cb:9:8
+  |
+3 | func reset(xs inout []int?) {
+  |            ~~ parameter `xs` of `reset` is declared here
+ ...
+9 |     reset(&xs)
+  |           ^^^ a borrow cannot be wrapped into a `[]int?`
+  |
+note: `&` lends the place itself, so that the function can change it; a value wrapped for the call would be a new one, and what the function did to it would be lost
+help: declare a variable of type `[]int?`, and lend that
+
+cb: found 1 error; run `cb explain E0402` to read more about it

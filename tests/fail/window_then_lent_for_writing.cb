@@ -1,0 +1,14 @@
+package main
+
+func fill(xs inout []int, v int) {
+	for i := range xs {
+		xs[i] = v
+	}
+}
+
+func main() {
+	nums := []int{1, 2, 3}
+	w := nums[0:2]
+	fill(&nums, 0)
+	println(w[0])
+}

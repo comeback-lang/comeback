@@ -1,0 +1,18 @@
+package main
+
+type Handler struct {
+	run   func()
+	calls int
+}
+
+func call(f func()) { f() }
+
+func use(h Handler) {
+	call(h.run)
+}
+
+func main() {
+	h := Handler{run: func() { println("run") }}
+	use(h)
+	println(h.calls)
+}

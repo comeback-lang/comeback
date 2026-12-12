@@ -1,0 +1,10 @@
+error[E0425]: values of type `*int` cannot be compared with `==`
+  at fail/pointer_compared.cb:6:12
+  |
+6 |     println(p == q)
+  |               ^^ `==` is not defined on `*int`
+  |
+note: an owning pointer is the only pointer to its value, so two of them are never the same
+help: to compare what they point at, write `*` before each side, as in `*p == *q`
+
+cb: found 1 error; run `cb explain E0425` to read more about it

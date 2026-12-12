@@ -1,0 +1,13 @@
+package main
+
+type Config struct{ names []string }
+
+var standard = Config{names: []string{"a"}}
+
+func load(given sink Config?) Config {
+	return given or { standard }
+}
+
+func main() {
+	println(len(load(none).names))
+}

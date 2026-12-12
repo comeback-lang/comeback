@@ -1,0 +1,13 @@
+error[E0101]: a function literal has no name
+  at fail/function_literal_with_name.cb:4:17
+  |
+4 |     double := func twice(x int) int { return x * 2 }
+  |                    ^^^^^ expected `(` here
+  |
+note: a function written inside an expression is a value; it gets a name from the variable it is assigned to
+help: remove the name
+  |
+4 |     double := func twice(x int) int { return x * 2 }
+  |                    -----
+
+cb: found 1 error; run `cb explain E0101` to read more about it

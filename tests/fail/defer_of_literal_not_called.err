@@ -1,0 +1,13 @@
+error[E0101]: `defer` needs a call
+  at fail/defer_of_literal_not_called.cb:4:8
+  |
+4 |     defer func() { println("done") }
+  |     ~~~~~ `defer` runs a call when the function around it returns
+  |           ^^^^^^^^^^^^^^^^^^^^^^^^^^ this function literal is never called
+  |
+help: call the literal
+  |
+4 |     defer func() { println("done") }()
+  |                                     ++
+
+cb: found 1 error; run `cb explain E0101` to read more about it

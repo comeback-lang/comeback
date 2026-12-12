@@ -1,0 +1,10 @@
+error[E0502]: `*` reads what a pointer owns, and `n.next` may be absent
+  at fail/deref_of_optional_pointer.cb:9:11
+  |
+9 |     return (*n.next).value
+  |              ^^^^^^ this is a `*Node?`: a `*Node`, or nothing
+  |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `n.next or { ... }` gives a value to use in its place, and `if v := n.next { ... }` runs only when the value is there
+
+cb: found 1 error; run `cb explain E0502` to read more about it

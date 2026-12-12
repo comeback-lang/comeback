@@ -1,0 +1,12 @@
+error[E0410]: `w[0]` is assigned, but `w` is a read only window
+  at fail/window_of_read_only_written.cb:5:2
+  |
+4 |     w := &xs[1:]
+  |     ~ `w` is a window of the parameter `xs`, which the caller lent for reading
+5 |     w[0] = 9
+  |     ^^^^ this would change what `w` only reads
+  |
+note: what can be done through a borrow or a window is what can be done to the place it was made from
+help: to change what the caller lent, declare the parameter `xs` in the mode `inout`
+
+cb: found 1 error; run `cb explain E0410` to read more about it

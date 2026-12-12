@@ -84,10 +84,18 @@ func (p *parser) plainType() (int32, bool) {
 
 // CoreType      = TypeName | TypeLit | "(" Type ")" .
 // TypeName      = identifier .
-// TypeLit       = ArrayType | SliceType | MapType | StructType | InterfaceType .
+// TypeLit       = ArrayType | SliceType | MapType | StructType | InterfaceType |
+//
+//	PointerType | FunctionType .
+//
 // ArrayType     = "[" ( Expression | "..." ) "]" CoreType .
 // SliceType     = "[" "]" CoreType .
 // MapType       = "map" "[" PlainType "]" CoreType .
+// PointerType   = "*" CoreType .
+// FunctionType  = "func" Signature .
+//
+// A function type reaches as far as its signature does: `func() int?` returns an
+// optional number, and a function that may be missing is written `(func() int)?`.
 func (p *parser) coreType() (int32, bool) {
 	tok := p.tok()
 	start := tok.Span.Start
@@ -219,13 +227,41 @@ func (p *parser) coreType() (int32, bool) {
 		p.parens--
 		node = p.add(Node{Kind: NodeParen, Span: p.span(start), A: inner})
 	case Mul:
-		p.unsupportedWithHelp(tok.Span, "pointer types (`*T`)", []string{
-			"a method that changes its receiver declares it `inout`, as in `func (c inout Counter) Add(n int)`",
-		})
-		return 0, false
+		p.advance()
+		if !p.startsType(p.tok()) {
+			d := p.expected("a type", "the type of the value the pointer owns goes here")
+			d.Related = []diag.Label{{Span: tok.Span, Text: "this `*` starts a pointer type, as in `*Node`"}}
+			p.fail(d)
+			return 0, false
+		}
+		element, ok := p.coreType()
+		if !ok {
+			return 0, false
+		}
+		node = p.add(Node{Kind: NodePointerType, Span: p.span(start), A: element})
 	case Func:
-		p.unsupported(tok.Span, "function types")
-		return 0, false
+		p.advance()
+		if name := p.tok(); name.Kind == Ident && p.peek().Kind == LeftParen {
+			p.fail(diag.Diagnostic{
+				Code:    diag.UnexpectedToken,
+				Message: "a function type has no name",
+				Primary: diag.Label{Span: name.Span, Text: "expected `(` here"},
+				Notes:   []string{"a function type says what a function takes and returns, as in `func(int) string`; any function of that shape has the type, whatever its name"},
+				Fixes:   []diag.Fix{{Span: source.Span{Start: tok.Span.End, End: name.Span.End}, Replacement: "", Text: "remove the name"}},
+			})
+			return 0, false
+		}
+		if p.tok().Kind != LeftParen {
+			d := p.expected("`(`", "a function type lists its parameters after `func`")
+			d.Help = []string{"a function type is written as in `func(int) string`"}
+			p.fail(d)
+			return 0, false
+		}
+		signature, _, ok := p.signature()
+		if !ok {
+			return 0, false
+		}
+		node = p.add(Node{Kind: NodeFuncType, Span: p.span(start), B: signature})
 	case Interface:
 		i, ok := p.interfaceType()
 		if !ok {
@@ -244,10 +280,11 @@ func (p *parser) coreType() (int32, bool) {
 
 // InterfaceType = "interface" "{" { InterfaceElem ";" } "}" .
 // InterfaceElem = MethodSpec | TypeUnion .
-// MethodSpec    = identifier Signature .
+// MethodSpec    = [ Mode ] identifier Signature .
 // TypeUnion     = PlainType { "|" PlainType } .
 //
-// The semicolon before the closing brace may be left out.
+// The semicolon before the closing brace may be left out. The mode before the name of a
+// method is the mode of its receiver.
 func (p *parser) interfaceType() (int32, bool) {
 	keyword := p.tok()
 	start := keyword.Span.Start
@@ -333,20 +370,17 @@ func (p *parser) interfaceType() (int32, bool) {
 func (p *parser) interfaceElement() (int32, bool) {
 	tok := p.tok()
 	start := tok.Span.Start
+	flag := uint8(0)
 	if p.isMode(tok) && p.peek().Kind == Ident && p.peekAt(2).Kind == LeftParen {
-		mode := p.file.Slice(tok.Span)
-		p.unsupportedWithHelp(tok.Span, "`"+mode+"` methods in an interface", []string{
-			"until then an interface lists methods that only read their receiver",
-		})
-		return 0, false
+		flag = p.mode()
 	}
-	if tok.Kind == Ident && p.peek().Kind == LeftParen {
+	if p.tok().Kind == Ident && p.peek().Kind == LeftParen {
 		name := p.ident()
 		signature, _, ok := p.signature()
 		if !ok {
 			return 0, false
 		}
-		return p.add(Node{Kind: NodeMethodSpec, Span: p.span(start), A: name, B: signature}), true
+		return p.add(Node{Kind: NodeMethodSpec, Flag: flag, Span: p.span(start), A: name, B: signature}), true
 	}
 	terms := []int32{}
 	for {
@@ -458,7 +492,17 @@ func (p *parser) field() (int32, bool) {
 	start := tok.Span.Start
 	switch {
 	case tok.Kind == Mul:
-		p.unsupported(tok.Span, "pointer types (`*T`)")
+		d := diag.Diagnostic{
+			Code:    diag.UnexpectedToken,
+			Message: "a struct cannot embed a pointer",
+			Primary: diag.Label{Span: tok.Span, Text: "expected the name of a field here"},
+			Notes:   []string{"an embedded field is the name of a type alone; a pointer is held in a field that has a name"},
+		}
+		if p.peek().Kind == Ident {
+			typeName := p.file.Slice(p.peek().Span)
+			d.Help = []string{"give the field a name, as in `" + lowerFirst(typeName) + " *" + typeName + "`"}
+		}
+		p.fail(d)
 		return 0, false
 	case tok.Kind.IsKeyword():
 		p.fail(diag.Diagnostic{

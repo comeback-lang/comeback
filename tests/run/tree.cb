@@ -1,0 +1,156 @@
+// A binary search tree of owning pointers. A node owns its two subtrees. Insertion
+// walks down with a borrow of a link; deletion takes a node out of its link with
+// `take` and puts what replaces it back with an assignment through the borrow.
+package main
+
+type Node struct {
+	key   int
+	count int
+	left  *Node?
+	right *Node?
+}
+
+type Tree struct {
+	root *Node?
+	size int
+}
+
+// Insert adds a key, or counts it once more when the tree has it.
+func (t inout Tree) Insert(key int) {
+	cur := &t.root
+	for {
+		node := &cur or { break }
+		if key == node.key {
+			node.count++
+			return
+		}
+		if key < node.key {
+			cur = &node.left
+		} else {
+			cur = &node.right
+		}
+	}
+	cur = new(Node{key: key, count: 1, left: none, right: none})
+	t.size++
+}
+
+// Has reports whether the tree holds a key.
+func (t Tree) Has(key int) bool {
+	cur := &t.root
+	for {
+		node := &cur or { return false }
+		if key == node.key {
+			return true
+		}
+		if key < node.key {
+			cur = &node.left
+		} else {
+			cur = &node.right
+		}
+	}
+}
+
+// takeMin unlinks the smallest node under a link and returns it. The link is left
+// with the right subtree of that node.
+func takeMin(link inout *Node?) *Node? {
+	cur := &link
+	for {
+		node := &cur or { return none }
+		if node.left == none {
+			break
+		}
+		cur = &node.left
+	}
+	least := take(&cur) or { return none }
+	cur = take(&least.right)
+	return least
+}
+
+// Delete removes a key, and reports whether the tree held it.
+func (t inout Tree) Delete(key int) bool {
+	cur := &t.root
+	for {
+		node := &cur or { return false }
+		if key == node.key {
+			break
+		}
+		if key < node.key {
+			cur = &node.left
+		} else {
+			cur = &node.right
+		}
+	}
+	gone := take(&cur) or { return false }
+	t.size--
+	left := take(&gone.left)
+	right := take(&gone.right)
+	// The node that takes the place of the one that is gone: the smallest of its right
+	// subtree, when there is one, and its left subtree otherwise.
+	next := takeMin(&right) or {
+		cur = left
+		return true
+	}
+	next.left = left
+	next.right = right
+	cur = next
+	return true
+}
+
+func walk(n *Node?, visit func(int, int)) {
+	node := &n or { return }
+	walk(node.left, visit)
+	visit(node.key, node.count)
+	walk(node.right, visit)
+}
+
+func height(n *Node?) int {
+	node := &n or { return 0 }
+	return 1 + max(height(node.left), height(node.right))
+}
+
+func show(t Tree) {
+	print(t.size, " keys, height ", height(t.root), ":")
+	walk(t.root, func(key int, count int) {
+		print(" ", key)
+		if count > 1 {
+			print("x", count)
+		}
+	})
+	println()
+}
+
+func main() {
+	t := Tree{}
+	for _, key := range []int{50, 30, 70, 20, 40, 60, 80, 30, 65, 62, 30} {
+		t.Insert(key)
+	}
+	show(t)
+	println(t.Has(65), t.Has(66))
+
+	println(t.Delete(20), t.Delete(21))
+	show(t)
+	println(t.Delete(70))
+	show(t)
+	println(t.Delete(50))
+	show(t)
+	println(t.Delete(30), t.Has(30))
+	show(t)
+
+	// The keys in order, collected by a function literal that borrows the slice.
+	keys := []int{}
+	walk(t.root, func(key int, count int) { keys = append(keys, key) })
+	println(len(keys), keys[0], keys[len(keys)-1])
+
+	// Everything that is left is freed with the tree.
+	for len(keys) > 2 {
+		t.Delete(keys[len(keys)-1])
+		keys = keys[:len(keys)-1]
+	}
+	show(t)
+
+	// The whole tree is taken out and an empty one is left in its place.
+	old := replace(&t, Tree{})
+	t.Insert(7)
+	show(old)
+	show(t)
+}

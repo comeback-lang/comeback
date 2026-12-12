@@ -1,0 +1,12 @@
+error[E0805]: `w` holds a window, and `build()` is a slice that owns its elements
+  at fail/window_variable_assigned_call.cb:10:6
+   |
+ 9 |     w := all[1:]
+   |     ~ `w` holds a window
+10 |     w = build()
+   |         ^^^^^^^ nothing would own this slice
+   |
+note: a variable holds a value it owns, or a window, for its whole life: an owner frees its elements when it dies, and a window never does
+help: store the slice in a variable of its own, and take a window of that
+
+cb: found 1 error; run `cb explain E0805` to read more about it

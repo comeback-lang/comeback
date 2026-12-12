@@ -1,0 +1,16 @@
+package main
+
+type Sink interface {
+	Take(sink []int) int
+}
+
+type Counter struct{ n int }
+
+func (c Counter) Take(xs sink []int) int {
+	return c.n + len(xs)
+}
+
+func main() {
+	var s Sink = Counter{n: 1}
+	println(s.Take([]int{1, 2}))
+}

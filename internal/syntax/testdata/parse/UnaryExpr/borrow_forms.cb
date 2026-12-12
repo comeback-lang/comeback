@@ -1,0 +1,8 @@
+package main
+
+func main() {
+	u := &users[3]
+	cur = &cur.Next
+	swap(&a[i], &a[j])
+	n := conn.Read(&buf[4:]) or return
+}

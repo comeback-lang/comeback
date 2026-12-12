@@ -1,0 +1,12 @@
+package main
+
+type File struct{ fd int }
+
+func (f File) cleanup() {
+	println(f.fd)
+}
+
+func main() {
+	f := File{fd: 3}
+	println(f.fd)
+}

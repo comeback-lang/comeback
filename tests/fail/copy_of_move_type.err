@@ -1,0 +1,10 @@
+error[E0701]: `copy` would duplicate the elements of `from`, and a `Box` is moved, not copied
+  at fail/copy_of_move_type.cb:9:19
+  |
+9 |     println(copy(to, from))
+  |                      ^^^^ each of these elements has one owner
+  |
+note: a `Box` holds a slice, which makes it a move type: `copy` copies elements as they are, and two slices would then own what one element holds
+help: copy the elements one by one, each as a value of its own: `for i := 0; i < len(from); i++ { to[i] = clone(from[i]) }`
+
+cb: found 1 error; run `cb explain E0701` to read more about it

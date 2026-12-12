@@ -1,0 +1,50 @@
+// Local borrows and windows that the function writes through.
+package main
+
+type User struct {
+	name string
+	tags []string
+}
+
+type Node struct {
+	value int
+	next  *Node?
+}
+
+func last(n inout Node) {
+	cur := &n
+	for {
+		next := &cur.next or { break }
+		cur = &*next
+	}
+	cur.value = 0
+}
+
+func main() {
+	users := []User{{name: "ada"}, {name: "bob"}}
+	u := &users[1]
+	u.name = "eve"
+	u.tags = append(u.tags, "x")
+	u = User{name: "new"}
+	u = &users[0]
+	u.name = "zed"
+
+	count := 0
+	c := &count
+	c++
+	c += 2
+	c = 7
+
+	byName := map[string]User{"a": {name: "a"}}
+	if v := &byName["a"] {
+		v.name = "b"
+	}
+	entry := &byName["a"] or { return }
+	entry.tags = []string{"t"}
+
+	var slot User? = User{name: "s"}
+	if s := &slot {
+		s.name = "t"
+	}
+	println(users[0].name, count)
+}

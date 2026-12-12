@@ -1,0 +1,13 @@
+error[E0813]: `xs` does not live until the function returns, where a deferred call uses it
+  at fail/deferred_literal_uses_turn_variable.cb:6:30
+  |
+6 |         defer func() { println(len(xs)) }()
+  |                                    ^^ a deferred call uses `xs` here, and it runs when the function returns
+7 |     }
+  |     ~ `xs` is freed here, where its scope ends
+  |
+note: a deferred call runs when the function returns, and what it uses has to be there until then; a variable is freed where the block that declares it ends, and a variable that a loop declares at the end of every turn
+help: to use the value it has now, pass it to the deferred function as an argument: an argument is computed where the `defer` statement stands, and a copy, a `clone` or a value that is given away belongs to the call
+help: or declare `xs` in the outermost block of the function, so that it lives until the function returns
+
+cb: found 1 error; run `cb explain E0813` to read more about it

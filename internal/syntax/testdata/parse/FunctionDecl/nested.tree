@@ -12,3 +12,4 @@ error[E0101]: a function cannot be declared inside another function
   |     ^^^^^^^^^^^ this declaration is inside a function body
   |
 help: move the declaration to the top level of the file
+help: or hold a function literal in a variable: `helper := func(...) { ... }`

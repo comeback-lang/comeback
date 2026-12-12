@@ -1,0 +1,11 @@
+error[E0814]: `nums` is lent for writing and for reading by one call
+  at fail/argument_lent_twice.cb:11:9
+   |
+11 |     addAll(&nums, nums)
+   |            ^^^^^ `nums` is lent for writing here
+   |                   ~~~~ and `nums` is lent for reading here
+   |
+note: what a call is lent for writing, or takes over, has to be the only way it reaches that value: the function could change or free the value while it still reads it through the other argument
+help: give the call values that do not overlap: read or `clone` one of them into a variable before the call
+
+cb: found 1 error; run `cb explain E0814` to read more about it

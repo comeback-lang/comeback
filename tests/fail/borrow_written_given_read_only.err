@@ -1,0 +1,12 @@
+error[E0410]: `h` is written through, and `c.hits` cannot be written
+  at fail/borrow_written_given_read_only.cb:12:6
+   |
+11 |     h = 1
+   |     ~ `h` is written through here
+12 |     h = &c.hits
+   |         ^^^^^^^ this place is read only
+   |
+note: a borrow that the function writes through borrows only places that can be written, wherever in the function it is given them
+help: declare a second variable for the borrow that only reads
+
+cb: found 1 error; run `cb explain E0410` to read more about it

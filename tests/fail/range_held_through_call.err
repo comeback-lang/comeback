@@ -1,0 +1,12 @@
+error[E0809]: `b` cannot be lent for writing inside a loop that ranges over `b.items`
+  at fail/range_held_through_call.cb:15:3
+   |
+14 |     for _, v := range b.items {
+   |                       ~~~~~~~ the loop holds `b.items` until it ends
+15 |         b.add(v)
+   |         ^ the slice that the loop is walking is part of this
+   |
+note: a `range` loop holds the slice it ranges over while it runs: the body of the loop may assign elements, and may not grow, shorten or replace the slice
+help: a loop that counts, `for i := 0; i < len(b.items); i++`, holds nothing: its body may change `b.items` freely
+
+cb: found 1 error; run `cb explain E0809` to read more about it

@@ -30,7 +30,8 @@ func (e *emitter) constant(o mir.Operand) string {
 		if o.Value.S == "" {
 			return "zeroinitializer"
 		}
-		return "{ ptr " + e.m.Constant(o.Value.S) + ", i64 " + strconv.Itoa(len(o.Value.S)) + " }"
+		// The bytes are part of the program: no string shares them under a count.
+		return "{ ptr " + e.m.Constant(o.Value.S) + ", i64 " + strconv.Itoa(len(o.Value.S)) + ", ptr null }"
 	case T.IsInteger(u):
 		i, ok := constant.ToInt(o.Value)
 		if !ok {
@@ -50,7 +51,21 @@ func (e *emitter) constant(o mir.Operand) string {
 	return ""
 }
 
+// stmt emits one statement. In a build for the sanitizer it also marks the storage that
+// the statement leaves without a value, so that a read of it stops the program.
 func (e *emitter) stmt(s mir.Stmt) {
+	if !e.opts.Sanitize {
+		e.plain(s)
+		return
+	}
+	if s.Kind == mir.StmtAssign || s.Kind == mir.StmtBorrow {
+		e.live(s.Dest)
+	}
+	e.plain(s)
+	e.left(s)
+}
+
+func (e *emitter) plain(s mir.Stmt) {
 	switch s.Kind {
 	case mir.StmtPrint:
 		e.print(s)
@@ -61,22 +76,88 @@ func (e *emitter) stmt(s mir.Stmt) {
 	case mir.StmtClear:
 		e.clear(s)
 		return
+	case mir.StmtEnd:
+		// What the locals owned was freed by the drops before this statement.
+		return
+	case mir.StmtDrop:
+		e.drop(s)
+		return
+	case mir.StmtSwap:
+		a, t := e.address(s.Dest)
+		b, _ := e.address(s.Base)
+		if !e.inMemory(t) {
+			ty := e.ty(t)
+			x, y := e.def("load "+ty+", ptr "+a), e.def("load "+ty+", ptr "+b)
+			e.line("store " + ty + " " + y + ", ptr " + a)
+			e.line("store " + ty + " " + x + ", ptr " + b)
+			return
+		}
+		// Through a third place: the two may be one, and each copy is then of a place
+		// onto itself or onto one that does not overlap it.
+		held := e.room(t)
+		e.copy(held, a, t)
+		e.copy(a, b, t)
+		e.copy(b, held, t)
+		return
+	case mir.StmtBorrow:
+		at, t := e.address(s.Base)
+		dest := s.Dest.Root
+		switch {
+		case e.f.Locals[dest].Ref:
+			// The local stands for the place: it holds its address.
+			e.line("store ptr " + at + ", ptr " + e.addr[dest])
+		case e.inMemory(t):
+			e.put(e.addr[dest], mir.Copy(s.Base, t))
+		default:
+			e.line("store " + e.ty(t) + " " + e.value(mir.Copy(s.Base, t)) + ", ptr " + e.addr[dest])
+		}
+		return
 	}
+	if s.Drops {
+		// The destination holds a value. It is set aside, the new value is computed
+		// and stored, and then the old one is freed: what the new value was made of
+		// may be the old one, or a part of it.
+		at, t := e.address(s.Dest)
+		old := e.room(t)
+		e.move(old, at, t)
+		e.assign(s)
+		e.dropAt(old, t)
+		return
+	}
+	e.assign(s)
+}
+
+// assign emits an assignment into a destination that holds nothing.
+func (e *emitter) assign(s mir.Stmt) {
 	T := e.p.Types
 	dt := mir.PlaceType(e.p, e.f, s.Dest)
+	// A local that holds the bits of a value another owns takes no count for a string
+	// among them: the owner keeps the string for as long as the local is used.
+	owns := !e.bits(s.Dest)
 	// set stores the value an rvalue produced in the destination.
 	set := func(v string) {
 		at, _ := e.address(s.Dest)
 		e.line("store " + e.ty(dt) + " " + v + ", ptr " + at)
 	}
+	// shares takes the counts for a string value that was stored in the destination
+	// and that another place holds as well.
+	shares := func() {
+		if owns && e.shared(dt) {
+			at, _ := e.address(s.Dest)
+			e.keepAt(at, dt)
+		}
+	}
 	switch s.Rv {
 	case mir.RvUse:
-		if !e.inMemory(dt) {
-			set(e.value(s.A))
-			return
-		}
 		at, _ := e.address(s.Dest)
-		e.put(at, s.A)
+		if !e.inMemory(dt) {
+			e.line("store " + e.ty(dt) + " " + e.value(s.A) + ", ptr " + at)
+		} else {
+			e.put(at, s.A)
+		}
+		if owns {
+			e.kept(s.A, at)
+		}
 	case mir.RvUnary:
 		x := e.value(s.A)
 		ty := e.ty(dt)
@@ -92,6 +173,9 @@ func (e *emitter) stmt(s mir.Stmt) {
 		}
 	case mir.RvBinary:
 		set(e.binary(s))
+		if s.Op == mir.OpMin || s.Op == mir.OpMax {
+			shares() // the result is one of the two operands
+		}
 	case mir.RvConvert:
 		set(e.convert(s.A, dt))
 	case mir.RvLen:
@@ -112,15 +196,32 @@ func (e *emitter) stmt(s mir.Stmt) {
 		set(e.def("call " + sliceType + " " + e.rt("cb.slice.make") + "(i64 " + e.value(s.A) + ", i64 " + e.value(s.B) + ", i64 " + e.size(elem) + ")"))
 	case mir.RvWindow:
 		set(e.window(s))
+		if e.kind(dt) == types.KindString {
+			shares() // a part of a string shares its bytes
+		}
 	case mir.RvGrow:
 		elem := T.Elem(e.under(dt))
 		v := e.value(s.A)
+		e.spare(v, elem, false)
 		set(e.def("call " + sliceType + " " + e.rt("cb.slice.grow") + "(ptr " + e.part(sliceType, v, 0) + ", i64 " + e.part(sliceType, v, 1) + ", i64 " + e.part(sliceType, v, 2) + ", i64 " + e.value(s.B) + ", i64 " + e.size(elem) + ")"))
 	case mir.RvAppend:
 		elem := T.Elem(e.under(dt))
 		v := e.value(s.A)
-		more := e.text(s.B)
-		set(e.def("call " + sliceType + " " + e.rt("cb.slice.append") + "(ptr " + e.part(sliceType, v, 0) + ", i64 " + e.part(sliceType, v, 1) + ", i64 " + e.part(sliceType, v, 2) + ", " + more + ", i64 " + e.size(elem) + ")"))
+		length := e.part(sliceType, v, 1)
+		e.spare(v, elem, false)
+		if !e.shared(elem) {
+			more := e.text(s.B)
+			set(e.def("call " + sliceType + " " + e.rt("cb.slice.append") + "(ptr " + e.part(sliceType, v, 0) + ", i64 " + length + ", i64 " + e.part(sliceType, v, 2) + ", " + more + ", i64 " + e.size(elem) + ")"))
+			return
+		}
+		// The elements that were added are copies: each takes its counts.
+		from := e.value(s.B)
+		count := e.part(sliceType, from, 1)
+		grown := e.def("call " + sliceType + " " + e.rt("cb.slice.append") + "(ptr " + e.part(sliceType, v, 0) + ", i64 " + length + ", i64 " + e.part(sliceType, v, 2) + ", ptr " + e.part(sliceType, from, 0) + ", i64 " + count + ", i64 " + e.size(elem) + ")")
+		set(grown)
+		e.each(e.part(sliceType, grown, 0), length, e.part(sliceType, grown, 1), elem, func(at string) {
+			e.keepAt(at, elem)
+		})
 	case mir.RvCopy:
 		elem := T.Elem(e.under(s.A.Type))
 		to := e.value(s.A)
@@ -129,6 +230,16 @@ func (e *emitter) stmt(s mir.Stmt) {
 		e.m.Declare("i64 @llvm.umin.i64(i64, i64)")
 		e.m.Declare("void @llvm.memmove.p0.p0.i64(ptr, ptr, i64, i1)")
 		count := e.def("call i64 @llvm.umin.i64(i64 " + e.part(sliceType, to, 1) + ", i64 " + e.part(ft, from, 1) + ")")
+		if e.shared(elem) {
+			// The copies take their counts first, then what they replace gives its
+			// own back: the two stretches may overlap.
+			e.each(e.part(ft, from, 0), "0", count, elem, func(at string) {
+				e.keepAt(at, elem)
+			})
+			e.each(e.part(sliceType, to, 0), "0", count, elem, func(at string) {
+				e.dropAt(at, elem)
+			})
+		}
 		bytes := e.def("mul i64 " + count + ", " + e.size(elem))
 		e.line("call void @llvm.memmove.p0.p0.i64(ptr " + e.part(sliceType, to, 0) + ", ptr " + e.part(ft, from, 0) + ", i64 " + bytes + ", i1 false)")
 		set(count)
@@ -140,21 +251,65 @@ func (e *emitter) stmt(s mir.Stmt) {
 		}
 		set(e.def("call i64 " + e.rt("cb.utf8.decode") + "(" + e.text(s.A) + ", i64 " + e.value(s.B) + ")"))
 	case mir.RvMapEntry, mir.RvMapEnd, mir.RvMapNext, mir.RvMapKey, mir.RvMapValue:
-		e.mapRvalue(s)
+		e.mapRvalue(s, owns)
 	case mir.RvMapLookup, mir.RvMapTake:
-		e.mapLookup(s)
+		e.mapLookup(s, owns)
 	case mir.RvBuild:
-		e.build(s)
+		e.build(s, owns)
 	case mir.RvTag:
-		at, _ := e.address(s.Base)
-		set(e.def("zext i8 " + e.tag(at) + " to i64"))
+		at, vt := e.address(s.Base)
+		set(e.def("zext i8 " + e.tag(at, vt) + " to i64"))
+	case mir.RvClone:
+		// The bytes of the value, which are then made a value of their own.
+		at, _ := e.address(s.Dest)
+		e.put(at, s.A)
+		e.cloneAt(at, dt)
+	case mir.RvNew:
+		// Nothing is the null pointer, and a pointer is never null: a value that
+		// takes no bytes gets one all the same.
+		size := e.size(s.A.Type)
+		if T.Size(s.A.Type, layout) == 0 {
+			size = "1"
+		}
+		box := e.def("call ptr " + e.rt("cb.alloc") + "(i64 " + size + ")")
+		e.put(box, s.A)
+		e.kept(s.A, box)
+		set(box)
+	case mir.RvReplace:
+		// What the place held is read before the new value is written: the operand
+		// is a value of its own, which lowering keeps apart from the place.
+		from, bt := e.address(s.Base)
+		at, _ := e.address(s.Dest)
+		if e.inMemory(bt) {
+			e.copy(at, from, bt)
+		} else {
+			e.line("store " + e.ty(bt) + " " + e.def("load "+e.ty(bt)+", ptr "+from) + ", ptr " + at)
+		}
+		e.put(from, s.A)
+		e.kept(s.A, from)
 	case mir.RvInterface:
-		e.makeInterface(s)
-	case mir.RvAs, mir.RvAsMaybe:
+		e.makeInterface(s, owns)
+	case mir.RvAs:
 		e.asInterface(s)
+	case mir.RvClosure:
+		e.closure(s)
+	case mir.RvDefer:
+		e.deferCall(s)
+	case mir.RvRunDefers:
+		e.runDefers()
 	default:
 		broken("an rvalue without an emitter")
 	}
+}
+
+// whole returns a string operand as three arguments of a call: the pointer, the length
+// and the address of the count.
+func (e *emitter) whole(o mir.Operand) string {
+	if o.Kind == mir.OperandConst {
+		return e.text(o) + ", ptr null"
+	}
+	v := e.value(o)
+	return "ptr " + e.part(stringType, v, 0) + ", i64 " + e.part(stringType, v, 1) + ", ptr " + e.part(stringType, v, 2)
 }
 
 // text returns the pointer and the length of a string operand, or of a slice operand,
@@ -187,16 +342,32 @@ func (e *emitter) window(s mir.Stmt) string {
 		data := e.def("load ptr, ptr " + base)
 		e.atMost(high, e.def("load i64, ptr "+e.def("getelementptr inbounds "+stringType+", ptr "+base+", i32 0, i32 1")))
 		start := e.def("getelementptr inbounds i8, ptr " + data + ", i64 " + low)
-		return e.pack(stringType, []string{"ptr " + start, "i64 " + size})
+		owner := e.def("load ptr, ptr " + e.def("getelementptr inbounds "+stringType+", ptr "+base+", i32 0, i32 2"))
+		return e.pack(stringType, []string{"ptr " + start, "i64 " + size, "ptr " + owner})
 	}
 	whole := e.def("load " + sliceType + ", ptr " + base)
 	data := e.part(sliceType, whole, 0)
 	e.atMost(high, e.part(sliceType, whole, 1))
-	start := e.def("getelementptr inbounds " + e.ty(T.Elem(e.under(bt))) + ", ptr " + data + ", i64 " + low)
+	elem := T.Elem(e.under(bt))
+	start := e.def("getelementptr inbounds " + e.ty(elem) + ", ptr " + data + ", i64 " + low)
+	// Where the window ends: the bound was compared with the length just above.
+	cut := e.def("getelementptr inbounds " + e.ty(elem) + ", ptr " + data + ", i64 " + high)
 	room := size
 	if s.Flag {
-		// A truncation in place: the owner keeps all of its buffer.
+		// A truncation in place: the owner keeps all of its buffer. The elements that
+		// are cut off are freed, and their bytes set to zero: what lies past the
+		// length of a buffer owns nothing, so that an element can be stored there.
 		room = e.part(sliceType, whole, 2)
+		if T.NeedsDrop(elem) {
+			length := e.part(sliceType, whole, 1)
+			e.each(data, high, length, elem, func(at string) {
+				e.dropAt(at, elem)
+			})
+			bytes := e.def("mul i64 " + e.def("sub i64 "+length+", "+high) + ", " + e.size(elem))
+			e.m.Declare("void @llvm.memset.p0.i64(ptr, i8, i64, i1)")
+			e.line("call void @llvm.memset.p0.i64(ptr " + cut + ", i8 0, i64 " + bytes + ", i1 false)")
+		}
+		e.spare(e.pack(sliceType, []string{"ptr " + data, "i64 " + high, "i64 " + room}), elem, true)
 	}
 	return e.pack(sliceType, []string{"ptr " + start, "i64 " + size, "i64 " + room})
 }
@@ -277,8 +448,8 @@ func (e *emitter) binary(s mir.Stmt) string {
 		return e.shift(s)
 	}
 	if e.kind(t) == types.KindString && s.Op == mir.OpAdd {
-		x := e.text(s.A)
-		return e.def("call " + stringType + " " + e.rt("cb.string.concat") + "(" + x + ", " + e.text(s.B) + ")")
+		x := e.whole(s.A)
+		return e.def("call " + stringType + " " + e.rt("cb.string.concat") + "(" + x + ", " + e.whole(s.B) + ")")
 	}
 	x := e.value(s.A)
 	y := e.value(s.B)
@@ -506,11 +677,18 @@ func (e *emitter) clear(s mir.Stmt) {
 	at, t := e.address(s.Base)
 	if e.kind(t) == types.KindMap {
 		m, _ := e.header(s.Base)
-		e.line("call void " + e.rt("cb.map.clear") + "(ptr " + m + ", i64 " + e.stride(t) + ")")
+		e.line("call void " + e.rt("cb.map.clear") + "(ptr " + m + ", ptr " + e.descriptor(t) + ")")
 		return
 	}
 	v := e.def("load " + sliceType + ", ptr " + at)
-	bytes := e.def("mul i64 " + e.part(sliceType, v, 1) + ", " + e.size(T.Elem(e.under(t))))
+	elem := T.Elem(e.under(t))
+	if T.NeedsDrop(elem) {
+		// Every element is freed before its bytes are set to zero.
+		e.each(e.part(sliceType, v, 0), "0", e.part(sliceType, v, 1), elem, func(at string) {
+			e.dropAt(at, elem)
+		})
+	}
+	bytes := e.def("mul i64 " + e.part(sliceType, v, 1) + ", " + e.size(elem))
 	e.m.Declare("void @llvm.memset.p0.i64(ptr, i8, i64, i1)")
 	e.line("call void @llvm.memset.p0.i64(ptr " + e.part(sliceType, v, 0) + ", i8 0, i64 " + bytes + ", i1 false)")
 }
@@ -524,16 +702,24 @@ func (e *emitter) arguments(t mir.Term, first int) []string {
 	for i := first; i < len(t.Args); i++ {
 		arg := t.Args[i]
 		switch {
-		case arg.Ref:
+		case arg.Pass == mir.PassInout || arg.Pass == mir.PassRef:
 			at, _ := e.address(arg.Value.Place)
 			args = append(args, "ptr "+at)
 		case e.inMemory(arg.Value.Type):
-			// The callee gets a copy of its own.
+			// The callee gets the bytes in a place of its own. When it gets a copy,
+			// that is its own value too, with its own counts.
 			at := e.room(arg.Value.Type)
 			e.put(at, arg.Value)
+			if arg.Pass == mir.PassCopy {
+				e.kept(arg.Value, at)
+			}
 			args = append(args, "ptr "+at)
 		default:
-			args = append(args, e.ty(arg.Value.Type)+" "+e.value(arg.Value))
+			v := e.value(arg.Value)
+			if arg.Pass == mir.PassCopy && arg.Value.Kind == mir.OperandCopy && e.kind(arg.Value.Type) == types.KindString {
+				e.line("call void " + e.rt("cb.string.keep") + "(ptr " + e.part(stringType, v, 2) + ")")
+			}
+			args = append(args, e.ty(arg.Value.Type)+" "+v)
 		}
 	}
 	for _, d := range t.Dests {
@@ -544,6 +730,12 @@ func (e *emitter) arguments(t mir.Term, first int) []string {
 }
 
 func (e *emitter) term(t mir.Term) {
+	if e.opts.Sanitize {
+		// What the terminator yields is written to its destinations.
+		for _, d := range t.Dests {
+			e.live(d)
+		}
+	}
 	block := func(i int32) string {
 		return "label %b" + strconv.Itoa(int(i))
 	}
@@ -554,11 +746,20 @@ func (e *emitter) term(t mir.Term) {
 		bit := e.def("icmp ne i8 " + e.value(t.A) + ", 0")
 		e.line("br i1 " + bit + ", " + block(t.Then) + ", " + block(t.Else))
 	case mir.TermReturn:
+		if e.opts.Sanitize {
+			e.unmark()
+		}
 		e.line("ret void")
-	case mir.TermUnreachable:
+	case mir.TermUnreachable, mir.TermResume:
+		// Until panics unwind, nothing jumps to a block that resumes.
 		e.line("unreachable")
 	case mir.TermCall:
 		e.line("call void " + llvmir.Global(e.p.Funcs[t.Func].Name) + "(" + strings.Join(e.arguments(t, 0), ", ") + ")")
+		e.given(t)
+		e.line("br " + block(t.Then))
+	case mir.TermCallValue:
+		e.callValue(t)
+		e.given(t)
 		e.line("br " + block(t.Then))
 	case mir.TermCallMethod:
 		// The function in the method table gets the address of the value, and makes
@@ -569,12 +770,30 @@ func (e *emitter) term(t mir.Term) {
 		args := []string{"ptr " + self}
 		args = append(args, e.arguments(t, 1)...)
 		e.line("call void " + function + "(" + strings.Join(args, ", ") + ")")
+		e.given(t)
 		e.line("br " + block(t.Then))
 	case mir.TermIs:
 		at, _ := e.address(t.A.Place)
 		desc := e.def("load ptr, ptr " + e.table(at))
-		is := e.def("icmp eq ptr " + desc + ", " + e.typeDesc(t.Type))
+		is := ""
+		if e.p.Types.IsDynamic(t.Type) {
+			// The type of the value has the methods when it has a table for them.
+			is = e.def("icmp ne ptr " + e.def("call ptr "+e.finder(t.Type)+"(ptr "+desc+", i64 0)") + ", null")
+		} else {
+			is = e.def("icmp eq ptr " + desc + ", " + e.typeDesc(t.Type))
+		}
 		e.line("br i1 " + is + ", " + block(t.Then) + ", " + block(t.Else))
+	case mir.TermFind:
+		m, mt := e.header(t.A.Place)
+		key := e.held(t.X)
+		found := e.def("call ptr " + e.rt("cb.map.lookup") + "(ptr " + m + ", ptr " + e.descriptor(mt) + ", ptr " + key + ")")
+		have := e.label("have")
+		e.line("br i1 " + e.def("icmp ne ptr "+found+", null") + ", label %" + have + ", " + block(t.Else))
+		e.mark(have)
+		// The local stands for what the entry holds: it gets the address.
+		value := e.def("getelementptr inbounds " + e.entryType(mt) + ", ptr " + found + ", i32 0, i32 2")
+		e.line("store ptr " + value + ", ptr " + e.addr[t.Dests[0].Root])
+		e.line("br " + block(t.Then))
 	case mir.TermCompare:
 		e.where(t)
 		equal := e.def("call i1 " + e.equality(t.X.Type) + "(ptr " + e.pointer(t.X) + ", ptr " + e.pointer(t.Y) + ")")

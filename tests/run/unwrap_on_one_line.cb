@@ -1,0 +1,14 @@
+package main
+
+// An unwrapping statement written on one line can be followed by another statement.
+
+type point struct{ x, y int }
+
+func show(n int) { println(n) }
+
+func main() {
+	var o int? = 3
+	if v := o { show(v) }; if v := o { show(v + 1) }
+	if v := o { show(v + 2) }; println("after")
+	if p := (point{1, 2}); p.x > 0 { show(p.y) }
+}

@@ -1,0 +1,14 @@
+package main
+
+type user struct {
+	name string
+	tags []string
+}
+
+func main() {
+	users := []user{{name: "ada"}}
+	u := &users[0]
+	t := &u.tags
+	users = append(users, user{name: "bob"})
+	println(len(t))
+}

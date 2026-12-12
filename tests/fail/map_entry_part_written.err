@@ -1,10 +1,11 @@
-error[E0199]: changing part of a map entry in place is not supported yet
+error[E0409]: part of the map entry `points["a"]` cannot be assigned: the key may be missing
   at fail/map_entry_part_written.cb:9:2
   |
 9 |     points["a"].x = 1
-  |     ^^^^^^^^^^^^^ this writes into the entry `points["a"]`
+  |     ^^^^^^^^^^^^^ this writes into an entry that may not be there
   |
-note: the key may be missing, so an entry is changed in place through a borrow, written `&points["a"]`, and borrows arrive with a later version of cb
-help: build the new value and store it whole: `points["a"] = ...`
+note: a map has an entry only for the keys it holds, so a place inside an entry is reached through a borrow of the entry, which says what happens when the key is missing
+help: to change the entry in place, borrow it: `if e := &points["a"] { e.x = ... }`
+help: or build the new value and store it whole: `points["a"] = ...`
 
-cb: found 1 error; run `cb explain E0199` to read more about it
+cb: found 1 error; run `cb explain E0409` to read more about it

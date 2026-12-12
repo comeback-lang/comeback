@@ -1,0 +1,13 @@
+error[E0101]: a function type has no name
+  at fail/function_type_with_name.cb:3:19
+  |
+3 | func apply(f func double(x int) int, v int) int {
+  |                   ^^^^^^ expected `(` here
+  |
+note: a function type says what a function takes and returns, as in `func(int) string`; any function of that shape has the type, whatever its name
+help: remove the name
+  |
+3 | func apply(f func double(x int) int, v int) int {
+  |                   ------
+
+cb: found 1 error; run `cb explain E0101` to read more about it

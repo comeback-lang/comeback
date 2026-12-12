@@ -1,0 +1,13 @@
+package main
+
+type Log struct{ lines []string }
+
+func (l inout Log) Flush() ! error {
+	l.lines = []string{}
+}
+
+func main() {
+	log := Log{}
+	defer log.Flush()
+	println(len(log.lines))
+}

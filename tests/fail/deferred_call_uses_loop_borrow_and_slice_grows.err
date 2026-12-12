@@ -1,0 +1,12 @@
+error[E0813]: `r` does not live until the function returns, where a deferred call uses it
+  at fail/deferred_call_uses_loop_borrow_and_slice_grows.cb:9:9
+   |
+ 9 |     for _, r := range &rows {
+   |            ^ `r` is a borrow that the loop makes anew in every turn, and it ends with the turn
+10 |         defer wipe(&r)
+   |                    ~~ a deferred call uses `r` here, and it runs when the function returns
+   |
+note: a deferred call runs when the function returns, and what it uses has to be there until then; a variable that a loop declares ends with every turn
+help: do in the loop what does not have to wait, or defer one call outside the loop that goes through the values again
+
+cb: found 1 error; run `cb explain E0813` to read more about it

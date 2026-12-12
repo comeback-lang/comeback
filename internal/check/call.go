@@ -54,7 +54,9 @@ func (c *checker) call(node int32) operand {
 		c.rest(n.B, 0)
 		return invalid()
 	}
+	c.expect(n.A, useCalled)
 	f := c.expr(n.A)
+	c.useNode = 0
 	switch f.mode {
 	case modeInvalid:
 		c.rest(n.B, 0)
@@ -80,6 +82,14 @@ func (c *checker) call(node int32) operand {
 		return invalid()
 	}
 	c.single(&f)
+	if T := &c.info.Types; f.mode != modeInvalid && T.Under(f.typ) == types.KindFunc {
+		return c.callValue(node, f)
+	}
+	if T := &c.info.Types; f.mode != modeInvalid && c.wraps(f.typ) && T.Under(T.Elem(f.typ)) == types.KindFunc {
+		c.mayBeAbsent(f, "`"+c.text(n.A)+"` cannot be called: it "+c.lost(f.typ), true)
+		c.rest(n.B, 0)
+		return invalid()
+	}
 	if f.mode != modeInvalid {
 		c.report(diag.Diagnostic{
 			Code:    diag.NotCallable,
@@ -152,7 +162,29 @@ func (c *checker) arguments(node int32, fi int32) operand {
 	nparams, nargs := len(f.Params), c.tree.ListLen(n.B)
 	args := []operand{}
 	for i := 0; i < nargs; i++ {
-		args = append(args, c.argument(c.tree.ListAt(n.B, i)))
+		if arg := c.tree.ListAt(n.B, i); c.isBorrow(arg) {
+			args = append(args, c.borrowed(arg))
+		} else {
+			if nparams > 0 {
+				// A function passed for a parameter in the default mode is lent for the
+				// call, so a literal there may borrow what it captures.
+				p := c.info.Objects[f.Params[min(i, nparams-1)]]
+				if p.Mode == types.ModeDefault && p.Type != types.Invalid && T.Under(p.Type) == types.KindFunc && !(variadic && i >= nparams-1) {
+					c.expect(arg, useLent)
+					x := c.argument(arg)
+					c.useNode = 0
+					// The function that is called may call it: the place that holds
+					// it is reached as a call reaches it.
+					if x.mode != modeInvalid && T.Under(x.typ) == types.KindFunc && !c.alone(arg, x, "lent to be called") {
+						x.mode = modeInvalid
+					}
+					args = append(args, x)
+					continue
+				}
+			}
+			args = append(args, c.argument(arg))
+			c.useNode = 0
+		}
 	}
 	spread := n.Flag&syntax.FlagVariadic != 0
 
@@ -166,6 +198,20 @@ func (c *checker) arguments(node int32, fi int32) operand {
 		}
 		for i := 0; i < count; i++ {
 			t, context, decl := c.parameter(fi, name, i)
+			if c.paramMode(fi, i) == types.ModeInout {
+				d := diag.Diagnostic{
+					Code:    diag.MissingBorrow,
+					Message: context + " is `inout`, so it takes a variable, and result " + strconv.Itoa(i+1) + " of `" + c.text(args[0].node) + "` is no variable",
+					Primary: diag.Label{Span: c.span(args[0].node), Text: "the results of this call become the arguments"},
+					Notes:   []string{"an `inout` parameter borrows the caller's value for writing, and the argument is written with `&`, which shows where the call is made that the value may come back changed"},
+					Help:    []string{"store the results in variables first, and pass the one for " + context + " with `&`"},
+				}
+				if decl != 0 {
+					d.Related = []diag.Label{{Span: c.span(decl), Text: "declared `inout` here"}}
+				}
+				c.report(d)
+				continue
+			}
 			c.assignable(T.At(parts, i), t, args[0].node, i, "result "+strconv.Itoa(i+1)+" of `"+c.text(args[0].node)+"`", context, decl)
 		}
 		call := c.info.Calls[node]
@@ -203,7 +249,7 @@ func (c *checker) arguments(node int32, fi int32) operand {
 		for i := range args {
 			o := c.info.Objects[f.Params[i]]
 			_, context, decl := c.parameter(fi, name, i)
-			c.assign(&args[i], o.Type, context, decl)
+			c.pass(&args[i], o.Mode, o.Type, context, decl, false)
 		}
 		return result
 	}
@@ -217,11 +263,8 @@ func (c *checker) arguments(node int32, fi int32) operand {
 	}
 	for i := range args {
 		t, context, decl := c.parameter(fi, name, i)
-		c.assign(&args[i], t, context, decl)
-		if variadic && i >= nparams-1 {
-			// The values of a `...` parameter are stored in a new slice.
-			c.noWindow(args[i], "passed as one of the values of a `...` parameter")
-		}
+		// The values of a `...` parameter are stored in a new slice.
+		c.pass(&args[i], c.paramMode(fi, i), t, context, decl, variadic && i >= nparams-1)
 	}
 	return result
 }
@@ -363,78 +406,78 @@ func (c *checker) readOnly(obj int32) bool {
 	return o.Kind == ObjVar && o.Param && o.Mode == types.ModeDefault && o.Type != types.Invalid && !c.info.Types.IsCopy(o.Type)
 }
 
-// moves says why a type is a move type, as the start of a sentence about it: "a type
-// that holds a slice or a map". An interface value is one because of what it may hold.
+// moves says why a type is a move type, as a clause: "a slice is a move type", "a
+// `Box` holds a slice, which makes it a move type".
 func (c *checker) moves(t types.Type) string {
-	if c.dynamic(t, 0) {
-		return "a type that holds an interface value, which may in turn hold a slice or a map,"
-	}
-	return "a type that holds a slice or a map"
-}
-
-// dynamic reports whether a value of a type holds an interface value in place.
-func (c *checker) dynamic(t types.Type, depth int) bool {
-	T := &c.info.Types
-	if t == types.Invalid || depth > 64 {
-		return false
-	}
-	switch T.Under(t) {
-	case types.KindInterface:
-		for i := 0; i < T.NumMembers(t); i++ {
-			if c.dynamic(T.Member(t, i), depth+1) {
-				return true
-			}
-		}
-		return T.IsDynamic(t)
-	case types.KindArray, types.KindOptional:
-		return c.dynamic(T.Elem(t), depth+1)
-	case types.KindResult:
-		return c.dynamic(T.Value(t), depth+1) || c.dynamic(T.Err(t), depth+1)
-	case types.KindStruct:
-		for i := 0; i < T.NumFields(t); i++ {
-			if c.dynamic(T.Field(t, i).Type, depth+1) {
-				return true
-			}
-		}
-	}
-	if T.Kind(t) == types.KindTuple {
-		for i := 0; i < T.Count(t); i++ {
-			if c.dynamic(T.At(t, i), depth+1) {
-				return true
-			}
-		}
-	}
-	return false
+	return c.info.Types.WhyMoves(t)
 }
 
 // frozen reports a write through a parameter or receiver that is read only. verb says
 // what the write does, to follow the name of the place: "is assigned", "is grown".
 func (c *checker) frozen(node int32, root int32, action string) {
 	o := c.info.Objects[root]
+	if c.settled(root) {
+		c.frozenGlobal(node, root, action)
+		return
+	}
+	if !o.Param {
+		c.frozenLocal(node, root, action)
+		return
+	}
 	what := c.what(root)
 	d := diag.Diagnostic{
 		Code:    diag.ReadOnly,
 		Message: action + ", but the " + what + " `" + o.Name + "` is read only",
 		Primary: diag.Label{Span: c.span(node), Text: "this would change what the caller lent"},
 		Related: []diag.Label{{Span: c.span(o.Ident), Text: "`" + o.Name + "` is declared in the default mode, which borrows it for reading"}},
-		Notes:   []string{"a " + what + " of " + c.moves(o.Type) + " is lent by the caller; only the mode `inout` lets the function change it"},
+		Notes:   []string{c.moves(o.Type) + ", and a " + what + " of a move type is lent by the caller; only the mode `inout` lets the function change it"},
 	}
 	f := c.info.Funcs[o.Func]
 	if f.Recv == root {
 		recv := c.tree.Node(c.tree.Node(f.Decl).D)
 		d.Fixes = []diag.Fix{{Span: c.span(recv.B), Replacement: "inout " + c.tree.Text(recv.B), Text: "declare the receiver `inout`"}}
 	} else {
-		d.Help = []string{"`inout` parameters arrive with a later version of cb; until then, return the new value and let the caller store it"}
+		d.Help = []string{c.modeHelp(root, types.ModeInout)}
+	}
+	c.report(d)
+}
+
+// frozenGlobal reports a write to a package variable from code that runs after the
+// package is initialized.
+func (c *checker) frozenGlobal(node int32, root int32, action string) {
+	o := c.info.Objects[root]
+	d := diag.Diagnostic{
+		Code:    diag.ReadOnly,
+		Message: action + ", but the package variable `" + o.Name + "` is read only once the package is initialized",
+		Primary: diag.Label{Span: c.span(node), Text: "this runs after `" + o.Name + "` was frozen"},
+		Related: []diag.Label{{Span: c.span(o.Ident), Text: "`" + o.Name + "` is a package variable"}},
+		Notes:   []string{"a package variable is written only while its package is initialized: by its own value and in the body of an `init` function; when `main` starts it is frozen, so that every part of the program, and later every goroutine, can read it without asking"},
+	}
+	if c.fn >= 0 {
+		fi := c.fn
+		for c.info.Funcs[fi].Lit && c.info.Funcs[fi].Outer >= 0 {
+			fi = c.info.Funcs[fi].Outer
+		}
+		if f := c.info.Funcs[fi]; f.Name == "main" && !f.Method {
+			d.Help = []string{"declare `" + o.Name + "` as a local variable of `main`, and pass it with `&` to the functions that change it"}
+			c.report(d)
+			return
+		}
+	}
+	d.Help = []string{
+		"for state that changes while the program runs, keep the variable in `main` and take it here as an `inout` parameter: `" + o.Name + " inout " + c.typeName(o.Type) + "`",
+		"for a value that is computed once, fill the variable in an `init` function; a helper called from `init` takes it as an `inout` parameter too",
 	}
 	c.report(d)
 }
 
 // writable checks that a builtin may write through its argument.
 func (c *checker) writable(x operand, action string) bool {
-	if x.root != 0 && c.readOnly(x.root) {
+	if c.locked(x.root) {
 		c.frozen(x.node, x.root, action)
 		return false
 	}
+	c.wrote(x.root, x.node)
 	return true
 }
 
@@ -498,6 +541,20 @@ func (c *checker) builtin(node int32, b Builtin) operand {
 	}
 	if b == BuiltinAppend {
 		return c.appendCall(node)
+	}
+	if n.Flag&syntax.FlagVariadic == 0 {
+		switch b {
+		case BuiltinNew:
+			return c.newCall(node)
+		case BuiltinClone:
+			return c.cloneCall(node)
+		case BuiltinSwap:
+			return c.swapCall(node)
+		case BuiltinReplace:
+			return c.replaceCall(node)
+		case BuiltinTake:
+			return c.takeCall(node)
+		}
 	}
 	if n.Flag&syntax.FlagVariadic != 0 {
 		last := arg(count - 1)
@@ -567,6 +624,10 @@ func (c *checker) builtin(node int32, b Builtin) operand {
 		elem := T.Elem(dst.typ)
 		switch {
 		case T.Under(src.typ) == types.KindSlice && T.Elem(src.typ) == elem:
+			d, s := c.text(arg(0)), c.text(arg(1))
+			if c.duplicated(arg(1), elem, "copy", "copy the elements one by one, each as a value of its own: `for i := 0; i < len("+s+"); i++ { "+d+"[i] = clone("+s+"[i]) }`", "exchange them one by one: `swap(&"+d+"[i], &"+s+"[i])`") {
+				return invalid()
+			}
 		case T.Under(src.typ) == types.KindString && T.Under(elem) == types.KindUint8:
 		default:
 			return c.badArgument(arg(1), "`copy` cannot copy from `"+c.text(arg(1))+"`, which is "+c.describe(src), "the destination holds `"+c.typeName(elem)+"` elements", []string{"`copy(dst, src)` needs two slices with the same element type; a string may be copied into a slice of bytes"}, []string{})
@@ -592,7 +653,11 @@ func (c *checker) builtin(node int32, b Builtin) operand {
 			return c.badArgument(arg(0), "`delete` removes an entry from a map, and `"+c.text(arg(0))+"` is "+c.describe(m), "not a map", []string{}, help)
 		}
 		k := c.argument(arg(1))
+		asRead := k
 		c.assign(&k, T.Key(m.typ), "the key of `"+c.typeName(m.typ)+"`", 0)
+		if k.mode != modeInvalid && !c.keyWrapped(asRead, arg(1), T.Key(m.typ)) {
+			return invalid()
+		}
 		if !c.writable(m, "`delete` removes an entry from `"+c.text(arg(0))+"`") {
 			return invalid()
 		}
@@ -793,7 +858,7 @@ func (c *checker) builtin(node int32, b Builtin) operand {
 func (c *checker) textMethod(t types.Type) (string, bool) {
 	T := &c.info.Types
 	c.complete(t)
-	want := T.Func([]types.Type{}, false, T.Tuple([]types.Type{types.String}))
+	want := T.Func([]types.Type{}, []types.Mode{}, false, T.Tuple([]types.Type{types.String}))
 	for _, name := range []string{"Error", "String"} {
 		sel := T.Lookup(t, name)
 		switch sel.Kind {
@@ -854,16 +919,23 @@ func (c *checker) appendCall(node int32) operand {
 	}
 	first := c.tree.ListAt(n.B, 0)
 	s := c.argument(first)
-	grows := func(what string) operand {
+	grows := func(what string, lent int32) operand {
 		c.rest(n.B, 1)
+		if lent != 0 {
+			note, help := c.lengthHelp(lent)
+			return c.badArgument(first, "`"+c.text(first)+"` is a window and cannot grow", what, []string{note}, []string{help})
+		}
 		return c.badArgument(first, "`"+c.text(first)+"` is a window and cannot grow", what,
 			[]string{"a window refers to part of a slice that something else owns, and has no room of its own; `append` needs the slice that owns the buffer"},
-			[]string{"to build a new slice from these elements, append them to an empty one: `append([]" + c.typeName(T.Elem(s.typ)) + "{}, " + c.text(first) + "...)`"})
+			[]string{"to grow a slice of its own that starts with these elements, copy them first: `clone(" + c.text(first) + ")`"})
 	}
 	switch s.mode {
 	case modeVar, modeMapEntry:
-		if s.root != 0 && c.info.Objects[s.root].Window && T.Under(s.typ) == types.KindSlice {
-			return grows("`" + c.info.Objects[s.root].Name + "` was declared from a slice expression")
+		if o := c.info.Objects[s.root]; s.root != 0 && s.window && T.Under(s.typ) == types.KindSlice && !c.readOnly(s.root) {
+			if o.Param {
+				return grows("`"+o.Name+"` is an `inout` "+c.what(s.root)+": a window of the caller's slice", s.root)
+			}
+			return grows("`"+o.Name+"` holds a window", 0)
 		}
 		if s.root != 0 && c.readOnly(s.root) {
 			// When the result goes back to the same place, the assignment has said it.
@@ -902,7 +974,7 @@ func (c *checker) appendCall(node int32) operand {
 	default:
 		c.single(&s)
 		if s.mode != modeInvalid && s.window {
-			return grows("a slice expression yields a window")
+			return grows("a slice expression yields a window", 0)
 		}
 	}
 	if s.mode == modeInvalid {
@@ -934,6 +1006,10 @@ func (c *checker) appendCall(node int32) operand {
 		}
 		switch {
 		case T.Under(y.typ) == types.KindSlice && T.Elem(y.typ) == elem:
+			d, s := c.text(first), c.text(last)
+			if c.duplicated(last, elem, "append", "add the elements one by one, each as a value of its own: `for i := 0; i < len("+s+"); i++ { "+d+" = append("+d+", clone("+s+"[i])) }`", "move the elements one by one: `replace` or `take` takes each out of a slice that can be written, and `append` adds it") {
+				return invalid()
+			}
 		case T.Under(y.typ) == types.KindString && T.Under(elem) == types.KindUint8:
 		default:
 			return c.badArgument(last, "`"+c.text(last)+"...` cannot be added to a `"+c.typeName(s.typ)+"`: it is "+c.describe(y), "the elements must be `"+c.typeName(elem)+"`", []string{}, []string{})
@@ -942,10 +1018,36 @@ func (c *checker) appendCall(node int32) operand {
 	}
 	for i := 1; i < count; i++ {
 		x := c.argument(c.tree.ListAt(n.B, i))
+		before := x
 		c.assign(&x, elem, "an element of `"+c.typeName(s.typ)+"`", 0)
 		c.noWindow(x, "stored in a slice")
+		c.given(before, &x, "stored in `"+c.text(c.tree.ListAt(n.B, 0))+"`")
 	}
 	return operand{mode: modeValue, typ: s.typ}
+}
+
+// duplicated reports elements of a move type that `copy` or `append(a, b...)` would
+// duplicate bit by bit: two slices would then own what one element holds. src is the
+// slice the elements come from, and the two helps say what to write for elements that
+// `clone` copies and for those it does not.
+func (c *checker) duplicated(src int32, elem types.Type, name string, cloning string, moving string) bool {
+	T := &c.info.Types
+	if elem == types.Invalid || T.IsCopy(elem) {
+		return false
+	}
+	d := diag.Diagnostic{
+		Code:    diag.MovedOutOfPlace,
+		Message: "`" + name + "` would duplicate the elements of `" + c.text(src) + "`, and " + c.a(elem) + " is moved, not copied",
+		Primary: diag.Label{Span: c.span(src), Text: "each of these elements has one owner"},
+		Notes:   []string{c.moves(elem) + ": `" + name + "` copies elements as they are, and two slices would then own what one element holds"},
+	}
+	if c.cloneable(elem) {
+		d.Help = []string{cloning}
+	} else {
+		d.Help = []string{moving}
+	}
+	c.report(d)
+	return true
 }
 
 // samePlace reports whether two expressions name the same storage: the same variable,
@@ -1009,35 +1111,19 @@ func (c *checker) sameTree(a int32, b int32) bool {
 }
 
 // noWindow reports a window that is put where only a value that owns its storage may
-// go. how says what happens to it: "returned", "stored in a slice".
+// go. how says what happens to it: "returned", "stored in a literal". A parameter that
+// is a slice of the caller is a window too, and is reported as what it is: a value the
+// function was lent.
 func (c *checker) noWindow(x operand, how string) {
 	if x.mode == modeInvalid || !x.window || c.info.Types.Under(x.typ) != types.KindSlice {
 		return
 	}
-	if x.lent != 0 {
-		o := c.info.Objects[x.lent]
-		what := c.what(x.lent)
-		c.report(diag.Diagnostic{
-			Code:    diag.ReadOnly,
-			Message: "the " + what + " `" + o.Name + "` is read only and cannot be " + how,
-			Primary: diag.Label{Span: c.span(x.node), Text: "this would keep or give away what the caller lent"},
-			Related: []diag.Label{{Span: c.span(o.Ident), Text: "`" + o.Name + "` is declared in the default mode, which borrows it for reading"}},
-			Notes: []string{
-				"a " + what + " of a type that holds a slice or a map is lent by the caller for the length of the call: the function may read it and pass it on as an argument, and the caller still owns it afterwards",
-				"a function that takes over what it is given declares the parameter `sink`, which arrives with a later version of cb",
-			},
-			Help: []string{"to keep the elements, copy them into a slice of their own: `append(" + c.typeName(x.typ) + "{}, " + c.text(x.node) + "...)`"},
-		})
+	if x.lent != 0 && c.tree.Node(c.bare(x.node)).Kind == syntax.NodeIdent {
+		y := x
+		y.mode, y.root, y.reach = modeVar, x.lent, reachWhole
+		_, from := c.movable(y)
+		c.cannotMove(y, how, from)
 		return
 	}
-	c.report(diag.Diagnostic{
-		Code:    diag.NotImplemented,
-		Message: "a window that is " + how + " is not supported yet",
-		Primary: diag.Label{Span: c.span(x.node), Text: "this refers to part of a slice that something else owns"},
-		Notes: []string{
-			"a slice expression yields a window, which borrows from the slice it was taken from; the rules for where a borrow may go arrive with a later version of cb",
-			"what works today: a window as an argument, as the operand of `range`, `len`, an index or another slice expression, and as the value of a new variable",
-		},
-		Help: []string{"to keep the elements, copy them into a slice of their own: `append(" + c.typeName(x.typ) + "{}, " + c.text(x.node) + "...)`"},
-	})
+	c.escapes(x, how)
 }

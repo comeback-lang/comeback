@@ -1,0 +1,13 @@
+error[E0403]: `*` reads what a pointer owns, and `n` is of type `int`
+  at fail/deref_of_inout_parameter.cb:4:2
+  |
+4 |     *n = 6
+  |     ^^ `*` cannot be applied to `int`
+  |
+note: an `inout` parameter is used like the value it borrows: reading it reads the caller's value, and assigning to it changes the caller's value
+help: remove the `*`
+  |
+4 |     *n = 6
+  |     -
+
+cb: found 1 error; run `cb explain E0403` to read more about it

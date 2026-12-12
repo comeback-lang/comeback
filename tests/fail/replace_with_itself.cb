@@ -1,0 +1,11 @@
+package main
+
+type holder struct {
+	xs []int
+}
+
+func main() {
+	h := holder{xs: []int{1}}
+	old := replace(&h.xs, h.xs)
+	println(len(old))
+}

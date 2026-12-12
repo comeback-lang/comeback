@@ -1,0 +1,13 @@
+package main
+
+func keep(xs sink []int) int {
+	return len(xs)
+}
+
+func main() {
+	all := []int{1, 2, 3}
+	var part []int
+	println(keep(part))
+	part = all[1:]
+	println(len(part))
+}

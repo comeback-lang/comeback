@@ -1,0 +1,18 @@
+error[E0701]: `f.lines` cannot be stored in the new variable `lines`: that would move it out of `f`, whose type `File` has a cleanup method
+  at fail/move_out_of_value_with_cleanup.cb:14:11
+   |
+13 |     f := File{fd: 3}
+   |     ~ `f` is declared here
+14 |     lines := f.lines
+   |              ^^^^^^^ a `[]string` is moved, not copied
+   |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: the cleanup method runs when the owner of the value dies, and it must find every field in place
+help: to store a copy of its own, write `clone(f.lines)`
+help: to take the value and leave another in its place, write `replace(&f.lines, ...)`
+help: to look at the value where it is, borrow it
+   |
+14 |     lines := &f.lines
+   |              +
+
+cb: found 1 error; run `cb explain E0701` to read more about it

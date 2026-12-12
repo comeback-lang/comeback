@@ -1,0 +1,15 @@
+package main
+
+type Node struct {
+	value int
+	next  *Node?
+}
+
+func set(n *Node) {
+	n.value = 3
+	*n = Node{value: 4, next: none}
+}
+
+func main() {
+	set(new(Node{value: 1, next: none}))
+}

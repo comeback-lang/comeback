@@ -1,0 +1,17 @@
+package main
+
+type store struct {
+	words map[string]int
+}
+
+func (s inout store) reset() {
+	s.words = map[string]int{}
+}
+
+func main() {
+	st := store{words: map[string]int{"a": 1}}
+	for k, n := range st.words {
+		st.reset()
+		println(k, n)
+	}
+}

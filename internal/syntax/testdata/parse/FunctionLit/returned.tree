@@ -1,0 +1,28 @@
+File package=main
+  FuncDecl
+    name: Ident counter
+    signature: Signature
+      results:
+        Param
+          type: FuncType
+            signature: Signature
+              results:
+                Param
+                  type: Ident int
+    body: Block
+      Assign :=
+        left:
+          Ident n
+        right:
+          Int 0
+      Return
+        FuncLit
+          signature: Signature
+            results:
+              Param
+                type: Ident int
+          body: Block
+            IncDec ++
+              Ident n
+            Return
+              Ident n

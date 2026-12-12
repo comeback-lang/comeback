@@ -1,0 +1,6 @@
+package main
+
+func main() {
+	p := new([3]int{1, 2, 3})
+	println(p[0], len(p))
+}

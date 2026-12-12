@@ -1,25 +1,28 @@
-error[E0199]: calling `push` on a window is not supported yet
+error[E0410]: `setTop` changes its receiver, but `w` is a read only window
   at fail/window_method_changes_receiver.cb:17:2
    |
- 5 | func (s inout stack) push(v int) {
-   |               ~~~~~ `push` takes its receiver by `inout`
-  ...
-17 |     w.push(1)
-   |     ^ this refers to part of a slice that something else owns
+15 |     w := stack(cells[:2])
+   |          ~~~~~~~~~~~~~~~~ `w` is a window made without `&`
+16 |     println(w.top())
+17 |     w.setTop(1)
+   |     ^ this would change what `w` only reads
    |
-note: `push` changes its receiver, and a window borrows from the slice or array it was taken from; the rules for what may be done to a borrow arrive with a later version of cb
-help: copy the elements into a slice of their own first: `append(stack{}, w...)`
+note: `s[a:b]` is a window to read through; `&s[a:b]` is one that elements can be written through, and nothing else may use the slice while it is alive
+help: make the window with `&`
+   |
+15 |     w := &stack(cells[:2])
+   |          +
 
-error[E0199]: calling `push` on a window is not supported yet
+error[E0410]: `setTop` changes its receiver, and `stack(cells[:])` is a read only window
   at fail/window_method_changes_receiver.cb:18:2
    |
- 5 | func (s inout stack) push(v int) {
-   |               ~~~~~ `push` takes its receiver by `inout`
+ 5 | func (s inout stack) setTop(v int) {
+   |               ~~~~~ `setTop` takes its receiver by `inout`
   ...
-18 |     stack(cells[:]).push(2)
-   |     ^^^^^^^^^^^^^^^ this refers to part of a slice that something else owns
+18 |     stack(cells[:]).setTop(2)
+   |     ^^^^^^^^^^^^^^^ nothing can be written through this
    |
-note: `push` changes its receiver, and a window borrows from the slice or array it was taken from; the rules for what may be done to a borrow arrive with a later version of cb
-help: copy the elements into a slice of their own first: `append(stack{}, stack(cells[:])...)`
+note: `s[a:b]` is a window to read through; `&s[a:b]` is one that elements can be written through, and nothing else may use the slice while it is alive
+help: make a window to write through, and call the method on it: `w := &stack(cells[:])`, then `w.setTop(...)`
 
-cb: found 2 errors; run `cb explain E0199` to read more about the first
+cb: found 2 errors; run `cb explain E0410` to read more about the first

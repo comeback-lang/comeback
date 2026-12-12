@@ -1,0 +1,12 @@
+error[E0704]: `p` is used before it has a value
+  at fail/pointer_without_value.cb:5:2
+  |
+4 |     var p *int
+  |         ~ `p` is declared here without a value
+5 |     println(*p)
+  |     ^^^^^^^^^^^ `p` has no value here
+  |
+note: `*int` has no zero value, so `p` holds nothing until it is assigned
+help: assign `p` on every way that leads here, or give it a value where it is declared
+
+cb: found 1 error; run `cb explain E0704` to read more about it

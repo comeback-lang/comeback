@@ -1,0 +1,10 @@
+error[E0223]: an interface cannot ask for a method named `cleanup`
+  at fail/cleanup_in_interface.cb:4:2
+  |
+4 |     cleanup()
+  |     ^^^^^^^ this name is kept for the method the compiler calls
+  |
+note: `cleanup` runs once for every value, when its owner dies; through an interface the program could call it a second time
+help: ask for a method under another name, such as `Close`
+
+cb: found 1 error; run `cb explain E0223` to read more about it

@@ -142,6 +142,69 @@ func TestSanitizeMarksEveryFunction(t *testing.T) {
 	}
 }
 
+// TestSanitizerMarks: a build for the sanitizer marks the storage that holds no value
+// any longer, so that a borrow that outlived it stops the program: a local whose scope
+// ended, one that a value moved out of, one that a call took over, and the room of a
+// slice past its length once it was cut short. Every mark is taken off again where the
+// local is given a value, where the slice grows, and where the function returns. A
+// build without the sanitizer has none of it.
+func TestSanitizerMarks(t *testing.T) {
+	text := `package main
+
+type T struct {
+	tag int
+	xs  []int
+}
+
+func keep(t sink T) int {
+	return len(t.xs)
+}
+
+func main() {
+	a := T{tag: 1, xs: []int{1, 2, 3}}
+	b := a
+	n := keep(b)
+	for i := 0; i < 2; i++ {
+		c := []int{i, n}
+		c = c[:1]
+		c = append(c, 7)
+		n += len(c)
+	}
+	println(n)
+}
+`
+	ir := emitText(t, "marks.cb", text, emit.Options{Sanitize: true})
+	body := ir[strings.Index(ir, "@main.main("):]
+	body = body[:strings.Index(body, "\n}\n")]
+	const poison, unpoison = "call void @__asan_poison_memory_region(ptr ", "call void @__asan_unpoison_memory_region(ptr "
+	// Every local that is marked is unmarked again after the last mark, before the
+	// function returns: the temporaries of the literals, a, which moved into b, b,
+	// which keep took over, and the variables of the loop.
+	last := strings.LastIndex(body, "ret void")
+	end := strings.LastIndex(body[:last], poison)
+	marked := map[string]bool{}
+	for _, m := range regexp.MustCompile(`__asan_poison_memory_region\(ptr (%l\d+),`).FindAllStringSubmatch(body, -1) {
+		marked[m[1]] = true
+	}
+	if len(marked) < 6 {
+		t.Errorf("main.main marks %d locals, and has more that end or are moved from:\n%s", len(marked), body)
+	}
+	for local := range marked {
+		if end < 0 || !strings.Contains(body[end:last], unpoison+local+",") {
+			t.Errorf("the mark on %s is still there where main.main returns:\n%s", local, body)
+		}
+	}
+	// The slice that is cut short marks its tail, and the one that grows takes the
+	// mark off before the routine writes there.
+	cut := strings.Index(body, "@cb.slice.grow(")
+	if cut < 0 || !strings.Contains(body[:cut], poison+"%t") || !strings.Contains(body[:cut], unpoison+"%t") {
+		t.Errorf("the room past the length of a slice is not marked and unmarked:\n%s", body)
+	}
+	if plain := emitText(t, "marks.cb", text, emit.Options{}); strings.Contains(plain, "__asan") {
+		t.Errorf("a build without the sanitizer has marks for it")
+	}
+}
+
 // TestEveryCutBuilds runs the whole front end on every test program cut at every
 // byte. Most cuts are not programs, and the few that are (a program that ends early
 // and still makes sense) must go all the way to LLVM IR: the passes after the checker
@@ -273,8 +336,11 @@ func TestSecondCheckStopsWhatLoweringMissed(t *testing.T) {
 
 // TestSecondCheckIsAtEveryUse looks at the IR of every run program: each address
 // computed from an index that is not a constant is preceded by a comparison that
-// leaves to the block of the second check.
+// leaves to the block of the second check. The one other form is a loop the emitter
+// writes itself, over the elements of a slice it frees or copies: there the index is
+// the loop's own, compared with the end of the stretch before every element.
 func TestSecondCheckIsAtEveryUse(t *testing.T) {
+	element := regexp.MustCompile(`^element\d+:$`)
 	// The element of a slice or a string at a variable index: the pointer to the
 	// elements was loaded, then indexed with a value.
 	indexed := regexp.MustCompile(`^  %t\d+ = getelementptr inbounds .*, ptr %t\d+, i64 %t\d+$`)
@@ -295,6 +361,9 @@ func TestSecondCheckIsAtEveryUse(t *testing.T) {
 					guarded = true
 					break
 				}
+			}
+			if i >= 2 && element.MatchString(lines[i-1]) && strings.Contains(lines[i-2], "br i1 ") && strings.Contains(lines[i-3], " = icmp ult i64 ") {
+				guarded = true
 			}
 			if !guarded {
 				t.Errorf("%s: an address is computed from an index without the second check before it:\n%s", path, line)

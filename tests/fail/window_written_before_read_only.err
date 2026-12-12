@@ -1,0 +1,16 @@
+error[E0410]: `w` is written through, and `all[i:]` is a read only window
+  at fail/window_written_before_read_only.cb:10:7
+   |
+ 8 |             w[0] = 9
+   |             ~~~~ `w` is written through here
+ 9 |         }
+10 |         w = all[i:]
+   |             ^^^^^^^ nothing can be written through this
+   |
+note: `s[a:b]` is a window to read through; `&s[a:b]` is one that elements can be written through, and nothing else may use the slice while it is alive
+help: make the window with `&`
+   |
+10 |         w = &all[i:]
+   |             +
+
+cb: found 1 error; run `cb explain E0410` to read more about it

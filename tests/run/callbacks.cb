@@ -1,0 +1,208 @@
+// Functions as values. A function literal that is passed to a parameter, or held in a
+// local that is only called, borrows what it uses: it reads and writes the variables of
+// the function around it. One that is stored or returned owns what it uses, and frees
+// it when it dies.
+package main
+
+type Player struct {
+	name  string
+	score int
+	games []int
+}
+
+func (p Player) Describe() string {
+	return p.name + " " + digits(p.score)
+}
+
+func digits(n int) string {
+	if n == 0 {
+		return "0"
+	}
+	text := ""
+	for n > 0 {
+		text = string(rune('0'+n%10)) + text
+		n /= 10
+	}
+	return text
+}
+
+// sort orders the players in place by a comparison the caller gives. A player owns a
+// slice, so it is a move type: two of them are exchanged with swap, never copied.
+func sort(players inout []Player, less func(Player, Player) bool) {
+	for i := 1; i < len(players); i++ {
+		for j := i; j > 0 && less(players[j], players[j-1]); j-- {
+			swap(&players[j], &players[j-1])
+		}
+	}
+}
+
+// quick sorts numbers between two bounds, and passes the comparison on to itself.
+func quick(xs inout []int, low int, high int, less func(int, int) bool) {
+	if high-low < 2 {
+		return
+	}
+	last := high - 1
+	store := low
+	for i := low; i < last; i++ {
+		if less(xs[i], xs[last]) {
+			swap(&xs[i], &xs[store])
+			store++
+		}
+	}
+	swap(&xs[store], &xs[last])
+	quick(&xs, low, store, less)
+	quick(&xs, store+1, high, less)
+}
+
+func each(players []Player, visit func(int, Player)) {
+	for i := range players {
+		visit(i, players[i])
+	}
+}
+
+func byName(a Player, b Player) bool {
+	return a.name < b.name
+}
+
+// counter returns a function that owns its count: every counter has one of its own.
+func counter(start int, step int) func() int {
+	n := start
+	return func() int {
+		n += step
+		return n
+	}
+}
+
+// weighted returns a function that owns the weights it was given. The slice moves into
+// the function value and is freed with it.
+func weighted(weights sink []int) func(Player) int {
+	return func(p Player) int {
+		total := 0
+		for i, g := range p.games {
+			if i < len(weights) {
+				total += g * weights[i]
+			}
+		}
+		return total
+	}
+}
+
+// then joins two functions into one, which owns both.
+func then(first sink func(int) int, second sink func(int) int) func(int) int {
+	return func(x int) int { return second(first(x)) }
+}
+
+// A bus owns the functions that listen to it.
+type Bus struct {
+	names    []string
+	handlers []func(string)
+}
+
+func (b inout Bus) On(name string, handler sink func(string)) {
+	b.names = append(b.names, name)
+	b.handlers = append(b.handlers, handler)
+}
+
+func (b inout Bus) Emit(text string) {
+	for i := range b.handlers {
+		print("  ", b.names[i], ": ")
+		b.handlers[i](text)
+	}
+}
+
+func show(players []Player) {
+	each(players, func(i int, p Player) {
+		if i > 0 {
+			print(", ")
+		}
+		print(p.Describe())
+	})
+	println()
+}
+
+func main() {
+	players := []Player{
+		{name: "grace", score: 88, games: []int{40, 48}},
+		{name: "ada", score: 97, games: []int{50, 47}},
+		{name: "linus", score: 75, games: []int{70, 5}},
+		{name: "barbara", score: 91, games: []int{45, 46}},
+	}
+
+	// A literal that borrows: it counts its calls in a variable of main.
+	calls := 0
+	sort(&players, func(a Player, b Player) bool {
+		calls++
+		return a.score > b.score
+	})
+	show(players)
+	println(calls, "comparisons")
+
+	// A named function is a function value too.
+	sort(&players, byName)
+	show(players)
+
+	// A literal held in a local borrows as well, here for writing.
+	total, best := 0, 0
+	add := func(i int, p Player) {
+		total += p.score
+		if p.score > players[best].score {
+			best = i
+		}
+	}
+	each(players, add)
+	add(0, players[0])
+	println(total, players[best].name)
+
+	// Functions that own what they captured.
+	next := counter(10, 5)
+	other := counter(0, 1)
+	println(next(), next(), other(), next())
+
+	rank := weighted([]int{1, 3})
+	sort(&players, func(a Player, b Player) bool { return rank(a) > rank(b) })
+	show(players)
+
+	double := func(x int) int { return x * 2 }
+	inc := func(x int) int { return x + 1 }
+	both := then(double, inc)
+	println(both(5), then(func(x int) int { return x * x }, counterOf(3))(4))
+
+	// A method value holds its receiver.
+	first := players[0].Describe
+	println(first())
+
+	// Functions stored in a struct. Each owns its own state.
+	bus := Bus{}
+	prefix := "heard "
+	bus.On("print", func(text string) { println(prefix + text) })
+	bus.On("count", tally())
+	bus.On("again", tally())
+	bus.Emit("one")
+	bus.Emit("three")
+
+	numbers := []int{5, 3, 9, 1, 7, 3, 8, 2, 6, 4}
+	swaps := 0
+	quick(&numbers, 0, len(numbers), func(a int, b int) bool {
+		swaps++
+		return a < b
+	})
+	for _, n := range numbers {
+		print(n, " ")
+	}
+	println()
+	quick(&numbers, 0, len(numbers), func(a int, b int) bool { return a > b })
+	println(numbers[0], numbers[9], swaps > 0)
+}
+
+// tally returns a function that owns the number of bytes it has heard.
+func tally() func(string) {
+	heard := 0
+	return func(text string) {
+		heard += len(text)
+		println(heard, "bytes so far")
+	}
+}
+
+func counterOf(n int) func(int) int {
+	return func(x int) int { return x + n }
+}

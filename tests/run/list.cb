@@ -1,0 +1,121 @@
+// A singly linked list of owning pointers. Every node owns the next one, so the list
+// is freed with its head, and a node that is unlinked is freed where it is dropped.
+// The list is walked with a borrow that moves from link to link.
+package main
+
+type Node struct {
+	value int
+	next  *Node?
+}
+
+type List struct {
+	head *Node?
+	size int
+}
+
+// Push puts a value in front.
+func (l inout List) Push(v int) {
+	rest := take(&l.head)
+	l.head = new(Node{value: v, next: rest})
+	l.size++
+}
+
+// Append walks to the last link and stores a new node in it.
+func (l inout List) Append(v int) {
+	cur := &l.head
+	for {
+		node := &cur or { break }
+		cur = &node.next
+	}
+	cur = new(Node{value: v, next: none})
+	l.size++
+}
+
+// Sum reads every node through a borrow.
+func (l List) Sum() int {
+	total := 0
+	cur := &l.head
+	for {
+		node := &cur or { break }
+		total += node.value
+		cur = &node.next
+	}
+	return total
+}
+
+// Reverse turns the links around. Every node moves from one list to the other: no
+// node is copied, and none is ever without an owner.
+func (l inout List) Reverse() {
+	var done *Node? = none
+	rest := take(&l.head)
+	for {
+		node := rest or { break }
+		rest = take(&node.next)
+		node.next = done
+		done = node
+	}
+	l.head = done
+}
+
+// Remove unlinks the first node that holds v, and reports whether there was one.
+func (l inout List) Remove(v int) bool {
+	cur := &l.head
+	for {
+		node := &cur or { return false }
+		if node.value == v {
+			break
+		}
+		cur = &node.next
+	}
+	gone := take(&cur) or { return false }
+	cur = take(&gone.next)
+	l.size--
+	return true
+}
+
+// Each calls a function with every value, first to last.
+func (l List) Each(visit func(int)) {
+	cur := &l.head
+	for {
+		node := &cur or { break }
+		visit(node.value)
+		cur = &node.next
+	}
+}
+
+func show(l List) {
+	print(l.size, ":")
+	l.Each(func(v int) { print(" ", v) })
+	println()
+}
+
+func main() {
+	l := List{}
+	for i := 1; i <= 4; i++ {
+		l.Push(i)
+	}
+	l.Append(10)
+	l.Append(11)
+	show(l)
+	println(l.Sum())
+	l.Reverse()
+	show(l)
+	println(l.Remove(4), l.Remove(11), l.Remove(1), l.Remove(99))
+	show(l)
+	l.Reverse()
+	show(l)
+
+	// A list that is moved has one owner, and a list that is replaced is freed.
+	other := l
+	other.Push(0)
+	show(other)
+	other = List{}
+	show(other)
+
+	// A long list is built and freed.
+	long := List{}
+	for i := 0; i < 1000; i++ {
+		long.Push(i)
+	}
+	println(long.size, long.Sum())
+}

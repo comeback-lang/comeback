@@ -1,0 +1,13 @@
+package main
+
+type Index struct {
+	tables []map[int]int
+}
+
+func main() {
+	x := Index{tables: []map[int]int{{1: 1, 2: 2}}}
+	for k := range x.tables[0] {
+		println(k)
+		x.tables = []map[int]int{}
+	}
+}

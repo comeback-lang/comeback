@@ -1,0 +1,25 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      ExprStmt
+        Call
+          function: Selector
+            operand: Ident counts
+            name: Ident Lock
+          arguments:
+            FuncLit
+              signature: Signature
+                parameters:
+                  Param inout
+                    names:
+                      Ident m
+                    type: MapType
+                      key: Ident string
+                      value: Ident int
+              body: Block
+                IncDec ++
+                  Index
+                    operand: Ident m
+                    index: String "hits"

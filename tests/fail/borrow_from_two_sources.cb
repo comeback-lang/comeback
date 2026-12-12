@@ -1,0 +1,18 @@
+package main
+
+func pick(first bool) int {
+	a := []int{1, 2}
+	b := []int{3, 4}
+	var w []int
+	if first {
+		w = a[0:1]
+	} else {
+		w = b[0:1]
+	}
+	b = append(b, 5)
+	return w[0] + len(a) + len(b)
+}
+
+func main() {
+	println(pick(true))
+}

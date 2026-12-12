@@ -1,0 +1,12 @@
+error[E0703]: `s` is used after it was moved
+  at fail/interface_value_moved_then_used.cb:16:10
+   |
+15 |     var a any = s
+   |                 ~ `s` is moved here
+16 |     println(s.Area())
+   |             ^^^^^^^^ `s` holds no value here
+   |
+note: an interface value owns what it holds, so `Shape` is a move type: each value has one owner, and a value that is moved is no longer where it was
+help: use `s` before it is moved, or read the value afterwards from where it went
+
+cb: found 1 error; run `cb explain E0703` to read more about it

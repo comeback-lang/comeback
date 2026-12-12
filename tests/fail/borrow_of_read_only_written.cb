@@ -1,0 +1,17 @@
+package main
+
+type Counter struct {
+	hits  int
+	names []string
+}
+
+func bump(c Counter) {
+	h := &c.hits
+	h = h + 1
+}
+
+func main() {
+	c := Counter{}
+	bump(c)
+	println(c.hits)
+}

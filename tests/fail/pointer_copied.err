@@ -1,0 +1,17 @@
+error[E0701]: `boxes[0]` cannot be stored in the new variable `b`: that would move it out of the slice `boxes`
+  at fail/pointer_copied.cb:7:7
+  |
+6 |     boxes := []*Box{new(Box{})}
+  |     ~~~~~ `boxes` is declared here
+7 |     b := boxes[0]
+  |          ^^^^^^^^ a `*Box` is moved, not copied
+  |
+note: an owning pointer is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(boxes[0])`
+help: to take the value and leave another in its place, write `replace(&boxes[0], ...)`
+help: to look at the value where it is, borrow it
+  |
+7 |     b := &boxes[0]
+  |          +
+
+cb: found 1 error; run `cb explain E0701` to read more about it

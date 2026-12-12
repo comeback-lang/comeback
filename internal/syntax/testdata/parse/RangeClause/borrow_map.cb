@@ -1,0 +1,9 @@
+package main
+
+func main() {
+	for k, v := range &counts {
+		v++
+	}
+	for range &items {
+	}
+}

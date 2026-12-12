@@ -1,0 +1,12 @@
+package main
+
+func main() {
+	a := []int{1, 2, 3}
+	n := 0
+	a, n = a[:2], len(a)
+	println(len(a), n)
+	// The bound is compared with the length where the value stands, before any of
+	// the variables is assigned.
+	a, n = a[:3], 7
+	println(len(a), n)
+}

@@ -1,11 +1,16 @@
-error[E0199]: a window that is assigned to a variable that exists already is not supported yet
+error[E0805]: `t` owns its elements, and `s[1:]` is a window
   at fail/window_assigned.cb:6:6
   |
+5 |     t := []int{4}
+  |     ~ `t` is declared as an owner
 6 |     t = s[1:]
-  |         ^^^^^ this refers to part of a slice that something else owns
+  |         ^^^^^ this refers to elements that something else owns
   |
-note: a slice expression yields a window, which borrows from the slice it was taken from; the rules for where a borrow may go arrive with a later version of cb
-note: what works today: a window as an argument, as the operand of `range`, `len`, an index or another slice expression, and as the value of a new variable
-help: to keep the elements, copy them into a slice of their own: `append([]int{}, s[1:]...)`
+note: a variable holds a value it owns, or a window, for its whole life: an owner frees its elements when it dies, and a window never does
+help: to look at the elements without a copy, declare a new variable for the window
+help: to keep the elements, copy them into a slice of their own
+  |
+6 |     t = clone(s[1:])
+  |         ++++++     +
 
-cb: found 1 error; run `cb explain E0199` to read more about it
+cb: found 1 error; run `cb explain E0805` to read more about it

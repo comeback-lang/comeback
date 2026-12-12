@@ -1,0 +1,20 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Assign :=
+        left:
+          Ident f
+        right:
+          FuncLit
+            signature: Signature
+            body: Block
+
+error[E0101]: expected `}`, found end of file
+  at FunctionLit/unclosed.cb:4:14
+  |
+4 |     f := func() {
+  |                 ^ this `{` has no matching `}`
+  |
+help: add `}` where the block ends

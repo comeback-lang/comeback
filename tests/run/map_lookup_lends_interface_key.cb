@@ -1,0 +1,40 @@
+package main
+
+// A key that a map sees as an interface value is lent to the lookup and to `delete`:
+// the value stays where it is.
+
+type Shape interface {
+	Area() int
+}
+
+type Sq struct{ side int }
+
+func (s Sq) Area() int { return s.side * s.side }
+
+type Rect struct{ w, h int }
+
+func (r Rect) Area() int { return r.w * r.h }
+
+func find(m map[Shape]string, shapes []Shape, i int) string {
+	return m[shapes[i]] or { "none" }
+}
+
+func forget(m inout map[Shape]string, s Shape) {
+	delete(m, s)
+}
+
+func main() {
+	m := map[Shape]string{}
+	m[Sq{2}] = "small square"
+	m[Rect{2, 3}] = "rectangle"
+	shapes := []Shape{Sq{2}, Rect{2, 3}, Sq{5}}
+	for i := range shapes {
+		println(find(m, shapes, i), shapes[i].Area())
+	}
+	sq := Sq{2}
+	println(m[sq] or { "none" }, sq.side)
+	forget(&m, shapes[0])
+	println(len(m), find(m, shapes, 0), shapes[0].Area())
+	delete(m, shapes[1])
+	println(len(m), shapes[1].Area())
+}

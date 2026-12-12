@@ -1,0 +1,81 @@
+// Loops that lend each element where it is: `range &s` and `range &m`. The variable of
+// the loop is a borrow of the element, and the slice or the map is lent to the loop
+// until it ends.
+package main
+
+type user struct {
+	name  string
+	tags  []string
+	score int
+}
+
+func total(users []user) int {
+	sum := 0
+	for _, u := range &users {
+		sum += u.score + len(u.tags)
+	}
+	return sum
+}
+
+func bump(users inout []user) {
+	for i, u := range &users {
+		u.score += i
+		u.tags = append(u.tags, u.name)
+	}
+}
+
+func main() {
+	users := []user{{name: "ada"}, {name: "bob"}}
+	for _, u := range &users {
+		u.score++
+	}
+	bump(&users)
+	println(total(users), users[1].score, users[1].tags[0])
+
+	// The entries of a map: the key is read, and the value is changed where it is.
+	groups := map[string][]int{"even": {2, 4}, "odd": {1}}
+	for name, members := range &groups {
+		members[0] = len(name)
+	}
+	for name, members := range &groups {
+		println(name, len(members), members[0])
+	}
+	byName := map[string]user{"a": {name: "a"}}
+	for _, u := range &byName {
+		u.score = 5
+		u.tags = append(u.tags, "t")
+	}
+	for k, u := range &byName {
+		println(k, u.score, len(u.tags))
+	}
+
+	// A slice of slices: each row is a window that is written through.
+	grid := [][]int{{1}, {2, 3}}
+	for _, row := range &grid {
+		row[0] = 0
+		for i, cell := range &row {
+			cell += i + 10
+		}
+	}
+	println(grid[0][0], grid[1][0], grid[1][1])
+
+	// An array, and loops that only count.
+	table := [2]user{}
+	for i, u := range &table {
+		u.score = i + 1
+	}
+	println(table[0].score, table[1].score)
+	n := 0
+	for range &users {
+		n++
+	}
+	for i := range &users {
+		n += i
+	}
+	println(n)
+
+	// A loop that lends for reading leaves the slice to be read.
+	for i, u := range &users {
+		println(i, u.name, len(users), users[0].name)
+	}
+}

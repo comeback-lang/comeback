@@ -1,0 +1,26 @@
+package main
+
+// A place seen through conversions between types of one shape is still the place: a
+// field of it can be read and borrowed.
+
+type Bag struct{ items []int }
+
+type Sack struct{ items []int }
+
+type Pouch struct{ items []int }
+
+func count(b Bag) int {
+	return len(Sack(Pouch(b)).items)
+}
+
+func first(b Bag) int {
+	w := Pouch(Sack(b)).items[0:1]
+	return w[0]
+}
+
+func main() {
+	b := Bag{items: []int{4, 5, 6}}
+	println(count(b), first(b))
+	s := Sack(b)
+	println(len(s.items))
+}

@@ -1,0 +1,10 @@
+package main
+
+type Box struct{ items []int }
+
+type Ref *Box
+
+func (r Ref) Len() int { return 0 }
+
+func main() {
+}

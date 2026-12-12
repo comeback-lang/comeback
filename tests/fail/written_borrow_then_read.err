@@ -1,0 +1,13 @@
+error[E0812]: `users` is read while `u` borrows from it for writing
+  at fail/written_borrow_then_read.cb:10:12
+   |
+ 9 |     u := &users[0]
+   |          ~~~~~~~~~ `u` borrows `users` here, to write through it
+10 |     u.score = users[1].score + 1
+   |     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~ `u` is used here, after that
+   |               ^^^^^^^^ `users` is read here
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+help: use `u` for the last time before this, or reach the value through `u` until then
+
+cb: found 1 error; run `cb explain E0812` to read more about it

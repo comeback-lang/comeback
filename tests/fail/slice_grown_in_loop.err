@@ -1,0 +1,13 @@
+error[E0809]: `xs` cannot be assigned inside a loop that ranges over it
+  at fail/slice_grown_in_loop.cb:7:4
+  |
+5 |     for _, v := range xs {
+  |                       ~~ the loop holds `xs` until it ends
+6 |         if v == 2 {
+7 |             xs = append(xs, v)
+  |             ^^ this would replace the slice that the loop is walking
+  |
+note: a `range` loop holds the slice it ranges over while it runs: the body of the loop may assign elements, and may not grow, shorten or replace the slice
+help: a loop that counts, `for i := 0; i < len(xs); i++`, holds nothing: its body may change `xs` freely
+
+cb: found 1 error; run `cb explain E0809` to read more about it

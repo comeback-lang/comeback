@@ -1,0 +1,13 @@
+error[E0801]: `range &n` has no elements to borrow: `n` is of type `int`
+  at fail/range_borrow_of_number.cb:5:17
+  |
+5 |     for i := range &n {
+  |                    ^ `range &` lends the elements of an array, a slice or a map
+  |
+note: the loop counts, and a number holds nothing to lend
+help: remove the `&`
+  |
+5 |     for i := range &n {
+  |                    -
+
+cb: found 1 error; run `cb explain E0801` to read more about it

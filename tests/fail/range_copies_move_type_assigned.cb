@@ -1,0 +1,9 @@
+package main
+
+func main() {
+	rows := [][]int{{1}, {2}}
+	row := []int{}
+	for _, row = range rows {
+		println(len(row))
+	}
+}

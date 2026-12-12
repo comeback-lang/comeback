@@ -7,7 +7,6 @@ func main.area(_0 s Shape) (_1 int) {
     _7 int
     _8 v int
 b0:
-    _1 = zero int
     _2 = _0
     switch _2 [Circle: b1, Rect: b2, int: b3]
 b1:
@@ -15,17 +14,24 @@ b1:
     _4 = 3 * _3.radius
     _5 = _4 * _3.radius
     _1 = _5
+    end _3
+    end _2
     return
 b2:
     _6 = _2.(Rect)
     _7 = _6.w * _6.h
     _1 = _7
+    end _6
+    end _2
     return
 b3:
     _8 = _2.(int)
     _1 = _8
+    end _8
+    end _2
     return
 b4:
+    end _2
     unreachable
 b5:
     goto b4
@@ -38,16 +44,18 @@ b7:
 func main.flat(_0 s Shape) (_1 bool) {
     _2 Shape
 b0:
-    _1 = zero bool
     _2 = _0
     switch _2 [Circle: b1, Rect: b1, int: b2]
 b1:
     _1 = false
+    end _2
     return
 b2:
     _1 = true
+    end _2
     return
 b3:
+    end _2
     unreachable
 b4:
     goto b3
@@ -61,24 +69,29 @@ func main.radius(_0 s Shape) (_1 int) {
     _4 Circle
     _5 c Circle
 b0:
-    _1 = zero int
     _2 = _0
     switch _2 [Circle: b3, Rect: b2, int: b2]
 b1:
     switch _3 [none: b4, some: b5]
 b2:
     _3 = build none
+    end _2
     goto b1
 b3:
     _3 = build some(_2.(Circle))
+    end _2
     goto b1
 b4:
+    end _3
     _1 = 0
     return
 b5:
     _4 = _3.some
+    end _3
     _5 = _4
+    end _4
     _1 = _5.radius
+    end _5
     return
 b6:
     unreachable
@@ -99,24 +112,30 @@ func main.main() {
     _9 int
 b0:
     _0 = zero Circle
-    _0.radius = 2
+    _0.radius = 2, first value
     _1 = build Circle(_0)
     _2 = _1
-    _3 = call main.area(_2) -> b1
+    end _1, _0
+    _3 = call main.area(_2) -> b1 unwind b7
 b1:
-    _4 = call main.flat(_2) -> b2
+    _4 = call main.flat(_2) -> b2 unwind b7
 b2:
-    _5 = call main.radius(_2) -> b3
+    _5 = call main.radius(_2) -> b3 unwind b7
 b3:
     println(_3, _4, _5)
     _6 = build int(7)
     _2 = _6
-    _7 = call main.area(_2) -> b4
+    end _6
+    _7 = call main.area(_2) -> b4 unwind b7
 b4:
-    _8 = call main.flat(_2) -> b5
+    _8 = call main.flat(_2) -> b5 unwind b7
 b5:
-    _9 = call main.radius(_2) -> b6
+    _9 = call main.radius(_2) -> b6 unwind b7
 b6:
     println(_7, _8, _9)
+    end _2
     return
+b7:
+    end _2
+    resume
 }

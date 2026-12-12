@@ -1,0 +1,526 @@
+package mir
+
+import (
+	"strconv"
+
+	"github.com/comeback-lang/comeback/internal/types"
+)
+
+// Who owns what. A value of a move type has one owner, and every other name for it is
+// a loan. The checker decides which is which, lowering writes it down, and this part of
+// the verifier holds every program cb compiles to four rules that follow from it, so
+// that a mistake in either is found when the program is compiled:
+//
+//  1. A value of a move type is never copied where it is stored. A place that keeps a
+//     value gets it by a move; a copy of a move type is only ever read, or lent.
+//  2. A value that is only lent stays lent. The bits a dependent local holds go to
+//     another dependent local or to a call that borrows them, and nowhere else, and
+//     nothing is moved out of a local that borrows, out of an element, or out of a
+//     package variable.
+//  3. Nothing is written through a borrow that was made for reading: a local that
+//     stands for a place, or holds a window, is written through only when every
+//     statement that gives it something to stand for lends it for writing.
+//  4. A package variable is written only by the functions that run before main.
+//  5. A slice that a function is lent for writing keeps its length and its storage:
+//     the parameter is a window of the caller's slice, and only elements are written
+//     through it. The ownership checker lets a caller lend a slice that a loop holds
+//     on the strength of this.
+//
+// The passes that follow lowering rest on these: the ownership checker takes a move for
+// the end of an owner and a borrow for the start of a loan, and frees are put where
+// owners die. A copy of a move type that slipped through would be a second owner, and
+// what it holds would be freed twice.
+
+// isBits reports whether a place is a whole local that holds the bits of a value it
+// does not own.
+func (v *verifier) isBits(p Place) bool {
+	return !p.Global && len(p.Proj) == 0 && v.f.Locals[p.Root].Dependent && !v.f.Locals[p.Root].Ref
+}
+
+// moves reports whether a type is a move type.
+func (v *verifier) moves(t types.Type) bool {
+	return t != types.Invalid && !v.p.Types.IsCopy(t)
+}
+
+// samePlace reports whether two places are written alike.
+func samePlace(a Place, b Place) bool {
+	if a.Global != b.Global || a.Root != b.Root || len(a.Proj) != len(b.Proj) {
+		return false
+	}
+	for i := range a.Proj {
+		if a.Proj[i] != b.Proj[i] {
+			return false
+		}
+	}
+	return true
+}
+
+// taken checks an operand that moves a value out of a place: the place is one that can
+// be left without a value.
+func (v *verifier) taken(o Operand) {
+	if o.Kind != OperandMove {
+		return
+	}
+	switch {
+	case o.Place.Global:
+		v.fail("a value is moved out of a package variable")
+		return
+	case v.f.Locals[o.Place.Root].Ref || v.f.Locals[o.Place.Root].Dependent:
+		v.fail("a value is moved out of _" + strconv.Itoa(int(o.Place.Root)) + ", which only borrows it")
+		return
+	}
+	for _, step := range o.Place.Proj {
+		if step.Kind == ProjIndex {
+			v.fail("a value is moved out of an element")
+			return
+		}
+	}
+}
+
+// stored checks an operand whose value is kept: in a place, in a value that is built,
+// on the heap, or by a function that takes it over.
+func (v *verifier) stored(o Operand, where string) {
+	if !o.Reads() || !v.moves(o.Type) {
+		return
+	}
+	if o.Kind == OperandMove {
+		v.taken(o)
+		return
+	}
+	if v.isBits(o.Place) {
+		v.fail("a value that _" + strconv.Itoa(int(o.Place.Root)) + " only borrows is stored " + where)
+		return
+	}
+	v.fail("a value of the move type " + v.name(o.Type) + " is copied, not moved, where it is stored " + where)
+}
+
+// shown checks an operand whose value is lent or only read: it stays where it is.
+func (v *verifier) shown(o Operand, where string) {
+	if o.Kind == OperandMove {
+		v.fail("a value is moved where it is only " + where)
+	}
+}
+
+// expected returns how an argument goes to a parameter of a function.
+func (v *verifier) expected(param Local) PassKind {
+	switch {
+	case param.Ref && param.ReadOnly:
+		return PassRef
+	case param.Ref:
+		return PassInout
+	case param.Dependent:
+		return PassLend
+	case v.moves(param.Type):
+		return PassMove
+	}
+	return PassCopy
+}
+
+// passed checks one argument of a call against the way it is passed.
+func (v *verifier) passed(arg Arg, what string) {
+	switch arg.Pass {
+	case PassMove:
+		v.stored(arg.Value, "in "+what)
+	case PassCopy:
+		if arg.Value.Reads() && v.moves(arg.Value.Type) {
+			v.fail("a value of the move type " + v.name(arg.Value.Type) + " is copied into " + what)
+		}
+	case PassLend, PassInout, PassRef:
+		v.shown(arg.Value, "lent to "+what)
+	}
+}
+
+// wanted returns how argument k goes to a function of a type: the type says it, and
+// every function of the type takes its arguments the same way.
+func (v *verifier) wanted(sig types.Type, k int) PassKind {
+	T := v.p.Types
+	switch mode := T.ParamMode(sig, k); {
+	case mode == types.ModeInout:
+		return PassInout
+	case !v.moves(T.At(sig, k)):
+		return PassCopy
+	case mode == types.ModeSink:
+		return PassMove
+	}
+	return PassLend
+}
+
+// ownership checks the four rules on one function.
+func (v *verifier) ownership(index int) {
+	f := v.f
+	T := v.p.Types
+	starts := false
+	for _, s := range v.p.Start {
+		if int(s) == index {
+			starts = true
+		}
+	}
+	writable := v.writable()
+	// written checks a place that a statement writes to or lends for writing.
+	written := func(p Place) {
+		if p.Global {
+			if !starts {
+				v.fail("the package variable " + v.p.Globals[p.Root].Name + " is written after the package is initialized")
+			}
+			return
+		}
+		l := f.Locals[p.Root]
+		through := l.Ref || (l.Dependent && len(p.Proj) > 0)
+		if through && !writable[p.Root] {
+			v.fail("a write through _" + strconv.Itoa(int(p.Root)) + ", which was not lent for writing")
+		}
+	}
+	// replaced checks a place that a statement stores a whole value in: it is not the
+	// slice a parameter is a window of. What a function literal captured is the
+	// variable itself, which the literal may give another slice.
+	replaced := func(p Place) {
+		if p.Global || len(p.Proj) > 0 || f.Captured(p.Root) {
+			return
+		}
+		if l := f.Locals[p.Root]; l.Kind == LocalParam && l.Ref && T.Under(l.Type) == types.KindSlice {
+			v.fail("the slice that _" + strconv.Itoa(int(p.Root)) + " is a window of is replaced or given another length")
+		}
+	}
+	// lentWhole checks a whole local that is handed on to be written through.
+	lentWhole := func(p Place) {
+		if !p.Global && len(p.Proj) == 0 && f.Locals[p.Root].Dependent && !f.Locals[p.Root].Ref && !writable[p.Root] {
+			v.fail("a write through _" + strconv.Itoa(int(p.Root)) + ", which was not lent for writing")
+			return
+		}
+		written(p)
+	}
+	for i, block := range f.Blocks {
+		for j, s := range block.Stmts {
+			v.where = "b" + strconv.Itoa(i) + " statement " + strconv.Itoa(j)
+			switch s.Kind {
+			case StmtDelete, StmtClear:
+				written(s.Base)
+				continue
+			case StmtSwap:
+				written(s.Dest)
+				written(s.Base)
+				replaced(s.Dest)
+				replaced(s.Base)
+				continue
+			case StmtBorrow:
+				if s.Mut {
+					lentWhole(s.Base)
+				}
+				continue
+			case StmtAssign:
+			default:
+				continue
+			}
+			bits := v.isBits(s.Dest)
+			if !(s.Binds() && !s.Dest.Global && len(s.Dest.Proj) == 0) {
+				// An entry of a map gives the local a place to stand for; every other
+				// assignment writes to the destination.
+				written(s.Dest)
+				replaced(s.Dest)
+			}
+			switch s.Rv {
+			case RvUse:
+				switch {
+				case !bits:
+					v.stored(s.A, "in a place")
+				case s.A.Kind == OperandMove:
+					v.fail("a value moves into _" + strconv.Itoa(int(s.Dest.Root)) + ", which owns nothing")
+				case s.A.Kind == OperandCopy && v.moves(s.A.Type) && !v.isBits(s.A.Place):
+					v.fail("_" + strconv.Itoa(int(s.Dest.Root)) + " takes the bits of what an owner holds without a borrow")
+				}
+			case RvBuild:
+				for _, arg := range s.Args {
+					if bits {
+						// A value that is built to be looked at borrows its parts.
+						v.shown(arg, "lent to a value with alternatives")
+					} else {
+						v.stored(arg, "in a value with alternatives")
+					}
+				}
+			case RvInterface:
+				if s.Flag {
+					v.shown(s.A, "lent to an interface value")
+				} else {
+					v.stored(s.A, "in an interface value")
+				}
+				if s.Mut && s.A.Kind == OperandCopy {
+					// The interface value is made to change the place.
+					lentWhole(s.A.Place)
+				}
+			case RvAs:
+				if bits {
+					v.shown(s.A, "lent as another interface type")
+				} else {
+					v.stored(s.A, "as another interface type")
+				}
+				if s.Mut && s.A.Kind == OperandCopy {
+					lentWhole(s.A.Place)
+				}
+			case RvNew:
+				v.stored(s.A, "on the heap")
+			case RvClosure, RvDefer:
+				if int(s.Func) < 0 || int(s.Func) >= len(v.p.Funcs) {
+					continue
+				}
+				callee := v.p.Funcs[s.Func]
+				for k, arg := range s.Passed() {
+					if k >= len(callee.Params) {
+						break
+					}
+					param := callee.Locals[callee.Params[k]]
+					what := "value " + strconv.Itoa(k+1) + " of " + callee.Name
+					want := v.expected(param)
+					if s.Rv == RvClosure && s.Flag {
+						// The function value keeps the value itself, and the function
+						// reaches it where it is kept.
+						want = PassCopy
+						if v.moves(param.Type) {
+							want = PassMove
+						}
+						if !param.Ref {
+							v.fail(what + " is kept by a function value, and the function does not reach it as a place")
+						}
+					}
+					if arg.Pass != want {
+						v.fail(what + " is passed the wrong way")
+						continue
+					}
+					v.passed(arg, what)
+					if arg.Pass == PassInout && arg.Value.Kind == OperandCopy {
+						lentWhole(arg.Value.Place)
+					}
+				}
+			case RvClone:
+				v.shown(s.A, "read to be copied")
+				if bits {
+					v.fail("a copy that owns what it holds goes to _" + strconv.Itoa(int(s.Dest.Root)) + ", which owns nothing")
+				}
+			case RvReplace:
+				v.stored(s.A, "in a place")
+				written(s.Base)
+				replaced(s.Base)
+			case RvConvert:
+				// A slice of bytes or of code points that becomes a string is read:
+				// the string gets bytes of its own. A value that keeps what it
+				// holds under another type is stored there.
+				if v.moves(PlaceType(v.p, f, s.Dest)) {
+					v.stored(s.A, "as another type")
+				} else {
+					v.shown(s.A, "read to make a value of another type")
+				}
+			case RvMapEntry:
+				v.stored(s.A, "as the key of a map")
+				written(s.Base)
+			case RvGrow, RvAppend:
+				// The slice grows where it is: it is taken over and yielded again.
+				if !s.A.Reads() || !samePlace(s.A.Place, s.Dest) {
+					v.fail("a slice grows into another place than the one that holds it")
+				}
+			case RvWindow:
+				switch {
+				case s.Flag:
+					if !samePlace(s.Base, s.Dest) {
+						v.fail("a slice is made shorter into another place than the one that holds it")
+					}
+				case v.moves(PlaceType(v.p, f, s.Dest)) && !bits:
+					v.fail("a window goes to a place that owns what it holds")
+				}
+				if s.Mut {
+					lentWhole(s.Base)
+				}
+			case RvMapKey, RvMapValue, RvMapLookup:
+				if s.Mut {
+					written(s.Base)
+				}
+				if t := PlaceType(v.p, f, s.Dest); !bits && !s.Binds() && v.moves(t) {
+					held := t
+					if s.Rv == RvMapLookup {
+						held = T.Elem(T.Underlying(t))
+					}
+					if v.moves(held) {
+						v.fail("what a map holds is copied out of it")
+					}
+				}
+			}
+		}
+		v.where = "b" + strconv.Itoa(i) + " terminator"
+		t := block.Term
+		switch t.Kind {
+		case TermCall:
+			if int(t.Func) < 0 || int(t.Func) >= len(v.p.Funcs) {
+				continue
+			}
+			callee := v.p.Funcs[t.Func]
+			for k, arg := range t.Args {
+				if k >= len(callee.Params) {
+					break
+				}
+				what := "argument " + strconv.Itoa(k+1) + " of " + callee.Name
+				if want := v.expected(callee.Locals[callee.Params[k]]); arg.Pass != want {
+					v.fail(what + " is passed the wrong way")
+					continue
+				}
+				v.passed(arg, what)
+				if arg.Pass == PassInout && arg.Value.Kind == OperandCopy {
+					lentWhole(arg.Value.Place)
+				}
+			}
+			for _, d := range t.Dests {
+				written(d)
+				replaced(d)
+			}
+		case TermCallMethod:
+			m := T.IMethod(t.Args[0].Value.Type, int(t.Slot))
+			for k, arg := range t.Args {
+				what := "argument " + strconv.Itoa(k) + " of a call through an interface value"
+				if k == 0 {
+					v.shown(arg.Value, "lent to a call through it")
+					if arg.Pass == PassInout && arg.Value.Kind == OperandCopy {
+						// The method may change what the value holds.
+						lentWhole(arg.Value.Place)
+					}
+					continue
+				}
+				// The method is declared by the interface type: every type that
+				// implements it takes its arguments the same way.
+				want := PassCopy
+				switch mode := T.ParamMode(m.Sig, k-1); {
+				case mode == types.ModeInout:
+					want = PassInout
+				case !v.moves(T.At(m.Sig, k-1)):
+				case mode == types.ModeSink:
+					want = PassMove
+				default:
+					want = PassLend
+				}
+				if arg.Pass != want {
+					v.fail(what + " is passed the wrong way")
+					continue
+				}
+				v.passed(arg, what)
+			}
+			for _, d := range t.Dests {
+				written(d)
+				replaced(d)
+			}
+		case TermCallValue:
+			sig := T.Underlying(t.A.Type)
+			if T.Kind(sig) != types.KindFunc || len(t.Args) != T.Count(sig) {
+				continue
+			}
+			// The call may change what the function captured: it needs the place that
+			// holds the function value as a write does.
+			v.shown(t.A, "called")
+			if t.A.Kind == OperandCopy {
+				written(t.A.Place)
+			}
+			for k, arg := range t.Args {
+				what := "argument " + strconv.Itoa(k+1) + " of a call through a function value"
+				if want := v.wanted(sig, k); arg.Pass != want {
+					v.fail(what + " is passed the wrong way")
+					continue
+				}
+				v.passed(arg, what)
+				if arg.Pass == PassInout && arg.Value.Kind == OperandCopy {
+					lentWhole(arg.Value.Place)
+				}
+			}
+			for _, d := range t.Dests {
+				written(d)
+				replaced(d)
+			}
+		case TermCompare:
+			for _, d := range t.Dests {
+				written(d)
+				replaced(d)
+			}
+		case TermFind:
+			if t.Mut && t.A.Kind == OperandCopy {
+				written(t.A.Place)
+			}
+		}
+	}
+}
+
+// writable finds, for each local that borrows, whether it may be written through: a
+// parameter that is lent for writing, and a local that every statement which gives it
+// something to stand for lends for writing. A local that takes the bits of another is
+// as good as that one.
+func (v *verifier) writable() []bool {
+	return Writable(v.p, v.f)
+}
+
+// Writable finds, for each local of a function that borrows, whether it may be written
+// through. A function value that borrows counts as one that may: calling it is the
+// only thing done through it, and its type does not say whether the call writes, so a
+// function that is lent is lent to be called.
+func Writable(p Program, f Func) []bool {
+	can := make([]bool, len(f.Locals))
+	for i, l := range f.Locals {
+		can[i] = l.Ref || l.Dependent
+	}
+	for _, at := range f.Params {
+		l := f.Locals[at]
+		if (l.Dependent && !l.Ref && p.Types.Under(l.Type) != types.KindFunc) || l.ReadOnly {
+			can[at] = false
+		}
+	}
+	whole := func(p Place) bool {
+		return !p.Global && len(p.Proj) == 0
+	}
+	for changed := true; changed; {
+		changed = false
+		deny := func(local int32) {
+			if can[local] {
+				can[local] = false
+				changed = true
+			}
+		}
+		for _, block := range f.Blocks {
+			for _, s := range block.Stmts {
+				if s.Kind != StmtAssign && s.Kind != StmtBorrow {
+					continue
+				}
+				if !whole(s.Dest) || !can[s.Dest.Root] {
+					continue
+				}
+				dest := s.Dest.Root
+				switch {
+				case s.Kind == StmtBorrow:
+					if !s.Mut {
+						deny(dest)
+					}
+				case s.Kind != StmtAssign || f.Locals[dest].Ref:
+					// A local that stands for a place is given one by a borrow, by an
+					// entry of a map, by a part of one, or by a search in one: any
+					// other assignment to it is a write through it.
+					if s.Binds() && s.Rv != RvMapEntry && !s.Mut {
+						deny(dest)
+					}
+				case s.Rv == RvWindow || s.Rv == RvMapValue:
+					if !s.Mut {
+						deny(dest)
+					}
+				case s.Rv == RvUse && s.A.Kind == OperandCopy && whole(s.A.Place) && f.Locals[s.A.Place.Root].Dependent:
+					if !can[s.A.Place.Root] {
+						deny(dest)
+					}
+				case s.Rv == RvUse && !s.A.Reads():
+					// A window of nothing, which a variable holds before it is given
+					// one: there is nothing to write through it.
+				case s.Rv == RvClosure:
+					// A function value that borrows: it is there to be called.
+				case (s.Rv == RvInterface || s.Rv == RvAs) && s.Mut:
+					// An interface value that holds the address of a place it was lent
+					// for writing.
+				default:
+					deny(dest)
+				}
+			}
+			if t := block.Term; t.Kind == TermFind && !t.Mut && len(t.Dests) == 1 && whole(t.Dests[0]) {
+				deny(t.Dests[0].Root)
+			}
+		}
+	}
+	return can
+}

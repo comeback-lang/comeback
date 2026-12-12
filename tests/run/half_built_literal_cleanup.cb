@@ -1,0 +1,74 @@
+package main
+
+// A literal that is left before it is finished frees the parts that were built, and
+// the cleanup method never sees the room of a part that was not.
+
+type Res struct{ name string }
+
+func (r inout Res) cleanup() { println("  free", r.name) }
+
+type Pair struct {
+	a Res
+	b Res
+}
+
+type Guard struct {
+	name string
+	in   Res
+}
+
+func (g inout Guard) cleanup() { println("  unlock", g.name) }
+
+type Bad struct{ why string }
+
+func (b Bad) Error() string { return b.why }
+
+func open(name string) Res ! Bad {
+	if name == "" {
+		return Bad{why: "no name"}
+	}
+	return Res{name}
+}
+
+func slice(name string) {
+	println("slice", name)
+	s := []Res{Res{"s0"}, open(name) or { println("  left"); return }, Res{"s2"}}
+	println("  built", len(s))
+}
+
+func array(name string) {
+	println("array", name)
+	a := [2]Res{open(name) or { println("  left"); return }, Res{"a1"}}
+	println("  built", len(a))
+}
+
+func pair(name string) {
+	println("pair", name)
+	p := Pair{a: Res{"pa"}, b: open(name) or { println("  left"); return }}
+	println("  built", p.a.name)
+}
+
+func guard(name string) {
+	println("guard", name)
+	g := Guard{name: "g", in: open(name) or { println("  left"); return }}
+	println("  built", g.name)
+}
+
+func boxed(name string) {
+	println("boxed", name)
+	p := new(Pair{a: Res{"ba"}, b: open(name) or { println("  left"); return }})
+	println("  built", p.b.name)
+}
+
+func main() {
+	slice("x")
+	slice("")
+	array("x")
+	array("")
+	pair("x")
+	pair("")
+	guard("x")
+	guard("")
+	boxed("x")
+	boxed("")
+}

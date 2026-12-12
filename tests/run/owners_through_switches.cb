@@ -1,0 +1,133 @@
+// Values of a move type that are swapped, split, passed in a `...` parameter, and
+// looked at or taken by type switches and type assertions.
+package main
+
+type Item struct {
+	tag  string
+	nums []int
+}
+
+type Pair struct {
+	left  Item
+	right Item
+}
+
+type Holder interface {
+	Tag() string
+}
+
+func (i Item) Tag() string { return i.tag }
+
+type Leaf struct {
+	n int
+}
+
+func (l Leaf) Tag() string { return "leaf" }
+
+type Node interface {
+	Item | Leaf
+	Tag() string
+}
+
+func item(tag string, n int) Item {
+	return Item{tag: tag, nums: []int{n, n + 1}}
+}
+
+func sum(nums ...int) int {
+	t := 0
+	for _, n := range nums {
+		t += n
+	}
+	return t
+}
+
+func first(items []Item) string {
+	for i := range items {
+		return items[i].tag
+	}
+	return ""
+}
+
+func split(p sink Pair) (Item, Item) {
+	return p.left, p.right
+}
+
+func pick(h sink Holder) Item? {
+	switch v := h.(type) {
+	case Item:
+		return v
+	}
+	return none
+}
+
+func look(h Holder) int {
+	switch v := h.(type) {
+	case Leaf:
+		return v.n
+	case Item:
+		return -1
+	}
+	return 0
+}
+
+func tagOf(n Node) string {
+	switch v := n.(type) {
+	case Leaf:
+		return "leaf " + v.Tag()
+	case Item:
+		return "item"
+	}
+}
+
+func grab(n sink Node) []int {
+	switch v := n.(type) {
+	case Item:
+		return v.nums
+	case Leaf:
+		return []int{v.n}
+	}
+}
+
+func main() {
+	a, b := item("a", 1), item("b", 5)
+	a, b = b, a
+	println(a.tag, b.tag)
+	p := Pair{left: a, right: b}
+	l, r := split(p)
+	println(l.tag, r.tag, sum(l.nums...), sum(1, 2, 3), sum())
+	items := []Item{l, r, item("c", 9)}
+	println(first(items), len(items))
+	for i := range items {
+		println(i, items[i].tag, len(items[i].nums))
+	}
+	q := Pair{left: item("x", 1), right: item("y", 2)}
+	moved := q.left
+	println(moved.tag, q.right.tag)
+	println(look(Leaf{4}), look(item("z", 0)))
+	got := pick(item("picked", 3)) or { item("none", 0) }
+	println(got.tag)
+	if lost := pick(Leaf{1}) {
+		println("lost", lost.tag)
+	}
+	println(tagOf(Leaf{2}), tagOf(item("n", 1)))
+	println(len(grab(item("g", 1))), len(grab(Leaf{3})))
+	var h Holder = item("held", 1)
+	if it := h.(Item) {
+		println(it.tag, len(it.nums))
+	}
+	names := []string{"one", "two"}
+	copyOf := names[0]
+	names[1] = copyOf + "!"
+	println(names[0], names[1])
+	grid := [][]int{{1}, {2, 3}}
+	grid[0] = append(grid[0], 7)
+	grid = append(grid, []int{})
+	println(len(grid), len(grid[0]), sum(grid[1]...))
+	m := map[string][]int{"a": {1, 2}}
+	m["b"] = []int{3}
+	if v := &m["a"] {
+		println(len(v))
+	}
+	delete(m, "a")
+	println(len(m))
+}

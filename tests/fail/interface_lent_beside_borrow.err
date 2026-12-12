@@ -1,0 +1,14 @@
+error[E0810]: `l` is lent for writing while `first` borrows from it
+  at fail/interface_lent_beside_borrow.cb:34:16
+   |
+33 |     first := &l.lines
+   |              ~~~~~~~~ `first` borrows from `l` here
+34 |     println(drive(&l), len(first))
+   |                   ^^ `l` is lent for writing here: the call may change it
+   |                            ~~~~~ `first` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `first` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+cb: found 1 error; run `cb explain E0810` to read more about it

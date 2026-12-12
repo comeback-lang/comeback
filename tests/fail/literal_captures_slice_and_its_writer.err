@@ -1,0 +1,16 @@
+error[E0812]: `xs` is captured by a function literal while `grow` captures it for writing
+  at fail/literal_captures_slice_and_its_writer.cb:9:9
+   |
+ 7 |     grow := func() { xs = append(xs, 1, 1, 1, 1, 1, 1, 1, 1) }
+   |                      ~~ the function literal writes `xs` here
+ 8 |     read := func() int {
+ 9 |         u := &xs[0]
+   |               ^^ `xs` is captured by a function literal here
+10 |         call(grow)
+   |              ~~~~ `grow` is used here, by the same statement
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: a function literal that is only called, or lent to a call, borrows the variables it uses from the function around it: from where the literal is written to the last use of the function value
+help: use `grow` for the last time before this, or reach the value through `grow` until then
+
+cb: found 1 error; run `cb explain E0812` to read more about it

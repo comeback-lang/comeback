@@ -1,0 +1,33 @@
+package main
+
+// Function values: a literal that is called where it is written, one that is held
+// in a local and borrows what it captures, one that escapes and owns it, a method
+// value, and a call through a parameter.
+
+type counter struct{ n int }
+
+func (c inout counter) Add(k int) { c.n += k }
+
+func apply(f func(int), k int) {
+	f(k)
+}
+
+func adder(start int) func(int) int {
+	sum := start
+	return func(k int) int {
+		sum += k
+		return sum
+	}
+}
+
+func main() {
+	total := 0
+	func() { total++ }()
+	bump := func(k int) { total += k }
+	bump(2)
+	apply(bump, 3)
+	c := counter{}
+	apply(c.Add, 4)
+	next := adder(10)
+	println(total, c.n, next(1))
+}

@@ -1,0 +1,102 @@
+// Moves that are fine on every way through the function: behind `or return`, in the
+// cases of a switch that each return, in loops with labels, and in exchanges.
+package main
+
+type Item struct {
+	tag  string
+	nums []int
+}
+
+type Bad struct {
+	why string
+}
+
+func (b Bad) Error() string { return b.why }
+
+func item(tag string) Item {
+	return Item{tag: tag, nums: []int{1, 2}}
+}
+
+func keep(it sink Item) int {
+	return len(it.nums)
+}
+
+func try(n int) Item ! Bad {
+	if n < 0 {
+		return Bad{"negative"}
+	}
+	return item("ok")
+}
+
+func first(n int) int ! Bad {
+	a := try(n) or return
+	b := try(n-1) or { item("fallback") }
+	return keep(a) + keep(b)
+}
+
+func choose(n int) Item {
+	a := item("a")
+	b := item("b")
+	switch {
+	case n == 0:
+		return a
+	case n == 1:
+		return b
+	}
+	return item("c")
+}
+
+func labels(n int) int {
+	total := 0
+outer:
+	for i := 0; i < n; i++ {
+		it := item("x")
+		for j := 0; j < n; j++ {
+			if j == 1 {
+				total += keep(it)
+				continue outer
+			}
+			if i == 2 {
+				break outer
+			}
+		}
+		total += keep(it)
+	}
+	return total
+}
+
+func swapAround() (Item, Item) {
+	a, b := item("a"), item("b")
+	for i := 0; i < 3; i++ {
+		a, b = b, a
+	}
+	return a, b
+}
+
+func opt(n int) Item? {
+	if n > 0 {
+		return item("some")
+	}
+	return none
+}
+
+func main() {
+	println(first(1) or { -1 }, first(-1) or { -1 }, first(0) or { -1 })
+	println(choose(0).tag, choose(1).tag, choose(2).tag)
+	println(labels(4))
+	x, y := swapAround()
+	println(x.tag, y.tag)
+	got := opt(1)
+	if it := got {
+		println(keep(it))
+	} else {
+		got = item("else")
+	}
+	got = opt(0)
+	println(got != none)
+	var late Item
+	for i := 0; i < 2; i++ {
+		late = item("late")
+	}
+	println(late.tag, len(late.nums))
+}

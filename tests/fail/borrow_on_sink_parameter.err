@@ -1,0 +1,15 @@
+error[E0801]: `&` marks an argument that the function may change, and parameter `xs` of `total` is not `inout`
+  at fail/borrow_on_sink_parameter.cb:13:16
+   |
+ 3 | func total(xs sink []int) int {
+   |            ~~ declared here without `inout`
+  ...
+13 |     println(total(&xs))
+   |                   ^ the function takes its argument over
+   |
+help: remove the `&`
+   |
+13 |     println(total(&xs))
+   |                   -
+
+cb: found 1 error; run `cb explain E0801` to read more about it

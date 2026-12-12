@@ -1,0 +1,13 @@
+error[E0703]: `nums` is used after it was moved
+  at fail/wrapped_for_parameter_then_used.cb:32:14
+   |
+31 |     show(nums)
+   |          ~~~~ `nums` is moved here, into the `[]int?` that is made of it
+32 |     println(len(nums))
+   |                 ^^^^ `nums` holds no value here
+   |
+note: a slice is a move type: each value has one owner, and a value that is moved is no longer where it was
+help: to keep `nums`, move a copy of it: `clone(nums)`
+help: use `nums` before it is moved, or read the value afterwards from where it went
+
+cb: found 1 error; run `cb explain E0703` to read more about it

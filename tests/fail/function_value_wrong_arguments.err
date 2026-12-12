@@ -1,0 +1,17 @@
+error[E0402]: `"x"` is a string, but parameter `a` of `f` is `int`
+  at fail/function_value_wrong_arguments.cb:5:12
+  |
+4 |     f := func(a int, b string) int { return a }
+  |               ~ parameter `a` of `f` is declared here
+5 |     println(f("x", 1))
+  |               ^^^ expected `int`, found a string
+
+error[E0402]: `1` is an integer constant, but parameter `b` of `f` is `string`
+  at fail/function_value_wrong_arguments.cb:5:17
+  |
+4 |     f := func(a int, b string) int { return a }
+  |                      ~ parameter `b` of `f` is declared here
+5 |     println(f("x", 1))
+  |                    ^ expected `string`, found an integer constant
+
+cb: found 2 errors; run `cb explain E0402` to read more about the first

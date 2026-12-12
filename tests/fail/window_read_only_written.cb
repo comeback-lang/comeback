@@ -1,0 +1,8 @@
+package main
+
+func main() {
+	all := []int{1, 2, 3}
+	w := all[1:]
+	w[0] = 9
+	println(all[1])
+}

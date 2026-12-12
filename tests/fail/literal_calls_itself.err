@@ -1,0 +1,10 @@
+error[E0201]: a function literal cannot call itself through `fact`, the variable it is assigned to
+  at fail/literal_calls_itself.cb:8:14
+  |
+8 |         return n * fact(n-1)
+  |                    ^^^^ `fact` has no value until the literal is complete
+  |
+note: a variable is declared after its value is computed, so the literal cannot see it; and a function value that held itself could never be freed
+help: declare a function with a name at the top level of the file: a named function can call itself
+
+cb: found 1 error; run `cb explain E0201` to read more about it

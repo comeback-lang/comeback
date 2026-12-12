@@ -1,0 +1,10 @@
+error[E0422]: `xs` is a window and cannot grow
+  at fail/append_to_inout_slice.cb:4:14
+  |
+4 |     xs = append(xs, v)
+  |                 ^^ `xs` is an `inout` parameter: a window of the caller's slice
+  |
+note: the caller may have lent a part of a slice, as in `&buf[4:]`, and a part cannot grow or shrink; a function that changes the length of a slice takes it by `sink` and returns the new one, as `append` does
+help: declare the parameter `sink` and return the slice: `func ...(xs sink []int) []int`; the caller writes `x = f(x)`
+
+cb: found 1 error; run `cb explain E0422` to read more about it

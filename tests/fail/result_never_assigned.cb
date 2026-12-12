@@ -1,0 +1,14 @@
+package main
+
+type Node struct {
+	value int
+}
+
+func build(n int) (head *Node) {
+	println(n)
+	return
+}
+
+func main() {
+	println(build(1).value)
+}

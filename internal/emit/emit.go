@@ -2,8 +2,9 @@
 //
 // Every local of a function is a slot on the stack that statements load from and
 // store to; LLVM's own passes turn the slots into registers. A boolean is a byte that
-// holds 0 or 1. A string is a pointer and a length, a slice a pointer, a length and a
-// capacity. Structs, arrays, the values with alternatives and interface values live in
+// holds 0 or 1. A string is a pointer, a length and the address of the count its bytes
+// are shared under; a slice is a pointer, a length and a capacity. Structs, arrays, the
+// values with alternatives and interface values live in
 // memory and are copied as bytes: a function receives the address of a copy made for
 // it, and returns its results through addresses the caller passes.
 //
@@ -38,9 +39,14 @@ type emitter struct {
 	eqs    map[types.Type]string // the functions that compare two values of a type kept in memory
 	hashes map[types.Type]string // the functions that hash a value of a type, for the keys of maps
 	descs  map[types.Type]string // the descriptors of the map types
-	made   []string              // helper functions generated on the way, in order
-	tys    map[types.Type]string // the LLVM type of each type asked for so far
-	sized  []types.Type          // the types with alternatives whose room the compiler computed itself, in order
+	clones map[types.Type]string // the functions that make the bytes of a value a copy of its own
+	// keyDescs has the descriptors of the map types for an entry whose value left it.
+	keyDescs map[types.Type]string
+	made     []string              // helper functions generated on the way, in order
+	tys      map[types.Type]string // the LLVM type of each type asked for so far
+	drops    map[types.Type]string // the functions that free what a value of a type owns
+	keeps    map[types.Type]string // the functions that take a count for every string a value of a type holds
+	sized    []types.Type          // the types with alternatives whose room the compiler computed itself, in order
 
 	// Interface values: see iface.go.
 	typeDescs  map[types.Type]string // the descriptors of the types an interface value may hold
@@ -50,6 +56,8 @@ type emitter struct {
 	found      map[types.Type]string // the functions that find a method table, by interface type
 	finderList []types.Type          // those interface types, in order
 	fits       map[types.Type]bool   // the types whose values are kept in the second word
+	twins      bool                  // the program lends a place for writing as an interface value: see iface.go
+	entries    map[string]string     // the functions written for function values and deferred calls
 	inlined    []types.Type          // those types, in order
 
 	// The function being emitted.
@@ -59,6 +67,7 @@ type emitter struct {
 	n      int      // numbers the values and labels of the function
 	addr   []string // for each local, the address of its slot
 	direct []string // for a Ref parameter, the address it stands for
+	defers string   // the address of the list of deferred calls, when the function has one
 	// asks is set when the statement being emitted calls a routine that may ask for
 	// memory; allocating lists those routines.
 	asks       bool
@@ -76,10 +85,15 @@ type emitter struct {
 func Emit(p mir.Program, opts Options) string {
 	e := emitter{p: p, opts: opts, used: map[string]bool{}, eqs: map[types.Type]string{}, hashes: map[types.Type]string{}, descs: map[types.Type]string{}, made: []string{}}
 	e.tys, e.sized = map[types.Type]string{}, []types.Type{}
+	e.drops, e.keeps = map[types.Type]string{}, map[types.Type]string{}
+	e.keyDescs = map[types.Type]string{}
+	e.clones = map[types.Type]string{}
 	e.typeDescs, e.typeList = map[types.Type]string{}, []types.Type{}
 	e.itabs, e.thunks = map[string]string{}, map[string]string{}
 	e.found, e.finderList = map[types.Type]string{}, []types.Type{}
 	e.fits, e.inlined = map[types.Type]bool{}, []types.Type{}
+	e.entries = map[string]string{}
+	e.twins = lendsForWriting(p)
 	e.allocating = rtir.Allocating()
 	e.m = llvmir.New(path.Base(strings.ReplaceAll(p.File.Path, "\\", "/")))
 	for _, g := range p.Globals {
@@ -248,7 +262,7 @@ func (e *emitter) kind(t types.Type) types.Kind {
 }
 
 const (
-	stringType = "{ ptr, i64 }"
+	stringType = rtir.StringType
 	sliceType  = "{ ptr, i64, i64 }"
 )
 
@@ -286,8 +300,12 @@ func (e *emitter) shape(u types.Type) string {
 		return stringType
 	case types.KindSlice:
 		return sliceType
-	case types.KindMap:
+	case types.KindMap, types.KindPointer:
 		return "ptr"
+	case types.KindFunc:
+		return funcType
+	case types.KindNoCopy:
+		return "{}" // a mark for the compiler: no bytes
 	case types.KindArray:
 		return "[" + strconv.FormatInt(T.Len(u), 10) + " x " + e.ty(T.Elem(u)) + "]"
 	case types.KindStruct:
@@ -388,6 +406,7 @@ func (e *emitter) slot(ty string) string {
 func (e *emitter) function(f mir.Func) string {
 	e.f = f
 	e.head, e.body, e.n, e.guarded, e.frame = []string{}, []string{}, 0, false, 0
+	e.defers = ""
 	e.addr = make([]string, len(f.Locals))
 	e.direct = make([]string, len(f.Locals))
 	params := []string{}
@@ -533,8 +552,13 @@ func (e *emitter) address(place mir.Place) (string, types.Type) {
 			at = e.def("getelementptr inbounds " + e.ty(t) + ", ptr " + at + ", i32 0, i32 " + strconv.Itoa(int(step.Field)))
 		case mir.ProjPayload:
 			// The second check of the tag: see the note in alt.go.
-			e.proceed(e.def("icmp eq i8 " + e.tag(at) + ", " + strconv.Itoa(int(step.Field))))
+			e.proceed(e.def("icmp eq i8 " + e.tag(at, t) + ", " + strconv.Itoa(int(step.Field))))
 			at = e.payload(at, t)
+		case mir.ProjDeref:
+			// A pointer is never null. The second check of that costs one compare,
+			// and turns a mistake of the compiler into a stop, not a wild read.
+			at = e.def("load ptr, ptr " + at)
+			e.proceed(e.def("icmp ne ptr " + at + ", null"))
 		case mir.ProjConcrete:
 			at = e.concrete(at, step.Type)
 		case mir.ProjIndex:
@@ -575,11 +599,11 @@ func (e *emitter) value(o mir.Operand) string {
 			return "0.0"
 		case e.isInt(o.Type) || e.kind(o.Type) == types.KindBool:
 			return "0"
-		case e.kind(o.Type) == types.KindMap:
+		case e.kind(o.Type) == types.KindMap || e.kind(o.Type) == types.KindPointer:
 			return "null"
 		}
 		return "zeroinitializer"
-	case mir.OperandCopy:
+	case mir.OperandCopy, mir.OperandMove:
 		at, _ := e.address(o.Place)
 		return e.def("load " + e.ty(o.Type) + ", ptr " + at)
 	}
@@ -590,7 +614,7 @@ func (e *emitter) value(o mir.Operand) string {
 // pointer returns the address of the value of an operand of a type kept in memory.
 func (e *emitter) pointer(o mir.Operand) string {
 	switch o.Kind {
-	case mir.OperandCopy:
+	case mir.OperandCopy, mir.OperandMove:
 		at, _ := e.address(o.Place)
 		return at
 	case mir.OperandZero:

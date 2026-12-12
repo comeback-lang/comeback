@@ -1,0 +1,10 @@
+error[E0402]: `ratio` is of type `float64`, but parameter `n` of `bump` is `int`
+  at fail/borrow_of_wrong_type.cb:9:8
+  |
+3 | func bump(n inout int) {
+  |           ~ parameter `n` of `bump` is declared here
+ ...
+9 |     bump(&ratio)
+  |           ^^^^^ expected `int`, found `float64`
+
+cb: found 1 error; run `cb explain E0402` to read more about it

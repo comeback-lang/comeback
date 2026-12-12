@@ -5,6 +5,7 @@ func main() {
 	s = append(s, 1)
 	s = append(s, 2, 3)
 	w := s[1:3]
+	println(len(w))
 	s = s[:2]
-	println(len(s), len(w))
+	println(len(s))
 }

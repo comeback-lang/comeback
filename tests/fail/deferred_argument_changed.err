@@ -1,0 +1,16 @@
+error[E0810]: `xs` is changed while it is lent to a deferred call
+  at fail/deferred_argument_changed.cb:10:2
+   |
+ 9 |     defer show(xs)
+   |                ~~ `xs` is lent to a deferred call here, until the function returns
+10 |     xs = append(xs, 4)
+   |     ^^^^^^^^^^^^^^^^^^ `xs` is changed here
+11 |     println(len(xs))
+12 | }
+   | ~ the deferred call runs here
+   |
+note: a deferred call holds what it was lent from the `defer` statement to the return of the function: until then the value may be read, and may not be changed, moved or freed
+help: give the deferred call a value of its own: a copy or a `clone`
+help: or defer a function literal that names `xs`: a literal uses the variable as it is when the function returns
+
+cb: found 1 error; run `cb explain E0810` to read more about it

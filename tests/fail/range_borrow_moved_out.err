@@ -1,0 +1,13 @@
+error[E0701]: `u.Tags` cannot be stored in `all`: that would move it out of the place that `u` only borrows
+  at fail/range_borrow_moved_out.cb:9:21
+  |
+8 |     for _, u := range &users {
+  |            ~ `u` is declared here
+9 |         all = append(all, u.Tags)
+  |                           ^^^^^^ a `[]string` is moved, not copied
+  |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(u.Tags)`
+help: to take the value and leave another in its place, write `replace(&u.Tags, ...)`
+
+cb: found 1 error; run `cb explain E0701` to read more about it

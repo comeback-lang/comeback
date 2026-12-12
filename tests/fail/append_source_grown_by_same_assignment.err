@@ -1,0 +1,11 @@
+error[E0810]: `t.rows` is changed while it is borrowed
+  at fail/append_source_grown_by_same_assignment.cb:9:2
+  |
+9 |     t.rows[0], t.rows[1] = append(t.rows[0], 100), append(t.rows[1], t.rows[0]...)
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `t.rows` is changed here
+  |                                                                      ~~~~~~~~~ `t.rows` is borrowed here
+  |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: do it in two statements: put what is read from `t.rows` in a variable of its own first, as a copy or a `clone`, and make the change after that
+
+cb: found 1 error; run `cb explain E0810` to read more about it

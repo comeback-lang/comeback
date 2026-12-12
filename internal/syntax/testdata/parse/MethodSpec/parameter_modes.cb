@@ -1,0 +1,7 @@
+package main
+
+type Writer interface {
+	inout Write(p []byte) int ! error
+	Fill(buf inout []byte) int
+	sink Close() ! error
+}

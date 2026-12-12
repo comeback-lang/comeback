@@ -60,17 +60,19 @@ func main() {
 	println(i, c.(string) == none, c.(int) != none)
 
 	// From an interface value to another interface type: the value has the methods
-	// or it does not, which is known when the program runs.
-	if s := a.(Stringer) {
+	// or it does not, which is known when the program runs. An interface value is a
+	// move type, so the value is looked at where it is, with `&`: without it the
+	// first assertion that holds would take the value out of a.
+	if s := &a.(Stringer) {
 		println("a is a Stringer:", s.String())
 	}
-	if s := a.(Sizer) {
+	if s := &a.(Sizer) {
 		println("a is a Sizer:", s.Size())
 	}
-	if s := b.(Stringer) {
+	if s := &b.(Stringer) {
 		println("b is a Stringer:", s.String())
 	}
-	if s := b.(Sizer) {
+	if s := &b.(Sizer) {
 		println("b is a Sizer:", s.Size())
 	} else {
 		println("b is no Sizer")

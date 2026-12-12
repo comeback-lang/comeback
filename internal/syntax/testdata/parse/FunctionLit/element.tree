@@ -1,0 +1,34 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Assign :=
+        left:
+          Ident ops
+        right:
+          CompositeLit
+            type: SliceType
+              element: FuncType
+                signature: Signature
+                  parameters:
+                    Param
+                      type: Ident int
+                  results:
+                    Param
+                      type: Ident int
+            elements:
+              FuncLit
+                signature: Signature
+                  parameters:
+                    Param
+                      names:
+                        Ident x
+                      type: Ident int
+                  results:
+                    Param
+                      type: Ident int
+                body: Block
+                  Return
+                    Ident x
+              Ident double

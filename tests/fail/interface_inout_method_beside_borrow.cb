@@ -1,0 +1,28 @@
+package main
+
+type Stepper interface {
+	inout Step() int
+	Value() int
+}
+
+type Reader interface {
+	Value() int
+}
+
+type Counter struct{ n int }
+
+func (c inout Counter) Step() int {
+	c.n++
+	return c.n
+}
+
+func (c Counter) Value() int { return c.n }
+
+func main() {
+	var a Stepper = Counter{}
+	switch v := &a.(type) {
+	case Counter:
+		a.Step()
+		println(v.n)
+	}
+}

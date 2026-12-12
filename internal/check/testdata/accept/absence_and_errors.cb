@@ -131,7 +131,8 @@ func main() {
 		x := find("zz") or { continue }
 		println(x)
 	}
-	old := delete(table, "a") or { -1 }
+	own := map[string]int{"a": 1}
+	old := delete(own, "a") or { -1 }
 	println(old)
 	switch o {
 	case none:

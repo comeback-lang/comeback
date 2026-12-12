@@ -1,0 +1,13 @@
+error[E0703]: `a` is used after it was moved
+  at fail/moved_then_borrowed.cb:28:7
+   |
+27 |     println(keep(a))
+   |                  ~ `a` is moved here
+28 |     u := &a
+   |          ^^ `a` holds no value here
+   |
+note: an `Item` holds a slice, which makes it a move type: each value has one owner, and a value that is moved is no longer where it was
+help: to keep `a`, move a copy of it: `clone(a)`
+help: a function that only reads a value borrows it: a parameter without `sink` leaves `a` with its caller
+
+cb: found 1 error; run `cb explain E0703` to read more about it

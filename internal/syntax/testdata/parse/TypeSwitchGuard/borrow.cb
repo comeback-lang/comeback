@@ -1,0 +1,11 @@
+package main
+
+func main() {
+	switch v := &shape.(type) {
+	case Circle:
+		v.r = 2
+	}
+	switch &shape.(type) {
+	default:
+	}
+}

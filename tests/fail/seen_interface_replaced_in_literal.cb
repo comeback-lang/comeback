@@ -1,0 +1,26 @@
+package main
+
+type Circle struct{ r int }
+
+func (c inout Circle) Grow() { c.r++ }
+
+type Label struct{ tags []string }
+
+func (l inout Label) Grow() { l.tags = append(l.tags, "t") }
+
+type Grower interface {
+	inout Grow()
+}
+
+type Shape interface {
+	Circle | Label
+}
+
+func main() {
+	var s Shape = Label{}
+	switch v := &s.(type) {
+	case Grower:
+		reset := func() { v = Circle{} }
+		reset()
+	}
+}

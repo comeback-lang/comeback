@@ -13,9 +13,8 @@ func (k inout kelvin) warm() {
 
 type list []int
 
-func (l inout list) shrink() int {
-	l = l[:0]
-	return 0
+func (l inout list) zero() {
+	l[0] = 0
 }
 
 type box struct {
@@ -41,12 +40,14 @@ func main() {
 	kelvin(b.c).warm()
 	println(b.c)
 
-	// The slice under another type is read before the index is worked out, so the
-	// index finds the three elements that were there.
-	println([]int(b.items)[b.items.shrink()+2], len(b.items))
+	// A slice under another type is the same slice: it shows what a method did to an
+	// element.
+	b.items.zero()
+	println([]int(b.items)[0], len(b.items))
 
 	s := list{4, 5, 6}
-	println([]int(s)[s.shrink()+2], len(s))
+	s.zero()
+	println([]int(s)[0]+[]int(s)[2], len(s))
 
 	// The value a switch compares is worked out once, before the cases.
 	switch b.c {

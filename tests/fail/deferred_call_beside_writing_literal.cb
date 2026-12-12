@@ -1,0 +1,12 @@
+package main
+
+func each(xs []int, f func(int)) {
+	for _, x := range xs {
+		f(x)
+	}
+}
+
+func main() {
+	xs := []int{1, 2, 3}
+	defer each(xs, func(x int) { xs = append(xs, x, x, x, x, x, x, x, x) })
+}

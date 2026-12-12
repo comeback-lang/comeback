@@ -1,0 +1,11 @@
+package main
+
+type Box struct{ items []int }
+
+func open(b *Box) Box {
+	return *b
+}
+
+func main() {
+	println(len(open(new(Box{})).items))
+}

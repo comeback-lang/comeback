@@ -33,8 +33,9 @@ func (t T) C(n int) int { return t.n * n }
 func main() {
 	var f First = T{3}
 	var l Last = T{4}
-	var w Wide = f
+	var w Wide = T{3}
 	println(f.A(), f.B(), f.C(2), l.A(), l.B(), l.C(2), w.C(5))
+	// An interface value moves from one variable to the next.
 	f = l
 	l = w
 	println(f.A(), l.A())

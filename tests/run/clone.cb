@@ -1,0 +1,65 @@
+package main
+
+type Node struct {
+	value int
+	next  *Node?
+}
+
+type Box struct {
+	items []int
+	names []string
+	tags  map[string][]int
+}
+
+func total(n Node) int {
+	sum := n.value
+	if rest := &n.next {
+		sum += total(*rest)
+	}
+	return sum
+}
+
+func main() {
+	list := new(Node{value: 1, next: new(Node{value: 2, next: none})})
+	copyOf := clone(list)
+	copyOf.value = 10
+	println(total(*list), total(*copyOf))
+
+	b := Box{items: []int{1, 2}, names: []string{"a" + "b", "c"}, tags: map[string][]int{"x": []int{7}}}
+	c := clone(b)
+	c.items[0] = 9
+	c.names = append(c.names, "d")
+	c.tags["y"] = []int{8, 9}
+	if e := &c.tags["x"] {
+		e[0] = 70
+	}
+	println(b.items[0], c.items[0], len(b.names), len(c.names), len(b.tags), len(c.tags))
+	if x := &b.tags["x"] {
+		println(x[0])
+	}
+	if x := &c.tags["x"] {
+		println(x[0])
+	}
+
+	d := clone(b.items)
+	d = append(d, 3)
+	println(len(d), len(b.items))
+
+	w := &b.items[0:1]
+	own := clone(w)
+	own = append(own, 5)
+	println(len(own), len(b.items), b.items[1])
+
+	var empty []string
+	e := clone(empty)
+	println(len(e))
+
+	opt := []int?([]int{4})
+	o2 := clone(opt)
+	if got := &o2 {
+		println(len(got))
+	}
+	s := "text"
+	t := clone(s)
+	println(t, clone(3))
+}

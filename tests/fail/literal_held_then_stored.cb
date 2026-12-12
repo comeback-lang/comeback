@@ -1,0 +1,14 @@
+package main
+
+type Config struct{ names []string }
+
+func size(c Config) int {
+	count := func() int { return len(c.names) }
+	println(count())
+	fs := []func() int{count}
+	return len(fs)
+}
+
+func main() {
+	println(size(Config{}))
+}

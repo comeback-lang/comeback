@@ -1,0 +1,12 @@
+package main
+
+type Box struct{ items []int }
+
+func count(b Box) int {
+	kept := b
+	return len(kept.items)
+}
+
+func main() {
+	println(count(Box{}))
+}

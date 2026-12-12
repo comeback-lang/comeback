@@ -1,0 +1,19 @@
+File package=main
+  FuncDecl
+    name: Ident push
+    signature: Signature
+      parameters:
+        Param sink
+          names:
+            Ident xs
+          type: SliceType
+            element: Ident int
+        Param variadic sink
+          names:
+            Ident more
+          type: Ident int
+      results:
+        Param
+          type: SliceType
+            element: Ident int
+    body: Block

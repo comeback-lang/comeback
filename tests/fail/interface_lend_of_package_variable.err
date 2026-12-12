@@ -1,0 +1,13 @@
+error[E0410]: `&total` lends `total` for writing, but the package variable `total` is read only once the package is initialized
+  at fail/interface_lend_of_package_variable.cb:34:16
+   |
+31 | var total Counter
+   |     ~~~~~ `total` is a package variable
+  ...
+34 |     println(drive(&total))
+   |                   ^^^^^^ this runs after `total` was frozen
+   |
+note: a package variable is written only while its package is initialized: by its own value and in the body of an `init` function; when `main` starts it is frozen, so that every part of the program, and later every goroutine, can read it without asking
+help: declare `total` as a local variable of `main`, and pass it with `&` to the functions that change it
+
+cb: found 1 error; run `cb explain E0410` to read more about it

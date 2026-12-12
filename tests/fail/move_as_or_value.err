@@ -1,0 +1,10 @@
+error[E0701]: `standard` cannot be used as the value of an `or` block: that would move it out of the package variable `standard`
+  at fail/move_as_or_value.cb:8:20
+  |
+8 |     return given or { standard }
+  |                       ^^^^^^^^ a `Config` is moved, not copied
+  |
+note: a `Config` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(standard)`
+
+cb: found 1 error; run `cb explain E0701` to read more about it

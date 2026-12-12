@@ -500,6 +500,15 @@ func (c *checker) lost(t types.Type) string {
 
 // ---- Comparing with none
 
+// namesNone reports whether an expression is the name `none`, with its own meaning.
+func (c *checker) namesNone(node int32) bool {
+	if c.tree.Node(node).Kind != syntax.NodeIdent {
+		return false
+	}
+	obj := c.lookup(c.tree.Name(node))
+	return obj != 0 && c.info.Objects[obj].Kind == ObjAbsent
+}
+
 // compareNone checks `x == none` and `x != none`, which ask whether an optional holds a
 // value. They are allowed for every optional, also one whose values cannot be compared.
 func (c *checker) compareNone(node int32, x operand, y operand) operand {
@@ -555,9 +564,37 @@ func (c *checker) orExpr(node int32) operand {
 	statement := c.orStmt == node
 	c.orStmt = 0
 	c.orWhole, c.orOperand = node, c.strip(n.A)
+	// Under `&` the form borrows what it finds, where it is.
+	amp := c.ampFor == node
+	c.ampFor, c.unwrapOf = 0, 0
+	if amp && c.tree.Node(c.strip(n.A)).Kind == syntax.NodeTypeAssert {
+		c.ampFor = c.strip(n.A)
+	}
+	if !amp {
+		c.unwrapOf = c.strip(n.A)
+	}
 	x := c.expr(n.A)
-	c.single(&x)
-	c.defaultType(&x)
+	c.ampFor, c.unwrapOf = 0, 0
+	switch {
+	case x.mode == modeMapEntry && amp:
+		c.entryOptional(&x)
+		x.mode = modeVar
+	case x.mode == modeMapEntry && !T.IsCopy(x.typ):
+		c.entryMoved(x, true)
+		x.mode = modeInvalid
+	default:
+		c.single(&x)
+		c.defaultType(&x)
+	}
+	place := x.mode == modeVar || x.place
+	dropped := false
+	if amp && x.mode != modeInvalid && !place {
+		c.notAPlace(n.A)
+		amp, dropped = false, true
+	}
+	if x.lent != 0 {
+		x.root = x.lent
+	}
 	if x.mode != modeInvalid && !c.wraps(x.typ) {
 		c.report(diag.Diagnostic{
 			Code:    diag.NeverAbsent,
@@ -577,20 +614,54 @@ func (c *checker) orExpr(node int32) operand {
 			value = T.Elem(x.typ)
 		}
 	}
-	if c.tree.Node(n.C).Kind == syntax.NodeReturn {
+	passes := c.tree.Node(n.C).Kind == syntax.NodeReturn
+	switch {
+	case x.mode == modeInvalid:
+	case amp && failing && passes && !T.IsCopy(T.Err(x.typ)):
+		// The error would leave the place it is borrowed in.
+		_, from := c.movable(x)
+		c.cannotMove(x, passingOn, from)
+		x.mode = modeInvalid
+	case amp && T.Kind(value) == types.KindTuple && T.Count(value) > 0:
+		c.notYet(c.ampSpan(n.A), "borrows of the values of a result that holds several", []string{"handle the result without `&`, in a variable of its own"})
+		x.mode = modeInvalid
+	case !amp && place && (!T.IsCopy(value) || (failing && !T.IsCopy(T.Err(x.typ)))):
+		// What the value holds is taken out of it.
+		y := x
+		y.node = n.A
+		if !c.consume(&y, unwrapping) {
+			x.mode = modeInvalid
+		}
+	}
+	x.amp = amp
+	if passes {
 		if x.mode == modeInvalid || !c.orReturn(node, x, false) {
 			return invalid()
 		}
 	} else if !c.orBlock(node, x, value, failing, statement) {
 		return invalid()
 	}
+	if amp {
+		if c.info.Aux[node] == int32(OrFallback) {
+			c.report(diag.Diagnostic{
+				Code:    diag.NotBorrowable,
+				Message: "under `&`, the block of this `or` cannot give a value to use instead",
+				Primary: diag.Label{Span: c.span(n.C), Text: "the value of this block is held by no variable"},
+				Related: []diag.Label{{Span: c.ampSpan(n.A), Text: "the `&` borrows what `" + c.text(n.A) + "` holds, where it is"}},
+				Notes:   []string{"a borrow needs a place to refer to; when the value is missing, the block has to leave: with `return`, `break`, `continue` or a call of `panic`"},
+			})
+			return invalid()
+		}
+		// What is left is the value where it is.
+		return operand{mode: modeVar, typ: value, root: x.root, reach: reachInside}
+	}
 	switch {
 	case T.Kind(value) != types.KindTuple:
-		return operand{mode: modeValue, typ: value}
+		return operand{mode: modeValue, typ: value, dropped: dropped}
 	case T.Count(value) == 0:
 		return operand{mode: modeNoValue}
 	}
-	return operand{mode: modeValue, typ: value}
+	return operand{mode: modeValue, typ: value, dropped: dropped}
 }
 
 // orReturn checks `x or return` against what the enclosing function returns. An error
@@ -724,6 +795,10 @@ func (c *checker) orBlock(node int32, x operand, value types.Type, failing bool,
 		if failing {
 			o.Type = T.Err(x.typ)
 		}
+		if x.amp && x.mode != modeInvalid {
+			// The error stays where it is: the block sees it through a borrow.
+			o.Borrow, o.ReadOnly, o.Source, o.From = true, c.locked(x.root), x.root, n.A
+		}
 		if n.B != 0 {
 			o.Name, o.Ident, o.Used = c.tree.Name(n.B), n.B, false
 			c.info.TypeOf[n.B] = o.Type
@@ -778,8 +853,10 @@ func (c *checker) orBlock(node int32, x operand, value types.Type, failing bool,
 			c.orEnd(node, x, value, last, "one value cannot stand for "+strconv.Itoa(T.Count(value)), []source.Span{})
 			ok = false
 		default:
+			before := y
 			c.assign(&y, value, "the value of this `or` expression", 0)
 			c.noWindow(y, "used as the value of an `or` block")
+			c.given(before, &y, "used as the value of an `or` block")
 			if y.mode == modeInvalid {
 				ok = false
 			}
@@ -874,6 +951,7 @@ func (c *checker) ifPresent(node int32) {
 	names := source.Span{Start: c.span(c.tree.ListAt(decl.A, 0)).Start, End: c.span(c.tree.ListAt(decl.A, nl-1)).End}
 	parts := []types.Type{}
 	x := invalid()
+	amp := false
 	if nr != 1 {
 		for i := 0; i < nr; i++ {
 			y := c.expr(c.tree.ListAt(decl.B, i))
@@ -890,9 +968,28 @@ func (c *checker) ifPresent(node int32) {
 		})
 	} else {
 		value := c.tree.ListAt(decl.B, 0)
-		x = c.expr(value)
-		c.single(&x)
-		c.defaultType(&x)
+		if c.isBorrow(value) {
+			// The names borrow what the value holds, where it is.
+			amp = true
+			x = c.borrowedIn(value, true)
+			if x.mode != modeInvalid && x.mode != modeVar && !x.place {
+				c.notAPlace(c.operandOf(value))
+				amp = false
+			}
+		} else {
+			c.unwrapOf = c.strip(value)
+			x = c.expr(value)
+			c.unwrapOf = 0
+			if x.mode == modeMapEntry && !T.IsCopy(x.typ) {
+				c.entryMoved(x, true)
+				x.mode = modeInvalid
+			}
+			c.single(&x)
+			c.defaultType(&x)
+		}
+		if x.lent != 0 {
+			x.root = x.lent
+		}
 		switch {
 		case x.mode == modeInvalid:
 		case !c.wraps(x.typ):
@@ -938,6 +1035,25 @@ func (c *checker) ifPresent(node int32) {
 			x.mode = modeInvalid
 		}
 	}
+	if x.mode != modeInvalid {
+		named, moves := false, T.Under(x.typ) == types.KindResult && !T.IsCopy(T.Err(x.typ))
+		for i := 0; i < nl; i++ {
+			if l := c.tree.ListAt(decl.A, i); c.tree.Node(l).Kind == syntax.NodeIdent && c.tree.Name(l) != "_" {
+				named = true
+				moves = moves || !T.IsCopy(parts[i])
+			}
+		}
+		switch {
+		case amp && len(parts) > 1:
+			c.notYet(c.ampSpan(c.operandOf(c.tree.ListAt(decl.B, 0))), "borrows of the values of a result that holds several", []string{"take the values out without `&`, from a variable of its own"})
+			x.mode = modeInvalid
+		case !amp && named && moves && (x.mode == modeVar || x.place):
+			// What the value holds is taken out of it.
+			if !c.consume(&x, unwrapping) {
+				x.mode = modeInvalid
+			}
+		}
+	}
 	// The names are in scope in the first block only.
 	c.open()
 	declared := []int32{}
@@ -960,10 +1076,13 @@ func (c *checker) ifPresent(node int32) {
 			c.info.TypeOf[l] = t
 			continue
 		}
-		obj := c.add(Object{Kind: ObjVar, Name: c.tree.Name(l), Type: t, Ident: l, Func: c.fn, state: resolved})
-		c.declare(obj)
+		kind := local{}
+		if amp && x.mode != modeInvalid {
+			// A borrow of a slice is a window that can be written through.
+			kind = local{borrow: T.Under(t) != types.KindSlice, window: T.Under(t) == types.KindSlice, ro: c.locked(x.root)}
+		}
+		obj := c.variable(l, t, kind, c.tree.ListAt(decl.B, 0), x.root)
 		declared = append(declared, obj)
-		c.info.TypeOf[l] = t
 	}
 	c.stmt(n.C)
 	for _, obj := range declared {
@@ -979,7 +1098,11 @@ func (c *checker) ifPresent(node int32) {
 		}
 		value := c.tree.ListAt(decl.B, 0)
 		if T.Under(x.typ) == types.KindOptional && nl == 1 {
-			d.Fixes = []diag.Fix{{Span: c.span(n.B), Replacement: c.tree.Text(value) + " != none", Text: "to ask only whether a value is there, compare with `none`"}}
+			asked := value
+			if c.isBorrow(value) {
+				asked = c.operandOf(value) // the comparison only reads: it takes no `&`
+			}
+			d.Fixes = []diag.Fix{{Span: c.span(n.B), Replacement: c.tree.Text(asked) + " != none", Text: "to ask only whether a value is there, compare with `none`"}}
 		} else {
 			d.Fixes = []diag.Fix{{Span: c.span(o.Ident), Replacement: "_", Text: "to test without naming the value, write `_`"}}
 		}
@@ -1019,6 +1142,9 @@ func (c *checker) ifPresent(node int32) {
 		o := Object{Kind: ObjVar, Name: "err", Func: c.fn, state: resolved, Used: true}
 		if x.mode != modeInvalid {
 			o.Type = T.Err(x.typ)
+		}
+		if amp && x.mode != modeInvalid {
+			o.Borrow, o.ReadOnly, o.Source, o.From = true, c.locked(x.root), x.root, c.tree.ListAt(decl.B, 0)
 		}
 		obj := c.add(o)
 		c.declare(obj)
@@ -1139,6 +1265,10 @@ func (c *checker) noZero(at int32, t types.Type, what string, label string, help
 		why = "a union holds exactly one of its members, and none of them can be chosen for the program"
 	case k == types.KindInterface:
 		why = "an interface value holds a value of some type that implements it, and none can be chosen for the program"
+	case k == types.KindPointer:
+		why = "an owning pointer always points at a value on the heap, and none can be chosen for the program"
+	case k == types.KindFunc:
+		why = "a function value always refers to a function, and none can be chosen for the program"
 	}
 	d := diag.Diagnostic{
 		Code:    diag.NoZeroValue,
@@ -1278,13 +1408,17 @@ func (c *checker) returnResult(node int32) {
 			x = probe
 		}
 		context := "the result of `" + f.Name + "`"
+		before := x
 		c.assign(&x, whole.typ, context, 0)
 		c.noWindow(x, "returned")
+		c.given(before, &x, "returned")
 	case count == results:
 		for i := 0; i < count; i++ {
 			x := c.expr(c.tree.ListAt(n.A, i))
+			before := x
 			c.assign(&x, c.info.Objects[f.Results[i]].Type, "result "+strconv.Itoa(i+1)+" of `"+f.Name+"`", c.resultNode(c.fn, i))
 			c.noWindow(x, "returned")
+			c.given(before, &x, "returned")
 		}
 	default:
 		// Go returns a value and an error side by side: `return n, nil` for success and

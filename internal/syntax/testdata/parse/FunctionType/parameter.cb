@@ -1,0 +1,4 @@
+package main
+
+func apply(xs inout []int, f func(int) int) {
+}

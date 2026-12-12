@@ -1,0 +1,31 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      TypeSwitch
+        guard: Assign :=
+          left:
+            Ident v
+          right:
+            Unary &
+              TypeAssert
+                operand: Ident shape
+        cases:
+          Case
+            values:
+              Ident Circle
+            body:
+              Assign =
+                left:
+                  Selector
+                    operand: Ident v
+                    name: Ident r
+                right:
+                  Int 2
+      TypeSwitch
+        guard: Unary &
+          TypeAssert
+            operand: Ident shape
+        cases:
+          Case default

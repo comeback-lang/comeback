@@ -1,0 +1,18 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Bad
+
+error[E0101]: a slice expression has two indices, not three
+  at Slice/three_indices_open.cb:4:11
+  |
+4 |     w := s[:3:]
+  |              ^ comeback has no `s[a:b:c]`
+  |
+note: in Go the third index limits the capacity of the result; in comeback `s[a:b]` is a window, which never has spare capacity, so there is nothing to limit
+help: remove the third index
+  |
+4 |     w := s[:3:]
+  |              -

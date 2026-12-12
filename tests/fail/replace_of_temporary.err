@@ -1,0 +1,9 @@
+error[E0803]: `replace` changes a place, and `build()` is a value that no variable holds
+  at fail/replace_of_temporary.cb:8:17
+  |
+8 |     old := replace(&build(), Box{})
+  |                    ^^^^^^^^ there is nothing here to change
+  |
+help: store the value in a variable first
+
+cb: found 1 error; run `cb explain E0803` to read more about it

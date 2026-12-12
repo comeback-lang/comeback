@@ -1,0 +1,12 @@
+package main
+
+func build() []int {
+	return []int{4, 5}
+}
+
+func main() {
+	all := []int{1, 2, 3}
+	w := all[1:]
+	w = build()
+	println(len(w))
+}

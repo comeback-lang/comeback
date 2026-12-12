@@ -1,0 +1,12 @@
+error[E0410]: `u.Score` is assigned, but `u` is a borrow that cannot be written through
+  at fail/range_borrow_of_read_only_written.cb:10:3
+   |
+ 9 |     for _, u := range &users {
+   |            ~ `u` borrows from the parameter `users`, which the caller lent for reading
+10 |         u.Score = 0
+   |         ^^^^^^^ this would change what `u` only reads
+   |
+note: what can be done through a borrow or a window is what can be done to the place it was made from
+help: to change what the caller lent, declare the parameter `users` in the mode `inout`
+
+cb: found 1 error; run `cb explain E0410` to read more about it

@@ -1,0 +1,27 @@
+package main
+
+type Shape interface {
+	Area() int
+}
+
+type Polygon struct{ sides []int }
+
+func (p Polygon) Area() int { return len(p.sides) }
+
+type Square struct{ side int }
+
+func (s Square) Area() int { return s.side * s.side }
+
+func sides(s Shape) int {
+	switch v := s.(type) {
+	case Polygon:
+		return len(v.sides)
+	case Square:
+		return 4
+	}
+	return 0
+}
+
+func main() {
+	println(sides(Polygon{sides: []int{1, 2, 3}}))
+}

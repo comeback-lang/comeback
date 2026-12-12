@@ -1,0 +1,17 @@
+package main
+
+type Bag struct{ items []int }
+
+func (b inout Bag) Push(n int) { b.items = append(b.items, n) }
+
+func each(xs []int, f func(int)) {
+	for _, x := range xs {
+		f(x)
+	}
+}
+
+func main() {
+	b := Bag{items: []int{1, 2, 3}}
+	push := b.Push
+	defer each(b.items, push)
+}

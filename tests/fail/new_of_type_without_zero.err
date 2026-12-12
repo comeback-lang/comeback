@@ -1,0 +1,10 @@
+error[E0511]: the value that `new(*int)` puts on the heap needs a value: `*int` has no zero value
+  at fail/new_of_type_without_zero.cb:10:11
+   |
+10 |     q := new(*int)
+   |              ^^^^ `new` of a type starts from its zero value
+   |
+note: an owning pointer always points at a value on the heap, and none can be chosen for the program
+help: give `new` the value to start from: `new(...)` takes any expression
+
+cb: found 1 error; run `cb explain E0511` to read more about it

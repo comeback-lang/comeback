@@ -114,8 +114,19 @@ func (c *checker) exprNode(node int32) operand {
 	case syntax.NodeUnary:
 		return c.unary(node)
 	case syntax.NodeBinary:
+		if n.Op == syntax.Equal || n.Op == syntax.NotEqual {
+			// `x.(T) == none` asks whether x is a T, and x keeps what it holds.
+			a, b := c.strip(n.A), c.strip(n.B)
+			if c.tree.Node(a).Kind == syntax.NodeTypeAssert && c.namesNone(b) {
+				c.askedOf = a
+			}
+			if c.tree.Node(b).Kind == syntax.NodeTypeAssert && c.namesNone(a) {
+				c.askedOf = b
+			}
+		}
 		x := c.expr(n.A)
 		y := c.expr(n.B)
+		c.askedOf = 0
 		if (n.Op == syntax.Equal || n.Op == syntax.NotEqual) && (x.mode == modeNone || y.mode == modeNone) {
 			return c.compareNone(node, x, y)
 		}
@@ -141,7 +152,9 @@ func (c *checker) exprNode(node int32) operand {
 			return invalid()
 		}
 		return operand{mode: modeType, typ: t}
-	case syntax.NodeOptionalType, syntax.NodeInterfaceType:
+	case syntax.NodeFuncLit:
+		return c.funcLit(node)
+	case syntax.NodeOptionalType, syntax.NodeInterfaceType, syntax.NodePointerType, syntax.NodeFuncType:
 		t := c.typ(node)
 		if t == types.Invalid {
 			return invalid()
@@ -203,12 +216,32 @@ func (c *checker) ident(node int32) operand {
 		} else if node != c.skipUse || o.Window {
 			c.info.Objects[obj].Used = true
 		}
+		if obj == c.copyRecv && node != c.skipUse {
+			c.receiverRead(node)
+		}
 		if o.Type == types.Invalid {
 			return invalid()
 		}
-		x := operand{mode: modeVar, typ: o.Type, root: obj, window: o.Window}
-		if c.readOnly(obj) && c.info.Types.Under(o.Type) == types.KindSlice {
-			x.window, x.lent = true, obj
+		x := operand{mode: modeVar, typ: o.Type, root: obj, window: o.Window, ro: o.Window && o.ReadOnly, reach: reachWhole}
+		if o.Borrow {
+			x.reach = reachInside
+		}
+		if o.Lit != 0 {
+			// A local that holds a function literal: the literal borrows what it
+			// captured for as long as the local is only called, or lent to a call.
+			if use := c.usedAs(node); use != useCalled && use != useLent {
+				c.escape(o.Lit-1, node)
+			}
+		}
+		if o.Bound != 0 {
+			if use := c.usedAs(node); use != useCalled && use != useLent {
+				c.unbind(obj)
+			}
+		}
+		if o.Param && o.Mode != types.ModeSink && c.info.Types.Under(o.Type) == types.KindSlice {
+			// A slice the caller lent is a window: one to read through in the default
+			// mode, and one to write through for `inout`.
+			x.window, x.lent, x.ro = true, obj, o.Mode == types.ModeDefault
 		}
 		return x
 	case ObjType:
@@ -339,12 +372,8 @@ func (c *checker) single(x *operand) {
 			Notes:   []string{"a builtin function is not a value: it cannot be stored or passed"},
 		})
 	case modeFunc:
-		c.report(diag.Diagnostic{
-			Code:    diag.NotImplemented,
-			Message: "functions used as values are not supported yet",
-			Primary: diag.Label{Span: c.span(x.node), Text: "`" + c.text(x.node) + "` is a function, and it is not called here"},
-			Notes:   []string{"this is part of the comeback language, but this version of cb does not compile it yet"},
-		})
+		c.funcValue(x)
+		return
 	case modeMethod:
 		c.report(diag.Diagnostic{
 			Code:    diag.NotImplemented,
@@ -357,27 +386,11 @@ func (c *checker) single(x *operand) {
 	case modeMapEntry:
 		// Reading `m[k]` yields an optional, because the key may be missing.
 		if T.IsCopy(x.typ) {
-			t := c.optional(x.typ, x.node)
-			for node := x.node; ; node = c.tree.Node(node).A {
-				c.info.TypeOf[node] = t
-				if c.tree.Node(node).Kind != syntax.NodeParen {
-					break
-				}
-			}
-			*x = operand{mode: modeValue, typ: t, node: x.node}
+			c.entryOptional(x)
+			*x = operand{mode: modeValue, typ: x.typ, node: x.node}
 			return
 		}
-		entry := c.strip(x.node)
-		c.report(diag.Diagnostic{
-			Code:    diag.NotImplemented,
-			Message: "reading a map entry whose type is a move type is not supported yet",
-			Primary: diag.Label{Span: c.span(x.node), Text: "this would copy " + c.a(x.typ) + " out of the map"},
-			Notes: []string{
-				c.moves(x.typ) + " is a move type: each value has one owner, and reading the entry would make a second one",
-				"borrowing the entry in place, written `&" + c.text(entry) + "`, arrives with a later version of cb",
-			},
-			Help: []string{"to take the entry out of the map, write `delete(" + c.text(c.tree.Node(entry).A) + ", " + c.text(c.tree.Node(entry).B) + ")`, which yields it as an optional"},
-		})
+		c.entryMoved(*x, false)
 	}
 	x.mode = modeInvalid
 	c.info.TypeOf[x.node] = types.Invalid
@@ -725,13 +738,30 @@ func (c *checker) unary(node int32) operand {
 	T := &c.info.Types
 	switch n.Op {
 	case syntax.And:
-		c.expr(n.A)
-		c.notYet(n.Span, "borrows written with `&`", []string{"`&` marks an argument of an `inout` parameter, and parameter modes arrive with a later version of cb"})
+		x := c.expr(n.A)
+		if x.mode == modeInvalid {
+			return invalid()
+		}
+		at := c.ampSpan(n.A)
+		d := diag.Diagnostic{
+			Code:    diag.BorrowMisplaced,
+			Message: "`&` cannot be used here",
+			Primary: diag.Label{Span: source.Span{Start: n.Span.Start, End: n.Span.Start + 1}, Text: "a borrow is not a value that can be stored, returned or computed with"},
+			Notes: []string{
+				"`&` lends a place for a call or to a local variable: it is written on an argument for an `inout` parameter, on the value of a local variable (`v := &x`), after `range`, before what `if v := ...`, `or` and a type assertion unwrap, and on the arguments of `swap`, `replace` and `take`",
+				"comeback has no pointers to variables; a value that lives on the heap is made with `new` and has the type `*T`",
+			},
+			Fixes: []diag.Fix{{Span: at, Replacement: "", Text: "remove the `&`"}},
+		}
+		if inner := c.strip(n.A); c.tree.Node(inner).Kind == syntax.NodeCompositeLit {
+			d.Message = "`&` before a literal does not exist in comeback"
+			d.Primary.Text = "this would be Go's pointer to a new value"
+			d.Fixes = []diag.Fix{{Span: n.Span, Replacement: "new(" + c.tree.Text(n.A) + ")", Text: "to put the value on the heap, write `new`"}}
+		}
+		c.report(d)
 		return invalid()
 	case syntax.Mul:
-		c.expr(n.A)
-		c.notYet(n.Span, "pointers", []string{})
-		return invalid()
+		return c.deref(node)
 	case syntax.Arrow:
 		c.expr(n.A)
 		c.notYet(n.Span, "channels", []string{})
@@ -967,6 +997,14 @@ func (c *checker) noEquality(typ types.Type) ([]string, []string) {
 	case T.IsUnion(typ):
 		return []string{"a union can be compared when every member can, and slices and maps have no `==`"},
 			[]string{"switch on the type it holds, and compare the members"}
+	case T.Under(typ) == types.KindFunc:
+		return []string{"function values are never compared: two of them are the same function only if they are one value, and a value has one owner"}, []string{}
+	case T.Under(typ) == types.KindPointer:
+		help := []string{}
+		if T.Comparable(T.Elem(typ)) {
+			help = []string{"to compare what they point at, write `*` before each side, as in `*p == *q`"}
+		}
+		return []string{"an owning pointer is the only pointer to its value, so two of them are never the same"}, help
 	}
 	return []string{"slices and maps have no `==`, and neither has a struct or an array that holds one"},
 		[]string{"compare the lengths and then the elements, one by one"}
@@ -1371,6 +1409,15 @@ func (c *checker) conversion(node int32, target types.Type) operand {
 		w := c.way(x, target)
 		switch {
 		case w.state == wayFound:
+			if len(w.steps) != 0 && x.mode != modeNone {
+				// The conversion makes a value of its own, which holds what it is
+				// given: a value of a move type moves into it.
+				before := x
+				before.node = arg
+				if !c.consume(&before, "converted to `"+c.typeName(target)+"`") {
+					return invalid()
+				}
+			}
 			c.follow(&x, w, target)
 			if x.mode == modeInvalid {
 				return invalid()
@@ -1448,11 +1495,19 @@ func (c *checker) conversion(node int32, target types.Type) operand {
 	if !T.ConvertibleTo(x.typ, target) {
 		return impossible()
 	}
+	y := operand{mode: modeValue, typ: target}
 	if T.Under(x.typ) == types.KindSlice && T.Under(target) == types.KindSlice {
 		// The same slice under another type: still a window if it was one.
-		return operand{mode: modeValue, typ: target, window: x.window, lent: x.lent}
+		y.window, y.lent, y.ro = x.window, x.lent, x.ro
+		if x.window {
+			y.root = x.root
+		}
 	}
-	return operand{mode: modeValue, typ: target}
+	if (x.mode == modeVar || x.place) && !T.IsCopy(target) {
+		// The same value under another type: it still lives in its place.
+		y.place, y.root, y.reach = true, x.root, x.reach
+	}
+	return y
 }
 
 // given counts arguments in words: "2 were given".

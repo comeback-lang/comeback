@@ -1,0 +1,23 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      ExprStmt
+        Call
+          function: Ident each
+          arguments:
+            Ident xs
+            FuncLit
+              signature: Signature
+                parameters:
+                  Param
+                    names:
+                      Ident x
+                    type: Ident int
+              body: Block
+                Assign +=
+                  left:
+                    Ident total
+                  right:
+                    Ident x

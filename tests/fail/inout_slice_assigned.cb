@@ -1,0 +1,11 @@
+package main
+
+func reset(xs inout []int) {
+	xs = []int{}
+}
+
+func main() {
+	xs := []int{1, 2, 3}
+	reset(&xs)
+	println(len(xs))
+}

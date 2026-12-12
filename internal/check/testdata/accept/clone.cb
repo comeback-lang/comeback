@@ -1,0 +1,20 @@
+// `clone` copies a value that owns everything it holds. The checker accepts every form
+// here; the passes after it do not compile them yet.
+package main
+
+type Node struct {
+	value int
+	next  *Node?
+}
+
+type Box struct{ items []int }
+
+func main() {
+	list := new(Node{value: 1, next: new(Node{value: 2, next: none})})
+	copyOf := clone(list)
+	println(copyOf.value)
+	b := Box{items: []int{1, 2}}
+	c := clone(b)
+	d := clone(b.items)
+	println(len(c.items), len(d), len(b.items))
+}

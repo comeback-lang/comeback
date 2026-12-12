@@ -1,0 +1,12 @@
+package main
+
+type Token struct {
+	id int
+	_  nocopy
+}
+
+func main() {
+	t := Token{id: 1}
+	u := clone(t)
+	println(u.id)
+}

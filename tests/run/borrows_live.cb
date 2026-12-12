@@ -1,0 +1,130 @@
+// What the rules on borrows allow. A borrow ends where it is last used, two fields of
+// one struct are two places, a borrow that is made from another leaves the rest of the
+// first one free, and a way through the function that does not use a borrow is not
+// held by it.
+package main
+
+type point struct {
+	name string
+	tags []string
+	hits []int
+}
+
+type node struct {
+	value int
+	next  *node?
+}
+
+func bump(n inout int) {
+	n++
+}
+
+func fill(xs inout []int, v int) {
+	for i := range xs {
+		xs[i] = v
+	}
+}
+
+func sum(xs []int) int {
+	t := 0
+	for _, x := range xs {
+		t += x
+	}
+	return t
+}
+
+// sumOf walks a list with a borrow that is given the next node on every turn.
+func sumOf(head *node?) int {
+	n := 0
+	cur := &head
+	for {
+		nd := &cur or { break }
+		n += nd.value
+		cur = &nd.next
+	}
+	return n
+}
+
+// push walks to the end of a list with a borrow that is written through there.
+func push(head inout *node?, v int) {
+	cur := &head
+	for {
+		nd := &cur or { break }
+		cur = &nd.next
+	}
+	cur = new(node{value: v})
+}
+
+func main() {
+	// A borrow ends where it is last used: the slice is free again afterwards.
+	nums := []int{1, 2, 3}
+	first := &nums[0]
+	println(first)
+	nums = append(nums, 4)
+	w := nums[1:3]
+	total := sum(w)
+	nums[0] = total
+	println(nums[0], len(nums))
+
+	// Two fields of one struct are two places.
+	p := point{name: "p", tags: []string{"a"}, hits: []int{1, 2}}
+	tags := &p.tags
+	hits := &p.hits
+	tags[0] = "b"
+	hits[1] = 20
+	p.name = "q"
+	fill(&hits, 7)
+	println(p.name, tags[0])
+	println(p.hits[0], p.hits[1])
+
+	// A borrow made from a borrow holds its part, and the first one has the rest.
+	u := &p
+	h := &u.hits
+	u.name = "r"
+	h[0] = 5
+	u.hits = append(u.hits, 9)
+	println(u.name)
+	println(len(p.hits), p.hits[0])
+
+	// A way that does not use a borrow is not held by it.
+	var view []int
+	if len(nums) > 3 {
+		view = nums[0:2]
+		println(sum(view))
+	} else {
+		nums = append(nums, 0)
+	}
+	nums = append(nums, 5)
+	println(len(nums))
+
+	// Elements are assigned and lent for writing inside a loop over their slice.
+	for i, v := range nums {
+		nums[i] = v * 2
+		bump(&nums[i])
+		fill(&nums[i:i], 0)
+	}
+	println(nums[0], nums[4])
+
+	// The builtins that are written for places that overlap.
+	swap(&nums[0], &nums[4])
+	swap(&nums[1], &nums[1])
+	copy(nums, nums[3:])
+	nums = append(nums, nums[0:2]...)
+	println(nums[0], nums[1], nums[4], len(nums))
+
+	// A list is walked with one borrow, for reading and for writing.
+	var head *node? = none
+	push(&head, 1)
+	push(&head, 2)
+	push(&head, 3)
+	println(sumOf(head))
+
+	// A borrow is given another place while a window made from it is still used.
+	a, b := []int{1}, []int{2}
+	x := &a
+	y := x[0:1]
+	x = &b
+	x[0] = 20
+	println(y[0])
+	println(a[0], b[0])
+}

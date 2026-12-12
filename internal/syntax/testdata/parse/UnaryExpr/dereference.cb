@@ -1,0 +1,10 @@
+package main
+
+func main() {
+	*p = 5
+	*p++
+	n := *p + 1
+	(*p).x = 1
+	**pp = 2
+	m := a * *p
+}

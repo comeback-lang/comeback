@@ -1,0 +1,14 @@
+package main
+
+type Shape struct {
+	sides int
+}
+
+type Circle struct {
+	*Shape
+	r int
+}
+
+func main() {
+	println(1)
+}

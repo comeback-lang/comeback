@@ -1,0 +1,13 @@
+error[E0701]: `r.lines` cannot be handled by `or return`, which passes its error on: that would move it out of the parameter `r`, which the caller lent
+  at fail/unwrap_moves_error.cb:6:12
+  |
+5 | func first(r Reply) string ! error {
+  |            ~ `r` is declared in the default mode, which borrows it from the caller
+6 |     lines := &r.lines or return
+  |               ^^^^^^^ a `[]string ! error` is moved, not copied
+  |
+note: a `[]string ! error` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to take the caller's value over, declare the parameter `sink`
+help: to handle the error where it is, give the `or` a block: inside it, `err` borrows the error
+
+cb: found 1 error; run `cb explain E0701` to read more about it

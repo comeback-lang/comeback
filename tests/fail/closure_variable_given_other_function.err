@@ -1,0 +1,13 @@
+error[E0807]: a function literal that escapes cannot capture `w`, which is a window
+  at fail/closure_variable_given_other_function.cb:6:34
+  |
+6 |     size := func() int { return len(w) }
+  |                                     ^ `w` refers to a value that something else owns
+7 |     println(size())
+8 |     size = func() int { return 0 }
+  |     ~~~~ `size` is given another function here, so it owns its function value, and the literal it was declared from owns what it captures
+  |
+note: a function value that is stored, returned or given away may be called after the function that made it has returned, so it owns everything it captured; a borrow or a window would then outlive what it refers to
+help: make a value of its own before the literal, and capture that: `mine := clone(w)`
+
+cb: found 1 error; run `cb explain E0807` to read more about it

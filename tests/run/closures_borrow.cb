@@ -1,0 +1,27 @@
+package main
+
+func apply(f func(int) int, n int) int {
+	twice := func() int { return f(f(n)) }
+	return twice()
+}
+
+func each(xs []int, visit func(int)) {
+	for _, x := range xs {
+		visit(x)
+	}
+}
+
+func main() {
+	total := 0
+	add := func(n int) { total += n }
+	both := func(a int, b int) {
+		add(a)
+		add(b)
+	}
+	both(1, 2)
+	println(apply(func(n int) int { return n * 3 }, 2))
+	xs := []int{1, 2, 3}
+	each(xs, add)
+	each(xs, func(x int) { add(x * 10) })
+	println(total)
+}

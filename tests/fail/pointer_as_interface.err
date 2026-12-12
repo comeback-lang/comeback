@@ -1,0 +1,16 @@
+error[E0606]: `*Square` does not implement `Shape`: it has no method `Area`
+  at fail/pointer_as_interface.cb:15:15
+   |
+ 4 |     Area() int
+   |     ~~~~~~~~~~ the interface asks for `Area() int`
+  ...
+11 | func area(s Shape) int { return s.Area() }
+   |           ~ parameter `s` of `area` is declared here
+  ...
+15 |     println(area(p))
+   |                  ^ this is of type `*Square`, and parameter `s` of `area` is a `Shape`
+   |
+note: a pointer has no methods of its own: the methods of `Square` are called through it, and it is what the pointer owns that implements an interface
+help: pass what the pointer owns: write `*` before the value
+
+cb: found 1 error; run `cb explain E0606` to read more about it

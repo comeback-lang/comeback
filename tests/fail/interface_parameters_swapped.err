@@ -1,0 +1,23 @@
+error[E0806]: `s` lends the caller's value, not the caller's variable, and cannot be changed as a whole by `swap`
+  at fail/interface_parameters_swapped.cb:24:8
+   |
+23 | func swapIn(s inout Stepper, t inout Stepper) {
+   |             ~ `s` is an `inout` parameter of an interface type
+24 |     swap(&s, &t)
+   |           ^ the caller's variable may be of a type that another `Stepper` does not fit in
+   |
+note: an `inout` parameter of an interface type borrows the caller's value under the interface: the caller may have lent a variable of any type that implements `Stepper`, so the methods of the value can be called and it can be passed on, and it cannot be replaced by a value of another type
+help: to give the caller another value, return it, and let the caller assign it: `x = f(...)`
+
+error[E0806]: `t` lends the caller's value, not the caller's variable, and cannot be changed as a whole by `swap`
+  at fail/interface_parameters_swapped.cb:24:12
+   |
+23 | func swapIn(s inout Stepper, t inout Stepper) {
+   |                              ~ `t` is an `inout` parameter of an interface type
+24 |     swap(&s, &t)
+   |               ^ the caller's variable may be of a type that another `Stepper` does not fit in
+   |
+note: an `inout` parameter of an interface type borrows the caller's value under the interface: the caller may have lent a variable of any type that implements `Stepper`, so the methods of the value can be called and it can be passed on, and it cannot be replaced by a value of another type
+help: to give the caller another value, return it, and let the caller assign it: `x = f(...)`
+
+cb: found 2 errors; run `cb explain E0806` to read more about the first

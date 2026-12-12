@@ -1,0 +1,86 @@
+package main
+
+type File struct {
+	name string
+	log  []string
+}
+
+func (f inout File) Note(s string) { f.log = append(f.log, s) }
+func (f File) Show()               { println(f.name, len(f.log)) }
+
+type Closer interface {
+	Close()
+}
+
+type Res struct{ id int }
+
+func (r Res) Close() { println("close", r.id) }
+
+type Bad struct{ why string }
+
+func (b Bad) Error() string { return b.why }
+
+func work(n int) (out int) ! error {
+	defer func() {
+		out += 100
+		println("work leaves", out)
+	}()
+	if n < 0 {
+		return Bad{"negative"}
+	}
+	out = n
+	return out * 2
+}
+
+func parse(n int) int ! error {
+	defer println("parsed", n)
+	if n == 0 {
+		return Bad{"zero"}
+	}
+	return n + 1
+}
+
+func chain(n int) (v int) ! error {
+	defer func() { v++ }()
+	v = parse(n) or return
+	return v
+}
+
+func whole(n int) (v int) ! error {
+	defer func() { v += 1000 }()
+	return parse(n)
+}
+
+func main() {
+	f := File{name: "a"}
+	defer func() { f.Show() }()
+	defer f.Note("late")
+	f.Note("early")
+	var c Closer = Res{id: 7}
+	defer c.Close()
+	r := Res{id: 8}
+	defer r.Close()
+	say := func(s string) { println("say", s) }
+	defer say("bye")
+	for i := 0; i < 3; i++ {
+		defer println("turn", i)
+	}
+	a := work(5) or {
+		println("failed")
+		return
+	}
+	println(a)
+	b := work(-1) or {
+		println(err.Error())
+		0
+	}
+	println(b)
+	v := chain(4) or { -1 }
+	println(v)
+	w := chain(0) or { -1 }
+	println(w)
+	x := whole(4) or { -1 }
+	println(x)
+	y := whole(0) or { -1 }
+	println(y)
+}

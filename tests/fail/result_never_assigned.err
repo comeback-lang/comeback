@@ -1,0 +1,13 @@
+error[E0704]: the result `head` has no value where the function returns
+  at fail/result_never_assigned.cb:9:2
+  |
+7 | func build(n int) (head *Node) {
+  |                    ~~~~ `head` is declared here without a value
+8 |     println(n)
+9 |     return
+  |     ^^^^^^ the function returns here, and `head` was never assigned
+  |
+note: `*Node` has no zero value, so `head` holds nothing until it is assigned
+help: assign `head` on every way to a `return`, or name the value there: `return ...`
+
+cb: found 1 error; run `cb explain E0704` to read more about it

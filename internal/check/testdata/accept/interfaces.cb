@@ -76,7 +76,7 @@ func widen(s string) int ! error {
 }
 
 func describe(a any) string {
-	switch v := a.(type) {
+	switch v := &a.(type) {
 	case int:
 		return "int"
 	case string:
@@ -101,11 +101,11 @@ func main() ! error {
 	println(total(shapes))
 	var s Shape = Square{3}
 	println(name(s))
-	var a any = s
+	var a any = Square{3}
 	if c := a.(Circle) {
 		println(c.r)
 	}
-	n := a.(Named) or { Circle{0} }
+	n := &a.(Named) or { return }
 	println(n.Name())
 	println(describe(1), describe("x"), describe(s))
 	v := widen("abc") or return

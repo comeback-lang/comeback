@@ -1,0 +1,14 @@
+package main
+
+func copyInto(dst inout []int, src []int) {
+	for i, v := range src {
+		dst[i] = v
+	}
+}
+
+func main() {
+	nums := []int{1, 2, 3, 4}
+	w := nums[2:4]
+	copyInto(&nums, w)
+	println(nums[0])
+}

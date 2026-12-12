@@ -5,7 +5,6 @@ func main.name(_0 n int) (_1 string) {
     _5 bool
     _6 bool
 b0:
-    _1 = zero string
     _2 = _0
     _3 = _2 == 0
     branch _3, b1, b6
@@ -49,5 +48,7 @@ b0:
     _0 = call main.name(2) -> b1
 b1:
     println(_0)
+    drop _0
+    end _0
     return
 }

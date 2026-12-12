@@ -1,0 +1,14 @@
+error[E0810]: `ls` is lent for writing while `l` borrows from it
+  at fail/interface_lent_beside_loop_borrow.cb:21:17
+   |
+20 |     for _, l := range &ls {
+   |                       ~~~ `l` borrows `ls` here
+21 |         println(drive(&ls[0]), len(l.lines))
+   |                       ^^^^^^ `ls` is lent for writing here: the call may change it
+   |                                    ~~~~~~~ `l` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `l` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+cb: found 1 error; run `cb explain E0810` to read more about it

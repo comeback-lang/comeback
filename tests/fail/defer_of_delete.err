@@ -1,0 +1,11 @@
+error[E0199]: deferred calls of the builtin `delete` are not supported yet
+  at fail/defer_of_delete.cb:5:8
+  |
+5 |     defer delete(m, "a")
+  |           ^^^^^^^^^^^^^^ not supported by this version of cb
+  |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: defer a function literal that makes the call: `defer func() { delete(m, "a") }()`
+help: the literal reads the arguments when it runs, at the end of the function, not at the `defer` statement
+
+cb: found 1 error; run `cb explain E0199` to read more about it

@@ -44,7 +44,7 @@ var rules = []rule{
 	{
 		section: absence, rule: "`T?`: a T or nothing; must be unwrapped before use",
 		runs:  []use{{"optional_basics", "int?"}, {"inventory", "price int?"}, {"optional_named_methods", "type MaybeInt int?"}},
-		fails: []string{"optional_in_arithmetic", "optional_field_read", "optional_as_argument", "optional_as_condition", "optional_as_index", "optional_in_range", "optional_changed_in_place", "interface_optional_into", "prefix_operator_before_or"},
+		fails: []string{"optional_in_arithmetic", "optional_field_read", "optional_as_argument", "optional_as_condition", "optional_as_index", "optional_in_range", "optional_changed_in_place", "interface_optional_into", "prefix_operator_before_or", "deref_of_optional_pointer", "field_of_optional_pointer", "optional_function_called"},
 	},
 	{
 		section: absence, rule: "`T ! E`: a T or an error of type E; errors are ordinary values",
@@ -180,7 +180,7 @@ var rules = []rule{
 	{
 		section: absence, rule: "Ignoring a `T ! E` or `! E` result is a compile error; the discard is written `_ = f()`",
 		runs:  []use{{"result_basics", "_ = check(-5)"}},
-		fails: []string{"ignored_error", "ignored_error_in_failing_function", "ignored_error_among_values", "ignored_error_in_optional", "ignored_error_after_or"},
+		fails: []string{"ignored_error", "ignored_error_in_failing_function", "ignored_error_among_values", "ignored_error_in_optional", "ignored_error_after_or", "defer_ignores_error", "defer_ignores_error_among_values", "defer_ignores_error_of_cleaned_value", "defer_ignores_error_of_sink_method"},
 	},
 	{
 		section: absence, rule: "A function cannot return a value and an error together",
@@ -231,7 +231,7 @@ var rules = []rule{
 	},
 	{
 		section: sums, rule: "`x.(T)` yields `T?` for a concrete T and for an interface T alike",
-		runs:  []use{{"interface_assertions", ".("}, {"shapes_iface", "scaler := s.(Scaler) or return"}, {"shapes_iface", "first := shapes[0].(Square) or { Square{0} }"}},
+		runs:  []use{{"interface_assertions", ".("}, {"shapes_iface", "scaler := &s.(Scaler) or return"}, {"shapes_iface", "first := shapes[0].(Square) or { Square{0} }"}},
 		fails: []string{"type_assertion_on_plain_value", "type_assertion_never_holds", "type_assertion_interfaces_disagree", "type_switch_on_plain_value", "type_switch_case_never_holds", "type_guard_outside_switch", "conversion_from_interface"},
 	},
 	{
@@ -242,9 +242,14 @@ var rules = []rule{
 
 	// ---- Interfaces, which arrive with this milestone.
 	{
-		section: interfaces, rule: "A type implements an interface by having its methods, promoted ones included; only methods with a default receiver count",
+		section: interfaces, rule: "A type implements an interface by having its methods, promoted ones included",
 		runs:  []use{{"interface_values", "interface {"}, {"interface_embedding", "interface {"}, {"shapes_iface", "func (t Tagged) Name() string"}, {"interface_methods", "interface {"}},
-		fails: []string{"interface_method_missing", "interface_method_signature", "interface_method_is_field", "interface_method_not_declared", "interface_asks_for_less", "interface_constant_does_not_implement", "interface_result_does_not_implement", "interface_method_inout_receiver", "interface_unknown_method", "interface_any_method", "interface_method_through_two_paths"},
+		fails: []string{"pointer_as_interface", "interface_method_missing", "interface_method_signature", "interface_method_is_field", "interface_method_not_declared", "interface_asks_for_less", "interface_constant_does_not_implement", "interface_result_does_not_implement", "interface_unknown_method", "interface_any_method", "interface_method_through_two_paths"},
+	},
+	{
+		section: interfaces, rule: "An interface grants each method what it may do to the value: a receiver implements a method when it asks for no more than the interface lists",
+		runs:  []use{{"interface_inout_methods", "inout Step() int"}, {"union_inout_methods", "inout Step() int"}, {"interface_lent_narrowed", "inout Step() int"}},
+		fails: []string{"interface_method_inout_receiver", "interface_asks_for_less_than_inout", "interface_inout_method_missing", "union_member_inout_receiver_into_interface"},
 	},
 	{
 		section: interfaces, rule: "An interface lists each method once, may embed other interfaces, and has no methods of its own declared on it",
@@ -270,9 +275,11 @@ var rules = []rule{
 
 	// ---- What waits for ownership, each with a message that says so.
 	{
-		section: limits, rule: "A variable, a field, an element or a named result of a type with no zero value is given a value where it is declared",
-		runs:  []use{{"interface_values", "var "}, {"union_basics", "var "}},
-		fails: []string{"variable_without_zero_value", "interface_variable_without_value", "package_variable_without_zero_value", "named_result_without_zero_value", "struct_without_zero_value", "struct_literal_without_union_field", "array_literal_without_all_elements", "make_without_zero_value", "clear_without_zero_value"},
+		// Since milestone 5 a local variable and a named result are followed to their
+		// first assignment; what cannot be followed still takes its value at once.
+		section: limits, rule: "A package variable, a field or an element of a type with no zero value is given a value where it is declared, and a local variable or a named result before it is used",
+		runs:  []use{{"interface_values", "var "}, {"union_basics", "var "}, {"moves_followed", "var s Shape"}},
+		fails: []string{"variable_used_before_value", "variable_without_value_on_one_path", "interface_variable_without_value", "package_variable_without_zero_value", "result_never_assigned", "result_without_value", "field_assigned_before_value", "struct_without_zero_value", "struct_literal_without_union_field", "array_literal_without_all_elements", "make_without_zero_value", "clear_without_zero_value", "pointer_without_value", "new_of_type_without_zero", "function_type_without_zero"},
 	},
 	{
 		section: limits, rule: "Interface values are move types: no copy by a loop, and `m[k]` reads copy types only",
@@ -292,55 +299,7 @@ var rules = []rule{
 // each run case still holds the form it is named for, and, the other way round, that
 // every must-fail case of the two new families of codes belongs to a rule.
 func TestEveryRuleOfMilestone4HasItsCases(t *testing.T) {
-	named := map[string]bool{}
-	sources := map[string]string{}
-	read := func(path string) (string, bool) {
-		if text, ok := sources[path]; ok {
-			return text, true
-		}
-		data, err := os.ReadFile(path)
-		if err != nil {
-			return "", false
-		}
-		sources[path] = string(data)
-		return string(data), true
-	}
-	counts := map[string]int{}
-	for _, r := range rules {
-		counts[r.section]++
-		switch {
-		case len(r.runs) == 0 && r.onlyFails == "":
-			t.Errorf("%s: %s: no run case, and no reason why none is possible", r.section, r.rule)
-		case len(r.fails) == 0 && r.onlyRuns == "":
-			t.Errorf("%s: %s: no must-fail case, and no reason why none is possible", r.section, r.rule)
-		case len(r.runs) != 0 && r.onlyFails != "", len(r.fails) != 0 && r.onlyRuns != "":
-			t.Errorf("%s: %s: a reason for a missing case beside the case", r.section, r.rule)
-		}
-		for _, u := range r.runs {
-			text, ok := read(filepath.Join("run", u.file+".cb"))
-			if !ok {
-				t.Errorf("%s: %s: no run case %s", r.section, r.rule, u.file)
-				continue
-			}
-			if _, ok := read(filepath.Join("run", u.file+".out")); !ok {
-				t.Errorf("%s: %s: the run case %s has no expected output", r.section, r.rule, u.file)
-			}
-			if !strings.Contains(text, u.text) {
-				t.Errorf("%s: %s: the run case %s no longer holds %q", r.section, r.rule, u.file, u.text)
-			}
-		}
-		for _, name := range r.fails {
-			named[name] = true
-			if _, ok := read(filepath.Join("fail", name+".cb")); !ok {
-				t.Errorf("%s: %s: no must-fail case %s", r.section, r.rule, name)
-				continue
-			}
-			expected, ok := read(filepath.Join("fail", name+".err"))
-			if !ok || !errorHeader.MatchString(expected) {
-				t.Errorf("%s: %s: the must-fail case %s has no expected diagnostic", r.section, r.rule, name)
-			}
-		}
-	}
+	named, counts := checkRules(t, rules)
 	// The two sections of the exit test, by the count of their rows and rules in the
 	// specification: 8 forms, 10 paragraphs, 5 rows for `or return`, 6 other rules
 	// (the one on Go's Read is about a library that does not exist yet, and the rule
@@ -359,7 +318,7 @@ func TestEveryRuleOfMilestone4HasItsCases(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, path := range paths {
-		expected, _ := read(path)
+		expected, _ := readCase(path)
 		m := errorHeader.FindStringSubmatch(expected)
 		if m == nil || m[1] < "E0500" || m[1] >= "E0700" {
 			continue
@@ -369,4 +328,64 @@ func TestEveryRuleOfMilestone4HasItsCases(t *testing.T) {
 			t.Errorf("the must-fail case %s (%s) belongs to no rule of the coverage table", name, m[1])
 		}
 	}
+}
+
+// sources keeps what the coverage tests have read.
+var sources = map[string]string{}
+
+func readCase(path string) (string, bool) {
+	if text, ok := sources[path]; ok {
+		return text, true
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return "", false
+	}
+	sources[path] = string(data)
+	return string(data), true
+}
+
+// checkRules checks a table of rules: each has its cases or says why not, each case
+// exists, each run case still holds the form it is named for, and each must-fail case
+// has an expected diagnostic. It returns the must-fail cases the table names and the
+// number of rules of each section.
+func checkRules(t *testing.T, table []rule) (map[string]bool, map[string]int) {
+	named := map[string]bool{}
+	counts := map[string]int{}
+	for _, r := range table {
+		counts[r.section]++
+		switch {
+		case len(r.runs) == 0 && r.onlyFails == "":
+			t.Errorf("%s: %s: no run case, and no reason why none is possible", r.section, r.rule)
+		case len(r.fails) == 0 && r.onlyRuns == "":
+			t.Errorf("%s: %s: no must-fail case, and no reason why none is possible", r.section, r.rule)
+		case len(r.runs) != 0 && r.onlyFails != "", len(r.fails) != 0 && r.onlyRuns != "":
+			t.Errorf("%s: %s: a reason for a missing case beside the case", r.section, r.rule)
+		}
+		for _, u := range r.runs {
+			text, ok := readCase(filepath.Join("run", u.file+".cb"))
+			if !ok {
+				t.Errorf("%s: %s: no run case %s", r.section, r.rule, u.file)
+				continue
+			}
+			if _, ok := readCase(filepath.Join("run", u.file+".out")); !ok {
+				t.Errorf("%s: %s: the run case %s has no expected output", r.section, r.rule, u.file)
+			}
+			if !strings.Contains(text, u.text) {
+				t.Errorf("%s: %s: the run case %s no longer holds %q", r.section, r.rule, u.file, u.text)
+			}
+		}
+		for _, name := range r.fails {
+			named[name] = true
+			if _, ok := readCase(filepath.Join("fail", name+".cb")); !ok {
+				t.Errorf("%s: %s: no must-fail case %s", r.section, r.rule, name)
+				continue
+			}
+			expected, ok := readCase(filepath.Join("fail", name+".err"))
+			if !ok || !errorHeader.MatchString(expected) {
+				t.Errorf("%s: %s: the must-fail case %s has no expected diagnostic", r.section, r.rule, name)
+			}
+		}
+	}
+	return named, counts
 }

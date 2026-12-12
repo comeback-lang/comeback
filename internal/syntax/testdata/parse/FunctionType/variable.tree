@@ -1,0 +1,13 @@
+File package=main
+  VarDecl
+    VarSpec
+      names:
+        Ident f
+      type: FuncType
+        signature: Signature
+          parameters:
+            Param
+              type: Ident int
+          results:
+            Param
+              type: Ident int

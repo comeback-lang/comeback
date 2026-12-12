@@ -1,0 +1,9 @@
+error[E0702]: `clone` cannot copy a `Token`
+  at fail/clone_of_nocopy.cb:10:13
+   |
+10 |     u := clone(t)
+   |                ^ this cannot be copied
+   |
+note: a `nocopy` field marks a value that must not be copied
+
+cb: found 1 error; run `cb explain E0702` to read more about it

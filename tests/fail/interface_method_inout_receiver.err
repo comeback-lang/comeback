@@ -1,4 +1,4 @@
-error[E0199]: storing a `Counter` in a `Stepper` is not supported yet: its method `Step` has an `inout` receiver
+error[E0606]: `Counter` does not implement `Stepper`: it has the method `Step` with an `inout` receiver, and the interface only lets `Step` read the value
   at fail/interface_method_inout_receiver.cb:15:18
    |
  4 |     Step() int
@@ -11,6 +11,8 @@ error[E0199]: storing a `Counter` in a `Stepper` is not supported yet: its metho
    |           ~~~~~~~ variable `s` is declared here
    |                     ^^^^^^^^^^ this is of type `Counter`, and variable `s` is a `Stepper`
    |
-note: what a call through an interface may do to the value it holds is ruled together with ownership; until then, in this version of cb, only a method with a default receiver counts toward an interface
+note: an interface grants each method what it may do to the value: a method listed as `inout M()` may change it, and one listed without a mode only reads it; a type implements the method when its own receiver asks for no more than the interface grants
+help: to let the method change the value through the interface, list it as `inout Step() int` in `Stepper`
+help: or declare the receiver of `Step` without `inout`, when the method changes nothing
 
-cb: found 1 error; run `cb explain E0199` to read more about it
+cb: found 1 error; run `cb explain E0606` to read more about it

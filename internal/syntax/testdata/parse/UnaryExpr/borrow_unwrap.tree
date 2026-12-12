@@ -1,0 +1,36 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      If
+        condition: Assign :=
+          left:
+            Ident n
+          right:
+            Unary &
+              Selector
+                operand: Ident p
+                name: Ident Next
+        then: Block
+      Assign :=
+        left:
+          Ident v
+        right:
+          Unary &
+            Or
+              operand: Index
+                operand: Ident m
+                index: Ident k
+              handler: Block
+                Return
+      Assign :=
+        left:
+          Ident c
+        right:
+          Unary &
+            Or
+              operand: TypeAssert
+                operand: Ident shape
+                type: Ident Circle
+              handler: Return

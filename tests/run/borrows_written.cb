@@ -1,0 +1,179 @@
+// Borrows that are written through: a local borrow of a place, a borrow that is given
+// another place, windows, and the forms that unwrap with `&`, which change what a
+// value holds where it is.
+package main
+
+type User struct {
+	name string
+	tags []string
+}
+
+type Shape interface {
+	Area() int
+}
+
+type Polygon struct{ sides []int }
+
+func (p Polygon) Area() int { return len(p.sides) }
+
+type Square struct{ side int }
+
+func (s Square) Area() int { return s.side * s.side }
+
+type Missing struct{}
+
+func (m Missing) Error() string { return "missing" }
+
+type Shelf struct {
+	first User?
+	rows  []int ! error
+}
+
+// grow changes the shape where it is: the caller sees it.
+func grow(s inout Shape) {
+	switch v := &s.(type) {
+	case Polygon:
+		v.sides = append(v.sides, 1)
+	case Square:
+		v.side = v.side + 1
+	}
+}
+
+// rename changes the user of a shelf, when it has one.
+func rename(s inout Shelf, name string) bool {
+	u := &s.first or { return false }
+	u.name = name
+	return true
+}
+
+// setRow changes the first row when the shelf has rows, and says why not when it has
+// none.
+func setRow(s inout Shelf, n int) string {
+	if r := &s.rows {
+		r[0] = n
+		return "set"
+	} else {
+		return "no rows: " + err.Error()
+	}
+}
+
+func fill(w inout []int, v int) {
+	for i := 0; i < len(w); i++ {
+		w[i] = v
+	}
+}
+
+func bump(n inout int) {
+	n++
+}
+
+func main() {
+	users := []User{{name: "ada"}, {name: "bob"}}
+
+	// A borrow of an element is written through, field by field and as a whole.
+	u := &users[1]
+	u.name = "eve"
+	u.tags = append(u.tags, "x")
+	println(u.name, len(u.tags))
+	u = User{name: "new"}
+	println(users[1].name, len(users[1].tags))
+
+	// The same variable, given another place.
+	u = &users[0]
+	u.name = "zed"
+	println(u.name)
+
+	// A borrow of a number.
+	count := 0
+	c := &count
+	c++
+	c += 2
+	println(c)
+	c = 7
+	println(c)
+	bump(&c)
+	println(count)
+
+	// A borrow of a field of a borrow.
+	u.tags = []string{"a", "b"}
+	tags := &u.tags
+	tags[0] = "first"
+	println(len(users[0].tags), users[0].tags[0], users[0].tags[1])
+
+	// An entry of a map, changed where it is.
+	byName := map[string]User{"a": {name: "a"}}
+	if v := &byName["a"] {
+		v.name = "b"
+	}
+	if v := &byName["zzz"] {
+		v.name = "never"
+	}
+	if v := &byName["a"] {
+		println(v.name, len(byName))
+	}
+	entry := &byName["a"] or { return }
+	entry.tags = []string{"t", "u"}
+	if v := &byName["a"] {
+		println(v.name, len(v.tags))
+	}
+
+	// An optional and a result, changed where they are.
+	var slot User? = User{name: "s"}
+	if s := &slot {
+		s.name = "t"
+	}
+	if s := &slot {
+		println(s.name)
+	}
+	shelf := Shelf{first: User{name: "old"}, rows: []int{1, 2}}
+	println(rename(&shelf, "renamed"), setRow(&shelf, 3))
+	if f := &shelf.first {
+		println(f.name)
+	}
+	if r := &shelf.rows {
+		println(len(r), r[0])
+	} else {
+		println(err.Error())
+	}
+	empty := Shelf{rows: Missing{}}
+	println(rename(&empty, "nobody"), setRow(&empty, 3))
+
+	// A window that is written through.
+	nums := []int{1, 2, 3, 4, 5, 6}
+	w := &nums[1:4]
+	w[0] = 20
+	w[2] = 40
+	println(nums[0], nums[1], nums[2], nums[3], nums[4])
+	w = &nums[4:]
+	w[1] = 60
+	println(w[0], w[1])
+	fill(&w, 7)
+	fill(&nums[2:4], 9)
+	println(nums[0], nums[1], nums[2], nums[3], nums[4], nums[5])
+
+	// Several borrows given other places at once: every place is found before any
+	// variable is given one.
+	a, b := 1, 2
+	x, y := &a, &b
+	x, y = &y, &x
+	x = 5
+	y = 6
+	println(a, b)
+	other := []int{7, 8}
+	lo, hi := &nums[0:2], &other[0:2]
+	lo[0], hi[0] = 100, 500
+	lo, hi = &other[0:2], &nums[0:2]
+	lo[1], hi[1] = 600, 200
+	println(nums[0], nums[1], other[0], other[1])
+
+	// What an interface value holds, changed where it is.
+	var p Shape = Polygon{sides: []int{3, 4}}
+	var q Shape = Square{side: 2}
+	grow(&p)
+	grow(&q)
+	println(p.Area(), q.Area())
+	if sq := &q.(Square) {
+		sq.side = 10
+	}
+	println(q.Area())
+}

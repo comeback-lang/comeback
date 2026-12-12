@@ -1,0 +1,21 @@
+package main
+
+type user struct {
+	score int
+}
+
+func total(users []user) int {
+	sum := 0
+	for _, u := range users {
+		sum += u.score
+	}
+	return sum
+}
+
+func main() {
+	users := []user{{score: 1}, {score: 2}}
+	u := &users[0]
+	sum := total(users)
+	u.score = sum
+	println(users[0].score)
+}

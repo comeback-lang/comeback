@@ -39,7 +39,9 @@ func main() {
 	var b Counter = Large{20, [4]int{1, 2, 3, 4}}
 	println(a.Next(), a.Next(), a.Peek())
 	println(b.Next(), b.Next(), b.Peek())
+	// An interface value moves: c holds the value a held, with what the calls did
+	// to it.
 	c := a
 	d := b
-	println(c.Next(), a.Peek(), d.Next(), b.Peek())
+	println(c.Next(), c.Peek(), d.Next(), d.Peek())
 }

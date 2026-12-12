@@ -1,0 +1,13 @@
+error[E0802]: parameter `n` of `bump` is `inout`, so the argument is written with `&`
+  at fail/borrow_missing_on_value.cb:9:7
+  |
+3 | func bump(n inout int) {
+  |           ~ declared `inout` here
+ ...
+9 |     bump(count + 1)
+  |          ^^^^^^^^^ the function may change this
+  |
+note: an `inout` parameter borrows the caller's value for writing; the `&` shows, where the call is made, that the value may come back changed
+help: store the value in a variable, and pass the variable with `&`
+
+cb: found 1 error; run `cb explain E0802` to read more about it

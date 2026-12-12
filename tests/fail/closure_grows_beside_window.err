@@ -1,0 +1,15 @@
+error[E0812]: `xs` is read while `grow` captures it for writing
+  at fail/closure_grows_beside_window.cb:6:7
+  |
+5 |     grow := func() { xs = append(xs, 4, 5, 6, 7, 8) }
+  |                      ~~ the function literal writes `xs` here
+6 |     w := xs[0:2]
+  |          ^^^^^^^ `xs` is read here
+7 |     grow()
+  |     ~~~~~~ `grow` is used here, after that
+  |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: a function literal that is only called, or lent to a call, borrows the variables it uses from the function around it: from where the literal is written to the last use of the function value
+help: use `grow` for the last time before this, or reach the value through `grow` until then
+
+cb: found 1 error; run `cb explain E0812` to read more about it

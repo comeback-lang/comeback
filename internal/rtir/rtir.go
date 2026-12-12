@@ -120,6 +120,7 @@ const (
 	declWrite  = "i64 @write(i32, ptr, i64)"
 	declExit   = "void @_exit(i32) noreturn"
 	declCalloc = "ptr @calloc(i64, i64)"
+	declFree   = "void @free(ptr)"
 	declMemcmp = "i32 @memcmp(ptr, ptr, i64)"
 	declMemcpy = "void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1)"
 	declUmin   = "i64 @llvm.umin.i64(i64, i64)"
@@ -391,7 +392,7 @@ done:
 	}
 }
 
-// allocGroup gets memory. Nothing is freed in this version.
+// allocGroup gets memory. What is freed goes straight back to the C library.
 func allocGroup() Group {
 	return Group{
 		Name:     "alloc",
@@ -439,38 +440,90 @@ ok:
 	}
 }
 
-// stringGroup joins and compares strings.
+// StringType is the LLVM type of a string: the address of its bytes, their count, and
+// the address of what the bytes are kept in, which starts with the count of the strings
+// that share them. A string whose bytes are part of the program, or that has none,
+// shares nothing: its third word is null.
+const StringType = "{ ptr, i64, ptr }"
+
+// stringGroup makes, shares, joins and compares strings.
 func stringGroup() Group {
 	return Group{
 		Name:     "string",
-		Routines: []string{"cb.string.concat", "cb.string.equal", "cb.string.compare"},
+		Routines: []string{"cb.string.new", "cb.string.keep", "cb.string.drop", "cb.string.concat", "cb.string.equal", "cb.string.compare"},
 		Needs:    []string{"alloc"},
-		Declares: []string{declMemcmp, declMemcpy, declUmin},
-		Text: `; a + b. A string is never changed, so when one side is empty the other is the result.
-define internal { ptr, i64 } @cb.string.concat(ptr %a, i64 %an, ptr %b, i64 %bn) {
+		Declares: []string{declMemcmp, declMemcpy, declUmin, declFree},
+		Text: `; Room for the n bytes of a new string, which one string has so far: the address of
+; the count. The bytes follow it.
+define internal ptr @cb.string.new(i64 %n) {
+entry:
+  %room = add i64 %n, 8
+  %o = call ptr @cb.alloc(i64 %room)
+  store i64 1, ptr %o
+  ret ptr %o
+}
+
+; One more string shares the bytes. The count changes in one step, so that strings can
+; be copied from several threads at once.
+define internal void @cb.string.keep(ptr %o) {
+entry:
+  %none = icmp eq ptr %o, null
+  br i1 %none, label %done, label %count
+count:
+  %old = atomicrmw add ptr %o, i64 1 monotonic
+  br label %done
+done:
+  ret void
+}
+
+; One string less shares the bytes: the last one gives them back.
+define internal void @cb.string.drop(ptr %o) {
+entry:
+  %none = icmp eq ptr %o, null
+  br i1 %none, label %done, label %count
+count:
+  %old = atomicrmw sub ptr %o, i64 1 acq_rel
+  %last = icmp eq i64 %old, 1
+  br i1 %last, label %free, label %done
+free:
+  call void @free(ptr %o)
+  br label %done
+done:
+  ret void
+}
+
+; a + b. A string is never changed, so when one side is empty the other is the result,
+; and shares its bytes.
+define internal { ptr, i64, ptr } @cb.string.concat(ptr %a, i64 %an, ptr %ao, ptr %b, i64 %bn, ptr %bo) {
 entry:
   %noa = icmp eq i64 %an, 0
   br i1 %noa, label %onlyb, label %hasa
 onlyb:
-  %b0 = insertvalue { ptr, i64 } poison, ptr %b, 0
-  %b1 = insertvalue { ptr, i64 } %b0, i64 %bn, 1
-  ret { ptr, i64 } %b1
+  call void @cb.string.keep(ptr %bo)
+  %b0 = insertvalue { ptr, i64, ptr } poison, ptr %b, 0
+  %b1 = insertvalue { ptr, i64, ptr } %b0, i64 %bn, 1
+  %b2 = insertvalue { ptr, i64, ptr } %b1, ptr %bo, 2
+  ret { ptr, i64, ptr } %b2
 hasa:
   %nob = icmp eq i64 %bn, 0
   br i1 %nob, label %onlya, label %both
 onlya:
-  %a0 = insertvalue { ptr, i64 } poison, ptr %a, 0
-  %a1 = insertvalue { ptr, i64 } %a0, i64 %an, 1
-  ret { ptr, i64 } %a1
+  call void @cb.string.keep(ptr %ao)
+  %a0 = insertvalue { ptr, i64, ptr } poison, ptr %a, 0
+  %a1 = insertvalue { ptr, i64, ptr } %a0, i64 %an, 1
+  %a2 = insertvalue { ptr, i64, ptr } %a1, ptr %ao, 2
+  ret { ptr, i64, ptr } %a2
 both:
   %n = add i64 %an, %bn
-  %p = call ptr @cb.alloc(i64 %n)
+  %o = call ptr @cb.string.new(i64 %n)
+  %p = getelementptr inbounds i8, ptr %o, i64 8
   call void @llvm.memcpy.p0.p0.i64(ptr %p, ptr %a, i64 %an, i1 false)
   %q = getelementptr inbounds i8, ptr %p, i64 %an
   call void @llvm.memcpy.p0.p0.i64(ptr %q, ptr %b, i64 %bn, i1 false)
-  %s0 = insertvalue { ptr, i64 } poison, ptr %p, 0
-  %s1 = insertvalue { ptr, i64 } %s0, i64 %n, 1
-  ret { ptr, i64 } %s1
+  %s0 = insertvalue { ptr, i64, ptr } poison, ptr %p, 0
+  %s1 = insertvalue { ptr, i64, ptr } %s0, i64 %n, 1
+  %s2 = insertvalue { ptr, i64, ptr } %s1, ptr %o, 2
+  ret { ptr, i64, ptr } %s2
 }
 
 ; a == b

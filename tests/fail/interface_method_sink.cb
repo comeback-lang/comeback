@@ -1,0 +1,8 @@
+package main
+
+type Eater interface {
+	sink Eat() int
+}
+
+func main() {
+}

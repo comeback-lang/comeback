@@ -1,0 +1,13 @@
+error[E0205]: `defer` cannot run the builtin `len`
+  at fail/defer_of_builtin_value.cb:5:8
+  |
+5 |     defer len(xs)
+  |     ~~~~~ `defer` runs a call for what it does, when the function returns
+  |           ^^^^^^^ this only computes a value, and a deferred call drops what it returns
+  |
+help: remove the statement
+  |
+5 |     defer len(xs)
+  |     -------------
+
+cb: found 1 error; run `cb explain E0205` to read more about it

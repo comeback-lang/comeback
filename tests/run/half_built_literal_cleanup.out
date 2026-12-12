@@ -1,0 +1,34 @@
+slice x
+  built 3
+  free s0
+  free x
+  free s2
+slice 
+  left
+  free s0
+array x
+  built 2
+  free x
+  free a1
+array 
+  left
+pair x
+  built pa
+  free pa
+  free x
+pair 
+  left
+  free pa
+guard x
+  built g
+  unlock g
+  free x
+guard 
+  left
+boxed x
+  built x
+  free ba
+  free x
+boxed 
+  left
+  free ba

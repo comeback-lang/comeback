@@ -31,8 +31,9 @@ golden-update: build
 compat:
     CB_COMPAT=1 go test ./tests -run '^TestCompat$' -count=1 -v
 
-# The run suite built with AddressSanitizer, which finds memory errors in the support
-# routines and in generated code. Needs the sanitizer runtime of clang.
+# The run suite built with AddressSanitizer and its leak checker, which find memory
+# errors in the support routines and in generated code, and memory that is never freed.
+# Needs the sanitizer runtime of clang.
 sanitize: build
     CB_SANITIZE=1 CB_GOLDEN=1 CB_BIN="{{justfile_directory()}}/{{bin}}" go test ./tests -run '^TestSanitize$' -count=1 -v
 

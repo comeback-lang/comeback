@@ -1,0 +1,12 @@
+package main
+
+var seen = map[string]int{"a": 1}
+
+func record(name string) {
+	seen[name] = len(seen)
+}
+
+func main() {
+	record("b")
+	println(len(seen))
+}

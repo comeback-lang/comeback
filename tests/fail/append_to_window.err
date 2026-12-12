@@ -2,9 +2,9 @@ error[E0422]: `w` is a window and cannot grow
   at fail/append_to_window.cb:6:13
   |
 6 |     w = append(w, 9)
-  |                ^ `w` was declared from a slice expression
+  |                ^ `w` holds a window
   |
 note: a window refers to part of a slice that something else owns, and has no room of its own; `append` needs the slice that owns the buffer
-help: to build a new slice from these elements, append them to an empty one: `append([]int{}, w...)`
+help: to grow a slice of its own that starts with these elements, copy them first: `clone(w)`
 
 cb: found 1 error; run `cb explain E0422` to read more about it

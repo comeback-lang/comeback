@@ -1,0 +1,6 @@
+package main
+
+type Button struct {
+	onClick func()
+	less    func(a, b int) bool
+}

@@ -1,0 +1,6 @@
+package main
+
+func main() {
+	f := func(a int, b string) int { return a }
+	println(f("x", 1))
+}

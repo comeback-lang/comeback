@@ -1,0 +1,39 @@
+package main
+
+// Deferred calls: a call with an argument that is lent, a literal that writes a named
+// result, a call in a loop, and a function that can fail.
+
+type missing struct{}
+
+func (m missing) Error() string { return "missing" }
+
+func show(xs []int) {
+	println(len(xs))
+}
+
+func sum(xs []int) (total int) {
+	defer func() { total *= 2 }()
+	for _, v := range xs {
+		defer println(v)
+		total += v
+	}
+	return total
+}
+
+func find(xs []int, want int) (at int) ! error {
+	defer func() { at++ }()
+	for i, v := range xs {
+		if v == want {
+			return i
+		}
+	}
+	return missing{}
+}
+
+func main() {
+	xs := []int{1, 2, 3}
+	defer show(xs)
+	println(sum(xs))
+	at := find(xs, 2) or { -1 }
+	println(at)
+}

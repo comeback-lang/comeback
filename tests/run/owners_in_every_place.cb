@@ -1,0 +1,132 @@
+// Values of a move type on their way through every place that can hold one: a
+// variable, a field, an element, an optional, a result, a union, an interface value,
+// a map and what a pointer owns.
+package main
+
+type Named interface {
+	Name() string
+}
+
+type Bag struct {
+	name  string
+	items []int
+}
+
+func (b Bag) Name() string { return b.name }
+
+func (b sink Bag) Into() []int { return b.items }
+
+func (b inout Bag) Add(n int) { b.items = append(b.items, n) }
+
+type Shape interface {
+	Bag | int
+}
+
+func make(name string, n int) Bag {
+	items := []int{}
+	for i := 0; i < n; i++ {
+		items = append(items, i)
+	}
+	return Bag{name: name, items: items}
+}
+
+func total(b Bag) int {
+	t := 0
+	for _, v := range b.items {
+		t += v
+	}
+	return t
+}
+
+func find(bags []Bag, name string) Bag? {
+	for i := 0; i < len(bags); i++ {
+		if bags[i].name == name {
+			return clone2(bags[i])
+		}
+	}
+	return none
+}
+
+func clone2(b Bag) Bag {
+	out := Bag{name: b.name, items: []int{}}
+	for _, v := range b.items {
+		out.items = append(out.items, v)
+	}
+	return out
+}
+
+func widest(a sink Bag, b sink Bag) Bag {
+	if len(a.items) >= len(b.items) {
+		return a
+	}
+	return b
+}
+
+func describe(s Shape) string {
+	switch v := &s.(type) {
+	case Bag:
+		return v.name
+	case int:
+		return "int"
+	}
+}
+
+type Bad struct {
+	why string
+}
+
+func (b Bad) Error() string { return b.why }
+
+func parse(n int) Bag ! Bad {
+	if n < 0 {
+		return Bad{"negative"}
+	}
+	return make("parsed", n)
+}
+
+func main() {
+	a := make("a", 3)
+	b := make("b", 5)
+	println(total(a), total(b))
+	w := widest(a, b)
+	println(w.name, len(w.items))
+	bags := []Bag{make("x", 1), make("y", 2)}
+	bags = append(bags, w)
+	println(len(bags), bags[2].name)
+	got := find(bags, "y") or { make("none", 0) }
+	println(got.name, len(got.items))
+	if hit := find(bags, "zz") {
+		println("found", hit.name)
+	} else {
+		println("no zz")
+	}
+	var n Named = make("named", 2)
+	println(n.Name())
+	var s Shape = make("shape", 1)
+	println(describe(s), describe(7))
+	byName := map[string]Bag{}
+	byName["k"] = make("k", 4)
+	if e := &byName["k"] {
+		e.Add(9)
+		println(e.name, len(e.items))
+	}
+	p := parse(3) or { make("bad", 0) }
+	q := parse(-1) or { make("bad", 0) }
+	println(p.name, q.name)
+	items := p.Into()
+	println(len(items))
+	ptr := new(make("heap", 2))
+	ptr.Add(1)
+	println(ptr.name, len(ptr.items))
+	old := replace(&ptr.items, []int{1})
+	println(len(old), len(ptr.items))
+	c, d := make("c", 1), make("d", 2)
+	swap(&c, &d)
+	println(c.name, d.name)
+	opt := Bag?(none)
+	opt = make("o", 1)
+	t := take(&opt)
+	println(t != none, opt != none)
+	pair := [](Bag?){none, make("p", 1)}
+	println(pair[0] != none, pair[1] != none)
+}

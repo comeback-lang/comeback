@@ -1,8 +1,7 @@
 package main
 
-var rows = map[string][]int{}
-
 func main() {
+	rows := map[string][]int{}
 	a := delete(rows, "a")
 	b := delete(rows, "b")
 	println(a == b)

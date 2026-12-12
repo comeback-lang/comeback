@@ -1,0 +1,6 @@
+package main
+
+type Odd interface {
+	inout()
+	sink(n int) int
+}

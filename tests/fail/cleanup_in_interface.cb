@@ -1,0 +1,9 @@
+package main
+
+type Closer interface {
+	cleanup()
+}
+
+func main() {
+	println(1)
+}

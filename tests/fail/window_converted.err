@@ -1,21 +1,27 @@
-error[E0199]: a window that is returned is not supported yet
+error[E0804]: `row(cells[:4])` is a window and cannot be returned
   at fail/window_converted.cb:7:9
   |
 7 |     return row(cells[:4])
-  |            ^^^^^^^^^^^^^^ this refers to part of a slice that something else owns
+  |            ^^^^^^^^^^^^^^ this refers to elements that `cells` owns
   |
-note: a slice expression yields a window, which borrows from the slice it was taken from; the rules for where a borrow may go arrive with a later version of cb
-note: what works today: a window as an argument, as the operand of `range`, `len`, an index or another slice expression, and as the value of a new variable
-help: to keep the elements, copy them into a slice of their own: `append(row{}, row(cells[:4])...)`
+note: a window borrows part of a slice or an array: it can be read, passed as an argument and held in a local variable, but it is never returned, given away, or stored in a struct, a slice, a map or a package variable, since it must not outlive what it borrows from
+help: to keep the elements, copy them into a slice of their own
+  |
+7 |     return clone(row(cells[:4]))
+  |            ++++++              +
 
-error[E0199]: a window that is copied to another variable is not supported yet
-  at fail/window_converted.cb:13:7
+error[E0804]: `row(v)` is a window and cannot be returned
+  at fail/window_converted.cb:14:9
    |
 13 |     v := []int(w)
-   |          ^^^^^^^^ this refers to part of a slice that something else owns
+   |     ~ `v` holds a window
+14 |     return row(v)
+   |            ^^^^^^ this refers to elements that `cells` owns
    |
-note: a slice expression yields a window, which borrows from the slice it was taken from; the rules for where a borrow may go arrive with a later version of cb
-note: what works today: a window as an argument, as the operand of `range`, `len`, an index or another slice expression, and as the value of a new variable
-help: to keep the elements, copy them into a slice of their own: `append(row{}, []int(w)...)`
+note: a window borrows part of a slice or an array: it can be read, passed as an argument and held in a local variable, but it is never returned, given away, or stored in a struct, a slice, a map or a package variable, since it must not outlive what it borrows from
+help: to keep the elements, copy them into a slice of their own
+   |
+14 |     return clone(row(v))
+   |            ++++++      +
 
-cb: found 2 errors; run `cb explain E0199` to read more about the first
+cb: found 2 errors; run `cb explain E0804` to read more about the first

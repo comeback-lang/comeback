@@ -1,0 +1,13 @@
+error[E0701]: `f.Close` cannot be used as a value: `Close` consumes its receiver, and a function value may be called more than once
+  at fail/method_value_of_sink_method.cb:9:10
+  |
+5 | func (f sink File) Close() int { return f.fd }
+  |              ~~~~ `Close` takes its receiver by `sink`
+ ...
+9 |     done := f.Close
+  |             ^^^^^^^ each call would give `f` away again
+  |
+note: a method value is a function that holds its receiver; a method with a `sink` receiver takes the receiver over when it is called, and a second call would find nothing
+help: call the method where the value is given away: `f.Close()`, or wrap the call in a function literal that takes the value as a `sink` parameter
+
+cb: found 1 error; run `cb explain E0701` to read more about it

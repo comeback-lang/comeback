@@ -1,0 +1,106 @@
+package main
+
+type Button struct {
+	label string
+	click func(string)
+	count int
+}
+
+func press(b inout Button) {
+	b.click(b.label)
+	b.count++
+}
+
+type Pair struct {
+	a, b int
+	tags []string
+}
+
+var table = []string{"zero", "one", "two"}
+
+var lookup = func(i int) string { return table[i] }
+
+var hits int
+
+func init() {
+	bump := func() { hits++ }
+	bump()
+	bump()
+	println(lookup(1))
+}
+
+func scale(k int, xs inout []int) {
+	n := len(xs)
+	each := func(i int) { xs[i] *= k }
+	for i := 0; i < n; i++ {
+		each(i)
+	}
+}
+
+func counter() func() int {
+	n := 0
+	return func() int {
+		n++
+		return n
+	}
+}
+
+func nest() int {
+	total := 0
+	outer := func(k int) {
+		inner := func(j int) { total += j * k }
+		inner(1)
+		inner(2)
+	}
+	outer(10)
+	outer(100)
+	return total
+}
+
+func find(xs []int, ok func(int) bool) int? {
+	for _, x := range xs {
+		if ok(x) {
+			return x
+		}
+	}
+	return none
+}
+
+func main() {
+	seen := []string{}
+	b := Button{label: "ok", click: func(s string) { println("clicked", s) }}
+	press(&b)
+	press(&b)
+	println(b.count)
+	p := Pair{a: 1, b: 2, tags: []string{"t"}}
+	sum := func() int { return p.a + p.b }
+	grow := func(s string) { p.tags = append(p.tags, s) }
+	grow("u")
+	grow("v")
+	println(sum(), len(p.tags))
+	xs := []int{1, 2, 3}
+	scale(3, &xs)
+	println(xs[0], xs[1], xs[2])
+	c1 := counter()
+	c2 := counter()
+	println(c1(), c1(), c2())
+	println(nest())
+	println(hits)
+	var maybe (func() int)? = none
+	maybe = counter()
+	if f := maybe; f != none {
+		println("some")
+	}
+	limit := 2
+	got := find(xs, func(x int) bool { return x > limit*3 }) or { -1 }
+	println(got)
+	fs := []func() int{}
+	for i := 0; i < 3; i++ {
+		fs = append(fs, func() int { return i * i })
+	}
+	for i := range fs {
+		seen = append(seen, "x")
+		println(fs[i]())
+	}
+	println(len(seen))
+}

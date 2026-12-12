@@ -1,0 +1,12 @@
+package main
+
+type Config struct{ names []string }
+
+func counter(c Config) func() int {
+	return func() int { return len(c.names) }
+}
+
+func main() {
+	f := counter(Config{})
+	println(f())
+}

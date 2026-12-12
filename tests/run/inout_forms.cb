@@ -1,0 +1,79 @@
+// Parameters that borrow the caller's value for writing, and what is passed to them.
+package main
+
+type Point struct{ x, y int }
+
+type Line struct {
+	from, to Point
+	tags     []string
+}
+
+type Shape interface {
+	Area() int
+}
+
+type Square struct{ side int }
+
+func (s Square) Area() int { return s.side * s.side }
+
+func (s inout Square) Grow() { s.side++ }
+
+func bump(n inout int) { n++ }
+
+func move(p inout Point, dx int) {
+	p.x += dx
+	bump(&p.y)
+}
+
+func tag(l inout Line, t string) {
+	l.tags = append(l.tags, t)
+	move(&l.from, 1)
+	move(&l.to, 1)
+}
+
+func fill(xs inout []int, v int) {
+	for i := 0; i < len(xs); i++ {
+		xs[i] = v
+	}
+	if len(xs) > 1 {
+		fill(&xs[1:], v+1)
+	}
+}
+
+func rename(names inout map[string]string, k string) {
+	names[k] = "new"
+}
+
+func total(shapes inout []Square) int {
+	sum := 0
+	for i := 0; i < len(shapes); i++ {
+		shapes[i].Grow()
+		sum += shapes[i].Area()
+	}
+	return sum
+}
+
+func keep(l sink Line) Line { return l }
+
+func build() Point { return Point{} }
+
+func main() {
+	n := 1
+	bump(&n)
+	l := Line{}
+	tag(&l, "a")
+	move(&l.to, 2)
+	lines := []Line{{}, {}}
+	tag(&lines[1], "b")
+	bump(&lines[0].from.x)
+	var cells [4]int
+	fill(&cells[:], 1)
+	xs := []int{1, 2, 3}
+	fill(&xs, 0)
+	fill(&xs[1:], 0)
+	names := map[string]string{}
+	rename(&names, "k")
+	squares := []Square{{1}, {2}}
+	println(total(&squares), n, len(keep(l).tags), cells[0])
+	move(&build(), 1)
+}

@@ -1,0 +1,135 @@
+package main
+
+type Op func(a, b int) int
+
+type Visitor func(n int) bool
+
+type Counter struct {
+	n    int
+	tags []string
+}
+
+func (c Counter) Value() int { return c.n }
+
+func (c inout Counter) Add(d int) { c.n += d }
+
+type Shape interface {
+	Area() int
+}
+
+type Square struct{ side int }
+
+func (s Square) Area() int { return s.side * s.side }
+
+func add(a, b int) int { return a + b }
+
+func apply(op Op, a, b int) int { return op(a, b) }
+
+func each(xs []int, visit func(x int)) {
+	for i := 0; i < len(xs); i++ {
+		visit(xs[i])
+	}
+}
+
+func twice(f func()) {
+	f()
+	f()
+}
+
+func pass(f func()) { twice(f) }
+
+func counter() func() int {
+	n := 0
+	return func() int {
+		n++
+		return n
+	}
+}
+
+func adder(d int) func(int) int {
+	return func(x int) int { return x + d }
+}
+
+func keep(f sink func() int) func() int { return f }
+
+func find(xs []int, ok func(int) bool) int? {
+	for i := 0; i < len(xs); i++ {
+		if ok(xs[i]) {
+			return xs[i]
+		}
+	}
+	return none
+}
+
+func parse(s string, fail func(string) int ! error) int ! error {
+	if s == "" {
+		return fail("empty")
+	}
+	return len(s)
+}
+
+func main() {
+	// A named function as a value, as often as it is written.
+	var op Op = add
+	plus := add
+	println(op(1, 2), plus(3, 4), apply(add, 5, 6), apply(op, 1, 1))
+
+	// A literal called where it is written.
+	println(func(x int) int { return x * 2 }(21))
+
+	// A literal that borrows: passed for a function parameter.
+	xs := []int{1, 2, 3}
+	sum := 0
+	each(xs, func(x int) { sum += x })
+	names := []string{}
+	each(xs, func(x int) { names = append(names, "n") })
+	println(sum, len(names))
+
+	// A literal held in a local that is only called, or lent.
+	total := 0
+	bump := func() { total++ }
+	bump()
+	bump()
+	twice(bump)
+	pass(bump)
+	println(total)
+
+	// Literals that escape own what they capture.
+	next := counter()
+	println(next(), next())
+	add5 := adder(5)
+	println(add5(1))
+	tags := []string{"a"}
+	size := keep(func() int { return len(tags) })
+	println(size())
+
+	// Method values.
+	c := Counter{n: 1}
+	each(xs, c.Add)
+	value := c.Value
+	println(value())
+	var s Shape = Square{side: 2}
+	area := s.Area
+	println(area())
+
+	// Function values in structs, slices and optionals.
+	ops := []Op{add, func(a, b int) int { return a - b }}
+	println(len(ops))
+	var maybe (func() int)? = none
+	maybe = func() int { return 1 }
+	if f := &maybe {
+		println(f())
+	}
+	if found := find(xs, func(x int) bool { return x > 1 }) {
+		println(found)
+	}
+	n := parse("", func(why string) int ! error { return 0 }) or { -1 }
+	println(n)
+
+	// A literal inside a literal.
+	outer := func() int {
+		inner := func() int { return sum + 1 }
+		return inner()
+	}
+	println(outer())
+}

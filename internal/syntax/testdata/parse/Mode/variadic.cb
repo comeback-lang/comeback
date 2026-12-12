@@ -1,0 +1,4 @@
+package main
+
+func push(xs sink []int, more sink ...int) []int {
+}

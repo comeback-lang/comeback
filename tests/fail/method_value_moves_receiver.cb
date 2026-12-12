@@ -1,0 +1,14 @@
+package main
+
+type Box struct{ items []int }
+
+func (b Box) Len() int { return len(b.items) }
+
+func size(b Box) func() int {
+	return b.Len
+}
+
+func main() {
+	f := size(Box{})
+	println(f())
+}

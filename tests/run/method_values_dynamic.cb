@@ -1,0 +1,60 @@
+package main
+
+type Cat struct{ name string }
+type Dog struct{ name string }
+
+func (c Cat) Speak() string { return c.name + " meows" }
+func (d Dog) Speak() string { return d.name + " barks" }
+func (c Cat) Print()        { println("cat", c.name) }
+func (d Dog) Print()        { println("dog", d.name) }
+
+type Pet interface {
+	Cat | Dog
+	Speak() string
+	Print()
+}
+
+type Speaker interface {
+	Speak() string
+	Print()
+}
+
+type Acc struct{ items []int }
+
+func (a inout Acc) Push(n int) { a.items = append(a.items, n) }
+func (a Acc) Len() int         { return len(a.items) }
+
+func call(f func() string) string { return f() }
+func feed(f func(int), n int) {
+	for i := 0; i < n; i++ {
+		f(i)
+	}
+}
+
+func tidy(a inout Acc) {
+	defer a.Push(99)
+	a.Push(1)
+}
+
+func main() {
+	var p Pet = Cat{name: "tom"}
+	println(call(p.Speak))
+	say := p.Speak
+	println(say())
+	p = Dog{name: "rex"}
+	println(p.Speak())
+	defer p.Print()
+	var s Speaker = Dog{name: "fido"}
+	println(call(s.Speak))
+	defer s.Print()
+	acc := Acc{}
+	feed(acc.Push, 4)
+	println(acc.Len())
+	tidy(&acc)
+	println(acc.Len(), acc.items[5])
+	push := acc.Push
+	push(7)
+	println(acc.Len())
+	fn := s.Speak
+	defer func() { println(fn()) }()
+}

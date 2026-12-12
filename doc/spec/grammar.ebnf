@@ -145,7 +145,10 @@ ExpressionList = Expression { "," Expression } .
 
 // ---- Functions and methods
 //
-// Either every parameter of a list has a name or none has.
+// Either every parameter of a list has a name or none has. A mode says how a value is
+// handed to the function: "inout" lends it for writing, "sink" gives it away. It follows
+// the names it applies to, so a parameter that has a mode has a name, which may be "_":
+// in (sink Writer) the word sink is the name of the parameter.
 
 FunctionDecl = "func" identifier Signature Block .
 MethodDecl   = "func" Receiver identifier Signature Block .
@@ -158,7 +161,7 @@ Signature     = Parameters [ Result ] [ "!" PlainType ] .
 Result        = Parameters | PlainType .
 Parameters    = "(" [ ParameterList [ "," ] ] ")" .
 ParameterList = ParameterDecl { "," ParameterDecl } .
-ParameterDecl = [ IdentifierList ] [ "..." ] Type .
+ParameterDecl = [ IdentifierList [ Mode ] ] [ "..." ] Type .
 
 // ---- Types
 //
@@ -171,17 +174,26 @@ Type      = [ PlainType ] "!" PlainType | PlainType .
 PlainType = CoreType { "?" } .
 CoreType  = TypeName | TypeLit | "(" Type ")" .
 TypeName  = identifier .
-TypeLit   = ArrayType | SliceType | MapType | StructType | InterfaceType .
+TypeLit   = ArrayType | SliceType | MapType | StructType | InterfaceType |
+            PointerType | FunctionType .
 
 ArrayType = "[" ( Expression | "..." ) "]" CoreType .
 SliceType = "[" "]" CoreType .
 MapType   = "map" "[" PlainType "]" CoreType .
 
-// An interface lists methods, or the member types of a closed union, or both.
+// *T is a pointer that owns a T. A function type reaches as far as its signature does:
+// func() int? returns an optional number, and a function that may be missing is
+// written (func() int)?.
+
+PointerType  = "*" CoreType .
+FunctionType = "func" Signature .
+
+// An interface lists methods, or the member types of a closed union, or both. The mode
+// before the name of a method is the mode of its receiver.
 
 InterfaceType = "interface" "{" { InterfaceElem ";" } "}" .
 InterfaceElem = MethodSpec | TypeUnion .
-MethodSpec    = identifier Signature .
+MethodSpec    = [ Mode ] identifier Signature .
 TypeUnion     = PlainType { "|" PlainType } .
 
 StructType    = "struct" "{" { FieldDecl ";" } "}" .
@@ -198,7 +210,8 @@ Block         = "{" StatementList "}" .
 StatementList = { Statement ";" } .
 
 Statement = Declaration | LabeledStmt | SimpleStmt | ReturnStmt | BreakStmt |
-            ContinueStmt | FallthroughStmt | Block | IfStmt | SwitchStmt | ForStmt .
+            ContinueStmt | FallthroughStmt | Block | IfStmt | SwitchStmt | ForStmt |
+            DeferStmt .
 
 SimpleStmt     = ExpressionStmt | IncDecStmt | Assignment | ShortVarDecl .
 ExpressionStmt = Expression .
@@ -212,6 +225,11 @@ BreakStmt       = "break" [ identifier ] .
 ContinueStmt    = "continue" [ identifier ] .
 FallthroughStmt = "fallthrough" .
 
+// The expression of a "defer" must be a call. Its function and its arguments are
+// computed where the statement stands; the call runs when the function returns.
+
+DeferStmt = "defer" Expression .
+
 // With a short declaration in place of its condition, an "if" tests an optional or a
 // result for presence: the first block runs with the value, the second without it.
 
@@ -224,7 +242,7 @@ CaseClause     = SwitchCase ":" StatementList .
 SwitchCase     = "case" ExpressionList | "default" .
 
 TypeSwitchStmt  = "switch" [ SimpleStmt ";" ] TypeSwitchGuard "{" { TypeCaseClause } "}" .
-TypeSwitchGuard = [ identifier ":=" ] PrimaryExpr "." "(" "type" ")" .
+TypeSwitchGuard = [ identifier ":=" ] [ "&" ] PrimaryExpr "." "(" "type" ")" .
 TypeCaseClause  = TypeSwitchCase ":" StatementList .
 TypeSwitchCase  = "case" TypeList | "default" .
 TypeList        = PlainType { "," PlainType } .
@@ -243,6 +261,10 @@ RangeClause = [ ExpressionList "=" | IdentifierList ":=" ] "range" Expression .
 // "or" handles the primary expression on its left when that is absent or an error, and
 // binds tighter than every operator, the prefix operators included: in -n(k) or { 0 }
 // the "-" negates what the "or" yields. Its handler always shows where it ends.
+//
+// As a prefix, "&" borrows a place and "*" reaches the value a pointer owns. Before an
+// "or" or a type assertion, "&" borrows what that form takes out of its operand. With
+// "&" after "range", the loop borrows each element in place.
 
 Expression = UnaryExpr | Expression binary_op Expression .
 UnaryExpr  = OrExpr | unary_op UnaryExpr .
@@ -253,7 +275,7 @@ binary_op = "||" | "&&" | rel_op | add_op | mul_op .
 rel_op    = "==" | "!=" | "<" | "<=" | ">" | ">=" .
 add_op    = "+" | "-" | "|" | "^" .
 mul_op    = "*" | "/" | "%" | "<<" | ">>" | "&" | "&^" .
-unary_op  = "+" | "-" | "!" | "^" .
+unary_op  = "+" | "-" | "!" | "^" | "&" | "*" .
 assign_op = "=" | "+=" | "-=" | "|=" | "^=" | "*=" | "/=" | "%=" | "<<=" | ">>=" | "&=" | "&^=" .
 
 PrimaryExpr = Operand | Conversion | PrimaryExpr Selector | PrimaryExpr Index |
@@ -267,9 +289,11 @@ TypeAssertion = "." "(" PlainType ")" .
 Conversion    = PlainType "(" Expression [ "," ] ")" .
 
 Operand     = Literal | OperandName | "(" Expression ")" .
-Literal     = BasicLit | CompositeLit .
+Literal     = BasicLit | CompositeLit | FunctionLit .
 BasicLit    = int_lit | float_lit | rune_lit | string_lit .
 OperandName = identifier .
+
+FunctionLit = "func" Signature Block .
 
 CompositeLit = LiteralType LiteralValue .
 LiteralType  = TypeName | ArrayType | SliceType | MapType | StructType .

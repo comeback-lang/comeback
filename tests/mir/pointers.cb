@@ -1,0 +1,49 @@
+package main
+
+// Owning pointers: `new`, what a pointer owns as a place, an optional pointer in one
+// word, and the builtins that exchange values where they are.
+
+type node struct {
+	value int
+	next  *node?
+}
+
+func (n inout node) bump() { n.value++ }
+
+func push(head inout *node?, v int) {
+	rest := take(&head)
+	head = new(node{value: v, next: rest})
+}
+
+func last(n inout node, v int) {
+	cur := &n
+	for {
+		next := &cur.next or { break }
+		cur = &*next
+	}
+	cur.value = v
+}
+
+func total(n node) int {
+	sum := n.value
+	if rest := &n.next {
+		sum += total(*rest)
+	}
+	return sum
+}
+
+func main() {
+	p := new(5)
+	*p += 1
+	q := new(int)
+	swap(&*p, &*q)
+	var list *node? = none
+	push(&list, 1)
+	push(&list, 2)
+	head := &list or { return }
+	head.bump()
+	last(&*head, 9)
+	old := replace(&head.value, 4)
+	whole := *p
+	println(*q, whole, old, total(*head))
+}

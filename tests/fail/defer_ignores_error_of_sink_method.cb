@@ -1,0 +1,13 @@
+package main
+
+type Conn struct{ fd int }
+
+func (c sink Conn) Close() ! error {
+	println(c.fd)
+}
+
+func main() {
+	conn := Conn{fd: 3}
+	defer conn.Close()
+	println("working")
+}

@@ -1,0 +1,16 @@
+File package=main
+  FuncDecl
+    name: Ident last
+    signature: Signature
+      parameters:
+        Param
+          names:
+            Ident n
+          type: PointerType
+            element: Ident Node
+      results:
+        Param
+          type: OptionalType
+            element: PointerType
+              element: Ident Node
+    body: Block

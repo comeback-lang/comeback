@@ -1,0 +1,12 @@
+error[E0410]: `first` is assigned, but `first` is a borrow that cannot be written through
+  at fail/package_variable_written_through_borrow.cb:7:2
+  |
+6 |     first := &names[0]
+  |     ~~~~~ `first` borrows from the package variable `names`, which is read only once the package is initialized
+7 |     first = "z"
+  |     ^^^^^ this would change what `first` only reads
+  |
+note: what can be done through a borrow or a window is what can be done to the place it was made from
+help: a package variable is written in the body of an `init` function; state that changes while the program runs belongs in a local variable, passed with `&` to the functions that change it
+
+cb: found 1 error; run `cb explain E0410` to read more about it

@@ -49,8 +49,8 @@ func TestInterning(t *testing.T) {
 		t.Errorf("tuples are not interned")
 	}
 	none := tab.Tuple([]Type{})
-	if tab.Func([]Type{Int}, false, none) != tab.Func([]Type{Int}, false, none) ||
-		tab.Func([]Type{tab.Slice(Int)}, false, none) == tab.Func([]Type{tab.Slice(Int)}, true, none) {
+	if tab.Func([]Type{Int}, []Mode{}, false, none) != tab.Func([]Type{Int}, []Mode{}, false, none) ||
+		tab.Func([]Type{tab.Slice(Int)}, []Mode{}, false, none) == tab.Func([]Type{tab.Slice(Int)}, []Mode{}, true, none) {
 		t.Errorf("function types are not interned, or ignore `...`")
 	}
 	a := tab.NewNamed("Celsius", 1)
@@ -76,9 +76,9 @@ func TestStrings(t *testing.T) {
 		{tab.Struct([]Field{{Name: "Point", Type: point, Embedded: true}, {Name: "r", Type: Float64}}), "struct{ Point; r float64 }"},
 		{point, "Point"},
 		{tab.Tuple([]Type{Int, Bool}), "(int, bool)"},
-		{tab.Func([]Type{Int, tab.Slice(String)}, true, none), "func(int, ...string)"},
-		{tab.Func([]Type{}, false, tab.Tuple([]Type{Int})), "func() int"},
-		{tab.Func([]Type{String}, false, tab.Tuple([]Type{Int, Bool})), "func(string) (int, bool)"},
+		{tab.Func([]Type{Int, tab.Slice(String)}, []Mode{}, true, none), "func(int, ...string)"},
+		{tab.Func([]Type{}, []Mode{}, false, tab.Tuple([]Type{Int})), "func() int"},
+		{tab.Func([]Type{String}, []Mode{}, false, tab.Tuple([]Type{Int, Bool})), "func(string) (int, bool)"},
 	}
 	for _, c := range cases {
 		if got := tab.String(c.typ); got != c.want {
@@ -379,7 +379,7 @@ func TestLayout(t *testing.T) {
 	// What a value of an interface without members holds is known when the program
 	// runs: the value is two pointers, whatever it holds.
 	anything := T.Interface([]IMethod{}, []Type{})
-	failure := T.Interface([]IMethod{{Name: "Error", Sig: T.Func([]Type{}, false, String)}}, []Type{})
+	failure := T.Interface([]IMethod{{Name: "Error", Sig: T.Func([]Type{}, []Mode{}, false, String)}}, []Type{})
 	cases := []struct {
 		t     Type
 		size  int64
@@ -389,7 +389,7 @@ func TestLayout(t *testing.T) {
 		{Int16, 2, 2},
 		{Float32, 4, 4},
 		{Int, 8, 8},
-		{String, 16, 8},
+		{String, 24, 8},
 		{T.Slice(Int8), 24, 8},
 		{T.Map(String, Int), 8, 8},
 		{empty, 0, 1},
@@ -398,10 +398,10 @@ func TestLayout(t *testing.T) {
 		{T.Array(Int, 0), 0, 8},
 		{T.Optional(Int8), 2, 1},
 		{T.Optional(Int), 16, 8},
-		{T.Optional(String), 24, 8},
+		{T.Optional(String), 32, 8},
 		{T.Optional(empty), 1, 1},
 		{T.Optional(T.Optional(Int16)), 6, 2},
-		{union, 24, 8},
+		{union, 32, 8},
 		{small, 2, 1},
 		{anything, 16, 8},
 		{failure, 16, 8},
@@ -426,7 +426,7 @@ func TestLayout(t *testing.T) {
 	}
 	// Only pointers follow the width of a pointer.
 	narrow := Layout{Pointer: 4}
-	if T.Size(T.Map(String, Int), narrow) != 4 || T.Size(Int, narrow) != 8 || T.Size(String, narrow) != 16 {
+	if T.Size(T.Map(String, Int), narrow) != 4 || T.Size(Int, narrow) != 8 || T.Size(String, narrow) != 24 {
 		t.Errorf("sizes for pointers of four bytes: %d, %d, %d", T.Size(T.Map(String, Int), narrow), T.Size(Int, narrow), T.Size(String, narrow))
 	}
 	if T.Size(anything, narrow) != 8 || T.Align(failure, narrow) != 4 {
@@ -493,7 +493,7 @@ func named(T *Table, name string, underlying Type) Type {
 func TestHoldsDynamic(t *testing.T) {
 	T := New()
 	anything := T.Interface([]IMethod{}, []Type{})
-	failure := named(&T, "Failure", T.Interface([]IMethod{{Name: "Error", Sig: T.Func([]Type{}, false, String)}}, []Type{}))
+	failure := named(&T, "Failure", T.Interface([]IMethod{{Name: "Error", Sig: T.Func([]Type{}, []Mode{}, false, String)}}, []Type{}))
 	union := T.Interface([]IMethod{}, []Type{Int8, String})
 	pair := T.Struct([]Field{{Name: "a", Type: Int}, {Name: "b", Type: anything}})
 	plain := T.Struct([]Field{{Name: "a", Type: Int}, {Name: "b", Type: union}})
@@ -526,13 +526,16 @@ func TestHoldsDynamic(t *testing.T) {
 func TestImplements(t *testing.T) {
 	T := New()
 	nothing := T.Tuple([]Type{})
-	text := T.Func([]Type{}, false, T.Tuple([]Type{String}))
-	number := T.Func([]Type{}, false, T.Tuple([]Type{Int}))
-	action := T.Func([]Type{Int}, false, nothing)
+	text := T.Func([]Type{}, []Mode{}, false, T.Tuple([]Type{String}))
+	number := T.Func([]Type{}, []Mode{}, false, T.Tuple([]Type{Int}))
+	action := T.Func([]Type{Int}, []Mode{}, false, nothing)
 
 	stringer := T.Interface([]IMethod{{Name: "String", Sig: text, Func: 7}}, []Type{})
 	both := T.Interface([]IMethod{{Name: "String", Sig: text}, {Name: "Do", Sig: action}}, []Type{})
 	empty := T.Interface([]IMethod{}, []Type{})
+	// An interface grants each method what it may do to the value.
+	changer := T.Interface([]IMethod{{Name: "String", Sig: text, Mode: ModeInout}}, []Type{})
+	taker := T.Interface([]IMethod{{Name: "String", Sig: text, Mode: ModeSink}}, []Type{})
 
 	named := func(name string, under Type) Type {
 		n := T.NewNamed(name, 0)
@@ -579,6 +582,14 @@ func TestImplements(t *testing.T) {
 		{"another signature", wrong, stringer, MethodDiffers},
 		{"an inout receiver", changes, stringer, MethodChanges},
 		{"a sink receiver", consumes, stringer, MethodChanges},
+		{"an inout receiver where the interface grants inout", changes, changer, NoFlaw},
+		{"a receiver that only reads where the interface grants inout", good, changer, NoFlaw},
+		{"a sink receiver where the interface grants inout", consumes, changer, MethodChanges},
+		{"a sink receiver where the interface grants sink", consumes, taker, NoFlaw},
+		{"an interface that grants inout into one that only reads", changer, stringer, MethodChanges},
+		{"an interface that only reads into one that grants inout", stringer, changer, NoFlaw},
+		{"a union with a member that changes, into an interface that only reads", T.Interface([]IMethod{}, []Type{good, changes}), stringer, MethodChanges},
+		{"a union with a member that changes, into an interface that grants inout", T.Interface([]IMethod{}, []Type{good, changes}), changer, NoFlaw},
 		{"a signature with a mistake keeps quiet", unknown, stringer, NoFlaw},
 		{"a field of the name", field, stringer, MethodIsField},
 		{"promoted from an embedded field", outer, both, NoFlaw},

@@ -1,0 +1,18 @@
+error[E0701]: `Plain(c).log` cannot be stored in the new variable `log`: that would move it out of `c`, whose type `Conn` has a cleanup method
+  at fail/conversion_field_of_value_with_cleanup.cb:17:9
+   |
+16 |     c := Conn{name: "a", log: []string{"open"}}
+   |     ~ `c` is declared here
+17 |     log := Plain(c).log
+   |            ^^^^^^^^^^^^ a `[]string` is moved, not copied
+   |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: the cleanup method runs when the owner of the value dies, and it must find every field in place
+help: to store a copy of its own, write `clone(Plain(c).log)`
+help: to take the value and leave another in its place, write `replace(&Plain(c).log, ...)`
+help: to look at the value where it is, borrow it
+   |
+17 |     log := &Plain(c).log
+   |            +
+
+cb: found 1 error; run `cb explain E0701` to read more about it

@@ -1,0 +1,11 @@
+package main
+
+func keep(xs sink []int) int {
+	return len(xs)
+}
+
+func main() {
+	all := []int{1, 2, 3}
+	w := all[1:]
+	println(keep(w))
+}

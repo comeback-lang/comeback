@@ -1,0 +1,8 @@
+package main
+
+func main() {
+	s := "abc"
+	for _, r := range &s {
+		println(r)
+	}
+}

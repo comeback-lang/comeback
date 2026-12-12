@@ -10,9 +10,9 @@ const (
 	MethodIsField            // the name is a field of the type
 	MethodAmbiguous          // two embedded fields at the same depth have the name
 	MethodDiffers            // the type has the method with another signature: Have
-	// MethodChanges is a method that takes its receiver by `inout` or by `sink`. What a
-	// call through an interface may do to the value is ruled with ownership; until then
-	// only methods with a default receiver count toward an interface.
+	// MethodChanges is a method that takes its receiver by `inout` or by `sink` where
+	// the interface grants less: a method that the interface lists without a mode only
+	// reads the value, and one it lists as `inout` may change it.
 	MethodChanges
 	// HoldsError is a result, or an optional of one: a value that may hold an error
 	// that nothing has handled. Stored in an interface value it would look like any
@@ -66,8 +66,13 @@ func (t Table) Implements(x Type, iface Type) Flaw {
 		at := t.IMethodIndex(x, asked.Name)
 		switch {
 		case at >= 0:
-			if have := t.IMethod(x, at); have.Sig != asked.Sig {
+			have := t.IMethod(x, at)
+			if have.Sig != asked.Sig {
 				return Flaw{Kind: MethodDiffers, Asked: asked, Have: have.Sig}
+			}
+			if have.Mode > asked.Mode {
+				// The value it holds may have the method with that receiver.
+				return Flaw{Kind: MethodChanges, Asked: asked, Found: Selection{Kind: InterfaceSel, Index: int32(at), Asked: have}}
 			}
 		case t.IsUnion(x):
 			for m := 0; m < t.NumMembers(x); m++ {
@@ -99,7 +104,7 @@ func (t Table) has(x Type, asked IMethod) Flaw {
 		return Flaw{Kind: MethodChanges, Asked: asked, Found: sel}
 	}
 	switch {
-	case sel.Method.Mode != ModeDefault:
+	case sel.Method.Mode > asked.Mode:
 		return Flaw{Kind: MethodChanges, Asked: asked, Found: sel}
 	case sel.Method.Sig == Invalid:
 		// The signature of the method has a mistake that was reported.

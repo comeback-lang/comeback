@@ -149,7 +149,7 @@ func TestVerifyFindsWrongAlternatives(t *testing.T) {
 		}, "a switch with 2 targets on a value of type int"},
 		{"a switch on a part of a local", func(p *Program, ct choiceTypes) {
 			p.Funcs[0].Blocks[0].Term.A = Copy(Field(LocalPlace(3), 0), ct.opt)
-		}, "a switch on something that is not a plain local"},
+		}, "a switch on something that is not a local"},
 		{"a switch to a block that does not exist", func(p *Program, ct choiceTypes) {
 			p.Funcs[0].Blocks[0].Term.Targets = []int32{1, 9}
 		}, "a jump to a block that does not exist"},
@@ -157,7 +157,7 @@ func TestVerifyFindsWrongAlternatives(t *testing.T) {
 			place := Field(LocalPlace(3), 0)
 			place.Proj = append(place.Proj, Proj{Kind: ProjPayload, Field: AltPresent})
 			p.Funcs[0].Blocks[2].Stmts[0].A = Copy(place, types.Int)
-		}, "what an alternative holds is reached through something that is not a plain local"},
+		}, "what an alternative holds is reached through something that is not a local"},
 		{"nothing, read as a value", func(p *Program, ct choiceTypes) {
 			p.Funcs[0].Blocks[1].Stmts[0] = read(AltAbsent)
 		}, "a projection does not apply to int?"},

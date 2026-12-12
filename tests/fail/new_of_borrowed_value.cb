@@ -1,0 +1,9 @@
+package main
+
+type Box struct{ items []int }
+
+func main() {
+	boxes := []Box{{}}
+	p := new(boxes[0])
+	println(len(p.items))
+}

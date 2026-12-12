@@ -1,0 +1,17 @@
+error[E0701]: `s.first` cannot be unwrapped as a value: that would move what it holds out of the parameter `s`, which the caller lent
+  at fail/unwrap_moves_optional.cb:8:7
+  |
+7 | func count(s Shelf) int {
+  |            ~ `s` is declared in the default mode, which borrows it from the caller
+8 |     b := s.first or { return 0 }
+  |          ^^^^^^^ a `Box?` is moved, not copied
+  |
+note: a `Box?` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(s.first)`
+help: to take the caller's value over, declare the parameter `sink`
+help: to look at the value where it is, borrow it
+  |
+8 |     b := &s.first or { return 0 }
+  |          +
+
+cb: found 1 error; run `cb explain E0701` to read more about it

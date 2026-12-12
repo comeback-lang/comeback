@@ -1,0 +1,52 @@
+// What a function still owns where a panic may leave it, and how a type switch holds
+// the value it looks at: borrowed when the cases only read it, taken when one of them
+// keeps what it holds.
+package main
+
+type Named interface {
+	Name() string
+}
+
+type Dog struct {
+	name string
+}
+
+func (d Dog) Name() string { return d.name }
+
+type Box struct {
+	items []int
+}
+
+func (b Box) Name() string { return "box" }
+
+func fill(n int) []int {
+	out := []int{}
+	for i := 0; i < n; i++ {
+		out = append(out, i)
+	}
+	return out
+}
+
+func reads(n Named) int {
+	switch v := n.(type) {
+	case Dog:
+		return len(v.name)
+	}
+	return 0
+}
+
+func takes(n sink Named) []int {
+	switch v := n.(type) {
+	case Box:
+		return v.items
+	}
+	return []int{}
+}
+
+func main() {
+	a := fill(2)
+	b := fill(3)
+	a = a[:1]
+	println(len(a), len(b))
+	println(reads(Dog{"rex"}), len(takes(Box{b})))
+}

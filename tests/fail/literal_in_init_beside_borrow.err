@@ -1,0 +1,16 @@
+error[E0810]: `cfg` is captured by a function literal that writes it while `first` borrows from it
+  at fail/literal_in_init_beside_borrow.cb:10:19
+   |
+ 9 |     first := &cfg.items[0]
+   |              ~~~~~~~~~~~~~ `first` borrows from `cfg` here
+10 |     grow := func() { cfg.items = append(cfg.items, "b") }
+   |                      ^^^ `cfg` is captured by a function literal that writes it here
+11 |     grow()
+12 |     println(first)
+   |             ~~~~~ `first` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `first` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+cb: found 1 error; run `cb explain E0810` to read more about it

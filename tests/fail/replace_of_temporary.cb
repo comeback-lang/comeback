@@ -1,0 +1,10 @@
+package main
+
+type Box struct{ items []int }
+
+func build() Box { return Box{} }
+
+func main() {
+	old := replace(&build(), Box{})
+	println(len(old.items))
+}

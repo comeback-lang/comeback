@@ -1,0 +1,10 @@
+error[E0801]: a loop that borrows its elements declares the variable that borrows them
+  at fail/range_borrow_into_old_variable.cb:9:9
+  |
+9 |     for n, u = range &users {
+  |            ^ `u` was declared before the loop, and cannot borrow a new element on each turn
+  |                      ~ `range &` lends each element in place
+  |
+help: declare the variables of the loop with `:=`
+
+cb: found 1 error; run `cb explain E0801` to read more about it

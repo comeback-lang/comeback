@@ -1,0 +1,12 @@
+error[E0803]: what `a` holds cannot be borrowed as the union `Mark`
+  at fail/borrow_seen_as_union_assertion.cb:17:11
+   |
+17 |     m := &a.(Mark) or { return "?" }
+   |           ~ `a` is an `any`, which holds each value as the type it was stored with
+   |              ^^^^ a `Mark` would have to be built around the value, and what is built is no place
+   |
+note: a borrow of what a value holds names a type the value is stored as, or an interface type that is a set of methods
+help: borrow it as each type that `Mark` lists, in turn: `&a.(Circle)`, `&a.(Label)`
+help: or take the value out, without the `&`: `a.(Mark)` is a `Mark` of its own
+
+cb: found 1 error; run `cb explain E0803` to read more about it

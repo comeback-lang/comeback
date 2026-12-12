@@ -1,0 +1,13 @@
+error[E0701]: `conns[0]` cannot be consumed by `Close`: that would move it out of the slice `conns`
+  at fail/move_by_sink_receiver.cb:11:10
+   |
+10 |     conns := []Conn{{buf: []byte{1}}}
+   |     ~~~~~ `conns` is declared here
+11 |     println(conns[0].Close())
+   |             ^^^^^^^^ a `Conn` is moved, not copied
+   |
+note: a `Conn` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(conns[0])`
+help: to take the value and leave another in its place, write `replace(&conns[0], ...)`
+
+cb: found 1 error; run `cb explain E0701` to read more about it

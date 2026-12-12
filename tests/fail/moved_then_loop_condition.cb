@@ -1,0 +1,25 @@
+package main
+
+type Item struct {
+	tag  string
+	nums []int
+}
+
+func item(tag string) Item {
+	return Item{tag: tag, nums: []int{1, 2}}
+}
+
+func keep(it sink Item) int {
+	return len(it.nums)
+}
+
+func main() {
+	a := item("a")
+	n := 1
+	for len(a.nums) > 0 {
+		if n > 0 {
+			println(keep(a))
+		}
+		n--
+	}
+}

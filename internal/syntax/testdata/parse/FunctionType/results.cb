@@ -1,0 +1,13 @@
+package main
+
+var a func()
+
+var b func() (int, string)
+
+var c func(string) int ! error
+
+var d func() int?
+
+var e (func() int)?
+
+var g func() func() int

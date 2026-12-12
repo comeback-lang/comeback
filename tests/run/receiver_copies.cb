@@ -1,0 +1,29 @@
+// compat: go
+package main
+
+type Counter struct{ n int }
+
+func (c Counter) Next() Counter {
+	c.n++
+	return c
+}
+
+func (c Counter) Sum(xs []int) int {
+	for _, x := range xs {
+		c.n += x
+	}
+	return c.n
+}
+
+func (c Counter) Twice() int {
+	n := c.n
+	c.n = n * 2
+	println(c.n)
+	return n
+}
+
+func main() {
+	c := Counter{}
+	c = c.Next()
+	println(c.Sum([]int{1, 2}), c.Twice())
+}

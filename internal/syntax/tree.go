@@ -20,7 +20,7 @@ const (
 	NodeFuncDecl  // a function or, with a receiver, a method
 	NodeReceiver  // Flag: FlagInout or FlagSink for those modes
 	NodeSignature // parameters and results; the error type of `T ! E`, when there is one
-	NodeParam     // names that share one type; Flag: FlagVariadic
+	NodeParam     // names that share one type; Flag: FlagVariadic, and FlagInout or FlagSink for those modes
 	NodeConstDecl // Flag: FlagGrouped when written with parentheses
 	NodeConstSpec
 	NodeVarDecl
@@ -37,8 +37,10 @@ const (
 	NodeOptionalType  // `T?`
 	NodeResultType    // `T ! E`; the value is absent for `! E`
 	NodeInterfaceType // its elements are NodeMethodSpec and NodeUnion
-	NodeMethodSpec    // a method an interface asks for
+	NodeMethodSpec    // a method an interface asks for; Flag: FlagInout or FlagSink for the mode of its receiver
 	NodeUnion         // `A | B | C` in an interface; also one type alone, embedded or a single member
+	NodePointerType   // `*T`
+	NodeFuncType      // `func` and a signature
 
 	// Statements. Declarations are statements too.
 	NodeBlock
@@ -56,6 +58,7 @@ const (
 	NodeContinue
 	NodeFallthrough
 	NodeLabeled
+	NodeDefer // the call is a NodeCall
 
 	// Expressions.
 	NodeIdent  // Name: the identifier
@@ -64,7 +67,7 @@ const (
 	NodeRune   //
 	NodeString //
 	NodeParen
-	NodeUnary  // Op: the operator
+	NodeUnary  // Op: the operator; `&` for a borrow and `*` for what a pointer owns
 	NodeBinary // Op: the operator
 	NodeCall   // also a conversion, when the callee is a type; Flag: FlagVariadic for `f(xs...)`
 	NodeSelector
@@ -74,6 +77,7 @@ const (
 	NodeKeyValue
 	NodeOr         // `x or return`, `x or { ... }`, `x or e { ... }`; the handler is a NodeReturn or a NodeBlock
 	NodeTypeAssert // `x.(T)`; the type is absent for the `x.(type)` of a type switch
+	NodeFuncLit    // a function literal
 
 	nodeKindCount
 )
@@ -116,8 +120,13 @@ func layout(kind NodeKind) [4]string {
 		return [4]string{"n:name", "n:type"}
 	case NodeSignature:
 		return [4]string{"l:parameters", "l:results", "n:error"}
-	case NodeOptionalType:
+	case NodeOptionalType, NodePointerType:
 		return [4]string{"n:element"}
+	case NodeFuncType:
+		// The signature and the body stand where a function declaration has them.
+		return [4]string{"", "n:signature"}
+	case NodeFuncLit:
+		return [4]string{"", "n:signature", "n:body"}
 	case NodeResultType:
 		return [4]string{"n:value", "n:error"}
 	case NodeInterfaceType, NodeUnion:
@@ -144,7 +153,7 @@ func layout(kind NodeKind) [4]string {
 		return [4]string{"n:element"}
 	case NodeMapType:
 		return [4]string{"n:key", "n:value"}
-	case NodeExprStmt, NodeParen, NodeUnary, NodeIncDec:
+	case NodeExprStmt, NodeParen, NodeUnary, NodeIncDec, NodeDefer:
 		return [4]string{"n:"}
 	case NodeAssign:
 		return [4]string{"l:left", "l:right"}
@@ -189,16 +198,17 @@ var nodeKindNames = [nodeKindCount]string{
 	NodeStructType: "StructType", NodeField: "Field",
 	NodeOptionalType: "OptionalType", NodeResultType: "ResultType", NodeInterfaceType: "InterfaceType",
 	NodeMethodSpec: "MethodSpec", NodeUnion: "Union",
+	NodePointerType: "PointerType", NodeFuncType: "FuncType",
 	NodeBlock: "Block", NodeExprStmt: "ExprStmt", NodeAssign: "Assign", NodeIncDec: "IncDec",
 	NodeIf: "If", NodeFor: "For", NodeRange: "Range", NodeSwitch: "Switch", NodeCase: "Case",
 	NodeTypeSwitch: "TypeSwitch",
 	NodeReturn:     "Return", NodeBreak: "Break", NodeContinue: "Continue",
-	NodeFallthrough: "Fallthrough", NodeLabeled: "Labeled",
+	NodeFallthrough: "Fallthrough", NodeLabeled: "Labeled", NodeDefer: "Defer",
 	NodeIdent: "Ident", NodeInt: "Int", NodeFloat: "Float", NodeRune: "Rune", NodeString: "String",
 	NodeParen: "Paren", NodeUnary: "Unary", NodeBinary: "Binary", NodeCall: "Call",
 	NodeSelector: "Selector", NodeIndex: "Index", NodeSlice: "Slice",
 	NodeCompositeLit: "CompositeLit", NodeKeyValue: "KeyValue",
-	NodeOr: "Or", NodeTypeAssert: "TypeAssert",
+	NodeOr: "Or", NodeTypeAssert: "TypeAssert", NodeFuncLit: "FuncLit",
 }
 
 // String returns the name of a node kind, as the tree dump prints it.

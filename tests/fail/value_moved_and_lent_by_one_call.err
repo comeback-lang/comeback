@@ -1,0 +1,11 @@
+error[E0814]: `b` is moved and lent for reading by one call
+  at fail/value_moved_and_lent_by_one_call.cb:11:10
+   |
+11 |     both(b, b)
+   |          ~ and `b` is lent for reading here
+   |             ^ `b` is moved here
+   |
+note: what a call is lent for writing, or takes over, has to be the only way it reaches that value: the function could change or free the value while it still reads it through the other argument
+help: give the call values that do not overlap: read or `clone` one of them into a variable before the call
+
+cb: found 1 error; run `cb explain E0814` to read more about it

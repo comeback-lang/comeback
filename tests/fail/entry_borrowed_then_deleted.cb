@@ -1,0 +1,8 @@
+package main
+
+func main() {
+	m := map[string][]int{"a": {1}}
+	e := &m["a"] or { return }
+	delete(m, "a")
+	println(len(e))
+}

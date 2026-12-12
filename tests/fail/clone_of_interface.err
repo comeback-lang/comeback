@@ -1,0 +1,10 @@
+error[E0702]: `clone` cannot copy a `Shape`
+  at fail/clone_of_interface.cb:13:13
+   |
+13 |     t := clone(s)
+   |                ^ this cannot be copied
+   |
+note: `Shape` is an interface: the type of the value it holds is not known here, and may be one that cannot be copied
+help: an interface whose values should be copied lists a method for it, as in `Clone() Shape`
+
+cb: found 1 error; run `cb explain E0702` to read more about it

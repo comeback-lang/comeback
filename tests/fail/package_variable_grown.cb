@@ -1,0 +1,12 @@
+package main
+
+var names = []string{"a"}
+
+func add(name string) {
+	names = append(names, name)
+}
+
+func main() {
+	add("b")
+	println(len(names))
+}

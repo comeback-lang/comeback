@@ -20,7 +20,7 @@ func sample() Program {
 		Params:  []int32{0, 1},
 		Results: []int32{2},
 		Locals: []Local{
-			{Kind: LocalParam, Name: "s", Type: ints},
+			{Kind: LocalParam, Name: "s", Type: ints, Dependent: true},
 			{Kind: LocalParam, Name: "i", Type: types.Int},
 			{Kind: LocalResult, Type: types.Int},
 			{Kind: LocalTemp, Type: types.Int},
@@ -54,7 +54,7 @@ func sample() Program {
 					{Kind: StmtAssign, Rv: RvMakeSlice, Dest: LocalPlace(0), A: Int(2), B: Int(2)},
 					{Kind: StmtAssign, Rv: RvUse, Dest: IndexConst(LocalPlace(0), 1), A: Int(7)},
 				},
-				Term: Term{Kind: TermCall, Func: 0, Args: []Arg{{Value: Copy(LocalPlace(0), ints)}, {Value: Int(1)}}, Dests: []Place{LocalPlace(1)}, Then: 1},
+				Term: Term{Kind: TermCall, Func: 0, Args: []Arg{{Value: Copy(LocalPlace(0), ints), Pass: PassLend}, {Value: Int(1)}}, Dests: []Place{LocalPlace(1)}, Then: 1},
 			},
 			{
 				Stmts: []Stmt{{Kind: StmtPrint, Args: []Operand{Copy(LocalPlace(1), types.Int)}, Flag: true}},
@@ -72,7 +72,7 @@ func TestSampleVerifies(t *testing.T) {
 }
 
 func TestText(t *testing.T) {
-	want := `func main.pick(_0 s []int, _1 i int) (_2 int) {
+	want := `func main.pick(_0 s lent []int, _1 i int) (_2 int) {
     _3 int
     _4 int
 b0:
@@ -90,7 +90,7 @@ func main.main() {
 b0:
     _0 = make([]int, 2, 2)
     _0[1] = 7
-    _1 = call main.pick(_0, 1) -> b1
+    _1 = call main.pick(lend _0, 1) -> b1
 b1:
     println(_1)
     return

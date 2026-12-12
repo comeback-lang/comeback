@@ -1,0 +1,9 @@
+package main
+
+type Box struct{ items []int }
+
+func main() {
+	b := Box{}
+	old := take(&b)
+	println(len(old.items))
+}

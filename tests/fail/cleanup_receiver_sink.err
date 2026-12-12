@@ -1,0 +1,13 @@
+error[E0223]: the cleanup method of `File` needs an `inout` receiver
+  at fail/cleanup_receiver_sink.cb:5:6
+  |
+5 | func (f sink File) cleanup() {
+  |      ^^^^^^^^^^^^^ declared in the mode `sink`, which takes the value over
+  |
+note: the compiler calls `cleanup` when the owner of a `File` dies, on the value itself, just before its fields are freed: the method changes the value in place and leaves it where it is
+help: declare the receiver `inout`
+  |
+5 | func (f inout File) cleanup() {
+  |         +++++
+
+cb: found 1 error; run `cb explain E0223` to read more about it

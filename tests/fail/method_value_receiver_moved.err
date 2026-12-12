@@ -1,0 +1,17 @@
+error[E0811]: `b` is moved while a deferred call still needs it
+  at fail/method_value_receiver_moved.cb:14:15
+   |
+11 |     push := b.Push
+   |             ~ a deferred call uses `b` here, and it runs when the function returns
+  ...
+14 |     held := keep(b.Push)
+   |                  ^ `b` is moved here
+15 |     held(3)
+16 | }
+   | ~ the deferred call runs here
+   |
+note: a deferred call runs when the function returns, and what it uses has to be there until then; a value that is moved is no longer there
+help: give the deferred call a value of its own: a copy or a `clone`
+help: or give the value to the deferred call itself, through a parameter that is declared `sink`
+
+cb: found 1 error; run `cb explain E0811` to read more about it

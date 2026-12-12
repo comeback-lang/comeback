@@ -95,7 +95,7 @@ func largest(shapes []Shape) int? {
 // describe asks a shape what it is. The cases are tried in the order they are
 // written, and a case may name an interface.
 func describe(s Shape) string {
-	switch v := s.(type) {
+	switch v := &s.(type) {
 	case Square:
 		return "a square of side " + digits(v.side)
 	case Tagged:
@@ -110,13 +110,13 @@ func describe(s Shape) string {
 
 // doubled is the shape twice as large, for the shapes that can be scaled.
 func doubled(s Shape) Shape? {
-	scaler := s.(Scaler) or return
+	scaler := &s.(Scaler) or return
 	return scaler.Scaled(2)
 }
 
 // measure takes anything, and knows what to do with some of it.
 func measure(x any) int {
-	switch v := x.(type) {
+	switch v := &x.(type) {
 	case int:
 		return v
 	case string:
@@ -177,23 +177,27 @@ func main() {
 	var a Shape = Square{4}
 	var b Shape = Rect{4, 4}
 	println(a == b, a.Area() == b.Area(), a == Square{4}, b == shapes[5], shapes[2] == Dot{})
+	// A map owns its keys: each one is built where it is stored, and found again by a
+	// value that is equal to it.
 	seen := map[Shape]int{}
-	for i := 0; i < len(shapes); i++ {
-		if i != 3 {
-			seen[shapes[i]]++
-		}
-	}
+	seen[Square{3}]++
+	seen[Rect{2, 5}]++
+	seen[Dot{}]++
+	seen[Tagged{Rect{6, 2}, "door"}]++
+	seen[Rect{4, 4}]++
 	seen[Rect{2, 5}]++
 	seen[Square{3}] += 10
 	seen[Dot{}]++
-	for s, n := range seen {
-		println(s.Name(), n)
-	}
+	println("square", seen[shapes[0]] or { 0 })
+	println("rectangle", seen[shapes[1]] or { 0 })
+	println("dot", seen[shapes[2]] or { 0 })
+	println("door", seen[shapes[4]] or { 0 })
+	println("rectangle", seen[shapes[5]] or { 0 })
 
 	// Anything at all fits an any.
 	var maybe int? = 9
 	var nothing int?
-	things := []any{7, "seven", shapes[1], []int{1, 2, 3}, maybe, nothing, 2.5, Dot{}}
+	things := []any{7, "seven", Rect{2, 5}, []int{1, 2, 3}, maybe, nothing, 2.5, Dot{}}
 	for i := 0; i < len(things); i++ {
 		print(measure(things[i]), " ")
 	}

@@ -1,0 +1,14 @@
+error[E0812]: `nums` is borrowed for writing while `lo` borrows from it for writing
+  at fail/two_windows_for_writing.cb:6:9
+  |
+5 |     lo := &nums[0:2]
+  |            ~~~~~~~~~ `lo` borrows `nums` here, to write through it
+6 |     hi := &nums[2:4]
+  |            ^^^^^^^^^ `nums` is borrowed for writing here
+7 |     lo[0] = 10
+  |     ~~~~~ `lo` is used here, after that
+  |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+help: use `lo` for the last time before this, or reach the value through `lo` until then
+
+cb: found 1 error; run `cb explain E0812` to read more about it

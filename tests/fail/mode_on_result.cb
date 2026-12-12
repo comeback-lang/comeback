@@ -1,0 +1,10 @@
+package main
+
+func one() (n inout int) {
+	n = 1
+	return
+}
+
+func main() {
+	println(one())
+}

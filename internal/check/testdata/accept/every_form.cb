@@ -126,7 +126,7 @@ func opt(n int) Shape? {
 }
 
 func eval(e Expr) int {
-	switch v := e.(type) {
+	switch v := &e.(type) {
 	case Lit:
 		return v.v
 	case Add:
@@ -189,9 +189,11 @@ func main() {
 	list = append(list, 4)
 	list = append(list, none)
 	println(len(list), take(none), take(3), take(o))
-	cache["a"] = 1
-	cache["b"] = none
-	if v := cache["a"] {
+	filled := map[string](int?){}
+	filled["a"] = 1
+	filled["b"] = none
+	println(len(cache))
+	if v := filled["a"] {
 		if w := v {
 			println(w)
 		}
@@ -263,15 +265,17 @@ func main() {
 		println(sq.side)
 	}
 	println(c.r, loop())
-	old := delete(table, "a")
-	delete(table, "b")
-	println(old or { 0 }, wide("a") or { 0 })
-	shapes = append(shapes, Circle{3})
-	shapes[0] = Square{1}
+	names := map[string]int{"a": 1}
+	old := delete(names, "a")
+	delete(names, "b")
+	println(old or { 0 }, wide("a") or { 0 }, len(table))
+	drawn := []Shape{Circle{1}, Square{2}}
+	drawn = append(drawn, Circle{3})
+	drawn[0] = Square{1}
 	by := map[string]Shape{"a": Circle{1}}
 	by["b"] = Square{2}
 	got := by["a"] or { Square{0} }
-	println(describe(got), len(shapes), u.name)
+	println(describe(got), len(shapes), len(drawn), u.name)
 	switch o {
 	case none:
 		println("none")

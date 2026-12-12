@@ -1,4 +1,3 @@
-// compat: go
 package main
 
 // A type switch on an interface value asks which type the value is of. The cases
@@ -27,7 +26,7 @@ type Pair struct {
 }
 
 func describe(v any) string {
-	switch x := v.(type) {
+	switch x := &v.(type) {
 	case int:
 		if x < 0 {
 			return "negative int"
@@ -90,7 +89,7 @@ func order(v any) string {
 
 // The default case may stand anywhere.
 func middle(v any) int {
-	switch x := v.(type) {
+	switch x := &v.(type) {
 	default:
 		_ = x
 		return 0

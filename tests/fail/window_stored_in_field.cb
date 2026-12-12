@@ -1,0 +1,12 @@
+package main
+
+type group struct {
+	members []string
+}
+
+func main() {
+	all := []string{"a", "b", "c"}
+	var g group
+	g.members = all[1:]
+	println(len(g.members))
+}

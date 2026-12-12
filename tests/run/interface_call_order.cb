@@ -1,8 +1,11 @@
 package main
 
-// A call through an interface value is evaluated from left to right: first the value
-// the method is called on, then the arguments. What an argument does to the variable
-// the value came from does not change which method runs.
+// A call through a union or an interface value is evaluated from left to right: first
+// the value the method is called on, then the arguments.
+//
+// A union of copy types is copied where the call starts, so what an argument does to
+// the variable does not change which method runs. An interface value is lent to the
+// method instead: nothing can change its variable until the call is over.
 
 type Calc interface {
 	Apply(a int, b int) int
@@ -26,37 +29,46 @@ type Op interface {
 	Apply(a int, b int) int
 }
 
-var current Calc = Add{}
-var op Op = Add{}
-var slots = []Calc{Add{}, Mul{1}}
-var trace string
+type state struct {
+	trace string
+	scale int
+}
 
-// replace changes every variable a call is made through while the call is on its way.
-func replace(n int) int {
-	trace += "r"
-	current = Mul{100}
+// replace changes the union a call is made through while the call is on its way.
+func replace(op inout Op, n int) int {
 	op = Mul{100}
-	slots[0] = Mul{100}
 	return n
 }
 
-func pick() Calc {
-	trace += "p"
-	return current
+// raise leaves a trace, and changes what pick returns from then on.
+func raise(st inout state, n int) int {
+	st.trace += "r"
+	st.scale = 100
+	return n
+}
+
+// pick returns a new value: an Add until raise has run.
+func pick(st inout state) Calc {
+	st.trace += "p"
+	if st.scale != 0 {
+		return Mul{st.scale}
+	}
+	return Add{}
 }
 
 func main() {
-	println(current.Apply(8, replace(2)), current.Name())
-	println(current.Apply(8, 2))
-	op = Add{}
-	println(op.Apply(8, replace(2)), op.Apply(8, 2))
+	var op Op = Add{}
+	println(op.Apply(8, replace(&op, 2)), op.Apply(8, 2))
 
-	slots[0] = Add{}
-	println(slots[0].Apply(replace(1), replace(2)), slots[0].Apply(1, 2))
+	ops := []Op{Add{}, Add{}}
+	println(ops[0].Apply(replace(&ops[0], 1), replace(&ops[1], 2)), ops[0].Apply(1, 2), ops[1].Apply(1, 2))
 
-	current = Add{}
-	trace = ""
-	println(pick().Apply(replace(3), replace(4)), trace)
-	trace = ""
-	println(pick().Apply(pick().Apply(1, replace(1)), 5), trace)
+	st := state{}
+	var current Calc = pick(&st)
+	println(current.Apply(raise(&st, 8), 2), current.Name(), st.trace)
+
+	st = state{}
+	println(pick(&st).Apply(raise(&st, 3), raise(&st, 4)), st.trace)
+	st.trace = ""
+	println(pick(&st).Apply(pick(&st).Apply(1, raise(&st, 1)), 5), st.trace)
 }

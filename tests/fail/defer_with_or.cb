@@ -1,0 +1,11 @@
+package main
+
+func check() ! error {
+	return
+}
+
+func main() {
+	defer check() or {
+	}
+	println(1)
+}

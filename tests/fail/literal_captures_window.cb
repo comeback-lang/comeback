@@ -1,0 +1,11 @@
+package main
+
+func tail(all []int) func() int {
+	w := all[1:]
+	return func() int { return len(w) }
+}
+
+func main() {
+	f := tail([]int{1, 2})
+	println(f())
+}

@@ -57,8 +57,17 @@ func FuncText(p Program, f Func) string {
 		if l.Name != "" {
 			text += " " + l.Name
 		}
-		if l.Ref {
+		for _, flag := range f.Flags {
+			if flag.Local == i {
+				text += " flag of " + placeText(p, f, flag.Place)
+			}
+		}
+		if l.Ref && l.ReadOnly {
+			text += " ref read"
+		} else if l.Ref {
 			text += " ref"
+		} else if l.Dependent {
+			text += " lent"
 		}
 		return text + " " + p.Types.String(l.Type)
 	}
@@ -112,6 +121,8 @@ func placeText(p Program, f Func, place Place) string {
 			}
 		case ProjConcrete:
 			text += ".(" + p.Types.String(step.Type) + ")"
+		case ProjDeref:
+			text += ".*"
 		case ProjIndex:
 			if step.Local < 0 {
 				text += "[" + strconv.FormatInt(step.Const, 10) + "]"
@@ -137,6 +148,8 @@ func operandText(p Program, f Func, o Operand) string {
 		return o.Value.String()
 	case OperandCopy:
 		return placeText(p, f, o.Place)
+	case OperandMove:
+		return "move " + placeText(p, f, o.Place)
 	case OperandZero:
 		return "zero " + p.Types.String(o.Type)
 	}
@@ -160,12 +173,41 @@ func stmtText(p Program, f Func, s Stmt) string {
 		return "delete(" + placeText(p, f, s.Base) + ", " + a + ")"
 	case StmtClear:
 		return "clear(" + placeText(p, f, s.Base) + ")"
+	case StmtBorrow:
+		if s.Mut {
+			return placeText(p, f, s.Dest) + " = &mut " + placeText(p, f, s.Base)
+		}
+		if s.Flag {
+			return placeText(p, f, s.Dest) + " = hold " + placeText(p, f, s.Base)
+		}
+		return placeText(p, f, s.Dest) + " = &" + placeText(p, f, s.Base)
+	case StmtEnd:
+		parts := []string{}
+		for _, l := range s.Locals {
+			parts = append(parts, "_"+strconv.Itoa(int(l)))
+		}
+		return "end " + strings.Join(parts, ", ")
+	case StmtDrop:
+		if s.Flag {
+			return "drop shell " + placeText(p, f, s.Base)
+		}
+		return "drop " + placeText(p, f, s.Base)
+	case StmtSwap:
+		return "swap " + placeText(p, f, s.Dest) + ", " + placeText(p, f, s.Base)
 	}
-	base := placeText(p, f, s.Base)
+	// A statement that has no base leaves the field at the first local, which a
+	// function without locals has not got.
+	base := "?"
+	if s.Base.Global || int(s.Base.Root) < len(f.Locals) {
+		base = placeText(p, f, s.Base)
+	}
 	value := "?"
 	switch s.Rv {
 	case RvUse:
 		value = a
+		if s.Flag {
+			value = "hold " + a
+		}
 	case RvUnary:
 		value = opText[s.Op] + a
 	case RvBinary:
@@ -185,6 +227,9 @@ func stmtText(p Program, f Func, s Stmt) string {
 		value = "make(" + p.Types.String(PlaceType(p, f, s.Dest)) + ", " + a + ", " + b + ")"
 	case RvWindow:
 		value = base + "[" + a + ":" + b + "]"
+		if s.Mut {
+			value = "&mut " + value
+		}
 		if s.Flag {
 			value = "truncate " + value
 		}
@@ -196,14 +241,24 @@ func stmtText(p Program, f Func, s Stmt) string {
 		value = "copy(" + a + ", " + b + ")"
 	case RvMapEntry:
 		value = "entry " + base + "[" + a + "]"
+		if s.Flag {
+			value = "fresh " + value
+		}
 	case RvMapEnd:
 		value = "end(" + base + ")"
 	case RvMapNext:
 		value = "next(" + base + ", " + a + ", " + b + ")"
-	case RvMapKey:
+	case RvMapKey, RvMapValue:
 		value = "key(" + base + ", " + a + ")"
-	case RvMapValue:
-		value = "value(" + base + ", " + a + ")"
+		if s.Rv == RvMapValue {
+			value = "value(" + base + ", " + a + ")"
+		}
+		switch {
+		case s.Mut:
+			value = "&mut " + value
+		case s.Flag:
+			value = "&" + value
+		}
 	case RvDecode:
 		value = "decode(" + a + ", " + b + ")"
 	case RvMapLookup:
@@ -223,12 +278,77 @@ func stmtText(p Program, f Func, s Stmt) string {
 		value = "tag(" + base + ")"
 	case RvInterface:
 		value = "interface " + p.Types.String(PlaceType(p, f, s.Dest)) + "(" + a + ")"
+		if s.Flag {
+			value = "lend " + value
+		}
+		if s.Mut {
+			value = "mut " + value
+		}
 	case RvAs:
 		value = a + " as " + p.Types.String(PlaceType(p, f, s.Dest))
-	case RvAsMaybe:
-		value = a + " as? " + p.Types.String(p.Types.Elem(PlaceType(p, f, s.Dest)))
+		if s.Flag {
+			value += " (tested)"
+		}
+		if s.Mut {
+			value = "mut " + value
+		}
+	case RvNew:
+		value = "new(" + a + ")"
+	case RvReplace:
+		value = "replace(" + base + ", " + a + ")"
+	case RvClone:
+		value = "clone(" + a + ")"
+	case RvClosure:
+		value = "closure " + funcName(p, s.Func) + "[" + argsText(p, f, s.Passed()) + "]"
+		if s.Flag {
+			value = "own " + value
+		}
+	case RvDefer:
+		value = "defer " + funcName(p, s.Func) + "(" + argsText(p, f, s.Passed()) + ")"
+		if s.Flag {
+			value += ", in a loop"
+		}
+	case RvRunDefers:
+		parts := []string{}
+		for _, arg := range s.Args {
+			parts = append(parts, operandText(p, f, arg))
+		}
+		value = "run deferred " + strings.Join(parts, ", ")
+	}
+	if s.Drops {
+		return placeText(p, f, s.Dest) + " = " + value + ", old dropped"
+	}
+	if s.Fresh {
+		return placeText(p, f, s.Dest) + " = " + value + ", first value"
 	}
 	return placeText(p, f, s.Dest) + " = " + value
+}
+
+// funcName returns the name of a function of the program for the text form.
+func funcName(p Program, index int32) string {
+	if index < 0 || int(index) >= len(p.Funcs) {
+		return "?"
+	}
+	return p.Funcs[index].Name
+}
+
+// argsText returns arguments as the text form writes them, each with the way it is
+// passed.
+func argsText(p Program, f Func, list []Arg) string {
+	args := []string{}
+	for _, arg := range list {
+		text := operandText(p, f, arg.Value)
+		switch arg.Pass {
+		case PassInout:
+			text = "&" + text
+		case PassLend:
+			text = "lend " + text
+		case PassRef:
+			text = "ref " + text
+		}
+		args = append(args, text)
+	}
+	return strings.Join(args, ", ")
 }
 
 func termText(p Program, f Func, t Term) string {
@@ -244,33 +364,41 @@ func termText(p Program, f Func, t Term) string {
 		return "return"
 	case TermIs:
 		return "branch " + operandText(p, f, t.A) + " is " + p.Types.String(t.Type) + ", " + block(t.Then) + ", " + block(t.Else)
+	case TermFind:
+		dest := "?"
+		if len(t.Dests) == 1 {
+			dest = placeText(p, f, t.Dests[0])
+		}
+		amp := "&"
+		if t.Mut {
+			amp = "&mut "
+		}
+		return "find " + dest + " = " + amp + operandText(p, f, t.A) + "[" + operandText(p, f, t.X) + "], " + block(t.Then) + ", " + block(t.Else)
 	case TermCompare:
 		text := "compare " + operandText(p, f, t.X) + " " + opText[t.Op] + " " + operandText(p, f, t.Y) + " -> " + block(t.Then)
 		if len(t.Dests) == 1 {
 			text = placeText(p, f, t.Dests[0]) + " = " + text
 		}
 		return text
-	case TermCall, TermCallMethod:
-		args := []string{}
-		for _, arg := range t.Args {
-			text := operandText(p, f, arg.Value)
-			if arg.Ref {
-				text = "&" + text
-			}
-			args = append(args, text)
-		}
+	case TermCall, TermCallMethod, TermCallValue:
 		dests := []string{}
 		for _, d := range t.Dests {
 			dests = append(dests, placeText(p, f, d))
 		}
 		name := "?"
-		if t.Kind == TermCall {
-			name = p.Funcs[t.Func].Name
-		} else if len(t.Args) > 0 && int(t.Slot) >= 0 && int(t.Slot) < p.Types.NumIMethods(t.Args[0].Value.Type) {
+		switch {
+		case t.Kind == TermCall:
+			name = funcName(p, t.Func)
+		case t.Kind == TermCallValue:
+			name = "value " + operandText(p, f, t.A)
+		case len(t.Args) > 0 && int(t.Slot) >= 0 && int(t.Slot) < p.Types.NumIMethods(t.Args[0].Value.Type):
 			// The interface type the value is seen as, and the method it asks for.
 			name = "(" + p.Types.String(t.Args[0].Value.Type) + ")." + p.Types.IMethod(t.Args[0].Value.Type, int(t.Slot)).Name
 		}
-		text := "call " + name + "(" + strings.Join(args, ", ") + ") -> " + block(t.Then)
+		text := "call " + name + "(" + argsText(p, f, t.Args) + ") -> " + block(t.Then)
+		if t.Unwind != 0 {
+			text += " unwind " + block(t.Unwind)
+		}
 		if len(dests) > 0 {
 			text = strings.Join(dests, ", ") + " = " + text
 		}
@@ -290,9 +418,18 @@ func termText(p Program, f Func, t Term) string {
 		case PanicHash:
 			need = x + " can be hashed"
 		}
-		return "check " + panicText[t.Panic] + " " + need + " -> " + block(t.Then)
+		text := "check " + panicText[t.Panic] + " " + need + " -> " + block(t.Then)
+		if t.Unwind != 0 {
+			text += " unwind " + block(t.Unwind)
+		}
+		return text
 	case TermPanic:
+		if t.Unwind != 0 {
+			return "panic " + operandText(p, f, t.A) + " unwind " + block(t.Unwind)
+		}
 		return "panic " + operandText(p, f, t.A)
+	case TermResume:
+		return "resume"
 	case TermUnreachable:
 		return "unreachable"
 	case TermSwitch:

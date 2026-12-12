@@ -1,0 +1,53 @@
+package main
+
+type Log struct{ lines []string }
+
+func (l inout Log) Add(s string) {
+	l.lines = append(l.lines, s)
+}
+
+func (l inout Log) Flush() ! error {
+	l.lines = []string{}
+}
+
+func show(xs []int) {
+	println(len(xs))
+}
+
+func keep(xs sink []int) {
+	println(len(xs))
+}
+
+func total(xs []int) (sum int) {
+	defer func() { sum *= 2 }()
+	for _, v := range xs {
+		sum += v
+	}
+	return sum
+}
+
+func each(xs []int) {
+	for _, v := range xs {
+		defer println(v)
+	}
+}
+
+func main() {
+	log := Log{}
+	defer func() { _ = log.Flush() }()
+	defer func() {
+		log.Flush() or {
+			println("flush failed")
+		}
+	}()
+	xs := []int{1, 2, 3}
+	defer show(xs)
+	defer show([]int{4, 5})
+	ys := []int{6}
+	defer keep(ys)
+	defer println("done")
+	done := func() { println("literal") }
+	defer done()
+	println(total(xs))
+	each(xs)
+}

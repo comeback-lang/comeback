@@ -1,0 +1,711 @@
+package lower
+
+import (
+	"strconv"
+
+	"github.com/comeback-lang/comeback/internal/check"
+	"github.com/comeback-lang/comeback/internal/mir"
+	"github.com/comeback-lang/comeback/internal/source"
+	"github.com/comeback-lang/comeback/internal/syntax"
+	"github.com/comeback-lang/comeback/internal/types"
+)
+
+// This file lowers function values: function literals and what they capture, named
+// functions and methods used as values, calls through a value, and `defer`.
+//
+// A function literal is a function of its own. What it captures comes first among its
+// parameters: each captured place is reached where it is, read only when the body
+// never writes through it. A literal that is called where it is written is called
+// like any function, with the captured places as arguments. Anywhere else a function
+// value is made, which holds the code and what was captured: the addresses of the
+// places while the literal only borrows, the values themselves when it escapes.
+
+// capture is one place of the functions around a literal that the literal uses: a
+// variable, or a field of one through structs.
+type capture struct {
+	obj    int32   // the variable
+	fields []int32 // the fields that lead from it to the place
+	typ    types.Type
+	name   string // the place as the program writes it
+	node   int32  // its first use in the literal
+}
+
+// capturedPlace returns the variable and the fields of a place a literal captures.
+func (l *lowerer) capturedPlace(node int32) (int32, []int32) {
+	n := l.tree.Node(node)
+	switch n.Kind {
+	case syntax.NodeParen:
+		return l.capturedPlace(n.A)
+	case syntax.NodeIdent:
+		return l.info.Ref[node], []int32{}
+	case syntax.NodeSelector:
+		obj, fields := l.capturedPlace(n.A)
+		sel := l.info.Selections[l.info.Sel[node]]
+		fields = append(fields, sel.Path...)
+		return obj, fields
+	}
+	broken("a captured place of the kind " + n.Kind.String())
+	return 0, []int32{}
+}
+
+func sameFields(a []int32, b []int32) bool {
+	return len(a) == len(b) && startsWith(a, b)
+}
+
+// startsWith reports whether a list of fields begins with another.
+func startsWith(a []int32, prefix []int32) bool {
+	if len(prefix) > len(a) {
+		return false
+	}
+	for i := range prefix {
+		if a[i] != prefix[i] {
+			return false
+		}
+	}
+	return true
+}
+
+// effective returns what a literal captures, with no place twice: a place that lies
+// inside another captured place is reached through that one, so that no two
+// parameters of the literal stand for the same storage.
+func (l *lowerer) effective(cf check.Func) []capture {
+	T := &l.info.Types
+	all := []capture{}
+	for _, c := range cf.Captures {
+		obj, fields := l.capturedPlace(c.Node)
+		all = append(all, capture{obj: obj, fields: fields, node: c.Node})
+	}
+	out := []capture{}
+	for i, c := range all {
+		covered := false
+		for j, other := range all {
+			if i == j || other.obj != c.obj || len(other.fields) > len(c.fields) {
+				continue
+			}
+			if startsWith(c.fields, other.fields) && (len(other.fields) < len(c.fields) || j < i) {
+				covered = true
+			}
+		}
+		if covered {
+			continue
+		}
+		o := l.info.Objects[c.obj]
+		c.typ, c.name = o.Type, o.Name
+		for _, f := range c.fields {
+			u := T.Underlying(c.typ)
+			if T.Kind(u) == types.KindPointer {
+				u = T.Underlying(T.Elem(u))
+			}
+			field := T.Field(u, int(f))
+			c.typ, c.name = field.Type, c.name+"."+field.Name
+		}
+		out = append(out, c)
+	}
+	return out
+}
+
+// initial reports whether a literal runs only while the package is initialized: it is
+// written in an `init` function or in the value of a package variable, and neither it
+// nor a literal around it escapes.
+func (l *lowerer) initial(fi int32) bool {
+	for fi >= 0 && l.info.Funcs[fi].Lit {
+		if l.info.Funcs[fi].Escapes {
+			return false
+		}
+		fi = l.info.Funcs[fi].Outer
+	}
+	if fi < 0 {
+		return true
+	}
+	f := l.info.Funcs[fi]
+	return f.Name == "init" && !f.Method
+}
+
+// lentGlobals adds to what a literal captures the package variables that it names, or
+// that a literal inside it names. A literal that runs while the package is
+// initialized is lent them like the variables of the function around it, so that it
+// never writes one by name, and what it does to them is seen where it is called.
+func (l *lowerer) lentGlobals(node int32, caps []capture) []capture {
+	if l.tree.Node(node).Kind == syntax.NodeIdent {
+		obj := l.info.Ref[node]
+		if _, ok := l.globals[obj]; !ok || obj == 0 {
+			return caps
+		}
+		for _, c := range caps {
+			if c.obj == obj {
+				return caps
+			}
+		}
+		o := l.info.Objects[obj]
+		caps = append(caps, capture{obj: obj, fields: []int32{}, typ: o.Type, name: o.Name, node: node})
+		return caps
+	}
+	for _, child := range l.tree.Children(node) {
+		caps = l.lentGlobals(child, caps)
+	}
+	return caps
+}
+
+// foreign reports whether a variable is one the literal being lowered captures: it
+// belongs to a function around the literal, or it is a package variable that the
+// literal is lent.
+func (l *lowerer) foreign(obj int32) bool {
+	if l.fn < 0 || !l.info.Funcs[l.fn].Lit {
+		return false
+	}
+	o := l.info.Objects[obj]
+	if o.Kind == check.ObjVar && o.Func == -1 {
+		for _, c := range l.caps {
+			if c.obj == obj {
+				return true
+			}
+		}
+		return false
+	}
+	return o.Kind == check.ObjVar && o.Func != -1 && o.Func != l.fn
+}
+
+// resolve turns a path that starts at a variable of a function around the literal
+// into one that starts at the parameter which stands for the captured place.
+func (l *lowerer) resolve(p path) path {
+	fields := []int32{}
+	match := func() int {
+		for i, c := range l.caps {
+			if c.obj == p.cap && sameFields(c.fields, fields) {
+				return i
+			}
+		}
+		return -1
+	}
+	rest := 0
+	found := match()
+	for found < 0 && rest < len(p.steps) {
+		s := p.steps[rest]
+		if s.as != types.Invalid || (!s.deref && s.field < 0) {
+			break
+		}
+		rest++
+		if s.deref {
+			continue
+		}
+		fields = append(fields, int32(s.field))
+		found = match()
+	}
+	if found < 0 {
+		broken("a place of another function that the literal did not capture")
+	}
+	out := path{root: mir.LocalPlace(l.f.Params[found]), typ: l.caps[found].typ, steps: []step{}}
+	for i := rest; i < len(p.steps); i++ {
+		out.steps = append(out.steps, p.steps[i])
+	}
+	return out
+}
+
+// settleCaptures marks the captured places a literal never writes through as read
+// only, once its body is lowered.
+func (l *lowerer) settleCaptures(fi int32) {
+	f := l.prog.Funcs[l.funcAt[fi]]
+	// The program gets its types when lowering ends; the analysis needs them now.
+	now := l.prog
+	now.Types = l.info.Types
+	written := mir.Written(now, f)
+	for i := 0; i < int(f.Captures); i++ {
+		if p := f.Params[i]; !written[p] {
+			f.Locals[p].ReadOnly = true
+		}
+	}
+}
+
+// captured returns the places a literal captures as the function value takes them:
+// lent where they are while the literal borrows, and copied or moved in when it owns
+// what it captured. No code of the program runs here: the places are variables and
+// fields.
+func (l *lowerer) captured(fi int32, owning bool, span source.Span) []mir.Arg {
+	T := &l.info.Types
+	callee := l.prog.Funcs[l.funcAt[fi]]
+	out := []mir.Arg{}
+	for i, c := range l.lits[fi] {
+		p := path{typ: l.info.Objects[c.obj].Type, steps: []step{}}
+		if l.foreign(c.obj) {
+			p.cap = c.obj
+		} else {
+			p.root = l.variable(c.obj)
+		}
+		for _, f := range c.fields {
+			p.steps = append(p.steps, step{field: int(f)})
+		}
+		place, _ := l.commit(p)
+		v := mir.Copy(place, c.typ)
+		v.Span = l.span(c.node) // where the literal uses the place
+		if owning {
+			v.Span = span
+		}
+		arg := mir.Arg{Value: v, Pass: mir.PassInout}
+		switch {
+		case owning && T.IsCopy(c.typ):
+			arg.Pass = mir.PassCopy
+		case owning:
+			arg.Value, arg.Pass = l.give(v), mir.PassMove
+		case callee.Locals[callee.Params[i]].ReadOnly:
+			arg.Pass = mir.PassRef
+		}
+		out = append(out, arg)
+	}
+	return out
+}
+
+// closure makes a function value from a function and what it holds.
+func (l *lowerer) closure(t types.Type, fn int32, held []mir.Arg, owning bool, span source.Span) mir.Operand {
+	args, passes := []mir.Operand{}, []mir.PassKind{}
+	for _, arg := range held {
+		args = append(args, arg.Value)
+		passes = append(passes, arg.Pass)
+	}
+	local := l.temp(t, span)
+	if !owning {
+		l.f.Locals[local].Dependent = true
+	}
+	l.emit(mir.Stmt{Kind: mir.StmtAssign, Rv: mir.RvClosure, Dest: mir.LocalPlace(local), Func: fn, Args: args, Passes: passes, Flag: owning, Span: span})
+	return mir.Copy(mir.LocalPlace(local), t)
+}
+
+// funcLit lowers a function literal that is not called where it is written.
+func (l *lowerer) funcLit(node int32) mir.Operand {
+	fi, ok := l.litAt[node]
+	if !ok {
+		broken("a function literal the checker did not record")
+	}
+	owning := l.info.Funcs[fi].Escapes
+	span := l.span(node)
+	return l.closure(l.typeOf(node), l.funcAt[fi], l.captured(fi, owning, span), owning, span)
+}
+
+// namedFunc returns the function a name stands for where it is used as a value, or
+// -1.
+func (l *lowerer) namedFunc(node int32) int32 {
+	if l.tree.Node(node).Kind != syntax.NodeIdent {
+		return -1
+	}
+	obj := l.info.Ref[node]
+	if obj == 0 || l.info.Objects[obj].Kind != check.ObjFunc {
+		return -1
+	}
+	return l.info.Objects[obj].Func
+}
+
+// isMethodValue reports whether a selector is a method that is not called.
+func (l *lowerer) isMethodValue(node int32) bool {
+	if l.tree.Node(node).Kind != syntax.NodeSelector || l.info.Sel[node] == 0 {
+		return false
+	}
+	kind := l.info.Selections[l.info.Sel[node]].Kind
+	return kind == types.MethodSel || kind == types.InterfaceSel
+}
+
+// local returns a parameter of a function the compiler writes, for a value that is
+// passed the given way.
+func paramFor(name string, t types.Type, pass mir.PassKind) mir.Local {
+	p := mir.Local{Kind: mir.LocalParam, Name: name, Type: t}
+	switch pass {
+	case mir.PassInout:
+		p.Ref = true
+	case mir.PassRef:
+		p.Ref, p.ReadOnly = true, true
+	case mir.PassLend:
+		p.Dependent = true
+	}
+	return p
+}
+
+// forward returns a parameter of a function the compiler writes as an argument of
+// the call the function makes, passed the given way.
+func forward(local int32, t types.Type, pass mir.PassKind) mir.Arg {
+	if pass == mir.PassMove {
+		return mir.Arg{Value: mir.Move(mir.LocalPlace(local), t), Pass: pass}
+	}
+	return mir.Arg{Value: mir.Copy(mir.LocalPlace(local), t), Pass: pass}
+}
+
+// methodValue lowers `x.M` that is not called: a function value that holds x. The
+// function is one the compiler writes, which takes x first and calls the method.
+func (l *lowerer) methodValue(node int32) mir.Operand {
+	T := &l.info.Types
+	n := l.tree.Node(node)
+	span := n.Span
+	sel := l.info.Selections[l.info.Sel[node]]
+	owning := l.info.Aux[node] != check.ValueLent
+	receiver := l.base(n.A)
+	xt := l.typeOf(n.A)
+	if T.Under(xt) == types.KindPointer {
+		xt = T.Elem(T.Underlying(xt))
+	}
+	callee := check.Func{}
+	recvType := xt
+	recvPass := mir.PassRef
+	name := ""
+	if sel.Kind == types.MethodSel {
+		for _, field := range sel.Path {
+			receiver.steps = append(receiver.steps, step{field: int(field)})
+		}
+		receiver.steps = append(receiver.steps, step{deref: true})
+		callee = l.info.Funcs[sel.Method.Func]
+		recvType = l.info.Objects[callee.Recv].Type
+		if l.passOf(callee.Recv) == mir.PassInout {
+			recvPass = mir.PassInout
+		}
+		name = l.prog.Funcs[l.funcAt[sel.Method.Func]].Name + ".value"
+	} else {
+		callee = l.info.Funcs[sel.Asked.Func]
+		name = l.pkg + "." + T.String(xt) + "." + sel.Asked.Name + ".value"
+		if sel.Asked.Mode == types.ModeInout {
+			recvPass = mir.PassInout
+		}
+	}
+	fn, ok := l.thunks[name]
+	if !ok {
+		params := []mir.Local{paramFor("", recvType, recvPass)}
+		passes := []mir.PassKind{}
+		for _, obj := range callee.Params {
+			o := l.info.Objects[obj]
+			passes = append(passes, l.passOf(obj))
+			params = append(params, paramFor(o.Name, o.Type, l.passOf(obj)))
+		}
+		results := []types.Type{}
+		if callee.Fails {
+			results = append(results, l.resultType(callee))
+		} else {
+			for _, obj := range callee.Results {
+				results = append(results, l.info.Objects[obj].Type)
+			}
+		}
+		fn = l.thunk(name, span, params, results, 1, func(ps []int32, rs []int32) {
+			rest := func() []mir.Arg {
+				out := []mir.Arg{}
+				for i, pass := range passes {
+					out = append(out, forward(ps[i+1], l.f.Locals[ps[i+1]].Type, pass))
+				}
+				return out
+			}
+			dests := []mir.Place{}
+			for _, r := range rs {
+				dests = append(dests, mir.LocalPlace(r))
+			}
+			self := mir.Copy(mir.LocalPlace(ps[0]), recvType)
+			switch {
+			case sel.Kind == types.MethodSel:
+				args := []mir.Arg{{Value: self, Pass: l.passOf(callee.Recv)}}
+				args = append(args, rest()...)
+				l.invoke(mir.Term{Kind: mir.TermCall, Func: l.funcAt[sel.Method.Func], Args: args, Dests: dests, Span: span})
+			case T.IsUnion(xt):
+				l.dispatch(ps[0], xt, sel.Asked.Name, rest, dests, span)
+			default:
+				args := []mir.Arg{{Value: self, Pass: mir.PassLend}}
+				if recvPass == mir.PassInout {
+					args[0].Pass = mir.PassInout
+				}
+				args = append(args, rest()...)
+				l.invoke(mir.Term{Kind: mir.TermCallMethod, Slot: sel.Index, Args: args, Dests: dests, Span: span})
+			}
+		})
+		bound := l.prog.Funcs[fn]
+		bound.Bound = true
+		l.prog.Funcs[fn] = bound
+		l.thunks[name] = fn
+	}
+	place, _ := l.commit(receiver)
+	v := mir.Copy(place, recvType)
+	v.Span = l.span(n.A)
+	held := mir.Arg{Value: v, Pass: recvPass}
+	if owning {
+		held.Pass = mir.PassCopy
+		if !T.IsCopy(recvType) {
+			held.Value, held.Pass = l.give(v), mir.PassMove
+		}
+	}
+	return l.closure(l.typeOf(node), fn, []mir.Arg{held}, owning, span)
+}
+
+// dispatch calls a method that a union lists on the member a local holds: a switch on
+// the tag, and a direct call of the method of each member. rest makes the arguments
+// after the receiver, once for each member.
+func (l *lowerer) dispatch(held int32, ut types.Type, name string, rest func() []mir.Arg, dests []mir.Place, span source.Span) {
+	T := &l.info.Types
+	done := l.block()
+	targets := []int32{}
+	for i := 0; i < T.NumMembers(ut); i++ {
+		targets = append(targets, l.block())
+	}
+	l.split(held, ut, targets, span)
+	for i := 0; i < T.NumMembers(ut); i++ {
+		l.cur = targets[i]
+		own := T.Lookup(T.Member(ut, i), name)
+		if own.Kind != types.MethodSel {
+			broken("a member of a union without a method the union lists")
+		}
+		method := l.info.Funcs[own.Method.Func]
+		place := mir.Payload(held, i)
+		for _, field := range own.Path {
+			place = mir.Field(place, int(field))
+		}
+		pass := l.passOf(method.Recv)
+		if pass == mir.PassMove {
+			broken("a method of a member of a union that takes its receiver over")
+		}
+		args := []mir.Arg{{Value: mir.Copy(place, l.info.Objects[method.Recv].Type), Pass: pass}}
+		args = append(args, rest()...)
+		if l.f.Blocks[l.cur].Term.Kind != mir.TermNone {
+			l.dead()
+		}
+		l.end(mir.Term{Kind: mir.TermCall, Func: l.funcAt[own.Method.Func], Args: args, Dests: dests, Then: done, Span: span})
+	}
+	l.cur = done
+}
+
+// callValue lowers a call through a function value. A literal that is called where it
+// is written is called like any function, with what it captures passed first. Any
+// other function value is called where it is: the call needs the place alone, since
+// the function may change what it holds.
+func (l *lowerer) callValue(node int32) []mir.Operand {
+	n := l.tree.Node(node)
+	span := n.Span
+	callee := l.info.Funcs[l.info.Calls[node].Func]
+	fn := l.strip(n.A)
+	if l.tree.Node(fn).Kind == syntax.NodeFuncLit {
+		fi, ok := l.litAt[fn]
+		if !ok {
+			broken("a function literal the checker did not record")
+		}
+		rest := l.arguments(node, callee)
+		args := l.captured(fi, false, l.span(fn))
+		for _, p := range rest {
+			args = append(args, l.settle(p))
+		}
+		dests, results := l.yields(callee, span)
+		l.made(mir.Term{Kind: mir.TermCall, Func: l.funcAt[fi], Args: args, Dests: dests, Span: span}, node)
+		return results
+	}
+	at := mir.Place{}
+	t := l.typeOf(fn)
+	rest := []pending{}
+	if l.isPlace(fn) {
+		from := l.pathFor(fn, true)
+		rest = l.arguments(node, callee)
+		at, _ = l.commit(from)
+	} else {
+		// A function value that is made for the call is held until the call is over.
+		at = l.hold(l.fix(l.value(fn, types.Invalid), span), span)
+		rest = l.arguments(node, callee)
+	}
+	args := []mir.Arg{}
+	for _, p := range rest {
+		args = append(args, l.settle(p))
+	}
+	dests, results := l.yields(callee, span)
+	l.made(mir.Term{Kind: mir.TermCallValue, A: mir.Copy(at, t), Args: args, Dests: dests, Span: span}, node)
+	return results
+}
+
+// ---- Functions the compiler writes
+
+// frame is the state of the function being lowered, kept while the compiler writes
+// another function on the way.
+type frame struct {
+	fn      int32
+	f       mir.Func
+	cur     int32
+	locals  map[int32]int32
+	jumps   map[int32]jump
+	through int32
+	scopes  []scope
+	falls   int
+	gone    map[int32]bool
+	loose   bool
+	writes  bool
+	unused  int32
+	caps    []capture
+	holders map[int32]int32
+	order   []int32
+	loops   int
+	defers  int
+}
+
+// thunk writes a function of the compiler's own: parameters, results, and a body that
+// the caller builds. It returns the index of the function. captures says how many of
+// the parameters are what a function value holds.
+func (l *lowerer) thunk(name string, span source.Span, params []mir.Local, results []types.Type, captures int32, body func(params []int32, results []int32)) int32 {
+	saved := frame{l.fn, l.f, l.cur, l.locals, l.jumps, l.through, l.scopes, l.falls, l.gone, l.loose, l.writes, l.unused, l.caps, l.holders, l.order, l.loops, l.defers}
+	f := mir.Func{Name: name, Span: span, Params: []int32{}, Results: []int32{}, Locals: []mir.Local{}, Blocks: []mir.Block{}, Captures: captures}
+	for _, p := range params {
+		p.Kind, p.Span = mir.LocalParam, span
+		f.Locals = append(f.Locals, p)
+		f.Params = append(f.Params, int32(len(f.Locals)-1))
+	}
+	for _, t := range results {
+		f.Locals = append(f.Locals, mir.Local{Kind: mir.LocalResult, Type: t, Span: span})
+		f.Results = append(f.Results, int32(len(f.Locals)-1))
+	}
+	l.fn, l.f = -2, f
+	l.locals, l.jumps, l.through = map[int32]int32{}, map[int32]jump{}, -1
+	l.scopes, l.falls, l.gone = []scope{}, 0, map[int32]bool{}
+	l.loose, l.writes, l.unused = false, false, 0
+	l.caps, l.holders, l.order, l.loops, l.defers = []capture{}, map[int32]int32{}, []int32{}, 0, 0
+	l.cur = l.block()
+	l.open(true)
+	body(l.f.Params, l.f.Results)
+	l.close(span)
+	l.finish(true, span)
+	l.unwinds()
+	index := int32(len(l.prog.Funcs))
+	l.prog.Funcs = append(l.prog.Funcs, l.f)
+	l.fn, l.f, l.cur, l.locals, l.jumps, l.through = saved.fn, saved.f, saved.cur, saved.locals, saved.jumps, saved.through
+	l.scopes, l.falls, l.gone, l.loose, l.writes, l.unused = saved.scopes, saved.falls, saved.gone, saved.loose, saved.writes, saved.unused
+	l.caps, l.holders, l.order, l.loops, l.defers = saved.caps, saved.holders, saved.order, saved.loops, saved.defers
+	return index
+}
+
+// ---- Deferred calls
+
+// heldCall is a call that a `defer` statement holds back: its function and its
+// arguments are computed, and the call itself is made when the function returns.
+type heldCall struct {
+	term   mir.Term     // the call as it would have been made here
+	yields []types.Type // the types of what it yields
+	union  types.Type   // when valid: the method `name` is called on a value of this union, the first argument
+	name   string
+	print  bool // a call of `print` or `println`: term.Args are what it prints, newline says which
+	line   bool
+}
+
+// made makes a call, or holds it back when it is the call of a `defer` statement.
+func (l *lowerer) made(t mir.Term, node int32) {
+	if l.deferring != node {
+		l.invoke(t)
+		return
+	}
+	held := heldCall{term: t, yields: []types.Type{}}
+	for _, d := range t.Dests {
+		held.yields = append(held.yields, l.f.Locals[d.Root].Type)
+	}
+	l.deferring, l.deferred = 0, held
+}
+
+// deferStmt lowers `defer f(...)`. The function and the arguments are computed here.
+// What the call needs goes to a function the compiler writes, which makes the call
+// and drops what it yields; that function and its arguments are kept until the
+// function around the statement returns.
+func (l *lowerer) deferStmt(node int32) {
+	T := &l.info.Types
+	n := l.tree.Node(node)
+	span := n.Span
+	call := l.strip(n.A)
+	held := heldCall{yields: []types.Type{}}
+	if target := l.info.Calls[call]; target.Kind == check.CallBuiltin {
+		c := l.tree.Node(call)
+		switch target.Builtin {
+		case check.BuiltinPrint, check.BuiltinPrintln:
+			held.print, held.line = true, target.Builtin == check.BuiltinPrintln
+			for i := 0; i < l.tree.ListLen(c.B); i++ {
+				v := l.shown(c.B, i, types.Invalid)
+				pass := mir.PassCopy
+				if v.Reads() && !T.IsCopy(v.Type) {
+					pass = mir.PassLend
+				}
+				held.term.Args = append(held.term.Args, mir.Arg{Value: v, Pass: pass})
+			}
+		case check.BuiltinPanic:
+			held.term = mir.Term{Kind: mir.TermPanic, Args: []mir.Arg{{Value: l.value(l.tree.ListAt(c.B, 0), types.String), Pass: mir.PassCopy}}}
+		default:
+			broken("a deferred call of a builtin that the checker should have refused")
+		}
+	} else {
+		l.deferring = call
+		l.call(call)
+		if l.deferring != 0 {
+			broken("a deferred call that could not be held back")
+		}
+		held = l.deferred
+	}
+	// The pieces of the call, as the function the compiler writes takes them. A
+	// function value that is called comes first.
+	pieces := []mir.Arg{}
+	if held.term.Kind == mir.TermCallValue {
+		pieces = append(pieces, mir.Arg{Value: held.term.A, Pass: mir.PassLend})
+	}
+	pieces = append(pieces, held.term.Args...)
+	args, passes := []mir.Operand{}, []mir.PassKind{}
+	params := []mir.Local{}
+	onward := []mir.PassKind{}
+	for _, piece := range pieces {
+		v, pass := piece.Value, piece.Pass
+		onward = append(onward, pass)
+		switch {
+		case pass == mir.PassCopy && v.Reads() && !T.IsCopy(v.Type):
+			broken("a value of a move type that a deferred call would copy")
+		case (pass == mir.PassLend || pass == mir.PassInout) && l.isTemp(v) && !l.bits(v.Place):
+			// A value that was made for the call is owned by the deferred call, which
+			// lends it on when it runs.
+			v, pass = l.give(v), mir.PassMove
+		case pass == mir.PassMove:
+			v = l.give(v)
+		}
+		args = append(args, v)
+		passes = append(passes, pass)
+		params = append(params, paramFor("", v.Type, pass))
+	}
+	l.defers++
+	name := l.f.Name + ".defer" + strconv.Itoa(l.defers)
+	fn := l.thunk(name, span, params, []types.Type{}, 0, func(ps []int32, rs []int32) {
+		rest := func(from int) []mir.Arg {
+			out := []mir.Arg{}
+			for i := from; i < len(ps); i++ {
+				out = append(out, forward(ps[i], l.f.Locals[ps[i]].Type, onward[i]))
+			}
+			return out
+		}
+		dests := []mir.Place{}
+		for _, t := range held.yields {
+			dests = append(dests, mir.LocalPlace(l.temp(t, span)))
+		}
+		switch {
+		case held.print:
+			shown := []mir.Operand{}
+			for _, p := range ps {
+				shown = append(shown, mir.Copy(mir.LocalPlace(p), l.f.Locals[p].Type))
+			}
+			l.emit(mir.Stmt{Kind: mir.StmtPrint, Args: shown, Flag: held.line, Span: span})
+		case held.term.Kind == mir.TermPanic:
+			l.end(mir.Term{Kind: mir.TermPanic, A: mir.Copy(mir.LocalPlace(ps[0]), types.String), Span: span})
+			l.dead()
+		case held.union != types.Invalid:
+			l.dispatch(ps[0], held.union, held.name, func() []mir.Arg { return rest(1) }, dests, span)
+		case held.term.Kind == mir.TermCallValue:
+			l.invoke(mir.Term{Kind: mir.TermCallValue, A: mir.Copy(mir.LocalPlace(ps[0]), l.f.Locals[ps[0]].Type), Args: rest(1), Dests: dests, Span: span})
+		default:
+			l.invoke(mir.Term{Kind: held.term.Kind, Func: held.term.Func, Slot: held.term.Slot, Args: rest(0), Dests: dests, Span: span})
+		}
+	})
+	holder, ok := l.holders[node]
+	if !ok {
+		broken("a `defer` statement the checker did not record")
+	}
+	l.emit(mir.Stmt{Kind: mir.StmtAssign, Rv: mir.RvDefer, Dest: mir.LocalPlace(holder), Func: fn, Args: args, Passes: passes, Flag: l.loops > 0, Span: span})
+}
+
+// runDefers runs the deferred calls of the function, the last one first, where
+// control is about to leave it.
+func (l *lowerer) runDefers(span source.Span) {
+	if len(l.order) == 0 || l.f.Blocks[l.cur].Term.Kind != mir.TermNone || l.gone[l.cur] {
+		return
+	}
+	l.emit(l.running(span))
+}
+
+// running returns the statement that runs the deferred calls of the function.
+func (l *lowerer) running(span source.Span) mir.Stmt {
+	args := []mir.Operand{}
+	for _, holder := range l.order {
+		args = append(args, mir.Copy(mir.LocalPlace(holder), types.Int))
+	}
+	l.f.Locals = append(l.f.Locals, mir.Local{Kind: mir.LocalTemp, Type: types.Int, Span: span})
+	return mir.Stmt{Kind: mir.StmtAssign, Rv: mir.RvRunDefers, Dest: mir.LocalPlace(int32(len(l.f.Locals) - 1)), Args: args, Span: span}
+}

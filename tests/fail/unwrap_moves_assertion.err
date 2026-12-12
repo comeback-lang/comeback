@@ -1,0 +1,16 @@
+error[E0701]: `s` cannot be unwrapped as a value: that would move what it holds out of the parameter `s`, which the caller lent
+  at fail/unwrap_moves_assertion.cb:12:7
+   |
+11 | func sides(s Shape) int {
+   |            ~ `s` is declared in the default mode, which borrows it from the caller
+12 |     p := s.(Polygon) or { return 0 }
+   |          ^ a `Shape` is moved, not copied
+   |
+note: an interface value owns what it holds, so `Shape` is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to take the caller's value over, declare the parameter `sink`
+help: to look at the value where it is, borrow it
+   |
+12 |     p := &s.(Polygon) or { return 0 }
+   |          +
+
+cb: found 1 error; run `cb explain E0701` to read more about it

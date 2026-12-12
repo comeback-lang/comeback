@@ -1,0 +1,13 @@
+package main
+
+func twice(f func(), g func()) {
+	f()
+	g()
+}
+
+func main() {
+	total := 0
+	bump := func() { total++ }
+	twice(bump, bump)
+	println(total)
+}

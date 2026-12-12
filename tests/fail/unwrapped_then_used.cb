@@ -1,0 +1,38 @@
+package main
+
+type Item struct {
+	tag  string
+	nums []int
+}
+
+type Pair struct {
+	left  Item
+	right Item
+}
+
+func item(tag string) Item {
+	return Item{tag: tag, nums: []int{1}}
+}
+
+func keep(it sink Item) int {
+	return len(it.nums)
+}
+
+func look(it Item) int {
+	return len(it.nums)
+}
+
+func find(ok bool) Item? {
+	if ok {
+		return item("found")
+	}
+	return none
+}
+
+func main() {
+	got := find(true)
+	if it := got {
+		println(it.tag)
+	}
+	println(got != none)
+}

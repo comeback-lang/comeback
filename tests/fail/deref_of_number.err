@@ -1,0 +1,7 @@
+error[E0403]: `*` reads what a pointer owns, and `n` is of type `int`
+  at fail/deref_of_number.cb:5:10
+  |
+5 |     println(*n)
+  |             ^^ `*` cannot be applied to `int`
+
+cb: found 1 error; run `cb explain E0403` to read more about it

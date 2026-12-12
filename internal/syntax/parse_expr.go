@@ -196,8 +196,9 @@ func (p *parser) operandEnd() (int, bool) {
 	return end, k == Semicolon || k == RightParen || k == Comma || k == RightBracket || k == RightBrace || k == EOF
 }
 
-// handlerBlock parses the block of an `or`. The block is a statement list like any
-// other, so what the expression around it has open is set aside and put back.
+// handlerBlock parses the block of an `or`, or the body of a function literal. The block
+// is a statement list like any other, so what the expression around it has open is set
+// aside and put back.
 func (p *parser) handlerBlock() int32 {
 	parens, braces, noLit := p.parens, p.braces, p.noLit
 	block := p.block()
@@ -212,7 +213,9 @@ func (p *parser) handlerBlock() int32 {
 func (p *parser) prefixed(what string) (int32, bool) {
 	tok := p.tok()
 	switch tok.Kind {
-	case Add, Sub, Not, Xor:
+	case Add, Sub, Not, Xor, And, Mul:
+		// `&` borrows a place and `*` reaches what a pointer owns. Before an `or` or a type
+		// assertion, `&` borrows what that form takes out of its operand.
 		p.advance()
 		if !p.startsExpression(p.tok()) {
 			p.valueAfter(tok)
@@ -224,12 +227,6 @@ func (p *parser) prefixed(what string) (int32, bool) {
 		}
 		span := source.Span{Start: tok.Span.Start, End: p.tree.Nodes[operand].Span.End}
 		return p.add(Node{Kind: NodeUnary, Op: tok.Kind, Span: span, A: operand}), true
-	case And:
-		p.unsupported(tok.Span, "borrows (`&x`)")
-		return 0, false
-	case Mul:
-		p.unsupported(tok.Span, "pointers (`*p`)")
-		return 0, false
 	case Arrow:
 		p.unsupported(tok.Span, "channel operations")
 		return 0, false
@@ -253,7 +250,7 @@ func (p *parser) prefixed(what string) (int32, bool) {
 // TypeAssertion = "." "(" PlainType ")" .
 //
 // Operand     = Literal | OperandName | "(" Expression ")" .
-// Literal     = BasicLit | CompositeLit .
+// Literal     = BasicLit | CompositeLit | FunctionLit .
 // BasicLit    = int_lit | float_lit | rune_lit | string_lit .
 // OperandName = identifier .
 // Conversion  = PlainType "(" Expression [ "," ] ")" .
@@ -311,8 +308,11 @@ func (p *parser) primary(what string) (int32, bool) {
 		}
 		node = typ
 	case Func:
-		p.unsupportedWithHelp(tok.Span, "function literals", []string{"declare the function at the top level of the file and use its name"})
-		return 0, false
+		lit, ok := p.funcLit()
+		if !ok {
+			return 0, false
+		}
+		node = lit
 	case Chan:
 		p.unsupported(tok.Span, "channel types")
 		return 0, false
@@ -424,6 +424,44 @@ func (p *parser) primary(what string) (int32, bool) {
 	}
 }
 
+// FunctionLit = "func" Signature Block .
+//
+// Without a body it is a function type, which may stand where a type is an argument.
+func (p *parser) funcLit() (int32, bool) {
+	keyword := p.tok()
+	start := keyword.Span.Start
+	p.advance()
+	if name := p.tok(); name.Kind == Ident && p.peek().Kind == LeftParen {
+		p.fail(diag.Diagnostic{
+			Code:    diag.UnexpectedToken,
+			Message: "a function literal has no name",
+			Primary: diag.Label{Span: name.Span, Text: "expected `(` here"},
+			Notes:   []string{"a function written inside an expression is a value; it gets a name from the variable it is assigned to"},
+			Fixes:   []diag.Fix{{Span: source.Span{Start: keyword.Span.End, End: name.Span.End}, Replacement: "", Text: "remove the name"}},
+		})
+		return 0, false
+	}
+	if p.tok().Kind != LeftParen {
+		d := p.expected("`(`", "the parameters of the function go here")
+		d.Related = []diag.Label{{Span: keyword.Span, Text: "`func` starts a function literal, as in `func(x int) int { return x + 1 }`"}}
+		if p.tok().Kind == LeftBrace {
+			after := keyword.Span.End
+			d.Fixes = []diag.Fix{{Span: source.Span{Start: after, End: after}, Replacement: "()", Text: "a function without parameters has an empty list"}}
+		}
+		p.fail(d)
+		return 0, false
+	}
+	signature, _, ok := p.signature()
+	if !ok {
+		return 0, false
+	}
+	if !p.openBrace(start, "a function literal", "its signature", "expression") {
+		return p.add(Node{Kind: NodeFuncType, Span: p.span(start), B: signature}), true
+	}
+	body := p.handlerBlock()
+	return p.add(Node{Kind: NodeFuncLit, Span: p.span(start), B: signature, C: body}), true
+}
+
 func (p *parser) selector(operand int32) (int32, bool) {
 	dot := p.tok()
 	next := p.peek()
@@ -491,10 +529,23 @@ func (p *parser) index(operand int32) (int32, bool) {
 			high, ok = p.expression("an index")
 		}
 		if ok && p.tok().Kind == Colon {
-			p.unsupportedWithHelp(p.tok().Span, "slices with three indices (`s[a:b:c]`)", []string{
-				"write `s[a:b]`; a window never has spare capacity, so there is nothing for the third index to limit",
-			})
-			ok = false
+			// Go's `s[a:b:c]`, which comeback does not have.
+			colon := p.tok()
+			p.advance()
+			if p.tok().Kind != RightBracket {
+				_, ok = p.expression("an index")
+			}
+			if ok {
+				third := source.Span{Start: colon.Span.Start, End: p.previousEnd(colon.Span.End)}
+				p.failParsed(diag.Diagnostic{
+					Code:    diag.UnexpectedToken,
+					Message: "a slice expression has two indices, not three",
+					Primary: diag.Label{Span: third, Text: "comeback has no `s[a:b:c]`"},
+					Notes:   []string{"in Go the third index limits the capacity of the result; in comeback `s[a:b]` is a window, which never has spare capacity, so there is nothing to limit"},
+					Fixes:   []diag.Fix{{Span: third, Replacement: "", Text: "remove the third index"}},
+				})
+				ok = false
+			}
 		}
 	}
 	p.noLit = outer
@@ -559,7 +610,7 @@ func (p *parser) literalInHeader(name int32, afterStatement bool) bool {
 	}
 	next := p.toks[end+1]
 	meant := next.Kind == LeftBrace || next.Kind == Period || precedence(next.Kind) > 0 ||
-		(afterStatement && written(next))
+		(afterStatement && written(next) && p.headerGoesOn(end+2))
 	if !meant {
 		return false
 	}
@@ -576,6 +627,36 @@ func (p *parser) literalInHeader(name int32, afterStatement bool) bool {
 		}},
 	})
 	return true
+}
+
+// headerGoesOn reports whether the tokens from i on read as the rest of a header: an
+// expression and then the `{` of a block, on the same line. A statement written after
+// `if v := o { ... };` on one line starts with a keyword or has no block.
+func (p *parser) headerGoesOn(i int) bool {
+	switch p.toks[i].Kind {
+	case Break, Continue, Defer, Fallthrough, For, Go, Goto, If, Return, Select, Switch, Var, Const, Type:
+		return false
+	}
+	depth := 0
+	for ; i < len(p.toks); i++ {
+		switch p.toks[i].Kind {
+		case EOF, Semicolon:
+			return false
+		case LeftBrace:
+			if depth == 0 {
+				return true
+			}
+			depth++
+		case LeftParen, LeftBracket:
+			depth++
+		case RightBrace, RightParen, RightBracket:
+			depth--
+			if depth < 0 {
+				return false
+			}
+		}
+	}
+	return false
 }
 
 // CompositeLit = LiteralType LiteralValue .

@@ -1,0 +1,12 @@
+error[E0410]: `h` is assigned, but `h` is a borrow that cannot be written through
+  at fail/borrow_of_read_only_written.cb:10:2
+   |
+ 9 |     h := &c.hits
+   |     ~ `h` borrows from the parameter `c`, which the caller lent for reading
+10 |     h = h + 1
+   |     ^ this would change what `h` only reads
+   |
+note: what can be done through a borrow or a window is what can be done to the place it was made from
+help: to change what the caller lent, declare the parameter `c` in the mode `inout`
+
+cb: found 1 error; run `cb explain E0410` to read more about it

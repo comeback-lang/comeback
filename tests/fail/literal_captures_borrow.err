@@ -1,0 +1,11 @@
+error[E0807]: a function literal that escapes cannot capture `u.name`, which is a borrow
+  at fail/literal_captures_borrow.cb:10:32
+   |
+10 |     return func() string { return u.name }
+   |            ~~~~ this function literal is stored, returned or given away, so it owns what it captures
+   |                                   ^^^^^^ `u.name` refers to a value that something else owns
+   |
+note: a function value that is stored, returned or given away may be called after the function that made it has returned, so it owns everything it captured; a borrow or a window would then outlive what it refers to
+help: make a value of its own before the literal, and capture that: `mine := clone(u.name)`
+
+cb: found 1 error; run `cb explain E0807` to read more about it

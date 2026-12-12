@@ -1,0 +1,17 @@
+package main
+
+func fill(dst inout []int, v int) {
+	for i := 0; i < len(dst); i++ {
+		dst[i] = v
+	}
+}
+
+func zero(xs []int) {
+	fill(&xs, 0)
+}
+
+func main() {
+	xs := []int{1, 2}
+	zero(xs)
+	println(xs[0])
+}

@@ -1,0 +1,10 @@
+error[E0223]: the cleanup method of `File` cannot have parameters
+  at fail/cleanup_with_parameters.cb:5:29
+  |
+5 | func (f inout File) cleanup(force bool) {
+  |                             ^^^^^^^^^^ nothing passes a value for this
+  |
+note: the compiler calls `cleanup` when the owner of a `File` dies, on the value itself, just before its fields are freed, and it has nothing to pass
+help: keep what the method needs in the fields of `File`
+
+cb: found 1 error; run `cb explain E0223` to read more about it

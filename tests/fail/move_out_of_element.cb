@@ -1,0 +1,9 @@
+package main
+
+type Box struct{ items []int }
+
+func main() {
+	boxes := []Box{{items: []int{1}}, {items: []int{2, 3}}}
+	first := boxes[0]
+	println(len(first.items))
+}

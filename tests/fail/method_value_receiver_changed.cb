@@ -1,0 +1,20 @@
+package main
+
+type shape interface {
+	Area() int
+}
+
+type square struct{ side int }
+
+func (s square) Area() int { return s.side * s.side }
+
+type rect struct{ w, h int }
+
+func (r rect) Area() int { return r.w * r.h }
+
+func main() {
+	var s shape = square{side: 3}
+	area := s.Area
+	s = rect{w: 2, h: 5}
+	println(area(), s.Area())
+}

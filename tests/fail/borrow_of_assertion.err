@@ -1,0 +1,10 @@
+error[E0801]: `&s.(Square)` borrows what the assertion finds, and it may find nothing
+  at fail/borrow_of_assertion.cb:12:7
+   |
+12 |     q := &s.(Square)
+   |          ^^^^^^^^^^^ a borrow that may be absent cannot be kept or passed on
+   |
+help: say what to do when the value is of another type: `&s.(Square) or { ... }`
+help: or run a block only when it is of this type: `if v := &s.(Square) { ... }`
+
+cb: found 1 error; run `cb explain E0801` to read more about it

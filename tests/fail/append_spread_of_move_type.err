@@ -1,0 +1,10 @@
+error[E0701]: `append` would duplicate the elements of `more`, and a `Shape` is moved, not copied
+  at fail/append_spread_of_move_type.cb:8:20
+  |
+8 |     all = append(all, more...)
+  |                       ^^^^ each of these elements has one owner
+  |
+note: an interface value owns what it holds, so `Shape` is a move type: `append` copies elements as they are, and two slices would then own what one element holds
+help: move the elements one by one: `replace` or `take` takes each out of a slice that can be written, and `append` adds it
+
+cb: found 1 error; run `cb explain E0701` to read more about it

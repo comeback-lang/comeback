@@ -1,0 +1,14 @@
+error[E0704]: `s` is used where it may have no value yet
+  at fail/variable_without_value_on_one_path.cb:18:9
+   |
+14 |     var s Shape
+   |         ~ `s` is declared here without a value
+  ...
+18 |     return s.Area()
+   |            ^^^^^^^^ `s` has no value on some of the ways to this point
+   |
+note: `Shape` has no zero value, so `s` holds nothing until it is assigned
+note: the compiler follows every way through the function, and one that leaves `s` without a value is enough
+help: assign `s` on every way that leads here, or give it a value where it is declared
+
+cb: found 1 error; run `cb explain E0704` to read more about it

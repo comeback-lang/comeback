@@ -1,0 +1,13 @@
+File package=main
+
+error[E0101]: a function type has no name
+  at FunctionType/with_name.cb:3:12
+  |
+3 | var f func name(int)
+  |            ^^^^ expected `(` here
+  |
+note: a function type says what a function takes and returns, as in `func(int) string`; any function of that shape has the type, whatever its name
+help: remove the name
+  |
+3 | var f func name(int)
+  |            ----

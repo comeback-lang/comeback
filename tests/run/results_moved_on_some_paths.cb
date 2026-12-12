@@ -1,0 +1,76 @@
+// Several values of one result, an error among the alternatives, moved on some ways
+// and freed where the ways meet.
+package main
+
+type Bad struct{ why []string }
+
+func (b Bad) Error() string { return "bad" }
+
+func keep(xs sink []int) int { return len(xs) }
+
+func two(n int) ([]int, []string) ! Bad {
+	if n < 0 {
+		return Bad{why: []string{"neg"}}
+	}
+	return []int{n}, []string{"a", "b"}
+}
+
+func pair(n int) ([]int, []string) {
+	return []int{n}, []string{"a", "b"}
+}
+
+func a(n int) int {
+	xs, names := two(n) or { return -1 }
+	total := 0
+	if n > 1 {
+		total += keep(xs)
+	} else if n == 1 {
+		total += len(names)
+		names = []string{}
+	}
+	return total
+}
+
+func b(n int) int {
+	r := two(n)
+	if n > 5 {
+		return 0
+	}
+	xs, names := r or { return len(err.why) }
+	if n == 2 {
+		return keep(xs)
+	}
+	return len(names)
+}
+
+func c(n int) int {
+	xs, names := pair(n)
+	if n%2 == 0 {
+		return keep(xs)
+	}
+	if n%3 == 0 {
+		names = append(names, "c")
+		return len(names)
+	}
+	return 0
+}
+
+func d(n int) int {
+	var o ([]int ! Bad)? = none
+	if n > 0 {
+		o = []int{n}
+	}
+	if n > 2 {
+		if r := o {
+			xs := r or { return 0 }
+			return keep(xs)
+		}
+	}
+	return 1
+}
+
+func main() {
+	for n := -1; n < 8; n++ {
+		println(a(n), b(n), c(n), d(n))
+	}
+}

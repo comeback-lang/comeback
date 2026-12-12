@@ -1,0 +1,11 @@
+error[E0814]: `l` is lent for writing and for reading by one call
+  at fail/interface_lent_for_writing_and_read.cb:33:16
+   |
+33 |     println(lines(&l, l))
+   |                   ^^ `l` is lent for writing here
+   |                       ~ and `l` is lent for reading here
+   |
+note: what a call is lent for writing, or takes over, has to be the only way it reaches that value: the function could change or free the value while it still reads it through the other argument
+help: give the call values that do not overlap: read or `clone` one of them into a variable before the call
+
+cb: found 1 error; run `cb explain E0814` to read more about it

@@ -47,22 +47,28 @@ const (
 	BuiltinAppend
 	BuiltinCap
 	BuiltinClear
+	BuiltinClone
 	BuiltinCopy
 	BuiltinDelete
 	BuiltinLen
 	BuiltinMake
 	BuiltinMax
 	BuiltinMin
+	BuiltinNew
 	BuiltinPanic
 	BuiltinPrint
 	BuiltinPrintln
+	BuiltinReplace
+	BuiltinSwap
+	BuiltinTake
 )
 
 var builtinNames = []string{
 	BuiltinNone: "", BuiltinAppend: "append", BuiltinCap: "cap", BuiltinClear: "clear",
-	BuiltinCopy: "copy", BuiltinDelete: "delete", BuiltinLen: "len", BuiltinMake: "make",
-	BuiltinMax: "max", BuiltinMin: "min", BuiltinPanic: "panic", BuiltinPrint: "print",
-	BuiltinPrintln: "println",
+	BuiltinClone: "clone", BuiltinCopy: "copy", BuiltinDelete: "delete", BuiltinLen: "len",
+	BuiltinMake: "make", BuiltinMax: "max", BuiltinMin: "min", BuiltinNew: "new",
+	BuiltinPanic: "panic", BuiltinPrint: "print", BuiltinPrintln: "println",
+	BuiltinReplace: "replace", BuiltinSwap: "swap", BuiltinTake: "take",
 }
 
 // Object is something a name refers to: a constant, a variable, a type, a function or
@@ -78,9 +84,31 @@ type Object struct {
 	Builtin Builtin        // ObjBuiltin
 	Param   bool           // a parameter or a receiver
 	Result  bool           // a result of a function
-	Mode    types.Mode     // of a receiver
-	Window  bool           // a local declared from a slice expression: it covers part of another slice
-	Used    bool           // a local variable whose value is read somewhere
+	Mode    types.Mode     // of a parameter or a receiver
+	Window  bool           // a local that holds a window: it covers part of a slice something else owns
+	Borrow  bool           // a local declared with `&`: it stands for a place something else owns
+	// ReadOnly is set for a window or a borrow that nothing can be written through.
+	ReadOnly bool
+	// Written is set for a window or a borrow that the function writes through
+	// somewhere: it is then the only way to what it borrows for as long as it lives.
+	Written bool
+	// Seen is set for the variable of a case under `&` that names an interface type:
+	// it is an interface value that is lent what the case found, not a place.
+	Seen bool
+	// From is the value a window or a borrow was declared from, and Source the variable
+	// that value is part of; 0 when there is none.
+	From   int32
+	Source int32
+	Used   bool // a local variable whose value is read somewhere
+	// Lit is, for a local that is declared from a function literal, the index of the
+	// literal in Info.Funcs plus one. While the local is only called, or lent to a
+	// function parameter, the literal borrows what it captured.
+	Lit int32
+	// Bound is, for a local that is declared from a method value of a variable, the
+	// node of the method value plus one. While the local is only called, or lent to a
+	// function parameter, the method value borrows its receiver, and Info.Aux of the
+	// node says ValueLent.
+	Bound int32
 
 	// For package level declarations, which are resolved when they are first needed.
 	state uint8 // unresolved, resolving or resolved
@@ -88,6 +116,12 @@ type Object struct {
 	from  int32 // a constant that repeats an earlier line: the spec it takes type and values from
 	place int32 // a constant or variable: its position among the names of the spec
 	iota  int64 // a constant: the value of iota on its line
+	// undecided is set for a local slice declared without a value, until its first
+	// assignment says whether it owns its elements or holds a window. consumedAt and
+	// writtenAt are where it was first given away and first written through.
+	undecided  bool
+	consumedAt int32
+	writtenAt  int32
 }
 
 const (
@@ -118,6 +152,28 @@ type Func struct {
 	// no body, and its Decl is the NodeMethodSpec, or 0 for the method of the
 	// predeclared `error`. Every such entry comes after the functions of the file.
 	Abstract bool
+	// Value is set, with Abstract, for the signature of a function type: what a call
+	// through a value of the type is checked against. Its Decl is the NodeFuncType.
+	Value bool
+	// Lit is set for a function literal, whose Decl is the NodeFuncLit, and Outer is
+	// the function it is written in: an index into Funcs, or a negative number for the
+	// value of a package variable.
+	Lit   bool
+	Outer int32
+	// Captures holds the places of the functions around a literal that it uses.
+	// Escapes is set for a literal that is stored, returned or given away, which owns
+	// what it captured, and EscapesAt is where that happens.
+	Captures  []Capture
+	Escapes   bool
+	EscapesAt int32
+	// writesGlobal is the first write to a package variable in a literal, and
+	// globalWritten that variable.
+	writesGlobal  int32
+	globalWritten int32
+	// Defers lists the `defer` statements of the function, in the order they are
+	// written, and Deferred is set for a literal that a `defer` statement calls.
+	Defers   []int32
+	Deferred bool
 }
 
 // ConvKind says what an implicit conversion does.
@@ -169,6 +225,9 @@ const (
 	// in Info.Sel of the callee, and Func is the method the interface asks for. On a
 	// union the call goes to the method of the member the value holds.
 	CallInterface
+	// CallValue is a call through a function value; Func is the function that says what
+	// the type of the value takes and returns.
+	CallValue
 )
 
 // Call is what the checker learned about one call expression.
@@ -212,7 +271,8 @@ type Info struct {
 	// An `or` expression: how its block ends (OrLeaves, OrFallback or OrEnds). A
 	// comparison with `none`: 1. A type assertion on a union: the position of the member
 	// it asks for. A type switch: 1 when it covers every case, by a `default` or by
-	// naming every member.
+	// naming every member. The guard of a type switch, `x.(type)`: SwitchTakes when a
+	// case takes what x holds. A call of `new`: NewOfType when its argument is a type.
 	Aux        []int32
 	Calls      []Call
 	Selections []types.Selection
@@ -236,6 +296,15 @@ type Info struct {
 	Error types.Type
 	Any   types.Type
 }
+
+// NewOfType marks a call of `new` whose argument is a type: the value on the heap starts
+// as the zero value of that type.
+const NewOfType = 1
+
+// ValueLent marks a method that is used as a value where it is only lent, to a
+// function parameter in the default mode: the function value borrows its receiver. In
+// every other position it owns the receiver.
+const ValueLent = 2
 
 // How the block of an `or` expression ends.
 const (
@@ -274,6 +343,19 @@ type operand struct {
 	// lent is the parameter or receiver the value is, when it is a slice that the
 	// caller lent for reading. It is 0 for the other windows.
 	lent int32
+	// amp is set for a place written with `&` in front: it is borrowed, not read.
+	amp bool
+	// ro is set for a window that nothing can be written through.
+	ro bool
+	// place is set for the value of a place under another type, as `Bytes(p.data)`:
+	// to store it is to take it out of that place.
+	place bool
+	// dropped is set for the value of a form whose `&` was reported and is ignored:
+	// what is left is a value like any other.
+	dropped bool
+	// reach says how far a place is from its root: the variable itself, a field of it
+	// through structs only, or something inside it that cannot be left empty.
+	reach uint8
 }
 
 type mode uint8
@@ -351,6 +433,25 @@ type checker struct {
 	appendFor  int32
 	appendTo   int32
 	appendStmt int32
+	// copyRecv is the receiver of the method that is being checked, when the method
+	// has a copy of the caller's value. recvWrite is the first write to it and
+	// recvAfter where the statement that writes ends; recvLater and recvEarlier say
+	// whether the copy is read after that or before, and recvAgain that the write may
+	// run more than once.
+	copyRecv    int32
+	recvWrite   int32
+	recvAfter   int
+	recvLater   bool
+	recvEarlier bool
+	recvAgain   bool
+	// stmtEnd is where the statement that is being checked ends.
+	stmtEnd int
+	// ranging lists the slices and maps that the `range` loops around the statement
+	// being checked range over.
+	ranging []ranged
+	// fieldType is the type expression of the field of a struct that is being
+	// resolved: the one place where `nocopy` may stand.
+	fieldType int32
 	// orStmt is an `or` expression that stands as a statement: nothing takes its value.
 	orStmt int32
 	// orWhole is the `or` expression that was entered last, and orOperand what it
@@ -361,6 +462,45 @@ type checker struct {
 	// `switch`, and caseTag the node of that value; both 0 elsewhere.
 	caseNode int32
 	caseTag  int32
+	// ampFor is an `or` expression or a type assertion that stands under `&`: it
+	// borrows what it finds where it is. unwrapOf is the operand of a form that
+	// unwraps it at once, where a fix can put the `&`.
+	ampFor   int32
+	unwrapOf int32
+	// askedOf is a type assertion that is compared with `none`: it only asks whether
+	// the value is of the type, and takes nothing out.
+	askedOf int32
+	// wholes has the places that are given a whole value through a borrow of an
+	// interface type: whether the borrow may stand for a value that is only lent is
+	// known when every function has been checked.
+	wholes []wholeWrite
+	// binds has, for each borrow that an assignment gave another place, the borrow and
+	// the variable the place is part of.
+	binds []bound
+	// useNode is an expression whose value may be a function, and useKind how that
+	// value is used there: called, lent, or held in a new local. heldLit is the literal
+	// that was just checked as the value of a new local, plus one.
+	useNode int32
+	useKind uint8
+	heldLit int32
+	// escapeHow replaces the words that say why a literal escapes, while a use that
+	// needs words of its own is checked.
+	escapeHow string
+	// heldBound is the method value that the declaration being checked holds, plus
+	// one, and bound has the receiver of each method value that a local holds.
+	heldBound int32
+	bound     map[int32]operand
+	// funcOf gives, for a function type, the function that calls through a value of
+	// the type are checked against.
+	funcOf map[types.Type]int32
+	// selfName is the variable that is being declared from a function literal.
+	selfName string
+	// refused holds the captures that a literal that escapes could not take, so that a
+	// literal around it does not report the same place again.
+	refused map[string]bool
+	// escapesAt is where a literal held in a variable escapes, while its captures are
+	// checked.
+	escapesAt int32
 	// gone holds the names that tests for presence declared for their first block,
 	// while their second block is checked.
 	gone []int32
@@ -414,7 +554,7 @@ type edge struct {
 
 // Check checks a file.
 func Check(tree syntax.Tree) (Info, []diag.Diagnostic) {
-	c := checker{tree: tree, fn: -1, uses: map[int32][]int32{}, broken: map[int32]bool{}, embedded: map[int32]bool{}, stored: map[types.Type]bool{}, indirectUse: map[edge]bool{}}
+	c := checker{tree: tree, fn: -1, uses: map[int32][]int32{}, broken: map[int32]bool{}, embedded: map[int32]bool{}, stored: map[types.Type]bool{}, indirectUse: map[edge]bool{}, funcOf: map[types.Type]int32{}, refused: map[string]bool{}, bound: map[int32]operand{}}
 	n := len(tree.Nodes)
 	c.info = Info{
 		Types:      types.New(),
@@ -443,6 +583,8 @@ func Check(tree syntax.Tree) (Info, []diag.Diagnostic) {
 	c.sizes()
 	c.throughInterfaces()
 	c.initOrder()
+	c.spreadWrites()
+	c.lentWholes()
 	diag.Sort(c.diags)
 	return c.info, c.diags
 }
@@ -652,6 +794,7 @@ func (c *checker) declareUniverse() {
 		{"int", types.Int}, {"int8", types.Int8}, {"int16", types.Int16}, {"int32", types.Int32}, {"int64", types.Int64},
 		{"uint", types.Uint}, {"uint8", types.Uint8}, {"uint16", types.Uint16}, {"uint32", types.Uint32},
 		{"uint64", types.Uint64}, {"uintptr", types.Uintptr}, {"float32", types.Float32}, {"float64", types.Float64},
+		{"nocopy", types.NoCopy},
 	}
 	for _, b := range basic {
 		c.declare(c.add(Object{Kind: ObjType, Name: b.name, Type: b.typ, state: resolved, Func: -1}))
@@ -666,7 +809,7 @@ func (c *checker) declareUniverse() {
 	c.declare(c.add(Object{Kind: ObjType, Name: "any", Type: c.info.Any, state: resolved, Func: -1}))
 	c.info.Error = T.NewNamed("error", 0)
 	c.declare(c.add(Object{Kind: ObjType, Name: "error", Type: c.info.Error, state: resolved, Func: -1}))
-	for b := BuiltinAppend; b <= BuiltinPrintln; b++ {
+	for b := BuiltinAppend; b <= BuiltinTake; b++ {
 		c.declare(c.add(Object{Kind: ObjBuiltin, Name: builtinNames[b], Builtin: b, state: resolved, Func: -1}))
 	}
 }
@@ -678,7 +821,7 @@ func (c *checker) declareError() {
 	T := &c.info.Types
 	fi := int32(len(c.info.Funcs))
 	text := c.add(Object{Kind: ObjVar, Type: types.String, Func: fi, Result: true, state: resolved})
-	sig := T.Func([]types.Type{}, false, T.Tuple([]types.Type{types.String}))
+	sig := T.Func([]types.Type{}, []types.Mode{}, false, T.Tuple([]types.Type{types.String}))
 	method := c.add(Object{Kind: ObjFunc, Name: "error.Error", Type: sig, Func: fi, state: resolved})
 	c.info.Funcs = append(c.info.Funcs, Func{Object: method, Name: "Error", Params: []int32{}, Results: []int32{text}, Sig: sig, Abstract: true})
 	T.SetUnderlying(c.info.Error, T.Interface([]types.IMethod{{Name: "Error", Sig: sig, Func: fi}}, []types.Type{}))
@@ -688,7 +831,7 @@ func (c *checker) declareError() {
 // the compiler does not implement. A program that uses one is not misspelling anything.
 func later(name string) (string, bool) {
 	switch name {
-	case "clone", "close", "complex", "imag", "new", "real", "recover", "replace", "shared", "swap", "take":
+	case "close", "complex", "imag", "real", "recover", "shared":
 		return "builtin function", true
 	case "comparable", "complex64", "complex128":
 		return "predeclared type", true
@@ -727,6 +870,16 @@ func (c *checker) undefined(ident int32) {
 			Primary: diag.Label{Span: span, Text: "`init` is not a name a program can use"},
 			Notes:   []string{"the functions named `init` run by themselves, in the order they are written, before `main` starts"},
 			Help:    []string{"put the code in a function with another name, and call that from `init` and from here"},
+		})
+		return
+	}
+	if name == c.selfName && name != "" {
+		c.report(diag.Diagnostic{
+			Code:    diag.Undefined,
+			Message: "a function literal cannot call itself through `" + name + "`, the variable it is assigned to",
+			Primary: diag.Label{Span: span, Text: "`" + name + "` has no value until the literal is complete"},
+			Notes:   []string{"a variable is declared after its value is computed, so the literal cannot see it; and a function value that held itself could never be freed"},
+			Help:    []string{"declare a function with a name at the top level of the file: a named function can call itself"},
 		})
 		return
 	}
@@ -771,7 +924,11 @@ func (c *checker) undefined(ident int32) {
 	case name == "fmt":
 		d.Help = []string{"packages cannot be imported yet; to print a line, call the builtin `println`, as in `println(\"Hello\")`"}
 	default:
-		if similar, kind, found := c.similar(name); found {
+		similar, kind, found := c.similar(name)
+		if found && c.info.Objects[c.lookup(similar)].Kind == ObjBuiltin && !c.called(span) {
+			found = false // a builtin can only be called, and this name is not
+		}
+		if found {
 			d.Fixes = []diag.Fix{{Span: span, Replacement: similar, Text: "a " + kind + " with a similar name exists"}}
 			// The variable that was most likely meant is not also reported as unused:
 			// one mistake, one message.
@@ -817,6 +974,16 @@ func (c *checker) similar(name string) (string, string, bool) {
 		}
 	}
 	return best, bestKind, found
+}
+
+// called reports whether the name at a span is followed by the arguments of a call.
+func (c *checker) called(span source.Span) bool {
+	text := c.tree.File.Text
+	at := int(span.End)
+	for at < len(text) && text[at] == ' ' {
+		at++
+	}
+	return at < len(text) && text[at] == '('
 }
 
 // closest returns the candidate closest to a misspelled name, if one is close enough.

@@ -1,0 +1,10 @@
+error[E0401]: `swap` exchanges two values of one type, and these are an `int` and an `int8`
+  at fail/swap_of_two_types.cb:5:11
+  |
+5 |     swap(&a, &b)
+  |          ~~ this is an `int`
+  |              ^^ this is an `int8`
+  |
+note: each place gets the value of the other, so each value must fit the other place as it is
+
+cb: found 1 error; run `cb explain E0401` to read more about it

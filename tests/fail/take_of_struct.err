@@ -1,0 +1,10 @@
+error[E0422]: `take` empties an optional, and `b` is a `Box`
+  at fail/take_of_struct.cb:7:14
+  |
+7 |     old := take(&b)
+  |                 ^^ there is no `none` to leave behind here
+  |
+note: `take(&place)` yields what an optional place holds and leaves `none` in it
+help: to take the value and leave another in its place, write `replace(&b, ...)`
+
+cb: found 1 error; run `cb explain E0422` to read more about it

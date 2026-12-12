@@ -80,7 +80,7 @@ func TestAcceptsInterfaces(t *testing.T) {
 		text string
 	}{
 		{"a value into an interface", ifaceMain("var s Shape = Circle{1}\ns = Square{2}\nprintln(s.Area())")},
-		{"an interface as a parameter and a result", iface("func pass(s Shape) Shape { return s }\nfunc main() { println(pass(Circle{1}).Area()) }")},
+		{"an interface as a parameter and a result", iface("func pass(s sink Shape) Shape { return s }\nfunc main() { println(pass(Circle{1}).Area()) }")},
 		{"an interface into a narrower one", iface("type Both interface {\n\tShape\n\tNamed\n}\nfunc main() {\n\tvar b Both = Circle{1}\n\tvar s Shape = b\n\tvar n Named = b\n\tprintln(s.Area(), n.Name())\n}")},
 		{"an interface literal", ifaceMain("var s interface{ Area() float64 } = Circle{1}\nvar t Shape = s\nprintln(t.Area())")},
 		{"an alias of an interface", iface("type S = Shape\nfunc main() {\n\tvar s S = Circle{1}\n\tprintln(s.Area())\n}")},
@@ -109,7 +109,7 @@ func TestAcceptsInterfaces(t *testing.T) {
 		{"any compared with constants", ifaceMain("var a any = 1\nprintln(a == 1, a == \"x\", 2.5 == a)")},
 		{"switch on an interface value", ifaceMain("var a any = 1\nswitch a {\ncase 1:\ncase \"one\":\ncase Circle{1}:\n}")},
 		{"interface as a map key", ifaceMain("m := map[any]int{1: 1, \"a\": 2}\nm[Circle{1}] = 3\nprintln(len(m))")},
-		{"interface values in a slice and a struct", iface("type Scene struct {\n\tshapes []Shape\n\tmain   Shape\n\tnote   error?\n}\nfunc main() {\n\ts := Scene{[]Shape{Circle{1}, Square{2}}, Circle{3}, none}\n\tfor i := range s.shapes {\n\t\tprintln(s.shapes[i].Area())\n\t}\n\ts.note = Failed{\"x\"}\n\ts.main = s.shapes[0]\n}")},
+		{"interface values in a slice and a struct", iface("type Scene struct {\n\tshapes []Shape\n\tmain   Shape\n\tnote   error?\n}\nfunc main() {\n\ts := Scene{[]Shape{Circle{1}, Square{2}}, Circle{3}, none}\n\tfor i := range s.shapes {\n\t\tprintln(s.shapes[i].Area())\n\t}\n\ts.note = Failed{\"x\"}\n\ts.main = Square{4}\n}")},
 		{"methods promoted from an embedded field", iface("type Tagged struct {\n\tCircle\n\ttag string\n}\nfunc main() {\n\tvar s Shape = Tagged{Circle{1}, \"t\"}\n\tvar n Named = Tagged{Circle{1}, \"t\"}\n\tprintln(s.Area(), n.Name())\n}")},
 		{"method that returns the interface itself", iface("type Node interface {\n\tNext() Node?\n\tAll() []Node\n}\ntype End struct{}\nfunc (e End) Next() Node? { return none }\nfunc (e End) All() []Node { return []Node{} }\nfunc main() {\n\tvar n Node = End{}\n\tif m := n.Next() {\n\t\t_ = m\n\t}\n\tprintln(len(n.All()))\n}")},
 		{"method with a result that can fail", iface("type Loader interface {\n\tLoad(key string) (int, string) ! error\n\tCount(keys ...string) int\n}\ntype Mem struct{}\nfunc (m Mem) Load(key string) (int, string) ! error { return 1, key }\nfunc (m Mem) Count(keys ...string) int { return len(keys) }\nfunc use(l Loader) int ! error {\n\tn, s := l.Load(\"a\") or return\n\treturn n + len(s) + l.Count(\"a\", \"b\")\n}\nfunc main() { _ = use(Mem{}) }")},
@@ -118,6 +118,10 @@ func TestAcceptsInterfaces(t *testing.T) {
 		{"a local interface type", ifaceMain("type local interface{ Area() float64 }\nvar l local = Circle{1}\nvar s Shape = l\nprintln(s.Area())")},
 		{"an interface that is asked for twice by embedding", iface("type A interface {\n\tShape\n}\ntype B interface {\n\tShape\n}\ntype C interface {\n\tA\n\tB\n}\nfunc main() {\n\tvar c C = Circle{1}\n\tprintln(c.Area())\n}")},
 		{"package variables of interface types", iface("var first Shape = Circle{1}\nvar every = []any{1, \"a\", Circle{2}}\nvar problem error = Failed{\"p\"}\nfunc main() { println(first.Area(), len(every), problem.Error()) }")},
+		{"an interface that lists an inout method", iface("type Grower interface {\n\tinout Area() float64\n}\nfunc main() {\n\tvar g Grower = Counter{1}\n\tprintln(g.Area())\n\tg = Circle{1}\n}")},
+		{"a value lent for writing under an interface", iface("type Grower interface {\n\tinout Area() float64\n}\nfunc grow(g inout Grower) float64 { return g.Area() }\nfunc again(g inout Grower) float64 { return grow(&g) }\nfunc main() {\n\tc := Counter{1}\n\tvar g Grower = Counter{2}\n\tprintln(grow(&c), again(&c), grow(&g))\n}")},
+		{"an inout method through a borrow seen as an interface", iface("type Grower interface {\n\tinout Area() float64\n}\nfunc main() {\n\tvar a any = Counter{1}\n\tswitch v := &a.(type) {\n\tcase Grower:\n\t\tprintln(v.Area())\n\t}\n\tif g := &a.(Grower) {\n\t\tprintln(g.Area())\n\t}\n}")},
+		{"an interface that only reads into one that lists inout", iface("type Grower interface {\n\tinout Area() float64\n}\nfunc main() {\n\tvar s Shape = Circle{1}\n\tvar g Grower = s\n\tprintln(g.Area())\n}")},
 		{"a variable set through a method that an interface may call", iface("type T struct{}\nfunc (t T) Name() string { return label.Name() }\nfunc first(n Named) string { return n.Name() }\nvar title = first(Circle{1})\nvar label Named = T{}\nfunc main() { println(title) }")},
 	}
 	for _, c := range cases {
@@ -138,7 +142,7 @@ func TestRejectsInterfaces(t *testing.T) {
 		{"a method under another spelling", iface("type T struct{}\nfunc (t T) area() float64 { return 0 }\nfunc main() {\n\tvar s Shape = T{}\n\t_ = s\n}"), "E0606@49:16"},
 		{"a method with another signature", iface("type T struct{}\nfunc (t T) Area() int { return 0 }\nfunc main() {\n\tvar s Shape = T{}\n\t_ = s\n}"), "E0606@49:16"},
 		{"a field where a method is asked for", iface("type T struct{ Area float64 }\nfunc main() {\n\tvar s Shape = T{1}\n\t_ = s\n}"), "E0606@48:16"},
-		{"a method with an inout receiver", ifaceMain("var s Shape = Counter{1}\n_ = s"), "E0199@47:15"},
+		{"a method with an inout receiver", ifaceMain("var s Shape = Counter{1}\n_ = s"), "E0606@47:15"},
 		{"a constant that does not implement", ifaceMain("var s Shape = 3\n_ = s"), "E0606@47:15"},
 		{"an argument that does not implement", iface("func draw(s Shape) {}\nfunc main() { draw(Label{\"x\"}) }"), "E0606@47:20"},
 		{"a result that does not implement", iface("func make() Shape { return Label{\"x\"} }\nfunc main() { _ = make() }"), "E0606@46:28"},
@@ -146,8 +150,6 @@ func TestRejectsInterfaces(t *testing.T) {
 		{"an interface that asks for less", iface("func main() {\n\tvar n Named = Circle{1}\n\tvar s Shape = n\n\t_ = s\n}"), "E0606@48:16"},
 		{"an optional into an interface", ifaceMain("var o Circle? = Circle{1}\nvar s Shape = o\n_ = s"), "E0502@48:15 fix= or return"},
 		{"none into any", ifaceMain("var a any = none\n_ = a"), "E0501@47:13"},
-		{"an interface variable without a value", ifaceMain("var s Shape\n_ = s"), "E0511@47:5"},
-		{"an error variable without a value", ifaceMain("var e error\n_ = e"), "E0511@47:5"},
 
 		{"a method listed twice", iface("type T interface {\n\tClose()\n\tClose()\n}\nfunc main() {}"), "E0607@48:2 fix="},
 		{"a method with two signatures through embedding", iface("type T interface {\n\tShape\n\tArea() int\n}\nfunc main() {}"), "E0607@48:2"},
@@ -192,13 +194,21 @@ func TestRejectsInterfaces(t *testing.T) {
 		{"interface compared with a slice", ifaceMain("var a any = 1\ns := []int{1}\nprintln(a == s)"), "E0425@49:11"},
 		{"interface compared with a type that does not implement", ifaceMain("var s Shape = Circle{1}\nprintln(s == Label{\"x\"})"), "E0401@48:11"},
 		{"interface compared with none", ifaceMain("var s Shape = Circle{1}\nprintln(s == none)"), "E0503@48:14"},
-		{"range over interface values", ifaceMain("shapes := []Shape{Circle{1}}\nfor _, s := range shapes {\n\tprintln(s.Area())\n}"), "E0431@48:8"},
+		{"range over interface values", ifaceMain("shapes := []Shape{Circle{1}}\nfor _, s := range shapes {\n\tprintln(s.Area())\n}"), "E0431@48:8 fix=&"},
 		{"an interface parameter assigned", iface("func f(s Shape) {\n\ts = Circle{2}\n}\nfunc main() { f(Circle{1}) }"), "E0410@47:2"},
 
 		{"main that fails with its own error type", iface("func main() ! Failed {\n\treturn Failed{\"x\"}\n}"), "E0217@46:15 fix=error"},
 		{"main that fails with a type that is no error", iface("func main() ! Label {\n\treturn\n}"), "E0217@46:15"},
 		{"init that fails with error", iface("func init() ! error { return }\nfunc main() {}"), "E0217@46:15"},
 		{"main that fails with a value", iface("func main() int ! error { return 1 }"), "E0217@46:10"},
+
+		{"an inout method of an interface on a read only parameter", iface("type Grower interface {\n\tinout Area() float64\n}\nfunc peek(g Grower) float64 { return g.Area() }\nfunc main() { println(peek(Counter{1})) }"), "E0410@49:38"},
+		{"an interface that lists inout into one that only reads", iface("type Grower interface {\n\tinout Area() float64\n}\nfunc main() {\n\tvar g Grower = Counter{1}\n\tvar s Shape = g\n\t_ = s\n}"), "E0606@51:16"},
+		{"a sink method in an interface", iface("type Eater interface {\n\tsink Eat()\n}\nfunc main() {}"), "E0199@47:2"},
+		{"an interface parameter given another value", iface("type Grower interface {\n\tinout Area() float64\n}\nfunc reset(g inout Grower) { g = Circle{1} }\nfunc main() {\n\tc := Counter{1}\n\treset(&c)\n}"), "E0806@49:30"},
+		{"an interface parameter given another value through a borrow", iface("type Grower interface {\n\tinout Area() float64\n}\nfunc reset(g inout Grower) {\n\tb := &g\n\tb = Circle{1}\n}\nfunc main() {\n\tc := Counter{1}\n\treset(&c)\n}"), "E0806@51:2"},
+		{"a borrow seen as an interface given another value", iface("type Grower interface {\n\tinout Area() float64\n}\nfunc main() {\n\tvar a any = Counter{1}\n\tif g := &a.(Grower) {\n\t\tg = Circle{1}\n\t}\n}"), "E0806@52:3"},
+		{"a borrow seen as a union the value is no member of", iface("func main() {\n\tvar a any = Number{1}\n\tswitch v := &a.(type) {\n\tcase Token:\n\t\t_ = v\n\t}\n}"), "E0803@49:7"},
 
 		{"a variable that a method reached through an interface needs", iface("type T struct{}\nfunc (t T) Name() string { return title }\nfunc first(n Named) string { return n.Name() }\nvar title = first(T{})\nfunc main() { println(title) }"), "E0216@49:5"},
 	}

@@ -1,0 +1,14 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Bad
+
+error[E0101]: expected a call, found `}`
+  at DeferStmt/nothing.cb:5:1
+  |
+4 |     defer
+  |     ~~~~~ `defer` is followed by a call, as in `defer f.Close()`
+5 | }
+  | ^ the call to run when the function returns goes here

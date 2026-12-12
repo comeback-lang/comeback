@@ -1,0 +1,12 @@
+error[E0812]: `a` is changed while `n` borrows from it for writing
+  at fail/swap_part_of_place.cb:11:3
+   |
+10 |     if n := &a {
+   |        ~~~~~~~ `n` borrows `a` here, to write through it
+11 |         swap(&a, &n.next)
+   |         ^^^^^^^^^^^^^^^^^ `a` is changed here
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+help: use `n` for the last time before this, or reach the value through `n` until then
+
+cb: found 1 error; run `cb explain E0812` to read more about it

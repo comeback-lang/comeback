@@ -1,0 +1,12 @@
+package main
+
+var recent []int
+
+func init() {
+	all := []int{1, 2, 3}
+	recent = all[1:]
+}
+
+func main() {
+	println(len(recent))
+}

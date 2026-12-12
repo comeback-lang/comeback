@@ -1,0 +1,18 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Bad
+
+error[E0101]: `defer` needs a call
+  at DeferStmt/not_a_call.cb:4:8
+  |
+4 |     defer done
+  |     ~~~~~ `defer` runs a call when the function around it returns
+  |           ^^^^ this is not a call
+  |
+help: call it
+  |
+4 |     defer done()
+  |               ++

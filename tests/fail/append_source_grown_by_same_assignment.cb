@@ -1,0 +1,11 @@
+package main
+
+type table struct {
+	rows [][]int
+}
+
+func main() {
+	t := table{rows: [][]int{{1}, {2}}}
+	t.rows[0], t.rows[1] = append(t.rows[0], 100), append(t.rows[1], t.rows[0]...)
+	println(len(t.rows[0]), len(t.rows[1]))
+}

@@ -1,0 +1,20 @@
+package main
+
+type shape interface {
+	area() int
+}
+
+type polygon struct {
+	sides []int
+}
+
+func (p polygon) area() int { return len(p.sides) }
+
+func main() {
+	var s shape = polygon{sides: []int{3, 4}}
+	switch v := &s.(type) {
+	case polygon:
+		s = polygon{}
+		println(len(v.sides))
+	}
+}

@@ -113,14 +113,104 @@ grace: Grace left no address
 linus: no user named linus
 ```
 
+Memory is managed without a garbage collector, and the compiler checks that it is safe.
+Every value has one owner and is freed where its owner dies. A function says in its
+signature what it does with a value it is given, and the call shows it:
+
+```go
+package main
+
+type Log struct {
+	name  string
+	lines []string
+}
+
+// The compiler calls cleanup where the owner of a Log dies.
+func (l inout Log) cleanup() {
+	println("closing", l.name, "with", len(l.lines), "lines")
+}
+
+// A parameter without a mode borrows: the caller keeps its Log.
+func count(l Log) int { return len(l.lines) }
+
+// An inout parameter is lent for writing, and the call says so with &.
+func note(l inout Log, text string) { l.lines = append(l.lines, text) }
+
+// A sink parameter takes the value over: the Log dies in here.
+func archive(l sink Log) { println("archived", l.name) }
+
+func main() {
+	a := Log{name: "a"}
+	note(&a, "first")
+	note(&a, "second")
+	last := &a.lines[1] // a borrow of the element: nothing is copied
+	println(count(a), last)
+	b := a // a move: `a` cannot be used from here on
+	archive(b)
+	c := Log{name: "c"}
+	println("done with", c.name)
+}
+```
+
+```
+$ cb run owners.cb
+2 second
+archived a
+closing a with 2 lines
+done with c
+closing c with 0 lines
+```
+
+A program that would use memory after it was freed does not compile. In Go this one
+prints a stale value, and in C it reads storage that is gone:
+
+```go
+package main
+
+func main() {
+	nums := []int{1, 2, 3}
+	first := &nums[0]
+	nums = append(nums, 4)
+	println(first)
+}
+```
+
+```
+$ cb build grown.cb
+error[E0810]: `nums` is changed while `first` borrows from it
+  at grown.cb:6:2
+  |
+5 |     first := &nums[0]
+  |              ~~~~~~~~ `first` borrows `nums` here
+6 |     nums = append(nums, 4)
+  |     ^^^^^^^^^^^^^^^^^^^^^^ `nums` is changed here
+7 |     println(first)
+  |             ~~~~~ `first` is used here, after that
+  |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `first` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+cb: found 1 error; run `cb explain E0810` to read more about it
+```
+
 In the language so far:
 
 * Booleans, every sized integer, `float32` and `float64`, strings, arrays, slices, maps and
   structs, with embedding and promoted fields and methods.
 * Constants, typed and untyped, with `iota`; package variables, set in the order their
   values need; `init` functions.
-* Functions with several results, named results and variadic parameters; methods with a
-  default receiver or an `inout` receiver.
+* Functions with several results, named results and variadic parameters; methods; function
+  values, function literals that capture variables, method values, and `defer`.
+* Parameter and receiver modes: without a mode a value is borrowed for reading, `inout`
+  lends it for writing and the call writes `&x`, `sink` takes it over.
+* Owners and moves: assigning, returning or giving away a slice, a map or anything that
+  holds one moves it, and `clone` makes a deep copy. `*T` is a pointer that owns what it
+  points to, made with `new`.
+* Borrows and windows: `u := &users[3]` and `w := s[2:4]` refer to a value where it is,
+  and `for i, v := range &s` lends each element in place of copying it.
+* Cleanup methods: `func (f inout File) cleanup()` runs where the owner of a value dies,
+  before its fields are freed.
 * `if`, the three forms of `for`, `range` over an integer, a slice, an array, a string and a
   map, `switch` with `fallthrough`, labels with `break` and `continue`.
 * Optionals: `T?` is a `T` or nothing, written `none`. Results: `T ! E` is a `T` or an error
@@ -129,10 +219,13 @@ In the language so far:
   caller, `or { ... }` handles it in place with the error named `err`, and
   `if v := opt { ... } else { ... }` tests for a value.
 * Interfaces with methods and embedding, `error` and `any`, type assertions and type
-  switches. Closed unions: an interface that lists types with `|` is a value that holds
-  exactly one of them.
-* The builtins `len`, `cap`, `append`, `copy`, `delete`, `clear`, `make`, `min`, `max`,
-  `print`, `println` and `panic`.
+  switches; an interface method listed as `inout` may change the value it is called on.
+  Closed unions: an interface that lists types with `|` is a value that holds exactly one
+  of them.
+* The builtins `len`, `cap`, `append`, `copy`, `delete`, `clear`, `make`, `new`, `min`,
+  `max`, `print`, `println` and `panic`, and four that Go does not have: `clone`, and
+  `swap`, `replace` and `take`, which take a value out of a place and leave a valid one
+  behind.
 
 Where comeback already differs from Go:
 
@@ -145,9 +238,19 @@ Where comeback already differs from Go:
 * Go's two value forms yield an optional instead: `m[k]`, `delete(m, k)` and `x.(T)`.
 * A type switch over a closed union must name every member or carry a `default`.
 * A method that changes its receiver declares it `inout` where Go takes a pointer.
+* There is no garbage collector and no pointer that shares. `b := a` moves a slice or a
+  map, and `a` cannot be used afterwards; `&x` borrows, for as long as the borrow is used,
+  and while it is, what it borrows from cannot be changed, moved or freed.
 * A slice passed to a function is lent for the call: the function may read it and pass it
   on, and may not return it or keep it. It returns a slice of its own instead, such as
-  `append([]int{}, s...)`.
+  `clone(s)`. A parameter declared `sink` takes the slice over.
+* A function literal that is only called, or passed to a function, borrows the variables
+  it uses. One that is stored or returned owns what it captured: values of copy types are
+  copied into it, so it does not share a counter with the function that made it.
+* A package variable is written while its package is initialized, by its own value and by
+  `init`, and is read only from then on.
+* A deferred call holds what it was given until the function returns: a value it was lent
+  cannot be changed in between.
 * A map keeps its entries in the order they were inserted, and a loop over a map may assign,
   delete and insert.
 * Every integer operation has one defined result: arithmetic wraps, a shift by the width of
@@ -158,16 +261,14 @@ Where comeback already differs from Go:
   place on both sides.
 * A variable that is only ever written counts as unused.
 
-Not there yet: packages and imports, pointers, function values and closures, generics,
-goroutines and channels, and the ownership checks that will make the language memory safe
-without a garbage collector. Until those checks exist, some forms wait for them: a variable
-of a type without a zero value (a result, an interface, a union) is given its value where it
-is declared, a parameter of an interface type is read only, `m[k]` reads values of copy
-types, and only methods with a default receiver count toward an interface. Memory is not
-freed yet, and a panic prints its message with the position and ends the program. Whatever
-the compiler does not handle yet is reported with a diagnostic code of its own (`E0199`)
-that says what to write meanwhile, so a limit of the compiler is never mistaken for a
-mistake in the program.
+Not there yet: packages and imports, generics, goroutines and channels, and views, which
+let a function return a window or a borrow of what it was given. Until views arrive a
+function returns values it owns. Smaller limits of this version: an interface cannot list a
+`sink` method, and a deferred `clear`, `delete`, `copy` or `swap` has to be wrapped in a
+function literal. A panic prints its message with the position and ends the program.
+Whatever the compiler does not handle yet is reported with a diagnostic code of its own
+(`E0199`) that says what to write meanwhile, so a limit of the compiler is never mistaken
+for a mistake in the program.
 
 Commands:
 
@@ -220,7 +321,7 @@ LLVM's.
 just build        # builds _OUT/cb
 just check        # formatting, static checks, unit tests and the golden suite
 just compat       # the programs that are also Go programs must print the same in Go
-just sanitize     # the golden programs again, built with AddressSanitizer
+just sanitize     # the golden programs again, under AddressSanitizer and its leak checker
 just              # lists every recipe
 ```
 
@@ -235,8 +336,10 @@ just              # lists every recipe
 | `internal/syntax` | lexer, parser and syntax tree |
 | `internal/constant`, `internal/types` | exact constant values, and the table of types |
 | `internal/check` | the checker: names, types, constants, statements |
-| `internal/mir` | the middle representation: a control flow graph over places, with its verifier |
+| `internal/mir` | the middle representation: a control flow graph over places, with its verifier and the two passes that check the frees and the borrows a second time |
 | `internal/lower` | the checked tree to MIR |
+| `internal/own` | the ownership checker: moves and initialization, then borrows and the aliasing rule |
+| `internal/drop` | drop elaboration: the frees, cleanup calls and drop flags where owners die |
 | `internal/emit`, `internal/llvmir` | MIR to LLVM IR |
 | `internal/rtir` | what a program needs at run time (printing, strings, slices, maps, panics), in LLVM IR |
 | `internal/build` | the driver: source file to LLVM IR to executable, through clang |

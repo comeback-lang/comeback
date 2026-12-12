@@ -1,0 +1,65 @@
+File package=main
+  VarDecl
+    VarSpec
+      names:
+        Ident a
+      type: FuncType
+        signature: Signature
+  VarDecl
+    VarSpec
+      names:
+        Ident b
+      type: FuncType
+        signature: Signature
+          results:
+            Param
+              type: Ident int
+            Param
+              type: Ident string
+  VarDecl
+    VarSpec
+      names:
+        Ident c
+      type: FuncType
+        signature: Signature
+          parameters:
+            Param
+              type: Ident string
+          results:
+            Param
+              type: Ident int
+          error: Ident error
+  VarDecl
+    VarSpec
+      names:
+        Ident d
+      type: FuncType
+        signature: Signature
+          results:
+            Param
+              type: OptionalType
+                element: Ident int
+  VarDecl
+    VarSpec
+      names:
+        Ident e
+      type: OptionalType
+        element: Paren
+          FuncType
+            signature: Signature
+              results:
+                Param
+                  type: Ident int
+  VarDecl
+    VarSpec
+      names:
+        Ident g
+      type: FuncType
+        signature: Signature
+          results:
+            Param
+              type: FuncType
+                signature: Signature
+                  results:
+                    Param
+                      type: Ident int

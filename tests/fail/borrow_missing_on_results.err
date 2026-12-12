@@ -1,0 +1,13 @@
+error[E0802]: parameter `low` of `widen` is `inout`, so it takes a variable, and result 1 of `bounds()` is no variable
+  at fail/borrow_missing_on_results.cb:12:8
+   |
+ 7 | func widen(low inout int, high int) {
+   |            ~~~ declared `inout` here
+  ...
+12 |     widen(bounds())
+   |           ^^^^^^^^ the results of this call become the arguments
+   |
+note: an `inout` parameter borrows the caller's value for writing, and the argument is written with `&`, which shows where the call is made that the value may come back changed
+help: store the results in variables first, and pass the one for parameter `low` of `widen` with `&`
+
+cb: found 1 error; run `cb explain E0802` to read more about it

@@ -1,0 +1,13 @@
+package main
+
+func addAll(dst inout []int, src []int) {
+	for i, v := range src {
+		dst[i] += v
+	}
+}
+
+func main() {
+	nums := []int{1, 2, 3}
+	addAll(&nums, nums)
+	println(nums[0])
+}

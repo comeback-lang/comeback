@@ -1,0 +1,8 @@
+package main
+
+func main() {
+	bump := func(n inout int) { n++ }
+	n := 1
+	bump(n)
+	println(n)
+}

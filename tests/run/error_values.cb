@@ -126,7 +126,8 @@ func main() {
 	var second error = NotFound{"a"}
 	var third error = Code(404)
 	println(first == second, first == third, third == Code(404), third.Error())
-	problems := []error{first, third, Invalid{3, "late"}, wrap(third)}
+	// A value that is stored moves: the list gets errors of its own.
+	problems := []error{NotFound{"a"}, Code(404), Invalid{3, "late"}, wrap(third)}
 	for k := 0; k < len(problems); k++ {
 		println(problems[k].Error(), "/", explain(problems[k]))
 	}

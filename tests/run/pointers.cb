@@ -1,0 +1,170 @@
+// Owning pointers: a value on the heap with one owner, reached through `*` and through
+// fields and methods, and the builtins that take a value out of a place that cannot be
+// left empty.
+package main
+
+type Node struct {
+	value int
+	next  *Node?
+}
+
+type Box struct{ items []int }
+
+type Tree struct {
+	left, right *Tree?
+	key         int
+}
+
+type Token struct {
+	id int
+	_  nocopy
+}
+
+type Empty struct{}
+
+func (n Node) Len() int {
+	count := 1
+	if rest := &n.next {
+		count += rest.Len()
+	}
+	return count
+}
+
+func (n inout Node) Bump() {
+	n.value++
+}
+
+func (b sink Box) Done() int {
+	return len(b.items)
+}
+
+func sum(n Node) int {
+	total := n.value
+	cur := &n.next
+	for {
+		node := &cur or { break }
+		total += node.value
+		cur = &node.next
+	}
+	return total
+}
+
+// last sets the value of the last node of a list.
+func last(n inout Node, v int) {
+	cur := &n
+	for {
+		next := &cur.next or { break }
+		cur = &*next
+	}
+	cur.value = v
+}
+
+// push puts a value in front of a list.
+func push(head inout *Node?, v int) {
+	rest := take(&head)
+	head = new(Node{value: v, next: rest})
+}
+
+// insert adds a key to a tree.
+func insert(t inout *Tree?, key int) {
+	node := &t or {
+		t = new(Tree{key: key, left: none, right: none})
+		return
+	}
+	if key < node.key {
+		insert(&node.left, key)
+	} else {
+		insert(&node.right, key)
+	}
+}
+
+// walk prints the keys of a tree in order.
+func walk(t *Tree?) {
+	node := &t or { return }
+	walk(node.left)
+	println(node.key)
+	walk(node.right)
+}
+
+func show(b Box) int { return len(b.items) }
+
+func grow(b inout Box) { b.items = append(b.items, 1) }
+
+func main() {
+	p := new(5)
+	println(*p)
+	*p = 7
+	*p += 1
+	println(*p + 1)
+
+	list := new(Node{value: 1, next: new(Node{value: 2, next: none})})
+	println(list.value, list.Len(), sum(*list))
+	list.Bump()
+	println(list.value)
+	list.value = 10
+	if second := &list.next {
+		println(second.value)
+		second.value = 20
+	}
+	last(&*list, 30)
+	println(sum(*list))
+
+	b := new(Box{items: []int{1, 2}})
+	println(show(*b), len(b.items))
+	grow(&*b)
+	b.items = append(b.items, 3)
+	println(b.items[3])
+	out := *b
+	println(len(out.items))
+
+	c := new(Box{})
+	println(c.Done())
+
+	q := new(int)
+	r := new(3)
+	println(*q == *r, *q, *r)
+	e := new(Empty{})
+	var maybeEmpty *Empty? = new(Empty)
+	println(maybeEmpty == none)
+	f := *e
+	_ = f
+
+	var maybe *Node? = none
+	println(maybe == none)
+	maybe = new(Node{value: 3, next: none})
+	println(maybe == none)
+	head := take(&maybe)
+	println(maybe == none, head == none)
+	old := replace(&list.value, 4)
+	x, y := 1, 2
+	swap(&x, &y)
+	println(old, list.value, x, y)
+
+	var stack *Node? = none
+	push(&stack, 1)
+	push(&stack, 2)
+	push(&stack, 3)
+	if top := &stack {
+		println(top.value, top.Len(), sum(*top))
+	}
+
+	words := []string{"a", "b", "c"}
+	swap(&words[0], &words[2])
+	was := replace(&words[1], "B")
+	println(words[0], words[1], words[2], was)
+	boxes := []Box{{items: []int{1}}, {items: []int{1, 2, 3}}}
+	swap(&boxes[0], &boxes[1])
+	gone := replace(&boxes[0], Box{})
+	println(len(boxes[0].items), len(boxes[1].items), len(gone.items))
+
+	var root *Tree? = none
+	insert(&root, 5)
+	insert(&root, 2)
+	insert(&root, 8)
+	insert(&root, 1)
+	walk(root)
+
+	t := Token{id: 1}
+	u := t
+	println(u.id)
+}

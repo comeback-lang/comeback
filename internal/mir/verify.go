@@ -14,6 +14,7 @@ import (
 // of the program that was compiled.
 func Verify(p Program) []string {
 	v := verifier{p: p, problems: []string{}}
+	v.replaced = replaces(p)
 	if int(p.Main) < 0 || int(p.Main) >= len(p.Funcs) {
 		v.problems = append(v.problems, "the program has no main function")
 	}
@@ -30,6 +31,9 @@ func Verify(p Program) []string {
 			// Only a function that is well formed can be followed along its paths.
 			v.fresh()
 			v.alive()
+			v.ownership(i)
+			v.lends(i)
+			v.unwinding()
 		}
 	}
 	return v.problems
@@ -49,6 +53,9 @@ type verifier struct {
 	f        Func
 	where    string
 	problems []string
+	// replaced says, by function and local, whether the function stores a whole value
+	// through a local that stands for a place: see lent.go.
+	replaced [][]bool
 }
 
 func (v *verifier) fail(text string) {
@@ -110,12 +117,14 @@ func (v *verifier) place(place Place) types.Type {
 	}
 	t := RootType(v.p, v.f, place)
 	for k, step := range place.Proj {
-		if step.Kind == ProjPayload && (k > 0 || place.Global || v.f.Locals[place.Root].Ref) {
-			v.fail("what an alternative holds is reached through something that is not a plain local")
+		if step.Kind == ProjPayload && (k > 0 || place.Global) {
+			// A local that stands for a place is a local as well: what is known of it is
+			// dropped wherever the place may change (see alive.go).
+			v.fail("what an alternative holds is reached through something that is not a local")
 			return types.Invalid
 		}
-		if step.Kind == ProjConcrete && (k > 0 || place.Global || v.f.Locals[place.Root].Ref) {
-			v.fail("what an interface value holds is reached through something that is not a plain local")
+		if step.Kind == ProjConcrete && (k > 0 || place.Global) {
+			v.fail("what an interface value holds is reached through something that is not a local")
 			return types.Invalid
 		}
 		if step.Kind == ProjIndex && step.Local >= 0 {
@@ -158,10 +167,19 @@ func (v *verifier) operand(o Operand) types.Type {
 		if !ok {
 			v.fail("the constant " + o.Value.String() + " cannot have the type " + v.name(o.Type))
 		}
-	case OperandCopy:
+	case OperandCopy, OperandMove:
 		t := v.place(o.Place)
 		if t != types.Invalid && !v.same(t, o.Type) {
-			v.fail("an operand of type " + v.name(o.Type) + " copies a place of type " + v.name(t))
+			verb := " copies"
+			if o.Kind == OperandMove {
+				verb = " moves"
+			}
+			v.fail("an operand of type " + v.name(o.Type) + verb + " a place of type " + v.name(t))
+		}
+		if o.Kind == OperandMove && shared(o.Place) && (len(o.Place.Proj) > 1 || v.f.Locals[o.Place.Root].Ref || v.f.Locals[o.Place.Root].Dependent) {
+			// The whole of what an interface value holds may leave it, which uses the
+			// interface value up. A part of it may not, nor anything that is only lent.
+			v.fail("what an interface value holds is moved out of it in part, or out of one that is lent")
 		}
 	case OperandZero:
 	default:
@@ -207,12 +225,68 @@ func (v *verifier) stmt(s Stmt) {
 			v.fail("clear of a " + v.name(t))
 		}
 		return
+	case StmtBorrow:
+		base, dest := v.place(s.Base), v.place(s.Dest)
+		if base == types.Invalid || dest == types.Invalid {
+			return
+		}
+		if s.Dest.Global || len(s.Dest.Proj) > 0 || !(v.f.Locals[s.Dest.Root].Dependent || v.f.Locals[s.Dest.Root].Ref) {
+			v.fail("a borrow goes to something that is not a dependent local")
+			return
+		}
+		if !v.same(base, dest) {
+			v.fail("a local of type " + v.name(dest) + " borrows a place of type " + v.name(base))
+		}
+		if s.Mut && s.Flag {
+			v.fail("the hold of a loop is lent for writing")
+		}
+		if s.Mut && v.owned(s.Base) {
+			// The interface value has one owner, so what it holds can be written where
+			// it is: through a borrow of the interface value, which says that the
+			// owner lent it.
+			v.fail("what an interface value holds is lent for writing, and not through a borrow of the interface value")
+		}
+		return
+	case StmtEnd:
+		for _, l := range s.Locals {
+			if int(l) < 0 || int(l) >= len(v.f.Locals) {
+				v.fail("the storage of a local that does not exist ends")
+			} else if k := v.f.Locals[l].Kind; k == LocalParam || k == LocalResult {
+				v.fail("the storage of a parameter or a result ends inside the function")
+			}
+		}
+		return
+	case StmtDrop:
+		if shared(s.Base) {
+			v.fail("what an interface value holds is freed apart from it")
+		}
+		v.place(s.Base)
+		return
+	case StmtSwap:
+		a, b := v.place(s.Dest), v.place(s.Base)
+		if a != types.Invalid && b != types.Invalid && !v.same(a, b) {
+			v.fail("a " + v.name(a) + " is exchanged with a " + v.name(b))
+		}
+		for _, place := range []Place{s.Dest, s.Base} {
+			if v.owned(place) {
+				v.fail("what an interface value holds is exchanged, and not through a borrow of the interface value")
+			}
+		}
+		return
 	}
 	dest := v.place(s.Dest)
 	if dest == types.Invalid {
 		return
 	}
-	if shared(s.Dest) || shared(s.Base) {
+	if s.Fresh && (s.Rv != RvUse || s.Drops) {
+		v.fail("a first value that is computed in place, or that frees what was there")
+	}
+	if s.Rv == RvReplace {
+		// The place is written through, as a borrow for writing would be.
+		if v.owned(s.Base) {
+			v.fail("what an interface value holds is replaced, and not through a borrow of the interface value")
+		}
+	} else if shared(s.Dest) || shared(s.Base) {
 		v.fail("what an interface value holds is written to")
 	}
 	agree := func(t types.Type, what string) {
@@ -231,6 +305,9 @@ func (v *verifier) stmt(s Stmt) {
 	switch s.Rv {
 	case RvUse:
 		agree(v.operand(s.A), "a value")
+		if s.Flag && (s.Dest.Global || len(s.Dest.Proj) > 0 || !v.f.Locals[s.Dest.Root].Dependent || v.f.Locals[s.Dest.Root].Ref) {
+			v.fail("the hold of a loop goes to something that does not hold the bits of a value")
+		}
 	case RvUnary:
 		agree(v.operand(s.A), "the operand")
 		if s.Op != OpNeg && s.Op != OpNot && s.Op != OpCompl {
@@ -358,6 +435,12 @@ func (v *verifier) stmt(s Stmt) {
 		} else {
 			agree(T.Elem(m), "a map value")
 		}
+		if s.Flag && (s.Dest.Global || len(s.Dest.Proj) > 0 || !v.f.Locals[s.Dest.Root].Ref) {
+			v.fail("a part of a map entry is lent to something that is not a ref local")
+		}
+		if s.Mut && s.Rv == RvMapKey {
+			v.fail("the key of a map entry is lent for writing")
+		}
 	case RvDecode:
 		if t := v.operand(s.A); t != types.Invalid && v.kind(t) != types.KindString {
 			v.fail("a character is decoded from a " + v.name(t))
@@ -378,8 +461,53 @@ func (v *verifier) stmt(s Stmt) {
 		}
 		// The entry is written where it goes while the key is still needed, so the key
 		// and the map lie elsewhere.
-		if (s.A.Kind == OperandCopy && s.A.Place.Global == s.Dest.Global && s.A.Place.Root == s.Dest.Root) || (s.Base.Global == s.Dest.Global && s.Base.Root == s.Dest.Root) {
+		if (s.A.Reads() && s.A.Place.Global == s.Dest.Global && s.A.Place.Root == s.Dest.Root) || (s.Base.Global == s.Dest.Global && s.Base.Root == s.Dest.Root) {
 			v.fail("a " + v.name(dest) + " is built from a part of the place it is assigned to")
+		}
+	case RvClosure:
+		v.closure(s, dest)
+	case RvDefer:
+		if s.Dest.Global || len(s.Dest.Proj) > 0 || !v.f.Locals[s.Dest.Root].Dependent || v.f.Locals[s.Dest.Root].Ref || dest != types.Int {
+			v.fail("a deferred call is not held by a dependent local of type int")
+		}
+		if int(s.Func) < 0 || int(s.Func) >= len(v.p.Funcs) {
+			v.fail("a deferred call of a function that does not exist")
+			return
+		}
+		callee := v.p.Funcs[s.Func]
+		if len(callee.Results) > 0 {
+			v.fail("a deferred call of " + callee.Name + ", whose results nothing takes")
+		}
+		v.given(s, callee, len(callee.Params), "a deferred call of "+callee.Name)
+	case RvRunDefers:
+		agree(types.Int, "the deferred calls that ran")
+		for _, arg := range s.Args {
+			if local := wholeLocal(arg); local < 0 || arg.Kind != OperandCopy || !v.f.Locals[local].Dependent || v.f.Locals[local].Ref || v.f.Locals[local].Type != types.Int {
+				v.fail("the deferred calls are run for something that does not hold one")
+			}
+		}
+	case RvClone:
+		if a := v.operand(s.A); a != types.Invalid && !v.same(a, dest) {
+			v.fail("a copy of a " + v.name(a) + " is stored as a " + v.name(dest))
+		}
+		if !T.Cloneable(dest) {
+			v.fail("a copy of a " + v.name(dest) + ", which cannot be copied")
+		}
+	case RvNew:
+		a := v.operand(s.A)
+		if v.kind(dest) != types.KindPointer {
+			v.fail("a value on the heap is owned by a " + v.name(dest) + ", which is no pointer")
+		} else if a != types.Invalid && !v.same(a, T.Elem(T.Underlying(dest))) {
+			v.fail("a " + v.name(a) + " on the heap is owned by a " + v.name(dest))
+		}
+	case RvReplace:
+		a, base := v.operand(s.A), v.place(s.Base)
+		if a != types.Invalid && base != types.Invalid && !v.same(a, base) {
+			v.fail("a " + v.name(a) + " replaces a " + v.name(base))
+		}
+		agree(base, "what a place held")
+		if !s.Dest.Global && !s.Base.Global && s.Dest.Root == s.Base.Root {
+			v.fail("what a place held goes to a part of the place")
 		}
 	case RvBuild:
 		v.build(s, dest)
@@ -400,32 +528,37 @@ func (v *verifier) stmt(s Stmt) {
 			v.fail("a " + v.name(a) + " is stored in an interface value as if it were of a type that is no interface")
 		case T.Implements(a, dest).Kind != types.NoFlaw:
 			v.fail("a " + v.name(a) + " is stored in a " + v.name(dest) + ", which it does not implement")
+		case s.Flag && (s.Dest.Global || len(s.Dest.Proj) > 0 || !v.f.Locals[s.Dest.Root].Dependent):
+			v.fail("a value is lent as an interface value to something that is not a dependent local")
+		case s.Flag && s.A.Kind == OperandMove:
+			v.fail("a value that is lent as an interface value is moved")
+		case s.Mut && (!s.Flag || s.A.Kind != OperandCopy):
+			v.fail("a value is lent as an interface value for writing, and it is no place that is lent")
 		}
 		// The value is built where it goes, so what it is built from lies elsewhere.
-		if s.A.Kind == OperandCopy && s.A.Place.Global == s.Dest.Global && s.A.Place.Root == s.Dest.Root {
+		if s.A.Reads() && s.A.Place.Global == s.Dest.Global && s.A.Place.Root == s.Dest.Root {
 			v.fail("a " + v.name(dest) + " is built from a part of the place it is assigned to")
 		}
-	case RvAs, RvAsMaybe:
+	case RvAs:
 		a := v.operand(s.A)
 		if a == types.Invalid {
 			return
 		}
 		to := dest
-		if s.Rv == RvAsMaybe {
-			if v.kind(dest) != types.KindOptional {
-				v.fail("an interface value that may lack a method is assigned to a place of type " + v.name(dest))
-				return
-			}
-			to = T.Elem(dest)
-		}
 		if !T.IsDynamic(a) || !T.IsDynamic(to) {
 			v.fail("a " + v.name(a) + " is taken as a " + v.name(to))
 			return
 		}
-		if s.A.Kind == OperandCopy && s.A.Place.Global == s.Dest.Global && s.A.Place.Root == s.Dest.Root {
+		if s.A.Reads() && s.A.Place.Global == s.Dest.Global && s.A.Place.Root == s.Dest.Root {
 			v.fail("a " + v.name(dest) + " is built from a part of the place it is assigned to")
 		}
-		if s.Rv == RvAs {
+		if s.Flag && wholeLocal(Copy(s.A.Place, s.A.Type)) < 0 {
+			v.fail("an interface value that was tested is not a local")
+		}
+		if s.Mut && (s.A.Kind != OperandCopy || s.Dest.Global || len(s.Dest.Proj) > 0 || !v.f.Locals[s.Dest.Root].Dependent || v.f.Locals[s.Dest.Root].Ref) {
+			v.fail("an interface value is lent for writing as another interface type, and not from a place to a dependent local")
+		}
+		if !s.Flag {
 			// Every method the new type asks for is one the old type asks for too.
 			for i := 0; i < T.NumIMethods(to); i++ {
 				m := T.IMethod(to, i)
@@ -452,7 +585,7 @@ func (v *verifier) build(s Stmt, dest types.Type) {
 	}
 	for _, arg := range s.Args {
 		// The value is built where it goes, so what it is built from lies elsewhere.
-		if arg.Kind == OperandCopy && arg.Place.Global == s.Dest.Global && arg.Place.Root == s.Dest.Root {
+		if arg.Reads() && arg.Place.Global == s.Dest.Global && arg.Place.Root == s.Dest.Root {
 			v.fail("a " + v.name(dest) + " is built from a part of the place it is assigned to")
 		}
 	}
@@ -485,6 +618,68 @@ func (v *verifier) target(block int32) {
 	}
 }
 
+// owned reports whether a place lies in what an interface value holds and is reached
+// from the owner of the interface value, not through a borrow of it. Such a place is
+// only read.
+func (v *verifier) owned(place Place) bool {
+	return shared(place) && (place.Global || !v.f.Locals[place.Root].Ref)
+}
+
+// given checks what an RvClosure or an RvDefer passes to the first parameters of a
+// function: one operand for each, of its type.
+func (v *verifier) given(s Stmt, callee Func, count int, what string) {
+	if len(s.Args) != count || len(s.Passes) != count || count > len(callee.Params) {
+		v.fail(what + " with " + strconv.Itoa(len(s.Args)) + " values")
+		return
+	}
+	for i, arg := range s.Args {
+		param := callee.Locals[callee.Params[i]]
+		a := v.operand(arg)
+		if a != types.Invalid && !v.same(a, param.Type) {
+			v.fail("value " + strconv.Itoa(i+1) + " of " + what + " has the type " + v.name(a))
+		}
+		if pass := s.Passes[i]; (pass == PassInout || pass == PassRef) && (arg.Kind != OperandCopy || shared(arg.Place)) {
+			v.fail("value " + strconv.Itoa(i+1) + " of " + what + " is not a place that can be lent")
+		}
+	}
+}
+
+// closure checks an RvClosure: the function exists, it is given what it captures, and
+// what is left of its parameters and its results are those of the type of the value.
+func (v *verifier) closure(s Stmt, dest types.Type) {
+	T := v.p.Types
+	if int(s.Func) < 0 || int(s.Func) >= len(v.p.Funcs) {
+		v.fail("a function value of a function that does not exist")
+		return
+	}
+	callee := v.p.Funcs[s.Func]
+	sig := T.Underlying(dest)
+	if T.Kind(sig) != types.KindFunc {
+		v.fail("a function value is assigned to a place of type " + v.name(dest))
+		return
+	}
+	v.given(s, callee, int(callee.Captures), "a function value of "+callee.Name)
+	rest := len(callee.Params) - int(callee.Captures)
+	if rest < 0 || rest != T.Count(sig) || len(callee.Results) != T.Count(T.Results(sig)) {
+		v.fail("a function value of " + callee.Name + " as a " + v.name(dest))
+		return
+	}
+	for i := 0; i < rest; i++ {
+		if pt := callee.Locals[callee.Params[int(callee.Captures)+i]].Type; !v.same(pt, T.At(sig, i)) {
+			v.fail("parameter " + strconv.Itoa(i+1) + " of " + callee.Name + " as a " + v.name(dest))
+		}
+	}
+	for i, r := range callee.Results {
+		if !v.same(callee.Locals[r].Type, T.At(T.Results(sig), i)) {
+			v.fail("result " + strconv.Itoa(i+1) + " of " + callee.Name + " as a " + v.name(dest))
+		}
+	}
+	bits := !s.Dest.Global && len(s.Dest.Proj) == 0 && v.f.Locals[s.Dest.Root].Dependent && !v.f.Locals[s.Dest.Root].Ref
+	if s.Flag == bits {
+		v.fail("a function value that owns what it captured goes to a local that owns nothing, or one that borrows to a place that owns")
+	}
+}
+
 // shared reports whether a place lies in what an interface value holds.
 func shared(place Place) bool {
 	return len(place.Proj) > 0 && place.Proj[0].Kind == ProjConcrete
@@ -498,7 +693,7 @@ func (v *verifier) results(dests []Place, yields []types.Type, callee string, ar
 	// one.
 	for _, d := range dests {
 		for _, arg := range args {
-			if arg.Ref && arg.Value.Kind == OperandCopy && arg.Value.Place.Global == d.Global && arg.Value.Place.Root == d.Root {
+			if arg.Pass == PassInout && arg.Value.Kind == OperandCopy && arg.Value.Place.Global == d.Global && arg.Value.Place.Root == d.Root {
 				v.fail("a result of " + callee + " goes to a place that the call lends")
 			}
 		}
@@ -523,6 +718,14 @@ func (v *verifier) results(dests []Place, yields []types.Type, callee string, ar
 
 func (v *verifier) term(t Term) {
 	T := v.p.Types
+	if t.Unwind != 0 {
+		v.target(t.Unwind)
+		switch t.Kind {
+		case TermCall, TermCallMethod, TermCallValue, TermCompare, TermAssert, TermPanic:
+		default:
+			v.fail("a terminator that cannot panic has a block to unwind to")
+		}
+	}
 	switch t.Kind {
 	case TermGoto:
 		v.target(t.Then)
@@ -532,7 +735,7 @@ func (v *verifier) term(t Term) {
 		if c := v.operand(t.A); c != types.Invalid && !T.IsBoolean(T.Underlying(c)) {
 			v.fail("a branch on a value of type " + v.name(c))
 		}
-	case TermReturn, TermUnreachable:
+	case TermReturn, TermUnreachable, TermResume:
 	case TermCall:
 		v.target(t.Then)
 		if int(t.Func) < 0 || int(t.Func) >= len(v.p.Funcs) {
@@ -550,13 +753,10 @@ func (v *verifier) term(t Term) {
 			if a != types.Invalid && !v.same(a, param.Type) {
 				v.fail("argument " + strconv.Itoa(i+1) + " of " + callee.Name + " has the type " + v.name(a))
 			}
-			if arg.Ref != param.Ref {
-				v.fail("argument " + strconv.Itoa(i+1) + " of " + callee.Name + " is passed the wrong way")
-			}
-			if arg.Ref && arg.Value.Kind != OperandCopy {
+			if arg.Pass == PassInout && arg.Value.Kind != OperandCopy {
 				v.fail("argument " + strconv.Itoa(i+1) + " of " + callee.Name + " is not a place")
 			}
-			if arg.Ref && shared(arg.Value.Place) {
+			if arg.Pass == PassInout && shared(arg.Value.Place) {
 				v.fail("argument " + strconv.Itoa(i+1) + " of " + callee.Name + " lends what an interface value holds")
 			}
 		}
@@ -575,7 +775,7 @@ func (v *verifier) term(t Term) {
 		if it == types.Invalid {
 			return
 		}
-		if !T.IsDynamic(it) || t.Args[0].Ref || t.Args[0].Value.Kind != OperandCopy {
+		if !T.IsDynamic(it) || t.Args[0].Value.Kind != OperandCopy {
 			v.fail("a call through something that is not an interface value in a place")
 			return
 		}
@@ -585,6 +785,12 @@ func (v *verifier) term(t Term) {
 		}
 		m := T.IMethod(it, int(t.Slot))
 		name := "(" + v.name(it) + ")." + m.Name
+		// A method the interface lists as `inout` is lent the value to change it, and
+		// any other is lent it to read.
+		if want := m.Mode == types.ModeInout; (t.Args[0].Pass == PassInout) != want || (!want && t.Args[0].Pass != PassLend) {
+			v.fail("the value of a call of " + name + " is passed the wrong way")
+			return
+		}
 		if len(t.Args)-1 != T.Count(m.Sig) {
 			v.fail("a call of " + name + " with " + strconv.Itoa(len(t.Args)-1) + " arguments")
 			return
@@ -594,7 +800,9 @@ func (v *verifier) term(t Term) {
 			if a != types.Invalid && !v.same(a, T.At(m.Sig, i-1)) {
 				v.fail("argument " + strconv.Itoa(i) + " of " + name + " has the type " + v.name(a))
 			}
-			if t.Args[i].Ref {
+			// The method is declared by the interface type: an argument is lent for
+			// writing exactly where the interface says `inout`.
+			if (t.Args[i].Pass == PassInout) != (T.ParamMode(m.Sig, i-1) == types.ModeInout) {
 				v.fail("argument " + strconv.Itoa(i) + " of " + name + " is passed the wrong way")
 			}
 		}
@@ -603,6 +811,57 @@ func (v *verifier) term(t Term) {
 			yields = append(yields, T.At(T.Results(m.Sig), i))
 		}
 		v.results(t.Dests, yields, name, t.Args)
+	case TermCallValue:
+		v.target(t.Then)
+		ft := v.operand(t.A)
+		if ft == types.Invalid {
+			return
+		}
+		sig := T.Underlying(ft)
+		if T.Kind(sig) != types.KindFunc || t.A.Kind != OperandCopy || shared(t.A.Place) {
+			v.fail("a call through something that is not a function value in a place")
+			return
+		}
+		name := "a " + v.name(ft)
+		if len(t.Args) != T.Count(sig) {
+			v.fail("a call of " + name + " with " + strconv.Itoa(len(t.Args)) + " arguments")
+			return
+		}
+		for i, arg := range t.Args {
+			a := v.operand(arg.Value)
+			if a != types.Invalid && !v.same(a, T.At(sig, i)) {
+				v.fail("argument " + strconv.Itoa(i+1) + " of " + name + " has the type " + v.name(a))
+			}
+			if arg.Pass == PassInout && (arg.Value.Kind != OperandCopy || shared(arg.Value.Place)) {
+				v.fail("argument " + strconv.Itoa(i+1) + " of " + name + " is not a place that can be lent")
+			}
+		}
+		yields := []types.Type{}
+		for i := 0; i < T.Count(T.Results(sig)); i++ {
+			yields = append(yields, T.At(T.Results(sig), i))
+		}
+		v.results(t.Dests, yields, name, t.Args)
+	case TermFind:
+		v.target(t.Then)
+		v.target(t.Else)
+		m, k := v.operand(t.A), v.operand(t.X)
+		if m == types.Invalid || k == types.Invalid {
+			return
+		}
+		if t.A.Kind != OperandCopy || v.kind(m) != types.KindMap {
+			v.fail("an entry is looked for in something that is not a map in a place")
+			return
+		}
+		if !v.same(k, T.Key(T.Underlying(m))) {
+			v.fail("an entry is looked for under a key of type " + v.name(k))
+		}
+		if len(t.Dests) != 1 || t.Dests[0].Global || len(t.Dests[0].Proj) > 0 || v.place(t.Dests[0]) == types.Invalid || !v.f.Locals[t.Dests[0].Root].Ref {
+			v.fail("the entry that is found goes to something that does not stand for a place")
+			return
+		}
+		if d := v.f.Locals[t.Dests[0].Root].Type; !v.same(d, T.Elem(T.Underlying(m))) {
+			v.fail("the entry that is found goes to a local of type " + v.name(d))
+		}
 	case TermIs:
 		v.target(t.Then)
 		v.target(t.Else)
@@ -610,14 +869,16 @@ func (v *verifier) term(t Term) {
 		if a == types.Invalid {
 			return
 		}
-		if wholeLocal(t.A) < 0 || v.f.Locals[t.A.Place.Root].Ref {
-			v.fail("a test of the type of something that is not a plain local")
+		if wholeLocal(t.A) < 0 {
+			v.fail("a test of the type of something that is not a local")
 		}
 		switch {
 		case !T.IsDynamic(a):
 			v.fail("a test of the type a " + v.name(a) + " holds")
-		case t.Type == types.Invalid || T.IsInterface(t.Type) || T.IsUntyped(t.Type):
+		case t.Type == types.Invalid || T.IsUnion(t.Type) || T.IsUntyped(t.Type):
 			v.fail("a test for a value of the type " + v.name(t.Type) + " in an interface value")
+		case T.IsDynamic(t.Type):
+			// Whether the value has the methods is found when the program runs.
 		case T.Implements(t.Type, a).Kind != types.NoFlaw:
 			v.fail("a test for a " + v.name(t.Type) + " in a " + v.name(a) + ", which it does not implement")
 		}
@@ -669,8 +930,8 @@ func (v *verifier) term(t Term) {
 		if a == types.Invalid {
 			return
 		}
-		if wholeLocal(t.A) < 0 || v.f.Locals[t.A.Place.Root].Ref {
-			v.fail("a switch on something that is not a plain local")
+		if wholeLocal(t.A) < 0 {
+			v.fail("a switch on something that is not a local")
 		}
 		if n := Alternatives(T, a); n == 0 || n != len(t.Targets) {
 			v.fail("a switch with " + strconv.Itoa(len(t.Targets)) + " targets on a value of type " + v.name(a))

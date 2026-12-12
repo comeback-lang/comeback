@@ -1,4 +1,4 @@
-error[E0199]: storing an `Either` in a `Stringer` is not supported yet: the method `String` of its member `Counter` has an `inout` receiver
+error[E0606]: `Either` does not implement `Stringer`: it has the member `Counter`, which has the method `String` with an `inout` receiver, and the interface only lets `String` read the value
   at fail/union_member_inout_receiver_into_interface.cb:24:19
    |
  4 |     String() string
@@ -14,7 +14,9 @@ error[E0199]: storing an `Either` in a `Stringer` is not supported yet: the meth
    |           ~~~~~~~~ variable `s` is declared here
    |                      ^ this is of type `Either`, and variable `s` is a `Stringer`
    |
-note: what a call through an interface may do to the value it holds is ruled together with ownership; until then, in this version of cb, only a method with a default receiver counts toward an interface
+note: an interface grants each method what it may do to the value: a method listed as `inout M()` may change it, and one listed without a mode only reads it; a type implements the method when its own receiver asks for no more than the interface grants
 note: a union is stored in an interface as the member it holds, so it fits when it lists the methods the interface asks for, or when every one of its members has them
+help: to let the method change the value through the interface, list it as `inout String() string` in `Stringer`
+help: or declare the receiver of `String` without `inout`, when the method changes nothing
 
-cb: found 1 error; run `cb explain E0199` to read more about it
+cb: found 1 error; run `cb explain E0606` to read more about it

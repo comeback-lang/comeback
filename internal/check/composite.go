@@ -18,6 +18,7 @@ func (c *checker) selector(node int32) operand {
 	T := &c.info.Types
 	n := c.tree.Node(node)
 	name := c.tree.Name(n.B)
+	called := c.usedAs(node) == useCalled
 	x := c.expr(n.A)
 	if x.mode == modeInvalid {
 		return invalid()
@@ -35,6 +36,12 @@ func (c *checker) selector(node int32) operand {
 		return invalid()
 	}
 	c.complete(x.typ)
+	if T.Under(x.typ) == types.KindPointer {
+		// Fields and methods are reached through the pointer, as in Go.
+		x = c.pointee(x)
+		x.node = n.A
+		c.complete(x.typ)
+	}
 	sel := T.Lookup(x.typ, name)
 	if c.wraps(x.typ) && !(sel.Kind == types.MethodSel && len(sel.Path) == 0) {
 		// A named optional or result type may have methods of its own, and those are
@@ -51,15 +58,39 @@ func (c *checker) selector(node int32) operand {
 			return invalid()
 		}
 		if x.mode == modeVar {
-			return operand{mode: modeVar, typ: sel.Type, root: x.root}
+			y := operand{mode: modeVar, typ: sel.Type, root: x.root}
+			if x.reach == reachWhole || x.reach == reachField {
+				y.reach = reachField
+			}
+			return y
+		}
+		if x.place {
+			// A field of a value that a conversion shows under another type: it is
+			// still a part of the place the value lives in.
+			y := operand{mode: modeValue, typ: sel.Type, place: true, root: x.root}
+			if x.reach == reachWhole || x.reach == reachField {
+				y.reach = reachField
+			}
+			return y
 		}
 		return operand{mode: modeValue, typ: sel.Type}
 	case types.MethodSel:
+		if name == types.Cleanup {
+			c.cleanupUsed(node, x)
+			return invalid()
+		}
 		c.info.Selections = append(c.info.Selections, sel)
 		c.info.Sel[node] = int32(len(c.info.Selections) - 1)
 		f := c.info.Funcs[sel.Method.Func]
 		c.resolve(f.Object)
 		c.use(f.Object)
+		if !called {
+			// `x.M` as a value: a function that holds x.
+			if sel.Method.Mode == types.ModeInout && !c.receiver(node, x, sel) {
+				return invalid()
+			}
+			return c.methodValue(node, x, sel.Method.Mode, c.info.Funcs[sel.Method.Func].Sig, sel.Method.Func)
+		}
 		if !c.receiver(node, x, sel) {
 			return invalid()
 		}
@@ -79,6 +110,14 @@ func (c *checker) selector(node int32) operand {
 		if T.IsDynamic(x.typ) && c.depends != 0 {
 			// Which methods the call may reach is known when the whole file is checked.
 			c.dynamicCalls = append(c.dynamicCalls, dynamicCall{from: c.depends, iface: x.typ, name: name})
+		}
+		// A method that the interface lists as `inout` changes what the value holds:
+		// the value has to be one the function may change.
+		if sel.Asked.Mode != types.ModeDefault && !c.receiver(node, x, sel) {
+			return invalid()
+		}
+		if !called {
+			return c.methodValue(node, x, sel.Asked.Mode, sel.Asked.Sig, sel.Asked.Func)
 		}
 		return operand{mode: modeMethod, typ: sel.Asked.Sig, obj: c.info.Funcs[sel.Asked.Func].Object}
 	case types.Ambiguous:
@@ -218,6 +257,11 @@ func (c *checker) noSuchName(node int32, t types.Type, name string, literal stri
 func (c *checker) receiver(node int32, x operand, sel types.Selection) bool {
 	n := c.tree.Node(node)
 	name := c.tree.Name(n.B)
+	asked := sel.Kind == types.InterfaceSel
+	if asked {
+		// A method of an interface: what the interface grants it is its mode.
+		sel.Method.Mode, sel.Method.Func = sel.Asked.Mode, sel.Asked.Func
+	}
 	if sel.Method.Mode == types.ModeDefault {
 		return true
 	}
@@ -225,12 +269,17 @@ func (c *checker) receiver(node int32, x operand, sel types.Selection) bool {
 	if sel.Method.Mode == types.ModeSink {
 		does = "consumes"
 	}
-	recv := c.tree.Node(c.tree.Node(c.info.Funcs[sel.Method.Func].Decl).D)
 	mode := "inout"
 	if sel.Method.Mode == types.ModeSink {
 		mode = "sink"
 	}
-	declared := diag.Label{Span: c.span(recv.B), Text: "`" + name + "` takes its receiver by `" + mode + "`"}
+	declared := diag.Label{}
+	if asked {
+		declared = diag.Label{Span: c.span(c.info.Funcs[sel.Method.Func].Decl), Text: "the interface lists `" + name + "` as `" + mode + "`: it may change the value"}
+	} else {
+		recv := c.tree.Node(c.tree.Node(c.info.Funcs[sel.Method.Func].Decl).D)
+		declared = diag.Label{Span: c.span(recv.B), Text: "`" + name + "` takes its receiver by `" + mode + "`"}
+	}
 	if x.lent != 0 {
 		// A slice the caller lent, under another type: as read only as the parameter.
 		x.root = x.lent
@@ -256,29 +305,38 @@ func (c *checker) receiver(node int32, x operand, sel types.Selection) bool {
 				{Span: c.span(o.Ident), Text: "`" + o.Name + "` is declared in the default mode, which borrows it for reading"},
 				declared,
 			},
-			Notes: []string{"a " + what + " of " + c.moves(o.Type) + " is lent by the caller; only the mode `inout` lets the function change it"},
+			Notes: []string{c.moves(o.Type) + ", and a " + what + " of a move type is lent by the caller; only the mode `inout` lets the function change it"},
 		}
 		f := c.info.Funcs[o.Func]
 		if f.Recv == x.root && sel.Method.Mode == types.ModeInout {
 			outer := c.tree.Node(c.tree.Node(f.Decl).D)
 			d.Fixes = []diag.Fix{{Span: c.span(outer.B), Replacement: "inout " + c.tree.Text(outer.B), Text: "declare the receiver `inout`"}}
-		} else {
-			d.Help = []string{"`inout` and `sink` parameters arrive with a later version of cb"}
+		} else if f.Recv != x.root {
+			d.Help = []string{c.modeHelp(x.root, sel.Method.Mode)}
 		}
 		c.report(d)
 		return false
-	case x.window && c.info.Types.Under(x.typ) == types.KindSlice:
+	case c.locked(x.root):
+		c.frozen(n.A, x.root, "`"+name+"` "+does+" its receiver")
+		return false
+	case x.window && c.info.Types.Under(x.typ) == types.KindSlice && sel.Method.Mode == types.ModeSink:
+		c.noWindow(x, "consumed by `"+name+"`")
+		return false
+	case x.window && c.info.Types.Under(x.typ) == types.KindSlice && x.ro:
 		c.report(diag.Diagnostic{
-			Code:    diag.NotImplemented,
-			Message: "calling `" + name + "` on a window is not supported yet",
-			Primary: diag.Label{Span: c.span(n.A), Text: "this refers to part of a slice that something else owns"},
+			Code:    diag.ReadOnly,
+			Message: "`" + name + "` changes its receiver, and `" + c.text(n.A) + "` is a read only window",
+			Primary: diag.Label{Span: c.span(n.A), Text: "nothing can be written through this"},
 			Related: []diag.Label{declared},
-			Notes: []string{
-				"`" + name + "` " + does + " its receiver, and a window borrows from the slice or array it was taken from; the rules for what may be done to a borrow arrive with a later version of cb",
-			},
-			Help: []string{"copy the elements into a slice of their own first: `append(" + c.typeName(x.typ) + "{}, " + c.text(n.A) + "...)`"},
+			Notes:   []string{"`s[a:b]` is a window to read through; `&s[a:b]` is one that elements can be written through, and nothing else may use the slice while it is alive"},
+			Help:    []string{"make a window to write through, and call the method on it: `w := &" + c.text(n.A) + "`, then `w." + name + "(...)`"},
 		})
 		return false
+	}
+	c.wrote(x.root, n.A)
+	if sel.Method.Mode == types.ModeSink {
+		// The method takes the value over: it moves out of the place it is called on.
+		return c.consume(&x, "consumed by `"+name+"`")
 	}
 	return true
 }
@@ -414,18 +472,40 @@ func (c *checker) index(node int32) operand {
 		return operand{mode: modeVar, typ: T.Elem(x.typ), root: x.root}
 	case types.KindMap:
 		k := c.expr(n.B)
+		asRead := k
 		c.assign(&k, T.Key(x.typ), "the key of `"+c.typeName(x.typ)+"`", 0)
 		if k.mode == modeInvalid {
 			return invalid()
 		}
+		if !(len(c.written) > 0 && c.written[0] == node) && !c.keyWrapped(asRead, n.B, T.Key(x.typ)) {
+			return invalid()
+		}
+		if len(c.written) > 0 && c.written[0] == node {
+			// The statement stores the entry, and when the key is new it stores the
+			// key with it: the map owns its keys.
+			if k.node == 0 {
+				k.node = n.B
+			}
+			if !c.consume(&k, "stored as a key of `"+c.text(n.A)+"`") {
+				return invalid()
+			}
+		}
 		return operand{mode: modeMapEntry, typ: T.Elem(x.typ), root: x.root}
 	}
 	c.expr(n.B)
-	c.report(diag.Diagnostic{
+	d := diag.Diagnostic{
 		Code:    diag.InvalidIndex,
 		Message: "`" + c.text(n.A) + "` is " + c.describe(x) + " and has no elements to index",
 		Primary: diag.Label{Span: c.span(n.A), Text: "not a string, an array, a slice or a map"},
-	})
+	}
+	if T.Under(x.typ) == types.KindPointer {
+		switch T.Under(T.Elem(x.typ)) {
+		case types.KindString, types.KindArray, types.KindSlice, types.KindMap:
+			d.Notes = []string{"fields and methods are reached through a pointer by themselves; elements are not"}
+			d.Fixes = []diag.Fix{{Span: c.span(n.A), Replacement: "(*" + c.tree.Text(n.A) + ")", Text: "index what the pointer owns"}}
+		}
+	}
+	c.report(d)
 	return invalid()
 }
 
@@ -490,12 +570,12 @@ func (c *checker) sliceExpr(node int32) operand {
 			})
 			return invalid()
 		}
-		return operand{mode: modeValue, typ: T.Slice(T.Elem(x.typ)), root: x.root, window: true}
+		return operand{mode: modeValue, typ: T.Slice(T.Elem(x.typ)), root: x.root, window: true, ro: true}
 	case types.KindSlice:
 		if !bounds(-1, "") {
 			return invalid()
 		}
-		return operand{mode: modeValue, typ: x.typ, root: x.root, window: true}
+		return operand{mode: modeValue, typ: x.typ, root: x.root, window: true, ro: true}
 	}
 	bounds(-1, "")
 	c.report(diag.Diagnostic{
@@ -615,8 +695,10 @@ func (c *checker) element(node int32, t types.Type, context string) bool {
 		c.noValue(node, "so it cannot be an element")
 		return false
 	}
+	before := x
 	c.assign(&x, t, context, 0)
 	c.noWindow(x, "stored in a literal")
+	c.given(before, &x, "stored in a literal")
 	return x.mode != modeInvalid
 }
 
@@ -859,4 +941,18 @@ func (c *checker) mapLit(node int32, t types.Type) bool {
 		}
 	}
 	return ok
+}
+
+// keyWrapped checks the key of a lookup, or of `delete`, that is wrapped on its way to
+// the type of the keys: an optional or a union is a value of its own, and a value of a
+// move type moves into it. A key that the map sees as an interface value is lent where
+// it is, and nothing is asked of it.
+func (c *checker) keyWrapped(before operand, node int32, to types.Type) bool {
+	if before.mode == modeInvalid || !c.wrapped(c.strip(node)) && !c.wrapped(node) {
+		return true
+	}
+	if before.node == 0 {
+		before.node = node
+	}
+	return c.consume(&before, "wrapped into "+c.a(to)+" to be compared with the keys of the map")
 }

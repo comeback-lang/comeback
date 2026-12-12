@@ -1,0 +1,14 @@
+error[E0703]: `w` is used after it was moved
+  at fail/written_window_copied.cb:8:2
+  |
+6 |     v := w
+  |          ~ `w` is moved here, into another variable
+7 |     v[0] = 7
+8 |     w[1] = 8
+  |     ^^^^^^^^ `w` holds no window here
+  |
+note: a window that elements are written through is never copied: it moves, so that there is one way at a time to write to those elements
+help: use the variable it moved to from there on, or give `w` a window again once that one is no longer used
+help: a window made without `&` is read only, and is copied freely
+
+cb: found 1 error; run `cb explain E0703` to read more about it

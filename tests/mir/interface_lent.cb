@@ -1,0 +1,44 @@
+package main
+
+// A value that is lent for writing under an interface type: the interface value is
+// made for the call, holds the address of the place, and owns nothing.
+
+type Stepper interface {
+	inout Step() int
+}
+
+type Named interface {
+	inout Step() int
+	Name() string
+}
+
+type Counter struct{ n int }
+
+func (c inout Counter) Step() int {
+	c.n++
+	return c.n
+}
+
+func (c Counter) Name() string { return "counter" }
+
+func drive(s inout Stepper) int {
+	return s.Step()
+}
+
+func narrow(n inout Named) int {
+	return drive(&n)
+}
+
+func seen(a inout any) int {
+	switch v := &a.(type) {
+	case Stepper:
+		return v.Step()
+	}
+	return 0
+}
+
+func main() {
+	c := Counter{}
+	var a any = Counter{}
+	println(drive(&c), narrow(&c), seen(&a))
+}

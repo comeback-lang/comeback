@@ -1,0 +1,13 @@
+package main
+
+type User struct{ Tags []string }
+
+func main() {
+	users := []User{{}}
+	n := 0
+	u := User{}
+	for n, u = range &users {
+		println(n)
+	}
+	println(len(u.Tags))
+}

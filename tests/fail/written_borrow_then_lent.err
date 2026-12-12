@@ -1,0 +1,14 @@
+error[E0812]: `users` is lent for reading while `u` borrows from it for writing
+  at fail/written_borrow_then_lent.cb:18:15
+   |
+17 |     u := &users[0]
+   |          ~~~~~~~~~ `u` borrows `users` here, to write through it
+18 |     sum := total(users)
+   |                  ^^^^^ `users` is lent for reading here
+19 |     u.score = sum
+   |     ~~~~~~~~~~~~~ `u` is used here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+help: use `u` for the last time before this, or reach the value through `u` until then
+
+cb: found 1 error; run `cb explain E0812` to read more about it

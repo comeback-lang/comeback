@@ -1,0 +1,13 @@
+error[E0809]: `big` cannot be assigned inside a loop that ranges over it
+  at fail/map_assigned_in_loop.cb:9:4
+  |
+6 |     for k := range big {
+  |                    ~~~ the loop holds `big` until it ends
+ ...
+9 |             big = map[int]int{7: 7}
+  |             ^^^ this would replace the map that the loop is walking
+  |
+note: a `range` loop holds the map it ranges over while it runs: the body of the loop may assign, insert and delete entries, and may not replace the map
+help: build the new map in another variable, and assign it after the loop
+
+cb: found 1 error; run `cb explain E0809` to read more about it

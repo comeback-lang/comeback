@@ -31,6 +31,15 @@ import (
 // And an interface value must have been given a value before it is used, since its
 // zero bytes are no method table: the checker lets no program read one that was not,
 // and the emitter compares the table with null at every use (`table`).
+//
+// An interface value that is lent a place for writing holds the address of the place,
+// whatever its type: a method that changes its receiver must change the place, and a
+// copy in the second word would be changed in its stead. For a type whose values are
+// kept in the second word such a value has a method table of its own, the twin of the
+// usual one, which says that the word is an address. Nothing owns a value with a twin
+// table: it is made for a dependent local and goes nowhere else. In a program that
+// makes one, how a value is held is read from its table wherever the value is read,
+// and kept when the value is seen as another interface type (`twins`).
 
 const ifaceType = rtir.InterfaceType
 
@@ -65,32 +74,63 @@ func (e *emitter) typeDesc(t types.Type) string {
 	name := "@cb.type." + number
 	e.typeDescs[t] = name
 	e.typeList = append(e.typeList, t)
-	equal, hash := "null", "null"
+	equal, hash, drop := "null", "null", "null"
 	if T.Comparable(t) {
 		equal, hash = e.equality(t), e.hashing(t)
+	}
+	if T.NeedsDrop(t) {
+		drop = e.dropping(t)
 	}
 	text := T.String(t)
 	align := "ptrtoint (ptr getelementptr ({ i8, " + e.ty(t) + " }, ptr null, i32 0, i32 1) to i64)"
 	fields := []string{
-		"i64 " + number, "i64 " + e.size(t), "i64 " + align, "ptr " + equal, "ptr " + hash, "ptr null",
+		"i64 " + number, "i64 " + e.size(t), "i64 " + align, "ptr " + equal, "ptr " + hash, "ptr " + drop,
 		"ptr " + e.m.Constant(text), "i64 " + strconv.Itoa(len(text)),
 	}
 	e.m.Variable("; " + text + "\n" + name + " = internal constant " + rtir.DescriptorType + " { " + strings.Join(fields, ", ") + " }")
 	return name
 }
 
+// lendsForWriting reports whether a program lends a place for writing as an interface
+// value somewhere.
+func lendsForWriting(p mir.Program) bool {
+	for _, f := range p.Funcs {
+		for _, b := range f.Blocks {
+			for _, s := range b.Stmts {
+				if s.Kind == mir.StmtAssign && (s.Rv == mir.RvInterface || s.Rv == mir.RvAs) && s.Mut {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
 // itab returns the name of the method table of a type seen as an interface type. It
 // is emitted when first asked for.
 func (e *emitter) itab(c types.Type, iface types.Type) string {
+	return e.itabAt(c, iface, false)
+}
+
+// itabAt is itab, and with address set it returns the table for an interface value
+// that holds the address of a value of the type, not the value: the twin of the usual
+// table for a type whose values are kept in the second word, and the usual table for
+// any other.
+func (e *emitter) itabAt(c types.Type, iface types.Type, address bool) string {
 	T := e.p.Types
 	u := T.Underlying(iface)
-	if name, ok := e.itabs[key(c, u)]; ok {
+	twin := address && e.inline(c)
+	k := key(c, u)
+	if twin {
+		k += ":address"
+	}
+	if name, ok := e.itabs[k]; ok {
 		return name
 	}
 	name := "@cb.itab." + strconv.Itoa(len(e.itabs))
-	e.itabs[key(c, u)] = name
+	e.itabs[k] = name
 	how := rtir.HeldBoxed
-	if e.inline(c) {
+	if e.inline(c) && !twin {
 		how = rtir.HeldInline
 	}
 	n := T.NumIMethods(u)
@@ -103,8 +143,18 @@ func (e *emitter) itab(c types.Type, iface types.Type) string {
 	if n > 0 {
 		methods = "[" + count + " x ptr] [" + strings.Join(entries, ", ") + "]"
 	}
-	e.m.Variable("; " + T.String(c) + " as " + T.String(iface) + "\n" + name + " = internal constant { ptr, i64, [" + count + " x ptr] } { ptr " + e.typeDesc(c) + ", i64 " + strconv.Itoa(how) + ", " + methods + " }")
+	note := "; " + T.String(c) + " as " + T.String(iface)
+	if twin {
+		note += ", held by its address"
+	}
+	e.m.Variable(note + "\n" + name + " = internal constant { ptr, i64, [" + count + " x ptr] } { ptr " + e.typeDesc(c) + ", i64 " + strconv.Itoa(how) + ", " + methods + " }")
 	return name
+}
+
+// how returns the second word of the method table at an address: how the interface
+// value holds its value.
+func (e *emitter) how(table string) string {
+	return e.def("load i64, ptr " + e.def("getelementptr inbounds { ptr, i64, [0 x ptr] }, ptr "+table+", i32 0, i32 1"))
 }
 
 // thunk returns the name of the function that calls a method of a type for a call
@@ -125,8 +175,9 @@ func (e *emitter) thunk(c types.Type, method string) string {
 		broken("a method table for " + T.String(c) + ", which has no method " + method)
 	}
 	callee := e.p.Funcs[sel.Method.Func]
-	if callee.Locals[callee.Params[0]].Ref {
-		broken("a method table with the method " + callee.Name + ", which changes its receiver")
+	changes := callee.Locals[callee.Params[0]].Ref
+	if changes && sel.Method.Mode != types.ModeInout {
+		broken("a method table with the method " + callee.Name + ", which takes its receiver over")
 	}
 	sig := sel.Method.Sig
 	state := e.aside()
@@ -137,17 +188,30 @@ func (e *emitter) thunk(c types.Type, method string) string {
 		at = e.def("getelementptr inbounds " + e.ty(t) + ", ptr " + at + ", i32 0, i32 " + strconv.Itoa(int(field)))
 		t = T.Field(T.Underlying(t), int(field)).Type
 	}
-	if e.inMemory(t) {
+	// A method that gets a copy of the value owns it, and frees it: the copy takes
+	// its counts. One that is lent the value gets its bytes, and frees nothing.
+	owned := !callee.Locals[callee.Params[0]].Dependent
+	if changes {
+		// The method works on the value where the interface value holds it.
+		args = append(args, "ptr "+at)
+	} else if e.inMemory(t) {
 		own := e.room(t)
 		e.copy(own, at, t)
+		if owned {
+			e.keepAt(own, t)
+		}
 		args = append(args, "ptr "+own)
 	} else {
+		if owned {
+			e.keepAt(at, t)
+		}
 		args = append(args, e.ty(t)+" "+e.def("load "+e.ty(t)+", ptr "+at))
 	}
 	for i := 0; i < T.Count(sig); i++ {
 		pt := T.At(sig, i)
+		// A parameter that is lent for writing is the address of the caller's place.
 		arg := "ptr %a" + strconv.Itoa(i)
-		if !e.inMemory(pt) {
+		if !e.inMemory(pt) && T.ParamMode(sig, i) != types.ModeInout {
 			arg = e.ty(pt) + " %a" + strconv.Itoa(i)
 		}
 		params = append(params, arg)
@@ -171,8 +235,9 @@ func (e *emitter) thunk(c types.Type, method string) string {
 
 // finder returns the name of the function that finds, for the descriptor of a type,
 // the method table of that type seen as an interface type, or null when the type lacks
-// a method the interface asks for. The functions are written when every type that an
-// interface value can hold is known: see `finders`.
+// a method the interface asks for. Its second argument says how the value is held, and
+// the table it returns says the same. The functions are written when every type that
+// an interface value can hold is known: see `finders`.
 func (e *emitter) finder(iface types.Type) string {
 	u := e.p.Types.Underlying(iface)
 	if name, ok := e.found[u]; ok {
@@ -200,11 +265,20 @@ func (e *emitter) finders() {
 			}
 			number := strconv.Itoa(k + 1)
 			cases = append(cases, "i64 "+number+", label %t"+number)
-			blocks = append(blocks, "t"+number+":", "  ret ptr "+e.itab(c, u))
+			blocks = append(blocks, "t"+number+":")
+			if e.twins && e.inline(c) {
+				// The value may be held by its address: the twin table says so.
+				blocks = append(blocks,
+					"  %i"+number+" = icmp eq i64 %how, "+strconv.Itoa(rtir.HeldInline),
+					"  %r"+number+" = select i1 %i"+number+", ptr "+e.itab(c, u)+", ptr "+e.itabAt(c, u, true),
+					"  ret ptr %r"+number)
+				continue
+			}
+			blocks = append(blocks, "  ret ptr "+e.itab(c, u))
 		}
 		lines := []string{
 			"; the method table of a type seen as " + T.String(u) + ", or null",
-			"define internal ptr " + e.found[u] + "(ptr %d)" + e.attributes() + " {",
+			"define internal ptr " + e.found[u] + "(ptr %d, i64 %how)" + e.attributes() + " {",
 			"entry:",
 			"  %n = load i64, ptr %d",
 			"  switch i64 %n, label %none [ " + strings.Join(cases, " ") + " ]",
@@ -236,6 +310,10 @@ func (e *emitter) concrete(at string, c types.Type) string {
 	e.proceed(e.def("icmp eq ptr " + desc + ", " + e.typeDesc(c)))
 	word := e.word(at)
 	if e.inline(c) {
+		if e.twins {
+			// The value may be held by its address: the table says which.
+			return e.def("call ptr " + e.rt("cb.iface.value") + "(ptr " + at + ")")
+		}
 		return word
 	}
 	return e.def("load ptr, ptr " + word)
@@ -243,52 +321,71 @@ func (e *emitter) concrete(at string, c types.Type) string {
 
 // makeInterface emits an RvInterface: the destination becomes an interface value that
 // holds the operand, in its second word or in a new box.
-func (e *emitter) makeInterface(s mir.Stmt) {
+//
+// An interface value that is only lent the operand owns nothing, and no box is made
+// for it: where an owner would keep the address of a box, it keeps the address of the
+// value itself, which stays with whoever lent it. Every routine reads it as it reads
+// one with a box, and nothing ever frees it.
+//
+// One that is lent the operand for writing keeps the address of the place the operand
+// names, of whatever type it is, and has the table that says so.
+func (e *emitter) makeInterface(s mir.Stmt, owns bool) {
 	at, dt := e.address(s.Dest)
 	c := s.A.Type
 	word := e.word(at)
-	if e.inline(c) {
+	if s.Mut {
+		if !s.Flag || s.A.Kind != mir.OperandCopy {
+			broken("an interface value that is lent for writing what is no place")
+		}
+		e.line("store ptr " + e.pointer(s.A) + ", ptr " + word)
+		e.line("store ptr " + e.itabAt(c, dt, true) + ", ptr " + at)
+		return
+	}
+	switch {
+	case e.inline(c):
 		// The bytes of the word that the value does not fill are zero.
 		e.line("store ptr null, ptr " + word)
 		e.put(word, s.A)
-	} else {
+		if owns && !s.Flag {
+			e.kept(s.A, word)
+		}
+	case s.Flag || !owns:
+		e.line("store ptr " + e.held(s.A) + ", ptr " + word)
+	default:
 		box := e.def("call ptr " + e.rt("cb.alloc") + "(i64 " + e.size(c) + ")")
 		e.put(box, s.A)
+		e.kept(s.A, box)
 		e.line("store ptr " + box + ", ptr " + word)
 	}
 	e.line("store ptr " + e.itab(c, dt) + ", ptr " + at)
 }
 
-// asInterface emits RvAs and RvAsMaybe: the destination becomes the interface value of
-// the operand seen as another interface type, with the method table of what it holds
-// for that type. RvAsMaybe yields nothing when there is no such table.
+// asInterface emits RvAs: the destination becomes the interface value of the operand
+// seen as another interface type, with the method table of what it holds for that type.
+// It holds the value as the operand does. With Mut it holds the address of the value
+// where the operand holds it, so that a method which changes its receiver changes that.
 func (e *emitter) asInterface(s mir.Stmt) {
-	T := e.p.Types
 	at, dt := e.address(s.Dest)
 	from := e.pointer(s.A)
-	desc := e.def("load ptr, ptr " + e.table(from))
-	held := e.def("load ptr, ptr " + e.word(from))
-	if s.Rv == mir.RvAs {
-		found := e.def("call ptr " + e.finder(dt) + "(ptr " + desc + ")")
-		// The type has every method: the interface it was seen as asked for them all.
-		e.proceed(e.def("icmp ne ptr " + found + ", null"))
-		e.line("store ptr " + found + ", ptr " + at)
-		e.line("store ptr " + held + ", ptr " + e.word(at))
-		return
+	table := e.table(from)
+	desc := e.def("load ptr, ptr " + table)
+	how, held := strconv.Itoa(rtir.HeldInline), ""
+	switch {
+	case s.Mut:
+		how = strconv.Itoa(rtir.HeldBoxed)
+		held = e.def("call ptr " + e.rt("cb.iface.value") + "(ptr " + from + ")")
+	case e.twins:
+		how = e.how(table)
+		held = e.def("load ptr, ptr " + e.word(from))
+	default:
+		held = e.def("load ptr, ptr " + e.word(from))
 	}
-	found := e.def("call ptr " + e.finder(T.Elem(dt)) + "(ptr " + desc + ")")
-	have, none, done := e.label("have"), e.label("none"), e.label("done")
-	e.line("br i1 " + e.def("icmp ne ptr "+found+", null") + ", label %" + have + ", label %" + none)
-	e.mark(have)
-	e.setTag(at, mir.AltPresent)
-	room := e.payload(at, dt)
-	e.line("store ptr " + found + ", ptr " + room)
-	e.line("store ptr " + held + ", ptr " + e.word(room))
-	e.line("br label %" + done)
-	e.mark(none)
-	e.setTag(at, mir.AltAbsent)
-	e.line("br label %" + done)
-	e.mark(done)
+	found := e.def("call ptr " + e.finder(dt) + "(ptr " + desc + ", i64 " + how + ")")
+	// The type has every method: the interface it was seen as asked for them all, or
+	// a test found them. This is the second check of that.
+	e.proceed(e.def("icmp ne ptr " + found + ", null"))
+	e.line("store ptr " + found + ", ptr " + at)
+	e.line("store ptr " + held + ", ptr " + e.word(at))
 }
 
 // method returns, for the interface value at an address, the function that its method
@@ -316,7 +413,7 @@ func (e *emitter) fitsSlot(t mir.Term) {
 		broken("a call of the method " + m.Name + " of " + T.String(it) + " with other arguments or results than it has")
 	}
 	for i := 1; i < len(t.Args); i++ {
-		if t.Args[i].Ref || e.under(t.Args[i].Value.Type) != e.under(T.At(m.Sig, i-1)) {
+		if (t.Args[i].Pass == mir.PassInout) != (T.ParamMode(m.Sig, i-1) == types.ModeInout) || e.under(t.Args[i].Value.Type) != e.under(T.At(m.Sig, i-1)) {
 			broken("a call of the method " + m.Name + " of " + T.String(it) + " with an argument of another type")
 		}
 	}
@@ -356,7 +453,7 @@ func (e *emitter) entryPoint() string {
 		}
 		result := e.slot(e.ty(rt))
 		e.line("call void " + llvmir.Global(main.Name) + "(ptr " + result + ")")
-		e.line("br i1 " + e.def("icmp eq i8 "+e.tag(result)+", "+strconv.Itoa(mir.AltAbsent)) + ", label %failed, label %fine")
+		e.line("br i1 " + e.def("icmp eq i8 "+e.tag(result, rt)+", "+strconv.Itoa(mir.AltAbsent)) + ", label %failed, label %fine")
 		e.mark("failed")
 		function, self := e.method(e.payload(result, rt), slot)
 		text := e.slot(stringType)

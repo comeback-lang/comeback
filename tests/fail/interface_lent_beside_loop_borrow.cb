@@ -1,0 +1,23 @@
+package main
+
+type Stepper interface {
+	inout Step() int
+}
+
+type Log struct {
+	lines []string
+}
+
+func (l inout Log) Step() int {
+	l.lines = append(l.lines, "step")
+	return len(l.lines)
+}
+
+func drive(s inout Stepper) int { return s.Step() }
+
+func main() {
+	ls := []Log{{}, {}}
+	for _, l := range &ls {
+		println(drive(&ls[0]), len(l.lines))
+	}
+}

@@ -7,7 +7,7 @@ error[E0410]: `values[i]` is assigned, but the parameter `values` is read only
 5 |         values[i] = v
   |         ^^^^^^^^^ this would change what the caller lent
   |
-note: a parameter of a type that holds a slice or a map is lent by the caller; only the mode `inout` lets the function change it
-help: `inout` parameters arrive with a later version of cb; until then, return the new value and let the caller store it
+note: a slice is a move type, and a parameter of a move type is lent by the caller; only the mode `inout` lets the function change it
+help: to change the caller's value, declare the parameter `inout`: `values inout []int`; the caller then passes it with `&`
 
 cb: found 1 error; run `cb explain E0410` to read more about it

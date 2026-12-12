@@ -1,0 +1,13 @@
+error[E0814]: calling `push` changes `b`, and `b.items` is borrowed by the same statement
+  at fail/deferred_call_given_function_value_and_what_it_changes.cb:16:22
+   |
+15 |     push := b.Push
+   |             ~ `push` borrows `b` here, to write through it
+16 |     defer each(b.items, push)
+   |                ~~~~~~~ and `b.items` is borrowed here
+   |                         ^^^^ `push` is held here, to be called
+   |
+note: what a call is lent for writing has to be the only way it reaches that value, and a function value that changes a value is such a way: the call could change the value through the one while it reads it through the other
+help: give the call a value of its own in place of `b.items`: a copy or a `clone`
+
+cb: found 1 error; run `cb explain E0814` to read more about it

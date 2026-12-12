@@ -1,0 +1,14 @@
+9 keys, height 5: 20 30x3 40 50 60 62 65 70 80
+true false
+true false
+8 keys, height 5: 30x3 40 50 60 62 65 70 80
+true
+7 keys, height 5: 30x3 40 50 60 62 65 80
+true
+6 keys, height 4: 30x3 40 60 62 65 80
+true false
+5 keys, height 4: 40 60 62 65 80
+5 40 80
+2 keys, height 2: 40 60
+2 keys, height 2: 40 60
+1 keys, height 1: 7

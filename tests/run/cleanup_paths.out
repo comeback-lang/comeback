@@ -1,0 +1,55 @@
+maybe true
+  sink has r
+  free r
+  after
+maybe false
+  after
+  free r
+loop
+  kept 0
+  free turn
+  sink has turn
+  free turn
+  kept 2
+  free turn
+parts true
+  sink has left
+  free left
+  after
+  free right
+parts false
+  after
+  free left
+  free right
+pointer true
+  took boxed
+  free boxed
+  after h
+pointer false
+  after h
+  free boxed
+optional true
+  got some
+  free some
+  after
+optional false
+  after
+  free some
+again
+  sink has first
+  free first
+  holds second
+  free second
+early true
+  free a
+early false
+  both a b
+  free b
+  free a
+1 2
+zero
+  declared 0
+  made 2
+  free 
+  free 
+  free 

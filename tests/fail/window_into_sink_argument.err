@@ -1,0 +1,15 @@
+error[E0804]: `w` is a window and cannot be passed to parameter `xs` of `keep`, which is `sink`
+  at fail/window_into_sink_argument.cb:10:15
+   |
+ 9 |     w := all[1:]
+   |     ~ `w` holds a window
+10 |     println(keep(w))
+   |                  ^ this refers to elements that `all` owns
+   |
+note: a window borrows part of a slice or an array: it can be read, passed as an argument and held in a local variable, but it is never returned, given away, or stored in a struct, a slice, a map or a package variable, since it must not outlive what it borrows from
+help: to keep the elements, copy them into a slice of their own
+   |
+10 |     println(keep(clone(w)))
+   |                  ++++++ +
+
+cb: found 1 error; run `cb explain E0804` to read more about it

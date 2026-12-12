@@ -1,0 +1,100 @@
+package main
+
+// An `inout` parameter is the variable of the caller, which the call names with `&`:
+// what the function assigns to it, the caller sees. A slice that is only read is lent
+// as it is, and a `sink` parameter takes the value over.
+
+type point struct {
+	x int
+	y int
+}
+
+type shelf struct {
+	tags  []string
+	sizes [3]int
+	at    point
+}
+
+func inc(n inout int) {
+	n++
+}
+
+func move(p inout point, dx int) {
+	p.x += dx
+	inc(&p.y) // an `inout` parameter is lent on with `&`, as a variable is
+}
+
+func double(s inout []int) {
+	for i := range len(s) {
+		s[i] *= 2
+	}
+}
+
+func rename(s inout shelf, i int, to string) {
+	s.tags[i] = to
+	inc(&s.sizes[i])
+	move(&s.at, i)
+}
+
+func swapEnds(s inout []string) {
+	if len(s) > 1 {
+		s[0], s[len(s)-1] = s[len(s)-1], s[0]
+	}
+}
+
+func total(s []int) int {
+	t := 0
+	for _, v := range s {
+		t += v
+	}
+	return t
+}
+
+func sum(xs ...int) int {
+	return total(xs)
+}
+
+func keep(s sink []int) int {
+	return len(s)
+}
+
+func pos(trace inout string, n int) int {
+	trace += "p"
+	return n
+}
+
+func main() {
+	n := 1
+	inc(&n)
+	inc(&n)
+	println(n)
+
+	p := point{1, 2}
+	move(&p, 10)
+	println(p.x, p.y)
+
+	all := []int{1, 2, 3, 4, 5, 6}
+	double(&all)
+	println(total(all))
+	double(&all[4:]) // a part of a slice is lent for writing as a window
+	println(all[3], all[4], all[5])
+	println(total(all[1:3]), sum(1, 2, 3), sum())
+
+	grid := [][]int{{1, 2}, {3, 4}}
+	double(&grid[1])
+	println(total(grid[0]), total(grid[1]))
+
+	s := shelf{tags: []string{"a", "b", "c"}}
+	rename(&s, 2, "z")
+	swapEnds(&s.tags)
+	println(s.tags[0], s.tags[2], s.sizes[2], s.at.x, s.at.y)
+
+	// The place an argument lends is worked out from left to right, and checked when
+	// the call is made.
+	trace := ""
+	inc(&all[pos(&trace, 0)])
+	double(&grid[pos(&trace, 1)][pos(&trace, 0):pos(&trace, 1)])
+	println(all[0], grid[1][0], grid[1][1], trace)
+
+	println(keep(all))
+}

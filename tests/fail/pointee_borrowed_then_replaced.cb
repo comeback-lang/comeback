@@ -1,0 +1,13 @@
+package main
+
+type node struct {
+	value int
+	tags  []string
+}
+
+func main() {
+	p := new(node{value: 1, tags: []string{"a"}})
+	t := &p.tags
+	p = new(node{value: 2})
+	println(len(t), p.value)
+}

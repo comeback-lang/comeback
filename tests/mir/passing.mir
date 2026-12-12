@@ -1,0 +1,177 @@
+func main.size(_0 s lent []int) (_1 int) {
+    _2 int
+b0:
+    _2 = len(_0)
+    _1 = _2
+    return
+b1:
+    unreachable
+}
+
+func main.first(_0 p lent pair) (_1 int) {
+    _2 int
+b0:
+    _2 = len(_0.items)
+    check index 0 < _2 -> b1
+b1:
+    _1 = _0.items[0]
+    return
+b2:
+    unreachable
+}
+
+func main.clear0(_0 s ref []int) {
+    _1 int
+b0:
+    _1 = len(_0)
+    check index 0 < _1 -> b1
+b1:
+    _0[0] = 0
+    return
+}
+
+func main.keep(_0 s []int) (_1 int) {
+    _2 int
+b0:
+    _2 = len(_0)
+    _1 = _2
+    drop _0
+    return
+b1:
+    unreachable
+}
+
+func main.scale(_0 n int, _1 by int) (_2 int) {
+    _3 int
+b0:
+    _3 = _0 * _1
+    _2 = _3
+    return
+b1:
+    unreachable
+}
+
+func main.main() {
+    _0 pair
+    _1 []int
+    _2 p pair
+    _3 [][]int
+    _4 []int
+    _5 []int
+    _6 grid [][]int
+    _7 i int
+    _8 int
+    _9 int
+    _10 int
+    _11 int
+    _12 int
+    _13 int
+    _14 int
+    _15 int
+    _16 int
+    _17 int
+    _18 int
+    _19 lent []int
+    _20 int
+    _21 []int
+    _22 int
+    _23 q pair
+    _24 int
+    _25 []int
+    _26 int
+b0:
+    _0 = zero pair
+    _0.name = "a", first value
+    _1 = make([]int, 3, 3)
+    _1[0] = 1, first value
+    _1[1] = 2, first value
+    _1[2] = 3, first value
+    _0.items = move _1, first value
+    _2 = move _0
+    end _1, _0
+    _3 = make([][]int, 2, 2)
+    _4 = make([]int, 1, 1)
+    _4[0] = 4, first value
+    _3[0] = move _4, first value
+    _5 = make([]int, 2, 2)
+    _5[0] = 5, first value
+    _5[1] = 6, first value
+    _3[1] = move _5, first value
+    _6 = move _3
+    end _5, _4, _3
+    _7 = 1
+    _8 = call main.size(lend _2.items) -> b1 unwind b16
+b1:
+    _9 = call main.first(lend _2) -> b2 unwind b16
+b2:
+    _10 = call main.scale(_7, 2) -> b3 unwind b16
+b3:
+    println(_8, _9, _10)
+    call main.clear0(&_2.items) -> b4 unwind b16
+b4:
+    _11 = _7
+    _12 = len(_6)
+    check index _11 < _12 -> b5 unwind b16
+b5:
+    call main.clear0(&_6[_11]) -> b6 unwind b16
+b6:
+    _13 = _7
+    _14 = len(_6)
+    check index _13 < _14 -> b7 unwind b16
+b7:
+    _15 = call main.size(lend _6[_13]) -> b8 unwind b16
+b8:
+    _16 = _7
+    _17 = len(_6)
+    check index _16 < _17 -> b9 unwind b16
+b9:
+    _18 = len(_6[_16])
+    check high bound 1 <= _18 -> b10 unwind b16
+b10:
+    check low bound 0 <= 1 -> b11 unwind b16
+b11:
+    _19 = _6[_16][0:1]
+    _20 = call main.size(lend _19) -> b12 unwind b16
+b12:
+    _21 = make([]int, 1, 1)
+    _21[0] = 7, first value
+    _22 = call main.size(lend _21) -> b13 unwind b17
+b13:
+    println(_15, _20, _22)
+    drop _21
+    end _21
+    _23 = move _2
+    _24 = call main.keep(move _23.items) -> b14 unwind b18
+b14:
+    _25 = make([]int, 1, 1)
+    _25[0] = 8, first value
+    _26 = call main.keep(move _25) -> b15 unwind b19
+b15:
+    println(_24, _26)
+    end _25
+    drop _23.name
+    drop _6
+    end _23, _7, _6, _2
+    return
+b16:
+    drop _6
+    drop _2
+    end _6, _2
+    resume
+b17:
+    drop _21
+    drop _6
+    drop _2
+    end _21, _6, _2
+    resume
+b18:
+    drop _23.name
+    drop _6
+    end _23, _6, _2
+    resume
+b19:
+    drop _23.name
+    drop _6
+    end _25, _23, _6, _2
+    resume
+}

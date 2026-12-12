@@ -1,0 +1,158 @@
+func main.node.bump(_0 n ref node) {
+b0:
+    _0.value = _0.value + 1
+    return
+}
+
+func main.push(_0 head ref *node?, _1 v int) {
+    _2 *node?
+    _3 *node?
+    _4 rest *node?
+    _5 node
+    _6 *node
+    _7 *node?
+b0:
+    _2 = build none
+    _3 = replace(_0, move _2)
+    _4 = move _3
+    end _3, _2
+    _5 = zero node
+    _5.value = _1, first value
+    _5.next = move _4, first value
+    _6 = new(move _5)
+    _7 = build some(move _6)
+    _0 = move _7, old dropped
+    end _7, _6, _5
+    end _4
+    return
+}
+
+func main.last(_0 n ref node, _1 v int) {
+    _2 cur ref node
+    _3 ref *node?
+    _4 ref *node
+    _5 next ref *node
+b0:
+    _2 = &mut _0
+    goto b1
+b1:
+    goto b2
+b2:
+    _3 = &mut _2.next
+    switch _3 [none: b5, some: b6]
+b3:
+    goto b1
+b4:
+    _2.value = _1
+    return
+b5:
+    goto b4
+b6:
+    _4 = &mut _3.some
+    _5 = &mut _4
+    _2 = &mut _5.*
+    goto b3
+b7:
+    unreachable
+}
+
+func main.total(_0 n lent node) (_1 int) {
+    _2 sum int
+    _3 ref *node?
+    _4 rest ref *node
+    _5 int
+    _6 int
+b0:
+    _2 = _0.value
+    _3 = &_0.next
+    switch _3 [none: b1, some: b2]
+b1:
+    goto b3
+b2:
+    _4 = &_3.some
+    _5 = call main.total(lend _4.*) -> b4
+b3:
+    _1 = _2
+    end _2
+    return
+b4:
+    _6 = _2 + _5
+    _2 = _6
+    goto b3
+b5:
+    unreachable
+}
+
+func main.main() {
+    _0 *int
+    _1 p *int
+    _2 int
+    _3 *int
+    _4 q *int
+    _5 *node?
+    _6 list *node?
+    _7 ref *node?
+    _8 ref *node
+    _9 head ref *node
+    _10 int
+    _11 old int
+    _12 whole int
+    _13 int
+    _14 int
+    _15 int
+    _16 int
+b0:
+    _0 = new(5)
+    _1 = move _0
+    end _0
+    _2 = _1.* + 1
+    _1.* = _2
+    _3 = new(zero int)
+    _4 = move _3
+    end _3
+    swap _1.*, _4.*
+    _5 = build none
+    _6 = move _5
+    end _5
+    call main.push(&_6, 1) -> b1 unwind b9
+b1:
+    call main.push(&_6, 2) -> b2 unwind b9
+b2:
+    _7 = &mut _6
+    switch _7 [none: b3, some: b4]
+b3:
+    drop _6
+    drop _4
+    drop _1
+    end _6, _4, _1
+    return
+b4:
+    _8 = &mut _7.some
+    _9 = &mut _8
+    call main.node.bump(&_9.*) -> b6 unwind b9
+b5:
+    unreachable
+b6:
+    call main.last(&_9.*, 9) -> b7 unwind b9
+b7:
+    _10 = replace(_9.*.value, 4)
+    _11 = _10
+    _12 = _1.*
+    _13 = _4.*
+    _14 = _12
+    _15 = _11
+    _16 = call main.total(lend _9.*) -> b8 unwind b9
+b8:
+    println(_13, _14, _15, _16)
+    drop _6
+    drop _4
+    drop _1
+    end _12, _11, _6, _4, _1
+    return
+b9:
+    drop _6
+    drop _4
+    drop _1
+    end _6, _4, _1
+    resume
+}

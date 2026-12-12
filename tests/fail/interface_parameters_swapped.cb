@@ -1,0 +1,31 @@
+package main
+
+type Stepper interface {
+	inout Step() int
+}
+
+type Counter struct{ n int }
+
+func (c inout Counter) Step() int {
+	c.n++
+	return c.n
+}
+
+type Log struct {
+	lines []string
+}
+
+func (l inout Log) Step() int {
+	l.lines = append(l.lines, "step")
+	return len(l.lines)
+}
+
+func swapIn(s inout Stepper, t inout Stepper) {
+	swap(&s, &t)
+}
+
+func main() {
+	l := Log{}
+	c := Counter{}
+	swapIn(&l, &c)
+}

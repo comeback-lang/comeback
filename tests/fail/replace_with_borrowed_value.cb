@@ -1,0 +1,9 @@
+package main
+
+type Box struct{ items []int }
+
+func main() {
+	boxes := []Box{{}, {}}
+	old := replace(&boxes[0], boxes[1])
+	println(len(old.items))
+}

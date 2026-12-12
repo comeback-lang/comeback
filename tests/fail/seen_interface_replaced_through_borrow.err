@@ -1,0 +1,14 @@
+error[E0806]: `t` borrows `g`, which lends what `s` holds, seen as a `Grower`, and cannot be given another value
+  at fail/seen_interface_replaced_through_borrow.cb:30:2
+   |
+28 |     g := &s.(Grower) or { return }
+   |     ~ `g` borrows what `s` holds here, as a `Grower`
+29 |     t := &g
+   |     ~ `t` is a borrow that can stand for `g`
+30 |     t = Circle{}
+   |     ^ `s` is a place that another `Grower` may not fit in
+   |
+note: a borrow of what a value holds under an interface type reaches the value where it is: its methods can be called, also those that change it, and it can be passed on; it cannot be replaced, since the place it lives in holds only the types it was declared for, and another `Grower` may be of none of them
+help: to store another value, assign to `s` itself: `s = ...`
+
+cb: found 1 error; run `cb explain E0806` to read more about it

@@ -1,0 +1,17 @@
+error[E0701]: `boxes[0]` cannot be stored in the new variable `first`: that would move it out of the slice `boxes`
+  at fail/move_out_of_element.cb:7:11
+  |
+6 |     boxes := []Box{{items: []int{1}}, {items: []int{2, 3}}}
+  |     ~~~~~ `boxes` is declared here
+7 |     first := boxes[0]
+  |              ^^^^^^^^ a `Box` is moved, not copied
+  |
+note: a `Box` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(boxes[0])`
+help: to take the value and leave another in its place, write `replace(&boxes[0], ...)`
+help: to look at the value where it is, borrow it
+  |
+7 |     first := &boxes[0]
+  |              +
+
+cb: found 1 error; run `cb explain E0701` to read more about it

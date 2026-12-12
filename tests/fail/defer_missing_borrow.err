@@ -1,0 +1,16 @@
+error[E0802]: parameter `n` of `reset` is `inout`, so the argument is written with `&`
+  at fail/defer_missing_borrow.cb:9:14
+  |
+3 | func reset(n inout int) {
+  |            ~ declared `inout` here
+ ...
+9 |     defer reset(count)
+  |                 ^^^^^ the function may change this
+  |
+note: an `inout` parameter borrows the caller's value for writing; the `&` shows, where the call is made, that the value may come back changed
+help: add the `&`
+  |
+9 |     defer reset(&count)
+  |                 +
+
+cb: found 1 error; run `cb explain E0802` to read more about it

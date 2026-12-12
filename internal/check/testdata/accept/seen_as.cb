@@ -1,0 +1,70 @@
+// Borrows of what a value holds, under an interface type it is not stored as: the
+// borrow is an interface value that is lent, and a method that changes its receiver
+// changes the value where it is.
+package main
+
+type Circle struct{ r int }
+
+func (c Circle) Name() string { return "circle" }
+
+func (c inout Circle) Grow() { c.r++ }
+
+type Label struct{ text string }
+
+func (l Label) Name() string { return l.text }
+
+func (l inout Label) Grow() { l.text += "!" }
+
+type Namer interface {
+	Name() string
+}
+
+type Grower interface {
+	inout Grow()
+	Name() string
+}
+
+type Shape interface {
+	Circle | Label
+}
+
+func kind(a inout any) string {
+	switch v := &a.(type) {
+	case Namer:
+		return v.Name()
+	}
+	return "?"
+}
+
+func name(a inout any) string {
+	n := &a.(Namer) or { return "?" }
+	return n.Name()
+}
+
+func grow(a inout any) {
+	switch v := &a.(type) {
+	case Grower:
+		v.Grow()
+	}
+}
+
+func regrow(s inout Shape) {
+	if g := &s.(Grower) {
+		g.Grow()
+		more(&g)
+	}
+}
+
+func more(g inout Grower) {
+	g.Grow()
+}
+
+func main() {
+	var a any = Circle{r: 1}
+	println(kind(&a), name(&a))
+	grow(&a)
+	var s Shape = Label{text: "x"}
+	regrow(&s)
+	c := Circle{}
+	more(&c)
+}

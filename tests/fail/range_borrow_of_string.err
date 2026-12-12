@@ -1,0 +1,13 @@
+error[E0801]: `range &s` has no elements to borrow: `s` is of type `string`
+  at fail/range_borrow_of_string.cb:5:20
+  |
+5 |     for _, r := range &s {
+  |                       ^ `range &` lends the elements of an array, a slice or a map
+  |
+note: the loop decodes each character from the bytes of the string, and has no element to lend
+help: remove the `&`
+  |
+5 |     for _, r := range &s {
+  |                       -
+
+cb: found 1 error; run `cb explain E0801` to read more about it

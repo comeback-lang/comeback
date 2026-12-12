@@ -1,0 +1,18 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Defer
+        Call
+          function: FuncLit
+            signature: Signature
+            body: Block
+              Assign =
+                left:
+                  Ident _
+                right:
+                  Call
+                    function: Selector
+                      operand: Ident f
+                      name: Ident Close

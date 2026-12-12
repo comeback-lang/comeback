@@ -1,0 +1,12 @@
+error[E0703]: `p` is used after a part of it, `p.left`, was moved
+  at fail/field_moved_then_whole_used.cb:32:24
+   |
+31 |     l := p.left
+   |          ~~~~~~ `p.left` is moved here
+32 |     println(look(l), both(p))
+   |                           ^ `p` is not whole here
+   |
+note: an `Item` holds a slice, which makes it a move type: each value has one owner, and a value that is moved is no longer where it was
+help: the parts of `p` that were not moved can still be used by name, and `p` is whole again once `p.left` is given a value
+
+cb: found 1 error; run `cb explain E0703` to read more about it

@@ -1,0 +1,61 @@
+package main
+
+type Stepper interface {
+	inout Step() int
+	Value() int
+}
+
+type Counter struct{ n int }
+
+func (c inout Counter) Step() int {
+	c.n++
+	return c.n
+}
+
+func (c Counter) Value() int { return c.n }
+
+type Log struct {
+	lines []string
+	last  string
+	count int
+}
+
+func (l inout Log) Step() int {
+	l.lines = append(l.lines, "step")
+	l.count++
+	return l.count
+}
+
+func (l Log) Value() int { return len(l.lines) }
+
+type Fixed struct{ n int }
+
+func (f Fixed) Step() int  { return f.n }
+func (f Fixed) Value() int { return f.n }
+
+func drive(s inout Stepper, times int) int {
+	last := 0
+	for i := 0; i < times; i++ {
+		last = s.Step()
+	}
+	return last
+}
+
+func main() {
+	var a Stepper = Counter{n: 0}
+	var b Stepper = Log{}
+	var c Stepper = Fixed{n: 7}
+	println(a.Step(), a.Step(), a.Value())
+	println(b.Step(), b.Step(), b.Value())
+	println(c.Step(), c.Value())
+	println(drive(&a, 3), drive(&b, 3), drive(&c, 3))
+	println(a.Value(), b.Value(), c.Value())
+	all := []Stepper{Counter{n: 10}, Log{}, Fixed{n: 1}}
+	for i := range all {
+		println(all[i].Step())
+	}
+	println(all[0].Value(), all[1].Value())
+	step := a.Step
+	println(step(), step())
+	println(a.Value())
+}

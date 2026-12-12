@@ -1,0 +1,12 @@
+error[E0703]: `a` is used after it was moved in an earlier turn of the loop
+  at fail/moved_at_end_of_loop_body.cb:28:16
+   |
+28 |         println(look(a))
+   |                      ^ `a` may hold no value here
+29 |         println(keep(a))
+   |                      ~ `a` is moved here
+   |
+note: an `Item` holds a slice, which makes it a move type: each value has one owner, and a value that is moved is no longer where it was
+help: give `a` a new value before the turn ends, or move it once, outside the loop
+
+cb: found 1 error; run `cb explain E0703` to read more about it

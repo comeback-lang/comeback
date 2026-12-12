@@ -63,7 +63,7 @@ func manyTypes() (types.Table, []types.Type) {
 		// Two interfaces that list no members: what a value of one holds is known only
 		// when the program runs, and the value is two words whatever it holds.
 		table.Interface([]types.IMethod{}, []types.Type{}),
-		table.Interface([]types.IMethod{{Name: "Error", Sig: table.Func([]types.Type{}, false, types.String)}}, []types.Type{}),
+		table.Interface([]types.IMethod{{Name: "Error", Sig: table.Func([]types.Type{}, []types.Mode{}, false, types.String)}}, []types.Type{}),
 	}
 	seen := map[types.Type]bool{}
 	for _, t := range list {
@@ -173,7 +173,7 @@ type Value interface {
 }
 
 func size(v Value) int {
-	switch x := v.(type) {
+	switch x := &v.(type) {
 	case map[string]int:
 		return len(x)
 	case int8:
@@ -261,7 +261,7 @@ func TestSecondCheckStopsAWrongAlternative(t *testing.T) {
 	}{
 		{"a number read as a string", "package main\n\ntype U interface {\n\tint | string\n}\n\nfunc show(u U) {\n\tswitch v := u.(type) {\n\tcase int:\n\t\tprintln(v)\n\tcase string:\n\t\tprintln(v)\n\t}\n}\n\nfunc main() {\n\tshow(5)\n}\n"},
 		{"a string read as a number", "package main\n\ntype U interface {\n\tint | string\n}\n\nfunc show(u U) {\n\tswitch v := u.(type) {\n\tcase int:\n\t\tprintln(v)\n\tcase string:\n\t\tprintln(v)\n\t}\n}\n\nfunc main() {\n\tshow(\"text\")\n}\n"},
-		{"nothing read as a slice", "package main\n\nfunc first(o []int?) int {\n\tif s := o {\n\t\treturn s[0]\n\t}\n\treturn -1\n}\n\nfunc main() {\n\tprintln(first(none))\n}\n"},
+		{"nothing read as a slice", "package main\n\nfunc first(o []int?) int {\n\tif s := &o {\n\t\treturn s[0]\n\t}\n\treturn -1\n}\n\nfunc main() {\n\tprintln(first(none))\n}\n"},
 		{"a value read as an error", "package main\n\ntype Failure struct {\n\twhy string\n}\n\nfunc parse(s string) int ! Failure {\n\tif s == \"\" {\n\t\treturn Failure{\"empty\"}\n\t}\n\treturn len(s)\n}\n\nfunc main() {\n\tn := parse(\"abc\") or {\n\t\tprintln(err.why)\n\t\t0\n\t}\n\tprintln(n)\n}\n"},
 		{"an assertion to the wrong member", "package main\n\ntype U interface {\n\t[]int | int | bool\n}\n\nfunc main() {\n\tvar u U = 12345\n\ts := u.([]int) or { []int{} }\n\tprintln(len(s))\n}\n"},
 	}

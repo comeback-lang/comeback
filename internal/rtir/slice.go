@@ -13,7 +13,7 @@ func sliceGroup() Group {
 		Name:     "slice",
 		Routines: []string{"cb.slice.make", "cb.slice.grow", "cb.slice.append"},
 		Needs:    []string{"alloc", "panic"},
-		Declares: []string{declUmax, declUmul, declMemcpy, declMemmove},
+		Declares: []string{declUmax, declUmul, declMemcpy, declMemmove, declFree},
 		Text: `; A new slice of n elements with room for c, all zero. The caller has checked that
 ; 0 <= n <= c.
 define internal { ptr, i64, i64 } @cb.slice.make(i64 %n, i64 %c, i64 %size) {
@@ -34,10 +34,11 @@ get:
 }
 
 ; The slice made extra elements longer. When its buffer has no room for them, the
-; elements move to a new buffer of at least twice the size. The old buffer is not
-; freed in this version. A length is never above the largest int: elements that take
-; no room could otherwise be counted past it.
-define internal { ptr, i64, i64 } @cb.slice.grow(ptr %p, i64 %n, i64 %c, i64 %extra, i64 %size) {
+; elements move to a new buffer of at least twice the size, and the old buffer stays:
+; the caller gives it back. A length is never above the largest int: elements that take
+; no room could otherwise be counted past it. What lies past the length of a buffer is
+; zero.
+define internal { ptr, i64, i64 } @cb.slice.regrow(ptr %p, i64 %n, i64 %c, i64 %extra, i64 %size) {
 entry:
   %need = add i64 %n, %extra
   %toolong = icmp slt i64 %need, 0
@@ -66,15 +67,38 @@ move:
   ret { ptr, i64, i64 } %fresh
 }
 
-; The slice with count more elements, copied from src. src may be the slice itself.
+; Gives back the buffer p of a slice whose elements moved to the buffer q.
+define internal void @cb.slice.left(ptr %p, ptr %q) {
+entry:
+  %moved = icmp ne ptr %p, %q
+  br i1 %moved, label %free, label %done
+free:
+  call void @free(ptr %p)
+  br label %done
+done:
+  ret void
+}
+
+; The slice made extra elements longer, in its buffer or in a new one.
+define internal { ptr, i64, i64 } @cb.slice.grow(ptr %p, i64 %n, i64 %c, i64 %extra, i64 %size) {
+entry:
+  %grown = call { ptr, i64, i64 } @cb.slice.regrow(ptr %p, i64 %n, i64 %c, i64 %extra, i64 %size)
+  %q = extractvalue { ptr, i64, i64 } %grown, 0
+  call void @cb.slice.left(ptr %p, ptr %q)
+  ret { ptr, i64, i64 } %grown
+}
+
+; The slice with count more elements, copied from src. src may be the slice itself, or
+; a part of it: the old buffer is given back only when the elements are copied.
 define internal { ptr, i64, i64 } @cb.slice.append(ptr %p, i64 %n, i64 %c, ptr %src, i64 %count, i64 %size) {
 entry:
-  %grown = call { ptr, i64, i64 } @cb.slice.grow(ptr %p, i64 %n, i64 %c, i64 %count, i64 %size)
+  %grown = call { ptr, i64, i64 } @cb.slice.regrow(ptr %p, i64 %n, i64 %c, i64 %count, i64 %size)
   %q = extractvalue { ptr, i64, i64 } %grown, 0
   %offset = mul i64 %n, %size
   %at = getelementptr inbounds i8, ptr %q, i64 %offset
   %bytes = mul i64 %count, %size
   call void @llvm.memmove.p0.p0.i64(ptr %at, ptr %src, i64 %bytes, i1 false)
+  call void @cb.slice.left(ptr %p, ptr %q)
   ret { ptr, i64, i64 } %grown
 }
 `,
@@ -91,7 +115,7 @@ func utf8Group() Group {
 			"cb.utf8.decode", "cb.string.fromrune", "cb.string.tobytes", "cb.string.frombytes",
 			"cb.string.torunes", "cb.string.fromrunes",
 		},
-		Needs:    []string{"alloc", "slice"},
+		Needs:    []string{"alloc", "slice", "string"},
 		Declares: []string{declMemcpy},
 		Text: `; The low six bits of a continuation byte, or -1 when the byte is not one.
 define internal i64 @cb.utf8.cont(ptr %p) {
@@ -260,13 +284,15 @@ four:
 }
 
 ; string(r): the string of one character
-define internal { ptr, i64 } @cb.string.fromrune(i64 %rune) {
+define internal { ptr, i64, ptr } @cb.string.fromrune(i64 %rune) {
 entry:
-  %p = call ptr @cb.alloc(i64 4)
+  %o = call ptr @cb.string.new(i64 4)
+  %p = getelementptr inbounds i8, ptr %o, i64 8
   %n = call i64 @cb.utf8.encode(ptr %p, i64 %rune)
-  %s0 = insertvalue { ptr, i64 } poison, ptr %p, 0
-  %s1 = insertvalue { ptr, i64 } %s0, i64 %n, 1
-  ret { ptr, i64 } %s1
+  %s0 = insertvalue { ptr, i64, ptr } poison, ptr %p, 0
+  %s1 = insertvalue { ptr, i64, ptr } %s0, i64 %n, 1
+  %s2 = insertvalue { ptr, i64, ptr } %s1, ptr %o, 2
+  ret { ptr, i64, ptr } %s2
 }
 
 ; []byte(s): a slice with a copy of the bytes
@@ -279,13 +305,20 @@ entry:
 }
 
 ; string(b): a string with a copy of the bytes
-define internal { ptr, i64 } @cb.string.frombytes(ptr %p, i64 %n) {
+define internal { ptr, i64, ptr } @cb.string.frombytes(ptr %p, i64 %n) {
 entry:
-  %q = call ptr @cb.alloc(i64 %n)
+  %none = icmp eq i64 %n, 0
+  br i1 %none, label %empty, label %some
+empty:
+  ret { ptr, i64, ptr } zeroinitializer
+some:
+  %o = call ptr @cb.string.new(i64 %n)
+  %q = getelementptr inbounds i8, ptr %o, i64 8
   call void @llvm.memcpy.p0.p0.i64(ptr %q, ptr %p, i64 %n, i1 false)
-  %s0 = insertvalue { ptr, i64 } poison, ptr %q, 0
-  %s1 = insertvalue { ptr, i64 } %s0, i64 %n, 1
-  ret { ptr, i64 } %s1
+  %s0 = insertvalue { ptr, i64, ptr } poison, ptr %q, 0
+  %s1 = insertvalue { ptr, i64, ptr } %s0, i64 %n, 1
+  %s2 = insertvalue { ptr, i64, ptr } %s1, ptr %o, 2
+  ret { ptr, i64, ptr } %s2
 }
 
 ; []rune(s): the characters of a string. They are counted first, then stored.
@@ -338,12 +371,18 @@ done:
 
 ; string(r): the n characters at p, written in UTF-8. Four bytes for each are room
 ; enough.
-define internal { ptr, i64 } @cb.string.fromrunes(ptr %p, i64 %n) {
+define internal { ptr, i64, ptr } @cb.string.fromrunes(ptr %p, i64 %n) {
 entry:
   %i = alloca i64
   %len = alloca i64
+  %none = icmp eq i64 %n, 0
+  br i1 %none, label %empty, label %some
+empty:
+  ret { ptr, i64, ptr } zeroinitializer
+some:
   %room = shl i64 %n, 2
-  %q = call ptr @cb.alloc(i64 %room)
+  %o = call ptr @cb.string.new(i64 %room)
+  %q = getelementptr inbounds i8, ptr %o, i64 8
   store i64 0, ptr %i
   store i64 0, ptr %len
   br label %loop
@@ -365,9 +404,10 @@ step:
   br label %loop
 done:
   %total = load i64, ptr %len
-  %s0 = insertvalue { ptr, i64 } poison, ptr %q, 0
-  %s1 = insertvalue { ptr, i64 } %s0, i64 %total, 1
-  ret { ptr, i64 } %s1
+  %s0 = insertvalue { ptr, i64, ptr } poison, ptr %q, 0
+  %s1 = insertvalue { ptr, i64, ptr } %s0, i64 %total, 1
+  %s2 = insertvalue { ptr, i64, ptr } %s1, ptr %o, 2
+  ret { ptr, i64, ptr } %s2
 }
 `,
 	}

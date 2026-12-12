@@ -1,0 +1,16 @@
+error[E0410]: `w` is a window to write through, and `b[1:]` is a read only window
+  at fail/window_to_write_given_read_only.cb:8:6
+  |
+6 |     w := &a[1:]
+  |     ~ `w` is declared as a window to write through
+7 |     w[0] = 9
+8 |     w = b[1:]
+  |         ^^^^^ nothing can be written through this
+  |
+note: `s[a:b]` is a window to read through; `&s[a:b]` is one that elements can be written through, and nothing else may use the slice while it is alive
+help: make the window with `&`
+  |
+8 |     w = &b[1:]
+  |         +
+
+cb: found 1 error; run `cb explain E0410` to read more about it

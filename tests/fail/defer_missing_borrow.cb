@@ -1,0 +1,11 @@
+package main
+
+func reset(n inout int) {
+	n = 0
+}
+
+func main() {
+	count := 3
+	defer reset(count)
+	println(count)
+}

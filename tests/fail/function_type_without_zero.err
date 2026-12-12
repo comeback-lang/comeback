@@ -1,0 +1,12 @@
+error[E0704]: `f` is used before it has a value
+  at fail/function_type_without_zero.cb:5:10
+  |
+4 |     var f func() int
+  |         ~ `f` is declared here without a value
+5 |     println(f())
+  |             ^^^ `f` has no value here
+  |
+note: `func() int` has no zero value, so `f` holds nothing until it is assigned
+help: assign `f` on every way that leads here, or give it a value where it is declared
+
+cb: found 1 error; run `cb explain E0704` to read more about it

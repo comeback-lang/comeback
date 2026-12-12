@@ -39,7 +39,7 @@ func side(s Shape) int {
 }
 
 func name(a any) string {
-	switch v := a.(type) {
+	switch v := &a.(type) {
 	case Namer:
 		return v.Name()
 	case string:
@@ -48,7 +48,7 @@ func name(a any) string {
 	return "?"
 }
 
-func widen(s Shape) any {
+func widen(s sink Shape) any {
 	return s
 }
 

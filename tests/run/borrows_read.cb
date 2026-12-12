@@ -1,0 +1,101 @@
+// Borrows that are only read through: a local borrow of a place, a borrow that is
+// given another place, and the forms that unwrap with `&`, which look at what a value
+// holds where it is.
+package main
+
+type User struct {
+	name string
+	tags []string
+}
+
+type Shape interface {
+	Area() int
+}
+
+type Polygon struct{ sides []int }
+
+func (p Polygon) Area() int { return len(p.sides) }
+
+type Square struct{ side int }
+
+func (s Square) Area() int { return s.side * s.side }
+
+type Missing struct{}
+
+func (m Missing) Error() string { return "missing" }
+
+type Shelf struct {
+	first User?
+	rows  []int ! error
+}
+
+func describe(s Shape) string {
+	switch v := &s.(type) {
+	case Polygon:
+		return "polygon " + string(rune('0'+len(v.sides)))
+	case Square:
+		return "square " + string(rune('0'+v.side))
+	}
+	return "?"
+}
+
+func sides(s Shape) int {
+	p := &s.(Polygon) or { return 0 }
+	return len(p.sides)
+}
+
+func firstTags(s Shelf) int {
+	u := &s.first or { return -1 }
+	return len(u.tags)
+}
+
+func rows(s Shelf) int {
+	if r := &s.rows {
+		return len(r)
+	} else {
+		println("no rows:", err.Error())
+	}
+	return -1
+}
+
+func main() {
+	users := []User{{name: "ada", tags: []string{"a", "b"}}, {name: "bob", tags: []string{"c"}}}
+
+	// A borrow of an element, and the same variable given another element.
+	u := &users[1]
+	println(u.name, len(u.tags))
+	u = &users[0]
+	println(u.name, len(u.tags))
+
+	// A borrow of a field of a borrow.
+	tags := &u.tags
+	println(len(tags), tags[1])
+
+	// Unwrapping in place.
+	shelf := Shelf{first: User{name: "eve", tags: []string{"x", "y", "z"}}, rows: []int{1, 2}}
+	println(firstTags(shelf), rows(shelf))
+	println(firstTags(Shelf{rows: []int{}}), rows(Shelf{rows: []int{}}))
+	println(rows(Shelf{rows: Missing{}}))
+	if v := &shelf.first {
+		println(v.name, len(v.tags))
+	}
+
+	// Interface values looked into where they are.
+	shapes := []Shape{Polygon{sides: []int{3, 4, 5}}, Square{side: 2}}
+	for i := 0; i < len(shapes); i++ {
+		println(describe(shapes[i]), sides(shapes[i]), shapes[i].Area())
+	}
+
+	// Entries of a map of a move type.
+	byName := map[string]User{"ada": {name: "ada", tags: []string{"q"}}}
+	if v := &byName["ada"] {
+		println(v.name, len(v.tags))
+	}
+	if v := &byName["zed"] {
+		println("found", v.name)
+	} else {
+		println("no zed")
+	}
+	a := &byName["ada"] or { return }
+	println(a.tags[0])
+}

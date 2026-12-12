@@ -1,0 +1,12 @@
+error[E0704]: `p.a` is assigned before `p` has a value
+  at fail/field_assigned_before_value.cb:14:2
+   |
+13 |     var p Pair
+   |         ~ `p` is declared here without a value
+14 |     p.a = new(Node{1})
+   |     ^^^^^^^^^^^^^^^^^^ `p` holds no value to store a part in
+   |
+note: `Pair` has no zero value, so `p` holds nothing until it is assigned
+help: give `p` a whole value first, with every part in it: `p = Pair{...}`
+
+cb: found 1 error; run `cb explain E0704` to read more about it

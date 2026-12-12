@@ -1,8 +1,7 @@
 package main
 
-var rows = map[string][]int{}
-
 func first() []int? {
+	rows := map[string][]int{}
 	return delete(rows, "a")
 }
 

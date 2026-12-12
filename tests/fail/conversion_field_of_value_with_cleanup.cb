@@ -1,0 +1,19 @@
+package main
+
+type Conn struct {
+	name string
+	log  []string
+}
+
+func (c inout Conn) cleanup() { println("close", c.name) }
+
+type Plain struct {
+	name string
+	log  []string
+}
+
+func main() {
+	c := Conn{name: "a", log: []string{"open"}}
+	log := Plain(c).log
+	println(len(log))
+}

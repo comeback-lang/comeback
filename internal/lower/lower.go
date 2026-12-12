@@ -16,10 +16,22 @@ import (
 	"github.com/comeback-lang/comeback/internal/types"
 )
 
-// jump holds the blocks `break` and `continue` go to for one statement.
+// jump holds the blocks `break` and `continue` go to for one statement, and the scopes
+// they leave on the way: every scope from depth on.
 type jump struct {
-	exit int32
-	next int32 // -1 for a switch, which `continue` does not refer to
+	exit  int32
+	next  int32 // -1 for a switch, which `continue` does not refer to
+	depth int
+}
+
+// A scope is a stretch of a function that locals live in. A block has the variables
+// that are declared in it. A statement has the temporaries it makes, which live until
+// it ends. Where control leaves a scope, on whatever way, a StmtEnd says so for its
+// locals, the last made first: that is where what they still own is freed, and from
+// where nothing may refer to them.
+type scope struct {
+	block  bool    // variables that are declared inside belong to it
+	locals []int32 // in the order they were made
 }
 
 type lowerer struct {
@@ -37,14 +49,53 @@ type lowerer struct {
 	locals  map[int32]int32 // the object of a variable to its local
 	jumps   map[int32]jump  // a loop or switch statement to its blocks
 	through int32           // the block `fallthrough` goes to, or -1
+	// The scopes that are open, the innermost last. falls is how many are open around
+	// the case a `fallthrough` leaves; gone has the blocks that nothing jumps to; and
+	// loose is set while a variable is made that a scope takes in later.
+	scopes []scope
+	falls  int
+	gone   map[int32]bool
+	loose  bool
+	// writes is set while a place is lowered that is borrowed to be written.
+	writes bool
 	// unused is a call that stands as a statement: whatever it yields is dropped.
 	unused int32
+
+	// funcAt has, for each function of the checker, its place in prog.Funcs, or -1 for
+	// one without a body. lits has what each function literal captures, litAt the
+	// literal a NodeFuncLit is, and thunks the functions the compiler wrote, by name.
+	funcAt []int32
+	lits   map[int32][]capture
+	litAt  map[int32]int32
+	thunks map[string]int32
+	// pins has the variables that some function literal captures.
+	pins map[int32]bool
+	// caps is what the literal being lowered captures. holders has, for each `defer`
+	// statement of the function, the local that stands for its deferred calls, and
+	// order the same locals as the statements are written. loops counts the loops
+	// around the statement being lowered, and defers the thunks made for the function.
+	caps    []capture
+	holders map[int32]int32
+	order   []int32
+	loops   int
+	defers  int
+	// deferring is the call a `defer` statement holds back, and deferred what that
+	// call would have been.
+	deferring int32
+	deferred  heldCall
 }
 
 // Lower returns the MIR of a program.
 func Lower(tree syntax.Tree, info check.Info) mir.Program {
 	l := lowerer{tree: tree, info: info, pkg: tree.Name(tree.Package), globals: map[int32]int32{}}
-	l.prog = mir.Program{File: tree.File, Funcs: []mir.Func{}, Globals: []mir.Global{}, Start: []int32{}, Main: info.Main}
+	l.prog = mir.Program{File: tree.File, Funcs: []mir.Func{}, Globals: []mir.Global{}, Start: []int32{}, Main: -1}
+	l.funcAt, l.lits, l.litAt, l.thunks = []int32{}, map[int32][]capture{}, map[int32]int32{}, map[string]int32{}
+	l.pins = map[int32]bool{}
+	for _, f := range info.Funcs {
+		for _, c := range f.Captures {
+			l.pins[c.Obj] = true
+		}
+	}
 
 	// Package variables, in the order they are declared.
 	root := tree.Node(tree.Root)
@@ -68,16 +119,20 @@ func Lower(tree syntax.Tree, info check.Info) mir.Program {
 		}
 	}
 
-	// The functions keep the indices the checker gave them. The names are fixed first,
-	// because a call may come before the function it calls.
+	// The functions the file declares keep the indices the checker gave them, which
+	// the methods in the table of types go by: the checker lists them first. A function
+	// literal comes after them, and a signature without a body (a method an interface
+	// asks for, a function type) has no function. The names are fixed first, because a
+	// call may come before the function it calls.
 	isInit := map[int32]int{}
 	for i, fi := range info.Inits {
 		isInit[fi] = i
 	}
+	names := map[int32]string{}
+	inside := map[int32]int{}
 	for fi, cf := range info.Funcs {
 		if cf.Abstract {
-			// A method that an interface asks for has no body. The checker puts all
-			// of them after the functions of the file, so the indices stay the same.
+			l.funcAt = append(l.funcAt, -1)
 			continue
 		}
 		name := l.pkg + "." + cf.Name
@@ -89,25 +144,71 @@ func Lower(tree syntax.Tree, info check.Info) mir.Program {
 			// in the order they run. No other function can have such a name.
 			name = l.pkg + ".init." + strconv.Itoa(n)
 		}
-		l.prog.Funcs = append(l.prog.Funcs, l.signature(name, cf))
+		if cf.Lit {
+			// A literal is named after the function it is written in, with a number.
+			outer := l.pkg + ".$init"
+			if cf.Outer >= 0 {
+				outer = names[cf.Outer]
+			}
+			inside[cf.Outer]++
+			name = outer + ".func" + strconv.Itoa(inside[cf.Outer])
+			l.litAt[cf.Decl] = int32(fi)
+			l.lits[int32(fi)] = l.effective(cf)
+			if l.initial(int32(fi)) {
+				l.lits[int32(fi)] = l.lentGlobals(cf.Decl, l.lits[int32(fi)])
+			}
+		} else if len(l.prog.Funcs) != fi {
+			broken("a function the file declares after a signature without a body")
+		}
+		names[int32(fi)] = name
+		l.funcAt = append(l.funcAt, int32(len(l.prog.Funcs)))
+		l.prog.Funcs = append(l.prog.Funcs, l.signature(name, cf, l.lits[int32(fi)]))
+	}
+	if info.Main >= 0 {
+		l.prog.Main = l.funcAt[info.Main]
+	}
+	// The function that gives the package variables their values has its place before
+	// any function the compiler writes on the way.
+	start := int32(-1)
+	if len(info.Globals) > 0 {
+		start = int32(len(l.prog.Funcs))
+		l.prog.Funcs = append(l.prog.Funcs, mir.Func{})
+		l.prog.Start = append(l.prog.Start, start)
+	}
+	// A literal is lowered before the function it is written in, the innermost first:
+	// whether it writes what it captured is read from its body, and decides how the
+	// function around it hands the captured places over.
+	for fi := len(info.Funcs) - 1; fi >= 0; fi-- {
+		if info.Funcs[fi].Lit {
+			l.function(int32(fi))
+			l.settleCaptures(int32(fi))
+		}
 	}
 	for fi, cf := range info.Funcs {
-		if !cf.Abstract {
+		if !cf.Abstract && !cf.Lit {
 			l.function(int32(fi))
 		}
 	}
-	if len(info.Globals) > 0 {
-		l.prog.Start = append(l.prog.Start, int32(len(l.prog.Funcs)))
-		l.initializer()
+	if start >= 0 {
+		l.initializer(start)
 	}
-	l.prog.Start = append(l.prog.Start, info.Inits...)
+	for _, fi := range info.Inits {
+		l.prog.Start = append(l.prog.Start, l.funcAt[fi])
+	}
 	l.prog.Types = l.info.Types
 	return l.prog
 }
 
 // signature returns a function with its parameters and results, and no body yet.
-func (l *lowerer) signature(name string, cf check.Func) mir.Func {
+func (l *lowerer) signature(name string, cf check.Func, caps []capture) mir.Func {
 	f := mir.Func{Name: name, Span: l.tree.Node(cf.Decl).Span, Params: []int32{}, Results: []int32{}, Locals: []mir.Local{}, Blocks: []mir.Block{}}
+	// What a literal captures comes first: each is a place of the function around it,
+	// which the literal reaches where it is.
+	for _, c := range caps {
+		f.Locals = append(f.Locals, mir.Local{Kind: mir.LocalParam, Name: c.name, Type: c.typ, Ref: true, Span: l.tree.Node(c.node).Span})
+		f.Params = append(f.Params, int32(len(f.Locals)-1))
+	}
+	f.Captures = int32(len(caps))
 	add := func(obj int32, kind mir.LocalKind) int32 {
 		o := l.info.Objects[obj]
 		local := mir.Local{Kind: kind, Name: o.Name, Type: o.Type, Span: f.Span}
@@ -117,13 +218,21 @@ func (l *lowerer) signature(name string, cf check.Func) mir.Func {
 		if local.Name == "_" {
 			local.Name = ""
 		}
+		if kind == mir.LocalParam {
+			// An `inout` parameter is the place of the caller. A value of a move type
+			// that is only lent is held by its bits, which the function does not own.
+			switch l.passOf(obj) {
+			case mir.PassInout:
+				local.Ref = true
+			case mir.PassLend:
+				local.Dependent = true
+			}
+		}
 		f.Locals = append(f.Locals, local)
 		return int32(len(f.Locals) - 1)
 	}
 	if cf.Method {
-		recv := add(cf.Recv, mir.LocalParam)
-		f.Locals[recv].Ref = l.info.Objects[cf.Recv].Mode == types.ModeInout
-		f.Params = append(f.Params, recv)
+		f.Params = append(f.Params, add(cf.Recv, mir.LocalParam))
 	}
 	for _, obj := range cf.Params {
 		f.Params = append(f.Params, add(obj, mir.LocalParam))
@@ -150,11 +259,19 @@ func (l *lowerer) signature(name string, cf check.Func) mir.Func {
 func (l *lowerer) function(fi int32) {
 	cf := l.info.Funcs[fi]
 	l.fn = fi
-	l.f = l.prog.Funcs[fi]
+	l.f = l.prog.Funcs[l.funcAt[fi]]
 	l.locals = map[int32]int32{}
 	l.jumps = map[int32]jump{}
 	l.through = -1
-	at := 0
+	l.scopes, l.gone = []scope{}, map[int32]bool{}
+	l.caps = l.lits[fi]
+	l.holders, l.order, l.loops, l.defers = map[int32]int32{}, []int32{}, 0, 0
+	at := len(l.caps)
+	for i, c := range l.caps {
+		if len(c.fields) == 0 {
+			l.locals[c.obj] = l.f.Params[i]
+		}
+	}
 	if cf.Method {
 		l.locals[cf.Recv] = l.f.Params[0]
 		at = 1
@@ -179,8 +296,29 @@ func (l *lowerer) function(fi int32) {
 	}
 	l.cur = l.block()
 	span := l.f.Span
+	l.open(true)
+	for _, node := range cf.Defers {
+		// What a `defer` statement holds back is known by a local of its own, which
+		// holds nothing until the statement runs.
+		l.f.Locals = append(l.f.Locals, mir.Local{Kind: mir.LocalTemp, Type: types.Int, Dependent: true, Span: l.span(node)})
+		holder := int32(len(l.f.Locals) - 1)
+		l.holders[node] = holder
+		l.order = append(l.order, holder)
+		l.use(mir.LocalPlace(holder), mir.Int(0), l.span(node))
+	}
 	for _, r := range declared {
-		l.use(mir.LocalPlace(r), mir.Zero(l.f.Locals[r].Type), span)
+		// A result with a name starts at its zero value, as a variable does. One of a
+		// type without a zero value has no value until the body gives it one, and one
+		// without a name is given its value by a `return`: the ownership checker sees
+		// to both on every path to a `return`.
+		if t := l.f.Locals[r].Type; l.f.Locals[r].Name != "" && l.info.Types.HasZero(t) {
+			l.use(mir.LocalPlace(r), mir.Zero(t), span)
+		}
+		if cf.Fails {
+			// A named result of a function that can fail is a variable of the body:
+			// a `return` gathers the results, or leaves them behind.
+			l.keep(r)
+		}
 	}
 	body := l.tree.Node(cf.Decl).C
 	l.stmts(l.tree.Node(body).A)
@@ -190,19 +328,25 @@ func (l *lowerer) function(fi int32) {
 		l.succeed([]mir.Operand{}, end)
 		l.leave(end)
 	}
+	l.runDefers(end)
+	l.close(end)
 	l.finish(len(l.f.Results) == 0, end)
-	l.prog.Funcs[fi] = l.f
+	l.unwinds()
+	l.prog.Funcs[l.funcAt[fi]] = l.f
 }
 
 // initializer builds the function that gives the package variables their values, in
 // the order the checker found.
-func (l *lowerer) initializer() {
+func (l *lowerer) initializer(at int32) {
 	span := l.tree.Node(l.tree.Root).Span
 	l.fn = -1
 	l.f = mir.Func{Name: l.pkg + ".$init", Span: span, Params: []int32{}, Results: []int32{}, Locals: []mir.Local{}, Blocks: []mir.Block{}}
 	l.locals = map[int32]int32{}
 	l.jumps = map[int32]jump{}
 	l.through = -1
+	l.scopes, l.gone = []scope{}, map[int32]bool{}
+	l.caps = []capture{}
+	l.holders, l.order, l.loops, l.defers = map[int32]int32{}, []int32{}, 0, 0
 	l.cur = l.block()
 	placed := false
 	for _, g := range l.info.Globals {
@@ -216,18 +360,22 @@ func (l *lowerer) initializer() {
 			l.f.Span = spec.Span
 			placed = true
 		}
+		// Each step is a statement: what it makes on the way lives until it ends.
+		l.open(true)
 		if g.Index >= 0 {
 			l.declare(l.tree.ListAt(spec.A, int(g.Index)), l.tree.ListAt(spec.C, int(g.Index)))
-			continue
+		} else {
+			value := l.tree.ListAt(spec.C, 0)
+			results := l.call(value)
+			for k := 0; k < l.tree.ListLen(spec.A); k++ {
+				l.store(l.tree.ListAt(spec.A, k), l.part(value, k, results[k]))
+			}
 		}
-		value := l.tree.ListAt(spec.C, 0)
-		results := l.call(value)
-		for k := 0; k < l.tree.ListLen(spec.A); k++ {
-			l.store(l.tree.ListAt(spec.A, k), l.part(value, k, results[k]))
-		}
+		l.close(spec.Span)
 	}
 	l.finish(true, span)
-	l.prog.Funcs = append(l.prog.Funcs, l.f)
+	l.unwinds()
+	l.prog.Funcs[at] = l.f
 }
 
 // namesResults reports whether a function gives its results names. Either all of them
@@ -284,6 +432,108 @@ func (l *lowerer) branch(cond mir.Operand, then int32, els int32, span source.Sp
 // dead starts a block nothing jumps to, for the statements after one that leaves.
 func (l *lowerer) dead() {
 	l.cur = l.block()
+	l.gone[l.cur] = true
+}
+
+// ---- Scopes
+
+// open starts a scope: a block, or a statement.
+func (l *lowerer) open(block bool) {
+	l.scopes = append(l.scopes, scope{block: block, locals: []int32{}})
+}
+
+// close ends the innermost scope where control leaves it at its end.
+func (l *lowerer) close(span source.Span) {
+	last := len(l.scopes) - 1
+	l.ended(l.scopes[last].locals, span)
+	open := []scope{}
+	for i := 0; i < last; i++ {
+		open = append(open, l.scopes[i])
+	}
+	l.scopes = open
+}
+
+// ends says that control leaves every scope from depth on, the innermost first, on a
+// way other than their ends: a `return`, a `break`, a `continue`. The scopes stay
+// open for the statements that follow.
+func (l *lowerer) ends(depth int, span source.Span) {
+	for i := len(l.scopes) - 1; i >= depth; i-- {
+		l.ended(l.scopes[i].locals, span)
+	}
+}
+
+// ended adds the statement that ends locals, the last made first. A local that owns
+// nothing has no end: one that stands for a place, or holds the bits of a value that
+// another owns. Nothing is added where control cannot come.
+func (l *lowerer) ended(locals []int32, span source.Span) {
+	if l.f.Blocks[l.cur].Term.Kind != mir.TermNone || l.gone[l.cur] {
+		return
+	}
+	list := []int32{}
+	for i := len(locals) - 1; i >= 0; i-- {
+		if local := l.f.Locals[locals[i]]; (!local.Dependent || local.Pinned) && !local.Ref {
+			list = append(list, locals[i])
+		}
+	}
+	if len(list) > 0 {
+		l.emit(mir.Stmt{Kind: mir.StmtEnd, Locals: list, Span: span})
+	}
+}
+
+// keep puts a local in the innermost scope.
+func (l *lowerer) keep(local int32) {
+	last := len(l.scopes) - 1
+	if last < 0 {
+		return
+	}
+	locals := l.scopes[last].locals
+	locals = append(locals, local)
+	l.scopes[last].locals = locals
+}
+
+// declared puts a variable in the innermost block.
+func (l *lowerer) declared(local int32) {
+	for i := len(l.scopes) - 1; i >= 0; i-- {
+		if l.scopes[i].block {
+			locals := l.scopes[i].locals
+			locals = append(locals, local)
+			l.scopes[i].locals = locals
+			return
+		}
+	}
+}
+
+// release takes a local out of its scope: its end is said by hand, with finish, on
+// each way control takes from here.
+func (l *lowerer) release(local int32) {
+	for i := len(l.scopes) - 1; i >= 0; i-- {
+		kept := []int32{}
+		found := false
+		for _, other := range l.scopes[i].locals {
+			if other == local {
+				found = true
+				continue
+			}
+			kept = append(kept, other)
+		}
+		if found {
+			l.scopes[i].locals = kept
+			return
+		}
+	}
+}
+
+// over ends one local, here.
+func (l *lowerer) over(local int32, span source.Span) {
+	l.ended([]int32{local}, span)
+}
+
+// marked reports whether a temporary of a type gets an end. One that holds a number or
+// a boolean does not: it owns nothing, and nothing can refer to a part of it.
+func (l *lowerer) marked(t types.Type) bool {
+	T := &l.info.Types
+	u := T.Underlying(t)
+	return !(T.IsNumeric(u) || T.IsBoolean(u))
 }
 
 // emit adds a statement to the current block.
@@ -296,15 +546,123 @@ func (l *lowerer) emit(s mir.Stmt) {
 	l.f.Blocks[l.cur].Stmts = stmts
 }
 
-// temp adds a temporary and returns its local.
+// temp adds a temporary and returns its local. It lives until the statement that
+// made it ends.
 func (l *lowerer) temp(t types.Type, span source.Span) int32 {
 	l.f.Locals = append(l.f.Locals, mir.Local{Kind: mir.LocalTemp, Type: t, Span: span})
-	return int32(len(l.f.Locals) - 1)
+	local := int32(len(l.f.Locals) - 1)
+	if l.marked(t) {
+		l.keep(local)
+	}
+	return local
 }
 
-// use adds `dest = value`.
+// use adds `dest = value`: the value is stored in the place. A value of a move type
+// has one owner, so it leaves the place it is read from. A local that is dependent
+// owns nothing: it borrows what an owner holds, or takes the bits another dependent
+// local has.
 func (l *lowerer) use(dest mir.Place, value mir.Operand, span source.Span) {
-	l.emit(mir.Stmt{Kind: mir.StmtAssign, Rv: mir.RvUse, Dest: dest, A: value, Span: span})
+	if l.bits(dest) {
+		if value.Kind == mir.OperandCopy && !l.info.Types.IsCopy(value.Type) && !l.bits(value.Place) {
+			if value.Span.End > value.Span.Start {
+				span = value.Span // where the program wrote the place
+			}
+			l.emit(mir.Stmt{Kind: mir.StmtBorrow, Dest: dest, Base: value.Place, Span: span})
+			return
+		}
+		l.emit(mir.Stmt{Kind: mir.StmtAssign, Rv: mir.RvUse, Dest: dest, A: value, Span: span})
+		return
+	}
+	l.emit(mir.Stmt{Kind: mir.StmtAssign, Rv: mir.RvUse, Dest: dest, A: l.give(value), Span: span})
+}
+
+// bits reports whether a place is a local that holds the bits of a value it does not
+// own: a parameter a value of a move type is lent to, a window, a temporary that
+// borrows.
+func (l *lowerer) bits(p mir.Place) bool {
+	return !p.Global && len(p.Proj) == 0 && l.f.Locals[p.Root].Dependent && !l.f.Locals[p.Root].Ref
+}
+
+// fill stores the first value of a place: a part of a value that is being built, a new
+// element of a slice, the value of an entry of a map that was given up, a package
+// variable where it is initialized. Nothing is freed there.
+func (l *lowerer) fill(dest mir.Place, value mir.Operand, span source.Span) {
+	l.emit(mir.Stmt{Kind: mir.StmtAssign, Rv: mir.RvUse, Dest: dest, A: l.give(value), Span: span, Fresh: true})
+}
+
+// set gives a variable a value: its first one where a package variable is
+// initialized, and one in place of another anywhere else.
+func (l *lowerer) set(dest mir.Place, value mir.Operand, span source.Span) {
+	if dest.Global && l.fn < 0 {
+		l.fill(dest, value, span)
+		return
+	}
+	l.use(dest, value, span)
+}
+
+// give returns an operand as it is where its value is stored: in a place, in a value
+// with alternatives, in an interface value, or in a parameter that takes it over. A
+// value of a copy type is copied. A value of a move type leaves the place it is read
+// from, which holds nothing afterwards.
+//
+// The bits of a dependent local are not its own to give: they go on as they are, and
+// the verifier sees to where.
+func (l *lowerer) give(o mir.Operand) mir.Operand {
+	if o.Kind != mir.OperandCopy || l.info.Types.IsCopy(o.Type) || l.bits(o.Place) {
+		return o
+	}
+	if len(o.Place.Proj) > 0 && o.Place.Proj[0].Kind == mir.ProjConcrete {
+		// The whole of what an interface value holds leaves it, and the interface
+		// value is used up with it. One that is only lent keeps what it holds.
+		if root := l.f.Locals[o.Place.Root]; len(o.Place.Proj) > 1 || root.Ref || root.Dependent {
+			return o
+		}
+	}
+	moved := mir.Move(o.Place, o.Type)
+	moved.Span = o.Span
+	return moved
+}
+
+// gives returns the operands of a list as they are where they are stored.
+func (l *lowerer) gives(list []mir.Operand) []mir.Operand {
+	out := []mir.Operand{}
+	for _, o := range list {
+		out = append(out, l.give(o))
+	}
+	return out
+}
+
+// isTemp reports whether an operand reads a whole temporary of the compiler, which no
+// statement of the program can name.
+func (l *lowerer) isTemp(o mir.Operand) bool {
+	return o.Reads() && !o.Place.Global && len(o.Place.Proj) == 0 && l.f.Locals[o.Place.Root].Kind == mir.LocalTemp && !l.f.Locals[o.Place.Root].Ref
+}
+
+// stand returns a temporary that stands for a place: it holds the address, and what
+// is done to it is done to the place. write is set when the place is lent to be
+// written.
+func (l *lowerer) stand(p mir.Place, t types.Type, write bool, span source.Span) int32 {
+	l.f.Locals = append(l.f.Locals, mir.Local{Kind: mir.LocalTemp, Type: t, Ref: true, Dependent: true, Span: span})
+	local := int32(len(l.f.Locals) - 1)
+	l.emit(mir.Stmt{Kind: mir.StmtBorrow, Dest: mir.LocalPlace(local), Base: p, Mut: write, Span: span})
+	return local
+}
+
+// windowOf returns the value a variable that holds a window is given: the bits of
+// another window as they are, and for a slice that is where it is (an owner, or a
+// parameter that the caller lent for writing) a window of it, to write through when the
+// function writes through the variable.
+func (l *lowerer) windowOf(v mir.Operand, write bool, span source.Span) mir.Operand {
+	if v.Kind != mir.OperandCopy || l.info.Types.IsCopy(v.Type) || l.bits(v.Place) {
+		return v
+	}
+	if v.Span.End > v.Span.Start {
+		span = v.Span
+	}
+	l.f.Locals = append(l.f.Locals, mir.Local{Kind: mir.LocalTemp, Type: v.Type, Dependent: true, Span: span})
+	local := int32(len(l.f.Locals) - 1)
+	l.emit(mir.Stmt{Kind: mir.StmtBorrow, Dest: mir.LocalPlace(local), Base: v.Place, Mut: write, Span: span})
+	return mir.Copy(mir.LocalPlace(local), v.Type)
 }
 
 // compute adds an assignment of an rvalue to a new temporary and returns the
@@ -316,32 +674,67 @@ func (l *lowerer) compute(t types.Type, s mir.Stmt, span source.Span) mir.Operan
 	return mir.Copy(mir.LocalPlace(local), t)
 }
 
+// Four helpers put a value where no later statement can change it. Two are for a value
+// that is used up: stored, unwrapped, given away. Two are for a value that is only
+// read: compared, measured, printed, lent.
+//
+//	           a place      an operand
+//	used up    hold         fix
+//	read       view         read
+//
+// The difference is in what happens to a value of a move type that a place of the
+// program holds. Used up, it moves into the temporary, and the place holds nothing
+// afterwards. Read, it stays where it is: the temporary borrows it and holds its bits,
+// and the ownership checker sees to it that the place is left alone meanwhile. A value
+// of a copy type is copied in both cases.
+
 // hold returns a place that holds the value of an operand and nothing else does: the
 // temporary itself when the operand is one, a new temporary otherwise. A variable of
 // the program is never handed out: what is done to the value of an expression must
 // not be done to the variable it was read from, and what is done to the variable
 // later must not change the value.
 func (l *lowerer) hold(o mir.Operand, span source.Span) mir.Place {
-	if o.Kind == mir.OperandCopy && !o.Place.Global && len(o.Place.Proj) == 0 && l.f.Locals[o.Place.Root].Kind == mir.LocalTemp && !l.f.Locals[o.Place.Root].Ref {
+	if l.isTemp(o) {
 		return o.Place
 	}
 	local := l.temp(o.Type, span)
+	if o.Kind == mir.OperandCopy && l.bits(o.Place) && !l.info.Types.IsCopy(o.Type) {
+		// What is only lent stays lent in the temporary.
+		l.f.Locals[local].Dependent = true
+	}
 	l.use(mir.LocalPlace(local), o, span)
 	return mir.LocalPlace(local)
 }
 
 // fix returns an operand whose value no later statement can change: a constant as it
-// is, anything else copied to a temporary.
+// is, anything else put in a temporary.
 func (l *lowerer) fix(o mir.Operand, span source.Span) mir.Operand {
-	if o.Kind != mir.OperandCopy {
+	if !o.Reads() || l.isTemp(o) {
 		return o
 	}
-	if !o.Place.Global && len(o.Place.Proj) == 0 && l.f.Locals[o.Place.Root].Kind == mir.LocalTemp && !l.f.Locals[o.Place.Root].Ref {
-		return o
+	return mir.Copy(l.hold(o, span), o.Type)
+}
+
+// view returns a place to read the value of an operand from, which no later statement
+// can change.
+func (l *lowerer) view(o mir.Operand, span source.Span) mir.Place {
+	if l.isTemp(o) {
+		return o.Place
 	}
 	local := l.temp(o.Type, span)
+	if o.Kind == mir.OperandCopy && !l.info.Types.IsCopy(o.Type) {
+		l.f.Locals[local].Dependent = true
+	}
 	l.use(mir.LocalPlace(local), o, span)
-	return mir.Copy(mir.LocalPlace(local), o.Type)
+	return mir.LocalPlace(local)
+}
+
+// read returns an operand to read a value from, which no later statement can change.
+func (l *lowerer) read(o mir.Operand, span source.Span) mir.Operand {
+	if !o.Reads() || l.isTemp(o) {
+		return o
+	}
+	return mir.Copy(l.view(o, span), o.Type)
 }
 
 // check adds a check that panics when it fails, and continues in a new block.
@@ -372,10 +765,23 @@ func (l *lowerer) under(t types.Type) types.Kind {
 
 // strip returns an expression without the parentheses around it.
 func (l *lowerer) strip(node int32) int32 {
-	for l.tree.Node(node).Kind == syntax.NodeParen {
-		node = l.tree.Node(node).A
+	for {
+		n := l.tree.Node(node)
+		if n.Kind != syntax.NodeParen {
+			return node
+		}
+		node = n.A
 	}
-	return node
+}
+
+// borrowOf returns what `&x` borrows, x without its parentheses, and whether the
+// expression is such a borrow.
+func (l *lowerer) borrowOf(node int32) (int32, bool) {
+	n := l.tree.Node(l.strip(node))
+	if n.Kind == syntax.NodeUnary && n.Op == syntax.And {
+		return l.strip(n.A), true
+	}
+	return 0, false
 }
 
 // blank reports whether a node is the blank name `_`.
@@ -385,6 +791,9 @@ func (l *lowerer) blank(node int32) bool {
 
 // variable returns the place of the variable an object is.
 func (l *lowerer) variable(obj int32) mir.Place {
+	if l.foreign(obj) {
+		broken("a variable of another function that the literal did not capture whole")
+	}
 	if g, ok := l.globals[obj]; ok {
 		return mir.GlobalPlace(g)
 	}
@@ -397,9 +806,45 @@ func (l *lowerer) variable(obj int32) mir.Place {
 	if o.Ident != 0 {
 		local.Span = l.span(o.Ident)
 	}
+	// A borrow stands for a place that something else owns: it holds the address. A
+	// window holds the bits of a slice, whose elements something else owns.
+	local.Ref = o.Borrow
+	local.Dependent = o.Window && !l.info.Types.IsCopy(o.Type)
+	if o.Lit != 0 && !l.info.Funcs[o.Lit-1].Escapes {
+		// A literal that is only called or lent borrows what it captured, and the
+		// variable holds it without owning anything.
+		local.Dependent = true
+	}
+	if o.Bound != 0 && l.info.Aux[o.Bound-1] == check.ValueLent {
+		// A method value that is only called or lent borrows its receiver.
+		local.Dependent = true
+	}
+	// A literal reaches what it captures by address. The variable of a window or of a
+	// function value owns nothing, and still ends with its block: a literal that runs
+	// later would find the next turn's value in it, or nothing.
+	local.Pinned = local.Dependent && !local.Ref && l.pins[obj]
 	l.f.Locals = append(l.f.Locals, local)
 	l.locals[obj] = int32(len(l.f.Locals) - 1)
+	if !l.loose {
+		l.declared(l.locals[obj])
+	}
 	return mir.LocalPlace(l.locals[obj])
+}
+
+// early returns a variable that is given its value before the block it belongs to is
+// reached, as the variable of a case is on the way to the case. adopt puts it in the
+// innermost scope once that is open.
+func (l *lowerer) early(obj int32) mir.Place {
+	l.loose = true
+	p := l.variable(obj)
+	l.loose = false
+	return p
+}
+
+func (l *lowerer) adopt(obj int32) mir.Place {
+	p := l.early(obj)
+	l.keep(p.Root)
+	return p
 }
 
 // one returns the constant 1 of a numeric type.

@@ -1,0 +1,12 @@
+package main
+
+type Conn struct{ buf []byte }
+
+func (c sink Conn) Close() int {
+	return len(c.buf)
+}
+
+func main() {
+	conns := []Conn{{buf: []byte{1}}}
+	println(conns[0].Close())
+}

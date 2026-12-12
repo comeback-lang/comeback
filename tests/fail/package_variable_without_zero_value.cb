@@ -15,6 +15,9 @@ func lookup(name string) int ! Missing {
 
 var last int ! Missing
 
-func main() {
+func init() {
 	last = lookup("Ada")
+}
+
+func main() {
 }

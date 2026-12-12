@@ -1,0 +1,10 @@
+error[E0701]: `primes` cannot be returned: that would move it out of the package variable `primes`
+  at fail/move_out_of_package_variable.cb:6:9
+  |
+6 |     return primes
+  |            ^^^^^^ a `[]int` is moved, not copied
+  |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(primes)`
+
+cb: found 1 error; run `cb explain E0701` to read more about it

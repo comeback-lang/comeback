@@ -66,9 +66,9 @@ func use(f Finder) int ! error {
 	return e.ID() + f.Each(1, 2, 3)
 }
 
-func wrap(e error) MyErr { return e }
+func wrap(e sink error) MyErr { return e }
 
-func narrow(n NamedEntity) Entity { return n }
+func narrow(n sink NamedEntity) Entity { return n }
 
 func choose(flag bool) Entity {
 	type local interface{ ID() int }
@@ -88,8 +88,8 @@ func main() {
 	println(n)
 	p := Pair{Base{1}, "x", none}
 	p.err = NotFound{3}
-	p.second = p.first
-	var a Alias = p.first
+	p.second = Base{1}
+	var a Alias = Base{1}
 	println(a.ID())
 	var me MyErr = NotFound{1}
 	var back error = me

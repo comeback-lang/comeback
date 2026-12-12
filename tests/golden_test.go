@@ -97,9 +97,6 @@ func runner(bin string) golden.Runner {
 			return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
 		}
 		cmd.WaitDelay = 10 * time.Second
-		// A program built with AddressSanitizer would report at its end every
-		// buffer it let go of, and this version of cb frees nothing on purpose.
-		cmd.Env = append(os.Environ(), "ASAN_OPTIONS=detect_leaks=0")
 		cmd.Stdout, cmd.Stderr = &stdout, &stderr
 		err := cmd.Run()
 		if ctx.Err() != nil {
@@ -353,8 +350,10 @@ func TestCompat(t *testing.T) {
 }
 
 // TestSanitize runs every run case built with AddressSanitizer, which stops a program
-// at the first read or write outside what it owns. The support routines are written
-// by hand in LLVM IR, where nothing else would notice such a mistake.
+// at the first read or write outside what it owns, and reports at its end every
+// allocation that was never freed. The support routines are written by hand in LLVM
+// IR, where nothing else would notice such a mistake; and a free that the compiler
+// left out, did twice or did too early shows here and nowhere else at run time.
 //
 // Use `just sanitize`. Without CB_SANITIZE the test is skipped.
 func TestSanitize(t *testing.T) {
@@ -375,14 +374,17 @@ func TestSanitize(t *testing.T) {
 			for _, problem := range golden.CheckRunWith(c, run, []string{"--sanitize=address"}) {
 				t.Error(problem)
 			}
+			for _, problem := range golden.CheckRunWith(c, run, []string{"-O", "--sanitize=address"}) {
+				t.Error("with -O: " + problem)
+			}
 		})
 	}
 	fmt.Printf("sanitize: %d run cases\n", len(cases))
 }
 
-// TestReadme runs what the README shows. Its two programs must print exactly what the
-// README says they print, and the program with the mistake must get exactly the message
-// the README quotes.
+// TestReadme runs what the README shows. Its three programs must print exactly what the
+// README says they print, and the two programs with a mistake must get exactly the
+// messages the README quotes.
 func TestReadme(t *testing.T) {
 	if os.Getenv("CB_GOLDEN") == "" {
 		t.Skip("golden suite is off; run `just golden`")
@@ -407,7 +409,7 @@ func TestReadme(t *testing.T) {
 	}
 	dir := t.TempDir()
 	rest := string(data)
-	for _, name := range []string{"count.cb", "reply.cb"} {
+	for _, name := range []string{"count.cb", "reply.cb", "owners.cb"} {
 		program, after := block(rest, "```go")
 		session, after := block(after, "```")
 		rest = after
@@ -428,6 +430,26 @@ func TestReadme(t *testing.T) {
 		}
 	}
 
+	// The program the README shows rejected, with the message it quotes.
+	rejected, after := block(rest, "```go")
+	session, after := block(after, "```")
+	rest = after
+	command, quoted, _ := strings.Cut(session, "\n")
+	if command != "$ cb build grown.cb" {
+		t.Fatalf("the block after the rejected program starts with %q", command)
+	}
+	grown := filepath.Join(dir, "grown.cb")
+	if err := os.WriteFile(grown, []byte(rejected), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	refused, err := run([]string{"build", "-o", filepath.Join(dir, "grown"), grown})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if said := strings.ReplaceAll(refused.Stderr, grown, "grown.cb"); refused.Exit != 1 || said != quoted {
+		t.Errorf("the rejected program of the README: exit code %d\ngot:\n%s\nthe README says:\n%s", refused.Exit, said, quoted)
+	}
+
 	// The diagnostic the README quotes, for Hello World with `println` misspelled.
 	message, _ := block(rest, "```")
 	hello := filepath.Join(dir, "hello.cb")
@@ -444,10 +466,8 @@ func TestReadme(t *testing.T) {
 	}
 }
 
-// twoNames is a program that keeps two names for one map, which the rules of
-// ownership will reject once cb checks them. Until then it must behave as it would in
-// Go, where the two names are one map. It is here, and not among the run cases,
-// because every run case is a program that stays valid.
+// twoNames is a program that keeps two names for one map, as Go allows. The rules of
+// ownership reject it: a map has one owner.
 const twoNames = `package main
 
 type index struct {
@@ -478,9 +498,9 @@ func main() {
 }
 `
 
-// TestTwoNamesForAMap: a copy of a map value is another name for the same map. With
-// a map kept as a header inside its variable, the two copies shared the entries and
-// each counted them on its own, until one of them searched a full table for ever.
+// TestTwoNamesForAMap: until ownership was checked, a copy of a map value was another
+// name for the same map, and this program ran. A map has one owner now: `b := a` moves
+// it, and the first use of `a` afterwards is refused, with the place of the move.
 func TestTwoNamesForAMap(t *testing.T) {
 	if os.Getenv("CB_GOLDEN") == "" {
 		t.Skip("golden suite is off; run `just golden`")
@@ -490,14 +510,18 @@ func TestTwoNamesForAMap(t *testing.T) {
 	if err := os.WriteFile(path, []byte(twoNames), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	want := "40 40\ntwo 2\n1 1\n"
 	for _, flags := range [][]string{{"run"}, {"run", "-O"}} {
 		res, err := run(append(flags, path))
 		if err != nil {
 			t.Fatal(err)
 		}
-		if res.Stdout != want || res.Exit != 0 {
-			t.Errorf("cb %s: status %d\n stdout: %q\n   want: %q\n stderr: %s", strings.Join(flags, " "), res.Exit, res.Stdout, want, res.Stderr)
+		if res.Exit == 0 || res.Stdout != "" {
+			t.Errorf("cb %s: the program ran: status %d, stdout %q", strings.Join(flags, " "), res.Exit, res.Stdout)
+		}
+		for _, want := range []string{"error[E0703]: `a` is used after it was moved", "`a` is moved here", "error[E0703]: `x.words` is used after `x` was moved"} {
+			if !strings.Contains(res.Stderr, want) {
+				t.Errorf("cb %s: no %q in:\n%s", strings.Join(flags, " "), want, res.Stderr)
+			}
 		}
 	}
 }

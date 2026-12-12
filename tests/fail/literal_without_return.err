@@ -1,0 +1,12 @@
+error[E0412]: this function literal can reach its end without returning a value
+  at fail/literal_without_return.cb:8:2
+  |
+4 |     f := func(n int) int {
+  |                      ~~~ the literal promises to return a value
+ ...
+8 |     }
+  |     ^ the function ends here
+  |
+help: end every path through the function with a `return`
+
+cb: found 1 error; run `cb explain E0412` to read more about it

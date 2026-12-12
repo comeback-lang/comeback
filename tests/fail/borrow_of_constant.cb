@@ -1,0 +1,11 @@
+package main
+
+const limit = 10
+
+func bump(n inout int) {
+	n++
+}
+
+func main() {
+	bump(&limit)
+}

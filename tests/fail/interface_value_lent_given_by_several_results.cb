@@ -1,0 +1,22 @@
+package main
+
+type Stepper interface {
+	inout Step() int
+}
+
+type Counter struct{ n int }
+
+func (c inout Counter) Step() int { c.n++; return c.n }
+
+func two() (Stepper, int) { return Counter{}, 1 }
+
+func reset(s inout Stepper) int {
+	n := 0
+	s, n = two()
+	return n
+}
+
+func main() {
+	c := Counter{n: 4}
+	println(reset(&c), c.n)
+}

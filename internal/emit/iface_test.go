@@ -294,7 +294,7 @@ func wrap(p Plain) any {
 	return p
 }
 
-func widen(s Shape) any {
+func widen(s sink Shape) any {
 	return s
 }
 
@@ -389,13 +389,13 @@ func main() {
 			},
 		},
 		{
-			name: "a test for an interface type",
+			name: "a test for no type",
 			want: "a test for a value of the type",
 			term: func(p mir.Program, f mir.Func, term *mir.Term) bool {
 				if term.Kind != mir.TermIs {
 					return false
 				}
-				term.Type = term.A.Type
+				term.Type = types.Invalid
 				return true
 			},
 		},
@@ -482,7 +482,9 @@ func TestTypeIsCheckedAtEveryUse(t *testing.T) {
 				for _, arg := range b.Term.Args {
 					count(arg.Value.Place)
 				}
-				if b.Term.Kind == mir.TermIs {
+				if b.Term.Kind == mir.TermIs && !program.Types.IsDynamic(b.Term.Type) {
+					// A test for an interface type asks for a method table, and
+					// compares no descriptor.
 					uses++
 				}
 			}

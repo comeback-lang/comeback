@@ -1,0 +1,13 @@
+error[E0802]: `swap` changes the place it is given, so the argument is written with `&`
+  at fail/swap_without_borrow.cb:5:7
+  |
+5 |     swap(a, &b)
+  |          ^ `swap` writes to this
+  |
+note: the `&` shows, where the call is made, that the value may come back changed
+help: add the `&`
+  |
+5 |     swap(&a, &b)
+  |          +
+
+cb: found 1 error; run `cb explain E0802` to read more about it

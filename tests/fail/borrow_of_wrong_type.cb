@@ -1,0 +1,11 @@
+package main
+
+func bump(n inout int) {
+	n++
+}
+
+func main() {
+	ratio := 1.5
+	bump(&ratio)
+	println(ratio)
+}

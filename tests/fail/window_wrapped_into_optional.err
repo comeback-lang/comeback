@@ -1,0 +1,13 @@
+error[E0804]: `all[1:]` is a window and cannot be stored in a `[]int?`
+  at fail/window_wrapped_into_optional.cb:5:20
+  |
+5 |     var part []int? = all[1:]
+  |                       ^^^^^^^ this refers to elements that `all` owns
+  |
+note: a window borrows part of a slice or an array: it can be read, passed as an argument and held in a local variable, but it is never returned, given away, or stored in a struct, a slice, a map or a package variable, since it must not outlive what it borrows from
+help: to keep the elements, copy them into a slice of their own
+  |
+5 |     var part []int? = clone(all[1:])
+  |                       ++++++       +
+
+cb: found 1 error; run `cb explain E0804` to read more about it

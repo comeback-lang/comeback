@@ -1,0 +1,14 @@
+package main
+
+type Node struct {
+	value int
+	next  *Node?
+}
+
+func first(n Node) int {
+	return (*n.next).value
+}
+
+func main() {
+	println(first(Node{value: 1, next: none}))
+}

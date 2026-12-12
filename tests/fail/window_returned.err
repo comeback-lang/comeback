@@ -1,11 +1,14 @@
-error[E0199]: a window that is returned is not supported yet
+error[E0804]: `values[1:]` is a window and cannot be returned
   at fail/window_returned.cb:4:9
   |
 4 |     return values[1:]
-  |            ^^^^^^^^^^ this refers to part of a slice that something else owns
+  |            ^^^^^^^^^^ this refers to elements that the caller of this function owns
   |
-note: a slice expression yields a window, which borrows from the slice it was taken from; the rules for where a borrow may go arrive with a later version of cb
-note: what works today: a window as an argument, as the operand of `range`, `len`, an index or another slice expression, and as the value of a new variable
-help: to keep the elements, copy them into a slice of their own: `append([]int{}, values[1:]...)`
+note: a window borrows part of a slice or an array: it can be read, passed as an argument and held in a local variable, but it is never returned, given away, or stored in a struct, a slice, a map or a package variable, since it must not outlive what it borrows from
+note: a function that returns a window of what it was lent says so in its signature with `from`, which arrives with a later version of cb
+help: to keep the elements, copy them into a slice of their own
+  |
+4 |     return clone(values[1:])
+  |            ++++++          +
 
-cb: found 1 error; run `cb explain E0199` to read more about it
+cb: found 1 error; run `cb explain E0804` to read more about it

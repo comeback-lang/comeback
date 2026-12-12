@@ -1,0 +1,13 @@
+error[E0804]: `a[1:]` is a window and cannot be moved to the heap by `new`
+  at fail/new_of_window.cb:5:11
+  |
+5 |     p := new(a[1:])
+  |              ^^^^^ this refers to elements that `a` owns
+  |
+note: a window borrows part of a slice or an array: it can be read, passed as an argument and held in a local variable, but it is never returned, given away, or stored in a struct, a slice, a map or a package variable, since it must not outlive what it borrows from
+help: to keep the elements, copy them into a slice of their own
+  |
+5 |     p := new(clone(a[1:]))
+  |              ++++++     +
+
+cb: found 1 error; run `cb explain E0804` to read more about it

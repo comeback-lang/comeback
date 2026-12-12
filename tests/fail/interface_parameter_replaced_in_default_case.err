@@ -1,0 +1,15 @@
+error[E0806]: `v` borrows `s`, which lends the caller's value, not the caller's variable, and cannot be given another value
+  at fail/interface_parameter_replaced_in_default_case.cb:27:3
+   |
+22 | func reset(s inout Stepper) {
+   |            ~ `s` is an `inout` parameter of an interface type
+23 |     switch v := &s.(type) {
+   |            ~ `v` is a borrow that can stand for `s`
+  ...
+27 |         v = Counter{}
+   |         ^ the caller's variable may be of a type that another `Stepper` does not fit in
+   |
+note: an `inout` parameter of an interface type borrows the caller's value under the interface: the caller may have lent a variable of any type that implements `Stepper`, so the methods of the value can be called and it can be passed on, and it cannot be replaced by a value of another type
+help: to give the caller another value, return it, and let the caller assign it: `x = f(...)`
+
+cb: found 1 error; run `cb explain E0806` to read more about it

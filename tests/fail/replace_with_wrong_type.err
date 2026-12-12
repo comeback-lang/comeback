@@ -1,0 +1,7 @@
+error[E0402]: `5` is an integer constant, but the value that `replace` stores in `b` is `Box`
+  at fail/replace_with_wrong_type.cb:7:21
+  |
+7 |     old := replace(&b, 5)
+  |                        ^ expected `Box`, found an integer constant
+
+cb: found 1 error; run `cb explain E0402` to read more about it

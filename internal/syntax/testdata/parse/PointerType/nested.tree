@@ -1,0 +1,35 @@
+File package=main
+  VarDecl
+    VarSpec
+      names:
+        Ident pp
+      type: PointerType
+        element: PointerType
+          element: Ident int
+  VarDecl
+    VarSpec
+      names:
+        Ident grid
+      type: SliceType
+        element: PointerType
+          element: ArrayType
+            length: Int 4
+            element: PointerType
+              element: Ident Node
+  VarDecl
+    VarSpec
+      names:
+        Ident byName
+      type: MapType
+        key: Ident string
+        value: PointerType
+          element: Ident Node
+  VarDecl
+    VarSpec
+      names:
+        Ident each
+      type: SliceType
+        element: Paren
+          OptionalType
+            element: PointerType
+              element: Ident Node

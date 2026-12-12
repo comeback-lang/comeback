@@ -1,0 +1,13 @@
+error[E0816]: `u` is a borrow of the function around this literal, and cannot be given another place inside it
+  at fail/captured_borrow_given_other_place.cb:9:19
+  |
+8 |     u := &a
+  |     ~ `u` is declared here, outside the function literal
+9 |     move := func() { u = &b }
+  |                      ^ this would change what `u` refers to
+  |
+note: what a borrow refers to must outlive it, and cb checks that in the function that declares it; a function literal runs when it is called, which that check cannot follow
+help: to write the value that `u` borrows, assign without `&`
+help: or give `u` its new value in the function that declares it, with what the literal returns
+
+cb: found 1 error; run `cb explain E0816` to read more about it

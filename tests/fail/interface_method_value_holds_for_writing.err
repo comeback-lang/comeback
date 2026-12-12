@@ -1,0 +1,15 @@
+error[E0812]: `a` is lent for reading while `step` holds it as its receiver for writing
+  at fail/interface_method_value_holds_for_writing.cb:24:10
+   |
+23 |     step := a.Step
+   |             ~ the method value borrows `a` here, and its method changes it
+24 |     println(a.Value())
+   |             ^^^^^^^^^ `a` is lent for reading here
+25 |     println(step())
+   |             ~~~~~~ `step` is used here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: a method value that is only called, or lent to a call, borrows its receiver: from where it is written to the last use of the function value
+help: use `step` for the last time before this, or reach the value through `step` until then
+
+cb: found 1 error; run `cb explain E0812` to read more about it

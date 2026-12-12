@@ -1,0 +1,29 @@
+// `s = s[:n]` makes a slice shorter where it is, also as one value among several:
+// every value is computed first, and then the slice is made shorter.
+package main
+
+type Stack struct {
+	items []int
+}
+
+func (s inout Stack) Pop() int {
+	v := s.items[len(s.items)-1]
+	s.items = s.items[:len(s.items)-1]
+	return v
+}
+
+func main() {
+	a := []int{1, 2, 3, 4, 5}
+	b := []int{6, 7, 8}
+	n := 0
+	a, n = a[:3], len(a)
+	println(len(a), cap(a), n)
+	a, b = a[:2], b[:1]
+	println(len(a), len(b))
+	s := Stack{items: []int{1, 2, 3}}
+	println(s.Pop(), s.Pop(), len(s.items))
+	grid := [][]int{{1, 2, 3}, {4, 5}}
+	i := 1
+	grid[i-1] = grid[i-1][:1]
+	println(len(grid[0]), len(grid[1]))
+}

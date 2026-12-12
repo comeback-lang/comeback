@@ -1,0 +1,13 @@
+package main
+
+func each(xs []int, visit func(x int)) {
+	for i := 0; i < len(xs); i++ {
+		visit(xs[i])
+	}
+}
+
+func main() {
+	names := []int{1, 2, 3}
+	each(names, func(x int) { names = append(names, x) })
+	println(len(names))
+}

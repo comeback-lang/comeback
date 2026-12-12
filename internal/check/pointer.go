@@ -1,0 +1,473 @@
+package check
+
+import (
+	"github.com/comeback-lang/comeback/internal/diag"
+	"github.com/comeback-lang/comeback/internal/source"
+	"github.com/comeback-lang/comeback/internal/syntax"
+	"github.com/comeback-lang/comeback/internal/types"
+)
+
+// This file holds owning pointers, and the builtins that put a value on the heap, copy
+// it, and take it out of a place that cannot be left empty: `new`, `clone`, `swap`,
+// `replace` and `take`.
+
+// pointee returns what a pointer owns: a place when the pointer is one. What a pointer
+// that can be given away points at can be taken out of it, which frees the allocation.
+func (c *checker) pointee(x operand) operand {
+	T := &c.info.Types
+	y := operand{mode: modeValue, typ: T.Elem(x.typ)}
+	if x.mode == modeVar {
+		y.mode, y.root = modeVar, x.root
+		if x.reach == reachWhole || x.reach == reachField {
+			y.reach = reachPointee
+		}
+	}
+	return y
+}
+
+// deref checks `*p`: what a pointer owns, as a place. In front of a type it is the
+// type of a pointer, as in the conversion `(*T)(x)`.
+func (c *checker) deref(node int32) operand {
+	T := &c.info.Types
+	n := c.tree.Node(node)
+	x := c.expr(n.A)
+	if x.mode == modeType {
+		return operand{mode: modeType, typ: T.Pointer(x.typ)}
+	}
+	c.single(&x)
+	c.defaultType(&x)
+	if x.mode == modeInvalid {
+		return invalid()
+	}
+	if T.Under(x.typ) == types.KindPointer {
+		return c.pointee(x)
+	}
+	if c.wraps(x.typ) && T.Under(T.Elem(x.typ)) == types.KindPointer {
+		c.mayBeAbsent(x, "`*` reads what a pointer owns, and `"+c.text(n.A)+"` "+c.lost(x.typ), true)
+		return invalid()
+	}
+	d := diag.Diagnostic{
+		Code:    diag.InvalidOperation,
+		Message: "`*` reads what a pointer owns, and `" + c.text(n.A) + "` is " + c.describe(x),
+		Primary: diag.Label{Span: n.Span, Text: "`*` cannot be applied to " + c.kindOf(x)},
+	}
+	if x.root != 0 && x.mode == modeVar {
+		// In Go this would be a pointer. Here a borrow is used like the value it borrows.
+		o := c.info.Objects[x.root]
+		star := source.Span{Start: n.Span.Start, End: c.span(n.A).Start}
+		switch {
+		case o.Param && o.Mode == types.ModeInout:
+			d.Notes = []string{"an `inout` " + c.what(x.root) + " is used like the value it borrows: reading it reads the caller's value, and assigning to it changes the caller's value"}
+			d.Fixes = []diag.Fix{{Span: star, Replacement: "", Text: "remove the `*`"}}
+		case o.Borrow:
+			d.Notes = []string{"a borrow is used like the value it borrows: reading it reads that value, and assigning to it writes through"}
+			d.Fixes = []diag.Fix{{Span: star, Replacement: "", Text: "remove the `*`"}}
+		}
+	}
+	c.report(d)
+	return invalid()
+}
+
+// newCall checks `new(expr)`, which moves a value to the heap and yields its owner, and
+// `new(T)`, which starts from the zero value of a type.
+func (c *checker) newCall(node int32) operand {
+	T := &c.info.Types
+	n := c.tree.Node(node)
+	if !c.builtinCount(node, 1, 1) {
+		return invalid()
+	}
+	arg := c.tree.ListAt(n.B, 0)
+	x := c.argument(arg)
+	if x.mode == modeInvalid {
+		return invalid()
+	}
+	if x.mode == modeType {
+		c.info.Aux[node] = NewOfType
+		c.complete(x.typ)
+		if !T.HasZero(x.typ) {
+			c.noZero(arg, x.typ, "the value that `new("+c.text(arg)+")` puts on the heap", "`new` of a type starts from its zero value", "give `new` the value to start from: `new(...)` takes any expression", false)
+			return invalid()
+		}
+		return operand{mode: modeValue, typ: T.Pointer(x.typ)}
+	}
+	if x.mode == modeNone {
+		return c.badArgument(arg, "`new(none)` has no type: `none` is the missing value of every optional type", "an optional of what?",
+			[]string{}, []string{"for a pointer that may be missing, declare the type: `var p *T? = none`"})
+	}
+	c.single(&x)
+	c.defaultType(&x)
+	if x.mode == modeInvalid {
+		return invalid()
+	}
+	before := x
+	how := "moved to the heap by `new`"
+	c.noWindow(x, how)
+	c.given(before, &x, how)
+	if x.mode == modeInvalid {
+		return invalid()
+	}
+	return operand{mode: modeValue, typ: T.Pointer(x.typ)}
+}
+
+// uncloneable says what keeps `clone` from copying a value of a type, or "" when it
+// can: a cleanup method, a `nocopy` field, a function value or an interface value.
+func (c *checker) uncloneable(t types.Type, seen map[types.Type]bool) string {
+	T := &c.info.Types
+	if t == types.Invalid || seen[t] {
+		return ""
+	}
+	seen[t] = true
+	name := "`" + c.typeName(t) + "`"
+	if T.HasCleanup(t) {
+		return name + " has a cleanup method: a copy would release twice what the value holds"
+	}
+	inside := func(u types.Type) string {
+		return c.uncloneable(u, seen)
+	}
+	switch T.Under(t) {
+	case types.KindFunc:
+		return name + " is a function type: what a function value captured cannot be copied"
+	case types.KindNoCopy:
+		return "a `nocopy` field marks a value that must not be copied"
+	case types.KindInterface:
+		if T.IsDynamic(t) {
+			return name + " is an interface: the type of the value it holds is not known here, and may be one that cannot be copied"
+		}
+		for i := 0; i < T.NumMembers(t); i++ {
+			if why := inside(T.Member(t, i)); why != "" {
+				return why
+			}
+		}
+	case types.KindArray, types.KindOptional, types.KindSlice, types.KindPointer:
+		return inside(T.Elem(t))
+	case types.KindMap:
+		if why := inside(T.Key(t)); why != "" {
+			return why
+		}
+		return inside(T.Elem(t))
+	case types.KindResult:
+		if why := inside(T.Value(t)); why != "" {
+			return why
+		}
+		return inside(T.Err(t))
+	case types.KindStruct:
+		for i := 0; i < T.NumFields(t); i++ {
+			if why := inside(T.Field(t, i).Type); why != "" {
+				return why
+			}
+		}
+	}
+	return ""
+}
+
+// cloneCall checks `clone(x)`: a copy of a value that owns everything it holds. The
+// argument is only read.
+func (c *checker) cloneCall(node int32) operand {
+	T := &c.info.Types
+	n := c.tree.Node(node)
+	if !c.builtinCount(node, 1, 1) {
+		return invalid()
+	}
+	arg := c.tree.ListAt(n.B, 0)
+	if c.isBorrow(arg) {
+		// `clone` reads its argument: no mark is needed.
+		inner := c.operandOf(arg)
+		amp := c.strip(arg)
+		c.expr(inner)
+		c.report(diag.Diagnostic{
+			Code:    diag.BorrowMisplaced,
+			Message: "`&` marks an argument that the function may change, and `clone` only reads its argument",
+			Primary: diag.Label{Span: source.Span{Start: c.span(amp).Start, End: c.span(inner).Start}, Text: "`clone` leaves this value as it is"},
+			Fixes:   []diag.Fix{{Span: source.Span{Start: c.span(amp).Start, End: c.span(inner).Start}, Replacement: "", Text: "remove the `&`"}},
+		})
+		return invalid()
+	}
+	x := c.argument(arg)
+	if x.mode == modeType {
+		return c.badArgument(arg, "`clone` copies a value, and `"+c.text(arg)+"` is a type", "a value is expected here", []string{}, []string{})
+	}
+	if x.mode == modeNone {
+		return c.badArgument(arg, "`clone(none)` has no type: `none` is the missing value of every optional type", "an optional of what?", []string{}, []string{})
+	}
+	c.single(&x)
+	c.defaultType(&x)
+	if x.mode == modeInvalid {
+		return invalid()
+	}
+	c.complete(x.typ)
+	if why := c.uncloneable(x.typ, map[types.Type]bool{}); why != "" {
+		d := diag.Diagnostic{
+			Code:    diag.CannotClone,
+			Message: "`clone` cannot copy " + c.a(x.typ),
+			Primary: diag.Label{Span: c.span(arg), Text: "this cannot be copied"},
+			Notes:   []string{why},
+		}
+		switch {
+		case T.IsDynamic(x.typ):
+			d.Help = []string{"an interface whose values should be copied lists a method for it, as in `Clone() " + c.typeName(x.typ) + "`"}
+		case T.HasCleanup(x.typ):
+			d.Help = []string{"give the type a method that makes a second value of its own, with what it has to acquire for it"}
+		}
+		c.report(d)
+		return invalid()
+	}
+	return operand{mode: modeValue, typ: x.typ}
+}
+
+// exchanged checks an argument of `swap`, `replace` or `take`: a place that is written
+// with `&` and that can be written to.
+func (c *checker) exchanged(arg int32, name string) operand {
+	T := &c.info.Types
+	if !c.isBorrow(arg) {
+		x := c.argument(arg)
+		if x.mode == modeInvalid {
+			return invalid()
+		}
+		d := diag.Diagnostic{
+			Code:    diag.MissingBorrow,
+			Message: "`" + name + "` changes the place it is given, so the argument is written with `&`",
+			Primary: diag.Label{Span: c.span(arg), Text: "`" + name + "` writes to this"},
+			Notes:   []string{"the `&` shows, where the call is made, that the value may come back changed"},
+		}
+		if x.mode == modeVar || x.mode == modeMapEntry {
+			at := c.span(arg).Start
+			d.Fixes = []diag.Fix{{Span: source.Span{Start: at, End: at}, Replacement: "&", Text: "add the `&`"}}
+		} else {
+			d.Help = []string{"store the value in a variable, and pass the variable with `&`"}
+		}
+		c.report(d)
+		c.discard(&x)
+		return invalid()
+	}
+	x := c.borrowed(arg)
+	if x.mode == modeInvalid {
+		return invalid()
+	}
+	inner := c.operandOf(arg)
+	switch {
+	case x.dropped || x.root == 0:
+		c.report(diag.Diagnostic{
+			Code:    diag.NotBorrowable,
+			Message: "`" + name + "` changes a place, and `" + c.text(inner) + "` is a value that no variable holds",
+			Primary: diag.Label{Span: c.span(arg), Text: "there is nothing here to change"},
+			Help:    []string{"store the value in a variable first"},
+		})
+		return invalid()
+	case c.lentInterface(inner, x, "changed as a whole by `"+name+"`"):
+		return invalid()
+	case x.window && T.Under(x.typ) == types.KindSlice:
+		c.report(diag.Diagnostic{
+			Code:    diag.WindowLength,
+			Message: "`" + c.text(inner) + "` is a window, and `" + name + "` cannot change a window as a whole",
+			Primary: diag.Label{Span: c.span(arg), Text: "this refers to elements that something else owns"},
+			Notes:   []string{"`swap`, `replace` and `take` change values that their places own; a window is a part of a slice, and what it refers to is not its own to give"},
+			Help:    []string{"to change elements, name them: `" + name + "(&" + c.text(inner) + "[i], ...)`"},
+		})
+		return invalid()
+	case c.locked(x.root):
+		c.frozen(arg, x.root, "`"+name+"` changes `"+c.text(inner)+"`")
+		return invalid()
+	}
+	c.wrote(x.root, arg)
+	return x
+}
+
+// lender reports whether a variable is an interface value that only lends what it
+// holds: an `inout` parameter of an interface type, which has the caller's value under
+// the interface and not the caller's variable, or a variable that sees what another
+// value holds as an interface type, under `&`.
+func (c *checker) lender(obj int32) bool {
+	if obj == 0 {
+		return false
+	}
+	o := c.info.Objects[obj]
+	if o.Kind != ObjVar || !c.info.Types.IsDynamic(o.Type) {
+		return false
+	}
+	return (o.Param && o.Mode == types.ModeInout) || o.Seen || (o.Borrow && c.seenFrom(o.From))
+}
+
+// wholeWrite is a place that is given a whole value through a borrow of an interface
+// type.
+type wholeWrite struct {
+	borrow int32
+	node   int32
+	doing  string
+}
+
+// lentInterface reports an interface value that only lends what it holds and is
+// changed as a whole: what it lends lives in a place that may be of a type which
+// another value of the interface does not fit in. A borrow of an interface type that
+// is changed as a whole is remembered: what it may stand for is known when every
+// function has been checked (lentWholes).
+func (c *checker) lentInterface(node int32, x operand, doing string) bool {
+	inner := c.bare(node)
+	if c.tree.Node(inner).Kind != syntax.NodeIdent {
+		return false
+	}
+	obj := c.info.Ref[inner]
+	if obj == 0 {
+		return false
+	}
+	o := c.info.Objects[obj]
+	switch {
+	case c.lender(obj):
+		c.lentWhole(node, 0, obj, doing)
+		return true
+	case o.Kind == ObjVar && o.Borrow && c.info.Types.IsDynamic(o.Type):
+		c.wholes = append(c.wholes, wholeWrite{borrow: obj, node: node, doing: doing})
+	}
+	return false
+}
+
+// lentWholes reports every borrow that is changed as a whole and that may stand for an
+// interface value which only lends what it holds. It runs when every function has
+// been checked: the borrow may be given such a value after the statement that changes
+// it, in a loop.
+func (c *checker) lentWholes() {
+	T := &c.info.Types
+	for _, w := range c.wholes {
+		seen := map[int32]bool{w.borrow: true}
+		queue := []int32{w.borrow}
+		found := int32(0)
+		for at := 0; at < len(queue) && found == 0; at++ {
+			sources := []int32{c.info.Objects[queue[at]].Source}
+			for _, b := range c.binds {
+				if b.borrow == queue[at] {
+					sources = append(sources, b.source)
+				}
+			}
+			for _, s := range sources {
+				if s == 0 || seen[s] || !T.IsDynamic(c.info.Objects[s].Type) {
+					continue
+				}
+				seen[s] = true
+				if c.lender(s) {
+					found = s
+					break
+				}
+				if c.info.Objects[s].Borrow {
+					queue = append(queue, s)
+				}
+			}
+		}
+		if found != 0 {
+			c.lentWhole(w.node, w.borrow, found, w.doing)
+		}
+	}
+}
+
+// lentWhole reports a whole value given to an interface value that only lends what it
+// holds: the variable lender, or the borrow through of it (0 when lender is written
+// itself).
+func (c *checker) lentWhole(node int32, through int32, lender int32, doing string) {
+	o := c.info.Objects[lender]
+	t := c.typeName(o.Type)
+	name := "`" + o.Name + "`"
+	d := diag.Diagnostic{Code: diag.WindowLength}
+	subject := name + " lends"
+	if through != 0 {
+		b := c.info.Objects[through]
+		subject = "`" + b.Name + "` borrows " + name + ", which lends"
+		d.Related = append(d.Related, diag.Label{Span: c.span(b.Ident), Text: "`" + b.Name + "` is a borrow that can stand for " + name})
+	}
+	if o.Param {
+		d.Message = subject + " the caller's value, not the caller's variable, and cannot be " + doing
+		d.Primary = diag.Label{Span: c.span(node), Text: "the caller's variable may be of a type that another `" + t + "` does not fit in"}
+		d.Related = append(d.Related, diag.Label{Span: c.span(o.Ident), Text: name + " is an `inout` " + c.what(lender) + " of an interface type"})
+		d.Notes = []string{"an `inout` " + c.what(lender) + " of an interface type borrows the caller's value under the interface: the caller may have lent a variable of any type that implements `" + t + "`, so the methods of the value can be called and it can be passed on, and it cannot be replaced by a value of another type"}
+		d.Help = []string{"to give the caller another value, return it, and let the caller assign it: `x = f(...)`"}
+		c.report(d)
+		return
+	}
+	// A variable that sees what another value holds as an interface type.
+	held, place, source := "what another value holds", "the value lives in a place", ""
+	if o.Source != 0 && c.info.Objects[o.Source].Name != "" {
+		source = c.info.Objects[o.Source].Name
+		held, place = "what `"+source+"` holds", "`"+source+"` is a place"
+	}
+	d.Message = subject + " " + held + ", seen as a `" + t + "`, and cannot be " + doing
+	d.Primary = diag.Label{Span: c.span(node), Text: place + " that another `" + t + "` may not fit in"}
+	d.Related = append(d.Related, diag.Label{Span: c.span(o.Ident), Text: name + " borrows " + held + " here, as a `" + t + "`"})
+	d.Notes = []string{"a borrow of what a value holds under an interface type reaches the value where it is: its methods can be called, also those that change it, and it can be passed on; it cannot be replaced, since the place it lives in holds only the types it was declared for, and another `" + t + "` may be of none of them"}
+	if source != "" {
+		d.Help = []string{"to store another value, assign to `" + source + "` itself: `" + source + " = ...`"}
+	}
+	c.report(d)
+}
+
+// swapCall checks `swap(&a, &b)`, which exchanges the values of two places.
+func (c *checker) swapCall(node int32) operand {
+	n := c.tree.Node(node)
+	if !c.builtinCount(node, 2, 2) {
+		return invalid()
+	}
+	first, second := c.tree.ListAt(n.B, 0), c.tree.ListAt(n.B, 1)
+	x := c.exchanged(first, "swap")
+	y := c.exchanged(second, "swap")
+	if x.mode == modeInvalid || y.mode == modeInvalid {
+		return invalid()
+	}
+	if x.typ != y.typ {
+		c.report(diag.Diagnostic{
+			Code:    diag.MismatchedTypes,
+			Message: "`swap` exchanges two values of one type, and these are " + c.a(x.typ) + " and " + c.a(y.typ),
+			Primary: diag.Label{Span: c.span(second), Text: "this is " + c.a(y.typ)},
+			Related: []diag.Label{{Span: c.span(first), Text: "this is " + c.a(x.typ)}},
+			Notes:   []string{"each place gets the value of the other, so each value must fit the other place as it is"},
+		})
+		return invalid()
+	}
+	return operand{mode: modeNoValue}
+}
+
+// replaceCall checks `replace(&place, v)`, which stores v and yields what the place
+// held.
+func (c *checker) replaceCall(node int32) operand {
+	n := c.tree.Node(node)
+	if !c.builtinCount(node, 2, 2) {
+		return invalid()
+	}
+	first, second := c.tree.ListAt(n.B, 0), c.tree.ListAt(n.B, 1)
+	x := c.exchanged(first, "replace")
+	if x.mode == modeInvalid {
+		c.rest(n.B, 1)
+		return invalid()
+	}
+	place := "`" + c.text(c.operandOf(first)) + "`"
+	v := c.argument(second)
+	before := v
+	c.assign(&v, x.typ, "the value that `replace` stores in "+place, 0)
+	if v.mode == modeInvalid {
+		return invalid()
+	}
+	how := "stored in " + place
+	c.noWindow(v, how)
+	c.given(before, &v, how)
+	if v.mode == modeInvalid {
+		return invalid()
+	}
+	return operand{mode: modeValue, typ: x.typ}
+}
+
+// takeCall checks `take(&opt)`, which empties an optional place and yields what it
+// held.
+func (c *checker) takeCall(node int32) operand {
+	T := &c.info.Types
+	n := c.tree.Node(node)
+	if !c.builtinCount(node, 1, 1) {
+		return invalid()
+	}
+	arg := c.tree.ListAt(n.B, 0)
+	x := c.exchanged(arg, "take")
+	if x.mode == modeInvalid {
+		return invalid()
+	}
+	if T.Under(x.typ) != types.KindOptional {
+		inner := c.text(c.operandOf(arg))
+		return c.badArgument(arg, "`take` empties an optional, and `"+inner+"` is "+c.a(x.typ), "there is no `none` to leave behind here",
+			[]string{"`take(&place)` yields what an optional place holds and leaves `none` in it"},
+			[]string{"to take the value and leave another in its place, write `replace(&" + inner + ", ...)`"})
+	}
+	return operand{mode: modeValue, typ: x.typ}
+}

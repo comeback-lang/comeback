@@ -1,0 +1,12 @@
+error[E0701]: `a` cannot be stored in a literal: that would move it out of the parameter `a`, which the caller lent
+  at fail/move_into_literal.cb:12:17
+   |
+11 | func pair(a Shape) []Shape {
+   |           ~ `a` is declared in the default mode, which borrows it from the caller
+12 |     return []Shape{a, Square{1}}
+   |                    ^ a `Shape` is moved, not copied
+   |
+note: an interface value owns what it holds, so `Shape` is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to take the caller's value over, declare the parameter `sink`
+
+cb: found 1 error; run `cb explain E0701` to read more about it

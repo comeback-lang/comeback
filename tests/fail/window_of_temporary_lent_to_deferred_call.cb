@@ -1,0 +1,10 @@
+package main
+
+func make3() []int { return []int{1, 2, 3} }
+
+func show(xs []int) { println(len(xs)) }
+
+func main() {
+	defer show(make3()[1:])
+	println("body")
+}

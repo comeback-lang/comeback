@@ -1,0 +1,12 @@
+error[E0801]: `&` marks an argument that the function may change, and `clone` only reads its argument
+  at fail/clone_with_borrow.cb:7:13
+  |
+7 |     c := clone(&b)
+  |                ^ `clone` leaves this value as it is
+  |
+help: remove the `&`
+  |
+7 |     c := clone(&b)
+  |                -
+
+cb: found 1 error; run `cb explain E0801` to read more about it

@@ -1,0 +1,9 @@
+error[E0803]: `limit` is a constant and cannot be borrowed
+  at fail/borrow_of_constant.cb:10:7
+   |
+10 |     bump(&limit)
+   |          ^^^^^^ `&` borrows a place: a variable, a field, an element or what a pointer owns
+   |
+help: store the value in a variable and borrow the variable
+
+cb: found 1 error; run `cb explain E0803` to read more about it

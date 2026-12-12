@@ -1,0 +1,9 @@
+package main
+
+func a() {}
+
+func main() {
+	f := a
+	g := a
+	println(f == g)
+}

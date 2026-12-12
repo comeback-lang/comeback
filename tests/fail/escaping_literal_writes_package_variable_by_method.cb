@@ -1,0 +1,18 @@
+package main
+
+type Counter struct{ steps []int }
+
+func (c inout Counter) Step() { c.steps = append(c.steps, len(c.steps)) }
+
+type Task struct{ run func() }
+
+var total = Counter{}
+
+func init() {
+	t := Task{run: func() { total.Step() }}
+	t.run()
+}
+
+func main() {
+	println(len(total.steps))
+}

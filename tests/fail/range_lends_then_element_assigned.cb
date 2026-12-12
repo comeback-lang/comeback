@@ -1,0 +1,13 @@
+package main
+
+type user struct {
+	name string
+}
+
+func main() {
+	users := []user{{name: "ada"}, {name: "bob"}}
+	for i, u := range &users {
+		users[0] = user{name: "eve"}
+		println(i, u.name)
+	}
+}

@@ -1,0 +1,8 @@
+package main
+
+func main() {
+	xs := []int{1, 2}
+	ys := []int{0, 0}
+	defer copy(ys, xs)
+	println(len(ys))
+}

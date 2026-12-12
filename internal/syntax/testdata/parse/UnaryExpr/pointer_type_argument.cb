@@ -1,0 +1,6 @@
+package main
+
+func main() {
+	p := new(*Node)
+	q := new(Node{value: 1})
+}

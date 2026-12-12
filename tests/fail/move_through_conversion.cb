@@ -1,0 +1,13 @@
+package main
+
+type Bytes []byte
+
+type Packet struct{ data []byte }
+
+func payload(p Packet) Bytes {
+	return Bytes(p.data)
+}
+
+func main() {
+	println(len(payload(Packet{data: []byte{1}})))
+}

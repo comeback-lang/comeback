@@ -1,0 +1,13 @@
+error[E0812]: `names` is lent for reading while a function literal captures it for writing
+  at fail/closure_grows_lent_slice.cb:11:7
+   |
+11 |     each(names, func(x int) { names = append(names, x) })
+   |          ^^^^^ `names` is lent for reading here
+   |                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ the function literal is used here, by the same statement
+   |                               ~~~~~ the function literal writes `names` here
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: a function literal that is only called, or lent to a call, borrows the variables it uses from the function around it: from where the literal is written to the last use of the function value
+help: use the function literal for the last time before this, or reach the value through the function literal until then
+
+cb: found 1 error; run `cb explain E0812` to read more about it

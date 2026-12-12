@@ -1,0 +1,9 @@
+package main
+
+var pp **int
+
+var grid []*[4]*Node
+
+var byName map[string]*Node
+
+var each [](*Node?)

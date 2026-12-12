@@ -1,0 +1,11 @@
+error[E0814]: `p` is lent for writing and `p.right` is lent for reading by one call, and they overlap
+  at fail/argument_part_of_another.cb:14:8
+   |
+14 |     merge(&p, p.right)
+   |           ^^ `p` is lent for writing here
+   |               ~~~~~~~ and `p.right` is lent for reading here
+   |
+note: what a call is lent for writing, or takes over, has to be the only way it reaches that value: the function could change or free the value while it still reads it through the other argument
+help: give the call values that do not overlap: read or `clone` one of them into a variable before the call
+
+cb: found 1 error; run `cb explain E0814` to read more about it

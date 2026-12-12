@@ -1,0 +1,22 @@
+package main
+
+type Counter struct {
+	n  int
+	xs []int
+}
+
+var g = Counter{n: 1, xs: []int{1, 2}}
+
+func grow(c inout Counter) {
+	first := &g.xs
+	c.xs = append(c.xs, 1, 2, 3, 4, 5, 6, 7, 8, 9)
+	println(first[0])
+}
+
+func init() {
+	defer func() { grow(&g) }()
+}
+
+func main() {
+	println(g.xs[0], len(g.xs))
+}

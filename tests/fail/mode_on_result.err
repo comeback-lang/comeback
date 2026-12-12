@@ -1,0 +1,13 @@
+error[E0101]: a result cannot be `inout`
+  at fail/mode_on_result.cb:3:15
+  |
+3 | func one() (n inout int) {
+  |               ^^^^^ a mode stands only on a parameter or a receiver
+  |
+note: a mode says how the caller hands a value to the function; a result goes the other way, and the caller always owns it
+help: remove `inout`
+  |
+3 | func one() (n inout int) {
+  |               -----
+
+cb: found 1 error; run `cb explain E0101` to read more about it

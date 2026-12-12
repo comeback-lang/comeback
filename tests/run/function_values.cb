@@ -1,0 +1,75 @@
+package main
+
+type Counter struct {
+	n    int
+	name string
+}
+
+func (c inout Counter) Add(k int) { c.n += k }
+func (c Counter) Get() int        { return c.n }
+
+type Shape interface {
+	Area() int
+}
+
+type Sq struct{ s int }
+
+func (q Sq) Area() int { return q.s * q.s }
+
+type Rect struct{ w, h int }
+
+func (r Rect) Area() int { return r.w * r.h }
+
+func run(f func(int), k int) { f(k) }
+func ask(f func() int) int   { return f() }
+
+func maker(c Counter) func() int {
+	return c.Get
+}
+
+func adder(start int) func(int) int {
+	sum := start
+	return func(k int) int {
+		sum += k
+		return sum
+	}
+}
+
+func compose(f sink func(int) int, g sink func(int) int) func(int) int {
+	return func(x int) int { return g(f(x)) }
+}
+
+func main() {
+	c := Counter{n: 1, name: "c"}
+	run(c.Add, 4)
+	println(ask(c.Get))
+	get := c.Get
+	println(get())
+	c.Add(10)
+	println(c.Get())
+	m := maker(Counter{n: 9, name: "tmp"})
+	println(m())
+	var s Shape = Sq{s: 3}
+	println(ask(s.Area))
+	area := s.Area
+	println(area())
+	s = Rect{w: 2, h: 5}
+	println(s.Area())
+	a := adder(10)
+	println(a(1), a(2))
+	inc := func(x int) int { return x + 1 }
+	dbl := func(x int) int { return x * 2 }
+	both := compose(inc, dbl)
+	println(both(3))
+	fs := []func(int) int{}
+	fs = append(fs, adder(100))
+	inc2 := func(x int) int { return x + 1 }
+	fs = append(fs, compose(a, inc2))
+	println(len(fs))
+	for i := range fs {
+		println(fs[i](1))
+	}
+	names := []string{"x", "y"}
+	keep := func() int { return len(names) }
+	println(keep())
+}

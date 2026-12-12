@@ -1,4 +1,4 @@
-func main.ends(_0 nums []int) (_1 first int, _2 last int) {
+func main.ends(_0 nums lent []int) (_1 first int, _2 last int) {
     _3 int
     _4 bool
     _5 int
@@ -45,13 +45,20 @@ func main.main() {
     _4 int
 b0:
     _2 = make([]int, 3, 3)
-    _2[0] = 1
-    _2[1] = 2
-    _2[2] = 3
-    _3, _4 = call main.ends(_2) -> b1
+    _2[0] = 1, first value
+    _2[1] = 2, first value
+    _2[2] = 3, first value
+    _3, _4 = call main.ends(lend _2) -> b1 unwind b2
 b1:
     _0 = _3
     _1 = _4
+    drop _2
+    end _2
     println(_0, _1)
+    end _1, _0
     return
+b2:
+    drop _2
+    end _2
+    resume
 }

@@ -1,0 +1,22 @@
+package main
+
+type config struct {
+	items []string
+}
+
+var cfg config
+
+func setup(c inout config) {
+	first := &cfg.items[0]
+	c.items = append(c.items, "b", "c", "d", "e")
+	println(first)
+}
+
+func init() {
+	cfg.items = append(cfg.items, "a")
+	setup(&cfg)
+}
+
+func main() {
+	println(len(cfg.items))
+}

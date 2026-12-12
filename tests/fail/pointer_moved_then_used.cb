@@ -1,0 +1,11 @@
+package main
+
+type Node struct {
+	value int
+}
+
+func main() {
+	p := new(Node{1})
+	q := p
+	println(q.value, p.value)
+}

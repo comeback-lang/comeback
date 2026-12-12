@@ -1,0 +1,9 @@
+package main
+
+func main() {
+	groups := map[string][]int{"even": {2, 4}}
+	for name, members := range &groups {
+		groups["odd"] = []int{1}
+		println(name, len(members))
+	}
+}

@@ -1,0 +1,34 @@
+package main
+
+type Circle struct{ r int }
+
+func (c Circle) Name() string { return "circle" }
+
+func (c inout Circle) Grow() { c.r++ }
+
+type Label struct{ tags []string }
+
+func (l Label) Name() string { return "label" }
+
+func (l inout Label) Grow() { l.tags = append(l.tags, "t") }
+
+type Grower interface {
+	inout Grow()
+	Name() string
+}
+
+type Shape interface {
+	Circle | Label
+}
+
+func more(g inout Grower) { g.Grow() }
+
+func main() {
+	var s Shape = Label{}
+	if g := &s.(Grower) {
+		if l := &s.(Label) {
+			g.Grow()
+			println(len(l.tags))
+		}
+	}
+}

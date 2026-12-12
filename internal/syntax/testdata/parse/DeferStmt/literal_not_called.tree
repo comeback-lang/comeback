@@ -1,0 +1,18 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Bad
+
+error[E0101]: `defer` needs a call
+  at DeferStmt/literal_not_called.cb:4:8
+  |
+4 |     defer func() {
+  |     ~~~~~ `defer` runs a call when the function around it returns
+  |           ^^^^^^^^ this function literal is never called
+  |
+help: call the literal
+  |
+6 |     }()
+  |      ++

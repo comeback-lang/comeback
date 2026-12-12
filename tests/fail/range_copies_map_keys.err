@@ -1,0 +1,13 @@
+error[E0431]: this loop would copy each key of `seen`, and a `Shape` is never copied silently
+  at fail/range_copies_map_keys.cb:14:6
+   |
+14 |     for s := range seen {
+   |         ^ `s` would be a copy of a key
+   |
+note: an interface value owns what it holds, so `Shape` is a move type: each value has one owner, and a copy has to be asked for
+help: to use each key in place, borrow them
+   |
+14 |     for s := range &seen {
+   |                    +
+
+cb: found 1 error; run `cb explain E0431` to read more about it

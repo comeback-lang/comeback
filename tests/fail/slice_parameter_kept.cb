@@ -5,16 +5,14 @@ type log struct {
 	last  []string
 }
 
-var all []string
-
 func (l inout log) take(lines []string) {
 	l.lines = lines
-	all = lines
 	l.last = []string(lines)
 }
+
 
 func main() {
 	var l log
 	l.take([]string{"a", "b"})
-	println(len(l.lines), len(l.last), len(all))
+	println(len(l.lines), len(l.last))
 }

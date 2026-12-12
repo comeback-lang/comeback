@@ -1,0 +1,23 @@
+package main
+
+type Shape interface {
+	Area() int
+}
+
+type Square struct {
+	side int
+}
+
+func (s Square) Area() int { return s.side * s.side }
+
+func pick(big bool) int {
+	var s Shape
+	if big {
+		s = Square{10}
+	}
+	return s.Area()
+}
+
+func main() {
+	println(pick(true))
+}

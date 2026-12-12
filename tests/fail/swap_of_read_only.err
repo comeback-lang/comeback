@@ -1,0 +1,12 @@
+error[E0410]: `swap` changes `a`, but the parameter `a` is read only
+  at fail/swap_of_read_only.cb:6:7
+  |
+5 | func mix(a Box, b inout Box) {
+  |          ~ `a` is declared in the default mode, which borrows it for reading
+6 |     swap(&a, &b)
+  |          ^^ this would change what the caller lent
+  |
+note: a `Box` holds a slice, which makes it a move type, and a parameter of a move type is lent by the caller; only the mode `inout` lets the function change it
+help: to change the caller's value, declare the parameter `inout`: `a inout Box`; the caller then passes it with `&`
+
+cb: found 1 error; run `cb explain E0410` to read more about it

@@ -1,0 +1,11 @@
+package main
+
+func bump(n inout int) {
+	n++
+}
+
+func main() {
+	hits := map[string]int{"a": 1}
+	bump(&hits["a"])
+	println(len(hits))
+}

@@ -1,0 +1,14 @@
+error[E0811]: `nums` is moved while `w` borrows from it
+  at fail/borrowed_then_moved.cb:10:15
+   |
+ 9 |     w := nums[0:2]
+   |          ~~~~~~~~~ `w` borrows `nums` here
+10 |     n := consume(nums)
+   |                  ^^^^ `nums` is moved here
+11 |     println(n, len(w))
+   |                    ~ `w` is used here, after that
+   |
+note: a borrow refers to a value where it is; a value that is moved is no longer there, and the borrow would be left with storage that holds nothing
+help: use `w` for the last time before `nums` is moved: a borrow ends where it is last used
+
+cb: found 1 error; run `cb explain E0811` to read more about it

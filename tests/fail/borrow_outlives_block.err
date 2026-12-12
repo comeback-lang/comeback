@@ -1,0 +1,15 @@
+error[E0813]: `inner` does not live as long as the borrow of it
+  at fail/borrow_outlives_block.cb:7:7
+  |
+7 |         w = inner[0:2]
+  |             ^^^^^^^^^^ `w` borrows `inner` here
+8 |     }
+  |     ~ `inner` is freed here, where its scope ends
+9 |     println(len(w))
+  |                 ~ and `w` is used here, after that
+  |
+note: a borrow refers to a value where it is, so the value has to be there for as long as the borrow is used; a variable is freed where the block that declares it ends
+help: declare `inner` where `w` is declared, so that it lives as long
+help: or keep a value of its own in place of the borrow: a copy, or a `clone`
+
+cb: found 1 error; run `cb explain E0813` to read more about it

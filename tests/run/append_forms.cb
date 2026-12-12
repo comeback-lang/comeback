@@ -21,7 +21,10 @@ func main() {
 	total := 0
 	s.names["a"], total = append(s.names["a"], "x"), 1
 	s.names["a"], s.names["b"] = append(s.names["a"], "y", "z"), append(s.names["b"], "w")
-	s.rows[0], s.rows[1], total = append(s.rows[0], 100), append(s.rows[1], s.rows[0]...), total+1
+	// What is added to one place is not read from another that the same assignment
+	// grows: the elements are copied out first.
+	first := clone(s.rows[0])
+	s.rows[0], s.rows[1], total = append(s.rows[0], 100), append(s.rows[1], first...), total+1
 	println(len(s.names), total, len(s.rows[0]), len(s.rows[1]))
 	for k := range s.names {
 		println(k)

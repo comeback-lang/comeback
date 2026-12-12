@@ -1,0 +1,10 @@
+error[E0803]: `build()[1:]` refers to a value that is gone when the statement ends
+  at fail/window_of_temporary.cb:8:7
+  |
+8 |     w := build()[1:]
+  |          ^^^^^^^^^^^ no variable holds what this is a window of
+  |
+note: a value that no variable holds lives until the end of its statement: a borrow of it can be passed to a call of that statement, and cannot be kept in a variable
+help: give the value a name first, and take the window from that variable
+
+cb: found 1 error; run `cb explain E0803` to read more about it

@@ -1,0 +1,19 @@
+error[E0806]: `w` is a window, and `swap` cannot change a window as a whole
+  at fail/swap_of_windows.cb:8:7
+  |
+8 |     swap(&w, &v)
+  |          ^^ this refers to elements that something else owns
+  |
+note: `swap`, `replace` and `take` change values that their places own; a window is a part of a slice, and what it refers to is not its own to give
+help: to change elements, name them: `swap(&w[i], ...)`
+
+error[E0806]: `v` is a window, and `swap` cannot change a window as a whole
+  at fail/swap_of_windows.cb:8:11
+  |
+8 |     swap(&w, &v)
+  |              ^^ this refers to elements that something else owns
+  |
+note: `swap`, `replace` and `take` change values that their places own; a window is a part of a slice, and what it refers to is not its own to give
+help: to change elements, name them: `swap(&v[i], ...)`
+
+cb: found 2 errors; run `cb explain E0806` to read more about the first

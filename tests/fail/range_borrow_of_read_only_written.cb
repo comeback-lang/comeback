@@ -1,0 +1,16 @@
+package main
+
+type User struct {
+	Tags  []string
+	Score int
+}
+
+func reset(users []User) {
+	for _, u := range &users {
+		u.Score = 0
+	}
+}
+
+func main() {
+	reset([]User{{}})
+}

@@ -1,0 +1,27 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Assign :=
+        left:
+          Ident p
+        right:
+          Call
+            function: Ident new
+            arguments:
+              Unary *
+                Ident Node
+      Assign :=
+        left:
+          Ident q
+        right:
+          Call
+            function: Ident new
+            arguments:
+              CompositeLit
+                type: Ident Node
+                elements:
+                  KeyValue
+                    key: Ident value
+                    value: Int 1

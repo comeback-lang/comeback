@@ -78,18 +78,141 @@ func forget(known tags, place Place) {
 	}
 }
 
-// after applies a statement to what is known.
-func after(known tags, s Stmt) {
+// forgetRefs drops what is known about every local that stands for a place: the place
+// may have changed.
+func forgetRefs(known tags, f Func) {
+	for i, l := range f.Locals {
+		if l.Ref {
+			known.locals[i] = unknown
+		}
+	}
+}
+
+// after applies a statement to what is known. lent says, for each local, whether some
+// statement of the function borrows it for writing, and through whether a local is
+// one that such a borrow is kept in.
+//
+// A local that stands for a place is known to hold an alternative behind the switch
+// on it, as any local is. This pass does not follow which place that is. So what is
+// known of every such local is dropped at each write to anything but a temporary of
+// the compiler, and at each call: only those can change a place of the program.
+func after(known tags, s Stmt, f Func, lent []bool, through []bool) {
+	if s.Kind == StmtBorrow && s.Mut && !s.Base.Global {
+		// The local has a second name from here on: what it holds may change behind
+		// the back of this pass.
+		known.locals[s.Base.Root] = unknown
+		return
+	}
+	if s.Kind == StmtAssign && (s.Rv == RvClosure || s.Rv == RvDefer) {
+		// A function that is given a local to write may do so whenever it runs.
+		for _, arg := range s.Passed() {
+			if arg.Pass == PassInout && arg.Value.Reads() && !arg.Value.Place.Global {
+				known.locals[arg.Value.Place.Root] = unknown
+			}
+		}
+	}
+	if s.Kind == StmtAssign && s.Rv == RvRunDefers {
+		// The deferred calls run here, and write what they were given to write.
+		for i := range lent {
+			if lent[i] {
+				known.locals[i] = unknown
+			}
+		}
+	}
+	writes := s.Kind == StmtAssign || s.Kind == StmtDelete || s.Kind == StmtClear || s.Kind == StmtSwap
+	if writes {
+		targets := []Place{}
+		switch {
+		case s.Kind == StmtSwap || (s.Kind == StmtAssign && s.Rv == RvReplace):
+			targets = append(targets, s.Dest, s.Base)
+		case s.Kind == StmtAssign:
+			targets = append(targets, s.Dest)
+		default:
+			targets = append(targets, s.Base)
+		}
+		for _, target := range targets {
+			// What a pointer owns lies outside the local that holds the pointer.
+			outside := false
+			for _, step := range target.Proj {
+				if step.Kind == ProjDeref {
+					outside = true
+				}
+			}
+			if outside || target.Global || f.Locals[target.Root].Kind != LocalTemp || f.Locals[target.Root].Ref {
+				forgetRefs(known, f)
+			}
+		}
+		// A write through a borrow may reach any local that is lent for writing.
+		for _, place := range []Place{s.Dest, s.Base} {
+			if !place.Global && int(place.Root) < len(through) && through[place.Root] {
+				for i := range lent {
+					if lent[i] {
+						known.locals[i] = unknown
+					}
+				}
+			}
+		}
+	}
+	if s.Kind == StmtSwap {
+		forget(known, s.Dest)
+		forget(known, s.Base)
+		return
+	}
 	if s.Kind != StmtAssign {
 		return
 	}
 	forget(known, s.Dest)
+	if s.Rv == RvReplace {
+		forget(known, s.Base)
+	}
 	if s.Rv == RvBuild && !s.Dest.Global && len(s.Dest.Proj) == 0 {
 		known.locals[s.Dest.Root] = s.Alt
 	}
 	if s.Rv == RvInterface && !s.Dest.Global && len(s.Dest.Proj) == 0 {
 		known.locals[s.Dest.Root] = int32(s.A.Type)
 	}
+}
+
+// borrowed finds the locals that some statement of a function borrows for writing, and
+// the locals such borrows are kept in.
+func borrowed(f Func) ([]bool, []bool) {
+	lent, through := make([]bool, len(f.Locals)), make([]bool, len(f.Locals))
+	for _, b := range f.Blocks {
+		for _, s := range b.Stmts {
+			if s.Kind == StmtBorrow && s.Mut && !s.Dest.Global {
+				through[s.Dest.Root] = true
+				if !s.Base.Global {
+					lent[s.Base.Root] = true
+				}
+			}
+			if s.Kind == StmtAssign && (s.Rv == RvClosure || s.Rv == RvDefer) {
+				for _, arg := range s.Passed() {
+					if arg.Pass == PassInout && arg.Value.Reads() && !arg.Value.Place.Global {
+						lent[arg.Value.Place.Root] = true
+					}
+				}
+			}
+		}
+	}
+	return lent, through
+}
+
+// captures reports whether some function value or deferred call of a function was
+// given a local to write.
+func captures(f Func) bool {
+	for _, b := range f.Blocks {
+		for _, s := range b.Stmts {
+			if s.Kind != StmtAssign || (s.Rv != RvClosure && s.Rv != RvDefer) {
+				continue
+			}
+			for _, pass := range s.Passes {
+				if pass == PassInout {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 // alive reports every use of what an alternative holds at a point where the local is
@@ -110,6 +233,8 @@ func (v *verifier) alive() {
 		in[i] = tags{top: true}
 	}
 	in[0] = noTags(len(f.Locals))
+	lent, through := borrowed(f)
+	calls := captures(f)
 	flow := func(to int32, out tags) bool {
 		merged, less := join(in[to], out)
 		if less {
@@ -125,12 +250,18 @@ func (v *verifier) alive() {
 			}
 			out := in[i].clone()
 			for _, s := range b.Stmts {
-				after(out, s)
+				after(out, s, f, lent, through)
 			}
 			switch b.Term.Kind {
 			case TermGoto, TermAssert:
 				changed = flow(b.Term.Then, out) || changed
 			case TermBranch:
+				changed = flow(b.Term.Then, out) || changed
+				changed = flow(b.Term.Else, out) || changed
+			case TermFind:
+				for _, d := range b.Term.Dests {
+					forget(out, d)
+				}
 				changed = flow(b.Term.Then, out) || changed
 				changed = flow(b.Term.Else, out) || changed
 			case TermIs:
@@ -145,10 +276,28 @@ func (v *verifier) alive() {
 					forget(out, d)
 				}
 				changed = flow(b.Term.Then, out) || changed
-			case TermCall, TermCallMethod:
+			case TermCall, TermCallMethod, TermCallValue:
+				forgetRefs(out, f)
+				if calls {
+					// The call may run a function value of this function, which
+					// writes what it was given to write.
+					for k := range lent {
+						if lent[k] {
+							out.locals[k] = unknown
+						}
+					}
+				}
 				for _, arg := range b.Term.Args {
-					if arg.Ref && arg.Value.Kind == OperandCopy {
+					if arg.Pass == PassInout && arg.Value.Kind == OperandCopy {
 						forget(out, arg.Value.Place)
+						if !arg.Value.Place.Global && through[arg.Value.Place.Root] {
+							// The callee writes through a borrow that the function keeps.
+							for k := range lent {
+								if lent[k] {
+									out.locals[k] = unknown
+								}
+							}
+						}
 					}
 				}
 				for _, d := range b.Term.Dests {
@@ -177,13 +326,19 @@ func (v *verifier) alive() {
 			if s.Kind == StmtAssign {
 				v.held(s.Dest, known)
 			}
+			if s.Kind == StmtAssign && s.Rv == RvAs && s.Flag && s.A.Reads() && !s.A.Place.Global && len(s.A.Place.Proj) == 0 {
+				// The test that the statement relies on was made, for this very type.
+				if to := PlaceType(v.p, f, s.Dest); known.locals[s.A.Place.Root] != int32(to) {
+					v.fail("_" + strconv.Itoa(int(s.A.Place.Root)) + " is taken as a " + v.name(to) + ", which it is not known to have the methods of here")
+				}
+			}
 			v.held(s.Base, known)
 			v.heldOperand(s.A, known)
 			v.heldOperand(s.B, known)
 			for _, arg := range s.Args {
 				v.heldOperand(arg, known)
 			}
-			after(known, s)
+			after(known, s, f, lent, through)
 		}
 		v.where = "b" + strconv.Itoa(i) + " terminator"
 		v.heldOperand(b.Term.A, known)
@@ -196,7 +351,7 @@ func (v *verifier) alive() {
 }
 
 func (v *verifier) heldOperand(o Operand, known tags) {
-	if o.Kind == OperandCopy {
+	if o.Reads() {
 		v.held(o.Place, known)
 	}
 }

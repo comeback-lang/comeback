@@ -1,0 +1,15 @@
+error[E0810]: `nums` is changed while `w` borrows from it
+  at fail/window_then_element_assigned.cb:6:2
+  |
+5 |     w := nums[1:3]
+  |          ~~~~~~~~~ `w` borrows `nums` here
+6 |     nums[0] = 9
+  |     ^^^^^^^^^^^ `nums` is changed here
+7 |     println(w[0])
+  |             ~~~~ `w` is used here, after that
+  |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `w` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+cb: found 1 error; run `cb explain E0810` to read more about it

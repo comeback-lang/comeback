@@ -1,0 +1,12 @@
+error[E0701]: `f` cannot be stored in a literal: that would move it out of the parameter `f`, which the caller lent
+  at fail/function_parameter_stored.cb:6:22
+  |
+5 | func wrap(f func() int) Handler {
+  |           ~ `f` is declared in the default mode, which borrows it from the caller
+6 |     return Handler{run: f}
+  |                         ^ a `func() int` is moved, not copied
+  |
+note: a function value is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to take the caller's value over, declare the parameter `sink`
+
+cb: found 1 error; run `cb explain E0701` to read more about it

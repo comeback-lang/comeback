@@ -1,0 +1,14 @@
+error[E0703]: `a.nums` is used after `a` was moved
+  at fail/moved_in_or_block.cb:26:18
+   |
+25 |     v := opt(1) or { keep(a) }
+   |                           ~ `a` is moved here
+26 |     println(v + len(a.nums))
+   |                     ^^^^^^ `a` may hold no value here
+   |
+note: an `Item` holds a slice, which makes it a move type: each value has one owner, and a value that is moved is no longer where it was
+note: the move is on one of the ways that lead here, and one is enough: the compiler follows every way through the function
+help: to keep `a`, move a copy of it: `clone(a)`
+help: a function that only reads a value borrows it: a parameter without `sink` leaves `a` with its caller
+
+cb: found 1 error; run `cb explain E0703` to read more about it

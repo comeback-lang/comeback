@@ -1,0 +1,21 @@
+error[E0418]: `p` is of type `*[3]int` and has no elements to index
+  at fail/index_through_pointer.cb:5:10
+  |
+5 |     println(p[0], len(p))
+  |             ^ not a string, an array, a slice or a map
+  |
+note: fields and methods are reached through a pointer by themselves; elements are not
+help: index what the pointer owns
+  |
+5 |     println((*p)[0], len(p))
+  |             ++ +
+
+error[E0422]: `len` cannot be applied to `p`, which is of type `*[3]int`
+  at fail/index_through_pointer.cb:5:20
+  |
+5 |     println(p[0], len(p))
+  |                       ^ this has no length
+  |
+note: strings, arrays, slices and maps have a length
+
+cb: found 2 errors; run `cb explain E0418` to read more about the first

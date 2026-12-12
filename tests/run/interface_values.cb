@@ -40,11 +40,11 @@ func describe(s Shape) {
 	println(s.Name(), s.Area())
 }
 
-func largest(shapes []Shape) Shape {
-	best := shapes[0]
+func largest(shapes []Shape) int {
+	best := 0
 	for i := 1; i < len(shapes); i++ {
-		if shapes[i].Area() > best.Area() {
-			best = shapes[i]
+		if shapes[i].Area() > shapes[best].Area() {
+			best = i
 		}
 	}
 	return best
@@ -65,26 +65,29 @@ func main() {
 	describe(b)
 	describe(c)
 
-	// An interface value is assigned, passed, returned and stored like any value.
-	shapes := []Shape{a, b, c, Square{4}}
+	// An interface value is assigned, passed, returned and stored like any value of
+	// a move type: storing one in a slice moves it there.
+	shapes := []Shape{Square{3}, Rect{2, 5, "tall"}, Dot(1), Square{4}}
 	total := 0
 	for i := 0; i < len(shapes); i++ {
 		total += shapes[i].Area()
 	}
 	println("total", total)
-	describe(largest(shapes))
+	describe(shapes[largest(shapes)])
 	describe(pick(true))
 	describe(pick(false))
 
+	// Assigning moves the value: b holds nothing until it is given a value again.
 	a = b
 	describe(a)
 	a = Dot(7)
 	describe(a)
+	b = Rect{2, 5, "tall"}
 	describe(b)
 
 	d := Drawing{"plan", Square{1}, shapes}
 	println(d.title, d.first.Name(), len(d.shapes), d.shapes[1].Name())
-	d.first = d.shapes[3]
+	d.first = Square{4}
 	println(d.first.Area())
 
 	// The value in the interface is a copy: changing the variable it came from
@@ -95,8 +98,8 @@ func main() {
 	r.label = "changed"
 	println(held.Name(), held.Area(), r.Area())
 
-	shapes = append(shapes, r, Dot(2))
-	println(len(shapes), shapes[4].Name(), shapes[5].Name())
+	d.shapes = append(d.shapes, r, Dot(2))
+	println(len(d.shapes), d.shapes[4].Name(), d.shapes[5].Name())
 	grid := [2]Shape{Square{5}, Rect{5, 5, "same"}}
 	println(grid[0].Area() == grid[1].Area())
 }

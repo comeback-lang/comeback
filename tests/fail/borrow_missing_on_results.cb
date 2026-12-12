@@ -1,0 +1,13 @@
+package main
+
+func bounds() (int, int) {
+	return 1, 2
+}
+
+func widen(low inout int, high int) {
+	low -= high
+}
+
+func main() {
+	widen(bounds())
+}

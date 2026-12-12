@@ -1,0 +1,11 @@
+error[E0803]: `&hits["a"]` borrows an entry that may not be there
+  at fail/borrow_of_map_entry.cb:9:7
+  |
+9 |     bump(&hits["a"])
+  |          ^^^^^^^^^^ the key may be missing from the map
+  |
+note: a borrow needs a value to refer to, and a map has one only for the keys it holds
+help: say what to do when the key is missing: `&hits["a"] or { ... }`
+help: or run a block only when the key is there: `if v := &hits["a"] { ... }`
+
+cb: found 1 error; run `cb explain E0803` to read more about it

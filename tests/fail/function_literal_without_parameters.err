@@ -1,0 +1,13 @@
+error[E0101]: expected `(`, found `{`
+  at fail/function_literal_without_parameters.cb:4:16
+  |
+4 |     hello := func { println("hello") }
+  |              ~~~~ `func` starts a function literal, as in `func(x int) int { return x + 1 }`
+  |                   ^ the parameters of the function go here
+  |
+help: a function without parameters has an empty list
+  |
+4 |     hello := func() { println("hello") }
+  |                  ++
+
+cb: found 1 error; run `cb explain E0101` to read more about it

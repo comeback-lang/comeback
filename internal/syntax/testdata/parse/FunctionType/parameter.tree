@@ -1,0 +1,22 @@
+File package=main
+  FuncDecl
+    name: Ident apply
+    signature: Signature
+      parameters:
+        Param inout
+          names:
+            Ident xs
+          type: SliceType
+            element: Ident int
+        Param
+          names:
+            Ident f
+          type: FuncType
+            signature: Signature
+              parameters:
+                Param
+                  type: Ident int
+              results:
+                Param
+                  type: Ident int
+    body: Block

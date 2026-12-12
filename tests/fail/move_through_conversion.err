@@ -1,0 +1,13 @@
+error[E0701]: `Bytes(p.data)` cannot be returned: that would move it out of the parameter `p`, which the caller lent
+  at fail/move_through_conversion.cb:8:9
+  |
+7 | func payload(p Packet) Bytes {
+  |              ~ `p` is declared in the default mode, which borrows it from the caller
+8 |     return Bytes(p.data)
+  |            ^^^^^^^^^^^^^ a `Bytes` is moved, not copied
+  |
+note: a `Bytes` is a slice, and a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(p.data)`
+help: to take the caller's value over, declare the parameter `sink`
+
+cb: found 1 error; run `cb explain E0701` to read more about it

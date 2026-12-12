@@ -1,0 +1,9 @@
+File package=main
+
+error[E0101]: expected a type, found end of file
+  at PointerType/no_type.cb:4:1
+  |
+3 | var x *
+  |       ~ this `*` starts a pointer type, as in `*Node`
+4 |
+  | ^ the type of the value the pointer owns goes here

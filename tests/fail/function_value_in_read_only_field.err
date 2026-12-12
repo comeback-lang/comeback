@@ -1,0 +1,12 @@
+error[E0808]: `h.run` cannot be called: it is reached through the parameter `h`, which is read only
+  at fail/function_value_in_read_only_field.cb:9:9
+  |
+8 | func call(h Handler) int {
+  |           ~ `h` is declared here
+9 |     return h.run()
+  |            ^^^^^ the function may change what it captured
+  |
+note: the type of a function does not say whether calling it changes what it captured, so every call through a function value counts as a write to the place that holds it
+help: to change the caller's value, declare the parameter `inout`: `h inout Handler`; the caller then passes it with `&`
+
+cb: found 1 error; run `cb explain E0808` to read more about it

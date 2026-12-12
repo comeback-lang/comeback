@@ -1,0 +1,14 @@
+error[E0701]: `xs` cannot be captured by a function literal that escapes: that would move it out of the variable `xs`, which the function literal captured
+  at fail/literal_in_literal_escapes.cb:5:34
+  |
+3 | func make(xs []int) func() func() int {
+  |           ~~ `xs` is declared in the default mode, which borrows it from the caller
+4 |     return func() func() int {
+5 |         return func() int { return len(xs) }
+  |                                        ^^ a `[]int` is moved, not copied
+  |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: the function literal around this one may be called more than once, so the one inside cannot take over what the one around it captured: the second call would find nothing
+help: to give the function a copy of its own, make it before the literal and use that inside: `mine := clone(xs)`
+
+cb: found 1 error; run `cb explain E0701` to read more about it

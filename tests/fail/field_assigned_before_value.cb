@@ -1,0 +1,17 @@
+package main
+
+type Node struct {
+	value int
+}
+
+type Pair struct {
+	a *Node
+	b *Node
+}
+
+func main() {
+	var p Pair
+	p.a = new(Node{1})
+	p.b = new(Node{2})
+	println(p.a.value)
+}

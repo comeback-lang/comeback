@@ -1,0 +1,13 @@
+package main
+
+var count = 0
+
+var bump func()? = none
+
+func init() {
+	bump = func() { count++ }
+}
+
+func main() {
+	println(count)
+}

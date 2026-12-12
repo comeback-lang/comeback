@@ -1,0 +1,15 @@
+package main
+
+type Bag struct{ items []int }
+
+func count(b Bag) int {
+	o := Bag?(b)
+	if v := o {
+		return len(v.items)
+	}
+	return 0
+}
+
+func main() {
+	println(count(Bag{items: []int{1, 2}}))
+}

@@ -2,6 +2,7 @@ package lower
 
 import (
 	"github.com/comeback-lang/comeback/internal/check"
+	"github.com/comeback-lang/comeback/internal/constant"
 	"github.com/comeback-lang/comeback/internal/mir"
 	"github.com/comeback-lang/comeback/internal/source"
 	"github.com/comeback-lang/comeback/internal/syntax"
@@ -20,28 +21,49 @@ import (
 // starting at the step first: each builds a value with alternatives around the one
 // before.
 func (l *lowerer) wrap(o mir.Operand, first int32, span source.Span) mir.Operand {
+	return l.wrapAs(o, first, false, span)
+}
+
+// wrapAs is wrap, and with lend set it is wrap for a value that is only looked at, as
+// an operand of `==` is: a value of a move type that a place holds stays there, and
+// what is built around it borrows it.
+func (l *lowerer) wrapAs(o mir.Operand, first int32, lend bool, span source.Span) mir.Operand {
+	T := &l.info.Types
 	for at := first; at != 0; at = l.info.Convs[at].Next {
 		conv := l.info.Convs[at]
+		// stays is set when the value is not the conversion's to take over.
+		stays := lend && o.Kind == mir.OperandCopy && !T.IsCopy(o.Type) && (!l.isTemp(o) || l.bits(o.Place))
 		s := mir.Stmt{Rv: mir.RvBuild, Args: []mir.Operand{}}
 		switch conv.Kind {
 		case check.ConvNone:
 			s.Alt = mir.AltAbsent
 		case check.ConvSome, check.ConvValue:
 			s.Alt = mir.AltPresent
-			s.Args = append(s.Args, o)
 		case check.ConvError:
 			s.Alt = mir.AltAbsent
-			s.Args = append(s.Args, o)
 		case check.ConvMember:
 			s.Alt = conv.Index
-			s.Args = append(s.Args, o)
 		case check.ConvInterface:
-			o = l.intoInterface(o, conv.To, span)
+			if stays {
+				o = l.lendInterface(o, conv.To, false, span)
+			} else {
+				o = l.intoInterface(o, conv.To, span)
+			}
 			continue
 		default:
 			broken("an implicit conversion of an unknown kind")
 		}
+		switch {
+		case conv.Kind == check.ConvNone:
+		case stays:
+			s.Args = append(s.Args, o)
+		default:
+			s.Args = append(s.Args, l.give(o))
+		}
 		o = l.compute(conv.To, s, span)
+		if stays {
+			l.f.Locals[o.Place.Root].Dependent = true
+		}
 	}
 	return o
 }
@@ -117,11 +139,19 @@ func (l *lowerer) taken(local int32, t types.Type, alt int, span source.Span) []
 
 // build assigns to a place one alternative of its type, holding values.
 func (l *lowerer) build(dest mir.Place, alt int, values []mir.Operand, span source.Span) {
-	l.emit(mir.Stmt{Kind: mir.StmtAssign, Rv: mir.RvBuild, Dest: dest, Alt: int32(alt), Args: values, Span: span})
+	l.emit(mir.Stmt{Kind: mir.StmtAssign, Rv: mir.RvBuild, Dest: dest, Alt: int32(alt), Args: l.gives(values), Span: span})
 }
 
-// leave ends the current block with a return.
+// leave ends the current block with a return, which leaves every scope. The deferred
+// calls run first, while everything the function declared is still there.
 func (l *lowerer) leave(span source.Span) {
+	l.runDefers(span)
+	l.exit(span)
+}
+
+// exit returns from the function once its deferred calls have run.
+func (l *lowerer) exit(span source.Span) {
+	l.ends(0, span)
 	if l.f.Blocks[l.cur].Term.Kind != mir.TermNone {
 		l.dead()
 	}
@@ -154,7 +184,10 @@ func (l *lowerer) orExpr(node int32) []mir.Operand {
 	span := n.Span
 	x := l.value(n.A, types.Invalid)
 	wt := x.Type
+	// The value is taken apart on each way, and is over there: what is left of it,
+	// nothing as a rule, is not carried to where the ways meet.
 	held := l.hold(x, span).Root
+	l.release(held)
 	absent, present := l.block(), l.block()
 	l.split(held, wt, []int32{absent, present}, span)
 	l.cur = absent
@@ -162,44 +195,63 @@ func (l *lowerer) orExpr(node int32) []mir.Operand {
 	if handler.Kind == syntax.NodeReturn {
 		l.passOn(held, wt, n.C)
 		l.cur = present
-		return l.taken(held, wt, mir.AltPresent, span)
+		values := l.taken(held, wt, mir.AltPresent, span)
+		l.over(held, span)
+		return values
 	}
+	// The value to go on with, when the block gives one: it outlives the block.
+	fallback := l.info.Aux[node] == check.OrFallback
+	vt := mir.Holds(*T, wt, mir.AltPresent)
+	result := mir.Place{}
+	if fallback {
+		result = mir.LocalPlace(l.temp(vt, span))
+	}
+	end := source.Span{Start: handler.Span.End - 1, End: handler.Span.End}
+	l.open(true)
 	// The error of a result is a variable of the block: `err`, or the name it gives.
 	if obj := l.info.Implicit[node]; obj != 0 && T.Under(wt) == types.KindResult {
 		l.use(l.variable(obj), mir.Copy(mir.Payload(held, mir.AltAbsent), T.Err(wt)), span)
 	}
+	l.over(held, span)
 	count := l.tree.ListLen(handler.A)
-	switch l.info.Aux[node] {
-	case check.OrFallback:
+	switch {
+	case fallback:
 		// The last statement of the block is the value to go on with.
-		vt := mir.Holds(*T, wt, mir.AltPresent)
-		result := mir.LocalPlace(l.temp(vt, span))
 		for i := 0; i < count-1; i++ {
 			l.stmt(l.tree.ListAt(handler.A, i))
 		}
 		last := l.tree.Node(l.tree.ListAt(handler.A, count-1))
+		l.open(false)
 		v := l.value(last.A, vt)
 		v.Type = vt
 		l.use(result, v, last.Span)
+		l.close(last.Span)
+		l.close(end)
 		join := l.block()
 		l.jump(join, span)
 		l.cur = present
 		l.use(result, mir.Copy(mir.Payload(held, mir.AltPresent), vt), span)
+		l.over(held, span)
 		l.jump(join, span)
 		l.cur = join
 		return []mir.Operand{mir.Copy(result, vt)}
-	case check.OrLeaves:
+	case l.info.Aux[node] == check.OrLeaves:
 		l.stmts(handler.A)
+		l.close(end)
 		// The checker found that the block never reaches its end.
 		l.end(mir.Term{Kind: mir.TermUnreachable, Span: span})
 		l.cur = present
-		return l.taken(held, wt, mir.AltPresent, span)
+		values := l.taken(held, wt, mir.AltPresent, span)
+		l.over(held, span)
+		return values
 	}
 	// The block ends, and nothing waits for a value.
 	l.stmts(handler.A)
+	l.close(end)
 	join := l.block()
 	l.jump(join, span)
 	l.cur = present
+	l.over(held, span)
 	l.jump(join, span)
 	l.cur = join
 	return []mir.Operand{}
@@ -221,10 +273,173 @@ func (l *lowerer) passOn(held int32, wt types.Type, handler int32) {
 	case len(l.f.Results) == 1:
 		l.build(mir.LocalPlace(l.f.Results[0]), mir.AltAbsent, []mir.Operand{}, span)
 	}
+	l.over(held, span)
 	l.leave(span)
 }
 
 // ---- The test for presence
+
+// A spot is a value with alternatives that is looked at where it is: nothing is taken
+// out of it. The test ends in two blocks. In present, value is the place of what it
+// holds. In absent, err is the place of the error when the value is a result.
+type spot struct {
+	absent  int32
+	present int32
+	value   mir.Place
+	vt      types.Type
+	fails   bool
+	err     mir.Place
+	et      types.Type
+}
+
+// probe lowers the test of a form that unwraps under `&`: an optional or a result in
+// a place, an entry of a map that may be missing, or a type assertion on a place. The
+// place is borrowed for the test, to be written when write is set.
+func (l *lowerer) probe(node int32, write bool, span source.Span) spot {
+	T := &l.info.Types
+	node = l.strip(node)
+	n := l.tree.Node(node)
+	s := spot{}
+	switch {
+	case n.Kind == syntax.NodeIndex && T.Under(l.typeOf(n.A)) == types.KindMap:
+		mt := l.typeOf(n.A)
+		u := T.Underlying(mt)
+		from := l.path(n.A)
+		key := l.read(l.value(n.B, T.Key(u)), n.Span)
+		key.Type = T.Key(u)
+		l.hashable(key, l.span(n.B))
+		m, _ := l.commit(from)
+		l.f.Locals = append(l.f.Locals, mir.Local{Kind: mir.LocalTemp, Type: T.Elem(u), Ref: true, Dependent: true, Span: span})
+		ref := mir.LocalPlace(int32(len(l.f.Locals) - 1))
+		if l.f.Blocks[l.cur].Term.Kind != mir.TermNone {
+			l.dead()
+		}
+		s.absent, s.present = l.block(), l.block()
+		l.end(mir.Term{Kind: mir.TermFind, A: mir.Copy(m, mt), X: key, Dests: []mir.Place{ref}, Mut: write, Then: s.present, Else: s.absent, Span: span})
+		s.value, s.vt = ref, T.Elem(u)
+	case n.Kind == syntax.NodeTypeAssert:
+		xt := l.typeOf(n.A)
+		t := l.info.TypeOf[n.B]
+		place, _ := l.place(n.A)
+		held := l.stand(place, xt, write, span)
+		ways := l.ask(held, xt, t, write, span)
+		s.absent, s.vt = l.cur, t
+		if len(ways) == 1 && ways[0].value.Type == t {
+			s.present, s.value = ways[0].block, ways[0].value.Place
+			break
+		}
+		if !T.IsDynamic(t) {
+			broken("a borrow of a value that is seen as a value of another type")
+		}
+		// What is found is lent to an interface value of the type that is asked for.
+		local := l.temp(t, span)
+		l.f.Locals[local].Dependent = true
+		s.present, s.value = l.block(), mir.LocalPlace(local)
+		for _, way := range ways {
+			l.cur = way.block
+			l.lendInto(s.value, t, way.value, write, span)
+			l.jump(s.present, span)
+		}
+		l.cur = s.absent
+	default:
+		place, t := l.place(node)
+		held := l.stand(place, t, write, span)
+		s.absent, s.present = l.block(), l.block()
+		l.split(held, t, []int32{s.absent, s.present}, span)
+		s.value, s.vt = mir.Payload(held, mir.AltPresent), mir.Holds(*T, t, mir.AltPresent)
+		if T.Under(t) == types.KindResult {
+			s.fails, s.err, s.et = true, mir.Payload(held, mir.AltAbsent), T.Err(t)
+		}
+	}
+	return s
+}
+
+// orPlace lowers `x or ...` under a `&`: what x holds is used where it is. It returns
+// the place of what x holds, for the statements after the form.
+func (l *lowerer) orPlace(node int32) path {
+	T := &l.info.Types
+	n := l.tree.Node(node)
+	span := n.Span
+	write := l.writes
+	s := l.probe(n.A, write, span)
+	handler := l.tree.Node(n.C)
+	join := int32(-1)
+	l.cur = s.absent
+	if handler.Kind == syntax.NodeReturn {
+		// The error is passed on as a copy: the checker allows no other under `&`.
+		switch {
+		case s.fails:
+			e := l.wrap(mir.Copy(s.err, s.et), l.info.Conv[n.C], handler.Span)
+			res := l.f.Results[0]
+			e.Type = T.Err(l.f.Locals[res].Type)
+			l.build(mir.LocalPlace(res), mir.AltAbsent, []mir.Operand{e}, handler.Span)
+		case len(l.f.Results) == 1:
+			l.build(mir.LocalPlace(l.f.Results[0]), mir.AltAbsent, []mir.Operand{}, handler.Span)
+		}
+		l.leave(handler.Span)
+	} else {
+		l.open(true)
+		if obj := l.info.Implicit[node]; obj != 0 && s.fails {
+			l.refer(obj, s.err, span) // the error stays where it is
+		}
+		l.stmts(handler.A)
+		l.close(source.Span{Start: handler.Span.End - 1, End: handler.Span.End})
+		if l.info.Aux[node] == check.OrLeaves {
+			l.end(mir.Term{Kind: mir.TermUnreachable, Span: span})
+		} else {
+			join = l.block()
+			l.jump(join, span)
+		}
+	}
+	l.cur = s.present
+	// What was found is given a local of its own at once: what is known of the test
+	// does not last past the next call.
+	found := s.value
+	if len(found.Proj) > 0 || found.Global {
+		found = mir.LocalPlace(l.stand(s.value, s.vt, write, span))
+	}
+	if join >= 0 {
+		l.jump(join, span)
+		l.cur = join
+	}
+	return path{root: found, typ: s.vt, steps: []step{}}
+}
+
+// ifBorrowed lowers `if v := &x { ... } else { ... }`: the first block runs with a
+// borrow of what x holds, the second with a borrow of its error.
+func (l *lowerer) ifBorrowed(node int32, operand int32) {
+	n := l.tree.Node(node)
+	decl := l.tree.Node(n.B)
+	span := decl.Span
+	name := l.tree.ListAt(decl.A, 0)
+	bound := int32(0)
+	if !l.blank(name) {
+		bound = l.info.Ref[name]
+	}
+	failed := l.info.Implicit[node]
+	write := (bound != 0 && l.info.Objects[bound].Written) || (failed != 0 && l.info.Objects[failed].Written)
+	s := l.probe(operand, write, span)
+	done := l.block()
+	l.cur = s.present
+	l.open(true)
+	if bound != 0 {
+		l.refer(bound, s.value, span)
+	}
+	l.stmt(n.C)
+	l.close(source.Span{Start: l.span(n.C).End - 1, End: l.span(n.C).End})
+	l.jump(done, n.Span)
+	l.cur = s.absent
+	l.open(true)
+	if failed != 0 && n.D != 0 && s.fails {
+		l.refer(failed, s.err, span)
+	}
+	if n.D != 0 {
+		l.stmt(n.D)
+	}
+	l.close(source.Span{Start: n.Span.End - 1, End: n.Span.End})
+	l.jump(done, n.Span)
+	l.cur = done
+}
 
 // ifPresent lowers `if v := x { ... } else { ... }`, where x is an optional or a
 // result: the first block runs with what x holds, the second without it.
@@ -236,30 +451,38 @@ func (l *lowerer) ifPresent(node int32) {
 	}
 	decl := l.tree.Node(n.B)
 	span := decl.Span
+	if inner, ok := l.borrowOf(l.tree.ListAt(decl.B, 0)); ok {
+		l.ifBorrowed(node, inner)
+		return
+	}
 	x := l.value(l.tree.ListAt(decl.B, 0), types.Invalid)
 	wt := x.Type
+	// The value is taken apart on each way, and is over there.
 	held := l.hold(x, span).Root
-	then, done := l.block(), l.block()
-	els := done
-	if n.D != 0 {
-		els = l.block()
-	}
+	l.release(held)
+	then, els, done := l.block(), l.block(), l.block()
 	l.split(held, wt, []int32{els, then}, span)
 	l.cur = then
+	l.open(true)
 	values := l.taken(held, wt, mir.AltPresent, span)
 	for i, v := range values {
 		l.store(l.tree.ListAt(decl.A, i), v)
 	}
+	l.over(held, span)
 	l.stmt(n.C)
+	l.close(source.Span{Start: l.span(n.C).End - 1, End: l.span(n.C).End})
 	l.jump(done, n.Span)
-	if n.D != 0 {
-		l.cur = els
-		if obj := l.info.Implicit[node]; obj != 0 && T.Under(wt) == types.KindResult {
-			l.use(l.variable(obj), mir.Copy(mir.Payload(held, mir.AltAbsent), T.Err(wt)), span)
-		}
-		l.stmt(n.D)
-		l.jump(done, n.Span)
+	l.cur = els
+	l.open(true)
+	if obj := l.info.Implicit[node]; obj != 0 && n.D != 0 && T.Under(wt) == types.KindResult {
+		l.use(l.variable(obj), mir.Copy(mir.Payload(held, mir.AltAbsent), T.Err(wt)), span)
 	}
+	l.over(held, span)
+	if n.D != 0 {
+		l.stmt(n.D)
+	}
+	l.close(source.Span{Start: n.Span.End - 1, End: n.Span.End})
+	l.jump(done, n.Span)
 	l.cur = done
 }
 
@@ -274,6 +497,7 @@ func (l *lowerer) intoInterface(o mir.Operand, to types.Type, span source.Span) 
 	case T.IsUnion(o.Type):
 		ut := o.Type
 		held := l.hold(o, span).Root
+		l.release(held)
 		result := mir.LocalPlace(l.temp(to, span))
 		done := l.block()
 		targets := []int32{}
@@ -283,7 +507,8 @@ func (l *lowerer) intoInterface(o mir.Operand, to types.Type, span source.Span) 
 		l.split(held, ut, targets, span)
 		for i := 0; i < T.NumMembers(ut); i++ {
 			l.cur = targets[i]
-			l.emit(mir.Stmt{Kind: mir.StmtAssign, Rv: mir.RvInterface, Dest: result, A: mir.Copy(mir.Payload(held, i), T.Member(ut, i)), Span: span})
+			l.emit(mir.Stmt{Kind: mir.StmtAssign, Rv: mir.RvInterface, Dest: result, A: l.give(mir.Copy(mir.Payload(held, i), T.Member(ut, i))), Span: span})
+			l.over(held, span)
 			l.jump(done, span)
 		}
 		l.cur = done
@@ -293,9 +518,58 @@ func (l *lowerer) intoInterface(o mir.Operand, to types.Type, span source.Span) 
 			o.Type = to // the same values under another name
 			return o
 		}
-		return l.compute(to, mir.Stmt{Rv: mir.RvAs, A: o}, span)
+		return l.compute(to, mir.Stmt{Rv: mir.RvAs, A: l.give(o)}, span)
 	}
-	return l.compute(to, mir.Stmt{Rv: mir.RvInterface, A: o}, span)
+	return l.compute(to, mir.Stmt{Rv: mir.RvInterface, A: l.give(o)}, span)
+}
+
+// lendInterface returns an interface value of the type to that holds a value lent: the
+// value stays where it is, and the interface value depends on it. It is intoInterface
+// for a value that a call only reads. With write set the value is lent to be written:
+// the interface value holds the address of the place, and a method that changes its
+// receiver changes the place.
+func (l *lowerer) lendInterface(o mir.Operand, to types.Type, write bool, span source.Span) mir.Operand {
+	T := &l.info.Types
+	if T.IsDynamic(o.Type) && T.Underlying(o.Type) == T.Underlying(to) {
+		o.Type = to // the same values under another name
+		return o
+	}
+	local := l.temp(to, span)
+	l.f.Locals[local].Dependent = true
+	l.lendInto(mir.LocalPlace(local), to, o, write, span)
+	return mir.Copy(mir.LocalPlace(local), to)
+}
+
+// lendInto stores in a dependent local an interface value of the type to that holds a
+// value lent, to be written when write is set.
+func (l *lowerer) lendInto(result mir.Place, to types.Type, o mir.Operand, write bool, span source.Span) {
+	T := &l.info.Types
+	switch {
+	case T.IsDynamic(o.Type) && T.Underlying(o.Type) == T.Underlying(to) && !write:
+		o.Type = to
+		l.use(result, o, span)
+	case T.IsUnion(o.Type):
+		ut := o.Type
+		held := l.stand(o.Place, ut, write, span)
+		done := l.block()
+		targets := []int32{}
+		for i := 0; i < T.NumMembers(ut); i++ {
+			targets = append(targets, l.block())
+		}
+		l.split(held, ut, targets, span)
+		for i := 0; i < T.NumMembers(ut); i++ {
+			l.cur = targets[i]
+			l.emit(mir.Stmt{Kind: mir.StmtAssign, Rv: mir.RvInterface, Dest: result, A: mir.Copy(mir.Payload(held, i), T.Member(ut, i)), Flag: true, Mut: write, Span: span})
+			l.jump(done, span)
+		}
+		l.cur = done
+	case T.IsDynamic(o.Type):
+		// To be written, the value is reached where the interface value holds it: a
+		// copy of the two words would keep a small value for itself.
+		l.emit(mir.Stmt{Kind: mir.StmtAssign, Rv: mir.RvAs, Dest: result, A: o, Mut: write, Span: span})
+	default:
+		l.emit(mir.Stmt{Kind: mir.StmtAssign, Rv: mir.RvInterface, Dest: result, A: o, Flag: true, Mut: write, Span: span})
+	}
 }
 
 // isA reports whether a value of the type m, which is no interface, is found where a
@@ -321,9 +595,25 @@ func (l *lowerer) as(o mir.Operand, t types.Type, span source.Span) mir.Operand 
 	case o.Type == t:
 		return o
 	case T.IsUnion(t):
-		return l.compute(t, mir.Stmt{Rv: mir.RvBuild, Alt: int32(T.MemberIndex(t, o.Type)), Args: []mir.Operand{o}}, span)
+		return l.compute(t, mir.Stmt{Rv: mir.RvBuild, Alt: int32(T.MemberIndex(t, o.Type)), Args: []mir.Operand{l.give(o)}}, span)
 	}
-	return l.compute(t, mir.Stmt{Rv: mir.RvInterface, A: o}, span)
+	return l.compute(t, mir.Stmt{Rv: mir.RvInterface, A: l.give(o)}, span)
+}
+
+// seen returns a value that a case found as the type t the case names. Under `&`
+// nothing is taken: the value is of that type where it is, or it is lent to an
+// interface value of that type, to be written when write is set.
+func (l *lowerer) seen(o mir.Operand, t types.Type, amp bool, write bool, span source.Span) mir.Operand {
+	if !amp {
+		return l.as(o, t, span)
+	}
+	if o.Type == t {
+		return o
+	}
+	if !l.info.Types.IsDynamic(t) {
+		broken("a borrow of a value that is seen as a value of another type")
+	}
+	return l.lendInterface(o, t, write, span)
 }
 
 // found is one way a value can be of the type a type assertion or a case asks for: a
@@ -336,8 +626,10 @@ type found struct {
 // ask lowers the question whether the value a temporary holds, a union or an interface
 // value, is of the type t. It ends the current block. Each way of being a t gets a
 // block of its own, which is left as the current block of nobody: the caller goes
-// through them. Control continues in the current block when the value is no t.
-func (l *lowerer) ask(held int32, xt types.Type, t types.Type, span source.Span) []found {
+// through them. Control continues in the current block when the value is no t. write
+// is set when what is found is borrowed to be written: an interface value that is seen
+// as another interface type then holds the address of what the first holds.
+func (l *lowerer) ask(held int32, xt types.Type, t types.Type, write bool, span source.Span) []found {
 	T := &l.info.Types
 	ways := []found{}
 	if T.IsUnion(xt) {
@@ -361,12 +653,24 @@ func (l *lowerer) ask(held int32, xt types.Type, t types.Type, span source.Span)
 	}
 	switch {
 	case T.IsDynamic(t):
-		// Whether the value has the methods is found when the program runs.
-		ot := T.Optional(t)
-		seen := l.compute(ot, mir.Stmt{Rv: mir.RvAsMaybe, A: mir.Copy(mir.LocalPlace(held), xt)}, span)
-		miss, hit := l.block(), l.block()
-		l.split(seen.Place.Root, ot, []int32{miss, hit}, span)
-		ways = append(ways, found{block: hit, value: mir.Copy(mir.Payload(seen.Place.Root, mir.AltPresent), t)})
+		// Whether the value has the methods is found when the program runs. Where it
+		// has, it is the same value under the other interface type: it moves there,
+		// or is lent there when it is only looked at.
+		if l.f.Blocks[l.cur].Term.Kind != mir.TermNone {
+			l.dead()
+		}
+		hit, miss := l.block(), l.block()
+		l.end(mir.Term{Kind: mir.TermIs, A: mir.Copy(mir.LocalPlace(held), xt), Type: t, Then: hit, Else: miss, Span: span})
+		l.cur = hit
+		local := l.temp(t, span)
+		a := mir.Move(mir.LocalPlace(held), xt)
+		lent := l.f.Locals[held].Ref || l.f.Locals[held].Dependent
+		if lent {
+			l.f.Locals[local].Dependent = true
+			a = mir.Copy(mir.LocalPlace(held), xt)
+		}
+		l.emit(mir.Stmt{Kind: mir.StmtAssign, Rv: mir.RvAs, Dest: mir.LocalPlace(local), A: a, Flag: true, Mut: write && lent, Span: span})
+		ways = append(ways, found{block: hit, value: mir.Copy(mir.LocalPlace(local), t)})
 		l.cur = miss
 	case T.IsUnion(t):
 		// One test for each member that the interface value can hold.
@@ -405,22 +709,51 @@ func (l *lowerer) typeAssert(node int32) mir.Operand {
 	xt := x.Type
 	ot := l.typeOf(node)
 	t := T.Elem(ot)
-	held := l.hold(x, span).Root
-	if T.IsDynamic(xt) && T.IsDynamic(t) {
-		return l.compute(ot, mir.Stmt{Rv: mir.RvAsMaybe, A: mir.Copy(mir.LocalPlace(held), xt)}, span)
+	held := int32(0)
+	if T.IsCopy(t) {
+		// What is found is copied out: the value is only read, where it is.
+		held = l.view(x, span).Root
+	} else {
+		// What is found is taken out, and the value is used up.
+		held = l.hold(x, span).Root
 	}
+	l.release(held)
 	result := mir.LocalPlace(l.temp(ot, span))
 	done := l.block()
-	ways := l.ask(held, xt, t, span)
+	ways := l.ask(held, xt, t, false, span)
 	l.build(result, mir.AltAbsent, []mir.Operand{}, span)
+	l.over(held, span)
 	l.jump(done, span)
 	for _, way := range ways {
 		l.cur = way.block
 		l.build(result, mir.AltPresent, []mir.Operand{l.as(way.value, t, span)}, span)
+		l.over(held, span)
 		l.jump(done, span)
 	}
 	l.cur = done
 	return mir.Copy(result, ot)
+}
+
+// asked lowers `x.(T) == none` and, with negate, `x.(T) != none`: the question whether
+// x is a T. The value is looked at where it is, and nothing is taken out of it.
+func (l *lowerer) asked(node int32, negate bool, t types.Type) mir.Operand {
+	T := &l.info.Types
+	n := l.tree.Node(node)
+	span := n.Span
+	x := l.value(n.A, types.Invalid)
+	held := l.view(x, span).Root
+	result := mir.LocalPlace(l.temp(t, span))
+	done := l.block()
+	ways := l.ask(held, x.Type, T.Elem(l.typeOf(node)), false, span)
+	l.use(result, mir.Const(constant.MakeBool(!negate), t), span)
+	l.jump(done, span)
+	for _, way := range ways {
+		l.cur = way.block
+		l.use(result, mir.Const(constant.MakeBool(negate), t), span)
+		l.jump(done, span)
+	}
+	l.cur = done
+	return mir.Copy(result, t)
 }
 
 // typeSwitch lowers a type switch. The cases are asked in the order they are written,
@@ -438,9 +771,52 @@ func (l *lowerer) typeSwitch(node int32) {
 	if g := l.tree.Node(guard); g.Kind == syntax.NodeAssign {
 		guard = l.tree.ListAt(g.B, 0)
 	}
-	x := l.value(l.tree.Node(guard).A, types.Invalid)
-	xt := x.Type
-	held := l.hold(x, span).Root
+	// Under `&` the value is looked at where it is, and the variable of each case
+	// borrows what the case found.
+	amp := false
+	if inner, ok := l.borrowOf(guard); ok {
+		amp, guard = true, inner
+	}
+	subject := l.tree.Node(l.strip(guard)).A
+	xt := l.typeOf(subject)
+	// A switch with a case that takes what the value holds uses the value up. Any
+	// other only reads it, where it is, and a variable of a move type that no case
+	// reads is given nothing.
+	takes := l.info.Aux[l.strip(guard)] == check.SwitchTakes
+	wants := func(obj int32) bool {
+		return amp || takes || T.IsCopy(l.info.Objects[obj].Type)
+	}
+	held := int32(0)
+	if amp {
+		write := false
+		for i := 0; i < l.tree.ListLen(n.C); i++ {
+			if obj := l.info.Implicit[l.tree.ListAt(n.C, i)]; obj != 0 && l.info.Objects[obj].Written {
+				write = true
+			}
+		}
+		place, _ := l.place(subject)
+		held = l.stand(place, xt, write, span)
+	} else {
+		x := l.value(subject, types.Invalid)
+		xt = x.Type
+		if takes {
+			held = l.hold(x, span).Root
+		} else {
+			held = l.view(x, span).Root
+		}
+	}
+	// bind gives the variable of a case what the case found: the value, or under `&`
+	// the place of it.
+	bind := func(obj int32, v mir.Place, found mir.Operand, at source.Span) {
+		if !amp {
+			l.use(v, found, at)
+			return
+		}
+		if found.Kind != mir.OperandCopy {
+			broken("a borrow of a value that is seen as a value of another type")
+		}
+		l.refer(obj, found.Place, at)
+	}
 	count := l.tree.ListLen(n.C)
 	bodies := []int32{}
 	for i := 0; i < count; i++ {
@@ -467,16 +843,16 @@ func (l *lowerer) typeSwitch(node int32) {
 			continue
 		}
 		obj := l.info.Implicit[clause]
-		narrowed := obj != 0 && l.tree.ListLen(c.A) == 1
+		narrowed := obj != 0 && l.tree.ListLen(c.A) == 1 && wants(obj)
 		for j := 0; j < l.tree.ListLen(c.A); j++ {
 			t := l.info.TypeOf[l.tree.ListAt(c.A, j)]
 			if !T.IsUnion(xt) {
-				ways := l.ask(held, xt, t, c.Span)
+				ways := l.ask(held, xt, t, obj != 0 && amp && l.info.Objects[obj].Written, c.Span)
 				next := l.cur
 				for _, way := range ways {
 					l.cur = way.block
 					if narrowed {
-						l.use(l.variable(obj), l.as(way.value, t, c.Span), c.Span)
+						bind(obj, l.early(obj), l.seen(way.value, t, amp, l.info.Objects[obj].Written, c.Span), c.Span)
 					}
 					l.jump(bodies[i], c.Span)
 				}
@@ -498,7 +874,7 @@ func (l *lowerer) typeSwitch(node int32) {
 					// stored in one on the way to the case.
 					targets[m] = l.block()
 					l.cur = targets[m]
-					l.use(l.variable(obj), l.as(mir.Copy(mir.Payload(held, m), member), t, c.Span), c.Span)
+					bind(obj, l.early(obj), l.seen(mir.Copy(mir.Payload(held, m), member), t, amp, l.info.Objects[obj].Written, c.Span), c.Span)
 					l.jump(bodies[i], c.Span)
 				}
 			}
@@ -517,21 +893,26 @@ func (l *lowerer) typeSwitch(node int32) {
 	}
 	outer := l.through
 	l.through = -1
-	l.jumps[node] = jump{exit: exit, next: -1}
+	l.jumps[node] = jump{exit: exit, next: -1, depth: len(l.scopes)}
 	for i := 0; i < count; i++ {
 		clause := l.tree.ListAt(n.C, i)
 		c := l.tree.Node(clause)
 		l.cur = bodies[i]
+		l.open(true)
 		if obj := l.info.Implicit[clause]; obj != 0 {
+			// The variable of the case lives as long as the case does.
+			v := l.adopt(obj)
 			vt := l.info.Objects[obj].Type
 			switch {
+			case !wants(obj):
 			case direct[i] >= 0:
-				l.use(l.variable(obj), mir.Copy(mir.Payload(held, int(direct[i])), vt), c.Span)
+				bind(obj, v, mir.Copy(mir.Payload(held, int(direct[i])), vt), c.Span)
 			case l.tree.ListLen(c.A) != 1 || c.Flag&syntax.FlagDefault != 0:
-				l.use(l.variable(obj), mir.Copy(mir.LocalPlace(held), vt), c.Span)
+				bind(obj, v, mir.Copy(mir.LocalPlace(held), vt), c.Span)
 			}
 		}
 		l.stmts(c.B)
+		l.close(source.Span{Start: c.Span.End - 1, End: c.Span.End})
 		l.jump(exit, span)
 	}
 	l.through = outer
@@ -540,6 +921,16 @@ func (l *lowerer) typeSwitch(node int32) {
 
 // ---- Maps
 
+// compared lowers a key that a lookup or `delete` only compares with the keys of a map.
+// A place of a move type that the map sees as an interface value is lent where it is,
+// as an argument is: nothing leaves it.
+func (l *lowerer) compared(node int32, want types.Type, span source.Span) mir.Operand {
+	if l.staysPut(node) {
+		return l.settle(l.lent(node, mir.PassLend, want)).Value
+	}
+	return l.read(l.value(node, want), span)
+}
+
 // lookup lowers the read of `m[k]`: an optional that holds the value under the key
 // when the map has one. No entry is made.
 func (l *lowerer) lookup(node int32) mir.Operand {
@@ -547,7 +938,7 @@ func (l *lowerer) lookup(node int32) mir.Operand {
 	n := l.tree.Node(node)
 	u := T.Underlying(l.typeOf(n.A))
 	from := l.path(n.A)
-	key := l.fix(l.value(n.B, T.Key(u)), n.Span)
+	key := l.compared(n.B, T.Key(u), n.Span)
 	key.Type = T.Key(u)
 	l.hashable(key, l.span(n.B))
 	m, _ := l.commit(from)
@@ -599,14 +990,35 @@ func (l *lowerer) returnFailing(node int32) {
 	resultType := func(i int) types.Type {
 		return l.info.Objects[cf.Results[i]].Type
 	}
+	// A deferred call may read and assign the results the function gives names to,
+	// so the values of the `return` are stored in them first, the deferred calls run,
+	// and the result is gathered from them afterwards.
+	named := len(l.order) > 0 && l.namesResults(cf)
+	standing := func() []mir.Operand {
+		out := []mir.Operand{}
+		for i, obj := range cf.Results {
+			out = append(out, mir.Copy(l.variable(obj), resultType(i)))
+		}
+		return out
+	}
+	last := func(values []mir.Operand) []mir.Operand {
+		if !named {
+			return values
+		}
+		for i, obj := range cf.Results {
+			l.use(l.variable(obj), values[i], span)
+		}
+		l.runDefers(span)
+		return standing()
+	}
 	values := []mir.Operand{}
 	switch {
 	case count == 0:
 		// Success, with the results as they stand.
-		for i, obj := range cf.Results {
-			values = append(values, mir.Copy(l.variable(obj), resultType(i)))
+		if named {
+			l.runDefers(span)
 		}
-		l.succeed(values, span)
+		l.succeed(standing(), span)
 	case count == 1 && len(cf.Results) > 1 && T.Kind(l.info.TypeOf[first]) == types.KindTuple:
 		// The values of a call become the values of this function.
 		for i, v := range l.call(first) {
@@ -614,13 +1026,27 @@ func (l *lowerer) returnFailing(node int32) {
 			v.Type = resultType(i)
 			values = append(values, v)
 		}
-		l.succeed(values, span)
+		l.succeed(last(values), span)
 	case count == 1:
 		// One expression is the whole result: the checker recorded whether it is the
 		// value or the error, unless it is a result of this type already.
 		v := l.value(first, rt)
 		v.Type = rt
-		l.use(mir.LocalPlace(res), v, span)
+		if named {
+			// Success goes through the named results; an error leaves them behind.
+			whole := l.hold(l.fix(v, span), span)
+			present, failed := l.block(), l.block()
+			targets := make([]int32, 2)
+			targets[mir.AltPresent], targets[mir.AltAbsent] = present, failed
+			l.split(whole.Root, rt, targets, span)
+			l.cur = failed
+			l.use(mir.LocalPlace(res), mir.Copy(whole, rt), span)
+			l.leave(span)
+			l.cur = present
+			l.succeed(last(l.taken(whole.Root, rt, mir.AltPresent, span)), span)
+		} else {
+			l.use(mir.LocalPlace(res), v, span)
+		}
 	default:
 		for i := 0; i < count; i++ {
 			// A result may be named in the value of another.
@@ -628,7 +1054,11 @@ func (l *lowerer) returnFailing(node int32) {
 			v.Type = resultType(i)
 			values = append(values, v)
 		}
-		l.succeed(values, span)
+		l.succeed(last(values), span)
+	}
+	if named {
+		l.exit(span)
+		return
 	}
 	l.leave(span)
 }

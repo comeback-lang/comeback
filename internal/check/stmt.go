@@ -2,6 +2,7 @@ package check
 
 import (
 	"strconv"
+	"strings"
 
 	"github.com/comeback-lang/comeback/internal/constant"
 	"github.com/comeback-lang/comeback/internal/diag"
@@ -20,6 +21,10 @@ func (c *checker) stmt(node int32) {
 	n := c.tree.Node(node)
 	label := c.pending
 	c.pending = ""
+	switch n.Kind {
+	case syntax.NodeExprStmt, syntax.NodeAssign, syntax.NodeIncDec:
+		c.stmtEnd = n.Span.End
+	}
 	switch n.Kind {
 	case syntax.NodeBlock:
 		c.open()
@@ -119,6 +124,8 @@ func (c *checker) stmt(node int32) {
 				Notes:   []string{"`fallthrough` goes on with the statements of the next `case`, so it must be the last statement of a `case` that has another one after it"},
 			})
 		}
+	case syntax.NodeDefer:
+		c.deferStmt(node)
 	case syntax.NodeLabeled:
 		if n.B == 0 {
 			return
@@ -177,12 +184,16 @@ func (c *checker) entryInPlace(node int32, x operand) bool {
 		return false
 	}
 	entry := c.text(c.tree.Node(node).A)
+	inside := "e" + strings.TrimPrefix(c.text(node), entry)
 	c.report(diag.Diagnostic{
-		Code:    diag.NotImplemented,
-		Message: "changing part of a map entry in place is not supported yet",
-		Primary: diag.Label{Span: c.span(node), Text: "this writes into the entry `" + entry + "`"},
-		Notes:   []string{"the key may be missing, so an entry is changed in place through a borrow, written `&" + entry + "`, and borrows arrive with a later version of cb"},
-		Help:    []string{"build the new value and store it whole: `" + entry + " = ...`"},
+		Code:    diag.NotAssignable,
+		Message: "part of the map entry `" + entry + "` cannot be assigned: the key may be missing",
+		Primary: diag.Label{Span: c.span(node), Text: "this writes into an entry that may not be there"},
+		Notes:   []string{"a map has an entry only for the keys it holds, so a place inside an entry is reached through a borrow of the entry, which says what happens when the key is missing"},
+		Help: []string{
+			"to change the entry in place, borrow it: `if e := &" + entry + " { " + inside + " = ... }`",
+			"or build the new value and store it whole: `" + entry + " = ...`",
+		},
 	})
 	return true
 }
@@ -194,11 +205,19 @@ func (c *checker) place(x *operand, node int32, action string) bool {
 	case modeInvalid:
 		return false
 	case modeVar, modeMapEntry:
-		if x.root != 0 && c.readOnly(x.root) {
+		if c.locked(x.root) {
 			c.frozen(node, x.root, action)
 			x.mode = modeInvalid
 			return false
 		}
+		if c.heldByLoop(node, *x) {
+			x.mode = modeInvalid
+			return false
+		}
+		if x.root != 0 && x.root == c.copyRecv {
+			c.receiverWritten(node)
+		}
+		c.wrote(x.root, node)
 		return true
 	}
 	c.notAssignable(node, *x)
@@ -253,6 +272,18 @@ func (c *checker) target(node int32) (operand, bool) {
 	if n := c.tree.Node(inner); n.Kind == syntax.NodeIdent && c.tree.Name(inner) == "_" {
 		return invalid(), true
 	}
+	if c.tree.Node(inner).Kind == syntax.NodeIdent {
+		if obj := c.lookup(c.tree.Name(inner)); obj != 0 && c.info.Objects[obj].Kind == ObjVar {
+			if o := c.info.Objects[obj]; o.Lit != 0 {
+				// A variable that is given another function is not one that only
+				// holds the literal it was declared from: it owns its function value.
+				c.escapeHow = "`" + o.Name + "` is given another function here, so it owns its function value, and the literal it was declared from owns what it captures"
+				c.escape(o.Lit-1, node)
+				c.escapeHow = ""
+			}
+			c.unbind(obj)
+		}
+	}
 	x := c.lhs(node)
 	if x.mode == modeInvalid {
 		return x, false
@@ -263,22 +294,60 @@ func (c *checker) target(node int32) (operand, bool) {
 	return x, false
 }
 
-// holdsWindow reports an assignment to a variable that holds a window. It is checked
-// after the right side, so that a mistake there is the one message.
-func (c *checker) holdsWindow(node int32, x operand) bool {
-	inner := c.strip(node)
-	if c.tree.Node(inner).Kind != syntax.NodeIdent || x.root == 0 || !c.info.Objects[x.root].Window {
+// wholeWindow reports an assignment to an `inout` parameter that is a slice: a window
+// of the caller's slice, whose elements can be written and whose length cannot change.
+func (c *checker) wholeWindow(l int32, x operand) bool {
+	inner := c.strip(l)
+	if c.tree.Node(inner).Kind != syntax.NodeIdent || x.root == 0 {
 		return false
 	}
 	o := c.info.Objects[x.root]
+	if !o.Param || o.Mode != types.ModeInout || c.info.Types.Under(o.Type) != types.KindSlice {
+		return false
+	}
+	note, help := c.lengthHelp(x.root)
 	c.report(diag.Diagnostic{
-		Code:    diag.NotImplemented,
-		Message: "assigning to a variable that holds a window is not supported yet",
-		Primary: diag.Label{Span: c.span(node), Text: "`" + o.Name + "` refers to part of a slice that something else owns"},
-		Related: []diag.Label{{Span: c.span(o.Ident), Text: "`" + o.Name + "` was declared from a slice expression here"}},
-		Notes:   []string{"the rules for giving such a variable another value arrive with a later version of cb"},
-		Help:    []string{"declare a new variable for the new window"},
+		Code:    diag.WindowLength,
+		Message: "`" + o.Name + "` is a window of the caller's slice, and cannot be given another value",
+		Primary: diag.Label{Span: c.span(l), Text: "this would change the length of the caller's slice"},
+		Related: []diag.Label{{Span: c.span(o.Ident), Text: "`" + o.Name + "` is an `inout` slice: its elements can be written, its length cannot change"}},
+		Notes:   []string{note},
+		Help:    []string{help},
 	})
+	return true
+}
+
+// lengthHelp returns the note and the help for a function that wants to change the
+// length of a slice it takes by `inout`.
+func (c *checker) lengthHelp(obj int32) (string, string) {
+	o := c.info.Objects[obj]
+	t := c.typeName(o.Type)
+	note := "the caller may have lent a part of a slice, as in `&buf[4:]`, and a part cannot grow or shrink; a function that changes the length of a slice takes it by `sink` and returns the new one, as `append` does"
+	if c.what(obj) == "receiver" {
+		return note, "declare the receiver `sink` and return the slice: `func (" + o.Name + " sink " + t + ") ...(...) " + t + "`; the caller writes `x = x.m(...)`"
+	}
+	return note, "declare the parameter `sink` and return the slice: `func ...(" + o.Name + " sink " + t + ") " + t + "`; the caller writes `x = f(x)`"
+}
+
+// takesOwner checks a place on the left of an assignment that takes one of the values
+// of a call: such a value owns what it holds, so a variable that holds a window cannot
+// take it. value is the call.
+func (c *checker) takesOwner(l int32, x operand, value int32) bool {
+	inner := c.strip(l)
+	if c.tree.Node(inner).Kind != syntax.NodeIdent || x.root == 0 {
+		return false
+	}
+	if c.wholeWindow(l, x) {
+		return true
+	}
+	o := c.info.Objects[x.root]
+	if o.undecided {
+		c.info.Objects[x.root].undecided = false
+	}
+	if !o.Window {
+		return false
+	}
+	c.kindMismatch(l, x.root, operand{mode: modeValue, typ: o.Type, node: value}, value)
 	return true
 }
 
@@ -319,7 +388,7 @@ func (c *checker) assignment(node int32) {
 			return
 		}
 		for i := 0; i < nl; i++ {
-			if blanks[i] || lefts[i].mode == modeInvalid || c.holdsWindow(c.tree.ListAt(n.A, i), lefts[i]) {
+			if blanks[i] || lefts[i].mode == modeInvalid || c.takesOwner(c.tree.ListAt(n.A, i), lefts[i], value) || c.lentInterface(c.tree.ListAt(n.A, i), lefts[i], "given another value") {
 				continue
 			}
 			context, decl := c.contextOf(c.tree.ListAt(n.A, i))
@@ -400,6 +469,9 @@ func (c *checker) several(x *operand, names int32, value int32, what string) boo
 // assignOne checks `l = r`.
 func (c *checker) assignOne(l int32, r int32) {
 	T := &c.info.Types
+	if c.rebind(l, r) {
+		return
+	}
 	lhs, blank := c.target(l)
 	if blank {
 		x := c.expr(r)
@@ -414,19 +486,27 @@ func (c *checker) assignOne(l int32, r int32) {
 	x := c.expr(r)
 	c.appendFor, c.appendTo = 0, 0
 	if lhs.mode == modeInvalid {
-		c.single(&x)
-		c.defaultType(&x)
+		// The place was reported. `none` would have taken its type from it: it is
+		// not reported as a value without a type on top of that.
+		if x.mode != modeNone {
+			c.single(&x)
+			c.defaultType(&x)
+		}
 		return
 	}
-	if x.mode == modeInvalid || c.holdsWindow(l, lhs) {
+	if x.mode == modeInvalid || c.wholeWindow(l, lhs) || c.lentInterface(l, lhs, "given another value") {
 		return
 	}
 	if x.window && T.Under(x.typ) == types.KindSlice {
 		vn := c.tree.Node(value)
 		if vn.Kind != syntax.NodeSlice || !c.samePlace(l, vn.A) {
-			how := "assigned to a variable that exists already"
-			if c.tree.Node(c.strip(l)).Kind != syntax.NodeIdent {
-				how = "stored in `" + c.text(l) + "`"
+			if inner := c.strip(l); c.tree.Node(inner).Kind == syntax.NodeIdent && x.lent == 0 && c.info.Ref[inner] != 0 && c.info.Objects[c.info.Ref[inner]].Func != -1 {
+				c.kindMismatch(l, c.info.Ref[inner], x, r)
+				return
+			}
+			how := "stored in `" + c.text(l) + "`"
+			if inner := c.strip(l); c.tree.Node(inner).Kind == syntax.NodeIdent && c.info.Ref[inner] != 0 && c.info.Objects[c.info.Ref[inner]].Func == -1 {
+				how = "stored in the package variable `" + c.text(l) + "`"
 			}
 			c.noWindow(x, how)
 			return
@@ -448,7 +528,9 @@ func (c *checker) assignOne(l int32, r int32) {
 		c.info.Aux[value] = 1
 	}
 	context, decl := c.contextOf(l)
+	before := x
 	c.assign(&x, lhs.typ, context, decl)
+	c.given(before, &x, "stored in `"+c.text(l)+"`")
 }
 
 // plainOp returns the operator of an assignment operator: `+` for `+=`.
@@ -523,63 +605,28 @@ func (c *checker) opAssign(node int32) {
 
 // ---- Declarations in a function
 
-// windowOf says whether a value that initializes a variable is a window: a slice
-// expression on a slice or an array, as it is or converted to another slice type.
-func (c *checker) windowOf(value int32) bool {
-	T := &c.info.Types
-	inner := c.bare(value)
-	return c.tree.Node(inner).Kind == syntax.NodeSlice && T.Under(c.info.TypeOf[inner]) == types.KindSlice && T.Under(c.info.TypeOf[value]) == types.KindSlice
-}
-
-// copiesWindow reports a variable that would be a second name for a window, or for a
-// slice the caller lent.
-func (c *checker) copiesWindow(value int32) bool {
-	T := &c.info.Types
-	inner := c.bare(value)
-	if c.tree.Node(inner).Kind != syntax.NodeIdent || c.info.Ref[inner] == 0 {
-		return false
-	}
-	obj := c.info.Ref[inner]
-	t := c.info.TypeOf[inner]
-	if t == types.Invalid || T.Under(t) != types.KindSlice || T.Under(c.info.TypeOf[value]) != types.KindSlice {
-		return false
-	}
-	x := operand{mode: modeValue, typ: t, node: value, window: true}
-	switch {
-	case c.info.Objects[obj].Window:
-	case c.readOnly(obj):
-		x.lent = obj
-	default:
-		return false
-	}
-	c.noWindow(x, "copied to another variable")
-	return true
-}
-
 func (c *checker) localVar(spec int32) {
 	n := c.tree.Node(spec)
 	declared := types.Invalid
 	if n.B != 0 {
 		declared = c.typ(n.B)
 	}
-	result := c.initializers(n.A, declared, n.B, n.C, []int32{})
+	result, kinds, roots := c.initializers(n.A, declared, n.B, n.C, []int32{})
 	paired := c.tree.ListLen(n.A) == c.tree.ListLen(n.C)
 	for k := 0; k < c.tree.ListLen(n.A); k++ {
 		ident := c.tree.ListAt(n.A, k)
-		t, window := result[k], false
-		if c.tree.ListLen(n.C) == 0 && c.needsValue(t) {
-			c.noZero(ident, t, "variable `"+c.tree.Name(ident)+"`", "declared without a value", "give it a value in the declaration: `var "+c.tree.Name(ident)+" "+c.text(n.B)+" = ...`", true)
-		}
+		t := result[k]
+		// A variable of a type without a zero value may be declared without a value:
+		// the ownership checker sees to it that it is assigned before it is used.
+		from := int32(0)
 		if paired {
-			value := c.tree.ListAt(n.C, k)
-			window = t != types.Invalid && c.windowOf(value)
-			if c.copiesWindow(value) {
-				t = types.Invalid
-			}
+			from = c.tree.ListAt(n.C, k)
 		}
-		obj := c.add(Object{Kind: ObjVar, Name: c.tree.Name(ident), Type: t, Ident: ident, Func: c.fn, Window: window, state: resolved})
-		c.declare(obj)
-		c.info.TypeOf[ident] = t
+		obj := c.variable(ident, t, kinds[k], from, roots[k])
+		if c.tree.ListLen(n.C) == 0 && t != types.Invalid && c.info.Types.Under(t) == types.KindSlice {
+			// Its first assignment says whether it owns its elements or holds a window.
+			c.info.Objects[obj].undecided = true
+		}
 	}
 }
 
@@ -610,33 +657,26 @@ func (c *checker) shortDecl(node int32) {
 		}
 	}
 	typesOf := make([]types.Type, nl)
-	windows := make([]bool, nl)
+	kinds := make([]local, nl)
+	roots := make([]int32, nl)
 	switch {
 	case nl == nr:
 		for i := 0; i < nl; i++ {
 			l, r := c.tree.ListAt(n.A, i), c.tree.ListAt(n.B, i)
-			x := c.expr(r)
-			if existing[i] > 0 {
-				o := c.info.Objects[existing[i]]
-				if o.Kind == ObjVar {
-					c.assign(&x, o.Type, c.what(existing[i])+" `"+o.Name+"`", o.Ident)
-					c.noWindow(x, "assigned to a variable that exists already")
-				} else {
-					c.single(&x)
-					c.defaultType(&x)
+			switch {
+			case existing[i] > 0:
+				// A variable of this block is assigned again.
+				c.assignOne(l, r)
+			case existing[i] < 0 || c.tree.Name(l) == "_":
+				x := c.expr(r)
+				c.single(&x)
+				c.defaultType(&x)
+			default:
+				x, kind := c.initial(r, c.tree.Name(l), false)
+				if x.mode != modeInvalid {
+					typesOf[i], kinds[i], roots[i] = x.typ, kind, x.root
 				}
-				continue
 			}
-			c.single(&x)
-			c.defaultType(&x)
-			if x.mode == modeInvalid || existing[i] < 0 {
-				continue
-			}
-			if c.copiesWindow(r) {
-				continue
-			}
-			typesOf[i], windows[i] = x.typ, c.windowOf(r)
-			_ = l
 		}
 	case nr == 1:
 		value := c.tree.ListAt(n.B, 0)
@@ -670,20 +710,27 @@ func (c *checker) shortDecl(node int32) {
 		case existing[i] < 0 || c.tree.Name(l) == "_":
 		case existing[i] > 0:
 			c.info.Ref[l] = existing[i]
-			o := c.info.Objects[existing[i]]
-			x := operand{mode: modeVar, typ: o.Type, root: existing[i], node: l}
-			switch {
-			case o.Kind != ObjVar:
-				x.mode = modeConst
-				c.notAssignable(l, x)
-			case o.Type != types.Invalid:
-				c.place(&x, l, "`"+o.Name+"` is assigned")
+			if nl != nr {
+				// One of the values of a call, or a count that does not fit.
+				o := c.info.Objects[existing[i]]
+				x := operand{mode: modeVar, typ: o.Type, root: existing[i], node: l}
+				switch {
+				case o.Kind != ObjVar:
+					x.mode = modeConst
+					c.notAssignable(l, x)
+				case o.Type != types.Invalid:
+					if c.place(&x, l, "`"+o.Name+"` is assigned") && nr == 1 {
+						c.takesOwner(l, x, c.tree.ListAt(n.B, 0))
+					}
+				}
 			}
 		default:
 			fresh++
-			obj := c.add(Object{Kind: ObjVar, Name: c.tree.Name(l), Type: typesOf[i], Ident: l, Func: c.fn, Window: windows[i], state: resolved})
-			c.declare(obj)
-			c.info.TypeOf[l] = typesOf[i]
+			from := int32(0)
+			if nl == nr {
+				from = c.tree.ListAt(n.B, i)
+			}
+			c.variable(l, typesOf[i], kinds[i], from, roots[i])
 		}
 	}
 	if fresh == 0 && names {
@@ -752,7 +799,10 @@ func (c *checker) exprStmt(node int32) {
 			Fixes:   []diag.Fix{{Span: c.span(n.A), Replacement: "println(" + c.tree.Text(n.A) + ")", Text: "to print it, pass it to `println`"}},
 		})
 	default:
+		// A function or a method that stands alone was most likely meant to be called.
+		c.expect(n.A, useCalled)
 		x := c.expr(n.A)
+		c.useNode = 0
 		switch x.mode {
 		case modeInvalid:
 		case modeFunc, modeBuiltin, modeMethod:
@@ -783,6 +833,21 @@ func (c *checker) exprStmt(node int32) {
 				return
 			}
 			c.defaultType(&x)
+			if in.Kind == syntax.NodeFuncLit {
+				d := diag.Diagnostic{
+					Code:    diag.UnusedValue,
+					Message: "this function literal is written but not called",
+					Primary: diag.Label{Span: source.Span{Start: in.Span.Start, End: in.Span.Start + len("func")}, Text: "a function by itself does nothing"},
+				}
+				end := c.span(inner).End
+				if c.tree.ListLen(c.tree.Node(in.B).A) == 0 {
+					d.Fixes = []diag.Fix{{Span: source.Span{Start: end, End: end}, Replacement: "()", Text: "to call it, add parentheses after it"}}
+				} else {
+					d.Help = []string{"to call it, add its arguments in parentheses after it"}
+				}
+				c.report(d)
+				return
+			}
 			unused("`"+c.text(n.A)+"` is computed and never used", "a value by itself does nothing", []string{"assign it to a variable, or remove the statement"})
 		}
 	}
@@ -796,16 +861,15 @@ func (c *checker) rangeStmt(node int32, label string) {
 	count := c.tree.ListLen(n.A)
 	c.open()
 	x := invalid()
-	over := c.strip(n.B)
-	if on := c.tree.Node(over); on.Kind == syntax.NodeUnary && on.Op == syntax.And {
-		c.expr(on.A)
-		c.report(diag.Diagnostic{
-			Code:    diag.NotImplemented,
-			Message: "loops that borrow each element, written `range &x`, are not supported yet",
-			Primary: diag.Label{Span: on.Span, Text: "not supported by this version of cb"},
-			Notes:   []string{"this is part of the comeback language, but this version of cb does not compile it yet"},
-			Help:    []string{"loop over the indices and use the element in place: `for i := range " + c.text(on.A) + " { ... " + c.text(on.A) + "[i] ... }`"},
-		})
+	// `range &x` lends each element in place; `range x` copies each one.
+	borrowing := c.isBorrow(n.B)
+	over := n.B
+	if borrowing {
+		over = c.operandOf(n.B)
+		x = c.borrowed(n.B)
+		if x.dropped {
+			borrowing = false
+		}
 	} else {
 		x = c.expr(n.B)
 		c.single(&x)
@@ -837,14 +901,30 @@ func (c *checker) rangeStmt(node int32, label string) {
 		case T.Under(x.typ) == types.KindMap:
 			key, value = T.Key(x.typ), T.Elem(x.typ)
 		case c.wraps(x.typ):
-			c.mayBeAbsent(x, "a loop cannot range over `"+c.text(n.B)+"`, which "+c.lost(x.typ), false)
+			c.mayBeAbsent(x, "a loop cannot range over `"+c.text(over)+"`, which "+c.lost(x.typ), false)
 		default:
 			c.report(diag.Diagnostic{
 				Code:    diag.InvalidRange,
-				Message: "`" + c.text(n.B) + "` is " + c.describe(x) + ", which a loop cannot range over",
-				Primary: diag.Label{Span: c.span(n.B), Text: "not a number, a string, an array, a slice or a map"},
+				Message: "`" + c.text(over) + "` is " + c.describe(x) + ", which a loop cannot range over",
+				Primary: diag.Label{Span: c.span(over), Text: "not a number, a string, an array, a slice or a map"},
 			})
 		}
+	}
+	lends := x.mode != modeInvalid && (T.Under(x.typ) == types.KindArray || T.Under(x.typ) == types.KindSlice || T.Under(x.typ) == types.KindMap)
+	if borrowing && x.mode != modeInvalid && key != types.Invalid && !lends {
+		// A number or a string: the loop makes its values, and there is nothing to lend.
+		what := "the loop counts, and a number holds nothing to lend"
+		if T.IsString(x.typ) {
+			what = "the loop decodes each character from the bytes of the string, and has no element to lend"
+		}
+		c.report(diag.Diagnostic{
+			Code:    diag.BorrowMisplaced,
+			Message: "`range &" + c.text(over) + "` has no elements to borrow: `" + c.text(over) + "` is " + c.describe(x),
+			Primary: diag.Label{Span: c.ampSpan(over), Text: "`range &` lends the elements of an array, a slice or a map"},
+			Notes:   []string{what},
+			Fixes:   []diag.Fix{{Span: c.ampSpan(over), Replacement: "", Text: "remove the `&`"}},
+		})
+		borrowing = false
 	}
 	if count > 2 {
 		c.report(diag.Diagnostic{
@@ -853,27 +933,60 @@ func (c *checker) rangeStmt(node int32, label string) {
 			Primary: diag.Label{Span: c.span(c.tree.ListAt(n.A, 2)), Text: "there is nothing for this variable"},
 		})
 	}
-	if count >= 2 && value != types.Invalid && !T.IsCopy(value) {
-		second := c.tree.ListAt(n.A, 1)
-		if c.tree.Node(second).Kind != syntax.NodeIdent || c.tree.Name(second) != "_" {
+	named := func(i int) bool {
+		if i >= count {
+			return false
+		}
+		v := c.tree.ListAt(n.A, i)
+		return c.tree.Node(v).Kind != syntax.NodeIdent || c.tree.Name(v) != "_"
+	}
+	if !borrowing && lends {
+		// A loop that copies cannot make its variables from values of a move type.
+		at, t, part := 1, value, "element"
+		if T.Under(x.typ) == types.KindMap {
+			part = "value"
+			if named(0) && key != types.Invalid && !T.IsCopy(key) {
+				at, t, part = 0, key, "key"
+			}
+		}
+		if named(at) && t != types.Invalid && !T.IsCopy(t) {
+			v := c.tree.ListAt(n.A, at)
 			d := diag.Diagnostic{
 				Code:    diag.RangeCopiesMove,
-				Message: "this loop would copy each element of `" + c.text(n.B) + "`, and " + c.a(value) + " is never copied silently",
-				Primary: diag.Label{Span: c.span(second), Text: "`" + c.text(second) + "` would be a copy of an element"},
-				Notes: []string{
-					c.moves(value) + " is a move type: each value has one owner, and a copy has to be asked for",
-					"`range &" + c.text(n.B) + "`, which lends each element in place, arrives with a later version of cb",
-				},
+				Message: "this loop would copy each " + part + " of `" + c.text(over) + "`, and " + c.a(t) + " is never copied silently",
+				Primary: diag.Label{Span: c.span(v), Text: "`" + c.text(v) + "` would be a copy of " + pick(part == "element", "an ", "a ") + part},
+				Notes:   []string{c.moves(t) + ": each value has one owner, and a copy has to be asked for"},
 			}
-			if T.Under(x.typ) == types.KindMap {
-				// The honest state of things: the keys can be listed, and an entry can
-				// be taken out, but not read in place until borrows exist.
-				d.Notes = append(d.Notes, "reading the entry of one key in place, `&"+c.text(n.B)+"[k]`, arrives with a later version of cb too; `delete("+c.text(n.B)+", k)` takes an entry out of the map and yields it as an optional")
-				d.Help = []string{"loop over the keys alone: `for k := range " + c.text(n.B) + "`"}
+			start := c.span(over).Start
+			if n.Op == syntax.Define {
+				d.Fixes = []diag.Fix{{Span: source.Span{Start: start, End: start}, Replacement: "&", Text: "to use each " + part + " in place, borrow them"}}
 			} else {
-				d.Help = []string{"loop over the indices and use the element in place: `for i := range " + c.text(n.B) + " { ... " + c.text(n.B) + "[i] ... }`"}
+				d.Help = []string{"to use each " + part + " in place, declare the variables of the loop with `:=` and write `range &" + c.text(over) + "`"}
+			}
+			switch {
+			case T.Under(x.typ) == types.KindMap && at == 1:
+				d.Help = append(d.Help, "or loop over the keys alone: `for k := range "+c.text(over)+"`")
+			case T.Under(x.typ) != types.KindMap:
+				d.Help = append(d.Help, "or loop over the indices: `for i := range "+c.text(over)+"`")
 			}
 			c.report(d)
+			if at == 0 {
+				key = types.Invalid
+			} else {
+				value = types.Invalid
+			}
+		}
+	}
+	if borrowing && lends {
+		if n.Op != syntax.Define && named(1) {
+			v := c.tree.ListAt(n.A, 1)
+			c.report(diag.Diagnostic{
+				Code:    diag.BorrowMisplaced,
+				Message: "a loop that borrows its elements declares the variable that borrows them",
+				Primary: diag.Label{Span: c.span(v), Text: "`" + c.text(v) + "` was declared before the loop, and cannot borrow a new element on each turn"},
+				Related: []diag.Label{{Span: c.ampSpan(over), Text: "`range &` lends each element in place"}},
+				Help:    []string{"declare the variables of the loop with `:=`"},
+			})
 			value = types.Invalid
 		}
 	}
@@ -883,7 +996,8 @@ func (c *checker) rangeStmt(node int32, label string) {
 		if i == 1 {
 			t, what = value, "the element of this loop"
 		}
-		if T.Under(x.typ) == types.KindMap && x.mode != modeInvalid && i == 0 {
+		isMap := x.mode != modeInvalid && T.Under(x.typ) == types.KindMap
+		if isMap && i == 0 {
 			what = "the key of this loop"
 		}
 		if n.Op == syntax.Define {
@@ -896,9 +1010,19 @@ func (c *checker) rangeStmt(node int32, label string) {
 				})
 				continue
 			}
-			obj := c.add(Object{Kind: ObjVar, Name: c.tree.Name(v), Type: t, Ident: v, Func: c.fn, state: resolved})
-			c.declare(obj)
-			c.info.TypeOf[v] = t
+			kind := local{}
+			switch {
+			case !borrowing || !lends || t == types.Invalid:
+			case i == 1 && T.Under(t) == types.KindSlice:
+				// A borrow of a slice is a window.
+				kind = local{window: true, ro: c.locked(x.root)}
+			case i == 1:
+				kind = local{borrow: true, ro: c.locked(x.root)}
+			case isMap && !T.IsCopy(t):
+				// The key of an entry is never written.
+				kind = local{borrow: T.Under(t) != types.KindSlice, window: T.Under(t) == types.KindSlice, ro: true}
+			}
+			c.variable(v, t, kind, 0, x.root)
 			continue
 		}
 		lhs, blank := c.target(v)
@@ -908,10 +1032,104 @@ func (c *checker) rangeStmt(node int32, label string) {
 		context, decl := c.contextOf(v)
 		c.assignable(t, lhs.typ, v, 0, what, context, decl)
 	}
+	held := len(c.ranging)
+	if x.mode != modeInvalid && x.root != 0 && (T.Under(x.typ) == types.KindSlice || T.Under(x.typ) == types.KindMap) {
+		c.ranging = append(c.ranging, ranged{root: x.root, over: over, fn: c.fn, isMap: T.Under(x.typ) == types.KindMap})
+	}
 	c.targets = append(c.targets, target{node: node, label: label, loop: true})
 	c.stmt(n.C)
 	c.leaveTarget()
+	kept := []ranged{}
+	for i := 0; i < held; i++ {
+		kept = append(kept, c.ranging[i])
+	}
+	c.ranging = kept
 	c.closeScope()
+}
+
+// ranged is a slice or a map that a `range` loop around the statement being checked
+// ranges over: the loop holds the place until it ends.
+type ranged struct {
+	root  int32 // the variable the place is part of
+	over  int32 // the place
+	fn    int32 // the function the loop is in
+	isMap bool
+}
+
+// placePath returns the path of a place from its variable: one entry for every field,
+// index and pointer on the way. ok is false for anything else.
+func (c *checker) placePath(node int32) ([]string, bool) {
+	node = c.bare(node)
+	n := c.tree.Node(node)
+	switch n.Kind {
+	case syntax.NodeIdent:
+		return []string{}, true
+	case syntax.NodeSelector:
+		path, ok := c.placePath(n.A)
+		path = append(path, "."+c.tree.Name(n.B))
+		return path, ok
+	case syntax.NodeIndex:
+		path, ok := c.placePath(n.A)
+		path = append(path, "[]")
+		return path, ok
+	case syntax.NodeUnary:
+		if n.Op == syntax.Mul {
+			path, ok := c.placePath(n.A)
+			path = append(path, "*")
+			return path, ok
+		}
+	}
+	return []string{}, false
+}
+
+// heldByLoop reports an assignment to a slice or a map inside a loop that ranges over
+// it, or to something the slice or map is part of. The loop holds the place while it
+// runs: the body may change elements and entries, and may not give the place another
+// value. It says whether it reported.
+func (c *checker) heldByLoop(node int32, x operand) bool {
+	if x.root == 0 || len(c.ranging) == 0 {
+		return false
+	}
+	written, ok := c.placePath(node)
+	if !ok {
+		return false
+	}
+	for i := len(c.ranging) - 1; i >= 0; i-- {
+		r := c.ranging[i]
+		if r.root != x.root || r.fn != c.fn {
+			continue
+		}
+		held, known := c.placePath(r.over)
+		if !known || len(written) > len(held) {
+			continue
+		}
+		prefix := true
+		for k := range written {
+			prefix = prefix && written[k] == held[k]
+		}
+		if !prefix {
+			continue
+		}
+		what, may, way := "slice", "the body of the loop may assign elements, and may not grow, shorten or replace the slice", "a loop that counts, `for i := 0; i < len("+c.text(r.over)+"); i++`, holds nothing: its body may change `"+c.text(r.over)+"` freely"
+		if r.isMap {
+			what, may, way = "map", "the body of the loop may assign, insert and delete entries, and may not replace the map", "build the new map in another variable, and assign it after the loop"
+		}
+		d := diag.Diagnostic{
+			Code:    diag.HeldByLoop,
+			Message: "`" + c.text(node) + "` cannot be assigned inside a loop that ranges over it",
+			Primary: diag.Label{Span: c.span(node), Text: "this would replace the " + what + " that the loop is walking"},
+			Related: []diag.Label{{Span: c.span(r.over), Text: "the loop holds `" + c.text(r.over) + "` until it ends"}},
+			Notes:   []string{"a `range` loop holds the " + what + " it ranges over while it runs: " + may},
+			Help:    []string{way},
+		}
+		if len(written) < len(held) {
+			d.Message = "`" + c.text(node) + "` cannot be assigned inside a loop that ranges over `" + c.text(r.over) + "`"
+			d.Primary.Text = "the " + what + " that the loop is walking is part of this"
+		}
+		c.report(d)
+		return true
+	}
+	return false
 }
 
 func (c *checker) switchStmt(node int32, label string) {
@@ -1194,6 +1412,9 @@ func (c *checker) collectLabels(node int32) {
 			c.labels = append(c.labels, label{name: name, ident: n.A})
 		}
 	}
+	if n.Kind == syntax.NodeFuncLit {
+		return // a function literal has labels of its own
+	}
 	for _, child := range c.tree.Children(node) {
 		c.collectLabels(child)
 	}
@@ -1409,8 +1630,10 @@ func (c *checker) returnStmt(node int32) {
 			if results > 1 {
 				context = "result " + strconv.Itoa(i+1) + " of `" + f.Name + "`"
 			}
+			before := x
 			c.assign(&x, c.info.Objects[f.Results[i]].Type, context, c.resultNode(c.fn, i))
 			c.noWindow(x, "returned")
+			c.given(before, &x, "returned")
 		}
 	case count == 1:
 		value := c.tree.ListAt(n.A, 0)

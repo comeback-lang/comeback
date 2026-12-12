@@ -1,0 +1,11 @@
+package main
+
+var primes = []int{2, 3, 5, 7}
+
+func table() []int {
+	return primes
+}
+
+func main() {
+	println(len(table()))
+}

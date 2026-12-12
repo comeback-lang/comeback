@@ -1,0 +1,13 @@
+error[E0703]: `p.left.tag` is used after `p` was moved
+  at fail/whole_moved_then_field_used.cb:32:10
+   |
+31 |     println(both(p))
+   |                  ~ `p` is moved here
+32 |     println(p.left.tag)
+   |             ^^^^^^^^^^ `p` holds no value here
+   |
+note: a `Pair` holds a slice, which makes it a move type: each value has one owner, and a value that is moved is no longer where it was
+help: to keep `p`, move a copy of it: `clone(p)`
+help: a function that only reads a value borrows it: a parameter without `sink` leaves `p` with its caller
+
+cb: found 1 error; run `cb explain E0703` to read more about it

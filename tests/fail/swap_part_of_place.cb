@@ -1,0 +1,14 @@
+package main
+
+type node struct {
+	value int
+	next  *node?
+}
+
+func main() {
+	var a *node? = new(node{value: 1, next: new(node{value: 2})})
+	if n := &a {
+		swap(&a, &n.next)
+	}
+	println(a == none)
+}

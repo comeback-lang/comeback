@@ -1,0 +1,11 @@
+package main
+
+func bump(n inout int) {
+	*n = 6
+}
+
+func main() {
+	n := 5
+	bump(&n)
+	println(n)
+}

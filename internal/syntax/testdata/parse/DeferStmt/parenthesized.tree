@@ -1,0 +1,18 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Bad
+
+error[E0101]: `defer` needs a call
+  at DeferStmt/parenthesized.cb:4:8
+  |
+4 |     defer (done())
+  |     ~~~~~ `defer` runs a call when the function around it returns
+  |           ^^^^^^^^ the call stands in parentheses
+  |
+help: remove the parentheses
+  |
+4 |     defer done()
+  |           +++++

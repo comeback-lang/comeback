@@ -1,0 +1,20 @@
+package main
+
+type Shape interface {
+	Area() int
+}
+
+type Square struct{ side int }
+
+func (s Square) Area() int { return s.side }
+
+func reset(s inout Shape) {
+	s = Square{}
+	replace(&s, Square{})
+}
+
+func main() {
+	q := Square{side: 1}
+	reset(&q)
+	println(q.side)
+}

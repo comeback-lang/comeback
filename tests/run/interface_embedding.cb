@@ -65,17 +65,19 @@ func main() {
 	report(p)
 	var n Namer = c.Base
 	println(n.Name())
+	// An interface value moves when it is stored as another interface type, so each
+	// of these gets a value of its own.
 	var t Thing = p
 	n = t
-	var s Sizer = t
+	var s Sizer = p
 	println(n.Name(), s.Size())
-	var a any = t
+	var a any = p
 	var b any = s
 	_, _ = a, b
 	things := []Thing{c, p}
 	namers := []Namer{}
 	for i := 0; i < len(things); i++ {
-		namers = append(namers, things[i])
+		namers = append(namers, Base{things[i].Name()})
 	}
 	namers = append(namers, Base{"base"})
 	for i := 0; i < len(namers); i++ {

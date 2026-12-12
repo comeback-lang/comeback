@@ -10,6 +10,25 @@ func (p *parser) isMode(tok Token) bool {
 	return p.isWord(tok, "inout") || p.isWord(tok, "sink")
 }
 
+// mode consumes a mode and returns its flag.
+func (p *parser) mode() uint8 {
+	flag := FlagInout
+	if p.isWord(p.tok(), "sink") {
+		flag = FlagSink
+	}
+	p.advance()
+	return flag
+}
+
+// lowerFirst returns a name with its first letter in lower case, for a message that
+// suggests the name of a field or a variable.
+func lowerFirst(name string) string {
+	if name == "" || name[0] < 'A' || name[0] > 'Z' {
+		return name
+	}
+	return string(name[0]+'a'-'A') + name[1:]
+}
+
 // ---- Constants, variables and types
 
 // Declaration = ConstDecl | TypeDecl | VarDecl .
@@ -384,11 +403,7 @@ func (p *parser) receiver() (int32, bool) {
 	if next := p.peek().Kind; p.tok().Kind == Ident && next != RightParen && next != Period && (next != LeftBracket || p.peekAt(2).Kind == RightBracket) {
 		name = p.ident()
 		if p.isMode(p.tok()) && p.peek().Kind != RightParen {
-			flag = FlagInout
-			if p.isWord(p.tok(), "sink") {
-				flag = FlagSink
-			}
-			p.advance()
+			flag = p.mode()
 		}
 	}
 	if p.tok().Kind == Mul {
@@ -504,15 +519,17 @@ func (p *parser) signature() (int32, bool, bool) {
 
 // Parameters    = "(" [ ParameterList [ "," ] ] ")" .
 // ParameterList = ParameterDecl { "," ParameterDecl } .
-// ParameterDecl = [ IdentifierList ] [ "..." ] Type .
+// ParameterDecl = [ IdentifierList [ Mode ] ] [ "..." ] Type .
 //
-// As in Go, either every parameter has a name or none has. what is "parameter" or
-// "result".
+// As in Go, either every parameter has a name or none has. A mode follows the names it
+// applies to, so a parameter that has a mode has a name, which may be `_`: in
+// `(sink Writer)` the word `sink` is the name of the parameter, as it is in Go. what is
+// "parameter" or "result".
 func (p *parser) parameters(what string) ([]int32, bool) {
 	type entry struct {
-		name     int32 // 0 when the entry is a type alone, or a name that waits for its type
-		typ      int32
-		variadic bool
+		name int32 // 0 when the entry is a type alone, or a name that waits for its type
+		typ  int32
+		flag uint8 // FlagVariadic, and FlagInout or FlagSink
 	}
 	open := p.tok()
 	p.advance()
@@ -530,15 +547,23 @@ func (p *parser) parameters(what string) ([]int32, bool) {
 		if p.tok().Kind == Ident && (p.startsType(p.peek()) || p.peek().Kind == Ellipsis) {
 			e.name = p.ident()
 			if p.isMode(p.tok()) && (p.startsType(p.peek()) || p.peek().Kind == Ellipsis) {
-				mode := p.file.Slice(p.tok().Span)
-				p.unsupportedWithHelp(p.tok().Span, "`"+mode+"` parameters", []string{
-					"a method can already take its receiver this way: `func (x " + mode + " T) name()`",
-				})
-				return []int32{}, false
+				if what == "result" {
+					word := p.tok()
+					mode := p.file.Slice(word.Span)
+					p.fail(diag.Diagnostic{
+						Code:    diag.UnexpectedToken,
+						Message: "a result cannot be `" + mode + "`",
+						Primary: diag.Label{Span: word.Span, Text: "a mode stands only on a parameter or a receiver"},
+						Notes:   []string{"a mode says how the caller hands a value to the function; a result goes the other way, and the caller always owns it"},
+						Fixes:   []diag.Fix{{Span: source.Span{Start: word.Span.Start, End: p.peek().Span.Start}, Replacement: "", Text: "remove `" + mode + "`"}},
+					})
+					return []int32{}, false
+				}
+				e.flag = p.mode()
 			}
 		}
 		if p.tok().Kind == Ellipsis {
-			e.variadic = true
+			e.flag |= FlagVariadic
 			p.advance()
 		}
 		typ, ok := p.parseType()
@@ -563,18 +588,14 @@ func (p *parser) parameters(what string) ([]int32, bool) {
 	list := []int32{}
 	if named == 0 {
 		for _, e := range entries {
-			flag := uint8(0)
-			if e.variadic {
-				flag = FlagVariadic
-			}
-			list = append(list, p.add(Node{Kind: NodeParam, Flag: flag, Span: p.tree.Nodes[e.typ].Span, A: p.addList([]int32{}), B: e.typ}))
+			list = append(list, p.add(Node{Kind: NodeParam, Flag: e.flag, Span: p.tree.Nodes[e.typ].Span, A: p.addList([]int32{}), B: e.typ}))
 		}
 		return list, true
 	}
 	waiting := []int32{}
 	for _, e := range entries {
 		if e.name == 0 {
-			if p.tree.Nodes[e.typ].Kind != NodeIdent || e.variadic {
+			if p.tree.Nodes[e.typ].Kind != NodeIdent || e.flag != 0 {
 				p.mixedParameters(what, e.typ, named)
 				return []int32{}, false
 			}
@@ -582,12 +603,8 @@ func (p *parser) parameters(what string) ([]int32, bool) {
 			continue
 		}
 		waiting = append(waiting, e.name)
-		flag := uint8(0)
-		if e.variadic {
-			flag = FlagVariadic
-		}
 		span := source.Span{Start: p.start(waiting[0]), End: p.tree.Nodes[e.typ].Span.End}
-		list = append(list, p.add(Node{Kind: NodeParam, Flag: flag, Span: span, A: p.addList(waiting), B: e.typ}))
+		list = append(list, p.add(Node{Kind: NodeParam, Flag: e.flag, Span: span, A: p.addList(waiting), B: e.typ}))
 		waiting = []int32{}
 	}
 	if len(waiting) > 0 {

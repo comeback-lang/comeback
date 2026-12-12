@@ -1,11 +1,12 @@
-error[E0511]: variable `e` needs a value: `error` has no zero value
-  at fail/interface_variable_without_value.cb:4:6
+error[E0704]: `e` is used before it has a value
+  at fail/interface_variable_without_value.cb:5:6
   |
 4 |     var e error
-  |         ^ declared without a value
+  |         ~ `e` is declared here without a value
+5 |     _ = e
+  |         ^ `e` has no value here
   |
-note: an interface value holds a value of some type that implements it, and none can be chosen for the program
-note: this version of cb asks for the value in the declaration; a later version follows a variable to its first assignment
-help: give it a value in the declaration: `var e error = ...`
+note: `error` has no zero value, so `e` holds nothing until it is assigned
+help: assign `e` on every way that leads here, or give it a value where it is declared
 
-cb: found 1 error; run `cb explain E0511` to read more about it
+cb: found 1 error; run `cb explain E0704` to read more about it

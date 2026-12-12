@@ -1,0 +1,66 @@
+package main
+
+// A union with a member that owns something is a move type: a method is called on the
+// value where it is, without a copy of it, wherever the value is kept.
+
+type Circle struct {
+	r int
+}
+
+func (c Circle) Area() int { return 3 * c.r * c.r }
+
+type Poly struct {
+	sides []int
+}
+
+func (p Poly) Area() int {
+	t := 0
+	for _, s := range p.sides {
+		t += s
+	}
+	return t
+}
+
+type Shape interface {
+	Circle | Poly
+	Area() int
+}
+
+type Sized interface {
+	Area() int
+}
+
+type scene struct {
+	main  Shape
+	other []Shape
+	any   Sized
+}
+
+func at(n int) int {
+	println("at", n)
+	return n
+}
+
+func area(s Shape, scale int) int {
+	return s.Area() * scale
+}
+
+func count(lists ...[]int) int {
+	n := 0
+	for i := range len(lists) {
+		n += len(lists[i])
+	}
+	return n
+}
+
+func main() {
+	var s Shape = Poly{sides: []int{3, 4, 5}}
+	println(s.Area(), s.Area())
+
+	sc := scene{main: Poly{sides: []int{1, 2}}, other: []Shape{Circle{1}, Poly{sides: []int{7}}}, any: Poly{sides: []int{9, 9}}}
+	println(sc.main.Area(), sc.other[at(1)].Area(), sc.other[0].Area(), sc.any.Area())
+	println(area(sc.other[1], at(2)), area(s, 2), area(Circle{2}, 1))
+
+	// The values of a `...` parameter go into a slice that the call owns.
+	println(count([]int{1, 2}, []int{3}), count())
+}

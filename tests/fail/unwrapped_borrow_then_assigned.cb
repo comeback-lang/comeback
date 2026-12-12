@@ -1,0 +1,14 @@
+package main
+
+type user struct {
+	name string
+	tags []string
+}
+
+func main() {
+	var slot user? = user{name: "a"}
+	if u := &slot {
+		slot = none
+		println(u.name)
+	}
+}

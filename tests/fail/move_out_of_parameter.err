@@ -1,0 +1,13 @@
+error[E0701]: `b.items` cannot be returned: that would move it out of the parameter `b`, which the caller lent
+  at fail/move_out_of_parameter.cb:6:9
+  |
+5 | func items(b Box) []int {
+  |            ~ `b` is declared in the default mode, which borrows it from the caller
+6 |     return b.items
+  |            ^^^^^^^ a `[]int` is moved, not copied
+  |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(b.items)`
+help: to take the caller's value over, declare the parameter `sink`
+
+cb: found 1 error; run `cb explain E0701` to read more about it

@@ -1,0 +1,7 @@
+File package=main
+  VarDecl
+    VarSpec
+      names:
+        Ident x
+      type: PointerType
+        element: Ident int

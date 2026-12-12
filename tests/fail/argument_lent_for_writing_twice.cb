@@ -1,0 +1,11 @@
+package main
+
+func exchange(a inout int, b inout int) {
+	a, b = b, a
+}
+
+func main() {
+	x := 1
+	exchange(&x, &x)
+	println(x)
+}

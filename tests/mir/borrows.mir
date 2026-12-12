@@ -1,0 +1,283 @@
+func main.square.Area(_0 s square) (_1 int) {
+    _2 int
+b0:
+    _2 = _0.side * _0.side
+    _1 = _2
+    return
+b1:
+    unreachable
+}
+
+func main.read(_0 users lent []user, _1 i int) (_2 int) {
+    _3 int
+    _4 int
+    _5 u ref user
+    _6 int
+b0:
+    _3 = _1
+    _4 = len(_0)
+    check index _3 < _4 -> b1
+b1:
+    _5 = &_0[_3]
+    _6 = len(_5.tags)
+    _2 = _6
+    return
+b2:
+    unreachable
+}
+
+func main.write(_0 users ref []user, _1 i int) {
+    _2 int
+    _3 int
+    _4 u ref user
+    _5 int
+    _6 user
+b0:
+    _2 = _1
+    _3 = len(_0)
+    check index _2 < _3 -> b1
+b1:
+    _4 = &mut _0[_2]
+    _4.name = "a", old dropped
+    _5 = len(_0)
+    check index 0 < _5 -> b2
+b2:
+    _4 = &mut _0[0]
+    _6 = zero user
+    _6.name = "b", first value
+    _4 = move _6, old dropped
+    end _6
+    return
+}
+
+func main.window(_0 nums ref []int) {
+    _1 w lent []int
+    _2 int
+    _3 lent []int
+    _4 int
+b0:
+    _2 = len(_0)
+    check high bound 3 <= _2 -> b1
+b1:
+    check low bound 1 <= 3 -> b2
+b2:
+    _3 = &mut _0[1:3]
+    _1 = _3
+    _4 = len(_1)
+    check index 0 < _4 -> b3
+b3:
+    _1[0] = 7
+    return
+}
+
+func main.entry(_0 m ref map[string]user) {
+    _1 ref user
+    _2 v ref user
+b0:
+    find _1 = &mut _0["a"], b2, b1
+b1:
+    goto b3
+b2:
+    _2 = &mut _1
+    _2.name = "b", old dropped
+    goto b3
+b3:
+    return
+}
+
+func main.inside(_0 u ref user?) (_1 int) {
+    _2 ref user?
+    _3 ref user
+    _4 v ref user
+    _5 int
+b0:
+    _2 = &mut _0
+    switch _2 [none: b1, some: b2]
+b1:
+    _1 = 0
+    return
+b2:
+    _3 = &mut _2.some
+    _4 = &mut _3
+    _4.name = "c", old dropped
+    _5 = len(_4.tags)
+    _1 = _5
+    return
+b3:
+    unreachable
+b4:
+    unreachable
+}
+
+func main.grow(_0 s ref shape) {
+    _1 ref shape
+    _2 v ref square
+    _3 int
+b0:
+    _1 = &mut _0
+    branch _1 is square, b3, b4
+b1:
+    _3 = _2.side + 1
+    _2.side = _3
+    goto b2
+b2:
+    return
+b3:
+    _2 = &mut _1.(square)
+    goto b1
+b4:
+    goto b2
+}
+
+func main.polygon.Area(_0 p lent polygon) (_1 int) {
+    _2 int
+b0:
+    _2 = len(_0.sides)
+    _1 = _2
+    return
+b1:
+    unreachable
+}
+
+func main.area(_0 s lent shape) (_1 int) {
+    _2 int
+b0:
+    _2 = call (shape).Area(lend _0) -> b1
+b1:
+    _1 = _2
+    return
+b2:
+    unreachable
+}
+
+func main.lend(_0 all lent []polygon) (_1 int) {
+    _2 int
+    _3 lent shape
+    _4 int
+b0:
+    _2 = len(_0)
+    check index 0 < _2 -> b1
+b1:
+    _3 = lend interface shape(_0[0])
+    _4 = call main.area(lend _3) -> b2
+b2:
+    _1 = _4
+    return
+b3:
+    unreachable
+}
+
+func main.main() {
+    _0 []user
+    _1 user
+    _2 users []user
+    _3 []int
+    _4 nums []int
+    _5 map[string]user
+    _6 m map[string]user
+    _7 user
+    _8 user?
+    _9 o user?
+    _10 square
+    _11 shape
+    _12 s shape
+    _13 int
+    _14 int
+    _15 []polygon
+    _16 polygon
+    _17 []int
+    _18 int
+    _19 int
+b0:
+    _0 = make([]user, 1, 1)
+    _1 = zero user
+    _1.name = "x", first value
+    _0[0] = move _1, first value
+    _2 = move _0
+    end _1, _0
+    call main.write(&_2, 0) -> b1 unwind b9
+b1:
+    _3 = make([]int, 3, 3)
+    _3[0] = 1, first value
+    _3[1] = 2, first value
+    _3[2] = 3, first value
+    _4 = move _3
+    end _3
+    call main.window(&_4) -> b2 unwind b10
+b2:
+    _5 = make(map[string]user)
+    _6 = move _5
+    end _5
+    call main.entry(&_6) -> b3 unwind b11
+b3:
+    _7 = zero user
+    _7.name = "o", first value
+    _8 = build some(move _7)
+    _9 = move _8
+    end _8, _7
+    _10 = zero square
+    _10.side = 2, first value
+    _11 = interface shape(_10)
+    _12 = move _11
+    end _11, _10
+    call main.grow(&_12) -> b4 unwind b12
+b4:
+    _13 = call main.read(lend _2, 0) -> b5 unwind b12
+b5:
+    _14 = call main.inside(&_9) -> b6 unwind b12
+b6:
+    _15 = make([]polygon, 1, 1)
+    _16 = zero polygon
+    _17 = make([]int, 2, 2)
+    _17[0] = 1, first value
+    _17[1] = 2, first value
+    _16.sides = move _17, first value
+    _15[0] = move _16, first value
+    _18 = call main.lend(lend _15) -> b7 unwind b13
+b7:
+    _19 = len(_4)
+    check index 1 < _19 -> b8 unwind b13
+b8:
+    println(_13, _14, _18, _4[1])
+    drop _15
+    end _17, _16, _15
+    drop _12
+    drop _9
+    drop _6
+    drop _4
+    drop _2
+    end _12, _9, _6, _4, _2
+    return
+b9:
+    drop _2
+    end _2
+    resume
+b10:
+    drop _4
+    drop _2
+    end _4, _2
+    resume
+b11:
+    drop _6
+    drop _4
+    drop _2
+    end _6, _4, _2
+    resume
+b12:
+    drop _12
+    drop _9
+    drop _6
+    drop _4
+    drop _2
+    end _12, _9, _6, _4, _2
+    resume
+b13:
+    drop _15
+    drop _12
+    drop _9
+    drop _6
+    drop _4
+    drop _2
+    end _17, _16, _15, _12, _9, _6, _4, _2
+    resume
+}

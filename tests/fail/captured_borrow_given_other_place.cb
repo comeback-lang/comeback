@@ -1,0 +1,13 @@
+package main
+
+type P struct{ n int }
+
+func main() {
+	a := P{n: 1}
+	b := P{n: 2}
+	u := &a
+	move := func() { u = &b }
+	move()
+	u.n = 5
+	println(a.n, b.n)
+}

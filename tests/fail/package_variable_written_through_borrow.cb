@@ -1,0 +1,9 @@
+package main
+
+var names = []string{"a", "b"}
+
+func main() {
+	first := &names[0]
+	first = "z"
+	println(names[0])
+}

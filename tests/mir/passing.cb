@@ -1,0 +1,30 @@
+package main
+
+// How a value goes to a function: copied, lent, lent for writing with `&`, or moved.
+
+type pair struct {
+	name  string
+	items []int
+}
+
+func size(s []int) int { return len(s) }
+
+func first(p pair) int { return p.items[0] }
+
+func clear0(s inout []int) { s[0] = 0 }
+
+func keep(s sink []int) int { return len(s) }
+
+func scale(n int, by int) int { return n * by }
+
+func main() {
+	p := pair{name: "a", items: []int{1, 2, 3}}
+	grid := [][]int{{4}, {5, 6}}
+	i := 1
+	println(size(p.items), first(p), scale(i, 2))
+	clear0(&p.items)
+	clear0(&grid[i])
+	println(size(grid[i]), size(grid[i][0:1]), size([]int{7}))
+	q := p
+	println(keep(q.items), keep([]int{8}))
+}

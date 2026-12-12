@@ -1,0 +1,34 @@
+package main
+
+type Stepper interface {
+	inout Step() int
+}
+
+type Counter struct{ n int }
+
+func (c inout Counter) Step() int {
+	c.n++
+	return c.n
+}
+
+type Log struct {
+	lines []string
+}
+
+func (l inout Log) Step() int {
+	l.lines = append(l.lines, "step")
+	return len(l.lines)
+}
+
+func drive(s inout Stepper) int { return s.Step() }
+
+func both(a inout Stepper, b inout Stepper) int { return a.Step() + b.Step() }
+
+func with(a inout Stepper, n int) int { return a.Step() + n }
+
+func lines(a inout Stepper, l Log) int { return a.Step() + len(l.lines) }
+
+func main() {
+	c := Counter{}
+	println(both(&c, &c))
+}

@@ -42,14 +42,28 @@ const (
 )
 
 // Local is a variable of a function. A local with Ref set does not hold a value of
-// its type: it stands for a value that lives elsewhere (the receiver of an `inout`
-// method, an entry of a map), and reading or writing it reaches that value.
+// its type: it stands for a value that lives elsewhere (an `inout` parameter, a local
+// borrow, an entry of a map), and reading or writing it reaches that value.
+//
+// A local with Dependent set does not own what it holds, and is never freed: a Ref
+// local, a window, and a parameter of a move type in the default mode, which holds the
+// bits of a value that the caller still owns. Every other local is an owner.
+//
+// ReadOnly is set on a parameter that stands for a place the function only reads: what
+// a function literal captures and does not write. It is passed with PassRef.
+//
+// Pinned is set on a dependent local that a function literal uses by its address: a
+// window or a function value that the literal captures. Its storage has an end like
+// that of an owner, so that a function value which outlives it is found.
 type Local struct {
-	Kind LocalKind
-	Name string // as the program wrote it; empty for a temporary
-	Type types.Type
-	Ref  bool
-	Span source.Span
+	Kind      LocalKind
+	Name      string // as the program wrote it; empty for a temporary
+	Type      types.Type
+	Ref       bool
+	Dependent bool
+	ReadOnly  bool
+	Pinned    bool
+	Span      source.Span
 }
 
 // Func is one function.
@@ -60,6 +74,25 @@ type Func struct {
 	Results []int32 // locals
 	Locals  []Local
 	Blocks  []Block // block 0 is the entry
+	Flags   []Flag  // the drop flags, which drop elaboration adds
+	// Captures is how many of the first parameters are what a function literal
+	// captured from the functions around it, or the receiver a method value holds:
+	// each stands for a place. A call of the literal where it is written passes them
+	// like any argument; a function value keeps them in its environment.
+	Captures int32
+	// Bound is set for the function behind a method value: its one capture is the
+	// receiver, and it calls the method with what it is given.
+	Bound bool
+}
+
+// Flag is a drop flag: a local of type `bool` that says, while the function runs,
+// whether a place holds a value. Drop elaboration makes one for a place that holds a
+// value on some of the ways to where its owner dies and none on others, sets it
+// wherever the place is given a value or loses it, and frees the place only when it is
+// set. The flag is written with constants and read by branches, and by nothing else.
+type Flag struct {
+	Local int32
+	Place Place
 }
 
 // Block is a basic block: statements that run in order, then one terminator.
@@ -77,6 +110,7 @@ const (
 	ProjIndex                    // an element of an array or slice, or a byte of a string
 	ProjPayload                  // what a value with alternatives holds when it is the alternative Field
 	ProjConcrete                 // what an interface value holds when that is a value of the type Type
+	ProjDeref                    // what a pointer owns: the value on the heap
 )
 
 // Proj is one step from a value to a part of it. The index of a ProjIndex is a local
@@ -110,12 +144,19 @@ type Place struct {
 // OperandKind says how an operand gets its value.
 type OperandKind uint8
 
-// The kinds of operand. Milestone 5 adds the move of a place.
+// The kinds of operand.
+//
+// OperandCopy reads what a place holds and leaves it there. For a value of a copy type
+// that makes a second value. A value of a move type is read that way only where nothing
+// keeps it: to look at it (its length, a comparison), to lend it to a call, or to put
+// it in a dependent local. Where a value of a move type is stored, returned or given
+// away, the operand is an OperandMove: the place holds no value afterwards.
 const (
 	OperandNone  OperandKind = iota
 	OperandConst             // a constant: Value
-	OperandCopy              // a copy of what a place holds
+	OperandCopy              // what a place holds, which stays there
 	OperandZero              // the zero value of Type
+	OperandMove              // what a place holds, taken out of it
 )
 
 // Operand is a value a statement uses.
@@ -124,6 +165,18 @@ type Operand struct {
 	Type  types.Type
 	Value constant.Value
 	Place Place
+	// Span is where the program wrote the place that is read, when lowering knows:
+	// the ownership checker points at it. Empty for an operand the compiler made.
+	Span source.Span
+}
+
+// UsesBase reports whether an assignment reads, or writes through, its place Base.
+func (s Stmt) UsesBase() bool {
+	switch s.Rv {
+	case RvWindow, RvMapEntry, RvMapEnd, RvMapNext, RvMapKey, RvMapValue, RvMapLookup, RvMapTake, RvTag, RvReplace:
+		return true
+	}
+	return false
 }
 
 // Op is an operator of a unary or binary rvalue.
@@ -174,22 +227,76 @@ const (
 	RvGrow                        // the slice A made B elements longer, with room for them
 	RvAppend                      // the slice A with the elements of B, a slice or a string, added
 	RvCopy                        // copies elements from B to the slice A; the count that was copied
-	RvMapEntry                    // the entry of the map Base under the key A, created at zero when absent; the destination is a Ref local
-	RvMapEnd                      // the position after the last entry of the map Base
-	RvMapNext                     // the first position of the map Base from A on, before B, that holds an entry; -1 when there is none
-	RvMapKey                      // the key of the map Base at position A
-	RvMapValue                    // the value of the map Base at position A
-	RvMapLookup                   // the value of the map Base under the key A, as an optional: nothing when the map has no such entry, and none is made
-	RvMapTake                     // as RvMapLookup, and the entry is removed from the map
-	RvBuild                       // a value with alternatives: the alternative Alt, holding Args
-	RvTag                         // which alternative the place Base holds, as an int
-	RvInterface                   // A, a value of a type that is no interface, stored in an interface value: the type of the destination
-	RvAs                          // the interface value A as another interface type, that of the destination, which asks for no method A's type lacks
-	RvAsMaybe                     // the interface value A as the interface type the destination, an optional, holds; nothing when what A holds lacks a method
+	// RvMapEntry is the entry of the map Base under the key A, created at zero when
+	// absent; the destination is a Ref local. With Flag the value of the entry is
+	// given up: what an entry that was there held is freed, and the statement that
+	// follows stores a value where there is none, as `m[k] = v` does.
+	RvMapEntry
+	RvMapEnd  // the position after the last entry of the map Base
+	RvMapNext // the first position of the map Base from A on, before B, that holds an entry; -1 when there is none
+	// RvMapKey is the key of the map Base at position A, and RvMapValue the value.
+	// With Flag the destination is a Ref local, which stands for the key or the
+	// value where the map holds it; nothing is copied. With Mut the value is lent to
+	// be written, also where the destination holds the bits of a slice.
+	RvMapKey
+	RvMapValue
+	RvMapLookup // the value of the map Base under the key A, as an optional: nothing when the map has no such entry, and none is made
+	RvMapTake   // as RvMapLookup, and the entry is removed from the map
+	RvBuild     // a value with alternatives: the alternative Alt, holding Args
+	RvTag       // which alternative the place Base holds, as an int
+	// RvInterface is A, a value of a type that is no interface, stored in an interface
+	// value: the type of the destination. With Flag the value is only lent: it stays
+	// where it is, and the destination is a dependent local. With Flag and Mut it is
+	// lent to be written: the interface value holds the address of the place A, and a
+	// method that changes its receiver changes the place.
+	RvInterface
+	// RvAs is the interface value A as another interface type, that of the
+	// destination. The new type asks for no method the type of A lacks; or, with Flag,
+	// the statement stands behind the edge of a TermIs that found what A holds to have
+	// every method of the new type. With Mut the destination, a dependent local, holds
+	// the address of what A holds, to be written where A holds it.
+	RvAs
 	// RvDecode reads the character of the string A that starts at byte B. The result
 	// is an int: the character in its low 32 bits and, above them, the number of bytes
 	// it takes.
 	RvDecode
+	// RvNew moves A to the heap: the destination, a pointer, is the one owner of it.
+	RvNew
+	// RvReplace stores A in the place Base and yields what the place held. The place
+	// holds a value before and after: nothing is ever missing from it, which is what
+	// lets a value be taken out of an element or from behind a borrow.
+	RvReplace
+	// RvClone is a copy of A that owns everything it holds: what A owns is copied
+	// with it, all the way down. A is only read.
+	RvClone
+	// RvClosure is a function value: the function Func, with Args for its first
+	// parameters, the ones that Func.Captures counts. Passes says how each is passed.
+	//
+	// With Flag the value owns what it captured: each capture is copied or moved
+	// (PassCopy, PassMove) into an environment that the value owns and frees. The
+	// destination is an owner. A function that captures nothing has no environment.
+	//
+	// Without Flag the value borrows: each capture is a place that is lent, to be
+	// read (PassRef) or written (PassInout), the environment lives in the frame and
+	// holds the addresses, and the destination is a dependent local.
+	RvClosure
+	// RvDefer puts off a call of the function Func until the function around it
+	// returns: Args are its arguments, computed here and passed then, each the way
+	// Passes says, which is the way the function declares. A value that is copied or
+	// moved is kept by the deferred call; a place that is lent is lent from here to
+	// every way out of the function.
+	//
+	// The destination is a dependent local of type `int` that stands for the deferred
+	// calls of this statement: it holds nothing a program can see, and the loans of
+	// the places that are lent go to it. With Flag the statement may run more than
+	// once, in a loop: each time puts off another call, and the loans add up.
+	RvDefer
+	// RvRunDefers runs the calls that were put off, the last first. Lowering writes it
+	// on every way out of a function that has a `defer`, before the storage of its
+	// parameters and results ends. Args read the locals of its RvDefer statements:
+	// this is where what they were lent is used. The destination is a temporary of
+	// type `int` that nothing reads.
+	RvRunDefers
 )
 
 // StmtKind says what a statement does.
@@ -201,21 +308,102 @@ const (
 	StmtPrint                  // writes Args to standard output; Flag: separated by spaces and followed by a new line
 	StmtDelete                 // removes the key A from the map Base
 	StmtClear                  // empties the map Base, or sets every element of the slice Base to zero
+	// StmtBorrow makes Dest, a whole dependent local, borrow the place Base; with Mut
+	// the place may be written through it. A Ref local then stands for the place, and
+	// any other dependent local holds its bits: a window of a whole slice.
+	//
+	// With Flag the borrow is the hold of a range loop that copies its elements: the
+	// place itself stays as it is while the loop runs, so a slice keeps its length
+	// and its storage, and what it holds may still be written. The same Flag on an
+	// RvUse that gives a dependent local the bits of another says the same.
+	StmtBorrow
+	// StmtEnd ends the storage of the locals in Locals: control leaves the scope that
+	// declared them. Lowering writes it on every way out of a scope, in the reverse
+	// order of declaration. An owner among them that still holds a value is freed
+	// there, which drop elaboration spells out.
+	StmtEnd
+	// StmtDrop frees what the place Base owns: the place holds no value afterwards.
+	// With Flag it frees only what the value itself is kept in, the allocation of a
+	// pointer or the box of an interface value, and not what was kept there: that has
+	// left the place already, moved out or freed part by part. Only drop elaboration
+	// writes a StmtDrop.
+	StmtDrop
+	// StmtSwap exchanges what the places Dest and Base hold. Both hold a value before
+	// and after.
+	StmtSwap
 )
 
 // Stmt is one statement.
 type Stmt struct {
-	Kind StmtKind
-	Span source.Span
-	Dest Place
-	Rv   RvalueKind
-	Op   Op
-	A    Operand
-	B    Operand
-	Base Place
-	Args []Operand
-	Flag bool
-	Alt  int32
+	Kind   StmtKind
+	Span   source.Span
+	Dest   Place
+	Rv     RvalueKind
+	Op     Op
+	A      Operand
+	B      Operand
+	Base   Place
+	Args   []Operand
+	Flag   bool
+	Alt    int32
+	Mut    bool    // StmtBorrow, an RvWindow that elements are written through, and an RvInterface or RvAs that lends for writing
+	Locals []int32 // StmtEnd
+	// Func and Passes are set for an RvClosure and an RvDefer: the function, and how
+	// each of Args is passed to it.
+	Func   int32
+	Passes []PassKind
+	// Drops is set on an assignment whose destination holds a value: the new value is
+	// computed, what the destination held is freed, and the new value is stored. Drop
+	// elaboration sets it; an assignment without it stores into a place that holds
+	// nothing.
+	Drops bool
+	// Fresh is set by lowering on an assignment that stores the first value of a
+	// place: a field or an element of a value that is being built, a new element at
+	// the end of a slice, the value of an entry whose old value was given up, a
+	// package variable where it is initialized. The zero bytes that are there are no
+	// value of the program, and nothing is freed: a cleanup method is never called
+	// for them. A wrong Fresh leaks what the place held, and does nothing worse.
+	Fresh bool
+}
+
+// Binds reports whether an assignment makes its destination, a local that stands for a
+// place, stand for one, and stores nothing: an entry of a map, or the key or the value
+// at a position of it.
+func (s Stmt) Binds() bool {
+	return s.Kind == StmtAssign && (s.Rv == RvMapEntry || (s.Flag && (s.Rv == RvMapKey || s.Rv == RvMapValue)))
+}
+
+// Captured reports whether a local is one of the parameters that stand for what a
+// function literal captured.
+func (f Func) Captured(local int32) bool {
+	for i := 0; i < int(f.Captures) && i < len(f.Params); i++ {
+		if f.Params[i] == local {
+			return true
+		}
+	}
+	return false
+}
+
+// Passed returns the operands of an RvClosure or an RvDefer as arguments, each with
+// the way it is passed.
+func (s Stmt) Passed() []Arg {
+	out := []Arg{}
+	for i, arg := range s.Args {
+		pass := PassCopy
+		if i < len(s.Passes) {
+			pass = s.Passes[i]
+		}
+		out = append(out, Arg{Value: arg, Pass: pass})
+	}
+	return out
+}
+
+// InPlace reports whether an assignment changes the value its destination holds, and
+// does not put another in its place: a slice that grows, and one that is cut short.
+// What is changed is the destination itself: the operand A reads it, or, for a slice
+// that is cut short, the place Base is it.
+func (s Stmt) InPlace() bool {
+	return s.Kind == StmtAssign && (s.Rv == RvGrow || s.Rv == RvAppend || s.Rv == RvWindow && s.Flag)
 }
 
 // PanicKind says which check of a TermAssert failed, and so what the panic says.
@@ -256,41 +444,74 @@ const (
 	// other arguments, the results and the block to continue at are those of a TermCall.
 	TermCallMethod
 	// TermIs continues at Then when A, a whole local of an interface type, holds a
-	// value of the type Type, and at Else otherwise.
+	// value of the type Type, and at Else otherwise. When Type is an interface type
+	// itself, the question is whether what A holds has every method of it.
 	TermIs
 	// TermCompare puts X Op Y, where Op is == or !=, in Dests[0] and continues at Then.
 	// X and Y hold interface values, so the comparison panics when it meets two values
 	// of one type that cannot be compared. It is a terminator for the reason a call is.
 	TermCompare
+	// TermFind looks for the entry of a map under the key X, where A reads the map. It
+	// continues at Then with Dests[0], a local that stands for a place, standing for
+	// what the entry holds, and at Else when the map has no such entry. No entry is
+	// made.
+	TermFind
+	// TermResume ends a block that a panic came through: unwinding goes on in the
+	// caller.
+	TermResume
+	// TermCallValue calls through a function value: A reads the place that holds it,
+	// which the call needs to itself, since the type of a function does not say
+	// whether calling it changes what it captured. The arguments, the results and the
+	// block to continue at are those of a TermCall; how each argument is passed
+	// follows from the type of the function.
+	TermCallValue
 )
 
-// Arg is one argument of a call. With Ref set the callee gets the place of the value
-// itself, not a copy: the receiver of an `inout` method.
+// PassKind says how an argument reaches the function that is called.
+type PassKind uint8
+
+// The ways to pass an argument. The parameter decides: a parameter of a copy type gets
+// a copy, in every mode but `inout`; a parameter of a move type is lent the value in
+// the default mode and takes it over in the mode `sink`.
+const (
+	PassCopy  PassKind = iota // the callee gets a copy of its own, which it frees
+	PassMove                  // the callee takes the value over, and frees it
+	PassLend                  // the callee reads the value of the caller, and never frees it
+	PassInout                 // the callee gets the place of the value itself, and may write it
+	PassRef                   // the callee gets the place of the value itself, and only reads it: a capture
+)
+
+// Arg is one argument of a call, and how it is passed.
 type Arg struct {
 	Value Operand
-	Ref   bool
+	Pass  PassKind
 }
 
 // Term is the terminator of a block. A call is a terminator so that, from milestone 7,
 // the block to continue at when the callee panics has a place to go.
 type Term struct {
-	Kind  TermKind
-	Span  source.Span
-	A     Operand
-	Then  int32
-	Else  int32
-	Func  int32
-	Args  []Arg
-	Dests []Place
-	Panic PanicKind
-	X     Operand
-	Y     Operand
+	Kind TermKind
+	Span source.Span
+	A    Operand
+	Then int32
+	Else int32
+	// Unwind is the block to continue at when the terminator panics: a call, a check,
+	// a panic itself. 0 when there is none, which the entry block can never be: the
+	// panic then leaves the function with nothing to do on the way.
+	Unwind int32
+	Func   int32
+	Args   []Arg
+	Dests  []Place
+	Panic  PanicKind
+	X      Operand
+	Y      Operand
 	// Targets has one block for each alternative of the type of A, in the order of
 	// their tags.
 	Targets []int32
 	Op      Op         // TermCompare
 	Slot    int32      // TermCallMethod
 	Type    types.Type // TermIs
+	Mut     bool       // TermFind: the entry is found to be written
 }
 
 // LocalPlace returns the place of a whole local.
@@ -327,6 +548,14 @@ func IndexConst(p Place, index int64) Place {
 	return Place{Global: p.Global, Root: p.Root, Proj: proj}
 }
 
+// Deref returns the place of what the pointer in a place owns.
+func Deref(p Place) Place {
+	proj := []Proj{}
+	proj = append(proj, p.Proj...)
+	proj = append(proj, Proj{Kind: ProjDeref})
+	return Place{Global: p.Global, Root: p.Root, Proj: proj}
+}
+
 // Payload returns the place of what a local holds when it is one alternative.
 func Payload(local int32, alt int) Place {
 	return Place{Root: local, Proj: []Proj{{Kind: ProjPayload, Field: int32(alt)}}}
@@ -338,9 +567,19 @@ func Concrete(local int32, t types.Type) Place {
 	return Place{Root: local, Proj: []Proj{{Kind: ProjConcrete, Type: t}}}
 }
 
-// Copy returns the operand that copies what a place holds.
+// Copy returns the operand that reads what a place holds, and leaves it there.
 func Copy(p Place, t types.Type) Operand {
 	return Operand{Kind: OperandCopy, Type: t, Place: p}
+}
+
+// Move returns the operand that takes what a place holds out of it.
+func Move(p Place, t types.Type) Operand {
+	return Operand{Kind: OperandMove, Type: t, Place: p}
+}
+
+// Reads reports whether an operand reads a place, to copy or to move.
+func (o Operand) Reads() bool {
+	return o.Kind == OperandCopy || o.Kind == OperandMove
 }
 
 // Const returns a constant operand.
@@ -404,6 +643,10 @@ func Step(table types.Table, t types.Type, step Proj) types.Type {
 			return table.Elem(u)
 		case types.KindString:
 			return types.Uint8
+		}
+	case ProjDeref:
+		if table.Kind(u) == types.KindPointer {
+			return table.Elem(u)
 		}
 	}
 	return types.Invalid

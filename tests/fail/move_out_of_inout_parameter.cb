@@ -1,0 +1,12 @@
+package main
+
+type Queue struct{ items []int }
+
+func drain(q inout Queue) []int {
+	return q.items
+}
+
+func main() {
+	q := Queue{items: []int{1, 2}}
+	println(len(drain(&q)))
+}

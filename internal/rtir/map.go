@@ -1,5 +1,7 @@
 package rtir
 
+import "strings"
+
 const (
 	declMemset     = "void @llvm.memset.p0.i64(ptr, i8, i64, i1)"
 	declGetentropy = "i32 @getentropy(ptr, i64)"
@@ -134,7 +136,7 @@ number:
 // entry has its top bit set, and the hash of a position whose entry was deleted is
 // zero. A position is never given out twice, so a loop over the map can hold one
 // while the body of the loop inserts and deletes: entries are not moved together in
-// this version, and nothing is freed.
+// this version.
 //
 // The index has two slots for each position of entries, so at most half of it is in
 // use and a search always ends. A slot holds the position of a live entry plus one,
@@ -149,13 +151,26 @@ number:
 //	2  the size of a key
 //	3  the function that hashes a key: i64 (ptr key, i64 seed)
 //	4  the function that compares two keys: i1 (ptr, ptr)
+//	5  the function that frees what a key owns: void (ptr), or null when keys own nothing
+//	6  the same for a value
+//	7  where the value starts in an entry
+//
+// An entry that is removed has its key and its value freed. A map that dies frees its
+// entries, and what the map itself is kept in.
 func mapGroup() Group {
 	return Group{
 		Name:     "map",
-		Routines: []string{"cb.map.make", "cb.map.own", "cb.map.view", "cb.map.entry", "cb.map.lookup", "cb.map.delete", "cb.map.clear", "cb.map.next"},
+		Routines: []string{"cb.map.make", "cb.map.own", "cb.map.view", "cb.map.entry", "cb.map.lookup", "cb.map.delete", "cb.map.clear", "cb.map.next", "cb.map.free"},
 		Needs:    []string{"alloc", "panic", "hash"},
-		Declares: []string{declMemcpy, declMemset, declUmax, declUmin, declUmul},
-		Text: `; What a map that never held an entry is read as. Nothing writes to it.
+		Declares: []string{declMemcpy, declMemset, declUmax, declUmin, declUmul, declFree},
+		Text:     strings.ReplaceAll(mapText, "MAPDESC", MapDescriptorType),
+	}
+}
+
+// MapDescriptorType is the LLVM type of the descriptor of a map type.
+const MapDescriptorType = "{ i64, i64, i64, ptr, ptr, ptr, ptr, i64 }"
+
+const mapText = `; What a map that never held an entry is read as. Nothing writes to it.
 @cb.map.none = internal constant { ptr, ptr, i64, i64, i64, i64 } zeroinitializer
 
 ; A new, empty map.
@@ -191,7 +206,7 @@ entry:
 ; The stored form of the hash of a key: never zero.
 define internal i64 @cb.map.hash(ptr %desc, ptr %key) {
 entry:
-  %hashp = getelementptr inbounds { i64, i64, i64, ptr, ptr }, ptr %desc, i32 0, i32 3
+  %hashp = getelementptr inbounds MAPDESC, ptr %desc, i32 0, i32 3
   %hash = load ptr, ptr %hashp
   %seed = call i64 @cb.hash.seed()
   %h = call i64 %hash(ptr %key, i64 %seed)
@@ -214,9 +229,9 @@ start:
   %slots = shl i64 %cap, 1
   %mask = sub i64 %slots, 1
   %stride = load i64, ptr %desc
-  %keyoffp = getelementptr inbounds { i64, i64, i64, ptr, ptr }, ptr %desc, i32 0, i32 1
+  %keyoffp = getelementptr inbounds MAPDESC, ptr %desc, i32 0, i32 1
   %keyoff = load i64, ptr %keyoffp
-  %eqp = getelementptr inbounds { i64, i64, i64, ptr, ptr }, ptr %desc, i32 0, i32 4
+  %eqp = getelementptr inbounds MAPDESC, ptr %desc, i32 0, i32 4
   %eq = load ptr, ptr %eqp
   %home = and i64 %stored, %mask
   br label %probe
@@ -289,6 +304,7 @@ define internal void @cb.map.grow(ptr %m, i64 %stride) {
 entry:
   %entries = load ptr, ptr %m
   %indexp = getelementptr inbounds { ptr, ptr, i64, i64, i64, i64 }, ptr %m, i32 0, i32 1
+  %oldindex = load ptr, ptr %indexp
   %usedp = getelementptr inbounds { ptr, ptr, i64, i64, i64, i64 }, ptr %m, i32 0, i32 2
   %used = load i64, ptr %usedp
   %capp = getelementptr inbounds { ptr, ptr, i64, i64, i64, i64 }, ptr %m, i32 0, i32 4
@@ -335,12 +351,101 @@ cont:
   %pnext = add i64 %p, 1
   br label %loop
 done:
+  call void @free(ptr %entries)
+  call void @free(ptr %oldindex)
   ret void
 }
 
-; The entry under a key. When the map has none it gets one, with the key and a
-; value of zero, at the next position.
-define internal ptr @cb.map.entry(ptr %m, ptr %desc, ptr %key) {
+; Frees what the key and the value of an entry own.
+define internal void @cb.map.gone(ptr %desc, ptr %e) {
+entry:
+  %kdp = getelementptr inbounds MAPDESC, ptr %desc, i32 0, i32 5
+  %kd = load ptr, ptr %kdp
+  %nok = icmp eq ptr %kd, null
+  br i1 %nok, label %value, label %key
+key:
+  %keyoffp = getelementptr inbounds MAPDESC, ptr %desc, i32 0, i32 1
+  %keyoff = load i64, ptr %keyoffp
+  %k = getelementptr inbounds i8, ptr %e, i64 %keyoff
+  call void %kd(ptr %k)
+  br label %value
+value:
+  %vdp = getelementptr inbounds MAPDESC, ptr %desc, i32 0, i32 6
+  %vd = load ptr, ptr %vdp
+  %nov = icmp eq ptr %vd, null
+  br i1 %nov, label %done, label %drop
+drop:
+  %valoffp = getelementptr inbounds MAPDESC, ptr %desc, i32 0, i32 7
+  %valoff = load i64, ptr %valoffp
+  %v = getelementptr inbounds i8, ptr %e, i64 %valoff
+  call void %vd(ptr %v)
+  br label %done
+done:
+  ret void
+}
+
+; Frees what the keys and the values of every entry own. The entries stay as they are.
+define internal void @cb.map.wipe(ptr %m, ptr %desc) {
+entry:
+  %kdp = getelementptr inbounds MAPDESC, ptr %desc, i32 0, i32 5
+  %kd = load ptr, ptr %kdp
+  %vdp = getelementptr inbounds MAPDESC, ptr %desc, i32 0, i32 6
+  %vd = load ptr, ptr %vdp
+  %nok = icmp eq ptr %kd, null
+  %nov = icmp eq ptr %vd, null
+  %plain = and i1 %nok, %nov
+  br i1 %plain, label %done, label %start
+start:
+  %entries = load ptr, ptr %m
+  %usedp = getelementptr inbounds { ptr, ptr, i64, i64, i64, i64 }, ptr %m, i32 0, i32 2
+  %used = load i64, ptr %usedp
+  %firstp = getelementptr inbounds { ptr, ptr, i64, i64, i64, i64 }, ptr %m, i32 0, i32 5
+  %first = load i64, ptr %firstp
+  %stride = load i64, ptr %desc
+  br label %loop
+loop:
+  %p = phi i64 [ %first, %start ], [ %pnext, %cont ]
+  %more = icmp ult i64 %p, %used
+  br i1 %more, label %one, label %done
+one:
+  %offset = mul i64 %p, %stride
+  %e = getelementptr inbounds i8, ptr %entries, i64 %offset
+  %h = load i64, ptr %e
+  %lives = icmp ne i64 %h, 0
+  br i1 %lives, label %drop, label %cont
+drop:
+  call void @cb.map.gone(ptr %desc, ptr %e)
+  br label %cont
+cont:
+  %pnext = add i64 %p, 1
+  br label %loop
+done:
+  ret void
+}
+
+; Frees a map: what its entries own, and what the map is kept in. A map that never
+; held an entry has nothing.
+define internal void @cb.map.free(ptr %held, ptr %desc) {
+entry:
+  %none = icmp eq ptr %held, null
+  br i1 %none, label %done, label %some
+some:
+  call void @cb.map.wipe(ptr %held, ptr %desc)
+  %entries = load ptr, ptr %held
+  call void @free(ptr %entries)
+  %indexp = getelementptr inbounds { ptr, ptr, i64, i64, i64, i64 }, ptr %held, i32 0, i32 1
+  %index = load ptr, ptr %indexp
+  call void @free(ptr %index)
+  call void @free(ptr %held)
+  br label %done
+done:
+  ret void
+}
+
+; The entry under a key. When the map has none it gets one, with the bytes of the key
+; and a value of zero, at the next position. The byte at made says which: 1 for a new
+; entry, whose key the map now holds, and 0 for one that was there.
+define internal ptr @cb.map.entry(ptr %m, ptr %desc, ptr %key, ptr %made) {
 entry:
   %stored = call i64 @cb.map.hash(ptr %desc, ptr %key)
   %slot = call i64 @cb.map.find(ptr %m, ptr %desc, ptr %key, i64 %stored)
@@ -348,9 +453,11 @@ entry:
   %have = icmp ne i64 %slot, -1
   br i1 %have, label %old, label %new
 old:
+  store i8 0, ptr %made
   %found = call ptr @cb.map.at(ptr %m, i64 %stride, i64 %slot)
   ret ptr %found
 new:
+  store i8 1, ptr %made
   %usedp = getelementptr inbounds { ptr, ptr, i64, i64, i64, i64 }, ptr %m, i32 0, i32 2
   %used = load i64, ptr %usedp
   %capp = getelementptr inbounds { ptr, ptr, i64, i64, i64, i64 }, ptr %m, i32 0, i32 4
@@ -370,9 +477,9 @@ add:
   %offset = mul i64 %used, %stride
   %e = getelementptr inbounds i8, ptr %entries, i64 %offset
   store i64 %stored, ptr %e
-  %keyoffp = getelementptr inbounds { i64, i64, i64, ptr, ptr }, ptr %desc, i32 0, i32 1
+  %keyoffp = getelementptr inbounds MAPDESC, ptr %desc, i32 0, i32 1
   %keyoff = load i64, ptr %keyoffp
-  %keysizep = getelementptr inbounds { i64, i64, i64, ptr, ptr }, ptr %desc, i32 0, i32 2
+  %keysizep = getelementptr inbounds MAPDESC, ptr %desc, i32 0, i32 2
   %keysize = load i64, ptr %keysizep
   %k = getelementptr inbounds i8, ptr %e, i64 %keyoff
   call void @llvm.memcpy.p0.p0.i64(ptr %k, ptr %key, i64 %keysize, i1 false)
@@ -401,8 +508,8 @@ absent:
   ret ptr null
 }
 
-; Removes the entry under a key, if the map has one. Its position stays behind,
-; empty. Its slot of the index is freed, and each slot after it, up to the next free
+; Removes the entry under a key, if the map has one, and frees what its key and its
+; value own. Its position stays behind, empty. Its slot of the index is freed, and each slot after it, up to the next free
 ; one, moves back into the gap unless that would put it before the slot its hash
 ; names: a search for it starts there and would no longer reach it.
 define internal void @cb.map.delete(ptr %m, ptr %desc, ptr %key) {
@@ -414,6 +521,7 @@ entry:
 remove:
   %stride = load i64, ptr %desc
   %found = call ptr @cb.map.at(ptr %m, i64 %stride, i64 %slot)
+  call void @cb.map.gone(ptr %desc, ptr %found)
   call void @llvm.memset.p0.i64(ptr %found, i8 0, i64 %stride, i1 false)
   %livep = getelementptr inbounds { ptr, ptr, i64, i64, i64, i64 }, ptr %m, i32 0, i32 3
   %live = load i64, ptr %livep
@@ -484,15 +592,18 @@ done:
   ret void
 }
 
-; Removes every entry. The positions given out so far stay behind, empty. A map that
-; never gave one out is left alone: it may be the empty one, which is not written to.
-define internal void @cb.map.clear(ptr %m, i64 %stride) {
+; Removes every entry, and frees what they own. The positions given out so far stay
+; behind, empty. A map that never gave one out is left alone: it may be the empty one,
+; which is not written to.
+define internal void @cb.map.clear(ptr %m, ptr %desc) {
 entry:
   %usedp = getelementptr inbounds { ptr, ptr, i64, i64, i64, i64 }, ptr %m, i32 0, i32 2
   %used = load i64, ptr %usedp
   %untouched = icmp eq i64 %used, 0
   br i1 %untouched, label %done, label %wipe
 wipe:
+  call void @cb.map.wipe(ptr %m, ptr %desc)
+  %stride = load i64, ptr %desc
   %entries = load ptr, ptr %m
   %indexp = getelementptr inbounds { ptr, ptr, i64, i64, i64, i64 }, ptr %m, i32 0, i32 1
   %index = load ptr, ptr %indexp
@@ -542,6 +653,4 @@ found:
 none:
   ret i64 -1
 }
-`,
-	}
-}
+`

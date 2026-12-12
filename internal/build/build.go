@@ -9,10 +9,12 @@ import (
 
 	"github.com/comeback-lang/comeback/internal/check"
 	"github.com/comeback-lang/comeback/internal/diag"
+	"github.com/comeback-lang/comeback/internal/drop"
 	"github.com/comeback-lang/comeback/internal/emit"
 	"github.com/comeback-lang/comeback/internal/host"
 	"github.com/comeback-lang/comeback/internal/lower"
 	"github.com/comeback-lang/comeback/internal/mir"
+	"github.com/comeback-lang/comeback/internal/own"
 	"github.com/comeback-lang/comeback/internal/source"
 	"github.com/comeback-lang/comeback/internal/syntax"
 	"github.com/comeback-lang/comeback/internal/toolchain"
@@ -51,26 +53,49 @@ func Middle(file source.File) (mir.Program, []diag.Diagnostic) {
 	}
 	program := lower.Lower(tree, info)
 	if problems := mir.Verify(program); len(problems) > 0 {
-		// The program passed every check, and cb itself then produced something
-		// wrong. Saying so beats handing clang code that may do anything.
-		d := diag.Diagnostic{
-			Code:      diag.InternalError,
-			Message:   "cb made a mistake while compiling this program",
-			Unlocated: true,
-			Notes:     []string{"the program is correct as far as cb can tell; the fault is in cb's own middle representation of it"},
-			Help:      []string{"please report this as a defect in cb, with the program"},
-		}
-		const most = 5
-		for i, problem := range problems {
-			if i == most {
-				d.Notes = append(d.Notes, strconv.Itoa(len(problems)-most)+" more findings are left out here")
-				break
-			}
-			d.Notes = append(d.Notes, "the verifier found: "+problem)
-		}
-		return mir.Program{}, []diag.Diagnostic{d}
+		return mir.Program{}, mistake(problems)
+	}
+	// The ownership checker follows every way through every function: what it finds
+	// is wrong with the program, and is said in the program's own names.
+	if found := own.Check(program); len(found) > 0 {
+		return mir.Program{}, found
+	}
+	// The frees are written into the program by what the checker found, and what was
+	// written is checked again: a free that is missing, or one too many, is a mistake
+	// of cb that must not reach a running program.
+	program = drop.Elaborate(program)
+	if problems := mir.Verify(program); len(problems) > 0 {
+		return mir.Program{}, mistake(problems)
+	}
+	if problems := mir.VerifyFrees(program); len(problems) > 0 {
+		return mir.Program{}, mistake(problems)
+	}
+	if problems := mir.VerifyBorrows(program); len(problems) > 0 {
+		return mir.Program{}, mistake(problems)
 	}
 	return program, diags
+}
+
+// mistake returns the diagnostic for what the verifier found in a program that passed
+// every check: cb itself then produced something wrong. Saying so beats handing clang
+// code that may do anything.
+func mistake(problems []string) []diag.Diagnostic {
+	d := diag.Diagnostic{
+		Code:      diag.InternalError,
+		Message:   "cb made a mistake while compiling this program",
+		Unlocated: true,
+		Notes:     []string{"the program is correct as far as cb can tell; the fault is in cb's own middle representation of it"},
+		Help:      []string{"please report this as a defect in cb, with the program"},
+	}
+	const most = 5
+	for i, problem := range problems {
+		if i == most {
+			d.Notes = append(d.Notes, strconv.Itoa(len(problems)-most)+" more findings are left out here")
+			break
+		}
+		d.Notes = append(d.Notes, "the verifier found: "+problem)
+	}
+	return []diag.Diagnostic{d}
 }
 
 // Front runs the whole front end on one file and returns its LLVM IR.

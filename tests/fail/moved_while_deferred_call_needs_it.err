@@ -1,0 +1,15 @@
+error[E0811]: `xs` is moved while a deferred call still needs it
+  at fail/moved_while_deferred_call_needs_it.cb:10:7
+   |
+ 9 |     defer func() { println(len(xs)) }()
+   |                                ~~ a deferred call uses `xs` here, and it runs when the function returns
+10 |     keep(xs)
+   |          ^^ `xs` is moved here
+11 | }
+   | ~ the deferred call runs here
+   |
+note: a deferred call runs when the function returns, and what it uses has to be there until then; a value that is moved is no longer there
+help: give the deferred call a value of its own: a copy or a `clone`
+help: or give the value to the deferred call itself, through a parameter that is declared `sink`
+
+cb: found 1 error; run `cb explain E0811` to read more about it

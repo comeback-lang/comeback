@@ -7,7 +7,6 @@ start main.$init, main.init.0
 func main.double(_0 n int) (_1 int) {
     _2 int
 b0:
-    _1 = zero int
     _2 = _0 * 2
     _1 = _2
     return
@@ -20,7 +19,7 @@ func main.init.0() {
 b0:
     _0 = len(@2)
     @2 = grow(@2, 1)
-    @2[_0] = "c"
+    @2[_0] = "c", first value
     return
 }
 
@@ -39,12 +38,13 @@ func main.$init() {
 b0:
     _0 = call main.double(2) -> b1
 b1:
-    @1 = _0
+    @1 = _0, first value
     _1 = @1 + 1
-    @0 = _1
+    @0 = _1, first value
     _2 = make([]string, 2, 2)
-    _2[0] = "a"
-    _2[1] = "b"
-    @2 = _2
+    _2[0] = "a", first value
+    _2[1] = "b", first value
+    @2 = move _2, first value
+    end _2
     return
 }

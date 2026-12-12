@@ -1,0 +1,12 @@
+error[E0205]: this function literal is written but not called
+  at fail/function_literal_not_called.cb:4:2
+  |
+4 |     func() { println("x") }
+  |     ^^^^ a function by itself does nothing
+  |
+help: to call it, add parentheses after it
+  |
+4 |     func() { println("x") }()
+  |                            ++
+
+cb: found 1 error; run `cb explain E0205` to read more about it

@@ -1,0 +1,14 @@
+error[E0504]: the error of the deferred call `conn.Close()` is ignored
+  at fail/defer_ignores_error_of_sink_method.cb:11:8
+   |
+ 5 | func (c sink Conn) Close() ! error {
+   |                              ~~~~~ `Close` is declared with this error type
+  ...
+11 |     defer conn.Close()
+   |     ~~~~~ the call runs when the function returns, where no statement can handle its error
+   |           ^^^^^^^^^^^^ this call can fail with an `error`, and nothing looks at it
+   |
+note: an error is handled, passed on to the caller, or discarded in writing; it is never dropped without a trace, and a deferred call is no exception
+help: `Close` takes its receiver over, so it is called where the value is last used, not deferred: write `conn.Close() or { ... }` there
+
+cb: found 1 error; run `cb explain E0504` to read more about it

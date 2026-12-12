@@ -279,6 +279,17 @@ func (p *parser) fail(d diag.Diagnostic) {
 	p.diags = append(p.diags, d)
 }
 
+// failParsed reports a mistake in something that is parsed already, so the message is
+// added whatever the token at hand is.
+func (p *parser) failParsed(d diag.Diagnostic) {
+	p.tree.Broken = true
+	if p.quiet {
+		return
+	}
+	p.quiet = true
+	p.diags = append(p.diags, d)
+}
+
 // describe names a token the way a message should: by its text where that helps.
 func (p *parser) describe(tok Token) string {
 	switch {

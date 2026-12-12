@@ -1,0 +1,13 @@
+error[E0701]: `q.items` cannot be returned: that would move it out of the parameter `q`, which the caller lent for writing
+  at fail/move_out_of_inout_parameter.cb:6:9
+  |
+5 | func drain(q inout Queue) []int {
+  |            ~ `q` is declared in the mode `inout`, which borrows it from the caller
+6 |     return q.items
+  |            ^^^^^^^ a `[]int` is moved, not copied
+  |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(q.items)`
+help: to take the value and leave another in its place, write `replace(&q.items, ...)`
+
+cb: found 1 error; run `cb explain E0701` to read more about it

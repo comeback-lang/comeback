@@ -1,0 +1,77 @@
+package main
+
+// Borrows as places: a local borrow that is read, one that is written through and
+// given another place, a window, and the forms that unwrap where the value is.
+
+type user struct {
+	name string
+	tags []string
+}
+
+type shape interface {
+	Area() int
+}
+
+type square struct{ side int }
+
+func (s square) Area() int { return s.side * s.side }
+
+func read(users []user, i int) int {
+	u := &users[i]
+	return len(u.tags)
+}
+
+func write(users inout []user, i int) {
+	u := &users[i]
+	u.name = "a"
+	u = &users[0]
+	u = user{name: "b"}
+}
+
+func window(nums inout []int) {
+	w := &nums[1:3]
+	w[0] = 7
+}
+
+func entry(m inout map[string]user) {
+	if v := &m["a"] {
+		v.name = "b"
+	}
+}
+
+func inside(u inout user?) int {
+	v := &u or { return 0 }
+	v.name = "c"
+	return len(v.tags)
+}
+
+func grow(s inout shape) {
+	switch v := &s.(type) {
+	case square:
+		v.side = v.side + 1
+	}
+}
+
+type polygon struct{ sides []int }
+
+func (p polygon) Area() int { return len(p.sides) }
+
+func area(s shape) int { return s.Area() }
+
+// A place of a move type that a call sees as an interface value stays where it is.
+func lend(all []polygon) int {
+	return area(all[0])
+}
+
+func main() {
+	users := []user{{name: "x"}}
+	write(&users, 0)
+	nums := []int{1, 2, 3}
+	window(&nums)
+	m := map[string]user{}
+	entry(&m)
+	var o user? = user{name: "o"}
+	var s shape = square{side: 2}
+	grow(&s)
+	println(read(users, 0), inside(&o), lend([]polygon{{sides: []int{1, 2}}}), nums[1])
+}

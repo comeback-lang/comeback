@@ -1,0 +1,13 @@
+package main
+
+type Reply struct{ lines []string ! error }
+
+func first(r Reply) string ! error {
+	lines := &r.lines or return
+	return lines[0]
+}
+
+func main() {
+	s := first(Reply{lines: []string{"a"}}) or { "?" }
+	println(s)
+}

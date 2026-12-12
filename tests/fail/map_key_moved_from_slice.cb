@@ -1,0 +1,16 @@
+package main
+
+type Shape interface {
+	Name() string
+}
+
+type Dot struct{}
+
+func (d Dot) Name() string { return "dot" }
+
+func main() {
+	shapes := []Shape{Dot{}}
+	seen := map[Shape]int{}
+	seen[shapes[0]]++
+	println(len(seen))
+}

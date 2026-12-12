@@ -1,0 +1,33 @@
+package main
+
+type Item struct {
+	tag  string
+	nums []int
+}
+
+type Pair struct {
+	left  Item
+	right Item
+}
+
+func item(tag string) Item {
+	return Item{tag: tag, nums: []int{1}}
+}
+
+func keep(it sink Item) int {
+	return len(it.nums)
+}
+
+func look(it Item) int {
+	return len(it.nums)
+}
+
+func show(nums []int?) {
+	println(nums != none)
+}
+
+func main() {
+	nums := []int{1, 2}
+	show(nums)
+	println(len(nums))
+}

@@ -1,0 +1,16 @@
+package main
+
+type Box struct{ items []int }
+
+func longest(lists ...[]int) int {
+	best := 0
+	for i := 0; i < len(lists); i++ {
+		best = max(best, len(lists[i]))
+	}
+	return best
+}
+
+func main() {
+	boxes := []Box{{items: []int{1, 2}}}
+	println(longest(boxes[0].items, []int{1}))
+}

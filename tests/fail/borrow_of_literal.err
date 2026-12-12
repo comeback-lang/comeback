@@ -1,0 +1,14 @@
+error[E0803]: `&Point{x: 1, y: 2}` refers to a value that is gone when the statement ends
+  at fail/borrow_of_literal.cb:6:7
+  |
+6 |     p := &Point{x: 1, y: 2}
+  |          ^^^^^^^^^^^^^^^^^^ no variable holds what this borrows
+  |
+note: a value that no variable holds lives until the end of its statement: a borrow of it can be passed to a call of that statement, and cannot be kept in a variable
+help: for a value that lives on the heap, write `new(Point{x: 1, y: 2})`, which has the type `*Point`
+help: remove the `&`, and `p` holds the value itself
+  |
+6 |     p := &Point{x: 1, y: 2}
+  |          -
+
+cb: found 1 error; run `cb explain E0803` to read more about it

@@ -1,0 +1,27 @@
+File package=main
+  TypeDecl
+    TypeSpec
+      name: Ident Visit
+      type: FuncType
+        signature: Signature
+          parameters:
+            Param inout
+              names:
+                Ident n
+              type: Ident Node
+            Param
+              names:
+                Ident depth
+              type: Ident int
+  TypeDecl
+    TypeSpec
+      name: Ident Consume
+      type: FuncType
+        signature: Signature
+          parameters:
+            Param sink
+              names:
+                Ident data
+              type: SliceType
+                element: Ident byte
+          error: Ident error

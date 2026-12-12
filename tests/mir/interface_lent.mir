@@ -1,0 +1,105 @@
+func main.Counter.Step(_0 c ref Counter) (_1 int) {
+b0:
+    _0.n = _0.n + 1
+    _1 = _0.n
+    return
+b1:
+    unreachable
+}
+
+func main.Counter.Name(_0 c Counter) (_1 string) {
+b0:
+    _1 = "counter"
+    return
+b1:
+    unreachable
+}
+
+func main.drive(_0 s ref Stepper) (_1 int) {
+    _2 int
+b0:
+    _2 = call (Stepper).Step(&_0) -> b1
+b1:
+    _1 = _2
+    return
+b2:
+    unreachable
+}
+
+func main.narrow(_0 n ref Named) (_1 int) {
+    _2 lent Stepper
+    _3 int
+b0:
+    _2 = mut _0 as Stepper
+    _3 = call main.drive(&_2) -> b1
+b1:
+    _1 = _3
+    return
+b2:
+    unreachable
+}
+
+func main.seen(_0 a ref any) (_1 int) {
+    _2 ref any
+    _3 lent Stepper
+    _4 v ref Stepper
+    _5 int
+b0:
+    _2 = &mut _0
+    branch _2 is Stepper, b3, b4
+b1:
+    _5 = call (Stepper).Step(&_4) -> b5
+b2:
+    _1 = 0
+    return
+b3:
+    _3 = mut _2 as Stepper (tested)
+    _4 = &mut _3
+    goto b1
+b4:
+    goto b2
+b5:
+    _1 = _5
+    return
+b6:
+    goto b2
+b7:
+    unreachable
+}
+
+func main.main() {
+    _0 Counter
+    _1 c Counter
+    _2 Counter
+    _3 any
+    _4 a any
+    _5 lent Stepper
+    _6 int
+    _7 lent Named
+    _8 int
+    _9 int
+b0:
+    _0 = zero Counter
+    _1 = _0
+    end _0
+    _2 = zero Counter
+    _3 = interface any(_2)
+    _4 = move _3
+    end _3, _2
+    _5 = mut lend interface Stepper(_1)
+    _6 = call main.drive(&_5) -> b1 unwind b4
+b1:
+    _7 = mut lend interface Named(_1)
+    _8 = call main.narrow(&_7) -> b2 unwind b4
+b2:
+    _9 = call main.seen(&_4) -> b3 unwind b4
+b3:
+    println(_6, _8, _9)
+    drop _4
+    end _4, _1
+    return
+b4:
+    drop _4
+    end _4, _1
+    resume
+}

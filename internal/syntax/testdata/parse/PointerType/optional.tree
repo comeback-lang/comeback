@@ -1,0 +1,15 @@
+File package=main
+  TypeDecl
+    TypeSpec
+      name: Ident Node
+      type: StructType
+        Field
+          names:
+            Ident value
+          type: Ident int
+        Field
+          names:
+            Ident next
+          type: OptionalType
+            element: PointerType
+              element: Ident Node

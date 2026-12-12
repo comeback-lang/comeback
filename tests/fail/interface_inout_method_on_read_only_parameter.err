@@ -1,0 +1,15 @@
+error[E0410]: `Step` changes its receiver, but the parameter `s` is read only
+  at fail/interface_inout_method_on_read_only_parameter.cb:22:9
+   |
+ 4 |     inout Step() int
+   |     ~~~~~~~~~~~~~~~~ the interface lists `Step` as `inout`: it may change the value
+  ...
+21 | func peek(s Stepper) int {
+   |           ~ `s` is declared in the default mode, which borrows it for reading
+22 |     return s.Step()
+   |            ^ this would change what the caller lent
+   |
+note: an interface value owns what it holds, so `Stepper` is a move type, and a parameter of a move type is lent by the caller; only the mode `inout` lets the function change it
+help: to change the caller's value, declare the parameter `inout`: `s inout Stepper`; the caller then passes it with `&`
+
+cb: found 1 error; run `cb explain E0410` to read more about it

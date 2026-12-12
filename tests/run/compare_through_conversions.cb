@@ -1,0 +1,40 @@
+// A comparison only looks at its operands. One that is made an optional or an
+// interface value to be compared stays where it is, and can be used afterwards.
+package main
+
+type Named interface {
+	Name() string
+}
+
+type Dog struct {
+	name string
+}
+
+func (d Dog) Name() string { return d.name }
+
+func eq(a any, o any?) bool {
+	return a == o
+}
+
+func same(a any, b any) bool {
+	return a == b
+}
+
+func kind(a any, o any?) string {
+	switch a {
+	case o:
+		return "the one"
+	}
+	return "another"
+}
+
+func main() {
+	var a any = 1
+	var o any? = 1
+	println(eq(a, o), a == o, o == a)
+	println(a == o, kind(a, o), kind(2, o))
+	d := Dog{"rex"}
+	var n Named = Dog{"rex"}
+	println(n == d, d == n, same(d, n))
+	println(n.Name(), d.name)
+}

@@ -1,0 +1,311 @@
+package own
+
+import (
+	"strconv"
+	"strings"
+
+	"github.com/comeback-lang/comeback/internal/diag"
+	"github.com/comeback-lang/comeback/internal/mir"
+	"github.com/comeback-lang/comeback/internal/source"
+	"github.com/comeback-lang/comeback/internal/types"
+)
+
+// Check runs the ownership checker on a program that the verifier found well formed,
+// and returns what is wrong with it, in the order of the source.
+func Check(p mir.Program) []diag.Diagnostic {
+	diags := []diag.Diagnostic{}
+	names := named(p)
+	for i := range p.Funcs {
+		c := &checker{p: p, f: p.Funcs[i], names: names, said: map[string]bool{}}
+		c.values()
+		if len(c.diags) == 0 {
+			// A value that is used after it moved is one mistake, and what follows
+			// from it for the borrows would be a second message about it.
+			c.borrowed()
+		}
+		diags = append(diags, c.diags...)
+	}
+	diag.Sort(diags)
+	return diags
+}
+
+type checker struct {
+	p     mir.Program
+	f     mir.Func
+	names naming
+	diags []diag.Diagnostic
+	// said has the mistakes that were reported: one message for a value that is used
+	// several times after one move.
+	said map[string]bool
+}
+
+// values reports every use of a place that may hold no value.
+func (c *checker) values() {
+	facts := analyze(c.p, c.f)
+	for i := range c.f.Blocks {
+		if !facts.reached[i] {
+			continue
+		}
+		fl := &flow{facts: facts, st: facts.in[i].clone(), block: int32(i), next: facts.first[i], collect: true, found: []problem{}}
+		fl.walk(func(to int32, st state) {})
+		for _, pr := range fl.found {
+			c.noValue(facts, pr)
+		}
+	}
+}
+
+// name returns a place as the program writes it, and what is left to say when the
+// program has no way to write it: held is set for what a value with alternatives or an
+// interface value holds, which is named by the value. ok is false for a place in a
+// temporary of the compiler.
+func (c *checker) name(place mir.Place) (string, bool, bool) {
+	T := c.p.Types
+	local := c.f.Locals[place.Root]
+	if local.Name == "" {
+		return "", false, false
+	}
+	text := local.Name
+	t := local.Type
+	for i, step := range place.Proj {
+		switch step.Kind {
+		case mir.ProjField:
+			if T.Under(t) != types.KindStruct {
+				return text, true, true
+			}
+			text += "." + T.Field(T.Underlying(t), int(step.Field)).Name
+		case mir.ProjDeref:
+			// A field of what a pointer owns is written as a field of the pointer.
+			if i == len(place.Proj)-1 {
+				text = "*" + text
+			}
+		case mir.ProjIndex:
+			text += "[...]"
+		default:
+			return text, true, true
+		}
+		t = mir.Step(T, t, step)
+	}
+	return text, false, true
+}
+
+// internal reports a finding that no program can cause: a temporary of the compiler
+// that is used without a value.
+func (c *checker) internal(what string) {
+	c.diags = append(c.diags, diag.Diagnostic{
+		Code:      diag.InternalError,
+		Message:   "cb made a mistake while compiling this program",
+		Unlocated: true,
+		Notes:     []string{"the program is correct as far as cb can tell; the fault is in cb's own middle representation of it", "the ownership checker found: " + c.f.Name + ", " + what},
+		Help:      []string{"please report this as a defect in cb, with the program"},
+	})
+}
+
+// noValue reports one use of a place that may hold no value.
+func (c *checker) noValue(facts Facts, pr problem) {
+	T := c.p.Types
+	gone := facts.paths.place(pr.at)
+	goneName, goneHeld, ok := c.name(gone)
+	usedName, _, _ := c.name(pr.place)
+	if pr.bits&empty == 0 || !ok {
+		// Its storage ended, or it is a temporary: lowering used a local it should not.
+		c.internal("_" + strconv.Itoa(int(gone.Root)) + " is used in b" + strconv.Itoa(int(pr.block)) + " where it holds no value")
+		return
+	}
+	key := strconv.Itoa(int(gone.Root)) + " " + strconv.Itoa(int(pr.from))
+	if c.said[key] {
+		return
+	}
+	c.said[key] = true
+	local := c.f.Locals[gone.Root]
+	root := "`" + local.Name + "`"
+	maybe := pr.bits&holds != 0
+	if pr.from == noSite {
+		c.diags = append(c.diags, c.neverGiven(pr, local, root, maybe))
+		return
+	}
+	move := facts.sites[pr.from]
+	t := mir.PlaceType(c.p, c.f, gone)
+	// The move is the use itself, or stands after it in the source: the way from the
+	// one to the other goes around a loop. A move that is written inside the use is
+	// an operand of it, which was worked out first: `replace(&x, x)`.
+	after := move.span.Start > pr.span.Start && move.span.End > pr.span.End
+	again := pr.here == pr.from || (after && c.around(move.block))
+	// Without a loop, the move is an operand of the statement that uses the place: it
+	// is written later and done sooner.
+	inside := after && !again
+	d := diag.Diagnostic{Code: diag.UsedAfterMove}
+	whole := len(gone.Proj) <= len(pr.place.Proj)
+	label := diag.Label{Span: move.span}
+	switch {
+	case pr.how == howPart:
+		d.Message = "`" + usedName + "` is assigned after `" + goneName + "` was moved"
+		d.Primary = diag.Label{Span: pr.span, Text: "`" + goneName + "` holds no value to store a part in"}
+		label.Text = "`" + goneName + "` is moved here"
+	case whole && goneName == usedName:
+		d.Message = "`" + usedName + "` is used after it was moved"
+		d.Primary = diag.Label{Span: pr.span, Text: "`" + usedName + "` holds no value here"}
+		label.Text = "`" + goneName + "` is moved here"
+	case whole:
+		d.Message = "`" + usedName + "` is used after `" + goneName + "` was moved"
+		d.Primary = diag.Label{Span: pr.span, Text: "`" + goneName + "` holds no value here"}
+		label.Text = "`" + goneName + "` is moved here"
+	case goneHeld:
+		d.Message = "`" + usedName + "` is used after what it held was moved out"
+		d.Primary = diag.Label{Span: pr.span, Text: "`" + usedName + "` holds no value here"}
+		label.Text = "what `" + goneName + "` held is moved out here"
+	default:
+		d.Message = "`" + usedName + "` is used after a part of it, `" + goneName + "`, was moved"
+		d.Primary = diag.Label{Span: pr.span, Text: "`" + usedName + "` is not whole here"}
+		label.Text = "`" + goneName + "` is moved here"
+	}
+	if move.stmt >= 0 && len(gone.Proj) == 0 {
+		// A value that is wrapped on its way moves into what is built around it,
+		// which the program does not show.
+		if s := c.f.Blocks[move.block].Stmts[move.stmt]; s.Kind == mir.StmtAssign && (s.Rv == mir.RvBuild || s.Rv == mir.RvInterface) {
+			label.Text = "`" + goneName + "` is moved here, into the `" + T.String(mir.PlaceType(c.p, c.f, s.Dest)) + "` that is made of it"
+		}
+	}
+	if maybe && pr.how != howPart && pr.here != pr.from {
+		d.Primary.Text = "`" + goneName + "` may hold no value here"
+	}
+	if again {
+		d.Message += " in an earlier turn of the loop"
+	}
+	if pr.here == pr.from {
+		d.Primary.Text = "`" + goneName + "` is moved here, and a later turn of the loop comes here again"
+		if goneHeld {
+			d.Primary.Text = "what `" + goneName + "` holds is moved out here, and a later turn of the loop comes here again"
+		}
+	} else {
+		d.Related = []diag.Label{label}
+	}
+	d.Notes = []string{T.WhyMoves(t) + ": each value has one owner, and a value that is moved is no longer where it was"}
+	if maybe && !again {
+		d.Notes = append(d.Notes, "the move is on one of the ways that lead here, and one is enough: the compiler follows every way through the function")
+	}
+	if inside {
+		d.Notes = append(d.Notes, "the move is written after the use and is done before it: every operand of a statement is worked out before the statement uses any of them")
+	}
+	switch {
+	case again:
+		d.Help = []string{"give `" + goneName + "` a new value before the turn ends, or move it once, outside the loop"}
+	case goneHeld:
+		d.Help = []string{"to look at what `" + goneName + "` holds and leave it there, borrow it: write `&" + goneName + "` where it is taken out"}
+	case !whole:
+		d.Help = []string{"the parts of `" + usedName + "` that were not moved can still be used by name, and `" + usedName + "` is whole again once `" + goneName + "` is given a value"}
+	default:
+		if T.Cloneable(t) {
+			d.Help = append(d.Help, "to keep `"+goneName+"`, move a copy of it: `clone("+goneName+")`")
+		}
+		if before := c.header(move.span); before != "" {
+			// The value was taken out by a statement that unwraps it.
+			d.Help = append(d.Help, "to look at what `"+goneName+"` holds and leave it there, borrow it where it is unwrapped: `"+before+"&"+c.p.File.Slice(move.span)+c.restOfHeader(move.span)+"`")
+		}
+		if kind := c.f.Blocks[move.block].Term.Kind; move.stmt < 0 && (kind == mir.TermCall || kind == mir.TermCallMethod || kind == mir.TermCallValue) {
+			d.Help = append(d.Help, "a function that only reads a value borrows it: a parameter without `sink` leaves `"+goneName+"` with its caller")
+		} else {
+			d.Help = append(d.Help, "use `"+goneName+"` before it is moved, or read the value afterwards from where it went")
+		}
+	}
+	c.diags = append(c.diags, d)
+}
+
+// header returns what stands before a span on its line when that is the start of a
+// statement which unwraps a value into a new variable, as `if v := ` and
+// `switch v := `, and "" otherwise.
+func (c *checker) header(span source.Span) string {
+	if span.End <= span.Start {
+		return ""
+	}
+	line := c.p.File.LineOf(span.Start)
+	before := strings.TrimLeft(c.p.File.Line(line), " \t")
+	start := c.p.File.LineStart(line)
+	cut := len(c.p.File.Line(line)) - len(before)
+	if span.Start-start-cut < 0 || span.Start-start-cut > len(before) {
+		return ""
+	}
+	before = before[:span.Start-start-cut]
+	if !strings.HasSuffix(before, ":= ") || strings.Contains(before, ";") {
+		return ""
+	}
+	if strings.HasPrefix(before, "if ") || strings.HasPrefix(before, "switch ") || strings.HasPrefix(before, "} else if ") {
+		return before
+	}
+	return ""
+}
+
+// restOfHeader returns what follows a span in the header of its statement, up to the
+// brace that opens the block: the `.(type)` of a type switch.
+func (c *checker) restOfHeader(span source.Span) string {
+	line := c.p.File.LineOf(span.End)
+	text := c.p.File.Line(line)
+	from := span.End - c.p.File.LineStart(line)
+	if from < 0 || from > len(text) {
+		return ""
+	}
+	rest := text[from:]
+	if brace := strings.Index(rest, " {"); brace >= 0 {
+		return rest[:brace]
+	}
+	return ""
+}
+
+// around reports whether a block lies on a way that comes back to it: in a loop.
+func (c *checker) around(block int32) bool {
+	seen := make([]bool, len(c.f.Blocks))
+	queue := []int32{block}
+	for at := 0; at < len(queue); at++ {
+		for _, to := range succs(c.f.Blocks[queue[at]].Term) {
+			if to == block {
+				return true
+			}
+			if !seen[to] {
+				seen[to] = true
+				queue = append(queue, to)
+			}
+		}
+	}
+	return false
+}
+
+// neverGiven reports a use of a variable or a result that was never assigned.
+func (c *checker) neverGiven(pr problem, local mir.Local, root string, maybe bool) diag.Diagnostic {
+	T := c.p.Types
+	d := diag.Diagnostic{Code: diag.UsedBeforeValue}
+	typeName := "`" + T.String(local.Type) + "`"
+	result := local.Kind == mir.LocalResult
+	used, _, _ := c.name(pr.place)
+	switch {
+	case pr.how == howPart:
+		d.Message = "`" + used + "` is assigned before " + root + " has a value"
+		d.Primary = diag.Label{Span: pr.span, Text: root + " holds no value to store a part in"}
+	case pr.how == howReturn && maybe:
+		d.Message = "the result " + root + " may have no value where the function returns"
+		d.Primary = diag.Label{Span: pr.span, Text: root + " has no value on some of the ways to this point"}
+	case pr.how == howReturn:
+		d.Message = "the result " + root + " has no value where the function returns"
+		d.Primary = diag.Label{Span: pr.span, Text: "the function returns here, and " + root + " was never assigned"}
+	case maybe:
+		d.Message = root + " is used where it may have no value yet"
+		d.Primary = diag.Label{Span: pr.span, Text: root + " has no value on some of the ways to this point"}
+	default:
+		d.Message = root + " is used before it has a value"
+		d.Primary = diag.Label{Span: pr.span, Text: root + " has no value here"}
+	}
+	if local.Span.End > local.Span.Start {
+		d.Related = []diag.Label{{Span: local.Span, Text: root + " is declared here without a value"}}
+	}
+	d.Notes = []string{typeName + " has no zero value, so " + root + " holds nothing until it is assigned"}
+	if maybe {
+		d.Notes = append(d.Notes, "the compiler follows every way through the function, and one that leaves "+root+" without a value is enough")
+	}
+	switch {
+	case pr.how == howPart:
+		d.Help = []string{"give " + root + " a whole value first, with every part in it: `" + local.Name + " = " + T.String(local.Type) + "{...}`"}
+	case result:
+		d.Help = []string{"assign " + root + " on every way to a `return`, or name the value there: `return ...`"}
+	default:
+		d.Help = []string{"assign " + root + " on every way that leads here, or give it a value where it is declared"}
+	}
+	return d
+}

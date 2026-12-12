@@ -1,0 +1,13 @@
+error[E0701]: `boxes[1].items` cannot be stored in `boxes[0].items`: that would move it out of the slice `boxes`
+  at fail/move_out_of_element_field.cb:7:19
+  |
+6 |     boxes := []Box{{items: []int{1}}, {items: []int{2, 3}}}
+  |     ~~~~~ `boxes` is declared here
+7 |     boxes[0].items = boxes[1].items
+  |                      ^^^^^^^^^^^^^^ a `[]int` is moved, not copied
+  |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(boxes[1].items)`
+help: to take the value and leave another in its place, write `replace(&boxes[1].items, ...)`
+
+cb: found 1 error; run `cb explain E0701` to read more about it

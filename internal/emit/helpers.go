@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/comeback-lang/comeback/internal/mir"
+	"github.com/comeback-lang/comeback/internal/rtir"
 	"github.com/comeback-lang/comeback/internal/types"
 )
 
@@ -110,7 +111,7 @@ func (e *emitter) equality(t types.Type) string {
 
 // ---- Maps
 
-const descriptorType = "{ i64, i64, i64, ptr, ptr }"
+const descriptorType = rtir.MapDescriptorType
 
 // entryType returns the LLVM type of an entry of a map type: the hash, the key and
 // the value.
@@ -128,16 +129,39 @@ func (e *emitter) stride(m types.Type) string {
 // descriptor returns the name of the constant that tells the map routines what
 // differs between map types. It is emitted when first asked for.
 func (e *emitter) descriptor(m types.Type) string {
+	return e.describe(m, true)
+}
+
+// describe returns the descriptor of a map type. Without values it is the one for an
+// entry whose value has left it: only the key of such an entry is freed.
+func (e *emitter) describe(m types.Type, values bool) string {
 	T := e.p.Types
 	u := T.Underlying(m)
-	if name, ok := e.descs[u]; ok {
+	known := e.descs
+	if !values {
+		known = e.keyDescs
+	}
+	if name, ok := known[u]; ok {
 		return name
 	}
 	name := "@cb.map.type." + strconv.Itoa(len(e.descs))
-	e.descs[u] = name
-	key := T.Key(u)
+	if !values {
+		name = "@cb.map.keys." + strconv.Itoa(len(e.keyDescs))
+	}
+	known[u] = name
+	key, value := T.Key(u), T.Elem(u)
 	keyAt := "ptrtoint (ptr getelementptr (" + e.entryType(m) + ", ptr null, i32 0, i32 1) to i64)"
-	e.m.Variable("; " + T.String(u) + "\n" + name + " = internal constant " + descriptorType + " { i64 " + e.stride(m) + ", i64 " + keyAt + ", i64 " + e.size(key) + ", ptr " + e.hashing(key) + ", ptr " + e.equality(key) + " }")
+	valueAt := "ptrtoint (ptr getelementptr (" + e.entryType(m) + ", ptr null, i32 0, i32 2) to i64)"
+	// The functions that free what a key and a value own, for an entry that is removed
+	// and for the map when it dies.
+	keyDrop, valueDrop := "null", "null"
+	if T.NeedsDrop(key) {
+		keyDrop = e.dropping(key)
+	}
+	if values && T.NeedsDrop(value) {
+		valueDrop = e.dropping(value)
+	}
+	e.m.Variable("; " + T.String(u) + "\n" + name + " = internal constant " + descriptorType + " { i64 " + e.stride(m) + ", i64 " + keyAt + ", i64 " + e.size(key) + ", ptr " + e.hashing(key) + ", ptr " + e.equality(key) + ", ptr " + keyDrop + ", ptr " + valueDrop + ", i64 " + valueAt + " }")
 	return name
 }
 
@@ -246,7 +270,7 @@ func (e *emitter) mapDelete(s mir.Stmt) {
 	e.line("call void " + e.rt("cb.map.delete") + "(ptr " + m + ", ptr " + e.descriptor(mt) + ", ptr " + e.held(s.A) + ")")
 }
 
-func (e *emitter) mapRvalue(s mir.Stmt) {
+func (e *emitter) mapRvalue(s mir.Stmt, owns bool) {
 	T := e.p.Types
 	m, mt := "", types.Invalid
 	if s.Rv == mir.RvMapEntry {
@@ -263,14 +287,14 @@ func (e *emitter) mapRvalue(s mir.Stmt) {
 		at, _ := e.address(s.Dest)
 		e.line("store i64 " + v + ", ptr " + at)
 	}
-	// give copies what is at an address to the destination.
+	// give copies what is at an address to the destination: a value of its own there,
+	// with its own counts, unless the destination only looks at what the map owns.
 	give := func(from string, t types.Type) {
 		at, _ := e.address(s.Dest)
-		if e.inMemory(t) {
-			e.copy(at, from, t)
-			return
+		e.move(at, from, t)
+		if owns {
+			e.keepAt(at, t)
 		}
-		e.line("store " + e.ty(t) + " " + e.def("load "+e.ty(t)+", ptr "+from) + ", ptr " + at)
 	}
 	// part returns the address of a field of the entry at a position.
 	part := func(field string) string {
@@ -281,18 +305,56 @@ func (e *emitter) mapRvalue(s mir.Stmt) {
 	}
 	switch s.Rv {
 	case mir.RvMapEntry:
-		found := e.def("call ptr " + e.rt("cb.map.entry") + "(ptr " + m + ", ptr " + e.descriptor(mt) + ", ptr " + e.held(s.A) + ")")
+		made := e.slot("i8")
+		e.takes(1)
+		key := e.held(s.A)
+		found := e.def("call ptr " + e.rt("cb.map.entry") + "(ptr " + m + ", ptr " + e.descriptor(mt) + ", ptr " + key + ", ptr " + made + ")")
 		value := e.def("getelementptr inbounds " + entry + ", ptr " + found + ", i32 0, i32 2")
 		// The destination stands for the value of the entry from here on.
 		e.line("store ptr " + value + ", ptr " + e.addr[s.Dest.Root])
+		// A new entry holds the key. A key that was copied into it takes its counts
+		// there; one that was moved to the map and found an entry in its place is
+		// freed, since nothing holds it any longer.
+		kt := T.Key(u)
+		copied := s.A.Kind == mir.OperandCopy && e.shared(kt)
+		moved := s.A.Kind == mir.OperandMove && T.NeedsDrop(kt)
+		// The value of an entry that was there is freed when the statement gives it
+		// up: another is stored in its place next.
+		gives := s.Flag && T.NeedsDrop(T.Elem(u))
+		if copied || moved || gives {
+			fresh := e.def("icmp ne i8 " + e.def("load i8, ptr "+made) + ", 0")
+			yes, no, next := e.label("made"), e.label("found"), e.label("entered")
+			e.line("br i1 " + fresh + ", label %" + yes + ", label %" + no)
+			e.mark(yes)
+			if copied {
+				e.keepAt(e.def("getelementptr inbounds "+entry+", ptr "+found+", i32 0, i32 1"), kt)
+			}
+			e.line("br label %" + next)
+			e.mark(no)
+			if moved {
+				e.dropAt(key, kt)
+			}
+			if gives {
+				e.dropAt(value, T.Elem(u))
+			}
+			e.line("br label %" + next)
+			e.mark(next)
+		}
 	case mir.RvMapEnd:
 		used := e.def("getelementptr inbounds " + mapType + ", ptr " + m + ", i32 0, i32 2")
 		set(e.def("load i64, ptr " + used))
 	case mir.RvMapNext:
 		set(e.def("call i64 " + e.rt("cb.map.next") + "(ptr " + m + ", i64 " + e.stride(mt) + ", i64 " + e.value(s.A) + ", i64 " + e.value(s.B) + ")"))
-	case mir.RvMapKey:
-		give(part("1"), T.Key(u))
-	case mir.RvMapValue:
-		give(part("2"), T.Elem(u))
+	case mir.RvMapKey, mir.RvMapValue:
+		field, t := "1", T.Key(u)
+		if s.Rv == mir.RvMapValue {
+			field, t = "2", T.Elem(u)
+		}
+		if s.Flag {
+			// The destination stands for the part of the entry from here on.
+			e.line("store ptr " + part(field) + ", ptr " + e.addr[s.Dest.Root])
+		} else {
+			give(part(field), t)
+		}
 	}
 }

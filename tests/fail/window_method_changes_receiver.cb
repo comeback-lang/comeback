@@ -2,8 +2,8 @@ package main
 
 type stack []int
 
-func (s inout stack) push(v int) {
-	s = append(s, v)
+func (s inout stack) setTop(v int) {
+	s[len(s)-1] = v
 }
 
 func (s stack) top() int {
@@ -14,6 +14,6 @@ func main() {
 	var cells [4]int
 	w := stack(cells[:2])
 	println(w.top())
-	w.push(1)
-	stack(cells[:]).push(2)
+	w.setTop(1)
+	stack(cells[:]).setTop(2)
 }

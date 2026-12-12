@@ -1,0 +1,46 @@
+package main
+
+type User struct {
+	Name  string
+	Tags  []string
+	Score int
+}
+
+func total(users []User) int {
+	sum := 0
+	for _, u := range &users {
+		sum += u.Score + len(u.Tags)
+	}
+	return sum
+}
+
+func bump(users inout []User) {
+	for i, u := range &users {
+		u.Score += i
+	}
+}
+
+func main() {
+	users := []User{{Name: "Ada"}, {Name: "Bob"}}
+	for _, u := range &users {
+		u.Score++
+	}
+	println(total(users))
+	bump(&users)
+	groups := map[string][]int{}
+	groups["even"] = []int{2, 4}
+	for name, members := range &groups {
+		println(name, len(members))
+	}
+	grid := [][]int{{1}, {2, 3}}
+	for _, row := range &grid {
+		row[0] = 0
+	}
+	table := [2]User{}
+	for i := range &table {
+		println(i)
+	}
+	for range &users {
+		println("x")
+	}
+}

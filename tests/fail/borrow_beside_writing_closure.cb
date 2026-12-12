@@ -1,0 +1,10 @@
+package main
+
+func main() {
+	total := 0
+	bump := func() { total++ }
+	u := &total
+	bump()
+	u = 5
+	println(total)
+}

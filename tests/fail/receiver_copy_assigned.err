@@ -1,0 +1,15 @@
+error[E0437]: method `Reset` changes its own copy of the receiver `c`, and nothing else
+  at fail/receiver_copy_assigned.cb:6:2
+  |
+5 | func (c Celsius) Reset() {
+  |       ~ `c` is declared in the default mode: the method gets a copy of the caller's `Celsius`
+6 |     c = 0
+  |     ^ this changes the copy, which is gone when the method returns
+  |
+note: a receiver of a copy type in the default mode is a copy that belongs to the method; the value the method was called on stays as it was, and nothing reads the copy after it is changed
+help: to change the caller's value, declare the receiver `inout`
+  |
+5 | func (c inout Celsius) Reset() {
+  |         +++++
+
+cb: found 1 error; run `cb explain E0437` to read more about it

@@ -1,0 +1,9 @@
+package main
+
+func main() {
+	all := []int{1, 2, 3}
+	other := []int{4, 5}
+	w := all[1:]
+	w = other
+	println(len(w))
+}

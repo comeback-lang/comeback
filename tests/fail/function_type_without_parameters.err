@@ -1,0 +1,9 @@
+error[E0101]: expected `(`, found `)`
+  at fail/function_type_without_parameters.cb:3:16
+  |
+3 | func run(f func) {
+  |                ^ a function type lists its parameters after `func`
+  |
+help: a function type is written as in `func(int) string`
+
+cb: found 1 error; run `cb explain E0101` to read more about it

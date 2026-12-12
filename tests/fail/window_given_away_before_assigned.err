@@ -1,0 +1,12 @@
+error[E0804]: `part` holds a window, so it cannot be given away
+  at fail/window_given_away_before_assigned.cb:10:15
+   |
+10 |     println(keep(part))
+   |                  ^^^^ `part` is given away here
+11 |     part = all[1:]
+   |            ~~~~~~~ and it is assigned a window here
+   |
+note: a variable holds a value it owns, or a window, for its whole life; a window is never returned, given away or stored, since it must not outlive what it borrows from
+help: to keep the elements, copy them into a slice of their own: `clone(all[1:])`
+
+cb: found 1 error; run `cb explain E0804` to read more about it

@@ -1,0 +1,89 @@
+// Owning pointers, and the builtins that put a value on the heap and take it out of a
+// place that cannot be left empty.
+package main
+
+type Node struct {
+	value int
+	next  *Node?
+}
+
+type Box struct{ items []int }
+
+type Tree struct {
+	left, right *Tree?
+	key         int
+}
+
+func (n Node) Len() int {
+	count := 1
+	if rest := &n.next {
+		count += rest.Len()
+	}
+	return count
+}
+
+func (n inout Node) Bump() {
+	n.value++
+}
+
+func (b sink Box) Done() int {
+	return len(b.items)
+}
+
+func sum(n Node) int {
+	total := n.value
+	cur := &n.next
+	for {
+		node := &cur or { break }
+		total += node.value
+		cur = &node.next
+	}
+	return total
+}
+
+func show(b Box) int { return len(b.items) }
+
+func grow(b inout Box) { b.items = append(b.items, 1) }
+
+func main() {
+	p := new(5)
+	println(*p)
+	*p = 7
+	*p += 1
+	println(*p + 1)
+
+	list := new(Node{value: 1, next: new(Node{value: 2, next: none})})
+	println(list.value, list.Len(), sum(*list))
+	list.Bump()
+	list.value = 10
+	if second := &list.next {
+		println(second.value)
+	}
+
+	b := new(Box{items: []int{1, 2}})
+	println(show(*b), len(b.items))
+	grow(&*b)
+	b.items = append(b.items, 3)
+	out := *b
+	println(len(out.items))
+
+	c := new(Box{})
+	println(c.Done())
+
+	q := new(int)
+	r := new(3)
+	println(*q == *r)
+
+	var maybe *Node? = none
+	println(maybe == none)
+	maybe = new(Node{value: 3, next: none})
+	head := take(&maybe)
+	old := replace(&list.value, 4)
+	x, y := 1, 2
+	swap(&x, &y)
+	println(old, x, y, head == none)
+
+	t := Tree{key: 1, left: none, right: none}
+	t.left = new(Tree{key: 0, left: none, right: none})
+	println(t.key)
+}

@@ -1,0 +1,13 @@
+error[E0701]: `shapes[0]` cannot be stored as a key of `seen`: that would move it out of the slice `shapes`
+  at fail/map_key_moved_from_slice.cb:14:7
+   |
+12 |     shapes := []Shape{Dot{}}
+   |     ~~~~~~ `shapes` is declared here
+13 |     seen := map[Shape]int{}
+14 |     seen[shapes[0]]++
+   |          ^^^^^^^^^ a `Shape` is moved, not copied
+   |
+note: an interface value owns what it holds, so `Shape` is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to take the value and leave another in its place, write `replace(&shapes[0], ...)`
+
+cb: found 1 error; run `cb explain E0701` to read more about it

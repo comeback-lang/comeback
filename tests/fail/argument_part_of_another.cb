@@ -1,0 +1,16 @@
+package main
+
+type pair struct {
+	left  []int
+	right []int
+}
+
+func merge(p inout pair, extra []int) {
+	p.left = append(p.left, extra...)
+}
+
+func main() {
+	p := pair{left: []int{1}, right: []int{2}}
+	merge(&p, p.right)
+	println(len(p.left))
+}

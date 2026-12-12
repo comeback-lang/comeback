@@ -1,0 +1,14 @@
+package main
+
+type Shape interface {
+	Area() int
+}
+
+func join(all sink []Shape, more []Shape) []Shape {
+	all = append(all, more...)
+	return all
+}
+
+func main() {
+	println(len(join([]Shape{}, []Shape{})))
+}

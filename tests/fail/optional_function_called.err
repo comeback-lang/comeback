@@ -1,0 +1,16 @@
+error[E0502]: `f` cannot be called: it may be absent
+  at fail/optional_function_called.cb:5:10
+  |
+4 |     var f (func() int)? = none
+  |         ~ `f` is declared here, as a `(func() int)?`
+5 |     println(f())
+  |             ^ this is a `(func() int)?`: a `func() int`, or nothing
+  |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `f or { ... }` gives a value to use in its place, and `if v := f { ... }` runs only when the value is there
+help: to leave the function when there is no value, write `or return`
+  |
+5 |     println((f or return)())
+  |             +  ++++++++++
+
+cb: found 1 error; run `cb explain E0502` to read more about it

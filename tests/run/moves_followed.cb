@@ -1,0 +1,129 @@
+// The compiler follows a value along every way through a function. What these do is
+// all allowed: a value is used again once the variable has a new one, a variable
+// without a zero value is assigned on every way before it is used, and a move in a
+// loop is fine when no later turn can come to it.
+package main
+
+type Shape interface {
+	Area() int
+}
+
+type Square struct {
+	side int
+}
+
+func (s Square) Area() int { return s.side * s.side }
+
+type Item struct {
+	tag  string
+	nums []int
+}
+
+type Pair struct {
+	left  Item
+	right Item
+}
+
+type Node struct {
+	value int
+	next  *Node?
+}
+
+func item(tag string) Item {
+	return Item{tag: tag, nums: []int{1, 2}}
+}
+
+func keep(it sink Item) int {
+	return len(it.nums)
+}
+
+func look(it Item) int {
+	return len(it.nums)
+}
+
+// A variable of a type without a zero value, assigned on both ways.
+func pick(big bool) int {
+	var s Shape
+	if big {
+		s = Square{10}
+	} else {
+		s = Square{1}
+	}
+	return s.Area()
+}
+
+// A named result of such a type, assigned on every way to a return.
+func build(n int) (head *Node) {
+	if n > 1 {
+		head = new(Node{value: n, next: none})
+		return
+	}
+	head = new(Node{value: 1, next: none})
+	return head
+}
+
+// A result that is given by the return itself.
+func single(n int) (head *Node) {
+	return new(Node{value: n, next: none})
+}
+
+func main() {
+	println(pick(true), pick(false), build(5).value, build(0).value, single(3).value)
+
+	// Moved, given a new value, and used again.
+	a := item("a")
+	println(keep(a))
+	a = item("again")
+	println(look(a), a.tag)
+
+	// Moved on one way and given a new value on that same way.
+	b := item("b")
+	if len(b.nums) > 1 {
+		println(keep(b))
+		b = item("refilled")
+	}
+	println(b.tag)
+
+	// Moved in a loop that ends there.
+	c := item("c")
+	for {
+		println(keep(c))
+		break
+	}
+
+	// Moved in every turn, and given a new value before the next.
+	d := item("d")
+	for i := 0; i < 3; i++ {
+		println(keep(d))
+		d = item("next")
+	}
+	println(d.tag)
+
+	// One part moved: the other is still there by name, and the whole is whole
+	// again once the part has a value.
+	p := Pair{left: item("l"), right: item("r")}
+	l := p.left
+	println(l.tag, p.right.tag)
+	p.left = item("new")
+	println(look(p.left), p.left.tag, p.right.tag)
+	q := p
+	println(q.left.tag)
+
+	// Assigned later, and only then used.
+	var s Shape
+	n := 4
+	if n > 3 {
+		s = Square{n}
+		println(s.Area())
+	}
+	s = Square{2}
+	println(s.Area())
+
+	// A variable that is moved on both ways of an `if` and used on neither.
+	e := item("e")
+	if n > 3 {
+		println(keep(e))
+	} else {
+		println(keep(e) + 100)
+	}
+}

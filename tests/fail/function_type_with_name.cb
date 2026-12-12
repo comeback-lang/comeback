@@ -1,0 +1,9 @@
+package main
+
+func apply(f func double(x int) int, v int) int {
+	return f(v)
+}
+
+func main() {
+	println(apply(func(x int) int { return x * 2 }, 4))
+}

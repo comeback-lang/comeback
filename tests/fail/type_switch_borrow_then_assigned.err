@@ -1,0 +1,16 @@
+error[E0810]: `s` is changed while `v` borrows from it
+  at fail/type_switch_borrow_then_assigned.cb:17:3
+   |
+15 |     switch v := &s.(type) {
+   |     ~~~~~~~~~~~~~~~~~~~~~~~ `v` borrows `s` here
+16 |     case polygon:
+17 |         s = polygon{}
+   |         ^^^^^^^^^^^^^ `s` is changed here
+18 |         println(len(v.sides))
+   |                     ~~~~~~~ `v` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `v` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+cb: found 1 error; run `cb explain E0810` to read more about it

@@ -52,11 +52,11 @@ type Shower interface {
 	Show() string
 }
 
-func sum(a Expr, b Expr) Expr {
+func sum(a sink Expr, b sink Expr) Expr {
 	return Sum{[]Expr{a}, []Expr{b}}
 }
 
-func neg(a Expr) Expr {
+func neg(a sink Expr) Expr {
 	return Neg{[]Expr{a}}
 }
 
@@ -64,11 +64,22 @@ func show(s Shower) string {
 	return "<" + s.Show() + ">"
 }
 
-var calls int
-
-func next() Expr {
+func next(calls inout int) Expr {
 	calls++
 	return Num{calls}
+}
+
+// pick returns a value of its own for each index: a type switch takes what it is given.
+func pick(i int) Expr {
+	switch i {
+	case 0:
+		return Num{5}
+	case 1:
+		return neg(Num{5})
+	case 2:
+		return sum(Num{5}, Num{6})
+	}
+	return Text{Num{7}, "seven"}
 }
 
 func main() {
@@ -83,7 +94,7 @@ func main() {
 
 	// A union that lists methods is stored in an interface as the member it holds.
 	println(show(all[0]), show(all[1]), show(e))
-	var s Shower = all[3]
+	var s Shower = Text{Num{7}, "seven"}
 	if t := s.(Text) {
 		println("a Text:", t.text, t.v)
 	}
@@ -92,8 +103,8 @@ func main() {
 	}
 
 	// In a type switch over the union, a case may name an interface type.
-	for i := 0; i < len(all); i++ {
-		switch v := all[i].(type) {
+	for i := 0; i < 4; i++ {
+		switch v := pick(i).(type) {
 		case Num:
 			println("Num", v.v)
 		case Shower:
@@ -102,7 +113,8 @@ func main() {
 	}
 
 	// The value the method is called on is computed once.
-	println(next().Eval(), next().Show(), calls)
-	total, _ := next().Scaled(next().Eval(), next().Eval())
+	calls := 0
+	println(next(&calls).Eval(), next(&calls).Show(), calls)
+	total, _ := next(&calls).Scaled(next(&calls).Eval(), next(&calls).Eval())
 	println(total, calls)
 }

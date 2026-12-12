@@ -1,0 +1,4 @@
+package main
+
+func exchange(a, b inout int) {
+}

@@ -1,0 +1,13 @@
+error[E0803]: `&build()` refers to a value that is gone when the statement ends
+  at fail/borrow_of_temporary.cb:10:7
+   |
+10 |     b := &build()
+   |          ^^^^^^^^ no variable holds what this borrows
+   |
+note: a value that no variable holds lives until the end of its statement: a borrow of it can be passed to a call of that statement, and cannot be kept in a variable
+help: remove the `&`, and `b` holds the value itself
+   |
+10 |     b := &build()
+   |          -
+
+cb: found 1 error; run `cb explain E0803` to read more about it

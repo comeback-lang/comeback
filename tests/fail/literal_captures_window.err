@@ -1,0 +1,11 @@
+error[E0807]: a function literal that escapes cannot capture `w`, which is a window
+  at fail/literal_captures_window.cb:5:33
+  |
+5 |     return func() int { return len(w) }
+  |            ~~~~ this function literal is stored, returned or given away, so it owns what it captures
+  |                                    ^ `w` refers to a value that something else owns
+  |
+note: a function value that is stored, returned or given away may be called after the function that made it has returned, so it owns everything it captured; a borrow or a window would then outlive what it refers to
+help: make a value of its own before the literal, and capture that: `mine := clone(w)`
+
+cb: found 1 error; run `cb explain E0807` to read more about it

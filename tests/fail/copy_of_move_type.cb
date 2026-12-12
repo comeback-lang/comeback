@@ -1,0 +1,10 @@
+package main
+
+type Box struct{ items []int }
+
+func main() {
+	from := []Box{{items: []int{1}}}
+	to := make([]Box, 0, 1)
+	to = append(to, Box{})
+	println(copy(to, from))
+}

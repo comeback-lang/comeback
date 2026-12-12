@@ -141,11 +141,15 @@ func (t Table) extent(x Type, l Layout) extent {
 	case KindInt, KindInt64, KindUint, KindUint64, KindUintptr, KindFloat64:
 		return word
 	case KindString:
-		return row([]extent{pointer, word})
+		// The bytes, their count, and the count the bytes are shared under.
+		return row([]extent{pointer, word, pointer})
 	case KindSlice:
 		return row([]extent{pointer, word, word})
-	case KindMap:
+	case KindMap, KindPointer:
 		return pointer
+	case KindFunc:
+		// Two words: the code, and what the function captured.
+		return row([]extent{pointer, pointer})
 	case KindArray:
 		e := t.extent(n.elem, l)
 		return extent{size: times(n.length, roundUp(e.size, e.align)), align: e.align}
@@ -162,6 +166,10 @@ func (t Table) extent(x Type, l Layout) extent {
 		}
 		return row(parts)
 	case KindOptional:
+		if t.Under(n.elem) == KindPointer {
+			// A pointer is never null, so the null pointer stands for none.
+			return pointer
+		}
 		return row([]extent{{size: 1, align: 1}, t.extent(n.elem, l)})
 	case KindInterface:
 		if n.count == 0 {

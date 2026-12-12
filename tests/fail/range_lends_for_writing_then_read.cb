@@ -1,0 +1,13 @@
+package main
+
+type user struct {
+	score int
+}
+
+func main() {
+	users := []user{{score: 1}, {score: 2}}
+	for _, u := range &users {
+		u.score += users[0].score
+	}
+	println(users[1].score)
+}

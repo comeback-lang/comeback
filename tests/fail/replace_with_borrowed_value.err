@@ -1,0 +1,13 @@
+error[E0701]: `boxes[1]` cannot be stored in `boxes[0]`: that would move it out of the slice `boxes`
+  at fail/replace_with_borrowed_value.cb:7:28
+  |
+6 |     boxes := []Box{{}, {}}
+  |     ~~~~~ `boxes` is declared here
+7 |     old := replace(&boxes[0], boxes[1])
+  |                               ^^^^^^^^ a `Box` is moved, not copied
+  |
+note: a `Box` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(boxes[1])`
+help: to take the value and leave another in its place, write `replace(&boxes[1], ...)`
+
+cb: found 1 error; run `cb explain E0701` to read more about it

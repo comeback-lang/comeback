@@ -1,0 +1,11 @@
+package main
+
+func bump(n inout int) {
+	n++
+}
+
+func main() {
+	count := 1
+	bump(count + 1)
+	println(count)
+}

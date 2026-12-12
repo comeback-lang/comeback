@@ -1,0 +1,15 @@
+error[E0812]: `b.items` is captured by a function literal while `push` holds it as its receiver for writing
+  at fail/literal_captures_receiver_and_method_value.cb:17:8
+   |
+15 |     push := b.Push
+   |             ~ the method value borrows `b` here, and its method changes it
+16 |     run := func() {
+17 |         each(b.items, push)
+   |              ^^^^^^^ `b.items` is captured by a function literal here
+   |                       ~~~~ `push` is used here, by the same statement
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: a method value that is only called, or lent to a call, borrows its receiver: from where it is written to the last use of the function value
+help: use `push` for the last time before this, or reach the value through `push` until then
+
+cb: found 1 error; run `cb explain E0812` to read more about it

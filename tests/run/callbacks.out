@@ -1,0 +1,16 @@
+ada 97, barbara 91, grace 88, linus 75
+5 comparisons
+ada 97, barbara 91, grace 88, linus 75
+448 ada
+15 20 1 25
+ada 97, grace 88, barbara 91, linus 75
+11 19
+ada 97
+  print: heard one
+  count: 3 bytes so far
+  again: 3 bytes so far
+  print: heard three
+  count: 8 bytes so far
+  again: 8 bytes so far
+1 2 3 3 4 5 6 7 8 9 
+9 1 true

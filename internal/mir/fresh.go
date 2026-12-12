@@ -104,18 +104,24 @@ func (v *verifier) fresh() {
 				continue
 			}
 			out, _ := meet(facts{top: true}, in[i])
+			for _, s := range b.Stmts {
+				if s.Kind == StmtAssign && s.Rv == RvRunDefers {
+					// The deferred calls run code of the program.
+					out = facts{locals: make([]bool, len(f.Locals)), consts: []int64{}}
+				}
+			}
 			next := []int32{}
 			switch b.Term.Kind {
 			case TermGoto:
 				next = append(next, b.Term.Then)
-			case TermBranch, TermIs:
+			case TermBranch, TermIs, TermFind:
 				next = append(next, b.Term.Then, b.Term.Else)
 			case TermSwitch:
 				next = append(next, b.Term.Targets...)
 			case TermCompare:
 				// A comparison runs no code of the program.
 				next = append(next, b.Term.Then)
-			case TermCall, TermCallMethod:
+			case TermCall, TermCallMethod, TermCallValue:
 				out = facts{locals: make([]bool, len(f.Locals)), consts: []int64{}}
 				next = append(next, b.Term.Then)
 			case TermAssert:
@@ -143,28 +149,33 @@ func (v *verifier) fresh() {
 		if in[i].top {
 			continue // no path leads here
 		}
+		cur := in[i]
 		for j, s := range b.Stmts {
 			v.where = "b" + strconv.Itoa(i) + " statement " + strconv.Itoa(j)
-			v.usable(s.Dest, in[i], guarded, s.Kind == StmtAssign)
-			v.usable(s.Base, in[i], guarded, true)
-			v.usableOperand(s.A, in[i], guarded)
-			v.usableOperand(s.B, in[i], guarded)
+			v.usable(s.Dest, cur, guarded, s.Kind == StmtAssign || s.Kind == StmtSwap)
+			v.usable(s.Base, cur, guarded, true)
+			v.usableOperand(s.A, cur, guarded)
+			v.usableOperand(s.B, cur, guarded)
 			for _, arg := range s.Args {
-				v.usableOperand(arg, in[i], guarded)
+				v.usableOperand(arg, cur, guarded)
+			}
+			if s.Kind == StmtAssign && s.Rv == RvRunDefers {
+				// The deferred calls ran code of the program: no check holds any more.
+				cur = facts{locals: make([]bool, len(f.Locals)), consts: []int64{}}
 			}
 		}
 		v.where = "b" + strconv.Itoa(i) + " terminator"
-		v.usableOperand(b.Term.A, in[i], guarded)
-		v.usableOperand(b.Term.X, in[i], guarded)
-		v.usableOperand(b.Term.Y, in[i], guarded)
+		v.usableOperand(b.Term.A, cur, guarded)
+		v.usableOperand(b.Term.X, cur, guarded)
+		v.usableOperand(b.Term.Y, cur, guarded)
 		for _, arg := range b.Term.Args {
-			v.usableOperand(arg.Value, in[i], guarded)
+			v.usableOperand(arg.Value, cur, guarded)
 		}
 	}
 }
 
 func (v *verifier) usableOperand(o Operand, known facts, guarded []bool) {
-	if o.Kind == OperandCopy {
+	if o.Reads() {
 		v.usable(o.Place, known, guarded, true)
 	}
 }

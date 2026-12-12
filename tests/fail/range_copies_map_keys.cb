@@ -1,0 +1,17 @@
+package main
+
+type Shape interface {
+	Name() string
+}
+
+type Dot struct{}
+
+func (d Dot) Name() string { return "dot" }
+
+func main() {
+	seen := map[Shape]int{}
+	seen[Dot{}] = 1
+	for s := range seen {
+		println(s.Name())
+	}
+}

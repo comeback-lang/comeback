@@ -1,0 +1,235 @@
+// Records are read out of one buffer through windows. A line and its fields are looked
+// at where they lie in the buffer: nothing is copied until a record is kept, and then
+// only the bytes of what is kept.
+package main
+
+type Record struct {
+	name  string
+	score int
+	tags  []string
+}
+
+type BadLine struct {
+	line int
+	why  string
+}
+
+func (b BadLine) Error() string {
+	return "line " + digits(b.line) + ": " + b.why
+}
+
+func digits(n int) string {
+	if n == 0 {
+		return "0"
+	}
+	text := ""
+	for n > 0 {
+		text = string(rune('0'+n%10)) + text
+		n /= 10
+	}
+	return text
+}
+
+// until gives the number of bytes before the first separator, or the length of the
+// window when it has none.
+func until(w []byte, sep byte) int {
+	for i, c := range w {
+		if c == sep {
+			return i
+		}
+	}
+	return len(w)
+}
+
+// trimmed gives the bounds of a window without the spaces around it.
+func trimmed(w []byte) (int, int) {
+	from, to := 0, len(w)
+	for from < to && w[from] == ' ' {
+		from++
+	}
+	for to > from && w[to-1] == ' ' {
+		to--
+	}
+	return from, to
+}
+
+func number(w []byte, line int) int ! BadLine {
+	if len(w) == 0 {
+		return BadLine{line, "the score is missing"}
+	}
+	n := 0
+	for _, c := range w {
+		if c < '0' || c > '9' {
+			return BadLine{line, "the score is not a number"}
+		}
+		n = n*10 + int(c-'0')
+	}
+	return n
+}
+
+// same compares a window with a text, byte by byte, with no copy of either.
+func same(w []byte, text string) bool {
+	if len(w) != len(text) {
+		return false
+	}
+	for i, c := range w {
+		if c != text[i] {
+			return false
+		}
+	}
+	return true
+}
+
+// record reads one line of the form `name, score, tag tag tag`. The name and the tags
+// are copied out of the buffer here, where the record is made, and nowhere before.
+func record(line []byte, number_ int) Record ! BadLine {
+	rest := line
+	cut := until(rest, ',')
+	if cut == len(rest) {
+		return BadLine{number_, "expected name, score, tags"}
+	}
+	from, to := trimmed(rest[:cut])
+	name := rest[from:to]
+	if len(name) == 0 {
+		return BadLine{number_, "the name is missing"}
+	}
+	rest = rest[cut+1:]
+
+	cut = until(rest, ',')
+	from, to = trimmed(rest[:cut])
+	score := number(rest[from:to], number_) or return
+	if cut < len(rest) {
+		rest = rest[cut+1:]
+	} else {
+		rest = rest[cut:]
+	}
+
+	tags := []string{}
+	for {
+		from, to = trimmed(rest)
+		rest = rest[from:to]
+		if len(rest) == 0 {
+			break
+		}
+		cut = until(rest, ' ')
+		tags = append(tags, string(rest[:cut]))
+		rest = rest[cut:]
+	}
+	return Record{name: string(name), score: score, tags: tags}
+}
+
+// wanted looks at a line without making a record of it: it reports whether the line
+// carries a tag.
+func wanted(line []byte, tag string) bool {
+	rest := line
+	for i := 0; i < 2; i++ {
+		cut := until(rest, ',')
+		if cut == len(rest) {
+			return false
+		}
+		rest = rest[cut+1:]
+	}
+	for {
+		from, to := trimmed(rest)
+		rest = rest[from:to]
+		if len(rest) == 0 {
+			return false
+		}
+		cut := until(rest, ' ')
+		if same(rest[:cut], tag) {
+			return true
+		}
+		rest = rest[cut:]
+	}
+}
+
+// load walks the buffer line by line. Each line is a window of the buffer; a comment,
+// an empty line and a line without the tag cost no allocation at all.
+func load(buffer []byte, tag string) []Record ! error {
+	kept := []Record{}
+	rest := buffer
+	number_ := 0
+	for len(rest) > 0 {
+		number_++
+		end := until(rest, '\n')
+		line := rest[:end]
+		if end < len(rest) {
+			rest = rest[end+1:]
+		} else {
+			rest = rest[end:]
+		}
+		from, to := trimmed(line)
+		line = line[from:to]
+		if len(line) == 0 || line[0] == '#' {
+			continue
+		}
+		if tag != "" && !wanted(line, tag) {
+			continue
+		}
+		kept = append(kept, record(line, number_) or return)
+	}
+	return kept
+}
+
+// redact writes through a window: every digit of the buffer between two bounds
+// becomes a star, in place.
+func redact(part inout []byte) int {
+	changed := 0
+	for i := range part {
+		if part[i] >= '0' && part[i] <= '9' {
+			part[i] = '*'
+			changed++
+		}
+	}
+	return changed
+}
+
+func show(records []Record) {
+	for _, r := range &records {
+		print(r.name, " ", r.score, " [")
+		for i, t := range r.tags {
+			if i > 0 {
+				print(" ")
+			}
+			print(t)
+		}
+		println("]")
+	}
+}
+
+func main() ! error {
+	text := "# name, score, tags\n" +
+		"ada, 97, math engines\n" +
+		"\n" +
+		"  grace , 88, compilers navy math  \n" +
+		"linus, 75\n" +
+		"barbara, 91, clu  types\n"
+	buffer := []byte(text)
+
+	all := load(buffer, "") or return
+	println(len(all), "records")
+	show(all)
+
+	math := load(buffer, "math") or return
+	println(len(math), "with math")
+	show(math)
+
+	// The records own their text: the buffer can change, and it can go, and they stay.
+	first := until(buffer, '\n')
+	second := first + 1 + until(buffer[first+1:], '\n')
+	println(redact(&buffer[first+1:second]), "digits hidden")
+	println(string(buffer[first+1 : second]))
+	again := load(buffer, "") or {
+		println(err.Error())
+		[]Record{}
+	}
+	println(len(again), "records after the change")
+	buffer = []byte("nobody, x1, none")
+	show(math)
+
+	bad := load(buffer, "") or {
+		println(err.Error())
+		return
+	}
+	println(len(bad))
+}

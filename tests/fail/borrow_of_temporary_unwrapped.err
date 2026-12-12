@@ -1,0 +1,13 @@
+error[E0803]: `find(1)` is a value that no variable holds, so there is nothing to borrow
+  at fail/borrow_of_temporary_unwrapped.cb:13:7
+   |
+13 |     b := &find(1) or { return }
+   |          ^ `&` borrows what is inside a variable, a field or an element
+   |
+note: a value that no variable holds is owned by its statement: what is inside it can be taken out as it is
+help: remove the `&`
+   |
+13 |     b := &find(1) or { return }
+   |          -
+
+cb: found 1 error; run `cb explain E0803` to read more about it

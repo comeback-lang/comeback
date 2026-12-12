@@ -1,0 +1,14 @@
+package main
+
+type Counter struct{ n int }
+
+func (c inout Counter) Add() {
+	c.n++
+}
+
+var hits Counter
+
+func main() {
+	hits.Add()
+	println(hits.n)
+}

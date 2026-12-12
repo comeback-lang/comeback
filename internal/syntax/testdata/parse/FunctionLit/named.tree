@@ -1,0 +1,18 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Bad
+
+error[E0101]: a function literal has no name
+  at FunctionLit/named.cb:4:12
+  |
+4 |     f := func helper() {
+  |               ^^^^^^ expected `(` here
+  |
+note: a function written inside an expression is a value; it gets a name from the variable it is assigned to
+help: remove the name
+  |
+4 |     f := func helper() {
+  |               ------

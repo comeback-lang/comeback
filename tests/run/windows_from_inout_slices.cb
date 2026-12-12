@@ -1,0 +1,84 @@
+package main
+
+// A variable that is given a slice the caller lent for writing holds a window of it,
+// and writes through that window reach the caller's slice.
+
+type Grid []int
+
+func (g inout Grid) Clear() {
+	cells := g
+	for i := range cells {
+		cells[i] = 0
+	}
+}
+
+func zero(w inout []int) {
+	v := w
+	v[0] = 0
+}
+
+func typed(w inout []int) {
+	var v []int = w
+	v[1] = 11
+}
+
+func swapEnds(w inout []int) {
+	v := w
+	swap(&v[0], &v[len(v)-1])
+}
+
+func double(w inout []int) {
+	v := w
+	for _, x := range &v {
+		x = x * 2
+	}
+}
+
+func pair(w inout []int, ys inout []int) {
+	a, b := w, ys
+	a[0] = 100
+	b[0] = 200
+}
+
+func crossed(xs inout []int, ys inout []int) {
+	a, b := &xs[:], &ys[:]
+	a, b = b, a
+	a[1] = 7
+	b[1] = 8
+}
+
+func show(name string, xs []int) {
+	print(name)
+	for _, x := range xs {
+		print(" ", x)
+	}
+	println()
+}
+
+func main() {
+	xs := []int{1, 2, 3}
+	ys := []int{4, 5, 6}
+	zero(&xs)
+	show("zero", xs)
+	typed(&xs)
+	show("typed", xs)
+	swapEnds(&xs)
+	show("swapEnds", xs)
+	double(&xs)
+	show("double", xs)
+	pair(&xs, &ys)
+	show("pair xs", xs)
+	show("pair ys", ys)
+	crossed(&xs, &ys)
+	show("crossed xs", xs)
+	show("crossed ys", ys)
+	g := Grid{9, 9}
+	g.Clear()
+	show("clear", g)
+	literal := func() {
+		v := &xs[:]
+		v[2] = -1
+	}
+	literal()
+	show("literal", xs)
+}

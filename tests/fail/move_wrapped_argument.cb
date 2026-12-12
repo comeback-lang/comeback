@@ -1,0 +1,13 @@
+package main
+
+type Box struct{ items []int }
+
+func count(xs []int?) int {
+	ys := &xs or { return 0 }
+	return len(ys)
+}
+
+func main() {
+	boxes := []Box{{items: []int{1, 2}}}
+	println(count(boxes[0].items))
+}

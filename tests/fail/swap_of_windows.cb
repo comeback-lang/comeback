@@ -1,0 +1,10 @@
+package main
+
+func main() {
+	a := []int{1, 2}
+	b := []int{3, 4}
+	w := &a[:1]
+	v := &b[:1]
+	swap(&w, &v)
+	println(a[0], b[0])
+}

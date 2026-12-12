@@ -39,6 +39,7 @@ const (
 	KindFloat32
 	KindFloat64
 	KindString
+	KindNoCopy // the predeclared `nocopy`: no bytes, and a struct that holds it is not copied
 	KindUntypedBool
 	KindUntypedInt
 	KindUntypedRune
@@ -56,6 +57,7 @@ const (
 	KindOptional  // T?: a T or nothing
 	KindResult    // T ! E: a value or an error
 	KindInterface // a set of methods, or a closed union of member types, or both
+	KindPointer   // *T: the one owner of a T on the heap
 )
 
 // The predeclared types. `byte` is Uint8 and `rune` is Int32.
@@ -76,6 +78,7 @@ const (
 	Float32       = Type(KindFloat32)
 	Float64       = Type(KindFloat64)
 	String        = Type(KindString)
+	NoCopy        = Type(KindNoCopy)
 	UntypedBool   = Type(KindUntypedBool)
 	UntypedInt    = Type(KindUntypedInt)
 	UntypedRune   = Type(KindUntypedRune)
@@ -87,7 +90,7 @@ var basicNames = [kindBasicEnd]string{
 	KindInvalid: "invalid type", KindBool: "bool", KindInt: "int", KindInt8: "int8", KindInt16: "int16",
 	KindInt32: "int32", KindInt64: "int64", KindUint: "uint", KindUint8: "uint8", KindUint16: "uint16",
 	KindUint32: "uint32", KindUint64: "uint64", KindUintptr: "uintptr", KindFloat32: "float32",
-	KindFloat64: "float64", KindString: "string", KindUntypedBool: "untyped bool",
+	KindFloat64: "float64", KindString: "string", KindNoCopy: "nocopy", KindUntypedBool: "untyped bool",
 	KindUntypedInt: "untyped int", KindUntypedRune: "untyped rune", KindUntypedFloat: "untyped float",
 	KindUntypedString: "untyped string",
 }
@@ -126,6 +129,10 @@ type IMethod struct {
 	// interface types written in two places are one type when they ask for the same
 	// methods, and the declaration is then the one that was met first.
 	Func int32
+	// Mode is what the interface grants a method over the value: ModeInout for one
+	// written `inout M()`, which may change the value. A type implements the method
+	// when its own receiver asks for no more.
+	Mode Mode
 }
 
 type info struct {
@@ -135,7 +142,7 @@ type info struct {
 	length   int64  // Array
 	first    int32  // Struct: its fields in Table.fields; Tuple, Func and Interface: its types in Table.elems
 	count    int32  // how many of them
-	mfirst   int32  // Interface: its methods in Table.imethods
+	mfirst   int32  // Interface: its methods in Table.imethods; Func: the modes of its parameters in Table.modes
 	mcount   int32  // how many of them
 	results  Type   // Func: a tuple
 	variadic bool   // Func: the last parameter is `...T`; its type here is the slice
@@ -151,6 +158,7 @@ type Table struct {
 	elems    []Type
 	methods  []Method
 	imethods []IMethod
+	modes    []Mode
 	interned map[string]Type
 }
 
@@ -239,13 +247,48 @@ func (t *Table) Tuple(elems []Type) Type {
 }
 
 // Func returns a function type. For a variadic function the type of the last parameter
-// is the slice the function sees. results is a tuple.
-func (t *Table) Func(params []Type, variadic bool, results Type) Type {
+// is the slice the function sees. results is a tuple. modes holds the mode of each
+// parameter, or nothing when every parameter is in the default mode: the modes are part
+// of the type, since they say what a call does to its arguments.
+func (t *Table) Func(params []Type, modes []Mode, variadic bool, results Type) Type {
 	suffix := ")" + id(results)
 	if variadic {
 		suffix = "...)" + id(results)
 	}
-	return t.list("func(", params, suffix, info{kind: KindFunc, results: results, variadic: variadic})
+	plain := true
+	for _, m := range modes {
+		plain = plain && m == ModeDefault
+	}
+	if !plain {
+		var marks strings.Builder
+		marks.WriteString("|")
+		for _, m := range modes {
+			marks.WriteString(strconv.Itoa(int(m)))
+		}
+		suffix = marks.String() + suffix
+	}
+	before := len(t.types)
+	n := info{kind: KindFunc, results: results, variadic: variadic, mfirst: -1}
+	typ := t.list("func(", params, suffix, n)
+	if !plain && int(typ) == before {
+		t.types[typ].mfirst = int32(len(t.modes))
+		t.modes = append(t.modes, modes...)
+	}
+	return typ
+}
+
+// ParamMode returns the mode of one parameter of a function type.
+func (t Table) ParamMode(x Type, i int) Mode {
+	n := t.types[x]
+	if n.kind != KindFunc || n.mfirst < 0 {
+		return ModeDefault
+	}
+	return t.modes[int(n.mfirst)+i]
+}
+
+// Pointer returns the type `*T`: the one owner of a T that lives on the heap.
+func (t *Table) Pointer(elem Type) Type {
+	return t.add(info{kind: KindPointer, elem: elem}, "*"+id(elem))
 }
 
 // Optional returns the type `T?`: a value of the element type, or nothing.
@@ -282,6 +325,9 @@ func (t *Table) Interface(methods []IMethod, members []Type) Type {
 	key.WriteString("interface{")
 	for _, m := range sorted {
 		key.WriteString(m.Name + " " + id(m.Sig) + ";")
+		if m.Mode != ModeDefault {
+			key.WriteString("mode" + strconv.Itoa(int(m.Mode)) + ";")
+		}
 	}
 	for _, m := range ids {
 		key.WriteString("|" + strconv.Itoa(m))
@@ -372,8 +418,8 @@ func (t Table) Under(x Type) Kind {
 	return t.types[t.Underlying(x)].kind
 }
 
-// Elem returns the element type of an array, a slice or an optional, or the value type
-// of a map.
+// Elem returns the element type of an array, a slice or an optional, the value type
+// of a map, or the type of what a pointer owns.
 func (t Table) Elem(x Type) Type {
 	return t.types[t.Underlying(x)].elem
 }
@@ -533,8 +579,12 @@ func (t Table) String(x Type) string {
 			key = "(" + key + ")"
 		}
 		return "map[" + key + "]" + t.inner(n.elem)
+	case KindPointer:
+		return "*" + t.inner(n.elem)
 	case KindOptional:
-		if t.types[n.elem].kind == KindResult {
+		// The signature of a function type takes what follows it, so a function that may
+		// be missing is written in parentheses.
+		if k := t.types[n.elem].kind; k == KindResult || k == KindFunc {
 			return "(" + t.String(n.elem) + ")?"
 		}
 		return t.String(n.elem) + "?"
@@ -546,7 +596,7 @@ func (t Table) String(x Type) string {
 		switch {
 		case t.types[n.elem].kind == KindTuple && t.types[n.elem].count == 0:
 			return "! " + err
-		case t.types[n.elem].kind == KindResult:
+		case t.types[n.elem].kind == KindResult || t.types[n.elem].kind == KindFunc:
 			return "(" + t.String(n.elem) + ") ! " + err
 		}
 		return t.String(n.elem) + " ! " + err
@@ -590,13 +640,24 @@ func (t Table) String(x Type) string {
 		}
 		return "(" + strings.Join(parts, ", ") + ")"
 	case KindFunc:
+		// A mode follows a name, so a type that has one names its parameters `_`.
 		parts := []string{}
 		for i := 0; i < int(n.count); i++ {
 			p := t.elems[int(n.first)+i]
+			lead := ""
+			if n.mfirst >= 0 {
+				lead = "_ "
+				switch t.modes[int(n.mfirst)+i] {
+				case ModeInout:
+					lead = "_ inout "
+				case ModeSink:
+					lead = "_ sink "
+				}
+			}
 			if n.variadic && i == int(n.count)-1 {
-				parts = append(parts, "..."+t.String(t.Elem(p)))
+				parts = append(parts, lead+"..."+t.String(t.Elem(p)))
 			} else {
-				parts = append(parts, t.String(p))
+				parts = append(parts, lead+t.String(p))
 			}
 		}
 		text := "func(" + strings.Join(parts, ", ") + ")"
@@ -664,7 +725,7 @@ func (t Table) IsString(x Type) bool {
 // can have.
 func (t Table) IsBasic(x Type) bool {
 	k := t.Under(x)
-	return k > KindInvalid && k < kindBasicEnd
+	return k > KindInvalid && k < kindBasicEnd && k != KindNoCopy
 }
 
 // Bits returns the width of an integer or floating point type. `int`, `uint` and
@@ -710,7 +771,7 @@ func (t Table) Comparable(x Type) bool {
 	u := t.Underlying(x)
 	n := t.types[u]
 	switch n.kind {
-	case KindInvalid, KindSlice, KindMap, KindTuple, KindFunc, KindResult:
+	case KindInvalid, KindSlice, KindMap, KindTuple, KindFunc, KindResult, KindPointer:
 		return false
 	case KindArray, KindOptional:
 		return t.Comparable(n.elem)
@@ -774,14 +835,19 @@ func (t Table) Ordered(x Type) bool {
 
 // IsCopy reports whether x is a copy type: one whose values are copied implicitly.
 // Numbers, booleans and strings are, and so are arrays and structs made only of copy
-// types. Slices and maps are move types, and so is anything that holds one: an optional,
-// a result or a union is a copy type when everything it can hold is. An interface
-// without members may hold anything, so it is a move type.
+// types. Slices, maps, pointers and functions are move types, and so is anything that
+// holds one: an optional, a result or a union is a copy type when everything it can hold
+// is. An interface without members may hold anything, so it is a move type. A type with
+// a cleanup method is one too, and so is a struct that holds a `nocopy` field: a second
+// copy would be cleaned up, or released, twice.
 func (t Table) IsCopy(x Type) bool {
+	if t.HasCleanup(x) {
+		return false
+	}
 	u := t.Underlying(x)
 	n := t.types[u]
 	switch n.kind {
-	case KindSlice, KindMap, KindFunc:
+	case KindSlice, KindMap, KindFunc, KindPointer, KindNoCopy:
 		return false
 	case KindTuple:
 		for i := 0; i < int(n.count); i++ {
@@ -812,15 +878,25 @@ func (t Table) IsCopy(x Type) bool {
 	return true
 }
 
+// Cleanup is the name of the method the compiler calls when the owner of a value dies.
+const Cleanup = "cleanup"
+
+// HasCleanup reports whether x is a named type that declares a cleanup method.
+func (t Table) HasCleanup(x Type) bool {
+	_, has := t.method(x, Cleanup)
+	return has
+}
+
 // HasZero reports whether x has a zero value. The zero value of an optional is none. A
 // result, a union and an interface have none: there is no value or error, no member and
-// no implementation to choose for the programmer. An array or a struct that holds such
-// a type has none either.
+// no implementation to choose for the programmer. A pointer has none, since it always
+// owns a value, and a function has none, since there is nothing to call. An array or a
+// struct that holds such a type has none either.
 func (t Table) HasZero(x Type) bool {
 	u := t.Underlying(x)
 	n := t.types[u]
 	switch n.kind {
-	case KindInvalid, KindResult, KindInterface:
+	case KindInvalid, KindResult, KindInterface, KindPointer, KindFunc:
 		return false
 	case KindArray:
 		return n.length == 0 || t.HasZero(n.elem)

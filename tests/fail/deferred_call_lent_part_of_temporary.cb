@@ -1,0 +1,14 @@
+package main
+
+type Inner struct{ items []int }
+
+type Outer struct{ in Inner }
+
+func make1() Outer { return Outer{in: Inner{items: []int{1}}} }
+
+func grow(i inout Inner) { i.items = append(i.items, 2) }
+
+func main() {
+	defer grow(&make1().in)
+	println("body")
+}

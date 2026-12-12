@@ -1,0 +1,16 @@
+package main
+
+type bag struct{ items []int }
+
+func (b inout bag) Push(n int) { b.items = append(b.items, n) }
+
+func keep(f sink func(int)) func(int) { return f }
+
+func main() {
+	b := bag{}
+	push := b.Push
+	push(1)
+	defer push(2)
+	held := keep(b.Push)
+	held(3)
+}

@@ -1,0 +1,13 @@
+error[E0101]: `defer` needs a call
+  at fail/defer_of_parenthesized_call.cb:8:8
+  |
+8 |     defer (done())
+  |     ~~~~~ `defer` runs a call when the function around it returns
+  |           ^^^^^^^^ the call stands in parentheses
+  |
+help: remove the parentheses
+  |
+8 |     defer done()
+  |           +++++
+
+cb: found 1 error; run `cb explain E0101` to read more about it

@@ -1,0 +1,13 @@
+error[E0809]: `x.tables` cannot be assigned inside a loop that ranges over `x.tables[0]`
+  at fail/owner_assigned_in_loop.cb:11:3
+   |
+ 9 |     for k := range x.tables[0] {
+   |                    ~~~~~~~~~~~ the loop holds `x.tables[0]` until it ends
+10 |         println(k)
+11 |         x.tables = []map[int]int{}
+   |         ^^^^^^^^ the map that the loop is walking is part of this
+   |
+note: a `range` loop holds the map it ranges over while it runs: the body of the loop may assign, insert and delete entries, and may not replace the map
+help: build the new map in another variable, and assign it after the loop
+
+cb: found 1 error; run `cb explain E0809` to read more about it

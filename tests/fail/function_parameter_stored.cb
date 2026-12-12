@@ -1,0 +1,12 @@
+package main
+
+type Handler struct{ run func() int }
+
+func wrap(f func() int) Handler {
+	return Handler{run: f}
+}
+
+func main() {
+	h := wrap(func() int { return 1 })
+	println(h.run())
+}

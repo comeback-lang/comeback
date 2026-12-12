@@ -1,0 +1,24 @@
+File package=main
+  TypeDecl
+    TypeSpec
+      name: Ident Button
+      type: StructType
+        Field
+          names:
+            Ident onClick
+          type: FuncType
+            signature: Signature
+        Field
+          names:
+            Ident less
+          type: FuncType
+            signature: Signature
+              parameters:
+                Param
+                  names:
+                    Ident a
+                    Ident b
+                  type: Ident int
+              results:
+                Param
+                  type: Ident bool

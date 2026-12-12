@@ -1,0 +1,540 @@
+package emit
+
+import (
+	"strconv"
+	"strings"
+
+	"github.com/comeback-lang/comeback/internal/llvmir"
+	"github.com/comeback-lang/comeback/internal/mir"
+	"github.com/comeback-lang/comeback/internal/types"
+)
+
+// Frees.
+//
+// Drop elaboration says where a value dies, and the emitter says what that means for
+// each type. There is one function for a type, written when it is first needed: it
+// gets the address of a value and frees what the value owns. A slice frees what its
+// elements own and then its buffer; a map its entries and what it is kept in; a pointer
+// what it points to and then the allocation; a struct and an array their parts in
+// order; a value with alternatives the alternative it is; an interface value what it
+// holds, by the function its type has, and its box. A string gives up its share of the
+// bytes, and the last string to do so frees them.
+//
+// Every such function leaves a value of zero bytes alone: that is a slice without a
+// buffer, a map that never held an entry, an optional that is none. So a place that
+// was set to zero, an element past the length of a slice or the value of a new entry
+// of a map, can be assigned like one that holds a value.
+//
+// A value of a copy type that holds strings is copied by its bytes, and the copy then
+// takes a count for each string: the second kind of function here.
+//
+// Nothing in this file decides when to free. A free that is missing, or one too many,
+// is a mistake of the passes before, and the second pass of the verifier is what finds
+// it.
+
+// bits reports whether a place is a local that holds the bits of a value another owns.
+func (e *emitter) bits(p mir.Place) bool {
+	return !p.Global && len(p.Proj) == 0 && e.f.Locals[p.Root].Dependent && !e.f.Locals[p.Root].Ref
+}
+
+// shared reports whether a copy of a value of a type takes counts: a copy type that
+// holds a string.
+func (e *emitter) shared(t types.Type) bool {
+	return e.p.Types.IsCopy(t) && e.p.Types.NeedsDrop(t)
+}
+
+// kept takes the counts for an operand that was stored at an address as a value of
+// its own. A value that was moved there brings its counts along, and a constant
+// shares nothing.
+func (e *emitter) kept(o mir.Operand, at string) {
+	if o.Kind == mir.OperandCopy && e.shared(o.Type) {
+		e.keepAt(at, o.Type)
+	}
+}
+
+// keepAt takes a count for every string that the value of a copy type at an address
+// holds.
+func (e *emitter) keepAt(at string, t types.Type) {
+	if !e.shared(t) {
+		return
+	}
+	if e.kind(t) == types.KindString {
+		owner := e.def("load ptr, ptr " + e.def("getelementptr inbounds "+stringType+", ptr "+at+", i32 0, i32 2"))
+		e.line("call void " + e.rt("cb.string.keep") + "(ptr " + owner + ")")
+		return
+	}
+	e.line("call void " + e.keeping(t) + "(ptr " + at + ")")
+}
+
+// dropAt frees what the value of a type at an address owns.
+func (e *emitter) dropAt(at string, t types.Type) {
+	if !e.p.Types.NeedsDrop(t) {
+		return
+	}
+	if e.kind(t) == types.KindString {
+		owner := e.def("load ptr, ptr " + e.def("getelementptr inbounds "+stringType+", ptr "+at+", i32 0, i32 2"))
+		e.line("call void " + e.rt("cb.string.drop") + "(ptr " + owner + ")")
+		return
+	}
+	e.line("call void " + e.dropping(t) + "(ptr " + at + ")")
+}
+
+// move copies the bytes of a value from one address to another: the value is at the
+// second address afterwards, as far as the program is concerned.
+func (e *emitter) move(to string, from string, t types.Type) {
+	if e.inMemory(t) {
+		e.copy(to, from, t)
+		return
+	}
+	e.line("store " + e.ty(t) + " " + e.def("load "+e.ty(t)+", ptr "+from) + ", ptr " + to)
+}
+
+// each calls do with the address of every element from one index up to another, of
+// the elements of a type that start at data.
+func (e *emitter) each(data string, from string, to string, elem types.Type, do func(at string)) {
+	i := e.slot("i64")
+	e.takes(8)
+	head, body, done := e.label("each"), e.label("element"), e.label("after")
+	e.line("store i64 " + from + ", ptr " + i)
+	e.line("br label %" + head)
+	e.mark(head)
+	index := e.def("load i64, ptr " + i)
+	e.line("br i1 " + e.def("icmp ult i64 "+index+", "+to) + ", label %" + body + ", label %" + done)
+	e.mark(body)
+	do(e.def("getelementptr inbounds " + e.ty(elem) + ", ptr " + data + ", i64 " + index))
+	e.line("store i64 " + e.def("add i64 "+index+", 1") + ", ptr " + i)
+	e.line("br label %" + head)
+	e.mark(done)
+}
+
+// drop emits a StmtDrop.
+func (e *emitter) drop(s mir.Stmt) {
+	at, t := e.address(s.Base)
+	if !s.Flag {
+		e.dropAt(at, t)
+		return
+	}
+	// Only what the value is kept in: the value itself has left it.
+	switch {
+	case e.kind(t) == types.KindPointer:
+		e.m.Declare("void @free(ptr)")
+		e.line("call void @free(ptr " + e.def("load ptr, ptr "+at) + ")")
+	case e.p.Types.IsDynamic(t):
+		e.line("call void " + e.rt("cb.iface.release") + "(ptr " + at + ")")
+	default:
+		broken("a value of the type " + e.p.Types.String(t) + " that is kept in nothing of its own")
+	}
+}
+
+// finish ends a function the emitter wrote for a type, with the one parameter %p, out
+// of what it gathered since the state of the function under construction was set aside.
+func (e *emitter) finish(state saved, comment string, name string) {
+	e.line("ret void")
+	e.guard("cb made a mistake: a value is freed or copied as an alternative it is not; please report it")
+	lines := []string{"; " + comment, "define internal void " + name + "(ptr %p)" + e.attributes() + " {", "entry:"}
+	lines = append(lines, e.head...)
+	lines = append(lines, e.body...)
+	lines = append(lines, "}")
+	e.back(state)
+	e.made = append(e.made, strings.Join(lines, "\n"))
+}
+
+// parts calls do for every part of a struct, a tuple, an array or a value with
+// alternatives at %p that a test accepts, with the address of the part and its type.
+// For a value with alternatives it is the one alternative the value is.
+func (e *emitter) parts(u types.Type, wanted func(t types.Type) bool, do func(at string, t types.Type)) {
+	T := e.p.Types
+	ty := e.ty(u)
+	switch T.Kind(u) {
+	case types.KindStruct:
+		for i := 0; i < T.NumFields(u); i++ {
+			if ft := T.Field(u, i).Type; wanted(ft) {
+				do(e.def("getelementptr inbounds "+ty+", ptr %p, i32 0, i32 "+strconv.Itoa(i)), ft)
+			}
+		}
+	case types.KindTuple:
+		for i := 0; i < T.Count(u); i++ {
+			if ft := T.At(u, i); wanted(ft) {
+				do(e.def("getelementptr inbounds "+ty+", ptr %p, i32 0, i32 "+strconv.Itoa(i)), ft)
+			}
+		}
+	case types.KindArray:
+		elem := T.Elem(u)
+		e.each("%p", "0", strconv.FormatInt(T.Len(u), 10), elem, func(at string) {
+			do(at, elem)
+		})
+	case types.KindOptional, types.KindResult, types.KindInterface:
+		if e.dense(u) {
+			// The one word is the pointer, or null for none: the function for a
+			// pointer leaves null alone.
+			do("%p", T.Elem(u))
+			return
+		}
+		tag := e.tag("%p", u)
+		cases := []string{}
+		for alt := 0; alt < mir.Alternatives(T, u); alt++ {
+			if holds := mir.Holds(T, u, alt); holds != types.Invalid && wanted(holds) {
+				cases = append(cases, "i8 "+strconv.Itoa(alt)+", label %alt"+strconv.Itoa(alt))
+			}
+		}
+		e.line("switch i8 " + tag + ", label %none [ " + strings.Join(cases, " ") + " ]")
+		for alt := 0; alt < mir.Alternatives(T, u); alt++ {
+			holds := mir.Holds(T, u, alt)
+			if holds == types.Invalid || !wanted(holds) {
+				continue
+			}
+			e.mark("alt" + strconv.Itoa(alt))
+			do(e.payload("%p", u), holds)
+			e.line("br label %none")
+		}
+		e.mark("none")
+	default:
+		broken("the parts of a value of the type " + T.String(u))
+	}
+}
+
+// dropping returns the name of the function that frees what a value of a type owns,
+// given its address. The function is written when first asked for.
+func (e *emitter) dropping(t types.Type) string {
+	T := e.p.Types
+	u := T.Underlying(t)
+	if T.IsDynamic(u) {
+		// One routine frees the interface values of every type: what they hold says how.
+		return e.rt("cb.iface.drop")
+	}
+	// A type with a cleanup method is freed in its own way, whatever it is made of.
+	k := u
+	if T.HasCleanup(t) {
+		k = t
+	}
+	if name, ok := e.drops[k]; ok {
+		return name
+	}
+	name := "@cb.drop." + strconv.Itoa(len(e.drops))
+	e.drops[k] = name
+	state := e.aside()
+	e.m.Declare("void @free(ptr)")
+	if T.HasCleanup(t) {
+		// The cleanup method runs first, on the value itself, while every part of it
+		// is still there.
+		sel := T.Lookup(t, types.Cleanup)
+		if sel.Kind != types.MethodSel {
+			broken("a cleanup method of " + T.String(t) + " that is no method")
+		}
+		e.line("call void " + llvmir.Global(e.p.Funcs[sel.Method.Func].Name) + "(ptr %p)")
+	}
+	switch T.Kind(u) {
+	case types.KindString:
+		owner := e.def("load ptr, ptr " + e.def("getelementptr inbounds "+stringType+", ptr %p, i32 0, i32 2"))
+		e.line("call void " + e.rt("cb.string.drop") + "(ptr " + owner + ")")
+	case types.KindSlice:
+		v := e.def("load " + sliceType + ", ptr %p")
+		data := e.part(sliceType, v, 0)
+		if elem := T.Elem(u); T.NeedsDrop(elem) {
+			e.each(data, "0", e.part(sliceType, v, 1), elem, func(at string) {
+				e.dropAt(at, elem)
+			})
+		}
+		e.line("call void @free(ptr " + data + ")")
+	case types.KindMap:
+		e.line("call void " + e.rt("cb.map.free") + "(ptr " + e.def("load ptr, ptr %p") + ", ptr " + e.descriptor(u) + ")")
+	case types.KindPointer:
+		// Null is the none of an optional pointer, and a place that was set to zero.
+		q := e.def("load ptr, ptr %p")
+		e.line("br i1 " + e.def("icmp eq ptr "+q+", null") + ", label %nothing, label %owned")
+		e.mark("owned")
+		e.dropAt(q, T.Elem(u))
+		e.line("call void @free(ptr " + q + ")")
+		e.line("br label %nothing")
+		e.mark("nothing")
+	case types.KindStruct, types.KindTuple, types.KindArray, types.KindOptional, types.KindResult, types.KindInterface:
+		e.parts(u, T.NeedsDrop, e.dropAt)
+	case types.KindFunc:
+		e.dropFunc("%p")
+	case types.KindNoCopy:
+	default:
+		if !T.HasCleanup(t) {
+			broken("a free of a value of the type " + T.String(t))
+		}
+	}
+	e.finish(state, "frees what "+article(T.String(t))+" owns", name)
+	return name
+}
+
+// keeping returns the name of the function that takes a count for every string that a
+// value of a copy type holds, given its address.
+func (e *emitter) keeping(t types.Type) string {
+	T := e.p.Types
+	u := T.Underlying(t)
+	if name, ok := e.keeps[u]; ok {
+		return name
+	}
+	name := "@cb.keep." + strconv.Itoa(len(e.keeps))
+	e.keeps[u] = name
+	state := e.aside()
+	switch T.Kind(u) {
+	case types.KindString:
+		owner := e.def("load ptr, ptr " + e.def("getelementptr inbounds "+stringType+", ptr %p, i32 0, i32 2"))
+		e.line("call void " + e.rt("cb.string.keep") + "(ptr " + owner + ")")
+	case types.KindStruct, types.KindTuple, types.KindArray, types.KindOptional, types.KindResult, types.KindInterface:
+		e.parts(u, e.shared, e.keepAt)
+	default:
+		broken("a copy of a value of the type " + T.String(t) + ", which is not copied")
+	}
+	e.finish(state, "takes the counts of a copy of "+article(T.String(t)), name)
+	return name
+}
+
+// cloneAt makes the bytes at an address, which are those of a value that another place
+// holds, a value of its own: a deep copy. A string takes a count, and everything else
+// that is owned is copied.
+func (e *emitter) cloneAt(at string, t types.Type) {
+	T := e.p.Types
+	if !T.NeedsDrop(t) {
+		return
+	}
+	if T.IsCopy(t) {
+		e.keepAt(at, t)
+		return
+	}
+	e.line("call void " + e.cloning(t) + "(ptr " + at + ")")
+}
+
+// cloning returns the name of the function that makes the bytes of a value of a move
+// type at an address a value of its own. The function is written when first asked for.
+func (e *emitter) cloning(t types.Type) string {
+	T := e.p.Types
+	u := T.Underlying(t)
+	if name, ok := e.clones[u]; ok {
+		return name
+	}
+	name := "@cb.clone." + strconv.Itoa(len(e.clones))
+	e.clones[u] = name
+	state := e.aside()
+	switch T.Kind(u) {
+	case types.KindSlice:
+		// A buffer of its own for the elements that are there, and no room for more.
+		elem := T.Elem(u)
+		v := e.def("load " + sliceType + ", ptr %p")
+		data, n := e.part(sliceType, v, 0), e.part(sliceType, v, 1)
+		fresh := e.def("call " + sliceType + " " + e.rt("cb.slice.make") + "(i64 " + n + ", i64 " + n + ", i64 " + e.size(elem) + ")")
+		made := e.part(sliceType, fresh, 0)
+		e.m.Declare("void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1)")
+		e.line("call void @llvm.memcpy.p0.p0.i64(ptr " + made + ", ptr " + data + ", i64 " + e.def("mul i64 "+n+", "+e.size(elem)) + ", i1 false)")
+		e.line("store " + sliceType + " " + fresh + ", ptr %p")
+		if T.NeedsDrop(elem) {
+			e.each(made, "0", n, elem, func(at string) {
+				e.cloneAt(at, elem)
+			})
+		}
+	case types.KindMap:
+		// A map of its own, which gets a copy of every entry.
+		kt, vt := T.Key(u), T.Elem(u)
+		entry := e.entryType(u)
+		old := e.def("load ptr, ptr %p")
+		e.line("store ptr null, ptr %p")
+		e.line("br i1 " + e.def("icmp eq ptr "+old+", null") + ", label %nothing, label %entries")
+		e.mark("entries")
+		m := e.def("call ptr " + e.rt("cb.map.own") + "(ptr %p)")
+		used := e.def("load i64, ptr " + e.def("getelementptr inbounds "+mapType+", ptr "+old+", i32 0, i32 2"))
+		from := e.def("load ptr, ptr " + old)
+		i := e.slot("i64")
+		e.takes(8)
+		key := e.room(kt)
+		flag := e.slot("i8")
+		e.takes(1)
+		e.line("store i64 0, ptr " + i)
+		e.line("br label %next")
+		e.mark("next")
+		pos := e.def("call i64 " + e.rt("cb.map.next") + "(ptr " + old + ", i64 " + e.stride(u) + ", i64 " + e.def("load i64, ptr "+i) + ", i64 " + used + ")")
+		e.line("br i1 " + e.def("icmp eq i64 "+pos+", -1") + ", label %nothing, label %one")
+		e.mark("one")
+		e.move(key, e.def("getelementptr inbounds "+entry+", ptr "+from+", i64 "+pos+", i32 1"), kt)
+		e.cloneAt(key, kt)
+		found := e.def("call ptr " + e.rt("cb.map.entry") + "(ptr " + m + ", ptr " + e.descriptor(u) + ", ptr " + key + ", ptr " + flag + ")")
+		value := e.def("getelementptr inbounds " + entry + ", ptr " + found + ", i32 0, i32 2")
+		e.move(value, e.def("getelementptr inbounds "+entry+", ptr "+from+", i64 "+pos+", i32 2"), vt)
+		e.cloneAt(value, vt)
+		e.line("store i64 " + e.def("add i64 "+pos+", 1") + ", ptr " + i)
+		e.line("br label %next")
+		e.mark("nothing")
+	case types.KindPointer:
+		// An allocation of its own for a copy of what the pointer owns. Null is the
+		// none of an optional pointer.
+		elem := T.Elem(u)
+		q := e.def("load ptr, ptr %p")
+		e.line("br i1 " + e.def("icmp eq ptr "+q+", null") + ", label %nothing, label %owned")
+		e.mark("owned")
+		size := e.size(elem)
+		if T.Size(elem, layout) == 0 {
+			size = "1"
+		}
+		box := e.def("call ptr " + e.rt("cb.alloc") + "(i64 " + size + ")")
+		e.move(box, q, elem)
+		e.line("store ptr " + box + ", ptr %p")
+		e.cloneAt(box, elem)
+		e.line("br label %nothing")
+		e.mark("nothing")
+	case types.KindStruct, types.KindTuple, types.KindArray, types.KindOptional, types.KindResult, types.KindInterface:
+		e.parts(u, T.NeedsDrop, e.cloneAt)
+	default:
+		broken("a copy of a value of the type " + T.String(t))
+	}
+	e.finish(state, "makes the bytes of "+article(T.String(t))+" a copy that owns what it holds", name)
+	return name
+}
+
+// Marks for the sanitizer.
+//
+// AddressSanitizer stops a program that reads or writes memory it marked as not to be
+// touched. It marks what the program freed by itself. A build for it also marks what
+// is still allocated and holds no value any longer: the storage of a local whose scope
+// ended or that was moved from, and the room of a slice past its length once the
+// slice was cut short. A borrow that outlived what it borrowed then stops the program
+// where it is used, also when the memory behind it was never given back.
+//
+// Only the variables and temporaries that have storage of their own in the frame are
+// marked: a parameter may live in the frame of the caller.
+
+// storage returns the address and the size of the storage of a local that the marks
+// are kept for, or nothing.
+func (e *emitter) storage(p mir.Place) (string, string) {
+	if p.Global || len(p.Proj) != 0 || !strings.HasPrefix(e.addr[p.Root], "%l") {
+		return "", ""
+	}
+	l := e.f.Locals[p.Root]
+	if l.Kind != mir.LocalVar && l.Kind != mir.LocalTemp {
+		return "", ""
+	}
+	if l.Ref {
+		return e.addr[p.Root], "8"
+	}
+	return e.addr[p.Root], e.size(l.Type)
+}
+
+// live takes the mark off the storage of a local that is about to be given a value.
+func (e *emitter) live(dest mir.Place) {
+	if at, size := e.storage(dest); at != "" {
+		e.m.Declare("void @__asan_unpoison_memory_region(ptr, i64)")
+		e.line("call void @__asan_unpoison_memory_region(ptr " + at + ", i64 " + size + ")")
+	}
+}
+
+// dead marks the storage of a local that holds no value any longer.
+func (e *emitter) dead(local int32) {
+	if at, size := e.storage(mir.LocalPlace(local)); at != "" {
+		e.m.Declare("void @__asan_poison_memory_region(ptr, i64)")
+		e.line("call void @__asan_poison_memory_region(ptr " + at + ", i64 " + size + ")")
+	}
+}
+
+// leaves returns the locals that a statement leaves without a value: those whose
+// storage it ends, and those it moves a value out of.
+func leaves(s mir.Stmt) []int32 {
+	out := []int32{}
+	if s.Kind == mir.StmtEnd {
+		out = append(out, s.Locals...)
+		return out
+	}
+	read := []mir.Operand{s.A, s.B}
+	read = append(read, s.Args...)
+	for _, o := range read {
+		if o.Kind != mir.OperandMove || o.Place.Global || len(o.Place.Proj) != 0 {
+			continue
+		}
+		if s.Kind == mir.StmtAssign && !s.Dest.Global && s.Dest.Root == o.Place.Root {
+			continue // the statement gave it a value again
+		}
+		out = append(out, o.Place.Root)
+	}
+	return out
+}
+
+// gives returns the locals that a call takes the value of.
+func gives(t mir.Term) []int32 {
+	out := []int32{}
+	if t.Kind != mir.TermCall && t.Kind != mir.TermCallMethod && t.Kind != mir.TermCallValue {
+		return out
+	}
+	for _, arg := range t.Args {
+		o := arg.Value
+		if o.Kind != mir.OperandMove || o.Place.Global || len(o.Place.Proj) != 0 {
+			continue
+		}
+		again := false
+		for _, d := range t.Dests {
+			if !d.Global && d.Root == o.Place.Root {
+				again = true // the call gave it a value again
+			}
+		}
+		if !again {
+			out = append(out, o.Place.Root)
+		}
+	}
+	return out
+}
+
+// given marks, in a build for the sanitizer, the locals whose value a call took over,
+// once the call has returned.
+func (e *emitter) given(t mir.Term) {
+	if !e.opts.Sanitize {
+		return
+	}
+	for _, local := range gives(t) {
+		e.dead(local)
+	}
+}
+
+// left marks what a statement left without a value.
+func (e *emitter) left(s mir.Stmt) {
+	for _, local := range leaves(s) {
+		e.dead(local)
+	}
+}
+
+// unmark takes every mark off the frame where the function returns: the sanitizer
+// clears only the marks it set itself, and the next function to use this part of the
+// stack would find ours.
+func (e *emitter) unmark() {
+	seen := map[int32]bool{}
+	clear := func(locals []int32) {
+		for _, local := range locals {
+			if !seen[local] {
+				seen[local] = true
+				e.live(mir.LocalPlace(local))
+			}
+		}
+	}
+	for _, b := range e.f.Blocks {
+		for _, s := range b.Stmts {
+			clear(leaves(s))
+		}
+		clear(gives(b.Term))
+	}
+}
+
+// spare marks, in a build for the sanitizer, the room a slice has past its length:
+// as not to be touched when the slice was cut short, and as usable again before the
+// slice grows into it.
+func (e *emitter) spare(v string, elem types.Type, off bool) {
+	if !e.opts.Sanitize {
+		return
+	}
+	data, n, c := e.part(sliceType, v, 0), e.part(sliceType, v, 1), e.part(sliceType, v, 2)
+	from := e.def("getelementptr inbounds " + e.ty(elem) + ", ptr " + data + ", i64 " + n)
+	bytes := e.def("mul i64 " + e.def("sub i64 "+c+", "+n) + ", " + e.size(elem))
+	name := "__asan_unpoison_memory_region"
+	if off {
+		name = "__asan_poison_memory_region"
+	}
+	e.m.Declare("void @" + name + "(ptr, i64)")
+	e.line("call void @" + name + "(ptr " + from + ", i64 " + bytes + ")")
+}
+
+// article puts the name of a type in a comment with its article.
+func article(name string) string {
+	if name != "" && strings.ContainsRune("aeiouAEIOU", rune(name[0])) {
+		return "an " + name
+	}
+	return "a " + name
+}

@@ -74,12 +74,11 @@ func main() {
 	}
 
 	// The key is computed once.
-	println(seen[next()] or { -1 }, keys)
+	keys := 0
+	println(seen[next(&keys)] or { -1 }, keys)
 }
 
-var keys int
-
-func next() string {
+func next(keys inout int) string {
 	keys++
 	return "b"
 }

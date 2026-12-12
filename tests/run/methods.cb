@@ -58,8 +58,10 @@ func (ids IDs) Sum() int {
 	return t
 }
 
-func (ids inout IDs) Add(id int) {
+// A slice grows in the hands of its owner: the method takes it over and returns it.
+func (ids sink IDs) Add(id int) IDs {
 	ids = append(ids, id)
+	return ids
 }
 
 type Pair struct {
@@ -95,7 +97,7 @@ func main() {
 	println(pr.a.n, pr.b.n)
 
 	var ids IDs
-	ids.Add(4)
-	ids.Add(5)
+	ids = ids.Add(4)
+	ids = ids.Add(5)
 	println(len(ids), ids.Sum(), IDs{1, 2, 3}.Sum())
 }

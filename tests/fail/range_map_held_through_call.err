@@ -1,0 +1,12 @@
+error[E0809]: `st` cannot be lent for writing inside a loop that ranges over `st.words`
+  at fail/range_map_held_through_call.cb:14:3
+   |
+13 |     for k, n := range st.words {
+   |                       ~~~~~~~~ the loop holds `st.words` until it ends
+14 |         st.reset()
+   |         ^^ the map that the loop is walking is part of this
+   |
+note: a `range` loop holds the map it ranges over while it runs: the body of the loop may assign, insert and delete entries, and may not replace the map
+help: build the new map in another variable, and assign it after the loop
+
+cb: found 1 error; run `cb explain E0809` to read more about it

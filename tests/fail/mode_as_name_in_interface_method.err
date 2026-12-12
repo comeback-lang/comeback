@@ -1,0 +1,14 @@
+error[E0817]: `sink` is the name of this parameter, not its mode
+  at fail/mode_as_name_in_interface_method.cb:4:7
+  |
+4 |     Take(sink []int) int
+  |          ^^^^ read as a name: a mode follows the name it applies to
+  |
+note: a mode stands after the name of its parameter, so that a parameter that Go code names `sink` keeps its meaning; in a method of an interface the name of a parameter is never used, so the mode was most likely meant
+help: if `sink` is meant as the name, give the parameter another name or none
+help: name the parameter `_`, and `sink` is its mode
+  |
+4 |     Take(_ sink []int) int
+  |          +
+
+cb: found 1 error; run `cb explain E0817` to read more about it

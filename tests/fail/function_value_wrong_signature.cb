@@ -1,0 +1,11 @@
+package main
+
+func each(xs []int, visit func(x int)) {
+	for i := 0; i < len(xs); i++ {
+		visit(xs[i])
+	}
+}
+
+func main() {
+	each([]int{1}, func(x string) {})
+}

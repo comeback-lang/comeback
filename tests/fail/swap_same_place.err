@@ -1,0 +1,10 @@
+error[E0814]: `swap` is given `x` twice
+  at fail/swap_same_place.cb:5:2
+  |
+5 |     swap(&x, &x)
+  |     ^^^^^^^^^^^^ `x` is lent for writing here
+  |
+note: `swap` exchanges the values of two places, and the two must not be one place or parts of each other; two elements of one slice or array are allowed, as `swap(&a[i], &a[j])`
+help: name two places that do not overlap
+
+cb: found 1 error; run `cb explain E0814` to read more about it

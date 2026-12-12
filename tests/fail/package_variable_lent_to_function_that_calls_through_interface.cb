@@ -1,0 +1,27 @@
+package main
+
+type config struct{ rows [][]int }
+
+var cfg config
+
+func firstRow() int {
+	return len(cfg.rows[0])
+}
+
+type Peeker interface{ Peek() int }
+
+type Fixed struct{}
+
+func (f Fixed) Peek() int { return 1 }
+
+func setup(c inout config, p Peeker) {
+	c.rows = append(c.rows, []int{p.Peek()})
+}
+
+func init() {
+	setup(&cfg, Fixed{})
+}
+
+func main() {
+	println(firstRow())
+}

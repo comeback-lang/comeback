@@ -1,0 +1,14 @@
+error[E0817]: `inout` is the name of this parameter, not its mode
+  at fail/mode_as_name_in_function_type.cb:3:18
+  |
+3 | type Filler func(inout []byte) int
+  |                  ^^^^^ read as a name: a mode follows the name it applies to
+  |
+note: a mode stands after the name of its parameter, so that a parameter that Go code names `inout` keeps its meaning; in a function type the name of a parameter is never used, so the mode was most likely meant
+help: if `inout` is meant as the name, give the parameter another name or none
+help: name the parameter `_`, and `inout` is its mode
+  |
+3 | type Filler func(_ inout []byte) int
+  |                  +
+
+cb: found 1 error; run `cb explain E0817` to read more about it

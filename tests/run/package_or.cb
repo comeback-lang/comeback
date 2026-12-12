@@ -59,7 +59,8 @@ func main() {
 	println(depth, width, limit, broken)
 	show(mode)
 	show(level)
-	mode = true
-	show(mode)
+	var now Setting = mode
+	now = true
+	show(now)
 	println(missing == none, chosen or { 0 })
 }

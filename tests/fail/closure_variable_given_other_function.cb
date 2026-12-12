@@ -1,0 +1,10 @@
+package main
+
+func main() {
+	xs := []int{1, 2, 3}
+	w := xs[1:]
+	size := func() int { return len(w) }
+	println(size())
+	size = func() int { return 0 }
+	println(size())
+}

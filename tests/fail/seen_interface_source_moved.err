@@ -1,0 +1,14 @@
+error[E0811]: `s` is moved while `g` borrows from it for writing
+  at fail/seen_interface_source_moved.cb:29:12
+   |
+28 |     if g := &s.(Grower) {
+   |        ~~~~~~~~~~~~~~~~ `g` borrows `s` here, to write through it
+29 |         moved := s
+   |                  ^ `s` is moved here
+30 |         g.Grow()
+   |         ~~~~~~~~ `g` is used here, after that
+   |
+note: a borrow refers to a value where it is; a value that is moved is no longer there, and the borrow would be left with storage that holds nothing
+help: use `g` for the last time before `s` is moved: a borrow ends where it is last used
+
+cb: found 1 error; run `cb explain E0811` to read more about it

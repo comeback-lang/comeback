@@ -1,0 +1,362 @@
+package own
+
+import (
+	"github.com/comeback-lang/comeback/internal/mir"
+	"github.com/comeback-lang/comeback/internal/source"
+	"github.com/comeback-lang/comeback/internal/types"
+	"strings"
+)
+
+// naming says which package variables every function of a program uses by name,
+// itself or through a function it calls. A function that is lent a package variable
+// for writing, while the package is initialized, must not be one that also names it.
+type naming struct {
+	// uses is by function and package variable.
+	uses [][]bool
+	// where is by function and package variable: the place in the source where the
+	// variable is named, in the function or in one it calls.
+	where [][]source.Span
+	// any is by package variable: some function that can be called names it. A call
+	// through an interface value may run any of them.
+	any      []bool
+	anyWhere []source.Span
+	// value is by package variable: a function that some function value is made of
+	// names it, itself or through a function it calls. A call through a function
+	// value may run any of those.
+	value      []bool
+	valueWhere []source.Span
+	// loose is by function and package variable: the function comes to the variable
+	// through a call that may run more than one function, an interface method or a
+	// function value, and not through calls that name what they call.
+	loose [][]bool
+}
+
+// named finds what every function of a program names.
+func named(p mir.Program) naming {
+	n := naming{uses: [][]bool{}, where: [][]source.Span{}, any: make([]bool, len(p.Globals)), anyWhere: make([]source.Span, len(p.Globals))}
+	n.value, n.valueWhere = make([]bool, len(p.Globals)), make([]source.Span, len(p.Globals))
+	starts := make([]bool, len(p.Funcs))
+	for _, s := range p.Start {
+		starts[s] = true
+	}
+	// The functions that function values are made of.
+	values := []int32{}
+	for _, f := range p.Funcs {
+		for _, b := range f.Blocks {
+			for _, s := range b.Stmts {
+				if s.Kind == mir.StmtAssign && s.Rv == mir.RvClosure && int(s.Func) >= 0 && int(s.Func) < len(p.Funcs) {
+					values = append(values, s.Func)
+				}
+			}
+		}
+	}
+	for i, f := range p.Funcs {
+		uses := make([]bool, len(p.Globals))
+		where := make([]source.Span, len(p.Globals))
+		note := func(place mir.Place, span source.Span) {
+			if place.Global && !uses[place.Root] {
+				uses[place.Root] = true
+				where[place.Root] = span
+			}
+		}
+		operand := func(o mir.Operand, span source.Span) {
+			if o.Reads() {
+				note(o.Place, pick(o, span))
+			}
+		}
+		for _, b := range f.Blocks {
+			for _, s := range b.Stmts {
+				if s.Kind == mir.StmtEnd {
+					continue
+				}
+				operand(s.A, s.Span)
+				operand(s.B, s.Span)
+				for _, arg := range s.Args {
+					operand(arg, s.Span)
+				}
+				if s.Kind != mir.StmtPrint {
+					note(s.Dest, s.Span)
+				}
+				if s.UsesBase() || s.Kind == mir.StmtBorrow || s.Kind == mir.StmtDelete || s.Kind == mir.StmtClear || s.Kind == mir.StmtSwap || s.Kind == mir.StmtDrop {
+					note(s.Base, s.Span)
+				}
+			}
+			t := b.Term
+			operand(t.A, t.Span)
+			operand(t.X, t.Span)
+			operand(t.Y, t.Span)
+			for _, arg := range t.Args {
+				operand(arg.Value, t.Span)
+			}
+			for _, d := range t.Dests {
+				note(d, t.Span)
+			}
+		}
+		n.uses = append(n.uses, uses)
+		n.where = append(n.where, where)
+		n.loose = append(n.loose, make([]bool, len(p.Globals)))
+		if !starts[i] {
+			for g := range uses {
+				if uses[g] && !n.any[g] {
+					n.any[g] = true
+					n.anyWhere[g] = where[g]
+				}
+			}
+		}
+	}
+	// What a function calls, it uses too.
+	for changed := true; changed; {
+		changed = false
+		for i, f := range p.Funcs {
+			for _, b := range f.Blocks {
+				for _, s := range b.Stmts {
+					// A call that is held back is made when the function returns.
+					if s.Kind != mir.StmtAssign || s.Rv != mir.RvDefer || int(s.Func) < 0 || int(s.Func) >= len(p.Funcs) {
+						continue
+					}
+					for g := range n.uses[i] {
+						if n.uses[s.Func][g] && !n.uses[i][g] {
+							n.uses[i][g] = true
+							n.where[i][g] = n.where[s.Func][g]
+							n.loose[i][g] = n.loose[s.Func][g]
+							changed = true
+						}
+					}
+				}
+				t := b.Term
+				switch t.Kind {
+				case mir.TermCall:
+					if int(t.Func) < 0 || int(t.Func) >= len(p.Funcs) {
+						continue
+					}
+					for g := range n.uses[i] {
+						if n.uses[t.Func][g] && !n.uses[i][g] {
+							n.uses[i][g] = true
+							n.where[i][g] = n.where[t.Func][g]
+							n.loose[i][g] = n.loose[t.Func][g]
+							changed = true
+						}
+					}
+				case mir.TermCallMethod:
+					// A call through an interface value may run any function.
+					for g := range n.uses[i] {
+						if n.any[g] && !n.uses[i][g] {
+							n.uses[i][g] = true
+							n.where[i][g] = n.anyWhere[g]
+							n.loose[i][g] = true
+							changed = true
+						}
+					}
+				case mir.TermCallValue:
+					// A call through a function value runs a function that some
+					// function value is made of.
+					for _, v := range values {
+						for g := range n.uses[i] {
+							if n.uses[v][g] && !n.uses[i][g] {
+								n.uses[i][g] = true
+								n.where[i][g] = n.where[v][g]
+								n.loose[i][g] = true
+								changed = true
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+	for _, v := range values {
+		for g := range n.uses[v] {
+			if n.uses[v][g] && !n.value[g] {
+				n.value[g] = true
+				n.valueWhere[g] = n.where[v][g]
+			}
+		}
+	}
+	return n
+}
+
+// lentNamed is a package variable that a call lends for writing to a function which
+// names it.
+type lentNamed struct {
+	acc    access
+	global int32
+	callee int32       // the function, or -1 for a call through an interface value
+	value  bool        // a call through a function value
+	where  source.Span // where the variable is named
+	// literal is set for a function literal that is deferred: it is lent the variable
+	// until the function returns, and a function it calls names the variable.
+	literal bool
+	// loose is set when the function comes to the variable through a call that may
+	// run more than one function.
+	loose bool
+}
+
+// lentAndNamed finds the calls of the function that lend a package variable for
+// writing to a function which uses it by name. st is what every holder holds before
+// the call, or nothing when the function keeps no borrow.
+func (ls *loans) lentAndNamed(n naming, b int, st []uint64) []lentNamed {
+	out := []lentNamed{}
+	t := ls.f.Blocks[b].Term
+	if t.Kind != mir.TermCall && t.Kind != mir.TermCallMethod && t.Kind != mir.TermCallValue {
+		return out
+	}
+	callee := int32(-1)
+	if t.Kind == mir.TermCall {
+		callee = t.Func
+	}
+	value := t.Kind == mir.TermCallValue
+	if value && t.A.Reads() && !t.A.Place.Global && len(t.A.Place.Proj) == 0 {
+		// A variable that holds one function literal: the call runs that literal.
+		if lit, _, _, ok := ls.literal(t.A.Place.Root); ok {
+			callee = lit.Func
+		}
+	}
+	for _, a := range ls.termAccesses(b) {
+		if a.how != accLendMut || a.late {
+			continue
+		}
+		globals := []int32{}
+		if a.place.Global {
+			globals = append(globals, a.place.Root)
+		} else if h := ls.holder(a.place); h >= 0 && len(st) > 0 {
+			// What is lent is reached through a borrow: of a package variable, when
+			// one of the loans it carries is.
+			for id, l := range ls.list {
+				if l.place.Global && l.kind != loanGone && ls.has(st, h, int32(id)) {
+					globals = append(globals, l.place.Root)
+				}
+			}
+		}
+		for _, g := range globals {
+			uses, where := n.any[g], n.anyWhere[g]
+			if value {
+				uses, where = n.value[g], n.valueWhere[g]
+			}
+			loose := false
+			if callee >= 0 {
+				uses, where, loose = n.uses[callee][g], n.where[callee][g], n.loose[callee][g]
+			}
+			if uses {
+				out = append(out, lentNamed{acc: a, global: g, callee: callee, value: value, where: where, loose: loose})
+				break
+			}
+		}
+	}
+	return out
+}
+
+// globalsOf returns the package variables that a place stands for: the variable it
+// names, or the ones that the borrow it starts at may hold. With written, only those
+// that the holder may write count.
+func (ls *loans) globalsOf(place mir.Place, st []uint64, written bool) []int32 {
+	out := []int32{}
+	if place.Global {
+		out = append(out, place.Root)
+		return out
+	}
+	h := ls.holder(place)
+	if h < 0 || len(st) == 0 {
+		return out
+	}
+	for id, l := range ls.list {
+		if l.place.Global && l.kind != loanGone && ls.has(st, h, int32(id)) && (!written || l.kind == loanExcl || l.mut) {
+			out = append(out, l.place.Root)
+		}
+	}
+	return out
+}
+
+// behind says what the function of a deferred call runs: the function it calls, or -1
+// with value unset for a call through an interface value, or value for a call through
+// a function value. A deferred function literal is its own function.
+func (ls *loans) behind(deferred int32) (int32, bool) {
+	callee, value, calls := deferred, false, 0
+	for _, b := range ls.p.Funcs[deferred].Blocks {
+		switch b.Term.Kind {
+		case mir.TermCall:
+			callee, value = b.Term.Func, false
+			calls++
+		case mir.TermCallMethod:
+			callee, value = -1, false
+			calls++
+		case mir.TermCallValue:
+			callee, value = -1, true
+			calls++
+		}
+	}
+	if calls != 1 {
+		return deferred, false
+	}
+	return callee, value
+}
+
+// deferredAndNamed finds what a `defer` statement lends for writing that is a package
+// variable which the deferred call uses by name. The call runs when the function
+// returns, and holds what it was lent until then. st is what every holder holds before
+// the statement.
+func (ls *loans) deferredAndNamed(n naming, b int, j int, st []uint64) []lentNamed {
+	out := []lentNamed{}
+	s, ok := ls.stmtAt(b, j)
+	if !ok || s.Kind != mir.StmtAssign || s.Rv != mir.RvDefer || int(s.Func) < 0 || int(s.Func) >= len(ls.p.Funcs) {
+		return out
+	}
+	callee, value := ls.behind(s.Func)
+	literal := false
+	if callee >= 0 && int(callee) < len(ls.p.Funcs) {
+		if f := ls.p.Funcs[callee]; f.Bound {
+			// A method value: the call goes through a function value.
+			callee, value = -1, true
+		} else if dot := strings.LastIndex(f.Name, ".func"); dot >= 0 && !strings.Contains(f.Name[dot+1:], ".") {
+			literal = true
+		}
+	}
+	for _, arg := range s.Passed() {
+		o := arg.Value
+		if o.Kind != mir.OperandCopy {
+			continue
+		}
+		acc := access{place: o.Place, how: accLendMut, span: pick(o, s.Span)}
+		switch {
+		case arg.Pass == mir.PassInout:
+			for _, g := range ls.globalsOf(o.Place, st, false) {
+				if n.uses[s.Func][g] {
+					out = append(out, lentNamed{acc: acc, global: g, callee: callee, value: value, literal: literal, where: n.where[s.Func][g], loose: callee >= 0 && n.loose[s.Func][g]})
+					break
+				}
+			}
+		case arg.Pass == mir.PassLend && ls.p.Types.Under(o.Type) == types.KindFunc:
+			// A function value that is called when the function returns lends what
+			// it was made to write.
+			lit, held := mir.Stmt{}, false
+			if len(o.Place.Proj) == 0 && !o.Place.Global {
+				lit, _, _, held = ls.literal(o.Place.Root)
+			}
+			if held && int(lit.Func) >= 0 && int(lit.Func) < len(ls.p.Funcs) {
+				for _, c := range lit.Passed() {
+					if c.Value.Kind != mir.OperandCopy || c.Pass != mir.PassInout {
+						continue
+					}
+					found := false
+					for _, g := range ls.globalsOf(c.Value.Place, st, false) {
+						if n.uses[lit.Func][g] {
+							out = append(out, lentNamed{acc: acc, global: g, callee: lit.Func, value: true, where: n.where[lit.Func][g]})
+							found = true
+							break
+						}
+					}
+					if found {
+						break
+					}
+				}
+				continue
+			}
+			for _, g := range ls.globalsOf(o.Place, st, true) {
+				if n.value[g] {
+					out = append(out, lentNamed{acc: acc, global: g, callee: -1, value: true, where: n.valueWhere[g]})
+					break
+				}
+			}
+		}
+	}
+	return out
+}

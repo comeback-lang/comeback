@@ -1,0 +1,24 @@
+package main
+
+type Circle struct{ r int }
+
+func (c Circle) Name() string { return "circle" }
+
+type Label struct{ text string }
+
+func (l Label) Name() string { return l.text }
+
+type Mark interface {
+	Circle | Label
+	Name() string
+}
+
+func mark(a inout any) string {
+	m := &a.(Mark) or { return "?" }
+	return m.Name()
+}
+
+func main() {
+	var a any = Circle{r: 1}
+	println(mark(&a))
+}

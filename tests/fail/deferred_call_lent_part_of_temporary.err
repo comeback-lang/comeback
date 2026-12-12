@@ -1,0 +1,11 @@
+error[E0813]: a value that no variable holds does not live until the function returns, where a deferred call uses it
+  at fail/deferred_call_lent_part_of_temporary.cb:12:13
+   |
+12 |     defer grow(&make1().in)
+   |                ^^^^^^^^^^^ the deferred call is lent a value that no variable holds here, and it runs when the function returns
+   |                           ~ the value is freed here, where its statement ends
+   |
+note: a deferred call runs when the function returns, and what it is lent has to be there until then; a value that no variable holds is freed when its statement ends
+help: give the value a name in the outermost block of the function, and defer the call with that variable
+
+cb: found 1 error; run `cb explain E0813` to read more about it

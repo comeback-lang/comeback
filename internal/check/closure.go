@@ -1,0 +1,502 @@
+package check
+
+import (
+	"strconv"
+
+	"github.com/comeback-lang/comeback/internal/diag"
+	"github.com/comeback-lang/comeback/internal/source"
+	"github.com/comeback-lang/comeback/internal/syntax"
+	"github.com/comeback-lang/comeback/internal/types"
+)
+
+// This file holds function values: function types, function literals and what they
+// capture, method values, and calls through a value.
+//
+// A function literal borrows what it captures in the positions where that is known to
+// be safe: called where it is written, passed for a function parameter in the default
+// mode, or held in a local variable that is only ever called or lent that way. In
+// every other position it escapes, and owns what it captured: copy types by copy, move
+// types by move.
+
+// Capture is a place of the function around a literal that the literal uses: a
+// variable, or a field of one through structs only.
+type Capture struct {
+	Obj  int32      // the variable
+	Node int32      // the first use of the place in the literal
+	Type types.Type // the type of the place
+}
+
+// How the function value that is about to be checked is used.
+const (
+	useStored uint8 = iota // anything but the three below: it escapes
+	useCalled              // called where it is written
+	useLent                // passed for a function parameter in the default mode
+	useHeld                // the value of a new local variable
+)
+
+// expect says how the function value at a node is used, for the check of that node.
+func (c *checker) expect(node int32, use uint8) {
+	c.useNode, c.useKind = c.strip(node), use
+}
+
+// usedAs returns how the function value at a node is used.
+func (c *checker) usedAs(node int32) uint8 {
+	if c.useNode != 0 && c.useNode == c.strip(node) {
+		return c.useKind
+	}
+	return useStored
+}
+
+// signatureOf records the function that calls through a value of a function type are
+// checked against: the first function, literal or type that was written with it.
+func (c *checker) signatureOf(sig types.Type, fi int32) {
+	if sig == types.Invalid {
+		return
+	}
+	if _, known := c.funcOf[sig]; !known {
+		c.funcOf[sig] = fi
+	}
+}
+
+// funcType resolves `func(...) ...` written as a type.
+func (c *checker) funcType(node int32) types.Type {
+	fi := int32(len(c.info.Funcs))
+	obj := c.add(Object{Kind: ObjFunc, Func: fi})
+	c.info.Funcs = append(c.info.Funcs, Func{Decl: node, Object: obj, Abstract: true, Value: true, Outer: -1})
+	c.signature(fi)
+	if !c.sound(fi) {
+		return types.Invalid
+	}
+	sig := c.info.Funcs[fi].Sig
+	c.signatureOf(sig, fi)
+	return sig
+}
+
+// within reports whether a function is a given function or a literal inside it.
+func (c *checker) within(fi int32, outer int32) bool {
+	for fi >= 0 {
+		if fi == outer {
+			return true
+		}
+		if !c.info.Funcs[fi].Lit {
+			return false
+		}
+		fi = c.info.Funcs[fi].Outer
+	}
+	return false
+}
+
+// captured reports whether a variable belongs to a function around the literal that is
+// being checked.
+func (c *checker) captured(obj int32) bool {
+	if obj == 0 || c.fn < 0 || !c.info.Funcs[c.fn].Lit {
+		return false
+	}
+	o := c.info.Objects[obj]
+	return o.Kind == ObjVar && o.Func != -1 && o.Func != c.fn
+}
+
+// frame is the state of the function whose body is being checked, kept while the body
+// of a literal inside it is checked.
+type frame struct {
+	fn        int32
+	targets   []target
+	labels    []label
+	pending   string
+	fallOK    int32
+	skipUse   int32
+	appendFor int32
+	appendTo  int32
+	appendSt  int32
+	orStmt    int32
+	orWhole   int32
+	orOperand int32
+	caseNode  int32
+	caseTag   int32
+	ampFor    int32
+	unwrapOf  int32
+	written   []int32
+	self      string
+}
+
+func (c *checker) enter(fi int32) frame {
+	f := frame{c.fn, c.targets, c.labels, c.pending, c.fallOK, c.skipUse, c.appendFor, c.appendTo, c.appendStmt, c.orStmt, c.orWhole, c.orOperand, c.caseNode, c.caseTag, c.ampFor, c.unwrapOf, c.written, c.selfName}
+	c.fn, c.targets, c.labels, c.pending = fi, []target{}, []label{}, ""
+	c.fallOK, c.skipUse, c.appendFor, c.appendTo, c.appendStmt = 0, 0, 0, 0, 0
+	c.orStmt, c.orWhole, c.orOperand, c.caseNode, c.caseTag, c.ampFor, c.unwrapOf = 0, 0, 0, 0, 0, 0, 0
+	c.written = []int32{}
+	return f
+}
+
+func (c *checker) leaveFunc(f frame) {
+	c.fn, c.targets, c.labels, c.pending = f.fn, f.targets, f.labels, f.pending
+	c.fallOK, c.skipUse, c.appendFor, c.appendTo, c.appendStmt = f.fallOK, f.skipUse, f.appendFor, f.appendTo, f.appendSt
+	c.orStmt, c.orWhole, c.orOperand, c.caseNode, c.caseTag, c.ampFor, c.unwrapOf = f.orStmt, f.orWhole, f.orOperand, f.caseNode, f.caseTag, f.ampFor, f.unwrapOf
+	c.written, c.selfName = f.written, f.self
+}
+
+// funcLit checks a function literal: its signature, its body in the scope it is
+// written in, and what it captures.
+func (c *checker) funcLit(node int32) operand {
+	n := c.tree.Node(node)
+	use := c.usedAs(node)
+	c.useNode = 0
+	fi := int32(len(c.info.Funcs))
+	obj := c.add(Object{Kind: ObjFunc, Func: fi})
+	c.info.Funcs = append(c.info.Funcs, Func{Decl: node, Object: obj, Lit: true, Outer: c.fn})
+	c.signature(fi)
+	saved := c.enter(fi)
+	c.open()
+	f := c.info.Funcs[fi]
+	for _, p := range f.Params {
+		c.declare(p)
+	}
+	for _, r := range f.Results {
+		c.declare(r)
+	}
+	c.collectLabels(n.C)
+	c.stmtList(c.tree.Node(n.C).A)
+	c.ends(fi)
+	c.closeScope()
+	c.leaveFunc(saved)
+	c.captures(fi)
+	if !c.sound(fi) {
+		return invalid()
+	}
+	sig := c.info.Funcs[fi].Sig
+	c.signatureOf(sig, fi)
+	switch use {
+	case useStored:
+		c.escape(fi, node)
+	case useHeld:
+		c.heldLit = fi + 1
+	}
+	return operand{mode: modeValue, typ: sig}
+}
+
+// captures finds the places of the functions around a literal that its body uses. A
+// literal captures the places it uses, field by field, not whole variables.
+func (c *checker) captures(fi int32) {
+	list := []Capture{}
+	seen := map[string]bool{}
+	c.capturesIn(c.info.Funcs[fi].Decl, fi, &list, seen)
+	f := c.info.Funcs[fi]
+	f.Captures = list
+	c.info.Funcs[fi] = f
+}
+
+func (c *checker) capturesIn(node int32, fi int32, list *[]Capture, seen map[string]bool) {
+	if obj := c.capturePath(node, fi); obj != 0 {
+		key := c.text(node)
+		if !seen[key] {
+			seen[key] = true
+			*list = append(*list, Capture{Obj: obj, Node: node, Type: c.info.TypeOf[node]})
+		}
+		return
+	}
+	for _, child := range c.tree.Children(node) {
+		c.capturesIn(child, fi, list, seen)
+	}
+}
+
+// capturePath returns the variable a node is a place of, when the variable belongs to a
+// function around the literal and the place is the variable or a field of it through
+// structs only; 0 otherwise.
+func (c *checker) capturePath(node int32, fi int32) int32 {
+	T := &c.info.Types
+	n := c.tree.Node(node)
+	switch n.Kind {
+	case syntax.NodeIdent:
+		obj := c.info.Ref[node]
+		if obj == 0 {
+			return 0
+		}
+		o := c.info.Objects[obj]
+		if o.Kind != ObjVar || o.Func == -1 || o.Ident == node || c.within(o.Func, fi) {
+			return 0
+		}
+		return obj
+	case syntax.NodeParen:
+		return c.capturePath(n.A, fi)
+	case syntax.NodeSelector:
+		if c.info.Sel[node] == 0 || c.info.Selections[c.info.Sel[node]].Kind != types.FieldSel {
+			return 0
+		}
+		if t := c.info.TypeOf[n.A]; t == types.Invalid || T.Under(t) != types.KindStruct {
+			return 0 // through a pointer: the pointer is what is captured
+		}
+		return c.capturePath(n.A, fi)
+	}
+	return 0
+}
+
+// escape records that a literal is used where it may outlive the call it is written in,
+// and checks what it captured: it owns all of it from here on.
+func (c *checker) escape(fi int32, at int32) {
+	T := &c.info.Types
+	f := c.info.Funcs[fi]
+	if f.Escapes {
+		return
+	}
+	f.Escapes, f.EscapesAt = true, at
+	c.info.Funcs[fi] = f
+	lit := c.tree.Node(f.Decl)
+	keyword := source.Span{Start: lit.Span.Start, End: lit.Span.Start + len("func")}
+	why := diag.Label{Span: keyword, Text: "this function literal is stored, returned or given away, so it owns what it captures"}
+	if at != f.Decl {
+		why = diag.Label{Span: c.span(at), Text: "the function literal is not only called here: it is stored, returned or given away, so it owns what it captures"}
+		if c.escapeHow != "" {
+			why.Text = c.escapeHow
+		}
+	}
+	fn := c.fn
+	c.fn = f.Outer // the captures are taken where the literal is written
+	for _, cap := range f.Captures {
+		o := c.info.Objects[cap.Obj]
+		name := "`" + c.text(cap.Node) + "`"
+		key := strconv.Itoa(int(cap.Obj)) + " " + c.text(cap.Node)
+		if c.refused[key] {
+			// A literal inside this one could not take the place either, and said so.
+			continue
+		}
+		if o.Lit != 0 {
+			// A literal held in a variable that this one takes with it escapes too.
+			c.escape(o.Lit-1, cap.Node)
+		}
+		c.unbind(cap.Obj)
+		switch {
+		case cap.Type == types.Invalid:
+		case o.Borrow || (o.Window && T.Under(o.Type) == types.KindSlice):
+			what := "a borrow"
+			if o.Window {
+				what = "a window"
+			}
+			if o.Param {
+				what = "a slice that the caller lent"
+			}
+			d := diag.Diagnostic{
+				Code:    diag.CaptureEscapes,
+				Message: "a function literal that escapes cannot capture " + name + ", which is " + what,
+				Primary: diag.Label{Span: c.span(cap.Node), Text: name + " refers to a value that something else owns"},
+				Related: []diag.Label{why},
+				Notes:   []string{"a function value that is stored, returned or given away may be called after the function that made it has returned, so it owns everything it captured; a borrow or a window would then outlive what it refers to"},
+			}
+			if c.cloneable(cap.Type) {
+				d.Help = []string{"make a value of its own before the literal, and capture that: `mine := clone(" + c.text(cap.Node) + ")`"}
+			}
+			c.refused[key] = true
+			c.report(d)
+		case T.IsCopy(cap.Type):
+			// Copied into the function value.
+		default:
+			x := operand{mode: modeVar, typ: cap.Type, root: cap.Obj, node: cap.Node, reach: reachWhole}
+			if c.tree.Node(c.bare(cap.Node)).Kind != syntax.NodeIdent {
+				x.reach = reachField
+			}
+			if ok, from := c.movable(x); !ok {
+				c.refused[key] = true
+				if at != f.Decl {
+					c.escapesAt = at
+				}
+				c.cannotMove(x, capturing, from)
+				c.escapesAt = 0
+			}
+		}
+	}
+	c.fn = fn
+	if f.writesGlobal != 0 {
+		o := c.info.Objects[f.globalWritten]
+		label := "this may run after the package is initialized"
+		if through := c.info.Objects[c.info.Ref[c.rootIdent(f.writesGlobal)]]; through.Name != o.Name {
+			label = "`" + through.Name + "` borrows from `" + o.Name + "`, and this may run after the package is initialized"
+		}
+		c.report(diag.Diagnostic{
+			Code:    diag.ReadOnly,
+			Message: "a function literal that escapes cannot write the package variable `" + o.Name + "`",
+			Primary: diag.Label{Span: c.span(f.writesGlobal), Text: label},
+			Related: []diag.Label{why},
+			Notes:   []string{"package variables are written only while the package is initialized: by their own values and by `init`; a function value that is stored may be called later, wherever it is written"},
+			Help:    []string{"compute the value while the package is initialized, or pass the variable to the function as an `inout` parameter"},
+		})
+	}
+}
+
+// capturing is what cannotMove is told when a literal that escapes captures a value of
+// a move type.
+const capturing = "captured by a function literal that escapes"
+
+// rootIdent returns the identifier at the bottom of a place.
+func (c *checker) rootIdent(node int32) int32 {
+	for {
+		node = c.bare(node)
+		n := c.tree.Node(node)
+		switch n.Kind {
+		case syntax.NodeSelector, syntax.NodeIndex, syntax.NodeSlice:
+			node = n.A
+		case syntax.NodeUnary:
+			node = n.A
+		default:
+			return node
+		}
+	}
+}
+
+// wroteGlobal records a write to a package variable from inside function literals: a
+// literal that escapes may run after the package is initialized.
+func (c *checker) wroteGlobal(node int32, global int32) {
+	for fi := c.fn; fi >= 0 && c.info.Funcs[fi].Lit; fi = c.info.Funcs[fi].Outer {
+		if c.info.Funcs[fi].writesGlobal == 0 {
+			f := c.info.Funcs[fi]
+			f.writesGlobal, f.globalWritten = node, global
+			c.info.Funcs[fi] = f
+		}
+	}
+}
+
+// funcValue turns a function that is named and not called into a value. A function
+// named by its declaration captures nothing, so it can be written any number of times.
+func (c *checker) funcValue(x *operand) {
+	fi := c.info.Objects[x.obj].Func
+	c.resolve(x.obj)
+	sig := c.info.Funcs[fi].Sig
+	if sig == types.Invalid || !c.sound(fi) {
+		x.mode = modeInvalid
+		c.info.TypeOf[x.node] = types.Invalid
+		return
+	}
+	c.signatureOf(sig, fi)
+	*x = operand{mode: modeValue, typ: sig, node: x.node}
+	c.info.TypeOf[x.node] = sig
+}
+
+// methodValue checks `x.M` that is not called: a function value that captures x. sel
+// is the selection, and abstract is set for a method that an interface asks for.
+func (c *checker) methodValue(node int32, x operand, mode types.Mode, sig types.Type, fi int32) operand {
+	n := c.tree.Node(node)
+	name := c.tree.Name(n.B)
+	use := c.usedAs(node)
+	c.useNode = 0
+	if mode == types.ModeSink {
+		d := diag.Diagnostic{
+			Code:    diag.MovedOutOfPlace,
+			Message: "`" + c.text(node) + "` cannot be used as a value: `" + name + "` consumes its receiver, and a function value may be called more than once",
+			Primary: diag.Label{Span: c.span(node), Text: "each call would give `" + c.text(n.A) + "` away again"},
+			Notes:   []string{"a method value is a function that holds its receiver; a method with a `sink` receiver takes the receiver over when it is called, and a second call would find nothing"},
+			Help:    []string{"call the method where the value is given away: `" + c.text(node) + pick(len(c.info.Funcs[fi].Params) == 0, "()", "(...)") + "`, or wrap the call in a function literal that takes the value as a `sink` parameter"},
+		}
+		if decl := c.info.Funcs[fi].Decl; decl != 0 && c.tree.Node(decl).D != 0 {
+			d.Related = []diag.Label{{Span: c.span(c.tree.Node(c.tree.Node(decl).D).B), Text: "`" + name + "` takes its receiver by `sink`"}}
+		}
+		c.report(d)
+		return invalid()
+	}
+	if sig == types.Invalid {
+		return invalid()
+	}
+	c.signatureOf(sig, fi)
+	// The method value of a variable, held in a new local: it borrows the receiver
+	// for as long as the local is only called or lent, like a literal held that way.
+	held := use == useHeld && x.mode == modeVar && x.root != 0 && !(x.window && c.info.Types.Under(x.typ) == types.KindSlice)
+	if use == useLent || held {
+		c.info.Aux[node] = ValueLent
+	}
+	if held {
+		y := x
+		y.node = n.A
+		c.heldBound = node + 1
+		c.bound[node] = y
+	}
+	if use != useLent && !held {
+		// The function value owns its receiver: a copy of it, or the value itself.
+		if x.window && c.info.Types.Under(x.typ) == types.KindSlice {
+			c.noWindow(x, "captured by the method value `"+c.text(node)+"`")
+			return invalid()
+		}
+		y := x
+		y.node = n.A
+		if !c.consume(&y, "captured by the method value `"+c.text(node)+"`") {
+			return invalid()
+		}
+	}
+	return operand{mode: modeValue, typ: sig}
+}
+
+// unbind records that a local which holds a method value is used for more than calls:
+// it is stored, returned or given away, so the method value owns its receiver, a copy
+// of it or the value itself.
+func (c *checker) unbind(obj int32) {
+	o := c.info.Objects[obj]
+	node := o.Bound - 1
+	if o.Bound == 0 || c.info.Aux[node] != ValueLent {
+		return
+	}
+	c.info.Aux[node] = 0
+	y := c.bound[node]
+	fn := c.fn
+	c.fn = o.Func // the receiver is taken where the method value is written
+	c.consume(&y, "captured by the method value `"+c.text(node)+"`")
+	c.fn = fn
+}
+
+// callValue checks a call through a function value. The type of a function does not
+// say whether it changes what it captured, so the call needs exclusive access to the
+// place that holds the value.
+func (c *checker) callValue(node int32, f operand) operand {
+	T := &c.info.Types
+	n := c.tree.Node(node)
+	fi, known := c.funcOf[T.Underlying(f.typ)]
+	if !known {
+		c.rest(n.B, 0)
+		return invalid()
+	}
+	if !c.alone(n.A, f, "called") {
+		c.rest(n.B, 0)
+		return invalid()
+	}
+	c.info.Calls[node] = Call{Kind: CallValue, Func: fi}
+	return c.arguments(node, fi)
+}
+
+// alone checks a function value that is called, or lent to a function that may call
+// it: the place that holds it is reached for writing, since the call may change what
+// the function captured. doing is "called" or "lent to be called".
+func (c *checker) alone(node int32, f operand, doing string) bool {
+	if f.mode != modeVar || f.root == 0 {
+		return true
+	}
+	o := c.info.Objects[f.root]
+	direct := c.tree.Node(c.bare(node)).Kind == syntax.NodeIdent
+	d := diag.Diagnostic{
+		Code:    diag.CallNeedsExclusive,
+		Primary: diag.Label{Span: c.span(node), Text: "the function may change what it captured"},
+		Notes:   []string{"the type of a function does not say whether calling it changes what it captured, so every call through a function value counts as a write to the place that holds it"},
+	}
+	if doing != "called" {
+		d.Notes = append(d.Notes, "a function that is passed for a parameter is lent to be called, which counts as a call")
+	}
+	switch {
+	case o.Func == -1 && !c.starting():
+		d.Message = "`" + c.text(node) + "` cannot be " + doing + ": it is held in the package variable `" + o.Name + "`, which is read only once the package is initialized"
+		d.Related = []diag.Label{{Span: c.span(o.Ident), Text: "`" + o.Name + "` is a package variable"}}
+		d.Help = []string{"for a choice among functions that are known, call them by name in a `switch`; a function that is passed along goes through a parameter"}
+		c.report(d)
+		return false
+	case o.Param && o.Mode == types.ModeDefault && direct:
+		// A function parameter in the default mode lends the function exclusively.
+	case c.locked(f.root):
+		what := "the " + c.what(f.root) + " `" + o.Name + "`, which is read only"
+		if !o.Param {
+			what = "`" + o.Name + "`, which only reads what it refers to"
+		}
+		d.Message = "`" + c.text(node) + "` cannot be " + doing + ": it is reached through " + what
+		d.Related = []diag.Label{{Span: c.span(o.Ident), Text: "`" + o.Name + "` is declared here"}}
+		if o.Param {
+			d.Help = []string{c.modeHelp(f.root, types.ModeInout)}
+		}
+		c.report(d)
+		return false
+	default:
+		c.wrote(f.root, node)
+	}
+	return true
+}

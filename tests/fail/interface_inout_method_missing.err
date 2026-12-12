@@ -1,0 +1,15 @@
+error[E0606]: `Plain` does not implement `Stepper`: it has no method `Step`
+  at fail/interface_inout_method_missing.cb:35:17
+   |
+ 4 |     inout Step() int
+   |     ~~~~~~~~~~~~~~~~ the interface asks for `inout Step() int`
+  ...
+23 | func drive(s inout Stepper) int { return s.Step() }
+   |            ~ parameter `s` of `drive` is declared here
+  ...
+35 |     println(drive(&p))
+   |                    ^ this is of type `Plain`, and parameter `s` of `drive` is a `Stepper`
+   |
+help: declare the method on `Plain`: `func (x inout Plain) Step() int { ... }`
+
+cb: found 1 error; run `cb explain E0606` to read more about it

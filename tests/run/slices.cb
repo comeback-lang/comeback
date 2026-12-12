@@ -75,14 +75,17 @@ func main() {
 	rows = append(rows, []string{"d"})
 	println(len(rows), len(rows[0]), rows[0][1], rows[2][0])
 
-	// A loop over a slice fixes its length when it starts.
+	// A loop over a slice holds it: the body assigns elements, and the slice grows
+	// after the loop.
 	r := []int{1, 2, 3}
 	for i, v := range r {
 		if i == 0 {
-			r = append(r, 100)
+			r[2] = 30
 		}
 		println(i, v)
 	}
+	r[2] = 3
+	r = append(r, 100)
 	println(len(r))
 	clear(r)
 	println(r[0], r[3], len(r))

@@ -1,0 +1,25 @@
+package main
+
+type Stepper interface {
+	inout Step() int
+	Value() int
+}
+
+type Reader interface {
+	Value() int
+}
+
+type Counter struct{ n int }
+
+func (c inout Counter) Step() int {
+	c.n++
+	return c.n
+}
+
+func (c Counter) Value() int { return c.n }
+
+var shared Stepper = Counter{}
+
+func main() {
+	println(shared.Step())
+}

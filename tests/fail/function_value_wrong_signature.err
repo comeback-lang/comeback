@@ -1,0 +1,10 @@
+error[E0402]: `func(x string) {}` is of type `func(string)`, but parameter `visit` of `each` is `func(int)`
+  at fail/function_value_wrong_signature.cb:10:17
+   |
+ 3 | func each(xs []int, visit func(x int)) {
+   |                     ~~~~~ parameter `visit` of `each` is declared here
+  ...
+10 |     each([]int{1}, func(x string) {})
+   |                    ^^^^^^^^^^^^^^^^^ expected `func(int)`, found `func(string)`
+
+cb: found 1 error; run `cb explain E0402` to read more about it

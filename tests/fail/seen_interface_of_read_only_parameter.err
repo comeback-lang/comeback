@@ -1,0 +1,13 @@
+error[E0410]: `Grow` changes its receiver, but `v` is a borrow that cannot be written through
+  at fail/seen_interface_of_read_only_parameter.cb:29:3
+   |
+27 |     switch v := &s.(type) {
+   |            ~ `v` borrows from the parameter `s`, which the caller lent for reading
+28 |     case Grower:
+29 |         v.Grow()
+   |         ^ this would change what `v` only reads
+   |
+note: what can be done through a borrow or a window is what can be done to the place it was made from
+help: to change what the caller lent, declare the parameter `s` in the mode `inout`
+
+cb: found 1 error; run `cb explain E0410` to read more about it

@@ -1,0 +1,12 @@
+error[E0222]: a method cannot be declared on `Ref`, which is a pointer type
+  at fail/method_on_pointer_type.cb:7:9
+  |
+5 | type Ref *Box
+  |      ~~~ `Ref` is declared here
+6 |
+7 | func (r Ref) Len() int { return 0 }
+  |         ^^^ the methods of what a pointer owns are called through the pointer
+  |
+help: declare the method on `Box`: it is called on a `Ref` as it is
+
+cb: found 1 error; run `cb explain E0222` to read more about it

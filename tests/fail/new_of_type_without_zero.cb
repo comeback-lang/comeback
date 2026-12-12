@@ -1,0 +1,12 @@
+package main
+
+type Node struct {
+	value int
+	next  *Node?
+}
+
+func main() {
+	p := new(Node)
+	q := new(*int)
+	println(p.value, **q)
+}

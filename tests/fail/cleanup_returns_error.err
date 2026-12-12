@@ -1,0 +1,10 @@
+error[E0223]: the cleanup method of `File` cannot return an error
+  at fail/cleanup_returns_error.cb:5:33
+  |
+5 | func (f inout File) cleanup() ! error {
+  |                                 ^^^^^ nothing receives this
+  |
+note: the compiler calls `cleanup` when the owner of a `File` dies, on the value itself, just before its fields are freed: an error that it returned would have nowhere to go
+help: deal with a failure inside the method; a method that the program calls, such as `func (v sink File) Close() ! error`, can report one
+
+cb: found 1 error; run `cb explain E0223` to read more about it

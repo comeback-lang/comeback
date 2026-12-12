@@ -1,0 +1,10 @@
+error[E0224]: `nocopy` can only be the type of a field of a struct
+  at fail/nocopy_as_variable_type.cb:4:11
+  |
+4 |     var mark nocopy
+  |              ^^^^^^ not the type of a field
+  |
+note: `nocopy` holds nothing and takes no space; a struct with a field of this type is a move type, so its values are never copied silently
+help: declare a struct with the marker, as in `type Token struct { id int; _ nocopy }`, and use that type here
+
+cb: found 1 error; run `cb explain E0224` to read more about it

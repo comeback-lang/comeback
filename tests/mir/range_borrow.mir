@@ -1,0 +1,251 @@
+func main.total(_0 users lent []User) (_1 int) {
+    _2 sum int
+    _3 lent []User
+    _4 int
+    _5 int
+    _6 bool
+    _7 u ref User
+    _8 int
+    _9 int
+    _10 int
+b0:
+    _2 = 0
+    _3 = &_0
+    _4 = 0
+    goto b1
+b1:
+    _5 = len(_3)
+    _6 = _4 < _5
+    branch _6, b2, b4
+b2:
+    _7 = &_3[_4]
+    _8 = len(_7.Tags)
+    _9 = _7.Score + _8
+    _10 = _2 + _9
+    _2 = _10
+    goto b3
+b3:
+    _4 = _4 + 1
+    goto b1
+b4:
+    _1 = _2
+    end _2
+    return
+b5:
+    unreachable
+}
+
+func main.bump(_0 users ref []User) {
+    _1 lent []User
+    _2 int
+    _3 int
+    _4 bool
+    _5 i int
+    _6 u ref User
+    _7 int
+    _8 int
+b0:
+    _1 = &mut _0
+    _2 = 0
+    goto b1
+b1:
+    _3 = len(_1)
+    _4 = _2 < _3
+    branch _4, b2, b4
+b2:
+    _5 = _2
+    _6 = &mut _1[_2]
+    _7 = _5
+    _8 = _6.Score + _7
+    _6.Score = _8
+    end _5
+    goto b3
+b3:
+    _2 = _2 + 1
+    goto b1
+b4:
+    return
+}
+
+func main.main() {
+    _0 []User
+    _1 User
+    _2 User
+    _3 users []User
+    _4 lent []User
+    _5 int
+    _6 int
+    _7 bool
+    _8 u ref User
+    _9 int
+    _10 map[string][]int
+    _11 groups map[string][]int
+    _12 []int
+    _13 ref []int
+    _14 ref map[string][]int
+    _15 int
+    _16 int
+    _17 int
+    _18 bool
+    _19 members lent []int
+    _20 string
+    _21 name string
+    _22 int
+    _23 [][]int
+    _24 []int
+    _25 []int
+    _26 grid [][]int
+    _27 lent [][]int
+    _28 int
+    _29 int
+    _30 bool
+    _31 row lent []int
+    _32 int
+    _33 [2]User
+    _34 table [2]User
+    _35 ref [2]User
+    _36 int
+    _37 bool
+    _38 i int
+    _39 lent []User
+    _40 int
+    _41 int
+    _42 bool
+b0:
+    _0 = make([]User, 2, 2)
+    _1 = zero User
+    _1.Name = "Ada", first value
+    _0[0] = move _1, first value
+    _2 = zero User
+    _2.Name = "Bob", first value
+    _0[1] = move _2, first value
+    _3 = move _0
+    end _2, _1, _0
+    _4 = &mut _3
+    _5 = 0
+    goto b1
+b1:
+    _6 = len(_4)
+    _7 = _5 < _6
+    branch _7, b2, b4
+b2:
+    _8 = &mut _4[_5]
+    _8.Score = _8.Score + 1
+    goto b3
+b3:
+    _5 = _5 + 1
+    goto b1
+b4:
+    _9 = call main.total(lend _3) -> b5 unwind b24
+b5:
+    println(_9)
+    call main.bump(&_3) -> b6 unwind b24
+b6:
+    _10 = make(map[string][]int)
+    _11 = move _10
+    end _10
+    _12 = make([]int, 2, 2)
+    _12[0] = 2, first value
+    _12[1] = 4, first value
+    _13 = fresh entry _11["even"]
+    _13 = move _12, first value
+    end _12
+    _14 = &_11
+    _15 = end(_14)
+    _16 = 0
+    goto b7
+b7:
+    _17 = next(_14, _16, _15)
+    _18 = _17 >= 0
+    branch _18, b8, b10
+b8:
+    _16 = _17 + 1
+    _19 = value(_14, _17)
+    _20 = key(_14, _17)
+    _21 = _20
+    _22 = len(_19)
+    println(_21, _22)
+    drop _21
+    drop _20
+    end _21, _20
+    goto b9
+b9:
+    goto b7
+b10:
+    _23 = make([][]int, 2, 2)
+    _24 = make([]int, 1, 1)
+    _24[0] = 1, first value
+    _23[0] = move _24, first value
+    _25 = make([]int, 2, 2)
+    _25[0] = 2, first value
+    _25[1] = 3, first value
+    _23[1] = move _25, first value
+    _26 = move _23
+    end _25, _24, _23
+    _27 = &mut _26
+    _28 = 0
+    goto b11
+b11:
+    _29 = len(_27)
+    _30 = _28 < _29
+    branch _30, b12, b14
+b12:
+    _31 = &mut _27[_28]
+    _32 = len(_31)
+    check index 0 < _32 -> b15 unwind b25
+b13:
+    _28 = _28 + 1
+    goto b11
+b14:
+    _33 = zero [2]User
+    _34 = move _33
+    end _33
+    _35 = &_34
+    _36 = 0
+    goto b16
+b15:
+    _31[0] = 0
+    goto b13
+b16:
+    _37 = _36 < 2
+    branch _37, b17, b19
+b17:
+    _38 = _36
+    println(_38)
+    end _38
+    goto b18
+b18:
+    _36 = _36 + 1
+    goto b16
+b19:
+    _39 = &_3
+    _40 = 0
+    goto b20
+b20:
+    _41 = len(_39)
+    _42 = _40 < _41
+    branch _42, b21, b23
+b21:
+    println("x")
+    goto b22
+b22:
+    _40 = _40 + 1
+    goto b20
+b23:
+    drop _34
+    drop _26
+    drop _11
+    drop _3
+    end _34, _26, _11, _3
+    return
+b24:
+    drop _3
+    end _3
+    resume
+b25:
+    drop _26
+    drop _11
+    drop _3
+    end _26, _11, _3
+    resume
+}

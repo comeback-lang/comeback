@@ -1,0 +1,5 @@
+package main
+
+type Reader interface {
+	Read(_ inout []byte) int ! error
+}

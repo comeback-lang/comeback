@@ -1,21 +1,27 @@
-error[E0199]: a window that is passed as one of the values of a `...` parameter is not supported yet
+error[E0804]: `cells[:]` is a window and cannot be passed as one of the values of a `...` parameter
   at fail/window_as_variadic_value.cb:14:17
    |
 14 |     println(widest(cells[:], half, []int{1}))
-   |                    ^^^^^^^^ this refers to part of a slice that something else owns
+   |                    ^^^^^^^^ this refers to elements that `cells` owns
    |
-note: a slice expression yields a window, which borrows from the slice it was taken from; the rules for where a borrow may go arrive with a later version of cb
-note: what works today: a window as an argument, as the operand of `range`, `len`, an index or another slice expression, and as the value of a new variable
-help: to keep the elements, copy them into a slice of their own: `append([]int{}, cells[:]...)`
+note: a window borrows part of a slice or an array: it can be read, passed as an argument and held in a local variable, but it is never returned, given away, or stored in a struct, a slice, a map or a package variable, since it must not outlive what it borrows from
+help: to keep the elements, copy them into a slice of their own
+   |
+14 |     println(widest(clone(cells[:]), half, []int{1}))
+   |                    ++++++        +
 
-error[E0199]: a window that is passed as one of the values of a `...` parameter is not supported yet
+error[E0804]: `half` is a window and cannot be passed as one of the values of a `...` parameter
   at fail/window_as_variadic_value.cb:14:27
    |
+13 |     half := cells[:4]
+   |     ~~~~ `half` holds a window
 14 |     println(widest(cells[:], half, []int{1}))
-   |                              ^^^^ this refers to part of a slice that something else owns
+   |                              ^^^^ this refers to elements that `cells` owns
    |
-note: a slice expression yields a window, which borrows from the slice it was taken from; the rules for where a borrow may go arrive with a later version of cb
-note: what works today: a window as an argument, as the operand of `range`, `len`, an index or another slice expression, and as the value of a new variable
-help: to keep the elements, copy them into a slice of their own: `append([]int{}, half...)`
+note: a window borrows part of a slice or an array: it can be read, passed as an argument and held in a local variable, but it is never returned, given away, or stored in a struct, a slice, a map or a package variable, since it must not outlive what it borrows from
+help: to keep the elements, copy them into a slice of their own
+   |
+14 |     println(widest(cells[:], clone(half), []int{1}))
+   |                              ++++++    +
 
-cb: found 2 errors; run `cb explain E0199` to read more about the first
+cb: found 2 errors; run `cb explain E0804` to read more about the first

@@ -1,0 +1,42 @@
+package main
+
+// A value that is made for a deferred call belongs to the call, also when the call is
+// lent it for writing: it lives until the call has run.
+
+type Bag struct{ items []int }
+
+func (b Bag) Show()            { println("show", len(b.items)) }
+func (b inout Bag) Push(n int) { b.items = append(b.items, n); println("push", len(b.items)) }
+
+func mk(n int) Bag     { return Bag{items: []int{n, n}} }
+func grow(b inout Bag) { b.Push(3) }
+
+type Stepper interface {
+	inout Step() int
+}
+
+type Counter struct{ steps []int }
+
+func (c inout Counter) Step() int {
+	c.steps = append(c.steps, 1)
+	println("step", len(c.steps))
+	return len(c.steps)
+}
+
+func stepper() Stepper    { return Counter{steps: []int{1}} }
+func run(s inout Stepper) { s.Step() }
+
+func main() {
+	defer mk(7).Show()
+	defer mk(7).Push(1)
+	defer grow(&mk(8))
+	defer grow(&Bag{})
+	defer stepper().Step()
+	defer run(&stepper())
+	defer run(&Counter{})
+	for i := 0; i < 2; i++ {
+		defer mk(i).Push(i)
+		defer Counter{steps: []int{i, i, i}}.Step()
+	}
+	println("body")
+}

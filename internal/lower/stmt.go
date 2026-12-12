@@ -15,7 +15,21 @@ func (l *lowerer) stmts(list int32) {
 	}
 }
 
+// stmt lowers a statement in a scope of its own. A statement that has a block, or a
+// header that may declare variables, is a block for what it declares.
 func (l *lowerer) stmt(node int32) {
+	n := l.tree.Node(node)
+	block := false
+	switch n.Kind {
+	case syntax.NodeBlock, syntax.NodeIf, syntax.NodeFor, syntax.NodeRange, syntax.NodeSwitch, syntax.NodeTypeSwitch:
+		block = true
+	}
+	l.open(block)
+	l.statement(node)
+	l.close(source.Span{Start: n.Span.End - 1, End: n.Span.End})
+}
+
+func (l *lowerer) statement(node int32) {
 	n := l.tree.Node(node)
 	switch n.Kind {
 	case syntax.NodeBlock:
@@ -43,9 +57,15 @@ func (l *lowerer) stmt(node int32) {
 	case syntax.NodeIf:
 		l.ifStmt(node)
 	case syntax.NodeFor:
+		l.loops++
 		l.forStmt(node)
+		l.loops--
 	case syntax.NodeRange:
+		l.loops++
 		l.rangeStmt(node)
+		l.loops--
+	case syntax.NodeDefer:
+		l.deferStmt(node)
 	case syntax.NodeSwitch:
 		l.switchStmt(node)
 	case syntax.NodeTypeSwitch:
@@ -57,6 +77,7 @@ func (l *lowerer) stmt(node int32) {
 		if !ok {
 			broken("a `break` or `continue` without a statement to refer to")
 		}
+		l.ends(j.depth, n.Span)
 		if n.Kind == syntax.NodeBreak {
 			l.jump(j.exit, n.Span)
 		} else {
@@ -64,6 +85,7 @@ func (l *lowerer) stmt(node int32) {
 		}
 		l.dead()
 	case syntax.NodeFallthrough:
+		l.ends(l.falls, n.Span)
 		l.jump(l.through, n.Span)
 		l.dead()
 	case syntax.NodeLabeled:
@@ -82,7 +104,12 @@ func (l *lowerer) varSpec(spec int32) {
 		for i := 0; i < names; i++ {
 			ident := l.tree.ListAt(n.A, i)
 			if obj := l.info.Ref[ident]; obj != 0 && !l.blank(ident) {
-				l.use(l.variable(obj), mir.Zero(l.info.Objects[obj].Type), l.span(ident))
+				// A variable of a type without a zero value has no value until it is
+				// assigned, which the ownership checker sees to before every use.
+				v := l.variable(obj)
+				if t := l.info.Objects[obj].Type; l.info.Types.HasZero(t) {
+					l.use(v, mir.Zero(t), l.span(ident))
+				}
 			}
 		}
 	case values == names:
@@ -102,21 +129,73 @@ func (l *lowerer) varSpec(spec int32) {
 func (l *lowerer) declare(ident int32, value int32) {
 	obj := l.info.Ref[ident]
 	if obj == 0 || l.blank(ident) {
-		l.value(value, types.Invalid) // computed for what computing it may do
+		// Computed for what computing it may do.
+		l.discard(l.value(value, types.Invalid), l.span(value))
 		return
 	}
-	t := l.info.Objects[obj].Type
-	v := l.value(value, t)
-	l.use(l.variable(obj), v, l.span(ident))
+	o := l.info.Objects[obj]
+	if (o.Borrow || o.Window) && l.depend(obj, value) {
+		return
+	}
+	v := l.value(value, o.Type)
+	if o.Window {
+		v = l.windowOf(v, o.Written, l.span(value))
+	}
+	l.set(l.variable(obj), v, l.span(ident))
+}
+
+// refer makes a variable that borrows stand for a place: a borrow gets its address, a
+// window the bits of the slice that is there.
+func (l *lowerer) refer(obj int32, place mir.Place, span source.Span) {
+	l.emit(mir.Stmt{Kind: mir.StmtBorrow, Dest: l.variable(obj), Base: place, Mut: l.info.Objects[obj].Written, Span: span})
+}
+
+// depend gives a variable that borrows the place of `&x` to stand for, or the window
+// `&s[a:b]`, and reports whether the value was written with `&`. A window that is
+// written without it is a value like another, which the variable takes the bits of.
+func (l *lowerer) depend(obj int32, value int32) bool {
+	inner, ok := l.borrowOf(value)
+	if !ok {
+		return false
+	}
+	o := l.info.Objects[obj]
+	span := l.span(value)
+	if l.tree.Node(inner).Kind == syntax.NodeSlice && l.info.ValueOf[inner].Kind == constant.Unknown {
+		c := l.cut(inner)
+		c.write = o.Written
+		l.use(l.variable(obj), l.slice(c), span)
+		return true
+	}
+	place, _ := l.commit(l.pathFor(value, o.Written))
+	l.refer(obj, place, span)
+	return true
+}
+
+// dependent returns the object of the local borrow or window that a name refers to,
+// or 0.
+func (l *lowerer) dependent(node int32) int32 {
+	node = l.strip(node)
+	if l.tree.Node(node).Kind != syntax.NodeIdent {
+		return 0
+	}
+	obj := l.info.Ref[node]
+	if obj == 0 || l.info.Objects[obj].Kind != check.ObjVar {
+		return 0
+	}
+	if o := l.info.Objects[obj]; o.Borrow || o.Window {
+		return obj
+	}
+	return 0
 }
 
 // store puts a value into the variable a name declares or refers to.
 func (l *lowerer) store(ident int32, v mir.Operand) {
 	obj := l.info.Ref[ident]
 	if obj == 0 || l.blank(ident) {
+		l.discard(v, l.span(ident))
 		return
 	}
-	l.use(l.variable(obj), v, l.span(ident))
+	l.set(l.variable(obj), v, l.span(ident))
 }
 
 // ---- Assignment
@@ -159,7 +238,7 @@ func (l *lowerer) target(node int32) target {
 func (l *lowerer) reach(t target, span source.Span) mir.Place {
 	p, _ := l.commit(t.path)
 	if t.entry {
-		return l.entry(p, t.owner, t.key, t.keyAt, span)
+		return l.entry(p, t.owner, t.key, t.keyAt, span, false)
 	}
 	return p
 }
@@ -167,9 +246,25 @@ func (l *lowerer) reach(t target, span source.Span) mir.Place {
 // put assigns a value to a target.
 func (l *lowerer) put(t target, v mir.Operand, span source.Span) {
 	if t.blank {
+		l.discard(v, span)
+		return
+	}
+	if t.entry {
+		// The entry gets a value in place of the one it had, if it had one: the map
+		// frees that, and what is stored is the first value of what is left.
+		p, _ := l.commit(t.path)
+		l.fill(l.entry(p, t.owner, t.key, t.keyAt, span, true), v, span)
 		return
 	}
 	l.use(l.reach(t, span), v, span)
+}
+
+// discard is what `_ = v` does with the value: nothing, but a place that is read for
+// it is looked at, so that it has to hold a value there, as for any other use.
+func (l *lowerer) discard(v mir.Operand, span source.Span) {
+	if v.Kind == mir.OperandCopy && !l.isTemp(v) {
+		l.read(v, span)
+	}
 }
 
 // isPlace reports whether an expression names a variable or a part of one.
@@ -188,6 +283,8 @@ func (l *lowerer) isPlace(node int32) bool {
 			return true
 		}
 		return l.isPlace(n.A)
+	case syntax.NodeUnary:
+		return n.Op == syntax.Mul && l.isPlace(n.A)
 	}
 	return false
 }
@@ -248,13 +345,36 @@ func (l *lowerer) assignment(node int32) {
 			l.appendApply(l.reach(t, span), t.typ, values, spread, span)
 			return
 		}
+		if inner := l.strip(rhs); l.shortens(inner) {
+			// p = p[:n]: the slice is made shorter where it is. The two sides are one
+			// place, which the checker saw to, so the place is found once.
+			base, _, high := l.bounds(l.cut(inner))
+			l.shorten(base, high, span)
+			return
+		}
 		if n.Op == syntax.Define {
 			l.declare(lhs, rhs)
 			return
 		}
+		if obj := l.dependent(lhs); obj != 0 {
+			// `u = &place` gives a borrow another place to stand for, and a variable
+			// that holds a window is given another window. `u = value` without `&`
+			// writes through the borrow, as an assignment to the place would.
+			o := l.info.Objects[obj]
+			if _, amp := l.borrowOf(rhs); amp || o.Window {
+				if !l.depend(obj, rhs) {
+					v := l.value(rhs, o.Type)
+					if o.Window {
+						v = l.windowOf(v, o.Written, l.span(rhs))
+					}
+					l.use(l.variable(obj), v, span)
+				}
+				return
+			}
+		}
 		t := l.target(lhs)
 		if t.blank {
-			l.value(rhs, types.Invalid)
+			l.discard(l.value(rhs, types.Invalid), span)
 			return
 		}
 		l.put(t, l.value(rhs, t.typ), span)
@@ -282,8 +402,30 @@ func (l *lowerer) assignment(node int32) {
 		grows := []bool{}
 		added := [][]mir.Operand{}
 		spreads := []bool{}
+		// A borrow that is given another place, `u, v = &a, &b`: the place is found
+		// with the other values, and the variable stands for it when it is assigned.
+		// bound has the variable, or 0.
+		bound := []int32{}
+		// A slice that is made shorter where it is, `p = p[:n]`: the bounds are
+		// compared with the length where the value stands, and the slice is made
+		// shorter when p is assigned. cuts has the place, or nothing.
+		cuts := []mir.Place{}
+		short := []bool{}
 		for i := 0; i < right; i++ {
 			rhs := l.tree.ListAt(n.B, i)
+			bound = append(bound, 0)
+			short = append(short, false)
+			cuts = append(cuts, mir.Place{})
+			if inner := l.strip(rhs); l.shortens(inner) {
+				base, _, high := l.bounds(l.cut(inner))
+				cuts[i] = base
+				short[i] = true
+				values = append(values, high)
+				grows = append(grows, false)
+				added = append(added, []mir.Operand{})
+				spreads = append(spreads, false)
+				continue
+			}
 			if call := l.appendCall(rhs); call != 0 && n.Op == syntax.Assign && !targets[i].blank {
 				more, spread := l.appendArgs(targets[i].typ, call)
 				values = append(values, mir.Operand{})
@@ -291,6 +433,39 @@ func (l *lowerer) assignment(node int32) {
 				added = append(added, more)
 				spreads = append(spreads, spread)
 				continue
+			}
+			if obj := l.dependent(l.tree.ListAt(n.A, i)); obj != 0 {
+				if inner, amp := l.borrowOf(rhs); amp {
+					o := l.info.Objects[obj]
+					bound[i] = obj
+					if l.tree.Node(inner).Kind == syntax.NodeSlice && l.info.ValueOf[inner].Kind == constant.Unknown {
+						c := l.cut(inner)
+						c.write = o.Written
+						values = append(values, l.slice(c))
+					} else {
+						place, t := l.commit(l.pathFor(rhs, o.Written))
+						values = append(values, mir.Copy(mir.LocalPlace(l.stand(place, t, o.Written, span)), t))
+					}
+					grows = append(grows, false)
+					added = append(added, []mir.Operand{})
+					spreads = append(spreads, false)
+					continue
+				}
+				if o := l.info.Objects[obj]; o.Window {
+					// A variable that holds a window is given another one: the bits
+					// of a window, or a window of a slice that is where it is.
+					v := l.value(rhs, o.Type)
+					if w := l.windowOf(v, o.Written, l.span(rhs)); w.Place.Root != v.Place.Root || w.Kind != v.Kind {
+						values = append(values, w)
+					} else {
+						values = append(values, l.fix(v, span))
+					}
+					bound[i] = obj
+					grows = append(grows, false)
+					added = append(added, []mir.Operand{})
+					spreads = append(spreads, false)
+					continue
+				}
 			}
 			values = append(values, l.fix(l.value(rhs, targets[i].typ), span))
 			grows = append(grows, false)
@@ -300,6 +475,22 @@ func (l *lowerer) assignment(node int32) {
 		for i, t := range targets {
 			if grows[i] {
 				l.appendApply(l.reach(t, span), t.typ, added[i], spreads[i], span)
+				continue
+			}
+			if short[i] {
+				// Another value of the statement may have made the slice shorter
+				// still: the length is compared again, so that the slice never
+				// grows back over elements it gave up.
+				l.check(mir.PanicSliceHigh, values[i], l.length(cuts[i], t.typ, span), span)
+				l.shorten(cuts[i], values[i], span)
+				continue
+			}
+			if obj := bound[i]; obj != 0 {
+				if l.info.Objects[obj].Borrow {
+					l.refer(obj, values[i].Place, span)
+				} else {
+					l.use(l.variable(obj), values[i], span)
+				}
 				continue
 			}
 			l.put(t, values[i], span)
@@ -332,7 +523,7 @@ func (l *lowerer) ifStmt(node int32) {
 	if n.A != 0 {
 		l.stmt(n.A)
 	}
-	cond := l.value(n.B, types.Bool)
+	cond := l.condition(n.B)
 	then, done := l.block(), l.block()
 	els := done
 	if n.D != 0 {
@@ -359,12 +550,12 @@ func (l *lowerer) forStmt(node int32) {
 	l.jump(header, n.Span)
 	l.cur = header
 	if n.B != 0 {
-		cond := l.value(n.B, types.Bool)
+		cond := l.condition(n.B)
 		l.branch(cond, body, exit, l.span(n.B))
 	} else {
 		l.jump(body, n.Span)
 	}
-	l.jumps[node] = jump{exit: exit, next: post}
+	l.jumps[node] = jump{exit: exit, next: post, depth: len(l.scopes)}
 	l.cur = body
 	l.stmt(n.D)
 	l.jump(post, n.Span)
@@ -405,7 +596,9 @@ func (l *lowerer) rangeStmt(node int32) {
 		return variable != 0 && !l.blank(variable)
 	}
 	header, body, post, exit := l.block(), l.block(), l.block(), l.block()
-	l.jumps[node] = jump{exit: exit, next: post}
+	l.jumps[node] = jump{exit: exit, next: post, depth: len(l.scopes)}
+	// What one turn of the loop declares and makes lives until the turn is over.
+	turn := source.Span{Start: n.Span.End - 1, End: n.Span.End}
 	counter := func(t types.Type) mir.Place {
 		p := mir.LocalPlace(l.temp(t, span))
 		l.use(p, mir.Const(constant.MakeInt(constant.FromInt64(0)), t), span)
@@ -421,6 +614,21 @@ func (l *lowerer) rangeStmt(node int32) {
 
 	over := l.typeOf(n.B)
 	u := T.Underlying(over)
+	// A loop over `&x` lends each element where it is, to the variable of the loop:
+	// for writing when the body writes through that variable.
+	_, lends := l.borrowOf(n.B)
+	lent := func(variable int32) int32 {
+		if !lends || !used(variable) {
+			return 0
+		}
+		return l.info.Ref[variable]
+	}
+	write := false
+	for _, variable := range []int32{keyNode, valueNode} {
+		if obj := lent(variable); obj != 0 && l.info.Objects[obj].Written {
+			write = true
+		}
+	}
 	switch {
 	case T.IsInteger(u):
 		// for i := range n
@@ -430,8 +638,10 @@ func (l *lowerer) rangeStmt(node int32) {
 		l.cur = header
 		less(i, over, limit)
 		l.cur = body
+		l.open(true)
 		give(keyNode, mir.Copy(i, over))
 		l.stmt(n.C)
+		l.close(turn)
 		l.jump(post, span)
 		l.cur = post
 		step(i, over, one(over))
@@ -441,7 +651,23 @@ func (l *lowerer) rangeStmt(node int32) {
 		// its elements.
 		base := mir.Place{}
 		limit := mir.Operand{}
-		if T.Kind(u) == types.KindArray {
+		measured := false
+		switch {
+		case lends && T.Kind(u) == types.KindArray:
+			// The array stays where it is, and the loop stands for it.
+			place, _ := l.commit(l.pathFor(n.B, write))
+			base = mir.LocalPlace(l.stand(place, over, write, l.span(n.B)))
+			limit = mir.Int(T.Len(u))
+		case lends:
+			// The loop borrows the whole slice until it ends: nothing else changes
+			// the slice meanwhile, and nothing else reaches it when the loop writes.
+			place, _ := l.commit(l.pathFor(n.B, write))
+			tmp := l.temp(over, span)
+			l.f.Locals[tmp].Dependent = true
+			l.emit(mir.Stmt{Kind: mir.StmtBorrow, Dest: mir.LocalPlace(tmp), Base: place, Mut: write, Span: l.span(n.B)})
+			base = mir.LocalPlace(tmp)
+			measured = true
+		case T.Kind(u) == types.KindArray:
 			limit = mir.Int(T.Len(u))
 			if used(valueNode) {
 				value := l.value(n.B, over)
@@ -451,18 +677,29 @@ func (l *lowerer) rangeStmt(node int32) {
 			} else {
 				l.value(n.B, over)
 			}
-		} else {
-			value := l.value(n.B, over)
-			tmp := l.temp(over, span)
-			l.use(mir.LocalPlace(tmp), value, span)
-			base = mir.LocalPlace(tmp)
-			limit = l.compute(types.Int, mir.Stmt{Rv: mir.RvLen, A: mir.Copy(base, over)}, span)
+		default:
+			// The loop reads the slice and does not use it up: it borrows it. What
+			// it borrows is held, not frozen: the body may assign elements.
+			before := len(l.f.Blocks[l.cur].Stmts)
+			base = l.view(l.value(n.B, over), span)
+			if stmts := l.f.Blocks[l.cur].Stmts; len(stmts) > before && T.Kind(u) == types.KindSlice {
+				if last := stmts[len(stmts)-1]; l.bits(last.Dest) && last.Dest.Root == base.Root && (last.Kind == mir.StmtBorrow || last.Rv == mir.RvUse && last.A.Kind == mir.OperandCopy && !T.IsCopy(last.A.Type)) {
+					l.f.Blocks[l.cur].Stmts[len(stmts)-1].Flag = true
+				}
+			}
+			measured = true
 		}
 		i := counter(types.Int)
 		l.jump(header, span)
 		l.cur = header
+		if measured {
+			// The length is asked of what the loop holds on every turn, so that the
+			// hold lasts as long as the loop does.
+			limit = l.compute(types.Int, mir.Stmt{Rv: mir.RvLen, A: mir.Copy(base, over)}, span)
+		}
 		less(i, types.Int, limit)
 		l.cur = body
+		l.open(true)
 		by := mir.Int(1)
 		if T.Kind(u) == types.KindString {
 			packed := l.compute(types.Int, mir.Stmt{Rv: mir.RvDecode, A: mir.Copy(base, over), B: mir.Copy(i, types.Int)}, span)
@@ -473,7 +710,7 @@ func (l *lowerer) rangeStmt(node int32) {
 			}
 		} else {
 			element := mir.Operand{}
-			if used(valueNode) {
+			if used(valueNode) && !lends {
 				element = mir.Copy(mir.Index(base, i.Root), T.Elem(u))
 				if !define {
 					// As for a map: the element is read before anything is assigned.
@@ -481,42 +718,74 @@ func (l *lowerer) rangeStmt(node int32) {
 				}
 			}
 			give(keyNode, mir.Copy(i, types.Int))
-			give(valueNode, element)
+			if obj := lent(valueNode); obj != 0 {
+				l.refer(obj, mir.Index(base, i.Root), l.span(valueNode))
+			} else {
+				give(valueNode, element)
+			}
 		}
 		l.stmt(n.C)
+		l.close(turn)
 		l.jump(post, span)
 		l.cur = post
 		step(i, types.Int, by)
 	case T.Kind(u) == types.KindMap:
 		// The loop walks the positions the map had entries at when it started, so
 		// the body may assign, delete and insert.
-		// The body may also change what the map is reached through, so the way to
-		// it is checked again before every entry.
-		from := l.path(n.B)
-		m, _ := l.commit(from)
+		// The loop stands for the map until it ends. A loop that copies holds the
+		// variable and leaves its entries to the body; one that lends each entry
+		// borrows the map as a whole.
+		place := mir.Place{}
+		if lends {
+			place, _ = l.commit(l.pathFor(n.B, write))
+		} else {
+			place, _ = l.commit(l.path(n.B))
+		}
+		m := mir.LocalPlace(l.stand(place, over, write, l.span(n.B)))
+		if !lends {
+			l.f.Blocks[l.cur].Stmts[len(l.f.Blocks[l.cur].Stmts)-1].Flag = true
+		}
 		end := l.compute(types.Int, mir.Stmt{Rv: mir.RvMapEnd, Base: m}, span)
 		pos := counter(types.Int)
 		l.jump(header, span)
 		l.cur = header
-		m, _ = l.commit(from)
 		at := l.compute(types.Int, mir.Stmt{Rv: mir.RvMapNext, Base: m, A: mir.Copy(pos, types.Int), B: end}, span)
 		found := l.compute(types.Bool, mir.Stmt{Rv: mir.RvBinary, Op: mir.OpGe, A: at, B: mir.Int(0)}, span)
 		l.branch(found, body, exit, span)
 		l.cur = body
+		l.open(true)
 		l.emit(mir.Stmt{Kind: mir.StmtAssign, Rv: mir.RvBinary, Op: mir.OpAdd, Dest: pos, A: at, B: mir.Int(1), Span: span})
 		// Both parts of the entry are read before either is assigned: what the loop
 		// assigns to may be an expression that runs code of the program, and that
 		// code may replace the map, which leaves the position meaning nothing.
 		key, value := mir.Operand{}, mir.Operand{}
-		if used(keyNode) {
+		// part makes a variable of the loop stand for a part of the entry where the
+		// map holds it, and reports whether the variable is one that borrows.
+		part := func(variable int32, rv mir.RvalueKind) bool {
+			obj := lent(variable)
+			if obj == 0 || !(l.info.Objects[obj].Borrow || l.info.Objects[obj].Window) {
+				return false
+			}
+			dest := l.variable(obj)
+			mut := rv == mir.RvMapValue && l.info.Objects[obj].Written
+			l.emit(mir.Stmt{Kind: mir.StmtAssign, Rv: rv, Dest: dest, Base: m, A: at, Flag: l.f.Locals[dest.Root].Ref, Mut: mut, Span: l.span(variable)})
+			return true
+		}
+		keyLent, valueLent := part(keyNode, mir.RvMapKey), part(valueNode, mir.RvMapValue)
+		if used(keyNode) && !keyLent {
 			key = l.compute(T.Key(u), mir.Stmt{Rv: mir.RvMapKey, Base: m, A: at}, span)
 		}
-		if used(valueNode) {
+		if used(valueNode) && !valueLent {
 			value = l.compute(T.Elem(u), mir.Stmt{Rv: mir.RvMapValue, Base: m, A: at}, span)
 		}
-		give(keyNode, key)
-		give(valueNode, value)
+		if !keyLent {
+			give(keyNode, key)
+		}
+		if !valueLent {
+			give(valueNode, value)
+		}
 		l.stmt(n.C)
+		l.close(turn)
 		l.jump(post, span)
 		l.cur = post
 	default:
@@ -537,7 +806,7 @@ func (l *lowerer) switchStmt(node int32) {
 	tagType := types.Bool
 	if tagged {
 		tagType = l.typeOf(n.B)
-		tag = l.fix(l.value(n.B, tagType), span)
+		tag = l.read(l.looked(n.B, tagType), span) // compared with every case
 		if tag.Kind == mir.OperandConst {
 			tag = mir.Copy(l.hold(tag, span), tagType)
 		}
@@ -558,6 +827,8 @@ func (l *lowerer) switchStmt(node int32) {
 		for j := 0; j < l.tree.ListLen(c.A); j++ {
 			v := l.tree.ListAt(c.A, j)
 			cond := mir.Operand{}
+			// What a case makes to be compared is over before control divides.
+			l.open(false)
 			switch {
 			case tagged && l.isNone(v):
 				cond = l.absent(tag, false, types.Bool, l.span(v))
@@ -569,21 +840,22 @@ func (l *lowerer) switchStmt(node int32) {
 				for at := first; at != 0; at = l.info.Convs[at].Next {
 					to = l.info.Convs[at].To
 				}
-				wide := l.fix(l.wrap(tag, first, l.span(v)), l.span(v))
-				cond = l.compare(mir.OpEq, types.Bool, wide, l.value(v, to), l.span(v))
+				wide := l.read(l.wrapAs(tag, first, true, l.span(v)), l.span(v))
+				cond = l.compare(mir.OpEq, types.Bool, wide, l.looked(v, to), l.span(v))
 			case tagged:
-				cond = l.compare(mir.OpEq, types.Bool, tag, l.value(v, tagType), l.span(v))
+				cond = l.compare(mir.OpEq, types.Bool, tag, l.looked(v, tagType), l.span(v))
 			default:
 				cond = l.value(v, tagType)
 			}
+			l.close(l.span(v))
 			next := l.block()
 			l.branch(cond, bodies[i], next, l.span(v))
 			l.cur = next
 		}
 	}
 	l.jump(fallback, span)
-	outer := l.through
-	l.jumps[node] = jump{exit: exit, next: -1}
+	outer, falls := l.through, l.falls
+	l.jumps[node] = jump{exit: exit, next: -1, depth: len(l.scopes)}
 	for i := 0; i < count; i++ {
 		c := l.tree.Node(l.tree.ListAt(n.C, i))
 		l.through = -1
@@ -591,10 +863,13 @@ func (l *lowerer) switchStmt(node int32) {
 			l.through = bodies[i+1]
 		}
 		l.cur = bodies[i]
+		l.falls = len(l.scopes)
+		l.open(true)
 		l.stmts(c.B)
+		l.close(source.Span{Start: c.Span.End - 1, End: c.Span.End})
 		l.jump(exit, span)
 	}
-	l.through = outer
+	l.through, l.falls = outer, falls
 	l.cur = exit
 }
 
@@ -628,9 +903,5 @@ func (l *lowerer) returnStmt(node int32) {
 		v.Type = l.f.Locals[results[i]].Type
 		l.use(mir.LocalPlace(results[i]), v, span)
 	}
-	if l.f.Blocks[l.cur].Term.Kind != mir.TermNone {
-		l.dead()
-	}
-	l.end(mir.Term{Kind: mir.TermReturn, Span: span})
-	l.dead()
+	l.leave(span)
 }

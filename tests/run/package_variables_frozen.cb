@@ -1,0 +1,59 @@
+// Package variables are written while the package is initialized, by their own values
+// and by `init`, and are read only from then on.
+package main
+
+type Config struct {
+	name  string
+	ports []int
+}
+
+var limit = 2 * base
+
+var base = 21
+
+var config Config
+
+var squares []int
+
+var byName = map[string]int{}
+
+// listen is a helper of `init`: it takes what it fills as an `inout` parameter.
+func listen(c inout Config, port int) {
+	c.ports = append(c.ports, port)
+}
+
+func init() {
+	config.name = "main"
+	config.ports = append(config.ports, 80)
+	listen(&config, 443)
+	for i := 0; i < 4; i++ {
+		squares = append(squares, i*i)
+	}
+	byName["a"] = 1
+	byName["b"] = limit
+}
+
+func init() {
+	byName["c"] = len(squares)
+	first := &squares[0]
+	first = 100
+}
+
+func total(list []int) int {
+	sum := 0
+	for _, v := range list {
+		sum += v
+	}
+	return sum
+}
+
+func main() {
+	println(limit, base, config.name, len(config.ports), config.ports[1])
+	println(total(squares), squares[0], squares[3])
+	println(byName["a"] or { 0 }, byName["b"] or { 0 }, byName["c"] or { 0 }, len(byName))
+	// What a package variable holds is read where it is, and copied when it is a copy type.
+	local := limit
+	local++
+	ports := &config.ports
+	println(local, limit, len(ports))
+}

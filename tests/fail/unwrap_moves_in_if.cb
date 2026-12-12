@@ -1,0 +1,16 @@
+package main
+
+type Box struct{ items []int }
+
+type Shelf struct{ first Box? }
+
+func count(s Shelf) int {
+	if b := s.first {
+		return len(b.items)
+	}
+	return 0
+}
+
+func main() {
+	println(count(Shelf{}))
+}
