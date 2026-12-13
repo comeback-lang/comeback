@@ -365,6 +365,42 @@ itself start as an issue. Every commit must be signed off under the Developer Ce
 of Origin. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to build, test and submit a
 change.
 
+## Acknowledgements
+
+comeback is new, but little in it comes from nowhere. These are the projects we learned
+from, and the one the language is built on.
+
+* **Go**: the baseline. comeback keeps Go's syntax, its goroutines and channels, `defer`,
+  `panic` and `recover`, and its opinionated simplicity. Its lexical grammar
+  ([doc/spec/grammar.ebnf](doc/spec/grammar.ebnf)) follows the Go specification, reused
+  under the Creative Commons Attribution 4.0 license.
+* **Rust**: the proof that a systems language can be memory safe and fast without a
+  garbage collector. comeback takes its ownership and moves, safety checked at compile
+  time, panics that clean up as they unwind, and the bar its compiler messages set.
+* **Hylo**: mutable value semantics, the parameter conventions behind `inout` and `sink`,
+  and references that are never stored. They are why comeback carries safety in a few
+  keywords instead of lifetime annotations.
+* **Swift**: `inout` itself, with `&` at the call site to mark a mutation, and exclusive
+  access to whatever is being mutated.
+* **LLVM**: the back end. `cb` runs every safety check in its own front end, then hands
+  LLVM IR to clang, and LLVM optimizes the program and generates code for every target.
+
+Single ideas also came from Inko, Vale, Pony, Koka, Zig and V. From all of them comeback
+borrows ideas and keywords, not code; should code ever be ported from one of them, its
+license and notices will come with it. None of these projects is affiliated with comeback
+or endorses it.
+
+### How the code is written
+
+A fair amount of comeback's current code is written with the help of AI. We say so openly,
+to avoid any misunderstandings. The concept, the language design and the architecture of
+the compiler come from the human mind of comeback's creator, who rules on every decision of
+the specification. AI helps implement them.
+
+No code enters the repository unless a person wrote it or, where AI wrote it, a person has
+read every line of it, can explain and justify it, and approved it after careful review.
+The same rule binds every contributor: see [AI assistance](CONTRIBUTING.md#ai-assistance).
+
 ## License
 
 BSD 3-Clause. See [LICENSE](LICENSE).

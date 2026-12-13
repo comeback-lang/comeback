@@ -22,8 +22,9 @@
 // valid comeback outside it is reported as not supported yet (E0199).
 //
 // The lexical productions follow those of the Go Programming Language Specification
-// (https://go.dev/ref/spec), which is licensed under the Creative Commons Attribution
-// 4.0 License. comeback adds the token "?".
+// (https://go.dev/ref/spec), by The Go Authors, which is licensed under the Creative
+// Commons Attribution 4.0 License (https://creativecommons.org/licenses/by/4.0/).
+// comeback adds the token "?".
 
 // ---- Characters
 //
