@@ -53,6 +53,32 @@ fmt-check:
         exit 1
     fi
 
+# Fail if a commit after base lacks a Signed-off-by line naming its author (see
+# CONTRIBUTING.md). CI runs it on every pull request, with the base of the pull request.
+signoff-check base="origin/main":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    missing=0
+    for c in $(git rev-list --no-merges --reverse "{{base}}..HEAD"); do
+        author="$(git show -s --format='%an <%ae>' "$c")"
+        if ! git show -s --format='%(trailers:key=Signed-off-by,valueonly)' "$c" | grep -qxF "$author"; then
+            echo "error: commit $(git show -s --format='%h "%s"' "$c") is not signed off by its author"
+            echo "  expected the line: Signed-off-by: $author"
+            missing=1
+        fi
+    done
+    if [ "$missing" -ne 0 ]; then
+        echo
+        echo "Every commit certifies the Developer Certificate of Origin with a sign off that"
+        echo "names its author, as CONTRIBUTING.md explains. To add it to every commit of the"
+        echo "branch, run these two commands:"
+        echo
+        echo "  git rebase --signoff {{base}}"
+        echo "  git push --force-with-lease"
+        exit 1
+    fi
+    echo "every commit after {{base}} is signed off by its author"
+
 # Everything CI runs, in the order CI runs it.
 check: fmt-check vet test golden
 

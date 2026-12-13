@@ -347,6 +347,13 @@ just              # lists every recipe
 | `tools/cbvet` | the analyzer that keeps Stage 0 inside Convertible Go |
 | `tests/` | the golden harness, with programs that must run (`run/`), programs the compiler must reject (`fail/`) and programs with their expected MIR (`mir/`) |
 
+## Contributing
+
+Contributions are welcome and are reviewed before they are merged. Changes to the language
+itself start as an issue. Every commit must be signed off under the Developer Certificate
+of Origin. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to build, test and submit a
+change.
+
 ## License
 
 BSD 3-Clause. See [LICENSE](LICENSE).

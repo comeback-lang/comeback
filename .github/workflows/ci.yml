@@ -12,6 +12,29 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Every commit of a pull request must be signed off by its author (CONTRIBUTING.md).
+  signoff:
+    name: Signed off commits
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # The head of the pull request itself, not the merge commit GitHub makes from it,
+          # and the whole history, so that the base commit is present.
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+
+      - name: Install just
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y just
+
+      - name: Check the sign offs
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: just signoff-check "$BASE"
+
   check:
     name: ${{ matrix.os }}, LLVM ${{ matrix.llvm }}
     runs-on: ${{ matrix.os }}
