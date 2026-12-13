@@ -371,12 +371,13 @@ comeback is new, but little in it comes from nowhere. These are the projects we 
 from, and the one the language is built on.
 
 * **Go**: the baseline. comeback keeps Go's syntax, its goroutines and channels, `defer`,
-  `panic` and `recover`, and its opinionated simplicity. Its lexical grammar
-  ([doc/spec/grammar.ebnf](doc/spec/grammar.ebnf)) follows the Go specification, reused
-  under the Creative Commons Attribution 4.0 license.
+  `panic` and `recover`, the format of its doc comments, and its opinionated simplicity.
+  Its lexical grammar ([doc/spec/grammar.ebnf](doc/spec/grammar.ebnf)) follows the Go
+  specification, reused under the Creative Commons Attribution 4.0 license.
 * **Rust**: the proof that a systems language can be memory safe and fast without a
   garbage collector. comeback takes its ownership and moves, safety checked at compile
-  time, panics that clean up as they unwind, and the bar its compiler messages set.
+  time, panics that clean up as they unwind, the `# Errors` and `# Panics` sections of its
+  documentation, and the bar its compiler messages set.
 * **Hylo**: mutable value semantics, the parameter conventions behind `inout` and `sink`,
   and references that are never stored. They are why comeback carries safety in a few
   keywords instead of lifetime annotations.
