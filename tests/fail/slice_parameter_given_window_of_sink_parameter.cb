@@ -1,0 +1,10 @@
+package main
+
+func mine(a []int, s sink []int) int {
+	a = s[1:]
+	return a[0]
+}
+
+func main() {
+	println(mine([]int{1}, []int{1, 2}))
+}

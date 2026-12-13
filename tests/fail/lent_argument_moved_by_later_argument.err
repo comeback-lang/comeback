@@ -1,0 +1,13 @@
+error[E0703]: `t.a` is used after `t` was moved
+  at fail/lent_argument_moved_by_later_argument.cb:17:14
+   |
+17 |     println(two(t.a, eat(t)))
+   |                 ^^^ `t` holds no value here
+   |                          ~ `t` is moved here
+   |
+note: a `Table` holds a slice, which makes it a move type: each value has one owner, and a value that is moved is no longer where it was
+note: the move is written after the use, in a later argument of the same call, and is done before the call is made: what an argument lends stays lent while the arguments after it are computed, so a later argument cannot move it
+help: to keep `t`, move a copy of it: `clone(t)`
+help: a function that only reads a value borrows it: a parameter without `sink` leaves `t` with its caller
+
+cb: found 1 error; run `cb explain E0703` to read more about it

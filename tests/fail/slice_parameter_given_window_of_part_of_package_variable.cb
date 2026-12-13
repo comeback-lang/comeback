@@ -1,0 +1,13 @@
+package main
+
+var grid = [][]int{{1, 2}}
+
+func first(a []int) int {
+	a = grid[0][1:]
+	return a[0]
+}
+
+func main() {
+	xs := []int{1}
+	println(first(xs))
+}

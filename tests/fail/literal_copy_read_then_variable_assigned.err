@@ -5,6 +5,8 @@ error[E0818]: `limit` is assigned after a function literal that holds a copy of 
   |              ~~~~ this literal may run later, so it holds a copy of `limit`
 6 |     limit = 20
   |     ^^^^^^^^^^ this does not reach the copy the literal holds
+7 |     return below
+  |            ~~~~~ the literal is not only called: it is stored, returned or given away here, so it may run later
   |
 note: a function literal that is stored, returned or given away can run when the function that made it has returned, so it copies the variables of copy types that it uses
 note: in Go the literal and the function share one variable, and this program would behave differently there: cb reports it in place of letting the difference pass in silence

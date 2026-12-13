@@ -1,0 +1,16 @@
+error[E0410]: the parameter `p` can be given a window of a slice that the caller lent for reading, and `rest` is not one
+  at fail/slice_parameter_given_window_of_local_through_variable.cb:7:7
+  |
+3 | func pick(p []int, q []int, other bool) int {
+  |           ~ `p` is declared in the default mode: a read only window of what the caller lent
+ ...
+7 |         p = rest
+  |             ^^^^ a window of `mine`
+8 |         if other {
+9 |             rest = mine[1:]
+  |                    ~~~~~~~~ `rest` is given a window of `mine` here: `mine` is a variable of the function's own
+  |
+note: `p` is the function's own view of a slice the caller lent for reading. It may move its ends, as in `p = p[1:]`, and it may stand for a window of any slice that is reached through a parameter in the default mode, as another slice parameter, an element of one or a field of a struct: the caller keeps all of those unchanged until the function returns. Anything else could change or go away while `p` still refers to it
+help: use `rest` itself where its elements are needed, and leave `p` as it is
+
+cb: found 1 error; run `cb explain E0410` to read more about it

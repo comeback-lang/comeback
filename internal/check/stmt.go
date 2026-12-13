@@ -609,6 +609,15 @@ func (c *checker) several(x *operand, names int32, value int32, what string) boo
 
 // assignOne checks `l = r`.
 func (c *checker) assignOne(l int32, r int32) {
+	before := len(c.diags)
+	c.assignValue(l, r)
+	if len(c.diags) > before {
+		c.refusedAgain[c.strip(l)] = true
+	}
+}
+
+// assignValue is assignOne without the note of what was reported.
+func (c *checker) assignValue(l int32, r int32) {
 	T := &c.info.Types
 	if c.rebind(l, r) {
 		return
@@ -621,6 +630,14 @@ func (c *checker) assignOne(l int32, r int32) {
 		return
 	}
 	value := c.strip(r)
+	if inner := c.strip(l); lhs.mode != modeInvalid && c.isBorrow(r) && c.tree.Node(inner).Kind == syntax.NodeIdent && c.info.Ref[inner] != 0 {
+		kind := c.tree.Node(c.strip(c.tree.Node(value).A)).Kind
+		if o := c.info.Objects[c.info.Ref[inner]]; (kind == syntax.NodeOr || kind == syntax.NodeTypeAssert) && o.Kind == ObjVar && o.Func != -1 {
+			// A variable that owns its value is given `&x.(T) or { ... }`.
+			c.borrowToOwner(c.info.Ref[inner], r)
+			return
+		}
+	}
 	if c.tree.Node(value).Kind == syntax.NodeCall {
 		c.appendFor, c.appendTo = value, l
 	}
@@ -807,7 +824,11 @@ func (c *checker) shortDecl(node int32) {
 			switch {
 			case existing[i] > 0:
 				// A variable of this block is assigned again.
+				before := len(c.diags)
 				c.assignOne(l, r)
+				for k := before; k < len(c.diags); k++ {
+					c.diags[k].Notes = append(c.diags[k].Notes, "`"+c.tree.Name(l)+"` is already declared in this block: `:=` declares only the names on its left that are new, and assigns `"+c.tree.Name(l)+"`")
+				}
 			case existing[i] < 0 || c.tree.Name(l) == "_":
 				x := c.expr(r)
 				c.single(&x)
@@ -826,6 +847,7 @@ func (c *checker) shortDecl(node int32) {
 			for i := 0; i < nl; i++ {
 				part := T.At(x.typ, i)
 				if existing[i] > 0 {
+					c.unstand(existing[i], c.tree.ListAt(n.A, i))
 					if o := c.info.Objects[existing[i]]; o.Kind == ObjVar {
 						c.assignable(part, o.Type, value, i, "result "+strconv.Itoa(i+1)+" of `"+c.text(value)+"`", c.what(existing[i])+" `"+o.Name+"`", o.Ident)
 					}
@@ -1155,8 +1177,11 @@ func (c *checker) rangeStmt(node int32, label string) {
 			switch {
 			case !borrowing || !lends || t == types.Invalid:
 			case i == 1 && T.Under(t) == types.KindSlice:
-				// A borrow of a slice is a window.
-				kind = local{window: true, ro: c.sealed(x.root, over)}
+				// A borrow of a slice is a window. An element owns its slice, so the
+				// variable is the element itself when the loop gives it no other value.
+				ro := c.sealed(x.root, over)
+				_, again := c.rebound(c.tree.Name(v))
+				kind = local{window: true, ro: ro, stands: !ro && !again && c.tree.Name(v) != "_"}
 			case i == 1:
 				kind = local{borrow: true, ro: c.sealed(x.root, over)}
 			case isMap && !T.IsCopy(t):

@@ -87,7 +87,7 @@ func main.main() {
     _16 int
     _17 int
     _18 bool
-    _19 members lent []int
+    _19 members ref []int
     _20 string
     _21 name string
     _22 int
@@ -99,7 +99,7 @@ func main.main() {
     _28 int
     _29 int
     _30 bool
-    _31 row lent []int
+    _31 row ref []int
     _32 int
     _33 [2]User
     _34 table [2]User
@@ -160,7 +160,7 @@ b7:
     branch _18, b8, b10
 b8:
     _16 = _17 + 1
-    _19 = value(_14, _17)
+    _19 = &value(_14, _17)
     _20 = key(_14, _17)
     _21 = _20
     _22 = len(_19)

@@ -1,0 +1,16 @@
+package main
+
+type Editor func(s inout var []int)
+
+func zero(s inout []int) {
+	for i := range s {
+		s[i] = 0
+	}
+}
+
+func main() {
+	xs := []int{1, 2, 3}
+	list := []func(s inout []int){zero}
+	var es []Editor = list
+	println(len(es), len(xs))
+}

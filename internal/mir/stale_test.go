@@ -317,7 +317,15 @@ func TestSliceParameterGivenWindows(t *testing.T) {
 		other = 3 // a slice the function owns
 		n     = 4 // int
 		q     = 5 // another slice parameter
+		io    = 6 // a slice parameter that was lent for writing
+		box   = 7 // a struct parameter that was lent for reading
+		boxIO = 8 // a struct parameter that was lent for writing
+		mine  = 9 // a struct the function owns
 	)
+	boxed := table.Struct([]types.Field{{Name: "items", Type: ints}})
+	part := func(dest int32, base int32) Stmt {
+		return Stmt{Kind: StmtAssign, Rv: RvWindow, Dest: LocalPlace(dest), Base: Place{Root: base, Proj: []Proj{{Kind: ProjField, Field: 0}}}, A: Int(0), B: Int(1)}
+	}
 	window := func(dest int32, base int32) Stmt {
 		return Stmt{Kind: StmtAssign, Rv: RvWindow, Dest: LocalPlace(dest), Base: LocalPlace(base), A: Int(0), B: Int(1)}
 	}
@@ -335,17 +343,28 @@ func TestSliceParameterGivenWindows(t *testing.T) {
 		{"a window of the parameter itself", []Stmt{window(w, p), give(w), length(p)}, ""},
 		{"a window made before stays good", []Stmt{window(head, p), window(w, p), give(w), length(head)}, ""},
 		{"a window of a window of the parameter", []Stmt{window(head, p), window(w, head), give(w), length(p)}, ""},
-		{"a window of a slice the function owns", []Stmt{window(w, other), give(w), length(p)}, "window of itself"},
-		{"the bits of a slice the function owns", []Stmt{give(other)}, "window of itself"},
-		{"a window that may be of either", []Stmt{window(w, p), window(w, other), give(w)}, "window of itself"},
+		{"a window of a slice the function owns", []Stmt{window(w, other), give(w), length(p)}, "lent for reading"},
+		{"the bits of a slice the function owns", []Stmt{give(other)}, "lent for reading"},
+		{"a window that may be of either", []Stmt{window(w, p), window(w, other), give(w)}, "lent for reading"},
 		{"a window variable that was given no elements yet", []Stmt{give(w), length(p)}, ""},
-		{"the bits of another slice parameter", []Stmt{give(q)}, "window of itself"},
-		{"a window of another slice parameter", []Stmt{window(w, q), give(w)}, "window of itself"},
+		{"the bits of another slice parameter", []Stmt{give(q), length(p)}, ""},
+		{"a window of another slice parameter", []Stmt{window(w, q), give(w), length(p)}, ""},
+		{"a window that may be of either parameter", []Stmt{window(w, p), window(w, q), give(w), length(p)}, ""},
+		{"a window of one parameter, made before the other is given it", []Stmt{window(head, p), window(w, q), give(w), length(head)}, ""},
+		{"a window of a parameter or of a slice the function owns", []Stmt{window(w, q), window(w, other), give(w)}, "lent for reading"},
+		{"the bits of a slice parameter lent for writing", []Stmt{give(io)}, "lent for reading"},
+		{"a window of a slice parameter lent for writing", []Stmt{window(w, io), give(w)}, "lent for reading"},
+		// Ruling of 2026-12-12: anything reached through a parameter lent for reading.
+		{"a window of a field of a struct parameter", []Stmt{part(w, box), give(w), length(p)}, ""},
+		{"a window of a field of a struct parameter or of the parameter", []Stmt{window(w, p), part(w, box), give(w), length(p)}, ""},
+		{"a window of a field of a struct parameter lent for writing", []Stmt{part(w, boxIO), give(w)}, "lent for reading"},
+		{"a window of a field of a struct the function owns", []Stmt{part(w, mine), give(w)}, "lent for reading"},
+		{"a window of a field of a struct parameter or of a struct the function owns", []Stmt{part(w, box), part(w, mine), give(w)}, "lent for reading"},
 	}
 	for _, c := range cases {
 		walk := Func{
 			Name:   "main.walk",
-			Params: []int32{p, q},
+			Params: []int32{p, q, io, box, boxIO},
 			Locals: []Local{
 				{Kind: LocalParam, Name: "p", Type: ints, Dependent: true},
 				{Kind: LocalVar, Name: "w", Type: ints, Dependent: true},
@@ -353,6 +372,10 @@ func TestSliceParameterGivenWindows(t *testing.T) {
 				{Kind: LocalVar, Name: "other", Type: ints},
 				{Kind: LocalTemp, Type: types.Int},
 				{Kind: LocalParam, Name: "q", Type: ints, Dependent: true},
+				{Kind: LocalParam, Name: "io", Type: ints, Ref: true},
+				{Kind: LocalParam, Name: "box", Type: boxed, Dependent: true},
+				{Kind: LocalParam, Name: "boxIO", Type: boxed, Ref: true},
+				{Kind: LocalVar, Name: "mine", Type: boxed},
 			},
 			Blocks: []Block{{Stmts: c.stmts, Term: Term{Kind: TermReturn}}},
 		}
@@ -363,6 +386,73 @@ func TestSliceParameterGivenWindows(t *testing.T) {
 			t.Errorf("%s: the function is right, and the pass says: %s", c.name, text)
 		case c.wants != "" && !strings.Contains(text, c.wants):
 			t.Errorf("%s: the pass says %q, and should say: %s", c.name, text, c.wants)
+		}
+	}
+}
+
+// TestSliceParameterGivenWindowOfManyParameters hands the third pass a function whose
+// slice parameter is given a window that may come from more parameters than the pass
+// keeps places apart. The caller lent every one of them for the whole call, so the
+// function is right, and the pass must follow them all. With one variable of the
+// function among them the function is wrong, and the pass must still say so.
+func TestSliceParameterGivenWindowOfManyParameters(t *testing.T) {
+	table := types.New()
+	ints := table.Slice(types.Int)
+	// program returns a function with n slice parameters beside the one that is
+	// assigned: n blocks give one window each to the one variable, all of them meet,
+	// and the parameter is given the variable. With stray, one more block gives a
+	// window of a slice the function owns.
+	program := func(n int, stray bool) Program {
+		locals := []Local{
+			{Kind: LocalParam, Name: "q", Type: ints, Dependent: true},
+			{Kind: LocalTemp, Type: types.Int},
+			{Kind: LocalVar, Name: "w", Type: ints, Dependent: true},
+		}
+		params := []int32{0}
+		for i := 0; i < n; i++ {
+			locals = append(locals, Local{Kind: LocalParam, Name: "p" + strconv.Itoa(i), Type: ints, Dependent: true})
+			params = append(params, int32(3+i))
+		}
+		sources := n
+		if stray {
+			locals = append(locals, Local{Kind: LocalVar, Name: "mine", Type: ints})
+			sources++
+		}
+		blocks := []Block{{Stmts: []Stmt{}, Term: Term{Kind: TermSwitch, A: Copy(LocalPlace(1), types.Int), Targets: []int32{}}}}
+		last := int32(sources + 1)
+		for i := 0; i < sources; i++ {
+			blocks[0].Term.Targets = append(blocks[0].Term.Targets, int32(i+1))
+			blocks = append(blocks, Block{
+				Stmts: []Stmt{{Kind: StmtAssign, Rv: RvWindow, Dest: LocalPlace(2), Base: LocalPlace(int32(3 + i)), A: Int(0), B: Int(1)}},
+				Term:  Term{Kind: TermGoto, Then: last},
+			})
+		}
+		blocks = append(blocks, Block{
+			Stmts: []Stmt{{Kind: StmtAssign, Rv: RvUse, Dest: LocalPlace(0), A: Copy(LocalPlace(2), ints)}},
+			Term:  Term{Kind: TermReturn},
+		})
+		pick := Func{Name: "main.pick", Params: params, Locals: locals, Blocks: blocks}
+		return Program{Types: table, File: source.New("pick.cb", ""), Funcs: []Func{pick}, Globals: []Global{}, Start: []int32{}}
+	}
+	cases := []struct {
+		name  string
+		p     Program
+		finds bool
+	}{
+		{"as many parameters as the pass keeps apart", program(maxReach, false), false},
+		{"more parameters than the pass keeps apart", program(maxReach+1, false), false},
+		{"four times as many parameters", program(4*maxReach, false), false},
+		{"a few parameters and a variable of the function", program(2, true), true},
+		{"as many parameters as the pass keeps apart and a variable of the function", program(maxReach, true), true},
+		{"more parameters than the pass keeps apart and a variable of the function", program(maxReach+1, true), true},
+	}
+	for _, c := range cases {
+		problems := VerifyBorrows(c.p)
+		if c.finds && len(problems) == 0 {
+			t.Errorf("%s: nothing found", c.name)
+		}
+		if !c.finds && len(problems) != 0 {
+			t.Errorf("%s: %q", c.name, problems)
 		}
 	}
 }

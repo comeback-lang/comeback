@@ -1,0 +1,14 @@
+package main
+
+type C struct{ n int }
+
+func (c inout C) Inc() { c.n++ }
+func (c C) Get() int   { return c.n }
+
+func main() {
+	c := C{n: 1}
+	fs := []func(){}
+	fs = append(fs, c.Inc)
+	fs[0]()
+	println(c.n)
+}

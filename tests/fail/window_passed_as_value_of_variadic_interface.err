@@ -1,0 +1,13 @@
+error[E0804]: `st[1:]` is a window and cannot be stored in an `any`
+  at fail/window_passed_as_value_of_variadic_interface.cb:26:15
+   |
+26 |     println(show(st[1:]))
+   |                  ^^^^^^ this refers to elements that `st` owns
+   |
+note: a window borrows part of a slice or an array: it can be read, passed as an argument and held in a local variable, but it is never returned, given away, or stored in a struct, a slice, a map or a package variable, since it must not outlive what it borrows from
+help: to keep the elements, copy them into a slice of their own
+   |
+26 |     println(show(clone(st[1:])))
+   |                  ++++++      +
+
+cb: found 1 error; run `cb explain E0804` to read more about it

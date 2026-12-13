@@ -1,0 +1,21 @@
+package main
+
+type Pair struct {
+	a []int
+	b []int
+}
+
+func two(xs []int, n int) int {
+	return len(xs)*10 + n
+}
+
+func push(xs inout var []int) int {
+	xs = append(xs, 9)
+	return len(xs)
+}
+
+func main() {
+	p := new(Pair{a: []int{1}, b: []int{2}})
+	println(two(p.a, push(&p.a)))
+	println(two(p.a, push(&p.b)))
+}

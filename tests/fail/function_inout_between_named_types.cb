@@ -1,0 +1,19 @@
+package main
+
+type Editor func(s inout var []int)
+
+type Plain func(s inout []int)
+
+func zero(s inout []int) {
+	for i := range s {
+		s[i] = 0
+	}
+}
+
+func main() {
+	xs := []int{1, 2, 3}
+	var p Plain = zero
+	var e Editor = p
+	e(&xs)
+	println(len(xs))
+}

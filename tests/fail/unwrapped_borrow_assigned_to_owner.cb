@@ -1,0 +1,24 @@
+package main
+
+type Stack []int
+
+func (s inout Stack) Set(v int) { s[0] = v }
+
+type Setter interface {
+	inout Set(v int)
+}
+
+// `dst` holds a slice of its own, and `&a.(Stack)` borrows the one that `a` holds:
+// the message is about that, not about a value that is moved out of `a`.
+func steal(dst inout var Stack, a inout Setter) {
+	dst = &a.(Stack) or {
+		return
+	}
+}
+
+func main() {
+	xs := Stack{1, 2}
+	ys := Stack{3}
+	steal(&xs, &ys)
+	println(len(xs))
+}

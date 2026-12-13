@@ -1,0 +1,18 @@
+package main
+
+func fill(dst inout var []int, n int) {
+	for i := 0; i < n; i++ {
+		dst = append(dst, 10+i)
+	}
+}
+
+func grow(s inout []int) {
+	r := &s
+	fill(&r, 40)
+}
+
+func main() {
+	xs := []int{1, 2, 3}
+	grow(&xs[1:])
+	println(len(xs))
+}

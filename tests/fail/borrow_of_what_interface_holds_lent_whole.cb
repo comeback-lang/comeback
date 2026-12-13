@@ -1,0 +1,22 @@
+package main
+
+type Stack []int
+
+func (s inout var Stack) Push(v int) {
+	s = append(s, v)
+}
+
+func fill(dst inout var []int, n int) {
+	for i := 0; i < n; i++ {
+		dst = append(dst, 10+i)
+	}
+}
+
+func main() {
+	var a any = Stack{1, 2, 3}
+	if p := &a.(Stack) {
+		v := p[1:]
+		fill(&p, 40)
+		println(v[0])
+	}
+}

@@ -6,6 +6,7 @@ error[E0819]: `Push` takes its receiver by `inout var`, and `x` is a window
   ...
 12 |     switch x := &a.(type) {
    |            ~ `x` is declared here: it refers to a slice that another place owns
+   |                  ~~~~~~~~ this borrows what an interface value holds, and an interface value may have been lent a part of a slice
 13 |     case Stack:
 14 |         x.Push(1)
    |         ^ `x` holds a window

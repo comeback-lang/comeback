@@ -1,0 +1,118 @@
+package main
+
+// A slice parameter in the default mode may be given a window of any slice that is
+// reached through a parameter in the default mode: an element of a slice of slices, a
+// field of a struct, what a pointer owns. The caller keeps all of it unchanged until
+// the function returns.
+
+type Table struct {
+	rows [][]int
+	head []int
+}
+
+type Node struct {
+	items []int
+	next  *Node?
+}
+
+type Holder struct {
+	opt []int?
+}
+
+type Stack []int
+
+func (s Stack) Top() int { return s[len(s)-1] }
+
+type Topper interface {
+	Top() int
+}
+
+func element(a []int, b [][]int) int {
+	a = b[0][1:]
+	return a[0]
+}
+
+func field(q []int, t Table) int {
+	q = t.head[1:]
+	return q[0]
+}
+
+func deep(q []int, t Table) int {
+	q = t.rows[1][0:1]
+	return q[0]
+}
+
+func throughWindow(q []int, t Table) int {
+	w := t.head[1:]
+	q = w
+	return q[0]
+}
+
+func throughBorrow(q []int, t Table) int {
+	v := &t.head
+	q = v[2:]
+	return q[0]
+}
+
+func whole(q []int, t Table) int {
+	q = t.head[:]
+	return len(q)
+}
+
+func pointee(q []int, n *Node) int {
+	q = n.items[1:]
+	return q[0]
+}
+
+func (t Table) pick(q []int) int {
+	q = t.rows[0][1:]
+	return q[0]
+}
+
+func optional(q []int, h Holder) int {
+	if v := &h.opt {
+		q = v[1:]
+	}
+	return q[0]
+}
+
+func held(q []int, a Topper) int {
+	v := &a.(Stack) or {
+		return 0
+	}
+	q = v[1:]
+	return q[0] + a.Top()
+}
+
+// The longest row, as Go code writes it: the parameter stands for one row after
+// another.
+func longest(best []int, t Table) int {
+	for i := 0; i < len(t.rows); i++ {
+		if len(t.rows[i]) > len(best) {
+			best = t.rows[i][:]
+		}
+	}
+	return len(best)
+}
+
+func firsts(q []int, rows [][]int) int {
+	n := 0
+	for _, r := range &rows {
+		q = r[0:1]
+		n += q[0]
+	}
+	return n
+}
+
+func main() {
+	t := Table{rows: [][]int{{1, 2}, {3, 4, 5}}, head: []int{7, 8, 9}}
+	n := new(Node{items: []int{4, 5}, next: none})
+	h := Holder{opt: []int{6, 7}}
+	st := Stack{3, 4}
+	xs := []int{0}
+	println(element(xs, t.rows), field(xs, t), deep(xs, t))
+	println(throughWindow(xs, t), throughBorrow(xs, t), whole(xs, t))
+	println(pointee(xs, n), t.pick(xs), optional(xs, h), held(xs, st))
+	println(longest(xs, t), firsts(xs, t.rows))
+	println(xs[0], len(t.head), len(t.rows[1]))
+}

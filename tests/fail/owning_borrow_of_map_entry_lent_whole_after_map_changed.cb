@@ -1,0 +1,17 @@
+package main
+
+func fill(dst inout var []int, n int) {
+	for i := 0; i < n; i++ {
+		dst = append(dst, 10+i)
+	}
+}
+
+func main() {
+	m := map[string][]int{"a": {1}}
+	e := &m["a"] or {
+		return
+	}
+	m["b"] = []int{2}
+	fill(&e, 40)
+	println(len(m))
+}

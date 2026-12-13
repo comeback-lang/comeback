@@ -1,0 +1,67 @@
+package main
+
+// What an argument lends stays lent while the arguments after it are computed, and
+// what is held is the part that is lent: a later argument may change another part,
+// also where the parts are reached through a pointer or under another name for the
+// type.
+
+type Pair struct {
+	a []int
+	b []int
+}
+
+type Other struct {
+	a []int
+	b []int
+}
+
+type Box struct {
+	ptr *Pair
+}
+
+func two(xs []int, n int) int {
+	return len(xs)*10 + n
+}
+
+func push(xs inout var []int) int {
+	xs = append(xs, 9)
+	return len(xs)
+}
+
+func one() int { return 1 }
+
+func run(f func() int, n int) int {
+	return f()*10 + n
+}
+
+func apply(f func() int, n int) int {
+	return f() + n
+}
+
+func main() {
+	p := new(Pair{a: []int{1}, b: []int{2}})
+	println(two(p.a, push(&p.b)))
+	println(two((*p).a, push(&(*p).b)))
+	println(two(p.a[0:1], push(&p.b)))
+	println(len(p.a), len(p.b))
+
+	o := Box{ptr: new(Pair{a: []int{1, 2}, b: []int{}})}
+	println(two(o.ptr.a, push(&o.ptr.b)))
+
+	t := Pair{a: []int{1, 2, 3}, b: []int{}}
+	println(two(Other(t).a, push(&t.b)))
+	println(len(t.b))
+
+	// A function value is lent to be called, and to nothing else: a later argument
+	// may call it too.
+	g := one
+	println(run(g, g()))
+	println(run(g, apply(g, 1)))
+	count := 0
+	next := func() int {
+		count += 1
+		return count
+	}
+	println(run(next, next()))
+	println(count)
+}

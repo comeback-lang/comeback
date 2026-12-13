@@ -1,0 +1,16 @@
+package main
+
+func mk(n inout int) []func() {
+	fs := []func(){}
+	func() {
+		fs = append(fs, func() { n++ })
+	}()
+	return fs
+}
+
+func main() {
+	x := 1
+	fs := mk(&x)
+	fs[0]()
+	println(x)
+}

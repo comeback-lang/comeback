@@ -274,6 +274,55 @@ func TestWindowIsNeverReplaced(t *testing.T) {
 	}
 }
 
+// TestBorrowLentAsTheVariable is about a local that stands for a place, as the one
+// `row := &grid[i]` declares: lent to a parameter declared `inout var`, it is the place
+// it stands for. That is right when the place owns its slice, and the verifier must
+// name it from MIR alone when the place is a window, or a parameter that is one.
+func TestBorrowLentAsTheVariable(t *testing.T) {
+	_, ints := growers()
+	lend := func(fn int32, local int32) Term {
+		return Term{Kind: TermCall, Func: fn, Args: []Arg{{Value: Copy(LocalPlace(local), ints), Pass: PassInout}}, Dests: []Place{}, Then: 1}
+	}
+	// stand adds a local that stands for another one to a function, and lends it to
+	// fill in the first block.
+	stand := func(p *Program, fn int32, of int32) {
+		f := p.Funcs[fn]
+		f.Locals = append(f.Locals, Local{Kind: LocalVar, Name: "row", Type: ints, Ref: true})
+		row := int32(len(f.Locals) - 1)
+		f.Blocks[0].Stmts[0] = Stmt{Kind: StmtBorrow, Dest: LocalPlace(row), Base: LocalPlace(of), Mut: true}
+		f.Blocks[0].Term = lend(growFill, row)
+		p.Funcs[fn] = f
+	}
+	p, _ := growers()
+	stand(&p, growMain, 0)
+	if problems := Verify(p); len(problems) != 0 {
+		t.Errorf("a borrow of a variable that owns its slice, lent as that variable: %q", problems)
+	}
+	cases := []struct {
+		name  string
+		fn    int32
+		of    int32
+		wants string
+	}{
+		{"a borrow of a window lent as the variable", growMain, 1,
+			"a whole value is stored through _3, which stands for _1, a window of a slice that another variable owns"},
+		{"a borrow of a parameter that is no `inout var` lent as the variable", growPut, 0,
+			"main.put, the parameters: the slice that _0 is a window of is replaced, given another length, or lent as the variable that owns it"},
+	}
+	for _, c := range cases {
+		p, _ := growers()
+		stand(&p, c.fn, c.of)
+		found := false
+		problems := Verify(p)
+		for _, problem := range problems {
+			found = found || strings.Contains(problem, c.wants)
+		}
+		if !found {
+			t.Errorf("%s: the verifier says %q, want %q", c.name, problems, c.wants)
+		}
+	}
+}
+
 func TestGrowersVerifies(t *testing.T) {
 	p, _ := growers()
 	if problems := Verify(p); len(problems) != 0 {
@@ -397,6 +446,57 @@ func TestLentInterfaceIsNeverAskedToGrow(t *testing.T) {
 		}
 		if !found {
 			t.Errorf("%s: the verifier says %q, want %q", c.name, problems, c.wants)
+		}
+	}
+}
+
+// TestSliceHeldByLentInterfaceIsNeverReplaced checks rule 7: a slice that a borrow
+// reaches inside an interface value which only lends what it holds may be a window, so
+// it is not lent as the variable that owns the slice. The same borrow of what an
+// interface value owns is fine.
+func TestSliceHeldByLentInterfaceIsNeverReplaced(t *testing.T) {
+	build := func(lent bool) []string {
+		table := types.New()
+		ints := table.Slice(types.Int)
+		any := table.Interface([]types.IMethod{}, []types.Type{})
+		fill := Func{
+			Name:   "main.fill",
+			Params: []int32{0},
+			Locals: []Local{{Kind: LocalParam, Name: "dst", Type: ints, Ref: true, Whole: true}},
+			Blocks: []Block{{Stmts: []Stmt{}, Term: Term{Kind: TermReturn}}},
+		}
+		held := Place{Root: 0, Proj: []Proj{{Kind: ProjConcrete, Type: ints}}}
+		through := Func{
+			Name: "main.through",
+			Locals: []Local{
+				{Kind: LocalVar, Name: "a", Type: any},
+				{Kind: LocalVar, Name: "row", Type: ints, Ref: true},
+			},
+			Blocks: []Block{
+				{
+					Stmts: []Stmt{{Kind: StmtBorrow, Dest: LocalPlace(1), Base: held, Mut: true}},
+					Term:  Term{Kind: TermCall, Func: 0, Args: []Arg{{Value: Copy(LocalPlace(1), ints), Pass: PassInout}}, Dests: []Place{}, Then: 1},
+				},
+				{Stmts: []Stmt{}, Term: Term{Kind: TermReturn}},
+			},
+		}
+		if lent {
+			through.Params = []int32{0}
+			through.Locals[0] = Local{Kind: LocalParam, Name: "a", Type: any, Ref: true}
+		}
+		return Verify(Program{Types: table, File: source.New("held.cb", ""), Funcs: []Func{fill, through}, Globals: []Global{}, Start: []int32{}, Main: 1})
+	}
+	wants := "a whole value is stored through _0, an interface value that lends what the caller's value holds"
+	found := false
+	for _, problem := range build(true) {
+		found = found || strings.Contains(problem, wants)
+	}
+	if !found {
+		t.Errorf("a slice held by a lent interface value is lent as the variable that owns it: the verifier says %q, want %q", build(true), wants)
+	}
+	for _, problem := range build(false) {
+		if strings.Contains(problem, "an interface value that lends") {
+			t.Errorf("a slice held by an interface value that owns it: %q", problem)
 		}
 	}
 }

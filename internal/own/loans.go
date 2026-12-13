@@ -54,6 +54,9 @@ type loan struct {
 	// shown is set for the loan of an argument that a call sees as an interface value:
 	// the temporary that holds the interface value has it.
 	shown bool
+	// literal is set for what a deferred function literal uses of the function around
+	// it: the words for it speak of the literal, not of a call that was lent a value.
+	literal bool
 	// where is set for the loan of a variable that holds a window or a function
 	// value, when a function value or a deferred call is given the address of the
 	// variable: it reads what the variable holds when it runs, so the variable is not
@@ -230,12 +233,13 @@ func (ls *loans) stays(p mir.Place) bool {
 func (ls *loans) lent(s mir.Stmt) []loan {
 	out := []loan{}
 	T := ls.p.Types
-	for _, arg := range s.Passed() {
+	captures := ls.deferredCaptures(s)
+	for i, arg := range s.Passed() {
 		o := arg.Value
 		if o.Kind != mir.OperandCopy {
 			continue
 		}
-		l := loan{kind: loanShared, place: o.Place, holder: s.Dest.Root, span: pick(o, s.Span), via: viaClosure}
+		l := loan{kind: loanShared, place: o.Place, holder: s.Dest.Root, span: pick(o, s.Span), via: viaClosure, literal: i < captures}
 		if s.Rv == mir.RvDefer {
 			l.via = viaDefer
 		} else if int(s.Func) >= 0 && int(s.Func) < len(ls.p.Funcs) && ls.p.Funcs[s.Func].Bound {
@@ -279,6 +283,25 @@ func (ls *loans) lent(s mir.Stmt) []loan {
 		}
 	}
 	return out
+}
+
+// deferredCaptures returns how many of the first values a `defer` statement holds are
+// what a function literal uses of the function around it: the statement defers a
+// literal that is called where it is written, as `defer func() { ... }()`.
+func (ls *loans) deferredCaptures(s mir.Stmt) int {
+	if s.Rv != mir.RvDefer || int(s.Func) < 0 || int(s.Func) >= len(ls.p.Funcs) {
+		return 0
+	}
+	for _, block := range ls.p.Funcs[s.Func].Blocks {
+		t := block.Term
+		if t.Kind != mir.TermCall || int(t.Func) < 0 || int(t.Func) >= len(ls.p.Funcs) {
+			continue
+		}
+		if callee := ls.p.Funcs[t.Func]; !callee.Bound {
+			return int(callee.Captures)
+		}
+	}
+	return 0
 }
 
 // literal returns the statement that makes the function value of a local, with its

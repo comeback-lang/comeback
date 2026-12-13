@@ -1,0 +1,15 @@
+error[E0402]: `p` is of type `Plain`, but variable `e` is `Editor`
+  at fail/function_inout_between_named_types.cb:16:17
+   |
+16 |     var e Editor = p
+   |           ~~~~~~ variable `e` is declared here
+   |                    ^ this takes parameter 1 by `inout`, and `Editor` takes it by `inout var`
+   |
+note: the type of a function says how each parameter is passed, since that is what a call does with its arguments: two function types are the same only when every parameter is passed the same way
+note: a function that takes `inout` can stand where one that takes `inout var` is asked for, since whoever calls it lends the variable that owns the slice, which is more than it needs; but `Plain` and `Editor` are two types with names of their own, and a value goes from one such type to another only where a conversion says so
+help: convert it
+   |
+16 |     var e Editor = Editor(p)
+   |                    +++++++ +
+
+cb: found 1 error; run `cb explain E0402` to read more about it

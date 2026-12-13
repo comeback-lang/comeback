@@ -1,0 +1,18 @@
+error[E0819]: parameter `dst` of `fill` is `inout var`, and `p` is a window
+  at fail/borrow_of_what_interface_holds_lent_whole.cb:19:9
+   |
+ 9 | func fill(dst inout var []int, n int) {
+   |           ~~~ declared `inout var` here: the function may grow it
+  ...
+17 |     if p := &a.(Stack) {
+   |        ~ `p` is declared here: it refers to a slice that another place owns
+   |              ~~~~~~~~~ this borrows what an interface value holds, and an interface value may have been lent a part of a slice
+18 |         v := p[1:]
+19 |         fill(&p, 40)
+   |               ^ `p` holds a window
+   |
+note: what is lent as `inout var` is the variable that owns a slice: the function may grow the slice, cut it short and give the variable another one. A window has no length of its own to change, and what it refers to belongs to another variable
+help: take the value out of the interface value, without `&`: a variable that holds it owns its slice
+help: a function that only writes elements needs no `var`: parameter `dst` of `fill` can then be declared `inout`, and takes a window
+
+cb: found 1 error; run `cb explain E0819` to read more about it

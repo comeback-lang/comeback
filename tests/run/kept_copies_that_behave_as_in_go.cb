@@ -1,0 +1,50 @@
+package main
+
+type C struct{ n int }
+
+func (c inout C) Inc() { c.n++ }
+func (c C) Get() int   { return c.n }
+
+func keep(f sink func()) func() { return f }
+
+func mk(n inout int) func() int {
+	mine := n
+	return func() int { mine++; return mine }
+}
+
+func byValue(n int) func() int {
+	return func() int { n++; return n }
+}
+
+func main() {
+	x := 1
+	next := mk(&x)
+	println(next(), next(), x)
+	c := C{}
+	f := keep(c.Inc)
+	f()
+	f()
+	g := byValue(7)
+	println(g(), g())
+	d := C{n: 3}
+	get := keep2(d.Get)
+	d.Inc()
+	println(get(), d.n)
+	e := C{}
+	inc := e.Inc
+	inc()
+	inc()
+	println(e.n)
+	cs := []C{{n: 1}, {n: 2}}
+	gs := []func() int{}
+	for _, c := range &cs {
+		gs = append(gs, c.Get)
+		c.Inc()
+	}
+	u := &cs[0]
+	more := u.Inc
+	more()
+	println(gs[0](), gs[1](), cs[0].n)
+}
+
+func keep2(f sink func() int) func() int { return f }

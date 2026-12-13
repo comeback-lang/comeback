@@ -1,0 +1,13 @@
+package main
+
+func mk(n inout int) func() {
+	return func() { n++ }
+}
+
+func main() {
+	x := 1
+	inc := mk(&x)
+	inc()
+	inc()
+	println(x)
+}

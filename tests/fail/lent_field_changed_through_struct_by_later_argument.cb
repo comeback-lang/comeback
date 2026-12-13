@@ -1,0 +1,19 @@
+package main
+
+type Table struct {
+	head []int
+	rows []int
+}
+
+func grow(t inout Table) int {
+	t.head = append(t.head, 1)
+	return len(t.head)
+}
+
+func two(xs []int, n int) { println(len(xs), n) }
+
+// The field is lent, and the later argument is lent the whole struct for writing.
+func main() {
+	t := Table{head: []int{1}, rows: []int{2}}
+	two(t.head, grow(&t))
+}

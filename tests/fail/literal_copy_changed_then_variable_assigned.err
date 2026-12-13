@@ -1,14 +1,16 @@
 error[E0818]: `n` is assigned after a function literal that changes its own copy of it was made
   at fail/literal_copy_changed_then_variable_assigned.cb:9:2
-  |
-5 |     inc := func() int {
-  |            ~~~~ this literal may run later, so it holds a copy of `n`
-6 |         n++
-  |         ~~~ and it changes that copy here
- ...
-9 |     n = 10
-  |     ^^^^^^ this does not reach the copy the literal holds
-  |
+   |
+ 5 |     inc := func() int {
+   |            ~~~~ this literal may run later, so it holds a copy of `n`
+ 6 |         n++
+   |         ~~~ and it changes that copy here
+  ...
+ 9 |     n = 10
+   |     ^^^^^^ this does not reach the copy the literal holds
+10 |     return inc
+   |            ~~~ the literal is not only called: it is stored, returned or given away here, so it may run later
+   |
 note: a function literal that is stored, returned or given away can run when the function that made it has returned, so it copies the variables of copy types that it uses
 note: in Go the literal and the function share one variable, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
 help: let the literal return the new value, and assign it where the literal is called, as in `n = f(n)`

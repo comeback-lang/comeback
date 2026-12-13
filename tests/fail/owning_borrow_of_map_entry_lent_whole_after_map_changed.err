@@ -1,0 +1,15 @@
+error[E0812]: `m` is changed while `e` borrows from it for writing
+  at fail/owning_borrow_of_map_entry_lent_whole_after_map_changed.cb:14:2
+   |
+11 |     e := &m["a"] or {
+   |           ~~~~~~~~~~~ `e` borrows `m` here, to write through it
+  ...
+14 |     m["b"] = []int{2}
+   |     ^^^^^^^^^^^^^^^^^ `m` is changed here
+15 |     fill(&e, 40)
+   |          ~~ `e` is used here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+help: use `e` for the last time before this, or reach the value through `e` until then
+
+cb: found 1 error; run `cb explain E0812` to read more about it

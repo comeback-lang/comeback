@@ -1,0 +1,12 @@
+error[E0804]: `top` is a borrow and cannot be captured by the method value `top.Push`
+  at fail/method_value_of_owning_borrow.cb:12:10
+   |
+11 |     top := &st[0]
+   |     ~~~ `top` borrows a slice that another place owns
+12 |     push := top.Push
+   |             ^^^ this refers to a slice that `st` owns
+   |
+note: a borrow refers to a value where it is, as a window refers to part of a slice: it can be read, written through, passed as an argument and held in a local variable, but it is never returned, given away, or stored in a struct, a slice, a map or a package variable, since it must not outlive what it borrows from
+help: use the borrow where it is: its methods can be called on it, and a function literal that is only called can use it
+
+cb: found 1 error; run `cb explain E0804` to read more about it

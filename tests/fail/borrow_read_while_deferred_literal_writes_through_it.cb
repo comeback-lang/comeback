@@ -1,0 +1,19 @@
+package main
+
+func fill(dst inout var []int, n int) {
+	for i := 0; i < n; i++ {
+		dst = append(dst, i)
+	}
+}
+
+// The deferred literal names the borrow `row`, and holds it from the `defer`
+// statement on. The message speaks of the literal, and does not propose to defer a
+// literal that names `row`, which is what the program does.
+func main() {
+	grid := [][]int{{1, 2}, {3}}
+	row := &grid[0]
+	defer func() {
+		fill(&row, 4)
+	}()
+	println(len(row))
+}

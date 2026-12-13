@@ -1,0 +1,61 @@
+package main
+
+// What an argument lends stays lent while the arguments after it are computed: a later
+// argument may read it, and may change something else.
+
+type Stack []int
+
+func (s Stack) Top() int { return s[len(s)-1] }
+
+type Topper interface {
+	Top() int
+}
+
+type Table struct {
+	head []int
+	rows []int
+}
+
+func push(st inout var []int) int {
+	st = append(st, 9)
+	return len(st)
+}
+
+func two(xs []int, n int) { println(len(xs), n) }
+
+func top(a Topper, n int) { println(a.Top(), n) }
+
+func whole(dst inout var []int, n int) { dst = append(dst, n) }
+
+func sum(a int, b int) int { return a + b }
+
+func main() {
+	st := []int{1, 2, 3}
+	ss := Stack{1, 2, 3}
+	t := Table{head: []int{1}, rows: []int{2}}
+
+	// A later argument reads what an earlier one lends.
+	two(st[1:], len(st))
+	top(ss, len(ss))
+	top(ss[1:], ss.Top())
+
+	// A later argument changes another field, or another variable.
+	two(t.head, push(&t.rows))
+	two(st[0:1], push(&t.rows))
+
+	// A variable that is lent whole for writing is the variable itself: the call
+	// sees what the later argument did to it, as it does in Go.
+	whole(&st, push(&st))
+	two(st, sum(1, 2))
+
+	// The way out the message gives: the later argument first, or a value of its own.
+	n := push(&st)
+	two(st[1:], n)
+	two(clone(st), push(&st))
+
+	// Inside a function literal.
+	func() {
+		two(st[1:], len(st))
+	}()
+	println(len(st), len(ss), len(t.head), len(t.rows))
+}

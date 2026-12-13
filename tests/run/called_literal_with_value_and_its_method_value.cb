@@ -1,0 +1,30 @@
+package main
+
+// A function literal that is called where it is written uses a value and a method
+// value that was made from it. The method reads its receiver, so the literal may read
+// the value too while it calls the method value.
+
+type Poly struct{ sides []int }
+
+func (p Poly) Scale(n int) int { return len(p.sides) + n }
+
+type Scaler interface {
+	Scale(n int) int
+}
+
+func main() {
+	sc := Poly{sides: []int{1, 2}}
+	m := sc.Scale
+	func() {
+		println(sc.Scale(1))
+		println(m(2))
+	}()
+
+	var s Scaler = Poly{sides: []int{1, 2, 3}}
+	k := s.Scale
+	func() {
+		println(s.Scale(1))
+		println(k(2))
+	}()
+	println(len(sc.sides))
+}

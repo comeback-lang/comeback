@@ -51,9 +51,24 @@ func Middle(file source.File) (mir.Program, []diag.Diagnostic) {
 	if len(checkDiags) > 0 {
 		return mir.Program{}, checkDiags
 	}
-	program := lower.Lower(tree, info)
-	if problems := mir.Verify(program); len(problems) > 0 {
-		return mir.Program{}, mistake(problems)
+	return checked(lower.Lower(tree, info))
+}
+
+// checked runs the passes on MIR that follow lowering.
+func checked(program mir.Program) (mir.Program, []diag.Diagnostic) {
+	if found := mir.VerifyEach(program); len(found.Problems) > 0 {
+		out := mistake(found.Problems)
+		if !found.Malformed {
+			// cb compiled some functions wrong, and every function can still be
+			// followed: what is wrong with the program in the others is reported
+			// beside the mistake of cb, not hidden by it.
+			rest := own.CheckBut(program, found.Faulty)
+			if len(rest) > 0 {
+				out[0].Notes = append(out[0].Notes, "the functions that cb compiled as it should were still checked: the messages that follow are about the program")
+			}
+			out = append(out, rest...)
+		}
+		return mir.Program{}, out
 	}
 	// The ownership checker follows every way through every function: what it finds
 	// is wrong with the program, and is said in the program's own names.
@@ -73,7 +88,7 @@ func Middle(file source.File) (mir.Program, []diag.Diagnostic) {
 	if problems := mir.VerifyBorrows(program); len(problems) > 0 {
 		return mir.Program{}, mistake(problems)
 	}
-	return program, diags
+	return program, []diag.Diagnostic{}
 }
 
 // mistake returns the diagnostic for what the verifier found in a program that passed

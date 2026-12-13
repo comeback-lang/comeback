@@ -130,6 +130,67 @@ func (c *checker) isBorrow(node int32) bool {
 	return n.Kind == syntax.NodeUnary && n.Op == syntax.And
 }
 
+// unwrapped returns the text of `&x.(T)` or of `&x or { ... }` for a message, with the
+// block of the second cut short.
+func (c *checker) unwrapped(amp int32) string {
+	return "&" + c.unwrappedText(c.tree.Node(c.strip(amp)).A)
+}
+
+// borrowThroughLocal rewords what was reported, from a position of the list on, for
+// an argument that unwraps a value which cannot be taken out of where it is, as in
+// `size(a.(Stack) or { ... })` with `a` lent to this function. The fix that puts `&`
+// before the operand is right for the value of a new variable; an argument for a
+// parameter that only reads takes no `&`, so the way is a local variable.
+func (c *checker) borrowThroughLocal(arg int32, from int) {
+	kind := c.tree.Node(c.strip(arg)).Kind
+	if kind != syntax.NodeOr && kind != syntax.NodeTypeAssert {
+		return
+	}
+	for i := from; i < len(c.diags); i++ {
+		d := c.diags[i]
+		if d.Code != diag.MovedOutOfPlace || len(d.Fixes) != 1 || d.Fixes[0].Replacement != "&" {
+			continue
+		}
+		c.diags[i].Fixes = []diag.Fix{}
+		c.diags[i].Help = append(c.diags[i].Help, "to lend the call the value where it is, declare a local variable for the borrow before the call, `v := &"+c.unwrappedText(arg)+"`, and pass `v`")
+	}
+}
+
+// unwrappedText returns the text of `x.(T)` or of `x or { ... }` for a message, with
+// the block of the second cut short.
+func (c *checker) unwrappedText(node int32) string {
+	inner := c.strip(node)
+	if c.tree.Node(inner).Kind == syntax.NodeOr {
+		return c.text(c.tree.Node(inner).A) + " or { ... }"
+	}
+	return c.text(node)
+}
+
+// borrowToOwner reports `x = &y.(T) or { ... }` where `x` is a variable that owns its
+// value: an owner is not given a borrow. value is the `&` expression, which is checked
+// as the borrow it is, so that its own mistakes are reported in place of this one.
+func (c *checker) borrowToOwner(obj int32, value int32) {
+	before := len(c.diags)
+	x := c.borrowed(value)
+	if len(c.diags) > before || x.mode == modeInvalid {
+		return
+	}
+	o := c.info.Objects[obj]
+	text := c.unwrapped(value)
+	d := diag.Diagnostic{
+		Code:    diag.BorrowMisplaced,
+		Message: "`" + o.Name + "` holds a value of its own, and `" + text + "` is a borrow",
+		Primary: diag.Label{Span: c.span(c.tree.Node(c.strip(value)).A), Text: "this borrows a value where it is: something else owns it"},
+		Related: []diag.Label{{Span: c.span(o.Ident), Text: "`" + o.Name + "` is declared here, and holds a value of its own"}},
+		Notes:   []string{"a variable holds a value of its own, or a borrow, for its whole life: the value of an owner is freed when it dies or is given another, and what a borrow refers to never is"},
+		Help:    []string{"declare a new variable for the borrow, `v := " + text + "`, and use `v`"},
+	}
+	if c.cloneable(x.typ) {
+		d.Help = append(d.Help, "or give `"+o.Name+"` a value of its own from that borrow: `"+o.Name+" = clone(v)`")
+	}
+	c.report(d)
+}
+
 // borrowed checks `&x` where a borrow may stand. The operand it returns is the place
 // that is borrowed, marked as written with `&`; node is the `&` expression.
 func (c *checker) borrowed(node int32) operand {
@@ -288,6 +349,14 @@ func (c *checker) borrowedIn(node int32, unwrap bool) operand {
 		c.setType(node, types.Invalid)
 		return invalid()
 	}
+	if conv := c.widened(n.A); conv != 0 {
+		// The place holds a function that takes `inout`, and the borrow would be of
+		// one that takes `inout var`: whoever writes through it could store a function
+		// that grows its parameter where the place's own type lets a window be lent.
+		c.notWider(conv, "`"+c.text(amp)+"` would lend", c.span(amp), "through this borrow it", "borrow that", []diag.Label{})
+		c.setType(node, types.Invalid)
+		return invalid()
+	}
 	if x.lent != 0 {
 		// A slice the caller lent: as read only as the parameter.
 		x.root = x.lent
@@ -300,6 +369,229 @@ func (c *checker) borrowedIn(node int32, unwrap bool) operand {
 		c.info.TypeOf[amp] = x.typ
 	}
 	return x
+}
+
+// widened returns, for an expression that is a place seen through conversions, the
+// conversion that takes a function to a type that asks its callers for more: one that
+// takes by `inout var` what the function takes by `inout`. It returns 0 when there is
+// none.
+func (c *checker) widened(node int32) int32 {
+	T := &c.info.Types
+	for {
+		node = c.strip(node)
+		n := c.tree.Node(node)
+		if n.Kind != syntax.NodeCall || c.info.Calls[node].Kind != CallConversion || c.tree.ListLen(n.B) != 1 {
+			return 0
+		}
+		arg := c.tree.ListAt(n.B, 0)
+		if T.Widens(c.info.TypeOf[arg], c.info.TypeOf[node]) {
+			return node
+		}
+		node = arg
+	}
+}
+
+// notWider reports a place that holds a function and would be lent for writing through
+// a conversion to a type that asks its callers for more. lends starts the message, at
+// is what is marked, who names what could write the place, and then says what to do
+// with the variable the help proposes.
+func (c *checker) notWider(conv int32, lends string, at source.Span, who string, then string, related []diag.Label) {
+	arg := c.tree.ListAt(c.tree.Node(conv).B, 0)
+	to := c.info.TypeOf[conv]
+	c.report(diag.Diagnostic{
+		Code:    diag.NotBorrowable,
+		Message: lends + " `" + c.text(arg) + "` for writing as " + c.a(to) + ", which it is not",
+		Primary: diag.Label{Span: at, Text: "`" + c.text(arg) + "` is " + c.a(c.info.TypeOf[arg]) + ", and " + who + " could be given a function that takes its parameter by `inout var`"},
+		Related: related,
+		Notes:   []string{"a function that takes `inout` can stand where one that takes `inout var` is asked for, as a value that is read or moved. The place that holds it keeps its own type, through which a window may be lent, so it is never lent for writing under the other type"},
+		Help:    []string{"move the function into a variable of type `" + c.typeName(to) + "`, and " + then + ": `e := " + c.text(conv) + "`"},
+	})
+}
+
+// ownsSlice reports whether a local that is declared with `&` from a value is the place
+// it borrows, and not a window of its own: the place owns its slice, it can be written,
+// and the function gives the local no other value. x is what is borrowed, t the type
+// of the local, value the `&` expression and name the name of the local.
+func (c *checker) ownsSlice(x operand, t types.Type, value int32, name string, ro bool) bool {
+	if c.info.Types.Under(t) != types.KindSlice || x.window || x.lent != 0 || ro || name == "" || name == "_" {
+		return false
+	}
+	inner := c.strip(c.operandOf(value))
+	if c.tree.Node(inner).Kind == syntax.NodeOr {
+		inner = c.strip(c.tree.Node(inner).A)
+	}
+	if c.tree.Node(inner).Kind == syntax.NodeTypeAssert {
+		// What an interface value holds may be a window that was lent under it.
+		return false
+	}
+	_, found := c.rebound(name)
+	return !found
+}
+
+// holdsWindow reports whether an expression is the name of a variable that holds a
+// window, or of a slice parameter that was lent one.
+func (c *checker) holdsWindow(node int32) bool {
+	node = c.strip(node)
+	if c.tree.Node(node).Kind != syntax.NodeIdent {
+		return false
+	}
+	obj := c.info.Ref[node]
+	if obj == 0 {
+		return false
+	}
+	o := c.info.Objects[obj]
+	return o.Window || (o.Param && o.Mode != types.ModeSink && !o.Whole && c.info.Types.Under(o.Type) == types.KindSlice)
+}
+
+// stands reports whether an expression, with or without `&` before it, is the name of
+// a local that stands for a place which owns its slice.
+func (c *checker) stands(node int32) bool {
+	node = c.strip(node)
+	if n := c.tree.Node(node); n.Kind == syntax.NodeUnary && n.Op == syntax.And {
+		node = c.strip(n.A)
+	}
+	if c.tree.Node(node).Kind != syntax.NodeIdent {
+		return false
+	}
+	obj := c.info.Ref[node]
+	return obj != 0 && c.info.Objects[obj].Stands
+}
+
+// A stoodUse is a use that was accepted because a variable stands for the place it was
+// declared from: the variable, and the expression that was lent or called on.
+type stoodUse struct {
+	obj  int32
+	node int32
+}
+
+// standsAt is stands for a use that is accepted because of it. The use is kept: the
+// variable may still be given another value further down, in a way that only the check
+// of that statement finds.
+func (c *checker) standsAt(node int32) bool {
+	if !c.stands(node) {
+		return false
+	}
+	inner := c.strip(node)
+	if n := c.tree.Node(inner); n.Kind == syntax.NodeUnary && n.Op == syntax.And {
+		inner = c.strip(n.A)
+	}
+	c.stood = append(c.stood, stoodUse{obj: c.info.Ref[inner], node: node})
+	return true
+}
+
+// unstand is called where a variable is given another value as a whole. One that
+// stood for the place it was declared from is a window from here on, as it would have
+// been from its declaration had the scan of the function seen this statement: the scan
+// reads names, and `row, n := ...` assigns `row` only when the block already declares
+// it, which the check of the statement knows. Every use that was accepted before is
+// reported, so that the variable is a window in all of the function or in none of it.
+func (c *checker) unstand(obj int32, at int32) {
+	o := c.info.Objects[obj]
+	if obj == 0 || !o.Stands {
+		return
+	}
+	o.Stands = false
+	c.info.Objects[obj] = o
+	c.assignedAgain[at] = true
+	if _, found := c.rebound(o.Name); !found {
+		if names, known := c.rebinds[c.outermost()]; known {
+			names[o.Name] = at
+		}
+	}
+	name := "`" + o.Name + "`"
+	for _, use := range c.stood {
+		if use.obj != obj {
+			continue
+		}
+		c.report(diag.Diagnostic{
+			Code:    diag.WindowLentWhole,
+			Message: name + " is used as the variable that owns a slice, and it is given another value later in the function",
+			Primary: diag.Label{Span: c.span(use.node), Text: "this needs the variable that owns the slice, which " + name + " is only while it keeps the value it was declared with"},
+			Related: []diag.Label{{Span: c.span(at), Text: c.givenAgain(o.Name, at)}},
+			Notes:   []string{"a variable that is declared with `&` from a place that owns its slice stands for that place, and can be lent as `inout var`, when the function never gives it another value. One that is given another value is a window with a length of its own, wherever in the function that happens"},
+			Help:    []string{"declare another variable for the other value, and leave " + name + " as it is"},
+		})
+	}
+}
+
+// givenAgain words the label at the place where a variable that was declared from a
+// place that owns its slice is given another value.
+func (c *checker) givenAgain(name string, at int32) string {
+	if c.assignedAgain[at] {
+		return "`" + name + "` is already declared in this block, so `:=` gives it another value here: it is a window with a length of its own, and not the place it was declared from"
+	}
+	return "`" + name + "` is given another value here, so it is a window with a length of its own, and not the place it was declared from"
+}
+
+// outermost returns the function around the code being checked that is no literal, or
+// -1.
+func (c *checker) outermost() int32 {
+	fi := c.fn
+	for fi >= 0 && int(fi) < len(c.info.Funcs) && c.info.Funcs[fi].Lit {
+		fi = c.info.Funcs[fi].Outer
+	}
+	if fi < 0 || int(fi) >= len(c.info.Funcs) || c.info.Funcs[fi].Decl == 0 {
+		return -1
+	}
+	return fi
+}
+
+// rebound reports whether the function around the code being checked gives a variable
+// of a name another value somewhere, and where. A function literal is judged with the
+// function it is written in. Outside a function everything counts as given another
+// value.
+func (c *checker) rebound(name string) (int32, bool) {
+	fi := c.outermost()
+	if fi < 0 {
+		return 0, true
+	}
+	names, known := c.rebinds[fi]
+	if !known {
+		names = map[string]int32{}
+		c.rebinding(c.info.Funcs[fi].Decl, names)
+		c.rebinds[fi] = names
+	}
+	at, found := names[name]
+	return at, found
+}
+
+// rebinding collects, below a node, the names that are given another value: a name on
+// the left of an assignment or among the variables of a `range` loop that assigns, and
+// a name under `&` in a call of `swap`, `replace` or `take`.
+func (c *checker) rebinding(node int32, out map[string]int32) {
+	n := c.tree.Node(node)
+	note := func(e int32) {
+		e = c.strip(e)
+		if c.tree.Node(e).Kind != syntax.NodeIdent {
+			return
+		}
+		if _, seen := out[c.tree.Name(e)]; !seen {
+			out[c.tree.Name(e)] = e
+		}
+	}
+	switch {
+	case (n.Kind == syntax.NodeAssign && n.Op != syntax.Define) || (n.Kind == syntax.NodeRange && n.Op == syntax.Assign):
+		for i := 0; i < c.tree.ListLen(n.A); i++ {
+			note(c.tree.ListAt(n.A, i))
+		}
+	case n.Kind == syntax.NodeCall:
+		callee := c.strip(n.A)
+		if c.tree.Node(callee).Kind != syntax.NodeIdent {
+			break
+		}
+		if word := c.tree.Name(callee); word != "swap" && word != "replace" && word != "take" {
+			break
+		}
+		for i := 0; i < c.tree.ListLen(n.B); i++ {
+			arg := c.strip(c.tree.ListAt(n.B, i))
+			if a := c.tree.Node(arg); a.Kind == syntax.NodeUnary && a.Op == syntax.And {
+				note(a.A)
+			}
+		}
+	}
+	for _, child := range c.tree.Children(node) {
+		c.rebinding(child, out)
+	}
 }
 
 // setType records the type of an expression and of the parentheses around it.
@@ -374,6 +666,12 @@ func (c *checker) pass(x *operand, mode types.Mode, t types.Type, context string
 			Primary: diag.Label{Span: source.Span{Start: c.span(amp).Start, End: c.span(inner).Start}, Text: "the function " + does},
 			Fixes:   []diag.Fix{{Span: source.Span{Start: c.span(amp).Start, End: c.span(inner).Start}, Replacement: "", Text: "remove the `&`"}},
 		}
+		if kind := c.tree.Node(c.strip(inner)).Kind; (kind == syntax.NodeOr || kind == syntax.NodeTypeAssert) && !c.info.Types.IsCopy(x.typ) {
+			// Without the `&` the form takes the value out of where it is, which
+			// only some places allow: the way that always works is a local borrow.
+			d.Fixes = []diag.Fix{}
+			d.Help = []string{"to lend the call the value where it is, declare a local variable for the borrow before the call, `v := " + c.unwrapped(node) + "`, and pass `v`", "or remove the `&` where the value may be given away: it is then taken out of where it is"}
+		}
 		if decl != 0 {
 			d.Related = []diag.Label{{Span: c.span(decl), Text: "declared here without `inout`"}}
 			if word := c.text(decl); (word == "inout" || word == "sink") && mode == types.ModeDefault {
@@ -412,7 +710,11 @@ func (c *checker) pass(x *operand, mode types.Mode, t types.Type, context string
 		x.mode = modeInvalid
 	default:
 		before := *x
+		// A parameter in the default mode only reads: a window may be lent to it as
+		// an interface value, as a whole slice may.
+		c.lendsWindow = mode == types.ModeDefault && !value
 		c.assign(x, t, context, decl)
+		c.lendsWindow = false
 		how := ""
 		switch {
 		case x.mode == modeInvalid:
@@ -447,7 +749,7 @@ func (c *checker) lend(x *operand, t types.Type, context string, decl int32) {
 	case w.state == wayFound && len(w.steps) == 0:
 	case w.state == wayFound && len(w.steps) == 1 && w.steps[0].Kind == ConvInterface:
 		// The function gets the method table and the address of the caller's value.
-		if x.window && T.Under(x.typ) == types.KindSlice {
+		if x.window && T.Under(x.typ) == types.KindSlice && !c.standsAt(node) {
 			for i := 0; i < T.NumIMethods(t); i++ {
 				m := T.IMethod(t, i)
 				if !m.Whole {
@@ -464,6 +766,22 @@ func (c *checker) lend(x *operand, t types.Type, context string, decl int32) {
 			}
 		}
 		c.info.Conv[node] = c.steps(w.steps, x.typ)
+	case w.state == wayFound && len(w.steps) == 1 && w.steps[0].Kind == ConvFunc:
+		// The function could store in the variable a function that grows its
+		// parameter, and the variable's own type lets a window be lent through it.
+		d := diag.Diagnostic{
+			Code:    diag.WrongType,
+			Message: "`" + c.text(node) + "` lends " + c.a(x.typ) + ", but " + context + " is `" + c.typeName(t) + "`",
+			Primary: diag.Label{Span: c.span(node), Text: "what is lent with `&` can be assigned: `" + c.text(inner) + "` could be given a function that takes its parameter by `inout var`"},
+			Notes:   []string{"a function that takes `inout` can stand where one that takes `inout var` is asked for, but a variable that holds one cannot be lent for writing as if it held the other: what is stored in it through `" + c.typeName(t) + "` may grow its parameter, and `" + c.text(inner) + "` is of a type through which a window may be lent"},
+			Help:    []string{"declare a variable of type `" + c.typeName(t) + "`, and lend that"},
+		}
+		if decl != 0 {
+			d.Related = []diag.Label{{Span: c.span(decl), Text: context + " is declared here"}}
+		}
+		c.report(d)
+		x.mode = modeInvalid
+		return
 	case w.state == wayFound:
 		d := diag.Diagnostic{
 			Code:    diag.WrongType,
@@ -524,7 +842,8 @@ func (c *checker) lentTo(x *operand, param int32, context string, decl int32) {
 			c.loopLent[param] = c.span(x.node)
 		}
 	}
-	if !x.window {
+	if !x.window || c.standsAt(x.node) {
+		// A local that stands for a place which owns its slice is lent as that place.
 		return
 	}
 	if !o.Whole {
@@ -578,7 +897,46 @@ func (c *checker) wholeNeeded(x operand, node int32, lead string, declared diag.
 		if o.Ident != 0 {
 			d.Related = append(d.Related, diag.Label{Span: c.span(o.Ident), Text: "`" + o.Name + "` is declared here: it refers to a slice that another place owns"})
 		}
-		d.Help = append(d.Help, "lend the variable that owns the slice in place of `"+o.Name+"`")
+		from := int32(0)
+		if o.From != 0 && c.isBorrow(o.From) {
+			from = c.strip(c.operandOf(o.From))
+		}
+		at, again := c.rebound(o.Name)
+		held := from
+		if held != 0 && c.tree.Node(held).Kind == syntax.NodeOr {
+			held = c.strip(c.tree.Node(held).A)
+		}
+		switch {
+		case held != 0 && c.tree.Node(held).Kind == syntax.NodeTypeAssert:
+			// What an interface value holds: nothing says whether it was lent a part.
+			d.Related = append(d.Related, diag.Label{Span: c.span(held), Text: "this borrows what an interface value holds, and an interface value may have been lent a part of a slice"})
+			asked := c.strip(c.tree.Node(held).A)
+			if c.tree.Node(asked).Kind == syntax.NodeIdent && c.info.Ref[asked] != 0 && !c.info.Objects[c.info.Ref[asked]].Param {
+				// A variable of the function: it owns what it holds, which can leave it.
+				d.Help = append(d.Help, "take the value out of the interface value, without `&`: a variable that holds it owns its slice")
+			} else {
+				d.Help = append(d.Help, "lend the variable that owns the slice in place of `"+o.Name+"`")
+			}
+		case from != 0 && c.tree.Node(from).Kind == syntax.NodeIdent && c.info.Ref[from] != 0 && c.info.Objects[c.info.Ref[from]].Param && c.holdsWindow(from):
+			// A borrow of a parameter that is a window of its caller's slice.
+			param := c.info.Objects[c.info.Ref[from]]
+			d.Related = append(d.Related, diag.Label{Span: c.span(param.Ident), Text: "`" + param.Name + "` is declared `inout`, without `var`: a window of the caller's slice"})
+			d.Help = append(d.Help, "declare `"+param.Name+"` as `inout var` when its callers lend it variables: `"+o.Name+"` is then that variable")
+		case from != 0 && c.stands(from):
+			// A borrow of a variable that is the place: the variable can be lent.
+			d.Help = append(d.Help, "`"+c.text(from)+"` is the place that owns the slice: lend `&"+c.text(from)+"`")
+		case from != 0 && again && at != 0 && c.refusedAgain[at] && !o.ReadOnly && c.tree.Node(from).Kind != syntax.NodeSlice && !c.holdsWindow(from):
+			// The assignment that makes the variable a window was reported: without
+			// it the variable is the place, and this use is fine.
+			return
+		case from != 0 && again && at != 0 && !o.ReadOnly && c.tree.Node(from).Kind != syntax.NodeSlice && !c.holdsWindow(from):
+			// Declared from a place that owns its slice, and given another value
+			// somewhere: from then on it has a length of its own.
+			d.Related = append(d.Related, diag.Label{Span: c.span(at), Text: c.givenAgain(o.Name, at)})
+			d.Help = append(d.Help, "declare another variable for the other value: a variable that keeps the value it was declared with, `"+o.Name+" := "+c.text(o.From)+"`, is that place and can be lent with `&"+o.Name+"`")
+		default:
+			d.Help = append(d.Help, "lend the variable that owns the slice in place of `"+o.Name+"`")
+		}
 	case n.Kind == syntax.NodeSlice:
 		d.Primary.Text = "a part of `" + c.text(n.A) + "`: a window"
 		owner := true
@@ -651,10 +1009,11 @@ func (c *checker) modeHelp(obj int32, mode types.Mode) string {
 
 // wrapped reports whether an expression goes through an implicit conversion that stores
 // it in a new value: an optional, a result or a union. A value that is lent as an
-// interface value is not stored.
+// interface value is not stored, and neither is a function that is seen under a type
+// that asks its callers for more.
 func (c *checker) wrapped(node int32) bool {
 	for step := c.info.Conv[node]; step != 0; step = c.info.Convs[step].Next {
-		if c.info.Convs[step].Kind != ConvInterface {
+		if k := c.info.Convs[step].Kind; k != ConvInterface && k != ConvFunc {
 			return true
 		}
 	}
@@ -802,6 +1161,10 @@ func (c *checker) cannotMove(x operand, how string, from string) {
 	if strings.Contains(from, "`, whose type `") {
 		d.Notes = append(d.Notes, "the cleanup method runs when the owner of the value dies, and it must find every field in place")
 	}
+	if how == capturing && c.partUsed != 0 {
+		d.Related = append(d.Related, diag.Label{Span: c.span(c.partUsed), Text: "the literal uses `" + c.text(c.partUsed) + "`, a part of `" + text + "`"})
+		d.Notes = append(d.Notes, "a function literal that escapes takes a value with a cleanup method whole, also where it uses only a part of it: the value is then cleaned up with the literal, and not while the literal can still be called")
+	}
 	if how == capturing && c.escapesAt != 0 {
 		d.Related = append(d.Related, diag.Label{Span: c.span(c.escapesAt), Text: "the function literal is not only called here: it is stored, returned or given away, so it owns what it captures"})
 	}
@@ -838,7 +1201,11 @@ func (c *checker) cannotMove(x operand, how string, from string) {
 		// A new variable can borrow the value where it is, and so can a form that
 		// unwraps it.
 		at := c.span(x.node).Start
-		d.Fixes = []diag.Fix{{Span: source.Span{Start: at, End: at}, Replacement: "&", Text: "to look at the value where it is, borrow it"}}
+		// Not where a `&` stands before it already, as in `dst, n := &a.(T) or {...}, 2`
+		// with a `dst` that the block declares: the value is assigned, not declared.
+		if before := strings.TrimRight(c.tree.File.Slice(source.Span{Start: c.tree.File.LineStart(c.tree.File.LineOf(at)), End: at}), " \t("); !strings.HasSuffix(before, "&") {
+			d.Fixes = []diag.Fix{{Span: source.Span{Start: at, End: at}, Replacement: "&", Text: "to look at the value where it is, borrow it"}}
+		}
 	}
 	if how == unwrapping {
 		d.Message = "`" + text + "` cannot be unwrapped as a value: that would move what it holds out of " + from
@@ -867,6 +1234,7 @@ func (c *checker) cloneable(t types.Type) bool {
 type local struct {
 	window bool
 	borrow bool
+	stands bool  // with window: it is the place it was declared from, which owns its slice
 	ro     bool  // nothing can be written through it
 	open   bool  // a window given without `&`: to write through when the function does
 	lit    int32 // the function literal it is declared from, plus one
@@ -1073,7 +1441,8 @@ func (c *checker) initial(value int32, name string, typed bool) (operand, local)
 		}
 		// A borrow of a slice is a window, and what can be done through a borrow is
 		// what can be done to the place it was made from.
-		return x, local{borrow: !window, window: window, ro: c.sealed(x.root, value)}
+		ro := c.sealed(x.root, value)
+		return x, local{borrow: !window, window: window, ro: ro, stands: c.ownsSlice(x, x.typ, value, name, ro)}
 	}
 	c.expect(value, useHeld)
 	self := c.selfName
@@ -1112,7 +1481,7 @@ func (c *checker) initial(value int32, name string, typed bool) (operand, local)
 // variable declares a local variable of a kind. from is the value it is declared from,
 // and root the variable that value is part of.
 func (c *checker) variable(ident int32, t types.Type, kind local, from int32, root int32) int32 {
-	obj := c.add(Object{Kind: ObjVar, Name: c.tree.Name(ident), Type: t, Ident: ident, Func: c.fn, Window: kind.window, Borrow: kind.borrow, ReadOnly: kind.ro, open: kind.open, From: from, Source: root, Lit: kind.lit, Bound: kind.bound, state: resolved})
+	obj := c.add(Object{Kind: ObjVar, Name: c.tree.Name(ident), Type: t, Ident: ident, Func: c.fn, Window: kind.window, Borrow: kind.borrow, Stands: kind.window && kind.stands, ReadOnly: kind.ro, open: kind.open, From: from, Source: root, Lit: kind.lit, Bound: kind.bound, rootless: (kind.window || kind.borrow) && root == 0, state: resolved})
 	c.declare(obj)
 	c.info.TypeOf[ident] = t
 	if kind.borrow {
@@ -1208,21 +1577,31 @@ func (c *checker) escapes(x operand, how string) {
 			}
 		}
 	}
+	// A variable that stands for the place it was declared from is a borrow of the
+	// whole slice: every other message calls it that.
+	stands := c.stands(x.node)
 	d := diag.Diagnostic{
 		Code:    diag.DependentEscapes,
-		Message: "`" + text + "` is a window and cannot be " + how,
-		Primary: diag.Label{Span: c.span(x.node), Text: "this refers to elements that " + owner + " owns"},
+		Message: "`" + text + "` is " + pick(stands, "a borrow", "a window") + " and cannot be " + how,
+		Primary: diag.Label{Span: c.span(x.node), Text: "this refers to " + pick(stands, "a slice", "elements") + " that " + owner + " owns"},
 		Notes:   []string{"a window borrows part of a slice or an array: it can be read, passed as an argument and held in a local variable, but it is never returned, given away, or stored in a struct, a slice, a map or a package variable, since it must not outlive what it borrows from"},
 	}
 	if inner := c.bare(x.node); c.tree.Node(inner).Kind == syntax.NodeIdent && c.info.Ref[inner] != 0 {
 		if o := c.info.Objects[c.info.Ref[inner]]; o.Window && !o.Param {
-			d.Related = []diag.Label{{Span: c.span(o.Ident), Text: "`" + o.Name + "` holds a window"}}
+			d.Related = []diag.Label{{Span: c.span(o.Ident), Text: "`" + o.Name + "` " + pick(o.Stands, "borrows a slice that another place owns", "holds a window")}}
 		}
+	}
+	if stands {
+		d.Notes = []string{"a borrow refers to a value where it is, as a window refers to part of a slice: it can be read, written through, passed as an argument and held in a local variable, but it is never returned, given away, or stored in a struct, a slice, a map or a package variable, since it must not outlive what it borrows from"}
 	}
 	if how == "returned" && lent {
 		d.Notes = append(d.Notes, "a function that returns a window of what it was lent says so in its signature with `from`, which arrives with a later version of cb")
 	}
-	if c.cloneable(T.Elem(x.typ)) {
+	switch {
+	case stands:
+		// A copy is not what a borrow of the whole slice is for.
+		d.Help = []string{"use the borrow where it is: its methods can be called on it, and a function literal that is only called can use it"}
+	case c.cloneable(T.Elem(x.typ)):
 		d.Fixes = []diag.Fix{{Span: c.span(x.node), Replacement: "clone(" + c.tree.Text(x.node) + ")", Text: "to keep the elements, copy them into a slice of their own"}}
 	}
 	c.report(d)
@@ -1271,6 +1650,7 @@ func (c *checker) rebind(l int32, r int32) bool {
 	if obj == 0 {
 		return false
 	}
+	c.unstand(obj, inner)
 	o := c.info.Objects[obj]
 	if c.lentSlice(obj) && c.windowLike(r) {
 		return c.rebindParameter(l, r, obj)
@@ -1428,10 +1808,27 @@ type selfWindow struct {
 	value  int32
 }
 
+// lentBeside reports whether a variable is a parameter or the receiver, in the default
+// mode and of a move type, of the function that a given slice parameter belongs to.
+// What the caller lent for reading is there, unchanged, for the whole call, under
+// whichever parameter the function reaches it, and however deep: an element of a
+// `[][]int`, a field of a struct, what a pointer owns (ruling of 2026-12-12). A
+// parameter of a copy type is not lent: it is a copy of the function's own, which the
+// function may change.
+func (c *checker) lentBeside(other int32, param int32) bool {
+	if other == 0 {
+		return false
+	}
+	o := c.info.Objects[other]
+	return o.Kind == ObjVar && o.Param && o.Func != -1 && o.Func == c.info.Objects[param].Func && o.Mode == types.ModeDefault && o.Type != types.Invalid && !c.info.Types.IsCopy(o.Type)
+}
+
 // rebindParameter checks `p = r` for a slice parameter in the default mode. The
 // parameter is the callee's own header, so it may be given another window of itself:
-// nothing the caller sees changes. It may not be given a window of anything else: the
-// parameter stands for what the caller lent under that name.
+// nothing the caller sees changes. It may also be given another slice parameter in the
+// default mode, or a window of one: the caller lent both for the whole call, and the
+// function can change neither. It may not be given a window of anything else, which
+// could change or go away while the parameter still refers to it.
 func (c *checker) rebindParameter(l int32, r int32, obj int32) bool {
 	T := &c.info.Types
 	o := c.info.Objects[obj]
@@ -1456,49 +1853,105 @@ func (c *checker) rebindParameter(l int32, r int32, obj int32) bool {
 		return true
 	}
 	if !(before.window && T.Under(before.typ) == types.KindSlice) || before.root == 0 {
-		c.notOfItself(l, r, obj, 0, 0)
+		c.notOfItself(l, r, obj, 0, 0, 0)
 		return true
 	}
 	if before.root == obj {
 		return true
 	}
-	if s := c.info.Objects[before.root]; s.Kind == ObjVar && s.Func != -1 && !s.Param && s.Window {
+	if c.lentBeside(before.root, obj) {
+		return true
+	}
+	if s := c.info.Objects[before.root]; s.Kind == ObjVar && s.Func != -1 && !s.Param && (s.Window || s.Borrow) {
 		c.selfWindows = append(c.selfWindows, selfWindow{param: obj, local: before.root, target: l, value: r})
 		return true
 	}
-	c.notOfItself(l, r, obj, before.root, 0)
+	c.notOfItself(l, r, obj, before.root, 0, 0)
 	return true
 }
 
 // notOfItself reports a slice parameter in the default mode that is given something
 // else than a window of itself. other is the variable the value is a window of, when
-// there is one, and at is where a local window was given it.
-func (c *checker) notOfItself(l int32, r int32, obj int32, other int32, at int32) {
+// there is one, or noVariable for a value that no variable holds. via is the local
+// window or borrow that the value went through, when there is one, and at is where
+// that local was given it by an assignment: 0 when it was declared with it.
+func (c *checker) notOfItself(l int32, r int32, obj int32, other int32, at int32, via int32) {
 	o := c.info.Objects[obj]
 	what := c.what(obj)
 	value := c.strip(r)
 	written := c.text(value)
 	d := diag.Diagnostic{
 		Code:    diag.ReadOnly,
-		Message: "the " + what + " `" + o.Name + "` can be given another window of itself, and `" + written + "` is not one",
-		Primary: diag.Label{Span: c.span(r), Text: "not a window of `" + o.Name + "`"},
+		Message: "the " + what + " `" + o.Name + "` can be given a window of a slice that the caller lent for reading, and `" + written + "` is not one",
+		Primary: diag.Label{Span: c.span(r), Text: "not a window of `" + o.Name + "`, nor of a slice that is reached through a parameter in the default mode"},
 		Related: []diag.Label{{Span: c.span(o.Ident), Text: "`" + o.Name + "` is declared in the default mode: a read only window of what the caller lent"}},
-		Notes:   []string{"`" + o.Name + "` stands for the slice the caller lent under that name; the function may move its ends, as in `" + o.Name + " = " + o.Name + "[1:]`, and may not make it stand for another slice"},
+		Notes:   []string{"`" + o.Name + "` is the function's own view of a slice the caller lent for reading. It may move its ends, as in `" + o.Name + " = " + o.Name + "[1:]`, and it may stand for a window of any slice that is reached through a parameter in the default mode, as another slice parameter, an element of one or a field of a struct: the caller keeps all of those unchanged until the function returns. Anything else could change or go away while `" + o.Name + "` still refers to it"},
 	}
 	named := c.tree.Node(value).Kind == syntax.NodeIdent
 	if other != 0 {
-		of := c.info.Objects[other].Name
-		if !named {
-			of = c.text(c.strip(c.tree.Node(value).A))
+		of := "a value that no variable holds"
+		switch {
+		case !named:
+			of = "`" + c.text(c.strip(c.tree.Node(value).A)) + "`"
+		case other != noVariable:
+			of = "`" + c.info.Objects[other].Name + "`"
 		}
-		d.Primary.Text = "a window of `" + of + "`"
-		if at != 0 {
-			d.Related = append(d.Related, diag.Label{Span: c.span(at), Text: "`" + written + "` is given a window of `" + of + "` here"})
+		d.Primary.Text = "a window of " + of
+		// Where the value comes from, and what that is: a variable of the function's
+		// own is the one declared at that point, whatever else has its name.
+		source, own, local := "a value that no variable holds", "", false
+		if other != noVariable {
+			s := c.info.Objects[other]
+			source = "`" + s.Name + "`"
+			switch {
+			case s.Kind == ObjVar && s.Func == -1:
+				own = ": " + source + " is a package variable"
+			case s.Kind == ObjVar && !s.Param:
+				own, local = ": "+source+" is a variable of the function's own", true
+			}
+		}
+		switch {
+		case via != 0:
+			v := c.info.Objects[via]
+			kind := "a window"
+			if v.Borrow || v.Stands || (at != 0 && c.isBorrow(at)) || (at == 0 && v.From != 0 && c.isBorrow(v.From)) {
+				kind = "a borrow"
+			}
+			if at != 0 {
+				d.Related = append(d.Related, diag.Label{Span: c.span(at), Text: "`" + v.Name + "` is given " + kind + " of " + source + " here" + own})
+			} else {
+				d.Related = append(d.Related, diag.Label{Span: c.span(v.Ident), Text: "`" + v.Name + "` is declared as " + kind + " of " + source + own})
+			}
+		case local && c.info.Objects[other].Ident != 0:
+			d.Related = append(d.Related, diag.Label{Span: c.span(c.info.Objects[other].Ident), Text: source + " is declared here: a variable of the function's own"})
+		}
+		// Another parameter that is no slice lent for reading to this function: say
+		// what it is.
+		if other == noVariable {
+			other = 0
+		}
+		if s := c.info.Objects[other]; other != 0 && s.Param && s.Ident != 0 && s.Func != -1 {
+			name := "`" + s.Name + "`"
+			switch {
+			case s.Func != o.Func:
+				d.Related = append(d.Related, diag.Label{Span: c.span(s.Ident), Text: name + " is a parameter of the function around this literal, lent for that call"})
+			case s.Mode == types.ModeInout:
+				d.Related = append(d.Related, diag.Label{Span: c.span(s.Ident), Text: name + " is declared `inout`: the function may change what it holds"})
+			case s.Mode == types.ModeSink:
+				d.Related = append(d.Related, diag.Label{Span: c.span(s.Ident), Text: name + " is declared `sink`: the function owns it, and frees it when it returns"})
+			case s.Mode == types.ModeDefault && s.Type != types.Invalid && c.info.Types.IsCopy(s.Type):
+				d.Related = append(d.Related, diag.Label{Span: c.span(s.Ident), Text: name + " is a copy of the function's own: the function may change it"})
+			}
 		}
 	}
-	if named {
+	switch {
+	case named:
 		d.Help = []string{"use `" + written + "` itself where its elements are needed, and leave `" + o.Name + "` as it is"}
-	} else {
+	case other == 0 && via == 0 && c.tree.Node(value).Kind == syntax.NodeSlice:
+		// A window of a value that no variable holds: a variable for the window
+		// would outlive the value.
+		d.Help = []string{"to look at other elements, give the value a name first, and declare a variable for a window of that one; leave `" + o.Name + "` as it is"}
+	default:
 		d.Help = []string{"to look at other elements, declare a variable for the window: `rest := " + written + "`"}
 	}
 	c.report(d)
@@ -1510,30 +1963,41 @@ func (c *checker) notOfItself(l int32, r int32, obj int32, other int32, at int32
 // assignment that uses it.
 func (c *checker) ofParameter() {
 	for _, w := range c.selfWindows {
-		if !c.info.Objects[w.local].Window {
+		if !c.info.Objects[w.local].Window && !c.info.Objects[w.local].Borrow {
 			// The variable never held a window: it owns a slice, or nothing.
-			c.notOfItself(w.target, w.value, w.param, 0, 0)
+			c.notOfItself(w.target, w.value, w.param, 0, 0, 0)
 			continue
 		}
 		seen := map[int32]bool{}
-		other, at := c.strayed(w.local, w.param, seen)
+		other, at, via := c.strayed(w.local, w.param, seen)
 		if other != 0 {
-			c.notOfItself(w.target, w.value, w.param, other, at)
+			c.notOfItself(w.target, w.value, w.param, other, at, via)
 		}
 	}
 }
 
-// strayed follows what a local window was made from, and returns the first variable
-// that is not the parameter, with the place where the window of it was given; 0 when
-// every window comes from the parameter.
-func (c *checker) strayed(local int32, param int32, seen map[int32]bool) (int32, int32) {
+// noVariable stands, where a variable is named as the source of a window or a borrow,
+// for a value that no variable holds.
+const noVariable = int32(-1)
+
+// strayed follows what a local window or borrow was made from, and returns the first
+// variable that is not the parameter, nor another one that the caller lent for
+// reading: with the place where the window of it was given, when an assignment gave
+// it, and the local that was given it. The variable is noVariable for a local that was
+// declared from a value that no variable holds, as the variable of a loop over
+// `range &rows()`: that value is gone when the loop ends. It is 0 when every window
+// comes from what the caller lent.
+func (c *checker) strayed(local int32, param int32, seen map[int32]bool) (int32, int32, int32) {
 	if seen[local] {
-		return 0, 0
+		return 0, 0, 0
 	}
 	seen[local] = true
 	sources := []bound{}
-	if s := c.info.Objects[local].Source; s != 0 {
-		sources = append(sources, bound{borrow: local, source: s})
+	o := c.info.Objects[local]
+	if o.Source != 0 {
+		sources = append(sources, bound{borrow: local, source: o.Source})
+	} else if o.From != 0 || o.rootless {
+		return noVariable, 0, local
 	}
 	for _, b := range c.binds {
 		if b.borrow == local && b.source != 0 {
@@ -1541,19 +2005,19 @@ func (c *checker) strayed(local int32, param int32, seen map[int32]bool) (int32,
 		}
 	}
 	for _, b := range sources {
-		if b.source == param {
+		if b.source == param || c.lentBeside(b.source, param) {
 			continue
 		}
 		s := c.info.Objects[b.source]
-		if s.Kind == ObjVar && s.Func != -1 && !s.Param && s.Window {
-			if other, at := c.strayed(b.source, param, seen); other != 0 {
-				return other, at
+		if s.Kind == ObjVar && s.Func != -1 && !s.Param && (s.Window || s.Borrow) {
+			if other, at, via := c.strayed(b.source, param, seen); other != 0 {
+				return other, at, via
 			}
 			continue
 		}
-		return b.source, b.at
+		return b.source, b.at, local
 	}
-	return 0, 0
+	return 0, 0, 0
 }
 
 // reboundInLiteral reports a borrow or a window of the function around a literal that

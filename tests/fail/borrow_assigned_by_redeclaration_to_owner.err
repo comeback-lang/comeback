@@ -1,0 +1,15 @@
+error[E0801]: `dst` holds a value of its own, and `&a.(Stack) or { ... }` is a borrow
+  at fail/borrow_assigned_by_redeclaration_to_owner.cb:15:13
+   |
+13 | func through(dst inout var Stack, a inout Setter) {
+   |              ~~~ `dst` is declared here, and holds a value of its own
+14 |     dst[0] = 4
+15 |     dst, n := &a.(Stack) or {
+   |                ^^^^^^^^^^^^^^ this borrows a value where it is: something else owns it
+   |
+note: a variable holds a value of its own, or a borrow, for its whole life: the value of an owner is freed when it dies or is given another, and what a borrow refers to never is
+note: `dst` is already declared in this block: `:=` declares only the names on its left that are new, and assigns `dst`
+help: declare a new variable for the borrow, `v := &a.(Stack) or { ... }`, and use `v`
+help: or give `dst` a value of its own from that borrow: `dst = clone(v)`
+
+cb: found 1 error; run `cb explain E0801` to read more about it

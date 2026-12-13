@@ -1,0 +1,14 @@
+package main
+
+func numbers() []int {
+	return []int{1, 2, 3}
+}
+
+func first(q []int) int {
+	q = numbers()[1:]
+	return q[0]
+}
+
+func main() {
+	println(first([]int{0}))
+}

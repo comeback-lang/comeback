@@ -1,0 +1,12 @@
+package main
+
+func tail(a []int, c inout []int) int {
+	a = c[1:]
+	c[1] = 9
+	return a[0]
+}
+
+func main() {
+	xs := []int{1, 2, 3}
+	println(tail([]int{4}, &xs))
+}

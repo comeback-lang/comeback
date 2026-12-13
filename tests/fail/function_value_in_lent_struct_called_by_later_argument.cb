@@ -1,0 +1,19 @@
+package main
+
+type Task struct {
+	name string
+	fn   func() int
+}
+
+func use(t Task, n int) int {
+	return len(t.name) + n
+}
+
+func main() {
+	count := 0
+	t := Task{name: "count", fn: func() int {
+		count += 1
+		return count
+	}}
+	println(use(t, t.fn()))
+}

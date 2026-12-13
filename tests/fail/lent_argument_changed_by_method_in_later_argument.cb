@@ -1,0 +1,18 @@
+package main
+
+type Stack []int
+
+func (s inout var Stack) Pop() int {
+	v := s[len(s)-1]
+	s = s[:len(s)-1]
+	return v
+}
+
+func two(xs []int, n int) { println(len(xs), n) }
+
+// The whole slice is lent for reading, and a method among the later arguments
+// changes it.
+func main() {
+	st := Stack{1, 2, 3}
+	two(st, st.Pop())
+}

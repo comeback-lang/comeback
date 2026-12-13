@@ -1,0 +1,16 @@
+package main
+
+func push(st inout var []int) int {
+	st = append(st, 9)
+	return len(st)
+}
+
+func two(xs []int, n int) { println(len(xs), n) }
+
+// What an argument lends stays lent while the arguments after it are computed. The
+// window is taken when the call is made, so without the rule `two` would see the
+// slice as `push` left it.
+func main() {
+	st := []int{1, 2, 3}
+	two(st[1:], push(&st))
+}

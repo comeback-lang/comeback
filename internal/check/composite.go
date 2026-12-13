@@ -287,6 +287,12 @@ func (c *checker) receiver(node int32, x operand, sel types.Selection) bool {
 		// A slice the caller lent, under another type: as read only as the parameter.
 		x.root = x.lent
 	}
+	if conv := c.widened(n.A); conv != 0 && sel.Method.Mode == types.ModeInout {
+		// The method could store a function that grows its parameter in a place whose
+		// own type lets a window be lent.
+		c.notWider(conv, "`"+name+"` changes its receiver, and `"+c.text(n.A)+"` would lend", c.span(n.A), "there it", "call `"+name+"` on that", []diag.Label{declared})
+		return false
+	}
 	switch {
 	case x.mode == modeConst:
 		c.report(diag.Diagnostic{
@@ -325,7 +331,7 @@ func (c *checker) receiver(node int32, x operand, sel types.Selection) bool {
 	case x.window && c.info.Types.Under(x.typ) == types.KindSlice && sel.Method.Mode == types.ModeSink:
 		c.noWindow(x, "consumed by `"+name+"`")
 		return false
-	case x.window && c.info.Types.Under(x.typ) == types.KindSlice && sel.Method.Whole:
+	case x.window && c.info.Types.Under(x.typ) == types.KindSlice && sel.Method.Whole && !c.standsAt(n.A):
 		// The method may grow its receiver, and a window cannot grow.
 		if asked {
 			declared.Text = "the interface lists `" + name + "` as `inout var`: it may grow the value"
@@ -354,7 +360,7 @@ func (c *checker) receiver(node int32, x operand, sel types.Selection) bool {
 			}
 		}
 	}
-	if !asked && x.window && c.info.Types.Under(x.typ) == types.KindSlice && sel.Method.Mode == types.ModeInout {
+	if !asked && x.window && c.info.Types.Under(x.typ) == types.KindSlice && sel.Method.Mode == types.ModeInout && !c.stands(n.A) {
 		// The receiver is lent a window: it cannot be declared `inout var` as it is.
 		if recv := c.info.Funcs[sel.Method.Func].Recv; recv != 0 {
 			if _, seen := c.windowLent[recv]; !seen {

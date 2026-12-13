@@ -6,7 +6,7 @@ error[E0703]: `b` is used after it was moved
    |                 ~ `b` is moved here, into the `any` that is made of it
    |
 note: a `Bag` holds a slice, which makes it a move type: each value has one owner, and a value that is moved is no longer where it was
-note: the move is written after the use and is done before it: every operand of a statement is worked out before the statement uses any of them
+note: the move is written after the use, in a later argument of the same call, and is done before the call is made: what an argument lends stays lent while the arguments after it are computed, so a later argument cannot move it
 help: to keep `b`, move a copy of it: `clone(b)`
 help: use `b` before it is moved, or read the value afterwards from where it went
 

@@ -1,0 +1,12 @@
+error[E0410]: `&row` lends `row` for writing, but `row` is a read only window
+  at fail/owning_borrow_of_read_only_place_lent_whole.cb:11:7
+   |
+10 |     row := &g[0]
+   |     ~~~ `row` is a window of the parameter `g`, which the caller lent for reading
+11 |     fill(&row, 40)
+   |          ^^^^ this would change what `row` only reads
+   |
+note: what can be done through a borrow or a window is what can be done to the place it was made from
+help: to change what the caller lent, declare the parameter `g` in the mode `inout`
+
+cb: found 1 error; run `cb explain E0410` to read more about it

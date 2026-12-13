@@ -54,6 +54,13 @@ import (
 //     interface type it was lent as may list no such method, and the test finds the
 //     type of the slice with all its methods. An interface value that owns what it
 //     holds never holds a window, and may be asked.
+//
+// A borrow may reach what an interface value holds as the type it has, as in
+// `p := &a.(Stack)`. So:
+//
+//  7. A slice that is reached that way counts, for a store as a whole, as the interface
+//     value it was reached through, by rules 1 and 2: `a` may be lent a window, and
+//     `p` is then that window.
 
 // paramWhole reports whether parameter i of a function is declared `inout var`. A
 // function that is not known is taken to be.
@@ -109,6 +116,19 @@ func wholeRef(f Func, p Place) int32 {
 		return -1
 	}
 	return p.Root
+}
+
+// holder returns, for a place that is the slice an interface value holds, seen as the
+// type it has (`_6.(Stack)` and nothing after it), the place of the interface value;
+// and the place itself otherwise (rule 7).
+func holder(p Program, f Func, place Place) Place {
+	if place.Global || len(place.Proj) != 1 || place.Proj[0].Kind != ProjConcrete {
+		return place
+	}
+	if int(place.Root) < 0 || int(place.Root) >= len(f.Locals) || p.Types.Under(PlaceType(p, f, place)) != types.KindSlice {
+		return place
+	}
+	return LocalPlace(place.Root)
 }
 
 // carries finds the parameters that stand for a variable which a function literal
@@ -182,7 +202,7 @@ func replaces(p Program, carried [][]bool) [][]bool {
 	for i, f := range p.Funcs {
 		out[i] = make([]bool, len(f.Locals))
 		mark := func(place Place) {
-			if r := wholeRef(f, place); r >= 0 {
+			if r := wholeRef(f, holder(p, f, place)); r >= 0 {
 				out[i][r] = true
 			}
 		}
@@ -231,7 +251,7 @@ func replaces(p Program, carried [][]bool) [][]bool {
 		changed = false
 		for i, f := range p.Funcs {
 			set := func(place Place) {
-				if r := wholeRef(f, place); r >= 0 && !out[i][r] {
+				if r := wholeRef(f, holder(p, f, place)); r >= 0 && !out[i][r] {
 					out[i][r] = true
 					changed = true
 				}
@@ -314,6 +334,7 @@ func (v *verifier) lends(index int) {
 	// bits returns the dependent local that a place is the whole of, when the local
 	// is an interface value or holds a window, or -1.
 	bits := func(place Place) int32 {
+		place = holder(v.p, f, place)
 		if place.Global || len(place.Proj) > 0 {
 			return -1
 		}
@@ -336,6 +357,8 @@ func (v *verifier) lends(index int) {
 		}
 		if b := bits(arg.Value.Place); b >= 0 && T.Under(f.Locals[b].Type) == types.KindSlice {
 			v.fail("_" + strconv.Itoa(int(b)) + ", a window, is lent to " + to + " as the variable that owns the slice")
+		} else if b >= 0 && len(arg.Value.Place.Proj) > 0 {
+			v.fail("what _" + strconv.Itoa(int(b)) + ", " + what(b) + ", holds is lent to " + to + " as the variable that owns the slice")
 		}
 	}
 	captured := func(callee int32, args []Arg) {

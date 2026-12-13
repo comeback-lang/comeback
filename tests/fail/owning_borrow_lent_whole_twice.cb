@@ -1,0 +1,13 @@
+package main
+
+func both(a inout var []int, b inout var []int) {
+	a = append(a, 1)
+	b = append(b, 2)
+}
+
+func main() {
+	grid := [][]int{{1, 2, 3}, {2}}
+	row := &grid[0]
+	both(&row, &row)
+	println(len(grid[0]))
+}

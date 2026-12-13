@@ -1,0 +1,10 @@
+error[E0804]: `&sts[0]` borrows `sts[0]`, and a borrow cannot be stored in a `Setter`
+  at fail/borrow_declared_as_interface_type.cb:15:17
+   |
+15 |     var a Setter = &sts[0]
+   |                    ^^^^^^^ this refers to a `Stack` where it is
+   |
+note: a variable that is declared with `&` refers to a value that another place owns, and a `Setter` holds a value of its own: a borrow can be read, written through and passed as an argument, and it is never wrapped into another type
+help: declare the borrow as what it is, `a := &sts[0]`: the methods of `Stack` can be called on it, and it can be passed where a `Setter` is asked for
+
+cb: found 1 error; run `cb explain E0804` to read more about it

@@ -1,0 +1,12 @@
+error[E0410]: `&a` lends `a` for writing, but the parameter `a` is read only
+  at fail/window_lent_as_interface_then_lent_for_writing.cb:23:6
+   |
+22 | func change(a Setter) {
+   |             ~ `a` is declared in the default mode, which borrows it for reading
+23 |     set(&a)
+   |         ^^ this would change what the caller lent
+   |
+note: an interface value owns what it holds, so `Setter` is a move type, and a parameter of a move type is lent by the caller; only the mode `inout` lets the function change it
+help: to change the caller's value, declare the parameter `inout`: `a inout Setter`; the caller then passes it with `&`
+
+cb: found 1 error; run `cb explain E0410` to read more about it

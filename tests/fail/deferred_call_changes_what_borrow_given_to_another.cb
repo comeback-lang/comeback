@@ -1,0 +1,21 @@
+package main
+
+func show(p []int) {
+	println(p[0])
+}
+
+func last(w inout [][]int) int {
+	v := w
+	r := v[0][:]
+	defer show(r)
+	defer func() {
+		u := w
+		u[0] = []int{9, 9, 9}
+	}()
+	return len(v)
+}
+
+func main() {
+	rows := [][]int{{1, 2, 3}, {4}}
+	println(last(&rows))
+}

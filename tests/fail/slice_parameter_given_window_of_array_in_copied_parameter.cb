@@ -1,0 +1,19 @@
+package main
+
+type Sample struct {
+	values [4]int
+	n      int
+}
+
+// `s` is of a copy type: the function has a copy of its own, which it may change, so
+// it is not something the caller lent for reading.
+func tail(q []int, s Sample) int {
+	q = s.values[1:]
+	s.values[1] = 5
+	return q[0]
+}
+
+func main() {
+	xs := []int{1}
+	println(tail(xs, Sample{n: 1}))
+}

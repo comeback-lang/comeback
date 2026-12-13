@@ -1,0 +1,14 @@
+error[E0818]: `c` is lent by the caller, and a method value that is kept holds a copy of it
+  at fail/method_value_kept_of_inout_receiver.cb:8:9
+  |
+7 | func (c inout C) Handler() func() {
+  |       ~ `c` is declared `inout`: it stands for a variable of the caller
+8 |     return c.Inc
+  |            ^^^^^ this method value may be called later, so it holds a copy of `c`: `Inc` changes that copy, and not the variable of the caller
+  |
+note: a method value that is stored, returned or given away can be called when the function that made it has returned, so it holds a copy of a receiver of a copy type, and what is lent goes back to the caller when the function returns
+note: in Go the receiver is a pointer, and the method value shares the variable of the caller through it: this program would behave differently there, and cb reports it in place of letting the difference pass in silence
+help: keep a function that takes the receiver when it is called, as in `func(c inout C) { ... }`, and give it the variable at the call, with `&`
+help: or, to give the method value a value of its own, copy it before and use the copy: `mine := c`
+
+cb: found 1 error; run `cb explain E0818` to read more about it

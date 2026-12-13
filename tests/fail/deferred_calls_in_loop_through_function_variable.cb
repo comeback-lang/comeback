@@ -1,0 +1,13 @@
+package main
+
+func show(xs []int) { println(len(xs)) }
+
+// A deferred call through `f` holds `f` until the function returns, so a loop cannot
+// defer a second one. Nothing writes `f`, and the message does not say so.
+func main() {
+	st := []int{1, 2, 3, 4, 5}
+	f := show
+	for i := 0; i < 2; i++ {
+		defer f(st[i : i+3])
+	}
+}

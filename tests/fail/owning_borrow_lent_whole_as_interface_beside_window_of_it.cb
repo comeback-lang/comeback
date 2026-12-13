@@ -1,0 +1,23 @@
+package main
+
+type Stack []int
+
+func (s inout var Stack) Push(v int) {
+	s = append(s, v)
+}
+
+type Pusher interface {
+	inout var Push(v int)
+}
+
+func feed(a inout Pusher, v int) {
+	a.Push(v)
+}
+
+func main() {
+	st := []Stack{{1, 2, 3}}
+	row := &st[0]
+	v := row[1:]
+	feed(&row, 5)
+	println(v[0])
+}

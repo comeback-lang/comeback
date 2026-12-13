@@ -1,0 +1,20 @@
+error[E0819]: `Push` takes its receiver by `inout var`, and `row` is a window
+  at fail/owning_borrow_redeclared_with_what_interface_holds.cb:25:2
+   |
+ 5 | func (s inout var Stack) Push(v int) {
+   |                   ~~~~~ `Push` takes its receiver by `inout var`: it may grow it
+  ...
+20 |     row := &sts[0]
+   |     ~~~ `row` is declared here: it refers to a slice that another place owns
+21 |     row[0] = 4
+22 |     row, n := &a.(Stack) or {
+   |     ~~~ `row` is already declared in this block, so `:=` gives it another value here: it is a window with a length of its own, and not the place it was declared from
+  ...
+25 |     row.Push(5)
+   |     ^^^ `row` holds a window
+   |
+note: what is lent as `inout var` is the variable that owns a slice: the function may grow the slice, cut it short and give the variable another one. A window has no length of its own to change, and what it refers to belongs to another variable
+help: declare another variable for the other value: a variable that keeps the value it was declared with, `row := &sts[0]`, is that place and can be lent with `&row`
+help: a method that only writes elements needs no `var`: the receiver of `Push` can then be declared `inout`, and takes a window
+
+cb: found 1 error; run `cb explain E0819` to read more about it

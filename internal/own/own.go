@@ -13,10 +13,22 @@ import (
 // Check runs the ownership checker on a program that the verifier found well formed,
 // and returns what is wrong with it, in the order of the source.
 func Check(p mir.Program) []diag.Diagnostic {
+	return CheckBut(p, []bool{})
+}
+
+// CheckBut is Check for a program in which the verifier found functions that cb
+// itself compiled wrong, all of them well formed: skip says which. Those are left
+// out, and what is wrong with the others is still reported, so that a mistake of cb
+// in one function does not hide the mistakes of the program in the rest. A finding
+// that would be a mistake of cb is left out too: the verifier has reported one.
+func CheckBut(p mir.Program, skip []bool) []diag.Diagnostic {
 	diags := []diag.Diagnostic{}
 	names := named(p)
 	again := runAgain(p)
 	for i := range p.Funcs {
+		if i < len(skip) && skip[i] {
+			continue
+		}
 		c := &checker{p: p, f: p.Funcs[i], names: names, said: map[string]bool{}, again: again[i]}
 		c.values()
 		if len(c.diags) == 0 {
@@ -27,7 +39,12 @@ func Check(p mir.Program) []diag.Diagnostic {
 		if len(c.diags) == 0 {
 			c.copies()
 		}
-		diags = append(diags, c.diags...)
+		for _, d := range c.diags {
+			if len(skip) > 0 && d.Code == diag.InternalError {
+				continue
+			}
+			diags = append(diags, d)
+		}
 	}
 	diag.Sort(diags)
 	return diags
@@ -122,6 +139,24 @@ func (c *checker) internal(what string) {
 	})
 }
 
+// lentBefore reports whether a use is what an argument of a call lends, and the move
+// at a span stands in a later argument of the same call.
+func (c *checker) lentBefore(pr problem, move source.Span) bool {
+	t := c.f.Blocks[pr.block].Term
+	if t.Kind != mir.TermCall && t.Kind != mir.TermCallMethod && t.Kind != mir.TermCallValue {
+		return false
+	}
+	if move.Start < t.Span.Start || move.End > t.Span.End {
+		return false
+	}
+	for _, a := range t.Args {
+		if a.Pass == mir.PassLend && a.Value.Span == pr.span {
+			return true
+		}
+	}
+	return false
+}
+
 // noValue reports one use of a place that may hold no value.
 func (c *checker) noValue(facts Facts, pr problem) {
 	T := c.p.Types
@@ -187,6 +222,18 @@ func (c *checker) noValue(facts Facts, pr problem) {
 			label.Text = "`" + goneName + "` is moved here, into the `" + T.String(mir.PlaceType(c.p, c.f, s.Dest)) + "` that is made of it"
 		}
 	}
+	taken := false
+	if move.stmt >= 0 {
+		// A function value that is kept owns what it captured.
+		if s := c.f.Blocks[move.block].Stmts[move.stmt]; s.Kind == mir.StmtAssign && s.Rv == mir.RvClosure && s.Func >= 0 && int(s.Func) < len(c.p.Funcs) {
+			taken = !c.p.Funcs[s.Func].Bound
+			into := "method value"
+			if taken {
+				into = "function literal"
+			}
+			label.Text = "`" + goneName + "` is moved here, into the " + into + ", which may be called later and so owns what it holds"
+		}
+	}
 	if maybe && pr.how != howPart && pr.here != pr.from {
 		d.Primary.Text = "`" + goneName + "` may hold no value here"
 	}
@@ -202,10 +249,15 @@ func (c *checker) noValue(facts Facts, pr problem) {
 		d.Related = []diag.Label{label}
 	}
 	d.Notes = []string{T.WhyMoves(t) + ": each value has one owner, and a value that is moved is no longer where it was"}
+	if taken && T.HasCleanup(t) {
+		d.Notes = append(d.Notes, "a function literal that escapes takes a value with a cleanup method whole, also where it uses only a part of it: the value is then cleaned up with the literal, and not while the literal can still be called")
+	}
 	if maybe && !again {
 		d.Notes = append(d.Notes, "the move is on one of the ways that lead here, and one is enough: the compiler follows every way through the function")
 	}
-	if inside {
+	if inside && c.lentBefore(pr, move.span) {
+		d.Notes = append(d.Notes, "the move is written after the use, in a later argument of the same call, and is done before the call is made: what an argument lends stays lent while the arguments after it are computed, so a later argument cannot move it")
+	} else if inside {
 		d.Notes = append(d.Notes, "the move is written after the use and is done before it: every operand of a statement is worked out before the statement uses any of them")
 	}
 	switch {

@@ -1,0 +1,31 @@
+package main
+
+type Stack []int
+
+func (s Stack) Top() int             { return s[len(s)-1] }
+func (s inout Stack) Set(v int)      { s[0] = v }
+func (s inout var Stack) Push(v int) { s = append(s, v, v, v, v, v, v, v, v) }
+
+type Topper interface{ Top() int }
+
+type Setter interface {
+	inout Set(v int)
+}
+
+type Pusher interface {
+	inout var Push(v int)
+}
+
+func top(a Topper) int { return a.Top() }
+
+func grow(a Topper) {
+	if p := &a.(Pusher) {
+		p.Push(1)
+	}
+}
+
+func main() {
+	st := Stack{1, 2, 3}
+	grow(st[1:])
+	println(len(st))
+}

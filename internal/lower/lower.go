@@ -85,6 +85,18 @@ type lowerer struct {
 	// call would have been.
 	deferring int32
 	deferred  heldCall
+	// shows says, for a temporary that holds an interface value which is lent a value,
+	// what it was made of: a deferred call is given the value, and makes the interface
+	// value when it runs.
+	shows map[int32]shown
+}
+
+// A shown is what a lent interface value was made of: the value, the first of the
+// conversions that show it, and whether it is lent to be written.
+type shown struct {
+	from  mir.Operand
+	first int32
+	write bool
 }
 
 // Lower returns the MIR of a program.
@@ -93,6 +105,7 @@ func Lower(tree syntax.Tree, info check.Info) mir.Program {
 	l.prog = mir.Program{File: tree.File, Funcs: []mir.Func{}, Globals: []mir.Global{}, Start: []int32{}, Main: -1}
 	l.funcAt, l.lits, l.litAt, l.thunks = []int32{}, map[int32][]capture{}, map[int32]int32{}, map[string]int32{}
 	l.pins, l.copied = map[int32]bool{}, map[int32]bool{}
+	l.shows = map[int32]shown{}
 	for _, f := range info.Funcs {
 		for _, c := range f.Captures {
 			l.pins[c.Obj] = true
@@ -207,6 +220,9 @@ func Lower(tree syntax.Tree, info check.Info) mir.Program {
 // signature returns a function with its parameters and results, and no body yet.
 func (l *lowerer) signature(name string, cf check.Func, caps []capture) mir.Func {
 	f := mir.Func{Name: name, Span: l.tree.Node(cf.Decl).Span, Params: []int32{}, Results: []int32{}, Locals: []mir.Local{}, Blocks: []mir.Block{}}
+	if cf.Lit && cf.Escapes && cf.EscapesAt != cf.Decl {
+		f.Kept = l.tree.Node(cf.EscapesAt).Span
+	}
 	// What a literal captures comes first: each is a place of the function around it,
 	// which the literal reaches where it is.
 	for _, c := range caps {
@@ -815,8 +831,8 @@ func (l *lowerer) variable(obj int32) mir.Place {
 	}
 	// A borrow stands for a place that something else owns: it holds the address. A
 	// window holds the bits of a slice, whose elements something else owns.
-	local.Ref = o.Borrow
-	local.Dependent = o.Window && !l.info.Types.IsCopy(o.Type)
+	local.Ref = borrows(o)
+	local.Dependent = windows(o) && !l.info.Types.IsCopy(o.Type)
 	if o.Lit != 0 && !l.info.Funcs[o.Lit-1].Escapes {
 		// A literal that is only called or lent borrows what it captured, and the
 		// variable holds it without owning anything.

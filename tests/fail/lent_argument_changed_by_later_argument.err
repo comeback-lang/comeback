@@ -1,0 +1,12 @@
+error[E0810]: `st` is lent for writing while an earlier argument of the same call lends it
+  at fail/lent_argument_changed_by_later_argument.cb:15:19
+   |
+15 |     two(st[1:], push(&st))
+   |         ~~~~~~ `st[1:]` is lent to the call here, as it is at this point
+   |                      ^^^ `st` is lent for writing here, before the call is made
+   |
+note: what an argument lends stays lent while the arguments after it are computed: the call sees the value as it is where the argument is written, so a later argument may read it, and may not change or move it
+help: compute the later argument in a statement before the call, and pass the variable that holds the result
+help: or lend the call a value of its own in place of `st[1:]`: a `clone`
+
+cb: found 1 error; run `cb explain E0810` to read more about it

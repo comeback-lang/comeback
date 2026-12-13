@@ -1,0 +1,13 @@
+fd 3
+fd 4
+db 5
+cache 6
+7 7
+9
+deferred 7
+close 9
+close 7
+close 6
+close 5
+close 4
+close 3

@@ -13,15 +13,34 @@ import (
 // one line for each problem found. A problem is always a defect of the compiler, never
 // of the program that was compiled.
 func Verify(p Program) []string {
+	return VerifyEach(p).Problems
+}
+
+// Findings is what the verifier found in a program, function by function.
+type Findings struct {
+	Problems []string
+	// Malformed is set when the program, or one of its functions, is not well formed:
+	// no pass can follow such a program. When it is not set, every problem is a rule
+	// that a well formed function breaks.
+	Malformed bool
+	// Faulty says, for each function, whether a problem was found in it.
+	Faulty []bool
+}
+
+// VerifyEach is Verify, and says where the problems are.
+func VerifyEach(p Program) Findings {
 	v := verifier{p: p, problems: []string{}}
+	out := Findings{Faulty: make([]bool, len(p.Funcs))}
 	v.carried = carries(p)
 	v.replaced = replaces(p, v.carried)
 	if int(p.Main) < 0 || int(p.Main) >= len(p.Funcs) {
 		v.problems = append(v.problems, "the program has no main function")
+		out.Malformed = true
 	}
 	for _, f := range p.Start {
 		if int(f) < 0 || int(f) >= len(p.Funcs) {
 			v.problems = append(v.problems, "a start function does not exist")
+			out.Malformed = true
 		}
 	}
 	for i := range p.Funcs {
@@ -35,9 +54,13 @@ func Verify(p Program) []string {
 			v.ownership(i)
 			v.lends(i)
 			v.unwinding()
+		} else {
+			out.Malformed = true
 		}
+		out.Faulty[i] = len(v.problems) > before
 	}
-	return v.problems
+	out.Problems = v.problems
+	return out
 }
 
 // constIndex returns the value of a constant operand used as an index.
@@ -75,6 +98,38 @@ func (v *verifier) same(a types.Type, b types.Type) bool {
 
 func (v *verifier) kind(t types.Type) types.Kind {
 	return v.p.Types.Under(t)
+}
+
+// asksMore reports whether a function of type from may be read as one of type to: the
+// two are function types that differ only where to takes by `inout var` a parameter
+// that from takes by `inout`. Whoever calls through to then lends the variable that
+// owns the slice, which a function that never grows its parameter can always be given.
+// The other way round a window would reach a function that may grow it. The test is
+// written here and not taken from the checker, which decides the same thing: one
+// mistake in either is found by the other.
+func (v *verifier) asksMore(from types.Type, to types.Type) bool {
+	T := v.p.Types
+	a, b := T.Underlying(from), T.Underlying(to)
+	if T.Kind(a) != types.KindFunc || T.Kind(b) != types.KindFunc {
+		return false
+	}
+	if T.Count(a) != T.Count(b) || T.Variadic(a) != T.Variadic(b) || T.Results(a) != T.Results(b) {
+		return false
+	}
+	more := false
+	for i := 0; i < T.Count(a); i++ {
+		if T.At(a, i) != T.At(b, i) || T.ParamMode(a, i) != T.ParamMode(b, i) {
+			return false
+		}
+		switch {
+		case T.ParamWhole(a, i) == T.ParamWhole(b, i):
+		case T.ParamWhole(b, i):
+			more = true
+		default:
+			return false
+		}
+	}
+	return more
 }
 
 func (v *verifier) name(t types.Type) string {
@@ -174,7 +229,9 @@ func (v *verifier) operand(o Operand) types.Type {
 		}
 	case OperandCopy, OperandMove:
 		t := v.place(o.Place)
-		if t != types.Invalid && !v.same(t, o.Type) {
+		if t != types.Invalid && !v.same(t, o.Type) && !v.asksMore(t, o.Type) {
+			// A function may be read under a type that takes by `inout var` what it
+			// takes by `inout`, and never the other way round.
 			verb := " copies"
 			if o.Kind == OperandMove {
 				verb = " moves"
@@ -646,6 +703,22 @@ func (v *verifier) given(s Stmt, callee Func, count int, what string) {
 		if pass := s.Passes[i]; (pass == PassInout || pass == PassRef) && (arg.Kind != OperandCopy || shared(arg.Place)) {
 			v.fail("value " + strconv.Itoa(i+1) + " of " + what + " is not a place that can be lent")
 		}
+		if pass := s.Passes[i]; pass == PassInout || pass == PassRef {
+			v.exact(arg, "value "+strconv.Itoa(i+1)+" of "+what)
+		}
+	}
+}
+
+// exact checks an operand that lends a place for writing: whoever writes through it
+// stores values of the operand's type, so the place must be of that type and no other.
+// A function may be read under a type that asks its callers for more, and a place that
+// holds one is never written under that type.
+func (v *verifier) exact(o Operand, what string) {
+	if o.Kind != OperandCopy {
+		return
+	}
+	if t := v.place(o.Place); t != types.Invalid && o.Type != types.Invalid && !v.same(t, o.Type) {
+		v.fail(what + " lends a place of type " + v.name(t) + " for writing as a " + v.name(o.Type))
 	}
 }
 
@@ -670,8 +743,14 @@ func (v *verifier) closure(s Stmt, dest types.Type) {
 		return
 	}
 	for i := 0; i < rest; i++ {
-		if pt := callee.Locals[callee.Params[int(callee.Captures)+i]].Type; !v.same(pt, T.At(sig, i)) {
+		param := callee.Locals[callee.Params[int(callee.Captures)+i]]
+		if !v.same(param.Type, T.At(sig, i)) {
 			v.fail("parameter " + strconv.Itoa(i+1) + " of " + callee.Name + " as a " + v.name(dest))
+		}
+		// A function that may grow its parameter is a value only of a type that says
+		// so: a caller through any other type may lend a window.
+		if param.Whole && !T.ParamWhole(sig, i) {
+			v.fail("parameter " + strconv.Itoa(i+1) + " of " + callee.Name + " is the variable that owns a slice, and " + v.name(dest) + " lends it as a slice that keeps its length")
 		}
 	}
 	for i, r := range callee.Results {
@@ -764,6 +843,9 @@ func (v *verifier) term(t Term) {
 			if arg.Pass == PassInout && shared(arg.Value.Place) {
 				v.fail("argument " + strconv.Itoa(i+1) + " of " + callee.Name + " lends what an interface value holds")
 			}
+			if arg.Pass == PassInout || arg.Pass == PassRef {
+				v.exact(arg.Value, "argument "+strconv.Itoa(i+1)+" of "+callee.Name)
+			}
 		}
 		yields := []types.Type{}
 		for _, r := range callee.Results {
@@ -810,6 +892,9 @@ func (v *verifier) term(t Term) {
 			if (t.Args[i].Pass == PassInout) != (T.ParamMode(m.Sig, i-1) == types.ModeInout) {
 				v.fail("argument " + strconv.Itoa(i) + " of " + name + " is passed the wrong way")
 			}
+			if t.Args[i].Pass == PassInout {
+				v.exact(t.Args[i].Value, "argument "+strconv.Itoa(i)+" of "+name)
+			}
 		}
 		yields := []types.Type{}
 		for i := 0; i < T.Count(T.Results(m.Sig)); i++ {
@@ -839,6 +924,9 @@ func (v *verifier) term(t Term) {
 			}
 			if arg.Pass == PassInout && (arg.Value.Kind != OperandCopy || shared(arg.Value.Place)) {
 				v.fail("argument " + strconv.Itoa(i+1) + " of " + name + " is not a place that can be lent")
+			}
+			if arg.Pass == PassInout || arg.Pass == PassRef {
+				v.exact(arg.Value, "argument "+strconv.Itoa(i+1)+" of "+name)
 			}
 		}
 		yields := []types.Type{}

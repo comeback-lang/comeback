@@ -1,0 +1,11 @@
+error[E0703]: `f` is used after it was moved in an earlier turn of the loop
+  at fail/literal_in_loop_uses_part_of_cleanup_value.cb:21:19
+   |
+21 |         fs = append(fs, func() int { return f.fd + i })
+   |                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `f` is moved here, and a later turn of the loop comes here again
+   |
+note: a `File` is a type with a cleanup method, and a type with a cleanup method is a move type: each value has one owner, and a value that is moved is no longer where it was
+note: a function literal that escapes takes a value with a cleanup method whole, also where it uses only a part of it: the value is then cleaned up with the literal, and not while the literal can still be called
+help: give `f` a new value before the turn ends, or move it once, outside the loop
+
+cb: found 1 error; run `cb explain E0703` to read more about it

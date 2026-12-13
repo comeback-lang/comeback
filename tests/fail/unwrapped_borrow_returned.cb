@@ -1,0 +1,22 @@
+package main
+
+type Stack []int
+
+func (s inout Stack) Set(v int) { s[0] = v }
+
+type Setter interface {
+	inout Set(v int)
+}
+
+// A borrow is not returned. The program wrote `&`, so the message does not speak of a
+// value that is moved out of `a`.
+func held(a inout Setter) Stack {
+	return &a.(Stack) or {
+		return Stack{}
+	}
+}
+
+func main() {
+	xs := Stack{1, 2}
+	println(len(held(&xs)))
+}

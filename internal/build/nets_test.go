@@ -238,3 +238,68 @@ func TestBothNetsListTheMethodsBehindACall(t *testing.T) {
 		t.Errorf("the run cases have %d calls through interface values and %d types behind them: too few for the comparison to mean anything", calls, stored)
 	}
 }
+
+// TestMistakeOfCbDoesNotHideMistakesOfTheProgram: when the verifier finds that cb compiled one
+// function wrong, the ownership checker still runs on the others, and what is wrong
+// with the program there is reported beside the internal error.
+func TestMistakeOfCbDoesNotHideMistakesOfTheProgram(t *testing.T) {
+	const text = `package main
+
+func fine() {
+	xs := []int{1}
+	ys := xs
+	println(len(ys))
+}
+
+func wrong() {
+	xs := []int{1}
+	ys := xs
+	println(len(xs), len(ys))
+}
+
+func main() {
+	fine()
+	wrong()
+}
+`
+	file := source.New("two.cb", text)
+	toks, diags := syntax.Lex(file)
+	tree, parseDiags := syntax.Parse(file, toks)
+	diags = append(diags, parseDiags...)
+	info, checkDiags := check.Check(tree)
+	diags = append(diags, checkDiags...)
+	if len(diags) > 0 {
+		t.Fatalf("the front end rejects the program: %s", diags[0].Message)
+	}
+	program := lower.Lower(tree, info)
+	// The mistake of cb: in `fine`, the slice is copied where it is moved.
+	planted := false
+	for i := range program.Funcs {
+		if program.Funcs[i].Name != "main.fine" {
+			continue
+		}
+		for b := range program.Funcs[i].Blocks {
+			for s := range program.Funcs[i].Blocks[b].Stmts {
+				st := program.Funcs[i].Blocks[b].Stmts[s]
+				if st.Kind == mir.StmtAssign && st.Rv == mir.RvUse && st.A.Kind == mir.OperandMove && program.Types.Under(st.A.Type) == types.KindSlice {
+					st.A.Kind = mir.OperandCopy
+					program.Funcs[i].Blocks[b].Stmts[s] = st
+					planted = true
+				}
+			}
+		}
+	}
+	if !planted {
+		t.Fatalf("no move of a slice was found in `fine` to plant the mistake in")
+	}
+	_, found := checked(program)
+	if len(found) != 2 {
+		t.Fatalf("want the internal error and the mistake of the program, got %d messages: %v", len(found), found)
+	}
+	if found[0].Code != diag.InternalError {
+		t.Errorf("the first message is %s, want %s", found[0].Code, diag.InternalError)
+	}
+	if found[1].Code != diag.UsedAfterMove {
+		t.Errorf("the second message is %s, want %s", found[1].Code, diag.UsedAfterMove)
+	}
+}

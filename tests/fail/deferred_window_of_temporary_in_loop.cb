@@ -1,0 +1,20 @@
+package main
+
+func build(n int) []int {
+	xs := []int{}
+	for i := 0; i < n; i++ {
+		xs = append(xs, i)
+	}
+	return xs
+}
+
+func show(xs []int, n int) { println(len(xs), n) }
+
+// The slice that `build` returns is freed when its statement ends, and the deferred
+// call would use a window of it when the function returns. In a loop the message is
+// the same one as outside: it does not speak of a temporary that is changed.
+func main() {
+	for i := 0; i < 2; i++ {
+		defer show(build(i+3)[1:], i)
+	}
+}

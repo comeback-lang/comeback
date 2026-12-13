@@ -41,7 +41,8 @@ func VerifyBorrows(p Program) []string {
 // loop, reaches ever further in: past maxReachDepth steps the pass keeps the place it
 // has and notes that the borrow reaches further. A local that may refer to more than
 // maxReach places keeps one for each owner they start at, the whole of it, and is not
-// followed when even those are too many.
+// followed when even those are too many, unless the owners past the limit are
+// parameters that the caller lent for reading.
 const (
 	maxReachDepth = 8
 	maxReach      = 16
@@ -439,10 +440,13 @@ func (c *staleCheck) add(b *reaches, r reach) {
 		}
 		kept = append(kept, have)
 	}
-	if len(kept) >= maxReach {
+	if len(kept) >= maxReach && (whole.place.Global || !c.callersValue(whole.place)) {
 		b.lost = true
 		return
 	}
+	// What the caller lent for reading is there, unchanged, for the whole call: a
+	// local may refer to as many such parameters as the function has, and the pass
+	// keeps one place for each.
 	kept = append(kept, whole)
 	b.reach = kept
 }
@@ -766,13 +770,33 @@ func (c *staleCheck) callersWindow(place Place) bool {
 	return l.Kind == LocalParam && l.Dependent && !l.Ref && c.p.Types.Under(l.Type) == types.KindSlice
 }
 
-// ofItself reports whether an assignment to a slice parameter that was lent for
-// reading gives it the bits of a dependent local that refers to that parameter and to
-// nothing else: windows of it, or no elements at all on a path where the local was
-// given none.
-func (c *staleCheck) ofItself(s Stmt) bool {
+// callersValue reports whether a place is a whole parameter that holds the bits of a
+// value the caller lent for reading, of whatever type: a slice, a struct that owns
+// slices, a pointer. The function can change nothing that is reached through it, and
+// the caller keeps all of it until the function returns.
+func (c *staleCheck) callersValue(place Place) bool {
+	if place.Global || len(place.Proj) != 0 {
+		return false
+	}
+	l := c.f.Locals[place.Root]
+	return l.Kind == LocalParam && l.Dependent && !l.Ref && !c.p.Types.IsCopy(l.Type) && c.p.Types.Under(l.Type) != types.KindFunc
+}
+
+// ofCaller reports whether an assignment to a slice parameter that was lent for
+// reading gives it elements that the caller lent for reading: the bits of such a
+// parameter, or of a dependent local that refers to parameters that were lent for
+// reading and to nothing else, which holds windows of slices reached through them
+// (ruling of 2026-12-12), or no elements at all on a path where the local was given
+// none. The caller keeps what it lent that way until the function returns,
+// and the function can change none of it, under whichever parameter it reaches it. A
+// slice that was lent for writing is not among them: the function may change its
+// elements, and replace it when it was lent whole.
+func (c *staleCheck) ofCaller(s Stmt) bool {
 	if s.Kind != StmtAssign || s.Rv != RvUse || s.A.Kind != OperandCopy {
 		return false
+	}
+	if c.callersWindow(s.A.Place) {
+		return true
 	}
 	d := c.wholeDep(s.A.Place)
 	if d < 0 || c.st[d].lost || c.st[d].stale != 0 {
@@ -784,7 +808,7 @@ func (c *staleCheck) ofItself(s Stmt) bool {
 		return false
 	}
 	for _, r := range c.st[d].reach {
-		if r.place.Global || r.place.Root != s.Dest.Root {
+		if r.place.Global || !c.callersValue(LocalPlace(r.place.Root)) {
 			return false
 		}
 	}
@@ -860,7 +884,10 @@ func (c *staleCheck) say(key string, text string) {
 // take over, is reached through no other argument. The function has them all for as
 // long as it runs. A function value that is lent to be called writes what it was made
 // to write, and only reads the rest of what it captured: another argument may read
-// that too.
+// that too. The same holds for a variable of a function type that is lent to be
+// written, as a function literal is lent the variable it calls: the callee calls the
+// function value or gives the variable another one, and neither writes what the value
+// only reads.
 func (c *staleCheck) alone(args []Arg, whole func(i int) bool) {
 	for i, arg := range args {
 		if !arg.Value.Reads() {
@@ -877,6 +904,10 @@ func (c *staleCheck) alone(args []Arg, whole func(i int) bool) {
 		}
 		d := c.wholeDep(arg.Value.Place)
 		byCall := calls && !gives && arg.Pass != PassInout && d >= 0 && !c.st[d].lost && !c.holds(arg.Value.Place)
+		variable := arg.Pass == PassInout && !arg.Value.Place.Global && d >= 0 && !c.f.Locals[arg.Value.Place.Root].Ref && c.p.Types.Under(arg.Value.Type) == types.KindFunc
+		if variable && !c.st[d].lost && !c.holds(arg.Value.Place) {
+			byCall = true
+		}
 		written := []reach{}
 		if byCall {
 			for _, r := range c.st[d].reach {
@@ -893,6 +924,9 @@ func (c *staleCheck) alone(args []Arg, whole func(i int) bool) {
 			if byCall {
 				if !c.holds(other.Value.Place) {
 					_, found = c.shares(written, other.Value.Place)
+				}
+				if variable && !other.Value.Place.Global && other.Value.Place.Root == arg.Value.Place.Root {
+					found = true // the variable itself, named twice
 				}
 			} else {
 				_, found = c.overlap(arg.Value.Place, more, other.Value.Place)
@@ -1084,12 +1118,12 @@ func (c *staleCheck) stmtStep(s Stmt) {
 			// A slice parameter that the caller lent for reading is given another
 			// window. What refers to its elements refers to storage of the caller,
 			// which is there for the whole call and which the function cannot
-			// change: nothing goes stale. The window must be one of the parameter
-			// itself: a window of anything else could outlive what it refers to,
-			// and nothing here would follow it. The checker saw to that; this pass
-			// does not take its word.
-			if !c.ofItself(s) {
-				c.say("parameter", "a slice parameter that was lent for reading is given something else than a window of itself")
+			// change: nothing goes stale. The window must be one of a slice the
+			// caller lent for reading, this parameter or another: a window of
+			// anything else could outlive what it refers to, and nothing here would
+			// follow it. The checker saw to that; this pass does not take its word.
+			if !c.ofCaller(s) {
+				c.say("parameter", "a slice parameter that was lent for reading is given something else than a window of a slice the caller lent for reading")
 			}
 			return
 		}

@@ -1,0 +1,15 @@
+error[E0810]: `row` is lent for writing while `v` borrows from it
+  at fail/owning_borrow_grown_by_method_beside_window_of_it.cb:13:2
+   |
+12 |     v := row[1:]
+   |          ~~~~~~~ `v` borrows `row` here
+13 |     row.Push(5)
+   |     ^^^ `row` is lent for writing here: the call may change it
+14 |     println(v[0])
+   |             ~~~~ `v` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `v` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+cb: found 1 error; run `cb explain E0810` to read more about it

@@ -4,7 +4,7 @@ error[E0408]: `grow`, which is of type `func(_ inout var []int)`, cannot be conv
 11 |     h := Writes(grow)
    |          ^^^^^^^^^^^^ this takes parameter 1 by `inout var`, and `Writes` takes it by `inout`
    |
-note: the type of a function says how each parameter is passed, since that is what a call does with its arguments: no conversion makes a function take its arguments another way
-help: a function literal of the type that is wanted can call the function, when what it is given fits
+note: the type of a function says how each parameter is passed, since that is what a call does with its arguments: the one conversion between such types is from a function that takes a parameter by `inout` to a type that takes it by `inout var`
+note: a function that takes a slice by `inout var` may grow it, and one that is called through `Writes` may be lent a window, which cannot grow
 
 cb: found 1 error; run `cb explain E0408` to read more about it

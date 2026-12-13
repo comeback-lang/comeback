@@ -1,0 +1,63 @@
+package main
+
+type File struct {
+	fd int
+}
+
+func (f inout File) cleanup() {
+	println("close", f.fd)
+}
+
+func (f File) Read() int { return f.fd }
+
+func open(fd int) File { return File{fd: fd} }
+
+func keep(f sink func() int) func() int { return f }
+
+type Conn struct {
+	name string
+	file File
+}
+
+// The literal uses a part of `f`, and takes all of it: `f` is closed when the function
+// value is, and not when `reader` returns.
+func reader() func() int {
+	f := open(3)
+	return func() int { return f.fd }
+}
+
+// A literal that is held in a variable and returned later does the same.
+func later() func() int {
+	f := open(4)
+	g := func() int { return f.fd }
+	return g
+}
+
+func name(c Conn) func() string {
+	return func() string { return c.name }
+}
+
+func main() {
+	g := reader()
+	println("fd", g())
+	l := later()
+	println("fd", l())
+	// The value with the cleanup method is a field: the literal takes the field, and
+	// the rest of `c` stays.
+	c := Conn{name: "db", file: open(5)}
+	part := keep(func() int { return c.file.fd })
+	println(c.name, part())
+	// A part without a cleanup method is copied as before.
+	d := Conn{name: "cache", file: open(6)}
+	n := name(d)
+	println(n(), d.file.fd)
+	// A literal that is only called borrows, and so does a deferred one.
+	e := Conn{name: "log", file: open(7)}
+	h := func() int { return e.file.fd }
+	println(h(), e.file.Read())
+	defer func() { println("deferred", e.file.fd) }()
+	// The literal owns the value, so it may change it.
+	w := open(8)
+	set := keep(func() int { w.fd = 9; return w.fd })
+	println(set())
+}

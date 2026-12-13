@@ -1,0 +1,11 @@
+error[E0402]: `list` is of type `[]func(_ inout []int)`, but variable `es` is `[]Editor`
+  at fail/functions_inout_in_slice_for_inout_var.cb:14:20
+   |
+14 |     var es []Editor = list
+   |            ~~~~~~~~ variable `es` is declared here
+   |                       ^^^^ expected `[]Editor`, found `[]func(_ inout []int)`
+   |
+note: a function that takes `inout` can stand where one that takes `inout var` is asked for, one function at a time: what holds such functions keeps its type, since through `[]Editor` a function that grows its parameter could be stored, and through `[]func(_ inout []int)` it could then be called with a window
+help: build the `[]Editor` from the functions themselves
+
+cb: found 1 error; run `cb explain E0402` to read more about it

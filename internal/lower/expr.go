@@ -202,11 +202,12 @@ func (l *lowerer) path(node int32) path {
 		// type has one owner, so a place seen through another name for its type is
 		// the place itself: `delete(M(t.m), k)` deletes from `t.m`, also when `t.m`
 		// never held an entry and has no header that the two could share, and
-		// `len(Names(t.list))` reads the slice where it is.
+		// `len(Names(t.list))` reads the slice where it is. The same holds for a
+		// function seen under a type that takes by `inout var` what it takes by `inout`.
 		T := &l.info.Types
 		if l.info.ValueOf[node].Kind == constant.Unknown && l.info.Calls[node].Kind == check.CallConversion && l.tree.ListLen(n.B) == 1 {
 			arg := l.tree.ListAt(n.B, 0)
-			same := T.Underlying(l.typeOf(node)) == T.Underlying(l.typeOf(arg))
+			same := T.Underlying(l.typeOf(node)) == T.Underlying(l.typeOf(arg)) || T.Widens(l.typeOf(arg), l.typeOf(node))
 			if same && !T.IsCopy(l.typeOf(arg)) && l.info.Conv[arg] == 0 && l.placeUnder(arg) {
 				p := l.path(arg)
 				p.steps = append(p.steps, step{as: l.typeOf(node)})
@@ -233,7 +234,7 @@ func (l *lowerer) placeUnder(node int32) bool {
 		return false
 	}
 	arg := l.tree.ListAt(n.B, 0)
-	same := T.Underlying(l.typeOf(node)) == T.Underlying(l.typeOf(arg))
+	same := T.Underlying(l.typeOf(node)) == T.Underlying(l.typeOf(arg)) || T.Widens(l.typeOf(arg), l.typeOf(node))
 	return same && !T.IsCopy(l.typeOf(arg)) && l.info.Conv[arg] == 0 && l.placeUnder(arg)
 }
 
@@ -597,8 +598,10 @@ func (l *lowerer) conversion(node int32) mir.Operand {
 	n := l.tree.Node(node)
 	to := l.typeOf(node)
 	x := l.value(l.tree.ListAt(n.B, 0), types.Invalid)
-	if T.Underlying(x.Type) == T.Underlying(to) {
-		x.Type = to // the same values under another name
+	if T.Underlying(x.Type) == T.Underlying(to) || T.Widens(x.Type, to) {
+		// The same values under another name, or the same function under a type that
+		// asks its callers for more.
+		x.Type = to
 		return x
 	}
 	return l.compute(to, mir.Stmt{Rv: mir.RvConvert, A: x}, n.Span)

@@ -1,0 +1,15 @@
+error[E0810]: `st` may be changed through `grow` while an earlier argument of the same call lends it
+  at fail/lent_argument_changed_through_closure_by_later_argument.cb:13:22
+   |
+10 |         st = append(st, 4)
+   |         ~~ the function literal writes `st` here
+  ...
+13 |     println(two(st[1:], grow()))
+   |                 ~~~~~~ `st[1:]` is lent to the call here, as it is at this point
+   |                         ^^^^^^ `grow` is used here, before the call is made
+   |
+note: what an argument lends stays lent while the arguments after it are computed: the call sees the value as it is where the argument is written, so a later argument may read it, and may not change or move it
+note: a function literal that is only called, or lent to a call, borrows the variables it uses from the function around it: from where the literal is written to the last use of the function value
+help: compute the later argument in a statement before the call, and pass the variable that holds the result
+
+cb: found 1 error; run `cb explain E0810` to read more about it

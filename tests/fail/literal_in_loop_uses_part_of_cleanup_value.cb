@@ -1,0 +1,24 @@
+package main
+
+type File struct {
+	fd int
+}
+
+func (f inout File) cleanup() {
+	println("close", f.fd)
+}
+
+func (f File) Read() int { return f.fd }
+
+func open(fd int) File { return File{fd: fd} }
+
+func keep(f sink func() int) func() int { return f }
+
+func main() {
+	f := open(3)
+	fs := []func() int{}
+	for i := 0; i < 2; i++ {
+		fs = append(fs, func() int { return f.fd + i })
+	}
+	println(fs[0]())
+}

@@ -1,0 +1,15 @@
+error[E0810]: `st` is changed while it is borrowed
+  at fail/window_lent_as_interface_to_deferred_call_then_changed.cb:24:2
+   |
+23 |     defer top(st[:2])
+   |               ~~~~~~ `st` is borrowed here
+24 |     st = Stack{9}
+   |     ^^^^^^^^^^^^^ `st` is changed here
+25 | }
+   | ~ a deferred call uses the borrow here, when the function returns
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use the borrow for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+cb: found 1 error; run `cb explain E0810` to read more about it

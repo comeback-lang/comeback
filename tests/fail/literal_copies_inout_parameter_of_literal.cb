@@ -1,0 +1,12 @@
+package main
+
+func main() {
+	gs := []func(){}
+	f := func(k inout int) {
+		gs = append(gs, func() { k++ })
+	}
+	x := 0
+	f(&x)
+	gs[0]()
+	println(x)
+}

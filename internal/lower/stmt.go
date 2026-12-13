@@ -134,14 +134,27 @@ func (l *lowerer) declare(ident int32, value int32) {
 		return
 	}
 	o := l.info.Objects[obj]
-	if (o.Borrow || o.Window) && l.depend(obj, value) {
+	if (borrows(o) || windows(o)) && l.depend(obj, value) {
 		return
 	}
 	v := l.value(value, o.Type)
-	if o.Window {
+	if windows(o) {
 		v = l.windowOf(v, o.Written, l.span(value))
 	}
 	l.set(l.variable(obj), v, l.span(ident))
+}
+
+// borrows reports whether a local holds the address of a place that something else
+// owns: one that was declared with `&`, and a window that stands for the place it was
+// declared from, which owns its slice.
+func borrows(o check.Object) bool {
+	return o.Borrow || o.Stands
+}
+
+// windows reports whether a local holds the bits of a window, a length of its own over
+// elements that something else owns.
+func windows(o check.Object) bool {
+	return o.Window && !o.Stands
 }
 
 // refer makes a variable that borrows stand for a place: a borrow gets its address, a
@@ -190,7 +203,7 @@ func (l *lowerer) dependent(node int32) int32 {
 		return 0
 	}
 	o := l.info.Objects[obj]
-	if o.Borrow || o.Window {
+	if borrows(o) || windows(o) {
 		return obj
 	}
 	if o.Param && o.Mode == types.ModeDefault && l.info.Types.Under(o.Type) == types.KindSlice {
@@ -375,10 +388,10 @@ func (l *lowerer) assignment(node int32) {
 			// that holds a window is given another window. `u = value` without `&`
 			// writes through the borrow, as an assignment to the place would.
 			o := l.info.Objects[obj]
-			if _, amp := l.borrowOf(rhs); amp || o.Window || o.Param {
+			if _, amp := l.borrowOf(rhs); amp || windows(o) || o.Param {
 				if !l.depend(obj, rhs) {
 					v := l.value(rhs, o.Type)
-					if o.Window {
+					if windows(o) {
 						v = l.windowOf(v, o.Written, l.span(rhs))
 					}
 					l.use(l.variable(obj), v, span)
@@ -465,7 +478,7 @@ func (l *lowerer) assignment(node int32) {
 					spreads = append(spreads, false)
 					continue
 				}
-				if o := l.info.Objects[obj]; o.Window {
+				if o := l.info.Objects[obj]; windows(o) {
 					// A variable that holds a window is given another one: the bits
 					// of a window, or a window of a slice that is where it is.
 					v := l.value(rhs, o.Type)
@@ -500,7 +513,7 @@ func (l *lowerer) assignment(node int32) {
 				continue
 			}
 			if obj := bound[i]; obj != 0 {
-				if l.info.Objects[obj].Borrow {
+				if borrows(l.info.Objects[obj]) {
 					l.refer(obj, values[i].Place, span)
 				} else {
 					l.use(l.variable(obj), values[i], span)
@@ -574,7 +587,16 @@ func (l *lowerer) forStmt(node int32) {
 	l.stmt(n.D)
 	l.jump(post, n.Span)
 	l.cur = post
-	l.turn(n.A, n.Span)
+	// The value a turn leaves is read by what the program wrote next: the post
+	// statement, or the condition when there is none.
+	next := n.Span
+	switch {
+	case n.C != 0:
+		next = l.span(n.C)
+	case n.B != 0:
+		next = l.span(n.B)
+	}
+	l.turn(n.A, n.Span, next)
 	if n.C != 0 {
 		l.stmt(n.C)
 	}
@@ -587,8 +609,9 @@ func (l *lowerer) forStmt(node int32) {
 // values the turn before left, as in Go since 1.22. Only a function literal that holds
 // a copy of a variable can tell the difference, so it is done for the variables that
 // such a literal captures: the variable of the turn ends, and what the post statement
-// changes is the variable of the next turn.
-func (l *lowerer) turn(init int32, span source.Span) {
+// changes is the variable of the next turn. read is where the program reads what the
+// turn before left, for a message about that read.
+func (l *lowerer) turn(init int32, span source.Span, read source.Span) {
 	if init == 0 {
 		return
 	}
@@ -602,15 +625,15 @@ func (l *lowerer) turn(init int32, span source.Span) {
 			continue
 		}
 		o := l.info.Objects[obj]
-		if o.Borrow || o.Window || !l.info.Types.IsCopy(o.Type) {
+		if borrows(o) || windows(o) || !l.info.Types.IsCopy(o.Type) {
 			continue
 		}
 		l.open(false)
 		v := l.variable(obj)
 		next := mir.LocalPlace(l.temp(o.Type, span))
-		l.use(next, mir.Copy(v, o.Type), span)
+		l.use(next, mir.Copy(v, o.Type), read)
 		l.emit(mir.Stmt{Kind: mir.StmtEnd, Locals: []int32{v.Root}, Span: span})
-		l.use(v, mir.Copy(next, o.Type), span)
+		l.use(v, mir.Copy(next, o.Type), read)
 		l.close(span)
 	}
 }
@@ -822,7 +845,7 @@ func (l *lowerer) rangeStmt(node int32) {
 		// map holds it, and reports whether the variable is one that borrows.
 		part := func(variable int32, rv mir.RvalueKind) bool {
 			obj := lent(variable)
-			if obj == 0 || !(l.info.Objects[obj].Borrow || l.info.Objects[obj].Window) {
+			if obj == 0 || !(borrows(l.info.Objects[obj]) || windows(l.info.Objects[obj])) {
 				return false
 			}
 			dest := l.variable(obj)

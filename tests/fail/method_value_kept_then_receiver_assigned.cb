@@ -1,0 +1,13 @@
+package main
+
+type C struct{ n int }
+
+func (c inout C) Inc() { c.n++ }
+
+func main() {
+	c := C{}
+	fs := []func(){}
+	fs = append(fs, c.Inc)
+	c = C{n: 9}
+	fs[0]()
+}

@@ -1,0 +1,15 @@
+package main
+
+func push(st inout var []int) int {
+	st = append(st, 9)
+	return len(st)
+}
+
+func two(xs []int, n int) { println(len(xs), n) }
+
+// The arguments of a deferred call are computed where the `defer` statement stands,
+// under the same rule.
+func main() {
+	st := []int{1, 2, 3}
+	defer two(st[1:], push(&st))
+}

@@ -1,0 +1,21 @@
+package main
+
+type Table struct {
+	head []int
+}
+
+func first(q []int, t Table, own bool) int {
+	mine := Table{head: []int{5, 6}}
+	a := &mine
+	b := &a.head
+	if !own {
+		a = &t
+	}
+	q = b[1:]
+	return q[0]
+}
+
+func main() {
+	t := Table{head: []int{7, 8, 9}}
+	println(first([]int{0}, t, true))
+}

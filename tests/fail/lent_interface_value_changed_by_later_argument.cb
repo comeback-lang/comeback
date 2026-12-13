@@ -1,0 +1,22 @@
+package main
+
+type Stack []int
+
+func (s Stack) Top() int { return s[len(s)-1] }
+
+type Topper interface {
+	Top() int
+}
+
+func push(st inout var Stack) int {
+	st = append(st, 9)
+	return len(st)
+}
+
+func top(a Topper, n int) { println(a.Top(), n) }
+
+// A window that is lent as an interface value is held like any other.
+func main() {
+	st := Stack{1, 2, 3}
+	top(st[1:], push(&st))
+}

@@ -1,0 +1,17 @@
+error[E0818]: `i` is read after a function literal that changes its own copy of it was made
+  at fail/literal_copy_changed_in_loop_read_by_post_statement.cb:5:21
+  |
+5 |     for i := 0; i < 3; i++ {
+  |                        ^^^ this reads the `i` of the function, which the literal never changes
+6 |         fs = append(fs, func() {
+  |                         ~~~~ this literal may run later, so it holds a copy of `i`
+7 |             i++
+  |             ~~~ and it changes that copy here
+  |
+note: a function literal that is stored, returned or given away can run when the function that made it has returned, so it copies the variables of copy types that it uses
+note: in Go the literal and the function share one variable, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: let the literal return the new value, and assign it where the literal is called, as in `i = f(i)`
+help: or give the literal the variable when it is called: a parameter `i inout int`, and `&i` at the call
+help: a literal that keeps a count of its own is fine: then nothing else uses `i` once the literal is made
+
+cb: found 1 error; run `cb explain E0818` to read more about it

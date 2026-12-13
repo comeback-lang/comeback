@@ -60,6 +60,10 @@ const (
 // that stands for a variable of the caller which owns its slice. The function may give
 // it another slice or another length. A slice parameter that is lent for writing
 // without it is a window: only its elements are written.
+//
+// Lent is set on a temporary that borrows, while the later arguments of a call are
+// computed, the place that an earlier argument lends. It is a borrow like any other;
+// only the messages of the ownership checker use the mark.
 type Local struct {
 	Kind      LocalKind
 	Name      string // as the program wrote it; empty for a temporary
@@ -69,6 +73,7 @@ type Local struct {
 	ReadOnly  bool
 	Pinned    bool
 	Whole     bool
+	Lent      bool
 	Span      source.Span
 }
 
@@ -89,6 +94,11 @@ type Func struct {
 	// Bound is set for the function behind a method value: its one capture is the
 	// receiver, and it calls the method with what it is given.
 	Bound bool
+	// Kept is where the program stores, returns or gives away a function literal that
+	// it first held in a variable, which is what makes the literal own what it
+	// captured. It is empty for a literal that is kept where it is written, and for
+	// every other function. Only messages use it.
+	Kept source.Span
 }
 
 // Flag is a drop flag: a local of type `bool` that says, while the function runs,

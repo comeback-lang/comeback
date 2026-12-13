@@ -1,0 +1,17 @@
+package main
+
+type S struct {
+	n  int
+	xs []int
+}
+
+func (s inout S) Size() func() int {
+	return func() int { return s.n }
+}
+
+func main() {
+	s := S{n: 2}
+	f := s.Size()
+	s.n = 9
+	println(f())
+}

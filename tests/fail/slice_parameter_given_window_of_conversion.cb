@@ -1,0 +1,16 @@
+package main
+
+type Entry struct {
+	name string
+	tags []string
+}
+
+func initial(q []byte, e Entry) byte {
+	q = []byte(e.name)[1:]
+	return q[0]
+}
+
+func main() {
+	e := Entry{name: "comeback", tags: []string{}}
+	println(initial([]byte("x"), e))
+}

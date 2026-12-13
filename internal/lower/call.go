@@ -26,6 +26,7 @@ type pending struct {
 	path  path
 	cut   cut
 	wide  bool        // late: cut is set, not path
+	under types.Type  // late, with as: the name the place or window is shown under, as in `Stack(xs[1:])`
 	as    int32       // late: the conversions that show the place as an interface value, or 0
 	span  source.Span // late: of the argument
 }
@@ -54,6 +55,9 @@ func (l *lowerer) settle(p pending) mir.Arg {
 		if p.wide {
 			v = l.slice(p.cut)
 			if p.as != 0 {
+				if p.under != types.Invalid {
+					v.Type = p.under
+				}
 				v.Span = p.span
 				v = l.shownAs(v, p.as, p.write, p.span)
 			}
@@ -63,6 +67,9 @@ func (l *lowerer) settle(p pending) mir.Arg {
 			v.Span = p.span
 			if p.as != 0 {
 				at := mir.Copy(place, t)
+				if p.under != types.Invalid {
+					at.Type = p.under
+				}
 				at.Span = p.span
 				v = l.shownAs(at, p.as, p.write, p.span)
 			}
@@ -163,6 +170,7 @@ func (l *lowerer) arguments(node int32, callee check.Func) []pending {
 	}
 	out := []pending{}
 	extra := []mir.Operand{}
+	reserved := []int32{}
 	if target.Spread {
 		from := l.tree.ListAt(n.B, 0)
 		for i, v := range l.call(from) {
@@ -184,11 +192,24 @@ func (l *lowerer) arguments(node int32, callee check.Func) []pending {
 			obj := callee.Params[i]
 			t, pass := l.info.Objects[obj].Type, l.passOf(obj)
 			if pass == mir.PassLend || pass == mir.PassInout {
-				out = append(out, l.lent(l.tree.ListAt(n.B, i), pass, t))
+				p := l.lent(l.tree.ListAt(n.B, i), pass, t)
+				if l.after(n.B, i) {
+					// A slice parameter declared `inout` without `var` is lent a
+					// window, also where the argument is written `&st`.
+					window := pass == mir.PassInout && T.Under(t) == types.KindSlice && !l.info.Objects[obj].Whole
+					if local, ok := l.reserve(p, window); ok {
+						reserved = append(reserved, local)
+					}
+				}
+				out = append(out, p)
 				continue
 			}
 			out = append(out, pending{pass: pass, typ: t, value: l.argument(n.B, i, t)})
 		}
+	}
+	// Every argument is computed: what the earlier ones lend was held until here.
+	for _, local := range reserved {
+		l.stand(mir.LocalPlace(local), l.f.Locals[local].Type, false, span)
 	}
 	if variadic && !spread {
 		// The slice is made for the call, and holds the values: one of a move type
@@ -237,6 +258,11 @@ func (l *lowerer) apart(list []pending, span source.Span) []pending {
 func (l *lowerer) lent(node int32, pass mir.PassKind, want types.Type) pending {
 	p := pending{pass: pass, typ: want, late: true, span: l.span(node)}
 	for {
+		if pass == mir.PassLend && l.widerOnly(node) && l.isPlace(node) {
+			// A function in a place, seen under a type that asks its callers for more:
+			// it is lent where it is, as it would be under its own type.
+			break
+		}
 		if l.info.Conv[node] != 0 || l.info.ValueOf[node].Kind != constant.Unknown {
 			if pass == mir.PassLend && l.staysPut(node) {
 				// The place is lent as an interface value: nothing leaves it.
@@ -257,6 +283,41 @@ func (l *lowerer) lent(node int32, pass mir.PassKind, want types.Type) pending {
 				p.wide, p.cut, p.as, p.write = true, l.cut(inner), l.info.Conv[node], true
 				p.cut.write = true
 				return p
+			}
+			if pass == mir.PassLend && l.tree.Node(l.strip(node)).Kind == syntax.NodeSlice && l.asInterfaces(node) {
+				// A window is lent to be read, as an interface value: it is cut when
+				// the call is made, and the interface value holds the address of what
+				// it was cut into, which owns nothing.
+				p.wide, p.cut, p.as = true, l.cut(l.strip(node)), l.info.Conv[node]
+				return p
+			}
+			if inner, ok := l.borrowOf(node); ok && pass == mir.PassInout && l.asInterfaces(node) {
+				// The same under `&`, as in `set(&Stack(xs[0:2]), 9)`: the place or
+				// the window is lent to be written where it is.
+				if place, to, named := l.renamed(inner); named {
+					switch {
+					case l.tree.Node(place).Kind == syntax.NodeSlice && !l.shortens(place):
+						p.wide, p.cut, p.as, p.write, p.under = true, l.cut(place), l.info.Conv[node], true, to
+						p.cut.write = true
+						return p
+					case l.isPlace(place):
+						p.path, p.as, p.write, p.under = l.pathFor(place, true), l.info.Conv[node], true, to
+						return p
+					}
+				}
+			}
+			if inner, to, ok := l.renamed(node); ok && pass == mir.PassLend && l.asInterfaces(node) {
+				// A place or a window under another name for its type, as in
+				// `top(Stack(xs[1:]))`: it is lent as what it is, and the interface
+				// value says the name.
+				switch {
+				case l.tree.Node(inner).Kind == syntax.NodeSlice && !l.shortens(inner):
+					p.wide, p.cut, p.as, p.under = true, l.cut(inner), l.info.Conv[node], to
+					return p
+				case l.isPlace(inner):
+					p.path, p.as, p.under = l.pathFor(inner, false), l.info.Conv[node], to
+					return p
+				}
 			}
 			o := l.value(node, want)
 			p.path = path{root: l.view(o, l.span(node)), typ: o.Type, steps: []step{}}
@@ -280,6 +341,92 @@ func (l *lowerer) lent(node int32, pass mir.PassKind, want types.Type) pending {
 	}
 	p.path = l.pathFor(node, write)
 	return p
+}
+
+// reserve holds the place that an argument lends while the arguments after it are
+// computed (ruling of 2026-12-12): the call is to see the value as it is where the
+// argument is written, so a later argument may read it and may not change or move it,
+// as in `two(st[1:], push(&st))`. The place is taken when the call is made, after every
+// argument, so without this the call would see the slice as `push` left it, in
+// silence. What is held is the variable and the fields that lead to the part, borrowed
+// for reading by a temporary that is used once more when every argument is known; the
+// ownership checker does the rest, and no index is checked here. It applies to what is
+// lent for reading, and to a window, whose ends are fixed where it is written: window
+// is set for an argument that a slice parameter declared `inout` without `var` takes,
+// which is a window however it is written. A place that is lent whole for writing
+// needs none: the call is lent the variable itself, and sees what a later argument did
+// to it in Go too. The same holds for a function value, which is lent to be called and
+// to nothing else. ok is false when nothing is held.
+func (l *lowerer) reserve(p pending, window bool) (int32, bool) {
+	T := &l.info.Types
+	if !p.late || (p.pass != mir.PassLend && !p.wide && !window) {
+		return 0, false
+	}
+	if T.Under(p.typ) == types.KindFunc {
+		return 0, false
+	}
+	from := p.path
+	if p.wide {
+		from = p.cut.from
+	}
+	if from.cap != 0 {
+		from = l.resolve(from)
+	}
+	place, t := from.root, from.typ
+	if !place.Global && len(place.Proj) == 0 && l.f.Locals[place.Root].Kind == mir.LocalTemp && !l.f.Locals[place.Root].Ref {
+		// A value that was made for the call: nothing else reaches it.
+		return 0, false
+	}
+	for _, s := range from.steps {
+		if s.as != types.Invalid {
+			t = s.as // the same place under another name for its type
+			continue
+		}
+		if s.deref || (s.field >= 0 && T.Under(t) == types.KindPointer) {
+			// What a pointer owns is a part like a field: `p.a` and `p.b` are two
+			// parts of it. A selector writes this step for every type, and it says
+			// something only for a pointer.
+			if T.Under(t) == types.KindPointer {
+				place = mir.Deref(place)
+				t = T.Elem(T.Underlying(t))
+			}
+			if s.deref {
+				continue
+			}
+		}
+		if s.field < 0 || T.Under(t) != types.KindStruct {
+			break
+		}
+		place = mir.Field(place, s.field)
+		t = T.Field(T.Underlying(t), s.field).Type
+	}
+	local := l.stand(place, t, false, p.span)
+	l.f.Locals[local].Lent = true
+	return local, true
+}
+
+// renamed returns what an argument is under conversions between names for one type of
+// a move type, as `Stack(xs[1:])` is `xs[1:]`, and the type the outermost of them gives
+// it. ok is false when the argument is no such conversion.
+func (l *lowerer) renamed(node int32) (int32, types.Type, bool) {
+	T := &l.info.Types
+	to := types.Invalid
+	for {
+		node = l.strip(node)
+		n := l.tree.Node(node)
+		if n.Kind != syntax.NodeCall || l.info.ValueOf[node].Kind != constant.Unknown || l.info.Calls[node].Kind != check.CallConversion || l.tree.ListLen(n.B) != 1 {
+			break
+		}
+		arg := l.tree.ListAt(n.B, 0)
+		if T.Underlying(l.typeOf(node)) != T.Underlying(l.typeOf(arg)) || T.IsCopy(l.typeOf(arg)) || l.info.Conv[arg] != 0 {
+			break
+		}
+		if to == types.Invalid {
+			to = l.typeOf(node)
+		}
+		node = arg
+	}
+	return node, to, to != types.Invalid
 }
 
 // staysPut reports whether an argument is a place of a move type that the call sees as
@@ -309,12 +456,31 @@ func (l *lowerer) asInterfaces(node int32) bool {
 	return true
 }
 
+// widerOnly reports whether the one conversion on the way of an argument is that of a
+// function to a type that takes by `inout var` what the function takes by `inout`:
+// the value is the same, and nothing is built around it.
+func (l *lowerer) widerOnly(node int32) bool {
+	if l.info.ValueOf[node].Kind != constant.Unknown || l.info.Conv[node] == 0 {
+		return false
+	}
+	for at := l.info.Conv[node]; at != 0; at = l.info.Convs[at].Next {
+		if l.info.Convs[at].Kind != check.ConvFunc {
+			return false
+		}
+	}
+	return true
+}
+
 // shownAs takes a value that stays where it is through conversions to interface
 // types, starting at the step first. What it returns holds the value lent, to be
 // written when write is set.
 func (l *lowerer) shownAs(o mir.Operand, first int32, write bool, span source.Span) mir.Operand {
+	from := o
 	for at := first; at != 0; at = l.info.Convs[at].Next {
 		o = l.lendInterface(o, l.info.Convs[at].To, write, span)
+	}
+	if o.Kind == mir.OperandCopy && !o.Place.Global && len(o.Place.Proj) == 0 && l.isTemp(o) {
+		l.shows[o.Place.Root] = shown{from: from, first: first, write: write}
 	}
 	return o
 }

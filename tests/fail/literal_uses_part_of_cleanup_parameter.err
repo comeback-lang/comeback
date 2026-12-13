@@ -1,0 +1,14 @@
+error[E0701]: `f` cannot be captured by a function literal that escapes: that would move it out of the parameter `f`, which the caller lent
+  at fail/literal_uses_part_of_cleanup_parameter.cb:18:29
+   |
+17 | func mk(f File) func() int {
+   |         ~ `f` is declared in the default mode, which borrows it from the caller
+18 |     return func() int { return f.fd }
+   |                                ^ a `File` is moved, not copied
+   |                                ~~~~ the literal uses `f.fd`, a part of `f`
+   |
+note: a `File` is a type with a cleanup method, and a type with a cleanup method is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: a function literal that escapes takes a value with a cleanup method whole, also where it uses only a part of it: the value is then cleaned up with the literal, and not while the literal can still be called
+help: to take the caller's value over, declare the parameter `sink`
+
+cb: found 1 error; run `cb explain E0701` to read more about it

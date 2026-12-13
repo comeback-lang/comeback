@@ -1,0 +1,12 @@
+error[E0410]: `v[0]` is assigned, but `v` is a read only window
+  at fail/window_lent_as_interface_written_through_view.cb:22:3
+   |
+21 |     if v := &a.(Stack) {
+   |        ~ `v` is a window of the parameter `a`, which the caller lent for reading
+22 |         v[0] = 4
+   |         ^^^^ this would change what `v` only reads
+   |
+note: what can be done through a borrow or a window is what can be done to the place it was made from
+help: to change what the caller lent, declare the parameter `a` in the mode `inout`
+
+cb: found 1 error; run `cb explain E0410` to read more about it

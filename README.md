@@ -242,7 +242,10 @@ Where comeback already differs from Go:
   `inout` slice is a window: its elements can be written and its length is fixed, since
   the caller may have lent a part, as in `&buf[4:]`. Go's `func (s *Stack) Push(v int)` on
   `type Stack []int`, which grows the slice, is `func (s inout var Stack) Push(v int)`:
-  `inout var` is lent the variable that owns the slice, never a part of one.
+  `inout var` is lent the variable that owns the slice, never a part of one. A borrow of
+  such a place, as `row := &grid[i]`, stands for the place and is lent on with `&row`,
+  and a function that takes `inout []T` may be used where one that takes
+  `inout var []T` is asked for, never the other way round.
 * There is no garbage collector and no pointer that shares. `b := a` moves a slice or a
   map, and `a` cannot be used afterwards; `&x` borrows, for as long as the borrow is used,
   and while it is, what it borrows from cannot be changed, moved or freed.
@@ -251,7 +254,10 @@ Where comeback already differs from Go:
   `clone(s)`. A parameter declared `sink` takes the slice over.
 * A function literal that is only called, or passed to a function, borrows the variables
   it uses. One that is stored or returned owns what it captured: values of copy types are
-  copied into it, so it does not share a counter with the function that made it.
+  copied into it, so it does not share a counter with the function that made it. A
+  program that Go would run differently for that reason is an error, not a surprise: a
+  variable used again after a literal changed its copy, a kept literal that copies an
+  `inout` parameter, a kept method value of a method that changes its receiver.
 * A package variable is written while its package is initialized, by its own value and by
   `init`, and is read only from then on.
 * A deferred call holds what it was given until the function returns: a value it was lent

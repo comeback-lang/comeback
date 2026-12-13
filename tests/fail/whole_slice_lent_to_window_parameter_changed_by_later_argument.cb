@@ -1,0 +1,17 @@
+package main
+
+func fill(dst inout []int, n int) {
+	println(len(dst), n)
+	dst[0] = n
+}
+
+func push(xs inout var []int) int {
+	xs = append(xs, 9)
+	return len(xs)
+}
+
+func main() {
+	st := []int{1, 2, 3}
+	fill(&st, push(&st))
+	println(st[0])
+}

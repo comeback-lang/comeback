@@ -1,0 +1,10 @@
+error[E0803]: `&Editor(f)` would lend `f` for writing as an `Editor`, which it is not
+  at fail/borrow_of_function_seen_as_inout_var.cb:22:9
+   |
+22 |     swapIn(&Editor(f))
+   |            ^^^^^^^^^^ `f` is a `func(_ inout []int)`, and through this borrow it could be given a function that takes its parameter by `inout var`
+   |
+note: a function that takes `inout` can stand where one that takes `inout var` is asked for, as a value that is read or moved. The place that holds it keeps its own type, through which a window may be lent, so it is never lent for writing under the other type
+help: move the function into a variable of type `Editor`, and borrow that: `e := Editor(f)`
+
+cb: found 1 error; run `cb explain E0803` to read more about it

@@ -50,6 +50,10 @@ func (l *lowerer) wrapAs(o mir.Operand, first int32, lend bool, span source.Span
 				o = l.intoInterface(o, conv.To, span)
 			}
 			continue
+		case check.ConvFunc:
+			// The same function under a type that asks its callers for more.
+			o.Type = conv.To
+			continue
 		default:
 			broken("an implicit conversion of an unknown kind")
 		}

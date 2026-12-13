@@ -1,0 +1,13 @@
+error[E0810]: `st` is lent for writing while it is borrowed
+  at fail/window_lent_as_interface_beside_writing.cb:28:23
+   |
+28 |     println(both(st[:1], &st))
+   |             ~~~~~~~~~~~~~~~~~ the borrow is used here, after that
+   |                  ~~~~~~ `st` is borrowed here
+   |                          ^^^ `st` is lent for writing here: the call may change it
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use the borrow for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+cb: found 1 error; run `cb explain E0810` to read more about it

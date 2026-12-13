@@ -1,0 +1,77 @@
+package main
+
+type Row []int
+
+func (r Row) Longer(other Row) int {
+	if len(other) > len(r) {
+		r = other
+	}
+	return len(r)
+}
+
+func sum(first []int, rest ...int) int {
+	first = rest
+	total := 0
+	for len(first) > 0 {
+		total += first[0]
+		first = first[1:]
+	}
+	return total
+}
+
+func shorter(a []string, b []string) string {
+	if len(a) > len(b) {
+		a, b = b, a
+	}
+	rest := b[len(a):]
+	a = rest
+	if len(a) > 0 {
+		return a[0]
+	}
+	return ""
+}
+
+func rotate(a []int, b []int, c []int) int {
+	a, b, c = b, c, a
+	return a[0]*100 + b[0]*10 + c[0]
+}
+
+func either(a []int, b []int, pick bool) int {
+	w := a[1:]
+	if pick {
+		w = b[1:]
+	}
+	a = w
+	b = a[:1]
+	return a[0] + len(b)
+}
+
+// What was a mistake before the ruling of 2026-12-12: a parameter given a window of
+// another one, directly and through a variable that holds windows of both.
+func longer(p []int, q []int) int {
+	if len(q) > len(p) {
+		p = q[1:]
+	}
+	return len(p)
+}
+
+func pick(p []int, q []int, other bool) int {
+	rest := p[1:]
+	for i := 0; i < 2; i++ {
+		p = rest
+		if other {
+			rest = q[1:]
+		}
+	}
+	return len(p)
+}
+
+func main() {
+	println(longer([]int{1}, []int{1, 2, 3}), pick([]int{1, 2}, []int{1, 2, 3}, true))
+	r := Row{1}
+	println(r.Longer(Row{1, 2, 3}))
+	println(sum([]int{1}, 2, 3, 4))
+	println(shorter([]string{"a", "b", "c"}, []string{"x"}))
+	println(rotate([]int{1}, []int{2}, []int{3}))
+	println(either([]int{1, 2}, []int{3, 4}, true), either([]int{1, 2}, []int{3, 4}, false))
+}

@@ -1,0 +1,15 @@
+package main
+
+// `b` is lent for writing: the function may replace `b[0]`, and `a` would refer to
+// elements that are gone.
+func first(a []int, b inout [][]int) int {
+	a = b[0][1:]
+	b[0] = []int{9}
+	return a[0]
+}
+
+func main() {
+	g := [][]int{{1, 2}}
+	xs := []int{1}
+	println(first(xs, &g))
+}

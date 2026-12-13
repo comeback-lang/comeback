@@ -970,6 +970,31 @@ func (t Table) AssignableTo(v Type, target Type) bool {
 	return t.Underlying(v) == t.Underlying(target) && (!t.IsDefined(v) || !t.IsDefined(target))
 }
 
+// Widens reports whether a function of type v can stand where one of type target is
+// asked for, though the two are different types: they differ only in that target takes
+// by `inout var` a parameter that v takes by `inout`. A caller of target lends the
+// variable that owns the slice, which is more than v needs, since a function that takes
+// `inout` never grows what it is lent. The other way round is never true: a function
+// that may grow its parameter cannot be called by one who may lend a window.
+func (t Table) Widens(v Type, target Type) bool {
+	a, b := t.Underlying(v), t.Underlying(target)
+	if a == b || t.Kind(a) != KindFunc || t.Kind(b) != KindFunc {
+		return false
+	}
+	if t.Count(a) != t.Count(b) || t.Variadic(a) != t.Variadic(b) || t.Results(a) != t.Results(b) {
+		return false
+	}
+	for i := 0; i < t.Count(a); i++ {
+		if t.At(a, i) != t.At(b, i) || t.ParamMode(a, i) != t.ParamMode(b, i) {
+			return false
+		}
+		if t.ParamWhole(a, i) && !t.ParamWhole(b, i) {
+			return false
+		}
+	}
+	return true
+}
+
 // isBytesOrRunes reports whether x is a slice of bytes or of runes.
 func (t Table) isBytesOrRunes(x Type) bool {
 	if t.Under(x) != KindSlice {
@@ -986,6 +1011,8 @@ func (t Table) ConvertibleTo(v Type, target Type) bool {
 	case t.AssignableTo(v, target):
 		return true
 	case t.Underlying(v) == t.Underlying(target):
+		return true
+	case t.Widens(v, target):
 		return true
 	case t.IsNumeric(v) && t.IsNumeric(target):
 		return true

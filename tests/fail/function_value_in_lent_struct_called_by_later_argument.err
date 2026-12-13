@@ -1,0 +1,11 @@
+error[E0810]: `t.fn` is called while an earlier argument of the same call lends it
+  at fail/function_value_in_lent_struct_called_by_later_argument.cb:18:17
+   |
+18 |     println(use(t, t.fn()))
+   |                 ~ `t` is lent to the call here, as it is at this point
+   |                    ^^^^^^ `t.fn` is called here, before the call is made: a call through a function value counts as a change of it, since the function may change what it holds
+   |
+note: what an argument lends stays lent while the arguments after it are computed: the call sees the value as it is where the argument is written, so a later argument may read it, and may not change or move it
+help: compute the later argument in a statement before the call, and pass the variable that holds the result
+
+cb: found 1 error; run `cb explain E0810` to read more about it

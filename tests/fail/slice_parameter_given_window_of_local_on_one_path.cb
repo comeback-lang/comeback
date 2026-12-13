@@ -1,0 +1,21 @@
+package main
+
+type Table struct {
+	head []int
+}
+
+// `w` is a window of what the caller lent on one path, and of a local on the other.
+func pick(q []int, t Table, own bool) int {
+	mine := []int{5, 6}
+	w := t.head[1:]
+	if own {
+		w = mine[1:]
+	}
+	q = w
+	return q[0]
+}
+
+func main() {
+	xs := []int{1}
+	println(pick(xs, Table{head: []int{3, 4}}, true))
+}

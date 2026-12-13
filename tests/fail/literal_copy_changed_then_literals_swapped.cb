@@ -1,0 +1,15 @@
+package main
+
+func main() {
+	n := 0
+	f := func() {
+		n++
+	}
+	g := func() {
+		n += 2
+	}
+	swap(&f, &g)
+	f()
+	g()
+	println(n)
+}

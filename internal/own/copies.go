@@ -27,6 +27,12 @@ import (
 // is held as a value may run again with the same variables, so in its body the end
 // leads back to the start for what it captured: a literal made inside it that changes
 // a copy of a captured variable is made several times, as in a loop.
+//
+// Two more forms have the same difference. A method value that is kept holds a copy of
+// its receiver; when the method takes the receiver as `inout`, Go's method value shares
+// the variable, so it is followed like a literal that changes its copy. And a copy of
+// what an `inout` parameter stands for is a copy of a variable of the caller, whose
+// uses this function cannot see: the copy itself is reported, where it is made.
 
 // kept is one copy of a place that a function value holds.
 type kept struct {
@@ -34,8 +40,33 @@ type kept struct {
 	writes bool        // the literal assigns its copy
 	lit    source.Span // the literal
 	assign source.Span // where the literal assigns its copy, when that is known
+	stored source.Span // where a literal that was held in a variable is stored, returned or given away
 	block  int32       // where the function value is made
 	stmt   int32
+	method string // for a method value: the name of the method
+}
+
+// what names the function value that holds a copy: a literal or a method value.
+func (k kept) what() string {
+	if k.method != "" {
+		return "method value"
+	}
+	return "literal"
+}
+
+// methodOf returns the name of the method behind the function of a method value,
+// which is named `main.Counter.Add.value`.
+func methodOf(symbol string) string {
+	end := len(symbol)
+	if end > 6 && symbol[end-6:] == ".value" {
+		end -= 6
+	}
+	for i := end - 1; i >= 0; i-- {
+		if symbol[i] == '.' {
+			return symbol[i+1 : end]
+		}
+	}
+	return symbol[:end]
 }
 
 // The ways a use of a variable can differ from Go once a literal holds a copy of it.
@@ -59,6 +90,7 @@ type strayed struct {
 	writes bool
 	made   source.Span
 	user   int32
+	bound  bool // the use is a method value that is made
 }
 
 // firstWrite returns where a function assigns one of its parameters, or no span.
@@ -108,7 +140,18 @@ func (c *checker) held(fn int32, passed []mir.Arg, owning bool, span source.Span
 	}
 	callee := c.p.Funcs[fn]
 	if callee.Bound {
-		// A method value holds its receiver as Go does: as it was when it was made.
+		// A method value holds its receiver as it was when it was made. For a method
+		// that reads its receiver that is what Go does. For one that takes it as
+		// `inout`, Go's method value shares the variable: a copy here is one that
+		// every call changes.
+		if !owning || len(passed) == 0 || len(callee.Params) == 0 || passed[0].Pass != mir.PassCopy {
+			return out
+		}
+		place, ok := rooted(passed[0].Value)
+		if !ok || callee.Locals[callee.Params[0]].ReadOnly {
+			return out
+		}
+		out = append(out, kept{place: place, writes: true, lit: span, method: methodOf(callee.Name)})
 		return out
 	}
 	for i, arg := range passed {
@@ -125,7 +168,7 @@ func (c *checker) held(fn int32, passed []mir.Arg, owning bool, span source.Span
 			if owning {
 				// A literal made inside this one that changes a copy of the copy is
 				// reported where it is made: this one may run more than once.
-				out = append(out, kept{place: place, writes: !callee.Locals[param].ReadOnly, lit: span, assign: firstWrite(callee, param)})
+				out = append(out, kept{place: place, writes: !callee.Locals[param].ReadOnly, lit: span, assign: firstWrite(callee, param), stored: callee.Kept})
 			}
 		case mir.PassRef, mir.PassInout:
 			// The literal reaches the variable where it is: a copy that is made inside
@@ -172,6 +215,7 @@ func (c *checker) copies() {
 	ls := borrows(c.p, c.f)
 	list := []kept{}
 	made := [][][]int{}
+	callers := map[int32]bool{}
 	for b, block := range c.f.Blocks {
 		at := [][]int{}
 		for j := 0; j <= len(block.Stmts); j++ {
@@ -187,6 +231,15 @@ func (c *checker) copies() {
 			for _, k := range found {
 				if _, _, ok := c.name(k.place); !ok {
 					continue // a temporary of the compiler: no variable of the program
+				}
+				if c.lent(k.place.Root) || c.borrow(k.place.Root) {
+					// A copy of a variable that this function only reaches: one
+					// message for a parameter or a borrow.
+					if !callers[k.place.Root] {
+						callers[k.place.Root] = true
+						c.callers(k)
+					}
+					continue
 				}
 				k.block, k.stmt = int32(b), int32(j)
 				ids = append(ids, len(list))
@@ -312,9 +365,11 @@ func (c *checker) copies() {
 					}
 				}
 			}
-			making := len(made[b][j]) > 0
-			if s, ok := ls.stmtAt(b, j); ok {
-				making = making || (s.Kind == mir.StmtAssign && s.Rv == mir.RvClosure)
+			making, bound, value := len(made[b][j]) > 0, false, source.Span{}
+			if s, ok := ls.stmtAt(b, j); ok && s.Kind == mir.StmtAssign && s.Rv == mir.RvClosure {
+				making = true
+				bound = s.Func >= 0 && int(s.Func) < len(c.p.Funcs) && c.p.Funcs[s.Func].Bound
+				value = s.Span
 			}
 			for _, a := range ls.accesses(b, j) {
 				if a.how == accFree || a.place.Global {
@@ -335,6 +390,11 @@ func (c *checker) copies() {
 					}
 					if !k.writes && how != useAssigned && how != useChanged {
 						continue // a copy that is only read, and a variable that is only read
+					}
+					if bound && (how == useHeld || how == useChanged) {
+						// A method value that is made: the use is all of it.
+						found = append(found, strayed{copy: id, how: how, span: value, bound: true})
+						continue
 					}
 					found = append(found, strayed{copy: id, how: how, span: a.span})
 				}
@@ -371,6 +431,114 @@ func (c *checker) copies() {
 	for _, root := range roots {
 		c.strays(list, found[first[root]])
 	}
+}
+
+// lent reports whether a local is a parameter that the caller lent for writing: an
+// `inout` parameter or receiver, which stands for a variable of the caller.
+func (c *checker) lent(local int32) bool {
+	for i, p := range c.f.Params {
+		if p == local {
+			l := c.f.Locals[p]
+			return i >= int(c.f.Captures) && l.Ref && !l.ReadOnly
+		}
+	}
+	return false
+}
+
+// borrow reports whether a local is a borrow that the function made: a variable that
+// stands for a place of another one.
+func (c *checker) borrow(local int32) bool {
+	for _, p := range c.f.Params {
+		if p == local {
+			return false
+		}
+	}
+	l := c.f.Locals[local]
+	return l.Ref && l.Name != ""
+}
+
+// reached reports a method value that is kept with a copy of what a local borrow
+// stands for: the method changes the copy, where Go's changes what the pointer points
+// to. A literal that escapes cannot use a borrow at all; this is its method value.
+func (c *checker) reached(k kept) {
+	text, _, _ := c.name(k.place)
+	name := "`" + text + "`"
+	t := c.p.Types.String(mir.PlaceType(c.p, c.f, k.place))
+	l := c.f.Locals[k.place.Root]
+	d := diag.Diagnostic{Code: diag.CopyHeldApart}
+	d.Message = name + " is a borrow, and a method value that is kept holds a copy of what it borrows"
+	d.Primary = diag.Label{Span: k.lit, Text: "this method value may be called later, so it holds a copy of what " + name + " borrows: `" + k.method + "` changes that copy, and nothing else"}
+	if l.Span.End > l.Span.Start && l.Name == text {
+		d.Related = append(d.Related, diag.Label{Span: l.Span, Text: name + " borrows here: it stands for a place of another variable"})
+	}
+	d.Notes = []string{
+		"a method value that is stored, returned or given away can be called when the function that made it has returned, so it holds a copy of a receiver of a copy type; it cannot hold a borrow, which ends with the function at the latest",
+		"`" + k.method + "` takes its receiver as `inout`. In Go that is a pointer receiver, and the method value shares what the pointer points to: this program would behave differently there, and cb reports it in place of letting the difference pass in silence",
+	}
+	d.Help = []string{
+		"keep a function that takes the receiver when it is called, as in `func(" + parameterFor(text) + " inout " + t + ") { ... }`, and give it the place at the call, with `&`",
+		"a method value that is only called by the function that made it, as in `f := " + text + "." + k.method + "` and then `f(...)`, borrows and changes what " + name + " borrows",
+	}
+	c.diags = append(c.diags, d)
+}
+
+// callers reports a function value that is kept with a copy of what an `inout`
+// parameter stands for. In Go the parameter is a pointer, and the function value
+// shares the variable of the caller; what the caller does with its variable afterwards
+// cannot be seen from here, so the copy is reported where it is made.
+func (c *checker) callers(k kept) {
+	if c.borrow(k.place.Root) {
+		c.reached(k)
+		return
+	}
+	text, _, _ := c.name(k.place)
+	name := "`" + text + "`"
+	t := c.p.Types.String(mir.PlaceType(c.p, c.f, k.place))
+	param := c.f.Locals[k.place.Root]
+	d := diag.Diagnostic{Code: diag.CopyHeldApart}
+	span := c.word(k.lit)
+	if k.method != "" {
+		span = k.lit
+		d.Message = name + " is lent by the caller, and a method value that is kept holds a copy of it"
+		d.Primary = diag.Label{Span: span, Text: "this method value may be called later, so it holds a copy of " + name + ": `" + k.method + "` changes that copy, and not the variable of the caller"}
+	} else {
+		d.Message = name + " is lent by the caller, and a function literal that may run later holds a copy of it"
+		d.Primary = diag.Label{Span: span, Text: "this literal may run later, so it holds a copy of " + name + ", and not the variable of the caller"}
+	}
+	if param.Span.End > param.Span.Start {
+		d.Related = append(d.Related, diag.Label{Span: param.Span, Text: "`" + param.Name + "` is declared `inout`: it stands for a variable of the caller"})
+	}
+	if k.method == "" && k.writes && k.assign.End > k.assign.Start {
+		d.Related = append(d.Related, diag.Label{Span: k.assign, Text: "and the literal changes its copy here: the variable of the caller stays as it is"})
+	}
+	if k.method != "" {
+		d.Notes = []string{
+			"a method value that is stored, returned or given away can be called when the function that made it has returned, so it holds a copy of a receiver of a copy type, and what is lent goes back to the caller when the function returns",
+			"in Go the receiver is a pointer, and the method value shares the variable of the caller through it: this program would behave differently there, and cb reports it in place of letting the difference pass in silence",
+		}
+		d.Help = []string{
+			"keep a function that takes the receiver when it is called, as in `func(" + parameterFor(text) + " inout " + t + ") { ... }`, and give it the variable at the call, with `&`",
+			"or, to give the method value a value of its own, copy it before and use the copy: `mine := " + text + "`",
+		}
+		c.diags = append(c.diags, d)
+		return
+	}
+	d.Notes = []string{
+		"a function literal that is stored, returned or given away can run when the function that made it has returned, so it copies the variables of copy types that it uses, and what is lent goes back to the caller when the function returns",
+		"in Go the parameter is a pointer, and the literal shares the variable of the caller through it: this program would behave differently there, and cb reports it in place of letting the difference pass in silence",
+	}
+	if k.writes {
+		d.Help = []string{
+			"give the literal the variable when it is called: a parameter `" + parameterFor(text) + " inout " + t + "`, and the variable at the call, with `&`",
+			"or, to give the literal a value of its own to change, copy it before the literal and use the copy inside: `mine := " + text + "`",
+		}
+	} else {
+		d.Help = []string{
+			"to give the literal the value as it is now, copy it before the literal and use the copy inside: `mine := " + text + "`",
+			"or give the literal the value when it is called: a parameter `" + parameterFor(text) + " " + t + "`",
+		}
+	}
+	c.diags = append(c.diags, d)
 }
 
 // capture reports whether a local is a parameter that stands for a variable the
@@ -413,27 +581,49 @@ func (c *checker) strays(list []kept, x strayed) {
 	if k.writes {
 		holds = "a function literal that changes its own copy of it was made"
 	}
+	what, other := k.what(), "the other one"
+	if k.method != "" {
+		holds, other = "a method value that changes its own copy of it was made", "the method value"
+	}
+	// The use, when it is a function value that is made: a literal or a method value.
+	user, another, at := "literal", "another function literal", c.word(x.span)
+	switch {
+	case x.bound && k.method != "":
+		user, another, other, at = "method value", "another method value", "the other one", x.span
+	case x.bound:
+		user, another, other, at = "method value", "a method value", "the literal", x.span
+	case k.method != "":
+		another = "a function literal"
+	}
 	d := diag.Diagnostic{Code: diag.CopyHeldApart}
 	switch x.how {
 	case useRead:
 		d.Message = name + " is read after " + holds
-		d.Primary = diag.Label{Span: x.span, Text: "this reads the " + name + " of the function, which the literal never changes"}
+		d.Primary = diag.Label{Span: x.span, Text: "this reads the " + name + " of the function, which the " + what + " never changes"}
 	case useAssigned:
 		d.Message = name + " is assigned after " + holds
-		d.Primary = diag.Label{Span: x.span, Text: "this does not reach the copy the literal holds"}
+		d.Primary = diag.Label{Span: x.span, Text: "this does not reach the copy the " + what + " holds"}
 	case useHeld:
-		d.Message = name + " is used by another function literal after " + holds
-		d.Primary = diag.Label{Span: c.word(x.span), Text: "this literal does not see what the other one does to its copy"}
+		d.Message = name + " is used by " + another + " after " + holds
+		d.Primary = diag.Label{Span: at, Text: "this " + user + " does not see what " + other + " does to its copy"}
 	case useChanged:
-		d.Message = name + " is changed by another function literal after " + holds
-		d.Primary = diag.Label{Span: c.word(x.span), Text: "what this literal does to " + name + " does not reach the copy the other one holds"}
+		d.Message = name + " is changed by " + another + " after " + holds
+		d.Primary = diag.Label{Span: at, Text: "what this " + user + " does to " + name + " does not reach the copy " + other + " holds"}
 	case useReturned:
 		d.Message = name + " is returned after " + holds
-		d.Primary = diag.Label{Span: x.span, Text: "this returns the " + name + " of the function, which the literal never changes"}
+		d.Primary = diag.Label{Span: x.span, Text: "this returns the " + name + " of the function, which the " + what + " never changes"}
 	}
 	d.Related = []diag.Label{{Span: c.word(k.lit), Text: "this literal may run later, so it holds a copy of " + name}}
+	if k.stored.End > k.stored.Start && k.stored != d.Primary.Span {
+		// The literal is written like one that is only called: show what makes it one
+		// that may run later.
+		d.Related = append(d.Related, diag.Label{Span: k.stored, Text: "the literal is not only called: it is stored, returned or given away here, so it may run later"})
+	}
+	if k.method != "" {
+		d.Related = []diag.Label{{Span: k.lit, Text: "this method value is kept, so it holds a copy of " + name + ": `" + k.method + "` changes that copy, and not " + name}}
+	}
 	if x.how == useThrough {
-		c.through(&d, x, name, holds)
+		c.through(&d, x, name, holds, what)
 	}
 	if c.again && x.how != useThrough && x.span.Start < k.lit.Start {
 		d.Notes = append(d.Notes, "the function literal around this may run again, with the same "+name+": what one run does comes after the copies that an earlier run handed out")
@@ -442,6 +632,10 @@ func (c *checker) strays(list []kept, x strayed) {
 		// The literal itself, in a later turn of a loop.
 		d.Message = name + " is used by a function literal that is made several times, and each function value changes a copy of its own"
 		d.Primary.Text = "every time this is reached, a function value is made with a copy of " + name + " as it is then"
+		if k.method != "" {
+			d.Message = name + " is the receiver of a method value that is made several times, and each one changes a copy of its own"
+			d.Primary.Text = "every time this is reached, a method value is made with a copy of " + name + " as it is then: `" + k.method + "` changes that copy, and not " + name
+		}
 		d.Related = []diag.Label{}
 		if c.again {
 			d.Related = append(d.Related, diag.Label{Span: c.word(c.f.Span), Text: "this literal may run more than once, and every run reaches the literal inside it again"})
@@ -454,9 +648,23 @@ func (c *checker) strays(list []kept, x strayed) {
 		"a function literal that is stored, returned or given away can run when the function that made it has returned, so it copies the variables of copy types that it uses",
 		"in Go the literal and the function share one variable, and this program would behave differently there: cb reports it in place of letting the difference pass in silence",
 	}
+	if k.method != "" {
+		notes = []string{
+			"a method value that is stored, returned or given away can be called when the function that made it has returned, so it holds a copy of a receiver of a copy type",
+			"`" + k.method + "` takes its receiver as `inout`. In Go that is a pointer receiver, and the method value shares the variable: this program would behave differently there, and cb reports it in place of letting the difference pass in silence",
+		}
+	}
 	notes = append(notes, d.Notes...)
 	d.Notes = notes
 	switch {
+	case k.method != "":
+		d.Help = []string{
+			"keep a function that takes the receiver when it is called, as in `func(" + parameterFor(text) + " inout " + t + ") { ... }`, and give it `&" + text + "` at the call",
+			"a method value that is only called by the function that made it, as in `f := " + text + "." + k.method + "` and then `f(...)`, borrows " + name + " and changes it",
+		}
+		if x.how == useRead {
+			d.Help = append(d.Help, "a method value that keeps a value of its own is fine: then nothing else uses "+name+" once it is made")
+		}
 	case k.writes:
 		d.Help = []string{
 			"let the literal return the new value, and assign it where the literal is called, as in `" + text + " = f(" + text + ")`",
@@ -477,23 +685,23 @@ func (c *checker) strays(list []kept, x strayed) {
 // through writes the words for a variable that is reached, after a literal took a copy
 // of it, through something that was given the variable before: a borrow, a window, a
 // function value that borrows it, or a deferred call.
-func (c *checker) through(d *diag.Diagnostic, x strayed, name string, holds string) {
+func (c *checker) through(d *diag.Diagnostic, x strayed, name string, holds string, what string) {
 	holder, _, named := c.name(mir.LocalPlace(x.user))
-	reads := "this reads the " + name + " of the function, which the literal never changes"
-	changes := "what this does to " + name + " does not reach the copy the literal holds"
+	reads := "this reads the " + name + " of the function, which the " + what + " never changes"
+	changes := "what this does to " + name + " does not reach the copy the " + what + " holds"
 	switch x.via {
 	case viaDefer:
 		d.Message = name + " is read by a deferred call after " + holds
-		d.Primary = diag.Label{Span: x.made, Text: "this runs when the function returns: it reads the " + name + " of the function, which the literal never changes"}
+		d.Primary = diag.Label{Span: x.made, Text: "this runs when the function returns: it reads the " + name + " of the function, which the " + what + " never changes"}
 		if x.writes {
 			d.Message = name + " is changed by a deferred call after " + holds
-			d.Primary.Text = "this runs when the function returns: what it does to " + name + " does not reach the copy the literal holds"
+			d.Primary.Text = "this runs when the function returns: what it does to " + name + " does not reach the copy the " + what + " holds"
 		}
 		return
 	case viaClosure, viaMethod:
-		when, label := "a function value made before is called", "a function value is made here, before the literal: it uses the "+name+" of the function, not a copy"
+		when, label := "a function value made before is called", "a function value is made here, before the "+what+": it uses the "+name+" of the function, not a copy"
 		if named {
-			when, label = "`"+holder+"` is called", "`"+holder+"` is made here, before the literal: it uses the "+name+" of the function, not a copy"
+			when, label = "`"+holder+"` is called", "`"+holder+"` is made here, before the "+what+": it uses the "+name+" of the function, not a copy"
 		}
 		d.Message = name + " is read when " + when + ", after " + holds
 		d.Primary = diag.Label{Span: x.span, Text: reads}
@@ -504,9 +712,9 @@ func (c *checker) through(d *diag.Diagnostic, x strayed, name string, holds stri
 		d.Related = append(d.Related, diag.Label{Span: x.made, Text: label})
 		return
 	}
-	by, label := "a borrow", "the borrow of "+name+" is made here, before the literal"
+	by, label := "a borrow", "the borrow of "+name+" is made here, before the "+what
 	if named {
-		by, label = "`"+holder+"`", "`"+holder+"` borrows "+name+" here, before the literal"
+		by, label = "`"+holder+"`", "`"+holder+"` borrows "+name+" here, before the "+what
 	}
 	d.Message = name + " is read through " + by + " after " + holds
 	d.Primary = diag.Label{Span: x.span, Text: reads}

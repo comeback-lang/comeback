@@ -1,0 +1,13 @@
+package main
+
+func both(a inout []int, b inout var []int) {
+	a[0] = len(b)
+}
+
+func main() {
+	xs := []int{1, 2, 3}
+	ys := []int{1}
+	var e func(a inout var []int, b inout []int) = both
+	e(&xs, &ys)
+	println(len(xs))
+}

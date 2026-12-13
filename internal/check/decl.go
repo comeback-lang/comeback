@@ -568,6 +568,20 @@ func (c *checker) resolveVarSpec(spec int32) {
 	}
 }
 
+// borrowAs reports a variable that is declared with a type from `&place`, when the
+// value has that type only after a conversion: a borrow refers to the place, and a
+// value of another type would be a value of its own.
+func (c *checker) borrowAs(x operand, value int32, declared types.Type, name string) {
+	place := c.text(c.operandOf(value))
+	c.report(diag.Diagnostic{
+		Code:    diag.DependentEscapes,
+		Message: "`" + c.text(value) + "` borrows `" + place + "`, and a borrow cannot be stored in " + c.a(declared),
+		Primary: diag.Label{Span: c.span(value), Text: "this refers to a `" + c.typeName(x.typ) + "` where it is"},
+		Notes:   []string{"a variable that is declared with `&` refers to a value that another place owns, and " + c.a(declared) + " holds a value of its own: a borrow can be read, written through and passed as an argument, and it is never wrapped into another type"},
+		Help:    []string{"declare the borrow as what it is, `" + name + " := " + c.text(value) + "`: the methods of `" + c.typeName(x.typ) + "` can be called on it, and it can be passed where " + c.a(declared) + " is asked for"},
+	})
+}
+
 // initializers checks the values of a `var` declaration against its names and returns
 // the type of each variable. typeNode is the type the declaration names, or 0.
 func (c *checker) initializers(names int32, declared types.Type, typeNode int32, values int32, globals []int32) ([]types.Type, []local, []int32) {
@@ -593,7 +607,11 @@ func (c *checker) initializers(names int32, declared types.Type, typeNode int32,
 				case x.mode == modeInvalid:
 				case typed && (kind.window || kind.borrow):
 					if w := c.way(x, declared); declared != types.Invalid && (w.state != wayFound || len(w.steps) != 0) {
-						if kind.window && w.state == wayFound {
+						if w.state == wayFound && !(x.window && c.info.Types.Under(x.typ) == types.KindSlice) {
+							// A borrow of a place fits, but only wrapped, and a
+							// borrow is never wrapped.
+							c.borrowAs(x, value, declared, name)
+						} else if kind.window && w.state == wayFound {
 							// The value fits, but only wrapped, and a window is never
 							// wrapped: say that, not that the types differ.
 							c.noWindow(x, "stored in "+c.a(declared))

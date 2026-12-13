@@ -1,0 +1,16 @@
+package main
+
+func fill(dst inout var []int, n int) {
+	for i := 0; i < n; i++ {
+		dst = append(dst, 10+i)
+	}
+}
+
+func main() {
+	grid := [][]int{{1, 2, 3}, {2}}
+	for _, row := range &grid {
+		v := row[0:]
+		fill(&row, 40)
+		println(v[0])
+	}
+}

@@ -8,6 +8,6 @@ error[E0410]: `p` is assigned, but the parameter `p` is read only
   |
 note: a slice is a move type, and a parameter of a move type is lent by the caller; only the mode `inout` lets the function change it
 help: to change the caller's value, declare the parameter `inout`: `p inout []int`; the caller then passes it with `&`
-help: a slice parameter can be given another window of itself, as in `p = p[1:]`; for a slice that the function owns, declare a variable: `mine := clone(p)`
+help: a slice parameter can be given another window of itself, as in `p = p[1:]`, or of any slice that is reached through a parameter in the default mode, as in `p = t.rows[i][:]` with a parameter `t`; for a slice that the function owns, declare a variable: `mine := clone(p)`
 
 cb: found 1 error; run `cb explain E0410` to read more about it

@@ -1,0 +1,14 @@
+error[E0810]: a deferred call changes `w` while another deferred call has it lent
+  at fail/deferred_call_changes_what_borrow_given_to_another.cb:12:8
+   |
+ 8 |     v := w
+   |          ~ `v` borrows `w` here, and a deferred call is lent that borrow until the function returns
+  ...
+12 |         u := w
+   |              ^ this deferred call changes `w` when it runs
+   |
+note: the deferred calls of a function run when it returns, the last one first; what one of them was lent has to stay as it is until every one of them has run
+help: give the call that was lent `w` a value of its own: a copy or a `clone`
+help: or defer one function literal that does both, in the order that is meant
+
+cb: found 1 error; run `cb explain E0810` to read more about it

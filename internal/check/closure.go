@@ -24,6 +24,9 @@ type Capture struct {
 	Obj  int32      // the variable
 	Node int32      // the first use of the place in the literal
 	Type types.Type // the type of the place
+	// Part is set for a value with a cleanup method that a literal which escapes takes
+	// whole because it uses a part of it: the first such part.
+	Part int32
 }
 
 // How the function value that is about to be checked is used.
@@ -239,6 +242,7 @@ func (c *checker) escape(fi int32, at int32) {
 		return
 	}
 	f.Escapes, f.EscapesAt = true, at
+	f.Captures = c.takenWhole(f.Captures)
 	c.info.Funcs[fi] = f
 	lit := c.tree.Node(f.Decl)
 	keyword := source.Span{Start: lit.Span.Start, End: lit.Span.Start + len("func")}
@@ -298,8 +302,9 @@ func (c *checker) escape(fi int32, at int32) {
 				if at != f.Decl {
 					c.escapesAt = at
 				}
+				c.partUsed = cap.Part
 				c.cannotMove(x, capturing, from)
-				c.escapesAt = 0
+				c.escapesAt, c.partUsed = 0, 0
 			}
 		}
 	}
@@ -319,6 +324,41 @@ func (c *checker) escape(fi int32, at int32) {
 			Help:    []string{"compute the value while the package is initialized, or pass the variable to the function as an `inout` parameter"},
 		})
 	}
+}
+
+// takenWhole returns what a literal that escapes captures, given the places it uses. A
+// literal captures places field by field, with one exception: of a value whose type has
+// a cleanup method it takes the whole value, also when it uses only a part, as a
+// literal that calls a method of the value does. The value is then cleaned up with the
+// literal. Left where it is, it would be cleaned up when the function that made the
+// literal returns, and the literal would go on with a copy of a part of it: a
+// descriptor that was closed. Lowering reaches the part through the whole.
+func (c *checker) takenWhole(list []Capture) []Capture {
+	T := &c.info.Types
+	seen := map[string]bool{}
+	for _, cap := range list {
+		seen[c.text(cap.Node)] = true
+	}
+	found := []Capture{}
+	for _, cap := range list {
+		// The outermost value with a cleanup method that the place is a part of.
+		whole := int32(0)
+		for node := c.bare(cap.Node); c.tree.Node(node).Kind == syntax.NodeSelector; {
+			node = c.bare(c.tree.Node(node).A)
+			if t := c.info.TypeOf[node]; t != types.Invalid && T.HasCleanup(t) {
+				whole = node
+			}
+		}
+		if whole == 0 || seen[c.text(whole)] {
+			continue
+		}
+		seen[c.text(whole)] = true
+		found = append(found, Capture{Obj: cap.Obj, Node: whole, Type: c.info.TypeOf[whole], Part: cap.Node})
+	}
+	out := []Capture{}
+	out = append(out, list...)
+	out = append(out, found...)
+	return out
 }
 
 // capturing is what cannotMove is told when a literal that escapes captures a value of

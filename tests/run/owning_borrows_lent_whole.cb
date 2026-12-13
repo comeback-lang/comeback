@@ -1,0 +1,177 @@
+package main
+
+// A variable declared with `&` from a place that owns its slice is that place for as
+// long as it lives: it can be lent to a parameter declared `inout var`, and what the
+// function does to it is done to the place.
+
+type Stack []int
+
+func (s inout var Stack) Push(v int) {
+	s = append(s, v)
+}
+
+func (s inout var Stack) Pop() int {
+	v := s[len(s)-1]
+	s = s[:len(s)-1]
+	return v
+}
+
+type Pusher interface {
+	inout var Push(v int)
+}
+
+func feed(a inout Pusher, v int) {
+	a.Push(v)
+}
+
+func fill(dst inout var []int, n int) {
+	for i := 0; i < n; i++ {
+		dst = append(dst, 10+i)
+	}
+}
+
+func reset(dst inout var []int) {
+	dst = []int{}
+}
+
+func set(dst inout []int) {
+	dst[0] = 66
+}
+
+func show(s []int) {
+	t := 0
+	for _, v := range s {
+		t = t*100 + v
+	}
+	println(len(s), t)
+}
+
+// The elements of a slice that was lent for writing own their slices.
+func widen(grid inout [][]int, n int) {
+	for _, row := range &grid {
+		fill(&row, n)
+	}
+	first := &grid[0]
+	fill(&first, 1)
+}
+
+// A parameter declared `inout var` is the caller's variable.
+func regrow(s inout var []int) {
+	r := &s
+	fill(&r, 2)
+	println(len(r), len(s))
+}
+
+type Buf struct {
+	data []int
+}
+
+type Table struct {
+	rows  [][]int
+	names map[string]Stack
+}
+
+func main() {
+	// An element of a slice of slices.
+	grid := [][]int{{1}, {2}}
+	row := &grid[1]
+	fill(&row, 4)
+	show(row)
+	row[0] = 5
+	set(&row)
+	fill(&row, 40)
+	println(len(row), row[44])
+	println(len(grid[1]), grid[1][0], grid[1][44])
+
+	// A field, a variable, what a pointer owns.
+	b := Buf{data: []int{7}}
+	r := &b.data
+	fill(&r, 2)
+	show(b.data)
+	xs := []int{1, 2}
+	w := &xs
+	fill(&w, 2)
+	show(xs)
+	p := new([]int{3})
+	q := &*p
+	fill(&q, 1)
+	show(*p)
+
+	// An entry of a map: the way to grow a slice that a map holds.
+	m := map[string][]int{"a": {1}}
+	if e := &m["a"] {
+		fill(&e, 3)
+		show(e)
+	}
+	names := &m["a"] or {
+		return
+	}
+	fill(&names, 1)
+	if again := &m["a"] {
+		show(again)
+	}
+
+	// The variable of a loop that borrows each element.
+	for i, each := range &grid {
+		fill(&each, i+1)
+		each[0] = 9
+	}
+	println(len(grid[0]), len(grid[1]))
+	for _, each := range &grid[1:] {
+		reset(&each)
+	}
+	println(len(grid[0]), len(grid[1]))
+	for _, each := range &m {
+		fill(&each, 30)
+		println(len(each))
+	}
+	arr := [2][]int{{1}, {2}}
+	for _, each := range &arr {
+		fill(&each, 2)
+	}
+	println(len(arr[0]), len(arr[1]))
+
+	// Through a parameter.
+	widen(&grid, 3)
+	println(len(grid[0]), len(grid[1]))
+	widen(&grid[1:], 30)
+	println(len(grid[0]), len(grid[1]))
+	regrow(&xs)
+	println(len(xs))
+
+	// A method whose receiver is `inout var`, and an interface that lists one.
+	st := []Stack{{1, 2, 3}, {4}}
+	top := &st[0]
+	top.Push(4)
+	feed(&top, 5)
+	println(len(top), top.Pop(), top.Pop(), len(top))
+	println(len(st[0]))
+
+	// In a function literal that is called where it is made.
+	line := &grid[0]
+	grow := func(n int) {
+		fill(&line, n)
+	}
+	grow(1)
+	grow(40)
+	reset(&line)
+	fill(&line, 2)
+	println(len(line), line[1])
+	println(len(grid[0]))
+
+	// Through a pointer, a field and an entry.
+	t := Table{rows: [][]int{{1}}, names: map[string]Stack{"a": {1}}}
+	tp := new(t)
+	tr := &tp.rows[0]
+	fill(&tr, 5)
+	println(len(tp.rows[0]))
+	if s := &tp.names["a"] {
+		s.Push(2)
+		feed(&s, 3)
+		println(len(s))
+	}
+	for k, s := range &tp.names {
+		s.Push(9)
+		println(k, len(s))
+	}
+}

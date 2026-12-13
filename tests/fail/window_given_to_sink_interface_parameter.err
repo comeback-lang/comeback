@@ -1,0 +1,13 @@
+error[E0804]: `st[1:]` is a window and cannot be stored in a `Topper`
+  at fail/window_given_to_sink_interface_parameter.cb:26:16
+   |
+26 |     println(owned(st[1:]))
+   |                   ^^^^^^ this refers to elements that `st` owns
+   |
+note: a window borrows part of a slice or an array: it can be read, passed as an argument and held in a local variable, but it is never returned, given away, or stored in a struct, a slice, a map or a package variable, since it must not outlive what it borrows from
+help: to keep the elements, copy them into a slice of their own
+   |
+26 |     println(owned(clone(st[1:])))
+   |                   ++++++      +
+
+cb: found 1 error; run `cb explain E0804` to read more about it

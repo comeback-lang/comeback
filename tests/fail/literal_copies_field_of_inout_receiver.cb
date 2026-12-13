@@ -1,0 +1,14 @@
+package main
+
+type C struct{ n int }
+
+func (c inout C) Bump() func() {
+	return func() { c.n++ }
+}
+
+func main() {
+	c := C{}
+	f := c.Bump()
+	f()
+	println(c.n)
+}

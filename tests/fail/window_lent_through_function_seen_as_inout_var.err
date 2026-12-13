@@ -1,0 +1,14 @@
+error[E0819]: parameter `s` of `e` is `inout var`, and `xs[1:]` is a window
+  at fail/window_lent_through_function_seen_as_inout_var.cb:14:5
+   |
+ 3 | type Editor func(s inout var []int)
+   |                  ~ declared `inout var` here: the function may grow it
+  ...
+14 |     e(&xs[1:])
+   |        ^^^^^^ a part of `xs`: a window
+   |
+note: what is lent as `inout var` is the variable that owns a slice: the function may grow the slice, cut it short and give the variable another one. A window has no length of its own to change, and what it refers to belongs to another variable
+help: lend the whole slice: `&xs`
+help: a function that only writes elements needs no `var`: parameter `s` of `e` can then be declared `inout`, and takes a window
+
+cb: found 1 error; run `cb explain E0819` to read more about it

@@ -1,0 +1,47 @@
+package main
+
+type Stack []int
+
+func (s Stack) Top() int             { return s[len(s)-1] }
+func (s inout Stack) Set(v int)      { s[0] = v }
+func (s inout var Stack) Push(v int) { s = append(s, v, v, v, v, v, v, v, v) }
+
+type Topper interface{ Top() int }
+
+type Setter interface {
+	inout Set(v int)
+}
+
+type Pusher interface {
+	inout var Push(v int)
+}
+
+func top(a Topper) int { return a.Top() }
+
+
+func show(a Topper) { println("top", a.Top()) }
+
+func set(a inout Setter, v int) { a.Set(v) }
+
+func through(p Stack) int { return top(p) + top(p[1:]) }
+
+func kind(a any) int {
+	switch v := &a.(type) {
+	case Stack:
+		return len(v)
+	}
+	return -1
+}
+
+func main() {
+	st := Stack{1, 2, 3}
+	// A window written at the call, one held in a variable, a parameter handed on.
+	w := st[1:]
+	println(top(w), top(st[:1]), through(st), kind(st[1:]), top((st[0:2])))
+	// The same window lent for writing, as before.
+	set(&st[1:], 8)
+	println(top(st[:2]))
+	// A deferred call holds the window until the function returns.
+	defer show(st[:2])
+	defer show(st)
+}

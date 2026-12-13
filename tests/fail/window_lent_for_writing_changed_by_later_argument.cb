@@ -1,0 +1,16 @@
+package main
+
+func push(st inout var []int) int {
+	st = append(st, 9)
+	return len(st)
+}
+
+func fill(dst inout []int, n int) { dst[0] = n }
+
+// A window that is lent for writing has its ends where it is written: a later
+// argument does not move the slice under it.
+func main() {
+	st := []int{1, 2, 3}
+	fill(&st[1:], push(&st))
+	println(len(st))
+}

@@ -855,6 +855,43 @@ Example of the mistake:
 Use a value of the declared type, or change the declaration:
 
     var count int = 3
+
+The type of a function says how each parameter is passed: in the default mode, by inout,
+by inout var or by sink. That is what a call does with its arguments, so two function
+types that pass a parameter differently are two types. One of them can stand for the
+other in a single case: a function that takes a slice by inout where one that takes it
+by inout var is asked for. Whoever calls it through the second type lends the variable
+that owns the slice, and a function that only writes elements is content with that.
+
+    type Editor func(s inout var []int)
+
+    func zero(s inout []int) {
+        for i := range s {
+            s[i] = 0
+        }
+    }
+
+    func push(s inout var []int) {
+        s = append(s, 9)
+    }
+
+    func main() {
+        xs := []int{1, 2, 3}
+        var e Editor = zero
+        e(&xs)
+        var w func(s inout []int) = push
+        w(&xs[1:])
+    }
+
+The first declaration is right. The second is the mistake: push may grow its parameter,
+and through w it is called with a window, which cannot grow. Nothing mends that but a
+type for w that says inout var.
+
+The rule is for one function at a time, as a value. A []func(s inout []int) is not a
+[]Editor, and a variable that holds a function that takes inout is not lent with & where
+a variable of type Editor is asked for: in both cases a function that grows its
+parameter could be stored where the other type lets a window be lent. Between two
+function types that both have a name, the conversion is written out: Editor(w).
 `},
 	{InvalidOperation, "an operator used on a type it is not defined for", `
 Each operator works on some types only: the arithmetic operators on numbers, + also on
@@ -1019,9 +1056,9 @@ Return a slice that owns its elements:
 A function that takes over what it is given declares the parameter sink: the caller then
 gives the value away, and the function owns it.
 
-One assignment to a slice parameter in the default mode is allowed: another window of
-itself. The parameter is the function's own view of the slice the caller lent, and moving
-its ends changes nothing that the caller sees:
+One assignment to a slice parameter in the default mode is allowed: a window of a slice
+that the caller lent for reading. The parameter is the function's own view of the slice
+the caller lent, and moving its ends changes nothing that the caller sees:
 
     func sum(p []int) int {
         total := 0
@@ -1032,22 +1069,51 @@ its ends changes nothing that the caller sees:
         return total
     }
 
-A window of itself is p[a:], p[:b], p[a:b], or a variable that only ever holds windows
-of p. The parameter cannot be made to stand for another slice:
+A window of itself is p[a:], p[:b], p[a:b], or a variable that only ever holds such
+windows. The parameter may also stand for another slice parameter in the default mode,
+or a window of one, since the caller keeps everything it lent that way unchanged until
+the function returns. Go code does this to make the first of two slices the shorter:
 
-    func longer(p []int, q []int) int {
-        if len(q) > len(p) {
-            p = q[1:]
+    func common(a []int, b []int) int {
+        if len(a) > len(b) {
+            a, b = b, a
+        }
+        return count(a, b)
+    }
+
+The same holds for a window of any slice that is reached through a parameter in the
+default mode, however deep: an element of a slice of slices, a field of a struct, what a
+pointer owns.
+
+    func longest(best []int, rows [][]int) int {
+        for i := 0; i < len(rows); i++ {
+            if len(rows[i]) > len(best) {
+                best = rows[i][:]
+            }
+        }
+        return len(best)
+    }
+
+A parameter of a copy type is not such a parameter: the function has a copy of its own,
+which it may change.
+
+The parameter cannot be made to stand for anything else: a slice of the function's own,
+which is freed while the parameter could still be used, or a slice that was lent for
+writing, which the function may change:
+
+    func pick(p []int, out inout []int) int {
+        if len(out) > len(p) {
+            p = out[1:]
         }
         return len(p)
     }
 
 Declare a variable for the other window, and leave the parameter as it is:
 
-    func longer(p []int, q []int) int {
+    func pick(p []int, out inout []int) int {
         best := p[0:]
-        if len(q) > len(p) {
-            best = q[1:]
+        if len(out) > len(p) {
+            best = out[1:]
         }
         return len(best)
     }
@@ -2304,6 +2370,21 @@ value.
 Every operand of a statement is worked out before the statement uses any of them. In
 both(b, any(b)) the second argument moves b into a new value, and the first argument
 would lend b to the call afterwards: the move is written later and done sooner.
+
+A function literal that is stored, returned or given away owns what it uses, so making
+it moves the values of move types that it names. Of a value whose type has a cleanup
+method it takes the whole value, also when it uses only a part of it:
+
+    func reader() func() int {
+        f := open("log")
+        return func() int { return f.fd }
+    }
+
+The literal names f.fd, a number, and takes f. The file is then closed when the
+function value dies. Left in reader, it would be closed when reader returns, and the
+literal would go on with the number of a file that is closed. So f cannot be used after
+the literal is made. A literal that is only called, or deferred, borrows f and leaves
+it where it is.
 `},
 	{UsedBeforeValue, "a variable or a result is used before it has a value", `
 Most types have a zero value, and a variable of such a type that is declared without a
@@ -2457,6 +2538,24 @@ It cannot be borrowed as a union that the interface value is not stored as. A un
 a value that is built around one of its members, and what is built is a value of its
 own: there is nothing inside a for the borrow to refer to. Borrow what a holds as each
 member of the union in turn, or leave out the & and take the value out.
+
+A place seen through a conversion between two names for one type is still that place,
+and can be borrowed. One conversion is the exception: that of a function that takes a
+slice by inout to a type that takes it by inout var.
+
+    type Editor func(s inout var []int)
+
+    func (e inout Editor) Reset() {
+        e = push
+    }
+
+    f := zero
+    Editor(f).Reset()
+
+The variable f holds a function that takes inout, so f(&xs[1:]) lends it a window. Reset
+would store in f a function that grows its parameter. The conversion gives a value that
+can be read, called and moved, and never a place to write: move the function into a
+variable of the other type, e := Editor(f), and borrow that.
 `},
 	{DependentEscapes, "a window that would outlive what it borrows from", `
 A slice expression, s[a:b], copies no elements: it makes a window, a value that refers
@@ -2494,6 +2593,13 @@ function that reads it or writes its elements.
         all := []int{1, 2, 3}
         println(sum(all[1:]))
     }
+
+That holds for a parameter of an interface type too. A parameter that only reads is
+lent what it is given, so a window may go there as an interface value, and nothing is
+stored: describe(all[1:]) for func describe(v Sized). A window lent with & goes to an
+inout parameter of an interface type the same way. What stays an error is an interface
+value that owns what it holds: a variable, a field, a sink parameter, a value of a ...
+parameter.
 
 A function that returns a window of what it was lent says so in its signature with from,
 which arrives with a later version of cb.
@@ -2830,6 +2936,38 @@ is therefore not given another one while the function value is still used:
 first would read through w, which now refers to ys, and ys was never lent to it.
 Declare a second variable for the other window, or use first for the last time before
 w is given another value.
+
+The arguments of one call follow the same rule. What an argument lends stays lent
+while the arguments after it are computed, so a later argument may read it and may not
+change it:
+
+    func push(st inout var []int) int {
+        st = append(st, 9)
+        return len(st)
+    }
+
+    func main() {
+        st := []int{1, 2, 3}
+        two(st[1:], push(&st))
+    }
+
+The call is to see st[1:] as it is where the argument is written. Go compiles the call
+and does not say whether two sees the slice from before or after push; here the program
+is rejected, and says which it means:
+
+    n := push(&st)
+    two(st[1:], n)
+
+What is held is the part that is lent, so a later argument may change another part:
+two(t.head, push(&t.rows)) is accepted, also where the fields are reached through a
+pointer.
+
+A variable that is lent whole for writing, as in grow(&st, push(&st)) with a parameter
+declared inout var, is the variable itself, so the call sees what the later argument
+did to it, as it does in Go. A slice parameter declared inout without var takes a
+window, however the argument is written: fill(&st, push(&st)) is rejected like the call
+above. A function value is lent to be called and to nothing else, so run(f, f()) is
+accepted.
 `},
 	{MovedWhileBorrowed, "a value moved while a borrow of it is still used", `
 A borrow refers to a value where it is. A value of a move type that is assigned to
@@ -3271,6 +3409,40 @@ with a count of its own, where Go would hand out functions that share one.
 Declare the variable inside the literal that is called several times, when each
 function value is meant to have its own, or pass it with inout when it is meant to be
 one.
+
+Two more forms have the same silent difference, and the same error.
+
+A literal that escapes and uses an inout parameter or receiver, or a part of one, would
+hold a copy of a variable of the caller. In Go the parameter is a pointer and the
+literal shares the caller's variable through it, for as long as the literal lives. What
+the caller does with its variable afterwards cannot be seen from the function, so the
+literal itself is the error:
+
+    func counter(n inout int) func() {
+        return func() { n++ }
+    }
+
+Say which of the two is meant. For a literal with a value of its own, copy it first and
+use the copy, as in mine := n before the literal. For one that changes the caller's
+variable, give it the variable when it is called: func(n inout int) { n++ }, and &x at
+the call.
+
+A method value is a function value too: c.Inc holds its receiver. When it is only
+called by the function that made it, it borrows c and changes it. When it is kept, it
+holds a copy of a receiver of a copy type. For a method that reads its receiver that is
+what Go does. For a method that takes its receiver as inout, which is Go's pointer
+receiver, Go's method value shares the variable, so here it is judged like a literal
+that changes its copy: the variable is not used again once the method value is made.
+
+    c := Counter{}
+    handlers = append(handlers, c.Inc)
+    handlers[0]()
+    println(c.n)
+
+In Go this prints 1. Keep a function that takes the receiver when it is called, as in
+func(c inout Counter) { c.Inc() }, or call c.Inc where the change is wanted. A method
+value that is kept of a receiver that is a borrow, as u.Inc with u := &cs[0], is the
+error where it is made, since a kept function value cannot hold a borrow.
 `},
 	{WindowLentWhole, "a window lent where the variable that owns a slice is needed", `
 A parameter of a slice type that is declared inout var stands for a variable of the
@@ -3305,10 +3477,31 @@ These are windows, and none of them can be lent to an inout var parameter:
     &buf[2:]                 a part of a slice
     w := &buf[2:]            a variable that holds a window
     dst inout []byte         a parameter declared inout, without var
-    row := &grid[0]          a borrow of a slice that another place owns
 
 For the third, declare the parameter of the function you are in inout var as well, when
-its callers lend it variables. For the last, lend the place itself, as in fill(&grid[0]).
+its callers lend it variables.
+
+A variable that is declared with & from a place that owns its slice is that place for as
+long as it lives, and can be lent in its turn:
+
+    row := &grid[0]
+    fill(&row, 4)
+
+    if line := &pages["index"] {
+        fill(&line, 1)
+    }
+
+    for _, row := range &grid {
+        fill(&row, 1)
+    }
+
+These grow grid[0], the entry of the map and every row. Nothing else uses the place
+while the variable lives. This is for a variable that keeps the value it was declared
+with. One that the function assigns later, as in row = &grid[1] or row = row[1:], has a
+length of its own from then on: it is a window, and the message shows the assignment.
+Declare a second variable for the other value. A borrow of what an interface value
+holds, as in if p := &a.(Stack), is a window too, since the interface value may have
+been lent a part of a slice.
 
 A function that only reads and writes elements needs no var: declared inout, its
 parameter takes a window, a part of a slice and a whole slice alike. Keep var for the

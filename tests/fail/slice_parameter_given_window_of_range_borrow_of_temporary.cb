@@ -1,0 +1,16 @@
+package main
+
+func rows() [][]int {
+	return [][]int{[]int{1, 2, 3}}
+}
+
+func last(q []int) int {
+	for _, r := range &rows() {
+		q = r[1:]
+	}
+	return q[0]
+}
+
+func main() {
+	println(last([]int{0}))
+}

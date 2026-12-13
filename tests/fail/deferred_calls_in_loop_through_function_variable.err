@@ -1,0 +1,14 @@
+error[E0812]: a loop defers more than one call through `f`
+  at fail/deferred_calls_in_loop_through_function_variable.cb:11:3
+   |
+11 |         defer f(st[i : i+3])
+   |         ^^^^^^^^^^^^^^^^^^^^ a call through `f` is deferred here and holds `f` until the function returns, and the next turn of the loop defers another
+12 |     }
+13 | }
+   | ~ the deferred calls run here
+   |
+note: a call through a function value needs the variable that holds the function to itself, since the function may change what it captured; a deferred call has the variable from the `defer` statement to the return of the function
+help: defer a call of the function by its name where it has one: a function that is named is no variable, and nothing holds it
+help: or defer one function literal after the loop, which makes the calls through `f` when the function returns
+
+cb: found 1 error; run `cb explain E0812` to read more about it

@@ -1,0 +1,18 @@
+package main
+
+type Table struct {
+	a []int
+}
+
+func two(xs []int, n int) int {
+	return len(xs)*10 + n
+}
+
+func eat(t sink Table) int {
+	return len(t.a)
+}
+
+func main() {
+	t := Table{a: []int{1, 2, 3}}
+	println(two(t.a, eat(t)))
+}

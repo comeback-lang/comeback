@@ -91,6 +91,12 @@ type Object struct {
 	Whole  bool
 	Window bool // a local that holds a window: it covers part of a slice something else owns
 	Borrow bool // a local declared with `&`: it stands for a place something else owns
+	// Stands is set with Window for a local declared with `&` from a place that owns its
+	// slice, which the function never gives another value: it is that place for as
+	// long as it lives. The checker holds it to every rule on windows, and it may be
+	// lent as the variable that owns the slice, to a parameter declared `inout var`.
+	// It holds the address of the place, where another window holds a length.
+	Stands bool
 	// ReadOnly is set for a window or a borrow that nothing can be written through.
 	ReadOnly bool
 	// Written is set for a window or a borrow that the function writes through
@@ -123,7 +129,10 @@ type Object struct {
 	// undecided is set for a local slice declared without a value, until its first
 	// assignment says whether it owns its elements or holds a window. consumedAt and
 	// writtenAt are where it was first given away and first written through.
-	undecided  bool
+	undecided bool
+	// rootless is set for a window or a borrow that was declared from a value that no
+	// variable holds, as the variable of a loop over `range &rows()`.
+	rootless   bool
 	consumedAt int32
 	writtenAt  int32
 	// open is set for a variable that holds a window and was given, without `&`, a
@@ -199,6 +208,10 @@ const (
 	// of a type that has the methods, of a union, which is stored as the member it
 	// holds, or of another interface, whose value is stored as it is.
 	ConvInterface
+	// ConvFunc is no change of the value: a function that takes a parameter by `inout`
+	// is seen as one that takes it by `inout var`. Nothing is built around the value,
+	// which is moved, copied or lent as it would be under its own type.
+	ConvFunc
 )
 
 // Conv is one step of the implicit conversions an expression goes through where it is
@@ -501,9 +514,21 @@ type checker struct {
 	// which a slice that owns its elements would have to be moved for.
 	wanted     []wantVar
 	windowLent map[int32]source.Span
-	loopLent   map[int32]source.Span
-	kept       map[int32]source.Span
-	asValue    map[int32]bool
+	// rebinds says, by function that is no literal, which names the function gives
+	// another value somewhere, and where: on the left of an assignment, or under `&`
+	// in a `swap`, a `replace` or a `take`. It is filled when it is first asked for.
+	rebinds map[int32]map[string]int32
+	// stood has the uses that were accepted because a variable stands for the place it
+	// was declared from, and assignedAgain the names on the left of a `:=` that gave such
+	// a variable another value: see unstand.
+	stood []stoodUse
+	// refusedAgain has the names on the left of an assignment that was reported: a
+	// later use that is refused only because of that assignment is not reported too.
+	refusedAgain  map[int32]bool
+	assignedAgain map[int32]bool
+	loopLent      map[int32]source.Span
+	kept          map[int32]source.Span
+	asValue       map[int32]bool
 	// useNode is an expression whose value may be a function, and useKind how that
 	// value is used there: called, lent, or held in a new local. heldLit is the literal
 	// that was just checked as the value of a new local, plus one.
@@ -528,6 +553,13 @@ type checker struct {
 	// escapesAt is where a literal held in a variable escapes, while its captures are
 	// checked.
 	escapesAt int32
+	// lendsWindow is set while an argument for a parameter in the default mode is
+	// converted to the type of the parameter: a window among the arguments is lent
+	// for the call, also as an interface value.
+	lendsWindow bool
+	// partUsed is, while a capture of a whole value with a cleanup method is refused,
+	// the part of it that the literal uses.
+	partUsed int32
 	// gone holds the names that tests for presence declared for their first block,
 	// while their second block is checked.
 	gone []int32
@@ -586,7 +618,7 @@ type edge struct {
 
 // Check checks a file.
 func Check(tree syntax.Tree) (Info, []diag.Diagnostic) {
-	c := checker{tree: tree, fn: -1, uses: map[int32][]int32{}, broken: map[int32]bool{}, embedded: map[int32]bool{}, stored: map[types.Type]bool{}, indirectUse: map[edge]bool{}, cleanupUse: map[edge]types.Type{}, funcOf: map[types.Type]int32{}, refused: map[string]bool{}, bound: map[int32]operand{}, windowLent: map[int32]source.Span{}, loopLent: map[int32]source.Span{}, kept: map[int32]source.Span{}, asValue: map[int32]bool{}}
+	c := checker{tree: tree, fn: -1, uses: map[int32][]int32{}, broken: map[int32]bool{}, embedded: map[int32]bool{}, stored: map[types.Type]bool{}, indirectUse: map[edge]bool{}, cleanupUse: map[edge]types.Type{}, funcOf: map[types.Type]int32{}, refused: map[string]bool{}, bound: map[int32]operand{}, windowLent: map[int32]source.Span{}, loopLent: map[int32]source.Span{}, kept: map[int32]source.Span{}, asValue: map[int32]bool{}, rebinds: map[int32]map[string]int32{}, assignedAgain: map[int32]bool{}, refusedAgain: map[int32]bool{}}
 	n := len(tree.Nodes)
 	c.info = Info{
 		Types:      types.New(),

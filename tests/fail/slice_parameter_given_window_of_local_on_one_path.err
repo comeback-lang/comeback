@@ -1,0 +1,16 @@
+error[E0410]: the parameter `q` can be given a window of a slice that the caller lent for reading, and `w` is not one
+  at fail/slice_parameter_given_window_of_local_on_one_path.cb:14:6
+   |
+ 8 | func pick(q []int, t Table, own bool) int {
+   |           ~ `q` is declared in the default mode: a read only window of what the caller lent
+  ...
+12 |         w = mine[1:]
+   |             ~~~~~~~~ `w` is given a window of `mine` here: `mine` is a variable of the function's own
+13 |     }
+14 |     q = w
+   |         ^ a window of `mine`
+   |
+note: `q` is the function's own view of a slice the caller lent for reading. It may move its ends, as in `q = q[1:]`, and it may stand for a window of any slice that is reached through a parameter in the default mode, as another slice parameter, an element of one or a field of a struct: the caller keeps all of those unchanged until the function returns. Anything else could change or go away while `q` still refers to it
+help: use `w` itself where its elements are needed, and leave `q` as it is
+
+cb: found 1 error; run `cb explain E0410` to read more about it

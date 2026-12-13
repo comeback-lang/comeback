@@ -1,0 +1,15 @@
+package main
+
+type Stack []int
+
+func (s inout var Stack) Push(v int) {
+	s = append(s, v)
+}
+
+func main() {
+	st := []Stack{{1, 2, 3}, {2}}
+	top := &st[0]
+	push := top.Push
+	push(4)
+	println(len(st[0]))
+}

@@ -1,0 +1,20 @@
+error[E0818]: `n` is used by another function literal after a function literal that changes its own copy of it was made
+  at fail/literal_copy_changed_then_literals_swapped.cb:8:7
+   |
+ 5 |     f := func() {
+   |          ~~~~ this literal may run later, so it holds a copy of `n`
+ 6 |         n++
+   |         ~~~ and it changes that copy here
+ 7 |     }
+ 8 |     g := func() {
+   |          ^^^^ this literal does not see what the other one does to its copy
+  ...
+11 |     swap(&f, &g)
+   |           ~ the literal is not only called: it is stored, returned or given away here, so it may run later
+   |
+note: a function literal that is stored, returned or given away can run when the function that made it has returned, so it copies the variables of copy types that it uses
+note: in Go the literal and the function share one variable, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: let the literal return the new value, and assign it where the literal is called, as in `n = f(n)`
+help: or give the literal the variable when it is called: a parameter `n inout int`, and `&n` at the call
+
+cb: found 1 error; run `cb explain E0818` to read more about it

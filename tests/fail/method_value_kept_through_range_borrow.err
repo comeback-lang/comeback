@@ -1,0 +1,14 @@
+error[E0818]: `c` is a borrow, and a method value that is kept holds a copy of what it borrows
+  at fail/method_value_kept_through_range_borrow.cb:12:19
+   |
+11 |     for _, c := range &cs {
+   |            ~ `c` borrows here: it stands for a place of another variable
+12 |         fs = append(fs, c.Inc)
+   |                         ^^^^^ this method value may be called later, so it holds a copy of what `c` borrows: `Inc` changes that copy, and nothing else
+   |
+note: a method value that is stored, returned or given away can be called when the function that made it has returned, so it holds a copy of a receiver of a copy type; it cannot hold a borrow, which ends with the function at the latest
+note: `Inc` takes its receiver as `inout`. In Go that is a pointer receiver, and the method value shares what the pointer points to: this program would behave differently there, and cb reports it in place of letting the difference pass in silence
+help: keep a function that takes the receiver when it is called, as in `func(c inout C) { ... }`, and give it the place at the call, with `&`
+help: a method value that is only called by the function that made it, as in `f := c.Inc` and then `f(...)`, borrows and changes what `c` borrows
+
+cb: found 1 error; run `cb explain E0818` to read more about it

@@ -1,0 +1,179 @@
+package main
+
+// A function that takes a slice by `inout` only writes its elements, so it can stand
+// where a function that takes `inout var` is asked for: whoever calls it through that
+// type lends the variable that owns the slice, which is more than it needs.
+
+type Editor func(s inout var []int)
+
+type Writer func(s inout []int)
+
+func zero(s inout []int) {
+	for i := range s {
+		s[i] = 0
+	}
+}
+
+func double(s inout []int) {
+	for i := range s {
+		s[i] = s[i] * 2
+	}
+}
+
+func push(s inout var []int) {
+	s = append(s, 9)
+}
+
+func apply(e Editor, s inout var []int) {
+	e(&s)
+}
+
+func keep(e sink Editor, s inout var []int) {
+	e(&s)
+}
+
+func pick(grow bool) Editor {
+	if grow {
+		return push
+	}
+	return double
+}
+
+func two() (func(s inout []int), int) {
+	return func(s inout []int) {
+		s[0] = 4
+	}, 2
+}
+
+func pair() (Editor, int) {
+	return func(s inout []int) {
+		s[0] = 5
+	}, 3
+}
+
+func find(name string) Editor? {
+	if name == "zero" {
+		return zero
+	}
+	return none
+}
+
+func load(name string) Editor ! string {
+	if name == "double" {
+		return double
+	}
+	return "no editor is called " + name
+}
+
+type Tool struct {
+	name string
+	run  Editor
+}
+
+type Setter struct {
+	n int
+}
+
+func (t Setter) Set(s inout []int) {
+	s[0] = t.n
+}
+
+func show(s []int) {
+	t := 0
+	for _, v := range s {
+		t = t*10 + v
+	}
+	println(len(s), t)
+}
+
+func main() {
+	xs := []int{1, 2, 3}
+
+	// Declared, assigned and called.
+	var e Editor = double
+	e(&xs)
+	show(xs)
+	e = push
+	e(&xs)
+	show(xs)
+	e = zero
+	e(&xs)
+	show(xs)
+	xs = []int{1, 2, 3}
+
+	// Passed: lent for the call, and given away.
+	apply(double, &xs)
+	apply(push, &xs)
+	show(xs)
+	lit := func(s inout []int) {
+		s[0] = 7
+	}
+	apply(lit, &xs)
+	lit(&xs[1:])
+	show(xs)
+	keep(lit, &xs)
+	show(xs)
+
+	// A literal that captures, stored under the wider type.
+	n := 5
+	var c Editor = func(s inout []int) {
+		s[0] = n
+	}
+	c(&xs)
+	show(xs)
+
+	// Converted: between two types that both have a name, a conversion says so.
+	var w Writer = double
+	f := Editor(w)
+	f(&xs)
+	g := Editor(zero)
+	g(&xs)
+	show(xs)
+	xs = []int{1, 2, 3}
+
+	// Returned, alone and among several values.
+	h := pick(false)
+	h(&xs)
+	h = pick(true)
+	h(&xs)
+	show(xs)
+	var q Editor
+	count := 0
+	q, count = two()
+	q(&xs)
+	println(xs[0], count)
+	r, m := pair()
+	r(&xs)
+	println(xs[0], m)
+
+	// Stored: in a field, in a slice, in an optional, in a result.
+	t := Tool{name: "double", run: double}
+	run := t.run
+	run(&xs)
+	println(t.name, xs[0])
+	tools := []Editor{zero, double, push}
+	println(len(tools))
+	if v := find("zero") {
+		v(&xs)
+	}
+	show(xs)
+	xs = []int{1, 2, 3}
+	d := load("double") or {
+		println(err)
+		return
+	}
+	d(&xs)
+	show(xs)
+
+	// A method value.
+	s := Setter{n: 8}
+	var k Editor = s.Set
+	k(&xs)
+	show(xs)
+
+	_ = load("triple") or {
+		println(err)
+		return
+	}
+	println("not reached")
+}

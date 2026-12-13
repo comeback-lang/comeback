@@ -1,0 +1,26 @@
+package main
+
+type Stack []int
+
+func (s inout Stack) Set(v int) {
+	s[0] = v
+}
+
+type Setter interface {
+	inout Set(v int)
+}
+
+func through(dst inout var Stack, a inout Setter) {
+	dst[0] = 4
+	dst, n := &a.(Stack) or {
+		return
+	}, 2
+	println(len(dst), n)
+}
+
+func main() {
+	xs := Stack{7, 8, 9}
+	ys := Stack{1}
+	through(&ys, &xs)
+	println(len(xs), len(ys))
+}

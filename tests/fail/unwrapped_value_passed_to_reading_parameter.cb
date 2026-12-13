@@ -1,0 +1,25 @@
+package main
+
+type Stack []int
+
+func (s inout Stack) Set(v int) { s[0] = v }
+
+type Setter interface {
+	inout Set(v int)
+}
+
+func size(s Stack) int { return len(s) }
+
+// An argument for a parameter that only reads takes no `&`, so the way to lend what
+// the assertion finds is a local borrow: the message says so, and does not propose a
+// `&` that the next message would refuse.
+func count(a inout Setter) int {
+	return size(a.(Stack) or {
+		return 0
+	})
+}
+
+func main() {
+	xs := Stack{1, 2}
+	println(count(&xs))
+}

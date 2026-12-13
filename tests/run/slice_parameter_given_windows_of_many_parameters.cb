@@ -1,0 +1,70 @@
+package main
+
+// A slice parameter is given a window that a local variable holds, and the variable
+// may hold a window of any of seventeen other parameters. The caller lent every one
+// of them for the whole call, so the compiler's own check of what the variable refers
+// to follows them all: its limit on the places a local may refer to counts the
+// variables of the function, not what the caller lent for reading.
+
+func f(q []int, k int, p0 []int, p1 []int, p2 []int, p3 []int, p4 []int, p5 []int, p6 []int, p7 []int, p8 []int, p9 []int, p10 []int, p11 []int, p12 []int, p13 []int, p14 []int, p15 []int, p16 []int) int {
+	w := p0[0:]
+	if k == 0 {
+		w = p0[1:]
+	}
+	if k == 1 {
+		w = p1[1:]
+	}
+	if k == 2 {
+		w = p2[1:]
+	}
+	if k == 3 {
+		w = p3[1:]
+	}
+	if k == 4 {
+		w = p4[1:]
+	}
+	if k == 5 {
+		w = p5[1:]
+	}
+	if k == 6 {
+		w = p6[1:]
+	}
+	if k == 7 {
+		w = p7[1:]
+	}
+	if k == 8 {
+		w = p8[1:]
+	}
+	if k == 9 {
+		w = p9[1:]
+	}
+	if k == 10 {
+		w = p10[1:]
+	}
+	if k == 11 {
+		w = p11[1:]
+	}
+	if k == 12 {
+		w = p12[1:]
+	}
+	if k == 13 {
+		w = p13[1:]
+	}
+	if k == 14 {
+		w = p14[1:]
+	}
+	if k == 15 {
+		w = p15[1:]
+	}
+	if k == 16 {
+		w = p16[1:]
+	}
+	q = w
+	return q[0]
+}
+
+func main() {
+	row := []int{1, 2}
+	xs := []int{0}
+	println(f(xs, 3, row, row, row, row, row, row, row, row, row, row, row, row, row, row, row, row, row), f(xs, 99, row, row, row, row, row, row, row, row, row, row, row, row, row, row, row, row, row))
+}

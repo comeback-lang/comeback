@@ -1,0 +1,14 @@
+error[E0818]: `s.n` is lent by the caller, and a function literal that may run later holds a copy of it
+  at fail/literal_reads_copy_of_field_of_inout_receiver.cb:9:9
+  |
+8 | func (s inout S) Size() func() int {
+  |       ~ `s` is declared `inout`: it stands for a variable of the caller
+9 |     return func() int { return s.n }
+  |            ^^^^ this literal may run later, so it holds a copy of `s.n`, and not the variable of the caller
+  |
+note: a function literal that is stored, returned or given away can run when the function that made it has returned, so it copies the variables of copy types that it uses, and what is lent goes back to the caller when the function returns
+note: in Go the parameter is a pointer, and the literal shares the variable of the caller through it: this program would behave differently there, and cb reports it in place of letting the difference pass in silence
+help: to give the literal the value as it is now, copy it before the literal and use the copy inside: `mine := s.n`
+help: or give the literal the value when it is called: a parameter `n int`
+
+cb: found 1 error; run `cb explain E0818` to read more about it

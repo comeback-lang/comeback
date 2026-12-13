@@ -1,0 +1,15 @@
+error[E0812]: `f` is called while a deferred call holds it
+  at fail/function_variable_called_while_deferred_call_holds_it.cb:11:2
+   |
+10 |     defer f(st)
+   |     ~~~~~~~~~~~ `f` is held for a deferred call here, until the function returns: the call is made through it
+11 |     f(st)
+   |     ^^^^^ `f` is called here
+12 | }
+   | ~ the deferred call runs here
+   |
+note: a call through a function value needs the variable that holds the function to itself, since the function may change what it captured; a deferred call has the variable from the `defer` statement to the return of the function
+help: defer a call of the function by its name where it has one: a function that is named is no variable, and nothing holds it
+help: or use `f` for the last time before the `defer` statement
+
+cb: found 1 error; run `cb explain E0812` to read more about it

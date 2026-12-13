@@ -1,16 +1,16 @@
-error[E0810]: `w` is given another value while a deferred call reaches it
+error[E0810]: `w` is given another value while a deferred function literal reaches it
   at fail/window_rebound_while_deferred_literal_reaches_it.cb:9:3
    |
  6 |     defer func() { println(w[0]) }()
-   |                            ~ `w` is lent to a deferred call here, until the function returns
+   |                            ~ the deferred function literal uses `w` here, when the function returns
   ...
  9 |         w = ys[0:1]
    |         ^^^^^^^^^^^ `w` is given another value here
   ...
 12 | }
-   | ~ the deferred call runs here
+   | ~ the deferred function literal runs here
    |
-note: a deferred call reaches a variable where it is, and borrows what the variable holds where the `defer` statement stands: what the variable is given later was never lent to the call, and may be gone when the function returns
+note: a deferred function literal reaches a variable where it is, and borrows what the variable holds where the `defer` statement stands: what the variable is given later was never lent to the literal, and may be gone when the function returns
 help: declare a second variable for the other value, and leave `w` as it is
 help: or pass what `w` holds now to the deferred function as an argument that is only read
 

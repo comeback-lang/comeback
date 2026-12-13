@@ -1,0 +1,13 @@
+error[E0801]: `&` marks an argument that the function may change, and parameter `s` of `size` is not `inout`
+  at fail/unwrapped_borrow_passed_to_reading_parameter.cb:16:14
+   |
+11 | func size(s Stack) int { return len(s) }
+   |           ~ declared here without `inout`
+  ...
+16 |     return size(&a.(Stack) or {
+   |                 ^ the function only reads its argument
+   |
+help: to lend the call the value where it is, declare a local variable for the borrow before the call, `v := &a.(Stack) or { ... }`, and pass `v`
+help: or remove the `&` where the value may be given away: it is then taken out of where it is
+
+cb: found 1 error; run `cb explain E0801` to read more about it

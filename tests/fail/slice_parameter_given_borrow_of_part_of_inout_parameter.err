@@ -1,0 +1,15 @@
+error[E0410]: the parameter `q` can be given a window of a slice that the caller lent for reading, and `v[1:]` is not one
+  at fail/slice_parameter_given_borrow_of_part_of_inout_parameter.cb:10:6
+   |
+ 8 | func tail(q []int, t inout Table) int {
+   |           ~ `q` is declared in the default mode: a read only window of what the caller lent
+   |                    ~ `t` is declared `inout`: the function may change what it holds
+ 9 |     v := &t.head
+   |     ~ `v` is declared as a borrow of `t`
+10 |     q = v[1:]
+   |         ^^^^^ a window of `v`
+   |
+note: `q` is the function's own view of a slice the caller lent for reading. It may move its ends, as in `q = q[1:]`, and it may stand for a window of any slice that is reached through a parameter in the default mode, as another slice parameter, an element of one or a field of a struct: the caller keeps all of those unchanged until the function returns. Anything else could change or go away while `q` still refers to it
+help: to look at other elements, declare a variable for the window: `rest := v[1:]`
+
+cb: found 1 error; run `cb explain E0410` to read more about it

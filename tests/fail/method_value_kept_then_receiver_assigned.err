@@ -1,0 +1,14 @@
+error[E0818]: `c` is assigned after a method value that changes its own copy of it was made
+  at fail/method_value_kept_then_receiver_assigned.cb:11:2
+   |
+10 |     fs = append(fs, c.Inc)
+   |                     ~~~~~ this method value is kept, so it holds a copy of `c`: `Inc` changes that copy, and not `c`
+11 |     c = C{n: 9}
+   |     ^^^^^^^^^^^ this does not reach the copy the method value holds
+   |
+note: a method value that is stored, returned or given away can be called when the function that made it has returned, so it holds a copy of a receiver of a copy type
+note: `Inc` takes its receiver as `inout`. In Go that is a pointer receiver, and the method value shares the variable: this program would behave differently there, and cb reports it in place of letting the difference pass in silence
+help: keep a function that takes the receiver when it is called, as in `func(c inout C) { ... }`, and give it `&c` at the call
+help: a method value that is only called by the function that made it, as in `f := c.Inc` and then `f(...)`, borrows `c` and changes it
+
+cb: found 1 error; run `cb explain E0818` to read more about it

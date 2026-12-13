@@ -1,0 +1,11 @@
+package main
+
+func main() {
+	fs := []func(){}
+	for i := 0; i < 3; i++ {
+		fs = append(fs, func() {
+			i++
+		})
+	}
+	println(len(fs))
+}

@@ -1,0 +1,26 @@
+package main
+
+type Editor func(s inout var []int)
+
+func zero(s inout []int) {
+	for i := range s {
+		s[i] = 0
+	}
+}
+
+func push(s inout var []int) {
+	s = append(s, 9)
+}
+
+func swapIn(e inout Editor) {
+	e = push
+}
+
+func main() {
+	xs := []int{1, 2, 3}
+	f := zero
+	p := &Editor(f)
+	p = push
+	f(&xs[1:])
+	println(len(xs))
+}

@@ -1,0 +1,25 @@
+package main
+
+type File struct {
+	fd int
+}
+
+func (f inout File) cleanup() {
+	println("close", f.fd)
+}
+
+func (f File) Read() int { return f.fd }
+
+func open(fd int) File { return File{fd: fd} }
+
+func keep(f sink func() int) func() int { return f }
+
+func mk(f File) func() int {
+	return func() int { return f.fd }
+}
+
+func main() {
+	f := open(3)
+	g := mk(f)
+	println(g())
+}

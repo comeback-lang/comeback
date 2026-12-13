@@ -604,6 +604,8 @@ func (l *lowerer) deferStmt(node int32) {
 	span := n.Span
 	call := l.strip(n.A)
 	held := heldCall{yields: []types.Type{}}
+	// The interface values that the arguments of the call were shown as.
+	made := map[int32]shown{}
 	if target := l.info.Calls[call]; target.Kind == check.CallBuiltin {
 		c := l.tree.Node(call)
 		switch target.Builtin {
@@ -623,12 +625,15 @@ func (l *lowerer) deferStmt(node int32) {
 			broken("a deferred call of a builtin that the checker should have refused")
 		}
 	} else {
+		outer := l.shows
+		l.shows = map[int32]shown{}
 		l.deferring = call
 		l.call(call)
 		if l.deferring != 0 {
 			broken("a deferred call that could not be held back")
 		}
 		held = l.deferred
+		made, l.shows = l.shows, outer
 	}
 	// The pieces of the call, as the function the compiler writes takes them. A
 	// function value that is called comes first.
@@ -640,9 +645,28 @@ func (l *lowerer) deferStmt(node int32) {
 	args, passes := []mir.Operand{}, []mir.PassKind{}
 	params := []mir.Local{}
 	onward := []mir.PassKind{}
+	// For a piece that the call sees as an interface value which is lent a value to
+	// read: the conversions that show it, and the type the call takes. The deferred
+	// call holds the value, as it holds any value that is lent, and makes the
+	// interface value when it runs. An interface value made here would hold the
+	// address of a temporary of this function, which a later turn of a loop fills
+	// again before the deferred call runs.
+	showAs, takes := []int32{}, []types.Type{}
 	for i, piece := range pieces {
 		v, pass := piece.Value, piece.Pass
 		onward = append(onward, pass)
+		first := int32(0)
+		if v.Kind == mir.OperandCopy && !v.Place.Global && len(v.Place.Proj) == 0 && pass == mir.PassLend {
+			if s, ok := made[v.Place.Root]; ok && !s.write {
+				first = s.first
+				takes = append(takes, v.Type)
+				v = s.from
+			}
+		}
+		showAs = append(showAs, first)
+		if first == 0 {
+			takes = append(takes, types.Invalid)
+		}
 		// What the call that is held back takes as the variable that owns a slice.
 		whole := pass == mir.PassInout && l.takesWhole(held, i)
 		switch {
@@ -667,6 +691,12 @@ func (l *lowerer) deferStmt(node int32) {
 		rest := func(from int) []mir.Arg {
 			out := []mir.Arg{}
 			for i := from; i < len(ps); i++ {
+				if showAs[i] != 0 {
+					o := l.shownAs(mir.Copy(mir.LocalPlace(ps[i]), l.f.Locals[ps[i]].Type), showAs[i], false, span)
+					o.Type = takes[i]
+					out = append(out, mir.Arg{Value: o, Pass: mir.PassLend})
+					continue
+				}
 				out = append(out, forward(ps[i], l.f.Locals[ps[i]].Type, onward[i]))
 			}
 			return out

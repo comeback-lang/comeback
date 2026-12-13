@@ -1,0 +1,15 @@
+package main
+
+func two(xs []int, n int) int {
+	return len(xs)*10 + n
+}
+
+func main() {
+	st := []int{1, 2, 3}
+	grow := func() int {
+		st = append(st, 4)
+		return len(st)
+	}
+	println(two(st[1:], grow()))
+	println(grow())
+}

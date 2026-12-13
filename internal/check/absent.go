@@ -101,6 +101,10 @@ func (c *checker) way(x operand, target types.Type) way {
 		return way{state: wayFound, leaf: target}
 	}
 	c.resolveNamed(target)
+	if x.mode != modeNone && !untyped && T.Widens(x.typ, target) && (!T.IsDefined(x.typ) || !T.IsDefined(target)) {
+		// A function that takes `inout` where one that takes `inout var` is asked for.
+		return way{state: wayFound, leaf: x.typ, steps: []Conv{{Kind: ConvFunc, To: target}}}
+	}
 	switch T.Under(target) {
 	case types.KindOptional:
 		if x.mode == modeNone {
@@ -252,7 +256,7 @@ func (c *checker) follow(x *operand, w way, target types.Type) {
 	if len(w.steps) == 0 {
 		return
 	}
-	if x.mode != modeNone && x.window && T.Under(x.typ) == types.KindSlice {
+	if x.mode != modeNone && x.window && T.Under(x.typ) == types.KindSlice && !(c.lendsWindow && shown(w.steps)) {
 		c.noWindow(*x, "stored in "+c.a(target))
 		x.mode = modeInvalid
 		return
@@ -264,6 +268,19 @@ func (c *checker) follow(x *operand, w way, target types.Type) {
 	}
 	c.info.Conv[node] = c.steps(w.steps, x.typ)
 	*x = operand{mode: modeValue, typ: target, node: x.node}
+}
+
+// shown reports whether every step of a way is a conversion to an interface type: the
+// value is seen as an interface value and nothing more. An argument that is lent for
+// reading stays where it is on such a way, and the interface value holds its address,
+// so a window can go that way: nothing is stored that could outlive it.
+func shown(steps []Conv) bool {
+	for _, s := range steps {
+		if s.Kind != ConvInterface {
+			return false
+		}
+	}
+	return len(steps) > 0
 }
 
 // steps stores a chain of conversions and returns the index of its first step. from is
@@ -1079,7 +1096,8 @@ func (c *checker) ifPresent(node int32) {
 		kind := local{}
 		if amp && x.mode != modeInvalid {
 			// A borrow of a slice is a window that can be written through.
-			kind = local{borrow: T.Under(t) != types.KindSlice, window: T.Under(t) == types.KindSlice, ro: c.sealed(x.root, c.tree.ListAt(decl.B, 0))}
+			ro := c.sealed(x.root, c.tree.ListAt(decl.B, 0))
+			kind = local{borrow: T.Under(t) != types.KindSlice, window: T.Under(t) == types.KindSlice, ro: ro, stands: nl == 1 && c.ownsSlice(x, t, c.tree.ListAt(decl.B, 0), c.tree.Name(l), ro)}
 		}
 		obj := c.variable(l, t, kind, c.tree.ListAt(decl.B, 0), x.root)
 		declared = append(declared, obj)

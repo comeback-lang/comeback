@@ -1,0 +1,13 @@
+error[E0801]: `dst` holds a value of its own, and `&a.(Stack) or { ... }` is a borrow
+  at fail/unwrapped_borrow_assigned_to_owner.cb:14:9
+   |
+13 | func steal(dst inout var Stack, a inout Setter) {
+   |            ~~~ `dst` is declared here, and holds a value of its own
+14 |     dst = &a.(Stack) or {
+   |            ^^^^^^^^^^^^^^ this borrows a value where it is: something else owns it
+   |
+note: a variable holds a value of its own, or a borrow, for its whole life: the value of an owner is freed when it dies or is given another, and what a borrow refers to never is
+help: declare a new variable for the borrow, `v := &a.(Stack) or { ... }`, and use `v`
+help: or give `dst` a value of its own from that borrow: `dst = clone(v)`
+
+cb: found 1 error; run `cb explain E0801` to read more about it

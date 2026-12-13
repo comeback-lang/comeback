@@ -1,0 +1,18 @@
+package main
+
+type Stack []int
+
+func (s inout Stack) Set(v int) {
+	s[0] = v
+}
+
+type Setter interface {
+	inout Set(v int)
+}
+
+func main() {
+	sts := []Stack{{1, 2, 3}, {2}}
+	var a Setter = &sts[0]
+	a.Set(1)
+	println(len(sts[0]), sts[0][0])
+}

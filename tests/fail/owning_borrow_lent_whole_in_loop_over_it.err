@@ -1,0 +1,12 @@
+error[E0809]: `row` cannot be lent for writing inside a loop that ranges over it
+  at fail/owning_borrow_lent_whole_in_loop_over_it.cb:13:8
+   |
+12 |     for i := range row {
+   |                    ~~~ the loop holds `row` until it ends
+13 |         fill(&row, 40)
+   |              ^^^^ the call could replace the slice that the loop is walking
+   |
+note: a `range` loop holds the slice it ranges over while it runs: the body of the loop may assign elements, and may not grow, shorten or replace the slice
+help: a loop that counts, `for i := 0; i < len(row); i++`, holds nothing: its body may change `row` freely
+
+cb: found 1 error; run `cb explain E0809` to read more about it

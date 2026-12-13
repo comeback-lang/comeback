@@ -1,0 +1,14 @@
+package main
+
+func each(f func(a []int) int) int { return f([]int{7}) }
+
+func outer(b []int) int {
+	return each(func(a []int) int {
+		a = b[1:]
+		return a[0]
+	})
+}
+
+func main() {
+	println(outer([]int{1, 2}))
+}

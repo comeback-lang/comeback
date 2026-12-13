@@ -1,0 +1,15 @@
+error[E0818]: `k` is lent by the caller, and a function literal that may run later holds a copy of it
+  at fail/literal_copies_inout_parameter_of_literal.cb:6:19
+  |
+5 |     f := func(k inout int) {
+  |               ~ `k` is declared `inout`: it stands for a variable of the caller
+6 |         gs = append(gs, func() { k++ })
+  |                         ^^^^ this literal may run later, so it holds a copy of `k`, and not the variable of the caller
+  |                                  ~~~ and the literal changes its copy here: the variable of the caller stays as it is
+  |
+note: a function literal that is stored, returned or given away can run when the function that made it has returned, so it copies the variables of copy types that it uses, and what is lent goes back to the caller when the function returns
+note: in Go the parameter is a pointer, and the literal shares the variable of the caller through it: this program would behave differently there, and cb reports it in place of letting the difference pass in silence
+help: give the literal the variable when it is called: a parameter `k inout int`, and the variable at the call, with `&`
+help: or, to give the literal a value of its own to change, copy it before the literal and use the copy inside: `mine := k`
+
+cb: found 1 error; run `cb explain E0818` to read more about it

@@ -639,3 +639,65 @@ func TestImplements(t *testing.T) {
 		t.Errorf("interfaces are written as %q", got)
 	}
 }
+
+// TestWidens checks the one way in which a function may stand for one of another type: it
+// takes by `inout` what the other takes by `inout var`, and nothing else differs.
+func TestWidens(t *testing.T) {
+	T := New()
+	ints := T.Slice(Int)
+	none := T.Tuple([]Type{})
+	sig := func(modes []Mode, wholes []bool) Type {
+		params := []Type{}
+		for i := 0; i < len(modes); i++ {
+			params = append(params, ints)
+		}
+		return T.Func(params, modes, wholes, false, none)
+	}
+	plain := sig([]Mode{ModeInout}, []bool{false})
+	whole := sig([]Mode{ModeInout}, []bool{true})
+	read := sig([]Mode{ModeDefault}, []bool{false})
+	taken := sig([]Mode{ModeSink}, []bool{false})
+	plainWhole := sig([]Mode{ModeInout, ModeInout}, []bool{false, true})
+	wholePlain := sig([]Mode{ModeInout, ModeInout}, []bool{true, false})
+	wholeWhole := sig([]Mode{ModeInout, ModeInout}, []bool{true, true})
+	plainPlain := sig([]Mode{ModeInout, ModeInout}, []bool{false, false})
+	editor := named(&T, "Editor", whole)
+	writer := named(&T, "Writer", plain)
+	counted := T.Func([]Type{ints}, []Mode{ModeInout}, []bool{true}, false, T.Tuple([]Type{Int}))
+	strings := T.Func([]Type{T.Slice(String)}, []Mode{ModeInout}, []bool{true}, false, none)
+	for _, c := range []struct {
+		from, to Type
+		want     bool
+	}{
+		{plain, whole, true},
+		{whole, plain, false},
+		{plain, plain, false}, // the same type needs no widening
+		{whole, whole, false},
+		{read, whole, false},
+		{taken, whole, false},
+		{plain, read, false},
+		{plainPlain, wholeWhole, true},
+		{plainPlain, plainWhole, true},
+		{plainWhole, wholeWhole, true},
+		{plainWhole, wholePlain, false}, // one parameter the right way, one the wrong way
+		{wholeWhole, plainPlain, false},
+		{plain, editor, true},
+		{writer, editor, true},
+		{editor, writer, false},
+		{plain, counted, false}, // other results
+		{plain, strings, false}, // another parameter type
+		{plain, plainPlain, false},
+		{Int, whole, false},
+	} {
+		if got := T.Widens(c.from, c.to); got != c.want {
+			t.Errorf("Widens(%s, %s) = %v", T.String(c.from), T.String(c.to), got)
+		}
+	}
+	// Assignability is untouched: the checker finds the widening as a way of its own.
+	if T.AssignableTo(plain, whole) || T.AssignableTo(whole, plain) {
+		t.Error("a function type is assignable to one that passes a parameter otherwise")
+	}
+	if !T.ConvertibleTo(writer, editor) || T.ConvertibleTo(editor, writer) || T.ConvertibleTo(whole, plain) {
+		t.Error("a conversion between function types goes one way only: from `inout` to `inout var`")
+	}
+}

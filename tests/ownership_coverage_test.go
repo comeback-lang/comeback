@@ -102,7 +102,7 @@ var ownershipRules = []rule{
 	{
 		section: unwraps, rule: "Unwrapping moves out of a whole local or `sink` parameter; on any other place it needs `&` and binds a borrow",
 		runs:  []use{{"list", "node := rest or { break }"}, {"tree", "node := &cur or { break }"}, {"borrows_read", "switch v := &s.(type) {"}, {"borrows_read", "a := &byName[\"ada\"] or { return }"}},
-		fails: []string{"unwrap_moves_optional", "unwrap_moves_in_if", "unwrap_moves_assertion", "unwrap_moves_type_switch", "unwrap_moves_error", "unwrapped_then_used", "type_switch_takes_then_used", "move_as_or_value", "map_entry_read_move_type", "borrow_of_assertion", "borrow_with_fallback_value", "borrow_of_temporary_unwrapped", "unwrapped_borrow_then_assigned", "type_switch_borrow_then_assigned"},
+		fails: []string{"unwrap_moves_optional", "unwrap_moves_in_if", "unwrap_moves_assertion", "unwrap_moves_type_switch", "unwrap_moves_error", "unwrapped_then_used", "type_switch_takes_then_used", "move_as_or_value", "map_entry_read_move_type", "borrow_of_assertion", "borrow_with_fallback_value", "borrow_of_temporary_unwrapped", "unwrapped_borrow_then_assigned", "type_switch_borrow_then_assigned", "unwrapped_borrow_assigned_to_owner", "unwrapped_borrow_returned", "unwrapped_value_passed_to_reading_parameter", "unwrapped_borrow_passed_to_reading_parameter"},
 	},
 	{
 		section: unwraps, rule: "A temporary is owned by its statement: a borrow of it may not outlive the statement",
@@ -165,6 +165,11 @@ var ownershipRules = []rule{
 		section: liveness, rule: "While a mutable borrow is live, its source may not be used at all",
 		runs:  []use{{"borrows_written", "c := &count"}, {"list", "cur = new(Node{"}, {"tree", "cur = take(&least.right)"}},
 		fails: []string{"written_borrow_then_read", "written_borrow_then_lent", "two_windows_for_writing", "two_elements_for_writing", "range_lends_for_writing_then_read", "swap_part_of_place", "borrow_beside_writing_closure"},
+	},
+	{
+		section: liveness, rule: "What an argument lends stays lent while the arguments after it are computed",
+		runs:  []use{{"lent_arguments_beside_later_arguments", "two(st[1:], len(st))"}, {"lent_arguments_beside_later_arguments", "two(t.head, push(&t.rows))"}, {"lent_arguments_beside_later_arguments", "whole(&st, push(&st))"}, {"lent_arguments_beside_later_arguments", "two(clone(st), push(&st))"}, {"lent_part_beside_later_arguments", "two(p.a, push(&p.b))"}, {"lent_part_beside_later_arguments", "two(Other(t).a, push(&t.b))"}, {"lent_part_beside_later_arguments", "run(g, g())"}},
+		fails: []string{"lent_argument_changed_by_later_argument", "lent_argument_changed_by_method_in_later_argument", "window_lent_for_writing_changed_by_later_argument", "lent_argument_of_deferred_call_changed_by_later_argument", "lent_interface_value_changed_by_later_argument", "lent_field_changed_through_struct_by_later_argument", "whole_slice_lent_to_window_parameter_changed_by_later_argument", "function_value_in_lent_struct_called_by_later_argument", "lent_argument_changed_through_closure_by_later_argument", "lent_argument_moved_by_later_argument", "lent_part_of_pointer_changed_by_later_argument"},
 	},
 	{
 		section: liveness, rule: "Borrows of different fields of one struct do not conflict; borrows of two elements of one slice or map do, and `swap` exchanges two elements",
@@ -248,12 +253,22 @@ var ownershipRules = []rule{
 	{
 		section: containers, rule: "An `inout var []T` parameter is lent a place that owns its slice: the function may append to it, cut it short and assign it, and no window is lent to it",
 		runs:  []use{{"inout_var_push_and_pop", "dst = append(dst, byte(65+i))"}, {"inout_var_push_and_pop", "s = s[:len(s)-1]"}, {"inout_var_push_and_pop", "dst = []byte{}"}, {"inout_var_places", "extend(&g.rows[i])"}, {"inout_var_places", "extend(&*p)"}, {"inout_var_places", "add(&h.items, \"a\")"}, {"inout_var_cut_and_replace", "s = clone(t[1:3])"}, {"function_literal_lends_inout_var_as_window", "put(&s)"}},
-		fails: []string{"inout_var_given_part_of_slice", "inout_var_given_window_variable", "inout_var_given_inout_parameter", "inout_var_given_inout_parameter_that_takes_windows", "inout_var_given_borrow_of_map_entry", "inout_var_given_borrow_of_field", "inout_var_given_window_in_literal", "deferred_inout_var_given_part_of_slice", "inout_var_function_value_given_inout_parameter", "inout_var_on_struct_parameter", "inout_var_on_struct_receiver", "inout_var_on_map_parameter", "inout_var_on_interface_parameter", "inout_var_on_variadic_parameter", "inout_var_moved_out", "inout_var_start_moved", "inout_var_assigned_window"},
+		fails: []string{"inout_var_given_part_of_slice", "inout_var_given_window_variable", "inout_var_given_inout_parameter", "inout_var_given_inout_parameter_that_takes_windows", "inout_var_given_window_in_literal", "deferred_inout_var_given_part_of_slice", "inout_var_function_value_given_inout_parameter", "inout_var_on_struct_parameter", "inout_var_on_struct_receiver", "inout_var_on_map_parameter", "inout_var_on_interface_parameter", "inout_var_on_variadic_parameter", "inout_var_moved_out", "inout_var_start_moved", "inout_var_assigned_window"},
+	},
+	{
+		section: containers, rule: "A local declared with `&` from a place that owns its slice, and never given another value, is that place: it is lent to an `inout var` parameter, and has the place to itself while it lives. A borrow of a window, of a borrow, of a plain `inout` parameter or of what an interface value holds stays a window",
+		runs:  []use{{"owning_borrows_lent_whole", "row := &grid[1]\n\tfill(&row, 4)"}, {"owning_borrows_lent_whole", "r := &b.data\n\tfill(&r, 2)"}, {"owning_borrows_lent_whole", "q := &*p\n\tfill(&q, 1)"}, {"owning_borrows_lent_whole", "if e := &m[\"a\"] {\n\t\tfill(&e, 3)"}, {"owning_borrows_lent_whole", "fill(&names, 1)"}, {"owning_borrows_lent_whole", "for i, each := range &grid {\n\t\tfill(&each, i+1)"}, {"owning_borrows_lent_whole", "for _, each := range &m {\n\t\tfill(&each, 30)"}, {"owning_borrows_lent_whole", "top.Push(4)\n\tfeed(&top, 5)"}, {"owning_borrows_lent_whole", "r := &s\n\tfill(&r, 2)"}},
+		fails: []string{"owning_borrow_redeclared_then_lent_whole", "owning_borrow_lent_whole_then_redeclared", "owning_borrow_redeclared_with_what_interface_holds", "window_redeclared_with_owned_slice", "borrow_assigned_by_redeclaration_to_owner", "method_value_of_owning_borrow", "borrow_declared_as_interface_type", "owning_borrow_lent_whole_beside_window_of_it", "owning_borrow_lent_whole_in_loop_over_it", "owning_borrow_lent_whole_while_deferred_call_holds_part", "owning_borrow_lent_whole_twice", "owning_borrow_lent_whole_after_owner_changed", "owning_borrow_of_map_entry_lent_whole_after_map_changed", "owning_borrow_grown_by_method_beside_window_of_it", "owning_borrow_lent_whole_as_interface_beside_window_of_it", "owning_borrow_grown_by_literal_beside_window_of_it", "range_borrow_lent_whole_beside_window_of_it", "owning_borrow_given_another_value_then_lent_whole", "owning_borrow_of_read_only_place_lent_whole", "borrow_of_owning_borrow_lent_whole", "borrow_of_inout_parameter_lent_whole", "borrow_of_what_interface_holds_lent_whole", "inout_var_given_window_variable"},
 	},
 	{
 		section: containers, rule: "A method with an `inout var` receiver, an interface that lists a method as `inout var` and a function type with an `inout var` parameter ask for the same: the place that owns the slice",
 		runs:  []use{{"inout_var_push_and_pop", "st.Push(3)"}, {"inout_var_through_interfaces", "feed(&st, 5)"}, {"inout_var_through_interfaces", "p = w"}, {"inout_var_promoted_and_through_pointer", "feed(&h, 2)"}, {"inout_var_promoted_and_through_pointer", "q.Push(5)"}, {"inout_var_places", "push := st.Push"}, {"inout_var_places", "grow := extend"}, {"window_lent_as_inout_interface", "set(&st[1:], 9)"}},
-		fails: []string{"inout_var_method_called_on_window", "inout_var_method_value_of_window", "window_lent_as_interface_with_inout_var_method", "inout_var_method_for_interface_that_lists_inout", "interface_with_inout_var_method_as_interface_with_inout", "inout_var_method_called_through_type_switch", "function_without_var_for_type_with_var", "function_with_var_for_type_without", "function_converted_to_type_that_passes_otherwise"},
+		fails: []string{"inout_var_method_called_on_window", "inout_var_method_value_of_window", "window_lent_as_interface_with_inout_var_method", "inout_var_method_for_interface_that_lists_inout", "interface_with_inout_var_method_as_interface_with_inout", "inout_var_method_called_through_type_switch", "function_with_var_for_type_without", "function_converted_to_type_that_passes_otherwise"},
+	},
+	{
+		section: containers, rule: "A function that takes a slice by `inout` stands where one that takes it by `inout var` is asked for, as a value of its own, and never the other way round: what holds such functions keeps its type, and the place of one is not lent for writing under the other type",
+		runs:  []use{{"function_inout_where_inout_var_asked", "var e Editor = double"}, {"function_inout_where_inout_var_asked", "apply(lit, &xs)"}, {"function_inout_where_inout_var_asked", "f := Editor(w)"}, {"function_inout_where_inout_var_asked", "return double"}, {"function_inout_where_inout_var_asked", "var k Editor = s.Set"}, {"function_literal_lends_inout_var_as_window", "put(&s)"}},
+		fails: []string{"function_with_var_for_type_without", "function_converted_to_type_that_passes_otherwise", "function_inout_var_among_parameters_for_inout", "function_inout_between_named_types", "function_inout_lent_for_writing_as_inout_var", "borrow_of_function_seen_as_inout_var", "local_borrow_of_function_seen_as_inout_var", "inout_method_on_function_seen_as_inout_var", "functions_inout_in_slice_for_inout_var", "window_lent_through_function_seen_as_inout_var"},
 	},
 	{
 		section: containers, rule: "An interface value that only lends what it holds is not asked, under `&`, for an interface that lists a method as `inout var`: what it holds may be a window. One that owns what it holds may be asked",
@@ -271,9 +286,9 @@ var ownershipRules = []rule{
 		fails: []string{"window_of_inout_slice_written_and_given_read_only", "window_of_inout_slice_given_read_only_then_written", "window_of_inout_slice_written_through_copy", "window_of_inout_slice_lent_and_given_read_only", "window_of_inout_slice_written_and_given_read_only_parameter", "window_of_inout_slice_read_while_slice_written"},
 	},
 	{
-		section: containers, rule: "A slice parameter in the default mode may be given another window of itself, and nothing else; a receiver of a slice type is the same",
-		runs:  []use{{"slice_parameter_given_window_of_itself", "p = p[1:]"}, {"slice_parameter_given_window_of_itself", "b = b[:len(b)-1]"}, {"slice_parameter_given_window_of_itself", "p = rest"}, {"slice_parameter_given_window_of_itself", "p, q = p[1:], q[2:]"}, {"slice_parameter_given_window_made_later", "p = rest"}, {"slice_parameter_given_empty_window", "p = rest"}, {"window_of_many_places", "p = rest"}},
-		fails: []string{"slice_parameter_given_window_of_another", "slice_parameter_given_window_of_local", "slice_parameter_given_window_of_field", "slice_parameter_given_window_through_variable", "slice_parameter_given_owned_slice", "slice_parameter_given_new_slice", "slice_parameter_window_given_in_literal", "slice_parameter_given_window_then_written", "inout_slice_assigned", "slice_parameter_given_variable_that_owns_its_slice"},
+		section: containers, rule: "A slice parameter in the default mode may be given a window of itself or of any slice reached through a parameter in the default mode, and nothing else; a receiver of a slice type is the same",
+		runs:  []use{{"slice_parameter_given_window_of_itself", "p = p[1:]"}, {"slice_parameter_given_window_of_itself", "b = b[:len(b)-1]"}, {"slice_parameter_given_window_of_itself", "p = rest"}, {"slice_parameter_given_window_of_itself", "p, q = p[1:], q[2:]"}, {"slice_parameter_given_window_made_later", "p = rest"}, {"slice_parameter_given_empty_window", "p = rest"}, {"window_of_many_places", "p = rest"}, {"slice_parameters_given_each_other", "a, b = b, a"}, {"slice_parameters_given_each_other", "a, b, c = b, c, a"}, {"slice_parameters_given_each_other", "p = q[1:]"}, {"slice_parameters_given_each_other", "first = rest"}, {"slice_parameters_given_each_other", "r = other"}, {"slice_parameters_given_each_other", "a = w\n\tb = a[:1]"}, {"slice_parameter_given_window_reached_through_parameter", "a = b[0][1:]"}, {"slice_parameter_given_window_reached_through_parameter", "q = t.head[1:]"}, {"slice_parameter_given_window_reached_through_parameter", "q = n.items[1:]"}, {"slice_parameter_given_window_reached_through_parameter", "best = t.rows[i][:]"}, {"slice_parameter_given_windows_of_many_parameters", "w = p16[1:]"}},
+		fails: []string{"slice_parameter_given_window_of_inout_parameter", "slice_parameter_given_window_of_sink_parameter", "slice_parameter_given_window_of_part_of_inout_parameter", "slice_parameter_given_window_of_array_in_copied_parameter", "slice_parameter_given_window_of_local_on_one_path", "slice_parameter_given_borrow_of_part_of_inout_parameter", "slice_parameter_given_window_of_part_of_package_variable", "slice_parameter_given_window_of_parameter_around_literal", "slice_parameter_given_window_of_local", "slice_parameter_given_window_of_local_through_variable", "slice_parameter_given_owned_slice", "slice_parameter_given_new_slice", "slice_parameter_window_given_in_literal", "slice_parameter_given_window_then_written", "inout_slice_assigned", "slice_parameter_given_variable_that_owns_its_slice", "slice_parameter_given_window_of_conversion", "slice_parameter_given_window_of_range_borrow_of_temporary", "slice_parameter_given_window_of_shadowing_local", "slice_parameter_given_window_through_borrow_of_local", "slice_parameter_given_window_of_temporary"},
 	},
 	{
 		section: containers, rule: "A loop over a slice or a map holds it: `range x` fixes the variable, `range &x` lends each element and freezes it",
@@ -322,7 +337,7 @@ var ownershipRules = []rule{
 	{
 		section: functions, rule: "A literal that escapes holds copies of the variables of copy types it uses: once one changes its copy the variable is not used again, and once one reads its copy the variable is not assigned again",
 		runs:  []use{{"literal_copies_of_variables", "return func() int {\n\t\tn++\n\t\treturn n\n\t}"}, {"literal_copies_of_variables", "fs = append(fs, func() int { return i })"}, {"literal_copies_of_variables", "b := func() int { return limit * 2 }"}, {"literal_copies_of_variables", "add := func(n int) { total += n }"}, {"literal_copies_of_variables", "return f, p.y"}},
-		fails: []string{"literal_copy_changed_then_variable_read", "literal_copy_changed_then_variable_assigned", "literal_copy_changed_then_second_literal", "literal_copy_changed_in_every_turn", "literal_copy_read_then_variable_assigned", "literal_copy_read_then_changed_by_second_literal", "literal_copy_read_then_changed_by_called_literal", "literal_copy_read_then_variable_lent_for_writing", "literal_copy_made_inside_called_literal", "literal_copy_of_loop_variable_then_assigned_in_body", "literal_copy_changed_then_read_by_deferred_call"},
+		fails: []string{"literal_copy_changed_then_variable_read", "literal_copy_changed_then_variable_assigned", "literal_copy_changed_then_second_literal", "literal_copy_changed_in_every_turn", "literal_copy_read_then_variable_assigned", "literal_copy_read_then_changed_by_second_literal", "literal_copy_read_then_changed_by_called_literal", "literal_copy_read_then_variable_lent_for_writing", "literal_copy_made_inside_called_literal", "literal_copy_of_loop_variable_then_assigned_in_body", "literal_copy_changed_then_read_by_deferred_call", "literal_copy_changed_in_loop_read_by_post_statement", "literal_copy_changed_then_literals_swapped"},
 	},
 	{
 		section: functions, rule: "A use of the variable counts when it is made through something that was given the variable before the literal was made, a borrow, a window, a function value or a deferred call; a named result is read where the function returns",
@@ -333,6 +348,21 @@ var ownershipRules = []rule{
 		section: functions, rule: "A function literal that is held as a value may run again with the same variables: a literal made inside it that changes a copy of one is made several times, and what a later run assigns comes after the copies of an earlier run",
 		runs:  []use{{"literals_that_behave_as_in_go", "return func() int { return base + add }"}, {"literals_that_behave_as_in_go", "squares = append(squares, func() int { return i * i })"}, {"literals_that_behave_as_in_go", "func() {\n\t\tfs = append(fs, func() int {"}},
 		fails: []string{"literal_in_literal_changes_copy_on_every_run", "literal_in_borrowing_literal_changes_copy_on_every_call", "literal_in_lent_literal_changes_copy_on_every_call", "literal_copy_made_before_later_run_assigns"},
+	},
+	{
+		section: functions, rule: "A literal that escapes and uses a part of a value with a cleanup method takes the whole value, which is cleaned up with the literal",
+		runs:  []use{{"literal_takes_cleanup_value_whole", "return func() int { return f.fd }"}, {"literal_takes_cleanup_value_whole", "part := keep(func() int { return c.file.fd })\n\tprintln(c.name, part())"}, {"literal_takes_cleanup_value_whole", "h := func() int { return e.file.fd }\n\tprintln(h(), e.file.Read())"}, {"literal_takes_cleanup_value_whole", "n := name(d)\n\tprintln(n(), d.file.fd)"}},
+		fails: []string{"literal_takes_cleanup_value_then_part_read", "literal_takes_cleanup_field_then_part_read", "literal_uses_part_of_cleanup_parameter", "literal_uses_part_of_inout_cleanup_parameter", "literal_in_called_literal_uses_part_of_cleanup_value", "two_literals_use_part_of_cleanup_value", "literal_in_loop_uses_part_of_cleanup_value"},
+	},
+	{
+		section: functions, rule: "A literal that escapes does not copy what an `inout` parameter or receiver stands for: the variable is the caller's, and Go's literal shares it",
+		runs:  []use{{"kept_copies_that_behave_as_in_go", "mine := n\n\treturn func() int { mine++; return mine }"}, {"kept_copies_that_behave_as_in_go", "return func() int { n++; return n }"}},
+		fails: []string{"literal_copies_inout_parameter", "literal_reads_copy_of_inout_parameter", "literal_copies_field_of_inout_receiver", "literal_reads_copy_of_field_of_inout_receiver", "literal_in_called_literal_copies_inout_parameter", "literal_copies_inout_parameter_of_literal", "method_value_kept_of_inout_receiver"},
+	},
+	{
+		section: functions, rule: "A method value that is kept, of a method with an `inout` receiver of a copy type, is a literal that changes its copy of the receiver; through a borrow it is an error where it is made",
+		runs:  []use{{"kept_copies_that_behave_as_in_go", "f := keep(c.Inc)"}, {"kept_copies_that_behave_as_in_go", "get := keep2(d.Get)\n\td.Inc()"}, {"kept_copies_that_behave_as_in_go", "inc := e.Inc\n\tinc()"}, {"kept_copies_that_behave_as_in_go", "gs = append(gs, c.Get)\n\t\tc.Inc()"}, {"kept_copies_that_behave_as_in_go", "more := u.Inc\n\tmore()"}},
+		fails: []string{"method_value_kept_then_receiver_read", "method_value_kept_then_receiver_assigned", "method_value_kept_twice", "method_value_kept_in_loop", "method_value_kept_of_element_then_read", "method_value_kept_then_literal_reads_receiver", "method_value_kept_through_borrow", "method_value_kept_through_range_borrow"},
 	},
 	{
 		section: functions, rule: "What a borrowing function value captured is lent to it while it is live, and a call through it writes what it writes",
@@ -352,7 +382,7 @@ var ownershipRules = []rule{
 	{
 		section: functions, rule: "A deferred call holds what it was given until the function exits, and deferred calls run last in, first out, before the frees",
 		runs:  []use{{"resources", "defer shut(c)"}, {"resources", "defer a.Send(\"goodbye\")"}, {"defer_forms", "defer f.Note(\"late\")"}, {"deferred_call_owns_temporary", "defer grow(&mk(8))"}},
-		fails: []string{"deferred_argument_changed", "deferred_calls_conflict", "moved_while_deferred_call_needs_it", "deferred_closure_uses_turn_variable", "deferred_literal_uses_turn_variable", "deferred_literal_uses_turn_window", "defer_missing_borrow", "window_rebound_while_deferred_literal_reaches_it", "window_rebound_while_lent_to_deferred_call", "deferred_call_given_function_value_and_what_it_changes", "deferred_call_lent_part_of_temporary", "deferred_call_uses_borrow_of_loop_turn", "deferred_call_uses_loop_borrow_and_slice_grows", "window_of_temporary_lent_to_deferred_call"},
+		fails: []string{"deferred_argument_changed", "deferred_calls_conflict", "moved_while_deferred_call_needs_it", "deferred_closure_uses_turn_variable", "deferred_literal_uses_turn_variable", "deferred_literal_uses_turn_window", "defer_missing_borrow", "window_rebound_while_deferred_literal_reaches_it", "window_rebound_while_lent_to_deferred_call", "deferred_call_given_function_value_and_what_it_changes", "deferred_call_lent_part_of_temporary", "deferred_call_uses_borrow_of_loop_turn", "deferred_call_uses_loop_borrow_and_slice_grows", "window_of_temporary_lent_to_deferred_call", "deferred_call_changes_what_borrow_given_to_another", "deferred_window_of_variable_of_loop_turn", "deferred_window_of_temporary_in_loop", "deferred_calls_in_loop_through_function_variable", "function_variable_called_while_deferred_call_holds_it", "borrow_read_while_deferred_literal_writes_through_it"},
 	},
 	{
 		section: functions, rule: "A package variable is read only once the package is initialized, and one that is lent for writing during initialization is not also used by name",
@@ -366,6 +396,11 @@ var ownershipRules = []rule{
 	},
 
 	// ---- Interface values that are lent.
+	{
+		section: lending, rule: "A window may be lent for reading as an interface value, to a parameter in the default mode; it is read only there, and an interface value that owns what it holds takes no window",
+		runs:  []use{{"window_lent_for_reading_as_interface", "top(st[:1])"}, {"window_lent_for_reading_as_interface", "top(w)"}, {"window_lent_for_reading_as_interface", "top(p[1:])"}, {"window_lent_for_reading_as_interface", "kind(st[1:])"}, {"window_lent_for_reading_as_interface", "defer show(st[:2])"}, {"renamed_slice_lent_as_interface", "top(Stack(xs[1:]))"}, {"renamed_slice_lent_for_writing_as_interface", "set(&Stack(xs[1:]), 9)"}, {"deferred_calls_in_loop_lent_interface_values", "defer show(st[i : i+2])"}},
+		fails: []string{"window_lent_as_interface_beside_writing", "window_lent_as_interface_asked_to_grow", "window_lent_as_interface_written_through_view", "window_lent_as_interface_then_lent_for_writing", "window_lent_as_interface_to_deferred_call_then_changed", "window_given_to_sink_interface_parameter", "window_passed_as_value_of_variadic_interface", "window_into_interface_value"},
+	},
 	{
 		section: lending, rule: "An `inout` parameter of an interface type lends what the caller's variable holds, and never the variable: it is not given another value as a whole",
 		runs:  []use{{"interface_lent_for_writing", "inout"}, {"interface_lent_narrowed", "inout"}, {"interface_lent_inspected", "inout"}, {"deferred_literal_assigns_captured_interface", "s = B{}"}, {"window_lent_as_inout_interface", "named(&b.st[:2], 1)"}},
@@ -394,11 +429,12 @@ func TestEveryRuleOfMilestone5HasItsCases(t *testing.T) {
 
 	// The counts follow the specification. The place table has 8 rows; three of them
 	// differ between a copy type and a move type and are two rules each, and the two
-	// paragraphs under the table are one rule each: 13. Liveness and freezing has 4
-	// bullets. What a dependent value may not do lists 7 things, and one of them, a
+	// paragraphs under the table are one rule each: 13. Liveness and freezing has 5
+	// bullets, the last one since the ruling of 2026-12-12 on the arguments of one
+	// call. What a dependent value may not do lists 7 things, and one of them, a
 	// send on a channel, waits for channels: 6. Variables that hold dependent values
 	// has 5 rules.
-	want := map[string]int{yields: 13, liveness: 4, chaining: 1, mayNot: 6, dependents: 5}
+	want := map[string]int{yields: 13, liveness: 5, chaining: 1, mayNot: 6, dependents: 5}
 	for section, n := range want {
 		if counts[section] != n {
 			t.Errorf("%s: %d rules, want %d", section, counts[section], n)

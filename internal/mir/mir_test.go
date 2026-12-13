@@ -207,3 +207,129 @@ func TestCheckSurvivesWhatIsNotACall(t *testing.T) {
 		t.Fatalf("a check that one path loses to a call is not reported")
 	}
 }
+
+// TestFunctionReadUnderAnotherType checks the one case in which an operand may have
+// another type than the place it reads: a function that takes `inout` read as one that
+// takes `inout var`. The other way round a caller could lend a window to a function
+// that grows it.
+func TestFunctionReadUnderAnotherType(t *testing.T) {
+	build := func(from func(plain types.Type, whole types.Type) (types.Type, types.Type)) []string {
+		table := types.New()
+		ints := table.Slice(types.Int)
+		none := table.Tuple([]types.Type{})
+		plain := table.Func([]types.Type{ints}, []types.Mode{types.ModeInout}, []bool{false}, false, none)
+		whole := table.Func([]types.Type{ints}, []types.Mode{types.ModeInout}, []bool{true}, false, none)
+		have, want := from(plain, whole)
+		main := Func{
+			Name: "main.main",
+			Locals: []Local{
+				{Kind: LocalTemp, Type: have},
+				{Kind: LocalTemp, Type: want},
+			},
+			Blocks: []Block{{
+				Stmts: []Stmt{
+					{Kind: StmtAssign, Rv: RvUse, Dest: LocalPlace(0), A: Zero(have)},
+					{Kind: StmtAssign, Rv: RvUse, Dest: LocalPlace(1), A: Move(LocalPlace(0), want)},
+				},
+				Term: Term{Kind: TermReturn},
+			}},
+		}
+		return Verify(Program{Types: table, File: source.New("sample.cb", ""), Funcs: []Func{main}, Main: 0})
+	}
+	if problems := build(func(plain types.Type, whole types.Type) (types.Type, types.Type) { return plain, whole }); len(problems) != 0 {
+		t.Errorf("a function that takes `inout` is not read as one that takes `inout var`:\n  %s", strings.Join(problems, "\n  "))
+	}
+	problems := build(func(plain types.Type, whole types.Type) (types.Type, types.Type) { return whole, plain })
+	if !strings.Contains(strings.Join(problems, "\n"), "moves a place of type") {
+		t.Errorf("a function that takes `inout var` is read as one that takes `inout`: %q", problems)
+	}
+}
+
+// TestFunctionValueOfTypeThatLendsLess checks that a function that may grow its
+// parameter is never made a value of a type that takes the parameter by `inout`: a
+// caller through that type may lend a window. The other way round is the widening that
+// the language allows.
+func TestFunctionValueOfTypeThatLendsLess(t *testing.T) {
+	build := func(grows bool, asked bool) []string {
+		table := types.New()
+		ints := table.Slice(types.Int)
+		none := table.Tuple([]types.Type{})
+		plain := table.Func([]types.Type{ints}, []types.Mode{types.ModeInout}, []bool{false}, false, none)
+		whole := table.Func([]types.Type{ints}, []types.Mode{types.ModeInout}, []bool{true}, false, none)
+		as := plain
+		if asked {
+			as = whole
+		}
+		fill := Func{
+			Name:   "main.fill",
+			Params: []int32{0},
+			Locals: []Local{{Kind: LocalParam, Name: "dst", Type: ints, Ref: true, Whole: grows}},
+			Blocks: []Block{{Term: Term{Kind: TermReturn}}},
+		}
+		main := Func{
+			Name:   "main.main",
+			Locals: []Local{{Kind: LocalVar, Name: "f", Type: as}},
+			Blocks: []Block{{
+				Stmts: []Stmt{{Kind: StmtAssign, Rv: RvClosure, Dest: LocalPlace(0), Func: 0, Args: []Operand{}, Passes: []PassKind{}, Flag: true}},
+				Term:  Term{Kind: TermReturn},
+			}},
+		}
+		return Verify(Program{Types: table, File: source.New("sample.cb", ""), Funcs: []Func{fill, main}, Main: 1})
+	}
+	for _, c := range []struct{ grows, asked bool }{{false, false}, {false, true}, {true, true}} {
+		if problems := build(c.grows, c.asked); len(problems) != 0 {
+			t.Errorf("grows %v, asked %v: a function value that is fine is refused:\n  %s", c.grows, c.asked, strings.Join(problems, "\n  "))
+		}
+	}
+	problems := build(true, false)
+	if !strings.Contains(strings.Join(problems, "\n"), "is the variable that owns a slice") {
+		t.Errorf("a function that takes `inout var` is made a value of a type that takes `inout`: %q", problems)
+	}
+}
+
+// TestFunctionPlaceNotWrittenUnderAnotherType checks that the place of a function that
+// takes `inout` is not lent for writing as the place of one that takes `inout var`:
+// the callee could store there a function that grows its parameter, and through the
+// place's own type a window may be lent.
+func TestFunctionPlaceNotWrittenUnderAnotherType(t *testing.T) {
+	build := func(wider bool, pass PassKind) []string {
+		table := types.New()
+		ints := table.Slice(types.Int)
+		none := table.Tuple([]types.Type{})
+		plain := table.Func([]types.Type{ints}, []types.Mode{types.ModeInout}, []bool{false}, false, none)
+		whole := table.Func([]types.Type{ints}, []types.Mode{types.ModeInout}, []bool{true}, false, none)
+		have := whole
+		if wider {
+			have = plain
+		}
+		param := Local{Kind: LocalParam, Name: "e", Type: whole, Ref: pass == PassInout, Dependent: pass == PassLend}
+		set := Func{
+			Name:   "main.set",
+			Params: []int32{0},
+			Locals: []Local{param},
+			Blocks: []Block{{Term: Term{Kind: TermReturn}}},
+		}
+		main := Func{
+			Name:   "main.main",
+			Locals: []Local{{Kind: LocalVar, Name: "f", Type: have}},
+			Blocks: []Block{
+				{
+					Stmts: []Stmt{{Kind: StmtAssign, Rv: RvUse, Dest: LocalPlace(0), A: Zero(have)}},
+					Term:  Term{Kind: TermCall, Func: 0, Args: []Arg{{Value: Copy(LocalPlace(0), whole), Pass: pass}}, Dests: []Place{}, Then: 1},
+				},
+				{Term: Term{Kind: TermReturn}},
+			},
+		}
+		return Verify(Program{Types: table, File: source.New("sample.cb", ""), Funcs: []Func{set, main}, Main: 1})
+	}
+	if problems := build(false, PassInout); len(problems) != 0 {
+		t.Errorf("a place is not lent for writing under its own type:\n  %s", strings.Join(problems, "\n  "))
+	}
+	if problems := build(true, PassLend); len(problems) != 0 {
+		t.Errorf("a function that takes `inout` is not lent for reading as one that takes `inout var`:\n  %s", strings.Join(problems, "\n  "))
+	}
+	problems := build(true, PassInout)
+	if !strings.Contains(strings.Join(problems, "\n"), "for writing as a") {
+		t.Errorf("a function that takes `inout` is lent for writing as one that takes `inout var`: %q", problems)
+	}
+}

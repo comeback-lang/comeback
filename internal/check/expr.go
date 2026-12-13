@@ -619,6 +619,34 @@ func (c *checker) wrongType(node int32, found string, is string, target types.Ty
 	c.report(d)
 }
 
+// holdsWider reports whether two types differ only in the functions they hold, where
+// each function of the first could stand for one of the second: a `[]func(s inout []T)`
+// and a `[]func(s inout var []T)`. A function goes that way as a value of its own, and
+// what holds functions does not.
+func (c *checker) holdsWider(found types.Type, target types.Type) bool {
+	T := &c.info.Types
+	for depth := 0; depth < 8; depth++ {
+		k := T.Under(found)
+		if k != T.Under(target) {
+			return false
+		}
+		switch k {
+		case types.KindSlice, types.KindArray, types.KindPointer, types.KindOptional:
+		case types.KindMap:
+			if T.Key(T.Underlying(found)) != T.Key(T.Underlying(target)) {
+				return false
+			}
+		default:
+			return false
+		}
+		found, target = T.Elem(T.Underlying(found)), T.Elem(T.Underlying(target))
+		if T.Widens(found, target) {
+			return true
+		}
+	}
+	return false
+}
+
 // assign checks that an operand can be stored where a value of the target type is
 // needed, and gives an untyped operand that type. context names what takes the value,
 // as "parameter `n` of `fib`", and decl is the node that declares it, or 0.
@@ -653,13 +681,25 @@ func (c *checker) assign(x *operand, target types.Type, context string, decl int
 		c.doesNotImplement(*x, x.typ, target, context, decl)
 	case c.passedOtherwise(x.typ, target) >= 0:
 		c.wrongModes(*x, target, context, decl)
+	case c.holdsWider(x.typ, target):
+		d := diag.Diagnostic{
+			Code:    diag.WrongType,
+			Message: "`" + c.text(x.node) + "` is " + c.describe(*x) + ", but " + context + " is `" + c.typeName(target) + "`",
+			Primary: diag.Label{Span: c.span(x.node), Text: "expected `" + c.typeName(target) + "`, found " + c.kindOf(*x)},
+			Notes:   []string{"a function that takes `inout` can stand where one that takes `inout var` is asked for, one function at a time: what holds such functions keeps its type, since through `" + c.typeName(target) + "` a function that grows its parameter could be stored, and through `" + c.typeName(x.typ) + "` it could then be called with a window"},
+			Help:    []string{"build the `" + c.typeName(target) + "` from the functions themselves"},
+		}
+		if decl != 0 {
+			d.Related = []diag.Label{{Span: c.span(decl), Text: context + " is declared here"}}
+		}
+		c.report(d)
 	default:
 		c.wrongType(x.node, c.kindOf(*x), c.describe(*x), target, context, decl, T.IsNumeric(x.typ) && T.IsNumeric(target))
 	}
 	x.mode = modeInvalid
 }
 
-// passedOtherwise returns the first parameter that two function types pass in another
+// passedOtherwise returns the parameter to name when two function types pass one in another
 // way, when the types are alike in everything else, and -1 otherwise.
 func (c *checker) passedOtherwise(found types.Type, target types.Type) int {
 	T := &c.info.Types
@@ -670,14 +710,22 @@ func (c *checker) passedOtherwise(found types.Type, target types.Type) int {
 	if T.Count(a) != T.Count(b) || T.Variadic(a) != T.Variadic(b) || T.Results(a) != T.Results(b) {
 		return -1
 	}
-	first := -1
+	// A function that takes `inout` can stand where `inout var` is asked for, so that
+	// difference is named only when no parameter differs in a way that nothing mends.
+	first, refused := -1, -1
 	for i := T.Count(a) - 1; i >= 0; i-- {
 		if T.At(a, i) != T.At(b, i) {
 			return -1
 		}
-		if T.ParamMode(a, i) != T.ParamMode(b, i) || T.ParamWhole(a, i) != T.ParamWhole(b, i) {
+		switch {
+		case T.ParamMode(a, i) != T.ParamMode(b, i), T.ParamWhole(a, i) && !T.ParamWhole(b, i):
+			refused = i
+		case T.ParamWhole(a, i) != T.ParamWhole(b, i):
 			first = i
 		}
+	}
+	if refused >= 0 {
+		return refused
 	}
 	return first
 }
@@ -713,6 +761,10 @@ func (c *checker) wrongModes(x operand, target types.Type, context string, decl 
 		d.Related = []diag.Label{{Span: c.span(decl), Text: context + " is declared here"}}
 	}
 	switch {
+	case T.Widens(x.typ, target):
+		// Both types have a name: the value goes from one to the other by a conversion.
+		d.Notes = append(d.Notes, "a function that takes `inout` can stand where one that takes `inout var` is asked for, since whoever calls it lends the variable that owns the slice, which is more than it needs; but `"+c.typeName(x.typ)+"` and `"+c.typeName(target)+"` are two types with names of their own, and a value goes from one such type to another only where a conversion says so")
+		d.Fixes = []diag.Fix{{Span: c.span(x.node), Replacement: c.typeName(target) + "(" + c.tree.Text(x.node) + ")", Text: "convert it"}}
 	case T.ParamWhole(a, i) && T.ParamMode(b, i) == types.ModeInout:
 		d.Notes = append(d.Notes, "a function that takes a slice by `inout var` may grow it, and one that is called through `"+c.typeName(target)+"` may be lent a window, which cannot grow")
 	case T.ParamWhole(b, i) && T.ParamMode(a, i) == types.ModeInout:
@@ -807,8 +859,23 @@ func (c *checker) unary(node int32) operand {
 	T := &c.info.Types
 	switch n.Op {
 	case syntax.And:
+		before := len(c.diags)
 		x := c.expr(n.A)
 		if x.mode == modeInvalid {
+			if kind := c.tree.Node(c.strip(n.A)).Kind; (kind == syntax.NodeOr || kind == syntax.NodeTypeAssert) && len(c.diags) == before+1 && c.diags[before].Code == diag.MovedOutOfPlace {
+				// The value cannot be taken out of where it is, and the program did
+				// not ask for that: it wrote `&`, a borrow, where none can stand.
+				c.diags[before] = diag.Diagnostic{
+					Code:    diag.BorrowMisplaced,
+					Message: "`&` cannot be used here",
+					Primary: diag.Label{Span: source.Span{Start: n.Span.Start, End: n.Span.Start + 1}, Text: "a borrow is not a value that can be stored, returned or computed with"},
+					Notes: []string{
+						"`&` lends a place for a call or to a local variable: it is written on an argument for an `inout` parameter, on the value of a local variable (`v := &x`), after `range`, before what `if v := ...`, `or` and a type assertion unwrap, and on the arguments of `swap`, `replace` and `take`",
+						"without the `&` the value would be taken out of where it is, which this place does not allow",
+					},
+					Help: []string{"to use the value where it is, declare a local variable for the borrow, `v := " + c.unwrapped(node) + "`, and use `v`"},
+				}
+			}
 			return invalid()
 		}
 		at := c.ampSpan(n.A)
@@ -1525,8 +1592,15 @@ func (c *checker) conversion(node int32, target types.Type) operand {
 			// Two function types that differ only in how a parameter is passed.
 			a, b := T.Underlying(x.typ), T.Underlying(target)
 			d.Primary.Text = "this takes parameter " + strconv.Itoa(i+1) + " " + c.passing(a, i) + ", and `" + c.typeName(target) + "` takes it " + c.passing(b, i)
-			d.Notes = []string{"the type of a function says how each parameter is passed, since that is what a call does with its arguments: no conversion makes a function take its arguments another way"}
+			d.Notes = []string{"the type of a function says how each parameter is passed, since that is what a call does with its arguments: the one conversion between such types is from a function that takes a parameter by `inout` to a type that takes it by `inout var`"}
+			if T.ParamWhole(a, i) && T.ParamMode(b, i) == types.ModeInout {
+				d.Notes = append(d.Notes, "a function that takes a slice by `inout var` may grow it, and one that is called through `"+c.typeName(target)+"` may be lent a window, which cannot grow")
+			}
 			d.Help = []string{"a function literal of the type that is wanted can call the function, when what it is given fits"}
+			if T.ParamWhole(a, i) && T.ParamMode(b, i) == types.ModeInout {
+				// No literal mends this: what it is lent may be a window too.
+				d.Help = []string{}
+			}
 		}
 		c.report(d)
 		return invalid()
@@ -1579,8 +1653,10 @@ func (c *checker) conversion(node int32, target types.Type) operand {
 			y.root = x.root
 		}
 	}
-	if (x.mode == modeVar || x.place) && !T.IsCopy(target) {
-		// The same value under another type: it still lives in its place.
+	if (x.mode == modeVar || x.place) && !T.IsCopy(target) && T.Under(x.typ) == T.Under(target) {
+		// The same value under another type: it still lives in its place. A
+		// conversion between kinds, as `[]byte(s)` of a string, makes a new value
+		// that no variable holds.
 		y.place, y.root, y.reach = true, x.root, x.reach
 	}
 	return y

@@ -1,0 +1,12 @@
+package main
+
+func show(xs []int) { println(len(xs)) }
+
+// A deferred call through `f` holds `f` until the function returns: a call through
+// `f` in between is refused, in words about a call.
+func main() {
+	st := []int{1, 2, 3}
+	f := show
+	defer f(st)
+	f(st)
+}

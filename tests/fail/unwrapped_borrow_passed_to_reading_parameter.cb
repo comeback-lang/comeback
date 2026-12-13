@@ -1,0 +1,24 @@
+package main
+
+type Stack []int
+
+func (s inout Stack) Set(v int) { s[0] = v }
+
+type Setter interface {
+	inout Set(v int)
+}
+
+func size(s Stack) int { return len(s) }
+
+// The `&` is refused for a parameter that only reads. Removing it would take the
+// value out of `a`, which is not allowed either: the way is a local borrow.
+func count(a inout Setter) int {
+	return size(&a.(Stack) or {
+		return 0
+	})
+}
+
+func main() {
+	xs := Stack{1, 2}
+	println(count(&xs))
+}

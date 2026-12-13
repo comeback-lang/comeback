@@ -1,0 +1,13 @@
+error[E0402]: `&f` lends a `func(_ inout []int)`, but parameter `e` of `swapIn` is `Editor`
+  at fail/function_inout_lent_for_writing_as_inout_var.cb:22:9
+   |
+15 | func swapIn(e inout Editor) {
+   |             ~ parameter `e` of `swapIn` is declared here
+  ...
+22 |     swapIn(&f)
+   |            ^^ what is lent with `&` can be assigned: `f` could be given a function that takes its parameter by `inout var`
+   |
+note: a function that takes `inout` can stand where one that takes `inout var` is asked for, but a variable that holds one cannot be lent for writing as if it held the other: what is stored in it through `Editor` may grow its parameter, and `f` is of a type through which a window may be lent
+help: declare a variable of type `Editor`, and lend that
+
+cb: found 1 error; run `cb explain E0402` to read more about it

@@ -1,0 +1,11 @@
+error[E0402]: `both` is of type `func(_ inout []int, _ inout var []int)`, but variable `e` is `func(_ inout var []int, _ inout []int)`
+  at fail/function_inout_var_among_parameters_for_inout.cb:10:49
+   |
+10 |     var e func(a inout var []int, b inout []int) = both
+   |           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ variable `e` is declared here
+   |                                                    ^^^^ this takes parameter 2 by `inout var`, and `func(_ inout var []int, _ inout []int)` takes it by `inout`
+   |
+note: the type of a function says how each parameter is passed, since that is what a call does with its arguments: two function types are the same only when every parameter is passed the same way
+note: a function that takes a slice by `inout var` may grow it, and one that is called through `func(_ inout var []int, _ inout []int)` may be lent a window, which cannot grow
+
+cb: found 1 error; run `cb explain E0402` to read more about it
