@@ -1,0 +1,11 @@
+error[E0410]: `swap` changes `nodes[0:1][0].kids[0]`, but `nodes[0:1]` is a read only window
+  at fail/inline_window_element_swapped.cb:10:18
+   |
+10 |     swap(&nodes[0], &nodes[0:1][0].kids[0])
+   |                     ^^^^^^^^^^^^^^^^^^^^^^ this would change what the window only reads
+   |                      ~~~~~~~~~~ `nodes[0:1]` is a window made without `&`
+   |
+note: `s[a:b]` is a window to read through; `&s[a:b]` is one that elements can be written through, and nothing else may use the slice while it is alive
+help: give the window a name and write through that: `w := &nodes[0:1]`
+
+cb: found 1 error; run `cb explain E0410` to read more about it

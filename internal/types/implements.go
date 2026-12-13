@@ -12,7 +12,8 @@ const (
 	MethodDiffers            // the type has the method with another signature: Have
 	// MethodChanges is a method that takes its receiver by `inout` or by `sink` where
 	// the interface grants less: a method that the interface lists without a mode only
-	// reads the value, and one it lists as `inout` may change it.
+	// reads the value, one it lists as `inout` may change it, and one it lists as
+	// `inout var` may also grow it.
 	MethodChanges
 	// HoldsError is a result, or an optional of one: a value that may hold an error
 	// that nothing has handled. Stored in an interface value it would look like any
@@ -70,7 +71,7 @@ func (t Table) Implements(x Type, iface Type) Flaw {
 			if have.Sig != asked.Sig {
 				return Flaw{Kind: MethodDiffers, Asked: asked, Have: have.Sig}
 			}
-			if have.Mode > asked.Mode {
+			if have.Mode > asked.Mode || (have.Whole && !asked.Whole) {
 				// The value it holds may have the method with that receiver.
 				return Flaw{Kind: MethodChanges, Asked: asked, Found: Selection{Kind: InterfaceSel, Index: int32(at), Asked: have}}
 			}
@@ -104,7 +105,7 @@ func (t Table) has(x Type, asked IMethod) Flaw {
 		return Flaw{Kind: MethodChanges, Asked: asked, Found: sel}
 	}
 	switch {
-	case sel.Method.Mode > asked.Mode:
+	case sel.Method.Mode > asked.Mode, sel.Method.Whole && !asked.Whole:
 		return Flaw{Kind: MethodChanges, Asked: asked, Found: sel}
 	case sel.Method.Sig == Invalid:
 		// The signature of the method has a mistake that was reported.

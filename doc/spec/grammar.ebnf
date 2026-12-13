@@ -146,14 +146,15 @@ ExpressionList = Expression { "," Expression } .
 // ---- Functions and methods
 //
 // Either every parameter of a list has a name or none has. A mode says how a value is
-// handed to the function: "inout" lends it for writing, "sink" gives it away. It follows
-// the names it applies to, so a parameter that has a mode has a name, which may be "_":
-// in (sink Writer) the word sink is the name of the parameter.
+// handed to the function: "inout" lends it for writing, "inout var" lends a slice as the
+// variable that owns it, so that the function can grow it, and "sink" gives it away. It
+// follows the names it applies to, so a parameter that has a mode has a name, which may
+// be "_": in (sink Writer) the word sink is the name of the parameter.
 
 FunctionDecl = "func" identifier Signature Block .
 MethodDecl   = "func" Receiver identifier Signature Block .
 Receiver     = "(" [ identifier [ Mode ] ] Type ")" .
-Mode         = "inout" | "sink" .
+Mode         = "inout" [ "var" ] | "sink" .
 
 // The type after "!" is the error the function may return in place of its results.
 

@@ -252,6 +252,11 @@ var rules = []rule{
 		fails: []string{"interface_method_inout_receiver", "interface_asks_for_less_than_inout", "interface_inout_method_missing", "union_member_inout_receiver_into_interface"},
 	},
 	{
+		section: interfaces, rule: "`inout var` asks for more than `inout`: a method with an `inout var` receiver needs an interface that lists it as `inout var`, and such an interface takes every receiver",
+		runs:  []use{{"inout_var_through_interfaces", "inout var Push(v int)"}, {"inout_var_through_interfaces", "feed(&rg, 6)"}, {"inout_var_through_interfaces", "feed(&fx, 7)"}, {"inout_var_through_interfaces", "p = w"}},
+		fails: []string{"inout_var_method_for_interface_that_lists_inout", "interface_with_inout_var_method_as_interface_with_inout"},
+	},
+	{
 		section: interfaces, rule: "An interface lists each method once, may embed other interfaces, and has no methods of its own declared on it",
 		runs:  []use{{"interface_embedding", "interface {"}, {"shapes_iface", "type Scaler interface {\n\tShape"}, {"interface_overlap", "Wide\n\tNarrow\n\tA() int"}},
 		fails: []string{"interface_method_twice", "interface_method_two_signatures", "interface_method_blank", "interface_embeds_itself", "interface_embeds_through_another", "interface_embedded_disagree", "method_on_interface", "interface_method_arguments", "error_method_arguments"},

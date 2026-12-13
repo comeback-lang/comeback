@@ -1,0 +1,20 @@
+package main
+
+type Shape interface {
+	Area() int
+}
+
+type Sq struct{ side int }
+
+func (s Sq) Area() int { return s.side * s.side }
+
+func record(m inout map[Shape?]int, shapes []Shape) {
+	m[shapes[0]] = 1
+}
+
+func main() {
+	m := map[Shape?]int{}
+	shapes := []Shape{Sq{2}, Sq{3}}
+	record(&m, shapes)
+	println(len(m))
+}

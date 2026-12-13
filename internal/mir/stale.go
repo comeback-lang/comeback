@@ -40,7 +40,8 @@ func VerifyBorrows(p Program) []string {
 // The limits of the pass. A borrow that is made through another, turn after turn of a
 // loop, reaches ever further in: past maxReachDepth steps the pass keeps the place it
 // has and notes that the borrow reaches further. A local that may refer to more than
-// maxReach places is not followed.
+// maxReach places keeps one for each owner they start at, the whole of it, and is not
+// followed when even those are too many.
 const (
 	maxReachDepth = 8
 	maxReach      = 16
@@ -62,6 +63,9 @@ type reach struct {
 	// keep is set for a variable that a deferred call reaches where it is: the local
 	// stays good while the variable is there, whatever is written to it.
 	keep bool
+	// all is set, with deep, for a place that stands for every place which starts at
+	// its owner: the local refers to more places than the pass keeps apart.
+	all bool
 }
 
 // reaches is what the pass knows of one dependent local at one point.
@@ -98,14 +102,88 @@ type staleCheck struct {
 
 // globalNames says which package variables each function names, itself or through a
 // function it calls. byFunc is by function and package variable; anyFunc is by package
-// variable, for a call through an interface value, which may run any function that is
-// not one the program starts with; byValue is by package variable, for a call through
-// a function value, which may run any function that a function value is made of.
+// variable, for a call through an interface value whose methods cannot be listed, which
+// may run any function that is not one the program starts with; byValue is by package
+// variable, for a call through a function value, which may run any function that a
+// function value is made of.
 type globalNames struct {
 	byFunc  [][]bool
 	anyFunc []bool
 	byValue []bool
 	values  []int32
+}
+
+// Implementing returns the functions that a call through an interface value can run,
+// for the method at a slot of the interface type: for every type that is no interface
+// and has all the methods the interface type asks for, the function behind that
+// method. The second result is false when one of those types has the method in a way
+// that names no function; the call is then taken to run any function.
+//
+// This is the list of the third pass. The ownership checker has one of its own, and a
+// test compares both with the method tables that are emitted.
+func Implementing(p Program, iface types.Type, slot int32) ([]int32, bool) {
+	T := p.Types
+	funcs := []int32{}
+	u := T.Underlying(iface)
+	if T.Kind(u) != types.KindInterface {
+		return funcs, false
+	}
+	count := T.NumIMethods(u)
+	if slot < 0 || int(slot) >= count {
+		return funcs, false
+	}
+	wanted := T.IMethod(u, int(slot)).Name
+	for at := 0; at < T.NumTypes(); at++ {
+		x := types.Type(at)
+		if T.Kind(T.Underlying(x)) == types.KindInterface {
+			continue
+		}
+		fits := true
+		behind := int32(-1)
+		for m := 0; m < count && fits; m++ {
+			asked := T.IMethod(u, m)
+			sel := T.Lookup(x, asked.Name)
+			if sel.Kind != types.MethodSel || sel.Method.Sig != asked.Sig || sel.Method.Mode > asked.Mode || (sel.Method.Whole && !asked.Whole) {
+				fits = false
+			}
+			if asked.Name == wanted {
+				behind = sel.Method.Func
+			}
+		}
+		if !fits {
+			continue
+		}
+		if behind < 0 || int(behind) >= len(p.Funcs) {
+			return funcs, false
+		}
+		have := false
+		for _, f := range funcs {
+			have = have || f == behind
+		}
+		if !have {
+			funcs = append(funcs, behind)
+		}
+	}
+	return funcs, true
+}
+
+// methodNames returns the package variables that the functions behind a call through
+// an interface value name.
+func (n globalNames) methodNames(p Program, t Term) []bool {
+	if len(t.Args) == 0 {
+		return n.anyFunc
+	}
+	funcs, ok := Implementing(p, t.Args[0].Value.Type, t.Slot)
+	if !ok {
+		return n.anyFunc
+	}
+	uses := make([]bool, len(p.Globals))
+	for _, f := range funcs {
+		for g, is := range n.byFunc[f] {
+			uses[g] = uses[g] || is
+		}
+	}
+	return uses
 }
 
 // globalsNamed finds what every function of a program names.
@@ -165,7 +243,7 @@ func globalsNamed(p Program) globalNames {
 				case b.Term.Kind == TermCall && b.Term.Func >= 0 && int(b.Term.Func) < len(p.Funcs):
 					from = n.byFunc[b.Term.Func]
 				case b.Term.Kind == TermCallMethod:
-					from = n.anyFunc
+					from = n.methodNames(p, b.Term)
 				case b.Term.Kind == TermCallValue:
 					for _, v := range n.values {
 						for g, is := range n.byFunc[v] {
@@ -217,6 +295,8 @@ func (c *staleCheck) unnamed(t Term) {
 			return
 		}
 		uses = c.names.byFunc[t.Func]
+	case TermCallMethod:
+		uses = c.names.methodNames(c.p, t)
 	case TermCallValue:
 		uses = c.names.byValue
 		if t.A.Reads() {
@@ -334,17 +414,43 @@ func samePlaces(a Place, b Place) bool {
 // add puts a place among those a local may refer to.
 func (c *staleCheck) add(b *reaches, r reach) {
 	for i, have := range b.reach {
+		if covers(have, r) {
+			b.reach[i].writes = have.writes || r.writes
+			return
+		}
 		if samePlaces(have.place, r.place) && have.hold == r.hold && have.keep == r.keep {
 			b.reach[i].deep = have.deep || r.deep
 			b.reach[i].writes = have.writes || r.writes
 			return
 		}
 	}
-	if len(b.reach) >= maxReach {
+	if len(b.reach) < maxReach {
+		b.reach = append(b.reach, r)
+		return
+	}
+	// Too many places: those that start where the new one starts become one, the
+	// whole of that owner.
+	whole := reach{place: Place{Global: r.place.Global, Root: r.place.Root, Proj: []Proj{}}, deep: true, hold: r.hold, keep: r.keep, writes: r.writes, all: true}
+	kept := []reach{}
+	for _, have := range b.reach {
+		if covers(whole, have) {
+			whole.writes = whole.writes || have.writes
+			continue
+		}
+		kept = append(kept, have)
+	}
+	if len(kept) >= maxReach {
 		b.lost = true
 		return
 	}
-	b.reach = append(b.reach, r)
+	kept = append(kept, whole)
+	b.reach = kept
+}
+
+// covers reports whether a reach that stands for every place of its owner stands for
+// the place of another too.
+func covers(whole reach, r reach) bool {
+	return whole.all && whole.place.Global == r.place.Global && whole.place.Root == r.place.Root && whole.hold == r.hold && whole.keep == r.keep
 }
 
 // anyIndex is the step to an element, whichever: the pass does not tell indices apart.
@@ -608,6 +714,83 @@ func (c *staleCheck) lend(local int32, arg Arg, deferred bool) {
 	}
 }
 
+// wholeOf reports whether parameter i of a function stands for a variable of the caller
+// that owns its slice: the function may give it another length. A function that is
+// not known may.
+func (c *staleCheck) wholeOf(fn int32, i int) bool {
+	if fn < 0 || int(fn) >= len(c.p.Funcs) {
+		return true
+	}
+	f := c.p.Funcs[fn]
+	if i < 0 || i >= len(f.Params) {
+		return true
+	}
+	return f.Locals[f.Params[i]].Whole
+}
+
+// wholeArg reports the same of argument i of a call: by the function that is called,
+// by the type of a function value, or by the method an interface asks for.
+func (c *staleCheck) wholeArg(t Term, i int) bool {
+	T := c.p.Types
+	switch t.Kind {
+	case TermCall:
+		return c.wholeOf(t.Func, i)
+	case TermCallValue:
+		if sig := T.Underlying(t.A.Type); T.Kind(sig) == types.KindFunc && i < T.Count(sig) {
+			return T.ParamWhole(sig, i)
+		}
+	case TermCallMethod:
+		if i == 0 {
+			return false // the interface value
+		}
+		if len(t.Args) > 0 {
+			iface := T.Underlying(t.Args[0].Value.Type)
+			if T.Kind(iface) == types.KindInterface && t.Slot >= 0 && int(t.Slot) < T.NumIMethods(iface) {
+				if sig := T.IMethod(iface, int(t.Slot)).Sig; i-1 < T.Count(sig) {
+					return T.ParamWhole(sig, i-1)
+				}
+			}
+		}
+	}
+	return true
+}
+
+// callersWindow reports whether a place is a whole parameter that holds the bits of a
+// slice the caller lent for reading. The parameter is a header of the function's own;
+// the elements are the caller's.
+func (c *staleCheck) callersWindow(place Place) bool {
+	if place.Global || len(place.Proj) != 0 {
+		return false
+	}
+	l := c.f.Locals[place.Root]
+	return l.Kind == LocalParam && l.Dependent && !l.Ref && c.p.Types.Under(l.Type) == types.KindSlice
+}
+
+// ofItself reports whether an assignment to a slice parameter that was lent for
+// reading gives it the bits of a dependent local that refers to that parameter and to
+// nothing else: windows of it, or no elements at all on a path where the local was
+// given none.
+func (c *staleCheck) ofItself(s Stmt) bool {
+	if s.Kind != StmtAssign || s.Rv != RvUse || s.A.Kind != OperandCopy {
+		return false
+	}
+	d := c.wholeDep(s.A.Place)
+	if d < 0 || c.st[d].lost || c.st[d].stale != 0 {
+		return false
+	}
+	// A parameter refers to what the caller lent it, which the pass keeps no place
+	// for. A variable of the function that refers to nothing holds no elements yet.
+	if len(c.st[d].reach) == 0 && c.f.Locals[s.A.Place.Root].Kind == LocalParam {
+		return false
+	}
+	for _, r := range c.st[d].reach {
+		if r.place.Global || r.place.Root != s.Dest.Root {
+			return false
+		}
+	}
+	return true
+}
+
 // rebound marks what a new value for a dependent local, or the end of its storage,
 // does to the function values and deferred calls that were given its address.
 func (c *staleCheck) rebound(local int32) {
@@ -678,7 +861,7 @@ func (c *staleCheck) say(key string, text string) {
 // long as it runs. A function value that is lent to be called writes what it was made
 // to write, and only reads the rest of what it captured: another argument may read
 // that too.
-func (c *staleCheck) alone(args []Arg) {
+func (c *staleCheck) alone(args []Arg, whole func(i int) bool) {
 	for i, arg := range args {
 		if !arg.Value.Reads() {
 			continue
@@ -689,7 +872,7 @@ func (c *staleCheck) alone(args []Arg) {
 			continue
 		}
 		more := []Proj{}
-		if arg.Pass == PassInout && c.isSlice(arg.Value.Place) {
+		if arg.Pass == PassInout && c.isSlice(arg.Value.Place) && !whole(i) {
 			more = append(more, anyIndex())
 		}
 		d := c.wholeDep(arg.Value.Place)
@@ -860,7 +1043,7 @@ func (c *staleCheck) stmtStep(s Stmt) {
 		}
 	case RvClosure, RvDefer:
 		// The function reaches everything it is given at once when it runs.
-		c.alone(s.Passed())
+		c.alone(s.Passed(), func(i int) bool { return c.wholeOf(s.Func, i) })
 		if s.Rv == RvDefer && s.Func >= 0 && int(s.Func) < len(c.names.byFunc) {
 			// A call that is held back lends what it is given until it runs.
 			for i, arg := range s.Passed() {
@@ -897,6 +1080,19 @@ func (c *staleCheck) stmtStep(s Stmt) {
 		}
 	}
 	if !defines {
+		if c.callersWindow(s.Dest) {
+			// A slice parameter that the caller lent for reading is given another
+			// window. What refers to its elements refers to storage of the caller,
+			// which is there for the whole call and which the function cannot
+			// change: nothing goes stale. The window must be one of the parameter
+			// itself: a window of anything else could outlive what it refers to,
+			// and nothing here would follow it. The checker saw to that; this pass
+			// does not take its word.
+			if !c.ofItself(s) {
+				c.say("parameter", "a slice parameter that was lent for reading is given something else than a window of itself")
+			}
+			return
+		}
 		c.change(s.Dest, []Proj{}, -1)
 		return
 	}
@@ -975,7 +1171,7 @@ func (c *staleCheck) termStep(t Term, edge func(to int32)) {
 			edge(to)
 		}
 	case TermCall, TermCallMethod, TermCallValue:
-		c.alone(t.Args)
+		c.alone(t.Args, func(i int) bool { return c.wholeArg(t, i) })
 		c.unnamed(t)
 		captures := 0
 		if t.Kind == TermCall && t.Func >= 0 && int(t.Func) < len(c.p.Funcs) {
@@ -995,7 +1191,7 @@ func (c *staleCheck) termStep(t Term, edge func(to int32)) {
 				// The function may write what it was lent: the elements of a slice,
 				// and anything else as a whole. A variable that a function literal
 				// captured is the variable itself.
-				if c.isSlice(arg.Value.Place) && i >= captures {
+				if c.isSlice(arg.Value.Place) && i >= captures && !c.wholeArg(t, i) {
 					c.change(arg.Value.Place, []Proj{anyIndex()}, -1)
 				} else {
 					c.change(arg.Value.Place, []Proj{}, -1)
@@ -1061,7 +1257,7 @@ func (c *staleCheck) join(to int32) bool {
 		for _, r := range from.reach {
 			known := false
 			for _, old := range have.reach {
-				known = known || (samePlaces(old.place, r.place) && old.hold == r.hold && (old.deep || !r.deep))
+				known = known || covers(old, r) || (samePlaces(old.place, r.place) && old.hold == r.hold && (old.deep || !r.deep))
 			}
 			if !known {
 				before := have.lost

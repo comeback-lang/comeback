@@ -1,0 +1,12 @@
+package main
+
+func mix(w inout []int) int {
+	rest := w
+	w[0] = 1
+	return rest[0]
+}
+
+func main() {
+	xs := []int{0, 0, 0}
+	println(mix(&xs))
+}

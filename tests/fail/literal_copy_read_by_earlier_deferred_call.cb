@@ -1,0 +1,10 @@
+package main
+
+// a deferred literal made before the escaping writer reads the variable at exit
+func main() {
+	n := 0
+	defer func() { println(n) }()
+	fs := []func(){}
+	fs = append(fs, func() { n++ })
+	fs[0]()
+}

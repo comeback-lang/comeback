@@ -1,0 +1,13 @@
+error[E0819]: `Pusher` lists `Push` as `inout var`, and `st[1:]` is a window
+  at fail/window_lent_as_interface_with_inout_var_method.cb:19:8
+   |
+10 |     inout var Push(v int)
+   |     ~~~~~~~~~~~~~~~~~~~~~ the interface lists `Push` as `inout var`: it may grow the value
+  ...
+19 |     feed(&st[1:])
+   |           ^^^^^^ a part of `st`: a window
+   |
+note: what is lent as `inout var` is the variable that owns a slice: the function may grow the slice, cut it short and give the variable another one. A window has no length of its own to change, and what it refers to belongs to another variable
+help: lend the whole slice: `&st`
+
+cb: found 1 error; run `cb explain E0819` to read more about it

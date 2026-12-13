@@ -215,7 +215,7 @@ func (c *checker) collectMethod(fi int32) {
 	case recv.Flag&syntax.FlagSink != 0:
 		mode = types.ModeSink
 	}
-	c.info.Types.AddMethod(named, types.Method{Name: name, Mode: mode, Func: fi})
+	c.info.Types.AddMethod(named, types.Method{Name: name, Mode: mode, Whole: mode == types.ModeInout && recv.Flag&syntax.FlagVar != 0, Func: fi})
 }
 
 func (c *checker) notAType(node int32, obj int32) {
@@ -706,6 +706,13 @@ func (c *checker) signature(fi int32) {
 		case recv.Flag&syntax.FlagSink != 0:
 			o.Mode = types.ModeSink
 		}
+		if recv.Flag&syntax.FlagVar != 0 && o.Mode == types.ModeInout {
+			from := c.span(decl.D).Start
+			if recv.A != 0 {
+				from = c.span(recv.A).End
+			}
+			o.Whole = c.wholeSlice(f.RecvType, "receiver", o.Name, from, c.span(recv.B).Start)
+		}
 		f.Recv = c.add(o)
 		if f.RecvType != types.Invalid {
 			c.info.TypeOf[recv.B] = f.RecvType
@@ -713,6 +720,7 @@ func (c *checker) signature(fi int32) {
 	}
 	paramTypes := []types.Type{}
 	paramModes := []types.Mode{}
+	paramWholes := []bool{}
 	variadic := false
 	count := c.tree.ListLen(sig.A)
 	for i := 0; i < count; i++ {
@@ -734,15 +742,28 @@ func (c *checker) signature(fi int32) {
 		}
 		if mode == types.ModeInout && g.Flag&syntax.FlagVariadic != 0 {
 			at := c.modeSpan(group)
+			written := pick(g.Flag&syntax.FlagVar != 0, "inout var", "inout")
 			c.report(diag.Diagnostic{
 				Code:    diag.InvalidVariadic,
 				Message: "a `...` parameter cannot be `inout`",
 				Primary: diag.Label{Span: source.Span{Start: at.Start, End: at.Start + len("inout")}, Text: "the values of a `...` parameter are put in a slice made for the call"},
 				Notes:   []string{"`inout` lends a variable of the caller for writing, and the slice of a `...` parameter belongs to no variable: what the function changed would be lost when it returns"},
-				Fixes:   []diag.Fix{{Span: at, Replacement: "", Text: "remove `inout`"}},
-				Help:    []string{"to change a slice of the caller, declare the parameter `inout []" + c.text(g.B) + "`, without `...`"},
+				Fixes:   []diag.Fix{{Span: at, Replacement: "", Text: "remove `" + written + "`"}},
+				Help:    []string{"to change a slice of the caller, declare the parameter `" + written + " []" + c.text(g.B) + "`, without `...`"},
 			})
 			mode = types.ModeDefault
+		}
+		whole := false
+		if g.Flag&syntax.FlagVar != 0 && mode == types.ModeInout {
+			from, name := c.span(group).Start, ""
+			if names := c.tree.ListLen(g.A); names > 0 {
+				last := c.tree.ListAt(g.A, names-1)
+				from, name = c.span(last).End, c.tree.Name(last)
+				if names > 1 {
+					name = ""
+				}
+			}
+			whole = c.wholeSlice(t, "parameter", name, from, c.span(g.B).Start)
 		}
 		if g.Flag&syntax.FlagVariadic != 0 {
 			switch {
@@ -761,7 +782,7 @@ func (c *checker) signature(fi int32) {
 		}
 		names := c.tree.ListLen(g.A)
 		for k := 0; k < max(names, 1); k++ {
-			o := Object{Kind: ObjVar, Type: t, Func: fi, Param: true, Mode: mode, state: resolved}
+			o := Object{Kind: ObjVar, Type: t, Func: fi, Param: true, Mode: mode, Whole: whole, state: resolved}
 			if names > 0 {
 				o.Ident = c.tree.ListAt(g.A, k)
 				o.Name = c.tree.Name(o.Ident)
@@ -770,6 +791,7 @@ func (c *checker) signature(fi int32) {
 			f.Params = append(f.Params, c.add(o))
 			paramTypes = append(paramTypes, t)
 			paramModes = append(paramModes, mode)
+			paramWholes = append(paramWholes, whole)
 		}
 	}
 	resultTypes := []types.Type{}
@@ -846,7 +868,7 @@ func (c *checker) signature(fi int32) {
 			results = c.info.Types.Tuple([]types.Type{c.result(value, f.Err, sig.C)})
 		}
 	}
-	f.Sig = c.info.Types.Func(paramTypes, paramModes, variadic, results)
+	f.Sig = c.info.Types.Func(paramTypes, paramModes, paramWholes, variadic, results)
 	c.info.Funcs[fi] = f
 	if f.Method && f.RecvType != types.Invalid && c.sound(fi) {
 		c.info.Types.SetMethodSig(f.RecvType, f.Name, f.Sig)
@@ -936,6 +958,7 @@ func (c *checker) typeOf(node int32) types.Type {
 			c.noCopyHere(node)
 			return types.Invalid
 		}
+		c.names(c.info.Objects[obj].Type)
 		return c.info.Objects[obj].Type
 	case syntax.NodeParen:
 		return c.typeExpr(n.A)
@@ -1150,12 +1173,15 @@ func (c *checker) bodies() {
 		c.open()
 		if f.Recv != 0 {
 			c.declare(f.Recv)
+			c.names(c.info.Objects[f.Recv].Type)
 		}
 		for _, p := range f.Params {
 			c.declare(p)
+			c.names(c.info.Objects[p].Type)
 		}
 		for _, r := range f.Results {
 			c.declare(r)
+			c.names(c.info.Objects[r].Type)
 		}
 		c.targets = []target{}
 		c.labels = []label{}
@@ -1244,6 +1270,14 @@ func (c *checker) labelSpan(ident int32) source.Span {
 	return source.Span{Start: span.Start, End: end}
 }
 
+// keptToBeFreed reports whether a variable that nothing reads is there for what happens
+// when it dies: it owns a value of a type with a cleanup method, in the variable
+// itself. Such a variable counts as used by its declaration, since the end of its
+// scope runs code the program asked for. A borrow or a window owns nothing.
+func (c *checker) keptToBeFreed(o Object) bool {
+	return !o.Borrow && !o.Window && c.info.Types.HoldsCleanup(o.Type)
+}
+
 // closeScope leaves the current scope and reports the local variables it declared
 // that nothing reads.
 func (c *checker) closeScope() {
@@ -1251,6 +1285,9 @@ func (c *checker) closeScope() {
 	for _, name := range sortedNames(names) {
 		o := c.info.Objects[names[name]]
 		if o.Kind != ObjVar || o.Param || o.Result || o.Used || o.Type == types.Invalid {
+			continue
+		}
+		if c.keptToBeFreed(o) {
 			continue
 		}
 		c.report(diag.Diagnostic{
@@ -1432,6 +1469,13 @@ func (c *checker) initCycle(specs []int32, needs [][]int, done []bool, start int
 	}
 	step := func(i int) string {
 		this, next := c.info.Objects[path[i]], c.info.Objects[path[(i+1)%len(path)]]
+		if t, cleaned := c.cleanupUse[edge{from: path[i], to: path[(i+1)%len(path)]}]; cleaned {
+			// A value that dies, and the cleanup method the compiler calls for it.
+			if this.Kind == ObjVar {
+				return "to compute `" + this.Name + "`, a `" + c.typeName(t) + "` may be cleaned up, which runs its `cleanup` method"
+			}
+			return "a `" + c.typeName(t) + "` may be cleaned up in `" + this.Name + "`, which runs its `cleanup` method"
+		}
 		if c.indirectUse[edge{from: path[i], to: path[(i+1)%len(path)]}] {
 			// A call through an interface, which may find this method.
 			if this.Kind == ObjVar {

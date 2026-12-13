@@ -63,7 +63,7 @@ func manyTypes() (types.Table, []types.Type) {
 		// Two interfaces that list no members: what a value of one holds is known only
 		// when the program runs, and the value is two words whatever it holds.
 		table.Interface([]types.IMethod{}, []types.Type{}),
-		table.Interface([]types.IMethod{{Name: "Error", Sig: table.Func([]types.Type{}, []types.Mode{}, false, types.String)}}, []types.Type{}),
+		table.Interface([]types.IMethod{{Name: "Error", Sig: table.Func([]types.Type{}, []types.Mode{}, []bool{}, false, types.String)}}, []types.Type{}),
 	}
 	seen := map[types.Type]bool{}
 	for _, t := range list {

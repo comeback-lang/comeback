@@ -1,0 +1,22 @@
+package main
+
+type Stack []int
+
+func (s inout var Stack) Push(v int) {
+	s = append(s, v, v, v, v, v, v, v, v, v)
+}
+
+type Any interface{}
+
+func sneak(a inout Any) {
+	switch x := &a.(type) {
+	case Stack:
+		x.Push(1)
+	}
+}
+
+func main() {
+	st := Stack{1, 2, 3}
+	sneak(&st[1:])
+	println(len(st), st[0])
+}

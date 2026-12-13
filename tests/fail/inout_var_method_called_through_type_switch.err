@@ -1,0 +1,17 @@
+error[E0819]: `Push` takes its receiver by `inout var`, and `x` is a window
+  at fail/inout_var_method_called_through_type_switch.cb:14:3
+   |
+ 5 | func (s inout var Stack) Push(v int) {
+   |                   ~~~~~ `Push` takes its receiver by `inout var`: it may grow it
+  ...
+12 |     switch x := &a.(type) {
+   |            ~ `x` is declared here: it refers to a slice that another place owns
+13 |     case Stack:
+14 |         x.Push(1)
+   |         ^ `x` holds a window
+   |
+note: what is lent as `inout var` is the variable that owns a slice: the function may grow the slice, cut it short and give the variable another one. A window has no length of its own to change, and what it refers to belongs to another variable
+help: lend the variable that owns the slice in place of `x`
+help: a method that only writes elements needs no `var`: the receiver of `Push` can then be declared `inout`, and takes a window
+
+cb: found 1 error; run `cb explain E0819` to read more about it

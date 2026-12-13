@@ -1,0 +1,59 @@
+package main
+
+type Stack []int
+
+func (s inout var Stack) Push(v int) {
+	s = append(s, v)
+}
+
+type Ring []int
+
+func (r inout Ring) Push(v int) {
+	r[0] = v
+}
+
+type Fixed struct{ n int }
+
+func (f Fixed) Push(v int) {
+	println("fixed", f.n, v)
+}
+
+type Pusher interface {
+	inout var Push(v int)
+}
+
+type Writer interface {
+	inout Push(v int)
+}
+
+func feed(p inout Pusher, v int) {
+	p.Push(v)
+}
+
+func swapTwo(a, b inout var []int) {
+	swap(&a, &b)
+	a = append(a, 0)
+}
+
+func main() {
+	st := Stack{1}
+	rg := Ring{1, 2}
+	fx := Fixed{n: 3}
+	feed(&st, 5)
+	feed(&rg, 6)
+	feed(&fx, 7)
+	println(len(st), st[1], rg[0])
+	var p Pusher = Stack{}
+	p.Push(1)
+	p.Push(2)
+	p = Ring{0}
+	p.Push(4)
+	var w Writer = Ring{0, 0}
+	w.Push(8)
+	p = w
+	p.Push(9)
+	xs := []int{1}
+	ys := []int{2, 3}
+	swapTwo(&xs, &ys)
+	println(len(xs), len(ys))
+}

@@ -1,0 +1,16 @@
+error[E0819]: `Push` takes its receiver by `inout var`, and `w` is a window
+  at fail/inout_var_method_called_on_window.cb:16:2
+   |
+ 5 | func (s inout var Stack) Push(v int) {
+   |                   ~~~~~ `Push` takes its receiver by `inout var`: it may grow it
+  ...
+15 |     w := &st[1:]
+   |     ~ `w` is declared here: it refers to a slice that another place owns
+16 |     w.Push(4)
+   |     ^ `w` holds a window
+   |
+note: what is lent as `inout var` is the variable that owns a slice: the function may grow the slice, cut it short and give the variable another one. A window has no length of its own to change, and what it refers to belongs to another variable
+help: lend the variable that owns the slice in place of `w`
+help: a method that only writes elements needs no `var`: the receiver of `Push` can then be declared `inout`, and takes a window
+
+cb: found 1 error; run `cb explain E0819` to read more about it

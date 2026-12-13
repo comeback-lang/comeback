@@ -1,0 +1,13 @@
+File package=main
+
+error[E0101]: `var` goes with `inout`, not with `sink`
+  at Mode/sink_var.cb:3:19
+  |
+3 | func keep(xs sink var []int) {
+  |                   ^^^ what is given by `sink` is owned already
+  |
+note: `inout var` lends a slice as the variable that owns it, so that the function can grow it; `sink` hands the slice over, and its new owner can grow it without the word
+help: remove `var`
+  |
+3 | func keep(xs sink var []int) {
+  |                   ---

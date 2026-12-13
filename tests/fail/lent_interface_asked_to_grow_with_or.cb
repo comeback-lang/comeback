@@ -1,0 +1,29 @@
+package main
+
+type Stack []int
+
+func (s inout var Stack) Push(v int) { s = append(s, v, v, v, v, v, v, v, v, v) }
+func (s inout Stack) Set(v int)      { s[0] = v }
+
+type Setter interface {
+	inout Set(v int)
+}
+
+type Pusher interface {
+	inout var Push(v int)
+}
+
+func feed(p inout Pusher) {
+	p.Push(1)
+}
+
+func sneak(a inout Setter) {
+	p := &a.(Pusher) or { return }
+	feed(&p)
+}
+
+func main() {
+	st := Stack{1, 2, 3}
+	sneak(&st[1:])
+	println(len(st), st[0])
+}

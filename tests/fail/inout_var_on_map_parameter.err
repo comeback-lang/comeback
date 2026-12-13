@@ -1,0 +1,13 @@
+error[E0820]: `inout var` is for a slice, and `t` is a `Table`
+  at fail/inout_var_on_map_parameter.cb:5:18
+  |
+5 | func set(t inout var Table) {
+  |                  ^^^ `inout` lends the variable already
+  |
+note: `inout` lends a value of any type but a slice as the variable that holds it, and the function may assign it as a whole; only a slice needs `var`, because an `inout` slice without it is a window, which may be a part of the caller's slice
+help: remove `var`
+  |
+5 | func set(t inout var Table) {
+  |                  ---
+
+cb: found 1 error; run `cb explain E0820` to read more about it

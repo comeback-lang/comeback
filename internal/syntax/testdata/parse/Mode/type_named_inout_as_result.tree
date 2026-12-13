@@ -1,0 +1,24 @@
+File package=main
+  TypeDecl
+    TypeSpec
+      name: Ident inout
+      type: Ident int
+  FuncDecl
+    name: Ident f
+    signature: Signature
+      results:
+        Param
+          type: Ident inout
+    body: Block
+      Return
+        Int 1
+  TypeDecl
+    TypeSpec
+      name: Ident T
+      type: InterfaceType
+        MethodSpec
+          name: Ident M
+          signature: Signature
+            results:
+              Param
+                type: Ident inout

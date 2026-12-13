@@ -1,0 +1,4 @@
+package main
+
+func f() (xs inout var []int) {
+}

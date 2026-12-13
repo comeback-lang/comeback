@@ -49,10 +49,61 @@ func (c *checker) modeSpan(group int32) source.Span {
 			for end < to && c.tree.File.Text[end] == ' ' {
 				end++
 			}
+			if v := c.varSpan(end, to); v.Start == end {
+				end = v.End // `inout var`
+			}
 			return source.Span{Start: from + at, End: end}
 		}
 	}
 	return c.span(group)
+}
+
+// varSpan returns where the word `var` of `inout var` stands between two offsets of
+// the file, with the blanks after it, or an empty span when it is not there.
+func (c *checker) varSpan(from int, to int) source.Span {
+	at := strings.Index(c.tree.File.Text[from:to], "var")
+	if at < 0 {
+		return source.Span{Start: to, End: to}
+	}
+	end := from + at + len("var")
+	for end < to && c.tree.File.Text[end] == ' ' {
+		end++
+	}
+	return source.Span{Start: from + at, End: end}
+}
+
+// wholeSlice checks `inout var` on a parameter or a receiver: the type is a slice.
+// what is "parameter" or "receiver", name the name it was given, or nothing. from and
+// to are where the mode stands. It reports whether the mark holds.
+func (c *checker) wholeSlice(t types.Type, what string, name string, from int, to int) bool {
+	T := &c.info.Types
+	if t == types.Invalid {
+		return false
+	}
+	if T.Under(t) == types.KindSlice {
+		return true
+	}
+	at := c.varSpan(from, to)
+	word := source.Span{Start: at.Start, End: at.Start + len("var")}
+	subject := "this " + what
+	if name != "" && name != "_" {
+		subject = "`" + name + "`"
+	}
+	d := diag.Diagnostic{
+		Code:    diag.VarNotSlice,
+		Message: "`inout var` is for a slice, and " + subject + " is " + c.a(t),
+		Primary: diag.Label{Span: word, Text: "`inout` lends the variable already"},
+		Notes:   []string{"`inout` lends a value of any type but a slice as the variable that holds it, and the function may assign it as a whole; only a slice needs `var`, because an `inout` slice without it is a window, which may be a part of the caller's slice"},
+		Fixes:   []diag.Fix{{Span: at, Replacement: "", Text: "remove `var`"}},
+	}
+	if T.IsDynamic(t) && !T.IsUnion(t) {
+		// An interface value that is lent holds the caller's value where it is: it
+		// is not the caller's variable, and the word `var` would not make it one.
+		d.Primary.Text = "`var` asks for the variable that owns a slice, and this is an interface value"
+		d.Notes = []string{"an `inout` parameter of an interface type is lent the value the caller keeps, under the methods of the interface: those listed as `inout` may change it, and the parameter is not assigned as a whole. To let a method grow a slice through the interface, list that method as `inout var` in the interface"}
+	}
+	c.report(d)
+	return false
 }
 
 // paramMode returns the mode of the parameter that argument i of a call goes to.
@@ -62,6 +113,15 @@ func (c *checker) paramMode(fi int32, i int) types.Mode {
 		return types.ModeDefault
 	}
 	return c.info.Objects[f.Params[min(i, len(f.Params)-1)]].Mode
+}
+
+// paramOf returns the parameter that argument i of a call goes to, or 0.
+func (c *checker) paramOf(fi int32, i int) int32 {
+	f := c.info.Funcs[fi]
+	if len(f.Params) == 0 {
+		return 0
+	}
+	return f.Params[min(i, len(f.Params)-1)]
 }
 
 // isBorrow reports whether an expression is written with `&` in front.
@@ -293,8 +353,9 @@ func (c *checker) operandOf(node int32) int32 {
 // pass checks one argument against the parameter it goes to: the mode says whether the
 // argument is lent, lent for writing, or given away. context names the parameter, and
 // decl is the node that declares it. value is set for one of the values of a `...`
-// parameter, which are stored in a slice that the call builds.
-func (c *checker) pass(x *operand, mode types.Mode, t types.Type, context string, decl int32, value bool) {
+// parameter, which are stored in a slice that the call builds. param is the parameter,
+// or 0.
+func (c *checker) pass(x *operand, mode types.Mode, t types.Type, context string, decl int32, value bool, param int32) {
 	if x.mode == modeInvalid {
 		return
 	}
@@ -326,6 +387,9 @@ func (c *checker) pass(x *operand, mode types.Mode, t types.Type, context string
 		x.mode = modeInvalid
 	case x.amp:
 		c.lend(x, t, context, decl)
+		if x.mode != modeInvalid && param != 0 {
+			c.lentTo(x, param, context, decl)
+		}
 	case mode == types.ModeInout:
 		d := diag.Diagnostic{
 			Code:    diag.MissingBorrow,
@@ -383,6 +447,22 @@ func (c *checker) lend(x *operand, t types.Type, context string, decl int32) {
 	case w.state == wayFound && len(w.steps) == 0:
 	case w.state == wayFound && len(w.steps) == 1 && w.steps[0].Kind == ConvInterface:
 		// The function gets the method table and the address of the caller's value.
+		if x.window && T.Under(x.typ) == types.KindSlice {
+			for i := 0; i < T.NumIMethods(t); i++ {
+				m := T.IMethod(t, i)
+				if !m.Whole {
+					continue
+				}
+				// A method of the interface may grow the value, and a window cannot.
+				declared := diag.Label{}
+				if m.Func >= 0 && int(m.Func) < len(c.info.Funcs) && c.info.Funcs[m.Func].Decl != 0 {
+					declared = diag.Label{Span: c.span(c.info.Funcs[m.Func].Decl), Text: "the interface lists `" + m.Name + "` as `inout var`: it may grow the value"}
+				}
+				c.wholeNeeded(*x, inner, "`"+c.typeName(t)+"` lists `"+m.Name+"` as `inout var`", declared, "")
+				x.mode = modeInvalid
+				return
+			}
+		}
 		c.info.Conv[node] = c.steps(w.steps, x.typ)
 	case w.state == wayFound:
 		d := diag.Diagnostic{
@@ -411,12 +491,113 @@ func (c *checker) lend(x *operand, t types.Type, context string, decl int32) {
 		x.mode = modeInvalid
 		return
 	}
-	if c.locked(x.root) {
+	if c.sealed(x.root, node) {
 		c.frozen(node, x.root, "`"+c.text(node)+"` lends `"+c.text(inner)+"` for writing")
 		x.mode = modeInvalid
 		return
 	}
 	c.wrote(x.root, node)
+}
+
+// ranged reports whether a `range` loop around the statement walks a variable, or a
+// part of it.
+func (c *checker) ranged(root int32) bool {
+	for _, r := range c.ranging {
+		if root != 0 && r.root == root && r.fn == c.fn && !r.isMap {
+			return true
+		}
+	}
+	return false
+}
+
+// lentTo checks a slice that is lent for writing against the parameter it goes to: a
+// parameter that is declared `inout var` takes the variable that owns the slice, and a
+// window is none.
+func (c *checker) lentTo(x *operand, param int32, context string, decl int32) {
+	T := &c.info.Types
+	o := c.info.Objects[param]
+	if o.Type == types.Invalid || T.Under(o.Type) != types.KindSlice || T.Under(x.typ) != types.KindSlice {
+		return
+	}
+	if !o.Whole && c.ranged(x.root) {
+		if _, seen := c.loopLent[param]; !seen {
+			c.loopLent[param] = c.span(x.node)
+		}
+	}
+	if !x.window {
+		return
+	}
+	if !o.Whole {
+		if _, seen := c.windowLent[param]; !seen {
+			c.windowLent[param] = c.span(x.node)
+		}
+		return
+	}
+	declared := diag.Label{}
+	if decl != 0 {
+		declared = diag.Label{Span: c.span(decl), Text: "declared `inout var` here: the function may grow it"}
+	}
+	c.wholeNeeded(*x, c.operandOf(x.node), context+" is `inout var`", declared, "a function that only writes elements needs no `var`: "+context+" can then be declared `inout`, and takes a window")
+	x.mode = modeInvalid
+}
+
+// wholeNeeded reports a window where the variable that owns a slice is needed: what is
+// lent to a parameter declared `inout var`, the receiver of a method that takes it so,
+// or a value seen as an interface that lists such a method. node is the window as it
+// is written, lead the first half of the message, declared a label on the declaration
+// that asks for the variable, and otherwise a last way out, or nothing.
+func (c *checker) wholeNeeded(x operand, node int32, lead string, declared diag.Label, otherwise string) {
+	inner := c.strip(node)
+	n := c.tree.Node(inner)
+	d := diag.Diagnostic{
+		Code:    diag.WindowLentWhole,
+		Message: lead + ", and `" + c.text(node) + "` is a window",
+		Primary: diag.Label{Span: c.span(node), Text: "a window: it refers to elements that another slice owns"},
+		Notes:   []string{"what is lent as `inout var` is the variable that owns a slice: the function may grow the slice, cut it short and give the variable another one. A window has no length of its own to change, and what it refers to belongs to another variable"},
+	}
+	if declared.Text != "" {
+		d.Related = append(d.Related, declared)
+	}
+	last := func() {
+		if otherwise != "" {
+			d.Help = append(d.Help, otherwise)
+		}
+	}
+	switch {
+	case n.Kind == syntax.NodeIdent && x.lent != 0:
+		// A parameter of this function that is a window of its caller's slice: it
+		// can be declared `inout var` in its turn.
+		o := c.info.Objects[x.lent]
+		d.Primary.Text = "`" + o.Name + "` is an `inout` slice: a window of the caller's slice"
+		d.Related = append(d.Related, diag.Label{Span: c.span(o.Ident), Text: "`" + o.Name + "` is declared `inout`, without `var`"})
+		c.wantsVar(d, x.lent)
+		return
+	case n.Kind == syntax.NodeIdent && x.root != 0:
+		o := c.info.Objects[x.root]
+		d.Primary.Text = "`" + o.Name + "` holds a window"
+		if o.Ident != 0 {
+			d.Related = append(d.Related, diag.Label{Span: c.span(o.Ident), Text: "`" + o.Name + "` is declared here: it refers to a slice that another place owns"})
+		}
+		d.Help = append(d.Help, "lend the variable that owns the slice in place of `"+o.Name+"`")
+	case n.Kind == syntax.NodeSlice:
+		d.Primary.Text = "a part of `" + c.text(n.A) + "`: a window"
+		owner := true
+		if base := c.strip(n.A); c.tree.Node(base).Kind == syntax.NodeIdent && c.info.Ref[base] != 0 {
+			o := c.info.Objects[c.info.Ref[base]]
+			owner = !o.Window && !o.Borrow && !(o.Param && !o.Whole && o.Mode != types.ModeSink)
+		} else if c.tree.Node(c.strip(n.A)).Kind == syntax.NodeSlice {
+			owner = false
+		}
+		if owner {
+			d.Help = append(d.Help, "lend the whole slice: `&"+c.text(n.A)+"`")
+		} else {
+			d.Help = append(d.Help, "lend the variable that owns the slice in place of a part of `"+c.text(n.A)+"`")
+		}
+	default:
+		d.Help = append(d.Help, "lend the variable that owns the slice")
+	}
+	last()
+	c.report(d)
 }
 
 // given checks a value that was stored, returned or handed over. before is the operand
@@ -687,8 +868,53 @@ type local struct {
 	window bool
 	borrow bool
 	ro     bool  // nothing can be written through it
+	open   bool  // a window given without `&`: to write through when the function does
 	lit    int32 // the function literal it is declared from, plus one
 	bound  int32 // the method value it is declared from, plus one
+}
+
+// cut finds, in a place that is written or lent, a window that is written where it is
+// used and without `&`: the `xs[0:2]` of `xs[0:2][0]`. Such a window is one to read
+// through, like a variable declared `w := xs[0:2]`. The window that the place itself
+// is, as in `&xs[0:2]`, is not one of them. It returns 0 when there is none.
+func (c *checker) cut(node int32) int32 {
+	node = c.bare(node)
+	if n := c.tree.Node(node); n.Kind == syntax.NodeUnary && n.Op == syntax.And {
+		node = c.bare(n.A)
+	}
+	for top := true; node != 0; top = false {
+		n := c.tree.Node(node)
+		switch {
+		case n.Kind == syntax.NodeSlice && !top:
+			return node
+		case n.Kind == syntax.NodeSlice || n.Kind == syntax.NodeIndex || n.Kind == syntax.NodeSelector:
+			node = c.bare(n.A)
+		case n.Kind == syntax.NodeUnary && n.Op == syntax.Mul:
+			node = c.bare(n.A)
+		default:
+			return 0
+		}
+	}
+	return 0
+}
+
+// sealed reports whether nothing may be written through a place: its variable is
+// locked, or the place goes through a window that was made without `&`.
+func (c *checker) sealed(root int32, node int32) bool {
+	return c.locked(root) || c.cut(node) != 0
+}
+
+// cutWritten reports a write through a window that is written where it is used.
+func (c *checker) cutWritten(node int32, cut int32, action string) {
+	window := "`" + c.text(cut) + "`"
+	c.report(diag.Diagnostic{
+		Code:    diag.ReadOnly,
+		Message: action + ", but " + window + " is a read only window",
+		Primary: diag.Label{Span: c.span(node), Text: "this would change what the window only reads"},
+		Related: []diag.Label{{Span: c.span(cut), Text: window + " is a window made without `&`"}},
+		Notes:   []string{"`s[a:b]` is a window to read through; `&s[a:b]` is one that elements can be written through, and nothing else may use the slice while it is alive"},
+		Help:    []string{"give the window a name and write through that: `w := &" + c.text(cut) + "`"},
+	})
 }
 
 // locked reports whether nothing may be written through a variable: a parameter or
@@ -716,7 +942,7 @@ func (c *checker) wrote(obj int32, node int32) {
 		return
 	}
 	o := c.info.Objects[obj]
-	if (o.Borrow || o.undecided) && o.writtenAt == 0 {
+	if (o.Borrow || o.undecided || o.open) && o.writtenAt == 0 {
 		c.info.Objects[obj].writtenAt = node
 	}
 	if o.Borrow || o.Window || o.undecided {
@@ -767,6 +993,7 @@ func (c *checker) seenFrom(value int32) bool {
 type bound struct {
 	borrow int32
 	source int32
+	at     int32 // the value the borrow was given, when an assignment gave it
 }
 
 // spreadWrites marks as written through every borrow and window that a borrow which is
@@ -846,7 +1073,7 @@ func (c *checker) initial(value int32, name string, typed bool) (operand, local)
 		}
 		// A borrow of a slice is a window, and what can be done through a borrow is
 		// what can be done to the place it was made from.
-		return x, local{borrow: !window, window: window, ro: c.locked(x.root)}
+		return x, local{borrow: !window, window: window, ro: c.sealed(x.root, value)}
 	}
 	c.expect(value, useHeld)
 	self := c.selfName
@@ -871,7 +1098,10 @@ func (c *checker) initial(value int32, name string, typed bool) (operand, local)
 		if !c.rooted(x, value, true, "") {
 			return invalid(), local{}
 		}
-		return x, local{window: true, ro: x.ro}
+		if _, seen := c.kept[x.lent]; x.lent != 0 && !seen && c.tree.Node(c.bare(value)).Kind == syntax.NodeIdent {
+			c.kept[x.lent] = c.span(value)
+		}
+		return x, local{window: true, ro: x.ro, open: !x.ro}
 	}
 	if !c.consume(&x, newVariable+" `"+name+"`") {
 		return invalid(), local{}
@@ -882,7 +1112,7 @@ func (c *checker) initial(value int32, name string, typed bool) (operand, local)
 // variable declares a local variable of a kind. from is the value it is declared from,
 // and root the variable that value is part of.
 func (c *checker) variable(ident int32, t types.Type, kind local, from int32, root int32) int32 {
-	obj := c.add(Object{Kind: ObjVar, Name: c.tree.Name(ident), Type: t, Ident: ident, Func: c.fn, Window: kind.window, Borrow: kind.borrow, ReadOnly: kind.ro, From: from, Source: root, Lit: kind.lit, Bound: kind.bound, state: resolved})
+	obj := c.add(Object{Kind: ObjVar, Name: c.tree.Name(ident), Type: t, Ident: ident, Func: c.fn, Window: kind.window, Borrow: kind.borrow, ReadOnly: kind.ro, open: kind.open, From: from, Source: root, Lit: kind.lit, Bound: kind.bound, state: resolved})
 	c.declare(obj)
 	c.info.TypeOf[ident] = t
 	if kind.borrow {
@@ -939,6 +1169,12 @@ func (c *checker) frozenLocal(node int32, root int32, action string) {
 		if c.settled(o.Source) {
 			d.Help = []string{"a package variable is written in the body of an `init` function; state that changes while the program runs belongs in a local variable, passed with `&` to the functions that change it"}
 		}
+	case o.From != 0 && c.cut(o.From) != 0:
+		cut := c.cut(o.From)
+		window := "`" + c.text(cut) + "`"
+		d.Related = []diag.Label{{Span: c.span(cut), Text: "`" + o.Name + "` is made through " + window + ", a window made without `&`"}}
+		d.Notes = []string{"`s[a:b]` is a window to read through; `&s[a:b]` is one that elements can be written through, and nothing else may use the slice while it is alive"}
+		d.Help = []string{"give the window a name and make `" + o.Name + "` through that: `" + pick(o.Name == "w", "part", "w") + " := &" + c.text(cut) + "`"}
 	case o.Window && o.From != 0:
 		d.Related = []diag.Label{{Span: c.span(o.From), Text: "`" + o.Name + "` is a window made without `&`"}}
 		d.Notes = []string{"`s[a:b]` is a window to read through; `&s[a:b]` is one that elements can be written through, and nothing else may use the slice while it is alive"}
@@ -1036,6 +1272,9 @@ func (c *checker) rebind(l int32, r int32) bool {
 		return false
 	}
 	o := c.info.Objects[obj]
+	if c.lentSlice(obj) && c.windowLike(r) {
+		return c.rebindParameter(l, r, obj)
+	}
 	if o.Kind != ObjVar || o.Func == -1 || o.Param || o.Type == types.Invalid || !(o.Borrow || o.Window || o.undecided) {
 		return false
 	}
@@ -1072,8 +1311,8 @@ func (c *checker) rebind(l int32, r int32) bool {
 			c.wrongType(y.node, c.kindOf(y), c.describe(y), o.Type, "variable "+name, o.Ident, false)
 			return true
 		}
-		ro := c.locked(x.root)
-		c.binds = append(c.binds, bound{borrow: obj, source: x.root}, bound{borrow: obj, source: o.Source})
+		ro := c.sealed(x.root, r)
+		c.binds = append(c.binds, bound{borrow: obj, source: x.root, at: r}, bound{borrow: obj, source: o.Source})
 		c.standsFor(obj, r)
 		switch {
 		case o.Borrow && ro && !o.ReadOnly && o.writtenAt != 0:
@@ -1090,6 +1329,8 @@ func (c *checker) rebind(l int32, r int32) bool {
 		case o.Borrow:
 		case o.undecided:
 			c.decide(obj, local{window: true, ro: ro}, r, x.root)
+		case ro && !o.ReadOnly && o.open:
+			c.narrowed = append(c.narrowed, narrowing{window: obj, value: r, root: x.root})
 		case ro && !o.ReadOnly:
 			c.readOnlyWindow(obj, r, x.root)
 		}
@@ -1105,6 +1346,9 @@ func (c *checker) rebind(l int32, r int32) bool {
 	c.assign(&x, o.Type, "variable "+name, o.Ident)
 	if x.mode == modeInvalid {
 		return true
+	}
+	if _, seen := c.kept[before.lent]; before.lent != 0 && !seen && c.tree.Node(c.bare(r)).Kind == syntax.NodeIdent {
+		c.kept[before.lent] = c.span(r)
 	}
 	if !(before.window && T.Under(before.typ) == types.KindSlice) {
 		// A slice that owns its elements.
@@ -1125,14 +1369,191 @@ func (c *checker) rebind(l int32, r int32) bool {
 	}
 	// What is written through this variable is written through the window it is
 	// given, wherever in the function that happens.
-	c.binds = append(c.binds, bound{borrow: obj, source: before.root})
+	c.binds = append(c.binds, bound{borrow: obj, source: before.root, at: r})
 	switch {
 	case o.undecided:
-		c.decide(obj, local{window: true, ro: before.ro}, r, before.root)
+		c.decide(obj, local{window: true, ro: before.ro, open: !before.ro}, r, before.root)
+	case before.ro && !o.ReadOnly && o.open:
+		c.narrowed = append(c.narrowed, narrowing{window: obj, value: r, root: before.root})
 	case before.ro && !o.ReadOnly:
 		c.readOnlyWindow(obj, r, before.root)
 	}
 	return true
+}
+
+// narrowing is a read only window that is given to a variable which holds a window
+// and may be written through (`rest := w` with `w inout []T`, then `rest = rest[1:]`).
+// The variable is a read only window when the function writes through it nowhere, and
+// the assignment is then right; that is known when every function has been checked.
+type narrowing struct {
+	window int32 // the variable
+	value  int32 // the read only window it is given
+	root   int32 // the variable that window is part of
+}
+
+// narrowedWindows reports the read only windows that were given to variables which
+// the function writes through.
+func (c *checker) narrowedWindows() {
+	for _, n := range c.narrowed {
+		if c.info.Objects[n.window].Written {
+			c.readOnlyWindow(n.window, n.value, n.root)
+		}
+	}
+}
+
+// lentSlice reports whether a variable is a slice parameter or receiver in the default
+// mode: a read only window of what the caller lent, in a header that is the callee's
+// own.
+func (c *checker) lentSlice(obj int32) bool {
+	o := c.info.Objects[obj]
+	return o.Kind == ObjVar && o.Param && o.Func != -1 && o.Mode == types.ModeDefault && o.Type != types.Invalid && c.info.Types.Under(o.Type) == types.KindSlice
+}
+
+// windowLike reports whether an expression is written as a window or as a variable:
+// `p[a:b]`, `rest`. Everything else that is assigned to a slice parameter is reported
+// as a write to something read only.
+func (c *checker) windowLike(r int32) bool {
+	n := c.tree.Node(c.strip(r))
+	return n.Kind == syntax.NodeSlice || n.Kind == syntax.NodeIdent
+}
+
+// selfWindow is an assignment that gives a slice parameter a window held in a local
+// variable. The variable must be a window of the parameter and of nothing else,
+// wherever in the function it is given its windows, so it is checked when every
+// function has been.
+type selfWindow struct {
+	param  int32
+	local  int32
+	target int32
+	value  int32
+}
+
+// rebindParameter checks `p = r` for a slice parameter in the default mode. The
+// parameter is the callee's own header, so it may be given another window of itself:
+// nothing the caller sees changes. It may not be given a window of anything else: the
+// parameter stands for what the caller lent under that name.
+func (c *checker) rebindParameter(l int32, r int32, obj int32) bool {
+	T := &c.info.Types
+	o := c.info.Objects[obj]
+	c.lhs(l)
+	x := c.expr(r)
+	if x.mode == modeInvalid {
+		return true
+	}
+	before := x
+	c.assign(&x, o.Type, c.what(obj)+" `"+o.Name+"`", o.Ident)
+	if x.mode == modeInvalid {
+		return true
+	}
+	if c.captured(obj) {
+		c.reboundInLiteral(l, obj)
+		return true
+	}
+	if inner := c.bare(r); c.tree.Node(inner).Kind == syntax.NodeIdent && before.root != 0 && c.info.Objects[before.root].undecided {
+		// A variable that was declared without a value and is given its windows
+		// further down: what it holds is known when the function has been checked.
+		c.selfWindows = append(c.selfWindows, selfWindow{param: obj, local: before.root, target: l, value: r})
+		return true
+	}
+	if !(before.window && T.Under(before.typ) == types.KindSlice) || before.root == 0 {
+		c.notOfItself(l, r, obj, 0, 0)
+		return true
+	}
+	if before.root == obj {
+		return true
+	}
+	if s := c.info.Objects[before.root]; s.Kind == ObjVar && s.Func != -1 && !s.Param && s.Window {
+		c.selfWindows = append(c.selfWindows, selfWindow{param: obj, local: before.root, target: l, value: r})
+		return true
+	}
+	c.notOfItself(l, r, obj, before.root, 0)
+	return true
+}
+
+// notOfItself reports a slice parameter in the default mode that is given something
+// else than a window of itself. other is the variable the value is a window of, when
+// there is one, and at is where a local window was given it.
+func (c *checker) notOfItself(l int32, r int32, obj int32, other int32, at int32) {
+	o := c.info.Objects[obj]
+	what := c.what(obj)
+	value := c.strip(r)
+	written := c.text(value)
+	d := diag.Diagnostic{
+		Code:    diag.ReadOnly,
+		Message: "the " + what + " `" + o.Name + "` can be given another window of itself, and `" + written + "` is not one",
+		Primary: diag.Label{Span: c.span(r), Text: "not a window of `" + o.Name + "`"},
+		Related: []diag.Label{{Span: c.span(o.Ident), Text: "`" + o.Name + "` is declared in the default mode: a read only window of what the caller lent"}},
+		Notes:   []string{"`" + o.Name + "` stands for the slice the caller lent under that name; the function may move its ends, as in `" + o.Name + " = " + o.Name + "[1:]`, and may not make it stand for another slice"},
+	}
+	named := c.tree.Node(value).Kind == syntax.NodeIdent
+	if other != 0 {
+		of := c.info.Objects[other].Name
+		if !named {
+			of = c.text(c.strip(c.tree.Node(value).A))
+		}
+		d.Primary.Text = "a window of `" + of + "`"
+		if at != 0 {
+			d.Related = append(d.Related, diag.Label{Span: c.span(at), Text: "`" + written + "` is given a window of `" + of + "` here"})
+		}
+	}
+	if named {
+		d.Help = []string{"use `" + written + "` itself where its elements are needed, and leave `" + o.Name + "` as it is"}
+	} else {
+		d.Help = []string{"to look at other elements, declare a variable for the window: `rest := " + written + "`"}
+	}
+	c.report(d)
+}
+
+// ofParameter checks the windows that slice parameters were given through local
+// variables: each variable holds windows of that parameter alone. It runs when every
+// function has been checked, since a variable may be given another window after the
+// assignment that uses it.
+func (c *checker) ofParameter() {
+	for _, w := range c.selfWindows {
+		if !c.info.Objects[w.local].Window {
+			// The variable never held a window: it owns a slice, or nothing.
+			c.notOfItself(w.target, w.value, w.param, 0, 0)
+			continue
+		}
+		seen := map[int32]bool{}
+		other, at := c.strayed(w.local, w.param, seen)
+		if other != 0 {
+			c.notOfItself(w.target, w.value, w.param, other, at)
+		}
+	}
+}
+
+// strayed follows what a local window was made from, and returns the first variable
+// that is not the parameter, with the place where the window of it was given; 0 when
+// every window comes from the parameter.
+func (c *checker) strayed(local int32, param int32, seen map[int32]bool) (int32, int32) {
+	if seen[local] {
+		return 0, 0
+	}
+	seen[local] = true
+	sources := []bound{}
+	if s := c.info.Objects[local].Source; s != 0 {
+		sources = append(sources, bound{borrow: local, source: s})
+	}
+	for _, b := range c.binds {
+		if b.borrow == local && b.source != 0 {
+			sources = append(sources, b)
+		}
+	}
+	for _, b := range sources {
+		if b.source == param {
+			continue
+		}
+		s := c.info.Objects[b.source]
+		if s.Kind == ObjVar && s.Func != -1 && !s.Param && s.Window {
+			if other, at := c.strayed(b.source, param, seen); other != 0 {
+				return other, at
+			}
+			continue
+		}
+		return b.source, b.at
+	}
+	return 0, 0
 }
 
 // reboundInLiteral reports a borrow or a window of the function around a literal that
@@ -1172,16 +1593,32 @@ func (c *checker) readOnlyWindow(obj int32, r int32, root int32) {
 	case c.locked(root):
 		so := c.info.Objects[root]
 		d.Related = append(d.Related, diag.Label{Span: c.span(so.Ident), Text: "`" + so.Name + "` is read only"})
+		d.Help = []string{"declare a second variable for the window that is only read"}
 	case c.tree.Node(c.bare(r)).Kind == syntax.NodeSlice && !c.isBorrow(r):
 		at := c.span(r).Start
 		d.Fixes = []diag.Fix{{Span: source.Span{Start: at, End: at}, Replacement: "&", Text: "make the window with `&`"}}
 	}
-	if o.From != 0 && c.tree.Node(c.bare(o.From)).Kind == syntax.NodeIdent && !o.Written {
-		// The variable was declared from a slice that is lent for writing, and the
-		// function only reads through it.
-		from := c.text(o.From)
-		d.Related[0].Text = name + " is declared from `" + from + "`, which can be written through, and so can " + name
-		d.Help = append(d.Help, "for a window that is only read, declare "+name+" from a read only window: `"+o.Name+" := "+from+"[:]`")
+	if o.open {
+		// A window that was given without `&`: it is one to write through because the
+		// function writes through it, here or through a window made of it.
+		d.Message = name + " is written through, and `" + c.text(r) + "` is a read only window"
+		from := "a slice that can be written, without `&`"
+		if o.From != 0 && c.tree.Node(c.bare(o.From)).Kind == syntax.NodeIdent {
+			from = "`" + c.text(o.From) + "` without `&`, and `" + c.text(o.From) + "` can be written"
+		}
+		d.Notes = append(d.Notes, name+" was given "+from+": such a variable holds a window to write through when the function writes through it anywhere, and a read only window otherwise")
+		switch via := c.writtenVia(obj); {
+		case o.writtenAt != 0:
+			d.Related[0] = diag.Label{Span: c.span(o.writtenAt), Text: name + " is written through here"}
+		case via != 0:
+			// The write is made through another variable, which holds what this one
+			// held when it was made: a window with `&` here would take it away from
+			// that variable.
+			vo := c.info.Objects[via]
+			d.Related[0] = diag.Label{Span: c.span(vo.Ident), Text: "`" + vo.Name + "` is made from " + name + ", and is written through"}
+			d.Fixes = []diag.Fix{}
+			d.Help = []string{"declare a second variable for the window that is only read"}
+		}
 	}
 	c.report(d)
 }
@@ -1190,7 +1627,12 @@ func (c *checker) readOnlyWindow(obj int32, r int32, root int32) {
 // assignment. What the function did with it before must fit a window too.
 func (c *checker) decide(obj int32, kind local, from int32, root int32) {
 	o := c.info.Objects[obj]
-	o.undecided, o.Window, o.ReadOnly, o.From, o.Source = false, true, kind.ro, from, root
+	o.undecided, o.Window, o.ReadOnly, o.open, o.From, o.Source = false, true, kind.ro, kind.open, from, root
+	if o.Written {
+		// What was written through the variable before this point in the text went
+		// to elements another variable owns, so the variable is of use.
+		o.Used = true
+	}
 	c.info.Objects[obj] = o
 	name := "`" + o.Name + "`"
 	switch {
@@ -1217,4 +1659,20 @@ func (c *checker) decide(obj int32, kind local, from int32, root int32) {
 		}
 		c.report(d)
 	}
+}
+
+// writtenVia returns a borrow or a window that was made from a variable and that the
+// function writes through, or 0.
+func (c *checker) writtenVia(obj int32) int32 {
+	for i, o := range c.info.Objects {
+		if (o.Borrow || o.Window) && o.Written && o.Source == obj && int32(i) != obj {
+			return int32(i)
+		}
+	}
+	for _, b := range c.binds {
+		if b.source == obj && b.borrow != obj && c.info.Objects[b.borrow].Written {
+			return b.borrow
+		}
+	}
+	return 0
 }

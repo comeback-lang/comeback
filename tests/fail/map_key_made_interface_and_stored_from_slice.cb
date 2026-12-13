@@ -1,0 +1,26 @@
+package main
+
+// A storing form whose key becomes an interface value on its way to the type of the
+// keys, read from a place that cannot give its value away.
+
+type Shape interface {
+	Area() int
+}
+
+type Framed struct {
+	inner Shape
+	width int
+}
+
+func (f Framed) Area() int { return f.inner.Area() + f.width }
+
+type Sq struct{ side int }
+
+func (s Sq) Area() int { return s.side * s.side }
+
+func main() {
+	m := map[Shape]int{}
+	keys := []Framed{{inner: Sq{1}, width: 1}}
+	m[keys[0]] = 1
+	println(len(m), keys[0].Area())
+}

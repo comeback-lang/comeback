@@ -1,0 +1,13 @@
+error[E0410]: the parameter `p` can be given another window of itself, and `mine[1:]` is not one
+  at fail/slice_parameter_given_window_of_local.cb:5:6
+  |
+3 | func first(p []int) int {
+  |            ~ `p` is declared in the default mode: a read only window of what the caller lent
+4 |     mine := []int{7, 8, 9}
+5 |     p = mine[1:]
+  |         ^^^^^^^^ a window of `mine`
+  |
+note: `p` stands for the slice the caller lent under that name; the function may move its ends, as in `p = p[1:]`, and may not make it stand for another slice
+help: to look at other elements, declare a variable for the window: `rest := mine[1:]`
+
+cb: found 1 error; run `cb explain E0410` to read more about it

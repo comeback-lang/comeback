@@ -1,0 +1,12 @@
+error[E0701]: `f` cannot be stored as a key of `m`: that would move it out of the parameter `f`, which the caller lent
+  at fail/map_key_made_interface_and_stored_from_parameter.cb:19:4
+   |
+18 | func count(m inout map[Shape]int, f Framed) {
+   |                                   ~ `f` is declared in the default mode, which borrows it from the caller
+19 |     m[f] += 1
+   |       ^ a `Framed` is moved, not copied
+   |
+note: a `Framed` holds an interface value, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to take the caller's value over, declare the parameter `sink`
+
+cb: found 1 error; run `cb explain E0701` to read more about it

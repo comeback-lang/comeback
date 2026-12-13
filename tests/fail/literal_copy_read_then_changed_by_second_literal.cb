@@ -1,0 +1,14 @@
+package main
+
+func pair() (func() int, func()) {
+	n := 0
+	get := func() int { return n }
+	inc := func() { n++ }
+	return get, inc
+}
+
+func main() {
+	get, inc := pair()
+	inc()
+	println(get())
+}

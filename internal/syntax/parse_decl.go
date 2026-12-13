@@ -10,14 +10,42 @@ func (p *parser) isMode(tok Token) bool {
 	return p.isWord(tok, "inout") || p.isWord(tok, "sink")
 }
 
-// mode consumes a mode and returns its flag.
-func (p *parser) mode() uint8 {
+// mode consumes a mode and returns its flags: `inout`, `inout var` or `sink`. `var`
+// after `sink` is reported and left where it is: the caller gives up when it finds it.
+func (p *parser) mode() uint16 {
 	flag := FlagInout
 	if p.isWord(p.tok(), "sink") {
 		flag = FlagSink
 	}
 	p.advance()
-	return flag
+	if p.tok().Kind != Var {
+		return flag
+	}
+	word := p.tok()
+	if flag == FlagSink {
+		p.fail(diag.Diagnostic{
+			Code:    diag.UnexpectedToken,
+			Message: "`var` goes with `inout`, not with `sink`",
+			Primary: diag.Label{Span: word.Span, Text: "what is given by `sink` is owned already"},
+			Notes:   []string{"`inout var` lends a slice as the variable that owns it, so that the function can grow it; `sink` hands the slice over, and its new owner can grow it without the word"},
+			Fixes:   []diag.Fix{{Span: source.Span{Start: word.Span.Start, End: p.peek().Span.Start}, Replacement: "", Text: "remove `var`"}},
+		})
+		return flag
+	}
+	p.advance()
+	return flag | FlagVar
+}
+
+// varAlone reports `var` where a mode would stand, with no `inout` before it.
+func (p *parser) varAlone() {
+	word := p.tok()
+	p.fail(diag.Diagnostic{
+		Code:    diag.UnexpectedToken,
+		Message: "`var` stands after the mode `inout`, as in `dst inout var []byte`",
+		Primary: diag.Label{Span: word.Span, Text: "no mode before this"},
+		Notes:   []string{"`inout var` lends a slice as the variable that owns it: the function may grow it, cut it short and assign it; `var` alone is no mode"},
+		Fixes:   []diag.Fix{{Span: source.Span{Start: word.Span.Start, End: word.Span.Start}, Replacement: "inout ", Text: "write `inout var`"}},
+	})
 }
 
 // lowerFirst returns a name with its first letter in lower case, for a message that
@@ -52,7 +80,7 @@ func (p *parser) declaration() (int32, bool) {
 		what = "type"
 	}
 	specs := []int32{}
-	flag := uint8(0)
+	flag := uint16(0)
 	if p.tok().Kind != LeftParen {
 		spec, ok := p.spec(keyword, false)
 		if !ok {
@@ -289,7 +317,7 @@ func (p *parser) typeSpec(keyword Token, grouped bool) (int32, bool) {
 	}
 	start := p.tok().Span.Start
 	name := p.ident()
-	flag := uint8(0)
+	flag := uint16(0)
 	if p.startsTypeParameters() {
 		p.unsupportedWithHelp(p.group(), "type parameters", []string{"declare the type for the concrete types it is used with"})
 		return 0, false
@@ -384,7 +412,7 @@ func (p *parser) funcDecl() (int32, bool) {
 }
 
 // Receiver = "(" [ identifier [ Mode ] ] Type ")" .
-// Mode     = "inout" | "sink" .
+// Mode     = "inout" [ "var" ] | "sink" .
 func (p *parser) receiver() (int32, bool) {
 	open := p.tok()
 	start := open.Span.Start
@@ -397,13 +425,19 @@ func (p *parser) receiver() (int32, bool) {
 		return 0, false
 	}
 	name := int32(0)
-	flag := uint8(0)
+	flag := uint16(0)
 	// A name comes first unless the receiver is a type alone: `(T)`, `(pkg.T)` or
 	// `(T[A])`. In `(s []int)` the bracket starts a slice type, not type arguments.
 	if next := p.peek().Kind; p.tok().Kind == Ident && next != RightParen && next != Period && (next != LeftBracket || p.peekAt(2).Kind == RightBracket) {
 		name = p.ident()
 		if p.isMode(p.tok()) && p.peek().Kind != RightParen {
 			flag = p.mode()
+		}
+		if p.tok().Kind == Var {
+			if flag == 0 {
+				p.varAlone()
+			}
+			return 0, false
 		}
 	}
 	if p.tok().Kind == Mul {
@@ -436,7 +470,7 @@ func (p *parser) receiver() (int32, bool) {
 }
 
 // pointerReceiver reports Go's `(c *Counter)`. comeback writes `(c inout Counter)`.
-func (p *parser) pointerReceiver(name int32, flag uint8) {
+func (p *parser) pointerReceiver(name int32, flag uint16) {
 	star := p.tok()
 	d := diag.Diagnostic{
 		Code:    diag.PointerReceiver,
@@ -493,6 +527,10 @@ func (p *parser) signature() (int32, bool, bool) {
 			return 0, false, false
 		}
 	case p.isWord(tok, "from") && p.peek().Kind != LeftBrace:
+	case p.isMode(tok) && (p.peek().Kind == Var || p.peek().Kind != LeftBrace && p.startsType(p.peek())):
+		// `func f() inout []int`: a mode before the type of the one result.
+		p.resultMode()
+		return 0, false, false
 	case p.startsType(tok):
 		typ, ok := p.plainType()
 		if !ok {
@@ -517,6 +555,23 @@ func (p *parser) signature() (int32, bool, bool) {
 	return p.add(Node{Kind: NodeSignature, Span: p.span(start), A: p.addList(params), B: p.addList(results), C: failure}), single, true
 }
 
+// resultMode reports a mode written on a result. The parser stands at the mode.
+func (p *parser) resultMode() {
+	word := p.tok()
+	mode := p.file.Slice(word.Span)
+	after := p.peek().Span.Start
+	if p.peek().Kind == Var {
+		mode, after = mode+" var", p.peekAt(2).Span.Start
+	}
+	p.fail(diag.Diagnostic{
+		Code:    diag.UnexpectedToken,
+		Message: "a result cannot be `" + mode + "`",
+		Primary: diag.Label{Span: word.Span, Text: "a mode stands only on a parameter or a receiver"},
+		Notes:   []string{"a mode says how the caller hands a value to the function; a result goes the other way, and the caller always owns it"},
+		Fixes:   []diag.Fix{{Span: source.Span{Start: word.Span.Start, End: after}, Replacement: "", Text: "remove `" + mode + "`"}},
+	})
+}
+
 // Parameters    = "(" [ ParameterList [ "," ] ] ")" .
 // ParameterList = ParameterDecl { "," ParameterDecl } .
 // ParameterDecl = [ IdentifierList [ Mode ] ] [ "..." ] Type .
@@ -529,7 +584,7 @@ func (p *parser) parameters(what string) ([]int32, bool) {
 	type entry struct {
 		name int32 // 0 when the entry is a type alone, or a name that waits for its type
 		typ  int32
-		flag uint8 // FlagVariadic, and FlagInout or FlagSink
+		flag uint16 // FlagVariadic, FlagInout or FlagSink, and FlagVar
 	}
 	open := p.tok()
 	p.advance()
@@ -544,22 +599,22 @@ func (p *parser) parameters(what string) ([]int32, bool) {
 			return []int32{}, false
 		}
 		e := entry{}
+		if p.tok().Kind == Ident && p.peek().Kind == Var && what == "parameter" {
+			p.advance()
+			p.varAlone()
+			return []int32{}, false
+		}
 		if p.tok().Kind == Ident && (p.startsType(p.peek()) || p.peek().Kind == Ellipsis) {
 			e.name = p.ident()
-			if p.isMode(p.tok()) && (p.startsType(p.peek()) || p.peek().Kind == Ellipsis) {
+			if p.isMode(p.tok()) && (p.startsType(p.peek()) || p.peek().Kind == Ellipsis || p.peek().Kind == Var) {
 				if what == "result" {
-					word := p.tok()
-					mode := p.file.Slice(word.Span)
-					p.fail(diag.Diagnostic{
-						Code:    diag.UnexpectedToken,
-						Message: "a result cannot be `" + mode + "`",
-						Primary: diag.Label{Span: word.Span, Text: "a mode stands only on a parameter or a receiver"},
-						Notes:   []string{"a mode says how the caller hands a value to the function; a result goes the other way, and the caller always owns it"},
-						Fixes:   []diag.Fix{{Span: source.Span{Start: word.Span.Start, End: p.peek().Span.Start}, Replacement: "", Text: "remove `" + mode + "`"}},
-					})
+					p.resultMode()
 					return []int32{}, false
 				}
 				e.flag = p.mode()
+				if p.tok().Kind == Var {
+					return []int32{}, false // `sink var`, reported by mode
+				}
 			}
 		}
 		if p.tok().Kind == Ellipsis {

@@ -1,0 +1,14 @@
+package main
+
+type Guard struct {
+	name string
+}
+
+func (g inout Guard) cleanup() {
+	println("released", g.name)
+}
+
+func main() {
+	guards := []Guard{{name: "a"}, {name: "b"}}
+	println("done")
+}

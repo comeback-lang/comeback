@@ -1,6 +1,7 @@
 package mir
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 
@@ -229,9 +230,11 @@ func TestBorrows(t *testing.T) {
 	}
 }
 
-// TestBorrowsGiveUp checks that the pass stops following a borrow that may refer to
-// more places than it keeps, and says nothing about it.
-func TestBorrowsGiveUp(t *testing.T) {
+// TestBorrowsOfManyPlaces checks what the pass does with a window that may refer to
+// more places than it keeps apart. Places of one owner become the whole of the owner:
+// the pass still finds a use after the owner is freed, and says nothing when a part of
+// it is. Places of more owners than it keeps are not followed at all.
+func TestBorrowsOfManyPlaces(t *testing.T) {
 	table := types.New()
 	ints := table.Slice(types.Int)
 	fields := []types.Field{}
@@ -239,43 +242,127 @@ func TestBorrowsGiveUp(t *testing.T) {
 		fields = append(fields, types.Field{Name: "f" + string(rune('a'+i)), Type: ints})
 	}
 	wide := table.Struct(fields)
-	// Every block borrows another field into the one window, and all of them meet.
-	blocks := []Block{{Stmts: []Stmt{}, Term: Term{Kind: TermSwitch, A: Copy(LocalPlace(2), types.Int), Targets: []int32{}}}}
-	last := int32(maxReach + 2)
-	for i := 0; i <= maxReach; i++ {
-		blocks[0].Term.Targets = append(blocks[0].Term.Targets, int32(i+1))
-		blocks = append(blocks, Block{
-			Stmts: []Stmt{{Kind: StmtAssign, Rv: RvWindow, Dest: LocalPlace(1), Base: Field(LocalPlace(0), i), A: Int(0), B: Int(1)}},
-			Term:  Term{Kind: TermGoto, Then: last},
-		})
-	}
-	blocks = append(blocks, Block{
-		Stmts: []Stmt{
-			{Kind: StmtDrop, Base: LocalPlace(0)},
-			{Kind: StmtAssign, Rv: RvLen, Dest: LocalPlace(2), A: Copy(LocalPlace(1), ints)},
-		},
-		Term: Term{Kind: TermReturn},
-	})
-	main := Func{
-		Name: "main.main",
-		Locals: []Local{
-			{Kind: LocalVar, Name: "wide", Type: wide},
+	// program returns a function in which n blocks borrow one place each into the one
+	// window, all of them meet, `freed` is freed and the window is used. The places
+	// are the fields of one struct, or n variables.
+	program := func(n int, apart bool, freed func(first int32) Place) Program {
+		locals := []Local{
 			{Kind: LocalVar, Name: "w", Type: ints, Dependent: true},
 			{Kind: LocalTemp, Type: types.Int},
-		},
-		Blocks: blocks,
+			{Kind: LocalVar, Name: "wide", Type: wide},
+		}
+		for i := 0; apart && i < n; i++ {
+			locals = append(locals, Local{Kind: LocalVar, Name: "s" + strconv.Itoa(i), Type: ints})
+		}
+		blocks := []Block{{Stmts: []Stmt{}, Term: Term{Kind: TermSwitch, A: Copy(LocalPlace(1), types.Int), Targets: []int32{}}}}
+		last := int32(n + 1)
+		for i := 0; i < n; i++ {
+			base := Field(LocalPlace(2), i)
+			if apart {
+				base = LocalPlace(int32(3 + i))
+			}
+			blocks[0].Term.Targets = append(blocks[0].Term.Targets, int32(i+1))
+			blocks = append(blocks, Block{
+				Stmts: []Stmt{{Kind: StmtAssign, Rv: RvWindow, Dest: LocalPlace(0), Base: base, A: Int(0), B: Int(1)}},
+				Term:  Term{Kind: TermGoto, Then: last},
+			})
+		}
+		blocks = append(blocks, Block{
+			Stmts: []Stmt{
+				{Kind: StmtDrop, Base: freed(3)},
+				{Kind: StmtAssign, Rv: RvLen, Dest: LocalPlace(1), A: Copy(LocalPlace(0), ints)},
+			},
+			Term: Term{Kind: TermReturn},
+		})
+		main := Func{Name: "main.main", Locals: locals, Blocks: blocks}
+		return Program{Types: table, File: source.New("wide.cb", ""), Funcs: []Func{main}, Globals: []Global{}, Start: []int32{}}
 	}
-	p := Program{Types: table, File: source.New("wide.cb", ""), Funcs: []Func{main}, Globals: []Global{}, Start: []int32{}}
-	if problems := VerifyBorrows(p); len(problems) != 0 {
-		t.Fatalf("a borrow the pass cannot follow: %q", problems)
+	whole := func(first int32) Place { return LocalPlace(2) }
+	part := func(first int32) Place { return Field(LocalPlace(2), 0) }
+	one := func(first int32) Place { return LocalPlace(first) }
+	cases := []struct {
+		name  string
+		p     Program
+		finds bool
+	}{
+		{"as many fields as the pass keeps apart, the struct freed", program(maxReach, false, whole), true},
+		{"as many fields as the pass keeps apart, one of them freed", program(maxReach, false, part), true},
+		{"more fields than the pass keeps apart, the struct freed", program(maxReach+1, false, whole), true},
+		{"more fields than the pass keeps apart, one of them freed", program(maxReach+1, false, part), false},
+		{"as many variables as the pass keeps apart, one of them freed", program(maxReach, true, one), true},
+		{"more variables than the pass keeps apart, one of them freed", program(maxReach+1, true, one), false},
 	}
-	// With one field fewer the pass follows the borrow, and finds the use.
-	fewer := []int32{}
-	for i := 0; i < maxReach; i++ {
-		fewer = append(fewer, int32(i+1))
+	for _, c := range cases {
+		problems := VerifyBorrows(c.p)
+		if c.finds && len(problems) == 0 {
+			t.Errorf("%s: nothing found", c.name)
+		}
+		if !c.finds && len(problems) != 0 {
+			t.Errorf("%s: %q", c.name, problems)
+		}
 	}
-	p.Funcs[0].Blocks[0].Term.Targets = fewer
-	if problems := VerifyBorrows(p); len(problems) == 0 {
-		t.Fatalf("a borrow the pass can follow: nothing found")
+}
+
+// TestSliceParameterGivenWindows hands the third pass a function whose slice parameter,
+// lent for reading, is given another value. A window of the parameter itself is right,
+// and leaves what was made from the parameter before as it was. A window of anything
+// else is what the checker rejects, and this pass must reject it on its own.
+func TestSliceParameterGivenWindows(t *testing.T) {
+	table := types.New()
+	ints := table.Slice(types.Int)
+	const (
+		p     = 0 // the parameter
+		w     = 1 // a window
+		head  = 2 // a window made before the parameter is given another
+		other = 3 // a slice the function owns
+		n     = 4 // int
+		q     = 5 // another slice parameter
+	)
+	window := func(dest int32, base int32) Stmt {
+		return Stmt{Kind: StmtAssign, Rv: RvWindow, Dest: LocalPlace(dest), Base: LocalPlace(base), A: Int(0), B: Int(1)}
+	}
+	give := func(from int32) Stmt {
+		return Stmt{Kind: StmtAssign, Rv: RvUse, Dest: LocalPlace(p), A: Copy(LocalPlace(from), ints)}
+	}
+	length := func(local int32) Stmt {
+		return Stmt{Kind: StmtAssign, Rv: RvLen, Dest: LocalPlace(n), A: Copy(LocalPlace(local), ints)}
+	}
+	cases := []struct {
+		name  string
+		stmts []Stmt
+		wants string
+	}{
+		{"a window of the parameter itself", []Stmt{window(w, p), give(w), length(p)}, ""},
+		{"a window made before stays good", []Stmt{window(head, p), window(w, p), give(w), length(head)}, ""},
+		{"a window of a window of the parameter", []Stmt{window(head, p), window(w, head), give(w), length(p)}, ""},
+		{"a window of a slice the function owns", []Stmt{window(w, other), give(w), length(p)}, "window of itself"},
+		{"the bits of a slice the function owns", []Stmt{give(other)}, "window of itself"},
+		{"a window that may be of either", []Stmt{window(w, p), window(w, other), give(w)}, "window of itself"},
+		{"a window variable that was given no elements yet", []Stmt{give(w), length(p)}, ""},
+		{"the bits of another slice parameter", []Stmt{give(q)}, "window of itself"},
+		{"a window of another slice parameter", []Stmt{window(w, q), give(w)}, "window of itself"},
+	}
+	for _, c := range cases {
+		walk := Func{
+			Name:   "main.walk",
+			Params: []int32{p, q},
+			Locals: []Local{
+				{Kind: LocalParam, Name: "p", Type: ints, Dependent: true},
+				{Kind: LocalVar, Name: "w", Type: ints, Dependent: true},
+				{Kind: LocalVar, Name: "head", Type: ints, Dependent: true},
+				{Kind: LocalVar, Name: "other", Type: ints},
+				{Kind: LocalTemp, Type: types.Int},
+				{Kind: LocalParam, Name: "q", Type: ints, Dependent: true},
+			},
+			Blocks: []Block{{Stmts: c.stmts, Term: Term{Kind: TermReturn}}},
+		}
+		program := Program{Types: table, File: source.New("walk.cb", ""), Funcs: []Func{walk}, Globals: []Global{}, Start: []int32{}, Main: 0}
+		text := strings.Join(VerifyBorrows(program), "\n")
+		switch {
+		case c.wants == "" && text != "":
+			t.Errorf("%s: the function is right, and the pass says: %s", c.name, text)
+		case c.wants != "" && !strings.Contains(text, c.wants):
+			t.Errorf("%s: the pass says %q, and should say: %s", c.name, text, c.wants)
+		}
 	}
 }

@@ -1,0 +1,21 @@
+package main
+
+type Setter interface {
+	inout Set(v int)
+}
+
+type Cell struct{ v int }
+
+func (c inout Cell) Set(v int) {
+	c.v = v
+}
+
+func put(s inout var Setter) {
+	s.Set(1)
+}
+
+func main() {
+	c := Cell{}
+	put(&c)
+	println(c.v)
+}

@@ -1,0 +1,14 @@
+error[E0819]: parameter `dst` of `fill` is `inout var`, and `buf[2:]` is a window
+  at fail/inout_var_given_part_of_slice.cb:11:8
+   |
+ 3 | func fill(dst inout var []byte, n int) {
+   |           ~~~ declared `inout var` here: the function may grow it
+  ...
+11 |     fill(&buf[2:], 3)
+   |           ^^^^^^^ a part of `buf`: a window
+   |
+note: what is lent as `inout var` is the variable that owns a slice: the function may grow the slice, cut it short and give the variable another one. A window has no length of its own to change, and what it refers to belongs to another variable
+help: lend the whole slice: `&buf`
+help: a function that only writes elements needs no `var`: parameter `dst` of `fill` can then be declared `inout`, and takes a window
+
+cb: found 1 error; run `cb explain E0819` to read more about it

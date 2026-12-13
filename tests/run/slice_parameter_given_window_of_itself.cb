@@ -1,0 +1,108 @@
+package main
+
+type Bytes []byte
+
+// A receiver of a slice type in the default mode is a window too.
+func (b Bytes) trimmed() int {
+	for len(b) > 0 && b[0] == ' ' {
+		b = b[1:]
+	}
+	for len(b) > 0 && b[len(b)-1] == ' ' {
+		b = b[:len(b)-1]
+	}
+	return len(b)
+}
+
+func sum(p []int) int {
+	total := 0
+	for len(p) > 0 {
+		total += p[0]
+		p = p[1:]
+	}
+	return total
+}
+
+func total(p []int) int {
+	if len(p) == 0 {
+		return 0
+	}
+	first := p[0]
+	p = p[1:]
+	return first + total(p)
+}
+
+// Windows that were made before the parameter moved on stay good.
+func split(p []int) (int, int) {
+	head := p[:2]
+	p = p[2:]
+	return head[0] + head[1], sum(p)
+}
+
+// Through a local window of the parameter, and with both ends at once.
+func middle(p []int) int {
+	rest := p[1:]
+	p = rest
+	p = p[:len(p)-1]
+	inner := p
+	p = inner[0:len(inner)]
+	return sum(p)
+}
+
+// Elements of a move type: the rows stay where the caller has them.
+func widths(rows [][]int) int {
+	n := 0
+	for ; len(rows) > 0; rows = rows[1:] {
+		n += len(rows[0])
+	}
+	return n
+}
+
+func words(p []string) string {
+	out := ""
+	for len(p) > 0 {
+		out += p[0]
+		p = p[1:]
+		if len(p) > 0 {
+			out += " "
+		}
+	}
+	return out
+}
+
+// Two parameters at once.
+func both(p []int, q []int) int {
+	p, q = p[1:], q[2:]
+	return len(p)*10 + len(q)
+}
+
+func show(p []int) {
+	println("deferred", len(p))
+}
+
+// A deferred call keeps the window it was given, as in Go.
+func later(p []int) {
+	defer show(p)
+	p = p[1:]
+	println("now", len(p))
+}
+
+func main() {
+	xs := []int{1, 2, 3, 4, 5}
+	println(sum(xs), total(xs), len(xs), xs[0], xs[4])
+	a, b := split(xs)
+	println(a, b)
+	println(middle(xs))
+	println(sum(xs[1:4]))
+
+	var text Bytes = []byte("  two words  ")
+	println(text.trimmed(), len(text))
+
+	rows := [][]int{{1}, {2, 3}, {4, 5, 6}}
+	println(widths(rows), len(rows), len(rows[2]))
+
+	names := []string{"a" + "b", "cd", "ef"}
+	println(words(names), len(names), names[0])
+
+	println(both(xs, xs))
+	later(xs)
+}

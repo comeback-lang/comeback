@@ -1,0 +1,18 @@
+error[E0818]: `n` is read after a function literal that changes its own copy of it was made
+  at fail/literal_copy_changed_then_variable_read.cb:9:10
+  |
+5 |     inc := func() int {
+  |            ~~~~ this literal may run later, so it holds a copy of `n`
+6 |         n++
+  |         ~~~ and it changes that copy here
+ ...
+9 |     println(n)
+  |             ^ this reads the `n` of the function, which the literal never changes
+  |
+note: a function literal that is stored, returned or given away can run when the function that made it has returned, so it copies the variables of copy types that it uses
+note: in Go the literal and the function share one variable, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: let the literal return the new value, and assign it where the literal is called, as in `n = f(n)`
+help: or give the literal the variable when it is called: a parameter `n inout int`, and `&n` at the call
+help: a literal that keeps a count of its own is fine: then nothing else uses `n` once the literal is made
+
+cb: found 1 error; run `cb explain E0818` to read more about it

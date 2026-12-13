@@ -1,0 +1,13 @@
+package main
+
+type Counter struct{ n int }
+
+func (c inout Counter) Bump() {
+	c.n++
+}
+
+func main() {
+	cs := []Counter{{n: 1}, {n: 2}}
+	cs[0:1][0].Bump()
+	println(cs[0].n)
+}

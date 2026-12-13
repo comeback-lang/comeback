@@ -1,0 +1,13 @@
+package main
+
+type Table map[string]int
+
+func set(t inout var Table) {
+	t["a"] = 1
+}
+
+func main() {
+	t := Table{}
+	set(&t)
+	println(len(t))
+}

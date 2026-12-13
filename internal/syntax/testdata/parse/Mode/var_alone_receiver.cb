@@ -1,0 +1,4 @@
+package main
+
+func (s var Stack) Push(v int) {
+}

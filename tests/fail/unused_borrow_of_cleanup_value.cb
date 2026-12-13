@@ -1,0 +1,15 @@
+package main
+
+type Guard struct {
+	name string
+}
+
+func (g inout Guard) cleanup() {
+	println("released", g.name)
+}
+
+func main() {
+	g := Guard{name: "a"}
+	u := &g
+	println("done")
+}

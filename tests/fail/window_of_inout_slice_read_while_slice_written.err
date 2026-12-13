@@ -1,0 +1,15 @@
+error[E0810]: `w` is changed while `rest` borrows from it
+  at fail/window_of_inout_slice_read_while_slice_written.cb:5:2
+  |
+4 |     rest := w
+  |             ~ `rest` borrows `w` here
+5 |     w[0] = 1
+  |     ^^^^^^^^ `w` is changed here
+6 |     return rest[0]
+  |            ~~~~~~~ `rest` is used here, after that
+  |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `rest` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+cb: found 1 error; run `cb explain E0810` to read more about it

@@ -725,7 +725,7 @@ func (p *parser) arguments(callee int32) (int32, bool) {
 	outer := p.noLit
 	p.noLit = false
 	args := []int32{}
-	flag := uint8(0)
+	flag := uint16(0)
 	for p.tok().Kind != RightParen {
 		arg, ok := p.expression("an expression")
 		if !ok {

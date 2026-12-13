@@ -1,0 +1,15 @@
+package main
+
+func fill(w inout []int) {
+	rest := w
+	for len(rest) > 0 {
+		rest[0] = 1
+		rest = rest[1:]
+	}
+}
+
+func main() {
+	xs := []int{0, 0, 0}
+	fill(&xs)
+	println(xs[0], xs[2])
+}

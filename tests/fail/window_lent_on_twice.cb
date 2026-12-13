@@ -1,0 +1,12 @@
+package main
+
+func main() {
+	nums := []int{1, 2, 3}
+	w := &nums[:]
+	v := w
+	u := w
+	v[0] = 1
+	u[0] = 2
+	v[1] = 3
+	println(nums[0], nums[1])
+}

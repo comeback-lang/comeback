@@ -1,0 +1,28 @@
+package main
+
+// The initializer of `first` runs a function whose local has a cleanup method. The
+// cleanup method reads `root`, which is declared later and has no zero value.
+
+type Node struct {
+	val  int
+	list []int
+}
+
+type Res struct{ id int }
+
+func (r inout Res) cleanup() {
+	println("cleanup reads root", root.val, len(root.list))
+	println(root.list[0])
+}
+
+func mk() int {
+	x := Res{id: 1}
+	return x.id + 1
+}
+
+var first = mk()
+var root *Node = new(Node{val: 7, list: []int{1, 2, 3}})
+
+func main() {
+	println(first, root.val)
+}

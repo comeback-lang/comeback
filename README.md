@@ -203,7 +203,8 @@ In the language so far:
 * Functions with several results, named results and variadic parameters; methods; function
   values, function literals that capture variables, method values, and `defer`.
 * Parameter and receiver modes: without a mode a value is borrowed for reading, `inout`
-  lends it for writing and the call writes `&x`, `sink` takes it over.
+  lends it for writing and the call writes `&x`, `sink` takes it over. A slice that the
+  function may grow is declared `inout var`, as in `func (s inout var Stack) Push(v int)`.
 * Owners and moves: assigning, returning or giving away a slice, a map or anything that
   holds one moves it, and `clone` makes a deep copy. `*T` is a pointer that owns what it
   points to, made with `new`.
@@ -237,7 +238,11 @@ Where comeback already differs from Go:
   `_ = f()`. `func main() ! error` ends the program with the error it returns.
 * Go's two value forms yield an optional instead: `m[k]`, `delete(m, k)` and `x.(T)`.
 * A type switch over a closed union must name every member or carry a `default`.
-* A method that changes its receiver declares it `inout` where Go takes a pointer.
+* A method that changes its receiver declares it `inout` where Go takes a pointer. An
+  `inout` slice is a window: its elements can be written and its length is fixed, since
+  the caller may have lent a part, as in `&buf[4:]`. Go's `func (s *Stack) Push(v int)` on
+  `type Stack []int`, which grows the slice, is `func (s inout var Stack) Push(v int)`:
+  `inout var` is lent the variable that owns the slice, never a part of one.
 * There is no garbage collector and no pointer that shares. `b := a` moves a slice or a
   map, and `a` cannot be used afterwards; `&x` borrows, for as long as the borrow is used,
   and while it is, what it borrows from cannot be changed, moved or freed.

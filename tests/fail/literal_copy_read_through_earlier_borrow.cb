@@ -1,0 +1,14 @@
+package main
+
+// read through a borrow made before the literal
+func main() {
+	n := 0
+	p := &n
+	fs := []func() int{}
+	fs = append(fs, func() int {
+		n++
+		return n
+	})
+	println(fs[0]())
+	println(p)
+}

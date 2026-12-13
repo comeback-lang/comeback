@@ -117,6 +117,9 @@ const (
 	LentAndNamed          = "E0815"
 	CaptureRebound        = "E0816"
 	ModeAsName            = "E0817"
+	CopyHeldApart         = "E0818"
+	WindowLentWhole       = "E0819"
+	VarNotSlice           = "E0820"
 )
 
 // Entry is the long explanation of one code, as `cb explain` prints it.
@@ -448,6 +451,18 @@ Remove the variable, or use it. To call a function for its effect and drop what 
 returns, assign the result to the blank name:
 
     _ = compute()
+
+One kind of variable needs no use: a variable that owns a value of a type with a cleanup
+method, by itself or in a field, an element of an array or an optional. The end of its
+scope runs the cleanup, which is what it was declared for:
+
+    func update() {
+        lock := mu.Hold()
+        counter++
+    }
+
+A slice, a map or a pointer to such values, and a borrow of one, are reported like any
+other variable.
 `},
 	{UndefinedLabel, "a break or continue that names a label no statement has", `
 A label is declared by writing its name and a colon before a statement. break and
@@ -549,6 +564,26 @@ Example of the mistake:
 
 Break the circle: give one of the variables a value that does not depend on the others,
 and compute the rest in an init function.
+
+A cleanup method counts as called wherever a value of its type may die, though no
+program names it: in a function that makes or receives such a value. So a variable also
+depends on what the cleanup methods of those types read.
+
+    type Res struct{ id int }
+
+    func (r inout Res) cleanup() {
+        println(label)
+    }
+
+    func pick() string {
+        x := Res{id: 1}
+        return "res " + string(rune(48+x.id))
+    }
+
+    var label = pick()
+
+Here x dies at the end of pick, its cleanup method reads label, and label is still being
+computed. Let the cleanup method read nothing that is computed with the help of its type.
 `},
 	{BadEntrySignature, "a main or init function with parameters or results", `
 The functions main and init are called by the start of the program, which passes
@@ -984,6 +1019,39 @@ Return a slice that owns its elements:
 A function that takes over what it is given declares the parameter sink: the caller then
 gives the value away, and the function owns it.
 
+One assignment to a slice parameter in the default mode is allowed: another window of
+itself. The parameter is the function's own view of the slice the caller lent, and moving
+its ends changes nothing that the caller sees:
+
+    func sum(p []int) int {
+        total := 0
+        for len(p) > 0 {
+            total += p[0]
+            p = p[1:]
+        }
+        return total
+    }
+
+A window of itself is p[a:], p[:b], p[a:b], or a variable that only ever holds windows
+of p. The parameter cannot be made to stand for another slice:
+
+    func longer(p []int, q []int) int {
+        if len(q) > len(p) {
+            p = q[1:]
+        }
+        return len(p)
+    }
+
+Declare a variable for the other window, and leave the parameter as it is:
+
+    func longer(p []int, q []int) int {
+        best := p[0:]
+        if len(q) > len(p) {
+            best = q[1:]
+        }
+        return len(best)
+    }
+
 A package variable is read only as well, once its package is initialized. It is written
 by its own value and in the body of an init function, and nowhere else: when main starts,
 every part of the program can read it without asking who else does.
@@ -1015,6 +1083,42 @@ it never writes a package variable, not even when it is written inside init: pac
 variables are written only while the package is initialized. Every way of writing
 counts: an assignment, a method that changes its receiver, a call that is given the
 variable with &, and a write through a borrow of it.
+
+A window is read only when it is made without &, as s[a:b], and is one to write through
+when it is made with &, as &s[a:b]. A variable that holds a window to write through is
+not given a read only window. A variable that is given a slice which can be written,
+without &, is decided by what the function does with it: where the function writes
+through it anywhere, it holds a window to write through, and otherwise a read only one.
+
+Example of the mistake:
+
+    func fill(w inout []int) {
+        rest := w
+        for len(rest) > 0 {
+            rest[0] = 1
+            rest = rest[1:]
+        }
+    }
+
+rest is written through, so the window it is given is made with &:
+
+    func fill(w inout []int) {
+        rest := w
+        for len(rest) > 0 {
+            rest[0] = 1
+            rest = &rest[1:]
+        }
+    }
+
+A variable that only reads walks the slice as in Go:
+
+    func sum(w inout []int) int {
+        n := 0
+        for rest := w; len(rest) > 0; rest = rest[1:] {
+            n += rest[0]
+        }
+        return n
+    }
 `},
 	{AssignmentCount, "an assignment with a different number of places and values", `
 Each place on the left of an assignment or declaration takes one value from the right.
@@ -1223,6 +1327,10 @@ Example of the mistake:
     }
 
 Pass a value of a type the builtin accepts.
+
+append also refuses a slice that cannot grow: a window, and a parameter of a slice type
+declared inout, which is a window of the caller's slice. To append to such a parameter,
+declare it inout var; E0806 says more.
 `},
 	{AppendNotAssigned, "a call of append whose result does not go back to the slice", `
 append may move the elements to a larger buffer, and then the slice it was given is no
@@ -2106,9 +2214,12 @@ it is given declares the parameter sink, and its caller gives the value away:
 
 The same holds where a value is wrapped: passing a slice where a []int? is expected
 stores it in a new optional, which moves it. A conversion that wraps, as Box?(b) or
-Shape(circle) for a union Shape, moves its operand the same way, and so does a key that
-a map lookup has to wrap: m[k] on a map[Shape?]int with k of the type Shape. A key that
-the map sees as an interface value is only lent.
+Shape(circle) for a union Shape, moves its operand the same way.
+
+A map takes over the key of an entry it stores: m[k] = v, m[k] += v and m[k]++ move k,
+wrapped or not. A lookup only compares its key with those of the map, so m[k], &m[k] and
+delete(m, k) lend the key, also where it is wrapped on the way, as k of the type Shape
+is for a map[Shape?]int.
 
 A function literal that is stored, returned or given away owns what it captures, so the
 values of move types that it uses are moved into it, by the same rule. Inside a function
@@ -2439,21 +2550,35 @@ Example of the mistake:
         xs = []int{}
     }
 
-A function that changes the length of a slice takes the slice over and returns the new
-one, as append does:
+A function that changes the length of a slice declares the parameter inout var. It is
+then lent the variable that owns the slice, never a part of one, and may append to it,
+cut it short and assign it:
+
+    func reset(xs inout var []int) {
+        xs = []int{}
+    }
+
+    func main() {
+        xs := []int{1, 2, 3}
+        reset(&xs)
+        println(len(xs))
+    }
+
+The caller writes &xs as before; what changes is that reset(&xs[1:]) is no longer
+allowed, since a part of a slice has no length of its own. The compiler offers the fix
+when no call of the function lends a part. See E0819 for the other side of the rule.
+
+The other way is the one append itself takes: the function takes the slice over and
+returns the new one.
 
     func reset(xs sink []int) []int {
         return []int{}
     }
 
-    func main() {
-        xs := []int{1, 2, 3}
-        xs = reset(xs)
-        println(len(xs))
-    }
+The caller then writes xs = reset(xs).
 
-When the slice is a field of a struct, lend the struct: a field of an inout parameter
-is a place like any other, and can be assigned and appended to.
+When the slice is a field of a struct, the struct can be lent instead: a field of an
+inout parameter is a place like any other, and can be assigned and appended to.
 
     type Stack struct{ items []int }
 
@@ -2741,6 +2866,17 @@ and not to read it either.
 A borrow made with & is such a borrow when the function writes through it. A window
 made with &, as w := &nums[1:3], always is.
 
+A window that is written through is not copied when it is given to another variable:
+v := w lends it on, as v := &w[:] does. w rests while v is in use, and can be used again
+after the last use of v:
+
+    w := &nums[0:2]
+    v := w
+    v[0] = 7
+    w[1] = 8
+
+is right, and a use of v after w[1] = 8 would make that assignment the mistake.
+
 Example of the mistake:
 
     type user struct{ score int }
@@ -2886,8 +3022,12 @@ one struct: f(&p.x, p.y) is accepted.
 The builtins that take two places follow the same rule. swap(&a, &a) and
 swap(&p, &p.next) are rejected, and replace(&x, x) is rejected because the new value
 would be moved out of the place it is stored in. One exception is made, because swap
-is known to handle it: two elements of one slice or array, as swap(&xs[i], &xs[j]),
-are accepted, and nothing happens when the two indices are equal.
+is known to handle it: two places that are written alike and differ only in an index.
+Two elements of one slice or array, as swap(&xs[i], &xs[j]), the same part of two
+elements, as swap(&xs[i].name, &xs[j].name), and elements of two rows of a grid, as
+swap(&g[i][0], &g[j][0]), are accepted: such places are one place or do not overlap,
+and nothing happens when the indices are equal. An element and a part of an element,
+as swap(&nodes[0], &nodes[0].kids[0]), are not written alike and stay rejected.
 
 append and copy read elements and write elements, and both are written for a source
 that is a part of the slice they change, as Go's are: xs = append(xs, xs...) and
@@ -2946,10 +3086,16 @@ Use the parameter alone in the function that is lent the variable:
     }
 
 The rule looks through calls: a function that is lent the variable may not call another
-that uses the variable by name. A call through an interface value or through a
-function value is taken to reach every function of the program, since the compiler
-does not follow which ones can stand behind it: it counts as using every package
-variable that some function names.
+that uses the variable by name. The compiler does not follow which function stands
+behind a call through a value, so such a call counts as every function it could run:
+
+  * a call through an interface value counts as the method of every type that
+    implements the interface, whether or not a value of that type is ever stored in
+    one, and as what those methods call;
+  * a call through a function value counts as every function that the program uses
+    as a value, function literals included, and as what those call.
+
+A function that no such call can run does not count: it may use the variable by name.
 
 A deferred call is checked the same way. defer setup(&cfg) in an init function lends
 cfg until init returns, and setup must not use cfg by name.
@@ -3030,6 +3176,217 @@ A name of your own does as well, and tells the reader more: Read(p inout []byte)
 In the declaration of a function the same spelling is accepted, since Go code names
 parameters that way: func drain(sink Writer) has a parameter named sink that is lent for
 reading. A call that passes &x for it gets a message that points at the name (E0801).
+`},
+	{CopyHeldApart, "a variable that a stored function literal holds a copy of is used as if they shared it", `
+A function literal that is stored, returned or given away can run when the function
+that made it has returned. It cannot borrow the variables of that function, so it holds
+copies of those of copy types that it uses: numbers, booleans, strings, structs of them.
+In Go the literal and the function share such a variable. Nothing is unsafe in the
+difference, and a program that could tell it is rejected, so that code which comes from
+Go never does something else in silence.
+
+Example of the mistake:
+
+    func main() {
+        hits := 0
+        handlers := []func(){}
+        handlers = append(handlers, func() { hits++ })
+        for _, handler := range &handlers {
+            handler()
+        }
+        println(hits)
+    }
+
+In Go this prints 1. Here the literal counts in its own copy, and hits is still 0 where
+it is printed, so the read is an error.
+
+Let the literal return what it computes:
+
+    func main() {
+        hits := 0
+        handlers := []func(int) int{}
+        handlers = append(handlers, func(n int) int { return n + 1 })
+        for _, handler := range &handlers {
+            hits = handler(hits)
+        }
+        println(hits)
+    }
+
+or lend it the variable when it is called, with a parameter hits inout int and
+handler(&hits) at the call.
+
+The rule has two halves. Once a literal that changes its copy is made, the variable is
+not used again by the function: not read, not assigned, not given to another literal.
+Once a literal that only reads its copy is made, the variable is not assigned again,
+since the literal would go on seeing the old value:
+
+    limit := 10
+    check := func(n int) bool { return n < limit }
+    checks = append(checks, check)
+    limit = 20
+
+Make the literal after the last change, or pass the value when the literal is called.
+
+Later means on a path from the point where the literal is made. A literal that keeps a
+count nobody else looks at is right, and so is a literal made in a loop from a variable
+of the loop, which each turn has for itself:
+
+    func counter() func() int {
+        n := 0
+        return func() int {
+            n++
+            return n
+        }
+    }
+
+A literal that is only called, or passed to a function that calls it, borrows the
+variables it uses and shares them, as in Go.
+
+A use counts also when it is made through something that was given the variable before
+the literal was made: a borrow, a window, a function value that is called later, a
+deferred call, which runs when the function returns. And a bare return reads a named
+result:
+
+    func run(fs inout var []func()) (n int) {
+        fs = append(fs, func() { n++ })
+        fs[0]()
+        return
+    }
+
+Last, a literal that is held as a value may be called more than once, and every call
+finds the same variables. So a literal made inside it that changes a copy of one of them
+is made several times, like a literal in a loop: each call hands out a function value
+with a count of its own, where Go would hand out functions that share one.
+
+    func factory() func() func() int {
+        n := 0
+        return func() func() int {
+            return func() int {
+                n++
+                return n
+            }
+        }
+    }
+
+Declare the variable inside the literal that is called several times, when each
+function value is meant to have its own, or pass it with inout when it is meant to be
+one.
+`},
+	{WindowLentWhole, "a window lent where the variable that owns a slice is needed", `
+A parameter of a slice type that is declared inout var stands for a variable of the
+caller that owns its slice. The function may append to it, cut it short and give it
+another slice, as a Go function does through a *[]T. So what the caller lends must be a
+place that owns a slice: a variable, a field, an element of a slice of slices.
+
+A window is not such a place. It is a view of elements that another place owns: it has no
+length of its own to change, and a slice that grows may move to new storage, which the
+owner would know nothing of.
+
+Example of the mistake:
+
+    func fill(dst inout var []byte, n int) {
+        for i := 0; i < n; i++ {
+            dst = append(dst, byte(65+i))
+        }
+    }
+
+    func main() {
+        buf := []byte{1, 2, 3, 4, 5, 6}
+        fill(&buf[2:], 3)
+        println(len(buf))
+    }
+
+Lend the whole slice:
+
+    fill(&buf)
+
+These are windows, and none of them can be lent to an inout var parameter:
+
+    &buf[2:]                 a part of a slice
+    w := &buf[2:]            a variable that holds a window
+    dst inout []byte         a parameter declared inout, without var
+    row := &grid[0]          a borrow of a slice that another place owns
+
+For the third, declare the parameter of the function you are in inout var as well, when
+its callers lend it variables. For the last, lend the place itself, as in fill(&grid[0]).
+
+A function that only reads and writes elements needs no var: declared inout, its
+parameter takes a window, a part of a slice and a whole slice alike. Keep var for the
+functions that change how many elements there are.
+
+The same holds for a method whose receiver is declared inout var, and for an interface
+that lists a method as inout var: the value they are called on is a variable that owns
+its slice.
+
+    type Stack []int
+
+    func (s inout var Stack) Push(v int) {
+        s = append(s, v)
+    }
+
+    func main() {
+        st := Stack{1, 2, 3}
+        w := &st[1:]
+        w.Push(4)
+    }
+
+Here w.Push(4) is the mistake, and st.Push(4) is right.
+
+An interface value can be lent too, and then it holds the caller's value where it is.
+What it holds may be a part of a slice: a parameter declared a inout Setter, where Setter
+lists no inout var method, accepts set(&st[1:]). Inside such a function nothing says
+whether a holds a window, so a is not asked, with & before it, for an interface that
+lists a method as inout var:
+
+    type Setter interface {
+        inout Set(v int)
+    }
+
+    type Pusher interface {
+        inout var Push(v int)
+    }
+
+    func sneak(a inout Setter) {
+        if p := &a.(Pusher) {
+            p.Push(1)
+        }
+    }
+
+The test would find the type Stack, which has Push, and Push would grow a window.
+Declare the parameter a inout Pusher: the caller then lends a variable that owns its
+slice, and a.Push(1) needs no test. An interface value that owns what it holds, as in
+var a any = Stack{1, 2, 3}, never holds a window and may be asked.
+`},
+	{VarNotSlice, "inout var on a value that is no slice", `
+The word var after inout is for slices alone. An inout parameter of any other type is
+lent the caller's variable already: the function may assign it as a whole, add entries to
+a map, and change every field of a struct. Only an inout slice is different, because the
+caller may lend a part of a slice, as in &buf[4:], so that an inout slice is a window
+whose length is fixed. inout var asks for the variable that owns the slice instead, and
+lets the function grow it.
+
+Example of the mistake:
+
+    type Counter struct{ n int }
+
+    func bump(c inout var Counter) {
+        c.n++
+    }
+
+Remove var:
+
+    func bump(c inout Counter) {
+        c.n++
+    }
+
+The same holds for the receiver of a method. A named type whose underlying type is a
+slice is a slice here, so this is right:
+
+    type Stack []int
+
+    func (s inout var Stack) Push(v int) {
+        s = append(s, v)
+    }
 `},
 }
 

@@ -335,7 +335,17 @@ func (e *emitter) mapRvalue(s mir.Stmt, owns bool) {
 				e.dropAt(key, kt)
 			}
 			if gives {
+				// The map does not show the entry while its value is freed: freeing
+				// can run a cleanup method of the program, and a method that reads
+				// the map must not find the value that is being freed. An entry whose
+				// hash is zero is one that no search and no loop comes to.
+				hash := e.def("load i64, ptr " + found)
+				livep := e.def("getelementptr inbounds " + mapType + ", ptr " + m + ", i32 0, i32 3")
+				e.line("store i64 0, ptr " + found)
+				e.line("store i64 " + e.def("sub i64 "+e.def("load i64, ptr "+livep)+", 1") + ", ptr " + livep)
 				e.dropAt(value, T.Elem(u))
+				e.line("store i64 " + hash + ", ptr " + found)
+				e.line("store i64 " + e.def("add i64 "+e.def("load i64, ptr "+livep)+", 1") + ", ptr " + livep)
 			}
 			e.line("br label %" + next)
 			e.mark(next)

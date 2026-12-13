@@ -1,0 +1,13 @@
+error[E0701]: `dst` cannot be passed to parameter `s` of `consume`, which is `sink`: that would move it out of the parameter `dst`, which the caller lent for writing
+  at fail/inout_var_moved_out.cb:8:17
+  |
+7 | func drain(dst inout var []int) int {
+  |            ~~~ `dst` is declared in the mode `inout`, which borrows it from the caller
+8 |     return consume(dst)
+  |                    ^^^ a `[]int` is moved, not copied
+  |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(dst)`
+help: to take the caller's value over, declare the parameter `sink`
+
+cb: found 1 error; run `cb explain E0701` to read more about it

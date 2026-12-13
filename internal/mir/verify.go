@@ -14,7 +14,8 @@ import (
 // of the program that was compiled.
 func Verify(p Program) []string {
 	v := verifier{p: p, problems: []string{}}
-	v.replaced = replaces(p)
+	v.carried = carries(p)
+	v.replaced = replaces(p, v.carried)
 	if int(p.Main) < 0 || int(p.Main) >= len(p.Funcs) {
 		v.problems = append(v.problems, "the program has no main function")
 	}
@@ -56,6 +57,10 @@ type verifier struct {
 	// replaced says, by function and local, whether the function stores a whole value
 	// through a local that stands for a place: see lent.go.
 	replaced [][]bool
+	// carried says, by function and position among its parameters, whether the
+	// parameter is a variable that a literal captured, handed on by a function the
+	// compiler wrote for a deferred call.
+	carried [][]bool
 }
 
 func (v *verifier) fail(text string) {

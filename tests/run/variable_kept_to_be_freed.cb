@@ -1,0 +1,49 @@
+package main
+
+type Guard struct {
+	name string
+}
+
+func (g inout Guard) cleanup() {
+	println("released", g.name)
+}
+
+func hold(name string) Guard {
+	println("held", name)
+	return Guard{name: name}
+}
+
+func try(name string, ok bool) Guard? {
+	if !ok {
+		return none
+	}
+	return hold(name)
+}
+
+type Pair struct {
+	first  Guard
+	second int
+}
+
+func work() {
+	lock := hold("lock")
+	println("working")
+	{
+		inner := hold("inner")
+		println("in the block")
+	}
+	println("after the block")
+}
+
+func main() {
+	work()
+	maybe := try("maybe", true)
+	nothing := try("nothing", false)
+	pair := Pair{first: hold("pair"), second: 2}
+	if g := try("tested", true) {
+		println("present")
+	}
+	kept := hold("first")
+	kept = hold("second")
+	println("end of main")
+}

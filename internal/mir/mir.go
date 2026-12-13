@@ -55,6 +55,11 @@ const (
 // Pinned is set on a dependent local that a function literal uses by its address: a
 // window or a function value that the literal captures. Its storage has an end like
 // that of an owner, so that a function value which outlives it is found.
+//
+// Whole is set on a parameter of a slice type that is declared `inout var`: a Ref local
+// that stands for a variable of the caller which owns its slice. The function may give
+// it another slice or another length. A slice parameter that is lent for writing
+// without it is a window: only its elements are written.
 type Local struct {
 	Kind      LocalKind
 	Name      string // as the program wrote it; empty for a temporary
@@ -63,6 +68,7 @@ type Local struct {
 	Dependent bool
 	ReadOnly  bool
 	Pinned    bool
+	Whole     bool
 	Span      source.Span
 }
 

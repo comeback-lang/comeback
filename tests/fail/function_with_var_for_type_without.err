@@ -1,0 +1,11 @@
+error[E0402]: `fill` is of type `func(_ inout var []int)`, but variable `w` is `Writes`
+  at fail/function_with_var_for_type_without.cb:15:17
+   |
+15 |     var w Writes = fill
+   |           ~~~~~~ variable `w` is declared here
+   |                    ^^^^ this takes parameter 1 by `inout var`, and `Writes` takes it by `inout`
+   |
+note: the type of a function says how each parameter is passed, since that is what a call does with its arguments: two function types are the same only when every parameter is passed the same way
+note: a function that takes a slice by `inout var` may grow it, and one that is called through `Writes` may be lent a window, which cannot grow
+
+cb: found 1 error; run `cb explain E0402` to read more about it

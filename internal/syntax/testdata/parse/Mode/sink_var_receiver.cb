@@ -1,0 +1,4 @@
+package main
+
+func (s sink var Stack) Done() {
+}

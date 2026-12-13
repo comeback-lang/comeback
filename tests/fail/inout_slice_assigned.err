@@ -6,7 +6,11 @@ error[E0806]: `xs` is a window of the caller's slice, and cannot be given anothe
 4 |     xs = []int{}
   |     ^^ this would change the length of the caller's slice
   |
-note: the caller may have lent a part of a slice, as in `&buf[4:]`, and a part cannot grow or shrink; a function that changes the length of a slice takes it by `sink` and returns the new one, as `append` does
-help: declare the parameter `sink` and return the slice: `func ...(xs sink []int) []int`; the caller writes `x = f(x)`
+note: an `inout` slice is a window: the caller may have lent a part of a slice, as in `&buf[4:]`, and a part cannot grow or shrink. A slice that is declared `inout var` is lent as the variable that owns it, and the function may change its length
+help: to do without `var`, the function takes the slice over and returns the new one, as `append` does: `func ...(xs sink []int) []int`; the caller writes `x = f(x)`
+help: declare the parameter `inout var`: it is then lent the variable that owns the slice
+  |
+3 | func reset(xs inout var []int) {
+  |                     +++
 
 cb: found 1 error; run `cb explain E0806` to read more about it

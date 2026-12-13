@@ -1,0 +1,11 @@
+error[E0410]: `xs[0:2][0]` is assigned, but `xs[0:2]` is a read only window
+  at fail/inline_window_element_assigned.cb:5:2
+  |
+5 |     xs[0:2][0] = 7
+  |     ^^^^^^^^^^ this would change what the window only reads
+  |     ~~~~~~~ `xs[0:2]` is a window made without `&`
+  |
+note: `s[a:b]` is a window to read through; `&s[a:b]` is one that elements can be written through, and nothing else may use the slice while it is alive
+help: give the window a name and write through that: `w := &xs[0:2]`
+
+cb: found 1 error; run `cb explain E0410` to read more about it

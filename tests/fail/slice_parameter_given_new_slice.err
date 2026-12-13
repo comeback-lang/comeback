@@ -1,0 +1,13 @@
+error[E0410]: `p` is assigned, but the parameter `p` is read only
+  at fail/slice_parameter_given_new_slice.cb:4:2
+  |
+3 | func reset(p []int) int {
+  |            ~ `p` is declared in the default mode, which borrows it for reading
+4 |     p = []int{1, 2}
+  |     ^ this would change what the caller lent
+  |
+note: a slice is a move type, and a parameter of a move type is lent by the caller; only the mode `inout` lets the function change it
+help: to change the caller's value, declare the parameter `inout`: `p inout []int`; the caller then passes it with `&`
+help: a slice parameter can be given another window of itself, as in `p = p[1:]`; for a slice that the function owns, declare a variable: `mine := clone(p)`
+
+cb: found 1 error; run `cb explain E0410` to read more about it

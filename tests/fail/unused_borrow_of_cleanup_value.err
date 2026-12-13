@@ -1,0 +1,9 @@
+error[E0209]: variable `u` is declared and never used
+  at fail/unused_borrow_of_cleanup_value.cb:13:2
+   |
+13 |     u := &g
+   |     ^ nothing reads `u`
+   |
+help: remove the variable, or assign what it would hold to `_` if only the side effect is wanted
+
+cb: found 1 error; run `cb explain E0209` to read more about it

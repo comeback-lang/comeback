@@ -12,13 +12,14 @@ type Peeker interface{ Peek() int }
 
 type Fixed struct{}
 
-func (f Fixed) Peek() int { return 1 }
+func (f Fixed) Peek() int { return firstRow() }
 
 func setup(c inout config, p Peeker) {
 	c.rows = append(c.rows, []int{p.Peek()})
 }
 
 func init() {
+	cfg.rows = append(cfg.rows, []int{1})
 	setup(&cfg, Fixed{})
 }
 

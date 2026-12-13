@@ -1,0 +1,16 @@
+package main
+
+func factory() func() func() int {
+	n := 0
+	return func() func() int {
+		n++
+		return func() int { return n }
+	}
+}
+
+func main() {
+	mk := factory()
+	a := mk()
+	b := mk()
+	println(a(), b())
+}

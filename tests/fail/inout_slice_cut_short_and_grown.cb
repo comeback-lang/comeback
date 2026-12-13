@@ -1,0 +1,12 @@
+package main
+
+func keep(s inout []int, n int) {
+	s = s[:n]
+	s = append(s, 1)
+}
+
+func main() {
+	xs := []int{1, 2, 3}
+	keep(&xs, 1)
+	println(len(xs))
+}

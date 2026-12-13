@@ -1,0 +1,17 @@
+package main
+
+func bump(n inout int) {
+	n++
+}
+
+func late() func() int {
+	n := 0
+	get := func() int { return n }
+	bump(&n)
+	return get
+}
+
+func main() {
+	get := late()
+	println(get())
+}

@@ -695,7 +695,7 @@ func (p *parser) switchStmt() (int32, bool) {
 			continue
 		}
 		p.advance()
-		flag := uint8(0)
+		flag := uint16(0)
 		values := []int32{}
 		good := true
 		switch {

@@ -64,6 +64,8 @@ func FuncText(p Program, f Func) string {
 		}
 		if l.Ref && l.ReadOnly {
 			text += " ref read"
+		} else if l.Ref && l.Whole {
+			text += " ref whole"
 		} else if l.Ref {
 			text += " ref"
 		} else if l.Dependent {

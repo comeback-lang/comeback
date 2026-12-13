@@ -1,0 +1,20 @@
+error[E0606]: `Stack` does not implement `Setter`: it has the method `Push` with an `inout var` receiver, and the interface lists `Push` as `inout`, which lends a window
+  at fail/inout_var_method_for_interface_that_lists_inout.cb:19:8
+   |
+ 5 | func (s inout var Stack) Push(v int) {
+   |      ~~~~~~~~~~~~~~~~~~~ `Push` takes its receiver by `inout var`: it may grow it
+  ...
+10 |     inout Push(v int)
+   |     ~~~~~~~~~~~~~~~~~ the interface asks for `inout Push(int)`
+  ...
+13 | func feed(p inout Setter) {
+   |           ~ parameter `p` of `feed` is declared here
+  ...
+19 |     feed(&st)
+   |           ^^ this is of type `Stack`, and parameter `p` of `feed` is a `Setter`
+   |
+note: a method with an `inout var` receiver may grow the slice it is called on, so it needs the variable that owns the slice; a method listed as `inout M()` gets the value as a window, which may be a part of a slice and cannot grow. A method listed as `inout var M()` gets the variable
+help: to let the method grow the value through the interface, list it as `inout var Push(int)` in `Setter`
+help: or declare the receiver of `Push` `inout`, without `var`, when the method leaves the length as it is
+
+cb: found 1 error; run `cb explain E0606` to read more about it

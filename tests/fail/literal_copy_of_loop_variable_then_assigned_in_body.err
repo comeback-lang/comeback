@@ -1,0 +1,14 @@
+error[E0818]: `i` is assigned after a function literal that holds a copy of it was made
+  at fail/literal_copy_of_loop_variable_then_assigned_in_body.cb:7:3
+  |
+6 |         fs = append(fs, func() int { return i })
+  |                         ~~~~ this literal may run later, so it holds a copy of `i`
+7 |         i++
+  |         ^^^ this does not reach the copy the literal holds
+  |
+note: a function literal that is stored, returned or given away can run when the function that made it has returned, so it copies the variables of copy types that it uses
+note: in Go the literal and the function share one variable, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: make the literal after the last change of `i`, so that its copy is the final value
+help: or give the literal the value when it is called: a parameter `i int`
+
+cb: found 1 error; run `cb explain E0818` to read more about it

@@ -384,7 +384,10 @@ done:
   ret void
 }
 
-; Frees what the keys and the values of every entry own. The entries stay as they are.
+; Frees what the keys and the values of every entry own. An entry is taken out of the
+; map before what it owns is freed: freeing a value can run a cleanup method of the
+; program, and a method that reads the map must find neither the entry that is being
+; freed nor one that was freed before it.
 define internal void @cb.map.wipe(ptr %m, ptr %desc) {
 entry:
   %kdp = getelementptr inbounds MAPDESC, ptr %desc, i32 0, i32 5
@@ -414,6 +417,11 @@ one:
   %lives = icmp ne i64 %h, 0
   br i1 %lives, label %drop, label %cont
 drop:
+  store i64 0, ptr %e
+  %livep = getelementptr inbounds { ptr, ptr, i64, i64, i64, i64 }, ptr %m, i32 0, i32 3
+  %live = load i64, ptr %livep
+  %less = sub i64 %live, 1
+  store i64 %less, ptr %livep
   call void @cb.map.gone(ptr %desc, ptr %e)
   br label %cont
 cont:
@@ -509,7 +517,9 @@ absent:
 }
 
 ; Removes the entry under a key, if the map has one, and frees what its key and its
-; value own. Its position stays behind, empty. Its slot of the index is freed, and each slot after it, up to the next free
+; value own: last, and from a copy of the entry, when the map no longer has it. Freeing
+; a value can run a cleanup method of the program, and a method that reads the map
+; must not find the entry that is being freed. Its position stays behind, empty. Its slot of the index is freed, and each slot after it, up to the next free
 ; one, moves back into the gap unless that would put it before the slot its hash
 ; names: a search for it starts there and would no longer reach it.
 define internal void @cb.map.delete(ptr %m, ptr %desc, ptr %key) {
@@ -521,7 +531,8 @@ entry:
 remove:
   %stride = load i64, ptr %desc
   %found = call ptr @cb.map.at(ptr %m, i64 %stride, i64 %slot)
-  call void @cb.map.gone(ptr %desc, ptr %found)
+  %taken = alloca i8, i64 %stride, align 16
+  call void @llvm.memcpy.p0.p0.i64(ptr %taken, ptr %found, i64 %stride, i1 false)
   call void @llvm.memset.p0.i64(ptr %found, i8 0, i64 %stride, i1 false)
   %livep = getelementptr inbounds { ptr, ptr, i64, i64, i64, i64 }, ptr %m, i32 0, i32 3
   %live = load i64, ptr %livep
@@ -587,6 +598,7 @@ dead:
   br label %skip
 set:
   store i64 %f, ptr %firstp
+  call void @cb.map.gone(ptr %desc, ptr %taken)
   br label %done
 done:
   ret void

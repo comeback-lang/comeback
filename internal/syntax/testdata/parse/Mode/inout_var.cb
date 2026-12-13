@@ -1,0 +1,18 @@
+package main
+
+type Stack []int
+
+func (s inout var Stack) Push(v int) {
+}
+
+func fill(dst inout var []byte, a, b inout var []int, n int) {
+}
+
+type Filler func(dst inout var []byte) int
+
+type Pusher interface {
+	inout var Push(v int)
+	inout Peek() int
+}
+
+var grow = func(xs inout var []int) {}

@@ -15,13 +15,17 @@ import (
 func Check(p mir.Program) []diag.Diagnostic {
 	diags := []diag.Diagnostic{}
 	names := named(p)
+	again := runAgain(p)
 	for i := range p.Funcs {
-		c := &checker{p: p, f: p.Funcs[i], names: names, said: map[string]bool{}}
+		c := &checker{p: p, f: p.Funcs[i], names: names, said: map[string]bool{}, again: again[i]}
 		c.values()
 		if len(c.diags) == 0 {
 			// A value that is used after it moved is one mistake, and what follows
 			// from it for the borrows would be a second message about it.
 			c.borrowed()
+		}
+		if len(c.diags) == 0 {
+			c.copies()
 		}
 		diags = append(diags, c.diags...)
 	}
@@ -37,6 +41,24 @@ type checker struct {
 	// said has the mistakes that were reported: one message for a value that is used
 	// several times after one move.
 	said map[string]bool
+	// again is set for a function literal that is held as a value: it may run more
+	// than once, and what it captured is the same on every run.
+	again bool
+}
+
+// runAgain finds the functions that a statement makes a function value of.
+func runAgain(p mir.Program) []bool {
+	out := make([]bool, len(p.Funcs))
+	for _, f := range p.Funcs {
+		for _, block := range f.Blocks {
+			for _, s := range block.Stmts {
+				if s.Kind == mir.StmtAssign && s.Rv == mir.RvClosure && s.Func >= 0 && int(s.Func) < len(out) {
+					out[s.Func] = true
+				}
+			}
+		}
+	}
+	return out
 }
 
 // values reports every use of a place that may hold no value.

@@ -1,0 +1,12 @@
+error[E0819]: `a` only lends what it holds, which may be a window, and `Pusher` lists `Push` as `inout var`
+  at fail/lent_interface_asked_to_grow_in_assertion.cb:17:14
+   |
+16 | func sneak(a inout Setter) {
+   |            ~ `a` is an `inout` parameter of an interface type: the caller lends a value under it, a whole variable or a part of a slice
+17 |     if p := &a.(Pusher) {
+   |                 ^^^^^^ a method listed as `inout var` may grow the value it is called on
+   |
+note: an interface value that is lent holds the caller's value where it is, and that may be a part of a slice, as in `f(&buf[2:])`: a window has no length of its own to change, and what it refers to belongs to another variable. Whether `a` holds one is not known here, so it is not asked for a method that grows
+help: declare the parameter as an interface that lists `Push` as `inout var`: the caller then lends a variable that owns its slice, and `a.Push` can be called with no test
+
+cb: found 1 error; run `cb explain E0819` to read more about it

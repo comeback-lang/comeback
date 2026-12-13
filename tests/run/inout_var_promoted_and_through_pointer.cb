@@ -1,0 +1,33 @@
+package main
+
+type Stack []int
+
+func (s inout var Stack) Push(v int) {
+	s = append(s, v, v, v, v, v, v, v, v, v)
+}
+
+type Pusher interface {
+	inout var Push(v int)
+}
+
+func feed(p inout Pusher, v int) {
+	p.Push(v)
+}
+
+type Holder struct {
+	Stack
+	name string
+}
+
+func main() {
+	h := Holder{name: "h"}
+	h.Push(1)
+	feed(&h, 2)
+	feed(&h.Stack, 3)
+	var p Pusher = Holder{name: "p"}
+	p.Push(4)
+	q := new(Stack{})
+	q.Push(5)
+	feed(&*q, 6)
+	println(len(h.Stack), len(*q), h.name)
+}

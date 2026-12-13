@@ -1,0 +1,18 @@
+package main
+
+type Stack []int
+
+func (s inout var Stack) Push(v int) {
+	s = append(s, v)
+}
+
+func (s inout Stack) Set(i int, v int) {
+	s[i] = v
+}
+
+func main() {
+	st := Stack{1, 2, 3}
+	w := &st[1:]
+	w.Push(4)
+	println(len(st))
+}

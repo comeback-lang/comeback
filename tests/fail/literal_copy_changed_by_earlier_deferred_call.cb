@@ -1,0 +1,17 @@
+package main
+
+func bump(x inout int) { x = 7 }
+
+// a deferred call of a named function, made before a reader literal
+func mk() []func() int {
+	n := 0
+	defer bump(&n)
+	fs := []func() int{}
+	fs = append(fs, func() int { return n })
+	return fs
+}
+
+func main() {
+	fs := mk()
+	println(fs[0]())
+}

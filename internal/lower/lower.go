@@ -68,8 +68,10 @@ type lowerer struct {
 	lits   map[int32][]capture
 	litAt  map[int32]int32
 	thunks map[string]int32
-	// pins has the variables that some function literal captures.
-	pins map[int32]bool
+	// pins has the variables that some function literal captures, and copied those
+	// that a literal which owns what it captured holds.
+	pins   map[int32]bool
+	copied map[int32]bool
 	// caps is what the literal being lowered captures. holders has, for each `defer`
 	// statement of the function, the local that stands for its deferred calls, and
 	// order the same locals as the statements are written. loops counts the loops
@@ -90,10 +92,13 @@ func Lower(tree syntax.Tree, info check.Info) mir.Program {
 	l := lowerer{tree: tree, info: info, pkg: tree.Name(tree.Package), globals: map[int32]int32{}}
 	l.prog = mir.Program{File: tree.File, Funcs: []mir.Func{}, Globals: []mir.Global{}, Start: []int32{}, Main: -1}
 	l.funcAt, l.lits, l.litAt, l.thunks = []int32{}, map[int32][]capture{}, map[int32]int32{}, map[string]int32{}
-	l.pins = map[int32]bool{}
+	l.pins, l.copied = map[int32]bool{}, map[int32]bool{}
 	for _, f := range info.Funcs {
 		for _, c := range f.Captures {
 			l.pins[c.Obj] = true
+			if f.Escapes {
+				l.copied[c.Obj] = true
+			}
 		}
 	}
 
@@ -223,7 +228,9 @@ func (l *lowerer) signature(name string, cf check.Func, caps []capture) mir.Func
 			// that is only lent is held by its bits, which the function does not own.
 			switch l.passOf(obj) {
 			case mir.PassInout:
-				local.Ref = true
+				// One that is declared `inout var` is the caller's variable, which
+				// owns its slice; a slice without the word is a window.
+				local.Ref, local.Whole = true, o.Whole
 			case mir.PassLend:
 				local.Dependent = true
 			}

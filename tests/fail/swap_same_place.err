@@ -4,7 +4,7 @@ error[E0814]: `swap` is given `x` twice
 5 |     swap(&x, &x)
   |     ^^^^^^^^^^^^ `x` is lent for writing here
   |
-note: `swap` exchanges the values of two places, and the two must not be one place or parts of each other; two elements of one slice or array are allowed, as `swap(&a[i], &a[j])`
+note: `swap` exchanges the values of two places, and the two must not be one place or parts of each other; two places that are written alike and differ only in an index are allowed, as `swap(&a[i], &a[j])` and `swap(&a[i].name, &a[j].name)`
 help: name two places that do not overlap
 
 cb: found 1 error; run `cb explain E0814` to read more about it

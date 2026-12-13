@@ -29,7 +29,6 @@ const (
 	loanShared loanKind = iota // the place is read through the loan: it may be read, not changed
 	loanExcl                   // the place is written through the loan: nothing else may reach it
 	loanHold                   // a range loop walks the place: its elements may change, it may not
-	loanGone                   // no loan: the mark on a window that moved to another variable
 	// loanKeep is what a deferred call has of a variable it reaches where it is: the
 	// variable may be read and written until the function returns, when the call
 	// uses it, and it must still be there then: it is not moved from and not ended.
@@ -118,14 +117,12 @@ type loans struct {
 	holders []int32     // the holders, in the order of the locals
 	list    []loan      // every loan of the function
 	made    [][][]int32 // by block and statement, the terminator last: the loans made there
-	gone    [][]int32   // by block and statement: the mark left on a window that moves, or -1
 	words   int         // how many words a set of loans takes
 	rooted  [][]uint64  // by holder: the loans of places that start at it
 	in      [][]uint64  // by block: what every holder may hold where the block starts
 	reached []bool      // by block
 	live    [][]bool    // by block and holder: used later, where the block starts
 	written []bool      // by local: the function writes through it
-	mutable []bool      // by local: it was lent for writing
 }
 
 // elems returns the place of the elements of a slice or an array, or of the entries of
@@ -341,6 +338,45 @@ func (ls *loans) whole(place mir.Place) int32 {
 	return ls.number[place.Root]
 }
 
+// lentWhole reports whether argument i of a call goes to a parameter that is declared
+// `inout var`: the function is lent the variable that owns the slice, and may give it
+// another length or another slice. It is read from what the call names: the function,
+// the type of the function value, or the method the interface asks for.
+func (ls *loans) lentWhole(t mir.Term, i int) bool {
+	T := ls.p.Types
+	switch t.Kind {
+	case mir.TermCall:
+		if int(t.Func) < 0 || int(t.Func) >= len(ls.p.Funcs) {
+			return true // nothing is known of the function: it may do the most
+		}
+		callee := ls.p.Funcs[t.Func]
+		return i < len(callee.Params) && callee.Locals[callee.Params[i]].Whole
+	case mir.TermCallValue:
+		sig := T.Underlying(t.A.Type)
+		if T.Kind(sig) != types.KindFunc || i >= T.Count(sig) {
+			return true
+		}
+		return T.ParamWhole(sig, i)
+	case mir.TermCallMethod:
+		if i == 0 {
+			return false // the interface value itself
+		}
+		if len(t.Args) == 0 {
+			return true
+		}
+		iface := T.Underlying(t.Args[0].Value.Type)
+		if T.Kind(iface) != types.KindInterface || int(t.Slot) < 0 || int(t.Slot) >= T.NumIMethods(iface) {
+			return true
+		}
+		sig := T.IMethod(iface, int(t.Slot)).Sig
+		if i-1 >= T.Count(sig) {
+			return true
+		}
+		return T.ParamWhole(sig, i-1)
+	}
+	return true
+}
+
 // isSlice reports whether a place holds a slice.
 func (ls *loans) isSlice(place mir.Place) bool {
 	return ls.p.Types.Under(mir.PlaceType(ls.p, ls.f, place)) == types.KindSlice
@@ -474,22 +510,6 @@ func (ls *loans) makes(b int, j int) []loan {
 		}
 	}
 	return out
-}
-
-// moved returns the variable a statement moves a window out of, or -1: a window that
-// elements are written through is not copied when it is assigned to another variable.
-func (ls *loans) moved(s mir.Stmt) int32 {
-	if s.Kind != mir.StmtAssign || s.Rv != mir.RvUse || s.Flag || s.A.Kind != mir.OperandCopy {
-		return -1
-	}
-	if ls.whole(s.Dest) < 0 || ls.whole(s.A.Place) < 0 || ls.f.Locals[s.Dest.Root].Ref {
-		return -1
-	}
-	from := s.A.Place.Root
-	if ls.f.Locals[from].Kind != mir.LocalVar || ls.f.Locals[s.Dest.Root].Kind != mir.LocalVar || !ls.mutable[from] {
-		return -1
-	}
-	return from
 }
 
 // defines returns the holders a position of a block gives something to hold, or ends.
@@ -650,8 +670,27 @@ func (ls *loans) accesses(b int, j int) []access {
 	case mir.RvReplace:
 		out = append(out, access{place: s.Base, how: accWrite, span: s.Span})
 	}
+	if ls.lentHeader(s.Dest) {
+		// `p = p[1:]` on a slice parameter in the default mode: the header is the
+		// function's own, and every window made from it refers to the slice of the
+		// caller, which this does not touch.
+		return out
+	}
 	out = append(out, access{place: s.Dest, how: accWrite, span: s.Span})
 	return out
+}
+
+// lentHeader reports whether a place is the whole of a slice parameter in the default
+// mode: a window of the caller's slice in a header that belongs to the function. The
+// function may give it another window of the same slice. Nothing that was made from the
+// parameter before is touched by that: it refers to the storage of the caller, which
+// outlives the call and which nothing in the function can change.
+func (ls *loans) lentHeader(place mir.Place) bool {
+	if place.Global || len(place.Proj) != 0 {
+		return false
+	}
+	local := ls.f.Locals[place.Root]
+	return local.Kind == mir.LocalParam && local.Dependent && !local.Ref && ls.p.Types.Under(local.Type) == types.KindSlice
 }
 
 // termAccesses returns what the terminator of a block does with places.
@@ -692,10 +731,11 @@ func (ls *loans) termAccesses(b int) []access {
 				a.how = accLend
 			case arg.Pass == mir.PassInout:
 				a.how = accLendMut
-				if i >= captures && ls.isSlice(o.Place) {
+				if i >= captures && ls.isSlice(o.Place) && !ls.lentWhole(t, i) {
 					// A slice that is lent for writing is a window for the function:
 					// it writes elements, and cannot change the length. A variable
-					// that a function literal captured is the variable itself.
+					// that a function literal captured is the variable itself, and so
+					// is what a parameter declared `inout var` is lent.
 					a.place = elems(o.Place)
 				}
 			}
@@ -874,13 +914,6 @@ func (ls *loans) step(st []uint64, b int, j int) {
 			}
 		}
 	}
-	if id := ls.gone[b][j]; id >= 0 {
-		h := int(ls.number[ls.list[id].holder])
-		for i := 0; i < w; i++ {
-			st[h*w+i] = 0
-		}
-		st[h*w+int(id)/64] |= 1 << (uint(id) % 64)
-	}
 }
 
 // back takes the holders a position of a block gives something to hold out of a set,
@@ -899,9 +932,8 @@ func (ls *loans) back(live []bool, b int, j int) {
 
 // borrows follows the borrows of one function.
 func borrows(p mir.Program, f mir.Func) loans {
-	ls := loans{p: p, f: f, number: []int32{}, holders: []int32{}, list: []loan{}, made: [][][]int32{}, gone: [][]int32{}, rooted: [][]uint64{}, in: [][]uint64{}, reached: []bool{}, live: [][]bool{}}
+	ls := loans{p: p, f: f, number: []int32{}, holders: []int32{}, list: []loan{}, made: [][][]int32{}, rooted: [][]uint64{}, in: [][]uint64{}, reached: []bool{}, live: [][]bool{}}
 	ls.written = mir.Written(p, f)
-	ls.mutable = mir.Writable(p, f)
 	for i, local := range f.Locals {
 		if (local.Dependent || local.Ref) && local.Kind != mir.LocalParam {
 			ls.number = append(ls.number, int32(len(ls.holders)))
@@ -912,7 +944,6 @@ func borrows(p mir.Program, f mir.Func) loans {
 	}
 	for b, block := range f.Blocks {
 		made := [][]int32{}
-		gone := []int32{}
 		for j := 0; j <= len(block.Stmts); j++ {
 			ids := []int32{}
 			for _, l := range ls.makes(b, j) {
@@ -921,17 +952,8 @@ func borrows(p mir.Program, f mir.Func) loans {
 				ls.list = append(ls.list, l)
 			}
 			made = append(made, ids)
-			mark := int32(-1)
-			if s, ok := ls.stmtAt(b, j); ok {
-				if from := ls.moved(s); from >= 0 {
-					mark = int32(len(ls.list))
-					ls.list = append(ls.list, loan{kind: loanGone, place: mir.LocalPlace(from), holder: from, span: pick(s.A, s.Span)})
-				}
-			}
-			gone = append(gone, mark)
 		}
 		ls.made = append(ls.made, made)
-		ls.gone = append(ls.gone, gone)
 	}
 	ls.words = (len(ls.list) + 63) / 64
 	w := ls.words
@@ -939,7 +961,7 @@ func borrows(p mir.Program, f mir.Func) loans {
 		ls.rooted = append(ls.rooted, make([]uint64, w))
 	}
 	for id, l := range ls.list {
-		if h := ls.holder(l.place); h >= 0 && l.kind != loanGone {
+		if h := ls.holder(l.place); h >= 0 {
 			ls.rooted[h][id/64] |= 1 << (uint(id) % 64)
 		}
 	}
@@ -1013,7 +1035,6 @@ func (ls *loans) after(b int) []bool {
 const (
 	clashLoan     = iota // an access that breaks a loan
 	clashPair            // two operands of one statement that reach the same value
-	clashMoved           // a window that is used after it moved to another variable
 	clashNamed           // a package variable lent for writing to a function that names it
 	clashDeferred        // what a deferred call does when it runs breaks a loan of another deferred call
 )
@@ -1055,19 +1076,23 @@ func (ls *loans) pairs(b int, j int) (bool, bool) {
 	return false, false
 }
 
-// twoElements reports whether two places are written alike and end in an index: two
-// elements of one slice or array, which are one element or do not overlap.
+// twoElements reports whether two places are written alike and go through an index:
+// the same root and the same steps, with nothing but the indices to tell them apart.
+// Two elements of one slice or array, the same part of two elements, and elements of
+// two rows of a grid are such pairs: each is one place or two that do not overlap.
 func twoElements(a mir.Place, b mir.Place) bool {
-	if a.Global != b.Global || a.Root != b.Root || len(a.Proj) != len(b.Proj) || len(a.Proj) == 0 {
+	if a.Global != b.Global || a.Root != b.Root || len(a.Proj) != len(b.Proj) {
 		return false
 	}
+	indexed := false
 	for i := range a.Proj {
 		x, y := a.Proj[i], b.Proj[i]
 		if x.Kind != y.Kind || (x.Kind != mir.ProjIndex && x != y) {
 			return false
 		}
+		indexed = indexed || x.Kind == mir.ProjIndex
 	}
-	return a.Proj[len(a.Proj)-1].Kind == mir.ProjIndex
+	return indexed
 }
 
 // check compares every access of the function with the loans that matter where it is
@@ -1153,15 +1178,6 @@ func (ls *loans) check(names naming) []clash {
 				if a.quiet {
 					continue
 				}
-				h := ls.holder(a.place)
-				if h >= 0 {
-					for id, l := range ls.list {
-						if l.kind == loanGone && ls.has(st, h, int32(id)) {
-							found = append(found, clash{kind: clashMoved, acc: a, loan: int32(id), block: int32(b), stmt: int32(j)})
-							break
-						}
-					}
-				}
 				for id, l := range ls.list {
 					bit := uint64(1) << (uint(id) % 64)
 					held := across[id/64]&bit != 0
@@ -1193,7 +1209,7 @@ func (ls *loans) check(names naming) []clash {
 				for _, d := range defs {
 					for id, l := range ls.list {
 						bit := uint64(1) << (uint(id) % 64)
-						if !l.where || l.place.Global || l.place.Root != d || len(l.place.Proj) != 0 || l.kind == loanGone || across[id/64]&bit == 0 {
+						if !l.where || l.place.Global || l.place.Root != d || len(l.place.Proj) != 0 || across[id/64]&bit == 0 {
 							continue
 						}
 						a := access{place: mir.LocalPlace(d), how: accWrite, span: s.Span}

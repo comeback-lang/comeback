@@ -1,0 +1,26 @@
+package main
+
+func trim(s inout var []int, t []int) {
+	s = s[:1]
+	println(len(s), s[0])
+	s = clone(t[1:3])
+}
+
+func both(a, b inout var []int, more ...int) {
+	a = append(a, more...)
+	b = append(b, len(more))
+}
+
+func main() {
+	xs := []int{1, 2, 3}
+	ys := []int{4, 5, 6}
+	trim(&xs, ys)
+	println(len(xs), xs[0])
+	both(&xs, &ys, 7, 8)
+	println(len(xs), len(ys))
+	grow := func(s inout var []int) {
+		s = append(s, 0)
+	}
+	grow(&xs)
+	println(len(xs))
+}

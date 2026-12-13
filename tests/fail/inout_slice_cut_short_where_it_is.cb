@@ -1,0 +1,15 @@
+package main
+
+func sum(w inout []int) int {
+	total := 0
+	for len(w) > 0 {
+		total += w[0]
+		w = w[1:]
+	}
+	return total
+}
+
+func main() {
+	xs := []int{1, 2, 3}
+	println(sum(&xs))
+}

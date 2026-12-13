@@ -1,0 +1,19 @@
+package main
+
+func put(dst inout []int) {
+	dst[0] = 9
+}
+
+func eat(dst sink []int) {
+	println(len(dst))
+}
+
+type Grows func(dst inout var []int)
+
+func main() {
+	xs := []int{1, 2, 3}
+	var g Grows = func(s inout var []int) { put(&s) }
+	g(&xs)
+	println(xs[0])
+	eat(xs)
+}

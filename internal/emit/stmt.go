@@ -360,6 +360,10 @@ func (e *emitter) window(s mir.Stmt) string {
 		room = e.part(sliceType, whole, 2)
 		if T.NeedsDrop(elem) {
 			length := e.part(sliceType, whole, 1)
+			// The owner is shortened first: freeing an element can run a cleanup
+			// method of the program, and a method that reads the slice must not find
+			// the elements that are being freed.
+			e.line("store " + sliceType + " " + e.pack(sliceType, []string{"ptr " + start, "i64 " + size, "i64 " + room}) + ", ptr " + base)
 			e.each(data, high, length, elem, func(at string) {
 				e.dropAt(at, elem)
 			})
@@ -683,9 +687,16 @@ func (e *emitter) clear(s mir.Stmt) {
 	v := e.def("load " + sliceType + ", ptr " + at)
 	elem := T.Elem(e.under(t))
 	if T.NeedsDrop(elem) {
-		// Every element is freed before its bytes are set to zero.
+		// Every element is taken out, its bytes are set to zero, and what was taken
+		// out is freed then: freeing can run a cleanup method of the program, and a
+		// method that reads the slice must find the zero value, not the element that
+		// is being freed.
+		e.m.Declare("void @llvm.memset.p0.i64(ptr, i8, i64, i1)")
+		taken := e.room(elem)
 		e.each(e.part(sliceType, v, 0), "0", e.part(sliceType, v, 1), elem, func(at string) {
-			e.dropAt(at, elem)
+			e.move(taken, at, elem)
+			e.line("call void @llvm.memset.p0.i64(ptr " + at + ", i8 0, i64 " + e.size(elem) + ", i1 false)")
+			e.dropAt(taken, elem)
 		})
 	}
 	bytes := e.def("mul i64 " + e.part(sliceType, v, 1) + ", " + e.size(elem))

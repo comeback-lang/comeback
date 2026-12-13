@@ -1,0 +1,13 @@
+package main
+
+type Counter struct{ n int }
+
+func (c inout var Counter) Bump() {
+	c.n++
+}
+
+func main() {
+	c := Counter{}
+	c.Bump()
+	println(c.n)
+}

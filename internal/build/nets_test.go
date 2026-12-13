@@ -13,6 +13,7 @@ import (
 	"github.com/comeback-lang/comeback/internal/own"
 	"github.com/comeback-lang/comeback/internal/source"
 	"github.com/comeback-lang/comeback/internal/syntax"
+	"github.com/comeback-lang/comeback/internal/types"
 )
 
 // lowered returns the MIR of a must-fail case as lowering wrote it, before the
@@ -94,6 +95,11 @@ func TestFunctionValuesHaveTwoNets(t *testing.T) {
 		{"deferred_function_value_lends_package_variable", diag.LentAndNamed},
 		{"deferred_interface_call_lends_package_variable", diag.LentAndNamed},
 		{"package_variable_lent_to_function_that_calls_through_interface", diag.LentAndNamed},
+		// A call through an interface value reaches the method of every type that
+		// implements the interface, stored in one or not, and what those call.
+		{"interface_call_lends_package_variable_method_names", diag.LentAndNamed},
+		{"interface_call_lends_package_variable_named_by_type_never_stored", diag.LentAndNamed},
+		{"package_variable_lent_to_function_that_calls_through_function_value", diag.LentAndNamed},
 		// What a deferred call is lent has to be there when the function returns.
 		{"deferred_call_uses_loop_borrow_and_slice_grows", diag.BorrowOutlives},
 		{"deferred_call_lent_part_of_temporary", diag.BorrowOutlives},
@@ -101,6 +107,27 @@ func TestFunctionValuesHaveTwoNets(t *testing.T) {
 		{"deferred_call_given_function_value_and_what_it_changes", diag.OperandsOverlap},
 		// A window that is copied from a slice the caller lent for writing.
 		{"window_copy_of_inout_slice_used_beside_it", diag.UsedWhileLent},
+		// Step 5a. What is lent to an `inout var` parameter may get another slice: the
+		// loop that walks it, the borrow into it and the deferred call that was lent
+		// a part of it would be left with storage that is gone.
+		{"inout_var_lent_inside_range_loop", diag.HeldByLoop},
+		{"inout_var_lent_while_element_borrowed", diag.ChangedWhileBorrowed},
+		{"inout_var_method_called_inside_range_loop", diag.HeldByLoop},
+		{"inout_var_function_value_called_inside_range_loop", diag.HeldByLoop},
+		{"interface_with_inout_var_method_lent_inside_range_loop", diag.HeldByLoop},
+		{"interface_with_inout_var_method_lent_beside_window", diag.ChangedWhileBorrowed},
+		{"deferred_inout_var_call_beside_deferred_window", diag.ChangedWhileBorrowed},
+		{"deferred_inout_var_method_beside_deferred_window", diag.ChangedWhileBorrowed},
+		// Step 5a. `swap` on an element and a part of that element.
+		{"swap_element_with_part_of_element", diag.OperandsOverlap},
+		// Step 5a. A window for writing that is copied to another variable lends on.
+		{"window_lent_on_written_beside_copy", diag.UsedWhileLent},
+		{"window_lent_on_written_while_copy_read", diag.ChangedWhileBorrowed},
+		{"window_lent_on_borrowed_while_copy_writes", diag.UsedWhileLent},
+		{"window_lent_on_twice", diag.UsedWhileLent},
+		{"window_lent_on_through_two_copies", diag.UsedWhileLent},
+		// Step 5a. A variable that reads a slice lent for writing leaves it to be read.
+		{"window_of_inout_slice_read_while_slice_written", diag.ChangedWhileBorrowed},
 	}
 	for _, c := range cases {
 		program := lowered(t, c.name)
@@ -118,5 +145,96 @@ func TestFunctionValuesHaveTwoNets(t *testing.T) {
 		if len(problems) == 0 {
 			t.Errorf("%s: without the ownership checker, no pass on MIR rejects the program", c.name)
 		}
+	}
+}
+
+// TestBothNetsListTheMethodsBehindACall compares the two lists of what a call through an
+// interface value can run: the one of the ownership checker and the one of the third
+// pass, which are written apart. They must be the same list, for every such call of
+// every run case, and no list may miss a method that the program puts behind the call:
+// wherever a value of a type is stored in an interface value, the method tables that
+// are emitted for the type hold its method for every interface type it fits.
+func TestBothNetsListTheMethodsBehindACall(t *testing.T) {
+	paths, err := filepath.Glob(filepath.Join("..", "..", "tests", "run", "*.cb"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	calls, stored := 0, 0
+	for _, path := range paths {
+		text, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		file := source.New(path, string(text))
+		toks, diags := syntax.Lex(file)
+		tree, parseDiags := syntax.Parse(file, toks)
+		diags = append(diags, parseDiags...)
+		info, checkDiags := check.Check(tree)
+		diags = append(diags, checkDiags...)
+		if len(diags) > 0 {
+			t.Fatalf("%s: the front end rejects a run case: %s", path, diags[0].Message)
+		}
+		p := lower.Lower(tree, info)
+		T := p.Types
+		// The types whose values the program stores in interface values.
+		held := []int32{}
+		for _, f := range p.Funcs {
+			for _, b := range f.Blocks {
+				for _, s := range b.Stmts {
+					if s.Kind == mir.StmtAssign && s.Rv == mir.RvInterface {
+						held = append(held, int32(s.A.Type))
+					}
+				}
+			}
+		}
+		for _, f := range p.Funcs {
+			for _, b := range f.Blocks {
+				term := b.Term
+				if term.Kind != mir.TermCallMethod {
+					continue
+				}
+				calls++
+				iface := term.Args[0].Value.Type
+				first, firstKnown := own.MethodsBehind(p, iface, term.Slot).Funcs()
+				second, secondKnown := mir.Implementing(p, iface, term.Slot)
+				if !firstKnown || !secondKnown {
+					t.Errorf("%s: %s: a call through `%s` whose methods are not listed (checker %v, third pass %v)", path, f.Name, T.String(iface), firstKnown, secondKnown)
+					continue
+				}
+				in := func(list []int32, fn int32) bool {
+					for _, have := range list {
+						if have == fn {
+							return true
+						}
+					}
+					return false
+				}
+				for _, fn := range first {
+					if !in(second, fn) {
+						t.Errorf("%s: %s: the checker lists %s behind a call through `%s`, and the third pass does not", path, f.Name, p.Funcs[fn].Name, T.String(iface))
+					}
+				}
+				for _, fn := range second {
+					if !in(first, fn) {
+						t.Errorf("%s: %s: the third pass lists %s behind a call through `%s`, and the checker does not", path, f.Name, p.Funcs[fn].Name, T.String(iface))
+					}
+				}
+				name := T.IMethod(T.Underlying(iface), int(term.Slot)).Name
+				for _, c := range held {
+					x := types.Type(c)
+					if T.Implements(x, iface).Kind != types.NoFlaw {
+						continue
+					}
+					stored++
+					sel := T.Lookup(x, name)
+					if sel.Kind != types.MethodSel || !in(first, sel.Method.Func) || !in(second, sel.Method.Func) {
+						t.Errorf("%s: %s: `%s` is stored in an interface value and fits `%s`, and its method %s is missing from a list", path, f.Name, T.String(x), T.String(iface), name)
+					}
+				}
+			}
+		}
+	}
+	if calls < 20 || stored < 20 {
+		t.Errorf("the run cases have %d calls through interface values and %d types behind them: too few for the comparison to mean anything", calls, stored)
 	}
 }

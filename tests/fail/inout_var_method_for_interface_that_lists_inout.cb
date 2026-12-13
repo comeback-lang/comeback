@@ -1,0 +1,21 @@
+package main
+
+type Stack []int
+
+func (s inout var Stack) Push(v int) {
+	s = append(s, v)
+}
+
+type Setter interface {
+	inout Push(v int)
+}
+
+func feed(p inout Setter) {
+	p.Push(7)
+}
+
+func main() {
+	st := Stack{1, 2, 3}
+	feed(&st)
+	println(len(st))
+}

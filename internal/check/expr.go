@@ -238,9 +238,10 @@ func (c *checker) ident(node int32) operand {
 				c.unbind(obj)
 			}
 		}
-		if o.Param && o.Mode != types.ModeSink && c.info.Types.Under(o.Type) == types.KindSlice {
+		if o.Param && o.Mode != types.ModeSink && !o.Whole && c.info.Types.Under(o.Type) == types.KindSlice {
 			// A slice the caller lent is a window: one to read through in the default
-			// mode, and one to write through for `inout`.
+			// mode, and one to write through for `inout`. One that is declared `inout
+			// var` is the caller's variable, which owns its slice.
 			x.window, x.lent, x.ro = true, obj, o.Mode == types.ModeDefault
 		}
 		return x
@@ -248,6 +249,7 @@ func (c *checker) ident(node int32) operand {
 		if o.Type == types.Invalid {
 			return invalid()
 		}
+		c.names(o.Type)
 		return operand{mode: modeType, typ: o.Type}
 	case ObjFunc:
 		c.use(obj)
@@ -649,10 +651,77 @@ func (c *checker) assign(x *operand, target types.Type, context string, decl int
 		c.mayBeAbsent(*x, "`"+c.text(x.node)+"` "+c.lost(x.typ)+", but "+context+" is `"+c.typeName(target)+"`", false)
 	case T.IsDynamic(target):
 		c.doesNotImplement(*x, x.typ, target, context, decl)
+	case c.passedOtherwise(x.typ, target) >= 0:
+		c.wrongModes(*x, target, context, decl)
 	default:
 		c.wrongType(x.node, c.kindOf(*x), c.describe(*x), target, context, decl, T.IsNumeric(x.typ) && T.IsNumeric(target))
 	}
 	x.mode = modeInvalid
+}
+
+// passedOtherwise returns the first parameter that two function types pass in another
+// way, when the types are alike in everything else, and -1 otherwise.
+func (c *checker) passedOtherwise(found types.Type, target types.Type) int {
+	T := &c.info.Types
+	a, b := T.Underlying(found), T.Underlying(target)
+	if T.Kind(a) != types.KindFunc || T.Kind(b) != types.KindFunc || a == b {
+		return -1
+	}
+	if T.Count(a) != T.Count(b) || T.Variadic(a) != T.Variadic(b) || T.Results(a) != T.Results(b) {
+		return -1
+	}
+	first := -1
+	for i := T.Count(a) - 1; i >= 0; i-- {
+		if T.At(a, i) != T.At(b, i) {
+			return -1
+		}
+		if T.ParamMode(a, i) != T.ParamMode(b, i) || T.ParamWhole(a, i) != T.ParamWhole(b, i) {
+			first = i
+		}
+	}
+	return first
+}
+
+// passing names the way a function type passes a parameter, for a message.
+func (c *checker) passing(sig types.Type, i int) string {
+	T := &c.info.Types
+	switch {
+	case T.ParamWhole(sig, i):
+		return "by `inout var`"
+	case T.ParamMode(sig, i) == types.ModeInout:
+		return "by `inout`"
+	case T.ParamMode(sig, i) == types.ModeSink:
+		return "by `sink`"
+	}
+	return "in the default mode"
+}
+
+// wrongModes reports a function value stored where a function type is needed that
+// differs from its own only in how parameters are passed.
+func (c *checker) wrongModes(x operand, target types.Type, context string, decl int32) {
+	T := &c.info.Types
+	a, b := T.Underlying(x.typ), T.Underlying(target)
+	i := c.passedOtherwise(x.typ, target)
+	ordinal := "parameter " + strconv.Itoa(i+1)
+	d := diag.Diagnostic{
+		Code:    diag.WrongType,
+		Message: "`" + c.text(x.node) + "` is " + c.describe(x) + ", but " + context + " is `" + c.typeName(target) + "`",
+		Primary: diag.Label{Span: c.span(x.node), Text: "this takes " + ordinal + " " + c.passing(a, i) + ", and `" + c.typeName(target) + "` takes it " + c.passing(b, i)},
+		Notes:   []string{"the type of a function says how each parameter is passed, since that is what a call does with its arguments: two function types are the same only when every parameter is passed the same way"},
+	}
+	if decl != 0 {
+		d.Related = []diag.Label{{Span: c.span(decl), Text: context + " is declared here"}}
+	}
+	switch {
+	case T.ParamWhole(a, i) && T.ParamMode(b, i) == types.ModeInout:
+		d.Notes = append(d.Notes, "a function that takes a slice by `inout var` may grow it, and one that is called through `"+c.typeName(target)+"` may be lent a window, which cannot grow")
+	case T.ParamWhole(b, i) && T.ParamMode(a, i) == types.ModeInout:
+		d.Help = []string{"a function literal of the type asked for can call it and lend its own parameter on, since the variable that owns a slice can be lent as a window"}
+		if T.Count(a) == 1 && T.Count(T.Results(a)) == 0 && c.tree.Node(c.strip(x.node)).Kind == syntax.NodeIdent {
+			d.Help = []string{"a function literal of the type asked for can call it, since the variable that owns a slice can be lent as a window: `func(s inout var " + c.typeName(T.At(a, i)) + ") { " + c.text(x.node) + "(&s) }`"}
+		}
+	}
+	c.report(d)
 }
 
 // assignable checks one value of a call that returns several: a value of type v, stored
@@ -1451,6 +1520,13 @@ func (c *checker) conversion(node int32, target types.Type) operand {
 		}
 		if (T.IsString(x.typ) && T.IsNumeric(target)) || (T.IsNumeric(x.typ) && !T.IsInteger(x.typ) && T.IsString(target)) {
 			d.Help = []string{"turning text into a number, or a number into text, is the work of library functions, which arrive with the standard library"}
+		}
+		if i := c.passedOtherwise(x.typ, target); i >= 0 {
+			// Two function types that differ only in how a parameter is passed.
+			a, b := T.Underlying(x.typ), T.Underlying(target)
+			d.Primary.Text = "this takes parameter " + strconv.Itoa(i+1) + " " + c.passing(a, i) + ", and `" + c.typeName(target) + "` takes it " + c.passing(b, i)
+			d.Notes = []string{"the type of a function says how each parameter is passed, since that is what a call does with its arguments: no conversion makes a function take its arguments another way"}
+			d.Help = []string{"a function literal of the type that is wanted can call the function, when what it is given fits"}
 		}
 		c.report(d)
 		return invalid()

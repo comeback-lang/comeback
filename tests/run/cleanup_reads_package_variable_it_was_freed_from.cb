@@ -1,0 +1,75 @@
+package main
+
+// A cleanup method may read package variables. When a value is freed out of a
+// package variable, the variable no longer shows that value by the time its cleanup
+// method runs: the entry is out of the map, the slice is shorter, the element holds
+// what replaced it. So the method cannot come, by the name of the variable, to the
+// value it is cleaning up, and grow it through `r` while it reads it through the name.
+
+type Res struct {
+	id  int
+	buf []int
+}
+
+var byID map[int]Res
+
+type Store struct{ all []Res }
+
+var kept Store
+
+func (r inout Res) cleanup() {
+	if e := &byID[r.id] {
+		first := &e.buf[0]
+		r.buf = append(r.buf, 1, 2, 3, 4, 5, 6, 7, 8, 9)
+		println("still in the map", first)
+	}
+	for _, x := range &kept.all {
+		if x.id == r.id && r.id != 0 {
+			first := &x.buf[0]
+			r.buf = append(r.buf, 1, 2, 3, 4, 5, 6, 7, 8, 9)
+			println("still in the slice", first)
+		}
+	}
+	println("cleanup", r.id, len(r.buf), "map", len(byID), "slice", len(kept.all))
+}
+
+func forget(m inout map[int]Res, id int) {
+	delete(m, id)
+}
+
+func shorten(s inout Store, n int) {
+	s.all = s.all[:n]
+}
+
+func init() {
+	byID = map[int]Res{}
+	byID[1] = Res{id: 1, buf: []int{10}}
+	byID[2] = Res{id: 2, buf: []int{20}}
+	byID[3] = Res{id: 3, buf: []int{30}}
+	byID[4] = Res{id: 4, buf: []int{40}}
+	println("an entry is given another value")
+	byID[1] = Res{id: 1, buf: []int{11, 11}}
+	println("an entry is deleted")
+	delete(byID, 2)
+	println("an entry is deleted by a function that is lent the map")
+	forget(&byID, 3)
+	println("the map is cleared")
+	clear(byID)
+
+	kept.all = append(kept.all, Res{id: 5, buf: []int{50}})
+	kept.all = append(kept.all, Res{id: 6, buf: []int{60}})
+	kept.all = append(kept.all, Res{id: 7, buf: []int{70}})
+	kept.all = append(kept.all, Res{id: 8, buf: []int{80}})
+	println("an element is given another value")
+	kept.all[0] = Res{id: 15, buf: []int{15, 15}}
+	println("the slice is cut")
+	kept.all = kept.all[:3]
+	println("the slice is cut by a function that is lent it")
+	shorten(&kept, 2)
+	println("the slice is cleared")
+	clear(kept.all)
+}
+
+func main() {
+	println(len(byID), len(kept.all))
+}

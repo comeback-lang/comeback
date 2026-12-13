@@ -305,7 +305,8 @@ func (l *lowerer) probe(node int32, write bool, span source.Span) spot {
 		mt := l.typeOf(n.A)
 		u := T.Underlying(mt)
 		from := l.path(n.A)
-		key := l.read(l.value(n.B, T.Key(u)), n.Span)
+		// The key is only compared with those of the map.
+		key := l.compared(n.B, T.Key(u), n.Span)
 		key.Type = T.Key(u)
 		l.hashable(key, l.span(n.B))
 		m, _ := l.commit(from)
@@ -928,7 +929,9 @@ func (l *lowerer) compared(node int32, want types.Type, span source.Span) mir.Op
 	if l.staysPut(node) {
 		return l.settle(l.lent(node, mir.PassLend, want)).Value
 	}
-	return l.read(l.value(node, want), span)
+	// A key that is wrapped into an optional or a union on its way to the type of
+	// the keys is built around a borrow: what a place holds stays there.
+	return l.read(l.looked(node, want), span)
 }
 
 // lookup lowers the read of `m[k]`: an optional that holds the value under the key

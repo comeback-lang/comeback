@@ -1,0 +1,13 @@
+package main
+
+func fill(dst inout var []byte, n int) {
+	for i := 0; i < n; i++ {
+		dst = append(dst, byte(65+i))
+	}
+}
+
+func main() {
+	buf := []byte{1, 2, 3, 4, 5, 6}
+	fill(&buf[2:], 3)
+	println(len(buf))
+}

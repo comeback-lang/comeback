@@ -1,0 +1,15 @@
+error[E0216]: the value of `label` depends on itself
+  at fail/initialization_cycle_through_cleanup_method.cb:29:5
+   |
+16 | func (r inout Res) cleanup() {
+   |                    ~~~~~~~ `Res.cleanup` reads `label`
+  ...
+21 | func pick() Namer {
+   |      ~~~~ a `Res` may be cleaned up in `pick`, which runs its `cleanup` method
+  ...
+29 | var label Namer = pick()
+   |     ^^^^^ to compute `label`, `pick` is called
+   |
+note: a package variable is initialized after the variables its value uses, directly or through the functions it calls; here that order has no start
+
+cb: found 1 error; run `cb explain E0216` to read more about it

@@ -1,0 +1,15 @@
+package main
+
+// a borrowing literal called twice, each call makes an escaping writer
+func main() {
+	n := 0
+	mk := func() func() int {
+		return func() int {
+			n++
+			return n
+		}
+	}
+	a := mk()
+	b := mk()
+	println(a(), b(), a(), b())
+}

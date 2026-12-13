@@ -1,0 +1,18 @@
+error[E0819]: parameter `s` of `op` is `inout var`, and `s` is a window
+  at fail/inout_var_function_value_given_inout_parameter.cb:6:6
+  |
+3 | type Op func(s inout var []int)
+  |              ~ declared `inout var` here: the function may grow it
+4 |
+5 | func apply(op Op, s inout []int) {
+  |                   ~ `s` is declared `inout`, without `var`
+6 |     op(&s)
+  |         ^ `s` is an `inout` slice: a window of the caller's slice
+  |
+note: what is lent as `inout var` is the variable that owns a slice: the function may grow the slice, cut it short and give the variable another one. A window has no length of its own to change, and what it refers to belongs to another variable
+help: declare the parameter `inout var`: it is then lent the variable that owns the slice
+  |
+5 | func apply(op Op, s inout var []int) {
+  |                           +++
+
+cb: found 1 error; run `cb explain E0819` to read more about it

@@ -1,0 +1,19 @@
+package main
+
+// an escaping literal called twice: each inner literal gets a copy of the copy
+func factory() func() func() int {
+	n := 0
+	return func() func() int {
+		return func() int {
+			n++
+			return n
+		}
+	}
+}
+
+func main() {
+	mk := factory()
+	a := mk()
+	b := mk()
+	println(a(), b(), a(), b())
+}

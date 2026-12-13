@@ -1,0 +1,11 @@
+package main
+
+// a borrowing literal made before the escaping writer, called after
+func main() {
+	n := 0
+	show := func() { println(n) }
+	fs := []func(){}
+	fs = append(fs, func() { n++ })
+	fs[0]()
+	show()
+}

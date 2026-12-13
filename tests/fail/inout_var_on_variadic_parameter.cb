@@ -1,0 +1,13 @@
+package main
+
+func total(xs inout var ...int) int {
+	n := 0
+	for _, x := range xs {
+		n += x
+	}
+	return n
+}
+
+func main() {
+	println(total(1, 2, 3))
+}

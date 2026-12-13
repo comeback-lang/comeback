@@ -1,0 +1,13 @@
+error[E0819]: `s` only lends what it holds, which may be a window, and `Pusher` lists `Push` as `inout var`
+  at fail/interface_view_asked_to_grow.cb:20:15
+   |
+18 |     if s := &a.(Setter) {
+   |        ~ `s` sees what another value holds as an interface type
+19 |         s.Set(9)
+20 |         if p := &s.(Pusher) {
+   |                     ^^^^^^ a method listed as `inout var` may grow the value it is called on
+   |
+note: an interface value that is lent holds the caller's value where it is, and that may be a part of a slice, as in `f(&buf[2:])`: a window has no length of its own to change, and what it refers to belongs to another variable. Whether `s` holds one is not known here, so it is not asked for a method that grows
+help: ask the value that `s` was made from, when that one owns what it holds
+
+cb: found 1 error; run `cb explain E0819` to read more about it

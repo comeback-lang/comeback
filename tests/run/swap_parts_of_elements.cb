@@ -1,0 +1,53 @@
+package main
+
+type Player struct {
+	name  string
+	score int
+	tags  []string
+}
+
+type Team struct {
+	players []Player
+}
+
+func show(ps []Player) {
+	for _, p := range &ps {
+		println(p.name, p.score, len(p.tags))
+	}
+}
+
+func main() {
+	ps := []Player{
+		{name: "ann", score: 3, tags: []string{"a"}},
+		{name: "bob", score: 7, tags: []string{"b", "c"}},
+		{name: "cy", score: 5},
+	}
+	// The same part of two elements: one place, or two that do not overlap.
+	swap(&ps[0].name, &ps[2].name)
+	swap(&ps[0].tags, &ps[1].tags)
+	show(ps)
+
+	// A place exchanged with itself: nothing changes.
+	i := 1
+	swap(&ps[i].tags, &ps[i].tags)
+	swap(&ps[i].score, &ps[1].score)
+	show(ps)
+
+	// Elements of two rows of a grid, and two indices that both differ.
+	g := [][]int{{1, 2, 3}, {4, 5, 6}}
+	swap(&g[0][0], &g[1][0])
+	swap(&g[0][1], &g[1][2])
+	swap(&g[1][1], &g[1][1])
+	println(g[0][0], g[0][1], g[0][2], g[1][0], g[1][1], g[1][2])
+
+	// Through a field that holds the slice.
+	t := Team{players: clone(ps)}
+	swap(&t.players[0].score, &t.players[2].score)
+	show(t.players)
+
+	// In a loop: reverse the scores, the middle one meets itself.
+	for a, b := 0, len(ps)-1; a <= b; a, b = a+1, b-1 {
+		swap(&ps[a].score, &ps[b].score)
+	}
+	show(ps)
+}

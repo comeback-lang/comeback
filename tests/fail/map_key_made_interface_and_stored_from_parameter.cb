@@ -1,0 +1,26 @@
+package main
+
+type Shape interface {
+	Area() int
+}
+
+type Framed struct {
+	inner Shape
+	width int
+}
+
+func (f Framed) Area() int { return f.inner.Area() + f.width }
+
+type Sq struct{ side int }
+
+func (s Sq) Area() int { return s.side * s.side }
+
+func count(m inout map[Shape]int, f Framed) {
+	m[f] += 1
+}
+
+func main() {
+	m := map[Shape]int{}
+	count(&m, Framed{inner: Sq{1}, width: 1})
+	println(len(m))
+}

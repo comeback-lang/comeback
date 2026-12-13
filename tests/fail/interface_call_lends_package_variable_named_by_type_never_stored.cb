@@ -1,0 +1,36 @@
+package main
+
+type Counter struct {
+	n  int
+	xs []int
+}
+
+var g = Counter{n: 1, xs: []int{1, 2}}
+
+type Worker interface {
+	Run(c inout Counter)
+}
+
+type Adder struct{ by int }
+
+func (a Adder) Run(c inout Counter) {
+	c.n += a.by
+}
+
+// No Worker of this program ever holds a Grower. It implements Worker all the same.
+type Grower struct{ by int }
+
+func (w Grower) Run(c inout Counter) {
+	first := &g.xs
+	c.xs = append(c.xs, w.by, 2, 3, 4, 5, 6, 7, 8, 9)
+	println(first[0])
+}
+
+func init() {
+	var w Worker = Adder{by: 1}
+	w.Run(&g)
+}
+
+func main() {
+	println(g.n, len(g.xs))
+}

@@ -53,6 +53,10 @@ func (l *lowerer) settle(p pending) mir.Arg {
 	if p.late {
 		if p.wide {
 			v = l.slice(p.cut)
+			if p.as != 0 {
+				v.Span = p.span
+				v = l.shownAs(v, p.as, p.write, p.span)
+			}
 		} else {
 			place, t := l.commit(p.path)
 			v = mir.Copy(place, p.typ)
@@ -246,6 +250,14 @@ func (l *lowerer) lent(node int32, pass mir.PassKind, want types.Type) pending {
 				p.path, p.as, p.write = l.pathFor(inner, true), l.info.Conv[node], true
 				return p
 			}
+			if inner, ok := l.borrowOf(node); ok && pass == mir.PassInout && l.tree.Node(inner).Kind == syntax.NodeSlice && l.asInterfaces(node) {
+				// A window is lent to be written, as an interface value: it is cut
+				// when the call is made, and the interface value holds the address of
+				// what it was cut into, which owns nothing.
+				p.wide, p.cut, p.as, p.write = true, l.cut(inner), l.info.Conv[node], true
+				p.cut.write = true
+				return p
+			}
 			o := l.value(node, want)
 			p.path = path{root: l.view(o, l.span(node)), typ: o.Type, steps: []step{}}
 			return p
@@ -280,6 +292,12 @@ func (l *lowerer) staysPut(node int32) bool {
 // asInterfaceOnly reports whether an argument is a place that the call sees as an
 // interface value and nothing more: place is the argument without its `&`.
 func (l *lowerer) asInterfaceOnly(node int32, place int32) bool {
+	return l.asInterfaces(node) && l.isPlace(place)
+}
+
+// asInterfaces reports whether the call sees an argument as an interface value and
+// nothing more: every conversion on its way is one to an interface type.
+func (l *lowerer) asInterfaces(node int32) bool {
 	if l.info.ValueOf[node].Kind != constant.Unknown || l.info.Conv[node] == 0 {
 		return false
 	}
@@ -288,7 +306,7 @@ func (l *lowerer) asInterfaceOnly(node int32, place int32) bool {
 			return false
 		}
 	}
-	return l.isPlace(place)
+	return true
 }
 
 // shownAs takes a value that stays where it is through conversions to interface

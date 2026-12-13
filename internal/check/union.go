@@ -28,7 +28,7 @@ func (c *checker) asked(m types.IMethod) string {
 	mode := ""
 	switch m.Mode {
 	case types.ModeInout:
-		mode = "inout "
+		mode = "inout " + pick(m.Whole, "var ", "")
 	case types.ModeSink:
 		mode = "sink "
 	}
@@ -41,7 +41,7 @@ func (c *checker) methodLine(t types.Type, m types.IMethod) string {
 	mode := ""
 	switch m.Mode {
 	case types.ModeInout:
-		mode = "inout "
+		mode = "inout " + pick(m.Whole, "var ", "")
 	case types.ModeSink:
 		mode = "sink "
 	}
@@ -114,7 +114,7 @@ func (c *checker) interfaceType(node int32) types.Type {
 				valid = false
 			case !c.sound(fi):
 				valid = false
-			case c.method(&methods, &from, types.IMethod{Name: name, Sig: c.info.Funcs[fi].Sig, Func: fi, Mode: mode}, en.A, true):
+			case c.method(&methods, &from, types.IMethod{Name: name, Sig: c.info.Funcs[fi].Sig, Func: fi, Mode: mode, Whole: mode == types.ModeInout && en.Flag&syntax.FlagVar != 0}, en.A, true):
 			default:
 				valid = false
 			}
@@ -540,19 +540,39 @@ func (c *checker) lack(v types.Type, iface types.Type, f types.Flaw) lack {
 		if f.Found.Kind != types.InterfaceSel {
 			return c.lackChanges(l, v, iface, f)
 		}
+		if f.Found.Asked.Mode <= f.Asked.Mode {
+			// An interface whose method may grow the value, stored in one that lends
+			// the value as a window.
+			want := f.Asked
+			want.Mode, want.Whole = types.ModeInout, true
+			l.reason = "asks for `" + c.asked(f.Found.Asked) + "`, which may grow the value, and `" + c.typeName(iface) + "` lists `" + name + "` as `inout`, which may not"
+			if decl := c.info.Funcs[f.Found.Asked.Func].Decl; decl != 0 {
+				related := []diag.Label{{Span: c.span(decl), Text: "`" + c.typeName(v) + "` lists the method as `inout var`"}}
+				related = append(related, l.related...)
+				l.related = related
+			}
+			l.notes = append(l.notes, wholeNote)
+			l.help = append(l.help, "list the method as `"+c.asked(want)+"` in `"+c.typeName(iface)+"`")
+			return l
+		}
 		// An interface whose method may change the value, stored in one that only
 		// grants reading.
 		l.reason = "asks for `" + c.asked(f.Found.Asked) + "`, which may change the value, and `" + c.typeName(iface) + "` only lets `" + name + "` read it"
 		if decl := c.info.Funcs[f.Found.Asked.Func].Decl; decl != 0 {
-			related := []diag.Label{{Span: c.span(decl), Text: "`" + c.typeName(v) + "` lists the method as `inout`"}}
+			related := []diag.Label{{Span: c.span(decl), Text: "`" + c.typeName(v) + "` lists the method as `inout" + pick(f.Found.Asked.Whole, " var", "") + "`"}}
 			related = append(related, l.related...)
 			l.related = related
 		}
+		want := f.Asked
+		want.Mode, want.Whole = types.ModeInout, f.Found.Asked.Whole
 		l.notes = append(l.notes, "an interface grants each method what it may do to the value: a method listed as `inout M()` may change it, and one listed without a mode only reads it; a value fits when its methods ask for no more than the interface grants")
-		l.help = append(l.help, "list the method as `inout "+c.asked(f.Asked)+"` in `"+c.typeName(iface)+"`")
+		l.help = append(l.help, "list the method as `"+c.asked(want)+"` in `"+c.typeName(iface)+"`")
 	}
 	return l
 }
+
+// wholeNote says what `inout var` on a method of an interface is for.
+const wholeNote = "a method with an `inout var` receiver may grow the slice it is called on, so it needs the variable that owns the slice; a method listed as `inout M()` gets the value as a window, which may be a part of a slice and cannot grow. A method listed as `inout var M()` gets the variable"
 
 // lackChanges puts into words a method whose receiver asks for more than the interface
 // grants.
@@ -562,6 +582,23 @@ func (c *checker) lackChanges(l lack, v types.Type, iface types.Type, f types.Fl
 		mode := "inout"
 		if f.Found.Method.Mode == types.ModeSink {
 			mode = "sink"
+		}
+		if f.Found.Method.Whole {
+			mode = "inout var"
+		}
+		want := f.Asked
+		want.Mode, want.Whole = types.ModeInout, f.Found.Method.Whole
+		if f.Found.Method.Whole && f.Found.Method.Mode <= f.Asked.Mode {
+			// The interface lists the method as `inout`, and the type's may grow.
+			l.reason = "has the method `" + name + "` with an `inout var` receiver, and the interface lists `" + name + "` as `inout`, which lends a window"
+			recv := c.tree.Node(c.tree.Node(c.info.Funcs[f.Found.Method.Func].Decl).D)
+			related := []diag.Label{{Span: recv.Span, Text: "`" + name + "` takes its receiver by `inout var`: it may grow it"}}
+			related = append(related, l.related...)
+			l.related = related
+			l.notes = append(l.notes, wholeNote)
+			l.help = append(l.help, "to let the method grow the value through the interface, list it as `"+c.asked(want)+"` in `"+c.typeName(iface)+"`")
+			l.help = append(l.help, "or declare the receiver of `"+name+"` `inout`, without `var`, when the method leaves the length as it is")
+			return l
 		}
 		l.reason = "has the method `" + name + "` with " + article(mode) + " receiver"
 		recv := c.tree.Node(c.tree.Node(c.info.Funcs[f.Found.Method.Func].Decl).D)
@@ -576,7 +613,7 @@ func (c *checker) lackChanges(l lack, v types.Type, iface types.Type, f types.Fl
 		}
 		l.reason += ", and the interface only lets `" + name + "` read the value"
 		l.notes = append(l.notes, "an interface grants each method what it may do to the value: a method listed as `inout M()` may change it, and one listed without a mode only reads it; a type implements the method when its own receiver asks for no more than the interface grants")
-		l.help = append(l.help, "to let the method change the value through the interface, list it as `inout "+c.asked(f.Asked)+"` in `"+c.typeName(iface)+"`")
+		l.help = append(l.help, "to let the method change the value through the interface, list it as `"+c.asked(want)+"` in `"+c.typeName(iface)+"`")
 		l.help = append(l.help, "or declare the receiver of `"+name+"` without `inout`, when the method changes nothing")
 	}
 	return l
@@ -829,6 +866,8 @@ func (c *checker) typeAssert(node int32) operand {
 	case amp && !place:
 		c.notAPlace(n.A)
 		found.dropped = true
+	case amp && c.askedToGrow(n.A, t, n.B):
+		return invalid()
 	case amp:
 		found.root, found.place, found.amp = x.root, true, true
 		if T.IsUnion(t) && T.MemberIndex(x.typ, t) < 0 {
@@ -983,6 +1022,9 @@ func (c *checker) typeSwitch(node int32, label string) {
 			if x.mode == modeInvalid || !c.canHold(x.typ, t, v, value, "this case can never be chosen") {
 				continue
 			}
+			if amp && c.askedToGrow(value, t, v) {
+				continue
+			}
 			if union {
 				// A case covers every member that is of its type: an interface may
 				// cover several.
@@ -1010,7 +1052,7 @@ func (c *checker) typeSwitch(node int32, label string) {
 			if amp && x.mode != modeInvalid {
 				// A borrow of a slice is a window that can be written through.
 				o.Borrow, o.Window = T.Under(t) != types.KindSlice, T.Under(t) == types.KindSlice
-				o.ReadOnly, o.Source, o.From = c.locked(x.root), x.root, from
+				o.ReadOnly, o.Source, o.From = c.sealed(x.root, from), x.root, from
 				if count == 1 && cn.Flag&syntax.FlagDefault == 0 {
 					// The variable is what the case found, seen as the type the case
 					// names. As a set of methods it is an interface value that is lent,

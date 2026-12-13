@@ -1,0 +1,13 @@
+error[E0806]: `w` is a window of the caller's slice, and cannot be made shorter where it is
+  at fail/inout_slice_cut_short_where_it_is.cb:7:3
+  |
+3 | func sum(w inout []int) int {
+  |          ~ `w` is an `inout` slice: its elements can be written, its length cannot change
+ ...
+7 |         w = w[1:]
+  |         ^ this would change the length of the caller's slice
+  |
+note: an `inout` slice stands for what the caller lent, a slice or a part of one: its length is the caller's, and the function sees it and does not change it
+help: to walk the slice, keep a window of your own: `rest := w` before the loop, then `rest = rest[1:]`; `w` stays as the caller lent it
+
+cb: found 1 error; run `cb explain E0806` to read more about it

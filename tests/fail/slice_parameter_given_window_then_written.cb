@@ -1,0 +1,10 @@
+package main
+
+func write(p []int) {
+	p = p[1:]
+	p[0] = 9
+}
+
+func main() {
+	write([]int{1, 2})
+}

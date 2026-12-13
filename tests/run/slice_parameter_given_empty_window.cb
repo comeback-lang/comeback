@@ -1,0 +1,15 @@
+package main
+
+func f(p []int) int {
+	var rest []int
+	if len(p) > 100 {
+		rest = p[1:]
+		return len(rest)
+	}
+	p = rest
+	return len(p)
+}
+
+func main() {
+	println(f([]int{1, 2, 3}))
+}

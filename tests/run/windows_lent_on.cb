@@ -1,0 +1,64 @@
+package main
+
+// A window that elements are written through is not copied when it is given to another
+// variable: it is lent on, as `v := &w[:]` would. It rests while the other variable is
+// in use, and can be used again after that.
+
+func fill(part inout []int, value int) {
+	for i := range part {
+		part[i] = value
+	}
+}
+
+func halves(w inout []int) {
+	left := w
+	left = &left[:len(left)/2]
+	fill(&left, 1)
+	right := w
+	right = &right[len(right)/2:]
+	fill(&right, 2)
+}
+
+func main() {
+	nums := []int{1, 2, 3}
+	w := &nums[0:2]
+	v := w
+	v[0] = 7
+	w[1] = 8
+	println(nums[0], nums[1], nums[2])
+
+	// Between two variables that hold windows already.
+	a := []int{1, 2, 3}
+	b := []int{4, 5, 6}
+	wa := &a[0:2]
+	vb := &b[0:2]
+	vb[0] = 40
+	vb = wa
+	vb[0] = 10
+	wa[1] = 20
+	println(a[0], a[1], b[0])
+
+	// One after another, turn by turn.
+	all := []int{0, 0, 0, 0}
+	whole := &all[:]
+	for i := 0; i < 2; i++ {
+		part := whole
+		part[i] = i + 1
+		whole[3] += part[i]
+	}
+	println(all[0], all[1], all[2], all[3])
+
+	// Lent on twice in a row: each rests while the next is in use.
+	rows := [][]int{{1}, {2}}
+	first := &rows[:]
+	second := first
+	third := second
+	third[0] = []int{5, 6}
+	second[1] = []int{7}
+	first[1] = append(first[1], 8)
+	println(len(rows[0]), rows[0][1], len(rows[1]), rows[1][0], rows[1][1])
+
+	six := []int{0, 0, 0, 0, 0, 0}
+	halves(&six)
+	println(six[0], six[2], six[3], six[5])
+}

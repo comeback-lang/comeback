@@ -1,0 +1,15 @@
+package main
+
+func late() func() int {
+	n := 0
+	get := func() int { return n }
+	inc := func() { n++ }
+	inc()
+	inc()
+	return get
+}
+
+func main() {
+	get := late()
+	println(get())
+}

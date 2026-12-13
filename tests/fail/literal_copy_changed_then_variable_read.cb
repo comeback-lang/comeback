@@ -1,0 +1,16 @@
+package main
+
+func counter() func() int {
+	n := 0
+	inc := func() int {
+		n++
+		return n
+	}
+	println(n)
+	return inc
+}
+
+func main() {
+	f := counter()
+	println(f(), f())
+}

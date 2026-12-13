@@ -150,6 +150,13 @@ func (l *lowerer) refer(obj int32, place mir.Place, span source.Span) {
 	l.emit(mir.Stmt{Kind: mir.StmtBorrow, Dest: l.variable(obj), Base: place, Mut: l.info.Objects[obj].Written, Span: span})
 }
 
+// cutUnder reports whether an expression is `&x[low:high]`, with bounds that are
+// computed when the program runs.
+func (l *lowerer) cutUnder(value int32) bool {
+	inner, ok := l.borrowOf(value)
+	return ok && l.tree.Node(inner).Kind == syntax.NodeSlice && l.info.ValueOf[inner].Kind == constant.Unknown
+}
+
 // depend gives a variable that borrows the place of `&x` to stand for, or the window
 // `&s[a:b]`, and reports whether the value was written with `&`. A window that is
 // written without it is a value like another, which the variable takes the bits of.
@@ -182,7 +189,14 @@ func (l *lowerer) dependent(node int32) int32 {
 	if obj == 0 || l.info.Objects[obj].Kind != check.ObjVar {
 		return 0
 	}
-	if o := l.info.Objects[obj]; o.Borrow || o.Window {
+	o := l.info.Objects[obj]
+	if o.Borrow || o.Window {
+		return obj
+	}
+	if o.Param && o.Mode == types.ModeDefault && l.info.Types.Under(o.Type) == types.KindSlice {
+		// A slice parameter in the default mode is a window in a header of the
+		// function's own: the one thing it is ever assigned is another window of
+		// itself, which the checker saw to.
 		return obj
 	}
 	return 0
@@ -361,7 +375,7 @@ func (l *lowerer) assignment(node int32) {
 			// that holds a window is given another window. `u = value` without `&`
 			// writes through the borrow, as an assignment to the place would.
 			o := l.info.Objects[obj]
-			if _, amp := l.borrowOf(rhs); amp || o.Window {
+			if _, amp := l.borrowOf(rhs); amp || o.Window || o.Param {
 				if !l.depend(obj, rhs) {
 					v := l.value(rhs, o.Type)
 					if o.Window {
@@ -560,11 +574,45 @@ func (l *lowerer) forStmt(node int32) {
 	l.stmt(n.D)
 	l.jump(post, n.Span)
 	l.cur = post
+	l.turn(n.A, n.Span)
 	if n.C != 0 {
 		l.stmt(n.C)
 	}
 	l.jump(header, n.Span)
 	l.cur = exit
+}
+
+// turn starts the variables a three clause loop declares anew, before its post
+// statement runs: each turn of the loop has variables of its own, which begin with the
+// values the turn before left, as in Go since 1.22. Only a function literal that holds
+// a copy of a variable can tell the difference, so it is done for the variables that
+// such a literal captures: the variable of the turn ends, and what the post statement
+// changes is the variable of the next turn.
+func (l *lowerer) turn(init int32, span source.Span) {
+	if init == 0 {
+		return
+	}
+	n := l.tree.Node(init)
+	if n.Kind != syntax.NodeAssign || n.Op != syntax.Define {
+		return
+	}
+	for i := 0; i < l.tree.ListLen(n.A); i++ {
+		obj := l.info.Ref[l.tree.ListAt(n.A, i)]
+		if obj == 0 || !l.copied[obj] {
+			continue
+		}
+		o := l.info.Objects[obj]
+		if o.Borrow || o.Window || !l.info.Types.IsCopy(o.Type) {
+			continue
+		}
+		l.open(false)
+		v := l.variable(obj)
+		next := mir.LocalPlace(l.temp(o.Type, span))
+		l.use(next, mir.Copy(v, o.Type), span)
+		l.emit(mir.Stmt{Kind: mir.StmtEnd, Locals: []int32{v.Root}, Span: span})
+		l.use(v, mir.Copy(next, o.Type), span)
+		l.close(span)
+	}
 }
 
 func (l *lowerer) rangeStmt(node int32) {
@@ -658,6 +706,17 @@ func (l *lowerer) rangeStmt(node int32) {
 			place, _ := l.commit(l.pathFor(n.B, write))
 			base = mir.LocalPlace(l.stand(place, over, write, l.span(n.B)))
 			limit = mir.Int(T.Len(u))
+		case lends && T.Kind(u) == types.KindSlice && l.cutUnder(n.B):
+			// The loop borrows a part of a slice: it holds the window, made for
+			// writing when the body writes through the variable of the loop.
+			inner, _ := l.borrowOf(n.B)
+			c := l.cut(inner)
+			c.write = write
+			tmp := l.temp(over, span)
+			l.f.Locals[tmp].Dependent = true
+			l.use(mir.LocalPlace(tmp), l.slice(c), l.span(n.B))
+			base = mir.LocalPlace(tmp)
+			measured = true
 		case lends:
 			// The loop borrows the whole slice until it ends: nothing else changes
 			// the slice meanwhile, and nothing else reaches it when the loop writes.

@@ -1,0 +1,10 @@
+package main
+
+func main() {
+	rows := [][]int{{1}, {2}}
+	w := &rows[:]
+	v := w
+	first := &w[0]
+	v[0] = []int{9}
+	println(first[0])
+}

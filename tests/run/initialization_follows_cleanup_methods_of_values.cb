@@ -1,0 +1,26 @@
+package main
+
+// As r4_initorder, with values that have a zero value: the program runs to its end and
+// the cleanup method has read the variables before they were given their values.
+
+type Res struct{ id int }
+
+func (r inout Res) cleanup() {
+	println("cleanup sees title:", title, "and sizes:", len(sizes))
+}
+
+func mk() int {
+	x := Res{id: 1}
+	return x.id + 1
+}
+
+func build() []int { return []int{1, 2, 3} }
+
+var first = mk()
+var title = prefix + "title"
+var prefix = "the "
+var sizes = build()
+
+func main() {
+	println(first, title, len(sizes))
+}

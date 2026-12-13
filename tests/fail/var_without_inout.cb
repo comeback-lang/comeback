@@ -1,0 +1,11 @@
+package main
+
+func fill(dst var []int) {
+	dst = append(dst, 1)
+}
+
+func main() {
+	xs := []int{1}
+	fill(&xs)
+	println(len(xs))
+}

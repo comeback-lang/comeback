@@ -363,12 +363,17 @@ func (l *lowerer) methodValue(node int32) mir.Operand {
 	}
 	fn, ok := l.thunks[name]
 	if !ok {
+		// What the method takes as the variable that owns a slice, the function the
+		// compiler writes takes the same way: it hands it on. The receiver is what
+		// the function value captured, which is the variable itself.
 		params := []mir.Local{paramFor("", recvType, recvPass)}
 		passes := []mir.PassKind{}
 		for _, obj := range callee.Params {
 			o := l.info.Objects[obj]
 			passes = append(passes, l.passOf(obj))
-			params = append(params, paramFor(o.Name, o.Type, l.passOf(obj)))
+			param := paramFor(o.Name, o.Type, l.passOf(obj))
+			param.Whole = param.Ref && o.Whole
+			params = append(params, param)
 		}
 		results := []types.Type{}
 		if callee.Fails {
@@ -635,9 +640,11 @@ func (l *lowerer) deferStmt(node int32) {
 	args, passes := []mir.Operand{}, []mir.PassKind{}
 	params := []mir.Local{}
 	onward := []mir.PassKind{}
-	for _, piece := range pieces {
+	for i, piece := range pieces {
 		v, pass := piece.Value, piece.Pass
 		onward = append(onward, pass)
+		// What the call that is held back takes as the variable that owns a slice.
+		whole := pass == mir.PassInout && l.takesWhole(held, i)
 		switch {
 		case pass == mir.PassCopy && v.Reads() && !T.IsCopy(v.Type):
 			broken("a value of a move type that a deferred call would copy")
@@ -650,7 +657,9 @@ func (l *lowerer) deferStmt(node int32) {
 		}
 		args = append(args, v)
 		passes = append(passes, pass)
-		params = append(params, paramFor("", v.Type, pass))
+		param := paramFor("", v.Type, pass)
+		param.Whole = param.Ref && whole
+		params = append(params, param)
 	}
 	l.defers++
 	name := l.f.Name + ".defer" + strconv.Itoa(l.defers)
@@ -689,6 +698,46 @@ func (l *lowerer) deferStmt(node int32) {
 		broken("a `defer` statement the checker did not record")
 	}
 	l.emit(mir.Stmt{Kind: mir.StmtAssign, Rv: mir.RvDefer, Dest: mir.LocalPlace(holder), Func: fn, Args: args, Passes: passes, Flag: l.loops > 0, Span: span})
+}
+
+// takesWhole reports whether piece i of a call that is held back goes to a parameter
+// that is declared `inout var`. The pieces are the function value that is called, if
+// the call goes through one, and then the arguments.
+func (l *lowerer) takesWhole(held heldCall, i int) bool {
+	T := &l.info.Types
+	t := held.term
+	switch {
+	case held.print || t.Kind == mir.TermPanic:
+		return false
+	case held.union != types.Invalid:
+		// The union value comes first, then what each member's method takes.
+		if i == 0 || T.NumMembers(held.union) == 0 {
+			return false
+		}
+		own := T.Lookup(T.Member(held.union, 0), held.name)
+		return own.Kind == types.MethodSel && own.Method.Sig != types.Invalid && i-1 < T.Count(own.Method.Sig) && T.ParamWhole(own.Method.Sig, i-1)
+	case t.Kind == mir.TermCallValue:
+		// The function value comes first.
+		sig := t.A.Type
+		return i >= 1 && T.Under(sig) == types.KindFunc && i-1 < T.Count(sig) && T.ParamWhole(T.Underlying(sig), i-1)
+	case t.Kind == mir.TermCallMethod:
+		if i == 0 || len(t.Args) == 0 {
+			return false
+		}
+		iface := T.Underlying(t.Args[0].Value.Type)
+		if T.Kind(iface) != types.KindInterface || int(t.Slot) >= T.NumIMethods(iface) {
+			return false
+		}
+		sig := T.IMethod(iface, int(t.Slot)).Sig
+		return i-1 < T.Count(sig) && T.ParamWhole(sig, i-1)
+	case t.Kind == mir.TermCall:
+		if int(t.Func) < 0 || int(t.Func) >= len(l.prog.Funcs) {
+			return false
+		}
+		callee := l.prog.Funcs[t.Func]
+		return i < len(callee.Params) && callee.Locals[callee.Params[i]].Whole
+	}
+	return false
 }
 
 // runDefers runs the deferred calls of the function, the last one first, where

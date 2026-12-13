@@ -1,0 +1,41 @@
+package main
+
+type Stack []int
+
+func (s inout var Stack) Push(v int) { s = append(s, v) }
+func (s inout Stack) Set(v int)      { s[0] = v }
+func (s Stack) Top() int             { return s[len(s)-1] }
+
+type Setter interface {
+	inout Set(v int)
+}
+
+type Pusher interface {
+	inout var Push(v int)
+	Top() int
+}
+
+func main() {
+	var a any = Stack{1, 2, 3}
+	if p := &a.(Pusher) {
+		p.Push(4)
+		p.Push(5)
+		println(p.Top())
+	}
+	var s Setter = Stack{7}
+	switch x := &s.(type) {
+	case Pusher:
+		x.Push(8)
+		x.Push(9)
+		println(x.Top())
+	}
+	q := &s.(Pusher) or { return }
+	q.Push(10)
+	println(q.Top())
+	if t := a.(Stack) {
+		println(len(t))
+	}
+	if t := s.(Stack) {
+		println(len(t), t[0])
+	}
+}

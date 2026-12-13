@@ -260,7 +260,7 @@ func (c *checker) receiver(node int32, x operand, sel types.Selection) bool {
 	asked := sel.Kind == types.InterfaceSel
 	if asked {
 		// A method of an interface: what the interface grants it is its mode.
-		sel.Method.Mode, sel.Method.Func = sel.Asked.Mode, sel.Asked.Func
+		sel.Method.Mode, sel.Method.Func, sel.Method.Whole = sel.Asked.Mode, sel.Asked.Func, sel.Asked.Whole
 	}
 	if sel.Method.Mode == types.ModeDefault {
 		return true
@@ -272,6 +272,9 @@ func (c *checker) receiver(node int32, x operand, sel types.Selection) bool {
 	mode := "inout"
 	if sel.Method.Mode == types.ModeSink {
 		mode = "sink"
+	}
+	if sel.Method.Whole {
+		mode = "inout var"
 	}
 	declared := diag.Label{}
 	if asked {
@@ -316,11 +319,20 @@ func (c *checker) receiver(node int32, x operand, sel types.Selection) bool {
 		}
 		c.report(d)
 		return false
-	case c.locked(x.root):
+	case c.sealed(x.root, n.A):
 		c.frozen(n.A, x.root, "`"+name+"` "+does+" its receiver")
 		return false
 	case x.window && c.info.Types.Under(x.typ) == types.KindSlice && sel.Method.Mode == types.ModeSink:
 		c.noWindow(x, "consumed by `"+name+"`")
+		return false
+	case x.window && c.info.Types.Under(x.typ) == types.KindSlice && sel.Method.Whole:
+		// The method may grow its receiver, and a window cannot grow.
+		if asked {
+			declared.Text = "the interface lists `" + name + "` as `inout var`: it may grow the value"
+		} else {
+			declared.Text = "`" + name + "` takes its receiver by `inout var`: it may grow it"
+		}
+		c.wholeNeeded(x, n.A, "`"+name+"` takes its receiver by `inout var`", declared, "a method that only writes elements needs no `var`: the receiver of `"+name+"` can then be declared `inout`, and takes a window")
 		return false
 	case x.window && c.info.Types.Under(x.typ) == types.KindSlice && x.ro:
 		c.report(diag.Diagnostic{
@@ -332,6 +344,23 @@ func (c *checker) receiver(node int32, x operand, sel types.Selection) bool {
 			Help:    []string{"make a window to write through, and call the method on it: `w := &" + c.text(n.A) + "`, then `w." + name + "(...)`"},
 		})
 		return false
+	}
+	if !asked && c.info.Types.Under(x.typ) == types.KindSlice && sel.Method.Mode == types.ModeInout && !sel.Method.Whole && c.ranged(x.root) {
+		// The receiver is lent inside a loop that walks the slice: only a window
+		// allows that.
+		if recv := c.info.Funcs[sel.Method.Func].Recv; recv != 0 {
+			if _, seen := c.loopLent[recv]; !seen {
+				c.loopLent[recv] = c.span(n.A)
+			}
+		}
+	}
+	if !asked && x.window && c.info.Types.Under(x.typ) == types.KindSlice && sel.Method.Mode == types.ModeInout {
+		// The receiver is lent a window: it cannot be declared `inout var` as it is.
+		if recv := c.info.Funcs[sel.Method.Func].Recv; recv != 0 {
+			if _, seen := c.windowLent[recv]; !seen {
+				c.windowLent[recv] = c.span(n.A)
+			}
+		}
 	}
 	c.wrote(x.root, n.A)
 	if sel.Method.Mode == types.ModeSink {
@@ -477,12 +506,18 @@ func (c *checker) index(node int32) operand {
 		if k.mode == modeInvalid {
 			return invalid()
 		}
-		if !(len(c.written) > 0 && c.written[0] == node) && !c.keyWrapped(asRead, n.B, T.Key(x.typ)) {
-			return invalid()
-		}
+		// A lookup only compares its key with those of the map, so the key is lent:
+		// also one that is wrapped into an optional or a union on its way to the
+		// type of the keys. Nothing is asked of the place it is read from.
 		if len(c.written) > 0 && c.written[0] == node {
 			// The statement stores the entry, and when the key is new it stores the
 			// key with it: the map owns its keys.
+			if c.info.Conv[c.strip(n.B)] != 0 || c.info.Conv[n.B] != 0 {
+				// The key is wrapped on its way to the type of the keys, into an
+				// optional, a union or an interface value that the map owns: what
+				// moves into the map is the value as it was read.
+				k = asRead
+			}
 			if k.node == 0 {
 				k.node = n.B
 			}
@@ -941,18 +976,4 @@ func (c *checker) mapLit(node int32, t types.Type) bool {
 		}
 	}
 	return ok
-}
-
-// keyWrapped checks the key of a lookup, or of `delete`, that is wrapped on its way to
-// the type of the keys: an optional or a union is a value of its own, and a value of a
-// move type moves into it. A key that the map sees as an interface value is lent where
-// it is, and nothing is asked of it.
-func (c *checker) keyWrapped(before operand, node int32, to types.Type) bool {
-	if before.mode == modeInvalid || !c.wrapped(c.strip(node)) && !c.wrapped(node) {
-		return true
-	}
-	if before.node == 0 {
-		before.node = node
-	}
-	return c.consume(&before, "wrapped into "+c.a(to)+" to be compared with the keys of the map")
 }

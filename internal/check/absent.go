@@ -797,7 +797,7 @@ func (c *checker) orBlock(node int32, x operand, value types.Type, failing bool,
 		}
 		if x.amp && x.mode != modeInvalid {
 			// The error stays where it is: the block sees it through a borrow.
-			o.Borrow, o.ReadOnly, o.Source, o.From = true, c.locked(x.root), x.root, n.A
+			o.Borrow, o.ReadOnly, o.Source, o.From = true, c.sealed(x.root, n.A), x.root, n.A
 		}
 		if n.B != 0 {
 			o.Name, o.Ident, o.Used = c.tree.Name(n.B), n.B, false
@@ -1079,7 +1079,7 @@ func (c *checker) ifPresent(node int32) {
 		kind := local{}
 		if amp && x.mode != modeInvalid {
 			// A borrow of a slice is a window that can be written through.
-			kind = local{borrow: T.Under(t) != types.KindSlice, window: T.Under(t) == types.KindSlice, ro: c.locked(x.root)}
+			kind = local{borrow: T.Under(t) != types.KindSlice, window: T.Under(t) == types.KindSlice, ro: c.sealed(x.root, c.tree.ListAt(decl.B, 0))}
 		}
 		obj := c.variable(l, t, kind, c.tree.ListAt(decl.B, 0), x.root)
 		declared = append(declared, obj)
@@ -1087,7 +1087,7 @@ func (c *checker) ifPresent(node int32) {
 	c.stmt(n.C)
 	for _, obj := range declared {
 		o := c.info.Objects[obj]
-		if o.Used || o.Type == types.Invalid {
+		if o.Used || o.Type == types.Invalid || c.keptToBeFreed(o) {
 			continue
 		}
 		// A name that nothing reads: the test was for presence alone.
@@ -1144,7 +1144,7 @@ func (c *checker) ifPresent(node int32) {
 			o.Type = T.Err(x.typ)
 		}
 		if amp && x.mode != modeInvalid {
-			o.Borrow, o.ReadOnly, o.Source, o.From = true, c.locked(x.root), x.root, c.tree.ListAt(decl.B, 0)
+			o.Borrow, o.ReadOnly, o.Source, o.From = true, c.sealed(x.root, c.tree.ListAt(decl.B, 0)), x.root, c.tree.ListAt(decl.B, 0)
 		}
 		obj := c.add(o)
 		c.declare(obj)

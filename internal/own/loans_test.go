@@ -79,10 +79,6 @@ func TestConflicts(t *testing.T) {
 		if got := conflicts(access{place: x, how: how}, loan{kind: loanHold, place: field}); got != changes {
 			t.Errorf("access %d of the struct that has the slice a loop holds: %v", how, got)
 		}
-		// The mark of a window that moved forbids nothing: its uses are found apart.
-		if conflicts(access{place: x, how: how}, loan{kind: loanGone, place: x}) {
-			t.Errorf("access %d and the mark of a window that moved", how)
-		}
 	}
 }
 
@@ -102,7 +98,10 @@ func TestTwoElements(t *testing.T) {
 		{"elements of the slices in two fields", mir.Index(mir.Field(x, 0), 1), mir.Index(mir.Field(x, 1), 2), false},
 		{"a variable and itself", x, x, false},
 		{"one field twice", mir.Field(x, 0), mir.Field(x, 0), false},
-		{"one field of two elements", mir.Field(mir.Index(x, 1), 0), mir.Field(mir.Index(x, 2), 0), false},
+		{"one field of two elements", mir.Field(mir.Index(x, 1), 0), mir.Field(mir.Index(x, 2), 0), true},
+		{"two fields of two elements", mir.Field(mir.Index(x, 1), 0), mir.Field(mir.Index(x, 2), 1), false},
+		{"elements of two rows", mir.Index(mir.Index(x, 1), 0), mir.Index(mir.Index(x, 2), 3), true},
+		{"an element and a part of another", mir.Index(x, 1), mir.Field(mir.Index(x, 2), 0), false},
 		{"a slice and an element of it", x, mir.Index(x, 1), false},
 		{"elements of two slices", mir.Index(x, 1), mir.Index(mir.LocalPlace(1), 1), false},
 	}

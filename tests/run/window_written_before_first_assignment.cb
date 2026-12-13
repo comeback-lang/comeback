@@ -1,0 +1,17 @@
+package main
+
+func last(w inout []int) {
+	var v []int
+	for i := 0; i < 2; i++ {
+		if i == 1 {
+			v[0] = 9
+		}
+		v = w
+	}
+}
+
+func main() {
+	xs := []int{1, 2, 3}
+	last(&xs)
+	println(xs[0])
+}

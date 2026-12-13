@@ -1,0 +1,73 @@
+package main
+
+// A lookup lends its key, also when the key is wrapped into an optional on its way to
+// the type of the keys: the value stays in the place it was read from.
+
+type Shape interface {
+	Area() int
+}
+
+type Sq struct{ side int }
+
+func (s Sq) Area() int { return s.side * s.side }
+
+// A move type that can be compared: it holds an interface value.
+type Framed struct {
+	inner Shape
+	width int
+}
+
+func (f Framed) Area() int { return f.inner.Area() + f.width }
+
+func find(m map[Shape?]int, shapes []Shape) int {
+	return m[shapes[0]] or { -1 }
+}
+
+func bump(m inout map[Shape?]int, shapes []Shape) {
+	n := &m[shapes[0]] or { return }
+	n += 10
+}
+
+func drop(m inout map[Framed?]string, frames []Framed) string {
+	return delete(m, frames[1]) or { "nothing" }
+}
+
+func main() {
+	m := map[Shape?]int{}
+	shapes := []Shape{Sq{2}, Sq{3}, Framed{inner: Sq{1}, width: 2}}
+	m[Sq{2}] = 4
+	m[Framed{inner: Sq{1}, width: 2}] = 9
+	m[none] = 7
+
+	println(m[shapes[0]] or { -1 }, m[shapes[1]] or { -1 }, m[shapes[2]] or { -1 }, m[none] or { -1 })
+	println(find(m, shapes))
+	if v := m[shapes[2]] {
+		println("found", v)
+	}
+	bump(&m, shapes)
+	println(m[shapes[0]] or { -1 })
+	old := delete(m, shapes[0]) or { 0 }
+	println(old, len(m))
+	delete(m, shapes[2])
+	println(len(m), shapes[0].Area(), shapes[1].Area(), shapes[2].Area())
+
+	// A key of a struct type that holds an interface value, as an optional.
+	names := map[Framed?]string{}
+	frames := []Framed{{inner: Sq{1}, width: 1}, {inner: Sq{2}, width: 1}}
+	names[Framed{inner: Sq{1}, width: 1}] = "small"
+	names[Framed{inner: Sq{2}, width: 1}] = "large"
+	println(names[frames[0]] or { "none" }, names[frames[1]] or { "none" })
+	println(drop(&names, frames), len(names), frames[1].Area())
+
+	// A key held in a variable is still there after the lookup.
+	key := Framed{inner: Sq{3}, width: 0}
+	names[Framed{inner: Sq{3}, width: 0}] = "nine"
+	println(names[key] or { "none" }, key.Area())
+
+	// The map sees the key as an interface value, in a borrowed lookup too.
+	byShape := map[Shape]int{}
+	byShape[Framed{inner: Sq{1}, width: 1}] = 1
+	count := &byShape[frames[0]] or { return }
+	count += 1
+	println(byShape[frames[0]] or { 0 }, frames[0].Area())
+}

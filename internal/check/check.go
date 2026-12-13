@@ -85,8 +85,12 @@ type Object struct {
 	Param   bool           // a parameter or a receiver
 	Result  bool           // a result of a function
 	Mode    types.Mode     // of a parameter or a receiver
-	Window  bool           // a local that holds a window: it covers part of a slice something else owns
-	Borrow  bool           // a local declared with `&`: it stands for a place something else owns
+	// Whole is set with ModeInout for a slice parameter or receiver declared `inout
+	// var`: it is lent the variable that owns the slice, not a window, so the function
+	// may grow it, cut it short and assign it as a whole.
+	Whole  bool
+	Window bool // a local that holds a window: it covers part of a slice something else owns
+	Borrow bool // a local declared with `&`: it stands for a place something else owns
 	// ReadOnly is set for a window or a borrow that nothing can be written through.
 	ReadOnly bool
 	// Written is set for a window or a borrow that the function writes through
@@ -122,6 +126,11 @@ type Object struct {
 	undecided  bool
 	consumedAt int32
 	writtenAt  int32
+	// open is set for a variable that holds a window and was given, without `&`, a
+	// slice that can be written through: `v := w` with `w inout []T`. It is a window
+	// to write through when the function writes through it anywhere, and a read only
+	// window otherwise.
+	open bool
 }
 
 const (
@@ -477,6 +486,24 @@ type checker struct {
 	// binds has, for each borrow that an assignment gave another place, the borrow and
 	// the variable the place is part of.
 	binds []bound
+	// selfWindows has the assignments that give a slice parameter a window held in a
+	// local variable, to be checked when every function has been.
+	selfWindows []selfWindow
+	narrowed    []narrowing
+	// wanted holds the messages about a slice parameter that is declared `inout` and
+	// used as one declared `inout var` could be: whether the word can be offered as a
+	// fix is known when every call of the program has been checked. windowLent is by
+	// parameter or receiver: the first call that lends it a window. asValue is by
+	// function: it is used as a value somewhere, so its type is written elsewhere.
+	// loopLent is by parameter or receiver: the first call that lends it a slice
+	// inside a loop that ranges over that slice, which only a window allows. kept is
+	// by parameter: where its function gives the window to a variable of its own,
+	// which a slice that owns its elements would have to be moved for.
+	wanted     []wantVar
+	windowLent map[int32]source.Span
+	loopLent   map[int32]source.Span
+	kept       map[int32]source.Span
+	asValue    map[int32]bool
 	// useNode is an expression whose value may be a function, and useKind how that
 	// value is used there: called, lent, or held in a new local. heldLit is the literal
 	// that was just checked as the value of a new local, plus one.
@@ -536,6 +563,11 @@ type checker struct {
 	storedList   []types.Type
 	dynamicCalls []dynamicCall
 	indirectUse  map[edge]bool
+	// typeUses has the types that each declaration names, and cleanupUse the entries
+	// of uses that stand for a cleanup method the compiler may call there, with the
+	// type whose value is cleaned up.
+	typeUses   []typeUse
+	cleanupUse map[edge]types.Type
 }
 
 // dynamicCall is a method called on a value of an interface type: from is the object
@@ -554,7 +586,7 @@ type edge struct {
 
 // Check checks a file.
 func Check(tree syntax.Tree) (Info, []diag.Diagnostic) {
-	c := checker{tree: tree, fn: -1, uses: map[int32][]int32{}, broken: map[int32]bool{}, embedded: map[int32]bool{}, stored: map[types.Type]bool{}, indirectUse: map[edge]bool{}, funcOf: map[types.Type]int32{}, refused: map[string]bool{}, bound: map[int32]operand{}}
+	c := checker{tree: tree, fn: -1, uses: map[int32][]int32{}, broken: map[int32]bool{}, embedded: map[int32]bool{}, stored: map[types.Type]bool{}, indirectUse: map[edge]bool{}, cleanupUse: map[edge]types.Type{}, funcOf: map[types.Type]int32{}, refused: map[string]bool{}, bound: map[int32]operand{}, windowLent: map[int32]source.Span{}, loopLent: map[int32]source.Span{}, kept: map[int32]source.Span{}, asValue: map[int32]bool{}}
 	n := len(tree.Nodes)
 	c.info = Info{
 		Types:      types.New(),
@@ -582,9 +614,13 @@ func Check(tree syntax.Tree) (Info, []diag.Diagnostic) {
 	c.checkUnions()
 	c.sizes()
 	c.throughInterfaces()
+	c.throughCleanups()
 	c.initOrder()
 	c.spreadWrites()
+	c.narrowedWindows()
+	c.ofParameter()
 	c.lentWholes()
+	c.wantedVars()
 	diag.Sort(c.diags)
 	return c.info, c.diags
 }
@@ -821,7 +857,7 @@ func (c *checker) declareError() {
 	T := &c.info.Types
 	fi := int32(len(c.info.Funcs))
 	text := c.add(Object{Kind: ObjVar, Type: types.String, Func: fi, Result: true, state: resolved})
-	sig := T.Func([]types.Type{}, []types.Mode{}, false, T.Tuple([]types.Type{types.String}))
+	sig := T.Func([]types.Type{}, []types.Mode{}, []bool{}, false, T.Tuple([]types.Type{types.String}))
 	method := c.add(Object{Kind: ObjFunc, Name: "error.Error", Type: sig, Func: fi, state: resolved})
 	c.info.Funcs = append(c.info.Funcs, Func{Object: method, Name: "Error", Params: []int32{}, Results: []int32{text}, Sig: sig, Abstract: true})
 	T.SetUnderlying(c.info.Error, T.Interface([]types.IMethod{{Name: "Error", Sig: sig, Func: fi}}, []types.Type{}))

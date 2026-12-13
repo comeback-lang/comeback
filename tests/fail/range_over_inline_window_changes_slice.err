@@ -1,0 +1,14 @@
+error[E0812]: `xs` is changed while `v` borrows from it for writing
+  at fail/range_over_inline_window_changes_slice.cb:6:3
+  |
+5 |     for _, v := range &xs[1:3] {
+  |                        ~~~~~~~ `v` borrows `xs` here, to write through it
+6 |         xs[0] = v
+  |         ^^^^^^^^^ `xs` is changed here
+7 |         v = 2
+  |         ~~~~~ `v` is used here, after that
+  |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+help: use `v` for the last time before this, or reach the value through `v` until then
+
+cb: found 1 error; run `cb explain E0812` to read more about it

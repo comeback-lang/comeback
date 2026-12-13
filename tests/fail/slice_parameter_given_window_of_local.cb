@@ -1,0 +1,11 @@
+package main
+
+func first(p []int) int {
+	mine := []int{7, 8, 9}
+	p = mine[1:]
+	return p[0]
+}
+
+func main() {
+	println(first([]int{1}))
+}

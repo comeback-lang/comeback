@@ -1,0 +1,62 @@
+package main
+
+// A package variable is lent for writing to a function that calls through an
+// interface value. Such a call can run the method of every type that implements the
+// interface, and what those methods call, and nothing else: a function that none of
+// them calls may use the variable by name.
+
+type config struct{ rows [][]int }
+
+var cfg config
+
+// No method behind a Peeker calls this.
+func firstRow() int {
+	return len(cfg.rows[0])
+}
+
+type Peeker interface {
+	Peek() int
+	Name() string
+}
+
+type Fixed struct{ n int }
+
+func (f Fixed) Peek() int    { return f.n }
+func (f Fixed) Name() string { return "fixed" }
+
+type Twice struct{ of Fixed }
+
+func (t Twice) Peek() int    { return 2 * t.of.Peek() }
+func (t Twice) Name() string { return "twice" }
+
+// Loose has a method Peek that uses cfg by name, and is no Peeker: it has no method
+// Name, so no Peeker ever holds one.
+type Loose struct{}
+
+func (l Loose) Peek() int { return len(cfg.rows) }
+
+func setup(c inout config, p Peeker) {
+	c.rows = append(c.rows, []int{p.Peek(), len(p.Name())})
+}
+
+func grow(c inout config, ps []Peeker) {
+	for _, p := range &ps {
+		setup(&c, p)
+	}
+}
+
+func init() {
+	setup(&cfg, Fixed{n: 1})
+	setup(&cfg, Twice{of: Fixed{n: 4}})
+	var held Peeker = Fixed{n: 7}
+	held.Peek()
+	setup(&cfg, held)
+	grow(&cfg, []Peeker{Fixed{n: 3}, Twice{of: Fixed{n: 5}}})
+}
+
+func main() {
+	println(firstRow(), Loose{}.Peek())
+	for _, row := range &cfg.rows {
+		println(row[0], row[1])
+	}
+}

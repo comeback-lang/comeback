@@ -1,6 +1,10 @@
 package mir
 
-import "strconv"
+import (
+	"strconv"
+
+	"github.com/comeback-lang/comeback/internal/types"
+)
 
 // What an interface value lends is never replaced.
 //
@@ -23,6 +27,80 @@ import "strconv"
 // A store through a local that stands for another counts for that one, and a store
 // that a function literal makes through a variable it captured counts for the
 // variable, in the function that made the literal.
+//
+// A window is never replaced.
+//
+// The same holds for a slice that is only lent in part. A parameter that is lent a
+// slice for writing is a window of the caller's slice, and so is a local that holds a
+// window: its elements are written, and nothing is stored in it as a whole, since the
+// length and the storage belong to another variable. One parameter is different: one
+// that is declared `inout var` stands for a variable of the caller which owns its
+// slice, and the function may give it another slice or another length. So:
+//
+//  3. Nothing is stored as a whole through a slice parameter that is lent for writing
+//     and is not declared `inout var`, nor through a local that stands for a local
+//     which holds a window.
+//  4. What is lent to a parameter declared `inout var` counts as stored as a whole: it
+//     is not a window, and not a parameter of the first kind.
+//
+// An interface type may list a method as `inout var`, and a call of it may give what
+// the interface value holds another length. So:
+//
+//  5. What is lent for writing as an interface type that lists such a method counts as
+//     stored as a whole, by rules 3 and 4: it is no window.
+//  6. An interface value that is asked, to be written, whether what it holds has the
+//     methods of such an interface type counts as stored as a whole, by rules 1 and 2:
+//     a value that is only lent under an interface type may be a window, since the
+//     interface type it was lent as may list no such method, and the test finds the
+//     type of the slice with all its methods. An interface value that owns what it
+//     holds never holds a window, and may be asked.
+
+// paramWhole reports whether parameter i of a function is declared `inout var`. A
+// function that is not known is taken to be.
+func paramWhole(p Program, fn int32, i int) bool {
+	if fn < 0 || int(fn) >= len(p.Funcs) {
+		return true
+	}
+	f := p.Funcs[fn]
+	if i < 0 || i >= len(f.Params) {
+		return true
+	}
+	return f.Locals[f.Params[i]].Whole
+}
+
+// takesWhole reports whether argument i of a call goes to a parameter that is declared
+// `inout var`, by what the call names: the function, the type of the function value,
+// or the method the interface asks for.
+func takesWhole(p Program, t Term, i int) bool {
+	T := p.Types
+	switch t.Kind {
+	case TermCall:
+		return paramWhole(p, t.Func, i)
+	case TermCallValue:
+		sig := T.Underlying(t.A.Type)
+		if T.Kind(sig) != types.KindFunc || i >= T.Count(sig) {
+			return true
+		}
+		return T.ParamWhole(sig, i)
+	case TermCallMethod:
+		if i == 0 {
+			return false // the interface value: rules 1 and 2 are about it
+		}
+		if len(t.Args) == 0 {
+			return true
+		}
+		iface := T.Underlying(t.Args[0].Value.Type)
+		if T.Kind(iface) != types.KindInterface || t.Slot < 0 || int(t.Slot) >= T.NumIMethods(iface) {
+			return true
+		}
+		sig := T.IMethod(iface, int(t.Slot)).Sig
+		if i-1 >= T.Count(sig) {
+			return true
+		}
+		return T.ParamWhole(sig, i-1)
+	}
+	return false
+}
 
 // wholeRef returns the local that a place is the whole of, when that local stands for
 // a place, and -1 otherwise.
@@ -33,11 +111,73 @@ func wholeRef(f Func, p Place) int32 {
 	return p.Root
 }
 
+// carries finds the parameters that stand for a variable which a function literal
+// captured, in the functions the compiler writes for deferred calls: such a function
+// takes the pieces of the call it holds back, and hands them on when it runs. A piece
+// that it hands on as what a literal captured is the captured variable itself, as it
+// is for the literal, and not a value that the function was lent as a parameter. The
+// result is by function and by position among the parameters.
+func carries(p Program) [][]bool {
+	out := make([][]bool, len(p.Funcs))
+	held := make([]bool, len(p.Funcs))
+	for i, f := range p.Funcs {
+		out[i] = make([]bool, len(f.Params))
+		for _, block := range f.Blocks {
+			for _, s := range block.Stmts {
+				if s.Kind == StmtAssign && s.Rv == RvDefer && s.Func >= 0 && int(s.Func) < len(p.Funcs) {
+					held[s.Func] = true
+				}
+			}
+		}
+	}
+	for i, f := range p.Funcs {
+		if !held[i] {
+			continue
+		}
+		for _, block := range f.Blocks {
+			t := block.Term
+			if t.Kind != TermCall || t.Func < 0 || int(t.Func) >= len(p.Funcs) {
+				continue
+			}
+			g := p.Funcs[t.Func]
+			for k, arg := range t.Args {
+				if k >= int(g.Captures) {
+					break
+				}
+				if arg.Value.Kind != OperandCopy || arg.Value.Place.Global || len(arg.Value.Place.Proj) > 0 {
+					continue
+				}
+				for at, local := range f.Params {
+					if local == arg.Value.Place.Root {
+						out[i][at] = true
+					}
+				}
+			}
+		}
+	}
+	return out
+}
+
+// grows reports whether a statement makes, to be written through, an interface value
+// of a type that lists a method as `inout var`, from a place it lends (rule 5) or from
+// an interface value it asked (rule 6).
+func grows(p Program, f Func, s Stmt) bool {
+	if s.Kind != StmtAssign || !s.Mut || s.A.Kind != OperandCopy {
+		return false
+	}
+	if !(s.Rv == RvInterface && s.Flag) && !(s.Rv == RvAs && s.Flag) {
+		return false
+	}
+	_, found := p.Types.GrowsThrough(PlaceType(p, f, s.Dest))
+	return found
+}
+
 // replaces finds, for every function of a program and each of its locals that stands
 // for a place, whether the function stores a whole value through it: by an assignment,
-// an exchange, a `replace`, a free or the result of a call, by itself, through a local
-// that stands for the first, or in a function literal that captured it.
-func replaces(p Program) [][]bool {
+// an exchange, a `replace`, a free or the result of a call, or by lending it to a
+// parameter that is declared `inout var`; by itself, through a local that stands for
+// the first, or in a function literal that captured it.
+func replaces(p Program, carried [][]bool) [][]bool {
 	out := make([][]bool, len(p.Funcs))
 	for i, f := range p.Funcs {
 		out[i] = make([]bool, len(f.Locals))
@@ -61,11 +201,28 @@ func replaces(p Program) [][]bool {
 					if s.Rv == RvReplace {
 						mark(s.Base)
 					}
+					if grows(p, f, s) {
+						mark(s.A.Place)
+					}
+					if s.Rv == RvClosure || s.Rv == RvDefer {
+						for k, arg := range s.Passed() {
+							if arg.Pass == PassInout && arg.Value.Kind == OperandCopy && paramWhole(p, s.Func, k) {
+								mark(arg.Value.Place)
+							}
+						}
+					}
 				}
 			}
 			if t := block.Term; t.Kind != TermFind {
 				for _, d := range t.Dests {
 					mark(d)
+				}
+			}
+			if t := block.Term; t.Kind == TermCall || t.Kind == TermCallValue || t.Kind == TermCallMethod {
+				for k, arg := range t.Args {
+					if arg.Pass == PassInout && arg.Value.Kind == OperandCopy && takesWhole(p, t, k) {
+						mark(arg.Value.Place)
+					}
 				}
 			}
 		}
@@ -86,8 +243,11 @@ func replaces(p Program) [][]bool {
 				}
 				g := p.Funcs[callee]
 				for k, arg := range args {
-					if k >= int(g.Captures) || k >= len(g.Params) {
+					if k >= len(g.Params) {
 						break
+					}
+					if k >= int(g.Captures) && !carried[callee][k] {
+						continue
 					}
 					if at := int(g.Params[k]); at < 0 || at >= len(out[callee]) || !out[callee][at] {
 						continue
@@ -117,7 +277,7 @@ func replaces(p Program) [][]bool {
 	return out
 }
 
-// lends checks the two rules above on one function.
+// lends checks the four rules above on one function.
 func (v *verifier) lends(index int) {
 	f := v.f
 	T := v.p.Types
@@ -128,20 +288,55 @@ func (v *verifier) lends(index int) {
 	v.where = "the parameters"
 	for k, at := range f.Params {
 		l := f.Locals[at]
+		if v.carried[index][k] {
+			// The variable a literal captured, in a function written for a deferred
+			// call: the rules are held where the `defer` statement is.
+			if l.Whole {
+				v.fail("_" + strconv.Itoa(int(at)) + " is marked as a variable that owns its slice, and is what a literal captured")
+			}
+			continue
+		}
 		if k >= int(f.Captures) && l.Ref && !l.ReadOnly && T.IsDynamic(l.Type) && stored[at] {
 			v.fail("a whole value is stored through _" + strconv.Itoa(int(at)) + ", an interface value that lends what the caller's value holds")
 		}
+		if l.Whole && (k < int(f.Captures) || !l.Ref || l.ReadOnly || T.Under(l.Type) != types.KindSlice) {
+			v.fail("_" + strconv.Itoa(int(at)) + " is marked as a variable that owns its slice, and is no slice parameter that is lent for writing")
+		}
+		if k >= int(f.Captures) && l.Ref && !l.ReadOnly && !l.Whole && T.Under(l.Type) == types.KindSlice && stored[at] {
+			v.fail("the slice that _" + strconv.Itoa(int(at)) + " is a window of is replaced, given another length, or lent as the variable that owns it")
+		}
 	}
-	// bits returns the dependent local of an interface type that a place is the whole
-	// of, or -1.
+	for at, l := range f.Locals {
+		if l.Whole && l.Kind != LocalParam {
+			v.fail("_" + strconv.Itoa(at) + " is marked as a variable that owns its slice, and is no parameter")
+		}
+	}
+	// bits returns the dependent local that a place is the whole of, when the local
+	// is an interface value or holds a window, or -1.
 	bits := func(place Place) int32 {
 		if place.Global || len(place.Proj) > 0 {
 			return -1
 		}
-		if l := f.Locals[place.Root]; !l.Dependent || l.Ref || !T.IsDynamic(l.Type) {
+		if l := f.Locals[place.Root]; !l.Dependent || l.Ref || !(T.IsDynamic(l.Type) || T.Under(l.Type) == types.KindSlice) {
 			return -1
 		}
 		return place.Root
+	}
+	// what names what such a local lends, for a message.
+	what := func(b int32) string {
+		if T.IsDynamic(f.Locals[b].Type) {
+			return "an interface value that lends what another value holds"
+		}
+		return "a window of a slice that another variable owns"
+	}
+	// whole checks what is lent to a parameter declared `inout var`: not a window.
+	whole := func(arg Arg, to string) {
+		if arg.Pass != PassInout || arg.Value.Kind != OperandCopy {
+			return
+		}
+		if b := bits(arg.Value.Place); b >= 0 && T.Under(f.Locals[b].Type) == types.KindSlice {
+			v.fail("_" + strconv.Itoa(int(b)) + ", a window, is lent to " + to + " as the variable that owns the slice")
+		}
 	}
 	captured := func(callee int32, args []Arg) {
 		if int(callee) < 0 || int(callee) >= len(v.p.Funcs) || int(callee) >= len(v.replaced) {
@@ -149,14 +344,17 @@ func (v *verifier) lends(index int) {
 		}
 		g := v.p.Funcs[callee]
 		for k, arg := range args {
-			if k >= int(g.Captures) || k >= len(g.Params) {
+			if k >= len(g.Params) {
 				break
+			}
+			if k >= int(g.Captures) && !v.carried[callee][k] {
+				continue
 			}
 			if arg.Pass != PassInout || arg.Value.Kind != OperandCopy {
 				continue
 			}
 			if b := bits(arg.Value.Place); b >= 0 && v.replaced[callee][g.Params[k]] {
-				v.fail("a whole value is stored by " + g.Name + " through _" + strconv.Itoa(int(b)) + ", an interface value that lends what another value holds")
+				v.fail("a whole value is stored by " + g.Name + " through _" + strconv.Itoa(int(b)) + ", " + what(b))
 			}
 		}
 	}
@@ -167,15 +365,33 @@ func (v *verifier) lends(index int) {
 			case s.Kind == StmtBorrow:
 				b, d := bits(s.Base), wholeRef(f, s.Dest)
 				if b >= 0 && d >= 0 && stored[d] {
-					v.fail("a whole value is stored through _" + strconv.Itoa(int(d)) + ", which stands for _" + strconv.Itoa(int(b)) + ", an interface value that lends what another value holds")
+					v.fail("a whole value is stored through _" + strconv.Itoa(int(d)) + ", which stands for _" + strconv.Itoa(int(b)) + ", " + what(b))
 				}
 			case s.Kind == StmtAssign && (s.Rv == RvClosure || s.Rv == RvDefer):
 				captured(s.Func, s.Passed())
+				for k, arg := range s.Passed() {
+					if paramWhole(v.p, s.Func, k) {
+						whole(arg, "a function value or a deferred call")
+					}
+				}
+			case grows(v.p, f, s) && s.Rv == RvInterface:
+				whole(Arg{Value: s.A, Pass: PassInout}, "an interface value whose methods may grow it")
+			case grows(v.p, f, s):
+				if b := bits(s.A.Place); b >= 0 {
+					v.fail("_" + strconv.Itoa(int(b)) + ", " + what(b) + ", is asked for a method that may grow what it holds")
+				}
 			}
 		}
 		v.where = "b" + strconv.Itoa(i) + " terminator"
 		if t := block.Term; t.Kind == TermCall {
 			captured(t.Func, t.Args)
+		}
+		if t := block.Term; t.Kind == TermCall || t.Kind == TermCallValue || t.Kind == TermCallMethod {
+			for k, arg := range t.Args {
+				if takesWhole(v.p, t, k) {
+					whole(arg, "a call")
+				}
+			}
 		}
 	}
 }

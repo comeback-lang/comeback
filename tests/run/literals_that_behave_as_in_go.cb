@@ -1,0 +1,69 @@
+package main
+
+func each(k int, f func(int)) {
+	for i := 0; i < k; i++ {
+		f(i)
+	}
+}
+
+// A count that nobody else looks at.
+func counter() func() int {
+	n := 0
+	return func() int {
+		n++
+		return n
+	}
+}
+
+// A literal that may run several times hands out literals that only read.
+func readers(base int) func(int) func() int {
+	return func(add int) func() int {
+		return func() int { return base + add }
+	}
+}
+
+// A function value and a deferred call made before a literal that only reads its copy.
+func before() func() int {
+	n := 3
+	show := func() { println("still", n) }
+	defer println("left with", n)
+	f := func() int { return n }
+	show()
+	return f
+}
+
+// A literal that is called where it is written runs once.
+func once() []func() int {
+	n := 10
+	fs := []func() int{}
+	func() {
+		fs = append(fs, func() int {
+			n++
+			return n
+		})
+	}()
+	return fs
+}
+
+func main() {
+	c := counter()
+	println(c(), c(), c())
+	mk := readers(100)
+	a := mk(1)
+	b := mk(2)
+	println(a(), b(), a())
+	f := before()
+	println(f())
+	fs := once()
+	println(fs[0](), fs[0]())
+	total := 0
+	each(3, func(i int) {
+		total += i
+	})
+	println(total)
+	squares := []func() int{}
+	each(3, func(i int) {
+		squares = append(squares, func() int { return i * i })
+	})
+	println(squares[0](), squares[1](), squares[2]())
+}

@@ -1,0 +1,10 @@
+package main
+
+func reset(p []int) int {
+	p = []int{1, 2}
+	return len(p)
+}
+
+func main() {
+	println(reset([]int{1}))
+}

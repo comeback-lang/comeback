@@ -1,0 +1,12 @@
+package main
+
+func push(xs inout []int, v int) {
+	xs = append(xs, v)
+}
+
+func main() {
+	xs := []int{1, 2, 3}
+	push(&xs, 4)
+	push(&xs[1:], 5)
+	println(len(xs))
+}

@@ -1,0 +1,10 @@
+error[E0408]: `grow`, which is of type `func(_ inout var []int)`, cannot be converted to `Writes`
+  at fail/function_converted_to_type_that_passes_otherwise.cb:11:7
+   |
+11 |     h := Writes(grow)
+   |          ^^^^^^^^^^^^ this takes parameter 1 by `inout var`, and `Writes` takes it by `inout`
+   |
+note: the type of a function says how each parameter is passed, since that is what a call does with its arguments: no conversion makes a function take its arguments another way
+help: a function literal of the type that is wanted can call the function, when what it is given fits
+
+cb: found 1 error; run `cb explain E0408` to read more about it

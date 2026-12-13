@@ -46,8 +46,6 @@ func (c *checker) borrowed() {
 			c.breaks(ls, x)
 		case clashPair:
 			c.overlap(ls, x)
-		case clashMoved:
-			c.windowMoved(ls, x)
 		case clashNamed:
 			c.lentNamed(x)
 		case clashDeferred:
@@ -548,7 +546,7 @@ func (c *checker) overlap(ls loans, x clash) {
 		if len(d.Related) > 0 {
 			d.Related[0].Text = "and " + second + " is lent for writing here"
 		}
-		d.Notes = []string{"`swap` exchanges the values of two places, and the two must not be one place or parts of each other; two elements of one slice or array are allowed, as `swap(&a[i], &a[j])`"}
+		d.Notes = []string{"`swap` exchanges the values of two places, and the two must not be one place or parts of each other; two places that are written alike and differ only in an index are allowed, as `swap(&a[i], &a[j])` and `swap(&a[i].name, &a[j].name)`"}
 		d.Help = []string{"name two places that do not overlap"}
 	case "replace":
 		d.Message = "`replace` stores into " + first + " a value that is moved out of " + second
@@ -584,9 +582,19 @@ func (c *checker) lentNamed(x clash) {
 	if dot := strings.LastIndex(name, "."); dot >= 0 {
 		name = name[dot+1:]
 	}
-	to, it, fix := "a call through an interface value, and a function of the program uses it by name", "", "reach the value through parameters alone in the functions that use `"+name+"` by name"
-	loose := true
-	if x.named.literal {
+	const (
+		anyMethod = "a call through an interface value may run the method of any type that implements the interface, whether or not a value of that type is ever stored in one: the compiler does not follow which type the value holds"
+		anyOf     = "a call through an interface value may run the method of any type that implements the interface, and a call through a function value any function that is used as a value: the compiler does not follow which one it runs"
+	)
+	to, it, fix := "a call through an interface value, and a function that the call may run uses it by name", "", "reach the value through parameters alone in the functions that use `"+name+"` by name"
+	loose, why := true, anyMethod
+	if x.named.method != "" {
+		method := x.named.method
+		if dot := strings.Index(method, "."); dot >= 0 {
+			method = method[dot+1:]
+		}
+		to, it, fix = "a call through an interface value, and `"+method+"`, which the call may run, uses it by name", "`"+method+"`, or a function it calls,", "inside `"+method+"`, and in what it calls, reach the value through the parameter alone"
+	} else if x.named.literal {
 		to, it, fix = "a function literal that is deferred, and a function that the literal calls uses it by name", "a function that the literal calls", "in every function the literal calls, reach the value through what the function is lent alone"
 		loose = false
 	} else if x.named.value {
@@ -600,9 +608,26 @@ func (c *checker) lentNamed(x clash) {
 		}
 		to, it, fix = "`"+callee+"`, which also uses it by name", "`"+callee+"`, or a function it calls,", "inside `"+callee+"`, and in what it calls, reach the value through the parameter alone"
 		if x.named.loose && !x.named.literal {
-			to, it = "`"+callee+"`, which calls through an interface value or a function value, and a function of the program uses it by name", ""
+			to, it = "`"+callee+"`, which calls through an interface value or a function value, and a function that such a call may run uses it by name", ""
 			fix = "reach the value through parameters alone in the functions that use `" + name + "` by name"
-			loose = true
+			loose, why = true, anyOf
+			if ran := x.named.ran - 1; ran >= 0 && int(ran) < len(c.p.Funcs) {
+				// The function that the call may run is known: the message names it.
+				run, short := c.p.Funcs[ran].Name, ""
+				if dot := strings.Index(run, "."); dot >= 0 {
+					run = run[dot+1:]
+				}
+				through := "an interface value"
+				if x.named.ranValue {
+					through = "a function value"
+				}
+				run, short = "`"+run+"`", "`"+run+"`"
+				if dot := strings.LastIndex(c.p.Funcs[ran].Name, ".func"); dot >= 0 && !strings.Contains(c.p.Funcs[ran].Name[dot+1:], ".") {
+					run, short = "a function literal", "the literal"
+				}
+				to = "`" + callee + "`, which may run " + run + " through " + through + ", and " + short + " uses it by name"
+				it = short + ", or a function it calls,"
+			}
 		}
 	}
 	d := diag.Diagnostic{
@@ -613,33 +638,13 @@ func (c *checker) lentNamed(x clash) {
 		Help:    []string{fix},
 	}
 	if loose {
-		d.Notes = append(d.Notes, "a call through an interface value or through a function value is taken to reach every function of the program: the compiler does not follow which ones it can run")
+		d.Notes = append(d.Notes, why)
 	}
 	if x.named.where.End > x.named.where.Start {
 		d.Related = []diag.Label{{Span: x.named.where, Text: it + " uses `" + name + "` by name here"}}
-		if loose {
-			d.Related[0].Text = "`" + name + "` is used by name here, in a function that such a call is taken to reach"
+		if loose && it == "" {
+			d.Related[0].Text = "`" + name + "` is used by name here, in a function that such a call may run"
 		}
-	}
-	c.diags = append(c.diags, d)
-}
-
-// windowMoved reports a use of a window after it moved to another variable.
-func (c *checker) windowMoved(ls loans, x clash) {
-	l := ls.list[x.loan]
-	name := c.f.Locals[l.holder].Name
-	key := "window " + strconv.Itoa(int(x.loan))
-	if c.said[key] {
-		return
-	}
-	c.said[key] = true
-	d := diag.Diagnostic{
-		Code:    diag.UsedAfterMove,
-		Message: "`" + name + "` is used after it was moved",
-		Primary: diag.Label{Span: x.acc.span, Text: "`" + name + "` holds no window here"},
-		Related: []diag.Label{{Span: l.span, Text: "`" + name + "` is moved here, into another variable"}},
-		Notes:   []string{"a window that elements are written through is never copied: it moves, so that there is one way at a time to write to those elements"},
-		Help:    []string{"use the variable it moved to from there on, or give `" + name + "` a window again once that one is no longer used", "a window made without `&` is read only, and is copied freely"},
 	}
 	c.diags = append(c.diags, d)
 }

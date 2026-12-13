@@ -1,0 +1,14 @@
+error[E0433]: a `...` parameter cannot be `inout`
+  at fail/inout_var_on_variadic_parameter.cb:3:15
+  |
+3 | func total(xs inout var ...int) int {
+  |               ^^^^^ the values of a `...` parameter are put in a slice made for the call
+  |
+note: `inout` lends a variable of the caller for writing, and the slice of a `...` parameter belongs to no variable: what the function changed would be lost when it returns
+help: to change a slice of the caller, declare the parameter `inout var []int`, without `...`
+help: remove `inout var`
+  |
+3 | func total(xs inout var ...int) int {
+  |               ---------
+
+cb: found 1 error; run `cb explain E0433` to read more about it

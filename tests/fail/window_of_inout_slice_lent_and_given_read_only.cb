@@ -1,0 +1,17 @@
+package main
+
+func zero(w inout []int) {
+	w[0] = 0
+}
+
+func lend(w inout []int) {
+	rest := w
+	zero(&rest)
+	rest = rest[1:]
+	println(len(rest))
+}
+
+func main() {
+	xs := []int{1, 2, 3}
+	lend(&xs)
+}

@@ -1,0 +1,22 @@
+package main
+
+type config struct{ rows [][]int }
+
+var cfg config
+
+func firstRow() int {
+	return len(cfg.rows[0])
+}
+
+func setup(c inout config, peek func() int) {
+	c.rows = append(c.rows, []int{peek()})
+}
+
+func init() {
+	cfg.rows = append(cfg.rows, []int{1})
+	setup(&cfg, firstRow)
+}
+
+func main() {
+	println(firstRow())
+}

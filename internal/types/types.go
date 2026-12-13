@@ -115,10 +115,13 @@ type Field struct {
 // Method is one method of a named type.
 type Method struct {
 	Name string
-	Mode Mode  // of the receiver
-	Func int32 // what the checker needs to find the function: its own index for it
-	Sig  Type  // a function type, without the receiver; invalid until SetMethodSig
-	next int32 // the next method of the same type, or -1
+	Mode Mode // of the receiver
+	// Whole is set with ModeInout for a receiver declared `inout var`: a slice that
+	// is lent as the variable that owns it, which the method may grow.
+	Whole bool
+	Func  int32 // what the checker needs to find the function: its own index for it
+	Sig   Type  // a function type, without the receiver; invalid until SetMethodSig
+	next  int32 // the next method of the same type, or -1
 }
 
 // IMethod is one method that an interface asks for.
@@ -133,6 +136,10 @@ type IMethod struct {
 	// written `inout M()`, which may change the value. A type implements the method
 	// when its own receiver asks for no more.
 	Mode Mode
+	// Whole is set with ModeInout for a method written `inout var M()`: the value is
+	// lent as the variable that owns it, so a method that grows its receiver, a slice,
+	// fits.
+	Whole bool
 }
 
 type info struct {
@@ -159,6 +166,7 @@ type Table struct {
 	methods  []Method
 	imethods []IMethod
 	modes    []Mode
+	wholes   []bool // beside modes: the parameter is declared `inout var`
 	interned map[string]Type
 }
 
@@ -249,8 +257,10 @@ func (t *Table) Tuple(elems []Type) Type {
 // Func returns a function type. For a variadic function the type of the last parameter
 // is the slice the function sees. results is a tuple. modes holds the mode of each
 // parameter, or nothing when every parameter is in the default mode: the modes are part
-// of the type, since they say what a call does to its arguments.
-func (t *Table) Func(params []Type, modes []Mode, variadic bool, results Type) Type {
+// of the type, since they say what a call does to its arguments. wholes says which
+// `inout` parameters are declared `inout var`, or is empty when none is: that is part
+// of the type too, since it says what a caller may lend.
+func (t *Table) Func(params []Type, modes []Mode, wholes []bool, variadic bool, results Type) Type {
 	suffix := ")" + id(results)
 	if variadic {
 		suffix = "...)" + id(results)
@@ -259,11 +269,17 @@ func (t *Table) Func(params []Type, modes []Mode, variadic bool, results Type) T
 	for _, m := range modes {
 		plain = plain && m == ModeDefault
 	}
+	whole := func(i int) bool {
+		return i < len(wholes) && wholes[i] && modes[i] == ModeInout
+	}
 	if !plain {
 		var marks strings.Builder
 		marks.WriteString("|")
-		for _, m := range modes {
+		for i, m := range modes {
 			marks.WriteString(strconv.Itoa(int(m)))
+			if whole(i) {
+				marks.WriteString("v")
+			}
 		}
 		suffix = marks.String() + suffix
 	}
@@ -273,8 +289,20 @@ func (t *Table) Func(params []Type, modes []Mode, variadic bool, results Type) T
 	if !plain && int(typ) == before {
 		t.types[typ].mfirst = int32(len(t.modes))
 		t.modes = append(t.modes, modes...)
+		for i := range modes {
+			t.wholes = append(t.wholes, whole(i))
+		}
 	}
 	return typ
+}
+
+// ParamWhole reports whether one parameter of a function type is declared `inout var`.
+func (t Table) ParamWhole(x Type, i int) bool {
+	n := t.types[x]
+	if n.kind != KindFunc || n.mfirst < 0 {
+		return false
+	}
+	return t.wholes[int(n.mfirst)+i]
 }
 
 // ParamMode returns the mode of one parameter of a function type.
@@ -327,6 +355,9 @@ func (t *Table) Interface(methods []IMethod, members []Type) Type {
 		key.WriteString(m.Name + " " + id(m.Sig) + ";")
 		if m.Mode != ModeDefault {
 			key.WriteString("mode" + strconv.Itoa(int(m.Mode)) + ";")
+		}
+		if m.Whole {
+			key.WriteString("var;")
 		}
 	}
 	for _, m := range ids {
@@ -385,6 +416,11 @@ func (t *Table) SetMethodSig(named Type, name string, sig Type) {
 			t.methods[i].Sig = sig
 		}
 	}
+}
+
+// NumTypes returns how many types the table holds: every Type below it is one of them.
+func (t Table) NumTypes() int {
+	return len(t.types)
 }
 
 // Methods returns the methods of a named type itself, in the order they were added.
@@ -477,6 +513,17 @@ func (t Table) NumIMethods(x Type) int {
 // position of a method is its slot in every method table of the interface.
 func (t Table) IMethod(x Type, i int) IMethod {
 	return t.imethods[int(t.types[t.Underlying(x)].mfirst)+i]
+}
+
+// GrowsThrough returns the first method that an interface type lists as `inout var`,
+// the one a value may be given another length through, and whether there is one.
+func (t Table) GrowsThrough(x Type) (IMethod, bool) {
+	for i := 0; i < t.NumIMethods(x); i++ {
+		if m := t.IMethod(x, i); m.Whole {
+			return m, true
+		}
+	}
+	return IMethod{}, false
 }
 
 // IMethodIndex returns the position of a method among those an interface asks for, or -1.
@@ -650,6 +697,9 @@ func (t Table) String(x Type) string {
 				switch t.modes[int(n.mfirst)+i] {
 				case ModeInout:
 					lead = "_ inout "
+					if t.wholes[int(n.mfirst)+i] {
+						lead = "_ inout var "
+					}
 				case ModeSink:
 					lead = "_ sink "
 				}

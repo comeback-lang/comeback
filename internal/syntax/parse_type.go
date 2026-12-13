@@ -121,7 +121,7 @@ func (p *parser) coreType() (int32, bool) {
 		p.advance()
 		p.parens++
 		kind := NodeArrayType
-		flag := uint8(0)
+		flag := uint16(0)
 		length := int32(0)
 		switch {
 		case p.tok().Kind == RightBracket:
@@ -370,9 +370,12 @@ func (p *parser) interfaceType() (int32, bool) {
 func (p *parser) interfaceElement() (int32, bool) {
 	tok := p.tok()
 	start := tok.Span.Start
-	flag := uint8(0)
-	if p.isMode(tok) && p.peek().Kind == Ident && p.peekAt(2).Kind == LeftParen {
+	flag := uint16(0)
+	if p.isMode(tok) && (p.peek().Kind == Ident && p.peekAt(2).Kind == LeftParen || p.peek().Kind == Var && p.peekAt(2).Kind == Ident && p.peekAt(3).Kind == LeftParen) {
 		flag = p.mode()
+		if p.tok().Kind == Var {
+			return 0, false // `sink var`, reported by mode
+		}
 	}
 	if p.tok().Kind == Ident && p.peek().Kind == LeftParen {
 		name := p.ident()

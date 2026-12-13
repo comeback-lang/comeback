@@ -1,0 +1,13 @@
+File package=main
+
+error[E0101]: `var` stands after the mode `inout`, as in `dst inout var []byte`
+  at Mode/var_alone_receiver.cb:3:9
+  |
+3 | func (s var Stack) Push(v int) {
+  |         ^^^ no mode before this
+  |
+note: `inout var` lends a slice as the variable that owns it: the function may grow it, cut it short and assign it; `var` alone is no mode
+help: write `inout var`
+  |
+3 | func (s inout var Stack) Push(v int) {
+  |         +++++

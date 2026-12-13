@@ -1,0 +1,18 @@
+package main
+
+type Stack []int
+
+func (s inout var Stack) Push(v int) {
+	s = append(s, v, v, v, v, v, v, v, v, v)
+}
+
+func show(xs []int) {
+	println(xs[0])
+}
+
+func main() {
+	st := Stack{1, 2, 3}
+	defer show(st[:1])
+	defer st.Push(4)
+	println(len(st))
+}

@@ -365,6 +365,7 @@ func (c *checker) funcValue(x *operand) {
 		return
 	}
 	c.signatureOf(sig, fi)
+	c.asValue[fi] = true
 	*x = operand{mode: modeValue, typ: sig, node: x.node}
 	c.info.TypeOf[x.node] = sig
 }
@@ -394,6 +395,7 @@ func (c *checker) methodValue(node int32, x operand, mode types.Mode, sig types.
 		return invalid()
 	}
 	c.signatureOf(sig, fi)
+	c.asValue[fi] = true
 	// The method value of a variable, held in a new local: it borrows the receiver
 	// for as long as the local is only called or lent, like a literal held that way.
 	held := use == useHeld && x.mode == modeVar && x.root != 0 && !(x.window && c.info.Types.Under(x.typ) == types.KindSlice)

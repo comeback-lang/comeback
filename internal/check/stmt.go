@@ -205,7 +205,7 @@ func (c *checker) place(x *operand, node int32, action string) bool {
 	case modeInvalid:
 		return false
 	case modeVar, modeMapEntry:
-		if c.locked(x.root) {
+		if c.sealed(x.root, node) {
 			c.frozen(node, x.root, action)
 			x.mode = modeInvalid
 			return false
@@ -296,37 +296,178 @@ func (c *checker) target(node int32) (operand, bool) {
 
 // wholeWindow reports an assignment to an `inout` parameter that is a slice: a window
 // of the caller's slice, whose elements can be written and whose length cannot change.
-func (c *checker) wholeWindow(l int32, x operand) bool {
+func (c *checker) wholeWindow(l int32, x operand, value int32) bool {
 	inner := c.strip(l)
 	if c.tree.Node(inner).Kind != syntax.NodeIdent || x.root == 0 {
 		return false
 	}
 	o := c.info.Objects[x.root]
-	if !o.Param || o.Mode != types.ModeInout || c.info.Types.Under(o.Type) != types.KindSlice {
+	if !o.Param || o.Mode != types.ModeInout || o.Whole || c.info.Types.Under(o.Type) != types.KindSlice {
 		return false
 	}
+	if vn := c.tree.Node(c.strip(value)); value != 0 && vn.Kind == syntax.NodeSlice && vn.B != 0 && c.samePlace(l, vn.A) {
+		// `w = w[1:]`: the function walks the slice. The word `var` would not help:
+		// a slice that owns its elements does not give up the ones at its start.
+		// `w = w[:n]` drops elements at the end, which `inout var` allows.
+		c.report(diag.Diagnostic{
+			Code:    diag.WindowLength,
+			Message: "`" + o.Name + "` is a window of the caller's slice, and cannot be made shorter where it is",
+			Primary: diag.Label{Span: c.span(l), Text: "this would change the length of the caller's slice"},
+			Related: []diag.Label{{Span: c.span(o.Ident), Text: "`" + o.Name + "` is an `inout` slice: its elements can be written, its length cannot change"}},
+			Notes:   []string{"an `inout` slice stands for what the caller lent, a slice or a part of one: its length is the caller's, and the function sees it and does not change it"},
+			Help:    []string{"to walk the slice, keep a window of your own: `rest := " + o.Name + "` before the loop, then `rest = rest[" + c.cutText(c.strip(value)) + "]`; `" + o.Name + "` stays as the caller lent it"},
+		})
+		return true
+	}
 	note, help := c.lengthHelp(x.root)
-	c.report(diag.Diagnostic{
+	c.wantsVar(diag.Diagnostic{
 		Code:    diag.WindowLength,
 		Message: "`" + o.Name + "` is a window of the caller's slice, and cannot be given another value",
 		Primary: diag.Label{Span: c.span(l), Text: "this would change the length of the caller's slice"},
 		Related: []diag.Label{{Span: c.span(o.Ident), Text: "`" + o.Name + "` is an `inout` slice: its elements can be written, its length cannot change"}},
 		Notes:   []string{note},
 		Help:    []string{help},
-	})
+	}, x.root)
 	return true
 }
 
+// cutText returns the bounds of a slice expression as they are written: `1:` for
+// `w[1:]`.
+func (c *checker) cutText(node int32) string {
+	n := c.tree.Node(node)
+	text := c.text(node)
+	if base := c.span(n.A).End - c.span(node).Start; base >= 0 && base+2 <= len(text) {
+		return text[base+1 : len(text)-1]
+	}
+	return "1:"
+}
+
 // lengthHelp returns the note and the help for a function that wants to change the
-// length of a slice it takes by `inout`.
+// length of a slice it takes by `inout`. The first way out, declaring it `inout var`,
+// is added when the message is reported.
 func (c *checker) lengthHelp(obj int32) (string, string) {
 	o := c.info.Objects[obj]
 	t := c.typeName(o.Type)
-	note := "the caller may have lent a part of a slice, as in `&buf[4:]`, and a part cannot grow or shrink; a function that changes the length of a slice takes it by `sink` and returns the new one, as `append` does"
+	note := "an `inout` slice is a window: the caller may have lent a part of a slice, as in `&buf[4:]`, and a part cannot grow or shrink. A slice that is declared `inout var` is lent as the variable that owns it, and the function may change its length"
 	if c.what(obj) == "receiver" {
-		return note, "declare the receiver `sink` and return the slice: `func (" + o.Name + " sink " + t + ") ...(...) " + t + "`; the caller writes `x = x.m(...)`"
+		return note, "to do without `var`, the method takes the slice over and returns the new one: `func (" + o.Name + " sink " + t + ") ...(...) " + t + "`; the caller writes `x = x.m(...)`"
 	}
-	return note, "declare the parameter `sink` and return the slice: `func ...(" + o.Name + " sink " + t + ") " + t + "`; the caller writes `x = f(x)`"
+	return note, "to do without `var`, the function takes the slice over and returns the new one, as `append` does: `func ...(" + o.Name + " sink " + t + ") " + t + "`; the caller writes `x = f(x)`"
+}
+
+// wantVar is a message about a slice parameter or receiver that is declared `inout`
+// and would have to be `inout var`.
+type wantVar struct {
+	obj int32
+	d   diag.Diagnostic
+}
+
+// wantsVar holds a message back until every call of the program has been checked.
+func (c *checker) wantsVar(d diag.Diagnostic, obj int32) {
+	c.wanted = append(c.wanted, wantVar{obj: obj, d: d})
+}
+
+// modeOf returns where the word `inout` of a parameter or a receiver ends, whether
+// the parameter is the only one its mode applies to, and its type as it is written.
+func (c *checker) modeOf(obj int32) (int, bool, string) {
+	o := c.info.Objects[obj]
+	written := c.typeName(o.Type)
+	if o.Func < 0 || o.Ident == 0 {
+		return 0, false, written
+	}
+	f := c.info.Funcs[o.Func]
+	if f.Decl == 0 {
+		return 0, false, written
+	}
+	decl := c.tree.Node(f.Decl)
+	from, to, alone := 0, 0, false
+	if f.Recv == obj && decl.D != 0 {
+		recv := c.tree.Node(decl.D)
+		from, to, alone, written = c.span(recv.A).End, c.span(recv.B).Start, true, c.text(recv.B)
+	} else {
+		sig := c.tree.Node(decl.B)
+		for i := 0; i < c.tree.ListLen(sig.A); i++ {
+			g := c.tree.Node(c.tree.ListAt(sig.A, i))
+			for k := 0; k < c.tree.ListLen(g.A); k++ {
+				if c.tree.ListAt(g.A, k) == o.Ident {
+					count := c.tree.ListLen(g.A)
+					from, to, alone, written = c.span(c.tree.ListAt(g.A, count-1)).End, c.span(g.B).Start, count == 1, c.text(g.B)
+				}
+			}
+		}
+	}
+	at := strings.Index(c.tree.File.Text[from:to], "inout")
+	if to == 0 || at < 0 {
+		return 0, false, written
+	}
+	return from + at + len("inout"), alone, written
+}
+
+// canBeWhole reports whether a slice parameter or receiver that is declared `inout`
+// can be declared `inout var` with nothing else in the program to change: no call
+// lends it a window, and its function is written under no other type, as a function
+// value or as a method that an interface may ask for.
+func (c *checker) canBeWhole(obj int32) bool {
+	o := c.info.Objects[obj]
+	if o.Func < 0 {
+		return false
+	}
+	f := c.info.Funcs[o.Func]
+	if f.Abstract || f.Lit || c.asValue[o.Func] {
+		return false
+	}
+	if _, lent := c.windowLent[obj]; lent {
+		return false
+	}
+	if _, lent := c.loopLent[obj]; lent {
+		return false
+	}
+	if _, kept := c.kept[obj]; kept {
+		return false
+	}
+	if f.Method {
+		for _, g := range c.info.Funcs {
+			if g.Abstract && !g.Value && g.Name == f.Name {
+				return false
+			}
+		}
+	}
+	_, alone, _ := c.modeOf(obj)
+	return alone
+}
+
+// wantedVars reports the messages that were held back, each with the first way out:
+// the word `var`, as a fix where the program compiles with it, and as help otherwise.
+// One word mends every such use of a parameter, so the first use is the one reported.
+func (c *checker) wantedVars() {
+	told := map[int32]bool{}
+	for _, w := range c.wanted {
+		if told[w.obj] {
+			continue
+		}
+		told[w.obj] = true
+		d := w.d
+		o := c.info.Objects[w.obj]
+		what := c.what(w.obj)
+		at, _, written := c.modeOf(w.obj)
+		switch {
+		case at != 0 && c.canBeWhole(w.obj):
+			d.Fixes = append(d.Fixes, diag.Fix{Span: source.Span{Start: at, End: at}, Replacement: " var", Text: "declare the " + what + " `inout var`: it is then lent the variable that owns the slice"})
+		default:
+			first := "declare the " + what + " `" + o.Name + " inout var " + written + "`, and lend it the variable that owns the slice at every call"
+			if lent, ok := c.windowLent[w.obj]; ok {
+				d.Related = append(d.Related, diag.Label{Span: lent, Text: "this call lends `" + o.Name + "` a window, which an `inout var` " + what + " does not take"})
+			} else if lent, ok := c.loopLent[w.obj]; ok {
+				d.Related = append(d.Related, diag.Label{Span: lent, Text: "this call lends `" + o.Name + "` a slice inside a loop that ranges over it, which an `inout var` " + what + " does not allow: the loop would have to count"})
+			} else if kept, ok := c.kept[w.obj]; ok {
+				d.Related = append(d.Related, diag.Label{Span: kept, Text: "`" + o.Name + "` is given to a variable here as a window, which an `inout var` " + what + " is not: a window of it is written `" + o.Name + "[:]`"})
+			}
+			help := []string{first}
+			help = append(help, d.Help...)
+			d.Help = help
+		}
+		c.report(d)
+	}
 }
 
 // takesOwner checks a place on the left of an assignment that takes one of the values
@@ -337,7 +478,7 @@ func (c *checker) takesOwner(l int32, x operand, value int32) bool {
 	if c.tree.Node(inner).Kind != syntax.NodeIdent || x.root == 0 {
 		return false
 	}
-	if c.wholeWindow(l, x) {
+	if c.wholeWindow(l, x, 0) {
 		return true
 	}
 	o := c.info.Objects[x.root]
@@ -494,7 +635,7 @@ func (c *checker) assignOne(l int32, r int32) {
 		}
 		return
 	}
-	if x.mode == modeInvalid || c.wholeWindow(l, lhs) || c.lentInterface(l, lhs, "given another value") {
+	if x.mode == modeInvalid || c.wholeWindow(l, lhs, r) || c.lentInterface(l, lhs, "given another value") {
 		return
 	}
 	if x.window && T.Under(x.typ) == types.KindSlice {
@@ -1015,9 +1156,9 @@ func (c *checker) rangeStmt(node int32, label string) {
 			case !borrowing || !lends || t == types.Invalid:
 			case i == 1 && T.Under(t) == types.KindSlice:
 				// A borrow of a slice is a window.
-				kind = local{window: true, ro: c.locked(x.root)}
+				kind = local{window: true, ro: c.sealed(x.root, over)}
 			case i == 1:
-				kind = local{borrow: true, ro: c.locked(x.root)}
+				kind = local{borrow: true, ro: c.sealed(x.root, over)}
 			case isMap && !T.IsCopy(t):
 				// The key of an entry is never written.
 				kind = local{borrow: T.Under(t) != types.KindSlice, window: T.Under(t) == types.KindSlice, ro: true}

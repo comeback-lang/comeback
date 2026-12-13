@@ -1,0 +1,21 @@
+package main
+
+type Buf struct {
+	data []byte
+}
+
+func fill(dst inout var []byte, n int) {
+	for i := 0; i < n; i++ {
+		dst = append(dst, byte(65+i))
+	}
+}
+
+func main() {
+	b := Buf{data: []byte("q")}
+	p := new(b)
+	fill(&p.data, 2)
+	println(string(p.data))
+	r := &p.data
+	fill(&r, 1)
+	println(string(p.data))
+}

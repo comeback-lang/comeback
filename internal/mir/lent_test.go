@@ -145,3 +145,258 @@ func TestLentInterfaceIsNeverReplaced(t *testing.T) {
 		}
 	}
 }
+
+// The functions of the program `growers` builds.
+const (
+	growFill    = 0
+	growPut     = 1
+	growLiteral = 2
+	growThunk   = 3
+	growMain    = 4
+)
+
+// growers returns a program built by hand, with the type `[]int`:
+//
+//	func main.fill(dst inout var []int)   gives dst another slice
+//	func main.put(dst inout []int)        writes nothing
+//	func main.put.func1(dst []int)        a function literal of put that captured dst
+//	func main.put.defer1(dst []int)       what the compiler writes for `defer` of the literal
+//	func main.main()                      lends its slice to fill, and a window of it to put
+//
+// The locals of fill and put: _0 dst, _1 a slice of its own, _2 an int, _3 a deferred
+// call. The locals of main: _0 xs, _1 a window of xs, _2 an int.
+func growers() (Program, types.Type) {
+	table := types.New()
+	ints := table.Slice(types.Int)
+	spare := Stmt{Kind: StmtAssign, Rv: RvUse, Dest: LocalPlace(2), A: Int(0)}
+	body := func(name string, whole bool, captures int32) Func {
+		return Func{
+			Name:     name,
+			Params:   []int32{0},
+			Captures: captures,
+			Locals: []Local{
+				{Kind: LocalParam, Name: "dst", Type: ints, Ref: true, Whole: whole},
+				{Kind: LocalVar, Name: "mine", Type: ints},
+				{Kind: LocalTemp, Type: types.Int},
+				{Kind: LocalTemp, Type: types.Int, Dependent: true},
+			},
+			Blocks: []Block{
+				{Stmts: []Stmt{spare, spare}, Term: Term{Kind: TermGoto, Then: 1}},
+				{Stmts: []Stmt{}, Term: Term{Kind: TermReturn}},
+			},
+		}
+	}
+	fill := body("main.fill", true, 0)
+	fill.Blocks[0].Stmts[0] = Stmt{Kind: StmtSwap, Dest: LocalPlace(0), Base: LocalPlace(1)}
+	lend := func(fn int32, local int32, then int32) Term {
+		return Term{Kind: TermCall, Func: fn, Args: []Arg{{Value: Copy(LocalPlace(local), ints), Pass: PassInout}}, Dests: []Place{}, Then: then}
+	}
+	main := Func{
+		Name: "main.main",
+		Locals: []Local{
+			{Kind: LocalVar, Name: "xs", Type: ints},
+			{Kind: LocalTemp, Type: ints, Dependent: true},
+			{Kind: LocalTemp, Type: types.Int},
+		},
+		Blocks: []Block{
+			{Stmts: []Stmt{spare}, Term: lend(growFill, 0, 1)},
+			{Stmts: []Stmt{spare}, Term: lend(growPut, 1, 2)},
+			{Stmts: []Stmt{}, Term: Term{Kind: TermReturn}},
+		},
+	}
+	funcs := []Func{fill, body("main.put", false, 0), body("main.put.func1", false, 1), body("main.put.defer1", false, 0), main}
+	return Program{Types: table, File: source.New("growers.cb", ""), Funcs: funcs, Globals: []Global{}, Start: []int32{}, Main: growMain}, ints
+}
+
+// TestWindowIsNeverReplaced breaks the program of growers in one way at a time. Each
+// gives another slice or another length to something that is only a window of a slice
+// which another variable owns: the store would free, or leave behind, storage that the
+// owner still refers to. The checker reports such a program; the verifier must name
+// each from MIR alone.
+func TestWindowIsNeverReplaced(t *testing.T) {
+	_, ints := growers()
+	exchange := Stmt{Kind: StmtSwap, Dest: LocalPlace(0), Base: LocalPlace(1)}
+	lend := func(fn int32, local int32) Term {
+		return Term{Kind: TermCall, Func: fn, Args: []Arg{{Value: Copy(LocalPlace(local), ints), Pass: PassInout}}, Dests: []Place{}, Then: 1}
+	}
+	parameter := "main.put, the parameters: the slice that _0 is a window of is replaced, given another length, or lent as the variable that owns it"
+	cases := []struct {
+		name  string
+		harm  func(p *Program)
+		wants string
+	}{
+		{"an exchange with a parameter that is no `inout var`", func(p *Program) {
+			p.Funcs[growPut].Blocks[0].Stmts[0] = exchange
+		}, parameter},
+		{"the old value of such a parameter freed", func(p *Program) {
+			p.Funcs[growPut].Blocks[0].Stmts[0] = Stmt{Kind: StmtDrop, Base: LocalPlace(0)}
+		}, parameter},
+		{"such a parameter lent on to an `inout var` parameter", func(p *Program) {
+			p.Funcs[growPut].Blocks[0].Term = lend(growFill, 0)
+		}, parameter},
+		{"an exchange by a function literal that captured such a parameter", func(p *Program) {
+			p.Funcs[growLiteral].Blocks[0].Stmts[0] = exchange
+			p.Funcs[growPut].Blocks[0].Term = lend(growLiteral, 0)
+		}, parameter},
+		{"an exchange by a deferred function literal that captured such a parameter", func(p *Program) {
+			p.Funcs[growLiteral].Blocks[0].Stmts[0] = exchange
+			p.Funcs[growThunk].Blocks[0].Term = lend(growLiteral, 0)
+			p.Funcs[growPut].Blocks[0].Stmts[0] = Stmt{
+				Kind: StmtAssign, Rv: RvDefer, Dest: LocalPlace(3), Func: growThunk,
+				Args: []Operand{Copy(LocalPlace(0), ints)}, Passes: []PassKind{PassInout},
+			}
+		}, parameter},
+		{"a window lent to an `inout var` parameter", func(p *Program) {
+			p.Funcs[growMain].Blocks[1].Term.Func = growFill
+		}, "_1, a window, is lent to a call as the variable that owns the slice"},
+		{"an exchange by a function literal that captured a window", func(p *Program) {
+			p.Funcs[growLiteral].Blocks[0].Stmts[0] = exchange
+			p.Funcs[growMain].Blocks[1].Term.Func = growLiteral
+		}, "a whole value is stored by main.put.func1 through _1, a window of a slice that another variable owns"},
+		{"the mark of `inout var` on a parameter that is only read", func(p *Program) {
+			p.Funcs[growFill].Locals[0].ReadOnly = true
+		}, "_0 is marked as a variable that owns its slice, and is no slice parameter that is lent for writing"},
+		{"the mark of `inout var` on a local", func(p *Program) {
+			p.Funcs[growFill].Locals[1].Whole = true
+		}, "_1 is marked as a variable that owns its slice, and is no parameter"},
+	}
+	for _, c := range cases {
+		p, _ := growers()
+		c.harm(&p)
+		problems := Verify(p)
+		found := false
+		for _, problem := range problems {
+			found = found || strings.Contains(problem, c.wants)
+		}
+		if !found {
+			t.Errorf("%s: the verifier says %q, want %q", c.name, problems, c.wants)
+		}
+	}
+}
+
+func TestGrowersVerifies(t *testing.T) {
+	p, _ := growers()
+	if problems := Verify(p); len(problems) != 0 {
+		t.Fatalf("the program as it is: %q", problems)
+	}
+}
+
+// The functions of the program `askers` builds.
+const (
+	askSneak = 0
+	askMain  = 1
+)
+
+// askers returns a program built by hand, with the types `any` and `Pusher`, an
+// interface type that lists one method as `inout var`:
+//
+//	func main.sneak(a inout any)   asks an `any` of its own whether it is a Pusher
+//	func main.main()               lends an int for writing as an `any`
+//
+// The locals of sneak: _0 a, _1 an `any` of its own, _2 a borrow of _1, _3 what the
+// test found, a Pusher that lends, _4 an int, _5 an `any` that lends an int, _6 a
+// borrow of _5. The locals of main: _0 x, _1 the `any` that is lent x, _2 an int.
+func askers() (Program, types.Type, types.Type) {
+	table := types.New()
+	any := table.Interface([]types.IMethod{}, []types.Type{})
+	push := table.Func([]types.Type{types.Int}, []types.Mode{}, []bool{}, false, table.Tuple([]types.Type{}))
+	pusher := table.Interface([]types.IMethod{{Name: "Push", Sig: push, Mode: types.ModeInout, Whole: true}}, []types.Type{})
+	spare := Stmt{Kind: StmtAssign, Rv: RvUse, Dest: LocalPlace(4), A: Int(0)}
+	sneak := Func{
+		Name:   "main.sneak",
+		Params: []int32{0},
+		Locals: []Local{
+			{Kind: LocalParam, Name: "a", Type: any, Ref: true, Dependent: true},
+			{Kind: LocalVar, Name: "mine", Type: any},
+			{Kind: LocalTemp, Type: any, Ref: true, Dependent: true},
+			{Kind: LocalTemp, Type: pusher, Dependent: true},
+			{Kind: LocalTemp, Type: types.Int},
+			{Kind: LocalTemp, Type: any, Dependent: true},
+			{Kind: LocalTemp, Type: any, Ref: true, Dependent: true},
+		},
+		Blocks: []Block{
+			{
+				Stmts: []Stmt{
+					{Kind: StmtAssign, Rv: RvInterface, Dest: LocalPlace(1), A: Int(7)},
+					{Kind: StmtBorrow, Dest: LocalPlace(2), Base: LocalPlace(1), Mut: true},
+					{Kind: StmtAssign, Rv: RvInterface, Dest: LocalPlace(5), A: Copy(LocalPlace(4), types.Int), Flag: true, Mut: true},
+					{Kind: StmtBorrow, Dest: LocalPlace(6), Base: LocalPlace(5), Mut: true},
+				},
+				Term: Term{Kind: TermIs, A: Copy(LocalPlace(2), any), Type: pusher, Then: 1, Else: 2},
+			},
+			{
+				Stmts: []Stmt{{Kind: StmtAssign, Rv: RvAs, Dest: LocalPlace(3), A: Copy(LocalPlace(2), any), Flag: true, Mut: true}},
+				Term:  Term{Kind: TermGoto, Then: 2},
+			},
+			{Stmts: []Stmt{}, Term: Term{Kind: TermReturn}},
+		},
+	}
+	sneak.Blocks[0].Stmts = append([]Stmt{spare}, sneak.Blocks[0].Stmts...)
+	main := Func{
+		Name: "main.main",
+		Locals: []Local{
+			{Kind: LocalVar, Name: "x", Type: types.Int},
+			{Kind: LocalTemp, Type: any, Dependent: true},
+			{Kind: LocalTemp, Type: types.Int},
+		},
+		Blocks: []Block{
+			{
+				Stmts: []Stmt{
+					{Kind: StmtAssign, Rv: RvUse, Dest: LocalPlace(0), A: Int(1)},
+					{Kind: StmtAssign, Rv: RvInterface, Dest: LocalPlace(1), A: Copy(LocalPlace(0), types.Int), Flag: true, Mut: true},
+				},
+				Term: Term{Kind: TermCall, Func: askSneak, Args: []Arg{{Value: Copy(LocalPlace(1), any), Pass: PassInout}}, Dests: []Place{}, Then: 1},
+			},
+			{Stmts: []Stmt{}, Term: Term{Kind: TermReturn}},
+		},
+	}
+	return Program{Types: table, File: source.New("askers.cb", ""), Funcs: []Func{sneak, main}, Globals: []Global{}, Start: []int32{}, Main: askMain}, any, pusher
+}
+
+func TestAskersVerifies(t *testing.T) {
+	p, _, _ := askers()
+	if problems := Verify(p); len(problems) != 0 {
+		t.Fatalf("the program as it is: %q", problems)
+	}
+}
+
+// TestLentInterfaceIsNeverAskedToGrow breaks the program of askers in one way at a
+// time. Each asks an interface value that only lends what it holds for an interface
+// type that lists a method as `inout var`: what it holds may be a window, and the
+// method would give another length to a slice that another variable owns. The checker
+// reports such a program; the verifier must name each from MIR alone.
+func TestLentInterfaceIsNeverAskedToGrow(t *testing.T) {
+	_, any, _ := askers()
+	// ask puts the test and what stands behind it on the local `from`.
+	ask := func(from int32) func(p *Program) {
+		return func(p *Program) {
+			f := &p.Funcs[askSneak]
+			f.Blocks[0].Term.A = Copy(LocalPlace(from), any)
+			f.Blocks[1].Stmts[0].A = Copy(LocalPlace(from), any)
+		}
+	}
+	cases := []struct {
+		name  string
+		harm  func(p *Program)
+		wants string
+	}{
+		{"the parameter is asked", ask(0),
+			"main.sneak, the parameters: a whole value is stored through _0, an interface value that lends what the caller's value holds"},
+		{"an interface value that lends is asked", ask(5),
+			"_5, an interface value that lends what another value holds, is asked for a method that may grow what it holds"},
+		{"a borrow of an interface value that lends is asked", ask(6),
+			"a whole value is stored through _6, which stands for _5, an interface value that lends what another value holds"},
+	}
+	for _, c := range cases {
+		p, _, _ := askers()
+		c.harm(&p)
+		problems := Verify(p)
+		found := false
+		for _, problem := range problems {
+			found = found || strings.Contains(problem, c.wants)
+		}
+		if !found {
+			t.Errorf("%s: the verifier says %q, want %q", c.name, problems, c.wants)
+		}
+	}
+}

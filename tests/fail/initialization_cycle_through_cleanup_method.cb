@@ -1,0 +1,33 @@
+package main
+
+// As r4_initorder, with an interface value, and with a variable whose own initializer
+// runs the cleanup method that reads it.
+
+type Namer interface {
+	Name() string
+}
+
+type Plain struct{}
+
+func (p Plain) Name() string { return "plain" }
+
+type Res struct{ id int }
+
+func (r inout Res) cleanup() {
+	println("cleanup asks the label for its name")
+	println(label.Name())
+}
+
+func pick() Namer {
+	x := Res{id: 1}
+	if x.id > 3 {
+		return Plain{}
+	}
+	return Plain{}
+}
+
+var label Namer = pick()
+
+func main() {
+	println(label.Name())
+}

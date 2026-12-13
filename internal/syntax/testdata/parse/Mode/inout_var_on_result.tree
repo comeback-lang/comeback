@@ -1,0 +1,13 @@
+File package=main
+
+error[E0101]: a result cannot be `inout var`
+  at Mode/inout_var_on_result.cb:3:14
+  |
+3 | func f() (xs inout var []int) {
+  |              ^^^^^ a mode stands only on a parameter or a receiver
+  |
+note: a mode says how the caller hands a value to the function; a result goes the other way, and the caller always owns it
+help: remove `inout var`
+  |
+3 | func f() (xs inout var []int) {
+  |              ---------

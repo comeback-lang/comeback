@@ -1,0 +1,12 @@
+error[E0701]: `keys[0]` cannot be stored as a key of `m`: that would move it out of the slice `keys`
+  at fail/map_key_made_interface_and_stored_from_slice.cb:24:4
+   |
+23 |     keys := []Framed{{inner: Sq{1}, width: 1}}
+   |     ~~~~ `keys` is declared here
+24 |     m[keys[0]] = 1
+   |       ^^^^^^^ a `Framed` is moved, not copied
+   |
+note: a `Framed` holds an interface value, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to take the value and leave another in its place, write `replace(&keys[0], ...)`
+
+cb: found 1 error; run `cb explain E0701` to read more about it

@@ -1,0 +1,17 @@
+package main
+
+func turns() []func() int {
+	fs := []func() int{}
+	for i := 0; i < 6; i++ {
+		fs = append(fs, func() int { return i })
+		i++
+	}
+	return fs
+}
+
+func main() {
+	fs := turns()
+	for _, f := range &fs {
+		println(f())
+	}
+}

@@ -1,0 +1,84 @@
+File package=main
+  TypeDecl
+    TypeSpec
+      name: Ident Stack
+      type: SliceType
+        element: Ident int
+  FuncDecl
+    name: Ident Push
+    signature: Signature
+      parameters:
+        Param
+          names:
+            Ident v
+          type: Ident int
+    body: Block
+    receiver: Receiver inout var
+      name: Ident s
+      type: Ident Stack
+  FuncDecl
+    name: Ident fill
+    signature: Signature
+      parameters:
+        Param inout var
+          names:
+            Ident dst
+          type: SliceType
+            element: Ident byte
+        Param inout var
+          names:
+            Ident a
+            Ident b
+          type: SliceType
+            element: Ident int
+        Param
+          names:
+            Ident n
+          type: Ident int
+    body: Block
+  TypeDecl
+    TypeSpec
+      name: Ident Filler
+      type: FuncType
+        signature: Signature
+          parameters:
+            Param inout var
+              names:
+                Ident dst
+              type: SliceType
+                element: Ident byte
+          results:
+            Param
+              type: Ident int
+  TypeDecl
+    TypeSpec
+      name: Ident Pusher
+      type: InterfaceType
+        MethodSpec inout var
+          name: Ident Push
+          signature: Signature
+            parameters:
+              Param
+                names:
+                  Ident v
+                type: Ident int
+        MethodSpec inout
+          name: Ident Peek
+          signature: Signature
+            results:
+              Param
+                type: Ident int
+  VarDecl
+    VarSpec
+      names:
+        Ident grow
+      values:
+        FuncLit
+          signature: Signature
+            parameters:
+              Param inout var
+                names:
+                  Ident xs
+                type: SliceType
+                  element: Ident int
+          body: Block

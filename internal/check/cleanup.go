@@ -181,3 +181,94 @@ func (c *checker) copyChanged(fi int32) {
 		Fixes:   []diag.Fix{{Span: c.span(recv.B), Replacement: "inout " + c.tree.Text(recv.B), Text: "to change the caller's value, declare the receiver `inout`"}},
 	})
 }
+
+// typeUse is a type that a declaration names: in the signature or the body of a
+// function, or in the value of a package variable.
+type typeUse struct {
+	from int32
+	typ  types.Type
+}
+
+// names records that the declaration being checked names a type, for the order of
+// initialization: see throughCleanups.
+func (c *checker) names(t types.Type) {
+	if c.depends == 0 || t == types.Invalid {
+		return
+	}
+	for _, have := range c.typeUses {
+		if have.from == c.depends && have.typ == t {
+			return
+		}
+	}
+	c.typeUses = append(c.typeUses, typeUse{from: c.depends, typ: t})
+}
+
+// cleaned adds to found the types with a cleanup method that a value of the type t
+// holds, itself included: the methods that run when such a value dies. What an
+// interface value holds is not known from its type; the declaration that stored it
+// names the type it stored.
+func (c *checker) cleaned(t types.Type, seen map[types.Type]bool, found []types.Type) []types.Type {
+	T := &c.info.Types
+	if t == types.Invalid || seen[t] {
+		return found
+	}
+	seen[t] = true
+	if T.HasCleanup(t) {
+		found = append(found, t)
+	}
+	u := T.Underlying(t)
+	switch T.Kind(u) {
+	case types.KindSlice, types.KindArray, types.KindOptional, types.KindPointer:
+		found = c.cleaned(T.Elem(u), seen, found)
+	case types.KindMap:
+		found = c.cleaned(T.Key(u), seen, found)
+		found = c.cleaned(T.Elem(u), seen, found)
+	case types.KindResult:
+		found = c.cleaned(T.Elem(u), seen, found)
+		found = c.cleaned(T.Err(u), seen, found)
+	case types.KindStruct:
+		for i := 0; i < T.NumFields(u); i++ {
+			found = c.cleaned(T.Field(u, i).Type, seen, found)
+		}
+	case types.KindTuple:
+		for i := 0; i < T.Count(u); i++ {
+			found = c.cleaned(T.At(u, i), seen, found)
+		}
+	case types.KindInterface:
+		for i := 0; i < T.NumMembers(u); i++ {
+			found = c.cleaned(T.Member(u, i), seen, found)
+		}
+	}
+	return found
+}
+
+// throughCleanups gives every declaration the cleanup methods that may run in it. No
+// program names a cleanup method: the compiler calls it where the owner of a value
+// dies. A value is made where its type is named, in a literal, a declaration or a
+// conversion, and it reaches the place where it dies through calls and package
+// variables, which the order of initialization follows already. So a declaration that
+// names a type is taken to run the cleanup method of every type a value of it holds:
+// whatever such a method reads must have its value before the declaration runs.
+func (c *checker) throughCleanups() {
+	T := &c.info.Types
+	for _, use := range c.typeUses {
+		for _, t := range c.cleaned(use.typ, map[types.Type]bool{}, []types.Type{}) {
+			sel := T.Lookup(t, types.Cleanup)
+			if sel.Kind != types.MethodSel {
+				continue
+			}
+			obj := c.info.Funcs[sel.Method.Func].Object
+			known := false
+			for _, have := range c.uses[use.from] {
+				known = known || have == obj
+			}
+			if known || obj == use.from {
+				continue
+			}
+			list := c.uses[use.from]
+			list = append(list, obj)
+			c.uses[use.from] = list
+			c.cleanupUse[edge{from: use.from, to: obj}] = t
+		}
+	}
+}

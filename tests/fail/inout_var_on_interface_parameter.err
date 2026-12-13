@@ -1,0 +1,13 @@
+error[E0820]: `inout var` is for a slice, and `s` is a `Setter`
+  at fail/inout_var_on_interface_parameter.cb:13:18
+   |
+13 | func put(s inout var Setter) {
+   |                  ^^^ `var` asks for the variable that owns a slice, and this is an interface value
+   |
+note: an `inout` parameter of an interface type is lent the value the caller keeps, under the methods of the interface: those listed as `inout` may change it, and the parameter is not assigned as a whole. To let a method grow a slice through the interface, list that method as `inout var` in the interface
+help: remove `var`
+   |
+13 | func put(s inout var Setter) {
+   |                  ---
+
+cb: found 1 error; run `cb explain E0820` to read more about it

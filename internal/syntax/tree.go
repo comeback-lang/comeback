@@ -18,9 +18,9 @@ const (
 
 	// Declarations.
 	NodeFuncDecl  // a function or, with a receiver, a method
-	NodeReceiver  // Flag: FlagInout or FlagSink for those modes
+	NodeReceiver  // Flag: FlagInout or FlagSink for those modes, FlagVar for `inout var`
 	NodeSignature // parameters and results; the error type of `T ! E`, when there is one
-	NodeParam     // names that share one type; Flag: FlagVariadic, and FlagInout or FlagSink for those modes
+	NodeParam     // names that share one type; Flag: FlagVariadic, FlagInout or FlagSink for those modes, FlagVar for `inout var`
 	NodeConstDecl // Flag: FlagGrouped when written with parentheses
 	NodeConstSpec
 	NodeVarDecl
@@ -37,7 +37,7 @@ const (
 	NodeOptionalType  // `T?`
 	NodeResultType    // `T ! E`; the value is absent for `! E`
 	NodeInterfaceType // its elements are NodeMethodSpec and NodeUnion
-	NodeMethodSpec    // a method an interface asks for; Flag: FlagInout or FlagSink for the mode of its receiver
+	NodeMethodSpec    // a method an interface asks for; Flag: FlagInout or FlagSink for the mode of its receiver, FlagVar for `inout var`
 	NodeUnion         // `A | B | C` in an interface; also one type alone, embedded or a single member
 	NodePointerType   // `*T`
 	NodeFuncType      // `func` and a signature
@@ -84,7 +84,7 @@ const (
 
 // Flags of a node. Each kind uses the ones named in its comment above.
 const (
-	FlagVariadic uint8 = 1 << iota
+	FlagVariadic uint16 = 1 << iota
 	FlagGrouped
 	FlagAlias
 	FlagEllipsis
@@ -92,13 +92,14 @@ const (
 	FlagDefault
 	FlagInout
 	FlagSink
+	FlagVar // with FlagInout: `inout var`, a slice that is lent as the variable that owns it
 )
 
 // Node is one node of the syntax tree. Nodes refer to each other by index, never by
 // pointer, and every node keeps the exact span of the source it was parsed from.
 type Node struct {
 	Kind NodeKind
-	Flag uint8
+	Flag uint16
 	Op   Kind // the operator of the kinds that have one
 	Span source.Span
 	Name int32 // id of an identifier in Tree.Names
@@ -309,12 +310,12 @@ func dumpNode(b *strings.Builder, t Tree, index int32, depth int, label string) 
 		}
 	}
 	for _, flag := range []struct {
-		bit  uint8
+		bit  uint16
 		text string
 	}{
 		{FlagVariadic, "variadic"}, {FlagGrouped, "grouped"}, {FlagAlias, "alias"},
 		{FlagEllipsis, "ellipsis"}, {FlagEmbedded, "embedded"}, {FlagDefault, "default"},
-		{FlagInout, "inout"}, {FlagSink, "sink"},
+		{FlagInout, "inout"}, {FlagSink, "sink"}, {FlagVar, "var"},
 	} {
 		if n.Flag&flag.bit != 0 {
 			b.WriteString(" " + flag.text)

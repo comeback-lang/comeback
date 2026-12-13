@@ -1,0 +1,23 @@
+package main
+
+type Stack []int
+
+func (s inout var Stack) Push(v int) {
+	s = append(s, v, v, v, v, v, v, v, v, v)
+}
+
+type Pusher interface {
+	inout var Push(v int)
+}
+
+func feed(p inout Pusher, v int) {
+	p.Push(v)
+}
+
+func main() {
+	st := Stack{1, 2, 3}
+	for _, x := range st {
+		feed(&st, x)
+		println(x)
+	}
+}

@@ -1,0 +1,111 @@
+package main
+
+type Stack []int
+
+func (s inout var Stack) Push(v int) { s = append(s, v) }
+
+func (s inout var Stack) Pop() int {
+	last := s[len(s)-1]
+	s = s[:len(s)-1]
+	return last
+}
+
+func (s inout Stack) Double() {
+	for i := range s {
+		s[i] *= 2
+	}
+}
+
+type Pusher interface {
+	inout var Push(v int)
+	inout Double()
+}
+
+type Holder struct {
+	items []string
+	stack Stack
+}
+
+type Grid struct{ rows [][]int }
+
+func add(xs inout var []string, x string) { xs = append(xs, x) }
+
+func addTwice(xs inout var []string, x string) {
+	add(&xs, x)
+	add(&xs, x)
+}
+
+func pushAll(p inout Pusher, n int) {
+	for i := 0; i < n; i++ {
+		p.Push(i)
+	}
+	p.Double()
+}
+
+func extend(row inout var []int) { row = append(row, len(row)) }
+
+func swapOut(xs inout var []int, with sink []int) []int {
+	return replace(&xs, with)
+}
+
+func main() {
+	h := Holder{}
+	add(&h.items, "a")
+	addTwice(&h.items, "b")
+	h.stack.Push(7)
+	h.stack.Push(8)
+	println(len(h.items), h.items[2], h.stack.Pop(), len(h.stack))
+
+	g := Grid{rows: [][]int{[]int{}, []int{1}}}
+	extend(&g.rows[0])
+	extend(&g.rows[1])
+	for i := 0; i < len(g.rows); i++ {
+		extend(&g.rows[i])
+	}
+	println(len(g.rows[0]), len(g.rows[1]), g.rows[1][2])
+
+	p := new([]int{1, 2})
+	extend(&*p)
+	println(len(*p))
+
+	var st Stack
+	pushAll(&st, 4)
+	println(len(st), st[3])
+
+	var owned Pusher = Stack{1}
+	owned.Push(5)
+	owned.Double()
+
+	grow := extend
+	xs := []int{}
+	grow(&xs)
+	grow(&xs)
+	var f func(row inout var []int) = func(row inout var []int) { row = append(row, 100) }
+	f(&xs)
+	println(len(xs), xs[2])
+
+	old := swapOut(&xs, []int{9})
+	println(len(old), len(xs))
+
+	push := st.Push
+	push(10)
+	push(11)
+	println(len(st))
+
+	m := map[string][]int{}
+	m["a"] = []int{}
+	m["a"] = append(m["a"], 1)
+	if row := &m["a"] {
+		println(len(row), len(m))
+	}
+
+	func() {
+		defer extend(&xs)
+		println(len(xs))
+	}()
+	println(len(xs))
+
+	bump := func() { xs = append(xs, 1); extend(&xs) }
+	bump()
+	println(len(xs))
+}

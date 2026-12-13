@@ -1,0 +1,16 @@
+package main
+
+func make() func() int {
+	n := 0
+	inc := func() int {
+		n++
+		return n
+	}
+	n = 10
+	return inc
+}
+
+func main() {
+	f := make()
+	println(f())
+}

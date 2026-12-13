@@ -1,0 +1,9 @@
+package main
+
+func eat(s sink var []int) int {
+	return len(s)
+}
+
+func main() {
+	println(eat([]int{1}))
+}

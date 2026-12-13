@@ -1,0 +1,16 @@
+error[E0805]: `s` owns its elements, and `t[1:3]` is a window
+  at fail/inout_var_assigned_window.cb:4:6
+  |
+3 | func trim(s inout var []int, t []int) {
+  |           ~ `s` is declared as an owner
+4 |     s = t[1:3]
+  |         ^^^^^^ this refers to elements that something else owns
+  |
+note: a variable holds a value it owns, or a window, for its whole life: an owner frees its elements when it dies, and a window never does
+help: to look at the elements without a copy, declare a new variable for the window
+help: to keep the elements, copy them into a slice of their own
+  |
+4 |     s = clone(t[1:3])
+  |         ++++++      +
+
+cb: found 1 error; run `cb explain E0805` to read more about it

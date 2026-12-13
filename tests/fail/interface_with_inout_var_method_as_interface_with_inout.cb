@@ -1,0 +1,21 @@
+package main
+
+type Stack []int
+
+func (s inout var Stack) Push(v int) {
+	s = append(s, v)
+}
+
+type Pusher interface {
+	inout var Push(v int)
+}
+
+type Writer interface {
+	inout Push(v int)
+}
+
+func main() {
+	var p Pusher = Stack{}
+	var w Writer = p
+	w.Push(1)
+}

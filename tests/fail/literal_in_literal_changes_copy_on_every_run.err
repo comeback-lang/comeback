@@ -1,0 +1,16 @@
+error[E0818]: `n` is used by a function literal that is made several times, and each function value changes a copy of its own
+  at fail/literal_in_literal_changes_copy_on_every_run.cb:7:10
+  |
+6 |     return func() func() int {
+  |            ~~~~ this literal may run more than once, and every run reaches the literal inside it again
+7 |         return func() int {
+  |                ^^^^ every time this is reached, a function value is made with a copy of `n` as it is then
+8 |             n++
+  |             ~~~ and it changes that copy here
+  |
+note: a function literal that is stored, returned or given away can run when the function that made it has returned, so it copies the variables of copy types that it uses
+note: in Go the literal and the function share one variable, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: let the literal return the new value, and assign it where the literal is called, as in `n = f(n)`
+help: or give the literal the variable when it is called: a parameter `n inout int`, and `&n` at the call
+
+cb: found 1 error; run `cb explain E0818` to read more about it

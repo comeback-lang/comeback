@@ -264,7 +264,7 @@ func (c *checker) exchanged(arg int32, name string) operand {
 			Help:    []string{"to change elements, name them: `" + name + "(&" + c.text(inner) + "[i], ...)`"},
 		})
 		return invalid()
-	case c.locked(x.root):
+	case c.sealed(x.root, arg):
 		c.frozen(arg, x.root, "`"+name+"` changes `"+c.text(inner)+"`")
 		return invalid()
 	}
@@ -285,6 +285,50 @@ func (c *checker) lender(obj int32) bool {
 		return false
 	}
 	return (o.Param && o.Mode == types.ModeInout) || o.Seen || (o.Borrow && c.seenFrom(o.From))
+}
+
+// askedToGrow reports an interface value that only lends what it holds and is asked,
+// under `&`, whether what it holds has the methods of an interface type which lists a
+// method as `inout var`. What it holds may be a window: a part of a slice can be lent
+// for writing under an interface type that lists no such method, and the test would
+// find the type of the slice, with every method it has. The method would then give
+// another length to elements that another variable owns. held is the value that is
+// asked, t the type it is asked for and at the node that names t.
+func (c *checker) askedToGrow(held int32, t types.Type, at int32) bool {
+	T := &c.info.Types
+	if !T.IsDynamic(t) || T.IsUnion(t) {
+		return false
+	}
+	m, grows := T.GrowsThrough(t)
+	if !grows {
+		return false
+	}
+	inner := c.bare(held)
+	if c.tree.Node(inner).Kind != syntax.NodeIdent {
+		return false
+	}
+	obj := c.info.Ref[inner]
+	if !c.lender(obj) {
+		return false
+	}
+	o := c.info.Objects[obj]
+	name := "`" + o.Name + "`"
+	d := diag.Diagnostic{
+		Code:    diag.WindowLentWhole,
+		Message: name + " only lends what it holds, which may be a window, and `" + c.typeName(t) + "` lists `" + m.Name + "` as `inout var`",
+		Primary: diag.Label{Span: c.span(at), Text: "a method listed as `inout var` may grow the value it is called on"},
+		Notes:   []string{"an interface value that is lent holds the caller's value where it is, and that may be a part of a slice, as in `f(&buf[2:])`: a window has no length of its own to change, and what it refers to belongs to another variable. Whether " + name + " holds one is not known here, so it is not asked for a method that grows"},
+	}
+	switch {
+	case o.Param && o.Mode == types.ModeInout:
+		d.Related = []diag.Label{{Span: c.span(o.Ident), Text: name + " is an `inout` parameter of an interface type: the caller lends a value under it, a whole variable or a part of a slice"}}
+		d.Help = []string{"declare the parameter as an interface that lists `" + m.Name + "` as `inout var`: the caller then lends a variable that owns its slice, and `" + o.Name + "." + m.Name + "` can be called with no test"}
+	default:
+		d.Related = []diag.Label{{Span: c.span(o.Ident), Text: name + " sees what another value holds as an interface type"}}
+		d.Help = []string{"ask the value that " + name + " was made from, when that one owns what it holds"}
+	}
+	c.report(d)
+	return true
 }
 
 // wholeWrite is a place that is given a whole value through a borrow of an interface

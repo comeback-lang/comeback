@@ -1,0 +1,9 @@
+error[E0209]: variable `guards` is declared and never used
+  at fail/unused_slice_of_cleanup_values.cb:12:2
+   |
+12 |     guards := []Guard{{name: "a"}, {name: "b"}}
+   |     ^^^^^^ nothing reads `guards`
+   |
+help: remove the variable, or assign what it would hold to `_` if only the side effect is wanted
+
+cb: found 1 error; run `cb explain E0209` to read more about it

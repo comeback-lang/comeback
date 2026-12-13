@@ -1,0 +1,14 @@
+package main
+
+func later(dst inout []int) {
+	defer func() {
+		dst = append(dst, 1)
+	}()
+	dst[0] = 2
+}
+
+func main() {
+	xs := []int{1, 2, 3}
+	later(&xs)
+	println(len(xs))
+}

@@ -1,0 +1,17 @@
+package main
+
+func show(n int) {
+	println(n)
+}
+
+func run() func() {
+	n := 0
+	inc := func() { n++ }
+	defer func() { show(n) }()
+	return inc
+}
+
+func main() {
+	f := run()
+	f()
+}

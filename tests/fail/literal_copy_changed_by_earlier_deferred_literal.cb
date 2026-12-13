@@ -1,0 +1,15 @@
+package main
+
+// a reader literal over a named result, and a deferred literal made before it that assigns
+func mk() []func() int {
+	n := 0
+	defer func() { n = 7 }()
+	fs := []func() int{}
+	fs = append(fs, func() int { return n })
+	return fs
+}
+
+func main() {
+	fs := mk()
+	println(fs[0]())
+}

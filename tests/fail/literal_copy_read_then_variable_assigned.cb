@@ -1,0 +1,13 @@
+package main
+
+func check() func(int) bool {
+	limit := 10
+	below := func(n int) bool { return n < limit }
+	limit = 20
+	return below
+}
+
+func main() {
+	below := check()
+	println(below(15))
+}

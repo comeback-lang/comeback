@@ -1,0 +1,13 @@
+File package=main
+
+error[E0101]: `var` stands after the mode `inout`, as in `dst inout var []byte`
+  at Mode/var_alone.cb:3:15
+  |
+3 | func fill(dst var []byte) {
+  |               ^^^ no mode before this
+  |
+note: `inout var` lends a slice as the variable that owns it: the function may grow it, cut it short and assign it; `var` alone is no mode
+help: write `inout var`
+  |
+3 | func fill(dst inout var []byte) {
+  |               +++++

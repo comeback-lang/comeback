@@ -1,0 +1,12 @@
+error[E0410]: `w[0]` is assigned, but `w` is a read only window
+  at fail/window_of_inline_window_written.cb:6:2
+  |
+5 |     w := &xs[0:3][1:]
+  |           ~~~~~~~ `w` is made through `xs[0:3]`, a window made without `&`
+6 |     w[0] = 9
+  |     ^^^^ this would change what `w` only reads
+  |
+note: `s[a:b]` is a window to read through; `&s[a:b]` is one that elements can be written through, and nothing else may use the slice while it is alive
+help: give the window a name and make `w` through that: `part := &xs[0:3]`
+
+cb: found 1 error; run `cb explain E0410` to read more about it

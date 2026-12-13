@@ -540,12 +540,15 @@ func main() {
 }
 `
 
-// A frame of 7 MB: it fits a stack of 8 MB, unless the environment of the program
-// takes a good part of that stack first.
-const sevenMegabytes = `package main
+// A frame of 7.6 MB: it fits a stack of 8 MB, unless the environment of the program
+// takes a good part of that stack first. The stack keeps 256 KiB in reserve, so about
+// 520 kB are left for the environment: far more than a usual one, and less than the
+// 600 kB the test adds. The test cannot add much more than that: macOS gives a program
+// at most 1 MiB of arguments and environment together.
+const tightFrame = `package main
 
 func big(n int) int {
-	var a [875000]int
+	var a [950000]int
 	a[n] = n
 	return a[n] + a[0]
 }
@@ -627,25 +630,28 @@ func TestLargeFrameIsReported(t *testing.T) {
 
 		// The room that is left is counted from the top of the stack, above the
 		// environment, and not from where main stands.
-		seven := filepath.Join(dir, "seven.cb")
-		if err := os.WriteFile(seven, []byte(sevenMegabytes), 0o644); err != nil {
+		tight := filepath.Join(dir, "tight.cb")
+		if err := os.WriteFile(tight, []byte(tightFrame), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		program = filepath.Join(dir, "seven"+strings.ReplaceAll(name, " ", ""))
-		if res, err := run(append(flags, "-o", program, seven)); err != nil || res.Exit != 0 {
+		program = filepath.Join(dir, "tight"+strings.ReplaceAll(name, " ", ""))
+		if res, err := run(append(flags, "-o", program, tight)); err != nil || res.Exit != 0 {
 			t.Fatalf("cb %s: %v, status %d\n%s", name, err, res.Exit, res.Stderr)
 		}
 		if stdout, stderr, status := under("8192", program); stdout != "3\n" || stderr != "" || status != 0 {
-			t.Errorf("cb %s, 7 MB on a stack of 8 MB: status %d\n stdout: %q\n stderr: %q", name, status, stdout, stderr)
+			t.Errorf("cb %s, 7.6 MB on a stack of 8 MB: status %d\n stdout: %q\n stderr: %q", name, status, stdout, stderr)
 		}
-		extra = 15
-		want = "fatal error: stack overflow: `main.big` needs 7000032 bytes of stack\n  at " + seven + ":3:1\n"
+		extra = 6
+		want = "fatal error: stack overflow: `main.big` needs 7600032 bytes of stack\n  at " + tight + ":3:1\n"
 		if stdout, stderr, status := under("8192", program); stdout != "" || stderr != want || status != 2 {
-			t.Errorf("cb %s, 7 MB on a stack of 8 MB with an environment of 1.5 MB: status %d\n stdout: %q\n stderr: %q\n   want: %q", name, status, stdout, stderr, want)
+			t.Errorf("cb %s, 7.6 MB on a stack of 8 MB with an environment of 600 kB: status %d\n stdout: %q\n stderr: %q\n   want: %q", name, status, stdout, stderr, want)
 		}
 		extra = 0
 
-		// A frame of 2 GiB is not entered, whatever the system says about the stack.
+		// A frame of 2 GiB is not entered, whatever the system says about the stack:
+		// with the usual 8 MB, and with the largest stack this user may ask for, which
+		// is no limit at all on Linux and 64 MB on macOS (where asking for "unlimited"
+		// is refused, so the shell asks for its hard limit).
 		two := filepath.Join(dir, "two.cb")
 		if err := os.WriteFile(two, []byte(twoGigabytes), 0o644); err != nil {
 			t.Fatal(err)
@@ -655,7 +661,7 @@ func TestLargeFrameIsReported(t *testing.T) {
 			t.Fatalf("cb %s: %v, status %d\n%s", name, err, res.Exit, res.Stderr)
 		}
 		want = "fatal error: stack overflow: `main.big` needs 2147483680 bytes of stack\n  at " + two + ":5:1\n"
-		for _, limit := range []string{"8192", "unlimited"} {
+		for _, limit := range []string{"8192", "$(ulimit -H -s)"} {
 			if stdout, stderr, status := under(limit, program); stdout != "before\n" || stderr != want || status != 2 {
 				t.Errorf("cb %s, 2 GiB with a stack of %s: status %d\n stdout: %q\n stderr: %q\n   want: %q", name, limit, status, stdout, stderr, want)
 			}

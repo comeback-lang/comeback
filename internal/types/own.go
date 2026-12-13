@@ -81,6 +81,39 @@ func (t Table) ZeroCleans(x Type) bool {
 	return false
 }
 
+// HoldsCleanup reports whether the end of a variable of type x runs a cleanup method
+// that is in the variable itself: x has one, or x is a struct, an array, a tuple, an
+// optional, a result or a union with a part of such a type. A slice, a map and a
+// pointer keep their values elsewhere and do not count.
+func (t Table) HoldsCleanup(x Type) bool {
+	if t.HasCleanup(x) {
+		return true
+	}
+	u := t.Underlying(x)
+	n := t.types[u]
+	switch n.kind {
+	case KindArray:
+		return n.length > 0 && t.HoldsCleanup(n.elem)
+	case KindOptional:
+		return t.HoldsCleanup(n.elem)
+	case KindResult:
+		return t.HoldsCleanup(n.elem) || t.HoldsCleanup(n.key)
+	case KindInterface, KindTuple:
+		for i := 0; i < int(n.count); i++ {
+			if t.HoldsCleanup(t.elems[int(n.first)+i]) {
+				return true
+			}
+		}
+	case KindStruct:
+		for i := 0; i < int(n.count); i++ {
+			if t.HoldsCleanup(t.fields[int(n.first)+i].Type) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // article puts a name in a message with its article: "an `int`", "a `User`".
 func article(name string) string {
 	switch name[0] {

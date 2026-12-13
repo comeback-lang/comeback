@@ -1,0 +1,12 @@
+error[E0410]: `c.n` is assigned, but `c` is a borrow that cannot be written through
+  at fail/borrow_through_inline_window_written.cb:8:2
+  |
+7 |     c := &cs[0:1][0]
+  |           ~~~~~~~ `c` is made through `cs[0:1]`, a window made without `&`
+8 |     c.n = 9
+  |     ^^^ this would change what `c` only reads
+  |
+note: `s[a:b]` is a window to read through; `&s[a:b]` is one that elements can be written through, and nothing else may use the slice while it is alive
+help: give the window a name and make `c` through that: `w := &cs[0:1]`
+
+cb: found 1 error; run `cb explain E0410` to read more about it

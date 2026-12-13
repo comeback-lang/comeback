@@ -1,0 +1,20 @@
+package main
+
+// a named function called twice, lent a variable through a literal each time
+func each(k int, f func(int)) {
+	for i := 0; i < k; i++ {
+		f(i)
+	}
+}
+
+func main() {
+	n := 0
+	fs := []func() int{}
+	each(2, func(i int) {
+		fs = append(fs, func() int {
+			n++
+			return n
+		})
+	})
+	println(fs[0](), fs[1](), fs[0]())
+}

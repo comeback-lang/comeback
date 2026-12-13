@@ -1,0 +1,11 @@
+package main
+
+type inout int
+
+func f() inout {
+	return 1
+}
+
+type T interface {
+	M() inout
+}

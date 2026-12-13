@@ -1,0 +1,16 @@
+error[E0410]: `rest` is written through, and `rest[1:]` is a read only window
+  at fail/window_of_inout_slice_given_read_only_then_written.cb:6:10
+  |
+6 |         rest = rest[1:]
+  |                ^^^^^^^^ nothing can be written through this
+7 |         rest[0] = 1
+  |         ~~~~~~~ `rest` is written through here
+  |
+note: `s[a:b]` is a window to read through; `&s[a:b]` is one that elements can be written through, and nothing else may use the slice while it is alive
+note: `rest` was given `w` without `&`, and `w` can be written: such a variable holds a window to write through when the function writes through it anywhere, and a read only window otherwise
+help: make the window with `&`
+  |
+6 |         rest = &rest[1:]
+  |                +
+
+cb: found 1 error; run `cb explain E0410` to read more about it

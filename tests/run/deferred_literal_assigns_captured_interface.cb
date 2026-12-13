@@ -1,0 +1,20 @@
+package main
+
+type S interface{ M() int }
+
+type A struct{}
+
+func (a A) M() int { return 1 }
+
+type B struct{}
+
+func (b B) M() int { return 2 }
+
+func main() {
+	var s S = A{}
+	defer func() {
+		s = B{}
+		println(s.M())
+	}()
+	println(s.M())
+}

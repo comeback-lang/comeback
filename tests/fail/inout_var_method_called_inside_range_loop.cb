@@ -1,0 +1,15 @@
+package main
+
+type Stack []int
+
+func (s inout var Stack) Push(v int) {
+	s = append(s, v, v, v, v, v, v, v, v, v)
+}
+
+func main() {
+	st := Stack{1, 2, 3}
+	for _, x := range st {
+		st.Push(x)
+		println(x)
+	}
+}

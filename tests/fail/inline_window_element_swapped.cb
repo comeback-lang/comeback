@@ -1,0 +1,12 @@
+package main
+
+type Node struct {
+	value int
+	kids  []Node
+}
+
+func main() {
+	nodes := []Node{{value: 1, kids: []Node{{value: 2}}}, {value: 3}}
+	swap(&nodes[0], &nodes[0:1][0].kids[0])
+	println(nodes[0].value)
+}

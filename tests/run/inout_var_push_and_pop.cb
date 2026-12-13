@@ -1,0 +1,40 @@
+package main
+
+type Stack []int
+
+func (s inout var Stack) Push(v int) {
+	s = append(s, v)
+}
+
+func (s inout var Stack) Pop() int {
+	last := s[len(s)-1]
+	s = s[:len(s)-1]
+	return last
+}
+
+func (s Stack) Top() int {
+	return s[len(s)-1]
+}
+
+func fill(dst inout var []byte, n int) {
+	for i := 0; i < n; i++ {
+		dst = append(dst, byte(65+i))
+	}
+}
+
+func reset(dst inout var []byte) {
+	dst = []byte{}
+}
+
+func main() {
+	var st Stack
+	st.Push(1)
+	st.Push(2)
+	st.Push(3)
+	println(st.Pop(), st.Top(), len(st))
+	buf := []byte{}
+	fill(&buf, 5)
+	println(string(buf), len(buf))
+	reset(&buf)
+	println(len(buf))
+}

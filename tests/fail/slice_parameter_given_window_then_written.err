@@ -1,0 +1,13 @@
+error[E0410]: `p[0]` is assigned, but the parameter `p` is read only
+  at fail/slice_parameter_given_window_then_written.cb:5:2
+  |
+3 | func write(p []int) {
+  |            ~ `p` is declared in the default mode, which borrows it for reading
+4 |     p = p[1:]
+5 |     p[0] = 9
+  |     ^^^^ this would change what the caller lent
+  |
+note: a slice is a move type, and a parameter of a move type is lent by the caller; only the mode `inout` lets the function change it
+help: to change the caller's value, declare the parameter `inout`: `p inout []int`; the caller then passes it with `&`
+
+cb: found 1 error; run `cb explain E0410` to read more about it

@@ -1,0 +1,13 @@
+package main
+
+type Op func(s inout var []int)
+
+func apply(op Op, s inout []int) {
+	op(&s)
+}
+
+func main() {
+	xs := []int{1, 2, 3}
+	apply(func(s inout var []int) { s = append(s, 1) }, &xs)
+	println(len(xs))
+}

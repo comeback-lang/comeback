@@ -1,0 +1,67 @@
+package main
+
+type N struct {
+	f0 []N
+	f1 []N
+	f2 []N
+	f3 []N
+	f4 []N
+	f5 []N
+	f6 []N
+	f7 []N
+	f8 []N
+	f9 []N
+	f10 []N
+	f11 []N
+	f12 []N
+	f13 []N
+	f14 []N
+	f15 []N
+	f16 []N
+}
+
+func pick(p []N, k int) int {
+	rest := p[0].f0[:]
+	switch k {
+	case 0:
+		rest = p[0].f0[:]
+	case 1:
+		rest = p[0].f1[:]
+	case 2:
+		rest = p[0].f2[:]
+	case 3:
+		rest = p[0].f3[:]
+	case 4:
+		rest = p[0].f4[:]
+	case 5:
+		rest = p[0].f5[:]
+	case 6:
+		rest = p[0].f6[:]
+	case 7:
+		rest = p[0].f7[:]
+	case 8:
+		rest = p[0].f8[:]
+	case 9:
+		rest = p[0].f9[:]
+	case 10:
+		rest = p[0].f10[:]
+	case 11:
+		rest = p[0].f11[:]
+	case 12:
+		rest = p[0].f12[:]
+	case 13:
+		rest = p[0].f13[:]
+	case 14:
+		rest = p[0].f14[:]
+	case 15:
+		rest = p[0].f15[:]
+	case 16:
+		rest = p[0].f16[:]
+	}
+	p = rest
+	return len(p)
+}
+
+func main() {
+	println(pick([]N{{}}, 3))
+}

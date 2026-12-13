@@ -1,0 +1,19 @@
+an entry is given another value
+cleanup 1 1 map 3 slice 0
+an entry is deleted
+cleanup 2 1 map 3 slice 0
+an entry is deleted by a function that is lent the map
+cleanup 3 1 map 2 slice 0
+the map is cleared
+cleanup 1 2 map 1 slice 0
+cleanup 4 1 map 0 slice 0
+an element is given another value
+cleanup 5 1 map 0 slice 4
+the slice is cut
+cleanup 8 1 map 0 slice 3
+the slice is cut by a function that is lent it
+cleanup 7 1 map 0 slice 2
+the slice is cleared
+cleanup 15 2 map 0 slice 2
+cleanup 6 1 map 0 slice 2
+0 2

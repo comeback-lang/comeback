@@ -26,6 +26,12 @@ func (c *checker) argument(node int32) operand {
 // call itself could not be checked.
 func (c *checker) rest(list int32, from int) {
 	for i := from; i < c.tree.ListLen(list); i++ {
+		if arg := c.tree.ListAt(list, i); c.isBorrow(arg) {
+			// What is called is unknown, and it may take the argument by `inout`:
+			// the `&` is in its place as far as anyone can tell.
+			c.borrowed(arg)
+			continue
+		}
 		x := c.argument(c.tree.ListAt(list, i))
 		if x.mode == modeType {
 			// What is called is unknown, and it may take a type, as `new(int)` does.
@@ -249,7 +255,7 @@ func (c *checker) arguments(node int32, fi int32) operand {
 		for i := range args {
 			o := c.info.Objects[f.Params[i]]
 			_, context, decl := c.parameter(fi, name, i)
-			c.pass(&args[i], o.Mode, o.Type, context, decl, false)
+			c.pass(&args[i], o.Mode, o.Type, context, decl, false, f.Params[i])
 		}
 		return result
 	}
@@ -264,7 +270,7 @@ func (c *checker) arguments(node int32, fi int32) operand {
 	for i := range args {
 		t, context, decl := c.parameter(fi, name, i)
 		// The values of a `...` parameter are stored in a new slice.
-		c.pass(&args[i], c.paramMode(fi, i), t, context, decl, variadic && i >= nparams-1)
+		c.pass(&args[i], c.paramMode(fi, i), t, context, decl, variadic && i >= nparams-1, c.paramOf(fi, i))
 	}
 	return result
 }
@@ -415,6 +421,10 @@ func (c *checker) moves(t types.Type) string {
 // frozen reports a write through a parameter or receiver that is read only. verb says
 // what the write does, to follow the name of the place: "is assigned", "is grown".
 func (c *checker) frozen(node int32, root int32, action string) {
+	if cut := c.cut(node); cut != 0 && !c.locked(root) {
+		c.cutWritten(node, cut, action)
+		return
+	}
 	o := c.info.Objects[root]
 	if c.settled(root) {
 		c.frozenGlobal(node, root, action)
@@ -438,6 +448,11 @@ func (c *checker) frozen(node int32, root int32, action string) {
 		d.Fixes = []diag.Fix{{Span: c.span(recv.B), Replacement: "inout " + c.tree.Text(recv.B), Text: "declare the receiver `inout`"}}
 	} else {
 		d.Help = []string{c.modeHelp(root, types.ModeInout)}
+	}
+	if c.lentSlice(root) && c.tree.Node(c.strip(node)).Kind == syntax.NodeIdent {
+		// The whole parameter is assigned: the one thing it can be given is another
+		// window of itself.
+		d.Help = append(d.Help, "a slice "+what+" can be given another window of itself, as in `"+o.Name+" = "+o.Name+"[1:]`; for a slice that the function owns, declare a variable: `mine := clone("+o.Name+")`")
 	}
 	c.report(d)
 }
@@ -473,7 +488,7 @@ func (c *checker) frozenGlobal(node int32, root int32, action string) {
 
 // writable checks that a builtin may write through its argument.
 func (c *checker) writable(x operand, action string) bool {
-	if c.locked(x.root) {
+	if c.sealed(x.root, x.node) {
 		c.frozen(x.node, x.root, action)
 		return false
 	}
@@ -652,12 +667,9 @@ func (c *checker) builtin(node int32, b Builtin) operand {
 			}
 			return c.badArgument(arg(0), "`delete` removes an entry from a map, and `"+c.text(arg(0))+"` is "+c.describe(m), "not a map", []string{}, help)
 		}
+		// The key is only compared with those of the map: it is lent.
 		k := c.argument(arg(1))
-		asRead := k
 		c.assign(&k, T.Key(m.typ), "the key of `"+c.typeName(m.typ)+"`", 0)
-		if k.mode != modeInvalid && !c.keyWrapped(asRead, arg(1), T.Key(m.typ)) {
-			return invalid()
-		}
 		if !c.writable(m, "`delete` removes an entry from `"+c.text(arg(0))+"`") {
 			return invalid()
 		}
@@ -858,7 +870,7 @@ func (c *checker) builtin(node int32, b Builtin) operand {
 func (c *checker) textMethod(t types.Type) (string, bool) {
 	T := &c.info.Types
 	c.complete(t)
-	want := T.Func([]types.Type{}, []types.Mode{}, false, T.Tuple([]types.Type{types.String}))
+	want := T.Func([]types.Type{}, []types.Mode{}, []bool{}, false, T.Tuple([]types.Type{types.String}))
 	for _, name := range []string{"Error", "String"} {
 		sel := T.Lookup(t, name)
 		switch sel.Kind {
@@ -923,7 +935,14 @@ func (c *checker) appendCall(node int32) operand {
 		c.rest(n.B, 1)
 		if lent != 0 {
 			note, help := c.lengthHelp(lent)
-			return c.badArgument(first, "`"+c.text(first)+"` is a window and cannot grow", what, []string{note}, []string{help})
+			c.wantsVar(diag.Diagnostic{
+				Code:    diag.InvalidArgument,
+				Message: "`" + c.text(first) + "` is a window and cannot grow",
+				Primary: diag.Label{Span: c.span(first), Text: what},
+				Notes:   []string{note},
+				Help:    []string{help},
+			}, lent)
+			return invalid()
 		}
 		return c.badArgument(first, "`"+c.text(first)+"` is a window and cannot grow", what,
 			[]string{"a window refers to part of a slice that something else owns, and has no room of its own; `append` needs the slice that owns the buffer"},

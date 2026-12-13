@@ -1,0 +1,14 @@
+package main
+
+func pick(w inout []int, p []int) {
+	rest := w
+	if len(p) > 0 {
+		rest = p[1:]
+	}
+	rest[0] = 1
+}
+
+func main() {
+	xs := []int{1, 2, 3}
+	pick(&xs, []int{4, 5})
+}

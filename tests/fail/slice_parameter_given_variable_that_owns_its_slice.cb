@@ -1,0 +1,16 @@
+package main
+
+func f(p []int) int {
+	var rest []int
+	for i := 0; i < 2; i++ {
+		if i == 1 {
+			p = rest
+		}
+		rest = []int{4, 5}
+	}
+	return len(p)
+}
+
+func main() {
+	println(f([]int{1, 2, 3}))
+}

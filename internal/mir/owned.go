@@ -24,7 +24,9 @@ import (
 //  5. A slice that a function is lent for writing keeps its length and its storage:
 //     the parameter is a window of the caller's slice, and only elements are written
 //     through it. The ownership checker lets a caller lend a slice that a loop holds
-//     on the strength of this.
+//     on the strength of this. A parameter that is declared `inout var` is the one
+//     exception: it stands for a variable of the caller that owns its slice, and what
+//     is lent to it is held to that in lent.go.
 //
 // The passes that follow lowering rest on these: the ownership checker takes a move for
 // the end of an owner and a borrow for the start of a loan, and frees are put where
@@ -177,7 +179,7 @@ func (v *verifier) ownership(index int) {
 		if p.Global || len(p.Proj) > 0 || f.Captured(p.Root) {
 			return
 		}
-		if l := f.Locals[p.Root]; l.Kind == LocalParam && l.Ref && T.Under(l.Type) == types.KindSlice {
+		if l := f.Locals[p.Root]; l.Kind == LocalParam && l.Ref && !l.Whole && T.Under(l.Type) == types.KindSlice {
 			v.fail("the slice that _" + strconv.Itoa(int(p.Root)) + " is a window of is replaced or given another length")
 		}
 	}

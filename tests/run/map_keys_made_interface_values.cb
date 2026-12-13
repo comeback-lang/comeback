@@ -1,0 +1,41 @@
+package main
+
+type Shape interface {
+	Area() int
+}
+
+type Framed struct {
+	inner Shape
+	width int
+}
+
+func (f Framed) Area() int { return f.inner.Area() + f.width }
+
+type Sq struct{ side int }
+
+func (s Sq) Area() int { return s.side * s.side }
+
+type Box struct{ f Framed }
+
+var table = map[Shape]int{}
+
+func main() {
+	m := map[Shape]int{}
+	f := Framed{inner: Sq{1}, width: 1}
+	m[f] = 1
+	g := Framed{inner: Sq{2}, width: 1}
+	m[g] += 2
+	h := Framed{inner: Sq{3}, width: 1}
+	m[h]++
+	b := Box{f: Framed{inner: Sq{4}, width: 1}}
+	m[b.f] = 4
+	m[Sq{5}] = 5
+	m[Framed{inner: Sq{6}, width: 0}] = 6
+	keys := []Framed{{inner: Sq{1}, width: 1}}
+	println(m[keys[0]] or { 0 }, len(m))
+	if v := m[keys[0]] {
+		println(v)
+	}
+	delete(m, keys[0])
+	println(len(m), len(table))
+}

@@ -1,0 +1,17 @@
+package main
+
+func count(p []int) int {
+	n := 0
+	step := func() {
+		n++
+		p = p[1:]
+	}
+	for len(p) > 0 {
+		step()
+	}
+	return n
+}
+
+func main() {
+	println(count([]int{1, 2}))
+}

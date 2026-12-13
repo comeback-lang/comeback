@@ -1,0 +1,80 @@
+package main
+
+// A variable that is given a slice the caller lent for writing, without `&`, is a read
+// only window when the function writes through it nowhere: it can walk the slice as in
+// Go, and the slice can be read beside it.
+
+type Grid []int
+
+func (g inout Grid) count() int {
+	n := 0
+	for cells := g; len(cells) > 0; cells = cells[1:] {
+		n++
+	}
+	return n
+}
+
+func sum(w inout []int) int {
+	n := 0
+	for rest := w; len(rest) > 0; rest = rest[1:] {
+		n += rest[0]
+	}
+	return n
+}
+
+// The slice is read while the variable is in use, and written after its last use.
+func beside(w inout []int) int {
+	v := w
+	n := w[0] + v[1]
+	w[0] = 100
+	return n
+}
+
+func typed(w inout []int) int {
+	var v []int = w
+	v = v[1:]
+	return len(v)
+}
+
+func late(w inout []int) int {
+	var v []int
+	v = w
+	v = v[:1]
+	return len(v)
+}
+
+// The variable may be given windows of a slice that cannot be written.
+func either(w inout []int, p []int) int {
+	rest := w
+	if len(p) > 0 {
+		rest = p[1:]
+	}
+	return len(rest)
+}
+
+// The same for a variable that is given a local window made with `&`.
+func local() int {
+	nums := []int{1, 2, 3, 4}
+	w := &nums[:]
+	w[0] = 9
+	v := w
+	v = v[2:]
+	n := len(v) + v[0]
+	return n + w[0]
+}
+
+// Writing through the variable in one function says nothing of another.
+func zero(w inout []int) {
+	v := w
+	v[0] = 0
+}
+
+func main() {
+	xs := []int{1, 2, 3}
+	ys := []int{7, 8}
+	g := Grid{1, 2}
+	println(g.count(), sum(&xs), beside(&xs), xs[0])
+	println(typed(&xs), late(&xs), either(&xs, ys), local())
+	zero(&xs)
+	println(xs[0], xs[1], xs[2])
+}

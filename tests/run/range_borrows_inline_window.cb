@@ -1,0 +1,35 @@
+package main
+
+type P struct {
+	n     int
+	items []int
+}
+
+func main() {
+	xs := []int{1, 2, 3, 4}
+	for _, v := range &xs[1:3] {
+		v = v * 10
+	}
+	println(xs[0], xs[1], xs[2], xs[3])
+	sum := 0
+	for i, v := range &xs[2:] {
+		sum += i + v
+	}
+	println(sum)
+	ps := []P{{n: 1, items: []int{1}}, {n: 2}, {n: 3}}
+	for _, p := range &ps[1:] {
+		p.n++
+		p.items = append(p.items, p.n)
+	}
+	println(ps[0].n, ps[1].n, ps[2].n, len(ps[2].items))
+	arr := [4]int{1, 2, 3, 4}
+	for _, v := range &arr[1:3] {
+		v = 0
+	}
+	println(arr[0], arr[1], arr[2], arr[3])
+	w := &xs[0:3]
+	for i, v := range &w[1:] {
+		v += i
+	}
+	println(xs[1], xs[2])
+}

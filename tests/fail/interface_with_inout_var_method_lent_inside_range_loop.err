@@ -1,0 +1,12 @@
+error[E0809]: `st` cannot be lent for writing inside a loop that ranges over it
+  at fail/interface_with_inout_var_method_lent_inside_range_loop.cb:20:8
+   |
+19 |     for _, x := range st {
+   |                       ~~ the loop holds `st` until it ends
+20 |         feed(&st, x)
+   |              ^^^ the call could replace the slice that the loop is walking
+   |
+note: a `range` loop holds the slice it ranges over while it runs: the body of the loop may assign elements, and may not grow, shorten or replace the slice
+help: a loop that counts, `for i := 0; i < len(st); i++`, holds nothing: its body may change `st` freely
+
+cb: found 1 error; run `cb explain E0809` to read more about it

@@ -1,0 +1,15 @@
+error[E0810]: `w` is changed while `v` borrows from it
+  at fail/window_lent_on_written_while_copy_read.cb:7:2
+  |
+6 |     v := w
+  |          ~ `v` borrows `w` here
+7 |     w[0] = 5
+  |     ^^^^^^^^ `w` is changed here
+8 |     println(v[0])
+  |             ~~~~ `v` is used here, after that
+  |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `v` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+cb: found 1 error; run `cb explain E0810` to read more about it

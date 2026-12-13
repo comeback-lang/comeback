@@ -1,0 +1,9 @@
+package main
+
+func make3() inout var []int {
+	return []int{1, 2, 3}
+}
+
+func main() {
+	println(len(make3()))
+}

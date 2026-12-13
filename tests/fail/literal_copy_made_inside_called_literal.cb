@@ -1,0 +1,17 @@
+package main
+
+func nested() int {
+	n := 0
+	fs := []func(){}
+	func() {
+		fs = append(fs, func() { n++ })
+	}()
+	for _, f := range &fs {
+		f()
+	}
+	return n
+}
+
+func main() {
+	println(nested())
+}

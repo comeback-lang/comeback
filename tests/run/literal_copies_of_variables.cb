@@ -1,0 +1,91 @@
+package main
+
+type Point struct {
+	x int
+	y int
+}
+
+type Counter struct{ n int }
+
+func (c Counter) Get() int { return c.n }
+
+// A count that only the literal uses.
+func counter() func() int {
+	n := 0
+	return func() int {
+		n++
+		return n
+	}
+}
+
+// Each turn of a loop has its variables for itself.
+func turns() []func() int {
+	fs := []func() int{}
+	for i := 0; i < 3; i++ {
+		fs = append(fs, func() int { return i })
+	}
+	for _, v := range []int{10, 20} {
+		fs = append(fs, func() int { return v })
+	}
+	for k := range 2 {
+		step := k * 100
+		fs = append(fs, func() int {
+			step++
+			return step
+		})
+	}
+	return fs
+}
+
+// Two literals that only read, and the function reads on.
+func readers() (func() int, func() int, int) {
+	limit := 10
+	limit += 5
+	a := func() int { return limit }
+	b := func() int { return limit * 2 }
+	return a, b, limit
+}
+
+// A literal that is only called shares the variable, as in Go.
+func shared() int {
+	total := 0
+	add := func(n int) { total += n }
+	add(1)
+	add(2)
+	return total
+}
+
+// The literal changes one field of its copy, and the function reads another.
+func fields() (func() int, int) {
+	p := Point{x: 1, y: 2}
+	f := func() int {
+		p.x++
+		return p.x
+	}
+	return f, p.y
+}
+
+// A method value holds its receiver as it was, in Go too.
+func bound() (func() int, int) {
+	c := Counter{n: 1}
+	get := c.Get
+	c.n = 5
+	return get, c.n
+}
+
+func main() {
+	next := counter()
+	println(next(), next(), next())
+	fs := turns()
+	for _, f := range &fs {
+		print(f(), " ")
+	}
+	println()
+	a, b, limit := readers()
+	println(a(), b(), limit)
+	println(shared())
+	f, y := fields()
+	println(f(), f(), y)
+	get, n := bound()
+	println(get(), n)
+}

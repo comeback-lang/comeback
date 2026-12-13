@@ -1,0 +1,11 @@
+package main
+
+func owned(p []int) int {
+	mine := []int{4, 5}
+	p = mine
+	return len(p)
+}
+
+func main() {
+	println(owned([]int{1, 2}))
+}

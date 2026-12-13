@@ -1,0 +1,14 @@
+package main
+
+type Writes func(dst inout []int)
+
+func grow(xs inout var []int) {
+	xs = append(xs, 1)
+}
+
+func main() {
+	xs := []int{1, 2, 3}
+	h := Writes(grow)
+	h(&xs)
+	println(len(xs))
+}
