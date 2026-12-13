@@ -196,6 +196,9 @@ func (c *checker) ident(node int32) operand {
 		return invalid()
 	}
 	c.info.Ref[node] = obj
+	if c.captured(obj) {
+		c.literalUses(obj)
+	}
 	if o := c.info.Objects[obj]; o.Ident != 0 && o.state == unresolved && o.Func == -1 {
 		c.resolve(obj)
 	}

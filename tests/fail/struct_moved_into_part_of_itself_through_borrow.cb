@@ -1,0 +1,13 @@
+package main
+
+type Node struct {
+	kids []Node
+	n    int
+}
+
+func main() {
+	l := Node{kids: []Node{Node{kids: []Node{}, n: 1}}, n: 2}
+	p := &l.kids[0]
+	p = l
+	println("done")
+}

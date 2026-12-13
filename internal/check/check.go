@@ -92,10 +92,12 @@ type Object struct {
 	Window bool // a local that holds a window: it covers part of a slice something else owns
 	Borrow bool // a local declared with `&`: it stands for a place something else owns
 	// Stands is set with Window for a local declared with `&` from a place that owns its
-	// slice, which the function never gives another value: it is that place for as
-	// long as it lives. The checker holds it to every rule on windows, and it may be
-	// lent as the variable that owns the slice, to a parameter declared `inout var`.
-	// It holds the address of the place, where another window holds a length.
+	// slice, which the function never gives a window: it is that place for as long as
+	// it lives. The checker holds it to every rule on windows, and it may be lent as
+	// the variable that owns the slice, to a parameter declared `inout var`, grown
+	// with `append`, given a slice to put in the place, and given another such place
+	// with `&` (rulings of 2026-12-12). It holds the address of the place, where
+	// another window holds a length.
 	Stands bool
 	// ReadOnly is set for a window or a borrow that nothing can be written through.
 	ReadOnly bool
@@ -526,9 +528,31 @@ type checker struct {
 	// later use that is refused only because of that assignment is not reported too.
 	refusedAgain  map[int32]bool
 	assignedAgain map[int32]bool
-	loopLent      map[int32]source.Span
-	kept          map[int32]source.Span
-	asValue       map[int32]bool
+	// literalHeld has the names on the left of an assignment that gives another place
+	// to a variable which a function literal uses.
+	literalHeld map[int32]bool
+	// standGiven has, for a name that is given a variable which stands for a place,
+	// without `&`, the text of that variable.
+	standGiven map[int32]string
+	// standPlace has, where such a variable is given with `&`, the statement that
+	// gives the place itself.
+	standPlace map[int32]string
+	// usedInLiteral has the variables that a function literal uses, and placed, for a
+	// variable that stands for a place, the first assignment that gave it another one.
+	usedInLiteral map[int32]bool
+	placed        map[int32]int32
+	// unstoodAt and unstoodCount say which messages the last call of unstand reported:
+	// they are taken back when the statement that caused them is refused itself.
+	unstoodAt    int
+	unstoodCount int
+	// defining is set while a `:=` assigns a name its block already declares.
+	defining bool
+	// windowGiven has the names on the left of an assignment that gives a window: the
+	// one value that makes a variable which stands for a place a window.
+	windowGiven map[int32]bool
+	loopLent    map[int32]source.Span
+	kept        map[int32]source.Span
+	asValue     map[int32]bool
 	// useNode is an expression whose value may be a function, and useKind how that
 	// value is used there: called, lent, or held in a new local. heldLit is the literal
 	// that was just checked as the value of a new local, plus one.
@@ -618,7 +642,7 @@ type edge struct {
 
 // Check checks a file.
 func Check(tree syntax.Tree) (Info, []diag.Diagnostic) {
-	c := checker{tree: tree, fn: -1, uses: map[int32][]int32{}, broken: map[int32]bool{}, embedded: map[int32]bool{}, stored: map[types.Type]bool{}, indirectUse: map[edge]bool{}, cleanupUse: map[edge]types.Type{}, funcOf: map[types.Type]int32{}, refused: map[string]bool{}, bound: map[int32]operand{}, windowLent: map[int32]source.Span{}, loopLent: map[int32]source.Span{}, kept: map[int32]source.Span{}, asValue: map[int32]bool{}, rebinds: map[int32]map[string]int32{}, assignedAgain: map[int32]bool{}, refusedAgain: map[int32]bool{}}
+	c := checker{tree: tree, fn: -1, uses: map[int32][]int32{}, broken: map[int32]bool{}, embedded: map[int32]bool{}, stored: map[types.Type]bool{}, indirectUse: map[edge]bool{}, cleanupUse: map[edge]types.Type{}, funcOf: map[types.Type]int32{}, refused: map[string]bool{}, bound: map[int32]operand{}, windowLent: map[int32]source.Span{}, loopLent: map[int32]source.Span{}, kept: map[int32]source.Span{}, asValue: map[int32]bool{}, rebinds: map[int32]map[string]int32{}, assignedAgain: map[int32]bool{}, refusedAgain: map[int32]bool{}, windowGiven: map[int32]bool{}, literalHeld: map[int32]bool{}, standGiven: map[int32]string{}, standPlace: map[int32]string{}, usedInLiteral: map[int32]bool{}, placed: map[int32]int32{}}
 	n := len(tree.Nodes)
 	c.info = Info{
 		Types:      types.New(),

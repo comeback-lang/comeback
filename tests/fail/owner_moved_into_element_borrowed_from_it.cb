@@ -1,0 +1,10 @@
+package main
+
+type Tree []Tree
+
+func main() {
+	t := Tree{Tree{Tree{}}, Tree{}}
+	row := &t[0]
+	row[0] = t
+	println("done")
+}

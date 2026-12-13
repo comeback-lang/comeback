@@ -1,0 +1,14 @@
+package main
+
+func look(grid inout [][]int, ro []int) {
+	row := &grid[0]
+	row = append(row, 4)
+	row = &ro
+	println(len(row))
+}
+
+func main() {
+	grid := [][]int{[]int{1}, []int{2, 3}}
+	look(&grid, []int{1})
+	println(len(grid[0]))
+}

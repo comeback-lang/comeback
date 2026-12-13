@@ -353,14 +353,18 @@ func (l *lowerer) lent(node int32, pass mir.PassKind, want types.Type) pending {
 // ownership checker does the rest, and no index is checked here. It applies to what is
 // lent for reading, and to a window, whose ends are fixed where it is written: window
 // is set for an argument that a slice parameter declared `inout` without `var` takes,
-// which is a window however it is written. A place that is lent whole for writing
+// which is a window however it is written. A variable that is lent whole for writing
 // needs none: the call is lent the variable itself, and sees what a later argument did
 // to it in Go too. The same holds for a function value, which is lent to be called and
-// to nothing else. ok is false when nothing is held.
+// to nothing else. A part that is lent whole for writing is found through a slice or a
+// pointer, and that one is held: see reservePart. ok is false when nothing is held.
 func (l *lowerer) reserve(p pending, window bool) (int32, bool) {
 	T := &l.info.Types
-	if !p.late || (p.pass != mir.PassLend && !p.wide && !window) {
+	if !p.late {
 		return 0, false
+	}
+	if p.pass != mir.PassLend && !p.wide && !window {
+		return l.reservePart(p)
 	}
 	if T.Under(p.typ) == types.KindFunc {
 		return 0, false
@@ -402,6 +406,107 @@ func (l *lowerer) reserve(p pending, window bool) (int32, bool) {
 	}
 	local := l.stand(place, t, false, p.span)
 	l.f.Locals[local].Lent = true
+	return local, true
+}
+
+// reservePart holds what a part that is lent whole for writing is reached through,
+// while the arguments after it are computed (ruling of 2026-12-12): in
+// `whole(&grid[0], pushRow(&grid))` the call is to write the element that the argument
+// names where it is written. The part is found when the call is made, so without this
+// the function would write the element of the slice as `pushRow` left it, and in
+// `whole(&p.a, replace(&p))` the field of the new value the pointer owns, in silence.
+//
+// What is held is the slice that is indexed, or the innermost pointer the part is
+// reached through: as a loop holds what it walks, so a later argument may change other
+// parts, and may not replace, grow or move what the part lives in. Where the way to
+// the part goes on through another slice or pointer after an index, what could be
+// named until there is borrowed for reading instead, and nothing in it changes: no
+// index is checked here, so the place of the element cannot be named. A variable, a
+// field of one through structs and an element of an array move with nothing a later
+// argument does, and need none. ok is false when nothing is held.
+func (l *lowerer) reservePart(p pending) (int32, bool) {
+	T := &l.info.Types
+	if p.pass != mir.PassInout || p.wide {
+		return 0, false
+	}
+	from := p.path
+	if from.cap != 0 {
+		from = l.resolve(from)
+	}
+	place, t := from.root, from.typ
+	if !place.Global && len(place.Proj) == 0 && l.f.Locals[place.Root].Kind == mir.LocalTemp && !l.f.Locals[place.Root].Ref {
+		// A value that was made for the call: nothing else reaches it.
+		return 0, false
+	}
+	// place is the part as far as it can be named without checking an index, and at
+	// its type; blind is set once it can be named no further.
+	at := t
+	held, heldType := mir.Place{}, types.Invalid
+	found, blind, deep := false, false, false
+	for _, s := range from.steps {
+		if s.as != types.Invalid {
+			t = s.as // the same place under another name for its type
+			if !blind {
+				at = t
+			}
+			continue
+		}
+		if s.deref || (s.field >= 0 && T.Under(t) == types.KindPointer) {
+			if T.Under(t) == types.KindPointer {
+				// What a pointer owns moves when the pointer is given another value.
+				if blind {
+					held, heldType, found, deep = place, at, true, true
+				} else {
+					held, heldType, found = place, t, true
+					place = mir.Deref(place)
+				}
+				t = T.Elem(T.Underlying(t))
+				if !blind {
+					at = t
+				}
+			}
+			if s.deref {
+				continue
+			}
+		}
+		u := T.Underlying(t)
+		if s.field >= 0 {
+			t = T.Field(u, s.field).Type
+			if !blind {
+				place, at = mir.Field(place, s.field), t
+			}
+			continue
+		}
+		switch {
+		case T.Kind(u) == types.KindString:
+			return 0, false // no part of a string is lent for writing
+		case T.Kind(u) == types.KindArray && s.index.Kind == mir.OperandConst && !blind:
+			// An element of an array at a constant index is a part like a field.
+			i, _ := constant.ToInt(s.index.Value)
+			t = T.Elem(u)
+			place, at = mir.IndexConst(place, int64(i.Uint64())), t
+			continue
+		case T.Kind(u) == types.KindArray:
+			// An element of an array stays where it is, and its place cannot be
+			// named without checking the index.
+			blind = true
+		case blind:
+			held, heldType, found, deep = place, at, true, true
+		default:
+			// An element of a slice moves when the slice grows or is replaced.
+			held, heldType, found, blind = place, t, true, true
+		}
+		t = T.Elem(u)
+	}
+	if !found {
+		return 0, false
+	}
+	local := l.stand(held, heldType, false, p.span)
+	if !deep {
+		// Held as a loop holds what it walks: the parts stay free to change.
+		l.f.Blocks[l.cur].Stmts[len(l.f.Blocks[l.cur].Stmts)-1].Flag = true
+	}
+	l.f.Locals[local].Lent, l.f.Locals[local].Part = true, true
 	return local, true
 }
 

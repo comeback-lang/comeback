@@ -1,0 +1,16 @@
+package main
+
+func add(xs inout var []int, n int) {
+	xs = append(xs, n)
+}
+
+func pushRow(grid inout var [][]int) int {
+	grid = append(grid, []int{7})
+	return len(grid)
+}
+
+func main() {
+	grid := [][]int{[]int{1, 2}, []int{3}}
+	add(&grid[0], pushRow(&grid))
+	println(len(grid[0]))
+}

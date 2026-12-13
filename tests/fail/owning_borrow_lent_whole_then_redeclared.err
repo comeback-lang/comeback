@@ -1,13 +1,13 @@
-error[E0819]: `row` is used as the variable that owns a slice, and it is given another value later in the function
+error[E0819]: `row` is used as the variable that owns a slice, and it is given a window later in the function
   at fail/owning_borrow_lent_whole_then_redeclared.cb:13:7
    |
 13 |     fill(&row, 40)
-   |          ^^^^ this needs the variable that owns the slice, which `row` is only while it keeps the value it was declared with
+   |          ^^^^ this needs the variable that owns the slice, which `row` is only while it is never given a window
 14 |     row, n := &xs[0:1], 2
-   |     ~~~ `row` is already declared in this block, so `:=` gives it another value here: it is a window with a length of its own, and not the place it was declared from
+   |     ~~~ `row` is already declared in this block, so `:=` gives it a window here: it is a window with a length of its own, and not the place it was declared from
    |
-note: a variable that is declared with `&` from a place that owns its slice stands for that place, and can be lent as `inout var`, when the function never gives it another value. One that is given another value is a window with a length of its own, wherever in the function that happens
+note: a variable that is declared with `&` from a place that owns its slice stands for that place: it can be lent as `inout var`, grown with `append`, and given a slice to put there, and `&` before another such place makes it stand for that one. One that is given a window is a window with a length of its own, wherever in the function that happens
 note: `row` is already declared in this block: `:=` declares only the names on its left that are new, and assigns `row`
-help: declare another variable for the other value, and leave `row` as it is
+help: declare another variable for the window, and leave `row` as it is
 
 cb: found 1 error; run `cb explain E0819` to read more about it

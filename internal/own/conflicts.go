@@ -233,12 +233,12 @@ func (c *checker) breaks(ls loans, x clash) {
 	if maker == "" {
 		maker = holder
 	}
-	if l.kind == loanHold {
-		c.heldByLoop(x, l, what, lent)
-		return
-	}
 	if c.f.Locals[l.holder].Lent {
 		c.heldForCall(x, l, what)
+		return
+	}
+	if l.kind == loanHold {
+		c.heldByLoop(x, l, what, lent)
 		return
 	}
 	if l.via == viaDefer {
@@ -354,6 +354,24 @@ func (c *checker) breaks(ls loans, x clash) {
 		d.Related = []diag.Label{made}
 		d.Notes = []string{"a borrow refers to a value where it is; a value that is moved is no longer there, and the borrow would be left with storage that holds nothing"}
 		d.Help = []string{"use " + whose + " for the last time before " + what + " is moved: a borrow ends where it is last used"}
+		if s, isStmt := ls.stmtAt(int(x.block), int(x.stmt)); x.now && isStmt && s.Kind == mir.StmtAssign && !ls.together(int(x.block), int(x.stmt)) {
+			// The value is stored through the borrow by the statement that moves it.
+			used.Text = "the value is stored through " + it + " here, by the same statement"
+			switch {
+			case len(l.place.Proj) > len(x.acc.place.Proj):
+				// The borrow reaches a part of the value: it would end up in a
+				// place inside itself.
+				d.Message = what + " is moved into a place that " + whose + " borrows from it"
+				d.Notes = []string{"the place that " + whose + " refers to is part of " + what + ", and a value that is moved is no longer where it was: the value would be stored inside itself, where nothing reaches it and nothing ever frees it"}
+				d.Help = []string{"store a value of its own there: a copy of " + what + ", as a `clone`, or a value made of other parts"}
+			case len(l.place.Proj) == len(x.acc.place.Proj):
+				// The borrow is of the value itself: the statement assigns the
+				// place to itself.
+				d.Message = what + " is moved into the place it is moved from, which " + whose + " borrows"
+				d.Notes = []string{"where " + whose + " refers to " + what + ", the statement takes the value out of " + what + " and stores it in the place it left. A place that is assigned gives up the value it held, and here that is the value on its way in"}
+				d.Help = []string{"remove the statement if " + whose + " always refers to " + what + " here: it would change nothing", "or store a value of its own: a copy of " + what + ", as a `clone`"}
+			}
+		}
 	case l.kind == loanExcl:
 		d.Code = diag.UsedWhileLent
 		d.Message = what + " " + done(x.acc) + " while " + who
@@ -432,6 +450,23 @@ func (c *checker) heldForCall(x clash, l loan, what string) {
 		d.Primary.Text = what + " is called here, before the call is made: a call through a function value counts as a change of it, since the function may change what it holds"
 	}
 	d.Message = what + " " + does + " while an earlier argument of the same call lends it"
+	if c.f.Locals[l.holder].Part {
+		// A part that is lent for writing, and what it is reached through is changed.
+		through := c.quoted(l.place, l.span)
+		if name, ok := c.part(l.place); ok {
+			through = "`" + name + "`"
+		}
+		d.Message = what + " " + does + " while an earlier argument of the same call lends a part that is reached through " + through
+		if through == what {
+			d.Message = what + " " + does + " while an earlier argument of the same call lends a part that is reached through it"
+		}
+		d.Related[0].Text = arg + " is lent to the call here: the part that " + through + " leads to at this point"
+		d.Notes = []string{"a part that is lent for writing is found through the slice or the pointer it lives in, and that one stays as it is while the arguments after it are computed: the call writes the part that the argument names where it is written. A later argument may change other parts, and may not replace, grow or move what the part is reached through"}
+		if l.kind != loanHold {
+			// The part lies behind more than one slice or pointer.
+			d.Notes = []string{"a part that is lent for writing is found through the slices and the pointers it lives in, and those stay as they are while the arguments after it are computed: the call writes the part that the argument names where it is written. This part lies behind more than one of them, so nothing that is reached through " + through + " may change before the call is made"}
+		}
+	}
 	if text := c.text(l.span); text != "" && !strings.HasPrefix(text, "&") && c.p.Types.Cloneable(c.f.Locals[l.holder].Type) {
 		// A value of its own is a way out where the call only reads it, and where
 		// `clone` can make one.

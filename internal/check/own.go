@@ -465,8 +465,8 @@ type stoodUse struct {
 }
 
 // standsAt is stands for a use that is accepted because of it. The use is kept: the
-// variable may still be given another value further down, in a way that only the check
-// of that statement finds.
+// variable may still be given a window further down, in a way that only the check of
+// that statement finds.
 func (c *checker) standsAt(node int32) bool {
 	if !c.stands(node) {
 		return false
@@ -479,12 +479,14 @@ func (c *checker) standsAt(node int32) bool {
 	return true
 }
 
-// unstand is called where a variable is given another value as a whole. One that
-// stood for the place it was declared from is a window from here on, as it would have
-// been from its declaration had the scan of the function seen this statement: the scan
-// reads names, and `row, n := ...` assigns `row` only when the block already declares
-// it, which the check of the statement knows. Every use that was accepted before is
-// reported, so that the variable is a window in all of the function or in none of it.
+// unstand is called where a variable is given a value that makes it a window: a window
+// that only the check of the statement shows, as `row = w`, or a place that does not
+// own its slice. One that stood for the place it was declared from is a window from
+// here on, as it would have been from its declaration had the scan of the function
+// seen this statement: the scan reads names and forms, and `row, n := ...` assigns
+// `row` only when the block already declares it, which the check of the statement
+// knows. Every use that was accepted before is reported, so that the variable is a
+// window in all of the function or in none of it.
 func (c *checker) unstand(obj int32, at int32) {
 	o := c.info.Objects[obj]
 	if obj == 0 || !o.Stands {
@@ -492,33 +494,87 @@ func (c *checker) unstand(obj int32, at int32) {
 	}
 	o.Stands = false
 	c.info.Objects[obj] = o
-	c.assignedAgain[at] = true
+	if c.defining {
+		c.assignedAgain[at] = true
+	}
 	if _, found := c.rebound(o.Name); !found {
 		if names, known := c.rebinds[c.outermost()]; known {
 			names[o.Name] = at
 		}
 	}
 	name := "`" + o.Name + "`"
+	c.unstoodAt, c.unstoodCount = len(c.diags), 0
 	for _, use := range c.stood {
 		if use.obj != obj {
 			continue
 		}
-		c.report(diag.Diagnostic{
+		c.unstoodCount++
+		d := diag.Diagnostic{
 			Code:    diag.WindowLentWhole,
-			Message: name + " is used as the variable that owns a slice, and it is given another value later in the function",
-			Primary: diag.Label{Span: c.span(use.node), Text: "this needs the variable that owns the slice, which " + name + " is only while it keeps the value it was declared with"},
+			Message: name + " is used as the variable that owns a slice, and it is given a window later in the function",
+			Primary: diag.Label{Span: c.span(use.node), Text: "this needs the variable that owns the slice, which " + name + " is only while it is never given a window"},
 			Related: []diag.Label{{Span: c.span(at), Text: c.givenAgain(o.Name, at)}},
-			Notes:   []string{"a variable that is declared with `&` from a place that owns its slice stands for that place, and can be lent as `inout var`, when the function never gives it another value. One that is given another value is a window with a length of its own, wherever in the function that happens"},
-			Help:    []string{"declare another variable for the other value, and leave " + name + " as it is"},
-		})
+			Notes:   []string{standsNote},
+			Help:    []string{"declare another variable for the window, and leave " + name + " as it is"},
+		}
+		if c.literalHeld[at] {
+			d.Message = name + " is used as the variable that owns a slice, and it is given another place in the function while a function literal uses it"
+			d.Primary.Text = "this needs the variable that owns the slice, which " + name + " is only while it is not given another place"
+			d.Notes = append(d.Notes, literalHeldNote)
+			d.Help = []string{"declare another variable for the other place, and leave " + name + " as it is"}
+		}
+		c.report(d)
 	}
+}
+
+// standsNote says when a variable stands for the place it was declared from, and
+// literalHeldNote why one that a function literal uses does not go from place to place.
+const (
+	standsNote      = "a variable that is declared with `&` from a place that owns its slice stands for that place: it can be lent as `inout var`, grown with `append`, and given a slice to put there, and `&` before another such place makes it stand for that one. One that is given a window is a window with a length of its own, wherever in the function that happens"
+	literalHeldNote = "a function literal borrows what a variable holds where the literal is written, and would not see a place that the variable is given later. So a variable that a function literal uses, and that the function gives another place, is a window too: cb follows a window, and reports a value that the literal would not see"
+)
+
+// madeWindow reports whether a variable that holds a window was declared with `&` from
+// a place that owns its slice, and is a window only because the function gives it one
+// somewhere, or changes it as a whole with `swap`, `replace` or `take`: the place where
+// that happens.
+func (c *checker) madeWindow(obj int32) (int32, bool) {
+	o := c.info.Objects[obj]
+	if obj == 0 || o.From == 0 || o.ReadOnly || !c.isBorrow(o.From) {
+		return 0, false
+	}
+	from := c.strip(c.operandOf(o.From))
+	if c.tree.Node(from).Kind == syntax.NodeOr {
+		from = c.strip(c.tree.Node(from).A)
+	}
+	if kind := c.tree.Node(from).Kind; kind == syntax.NodeTypeAssert || kind == syntax.NodeSlice || c.holdsWindow(from) {
+		return 0, false
+	}
+	at, again := c.rebound(o.Name)
+	return at, again && at != 0
 }
 
 // givenAgain words the label at the place where a variable that was declared from a
 // place that owns its slice is given another value.
 func (c *checker) givenAgain(name string, at int32) string {
-	if c.assignedAgain[at] {
+	switch {
+	case c.literalHeld[at]:
+		return "`" + name + "` is given another place here, and a function literal uses `" + name + "`: it is a window with a length of its own, and not the place it was declared from"
+	case strings.HasPrefix(c.standGiven[at], "&"):
+		other := c.standGiven[at][1:]
+		text := "`" + name + "` is given a borrow of `" + other + "` here, and a borrow of a variable that stands for a place is a window of the slice there: so `" + name + "` is a window with a length of its own, and not the place it was declared from"
+		if place := c.standPlace[at]; place != "" {
+			text += ". The place itself is given with `" + place + "`"
+		}
+		return text
+	case c.standGiven[at] != "":
+		return "`" + name + "` is given `" + c.standGiven[at] + "` without `&` here, which is a window of the slice that `" + c.standGiven[at] + "` stands for: so `" + name + "` is a window with a length of its own, and not the place it was declared from"
+	case c.assignedAgain[at] && c.windowGiven[at]:
+		return "`" + name + "` is already declared in this block, so `:=` gives it a window here: it is a window with a length of its own, and not the place it was declared from"
+	case c.assignedAgain[at]:
 		return "`" + name + "` is already declared in this block, so `:=` gives it another value here: it is a window with a length of its own, and not the place it was declared from"
+	case c.windowGiven[at]:
+		return "`" + name + "` is given a window here, so it is a window with a length of its own, and not the place it was declared from"
 	}
 	return "`" + name + "` is given another value here, so it is a window with a length of its own, and not the place it was declared from"
 }
@@ -555,9 +611,30 @@ func (c *checker) rebound(name string) (int32, bool) {
 	return at, found
 }
 
-// rebinding collects, below a node, the names that are given another value: a name on
-// the left of an assignment or among the variables of a `range` loop that assigns, and
-// a name under `&` in a call of `swap`, `replace` or `take`.
+// literalUses notes that a function literal uses a variable of a function around it.
+// Such a variable does not stand for one place and then for another: a literal borrows
+// what the variable holds where the literal is written, and would go on with the first
+// place where Go's literal sees the second. As a window the variable is followed, and
+// a value the literal would not see is reported. A variable that was given another
+// place before the literal is a window from its declaration on.
+func (c *checker) literalUses(obj int32) {
+	if c.usedInLiteral[obj] {
+		return
+	}
+	c.usedInLiteral[obj] = true
+	if at := c.placed[obj]; at != 0 && c.info.Objects[obj].Stands {
+		c.literalHeld[at] = true
+		c.unstand(obj, at)
+		c.unstoodAt, c.unstoodCount = 0, 0
+	}
+}
+
+// rebinding collects, below a node, the names that the function makes windows: a name
+// that an assignment gives a value written as a window; a name on the left of an
+// assignment with an operator or among the variables of a `range` loop that assigns;
+// and a name under `&` in a call of `swap`, `replace` or `take`. A variable that a
+// function literal uses and that is given another place is found by the check of the
+// statements, which knows which variable a name is.
 func (c *checker) rebinding(node int32, out map[string]int32) {
 	n := c.tree.Node(node)
 	note := func(e int32) {
@@ -570,6 +647,19 @@ func (c *checker) rebinding(node int32, out map[string]int32) {
 		}
 	}
 	switch {
+	case n.Kind == syntax.NodeAssign && n.Op == syntax.Assign:
+		// A name that is given a window. A place that is given with `&`, and a value
+		// that owns its elements, leave a variable that stands for a place what it
+		// is (rulings of 2026-12-12): the one makes it borrow the other place, the
+		// other is written to the place. A variable that holds a window is such a
+		// value only for the check of the statement, which knows what the name is.
+		left, right := c.tree.ListLen(n.A), c.tree.ListLen(n.B)
+		for i := 0; i < left && left == right; i++ {
+			if l, r := c.strip(c.tree.ListAt(n.A, i)), c.tree.ListAt(n.B, i); c.cutValue(r) {
+				note(l)
+				c.windowGiven[l] = true
+			}
+		}
 	case (n.Kind == syntax.NodeAssign && n.Op != syntax.Define) || (n.Kind == syntax.NodeRange && n.Op == syntax.Assign):
 		for i := 0; i < c.tree.ListLen(n.A); i++ {
 			note(c.tree.ListAt(n.A, i))
@@ -592,6 +682,68 @@ func (c *checker) rebinding(node int32, out map[string]int32) {
 	for _, child := range c.tree.Children(node) {
 		c.rebinding(child, out)
 	}
+}
+
+// cutValue reports whether a value is written as a window: `s[a:b]`, with or without
+// `&` before it.
+func (c *checker) cutValue(node int32) bool {
+	node = c.strip(node)
+	if n := c.tree.Node(node); n.Kind == syntax.NodeUnary && n.Op == syntax.And {
+		node = c.strip(n.A)
+	}
+	return c.tree.Node(node).Kind == syntax.NodeSlice
+}
+
+// windowValue reports whether a value that is written without `&` is a window, before
+// it is checked: a slice expression, the name of a variable or a parameter that holds
+// a window, or one of those under a conversion. Everything else that has a slice type
+// owns its elements: a call, a literal, a variable that owns its slice.
+func (c *checker) windowValue(node int32) bool {
+	node = c.strip(node)
+	n := c.tree.Node(node)
+	switch n.Kind {
+	case syntax.NodeSlice:
+		return true
+	case syntax.NodeIdent:
+		obj := c.lookup(c.tree.Name(node))
+		if obj == 0 {
+			return false
+		}
+		o := c.info.Objects[obj]
+		return o.Kind == ObjVar && (o.Window || (o.Param && o.Mode != types.ModeSink && !o.Whole && o.Type != types.Invalid && c.info.Types.Under(o.Type) == types.KindSlice))
+	case syntax.NodeCall:
+		// A conversion of a window is a window: `Row(w)`, `[]int(w)`.
+		callee := c.strip(n.A)
+		if c.tree.ListLen(n.B) != 1 {
+			return false
+		}
+		switch c.tree.Node(callee).Kind {
+		case syntax.NodeSliceType:
+		case syntax.NodeIdent:
+			if obj := c.lookup(c.tree.Name(callee)); obj == 0 || c.info.Objects[obj].Kind != ObjType {
+				return false
+			}
+		default:
+			return false
+		}
+		return c.windowValue(c.tree.ListAt(n.B, 0))
+	}
+	return false
+}
+
+// placeGiven reports whether `row = &value` leaves a variable that stands for a place
+// what it is: the value is a place that owns its slice and can be written, as the one
+// the variable was declared from. x is what is borrowed.
+func (c *checker) placeGiven(x operand, value int32, ro bool) bool {
+	if c.info.Types.Under(x.typ) != types.KindSlice || x.window || x.lent != 0 || ro {
+		return false
+	}
+	inner := c.strip(c.operandOf(value))
+	if c.tree.Node(inner).Kind == syntax.NodeOr {
+		inner = c.strip(c.tree.Node(inner).A)
+	}
+	// What an interface value holds may be a window that was lent under it.
+	return c.tree.Node(inner).Kind != syntax.NodeTypeAssert && c.tree.Node(inner).Kind != syntax.NodeSlice
 }
 
 // setType records the type of an expression and of the parentheses around it.
@@ -933,7 +1085,10 @@ func (c *checker) wholeNeeded(x operand, node int32, lead string, declared diag.
 			// Declared from a place that owns its slice, and given another value
 			// somewhere: from then on it has a length of its own.
 			d.Related = append(d.Related, diag.Label{Span: c.span(at), Text: c.givenAgain(o.Name, at)})
-			d.Help = append(d.Help, "declare another variable for the other value: a variable that keeps the value it was declared with, `"+o.Name+" := "+c.text(o.From)+"`, is that place and can be lent with `&"+o.Name+"`")
+			d.Help = append(d.Help, "declare another variable for the other value: without it, `"+o.Name+"` is the place it was declared from, `"+o.Name+" := "+c.text(o.From)+"`, and can be lent with `&"+o.Name+"`")
+			if c.literalHeld[at] {
+				d.Notes = append(d.Notes, literalHeldNote)
+			}
 		default:
 			d.Help = append(d.Help, "lend the variable that owns the slice in place of `"+o.Name+"`")
 		}
@@ -1650,7 +1805,35 @@ func (c *checker) rebind(l int32, r int32) bool {
 	if obj == 0 {
 		return false
 	}
-	c.unstand(obj, inner)
+	if c.captured(obj) {
+		c.literalUses(obj)
+	}
+	if c.info.Objects[obj].Stands {
+		// A variable that stands for a place which owns its slice (rulings of
+		// 2026-12-12). `row = &place` makes it borrow another such place, which is
+		// seen to below; a value that owns its elements is written to the place, as
+		// `u = v` is through a borrow of any other type; a window makes the variable
+		// a window with a length of its own, in all of the function.
+		switch {
+		case c.isBorrow(r) && c.usedInLiteral[obj]:
+			// Another place for a variable that a function literal uses.
+			c.literalHeld[inner] = true
+			c.unstand(obj, inner)
+		case c.isBorrow(r):
+		case !c.windowValue(r):
+			c.stood = append(c.stood, stoodUse{obj: obj, node: inner})
+			return false
+		default:
+			c.windowGiven[inner] = true
+			if value := c.strip(r); c.tree.Node(value).Kind == syntax.NodeIdent {
+				// The value is not checked yet: the name is looked up here.
+				if given := c.lookup(c.tree.Name(value)); given != 0 && c.info.Objects[given].Stands {
+					c.standGiven[inner] = c.tree.Name(value)
+				}
+			}
+			c.unstand(obj, inner)
+		}
+	}
 	o := c.info.Objects[obj]
 	if c.lentSlice(obj) && c.windowLike(r) {
 		return c.rebindParameter(l, r, obj)
@@ -1692,6 +1875,27 @@ func (c *checker) rebind(l int32, r int32) bool {
 			return true
 		}
 		ro := c.sealed(x.root, r)
+		if o.Stands && !c.placeGiven(x, r, ro) {
+			// A window, or a place that does not own its slice: the variable is a
+			// window from its declaration on.
+			c.windowGiven[inner] = x.window || x.lent != 0
+			if under := c.strip(c.operandOf(r)); c.tree.Node(under).Kind == syntax.NodeIdent && c.stands(under) {
+				// `row = &other` for a variable that stands for a place: a borrow of a
+				// borrow is a window. The place itself is what to borrow.
+				given := c.info.Objects[c.info.Ref[under]]
+				c.standGiven[inner] = "&" + given.Name
+				if given.From != 0 && c.isBorrow(given.From) && c.placed[c.info.Ref[under]] == 0 {
+					c.standPlace[inner] = o.Name + " = " + c.text(given.From)
+				}
+			}
+			c.unstand(obj, inner)
+			o = c.info.Objects[obj]
+		}
+		if o.Stands && c.placed[obj] == 0 {
+			// The first other place the variable is given: a function literal that
+			// uses the variable further down makes it a window from here.
+			c.placed[obj] = inner
+		}
 		c.binds = append(c.binds, bound{borrow: obj, source: x.root, at: r}, bound{borrow: obj, source: o.Source})
 		c.standsFor(obj, r)
 		switch {

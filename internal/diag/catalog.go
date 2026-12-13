@@ -1397,6 +1397,10 @@ Pass a value of a type the builtin accepts.
 append also refuses a slice that cannot grow: a window, and a parameter of a slice type
 declared inout, which is a window of the caller's slice. To append to such a parameter,
 declare it inout var; E0806 says more.
+
+A variable that is declared with & from a place that owns its slice is no window: after
+row := &grid[0], the statement row = append(row, 5) grows grid[0]. E0819 says when such
+a variable is a window after all.
 `},
 	{AppendNotAssigned, "a call of append whose result does not go back to the slice", `
 append may move the elements to a larger buffer, and then the slice it was given is no
@@ -2964,7 +2968,18 @@ pointer.
 
 A variable that is lent whole for writing, as in grow(&st, push(&st)) with a parameter
 declared inout var, is the variable itself, so the call sees what the later argument
-did to it, as it does in Go. A slice parameter declared inout without var takes a
+did to it, as it does in Go. A part that is lent for writing is found through the slice
+or the pointer it lives in, and that one stays as it is while the later arguments are
+computed:
+
+    grow(&grid[0], pushRow(&grid))
+    grow(&p.items, renew(&p))
+
+Both are rejected: the call is to write the element, and the field, that the argument
+names where it is written, and pushRow and renew put them somewhere else. A later
+argument may change other parts, as in grow(&grid[0], push(&grid[1])) and
+grow(&p.items, push(&p.rest)). A field of a struct and an element of an array stay
+where they are, and are not held. A slice parameter declared inout without var takes a
 window, however the argument is written: fill(&st, push(&st)) is rejected like the call
 above. A function value is lent to be called and to nothing else, so run(f, f()) is
 accepted.
@@ -2995,6 +3010,28 @@ time before the value moves:
         n := consume(nums)
         println(n, k)
     }
+
+An assignment through a borrow stores its value after the value is computed, so the
+borrow is in use by the statement itself. A value cannot be moved into a place that a
+borrow reaches inside that same value:
+
+    type Tree []Tree
+
+    t := Tree{Tree{}, Tree{}}
+    row := &t[0]
+    row = t                  t would be stored inside itself
+
+Nothing would reach the value afterwards, and nothing would free it. Store a value of
+its own there: a clone, or a value made of other parts.
+
+The same holds for a value that is assigned to itself through a borrow of it:
+
+    xs := []int{1, 2}
+    row := &xs
+    row = xs                 xs is taken out of the place it is stored in
+
+Remove the statement where the borrow always refers to that value: it would change
+nothing.
 `},
 	{UsedWhileLent, "a value used while a borrow that is written through holds it", `
 A borrow that the function writes through holds its value alone. From where the borrow
@@ -3496,12 +3533,25 @@ long as it lives, and can be lent in its turn:
     }
 
 These grow grid[0], the entry of the map and every row. Nothing else uses the place
-while the variable lives. This is for a variable that keeps the value it was declared
-with. One that the function assigns later, as in row = &grid[1] or row = row[1:], has a
-length of its own from then on: it is a window, and the message shows the assignment.
-Declare a second variable for the other value. A borrow of what an interface value
-holds, as in if p := &a.(Stack), is a window too, since the interface value may have
-been lent a part of a slice.
+while the variable lives. Such a variable is the place in every way:
+
+    row = append(row, 5)     grows grid[0]
+    row = []int{1, 2}        puts another slice in grid[0], and frees the old one
+    row = &grid[1]           from here on, row is grid[1]
+
+A value without & is written to the place, as u = v is through a borrow of any other
+type. With & before another place that owns its slice, the variable stands for that
+place from then on.
+
+One value makes the variable a window with a length of its own: a window, as in
+row = row[1:], row = &grid[1][2:] or row = w for a variable w that holds one. It is
+then a window in all of the function, and the message shows the assignment. Declare a
+second variable for the window. The same holds for a variable that swap, replace or take
+change as a whole, and for one that a function literal uses and that is given another
+place: the literal borrows what the variable holds where the literal is written, and
+would not see the place the variable is given later. A borrow of what an interface
+value holds, as in if p := &a.(Stack), is a window too, since the interface value may
+have been lent a part of a slice.
 
 A function that only reads and writes elements needs no var: declared inout, its
 parameter takes a window, a part of a slice and a whole slice alike. Keep var for the

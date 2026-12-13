@@ -1,0 +1,15 @@
+error[E0811]: `xs` is moved into the place it is moved from, which `row` borrows
+  at fail/owner_assigned_to_itself_through_borrow.cb:10:8
+   |
+ 6 |     row := &xs
+   |            ~~~ `row` borrows `xs` here, to write through it
+  ...
+10 |     row = xs
+   |     ~~~~~~~~ the value is stored through `row` here, by the same statement
+   |           ^^ `xs` is moved here
+   |
+note: where `row` refers to `xs`, the statement takes the value out of `xs` and stores it in the place it left. A place that is assigned gives up the value it held, and here that is the value on its way in
+help: remove the statement if `row` always refers to `xs` here: it would change nothing
+help: or store a value of its own: a copy of `xs`, as a `clone`
+
+cb: found 1 error; run `cb explain E0811` to read more about it

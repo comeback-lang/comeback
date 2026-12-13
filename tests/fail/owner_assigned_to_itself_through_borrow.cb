@@ -1,0 +1,17 @@
+package main
+
+func pick(other bool) {
+	xs := []int{1, 2}
+	ys := []int{3}
+	row := &xs
+	if other {
+		row = &ys
+	}
+	row = xs
+	println(len(ys))
+}
+
+func main() {
+	pick(true)
+	pick(false)
+}

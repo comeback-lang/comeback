@@ -1,0 +1,18 @@
+error[E0701]: `grid[1]` cannot be stored in `row`: that would move it out of the slice `grid`
+  at fail/owning_borrow_given_element_without_borrow.cb:11:8
+   |
+ 8 |     grid := [][]int{[]int{1}, []int{2, 3}}
+   |     ~~~~ `grid` is declared here
+  ...
+11 |     row = grid[1]
+   |           ^^^^^^^ a `[]int` is moved, not copied
+   |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(grid[1])`
+help: to take the value and leave another in its place, write `replace(&grid[1], ...)`
+help: to make `row` stand for `grid[1]` from here on, borrow it
+   |
+11 |     row = &grid[1]
+   |           +
+
+cb: found 1 error; run `cb explain E0701` to read more about it

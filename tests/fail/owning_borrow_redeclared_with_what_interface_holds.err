@@ -14,7 +14,7 @@ error[E0819]: `Push` takes its receiver by `inout var`, and `row` is a window
    |     ^^^ `row` holds a window
    |
 note: what is lent as `inout var` is the variable that owns a slice: the function may grow the slice, cut it short and give the variable another one. A window has no length of its own to change, and what it refers to belongs to another variable
-help: declare another variable for the other value: a variable that keeps the value it was declared with, `row := &sts[0]`, is that place and can be lent with `&row`
+help: declare another variable for the other value: without it, `row` is the place it was declared from, `row := &sts[0]`, and can be lent with `&row`
 help: a method that only writes elements needs no `var`: the receiver of `Push` can then be declared `inout`, and takes a window
 
 cb: found 1 error; run `cb explain E0819` to read more about it

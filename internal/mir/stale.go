@@ -1060,6 +1060,12 @@ func (c *staleCheck) stmtStep(s Stmt) {
 	for _, arg := range s.Args {
 		c.moved(arg)
 	}
+	if !defines {
+		// The value is stored after the operands are moved: a borrow that the place
+		// is reached through must still be good then. The owner of the place moved
+		// into the place would hold itself.
+		c.use(s.Dest)
+	}
 	entry := func(which int32) []Proj {
 		return []Proj{anyIndex(), {Kind: ProjField, Field: which}}
 	}

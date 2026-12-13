@@ -1,0 +1,26 @@
+package main
+
+type Pair struct {
+	a []int
+	b []int
+}
+
+type Node struct {
+	items []int
+	in    *Pair
+}
+
+func add(xs inout var []int, n int) {
+	xs = append(xs, n)
+}
+
+func renew(n inout Node) int {
+	n.in = new(Pair{a: []int{}, b: []int{}})
+	return 1
+}
+
+func main() {
+	nd := Node{items: []int{}, in: new(Pair{a: []int{1}, b: []int{}})}
+	add(&nd.in.a, renew(&nd))
+	println(len(nd.in.a))
+}

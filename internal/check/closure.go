@@ -275,6 +275,9 @@ func (c *checker) escape(fi int32, at int32) {
 			if o.Window {
 				what = "a window"
 			}
+			if o.Stands {
+				what = "a borrow of a slice that another place owns"
+			}
 			if o.Param {
 				what = "a slice that the caller lent"
 			}

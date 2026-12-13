@@ -63,7 +63,9 @@ const (
 //
 // Lent is set on a temporary that borrows, while the later arguments of a call are
 // computed, the place that an earlier argument lends. It is a borrow like any other;
-// only the messages of the ownership checker use the mark.
+// only the messages of the ownership checker use the mark. Part is set with it when
+// what is borrowed is what a part that the argument lends for writing is reached
+// through: the slice it is an element of, or the pointer that owns it.
 type Local struct {
 	Kind      LocalKind
 	Name      string // as the program wrote it; empty for a temporary
@@ -74,6 +76,7 @@ type Local struct {
 	Pinned    bool
 	Whole     bool
 	Lent      bool
+	Part      bool
 	Span      source.Span
 }
 

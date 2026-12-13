@@ -1,0 +1,16 @@
+package main
+
+func set(x inout int, n int) {
+	x = n
+}
+
+func push(xs inout var []int) int {
+	xs = append(xs, 9)
+	return len(xs)
+}
+
+func main() {
+	grid := [][]int{[]int{1, 2}, []int{3}}
+	set(&grid[0][1], push(&grid[0]))
+	println(grid[0][1])
+}

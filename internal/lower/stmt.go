@@ -453,7 +453,7 @@ func (l *lowerer) assignment(node int32) {
 				spreads = append(spreads, false)
 				continue
 			}
-			if call := l.appendCall(rhs); call != 0 && n.Op == syntax.Assign && !targets[i].blank {
+			if call := l.appendCall(rhs); call != 0 && (n.Op == syntax.Assign || !l.declares(l.tree.ListAt(n.A, i))) && !targets[i].blank {
 				more, spread := l.appendArgs(targets[i].typ, call)
 				values = append(values, mir.Operand{})
 				grows = append(grows, true)
@@ -528,7 +528,9 @@ func (l *lowerer) assignment(node int32) {
 // left returns the target of one name or expression on the left of an assignment or
 // of a short declaration.
 func (l *lowerer) left(node int32, define bool) target {
-	if !define {
+	if !define || (!l.blank(node) && !l.declares(node)) {
+		// An assignment, also the one that `:=` makes to a name its block already
+		// declares: `row, n := append(row, 1), 2` grows `row` where it is.
 		return l.target(node)
 	}
 	obj := l.info.Ref[node]
@@ -537,6 +539,14 @@ func (l *lowerer) left(node int32, define bool) target {
 	}
 	t := l.info.Objects[obj].Type
 	return target{path: path{root: l.variable(obj), typ: t, steps: []step{}}, typ: t}
+}
+
+// declares reports whether a name on the left of `:=` is declared there. A name that
+// its block already declares is assigned.
+func (l *lowerer) declares(node int32) bool {
+	node = l.strip(node)
+	obj := l.info.Ref[node]
+	return obj != 0 && l.info.Objects[obj].Ident == node
 }
 
 // ---- Control flow

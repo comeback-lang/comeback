@@ -954,9 +954,40 @@ func (c *checker) appendCall(node int32) operand {
 	}
 	switch s.mode {
 	case modeVar, modeMapEntry:
-		if o := c.info.Objects[s.root]; s.root != 0 && s.window && T.Under(s.typ) == types.KindSlice && !c.readOnly(s.root) {
+		// A variable that stands for a place which owns its slice grows that slice
+		// (ruling of 2026-12-12). The assignment the call stands in has noted the use.
+		if o := c.info.Objects[s.root]; s.root != 0 && s.window && T.Under(s.typ) == types.KindSlice && !c.readOnly(s.root) && !c.stands(first) {
 			if o.Param {
 				return grows("`"+o.Name+"` is an `inout` "+c.what(s.root)+": a window of the caller's slice", s.root)
+			}
+			if at, made := c.madeWindow(s.root); made {
+				c.rest(n.B, 1)
+				if c.refusedAgain[at] {
+					// Without the statement that was reported, the variable is the
+					// place, and may grow.
+					return invalid()
+				}
+				d := diag.Diagnostic{
+					Code:    diag.InvalidArgument,
+					Message: "`" + c.text(first) + "` is a window and cannot grow",
+					Primary: diag.Label{Span: c.span(first), Text: "`" + o.Name + "` holds a window"},
+					Related: []diag.Label{{Span: c.span(at), Text: c.givenAgain(o.Name, at)}},
+					Notes:   []string{standsNote},
+					Help:    []string{"declare another variable for the window, and leave `" + o.Name + "` as it is"},
+				}
+				if c.literalHeld[at] {
+					d.Notes = append(d.Notes, literalHeldNote)
+					d.Help = []string{"declare another variable for the other place, and leave `" + o.Name + "` as it is"}
+				}
+				c.report(d)
+				return invalid()
+			}
+			if o.ReadOnly && o.Source != 0 && c.locked(o.Source) && o.From != 0 && c.isBorrow(o.From) && c.cut(o.From) == 0 {
+				// Declared with `&` from a place that cannot be written: what stops
+				// the growth is that, and the message says where it comes from.
+				c.rest(n.B, 1)
+				c.frozenLocal(first, s.root, "`append` grows `"+c.text(first)+"`")
+				return invalid()
 			}
 			return grows("`"+o.Name+"` holds a window", 0)
 		}

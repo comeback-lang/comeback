@@ -488,6 +488,11 @@ func (c *checker) takesOwner(l int32, x operand, value int32) bool {
 	if !o.Window {
 		return false
 	}
+	if o.Stands {
+		// The value is written to the place the variable stands for.
+		c.stood = append(c.stood, stoodUse{obj: x.root, node: inner})
+		return false
+	}
 	c.kindMismatch(l, x.root, operand{mode: modeValue, typ: o.Type, node: value}, value)
 	return true
 }
@@ -610,7 +615,21 @@ func (c *checker) several(x *operand, names int32, value int32, what string) boo
 // assignOne checks `l = r`.
 func (c *checker) assignOne(l int32, r int32) {
 	before := len(c.diags)
+	c.unstoodAt, c.unstoodCount = 0, 0
 	c.assignValue(l, r)
+	if n := c.unstoodCount; n > 0 && len(c.diags) > c.unstoodAt+n {
+		// The statement made a variable a window, which reported the uses before it
+		// that need the place, and then the statement was refused itself. Without it
+		// the variable is the place and those uses are fine: one mistake, one message.
+		kept := []diag.Diagnostic{}
+		for i, d := range c.diags {
+			if i < c.unstoodAt || i >= c.unstoodAt+n {
+				kept = append(kept, d)
+			}
+		}
+		c.diags = kept
+	}
+	c.unstoodAt, c.unstoodCount = 0, 0
 	if len(c.diags) > before {
 		c.refusedAgain[c.strip(l)] = true
 	}
@@ -659,6 +678,15 @@ func (c *checker) assignValue(l int32, r int32) {
 		vn := c.tree.Node(value)
 		if vn.Kind != syntax.NodeSlice || !c.samePlace(l, vn.A) {
 			if inner := c.strip(l); c.tree.Node(inner).Kind == syntax.NodeIdent && x.lent == 0 && c.info.Ref[inner] != 0 && c.info.Objects[c.info.Ref[inner]].Func != -1 {
+				if obj := c.info.Ref[inner]; c.info.Objects[obj].Stands {
+					// A window that its form did not show: the variable is a window
+					// from its declaration on, and the statement is checked as one
+					// that gives a window to a window.
+					c.windowGiven[inner] = true
+					c.unstand(obj, inner)
+					c.rebind(l, r)
+					return
+				}
 				c.kindMismatch(l, c.info.Ref[inner], x, r)
 				return
 			}
@@ -687,8 +715,15 @@ func (c *checker) assignValue(l int32, r int32) {
 	}
 	context, decl := c.contextOf(l)
 	before := x
+	reported := len(c.diags)
 	c.assign(&x, lhs.typ, context, decl)
 	c.given(before, &x, "stored in `"+c.text(l)+"`")
+	if inner := c.strip(l); len(c.diags) == reported+1 && c.diags[reported].Code == diag.MovedOutOfPlace && c.stands(inner) && before.mode == modeVar && !before.window && before.root != 0 && !c.readOnly(before.root) {
+		// `row = grid[1]` for a variable that stands for a place: the place cannot
+		// give its slice away, and the variable can borrow it.
+		start := c.span(r).Start
+		c.diags[reported].Fixes = append(c.diags[reported].Fixes, diag.Fix{Span: source.Span{Start: start, End: start}, Replacement: "&", Text: "to make `" + c.text(l) + "` stand for `" + c.text(r) + "` from here on, borrow it"})
+	}
 }
 
 // plainOp returns the operator of an assignment operator: `+` for `+=`.
@@ -825,7 +860,9 @@ func (c *checker) shortDecl(node int32) {
 			case existing[i] > 0:
 				// A variable of this block is assigned again.
 				before := len(c.diags)
+				c.defining = true
 				c.assignOne(l, r)
+				c.defining = false
 				for k := before; k < len(c.diags); k++ {
 					c.diags[k].Notes = append(c.diags[k].Notes, "`"+c.tree.Name(l)+"` is already declared in this block: `:=` declares only the names on its left that are new, and assigns `"+c.tree.Name(l)+"`")
 				}
@@ -847,7 +884,14 @@ func (c *checker) shortDecl(node int32) {
 			for i := 0; i < nl; i++ {
 				part := T.At(x.typ, i)
 				if existing[i] > 0 {
-					c.unstand(existing[i], c.tree.ListAt(n.A, i))
+					// One of the values of a call owns what it holds: it is written
+					// to the place that a variable stands for.
+					if c.info.Objects[existing[i]].Stands {
+						c.stood = append(c.stood, stoodUse{obj: existing[i], node: c.tree.ListAt(n.A, i)})
+						// The write reaches the place, so the variable is of use.
+						c.wrote(existing[i], c.tree.ListAt(n.A, i))
+						c.info.Objects[existing[i]].Used = true
+					}
 					if o := c.info.Objects[existing[i]]; o.Kind == ObjVar {
 						c.assignable(part, o.Type, value, i, "result "+strconv.Itoa(i+1)+" of `"+c.text(value)+"`", c.what(existing[i])+" `"+o.Name+"`", o.Ident)
 					}

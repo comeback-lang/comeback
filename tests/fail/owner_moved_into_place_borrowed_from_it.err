@@ -1,0 +1,13 @@
+error[E0811]: `t` is moved into a place that `row` borrows from it
+  at fail/owner_moved_into_place_borrowed_from_it.cb:8:8
+  |
+7 |     row := &t[0]
+  |            ~~~~~ `row` borrows `t` here, to write through it
+8 |     row = t
+  |     ~~~~~~~ the value is stored through `row` here, by the same statement
+  |           ^ `t` is moved here
+  |
+note: the place that `row` refers to is part of `t`, and a value that is moved is no longer where it was: the value would be stored inside itself, where nothing reaches it and nothing ever frees it
+help: store a value of its own there: a copy of `t`, as a `clone`, or a value made of other parts
+
+cb: found 1 error; run `cb explain E0811` to read more about it

@@ -1,0 +1,13 @@
+error[E0703]: `xs` is used after it was moved
+  at fail/owning_borrow_given_owned_slice_then_slice_used.cb:12:24
+   |
+11 |     row = xs
+   |           ~~ `xs` is moved here
+12 |     println(len(row), len(xs))
+   |                           ^^ `xs` holds no value here
+   |
+note: a slice is a move type: each value has one owner, and a value that is moved is no longer where it was
+help: to keep `xs`, move a copy of it: `clone(xs)`
+help: use `xs` before it is moved, or read the value afterwards from where it went
+
+cb: found 1 error; run `cb explain E0703` to read more about it

@@ -1,0 +1,11 @@
+package main
+
+func look(rows [][]int) {
+	row := &rows[0]
+	row = append(row, 4)
+	println(len(row))
+}
+
+func main() {
+	look([][]int{[]int{1}})
+}

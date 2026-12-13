@@ -1,0 +1,20 @@
+error[E0819]: parameter `dst` of `fill` is `inout var`, and `row` is a window
+  at fail/owning_borrow_given_place_while_literal_uses_it.cb:15:8
+   |
+ 3 | func fill(dst inout var []int, n int) {
+   |           ~~~ declared `inout var` here: the function may grow it
+  ...
+ 9 |     row := &grid[0]
+   |     ~~~ `row` is declared here: it refers to a slice that another place owns
+  ...
+14 |     row = &grid[1]
+   |     ~~~ `row` is given another place here, and a function literal uses `row`: it is a window with a length of its own, and not the place it was declared from
+15 |     fill(&row, 4)
+   |           ^^^ `row` holds a window
+   |
+note: what is lent as `inout var` is the variable that owns a slice: the function may grow the slice, cut it short and give the variable another one. A window has no length of its own to change, and what it refers to belongs to another variable
+note: a function literal borrows what a variable holds where the literal is written, and would not see a place that the variable is given later. So a variable that a function literal uses, and that the function gives another place, is a window too: cb follows a window, and reports a value that the literal would not see
+help: declare another variable for the other value: without it, `row` is the place it was declared from, `row := &grid[0]`, and can be lent with `&row`
+help: a function that only writes elements needs no `var`: parameter `dst` of `fill` can then be declared `inout`, and takes a window
+
+cb: found 1 error; run `cb explain E0819` to read more about it

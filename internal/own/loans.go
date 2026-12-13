@@ -1180,6 +1180,18 @@ func (ls *loans) check(names naming) []clash {
 					}
 				}
 			}
+			// A value that is moved into a place reached through a borrow: the store
+			// follows the move, so the borrow is in use when the value leaves. The
+			// owner of the place moved into the place itself would be a value that
+			// holds itself, which nothing ever frees.
+			into := make([]uint64, w)
+			if s, ok := ls.stmtAt(b, j); ok && s.Kind == mir.StmtAssign && !borrowsFor(s) && !ls.definesHolder(s) {
+				if h := ls.holder(s.Dest); h >= 0 {
+					for i := 0; i < w; i++ {
+						into[i] = st[int(h)*w+i]
+					}
+				}
+			}
 			if s, ok := ls.stmtAt(b, j); ok && s.Kind == mir.StmtAssign && s.Rv == mir.RvRunDefers {
 				// What each deferred call does with a variable it reaches where it
 				// is, against what the other deferred calls were lent.
@@ -1204,7 +1216,7 @@ func (ls *loans) check(names naming) []clash {
 				for id, l := range ls.list {
 					bit := uint64(1) << (uint(id) % 64)
 					held := across[id/64]&bit != 0
-					used := !a.late && during[id/64]&bit != 0
+					used := !a.late && (during[id/64]&bit != 0 || (a.how == accMove && into[id/64]&bit != 0))
 					if (!held && !used) || !conflicts(a, l) {
 						continue
 					}

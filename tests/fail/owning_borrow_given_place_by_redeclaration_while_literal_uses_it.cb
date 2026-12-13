@@ -1,0 +1,17 @@
+package main
+
+func fill(dst inout var []int, n int) {
+	dst = append(dst, n)
+}
+
+func main() {
+	grid := [][]int{[]int{1}, []int{2, 3}}
+	row := &grid[0]
+	show := func() {
+		println(len(row))
+	}
+	show()
+	row = append(row, 4)
+	row, n := &grid[1], 2
+	println(len(row), n)
+}

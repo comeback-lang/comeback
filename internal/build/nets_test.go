@@ -60,6 +60,12 @@ func TestFunctionValuesHaveTwoNets(t *testing.T) {
 		{"deferred_argument_changed", diag.ChangedWhileBorrowed},
 		{"deferred_calls_conflict", diag.ChangedWhileBorrowed},
 		{"moved_while_deferred_call_needs_it", diag.MovedWhileBorrowed},
+		// A value moved into a place that a borrow reaches inside it: the store
+		// through the borrow follows the move.
+		{"owner_moved_into_place_borrowed_from_it", diag.MovedWhileBorrowed},
+		{"struct_moved_into_part_of_itself_through_borrow", diag.MovedWhileBorrowed},
+		{"owner_moved_into_element_borrowed_from_it", diag.MovedWhileBorrowed},
+		{"owner_assigned_to_itself_through_borrow", diag.MovedWhileBorrowed},
 		{"deferred_literal_uses_turn_variable", diag.BorrowOutlives},
 		{"deferred_closure_uses_turn_variable", diag.BorrowOutlives},
 		{"method_value_receiver_changed", diag.ChangedWhileBorrowed},

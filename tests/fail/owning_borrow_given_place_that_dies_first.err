@@ -1,0 +1,16 @@
+error[E0813]: `other` does not live as long as the borrow of it
+  at fail/owning_borrow_given_place_that_dies_first.cb:12:9
+   |
+12 |         row = &other[0]
+   |               ^^^^^^^^^ `row` borrows `other` here, to write through it
+13 |         row = append(row, 8)
+14 |     }
+   |     ~ `other` is freed here, where its scope ends
+15 |     row = append(row, 1)
+   |     ~~~~~~~~~~~~~~~~~~~~ and `row` is used here, after that
+   |
+note: a borrow refers to a value where it is, so the value has to be there for as long as the borrow is used; a variable is freed where the block that declares it ends
+help: declare `other` where `row` is declared, so that it lives as long
+help: or keep a value of its own in place of the borrow: a copy, or a `clone`
+
+cb: found 1 error; run `cb explain E0813` to read more about it

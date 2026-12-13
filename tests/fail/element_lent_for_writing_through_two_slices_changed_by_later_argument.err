@@ -1,0 +1,11 @@
+error[E0810]: `grid` is lent for writing while an earlier argument of the same call lends a part that is reached through it
+  at fail/element_lent_for_writing_through_two_slices_changed_by_later_argument.cb:14:24
+   |
+14 |     set(&grid[0][1], push(&grid[0]))
+   |         ~~~~~~~~~~~ `&grid[0][1]` is lent to the call here: the part that `grid` leads to at this point
+   |                           ^^^^^^^^ `grid` is lent for writing here, before the call is made
+   |
+note: a part that is lent for writing is found through the slices and the pointers it lives in, and those stay as they are while the arguments after it are computed: the call writes the part that the argument names where it is written. This part lies behind more than one of them, so nothing that is reached through `grid` may change before the call is made
+help: compute the later argument in a statement before the call, and pass the variable that holds the result
+
+cb: found 1 error; run `cb explain E0810` to read more about it

@@ -1,0 +1,102 @@
+package main
+
+// A part that is lent for writing is found through the slice or the pointer it lives
+// in, and that one is held while the arguments after it are computed. A later argument
+// may read it, and may change other parts: another element, another field of what the
+// pointer owns, another variable. A variable, a field of a struct and an element of an
+// array stay where they are, so a later argument may change them as a whole, and the
+// call sees what it did.
+
+type Pair struct {
+	a []int
+	b []int
+}
+
+type Node struct {
+	items []int
+	in    *Pair
+}
+
+type Table struct {
+	rows [][]int
+	n    int
+	arr  [3]int
+}
+
+func add(xs inout var []int, n int) {
+	xs = append(xs, n)
+	println(len(xs), n)
+}
+
+func set(x inout int, n int) {
+	x = n
+}
+
+func push(xs inout var []int) int {
+	xs = append(xs, 9)
+	return len(xs)
+}
+
+func renew(p inout *Pair) int {
+	p = new(Pair{a: []int{5, 5}, b: []int{}})
+	return 60
+}
+
+func bump(n inout int) int {
+	n += 1
+	return n
+}
+
+func reset(a inout [3]int) int {
+	a = [3]int{0, 0, 0}
+	return 0
+}
+
+func other(n inout Node) int {
+	n.in = new(Pair{a: []int{}, b: []int{}})
+	return 1
+}
+
+func both(xs inout var []int, ys inout var []int) {
+	xs = append(xs, 1)
+	ys = append(ys, 2)
+}
+
+func main() {
+	grid := [][]int{[]int{1, 2}, []int{3}}
+	add(&grid[0], len(grid))
+	add(&grid[0], push(&grid[1]))
+	add(&grid[len(grid)-1], bump(&grid[0][0]))
+	println(len(grid[0]), len(grid[1]), grid[0][0])
+
+	p := new(Pair{a: []int{1}, b: []int{2}})
+	add(&p.a, push(&p.b))
+	add(&p.a, len(p.b))
+	q := new(Pair{a: []int{1}, b: []int{2}})
+	add(&p.a, renew(&q))
+	both(&p.a, &p.b)
+	both(&grid[0], &p.b)
+	println(len(p.a), len(p.b), len(q.a))
+
+	t := Table{rows: [][]int{[]int{1}}, n: 0, arr: [3]int{1, 2, 3}}
+	add(&t.rows[0], bump(&t.n))
+	i := 1
+	set(&t.arr[i], reset(&t.arr))
+	set(&t.arr[0], reset(&t.arr))
+	set(&t.n, bump(&t.n))
+	println(len(t.rows[0]), t.n, t.arr[0], t.arr[1], t.arr[2])
+
+	set(&grid[0][1], len(grid))
+	set(&grid[0][1], bump(&t.n))
+	println(grid[0][1], t.n)
+
+	nd := Node{items: []int{}, in: new(Pair{a: []int{1}, b: []int{}})}
+	add(&nd.in.a, push(&nd.in.b))
+	add(&nd.in.a, push(&nd.items))
+	add(&nd.items, other(&nd))
+	println(len(nd.in.a), len(nd.in.b), len(nd.items))
+
+	st := []int{1}
+	add(&st, push(&st))
+	println(len(st))
+}

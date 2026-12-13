@@ -1,0 +1,9 @@
+package main
+
+var table = [][]int{[]int{1}, []int{2}}
+
+func main() {
+	row := &table[0]
+	row = append(row, 5)
+	println(len(table[0]))
+}

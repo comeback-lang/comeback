@@ -1,0 +1,15 @@
+error[E0410]: `row` is a window to write through, and `&ro` is a read only window
+  at fail/owning_borrow_grown_then_given_read_only_place.cb:6:8
+  |
+3 | func look(grid inout [][]int, ro []int) {
+  |                               ~~ `ro` is read only
+4 |     row := &grid[0]
+  |     ~~~ `row` is declared as a window to write through
+5 |     row = append(row, 4)
+6 |     row = &ro
+  |           ^^^ nothing can be written through this
+  |
+note: `s[a:b]` is a window to read through; `&s[a:b]` is one that elements can be written through, and nothing else may use the slice while it is alive
+help: declare a second variable for the window that is only read
+
+cb: found 1 error; run `cb explain E0410` to read more about it

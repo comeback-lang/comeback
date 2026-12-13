@@ -1,0 +1,21 @@
+package main
+
+type Pair struct {
+	a []int
+	b []int
+}
+
+func add(xs inout var []int, n int) {
+	xs = append(xs, n)
+}
+
+func renew(p inout *Pair) int {
+	p = new(Pair{a: []int{5, 5}, b: []int{}})
+	return 60
+}
+
+func main() {
+	p := new(Pair{a: []int{1}, b: []int{2}})
+	add(&p.a, renew(&p))
+	println(len(p.a))
+}
