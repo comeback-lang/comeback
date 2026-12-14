@@ -7,6 +7,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { FileText } = require('../../src/positions');
@@ -125,6 +126,12 @@ test('every must-fail case maps to the places cb meant', { skip: cb === '' && pr
       counts.cases++;
       for (const record of records) {
         counts.diagnostics++;
+        // Every place names the size and SHA-256 of the very bytes of its file.
+        for (const span of [record.primary, ...record.related, ...record.fixes].filter((x) => x !== undefined)) {
+          const bytes = fs.readFileSync(path.resolve(testsDir, span.file));
+          assert.equal(span.size, bytes.length, record.code + ': the size of ' + span.file);
+          assert.equal(span.sha256, crypto.createHash('sha256').update(bytes).digest('hex'), record.code + ': the SHA-256 of ' + span.file);
+        }
         const mapped = mapDiagnostics([record], testsDir, read);
         if (!record.primary) {
           assert.equal(mapped.unlocated.length, 1, 'a diagnostic at no place is kept');

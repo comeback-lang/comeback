@@ -29,6 +29,12 @@ language with Go's syntax, whose compiler explains every mistake it finds.
 files. While a file has changes that are not saved, it keeps the diagnostics it had,
 which move with your edits; saving it checks it again.
 
+`cb check` gives, for each file it names, the size and the SHA-256 of the bytes it read,
+and the extension compares them with the file it reads. When a file changed in between,
+as when a tool writes it during a check, the check runs again; if the file keeps
+changing, a diagnostic is not shown at a place in it but names the place in its text, and
+no fix is offered there.
+
 A package's check also reports on the files of the packages it imports. Once the
 package of a file has been checked itself, the diagnostics of that file are those of its
 own check.

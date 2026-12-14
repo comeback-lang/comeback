@@ -4,6 +4,7 @@
 
 'use strict';
 
+const crypto = require('node:crypto');
 const path = require('node:path');
 
 // parseLines reads what cb check --diagnostics=json wrote: one JSON object a line. It
@@ -35,7 +36,8 @@ function parseLines(output) {
 
 // isRecord says whether a value is a diagnostic as cb writes it: a severity, a code and
 // a message; a file and a primary place, unless the diagnostic is at no place; and lists
-// of related places, notes, help and fixes, each fix a place with its replacement.
+// of related places, notes, help and fixes, each fix a place with its replacement. Each
+// place names its file with the size and the SHA-256 of the bytes cb read.
 function isRecord(r) {
   if (!isObject(r) || (r.severity !== 'error' && r.severity !== 'warning')) {
     return false;
@@ -56,7 +58,18 @@ function isRecord(r) {
 }
 
 function isSpan(s) {
-  return isObject(s) && nonEmpty(s.file) && typeof s.label === 'string' && isPosition(s.start) && isPosition(s.end) && s.end.offset >= s.start.offset;
+  return (
+    isObject(s) &&
+    nonEmpty(s.file) &&
+    Number.isSafeInteger(s.size) &&
+    s.size >= 0 &&
+    typeof s.sha256 === 'string' &&
+    /^[0-9a-f]{64}$/.test(s.sha256) &&
+    typeof s.label === 'string' &&
+    isPosition(s.start) &&
+    isPosition(s.end) &&
+    s.end.offset >= s.start.offset
+  );
 }
 
 function isPosition(p) {
@@ -75,25 +88,32 @@ function nonEmpty(s) {
   return typeof s === 'string' && s !== '';
 }
 
-// pathsOf returns the full path of every file the records name a place in. cwd is the
-// directory cb ran in, which the paths in the records are relative to.
-function pathsOf(records, cwd) {
-  const paths = new Set();
+// digestsOf returns, for the full path of every file the records name a place in, the
+// size and the SHA-256 of the bytes cb read, as cb gave them. cwd is the directory cb
+// ran in, which the paths in the records are relative to.
+function digestsOf(records, cwd) {
+  const digests = new Map();
   for (const record of records) {
     for (const span of [record.primary, ...record.related, ...record.fixes]) {
       if (span !== undefined) {
-        paths.add(path.resolve(cwd, span.file));
+        digests.set(path.resolve(cwd, span.file), { size: span.size, sha256: span.sha256 });
       }
     }
   }
-  return [...paths];
+  return digests;
+}
+
+// isText says whether a FileText holds the bytes a digest describes: the very bytes cb
+// read, so that its places fit them.
+function isText(text, digest) {
+  return text.bytes.length === digest.size && crypto.createHash('sha256').update(text.bytes).digest('hex') === digest.sha256;
 }
 
 // mapDiagnostics turns the records of one run into diagnostics. cwd is the directory cb
 // ran in, which the paths in the records are relative to; read returns the FileText of a
-// path, as cb read it, or null when it cannot be read. The result lists the files the
-// diagnostics are in, each with its text and its diagnostics, and the diagnostics that
-// are at no place in a file.
+// path, as cb read it, or null when the text cb read cannot be had. The result lists the
+// files the diagnostics are in, each with its text and its diagnostics, and the
+// diagnostics that are at no place in a file.
 function mapDiagnostics(records, cwd, read) {
   const files = new Map();
   const unlocated = [];
@@ -191,4 +211,4 @@ function fixesToOffer(diagnostic, current) {
   return diagnostic.fixes.filter((fix) => current(fix.path) === fix.snapshot);
 }
 
-module.exports = { parseLines, pathsOf, mapDiagnostics, message, fixesToOffer };
+module.exports = { parseLines, digestsOf, isText, mapDiagnostics, message, fixesToOffer };

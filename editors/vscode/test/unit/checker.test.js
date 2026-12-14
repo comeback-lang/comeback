@@ -6,6 +6,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
 const path = require('node:path');
 const { Checker } = require('../../src/checker');
 const { FileText } = require('../../src/positions');
@@ -115,19 +116,21 @@ function editor() {
 // The files on the stand in disk, with the time each last changed.
 const disk = new Map();
 
-function write(file, text, mtimeMs) {
-  disk.set(file, { text, mtimeMs: mtimeMs || 0 });
+function write(file, text) {
+  disk.set(file, { text });
 }
 
 // span returns a place as cb writes it: needle in the text of file, named relative to
-// the directory cb ran in.
+// the directory cb ran in, with the size and SHA-256 of the text as it is now.
 function span(dir, file, needle, label) {
   const text = disk.get(file).text;
   const index = text.indexOf(needle);
   assert.notEqual(index, -1, needle);
   const start = Buffer.byteLength(text.slice(0, index));
   const end = start + Buffer.byteLength(needle);
-  return { file: path.relative(dir, file), start: { line: 1, column: 1, offset: start }, end: { line: 1, column: 1, offset: end }, label };
+  const bytes = Buffer.from(text);
+  const sha256 = crypto.createHash('sha256').update(bytes).digest('hex');
+  return { file: path.relative(dir, file), size: bytes.length, sha256, start: { line: 1, column: 1, offset: start }, end: { line: 1, column: 1, offset: end }, label };
 }
 
 function record(dir, file, needle, message, extra) {
@@ -160,10 +163,9 @@ function setup(answers, options) {
   const checker = new Checker(vs, {
     runner: cb,
     resolve: () => ({ path: '/bin/cb' }),
-    readSources: async (paths) => new Map(paths.map((p) => [p, disk.has(p) ? { text: new FileText(Buffer.from(disk.get(p).text)), mtimeMs: disk.get(p).mtimeMs } : null])),
+    readSources: async (paths) => new Map(paths.map((p) => [p, disk.has(p) ? { text: new FileText(Buffer.from(disk.get(p).text)) } : null])),
     isDirectory: async (dir) => [...disk.keys()].some((f) => path.dirname(f) === dir),
     exists: (file) => disk.has(file),
-    now: () => 1000,
     settle: 0,
     ...options,
   });
@@ -361,16 +363,18 @@ test('no more than maxRuns cb run at once, and a run replaced while it waits nev
   assert.equal(checker.running, 0);
 });
 
-test('a file that changed during the run makes it run again, and then lose its fixes', async () => {
+test('a file that is not the text cb read makes the check run again, and then its places are not mapped', async () => {
   const fix = { ...span(app, main, '1', 'use a name'), replacement: 'n' };
   const { vs, shown, cb, checker } = setup({ [app]: [record(app, main, 'lib.Run', 'one', { fixes: [fix] })] }, { maxTries: 2 });
-  // The file changed after the run began: its time is past the clock of the checker.
-  write(main, disk.get(main).text, 5000);
+  // The file changed after cb read it: a line was put before the place cb names.
+  write(main, '// a new first line\n' + disk.get(main).text);
   const document = vs.open(main);
   checker.schedule(document);
   await idle(checker);
   assert.equal(cb.calls.length, 3, 'run again twice');
   const [d] = shown.get(main);
+  assert.deepEqual(d.range.start, { line: 0, character: 0 }, 'shown at the start, as a diagnostic at no place');
+  assert.deepEqual(d.message.split('\n').slice(0, 2), ['one', 'at main.cb:1:1'], 'its place named in its text');
   const actions = checker.provideCodeActions(document, null, { diagnostics: [d] });
   assert.deepEqual(
     actions.map((a) => a.title),
@@ -379,18 +383,25 @@ test('a file that changed during the run makes it run again, and then lose its f
   );
 });
 
-test('a file that changed just before the run began counts as changed, one that changed well before does not', async () => {
-  const fix = { ...span(app, main, '1', 'use a name'), replacement: 'n' };
-  for (const [mtimeMs, runs] of [
-    [990, 2],
-    [900, 1],
-  ]) {
-    const { vs, cb, checker } = setup({ [app]: [record(app, main, 'lib.Run', 'one', { fixes: [fix] })] }, { maxTries: 1 });
-    write(main, disk.get(main).text, mtimeMs);
-    checker.schedule(vs.open(main));
-    await idle(checker);
-    assert.equal(cb.calls.length, runs, 'changed at ' + mtimeMs + ', the run began at 1000');
-  }
+test('a place in a file that changed is not mapped, and one in a file that did not is', async () => {
+  const fix = { ...span(app, util, 'n + "x"', 'convert it'), replacement: 'string(n)' };
+  const related = span(app, util, 'Run', 'declared here');
+  const { vs, shown, cb, checker } = setup({ [app]: [record(app, main, 'lib.Run', 'one', { related: [related], fixes: [fix] })] }, { maxTries: 0 });
+  // Changed without changing its size.
+  write(util, disk.get(util).text.replace('func Run', 'func Ran'));
+  checker.schedule(vs.open(main));
+  await idle(checker);
+  assert.equal(cb.calls.length, 1);
+  const [d] = shown.get(main);
+  assert.deepEqual(d.range.start, { line: 4, character: 14 }, 'the primary place, in a file that did not change');
+  assert.equal(d.relatedInformation.length, 0, 'the related place, in a file that changed, is left out');
+  const document = vs.workspace.textDocuments[0];
+  vs.open(util);
+  assert.deepEqual(
+    checker.provideCodeActions(document, null, { diagnostics: [d] }).map((a) => a.title),
+    ['Explain E0401'],
+    'the fix in the file that changed is not offered',
+  );
 });
 
 test('fixes are offered while the file holds the text they were made for, each once', async () => {

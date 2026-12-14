@@ -176,10 +176,15 @@ func Report(file source.File, diags []diag.Diagnostic, opts Options) string {
 		return ""
 	}
 	var b strings.Builder
+	// Each file is hashed once for all the diagnostics.
+	digests := map[int]string{}
+	if opts.JSON {
+		digests = diag.Digests(file, diags)
+	}
 	for i, d := range diags {
 		switch {
 		case opts.JSON:
-			b.WriteString(diag.JSON(file, d) + "\n")
+			b.WriteString(diag.JSONWith(file, d, digests) + "\n")
 		case opts.Color:
 			b.WriteString(diag.RenderColor(file, d) + "\n")
 		default:

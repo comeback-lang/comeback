@@ -13,6 +13,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/comeback-lang/comeback/internal/sha256"
 	"github.com/comeback-lang/comeback/internal/source"
 )
 
@@ -527,27 +528,62 @@ func runeWidth(r rune) int {
 }
 
 // JSON returns the structured form of a diagnostic as one line of JSON, without a newline.
-// Lines and columns are 1 based and columns count characters; offsets count bytes.
+// Lines and columns are 1 based and columns count characters; offsets count bytes. Each
+// place gives the size and the SHA-256 of the file it is in, as Digests computes them.
 func JSON(file source.File, d Diagnostic) string {
+	return JSONWith(file, d, Digests(file, []Diagnostic{d}))
+}
+
+// Digests returns the size and the SHA-256 of the text of each file of a build that a
+// place of the diagnostics is in, as the fields JSON gives each place, by where the file
+// starts in the build. A tool compares them with the file it holds, so that it maps a
+// place, and applies a fix, only on the text cb read. Each file is hashed once, however
+// many places it holds.
+func Digests(file source.File, diags []Diagnostic) map[int]string {
+	out := map[int]string{}
+	for _, d := range diags {
+		spans := []source.Span{}
+		if !d.Unlocated {
+			spans = append(spans, d.Primary.Span)
+		}
+		for _, label := range d.Related {
+			spans = append(spans, label.Span)
+		}
+		for _, fix := range d.Fixes {
+			spans = append(spans, fix.Span)
+		}
+		for _, span := range spans {
+			part := file.Part(span.Start)
+			if _, done := out[part.Start]; !done {
+				out[part.Start] = `"size":` + strconv.Itoa(len(part.Text)) + `,"sha256":"` + sha256.Sum(part.Text) + `"`
+			}
+		}
+	}
+	return out
+}
+
+// JSONWith is JSON with the digests of the files already computed, for a run that
+// writes many diagnostics.
+func JSONWith(file source.File, d Diagnostic, digests map[int]string) string {
 	var b strings.Builder
 	b.WriteString(`{"severity":"error","code":` + quote(d.Code) + `,"message":` + quote(d.Message))
 	if !d.Unlocated {
 		b.WriteString(`,"file":` + quote(file.Part(d.Primary.Span.Start).Path))
-		b.WriteString(`,"primary":` + labelJSON(file, d.Primary.Span, d.Primary.Text))
+		b.WriteString(`,"primary":` + labelJSON(file, d.Primary.Span, d.Primary.Text, digests))
 	}
 	b.WriteString(`,"related":[`)
 	for i, label := range d.Related {
 		if i > 0 {
 			b.WriteString(",")
 		}
-		b.WriteString(labelJSON(file, label.Span, label.Text))
+		b.WriteString(labelJSON(file, label.Span, label.Text, digests))
 	}
 	b.WriteString(`],"notes":` + stringsJSON(d.Notes) + `,"help":` + stringsJSON(d.Help) + `,"fixes":[`)
 	for i, fix := range d.Fixes {
 		if i > 0 {
 			b.WriteString(",")
 		}
-		body := labelJSON(file, fix.Span, fix.Text)
+		body := labelJSON(file, fix.Span, fix.Text, digests)
 		b.WriteString(body[:len(body)-1] + `,"replacement":` + quote(fix.Replacement) + "}")
 	}
 	b.WriteString("]}")
@@ -555,10 +591,11 @@ func JSON(file source.File, d Diagnostic) string {
 }
 
 // labelJSON returns a span with its text. The file is the one that holds the start of
-// the span, and lines, columns and offsets count in that file.
-func labelJSON(file source.File, span source.Span, text string) string {
+// the span, given with its size and SHA-256, and lines, columns and offsets count in
+// that file.
+func labelJSON(file source.File, span source.Span, text string, digests map[int]string) string {
 	part := file.Part(span.Start)
-	return `{"file":` + quote(part.Path) + `,"start":` + positionJSON(part, span.Start-part.Start) + `,"end":` + positionJSON(part, span.End-part.Start) +
+	return `{"file":` + quote(part.Path) + `,` + digests[part.Start] + `,"start":` + positionJSON(part, span.Start-part.Start) + `,"end":` + positionJSON(part, span.End-part.Start) +
 		`,"label":` + quote(text) + "}"
 }
 

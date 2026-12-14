@@ -11,9 +11,9 @@ const { FileText } = require('./positions');
 // The largest file cb reads as a source (MaxSource in internal/host).
 const maxSource = 64 * 1024 * 1024;
 
-// readSource reads a file. It settles with the file as a FileText and the time it was
-// last changed, or with null when the file is not there, is not a regular file, is too
-// large, or cannot be read. The file is opened without waiting, so that opening a named
+// readSource reads a file. It settles with { text }, the file as a FileText, or with
+// null when the file is not there, is not a regular file, is too large, or cannot be
+// read. The file is opened without waiting, so that opening a named
 // pipe does not block; what was opened is checked, not the name, so that the file cannot
 // be swapped between the check and the read.
 async function readSource(file, options) {
@@ -48,7 +48,7 @@ async function readSource(file, options) {
         return null;
       }
     }
-    return { text: new FileText(Buffer.concat(chunks, total)), mtimeMs: stat.mtimeMs };
+    return { text: new FileText(Buffer.concat(chunks, total)) };
   } catch {
     return null;
   } finally {

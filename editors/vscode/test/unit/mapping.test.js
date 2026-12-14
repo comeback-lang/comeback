@@ -5,9 +5,10 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
 const path = require('node:path');
 const { FileText } = require('../../src/positions');
-const { parseLines, pathsOf, mapDiagnostics, fixesToOffer } = require('../../src/mapping');
+const { parseLines, digestsOf, isText, mapDiagnostics, fixesToOffer } = require('../../src/mapping');
 
 const cwd = path.resolve('/work/app');
 const main = 'package main\n\n// Grüße, 世界, \u{1D400}\nfunc main() {\n\tvar n int = 3\n\tvar f float64 = 1.5\n\tprintln("é", n * f)\n}\n';
@@ -22,7 +23,13 @@ function span(file, text, needle, label, part) {
   const start = Buffer.byteLength(text.slice(0, index + within), 'utf8');
   const end = start + Buffer.byteLength(part === undefined ? needle : part, 'utf8');
   // Lines and columns as cb writes them; the mapping must not use them.
-  return { file, start: { line: 99, column: 99, offset: start }, end: { line: 99, column: 99, offset: end }, label };
+  return { file, ...digest(text), start: { line: 99, column: 99, offset: start }, end: { line: 99, column: 99, offset: end }, label };
+}
+
+// digest returns the size and SHA-256 of a text, as cb gives them for each place.
+function digest(text) {
+  const bytes = Buffer.from(text, 'utf8');
+  return { size: bytes.length, sha256: crypto.createHash('sha256').update(bytes).digest('hex') };
 }
 
 function reader(files) {
@@ -125,6 +132,11 @@ test('parseLines takes only what cb writes, every part of the right kind', () =>
     'a negative offset': { ...good, primary: { ...good.primary, start: { ...good.primary.start, offset: -1 } } },
     'an end before the start': { ...good, primary: { ...good.primary, end: { ...good.primary.end, offset: 0 } } },
     'a related place with no label': { ...good, related: [{ ...good.related[0], label: undefined }] },
+    'a place with no size': { ...good, primary: { ...good.primary, size: undefined } },
+    'a negative size': { ...good, primary: { ...good.primary, size: -1 } },
+    'a place with no digest': { ...good, related: [{ ...good.related[0], sha256: undefined }] },
+    'a digest in capitals': { ...good, fixes: [{ ...good.fixes[0], sha256: good.fixes[0].sha256.toUpperCase() }] },
+    'a digest too short': { ...good, primary: { ...good.primary, sha256: good.primary.sha256.slice(1) } },
     'an array': [good],
   };
   for (const [what, value] of Object.entries(variants)) {
@@ -136,8 +148,17 @@ test('parseLines takes only what cb writes, every part of the right kind', () =>
   assert.equal(parseLines(JSON.stringify(good) + '\n' + JSON.stringify(nowhere)).records.length, 2);
 });
 
-test('pathsOf names every file a place is in, once', () => {
-  assert.deepEqual(pathsOf([record, record], cwd).sort(), [path.join(cwd, 'main.cb'), path.join(cwd, 'sub', 'other.cb')].sort());
+test('digestsOf names every file a place is in, once, with what cb read of it', () => {
+  const digests = digestsOf([record, record], cwd);
+  assert.deepEqual([...digests.keys()].sort(), [path.join(cwd, 'main.cb'), path.join(cwd, 'sub', 'other.cb')].sort());
+  assert.deepEqual(digests.get(path.join(cwd, 'sub', 'other.cb')), digest(other));
+});
+
+test('isText tells the bytes cb read from any other', () => {
+  const read = new FileText(Buffer.from(main, 'utf8'));
+  assert.equal(isText(read, digest(main)), true);
+  assert.equal(isText(read, digest(main.replace('3', '4'))), false, 'the same size, other bytes');
+  assert.equal(isText(read, { ...digest(main), size: digest(main).size + 1 }), false, 'another size');
 });
 
 test('a fix is offered only while the file holds the text it was made for', () => {

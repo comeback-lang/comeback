@@ -7,7 +7,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { mapDiagnostics, pathsOf, fixesToOffer } = require('./mapping');
+const { mapDiagnostics, digestsOf, isText, fixesToOffer } = require('./mapping');
 const { Reports, isUnder } = require('./reports');
 const files = require('./files');
 const program = require('./program');
@@ -16,10 +16,6 @@ const messages = require('./messages');
 
 const language = 'comeback';
 const explainScheme = 'comeback-explain';
-// How long before a run began a file may have changed and still count as changed during
-// the run, in milliseconds. It must stay below the wait before a run, 50 ms, or every
-// save would count as a change during the run it starts.
-const staleMargin = 20;
 
 class Checker {
   // vs is the VS Code API. options may replace what the checker runs and reads, for the
@@ -206,12 +202,13 @@ class Checker {
     }
     let result;
     let read = null;
-    let started;
+    let digests = null;
+    const started = this.now();
     try {
-      started = this.now();
       result = await this.runner.check(found.path, dir, { signal: controller.signal });
       if (result.kind === 'diagnostics' && current()) {
-        read = await this.readSources(pathsOf(result.records, dir));
+        digests = digestsOf(result.records, dir);
+        read = await this.readSources([...digests.keys()]);
       }
     } finally {
       release();
@@ -224,28 +221,25 @@ class Checker {
       case 'cancelled':
         return;
       case 'diagnostics': {
-        // A file changed after the run began, outside the editor: cb may have read it
-        // as it was before, and the places it reports may not fit the text read now.
-        // The check runs again; if the files keep changing, what it found is shown
-        // without its fixes, which are never applied to text they were not made for.
-        // The clock of a file system may run a tick behind, hence the margin, which is
-        // well below the wait before a run.
-        const changed = [...read.values()].some((r) => r !== null && r.mtimeMs >= started - staleMargin);
+        // cb gives the size and SHA-256 of each file it read. A file whose bytes are not
+        // those changed after cb read it, and the places cb reports may not fit the text
+        // read now: the check runs again. If the files keep changing, a place in such a
+        // file is shown as if the file could not be read, named in the text of its
+        // diagnostic, and a fix there is not offered, so nothing is ever mapped onto, or
+        // applied to, text cb did not check.
+        const same = new Map();
+        for (const [file, digest] of digests) {
+          const r = read.get(file);
+          same.set(file, r !== null && r !== undefined && isText(r.text, digest));
+        }
+        const changed = [...same.values()].some((ok) => !ok);
         if (changed && pkg.tries < this.maxTries) {
           pkg.tries++;
           this.later(dir, undefined, false);
           return;
         }
         pkg.tries = 0;
-        const mapped = mapDiagnostics(result.records, dir, (file) => {
-          const r = read.get(file);
-          return r ? r.text : null;
-        });
-        if (changed) {
-          for (const d of allOf(mapped)) {
-            d.fixes = [];
-          }
-        }
+        const mapped = mapDiagnostics(result.records, dir, (file) => (same.get(file) ? read.get(file).text : null));
         this.publish(dir, mapped);
         this.settled(dir);
         this.output.appendLine('cb check ' + dir + ': ' + result.records.length + ' diagnostics, ' + (this.now() - started) + ' ms');
@@ -527,15 +521,6 @@ class Checker {
 // isSource says whether a document is a .cb file on disk.
 function isSource(document) {
   return document.languageId === language && document.uri.scheme === 'file';
-}
-
-// allOf returns every diagnostic of a mapped run.
-function allOf(mapped) {
-  const all = [...mapped.unlocated];
-  for (const { diagnostics } of mapped.files.values()) {
-    all.push(...diagnostics);
-  }
-  return all;
 }
 
 // same says whether a diagnostic VS Code hands back is the one the extension made: it

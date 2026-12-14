@@ -1,6 +1,8 @@
 package diag
 
 import (
+	gosha256 "crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -330,21 +332,19 @@ func TestRenderAcrossFiles(t *testing.T) {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}
 
-	// The same message in JSON names the file of every span, with positions in it.
+	// The same message in JSON names the file of every span, with positions in it, and
+	// the size and SHA-256 of that file.
+	type place struct {
+		File   string
+		Size   int
+		Sha256 string
+		Start  struct{ Line, Column, Offset int }
+	}
 	var decoded struct {
 		File    string
-		Primary struct {
-			File  string
-			Start struct{ Line, Column, Offset int }
-		}
-		Related []struct {
-			File  string
-			Start struct{ Line, Column, Offset int }
-		}
-		Fixes []struct {
-			File  string
-			Start struct{ Line, Column, Offset int }
-		}
+		Primary place
+		Related []place
+		Fixes   []place
 	}
 	text := JSON(file, d)
 	if err := json.Unmarshal([]byte(text), &decoded); err != nil {
@@ -359,6 +359,17 @@ func TestRenderAcrossFiles(t *testing.T) {
 	}
 	if len(decoded.Fixes) != 1 || decoded.Fixes[0].File != "store/a.cb" || decoded.Fixes[0].Start.Line != 3 {
 		t.Errorf("fixes: %s", text)
+	}
+	texts := map[string]string{"store/a.cb": first, "store/b.cb": second}
+	for _, p := range append([]place{decoded.Primary}, append(decoded.Related, decoded.Fixes...)...) {
+		sum := gosha256.Sum256([]byte(texts[p.File]))
+		if p.Size != len(texts[p.File]) || p.Sha256 != hex.EncodeToString(sum[:]) {
+			t.Errorf("the digest of %s: size %d, sha256 %s", p.File, p.Size, p.Sha256)
+		}
+	}
+	// Digests computed once for many diagnostics give the same text.
+	if got := JSONWith(file, d, Digests(file, []Diagnostic{d, d})); got != text {
+		t.Errorf("JSONWith differs from JSON:\n%s\n%s", got, text)
 	}
 
 	// A message whose labels all lie in the second file reads as if the file stood alone.

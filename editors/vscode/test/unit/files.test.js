@@ -19,12 +19,11 @@ test.before(() => {
 });
 test.after(() => fs.rmSync(root, { recursive: true, force: true }));
 
-test('a regular file is read, with the time it last changed', async () => {
+test('a regular file is read', async () => {
   const file = path.join(root, 'a.cb');
   fs.writeFileSync(file, 'package a\n');
   const read = await readSource(file);
   assert.equal(read.text.text, 'package a\n');
-  assert.equal(read.mtimeMs, fs.statSync(file).mtimeMs);
 });
 
 test('the limit is the one cb has', () => {
@@ -42,7 +41,7 @@ test('a file larger than the limit is not read', async () => {
 test('a file that grows past the limit while it is read is not read', async () => {
   // The file says it is small, and holds more.
   const handle = {
-    stat: async () => ({ isFile: () => true, size: 10, mtimeMs: 0 }),
+    stat: async () => ({ isFile: () => true, size: 10 }),
     read: async (buffer, offset, length) => {
       buffer.fill(0x78, offset, offset + length);
       return { bytesRead: length };

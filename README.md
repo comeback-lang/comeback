@@ -354,8 +354,9 @@ help: a builtin with a similar name exists
 cb: found 1 error; run `cb explain E0201` to read more about it
 ```
 
-`--diagnostics=json` prints the same information as one JSON object a line, for editors
-and other tools. The messages are tested like behavior: `tests/fail` holds a program for
+`--diagnostics=json` prints the same diagnostics as one JSON object a line, for editors
+and other tools. Each place in it also gives the size and the SHA-256 of the file as cb
+read it, so that a tool maps the place, and applies a fix, only on that very text. The messages are tested like behavior: `tests/fail` holds a program for
 every diagnostic code together with the exact text the compiler must print, and every fix
 the compiler offers is applied and compiled by the test suite.
 
