@@ -1,0 +1,7 @@
+init of counter.cb: 10 5
+init of main.cb: 30
+init of words.cb: count
+count 7 false
+hello, files
+30 10
+0 1 2 green

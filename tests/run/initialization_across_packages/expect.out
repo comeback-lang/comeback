@@ -1,0 +1,11 @@
+b: variables
+b: first init
+b: second init
+z: variables
+z: init
+a: variables, z is 100
+a: init
+main: variables
+main: init in main.cb
+main: init in more.cb
+212 11 22

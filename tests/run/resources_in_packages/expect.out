@@ -1,0 +1,82 @@
+scope
+    b <- hello
+    c <- hello
+    a <- goodbye
+    deferred first, so it runs last
+    release c
+    release b
+    release a
+conditional true
+    d <- still here
+    end of the function
+    release d
+conditional false
+    d <- still here
+    end of the function
+    release d
+    release c
+three a b c
+    dial a
+    dial b
+    dial c
+    a <- one
+    b <- two
+    c <- three
+    release c
+    release b
+    release a
+    opened 3
+three a !b c
+    dial a
+    release a
+    failed: cannot reach !b
+    opened 0
+early true
+    early <- work
+    close early
+    closed by hand
+    end of the function
+early false
+    early <- work
+    end of the function
+    release early
+replaced
+    release old
+    assigned
+    replaced, the caller holds new
+    release new
+    release newer
+session
+    primary <- ping
+    took backup
+    release backup
+    session ends after 1 messages
+    release primary
+    release spare
+apart true
+    end of the function
+    release left
+apart false
+    end of the function
+    release left
+    release right
+deferred
+    dial x
+    dial y
+    dial stuck
+    dial z
+    end of the function
+    close z
+    release stuck
+    could not close stuck because: cannot reach stuck
+    close y
+    close x
+pool
+    the pool holds 4
+    right <- from the pool
+    release right
+    the pool holds 3
+end of main
+    release c
+    release e
+    release f

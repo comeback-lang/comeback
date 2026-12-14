@@ -1,0 +1,15 @@
+registry: ready
+parts: registered
+tools: registered
+cmd: registered
+entries: 5 total: 466
+part 2 400
+  cheapest: bolt
+tool 2 66
+  cheapest: hammer
+spare 1 0
+  cheapest: fuse
+nothing 0 0
+low: saw false
+gone: 1 fuse true
+201 200

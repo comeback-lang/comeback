@@ -36,5 +36,7 @@ go.work.sum
 # cb build output
 _OUT/
 
-# Golden test expectations end in .out, which the coverage rule above would ignore.
+# Golden test expectations end in .out, which the coverage rule above would ignore: those
+# of a file case, and the expect.out of a case that is a directory.
 !/tests/run/*.out
+!/tests/run/*/expect.out
