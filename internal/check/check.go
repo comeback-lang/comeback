@@ -538,6 +538,10 @@ type checker struct {
 	// handles: a prefix operator there needs a message of its own.
 	orWhole   int32
 	orOperand int32
+	// declUses holds, by the span of the use it reports, each E0502 on a variable
+	// declared with `:=` from the optional or the result it holds; fixAtDeclarations
+	// moves the fix of such a report to the declaration, where `or return` belongs.
+	declUses map[source.Span]declUse
 	// lendable is the value of a new local variable while it is checked: an `&`
 	// written before it would make the variable a borrow, so a fix may offer one.
 	lendable int32
@@ -799,6 +803,7 @@ func checkAll(tree syntax.Tree, packages []Package, imports []Import, goal int, 
 	c.renewingCalls()
 	c.wantedVars()
 	c.unusedImports()
+	c.fixAtDeclarations()
 	// The passes that follow name types as the package that is built does, and each
 	// sets the names of the file it speaks of.
 	c.enterFile(c.firstFile(c.goal))

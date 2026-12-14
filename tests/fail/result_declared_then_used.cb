@@ -1,0 +1,22 @@
+package main
+
+type BadDigit struct {
+	column int
+}
+
+func parse(text string) int ! BadDigit {
+	if text == "" {
+		return BadDigit{1}
+	}
+	return len(text)
+}
+
+func add(a string, b string) int ! BadDigit {
+	x := parse(a)
+	y := parse(b) or return
+	return x + y
+}
+
+func main() {
+	println(add("19", "23") or { -1 })
+}

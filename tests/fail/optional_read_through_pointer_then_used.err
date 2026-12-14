@@ -1,0 +1,16 @@
+error[E0502]: `*` needs a value on each side, and `n` may be absent
+  at fail/optional_read_through_pointer_then_used.cb:5:9
+  |
+4 |     n := *p
+  |     ~ `n` is declared here, as an `int?`
+5 |     return n * 2
+  |            ^ this is an `int?`: an `int`, or nothing
+  |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `n or { ... }` gives a value to use in its place, and `if v := n { ... }` runs only when the value is there
+help: to leave the function when there is no value, write `or return` where `n` is declared
+  |
+4 |     n := (*p) or return
+  |          +  +++++++++++
+
+cb: found 1 error; run `cb explain E0502` to read more about it

@@ -1,0 +1,24 @@
+package main
+
+type BadDigit struct {
+	column int
+}
+
+func parse(text string) int ! BadDigit {
+	if text == "" {
+		return BadDigit{1}
+	}
+	return len(text)
+}
+
+func scaled(a string) int ! BadDigit {
+	x := parse(a)
+	if x > 100 {
+		return 100
+	}
+	return x * 10
+}
+
+func main() {
+	println(scaled("19") or { -1 })
+}

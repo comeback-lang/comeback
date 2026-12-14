@@ -44,12 +44,12 @@ var rules = []rule{
 	{
 		section: absence, rule: "`T?`: a T or nothing; must be unwrapped before use",
 		runs:  []use{{"optional_basics", "int?"}, {"inventory", "price int?"}, {"optional_named_methods", "type MaybeInt int?"}},
-		fails: []string{"optional_in_arithmetic", "optional_field_read", "optional_as_argument", "optional_as_condition", "optional_as_index", "optional_in_range", "optional_changed_in_place", "interface_optional_into", "prefix_operator_before_or", "deref_of_optional_pointer", "field_of_optional_pointer", "optional_function_called"},
+		fails: []string{"optional_in_arithmetic", "optional_field_read", "optional_as_argument", "optional_as_condition", "optional_as_index", "optional_in_range", "optional_changed_in_place", "interface_optional_into", "prefix_operator_before_or", "deref_of_optional_pointer", "field_of_optional_pointer", "optional_function_called", "optional_read_through_pointer_then_used"},
 	},
 	{
 		section: absence, rule: "`T ! E`: a T or an error of type E; errors are ordinary values",
 		runs:  []use{{"result_basics", ") int ! "}, {"error_values", "int ! error"}, {"config", "int ! NotANumber"}},
-		fails: []string{"result_as_value", "result_as_value_in_failing_function", "result_compared", "prefix_operator_before_or_return", "optional_compared_with_result", "switch_case_result_on_optional", "result_into_any", "optional_result_into_any"},
+		fails: []string{"result_as_value", "result_as_value_in_failing_function", "result_compared", "prefix_operator_before_or_return", "optional_compared_with_result", "switch_case_result_on_optional", "result_into_any", "optional_result_into_any", "result_declared_then_used", "result_declared_then_used_twice", "result_declared_then_handled_and_used", "result_declared_then_reassigned"},
 	},
 	{
 		section: absence, rule: "`! E`: success with no value, or an error",

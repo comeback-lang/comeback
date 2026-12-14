@@ -497,6 +497,12 @@ func (c *checker) mayBeAbsent(x operand, headline string, enclosed bool) {
 			fix.Replacement = "(" + c.tree.Text(x.node) + " or return)"
 		}
 		d.Fixes = []diag.Fix{fix}
+		if u, ok := c.declaredFrom(x); ok {
+			if len(c.declUses) == 0 {
+				c.declUses = map[source.Span]declUse{}
+			}
+			c.declUses[d.Primary.Span] = u
+		}
 	}
 	if c.inside(x.typ) != types.Invalid {
 		d.Help = []string{"`" + text + " or { ... }` gives a value to use in its place, and `if v := " + text + " { ... }` runs only when the value is there"}
@@ -504,6 +510,99 @@ func (c *checker) mayBeAbsent(x operand, headline string, enclosed bool) {
 		d.Help = []string{"`" + text + " or { ... }` handles the error where it happens"}
 	}
 	c.report(d)
+}
+
+// declUse is a use of a local variable that E0502 reports, where the variable was
+// declared with `:=` from the expression whose optional or result it holds.
+type declUse struct {
+	obj   int32 // the variable
+	use   int32 // the identifier that uses it
+	value int32 // the expression it was declared from
+}
+
+// declaredFrom finds where a variable used as the value it may hold was declared, when
+// `or return` may go there instead: a local of the function that uses it, declared
+// alone with `:=` from one expression, and given that expression's type.
+//
+// # Returns
+//
+// The use, and true; false when the variable is not such a local.
+func (c *checker) declaredFrom(x operand) (declUse, bool) {
+	use := c.strip(x.node)
+	if c.fn < 0 || c.tree.Node(use).Kind != syntax.NodeIdent {
+		return declUse{}, false
+	}
+	obj := c.info.Ref[use]
+	if obj == 0 {
+		return declUse{}, false
+	}
+	o := c.info.Objects[obj]
+	if o.Kind != ObjVar || o.Param || o.Result || o.Func != c.fn || o.Ident == 0 || o.Type != x.typ {
+		return declUse{}, false
+	}
+	for _, n := range c.tree.Nodes {
+		if n.Kind == syntax.NodeAssign && n.Op == syntax.Define && c.tree.ListLen(n.A) == 1 && c.tree.ListLen(n.B) == 1 && c.tree.ListAt(n.A, 0) == o.Ident {
+			return declUse{obj: obj, use: use, value: c.tree.ListAt(n.B, 0)}, true
+		}
+	}
+	return declUse{}, false
+}
+
+// fixAtDeclarations moves the fix of E0502 to the declaration of the variable it
+// reports, as `x := f() or return`, which is where a person writes it, rather than at
+// the use, as `(x or return) + y`. It does so only when every use of the variable is
+// reported by E0502: each then needs the value, so the variable can hold the value
+// from the start. A use that is not reported takes the optional or the result whole,
+// as an `or` or a test for presence does, and the fix stays where it was.
+func (c *checker) fixAtDeclarations() {
+	if len(c.declUses) == 0 {
+		return
+	}
+	// The uses that are reported, and the variables they use in the order first seen.
+	reported := map[declUse]bool{}
+	var vars []int32
+	seen := map[int32]bool{}
+	for _, d := range c.diags {
+		if u, ok := c.declUses[d.Primary.Span]; ok && d.Code == diag.MayBeAbsent {
+			reported[declUse{obj: u.obj, use: u.use}] = true
+			if !seen[u.obj] {
+				seen[u.obj] = true
+				vars = append(vars, u.obj)
+			}
+		}
+	}
+	every := map[int32]bool{}
+	for _, obj := range vars {
+		every[obj] = true
+		decl := c.info.Objects[obj].Ident
+		for node, o := range c.info.Ref {
+			if o == obj && int32(node) != decl && !reported[declUse{obj: obj, use: int32(node)}] {
+				every[obj] = false
+				break
+			}
+		}
+	}
+	for i := range c.diags {
+		d := &c.diags[i]
+		u, ok := c.declUses[d.Primary.Span]
+		if !ok || d.Code != diag.MayBeAbsent || !every[u.obj] || len(d.Fixes) != 1 {
+			continue
+		}
+		name := c.info.Objects[u.obj].Name
+		span := c.span(u.value)
+		fix := diag.Fix{Span: source.Span{Start: span.End, End: span.End}, Replacement: " or return"}
+		if k := c.tree.Node(u.value).Kind; k == syntax.NodeUnary || k == syntax.NodeBinary {
+			// `or` binds tighter than an operator: `<-ch or return` would handle `ch`.
+			fix.Span = span
+			fix.Replacement = "(" + c.tree.Text(u.value) + ") or return"
+		}
+		if c.info.Types.Under(c.info.Objects[u.obj].Type) == types.KindResult {
+			fix.Text = "to pass the error on to the caller, write `or return` where `" + name + "` is declared"
+		} else {
+			fix.Text = "to leave the function when there is no value, write `or return` where `" + name + "` is declared"
+		}
+		d.Fixes = []diag.Fix{fix}
+	}
 }
 
 // prefixBeforeOr reports a prefix operator on an optional or a result, put in

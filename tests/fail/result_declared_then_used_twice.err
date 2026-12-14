@@ -1,0 +1,32 @@
+error[E0502]: `>` needs a value on each side, and `x` may hold an error
+  at fail/result_declared_then_used_twice.cb:16:5
+   |
+15 |     x := parse(a)
+   |     ~ `x` is declared here, as an `int ! BadDigit`
+16 |     if x > 100 {
+   |        ^ this is an `int ! BadDigit`: an `int`, or an error of type `BadDigit`
+   |
+note: a result is handled before its value is used: the program says what happens when it holds an error
+help: `x or { ... }` gives a value to use in its place, and `if v := x { ... }` runs only when the value is there
+help: to pass the error on to the caller, write `or return` where `x` is declared
+   |
+15 |     x := parse(a) or return
+   |                   +++++++++
+
+error[E0502]: `*` needs a value on each side, and `x` may hold an error
+  at fail/result_declared_then_used_twice.cb:19:9
+   |
+15 |     x := parse(a)
+   |     ~ `x` is declared here, as an `int ! BadDigit`
+  ...
+19 |     return x * 10
+   |            ^ this is an `int ! BadDigit`: an `int`, or an error of type `BadDigit`
+   |
+note: a result is handled before its value is used: the program says what happens when it holds an error
+help: `x or { ... }` gives a value to use in its place, and `if v := x { ... }` runs only when the value is there
+help: to pass the error on to the caller, write `or return` where `x` is declared
+   |
+15 |     x := parse(a) or return
+   |                   +++++++++
+
+cb: found 2 errors; run `cb explain E0502` to read more about the first
