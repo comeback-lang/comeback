@@ -1,0 +1,108 @@
+====================
+SourceFile: comments
+====================
+
+// A program.
+package main
+
+/* does nothing */
+func main() {} // the end
+
+---
+
+(source_file
+  (comment)
+  (package_clause
+    (package_identifier))
+  (comment)
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block))
+  (comment))
+
+======================
+SourceFile: empty main
+======================
+
+package main
+
+func main() {}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block)))
+
+============================
+SourceFile: no final newline
+============================
+
+package main
+
+func main() {}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block)))
+
+========================
+SourceFile: only package
+========================
+
+package main
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier)))
+
+=========================
+SourceFile: two functions
+=========================
+
+package main
+
+func main() {
+	hello()
+}
+
+func hello() {
+	println("hi")
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list)))))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (interpreted_string_literal
+              (string_content))))))))

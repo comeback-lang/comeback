@@ -1,0 +1,8 @@
+# What the package leaves out: it holds the extension and nothing it is built or
+# tested with.
+node_modules/**
+test/**
+.vscode-test/**
+package-lock.json
+.vscodeignore
+**/*.vsix

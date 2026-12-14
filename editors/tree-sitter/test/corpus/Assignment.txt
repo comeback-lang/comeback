@@ -1,0 +1,188 @@
+=====================
+Assignment: operators
+=====================
+
+package main
+
+func main() {
+	x += 1
+	x -= 1
+	x *= 2
+	x /= 2
+	x %= 2
+	x &= 1
+	x |= 1
+	x ^= 1
+	x <<= 1
+	x >>= 1
+	x &^= 1
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (assignment_statement
+        (expression_list
+          (identifier))
+        (expression_list
+          (int_literal)))
+      (assignment_statement
+        (expression_list
+          (identifier))
+        (expression_list
+          (int_literal)))
+      (assignment_statement
+        (expression_list
+          (identifier))
+        (expression_list
+          (int_literal)))
+      (assignment_statement
+        (expression_list
+          (identifier))
+        (expression_list
+          (int_literal)))
+      (assignment_statement
+        (expression_list
+          (identifier))
+        (expression_list
+          (int_literal)))
+      (assignment_statement
+        (expression_list
+          (identifier))
+        (expression_list
+          (int_literal)))
+      (assignment_statement
+        (expression_list
+          (identifier))
+        (expression_list
+          (int_literal)))
+      (assignment_statement
+        (expression_list
+          (identifier))
+        (expression_list
+          (int_literal)))
+      (assignment_statement
+        (expression_list
+          (identifier))
+        (expression_list
+          (int_literal)))
+      (assignment_statement
+        (expression_list
+          (identifier))
+        (expression_list
+          (int_literal)))
+      (assignment_statement
+        (expression_list
+          (identifier))
+        (expression_list
+          (int_literal))))))
+
+==================
+Assignment: simple
+==================
+
+package main
+
+func main() {
+	x = 1
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (assignment_statement
+        (expression_list
+          (identifier))
+        (expression_list
+          (int_literal))))))
+
+===================
+Assignment: targets
+===================
+
+package main
+
+func main() {
+	a[i] = 1
+	p.x = 2
+	m["k"] = 3
+	_ = f()
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (assignment_statement
+        (expression_list
+          (index_expression
+            (identifier)
+            (identifier)))
+        (expression_list
+          (int_literal)))
+      (assignment_statement
+        (expression_list
+          (selector_expression
+            (identifier)
+            (field_identifier)))
+        (expression_list
+          (int_literal)))
+      (assignment_statement
+        (expression_list
+          (index_expression
+            (identifier)
+            (interpreted_string_literal
+              (string_content))))
+        (expression_list
+          (int_literal)))
+      (assignment_statement
+        (expression_list
+          (identifier))
+        (expression_list
+          (call_expression
+            (identifier)
+            (argument_list)))))))
+
+=================
+Assignment: tuple
+=================
+
+package main
+
+func main() {
+	a, b = 1, 2
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (assignment_statement
+        (expression_list
+          (identifier)
+          (identifier))
+        (expression_list
+          (int_literal)
+          (int_literal))))))

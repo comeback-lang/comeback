@@ -1,0 +1,54 @@
+===============
+Condition: call
+===============
+
+package main
+
+func main() {
+	for more() {
+	}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (for_statement
+        (call_expression
+          (identifier)
+          (argument_list))
+        (block)))))
+
+=================
+Condition: simple
+=================
+
+package main
+
+func main() {
+	for i < n {
+		i++
+	}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (for_statement
+        (binary_expression
+          (identifier)
+          (identifier))
+        (block
+          (inc_statement
+            (identifier)))))))

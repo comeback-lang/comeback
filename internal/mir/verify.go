@@ -33,7 +33,7 @@ func VerifyEach(p Program) Findings {
 	out := Findings{Faulty: make([]bool, len(p.Funcs))}
 	v.carried = carries(p)
 	v.replaced = replaces(p, v.carried)
-	if int(p.Main) < 0 || int(p.Main) >= len(p.Funcs) {
+	if !p.Library && (int(p.Main) < 0 || int(p.Main) >= len(p.Funcs)) {
 		v.problems = append(v.problems, "the program has no main function")
 		out.Malformed = true
 	}

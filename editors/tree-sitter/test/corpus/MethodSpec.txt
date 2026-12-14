@@ -1,0 +1,297 @@
+===================
+MethodSpec: failing
+===================
+
+package main
+
+type Reader interface {
+	Read(p []byte) int ! error
+	Close() ! error
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (interface_type
+        (method_elem
+          (field_identifier)
+          (parameter_list
+            (parameter_declaration
+              (identifier)
+              (slice_type
+                (type_identifier))))
+          (type_identifier)
+          (type_identifier))
+        (method_elem
+          (field_identifier)
+          (parameter_list)
+          (type_identifier))))))
+
+==========================
+MethodSpec: inout receiver
+==========================
+
+package main
+
+type Counter interface {
+	inout Add(n int)
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (interface_type
+        (method_elem
+          (mode)
+          (field_identifier)
+          (parameter_list
+            (parameter_declaration
+              (identifier)
+              (type_identifier))))))))
+
+==========================
+MethodSpec: mode as a name
+==========================
+
+package main
+
+type Odd interface {
+	inout()
+	sink(n int) int
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (interface_type
+        (method_elem
+          (field_identifier)
+          (parameter_list))
+        (method_elem
+          (field_identifier)
+          (parameter_list
+            (parameter_declaration
+              (identifier)
+              (type_identifier)))
+          (type_identifier))))))
+
+=========================
+MethodSpec: no parameters
+=========================
+
+package main
+
+type Closer interface {
+	Close
+	Open()
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (interface_type
+        (type_elem
+          (type_identifier))
+        (method_elem
+          (field_identifier)
+          (parameter_list))))))
+
+===========================
+MethodSpec: optional result
+===========================
+
+package main
+
+type Finder interface {
+	Find(key string) int?
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (interface_type
+        (method_elem
+          (field_identifier)
+          (parameter_list
+            (parameter_declaration
+              (identifier)
+              (type_identifier)))
+          (optional_type
+            (type_identifier)))))))
+
+===========================
+MethodSpec: parameter modes
+===========================
+
+package main
+
+type Writer interface {
+	inout Write(p []byte) int ! error
+	Fill(buf inout []byte) int
+	sink Close() ! error
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (interface_type
+        (method_elem
+          (mode)
+          (field_identifier)
+          (parameter_list
+            (parameter_declaration
+              (identifier)
+              (slice_type
+                (type_identifier))))
+          (type_identifier)
+          (type_identifier))
+        (method_elem
+          (field_identifier)
+          (parameter_list
+            (parameter_declaration
+              (identifier)
+              (mode)
+              (slice_type
+                (type_identifier))))
+          (type_identifier))
+        (method_elem
+          (mode)
+          (field_identifier)
+          (parameter_list)
+          (type_identifier))))))
+
+======================
+MethodSpec: parameters
+======================
+
+package main
+
+type Writer interface {
+	Write(p []byte, flush bool) int
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (interface_type
+        (method_elem
+          (field_identifier)
+          (parameter_list
+            (parameter_declaration
+              (identifier)
+              (slice_type
+                (type_identifier)))
+            (parameter_declaration
+              (identifier)
+              (type_identifier)))
+          (type_identifier))))))
+
+=================
+MethodSpec: plain
+=================
+
+package main
+
+type Closer interface {
+	Close()
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (interface_type
+        (method_elem
+          (field_identifier)
+          (parameter_list))))))
+
+===================
+MethodSpec: results
+===================
+
+package main
+
+type Pair interface {
+	Both() (int, string)
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (interface_type
+        (method_elem
+          (field_identifier)
+          (parameter_list)
+          (parameter_list
+            (parameter_declaration
+              (type_identifier))
+            (parameter_declaration
+              (type_identifier))))))))
+
+=========================
+MethodSpec: sink receiver
+=========================
+
+package main
+
+type Closer interface {
+	sink Close()
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (interface_type
+        (method_elem
+          (mode)
+          (field_identifier)
+          (parameter_list))))))

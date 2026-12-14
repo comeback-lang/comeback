@@ -929,6 +929,14 @@ report it, with the program that triggered it.
 cb could not read a source file or write its output. The message includes the reason the
 operating system gave, such as a file that does not exist or a directory without write
 permission.
+
+cb also refuses two kinds of files itself. It reads as a source file, or as cb.mod, only
+a regular file or a link to one: a device, a named pipe or a socket under such a name
+could make it read without end or wait without end, and a folder from anyone may hold
+one, while cb check runs on every folder an editor opens. And it reads no such file
+larger than 64 MiB, so that no folder can make it run out of memory. Remove the file, or
+give it a name that does not end in .cb; a source that large is most likely made by a
+program, and can be split over several files of its package.
 `},
 	{InternalError, "cb made a mistake of its own", `
 The program passed every check, and cb then found that what it had produced from it was

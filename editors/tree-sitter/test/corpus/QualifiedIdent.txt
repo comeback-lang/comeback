@@ -1,0 +1,276 @@
+==========================
+QualifiedIdent: conversion
+==========================
+
+package main
+
+func main() {
+	m := units.Meters(3)
+	n := units.Meters(3).Feet()
+	println(m, n, units.Scale(2))
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (call_expression
+            (selector_expression
+              (identifier)
+              (field_identifier))
+            (argument_list
+              (int_literal)))))
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (call_expression
+            (selector_expression
+              (call_expression
+                (selector_expression
+                  (identifier)
+                  (field_identifier))
+                (argument_list
+                  (int_literal)))
+              (field_identifier))
+            (argument_list))))
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (identifier)
+            (identifier)
+            (call_expression
+              (selector_expression
+                (identifier)
+                (field_identifier))
+              (argument_list
+                (int_literal)))))))))
+
+=======================
+QualifiedIdent: literal
+=======================
+
+package main
+
+func main() {
+	c := shapes.Circle{Radius: 2}
+	all := []shapes.Circle{{Radius: 1}, shapes.Circle{Radius: 3}}
+	println(c.Radius, len(all))
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (composite_literal
+            (qualified_type
+              (package_identifier)
+              (type_identifier))
+            (literal_value
+              (keyed_element
+                (literal_element
+                  (identifier))
+                (literal_element
+                  (int_literal)))))))
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (composite_literal
+            (slice_type
+              (qualified_type
+                (package_identifier)
+                (type_identifier)))
+            (literal_value
+              (literal_element
+                (literal_value
+                  (keyed_element
+                    (literal_element
+                      (identifier))
+                    (literal_element
+                      (int_literal)))))
+              (literal_element
+                (composite_literal
+                  (qualified_type
+                    (package_identifier)
+                    (type_identifier))
+                  (literal_value
+                    (keyed_element
+                      (literal_element
+                        (identifier))
+                      (literal_element
+                        (int_literal))))))))))
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (selector_expression
+              (identifier)
+              (field_identifier))
+            (call_expression
+              (identifier)
+              (argument_list
+                (identifier)))))))))
+
+====================================
+QualifiedIdent: literal in condition
+====================================
+
+package main
+
+func main() {
+	if x == shapes.Unit {
+		println(1)
+	}
+	for _, c := range shapes.All {
+		println(c.Radius)
+	}
+	switch shapes.Kind {
+	case shapes.Round:
+	}
+	if c == (shapes.Circle{Radius: 2}) {
+		println(2)
+	}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (if_statement
+        (binary_expression
+          (identifier)
+          (selector_expression
+            (identifier)
+            (field_identifier)))
+        (block
+          (expression_statement
+            (call_expression
+              (identifier)
+              (argument_list
+                (int_literal))))))
+      (for_statement
+        (range_clause
+          (expression_list
+            (identifier)
+            (identifier))
+          (selector_expression
+            (identifier)
+            (field_identifier)))
+        (block
+          (expression_statement
+            (call_expression
+              (identifier)
+              (argument_list
+                (selector_expression
+                  (identifier)
+                  (field_identifier)))))))
+      (expression_switch_statement
+        (selector_expression
+          (identifier)
+          (field_identifier))
+        (expression_case
+          (expression_list
+            (selector_expression
+              (identifier)
+              (field_identifier)))))
+      (if_statement
+        (binary_expression
+          (identifier)
+          (parenthesized_expression
+            (composite_literal
+              (qualified_type
+                (package_identifier)
+                (type_identifier))
+              (literal_value
+                (keyed_element
+                  (literal_element
+                    (identifier))
+                  (literal_element
+                    (int_literal)))))))
+        (block
+          (expression_statement
+            (call_expression
+              (identifier)
+              (argument_list
+                (int_literal)))))))))
+
+====================
+QualifiedIdent: type
+====================
+
+package main
+
+var c shapes.Circle
+
+func area(s shapes.Shape, all []shapes.Circle, by map[string]shapes.Circle?) shapes.Unit ! shapes.Problem {
+	return 0
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (var_declaration
+    (var_spec
+      (identifier)
+      (qualified_type
+        (package_identifier)
+        (type_identifier))))
+  (function_declaration
+    (identifier)
+    (parameter_list
+      (parameter_declaration
+        (identifier)
+        (qualified_type
+          (package_identifier)
+          (type_identifier)))
+      (parameter_declaration
+        (identifier)
+        (slice_type
+          (qualified_type
+            (package_identifier)
+            (type_identifier))))
+      (parameter_declaration
+        (identifier)
+        (optional_type
+          (map_type
+            (type_identifier)
+            (qualified_type
+              (package_identifier)
+              (type_identifier))))))
+    (qualified_type
+      (package_identifier)
+      (type_identifier))
+    (qualified_type
+      (package_identifier)
+      (type_identifier))
+    (block
+      (return_statement
+        (expression_list
+          (int_literal))))))

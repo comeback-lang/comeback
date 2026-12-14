@@ -1,0 +1,98 @@
+================
+ReturnStmt: bare
+================
+
+package main
+
+func main() {
+	return
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (return_statement))))
+
+===============
+ReturnStmt: one
+===============
+
+package main
+
+func one() int {
+	return 1
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (type_identifier)
+    (block
+      (return_statement
+        (expression_list
+          (int_literal))))))
+
+====================
+ReturnStmt: one line
+====================
+
+package main
+
+func one() int { return 1 }
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (type_identifier)
+    (block
+      (return_statement
+        (expression_list
+          (int_literal))))))
+
+===================
+ReturnStmt: several
+===================
+
+package main
+
+func pair() (int, string) {
+	return 1 + 2, "a"
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (parameter_list
+      (parameter_declaration
+        (type_identifier))
+      (parameter_declaration
+        (type_identifier)))
+    (block
+      (return_statement
+        (expression_list
+          (binary_expression
+            (int_literal)
+            (int_literal))
+          (interpreted_string_literal
+            (string_content)))))))

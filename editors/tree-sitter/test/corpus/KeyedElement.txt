@@ -1,0 +1,117 @@
+====================
+KeyedElement: fields
+====================
+
+package main
+
+func main() {
+	p := Point{x: 1, y: 2}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (composite_literal
+            (type_identifier)
+            (literal_value
+              (keyed_element
+                (literal_element
+                  (identifier))
+                (literal_element
+                  (int_literal)))
+              (keyed_element
+                (literal_element
+                  (identifier))
+                (literal_element
+                  (int_literal))))))))))
+
+=====================
+KeyedElement: indices
+=====================
+
+package main
+
+func main() {
+	a := [...]string{2: "c", 0: "a"}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (composite_literal
+            (array_type
+              (type_identifier))
+            (literal_value
+              (keyed_element
+                (literal_element
+                  (int_literal))
+                (literal_element
+                  (interpreted_string_literal
+                    (string_content))))
+              (keyed_element
+                (literal_element
+                  (int_literal))
+                (literal_element
+                  (interpreted_string_literal
+                    (string_content)))))))))))
+
+=================
+KeyedElement: map
+=================
+
+package main
+
+func main() {
+	m := map[string]int{"a": 1, "b": 2}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (composite_literal
+            (map_type
+              (type_identifier)
+              (type_identifier))
+            (literal_value
+              (keyed_element
+                (literal_element
+                  (interpreted_string_literal
+                    (string_content)))
+                (literal_element
+                  (int_literal)))
+              (keyed_element
+                (literal_element
+                  (interpreted_string_literal
+                    (string_content)))
+                (literal_element
+                  (int_literal))))))))))

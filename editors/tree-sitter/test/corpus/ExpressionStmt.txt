@@ -1,0 +1,70 @@
+====================
+ExpressionStmt: call
+====================
+
+package main
+
+func main() {
+	println("hi")
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (interpreted_string_literal
+              (string_content))))))))
+
+==========================
+ExpressionStmt: identifier
+==========================
+
+package main
+
+func main() {
+	println
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (expression_statement
+        (identifier)))))
+
+======================
+ExpressionStmt: string
+======================
+
+package main
+
+func main() {
+	"hi"
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (expression_statement
+        (interpreted_string_literal
+          (string_content))))))

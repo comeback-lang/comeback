@@ -1,0 +1,65 @@
+======================
+Declaration: all three
+======================
+
+package main
+
+const limit = 10
+
+var count int
+
+type Celsius float64
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (const_declaration
+    (const_spec
+      (identifier)
+      (expression_list
+        (int_literal))))
+  (var_declaration
+    (var_spec
+      (identifier)
+      (type_identifier)))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (type_identifier))))
+
+==================
+Declaration: local
+==================
+
+package main
+
+func main() {
+	const limit = 10
+	var count int
+	type Celsius float64
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (const_declaration
+        (const_spec
+          (identifier)
+          (expression_list
+            (int_literal))))
+      (var_declaration
+        (var_spec
+          (identifier)
+          (type_identifier)))
+      (type_declaration
+        (type_spec
+          (type_identifier)
+          (type_identifier))))))

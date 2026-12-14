@@ -23,6 +23,9 @@ type Program struct {
 	Globals []Global
 	Start   []int32 // the functions that run before main, in order
 	Main    int32   // the index of main in Funcs
+	// Library is set for a package that is not a program, which cb check checks and
+	// nothing builds: it need not have a function main.
+	Library bool
 	// Packages and Files say where the functions and the package variables come
 	// from. Only messages use them: a program built by hand may leave them empty.
 	Packages []Package

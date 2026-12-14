@@ -1,0 +1,363 @@
+=====================
+FunctionLit: argument
+=====================
+
+package main
+
+func main() {
+	each(xs, func(x int) {
+		total += x
+	})
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (identifier)
+            (func_literal
+              (parameter_list
+                (parameter_declaration
+                  (identifier)
+                  (type_identifier)))
+              (block
+                (assignment_statement
+                  (expression_list
+                    (identifier))
+                  (expression_list
+                    (identifier)))))))))))
+
+=====================
+FunctionLit: assigned
+=====================
+
+package main
+
+func main() {
+	add := func(a, b int) int {
+		return a + b
+	}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (func_literal
+            (parameter_list
+              (parameter_declaration
+                (identifier)
+                (identifier)
+                (type_identifier)))
+            (type_identifier)
+            (block
+              (return_statement
+                (expression_list
+                  (binary_expression
+                    (identifier)
+                    (identifier)))))))))))
+
+===================
+FunctionLit: called
+===================
+
+package main
+
+func main() {
+	n := func() int {
+		return 1
+	}()
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (call_expression
+            (func_literal
+              (parameter_list)
+              (type_identifier)
+              (block
+                (return_statement
+                  (expression_list
+                    (int_literal)))))
+            (argument_list)))))))
+
+====================
+FunctionLit: element
+====================
+
+package main
+
+func main() {
+	ops := []func(int) int{func(x int) int { return x }, double}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (composite_literal
+            (slice_type
+              (function_type
+                (parameter_list
+                  (parameter_declaration
+                    (type_identifier)))
+                (type_identifier)))
+            (literal_value
+              (literal_element
+                (func_literal
+                  (parameter_list
+                    (parameter_declaration
+                      (identifier)
+                      (type_identifier)))
+                  (type_identifier)
+                  (block
+                    (return_statement
+                      (expression_list
+                        (identifier))))))
+              (literal_element
+                (identifier)))))))))
+
+======================
+FunctionLit: in header
+======================
+
+package main
+
+func main() {
+	if func() bool { return true }() {
+	}
+	for _, f := range []func(){func() {}} {
+	}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (if_statement
+        (call_expression
+          (func_literal
+            (parameter_list)
+            (type_identifier)
+            (block
+              (return_statement
+                (expression_list
+                  (identifier)))))
+          (argument_list))
+        (block))
+      (for_statement
+        (range_clause
+          (expression_list
+            (identifier)
+            (identifier))
+          (composite_literal
+            (slice_type
+              (function_type
+                (parameter_list)))
+            (literal_value
+              (literal_element
+                (func_literal
+                  (parameter_list)
+                  (block))))))
+        (block)))))
+
+==================
+FunctionLit: modes
+==================
+
+package main
+
+func main() {
+	counts.Lock(func(m inout map[string]int) {
+		m["hits"]++
+	})
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (expression_statement
+        (call_expression
+          (selector_expression
+            (identifier)
+            (field_identifier))
+          (argument_list
+            (func_literal
+              (parameter_list
+                (parameter_declaration
+                  (identifier)
+                  (mode)
+                  (map_type
+                    (type_identifier)
+                    (type_identifier))))
+              (block
+                (inc_statement
+                  (index_expression
+                    (identifier)
+                    (interpreted_string_literal
+                      (string_content))))))))))))
+
+===================
+FunctionLit: nested
+===================
+
+package main
+
+func main() {
+	run(func() ! error {
+		v := load() or return
+		each(v, func(x int) {
+			println(x)
+		})
+		w := find(v) or {
+			return
+		}
+		return
+	})
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (func_literal
+              (parameter_list)
+              (type_identifier)
+              (block
+                (short_var_declaration
+                  (expression_list
+                    (identifier))
+                  (expression_list
+                    (or_expression
+                      (call_expression
+                        (identifier)
+                        (argument_list)))))
+                (expression_statement
+                  (call_expression
+                    (identifier)
+                    (argument_list
+                      (identifier)
+                      (func_literal
+                        (parameter_list
+                          (parameter_declaration
+                            (identifier)
+                            (type_identifier)))
+                        (block
+                          (expression_statement
+                            (call_expression
+                              (identifier)
+                              (argument_list
+                                (identifier)))))))))
+                (short_var_declaration
+                  (expression_list
+                    (identifier))
+                  (expression_list
+                    (or_expression
+                      (call_expression
+                        (identifier)
+                        (argument_list
+                          (identifier)))
+                      (block
+                        (return_statement)))))
+                (return_statement)))))))))
+
+=====================
+FunctionLit: returned
+=====================
+
+package main
+
+func counter() func() int {
+	n := 0
+	return func() int {
+		n++
+		return n
+	}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (function_type
+      (parameter_list)
+      (type_identifier))
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (int_literal)))
+      (return_statement
+        (expression_list
+          (func_literal
+            (parameter_list)
+            (type_identifier)
+            (block
+              (inc_statement
+                (identifier))
+              (return_statement
+                (expression_list
+                  (identifier))))))))))

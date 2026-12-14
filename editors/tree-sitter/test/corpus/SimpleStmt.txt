@@ -1,0 +1,63 @@
+========================
+SimpleStmt: in if header
+========================
+
+package main
+
+func main() {
+	if x := f(); x > 0 {
+	}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (if_statement
+        (short_var_declaration
+          (expression_list
+            (identifier))
+          (expression_list
+            (call_expression
+              (identifier)
+              (argument_list))))
+        (binary_expression
+          (identifier)
+          (int_literal))
+        (block)))))
+
+==========================
+SimpleStmt: send, as in Go
+==========================
+
+package main
+
+func main() {
+	ch <- v
+	if ch <- v; ok {
+	}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (send_statement
+        (identifier)
+        (identifier))
+      (if_statement
+        (send_statement
+          (identifier)
+          (identifier))
+        (identifier)
+        (block)))))

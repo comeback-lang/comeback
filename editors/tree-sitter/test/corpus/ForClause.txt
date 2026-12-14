@@ -1,0 +1,169 @@
+===============
+ForClause: full
+===============
+
+package main
+
+func main() {
+	for i := 0; i < 10; i++ {
+		println(i)
+	}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (for_statement
+        (for_clause
+          (short_var_declaration
+            (expression_list
+              (identifier))
+            (expression_list
+              (int_literal)))
+          (binary_expression
+            (identifier)
+            (int_literal))
+          (inc_statement
+            (identifier)))
+        (block
+          (expression_statement
+            (call_expression
+              (identifier)
+              (argument_list
+                (identifier)))))))))
+
+==================
+ForClause: no init
+==================
+
+package main
+
+func main() {
+	for ; i < 10; i++ {
+	}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (for_statement
+        (for_clause
+          (binary_expression
+            (identifier)
+            (int_literal))
+          (inc_statement
+            (identifier)))
+        (block)))))
+
+==================
+ForClause: no post
+==================
+
+package main
+
+func main() {
+	for i := 0; i < 10; {
+	}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (for_statement
+        (for_clause
+          (short_var_declaration
+            (expression_list
+              (identifier))
+            (expression_list
+              (int_literal)))
+          (binary_expression
+            (identifier)
+            (int_literal)))
+        (block)))))
+
+==========================
+ForClause: only semicolons
+==========================
+
+package main
+
+func main() {
+	for ;; {
+	}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (for_statement
+        (for_clause)
+        (block)))))
+
+================
+ForClause: tuple
+================
+
+package main
+
+func main() {
+	for i, j := 0, 10; i < j; i, j = i+1, j-1 {
+	}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (for_statement
+        (for_clause
+          (short_var_declaration
+            (expression_list
+              (identifier)
+              (identifier))
+            (expression_list
+              (int_literal)
+              (int_literal)))
+          (binary_expression
+            (identifier)
+            (identifier))
+          (assignment_statement
+            (expression_list
+              (identifier)
+              (identifier))
+            (expression_list
+              (binary_expression
+                (identifier)
+                (int_literal))
+              (binary_expression
+                (identifier)
+                (int_literal)))))
+        (block)))))

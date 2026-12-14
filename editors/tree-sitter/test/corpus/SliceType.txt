@@ -1,0 +1,38 @@
+====================
+SliceType: of slices
+====================
+
+package main
+
+var s [][]string
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (var_declaration
+    (var_spec
+      (identifier)
+      (slice_type
+        (slice_type
+          (type_identifier))))))
+
+=================
+SliceType: simple
+=================
+
+package main
+
+var s []int
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (var_declaration
+    (var_spec
+      (identifier)
+      (slice_type
+        (type_identifier)))))

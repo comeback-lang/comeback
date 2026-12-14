@@ -1,0 +1,211 @@
+=================
+SwitchStmt: empty
+=================
+
+package main
+
+func main() {
+	switch x {
+	}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (expression_switch_statement
+        (identifier)))))
+
+================
+SwitchStmt: init
+================
+
+package main
+
+func main() {
+	switch x := f(); x {
+	case 1:
+	}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (expression_switch_statement
+        (short_var_declaration
+          (expression_list
+            (identifier))
+          (expression_list
+            (call_expression
+              (identifier)
+              (argument_list))))
+        (identifier)
+        (expression_case
+          (expression_list
+            (int_literal)))))))
+
+=====================
+SwitchStmt: init only
+=====================
+
+package main
+
+func main() {
+	switch x := f(); {
+	case x > 0:
+	}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (expression_switch_statement
+        (short_var_declaration
+          (expression_list
+            (identifier))
+          (expression_list
+            (call_expression
+              (identifier)
+              (argument_list))))
+        (expression_case
+          (expression_list
+            (binary_expression
+              (identifier)
+              (int_literal))))))))
+
+==================
+SwitchStmt: no tag
+==================
+
+package main
+
+func main() {
+	switch {
+	case x > 0:
+		println("positive")
+	case x < 0:
+		println("negative")
+	}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (expression_switch_statement
+        (expression_case
+          (expression_list
+            (binary_expression
+              (identifier)
+              (int_literal)))
+          (expression_statement
+            (call_expression
+              (identifier)
+              (argument_list
+                (interpreted_string_literal
+                  (string_content))))))
+        (expression_case
+          (expression_list
+            (binary_expression
+              (identifier)
+              (int_literal)))
+          (expression_statement
+            (call_expression
+              (identifier)
+              (argument_list
+                (interpreted_string_literal
+                  (string_content))))))))))
+
+===============
+SwitchStmt: tag
+===============
+
+package main
+
+func main() {
+	switch x {
+	case 1:
+		println("one")
+	default:
+		println("other")
+	}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (expression_switch_statement
+        (identifier)
+        (expression_case
+          (expression_list
+            (int_literal))
+          (expression_statement
+            (call_expression
+              (identifier)
+              (argument_list
+                (interpreted_string_literal
+                  (string_content))))))
+        (default_case
+          (expression_statement
+            (call_expression
+              (identifier)
+              (argument_list
+                (interpreted_string_literal
+                  (string_content))))))))))
+
+=======================
+SwitchStmt: type switch
+=======================
+
+package main
+
+func main() {
+	switch v := x.(type) {
+	case int:
+	}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (type_switch_statement
+        (type_switch_guard
+          (expression_list
+            (identifier))
+          (identifier))
+        (type_case
+          (type_identifier))))))

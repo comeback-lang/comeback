@@ -1,0 +1,111 @@
+====================
+ExprSwitchStmt: init
+====================
+
+package main
+
+func main() {
+	switch n := f(); n {
+	case 1:
+	}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (expression_switch_statement
+        (short_var_declaration
+          (expression_list
+            (identifier))
+          (expression_list
+            (call_expression
+              (identifier)
+              (argument_list))))
+        (identifier)
+        (expression_case
+          (expression_list
+            (int_literal)))))))
+
+======================
+ExprSwitchStmt: no tag
+======================
+
+package main
+
+func main() {
+	switch {
+	case n > 0:
+		println("positive")
+	}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (expression_switch_statement
+        (expression_case
+          (expression_list
+            (binary_expression
+              (identifier)
+              (int_literal)))
+          (expression_statement
+            (call_expression
+              (identifier)
+              (argument_list
+                (interpreted_string_literal
+                  (string_content))))))))))
+
+===================
+ExprSwitchStmt: tag
+===================
+
+package main
+
+func main() {
+	switch n {
+	case 1:
+		println("one")
+	default:
+		println("many")
+	}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (expression_switch_statement
+        (identifier)
+        (expression_case
+          (expression_list
+            (int_literal))
+          (expression_statement
+            (call_expression
+              (identifier)
+              (argument_list
+                (interpreted_string_literal
+                  (string_content))))))
+        (default_case
+          (expression_statement
+            (call_expression
+              (identifier)
+              (argument_list
+                (interpreted_string_literal
+                  (string_content))))))))))

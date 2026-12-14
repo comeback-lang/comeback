@@ -287,12 +287,18 @@ func Load(targets []string) (Program, []diag.Diagnostic) {
 	l.byDir[dir] = 0
 	l.stack = append(l.stack, 0)
 	l.via = append(l.via, place{})
+	// Every file that cannot be read is reported, not only the first.
+	unread := []diag.Diagnostic{}
 	for _, n := range named {
-		text, err := host.ReadFile(n)
+		text, err := host.ReadSource(n)
 		if err != nil {
-			return l.failed(fileError("cannot read `"+n+"`", err))
+			unread = append(unread, readError(n, err)...)
+			continue
 		}
 		l.addFile(0, n, text)
+	}
+	if len(unread) > 0 {
+		return l.failed(unread)
 	}
 	l.follow(0)
 	return l.finish(0, name)
@@ -313,6 +319,33 @@ func fileError(message string, err error) []diag.Diagnostic {
 		Unlocated: true,
 		Notes:     []string{"the operating system reported: " + err.Error()},
 	}}
+}
+
+// readError returns the message for a source file or a module file that could not be
+// read, shown as the user named it. A file that is not a regular file, or that is too
+// large, has a message of its own: the operating system did not refuse it, cb did.
+func readError(shown string, err error) []diag.Diagnostic {
+	switch e := err.(type) {
+	case host.NotRegularError:
+		return []diag.Diagnostic{{
+			Code:      diag.FileError,
+			Message:   "`" + shown + "` is " + e.Kind + ", not a file that can be read as a source",
+			Unlocated: true,
+			Notes:     []string{"cb reads only regular files, and links to them: reading " + e.Kind + " may never end, and a folder from anyone may hold one"},
+			Help:      []string{"remove it, or give it a name that does not end in `" + Extension + "`"},
+		}}
+	case host.TooLargeError:
+		return []diag.Diagnostic{{
+			Code:      diag.FileError,
+			Message:   "`" + shown + "` is too large to be read as a source",
+			Unlocated: true,
+			Notes: []string{
+				"it holds " + strconv.FormatInt(e.Size, 10) + " bytes or more, and a file that cb reads holds at most " + strconv.Itoa(host.MaxSource>>20) + " MiB, so that no folder can make cb run out of memory",
+			},
+			Help: []string{"a file of this size is most likely made by a program: split what it holds over several files of its package"},
+		}}
+	}
+	return fileError("cannot read `"+shown+"`", err)
 }
 
 // failed returns a build that stopped before a file of the program was read.
@@ -697,9 +730,9 @@ func (l *loader) resolve(from int, at place, path string) int {
 	l.via = append(l.via, at)
 	for _, n := range names {
 		shown := filepath.Join(l.show(dir), n)
-		text, err := host.ReadFile(filepath.Join(dir, n))
+		text, err := host.ReadSource(filepath.Join(dir, n))
 		if err != nil {
-			l.diags = append(l.diags, fileError("cannot read `"+shown+"`", err)...)
+			l.diags = append(l.diags, readError(shown, err)...)
 			continue
 		}
 		l.addFile(p, shown, text)
@@ -1210,9 +1243,9 @@ func (l *loader) findModule(dir string) []diag.Diagnostic {
 	for at := dir; ; {
 		path := filepath.Join(at, ModFile)
 		if host.Exists(path) && !host.IsDirectory(path) {
-			text, err := host.ReadFile(path)
+			text, err := host.ReadSource(path)
 			if err != nil {
-				return fileError("cannot read `"+l.show(path)+"`", err)
+				return readError(l.show(path), err)
 			}
 			l.root = at
 			l.mod = source.New(l.show(path), text)

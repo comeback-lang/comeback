@@ -1,0 +1,51 @@
+========================
+EmbeddedField: qualified
+========================
+
+package main
+
+type Circle struct {
+	geo.Shape
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (struct_type
+        (field_declaration_list
+          (field_declaration
+            (qualified_type
+              (package_identifier)
+              (type_identifier))))))))
+
+=====================
+EmbeddedField: simple
+=====================
+
+package main
+
+type Circle struct {
+	Shape
+	radius float64
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (struct_type
+        (field_declaration_list
+          (field_declaration
+            (type_identifier))
+          (field_declaration
+            (field_identifier)
+            (type_identifier)))))))

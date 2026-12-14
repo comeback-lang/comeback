@@ -1,0 +1,7 @@
+package shelf
+
+// Twice returns the books twice.
+func Twice(books []string) ([]string, []string) {
+	other := books
+	return books, other
+}

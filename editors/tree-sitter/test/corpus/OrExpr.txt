@@ -1,0 +1,382 @@
+=============================
+OrExpr: after prefix operator
+=============================
+
+package main
+
+func main() {
+	n := -find(a) or { 0 }
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (unary_expression
+            (or_expression
+              (call_expression
+                (identifier)
+                (argument_list
+                  (identifier)))
+              (block
+                (expression_statement
+                  (int_literal))))))))))
+
+================
+OrExpr: argument
+================
+
+package main
+
+func main() {
+	println(find(k) or { 0 }, parse(s) or return)
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (or_expression
+              (call_expression
+                (identifier)
+                (argument_list
+                  (identifier)))
+              (block
+                (expression_statement
+                  (int_literal))))
+            (or_expression
+              (call_expression
+                (identifier)
+                (argument_list
+                  (identifier))))))))))
+
+=============
+OrExpr: chain
+=============
+
+package main
+
+func main() {
+	n := first() or { second() } or { 0 }
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (or_expression
+            (or_expression
+              (call_expression
+                (identifier)
+                (argument_list))
+              (block
+                (expression_statement
+                  (call_expression
+                    (identifier)
+                    (argument_list)))))
+            (block
+              (expression_statement
+                (int_literal)))))))))
+
+================
+OrExpr: fallback
+================
+
+package main
+
+func main() {
+	n := find(k) or { 0 }
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (or_expression
+            (call_expression
+              (identifier)
+              (argument_list
+                (identifier)))
+            (block
+              (expression_statement
+                (int_literal)))))))))
+
+=====================
+OrExpr: inside binary
+=====================
+
+package main
+
+func main() {
+	n := find(a) or { 0 } + find(b) or { 1 } * 2
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (binary_expression
+            (or_expression
+              (call_expression
+                (identifier)
+                (argument_list
+                  (identifier)))
+              (block
+                (expression_statement
+                  (int_literal))))
+            (binary_expression
+              (or_expression
+                (call_expression
+                  (identifier)
+                  (argument_list
+                    (identifier)))
+                (block
+                  (expression_statement
+                    (int_literal))))
+              (int_literal))))))))
+
+================
+OrExpr: on index
+================
+
+package main
+
+func main() {
+	n := m[k] or { 0 }
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (or_expression
+            (index_expression
+              (identifier)
+              (identifier))
+            (block
+              (expression_statement
+                (int_literal)))))))))
+
+=========================
+OrExpr: on selector chain
+=========================
+
+package main
+
+func main() {
+	n := cfg.section(name).value(key) or return
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (or_expression
+            (call_expression
+              (selector_expression
+                (call_expression
+                  (selector_expression
+                    (identifier)
+                    (field_identifier))
+                  (argument_list
+                    (identifier)))
+                (field_identifier))
+              (argument_list
+                (identifier)))))))))
+
+=================
+OrExpr: or return
+=================
+
+package main
+
+func main() {
+	n := parse(s) or return
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (or_expression
+            (call_expression
+              (identifier)
+              (argument_list
+                (identifier)))))))))
+
+=============================
+OrExpr: parenthesized operand
+=============================
+
+package main
+
+func main() {
+	n := (a + find(k) or { 0 }) or return
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (or_expression
+            (parenthesized_expression
+              (binary_expression
+                (identifier)
+                (or_expression
+                  (call_expression
+                    (identifier)
+                    (argument_list
+                      (identifier)))
+                  (block
+                    (expression_statement
+                      (int_literal))))))))))))
+
+====================
+OrExpr: return value
+====================
+
+package main
+
+func main() {
+	return parse(s) or return
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (return_statement
+        (expression_list
+          (or_expression
+            (call_expression
+              (identifier)
+              (argument_list
+                (identifier)))))))))
+
+=================
+OrExpr: statement
+=================
+
+package main
+
+func main() {
+	save(path) or return
+	save(path) or {
+		println("not saved")
+	}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (expression_statement
+        (or_expression
+          (call_expression
+            (identifier)
+            (argument_list
+              (identifier)))))
+      (expression_statement
+        (or_expression
+          (call_expression
+            (identifier)
+            (argument_list
+              (identifier)))
+          (block
+            (expression_statement
+              (call_expression
+                (identifier)
+                (argument_list
+                  (interpreted_string_literal
+                    (string_content)))))))))))

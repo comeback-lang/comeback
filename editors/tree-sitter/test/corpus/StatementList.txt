@@ -1,0 +1,126 @@
+=========================
+StatementList: semicolons
+=========================
+
+package main
+
+func main() {
+	a := 1; b := 2; println(a, b)
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (int_literal)))
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (int_literal)))
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (identifier)
+            (identifier)))))))
+
+======================
+StatementList: several
+======================
+
+package main
+
+func main() {
+	a := 1
+	b := 2
+	println(a, b)
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (int_literal)))
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (int_literal)))
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (identifier)
+            (identifier)))))))
+
+==========================================================
+StatementList: a comment that spans lines ends a statement
+==========================================================
+
+package main
+
+func main() {
+	x := 1 /* a comment
+	over lines */ y := 2
+	z := 3 /* on one line */
+}
+
+var a = 1 /*
+*/ var b = 2
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (int_literal)))
+      (comment)
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (int_literal)))
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (int_literal)))
+      (comment)))
+  (var_declaration
+    (var_spec
+      (identifier)
+      (expression_list
+        (int_literal))))
+  (comment)
+  (var_declaration
+    (var_spec
+      (identifier)
+      (expression_list
+        (int_literal)))))

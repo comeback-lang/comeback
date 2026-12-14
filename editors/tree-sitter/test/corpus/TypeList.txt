@@ -1,0 +1,121 @@
+=======================
+TypeList: literal types
+=======================
+
+package main
+
+func main() {
+	switch x.(type) {
+	case []int, map[string]int, [4]byte, int?:
+	}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (type_switch_statement
+        (type_switch_guard
+          (identifier))
+        (type_case
+          (slice_type
+            (type_identifier))
+          (map_type
+            (type_identifier)
+            (type_identifier))
+          (array_type
+            (int_literal)
+            (type_identifier))
+          (optional_type
+            (type_identifier)))))))
+
+==============
+TypeList: none
+==============
+
+package main
+
+func main() {
+	switch x.(type) {
+	case none:
+	case int:
+	}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (type_switch_statement
+        (type_switch_guard
+          (identifier))
+        (type_case
+          (type_identifier))
+        (type_case
+          (type_identifier))))))
+
+=============
+TypeList: one
+=============
+
+package main
+
+func main() {
+	switch x.(type) {
+	case int:
+	}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (type_switch_statement
+        (type_switch_guard
+          (identifier))
+        (type_case
+          (type_identifier))))))
+
+=================
+TypeList: several
+=================
+
+package main
+
+func main() {
+	switch x.(type) {
+	case int, int64, uint8:
+	}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (type_switch_statement
+        (type_switch_guard
+          (identifier))
+        (type_case
+          (type_identifier)
+          (type_identifier)
+          (type_identifier))))))

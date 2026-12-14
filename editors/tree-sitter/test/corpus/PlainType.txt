@@ -1,0 +1,123 @@
+===================
+PlainType: optional
+===================
+
+package main
+
+var x int?
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (var_declaration
+    (var_spec
+      (identifier)
+      (optional_type
+        (type_identifier)))))
+
+=======================
+PlainType: optional key
+=======================
+
+package main
+
+var x map[int?]string
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (var_declaration
+    (var_spec
+      (identifier)
+      (map_type
+        (optional_type
+          (type_identifier))
+        (type_identifier)))))
+
+=======================
+PlainType: optional map
+=======================
+
+package main
+
+var x map[string]int?
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (var_declaration
+    (var_spec
+      (identifier)
+      (optional_type
+        (map_type
+          (type_identifier)
+          (type_identifier))))))
+
+===============================
+PlainType: optional of optional
+===============================
+
+package main
+
+var x int??
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (var_declaration
+    (var_spec
+      (identifier)
+      (optional_type
+        (optional_type
+          (type_identifier))))))
+
+=========================
+PlainType: optional slice
+=========================
+
+package main
+
+var x []int?
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (var_declaration
+    (var_spec
+      (identifier)
+      (optional_type
+        (slice_type
+          (type_identifier))))))
+
+==========================
+PlainType: optional struct
+==========================
+
+package main
+
+var x struct{ a int }?
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (var_declaration
+    (var_spec
+      (identifier)
+      (optional_type
+        (struct_type
+          (field_declaration_list
+            (field_declaration
+              (field_identifier)
+              (type_identifier))))))))

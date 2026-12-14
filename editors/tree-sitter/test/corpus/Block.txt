@@ -1,0 +1,112 @@
+============
+Block: empty
+============
+
+package main
+
+func main() {
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block)))
+
+=======================
+Block: empty statements
+=======================
+
+package main
+
+func main() {
+	;;
+	println("a");
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (empty_statement)
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (interpreted_string_literal
+              (string_content))))))))
+
+=============
+Block: nested
+=============
+
+package main
+
+func main() {
+	{
+		println("inner")
+	}
+	println("outer")
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (block
+        (expression_statement
+          (call_expression
+            (identifier)
+            (argument_list
+              (interpreted_string_literal
+                (string_content))))))
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (interpreted_string_literal
+              (string_content))))))))
+
+===============
+Block: one line
+===============
+
+package main
+
+func main() { println("a"); println("b") }
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (interpreted_string_literal
+              (string_content)))))
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (interpreted_string_literal
+              (string_content))))))))

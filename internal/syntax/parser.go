@@ -43,7 +43,7 @@ var contextual = []string{"inout", "sink", "view", "from", "shared", "or", "exte
 // from one file into the next.
 func Parse(file source.File, toks []Token) (Tree, []diag.Diagnostic) {
 	p := parser{file: file}
-	p.tree = Tree{File: file, Nodes: []Node{{Kind: NodeNone}}, Lists: []int32{0}, Names: intern.New(), Files: []FileRoot{}}
+	p.tree = Tree{File: file, Nodes: []Node{{Kind: NodeNone}}, Lists: []int32{0}, Names: intern.New(), Files: []FileRoot{}, Marks: []Mark{}}
 	part := []Token{}
 	for _, tok := range toks {
 		if tok.Bad {
@@ -418,6 +418,11 @@ func (p *parser) through() source.Span {
 	return first
 }
 
+// mark records what the parser reads the current token as, for Classify.
+func (p *parser) mark(class Class) {
+	p.tree.Marks = append(p.tree.Marks, Mark{At: p.tok().Span.Start, Class: class})
+}
+
 // isWord reports whether a token is the identifier with the given text. The comeback
 // keywords (`or`, `extern`, `view` and the others) are contextual: the lexer returns
 // them as identifiers and the parser recognizes them where they can occur.
@@ -578,8 +583,10 @@ func (p *parser) parseFile() FileRoot {
 			p.endOfDeclaration()
 		case p.startsExtern():
 			p.unsupported(tok.Span, "`extern` declarations")
+			p.mark(ClassContextual)
 			p.advance()
 			if p.isWord(p.tok(), "blocking") {
+				p.mark(ClassContextual)
 				p.advance()
 			}
 			if p.tok().Kind == Func {

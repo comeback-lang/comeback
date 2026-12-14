@@ -1,0 +1,97 @@
+==========================
+ArrayType: constant length
+==========================
+
+package main
+
+var a [N * 2]int
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (var_declaration
+    (var_spec
+      (identifier)
+      (array_type
+        (binary_expression
+          (identifier)
+          (int_literal))
+        (type_identifier)))))
+
+===================
+ArrayType: ellipsis
+===================
+
+package main
+
+func main() {
+	a := [...]int{1, 2, 3}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (composite_literal
+            (array_type
+              (type_identifier))
+            (literal_value
+              (literal_element
+                (int_literal))
+              (literal_element
+                (int_literal))
+              (literal_element
+                (int_literal)))))))))
+
+====================
+ArrayType: of arrays
+====================
+
+package main
+
+var grid [3][4]float64
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (var_declaration
+    (var_spec
+      (identifier)
+      (array_type
+        (int_literal)
+        (array_type
+          (int_literal)
+          (type_identifier))))))
+
+=================
+ArrayType: simple
+=================
+
+package main
+
+var a [3]int
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (var_declaration
+    (var_spec
+      (identifier)
+      (array_type
+        (int_literal)
+        (type_identifier)))))

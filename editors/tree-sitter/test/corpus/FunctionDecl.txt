@@ -1,0 +1,114 @@
+====================
+FunctionDecl: method
+====================
+
+package main
+
+func (p point) show() {
+}
+
+func main() {}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (method_declaration
+    (receiver
+      (identifier)
+      (type_identifier))
+    (field_identifier)
+    (parameter_list)
+    (block))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block)))
+
+===================================
+FunctionDecl: parameters and result
+===================================
+
+package main
+
+func add(a int, b int) int {
+	return a + b
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list
+      (parameter_declaration
+        (identifier)
+        (type_identifier))
+      (parameter_declaration
+        (identifier)
+        (type_identifier)))
+    (type_identifier)
+    (block
+      (return_statement
+        (expression_list
+          (binary_expression
+            (identifier)
+            (identifier)))))))
+
+====================
+FunctionDecl: simple
+====================
+
+package main
+
+func main() {
+	println("hi")
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (interpreted_string_literal
+              (string_content))))))))
+
+=======================================
+FunctionDecl: type parameters, as in Go
+=======================================
+
+package main
+
+func first[T any](s []T) T {
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (type_parameter_list
+      (type_parameter_declaration
+        (type_identifier)
+        (type_constraint
+          (type_identifier))))
+    (parameter_list
+      (parameter_declaration
+        (identifier)
+        (slice_type
+          (type_identifier))))
+    (type_identifier)
+    (block)))

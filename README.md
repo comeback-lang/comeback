@@ -323,6 +323,11 @@ Commands:
   IR and `--emit-mir` writes the compiler's middle representation.
   `--target=wasm32-wasip1` builds a WebAssembly module instead (see WebAssembly, below).
 * `cb run file.cb [arguments]` compiles a program and runs it; a directory works here too.
+* `cb check file.cb` runs every check of `cb build` and stops before generating code: it
+  writes no file and needs no clang, and reports exactly what `cb build` would, also as
+  JSON with `--diagnostics=json`. A package that is not `package main` is checked as a
+  library, which `cb build` would refuse as not a program. It is what an editor runs on
+  save.
 * `cb mod init path` writes the `cb.mod` of a new program.
 * `cb explain [code]` explains a diagnostic code, or lists them all.
 * `cb version`
@@ -372,6 +377,7 @@ just check        # formatting, static checks, unit tests and the golden suite
 just compat       # the programs that are also Go programs must print the same in Go
 just sanitize     # the golden programs again, under AddressSanitizer and its leak checker
 just wasi         # the programs that must run, built for WebAssembly and run under Node
+just editors      # the grammars and the VS Code extension (see Editors, below)
 just              # lists every recipe
 ```
 
@@ -408,6 +414,39 @@ natively; runaway recursion in smaller frames ends in a trap of the runtime, whe
 it ends in a signal. The page that runs programs in a browser, and goroutines and `recover`
 on WebAssembly, come later.
 
+## Editors
+
+The editor support lives in `editors/`, and a change of syntax changes it too: its tests
+fail until the grammars read the new syntax.
+
+* `editors/vscode`: the extension for Visual Studio Code. It highlights comeback, checks
+  the package of a file with `cb check` when the file is opened and saved, and shows every
+  diagnostic with its related places, its notes and its help, the compiler's fixes as
+  Quick Fixes, and the explanation of a code. It runs the `cb` on the `PATH`, or the one
+  the user setting `comeback.cbPath` names. `just vsix` packages it as
+  `_OUT/comeback-0.1.0.vsix`, which `code --install-extension` installs.
+* `editors/textmate`: the TextMate grammar, which VS Code uses and other editors read.
+* `editors/tree-sitter`: the tree-sitter grammar with its queries, for Neovim, Helix,
+  Zed and other editors built on tree-sitter. The parser generated from it is published
+  in [comeback-lang/tree-sitter-comeback](https://github.com/comeback-lang/tree-sitter-comeback).
+
+Both grammars are held to the compiler. On every program of the tests that is valid
+comeback, each gives every token the class that comeback's own lexer and parser give it
+(`tools/cbtokens` prints them), every keyword and operator of the language among them,
+and the tree-sitter parser reads the program without an error. A program counts as valid
+when its only mistakes are forms the compiler does not compile yet (E0199): the grammars
+read those too. The builtin `clone` is held apart: every call the checker resolves to it,
+and no other name, gets its own color.
+
+TextMate reads a line by patterns, not by a parse, so a few spellings that the formatter
+never writes are colored by a guess: a general comment between an operand and the `&`
+after it, or between a name and its mode (`a /* m */ & b`, `b /* c */ inout Buf`), and a
+logical not followed by a space (`f(! ok)`), which is colored as the `!` of a result. `just editors` runs these tests and the extension's. It needs a C compiler, Node,
+the development packages of the extension, installed with `npm ci --ignore-scripts` in
+`editors/vscode`, and a display for VS Code (`xvfb-run -a just editors` where there is
+none); it downloads the pinned tree-sitter tool and a VS Code for the test, each checked
+against its hash.
+
 ## Layout
 
 | Path | Contents |
@@ -429,7 +468,9 @@ on WebAssembly, come later.
 | `internal/build` | the driver: source file to LLVM IR to executable, through clang |
 | `doc/spec/grammar.ebnf` | the grammar; the tests keep it in step with the lexer and the parser |
 | `tools/cbvet` | the analyzer that keeps Stage 0 inside Convertible Go |
-| `tests/` | the golden harness, with programs that must run (`run/`), programs the compiler must reject (`fail/`) and programs with their expected MIR (`mir/`) |
+| `tools/cbtokens` | what the compiler reads each token as, for the tests of the grammars |
+| `editors/` | the TextMate and tree-sitter grammars and the VS Code extension |
+| `tests/` | the golden harness, with programs that must run (`run/`), programs the compiler must reject (`fail/`), programs with their expected MIR (`mir/`) and libraries that only `cb check` takes (`check/`) |
 
 ## Contributing
 

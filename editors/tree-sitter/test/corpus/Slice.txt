@@ -1,0 +1,142 @@
+===========
+Slice: both
+===========
+
+package main
+
+func main() {
+	w := s[1:3]
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (slice_expression
+            (identifier)
+            (int_literal)
+            (int_literal)))))))
+
+==================
+Slice: expressions
+==================
+
+package main
+
+func main() {
+	w := s[i+1 : len(s)-1]
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (slice_expression
+            (identifier)
+            (binary_expression
+              (identifier)
+              (int_literal))
+            (binary_expression
+              (call_expression
+                (identifier)
+                (argument_list
+                  (identifier)))
+              (int_literal))))))))
+
+==============
+Slice: neither
+==============
+
+package main
+
+func main() {
+	w := s[:]
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (slice_expression
+            (identifier)))))))
+
+==============
+Slice: no high
+==============
+
+package main
+
+func main() {
+	w := s[1:]
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (slice_expression
+            (identifier)
+            (int_literal)))))))
+
+=============
+Slice: no low
+=============
+
+package main
+
+func main() {
+	w := s[:3]
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (slice_expression
+            (identifier)
+            (int_literal)))))))

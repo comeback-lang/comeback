@@ -1,0 +1,98 @@
+{
+  "name": "comeback",
+  "displayName": "comeback",
+  "description": "The comeback programming language: highlighting, and the compiler's messages with their fixes.",
+  "version": "0.1.0",
+  "publisher": "comeback-lang",
+  "license": "BSD-3-Clause",
+  "author": "The comeback contributors",
+  "homepage": "https://cblang.dev",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/comeback-lang/comeback.git",
+    "directory": "editors/vscode"
+  },
+  "bugs": {
+    "url": "https://github.com/comeback-lang/comeback/issues"
+  },
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Linters"
+  ],
+  "keywords": [
+    "comeback",
+    "cb"
+  ],
+  "icon": "icons/comeback.png",
+  "main": "./src/extension.js",
+  "activationEvents": [
+    "onLanguage:comeback"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": true,
+      "description": "Checking a program runs none of its code, so the extension checks programs in a folder that is not trusted too. The path of cb is a setting only the user can set, never a folder."
+    },
+    "virtualWorkspaces": false
+  },
+  "contributes": {
+    "languages": [
+      {
+        "id": "comeback",
+        "aliases": [
+          "comeback"
+        ],
+        "extensions": [
+          ".cb"
+        ],
+        "configuration": "./language-configuration.json",
+        "icon": {
+          "light": "./icons/file-light.svg",
+          "dark": "./icons/file-dark.svg"
+        }
+      }
+    ],
+    "grammars": [
+      {
+        "language": "comeback",
+        "scopeName": "source.comeback",
+        "path": "./syntaxes/comeback.tmLanguage.json"
+      }
+    ],
+    "configuration": {
+      "title": "comeback",
+      "properties": {
+        "comeback.cbPath": {
+          "type": "string",
+          "default": "cb",
+          "scope": "machine",
+          "markdownDescription": "The path of the comeback compiler, `cb`. The default finds `cb` on the `PATH`. Only your user settings can set it, never the settings of a folder, so that a folder cannot choose the program the extension runs."
+        }
+      }
+    },
+    "commands": [
+      {
+        "command": "comeback.explain",
+        "title": "Explain a compiler message",
+        "category": "comeback"
+      },
+      {
+        "command": "comeback.checkPackage",
+        "title": "Check the package of this file",
+        "category": "comeback"
+      }
+    ]
+  },
+  "scripts": {
+    "test": "node --test test/unit/*.test.js"
+  },
+  "devDependencies": {
+    "@vscode/test-electron": "3.1.0",
+    "@vscode/vsce": "4.1.1",
+    "vscode-oniguruma": "2.0.1",
+    "vscode-textmate": "9.4.1"
+  }
+}

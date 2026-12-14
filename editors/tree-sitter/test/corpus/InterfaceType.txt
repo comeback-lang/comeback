@@ -1,0 +1,120 @@
+=============================
+InterfaceType: as a parameter
+=============================
+
+package main
+
+func show(v interface{ String() string }) {
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list
+      (parameter_declaration
+        (identifier)
+        (interface_type
+          (method_elem
+            (field_identifier)
+            (parameter_list)
+            (type_identifier)))))
+    (block)))
+
+====================
+InterfaceType: empty
+====================
+
+package main
+
+type Any interface{}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (interface_type))))
+
+======================
+InterfaceType: methods
+======================
+
+package main
+
+type Shape interface {
+	Area() float64
+	Name() string
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (interface_type
+        (method_elem
+          (field_identifier)
+          (parameter_list)
+          (type_identifier))
+        (method_elem
+          (field_identifier)
+          (parameter_list)
+          (type_identifier))))))
+
+=======================
+InterfaceType: one line
+=======================
+
+package main
+
+type Stringer interface{ String() string }
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (interface_type
+        (method_elem
+          (field_identifier)
+          (parameter_list)
+          (type_identifier))))))
+
+===========================
+InterfaceType: one line two
+===========================
+
+package main
+
+type Shape interface{ Area() float64; Name() string }
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (interface_type
+        (method_elem
+          (field_identifier)
+          (parameter_list)
+          (type_identifier))
+        (method_elem
+          (field_identifier)
+          (parameter_list)
+          (type_identifier))))))

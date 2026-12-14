@@ -1,0 +1,253 @@
+================
+Type: error only
+================
+
+package main
+
+var r ! ParseError = check(s)
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (var_declaration
+    (var_spec
+      (identifier)
+      (result_type
+        (type_identifier))
+      (expression_list
+        (call_expression
+          (identifier)
+          (argument_list
+            (identifier)))))))
+
+==================
+Type: field result
+==================
+
+package main
+
+type Cell struct {
+	value int ! ParseError
+	next  Cell?
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (struct_type
+        (field_declaration_list
+          (field_declaration
+            (field_identifier)
+            (result_type
+              (type_identifier)
+              (type_identifier)))
+          (field_declaration
+            (field_identifier)
+            (optional_type
+              (type_identifier))))))))
+
+===============
+Type: interface
+===============
+
+package main
+
+var x interface{}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (var_declaration
+    (var_spec
+      (identifier)
+      (interface_type))))
+
+==============
+Type: optional
+==============
+
+package main
+
+var x int?
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (var_declaration
+    (var_spec
+      (identifier)
+      (optional_type
+        (type_identifier)))))
+
+=====================
+Type: optional result
+=====================
+
+package main
+
+var r int? ! ParseError = parse(s)
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (var_declaration
+    (var_spec
+      (identifier)
+      (result_type
+        (optional_type
+          (type_identifier))
+        (type_identifier))
+      (expression_list
+        (call_expression
+          (identifier)
+          (argument_list
+            (identifier)))))))
+
+==========================
+Type: parameter error only
+==========================
+
+package main
+
+func keep(r int ! ParseError, e (! ParseError)) {
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list
+      (parameter_declaration
+        (identifier)
+        (result_type
+          (type_identifier)
+          (type_identifier)))
+      (parameter_declaration
+        (identifier)
+        (parenthesized_type
+          (result_type
+            (type_identifier)))))
+    (block)))
+
+==============================
+Type: parameter unnamed result
+==============================
+
+package main
+
+func keep(int ! ParseError, bool) {
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list
+      (parameter_declaration
+        (result_type
+          (type_identifier)
+          (type_identifier)))
+      (parameter_declaration
+        (type_identifier)))
+    (block)))
+
+===================
+Type: parenthesized
+===================
+
+package main
+
+var x (int)
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (var_declaration
+    (var_spec
+      (identifier)
+      (parenthesized_type
+        (type_identifier)))))
+
+===============
+Type: qualified
+===============
+
+package main
+
+var t time.Duration
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (var_declaration
+    (var_spec
+      (identifier)
+      (qualified_type
+        (package_identifier)
+        (type_identifier)))))
+
+============
+Type: result
+============
+
+package main
+
+var r int ! ParseError = parse(s)
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (var_declaration
+    (var_spec
+      (identifier)
+      (result_type
+        (type_identifier)
+        (type_identifier))
+      (expression_list
+        (call_expression
+          (identifier)
+          (argument_list
+            (identifier)))))))
+
+======================
+Type: shared as a name
+======================
+
+package main
+
+var x shared
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (var_declaration
+    (var_spec
+      (identifier)
+      (type_identifier))))

@@ -1,0 +1,37 @@
+===================
+IdentifierList: one
+===================
+
+package main
+
+var a int
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (var_declaration
+    (var_spec
+      (identifier)
+      (type_identifier))))
+
+=====================
+IdentifierList: three
+=====================
+
+package main
+
+var a, b, c int
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (var_declaration
+    (var_spec
+      (identifier)
+      (identifier)
+      (identifier)
+      (type_identifier))))

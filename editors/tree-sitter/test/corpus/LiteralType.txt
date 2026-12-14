@@ -1,0 +1,196 @@
+==================
+LiteralType: array
+==================
+
+package main
+
+func main() {
+	a := [2]int{1, 2}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (composite_literal
+            (array_type
+              (int_literal)
+              (type_identifier))
+            (literal_value
+              (literal_element
+                (int_literal))
+              (literal_element
+                (int_literal)))))))))
+
+===========================
+LiteralType: array ellipsis
+===========================
+
+package main
+
+func main() {
+	a := [...]string{"a", "b"}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (composite_literal
+            (array_type
+              (type_identifier))
+            (literal_value
+              (literal_element
+                (interpreted_string_literal
+                  (string_content)))
+              (literal_element
+                (interpreted_string_literal
+                  (string_content))))))))))
+
+================
+LiteralType: map
+================
+
+package main
+
+func main() {
+	m := map[string]int{"a": 1}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (composite_literal
+            (map_type
+              (type_identifier)
+              (type_identifier))
+            (literal_value
+              (keyed_element
+                (literal_element
+                  (interpreted_string_literal
+                    (string_content)))
+                (literal_element
+                  (int_literal))))))))))
+
+=================
+LiteralType: name
+=================
+
+package main
+
+func main() {
+	p := Point{}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (composite_literal
+            (type_identifier)
+            (literal_value)))))))
+
+==================
+LiteralType: slice
+==================
+
+package main
+
+func main() {
+	s := []int{1, 2}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (composite_literal
+            (slice_type
+              (type_identifier))
+            (literal_value
+              (literal_element
+                (int_literal))
+              (literal_element
+                (int_literal)))))))))
+
+===================
+LiteralType: struct
+===================
+
+package main
+
+func main() {
+	p := struct{ x, y int }{1, 2}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (composite_literal
+            (struct_type
+              (field_declaration_list
+                (field_declaration
+                  (field_identifier)
+                  (field_identifier)
+                  (type_identifier))))
+            (literal_value
+              (literal_element
+                (int_literal))
+              (literal_element
+                (int_literal)))))))))

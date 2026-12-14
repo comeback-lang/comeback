@@ -734,6 +734,19 @@ func Check(tree syntax.Tree) (Info, []diag.Diagnostic) {
 // passes that follow work on: in it a name of another package, `shapes.Area`, is one
 // name.
 func CheckProgram(tree syntax.Tree, packages []Package, imports []Import, goal int, on machine.Target) (syntax.Tree, Info, []diag.Diagnostic) {
+	return checkAll(tree, packages, imports, goal, on, true)
+}
+
+// CheckPackage checks a package as CheckProgram checks a program, whether the package
+// is a program or not: a package that is not `package main` is checked as a library,
+// with every check but that it be a program, which only building and running ask (cb
+// check). A package main is checked as a program, and must have its function main.
+func CheckPackage(tree syntax.Tree, packages []Package, imports []Import, goal int, on machine.Target) (syntax.Tree, Info, []diag.Diagnostic) {
+	return checkAll(tree, packages, imports, goal, on, false)
+}
+
+// checkAll checks the packages; program says that goal must be a program.
+func checkAll(tree syntax.Tree, packages []Package, imports []Import, goal int, on machine.Target, program bool) (syntax.Tree, Info, []diag.Diagnostic) {
 	nodes := make([]syntax.Node, len(tree.Nodes))
 	copy(nodes, tree.Nodes)
 	tree.Nodes = nodes
@@ -760,7 +773,9 @@ func CheckProgram(tree syntax.Tree, packages []Package, imports []Import, goal i
 	c.declareUniverse()
 	c.on = machine.Or(on)
 	c.setUp(packages, imports, goal)
-	c.program()
+	if program {
+		c.program()
+	}
 	methods := c.collect()
 	c.collectImports()
 	for _, fi := range methods {
@@ -1090,6 +1105,12 @@ func later(name string) (string, bool) {
 		return "predeclared type", true
 	}
 	return "", false
+}
+
+// goalIsMain says whether the package that is built is a package main.
+func (c *checker) goalIsMain() bool {
+	clause := c.clause(c.goal)
+	return clause != 0 && c.tree.Name(clause) == "main"
 }
 
 // program checks that the package that is built is a program: package main.

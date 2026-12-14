@@ -1,0 +1,40 @@
+==================
+MapType: of slices
+==================
+
+package main
+
+var m map[string][]int
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (var_declaration
+    (var_spec
+      (identifier)
+      (map_type
+        (type_identifier)
+        (slice_type
+          (type_identifier))))))
+
+===============
+MapType: simple
+===============
+
+package main
+
+var m map[string]int
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (var_declaration
+    (var_spec
+      (identifier)
+      (map_type
+        (type_identifier)
+        (type_identifier)))))

@@ -1,0 +1,305 @@
+=======================
+Arguments: nested calls
+=======================
+
+package main
+
+func main() {
+	println(max(a, min(b, c)))
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (call_expression
+              (identifier)
+              (argument_list
+                (identifier)
+                (call_expression
+                  (identifier)
+                  (argument_list
+                    (identifier)
+                    (identifier)))))))))))
+
+===============
+Arguments: none
+===============
+
+package main
+
+func main() {
+	println()
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list))))))
+
+==============
+Arguments: one
+==============
+
+package main
+
+func main() {
+	println("a")
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (interpreted_string_literal
+              (string_content))))))))
+
+==================
+Arguments: several
+==================
+
+package main
+
+func main() {
+	println("a", "b", "c")
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (interpreted_string_literal
+              (string_content))
+            (interpreted_string_literal
+              (string_content))
+            (interpreted_string_literal
+              (string_content))))))))
+
+========================
+Arguments: several lines
+========================
+
+package main
+
+func main() {
+	println(
+		"a",
+		"b",
+	)
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (interpreted_string_literal
+              (string_content))
+            (interpreted_string_literal
+              (string_content))))))))
+
+=================
+Arguments: spread
+=================
+
+package main
+
+func main() {
+	println(sum(xs...))
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (call_expression
+              (identifier)
+              (argument_list
+                (identifier)))))))))
+
+=========================
+Arguments: trailing comma
+=========================
+
+package main
+
+func main() {
+	println("a", "b",)
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (interpreted_string_literal
+              (string_content))
+            (interpreted_string_literal
+              (string_content))))))))
+
+========================
+Arguments: type argument
+========================
+
+package main
+
+func main() {
+	s := make([]int, 3)
+	m := make(map[string]int)
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (call_expression
+            (identifier)
+            (argument_list
+              (slice_type
+                (type_identifier))
+              (int_literal)))))
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (call_expression
+            (identifier)
+            (argument_list
+              (map_type
+                (type_identifier)
+                (type_identifier)))))))))
+
+===================
+Arguments: variadic
+===================
+
+package main
+
+func main() {
+	println(parts...)
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (identifier)))))))
+
+===================================
+Arguments: a channel type, as in Go
+===================================
+
+package main
+
+func main() {
+	jobs := make(chan Job, 16)
+	done := make(<-chan bool)
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (call_expression
+            (identifier)
+            (argument_list
+              (channel_type
+                (type_identifier))
+              (int_literal)))))
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (call_expression
+            (identifier)
+            (argument_list
+              (channel_type
+                (type_identifier)))))))))

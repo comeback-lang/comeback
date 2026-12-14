@@ -1,0 +1,185 @@
+==================
+Operand: composite
+==================
+
+package main
+
+func main() {
+	println([]string{"a"})
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (composite_literal
+              (slice_type
+                (type_identifier))
+              (literal_value
+                (literal_element
+                  (interpreted_string_literal
+                    (string_content)))))))))))
+
+=========================
+Operand: function literal
+=========================
+
+package main
+
+func main() {
+	func() {
+	}()
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (expression_statement
+        (call_expression
+          (func_literal
+            (parameter_list)
+            (block))
+          (argument_list))))))
+
+===================
+Operand: identifier
+===================
+
+package main
+
+func main() {
+	println(name)
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (identifier)))))))
+
+======================
+Operand: parenthesized
+======================
+
+package main
+
+func main() {
+	println(("hi"))
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (parenthesized_expression
+              (interpreted_string_literal
+                (string_content)))))))))
+
+===================
+Operand: raw string
+===================
+
+package main
+
+func main() {
+	println(`a "raw" string`)
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (raw_string_literal)))))))
+
+=============
+Operand: rune
+=============
+
+package main
+
+func main() {
+	println('a')
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (rune_literal)))))))
+
+===============
+Operand: string
+===============
+
+package main
+
+func main() {
+	println("hi")
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (interpreted_string_literal
+              (string_content))))))))

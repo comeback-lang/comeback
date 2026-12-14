@@ -1,0 +1,368 @@
+================
+Mode: blank name
+================
+
+package main
+
+type Reader interface {
+	Read(_ inout []byte) int ! error
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (interface_type
+        (method_elem
+          (field_identifier)
+          (parameter_list
+            (parameter_declaration
+              (identifier)
+              (mode)
+              (slice_type
+                (type_identifier))))
+          (type_identifier)
+          (type_identifier))))))
+
+===========
+Mode: inout
+===========
+
+package main
+
+func (c inout Counter) Add(n int) {
+	c.n += n
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (method_declaration
+    (receiver
+      (identifier)
+      (mode)
+      (type_identifier))
+    (field_identifier)
+    (parameter_list
+      (parameter_declaration
+        (identifier)
+        (type_identifier)))
+    (block
+      (assignment_statement
+        (expression_list
+          (selector_expression
+            (identifier)
+            (field_identifier)))
+        (expression_list
+          (identifier))))))
+
+=====================
+Mode: inout as a name
+=====================
+
+package main
+
+func (inout Counter) Zero() {
+}
+
+func f(inout int, sink int) {
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (method_declaration
+    (receiver
+      (identifier)
+      (type_identifier))
+    (field_identifier)
+    (parameter_list)
+    (block))
+  (function_declaration
+    (identifier)
+    (parameter_list
+      (parameter_declaration
+        (identifier)
+        (type_identifier))
+      (parameter_declaration
+        (identifier)
+        (type_identifier)))
+    (block)))
+
+=====================
+Mode: inout parameter
+=====================
+
+package main
+
+func add(total inout int, n int) {
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list
+      (parameter_declaration
+        (identifier)
+        (mode)
+        (type_identifier))
+      (parameter_declaration
+        (identifier)
+        (type_identifier)))
+    (block)))
+
+===============
+Mode: inout var
+===============
+
+package main
+
+type Stack []int
+
+func (s inout var Stack) Push(v int) {
+}
+
+func fill(dst inout var []byte, a, b inout var []int, n int) {
+}
+
+type Filler func(dst inout var []byte) int
+
+type Pusher interface {
+	inout var Push(v int)
+	inout Peek() int
+}
+
+var grow = func(xs inout var []int) {}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (slice_type
+        (type_identifier))))
+  (method_declaration
+    (receiver
+      (identifier)
+      (mode)
+      (type_identifier))
+    (field_identifier)
+    (parameter_list
+      (parameter_declaration
+        (identifier)
+        (type_identifier)))
+    (block))
+  (function_declaration
+    (identifier)
+    (parameter_list
+      (parameter_declaration
+        (identifier)
+        (mode)
+        (slice_type
+          (type_identifier)))
+      (parameter_declaration
+        (identifier)
+        (identifier)
+        (mode)
+        (slice_type
+          (type_identifier)))
+      (parameter_declaration
+        (identifier)
+        (type_identifier)))
+    (block))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (function_type
+        (parameter_list
+          (parameter_declaration
+            (identifier)
+            (mode)
+            (slice_type
+              (type_identifier))))
+        (type_identifier))))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (interface_type
+        (method_elem
+          (mode)
+          (field_identifier)
+          (parameter_list
+            (parameter_declaration
+              (identifier)
+              (type_identifier))))
+        (method_elem
+          (mode)
+          (field_identifier)
+          (parameter_list)
+          (type_identifier)))))
+  (var_declaration
+    (var_spec
+      (identifier)
+      (expression_list
+        (func_literal
+          (parameter_list
+            (parameter_declaration
+              (identifier)
+              (mode)
+              (slice_type
+                (type_identifier))))
+          (block))))))
+
+==================
+Mode: shared names
+==================
+
+package main
+
+func exchange(a, b inout int) {
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list
+      (parameter_declaration
+        (identifier)
+        (identifier)
+        (mode)
+        (type_identifier)))
+    (block)))
+
+==========
+Mode: sink
+==========
+
+package main
+
+func (c sink Counter) Close() {
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (method_declaration
+    (receiver
+      (identifier)
+      (mode)
+      (type_identifier))
+    (field_identifier)
+    (parameter_list)
+    (block)))
+
+====================
+Mode: sink parameter
+====================
+
+package main
+
+func send(msg sink Message) {
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list
+      (parameter_declaration
+        (identifier)
+        (mode)
+        (type_identifier)))
+    (block)))
+
+================================
+Mode: type named inout as result
+================================
+
+package main
+
+type inout int
+
+func f() inout {
+	return 1
+}
+
+type T interface {
+	M() inout
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (type_identifier)))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (type_identifier)
+    (block
+      (return_statement
+        (expression_list
+          (int_literal)))))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (interface_type
+        (method_elem
+          (field_identifier)
+          (parameter_list)
+          (type_identifier))))))
+
+==============
+Mode: variadic
+==============
+
+package main
+
+func push(xs sink []int, more sink ...int) []int {
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list
+      (parameter_declaration
+        (identifier)
+        (mode)
+        (slice_type
+          (type_identifier)))
+      (variadic_parameter_declaration
+        (identifier)
+        (mode)
+        (type_identifier)))
+    (slice_type
+      (type_identifier))
+    (block)))

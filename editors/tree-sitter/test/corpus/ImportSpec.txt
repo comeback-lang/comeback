@@ -1,0 +1,110 @@
+=================
+ImportSpec: blank
+=================
+
+package main
+
+import _ "app/drivers/pg"
+
+func main() {}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (import_declaration
+    (import_spec
+      (package_identifier)
+      (interpreted_string_literal
+        (string_content))))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block)))
+
+===============
+ImportSpec: dot
+===============
+
+package main
+
+import . "app/store"
+
+func main() {}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (import_declaration
+    (import_spec
+      (interpreted_string_literal
+        (string_content))))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block)))
+
+=======================
+ImportSpec: group mixed
+=======================
+
+package main
+
+import (
+	"app/store"
+	sh "app/shapes"
+	_ "app/drivers/pg"
+)
+
+func main() {}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (import_declaration
+    (import_spec_list
+      (import_spec
+        (interpreted_string_literal
+          (string_content)))
+      (import_spec
+        (package_identifier)
+        (interpreted_string_literal
+          (string_content)))
+      (import_spec
+        (package_identifier)
+        (interpreted_string_literal
+          (string_content)))))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block)))
+
+=================
+ImportSpec: named
+=================
+
+package main
+
+import st "app/store"
+
+func main() {}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (import_declaration
+    (import_spec
+      (package_identifier)
+      (interpreted_string_literal
+        (string_content))))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block)))

@@ -1,0 +1,60 @@
+========================
+PackageName: import name
+========================
+
+package main
+
+import store2 "app/store"
+
+func main() {}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (import_declaration
+    (import_spec
+      (package_identifier)
+      (interpreted_string_literal
+        (string_content))))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block)))
+
+==================
+PackageName: plain
+==================
+
+package store
+
+func Open() {}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block)))
+
+=======================================
+PackageName: with digits and underscore
+=======================================
+
+package store_v2
+
+func Open() {}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block)))

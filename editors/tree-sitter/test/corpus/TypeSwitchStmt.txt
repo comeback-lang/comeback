@@ -1,0 +1,191 @@
+=====================
+TypeSwitchStmt: bound
+=====================
+
+package main
+
+func main() {
+	switch v := x.(type) {
+	case Circle:
+		println(v.r)
+	case Square:
+		println(v.side)
+	}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (type_switch_statement
+        (type_switch_guard
+          (expression_list
+            (identifier))
+          (identifier))
+        (type_case
+          (type_identifier)
+          (expression_statement
+            (call_expression
+              (identifier)
+              (argument_list
+                (selector_expression
+                  (identifier)
+                  (field_identifier))))))
+        (type_case
+          (type_identifier)
+          (expression_statement
+            (call_expression
+              (identifier)
+              (argument_list
+                (selector_expression
+                  (identifier)
+                  (field_identifier))))))))))
+
+=====================
+TypeSwitchStmt: empty
+=====================
+
+package main
+
+func main() {
+	switch x.(type) {
+	}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (type_switch_statement
+        (type_switch_guard
+          (identifier))))))
+
+===========================
+TypeSwitchStmt: fallthrough
+===========================
+
+package main
+
+func main() {
+	switch x.(type) {
+	case int:
+		fallthrough
+	case string:
+	}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (type_switch_statement
+        (type_switch_guard
+          (identifier))
+        (type_case
+          (type_identifier)
+          (fallthrough_statement))
+        (type_case
+          (type_identifier))))))
+
+====================
+TypeSwitchStmt: init
+====================
+
+package main
+
+func main() {
+	switch x := shape(); v := x.(type) {
+	case Circle:
+		println(v.r)
+	}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (type_switch_statement
+        (short_var_declaration
+          (expression_list
+            (identifier))
+          (expression_list
+            (call_expression
+              (identifier)
+              (argument_list))))
+        (type_switch_guard
+          (expression_list
+            (identifier))
+          (identifier))
+        (type_case
+          (type_identifier)
+          (expression_statement
+            (call_expression
+              (identifier)
+              (argument_list
+                (selector_expression
+                  (identifier)
+                  (field_identifier))))))))))
+
+======================
+TypeSwitchStmt: simple
+======================
+
+package main
+
+func main() {
+	switch x.(type) {
+	case int:
+		println("int")
+	case string:
+		println("string")
+	}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (type_switch_statement
+        (type_switch_guard
+          (identifier))
+        (type_case
+          (type_identifier)
+          (expression_statement
+            (call_expression
+              (identifier)
+              (argument_list
+                (interpreted_string_literal
+                  (string_content))))))
+        (type_case
+          (type_identifier)
+          (expression_statement
+            (call_expression
+              (identifier)
+              (argument_list
+                (interpreted_string_literal
+                  (string_content))))))))))

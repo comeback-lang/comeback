@@ -1,0 +1,68 @@
+===============
+Receiver: named
+===============
+
+package main
+
+func (c Counter) Value() {
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (method_declaration
+    (receiver
+      (identifier)
+      (type_identifier))
+    (field_identifier)
+    (parameter_list)
+    (block)))
+
+=================
+Receiver: unnamed
+=================
+
+package main
+
+func (Counter) Zero() {
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (method_declaration
+    (receiver
+      (type_identifier))
+    (field_identifier)
+    (parameter_list)
+    (block)))
+
+==================================
+Receiver: a generic type, as in Go
+==================================
+
+package main
+
+func (l List[T]) Len() int {
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (method_declaration
+    (receiver
+      (identifier)
+      (generic_type
+        (type_identifier)
+        (type_arguments
+          (type_identifier))))
+    (field_identifier)
+    (parameter_list)
+    (type_identifier)
+    (block)))

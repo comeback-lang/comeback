@@ -1,0 +1,72 @@
+===================
+ElementList: nested
+===================
+
+package main
+
+func main() {
+	g := [][]int{{1, 2}, {3}}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (composite_literal
+            (slice_type
+              (slice_type
+                (type_identifier)))
+            (literal_value
+              (literal_element
+                (literal_value
+                  (literal_element
+                    (int_literal))
+                  (literal_element
+                    (int_literal))))
+              (literal_element
+                (literal_value
+                  (literal_element
+                    (int_literal)))))))))))
+
+====================
+ElementList: several
+====================
+
+package main
+
+func main() {
+	s := []int{1, 2, 3}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (composite_literal
+            (slice_type
+              (type_identifier))
+            (literal_value
+              (literal_element
+                (int_literal))
+              (literal_element
+                (int_literal))
+              (literal_element
+                (int_literal)))))))))

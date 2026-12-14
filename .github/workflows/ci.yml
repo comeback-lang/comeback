@@ -115,3 +115,38 @@ jobs:
           # A missing part of the toolchain fails the job rather than skip the suite.
           CB_WASI: required
         run: just wasi
+
+  # The grammars and the VS Code extension (step 5c), on Linux x86-64 only: nothing in
+  # them depends on the platform, and VS Code runs under the runner's virtual display.
+  # Needs no clang: nothing is built past cb itself.
+  editors:
+    name: Editors
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Install just
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y just
+
+      - name: Show the toolchain
+        run: |
+          go version
+          just --version
+          node --version
+          npm --version
+
+      - name: Install the development packages of the extension
+        working-directory: editors/vscode
+        # The exact versions of the lockfile, and no install script runs.
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Editors
+        # A tool that is missing fails the job rather than skip a test.
+        run: xvfb-run -a just editors

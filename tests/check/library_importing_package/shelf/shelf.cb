@@ -1,0 +1,8 @@
+package shelf
+
+import "example.com/app/books"
+
+// Size returns how many books the titles name.
+func Size(titles []string) int {
+	return books.Count(titles)
+}

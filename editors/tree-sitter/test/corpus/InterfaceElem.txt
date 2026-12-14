@@ -1,0 +1,52 @@
+=======================
+InterfaceElem: embedded
+=======================
+
+package main
+
+type ReadWriter interface {
+	Reader
+	Writer
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (interface_type
+        (type_elem
+          (type_identifier))
+        (type_elem
+          (type_identifier))))))
+
+================================
+InterfaceElem: method then union
+================================
+
+package main
+
+type Expr interface {
+	String() string
+	Literal | Binary
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (interface_type
+        (method_elem
+          (field_identifier)
+          (parameter_list)
+          (type_identifier))
+        (type_elem
+          (type_identifier)
+          (type_identifier))))))

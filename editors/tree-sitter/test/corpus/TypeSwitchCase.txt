@@ -1,0 +1,87 @@
+====================
+TypeSwitchCase: case
+====================
+
+package main
+
+func main() {
+	switch x.(type) {
+	case Circle:
+	}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (type_switch_statement
+        (type_switch_guard
+          (identifier))
+        (type_case
+          (type_identifier))))))
+
+=======================
+TypeSwitchCase: default
+=======================
+
+package main
+
+func main() {
+	switch x.(type) {
+	default:
+		println(0)
+	}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (type_switch_statement
+        (type_switch_guard
+          (identifier))
+        (default_case
+          (expression_statement
+            (call_expression
+              (identifier)
+              (argument_list
+                (int_literal)))))))))
+
+=============================
+TypeSwitchCase: default first
+=============================
+
+package main
+
+func main() {
+	switch x.(type) {
+	default:
+	case int:
+	}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (type_switch_statement
+        (type_switch_guard
+          (identifier))
+        (default_case)
+        (type_case
+          (type_identifier))))))

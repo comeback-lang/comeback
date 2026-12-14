@@ -61,9 +61,11 @@ func (c *checker) collect() []int32 {
 					// they run by themselves before main, in the order they are written.
 					c.info.Inits = append(c.info.Inits, fi)
 				default:
-					// Execution starts in the `main` of the package that is built. In
-					// any other package `main` is a function like the others.
-					if c.declare(obj) && name == "main" && c.at == c.goal {
+					// Execution starts in the `main` of the package that is built, when
+					// it is a package main. In any other package, the one built when cb
+					// check checks a library included, `main` is a function like the
+					// others.
+					if c.declare(obj) && name == "main" && c.at == c.goal && c.goalIsMain() {
 						c.info.Main = fi
 					}
 				}

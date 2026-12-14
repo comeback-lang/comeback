@@ -1,0 +1,48 @@
+===============
+TypeDecl: group
+===============
+
+package main
+
+type (
+	Celsius float64
+	Point struct {
+		x, y int
+	}
+)
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (type_identifier))
+    (type_spec
+      (type_identifier)
+      (struct_type
+        (field_declaration_list
+          (field_declaration
+            (field_identifier)
+            (field_identifier)
+            (type_identifier)))))))
+
+================
+TypeDecl: single
+================
+
+package main
+
+type Celsius float64
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (type_identifier))))

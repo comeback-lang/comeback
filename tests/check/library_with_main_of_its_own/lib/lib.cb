@@ -1,0 +1,12 @@
+package lib
+
+// main is a function like another in a package that is not a program: it may take
+// parameters and give results.
+func main(x int) int {
+	return x
+}
+
+// Two returns two, through main.
+func Two() int {
+	return main(2)
+}

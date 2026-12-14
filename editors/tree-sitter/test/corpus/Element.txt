@@ -1,0 +1,122 @@
+===================
+Element: expression
+===================
+
+package main
+
+func main() {
+	s := []int{a + b, f(c)}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (composite_literal
+            (slice_type
+              (type_identifier))
+            (literal_value
+              (literal_element
+                (binary_expression
+                  (identifier)
+                  (identifier)))
+              (literal_element
+                (call_expression
+                  (identifier)
+                  (argument_list
+                    (identifier)))))))))))
+
+======================
+Element: literal value
+======================
+
+package main
+
+func main() {
+	ps := []Point{{1, 2}, {x: 3, y: 4}}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (composite_literal
+            (slice_type
+              (type_identifier))
+            (literal_value
+              (literal_element
+                (literal_value
+                  (literal_element
+                    (int_literal))
+                  (literal_element
+                    (int_literal))))
+              (literal_element
+                (literal_value
+                  (keyed_element
+                    (literal_element
+                      (identifier))
+                    (literal_element
+                      (int_literal)))
+                  (keyed_element
+                    (literal_element
+                      (identifier))
+                    (literal_element
+                      (int_literal))))))))))))
+
+====================
+Element: nested maps
+====================
+
+package main
+
+func main() {
+	m := map[string][]int{"a": {1, 2}}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (composite_literal
+            (map_type
+              (type_identifier)
+              (slice_type
+                (type_identifier)))
+            (literal_value
+              (keyed_element
+                (literal_element
+                  (interpreted_string_literal
+                    (string_content)))
+                (literal_element
+                  (literal_value
+                    (literal_element
+                      (int_literal))
+                    (literal_element
+                      (int_literal))))))))))))

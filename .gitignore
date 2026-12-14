@@ -40,3 +40,8 @@ _OUT/
 # of a file case, and the expect.out of a case that is a directory.
 !/tests/run/*.out
 !/tests/run/*/expect.out
+
+# The development dependencies of the VS Code extension, and the build of VS Code its
+# end to end test downloads.
+/editors/vscode/node_modules/
+/editors/vscode/.vscode-test/

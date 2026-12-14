@@ -252,6 +252,9 @@ type Tree struct {
 	// the whole file, such as whether a name is declared, must then stay silent: the
 	// declaration they miss may be in the part that was lost.
 	Broken bool
+	// Marks says what the parser read some tokens as, where their kind alone does not
+	// say: see Mark.
+	Marks []Mark
 }
 
 // Node returns the node at an index.

@@ -1,0 +1,308 @@
+================
+OrHandler: block
+================
+
+package main
+
+func main() {
+	n := parse(s) or {
+		println("bad number", err)
+		return
+	}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (or_expression
+            (call_expression
+              (identifier)
+              (argument_list
+                (identifier)))
+            (block
+              (expression_statement
+                (call_expression
+                  (identifier)
+                  (argument_list
+                    (interpreted_string_literal
+                      (string_content))
+                    (identifier))))
+              (return_statement))))))))
+
+======================
+OrHandler: empty block
+======================
+
+package main
+
+func main() {
+	save(path) or {}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (expression_statement
+        (or_expression
+          (call_expression
+            (identifier)
+            (argument_list
+              (identifier)))
+          (block))))))
+
+========================
+OrHandler: in for header
+========================
+
+package main
+
+func main() {
+	for i := start() or { 0 }; i < 10; i++ {
+	}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (for_statement
+        (for_clause
+          (short_var_declaration
+            (expression_list
+              (identifier))
+            (expression_list
+              (or_expression
+                (call_expression
+                  (identifier)
+                  (argument_list))
+                (block
+                  (expression_statement
+                    (int_literal))))))
+          (binary_expression
+            (identifier)
+            (int_literal))
+          (inc_statement
+            (identifier)))
+        (block)))))
+
+=======================
+OrHandler: in if header
+=======================
+
+package main
+
+func main() {
+	if n := find(k) or { 0 }; n > 0 {
+		println(n)
+	}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (if_statement
+        (short_var_declaration
+          (expression_list
+            (identifier))
+          (expression_list
+            (or_expression
+              (call_expression
+                (identifier)
+                (argument_list
+                  (identifier)))
+              (block
+                (expression_statement
+                  (int_literal))))))
+        (binary_expression
+          (identifier)
+          (int_literal))
+        (block
+          (expression_statement
+            (call_expression
+              (identifier)
+              (argument_list
+                (identifier)))))))))
+
+========================
+OrHandler: in switch tag
+========================
+
+package main
+
+func main() {
+	switch find(k) or { 0 } {
+	case 1:
+	}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (expression_switch_statement
+        (or_expression
+          (call_expression
+            (identifier)
+            (argument_list
+              (identifier)))
+          (block
+            (expression_statement
+              (int_literal))))
+        (expression_case
+          (expression_list
+            (int_literal)))))))
+
+===========================
+OrHandler: literal in block
+===========================
+
+package main
+
+func main() {
+	if p := find(k) or { Point{1, 2} }; p.x > 0 {
+	}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (if_statement
+        (short_var_declaration
+          (expression_list
+            (identifier))
+          (expression_list
+            (or_expression
+              (call_expression
+                (identifier)
+                (argument_list
+                  (identifier)))
+              (block
+                (expression_statement
+                  (composite_literal
+                    (type_identifier)
+                    (literal_value
+                      (literal_element
+                        (int_literal))
+                      (literal_element
+                        (int_literal)))))))))
+        (binary_expression
+          (selector_expression
+            (identifier)
+            (field_identifier))
+          (int_literal))
+        (block)))))
+
+================
+OrHandler: named
+================
+
+package main
+
+func main() {
+	n := parse(s) or e {
+		println("bad number", e)
+		return
+	}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (or_expression
+            (call_expression
+              (identifier)
+              (argument_list
+                (identifier)))
+            (identifier)
+            (block
+              (expression_statement
+                (call_expression
+                  (identifier)
+                  (argument_list
+                    (interpreted_string_literal
+                      (string_content))
+                    (identifier))))
+              (return_statement))))))))
+
+=================
+OrHandler: return
+=================
+
+package main
+
+func main() {
+	n := parse(s) or return
+	println(n)
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (or_expression
+            (call_expression
+              (identifier)
+              (argument_list
+                (identifier))))))
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (identifier)))))))

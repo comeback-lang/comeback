@@ -1,0 +1,159 @@
+======================
+CaseClause: empty body
+======================
+
+package main
+
+func main() {
+	switch x {
+	case 1:
+	case 2:
+		println("two")
+	}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (expression_switch_statement
+        (identifier)
+        (expression_case
+          (expression_list
+            (int_literal)))
+        (expression_case
+          (expression_list
+            (int_literal))
+          (expression_statement
+            (call_expression
+              (identifier)
+              (argument_list
+                (interpreted_string_literal
+                  (string_content))))))))))
+
+====================
+CaseClause: one line
+====================
+
+package main
+
+func main() {
+	switch x {
+	case 1: println("one")
+	case 2: println("two")
+	}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (expression_switch_statement
+        (identifier)
+        (expression_case
+          (expression_list
+            (int_literal))
+          (expression_statement
+            (call_expression
+              (identifier)
+              (argument_list
+                (interpreted_string_literal
+                  (string_content))))))
+        (expression_case
+          (expression_list
+            (int_literal))
+          (expression_statement
+            (call_expression
+              (identifier)
+              (argument_list
+                (interpreted_string_literal
+                  (string_content))))))))))
+
+==============================
+CaseClause: several statements
+==============================
+
+package main
+
+func main() {
+	switch x {
+	case 1:
+		y := x + 1
+		println(y)
+		break
+	}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (expression_switch_statement
+        (identifier)
+        (expression_case
+          (expression_list
+            (int_literal))
+          (short_var_declaration
+            (expression_list
+              (identifier))
+            (expression_list
+              (binary_expression
+                (identifier)
+                (int_literal))))
+          (expression_statement
+            (call_expression
+              (identifier)
+              (argument_list
+                (identifier))))
+          (break_statement))))))
+
+==========================
+CaseClause: several values
+==========================
+
+package main
+
+func main() {
+	switch x {
+	case 1, 2, 3:
+		println("small")
+	}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (expression_switch_statement
+        (identifier)
+        (expression_case
+          (expression_list
+            (int_literal)
+            (int_literal)
+            (int_literal))
+          (expression_statement
+            (call_expression
+              (identifier)
+              (argument_list
+                (interpreted_string_literal
+                  (string_content))))))))))

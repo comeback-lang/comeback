@@ -1,0 +1,124 @@
+===================
+PointerType: nested
+===================
+
+package main
+
+var pp **int
+
+var grid []*[4]*Node
+
+var byName map[string]*Node
+
+var each [](*Node?)
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (var_declaration
+    (var_spec
+      (identifier)
+      (pointer_type
+        (pointer_type
+          (type_identifier)))))
+  (var_declaration
+    (var_spec
+      (identifier)
+      (slice_type
+        (pointer_type
+          (array_type
+            (int_literal)
+            (pointer_type
+              (type_identifier)))))))
+  (var_declaration
+    (var_spec
+      (identifier)
+      (map_type
+        (type_identifier)
+        (pointer_type
+          (type_identifier)))))
+  (var_declaration
+    (var_spec
+      (identifier)
+      (slice_type
+        (parenthesized_type
+          (optional_type
+            (pointer_type
+              (type_identifier))))))))
+
+=====================
+PointerType: optional
+=====================
+
+package main
+
+type Node struct {
+	value int
+	next  *Node?
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (struct_type
+        (field_declaration_list
+          (field_declaration
+            (field_identifier)
+            (type_identifier))
+          (field_declaration
+            (field_identifier)
+            (optional_type
+              (pointer_type
+                (type_identifier)))))))))
+
+======================
+PointerType: signature
+======================
+
+package main
+
+func last(n *Node) *Node? {
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list
+      (parameter_declaration
+        (identifier)
+        (pointer_type
+          (type_identifier))))
+    (optional_type
+      (pointer_type
+        (type_identifier)))
+    (block)))
+
+=====================
+PointerType: variable
+=====================
+
+package main
+
+var x *int
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (var_declaration
+    (var_spec
+      (identifier)
+      (pointer_type
+        (type_identifier)))))

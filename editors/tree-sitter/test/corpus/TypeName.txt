@@ -1,0 +1,83 @@
+==================
+TypeName: declared
+==================
+
+package main
+
+var p Point
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (var_declaration
+    (var_spec
+      (identifier)
+      (type_identifier))))
+
+=====================
+TypeName: predeclared
+=====================
+
+package main
+
+var x int
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (var_declaration
+    (var_spec
+      (identifier)
+      (type_identifier))))
+
+==================================
+TypeName: type arguments, as in Go
+==================================
+
+package main
+
+var l List[int]
+var m pkg.Map[string, []int]
+
+func main() {
+	x := a[i]
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (var_declaration
+    (var_spec
+      (identifier)
+      (generic_type
+        (type_identifier)
+        (type_arguments
+          (type_identifier)))))
+  (var_declaration
+    (var_spec
+      (identifier)
+      (generic_type
+        (qualified_type
+          (package_identifier)
+          (type_identifier))
+        (type_arguments
+          (type_identifier)
+          (slice_type
+            (type_identifier))))))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (index_expression
+            (identifier)
+            (identifier)))))))

@@ -1,0 +1,112 @@
+====================
+TypeCaseClause: body
+====================
+
+package main
+
+func main() {
+	switch v := x.(type) {
+	case int:
+		n := v + 1
+		println(n)
+	}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (type_switch_statement
+        (type_switch_guard
+          (expression_list
+            (identifier))
+          (identifier))
+        (type_case
+          (type_identifier)
+          (short_var_declaration
+            (expression_list
+              (identifier))
+            (expression_list
+              (binary_expression
+                (identifier)
+                (int_literal))))
+          (expression_statement
+            (call_expression
+              (identifier)
+              (argument_list
+                (identifier)))))))))
+
+==========================
+TypeCaseClause: empty body
+==========================
+
+package main
+
+func main() {
+	switch x.(type) {
+	case int:
+	case string:
+	}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (type_switch_statement
+        (type_switch_guard
+          (identifier))
+        (type_case
+          (type_identifier))
+        (type_case
+          (type_identifier))))))
+
+========================
+TypeCaseClause: one line
+========================
+
+package main
+
+func main() {
+	switch x.(type) {
+	case int: println(1)
+	case string: println(2)
+	}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (type_switch_statement
+        (type_switch_guard
+          (identifier))
+        (type_case
+          (type_identifier)
+          (expression_statement
+            (call_expression
+              (identifier)
+              (argument_list
+                (int_literal)))))
+        (type_case
+          (type_identifier)
+          (expression_statement
+            (call_expression
+              (identifier)
+              (argument_list
+                (int_literal)))))))))

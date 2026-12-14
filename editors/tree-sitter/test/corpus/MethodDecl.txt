@@ -1,0 +1,28 @@
+==================
+MethodDecl: simple
+==================
+
+package main
+
+func (c Counter) Value() int {
+	return c.n
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (method_declaration
+    (receiver
+      (identifier)
+      (type_identifier))
+    (field_identifier)
+    (parameter_list)
+    (type_identifier)
+    (block
+      (return_statement
+        (expression_list
+          (selector_expression
+            (identifier)
+            (field_identifier)))))))

@@ -1,0 +1,492 @@
+==================
+Expression: binary
+==================
+
+package main
+
+func main() {
+	println("a" + "b")
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (binary_expression
+              (interpreted_string_literal
+                (string_content))
+              (interpreted_string_literal
+                (string_content)))))))))
+
+================
+Expression: call
+================
+
+package main
+
+func main() {
+	println("hi")
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (interpreted_string_literal
+              (string_content))))))))
+
+======================
+Expression: comparison
+======================
+
+package main
+
+func main() {
+	println(a == b)
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (binary_expression
+              (identifier)
+              (identifier))))))))
+
+==========================
+Expression: every operator
+==========================
+
+package main
+
+func main() {
+	x = a + b - c | d ^ e
+	y = a * b / c % d << e >> f & g &^ h
+	z = a == b || a != b || a < b || a <= b || a > b || a >= b && ok
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (assignment_statement
+        (expression_list
+          (identifier))
+        (expression_list
+          (binary_expression
+            (binary_expression
+              (binary_expression
+                (binary_expression
+                  (identifier)
+                  (identifier))
+                (identifier))
+              (identifier))
+            (identifier))))
+      (assignment_statement
+        (expression_list
+          (identifier))
+        (expression_list
+          (binary_expression
+            (binary_expression
+              (binary_expression
+                (binary_expression
+                  (binary_expression
+                    (binary_expression
+                      (binary_expression
+                        (identifier)
+                        (identifier))
+                      (identifier))
+                    (identifier))
+                  (identifier))
+                (identifier))
+              (identifier))
+            (identifier))))
+      (assignment_statement
+        (expression_list
+          (identifier))
+        (expression_list
+          (binary_expression
+            (binary_expression
+              (binary_expression
+                (binary_expression
+                  (binary_expression
+                    (binary_expression
+                      (identifier)
+                      (identifier))
+                    (binary_expression
+                      (identifier)
+                      (identifier)))
+                  (binary_expression
+                    (identifier)
+                    (identifier)))
+                (binary_expression
+                  (identifier)
+                  (identifier)))
+              (binary_expression
+                (identifier)
+                (identifier)))
+            (binary_expression
+              (binary_expression
+                (identifier)
+                (identifier))
+              (identifier))))))))
+
+=================
+Expression: float
+=================
+
+package main
+
+func main() {
+	println(1.5)
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (float_literal)))))))
+
+============================
+Expression: left associative
+============================
+
+package main
+
+func main() {
+	x = a - b - c
+	y = a / b / c
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (assignment_statement
+        (expression_list
+          (identifier))
+        (expression_list
+          (binary_expression
+            (binary_expression
+              (identifier)
+              (identifier))
+            (identifier))))
+      (assignment_statement
+        (expression_list
+          (identifier))
+        (expression_list
+          (binary_expression
+            (binary_expression
+              (identifier)
+              (identifier))
+            (identifier)))))))
+
+==================
+Expression: number
+==================
+
+package main
+
+func main() {
+	println(42)
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (int_literal)))))))
+
+==============
+Expression: or
+==============
+
+package main
+
+func main() {
+	n := a + find(k) or { 0 } * 2
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (binary_expression
+            (identifier)
+            (binary_expression
+              (or_expression
+                (call_expression
+                  (identifier)
+                  (argument_list
+                    (identifier)))
+                (block
+                  (expression_statement
+                    (int_literal))))
+              (int_literal))))))))
+
+========================
+Expression: or as a name
+========================
+
+package main
+
+func or() {}
+
+func main() {
+	or()
+	println(or)
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list)))
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (identifier)))))))
+
+========================
+Expression: or statement
+========================
+
+package main
+
+func main() {
+	load() or return
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (expression_statement
+        (or_expression
+          (call_expression
+            (identifier)
+            (argument_list)))))))
+
+====================================
+Expression: parentheses change order
+====================================
+
+package main
+
+func main() {
+	x = (a + b) * c
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (assignment_statement
+        (expression_list
+          (identifier))
+        (expression_list
+          (binary_expression
+            (parenthesized_expression
+              (binary_expression
+                (identifier)
+                (identifier)))
+            (identifier)))))))
+
+======================
+Expression: precedence
+======================
+
+package main
+
+func main() {
+	x = a + b*c
+	y = a*b + c
+	z = a || b && c == d+e*f
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (assignment_statement
+        (expression_list
+          (identifier))
+        (expression_list
+          (binary_expression
+            (identifier)
+            (binary_expression
+              (identifier)
+              (identifier)))))
+      (assignment_statement
+        (expression_list
+          (identifier))
+        (expression_list
+          (binary_expression
+            (binary_expression
+              (identifier)
+              (identifier))
+            (identifier))))
+      (assignment_statement
+        (expression_list
+          (identifier))
+        (expression_list
+          (binary_expression
+            (identifier)
+            (binary_expression
+              (identifier)
+              (binary_expression
+                (identifier)
+                (binary_expression
+                  (identifier)
+                  (binary_expression
+                    (identifier)
+                    (identifier)))))))))))
+
+=========================
+Expression: several lines
+=========================
+
+package main
+
+func main() {
+	x = a +
+		b +
+		c
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (assignment_statement
+        (expression_list
+          (identifier))
+        (expression_list
+          (binary_expression
+            (binary_expression
+              (identifier)
+              (identifier))
+            (identifier)))))))
+
+=================
+Expression: unary
+=================
+
+package main
+
+func main() {
+	println(-x)
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (unary_expression
+              (identifier))))))))

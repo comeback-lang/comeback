@@ -1,0 +1,42 @@
+========================
+ConstSpec: several names
+========================
+
+package main
+
+const a, b = 1, 2
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (const_declaration
+    (const_spec
+      (identifier)
+      (identifier)
+      (expression_list
+        (int_literal)
+        (int_literal)))))
+
+========================
+ConstSpec: typed several
+========================
+
+package main
+
+const a, b uint8 = 1, 2
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (const_declaration
+    (const_spec
+      (identifier)
+      (identifier)
+      (type_identifier)
+      (expression_list
+        (int_literal)
+        (int_literal)))))

@@ -5,6 +5,20 @@ pkg := "github.com/comeback-lang/comeback"
 bin := "_OUT/cb"
 ldflags := "-X " + pkg + "/internal/version.Version=" + ver
 
+# The tree-sitter command line tool that the grammar in editors/tree-sitter is built and
+# tested with, pinned to a release and to the SHA-256 of its Linux x86-64 download.
+tree_sitter_version := "0.27.2"
+tree_sitter_sha256 := "7ed56d152c52437397b9fcaa43cf341f49933cecc1ca291843f0d347c6e2cb3a"
+tree_sitter := justfile_directory() / "_OUT/tools/tree-sitter-" + tree_sitter_version
+# The grammar with the parser tree-sitter generates from it, laid out as the repository
+# comeback-lang/tree-sitter-comeback, and the parser built for the tests. The generated
+# parser is C and is never committed here.
+tree_sitter_dir := justfile_directory() / "_OUT/tree-sitter-comeback"
+tree_sitter_parser := justfile_directory() / "_OUT/tree-sitter/comeback.so"
+# The VS Code extension as it is packaged: editors/vscode with the TextMate grammar and
+# the license.
+vscode_dir := justfile_directory() / "_OUT/vscode-comeback"
+
 # List available recipes.
 default:
     @just --list
@@ -26,7 +40,7 @@ test:
 # every fix the compiler offers in a must-fail case is applied and the result compiled,
 # and what the README shows is run.
 golden: build
-    CB_GOLDEN=1 CB_BIN="{{justfile_directory()}}/{{bin}}" go test ./tests -run '^(TestGolden|TestFixes|TestReadme|TestTwoNamesForAMap|TestLargeFrameIsReported)$' -count=1 -v
+    CB_GOLDEN=1 CB_BIN="{{justfile_directory()}}/{{bin}}" go test ./tests -run '^(TestGolden|TestCheck|TestFixes|TestReadme|TestTwoNamesForAMap|TestLargeFrameIsReported)$' -count=1 -v
 
 # Rewrite the golden expectation files from what cb produces now. Review the diff afterwards.
 golden-update: build
@@ -48,6 +62,94 @@ sanitize: build
 # and Node; skipped with a message where they are missing (CB_WASI=required fails then).
 wasi: build
     CB_WASI="${CB_WASI:-1}" CB_BIN="{{justfile_directory()}}/{{bin}}" go test ./tests -run '^(TestWasi|TestWasiLimits|TestWasiModule)$' -count=1 -v
+
+# Linux x86-64 only, as the CI job of the editors; the download is checked against its
+# pinned hash.
+# Download the pinned tree-sitter command line tool into _OUT/tools, unless it is there.
+tree-sitter-cli:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [ -x "{{tree_sitter}}" ]; then exit 0; fi
+    mkdir -p "$(dirname "{{tree_sitter}}")"
+    part="{{tree_sitter}}.gz.part"
+    curl -fsSL -o "$part" "https://github.com/tree-sitter/tree-sitter/releases/download/v{{tree_sitter_version}}/tree-sitter-linux-x64.gz"
+    if ! echo "{{tree_sitter_sha256}}  $part" | sha256sum -c --quiet -; then
+        echo "the download of tree-sitter {{tree_sitter_version}} does not have the pinned hash; it was not kept"
+        rm -f "$part"
+        exit 1
+    fi
+    gunzip -c "$part" > "{{tree_sitter}}.part"
+    rm -f "$part"
+    chmod +x "{{tree_sitter}}.part"
+    mv "{{tree_sitter}}.part" "{{tree_sitter}}"
+    "{{tree_sitter}}" --version
+
+# The generated parser goes to _OUT/tree-sitter-comeback, the built one to
+# _OUT/tree-sitter.
+# Generate the tree-sitter parser from editors/tree-sitter and build it for the tests.
+tree-sitter: tree-sitter-cli
+    #!/usr/bin/env bash
+    set -euo pipefail
+    out="{{tree_sitter_dir}}"
+    rm -rf "$out"
+    mkdir -p "$out" "$(dirname "{{tree_sitter_parser}}")"
+    cp -R editors/tree-sitter/. "$out"
+    cd "$out"
+    "{{tree_sitter}}" generate
+    "{{tree_sitter}}" build -o "{{tree_sitter_parser}}" .
+
+# The repository comeback-lang/tree-sitter-comeback holds the grammar, its queries and
+# tests, its README, the parser tree-sitter generates from it, and the license;
+# committing them there is a step of its own.
+# Lay out the tree-sitter grammar for its own repository, in _OUT/tree-sitter-comeback.
+tree-sitter-export: tree-sitter
+    cp LICENSE "{{tree_sitter_dir}}/LICENSE"
+    printf 'src/** linguist-generated\n' > "{{tree_sitter_dir}}/.gitattributes"
+
+# The tree-sitter grammar's own tests, the gates of both grammars over the compiler's
+# cases, and the VS Code extension's unit tests and its end to end test in VS Code. Needs
+# a C compiler, node, the development packages of editors/vscode (`npm ci
+# --ignore-scripts` there) and a display for VS Code (`xvfb-run -a just editors` where
+# there is none); a tool that is missing fails the recipe.
+# Run every test of the editor support: the grammars and the VS Code extension.
+editors: build tree-sitter vscode-stage
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [ ! -d editors/vscode/node_modules/@vscode/test-electron ]; then
+        echo "the development packages of editors/vscode are not installed: run 'npm ci --ignore-scripts' in editors/vscode"
+        exit 1
+    fi
+    cb="{{justfile_directory()}}/{{bin}}"
+    (cd "{{tree_sitter_dir}}" && "{{tree_sitter}}" test)
+    CB_EDITORS=required CB_TREE_SITTER="{{tree_sitter}}" CB_TREE_SITTER_PARSER="{{tree_sitter_parser}}" \
+        go test ./tests -run '^(TestTreeSitter|TestTreeSitterCorpusCoversGrammar|TestTextMate)$' -count=1 -v
+    (cd editors/vscode && CB_EDITORS=required CB_BIN="$cb" npm test)
+    (cd editors/vscode && CB_BIN="$cb" node test/e2e/run.js "{{vscode_dir}}")
+
+# Built from the layout of vscode-stage; publishing it is a step of its own.
+# Package the VS Code extension as _OUT/comeback-<version>.vsix.
+vsix: vscode-stage
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if ! grep -q '"version": "{{ver}}"' "{{vscode_dir}}/package.json"; then
+        echo "the version in editors/vscode/package.json is not {{ver}}, the version of cb"
+        exit 1
+    fi
+    cd "{{vscode_dir}}"
+    "{{justfile_directory()}}/editors/vscode/node_modules/.bin/vsce" package --no-dependencies --out "{{justfile_directory()}}/_OUT/comeback-{{ver}}.vsix"
+
+# The files of editors/vscode, the TextMate grammar from editors/textmate, and the
+# license.
+# Lay out the VS Code extension as it is packaged, in _OUT/vscode-comeback.
+vscode-stage:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    out="{{vscode_dir}}"
+    rm -rf "$out"
+    mkdir -p "$out/syntaxes"
+    (cd editors/vscode && cp -R package.json README.md language-configuration.json .vscodeignore src icons "$out/")
+    cp editors/textmate/comeback.tmLanguage.json "$out/syntaxes/"
+    cp LICENSE "$out/LICENSE"
 
 # Static checks: go vet, then the Convertible Go analyzer over the Stage 0 source.
 vet:

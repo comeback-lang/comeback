@@ -1,0 +1,113 @@
+================
+BasicLit: floats
+================
+
+package main
+
+func main() {
+	println(3.14, 1e9, .5, 0x1p-2)
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (float_literal)
+            (float_literal)
+            (float_literal)
+            (float_literal)))))))
+
+==================
+BasicLit: integers
+==================
+
+package main
+
+func main() {
+	println(42, 1_000, 0x2A, 0o52, 0b101010, 052)
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (int_literal)
+            (int_literal)
+            (int_literal)
+            (int_literal)
+            (int_literal)
+            (int_literal)))))))
+
+===============
+BasicLit: runes
+===============
+
+package main
+
+func main() {
+	println('a', '\n', '\u00e9')
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (rune_literal)
+            (rune_literal)
+            (rune_literal)))))))
+
+=================
+BasicLit: strings
+=================
+
+package main
+
+func main() {
+	println("a\tb", `raw\n`)
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (interpreted_string_literal
+              (string_content)
+              (escape_sequence)
+              (string_content))
+            (raw_string_literal)))))))

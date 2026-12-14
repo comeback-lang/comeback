@@ -58,7 +58,7 @@ func TestStubsReportNotImplemented(t *testing.T) {
 	stubs := 0
 	for _, c := range commands {
 		switch c.name {
-		case "version", "build", "run", "explain", "mod":
+		case "version", "build", "run", "check", "explain", "mod":
 			continue
 		}
 		stubs++
@@ -99,6 +99,15 @@ func TestBuildAndRunUsageErrors(t *testing.T) {
 		{[]string{"run", "--sanitize", "a.cb"}, "the only sanitizer is address"},
 		{[]string{"run", "--emit-mir", "a.cb"}, "unknown flag --emit-mir"},
 		{[]string{"build", "-O2", "a.cb"}, "unknown flag -O2"},
+		{[]string{"check", "-O", "a.cb"}, "cb check generates no code, so it has nothing to optimize: -O belongs to cb build and cb run"},
+		{[]string{"check", "--sanitize=address", "a.cb"}, "cb check runs no program, so it has nothing to sanitize: --sanitize=address belongs to cb build and cb run"},
+		{[]string{"check", "-o", "x", "a.cb"}, "cb check writes no file: -o belongs to cb build"},
+		{[]string{"check", "--emit-ll", "a.cb"}, "cb check writes no file: --emit-ll belongs to cb build"},
+		{[]string{"check", "--emit-mir", "a.cb"}, "cb check writes no file: --emit-mir belongs to cb build"},
+		{[]string{"check", "--manifest=m", "a.cb"}, "cb check writes no file: --manifest belongs to cb build"},
+		{[]string{"check", "--fast", "a.cb"}, "unknown flag --fast"},
+		{[]string{"check", "--target=x86", "a.cb"}, `unknown target "x86"`},
+		{[]string{"check", "a.cb", "hello"}, `"hello" is not a comeback source file`},
 	}
 	for _, c := range cases {
 		res := Run(c.args)
@@ -120,7 +129,7 @@ func TestBuildAndRunUsageErrors(t *testing.T) {
 func TestBuildTakesADirectoryOrFiles(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
-	for _, name := range []string{"build", "run"} {
+	for _, name := range []string{"build", "run", "check"} {
 		res := Run([]string{name})
 		if res.Code != ExitError || !strings.HasPrefix(res.Stderr, "error[E0916]: no comeback source files in `.`\n") {
 			t.Errorf("cb %s in an empty directory: got code %d, stderr %q", name, res.Code, res.Stderr)
@@ -179,7 +188,7 @@ func TestModInit(t *testing.T) {
 }
 
 func TestCommandHelp(t *testing.T) {
-	for _, name := range []string{"build", "run", "explain", "mod"} {
+	for _, name := range []string{"build", "run", "check", "explain", "mod"} {
 		for _, flag := range []string{"-h", "--help"} {
 			res := Run([]string{name, flag})
 			if res.Code != ExitOK || res.Stderr != "" || !strings.HasPrefix(res.Stdout, "usage: cb "+name+" ") {

@@ -1,0 +1,86 @@
+package tests
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/comeback-lang/comeback/tests/golden"
+)
+
+// libraryCases are the must-fail cases that are libraries: cb build refuses them because
+// they are not programs (E0202), and cb check, which checks any package, accepts them.
+var libraryCases = map[string]bool{"not_main_package": true}
+
+// TestCheck holds cb check to cb build (step 5c). Every must-fail case gives, through cb
+// check, the very text it gives through cb build, except a library, which cb check
+// accepts; every run and MIR case checks clean with no output at all. The cases of
+// tests/check are libraries, which only cb check takes: one with a file .err beside it
+// must give that text, the others must check clean, and cb build refuses each. The
+// variable CB_CLANG names a program that does not exist, so a check that looked for
+// clang, or went on to build, would fail. Use `just golden`.
+func TestCheck(t *testing.T) {
+	if os.Getenv("CB_GOLDEN") == "" {
+		t.Skip("golden suite is off; run `just golden`")
+	}
+	bin := os.Getenv("CB_BIN")
+	if bin == "" {
+		t.Fatal("CB_GOLDEN is set but CB_BIN is not")
+	}
+	t.Setenv("CB_CLANG", filepath.Join(t.TempDir(), "no-such-clang"))
+	run := runner(bin)
+	total := 0
+	for _, kind := range []string{"fail", "run", "mir", "check"} {
+		cases, err := golden.Discover(kind)
+		if err != nil {
+			t.Fatal(err)
+		}
+		total += len(cases)
+		for _, c := range cases {
+			t.Run(kind+"/"+c.Name, func(t *testing.T) {
+				args := append([]string{"check"}, c.Flags()...)
+				res, err := run(append(args, c.Target()...))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if res.Stdout != "" {
+					t.Errorf("cb check wrote to standard output:\n%s", res.Stdout)
+				}
+				want, err := os.ReadFile(c.Expect(".err"))
+				if kind == "check" {
+					// A library: cb build refuses it, since it is not a program.
+					built, err := run(append([]string{"build", "-o", filepath.Join(t.TempDir(), "out")}, c.Target()...))
+					if err != nil {
+						t.Fatal(err)
+					}
+					if built.Exit != 1 || !strings.Contains(built.Stderr, "error[E0202]") {
+						t.Errorf("cb build did not refuse the library as not a program: exit code %d\n%s", built.Exit, built.Stderr)
+					}
+				}
+				if kind == "fail" && libraryCases[c.Name] {
+					if err != nil || !strings.HasPrefix(string(want), "error[E0202]") || strings.Count(string(want), "error[") != 1 {
+						t.Fatalf("the case is listed as a library, and cb build should report E0202 alone on it:\n%s", want)
+					}
+				}
+				if kind == "run" || kind == "mir" || (kind == "fail" && libraryCases[c.Name]) || (kind == "check" && os.IsNotExist(err)) {
+					if res.Exit != 0 || res.Stderr != "" {
+						t.Errorf("cb check refused a correct package: exit code %d\n%s", res.Exit, res.Stderr)
+					}
+					return
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+				if res.Exit != 1 {
+					t.Errorf("exit code %d, want 1", res.Exit)
+				}
+				if res.Stderr != string(want) {
+					t.Errorf("cb check and cb build differ:\n got:\n%s\nwant:\n%s", res.Stderr, want)
+				}
+			})
+		}
+	}
+	fmt.Printf("check: %d cases, without clang\n", total)
+}

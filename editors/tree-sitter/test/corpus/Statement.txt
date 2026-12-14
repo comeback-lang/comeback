@@ -1,0 +1,437 @@
+=================
+Statement: assign
+=================
+
+package main
+
+func main() {
+	name = "World"
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (assignment_statement
+        (expression_list
+          (identifier))
+        (expression_list
+          (interpreted_string_literal
+            (string_content)))))))
+
+================
+Statement: block
+================
+
+package main
+
+func main() {
+	{
+	}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (block))))
+
+================
+Statement: defer
+================
+
+package main
+
+func main() {
+	defer println("bye")
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (defer_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (interpreted_string_literal
+              (string_content))))))))
+
+=================
+Statement: define
+=================
+
+package main
+
+func main() {
+	name := "World"
+	println(name)
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (interpreted_string_literal
+            (string_content))))
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (identifier)))))))
+
+=====================
+Statement: expression
+=====================
+
+package main
+
+func main() {
+	println("hi")
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (interpreted_string_literal
+              (string_content))))))))
+
+==============
+Statement: for
+==============
+
+package main
+
+func main() {
+	for i := 0; i < 3; i++ {
+		println("again")
+	}
+	println("after")
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (for_statement
+        (for_clause
+          (short_var_declaration
+            (expression_list
+              (identifier))
+            (expression_list
+              (int_literal)))
+          (binary_expression
+            (identifier)
+            (int_literal))
+          (inc_statement
+            (identifier)))
+        (block
+          (expression_statement
+            (call_expression
+              (identifier)
+              (argument_list
+                (interpreted_string_literal
+                  (string_content)))))))
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (interpreted_string_literal
+              (string_content))))))))
+
+===========================
+Statement: function literal
+===========================
+
+package main
+
+func main() {
+	func() {
+	}()
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (expression_statement
+        (call_expression
+          (func_literal
+            (parameter_list)
+            (block))
+          (argument_list))))))
+
+=============
+Statement: if
+=============
+
+package main
+
+func main() {
+	if ready {
+		println("go")
+	}
+	println("after")
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (if_statement
+        (identifier)
+        (block
+          (expression_statement
+            (call_expression
+              (identifier)
+              (argument_list
+                (interpreted_string_literal
+                  (string_content)))))))
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (interpreted_string_literal
+              (string_content))))))))
+
+====================
+Statement: increment
+====================
+
+package main
+
+func main() {
+	count++
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (inc_statement
+        (identifier)))))
+
+=================
+Statement: return
+=================
+
+package main
+
+func main() {
+	println("before")
+	return
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (interpreted_string_literal
+              (string_content)))))
+      (return_statement))))
+
+==============
+Statement: var
+==============
+
+package main
+
+func main() {
+	var name = "World"
+	println(name)
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (var_declaration
+        (var_spec
+          (identifier)
+          (expression_list
+            (interpreted_string_literal
+              (string_content)))))
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (identifier)))))))
+
+=======================
+Statement: go, as in Go
+=======================
+
+package main
+
+func main() {
+	go work(x)
+	go func() {
+		done <- true
+	}()
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (go_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (identifier))))
+      (go_statement
+        (call_expression
+          (func_literal
+            (parameter_list)
+            (block
+              (send_statement
+                (identifier)
+                (identifier))))
+          (argument_list))))))
+
+=========================
+Statement: goto, as in Go
+=========================
+
+package main
+
+func main() {
+	goto end
+end:
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (goto_statement
+        (label_name))
+      (labeled_statement
+        (label_name)))))
+
+===========================
+Statement: select, as in Go
+===========================
+
+package main
+
+func main() {
+	select {
+	case v := <-in:
+		println(v)
+	case out <- 1:
+	case <-quit:
+		return
+	default:
+	}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (select_statement
+        (communication_case
+          (receive_statement
+            (expression_list
+              (identifier))
+            (unary_expression
+              (identifier)))
+          (expression_statement
+            (call_expression
+              (identifier)
+              (argument_list
+                (identifier)))))
+        (communication_case
+          (send_statement
+            (identifier)
+            (int_literal)))
+        (communication_case
+          (receive_statement
+            (unary_expression
+              (identifier)))
+          (return_statement))
+        (default_case)))))

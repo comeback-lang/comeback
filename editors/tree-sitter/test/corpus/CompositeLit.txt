@@ -1,0 +1,134 @@
+===================================
+CompositeLit: in header inside call
+===================================
+
+package main
+
+func main() {
+	if equal(p, Point{1, 2}) {
+	}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (if_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (identifier)
+            (composite_literal
+              (type_identifier)
+              (literal_value
+                (literal_element
+                  (int_literal))
+                (literal_element
+                  (int_literal))))))
+        (block)))))
+
+========================================
+CompositeLit: in header with parentheses
+========================================
+
+package main
+
+func main() {
+	if p == (Point{1, 2}) {
+	}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (if_statement
+        (binary_expression
+          (identifier)
+          (parenthesized_expression
+            (composite_literal
+              (type_identifier)
+              (literal_value
+                (literal_element
+                  (int_literal))
+                (literal_element
+                  (int_literal))))))
+        (block)))))
+
+====================
+CompositeLit: struct
+====================
+
+package main
+
+func main() {
+	p := Point{1, 2}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (composite_literal
+            (type_identifier)
+            (literal_value
+              (literal_element
+                (int_literal))
+              (literal_element
+                (int_literal)))))))))
+
+====================================
+CompositeLit: type literal in header
+====================================
+
+package main
+
+func main() {
+	for _, v := range []Point{{1, 2}} {
+	}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (for_statement
+        (range_clause
+          (expression_list
+            (identifier)
+            (identifier))
+          (composite_literal
+            (slice_type
+              (type_identifier))
+            (literal_value
+              (literal_element
+                (literal_value
+                  (literal_element
+                    (int_literal))
+                  (literal_element
+                    (int_literal)))))))
+        (block)))))

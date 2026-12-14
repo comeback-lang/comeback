@@ -1,0 +1,79 @@
+=================
+VarSpec: inferred
+=================
+
+package main
+
+var name = "cb"
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (var_declaration
+    (var_spec
+      (identifier)
+      (expression_list
+        (interpreted_string_literal
+          (string_content))))))
+
+================
+VarSpec: several
+================
+
+package main
+
+var a, b int = 1, 2
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (var_declaration
+    (var_spec
+      (identifier)
+      (identifier)
+      (type_identifier)
+      (expression_list
+        (int_literal)
+        (int_literal)))))
+
+==============
+VarSpec: typed
+==============
+
+package main
+
+var count int
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (var_declaration
+    (var_spec
+      (identifier)
+      (type_identifier))))
+
+=========================
+VarSpec: typed with value
+=========================
+
+package main
+
+var count int = 3
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (var_declaration
+    (var_spec
+      (identifier)
+      (type_identifier)
+      (expression_list
+        (int_literal)))))

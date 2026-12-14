@@ -1,0 +1,108 @@
+==================
+OperandName: blank
+==================
+
+package main
+
+func main() {
+	_ = y
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (assignment_statement
+        (expression_list
+          (identifier))
+        (expression_list
+          (identifier))))))
+
+================================
+OperandName: contextual keywords
+================================
+
+package main
+
+func main() {
+	inout := 1
+	sink := 2
+	view := 3
+	from := 4
+	shared := 5
+	println(inout, sink, view, from, shared)
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (int_literal)))
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (int_literal)))
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (int_literal)))
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (int_literal)))
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (int_literal)))
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (identifier)
+            (identifier)
+            (identifier)
+            (identifier)
+            (identifier)))))))
+
+===================
+OperandName: simple
+===================
+
+package main
+
+func main() {
+	x = y
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (assignment_statement
+        (expression_list
+          (identifier))
+        (expression_list
+          (identifier))))))

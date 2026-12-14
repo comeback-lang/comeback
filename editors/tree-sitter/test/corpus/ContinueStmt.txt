@@ -1,0 +1,57 @@
+==================
+ContinueStmt: bare
+==================
+
+package main
+
+func main() {
+	for {
+		continue
+	}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (for_statement
+        (block
+          (continue_statement))))))
+
+===================
+ContinueStmt: label
+===================
+
+package main
+
+func main() {
+	outer:
+		for {
+			for {
+				continue outer
+			}
+		}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (labeled_statement
+        (label_name)
+        (for_statement
+          (block
+            (for_statement
+              (block
+                (continue_statement
+                  (label_name))))))))))

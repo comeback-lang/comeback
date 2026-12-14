@@ -1,0 +1,26 @@
+===============
+TypeLit: nested
+===============
+
+package main
+
+var x []map[string][2]struct{ n int }
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (var_declaration
+    (var_spec
+      (identifier)
+      (slice_type
+        (map_type
+          (type_identifier)
+          (array_type
+            (int_literal)
+            (struct_type
+              (field_declaration_list
+                (field_declaration
+                  (field_identifier)
+                  (type_identifier))))))))))

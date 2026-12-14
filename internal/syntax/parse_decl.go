@@ -17,6 +17,7 @@ func (p *parser) mode() uint16 {
 	if p.isWord(p.tok(), "sink") {
 		flag = FlagSink
 	}
+	p.mark(ClassOwnership)
 	p.advance()
 	if p.tok().Kind != Var {
 		return flag
@@ -327,6 +328,7 @@ func (p *parser) typeSpec(keyword Token, grouped bool) (int32, bool) {
 		p.advance()
 	}
 	if p.isWord(p.tok(), "view") && p.peek().Kind == Struct {
+		p.mark(ClassOwnership)
 		p.unsupported(source.Span{Start: p.tok().Span.Start, End: p.peek().Span.End}, "`view struct` types")
 		return 0, false
 	}
@@ -549,6 +551,7 @@ func (p *parser) signature() (int32, bool, bool) {
 		single = false
 	}
 	if p.isWord(p.tok(), "from") && p.peek().Kind != LeftBrace {
+		p.mark(ClassOwnership)
 		p.unsupported(p.through(), "`from` clauses")
 		return 0, false, false
 	}
@@ -558,6 +561,7 @@ func (p *parser) signature() (int32, bool, bool) {
 // resultMode reports a mode written on a result. The parser stands at the mode.
 func (p *parser) resultMode() {
 	word := p.tok()
+	p.mark(ClassOwnership)
 	mode := p.file.Slice(word.Span)
 	after := p.peek().Span.Start
 	if p.peek().Kind == Var {

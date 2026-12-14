@@ -81,6 +81,7 @@ func (p *parser) unary(what string) (int32, bool) {
 		return 0, false
 	}
 	for p.isWord(p.tok(), "or") {
+		p.mark(ClassAbsence)
 		node, ok = p.orHandler(node)
 		if !ok {
 			return 0, false
@@ -216,6 +217,9 @@ func (p *parser) prefixed(what string) (int32, bool) {
 	case Add, Sub, Not, Xor, And, Mul:
 		// `&` borrows a place and `*` reaches what a pointer owns. Before an `or` or a type
 		// assertion, `&` borrows what that form takes out of its operand.
+		if tok.Kind == And {
+			p.mark(ClassBorrow)
+		}
 		p.advance()
 		if !p.startsExpression(p.tok()) {
 			p.valueAfter(tok)
@@ -413,6 +417,7 @@ func (p *parser) primary(what string) (int32, bool) {
 				ok = false
 				break
 			}
+			p.mark(ClassOptional)
 			p.advance()
 			node = p.add(Node{Kind: NodeOptionalType, Span: p.span(p.start(node)), A: node})
 		default:

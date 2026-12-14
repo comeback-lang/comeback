@@ -1,0 +1,572 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "comeback",
+  "scopeName": "source.comeback",
+  "fileTypes": [
+    "cb"
+  ],
+  "patterns": [
+    {
+      "include": "#comments"
+    },
+    {
+      "include": "#strings"
+    },
+    {
+      "include": "#runes"
+    },
+    {
+      "include": "#numbers"
+    },
+    {
+      "include": "#declarations"
+    },
+    {
+      "include": "#modes"
+    },
+    {
+      "include": "#or"
+    },
+    {
+      "include": "#contextual"
+    },
+    {
+      "include": "#keywords"
+    },
+    {
+      "include": "#operators"
+    },
+    {
+      "include": "#punctuation"
+    },
+    {
+      "include": "#builtins"
+    },
+    {
+      "include": "#calls"
+    },
+    {
+      "include": "#properties"
+    },
+    {
+      "include": "#labels"
+    },
+    {
+      "include": "#names"
+    }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.block.comeback",
+          "begin": "/\\*",
+          "end": "\\*/",
+          "captures": {
+            "0": {
+              "name": "punctuation.definition.comment.comeback"
+            }
+          }
+        },
+        {
+          "name": "comment.line.double-slash.comeback",
+          "begin": "//",
+          "end": "$",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.definition.comment.comeback"
+            }
+          },
+          "patterns": [
+            {
+              "match": "\\G(cb:[a-z]+)\\b",
+              "captures": {
+                "1": {
+                  "name": "keyword.other.directive.comeback"
+                }
+              }
+            },
+            {
+              "match": "\\G\\s(#\\s.*)$",
+              "captures": {
+                "1": {
+                  "name": "markup.heading.comeback"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "strings": {
+      "patterns": [
+        {
+          "name": "string.quoted.raw.comeback",
+          "begin": "`",
+          "end": "`",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.begin.comeback"
+            }
+          },
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.end.comeback"
+            }
+          }
+        },
+        {
+          "name": "string.quoted.double.comeback",
+          "begin": "\"",
+          "end": "\"",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.begin.comeback"
+            }
+          },
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.end.comeback"
+            }
+          },
+          "patterns": [
+            {
+              "match": "\\\\(?:[abfnrtv\\\\'\\\"]|[0-7]{3}|x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8})",
+              "name": "constant.character.escape.comeback"
+            },
+            {
+              "match": "\\\\.",
+              "name": "invalid.illegal.escape.comeback"
+            }
+          ]
+        }
+      ]
+    },
+    "runes": {
+      "patterns": [
+        {
+          "match": "'(?:[^'\\\\\\n]|\\\\(?:[abfnrtv\\\\'\\\"]|[0-7]{3}|x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8}))'",
+          "name": "string.quoted.rune.comeback"
+        }
+      ]
+    },
+    "numbers": {
+      "patterns": [
+        {
+          "match": "(?<![\\p{L}\\p{Nd}_.])(?:(?:\\d(?:_?\\d)*\\.(?:\\d(?:_?\\d)*)?(?:[eE][+-]?\\d(?:_?\\d)*)?|\\d(?:_?\\d)*[eE][+-]?\\d(?:_?\\d)*|\\.\\d(?:_?\\d)*(?:[eE][+-]?\\d(?:_?\\d)*)?)|0[xX](?:_?[0-9a-fA-F](?:_?[0-9a-fA-F])*\\.(?:[0-9a-fA-F](?:_?[0-9a-fA-F])*)?|_?[0-9a-fA-F](?:_?[0-9a-fA-F])*|\\.[0-9a-fA-F](?:_?[0-9a-fA-F])*)[pP][+-]?\\d(?:_?\\d)*|0[xX]_?[0-9a-fA-F](?:_?[0-9a-fA-F])*|0[bB]_?[01](?:_?[01])*|0[oO]?_?[0-7](?:_?[0-7])*|\\d(?:_?\\d)*)i(?![\\p{L}\\p{Nd}_.])",
+          "name": "constant.numeric.imaginary.comeback"
+        },
+        {
+          "match": "(?<![\\p{L}\\p{Nd}_.])(?:0[xX](?:_?[0-9a-fA-F](?:_?[0-9a-fA-F])*\\.(?:[0-9a-fA-F](?:_?[0-9a-fA-F])*)?|_?[0-9a-fA-F](?:_?[0-9a-fA-F])*|\\.[0-9a-fA-F](?:_?[0-9a-fA-F])*)[pP][+-]?\\d(?:_?\\d)*|(?:\\d(?:_?\\d)*\\.(?:\\d(?:_?\\d)*)?(?:[eE][+-]?\\d(?:_?\\d)*)?|\\d(?:_?\\d)*[eE][+-]?\\d(?:_?\\d)*|\\.\\d(?:_?\\d)*(?:[eE][+-]?\\d(?:_?\\d)*)?))(?![\\p{L}\\p{Nd}_.])",
+          "name": "constant.numeric.float.comeback"
+        },
+        {
+          "match": "(?<![\\p{L}\\p{Nd}_.])0[xX]_?[0-9a-fA-F](?:_?[0-9a-fA-F])*(?![\\p{L}\\p{Nd}_.])",
+          "name": "constant.numeric.integer.hexadecimal.comeback"
+        },
+        {
+          "match": "(?<![\\p{L}\\p{Nd}_.])0[bB]_?[01](?:_?[01])*(?![\\p{L}\\p{Nd}_.])",
+          "name": "constant.numeric.integer.binary.comeback"
+        },
+        {
+          "match": "(?<![\\p{L}\\p{Nd}_.])0[oO]?_?[0-7](?:_?[0-7])*(?![\\p{L}\\p{Nd}_.])",
+          "name": "constant.numeric.integer.octal.comeback"
+        },
+        {
+          "match": "(?<![\\p{L}\\p{Nd}_.])(?:0|[1-9](?:_?\\d(?:_?\\d)*)?)(?![\\p{L}\\p{Nd}_.])",
+          "name": "constant.numeric.integer.decimal.comeback"
+        }
+      ]
+    },
+    "declarations": {
+      "patterns": [
+        {
+          "match": "\\b(func)\\s+([\\p{L}_][\\p{L}\\p{Nd}_]*)(?=\\s*\\()",
+          "captures": {
+            "1": {
+              "name": "keyword.function.comeback"
+            },
+            "2": {
+              "name": "entity.name.function.comeback"
+            }
+          }
+        },
+        {
+          "match": "(?<=\\))\\s+(?!(?:break|case|chan|const|continue|default|defer|else|fallthrough|for|func|go|goto|if|import|interface|map|package|range|return|select|struct|switch|type|var)\\b)([\\p{L}_][\\p{L}\\p{Nd}_]*)(?=\\()",
+          "captures": {
+            "1": {
+              "name": "entity.name.function.method.comeback"
+            }
+          },
+          "comment": "The name of a method, after its receiver: func (c Counter) Value()."
+        },
+        {
+          "match": "\\b(type)\\s+([\\p{L}_][\\p{L}\\p{Nd}_]*)\\b",
+          "captures": {
+            "1": {
+              "name": "keyword.type.comeback"
+            },
+            "2": {
+              "name": "entity.name.type.comeback"
+            }
+          }
+        },
+        {
+          "match": "\\b(package)\\s+([\\p{L}_][\\p{L}\\p{Nd}_]*)\\b",
+          "captures": {
+            "1": {
+              "name": "keyword.other.package.comeback"
+            },
+            "2": {
+              "name": "entity.name.package.comeback"
+            }
+          }
+        },
+        {
+          "match": "\\b(import)\\s+([\\p{L}_][\\p{L}\\p{Nd}_]*)(?=\\s+[\\\"`])",
+          "captures": {
+            "1": {
+              "name": "keyword.other.import.comeback"
+            },
+            "2": {
+              "name": "entity.name.package.comeback"
+            }
+          }
+        },
+        {
+          "match": "\\b(break|continue)\\s+([\\p{L}_][\\p{L}\\p{Nd}_]*)\\b",
+          "captures": {
+            "1": {
+              "name": "keyword.control.comeback"
+            },
+            "2": {
+              "name": "entity.name.label.comeback"
+            }
+          }
+        }
+      ]
+    },
+    "modes": {
+      "patterns": [
+        {
+          "comment": "A mode after the name of a parameter or a receiver: (dst inout var []byte), (msg sink Message).",
+          "match": "(?<![\\p{L}\\p{Nd}_.])(?!(?:break|case|chan|const|continue|default|defer|else|fallthrough|for|func|go|goto|if|import|interface|map|package|range|return|select|struct|switch|type|var)\\b)([\\p{L}_][\\p{L}\\p{Nd}_]*)\\s+(inout|sink)\\b(?=\\s+(?:var\\b|\\.\\.\\.|[\\[*(\\p{L}_]))",
+          "captures": {
+            "1": {
+              "name": "variable.parameter.comeback"
+            },
+            "2": {
+              "name": "storage.modifier.ownership.comeback"
+            }
+          }
+        },
+        {
+          "comment": "The mode of a method's receiver in an interface, at the start of an element: inout Add(n int), sink var Close(), interface{ inout Set(n int) }. A field named sink of a function type, sink func(), is no mode.",
+          "match": "(?:^|(?<=[{;]))\\s*(inout|sink)\\b(?=\\s+(?:var\\s+)?(?!(?:break|case|chan|const|continue|default|defer|else|fallthrough|for|func|go|goto|if|import|interface|map|package|range|return|select|struct|switch|type|var)\\b)[\\p{L}_][\\p{L}\\p{Nd}_]*\\s*\\()",
+          "captures": {
+            "1": {
+              "name": "storage.modifier.ownership.comeback"
+            }
+          }
+        }
+      ]
+    },
+    "or": {
+      "patterns": [
+        {
+          "comment": "or after an operand, before return, a block, or a name and a block. After a keyword that starts an operand, as in if or {, or is a name.",
+          "match": "(?:(?<=[\\p{L}\\p{Nd}_])(?<!\\breturn|\\brange|\\bcase|\\bswitch|\\bdefer|\\bgo|\\bif|\\bfor|\\belse|\\bvar|\\bconst|\\btype|\\bfunc|\\bpackage|\\bimport|\\bor)\\s+|(?<=[)\\]}\\\"'`])\\s*)(or)\\b(?=\\s*(?:/\\*.*?\\*/\\s*)*(?:\\{|return\\b|[\\p{L}_][\\p{L}\\p{Nd}_]*\\s*(?:/\\*.*?\\*/\\s*)*\\{))",
+          "captures": {
+            "1": {
+              "name": "keyword.control.absence.comeback"
+            }
+          }
+        }
+      ]
+    },
+    "keywords": {
+      "patterns": [
+        {
+          "match": "\\b(?:break|case|continue|default|defer|else|fallthrough|for|go|goto|if|range|return|select|switch)\\b",
+          "name": "keyword.control.comeback"
+        },
+        {
+          "match": "\\bfunc\\b",
+          "name": "keyword.function.comeback"
+        },
+        {
+          "match": "\\bpackage\\b",
+          "name": "keyword.other.package.comeback"
+        },
+        {
+          "match": "\\bimport\\b",
+          "name": "keyword.other.import.comeback"
+        },
+        {
+          "match": "\\bconst\\b",
+          "name": "keyword.other.const.comeback"
+        },
+        {
+          "match": "\\bvar\\b",
+          "name": "keyword.other.var.comeback"
+        },
+        {
+          "match": "\\btype\\b",
+          "name": "keyword.type.comeback"
+        },
+        {
+          "match": "\\bstruct\\b",
+          "name": "keyword.struct.comeback"
+        },
+        {
+          "match": "\\binterface\\b",
+          "name": "keyword.interface.comeback"
+        },
+        {
+          "match": "\\bmap\\b",
+          "name": "keyword.map.comeback"
+        },
+        {
+          "match": "\\bchan\\b",
+          "name": "keyword.channel.comeback"
+        }
+      ]
+    },
+    "operators": {
+      "patterns": [
+        {
+          "match": "&\\^=|<<=|>>=|\\+=|-=|\\*=|/=|%=|&=|\\|=|\\^=",
+          "name": "keyword.operator.assignment.compound.comeback"
+        },
+        {
+          "match": "\\.\\.\\.",
+          "name": "keyword.operator.variadic.comeback"
+        },
+        {
+          "match": ":=",
+          "name": "keyword.operator.assignment.define.comeback"
+        },
+        {
+          "match": "&&|\\|\\|",
+          "name": "keyword.operator.logical.comeback"
+        },
+        {
+          "match": "==|!=|<=|>=",
+          "name": "keyword.operator.comparison.comeback"
+        },
+        {
+          "match": "<-",
+          "name": "keyword.operator.channel.comeback"
+        },
+        {
+          "match": "\\+\\+",
+          "name": "keyword.operator.increment.comeback"
+        },
+        {
+          "match": "--",
+          "name": "keyword.operator.decrement.comeback"
+        },
+        {
+          "match": "<<|>>|&\\^",
+          "name": "keyword.operator.bitwise.comeback"
+        },
+        {
+          "comment": "The ! of a result type, as in int ! ParseError or func f() ! Failed: it follows a type, or the parameters of a result without a value. A prefix ! of a logical not follows an operator, an opening bracket, a comma or a keyword.",
+          "match": "(?<=[\\p{L}\\p{Nd}_)\\]?}])(?<!\\breturn|\\brange|\\bcase|\\bswitch|\\bdefer|\\bgo|\\bif|\\bfor|\\belse|\\bor)\\s*(!)(?!=)",
+          "captures": {
+            "1": {
+              "name": "keyword.operator.result.comeback"
+            }
+          }
+        },
+        {
+          "comment": "The ! of a result without a value where an operand could stand too, as in (! ParseError) or type Done = ! Bad: a space follows it, where a prefix ! of a logical not stands against its operand.",
+          "match": "(?<!\\breturn\\s|\\brange\\s|\\bcase\\s|\\bswitch\\s|\\bdefer\\s|\\bgo\\s|\\bif\\s|\\bfor\\s|\\belse\\s|\\bor\\s)!(?=\\s)",
+          "name": "keyword.operator.result.comeback"
+        },
+        {
+          "comment": "The ? of an optional type.",
+          "match": "\\?",
+          "name": "keyword.operator.optional.comeback"
+        },
+        {
+          "comment": "A binary &, after an operand.",
+          "match": "(?<=[\\p{L}\\p{Nd}_)\\]}\\\"'`])(?<!\\breturn|\\brange|\\bcase|\\bswitch|\\bdefer|\\bgo|\\bif|\\bfor|\\belse)\\s*(&)(?![&^=])",
+          "captures": {
+            "1": {
+              "name": "keyword.operator.bitwise.comeback"
+            }
+          }
+        },
+        {
+          "comment": "A prefix & borrows.",
+          "match": "&(?![&^=])",
+          "name": "keyword.operator.borrow.comeback"
+        },
+        {
+          "match": "=",
+          "name": "keyword.operator.assignment.comeback"
+        },
+        {
+          "match": "[<>]",
+          "name": "keyword.operator.comparison.comeback"
+        },
+        {
+          "match": "!",
+          "name": "keyword.operator.logical.comeback"
+        },
+        {
+          "match": "[+\\-*/%|^~]",
+          "name": "keyword.operator.arithmetic.comeback"
+        }
+      ]
+    },
+    "punctuation": {
+      "patterns": [
+        {
+          "match": "\\(",
+          "name": "punctuation.section.parens.begin.comeback"
+        },
+        {
+          "match": "\\)",
+          "name": "punctuation.section.parens.end.comeback"
+        },
+        {
+          "match": "\\[",
+          "name": "punctuation.section.brackets.begin.comeback"
+        },
+        {
+          "match": "\\]",
+          "name": "punctuation.section.brackets.end.comeback"
+        },
+        {
+          "match": "\\{",
+          "name": "punctuation.section.braces.begin.comeback"
+        },
+        {
+          "match": "\\}",
+          "name": "punctuation.section.braces.end.comeback"
+        },
+        {
+          "match": ",",
+          "name": "punctuation.separator.comma.comeback"
+        },
+        {
+          "match": ";",
+          "name": "punctuation.terminator.statement.comeback"
+        },
+        {
+          "match": "\\.",
+          "name": "punctuation.accessor.comeback"
+        },
+        {
+          "match": ":",
+          "name": "punctuation.separator.colon.comeback"
+        }
+      ]
+    },
+    "builtins": {
+      "patterns": [
+        {
+          "match": "(?<!\\.)\\bclone\\b(?=\\s*\\()",
+          "name": "support.function.builtin.ownership.comeback"
+        },
+        {
+          "match": "(?<!\\.)\\b(?:append|cap|clear|copy|delete|len|make|max|min|new|panic|print|println|replace|swap|take)\\b(?=\\s*\\()",
+          "name": "support.function.builtin.comeback"
+        },
+        {
+          "match": "\\b(?:any|bool|byte|error|float32|float64|int|int8|int16|int32|int64|nocopy|rune|string|uint|uint8|uint16|uint32|uint64|uintptr)\\b",
+          "name": "support.type.builtin.comeback"
+        },
+        {
+          "match": "\\b(?:true|false)\\b",
+          "name": "constant.language.boolean.comeback"
+        },
+        {
+          "match": "\\bnone\\b",
+          "name": "constant.language.none.comeback"
+        }
+      ]
+    },
+    "calls": {
+      "patterns": [
+        {
+          "match": "(?<![\\p{L}\\p{Nd}_])[\\p{L}_][\\p{L}\\p{Nd}_]*(?=\\()",
+          "name": "entity.name.function.call.comeback"
+        }
+      ]
+    },
+    "properties": {
+      "patterns": [
+        {
+          "match": "(?<=\\.)[\\p{L}_][\\p{L}\\p{Nd}_]*",
+          "name": "variable.other.property.comeback"
+        }
+      ]
+    },
+    "labels": {
+      "patterns": [
+        {
+          "match": "^\\s*(?!(?:break|case|chan|const|continue|default|defer|else|fallthrough|for|func|go|goto|if|import|interface|map|package|range|return|select|struct|switch|type|var)\\b)([\\p{L}_][\\p{L}\\p{Nd}_]*)\\s*(?=:(?!=))",
+          "captures": {
+            "1": {
+              "name": "entity.name.label.comeback"
+            }
+          }
+        }
+      ]
+    },
+    "names": {
+      "patterns": [
+        {
+          "match": "[\\p{L}_][\\p{L}\\p{Nd}_]*",
+          "name": "variable.other.comeback"
+        }
+      ]
+    },
+    "contextual": {
+      "patterns": [
+        {
+          "comment": "An extern declaration, a function of C: extern func free(p sink unsafe.Pointer), extern blocking func read(...).",
+          "match": "^\\s*(extern)(?:\\s+(blocking))?(?=\\s+func\\b)",
+          "captures": {
+            "1": {
+              "name": "storage.modifier.extern.comeback"
+            },
+            "2": {
+              "name": "storage.modifier.blocking.comeback"
+            }
+          }
+        },
+        {
+          "comment": "A view struct, after the name of the type: type Line view struct { ... }.",
+          "match": "(?<=[\\p{L}\\p{Nd}_\\]]\\s)(?<!\\breturn\\s|\\brange\\s|\\bcase\\s|\\bswitch\\s|\\bdefer\\s|\\bgo\\s|\\bif\\s|\\bfor\\s|\\belse\\s|\\bvar\\s|\\bconst\\s|\\btype\\s|\\bfunc\\s|\\bpackage\\s|\\bimport\\s|\\bor\\s)(view)(?=\\s+struct\\b)",
+          "captures": {
+            "1": {
+              "name": "storage.modifier.ownership.comeback"
+            }
+          }
+        },
+        {
+          "comment": "A shared type, after a name or a type: var c shared Config, []shared T, (cfg shared Config). shared(v) is the builtin that makes one.",
+          "match": "(?:(?<=[\\p{L}\\p{Nd}_]\\s)(?<!\\breturn\\s|\\brange\\s|\\bcase\\s|\\bswitch\\s|\\bdefer\\s|\\bgo\\s|\\bif\\s|\\bfor\\s|\\belse\\s|\\bvar\\s|\\bconst\\s|\\btype\\s|\\bfunc\\s|\\bpackage\\s|\\bimport\\s|\\bor\\s)|(?<=[\\]*(]))(shared)(?=\\s+(?:[\\p{L}_*\\[]))",
+          "captures": {
+            "1": {
+              "name": "storage.modifier.ownership.comeback"
+            }
+          }
+        },
+        {
+          "comment": "The from clause after the results of a function: func first(s []int) []int from s { ... }.",
+          "match": "(?<=[\\p{L}\\p{Nd}_)\\]?}]\\s)(?<!\\breturn\\s|\\brange\\s|\\bcase\\s|\\bswitch\\s|\\bdefer\\s|\\bgo\\s|\\bif\\s|\\bfor\\s|\\belse\\s|\\bvar\\s|\\bconst\\s|\\btype\\s|\\bfunc\\s|\\bpackage\\s|\\bimport\\s|\\bor\\s)(from)(?=\\s+[\\p{L}_][\\p{L}\\p{Nd}_]*\\s*(?:\\{|$|//|/\\*|\\)|,|;))",
+          "captures": {
+            "1": {
+              "name": "storage.modifier.ownership.comeback"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

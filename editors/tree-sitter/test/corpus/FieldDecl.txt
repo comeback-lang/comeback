@@ -1,0 +1,91 @@
+========================
+FieldDecl: several names
+========================
+
+package main
+
+type Point struct {
+	x, y float64
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (struct_type
+        (field_declaration_list
+          (field_declaration
+            (field_identifier)
+            (field_identifier)
+            (type_identifier)))))))
+
+========================
+FieldDecl: type literals
+========================
+
+package main
+
+type Table struct {
+	rows [][]string
+	index map[string]int
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (struct_type
+        (field_declaration_list
+          (field_declaration
+            (field_identifier)
+            (slice_type
+              (slice_type
+                (type_identifier))))
+          (field_declaration
+            (field_identifier)
+            (map_type
+              (type_identifier)
+              (type_identifier))))))))
+
+=========================
+FieldDecl: tags, as in Go
+=========================
+
+package main
+
+type User struct {
+	Name string `json:"name"`
+	Age  int    "age"
+	Base `embedded`
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (struct_type
+        (field_declaration_list
+          (field_declaration
+            (field_identifier)
+            (type_identifier)
+            (raw_string_literal))
+          (field_declaration
+            (field_identifier)
+            (type_identifier)
+            (interpreted_string_literal
+              (string_content)))
+          (field_declaration
+            (type_identifier)
+            (raw_string_literal)))))))

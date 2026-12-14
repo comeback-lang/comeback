@@ -1,0 +1,111 @@
+===============
+Selector: chain
+===============
+
+package main
+
+func main() {
+	println(a.b.c)
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (selector_expression
+              (selector_expression
+                (identifier)
+                (field_identifier))
+              (field_identifier))))))))
+
+===============
+Selector: field
+===============
+
+package main
+
+func main() {
+	println(p.x)
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (selector_expression
+              (identifier)
+              (field_identifier))))))))
+
+=====================
+Selector: method call
+=====================
+
+package main
+
+func main() {
+	println(p.String())
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (call_expression
+              (selector_expression
+                (identifier)
+                (field_identifier))
+              (argument_list))))))))
+
+========================
+Selector: type assertion
+========================
+
+package main
+
+func main() {
+	n := x.(int)
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (type_assertion_expression
+            (identifier)
+            (type_identifier)))))))

@@ -185,6 +185,20 @@ func TestVerifyFindsDefects(t *testing.T) {
 	}
 }
 
+// TestLibraryNeedsNoMain: a library, which cb check checks and nothing builds, need not
+// have a function main; any other program must.
+func TestLibraryNeedsNoMain(t *testing.T) {
+	p := sample()
+	p.Main = -1
+	if problems := Verify(p); !strings.Contains(strings.Join(problems, "\n"), "the program has no main function") {
+		t.Errorf("a program without main is not reported: %v", problems)
+	}
+	p.Library = true
+	if problems := Verify(p); len(problems) != 0 {
+		t.Errorf("a library without main is reported:\n  %s", strings.Join(problems, "\n  "))
+	}
+}
+
 // TestCheckSurvivesWhatIsNotACall follows a check through a branch and a join: it
 // still holds where both paths made it, and no longer where one did not.
 func TestCheckSurvivesWhatIsNotACall(t *testing.T) {

@@ -1,0 +1,6 @@
+package books
+
+// Count returns how many titles there are.
+func Count(titles []string) int {
+	return len(titles)
+}

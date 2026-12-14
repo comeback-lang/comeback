@@ -1,0 +1,252 @@
+======================
+Conversion: named type
+======================
+
+package main
+
+func main() {
+	f := float64(n)
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (call_expression
+            (identifier)
+            (argument_list
+              (identifier))))))))
+
+====================
+Conversion: optional
+====================
+
+package main
+
+func main() {
+	n := int?(k)
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (type_conversion_expression
+            (optional_type
+              (type_identifier))
+            (identifier)))))))
+
+=========================
+Conversion: optional none
+=========================
+
+package main
+
+func main() {
+	n := string?(none)
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (type_conversion_expression
+            (optional_type
+              (type_identifier))
+            (identifier)))))))
+
+================================
+Conversion: optional of optional
+================================
+
+package main
+
+func main() {
+	n := int??(k)
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (type_conversion_expression
+            (optional_type
+              (optional_type
+                (type_identifier)))
+            (identifier)))))))
+
+==========================
+Conversion: optional slice
+==========================
+
+package main
+
+func main() {
+	n := []int?(s)
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (type_conversion_expression
+            (optional_type
+              (slice_type
+                (type_identifier)))
+            (identifier)))))))
+
+==================================
+Conversion: optional without value
+==================================
+
+package main
+
+func main() {
+	n := int?
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (optional_type
+            (type_identifier)))))))
+
+==============================
+Conversion: parenthesized type
+==============================
+
+package main
+
+func main() {
+	n := (int)(f)
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (call_expression
+            (parenthesized_expression
+              (identifier))
+            (argument_list
+              (identifier))))))))
+
+======================
+Conversion: slice type
+======================
+
+package main
+
+func main() {
+	b := []byte(s)
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (type_conversion_expression
+            (slice_type
+              (type_identifier))
+            (identifier)))))))
+
+==========================
+Conversion: trailing comma
+==========================
+
+package main
+
+func main() {
+	n := int(f,)
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (call_expression
+            (identifier)
+            (argument_list
+              (identifier))))))))

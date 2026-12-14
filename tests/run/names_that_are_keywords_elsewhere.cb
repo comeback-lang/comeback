@@ -1,0 +1,46 @@
+// Names that are keywords elsewhere, and spacings that the compiler accepts. The
+// highlighters of the editors are tested on this file too: each word here is the
+// name the checker resolves it to, and each token is of the class the parser gives it.
+package main
+
+type Failed struct {
+	code int
+}
+
+// A field may be called sink, and hold a function.
+type Bag struct {
+	items []int
+	sink  func(n int) int
+}
+
+// A method may be called clone or take: the builtins are called only without a
+// receiver.
+func (b Bag) clone() Bag {
+	return Bag{items: clone(b.items), sink: func(n int) int { return n }}
+}
+
+func (b inout Bag) take() int {
+	return b.sink(len(b.items))
+}
+
+// The ! of a result type may stand against the type of its error.
+func parse(s string) int !Failed {
+	if s == "" {
+		return Failed{1}
+	}
+	return len(s)
+}
+
+func main() {
+	b := Bag{items: []int{1, 2, 3}, sink: func(n int) int { return n * 10 }}
+	c := b.clone()
+	println(b.take(), c.take(), len(c.items))
+
+	// A variable may be called or: it is a keyword only after an operand.
+	or := parse("abc") or { -1 } > 0
+	if or {
+		println(or)
+	}
+	n := parse("") or { -err.code } /* a comment that spans
+	lines ends the statement, as a line break does */ println(n)
+}

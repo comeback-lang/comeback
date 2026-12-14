@@ -1,0 +1,38 @@
+package shelf
+
+// Book is one book on a shelf.
+type Book struct {
+	Title string
+	Pages int
+}
+
+// Shelf holds books in the order they were put on it.
+type Shelf struct {
+	books []Book
+}
+
+// Put puts a book at the end of the shelf.
+func (s inout Shelf) Put(b sink Book) {
+	s.books = append(s.books, b)
+}
+
+// Pages returns how many pages the books of the shelf have together.
+func (s Shelf) Pages() int {
+	total := 0
+	for _, b := range s.books {
+		total += b.Pages
+	}
+	return total
+}
+
+// Titles returns the titles of the books, in a slice of their own.
+func (s Shelf) Titles() []string {
+	titles := []string{}
+	for _, b := range s.books {
+		titles = append(titles, clone(b.Title))
+	}
+	return titles
+}
+
+// main is a function like another in a package that is not a program.
+func main() {}

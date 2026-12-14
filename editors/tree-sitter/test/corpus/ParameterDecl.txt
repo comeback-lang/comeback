@@ -1,0 +1,106 @@
+============================
+ParameterDecl: several names
+============================
+
+package main
+
+func f(a, b, c float64) {
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list
+      (parameter_declaration
+        (identifier)
+        (identifier)
+        (identifier)
+        (type_identifier)))
+    (block)))
+
+============================
+ParameterDecl: type literals
+============================
+
+package main
+
+func f(names []string, ages map[string]int, grid [3][3]int) {
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list
+      (parameter_declaration
+        (identifier)
+        (slice_type
+          (type_identifier)))
+      (parameter_declaration
+        (identifier)
+        (map_type
+          (type_identifier)
+          (type_identifier)))
+      (parameter_declaration
+        (identifier)
+        (array_type
+          (int_literal)
+          (array_type
+            (int_literal)
+            (type_identifier)))))
+    (block)))
+
+=======================
+ParameterDecl: variadic
+=======================
+
+package main
+
+func sum(xs ...int) int {
+	return 0
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list
+      (variadic_parameter_declaration
+        (identifier)
+        (type_identifier)))
+    (type_identifier)
+    (block
+      (return_statement
+        (expression_list
+          (int_literal))))))
+
+===============================
+ParameterDecl: variadic unnamed
+===============================
+
+package main
+
+func sum(...int) {
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list
+      (variadic_parameter_declaration
+        (type_identifier)))
+    (block)))

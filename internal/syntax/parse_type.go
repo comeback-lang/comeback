@@ -44,6 +44,7 @@ func (p *parser) parseType() (int32, bool) {
 // errorType parses the `! E` of a result type, from the `!` on.
 func (p *parser) errorType() (int32, bool) {
 	bang := p.tok()
+	p.mark(ClassResult)
 	p.advance()
 	if !p.startsType(p.tok()) {
 		d := p.expected("a type", "the type of the error goes here")
@@ -76,6 +77,7 @@ func (p *parser) plainType() (int32, bool) {
 		return 0, false
 	}
 	for p.tok().Kind == Question {
+		p.mark(ClassOptional)
 		p.advance()
 		node = p.add(Node{Kind: NodeOptionalType, Span: p.span(start), A: node})
 	}
@@ -103,6 +105,7 @@ func (p *parser) coreType() (int32, bool) {
 	switch tok.Kind {
 	case Ident:
 		if p.isWord(tok, "shared") && p.startsType(p.peek()) && p.peek().Kind != LeftParen {
+			p.mark(ClassOwnership)
 			p.unsupported(tok.Span, "`shared` types")
 			return 0, false
 		}

@@ -1,0 +1,184 @@
+===============
+TypeSpec: alias
+===============
+
+package main
+
+type Text = string
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (type_declaration
+    (type_alias
+      (type_identifier)
+      (type_identifier))))
+
+===============
+TypeSpec: array
+===============
+
+package main
+
+type Row [3]int
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (array_type
+        (int_literal)
+        (type_identifier)))))
+
+===============
+TypeSpec: slice
+===============
+
+package main
+
+type Rows []Row
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (slice_type
+        (type_identifier)))))
+
+================
+TypeSpec: struct
+================
+
+package main
+
+type Point struct {
+	x int
+	y int
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (struct_type
+        (field_declaration_list
+          (field_declaration
+            (field_identifier)
+            (type_identifier))
+          (field_declaration
+            (field_identifier)
+            (type_identifier)))))))
+
+==============================================
+TypeSpec: a view struct, as comeback writes it
+==============================================
+
+package main
+
+type Line view struct {
+	text []byte
+}
+
+type view int
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (view_struct_type
+        (struct_type
+          (field_declaration_list
+            (field_declaration
+              (field_identifier)
+              (slice_type
+                (type_identifier))))))))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (type_identifier))))
+
+===================================
+TypeSpec: type parameters, as in Go
+===================================
+
+package main
+
+type List[T any] struct {
+	items []T
+}
+
+type Pair[K comparable, V any] struct{}
+
+type Row [N]int
+
+type Number[T ~int | ~float64] = T
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (type_parameter_list
+        (type_parameter_declaration
+          (type_identifier)
+          (type_constraint
+            (type_identifier))))
+      (struct_type
+        (field_declaration_list
+          (field_declaration
+            (field_identifier)
+            (slice_type
+              (type_identifier)))))))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (type_parameter_list
+        (type_parameter_declaration
+          (type_identifier)
+          (type_constraint
+            (type_identifier)))
+        (type_parameter_declaration
+          (type_identifier)
+          (type_constraint
+            (type_identifier))))
+      (struct_type
+        (field_declaration_list))))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (array_type
+        (identifier)
+        (type_identifier))))
+  (type_declaration
+    (type_alias
+      (type_identifier)
+      (type_parameter_list
+        (type_parameter_declaration
+          (type_identifier)
+          (type_constraint
+            (underlying_type
+              (type_identifier))
+            (underlying_type
+              (type_identifier)))))
+      (type_identifier))))

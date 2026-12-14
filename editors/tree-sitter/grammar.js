@@ -1,0 +1,891 @@
+/**
+ * @file The tree-sitter grammar of comeback.
+ * @license BSD-3-Clause
+ */
+
+// This grammar is written from doc/spec/grammar.ebnf in the comeback repository, which
+// is the reference for every comeback compiler. The production of grammar.ebnf that a
+// rule stands for is named in the comment above it. Where the two differ, grammar.ebnf
+// is right, and the corpus tests in the comeback repository say so: every program the
+// compiler accepts must be read here without an error, and every token must be given
+// the class the compiler gives it.
+//
+// Semicolons. comeback inserts a semicolon at the end of a line as Go does: after an
+// identifier, a literal, one of the keywords break, continue, fallthrough and return,
+// or one of the tokens ++ -- ) ] } ?. Here a newline is a token wherever a statement
+// or a declaration may end, and white space everywhere else, which comes to the same
+// for a correct program without a scanner written in C.
+//
+// Contextual keywords. inout, sink and or are keywords only where a production names
+// them. tree-sitter reads a word as a keyword wherever the keyword may stand, so the
+// few places where the same word may also be a name say so (see modeWord).
+//
+// Forms the compiler does not compile yet. grammar.ebnf lists only what this version of
+// the compiler reads; it reports the other forms of the language as valid comeback that
+// it does not compile yet (E0199). They are read here too, so that a file that holds
+// one is colored as the language has it. Some are Go's, which the specification keeps
+// unchanged: goroutines, channels, select, goto, generics and struct tags. The others
+// are comeback's own, as the specification writes them: shared T, view struct, the
+// from clause, and extern declarations. The comment above each such rule says which.
+
+/* eslint-disable arrow-parens, camelcase, max-len */
+
+const PREC = {
+  primary: 7,
+  unary: 6,
+  multiply: 5,
+  add: 4,
+  compare: 3,
+  and: 2,
+  or: 1,
+  composite_literal: -1,
+};
+
+const multiplyOperators = ['*', '/', '%', '<<', '>>', '&', '&^'];
+const addOperators = ['+', '-', '|', '^'];
+const compareOperators = ['==', '!=', '<', '<=', '>', '>='];
+const assignOperators = ['=', '+=', '-=', '|=', '^=', '*=', '/=', '%=', '<<=', '>>=', '&=', '&^='];
+
+// The lexical productions of grammar.ebnf, as regular expressions.
+const decimalDigits = /[0-9](_?[0-9])*/.source;
+const hexDigits = /[0-9a-fA-F](_?[0-9a-fA-F])*/.source;
+const decimalLiteral = `(0|[1-9](_?${decimalDigits})?)`;
+const binaryLiteral = /0[bB]_?[01](_?[01])*/.source;
+const octalLiteral = /0[oO]?_?[0-7](_?[0-7])*/.source;
+const hexLiteral = `0[xX]_?${hexDigits}`;
+const intLiteral = `(${binaryLiteral}|${hexLiteral}|${octalLiteral}|${decimalLiteral})`;
+const decimalExponent = `[eE][+-]?${decimalDigits}`;
+const decimalFloat = `(${decimalDigits}\\.(${decimalDigits})?(${decimalExponent})?|${decimalDigits}${decimalExponent}|\\.${decimalDigits}(${decimalExponent})?)`;
+const hexMantissa = `(_?${hexDigits}\\.(${hexDigits})?|_?${hexDigits}|\\.${hexDigits})`;
+const hexFloat = `0[xX]${hexMantissa}[pP][+-]?${decimalDigits}`;
+const floatLiteral = `(${hexFloat}|${decimalFloat})`;
+
+// A newline or a semicolon ends a statement, a declaration, or an element of a group.
+// So does a general comment that spans lines, which acts like a newline, as in Go.
+const terminator = $ => choice('\n', ';', alias($._comment_with_newline, $.comment));
+
+module.exports = grammar({
+  name: 'comeback',
+
+  extras: $ => [$.comment, /\s/, '﻿'],
+
+  word: $ => $.identifier,
+
+  supertypes: $ => [$._expression, $._type, $._statement, $._simple_statement],
+
+  inline: $ => [$._type_name, $._top_level_declaration, $._string_literal, $._interface_element],
+
+  conflicts: $ => [
+    // In an expression, "shared" is the builtin that makes a shared value, and the
+    // start of a shared type only in a conversion: what follows it shows which.
+    [$._primary_expression, $.shared_type],
+    // A name followed by "!" is a type, as in (int ! ParseError); the reading as a name
+    // followed by a result type that has no value loses by its dynamic precedence.
+    [$.receiver, $._type_identifier],
+    [$.parameter_declaration, $._type_identifier],
+    // An identifier in a parameter list is a name or a type until what follows it shows.
+    [$.parameter_declaration, $.variadic_parameter_declaration, $._type_identifier],
+    // pkg.T is a selector or a qualified type until a "{" shows a composite literal.
+    [$._primary_expression, $._package_identifier],
+    // An identifier before "?" or "{" is a type, otherwise an operand.
+    [$._primary_expression, $._type_identifier],
+    // (int?) is an operand in parentheses or a type in parentheses.
+    [$._plain_type, $._expression],
+  ],
+
+  rules: {
+    // SourceFile = PackageClause ";" { ImportDecl ";" } { TopLevelDecl ";" } .
+    source_file: $ => seq(
+      $.package_clause,
+      repeat(seq(terminator($), $.import_declaration)),
+      repeat(seq(terminator($), $._top_level_declaration)),
+      optional(terminator($)),
+    ),
+
+    // PackageClause = "package" PackageName .
+    package_clause: $ => seq('package', field('name', $._package_identifier)),
+
+    // TopLevelDecl = Declaration | FunctionDecl | MethodDecl .
+    // comeback's extern declarations are read too.
+    _top_level_declaration: $ => choice(
+      $._declaration,
+      $.function_declaration,
+      $.method_declaration,
+      $.extern_declaration,
+    ),
+
+    // ImportDecl = "import" ( ImportSpec | "(" { ImportSpec ";" } ")" ) .
+    import_declaration: $ => seq('import', choice($.import_spec, $.import_spec_list)),
+    import_spec_list: $ => group($, $.import_spec),
+
+    // ImportSpec = [ PackageName ] ImportPath .
+    // Go's dot import is read too, so that it is colored while the compiler explains
+    // that comeback has none (E0907).
+    import_spec: $ => seq(
+      optional(field('name', choice($._package_identifier, '.'))),
+      field('path', $._string_literal),
+    ),
+
+    // ---- Declarations
+
+    // Declaration = ConstDecl | TypeDecl | VarDecl .
+    _declaration: $ => choice($.const_declaration, $.type_declaration, $.var_declaration),
+
+    // ConstDecl = "const" ( ConstSpec | "(" { ConstSpec ";" } ")" ) .
+    const_declaration: $ => seq('const', choice($.const_spec, group($, $.const_spec))),
+
+    // ConstSpec = IdentifierList [ [ Type ] "=" ExpressionList ] .
+    // A type without a value is read too, so that it is colored while the compiler
+    // explains that the value is missing (E0411).
+    const_spec: $ => prec.left(seq(
+      commaSep1(field('name', $.identifier)),
+      optional(choice(
+        seq(optional(field('type', $._type)), '=', field('value', $.expression_list)),
+        field('type', $._type),
+      )),
+    )),
+
+    // TypeDecl = "type" ( TypeSpec | "(" { TypeSpec ";" } ")" ) .
+    type_declaration: $ => seq('type', choice($.type_spec, $.type_alias, group($, choice($.type_spec, $.type_alias)))),
+
+    // TypeSpec = identifier [ "=" ] Type .
+    // Go's type parameters and comeback's view struct are read too.
+    type_spec: $ => seq(
+      field('name', $._type_identifier),
+      optional(field('type_parameters', $.type_parameter_list)),
+      field('type', choice($._type, $.view_struct_type)),
+    ),
+    type_alias: $ => seq(
+      field('name', $._type_identifier),
+      optional(field('type_parameters', $.type_parameter_list)),
+      '=',
+      field('type', $._type),
+    ),
+
+    // comeback's view struct: "view" StructType, a struct that may hold borrows.
+    view_struct_type: $ => seq('view', field('struct', $.struct_type)),
+
+    // Go's TypeParameters = "[" TypeParamList [ "," ] "]" .
+    // TypeParamList = TypeParamDecl { "," TypeParamDecl } .
+    type_parameter_list: $ => seq(
+      '[',
+      commaSep1($.type_parameter_declaration),
+      optional(','),
+      ']',
+    ),
+
+    // Go's TypeParamDecl = IdentifierList TypeConstraint .
+    // TypeConstraint = TypeElem .
+    type_parameter_declaration: $ => seq(
+      commaSep1(field('name', $._type_identifier)),
+      field('constraint', alias($.type_elem, $.type_constraint)),
+    ),
+
+    // VarDecl = "var" ( VarSpec | "(" { VarSpec ";" } ")" ) .
+    var_declaration: $ => seq('var', choice($.var_spec, group($, $.var_spec))),
+
+    // VarSpec = IdentifierList ( Type [ "=" ExpressionList ] | "=" ExpressionList ) .
+    var_spec: $ => seq(
+      commaSep1(field('name', $.identifier)),
+      choice(
+        seq(field('type', $._type), optional(seq('=', field('value', $.expression_list)))),
+        seq('=', field('value', $.expression_list)),
+      ),
+    ),
+
+    // ExpressionList = Expression { "," Expression } .
+    expression_list: $ => commaSep1($._expression),
+
+    // ---- Functions and methods
+
+    // FunctionDecl = "func" identifier Signature Block .
+    // Go's type parameters are read too.
+    function_declaration: $ => seq(
+      'func',
+      field('name', $.identifier),
+      optional(field('type_parameters', $.type_parameter_list)),
+      ...signature($),
+      field('body', $.block),
+    ),
+
+    // MethodDecl = "func" Receiver identifier Signature Block .
+    method_declaration: $ => seq(
+      'func',
+      field('receiver', $.receiver),
+      field('name', $._field_identifier),
+      optional(field('type_parameters', $.type_parameter_list)),
+      ...signature($),
+      field('body', $.block),
+    ),
+
+    // comeback's extern declaration: "extern" [ "blocking" ] "func" identifier Signature,
+    // a function of C, which has no body.
+    extern_declaration: $ => seq(
+      'extern',
+      optional('blocking'),
+      'func',
+      field('name', $.identifier),
+      ...signature($),
+    ),
+
+    // Receiver = "(" [ identifier [ Mode ] ] Type ")" .
+    receiver: $ => seq(
+      '(',
+      optional(seq(field('name', $.identifier), optional(field('mode', $.mode)))),
+      field('type', $._type),
+      ')',
+    ),
+
+    // Mode = "inout" [ "var" ] | "sink" .
+    mode: _ => choice(seq('inout', optional('var')), 'sink'),
+
+    // Parameters = "(" [ ParameterList [ "," ] ] ")" .
+    // ParameterList = ParameterDecl { "," ParameterDecl } .
+    parameter_list: $ => seq(
+      '(',
+      optional(seq(
+        commaSep1(choice($.parameter_declaration, $.variadic_parameter_declaration)),
+        optional(','),
+      )),
+      ')',
+    ),
+
+    // ParameterDecl = [ IdentifierList [ Mode ] ] [ "..." ] Type .
+    // (a, b int) is read as two names and a type, or as a type, a name and a type; a
+    // parameter without a name loses, so that the first reading wins.
+    parameter_declaration: $ => choice(
+      seq(commaSep1(field('name', $.identifier)), optional(field('mode', $.mode)), field('type', $._type)),
+      prec.dynamic(-1, field('type', $._type)),
+    ),
+    variadic_parameter_declaration: $ => seq(
+      optional(seq(commaSep1(field('name', $.identifier)), optional(field('mode', $.mode)))),
+      '...',
+      field('type', $._type),
+    ),
+
+    // ---- Types
+
+    // Type = [ PlainType ] "!" PlainType | PlainType .
+    _type: $ => choice($._plain_type, $.result_type),
+    // In a parameter list a name followed by "!" is the value of a result, as the
+    // compiler reads it: (string, int ! Failed) is two results, the second of which may
+    // fail, and (x ! E) is one. The form without a value loses wherever both readings
+    // hold, whatever else the other reading costs.
+    result_type: $ => choice(
+      seq(field('value', $._plain_type), '!', field('error', $._plain_type)),
+      prec.dynamic(-1000, seq('!', field('error', $._plain_type))),
+    ),
+
+    // PlainType = CoreType { "?" } .
+    _plain_type: $ => choice($._core_type, $.optional_type),
+    optional_type: $ => seq(field('type', $._plain_type), '?'),
+
+    // CoreType = TypeName | TypeLit | "(" Type ")" .
+    // TypeLit = ArrayType | SliceType | MapType | StructType | InterfaceType |
+    //           PointerType | FunctionType .
+    _core_type: $ => choice(
+      $._type_name,
+      $.array_type,
+      $.slice_type,
+      $.map_type,
+      $.struct_type,
+      $.interface_type,
+      $.pointer_type,
+      $.function_type,
+      $.channel_type,
+      $.shared_type,
+      $.generic_type,
+      $.parenthesized_type,
+    ),
+    // A result in parentheses is a list of results: the low precedence says so.
+    parenthesized_type: $ => prec(-1, seq('(', $._type, ')')),
+
+    // TypeName = identifier | QualifiedIdent .
+    // shared is a name where no type follows it, as in var x shared, and where "("
+    // follows it, as the compiler reads it: []shared(x) converts to a type named shared.
+    _type_name: $ => choice(
+      $._type_identifier,
+      $.qualified_type,
+      prec(1, alias('shared', $.type_identifier)),
+    ),
+
+    // Go's generic type: a TypeName with TypeArgs = "[" TypeList [ "," ] "]" .
+    generic_type: $ => seq(
+      field('type', $._type_name),
+      field('type_arguments', $.type_arguments),
+    ),
+    type_arguments: $ => seq('[', commaSep1($._type), optional(','), ']'),
+
+    // comeback's shared type: "shared" CoreType, a value many owners share, counted.
+    shared_type: $ => seq('shared', field('type', $._core_type)),
+
+    // QualifiedIdent = PackageName "." identifier .
+    qualified_type: $ => seq(
+      field('package', $._package_identifier),
+      '.',
+      field('name', $._type_identifier),
+    ),
+
+    // ArrayType = "[" ( Expression | "..." ) "]" CoreType .
+    array_type: $ => seq(
+      '[',
+      field('length', choice($._expression, '...')),
+      ']',
+      field('element', $._core_type),
+    ),
+
+    // SliceType = "[" "]" CoreType .
+    slice_type: $ => seq('[', ']', field('element', $._core_type)),
+
+    // MapType = "map" "[" PlainType "]" CoreType .
+    map_type: $ => seq('map', '[', field('key', $._plain_type), ']', field('value', $._core_type)),
+
+    // PointerType = "*" CoreType .
+    // In an expression, a "*" in front is a dereference: *T?(x) reaches the value of
+    // the conversion T?(x). The low precedence says so.
+    pointer_type: $ => prec(-1, seq('*', $._core_type)),
+
+    // FunctionType = "func" Signature .
+    // A function type reaches as far as its signature does.
+    function_type: $ => prec.right(seq('func', ...signature($))),
+
+    // Go's ChannelType = ( "chan" [ "<-" ] | "<-" "chan" ) ElementType .
+    // The element is a CoreType, as that of a pointer or a slice is: a "?" after it makes
+    // the channel optional, and chan (int?) carries optional values. As in Go, a "<-"
+    // belongs to the leftmost "chan" it may: chan<- chan int sends channels.
+    channel_type: $ => choice(
+      prec.left(1, seq('chan', field('value', $._core_type))),
+      prec.left(1, seq('chan', '<-', field('value', $._core_type))),
+      seq('<-', 'chan', field('value', $._core_type)),
+    ),
+
+    // InterfaceType = "interface" "{" { InterfaceElem ";" } "}" .
+    interface_type: $ => seq('interface', block($, $._interface_element)),
+
+    // InterfaceElem = MethodSpec | TypeUnion .
+    _interface_element: $ => choice($.method_elem, $.type_elem),
+
+    // MethodSpec = [ Mode ] identifier Signature .
+    method_elem: $ => seq(
+      optional(field('mode', $.mode)),
+      field('name', choice($._field_identifier, modeWord($, $.field_identifier))),
+      ...signature($),
+    ),
+
+    // TypeUnion = PlainType { "|" PlainType } .
+    // Go's term ~T, which stands for every type whose underlying type is T, is read too.
+    type_elem: $ => seq($._type_term, repeat(seq('|', $._type_term))),
+    _type_term: $ => choice($._plain_type, $.underlying_type),
+
+    // Go's UnderlyingType = "~" Type .
+    underlying_type: $ => seq('~', $._plain_type),
+
+    // StructType = "struct" "{" { FieldDecl ";" } "}" .
+    struct_type: $ => seq('struct', $.field_declaration_list),
+    field_declaration_list: $ => block($, $.field_declaration),
+
+    // FieldDecl = IdentifierList Type | EmbeddedField .
+    // EmbeddedField = TypeName .
+    // Go's tag, a string after the field, is read too.
+    field_declaration: $ => seq(
+      choice(
+        seq(commaSep1(field('name', $._field_identifier)), field('type', $._type)),
+        field('type', $._type_name),
+      ),
+      optional(field('tag', $._string_literal)),
+    ),
+
+    // ---- Statements
+
+    // Block = "{" StatementList "}" .
+    block: $ => seq('{', optional($._statement_list), '}'),
+
+    // StatementList = { Statement ";" } .
+    // A label may end a list, before the closing "}".
+    _statement_list: $ => choice(
+      seq(
+        $._statement,
+        repeat(seq(terminator($), $._statement)),
+        optional(seq(terminator($), optional(alias($.empty_labeled_statement, $.labeled_statement)))),
+      ),
+      alias($.empty_labeled_statement, $.labeled_statement),
+    ),
+
+    // Statement = Declaration | LabeledStmt | SimpleStmt | ReturnStmt | BreakStmt |
+    //             ContinueStmt | FallthroughStmt | Block | IfStmt | SwitchStmt | ForStmt |
+    //             DeferStmt .
+    // Go's GoStmt, GotoStmt and SelectStmt are read too.
+    _statement: $ => choice(
+      $._declaration,
+      $.labeled_statement,
+      $._simple_statement,
+      $.return_statement,
+      $.break_statement,
+      $.continue_statement,
+      $.fallthrough_statement,
+      $.block,
+      $.if_statement,
+      $.expression_switch_statement,
+      $.type_switch_statement,
+      $.for_statement,
+      $.defer_statement,
+      $.go_statement,
+      $.goto_statement,
+      $.select_statement,
+      $.empty_statement,
+    ),
+
+    // SimpleStmt = ExpressionStmt | IncDecStmt | Assignment | ShortVarDecl .
+    // Go's SendStmt is read too.
+    _simple_statement: $ => choice(
+      $.expression_statement,
+      $.send_statement,
+      $.inc_statement,
+      $.dec_statement,
+      $.assignment_statement,
+      $.short_var_declaration,
+    ),
+
+    // An empty statement, as in ;; is read too, as the compiler does.
+    empty_statement: _ => ';',
+
+    // ExpressionStmt = Expression .
+    expression_statement: $ => $._expression,
+
+    // Go's SendStmt = Channel "<-" Expression .
+    send_statement: $ => seq(field('channel', $._expression), '<-', field('value', $._expression)),
+
+    // IncDecStmt = Expression ( "++" | "--" ) .
+    inc_statement: $ => seq($._expression, '++'),
+    dec_statement: $ => seq($._expression, '--'),
+
+    // Assignment = ExpressionList assign_op ExpressionList .
+    assignment_statement: $ => seq(
+      field('left', $.expression_list),
+      field('operator', choice(...assignOperators)),
+      field('right', $.expression_list),
+    ),
+
+    // ShortVarDecl = IdentifierList ":=" ExpressionList .
+    short_var_declaration: $ => seq(
+      field('left', $.expression_list),
+      ':=',
+      field('right', $.expression_list),
+    ),
+
+    // LabeledStmt = identifier ":" [ Statement ] .
+    labeled_statement: $ => seq(field('label', $._label_name), ':', $._statement),
+    empty_labeled_statement: $ => seq(field('label', $._label_name), ':'),
+
+    // ReturnStmt = "return" [ ExpressionList ] .
+    return_statement: $ => seq('return', optional($.expression_list)),
+
+    // BreakStmt = "break" [ identifier ] .
+    break_statement: $ => seq('break', optional(field('label', $._label_name))),
+
+    // ContinueStmt = "continue" [ identifier ] .
+    continue_statement: $ => seq('continue', optional(field('label', $._label_name))),
+
+    // FallthroughStmt = "fallthrough" .
+    fallthrough_statement: _ => 'fallthrough',
+
+    // DeferStmt = "defer" Expression .
+    defer_statement: $ => seq('defer', $._expression),
+
+    // Go's GoStmt = "go" Expression .
+    go_statement: $ => seq('go', $._expression),
+
+    // Go's GotoStmt = "goto" Label .
+    goto_statement: $ => seq('goto', field('label', $._label_name)),
+
+    // Go's SelectStmt = "select" "{" { CommClause } "}" .
+    select_statement: $ => seq(
+      'select',
+      '{',
+      repeat(choice($.communication_case, $.default_case)),
+      '}',
+    ),
+
+    // Go's CommClause = CommCase ":" StatementList .
+    // CommCase = "case" ( SendStmt | RecvStmt ) | "default" .
+    communication_case: $ => seq(
+      'case',
+      field('communication', choice($.send_statement, $.receive_statement)),
+      ':',
+      optional($._statement_list),
+    ),
+
+    // Go's RecvStmt = [ ExpressionList "=" | IdentifierList ":=" ] RecvExpr .
+    receive_statement: $ => seq(
+      optional(seq(field('left', $.expression_list), choice('=', ':='))),
+      field('right', $._expression),
+    ),
+
+    // IfStmt = "if" [ SimpleStmt ";" ] ( Expression | ShortVarDecl ) Block
+    //          [ "else" ( IfStmt | Block ) ] .
+    if_statement: $ => seq(
+      'if',
+      optional(seq(field('initializer', $._simple_statement), ';')),
+      field('condition', choice($._expression, $.short_var_declaration)),
+      field('consequence', $.block),
+      optional(seq('else', field('alternative', choice($.block, $.if_statement)))),
+    ),
+
+    // ExprSwitchStmt = "switch" [ SimpleStmt ";" ] [ Expression ] "{" { CaseClause } "}" .
+    expression_switch_statement: $ => seq(
+      'switch',
+      optional(seq(field('initializer', $._simple_statement), ';')),
+      optional(field('value', $._expression)),
+      '{',
+      repeat(choice($.expression_case, $.default_case)),
+      '}',
+    ),
+
+    // CaseClause = SwitchCase ":" StatementList .
+    // SwitchCase = "case" ExpressionList | "default" .
+    expression_case: $ => seq(
+      'case',
+      field('value', $.expression_list),
+      ':',
+      optional($._statement_list),
+    ),
+    default_case: $ => seq('default', ':', optional($._statement_list)),
+
+    // TypeSwitchStmt = "switch" [ SimpleStmt ";" ] TypeSwitchGuard "{" { TypeCaseClause } "}" .
+    type_switch_statement: $ => seq(
+      'switch',
+      optional(seq(field('initializer', $._simple_statement), ';')),
+      field('guard', $.type_switch_guard),
+      '{',
+      repeat(choice($.type_case, $.default_case)),
+      '}',
+    ),
+
+    // TypeSwitchGuard = [ identifier ":=" ] [ "&" ] PrimaryExpr "." "(" "type" ")" .
+    type_switch_guard: $ => seq(
+      optional(seq(field('name', $.expression_list), ':=')),
+      optional(field('borrow', '&')),
+      field('value', $._primary_expression),
+      '.',
+      '(',
+      'type',
+      ')',
+    ),
+
+    // TypeCaseClause = TypeSwitchCase ":" StatementList .
+    // TypeSwitchCase = "case" TypeList | "default" .
+    // TypeList = PlainType { "," PlainType } .
+    type_case: $ => seq(
+      'case',
+      commaSep1(field('type', $._plain_type)),
+      ':',
+      optional($._statement_list),
+    ),
+
+    // ForStmt = "for" [ Condition | ForClause | RangeClause ] Block .
+    // Condition = Expression .
+    for_statement: $ => seq(
+      'for',
+      optional(choice(field('condition', $._expression), $.for_clause, $.range_clause)),
+      field('body', $.block),
+    ),
+
+    // ForClause = [ SimpleStmt ] ";" [ Condition ] ";" [ SimpleStmt ] .
+    for_clause: $ => seq(
+      optional(field('initializer', $._simple_statement)),
+      ';',
+      optional(field('condition', $._expression)),
+      ';',
+      optional(field('update', $._simple_statement)),
+    ),
+
+    // RangeClause = [ ExpressionList "=" | IdentifierList ":=" ] "range" Expression .
+    range_clause: $ => seq(
+      optional(seq(field('left', $.expression_list), choice('=', ':='))),
+      'range',
+      field('right', $._expression),
+    ),
+
+    // ---- Expressions
+
+    // Expression = UnaryExpr | Expression binary_op Expression .
+    // UnaryExpr = OrExpr | unary_op UnaryExpr .
+    // An optional type in place of a value, as in n := int?, is read too, so that it is
+    // colored while the compiler explains that a conversion needs a value.
+    _expression: $ => choice(
+      $.unary_expression,
+      $.binary_expression,
+      $.or_expression,
+      $._primary_expression,
+      $.optional_type,
+    ),
+
+    // unary_op = "+" | "-" | "!" | "^" | "&" | "*" .
+    // Go's receive operator "<-" is read too.
+    unary_expression: $ => prec(PREC.unary, seq(
+      field('operator', choice('+', '-', '!', '^', '&', '*', '<-')),
+      field('operand', $._expression),
+    )),
+
+    // binary_op = "||" | "&&" | rel_op | add_op | mul_op .
+    binary_expression: $ => {
+      const table = [
+        [PREC.multiply, choice(...multiplyOperators)],
+        [PREC.add, choice(...addOperators)],
+        [PREC.compare, choice(...compareOperators)],
+        [PREC.and, '&&'],
+        [PREC.or, '||'],
+      ];
+      return choice(...table.map(([precedence, operator]) => prec.left(precedence, seq(
+        field('left', $._expression),
+        field('operator', operator),
+        field('right', $._expression),
+      ))));
+    },
+
+    // OrExpr = PrimaryExpr { "or" OrHandler } .
+    // OrHandler = "return" | [ identifier ] Block .
+    or_expression: $ => seq(
+      field('operand', choice($._primary_expression, $.or_expression)),
+      'or',
+      choice(
+        'return',
+        seq(optional(field('name', $.identifier)), field('handler', $.block)),
+      ),
+    ),
+
+    // PrimaryExpr = Operand | Conversion | PrimaryExpr Selector | PrimaryExpr Index |
+    //               PrimaryExpr Slice | PrimaryExpr Arguments | PrimaryExpr TypeAssertion .
+    // Operand = Literal | OperandName | "(" Expression ")" .
+    // Literal = BasicLit | CompositeLit | FunctionLit .
+    // BasicLit = int_lit | float_lit | rune_lit | string_lit .
+    _primary_expression: $ => choice(
+      $.identifier,
+      alias('shared', $.identifier),
+      $.int_literal,
+      $.float_literal,
+      $.imaginary_literal,
+      $.rune_literal,
+      $._string_literal,
+      $.composite_literal,
+      $.func_literal,
+      $.parenthesized_expression,
+      $.selector_expression,
+      $.index_expression,
+      $.slice_expression,
+      $.call_expression,
+      $.type_assertion_expression,
+      $.type_conversion_expression,
+    ),
+
+    parenthesized_expression: $ => seq('(', $._expression, ')'),
+
+    // Selector = "." identifier .
+    selector_expression: $ => prec(PREC.primary, seq(
+      field('operand', $._primary_expression),
+      '.',
+      field('field', $._field_identifier),
+    )),
+
+    // Index = "[" Expression "]" .
+    index_expression: $ => prec(PREC.primary, seq(
+      field('operand', $._primary_expression),
+      '[',
+      field('index', $._expression),
+      ']',
+    )),
+
+    // Slice = "[" [ Expression ] ":" [ Expression ] "]" .
+    slice_expression: $ => prec(PREC.primary, seq(
+      field('operand', $._primary_expression),
+      '[',
+      optional(field('start', $._expression)),
+      ':',
+      optional(field('end', $._expression)),
+      ']',
+    )),
+
+    // Arguments = "(" [ ExpressionList [ "..." ] [ "," ] ] ")" .
+    call_expression: $ => prec(PREC.primary, seq(
+      field('function', $._primary_expression),
+      field('arguments', $.argument_list),
+    )),
+
+    // A type may stand as an argument, as in make([]int, 3). A type that is only a name
+    // is read as an operand, and an optional type is read as an expression.
+    argument_list: $ => seq(
+      '(',
+      optional(seq(
+        commaSep1(choice($._expression, $._argument_type)),
+        optional('...'),
+        optional(','),
+      )),
+      ')',
+    ),
+    _argument_type: $ => choice(
+      $.array_type,
+      $.slice_type,
+      $.map_type,
+      $.struct_type,
+      $.interface_type,
+      $.channel_type,
+    ),
+
+    // TypeAssertion = "." "(" PlainType ")" .
+    // x.(type) outside a switch is read too, so that it is colored while the compiler
+    // explains that it belongs in one; in a switch, the guard of a type switch wins.
+    type_assertion_expression: $ => choice(
+      prec(PREC.primary, seq(
+        field('operand', $._primary_expression),
+        '.',
+        '(',
+        field('type', $._plain_type),
+        ')',
+      )),
+      prec(-1, seq(field('operand', $._primary_expression), '.', '(', 'type', ')')),
+    ),
+
+    // Conversion = PlainType "(" Expression [ "," ] ")" .
+    // A conversion to a type that is a name, or a parenthesized type, reads as a call.
+    type_conversion_expression: $ => prec(PREC.primary, seq(
+      field('type', choice($.array_type, $.slice_type, $.map_type, $.optional_type, $.interface_type)),
+      '(',
+      field('operand', $._expression),
+      optional(','),
+      ')',
+    )),
+
+    // FunctionLit = "func" Signature Block .
+    func_literal: $ => seq('func', ...signature($), field('body', $.block)),
+
+    // CompositeLit = LiteralType LiteralValue .
+    // LiteralType = TypeName | ArrayType | SliceType | MapType | StructType .
+    // In the header of an if, for or switch statement, a "{" after a name opens the
+    // block of the statement: the low precedence says so.
+    composite_literal: $ => prec(PREC.composite_literal, seq(
+      field('type', choice(
+        $._type_name,
+        $.array_type,
+        $.slice_type,
+        $.map_type,
+        $.struct_type,
+      )),
+      field('body', $.literal_value),
+    )),
+
+    // LiteralValue = "{" [ ElementList [ "," ] ] "}" .
+    // ElementList = KeyedElement { "," KeyedElement } .
+    literal_value: $ => seq(
+      '{',
+      optional(seq(commaSep1(choice($.literal_element, $.keyed_element)), optional(','))),
+      '}',
+    ),
+
+    // KeyedElement = [ Key ":" ] Element .
+    // Key = Expression | LiteralValue .
+    // Element = Expression | LiteralValue .
+    keyed_element: $ => seq(field('key', $.literal_element), ':', field('value', $.literal_element)),
+    literal_element: $ => choice($._expression, $.literal_value),
+
+    // ---- Names
+
+    // identifier = letter { letter | unicode_digit } .
+    identifier: _ => /[_\p{L}][_\p{L}\p{Nd}]*/,
+    _type_identifier: $ => alias($.identifier, $.type_identifier),
+    _field_identifier: $ => alias($.identifier, $.field_identifier),
+    _package_identifier: $ => alias($.identifier, $.package_identifier),
+    _label_name: $ => alias($.identifier, $.label_name),
+
+    // ---- Literals
+
+    int_literal: _ => token(new RegExp(intLiteral)),
+    float_literal: _ => token(new RegExp(floatLiteral)),
+
+    // imaginary_lit = ( decimal_digits | int_lit | float_lit ) "i" .
+    imaginary_literal: _ => token(new RegExp(`(${decimalDigits}|${intLiteral}|${floatLiteral})i`)),
+
+    // rune_lit = "'" ( unicode_value | byte_value ) "'" .
+    rune_literal: _ => token(seq(
+      '\'',
+      choice(
+        /[^'\\\n]/,
+        /\\[abfnrtv\\'"]/,
+        /\\[0-7]{3}/,
+        /\\x[0-9a-fA-F]{2}/,
+        /\\u[0-9a-fA-F]{4}/,
+        /\\U[0-9a-fA-F]{8}/,
+      ),
+      '\'',
+    )),
+
+    // string_lit = raw_string_lit | interpreted_string_lit .
+    _string_literal: $ => choice($.raw_string_literal, $.interpreted_string_literal),
+
+    // raw_string_lit = "`" { unicode_char | newline } "`" .
+    raw_string_literal: _ => token(seq('`', /[^`]*/, '`')),
+
+    // interpreted_string_lit = `"` { unicode_value | byte_value } `"` .
+    interpreted_string_literal: $ => seq(
+      '"',
+      repeat(choice(
+        alias(token.immediate(prec(1, /[^"\\\n]+/)), $.string_content),
+        $.escape_sequence,
+      )),
+      token.immediate('"'),
+    ),
+    escape_sequence: _ => token.immediate(seq('\\', choice(
+      /[abfnrtv\\'"]/,
+      /[0-7]{3}/,
+      /x[0-9a-fA-F]{2}/,
+      /u[0-9a-fA-F]{4}/,
+      /U[0-9a-fA-F]{8}/,
+    ))),
+
+    // A general comment that spans lines, where a statement or a declaration may end.
+    // It comes before comment, so that it wins where both may stand; it has no higher
+    // precedence, which would make the lexer take a line break before a comment into
+    // the comment.
+    _comment_with_newline: _ => token(/\/\*([^*\n]|\*+[^*\/\n])*\**\n([^*]|\*+[^*\/])*\*+\//),
+
+    // A line comment runs from // to the end of the line, a general comment from /* to
+    // the next */.
+    comment: _ => token(choice(
+      seq('//', /[^\r\n]*/),
+      seq('/*', /[^*]*\*+([^/*][^*]*\*+)*/, '/'),
+    )),
+  },
+});
+
+// signature returns the rules of Signature = Parameters [ Result ] [ "!" PlainType ],
+// with Result = Parameters | PlainType, to be spread into the rule that has it. The
+// from clause of comeback, "from" identifier, which names the parameter a returned
+// value borrows from, is read too.
+function signature($) {
+  return [
+    field('parameters', $.parameter_list),
+    optional(field('result', choice($.parameter_list, $._plain_type))),
+    optional(seq('!', field('error', $._plain_type))),
+    optional(seq('from', field('from', $.identifier))),
+  ];
+}
+
+// group returns "(" { item ";" } ")", where the last ";" may be left out.
+function group($, item) {
+  return seq('(', optional(seq(item, repeat(seq(terminator($), item)), optional(terminator($)))), ')');
+}
+
+// block returns "{" { item ";" } "}", where the last ";" may be left out.
+function block($, item) {
+  return seq('{', optional(seq(item, repeat(seq(terminator($), item)), optional(terminator($)))), '}');
+}
+
+// modeWord returns the words inout and sink read as a name, where a mode and a name
+// may both stand: in an interface, inout() is a method named inout.
+function modeWord($, name) {
+  return alias(choice('inout', 'sink'), name);
+}
+
+// commaSep1 returns one or more of a rule, separated by commas.
+function commaSep1(rule) {
+  return seq(rule, repeat(seq(',', rule)));
+}

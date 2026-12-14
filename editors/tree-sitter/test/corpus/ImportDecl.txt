@@ -1,0 +1,142 @@
+=================
+ImportDecl: group
+=================
+
+package main
+
+import (
+	"fmt"
+	"os"
+)
+
+func main() {}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (import_declaration
+    (import_spec_list
+      (import_spec
+        (interpreted_string_literal
+          (string_content)))
+      (import_spec
+        (interpreted_string_literal
+          (string_content)))))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block)))
+
+=======================
+ImportDecl: group empty
+=======================
+
+package main
+
+import ()
+
+func main() {}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (import_declaration
+    (import_spec_list))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block)))
+
+==========================
+ImportDecl: group one line
+==========================
+
+package main
+
+import ("app/store"; "app/shapes")
+
+func main() {}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (import_declaration
+    (import_spec_list
+      (import_spec
+        (interpreted_string_literal
+          (string_content)))
+      (import_spec
+        (interpreted_string_literal
+          (string_content)))))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block)))
+
+===================
+ImportDecl: several
+===================
+
+package main
+
+import "app/store"
+import (
+	"app/shapes"
+)
+import st "app/stats"
+
+func main() {}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (import_declaration
+    (import_spec
+      (interpreted_string_literal
+        (string_content))))
+  (import_declaration
+    (import_spec_list
+      (import_spec
+        (interpreted_string_literal
+          (string_content)))))
+  (import_declaration
+    (import_spec
+      (package_identifier)
+      (interpreted_string_literal
+        (string_content))))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block)))
+
+==================
+ImportDecl: single
+==================
+
+package main
+
+import "fmt"
+
+func main() {}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (import_declaration
+    (import_spec
+      (interpreted_string_literal
+        (string_content))))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block)))

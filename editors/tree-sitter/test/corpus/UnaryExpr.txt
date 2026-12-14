@@ -1,0 +1,410 @@
+=================
+UnaryExpr: borrow
+=================
+
+package main
+
+func main() {
+	grow(&items)
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (unary_expression
+              (identifier))))))))
+
+=======================
+UnaryExpr: borrow forms
+=======================
+
+package main
+
+func main() {
+	u := &users[3]
+	cur = &cur.Next
+	swap(&a[i], &a[j])
+	n := conn.Read(&buf[4:]) or return
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (unary_expression
+            (index_expression
+              (identifier)
+              (int_literal)))))
+      (assignment_statement
+        (expression_list
+          (identifier))
+        (expression_list
+          (unary_expression
+            (selector_expression
+              (identifier)
+              (field_identifier)))))
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (unary_expression
+              (index_expression
+                (identifier)
+                (identifier)))
+            (unary_expression
+              (index_expression
+                (identifier)
+                (identifier))))))
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (or_expression
+            (call_expression
+              (selector_expression
+                (identifier)
+                (field_identifier))
+              (argument_list
+                (unary_expression
+                  (slice_expression
+                    (identifier)
+                    (int_literal)))))))))))
+
+========================
+UnaryExpr: borrow unwrap
+========================
+
+package main
+
+func main() {
+	if n := &p.Next {
+	}
+	v := &m[k] or {
+		return
+	}
+	c := &shape.(Circle) or return
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (if_statement
+        (short_var_declaration
+          (expression_list
+            (identifier))
+          (expression_list
+            (unary_expression
+              (selector_expression
+                (identifier)
+                (field_identifier)))))
+        (block))
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (unary_expression
+            (or_expression
+              (index_expression
+                (identifier)
+                (identifier))
+              (block
+                (return_statement))))))
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (unary_expression
+            (or_expression
+              (type_assertion_expression
+                (identifier)
+                (type_identifier)))))))))
+
+======================
+UnaryExpr: dereference
+======================
+
+package main
+
+func main() {
+	*p = 5
+	*p++
+	n := *p + 1
+	(*p).x = 1
+	**pp = 2
+	m := a * *p
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (assignment_statement
+        (expression_list
+          (unary_expression
+            (identifier)))
+        (expression_list
+          (int_literal)))
+      (inc_statement
+        (unary_expression
+          (identifier)))
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (binary_expression
+            (unary_expression
+              (identifier))
+            (int_literal))))
+      (assignment_statement
+        (expression_list
+          (selector_expression
+            (parenthesized_expression
+              (unary_expression
+                (identifier)))
+            (field_identifier)))
+        (expression_list
+          (int_literal)))
+      (assignment_statement
+        (expression_list
+          (unary_expression
+            (unary_expression
+              (identifier))))
+        (expression_list
+          (int_literal)))
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (binary_expression
+            (identifier)
+            (unary_expression
+              (identifier))))))))
+
+=================
+UnaryExpr: nested
+=================
+
+package main
+
+func main() {
+	a = - -x
+	b = !!ok
+	c = -x * -y
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (assignment_statement
+        (expression_list
+          (identifier))
+        (expression_list
+          (unary_expression
+            (unary_expression
+              (identifier)))))
+      (assignment_statement
+        (expression_list
+          (identifier))
+        (expression_list
+          (unary_expression
+            (unary_expression
+              (identifier)))))
+      (assignment_statement
+        (expression_list
+          (identifier))
+        (expression_list
+          (binary_expression
+            (unary_expression
+              (identifier))
+            (unary_expression
+              (identifier))))))))
+
+====================
+UnaryExpr: operators
+====================
+
+package main
+
+func main() {
+	a = -x
+	b = !ok
+	c = ^mask
+	d = +x
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (assignment_statement
+        (expression_list
+          (identifier))
+        (expression_list
+          (unary_expression
+            (identifier))))
+      (assignment_statement
+        (expression_list
+          (identifier))
+        (expression_list
+          (unary_expression
+            (identifier))))
+      (assignment_statement
+        (expression_list
+          (identifier))
+        (expression_list
+          (unary_expression
+            (identifier))))
+      (assignment_statement
+        (expression_list
+          (identifier))
+        (expression_list
+          (unary_expression
+            (identifier)))))))
+
+==================
+UnaryExpr: pointer
+==================
+
+package main
+
+func main() {
+	x = *p
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (assignment_statement
+        (expression_list
+          (identifier))
+        (expression_list
+          (unary_expression
+            (identifier)))))))
+
+================================
+UnaryExpr: pointer type argument
+================================
+
+package main
+
+func main() {
+	p := new(*Node)
+	q := new(Node{value: 1})
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (call_expression
+            (identifier)
+            (argument_list
+              (unary_expression
+                (identifier))))))
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (call_expression
+            (identifier)
+            (argument_list
+              (composite_literal
+                (type_identifier)
+                (literal_value
+                  (keyed_element
+                    (literal_element
+                      (identifier))
+                    (literal_element
+                      (int_literal))))))))))))
+
+============================
+UnaryExpr: receive, as in Go
+============================
+
+package main
+
+func main() {
+	x = <-ch
+	println(<-ch, <-<-chs)
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (assignment_statement
+        (expression_list
+          (identifier))
+        (expression_list
+          (unary_expression
+            (identifier))))
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (unary_expression
+              (identifier))
+            (unary_expression
+              (unary_expression
+                (identifier)))))))))

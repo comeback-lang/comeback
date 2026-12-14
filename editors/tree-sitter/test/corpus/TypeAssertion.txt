@@ -1,0 +1,183 @@
+=============================
+TypeAssertion: interface type
+=============================
+
+package main
+
+func main() {
+	n := x.(interface{ String() string })
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (type_assertion_expression
+            (identifier)
+            (interface_type
+              (method_elem
+                (field_identifier)
+                (parameter_list)
+                (type_identifier)))))))))
+
+===========================
+TypeAssertion: literal type
+===========================
+
+package main
+
+func main() {
+	n := x.([]int)
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (type_assertion_expression
+            (identifier)
+            (slice_type
+              (type_identifier))))))))
+
+====================
+TypeAssertion: named
+====================
+
+package main
+
+func main() {
+	n := x.(Circle)
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (type_assertion_expression
+            (identifier)
+            (type_identifier)))))))
+
+============================
+TypeAssertion: optional type
+============================
+
+package main
+
+func main() {
+	n := x.(int?)
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (type_assertion_expression
+            (identifier)
+            (optional_type
+              (type_identifier))))))))
+
+==================================
+TypeAssertion: type outside switch
+==================================
+
+package main
+
+func main() {
+	n := x.(type)
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (type_assertion_expression
+            (identifier)))))))
+
+======================
+TypeAssertion: with or
+======================
+
+package main
+
+func main() {
+	n := x.(Circle) or return
+	m := x.(Square) or { Square{1} }
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (or_expression
+            (type_assertion_expression
+              (identifier)
+              (type_identifier)))))
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (or_expression
+            (type_assertion_expression
+              (identifier)
+              (type_identifier))
+            (block
+              (expression_statement
+                (composite_literal
+                  (type_identifier)
+                  (literal_value
+                    (literal_element
+                      (int_literal))))))))))))

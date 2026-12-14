@@ -1,0 +1,72 @@
+=====================
+IncDecStmt: decrement
+=====================
+
+package main
+
+func main() {
+	i--
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (dec_statement
+        (identifier)))))
+
+===================
+IncDecStmt: element
+===================
+
+package main
+
+func main() {
+	counts[i]++
+	p.x--
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (inc_statement
+        (index_expression
+          (identifier)
+          (identifier)))
+      (dec_statement
+        (selector_expression
+          (identifier)
+          (field_identifier))))))
+
+=====================
+IncDecStmt: increment
+=====================
+
+package main
+
+func main() {
+	i++
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (inc_statement
+        (identifier)))))

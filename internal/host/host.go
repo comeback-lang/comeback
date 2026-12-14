@@ -7,6 +7,7 @@ package host
 
 import (
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -77,6 +78,88 @@ func ReadFile(path string) (string, error) {
 		return "", err
 	}
 	return string(data), nil
+}
+
+// MaxSource is the size of the largest file the compiler reads as a source file or as a
+// module file: 64 MiB, far above any file a person writes, and low enough that no
+// folder can make the compiler run out of memory by holding one.
+const MaxSource = 64 << 20
+
+// NotRegularError says that a file the compiler was to read as a source is not a
+// regular file: Kind says what it is, as "a named pipe".
+type NotRegularError struct {
+	Kind string
+}
+
+func (e NotRegularError) Error() string {
+	return "it is " + e.Kind + ", not a regular file"
+}
+
+// TooLargeError says that a file the compiler was to read as a source is larger than
+// MaxSource.
+type TooLargeError struct {
+	Size int64
+}
+
+func (e TooLargeError) Error() string {
+	return "it is larger than a source file may be"
+}
+
+// ReadSource returns the contents of a file the compiler reads as input: a source file
+// or a module file. It reads only a regular file, or a link to one, of at most MaxSource
+// bytes. A device, a named pipe or a socket under such a name would make the compiler
+// read without end or wait without end, and a folder from a stranger may hold one, so
+// it is refused before it is opened, with a NotRegularError; a file that is too large
+// is refused with a TooLargeError. What the file is, is checked again once it is open.
+func ReadSource(path string) (string, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return "", err
+	}
+	if err := regularSource(info); err != nil {
+		return "", err
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	info, err = f.Stat()
+	if err != nil {
+		return "", err
+	}
+	if err := regularSource(info); err != nil {
+		return "", err
+	}
+	data, err := io.ReadAll(io.LimitReader(f, MaxSource+1))
+	if err != nil {
+		return "", err
+	}
+	if len(data) > MaxSource {
+		return "", TooLargeError{Size: int64(len(data))}
+	}
+	return string(data), nil
+}
+
+// regularSource checks that what a path names may be read as a source.
+func regularSource(info os.FileInfo) error {
+	mode := info.Mode()
+	switch {
+	case mode.IsRegular():
+		if info.Size() > MaxSource {
+			return TooLargeError{Size: info.Size()}
+		}
+		return nil
+	case mode.IsDir():
+		return NotRegularError{Kind: "a directory"}
+	case mode&os.ModeNamedPipe != 0:
+		return NotRegularError{Kind: "a named pipe"}
+	case mode&os.ModeSocket != 0:
+		return NotRegularError{Kind: "a socket"}
+	case mode&os.ModeDevice != 0:
+		return NotRegularError{Kind: "a device"}
+	}
+	return NotRegularError{Kind: "a file of a special kind"}
 }
 
 // WriteFile creates or replaces a file with the given contents.

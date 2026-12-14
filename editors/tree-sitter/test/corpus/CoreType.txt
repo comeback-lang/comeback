@@ -1,0 +1,210 @@
+=================
+CoreType: literal
+=================
+
+package main
+
+var x []string
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (var_declaration
+    (var_spec
+      (identifier)
+      (slice_type
+        (type_identifier)))))
+
+===============
+CoreType: named
+===============
+
+package main
+
+var x int
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (var_declaration
+    (var_spec
+      (identifier)
+      (type_identifier))))
+
+================================
+CoreType: parenthesized optional
+================================
+
+package main
+
+var x [](int?)
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (var_declaration
+    (var_spec
+      (identifier)
+      (slice_type
+        (parenthesized_type
+          (optional_type
+            (type_identifier)))))))
+
+==============================
+CoreType: parenthesized result
+==============================
+
+package main
+
+var x [](int ! ParseError)
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (var_declaration
+    (var_spec
+      (identifier)
+      (slice_type
+        (parenthesized_type
+          (result_type
+            (type_identifier)
+            (type_identifier)))))))
+
+=================================
+CoreType: channel types, as in Go
+=================================
+
+package main
+
+var a chan int
+var b chan<- string
+var c <-chan Job
+var d chan<- chan int
+var e chan (<-chan int)
+var f chan int?
+var g chan (int?)
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (var_declaration
+    (var_spec
+      (identifier)
+      (channel_type
+        (type_identifier))))
+  (var_declaration
+    (var_spec
+      (identifier)
+      (channel_type
+        (type_identifier))))
+  (var_declaration
+    (var_spec
+      (identifier)
+      (channel_type
+        (type_identifier))))
+  (var_declaration
+    (var_spec
+      (identifier)
+      (channel_type
+        (channel_type
+          (type_identifier)))))
+  (var_declaration
+    (var_spec
+      (identifier)
+      (channel_type
+        (parenthesized_type
+          (channel_type
+            (type_identifier))))))
+  (var_declaration
+    (var_spec
+      (identifier)
+      (optional_type
+        (channel_type
+          (type_identifier)))))
+  (var_declaration
+    (var_spec
+      (identifier)
+      (channel_type
+        (parenthesized_type
+          (optional_type
+            (type_identifier)))))))
+
+===============================================
+CoreType: shared types, as comeback writes them
+===============================================
+
+package main
+
+var c shared Config
+var d []shared Config
+var e shared Config?
+var shared int
+var x shared
+
+func main() {
+	c = shared(Config{})
+	n := []shared(x)
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (var_declaration
+    (var_spec
+      (identifier)
+      (shared_type
+        (type_identifier))))
+  (var_declaration
+    (var_spec
+      (identifier)
+      (slice_type
+        (shared_type
+          (type_identifier)))))
+  (var_declaration
+    (var_spec
+      (identifier)
+      (optional_type
+        (shared_type
+          (type_identifier)))))
+  (var_declaration
+    (var_spec
+      (identifier)
+      (type_identifier)))
+  (var_declaration
+    (var_spec
+      (identifier)
+      (type_identifier)))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (assignment_statement
+        (expression_list
+          (identifier))
+        (expression_list
+          (call_expression
+            (identifier)
+            (argument_list
+              (composite_literal
+                (type_identifier)
+                (literal_value))))))
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (type_conversion_expression
+            (slice_type
+              (type_identifier))
+            (identifier)))))))

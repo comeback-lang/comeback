@@ -1,0 +1,23 @@
+===================
+PackageClause: main
+===================
+
+package main
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier)))
+
+=========================
+PackageClause: other name
+=========================
+
+package greetings
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier)))

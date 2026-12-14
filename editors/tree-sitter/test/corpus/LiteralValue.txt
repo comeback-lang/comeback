@@ -1,0 +1,96 @@
+===================
+LiteralValue: empty
+===================
+
+package main
+
+func main() {
+	s := []int{}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (composite_literal
+            (slice_type
+              (type_identifier))
+            (literal_value)))))))
+
+===========================
+LiteralValue: several lines
+===========================
+
+package main
+
+func main() {
+	s := []string{
+		"a",
+		"b",
+	}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (composite_literal
+            (slice_type
+              (type_identifier))
+            (literal_value
+              (literal_element
+                (interpreted_string_literal
+                  (string_content)))
+              (literal_element
+                (interpreted_string_literal
+                  (string_content))))))))))
+
+============================
+LiteralValue: trailing comma
+============================
+
+package main
+
+func main() {
+	s := []int{1, 2,}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (composite_literal
+            (slice_type
+              (type_identifier))
+            (literal_value
+              (literal_element
+                (int_literal))
+              (literal_element
+                (int_literal)))))))))

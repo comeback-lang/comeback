@@ -1,0 +1,22 @@
+======================
+ImportPath: raw string
+======================
+
+package main
+
+import `app/store`
+
+func main() {}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (import_declaration
+    (import_spec
+      (raw_string_literal)))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block)))

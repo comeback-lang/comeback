@@ -1,0 +1,82 @@
+=======================
+ShortVarDecl: from call
+=======================
+
+package main
+
+func main() {
+	q, ok := divide(7, 2)
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier)
+          (identifier))
+        (expression_list
+          (call_expression
+            (identifier)
+            (argument_list
+              (int_literal)
+              (int_literal))))))))
+
+=================
+ShortVarDecl: one
+=================
+
+package main
+
+func main() {
+	x := 1
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (int_literal))))))
+
+=====================
+ShortVarDecl: several
+=====================
+
+package main
+
+func main() {
+	a, b := 1, "two"
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier)
+          (identifier))
+        (expression_list
+          (int_literal)
+          (interpreted_string_literal
+            (string_content)))))))

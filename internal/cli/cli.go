@@ -37,6 +37,7 @@ type command struct {
 var commands = []command{
 	{"build", "compile a program"},
 	{"run", "compile and run a program"},
+	{"check", "check a package without building it"},
 	{"test", "run package tests"},
 	{"fmt", "format source files"},
 	{"fix", "update code for a newer language version"},
@@ -62,6 +63,8 @@ func Run(args []string) Result {
 		return runBuild(args)
 	case "run":
 		return runRun(args)
+	case "check":
+		return runCheck(args)
 	case "explain":
 		return runExplain(args)
 	case "mod":
@@ -153,6 +156,24 @@ Flags:
     --diagnostics=json    report errors as JSON, one object a line (default: text)
 `
 
+const checkUsage = `usage: cb check [flags] [package]
+
+Checks a package without building it: cb runs every check that cb build runs and stops
+before it would generate code. It writes no file and needs no clang. The package is a
+directory, or the files of one package; without one it is the current directory. A
+package main is checked as a program; any other package is checked as a library, with
+every check but that it be a program. cb check exits with 0 when the package is correct
+and with 1 when it is not, with the messages cb build gives, and with 2 when the command
+line is wrong.
+
+Flags:
+
+    --target=wasm32-wasip1
+                          check the package for WebAssembly with WASI, with the
+                          limits of that target, as cb build --target does
+    --diagnostics=json    report errors as JSON, one object a line (default: text)
+`
+
 const modUsage = `usage: cb mod init <module path>
 
 Creates the file cb.mod in the current directory, which makes the directory the root of
@@ -169,7 +190,7 @@ Prints the explanation of a diagnostic code, such as E0201: the rule, an example
 the mistake and an example of the fix. Without a code it lists every code.
 `
 
-// request is a parsed build or run command line.
+// request is a parsed build, run or check command line.
 type request struct {
 	opts build.Options
 	args []string // run only: the arguments for the program
@@ -183,11 +204,11 @@ func usageError(name string, problem string) Result {
 	}
 }
 
-// parseRequest reads the command line of build or run. The string it returns is the
-// problem with the command line, empty when there is none.
+// parseRequest reads the command line of build, run or check. The string it returns is
+// the problem with the command line, empty when there is none.
 func parseRequest(name string, args []string) (request, string) {
 	req := request{}
-	isBuild := name == "build"
+	isBuild, isRun := name == "build", name == "run"
 	i := 1
 	for i < len(args) {
 		arg := args[i]
@@ -207,9 +228,11 @@ func parseRequest(name string, args []string) (request, string) {
 			}
 		case arg == "--diagnostics":
 			return request{}, "the format is part of the flag: write --diagnostics=json or --diagnostics=text"
+		case !isBuild && !isRun && buildsSomething(arg):
+			return request{}, checkRefuses(arg)
 		case arg == "-O":
 			req.opts.Optimize = true
-		case strings.HasPrefix(arg, "--target") && !isBuild:
+		case strings.HasPrefix(arg, "--target") && isRun:
 			return request{}, "cb run runs the program on this machine and takes no --target: build a module with `cb build --target=wasm32-wasip1`, and run it under a WASI runtime, such as wasmtime or Node"
 		case arg == "--target":
 			return request{}, "the target is part of the flag: write --target=wasm32-wasip1"
@@ -247,7 +270,7 @@ func parseRequest(name string, args []string) (request, string) {
 			return request{}, "unknown flag " + arg
 		case req.opts.Source == "":
 			req.opts.Source = arg
-			if !isBuild {
+			if isRun {
 				// The files of the package come first, and everything after them
 				// belongs to the program; a directory is a package by itself.
 				for ; i < len(args) && strings.HasSuffix(arg, build.Extension) && strings.HasSuffix(args[i], build.Extension); i++ {
@@ -294,6 +317,45 @@ func runBuild(args []string) Result {
 		return Result{Code: ExitOK, Stdout: buildUsage}
 	}
 	stderr, ok := build.Build(req.opts)
+	if !ok {
+		return Result{Code: ExitError, Stderr: stderr}
+	}
+	return Result{Code: ExitOK, Stderr: stderr}
+}
+
+// buildsSomething reports whether a flag of cb build or cb run is about the code they
+// generate, the files they write or the program they run, which cb check does not have.
+func buildsSomething(arg string) bool {
+	switch {
+	case arg == "-O", arg == "-o", arg == "--emit-ll", arg == "--emit-mir":
+		return true
+	}
+	return arg == "--sanitize" || strings.HasPrefix(arg, "--sanitize=") || arg == "--manifest" || strings.HasPrefix(arg, "--manifest=")
+}
+
+// checkRefuses says why cb check takes no such flag, and which command does.
+func checkRefuses(arg string) string {
+	flag, _, _ := strings.Cut(arg, "=")
+	switch flag {
+	case "-O":
+		return "cb check generates no code, so it has nothing to optimize: -O belongs to cb build and cb run"
+	case "--sanitize":
+		return "cb check runs no program, so it has nothing to sanitize: --sanitize=address belongs to cb build and cb run"
+	}
+	return "cb check writes no file: " + flag + " belongs to cb build"
+}
+
+// runCheck checks a package as cb build would, and stops before generating code; a
+// package that is not package main is checked as a library.
+func runCheck(args []string) Result {
+	req, problem := parseRequest("check", args)
+	if problem != "" {
+		return usageError("check", problem)
+	}
+	if req.help {
+		return Result{Code: ExitOK, Stdout: checkUsage}
+	}
+	stderr, ok := build.Check(req.opts)
 	if !ok {
 		return Result{Code: ExitError, Stderr: stderr}
 	}

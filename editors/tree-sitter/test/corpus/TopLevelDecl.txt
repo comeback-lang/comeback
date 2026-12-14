@@ -1,0 +1,212 @@
+===================
+TopLevelDecl: const
+===================
+
+package main
+
+const greeting = "hi"
+
+func main() {}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (const_declaration
+    (const_spec
+      (identifier)
+      (expression_list
+        (interpreted_string_literal
+          (string_content)))))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block)))
+
+==============================
+TopLevelDecl: extern as a name
+==============================
+
+package main
+
+func extern() {}
+
+func main() {
+	extern()
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list))))))
+
+======================
+TopLevelDecl: function
+======================
+
+package main
+
+func main() {}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block)))
+
+====================
+TopLevelDecl: method
+====================
+
+package main
+
+func (c Counter) Value() int {
+	return c.n
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (method_declaration
+    (receiver
+      (identifier)
+      (type_identifier))
+    (field_identifier)
+    (parameter_list)
+    (type_identifier)
+    (block
+      (return_statement
+        (expression_list
+          (selector_expression
+            (identifier)
+            (field_identifier)))))))
+
+==================
+TopLevelDecl: type
+==================
+
+package main
+
+type point struct {
+	x int
+	y int
+}
+
+func main() {}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (struct_type
+        (field_declaration_list
+          (field_declaration
+            (field_identifier)
+            (type_identifier))
+          (field_declaration
+            (field_identifier)
+            (type_identifier))))))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block)))
+
+=================
+TopLevelDecl: var
+=================
+
+package main
+
+var count = 1
+
+func main() {}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (var_declaration
+    (var_spec
+      (identifier)
+      (expression_list
+        (int_literal))))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block)))
+
+==========================================================
+TopLevelDecl: extern declarations, as comeback writes them
+==========================================================
+
+package main
+
+extern func free(p sink unsafe.Pointer)
+extern blocking func read(fd c.int, buf unsafe.Pointer, n c.size_t) c.ssize_t
+
+func main() {}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (extern_declaration
+    (identifier)
+    (parameter_list
+      (parameter_declaration
+        (identifier)
+        (mode)
+        (qualified_type
+          (package_identifier)
+          (type_identifier)))))
+  (extern_declaration
+    (identifier)
+    (parameter_list
+      (parameter_declaration
+        (identifier)
+        (qualified_type
+          (package_identifier)
+          (type_identifier)))
+      (parameter_declaration
+        (identifier)
+        (qualified_type
+          (package_identifier)
+          (type_identifier)))
+      (parameter_declaration
+        (identifier)
+        (qualified_type
+          (package_identifier)
+          (type_identifier))))
+    (qualified_type
+      (package_identifier)
+      (type_identifier)))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block)))

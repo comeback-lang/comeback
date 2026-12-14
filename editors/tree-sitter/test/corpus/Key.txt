@@ -1,0 +1,73 @@
+===============
+Key: expression
+===============
+
+package main
+
+func main() {
+	a := []int{n + 1: 2}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (composite_literal
+            (slice_type
+              (type_identifier))
+            (literal_value
+              (keyed_element
+                (literal_element
+                  (binary_expression
+                    (identifier)
+                    (int_literal)))
+                (literal_element
+                  (int_literal))))))))))
+
+==================
+Key: literal value
+==================
+
+package main
+
+func main() {
+	m := map[Point]string{{1, 2}: "a"}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (composite_literal
+            (map_type
+              (type_identifier)
+              (type_identifier))
+            (literal_value
+              (keyed_element
+                (literal_element
+                  (literal_value
+                    (literal_element
+                      (int_literal))
+                    (literal_element
+                      (int_literal))))
+                (literal_element
+                  (interpreted_string_literal
+                    (string_content)))))))))))

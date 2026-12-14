@@ -47,13 +47,15 @@ type Options struct {
 // ever about a mistake that was already reported.
 func Middle(file source.File) (mir.Program, []diag.Diagnostic) {
 	prog, found := load.Single(file)
-	program, _, diags := middle(prog, found, target.Native)
+	program, _, diags := middle(prog, found, target.Native, true)
 	return program, diags
 }
 
 // middle runs the passes on a program that the loader found, with what the loader
 // reported. It returns the MIR, and the file that the messages are shown against.
-func middle(prog load.Program, found []diag.Diagnostic, on target.Target) (mir.Program, source.File, []diag.Diagnostic) {
+// asProgram says that the package named must be a program, as it must be to build or
+// run it; cb check checks any package.
+func middle(prog load.Program, found []diag.Diagnostic, on target.Target, asProgram bool) (mir.Program, source.File, []diag.Diagnostic) {
 	if len(prog.Packages) == 0 {
 		// Loading stopped before a file of the program was read.
 		return mir.Program{}, prog.Shown, found
@@ -81,11 +83,21 @@ func middle(prog load.Program, found []diag.Diagnostic, on target.Target) (mir.P
 	}
 	// The checker hands back the tree as the passes after it read it: a name of
 	// another package is one name there.
-	tree, info, checkDiags := check.CheckProgram(tree, packages, imports, prog.Target, on)
+	var info check.Info
+	var checkDiags []diag.Diagnostic
+	if asProgram {
+		tree, info, checkDiags = check.CheckProgram(tree, packages, imports, prog.Target, on)
+	} else {
+		tree, info, checkDiags = check.CheckPackage(tree, packages, imports, prog.Target, on)
+	}
 	if len(checkDiags) > 0 {
 		return mir.Program{}, prog.File, leftOut(prog, checkDiags)
 	}
-	program, diags := checked(lower.Lower(tree, info))
+	lowered := lower.Lower(tree, info)
+	// A library has no function main to start at: cb check checks it, and nothing
+	// builds it.
+	lowered.Library = !asProgram && info.Packages[info.Target].Name != "main"
+	program, diags := checked(lowered)
 	return program, prog.File, diags
 }
 
@@ -209,15 +221,36 @@ func fileError(message string, err error) []diag.Diagnostic {
 	}}
 }
 
-// Build compiles a program. It returns the text for standard error and whether the
-// build succeeded.
-func Build(opts Options) (string, bool) {
+// analyze loads the program that opts names and runs every pass that understands it,
+// up to the last verifier on MIR. cb check stops here and cb build goes on from here,
+// so the two cannot report different things about a program. asProgram says that the
+// package must be a program; cb check also checks a library.
+func analyze(opts Options, asProgram bool) (mir.Program, source.File, []diag.Diagnostic) {
 	targets := []string{opts.Source}
 	targets = append(targets, opts.More...)
 	prog, found := load.Load(targets)
-	program, file, diags := middle(prog, found, opts.Target)
+	return middle(prog, found, opts.Target, asProgram)
+}
+
+// Check runs every pass that Build runs before it generates code, and reports what they
+// find as Build does. It writes no file and never looks for clang. It returns the text
+// for standard error and whether the package is correct. A package that is not package
+// main is checked as a library: it need not be a program.
+func Check(opts Options) (string, bool) {
+	_, file, diags := analyze(opts, false)
+	return Report(file, diags, opts), len(diags) == 0
+}
+
+// Build compiles a program. It returns the text for standard error and whether the
+// build succeeded.
+func Build(opts Options) (string, bool) {
+	program, file, diags := analyze(opts, true)
 	if len(diags) > 0 {
 		return Report(file, diags, opts), false
+	}
+	if program.Library {
+		// Only cb check marks a library, and nothing builds one: it has no main.
+		return Report(file, mistake([]string{"a library reached the emitter, which needs a function main"}), opts), false
 	}
 	ir := emit.Emit(program, emit.Options{Sanitize: opts.Sanitize, Target: opts.Target})
 

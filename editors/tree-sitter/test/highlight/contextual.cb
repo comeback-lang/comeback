@@ -1,0 +1,70 @@
+package main
+
+func send(msg sink Message, buf inout var []byte, more sink ...int) int? ! IOError {
+//            ^ keyword.modifier.ownership
+//                              ^ keyword.modifier.ownership
+//                                    ^ keyword
+//                                                     ^ keyword.modifier.ownership
+//                                                                     ^ operator.optional
+//                                                                       ^ operator.result
+	n := parse(s) or return
+	//            ^ keyword.exception.absence
+	//               ^ keyword.return
+	m := find(k) or e {
+	//           ^ keyword.exception.absence
+	//              ^ variable
+		return
+	}
+	or := n & m
+	// <- variable
+	//      ^ operator
+	grow(&buf)
+	//   ^ operator.borrow
+	ok := !done
+	//    ^ operator
+	c := clone(m)
+	//   ^ function.builtin.ownership
+	var r int ! ParseError = check(s)
+	//        ^ operator.result
+	var p *Node? = none
+	//         ^ operator.optional
+	//             ^ constant.builtin
+	switch v := &shape.(type) {
+	//          ^ operator.borrow
+	//                  ^ keyword.type
+	}
+}
+
+type Odd interface {
+	inout()
+	// <- function.method
+	sink Close() ! error
+	// <- keyword.modifier.ownership
+	//   ^ function.method
+}
+
+extern blocking func read(fd c.int) c.ssize_t
+// <- keyword.modifier
+//     ^ keyword.modifier
+
+type Line view struct {
+//        ^ keyword.modifier.ownership
+	text []byte
+}
+
+func first(s []int, c shared Config) []int from s {
+//                    ^ keyword.modifier.ownership
+//                                         ^ keyword.modifier.ownership
+	b := c.clone()
+	//     ^ function.method.call
+	s := shared(c)
+	//   ^ function.call
+	shared := 1
+	// <- variable
+	go work(<-jobs)
+	// <- keyword.coroutine
+	//      ^ operator
+	select {
+	// <- keyword.conditional
+	}
+}

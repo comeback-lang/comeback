@@ -1,0 +1,124 @@
+==========================
+TypeUnion: literal members
+==========================
+
+package main
+
+type Value interface {
+	int | []string | map[string]int | string?
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (interface_type
+        (type_elem
+          (type_identifier)
+          (slice_type
+            (type_identifier))
+          (map_type
+            (type_identifier)
+            (type_identifier))
+          (optional_type
+            (type_identifier)))))))
+
+===================
+TypeUnion: one line
+===================
+
+package main
+
+type Number interface{ int | float64 }
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (interface_type
+        (type_elem
+          (type_identifier)
+          (type_identifier))))))
+
+========================
+TypeUnion: several lines
+========================
+
+package main
+
+type Expr interface {
+	Literal |
+		Binary |
+		Unary
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (interface_type
+        (type_elem
+          (type_identifier)
+          (type_identifier)
+          (type_identifier))))))
+
+==============
+TypeUnion: two
+==============
+
+package main
+
+type Expr interface {
+	Literal | Binary
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (interface_type
+        (type_elem
+          (type_identifier)
+          (type_identifier))))))
+
+=============================
+TypeUnion: ~T terms, as in Go
+=============================
+
+package main
+
+type Number interface {
+	~int | ~float64 | string
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (interface_type
+        (type_elem
+          (underlying_type
+            (type_identifier))
+          (underlying_type
+            (type_identifier))
+          (type_identifier))))))

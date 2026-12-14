@@ -1,0 +1,74 @@
+===================
+SwitchCase: default
+===================
+
+package main
+
+func main() {
+	switch x {
+	default:
+		println("any")
+	}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (expression_switch_statement
+        (identifier)
+        (default_case
+          (expression_statement
+            (call_expression
+              (identifier)
+              (argument_list
+                (interpreted_string_literal
+                  (string_content))))))))))
+
+=========================
+SwitchCase: default first
+=========================
+
+package main
+
+func main() {
+	switch x {
+	default:
+		println("any")
+	case 1:
+		println("one")
+	}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (expression_switch_statement
+        (identifier)
+        (default_case
+          (expression_statement
+            (call_expression
+              (identifier)
+              (argument_list
+                (interpreted_string_literal
+                  (string_content))))))
+        (expression_case
+          (expression_list
+            (int_literal))
+          (expression_statement
+            (call_expression
+              (identifier)
+              (argument_list
+                (interpreted_string_literal
+                  (string_content))))))))))
