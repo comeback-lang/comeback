@@ -1,0 +1,15 @@
+error[E0810]: `store.All` is lent for writing while `first` borrows from it
+  at fail/variable_of_other_package_changed_while_borrowed/main.cb:8:12
+  |
+7 |     first := &store.All[0]
+  |              ~~~~~~~~~~~~~ `first` borrows `store.All` here
+8 |     store.Add(&store.All, "second")
+  |               ^^^^^^^^^^ `store.All` is lent for writing here: the call may change it
+9 |     println(first.Name)
+  |             ~~~~~~~~~~ `first` is used here, after that
+  |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `first` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+cb: found 1 error; run `cb explain E0810` to read more about it

@@ -1,0 +1,14 @@
+error[E0918]: `-f` computes a `files.Fd`, which only package `example.com/app/files` does
+  at fail/negation_of_cleanup_type_of_other_package/main.cb:7:7
+  |
+7 |     g := -f
+  |          ^^ an operator that yields a `files.Fd`, written outside the package that declares the type
+  at fail/negation_of_cleanup_type_of_other_package/files/files.cb:5:19
+  |
+5 | func (f inout Fd) cleanup() {
+  |                   ~~~~~~~ the cleanup method of `files.Fd` is declared here, in package `example.com/app/files`
+  |
+note: `files.Fd` has a cleanup method, which runs once for every value of the type, where the value dies. The method counts on what its package put in the value, so the package that declares the type is the one place where a value of it is made out of something else
+help: use what package `example.com/app/files` exports to make a `files.Fd`
+
+cb: found 1 error; run `cb explain E0918` to read more about it

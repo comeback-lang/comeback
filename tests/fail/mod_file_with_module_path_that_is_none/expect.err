@@ -1,0 +1,9 @@
+error[E0902]: `example.com/my_app!` cannot be the path of a module
+  at fail/mod_file_with_module_path_that_is_none/cb.mod:1:8
+  |
+1 | module example.com/my_app!
+  |        ^^^^^^^^^^^^^^^^^^^ a module path cannot hold the character '!'
+  |
+note: a module path is made of elements with `/` between them, each of letters, digits, `.`, `_`, `-` and `~`, as in `example.com/app`; it is the start of the import path of every package of the program
+
+cb: found 1 error; run `cb explain E0902` to read more about it

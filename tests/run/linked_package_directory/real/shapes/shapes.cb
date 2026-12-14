@@ -1,0 +1,3 @@
+package shapes
+
+func Sides() int { return 4 }

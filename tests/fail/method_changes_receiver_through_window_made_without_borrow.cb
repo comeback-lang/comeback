@@ -1,0 +1,32 @@
+package main
+
+type Setter interface {
+	inout Set(n int)
+	Get() int
+}
+
+type St struct {
+	n  int
+	xs []int
+}
+
+func (s St) Get() int { return s.n + len(s.xs) }
+
+func (s inout St) Set(n int) {
+	s.n = n
+	s.xs = append(s.xs, n)
+}
+
+type Num int
+
+func (n Num) Get() int { return int(n) }
+
+func (n inout Num) Set(v int) { n = Num(v) }
+
+func main() {
+	ns := []Num{1, 2, 3}
+	w := ns[0:2]
+	var a Setter = &w[0]
+	a.Set(9)
+	println(a.Get())
+}

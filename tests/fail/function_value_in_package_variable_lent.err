@@ -1,4 +1,4 @@
-error[E0808]: `op` cannot be lent to be called: it is held in the package variable `op`, which is read only once the package is initialized
+error[E0808]: `op` cannot be lent to be called: it is held in the package variable `op`, which is read only once the program is initialized
   at fail/function_value_in_package_variable_lent.cb:8:7
   |
 5 | var op = func() { println("op") }

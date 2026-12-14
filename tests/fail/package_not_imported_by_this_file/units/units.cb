@@ -1,0 +1,7 @@
+package units
+
+type Meters int
+
+func Double(m Meters) Meters {
+	return m * 2
+}

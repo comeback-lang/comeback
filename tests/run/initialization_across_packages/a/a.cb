@@ -1,0 +1,14 @@
+package a
+
+import "example.com/app/z"
+
+var Value = start()
+
+func start() int {
+	println("a: variables, z is", z.Value)
+	return z.Value + 1
+}
+
+func init() {
+	println("a: init")
+}

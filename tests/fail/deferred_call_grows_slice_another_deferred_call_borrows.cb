@@ -1,0 +1,14 @@
+package main
+
+type P struct{ n int }
+
+// One mistake, one message: the function value `h` captures `ps`, and a deferred call
+// of it changes what another deferred call reaches through `p`.
+func main() {
+	ps := []P{{n: 1}}
+	p := &ps[0]
+	defer func() { p.n++ }()
+	h := func() { ps = append(ps, P{n: 2}, P{n: 3}, P{n: 4}) }
+	defer h()
+	println("body")
+}

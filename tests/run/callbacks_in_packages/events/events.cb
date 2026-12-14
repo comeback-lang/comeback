@@ -1,0 +1,20 @@
+package events
+
+// A bus owns the functions that listen to it.
+type Bus struct {
+	names    []string
+	handlers []func(string)
+}
+
+func (b inout Bus) On(name string, handler sink func(string)) {
+	b.names = append(b.names, name)
+	b.handlers = append(b.handlers, handler)
+}
+
+func (b inout Bus) Emit(text string) {
+	for i := range b.handlers {
+		print("  ", b.names[i], ": ")
+		b.handlers[i](text)
+	}
+}
+

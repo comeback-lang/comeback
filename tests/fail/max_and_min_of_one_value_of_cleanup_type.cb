@@ -1,0 +1,12 @@
+package main
+
+type Name string
+
+func (n inout Name) cleanup() { println("forget", string(n)) }
+
+func main() {
+	a := Name("x")
+	b := max(a)
+	c := min(a)
+	println(string(b), string(c))
+}

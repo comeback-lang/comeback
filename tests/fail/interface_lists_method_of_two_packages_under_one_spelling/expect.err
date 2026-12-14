@@ -1,0 +1,18 @@
+error[E0606]: `Mine` does not implement `Job`: it has a method `run` of its own package, which is not the `run` that package `tasks` asks for
+  at fail/interface_lists_method_of_two_packages_under_one_spelling/main.cb:19:14
+   |
+14 | func (m Mine) run() int {
+   |               ~~~~~~~~~ `Mine` has `run() int`
+  ...
+19 |     var j Job = Mine{N: 1}
+   |           ~~~ variable `j` is declared here
+   |                 ^^^^^^^^^^ this is of type `Mine`, and variable `j` is a `Job`
+  at fail/interface_lists_method_of_two_packages_under_one_spelling/tasks/tasks.cb:4:2
+   |
+ 4 |     run() int
+   |     ~~~~~~~~~ the interface asks for `run() int`
+   |
+note: a method whose name starts with a lower case letter belongs to its package, so an interface that lists one can be implemented inside `example.com/app/tasks` only
+help: use a type that package `tasks` offers for this, or export the method in the interface and in the type
+
+cb: found 1 error; run `cb explain E0606` to read more about it

@@ -66,8 +66,8 @@ func init() {
 	kept.all = kept.all[:3]
 	println("the slice is cut by a function that is lent it")
 	shorten(&kept, 2)
-	println("the slice is cleared")
-	clear(kept.all)
+	println("the slice is emptied")
+	kept.all = kept.all[:0]
 }
 
 func main() {

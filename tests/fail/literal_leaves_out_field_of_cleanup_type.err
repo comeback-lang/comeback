@@ -1,0 +1,10 @@
+error[E0511]: field `left` of `Pair` needs a value: `Res` has no zero value
+  at fail/literal_leaves_out_field_of_cleanup_type.cb:13:7
+   |
+13 |     p := Pair{n: 1}
+   |          ^^^^^^^^^^ this literal leaves `left` out
+   |
+note: `Res` has a cleanup method, which runs once for every value of the type: it only ever sees a value that the program made, and none is chosen for it. An optional, `Res?`, says that there may be none
+help: give it a value in the literal: `left: ...`
+
+cb: found 1 error; run `cb explain E0511` to read more about it

@@ -1,0 +1,9 @@
+package b
+
+import (
+	"example.com/app/c"
+)
+
+func Run() {
+	c.Run()
+}

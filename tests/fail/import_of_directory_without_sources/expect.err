@@ -1,0 +1,16 @@
+error[E0903]: package `example.com/app/store` does not exist
+  at fail/import_of_directory_without_sources/main.cb:3:8
+  |
+3 | import "example.com/app/store"
+  |        ^^^^^^^^^^^^^^^^^^^^^^^ cb looked in `fail/import_of_directory_without_sources/store`, which holds no comeback source files
+  at fail/import_of_directory_without_sources/cb.mod:1:8
+  |
+1 | module example.com/app
+  |        ~~~~~~~~~~~~~~~ the packages of `example.com/app` are the directories below this file
+  |
+note: the path of a package is the module path followed by the directory of the package below the root of the module
+note: left out: `store_test.cb`, since files that end in `_test.cb` are the tests of a package, which `cb test` will build
+note: left out: `_draft.cb`, since a file whose name starts with `_` or `.` is no part of its package
+help: add a file that starts with `package store` to the directory, or correct the path
+
+cb: found 1 error; run `cb explain E0903` to read more about it

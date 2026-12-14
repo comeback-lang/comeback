@@ -1,0 +1,11 @@
+error[E0201]: undefined name `Counter`
+  at fail/name_declared_in_file_not_named/main.cb:4:7
+  |
+4 |     c := Counter{n: start}
+  |          ^^^^^^^ no file of this build declares `Counter`
+  |
+note: `Counter` is declared in `counter.cb`, a file of the same package that was not named: the build is made of `main.cb` only
+note: the same goes for 2 more names that `counter.cb` declares: `start` and `double`
+help: a package is every file of its directory: name the directory, `fail/name_declared_in_file_not_named`, in place of the files
+
+cb: found 1 error; run `cb explain E0201` to read more about it

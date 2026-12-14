@@ -98,11 +98,20 @@ func early(stop bool) int {
 	return 2
 }
 
-func zero() {
-	println("zero")
+// A type with a cleanup method has no zero value: a variable of it is given a value on
+// every path before it is used, and a slice of it is built with `append`.
+func later(first bool) {
+	println("later", first)
 	var r Res
-	println("  declared", len(r.name))
-	rs := make([]Res, 2)
+	if first {
+		r = res("one")
+	} else {
+		r = res("other")
+	}
+	println("  holds", r.name)
+	rs := make([]Res, 0, 2)
+	rs = append(rs, res("x"))
+	rs = append(rs, res("y"))
 	println("  made", len(rs))
 }
 
@@ -118,5 +127,6 @@ func main() {
 	optional(false)
 	again()
 	println(early(true), early(false))
-	zero()
+	later(true)
+	later(false)
 }

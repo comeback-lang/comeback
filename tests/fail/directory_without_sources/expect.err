@@ -1,0 +1,7 @@
+error[E0916]: no comeback source files in `fail/directory_without_sources`
+note: a package is a directory, and its files are the files of that directory that end in `.cb`
+note: left out: `main_test.cb`, since files that end in `_test.cb` are the tests of a package, which `cb test` will build
+note: left out: `_main.cb`, since a file whose name starts with `_` or `.` is no part of its package
+help: name the directory of a package, or the files of one
+
+cb: found 1 error; run `cb explain E0916` to read more about it

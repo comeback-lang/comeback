@@ -1,0 +1,5 @@
+package main
+
+func limit() int {
+	return 99
+}

@@ -1,0 +1,17 @@
+package token
+
+type Word struct {
+	Text string
+}
+
+type space struct {
+	width int
+}
+
+type Token interface {
+	Word | space
+}
+
+func Next() Token {
+	return Word{Text: "go"}
+}

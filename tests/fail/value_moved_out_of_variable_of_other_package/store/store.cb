@@ -1,0 +1,16 @@
+package store
+
+type Item struct {
+	Name string
+}
+
+var All []Item
+
+func Add(all inout var []Item, name string) {
+	all = append(all, Item{Name: name})
+}
+
+func Fill(all inout var []Item) {
+	all = append(all, Item{Name: "item"})
+	println(len(All))
+}

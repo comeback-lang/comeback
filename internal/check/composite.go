@@ -16,6 +16,9 @@ import (
 // selector checks `x.name`: a field or a method.
 func (c *checker) selector(node int32) operand {
 	T := &c.info.Types
+	if c.refusedName[node] {
+		return invalid() // a name of another package that was reported
+	}
 	n := c.tree.Node(node)
 	name := c.tree.Name(n.B)
 	called := c.usedAs(node) == useCalled
@@ -42,11 +45,41 @@ func (c *checker) selector(node int32) operand {
 		x.node = n.A
 		c.complete(x.typ)
 	}
-	sel := T.Lookup(x.typ, name)
+	sel := T.LookupFrom(x.typ, name, c.at)
+	if sel.Kind == types.NotFound {
+		// Nothing that this package can name. What the spelling selects among the
+		// names of other packages is reported below as not exported.
+		if far := T.Lookup(x.typ, name); far.Kind != types.Ambiguous {
+			sel = far
+		}
+	}
 	if c.wraps(x.typ) && !(sel.Kind == types.MethodSel && len(sel.Path) == 0) {
 		// A named optional or result type may have methods of its own, and those are
 		// called on the value as it is. Everything else is read from what it holds.
 		c.mayBeAbsent(x, "`"+c.text(node)+"` reads from `"+c.text(n.A)+"`, which "+c.lost(x.typ), true)
+		return invalid()
+	}
+	switch {
+	case sel.Kind == types.MethodSel && name == types.Cleanup && c.hidden(name, sel.Pkg):
+		// Nothing calls a cleanup method, in its own package or outside it.
+		c.cleanupUsed(node, x, sel)
+		return invalid()
+	case sel.Kind == types.FieldSel && c.hidden(name, sel.Pkg):
+		what := "field"
+		if c.embeddedAt(x.typ, sel.Path) {
+			what = "embedded field"
+		}
+		c.hiddenMember(n.B, name, x.typ, sel.Pkg, what, c.fieldDecl(x.typ, sel, name))
+		return invalid()
+	case (sel.Kind == types.MethodSel || sel.Kind == types.InterfaceSel || sel.Kind == types.SinkNotPromoted) && c.hidden(name, sel.Pkg):
+		decl := int32(0)
+		switch {
+		case sel.Kind == types.InterfaceSel:
+			decl = c.info.Funcs[sel.Asked.Func].Decl
+		default:
+			decl = c.tree.Node(c.info.Funcs[sel.Method.Func].Decl).A
+		}
+		c.hiddenMember(n.B, name, x.typ, sel.Pkg, "method", decl)
 		return invalid()
 	}
 	switch sel.Kind {
@@ -76,7 +109,7 @@ func (c *checker) selector(node int32) operand {
 		return operand{mode: modeValue, typ: sel.Type}
 	case types.MethodSel:
 		if name == types.Cleanup {
-			c.cleanupUsed(node, x)
+			c.cleanupUsed(node, x, sel)
 			return invalid()
 		}
 		c.info.Selections = append(c.info.Selections, sel)
@@ -101,7 +134,7 @@ func (c *checker) selector(node int32) operand {
 		c.info.Selections = append(c.info.Selections, sel)
 		c.info.Sel[node] = int32(len(c.info.Selections) - 1)
 		for i := 0; i < T.NumMembers(x.typ); i++ {
-			if own := T.Lookup(T.Member(x.typ, i), name); own.Kind == types.MethodSel {
+			if own := T.LookupFrom(T.Member(x.typ, i), name, sel.Pkg); own.Kind == types.MethodSel {
 				f := c.info.Funcs[own.Method.Func]
 				c.resolve(f.Object)
 				c.use(f.Object)
@@ -109,7 +142,7 @@ func (c *checker) selector(node int32) operand {
 		}
 		if T.IsDynamic(x.typ) && c.depends != 0 {
 			// Which methods the call may reach is known when the whole file is checked.
-			c.dynamicCalls = append(c.dynamicCalls, dynamicCall{from: c.depends, iface: x.typ, name: name})
+			c.dynamicCalls = append(c.dynamicCalls, dynamicCall{from: c.depends, iface: x.typ, name: name, pkg: sel.Pkg})
 		}
 		// A method that the interface lists as `inout` changes what the value holds:
 		// the value has to be one the function may change.
@@ -124,7 +157,7 @@ func (c *checker) selector(node int32) operand {
 		// Name the embedded fields that lead to the name.
 		ways := []string{}
 		for i := 0; i < T.NumFields(x.typ); i++ {
-			if f := T.Field(x.typ, i); f.Embedded && T.Lookup(f.Type, name).Kind != types.NotFound {
+			if f := T.Field(x.typ, i); f.Embedded && T.LookupFrom(f.Type, name, c.at).Kind != types.NotFound {
 				ways = append(ways, "`"+c.text(n.A)+"."+f.Name+"."+name+"`")
 			}
 		}
@@ -176,6 +209,26 @@ func choice(items []string) string {
 	return text
 }
 
+// embeddedAt reports whether the field at the end of a path through a type is an
+// embedded one.
+func (c *checker) embeddedAt(t types.Type, path []int32) bool {
+	T := &c.info.Types
+	for i, at := range path {
+		if T.Under(t) == types.KindPointer {
+			t = T.Elem(T.Underlying(t))
+		}
+		if T.Under(t) != types.KindStruct || int(at) >= T.NumFields(t) {
+			return false
+		}
+		f := T.Field(t, int(at))
+		if i == len(path)-1 {
+			return f.Embedded
+		}
+		t = f.Type
+	}
+	return false
+}
+
 // noSuchName reports a selector, or a key of a struct literal, that names nothing in
 // its type. literal is the text of the literal's type, or empty for a selector.
 func (c *checker) noSuchName(node int32, t types.Type, name string, literal string) {
@@ -184,13 +237,15 @@ func (c *checker) noSuchName(node int32, t types.Type, name string, literal stri
 	if literal == "" {
 		at = c.tree.Node(node).B
 	}
-	candidates := T.Names(t)
+	candidates := T.Names(t, c.at)
 	what := "field or method"
 	if literal != "" {
 		what = "field"
 		candidates = []string{}
 		for i := 0; i < T.NumFields(t); i++ {
-			candidates = append(candidates, T.Field(t, i).Name)
+			if f := T.Field(t, i); !c.hidden(f.Name, f.Pkg) {
+				candidates = append(candidates, f.Name)
+			}
 		}
 	}
 	d := diag.Diagnostic{
@@ -212,7 +267,7 @@ func (c *checker) noSuchName(node int32, t types.Type, name string, literal stri
 		// A method that every member has can be called on the union once it lists it.
 		shared, sig := true, types.Invalid
 		for i := 0; i < T.NumMembers(t); i++ {
-			own := T.Lookup(T.Member(t, i), name)
+			own := T.LookupFrom(T.Member(t, i), name, c.at)
 			if own.Kind != types.MethodSel || own.Method.Mode != types.ModeDefault {
 				shared = false
 				break
@@ -239,14 +294,24 @@ func (c *checker) noSuchName(node int32, t types.Type, name string, literal stri
 	case len(candidates) == 0:
 		d.Notes = []string{"`" + c.typeName(t) + "` has no fields and no methods"}
 	case T.Under(t) == types.KindStruct && T.NumFields(t) > 0 && T.NumFields(t) <= 8:
+		// The fields this package can name; the others are not its to know.
 		fields := []string{}
 		for i := 0; i < T.NumFields(t); i++ {
-			fields = append(fields, "`"+T.Field(t, i).Name+"`")
+			if f := T.Field(t, i); !c.hidden(f.Name, f.Pkg) {
+				fields = append(fields, "`"+f.Name+"`")
+			}
 		}
-		if len(fields) == 1 {
+		switch all := len(fields) == T.NumFields(t); {
+		case len(fields) == 0:
+			d.Notes = []string{"none of its fields is exported"}
+		case len(fields) == 1 && all:
 			d.Notes = []string{"its only field is " + fields[0]}
-		} else {
+		case len(fields) == 1:
+			d.Notes = []string{"its only exported field is " + fields[0]}
+		case all:
 			d.Notes = []string{"its fields are " + list(fields)}
+		default:
+			d.Notes = []string{"its exported fields are " + list(fields)}
 		}
 	}
 	c.report(d)
@@ -291,6 +356,15 @@ func (c *checker) receiver(node int32, x operand, sel types.Selection) bool {
 		// The method could store a function that grows its parameter in a place whose
 		// own type lets a window be lent.
 		c.notWider(conv, "`"+name+"` changes its receiver, and `"+c.text(n.A)+"` would lend", c.span(n.A), "there it", "call `"+name+"` on that", []diag.Label{declared})
+		return false
+	}
+	if conv := c.copiedUnder(n.A); conv != 0 && sel.Method.Mode == types.ModeInout {
+		// The method would change a copy that the conversion made (ruling of
+		// 2026-12-13), as `&float64(c)` would lend one.
+		c.copyReceived(n.A, conv, name, declared)
+		return false
+	}
+	if x.place && c.lendsUnderOther(n.A, n.A, "`"+name+"` "+does+" its receiver, and `"+c.text(n.A)+"` would lend") {
 		return false
 	}
 	switch {
@@ -596,6 +670,22 @@ func (c *checker) sliceExpr(node int32) operand {
 		if !bounds(limit, of) {
 			return invalid()
 		}
+		if T.HasCleanup(x.typ) {
+			// Part of a string has the type of the string: the cut would make a
+			// second value of a type whose cleanup method runs once for each.
+			if c.computedElsewhere(node, x.typ) {
+				return invalid()
+			}
+			under := c.typeName(T.Underlying(x.typ))
+			c.report(diag.Diagnostic{
+				Code:    diag.MovedOutOfPlace,
+				Message: "`" + c.text(node) + "` would make a second `" + c.typeName(x.typ) + "` out of the bytes of `" + c.text(n.A) + "`, and " + c.a(x.typ) + " is moved, not copied",
+				Primary: diag.Label{Span: c.span(node), Text: "part of " + c.a(x.typ) + " would be " + c.a(x.typ) + " of its own"},
+				Notes:   []string{c.moves(x.typ) + ": part of a string has the type of the string, and the cleanup method would then run for the part as well as for the whole"},
+				Fixes:   []diag.Fix{{Span: c.span(n.A), Replacement: under + "(" + c.text(n.A) + ")", Text: "take the part from the `" + under + "` that `" + c.text(n.A) + "` holds: it is a `" + under + "`"}},
+			})
+			return invalid()
+		}
 		return operand{mode: modeValue, typ: x.typ}
 	case types.KindArray:
 		length := T.Len(T.Underlying(x.typ))
@@ -663,6 +753,18 @@ func (c *checker) composite(node int32, hint types.Type) operand {
 		}
 	}
 	c.complete(t)
+	if pkg := c.elsewhere(t); pkg >= 0 && !c.fieldsExported(t) {
+		// Outside its package, a value of a type with a cleanup method is made by
+		// what the package exports (ruling of 2026-12-13). A struct with exported
+		// fields is built by a literal anywhere, which is the package's choice.
+		what := "`" + c.text(node) + "`"
+		if n.A == 0 {
+			what = "the literal `" + c.text(node) + "`"
+		}
+		c.madeElsewhere(node, t, pkg, what+" makes "+c.a(t), "a literal of `"+c.typeName(t)+"`")
+		c.elementsOnly(n.B)
+		return invalid()
+	}
 	ok := true
 	switch T.Under(t) {
 	case types.KindStruct:
@@ -699,6 +801,22 @@ func (c *checker) composite(node int32, hint types.Type) operand {
 		return invalid()
 	}
 	return operand{mode: modeValue, typ: t}
+}
+
+// fieldsExported reports whether a struct type has a field that other packages can
+// name: such a struct is built by a literal anywhere, also when it has a cleanup
+// method, since its package chose to show what it is made of.
+func (c *checker) fieldsExported(t types.Type) bool {
+	T := &c.info.Types
+	if T.Under(t) != types.KindStruct {
+		return false
+	}
+	for i := 0; i < T.NumFields(t); i++ {
+		if types.Exported(T.Field(t, i).Name) {
+			return true
+		}
+	}
+	return false
 }
 
 // elementsOnly checks the elements of a literal whose type is not known, for their own
@@ -764,12 +882,16 @@ func (c *checker) structLit(node int32, t types.Type) bool {
 		for i := 0; i < count; i++ {
 			e := c.tree.ListAt(n.B, i)
 			en := c.tree.Node(e)
-			if c.tree.Node(en.A).Kind != syntax.NodeIdent {
-				c.report(diag.Diagnostic{
-					Code:    diag.InvalidLiteral,
-					Message: "`" + c.text(en.A) + "` is not the name of a field",
-					Primary: diag.Label{Span: c.span(en.A), Text: "in a struct literal, the name of a field stands before `:`"},
-				})
+			if c.tree.Node(en.A).Kind != syntax.NodeIdent || strings.Contains(c.tree.Name(en.A), ".") {
+				// A name of another package is no field either. One that the package
+				// does not have, or does not export, was reported as that.
+				if !c.refusedName[en.A] {
+					c.report(diag.Diagnostic{
+						Code:    diag.InvalidLiteral,
+						Message: "`" + c.text(en.A) + "` is not the name of a field",
+						Primary: diag.Label{Span: c.span(en.A), Text: "in a struct literal, the name of a field stands before `:`"},
+					})
+				}
 				c.elementsOnly(n.B)
 				return false
 			}
@@ -782,6 +904,13 @@ func (c *checker) structLit(node int32, t types.Type) bool {
 			}
 			if at < 0 {
 				c.noSuchName(en.A, t, name, c.typeName(t))
+				x := c.expr(en.B)
+				c.single(&x)
+				ok = false
+				continue
+			}
+			if f := T.Field(t, at); c.hidden(name, f.Pkg) {
+				c.hiddenMember(en.A, name, t, f.Pkg, "field", c.fieldDecl(t, types.Selection{}, name))
 				x := c.expr(en.B)
 				c.single(&x)
 				ok = false
@@ -834,6 +963,39 @@ func (c *checker) structLit(node int32, t types.Type) bool {
 		c.elementsOnly(n.B)
 		return false
 	default:
+		for k := 0; k < fields; k++ {
+			f := T.Field(t, k)
+			if !c.hidden(f.Name, f.Pkg) {
+				continue
+			}
+			// A literal without field names gives every field a value, and this
+			// package cannot name all of them.
+			exported := []string{}
+			for j := 0; j < fields; j++ {
+				if g := T.Field(t, j); !c.hidden(g.Name, g.Pkg) {
+					exported = append(exported, g.Name+": ...")
+				}
+			}
+			// The type as the literal writes it, which may be another name for it.
+			written := c.typeName(t)
+			if n.A != 0 {
+				written = c.text(n.A)
+			}
+			d := diag.Diagnostic{
+				Code:    diag.NotExported,
+				Message: "a literal of `" + written + "` without field names sets the field `" + f.Name + "`, which is not exported",
+				Primary: diag.Label{Span: c.span(c.tree.ListAt(n.B, k)), Text: "this value is for `" + f.Name + "`, a field that can be used inside `" + c.info.Packages[f.Pkg].Path + "` only"},
+				Notes:   []string{"a literal that lists its values by position gives every field a value, so it can be written only where every field of the type can be named"},
+			}
+			if len(exported) > 0 {
+				d.Help = []string{"name the fields that are exported, as in `" + written + "{" + strings.Join(exported, ", ") + "}`; the others start at their zero value"}
+			} else {
+				d.Help = []string{"`" + written + "` exports no field: use what package `" + c.info.Packages[f.Pkg].Name + "` offers to make a value of it"}
+			}
+			c.report(d)
+			c.elementsOnly(n.B)
+			return false
+		}
 		for i := 0; i < count; i++ {
 			e := c.tree.ListAt(n.B, i)
 			f := T.Field(t, i)
@@ -938,7 +1100,12 @@ func (c *checker) unset(node int32, t types.Type, set map[int]int32) bool {
 		if _, given := set[k]; given || !c.needsValue(f.Type) {
 			continue
 		}
-		c.noZero(node, f.Type, "field `"+f.Name+"` of `"+c.typeName(t)+"`", "this literal leaves `"+f.Name+"` out", "give it a value in the literal: `"+f.Name+": ...`", false)
+		help := "give it a value in the literal: `" + f.Name + ": ...`"
+		if c.hidden(f.Name, f.Pkg) {
+			// The field cannot be named here: only its package makes such a value.
+			help = "`" + f.Name + "` is not exported, so a literal of `" + c.typeName(t) + "` cannot be written outside package `" + c.info.Packages[f.Pkg].Name + "`: use what that package offers to make the value"
+		}
+		c.noZero(node, f.Type, "field `"+f.Name+"` of `"+c.typeName(t)+"`", "this literal leaves `"+f.Name+"` out", help, false)
 		ok = false
 	}
 	return ok

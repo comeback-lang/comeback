@@ -1,0 +1,46 @@
+package main
+
+// A type with a cleanup method whose underlying type is a number or a string: the
+// method runs once for every value, also for one that a conversion makes from a
+// variable of the underlying type, which stays what it was.
+
+type Fd int
+
+func (f inout Fd) cleanup() {
+	println("close", int(f))
+}
+
+type Name string
+
+func (n inout Name) cleanup() {
+	println("drop", string(n))
+}
+
+func open(n int) Fd {
+	return Fd(n)
+}
+
+func made() Name {
+	return "made"
+}
+
+func width(n Name) int {
+	return len(n)
+}
+
+func main() {
+	n := 3
+	fd := Fd(n)
+	fd = Fd(4)
+	println(n, int(fd))
+	other := open(7)
+	println(int(other))
+
+	s := "abc"
+	b := Name(s)
+	println(s, len(b))
+	var c Name = "lit"
+	d := made()
+	println(width(c), width(d), width(Name(s)))
+	println("end")
+}

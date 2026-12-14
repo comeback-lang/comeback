@@ -1,0 +1,37 @@
+package main
+
+// `*p = (*p)[:n]` cuts the slice that the pointer owns, as `b.items = b.items[:n]`
+// cuts a field: the elements that are cut off die there, and the slice stays where
+// it is.
+
+type Res struct {
+	id int
+}
+
+func (r inout Res) cleanup() {
+	println("cleanup", r.id)
+}
+
+type Box struct {
+	items []Res
+}
+
+func mk(base int, n int) []Res {
+	out := []Res{}
+	for i := 0; i < n; i++ {
+		out = append(out, Res{id: base + i})
+	}
+	return out
+}
+
+func main() {
+	b := Box{items: mk(10, 3)}
+	b.items = b.items[:1]
+	println(len(b.items))
+	p := new(mk(20, 3))
+	*p = (*p)[:1]
+	println(len(*p))
+	q := new(Box{items: mk(30, 2)})
+	q.items = q.items[:0]
+	println(len(q.items))
+}

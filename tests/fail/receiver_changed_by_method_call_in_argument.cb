@@ -1,0 +1,22 @@
+package main
+
+type Stack []int
+
+func (s Stack) Show(n int) {
+	println(len(s), n)
+}
+
+func (s inout var Stack) Push(v int) int {
+	s = append(s, v)
+	return len(s)
+}
+
+func push(s inout var Stack) int {
+	s = append(s, 1)
+	return len(s)
+}
+
+func main() {
+	st := Stack{1, 2}
+	st.Show(st.Push(3))
+}

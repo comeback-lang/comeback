@@ -1,0 +1,18 @@
+error[E0905]: the imports form a circle: `example.com/app/a` imports `example.com/app/b`, which imports `example.com/app/c`, which imports `example.com/app/a`
+  at fail/import_cycle_of_three/c/c.cb:3:8
+  |
+3 | import "example.com/app/a"
+  |        ^^^^^^^^^^^^^^^^^^^ this import closes the circle
+  at fail/import_cycle_of_three/a/a.cb:3:8
+  |
+3 | import "example.com/app/b"
+  |        ~~~~~~~~~~~~~~~~~~~ `example.com/app/a` imports `example.com/app/b` here
+  at fail/import_cycle_of_three/b/b.cb:4:2
+  |
+4 |     "example.com/app/c"
+  |     ~~~~~~~~~~~~~~~~~~~ `example.com/app/b` imports `example.com/app/c` here
+  |
+note: a package is initialized after every package it imports, so the imports of a program can never lead back to where they started
+help: move what the packages need of each other into a package that imports none of them
+
+cb: found 1 error; run `cb explain E0905` to read more about it

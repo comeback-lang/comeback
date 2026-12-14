@@ -1,0 +1,17 @@
+error[E0810]: a deferred call changes `ps` while another deferred call has it lent
+  at fail/deferred_calls_of_loop_take_turns_with_borrow.cb:13:18
+   |
+10 |     p := &ps[0]
+   |          ~~~~~~ `p` borrows `ps` here, and a deferred call is lent that borrow until the function returns
+11 |     for i := 0; i < 2; i++ {
+12 |         defer func() { println(p.n) }()
+   |                                ~~~ a deferred call uses `p` here, and reads `ps` through it when it runs
+13 |         defer func() { ps = append(ps, P{n: 3}) }()
+   |                        ^^ this deferred call changes `ps` when it runs
+   |
+note: the deferred calls of a function run when it returns, the last one deferred first, and each runs to its end before the next one begins: what a call was lent has to stay as it is until that call has run, so the calls deferred after it leave it alone
+note: a `defer` statement in a loop defers a call in every turn, and the calls of a later turn run before those of an earlier one, which still wait: no order of the two `defer` statements in the loop lets the calls of one run after all those of the other
+help: give the call that was lent `ps` a value of its own: a copy or a `clone`
+help: or defer one function literal that does both, in the order that is meant
+
+cb: found 1 error; run `cb explain E0810` to read more about it

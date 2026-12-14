@@ -1,0 +1,39 @@
+package files
+
+type Fd int
+
+func (f inout Fd) cleanup() {
+	println("closed", int(f))
+}
+
+func Open(n int) Fd {
+	return Fd(n)
+}
+
+func Number(f Fd) int {
+	return int(f)
+}
+
+type Raw struct {
+	Name string
+}
+
+type File struct {
+	Name string
+}
+
+func (f inout File) cleanup() {
+	println("closed", f.Name)
+}
+
+func Wrap(r sink Raw) File {
+	return File(r)
+}
+
+func Keep(f sink File) {
+	println("kept", f.Name)
+}
+
+func Show(n int) {
+	println(n)
+}

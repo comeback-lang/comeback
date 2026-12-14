@@ -1,0 +1,12 @@
+error[E0807]: a function literal that escapes cannot capture `a`, which is a borrow
+  at fail/local_lent_as_interface_captured_by_literal_that_escapes.cb:29:27
+   |
+29 |     f := func() int { return a.Get() }
+   |                              ^ `a` refers to a value that something else owns
+30 |     fs := []func() int{}
+31 |     fs = append(fs, f)
+   |                     ~ the function literal is not only called here: it is stored, returned or given away, so it owns what it captures
+   |
+note: a function value that is stored, returned or given away may be called after the function that made it has returned, so it owns everything it captured; a borrow or a window would then outlive what it refers to
+
+cb: found 1 error; run `cb explain E0807` to read more about it

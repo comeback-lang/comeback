@@ -1,0 +1,16 @@
+error[E0810]: `r` is changed while it is lent to a deferred call
+  at fail/variable_of_cleanup_type_assigned_while_lent_to_deferred_call.cb:15:2
+   |
+14 |     defer show(r)
+   |                ~ `r` is lent to a deferred call here, until the function returns
+15 |     r = build("b")
+   |     ^^^^^^^^^^^^^^ `r` is changed here
+16 |     println("body")
+17 | }
+   | ~ the deferred call runs here
+   |
+note: a deferred call holds what it was lent from the `defer` statement to the return of the function: until then the value may be read, and may not be changed, moved or freed
+help: defer a function literal that names `r`: a literal uses the variable as it is when the function returns
+help: or give the value to the deferred call itself, through a parameter that is declared `sink`, and keep the new value in a variable of its own
+
+cb: found 1 error; run `cb explain E0810` to read more about it

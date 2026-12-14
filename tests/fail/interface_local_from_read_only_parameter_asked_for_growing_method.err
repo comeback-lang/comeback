@@ -1,0 +1,14 @@
+error[E0819]: `first` only lends what it holds, which may be a window, and `Pusher` lists `Push` as `inout var`
+  at fail/interface_local_from_read_only_parameter_asked_for_growing_method.cb:19:7
+   |
+17 |     var first Lener = &rows[0]
+   |         ~~~~~ `first` borrows from the parameter `rows`, which the caller lent for reading
+18 |     switch v := &first.(type) {
+19 |     case Pusher:
+   |          ^^^^^^ a method listed as `inout var` may grow the value it is called on
+   |
+note: an interface value that is lent holds the caller's value where it is, and that may be a part of a slice, as in `f(&buf[2:])`: a window has no length of its own to change, and what it refers to belongs to another variable. Whether `first` holds one is not known here, so it is not asked for a method that grows
+note: what can be done through a borrow is what can be done to the place it was made from: here no method that changes the value can be called through `first`
+help: to change what the caller lent, declare the parameter `rows` in the mode `inout`, and call `Push` on the value `first` was made from, `rows[0]`
+
+cb: found 1 error; run `cb explain E0819` to read more about it

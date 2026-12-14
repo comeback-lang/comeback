@@ -1,0 +1,16 @@
+error[E0812]: `row` is given another place while `g` captures it for writing
+  at fail/borrow_given_another_place_before_held_literal_deferred_among_values.cb:12:8
+   |
+11 |     g := func() { fill(&row, 4) }
+   |                         ~~~ the function literal writes `row` here
+12 |     row = &other[0]
+   |           ^^^^^^^^^ `row` is given another place here
+13 |     defer apply(g, 2)
+   |                 ~ `g` is used here, after that
+   |
+note: a function literal borrows what a borrow refers to where the literal is written, and goes on with that place whatever the borrow is given later. In Go the literal shares the variable itself and follows it, so cb refuses the program in place of giving it another meaning
+note: a function literal that is only called, or lent to a call, borrows the variables it uses from the function around it: from where the literal is written to the last use of the function value
+help: use `g` for the last time before this
+help: or declare a second variable for the other place, and leave `row` as it is
+
+cb: found 1 error; run `cb explain E0812` to read more about it

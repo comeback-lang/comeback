@@ -1,0 +1,11 @@
+error[E0803]: `&float64(c)` would lend a copy of `c`, and not `c`
+  at fail/borrow_kept_of_conversion_that_copies.cb:7:7
+  |
+7 |     k := &float64(c)
+  |          ^^^^^^^^^^^ `float64(c)` is a copy of `c`, made for this one expression
+  |
+note: a conversion of a value of a copy type makes a value of its own, as an assignment does: what is written through the borrow would be written to the copy, which is gone when the statement ends, and `c` would stay as it was
+help: to change `c`, lend it as what it is, `&c`, to a parameter or a variable of type `Celsius`
+help: to work on a copy, say so: store the converted value in a variable, `v := float64(c)`, and lend that with `&v`
+
+cb: found 1 error; run `cb explain E0803` to read more about it

@@ -1,0 +1,103 @@
+package shapes
+
+const Sides = 4
+
+var Origin = Point{X: 1, Y: 2}
+
+var Names = []string{"circle", "square"}
+
+type Point struct {
+	X int
+	Y int
+}
+
+type Circle struct {
+	Radius int
+	Center Point
+	tags   []string
+}
+
+type Shape interface {
+	Area() int
+}
+
+type Either interface {
+	Circle | Point
+}
+
+type Problem struct {
+	Code int
+}
+
+func (p Problem) Error() string {
+	return "problem"
+}
+
+type Handle struct {
+	id int
+}
+
+func (h inout Handle) cleanup() {
+	println("handle closed", h.id)
+}
+
+func Open(id int) Handle {
+	return Handle{id: id}
+}
+
+func (h Handle) ID() int {
+	return h.id
+}
+
+func New(radius int) Circle {
+	return Circle{Radius: radius, tags: []string{"new"}}
+}
+
+func (c Circle) Area() int {
+	return 3 * c.Radius * c.Radius
+}
+
+func (c inout Circle) Grow(by int) {
+	c.Radius += by
+	c.tags = append(c.tags, "grown")
+}
+
+func (c Circle) Tags() int {
+	return len(c.tags)
+}
+
+func (p Point) Area() int {
+	return 0
+}
+
+func Find(all []Circle, radius int) Circle? {
+	for i := 0; i < len(all); i++ {
+		if all[i].Radius == radius {
+			return New(radius)
+		}
+	}
+	return none
+}
+
+func Check(c Circle) int ! Problem {
+	if c.Radius < 0 {
+		return Problem{Code: c.Radius}
+	}
+	return c.Radius
+}
+
+func Each(all []Circle, visit func(c Circle)) {
+	for i := 0; i < len(all); i++ {
+		visit(all[i])
+	}
+}
+
+func Adder(by int) func(int) int {
+	return func(x int) int {
+		return x + by
+	}
+}
+
+func Scale(c inout Circle, by int) {
+	c.Radius *= by
+}

@@ -6,7 +6,7 @@ func (s inout var Stack) Push(v int) {
 	s = append(s, v)
 }
 
-func fill(dst inout var []int, n int) {
+func fill(dst inout var Stack, n int) {
 	for i := 0; i < n; i++ {
 		dst = append(dst, 10+i)
 	}

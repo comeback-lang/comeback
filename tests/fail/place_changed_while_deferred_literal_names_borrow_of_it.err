@@ -1,0 +1,16 @@
+error[E0812]: `ps` is changed while `p` borrows from it for writing
+  at fail/place_changed_while_deferred_literal_names_borrow_of_it.cb:14:2
+   |
+11 |     p := &ps[0]
+   |          ~~~~~~ `p` borrows `ps` here, to write through it
+  ...
+14 |     ps = append(ps, P{n: 3})
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^ `ps` is changed here
+15 | }
+   | ~ a deferred call uses `p` here, when the function returns
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+help: reach the value through `p` from here to the end of the function: the deferred call uses `p` when the function returns, so the borrow does not end before that
+help: or let the deferred call name the variable that owns the value, in place of the borrow: a deferred function literal uses such a variable as it is when the function returns
+
+cb: found 1 error; run `cb explain E0812` to read more about it

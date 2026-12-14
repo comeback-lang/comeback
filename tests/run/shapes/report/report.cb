@@ -1,0 +1,36 @@
+// Package report looks into the union of package shape: the switch names every member.
+package report
+
+import "example.com/shapes/shape"
+
+func Describe(f shape.Figure) string {
+	switch v := f.(type) {
+	case shape.Circle:
+		if v.Radius == 0 {
+			return "a point"
+		}
+		return "a circle"
+	case shape.Rect:
+		if v.Width == v.Height {
+			return "a square"
+		}
+		return "a rectangle"
+	}
+}
+
+func Corners(f shape.Figure) int {
+	switch f.(type) {
+	case shape.Rect:
+		return 4
+	case shape.Circle:
+		return 0
+	}
+}
+
+func Sum(all []shape.Shape) int {
+	sum := 0
+	for i := 0; i < len(all); i++ {
+		sum += all[i].Area()
+	}
+	return sum
+}

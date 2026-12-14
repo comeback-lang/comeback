@@ -1,0 +1,14 @@
+error[E0910]: `square` is not exported by package `shapes`
+  at fail/name_of_other_package_not_exported/main.cb:6:17
+   |
+ 6 |     println(shapes.square(3))
+   |                    ^^^^^^ this function can be used inside `example.com/app/shapes` only
+  at fail/name_of_other_package_not_exported/shapes/shapes.cb:29:6
+   |
+29 | func square(x int) int {
+   |      ~~~~~~ `square` is declared here: a name that starts with a lower case letter belongs to its package
+   |
+note: a package decides what the rest of the program may use by the first letter of each name: upper case is exported, lower case is not
+help: use what the package exports; to use this function from other packages, name it `Square` where it is declared
+
+cb: found 1 error; run `cb explain E0910` to read more about it

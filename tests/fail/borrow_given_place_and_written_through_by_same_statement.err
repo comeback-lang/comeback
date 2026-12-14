@@ -1,0 +1,16 @@
+error[E0821]: `u.n` is found through `u`, which the same statement assigns
+  at fail/borrow_given_place_and_written_through_by_same_statement.cb:11:5
+   |
+11 |     u, u.n = &b, 5
+   |     ~ `u` is given another value here, before `u.n` is found
+   |        ^^^ this is part of what the borrow `u` refers to
+   |
+note: the places on the left of one assignment are assigned from left to right, so `u.n` would be found through the new value. In Go every place is found before anything is stored, and the statement would write through the old one; where the old value is a slice that the variable owns, it is freed by then. cb refuses the statement in place of giving it another meaning
+help: write two statements: this order writes through `u` as it is before the statement, which is what Go does
+   |
+11 |     u.n = 5
+   |      ~~~~~~
+12 |     u = &b
+   |     ~~~~~~
+
+cb: found 1 error; run `cb explain E0821` to read more about it

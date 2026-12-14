@@ -1,0 +1,15 @@
+package main
+
+func fill(xs inout var []int, n int) { xs = append(xs, n) }
+
+func twice(n int, f func()) {
+	f()
+	f()
+}
+
+func main() {
+	out := []int{1}
+	g := func() { fill(&out, 4) }
+	out = append(out, 2)
+	defer twice(2, g)
+}

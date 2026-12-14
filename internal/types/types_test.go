@@ -242,7 +242,7 @@ func TestLookup(t *testing.T) {
 	if sel := tab.Lookup(wheel, "r"); sel.Type != Float64 {
 		t.Errorf("Lookup(Wheel, r) has type %s", tab.String(sel.Type))
 	}
-	if got := strings.Join(tab.Names(wheel), " "); got != "Circle spokes Area Shape Tag r Name Close name id" {
+	if got := strings.Join(tab.Names(wheel, 0), " "); got != "Circle spokes Area Shape Tag r Name Close name id" {
 		t.Errorf("Names(Wheel) = %s", got)
 	}
 	if len(tab.Methods(shape)) != 2 || tab.Methods(shape)[1].Name != "Close" || len(tab.Methods(Int)) != 0 {
@@ -622,7 +622,7 @@ func TestImplements(t *testing.T) {
 	if sel := T.Lookup(empty, "String"); sel.Kind != NotFound {
 		t.Errorf("String in `any`: %+v", sel)
 	}
-	if got := T.Names(iface); len(got) != 2 || got[0] != "Do" || got[1] != "String" {
+	if got := T.Names(iface, 0); len(got) != 2 || got[0] != "Do" || got[1] != "String" {
 		t.Errorf("the names in `Iface`: %v", got)
 	}
 

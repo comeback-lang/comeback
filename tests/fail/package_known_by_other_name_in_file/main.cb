@@ -1,0 +1,7 @@
+package main
+
+import geo "example.com/app/shapes"
+
+func main() {
+	println(geo.Unit, shapes.Unit)
+}

@@ -1,0 +1,51 @@
+package main
+
+type Stack []int
+
+func (s Stack) Show(n int) {
+	println(len(s), n)
+}
+
+func (s inout var Stack) Push(v int) int {
+	s = append(s, v)
+	return len(s)
+}
+
+func push(s inout var Stack) int {
+	s = append(s, 1)
+	return len(s)
+}
+
+func size(s Stack) int {
+	return len(s)
+}
+
+type Point struct {
+	x int
+}
+
+func (p Point) Show(n int) {
+	println(p.x, n)
+}
+
+func bump(p inout Point) int {
+	p.x++
+	return p.x
+}
+
+func main() {
+	st := Stack{1, 2}
+	// An argument may read what the method is called on.
+	st.Show(size(st))
+	// A receiver that is lent for writing is lent the variable itself: the method
+	// sees what the argument did to it.
+	println(st.Push(push(&st)))
+	println(len(st))
+	// A receiver of a copy type is copied before the arguments are computed.
+	p := Point{x: 1}
+	p.Show(bump(&p))
+	println(p.x)
+	// The argument is computed before the call, in a statement of its own.
+	n := push(&st)
+	st.Show(n)
+}

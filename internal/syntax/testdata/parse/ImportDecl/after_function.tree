@@ -1,0 +1,20 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+  ImportDecl grouped
+    ImportSpec
+      path: String "app/store"
+
+error[E0101]: an `import` declaration stands before the other declarations of its file
+  at ImportDecl/after_function.cb:5:1
+  |
+3 | func main() {}
+  | ~~~~ the `func` declaration that comes first
+4 |
+5 | import (
+  | ^^^^^^ this import comes after a declaration
+  |
+note: a file names what it imports at its top, right after the package clause, so that one look there says what the file depends on
+help: move the import above the first declaration of the file

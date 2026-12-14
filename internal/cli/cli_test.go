@@ -58,7 +58,7 @@ func TestStubsReportNotImplemented(t *testing.T) {
 	stubs := 0
 	for _, c := range commands {
 		switch c.name {
-		case "version", "build", "run", "explain":
+		case "version", "build", "run", "explain", "mod":
 			continue
 		}
 		stubs++
@@ -68,7 +68,7 @@ func TestStubsReportNotImplemented(t *testing.T) {
 			t.Errorf("%s: got code %d, stderr %q", c.name, res.Code, res.Stderr)
 		}
 	}
-	if stubs != 6 {
+	if stubs != 5 {
 		t.Errorf("%d commands are stubs; update this test when one is implemented", stubs)
 	}
 }
@@ -78,11 +78,14 @@ func TestBuildAndRunUsageErrors(t *testing.T) {
 		args []string
 		want string // what the message must contain
 	}{
-		{[]string{"build"}, "no source file given"},
-		{[]string{"run"}, "no source file given"},
-		{[]string{"build", "hello.go"}, `"hello.go" is not a comeback source file: the name must end in .cb`},
-		{[]string{"run", "hello"}, `"hello" is not a comeback source file`},
-		{[]string{"build", "a.cb", "b.cb"}, "more than one source file (a.cb and b.cb)"},
+		{[]string{"build", "hello.go"}, `"hello.go" is neither a directory nor a comeback source file: the name of a source file ends in .cb`},
+		{[]string{"run", "hello"}, `"hello" is neither a directory nor a comeback source file`},
+		{[]string{"build", "a.cb", "hello"}, `"hello" is not a comeback source file: name one directory, or the files of one package`},
+		{[]string{"build", ".", "a.cb"}, `"." is not a comeback source file: name one directory, or the files of one package`},
+		{[]string{"mod"}, "no command given; the one command for now is init"},
+		{[]string{"mod", "start"}, `unknown command "start"`},
+		{[]string{"mod", "init"}, "init needs the path of the module, as in `cb mod init example.com/app`"},
+		{[]string{"mod", "init", "a", "b"}, "init takes one module path"},
 		{[]string{"build", "--fast", "a.cb"}, "unknown flag --fast"},
 		{[]string{"run", "--emit-ll", "a.cb"}, "unknown flag --emit-ll"},
 		{[]string{"run", "-o", "x", "a.cb"}, "unknown flag -o"},
@@ -112,8 +115,71 @@ func TestBuildAndRunUsageErrors(t *testing.T) {
 	}
 }
 
+// A build without a package is a build of the current directory, and the files named
+// on a command line are one package.
+func TestBuildTakesADirectoryOrFiles(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	for _, name := range []string{"build", "run"} {
+		res := Run([]string{name})
+		if res.Code != ExitError || !strings.HasPrefix(res.Stderr, "error[E0916]: no comeback source files in `.`\n") {
+			t.Errorf("cb %s in an empty directory: got code %d, stderr %q", name, res.Code, res.Stderr)
+		}
+	}
+	res := Run([]string{"build", "a.cb", "b.cb"})
+	if res.Code != ExitError || !strings.HasPrefix(res.Stderr, "error[E0304]: cannot read `a.cb`\n") {
+		t.Errorf("cb build a.cb b.cb: got code %d, stderr %q", res.Code, res.Stderr)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "x", "y"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	res = Run([]string{"build", "x/a.cb", "x/y/b.cb"})
+	if res.Code != ExitError || !strings.HasPrefix(res.Stderr, "error[E0917]: `x/a.cb` and `x/y/b.cb` are in two directories\n") {
+		t.Errorf("files of two directories: got code %d, stderr %q", res.Code, res.Stderr)
+	}
+	// With `cb run`, the files of the package end where the first other argument stands.
+	req, problem := parseRequest("run", []string{"run", "a.cb", "b.cb", "c", "d.cb"})
+	if problem != "" || req.opts.Source != "a.cb" || strings.Join(req.opts.More, " ") != "b.cb" || strings.Join(req.args, " ") != "c d.cb" {
+		t.Errorf("cb run a.cb b.cb c d.cb: got %+v, %q", req, problem)
+	}
+	req, problem = parseRequest("run", []string{"run", "x", "b.cb"})
+	if problem != "" || req.opts.Source != "x" || len(req.opts.More) != 0 || strings.Join(req.args, " ") != "b.cb" {
+		t.Errorf("cb run x b.cb: got %+v, %q", req, problem)
+	}
+}
+
+func TestModInit(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	res := Run([]string{"mod", "init", "example.com/app"})
+	if res.Code != ExitOK || res.Stdout != "" || res.Stderr != "cb: created cb.mod for the module example.com/app\n" {
+		t.Fatalf("got code %d, stdout %q, stderr %q", res.Code, res.Stdout, res.Stderr)
+	}
+	text, err := os.ReadFile(filepath.Join(dir, "cb.mod"))
+	if err != nil || string(text) != "module example.com/app\n\ncb 0.1\n" {
+		t.Fatalf("cb.mod: %q, %v", text, err)
+	}
+	res = Run([]string{"mod", "init", "example.com/other"})
+	if res.Code != ExitError || !strings.HasPrefix(res.Stderr, "error[E0902]: `cb.mod` exists already\n") {
+		t.Errorf("a second init: got code %d, stderr %q", res.Code, res.Stderr)
+	}
+	if again, _ := os.ReadFile(filepath.Join(dir, "cb.mod")); string(again) != string(text) {
+		t.Errorf("a second init changed cb.mod: %q", again)
+	}
+	t.Chdir(t.TempDir())
+	for _, path := range []string{"my app", "/app", "app/", ".hidden/app", "fmt"} {
+		res := Run([]string{"mod", "init", path})
+		if res.Code != ExitError || !strings.HasPrefix(res.Stderr, "error[E0902]: `"+path+"` cannot be the path of a module\n") {
+			t.Errorf("cb mod init %q: got code %d, stderr %q", path, res.Code, res.Stderr)
+		}
+	}
+	if res := Run([]string{"mod", "tidy"}); res.Code != ExitUsage || res.Stderr != "cb mod tidy: not implemented yet\n" {
+		t.Errorf("cb mod tidy: got code %d, stderr %q", res.Code, res.Stderr)
+	}
+}
+
 func TestCommandHelp(t *testing.T) {
-	for _, name := range []string{"build", "run", "explain"} {
+	for _, name := range []string{"build", "run", "explain", "mod"} {
 		for _, flag := range []string{"-h", "--help"} {
 			res := Run([]string{name, flag})
 			if res.Code != ExitOK || res.Stderr != "" || !strings.HasPrefix(res.Stdout, "usage: cb "+name+" ") {

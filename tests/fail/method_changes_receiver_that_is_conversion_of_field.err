@@ -1,0 +1,14 @@
+error[E0803]: `Warm` changes its receiver, and `Kelvin(r.temp)` is a copy of `r.temp`, not `r.temp`
+  at fail/method_changes_receiver_that_is_conversion_of_field.cb:16:2
+   |
+ 7 | func (k inout Kelvin) Warm(by float64) { k += Kelvin(by) }
+   |               ~~~~~~ `Warm` takes its receiver by `inout`
+  ...
+16 |     Kelvin(r.temp).Warm(1)
+   |     ^^^^^^^^^^^^^^ `Kelvin(r.temp)` is a copy of `r.temp`, made for this one call
+   |
+note: a conversion of a value of a copy type makes a value of its own, as an assignment does: `Warm` would change the copy, which is gone when the statement ends, and `r.temp` would stay as it was
+help: to change `r.temp`, change it as what it is, a `Celsius`: convert, call and store the result back, as in `v := Kelvin(r.temp)`, then `Warm` on `v`, then `r.temp = Celsius(v)`
+help: to work on a copy, say so: store the converted value in a variable, `v := Kelvin(r.temp)`, and call `Warm` on `v`
+
+cb: found 1 error; run `cb explain E0803` to read more about it

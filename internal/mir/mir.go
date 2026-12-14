@@ -8,6 +8,8 @@
 package mir
 
 import (
+	"strings"
+
 	"github.com/comeback-lang/comeback/internal/constant"
 	"github.com/comeback-lang/comeback/internal/source"
 	"github.com/comeback-lang/comeback/internal/types"
@@ -21,10 +23,80 @@ type Program struct {
 	Globals []Global
 	Start   []int32 // the functions that run before main, in order
 	Main    int32   // the index of main in Funcs
+	// Packages and Files say where the functions and the package variables come
+	// from. Only messages use them: a program built by hand may leave them empty.
+	Packages []Package
+	Files    []File
+}
+
+// Package is one package of the program.
+type Package struct {
+	Prefix string // what its symbols start with, before the dot
+	Name   string // the name in its package clause
+}
+
+// File is one source file of the program.
+type File struct {
+	Pkg     int32    // its package
+	Imports []Import // the packages it imports, under the names it knows them by
+}
+
+// Import is one import of a file.
+type Import struct {
+	Name string
+	Pkg  int32
+}
+
+// Prefix returns what the symbols of a package with an import path start with. A dot
+// in the last element of the path is written `%2e`, so that the first dot after the
+// last slash of a symbol always ends the package: `example.com/app/shapes%2ev2.New`
+// is the function `New` of the package `shapes.v2`, and never the method `New` of a
+// type `v2` in the package `shapes`. The name `main` is kept for the package that is
+// built.
+func Prefix(path string) string {
+	path = strings.ReplaceAll(path, "%", "%25")
+	last := strings.LastIndexByte(path, '/') + 1
+	path = path[:last] + strings.ReplaceAll(path[last:], ".", "%2e")
+	if path == "main" {
+		return "%6dain"
+	}
+	return path
+}
+
+// split returns the package of a symbol and what follows its prefix.
+func (p Program) split(symbol string) (int32, string) {
+	for i, pkg := range p.Packages {
+		if strings.HasPrefix(symbol, pkg.Prefix+".") {
+			return int32(i), symbol[len(pkg.Prefix)+1:]
+		}
+	}
+	if dot := strings.IndexByte(symbol, '.'); dot >= 0 {
+		return -1, symbol[dot+1:]
+	}
+	return -1, symbol
+}
+
+// Shown returns a symbol as the code of a function writes it: the name alone for what
+// the package of the function declares, and with the name the file of the function
+// knows the package by for anything else, as in `shapes.Area`.
+func (p Program) Shown(symbol string, from Func) string {
+	pkg, short := p.split(symbol)
+	if pkg < 0 || pkg == from.Pkg {
+		return short
+	}
+	if from.File >= 0 && int(from.File) < len(p.Files) {
+		for _, im := range p.Files[from.File].Imports {
+			if im.Pkg == pkg {
+				return im.Name + "." + short
+			}
+		}
+	}
+	return p.Packages[pkg].Name + "." + short
 }
 
 // Global is a package variable.
 type Global struct {
+	Pkg  int32  // its package, an index into the packages of the program
 	Name string // the symbol, as in `main.total`
 	Type types.Type
 	Span source.Span
@@ -65,7 +137,9 @@ const (
 // computed, the place that an earlier argument lends. It is a borrow like any other;
 // only the messages of the ownership checker use the mark. Part is set with it when
 // what is borrowed is what a part that the argument lends for writing is reached
-// through: the slice it is an element of, or the pointer that owns it.
+// through: the slice it is an element of, or the pointer that owns it. Receiver is set
+// with it when what is held is what the receiver of a method call is lent, and not an
+// argument.
 type Local struct {
 	Kind      LocalKind
 	Name      string // as the program wrote it; empty for a temporary
@@ -77,11 +151,14 @@ type Local struct {
 	Whole     bool
 	Lent      bool
 	Part      bool
+	Receiver  bool
 	Span      source.Span
 }
 
 // Func is one function.
 type Func struct {
+	Pkg     int32 // its package and its file, as indices into those of the program
+	File    int32
 	Name    string // the symbol, as in `main.gcd` or `main.Point.Add`
 	Span    source.Span
 	Params  []int32 // locals, the receiver first

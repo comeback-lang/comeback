@@ -1,0 +1,8 @@
+package main
+
+import "example.com/app/files"
+
+func main() {
+	fs := []files.Fd{2}
+	println(len(fs))
+}

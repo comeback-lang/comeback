@@ -7,7 +7,7 @@ error[E0815]: `g` is lent for writing to a call through a function value, and a 
 18 |     defer later()
    |     ^^^^^^^^^^^^^ `g` is lent for writing here
    |
-note: a package variable can be written while its package is initialized; a function that is lent one for writing must not reach it by its name as well: it could change the value through its parameter while it reads it through the name
+note: a package variable can be written while the program is initialized; a function that is lent one for writing must not reach it by its name as well: it could change the value through its parameter while it reads it through the name
 help: in every function the call may run, reach the value through what the function is lent alone
 
 cb: found 1 error; run `cb explain E0815` to read more about it

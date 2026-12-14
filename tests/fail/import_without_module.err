@@ -1,0 +1,11 @@
+error[E0901]: package `app/store` cannot be found: the program has no `cb.mod`
+  at fail/import_without_module.cb:3:8
+  |
+3 | import "app/store"
+  |        ^^^^^^^^^^^ a package of the program's own, which is found through its module
+  |
+note: the file `cb.mod` at the root of a program names its module path, and the path of a package is that path followed by its directory; a program without one is one package by itself
+note: cb looked for `cb.mod` in `fail` and in every directory above it
+help: create it at the root of the program with `cb mod init <module path>`, as in `cb mod init example.com/app`; a directory `store` below it is then the package `"example.com/app/store"`
+
+cb: found 1 error; run `cb explain E0901` to read more about it

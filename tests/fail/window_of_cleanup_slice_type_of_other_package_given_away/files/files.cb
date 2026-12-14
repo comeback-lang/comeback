@@ -1,0 +1,15 @@
+package files
+
+type Fd int
+
+func (f inout Fd) cleanup() { println("close", int(f)) }
+
+func Open(n int) Fd { return Fd(n + 100) }
+
+func (f Fd) Num() int { return int(f) }
+
+type Bag []int
+
+func (b inout Bag) cleanup() { println("bag", len(b)) }
+
+func NewBag() Bag { return Bag{1, 2, 3} }

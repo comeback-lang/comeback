@@ -1,0 +1,7 @@
+package main
+
+func fill(grid inout var [][]int) {
+	row := &grid[0]
+	grid = append(grid, []int{9})
+	row[0] = 7
+}

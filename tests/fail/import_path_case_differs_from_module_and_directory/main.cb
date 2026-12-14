@@ -1,0 +1,7 @@
+package main
+
+import "Example.com/app/Shapes"
+
+func main() {
+	println(shapes.A())
+}

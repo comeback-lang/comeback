@@ -1,0 +1,24 @@
+package shapes
+
+type Sealed interface {
+	Area() int
+	seal()
+}
+
+type Circle struct {
+	Radius int
+}
+
+func (c Circle) Area() int {
+	return 3 * c.Radius * c.Radius
+}
+
+func (c Circle) seal() {}
+
+func Total(all []Sealed) int {
+	sum := 0
+	for i := 0; i < len(all); i++ {
+		sum += all[i].Area()
+	}
+	return sum
+}

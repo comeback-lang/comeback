@@ -1,0 +1,13 @@
+error[E0703]: `items` is used after it was moved
+  at fail/value_given_to_sink_parameter_of_other_package_used_after/main.cb:8:17
+  |
+7 |     n := store.Keep(items)
+  |                     ~~~~~ `items` is moved here
+8 |     println(n, len(items))
+  |                    ^^^^^ `items` holds no value here
+  |
+note: a slice is a move type: each value has one owner, and a value that is moved is no longer where it was
+help: to keep `items`, move a copy of it: `clone(items)`
+help: a function that only reads a value borrows it: a parameter without `sink` leaves `items` with its caller
+
+cb: found 1 error; run `cb explain E0703` to read more about it

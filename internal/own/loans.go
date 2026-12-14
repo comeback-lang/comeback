@@ -57,6 +57,9 @@ type loan struct {
 	// literal is set for what a deferred function literal uses of the function around
 	// it: the words for it speak of the literal, not of a call that was lent a value.
 	literal bool
+	// reach is set for a loanKeep of a borrow of the function, which a deferred call
+	// reaches where it is: the borrow is not given another place while the call waits.
+	reach bool
 	// where is set for the loan of a variable that holds a window or a function
 	// value, when a function value or a deferred call is given the address of the
 	// variable: it reads what the variable holds when it runs, so the variable is not
@@ -228,6 +231,59 @@ func (ls *loans) stays(p mir.Place) bool {
 	return true
 }
 
+// staysBorrowed reports whether a place is a borrow of the function, or a field of
+// what one refers to through structs: a variable that was declared with `&`. A
+// deferred function literal reaches it where it is, as it reaches a variable that owns
+// its value (ruling of 2026-12-13): the address it is given is where the borrow leads
+// when the `defer` statement runs, which is where it leads when the function returns,
+// since a borrow that a literal uses is never given another place. What the borrow
+// refers to is guarded by the loans of the borrow, which the deferred call carries to
+// the return of the function.
+func (ls *loans) staysBorrowed(p mir.Place) bool {
+	if p.Global || ls.number[p.Root] < 0 {
+		return false
+	}
+	at := ls.f.Locals[p.Root]
+	if at.Kind != mir.LocalVar || at.Name == "" {
+		return false
+	}
+	if !at.Ref {
+		// A variable that holds a window, as a whole: the deferred call reads what
+		// the variable holds when it runs, and the variable is given no other window
+		// until then (ruling of 2026-12-13).
+		return ls.windowVar(p)
+	}
+	for _, step := range p.Proj {
+		if step.Kind != mir.ProjField {
+			return false
+		}
+	}
+	return true
+}
+
+// declares reports whether a statement is the one that gives a local its first value:
+// no statement before it in its block, and no other block, assigns the local.
+func (ls *loans) declares(local int32, b int, j int) bool {
+	count := 0
+	for _, block := range ls.f.Blocks {
+		for _, s := range block.Stmts {
+			if (s.Kind == mir.StmtBorrow || s.Kind == mir.StmtAssign) && !s.Dest.Global && s.Dest.Root == local && len(s.Dest.Proj) == 0 {
+				count++
+			}
+		}
+	}
+	return count == 1
+}
+
+// windowVar reports whether a place is a variable of the program that holds a window.
+func (ls *loans) windowVar(p mir.Place) bool {
+	if p.Global || len(p.Proj) != 0 {
+		return false
+	}
+	at := ls.f.Locals[p.Root]
+	return at.Kind == mir.LocalVar && at.Name != "" && at.Dependent && !at.Ref && ls.p.Types.Under(at.Type) == types.KindSlice
+}
+
 // lent returns the loans of what a function value or a deferred call borrows: one for
 // each place it is given to reach where it is, and one for each value it is lent.
 func (ls *loans) lent(s mir.Stmt) []loan {
@@ -260,9 +316,14 @@ func (ls *loans) lent(s mir.Stmt) []loan {
 		default:
 			continue // a copy, which is the function's own
 		}
-		if s.Rv == mir.RvDefer && arg.Pass != mir.PassLend && ls.stays(o.Place) {
+		// A borrow of the function is reached where it is by a deferred function
+		// literal that names it, and by a deferred call that is given it with `&`
+		// (rulings of 2026-12-13).
+		reached := (l.literal || arg.Pass == mir.PassInout) && ls.staysBorrowed(o.Place)
+		if s.Rv == mir.RvDefer && arg.Pass != mir.PassLend && (ls.stays(o.Place) || reached) {
 			l.mut = l.kind == loanExcl
 			l.kind = loanKeep
+			l.reach = reached
 		}
 		lit, _, _, held := mir.Stmt{}, 0, 0, false
 		if s.Rv == mir.RvDefer && len(o.Place.Proj) == 0 && !o.Place.Global {
@@ -276,10 +337,16 @@ func (ls *loans) lent(s mir.Stmt) []loan {
 		// has the function value for itself, not the variable, and reaches what the
 		// literal captured as a deferred literal would: where it is.
 		for _, c := range lit.Passed() {
-			if c.Value.Kind != mir.OperandCopy || !ls.stays(c.Value.Place) || (c.Pass != mir.PassRef && c.Pass != mir.PassInout) {
+			if c.Value.Kind != mir.OperandCopy || (c.Pass != mir.PassRef && c.Pass != mir.PassInout) {
 				continue
 			}
-			out = append(out, loan{kind: loanKeep, mut: c.Pass == mir.PassInout, place: c.Value.Place, holder: s.Dest.Root, span: pick(c.Value, lit.Span), via: viaDefer, carrier: pick(o, source.Span{})})
+			// A borrow of the function that the literal names is reached where it is
+			// as well (ruling of 2026-12-13).
+			reached := ls.staysBorrowed(c.Value.Place)
+			if !ls.stays(c.Value.Place) && !reached {
+				continue
+			}
+			out = append(out, loan{kind: loanKeep, mut: c.Pass == mir.PassInout, place: c.Value.Place, holder: s.Dest.Root, span: pick(c.Value, lit.Span), via: viaDefer, carrier: pick(o, source.Span{}), reach: reached})
 		}
 	}
 	return out
@@ -524,11 +591,14 @@ func (ls *loans) makes(b int, j int) []loan {
 		}
 		return out
 	}
-	// A value that is made to be looked at borrows what it is made of.
+	// A value that is made to be looked at borrows what it is made of. An interface
+	// value that is lent a place holds the address of the place, of whatever type the
+	// place is: a copy type too is read where it is, for as long as the value is used.
 	operands := []mir.Operand{s.A, s.B}
 	operands = append(operands, s.Args...)
-	for _, o := range operands {
-		if o.Kind == mir.OperandCopy && !T.IsCopy(o.Type) {
+	for i, o := range operands {
+		lent := i == 0 && s.Rv == mir.RvInterface && s.Flag
+		if o.Kind == mir.OperandCopy && (lent || !T.IsCopy(o.Type)) {
 			out = append(out, loan{kind: loanShared, place: o.Place, holder: dest, span: pick(o, s.Span), shown: shown})
 		}
 	}
@@ -612,6 +682,16 @@ func (ls *loans) accesses(b int, j int) []access {
 		for _, arg := range s.Passed() {
 			if arg.Pass == mir.PassCopy || arg.Pass == mir.PassMove {
 				read(arg.Value)
+				continue
+			}
+			if o := arg.Value; s.Rv == mir.RvDefer && o.Kind == mir.OperandCopy && len(o.Place.Proj) == 0 && !o.Place.Global {
+				if _, _, _, held := ls.literal(o.Place.Root); held {
+					// A variable that holds a function literal, deferred as it is or
+					// given to a deferred call among other values: the `defer`
+					// statement takes the function value out of it, which is a use of
+					// the variable, so what the literal borrows is borrowed up to here.
+					read(o)
+				}
 			}
 		}
 		for _, l := range ls.lent(s) {
@@ -814,10 +894,17 @@ func (ls *loans) together(b int, j int) bool {
 	return false
 }
 
+// keptUse is what a deferred call does, when it runs, with a variable it reaches where
+// it is, and the holder of the `defer` statement that made the call.
+type keptUse struct {
+	acc    access
+	holder int32
+}
+
 // kept returns what the deferred calls do, when they run, with the variables they
 // reach where they are: st is what every holder holds there.
-func (ls *loans) kept(st []uint64, s mir.Stmt) []access {
-	out := []access{}
+func (ls *loans) kept(st []uint64, s mir.Stmt) []keptUse {
+	out := []keptUse{}
 	for _, arg := range s.Args {
 		if !arg.Reads() {
 			continue
@@ -834,10 +921,84 @@ func (ls *loans) kept(st []uint64, s mir.Stmt) []access {
 			if l.mut {
 				a.how = accWrite
 			}
-			out = append(out, a)
+			out = append(out, keptUse{acc: a, holder: h})
 		}
 	}
 	return out
+}
+
+// waiting returns the local of a `defer` statement whose calls hold a loan and may still
+// be waiting to run when the calls of another `defer` statement run, the one whose
+// holder is given; or -1 when the loan is over by then. The deferred calls run the last
+// one first, and each is over before the next one begins: a loan is over when every
+// other statement that holds it is deferred after this one on every way through the
+// function, so that its calls have all run. A loan this statement holds itself is in
+// use, and so is one of a statement that may be deferred before it, as one in a loop
+// is in every turn but the last. A loan that no `defer` statement is found to hold is
+// taken to be in use.
+func (ls *loans) waiting(st []uint64, s mir.Stmt, holder int32, id int32) int32 {
+	own := ls.holders[holder]
+	these := ls.deferredAt(own)
+	held := false
+	for _, arg := range s.Args {
+		h := ls.whole(arg.Place)
+		if h < 0 || !ls.has(st, h, id) {
+			continue
+		}
+		held = true
+		others := ls.deferredAt(arg.Place.Root)
+		if h == holder || len(these) == 0 || len(others) == 0 {
+			return arg.Place.Root
+		}
+		for _, other := range others {
+			for _, this := range these {
+				if ls.leads(other, this) {
+					return arg.Place.Root
+				}
+			}
+		}
+	}
+	if !held {
+		return own
+	}
+	return -1
+}
+
+// deferredAt returns where the `defer` statements are that give a local its calls, as
+// a block and a statement.
+func (ls *loans) deferredAt(local int32) [][2]int {
+	out := [][2]int{}
+	for b, block := range ls.f.Blocks {
+		for j, s := range block.Stmts {
+			if s.Kind == mir.StmtAssign && s.Rv == mir.RvDefer && !s.Dest.Global && len(s.Dest.Proj) == 0 && s.Dest.Root == local {
+				out = append(out, [2]int{b, j})
+			}
+		}
+	}
+	return out
+}
+
+// leads reports whether control may go from one statement to another: the second one
+// is later in the same block, or in a block that a way out of the first one reaches,
+// its own block too when a loop leads back to it.
+func (ls *loans) leads(from [2]int, to [2]int) bool {
+	if from[0] == to[0] && to[1] > from[1] {
+		return true
+	}
+	seen := make([]bool, len(ls.f.Blocks))
+	work := succs(ls.f.Blocks[from[0]].Term)
+	for next := 0; next < len(work); next++ {
+		b := work[next]
+		if int(b) < 0 || int(b) >= len(seen) || seen[b] {
+			continue
+		}
+		if int(b) == to[0] {
+			return true
+		}
+		seen[b] = true
+		work = append(work, succs(ls.f.Blocks[b].Term)...)
+	}
+	return false
 }
 
 // succs returns the blocks control can go to from a block.
@@ -930,7 +1091,7 @@ func (ls *loans) step(st []uint64, b int, j int) {
 					st[h*w+i] |= st[through*w+i]
 				}
 				for _, own := range ls.made[lb][lj] {
-					if ls.stays(ls.list[own].place) {
+					if ls.stays(ls.list[own].place) || ls.staysBorrowed(ls.list[own].place) {
 						st[h*w+int(own)/64] &^= 1 << (uint(own) % 64)
 					}
 				}
@@ -1076,6 +1237,17 @@ type clash struct {
 	// use is where a holder of the loan is used later, and user that holder.
 	use  source.Span
 	user int32
+	// again is set when a borrow is made to refer to another place while a function
+	// literal that was written before still uses what it referred to.
+	again bool
+	// unwinds is set when the use is that of the deferred calls on the way out of a
+	// panic, and no other way leads to a use: use is then what may panic.
+	unwinds bool
+	// runs and waits are set for a clashDeferred: the locals of the `defer` statement
+	// whose call does what the clash is about, and of the one whose call holds the
+	// loan and may still be waiting to run.
+	runs  int32
+	waits int32
 }
 
 // pairs reports whether a position of a block names two places that must not overlap,
@@ -1195,7 +1367,8 @@ func (ls *loans) check(names naming) []clash {
 			if s, ok := ls.stmtAt(b, j); ok && s.Kind == mir.StmtAssign && s.Rv == mir.RvRunDefers {
 				// What each deferred call does with a variable it reaches where it
 				// is, against what the other deferred calls were lent.
-				for _, a := range ls.kept(st, s) {
+				for _, k := range ls.kept(st, s) {
+					a := k.acc
 					for id, l := range ls.list {
 						if during[id/64]&(uint64(1)<<(uint(id)%64)) == 0 || l.kind == loanKeep || !conflicts(a, l) {
 							continue
@@ -1204,7 +1377,11 @@ func (ls *loans) check(names naming) []clash {
 							// One `defer` statement: its operands were compared there.
 							continue
 						}
-						found = append(found, clash{kind: clashDeferred, acc: a, loan: int32(id), block: int32(b), stmt: int32(j), now: true, user: l.holder})
+						waits := ls.waiting(st, s, k.holder, int32(id))
+						if waits < 0 {
+							continue
+						}
+						found = append(found, clash{kind: clashDeferred, acc: a, loan: int32(id), block: int32(b), stmt: int32(j), now: true, user: l.holder, runs: ls.holders[k.holder], waits: waits})
 						break
 					}
 				}
@@ -1227,7 +1404,7 @@ func (ls *loans) check(names naming) []clash {
 					}
 					c := clash{kind: clashLoan, acc: a, loan: int32(id), block: int32(b), stmt: int32(j), now: !held, user: -1}
 					if held {
-						c.use, c.user = ls.next(st, later[j], defs, int32(id), b, j)
+						c.use, c.user, c.unwinds = ls.next(st, later[j], defs, int32(id), b, j)
 					} else {
 						c.use, c.user = ls.here(st, accs, int32(id))
 					}
@@ -1252,8 +1429,60 @@ func (ls *loans) check(names naming) []clash {
 							a.how = accFree
 						}
 						c := clash{kind: clashLoan, acc: a, loan: int32(id), block: int32(b), stmt: int32(j), user: -1}
-						c.use, c.user = ls.next(st, later[j], defs, int32(id), b, j)
+						c.use, c.user, c.unwinds = ls.next(st, later[j], defs, int32(id), b, j)
 						found = append(found, c)
+						break
+					}
+				}
+			}
+			if s, ok := ls.stmtAt(b, j); ok && s.Kind != mir.StmtEnd {
+				// A borrow that is made to refer to another place while a function
+				// literal still uses it (ruling of 2026-12-13). The literal borrows
+				// what the borrow referred to where the literal is written, and would
+				// go on with that place, where Go's literal sees the variable. The
+				// loans of what was reached through the borrow are those that start
+				// at it: they end where it is given a place, and where its block ends.
+				for _, d := range defs {
+					if (!ls.f.Locals[d].Ref && !ls.windowVar(mir.LocalPlace(d))) || ls.f.Locals[d].Kind == mir.LocalTemp {
+						continue
+					}
+					if !ls.f.Locals[d].Ref && ls.declares(d, b, j) {
+						// The declaration of a window variable, reached again by a
+						// loop: the variable ends with every turn, which the end of
+						// its block reports.
+						continue
+					}
+					for id, l := range ls.list {
+						bit := uint64(1) << (uint(id) % 64)
+						if (l.via != viaClosure && !l.literal && !l.reach) || l.place.Global || l.place.Root != d || across[id/64]&bit == 0 {
+							continue
+						}
+						if !ls.f.Locals[d].Ref && !l.reach {
+							// A window variable that a function value captured: what
+							// it is given has its own words.
+							continue
+						}
+						if ls.f.Locals[d].Ref && l.reach && !l.literal && l.carrier.End == l.carrier.Start && !ls.declares(d, b, j) {
+							// A deferred call that was given the borrow with `&` has
+							// the place the borrow referred to there, as Go's call has
+							// the pointer: the borrow may go on to another place, and
+							// the loans that the call carries keep the first one. Only
+							// a loop that makes the borrow anew is a mistake.
+							continue
+						}
+						c := clash{kind: clashLoan, acc: access{place: mir.LocalPlace(d), how: accWrite, span: s.Span}, loan: int32(id), block: int32(b), stmt: int32(j), user: -1, again: true}
+						c.use, c.user, c.unwinds = ls.next(st, later[j], defs, int32(id), b, j)
+						// One mistake, one message: the new place may also be one that
+						// the literal holds, which is the same borrow against the same
+						// literal.
+						kept := []clash{}
+						for _, other := range found {
+							if other.kind != clashLoan || other.user != c.user || other.acc.span.Start < s.Span.Start || other.acc.span.End > s.Span.End {
+								kept = append(kept, other)
+							}
+						}
+						kept = append(kept, c)
+						found = kept
 						break
 					}
 				}
@@ -1354,7 +1583,7 @@ func (ls *loans) here(st []uint64, accs []access, id int32) (source.Span, int32)
 
 // next finds where a loan is used after a position: the first statement on a way from
 // there that uses a holder which holds the loan.
-func (ls *loans) next(st []uint64, later []bool, defs []int32, id int32, b int, j int) (source.Span, int32) {
+func (ls *loans) next(st []uint64, later []bool, defs []int32, id int32, b int, j int) (source.Span, int32, bool) {
 	holds := make([]bool, len(ls.holders))
 	for h, local := range ls.holders {
 		given := false
@@ -1365,18 +1594,23 @@ func (ls *loans) next(st []uint64, later []bool, defs []int32, id int32, b int, 
 	}
 	// The use a reader looks for is on a way the program wrote: the way out of a call
 	// that panics is followed only when no other way leads to a use.
-	if span, user := ls.follow(holds, b, j, false); user >= 0 {
-		return span, user
+	if span, user, _ := ls.follow(holds, b, j, false); user >= 0 {
+		return span, user, false
 	}
 	return ls.follow(holds, b, j, true)
 }
 
 // follow looks for the first use of one of the holders after statement j of block b,
-// with or without the ways that a panic takes.
-func (ls *loans) follow(held []bool, b int, j int, unwinding bool) (source.Span, int32) {
+// with or without the ways that a panic takes. The deferred calls that run on such a
+// way are written nowhere in the program: their use is given as the call or the
+// `panic` that the way starts at, and the last result says so.
+func (ls *loans) follow(held []bool, b int, j int, unwinding bool) (source.Span, int32, bool) {
 	holds := make([]bool, len(held))
 	copy(holds, held)
 	seen := make([]bool, len(ls.f.Blocks))
+	// via has, for a block on the way out of a panic, what may panic.
+	via := make([]source.Span, len(ls.f.Blocks))
+	out := make([]bool, len(ls.f.Blocks))
 	queue := []int32{int32(b)}
 	from := j + 1
 	for at := 0; at < len(queue); at++ {
@@ -1392,7 +1626,10 @@ func (ls *loans) follow(held []bool, b int, j int, unwinding bool) (source.Span,
 			}
 			for _, a := range ls.accesses(block, k) {
 				if h := ls.holder(a.place); h >= 0 && holds[h] {
-					return a.span, a.place.Root
+					if s, ok := ls.stmtAt(block, k); ok && out[block] && s.Kind == mir.StmtAssign && s.Rv == mir.RvRunDefers {
+						return via[block], a.place.Root, true
+					}
+					return a.span, a.place.Root, false
 				}
 			}
 		}
@@ -1405,8 +1642,13 @@ func (ls *loans) follow(held []bool, b int, j int, unwinding bool) (source.Span,
 			if !seen[to] {
 				seen[to] = true
 				queue = append(queue, to)
+				if out[block] {
+					out[to], via[to] = true, via[block]
+				} else if term.Unwind != 0 && to == term.Unwind && (i > 0 || term.Kind == mir.TermPanic) {
+					out[to], via[to] = true, term.Span
+				}
 			}
 		}
 	}
-	return source.Span{}, -1
+	return source.Span{}, -1, false
 }

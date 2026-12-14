@@ -1,0 +1,9 @@
+File package=main
+  ImportDecl
+    ImportSpec
+      name: Ident _
+      path: String "app/drivers/pg"
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block

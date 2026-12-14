@@ -1,0 +1,14 @@
+package main
+
+import "example.com/app/shapes"
+
+type Point struct {
+	X int
+	y int
+}
+
+func main() {
+	p := Point{X: 1, y: 2}
+	q := shapes.Point(p)
+	println(q.X)
+}

@@ -1,0 +1,14 @@
+error[E0905]: the imports form a circle: `example.com/app/store` imports `example.com/app/cache`, which imports `example.com/app/store`
+  at fail/import_cycle/cache/cache.cb:3:8
+  |
+3 | import "example.com/app/store"
+  |        ^^^^^^^^^^^^^^^^^^^^^^^ this import closes the circle
+  at fail/import_cycle/store/store.cb:3:8
+  |
+3 | import "example.com/app/cache"
+  |        ~~~~~~~~~~~~~~~~~~~~~~~ `example.com/app/store` imports `example.com/app/cache` here
+  |
+note: a package is initialized after every package it imports, so the imports of a program can never lead back to where they started
+help: move what the packages need of each other into a package that imports none of them
+
+cb: found 1 error; run `cb explain E0905` to read more about it

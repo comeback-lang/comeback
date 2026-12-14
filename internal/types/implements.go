@@ -9,7 +9,11 @@ const (
 	MethodMissing            // nothing in the type has the name
 	MethodIsField            // the name is a field of the type
 	MethodAmbiguous          // two embedded fields at the same depth have the name
-	MethodDiffers            // the type has the method with another signature: Have
+	// MethodOfOtherPackage is a method whose name is not exported, asked for by an
+	// interface of one package and declared by a type of another: the two names are
+	// not one name.
+	MethodOfOtherPackage
+	MethodDiffers // the type has the method with another signature: Have
 	// MethodChanges is a method that takes its receiver by `inout` or by `sink` where
 	// the interface grants less: a method that the interface lists without a mode only
 	// reads the value, one it lists as `inout` may change it, and one it lists as
@@ -64,8 +68,17 @@ func (t Table) Implements(x Type, iface Type) Flaw {
 			}
 			continue
 		}
-		at := t.IMethodIndex(x, asked.Name)
+		at := t.IMethodIndex(x, asked.Name, asked.Pkg)
+		other := -1
+		if at < 0 {
+			other = t.IMethodSpelled(x, asked.Name)
+		}
 		switch {
+		case other >= 0:
+			// It asks for a method of that spelling which is the name of another
+			// package.
+			have := t.IMethod(x, other)
+			return Flaw{Kind: MethodOfOtherPackage, Asked: asked, Found: Selection{Kind: InterfaceSel, Index: int32(other), Asked: have, Pkg: have.Pkg}}
 		case at >= 0:
 			have := t.IMethod(x, at)
 			if have.Sig != asked.Sig {
@@ -93,9 +106,13 @@ func (t Table) Implements(x Type, iface Type) Flaw {
 // has reports whether a type that is not an interface has a method an interface asks
 // for, declared on it or promoted from an embedded field.
 func (t Table) has(x Type, asked IMethod) Flaw {
-	sel := t.Lookup(x, asked.Name)
+	sel := t.LookupFrom(x, asked.Name, asked.Pkg)
 	switch sel.Kind {
 	case NotFound:
+		if other := t.Lookup(x, asked.Name); other.Kind == MethodSel {
+			// A method of that spelling, which is the name of another package.
+			return Flaw{Kind: MethodOfOtherPackage, Asked: asked, Found: other}
+		}
 		return Flaw{Kind: MethodMissing, Asked: asked}
 	case FieldSel:
 		return Flaw{Kind: MethodIsField, Asked: asked}

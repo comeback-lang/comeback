@@ -1,0 +1,26 @@
+package main
+
+type Shape interface {
+	Area() int
+}
+
+type Polygon struct{ sides []int }
+
+func (p Polygon) Area() int { return len(p.sides) }
+
+type Square struct{ side int }
+
+func (s Square) Area() int { return s.side * s.side }
+
+func addSide(p inout Polygon) { p.sides = append(p.sides, 9) }
+
+func main() {
+	var s Shape = Polygon{sides: []int{1, 2}}
+	switch v := &s.(type) {
+	case Polygon:
+		defer addSide(&v)
+	case Square:
+		v.side++
+	}
+	s = Square{side: 3}
+}

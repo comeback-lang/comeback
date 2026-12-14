@@ -1,0 +1,13 @@
+error[E0902]: `latest` is not a version of comeback
+  at fail/mod_file_with_version_that_is_none/cb.mod:3:4
+  |
+3 | cb latest
+  |    ^^^^^^ expected a version such as `0.1`
+  |
+note: the `cb` line names the version of the language the module is written in: two numbers with a dot between them
+help: name the version this cb compiles
+  |
+3 | cb 0.1
+  |    ~~~
+
+cb: found 1 error; run `cb explain E0902` to read more about it

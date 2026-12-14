@@ -1,0 +1,14 @@
+package main
+
+import "example.com/app/store"
+
+func init() {
+	store.Add(&store.All, "first")
+	first := &store.All[0]
+	store.Add(&store.All, "second")
+	println(first.Name)
+}
+
+func main() {
+	println(len(store.All))
+}

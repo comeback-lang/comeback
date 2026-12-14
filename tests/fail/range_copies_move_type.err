@@ -5,7 +5,7 @@ error[E0431]: this loop would copy each element of `rows`, and a `[]int` is neve
   |            ^^^ `row` would be a copy of an element
   |
 note: a slice is a move type: each value has one owner, and a copy has to be asked for
-help: or loop over the indices: `for i := range rows`
+help: to use the indices alone, loop over them: `for i := range rows`
 help: to use each element in place, borrow them
   |
 5 |     for _, row := range &rows {

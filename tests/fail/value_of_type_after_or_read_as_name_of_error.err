@@ -1,0 +1,25 @@
+error[E0512]: after `or`, `Res{...}` is read as a name and a block, not as a value
+  at fail/value_of_type_after_or_read_as_name_of_error.cb:13:12
+   |
+13 |     r := o or Res{"default"}
+   |               ^^^ this is taken as the name of an error, and `o` has none
+   |
+note: `or` is followed by a block, `or { ... }`, or by a name and a block, `or e { ... }`, which names the error of a result; a value to go on with is the last thing in the block
+help: put the value in the block
+   |
+13 |     r := o or { Res{"default"} }
+   |               +                +
+
+error[E0512]: after `or`, `Tag{...}` is read as a name and a block, not as a value
+  at fail/value_of_type_after_or_read_as_name_of_error.cb:15:17
+   |
+15 |     s := find() or Tag{"fallback"}
+   |                    ^^^ this is taken as the name of the error of `find()`
+   |
+note: `or` is followed by a block, `or { ... }`, or by a name and a block, `or e { ... }`, which names the error of a result; a value to go on with is the last thing in the block
+help: put the value in the block
+   |
+15 |     s := find() or { Tag{"fallback"} }
+   |                    +                 +
+
+cb: found 2 errors; run `cb explain E0512` to read more about the first

@@ -1,0 +1,8 @@
+package main
+
+func main() {
+	xs := []int{1, 2}
+	ys := []int{3, 4, 5}
+	xs, xs[0] = ys, 8
+	println(xs[0], len(xs))
+}

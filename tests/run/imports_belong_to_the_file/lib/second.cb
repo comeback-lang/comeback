@@ -1,0 +1,8 @@
+package lib
+
+import words "example.com/app/text"
+
+func Word() string {
+	num := "a local name, not the package"
+	return words.Twice("ab") + num[:1]
+}

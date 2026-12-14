@@ -1,0 +1,15 @@
+package main
+
+func fill(xs inout var []int, n int) { xs = append(xs, n) }
+
+// The deferred call has the place that `row` referred to at the `defer` statement
+// until the function returns, also after `row` went on to another place.
+func main() {
+	grid := [][]int{{1}, {2}}
+	other := [][]int{{7}}
+	row := &grid[0]
+	defer fill(&row, 4)
+	row = &other[0]
+	grid = append(grid, []int{3}, []int{4}, []int{5})
+	println(len(row))
+}

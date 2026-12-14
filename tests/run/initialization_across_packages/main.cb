@@ -1,0 +1,23 @@
+package main
+
+import (
+	"example.com/app/a"
+	"example.com/app/b"
+	"example.com/app/z"
+)
+
+var total = sum()
+
+func sum() int {
+	println("main: variables")
+	return a.Value + b.Value + z.Value
+}
+
+func init() {
+	println("main: init in main.cb")
+	z.Steps += 10
+}
+
+func main() {
+	println(total, z.Steps, late)
+}

@@ -341,12 +341,12 @@ func TestOwnershipRules(t *testing.T) {
 
 		// A package variable is written only before main runs.
 		{"a package variable written after initialization", put(stmtSpare, use(GlobalPlace(0), Int(2))),
-			"the package variable main.total is written after the package is initialized"},
+			"the package variable main.total is written after the program is initialized"},
 		{"a package variable lent for writing after initialization", func(p *Program) {
 			p.Funcs[1].Blocks[0].Term.Args[2].Value = Copy(GlobalPlace(1), ot.box)
-		}, "the package variable main.names is written after the package is initialized"},
+		}, "the package variable main.names is written after the program is initialized"},
 		{"a package variable borrowed for writing after initialization", put(stmtBorrow, Stmt{Kind: StmtBorrow, Dest: LocalPlace(ownRef), Base: GlobalPlace(1), Mut: true}),
-			"the package variable main.names is written after the package is initialized"},
+			"the package variable main.names is written after the program is initialized"},
 	}
 	for _, c := range cases {
 		p, _ := owners()

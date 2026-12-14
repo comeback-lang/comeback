@@ -1,0 +1,13 @@
+error[E0821]: `grid[0][0]` is found through `grid[0]`, which the same statement assigns
+  at fail/later_place_reached_through_place_of_borrow.cb:6:7
+  |
+5 |     row := &grid[0]
+  |     ~~~ `row` stands for `grid[0]` from here on: what is assigned through it is assigned there
+6 |     row, grid[0][0] = []int{7, 7}, 5
+  |     ~~~ `row` is given another value here, before `grid[0][0]` is found
+  |          ^^^^^^^^^^ this is an element of the slice `grid[0]`
+  |
+note: the places on the left of one assignment are assigned from left to right, so `grid[0][0]` would be found through the new value. In Go every place is found before anything is stored, and the statement would write through the old one; where the old value is a slice that the variable owns, it is freed by then. cb refuses the statement in place of giving it another meaning
+help: write one statement for each place, in the order that is meant
+
+cb: found 1 error; run `cb explain E0821` to read more about it

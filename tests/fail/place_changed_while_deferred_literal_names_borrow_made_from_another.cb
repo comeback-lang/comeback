@@ -1,0 +1,27 @@
+package main
+
+type Node struct {
+	value int
+	next  *Node?
+}
+
+type List struct {
+	head *Node?
+}
+
+func run() {
+	l := List{head: new(Node{value: 1, next: none})}
+	k := List{head: none}
+	cur := &l.head
+	node := &cur or {
+		return
+	}
+	defer func() { println("deferred", node.value) }()
+	cur = &k.head
+	cur = new(Node{value: 5, next: none})
+	l.head = none
+}
+
+func main() {
+	run()
+}

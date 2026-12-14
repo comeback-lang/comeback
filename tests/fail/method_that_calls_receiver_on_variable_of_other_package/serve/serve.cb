@@ -1,0 +1,9 @@
+package serve
+
+type Handler func(code int)
+
+func (h inout Handler) Serve(code int) {
+	h(code)
+}
+
+var Default Handler = func(code int) {}

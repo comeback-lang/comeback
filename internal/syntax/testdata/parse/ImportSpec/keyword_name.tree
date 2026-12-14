@@ -1,0 +1,13 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+
+error[E0101]: `type` is a keyword and cannot be the name of an import
+  at ImportSpec/keyword_name.cb:3:8
+  |
+3 | import type "app/store"
+  |        ^^^^ expected a name for the package, or its path, here
+  |
+help: keywords are reserved words of the language; choose another name

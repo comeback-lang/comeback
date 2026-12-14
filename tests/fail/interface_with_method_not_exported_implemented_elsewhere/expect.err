@@ -1,0 +1,17 @@
+error[E0606]: `Square` does not implement `shapes.Sealed`: it has a method `seal` of its own package, which is not the `seal` that package `shapes` asks for
+  at fail/interface_with_method_not_exported_implemented_elsewhere/main.cb:16:65
+   |
+13 | func (s Square) seal() {}
+   |                 ~~~~~~ `Square` has `seal()`
+  ...
+16 |     println(shapes.Total([]shapes.Sealed{shapes.Circle{Radius: 1}, Square{Side: 2}}))
+   |                                                                    ^^^^^^^^^^^^^^^ this is of type `Square`, and an element of `[]shapes.Sealed` is a `shapes.Sealed`
+  at fail/interface_with_method_not_exported_implemented_elsewhere/shapes/shapes.cb:5:2
+   |
+ 5 |     seal()
+   |     ~~~~~~ the interface asks for `seal()`
+   |
+note: a method whose name starts with a lower case letter belongs to its package, so an interface that lists one can be implemented inside `example.com/app/shapes` only
+help: use a type that package `shapes` offers for this, or export the method in the interface and in the type
+
+cb: found 1 error; run `cb explain E0606` to read more about it

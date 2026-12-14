@@ -1,0 +1,11 @@
+error[E0814]: `items` is lent for writing and for reading by one call
+  at fail/slice_lent_to_other_package_for_writing_and_reading/main.cb:7:14
+  |
+7 |     store.Merge(&items, items)
+  |                 ^^^^^^ `items` is lent for writing here
+  |                         ~~~~~ and `items` is lent for reading here
+  |
+note: what a call is lent for writing, or takes over, has to be the only way it reaches that value: the function could change or free the value while it still reads it through the other argument
+help: give the call values that do not overlap: read or `clone` one of them into a variable before the call
+
+cb: found 1 error; run `cb explain E0814` to read more about it

@@ -1,0 +1,10 @@
+error[E0907]: comeback has no dot import
+  at fail/dot_import/main.cb:3:8
+  |
+3 | import . "example.com/app/shapes"
+  |        ^ `import . "example.com/app/shapes"` would put the names of `shapes` in this file without a qualifier
+  |
+note: every name of another package is written with the package before it, `shapes.Name`, so that a reader of the file sees where each name comes from, and so does every message of the compiler
+help: remove the dot, and write `shapes.` before each name of the package that this file uses
+
+cb: found 1 error; run `cb explain E0907` to read more about it

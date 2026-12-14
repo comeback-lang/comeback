@@ -1,0 +1,38 @@
+// Package items holds what the inventory keeps. The price of an item is its own
+// business: other packages see the value of a stock, never the price.
+package items
+
+type Item struct {
+	Name  string
+	Count int
+	price int
+}
+
+func New(name string, count int, price int) Item {
+	return Item{Name: name, Count: count, price: price}
+}
+
+func (i Item) Value() int {
+	return i.Count * i.price
+}
+
+func (i inout Item) Restock(n int) {
+	i.Count += n
+}
+
+func (i Item) cheaper(than Item) bool {
+	return i.price < than.price
+}
+
+func Cheapest(all []Item) Item? {
+	if len(all) == 0 {
+		return none
+	}
+	best := all[0]
+	for i := 1; i < len(all); i++ {
+		if all[i].cheaper(best) {
+			best = all[i]
+		}
+	}
+	return best
+}

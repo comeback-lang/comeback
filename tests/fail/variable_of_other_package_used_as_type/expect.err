@@ -1,0 +1,11 @@
+error[E0213]: `shapes.Count` is not a type
+  at fail/variable_of_other_package_used_as_type/main.cb:6:8
+  |
+6 |     var n shapes.Count
+  |           ^^^^^^^^^^^^ a type is expected here, and `shapes.Count` is a variable
+  at fail/variable_of_other_package_used_as_type/shapes/shapes.cb:5:5
+  |
+5 | var Count = 0
+  |     ~~~~~ `shapes.Count` is declared here
+
+cb: found 1 error; run `cb explain E0213` to read more about it

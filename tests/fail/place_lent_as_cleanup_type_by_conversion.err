@@ -1,0 +1,11 @@
+error[E0402]: `&Guard(xs)` would lend a `[]int` as a `Guard`
+  at fail/place_lent_as_cleanup_type_by_conversion.cb:15:8
+   |
+15 |     reset(&Guard(xs))
+   |           ^^^^^^^^^^ `xs` is a `[]int`, and the conversion is that same place under another type
+   |
+note: a value of a move type has one owner, so `Guard(xs)` is no copy: it is `xs` itself, seen as a `Guard`, and whatever is done through the borrow is done to `xs`
+note: `Guard` has a cleanup method, which runs once for every value of the type, where the value dies. A value that is put in the place through a borrow as `Guard` dies as what `xs` is, a `[]int`, and the method never runs for it
+help: lend the place as what it is, to a parameter or a variable of type `[]int`; or move the value into a variable of type `Guard` with the conversion, and lend that variable
+
+cb: found 1 error; run `cb explain E0402` to read more about it

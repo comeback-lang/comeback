@@ -2,7 +2,7 @@ error[E0813]: `w` does not live until the function returns, where a deferred cal
   at fail/deferred_literal_uses_turn_window.cb:7:30
   |
 7 |         defer func() { println(len(w)) }()
-  |                                    ^ `w` is lent to a deferred call here, until the function returns
+  |                                    ^ a deferred call uses `w` here, and it runs when the function returns
 8 |     }
   |     ~ `w` ends here, with the block that declares it
   |

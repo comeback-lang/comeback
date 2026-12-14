@@ -1,0 +1,17 @@
+error[E0915]: `"app//store"` is not the path of a package
+  at fail/import_path_with_empty_element.cb:4:2
+  |
+4 |     "app//store"
+  |     ^^^^^^^^^^^^ a path has no empty element: `//` stands in it
+  |
+note: an import path is the module path of the program followed by the directory of the package below the root of the module, with `/` between the elements, as in `"example.com/app/store"`
+
+error[E0915]: `"app/store/"` is not the path of a package
+  at fail/import_path_with_empty_element.cb:5:2
+  |
+5 |     "app/store/"
+  |     ^^^^^^^^^^^^ a path does not end with `/`
+  |
+note: an import path is the module path of the program followed by the directory of the package below the root of the module, with `/` between the elements, as in `"example.com/app/store"`
+
+cb: found 2 errors; run `cb explain E0915` to read more about the first

@@ -1,0 +1,19 @@
+error[E0511]: each element of `s` needs a value: `W` has no zero value
+  at fail/clear_of_cleanup_elements_through_parameter_and_array_window.cb:13:8
+   |
+13 |     clear(s)
+   |           ^ `clear` sets every element to the zero value of its type
+   |
+note: its field `r` is a `Res`, which has no zero value
+help: `s` is an `inout` slice, whose length is the caller's: declare the parameter `inout var` to empty it with `s = s[:0]`
+
+error[E0511]: each element of `arr[:]` needs a value: `Res` has no zero value
+  at fail/clear_of_cleanup_elements_through_parameter_and_array_window.cb:18:8
+   |
+18 |     clear(arr[:])
+   |           ^^^^^^ `clear` sets every element to the zero value of its type
+   |
+note: `Res` has a cleanup method, which runs once for every value of the type: it only ever sees a value that the program made, and none is chosen for it. An optional, `Res?`, says that there may be none
+help: `arr` is an array, which always holds every element: give each element a value of its own
+
+cb: found 2 errors; run `cb explain E0511` to read more about the first

@@ -1,0 +1,11 @@
+package main
+
+type Bag []int
+
+func (b inout Bag) cleanup() { println("bag", len(b)) }
+
+func main() {
+	m := map[string]Bag{}
+	m["a"] = append(m["a"], 1)
+	println(len(m))
+}

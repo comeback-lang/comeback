@@ -1,0 +1,13 @@
+package main
+
+type Tagged struct{ tags []string }
+
+// A value that moves: the second deferred call runs first and replaces the element,
+// whose tags the first one reads through `t` when it runs after it.
+func main() {
+	ts := []Tagged{{tags: []string{"a"}}, {tags: []string{"b"}}}
+	t := &ts[0]
+	defer func() { println(len(t.tags), t.tags[0]) }()
+	defer func() { ts[0] = Tagged{tags: []string{"new"}} }()
+	println("body")
+}

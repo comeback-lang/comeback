@@ -1,0 +1,13 @@
+error[E0803]: `Upper` changes its receiver, and `Bytes(s)` is a copy of `s`, not `s`
+  at fail/method_changes_receiver_that_is_conversion_of_string.cb:13:2
+   |
+ 5 | func (b inout Bytes) Upper() {
+   |               ~~~~~ `Upper` takes its receiver by `inout`
+  ...
+13 |     Bytes(s).Upper()
+   |     ^^^^^^^^ `Bytes(s)` is a copy of `s`, made for this one call
+   |
+note: a conversion of `s` to `Bytes` builds a new value out of the old one, of another kind: `Upper` would change the new value, which is gone when the statement ends, and `s` would stay as it was
+help: store the converted value in a variable, `v := Bytes(s)`, and call `Upper` on `v`: what the method changes is then there to read
+
+cb: found 1 error; run `cb explain E0803` to read more about it

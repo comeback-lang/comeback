@@ -1,0 +1,13 @@
+package main
+
+// A file that ends in `_test.cb` is a test of the package, and a file whose name
+// starts with `_` or `.` is no part of it. Neither is built with the program: the
+// second `limit` in `main_test.cb` does not clash, and `_draft.cb` need not compile.
+
+func limit() int {
+	return 3
+}
+
+func main() {
+	println(limit())
+}

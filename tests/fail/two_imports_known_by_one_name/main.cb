@@ -1,0 +1,10 @@
+package main
+
+import (
+	"example.com/app/shapes"
+	"example.com/app/geo/shapes"
+)
+
+func main() {
+	shapes.Show(shapes.Unit)
+}

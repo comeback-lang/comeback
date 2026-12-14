@@ -39,10 +39,44 @@ import (
 	"strings"
 )
 
-// Case is one test program.
+// Case is one test program: a file, or a directory that holds a program of several
+// files or packages, with its `cb.mod` where it has one.
 type Case struct {
-	Name   string // file name without the .cb extension
-	Source string // path of the .cb file
+	Name   string // file name without the .cb extension, or the name of the directory
+	Source string // path of the .cb file, or of the directory
+	Dir    bool   // the case is a directory
+}
+
+// TargetFile is the file of a directory case that names what to build, where that is
+// not the directory itself: one path a line, from the directory of the case.
+const TargetFile = "target"
+
+// Target returns what the cb command is given to build the case: the file, the
+// directory, or what the file `target` of the directory names.
+func (c Case) Target() []string {
+	if !c.Dir {
+		return []string{c.Source}
+	}
+	data, err := os.ReadFile(filepath.Join(c.Source, TargetFile))
+	if err != nil {
+		return []string{c.Source}
+	}
+	targets := []string{}
+	for _, line := range strings.Split(string(data), "\n") {
+		if line = strings.TrimSpace(line); line != "" {
+			targets = append(targets, filepath.Join(c.Source, line))
+		}
+	}
+	return targets
+}
+
+// Expect returns the path of an expectation file of the case: beside the program for
+// a file, and `expect` with the extension inside a directory.
+func (c Case) Expect(ext string) string {
+	if c.Dir {
+		return filepath.Join(c.Source, "expect"+ext)
+	}
+	return strings.TrimSuffix(c.Source, ".cb") + ext
 }
 
 // Result is what running the cb command produced.
@@ -66,7 +100,11 @@ func Discover(dir string) ([]Case, error) {
 	}
 	var cases []Case
 	for _, e := range entries {
-		if e.IsDir() || !strings.HasSuffix(e.Name(), ".cb") {
+		if e.IsDir() {
+			cases = append(cases, Case{Name: e.Name(), Source: filepath.Join(dir, e.Name()), Dir: true})
+			continue
+		}
+		if !strings.HasSuffix(e.Name(), ".cb") {
 			continue
 		}
 		cases = append(cases, Case{
@@ -79,7 +117,7 @@ func Discover(dir string) ([]Case, error) {
 }
 
 func (c Case) sibling(ext string) string {
-	return strings.TrimSuffix(c.Source, ".cb") + ext
+	return c.Expect(ext)
 }
 
 // CheckRun runs a run case, without and with optimization, and returns every way in
@@ -89,7 +127,7 @@ func (c Case) sibling(ext string) string {
 func CheckRun(c Case, run Runner, update bool) []string {
 	var problems []string
 	for _, flags := range [][]string{{"run"}, {"run", "-O"}} {
-		res, err := run(append(flags, c.Source))
+		res, err := run(append(flags, c.Target()...))
 		if err != nil {
 			return []string{"running cb: " + err.Error()}
 		}
@@ -117,7 +155,7 @@ func CheckRun(c Case, run Runner, update bool) []string {
 // --sanitize=address, and returns every way in which it missed its expectations.
 func CheckRunWith(c Case, run Runner, flags []string) []string {
 	args := append([]string{"run"}, flags...)
-	res, err := run(append(args, c.Source))
+	res, err := run(append(args, c.Target()...))
 	if err != nil {
 		return []string{"running cb: " + err.Error()}
 	}
@@ -185,7 +223,7 @@ func writeRunExpectations(c Case, res Result) []string {
 // missed the expectation. The compile must exit 1, print exactly the expected messages on
 // standard error, print nothing on standard output, and must not leave a binary.
 func CheckFail(c Case, run Runner, binPath string, update bool) []string {
-	res, err := run([]string{"build", "-o", binPath, c.Source})
+	res, err := run(append([]string{"build", "-o", binPath}, c.Target()...))
 	if err != nil {
 		return []string{"running cb: " + err.Error()}
 	}
@@ -221,7 +259,7 @@ func CheckFail(c Case, run Runner, binPath string, update bool) []string {
 // every way in which it missed the expectation. clang is not run.
 func CheckMIR(c Case, run Runner, dir string, update bool) []string {
 	out := filepath.Join(dir, "out")
-	res, err := run([]string{"build", "--emit-mir", "--manifest", filepath.Join(dir, "manifest"), "-o", out, c.Source})
+	res, err := run(append([]string{"build", "--emit-mir", "--manifest", filepath.Join(dir, "manifest"), "-o", out}, c.Target()...))
 	if err != nil {
 		return []string{"running cb: " + err.Error()}
 	}

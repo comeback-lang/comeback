@@ -1,0 +1,32 @@
+package main
+
+import "example.com/app/store"
+
+var seen = store.Total()
+
+func init() {
+	store.Add(&store.All, "second")
+	store.Limit = 3
+	last := &store.All[len(store.All)-1]
+	last.Count = 20
+}
+
+func longest(all []store.Item) string {
+	best := ""
+	for i := 0; i < len(all); i++ {
+		if len(all[i].Name) > len(best) {
+			best = all[i].Name
+		}
+	}
+	return best
+}
+
+func main() {
+	println(seen, store.Ready(), store.Limit)
+	println(len(store.All), store.Total(), longest(store.All))
+	first := &store.All[0]
+	println(first.Name, first.Count)
+	mine := clone(store.All)
+	store.Add(&mine, "third")
+	println(len(mine), len(store.All))
+}

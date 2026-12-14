@@ -1,0 +1,13 @@
+package main
+
+import "example.com/app/shapes"
+
+type Round = shapes.Circle
+
+func (r Round) Twice() int {
+	return r.Radius * 2
+}
+
+func main() {
+	println(shapes.Circle{Radius: 2}.Radius)
+}

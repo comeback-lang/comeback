@@ -1,0 +1,20 @@
+package main
+
+import "example.com/app/serve"
+
+func counter() serve.Handler {
+	served := 0
+	return func(code int) {
+		served++
+		println("served", served, code)
+	}
+}
+
+func init() {
+	serve.Default = counter()
+	serve.Default.Serve(1)
+}
+
+func main() {
+	serve.Default.Serve(2)
+}

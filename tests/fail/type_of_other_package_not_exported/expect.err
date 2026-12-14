@@ -1,0 +1,14 @@
+error[E0910]: `point` is not exported by package `shapes`
+  at fail/type_of_other_package_not_exported/main.cb:6:15
+   |
+ 6 |     var p shapes.point
+   |                  ^^^^^ this type can be used inside `example.com/app/shapes` only
+  at fail/type_of_other_package_not_exported/shapes/shapes.cb:12:6
+   |
+12 | type point struct {
+   |      ~~~~~ `point` is declared here: a name that starts with a lower case letter belongs to its package
+   |
+note: a package decides what the rest of the program may use by the first letter of each name: upper case is exported, lower case is not
+help: use what the package exports; to use this type from other packages, name it `Point` where it is declared
+
+cb: found 1 error; run `cb explain E0910` to read more about it

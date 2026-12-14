@@ -26,6 +26,12 @@ func (c *checker) stmt(node int32) {
 		c.stmtEnd = n.Span.End
 	}
 	switch n.Kind {
+	case syntax.NodeExprStmt, syntax.NodeAssign, syntax.NodeIncDec, syntax.NodeReturn, syntax.NodeDefer, syntax.NodeVarDecl, syntax.NodeConstDecl:
+		// The names of other packages in a statement without blocks are found
+		// before anything asks what the statement is made of.
+		c.qualify(node)
+	}
+	switch n.Kind {
 	case syntax.NodeBlock:
 		c.open()
 		c.stmtList(n.A)
@@ -46,7 +52,13 @@ func (c *checker) stmt(node int32) {
 		if x.mode == modeInvalid {
 			return
 		}
+		if c.receiverRenewed(n.A, "`"+n.Op.String()+"` gives `"+c.text(n.A)+"` a new value") {
+			return
+		}
 		if !c.place(&x, n.A, "`"+c.text(n.A)+"` is changed") {
+			return
+		}
+		if c.computedElsewhere(node, x.typ) || c.entryFromZero(node, n.A, x) {
 			return
 		}
 		if c.absentPlace(node, x) {
@@ -238,9 +250,13 @@ func (c *checker) notAssignable(node int32, x operand) {
 	switch {
 	case x.mode == modeConst && n.Kind == syntax.NodeIdent && c.info.Ref[inner] != 0:
 		o := c.info.Objects[c.info.Ref[inner]]
+		o.Name = c.asWritten(c.info.Ref[inner])
 		d.Message = "`" + o.Name + "` is a constant and cannot be assigned to"
 		d.Primary.Text = "a constant keeps its value"
-		if o.Ident != 0 {
+		switch {
+		case c.foreign(c.info.Ref[inner]):
+			d.Related = []diag.Label{{Span: c.span(o.Ident), Text: "`" + o.Name + "` is declared as a constant here, in package `" + c.info.Packages[o.Pkg].Path + "`"}}
+		case o.Ident != 0:
 			d.Related = []diag.Label{{Span: c.span(o.Ident), Text: "`" + o.Name + "` is declared as a constant here"}}
 			d.Help = []string{"declare `" + o.Name + "` with `var` if it has to change"}
 		}
@@ -287,6 +303,9 @@ func (c *checker) target(node int32) (operand, bool) {
 	x := c.lhs(node)
 	if x.mode == modeInvalid {
 		return x, false
+	}
+	if c.receiverRenewed(node, "this assigns `"+c.text(node)+"` as a whole") {
+		return invalid(), false
 	}
 	if !c.place(&x, node, "`"+c.text(node)+"` is assigned") {
 		return x, false
@@ -448,6 +467,7 @@ func (c *checker) wantedVars() {
 		told[w.obj] = true
 		d := w.d
 		o := c.info.Objects[w.obj]
+		c.from(o.Ident)
 		what := c.what(w.obj)
 		at, _, written := c.modeOf(w.obj)
 		switch {
@@ -550,7 +570,344 @@ func (c *checker) assignment(node int32) {
 			c.single(&x)
 			c.defaultType(&x)
 		}
+		return
 	}
+	if nl > 1 && n.Op == syntax.Assign {
+		c.reachedThroughTarget(node)
+	}
+}
+
+// reachedThroughTarget reports an assignment to several places of which a later one
+// is found through something an earlier one assigns (ruling of 2026-12-13): an element
+// of a slice, an entry of a map, what a pointer owns or what a borrow refers to. The
+// places are assigned from left to right, so the later one would be found through the
+// new value, where Go finds every place before it stores anything.
+func (c *checker) reachedThroughTarget(node int32) {
+	T := &c.info.Types
+	n := c.tree.Node(node)
+	nl, nr := c.tree.ListLen(n.A), c.tree.ListLen(n.B)
+	for j := 1; j < nl; j++ {
+		later := c.strip(c.tree.ListAt(n.A, j))
+		for x := later; ; {
+			nx := c.tree.Node(x)
+			if nx.Kind != syntax.NodeIndex && nx.Kind != syntax.NodeSelector && !(nx.Kind == syntax.NodeUnary && nx.Op == syntax.Mul) {
+				break
+			}
+			p := c.strip(nx.A)
+			pt := c.info.TypeOf[p]
+			for i := 0; i < j; i++ {
+				earlier := c.strip(c.tree.ListAt(n.A, i))
+				// A borrow that the statement gives another place is compared as the
+				// variable it is. Every other place is compared as the place it is
+				// when the borrows it is written through are followed to what they
+				// stand for: `row = v` assigns `grid[0]` after `row := &grid[0]`.
+				var from, to reach
+				if c.tree.Node(earlier).Kind == syntax.NodeIdent && nl == nr && c.isBorrow(c.tree.ListAt(n.B, i)) {
+					if !c.assigns(earlier, p) {
+						continue
+					}
+				} else {
+					from, to = c.reachOf(earlier), c.reachOf(p)
+					if !from.covers(to) {
+						continue
+					}
+				}
+				through := ""
+				switch {
+				case pt == types.Invalid:
+				case nx.Kind == syntax.NodeIndex && T.Under(pt) == types.KindSlice:
+					through = "an element of the slice `" + c.text(p) + "`"
+				case nx.Kind == syntax.NodeIndex && T.Under(pt) == types.KindMap:
+					through = "an entry of the map `" + c.text(p) + "`"
+				case nx.Kind == syntax.NodeUnary, T.Under(pt) == types.KindPointer:
+					through = "part of what the pointer `" + c.text(p) + "` owns"
+				case nl == nr && c.tree.Node(p).Kind == syntax.NodeIdent && c.samePlace(earlier, p) && c.isBorrow(c.tree.ListAt(n.B, i)) && c.info.Ref[p] != 0 && c.info.Objects[c.info.Ref[p]].Borrow:
+					through = "part of what the borrow `" + c.text(p) + "` refers to"
+				}
+				if through == "" {
+					continue
+				}
+				d := diag.Diagnostic{
+					Code:    diag.ReachedThroughTarget,
+					Message: "`" + c.text(later) + "` is found through `" + c.text(p) + "`, which the same statement assigns",
+					Primary: diag.Label{Span: c.span(later), Text: "this is " + through},
+					Related: []diag.Label{{Span: c.span(earlier), Text: "`" + c.text(earlier) + "` is given another value here, before `" + c.text(later) + "` is found"}},
+					Notes:   []string{"the places on the left of one assignment are assigned from left to right, so `" + c.text(later) + "` would be found through the new value. In Go every place is found before anything is stored, and the statement would write through the old one; where the old value is a slice that the variable owns, it is freed by then. cb refuses the statement in place of giving it another meaning"},
+				}
+				if from.via != 0 || to.via != 0 {
+					// The two statements of the fix would write to the place while a
+					// borrow of it may still be used, which the aliasing rule refuses.
+					if from.via != 0 {
+						d.Related = append(d.Related, c.standsLabel(from, later))
+					}
+					if to.via != 0 && (from.via == 0 || c.info.Ref[to.via] != c.info.Ref[from.via]) {
+						d.Related = append(d.Related, c.standsLabel(to, later))
+					}
+					d.Help = []string{"write one statement for each place, in the order that is meant"}
+				} else if c.splits(node, i, j) {
+					first := c.text(later) + " = " + c.text(c.tree.ListAt(n.B, j))
+					second := c.text(earlier) + " = " + c.text(c.tree.ListAt(n.B, i))
+					d.Fixes = []diag.Fix{{Span: c.span(node), Replacement: first + "\n" + c.indentOf(node) + second, Text: "write two statements: this order writes through `" + c.text(p) + "` as it is before the statement, which is what Go does"}}
+				} else {
+					d.Help = []string{"write one statement for each place, in the order that is meant"}
+				}
+				c.report(d)
+				return
+			}
+			x = p
+		}
+	}
+}
+
+// reach is a place as an assignment to several places compares it with another: the
+// variable it is part of and the steps from there, with every borrow it is written
+// through followed to the place that borrow stands for.
+type reach struct {
+	// root is the variable, an object; 0 when it is not known, since a borrow on
+	// the way is given another place somewhere, and -1 for what is no place of a
+	// variable.
+	root int32
+	// path holds the steps: `.name;` for a field, `[];` for an element or an entry,
+	// whatever its index, and `*;` for what a pointer owns.
+	path string
+	// loose is set when the steps are not known: the place is some part of root.
+	loose bool
+	// via is the borrow the place is written through, an identifier, and again
+	// the place where that borrow is given another place; 0 when there is none.
+	via   int32
+	again int32
+	// text is the place as the program would write it without a borrow.
+	text string
+}
+
+// covers reports whether an assignment to the place may change what the expression
+// that p describes yields: the two are one place, or p is found through it. A place
+// that is not known covers every other; one that is found through a borrow which is
+// not known is covered by such a place only, since a write to what that borrow stands
+// for, made any other way while it is in use, is refused by the aliasing rule.
+func (r reach) covers(p reach) bool {
+	switch {
+	case r.root < 0 || p.root < 0:
+		return false
+	case r.root == 0:
+		return true
+	case r.root != p.root:
+		return false
+	}
+	return r.loose || p.loose || strings.HasPrefix(p.path, r.path)
+}
+
+// reachOf describes the place an expression names.
+func (c *checker) reachOf(node int32) reach {
+	T := &c.info.Types
+	node = c.strip(node)
+	n := c.tree.Node(node)
+	switch {
+	case n.Kind == syntax.NodeIdent:
+		obj := c.info.Ref[node]
+		if obj == 0 {
+			return reach{root: -1}
+		}
+		o := &c.info.Objects[obj]
+		if o.Kind != ObjVar || !(o.Borrow || o.Window && o.Stands) {
+			return reach{root: obj, text: o.Name}
+		}
+		if at := c.givenPlace(o.Name); at != 0 {
+			return reach{loose: true, via: node, again: at}
+		}
+		if o.From != 0 {
+			if r := c.reachOf(o.From); r.root >= 0 {
+				if r.via == 0 || r.again == 0 {
+					r.via = node
+				}
+				return r
+			}
+		}
+		if o.Source != 0 {
+			return reach{root: o.Source, loose: true, via: node}
+		}
+		return reach{root: obj, text: o.Name}
+	case n.Kind == syntax.NodeUnary && n.Op == syntax.And:
+		return c.reachOf(n.A)
+	case n.Kind == syntax.NodeUnary && n.Op == syntax.Mul:
+		r := c.reachOf(n.A)
+		r.path += "*;"
+		r.text = "*" + r.text
+		return r
+	case n.Kind == syntax.NodeSelector:
+		r := c.reachOf(n.A)
+		if T.Under(c.info.TypeOf[c.strip(n.A)]) == types.KindPointer {
+			r.path += "*;"
+		}
+		r.path += "." + c.tree.Name(n.B) + ";"
+		r.text = operandText(r.text) + "." + c.tree.Name(n.B)
+		return r
+	case n.Kind == syntax.NodeIndex:
+		r := c.reachOf(n.A)
+		r.path += "[];"
+		r.text = operandText(r.text) + "[" + c.text(n.B) + "]"
+		return r
+	case n.Kind == syntax.NodeSlice:
+		r := c.reachOf(n.A)
+		r.loose = true
+		return r
+	}
+	return reach{root: -1}
+}
+
+// standsLabel words the label that says which place a borrow stands for, for a place
+// of an assignment to several places that is written through the borrow.
+func (c *checker) standsLabel(r reach, later int32) diag.Label {
+	o := &c.info.Objects[c.info.Ref[r.via]]
+	switch {
+	case r.again != 0:
+		return diag.Label{Span: c.span(r.again), Text: "`" + o.Name + "` is given another place here, so the compiler does not follow which place it stands for: it is taken for one that `" + c.text(later) + "` is found through"}
+	case r.loose:
+		return diag.Label{Span: c.span(o.Ident), Text: "`" + o.Name + "` stands for a part of `" + c.info.Objects[r.root].Name + "` from here on: what is assigned through it is assigned there"}
+	}
+	stands, written := c.reachOf(r.via).text, "`"+c.text(c.lent(o.From))+"`"
+	if stands != c.text(c.lent(o.From)) && stands != "" {
+		written += ", which is `" + stands + "`,"
+	}
+	return diag.Label{Span: c.span(o.Ident), Text: "`" + o.Name + "` stands for " + written + " from here on: what is assigned through it is assigned there"}
+}
+
+// operandText puts the text of a place in parentheses where a step written after it
+// would bind to a part of it.
+func operandText(text string) string {
+	if strings.HasPrefix(text, "*") {
+		return "(" + text + ")"
+	}
+	return text
+}
+
+// lent returns what is written after the `&` of a value, or the value where there is
+// none.
+func (c *checker) lent(node int32) int32 {
+	node = c.strip(node)
+	if n := c.tree.Node(node); n.Kind == syntax.NodeUnary && n.Op == syntax.And {
+		return c.strip(n.A)
+	}
+	return node
+}
+
+// givenPlace returns a place where the function around the code being checked gives a
+// borrow of a name another place, `u = &other`, or 0. A function literal is judged with
+// the function it is written in.
+func (c *checker) givenPlace(name string) int32 {
+	fi := c.outermost()
+	if fi < 0 {
+		return 0
+	}
+	return c.placeGivenBelow(c.info.Funcs[fi].Decl, name)
+}
+
+func (c *checker) placeGivenBelow(node int32, name string) int32 {
+	n := c.tree.Node(node)
+	if n.Kind == syntax.NodeAssign && n.Op == syntax.Assign {
+		left, right := c.tree.ListLen(n.A), c.tree.ListLen(n.B)
+		for i := 0; i < left && left == right; i++ {
+			l := c.strip(c.tree.ListAt(n.A, i))
+			if c.tree.Node(l).Kind == syntax.NodeIdent && c.tree.Name(l) == name && c.isBorrow(c.tree.ListAt(n.B, i)) {
+				return l
+			}
+		}
+	}
+	for _, child := range c.tree.Children(node) {
+		if at := c.placeGivenBelow(child, name); at != 0 {
+			return at
+		}
+	}
+	return 0
+}
+
+// assigns reports whether an assignment to the place target may change what the
+// expression p yields: the two are one place, or p is found through target. Two
+// elements of one slice are taken for one.
+func (c *checker) assigns(target int32, p int32) bool {
+	if n := c.tree.Node(target); n.Kind == syntax.NodeIdent && c.tree.Name(target) == "_" {
+		return false
+	}
+	for {
+		if c.alike(target, p) {
+			return true
+		}
+		n := c.tree.Node(p)
+		if n.Kind != syntax.NodeIndex && n.Kind != syntax.NodeSelector && !(n.Kind == syntax.NodeUnary && n.Op == syntax.Mul) {
+			return false
+		}
+		p = c.strip(n.A)
+	}
+}
+
+// alike reports whether two expressions name places that may be one place: they are
+// written alike, whatever their indexes are.
+func (c *checker) alike(a int32, b int32) bool {
+	a, b = c.strip(a), c.strip(b)
+	na, nb := c.tree.Node(a), c.tree.Node(b)
+	if na.Kind != nb.Kind {
+		return false
+	}
+	switch na.Kind {
+	case syntax.NodeIdent:
+		return c.info.Ref[a] != 0 && c.info.Ref[a] == c.info.Ref[b]
+	case syntax.NodeSelector:
+		return c.tree.Name(na.B) == c.tree.Name(nb.B) && c.alike(na.A, nb.A)
+	case syntax.NodeIndex:
+		return c.alike(na.A, nb.A)
+	case syntax.NodeUnary:
+		return na.Op == syntax.Mul && nb.Op == syntax.Mul && c.alike(na.A, nb.A)
+	}
+	return false
+}
+
+// splits reports whether an assignment to two places can be written as two statements
+// by a fix, the later place first: it stands on lines of its own, its values are
+// computed without a call, and the value of the earlier place names nothing that the
+// later place is written with, so that it is the same before and after the other store.
+func (c *checker) splits(node int32, i int, j int) bool {
+	n := c.tree.Node(node)
+	if c.tree.ListLen(n.A) != 2 || c.tree.ListLen(n.B) != 2 || c.lineStart(c.span(node).Start) < 0 {
+		return false
+	}
+	text := c.tree.File.Text
+	for end := c.span(node).End; end < len(text) && text[end] != '\n'; end++ {
+		if text[end] != ' ' && text[end] != '\t' && text[end] != '\r' {
+			return false
+		}
+	}
+	names := map[int32]bool{}
+	c.named(c.tree.ListAt(n.A, j), names)
+	value := map[int32]bool{}
+	c.named(c.tree.ListAt(n.B, i), value)
+	for obj := range value {
+		if names[obj] {
+			return false
+		}
+	}
+	return c.calls(c.tree.ListAt(n.B, i)) == 0 && c.calls(c.tree.ListAt(n.B, j)) == 0
+}
+
+// named adds the objects that the names below a node refer to.
+func (c *checker) named(node int32, out map[int32]bool) {
+	if c.tree.Node(node).Kind == syntax.NodeIdent && c.info.Ref[node] != 0 {
+		out[c.info.Ref[node]] = true
+	}
+	for _, child := range c.tree.Children(node) {
+		c.named(child, out)
+	}
+}
+
+// calls counts the calls below a node, itself included.
+func (c *checker) calls(node int32) int {
+	count := 0
+	if c.tree.Node(node).Kind == syntax.NodeCall {
+		count = 1
+	}
+	for _, child := range c.tree.Children(node) {
+		count += c.calls(child)
+	}
+	return count
 }
 
 // several checks the one value on the right of an assignment or declaration with
@@ -779,11 +1136,14 @@ func (c *checker) opAssign(node int32) {
 	x := c.lhs(l)
 	y := c.expr(r)
 	c.single(&y)
+	if x.mode != modeInvalid && c.receiverRenewed(l, "`"+n.Op.String()+"` gives `"+c.text(l)+"` a new value") {
+		return
+	}
 	if x.mode == modeInvalid || !c.place(&x, l, "`"+c.text(l)+"` is changed") {
 		c.defaultType(&y)
 		return
 	}
-	if y.mode != modeInvalid && c.absentPlace(node, x) {
+	if y.mode != modeInvalid && (c.absentPlace(node, x) || c.entryFromZero(node, l, x)) {
 		return
 	}
 	// The place is read as a value: `m[k] += v` starts from zero when the key is missing.
@@ -1091,6 +1451,13 @@ func (c *checker) rangeStmt(node int32, label string) {
 				break
 			}
 			key = x.typ
+			if first := c.tree.ListAt(n.A, 0); T.HasCleanup(x.typ) && count > 0 && !(count == 1 && c.tree.Node(first).Kind == syntax.NodeIdent && c.tree.Name(first) == "_") {
+				// The loop would make a value of the type for every turn. The blank
+				// name takes nothing, as in `for range c`.
+				c.countsCleanup(over, c.tree.ListAt(n.A, 0), x.typ)
+				key = types.Invalid
+				break
+			}
 			if count > 1 {
 				c.report(diag.Diagnostic{
 					Code:    diag.InvalidRange,
@@ -1170,11 +1537,17 @@ func (c *checker) rangeStmt(node int32, label string) {
 			} else {
 				d.Help = []string{"to use each " + part + " in place, declare the variables of the loop with `:=` and write `range &" + c.text(over) + "`"}
 			}
+			// A help is shown before a fix, so the one that stands beside the fix does
+			// not begin with "or".
+			or := "or "
+			if len(d.Fixes) > 0 {
+				or = ""
+			}
 			switch {
 			case T.Under(x.typ) == types.KindMap && at == 1:
-				d.Help = append(d.Help, "or loop over the keys alone: `for k := range "+c.text(over)+"`")
+				d.Help = append(d.Help, or+"to use the keys alone, loop over them: `for k := range "+c.text(over)+"`")
 			case T.Under(x.typ) != types.KindMap:
-				d.Help = append(d.Help, "or loop over the indices: `for i := range "+c.text(over)+"`")
+				d.Help = append(d.Help, or+"to use the indices alone, loop over them: `for i := range "+c.text(over)+"`")
 			}
 			c.report(d)
 			if at == 0 {
@@ -1468,7 +1841,12 @@ func (c *checker) switchStmt(node int32, label string) {
 			key, shown, leaf := c.caseKey(x, tag.typ)
 			kept := c.info.Conv[t.node]
 			c.caseNode, c.caseTag = v, t.node
+			// A `case` compares: a constant beside a value of a type with a cleanup
+			// method makes no value of the type.
+			operands := c.operands
+			c.operands = true
 			fits := c.unify(&t, &x, true, true)
+			c.operands = operands
 			c.caseNode, c.caseTag = 0, 0
 			if !fits && c.unwrapFirst(tag, before, "a `case` is compared using `==`, which needs a value on each side", true) {
 				continue
@@ -1749,6 +2127,17 @@ func (c *checker) resultNode(fi int32, i int) int32 {
 }
 
 // resultsSpan returns the span of the results in a function's signature.
+// nameSpan returns where a label names a function: its name, or the keyword of a
+// function literal.
+func (c *checker) nameSpan(fi int32) source.Span {
+	f := c.info.Funcs[fi]
+	if name := c.tree.Node(f.Decl).A; !f.Lit && name != 0 {
+		return c.span(name)
+	}
+	at := c.span(f.Decl).Start
+	return source.Span{Start: at, End: at + len("func")}
+}
+
 func (c *checker) resultsSpan(fi int32) source.Span {
 	sig := c.tree.Node(c.tree.Node(c.info.Funcs[fi].Decl).B)
 	count := c.tree.ListLen(sig.B)
@@ -1806,9 +2195,9 @@ func (c *checker) returnStmt(node int32) {
 		}
 		d := diag.Diagnostic{
 			Code:    diag.WrongResultCount,
-			Message: "this `return` gives no value, but `" + f.Name + "` returns " + plural(results, "value"),
+			Message: "this `return` gives no value, but " + f.shown() + " returns " + plural(results, "value"),
 			Primary: diag.Label{Span: n.Span, Text: "a value is missing"},
-			Related: []diag.Label{{Span: c.resultsSpan(c.fn), Text: "`" + f.Name + "` promises this"}},
+			Related: []diag.Label{{Span: c.resultsSpan(c.fn), Text: f.shown() + " promises this"}},
 		}
 		if rt := c.info.Objects[f.Results[0]].Type; results == 1 && c.info.Types.Kind(rt) == types.KindOptional {
 			d.Primary.Text = "a value, or `none`, is missing"
@@ -1819,9 +2208,9 @@ func (c *checker) returnStmt(node int32) {
 		list := check()
 		d := diag.Diagnostic{
 			Code:    diag.WrongResultCount,
-			Message: "`" + f.Name + "` has no result, but this `return` gives " + plural(count, "value"),
+			Message: f.shown() + " has no result, but this `return` gives " + plural(count, "value"),
 			Primary: diag.Label{Span: values, Text: "unexpected"},
-			Related: []diag.Label{{Span: c.span(decl.A), Text: "`" + f.Name + "` is declared here without a result"}},
+			Related: []diag.Label{{Span: c.nameSpan(c.fn), Text: f.shown() + " is declared here without a result"}},
 		}
 		entry := !f.Method && (f.Name == "main" || f.Name == "init")
 		switch {
@@ -1836,9 +2225,9 @@ func (c *checker) returnStmt(node int32) {
 	case count == results:
 		for i := 0; i < count; i++ {
 			x := c.expr(c.tree.ListAt(n.A, i))
-			context := "the result of `" + f.Name + "`"
+			context := "the result of " + f.shown()
 			if results > 1 {
-				context = "result " + strconv.Itoa(i+1) + " of `" + f.Name + "`"
+				context = "result " + strconv.Itoa(i+1) + " of " + f.shown()
 			}
 			before := x
 			c.assign(&x, c.info.Objects[f.Results[i]].Type, context, c.resultNode(c.fn, i))
@@ -1850,7 +2239,7 @@ func (c *checker) returnStmt(node int32) {
 		x := c.expr(value)
 		if x.mode == modeValue && T.Kind(x.typ) == types.KindTuple && T.Count(x.typ) == results {
 			for i := 0; i < results; i++ {
-				c.assignable(T.At(x.typ, i), c.info.Objects[f.Results[i]].Type, value, i, "result "+strconv.Itoa(i+1)+" of `"+c.text(value)+"`", "result "+strconv.Itoa(i+1)+" of `"+f.Name+"`", c.resultNode(c.fn, i))
+				c.assignable(T.At(x.typ, i), c.info.Objects[f.Results[i]].Type, value, i, "result "+strconv.Itoa(i+1)+" of `"+c.text(value)+"`", "result "+strconv.Itoa(i+1)+" of "+f.shown(), c.resultNode(c.fn, i))
 			}
 			return
 		}
@@ -1869,17 +2258,17 @@ func (c *checker) returnStmt(node int32) {
 		}
 		c.report(diag.Diagnostic{
 			Code:    diag.WrongResultCount,
-			Message: "`" + f.Name + "` returns " + plural(results, "value") + ", but this `return` gives " + gives,
+			Message: f.shown() + " returns " + plural(results, "value") + ", but this `return` gives " + gives,
 			Primary: diag.Label{Span: values, Text: gives},
-			Related: []diag.Label{{Span: c.resultsSpan(c.fn), Text: "`" + f.Name + "` promises " + plural(results, "value")}},
+			Related: []diag.Label{{Span: c.resultsSpan(c.fn), Text: f.shown() + " promises " + plural(results, "value")}},
 		})
 	default:
 		check()
 		c.report(diag.Diagnostic{
 			Code:    diag.WrongResultCount,
-			Message: "`" + f.Name + "` returns " + plural(results, "value") + ", but this `return` gives " + strconv.Itoa(count),
+			Message: f.shown() + " returns " + plural(results, "value") + ", but this `return` gives " + strconv.Itoa(count),
 			Primary: diag.Label{Span: values, Text: plural(count, "value")},
-			Related: []diag.Label{{Span: c.resultsSpan(c.fn), Text: "`" + f.Name + "` promises " + plural(results, "value")}},
+			Related: []diag.Label{{Span: c.resultsSpan(c.fn), Text: f.shown() + " promises " + plural(results, "value")}},
 		})
 	}
 }

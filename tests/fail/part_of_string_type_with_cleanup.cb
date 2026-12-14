@@ -1,0 +1,13 @@
+package main
+
+type Name string
+
+func (n inout Name) cleanup() { println("gone", string(n)) }
+
+func build(a string, b string) Name { return Name(a + b) }
+
+func main() {
+	x := build("ab", "cd")
+	y := x[1:]
+	println(string(y))
+}

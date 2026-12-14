@@ -1,0 +1,17 @@
+error[E0812]: `s` is changed while `v` borrows from it for writing
+  at fail/place_changed_while_deferred_call_uses_borrow_of_type_switch.cb:25:2
+   |
+19 |     switch v := &s.(type) {
+   |     ~~~~~~~~~~~~~~~~~~~~~~~ `v` borrows `s` here, to write through it
+20 |     case Polygon:
+21 |         defer addSide(&v)
+   |                       ~~ a deferred call uses `v` here, when the function returns
+  ...
+25 |     s = Square{side: 3}
+   |     ^^^^^^^^^^^^^^^^^^^ `s` is changed here
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+help: make the change before `v` borrows `s`: the deferred call uses `v` when the function returns, so the borrow does not end before that
+help: or reach the value through `v` from here to the end of the function
+
+cb: found 1 error; run `cb explain E0812` to read more about it

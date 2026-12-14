@@ -1,0 +1,18 @@
+error[E0913]: the import path `Example.com/app/Shapes` and the module path `example.com/app` differ only by upper and lower case
+  at fail/import_path_case_differs_from_module_and_directory/main.cb:3:8
+  |
+3 | import "Example.com/app/Shapes"
+  |        ^^^^^^^^^^^^^^^^^^^^^^^^ this path starts with `Example.com/app`
+  at fail/import_path_case_differs_from_module_and_directory/cb.mod:1:8
+  |
+1 | module example.com/app
+  |        ~~~~~~~~~~~~~~~ the module path is written `example.com/app`
+  |
+note: the path of a package starts with the module path exactly as `cb.mod` writes it: upper and lower case letters are different letters in a path
+note: a path that differed from another only by case would name two directories on one disk and one directory on another, as the disks of macOS and Windows usually tell no cases apart
+help: write the path as `example.com/app/shapes`, with the module path as `cb.mod` has it and the directories as they are named
+  |
+3 | import "example.com/app/shapes"
+  |         ~~~~~~~~~~~~~~~~~
+
+cb: found 1 error; run `cb explain E0913` to read more about it

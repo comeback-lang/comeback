@@ -1,0 +1,8 @@
+error[E0402]: `radius` is of type `int`, but variable `c` is `Circle`
+  at fail/wrong_type_in_imported_package/shapes/shapes.cb:8:17
+  |
+8 |     var c Circle = radius
+  |           ~~~~~~ variable `c` is declared here
+  |                    ^^^^^^ expected `Circle`, found `int`
+
+cb: found 1 error; run `cb explain E0402` to read more about it

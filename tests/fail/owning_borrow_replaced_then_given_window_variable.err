@@ -1,0 +1,12 @@
+error[E0819]: `row` is used as the variable that owns a slice, and it is given a window later in the function
+  at fail/owning_borrow_replaced_then_given_window_variable.cb:8:17
+  |
+8 |     old := replace(&row, []int{5})
+  |                    ^^^^ this needs the variable that owns the slice, which `row` is only while it is never given a window
+9 |     row = w
+  |     ~~~ `row` is given a window here, so it is a window with a length of its own, and not the place it was declared from
+  |
+note: a variable that is declared with `&` from a place that owns its slice stands for that place: it can be lent as `inout var`, grown with `append`, cut short at its end, changed by `swap` and `replace`, and given a slice to put there, and `&` before another such place makes it stand for that one. One that is given a window is a window with a length of its own, wherever in the function that happens
+help: declare another variable for the window, and leave `row` as it is
+
+cb: found 1 error; run `cb explain E0819` to read more about it

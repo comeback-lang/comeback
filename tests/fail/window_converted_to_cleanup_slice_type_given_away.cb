@@ -1,0 +1,14 @@
+package main
+
+type Bag []int
+
+func (b inout Bag) cleanup() { println("bag", len(b)) }
+
+func keep(b sink Bag) { println("keep", len(b)) }
+
+// `clone` makes no second `Bag`: the fix clones the window inside the conversion.
+func main() {
+	s := []int{1, 2, 3}
+	keep(Bag(s[1:]))
+	println(len(s))
+}

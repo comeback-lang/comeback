@@ -1,0 +1,9 @@
+package main
+
+import "example.com/app/files"
+
+func main() {
+	n := files.Named("a")
+	m := n + "b"
+	println(m.Text())
+}

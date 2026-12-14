@@ -1,0 +1,22 @@
+package main
+
+type User struct {
+	name string
+	tags []string
+}
+
+type Shelf struct {
+	first User?
+}
+
+// `u` is made by a form that unwraps the optional: the message names it, and the help
+// puts the change before it.
+func main() {
+	sh := Shelf{first: User{name: "ann", tags: []string{"x"}}}
+	u := &sh.first or {
+		return
+	}
+	defer func() { u.name = u.name + "!"; println("deferred", u.name) }()
+	sh.first = none
+	println("body")
+}

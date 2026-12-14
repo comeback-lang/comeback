@@ -1,0 +1,26 @@
+package files
+
+type Bag []int
+
+func (b inout Bag) cleanup() { println("bag", len(b)) }
+
+func NewBag(n int) Bag { return Bag{n} }
+
+type Table map[string]int
+
+func (t inout Table) cleanup() { println("table", len(t)) }
+
+type Arr [2]int
+
+func (a inout Arr) cleanup() { println("arr", a[0]) }
+
+type Pt struct{ x int }
+
+func (p inout Pt) cleanup() { println("pt", p.x) }
+
+type Open struct {
+	Name string
+	fd   int
+}
+
+func (o inout Open) cleanup() { println("open", o.Name, o.fd) }

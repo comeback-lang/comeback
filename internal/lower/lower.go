@@ -68,6 +68,9 @@ type lowerer struct {
 	lits   map[int32][]capture
 	litAt  map[int32]int32
 	thunks map[string]int32
+	// valueName is the name of the function written for a method value of an
+	// interface or a union, by the type and the method.
+	valueName map[string]string
 	// pins has the variables that some function literal captures, and copied those
 	// that a literal which owns what it captured holds.
 	pins   map[int32]bool
@@ -101,9 +104,29 @@ type shown struct {
 
 // Lower returns the MIR of a program.
 func Lower(tree syntax.Tree, info check.Info) mir.Program {
-	l := lowerer{tree: tree, info: info, pkg: tree.Name(tree.Package), globals: map[int32]int32{}}
-	l.prog = mir.Program{File: tree.File, Funcs: []mir.Func{}, Globals: []mir.Global{}, Start: []int32{}, Main: -1}
+	l := lowerer{tree: tree, info: info, pkg: info.Packages[info.Target].Name, globals: map[int32]int32{}}
+	l.prog = mir.Program{File: tree.File, Funcs: []mir.Func{}, Globals: []mir.Global{}, Start: []int32{}, Main: -1, Packages: []mir.Package{}, Files: []mir.File{}}
+	for p, pkg := range info.Packages {
+		l.prog.Packages = append(l.prog.Packages, mir.Package{Prefix: l.prefix(int32(p)), Name: pkg.Name})
+	}
+	for range tree.Files {
+		l.prog.Files = append(l.prog.Files, mir.File{Imports: []mir.Import{}})
+	}
+	for p, pkg := range info.Packages {
+		for _, f := range pkg.Files {
+			l.prog.Files[f].Pkg = int32(p)
+		}
+	}
+	for _, o := range info.Objects {
+		if o.Kind == check.ObjPackage {
+			f := tree.File.Index(tree.Node(o.Ident).Span.Start)
+			imports := l.prog.Files[f].Imports
+			imports = append(imports, mir.Import{Name: o.Name, Pkg: o.Imported})
+			l.prog.Files[f].Imports = imports
+		}
+	}
 	l.funcAt, l.lits, l.litAt, l.thunks = []int32{}, map[int32][]capture{}, map[int32]int32{}, map[string]int32{}
+	l.valueName = map[string]string{}
 	l.pins, l.copied = map[int32]bool{}, map[int32]bool{}
 	l.shows = map[int32]shown{}
 	for _, f := range info.Funcs {
@@ -115,24 +138,31 @@ func Lower(tree syntax.Tree, info check.Info) mir.Program {
 		}
 	}
 
-	// Package variables, in the order they are declared.
-	root := tree.Node(tree.Root)
-	for i := 0; i < tree.ListLen(root.A); i++ {
-		decl := tree.Node(tree.ListAt(root.A, i))
-		if decl.Kind != syntax.NodeVarDecl {
-			continue
-		}
-		for j := 0; j < tree.ListLen(decl.A); j++ {
-			names := tree.Node(tree.ListAt(decl.A, j)).A
-			for k := 0; k < tree.ListLen(names); k++ {
-				ident := tree.ListAt(names, k)
-				obj := info.Ref[ident]
-				if obj == 0 || tree.Name(ident) == "_" {
-					continue
+	// Package variables, in the order they are declared: the packages in the order
+	// they are initialized, and the files of each in theirs.
+	files := []int{}
+	for _, p := range info.Packages {
+		files = append(files, p.Files...)
+	}
+	for _, fi := range files {
+		root := tree.Node(tree.Files[fi].Root)
+		for i := 0; i < tree.ListLen(root.A); i++ {
+			decl := tree.Node(tree.ListAt(root.A, i))
+			if decl.Kind != syntax.NodeVarDecl {
+				continue
+			}
+			for j := 0; j < tree.ListLen(decl.A); j++ {
+				names := tree.Node(tree.ListAt(decl.A, j)).A
+				for k := 0; k < tree.ListLen(names); k++ {
+					ident := tree.ListAt(names, k)
+					obj := info.Ref[ident]
+					if obj == 0 || tree.Name(ident) == "_" {
+						continue
+					}
+					o := info.Objects[obj]
+					l.globals[obj] = int32(len(l.prog.Globals))
+					l.prog.Globals = append(l.prog.Globals, mir.Global{Pkg: o.Pkg, Name: l.prefix(o.Pkg) + "." + o.Name, Type: o.Type, Span: tree.Node(ident).Span})
 				}
-				o := info.Objects[obj]
-				l.globals[obj] = int32(len(l.prog.Globals))
-				l.prog.Globals = append(l.prog.Globals, mir.Global{Name: l.pkg + "." + o.Name, Type: o.Type, Span: tree.Node(ident).Span})
 			}
 		}
 	}
@@ -143,8 +173,11 @@ func Lower(tree syntax.Tree, info check.Info) mir.Program {
 	// asks for, a function type) has no function. The names are fixed first, because a
 	// call may come before the function it calls.
 	isInit := map[int32]int{}
-	for i, fi := range info.Inits {
-		isInit[fi] = i
+	numbered := make([]int, len(info.Packages))
+	for _, fi := range info.Inits {
+		at := info.Funcs[fi].Pkg
+		isInit[fi] = numbered[at]
+		numbered[at]++
 	}
 	names := map[int32]string{}
 	inside := map[int32]int{}
@@ -153,18 +186,19 @@ func Lower(tree syntax.Tree, info check.Info) mir.Program {
 			l.funcAt = append(l.funcAt, -1)
 			continue
 		}
-		name := l.pkg + "." + cf.Name
+		name := l.prefix(cf.Pkg) + "." + cf.Name
 		if cf.Method {
-			name = l.pkg + "." + info.Types.Name(cf.RecvType) + "." + cf.Name
+			name = l.prefix(cf.Pkg) + "." + info.Types.Name(cf.RecvType) + "." + cf.Name
 		}
 		if n, ok := isInit[int32(fi)]; ok {
-			// The init functions share one name in the source, so each gets a number,
-			// in the order they run. No other function can have such a name.
-			name = l.pkg + ".init." + strconv.Itoa(n)
+			// The init functions of a package share one name in the source, so each
+			// gets a number, in the order they run. No other function can have such
+			// a name.
+			name = l.prefix(cf.Pkg) + ".init." + strconv.Itoa(n)
 		}
 		if cf.Lit {
 			// A literal is named after the function it is written in, with a number.
-			outer := l.pkg + ".$init"
+			outer := l.prefix(cf.Pkg) + ".$init"
 			if cf.Outer >= 0 {
 				outer = names[cf.Outer]
 			}
@@ -185,13 +219,18 @@ func Lower(tree syntax.Tree, info check.Info) mir.Program {
 	if info.Main >= 0 {
 		l.prog.Main = l.funcAt[info.Main]
 	}
-	// The function that gives the package variables their values has its place before
-	// any function the compiler writes on the way.
-	start := int32(-1)
-	if len(info.Globals) > 0 {
-		start = int32(len(l.prog.Funcs))
-		l.prog.Funcs = append(l.prog.Funcs, mir.Func{})
-		l.prog.Start = append(l.prog.Start, start)
+	// The functions that give the package variables their values, one for each
+	// package that has some, have their place before any function the compiler writes
+	// on the way.
+	starts := make([]int32, len(info.Packages))
+	for p := range info.Packages {
+		starts[p] = -1
+	}
+	for _, g := range info.Globals {
+		if starts[g.Pkg] < 0 {
+			starts[g.Pkg] = int32(len(l.prog.Funcs))
+			l.prog.Funcs = append(l.prog.Funcs, mir.Func{})
+		}
 	}
 	// A literal is lowered before the function it is written in, the innermost first:
 	// whether it writes what it captured is read from its body, and decides how the
@@ -207,11 +246,19 @@ func Lower(tree syntax.Tree, info check.Info) mir.Program {
 			l.function(int32(fi))
 		}
 	}
-	if start >= 0 {
-		l.initializer(start)
-	}
-	for _, fi := range info.Inits {
-		l.prog.Start = append(l.prog.Start, l.funcAt[fi])
+	// What runs before `main`: the packages one after the other, each one that a
+	// package imports before it. A package gives its variables their values, then its
+	// `init` functions run in the order they are written.
+	for p := range info.Packages {
+		if starts[p] >= 0 {
+			l.initializer(starts[p], int32(p))
+			l.prog.Start = append(l.prog.Start, starts[p])
+		}
+		for _, fi := range info.Inits {
+			if info.Funcs[fi].Pkg == int32(p) {
+				l.prog.Start = append(l.prog.Start, l.funcAt[fi])
+			}
+		}
 	}
 	l.prog.Types = l.info.Types
 	return l.prog
@@ -219,7 +266,7 @@ func Lower(tree syntax.Tree, info check.Info) mir.Program {
 
 // signature returns a function with its parameters and results, and no body yet.
 func (l *lowerer) signature(name string, cf check.Func, caps []capture) mir.Func {
-	f := mir.Func{Name: name, Span: l.tree.Node(cf.Decl).Span, Params: []int32{}, Results: []int32{}, Locals: []mir.Local{}, Blocks: []mir.Block{}}
+	f := mir.Func{Pkg: cf.Pkg, File: cf.File, Name: name, Span: l.tree.Node(cf.Decl).Span, Params: []int32{}, Results: []int32{}, Locals: []mir.Local{}, Blocks: []mir.Block{}}
 	if cf.Lit && cf.Escapes && cf.EscapesAt != cf.Decl {
 		f.Kept = l.tree.Node(cf.EscapesAt).Span
 	}
@@ -249,6 +296,12 @@ func (l *lowerer) signature(name string, cf check.Func, caps []capture) mir.Func
 				local.Ref, local.Whole = true, o.Whole
 			case mir.PassLend:
 				local.Dependent = true
+				// The receiver of a method on a function type is lent for reading:
+				// the method does not call it, since nothing at a call of the method
+				// says that the place which holds the function is written.
+				if cf.Method && cf.Recv == obj && l.info.Types.Under(o.Type) == types.KindFunc {
+					local.ReadOnly = true
+				}
 			}
 		}
 		f.Locals = append(f.Locals, local)
@@ -358,12 +411,21 @@ func (l *lowerer) function(fi int32) {
 	l.prog.Funcs[l.funcAt[fi]] = l.f
 }
 
-// initializer builds the function that gives the package variables their values, in
-// the order the checker found.
-func (l *lowerer) initializer(at int32) {
-	span := l.tree.Node(l.tree.Root).Span
+// prefix returns what the symbols of a package start with: its import path, and the
+// name `main` for the package that is built.
+func (l *lowerer) prefix(pkg int32) string {
+	if pkg == l.info.Target {
+		return l.pkg
+	}
+	return mir.Prefix(l.info.Packages[pkg].Path)
+}
+
+// initializer builds the function that gives the variables of a package their values,
+// in the order the checker found.
+func (l *lowerer) initializer(at int32, pkg int32) {
+	span := l.tree.Node(l.tree.Files[l.info.Packages[pkg].Files[0]].Root).Span
 	l.fn = -1
-	l.f = mir.Func{Name: l.pkg + ".$init", Span: span, Params: []int32{}, Results: []int32{}, Locals: []mir.Local{}, Blocks: []mir.Block{}}
+	l.f = mir.Func{Pkg: pkg, File: int32(l.info.Packages[pkg].Files[0]), Name: l.prefix(pkg) + ".$init", Span: span, Params: []int32{}, Results: []int32{}, Locals: []mir.Local{}, Blocks: []mir.Block{}}
 	l.locals = map[int32]int32{}
 	l.jumps = map[int32]jump{}
 	l.through = -1
@@ -374,8 +436,8 @@ func (l *lowerer) initializer(at int32) {
 	placed := false
 	for _, g := range l.info.Globals {
 		spec := l.tree.Node(g.Spec)
-		if l.tree.ListLen(spec.C) == 0 {
-			continue // the variable keeps its zero value
+		if g.Pkg != pkg || l.tree.ListLen(spec.C) == 0 {
+			continue // of another package, or the variable keeps its zero value
 		}
 		if !placed {
 			// A message about the function as a whole, as one about the room it needs
@@ -556,7 +618,9 @@ func (l *lowerer) over(local int32, span source.Span) {
 func (l *lowerer) marked(t types.Type) bool {
 	T := &l.info.Types
 	u := T.Underlying(t)
-	return !(T.IsNumeric(u) || T.IsBoolean(u))
+	// A number with a cleanup method, as a `type Fd int`, owns what the method
+	// stands for, and has an end like any other value of a move type.
+	return !(T.IsNumeric(u) || T.IsBoolean(u)) || !T.IsCopy(t)
 }
 
 // emit adds a statement to the current block.
@@ -758,6 +822,20 @@ func (l *lowerer) read(o mir.Operand, span source.Span) mir.Operand {
 		return o
 	}
 	return mir.Copy(l.view(o, span), o.Type)
+}
+
+// operand returns an operand of an operator as what it is made of. A number, a string
+// or a bool of a type with a cleanup method is a value of a move type, and an operator
+// only looks at it: the right side of `x += d`, the count of `1 << c`, the sides of
+// `a && b`, the count of `for range c`. Read as its underlying type, as under the
+// conversion `int(c)`, it stays where it is: storing it in a temporary would take it
+// away from its variable, and from an element or a field it cannot be taken at all.
+func (l *lowerer) operand(o mir.Operand) mir.Operand {
+	T := &l.info.Types
+	if o.Reads() && !T.IsCopy(o.Type) && T.IsBasic(o.Type) {
+		o.Type = T.Underlying(o.Type)
+	}
+	return o
 }
 
 // check adds a check that panics when it fails, and continues in a new block.

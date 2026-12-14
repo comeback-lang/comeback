@@ -1,0 +1,13 @@
+package main
+
+type P struct{ n int }
+
+func main() {
+	ps := []P{{n: 1}}
+	p := &ps[0]
+	g := func() { p.n++ }
+	defer g()
+	h := func() { ps = append(ps, P{n: 2}, P{n: 3}, P{n: 4}) }
+	defer h()
+	println("body")
+}

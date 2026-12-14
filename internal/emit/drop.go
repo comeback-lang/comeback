@@ -71,7 +71,9 @@ func (e *emitter) dropAt(at string, t types.Type) {
 	if !e.p.Types.NeedsDrop(t) {
 		return
 	}
-	if e.kind(t) == types.KindString {
+	// A string type with a cleanup method goes the way of every such type: the
+	// method runs first, and only then are the bytes given up.
+	if e.kind(t) == types.KindString && !e.p.Types.HasCleanup(t) {
 		owner := e.def("load ptr, ptr " + e.def("getelementptr inbounds "+stringType+", ptr "+at+", i32 0, i32 2"))
 		e.line("call void " + e.rt("cb.string.drop") + "(ptr " + owner + ")")
 		return

@@ -1,0 +1,16 @@
+error[E0201]: undefined name `shapes`
+  at fail/package_imported_for_initialization_only_is_used/main.cb:6:10
+  |
+3 | import _ "example.com/app/shapes"
+  |        ~ the name `_` says that nothing of the package is used here
+ ...
+6 |     println(shapes.Unit)
+  |             ^^^^^^ this file imports `example.com/app/shapes` for its initialization only
+  |
+note: an import that is named `_` runs the `init` functions of the package and gives the file no name for it
+help: import the package under its name
+  |
+3 | import _ "example.com/app/shapes"
+  |        -
+
+cb: found 1 error; run `cb explain E0201` to read more about it

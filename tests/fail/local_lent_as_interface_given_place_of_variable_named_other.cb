@@ -1,0 +1,21 @@
+package main
+
+type Setter interface {
+	inout Set(n int)
+	Get() int
+}
+
+type St struct{ n int }
+
+func (s St) Get() int        { return s.n }
+func (s inout St) Set(n int) { s.n = n }
+
+func main() {
+	sts := []St{{1}, {2}}
+	other := []St{{3}}
+	var a Setter = &sts[0]
+	a.Set(4)
+	a = &other[0]
+	a.Set(5)
+	println(sts[0].n, other[0].n)
+}

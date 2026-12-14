@@ -1,0 +1,48 @@
+// Package shape declares what a shape is, two shapes of its own, and the closed
+// union of those two.
+package shape
+
+type Shape interface {
+	Area() int
+	Name() string
+}
+
+type Circle struct {
+	Radius int
+}
+
+type Rect struct {
+	Width  int
+	Height int
+}
+
+// Figure is one of the shapes this package knows. No other package can add to it.
+type Figure interface {
+	Circle | Rect
+}
+
+func (c Circle) Area() int {
+	return 3 * c.Radius * c.Radius
+}
+
+func (c Circle) Name() string {
+	return "circle"
+}
+
+func (r Rect) Area() int {
+	return r.Width * r.Height
+}
+
+func (r Rect) Name() string {
+	return "rect"
+}
+
+func Largest(all []Shape) string {
+	best, name := -1, "none"
+	for i := 0; i < len(all); i++ {
+		if all[i].Area() > best {
+			best, name = all[i].Area(), all[i].Name()
+		}
+	}
+	return name
+}

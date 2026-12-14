@@ -1,0 +1,19 @@
+package parts
+
+import (
+	"example.com/inventory/items"
+	"example.com/inventory/registry"
+)
+
+const Kind = "part"
+
+func init() {
+	registry.Add(&registry.Table, Kind, items.New("bolt", 200, 1))
+	println("parts: registered")
+}
+
+func init() {
+	nut := items.New("nut", 150, 1)
+	nut.Restock(50)
+	registry.Add(&registry.Table, Kind, nut)
+}

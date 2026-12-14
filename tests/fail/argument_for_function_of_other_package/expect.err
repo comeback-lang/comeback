@@ -1,0 +1,11 @@
+error[E0206]: `shapes.New` takes 1 argument, but 2 were given
+  at fail/argument_for_function_of_other_package/main.cb:6:21
+   |
+ 6 |     c := shapes.New(3, 4)
+   |                        ^ unexpected argument
+  at fail/argument_for_function_of_other_package/shapes/shapes.cb:17:9
+   |
+17 | func New(radius int) Circle {
+   |         ~~~~~~~~~~~~~~~~~~~ `shapes.New` declares 1 parameter
+
+cb: found 1 error; run `cb explain E0206` to read more about it

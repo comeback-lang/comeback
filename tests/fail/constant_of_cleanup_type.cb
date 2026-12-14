@@ -1,0 +1,23 @@
+package main
+
+// A constant is not declared with a type that has a cleanup method: every use of it
+// would make a value whose cleanup method runs.
+
+type Fd int
+
+func (f inout Fd) cleanup() { println("closing", int(f)) }
+
+const Std Fd = 1
+
+const Err = Fd(2)
+
+const (
+	First Fd = iota + 10
+	Second
+)
+
+func main() {
+	const Local Fd = 4
+	var f Fd = 3
+	println(int(f))
+}

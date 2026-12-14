@@ -72,7 +72,7 @@ func TestRenderEdges(t *testing.T) {
 		"help: write\n" +
 		"   |\n" +
 		" 1 | b\n" +
-		"   | +\n"
+		"   | ~\n"
 	if got := Render(file, d); got != want {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}
@@ -191,7 +191,7 @@ func TestRenderColorOnlyAddsColor(t *testing.T) {
 		t.Errorf("the colored form does not color the code:\n%q", colored)
 	}
 	plain := colored
-	for _, style := range []string{styleError, styleBold, styleFrame, styleOther, styleAdded, styleGone, styleReset} {
+	for _, style := range []string{styleError, styleBold, styleFrame, styleOther, styleAdded, styleGone, styleSwap, styleReset} {
 		plain = strings.ReplaceAll(plain, style, "")
 	}
 	if want := Render(file, d); plain != want {
@@ -244,11 +244,11 @@ func TestRenderFixes(t *testing.T) {
 		{"text only removed", Fix{Span: span("greet(\"x\", \"y\")"), Replacement: "greet()", Text: "t"},
 			"6 |     greet(\"x\", \"y\")\n  |           --------\n"},
 		{"everything replaced", Fix{Span: span("main()"), Replacement: "start()", Text: "t"},
-			"3 | func start()\n  |      +++++\n"},
+			"3 | func start()\n  |      ~~~~~\n"},
 		{"two lines joined", Fix{Span: span("func main()\n{"), Replacement: "func main() {", Text: "t"},
-			"3 | func main() {\n  |            +\n"},
+			"3 | func main() {\n  |            ~\n"},
 		{"marks after wide characters", Fix{Span: span("'日本'"), Replacement: "\"日本\"", Text: "t"},
-			"7 |     \"日本\"\n  |     ++++++\n"},
+			"7 |     \"日本\"\n  |     ~~~~~~\n"},
 		{"the old text wrapped", Fix{Span: span("greet(\"x\", \"y\")"), Replacement: "run(greet(\"x\", \"y\"))", Text: "t"},
 			"6 |     run(greet(\"x\", \"y\"))\n  |     ++++               +\n"},
 		{"the old text wrapped over two lines", Fix{Span: span("main()\n{"), Replacement: "x(main()\n{)", Text: "t"},
@@ -275,8 +275,97 @@ func TestRenderFixes(t *testing.T) {
 	long := strings.Repeat("\n", 9) + "x\n"
 	d := Diagnostic{Code: "E0101", Message: "m", Primary: Label{Span: source.Span{Start: 0, End: 0}},
 		Fixes: []Fix{{Span: source.Span{Start: 9, End: 10}, Replacement: "y", Text: "t"}}}
-	want := "error[E0101]: m\n  at l.cb:1:1\n   |\n 1 |\n   | ^\n   |\nhelp: t\n   |\n10 | y\n   | +\n"
+	want := "error[E0101]: m\n  at l.cb:1:1\n   |\n 1 |\n   | ^\n   |\nhelp: t\n   |\n10 | y\n   | ~\n"
 	if got := Render(source.New("l.cb", long), d); got != want {
 		t.Errorf("gutter: got\n%s\nwant\n%s", got, want)
+	}
+}
+
+// A build of several files is one space of offsets. A message shows each file it
+// names under a line of its own, the file of the problem first, and a build of one
+// file is rendered as it always was.
+func TestRenderAcrossFiles(t *testing.T) {
+	first := "package store\n\nfunc load() int {\n\treturn 1\n}\n"
+	second := "package store\n\n\n\n\n\n\n\n\n\nfunc load() int {\n\treturn 2\n}\n\nfunc save() {}\n"
+	file := source.Join([]source.File{source.New("store/a.cb", first), source.New("store/b.cb", second)})
+	parts := file.Parts()
+	if len(parts) != 2 {
+		t.Fatalf("got %d parts, want 2", len(parts))
+	}
+	in := func(part int, text string, piece string, nth int) source.Span {
+		s := spanOf(t, text, piece, nth)
+		return source.Span{Start: s.Start + parts[part].Start, End: s.End + parts[part].Start}
+	}
+	d := Diagnostic{
+		Code:    "E0203",
+		Message: "`load` is declared twice in package `store`",
+		Primary: Label{Span: in(1, second, "load", 0), Text: "declared again here"},
+		Related: []Label{
+			{Span: in(0, first, "load", 0), Text: "first declared here"},
+			{Span: in(1, second, "save", 0), Text: "in the same file as this"},
+		},
+		Notes: []string{"the files of a package share one set of names"},
+		Fixes: []Fix{{Text: "give the first one another name", Span: source.Span{Start: in(0, first, "load", 0).End, End: in(0, first, "load", 0).End}, Replacement: "First"}},
+	}
+	want := "error[E0203]: `load` is declared twice in package `store`\n" +
+		"  at store/b.cb:11:6\n" +
+		"   |\n" +
+		"11 | func load() int {\n" +
+		"   |      ^^^^ declared again here\n" +
+		"  ...\n" +
+		"15 | func save() {}\n" +
+		"   |      ~~~~ in the same file as this\n" +
+		"  at store/a.cb:3:6\n" +
+		"   |\n" +
+		" 3 | func load() int {\n" +
+		"   |      ~~~~ first declared here\n" +
+		"   |\n" +
+		"note: the files of a package share one set of names\n" +
+		"help: give the first one another name\n" +
+		"  at store/a.cb:3\n" +
+		"   |\n" +
+		" 3 | func loadFirst() int {\n" +
+		"   |          +++++\n"
+	if got := Render(file, d); got != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+
+	// The same message in JSON names the file of every span, with positions in it.
+	var decoded struct {
+		File    string
+		Primary struct {
+			File  string
+			Start struct{ Line, Column, Offset int }
+		}
+		Related []struct {
+			File  string
+			Start struct{ Line, Column, Offset int }
+		}
+		Fixes []struct {
+			File  string
+			Start struct{ Line, Column, Offset int }
+		}
+	}
+	text := JSON(file, d)
+	if err := json.Unmarshal([]byte(text), &decoded); err != nil {
+		t.Fatalf("not JSON: %v\n%s", err, text)
+	}
+	if decoded.File != "store/b.cb" || decoded.Primary.File != "store/b.cb" || decoded.Primary.Start.Line != 11 || decoded.Primary.Start.Column != 6 {
+		t.Errorf("primary: %s", text)
+	}
+	if len(decoded.Related) != 2 || decoded.Related[0].File != "store/a.cb" || decoded.Related[0].Start.Line != 3 ||
+		decoded.Related[0].Start.Offset != strings.Index(first, "load") || decoded.Related[1].File != "store/b.cb" {
+		t.Errorf("related: %s", text)
+	}
+	if len(decoded.Fixes) != 1 || decoded.Fixes[0].File != "store/a.cb" || decoded.Fixes[0].Start.Line != 3 {
+		t.Errorf("fixes: %s", text)
+	}
+
+	// A message whose labels all lie in the second file reads as if the file stood alone.
+	alone := Diagnostic{Code: "E0203", Message: "m", Primary: Label{Span: spanOf(t, second, "save", 0), Text: "here"}}
+	moved := alone
+	moved.Primary.Span = in(1, second, "save", 0)
+	if got, want := Render(file, moved), Render(source.New("store/b.cb", second), alone); got != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}
 }

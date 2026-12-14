@@ -1,0 +1,14 @@
+error[E0204]: method `Counter.Add` is declared twice
+  at fail/method_declared_in_two_files/more.cb:3:24
+  |
+3 | func (c inout Counter) Add(k int) {
+  |                        ^^^ declared again here
+  at fail/method_declared_in_two_files/main.cb:7:24
+  |
+7 | func (c inout Counter) Add(k int) {
+  |                        ~~~ first declared here
+  |
+note: a type can have only one method of each name
+help: remove one of the two declarations, or give one a different name
+
+cb: found 1 error; run `cb explain E0204` to read more about it

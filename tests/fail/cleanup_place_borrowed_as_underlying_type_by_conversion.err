@@ -1,0 +1,11 @@
+error[E0402]: `&Handle(o)` would lend an `Open` as a `Handle`
+  at fail/cleanup_place_borrowed_as_underlying_type_by_conversion.cb:16:7
+   |
+16 |     h := &Handle(o)
+   |          ^^^^^^^^^^ `o` is an `Open`, and the conversion is that same place under another type
+   |
+note: a value of a move type has one owner, so `Handle(o)` is no copy: it is `o` itself, seen as a `Handle`, and whatever is done through the borrow is done to `o`
+note: `Open` has a cleanup method, which runs once for every value of the type, where the value dies. Through a borrow as `Handle`, a value could be put in the place or taken from it without that method knowing
+help: lend the place as what it is, to a parameter or a variable of type `Open`; or move the value into a variable of type `Handle` with the conversion, and lend that variable
+
+cb: found 1 error; run `cb explain E0402` to read more about it

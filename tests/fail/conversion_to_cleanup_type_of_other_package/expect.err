@@ -1,0 +1,15 @@
+error[E0918]: `files.File(r)` makes a `files.File` out of a `files.Raw`, which only package `example.com/app/files` does
+  at fail/conversion_to_cleanup_type_of_other_package/main.cb:7:7
+   |
+ 7 |     f := files.File(r)
+   |          ^^^^^^^^^^^^^ a conversion to `files.File`, written outside the package that declares the type
+  at fail/conversion_to_cleanup_type_of_other_package/files/files.cb:25:21
+   |
+25 | func (f inout File) cleanup() {
+   |                     ~~~~~~~ the cleanup method of `files.File` is declared here, in package `example.com/app/files`
+   |
+note: `files.File` has a cleanup method, which runs once for every value of the type, where the value dies. The method counts on what its package put in the value, so the package that declares the type is the one place where a value of it is made out of something else
+help: use what package `example.com/app/files` exports to make a `files.File`
+help: where the type exports its fields, a literal builds a value from them: `files.File{...}`
+
+cb: found 1 error; run `cb explain E0918` to read more about it

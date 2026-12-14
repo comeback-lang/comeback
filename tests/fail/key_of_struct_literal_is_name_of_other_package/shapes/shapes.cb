@@ -1,0 +1,7 @@
+package shapes
+
+const Radius = 1
+
+type Circle struct {
+	Radius int
+}

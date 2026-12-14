@@ -1,0 +1,17 @@
+package main
+
+type Res struct{ name string }
+
+func (r inout Res) cleanup() { println("free", r.name) }
+
+type Tag struct{ name string }
+
+func find() Tag ! error { return Tag{"found"} }
+
+func main() {
+	var o Res? = Res{"first"}
+	r := o or Res{"default"}
+	println(r.name)
+	s := find() or Tag{"fallback"}
+	println(s.name)
+}

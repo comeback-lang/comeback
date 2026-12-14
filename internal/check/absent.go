@@ -338,6 +338,25 @@ func (c *checker) ambiguous(x operand, w way, context string) {
 			{Span: c.span(x.node), Replacement: second + "(" + text + ")", Text: "or the other one"},
 		}
 	}
+	// A conversion to a type with a cleanup method of another package is that
+	// package's to write: no fix offers one.
+	kept := []diag.Fix{}
+	for i, t := range []types.Type{w.first, w.second} {
+		pkg := c.elsewhere(t)
+		if pkg < 0 {
+			kept = append(kept, d.Fixes[i])
+			continue
+		}
+		d.Notes = append(d.Notes, "`"+c.typeName(t)+"` has a cleanup method, so only package `"+c.info.Packages[pkg].Path+"` converts a value to it: here the conversion is not a way to say which is meant")
+		d.Help = append(d.Help, "for a `"+c.typeName(t)+"`, use what package `"+c.info.Packages[pkg].Path+"` exports to make one")
+	}
+	if len(kept) == 1 {
+		kept[0].Text = "say which is meant with a conversion"
+		if T.IsUnion(w.in) {
+			kept[0].Text = "say which member is meant with a conversion"
+		}
+	}
+	d.Fixes = kept
 	c.report(d)
 }
 
@@ -438,7 +457,7 @@ func (c *checker) origin(d *diag.Diagnostic, node int32, t types.Type) {
 		switch {
 		case call.Kind == CallFunc || call.Kind == CallMethod || call.Kind == CallInterface:
 			if f := c.info.Funcs[call.Func]; f.Decl != 0 {
-				d.Related = append(d.Related, diag.Label{Span: c.span(c.tree.Node(f.Decl).A), Text: "`" + f.Name + "` is declared to return `" + c.typeName(t) + "`"})
+				d.Related = append(d.Related, diag.Label{Span: c.span(c.tree.Node(f.Decl).A), Text: f.shown() + " is declared to return `" + c.typeName(t) + "`"})
 			}
 		case call.Kind == CallBuiltin && call.Builtin == BuiltinDelete:
 			d.Notes = append(d.Notes, "`delete` yields the entry it removed as an optional, because the key may be missing")
@@ -613,13 +632,22 @@ func (c *checker) orExpr(node int32) operand {
 		x.root = x.lent
 	}
 	if x.mode != modeInvalid && !c.wraps(x.typ) {
-		c.report(diag.Diagnostic{
+		d := diag.Diagnostic{
 			Code:    diag.NeverAbsent,
 			Message: "`" + c.text(n.A) + "` is always there, so `or` has nothing to handle",
 			Primary: diag.Label{Span: c.handlerSpan(node), Text: "`or` handles a value that is missing, or an error"},
 			Related: []diag.Label{{Span: c.span(n.A), Text: "this is " + c.kindOf(x) + ", which is neither an optional nor a result"}},
 			Fixes:   []diag.Fix{{Span: source.Span{Start: c.span(n.A).End, End: n.Span.End}, Replacement: "", Text: "remove the `or`"}},
-		})
+		}
+		if star := c.starBefore(n.A); star >= 0 && T.Under(x.typ) == types.KindPointer && c.wraps(T.Elem(x.typ)) {
+			// `*p or { ... }` handles `p`, which a unary operator does not take
+			// along: what the pointer owns is the optional.
+			owned := "*" + c.text(n.A)
+			d.Notes = []string{"`or` belongs to the operand right before it: in `" + owned + " or { ... }` that is `" + c.text(n.A) + "`, and the `*` applies to what the `or` gives"}
+			d.Help = []string{"to handle what `" + c.text(n.A) + "` owns, which is " + c.a(T.Elem(x.typ)) + ", put the `*` in parentheses with it: `(" + owned + ")`"}
+			d.Fixes = []diag.Fix{{Span: source.Span{Start: star, End: c.span(n.A).End}, Replacement: "(" + owned + ")", Text: "handle what `" + c.text(n.A) + "` owns"}}
+		}
+		c.report(d)
 		x.mode = modeInvalid
 	}
 	value, failing := types.Invalid, false
@@ -663,9 +691,10 @@ func (c *checker) orExpr(node int32) operand {
 			c.report(diag.Diagnostic{
 				Code:    diag.NotBorrowable,
 				Message: "under `&`, the block of this `or` cannot give a value to use instead",
-				Primary: diag.Label{Span: c.span(n.C), Text: "the value of this block is held by no variable"},
+				Primary: diag.Label{Span: c.span(n.C), Text: "a borrow of `" + c.text(n.A) + "` cannot refer to the value of this block"},
 				Related: []diag.Label{{Span: c.ampSpan(n.A), Text: "the `&` borrows what `" + c.text(n.A) + "` holds, where it is"}},
 				Notes:   []string{"a borrow needs a place to refer to; when the value is missing, the block has to leave: with `return`, `break`, `continue` or a call of `panic`"},
+				Help:    []string{"leave the block with `return`, `break`, `continue` or `panic`", "or, to go on with another value where `" + c.text(n.A) + "` has none, test for it: `if v := &" + c.text(n.A) + " { ... } else { ... }`"},
 			})
 			return invalid()
 		}
@@ -679,6 +708,20 @@ func (c *checker) orExpr(node int32) operand {
 		return operand{mode: modeNoValue}
 	}
 	return operand{mode: modeValue, typ: value, dropped: dropped}
+}
+
+// starBefore returns where a `*` stands right before a node, with only blanks between,
+// or -1: the `*` of `*p or { ... }`, which applies to what the `or` gives.
+func (c *checker) starBefore(node int32) int {
+	text := c.tree.File.Slice(source.Span{Start: 0, End: c.span(node).Start})
+	i := len(text) - 1
+	for i >= 0 && (text[i] == ' ' || text[i] == '\t') {
+		i--
+	}
+	if i >= 0 && text[i] == '*' {
+		return i
+	}
+	return -1
 }
 
 // orReturn checks `x or return` against what the enclosing function returns. An error
@@ -699,7 +742,6 @@ func (c *checker) orReturn(node int32, x operand, quiet bool) bool {
 		return false
 	}
 	f := c.info.Funcs[c.fn]
-	name := c.tree.Node(f.Decl).A
 	if T.Under(x.typ) == types.KindResult {
 		err := T.Err(x.typ)
 		switch {
@@ -716,9 +758,9 @@ func (c *checker) orReturn(node int32, x operand, quiet bool) bool {
 			if !quiet {
 				d := diag.Diagnostic{
 					Code:    diag.ErrorTypeMismatch,
-					Message: "`or return` passes on " + c.a(err) + ", but `" + f.Name + "` returns errors of type `" + c.typeName(f.Err) + "`",
+					Message: "`or return` passes on " + c.a(err) + ", but " + f.shown() + " returns errors of type `" + c.typeName(f.Err) + "`",
 					Primary: diag.Label{Span: c.handlerSpan(node), Text: c.a(err) + " is not " + c.a(f.Err)},
-					Related: []diag.Label{{Span: c.span(c.errNode(c.fn)), Text: "`" + f.Name + "` is declared with this error type"}},
+					Related: []diag.Label{{Span: c.span(c.errNode(c.fn)), Text: f.shown() + " is declared with this error type"}},
 					Notes:   []string{"`or return` passes the error on as it is, so its type must be assignable to the error type of the enclosing function"},
 					Help:    []string{"say which error the caller gets, in a block: `or { return ... }` with " + c.a(f.Err) + "; inside the block the error is named `err`"},
 				}
@@ -737,19 +779,19 @@ func (c *checker) orReturn(node int32, x operand, quiet bool) bool {
 			d := diag.Diagnostic{
 				Code:    diag.ErrorDiscarded,
 				Message: "`or return` would discard the error of `" + c.text(c.tree.Node(node).A) + "`",
-				Primary: diag.Label{Span: c.handlerSpan(node), Text: "`" + f.Name + "` cannot return " + c.a(err)},
-				Related: []diag.Label{{Span: c.span(name), Text: "`" + f.Name + "` is declared without an error type"}},
+				Primary: diag.Label{Span: c.handlerSpan(node), Text: f.shown() + " cannot return " + c.a(err)},
+				Related: []diag.Label{{Span: c.nameSpan(c.fn), Text: f.shown() + " is declared without an error type"}},
 				Notes:   []string{"`or return` passes the error on to the caller, which only a function declared with `! " + c.typeName(err) + "` can do"},
 				Help:    []string{"handle the error here, in a block: `or { ... }`"},
 			}
 			if !c.entry(c.fn) {
-				d.Help = []string{"declare that `" + f.Name + "` can fail, by adding `! " + c.typeName(err) + "` after its results, or handle the error here, in a block: `or { ... }`"}
+				d.Help = []string{"declare that " + f.shown() + " can fail, by adding `! " + c.typeName(err) + "` after its results, or handle the error here, in a block: `or { ... }`"}
 			}
 			if len(f.Results) == 1 {
 				// A named type that is a result underneath: one value for the caller.
 				if rt := c.info.Objects[f.Results[0]].Type; rt != types.Invalid && T.Under(rt) == types.KindResult {
-					d.Related = []diag.Label{{Span: c.resultsSpan(c.fn), Text: "`" + f.Name + "` returns a `" + c.typeName(rt) + "`, a type of its own: for `or return` the function itself has to say `!`"}}
-					d.Help = []string{"write the result of `" + f.Name + "` as `" + c.typeName(T.Underlying(rt)) + "`, or handle the error here, in a block: `or { ... }`"}
+					d.Related = []diag.Label{{Span: c.resultsSpan(c.fn), Text: f.shown() + " returns a `" + c.typeName(rt) + "`, a type of its own: for `or return` the function itself has to say `!`"}}
+					d.Help = []string{"write the result of " + f.shown() + " as `" + c.typeName(T.Underlying(rt)) + "`, or handle the error here, in a block: `or { ... }`"}
 				}
 			}
 			c.report(d)
@@ -775,14 +817,14 @@ func (c *checker) orReturn(node int32, x operand, quiet bool) bool {
 	d := diag.Diagnostic{
 		Code:    diag.AbsenceNotReturned,
 		Message: "`or return` cannot pass on the absence of `" + c.text(c.tree.Node(node).A) + "`",
-		Primary: diag.Label{Span: c.handlerSpan(node), Text: "`" + f.Name + "` has no way to return \"nothing\""},
+		Primary: diag.Label{Span: c.handlerSpan(node), Text: f.shown() + " has no way to return \"nothing\""},
 		Notes:   []string{"on an optional, `or return` returns `none` from a function whose result is optional, and simply returns from a function without results"},
 	}
 	if f.Fails {
-		d.Related = []diag.Label{{Span: c.span(c.errNode(c.fn)), Text: "`" + f.Name + "` returns an error of this type, and absence is not an error"}}
+		d.Related = []diag.Label{{Span: c.span(c.errNode(c.fn)), Text: f.shown() + " returns an error of this type, and absence is not an error"}}
 		d.Help = []string{"say which error the caller gets, in a block: `or { return ... }` with " + c.a(f.Err)}
 	} else {
-		d.Related = []diag.Label{{Span: c.resultsSpan(c.fn), Text: "`" + f.Name + "` returns this, which is never absent"}}
+		d.Related = []diag.Label{{Span: c.resultsSpan(c.fn), Text: f.shown() + " returns this, which is never absent"}}
 		d.Help = []string{"say what is returned, in a block: `or { return ... }`, or give a value to go on with: `or { ... }`"}
 	}
 	c.report(d)
@@ -803,6 +845,26 @@ func (c *checker) orBlock(node int32, x operand, value types.Type, failing bool,
 	block := c.tree.Node(n.C)
 	ok := x.mode != modeInvalid
 	c.open()
+	if n.B != 0 {
+		if typed := c.lookup(c.tree.Name(n.B)); typed != 0 && c.info.Objects[typed].Kind == ObjType {
+			// `o or Res{...}` was meant as a value: what follows `or` is a block,
+			// and the name before it is read as the name of an error.
+			literal := c.tree.File.Slice(source.Span{Start: c.span(n.B).Start, End: block.Span.End})
+			taken := "this is taken as the name of an error, and `" + c.text(n.A) + "` has none"
+			if failing {
+				taken = "this is taken as the name of the error of `" + c.text(n.A) + "`"
+			}
+			c.report(diag.Diagnostic{
+				Code:    diag.NothingToBind,
+				Message: "after `or`, `" + c.tree.Name(n.B) + "{...}` is read as a name and a block, not as a value",
+				Primary: diag.Label{Span: c.span(n.B), Text: taken},
+				Notes:   []string{"`or` is followed by a block, `or { ... }`, or by a name and a block, `or e { ... }`, which names the error of a result; a value to go on with is the last thing in the block"},
+				Fixes:   []diag.Fix{{Span: source.Span{Start: c.span(n.B).Start, End: block.Span.End}, Replacement: "{ " + literal + " }", Text: "put the value in the block"}},
+			})
+			c.close()
+			return false
+		}
+	}
 	switch {
 	case failing || x.mode == modeInvalid:
 		// The error is in scope as `err`, or under the name the program gives it. After
@@ -824,13 +886,14 @@ func (c *checker) orBlock(node int32, x operand, value types.Type, failing bool,
 		c.declare(obj)
 		c.info.Implicit[node] = obj
 	case n.B != 0:
-		c.report(diag.Diagnostic{
+		d := diag.Diagnostic{
 			Code:    diag.NothingToBind,
 			Message: "an `or` block on an optional has nothing to name",
 			Primary: diag.Label{Span: c.span(n.B), Text: "`" + c.text(n.A) + "` is " + c.holds(x.typ) + ": there is no error"},
 			Notes:   []string{"`or e { ... }` names the error of a result, written `T ! E`; an optional that is absent carries no information"},
 			Fixes:   []diag.Fix{{Span: source.Span{Start: c.span(n.B).Start, End: block.Span.Start}, Replacement: "", Text: "remove the name"}},
-		})
+		}
+		c.report(d)
 		ok = false
 	}
 	// The statements of the block have a scope of their own inside the one that holds
@@ -940,6 +1003,16 @@ func (c *checker) orEnd(node int32, x operand, value types.Type, at int32, label
 	}
 	if at != 0 {
 		d.Primary.Span = c.span(at)
+	}
+	if x.amp {
+		// Under `&` the block has no value to give: the borrow refers to a place.
+		d.Message = "under `&`, this `or` block must leave"
+		d.Primary.Text = "the block ends after this, without leaving"
+		d.Related = []diag.Label{{Span: c.ampSpan(n.A), Text: "the `&` borrows what `" + c.text(n.A) + "` holds, where it is"}}
+		d.Notes = []string{"a borrow needs a place to refer to; when the value is missing, the block has to leave: with `return`, `break`, `continue` or a call of `panic`"}
+		d.Help = []string{"leave the block with `return`, `break`, `continue` or `panic`", "or, to go on with another value where `" + c.text(n.A) + "` has none, test for it: `if v := &" + c.text(n.A) + " { ... } else { ... }`"}
+		c.report(d)
+		return
 	}
 	for _, span := range stray {
 		d.Related = append(d.Related, diag.Label{Span: span, Text: "this is not the value of the block: it stands inside another statement, which has no value"})
@@ -1203,7 +1276,7 @@ func (c *checker) ignoredError(node int32, x operand) {
 	}
 	if f, found := c.declared(c.info.Calls[c.strip(node)]); found && f.Decl != 0 {
 		if sig := c.tree.Node(c.tree.Node(f.Decl).B); sig.C != 0 {
-			d.Related = []diag.Label{{Span: c.span(sig.C), Text: "`" + f.Name + "` is declared with this error type"}}
+			d.Related = []diag.Label{{Span: c.span(sig.C), Text: f.shown() + " is declared with this error type"}}
 		}
 	}
 	if direct && c.orReturn(0, x, true) {
@@ -1268,6 +1341,8 @@ func (c *checker) noZero(at int32, t types.Type, what string, label string, help
 	T := &c.info.Types
 	why := c.a(t) + " holds a type that has no zero value"
 	switch k := T.Under(t); {
+	case T.HasCleanup(t):
+		why = "`" + c.typeName(t) + "` has a cleanup method, which runs once for every value of the type: it only ever sees a value that the program made, and none is chosen for it. An optional, `" + c.typeName(t) + "?`, says that there may be none"
 	case k == types.KindStruct:
 		for i := 0; i < T.NumFields(t); i++ {
 			if f := T.Field(t, i); !T.HasZero(f.Type) {
@@ -1299,6 +1374,32 @@ func (c *checker) noZero(at int32, t types.Type, what string, label string, help
 		d.Notes = append(d.Notes, "this version of cb asks for the value in the declaration; a later version follows a variable to its first assignment")
 	}
 	c.report(d)
+}
+
+// entryFromZero reports an update in place of a map entry whose type has no zero value,
+// as in `m[k]++`: the update starts from the zero value when the key is missing. A type
+// of another package with a cleanup method is left to the rule on its operators.
+func (c *checker) entryFromZero(node int32, place int32, x operand) bool {
+	if x.mode != modeMapEntry || !c.needsValue(x.typ) || c.elsewhere(x.typ) >= 0 {
+		return false
+	}
+	entry := c.text(place)
+	c.noZero(place, x.typ, "the entry `"+entry+"`", "`"+c.tree.Node(node).Op.String()+"` starts from the zero value when the key is missing", "change the entry where there is one, and say what happens where there is none: `if e := &"+entry+" { ... } else { "+entry+" = ... }`", false)
+	return true
+}
+
+// appendFromZero reports `m[k] = append(m[k], ...)` on a map whose entries have no
+// zero value. Like `m[k]++`, the form starts from the zero value when the key is
+// missing (ruling of 2026-12-11). It has no operator, so the rule holds alike inside
+// and outside the package that declares the type.
+func (c *checker) appendFromZero(first int32, x operand) bool {
+	if x.mode != modeMapEntry || !c.needsValue(x.typ) {
+		return false
+	}
+	entry := c.text(first)
+	e := c.spare("e", "entry")
+	c.noZero(first, x.typ, "the entry `"+entry+"`", "`append` starts from the zero value when the key is missing", "grow the entry where there is one, and say what happens where there is none: `if "+e+" := &"+entry+" { "+e+" = append("+e+", ...) } else { "+entry+" = ... }`", false)
+	return true
 }
 
 // needsValue reports whether a type is known and has no zero value.
@@ -1365,9 +1466,9 @@ func (c *checker) returnResult(node int32) {
 		}
 		c.report(diag.Diagnostic{
 			Code:    diag.WrongResultCount,
-			Message: "this `return` gives nothing, but `" + f.Name + "` returns " + promises(),
+			Message: "this `return` gives nothing, but " + f.shown() + " returns " + promises(),
 			Primary: diag.Label{Span: n.Span, Text: "a value or an error is missing"},
-			Related: []diag.Label{{Span: declared, Text: "`" + f.Name + "` promises this"}},
+			Related: []diag.Label{{Span: declared, Text: f.shown() + " promises this"}},
 		})
 	case count == 1 && results == 0 && c.isNil(c.tree.ListAt(n.A, 0)):
 		// Go's `return nil`: no error.
@@ -1376,7 +1477,7 @@ func (c *checker) returnResult(node int32) {
 			Code:    diag.WrongResultCount,
 			Message: "this `return` says \"no error\" with `nil`, which comeback does not have",
 			Primary: diag.Label{Span: value, Text: "a `return` without a value is success"},
-			Related: []diag.Label{{Span: declared, Text: "`" + f.Name + "` returns nothing, or an error"}},
+			Related: []diag.Label{{Span: declared, Text: f.shown() + " returns nothing, or an error"}},
 			Notes:   []string{"in Go a function that can fail returns an error value, and `nil` says that there is none; in comeback the function either succeeds or returns an error, so success needs no word"},
 			Fixes:   []diag.Fix{{Span: source.Span{Start: n.Span.Start + len("return"), End: value.End}, Replacement: "", Text: "return without a value"}},
 		})
@@ -1386,7 +1487,7 @@ func (c *checker) returnResult(node int32) {
 		if x.mode == modeValue && T.Kind(x.typ) == types.KindTuple && T.Count(x.typ) == results && results > 1 {
 			// The values of a call become the values of this function.
 			for i := 0; i < results; i++ {
-				c.assignable(T.At(x.typ, i), c.info.Objects[f.Results[i]].Type, value, i, "result "+strconv.Itoa(i+1)+" of `"+c.text(value)+"`", "result "+strconv.Itoa(i+1)+" of `"+f.Name+"`", c.resultNode(c.fn, i))
+				c.assignable(T.At(x.typ, i), c.info.Objects[f.Results[i]].Type, value, i, "result "+strconv.Itoa(i+1)+" of `"+c.text(value)+"`", "result "+strconv.Itoa(i+1)+" of "+f.shown(), c.resultNode(c.fn, i))
 			}
 			return
 		}
@@ -1413,9 +1514,9 @@ func (c *checker) returnResult(node int32) {
 				}
 				d := diag.Diagnostic{
 					Code:    diag.WrongResultCount,
-					Message: "`" + f.Name + "` returns " + promises() + ", and `" + c.text(value) + "` is neither",
+					Message: f.shown() + " returns " + promises() + ", and `" + c.text(value) + "` is neither",
 					Primary: diag.Label{Span: c.span(value), Text: "this is " + c.kindOf(probe) + ", not " + c.a(f.Err)},
-					Related: []diag.Label{{Span: declared, Text: "`" + f.Name + "` promises this"}},
+					Related: []diag.Label{{Span: declared, Text: f.shown() + " promises this"}},
 				}
 				if results == 0 {
 					d.Help = []string{"a `return` without a value is success; to fail, return " + c.a(f.Err)}
@@ -1425,7 +1526,7 @@ func (c *checker) returnResult(node int32) {
 			}
 			x = probe
 		}
-		context := "the result of `" + f.Name + "`"
+		context := "the result of " + f.shown()
 		before := x
 		c.assign(&x, whole.typ, context, 0)
 		c.noWindow(x, "returned")
@@ -1434,7 +1535,7 @@ func (c *checker) returnResult(node int32) {
 		for i := 0; i < count; i++ {
 			x := c.expr(c.tree.ListAt(n.A, i))
 			before := x
-			c.assign(&x, c.info.Objects[f.Results[i]].Type, "result "+strconv.Itoa(i+1)+" of `"+f.Name+"`", c.resultNode(c.fn, i))
+			c.assign(&x, c.info.Objects[f.Results[i]].Type, "result "+strconv.Itoa(i+1)+" of "+f.shown(), c.resultNode(c.fn, i))
 			c.noWindow(x, "returned")
 			c.given(before, &x, "returned")
 		}
@@ -1466,7 +1567,7 @@ func (c *checker) returnResult(node int32) {
 				Code:    diag.WrongResultCount,
 				Message: "this `return` says \"no error\" with `nil`, which comeback does not have",
 				Primary: diag.Label{Span: c.span(last), Text: "returning " + pick(results == 1, "the value", "the values") + " alone is success"},
-				Related: []diag.Label{{Span: declared, Text: "`" + f.Name + "` returns " + promises() + ": never both"}},
+				Related: []diag.Label{{Span: declared, Text: f.shown() + " returns " + promises() + ": never both"}},
 				Notes:   []string{"in Go a function returns its values and an error side by side, and `nil` says that there is no error; in comeback the result is one or the other, so success needs no word"},
 				Fixes:   []diag.Fix{{Span: source.Span{Start: before.End, End: c.span(last).End}, Replacement: "", Text: "return " + pick(results == 1, "the value", "the values") + " alone"}},
 			})
@@ -1476,9 +1577,9 @@ func (c *checker) returnResult(node int32) {
 			values := source.Span{Start: c.span(first).Start, End: before.End}
 			c.report(diag.Diagnostic{
 				Code:    diag.WrongResultCount,
-				Message: "`" + f.Name + "` returns " + promises() + ", but this `return` gives both",
+				Message: f.shown() + " returns " + promises() + ", but this `return` gives both",
 				Primary: diag.Label{Span: values, Text: "nobody would see " + pick(results == 1, "this value", "these values") + ": the error is all that is returned"},
-				Related: []diag.Label{{Span: declared, Text: "`" + f.Name + "` promises this"}, {Span: c.span(last), Text: "this is the error"}},
+				Related: []diag.Label{{Span: declared, Text: f.shown() + " promises this"}, {Span: c.span(last), Text: "this is the error"}},
 				Notes:   []string{"in Go a function that fails returns a value beside the error, which the caller is trusted to ignore; in comeback the result is one or the other, and there is nothing to ignore"},
 				Fixes:   []diag.Fix{{Span: source.Span{Start: values.Start, End: c.span(last).Start}, Replacement: "", Text: "return the error alone"}},
 			})
@@ -1486,9 +1587,9 @@ func (c *checker) returnResult(node int32) {
 		}
 		c.report(diag.Diagnostic{
 			Code:    diag.WrongResultCount,
-			Message: "`" + f.Name + "` returns " + promises() + ", but this `return` gives " + plural(count, "value"),
+			Message: f.shown() + " returns " + promises() + ", but this `return` gives " + plural(count, "value"),
 			Primary: diag.Label{Span: source.Span{Start: c.span(first).Start, End: c.span(last).End}, Text: plural(count, "value")},
-			Related: []diag.Label{{Span: declared, Text: "`" + f.Name + "` promises this"}},
+			Related: []diag.Label{{Span: declared, Text: f.shown() + " promises this"}},
 		})
 	}
 }

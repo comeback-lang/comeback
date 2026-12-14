@@ -1,0 +1,140 @@
+package main
+
+type Setter interface {
+	inout Set(n int)
+	Get() int
+}
+
+type St struct {
+	n  int
+	xs []int
+}
+
+func (s inout St) Set(n int) {
+	s.n = n
+	s.xs = append(s.xs, n)
+}
+
+func (s St) Get() int {
+	return s.n + len(s.xs)
+}
+
+func mk() []St {
+	return []St{{n: 1, xs: []int{1}}, {n: 2, xs: []int{2}}}
+}
+
+func use(a inout Setter) {
+	a.Set(a.Get() + 1)
+}
+
+func show(a Setter) {
+	println(a.Get())
+}
+
+type Stack []int
+
+func (s inout var Stack) Push(v int) {
+	s = append(s, v)
+}
+
+func (s Stack) Len() int {
+	return len(s)
+}
+
+type Pusher interface {
+	inout var Push(v int)
+	Len() int
+}
+
+func fill(p inout Pusher, n int) {
+	for i := 0; i < n; i++ {
+		p.Push(i)
+	}
+}
+
+type N int
+
+func (n inout N) Set(v int) {
+	n = N(v)
+}
+
+func (n N) Get() int {
+	return int(n)
+}
+
+// A variable that is declared with an interface type from `&place` is an interface
+// value that is lent the place: its methods are called on the place, and it is passed
+// on.
+func parts() {
+	sts := mk()
+	var a Setter = &sts[0]
+	a.Set(5)
+	use(&a)
+	show(a)
+	if s := &a.(St) {
+		s.n = 50
+	}
+	f := func() { a.Set(a.Get()) }
+	f()
+	show(a)
+	println(sts[0].n, len(sts[0].xs))
+}
+
+// The place is one that owns its slice: a method may grow it.
+func slices() {
+	rows := []Stack{{1, 2, 3}, {2}}
+	var a Pusher = &rows[0]
+	a.Push(4)
+	fill(&a, 20)
+	println(a.Len())
+	xs := Stack{1}
+	var b Pusher = &xs
+	fill(&b, 30)
+	println(b.Len(), len(xs), len(rows[0]))
+}
+
+// A place that is only lent for reading is seen for reading, and one of a copy type
+// is lent where it is.
+func read(sts []St) {
+	var a Setter = &sts[1]
+	println(a.Get())
+	show(a)
+}
+
+func numbers() {
+	n := N(1)
+	var a Setter = &n
+	a.Set(8)
+	use(&a)
+	println(int(n))
+}
+
+// A variable that is only read through leaves the place free to read.
+func both() {
+	sts := mk()
+	var a Setter = &sts[0]
+	println(a.Get(), sts[0].n)
+	show(a)
+}
+
+// One for each turn of a loop, through a borrow, and named by a deferred literal.
+func turns() {
+	sts := mk()
+	for i := 0; i < len(sts); i++ {
+		var a Setter = &sts[i]
+		a.Set(10 + i)
+	}
+	p := &sts[1]
+	var a Setter = &p
+	defer func() { show(a) }()
+	a.Set(7)
+}
+
+func main() {
+	parts()
+	slices()
+	read(mk())
+	numbers()
+	both()
+	turns()
+}

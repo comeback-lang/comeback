@@ -1,0 +1,12 @@
+error[E0813]: `w` does not live until the function returns, where a deferred call uses it
+  at fail/window_of_loop_turn_lent_to_deferred_call.cb:8:9
+  |
+8 |         w := &all[i : i+1]
+  |               ^^^^^^^^^^^^ `w` is a window that the loop makes anew in every turn, and it ends with the turn
+9 |         defer set(&w, i)
+  |                   ~~ a deferred call uses `w` here, and it runs when the function returns
+  |
+note: a deferred call runs when the function returns, and what it uses has to be there until then; a variable that a loop declares ends with every turn
+help: do in the loop what does not have to wait, or defer one call outside the loop that goes through the values again
+
+cb: found 1 error; run `cb explain E0813` to read more about it

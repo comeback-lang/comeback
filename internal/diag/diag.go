@@ -62,6 +62,7 @@ type mark struct {
 	column  int // display column, 0 based
 	width   int
 	primary bool
+	changed bool // a mark of a fix under text that replaces other text, drawn with `~`
 	text    string
 }
 
@@ -98,6 +99,7 @@ const (
 	styleOther = "\x1b[36m"   // the marks of related places
 	styleAdded = "\x1b[32m"   // the marks under what a fix adds
 	styleGone  = "\x1b[31m"   // the marks under what a fix removes
+	styleSwap  = "\x1b[33m"   // the marks under what a fix puts in place of other text
 	styleReset = "\x1b[0m"
 )
 
@@ -108,35 +110,88 @@ func paint(color bool, style string, text string) string {
 	return style + text + styleReset
 }
 
+// excerpt is the part of a message that shows one file: the file, the marks on its
+// lines, and the offset in it that the line `at file:line:column` names.
+type excerpt struct {
+	part  source.File
+	marks []mark
+	at    int
+}
+
+// excerpts sorts the labels of a diagnostic by the file they lie in: the file of the
+// primary label first, then the others in the order of the build. A build of one file
+// has one excerpt.
+func excerpts(file source.File, d Diagnostic) []excerpt {
+	out := []excerpt{}
+	labels := []Label{d.Primary}
+	labels = append(labels, d.Related...)
+	for i, label := range labels {
+		part := file.Part(label.Span.Start)
+		local := Label{Span: source.Span{Start: label.Span.Start - part.Start, End: label.Span.End - part.Start}, Text: label.Text}
+		at := -1
+		for k := range out {
+			if out[k].part.Start == part.Start {
+				at = k
+			}
+		}
+		if at < 0 {
+			out = append(out, excerpt{part: part, marks: []mark{}, at: local.Span.Start})
+			at = len(out) - 1
+		}
+		out[at].marks = append(out[at].marks, makeMark(part, local, i == 0))
+		out[at].at = min(out[at].at, local.Span.Start)
+	}
+	if len(out) > 0 {
+		// The line under the headline names the place of the problem itself.
+		first := file.Part(d.Primary.Span.Start)
+		out[0].at = d.Primary.Span.Start - first.Start
+		rest := out[1:]
+		sort.SliceStable(rest, func(a, b int) bool { return rest[a].part.Start < rest[b].part.Start })
+	}
+	return out
+}
+
 func render(file source.File, d Diagnostic, color bool) string {
 	var b strings.Builder
 	b.WriteString(paint(color, styleError, "error["+d.Code+"]") + paint(color, styleBold, ": "+d.Message) + "\n")
 
 	// One gutter width for the whole diagnostic: the widest line number it shows.
-	marks := []mark{}
+	shown := []excerpt{}
 	edits := [][]mark{}
+	places := []string{}
 	last := 0
 	if !d.Unlocated {
-		marks = append(marks, makeMark(file, d.Primary, true))
-		for _, label := range d.Related {
-			marks = append(marks, makeMark(file, label, false))
-		}
-		for _, m := range marks {
-			last = max(last, m.line)
+		shown = excerpts(file, d)
+		for _, e := range shown {
+			for _, m := range e.marks {
+				last = max(last, m.line)
+			}
 		}
 		for _, fix := range d.Fixes {
-			edit := fixMarks(file, fix)
+			part := file.Part(fix.Span.Start)
+			local := fix
+			local.Span = source.Span{Start: fix.Span.Start - part.Start, End: fix.Span.End - part.Start}
+			edit := fixMarks(part, local)
 			for _, m := range edit {
 				last = max(last, m.line)
 			}
 			edits = append(edits, edit)
+			// A fix in another file than the problem says which file it changes.
+			place := ""
+			if len(shown) > 0 && part.Start != shown[0].part.Start && len(edit) > 0 {
+				place = part.Path + ":" + strconv.Itoa(edit[0].line)
+			}
+			places = append(places, place)
 		}
 	}
 	gutter := len(strconv.Itoa(last))
 	blank := paint(color, styleFrame, strings.Repeat(" ", gutter)+" |")
 
-	if !d.Unlocated {
-		renderSource(&b, file, d, marks, gutter, color)
+	for _, e := range shown {
+		renderSource(&b, e, gutter, color)
+	}
+	if len(shown) > 0 && len(d.Notes)+len(d.Help)+len(d.Fixes) > 0 {
+		b.WriteString(blank + "\n")
 	}
 	for _, note := range d.Notes {
 		b.WriteString(paint(color, styleBold, "note:") + " " + note + "\n")
@@ -148,6 +203,9 @@ func render(file source.File, d Diagnostic, color bool) string {
 		b.WriteString(paint(color, styleBold, "help:") + " " + fix.Text + "\n")
 		if d.Unlocated || len(edits[i]) == 0 {
 			continue
+		}
+		if places[i] != "" {
+			b.WriteString("  " + paint(color, styleFrame, "at") + " " + places[i] + "\n")
 		}
 		b.WriteString(blank + "\n")
 		shown, column := 0, 0
@@ -179,6 +237,9 @@ func render(file source.File, d Diagnostic, color bool) string {
 			}
 			m = moved(m, shift, limit)
 			symbol, style := "+", styleAdded
+			if m.changed {
+				symbol, style = "~", styleSwap
+			}
 			if !m.primary {
 				symbol, style = "-", styleGone
 			}
@@ -193,8 +254,9 @@ func render(file source.File, d Diagnostic, color bool) string {
 // fixMarks works out how to show a fix. Unless the fix wraps the old text, it first drops what the old and the new text
 // have in common at both ends, so that the marks sit under what really changes. If text
 // is added, the result is the lines of the fixed source that hold it, each with the
-// stretch to mark with `+` (primary set). If text is only removed, the result is the
-// lines of the source as it is, each with the stretch to mark with `-`. In the marks it
+// stretch to mark with `+` (primary set), or with `~` (changed set) where the new text
+// takes the place of old text, as Rust marks it. If text is only removed, the result
+// is the lines of the source as it is, each with the stretch to mark with `-`. In the marks it
 // returns, text is the whole line to show.
 func fixMarks(file source.File, fix Fix) []mark {
 	start := min(max(fix.Span.Start, 0), len(file.Text))
@@ -237,7 +299,13 @@ func fixMarks(file source.File, fix Fix) []mark {
 		return spanMarks(file, start+prefix, start+prefix+removed, false)
 	}
 	fixed := source.New(file.Path, file.Text[:start]+replacement+file.Text[end:])
-	return spanMarks(fixed, start+prefix, start+prefix+added, true)
+	marks := spanMarks(fixed, start+prefix, start+prefix+added, true)
+	if removed > 0 {
+		for i := range marks {
+			marks[i].changed = true
+		}
+	}
+	return marks
 }
 
 // spanMarks returns one mark for each line that a stretch of a file touches.
@@ -267,8 +335,11 @@ func spanMarks(file source.File, start int, end int, added bool) []mark {
 	return marks
 }
 
-func renderSource(b *strings.Builder, file source.File, d Diagnostic, marks []mark, gutter int, color bool) {
-	line, column := file.Position(d.Primary.Span.Start)
+// renderSource writes what a message shows of one file: the line that names the place,
+// and the lines of source with their marks.
+func renderSource(b *strings.Builder, e excerpt, gutter int, color bool) {
+	file, marks := e.part, e.marks
+	line, column := file.Position(e.at)
 	b.WriteString("  " + paint(color, styleFrame, "at") + " " + file.Path + ":" + strconv.Itoa(line) + ":" + strconv.Itoa(column) + "\n")
 
 	sort.SliceStable(marks, func(i, j int) bool {
@@ -311,9 +382,6 @@ func renderSource(b *strings.Builder, file source.File, d Diagnostic, marks []ma
 			text += " " + m.text
 		}
 		b.WriteString(blank + " " + strings.Repeat(" ", m.column) + paint(color, style, text) + "\n")
-	}
-	if len(d.Notes)+len(d.Help)+len(d.Fixes) > 0 {
-		b.WriteString(blank + "\n")
 	}
 }
 
@@ -455,7 +523,7 @@ func JSON(file source.File, d Diagnostic) string {
 	var b strings.Builder
 	b.WriteString(`{"severity":"error","code":` + quote(d.Code) + `,"message":` + quote(d.Message))
 	if !d.Unlocated {
-		b.WriteString(`,"file":` + quote(file.Path))
+		b.WriteString(`,"file":` + quote(file.Part(d.Primary.Span.Start).Path))
 		b.WriteString(`,"primary":` + labelJSON(file, d.Primary.Span, d.Primary.Text))
 	}
 	b.WriteString(`,"related":[`)
@@ -477,8 +545,11 @@ func JSON(file source.File, d Diagnostic) string {
 	return b.String()
 }
 
+// labelJSON returns a span with its text. The file is the one that holds the start of
+// the span, and lines, columns and offsets count in that file.
 func labelJSON(file source.File, span source.Span, text string) string {
-	return `{"start":` + positionJSON(file, span.Start) + `,"end":` + positionJSON(file, span.End) +
+	part := file.Part(span.Start)
+	return `{"file":` + quote(part.Path) + `,"start":` + positionJSON(part, span.Start-part.Start) + `,"end":` + positionJSON(part, span.End-part.Start) +
 		`,"label":` + quote(text) + "}"
 }
 

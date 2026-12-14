@@ -1,0 +1,7 @@
+package main
+
+import "example.com/app/init"
+
+func main() {
+	println(init.Level)
+}

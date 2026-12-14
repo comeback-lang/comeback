@@ -1,0 +1,17 @@
+package main
+
+type Point struct {
+	n int
+}
+
+func main() {
+	points := []Point{Point{n: 1}, Point{n: 2}, Point{n: 3}}
+	u := &points[0]
+	read := func() int { return u.n }
+	total := 0
+	for i := 1; i < len(points); i++ {
+		total += read()
+		u = &points[i]
+	}
+	println(total)
+}

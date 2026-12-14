@@ -1,0 +1,7 @@
+package files
+
+type Fd int
+
+func (f inout Fd) cleanup() { println("close", int(f)) }
+
+func Open(n int) Fd { return Fd(n + 100) }

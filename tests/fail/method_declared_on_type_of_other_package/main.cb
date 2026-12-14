@@ -1,0 +1,11 @@
+package main
+
+import "example.com/app/shapes"
+
+func (c shapes.Circle) Double() int {
+	return 2 * c.Radius
+}
+
+func main() {
+	println(shapes.New(1).Area())
+}

@@ -1,0 +1,10 @@
+error[E0413]: this `return` gives no value, but the function literal returns 1 value
+  at fail/return_without_value_in_function_literal.cb:6:4
+  |
+4 |     twice := func(n int) int {
+  |                          ~~~ the function literal promises this
+5 |         if n < 0 {
+6 |             return
+  |             ^^^^^^ a value is missing
+
+cb: found 1 error; run `cb explain E0413` to read more about it

@@ -1,0 +1,7 @@
+package main
+
+var first = second + 1
+
+func main() {
+	println(first, second)
+}

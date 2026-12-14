@@ -1,0 +1,44 @@
+package main
+
+import (
+	"example.com/inventory/internal/audit"
+	"example.com/inventory/items"
+	"example.com/inventory/parts"
+	"example.com/inventory/registry"
+	_ "example.com/inventory/tools"
+)
+
+func init() {
+	// The last word while the program starts: one more entry, from the program itself.
+	registry.Add(&registry.Table, "spare", items.New("fuse", 0, 2))
+	println("cmd: registered")
+}
+
+func show(kind string) {
+	all := registry.Of(kind)
+	value := 0
+	for i := 0; i < len(all); i++ {
+		value += all[i].Value()
+	}
+	println(kind, len(all), value)
+	if best := items.Cheapest(all) {
+		println("  cheapest:", best.Name)
+	}
+}
+
+func main() {
+	println("entries:", len(registry.Table), "total:", registry.Total())
+	show(parts.Kind)
+	show("tool")
+	show("spare")
+	show("nothing")
+	low := audit.Check(registry.Of("tool"), 1)
+	for i := 0; i < len(low); i++ {
+		println("low:", low[i].Name, low[i].Empty)
+	}
+	gone := audit.Check(registry.Of("spare"), 0)
+	println("gone:", len(gone), gone[0].Name, gone[0].Empty)
+	mine := registry.Of(parts.Kind)
+	mine[0].Restock(1)
+	println(mine[0].Count, registry.Table[0].Item.Count)
+}

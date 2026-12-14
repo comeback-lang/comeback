@@ -12,6 +12,7 @@ import (
 	"github.com/comeback-lang/comeback/internal/drop"
 	"github.com/comeback-lang/comeback/internal/emit"
 	"github.com/comeback-lang/comeback/internal/host"
+	"github.com/comeback-lang/comeback/internal/load"
 	"github.com/comeback-lang/comeback/internal/lower"
 	"github.com/comeback-lang/comeback/internal/mir"
 	"github.com/comeback-lang/comeback/internal/own"
@@ -25,33 +26,63 @@ const Extension = ".cb"
 
 // Options says what to build and how to report.
 type Options struct {
-	Source   string // the source file
-	Output   string // the executable to write; empty means the default, see DefaultOutput
-	EmitLL   bool   // keep the generated LLVM IR beside the executable
-	EmitMIR  bool   // write the MIR beside the executable
-	Manifest string // if set, do not run clang: write its command line to this file
-	Optimize bool   // have clang optimize the program
-	Sanitize bool   // build with AddressSanitizer, which finds memory errors as the program runs
-	JSON     bool   // report diagnostics as JSON, one object a line
-	Color    bool   // color the text form of diagnostics
+	Source   string   // what to build: the directory of a package, or a source file
+	More     []string // the other files of the package, when files are named
+	Output   string   // the executable to write; empty means the default, see DefaultOutput
+	EmitLL   bool     // keep the generated LLVM IR beside the executable
+	EmitMIR  bool     // write the MIR beside the executable
+	Manifest string   // if set, do not run clang: write its command line to this file
+	Optimize bool     // have clang optimize the program
+	Sanitize bool     // build with AddressSanitizer, which finds memory errors as the program runs
+	JSON     bool     // report diagnostics as JSON, one object a line
+	Color    bool     // color the text form of diagnostics
 }
 
 // Middle runs the passes that understand the program, on one file, and returns its
 // MIR. Each pass runs only when the passes before it found nothing, so no message is
 // ever about a mistake that was already reported.
 func Middle(file source.File) (mir.Program, []diag.Diagnostic) {
-	toks, diags := syntax.Lex(file)
-	tree, parseDiags := syntax.Parse(file, toks)
+	prog, found := load.Single(file)
+	program, _, diags := middle(prog, found)
+	return program, diags
+}
+
+// middle runs the passes on a program that the loader found, with what the loader
+// reported. It returns the MIR, and the file that the messages are shown against.
+func middle(prog load.Program, found []diag.Diagnostic) (mir.Program, source.File, []diag.Diagnostic) {
+	if len(prog.Packages) == 0 {
+		// Loading stopped before a file of the program was read.
+		return mir.Program{}, prog.Shown, found
+	}
+	// What is wrong with the text of a file comes first: the imports that the loader
+	// followed were read from that text.
+	toks, diags := syntax.Lex(prog.File)
+	tree, parseDiags := syntax.Parse(prog.File, toks)
 	diags = append(diags, parseDiags...)
 	if len(diags) > 0 {
 		diag.Sort(diags)
-		return mir.Program{}, diags
+		return mir.Program{}, prog.File, diags
 	}
-	info, checkDiags := check.Check(tree)
+	if len(found) > 0 {
+		return mir.Program{}, prog.Shown, found
+	}
+	packages, imports := []check.Package{}, []check.Import{}
+	for _, p := range prog.Packages {
+		packages = append(packages, check.Package{Path: p.Path, Name: p.Name, Files: p.Files})
+		for _, imp := range p.Imports {
+			if imp.Package >= 0 {
+				imports = append(imports, check.Import{At: imp.Span.Start, Package: imp.Package})
+			}
+		}
+	}
+	// The checker hands back the tree as the passes after it read it: a name of
+	// another package is one name there.
+	tree, info, checkDiags := check.CheckProgram(tree, packages, imports, prog.Target)
 	if len(checkDiags) > 0 {
-		return mir.Program{}, checkDiags
+		return mir.Program{}, prog.File, leftOut(prog, checkDiags)
 	}
-	return checked(lower.Lower(tree, info))
+	program, diags := checked(lower.Lower(tree, info))
+	return program, prog.File, diags
 }
 
 // checked runs the passes on MIR that follow lowering.
@@ -149,10 +180,16 @@ func Report(file source.File, diags []diag.Diagnostic, opts Options) string {
 	return b.String()
 }
 
-// DefaultOutput returns where the executable of a source file goes when no output is
-// named: the current directory, under the name of the source file without its extension.
+// DefaultOutput returns where the executable of a program goes when no output is named:
+// the current directory, under the name of the source file without its extension, or
+// under the name of the directory of the package.
 func DefaultOutput(sourcePath string) string {
 	name := strings.TrimSuffix(filepath.Base(sourcePath), Extension)
+	if !strings.HasSuffix(sourcePath, Extension) {
+		if abs, err := host.Abs(sourcePath); err == nil {
+			name = filepath.Base(abs)
+		}
+	}
 	if name == "" || name == "." || name == string(filepath.Separator) {
 		return "program"
 	}
@@ -171,12 +208,9 @@ func fileError(message string, err error) []diag.Diagnostic {
 // Build compiles a program. It returns the text for standard error and whether the
 // build succeeded.
 func Build(opts Options) (string, bool) {
-	text, err := host.ReadFile(opts.Source)
-	if err != nil {
-		return Report(source.New(opts.Source, ""), fileError("cannot read `"+opts.Source+"`", err), opts), false
-	}
-	file := source.New(opts.Source, text)
-	program, diags := Middle(file)
+	targets := []string{opts.Source}
+	targets = append(targets, opts.More...)
+	program, file, diags := middle(load.Load(targets))
 	if len(diags) > 0 {
 		return Report(file, diags, opts), false
 	}

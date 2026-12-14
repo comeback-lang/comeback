@@ -1,0 +1,6 @@
+File package=main
+  ImportDecl grouped
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block

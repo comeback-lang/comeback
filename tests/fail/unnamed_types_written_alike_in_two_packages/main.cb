@@ -1,0 +1,8 @@
+package main
+
+import "example.com/app/points"
+
+func main() {
+	p := struct{ x int }{x: 1}
+	println(points.Sum(p))
+}

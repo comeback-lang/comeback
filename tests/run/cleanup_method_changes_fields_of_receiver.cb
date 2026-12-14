@@ -1,0 +1,31 @@
+package main
+
+// A cleanup method may change the fields of its receiver one by one. An untyped
+// constant becomes a value of a type with a cleanup method where it is given that type,
+// and a function names a value that the package makes.
+
+type Res struct {
+	name string
+	n    int
+}
+
+func (r inout Res) cleanup() {
+	r.n = 0
+	r.name += "!"
+	println("free", r.name, r.n)
+}
+
+type Fd int
+
+func (f inout Fd) cleanup() { println("closing", int(f)) }
+
+const std = 1
+
+func Std() Fd { return std }
+
+func main() {
+	r := Res{"first", 3}
+	var f Fd = std + 1
+	g := Std()
+	println(r.name, r.n, int(f), int(g))
+}

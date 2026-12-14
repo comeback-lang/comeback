@@ -1,0 +1,10 @@
+error[E0803]: `&Kelvin?(k)` would lend a copy of `k`, and not `k`
+  at fail/conversion_to_optional_lent_copies_variable.cb:9:7
+  |
+9 |     bump(&Kelvin?(k))
+  |          ^^^^^^^^^^^ `Kelvin?(k)` is a copy of `k`, made for this one expression
+  |
+note: a conversion of `k` to `Kelvin?` builds a new value out of the old one, of another kind: what is written through the borrow would be written to the new value, which is gone when the statement ends, and `k` would stay as it was
+help: store the converted value in a variable, `v := Kelvin?(k)`, and lend that with `&v`: what the call writes is then there to read
+
+cb: found 1 error; run `cb explain E0803` to read more about it

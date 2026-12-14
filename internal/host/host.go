@@ -9,6 +9,7 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strings"
 )
@@ -162,4 +163,39 @@ func finish(err error) (int, string, error) {
 		return exit.ExitCode(), "", nil
 	}
 	return 0, "", err
+}
+
+// Entry is one name in a directory.
+type Entry struct {
+	Name string
+	Dir  bool // a directory
+}
+
+// ListDir returns what a directory holds, sorted by name.
+func ListDir(path string) ([]Entry, error) {
+	found, err := os.ReadDir(path)
+	if err != nil {
+		return []Entry{}, err
+	}
+	entries := []Entry{}
+	for _, e := range found {
+		entries = append(entries, Entry{Name: e.Name(), Dir: e.IsDir()})
+	}
+	return entries, nil
+}
+
+// Exists reports whether a path names a file or a directory.
+func Exists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
+}
+
+// Abs returns a path as an absolute one, from the working directory.
+func Abs(path string) (string, error) {
+	return filepath.Abs(path)
+}
+
+// WorkingDirectory returns the directory the command was started in.
+func WorkingDirectory() (string, error) {
+	return os.Getwd()
 }

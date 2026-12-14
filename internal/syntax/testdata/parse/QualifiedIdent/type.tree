@@ -1,0 +1,45 @@
+File package=main
+  VarDecl
+    VarSpec
+      names:
+        Ident c
+      type: Selector
+        operand: Ident shapes
+        name: Ident Circle
+  FuncDecl
+    name: Ident area
+    signature: Signature
+      parameters:
+        Param
+          names:
+            Ident s
+          type: Selector
+            operand: Ident shapes
+            name: Ident Shape
+        Param
+          names:
+            Ident all
+          type: SliceType
+            element: Selector
+              operand: Ident shapes
+              name: Ident Circle
+        Param
+          names:
+            Ident by
+          type: OptionalType
+            element: MapType
+              key: Ident string
+              value: Selector
+                operand: Ident shapes
+                name: Ident Circle
+      results:
+        Param
+          type: Selector
+            operand: Ident shapes
+            name: Ident Unit
+      error: Selector
+        operand: Ident shapes
+        name: Ident Problem
+    body: Block
+      Return
+        Int 0

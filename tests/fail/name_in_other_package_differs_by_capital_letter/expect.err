@@ -1,0 +1,13 @@
+error[E0911]: package `shapes` has no `Square`
+  at fail/name_in_other_package_differs_by_capital_letter/main.cb:6:17
+   |
+ 6 |     println(shapes.Square(3))
+   |                    ^^^^^^ nothing in `example.com/app/shapes` is declared with this name
+  at fail/name_in_other_package_differs_by_capital_letter/shapes/shapes.cb:29:6
+   |
+29 | func square(x int) int {
+   |      ~~~~~~ `square` is declared here, and it is not exported: its name starts with a lower case letter
+   |
+help: use what the package exports; to use `square` from other packages, give it a name that starts with an upper case letter where it is declared
+
+cb: found 1 error; run `cb explain E0911` to read more about it

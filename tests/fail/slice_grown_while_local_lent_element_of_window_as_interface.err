@@ -1,0 +1,17 @@
+error[E0810]: `rows` is changed while `b` borrows from it
+  at fail/slice_grown_while_local_lent_element_of_window_as_interface.cb:15:2
+   |
+13 |     r := rows[1:2]
+   |          ~~~~~~~~~ `r` borrows `rows` here
+14 |     var b Lener = &r[0]
+15 |     rows = append(rows, Stack{5}, Stack{6}, Stack{7})
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `rows` is changed here
+16 |     println(b.Len())
+   |             ~~~~~~~ `b` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: `b` was made from `r`: a borrow that is made from another keeps in use what the first one borrowed
+help: use `b` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+cb: found 1 error; run `cb explain E0810` to read more about it

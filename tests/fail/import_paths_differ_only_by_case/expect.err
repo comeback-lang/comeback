@@ -1,0 +1,17 @@
+error[E0913]: the import paths `example.com/app/Shapes` and `example.com/app/shapes` differ only by upper and lower case
+  at fail/import_paths_differ_only_by_case/sketch/sketch.cb:3:8
+  |
+3 | import "example.com/app/Shapes"
+  |        ^^^^^^^^^^^^^^^^^^^^^^^^ this path is written with `Shapes`
+  at fail/import_paths_differ_only_by_case/main.cb:4:2
+  |
+4 |     "example.com/app/shapes"
+  |     ~~~~~~~~~~~~~~~~~~~~~~~~ the same path is written with `shapes` here
+  |
+note: some disks tell `Shapes` and `shapes` apart as two directories and others, as those of macOS and Windows usually are, take them for one: a program that used both spellings would be two packages on one machine and one package on another
+help: write the path as `example.com/app/shapes`, the spelling the program already uses
+  |
+3 | import "example.com/app/shapes"
+  |                         ~
+
+cb: found 1 error; run `cb explain E0913` to read more about it

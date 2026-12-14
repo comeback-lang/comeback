@@ -1,0 +1,24 @@
+error[E0204]: two imports of this file are known as `shapes`
+  at fail/three_imports_known_by_one_name/main.cb:5:2
+  |
+4 |     "example.com/app/a/shapes"
+  |     ~~~~~~~~~~~~~~~~~~~~~~~~~~ and so is the package `example.com/app/a/shapes`
+5 |     "example.com/app/b/shapes"
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^ the package `example.com/app/b/shapes` is known as `shapes`
+  |
+note: an import is known by the name in the package clause of the package, unless the import gives it another
+help: give one of them another name in this file: `import shapes2 "example.com/app/b/shapes"`
+
+error[E0204]: two imports of this file are known as `shapes`
+  at fail/three_imports_known_by_one_name/main.cb:6:2
+  |
+4 |     "example.com/app/a/shapes"
+  |     ~~~~~~~~~~~~~~~~~~~~~~~~~~ and so is the package `example.com/app/a/shapes`
+5 |     "example.com/app/b/shapes"
+6 |     "example.com/app/c/shapes"
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^ the package `example.com/app/c/shapes` is known as `shapes`
+  |
+note: an import is known by the name in the package clause of the package, unless the import gives it another
+help: give one of them another name in this file: `import shapes3 "example.com/app/c/shapes"`
+
+cb: found 2 errors; run `cb explain E0204` to read more about the first

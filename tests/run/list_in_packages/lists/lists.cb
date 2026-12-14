@@ -1,0 +1,82 @@
+package lists
+
+type Node struct {
+	value int
+	next  *Node?
+}
+
+type List struct {
+	head *Node?
+	Size int
+}
+
+// Push puts a value in front.
+func (l inout List) Push(v int) {
+	rest := take(&l.head)
+	l.head = new(Node{value: v, next: rest})
+	l.Size++
+}
+
+// Append walks to the last link and stores a new node in it.
+func (l inout List) Append(v int) {
+	cur := &l.head
+	for {
+		node := &cur or { break }
+		cur = &node.next
+	}
+	cur = new(Node{value: v, next: none})
+	l.Size++
+}
+
+// Sum reads every node through a borrow.
+func (l List) Sum() int {
+	total := 0
+	cur := &l.head
+	for {
+		node := &cur or { break }
+		total += node.value
+		cur = &node.next
+	}
+	return total
+}
+
+// Reverse turns the links around. Every node moves from one list to the other: no
+// node is copied, and none is ever without an owner.
+func (l inout List) Reverse() {
+	var done *Node? = none
+	rest := take(&l.head)
+	for {
+		node := rest or { break }
+		rest = take(&node.next)
+		node.next = done
+		done = node
+	}
+	l.head = done
+}
+
+// Remove unlinks the first node that holds v, and reports whether there was one.
+func (l inout List) Remove(v int) bool {
+	cur := &l.head
+	for {
+		node := &cur or { return false }
+		if node.value == v {
+			break
+		}
+		cur = &node.next
+	}
+	gone := take(&cur) or { return false }
+	cur = take(&gone.next)
+	l.Size--
+	return true
+}
+
+// Each calls a function with every value, first to last.
+func (l List) Each(visit func(int)) {
+	cur := &l.head
+	for {
+		node := &cur or { break }
+		visit(node.value)
+		cur = &node.next
+	}
+}
+

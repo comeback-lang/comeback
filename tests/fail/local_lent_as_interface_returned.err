@@ -1,0 +1,10 @@
+error[E0701]: `a` cannot be returned: that would move it out of `sts[0]`, which `a` only borrows
+  at fail/local_lent_as_interface_returned.cb:28:9
+   |
+28 |     return a
+   |            ^ a `Setter` is moved, not copied
+   |
+note: an interface value owns what it holds, so `Setter` is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: `a` is lent `sts[0]` and stays in this function; a value that goes elsewhere is one of its own, made from `sts[0]`: a copy, or a `clone`
+
+cb: found 1 error; run `cb explain E0701` to read more about it

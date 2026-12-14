@@ -8,6 +8,6 @@ note: the compiler calls `cleanup` when the owner of a `File` dies, on the value
 help: declare the receiver `inout`
   |
 5 | func (f inout File) cleanup() {
-  |         +++++
+  |         ~~~~~
 
 cb: found 1 error; run `cb explain E0223` to read more about it

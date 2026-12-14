@@ -104,7 +104,7 @@ func (l *lowerer) effective(cf check.Func) []capture {
 	return out
 }
 
-// initial reports whether a literal runs only while the package is initialized: it is
+// initial reports whether a literal runs only while the program is initialized: it is
 // written in an `init` function or in the value of a package variable, and neither it
 // nor a literal around it escapes.
 func (l *lowerer) initial(fi int32) bool {
@@ -356,7 +356,19 @@ func (l *lowerer) methodValue(node int32) mir.Operand {
 		name = l.prog.Funcs[l.funcAt[sel.Method.Func]].Name + ".value"
 	} else {
 		callee = l.info.Funcs[sel.Asked.Func]
-		name = l.pkg + "." + T.String(xt) + "." + sel.Asked.Name + ".value"
+		// One function for each type and method. Two types may be written alike: an
+		// interface without a name in two packages, a type declared in two functions.
+		// Each gets a function of its own, and a name of its own.
+		key := strconv.Itoa(int(xt)) + "." + sel.Asked.Name
+		name = l.valueName[key]
+		if name == "" {
+			name = l.prefix(l.f.Pkg) + "." + T.String(xt) + "." + sel.Asked.Name + ".value"
+			first := name
+			for n := 2; l.written(name); n++ {
+				name = first + "$" + strconv.Itoa(n)
+			}
+			l.valueName[key] = name
+		}
 		if sel.Asked.Mode == types.ModeInout {
 			recvPass = mir.PassInout
 		}
@@ -402,7 +414,7 @@ func (l *lowerer) methodValue(node int32) mir.Operand {
 				args = append(args, rest()...)
 				l.invoke(mir.Term{Kind: mir.TermCall, Func: l.funcAt[sel.Method.Func], Args: args, Dests: dests, Span: span})
 			case T.IsUnion(xt):
-				l.dispatch(ps[0], xt, sel.Asked.Name, rest, dests, span)
+				l.dispatch(ps[0], xt, sel.Asked.Name, sel.Asked.Pkg, rest, dests, span)
 			default:
 				args := []mir.Arg{{Value: self, Pass: mir.PassLend}}
 				if recvPass == mir.PassInout {
@@ -433,7 +445,7 @@ func (l *lowerer) methodValue(node int32) mir.Operand {
 // dispatch calls a method that a union lists on the member a local holds: a switch on
 // the tag, and a direct call of the method of each member. rest makes the arguments
 // after the receiver, once for each member.
-func (l *lowerer) dispatch(held int32, ut types.Type, name string, rest func() []mir.Arg, dests []mir.Place, span source.Span) {
+func (l *lowerer) dispatch(held int32, ut types.Type, name string, pkg int32, rest func() []mir.Arg, dests []mir.Place, span source.Span) {
 	T := &l.info.Types
 	done := l.block()
 	targets := []int32{}
@@ -443,7 +455,7 @@ func (l *lowerer) dispatch(held int32, ut types.Type, name string, rest func() [
 	l.split(held, ut, targets, span)
 	for i := 0; i < T.NumMembers(ut); i++ {
 		l.cur = targets[i]
-		own := T.Lookup(T.Member(ut, i), name)
+		own := T.LookupFrom(T.Member(ut, i), name, pkg)
 		if own.Kind != types.MethodSel {
 			broken("a member of a union without a method the union lists")
 		}
@@ -539,7 +551,7 @@ type frame struct {
 // the parameters are what a function value holds.
 func (l *lowerer) thunk(name string, span source.Span, params []mir.Local, results []types.Type, captures int32, body func(params []int32, results []int32)) int32 {
 	saved := frame{l.fn, l.f, l.cur, l.locals, l.jumps, l.through, l.scopes, l.falls, l.gone, l.loose, l.writes, l.unused, l.caps, l.holders, l.order, l.loops, l.defers}
-	f := mir.Func{Name: name, Span: span, Params: []int32{}, Results: []int32{}, Locals: []mir.Local{}, Blocks: []mir.Block{}, Captures: captures}
+	f := mir.Func{Pkg: l.f.Pkg, File: l.f.File, Name: name, Span: span, Params: []int32{}, Results: []int32{}, Locals: []mir.Local{}, Blocks: []mir.Block{}, Captures: captures}
 	for _, p := range params {
 		p.Kind, p.Span = mir.LocalParam, span
 		f.Locals = append(f.Locals, p)
@@ -577,7 +589,8 @@ type heldCall struct {
 	yields []types.Type // the types of what it yields
 	union  types.Type   // when valid: the method `name` is called on a value of this union, the first argument
 	name   string
-	print  bool // a call of `print` or `println`: term.Args are what it prints, newline says which
+	pkg    int32 // the package whose name `name` is, when it is not exported
+	print  bool  // a call of `print` or `println`: term.Args are what it prints, newline says which
 	line   bool
 }
 
@@ -716,7 +729,7 @@ func (l *lowerer) deferStmt(node int32) {
 			l.end(mir.Term{Kind: mir.TermPanic, A: mir.Copy(mir.LocalPlace(ps[0]), types.String), Span: span})
 			l.dead()
 		case held.union != types.Invalid:
-			l.dispatch(ps[0], held.union, held.name, func() []mir.Arg { return rest(1) }, dests, span)
+			l.dispatch(ps[0], held.union, held.name, held.pkg, func() []mir.Arg { return rest(1) }, dests, span)
 		case held.term.Kind == mir.TermCallValue:
 			l.invoke(mir.Term{Kind: mir.TermCallValue, A: mir.Copy(mir.LocalPlace(ps[0]), l.f.Locals[ps[0]].Type), Args: rest(1), Dests: dests, Span: span})
 		default:
@@ -744,7 +757,7 @@ func (l *lowerer) takesWhole(held heldCall, i int) bool {
 		if i == 0 || T.NumMembers(held.union) == 0 {
 			return false
 		}
-		own := T.Lookup(T.Member(held.union, 0), held.name)
+		own := T.LookupFrom(T.Member(held.union, 0), held.name, held.pkg)
 		return own.Kind == types.MethodSel && own.Method.Sig != types.Invalid && i-1 < T.Count(own.Method.Sig) && T.ParamWhole(own.Method.Sig, i-1)
 	case t.Kind == mir.TermCallValue:
 		// The function value comes first.
@@ -787,4 +800,10 @@ func (l *lowerer) running(span source.Span) mir.Stmt {
 	}
 	l.f.Locals = append(l.f.Locals, mir.Local{Kind: mir.LocalTemp, Type: types.Int, Span: span})
 	return mir.Stmt{Kind: mir.StmtAssign, Rv: mir.RvRunDefers, Dest: mir.LocalPlace(int32(len(l.f.Locals) - 1)), Args: args, Span: span}
+}
+
+// written reports whether a function the compiler wrote already has a name.
+func (l *lowerer) written(name string) bool {
+	_, ok := l.thunks[name]
+	return ok
 }

@@ -1,0 +1,7 @@
+package sketch
+
+import "example.com/app/Shapes"
+
+func Twice(side int) int {
+	return 2 * shapes.Area(side)
+}

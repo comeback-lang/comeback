@@ -1,0 +1,14 @@
+error[E0402]: `p` is of type `struct{ x int }`, but parameter `p` of `points.Sum` is `struct{ x int }`
+  at fail/unnamed_types_written_alike_in_two_packages/main.cb:7:21
+  |
+7 |     println(points.Sum(p))
+  |                        ^ expected `struct{ x int }`, found `struct{ x int }`
+  at fail/unnamed_types_written_alike_in_two_packages/points/points.cb:3:10
+  |
+3 | func Sum(p struct{ x int }) int {
+  |          ~ parameter `p` of `points.Sum` is declared here
+  |
+note: the two types are written alike, and they are two types: `x` is not exported, so it is one name in package `example.com/app` and another in package `example.com/app/points`
+help: give the type a name in one package, export it, and use that name in both
+
+cb: found 1 error; run `cb explain E0402` to read more about it

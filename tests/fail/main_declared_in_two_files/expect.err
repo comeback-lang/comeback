@@ -1,0 +1,14 @@
+error[E0204]: `main` is declared twice
+  at fail/main_declared_in_two_files/other.cb:3:6
+  |
+3 | func main() {
+  |      ^^^^ declared again here
+  at fail/main_declared_in_two_files/main.cb:3:6
+  |
+3 | func main() {
+  |      ~~~~ first declared here
+  |
+note: a name can be declared only once in a package
+help: remove one of the two declarations, or give one a different name
+
+cb: found 1 error; run `cb explain E0204` to read more about it

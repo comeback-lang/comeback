@@ -27,18 +27,28 @@ func (b inout box) next() int {
 	return int(b.c)
 }
 
+func reading() celsius {
+	return 20
+}
+
 func main() {
 	var c celsius = 1
-	kelvin(c).warm()
-	println(c)
+	v := kelvin(c)
+	v.warm()
+	println(c, v)
 
 	var k kelvin = 5
 	(+k).warm()
 	println(k)
 
 	b := box{c: 1, items: list{1, 2, 3}}
-	kelvin(b.c).warm()
-	println(b.c)
+	w := kelvin(b.c)
+	w.warm()
+	println(b.c, w)
+
+	// A conversion of a value that no variable holds is a value of its own, and a
+	// method may change it: nothing else could have seen the change.
+	kelvin(reading()).warm()
 
 	// A slice under another type is the same slice: it shows what a method did to an
 	// element.

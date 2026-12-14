@@ -1,0 +1,12 @@
+error[E0213]: `string` is not a type
+  at fail/import_hides_predeclared_type/main.cb:6:8
+  |
+3 | import "example.com/app/string"
+  |        ~~~~~~~~~~~~~~~~~~~~~~~~ this import is known as `string`, which hides the predeclared type `string` in this file
+ ...
+6 |     var s string = "a"
+  |           ^^^^^^ a type is expected here, and `string` is a package
+  |
+help: give the import another name in this file, as in `import strings ...`, and `string` is the type again
+
+cb: found 1 error; run `cb explain E0213` to read more about it

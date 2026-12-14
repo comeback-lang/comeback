@@ -1,0 +1,38 @@
+// Package registry keeps the table of everything in stock. The packages that know
+// the items fill it while the program starts; once `main` runs it is read only.
+package registry
+
+import "example.com/inventory/items"
+
+type Entry struct {
+	Kind string
+	Item items.Item
+}
+
+var Table []Entry
+
+func init() {
+	println("registry: ready")
+}
+
+func Add(table inout var []Entry, kind string, item items.Item) {
+	table = append(table, Entry{Kind: kind, Item: item})
+}
+
+func Of(kind string) []items.Item {
+	found := []items.Item{}
+	for i := 0; i < len(Table); i++ {
+		if Table[i].Kind == kind {
+			found = append(found, Table[i].Item)
+		}
+	}
+	return found
+}
+
+func Total() int {
+	sum := 0
+	for i := 0; i < len(Table); i++ {
+		sum += Table[i].Item.Value()
+	}
+	return sum
+}

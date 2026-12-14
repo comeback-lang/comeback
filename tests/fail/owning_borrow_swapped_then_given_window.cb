@@ -1,0 +1,10 @@
+package main
+
+func main() {
+	grid := [][]int{[]int{1, 2}, []int{3, 4}}
+	xs := []int{5}
+	row := &grid[0]
+	swap(&row, &xs)
+	row = &row[1:]
+	println(len(row), len(xs))
+}

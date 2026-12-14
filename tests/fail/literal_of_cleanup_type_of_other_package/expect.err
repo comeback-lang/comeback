@@ -1,0 +1,66 @@
+error[E0918]: `files.Bag{1, 2}` makes a `files.Bag`, which only package `example.com/app/files` does
+  at fail/literal_of_cleanup_type_of_other_package/main.cb:6:7
+  |
+6 |     b := files.Bag{1, 2}
+  |          ^^^^^^^^^^^^^^^ a literal of `files.Bag`, written outside the package that declares the type
+  at fail/literal_of_cleanup_type_of_other_package/files/files.cb:5:20
+  |
+5 | func (b inout Bag) cleanup() { println("bag", len(b)) }
+  |                    ~~~~~~~ the cleanup method of `files.Bag` is declared here, in package `example.com/app/files`
+  |
+note: `files.Bag` has a cleanup method, which runs once for every value of the type, where the value dies. The method counts on what its package put in the value, so the package that declares the type is the one place where a value of it is made out of something else
+help: use what package `example.com/app/files` exports to make a `files.Bag`
+
+error[E0918]: `files.Table{"a": 1}` makes a `files.Table`, which only package `example.com/app/files` does
+  at fail/literal_of_cleanup_type_of_other_package/main.cb:7:7
+   |
+ 7 |     t := files.Table{"a": 1}
+   |          ^^^^^^^^^^^^^^^^^^^ a literal of `files.Table`, written outside the package that declares the type
+  at fail/literal_of_cleanup_type_of_other_package/files/files.cb:11:22
+   |
+11 | func (t inout Table) cleanup() { println("table", len(t)) }
+   |                      ~~~~~~~ the cleanup method of `files.Table` is declared here, in package `example.com/app/files`
+   |
+note: `files.Table` has a cleanup method, which runs once for every value of the type, where the value dies. The method counts on what its package put in the value, so the package that declares the type is the one place where a value of it is made out of something else
+help: use what package `example.com/app/files` exports to make a `files.Table`
+
+error[E0918]: `files.Arr{3, 4}` makes a `files.Arr`, which only package `example.com/app/files` does
+  at fail/literal_of_cleanup_type_of_other_package/main.cb:8:7
+   |
+ 8 |     a := files.Arr{3, 4}
+   |          ^^^^^^^^^^^^^^^ a literal of `files.Arr`, written outside the package that declares the type
+  at fail/literal_of_cleanup_type_of_other_package/files/files.cb:15:20
+   |
+15 | func (a inout Arr) cleanup() { println("arr", a[0]) }
+   |                    ~~~~~~~ the cleanup method of `files.Arr` is declared here, in package `example.com/app/files`
+   |
+note: `files.Arr` has a cleanup method, which runs once for every value of the type, where the value dies. The method counts on what its package put in the value, so the package that declares the type is the one place where a value of it is made out of something else
+help: use what package `example.com/app/files` exports to make a `files.Arr`
+
+error[E0918]: `files.Pt{}` makes a `files.Pt`, which only package `example.com/app/files` does
+  at fail/literal_of_cleanup_type_of_other_package/main.cb:9:7
+   |
+ 9 |     p := files.Pt{}
+   |          ^^^^^^^^^^ a literal of `files.Pt`, written outside the package that declares the type
+  at fail/literal_of_cleanup_type_of_other_package/files/files.cb:19:19
+   |
+19 | func (p inout Pt) cleanup() { println("pt", p.x) }
+   |                   ~~~~~~~ the cleanup method of `files.Pt` is declared here, in package `example.com/app/files`
+   |
+note: `files.Pt` has a cleanup method, which runs once for every value of the type, where the value dies. The method counts on what its package put in the value, so the package that declares the type is the one place where a value of it is made out of something else
+help: use what package `example.com/app/files` exports to make a `files.Pt`
+
+error[E0918]: the literal `{}` makes a `files.Pt`, which only package `example.com/app/files` does
+  at fail/literal_of_cleanup_type_of_other_package/main.cb:10:19
+   |
+10 |     ps := []files.Pt{{}}
+   |                      ^^ a literal of `files.Pt`, written outside the package that declares the type
+  at fail/literal_of_cleanup_type_of_other_package/files/files.cb:19:19
+   |
+19 | func (p inout Pt) cleanup() { println("pt", p.x) }
+   |                   ~~~~~~~ the cleanup method of `files.Pt` is declared here, in package `example.com/app/files`
+   |
+note: `files.Pt` has a cleanup method, which runs once for every value of the type, where the value dies. The method counts on what its package put in the value, so the package that declares the type is the one place where a value of it is made out of something else
+help: use what package `example.com/app/files` exports to make a `files.Pt`
+
+cb: found 5 errors; run `cb explain E0918` to read more about the first

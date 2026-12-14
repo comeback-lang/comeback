@@ -103,6 +103,22 @@ func (v *verifier) shown(o Operand, where string) {
 	}
 }
 
+// lentToCall checks a function value that an argument lends: where the one that takes
+// it may call it, the receiver of a method on a function type is not what is lent,
+// since that receiver is itself only lent for reading.
+func (v *verifier) lentToCall(arg Arg, calls bool, what string) {
+	if !calls || arg.Pass != PassLend || arg.Value.Kind != OperandCopy || v.p.Types.Under(arg.Value.Type) != types.KindFunc {
+		return
+	}
+	p := arg.Value.Place
+	if p.Global || len(p.Proj) > 0 {
+		return
+	}
+	if l := v.f.Locals[p.Root]; l.Kind == LocalParam && l.ReadOnly && !l.Ref {
+		v.fail(what + " lends _" + strconv.Itoa(int(p.Root)) + " to be called, a function that was lent for reading")
+	}
+}
+
 // expected returns how an argument goes to a parameter of a function.
 func (v *verifier) expected(param Local) PassKind {
 	switch {
@@ -162,7 +178,7 @@ func (v *verifier) ownership(index int) {
 	written := func(p Place) {
 		if p.Global {
 			if !starts {
-				v.fail("the package variable " + v.p.Globals[p.Root].Name + " is written after the package is initialized")
+				v.fail("the package variable " + v.p.Globals[p.Root].Name + " is written after the program is initialized")
 			}
 			return
 		}
@@ -260,6 +276,12 @@ func (v *verifier) ownership(index int) {
 				}
 			case RvNew:
 				v.stored(s.A, "on the heap")
+			case RvBinary:
+				if s.Op == OpMin || s.Op == OpMax {
+					// The result is one of the two as it is.
+					v.stored(s.A, "as the smaller or the larger of two values")
+					v.stored(s.B, "as the smaller or the larger of two values")
+				}
 			case RvClosure, RvDefer:
 				if int(s.Func) < 0 || int(s.Func) >= len(v.p.Funcs) {
 					continue
@@ -305,7 +327,7 @@ func (v *verifier) ownership(index int) {
 				// A slice of bytes or of code points that becomes a string is read:
 				// the string gets bytes of its own. A value that keeps what it
 				// holds under another type is stored there.
-				if v.moves(PlaceType(v.p, f, s.Dest)) {
+				if to := PlaceType(v.p, f, s.Dest); v.moves(to) && (!s.A.Reads() || v.p.Types.Under(s.A.Type) == v.p.Types.Under(to)) {
 					v.stored(s.A, "as another type")
 				} else {
 					v.shown(s.A, "read to make a value of another type")
@@ -363,6 +385,7 @@ func (v *verifier) ownership(index int) {
 					continue
 				}
 				v.passed(arg, what)
+				v.lentToCall(arg, !callee.Locals[callee.Params[k]].ReadOnly, what)
 				if arg.Pass == PassInout && arg.Value.Kind == OperandCopy {
 					lentWhole(arg.Value.Place)
 				}
@@ -400,6 +423,7 @@ func (v *verifier) ownership(index int) {
 					continue
 				}
 				v.passed(arg, what)
+				v.lentToCall(arg, true, what)
 			}
 			for _, d := range t.Dests {
 				written(d)
@@ -411,10 +435,14 @@ func (v *verifier) ownership(index int) {
 				continue
 			}
 			// The call may change what the function captured: it needs the place that
-			// holds the function value as a write does.
+			// holds the function value as a write does. A receiver that holds a
+			// function is lent for reading, and is not called.
 			v.shown(t.A, "called")
 			if t.A.Kind == OperandCopy {
 				written(t.A.Place)
+				if p := t.A.Place; !p.Global && len(p.Proj) == 0 && f.Locals[p.Root].Kind == LocalParam && f.Locals[p.Root].ReadOnly && !f.Locals[p.Root].Ref {
+					v.fail("a call through _" + strconv.Itoa(int(p.Root)) + ", a function that was lent for reading")
+				}
 			}
 			for k, arg := range t.Args {
 				what := "argument " + strconv.Itoa(k+1) + " of a call through a function value"
@@ -423,6 +451,7 @@ func (v *verifier) ownership(index int) {
 					continue
 				}
 				v.passed(arg, what)
+				v.lentToCall(arg, true, what)
 				if arg.Pass == PassInout && arg.Value.Kind == OperandCopy {
 					lentWhole(arg.Value.Place)
 				}

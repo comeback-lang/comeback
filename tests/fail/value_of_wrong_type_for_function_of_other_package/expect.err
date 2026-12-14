@@ -1,0 +1,11 @@
+error[E0402]: `"three"` is a string, but parameter `radius` of `shapes.New` is `int`
+  at fail/value_of_wrong_type_for_function_of_other_package/main.cb:6:18
+   |
+ 6 |     c := shapes.New("three")
+   |                     ^^^^^^^ expected `int`, found a string
+  at fail/value_of_wrong_type_for_function_of_other_package/shapes/shapes.cb:17:10
+   |
+17 | func New(radius int) Circle {
+   |          ~~~~~~ parameter `radius` of `shapes.New` is declared here
+
+cb: found 1 error; run `cb explain E0402` to read more about it

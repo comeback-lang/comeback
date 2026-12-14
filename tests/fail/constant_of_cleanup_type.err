@@ -1,0 +1,68 @@
+error[E0225]: constant `Std` cannot have the type `Fd`, which has a cleanup method
+  at fail/constant_of_cleanup_type.cb:10:11
+   |
+ 8 | func (f inout Fd) cleanup() { println("closing", int(f)) }
+   |                   ~~~~~~~ the cleanup method of `Fd` is declared here
+ 9 |
+10 | const Std Fd = 1
+   |           ^^ `Fd` has a cleanup method
+   |
+note: every use of a constant makes a new value of its type, and the cleanup method of each runs where it dies: `Std` would release what it stands for once for every place that names it
+help: to name a value that the package makes, declare a function that makes it: `func Std() Fd { return ... }`
+help: or, to name only the value, leave the type out: an untyped constant becomes a `Fd` where it is given that type
+   |
+10 | const Std Fd = 1
+   |           --
+
+error[E0225]: constant `Err` cannot have the type `Fd`, which has a cleanup method
+  at fail/constant_of_cleanup_type.cb:12:13
+   |
+ 8 | func (f inout Fd) cleanup() { println("closing", int(f)) }
+   |                   ~~~~~~~ the cleanup method of `Fd` is declared here
+  ...
+12 | const Err = Fd(2)
+   |             ^^^^^ this is a value of `Fd`
+   |
+note: every use of a constant makes a new value of its type, and the cleanup method of each runs where it dies: `Err` would release what it stands for once for every place that names it
+help: to name a value that the package makes, declare a function that makes it: `func Err() Fd { return ... }`
+help: or, to name only the value, leave the conversion out: an untyped constant becomes a `Fd` where it is given that type
+   |
+12 | const Err = 2
+   |             ~
+
+error[E0225]: constant `First` cannot have the type `Fd`, which has a cleanup method
+  at fail/constant_of_cleanup_type.cb:15:8
+   |
+ 8 | func (f inout Fd) cleanup() { println("closing", int(f)) }
+   |                   ~~~~~~~ the cleanup method of `Fd` is declared here
+  ...
+15 |     First Fd = iota + 10
+   |           ^^ `Fd` has a cleanup method
+   |
+note: every use of a constant makes a new value of its type, and the cleanup method of each runs where it dies: `First` would release what it stands for once for every place that names it
+help: to name a value that the package makes, declare a function that makes it: `func First() Fd { return ... }`
+help: or, to name only the value, leave the type out: an untyped constant becomes a `Fd` where it is given that type
+   |
+15 |     First Fd = iota + 10
+   |           --
+
+error[E0225]: constant `Local` cannot have the type `Fd`, which has a cleanup method
+  at fail/constant_of_cleanup_type.cb:20:14
+   |
+ 8 | func (f inout Fd) cleanup() { println("closing", int(f)) }
+   |                   ~~~~~~~ the cleanup method of `Fd` is declared here
+  ...
+20 |     const Local Fd = 4
+   |                 ^^ `Fd` has a cleanup method
+   |
+note: every use of a constant makes a new value of its type, and the cleanup method of each runs where it dies: `Local` would release what it stands for once for every place that names it
+help: to hold one value of `Fd`, declare a variable in its place: `var` in place of `const` makes one value, and its cleanup method runs once, where the block ends
+   |
+20 |     var Local Fd = 4
+   |     ~~~
+help: or, to name only the value, leave the type out: an untyped constant becomes a `Fd` where it is given that type
+   |
+20 |     const Local Fd = 4
+   |                 --
+
+cb: found 4 errors; run `cb explain E0225` to read more about the first

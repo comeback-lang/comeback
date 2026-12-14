@@ -1,0 +1,87 @@
+// `var a Getter = &o or { ... }` in one declaration means the two declarations: the
+// unwrapping form borrows what the optional, the map entry or the union holds, and the
+// local of the interface type is lent that place. Where there is nothing, the block
+// runs, and it leaves the function.
+package main
+
+type Getter interface{ Get() int }
+
+type Setter interface {
+	inout Set(n int)
+	Get() int
+}
+
+type St struct {
+	n  int
+	xs []int
+}
+
+func (s St) Get() int { return s.n + len(s.xs) }
+
+func (s inout St) Set(n int) {
+	s.n = n
+	s.xs = append(s.xs, n)
+}
+
+type Num int
+
+func (n Num) Get() int { return int(n) }
+
+type Either interface {
+	St | Num
+}
+
+func first(o St?) int {
+	var a Getter = &o or {
+		return -1
+	}
+	return a.Get()
+}
+
+func entry(m map[string]St, k string) int {
+	var a Getter = &m[k] or {
+		return -1
+	}
+	return a.Get()
+}
+
+func raise(m inout map[string]St, k string) {
+	var a Setter = &m[k] or {
+		println("no entry", k)
+		return
+	}
+	a.Set(a.Get() + 1)
+}
+
+func member(e Either) int {
+	var a Getter = &e.(St) or {
+		return -1
+	}
+	return a.Get()
+}
+
+func main() {
+	println(first(St{n: 1, xs: []int{1}}), first(none))
+	m := map[string]St{"a": St{n: 2, xs: []int{1, 2}}}
+	println(entry(m, "a"), entry(m, "b"))
+	raise(&m, "a")
+	raise(&m, "b")
+	println(entry(m, "a"), len(m))
+	println(member(St{n: 5}), member(Num(3)))
+
+	var o St? = St{n: 7}
+	var s Setter = &o or {
+		return
+	}
+	s.Set(8)
+	println(s.Get())
+	if v := &o {
+		println(v.n, len(v.xs))
+	}
+
+	counts := map[string]Num{"x": 4}
+	var c Getter = &counts["x"] or {
+		return
+	}
+	println(c.Get())
+}

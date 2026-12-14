@@ -1,0 +1,15 @@
+error[E0803]: `&Warm(h).k` would lend part of a copy of `h`, and not part of `h`
+  at fail/part_of_conversion_that_copies_lent.cb:13:7
+   |
+13 |     poke(&Warm(h).k)
+   |          ^^^^^^^^^^ `Warm(h).k` is part of a copy of `h`, made for this one expression
+   |
+note: a conversion of a value of a copy type makes a value of its own, as an assignment does: what is written through the borrow would be written to the copy, which is gone when the statement ends, and `h` would stay as it was
+help: to change `h`, lend its own part: `&h.k`
+help: to work on a copy, say so: store it in a variable, `v := Warm(h).k`, and lend that with `&v`
+help: lend the part of `h`
+   |
+13 |     poke(&h.k)
+   |           ~
+
+cb: found 1 error; run `cb explain E0803` to read more about it

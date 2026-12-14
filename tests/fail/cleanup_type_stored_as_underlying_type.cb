@@ -1,0 +1,14 @@
+package main
+
+type Guard []int
+
+func (g inout Guard) cleanup() {
+	println("cleanup", len(g))
+}
+
+func main() {
+	plain := [][]int{[]int{1}}
+	g := Guard{1, 2}
+	plain[0] = g
+	println(len(plain[0]))
+}

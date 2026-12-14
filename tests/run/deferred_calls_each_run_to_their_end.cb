@@ -1,0 +1,87 @@
+package main
+
+type P struct{ n int }
+
+func bump(n inout int) { n++ }
+
+func set(xs inout []int, n int) { xs[0] = n }
+
+// The deferred calls run the last one first, each to its end before the next one
+// begins: the first call reads what the later ones change through a borrow, after them.
+func throughLiteral() {
+	ps := []P{{n: 1}, {n: 2}}
+	defer func() { println("literal", ps[0].n, ps[1].n) }()
+	p := &ps[0]
+	defer func() { p.n++ }()
+}
+
+func throughCall() {
+	ps := []P{{n: 1}, {n: 2}}
+	defer func() { println("call", ps[0].n, ps[1].n) }()
+	p := &ps[1]
+	defer bump(&p.n)
+}
+
+func throughWindow() {
+	all := []int{1, 2, 3}
+	defer func() { println("window", all[0], all[1], all[2]) }()
+	w := &all[1:]
+	defer set(&w, 4)
+}
+
+// The first call grows the slice once the later one has read through its borrow of an
+// element.
+func grownLast() {
+	ps := []P{{n: 1}, {n: 2}}
+	defer func() {
+		ps = append(ps, P{n: 3})
+		println("grown", len(ps), ps[0].n)
+	}()
+	p := &ps[0]
+	defer func() { println("read first", p.n) }()
+	p.n = 5
+}
+
+// Which call is deferred first depends on a branch; either one is deferred before the
+// borrow.
+func branched(grow bool) {
+	ps := []P{{n: 1}, {n: 2}}
+	if grow {
+		defer func() {
+			ps = append(ps, P{n: 3})
+			println("branch grown", len(ps))
+		}()
+	} else {
+		defer func() { println("branch kept", len(ps)) }()
+	}
+	p := &ps[1]
+	defer func() { println("branch first", p.n) }()
+	p.n = 7
+}
+
+type Tagged struct{ tags []string }
+
+// A value that moves: the later call takes the tags out through its borrow, and the
+// earlier one replaces the element after that.
+func moved() {
+	ts := []Tagged{{tags: []string{"a"}}, {tags: []string{"b"}}}
+	defer func() {
+		ts[0] = Tagged{tags: []string{"new"}}
+		println("replaced", ts[0].tags[0], len(ts[1].tags))
+	}()
+	t := &ts[0]
+	defer func() {
+		old := replace(&t.tags, []string{})
+		println("taken", len(old), old[0])
+	}()
+}
+
+func main() {
+	throughLiteral()
+	throughCall()
+	throughWindow()
+	grownLast()
+	branched(true)
+	branched(false)
+	moved()
+}

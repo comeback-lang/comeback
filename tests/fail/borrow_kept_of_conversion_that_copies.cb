@@ -1,0 +1,10 @@
+package main
+
+type Celsius float64
+
+func main() {
+	c := Celsius(20)
+	k := &float64(c)
+	k++
+	println(float64(c))
+}

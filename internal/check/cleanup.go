@@ -3,6 +3,7 @@ package check
 import (
 	"strings"
 
+	"github.com/comeback-lang/comeback/internal/constant"
 	"github.com/comeback-lang/comeback/internal/diag"
 	"github.com/comeback-lang/comeback/internal/source"
 	"github.com/comeback-lang/comeback/internal/syntax"
@@ -85,15 +86,21 @@ func (c *checker) cleanupDecl(decl int32, typeName string) bool {
 
 // cleanupUsed reports `x.cleanup`, called or not: the name is reserved for the call
 // that the compiler makes, so that nothing is cleaned up twice.
-func (c *checker) cleanupUsed(node int32, x operand) {
+func (c *checker) cleanupUsed(node int32, x operand, sel types.Selection) {
 	n := c.tree.Node(node)
 	t := c.typeName(x.typ)
 	if c.info.Types.Under(x.typ) == types.KindPointer {
 		t = c.typeName(c.info.Types.Elem(x.typ))
 	}
+	owner := "`" + t + "`"
+	if len(sel.Path) > 0 && sel.Recv != types.Invalid {
+		// The method is promoted from an embedded field: it is the cleanup method of
+		// the type that declares it.
+		owner = "`" + c.typeName(sel.Recv) + "`, promoted to `" + t + "`,"
+	}
 	c.report(diag.Diagnostic{
 		Code:    diag.BadCleanup,
-		Message: "the cleanup method of `" + t + "` cannot be called",
+		Message: "the cleanup method of " + owner + " cannot be called",
 		Primary: diag.Label{Span: c.span(n.B), Text: "the compiler calls this when the owner of the value dies"},
 		Notes:   []string{"`cleanup` runs once for every value, when its owner dies; a call written in the program would make it run twice"},
 		Help: []string{
@@ -123,6 +130,47 @@ func (c *checker) noCopyHere(node int32) {
 		Notes:   []string{"`nocopy` holds nothing and takes no space; a struct with a field of this type is a move type, so its values are never copied silently"},
 		Help:    []string{"declare a struct with the marker, as in `type Token struct { id int; _ nocopy }`, and use that type here"},
 	})
+}
+
+// lendsUnderOther reports a conversion under `&`, or as the receiver of a method that
+// changes its receiver, which would lend a place as a type that differs from its own
+// in having a cleanup method. A conversion of a place of a move type is the place
+// itself, so what is done through the borrow is done to the place: a value could be
+// put there, or taken from there, behind the back of the cleanup method. whole is the
+// expression that lends, operand the conversion, and does says what lends: "`&H(x)`
+// would lend", "`Push` changes its receiver, and `Stack(g)` would lend".
+func (c *checker) lendsUnderOther(whole int32, operand int32, does string) bool {
+	T := &c.info.Types
+	node := c.strip(operand)
+	for {
+		n := c.tree.Node(node)
+		if n.Kind != syntax.NodeCall || c.info.Calls[node].Kind != CallConversion || c.tree.ListLen(n.B) != 1 {
+			return false
+		}
+		arg := c.strip(c.tree.ListAt(n.B, 0))
+		from, to := c.info.TypeOf[arg], c.info.TypeOf[node]
+		if from == types.Invalid || to == types.Invalid || T.IsCopy(from) || T.Underlying(from) != T.Underlying(to) {
+			return false // the conversion makes a value of its own
+		}
+		if from != to && (T.HasCleanup(from) || T.HasCleanup(to)) {
+			why := "`" + c.typeName(from) + "` has a cleanup method, which runs once for every value of the type, where the value dies. Through a borrow as `" + c.typeName(to) + "`, a value could be put in the place or taken from it without that method knowing"
+			if !T.HasCleanup(from) {
+				why = "`" + c.typeName(to) + "` has a cleanup method, which runs once for every value of the type, where the value dies. A value that is put in the place through a borrow as `" + c.typeName(to) + "` dies as what `" + c.text(arg) + "` is, " + c.a(from) + ", and the method never runs for it"
+			}
+			c.report(diag.Diagnostic{
+				Code:    diag.WrongType,
+				Message: does + " " + c.a(from) + " as " + c.a(to),
+				Primary: diag.Label{Span: c.span(whole), Text: "`" + c.text(arg) + "` is " + c.a(from) + ", and the conversion is that same place under another type"},
+				Notes: []string{
+					"a value of a move type has one owner, so `" + c.text(node) + "` is no copy: it is `" + c.text(arg) + "` itself, seen as " + c.a(to) + ", and whatever is done through the borrow is done to `" + c.text(arg) + "`",
+					why,
+				},
+				Help: []string{"lend the place as what it is, to a parameter or a variable of type `" + c.typeName(from) + "`; or move the value into a variable of type `" + c.typeName(to) + "` with the conversion, and lend that variable"},
+			})
+			return true
+		}
+		node = arg
+	}
 }
 
 // copyReceiver returns the receiver of a method when the method gets a copy of the
@@ -271,4 +319,247 @@ func (c *checker) throughCleanups() {
 			c.cleanupUse[edge{from: use.from, to: obj}] = t
 		}
 	}
+}
+
+// keptBy returns the package that alone converts between two types: the one that
+// declares the type with a cleanup method, when the conversion is written in another.
+// The second result is that type.
+func (c *checker) keptBy(from types.Type, to types.Type) (int32, types.Type) {
+	T := &c.info.Types
+	if from == to {
+		return -1, types.Invalid
+	}
+	if T.HasCleanup(to) && T.Package(to) >= 0 && T.Package(to) != c.at {
+		return T.Package(to), to
+	}
+	if from != types.Invalid && T.HasCleanup(from) && T.Package(from) >= 0 && T.Package(from) != c.at {
+		return T.Package(from), from
+	}
+	return -1, types.Invalid
+}
+
+// notOurs says, in a message that would offer a conversion between two types, that only
+// another package writes it. It reports whether that is so.
+func (c *checker) notOurs(d *diag.Diagnostic, from types.Type, to types.Type) bool {
+	pkg, kept := c.keptBy(from, to)
+	if pkg < 0 {
+		return false
+	}
+	path := c.info.Packages[pkg].Path
+	d.Notes = append(d.Notes, "a conversion between the two is written only in package `"+path+"`, which declares `"+c.typeName(kept)+"`: a type with a cleanup method has one place where its values are made and taken apart")
+	d.Help = []string{"use what package `" + path + "` exports to go from one to the other"}
+	return true
+}
+
+// conversionElsewhere reports a conversion from or to a type with a cleanup method that
+// is written outside the package that declares the type (ruling of 2026-12-13): the
+// type has one place where its values are made and taken apart.
+func (c *checker) conversionElsewhere(node int32, from types.Type, to types.Type) bool {
+	T := &c.info.Types
+	pkg, with := c.keptBy(from, to)
+	if pkg < 0 {
+		return false
+	}
+	path := c.info.Packages[pkg].Path
+	n := c.tree.Node(node)
+	arg := c.tree.ListAt(n.B, 0)
+	given := c.a(from)
+	if T.IsUntyped(from) {
+		given = "a constant"
+	}
+	d := diag.Diagnostic{
+		Code:    diag.ConversionElsewhere,
+		Message: "`" + c.text(node) + "` makes " + c.a(with) + " out of " + given + ", which only package `" + path + "` does",
+		Primary: diag.Label{Span: n.Span, Text: "a conversion to `" + c.typeName(with) + "`, written outside the package that declares the type"},
+		Notes:   []string{"`" + c.typeName(with) + "` has a cleanup method, which runs once for every value of the type, where the value dies. The method counts on what its package put in the value, so the package that declares the type is the one place where a value of it is made out of something else"},
+		Help:    []string{"use what package `" + path + "` exports to make " + c.a(with)},
+	}
+	if with != to {
+		// The type is named as the conversion writes it: `[]byte`, not `[]uint8`.
+		written := c.text(c.strip(n.A))
+		d.Message = "`" + c.text(node) + "` turns " + c.a(with) + " into `" + written + "`, which only package `" + path + "` does"
+		d.Primary.Text = "a conversion from `" + c.typeName(with) + "`, written outside the package that declares the type"
+		d.Notes = []string{"`" + c.typeName(with) + "` has a cleanup method, which runs once for every value of the type, where the value dies. A value that is turned into `" + written + "` dies as that, and the method never runs for it; so the package that declares the type is the one place where a value of it is taken apart"}
+		d.Help = []string{"use what package `" + path + "` exports to get at what `" + c.text(arg) + "` holds"}
+	} else if T.Under(to) == types.KindStruct {
+		d.Help = append(d.Help, "where the type exports its fields, a literal builds a value from them: `"+c.typeName(to)+"{...}`")
+	}
+	if sel := T.Lookup(with, types.Cleanup); sel.Kind == types.MethodSel {
+		if decl := c.info.Funcs[sel.Method.Func].Decl; decl != 0 {
+			d.Related = []diag.Label{{Span: c.span(c.tree.Node(decl).A), Text: "the cleanup method of `" + c.typeName(with) + "` is declared here, in package `" + path + "`"}}
+		}
+	}
+	c.report(d)
+	return true
+}
+
+// elsewhere returns the package that declares a type with a cleanup method, when that
+// is not the package being checked, and -1 otherwise.
+func (c *checker) elsewhere(t types.Type) int32 {
+	T := &c.info.Types
+	if t == types.Invalid || !T.HasCleanup(t) || T.Package(t) < 0 || T.Package(t) == c.at {
+		return -1
+	}
+	return T.Package(t)
+}
+
+// madeElsewhere reports a value of a type with a cleanup method that is made outside
+// the package that declares the type, by something other than a conversion.
+func (c *checker) madeElsewhere(node int32, t types.Type, pkg int32, message string, label string) {
+	path := c.info.Packages[pkg].Path
+	d := diag.Diagnostic{
+		Code:    diag.ConversionElsewhere,
+		Message: message + ", which only package `" + path + "` does",
+		Primary: diag.Label{Span: c.span(node), Text: label + ", written outside the package that declares the type"},
+		Notes:   []string{"`" + c.typeName(t) + "` has a cleanup method, which runs once for every value of the type, where the value dies. The method counts on what its package put in the value, so the package that declares the type is the one place where a value of it is made out of something else"},
+		Help:    []string{"use what package `" + path + "` exports to make " + c.a(t)},
+	}
+	if sel := c.info.Types.Lookup(t, types.Cleanup); sel.Kind == types.MethodSel {
+		if decl := c.info.Funcs[sel.Method.Func].Decl; decl != 0 {
+			d.Related = []diag.Label{{Span: c.span(c.tree.Node(decl).A), Text: "the cleanup method of `" + c.typeName(t) + "` is declared here, in package `" + path + "`"}}
+		}
+	}
+	c.report(d)
+}
+
+// constantElsewhere reports an untyped constant that would be given a type with a
+// cleanup method outside the package that declares the type (ruling of 2026-12-13):
+// `var f files.Fd = 5`. A constant that is compared with a value of the type is not
+// concerned.
+func (c *checker) constantElsewhere(node int32, t types.Type) bool {
+	pkg := c.elsewhere(t)
+	if pkg < 0 {
+		return false
+	}
+	if c.info.ValueOf[node].Kind == constant.Unknown {
+		// A shift of a constant by a count that is not one, as `1 << n`: it is
+		// computed when the program runs, in the type it is used as.
+		return c.computedElsewhere(node, t)
+	}
+	c.madeElsewhere(node, t, pkg, "`"+c.text(node)+"` is a constant that would become "+c.a(t), "a constant used as a `"+c.typeName(t)+"`")
+	return true
+}
+
+// computedElsewhere reports an operator that would yield a value of a type with a
+// cleanup method outside the package that declares the type (ruling of 2026-12-13):
+// `f + 1`, `f + g`, `-f`. Comparisons stay.
+func (c *checker) computedElsewhere(node int32, t types.Type) bool {
+	pkg := c.elsewhere(t)
+	if pkg < 0 {
+		return false
+	}
+	c.madeElsewhere(node, t, pkg, "`"+c.text(node)+"` computes "+c.a(t), "an operator that yields a `"+c.typeName(t)+"`")
+	return true
+}
+
+// countsCleanup reports a loop that counts over a number of a type with a cleanup
+// method: its variable would hold a value of the type that nothing made, one for
+// each turn. over is the number and v the variable of the loop.
+func (c *checker) countsCleanup(over int32, v int32, t types.Type) {
+	if pkg := c.elsewhere(t); pkg >= 0 {
+		c.madeElsewhere(over, t, pkg, "a loop over `"+c.text(over)+"` makes "+c.a(t)+" for each of its turns", "the variable `"+c.text(v)+"` would count in `"+c.typeName(t)+"` values")
+		return
+	}
+	T := &c.info.Types
+	d := diag.Diagnostic{
+		Code:    diag.InvalidRange,
+		Message: "a loop over `" + c.text(over) + "` would make " + c.a(t) + " for each of its turns, and `" + c.typeName(t) + "` has a cleanup method",
+		Primary: diag.Label{Span: c.span(over), Text: "`" + c.text(v) + "` would count from 0 in `" + c.typeName(t) + "` values"},
+		Notes:   []string{"`for i := range n` counts `i` from 0 to `n-1`, and `i` has the type of `n`. A cleanup method runs once for every value of its type and only ever sees a value that the program made, so the loop does not make them by counting"},
+	}
+	if under := T.Underlying(t); T.IsDefined(t) && under != t {
+		start := c.span(over)
+		d.Fixes = []diag.Fix{{Span: start, Replacement: c.typeName(under) + "(" + c.text(over) + ")", Text: "count over the number that `" + c.text(over) + "` holds"}}
+	}
+	c.report(d)
+}
+
+// unsaid reports whether a value of type v, stored where the target type is needed,
+// would go between a type with a cleanup method and its underlying type with no
+// conversion written: the two have the same form, and one of them has no name.
+func (c *checker) unsaid(v types.Type, target types.Type) bool {
+	T := &c.info.Types
+	if v == target || v == types.Invalid || target == types.Invalid || T.IsUntyped(v) {
+		return false
+	}
+	return T.Underlying(v) == T.Underlying(target) && (T.HasCleanup(v) || T.HasCleanup(target)) && (!T.IsDefined(v) || !T.IsDefined(target))
+}
+
+// cleanupUnsaid reports such a value (ruling of 2026-12-13). lead is the first half of
+// the message, which says what the value is. The conversion is offered as a fix where
+// the value is one expression of the program, which a call that returns several values
+// is not.
+func (c *checker) cleanupUnsaid(node int32, lead string, v types.Type, target types.Type, context string, decl int32) {
+	T := &c.info.Types
+	with, other := v, target
+	if T.HasCleanup(target) {
+		with, other = target, v
+	}
+	d := diag.Diagnostic{
+		Code:    diag.WrongType,
+		Message: lead + ", but " + context + " is `" + c.typeName(target) + "`",
+		Primary: diag.Label{Span: c.span(node), Text: "expected `" + c.typeName(target) + "`, found `" + c.typeName(v) + "`"},
+		Notes:   []string{"`" + c.typeName(with) + "` has a cleanup method, which runs once for every value of the type, where the value dies. `" + c.typeName(other) + "` has the same form and no such method, so the two are told apart everywhere: a value goes from one to the other only where a conversion says so, and never by an assignment, an argument or a result alone"},
+	}
+	if decl != 0 {
+		d.Related = []diag.Label{{Span: c.span(decl), Text: context + " is declared here"}}
+	}
+	if c.tree.Node(c.strip(node)).Kind == syntax.NodeCall && T.Kind(c.info.TypeOf[c.strip(node)]) == types.KindTuple {
+		d.Help = []string{"store the values of the call in variables, and convert the one that is `" + c.typeName(v) + "`: `" + c.typeName(target) + "(...)`"}
+	} else if c.notOurs(&d, v, target) {
+		// The conversion is another package's to write.
+	} else {
+		d.Fixes = []diag.Fix{{Span: c.span(node), Replacement: c.typeName(target) + "(" + c.tree.Text(node) + ")", Text: "write the conversion"}}
+	}
+	c.report(d)
+}
+
+// receiverRenewed reports a cleanup method that gives its receiver a new value as a
+// whole (ruling of 2026-12-13): an assignment, `++`, `--`, a compound assignment, or
+// `swap`, `replace` and `take`. The value the receiver held would be cleaned up again
+// where it is assigned over or handed out, which runs the method again and again; and
+// the new value would never be cleaned up. Its fields may still be changed. place is
+// the node that names what is written, and how says what writes it.
+func (c *checker) receiverRenewed(place int32, how string) bool {
+	node := c.strip(place)
+	if c.tree.Node(node).Kind != syntax.NodeIdent {
+		return false
+	}
+	obj := c.info.Ref[node]
+	if obj == 0 {
+		return false
+	}
+	o := c.info.Objects[obj]
+	if o.Kind != ObjVar || !o.Param || o.Func < 0 {
+		return false
+	}
+	f := c.info.Funcs[o.Func]
+	if !f.Method || f.Recv != obj || f.Name != types.Cleanup {
+		return false
+	}
+	name := c.typeName(f.RecvType)
+	d := diag.Diagnostic{
+		Code:    diag.BadCleanup,
+		Message: "the cleanup method of `" + name + "` cannot give its receiver `" + o.Name + "` a new value",
+		Primary: diag.Label{Span: c.span(place), Text: how},
+		Related: []diag.Label{{Span: c.span(o.Ident), Text: "`" + o.Name + "` is the value that is being cleaned up"}},
+		Notes: []string{
+			"the value that `" + o.Name + "` held would be cleaned up again where it is replaced, which runs this method again, with no end; and the new value would never be cleaned up",
+		},
+		Help: []string{
+			"change the fields of `" + o.Name + "` one by one, which is allowed, or keep what is left to do in a value of another type",
+		},
+	}
+	switch c.info.Types.Under(f.RecvType) {
+	case types.KindStruct:
+	case types.KindSlice, types.KindMap:
+		// The old value may be taken over, as `b = append(b, 9)` takes it, and is
+		// then not cleaned up again; the new one still never is.
+		d.Notes = []string{"a cleanup method runs once for each value, where the value dies: a new value given to `" + o.Name + "` as a whole would never be cleaned up, and the value it replaces, unless something takes it over as `append` does, would be cleaned up again, which runs this method again, with no end"}
+		d.Help = []string{"a cleanup method releases what its receiver stands for and leaves the value as it is; what is left to do with the elements belongs in a value of another type"}
+	default:
+		d.Help = []string{"a cleanup method releases what its receiver stands for and leaves the value as it is; to compute a new number or text, write it to a variable of its own"}
+	}
+	c.report(d)
+	return true
 }

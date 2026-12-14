@@ -1,0 +1,20 @@
+error[E0402]: `c` is of type `shapes.Circle`, but parameter `c` of `other.Show` is `other.Circle`
+  at fail/two_types_of_one_name_from_two_packages/main.cb:10:13
+   |
+10 |     other.Show(c)
+   |                ^ expected `other.Circle`, found `shapes.Circle`
+  at fail/two_types_of_one_name_from_two_packages/geo/shapes/shapes.cb:3:6
+   |
+ 3 | type Circle struct {
+   |      ~~~~~~ `other.Circle` is declared here
+  ...
+ 7 | func Show(c Circle) {
+   |           ~ parameter `c` of `other.Show` is declared here
+  at fail/two_types_of_one_name_from_two_packages/shapes/shapes.cb:7:6
+   |
+ 7 | type Circle struct {
+   |      ~~~~~~ `shapes.Circle` is declared here
+   |
+note: both types are named `Circle`, and they are two types: one is declared by package `example.com/app/shapes`, the other by package `example.com/app/geo/shapes`
+
+cb: found 1 error; run `cb explain E0402` to read more about it

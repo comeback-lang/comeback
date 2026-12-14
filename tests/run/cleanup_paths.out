@@ -47,9 +47,15 @@ early false
   free b
   free a
 1 2
-zero
-  declared 0
+later true
+  holds one
   made 2
-  free 
-  free 
-  free 
+  free x
+  free y
+  free one
+later false
+  holds other
+  made 2
+  free x
+  free y
+  free other

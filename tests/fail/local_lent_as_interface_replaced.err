@@ -1,0 +1,12 @@
+error[E0806]: `a` lends `sts[0]`, seen as a `Setter`, and cannot be changed as a whole by `replace`
+  at fail/local_lent_as_interface_replaced.cb:19:18
+   |
+18 |     var a Setter = &sts[0]
+   |         ~ `a` borrows `sts[0]` here, as a `Setter`
+19 |     old := replace(&a, St{n: 9, xs: []int{}})
+   |                     ^ `sts[0]` is a place that another `Setter` may not fit in
+   |
+note: a borrow of what a value holds under an interface type reaches the value where it is: its methods can be called, also those that change it, and it can be passed on; it cannot be replaced, since the place it lives in holds only the types it was declared for, and another `Setter` may be of none of them
+help: to store another value, assign to `sts[0]` itself: `sts[0] = ...`
+
+cb: found 1 error; run `cb explain E0806` to read more about it

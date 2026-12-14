@@ -1,0 +1,14 @@
+package main
+
+type Handler func(code int)
+
+func (h Handler) Serve(code int) {
+	h(code)
+}
+
+func main() {
+	var h Handler = func(code int) {
+		println("served", code)
+	}
+	h.Serve(1)
+}

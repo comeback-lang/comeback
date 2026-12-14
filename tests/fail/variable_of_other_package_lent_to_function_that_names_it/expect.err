@@ -1,0 +1,14 @@
+error[E0815]: `store.All` is lent for writing to `store.Fill`, which also uses it by name
+  at fail/variable_of_other_package_lent_to_function_that_names_it/main.cb:6:13
+   |
+ 6 |     store.Fill(&store.All)
+   |                ^^^^^^^^^^ `store.All` is lent for writing here
+  at fail/variable_of_other_package_lent_to_function_that_names_it/store/store.cb:15:14
+   |
+15 |     println(len(All))
+   |                 ~~~ `store.Fill`, or a function it calls, uses `All` by name here
+   |
+note: a package variable can be written while the program is initialized; a function that is lent one for writing must not reach it by its name as well: it could change the value through its parameter while it reads it through the name
+help: inside `store.Fill`, and in what it calls, reach the value through the parameter alone
+
+cb: found 1 error; run `cb explain E0815` to read more about it

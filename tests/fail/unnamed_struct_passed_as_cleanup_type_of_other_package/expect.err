@@ -1,0 +1,15 @@
+error[E0402]: `u` is of type `struct{ Name string }`, but parameter `f` of `files.Keep` is `files.File`
+  at fail/unnamed_struct_passed_as_cleanup_type_of_other_package/main.cb:7:13
+   |
+ 7 |     files.Keep(u)
+   |                ^ expected `files.File`, found `struct{ Name string }`
+  at fail/unnamed_struct_passed_as_cleanup_type_of_other_package/files/files.cb:33:11
+   |
+33 | func Keep(f sink File) {
+   |           ~ parameter `f` of `files.Keep` is declared here
+   |
+note: `files.File` has a cleanup method, which runs once for every value of the type, where the value dies. `struct{ Name string }` has the same form and no such method, so the two are told apart everywhere: a value goes from one to the other only where a conversion says so, and never by an assignment, an argument or a result alone
+note: a conversion between the two is written only in package `example.com/app/files`, which declares `files.File`: a type with a cleanup method has one place where its values are made and taken apart
+help: use what package `example.com/app/files` exports to go from one to the other
+
+cb: found 1 error; run `cb explain E0402` to read more about it

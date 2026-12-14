@@ -1,0 +1,19 @@
+error[E0701]: `max` would duplicate its argument, and a `Name` is moved, not copied
+  at fail/max_and_min_of_one_value_of_cleanup_type.cb:9:7
+  |
+9 |     b := max(a)
+  |          ^^^^^^ the result would be a copy of `a`
+  |
+note: a `Name` is a type with a cleanup method, and a type with a cleanup method is a move type: `max` of one argument yields that argument as it is, and the value would then be owned twice
+help: use `a` where it is: the larger of one value is that value
+
+error[E0701]: `min` would duplicate its argument, and a `Name` is moved, not copied
+  at fail/max_and_min_of_one_value_of_cleanup_type.cb:10:7
+   |
+10 |     c := min(a)
+   |          ^^^^^^ the result would be a copy of `a`
+   |
+note: a `Name` is a type with a cleanup method, and a type with a cleanup method is a move type: `min` of one argument yields that argument as it is, and the value would then be owned twice
+help: use `a` where it is: the smaller of one value is that value
+
+cb: found 2 errors; run `cb explain E0701` to read more about the first

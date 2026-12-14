@@ -1,0 +1,10 @@
+error[E0203]: the program has no function `main`
+  at fail/main_declared_in_file_not_named/numbers.cb:1:9
+  |
+1 | package main
+  |         ^^^^ `package main` is a program, and a program starts in `main`
+  |
+note: `main` is declared in `main.cb`, a file of the same package that was not named: the build is made of `numbers.cb` only
+help: a package is every file of its directory: name the directory, `fail/main_declared_in_file_not_named`, in place of the files
+
+cb: found 1 error; run `cb explain E0203` to read more about it

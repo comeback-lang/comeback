@@ -1,0 +1,14 @@
+package main
+
+import (
+	st "example.com/app/store"
+	"example.com/app/tool"
+)
+
+func init() {
+	tool.Fill(&st.All)
+}
+
+func main() {
+	println(len(st.All))
+}

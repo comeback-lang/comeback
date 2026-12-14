@@ -1,0 +1,10 @@
+File package=main
+  ImportDecl grouped
+    ImportSpec
+      path: String "fmt"
+    ImportSpec
+      path: String "os"
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block

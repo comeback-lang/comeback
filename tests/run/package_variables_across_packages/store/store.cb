@@ -1,0 +1,33 @@
+package store
+
+type Item struct {
+	Name  string
+	Count int
+}
+
+var All []Item
+
+var Limit = 2
+
+var ready = false
+
+func init() {
+	ready = true
+	All = append(All, Item{Name: "first", Count: 1})
+}
+
+func Add(all inout var []Item, name string) {
+	all = append(all, Item{Name: name, Count: len(all) + 1})
+}
+
+func Ready() bool {
+	return ready
+}
+
+func Total() int {
+	sum := 0
+	for i := 0; i < len(All); i++ {
+		sum += All[i].Count
+	}
+	return sum
+}

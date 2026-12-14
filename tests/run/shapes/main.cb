@@ -1,0 +1,30 @@
+package main
+
+import (
+	"example.com/shapes/extra"
+	"example.com/shapes/report"
+	"example.com/shapes/shape"
+)
+
+func main() {
+	figures := []shape.Figure{shape.Circle{Radius: 2}, shape.Rect{Width: 3, Height: 3}, shape.Circle{}, shape.Rect{Width: 2, Height: 5}}
+	corners := 0
+	for i := 0; i < len(figures); i++ {
+		println(report.Describe(figures[i]))
+		corners += report.Corners(figures[i])
+	}
+	println("corners:", corners)
+	all := extra.All()
+	all = append(all, shape.Circle{Radius: 1})
+	all = append(all, shape.Rect{Width: 6, Height: 4})
+	println("sum:", report.Sum(all), "largest:", shape.Largest(all))
+	var s shape.Shape = extra.Triangle{Base: 2, Height: 2}
+	if t := s.(extra.Triangle) {
+		println("triangle of base", t.Base)
+	}
+	if c := s.(shape.Circle) {
+		println("circle of radius", c.Radius)
+	} else {
+		println("no circle")
+	}
+}

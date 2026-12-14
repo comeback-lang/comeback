@@ -1,0 +1,11 @@
+package main
+
+type Kelvin float64
+
+func bump(o inout Kelvin?) { o = Kelvin(100) }
+
+func main() {
+	var k Kelvin = 3
+	bump(&Kelvin?(k))
+	println(float64(k))
+}

@@ -1,0 +1,12 @@
+error[E0912]: `shapes` is a package, not a value
+  at fail/package_used_as_value/main.cb:6:7
+  |
+3 | import "example.com/app/shapes"
+  |        ~~~~~~~~~~~~~~~~~~~~~~~~ `shapes` is imported here
+ ...
+6 |     x := shapes
+  |          ^^^^^^ a package is used through the names it exports: `shapes.Name`
+  |
+note: a package cannot be stored, passed or compared; only what it declares can
+
+cb: found 1 error; run `cb explain E0912` to read more about it

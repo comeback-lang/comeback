@@ -1,0 +1,7 @@
+package lib
+
+var num = "a name of the package, in another file"
+
+func Word() string {
+	return num[:1]
+}

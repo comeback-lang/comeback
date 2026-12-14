@@ -1,0 +1,18 @@
+package main
+
+type Celsius float64
+
+type Kelvin float64
+
+func (k inout Kelvin) Warm(by float64) { k += Kelvin(by) }
+
+type Room struct {
+	name string
+	temp Celsius
+}
+
+func main() {
+	r := Room{name: "hall", temp: 20}
+	Kelvin(r.temp).Warm(1)
+	println(r.name, float64(r.temp))
+}

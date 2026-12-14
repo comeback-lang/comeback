@@ -1,0 +1,12 @@
+package main
+
+type Bag []int
+
+func (b inout Bag) cleanup() { println("bag", len(b)) }
+
+// The `or` is the value of a new variable: `&` before it makes the variable a borrow.
+func main() {
+	m := map[string]Bag{"a": Bag{1, 2}}
+	v := m["a"] or { return }
+	println(len(v))
+}

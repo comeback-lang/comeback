@@ -129,6 +129,22 @@ func (l *lowerer) varSpec(spec int32) {
 func (l *lowerer) declare(ident int32, value int32) {
 	obj := l.info.Ref[ident]
 	if obj == 0 || l.blank(ident) {
+		if inner, amp := l.borrowOf(value); amp && l.info.Conv[value] != 0 {
+			// `var _ Shape = &place`: the place is looked at where it is. Nothing
+			// is lent, since no variable is there to hold it.
+			place, t := l.commit(l.pathFor(inner, false))
+			l.discard(mir.Copy(place, t), l.span(value))
+			return
+		}
+		if inner := l.tree.Node(l.strip(value)); l.isPlace(value) && (inner.Kind != syntax.NodeIndex || l.info.Types.Under(l.typeOf(inner.A)) != types.KindMap) {
+			// `var _, x = sts[0], 1` and `var _ Shape = sts[0]`: the place is
+			// looked at where it is, as in `_ = sts[0]` (ruling of 2026-12-13). It
+			// is not converted to the type the declaration names, which would move
+			// it out of its place.
+			place, t := l.commit(l.pathFor(value, false))
+			l.discard(mir.Copy(place, t), l.span(value))
+			return
+		}
 		// Computed for what computing it may do.
 		l.discard(l.value(value, types.Invalid), l.span(value))
 		return
@@ -184,6 +200,24 @@ func (l *lowerer) depend(obj int32, value int32) bool {
 		c := l.cut(inner)
 		c.write = o.Written
 		l.use(l.variable(obj), l.slice(c), span)
+		return true
+	}
+	if first := l.info.Conv[value]; first != 0 && o.Seen && l.asInterfaces(value) {
+		// An interface value that is lent the place, as an argument for a parameter
+		// declared `inout` with an interface type is: a temporary holds the method
+		// table and the address of the place, and the variable stands for it.
+		write := o.Written
+		from := inner
+		if l.tree.Node(inner).Kind == syntax.NodeOr {
+			// `&x or { ... }`: the place is what `or` finds, as for a borrow that is
+			// declared from the form.
+			from = value
+		}
+		place, t := l.commit(l.pathFor(from, write))
+		at := mir.Copy(place, t)
+		at.Span = span
+		shown := l.shownAs(at, first, write, span)
+		l.refer(obj, shown.Place, span)
 		return true
 	}
 	place, _ := l.commit(l.pathFor(value, o.Written))
@@ -292,6 +326,12 @@ func (l *lowerer) discard(v mir.Operand, span source.Span) {
 	if v.Kind == mir.OperandCopy && !l.isTemp(v) {
 		l.read(v, span)
 	}
+	if v.Kind == mir.OperandConst && l.info.Types.HasCleanup(v.Type) {
+		// A value of a type with a cleanup method, written as a constant, is made
+		// here and dies here: held in a temporary, it is freed as the value a call
+		// returns is, and its cleanup method runs.
+		l.hold(v, span)
+	}
 }
 
 // isPlace reports whether an expression names a variable or a part of one.
@@ -356,7 +396,7 @@ func (l *lowerer) assignment(node int32) {
 			l.emit(mir.Stmt{Kind: mir.StmtAssign, Rv: mir.RvBinary, Op: op, Dest: p, A: mir.Copy(p, t.typ), B: count, Span: span})
 			return
 		}
-		v := l.fix(l.value(y, t.typ), span)
+		v := l.fix(l.operand(l.value(y, t.typ)), span)
 		p := l.reach(t, span)
 		result := l.arithmetic(op, t.typ, mir.Copy(p, t.typ), v, l.span(y), span)
 		l.use(p, result, span)
@@ -443,6 +483,16 @@ func (l *lowerer) assignment(node int32) {
 			bound = append(bound, 0)
 			short = append(short, false)
 			cuts = append(cuts, mir.Place{})
+			if targets[i].blank {
+				// The blank name takes no value: what is written for it is looked
+				// at where it is, as in `_ = x`, and never moved out of its place.
+				l.discard(l.value(rhs, types.Invalid), span)
+				values = append(values, mir.Operand{})
+				grows = append(grows, false)
+				added = append(added, []mir.Operand{})
+				spreads = append(spreads, false)
+				continue
+			}
 			if inner := l.strip(rhs); l.shortens(inner) {
 				base, _, high := l.bounds(l.cut(inner))
 				cuts[i] = base
@@ -500,6 +550,9 @@ func (l *lowerer) assignment(node int32) {
 			spreads = append(spreads, false)
 		}
 		for i, t := range targets {
+			if t.blank {
+				continue
+			}
 			if grows[i] {
 				l.appendApply(l.reach(t, span), t.typ, added[i], spreads[i], span)
 				continue
@@ -713,19 +766,26 @@ func (l *lowerer) rangeStmt(node int32) {
 	switch {
 	case T.IsInteger(u):
 		// for i := range n
-		limit := l.fix(l.value(n.B, over), span)
-		i := counter(over)
+		// A count of a type with a cleanup method is read, and the loop counts in
+		// its underlying type: the checker has refused a variable of the loop, so
+		// no value of that type is made.
+		limit := l.fix(l.operand(l.value(n.B, over)), span)
+		counted := limit.Type
+		if limit.Kind == mir.OperandConst {
+			counted = over
+		}
+		i := counter(counted)
 		l.jump(header, span)
 		l.cur = header
-		less(i, over, limit)
+		less(i, counted, limit)
 		l.cur = body
 		l.open(true)
-		give(keyNode, mir.Copy(i, over))
+		give(keyNode, mir.Copy(i, counted))
 		l.stmt(n.C)
 		l.close(turn)
 		l.jump(post, span)
 		l.cur = post
-		step(i, over, one(over))
+		step(i, counted, one(counted))
 	case T.Kind(u) == types.KindSlice || T.Kind(u) == types.KindArray || T.Kind(u) == types.KindString:
 		// The value ranged over is computed once. A slice or string is held by its
 		// header, which fixes the length; an array is copied only when the loop reads

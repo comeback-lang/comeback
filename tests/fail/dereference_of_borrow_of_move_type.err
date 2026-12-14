@@ -1,0 +1,11 @@
+error[E0403]: `*` reads what a pointer owns, and `p` is of type `Count`
+  at fail/dereference_of_borrow_of_move_type.cb:10:7
+   |
+10 |     x := *p
+   |          ^^ `*` cannot be applied to `Count`
+   |
+note: a borrow is used like the value it borrows: reading it reads that value, and assigning to it writes through
+help: use `p` where the value is read or written: it stands for the value it borrows
+help: `Count` is moved, not copied, so no second value of it can be read out of `p`
+
+cb: found 1 error; run `cb explain E0403` to read more about it

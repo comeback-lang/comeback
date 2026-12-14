@@ -1,0 +1,10 @@
+package main
+
+import (
+	"example.com/app/p"
+	"example.com/app/q"
+)
+
+func main() {
+	println(p.Get(), q.Get())
+}

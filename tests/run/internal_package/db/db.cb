@@ -1,0 +1,10 @@
+package db
+
+import (
+	"example.com/app/db/internal/rows"
+	"example.com/app/internal/wire"
+)
+
+func Store(n int) int {
+	return rows.Count(wire.Encode(n))
+}

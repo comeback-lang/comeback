@@ -1,4 +1,4 @@
-error[E0410]: `seen[name]` is assigned, but the package variable `seen` is read only once the package is initialized
+error[E0410]: `seen[name]` is assigned, but the package variable `seen` is read only once the program is initialized
   at fail/package_variable_map_changed.cb:6:2
   |
 3 | var seen = map[string]int{"a": 1}
@@ -7,7 +7,7 @@ error[E0410]: `seen[name]` is assigned, but the package variable `seen` is read 
 6 |     seen[name] = len(seen)
   |     ^^^^^^^^^^ this runs after `seen` was frozen
   |
-note: a package variable is written only while its package is initialized: by its own value and in the body of an `init` function; when `main` starts it is frozen, so that every part of the program, and later every goroutine, can read it without asking
+note: a package variable is written only while the program is initialized: by its own value and in the body of an `init` function, of its own package or of one that imports it; when `main` starts every package variable is frozen, so that every part of the program, and later every goroutine, can read it without asking
 help: for state that changes while the program runs, keep the variable in `main` and take it here as an `inout` parameter: `seen inout map[string]int`
 help: for a value that is computed once, fill the variable in an `init` function; a helper called from `init` takes it as an `inout` parameter too
 

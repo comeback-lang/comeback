@@ -1,0 +1,17 @@
+package main
+
+type Guard []int
+
+func (g inout Guard) cleanup() {
+	println("cleanup", len(g))
+}
+
+func grow(xs inout var []int) {
+	xs = append(xs, 4)
+}
+
+func main() {
+	g := Guard{1, 2, 3}
+	grow(&[]int(g))
+	println(len(g))
+}

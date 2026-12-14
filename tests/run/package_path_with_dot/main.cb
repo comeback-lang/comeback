@@ -1,0 +1,10 @@
+package main
+
+import (
+	"example.com/app/shapes"
+	"example.com/app/shapes.v2"
+)
+
+func main() {
+	println(shapes.Old(), v2.New())
+}

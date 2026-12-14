@@ -1,0 +1,8 @@
+package main
+
+import "example.com/app/shapes"
+
+func main() {
+	p := shapes.Point{1, 2}
+	println(p.X)
+}

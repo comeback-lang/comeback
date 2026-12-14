@@ -1,0 +1,36 @@
+package main
+
+import "example.com/app/shapes"
+
+type Square struct {
+	Side int
+}
+
+func (s Square) Area() int {
+	return s.Side * s.Side
+}
+
+var first = begin()
+
+func begin() shapes.Circle {
+	println("main: variables")
+	return shapes.New(shapes.Unit)
+}
+
+func init() {
+	println("main: init")
+}
+
+func square(x int) int {
+	return x + 1000
+}
+
+func main() {
+	c := shapes.Circle{Radius: 3}
+	println(c.Area(), first.Area(), first.Label())
+	all := []shapes.Shape{c, Square{Side: 2}, shapes.New(1)}
+	println(shapes.Total(all))
+	println(shapes.Count, square(1))
+	var s shapes.Shape = Square{Side: 5}
+	println(s.Area())
+}

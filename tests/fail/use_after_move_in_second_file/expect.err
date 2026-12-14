@@ -1,0 +1,13 @@
+error[E0703]: `xs` is used after it was moved
+  at fail/use_after_move_in_second_file/sum.cb:9:17
+  |
+8 |     n := keep(xs)
+  |               ~~ `xs` is moved here
+9 |     return n + len(xs)
+  |                    ^^ `xs` holds no value here
+  |
+note: a slice is a move type: each value has one owner, and a value that is moved is no longer where it was
+help: to keep `xs`, move a copy of it: `clone(xs)`
+help: a function that only reads a value borrows it: a parameter without `sink` leaves `xs` with its caller
+
+cb: found 1 error; run `cb explain E0703` to read more about it

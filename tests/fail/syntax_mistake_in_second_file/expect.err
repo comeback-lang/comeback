@@ -1,0 +1,9 @@
+error[E0101]: expected a value after `+`, found `}`
+  at fail/syntax_mistake_in_second_file/answer.cb:5:1
+  |
+4 |     return 42 +
+  |               ~ this `+` needs a value on its right
+5 | }
+  | ^ this cannot start an expression
+
+cb: found 1 error; run `cb explain E0101` to read more about it

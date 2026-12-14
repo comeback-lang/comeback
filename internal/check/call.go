@@ -461,16 +461,37 @@ func (c *checker) frozen(node int32, root int32, action string) {
 	c.report(d)
 }
 
+// frozenNote is what every message on a frozen package variable says about the rule.
+const frozenNote = "a package variable is written only while the program is initialized: by its own value and in the body of an `init` function, of its own package or of one that imports it; when `main` starts every package variable is frozen, so that every part of the program, and later every goroutine, can read it without asking"
+
 // frozenGlobal reports a write to a package variable from code that runs after the
-// package is initialized.
+// program is initialized.
 func (c *checker) frozenGlobal(node int32, root int32, action string) {
 	o := c.info.Objects[root]
+	o.Name = c.asWritten(root)
+	if c.foreign(root) {
+		// A variable of another package: nothing about it can be changed here but
+		// where it is written.
+		p := c.info.Packages[o.Pkg]
+		c.report(diag.Diagnostic{
+			Code:    diag.ReadOnly,
+			Message: action + ", but the package variable `" + o.Name + "` is read only once the program is initialized",
+			Primary: diag.Label{Span: c.span(node), Text: "this runs after `" + o.Name + "` was frozen"},
+			Related: []diag.Label{{Span: c.span(o.Ident), Text: "`" + o.Name + "` is a variable of package `" + p.Path + "`"}},
+			Notes:   []string{frozenNote},
+			Help: []string{
+				"for a value that is set once, assign it in an `init` function of this package: every `init` runs before `main` starts",
+				"state that changes while the program runs is kept in a local variable, of `main` for example, and passed with `&` to the functions that change it",
+			},
+		})
+		return
+	}
 	d := diag.Diagnostic{
 		Code:    diag.ReadOnly,
-		Message: action + ", but the package variable `" + o.Name + "` is read only once the package is initialized",
+		Message: action + ", but the package variable `" + o.Name + "` is read only once the program is initialized",
 		Primary: diag.Label{Span: c.span(node), Text: "this runs after `" + o.Name + "` was frozen"},
 		Related: []diag.Label{{Span: c.span(o.Ident), Text: "`" + o.Name + "` is a package variable"}},
-		Notes:   []string{"a package variable is written only while its package is initialized: by its own value and in the body of an `init` function; when `main` starts it is frozen, so that every part of the program, and later every goroutine, can read it without asking"},
+		Notes:   []string{frozenNote},
 	}
 	if c.fn >= 0 {
 		fi := c.fn
@@ -697,7 +718,20 @@ func (c *checker) builtin(node int32, b Builtin) operand {
 			return invalid()
 		}
 		if T.Under(x.typ) == types.KindSlice && c.needsValue(T.Elem(x.typ)) {
-			c.noZero(arg(0), T.Elem(x.typ), "each element of `"+c.text(arg(0))+"`", "`clear` sets every element to the zero value of its type", "to empty the slice, shorten it: `"+c.text(arg(0))+" = "+c.text(arg(0))+"[:0]`", false)
+			text := c.text(arg(0))
+			help := "to empty the slice, shorten it: `" + text + " = " + text + "[:0]`"
+			if inner := c.strip(arg(0)); c.tree.Node(inner).Kind != syntax.NodeIdent || x.root == 0 {
+				// A window that an expression makes has no length of its own.
+				help = "`" + text + "` is a window, and its elements belong to what it was made from: give each element a value of its own, or shorten the slice that owns them"
+				if n := c.tree.Node(inner); n.Kind == syntax.NodeSlice && T.Under(c.info.TypeOf[n.A]) == types.KindArray {
+					help = "`" + c.text(n.A) + "` is an array, which always holds every element: give each element a value of its own"
+				}
+			} else if o := c.info.Objects[x.root]; o.Param && o.Mode == types.ModeInout && !o.Whole {
+				help = "`" + text + "` is an `inout` slice, whose length is the caller's: declare the parameter `inout var` to empty it with `" + text + " = " + text + "[:0]`"
+			} else if o.Window && !o.Stands {
+				help = "`" + text + "` is a window, and its elements belong to what it was made from: give each element a value of its own, or shorten the slice that owns them"
+			}
+			c.noZero(arg(0), T.Elem(x.typ), "each element of `"+text+"`", "`clear` sets every element to the zero value of its type", help, false)
 			return invalid()
 		}
 		return operand{mode: modeNoValue}
@@ -715,6 +749,15 @@ func (c *checker) builtin(node int32, b Builtin) operand {
 		if t.mode != modeType {
 			c.rest(n.B, 1)
 			return c.badArgument(arg(0), "the first argument of `make` is a type, and `"+c.text(arg(0))+"` is not one", "a slice or map type is expected here", []string{}, []string{"as in `make([]int, 10)` or `make(map[string]int)`"})
+		}
+		if k := T.Under(t.typ); k == types.KindSlice || k == types.KindMap {
+			if pkg := c.elsewhere(t.typ); pkg >= 0 {
+				// Outside its package, a value of a type with a cleanup method is
+				// made by what the package exports (ruling of 2026-12-13).
+				c.rest(n.B, 1)
+				c.madeElsewhere(node, t.typ, pkg, "`"+c.text(node)+"` makes "+c.a(t.typ), "`make` of `"+c.typeName(t.typ)+"`")
+				return invalid()
+			}
 		}
 		switch T.Under(t.typ) {
 		case types.KindSlice:
@@ -811,6 +854,31 @@ func (c *checker) builtin(node int32, b Builtin) operand {
 			return operand{mode: modeConst, typ: acc.typ, val: acc.val}
 		}
 		typ := T.Default(acc.typ)
+		if typ != types.Invalid && !T.IsCopy(typ) {
+			// A number or a string under a type with a cleanup method: the result
+			// would be a second value with the bits of an argument.
+			which := pick(b == BuiltinMax, "larger", "smaller")
+			d := diag.Diagnostic{
+				Code:    diag.MovedOutOfPlace,
+				Message: "`" + name + "` would duplicate one of its arguments, and " + c.a(typ) + " is moved, not copied",
+				Primary: diag.Label{Span: c.span(node), Text: "the result would be a copy of the " + which + " argument"},
+				Notes:   []string{c.moves(typ) + ": `" + name + "` yields the " + which + " of its arguments as it is, and that value would then be owned twice"},
+				Help:    []string{"compare the values and use the one that is wanted where it is, as in `if a < b { ... } else { ... }`"},
+			}
+			if under := T.Underlying(typ); c.elsewhere(typ) < 0 && T.IsDefined(typ) && len(args) == 2 {
+				d.Help = append(d.Help, "or compare what they hold: `"+name+"("+c.typeName(under)+"("+c.text(args[0].node)+"), "+c.typeName(under)+"("+c.text(args[1].node)+"))` is "+c.a(under))
+			}
+			if len(args) == 1 {
+				// Nothing is compared: the one argument is the result.
+				only := c.text(args[0].node)
+				d.Message = "`" + name + "` would duplicate its argument, and " + c.a(typ) + " is moved, not copied"
+				d.Primary.Text = "the result would be a copy of `" + only + "`"
+				d.Notes = []string{c.moves(typ) + ": `" + name + "` of one argument yields that argument as it is, and the value would then be owned twice"}
+				d.Help = []string{"use `" + only + "` where it is: the " + which + " of one value is that value"}
+			}
+			c.report(d)
+			return invalid()
+		}
 		for i := range args {
 			c.convertUntyped(&args[i], typ)
 		}
@@ -954,6 +1022,10 @@ func (c *checker) appendCall(node int32) operand {
 	}
 	switch s.mode {
 	case modeVar, modeMapEntry:
+		if target != 0 && c.samePlace(target, first) && c.appendFromZero(first, s) {
+			c.rest(n.B, 1)
+			return invalid()
+		}
 		// A variable that stands for a place which owns its slice grows that slice
 		// (ruling of 2026-12-12). The assignment the call stands in has noted the use.
 		if o := c.info.Objects[s.root]; s.root != 0 && s.window && T.Under(s.typ) == types.KindSlice && !c.readOnly(s.root) && !c.stands(first) {
@@ -974,10 +1046,6 @@ func (c *checker) appendCall(node int32) operand {
 					Related: []diag.Label{{Span: c.span(at), Text: c.givenAgain(o.Name, at)}},
 					Notes:   []string{standsNote},
 					Help:    []string{"declare another variable for the window, and leave `" + o.Name + "` as it is"},
-				}
-				if c.literalHeld[at] {
-					d.Notes = append(d.Notes, literalHeldNote)
-					d.Help = []string{"declare another variable for the other place, and leave `" + o.Name + "` as it is"}
 				}
 				c.report(d)
 				return invalid()
@@ -1099,6 +1167,10 @@ func (c *checker) duplicated(src int32, elem types.Type, name string, cloning st
 		d.Help = []string{cloning}
 	} else {
 		d.Help = []string{moving}
+		if T.Under(elem) != types.KindOptional {
+			// `take` leaves `none` behind, which only an optional element can hold.
+			d.Help = []string{strings.Replace(moving, "`replace` or `take` takes each out of a slice that can be written", "`replace` takes each out of a slice that can be written, in exchange for another value of its type", 1)}
+		}
 	}
 	c.report(d)
 	return true
@@ -1119,6 +1191,8 @@ func (c *checker) samePlace(a int32, b int32) bool {
 		return c.tree.Name(na.B) == c.tree.Name(nb.B) && c.samePlace(na.A, nb.A)
 	case syntax.NodeIndex:
 		return c.samePlace(na.A, nb.A) && c.sameValue(na.B, nb.B)
+	case syntax.NodeUnary:
+		return na.Op == syntax.Mul && nb.Op == syntax.Mul && c.samePlace(na.A, nb.A)
 	}
 	return false
 }

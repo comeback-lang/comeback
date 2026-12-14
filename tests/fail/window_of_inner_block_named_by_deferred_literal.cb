@@ -1,0 +1,22 @@
+package main
+
+type P struct {
+	n  int
+	xs []int
+}
+
+func fill(xs inout var []int, n int) { xs = append(xs, n) }
+
+func set(xs inout []int, n int) { xs[0] = n }
+
+func main() {
+	all := []int{1, 2, 3}
+	if len(all) > 1 {
+		w := &all[1:]
+		defer func() {
+			set(&w, 4)
+			println(w[0], w[1])
+		}()
+	}
+	println("done")
+}

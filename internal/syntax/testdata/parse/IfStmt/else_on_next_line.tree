@@ -36,4 +36,4 @@ error[E0101]: `else` must be on the same line as the `}` before it
 help: move the `else` up
   |
 6 |     } else {
-  |      +
+  |      ~

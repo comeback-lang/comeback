@@ -1,0 +1,15 @@
+error[E0810]: `pts` is changed while `a` borrows from it
+  at fail/place_changed_while_local_lent_copy_type_as_interface.cb:14:2
+   |
+13 |     var a Getter = &pts[0]
+   |                    ~~~~~~~ `a` borrows `pts` here
+14 |     pts = append(pts, Point{5, 6}, Point{7, 8}, Point{9, 10})
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `pts` is changed here
+15 |     println(a.Get())
+   |             ~~~~~~~ `a` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `a` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+cb: found 1 error; run `cb explain E0810` to read more about it

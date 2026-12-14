@@ -1,0 +1,9 @@
+error[E0915]: `"./store"` is not the path of a package
+  at fail/import_path_relative_without_module.cb:3:8
+  |
+3 | import "./store"
+  |        ^^^^^^^^^ an import names a package by its whole path, from the module path on, and never from the directory of the file
+  |
+note: an import path is the module path of the program followed by the directory of the package below the root of the module, with `/` between the elements, as in `"example.com/app/store"`
+
+cb: found 1 error; run `cb explain E0915` to read more about it

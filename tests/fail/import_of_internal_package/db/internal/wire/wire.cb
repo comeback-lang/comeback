@@ -1,0 +1,5 @@
+package wire
+
+func Send() {
+	println("sent")
+}

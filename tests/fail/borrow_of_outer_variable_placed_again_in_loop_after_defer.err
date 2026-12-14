@@ -1,0 +1,13 @@
+error[E0812]: `other` is borrowed for writing again in a later turn of the loop, while a deferred call of an earlier turn holds it
+  at fail/borrow_of_outer_variable_placed_again_in_loop_after_defer.cb:12:10
+   |
+10 |         defer fill(&row, i)
+   |                    ~~~~ a deferred call is given `row` here, and holds `other` through it until the function returns
+11 |         if i == 0 {
+12 |             row = &other[0]
+   |                   ^^^^^^^^^ `row` borrows `other` here, and the loop may come back to this statement
+   |
+note: a deferred call that is given a borrow with `&` holds the place the borrow refers to until the function returns. Each turn of the loop that defers the call holds the place once more, and while one deferred call holds it, nothing else borrows it for writing
+help: do in the loop what does not have to wait, or defer one call outside the loop that goes through the values again
+
+cb: found 1 error; run `cb explain E0812` to read more about it

@@ -1,0 +1,37 @@
+package main
+
+func one() int {
+	type Shape interface {
+		Area() int
+	}
+	var s Shape = T{n: 3}
+	f := s.Area
+	return f()
+}
+
+func two() int {
+	type Shape interface {
+		Aaa() int
+		Area() int
+	}
+	var s Shape = T{n: 4}
+	f := s.Area
+	return f()
+}
+
+type T struct {
+	n int
+}
+
+func (t T) Area() int {
+	return t.n
+}
+
+func (t T) Aaa() int {
+	return 77
+}
+
+func main() {
+	println(one())
+	println(two())
+}

@@ -1,0 +1,13 @@
+package main
+
+import "example.com/app/shapes"
+
+type Big struct {
+	shapes.Circle
+	Name string
+}
+
+func main() {
+	b := Big{Circle: shapes.New(2), Name: "big"}
+	println(b.Radius, b.label)
+}

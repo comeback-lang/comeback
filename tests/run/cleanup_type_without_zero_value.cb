@@ -1,0 +1,73 @@
+// A type with a cleanup method has no zero value, and its values are not duplicated:
+// the method runs once for every value, and only ever sees one that the program made.
+// What is written in place of the forms that would need a zero value or a copy.
+package main
+
+type Count int
+
+func (c inout Count) cleanup() { println("  gone", int(c)) }
+
+type Name string
+
+func (n inout Name) cleanup() { println("  forgotten", string(n)) }
+
+func name(a string, b string) Name { return Name(a + b) }
+
+// An entry is changed where there is one, and made where there is none.
+func add(m inout map[string]Count, k string) {
+	if e := &m[k] {
+		e++
+	} else {
+		m[k] = Count(1)
+	}
+}
+
+func pick(first bool) Count {
+	var c Count
+	if first {
+		c = Count(10)
+	} else {
+		c = Count(20)
+	}
+	return c
+}
+
+func main() {
+	println("entries")
+	m := map[string]Count{}
+	add(&m, "a")
+	add(&m, "a")
+	add(&m, "b")
+	println(len(m))
+
+	println("a variable is given its value later")
+	p := pick(true)
+	println(int(p))
+
+	println("a slice is built by append")
+	cs := make([]Count, 0, 2)
+	cs = append(cs, Count(1))
+	cs = append(cs, Count(2))
+	println(len(cs))
+	cs = cs[:0]
+
+	println("the larger of what two values hold")
+	x := name("ab", "cd")
+	y := name("ef", "gh")
+	println(max(string(x), string(y)), min(int(p), 3))
+	if x < y {
+		println("x comes first")
+	}
+
+	println("part of the string it holds")
+	part := string(x)[1:]
+	bs := []byte(x)
+	back := Name(bs)
+	println(part, len(bs), string(back), x[0])
+
+	println("a loop counts over the number it holds")
+	for i := range int(p) / 5 {
+		println(i)
+	}
+	println("the end")
+}

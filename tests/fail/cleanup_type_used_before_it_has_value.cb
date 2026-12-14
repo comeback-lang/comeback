@@ -1,0 +1,10 @@
+package main
+
+type Res struct{ name string }
+
+func (r inout Res) cleanup() { println("free", r.name) }
+
+func main() {
+	var r Res
+	println(r.name)
+}

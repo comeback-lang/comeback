@@ -30,6 +30,10 @@ func CheckBut(p mir.Program, skip []bool) []diag.Diagnostic {
 			continue
 		}
 		c := &checker{p: p, f: p.Funcs[i], names: names, said: map[string]bool{}, again: again[i]}
+		// The messages on a function name types as its package does, and those of
+		// another package as its file does.
+		c.p.Types.View(c.f.Pkg)
+		c.p.Types.SetPackages(shownIn(p, c.f))
 		c.values()
 		if len(c.diags) == 0 {
 			// A value that is used after it moved is one mistake, and what follows
@@ -370,8 +374,45 @@ func (c *checker) neverGiven(pr problem, local mir.Local, root string, maybe boo
 		d.Related = []diag.Label{{Span: local.Span, Text: root + " is declared here without a value"}}
 	}
 	d.Notes = []string{typeName + " has no zero value, so " + root + " holds nothing until it is assigned"}
+	if T.HasCleanup(local.Type) {
+		d.Notes = []string{typeName + " has a cleanup method, which only ever sees a value that the program made: the type has no zero value, so " + root + " holds nothing until it is assigned"}
+	} else if T.Under(local.Type) == types.KindStruct {
+		// A struct has no zero value through a field: the message names it.
+		for i := 0; i < T.NumFields(local.Type); i++ {
+			field := T.Field(local.Type, i)
+			if T.HasZero(field.Type) {
+				continue
+			}
+			why := "a `" + T.String(field.Type) + "`, which has no zero value"
+			if T.HasCleanup(field.Type) {
+				why = "a `" + T.String(field.Type) + "`, which has a cleanup method: such a method only ever sees a value that the program made"
+			}
+			d.Notes = []string{typeName + " has no zero value: its field `" + field.Name + "` is " + why + ". So " + root + " holds nothing until it is assigned"}
+			if pr.how == howPart {
+				d.Notes[0] += ", and a part of it cannot be stored before the whole"
+			}
+			break
+		}
+	}
 	if maybe {
 		d.Notes = append(d.Notes, "the compiler follows every way through the function, and one that leaves "+root+" without a value is enough")
+	}
+	captured := false
+	for _, block := range c.f.Blocks {
+		for _, s := range block.Stmts {
+			if s.Kind == mir.StmtAssign && s.Rv == mir.RvClosure && s.Span.Start <= pr.span.Start && pr.span.End <= s.Span.End {
+				captured = true
+			}
+		}
+	}
+	if captured && pr.how == howRead && !result {
+		// The use is a function literal that captures the variable, which it may
+		// only assign: the literal borrows it where it is written.
+		d.Message = root + " is captured by a function literal before it has a value"
+		d.Primary.Text = "the function literal uses " + root + " here, and " + root + " has no value yet"
+		d.Notes = append(d.Notes, "a function literal borrows the variables it uses where it is written, also one that it only assigns: the variable has to hold a value there")
+		d.Help = []string{"give " + root + " a value where it is declared, or let the function literal return the value and assign " + root + " from the call"}
+		return d
 	}
 	switch {
 	case pr.how == howPart:
@@ -382,4 +423,22 @@ func (c *checker) neverGiven(pr problem, local mir.Local, root string, maybe boo
 		d.Help = []string{"assign " + root + " on every way that leads here, or give it a value where it is declared"}
 	}
 	return d
+}
+
+// shownIn returns, for each package of the program, the name that the file of a
+// function writes a type of it with: the name the file imports the package under, and
+// the name of the package where the file does not import it.
+func shownIn(p mir.Program, f mir.Func) []string {
+	all := p.Types.Packages()
+	names := make([]string, len(all))
+	copy(names, all)
+	if f.File < 0 || int(f.File) >= len(p.Files) {
+		return names
+	}
+	for _, im := range p.Files[f.File].Imports {
+		if im.Pkg >= 0 && int(im.Pkg) < len(names) && im.Name != "_" {
+			names[im.Pkg] = im.Name
+		}
+	}
+	return names
 }

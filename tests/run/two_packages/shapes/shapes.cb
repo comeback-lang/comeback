@@ -1,0 +1,51 @@
+package shapes
+
+const Unit = 2
+
+var Count = start()
+
+var names []string
+
+type Circle struct {
+	Radius int
+	label  string
+}
+
+type Shape interface {
+	Area() int
+}
+
+func start() int {
+	println("shapes: variables")
+	return 0
+}
+
+func init() {
+	println("shapes: init")
+	names = append(names, "circle")
+	Count = len(names)
+}
+
+func New(radius int) Circle {
+	return Circle{Radius: radius, label: "made"}
+}
+
+func (c Circle) Area() int {
+	return 3 * square(c.Radius)
+}
+
+func (c Circle) Label() string {
+	return c.label
+}
+
+func square(x int) int {
+	return x * x
+}
+
+func Total(all []Shape) int {
+	sum := 0
+	for i := 0; i < len(all); i++ {
+		sum += all[i].Area()
+	}
+	return sum
+}

@@ -1,0 +1,26 @@
+File package=main
+  ConstDecl
+    ConstSpec
+      names:
+        Ident limit
+      values:
+        Int 10
+  ImportDecl
+    ImportSpec
+      path: String "app/store"
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+
+error[E0101]: an `import` declaration stands before the other declarations of its file
+  at ImportDecl/after_declaration.cb:5:1
+  |
+3 | const limit = 10
+  | ~~~~~ the `const` declaration that comes first
+4 |
+5 | import "app/store"
+  | ^^^^^^ this import comes after a declaration
+  |
+note: a file names what it imports at its top, right after the package clause, so that one look there says what the file depends on
+help: move the import above the first declaration of the file

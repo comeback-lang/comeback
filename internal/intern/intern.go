@@ -25,6 +25,18 @@ func (t *Table) Intern(s string) int32 {
 	return id
 }
 
+// Clone returns a table of its own with the same strings and ids.
+func (t Table) Clone() Table {
+	c := Table{ids: map[string]int32{}, names: []string{}}
+	for i, name := range t.names {
+		c.names = append(c.names, name)
+		if i > 0 {
+			c.ids[name] = int32(i)
+		}
+	}
+	return c
+}
+
 // Lookup returns the id of a string that was interned before.
 func (t Table) Lookup(s string) (int32, bool) {
 	id, seen := t.ids[s]

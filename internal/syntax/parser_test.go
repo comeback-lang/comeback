@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -96,12 +97,73 @@ func checkTree(t *testing.T, tree Tree) {
 			walk(child, n.Span)
 		}
 	}
-	walk(tree.Root, source.Span{Start: 0, End: size})
-	if tree.Package != 0 {
-		if tree.Nodes[tree.Package].Kind != NodeIdent {
-			t.Errorf("the package node is not an identifier")
+	if len(tree.Files) == 0 || tree.Files[0].Root != tree.Root || tree.Files[0].Package != tree.Package {
+		t.Errorf("the tree does not start with its first file")
+	}
+	for _, file := range tree.Files {
+		walk(file.Root, source.Span{Start: 0, End: size})
+		if file.Package != 0 {
+			if tree.Nodes[file.Package].Kind != NodeIdent {
+				t.Errorf("the package node is not an identifier")
+			}
+			seen[file.Package] = true
 		}
-		seen[tree.Package] = true
+	}
+}
+
+// TestParseSeveralFiles parses a build of three files into one tree. Each file has a
+// root of its own, a mistake is reported in the file that holds it, and nothing that
+// is left open in one file reaches into the next.
+func TestParseSeveralFiles(t *testing.T) {
+	first := "package store\n\nimport \"app/shapes\"\n\nfunc Open() {\n\tprintln(\"open\"\n"
+	second := "package store\n\nfunc Close() {}\n\nconst x = /* never closed"
+	third := "package main\n\nimport st \"app/store\"\n\nfunc main() { st.Open( }\n"
+	file := source.Join([]source.File{source.New("store/a.cb", first), source.New("store/b.cb", second), source.New("main.cb", third)})
+	toks, lexDiags := Lex(file)
+	ends := 0
+	for _, tok := range toks {
+		if tok.Kind == EOF {
+			ends++
+		}
+	}
+	if ends != 3 {
+		t.Fatalf("got %d EOF tokens, want one for each file", ends)
+	}
+	tree, parseDiags := Parse(file, toks)
+	checkTree(t, tree)
+	if len(tree.Files) != 3 {
+		t.Fatalf("got %d files, want 3", len(tree.Files))
+	}
+	parts := file.Parts()
+	for i, want := range []string{"store", "store", "main"} {
+		root := tree.Node(tree.Files[i].Root)
+		if got := tree.Name(tree.Files[i].Package); got != want {
+			t.Errorf("file %d: package %q, want %q", i, got, want)
+		}
+		if root.Span.Start != parts[i].Start || root.Span.End != parts[i].Start+len(parts[i].Text) {
+			t.Errorf("file %d: the root spans %d..%d, the file %d..%d", i, root.Span.Start, root.Span.End, parts[i].Start, parts[i].Start+len(parts[i].Text))
+		}
+	}
+	// The function of the second file and the import of the third are there, whatever
+	// the first file left open.
+	dump := Dump(tree)
+	for _, want := range []string{"name: Ident Close", "name: Ident st\n      path: String \"app/store\""} {
+		if !strings.Contains(dump, want) {
+			t.Errorf("the tree lacks %q:\n%s", want, dump)
+		}
+	}
+	diags := append(lexDiags, parseDiags...)
+	diag.Sort(diags)
+	where := []string{}
+	for _, d := range diags {
+		path, line, _ := file.Where(d.Primary.Span.Start)
+		where = append(where, path+":"+strconv.Itoa(line))
+	}
+	if got, want := strings.Join(where, " "), "store/a.cb:5 store/a.cb:6 store/b.cb:5 main.cb:5"; got != want {
+		t.Errorf("mistakes at %s, want %s", got, want)
+		for _, d := range diags {
+			t.Log(diag.Render(file, d))
+		}
 	}
 }
 

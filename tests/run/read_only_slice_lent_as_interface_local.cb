@@ -1,0 +1,47 @@
+// A slice that the function may only read is lent to a local of an interface type for
+// reading: the methods that read can be called on it, and it is lent on to a call.
+package main
+
+type Lener interface{ Len() int }
+
+type Pusher interface {
+	inout var Push(v int)
+	inout Set(i int, v int)
+	Len() int
+}
+
+type Stack []int
+
+func (s Stack) Len() int { return len(s) }
+
+func (s inout var Stack) Push(v int) { s = append(s, v) }
+
+func (s inout Stack) Set(i int, v int) { s[i] = v }
+
+func show(l Lener) {
+	println(l.Len())
+}
+
+func count(rows []Stack, one Stack) int {
+	var first Lener = &rows[0]
+	var whole Pusher = &one
+	show(first)
+	return first.Len() + whole.Len()
+}
+
+func main() {
+	rows := []Stack{{1, 2}, {3}}
+	println(count(rows, Stack{1, 2, 3}))
+
+	// An element reached through a window that is only read.
+	r := rows[1:2]
+	var b Lener = &r[0]
+	println(b.Len())
+
+	// The slice that owns its elements is lent for writing, as before.
+	own := Stack{7}
+	var p Pusher = &own
+	p.Push(8)
+	p.Set(0, 6)
+	println(p.Len(), own[0], own[1])
+}

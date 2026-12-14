@@ -1,0 +1,5 @@
+package points
+
+func Sum(p struct{ x int }) int {
+	return p.x
+}

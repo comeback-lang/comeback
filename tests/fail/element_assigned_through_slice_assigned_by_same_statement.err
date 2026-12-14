@@ -1,0 +1,16 @@
+error[E0821]: `xs[0]` is found through `xs`, which the same statement assigns
+  at fail/element_assigned_through_slice_assigned_by_same_statement.cb:6:6
+  |
+6 |     xs, xs[0] = ys, 8
+  |     ~~ `xs` is given another value here, before `xs[0]` is found
+  |         ^^^^^ this is an element of the slice `xs`
+  |
+note: the places on the left of one assignment are assigned from left to right, so `xs[0]` would be found through the new value. In Go every place is found before anything is stored, and the statement would write through the old one; where the old value is a slice that the variable owns, it is freed by then. cb refuses the statement in place of giving it another meaning
+help: write two statements: this order writes through `xs` as it is before the statement, which is what Go does
+  |
+6 |     xs[0] = 8
+  |       ~~~~~~~
+7 |     xs = ys
+  |     ~~~~~~~
+
+cb: found 1 error; run `cb explain E0821` to read more about it

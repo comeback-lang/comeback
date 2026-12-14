@@ -1,0 +1,12 @@
+package main
+
+import "example.com/app/files"
+
+func main() {
+	f := files.Open(3)
+	println(files.Number(f))
+	g := files.Wrap(files.Raw{Name: "g"})
+	println(g.Name)
+	h := files.File{Name: "h"}
+	files.Keep(h)
+}

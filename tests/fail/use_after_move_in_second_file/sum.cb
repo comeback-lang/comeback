@@ -1,0 +1,10 @@
+package main
+
+func keep(xs sink []int) int {
+	return len(xs)
+}
+
+func total(xs sink []int) int {
+	n := keep(xs)
+	return n + len(xs)
+}

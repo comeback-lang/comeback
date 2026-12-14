@@ -8,6 +8,6 @@ note: an error that reaches the end of `main` is written to standard error as `e
 help: a `Missing` is an `error`: declare `main` with that type
   |
 7 | func main() ! error {
-  |               +++++
+  |               ~~~~~
 
 cb: found 1 error; run `cb explain E0217` to read more about it

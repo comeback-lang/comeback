@@ -1,0 +1,16 @@
+package main
+
+// A cleanup method of a slice type does not give its receiver a new slice either:
+// `append` takes the old value over, but the new one would never be cleaned up.
+
+type Bag []int
+
+func (b inout var Bag) cleanup() {
+	println("bag", len(b))
+	b = append(b, 9)
+}
+
+func main() {
+	b := Bag([]int{1, 2})
+	println(len(b))
+}

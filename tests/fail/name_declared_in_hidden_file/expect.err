@@ -1,0 +1,10 @@
+error[E0201]: undefined name `draft`
+  at fail/name_declared_in_hidden_file/main.cb:4:10
+  |
+4 |     println(draft())
+  |             ^^^^^ no file of this build declares `draft`
+  |
+note: `draft` is declared in `_draft.cb`, which is no part of the package: a file whose name starts with `_` or `.` is left out of every build
+help: give the file a name that starts with a letter, or move the declaration to a file of the package
+
+cb: found 1 error; run `cb explain E0201` to read more about it

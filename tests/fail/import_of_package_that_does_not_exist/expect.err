@@ -1,0 +1,17 @@
+error[E0903]: package `example.com/app/stroe` does not exist
+  at fail/import_of_package_that_does_not_exist/main.cb:3:8
+  |
+3 | import "example.com/app/stroe"
+  |        ^^^^^^^^^^^^^^^^^^^^^^^ cb looked in `fail/import_of_package_that_does_not_exist/stroe`, which does not exist
+  at fail/import_of_package_that_does_not_exist/cb.mod:1:8
+  |
+1 | module example.com/app
+  |        ~~~~~~~~~~~~~~~ the packages of `example.com/app` are the directories below this file
+  |
+note: the path of a package is the module path followed by the directory of the package below the root of the module
+help: a package of this module with a name close to it is `example.com/app/store`
+  |
+3 | import "example.com/app/store"
+  |                           ~~
+
+cb: found 1 error; run `cb explain E0903` to read more about it

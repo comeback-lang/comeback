@@ -108,9 +108,10 @@ func (p *parser) coreType() (int32, bool) {
 		}
 		node = p.ident()
 		if p.tok().Kind == Period && p.peek().Kind == Ident {
-			span := source.Span{Start: start, End: p.peek().Span.End}
-			p.unsupportedWithHelp(span, "types of other packages", []string{"this version of cb compiles one package, so every type is declared in the file itself"})
-			return 0, false
+			// A type of another package: `shapes.Circle`.
+			p.advance()
+			name := p.ident()
+			node = p.add(Node{Kind: NodeSelector, Span: p.span(start), A: node, B: name})
 		}
 		if p.tok().Kind == LeftBracket && p.tok().Span.Start == p.previousEnd(0) {
 			p.unsupported(p.group(), "type arguments")
@@ -503,7 +504,13 @@ func (p *parser) field() (int32, bool) {
 		}
 		if p.peek().Kind == Ident {
 			typeName := p.file.Slice(p.peek().Span)
-			d.Help = []string{"give the field a name, as in `" + lowerFirst(typeName) + " *" + typeName + "`"}
+			written := typeName
+			if p.peekAt(2).Kind == Period && p.peekAt(3).Kind == Ident {
+				// A type of another package: the field is named after the type.
+				typeName = p.file.Slice(p.peekAt(3).Span)
+				written += "." + typeName
+			}
+			d.Help = []string{"give the field a name, as in `" + lowerFirst(typeName) + " *" + written + "`"}
 		}
 		p.fail(d)
 		return 0, false

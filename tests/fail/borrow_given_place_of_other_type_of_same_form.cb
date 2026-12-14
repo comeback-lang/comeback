@@ -1,0 +1,12 @@
+package main
+
+type Row []int
+
+func main() {
+	rows := [][]int{[]int{1}}
+	r := Row{1}
+	h := &rows[0]
+	h = append(h, 2)
+	h = &r
+	println(len(h))
+}

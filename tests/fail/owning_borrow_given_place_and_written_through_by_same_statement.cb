@@ -1,0 +1,8 @@
+package main
+
+func main() {
+	grid := [][]int{[]int{1}, []int{2, 3}}
+	row := &grid[0]
+	row, row[0] = &grid[1], 50
+	println(row[0])
+}

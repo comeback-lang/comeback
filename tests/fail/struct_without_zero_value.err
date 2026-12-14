@@ -6,7 +6,7 @@ error[E0704]: `d` is used before it has a value
 23 |     println(d.name)
    |             ^^^^^^ `d` has no value here
    |
-note: `Drawing` has no zero value, so `d` holds nothing until it is assigned
+note: `Drawing` has no zero value: its field `shape` is a `Shape`, which has no zero value. So `d` holds nothing until it is assigned
 help: assign `d` on every way that leads here, or give it a value where it is declared
 
 cb: found 1 error; run `cb explain E0704` to read more about it

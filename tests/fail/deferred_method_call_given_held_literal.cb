@@ -1,0 +1,18 @@
+package main
+
+func fill(xs inout var []int, n int) { xs = append(xs, n) }
+
+type R struct{ k int }
+
+func (r R) Run(f func()) {
+	f()
+	println("run", r.k)
+}
+
+func main() {
+	out := []int{1}
+	g := func() { fill(&out, 4) }
+	out = append(out, 2)
+	r := R{k: 1}
+	defer r.Run(g)
+}

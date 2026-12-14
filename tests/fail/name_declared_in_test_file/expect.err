@@ -1,0 +1,10 @@
+error[E0201]: undefined name `sample`
+  at fail/name_declared_in_test_file/main.cb:4:10
+  |
+4 |     println(sample())
+  |             ^^^^^^ no file of this build declares `sample`
+  |
+note: `sample` is declared in `main_test.cb`, a test of the package: a file that ends in `_test.cb` is built by `cb test` only, and the program cannot use what it declares
+help: move the declaration to a file of the program, or keep its use in the tests
+
+cb: found 1 error; run `cb explain E0201` to read more about it

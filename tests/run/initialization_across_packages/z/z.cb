@@ -1,0 +1,15 @@
+package z
+
+var Value = start()
+
+var Steps = 0
+
+func start() int {
+	println("z: variables")
+	return 100
+}
+
+func init() {
+	println("z: init")
+	Steps++
+}

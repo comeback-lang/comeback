@@ -1,0 +1,8 @@
+package main
+
+import geo "example.com/app/shapes"
+
+func main() {
+	var c geo.Circle = 5
+	println(c.Radius)
+}

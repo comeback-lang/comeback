@@ -1,0 +1,18 @@
+error[E0903]: package `example.com/app/empty` does not exist
+  at fail/import_path_case_names_directory_with_package_below/main.cb:3:8
+  |
+3 | import "example.com/app/empty"
+  |        ^^^^^^^^^^^^^^^^^^^^^^^ cb looked in `fail/import_path_case_names_directory_with_package_below/empty`, and the directory is named `fail/import_path_case_names_directory_with_package_below/Empty`, which holds no comeback source files; the one package below it is `example.com/app/Empty/sub`
+  at fail/import_path_case_names_directory_with_package_below/cb.mod:1:8
+  |
+1 | module example.com/app
+  |        ~~~~~~~~~~~~~~~ the packages of `example.com/app` are the directories below this file
+  |
+note: the path of a package is the module path followed by the directory of the package below the root of the module
+note: a path is written as its directories are named, letter for letter. A disk that takes upper and lower case for the same letter would find this directory and another would not, so cb compares the names itself: a program that builds on one system builds on all
+help: write the path as the directories are named: `example.com/app/Empty/sub`
+  |
+3 | import "example.com/app/Empty/sub"
+  |                         ~~~~~~~~~
+
+cb: found 1 error; run `cb explain E0903` to read more about it

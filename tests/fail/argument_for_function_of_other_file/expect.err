@@ -1,0 +1,11 @@
+error[E0402]: `"4"` is a string, but parameter `n` of `double` is `int`
+  at fail/argument_for_function_of_other_file/main.cb:4:17
+  |
+4 |     println(double("4"))
+  |                    ^^^ expected `int`, found a string
+  at fail/argument_for_function_of_other_file/numbers.cb:3:13
+  |
+3 | func double(n int) int {
+  |             ~ parameter `n` of `double` is declared here
+
+cb: found 1 error; run `cb explain E0402` to read more about it

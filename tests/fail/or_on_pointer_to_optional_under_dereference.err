@@ -1,0 +1,15 @@
+error[E0503]: `p` is always there, so `or` has nothing to handle
+  at fail/or_on_pointer_to_optional_under_dereference.cb:31:21
+   |
+31 |     var a Setter = &*p or {
+   |                      ~ this is `*(St?)`, which is neither an optional nor a result
+   |                        ^^^^ `or` handles a value that is missing, or an error
+   |
+note: `or` belongs to the operand right before it: in `*p or { ... }` that is `p`, and the `*` applies to what the `or` gives
+help: to handle what `p` owns, which is a `St?`, put the `*` in parentheses with it: `(*p)`
+help: handle what `p` owns
+   |
+31 |     var a Setter = &(*p) or {
+   |                     +  +
+
+cb: found 1 error; run `cb explain E0503` to read more about it

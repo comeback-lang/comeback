@@ -1,0 +1,16 @@
+package main
+
+type P struct {
+	n int
+}
+
+// The block of `p` ends, and the deferred literal still uses what `p` borrows.
+func main() {
+	ps := []P{{n: 1}, {n: 2}}
+	{
+		p := &ps[0]
+		defer func() { println(p.n) }()
+		p.n = 3
+	}
+	ps = append(ps, P{n: 3})
+}

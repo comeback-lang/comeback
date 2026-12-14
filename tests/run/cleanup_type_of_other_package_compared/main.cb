@@ -1,0 +1,39 @@
+package main
+
+import "example.com/app/files"
+
+// Outside the package that declares it, a type with a cleanup method is not made from
+// a constant or by an operator. It is still compared, with a constant too, and a
+// variable of it is given a value on every path before it is used.
+func main() {
+	b := files.Open(3)
+	if b == 3 {
+		println("three")
+	}
+	switch b {
+	case 1:
+		println("the standard one")
+	case 3:
+		println("case three")
+	}
+	var z files.Fd
+	if b.Number() > 2 {
+		z = files.Next(b)
+	} else {
+		z = files.Open(9)
+	}
+	var o files.Fd? = none
+	println(z.Number(), b < 1, b != z)
+	if v := o {
+		println(v.Number())
+	}
+	n := files.Named("ab")
+	if n == "ab" && n < "b" {
+		println(n.Text(), len(n), n[0])
+	}
+	for i, r := range n {
+		println(i, r)
+	}
+	x := files.Std()
+	println(x.Number())
+}

@@ -1,0 +1,14 @@
+package main
+
+type Name string
+
+func (n inout Name) cleanup() { println("forget", string(n)) }
+
+// A conversion to the runes or the bytes of a string type with a cleanup method makes
+// a slice of its own: the name is cleaned up once.
+func main() {
+	n := Name("héllo")
+	rs := []rune(n)
+	bs := []byte(n)
+	println(len(rs), len(bs), string(rs[1]))
+}

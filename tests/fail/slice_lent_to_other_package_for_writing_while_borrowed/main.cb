@@ -1,0 +1,10 @@
+package main
+
+import "example.com/app/store"
+
+func main() {
+	items := []store.Item{{Name: "a"}}
+	first := &items[0]
+	store.Add(&items, "b")
+	println(first.Name)
+}

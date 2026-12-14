@@ -1,0 +1,15 @@
+error[E0204]: the package `example.com/app/shapes` is imported twice
+  at fail/package_imported_twice/main.cb:5:2
+  |
+4 |     "example.com/app/shapes"
+  |     ~~~~~~~~~~~~~~~~~~~~~~~~ first imported here
+5 |     "example.com/app/shapes"
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^ imported again here
+  |
+note: one import makes the package known in all of the file
+help: remove the second import
+  |
+5 |     "example.com/app/shapes"
+  |     ------------------------
+
+cb: found 1 error; run `cb explain E0204` to read more about it

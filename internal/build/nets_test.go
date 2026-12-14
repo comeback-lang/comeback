@@ -3,11 +3,13 @@ package build
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/comeback-lang/comeback/internal/check"
 	"github.com/comeback-lang/comeback/internal/diag"
 	"github.com/comeback-lang/comeback/internal/drop"
+	"github.com/comeback-lang/comeback/internal/load"
 	"github.com/comeback-lang/comeback/internal/lower"
 	"github.com/comeback-lang/comeback/internal/mir"
 	"github.com/comeback-lang/comeback/internal/own"
@@ -93,7 +95,6 @@ func TestFunctionValuesHaveTwoNets(t *testing.T) {
 		{"window_rebound_while_captured_for_writing", diag.UsedWhileLent},
 		{"window_rebound_while_deferred_literal_reaches_it", diag.ChangedWhileBorrowed},
 		{"window_rebound_while_lent_to_deferred_call", diag.UsedWhileLent},
-		{"row_rebound_while_captured", diag.ChangedWhileBorrowed},
 		// A deferred call that is lent a package variable for writing and names it.
 		{"deferred_call_lends_package_variable_it_names", diag.LentAndNamed},
 		{"deferred_method_lends_package_variable_it_names", diag.LentAndNamed},
@@ -134,6 +135,32 @@ func TestFunctionValuesHaveTwoNets(t *testing.T) {
 		{"window_lent_on_through_two_copies", diag.UsedWhileLent},
 		// Step 5a. A variable that reads a slice lent for writing leaves it to be read.
 		{"window_of_inout_slice_read_while_slice_written", diag.ChangedWhileBorrowed},
+		// Step 5b. A deferred call holds what it was given, or what a function literal
+		// it runs uses, until the function returns: a change in between would leave it
+		// with storage that is gone.
+		{"place_changed_after_borrow_given_to_deferred_call_went_on", diag.UsedWhileLent},
+		{"part_changed_after_borrow_given_to_deferred_call_went_on", diag.UsedWhileLent},
+		{"slice_changed_after_window_given_to_deferred_call_went_on", diag.ChangedWhileBorrowed},
+		{"place_changed_after_block_of_borrow_that_deferred_literal_names", diag.UsedWhileLent},
+		{"place_changed_before_panic_while_deferred_literal_names_borrow", diag.ChangedWhileBorrowed},
+		{"place_changed_while_deferred_call_given_borrow_uses_it", diag.UsedWhileLent},
+		{"place_changed_while_deferred_literal_names_borrow_made_from_another", diag.UsedWhileLent},
+		{"place_changed_while_deferred_literal_names_borrow_of_it", diag.UsedWhileLent},
+		{"place_changed_while_deferred_variable_with_literal_names_borrow", diag.UsedWhileLent},
+		{"place_changed_while_deferred_literal_uses_borrow_unwrapped_from_optional", diag.UsedWhileLent},
+		{"place_changed_while_deferred_call_uses_borrow_of_type_switch", diag.UsedWhileLent},
+		{"place_changed_while_deferred_function_value_calls_literal_that_uses_borrow", diag.UsedWhileLent},
+		{"borrow_changed_before_variable_with_literal_is_deferred", diag.UsedWhileLent},
+		{"variable_changed_before_variable_with_literal_is_deferred", diag.UsedWhileLent},
+		{"slice_grown_while_deferred_literal_names_window_of_it", diag.UsedWhileLent},
+		{"deferred_call_given_held_literal_among_other_values", diag.UsedWhileLent},
+		{"deferred_method_call_given_held_literal", diag.UsedWhileLent},
+		{"deferred_call_grows_slice_another_deferred_call_borrows", diag.UsedWhileLent},
+		{"deferred_variable_with_literal_writes_through_borrow_another_deferred_call_changes", diag.UsedWhileLent},
+		{"deferred_call_borrows_same_slice_in_every_turn", diag.UsedWhileLent},
+		{"deferred_calls_of_loop_take_turns_with_borrow", diag.ChangedWhileBorrowed},
+		{"deferred_call_replaces_element_another_deferred_call_borrows", diag.ChangedWhileBorrowed},
+		{"window_of_loop_turn_lent_to_deferred_call", diag.BorrowOutlives},
 	}
 	for _, c := range cases {
 		program := lowered(t, c.name)
@@ -145,6 +172,120 @@ func TestFunctionValuesHaveTwoNets(t *testing.T) {
 		}
 		// The same program with the checker left out.
 		after := drop.Elaborate(lowered(t, c.name))
+		problems := mir.Verify(after)
+		problems = append(problems, mir.VerifyFrees(after)...)
+		problems = append(problems, mir.VerifyBorrows(after)...)
+		if len(problems) == 0 {
+			t.Errorf("%s: without the ownership checker, no pass on MIR rejects the program", c.name)
+		}
+	}
+}
+
+// TestReceiverThatIsFunctionIsNotCalled takes a program whose method calls its
+// receiver, a function, and takes the receiver `inout` as it must. The receiver is then
+// made what a receiver in the default mode is, lent for reading: the type checker
+// refuses that program, and the verifier must refuse it too. A method that calls such
+// a receiver is entered again while it runs, through a field of a value that is only
+// read, an interface value or a package variable, and frees what an outer call uses.
+func TestReceiverThatIsFunctionIsNotCalled(t *testing.T) {
+	path := filepath.Join("..", "..", "tests", "run", "method_calls_receiver_that_is_function.cb")
+	text, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := source.New(path, string(text))
+	toks, diags := syntax.Lex(file)
+	tree, parseDiags := syntax.Parse(file, toks)
+	diags = append(diags, parseDiags...)
+	info, checkDiags := check.Check(tree)
+	diags = append(diags, checkDiags...)
+	if len(diags) > 0 {
+		t.Fatalf("the front end rejects the program: %s", diags[0].Message)
+	}
+	program := lower.Lower(tree, info)
+	if problems := mir.Verify(program); len(problems) > 0 {
+		t.Fatalf("the verifier rejects what lowering wrote: %v", problems)
+	}
+	found := false
+	for i, f := range program.Funcs {
+		if f.Name != "main.Handler.Serve" {
+			continue
+		}
+		found = true
+		recv := f.Params[0]
+		program.Funcs[i].Locals[recv].Ref = false
+		program.Funcs[i].Locals[recv].Dependent = true
+		program.Funcs[i].Locals[recv].ReadOnly = true
+	}
+	if !found {
+		t.Fatal("the program has no main.Handler.Serve")
+	}
+	want := "a function that was lent for reading"
+	for _, problem := range mir.Verify(program) {
+		if strings.Contains(problem, want) {
+			return
+		}
+	}
+	t.Errorf("the verifier accepts a call through a receiver that is lent for reading: %v", mir.Verify(program))
+}
+
+// loweredProgram returns the MIR of a must-fail case that is a directory, a program of
+// several packages, as lowering wrote it.
+func loweredProgram(t *testing.T, name string) mir.Program {
+	t.Helper()
+	prog, found := load.Load([]string{filepath.Join("..", "..", "tests", "fail", name)})
+	if len(found) > 0 {
+		t.Fatalf("%s: the program is not loaded: %s", name, found[0].Message)
+	}
+	toks, diags := syntax.Lex(prog.File)
+	tree, parseDiags := syntax.Parse(prog.File, toks)
+	diags = append(diags, parseDiags...)
+	packages, imports := []check.Package{}, []check.Import{}
+	for _, p := range prog.Packages {
+		packages = append(packages, check.Package{Path: p.Path, Name: p.Name, Files: p.Files})
+		for _, imp := range p.Imports {
+			imports = append(imports, check.Import{At: imp.Span.Start, Package: imp.Package})
+		}
+	}
+	tree, info, checkDiags := check.CheckProgram(tree, packages, imports, prog.Target)
+	diags = append(diags, checkDiags...)
+	if len(diags) > 0 {
+		t.Fatalf("%s: the front end rejects the program, so the case does not test the passes on MIR: %s", name, diags[0].Message)
+	}
+	program := lower.Lower(tree, info)
+	if problems := mir.Verify(program); len(problems) > 0 {
+		t.Fatalf("%s: the verifier rejects what lowering wrote: %v", name, problems)
+	}
+	return program
+}
+
+// TestTheNetsHoldAcrossPackages takes programs of several packages in which a rule of
+// ownership is broken across a package border: the value is declared in one package
+// and the function that takes, changes or names it in another. Two passes written
+// apart reject each of them, as inside one package.
+func TestTheNetsHoldAcrossPackages(t *testing.T) {
+	cases := []struct {
+		name string
+		code string
+	}{
+		{"value_given_to_sink_parameter_of_other_package_used_after", diag.UsedAfterMove},
+		{"use_after_move_in_imported_package", diag.UsedAfterMove},
+		{"slice_lent_to_other_package_for_writing_while_borrowed", diag.ChangedWhileBorrowed},
+		{"slice_lent_to_other_package_for_writing_and_reading", diag.OperandsOverlap},
+		{"literal_calls_other_package_while_borrowed", diag.UsedWhileLent},
+		{"variable_of_other_package_changed_while_borrowed", diag.ChangedWhileBorrowed},
+		{"variable_of_other_package_lent_to_function_that_names_it", diag.LentAndNamed},
+	}
+	for _, c := range cases {
+		program := loweredProgram(t, c.name)
+		found := own.Check(program)
+		if len(found) == 0 {
+			t.Errorf("%s: the ownership checker accepts the program", c.name)
+		} else if found[0].Code != c.code {
+			t.Errorf("%s: the ownership checker says %s, want %s", c.name, found[0].Code, c.code)
+		}
+		// The same program with the checker left out.
+		after := drop.Elaborate(loweredProgram(t, c.name))
 		problems := mir.Verify(after)
 		problems = append(problems, mir.VerifyFrees(after)...)
 		problems = append(problems, mir.VerifyBorrows(after)...)

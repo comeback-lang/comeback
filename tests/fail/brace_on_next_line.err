@@ -9,6 +9,6 @@ error[E0101]: the `{` of a function body must be on the same line as the signatu
 help: move the `{` up
   |
 3 | func main() {
-  |            +
+  |            ~
 
 cb: found 1 error; run `cb explain E0101` to read more about it

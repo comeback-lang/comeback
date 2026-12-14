@@ -1,0 +1,16 @@
+error[E0812]: `items` is read while `grow` captures it for writing
+  at fail/literal_calls_other_package_while_borrowed/main.cb:10:12
+   |
+ 8 |         store.Add(&items, "b")
+   |                    ~~~~~ the function literal writes `items` here
+ 9 |     }
+10 |     first := &items[0]
+   |               ^^^^^^^^ `items` is read here
+11 |     grow()
+   |     ~~~~~~ `grow` is used here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: a function literal that is only called, or lent to a call, borrows the variables it uses from the function around it: from where the literal is written to the last use of the function value
+help: use `grow` for the last time before this, or reach the value through `grow` until then
+
+cb: found 1 error; run `cb explain E0812` to read more about it

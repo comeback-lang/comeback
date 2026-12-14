@@ -1,0 +1,10 @@
+error[E0902]: `cb.mod` does not name its module
+  at fail/mod_file_without_module_line/cb.mod:1:1
+  |
+1 | cb 0.1
+  | ^ expected a line `module <path>`
+  |
+note: the module path is the start of the import path of every package of the program: with `module example.com/app`, the directory `store` is the package `"example.com/app/store"`
+help: add the line, or write the file again with `cb mod init <module path>`
+
+cb: found 1 error; run `cb explain E0902` to read more about it

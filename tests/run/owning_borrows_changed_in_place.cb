@@ -1,0 +1,95 @@
+package main
+
+// A variable that is declared with `&` from a place that owns its slice is that place:
+// `swap` and `replace` change the slice there, and `row = row[:n]` cuts it short. A
+// borrow is given another place before a function literal that uses it is written, and
+// after the last use of the literal.
+
+type Res struct {
+	id int
+}
+
+func (r inout Res) cleanup() {
+	println("cleanup", r.id)
+}
+
+type Point struct {
+	n int
+}
+
+func mk(id int, n int) []Res {
+	out := []Res{}
+	for i := 0; i < n; i++ {
+		out = append(out, Res{id: id + i})
+	}
+	return out
+}
+
+func fill(dst inout var []int, n int) {
+	dst = append(dst, n)
+}
+
+func sum(xs []int) int {
+	total := 0
+	for i := 0; i < len(xs); i++ {
+		total += xs[i]
+	}
+	return total
+}
+
+func swapped() {
+	grid := [][]int{[]int{1}, []int{2, 3}}
+	xs := []int{7, 8, 9}
+	row := &grid[0]
+	swap(&row, &xs)
+	println(len(row), len(xs))
+	old := replace(&row, []int{4, 4})
+	println(len(old), len(row))
+	row = &grid[1]
+	swap(&xs, &row)
+	println(sum(grid[0]), sum(grid[1]), sum(xs))
+}
+
+func cut() {
+	grid := [][]Res{mk(10, 3), mk(20, 2)}
+	row := &grid[0]
+	row = row[:1]
+	println("cut", len(row))
+	row = append(row, Res{id: 13})
+	row = &grid[1]
+	row = row[0:0]
+	println("end", len(grid[0]), len(grid[1]))
+}
+
+func literals() {
+	a := Point{n: 1}
+	b := Point{n: 2}
+	c := Point{n: 3}
+	u := &a
+	u = &b
+	read := func() int { return u.n }
+	println(read())
+	u = &c
+	println(u.n, a.n)
+	grid := [][]int{[]int{1}, []int{2, 3}}
+	row := &grid[0]
+	row = &grid[1]
+	fill(&row, 4)
+	count := func() int { return len(row) }
+	println(count())
+	total := 0
+	for i := 0; i < len(grid); i++ {
+		each := &grid[i]
+		size := func() int { return len(each) }
+		total += size()
+		each = &grid[0]
+		total += len(each)
+	}
+	println(total)
+}
+
+func main() {
+	swapped()
+	cut()
+	literals()
+}

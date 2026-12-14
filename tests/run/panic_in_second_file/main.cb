@@ -1,0 +1,9 @@
+package main
+
+// A panic says where it happened: the file is the one that holds the line.
+
+func main() {
+	xs := []int{1, 2, 3}
+	println(at(xs, 1))
+	println(at(xs, 7))
+}

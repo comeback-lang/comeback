@@ -1,0 +1,11 @@
+package main
+
+func rows() ([]int, int) {
+	return []int{9}, 1
+}
+
+func main() {
+	grid := [][]int{[]int{1}, []int{2, 3}}
+	grid[0], grid[0][0] = rows()
+	println(grid[0][0])
+}

@@ -1,0 +1,12 @@
+error[E0410]: `Set` changes its receiver, but `a` is a borrow that cannot be written through
+  at fail/local_lent_read_only_slice_as_interface_changes_element.cb:20:2
+   |
+19 |     var a Pusher = &one
+   |         ~ `a` borrows from the parameter `one`, which the caller lent for reading
+20 |     a.Set(0, 9)
+   |     ^ this would change what `a` only reads
+   |
+note: what can be done through a borrow or a window is what can be done to the place it was made from
+help: to change what the caller lent, declare the parameter `one` in the mode `inout`
+
+cb: found 1 error; run `cb explain E0410` to read more about it

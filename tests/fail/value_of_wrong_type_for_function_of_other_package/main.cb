@@ -1,0 +1,8 @@
+package main
+
+import "example.com/app/shapes"
+
+func main() {
+	c := shapes.New("three")
+	println(c.Area())
+}

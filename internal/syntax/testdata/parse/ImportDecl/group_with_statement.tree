@@ -1,0 +1,11 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+
+error[E0101]: expected the path of a package, found identifier `x`
+  at ImportDecl/group_with_statement.cb:5:2
+  |
+5 |     x := 1
+  |     ^ each line of the group imports a package, as in `"app/store"`

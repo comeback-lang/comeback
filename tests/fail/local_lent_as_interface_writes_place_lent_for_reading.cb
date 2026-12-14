@@ -1,0 +1,34 @@
+package main
+
+type Setter interface {
+	inout Set(n int)
+	Get() int
+}
+
+type St struct {
+	n  int
+	xs []int
+}
+
+func (s inout St) Set(n int) {
+	s.n = n
+	s.xs = append(s.xs, n)
+}
+
+func (s St) Get() int {
+	return s.n + len(s.xs)
+}
+
+func mk() []St {
+	return []St{{n: 1, xs: []int{1}}, {n: 2, xs: []int{2}}}
+}
+
+func look(sts []St) {
+	var a Setter = &sts[0]
+	println(a.Get())
+	a.Set(3)
+}
+
+func main() {
+	look(mk())
+}

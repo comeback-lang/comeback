@@ -1,0 +1,13 @@
+package main
+
+type Row []int
+
+func grow(dst inout var []int) {
+	dst = append(dst, 1)
+}
+
+func main() {
+	r := Row{1}
+	grow(&r)
+	println(len(r))
+}

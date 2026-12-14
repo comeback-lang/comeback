@@ -1,0 +1,15 @@
+error[E0810]: `sts` is changed while `a` borrows from it
+  at fail/place_changed_while_local_lent_as_interface_uses_it.cb:29:2
+   |
+28 |     var a Setter = &sts[0]
+   |                    ~~~~~~~ `a` borrows `sts` here
+29 |     sts = append(sts, St{n: 3, xs: []int{}})
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `sts` is changed here
+30 |     println(a.Get())
+   |             ~~~~~~~ `a` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `a` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+cb: found 1 error; run `cb explain E0810` to read more about it

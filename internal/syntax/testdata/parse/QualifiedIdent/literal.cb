@@ -1,0 +1,7 @@
+package main
+
+func main() {
+	c := shapes.Circle{Radius: 2}
+	all := []shapes.Circle{{Radius: 1}, shapes.Circle{Radius: 3}}
+	println(c.Radius, len(all))
+}

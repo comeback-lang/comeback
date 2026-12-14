@@ -1,0 +1,14 @@
+error[E0918]: `int(f)` turns a `files.Fd` into `int`, which only package `example.com/app/files` does
+  at fail/conversion_from_cleanup_type_of_other_package/main.cb:7:7
+  |
+7 |     n := int(f)
+  |          ^^^^^^ a conversion from `files.Fd`, written outside the package that declares the type
+  at fail/conversion_from_cleanup_type_of_other_package/files/files.cb:5:19
+  |
+5 | func (f inout Fd) cleanup() {
+  |                   ~~~~~~~ the cleanup method of `files.Fd` is declared here, in package `example.com/app/files`
+  |
+note: `files.Fd` has a cleanup method, which runs once for every value of the type, where the value dies. A value that is turned into `int` dies as that, and the method never runs for it; so the package that declares the type is the one place where a value of it is taken apart
+help: use what package `example.com/app/files` exports to get at what `f` holds
+
+cb: found 1 error; run `cb explain E0918` to read more about it

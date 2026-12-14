@@ -1,0 +1,18 @@
+package main
+
+type Point struct {
+	x int
+	y int
+}
+
+type Pt Point
+
+func bump(p inout Pt) {
+	p.x++
+}
+
+func main() {
+	ps := []Point{{x: 1, y: 2}}
+	bump(&Pt(ps[0]))
+	println(ps[0].x)
+}

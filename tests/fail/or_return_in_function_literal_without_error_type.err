@@ -1,0 +1,12 @@
+error[E0505]: `or return` would discard the error of `read(n)`
+  at fail/or_return_in_function_literal_without_error_type.cb:16:16
+   |
+15 |     next := func(n int) int {
+   |             ~~~~ the function literal is declared without an error type
+16 |         v := read(n) or return
+   |                      ^^^^^^^^^ the function literal cannot return a `Bad`
+   |
+note: `or return` passes the error on to the caller, which only a function declared with `! Bad` can do
+help: declare that the function literal can fail, by adding `! Bad` after its results, or handle the error here, in a block: `or { ... }`
+
+cb: found 1 error; run `cb explain E0505` to read more about it

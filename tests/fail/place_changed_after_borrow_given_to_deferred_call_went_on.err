@@ -1,0 +1,16 @@
+error[E0812]: `grid` is changed while a deferred call holds it for writing
+  at fail/place_changed_after_borrow_given_to_deferred_call_went_on.cb:13:2
+   |
+10 |     row := &grid[0]
+   |            ~~~~~~~~ `row` borrows `grid` here, to write through it
+11 |     defer fill(&row, 4)
+   |                ~~~~ a deferred call is given `row` here, and holds `grid` through it until the function returns
+12 |     row = &other[0]
+13 |     grid = append(grid, []int{3}, []int{4}, []int{5})
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `grid` is changed here
+   |
+note: a deferred call that is given a borrow holds what the borrow refers to at the `defer` statement, until the function returns: giving `row` another place later does not end that
+help: do this before the `defer` statement: from there the deferred call holds `grid` until the function returns
+help: or let the deferred call name the variable that owns the value, in place of the borrow: a deferred function literal uses such a variable as it is when the function returns
+
+cb: found 1 error; run `cb explain E0812` to read more about it

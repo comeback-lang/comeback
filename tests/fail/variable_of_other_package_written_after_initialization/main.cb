@@ -1,0 +1,12 @@
+package main
+
+import "example.com/app/shapes"
+
+func init() {
+	shapes.Count = 1
+}
+
+func main() {
+	shapes.Count = 2
+	println(shapes.Count)
+}

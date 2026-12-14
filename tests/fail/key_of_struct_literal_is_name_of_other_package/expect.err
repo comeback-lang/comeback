@@ -1,0 +1,7 @@
+error[E0420]: `shapes.Radius` is not the name of a field
+  at fail/key_of_struct_literal_is_name_of_other_package/main.cb:6:21
+  |
+6 |     c := shapes.Circle{shapes.Radius: 2}
+  |                        ^^^^^^^^^^^^^ in a struct literal, the name of a field stands before `:`
+
+cb: found 1 error; run `cb explain E0420` to read more about it

@@ -1,0 +1,11 @@
+package main
+
+import "example.com/app/files"
+
+func main() {
+	b := make(files.Bag, 0, 4)
+	t := make(files.Table)
+	good := make([]files.Bag, 0)
+	good = append(good, files.NewBag(1))
+	println(len(b), len(t), len(good))
+}

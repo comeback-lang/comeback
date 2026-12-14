@@ -1,0 +1,19 @@
+// Package audit is for the packages of the inventory alone.
+package audit
+
+import "example.com/inventory/items"
+
+type Finding struct {
+	Name  string
+	Empty bool
+}
+
+func Check(all []items.Item, low int) []Finding {
+	out := []Finding{}
+	for i := 0; i < len(all); i++ {
+		if all[i].Count <= low {
+			out = append(out, Finding{Name: all[i].Name, Empty: all[i].Count == 0})
+		}
+	}
+	return out
+}

@@ -1,0 +1,14 @@
+error[E0402]: `&plain[0]` lends a `[]int`, but parameter `dst` of `set` is `Guard`
+  at fail/place_lent_as_cleanup_type.cb:15:6
+   |
+ 9 | func set(dst inout var Guard, n int) {
+   |          ~~~ parameter `dst` of `set` is declared here
+  ...
+15 |     set(&plain[0], 3)
+   |         ^^^^^^^^^ `plain[0]` is a `[]int`, and it is lent as the place it is
+   |
+note: `&` lends the place itself, and a place has one type. `[]int` and `Guard` have the same form and are two types: a value goes from one to the other where it is assigned or converted, and a place that is lent stays what it is, since everything that is done through the borrow is done to it
+note: `Guard` has a cleanup method: through a borrow of the other type, a value would be put in the place or taken from it without that method knowing
+help: declare parameter `dst` of `set` as `[]int`, or lend a variable of type `Guard`
+
+cb: found 1 error; run `cb explain E0402` to read more about it

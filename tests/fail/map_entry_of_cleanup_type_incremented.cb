@@ -1,0 +1,11 @@
+package main
+
+type Count int
+
+func (c inout Count) cleanup() { println("gone", int(c)) }
+
+func main() {
+	m := map[string]Count{}
+	m["a"]++
+	println(len(m))
+}

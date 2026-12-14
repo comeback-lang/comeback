@@ -1,0 +1,47 @@
+package main
+
+// An assignment to several places is refused when a later place is found through
+// something an earlier one assigns. These are the forms beside that rule: the places
+// do not meet, or the later one is found the same way before and after the store.
+
+type Box struct {
+	items []int
+	n     int
+}
+
+func main() {
+	a := Box{items: []int{1, 2}}
+	b := Box{items: []int{3, 4}}
+
+	// Through a borrow of one variable, and into another.
+	u := &a
+	u.n, b.items[0] = 4, 5
+	println(a.n, b.items[0])
+
+	// The whole of what a borrow stands for, and a part of something else.
+	v := &a
+	v, b.items[1] = Box{items: []int{9}, n: 2}, 6
+	println(a.n, a.items[0], b.items[1])
+
+	// What a pointer owns is replaced: a field of a copy type is in the same place
+	// before and after.
+	p := new(Box{items: []int{1, 2}})
+	*p, p.n = Box{items: []int{7}}, 5
+	println(p.n, p.items[0])
+
+	// A later place through a borrow that is given another place, after a place
+	// that is no borrow.
+	count := 0
+	w := &a
+	if count == 0 {
+		w = &b
+	}
+	count, w.items[0] = count+1, 8
+	println(count, b.items[0])
+
+	// An index is computed before anything is stored, as in Go.
+	i := 0
+	xs := []int{1, 2, 3}
+	i, xs[i] = 2, 9
+	println(i, xs[0], xs[2])
+}

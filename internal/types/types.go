@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode"
 )
 
 // Type is the index of a type in a Table. The zero Type is the invalid type, which the
@@ -110,6 +111,29 @@ type Field struct {
 	Name     string
 	Type     Type
 	Embedded bool
+	// Pkg is the package the field is declared in, as the checker numbers the
+	// packages of the program. A field whose name is not exported belongs to that
+	// package alone, so two struct types that are written alike in two packages are
+	// two types when they have such a field.
+	Pkg int32
+}
+
+// Exported reports whether a name can be used outside the package that declares it:
+// its first character is an upper case letter.
+func Exported(name string) bool {
+	for _, r := range name {
+		return unicode.IsUpper(r)
+	}
+	return false
+}
+
+// owner is the part of the key of a field or of an interface method that keeps the
+// names of two packages apart: nothing for a name that is exported.
+func owner(name string, pkg int32) string {
+	if Exported(name) {
+		return ""
+	}
+	return "@" + strconv.Itoa(int(pkg))
 }
 
 // Method is one method of a named type.
@@ -140,6 +164,9 @@ type IMethod struct {
 	// lent as the variable that owns it, so a method that grows its receiver, a slice,
 	// fits.
 	Whole bool
+	// Pkg is the package the method is written in. A method whose name is not exported
+	// can be implemented in that package only.
+	Pkg int32
 }
 
 type info struct {
@@ -155,6 +182,7 @@ type info struct {
 	variadic bool   // Func: the last parameter is `...T`; its type here is the slice
 	name     string // Named
 	decl     int32  // Named: the syntax node of the declaration
+	pkg      int32  // Named: the package that declares it, plus one; 0 for a predeclared type
 	methods  int32  // Named: the first method in Table.methods, or -1
 }
 
@@ -168,6 +196,47 @@ type Table struct {
 	modes    []Mode
 	wholes   []bool // beside modes: the parameter is declared `inout var`
 	interned map[string]Type
+	// shown has, for each package of the program, what a type of it is written with
+	// in a message that is about another package: the name of the package, or its
+	// import path where two packages share a name. viewer is the package the
+	// messages are written for at the moment: its own types are written bare.
+	shown  []string
+	viewer int32
+}
+
+// SetPackages says how the types of each package are named in messages.
+func (t *Table) SetPackages(shown []string) {
+	t.shown = shown
+}
+
+// Packages returns what SetPackages was last given.
+func (t Table) Packages() []string {
+	return t.shown
+}
+
+// View says which package the messages are written for from now on.
+func (t *Table) View(pkg int32) {
+	t.viewer = pkg
+}
+
+// SetPackage says which package declares a named type.
+func (t *Table) SetPackage(named Type, pkg int32) {
+	t.types[named].pkg = pkg + 1
+}
+
+// Package returns the package that declares a named type, or -1 for a type that is
+// predeclared or has no name.
+func (t Table) Package(x Type) int32 {
+	return t.types[x].pkg - 1
+}
+
+// declaring returns the package whose names a named type's methods are: the one that
+// declares it, and the first package for a type that was given none.
+func (t Table) declaring(x Type) int32 {
+	if t.types[x].pkg == 0 {
+		return 0
+	}
+	return t.types[x].pkg - 1
 }
 
 // New returns a table that holds the predeclared types.
@@ -221,7 +290,7 @@ func (t *Table) Struct(fields []Field) Type {
 		if f.Embedded {
 			key.WriteString("!")
 		}
-		key.WriteString(f.Name + " " + id(f.Type) + ";")
+		key.WriteString(f.Name + owner(f.Name, f.Pkg) + " " + id(f.Type) + ";")
 	}
 	key.WriteString("}")
 	if found, ok := t.interned[key.String()]; ok {
@@ -343,7 +412,13 @@ const MaxMembers = 256
 func (t *Table) Interface(methods []IMethod, members []Type) Type {
 	sorted := make([]IMethod, len(methods))
 	copy(sorted, methods)
-	sort.Slice(sorted, func(i int, j int) bool { return sorted[i].Name < sorted[j].Name })
+	sort.Slice(sorted, func(i int, j int) bool {
+		if sorted[i].Name != sorted[j].Name {
+			return sorted[i].Name < sorted[j].Name
+		}
+		// One spelling from two packages: two names that are not exported.
+		return sorted[i].Pkg < sorted[j].Pkg
+	})
 	ids := []int{}
 	for _, m := range members {
 		ids = append(ids, int(m))
@@ -352,7 +427,7 @@ func (t *Table) Interface(methods []IMethod, members []Type) Type {
 	var key strings.Builder
 	key.WriteString("interface{")
 	for _, m := range sorted {
-		key.WriteString(m.Name + " " + id(m.Sig) + ";")
+		key.WriteString(m.Name + owner(m.Name, m.Pkg) + " " + id(m.Sig) + ";")
 		if m.Mode != ModeDefault {
 			key.WriteString("mode" + strconv.Itoa(int(m.Mode)) + ";")
 		}
@@ -526,10 +601,22 @@ func (t Table) GrowsThrough(x Type) (IMethod, bool) {
 	return IMethod{}, false
 }
 
-// IMethodIndex returns the position of a method among those an interface asks for, or -1.
-func (t Table) IMethodIndex(x Type, name string) int {
+// IMethodIndex returns the position of a method among those an interface asks for, or
+// -1. pkg is the package that writes the name, or asks for it: a name that is not
+// exported is the name of one package.
+func (t Table) IMethodIndex(x Type, name string, pkg int32) int {
+	return t.imethodIndex(x, name, pkg)
+}
+
+// IMethodSpelled returns the position of the first method of that spelling among
+// those an interface asks for, whichever package it belongs to, or -1.
+func (t Table) IMethodSpelled(x Type, name string) int {
+	return t.imethodIndex(x, name, bySpelling)
+}
+
+func (t Table) imethodIndex(x Type, name string, pkg int32) int {
 	for i := 0; i < t.NumIMethods(x); i++ {
-		if t.IMethod(x, i).Name == name {
+		if m := t.IMethod(x, i); m.Name == name && (pkg == bySpelling || Exported(name) || m.Pkg == pkg) {
 			return i
 		}
 	}
@@ -679,6 +766,9 @@ func (t Table) String(x Type) string {
 		}
 		return "struct{ " + strings.Join(parts, "; ") + " }"
 	case KindNamed:
+		if at := int(n.pkg) - 1; at >= 0 && at != int(t.viewer) && at < len(t.shown) && t.shown[at] != "" {
+			return t.shown[at] + "." + n.name
+		}
 		return n.name
 	case KindTuple:
 		parts := []string{}
@@ -940,9 +1030,15 @@ func (t Table) HasCleanup(x Type) bool {
 // HasZero reports whether x has a zero value. The zero value of an optional is none. A
 // result, a union and an interface have none: there is no value or error, no member and
 // no implementation to choose for the programmer. A pointer has none, since it always
-// owns a value, and a function has none, since there is nothing to call. An array or a
-// struct that holds such a type has none either.
+// owns a value, and a function has none, since there is nothing to call. A type with a
+// cleanup method has none: its method would run for a value that nothing made. An array
+// or a struct that holds such a type has none either.
 func (t Table) HasZero(x Type) bool {
+	if t.HasCleanup(x) {
+		// A cleanup method only ever sees a value that the program made (ruling of
+		// 2026-12-12).
+		return false
+	}
 	u := t.Underlying(x)
 	n := t.types[u]
 	switch n.kind {
@@ -962,10 +1058,16 @@ func (t Table) HasZero(x Type) bool {
 
 // AssignableTo reports whether a value of type v may be assigned to a variable of type
 // target, for a v that is not untyped: the types are identical, or they have the same
-// underlying type and at least one of them has no name of its own.
+// underlying type and at least one of them has no name of its own. A type with a
+// cleanup method is assignable only to itself (ruling of 2026-12-13): a value that
+// went to or from its underlying type without a word would lose its cleanup, or be
+// handed to a cleanup that nothing of the type prepared it for.
 func (t Table) AssignableTo(v Type, target Type) bool {
 	if v == target {
 		return true
+	}
+	if t.HasCleanup(v) || t.HasCleanup(target) {
+		return false
 	}
 	return t.Underlying(v) == t.Underlying(target) && (!t.IsDefined(v) || !t.IsDefined(target))
 }

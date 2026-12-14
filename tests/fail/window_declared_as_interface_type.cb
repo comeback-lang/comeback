@@ -1,0 +1,19 @@
+package main
+
+type Stack []int
+
+func (s Stack) Len() int {
+	return len(s)
+}
+
+type Sized interface {
+	Len() int
+}
+
+// A window is no place that a method could grow: it is lent as an interface value to
+// a call, and not held as one by a variable.
+func main() {
+	xs := Stack{1, 2, 3}
+	var a Sized = &xs[0:2]
+	println(a.Len())
+}

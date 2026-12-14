@@ -1,0 +1,32 @@
+package main
+
+type Box struct {
+	xs []int
+}
+
+func (b Box) Show(n int) {
+	println(len(b.xs), n)
+}
+
+type Bag struct {
+	xs []int
+}
+
+func (b Bag) Show(n int) {
+	println(len(b.xs), n)
+}
+
+type Either interface {
+	Box | Bag
+	Show(n int)
+}
+
+func refill(e inout Either) int {
+	e = Bag{xs: []int{1, 2}}
+	return 1
+}
+
+func main() {
+	var e Either = Box{xs: []int{1}}
+	e.Show(refill(&e))
+}

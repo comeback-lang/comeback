@@ -1,0 +1,10 @@
+error[E0217]: `init` is declared as a variable
+  at fail/variable_named_init.cb:3:5
+  |
+3 | var init = 1
+  |     ^^^^ only a function can be named `init`
+  |
+note: the functions named `init` run by themselves before `main` starts; so that the name always means that, a package declares nothing else with it
+help: give the variable another name
+
+cb: found 1 error; run `cb explain E0217` to read more about it

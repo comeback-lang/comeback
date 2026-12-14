@@ -1,0 +1,14 @@
+package main
+
+type Point struct {
+	n int
+}
+
+func main() {
+	a := Point{n: 1}
+	b := Point{n: 2}
+	u := &a
+	read := func() int { return u.n }
+	u = &b
+	println(read(), u.n)
+}

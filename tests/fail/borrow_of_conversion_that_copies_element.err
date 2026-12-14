@@ -1,0 +1,11 @@
+error[E0803]: `&Pt(ps[0])` would lend a copy of `ps[0]`, and not `ps[0]`
+  at fail/borrow_of_conversion_that_copies_element.cb:16:7
+   |
+16 |     bump(&Pt(ps[0]))
+   |          ^^^^^^^^^^ `Pt(ps[0])` is a copy of `ps[0]`, made for this one expression
+   |
+note: a conversion of a value of a copy type makes a value of its own, as an assignment does: what is written through the borrow would be written to the copy, which is gone when the statement ends, and `ps[0]` would stay as it was
+help: to change `ps[0]`, lend it as what it is, `&ps[0]`, to a parameter or a variable of type `Point`
+help: to work on a copy, say so: store the converted value in a variable, `v := Pt(ps[0])`, and lend that with `&v`
+
+cb: found 1 error; run `cb explain E0803` to read more about it

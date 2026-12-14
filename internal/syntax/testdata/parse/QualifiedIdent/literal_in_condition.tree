@@ -1,0 +1,60 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      If
+        condition: Binary ==
+          Ident x
+          Selector
+            operand: Ident shapes
+            name: Ident Unit
+        then: Block
+          ExprStmt
+            Call
+              function: Ident println
+              arguments:
+                Int 1
+      Range :=
+        variables:
+          Ident _
+          Ident c
+        over: Selector
+          operand: Ident shapes
+          name: Ident All
+        body: Block
+          ExprStmt
+            Call
+              function: Ident println
+              arguments:
+                Selector
+                  operand: Ident c
+                  name: Ident Radius
+      Switch
+        tag: Selector
+          operand: Ident shapes
+          name: Ident Kind
+        cases:
+          Case
+            values:
+              Selector
+                operand: Ident shapes
+                name: Ident Round
+      If
+        condition: Binary ==
+          Ident c
+          Paren
+            CompositeLit
+              type: Selector
+                operand: Ident shapes
+                name: Ident Circle
+              elements:
+                KeyValue
+                  key: Ident Radius
+                  value: Int 2
+        then: Block
+          ExprStmt
+            Call
+              function: Ident println
+              arguments:
+                Int 2

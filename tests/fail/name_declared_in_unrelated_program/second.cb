@@ -1,0 +1,9 @@
+package main
+
+func twice(n int) int {
+	return 2 * n
+}
+
+func main() {
+	println(twice(1))
+}

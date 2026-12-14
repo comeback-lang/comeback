@@ -1,0 +1,14 @@
+error[E0909]: package `example.com/app/tool` is a program and cannot be imported
+  at fail/import_of_program/main.cb:3:8
+  |
+3 | import "example.com/app/tool"
+  |        ^^^^^^^^^^^^^^^^^^^^^^ this imports a `package main`
+  at fail/import_of_program/tool/tool.cb:1:9
+  |
+1 | package main
+  |         ~~~~ the package is named `main` here
+  |
+note: a package named `main` is a program: a build ends in it, and nothing can use it from outside
+help: move what both need into a package of its own, and import that from both
+
+cb: found 1 error; run `cb explain E0909` to read more about it

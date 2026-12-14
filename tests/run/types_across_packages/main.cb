@@ -1,0 +1,97 @@
+package main
+
+import "example.com/app/shapes"
+
+type Big struct {
+	shapes.Circle
+	Name string
+}
+
+type Round shapes.Circle
+
+func (r Round) Describe() int {
+	return r.Radius * 100
+}
+
+type Square struct {
+	Side int
+}
+
+func (s Square) Area() int {
+	return s.Side * s.Side
+}
+
+var table [shapes.Sides]int
+
+const twice = shapes.Sides * 2
+
+func kind(e shapes.Either) string {
+	switch v := e.(type) {
+	case shapes.Circle:
+		return "circle"
+	case shapes.Point:
+		if v.X > 0 {
+			return "point right"
+		}
+		return "point"
+	}
+	return "?"
+}
+
+func total(all []shapes.Shape) int {
+	sum := 0
+	for i := 0; i < len(all); i++ {
+		sum += all[i].Area()
+	}
+	return sum
+}
+
+func main() {
+	b := Big{Circle: shapes.New(2), Name: "big"}
+	println(b.Area(), b.Radius, b.Circle.Tags(), b.Name)
+	b.Grow(1)
+	println(b.Radius, b.Tags())
+	r := Round(shapes.New(3))
+	println(r.Describe())
+	println(len(table), twice, shapes.Origin.X+shapes.Origin.Y, len(shapes.Names), shapes.Names[1])
+	println(kind(shapes.New(1)), kind(shapes.Point{X: 3}), kind(shapes.Point{}))
+	println(total([]shapes.Shape{shapes.New(1), Square{Side: 3}, shapes.Point{}}))
+	all := []shapes.Circle{shapes.New(1), shapes.New(5)}
+	if c := shapes.Find(all, 5) {
+		println("found", c.Radius)
+	}
+	if c := shapes.Find(all, 6) {
+		println("found", c.Radius)
+	} else {
+		println("none of 6")
+	}
+	n := shapes.Check(all[0]) or {
+		println("problem", err.Code)
+		return
+	}
+	println(n)
+	bad := shapes.Circle{Radius: -4}
+	m := shapes.Check(bad) or e {
+		println(e.Error(), e.Code)
+		-1
+	}
+	println(m)
+	seen := 0
+	shapes.Each(all, func(c shapes.Circle) {
+		seen += c.Radius
+	})
+	println(seen)
+	add := shapes.Adder(10)
+	println(add(5))
+	make := shapes.New
+	println(make(7).Area())
+	shapes.Scale(&all[1], 3)
+	println(all[1].Radius)
+	h := shapes.Open(4)
+	println(h.ID())
+	byName := map[string]shapes.Circle{}
+	byName["a"] = shapes.New(9)
+	println(len(byName))
+	area := all[0].Area
+	println(area())
+}

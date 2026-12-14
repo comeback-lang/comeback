@@ -1,0 +1,6 @@
+package shapes
+
+func Area(radius int) int {
+	side := radius * 2
+	return 3 * radius * radius
+}

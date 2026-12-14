@@ -1,0 +1,7 @@
+package main
+
+func main() {
+	m := units.Meters(3)
+	n := units.Meters(3).Feet()
+	println(m, n, units.Scale(2))
+}

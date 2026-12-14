@@ -1,0 +1,26 @@
+package lib
+
+type Base struct {
+	name string
+	N    int
+}
+
+func (b Base) run() int {
+	return 100
+}
+
+func (b Base) Name() string {
+	return b.name
+}
+
+func New(name string) Base {
+	return Base{name: name, N: 1}
+}
+
+type Runner interface {
+	run() int
+}
+
+func Run(r Runner) int {
+	return r.run()
+}

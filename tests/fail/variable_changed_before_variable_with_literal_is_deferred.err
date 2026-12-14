@@ -1,0 +1,15 @@
+error[E0812]: `out` is changed while `g` captures it for writing
+  at fail/variable_changed_before_variable_with_literal_is_deferred.cb:15:2
+   |
+14 |     g := func() { fill(&out, 4) }
+   |                         ~~~ the function literal writes `out` here
+15 |     out = append(out, 2)
+   |     ^^^^^^^^^^^^^^^^^^^^ `out` is changed here
+16 |     defer g()
+   |     ~~~~~~~~~ `g` is used here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: a function literal that is only called, or lent to a call, borrows the variables it uses from the function around it: from where the literal is written to the last use of the function value
+help: use `g` for the last time before this, or reach the value through `g` until then
+
+cb: found 1 error; run `cb explain E0812` to read more about it

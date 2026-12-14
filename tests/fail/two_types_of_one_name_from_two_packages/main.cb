@@ -1,0 +1,11 @@
+package main
+
+import (
+	other "example.com/app/geo/shapes"
+	"example.com/app/shapes"
+)
+
+func main() {
+	c := shapes.New(3)
+	other.Show(c)
+}

@@ -1,0 +1,11 @@
+package shapes
+
+const Unit = 2
+
+type Circle struct {
+	Radius int
+}
+
+func (c Circle) Area() int {
+	return 3 * c.Radius * c.Radius
+}

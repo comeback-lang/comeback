@@ -1,0 +1,15 @@
+error[E0914]: a method cannot be declared on `shapes.Circle`, a type of another package
+  at fail/method_declared_on_type_of_other_package/main.cb:5:9
+  |
+5 | func (c shapes.Circle) Double() int {
+  |         ^^^^^^^^^^^^^ `Circle` is declared in package `example.com/app/shapes`
+  at fail/method_declared_on_type_of_other_package/shapes/shapes.cb:7:6
+  |
+7 | type Circle struct {
+  |      ~~~~~~ `Circle` is declared here, and its methods are declared in the same package
+  |
+note: if a package could add methods to the types of another, it could change what those types do in all of the program, and two packages could give one type two methods of one name
+help: write a function that takes the value: `func Double(c shapes.Circle, ...)`
+help: or declare a type of this package over it, `type MyCircle shapes.Circle`, and declare the method on `MyCircle`; a value converts between the two where the conversion is written
+
+cb: found 1 error; run `cb explain E0914` to read more about it

@@ -1,0 +1,14 @@
+error[E0812]: `sts` is lent for writing while `a` borrows from it for writing
+  at fail/two_locals_lent_one_place_as_interface_values.cb:29:17
+   |
+28 |     var a Setter = &sts[0]
+   |                    ~~~~~~~ `a` borrows `sts` here, to write through it
+29 |     var b Setter = &sts[0]
+   |                    ^^^^^^^ `sts` is lent for writing here
+30 |     a.Set(1)
+   |     ~~~~~~~~ `a` is used here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+help: use `a` for the last time before this, or reach the value through `a` until then
+
+cb: found 1 error; run `cb explain E0812` to read more about it

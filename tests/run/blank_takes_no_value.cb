@@ -1,0 +1,44 @@
+package main
+
+type Getter interface{ Get() int }
+
+type Setter interface {
+	inout Set(n int)
+	Get() int
+}
+
+type St struct {
+	n  int
+	xs []int
+}
+
+func (s St) Get() int        { return s.n + len(s.xs) }
+func (s inout St) Set(n int) { s.n = n }
+
+func count() int {
+	println("counted")
+	return 3
+}
+
+// The blank name takes no value: what is written for it is looked at where it is,
+// and nothing is moved out of its place.
+func seen(a inout Setter) {
+	_, _ = a, 1
+	a.Set(7)
+}
+
+func main() {
+	sts := []St{{n: 1, xs: []int{1}}, {n: 2, xs: []int{2, 3}}}
+	_, _ = sts[0], 1
+	_ = sts[1]
+	p := &sts[0]
+	_, _ = p, count()
+	p.n = 4
+	var _ Getter = &sts[1]
+	var a Getter = &sts[0]
+	_, _ = a, 2
+	println(a.Get())
+	seen(&sts[1])
+	n := count()
+	println(n, sts[0].n, sts[1].n, len(sts[1].xs))
+}

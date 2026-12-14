@@ -1,0 +1,7 @@
+package main
+
+var c shapes.Circle
+
+func area(s shapes.Shape, all []shapes.Circle, by map[string]shapes.Circle?) shapes.Unit ! shapes.Problem {
+	return 0
+}

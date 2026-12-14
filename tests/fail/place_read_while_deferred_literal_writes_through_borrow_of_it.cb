@@ -1,0 +1,13 @@
+package main
+
+type P struct {
+	n int
+}
+
+func main() {
+	ps := []P{{n: 1}, {n: 2}}
+	p := &ps[0]
+	defer func() { p.n = 9 }()
+	p.n = 5
+	println(ps[0].n)
+}

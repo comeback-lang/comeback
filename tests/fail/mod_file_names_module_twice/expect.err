@@ -1,0 +1,15 @@
+error[E0902]: `cb.mod` names the module twice
+  at fail/mod_file_names_module_twice/cb.mod:2:1
+  |
+1 | module example.com/app
+  | ~~~~~~~~~~~~~~~~~~~~~~ the module is named here
+2 | module example.com/other
+  | ^^^^^^^^^^^^^^^^^^^^^^^^ a second `module` line
+  |
+note: a `cb.mod` is the root of one module, and names it once
+help: remove the line
+  |
+2 | module example.com/other
+  | ------------------------
+
+cb: found 1 error; run `cb explain E0902` to read more about it

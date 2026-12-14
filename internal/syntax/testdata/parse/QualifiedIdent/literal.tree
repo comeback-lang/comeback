@@ -1,0 +1,51 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Assign :=
+        left:
+          Ident c
+        right:
+          CompositeLit
+            type: Selector
+              operand: Ident shapes
+              name: Ident Circle
+            elements:
+              KeyValue
+                key: Ident Radius
+                value: Int 2
+      Assign :=
+        left:
+          Ident all
+        right:
+          CompositeLit
+            type: SliceType
+              element: Selector
+                operand: Ident shapes
+                name: Ident Circle
+            elements:
+              CompositeLit
+                elements:
+                  KeyValue
+                    key: Ident Radius
+                    value: Int 1
+              CompositeLit
+                type: Selector
+                  operand: Ident shapes
+                  name: Ident Circle
+                elements:
+                  KeyValue
+                    key: Ident Radius
+                    value: Int 3
+      ExprStmt
+        Call
+          function: Ident println
+          arguments:
+            Selector
+              operand: Ident c
+              name: Ident Radius
+            Call
+              function: Ident len
+              arguments:
+                Ident all

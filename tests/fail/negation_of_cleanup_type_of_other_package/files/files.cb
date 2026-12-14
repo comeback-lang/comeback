@@ -1,0 +1,39 @@
+package files
+
+type Fd int
+
+func (f inout Fd) cleanup() {
+	println("closed", int(f))
+}
+
+func Std() Fd { return 1 }
+
+func Open(n int) Fd {
+	return Fd(n)
+}
+
+func Next(f Fd) Fd {
+	return f + 1
+}
+
+func (f Fd) Number() int {
+	return int(f)
+}
+
+func Show(f Fd) {
+	println(int(f))
+}
+
+type Name string
+
+func (n inout Name) cleanup() {
+	println("forgotten", string(n))
+}
+
+func Named(s string) Name {
+	return Name(s)
+}
+
+func (n Name) Text() string {
+	return string(n)
+}

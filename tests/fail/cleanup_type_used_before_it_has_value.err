@@ -1,0 +1,12 @@
+error[E0704]: `r` is used before it has a value
+  at fail/cleanup_type_used_before_it_has_value.cb:9:10
+  |
+8 |     var r Res
+  |         ~ `r` is declared here without a value
+9 |     println(r.name)
+  |             ^^^^^^ `r` has no value here
+  |
+note: `Res` has a cleanup method, which only ever sees a value that the program made: the type has no zero value, so `r` holds nothing until it is assigned
+help: assign `r` on every way that leads here, or give it a value where it is declared
+
+cb: found 1 error; run `cb explain E0704` to read more about it

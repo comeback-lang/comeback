@@ -1,0 +1,60 @@
+package main
+
+type Getter interface{ Get() int }
+
+type Setter interface {
+	inout Set(n int)
+	Get() int
+}
+
+type Point struct{ x, y int }
+
+func (p Point) Get() int        { return p.x + p.y }
+func (p inout Point) Set(n int) { p.x = n }
+
+type N int
+
+func (n N) Get() int        { return int(n) }
+func (n inout N) Set(v int) { n = N(v) }
+
+type Name string
+
+func (s Name) Get() int { return len(s) }
+
+func show(g Getter) { println(g.Get()) }
+
+func twice(s inout Setter) { s.Set(s.Get() * 2) }
+
+// A place of a copy type is lent as any other place is: the variable reads it where
+// it is, and the place is the function's again after the last use of the variable.
+func main() {
+	pts := []Point{{1, 2}, {3, 4}}
+	var a Getter = &pts[0]
+	show(a)
+	println(a.Get(), pts[0].x)
+	pts = append(pts, Point{5, 6}, Point{7, 8}, Point{9, 10})
+	var b Getter = &pts[4]
+	println(b.Get(), len(pts))
+
+	n := N(1)
+	var c Getter = &n
+	println(c.Get())
+	n = 5
+	var d Setter = &n
+	twice(&d)
+	d.Set(d.Get() + 1)
+	println(int(n))
+
+	base := "abcdefghijklmnopqrstuvwxyz"
+	names := []Name{Name(base + base), Name(base)}
+	var e Getter = &names[0]
+	println(e.Get())
+	names[0] = Name(base + "0123456789")
+	var f Getter = &names[0]
+	show(f)
+
+	var g Setter = &pts[1]
+	g.Set(30)
+	twice(&g)
+	println(pts[1].x, pts[1].y)
+}

@@ -1,0 +1,9 @@
+package tasks
+
+type Runner interface {
+	run() int
+}
+
+func Run(r Runner) int {
+	return r.run()
+}

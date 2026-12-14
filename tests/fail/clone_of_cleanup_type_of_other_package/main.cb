@@ -1,0 +1,9 @@
+package main
+
+import "example.com/app/files"
+
+func main() {
+	a := files.Open(1)
+	b := clone(a)
+	println(a.Num(), b.Num())
+}

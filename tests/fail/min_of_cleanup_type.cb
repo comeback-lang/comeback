@@ -1,0 +1,12 @@
+package main
+
+type Count int
+
+func (c inout Count) cleanup() { println("gone", int(c)) }
+
+func main() {
+	b := Count(3)
+	g := Count(4)
+	m := min(b, g)
+	println(int(m))
+}

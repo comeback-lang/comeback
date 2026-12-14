@@ -22,7 +22,12 @@ func (c *checker) deferStmt(node int32) {
 	keyword := source.Span{Start: n.Span.Start, End: n.Span.Start + len("defer")}
 	inner := c.strip(n.A)
 	first := int32(len(c.info.Funcs))
+	before := c.deferring
+	if callee := c.strip(c.tree.Node(inner).A); c.tree.Node(inner).Kind == syntax.NodeCall && c.tree.Node(callee).Kind == syntax.NodeFuncLit {
+		c.deferring = callee
+	}
 	x := c.expr(n.A)
+	c.deferring = before
 	if c.fn >= 0 {
 		f := c.info.Funcs[c.fn]
 		f.Defers = append(f.Defers, node)

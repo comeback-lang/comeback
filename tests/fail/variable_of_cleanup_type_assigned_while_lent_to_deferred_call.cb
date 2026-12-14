@@ -1,0 +1,17 @@
+package main
+
+type Res struct{ name string }
+
+func (r inout Res) cleanup() { println("free", r.name) }
+
+func build(s string) Res { return Res{s} }
+
+func show(r Res) { println("show", r.name) }
+
+// `Res` has a cleanup method: no copy and no `clone` is offered.
+func main() {
+	r := build("a")
+	defer show(r)
+	r = build("b")
+	println("body")
+}

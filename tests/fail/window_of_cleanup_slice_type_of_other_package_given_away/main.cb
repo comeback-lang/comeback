@@ -1,0 +1,13 @@
+package main
+
+import "example.com/app/files"
+
+func take(b sink files.Bag) { println("took", len(b)) }
+
+func main() {
+	b := files.NewBag()
+	w := b[0:1]
+	var c files.Bag = w
+	take(c)
+	println(len(b))
+}

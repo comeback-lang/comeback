@@ -1,0 +1,24 @@
+entries
+  gone 1
+2
+a variable is given its value later
+10
+a slice is built by append
+2
+  gone 1
+  gone 2
+the larger of what two values hold
+efgh 3
+x comes first
+part of the string it holds
+bcd 4 abcd 97
+a loop counts over the number it holds
+0
+1
+the end
+  forgotten abcd
+  forgotten efgh
+  forgotten abcd
+  gone 10
+  gone 2
+  gone 1

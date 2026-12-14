@@ -1,0 +1,21 @@
+package main
+
+type Setter interface {
+	inout Set(n int)
+	Get() int
+}
+
+type St struct {
+	n  int
+	xs []int
+}
+
+func (s St) Get() int        { return s.n }
+func (s inout St) Set(n int) { s.n = n }
+
+func main() {
+	sts := []St{{n: 1, xs: []int{1}}, {n: 2, xs: []int{2}}}
+	var a Setter = &sts[0]
+	old := replace(&a, St{n: 9, xs: []int{}})
+	println(old.Get(), a.Get())
+}

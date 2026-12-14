@@ -9,4 +9,4 @@ error[E0101]: the fields of a struct type are not separated by commas
 help: write `;`, or start a new line
   |
 3 | type Point struct{ x int; y int }
-  |                         +
+  |                         ~

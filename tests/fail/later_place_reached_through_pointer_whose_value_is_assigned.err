@@ -1,0 +1,16 @@
+error[E0821]: `p.items[0]` is found through `p.items`, which the same statement assigns
+  at fail/later_place_reached_through_pointer_whose_value_is_assigned.cb:9:6
+   |
+ 9 |     *p, p.items[0] = Box{items: []int{7}}, 5
+   |     ~~ `*p` is given another value here, before `p.items[0]` is found
+   |         ^^^^^^^^^^ this is an element of the slice `p.items`
+   |
+note: the places on the left of one assignment are assigned from left to right, so `p.items[0]` would be found through the new value. In Go every place is found before anything is stored, and the statement would write through the old one; where the old value is a slice that the variable owns, it is freed by then. cb refuses the statement in place of giving it another meaning
+help: write two statements: this order writes through `p.items` as it is before the statement, which is what Go does
+   |
+ 9 |     p.items[0] = 5
+   |     ~~~~~~~~~~~~~~
+10 |     *p = Box{items: []int{7}}
+   |     ~~~~~~~~~~~~~~~~~~~~~~~~~
+
+cb: found 1 error; run `cb explain E0821` to read more about it

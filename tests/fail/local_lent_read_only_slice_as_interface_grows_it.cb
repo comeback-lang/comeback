@@ -1,0 +1,26 @@
+package main
+
+type Pusher interface {
+	inout var Push(v int)
+	inout Set(i int, v int)
+	Len() int
+}
+
+type Stack []int
+
+func (s Stack) Len() int { return len(s) }
+
+func (s inout var Stack) Push(v int) { s = append(s, v) }
+
+func (s inout Stack) Set(i int, v int) { s[i] = v }
+
+// `rows` is lent for reading, so `first` is lent `rows[0]` for reading.
+func count(rows []Stack) int {
+	var first Pusher = &rows[0]
+	first.Push(4)
+	return first.Len()
+}
+
+func main() {
+	println(count([]Stack{{1, 2}, {3}}))
+}

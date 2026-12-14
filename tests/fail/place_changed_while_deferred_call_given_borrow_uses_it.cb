@@ -1,0 +1,19 @@
+package main
+
+type P struct {
+	n  int
+	xs []int
+}
+
+func fill(xs inout var []int, n int) { xs = append(xs, n) }
+
+func set(xs inout []int, n int) { xs[0] = n }
+
+// The deferred call is given the place that `row` refers to, and reaches it when the
+// function returns: `grid` does not grow in between.
+func main() {
+	grid := [][]int{{1}, {2}}
+	row := &grid[0]
+	defer fill(&row, 4)
+	grid = append(grid, []int{3}, []int{4}, []int{5})
+}

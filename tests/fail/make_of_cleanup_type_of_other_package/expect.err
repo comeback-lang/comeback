@@ -1,0 +1,27 @@
+error[E0918]: `make(files.Bag, 0, 4)` makes a `files.Bag`, which only package `example.com/app/files` does
+  at fail/make_of_cleanup_type_of_other_package/main.cb:6:7
+  |
+6 |     b := make(files.Bag, 0, 4)
+  |          ^^^^^^^^^^^^^^^^^^^^^ `make` of `files.Bag`, written outside the package that declares the type
+  at fail/make_of_cleanup_type_of_other_package/files/files.cb:5:20
+  |
+5 | func (b inout Bag) cleanup() { println("bag", len(b)) }
+  |                    ~~~~~~~ the cleanup method of `files.Bag` is declared here, in package `example.com/app/files`
+  |
+note: `files.Bag` has a cleanup method, which runs once for every value of the type, where the value dies. The method counts on what its package put in the value, so the package that declares the type is the one place where a value of it is made out of something else
+help: use what package `example.com/app/files` exports to make a `files.Bag`
+
+error[E0918]: `make(files.Table)` makes a `files.Table`, which only package `example.com/app/files` does
+  at fail/make_of_cleanup_type_of_other_package/main.cb:7:7
+   |
+ 7 |     t := make(files.Table)
+   |          ^^^^^^^^^^^^^^^^^ `make` of `files.Table`, written outside the package that declares the type
+  at fail/make_of_cleanup_type_of_other_package/files/files.cb:11:22
+   |
+11 | func (t inout Table) cleanup() { println("table", len(t)) }
+   |                      ~~~~~~~ the cleanup method of `files.Table` is declared here, in package `example.com/app/files`
+   |
+note: `files.Table` has a cleanup method, which runs once for every value of the type, where the value dies. The method counts on what its package put in the value, so the package that declares the type is the one place where a value of it is made out of something else
+help: use what package `example.com/app/files` exports to make a `files.Table`
+
+cb: found 2 errors; run `cb explain E0918` to read more about the first

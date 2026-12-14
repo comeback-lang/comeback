@@ -1,0 +1,20 @@
+package main
+
+type Bad struct{}
+
+func (b Bad) Error() string { return "bad" }
+
+func read(n int) int ! Bad {
+	if n < 0 {
+		return Bad{}
+	}
+	return n
+}
+
+func main() {
+	next := func(n int) int {
+		v := read(n) or return
+		return v + 1
+	}
+	println(next(1))
+}

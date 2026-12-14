@@ -1,0 +1,17 @@
+package main
+
+type Guard []int
+
+func (g inout Guard) cleanup() {
+	println("cleanup", len(g))
+}
+
+func set(dst inout var []int, n int) {
+	dst = []int{n}
+}
+
+func main() {
+	guards := []Guard{Guard{1}}
+	set(&guards[0], 3)
+	println(len(guards))
+}

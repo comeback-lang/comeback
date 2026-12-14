@@ -1,0 +1,144 @@
+package main
+
+import "example.com/app/conns"
+
+// Locals are released in the reverse order of their declaration, after the deferred
+// calls have run.
+func scope() {
+	println("scope")
+	a := conns.Must("a")
+	defer println("    deferred first, so it runs last")
+	b := conns.Must("b")
+	defer a.Send("goodbye")
+	c := conns.Must("c")
+	b.Send("hello")
+	c.Send("hello")
+}
+
+// A connection that moves into the pool on one path is not released here on that path.
+func conditional(pool inout conns.Pool, keep bool) {
+	println("conditional", keep)
+	c := conns.Must("c")
+	d := conns.Must("d")
+	if keep {
+		pool.Put(c)
+	}
+	d.Send("still here")
+	println("    end of the function")
+}
+
+// A failure on the way releases what was opened so far, and nothing else.
+func three(first string, second string, third string) int ! error {
+	println("three", first, second, third)
+	a := conns.Dial(first) or return
+	b := conns.Dial(second) or return
+	c := conns.Dial(third) or return
+	a.Send("one")
+	b.Send("two")
+	c.Send("three")
+	return 3
+}
+
+// Close is called on one path and left out on the other.
+func early(tidy bool) ! error {
+	println("early", tidy)
+	c := conns.Must("early")
+	c.Send("work")
+	if tidy {
+		c.Close() or return
+		println("    closed by hand")
+	}
+	println("    end of the function")
+}
+
+// Assigning to an owner releases what it held, once the new value exists.
+func replaced() {
+	println("replaced")
+	c := conns.Must("old")
+	c = conns.Must("new")
+	println("    assigned")
+	gone := replace(&c, conns.Must("newer"))
+	println("    replaced, the caller holds", gone.Name)
+}
+
+func session() {
+	println("session")
+	s := conns.Session{Primary: conns.Must("primary"), Backup: conns.Must("backup")}
+	s.Primary.Send("ping")
+	s.Sent++
+	// A field of a value with a cleanup method cannot be moved out: the cleanup must
+	// find every field in place. It can be exchanged for another value.
+	old := replace(&s.Backup, conns.Must("spare"))
+	println("    took", old.Name)
+}
+
+// A pair has no cleanup of its own, so it can be taken apart: the field that moved is
+// released by its new owner and the one that stayed where the pair dies.
+type Pair struct {
+	left  conns.Conn
+	right conns.Conn
+}
+
+func apart(pool inout conns.Pool, give bool) {
+	println("apart", give)
+	p := Pair{left: conns.Must("left"), right: conns.Must("right")}
+	if give {
+		pool.Put(p.right)
+	}
+	println("    end of the function")
+}
+
+// A deferred call owns what it was given until the function exits. In a loop, the
+// calls run last in, first out.
+func deferred() ! error {
+	println("deferred")
+	for _, name := range []string{"x", "y", "stuck", "z"} {
+		c := conns.Dial(name) or return
+		defer shut(c)
+	}
+	println("    end of the function")
+}
+
+func shut(c sink conns.Conn) {
+	name := c.Name
+	c.Close() or {
+		println("    could not close", name, "because:", err.Error())
+	}
+}
+
+func main() {
+	scope()
+
+	pool := conns.Pool{}
+	conditional(&pool, true)
+	conditional(&pool, false)
+	pool.Put(conns.Must("e"))
+	pool.Put(conns.Must("f"))
+
+	n := three("a", "b", "c") or {
+		println("    failed:", err.Error())
+		0
+	}
+	println("    opened", n)
+	n = three("a", "!b", "c") or {
+		println("    failed:", err.Error())
+		0
+	}
+	println("    opened", n)
+
+	early(true) or { println("    failed:", err.Error()) }
+	early(false) or { println("    failed:", err.Error()) }
+	replaced()
+	session()
+	apart(&pool, true)
+	apart(&pool, false)
+	deferred() or { println("    failed:", err.Error()) }
+
+	println("pool")
+	println("    the pool holds", len(pool.Idle))
+	if got := pool.Get() {
+		got.Send("from the pool")
+	}
+	println("    the pool holds", len(pool.Idle))
+	println("end of main")
+}

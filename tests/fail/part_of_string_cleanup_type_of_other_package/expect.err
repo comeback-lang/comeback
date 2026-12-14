@@ -1,0 +1,14 @@
+error[E0918]: `n[1:]` computes a `files.Name`, which only package `example.com/app/files` does
+  at fail/part_of_string_cleanup_type_of_other_package/main.cb:7:7
+   |
+ 7 |     m := n[1:]
+   |          ^^^^^ an operator that yields a `files.Name`, written outside the package that declares the type
+  at fail/part_of_string_cleanup_type_of_other_package/files/files.cb:29:21
+   |
+29 | func (n inout Name) cleanup() {
+   |                     ~~~~~~~ the cleanup method of `files.Name` is declared here, in package `example.com/app/files`
+   |
+note: `files.Name` has a cleanup method, which runs once for every value of the type, where the value dies. The method counts on what its package put in the value, so the package that declares the type is the one place where a value of it is made out of something else
+help: use what package `example.com/app/files` exports to make a `files.Name`
+
+cb: found 1 error; run `cb explain E0918` to read more about it

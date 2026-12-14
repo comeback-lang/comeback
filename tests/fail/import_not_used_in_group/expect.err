@@ -1,0 +1,14 @@
+error[E0908]: `example.com/app/units` is imported and not used
+  at fail/import_not_used_in_group/main.cb:5:2
+  |
+5 |     "example.com/app/units"
+  |     ^^^^^^^^^^^^^^^^^^^^^^^ nothing in this file uses `units`
+  |
+note: an import that nothing uses is a mistake more often than not: a name that was removed, or a package that was meant
+help: to import a package only for what its `init` functions do, name it `_`: `import _ "example.com/app/units"`
+help: remove the import
+  |
+5 |     "example.com/app/units"
+  |     -----------------------
+
+cb: found 1 error; run `cb explain E0908` to read more about it

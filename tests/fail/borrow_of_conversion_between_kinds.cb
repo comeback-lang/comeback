@@ -1,0 +1,11 @@
+package main
+
+func upper(b inout []byte) {
+	b[0] = 'A'
+}
+
+func main() {
+	s := "abc"
+	upper(&[]byte(s))
+	println(s)
+}

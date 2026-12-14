@@ -1,0 +1,14 @@
+error[E0910]: the field `label` of `Big` is not exported
+  at fail/field_not_exported_reached_through_embedded_type/main.cb:12:22
+   |
+12 |     println(b.Radius, b.label)
+   |                         ^^^^^ this field can be used inside `example.com/app/shapes` only
+  at fail/field_not_exported_reached_through_embedded_type/shapes/shapes.cb:9:2
+   |
+ 9 |     label  string
+   |     ~~~~~ `label` is declared here: a name that starts with a lower case letter belongs to its package
+   |
+note: a package decides what the rest of the program may use by the first letter of each name: upper case is exported, lower case is not. That holds for fields and methods as for the names of the package
+help: use what the type exports; to use this field from other packages, name it `Label` where it is declared
+
+cb: found 1 error; run `cb explain E0910` to read more about it

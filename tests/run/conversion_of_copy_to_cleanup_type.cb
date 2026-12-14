@@ -1,0 +1,43 @@
+package main
+
+// A conversion of a value of a copy type to a type with a cleanup method makes a value
+// of its own, which the method runs for where that value dies: at the end of the
+// statement for one that is only lent, in the slice for one that is stored there. The
+// variable it was made from is a copy type still, and stays as it was.
+
+type Raw struct {
+	id int
+}
+
+type H struct {
+	id int
+}
+
+func (h inout H) cleanup() {
+	println("close", h.id)
+}
+
+func set(dst inout H) {
+	dst = H{id: 8}
+}
+
+func look(h H) int {
+	return h.id
+}
+
+func mk() Raw {
+	return Raw{id: 5}
+}
+
+func main() {
+	raw := Raw{id: 2}
+	println(look(H(raw)))
+	println(look(H(mk())))
+	set(&H(mk()))
+	println("stored")
+	hs := []H{H(raw), H(mk())}
+	println(len(hs), raw.id)
+	h := H(raw)
+	set(&h)
+	println(h.id, raw.id)
+}

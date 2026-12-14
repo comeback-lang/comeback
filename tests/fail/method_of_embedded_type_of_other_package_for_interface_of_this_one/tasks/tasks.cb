@@ -1,0 +1,13 @@
+package tasks
+
+type Base struct {
+	n int
+}
+
+func (b Base) run() int {
+	return b.n
+}
+
+func New(n int) Base {
+	return Base{n: n}
+}

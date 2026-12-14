@@ -1,0 +1,17 @@
+error[E0810]: `u` is given another place while `read` captures it
+  at fail/borrow_given_place_in_loop_while_literal_uses_it.cb:14:7
+   |
+10 |     read := func() int { return u.n }
+   |                                 ~~~ the function literal uses `u.n` here
+  ...
+13 |         total += read()
+   |                  ~~~~~~ `read` is used here again, in the next turn of the loop
+14 |         u = &points[i]
+   |             ^^^^^^^^^^ `u` is given another place here
+   |
+note: a function literal borrows what a borrow refers to where the literal is written, and goes on with that place whatever the borrow is given later. In Go the literal shares the variable itself and follows it, so cb refuses the program in place of giving it another meaning
+note: a function literal that is only called, or lent to a call, borrows the variables it uses from the function around it: from where the literal is written to the last use of the function value
+help: do this after the loop, where `read` is no longer used
+help: or declare a second variable for the other place, and leave `u` as it is
+
+cb: found 1 error; run `cb explain E0810` to read more about it

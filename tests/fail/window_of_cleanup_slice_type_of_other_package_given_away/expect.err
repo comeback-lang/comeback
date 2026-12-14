@@ -1,0 +1,12 @@
+error[E0804]: `c` is a window and cannot be passed to parameter `b` of `take`, which is `sink`
+  at fail/window_of_cleanup_slice_type_of_other_package_given_away/main.cb:11:7
+   |
+10 |     var c files.Bag = w
+   |         ~ `c` holds a window
+11 |     take(c)
+   |          ^ this refers to elements that `b` owns
+   |
+note: a window borrows part of a slice or an array: it can be read, passed as an argument and held in a local variable, but it is never returned, given away, or stored in a struct, a slice, a map or a package variable, since it must not outlive what it borrows from
+help: `files.Bag` has a cleanup method, so `clone` makes no second value of it: use a value that owns its elements, made where the type's package makes them
+
+cb: found 1 error; run `cb explain E0804` to read more about it

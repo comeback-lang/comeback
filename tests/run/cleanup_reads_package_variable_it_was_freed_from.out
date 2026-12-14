@@ -13,7 +13,7 @@ the slice is cut
 cleanup 8 1 map 0 slice 3
 the slice is cut by a function that is lent it
 cleanup 7 1 map 0 slice 2
-the slice is cleared
-cleanup 15 2 map 0 slice 2
-cleanup 6 1 map 0 slice 2
-0 2
+the slice is emptied
+cleanup 15 2 map 0 slice 0
+cleanup 6 1 map 0 slice 0
+0 0

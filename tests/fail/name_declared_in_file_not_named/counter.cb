@@ -1,0 +1,11 @@
+package main
+
+const start = 4
+
+type Counter struct {
+	n int
+}
+
+func double(n int) int {
+	return 2 * n
+}

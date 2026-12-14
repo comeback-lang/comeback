@@ -1,0 +1,13 @@
+package shapes
+
+type v2 struct {
+	n int
+}
+
+func (v v2) New() int {
+	return v.n + 1
+}
+
+func Old() int {
+	return v2{n: 1}.New()
+}

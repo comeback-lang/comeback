@@ -12,6 +12,6 @@ note: `or` binds tighter than a prefix operator: without the parentheses, `!` is
 help: remove the parentheses
    |
 11 |     if !ready(key) or return {
-   |        ++++++++++
+   |        ~~~~~~~~~~
 
 cb: found 1 error; run `cb explain E0502` to read more about it

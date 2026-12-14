@@ -1,0 +1,10 @@
+package main
+
+type Row []int
+
+func main() {
+	r := Row{1}
+	var h []int = &r
+	h = append(h, 2)
+	println(len(h))
+}

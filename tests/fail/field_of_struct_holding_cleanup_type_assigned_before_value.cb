@@ -1,0 +1,17 @@
+package main
+
+type Res struct{ name string }
+
+func (r inout Res) cleanup() { println("free", r.name) }
+
+type W struct {
+	r Res
+	n int
+}
+
+func main() {
+	var w W
+	w.r = Res{"a"}
+	w.n = 1
+	println(w.r.name, w.n)
+}

@@ -1,0 +1,38 @@
+package main
+
+type P struct{ n int }
+
+func fill(xs inout var []int, n int) { xs = append(xs, n) }
+
+// Deferred function literals that name the variable owning the value reach it as it
+// is when the function returns, so no borrow is held until then: the shapes that the
+// messages about deferred calls and borrows suggest.
+func counts() {
+	ps := []P{{n: 1}, {n: 2}}
+	defer func() { println(ps[0].n, ps[1].n) }()
+	defer func() { ps[0].n++ }()
+	println("counts")
+}
+
+func grows() {
+	grid := [][]int{{1}, {2}}
+	defer func() { fill(&grid[0], 4); println("deferred", len(grid[0]), len(grid)) }()
+	defer func() { grid = append(grid, []int{3}, []int{4}, []int{5}) }()
+	row := &grid[1]
+	println("grows", len(row))
+}
+
+func both() {
+	ps := []P{{n: 1}, {n: 2}}
+	defer func() {
+		ps[0].n++
+		println(ps[0].n, ps[1].n)
+	}()
+	println("both")
+}
+
+func main() {
+	counts()
+	grows()
+	both()
+}

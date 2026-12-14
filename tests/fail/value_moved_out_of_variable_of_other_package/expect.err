@@ -1,0 +1,14 @@
+error[E0701]: `store.All` cannot be stored in the new variable `all`: that would move it out of the package variable `store.All`
+  at fail/value_moved_out_of_variable_of_other_package/main.cb:6:9
+  |
+6 |     all := store.All
+  |            ^^^^^^^^^ a `[]store.Item` is moved, not copied
+  |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(store.All)`
+help: to look at the value where it is, borrow it
+  |
+6 |     all := &store.All
+  |            +
+
+cb: found 1 error; run `cb explain E0701` to read more about it

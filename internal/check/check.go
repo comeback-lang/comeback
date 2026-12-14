@@ -35,7 +35,8 @@ const (
 	ObjType
 	ObjFunc
 	ObjBuiltin
-	ObjAbsent // the predeclared `none`
+	ObjAbsent  // the predeclared `none`
+	ObjPackage // a package that the file imports, under the name the file knows it by
 )
 
 // Builtin identifies a builtin function.
@@ -82,9 +83,13 @@ type Object struct {
 	Ident   int32          // the identifier that declares it; 0 for a predeclared object
 	Func    int32          // ObjFunc: its index in Info.Funcs. ObjVar: the function it is local to, or -1
 	Builtin Builtin        // ObjBuiltin
-	Param   bool           // a parameter or a receiver
-	Result  bool           // a result of a function
-	Mode    types.Mode     // of a parameter or a receiver
+	// Pkg is the package that declares an object of package level, an index into
+	// Info.Packages; Imported is, for an ObjPackage, the package that is imported.
+	Pkg      int32
+	Imported int32
+	Param    bool       // a parameter or a receiver
+	Result   bool       // a result of a function
+	Mode     types.Mode // of a parameter or a receiver
 	// Whole is set with ModeInout for a slice parameter or receiver declared `inout
 	// var`: it is lent the variable that owns the slice, not a window, so the function
 	// may grow it, cut it short and assign it as a whole.
@@ -105,7 +110,9 @@ type Object struct {
 	// somewhere: it is then the only way to what it borrows for as long as it lives.
 	Written bool
 	// Seen is set for the variable of a case under `&` that names an interface type:
-	// it is an interface value that is lent what the case found, not a place.
+	// it is an interface value that is lent what the case found, not a place. It is
+	// set as well for a variable that is declared with an interface type from
+	// `&place`: an interface value that is lent the place.
 	Seen bool
 	// From is the value a window or a borrow was declared from, and Source the variable
 	// that value is part of; 0 when there is none.
@@ -152,6 +159,8 @@ const (
 
 // Func is a function or method of the file.
 type Func struct {
+	Pkg      int32      // the package it is written in, an index into Info.Packages
+	File     int32      // the file it is written in, an index into the files of the tree
 	Decl     int32      // the NodeFuncDecl
 	Object   int32      // its object; methods and init functions have one too, in no scope
 	Name     string     // as written; a method's name without its type
@@ -194,6 +203,14 @@ type Func struct {
 	// written, and Deferred is set for a literal that a `defer` statement calls.
 	Defers   []int32
 	Deferred bool
+}
+
+// shown names the function in a message: its name, or what a function without one is.
+func (f Func) shown() string {
+	if f.Lit || f.Name == "" {
+		return "the function literal"
+	}
+	return "`" + f.Name + "`"
 }
 
 // ConvKind says what an implicit conversion does.
@@ -264,6 +281,7 @@ type Call struct {
 
 // Global is one step of package initialization.
 type Global struct {
+	Pkg  int32 // the package of the variable, an index into Info.Packages
 	Spec int32 // the NodeVarSpec
 	// Index is the position in the declaration of the variable the step initializes, or
 	// -1 when one call gives every variable of the declaration its value.
@@ -276,8 +294,12 @@ type Info struct {
 	Types   types.Table
 	Objects []Object
 	Funcs   []Func
-	Inits   []int32 // the init functions, in the order they run: indices into Funcs
-	Main    int32   // the index of main in Funcs, or -1
+	// Packages has the packages of the program in the order they are initialized, and
+	// Target is the one that is built.
+	Packages []Package
+	Target   int32
+	Inits    []int32 // the init functions, in the order they run: indices into Funcs
+	Main     int32   // the index of main in Funcs, or -1
 	// Globals holds the steps of package initialization, in the order they run.
 	Globals []Global
 
@@ -431,8 +453,38 @@ type checker struct {
 
 	scopes   []scope
 	universe int32
-	pkg      int32
+	pkg      int32 // the scope of the package that is being checked
 	current  int32 // the innermost scope
+
+	// The packages of the program. Each has a scope for what it declares, and each
+	// file a scope below that for the packages the file imports. at is the package
+	// being checked and file the file, which change with every declaration, since a
+	// declaration is resolved when it is first needed, from wherever that is.
+	imports    []Import
+	pkgScopes  []int32
+	fileScopes []int32
+	filePkg    []int32
+	at         int32
+	file       int32
+	goal       int32 // the package that is built
+	// importOf has the specification of each import, by its object, and dots the dot
+	// imports, which the language does not have.
+	importOf map[int32]int32
+	dots     []dotImport
+	// unsure holds the imports whose name a second import of the file was given too.
+	unsure map[int32]bool
+	// shownAll is what a type of each package is written with where no file is
+	// spoken of, and shownIn the same for each file: the name the file imports the
+	// package under.
+	shownAll []string
+	shownIn  [][]string
+	// offered has the names that messages offered for imports, by file.
+	offered map[string]bool
+	clashes []clash
+	// walked marks the nodes whose qualified names were looked for, and refusedName
+	// the qualified names that were reported and are not reported again.
+	walked      []bool
+	refusedName map[int32]bool
 
 	// State of the function whose body is being checked.
 	// fn is the function being checked, an index into info.Funcs. Outside a function
@@ -454,8 +506,11 @@ type checker struct {
 	// appendFor is a call of append that is the whole right side of an assignment, and
 	// appendTo the left side it is assigned to. appendStmt is a call of append that
 	// stands as a statement.
-	appendFor  int32
-	appendTo   int32
+	appendFor int32
+	appendTo  int32
+	// deferring is the function literal that a `defer` statement calls, while the
+	// statement is checked: it runs once (see cannotMove).
+	deferring  int32
 	appendStmt int32
 	// copyRecv is the receiver of the method that is being checked, when the method
 	// has a copy of the caller's value. recvWrite is the first write to it and
@@ -482,6 +537,9 @@ type checker struct {
 	// handles: a prefix operator there needs a message of its own.
 	orWhole   int32
 	orOperand int32
+	// lendable is the value of a new local variable while it is checked: an `&`
+	// written before it would make the variable a borrow, so a fix may offer one.
+	lendable int32
 	// caseNode is the value of a `case` while it is compared with the value of its
 	// `switch`, and caseTag the node of that value; both 0 elsewhere.
 	caseNode int32
@@ -528,19 +586,15 @@ type checker struct {
 	// later use that is refused only because of that assignment is not reported too.
 	refusedAgain  map[int32]bool
 	assignedAgain map[int32]bool
-	// literalHeld has the names on the left of an assignment that gives another place
-	// to a variable which a function literal uses.
-	literalHeld map[int32]bool
 	// standGiven has, for a name that is given a variable which stands for a place,
 	// without `&`, the text of that variable.
 	standGiven map[int32]string
 	// standPlace has, where such a variable is given with `&`, the statement that
 	// gives the place itself.
 	standPlace map[int32]string
-	// usedInLiteral has the variables that a function literal uses, and placed, for a
-	// variable that stands for a place, the first assignment that gave it another one.
-	usedInLiteral map[int32]bool
-	placed        map[int32]int32
+	// placed has, for a variable that stands for a place, the first assignment that
+	// gave it another one.
+	placed map[int32]int32
 	// unstoodAt and unstoodCount say which messages the last call of unstand reported:
 	// they are taken back when the statement that caused them is refused itself.
 	unstoodAt    int
@@ -619,6 +673,16 @@ type checker struct {
 	storedList   []types.Type
 	dynamicCalls []dynamicCall
 	indirectUse  map[edge]bool
+	// copiedPlace marks the conversions that copy the value of a place: `Kelvin(c)` of
+	// a variable of a copy type, `[]byte(s)` of a string variable. See copiedUnder.
+	copiedPlace map[int32]bool
+	// convertedFrom is the type of the value that the conversion just checked gives
+	// another type: see conversion.
+	convertedFrom types.Type
+	// operands is set while the operands of an operator are given a type: the
+	// operator is then what is checked against the rule on types with a cleanup
+	// method, and not the constant beside it.
+	operands bool
 	// typeUses has the types that each declaration names, and cleanupUse the entries
 	// of uses that stand for a cleanup method the compiler may call there, with the
 	// type whose value is cleaned up.
@@ -632,6 +696,7 @@ type dynamicCall struct {
 	from  int32
 	iface types.Type
 	name  string
+	pkg   int32 // the package whose name it is, for a name that is not exported
 }
 
 // edge is one entry of the uses of an object.
@@ -640,9 +705,31 @@ type edge struct {
 	to   int32
 }
 
-// Check checks a file.
+// Check checks the files of one package, which is the whole program.
 func Check(tree syntax.Tree) (Info, []diag.Diagnostic) {
-	c := checker{tree: tree, fn: -1, uses: map[int32][]int32{}, broken: map[int32]bool{}, embedded: map[int32]bool{}, stored: map[types.Type]bool{}, indirectUse: map[edge]bool{}, cleanupUse: map[edge]types.Type{}, funcOf: map[types.Type]int32{}, refused: map[string]bool{}, bound: map[int32]operand{}, windowLent: map[int32]source.Span{}, loopLent: map[int32]source.Span{}, kept: map[int32]source.Span{}, asValue: map[int32]bool{}, rebinds: map[int32]map[string]int32{}, assignedAgain: map[int32]bool{}, refusedAgain: map[int32]bool{}, windowGiven: map[int32]bool{}, literalHeld: map[int32]bool{}, standGiven: map[int32]string{}, standPlace: map[int32]string{}, usedInLiteral: map[int32]bool{}, placed: map[int32]int32{}}
+	name := "main"
+	if tree.Package != 0 {
+		name = tree.Name(tree.Package)
+	}
+	files := []int{}
+	for i := range tree.Files {
+		files = append(files, i)
+	}
+	_, info, diags := CheckProgram(tree, []Package{{Path: name, Name: name, Files: files}}, []Import{}, 0)
+	return info, diags
+}
+
+// CheckProgram checks a program: the files of all its packages, parsed into one tree.
+// The packages come in the order they are initialized, each with its files, and the
+// imports say which package every import of a file names. target is the package that
+// is built. The tree that is returned is the one the passes that follow work on: in it
+// a name of another package, `shapes.Area`, is one name.
+func CheckProgram(tree syntax.Tree, packages []Package, imports []Import, target int) (syntax.Tree, Info, []diag.Diagnostic) {
+	nodes := make([]syntax.Node, len(tree.Nodes))
+	copy(nodes, tree.Nodes)
+	tree.Nodes = nodes
+	tree.Names = tree.Names.Clone()
+	c := checker{tree: tree, fn: -1, importOf: map[int32]int32{}, refusedName: map[int32]bool{}, copiedPlace: map[int32]bool{}, unsure: map[int32]bool{}, uses: map[int32][]int32{}, broken: map[int32]bool{}, embedded: map[int32]bool{}, stored: map[types.Type]bool{}, indirectUse: map[edge]bool{}, cleanupUse: map[edge]types.Type{}, funcOf: map[types.Type]int32{}, refused: map[string]bool{}, bound: map[int32]operand{}, windowLent: map[int32]source.Span{}, loopLent: map[int32]source.Span{}, kept: map[int32]source.Span{}, asValue: map[int32]bool{}, rebinds: map[int32]map[string]int32{}, assignedAgain: map[int32]bool{}, refusedAgain: map[int32]bool{}, windowGiven: map[int32]bool{}, standGiven: map[int32]string{}, standPlace: map[int32]string{}, placed: map[int32]int32{}}
 	n := len(tree.Nodes)
 	c.info = Info{
 		Types:      types.New(),
@@ -662,9 +749,17 @@ func Check(tree syntax.Tree) (Info, []diag.Diagnostic) {
 	}
 	c.universe = c.push(-1)
 	c.declareUniverse()
-	c.pkg = c.push(c.universe)
+	c.setUp(packages, imports, target)
 	c.program()
-	c.collect()
+	methods := c.collect()
+	c.collectImports()
+	for _, fi := range methods {
+		c.enterFile(c.info.Funcs[fi].File)
+		c.current = c.home()
+		c.collectMethod(fi)
+	}
+	c.enterFile(c.firstFile(c.goal))
+	c.current = c.pkg
 	c.resolveAll()
 	c.bodies()
 	c.checkUnions()
@@ -677,8 +772,13 @@ func Check(tree syntax.Tree) (Info, []diag.Diagnostic) {
 	c.ofParameter()
 	c.lentWholes()
 	c.wantedVars()
+	c.unusedImports()
+	// The passes that follow name types as the package that is built does, and each
+	// sets the names of the file it speaks of.
+	c.enterFile(c.firstFile(c.goal))
+	c.info.Types.SetPackages(c.shownAll)
 	diag.Sort(c.diags)
-	return c.info, c.diags
+	return c.tree, c.info, c.diags
 }
 
 func (c *checker) report(d diag.Diagnostic) {
@@ -697,6 +797,7 @@ func (c *checker) sizes() {
 	layout := types.Layout{Pointer: 8}
 	seen := map[types.Type]bool{}
 	look := func(node int32) {
+		c.from(node)
 		t := c.info.TypeOf[node]
 		if t == types.Invalid || T.IsUntyped(t) || T.Kind(t) == types.KindTuple || seen[T.Underlying(t)] {
 			return
@@ -739,6 +840,7 @@ func (c *checker) sizes() {
 		if o.Kind != ObjVar || o.Func != -1 || o.Ident == 0 || o.Type == types.Invalid {
 			continue
 		}
+		c.from(o.Ident)
 		size := T.Size(o.Type, layout)
 		if size <= maxGlobals-total {
 			total += size
@@ -772,12 +874,31 @@ func (c *checker) close() {
 }
 
 func (c *checker) add(o Object) int32 {
+	if o.Ident != 0 {
+		o.Pkg = c.at
+	}
 	c.info.Objects = append(c.info.Objects, o)
 	return int32(len(c.info.Objects) - 1)
 }
 
-// lookup finds a name in the current scope and the scopes around it.
+// lookup finds a name in the current scope and the scopes around it. A name of another
+// package, `shapes.Area`, is found in that package: it was made one name where the
+// file knows `shapes` as an import.
 func (c *checker) lookup(name string) int32 {
+	if dot := strings.IndexByte(name, '.'); dot > 0 && len(c.fileScopes) > 0 {
+		if q, ok := c.scopes[c.home()].names[name[:dot]]; ok && c.info.Objects[q].Kind == ObjPackage {
+			if obj := c.scopes[c.pkgScopes[c.info.Objects[q].Imported]].names[name[dot+1:]]; obj != 0 {
+				return obj
+			}
+		}
+		// An import that was refused its name, which was reported.
+		for _, q := range c.clashing(name[:dot]) {
+			if obj := c.scopes[c.pkgScopes[c.info.Objects[q].Imported]].names[name[dot+1:]]; obj != 0 {
+				return obj
+			}
+		}
+		return 0
+	}
 	for s := c.current; s >= 0; s = c.scopes[s].parent {
 		if obj, ok := c.scopes[s].names[name]; ok {
 			return obj
@@ -810,6 +931,8 @@ func (c *checker) what(obj int32) string {
 		return "builtin"
 	case ObjAbsent:
 		return "predeclared value"
+	case ObjPackage:
+		return "package"
 	}
 	return "name"
 }
@@ -931,14 +1054,15 @@ func later(name string) (string, bool) {
 	return "", false
 }
 
-// program checks that the file is a program: package main.
+// program checks that the package that is built is a program: package main.
 func (c *checker) program() {
-	if c.tree.Package == 0 {
+	clause := c.clause(c.goal)
+	if clause == 0 {
 		return
 	}
-	name := c.tree.Name(c.tree.Package)
+	name := c.tree.Name(clause)
 	if name != "main" {
-		pkg := c.tree.Node(c.tree.Package)
+		pkg := c.tree.Node(clause)
 		c.report(diag.Diagnostic{
 			Code:    diag.NotMainPackage,
 			Message: "package `" + name + "` is not a program",
@@ -1014,8 +1138,15 @@ func (c *checker) undefined(ident int32) {
 		d.Primary.Text = "`iota` has a value only inside `const`"
 		d.Notes = []string{"`iota` is the number of the line within a `const` group, starting at 0"}
 	case name == "fmt":
-		d.Help = []string{"packages cannot be imported yet; to print a line, call the builtin `println`, as in `println(\"Hello\")`"}
+		d.Help = []string{"comeback has no package `fmt`; to print a line, call the builtin `println`, as in `println(\"Hello\")`"}
 	default:
+		if c.byDot(name) {
+			return // the dot import that would have declared it was reported
+		}
+		if c.qualifier(span) && c.unknownPackage(&d, name) {
+			c.report(d)
+			return
+		}
 		similar, kind, found := c.similar(name)
 		if found && c.info.Objects[c.lookup(similar)].Kind == ObjBuiltin && !c.called(span) {
 			found = false // a builtin can only be called, and this name is not

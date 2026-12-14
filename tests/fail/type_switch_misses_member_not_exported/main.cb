@@ -1,0 +1,11 @@
+package main
+
+import "example.com/app/token"
+
+func main() {
+	t := token.Next()
+	switch v := t.(type) {
+	case token.Word:
+		println(v.Text)
+	}
+}

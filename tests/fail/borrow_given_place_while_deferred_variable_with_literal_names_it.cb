@@ -1,0 +1,19 @@
+package main
+
+type P struct {
+	n  int
+	xs []int
+}
+
+func fill(xs inout var []int, n int) { xs = append(xs, n) }
+
+func set(xs inout []int, n int) { xs[0] = n }
+
+func main() {
+	grid := [][]int{{1}, {2}}
+	row := &grid[0]
+	g := func() { fill(&row, 4) }
+	defer g()
+	row = &grid[1]
+	println(len(row))
+}

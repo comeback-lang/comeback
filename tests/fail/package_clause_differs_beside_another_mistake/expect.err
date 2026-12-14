@@ -1,0 +1,27 @@
+error[E0199]: packages of the standard library are not supported yet
+  at fail/package_clause_differs_beside_another_mistake/main.cb:3:8
+  |
+3 | import "strings"
+  |        ^^^^^^^^^ `strings` is a package of the standard library
+  |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+note: this version of cb builds the packages of one module, and nothing comes with it but the builtin functions
+
+error[E0904]: the files of the directory `fail/package_clause_differs_beside_another_mistake` name two packages, `main` and `names`
+  at fail/package_clause_differs_beside_another_mistake/names.cb:1:9
+  |
+1 | package names
+  |         ^^^^^ this file is of package `names`
+  at fail/package_clause_differs_beside_another_mistake/main.cb:1:9
+  |
+1 | package main
+  |         ~~~~ this one is of package `main`
+  |
+note: a package is a directory: its files all start with the same package clause
+help: if the file belongs to another package, move it to a directory of its own
+help: name the package `main` here too
+  |
+1 | package main
+  |         ~~~~
+
+cb: found 2 errors; run `cb explain E0199` to read more about the first

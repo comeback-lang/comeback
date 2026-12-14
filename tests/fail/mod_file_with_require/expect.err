@@ -1,0 +1,11 @@
+error[E0199]: `require` lines in `cb.mod` are not supported yet
+  at fail/mod_file_with_require/cb.mod:5:1
+  |
+5 | require example.com/lib v1.2.0
+  | ^^^^^^^ not supported by this version of cb
+  |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+note: this version of cb builds the packages of one module: what names, fetches or replaces another module arrives with modules
+help: a `cb.mod` has two lines for now: `module <path>` and `cb 0.1`
+
+cb: found 1 error; run `cb explain E0199` to read more about it

@@ -1,0 +1,13 @@
+error[E0602]: this type switch does not cover every member of `token.Token`
+  at fail/type_switch_misses_member_not_exported/main.cb:7:14
+   |
+ 7 |     switch v := t.(type) {
+   |                 ^^^^^^^^ no case for `token.space`
+   |
+note: a type switch over a union has a case for every member, or a `default`; that is how the compiler shows every place a new member has to be dealt with
+help: add a `default`: `token.space` cannot be named outside its package
+   |
+10 |     default:
+   |     ++++++++
+
+cb: found 1 error; run `cb explain E0602` to read more about it

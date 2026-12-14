@@ -1,0 +1,18 @@
+error[E0813]: `ps` does not live as long as the borrow of it
+  at fail/borrow_of_inner_block_used_by_deferred_literal.cb:11:8
+   |
+11 |         p := &ps[0]
+   |              ^^^^^^ `p` borrows `ps` here, to write through it
+  ...
+14 |     }
+   |     ~ `ps` is freed here, where its scope ends
+15 |     println("after the block")
+16 | }
+   | ~ and a deferred call uses `p` here, when the function returns
+   |
+note: a borrow refers to a value where it is, so the value has to be there for as long as the borrow is used; a variable is freed where the block that declares it ends
+note: a deferred call runs when the function returns, and what it uses has to be there until then
+help: declare `ps` in the outermost block of the function, so that it lives until the deferred call has run
+help: or give the deferred call a value of its own in place of the borrow: a copy, or a `clone`
+
+cb: found 1 error; run `cb explain E0813` to read more about it

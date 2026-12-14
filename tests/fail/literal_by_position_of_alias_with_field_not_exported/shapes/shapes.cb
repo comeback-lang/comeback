@@ -1,0 +1,8 @@
+package shapes
+
+type point struct {
+	X int
+	y int
+}
+
+type Point = point

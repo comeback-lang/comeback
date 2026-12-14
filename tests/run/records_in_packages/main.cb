@@ -1,0 +1,53 @@
+package main
+
+import "example.com/app/records"
+
+func show(records []records.Record) {
+	for _, r := range &records {
+		print(r.Name, " ", r.Score, " [")
+		for i, t := range r.Tags {
+			if i > 0 {
+				print(" ")
+			}
+			print(t)
+		}
+		println("]")
+	}
+}
+
+func main() ! error {
+	text := "# name, score, tags\n" +
+		"ada, 97, math engines\n" +
+		"\n" +
+		"  grace , 88, compilers navy math  \n" +
+		"linus, 75\n" +
+		"barbara, 91, clu  types\n"
+	buffer := []byte(text)
+
+	all := records.Load(buffer, "") or return
+	println(len(all), "records")
+	show(all)
+
+	math := records.Load(buffer, "math") or return
+	println(len(math), "with math")
+	show(math)
+
+	// The records own their text: the buffer can change, and it can go, and they stay.
+	first := records.Until(buffer, '\n')
+	second := first + 1 + records.Until(buffer[first+1:], '\n')
+	println(records.Redact(&buffer[first+1:second]), "digits hidden")
+	println(string(buffer[first+1 : second]))
+	again := records.Load(buffer, "") or {
+		println(err.Error())
+		[]records.Record{}
+	}
+	println(len(again), "records after the change")
+	buffer = []byte("nobody, x1, none")
+	show(math)
+
+	bad := records.Load(buffer, "") or {
+		println(err.Error())
+		return
+	}
+	println(len(bad))
+}

@@ -1,0 +1,12 @@
+error[E0911]: package `shapes` has no `Nwe`
+  at fail/name_not_in_other_package/main.cb:6:14
+  |
+6 |     c := shapes.Nwe(3)
+  |                 ^^^ nothing in `example.com/app/shapes` is declared with this name
+  |
+help: the package has a function with a similar name
+  |
+6 |     c := shapes.New(3)
+  |                  ~~
+
+cb: found 1 error; run `cb explain E0911` to read more about it

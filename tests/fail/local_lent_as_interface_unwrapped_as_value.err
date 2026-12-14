@@ -1,0 +1,13 @@
+error[E0701]: `a` cannot be unwrapped as a value: that would move what it holds out of `sts[0]`, which `a` only borrows
+  at fail/local_lent_as_interface_unwrapped_as_value.cb:29:7
+   |
+29 |     s := a.(St) or {
+   |          ^ a `Setter` is moved, not copied
+   |
+note: an interface value owns what it holds, so `Setter` is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to look at the value where it is, borrow it
+   |
+29 |     s := &a.(St) or {
+   |          +
+
+cb: found 1 error; run `cb explain E0701` to read more about it

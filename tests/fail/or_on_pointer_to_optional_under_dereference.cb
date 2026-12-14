@@ -1,0 +1,36 @@
+package main
+
+type Setter interface {
+	inout Set(n int)
+	Get() int
+}
+
+type St struct {
+	n  int
+	xs []int
+}
+
+func (s St) Get() int { return s.n + len(s.xs) }
+
+func (s inout St) Set(n int) {
+	s.n = n
+	s.xs = append(s.xs, n)
+}
+
+type Num int
+
+func (n Num) Get() int { return int(n) }
+
+func (n inout Num) Set(v int) { n = Num(v) }
+
+// `or` belongs to `p`, and the `*` to what the `or` gives: the fix puts the two in
+// parentheses.
+func main() {
+	p := new(St?)
+	*p = St{n: 1, xs: []int{1, 2, 3}}
+	var a Setter = &*p or {
+		return
+	}
+	a.Set(4)
+	println(a.Get())
+}

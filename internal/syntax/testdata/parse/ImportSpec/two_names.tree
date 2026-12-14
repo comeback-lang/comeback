@@ -1,0 +1,12 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+
+error[E0101]: expected the path of a package, found identifier `b`
+  at ImportSpec/two_names.cb:3:10
+  |
+3 | import a b "app/store"
+  |        ~ the name of the import
+  |          ^ an import has one name before its path, as in `import st "app/store"`

@@ -1,0 +1,9 @@
+error[E0902]: `cb.mod` has no line that starts with `license`
+  at fail/mod_file_with_unknown_line/cb.mod:5:1
+  |
+5 | license MIT
+  | ^^^^^^^ expected `module` or `cb`
+  |
+note: a `cb.mod` has two lines: `module <path>`, which names the module, and `cb <version>`, which names the version of the language it is written in
+
+cb: found 1 error; run `cb explain E0902` to read more about it

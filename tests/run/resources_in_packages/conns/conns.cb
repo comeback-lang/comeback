@@ -1,0 +1,75 @@
+package conns
+
+type Conn struct {
+	Name string
+	open bool
+}
+
+func (c inout Conn) cleanup() {
+	if c.open {
+		println("    release", c.Name)
+	}
+}
+
+type Refused struct {
+	name string
+}
+
+func (r Refused) Error() string { return "cannot reach " + r.name }
+
+func Dial(name string) Conn ! error {
+	if name == "" || name[0] == '!' {
+		return Refused{name}
+	}
+	println("    dial", name)
+	return Conn{Name: name, open: true}
+}
+
+func Must(name string) Conn {
+	return Conn{Name: name, open: true}
+}
+
+// Close gives a connection back before its scope ends, and can say that it failed.
+func (c sink Conn) Close() ! error {
+	if c.Name == "stuck" {
+		return Refused{c.Name}
+	}
+	println("    close", c.Name)
+	c.open = false
+}
+
+func (c Conn) Send(text string) {
+	println("   ", c.Name, "<-", text)
+}
+
+// A session owns two connections and has a cleanup of its own: it runs first, and the
+// fields are released after it, in the order they are declared.
+type Session struct {
+	Primary Conn
+	Backup  Conn
+	Sent    int
+}
+
+func (s inout Session) cleanup() {
+	println("    session ends after", s.Sent, "messages")
+}
+
+type Pool struct {
+	Idle []Conn
+}
+
+func (p inout Pool) Put(c sink Conn) {
+	p.Idle = append(p.Idle, c)
+}
+
+// Get takes the connection that was put last, and leaves the pool one shorter.
+func (p inout Pool) Get() Conn? {
+	if len(p.Idle) == 0 {
+		return none
+	}
+	last := len(p.Idle) - 1
+	c := replace(&p.Idle[last], Conn{})
+	p.Idle = p.Idle[:last]
+	return c
+}
+

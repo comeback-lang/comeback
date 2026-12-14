@@ -1,0 +1,14 @@
+package main
+
+import "example.com/app/files"
+
+func main() {
+	b := files.Bag{1, 2}
+	t := files.Table{"a": 1}
+	a := files.Arr{3, 4}
+	p := files.Pt{}
+	ps := []files.Pt{{}}
+	o := files.Open{Name: "x"}
+	println(len(b), len(t), a[0], len(ps), o.Name)
+	_ = p
+}

@@ -1,0 +1,15 @@
+package main
+
+type Getter interface{ Get() int }
+
+type Name string
+
+func (s Name) Get() int { return len(s) }
+
+func main() {
+	base := "abcdefghijklmnopqrstuvwxyz"
+	names := []Name{Name(base + base), Name(base)}
+	var a Getter = &names[0]
+	names[0] = Name(base + "0123456789")
+	println(a.Get())
+}

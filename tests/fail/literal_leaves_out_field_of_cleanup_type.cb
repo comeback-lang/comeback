@@ -1,0 +1,15 @@
+package main
+
+type Res struct{ name string }
+
+func (r inout Res) cleanup() { println("free", r.name) }
+
+type Pair struct {
+	left Res
+	n    int
+}
+
+func main() {
+	p := Pair{n: 1}
+	println(p.n)
+}

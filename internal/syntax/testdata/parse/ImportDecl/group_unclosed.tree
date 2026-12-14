@@ -1,0 +1,9 @@
+File package=main
+
+error[E0101]: expected `)`, found end of file
+  at ImportDecl/group_unclosed.cb:3:8
+  |
+3 | import (
+  |        ^ this `(` has no matching `)`
+  |
+help: add `)` on a line of its own after the last import of the group

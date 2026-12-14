@@ -1,0 +1,15 @@
+package main
+
+type P struct{ n int }
+
+// The first deferred call writes through `p`, and the second reads `ps`: the second runs
+// first, while the first still has `ps[0]` lent. The message names the call that holds
+// the borrow, the help names `ps[0]` in its place, and another says the two `defer`
+// statements may be written the other way round.
+func main() {
+	ps := []P{{n: 1}, {n: 2}}
+	p := &ps[0]
+	defer func() { p.n++ }()
+	defer func() { println(ps[0].n, ps[1].n) }()
+	println("body")
+}

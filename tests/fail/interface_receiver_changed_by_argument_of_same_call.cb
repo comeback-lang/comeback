@@ -1,0 +1,22 @@
+package main
+
+type Shower interface {
+	Show(n int)
+}
+
+type Box struct {
+	xs []int
+}
+
+func (b Box) Show(n int) {
+	println(len(b.xs), n)
+}
+
+func refill(a inout Shower) int {
+	return 1
+}
+
+func main() {
+	var a Shower = Box{xs: []int{1}}
+	a.Show(refill(&a))
+}

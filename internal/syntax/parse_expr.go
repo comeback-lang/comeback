@@ -577,6 +577,9 @@ func (p *parser) literalType(operand int32) bool {
 		return true
 	case NodeIdent:
 		return !p.noLit
+	case NodeSelector:
+		// A type of another package: `shapes.Point{1, 2}`.
+		return !p.noLit && p.tree.Nodes[p.tree.Nodes[operand].A].Kind == NodeIdent
 	}
 	return false
 }

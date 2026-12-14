@@ -1,0 +1,13 @@
+error[E0402]: result 2 of `two()` is of type `[]int`, but variable `g` is `Guard`
+  at fail/underlying_type_result_stored_as_cleanup_type.cb:16:9
+   |
+14 |     g := Guard{1, 2}
+   |     ~ variable `g` is declared here
+15 |     n := 0
+16 |     n, g = two()
+   |            ^^^^^ expected `Guard`, found `[]int`
+   |
+note: `Guard` has a cleanup method, which runs once for every value of the type, where the value dies. `[]int` has the same form and no such method, so the two are told apart everywhere: a value goes from one to the other only where a conversion says so, and never by an assignment, an argument or a result alone
+help: store the values of the call in variables, and convert the one that is `[]int`: `Guard(...)`
+
+cb: found 1 error; run `cb explain E0402` to read more about it

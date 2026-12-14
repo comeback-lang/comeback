@@ -1,0 +1,10 @@
+package main
+
+import (
+	"example.com/app/shapes"
+	"example.com/app/sketch"
+)
+
+func main() {
+	println(shapes.Area(3), sketch.Twice(3))
+}

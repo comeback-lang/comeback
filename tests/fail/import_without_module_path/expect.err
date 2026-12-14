@@ -1,0 +1,17 @@
+error[E0903]: package `store` does not exist
+  at fail/import_without_module_path/main.cb:3:8
+  |
+3 | import "store"
+  |        ^^^^^^^ this is no package of the module `example.com/app`, and none of the standard library
+  at fail/import_without_module_path/cb.mod:1:8
+  |
+1 | module example.com/app
+  |        ~~~~~~~~~~~~~~~ the paths of this program's packages start with `example.com/app`
+  |
+note: an import names a package by its whole path: the module path, then the directory of the package below the root of the module
+help: the directory `store` of this module is the package `example.com/app/store`
+  |
+3 | import "example.com/app/store"
+  |         ++++++++++++++++
+
+cb: found 1 error; run `cb explain E0903` to read more about it

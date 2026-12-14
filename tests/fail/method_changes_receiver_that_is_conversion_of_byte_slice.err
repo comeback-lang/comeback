@@ -1,0 +1,13 @@
+error[E0803]: `Add` changes its receiver, and `Str(bs)` is a copy of `bs`, not `bs`
+  at fail/method_changes_receiver_that_is_conversion_of_byte_slice.cb:9:2
+  |
+5 | func (s inout Str) Add() { s = s + "!" }
+  |               ~~~ `Add` takes its receiver by `inout`
+ ...
+9 |     Str(bs).Add()
+  |     ^^^^^^^ `Str(bs)` is a copy of `bs`, made for this one call
+  |
+note: a conversion of `bs` to `Str` builds a new value out of the old one, of another kind: `Add` would change the new value, which is gone when the statement ends, and `bs` would stay as it was
+help: store the converted value in a variable, `v := Str(bs)`, and call `Add` on `v`: what the method changes is then there to read
+
+cb: found 1 error; run `cb explain E0803` to read more about it

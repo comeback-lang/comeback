@@ -1,0 +1,15 @@
+error[E0803]: `&Warmer(k)` would lend a copy of `k`, and not `k`
+  at fail/conversion_to_interface_lent_copies_variable.cb:15:7
+   |
+15 |     poke(&Warmer(k))
+   |          ^^^^^^^^^^ `Warmer(k)` is a copy of `k`, made for this one expression
+   |
+note: a `Kelvin` is a copy type, so converting `k` to `Warmer` copies it into the interface value, as an assignment does: what is written through the borrow would be written to the copy, which is gone when the statement ends, and `k` would stay as it was
+help: to change `k`, lend `k` itself: `&k` is lent as a `Warmer` without a copy, and what is written through it lands in `k`
+help: to work on a copy, say so: store it in a variable, `var v Warmer = k`, and lend that with `&v`
+help: lend `k` itself
+   |
+15 |     poke(&k)
+   |           ~
+
+cb: found 1 error; run `cb explain E0803` to read more about it

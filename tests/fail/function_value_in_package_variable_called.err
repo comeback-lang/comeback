@@ -1,4 +1,4 @@
-error[E0808]: `op` cannot be called: it is held in the package variable `op`, which is read only once the package is initialized
+error[E0808]: `op` cannot be called: it is held in the package variable `op`, which is read only once the program is initialized
   at fail/function_value_in_package_variable_called.cb:8:10
   |
 5 | var op = double

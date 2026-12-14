@@ -654,8 +654,8 @@ func (e *emitter) put(at string, o mir.Operand) {
 // position returns a constant that says where a span of the source is, for the
 // message of a panic, and its length.
 func (e *emitter) position(span source.Span) (string, string) {
-	line, column := e.p.File.Position(span.Start)
-	text := "  at " + e.p.File.Path + ":" + strconv.Itoa(line) + ":" + strconv.Itoa(column) + "\n"
+	file, line, column := e.p.File.Where(span.Start)
+	text := "  at " + file + ":" + strconv.Itoa(line) + ":" + strconv.Itoa(column) + "\n"
 	return e.m.Constant(text), strconv.Itoa(len(text))
 }
 

@@ -1,0 +1,7 @@
+package tool
+
+import data "example.com/app/store"
+
+func Fill(items inout var []int) {
+	items = append(items, len(data.All))
+}

@@ -1,0 +1,35 @@
+error[E0803]: `Warm` changes its receiver, and `Warm(h).k` is part of a copy of `h`, not part of `h`
+  at fail/method_changes_part_of_conversion_that_copies.cb:17:2
+   |
+ 5 | func (k inout Kelvin) Warm(by float64) { k += Kelvin(by) }
+   |               ~~~~~~ `Warm` takes its receiver by `inout`
+  ...
+17 |     Warm(h).k.Warm(1)
+   |     ^^^^^^^^^ `Warm(h).k` is part of a copy of `h`, made for this one call
+   |
+note: a conversion of a value of a copy type makes a value of its own, as an assignment does: `Warm` would change the copy, which is gone when the statement ends, and `h` would stay as it was
+help: to change `h`, call `Warm` on its own part: `h.k`
+help: to work on a copy, say so: store it in a variable, `v := Warm(h).k`, and call `Warm` on `v`
+help: call `Warm` on the part of `h`
+   |
+17 |     h.k.Warm(1)
+   |     ~
+
+error[E0803]: `Warm` changes its receiver, and `Twin(p)[0]` is part of a copy of `p`, not part of `p`
+  at fail/method_changes_part_of_conversion_that_copies.cb:19:2
+   |
+ 5 | func (k inout Kelvin) Warm(by float64) { k += Kelvin(by) }
+   |               ~~~~~~ `Warm` takes its receiver by `inout`
+  ...
+19 |     Twin(p)[0].Warm(1)
+   |     ^^^^^^^^^^ `Twin(p)[0]` is part of a copy of `p`, made for this one call
+   |
+note: a conversion of a value of a copy type makes a value of its own, as an assignment does: `Warm` would change the copy, which is gone when the statement ends, and `p` would stay as it was
+help: to change `p`, call `Warm` on its own part: `p[0]`
+help: to work on a copy, say so: store it in a variable, `v := Twin(p)[0]`, and call `Warm` on `v`
+help: call `Warm` on the part of `p`
+   |
+19 |     p[0].Warm(1)
+   |     ~
+
+cb: found 2 errors; run `cb explain E0803` to read more about the first

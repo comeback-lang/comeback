@@ -1,0 +1,15 @@
+error[E0902]: `cb.mod` does not name the version of the language
+  at fail/mod_file_without_version_line/cb.mod:1:1
+  |
+1 | module example.com/app
+  | ^^^^^^^^^^^^^^^^^^^^^^ the module is named, and the version of comeback it is written in is not
+  |
+note: the line `cb <version>` says which rules of the language the module is written to, so that a later cb reads it as it was meant
+help: add the line
+  |
+2 |
+  | +
+3 | cb 0.1
+  | ++++++
+
+cb: found 1 error; run `cb explain E0902` to read more about it

@@ -1,0 +1,10 @@
+error[E0511]: each element of this slice needs a value: `Res` has no zero value
+  at fail/make_of_cleanup_type.cb:8:20
+  |
+8 |     rs := make([]Res, 2)
+  |                       ^ `make` fills the slice with zero values
+  |
+note: `Res` has a cleanup method, which runs once for every value of the type: it only ever sees a value that the program made, and none is chosen for it. An optional, `Res?`, says that there may be none
+help: make the slice empty and `append` its values: `make([]Res, 0, 2)`
+
+cb: found 1 error; run `cb explain E0511` to read more about it

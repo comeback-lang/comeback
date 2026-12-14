@@ -1,0 +1,15 @@
+error[E0810]: `names` is changed while `a` borrows from it
+  at fail/string_replaced_while_local_lent_it_as_interface.cb:13:2
+   |
+12 |     var a Getter = &names[0]
+   |                    ~~~~~~~~~ `a` borrows `names` here
+13 |     names[0] = Name(base + "0123456789")
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `names` is changed here
+14 |     println(a.Get())
+   |             ~~~~~~~ `a` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `a` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+cb: found 1 error; run `cb explain E0810` to read more about it

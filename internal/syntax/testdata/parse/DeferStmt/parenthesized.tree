@@ -15,4 +15,4 @@ error[E0101]: `defer` needs a call
 help: remove the parentheses
   |
 4 |     defer done()
-  |           +++++
+  |           ~~~~~

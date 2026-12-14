@@ -136,7 +136,7 @@ func (e *emitter) itabAt(c types.Type, iface types.Type, address bool) string {
 	n := T.NumIMethods(u)
 	entries := []string{}
 	for i := 0; i < n; i++ {
-		entries = append(entries, "ptr "+e.thunk(c, T.IMethod(u, i).Name))
+		entries = append(entries, "ptr "+e.thunk(c, T.IMethod(u, i).Name, T.IMethod(u, i).Pkg))
 	}
 	count := strconv.Itoa(n)
 	methods := "[0 x ptr] zeroinitializer"
@@ -162,15 +162,19 @@ func (e *emitter) how(table string) string {
 // others are the parameters and the results of the method, passed as every function of
 // the program gets them. The method gets a copy of the value, or of the embedded field
 // that has the method, as it does in a direct call.
-func (e *emitter) thunk(c types.Type, method string) string {
+func (e *emitter) thunk(c types.Type, method string, pkg int32) string {
 	T := e.p.Types
 	k := strconv.Itoa(int(c)) + ":" + method
+	if !types.Exported(method) {
+		// A name that is not exported is the name of one package.
+		k += ":" + strconv.Itoa(int(pkg))
+	}
 	if name, ok := e.thunks[k]; ok {
 		return name
 	}
 	name := "@cb.thunk." + strconv.Itoa(len(e.thunks))
 	e.thunks[k] = name
-	sel := T.Lookup(c, method)
+	sel := T.LookupFrom(c, method, pkg)
 	if sel.Kind != types.MethodSel {
 		broken("a method table for " + T.String(c) + ", which has no method " + method)
 	}
@@ -447,7 +451,7 @@ func (e *emitter) entryPoint() string {
 		e.line("call void " + llvmir.Global(main.Name) + "()")
 	} else {
 		rt := main.Locals[main.Results[0]].Type
-		slot := T.IMethodIndex(T.Err(rt), "Error")
+		slot := T.IMethodSpelled(T.Err(rt), "Error")
 		if T.Under(rt) != types.KindResult || !T.IsDynamic(T.Err(rt)) || slot < 0 {
 			broken("a main that returns " + T.String(rt))
 		}

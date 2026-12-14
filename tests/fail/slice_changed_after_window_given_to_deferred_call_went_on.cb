@@ -1,0 +1,12 @@
+package main
+
+func show(xs []int) { println("show", len(xs), xs[0]) }
+
+func main() {
+	all := []int{1, 2, 3}
+	other := []int{7, 8}
+	w := all[1:]
+	defer show(w)
+	w = other[0:1]
+	all = append(all, 4, 5, 6, 7, 8, 9)
+}

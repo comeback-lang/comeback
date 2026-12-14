@@ -1,0 +1,9 @@
+package main
+
+func init() {
+	println("init of left.cb, which is not built")
+}
+
+func answer() int {
+	return 0
+}

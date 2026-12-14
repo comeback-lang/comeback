@@ -1,0 +1,12 @@
+package main
+
+func main() {
+	grid := [][]int{[]int{1, 2, 3}, []int{4, 5}}
+	row := &grid[0]
+	row = row[:2]
+	println(len(row))
+	row = &row[1:]
+	row[0] = 9
+	println(len(row))
+	println(len(grid[0]), grid[0][1])
+}

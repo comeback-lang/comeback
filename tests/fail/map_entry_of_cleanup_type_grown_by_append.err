@@ -1,0 +1,10 @@
+error[E0511]: the entry `m["a"]` needs a value: `Bag` has no zero value
+  at fail/map_entry_of_cleanup_type_grown_by_append.cb:9:18
+  |
+9 |     m["a"] = append(m["a"], 1)
+  |                     ^^^^^^ `append` starts from the zero value when the key is missing
+  |
+note: `Bag` has a cleanup method, which runs once for every value of the type: it only ever sees a value that the program made, and none is chosen for it. An optional, `Bag?`, says that there may be none
+help: grow the entry where there is one, and say what happens where there is none: `if e := &m["a"] { e = append(e, ...) } else { m["a"] = ... }`
+
+cb: found 1 error; run `cb explain E0511` to read more about it

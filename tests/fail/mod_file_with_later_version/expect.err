@@ -1,0 +1,10 @@
+error[E0902]: the module is written in comeback 0.2, and this cb compiles comeback 0.1
+  at fail/mod_file_with_later_version/cb.mod:3:4
+  |
+3 | cb 0.2
+  |    ^^^ a later version of the language than this cb knows
+  |
+note: the `cb` line of `cb.mod` names the oldest cb that can build the module
+help: build the module with a cb of version 0.2 or later
+
+cb: found 1 error; run `cb explain E0902` to read more about it

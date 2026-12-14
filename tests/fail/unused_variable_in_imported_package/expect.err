@@ -1,0 +1,9 @@
+error[E0209]: variable `side` is declared and never used
+  at fail/unused_variable_in_imported_package/shapes/shapes.cb:4:2
+  |
+4 |     side := radius * 2
+  |     ^^^^ nothing reads `side`
+  |
+help: remove the variable, or assign what it would hold to `_` if only the side effect is wanted
+
+cb: found 1 error; run `cb explain E0209` to read more about it

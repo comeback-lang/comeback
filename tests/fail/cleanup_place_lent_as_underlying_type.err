@@ -1,0 +1,14 @@
+error[E0402]: `&guards[0]` lends a `Guard`, but parameter `dst` of `set` is `[]int`
+  at fail/cleanup_place_lent_as_underlying_type.cb:15:6
+   |
+ 9 | func set(dst inout var []int, n int) {
+   |          ~~~ parameter `dst` of `set` is declared here
+  ...
+15 |     set(&guards[0], 3)
+   |         ^^^^^^^^^^ `guards[0]` is a `Guard`, and it is lent as the place it is
+   |
+note: `&` lends the place itself, and a place has one type. `Guard` and `[]int` have the same form and are two types: a value goes from one to the other where it is assigned or converted, and a place that is lent stays what it is, since everything that is done through the borrow is done to it
+note: `Guard` has a cleanup method: through a borrow of the other type, a value would be put in the place or taken from it without that method knowing
+help: declare parameter `dst` of `set` as `Guard`, or lend a variable of type `[]int`
+
+cb: found 1 error; run `cb explain E0402` to read more about it

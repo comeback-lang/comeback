@@ -1,0 +1,107 @@
+package trees
+
+type Node struct {
+	key   int
+	count int
+	left  *Node?
+	right *Node?
+}
+
+type Tree struct {
+	Root *Node?
+	Size int
+}
+
+// Insert adds a key, or counts it once more when the tree has it.
+func (t inout Tree) Insert(key int) {
+	cur := &t.Root
+	for {
+		node := &cur or { break }
+		if key == node.key {
+			node.count++
+			return
+		}
+		if key < node.key {
+			cur = &node.left
+		} else {
+			cur = &node.right
+		}
+	}
+	cur = new(Node{key: key, count: 1, left: none, right: none})
+	t.Size++
+}
+
+// Has reports whether the tree holds a key.
+func (t Tree) Has(key int) bool {
+	cur := &t.Root
+	for {
+		node := &cur or { return false }
+		if key == node.key {
+			return true
+		}
+		if key < node.key {
+			cur = &node.left
+		} else {
+			cur = &node.right
+		}
+	}
+}
+
+// takeMin unlinks the smallest node under a link and returns it. The link is left
+// with the right subtree of that node.
+func takeMin(link inout *Node?) *Node? {
+	cur := &link
+	for {
+		node := &cur or { return none }
+		if node.left == none {
+			break
+		}
+		cur = &node.left
+	}
+	least := take(&cur) or { return none }
+	cur = take(&least.right)
+	return least
+}
+
+// Delete removes a key, and reports whether the tree held it.
+func (t inout Tree) Delete(key int) bool {
+	cur := &t.Root
+	for {
+		node := &cur or { return false }
+		if key == node.key {
+			break
+		}
+		if key < node.key {
+			cur = &node.left
+		} else {
+			cur = &node.right
+		}
+	}
+	gone := take(&cur) or { return false }
+	t.Size--
+	left := take(&gone.left)
+	right := take(&gone.right)
+	// The node that takes the place of the one that is gone: the smallest of its right
+	// subtree, when there is one, and its left subtree otherwise.
+	next := takeMin(&right) or {
+		cur = left
+		return true
+	}
+	next.left = left
+	next.right = right
+	cur = next
+	return true
+}
+
+func Walk(n *Node?, visit func(int, int)) {
+	node := &n or { return }
+	Walk(node.left, visit)
+	visit(node.key, node.count)
+	Walk(node.right, visit)
+}
+
+func Height(n *Node?) int {
+	node := &n or { return 0 }
+	return 1 + max(Height(node.left), Height(node.right))
+}
+

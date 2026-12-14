@@ -1,0 +1,21 @@
+package main
+
+type Kelvin float64
+
+func (k inout Kelvin) Warm(by float64) { k += Kelvin(by) }
+
+type Hot struct{ k Kelvin }
+
+type Warm struct{ k Kelvin }
+
+type Pair [2]Kelvin
+
+type Twin [2]Kelvin
+
+func main() {
+	h := Hot{k: 3}
+	Warm(h).k.Warm(1)
+	p := Pair{1, 2}
+	Twin(p)[0].Warm(1)
+	println(float64(h.k), float64(p[0]))
+}

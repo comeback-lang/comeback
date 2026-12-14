@@ -1,0 +1,21 @@
+package other
+
+type Thing struct {
+	n int
+}
+
+func (t Thing) run() string {
+	return "thing"
+}
+
+func Make(n int) Thing {
+	return Thing{n: n}
+}
+
+type Runner interface {
+	run() string
+}
+
+func Run(r Runner) string {
+	return r.run()
+}

@@ -1,18 +1,18 @@
-error[E0810]: `row` is given another value while `f` captures it
+error[E0810]: `row` is given another place while `f` captures it
   at fail/row_rebound_while_captured.cb:9:9
    |
  6 |     f := func() int { return row[0] }
    |                              ~~~ the function literal uses `row` here
   ...
  9 |         row = &other[0]
-   |               ^^^^^^^^^ `row` is given another value here
+   |               ^^^^^^^^^ `row` is given another place here
   ...
 12 |     println(f())
    |             ~~~ `f` is used here, after that
    |
-note: a function literal, and a deferred call, reach a variable where it is, and borrow what the variable holds where they are written: what the variable is given later was never lent to them, and may be gone before they run
+note: a function literal borrows what a borrow refers to where the literal is written, and goes on with that place whatever the borrow is given later. In Go the literal shares the variable itself and follows it, so cb refuses the program in place of giving it another meaning
 note: a function literal that is only called, or lent to a call, borrows the variables it uses from the function around it: from where the literal is written to the last use of the function value
 help: use `f` for the last time before this
-help: or declare a second variable for the other value, and leave `row` as it is
+help: or declare a second variable for the other place, and leave `row` as it is
 
 cb: found 1 error; run `cb explain E0810` to read more about it

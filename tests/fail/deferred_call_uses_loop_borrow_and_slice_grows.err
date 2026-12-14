@@ -5,6 +5,9 @@ error[E0813]: `r` does not live until the function returns, where a deferred cal
    |            ^ `r` is a borrow that the loop makes anew in every turn, and it ends with the turn
 10 |         defer wipe(&r)
    |                    ~~ a deferred call uses `r` here, and it runs when the function returns
+  ...
+14 | }
+   | ~ the deferred call runs here
    |
 note: a deferred call runs when the function returns, and what it uses has to be there until then; a variable that a loop declares ends with every turn
 help: do in the loop what does not have to wait, or defer one call outside the loop that goes through the values again

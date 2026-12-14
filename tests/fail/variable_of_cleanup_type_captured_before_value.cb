@@ -1,0 +1,13 @@
+package main
+
+type Res struct{ name string }
+
+func (r inout Res) cleanup() { println("free", r.name) }
+
+// The literal only assigns `r`, and it borrows `r` where it is written all the same.
+func main() {
+	var r Res
+	f := func() { r = Res{"in"} }
+	f()
+	println(r.name)
+}

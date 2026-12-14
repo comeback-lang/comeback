@@ -1,0 +1,12 @@
+package main
+
+import "example.com/app/shapes"
+
+type Drawing struct {
+	shapes.Shape
+	Title string
+}
+
+func main() {
+	println(shapes.Unit)
+}

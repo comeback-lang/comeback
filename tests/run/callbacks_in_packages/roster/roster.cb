@@ -1,0 +1,34 @@
+package roster
+
+type Player struct {
+	Name  string
+	Score int
+	Games []int
+}
+
+func (p Player) Describe() string {
+	return p.Name + " " + digits(p.Score)
+}
+
+func digits(n int) string {
+	if n == 0 {
+		return "0"
+	}
+	text := ""
+	for n > 0 {
+		text = string(rune('0'+n%10)) + text
+		n /= 10
+	}
+	return text
+}
+
+// sort orders the players in place by a comparison the caller gives. A player owns a
+// slice, so it is a move type: two of them are exchanged with swap, never copied.
+func Sort(players inout []Player, less func(Player, Player) bool) {
+	for i := 1; i < len(players); i++ {
+		for j := i; j > 0 && less(players[j], players[j-1]); j-- {
+			swap(&players[j], &players[j-1])
+		}
+	}
+}
+

@@ -10,8 +10,7 @@ func main() {
 	show := func() {
 		println(len(row))
 	}
-	show()
 	row = &grid[1]
 	fill(&row, 4)
-	println(len(grid[1]))
+	show()
 }

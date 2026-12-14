@@ -1,0 +1,13 @@
+package main
+
+type Box struct {
+	items []int
+}
+
+func main() {
+	bs := []Box{Box{items: []int{1, 2}}}
+	u := &bs[0]
+	it := &u.items
+	it, bs[0].items[0] = []int{7}, 5
+	println(bs[0].items[0])
+}

@@ -1,0 +1,14 @@
+package main
+
+type Res struct{ name string }
+
+func (r inout Res) cleanup() { println("free", r.name) }
+
+func open() (r Res) {
+	return
+}
+
+func main() {
+	r := open()
+	println(r.name)
+}

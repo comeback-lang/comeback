@@ -1,6 +1,8 @@
 package check
 
 import (
+	"strings"
+
 	"github.com/comeback-lang/comeback/internal/diag"
 	"github.com/comeback-lang/comeback/internal/source"
 	"github.com/comeback-lang/comeback/internal/syntax"
@@ -62,6 +64,18 @@ func (c *checker) deref(node int32) operand {
 		case o.Borrow:
 			d.Notes = []string{"a borrow is used like the value it borrows: reading it reads that value, and assigning to it writes through"}
 			d.Fixes = []diag.Fix{{Span: star, Replacement: "", Text: "remove the `*`"}}
+		}
+		if len(d.Fixes) > 0 && !T.IsCopy(x.typ) {
+			// Without the `*` the value would be moved out of the borrow where it is
+			// stored or passed on: the fix holds only where it is read in place.
+			name := c.text(n.A)
+			d.Fixes = []diag.Fix{}
+			d.Help = []string{"use `" + name + "` where the value is read or written: it stands for the value it borrows"}
+			if c.cloneable(x.typ) {
+				d.Help = append(d.Help, "to keep a value of its own, take a copy: `clone("+name+")`")
+			} else {
+				d.Help = append(d.Help, "`"+c.typeName(x.typ)+"` is moved, not copied, so no second value of it can be read out of `"+name+"`")
+			}
 		}
 	}
 	c.report(d)
@@ -205,6 +219,9 @@ func (c *checker) cloneCall(node int32) operand {
 		switch {
 		case T.IsDynamic(x.typ):
 			d.Help = []string{"an interface whose values should be copied lists a method for it, as in `Clone() " + c.typeName(x.typ) + "`"}
+		case T.HasCleanup(x.typ) && c.elsewhere(x.typ) >= 0:
+			// The type is another package's: only that package can add the method.
+			d.Help = []string{"use what package `" + c.info.Packages[c.elsewhere(x.typ)].Path + "` exports to make a second `" + c.typeName(x.typ) + "`, if it has such a function"}
 		case T.HasCleanup(x.typ):
 			d.Help = []string{"give the type a method that makes a second value of its own, with what it has to acquire for it"}
 		}
@@ -244,6 +261,9 @@ func (c *checker) exchanged(arg int32, name string) operand {
 		return invalid()
 	}
 	inner := c.operandOf(arg)
+	if c.receiverRenewed(inner, "`"+name+"` gives `"+c.text(inner)+"` a new value") {
+		return invalid()
+	}
 	switch {
 	case x.dropped || x.root == 0:
 		c.report(diag.Diagnostic{
@@ -255,7 +275,36 @@ func (c *checker) exchanged(arg int32, name string) operand {
 		return invalid()
 	case c.lentInterface(inner, x, "changed as a whole by `"+name+"`"):
 		return invalid()
-	case x.window && T.Under(x.typ) == types.KindSlice:
+	case x.window && T.Under(x.typ) == types.KindSlice && !c.standsAt(arg):
+		// A variable that stands for a place which owns its slice is that place
+		// (ruling of 2026-12-13): the builtin changes the slice there.
+		if id := c.strip(inner); c.tree.Node(id).Kind == syntax.NodeIdent && c.info.Ref[id] != 0 {
+			obj := c.info.Ref[id]
+			o := c.info.Objects[obj]
+			if at, made := c.madeWindow(obj); made {
+				if c.refusedAgain[at] {
+					// Without the statement that was reported, the variable is the
+					// place, and may be changed.
+					return invalid()
+				}
+				d := diag.Diagnostic{
+					Code:    diag.WindowLength,
+					Message: "`" + o.Name + "` is a window, and `" + name + "` cannot change a window as a whole",
+					Primary: diag.Label{Span: c.span(arg), Text: "`" + o.Name + "` holds a window"},
+					Related: []diag.Label{{Span: c.span(at), Text: c.givenAgain(o.Name, at)}},
+					Notes:   []string{standsNote},
+					Help:    []string{"declare another variable for the window, and leave `" + o.Name + "` as it is"},
+				}
+				c.report(d)
+				return invalid()
+			}
+			if o.ReadOnly && o.Source != 0 && c.locked(o.Source) && o.From != 0 && c.isBorrow(o.From) && c.cut(o.From) == 0 {
+				// Declared with `&` from a place that cannot be written: what stops
+				// the change is that, and the message says where it comes from.
+				c.frozenLocal(arg, obj, "`"+name+"` changes `"+o.Name+"`")
+				return invalid()
+			}
+		}
 		c.report(diag.Diagnostic{
 			Code:    diag.WindowLength,
 			Message: "`" + c.text(inner) + "` is a window, and `" + name + "` cannot change a window as a whole",
@@ -326,6 +375,24 @@ func (c *checker) askedToGrow(held int32, t types.Type, at int32) bool {
 	default:
 		d.Related = []diag.Label{{Span: c.span(o.Ident), Text: name + " sees what another value holds as an interface type"}}
 		d.Help = []string{"ask the value that " + name + " was made from, when that one owns what it holds"}
+		if src := o.Source; src != 0 && c.locked(src) {
+			// What it was made from is read only: no method that changes it can be
+			// called through it, test or no test.
+			so := c.info.Objects[src]
+			whose := "`" + c.asWritten(src) + "`, which is read only"
+			if so.Param {
+				whose = "the " + c.what(src) + " `" + so.Name + "`, which the caller lent for reading"
+			}
+			d.Related = []diag.Label{{Span: c.span(o.Ident), Text: name + " borrows from " + whose}}
+			d.Notes = append(d.Notes, "what can be done through a borrow is what can be done to the place it was made from: here no method that changes the value can be called through "+name)
+			d.Help = []string{"call `" + m.Name + "` on the value " + name + " was made from, once that one can be changed"}
+			if so.Param && so.Mode == types.ModeDefault {
+				d.Help = []string{"to change what the caller lent, declare the " + c.what(src) + " `" + so.Name + "` in the mode `inout`, and call `" + m.Name + "` on the value " + name + " was made from"}
+				if text := c.text(o.From); strings.HasPrefix(text, "&") {
+					d.Help[0] += ", `" + strings.TrimPrefix(text, "&") + "`"
+				}
+			}
+		}
 	}
 	c.report(d)
 	return true
@@ -371,6 +438,7 @@ func (c *checker) lentInterface(node int32, x operand, doing string) bool {
 func (c *checker) lentWholes() {
 	T := &c.info.Types
 	for _, w := range c.wholes {
+		c.from(w.node)
 		seen := map[int32]bool{w.borrow: true}
 		queue := []int32{w.borrow}
 		found := int32(0)
@@ -426,7 +494,11 @@ func (c *checker) lentWhole(node int32, through int32, lender int32, doing strin
 	}
 	// A variable that sees what another value holds as an interface type.
 	held, place, source := "what another value holds", "the value lives in a place", ""
-	if o.Source != 0 && c.info.Objects[o.Source].Name != "" {
+	if lentPlace, ok := c.lentPlace(o); ok {
+		// A variable that was declared with an interface type from `&place`.
+		source = lentPlace
+		held, place = "`"+source+"`", "`"+source+"` is a place"
+	} else if o.Source != 0 && c.info.Objects[o.Source].Name != "" {
 		source = c.info.Objects[o.Source].Name
 		held, place = "what `"+source+"` holds", "`"+source+"` is a place"
 	}

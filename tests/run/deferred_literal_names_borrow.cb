@@ -1,0 +1,107 @@
+package main
+
+type Q struct {
+	r int
+}
+
+type P struct {
+	n  int
+	xs []int
+	q  *Q
+}
+
+func fill(dst inout var []int, n int) {
+	for i := 0; i < n; i++ {
+		dst = append(dst, i)
+	}
+}
+
+func set(p inout P) {
+	p = P{n: 40, xs: []int{4}, q: new(Q{r: 4})}
+}
+
+// A deferred function literal uses a borrow of the function around it when it runs,
+// as it uses a variable: the function goes on reading and writing through the borrow.
+func rows() {
+	grid := [][]int{{1, 2}, {3}}
+	row := &grid[0]
+	defer func() {
+		fill(&row, 2)
+		println("rows", len(row), row[len(row)-1])
+	}()
+	println(len(row))
+	fill(&row, 3)
+	row[0] = 7
+	println(len(row), row[0])
+}
+
+func parts() {
+	ps := []P{{n: 1, xs: []int{1}, q: new(Q{r: 1})}, {n: 2, xs: []int{2}, q: new(Q{r: 2})}}
+	p := &ps[0]
+	defer func() { println("parts", p.n, len(p.xs), p.q.r) }()
+	p.n = 5
+	p.xs = append(p.xs, 6)
+	old := replace(&p.q, new(Q{r: 9}))
+	println(old.r)
+	set(&p)
+	p.n++
+}
+
+func entry() {
+	m := map[string][]int{"a": {1}}
+	names := &m["a"] or {
+		return
+	}
+	defer func() {
+		names = append(names, 3)
+		println("entry", len(names))
+	}()
+	names = append(names, 2)
+	println(len(names))
+}
+
+// Two deferred literals name one borrow, and one of them writes through it.
+func two() {
+	ps := []P{{n: 1, xs: []int{1}, q: new(Q{r: 1})}}
+	p := &ps[0]
+	defer func() { println("two", p.n) }()
+	defer func() { p.n = p.n * 2 }()
+	p.n = 21
+}
+
+// The literal is deferred on one path, and in a loop.
+func paths(late bool) int {
+	ps := []P{{n: 1, xs: []int{1}, q: new(Q{r: 1})}}
+	p := &ps[0]
+	if late {
+		defer func() { println("paths", p.n) }()
+	}
+	for i := 0; i < 3; i++ {
+		defer func(k int) { p.n += k }(i)
+		p.n = p.n * 10
+	}
+	return p.n
+}
+
+// The borrow is of what the caller lent.
+func caller(ps inout []P) {
+	p := &ps[0]
+	defer func() { p.n = 100 }()
+	if p.n > 0 {
+		p.n = 50
+		return
+	}
+	p.n = 60
+}
+
+func main() {
+	rows()
+	parts()
+	entry()
+	two()
+	println(paths(true))
+	println(paths(false))
+	ps := []P{{n: 1, xs: []int{1}, q: new(Q{r: 1})}}
+	caller(&ps)
+	println(ps[0].n)
+}

@@ -1,0 +1,14 @@
+error[E0813]: `w` does not live until the function returns, where a deferred call uses it
+  at fail/window_of_inner_block_named_by_deferred_literal.cb:17:9
+   |
+17 |             set(&w, 4)
+   |                  ^ a deferred call uses `w` here, and it runs when the function returns
+  ...
+20 |     }
+   |     ~ `w` ends here, with the block that declares it
+   |
+note: a deferred call runs when the function returns, and what it uses has to be there until then; a variable ends where the block that declares it ends, and a variable that a loop declares at the end of every turn
+help: to use the value it has now, pass it to the deferred function as an argument: an argument is computed where the `defer` statement stands, and a copy, a `clone` or a value that is given away belongs to the call
+help: or declare `w` in the outermost block of the function, so that it lives until the function returns
+
+cb: found 1 error; run `cb explain E0813` to read more about it

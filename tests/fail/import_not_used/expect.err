@@ -1,0 +1,14 @@
+error[E0908]: `example.com/app/shapes` is imported and not used
+  at fail/import_not_used/main.cb:3:8
+  |
+3 | import "example.com/app/shapes"
+  |        ^^^^^^^^^^^^^^^^^^^^^^^^ nothing in this file uses `shapes`
+  |
+note: an import that nothing uses is a mistake more often than not: a name that was removed, or a package that was meant
+help: to import a package only for what its `init` functions do, name it `_`: `import _ "example.com/app/shapes"`
+help: remove the import
+  |
+3 | import "example.com/app/shapes"
+  | -------------------------------
+
+cb: found 1 error; run `cb explain E0908` to read more about it

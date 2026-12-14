@@ -1,0 +1,9 @@
+File package=main
+
+error[E0101]: expected the path of a package after `import`
+  at ImportDecl/missing_path.cb:3:1
+  |
+3 | import
+  | ^^^^^^ this `import` names no package
+  |
+help: write the path in double quotes on the same line, as in `import "app/store"`

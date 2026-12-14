@@ -1,0 +1,28 @@
+package main
+
+// A type with a cleanup method goes to and from its underlying type only where a
+// conversion is written: `Guard(xs)` takes the cleanup on, `[]int(g)` gives it up, and
+// as an argument that is only read `[]int(g)` lends the value as it is.
+
+type Guard []int
+
+func (g inout Guard) cleanup() {
+	println("cleanup", len(g))
+}
+
+func show(xs []int) {
+	println("show", len(xs))
+}
+
+func main() {
+	xs := []int{1, 2}
+	g := Guard(xs)
+	show([]int(g))
+	plain := [][]int{[]int{1}}
+	h := Guard{1, 2, 3}
+	plain[0] = []int(h)
+	println(len(plain[0]))
+	guards := []Guard{Guard{1}}
+	guards[0] = Guard([]int{4, 5, 6, 7})
+	println("end", len(guards))
+}

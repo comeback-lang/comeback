@@ -6,8 +6,9 @@ error[E0810]: a deferred call changes `st` while another deferred call has it le
 16 |     defer st.Push(4)
    |           ^^ this deferred call changes `st` when it runs
    |
-note: the deferred calls of a function run when it returns, the last one first; what one of them was lent has to stay as it is until every one of them has run
+note: the deferred calls of a function run when it returns, the last one deferred first, and each runs to its end before the next one begins: what a call was lent has to stay as it is until that call has run, so the calls deferred after it leave it alone
 help: give the call that was lent `st` a value of its own: a copy or a `clone`
 help: or defer one function literal that does both, in the order that is meant
+help: or, if the call that was lent `st` is meant to run first, write its `defer` statement after this one: the deferred calls run in the reverse order of their `defer` statements
 
 cb: found 1 error; run `cb explain E0810` to read more about it

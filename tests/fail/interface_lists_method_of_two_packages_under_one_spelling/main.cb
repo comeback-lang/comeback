@@ -1,0 +1,21 @@
+package main
+
+import "example.com/app/tasks"
+
+type Job interface {
+	run() int
+	tasks.Runner
+}
+
+type Mine struct {
+	N int
+}
+
+func (m Mine) run() int {
+	return m.N
+}
+
+func main() {
+	var j Job = Mine{N: 1}
+	println(j.run())
+}

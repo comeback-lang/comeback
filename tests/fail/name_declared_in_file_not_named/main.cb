@@ -1,0 +1,6 @@
+package main
+
+func main() {
+	c := Counter{n: start}
+	println(c.n, double(c.n))
+}

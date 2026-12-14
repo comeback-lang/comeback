@@ -10,6 +10,6 @@ error[E0219]: `Point` has no field or method `x`
 help: a field or method with a similar name exists
   |
 9 |     println(p.X)
-  |               +
+  |               ~
 
 cb: found 1 error; run `cb explain E0219` to read more about it

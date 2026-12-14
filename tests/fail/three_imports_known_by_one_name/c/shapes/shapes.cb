@@ -1,0 +1,3 @@
+package shapes
+
+const C = 3

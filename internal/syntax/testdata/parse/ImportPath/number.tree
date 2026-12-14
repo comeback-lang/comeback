@@ -1,0 +1,11 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+
+error[E0101]: expected the path of a package, found number `42`
+  at ImportPath/number.cb:3:8
+  |
+3 | import 42
+  |        ^^ `import` is followed by the path of the package, as in `import "app/store"`

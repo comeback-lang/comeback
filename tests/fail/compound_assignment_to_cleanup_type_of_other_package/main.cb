@@ -1,0 +1,9 @@
+package main
+
+import "example.com/app/files"
+
+func main() {
+	f := files.Open(3)
+	f += 2
+	println(f.Number())
+}

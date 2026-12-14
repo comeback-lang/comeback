@@ -1,0 +1,13 @@
+package files
+
+type File struct {
+	Name string
+}
+
+func (f inout File) cleanup() {
+	println("closed", f.Name)
+}
+
+func Open(name string) File {
+	return File{Name: name}
+}

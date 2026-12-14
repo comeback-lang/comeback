@@ -8,6 +8,6 @@ note: cb builds and runs programs; a program is a package named `main` with a fu
 help: name the package
   |
 1 | package main
-  |         ++++
+  |         ~~~~
 
 cb: found 1 error; run `cb explain E0202` to read more about it

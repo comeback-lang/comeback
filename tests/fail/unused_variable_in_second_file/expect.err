@@ -1,0 +1,9 @@
+error[E0209]: variable `side` is declared and never used
+  at fail/unused_variable_in_second_file/shapes.cb:4:2
+  |
+4 |     side := w
+  |     ^^^^ nothing reads `side`
+  |
+help: remove the variable, or assign what it would hold to `_` if only the side effect is wanted
+
+cb: found 1 error; run `cb explain E0209` to read more about it

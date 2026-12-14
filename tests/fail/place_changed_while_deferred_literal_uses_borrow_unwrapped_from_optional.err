@@ -1,0 +1,16 @@
+error[E0812]: `sh.first` is changed while `u` borrows from it for writing
+  at fail/place_changed_while_deferred_literal_uses_borrow_unwrapped_from_optional.cb:20:2
+   |
+16 |     u := &sh.first or {
+   |           ~~~~~~~~~~~~~ `u` borrows `sh.first` here, to write through it
+  ...
+19 |     defer func() { u.name = u.name + "!"; println("deferred", u.name) }()
+   |                    ~~~~~~ a deferred call uses `u` here, when the function returns
+20 |     sh.first = none
+   |     ^^^^^^^^^^^^^^^ `sh.first` is changed here
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+help: make the change before `u` borrows `sh.first`: the deferred call uses `u` when the function returns, so the borrow does not end before that
+help: or reach the value through `u` from here to the end of the function
+
+cb: found 1 error; run `cb explain E0812` to read more about it

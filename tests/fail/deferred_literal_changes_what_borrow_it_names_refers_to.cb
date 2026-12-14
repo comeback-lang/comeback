@@ -1,0 +1,20 @@
+package main
+
+type P struct {
+	n  int
+	xs []int
+}
+
+func run() {
+	ps := []P{{n: 1, xs: []int{1}}, {n: 2, xs: []int{2}}}
+	p := &ps[0]
+	defer func() {
+		ps = append(ps, P{n: 3, xs: []int{3}})
+		println("deferred", p.n)
+	}()
+	p.n = 5
+}
+
+func main() {
+	run()
+}

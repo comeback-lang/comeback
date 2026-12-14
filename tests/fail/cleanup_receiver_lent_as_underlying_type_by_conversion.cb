@@ -1,0 +1,19 @@
+package main
+
+type Rows []int
+
+func (r inout var Rows) add(n int) {
+	r = append(r, n)
+}
+
+type Guard Rows
+
+func (g inout Guard) cleanup() {
+	println("cleanup", len(g))
+}
+
+func main() {
+	g := Guard{1, 2, 3}
+	Rows(g).add(4)
+	println(len(g))
+}

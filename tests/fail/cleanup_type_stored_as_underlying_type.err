@@ -1,0 +1,13 @@
+error[E0402]: `g` is of type `Guard`, but `plain[0]` is `[]int`
+  at fail/cleanup_type_stored_as_underlying_type.cb:12:13
+   |
+12 |     plain[0] = g
+   |                ^ expected `[]int`, found `Guard`
+   |
+note: `Guard` has a cleanup method, which runs once for every value of the type, where the value dies. `[]int` has the same form and no such method, so the two are told apart everywhere: a value goes from one to the other only where a conversion says so, and never by an assignment, an argument or a result alone
+help: write the conversion
+   |
+12 |     plain[0] = []int(g)
+   |                ++++++ +
+
+cb: found 1 error; run `cb explain E0402` to read more about it

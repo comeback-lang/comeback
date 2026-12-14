@@ -27,6 +27,12 @@ const (
 	NodeVarSpec
 	NodeTypeDecl
 	NodeTypeSpec // Flag: FlagAlias for `type A = B`
+	// An import declaration and one line of it. The name of a spec is absent, an
+	// identifier, or `_` for a package that is imported for its initialization only.
+	// Flag of a spec: FlagDot for `import . "p"`, which is parsed so that it can be
+	// refused with a message of its own.
+	NodeImportDecl // Flag: FlagGrouped when written with parentheses
+	NodeImportSpec
 
 	// Types. A type name is a NodeIdent.
 	NodeArrayType // Flag: FlagEllipsis for `[...]T`, which has no length node
@@ -93,6 +99,7 @@ const (
 	FlagInout
 	FlagSink
 	FlagVar // with FlagInout: `inout var`, a slice that is lent as the variable that owns it
+	FlagDot // an import spec written with a dot in place of a name
 )
 
 // Node is one node of the syntax tree. Nodes refer to each other by index, never by
@@ -142,8 +149,10 @@ func layout(kind NodeKind) [4]string {
 		return [4]string{"n:operand", "n:type"}
 	case NodeParam, NodeField:
 		return [4]string{"l:names", "n:type"}
-	case NodeConstDecl, NodeVarDecl, NodeTypeDecl, NodeStructType, NodeReturn:
+	case NodeConstDecl, NodeVarDecl, NodeTypeDecl, NodeStructType, NodeReturn, NodeImportDecl:
 		return [4]string{"l:"}
+	case NodeImportSpec:
+		return [4]string{"n:name", "n:path"}
 	case NodeConstSpec, NodeVarSpec:
 		return [4]string{"l:names", "n:type", "l:values"}
 	case NodeTypeSpec:
@@ -195,6 +204,7 @@ var nodeKindNames = [nodeKindCount]string{
 	NodeFuncDecl: "FuncDecl", NodeReceiver: "Receiver", NodeSignature: "Signature", NodeParam: "Param",
 	NodeConstDecl: "ConstDecl", NodeConstSpec: "ConstSpec", NodeVarDecl: "VarDecl", NodeVarSpec: "VarSpec",
 	NodeTypeDecl: "TypeDecl", NodeTypeSpec: "TypeSpec",
+	NodeImportDecl: "ImportDecl", NodeImportSpec: "ImportSpec",
 	NodeArrayType: "ArrayType", NodeSliceType: "SliceType", NodeMapType: "MapType",
 	NodeStructType: "StructType", NodeField: "Field",
 	NodeOptionalType: "OptionalType", NodeResultType: "ResultType", NodeInterfaceType: "InterfaceType",
@@ -220,12 +230,22 @@ func (k NodeKind) String() string {
 	return "Unknown"
 }
 
-// Tree is the syntax tree of one file. All its nodes live in one slice.
+// FileRoot is one file of a build in the tree.
+type FileRoot struct {
+	Root    int32 // the NodeFile
+	Package int32 // the NodeIdent of the package clause, or 0 if the file has none
+}
+
+// Tree is the syntax tree of a build: of one file, or of every file of a program. All
+// its nodes live in one slice, so that the index of a node names a node of the program.
 type Tree struct {
-	File    source.File
-	Nodes   []Node
-	Lists   []int32 // child lists: a length followed by that many node indices
-	Names   intern.Table
+	File  source.File
+	Nodes []Node
+	Lists []int32 // child lists: a length followed by that many node indices
+	Names intern.Table
+	// Files has the files of the build, in the order of the parts of File. Root and
+	// Package are those of the first one, which is the only one in a build of one file.
+	Files   []FileRoot
 	Root    int32 // the NodeFile
 	Package int32 // the NodeIdent of the package clause, or 0 if the file has none
 	// Broken is set when some part of the file was not parsed. Checks that reason about
@@ -282,8 +302,20 @@ func (t Tree) Children(index int32) []int32 {
 // Dump returns the tree as indented text, one node a line, for tests and debugging.
 func Dump(t Tree) string {
 	var b strings.Builder
-	dumpNode(&b, t, t.Root, 0, "")
+	for _, file := range t.Files {
+		dumpNode(&b, t, file.Root, 0, "")
+	}
 	return b.String()
+}
+
+// packageOf returns the package clause of the file that a NodeFile stands for.
+func (t Tree) packageOf(root int32) int32 {
+	for _, file := range t.Files {
+		if file.Root == root {
+			return file.Package
+		}
+	}
+	return 0
 }
 
 func dumpNode(b *strings.Builder, t Tree, index int32, depth int, label string) {
@@ -295,8 +327,8 @@ func dumpNode(b *strings.Builder, t Tree, index int32, depth int, label string) 
 	b.WriteString(n.Kind.String())
 	switch n.Kind {
 	case NodeFile:
-		if t.Package != 0 {
-			b.WriteString(" package=" + t.Name(t.Package))
+		if name := t.packageOf(index); name != 0 {
+			b.WriteString(" package=" + t.Name(name))
 		}
 	case NodeIdent:
 		b.WriteString(" " + t.Name(index))
@@ -315,7 +347,7 @@ func dumpNode(b *strings.Builder, t Tree, index int32, depth int, label string) 
 	}{
 		{FlagVariadic, "variadic"}, {FlagGrouped, "grouped"}, {FlagAlias, "alias"},
 		{FlagEllipsis, "ellipsis"}, {FlagEmbedded, "embedded"}, {FlagDefault, "default"},
-		{FlagInout, "inout"}, {FlagSink, "sink"}, {FlagVar, "var"},
+		{FlagInout, "inout"}, {FlagSink, "sink"}, {FlagVar, "var"}, {FlagDot, "dot"},
 	} {
 		if n.Flag&flag.bit != 0 {
 			b.WriteString(" " + flag.text)

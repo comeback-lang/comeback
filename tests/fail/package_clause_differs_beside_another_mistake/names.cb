@@ -1,0 +1,5 @@
+package names
+
+func name() string {
+	return "ada"
+}

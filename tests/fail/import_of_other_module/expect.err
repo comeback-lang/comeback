@@ -1,0 +1,15 @@
+error[E0199]: packages of other modules are not supported yet
+  at fail/import_of_other_module/main.cb:3:8
+  |
+3 | import "github.com/someone/lib"
+  |        ^^^^^^^^^^^^^^^^^^^^^^^^ `github.com/someone/lib` is not a package of this module
+  at fail/import_of_other_module/cb.mod:1:8
+  |
+1 | module example.com/app
+  |        ~~~~~~~~~~~~~~~ this program is the module `example.com/app`
+  |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+note: a path that does not start with the module path of the program names a package of another module, which cb would have to fetch: that arrives with `require` and `cb get`
+help: a package of this program is imported as `"example.com/app/..."`
+
+cb: found 1 error; run `cb explain E0199` to read more about it

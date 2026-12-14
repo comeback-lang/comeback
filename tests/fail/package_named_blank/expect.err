@@ -1,0 +1,13 @@
+error[E0101]: a package cannot be named `_`
+  at fail/package_named_blank/units/units.cb:1:9
+  |
+1 | package _
+  |         ^ the blank name is not a name: nothing can be reached through it
+  |
+note: the files that import a package reach what it exports through the name in its package clause, as in `name.Exported`
+help: name the package after its directory
+  |
+1 | package units
+  |         ~~~~~
+
+cb: found 1 error; run `cb explain E0101` to read more about it

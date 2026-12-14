@@ -1,0 +1,20 @@
+error[E0410]: `row` is a window to write through, and `row[:2]` is a read only window
+  at fail/owning_borrow_cut_where_function_gives_it_window.cb:6:8
+  |
+5 |     row := &grid[0]
+  |     ~~~ `row` is declared as a window to write through
+6 |     row = row[:2]
+  |           ^^^^^^^ nothing can be written through this
+7 |     println(len(row))
+8 |     row = &row[1:]
+  |     ~~~ `row` is given a window here, so it is a window with a length of its own, and not the place it was declared from
+  |
+note: `s[a:b]` is a window to read through; `&s[a:b]` is one that elements can be written through, and nothing else may use the slice while it is alive
+note: were `row` given a window nowhere, it would stand for `grid[0]`, and `row = row[:2]` would cut the slice there short
+help: to cut the slice in `grid[0]` short, declare another variable for the window, and leave `row` as it is
+help: make the window with `&`
+  |
+6 |     row = &row[:2]
+  |           +
+
+cb: found 1 error; run `cb explain E0410` to read more about it

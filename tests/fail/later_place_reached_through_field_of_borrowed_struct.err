@@ -1,0 +1,13 @@
+error[E0821]: `bs[0].items[0]` is found through `bs[0].items`, which the same statement assigns
+  at fail/later_place_reached_through_field_of_borrowed_struct.cb:11:6
+   |
+10 |     it := &u.items
+   |     ~~ `it` stands for `u.items`, which is `bs[0].items`, from here on: what is assigned through it is assigned there
+11 |     it, bs[0].items[0] = []int{7}, 5
+   |     ~~ `it` is given another value here, before `bs[0].items[0]` is found
+   |         ^^^^^^^^^^^^^^ this is an element of the slice `bs[0].items`
+   |
+note: the places on the left of one assignment are assigned from left to right, so `bs[0].items[0]` would be found through the new value. In Go every place is found before anything is stored, and the statement would write through the old one; where the old value is a slice that the variable owns, it is freed by then. cb refuses the statement in place of giving it another meaning
+help: write one statement for each place, in the order that is meant
+
+cb: found 1 error; run `cb explain E0821` to read more about it

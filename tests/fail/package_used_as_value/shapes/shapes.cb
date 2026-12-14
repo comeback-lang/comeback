@@ -1,0 +1,31 @@
+package shapes
+
+const Unit = 2
+
+var Count = 0
+
+type Circle struct {
+	Radius int
+	label  string
+}
+
+type point struct {
+	X int
+	Y int
+}
+
+func New(radius int) Circle {
+	return Circle{Radius: radius, label: "made"}
+}
+
+func (c Circle) Area() int {
+	return 3 * square(c.Radius)
+}
+
+func (c Circle) describe() string {
+	return c.label
+}
+
+func square(x int) int {
+	return x * x
+}

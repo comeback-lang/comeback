@@ -6,7 +6,7 @@ error[E0819]: `row` is used as the variable that owns a slice, and it is given a
 14 |     row, n := &xs[0:1], 2
    |     ~~~ `row` is already declared in this block, so `:=` gives it a window here: it is a window with a length of its own, and not the place it was declared from
    |
-note: a variable that is declared with `&` from a place that owns its slice stands for that place: it can be lent as `inout var`, grown with `append`, and given a slice to put there, and `&` before another such place makes it stand for that one. One that is given a window is a window with a length of its own, wherever in the function that happens
+note: a variable that is declared with `&` from a place that owns its slice stands for that place: it can be lent as `inout var`, grown with `append`, cut short at its end, changed by `swap` and `replace`, and given a slice to put there, and `&` before another such place makes it stand for that one. One that is given a window is a window with a length of its own, wherever in the function that happens
 note: `row` is already declared in this block: `:=` declares only the names on its left that are new, and assigns `row`
 help: declare another variable for the window, and leave `row` as it is
 

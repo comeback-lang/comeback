@@ -2,7 +2,7 @@ error[E0410]: `first` is assigned, but `first` is a borrow that cannot be writte
   at fail/package_variable_written_through_borrow.cb:7:2
   |
 6 |     first := &names[0]
-  |     ~~~~~ `first` borrows from the package variable `names`, which is read only once the package is initialized
+  |     ~~~~~ `first` borrows from the package variable `names`, which is read only once the program is initialized
 7 |     first = "z"
   |     ^^^^^ this would change what `first` only reads
   |

@@ -1,0 +1,13 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+
+error[E0101]: expected the path of a package in double quotes, found character literal
+  at ImportPath/rune.cb:3:8
+  |
+3 | import 'a'
+  |        ^^^ a path is a string, and single quotes hold one character
+  |
+help: write the path in double quotes, as in `import "app/store"`

@@ -112,6 +112,7 @@ func (l *lowerer) call(node int32) []mir.Operand {
 	span := n.Span
 	callee := l.info.Funcs[target.Func]
 	list := []pending{}
+	held, holding := int32(0), false
 	if target.Kind == check.CallMethod {
 		// The receiver: the value the method was selected on, or the embedded field
 		// that has the method.
@@ -129,6 +130,9 @@ func (l *lowerer) call(node int32) []mir.Operand {
 			// are computed: computing them may have changed what its indices are
 			// compared with.
 			recv.late, recv.path = true, receiver
+			if recv.pass == mir.PassLend && l.rest(n.B) {
+				held, holding = l.heldReceiver(recv)
+			}
 		} else {
 			p, _ := l.commit(receiver)
 			recv.value = mir.Copy(p, recv.typ)
@@ -141,6 +145,10 @@ func (l *lowerer) call(node int32) []mir.Operand {
 	}
 	for _, p := range l.arguments(node, callee) {
 		list = append(list, p)
+	}
+	if holding {
+		// Every argument is computed: what the receiver lends was held until here.
+		l.stand(mir.LocalPlace(held), l.f.Locals[held].Type, false, span)
 	}
 	list = l.apart(list, span)
 	args := []mir.Arg{}
@@ -409,6 +417,21 @@ func (l *lowerer) reserve(p pending, window bool) (int32, bool) {
 	return local, true
 }
 
+// heldReceiver holds what the receiver of a method call lends for reading while the
+// arguments of the call are computed (ruling of 2026-12-13), as reserve does for an
+// argument: in `st.Show(push(&st))` the method is to see `st` as it is where the call
+// is written. A receiver that is lent for writing is lent the variable itself, like an
+// argument that is lent whole, and is not held: a part that is lent for writing is
+// found when every argument is computed, as `s.items[0].Set(s.Grow())` has been since
+// milestone 4, and holding it like an argument part is a proposal under Design gaps.
+func (l *lowerer) heldReceiver(recv pending) (int32, bool) {
+	local, ok := l.reserve(recv, false)
+	if ok {
+		l.f.Locals[local].Receiver = true
+	}
+	return local, ok
+}
+
 // reservePart holds what a part that is lent whole for writing is reached through,
 // while the arguments after it are computed (ruling of 2026-12-12): in
 // `whole(&grid[0], pushRow(&grid))` the call is to write the element that the argument
@@ -645,8 +668,18 @@ func (l *lowerer) callInterface(node int32) []mir.Operand {
 	}
 	// A method that the interface lists as `inout` changes what the value holds.
 	changes := sel.Asked.Mode == types.ModeInout
+	// What the method is called on is held while the arguments are computed, where it
+	// is lent for reading.
+	lends := pending{pass: mir.PassLend, typ: xt, late: true, path: receiver, span: l.span(from)}
 	if !T.IsUnion(xt) {
+		kept, keeping := int32(0), false
+		if !changes && l.rest(n.B) {
+			kept, keeping = l.heldReceiver(lends)
+		}
 		rest := l.arguments(node, callee)
+		if keeping {
+			l.stand(mir.LocalPlace(kept), l.f.Locals[kept].Type, false, span)
+		}
 		place, _ := l.commit(receiver)
 		args := []mir.Arg{{Value: mir.Copy(place, xt), Pass: mir.PassLend}}
 		if changes {
@@ -669,7 +702,14 @@ func (l *lowerer) callInterface(node int32) []mir.Operand {
 		rest = l.arguments(node, callee)
 		first = mir.Arg{Value: mir.Copy(mir.LocalPlace(held), ut), Pass: mir.PassCopy}
 	} else {
+		kept, keeping := int32(0), false
+		if !changes && l.rest(n.B) {
+			kept, keeping = l.heldReceiver(lends)
+		}
 		rest = l.arguments(node, callee)
+		if keeping {
+			l.stand(mir.LocalPlace(kept), l.f.Locals[kept].Type, false, span)
+		}
 		place, _ := l.commit(receiver)
 		first = mir.Arg{Value: mir.Copy(place, ut), Pass: mir.PassLend}
 		if changes {
@@ -688,10 +728,10 @@ func (l *lowerer) callInterface(node int32) []mir.Operand {
 			t.Args = append(t.Args, l.settle(p))
 		}
 		l.made(t, node)
-		l.deferred.union, l.deferred.name = ut, sel.Asked.Name
+		l.deferred.union, l.deferred.name, l.deferred.pkg = ut, sel.Asked.Name, sel.Asked.Pkg
 		return results
 	}
-	l.dispatch(held, ut, sel.Asked.Name, func() []mir.Arg {
+	l.dispatch(held, ut, sel.Asked.Name, sel.Asked.Pkg, func() []mir.Arg {
 		args := []mir.Arg{}
 		for _, p := range rest {
 			args = append(args, l.settle(p))

@@ -1,0 +1,11 @@
+package main
+
+type Bag []int
+
+func (b inout Bag) cleanup() { println("bag", len(b)) }
+
+// A borrow cannot stand as the argument of `len`: the help declares a variable for it.
+func main() {
+	m := map[string]Bag{"a": Bag{1, 2}}
+	println(len(m["a"] or { return }))
+}

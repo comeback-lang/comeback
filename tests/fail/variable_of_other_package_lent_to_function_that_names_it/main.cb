@@ -1,0 +1,11 @@
+package main
+
+import "example.com/app/store"
+
+func init() {
+	store.Fill(&store.All)
+}
+
+func main() {
+	println(len(store.All))
+}

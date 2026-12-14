@@ -7,6 +7,6 @@ error[E0201]: undefined name `great`
 help: a function with a similar name exists
   |
 8 |     greet()
-  |        +
+  |        ~
 
 cb: found 1 error; run `cb explain E0201` to read more about it

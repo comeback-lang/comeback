@@ -1,5 +1,10 @@
-// Package source holds the text of a source file and turns byte offsets into the line and
+// Package source holds the text of source files and turns byte offsets into the line and
 // column a programmer sees.
+//
+// A build of several files has one space of offsets: Join puts the files one after the
+// other, and a Span is a range in that space. So a position stays one number wherever
+// the compiler carries one, and only what shows a position to the programmer asks
+// which file it lies in.
 package source
 
 import (
@@ -14,11 +19,16 @@ type Span struct {
 	End   int
 }
 
-// File is one source file.
+// File is one source file, or the files of a build put one after the other.
 type File struct {
 	Path  string
 	Text  string
 	lines []int // the offset at which each line starts
+	// Start is where the file begins in the build it is part of.
+	Start int
+	// parts has the files of a build, in the order of their text. A file that is one
+	// file has none.
+	parts []File
 }
 
 // New prepares a file for position lookups.
@@ -93,4 +103,75 @@ func (f File) Slice(span Span) string {
 		return ""
 	}
 	return f.Text[span.Start:span.End]
+}
+
+// Join returns the files of a build as one file: the texts follow each other, each
+// ended by a line break of its own, so that the end of one file is never the start of
+// the next. An offset in the result is in exactly one of the files, which Part
+// returns. The path of the result is the path of the first file.
+func Join(files []File) File {
+	if len(files) == 1 && len(files[0].parts) == 0 {
+		return files[0]
+	}
+	text := ""
+	parts := []File{}
+	for _, f := range files {
+		part := New(f.Path, f.Text)
+		part.Start = len(text)
+		parts = append(parts, part)
+		text += f.Text + "\n"
+	}
+	path := ""
+	if len(files) > 0 {
+		path = files[0].Path
+	}
+	joined := New(path, text)
+	joined.parts = parts
+	return joined
+}
+
+// Parts returns the files a build is made of: the file itself when it is one file.
+func (f File) Parts() []File {
+	if len(f.parts) == 0 {
+		return []File{f}
+	}
+	return f.parts
+}
+
+// Part returns the file of the build that holds an offset. Its Start says where it
+// begins: an offset of the build, less Start, is an offset in the part. An offset
+// past the end is in the last file.
+func (f File) Part(offset int) File {
+	if len(f.parts) == 0 {
+		return f
+	}
+	n := sort.Search(len(f.parts), func(i int) bool { return f.parts[i].Start > offset })
+	if n == 0 {
+		return f.parts[0]
+	}
+	return f.parts[n-1]
+}
+
+// Index returns which file of the build holds an offset: its position among the parts,
+// and 0 for a build of one file.
+func (f File) Index(offset int) int {
+	n := sort.Search(len(f.parts), func(i int) bool { return f.parts[i].Start > offset })
+	if n == 0 {
+		return 0
+	}
+	return n - 1
+}
+
+// Local returns a span of the build as a span of the part that holds its start.
+func (f File) Local(span Span) Span {
+	start := f.Part(span.Start).Start
+	return Span{Start: span.Start - start, End: span.End - start}
+}
+
+// Where returns the path, the 1 based line and the column of an offset, in the file
+// of the build that holds it: what a message shows a programmer.
+func (f File) Where(offset int) (string, int, int) {
+	part := f.Part(offset)
+	line, column := part.Position(offset - part.Start)
+	return part.Path, line, column
 }

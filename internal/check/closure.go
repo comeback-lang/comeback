@@ -65,7 +65,7 @@ func (c *checker) signatureOf(sig types.Type, fi int32) {
 func (c *checker) funcType(node int32) types.Type {
 	fi := int32(len(c.info.Funcs))
 	obj := c.add(Object{Kind: ObjFunc, Func: fi})
-	c.info.Funcs = append(c.info.Funcs, Func{Decl: node, Object: obj, Abstract: true, Value: true, Outer: -1})
+	c.info.Funcs = append(c.info.Funcs, Func{Decl: node, Object: obj, Abstract: true, Value: true, Outer: -1, Pkg: c.at, File: c.file})
 	c.signature(fi)
 	if !c.sound(fi) {
 		return types.Invalid
@@ -146,7 +146,7 @@ func (c *checker) funcLit(node int32) operand {
 	c.useNode = 0
 	fi := int32(len(c.info.Funcs))
 	obj := c.add(Object{Kind: ObjFunc, Func: fi})
-	c.info.Funcs = append(c.info.Funcs, Func{Decl: node, Object: obj, Lit: true, Outer: c.fn})
+	c.info.Funcs = append(c.info.Funcs, Func{Decl: node, Object: obj, Lit: true, Outer: c.fn, Pkg: c.at, File: c.file})
 	c.signature(fi)
 	saved := c.enter(fi)
 	c.open()
@@ -314,17 +314,18 @@ func (c *checker) escape(fi int32, at int32) {
 	c.fn = fn
 	if f.writesGlobal != 0 {
 		o := c.info.Objects[f.globalWritten]
-		label := "this may run after the package is initialized"
+		o.Name = c.asWritten(f.globalWritten)
+		label := "this may run after the program is initialized"
 		if through := c.info.Objects[c.info.Ref[c.rootIdent(f.writesGlobal)]]; through.Name != o.Name {
-			label = "`" + through.Name + "` borrows from `" + o.Name + "`, and this may run after the package is initialized"
+			label = "`" + through.Name + "` borrows from `" + o.Name + "`, and this may run after the program is initialized"
 		}
 		c.report(diag.Diagnostic{
 			Code:    diag.ReadOnly,
 			Message: "a function literal that escapes cannot write the package variable `" + o.Name + "`",
 			Primary: diag.Label{Span: c.span(f.writesGlobal), Text: label},
 			Related: []diag.Label{why},
-			Notes:   []string{"package variables are written only while the package is initialized: by their own values and by `init`; a function value that is stored may be called later, wherever it is written"},
-			Help:    []string{"compute the value while the package is initialized, or pass the variable to the function as an `inout` parameter"},
+			Notes:   []string{"package variables are written only while the program is initialized: by their own values and by `init`; a function value that is stored may be called later, wherever it is written"},
+			Help:    []string{"compute the value while the program is initialized, or pass the variable to the function as an `inout` parameter"},
 		})
 	}
 }
@@ -385,7 +386,7 @@ func (c *checker) rootIdent(node int32) int32 {
 }
 
 // wroteGlobal records a write to a package variable from inside function literals: a
-// literal that escapes may run after the package is initialized.
+// literal that escapes may run after the program is initialized.
 func (c *checker) wroteGlobal(node int32, global int32) {
 	for fi := c.fn; fi >= 0 && c.info.Funcs[fi].Lit; fi = c.info.Funcs[fi].Outer {
 		if c.info.Funcs[fi].writesGlobal == 0 {
@@ -510,6 +511,7 @@ func (c *checker) alone(node int32, f operand, doing string) bool {
 		return true
 	}
 	o := c.info.Objects[f.root]
+	o.Name = c.asWritten(f.root)
 	direct := c.tree.Node(c.bare(node)).Kind == syntax.NodeIdent
 	d := diag.Diagnostic{
 		Code:    diag.CallNeedsExclusive,
@@ -521,9 +523,20 @@ func (c *checker) alone(node int32, f operand, doing string) bool {
 	}
 	switch {
 	case o.Func == -1 && !c.starting():
-		d.Message = "`" + c.text(node) + "` cannot be " + doing + ": it is held in the package variable `" + o.Name + "`, which is read only once the package is initialized"
+		d.Message = "`" + c.text(node) + "` cannot be " + doing + ": it is held in the package variable `" + o.Name + "`, which is read only once the program is initialized"
 		d.Related = []diag.Label{{Span: c.span(o.Ident), Text: "`" + o.Name + "` is a package variable"}}
 		d.Help = []string{"for a choice among functions that are known, call them by name in a `switch`; a function that is passed along goes through a parameter"}
+		c.report(d)
+		return false
+	case o.Param && o.Mode == types.ModeDefault && direct && o.Func >= 0 && c.info.Funcs[o.Func].Recv == f.root:
+		// The receiver of a method on a function type. Whoever calls the method lends
+		// it for reading, and often cannot do more: the value may sit in a field of a
+		// value that is only read, in an interface value, in a package variable.
+		method := c.info.Funcs[o.Func].Name
+		d.Message = "`" + c.text(node) + "` cannot be " + doing + ": it is the receiver of `" + method + "`, which is lent for reading"
+		d.Related = []diag.Label{{Span: c.span(o.Ident), Text: "`" + o.Name + "` is a receiver in the default mode"}}
+		d.Notes = append(d.Notes, "a call of `"+method+"` does not say that it writes: it is accepted on a value that can only be read, through an interface value too. A method that calls its receiver therefore takes it `inout`, and its callers then need the place that holds the function for writing")
+		d.Help = []string{"to call the receiver, declare it `inout`: `" + o.Name + " inout " + c.typeName(o.Type) + "`; a call of the method is written as before"}
 		c.report(d)
 		return false
 	case o.Param && o.Mode == types.ModeDefault && direct:

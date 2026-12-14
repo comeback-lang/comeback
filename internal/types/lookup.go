@@ -30,6 +30,10 @@ type Selection struct {
 	Method Method // MethodSel and SinkNotPromoted
 	Index  int32  // InterfaceSel
 	Asked  IMethod
+	// Pkg is the package that declares what was found: the field, the type of the
+	// method, or the interface. A name that is not exported is used in that package
+	// only.
+	Pkg int32
 }
 
 // method returns the method of a named type with the given name.
@@ -45,11 +49,34 @@ func (t Table) method(x Type, name string) (Method, bool) {
 	return Method{}, false
 }
 
-// Lookup finds the field or method that `x.name` selects in a value of type x, by Go's
-// rule: the shallowest one wins, and two at the same depth are ambiguous. A type that
-// is embedded by two paths of the same depth is there twice, so what is found in it,
-// or below it, is ambiguous as well.
+// bySpelling stands for no package in particular: a name is then found by its spelling
+// alone, whichever package declares it.
+const bySpelling = int32(-2)
+
+// Lookup finds the field or method that the spelling `name` selects in a value of type
+// x, whichever package declares it. It serves the names that the language itself gives
+// a meaning, the cleanup method for one, and the messages that say what a name would
+// have been had it been in reach; a name that a program writes is found by LookupFrom.
 func (t Table) Lookup(x Type, name string) Selection {
+	return t.lookup(x, name, bySpelling)
+}
+
+// LookupFrom finds the field or method that `x.name` selects when it is written in a
+// package, or asked for by an interface of that package. A name that is not exported
+// belongs to the package that declares it: the `run` of one package and the `run` of
+// another are two names, and neither hides the other nor makes the other ambiguous.
+func (t Table) LookupFrom(x Type, name string, pkg int32) Selection {
+	return t.lookup(x, name, pkg)
+}
+
+// lookup finds a name by Go's rule: the shallowest one wins, and two at the same depth
+// are ambiguous. A type that is embedded by two paths of the same depth is there
+// twice, so what is found in it, or below it, is ambiguous as well.
+func (t Table) lookup(x Type, name string, pkg int32) Selection {
+	// same reports whether the name, declared by a package, is the name looked for.
+	same := func(declared int32) bool {
+		return pkg == bySpelling || Exported(name) || declared == pkg
+	}
 	type candidate struct {
 		typ   Type
 		path  []int32
@@ -77,8 +104,8 @@ func (t Table) Lookup(x Type, name string) Selection {
 				seen[c.typ] = true
 				done = append(done, c.typ)
 				twice = times[c.typ] > 1
-				if m, ok := t.method(c.typ, name); ok {
-					sel := Selection{Kind: MethodSel, Path: c.path, Recv: c.typ, Method: m}
+				if m, ok := t.method(c.typ, name); ok && same(t.declaring(c.typ)) {
+					sel := Selection{Kind: MethodSel, Path: c.path, Recv: c.typ, Method: m, Pkg: t.declaring(c.typ)}
 					found = append(found, sel)
 					if twice {
 						found = append(found, sel)
@@ -87,8 +114,8 @@ func (t Table) Lookup(x Type, name string) Selection {
 				}
 			}
 			if len(c.path) == 0 && t.Under(c.typ) == KindInterface {
-				if at := t.IMethodIndex(c.typ, name); at >= 0 {
-					return Selection{Kind: InterfaceSel, Path: c.path, Index: int32(at), Asked: t.IMethod(c.typ, at)}
+				if at := t.imethodIndex(c.typ, name, pkg); at >= 0 {
+					return Selection{Kind: InterfaceSel, Path: c.path, Index: int32(at), Asked: t.IMethod(c.typ, at), Pkg: t.IMethod(c.typ, at).Pkg}
 				}
 			}
 			if t.Under(c.typ) != KindStruct {
@@ -96,14 +123,15 @@ func (t Table) Lookup(x Type, name string) Selection {
 			}
 			for i := 0; i < t.NumFields(c.typ); i++ {
 				f := t.Field(c.typ, i)
-				if f.Name != name && !f.Embedded {
+				is := f.Name == name && same(f.Pkg)
+				if !is && !f.Embedded {
 					continue
 				}
 				path := make([]int32, len(c.path))
 				copy(path, c.path)
 				path = append(path, int32(i))
-				if f.Name == name {
-					sel := Selection{Kind: FieldSel, Path: path, Type: f.Type}
+				if is {
+					sel := Selection{Kind: FieldSel, Path: path, Type: f.Type, Pkg: f.Pkg}
 					found = append(found, sel)
 					if twice {
 						found = append(found, sel)
@@ -128,9 +156,10 @@ func (t Table) Lookup(x Type, name string) Selection {
 	return Selection{Kind: NotFound}
 }
 
-// Names returns the names that `x.name` could select: every field and method of the
-// type, promoted ones included. The checker uses it to suggest a spelling.
-func (t Table) Names(x Type) []string {
+// Names returns the names that `x.name` could select when it is written in a package:
+// every field and method of the type that the package can reach, promoted ones
+// included. The checker uses it to suggest a spelling.
+func (t Table) Names(x Type, pkg int32) []string {
 	names := []string{}
 	have := map[string]bool{}
 	level := []Type{x}
@@ -144,21 +173,21 @@ func (t Table) Names(x Type) []string {
 				}
 				seen[typ] = true
 				for _, m := range t.Methods(typ) {
-					if !have[m.Name] {
+					if !have[m.Name] && (Exported(m.Name) || t.declaring(typ) == pkg) {
 						have[m.Name] = true
 						names = append(names, m.Name)
 					}
 				}
 			}
 			for i := 0; i < t.NumIMethods(typ); i++ {
-				if m := t.IMethod(typ, i); !have[m.Name] {
+				if m := t.IMethod(typ, i); !have[m.Name] && (Exported(m.Name) || m.Pkg == pkg) {
 					have[m.Name] = true
 					names = append(names, m.Name)
 				}
 			}
 			for i := 0; i < t.NumFields(typ); i++ {
 				f := t.Field(typ, i)
-				if !have[f.Name] {
+				if !have[f.Name] && (Exported(f.Name) || f.Pkg == pkg) {
 					have[f.Name] = true
 					names = append(names, f.Name)
 				}

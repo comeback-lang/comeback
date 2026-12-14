@@ -1,0 +1,19 @@
+package store
+
+type Item struct {
+	Name string
+}
+
+func Add(all inout var []Item, name string) {
+	all = append(all, Item{Name: name})
+}
+
+func Keep(all sink []Item) int {
+	return len(all)
+}
+
+func Merge(into inout var []Item, from []Item) {
+	for i := 0; i < len(from); i++ {
+		into = append(into, Item{Name: from[i].Name})
+	}
+}

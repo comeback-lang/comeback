@@ -1,0 +1,10 @@
+error[E0702]: `clone` cannot copy a `files.Fd`
+  at fail/clone_of_cleanup_type_of_other_package/main.cb:7:13
+  |
+7 |     b := clone(a)
+  |                ^ this cannot be copied
+  |
+note: `files.Fd` has a cleanup method: a copy would release twice what the value holds
+help: use what package `example.com/app/files` exports to make a second `files.Fd`, if it has such a function
+
+cb: found 1 error; run `cb explain E0702` to read more about it

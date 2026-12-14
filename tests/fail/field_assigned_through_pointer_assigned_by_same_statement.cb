@@ -1,0 +1,11 @@
+package main
+
+type Point struct {
+	n int
+}
+
+func main() {
+	p := new(Point{n: 1})
+	p, p.n = new(Point{n: 2}), 3
+	println(p.n)
+}

@@ -1,0 +1,15 @@
+error[E0410]: `Serve` changes its receiver, but the package variable `serve.Default` is read only once the program is initialized
+  at fail/method_that_calls_receiver_on_variable_of_other_package/main.cb:19:2
+   |
+19 |     serve.Default.Serve(2)
+   |     ^^^^^^^^^^^^^ this runs after `serve.Default` was frozen
+  at fail/method_that_calls_receiver_on_variable_of_other_package/serve/serve.cb:9:5
+   |
+ 9 | var Default Handler = func(code int) {}
+   |     ~~~~~~~ `serve.Default` is a variable of package `example.com/app/serve`
+   |
+note: a package variable is written only while the program is initialized: by its own value and in the body of an `init` function, of its own package or of one that imports it; when `main` starts every package variable is frozen, so that every part of the program, and later every goroutine, can read it without asking
+help: for a value that is set once, assign it in an `init` function of this package: every `init` runs before `main` starts
+help: state that changes while the program runs is kept in a local variable, of `main` for example, and passed with `&` to the functions that change it
+
+cb: found 1 error; run `cb explain E0410` to read more about it

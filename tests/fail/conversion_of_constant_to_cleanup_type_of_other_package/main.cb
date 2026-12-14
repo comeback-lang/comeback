@@ -1,0 +1,8 @@
+package main
+
+import "example.com/app/files"
+
+func main() {
+	f := files.Fd(3)
+	println(files.Number(f))
+}

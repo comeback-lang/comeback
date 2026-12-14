@@ -1,0 +1,28 @@
+package main
+
+type Server interface {
+	inout Serve(code int)
+}
+
+type Handler func(code int)
+
+func (h inout Handler) Serve(code int) {
+	h(code)
+}
+
+func counter() Handler {
+	served := 0
+	return func(code int) {
+		served++
+		println("served", served, code)
+	}
+}
+
+func run(s Server) {
+	s.Serve(1)
+}
+
+func main() {
+	var s Server = counter()
+	run(s)
+}

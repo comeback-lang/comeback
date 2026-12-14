@@ -1,0 +1,21 @@
+package main
+
+type Res struct{ name string }
+
+func (r inout Res) cleanup() { println("free", r.name) }
+
+type W struct {
+	r Res
+	n int
+}
+
+func wipe(s inout []W) {
+	clear(s)
+}
+
+func main() {
+	arr := [2]Res{Res{"a"}, Res{"b"}}
+	clear(arr[:])
+	ws := []W{W{Res{"c"}, 1}}
+	wipe(&ws)
+}

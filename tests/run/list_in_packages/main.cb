@@ -1,0 +1,40 @@
+package main
+
+import "example.com/app/lists"
+
+func show(l lists.List) {
+	print(l.Size, ":")
+	l.Each(func(v int) { print(" ", v) })
+	println()
+}
+
+func main() {
+	l := lists.List{}
+	for i := 1; i <= 4; i++ {
+		l.Push(i)
+	}
+	l.Append(10)
+	l.Append(11)
+	show(l)
+	println(l.Sum())
+	l.Reverse()
+	show(l)
+	println(l.Remove(4), l.Remove(11), l.Remove(1), l.Remove(99))
+	show(l)
+	l.Reverse()
+	show(l)
+
+	// A list that is moved has one owner, and a list that is replaced is freed.
+	other := l
+	other.Push(0)
+	show(other)
+	other = lists.List{}
+	show(other)
+
+	// A long list is built and freed.
+	long := lists.List{}
+	for i := 0; i < 1000; i++ {
+		long.Push(i)
+	}
+	println(long.Size, long.Sum())
+}

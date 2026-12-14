@@ -1,0 +1,11 @@
+package main
+
+func main() {
+	m := map[string][]int{"a": {1}}
+	names := &m["a"] or {
+		return
+	}
+	defer func() { println(len(names)) }()
+	names = append(names, 2)
+	m["b"] = []int{2}
+}

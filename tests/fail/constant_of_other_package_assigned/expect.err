@@ -1,0 +1,11 @@
+error[E0409]: `shapes.Unit` is a constant and cannot be assigned to
+  at fail/constant_of_other_package_assigned/main.cb:6:2
+  |
+6 |     shapes.Unit = 3
+  |     ^^^^^^^^^^^ a constant keeps its value
+  at fail/constant_of_other_package_assigned/shapes/shapes.cb:3:7
+  |
+3 | const Unit = 2
+  |       ~~~~ `shapes.Unit` is declared as a constant here, in package `example.com/app/shapes`
+
+cb: found 1 error; run `cb explain E0409` to read more about it

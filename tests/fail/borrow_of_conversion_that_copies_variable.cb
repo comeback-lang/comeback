@@ -1,0 +1,13 @@
+package main
+
+type Celsius float64
+
+func warm(k inout float64) {
+	k++
+}
+
+func main() {
+	c := Celsius(20)
+	warm(&float64(c))
+	println(float64(c))
+}

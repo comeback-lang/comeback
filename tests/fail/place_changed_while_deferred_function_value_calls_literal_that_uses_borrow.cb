@@ -1,0 +1,14 @@
+package main
+
+func fill(xs inout var []int, n int) { xs = append(xs, n) }
+
+// `h` uses `row` through `g`: nothing is reached through a function value, so the
+// help speaks of `row`.
+func main() {
+	grid := [][]int{{1}, {2}}
+	row := &grid[0]
+	g := func() { fill(&row, 4) }
+	h := func() { g() }
+	defer h()
+	grid = append(grid, []int{3}, []int{4}, []int{5})
+}

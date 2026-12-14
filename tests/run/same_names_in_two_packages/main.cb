@@ -1,0 +1,37 @@
+package main
+
+import (
+	"example.com/app/a"
+	"example.com/app/b"
+)
+
+type Valuer interface {
+	Value() int
+}
+
+type Item struct {
+	n int
+}
+
+func (i Item) Value() int {
+	return i.n + helper()
+}
+
+func helper() int {
+	return 3
+}
+
+func main() {
+	all := []Valuer{a.New(), b.New(), Item{n: 30}}
+	for i := 0; i < len(all); i++ {
+		switch v := all[i].(type) {
+		case a.Item:
+			println("a", v.Value())
+		case b.Item:
+			println("b", v.Value())
+		case Item:
+			println("main", v.Value())
+		}
+	}
+	println(a.Is(a.Any()), a.Is(b.Any()), b.Is(a.Any()), b.Is(b.Any()))
+}

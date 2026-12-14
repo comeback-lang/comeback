@@ -1,0 +1,11 @@
+error[E0402]: `&[]int(g)` would lend a `Guard` as a `[]int`
+  at fail/cleanup_place_lent_as_underlying_type_by_conversion.cb:15:7
+   |
+15 |     grow(&[]int(g))
+   |          ^^^^^^^^^ `g` is a `Guard`, and the conversion is that same place under another type
+   |
+note: a value of a move type has one owner, so `[]int(g)` is no copy: it is `g` itself, seen as a `[]int`, and whatever is done through the borrow is done to `g`
+note: `Guard` has a cleanup method, which runs once for every value of the type, where the value dies. Through a borrow as `[]int`, a value could be put in the place or taken from it without that method knowing
+help: lend the place as what it is, to a parameter or a variable of type `Guard`; or move the value into a variable of type `[]int` with the conversion, and lend that variable
+
+cb: found 1 error; run `cb explain E0402` to read more about it

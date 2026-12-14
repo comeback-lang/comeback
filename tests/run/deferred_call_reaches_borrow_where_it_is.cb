@@ -1,0 +1,88 @@
+// A deferred call reaches a borrow of the function around it where it is, as it
+// reaches a variable that owns its value: the function goes on reading and writing
+// through the borrow, and the call sees what it left. This holds for a deferred
+// function literal that names the borrow, for a literal that a variable holds before
+// it is deferred, for an argument written with `&`, and for a window variable.
+package main
+
+type P struct {
+	n  int
+	xs []int
+}
+
+func fill(xs inout var []int, n int) { xs = append(xs, n) }
+
+func set(xs inout []int, n int) { xs[0] = n }
+
+// An argument that is written with `&` of a borrow.
+func argument() {
+	grid := [][]int{{1}, {2}}
+	row := &grid[0]
+	defer func() { println("  the row at the end:", len(row), row[0]) }()
+	defer fill(&row, 4)
+	row = append(row, 2, 3, 4, 5, 6, 7, 8)
+	row[0] = 5
+	println("  the row in between:", len(row), row[0])
+}
+
+// The call was given the place that the borrow referred to at the `defer` statement, as
+// Go's call is given the pointer: the borrow may go on to another place.
+func onward() {
+	grid := [][]int{{1}, {2}}
+	other := [][]int{{7}}
+	row := &grid[0]
+	defer fill(&row, 4)
+	row = &other[0]
+	row = append(row, 4, 5, 6, 7, 8, 9, 10, 11)
+	println("  the other row:", len(row))
+}
+
+// A function literal that a variable holds before it is deferred.
+func held() {
+	ps := []P{{n: 1}, {n: 2}}
+	p := &ps[0]
+	defer func() { println("  at the end:", p.n, len(p.xs)) }()
+	g := func() {
+		p.n += 5
+		p.xs = append(p.xs, p.n)
+		println("  deferred:", p.n, len(p.xs))
+	}
+	defer g()
+	p.n = 7
+	p.xs = append(p.xs, 1, 2, 3, 4, 5, 6, 7, 8, 9)
+	println("  in between:", p.n, len(p.xs))
+}
+
+// A window that elements are written through.
+func window() {
+	all := []int{1, 2, 3}
+	w := &all[1:]
+	defer func() {
+		set(&w, 4)
+		println("  deferred:", w[0], w[1])
+	}()
+	w[1] = 9
+	w[0] = 8
+	println("  in between:", len(w), w[0], w[1])
+}
+
+// A window that is only read: the slice may be read by its own name as well.
+func reading() {
+	all := []int{1, 2, 3}
+	w := all[1:]
+	defer func() { println("  deferred:", w[0], w[1]) }()
+	println("  in between:", len(w), all[2], w[0])
+}
+
+func main() {
+	println("argument")
+	argument()
+	println("onward")
+	onward()
+	println("held")
+	held()
+	println("window")
+	window()
+	println("reading")
+	reading()
+}

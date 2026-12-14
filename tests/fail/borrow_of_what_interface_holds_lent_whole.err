@@ -1,7 +1,7 @@
 error[E0819]: parameter `dst` of `fill` is `inout var`, and `p` is a window
   at fail/borrow_of_what_interface_holds_lent_whole.cb:19:9
    |
- 9 | func fill(dst inout var []int, n int) {
+ 9 | func fill(dst inout var Stack, n int) {
    |           ~~~ declared `inout var` here: the function may grow it
   ...
 17 |     if p := &a.(Stack) {

@@ -10,7 +10,7 @@ import (
 
 // naming says which package variables every function of a program uses by name,
 // itself or through a function it calls. A function that is lent a package variable
-// for writing, while the package is initialized, must not be one that also names it.
+// for writing, while the program is initialized, must not be one that also names it.
 type naming struct {
 	// uses is by function and package variable.
 	uses [][]bool
@@ -472,11 +472,12 @@ func MethodsBehind(p mir.Program, iface types.Type, slot int32) implementers {
 		return out
 	}
 	name := T.IMethod(T.Underlying(iface), int(slot)).Name
+	from := T.IMethod(T.Underlying(iface), int(slot)).Pkg
 	for x := types.Type(0); int(x) < T.NumTypes(); x++ {
 		if T.Under(x) == types.KindInterface || T.Implements(x, iface).Kind != types.NoFlaw {
 			continue
 		}
-		sel := T.Lookup(x, name)
+		sel := T.LookupFrom(x, name, from)
 		if sel.Kind != types.MethodSel || sel.Method.Func < 0 || int(sel.Method.Func) >= len(p.Funcs) {
 			return out // a type that has the method in a way this does not follow
 		}

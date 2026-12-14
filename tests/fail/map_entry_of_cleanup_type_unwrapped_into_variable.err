@@ -1,0 +1,14 @@
+error[E0701]: `m["a"]` cannot be read as a value: that would move the entry out of the map `m`
+  at fail/map_entry_of_cleanup_type_unwrapped_into_variable.cb:10:7
+   |
+10 |     v := m["a"] or { return }
+   |          ^^^^^^ a `Bag` is moved, not copied
+   |
+note: a `Bag` is a type with a cleanup method, and a type with a cleanup method is a move type: each value has one owner, and an entry stays in its map until `delete` takes it out
+help: to take the entry out of the map, write `delete(m, "a")`, which yields it as an optional
+help: to look at the entry where it is, borrow it
+   |
+10 |     v := &m["a"] or { return }
+   |          +
+
+cb: found 1 error; run `cb explain E0701` to read more about it

@@ -1,0 +1,21 @@
+package main
+
+type Bad struct{ why string }
+
+func (b Bad) Error() string { return b.why }
+
+type Buf struct{ xs []int }
+
+func (b sink Buf) Close() ! Bad {
+	println("close", len(b.xs))
+}
+
+func main() {
+	b := Buf{xs: []int{1, 2, 3}}
+	defer func() {
+		b.Close() or {
+			println("failed")
+		}
+	}()
+	println("body")
+}

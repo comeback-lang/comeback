@@ -1,0 +1,14 @@
+error[E0903]: package `example.com/app/network/sockets` does not exist
+  at fail/import_of_package_far_from_any/main.cb:3:8
+  |
+3 | import "example.com/app/network/sockets"
+  |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ cb looked in `fail/import_of_package_far_from_any/network/sockets`, which does not exist
+  at fail/import_of_package_far_from_any/cb.mod:1:8
+  |
+1 | module example.com/app
+  |        ~~~~~~~~~~~~~~~ the packages of `example.com/app` are the directories below this file
+  |
+note: the path of a package is the module path followed by the directory of the package below the root of the module
+help: create the directory with a file that starts with `package sockets`, or correct the path
+
+cb: found 1 error; run `cb explain E0903` to read more about it

@@ -8,6 +8,8 @@ import (
 	"github.com/comeback-lang/comeback/internal/build"
 	"github.com/comeback-lang/comeback/internal/diag"
 	"github.com/comeback-lang/comeback/internal/host"
+	"github.com/comeback-lang/comeback/internal/load"
+	"github.com/comeback-lang/comeback/internal/source"
 	"github.com/comeback-lang/comeback/internal/version"
 )
 
@@ -61,6 +63,8 @@ func Run(args []string) Result {
 		return runRun(args)
 	case "explain":
 		return runExplain(args)
+	case "mod":
+		return runMod(args)
 	}
 	if isCommand(name) {
 		return Result{Code: ExitUsage, Stderr: "cb " + name + ": not implemented yet\n"}
@@ -104,10 +108,15 @@ func runVersion(args []string) Result {
 	return Result{Code: ExitOK, Stdout: text}
 }
 
-const buildUsage = `usage: cb build [flags] file.cb
+const buildUsage = `usage: cb build [flags] [package]
 
-Compiles a program. The executable is written to the current directory under the name
-of the source file, without the extension.
+Compiles a program. The package is the directory of the program's package main, or the
+files of that package; without one it is the current directory. A program of several
+packages has a cb.mod at its root (see cb mod init), and the packages it imports are
+found by their import paths.
+
+The executable is written to the current directory, under the name of the directory of
+the package, or of the first file without the extension.
 
 Flags:
 
@@ -124,10 +133,12 @@ Flags:
     --diagnostics=json    report errors as JSON, one object a line (default: text)
 `
 
-const runUsage = `usage: cb run [flags] file.cb [arguments]
+const runUsage = `usage: cb run [flags] package [arguments]
 
-Compiles a program and runs it. Everything after the source file is passed to the
-program. cb exits with the exit code of the program.
+Compiles a program and runs it. The package is the directory of the program's package
+main, or the files of that package. Everything after it is passed to the program, and
+cb exits with the exit code of the program. Without a package, cb runs the program of
+the current directory.
 
 Flags:
 
@@ -135,6 +146,16 @@ Flags:
     --sanitize=address    build with AddressSanitizer, which stops the program at the
                           first memory error and says where; for work on cb itself
     --diagnostics=json    report errors as JSON, one object a line (default: text)
+`
+
+const modUsage = `usage: cb mod init <module path>
+
+Creates the file cb.mod in the current directory, which makes the directory the root of
+a module. The module path is the start of the import path of every package below it:
+with the module path example.com/app, the directory store is imported as
+"example.com/app/store".
+
+The other commands of cb mod arrive with modules.
 `
 
 const explainUsage = `usage: cb explain [code]
@@ -208,25 +229,38 @@ func parseRequest(name string, args []string) (request, string) {
 			}
 		case strings.HasPrefix(arg, "-") && arg != "-":
 			return request{}, "unknown flag " + arg
-		case req.opts.Source != "":
-			return request{}, "more than one source file (" + req.opts.Source + " and " + arg + "); this version of cb compiles one file at a time"
-		default:
+		case req.opts.Source == "":
 			req.opts.Source = arg
 			if !isBuild {
-				// Everything after the source file belongs to the program.
+				// The files of the package come first, and everything after them
+				// belongs to the program; a directory is a package by itself.
+				for ; i < len(args) && strings.HasSuffix(arg, build.Extension) && strings.HasSuffix(args[i], build.Extension); i++ {
+					req.opts.More = append(req.opts.More, args[i])
+				}
 				for ; i < len(args); i++ {
 					req.args = append(req.args, args[i])
 				}
 			}
+		default:
+			req.opts.More = append(req.opts.More, arg)
 		}
 	}
-	switch {
-	case req.opts.Source == "":
-		return request{}, "no source file given"
-	case !strings.HasSuffix(req.opts.Source, build.Extension):
-		return request{}, strconv.Quote(req.opts.Source) + " is not a comeback source file: the name must end in " + build.Extension
-	case req.opts.Output == req.opts.Source || req.opts.Manifest == req.opts.Source:
-		return request{}, "the output would overwrite the source file " + req.opts.Source
+	if req.opts.Source == "" {
+		req.opts.Source = "."
+	}
+	sources := []string{req.opts.Source}
+	sources = append(sources, req.opts.More...)
+	for _, name := range sources {
+		switch {
+		case strings.HasSuffix(name, build.Extension) && !host.IsDirectory(name):
+			if req.opts.Output == name || req.opts.Manifest == name {
+				return request{}, "the output would overwrite the source file " + name
+			}
+		case len(sources) > 1:
+			return request{}, strconv.Quote(name) + " is not a comeback source file: name one directory, or the files of one package, which end in " + build.Extension
+		case !host.IsDirectory(name):
+			return request{}, strconv.Quote(name) + " is neither a directory nor a comeback source file: the name of a source file ends in " + build.Extension
+		}
 	}
 	req.opts.Color = !req.opts.JSON && host.StderrIsTerminal()
 	return req, ""
@@ -257,6 +291,38 @@ func runRun(args []string) Result {
 	}
 	code, stderr := build.Run(req.opts, req.args)
 	return Result{Code: code, Stderr: stderr}
+}
+
+// runMod maintains the module file. Its one command for now writes a new one.
+func runMod(args []string) Result {
+	if len(args) > 1 && (args[1] == "-h" || args[1] == "--help") {
+		return Result{Code: ExitOK, Stdout: modUsage}
+	}
+	if len(args) < 2 {
+		return usageError("mod", "no command given; the one command for now is init")
+	}
+	if args[1] != "init" {
+		for _, later := range []string{"tidy", "vendor", "download", "verify", "graph", "why", "edit"} {
+			if args[1] == later {
+				return Result{Code: ExitUsage, Stderr: "cb mod " + later + ": not implemented yet\n"}
+			}
+		}
+		return usageError("mod", "unknown command "+strconv.Quote(args[1])+"; the one command for now is init")
+	}
+	switch {
+	case len(args) == 2:
+		return usageError("mod", "init needs the path of the module, as in `cb mod init example.com/app`")
+	case len(args) > 3:
+		return usageError("mod", "init takes one module path")
+	case strings.HasPrefix(args[2], "-"):
+		return usageError("mod", "unknown flag "+args[2])
+	}
+	file, diags := load.Init(".", args[2])
+	if len(diags) > 0 {
+		opts := build.Options{Color: host.StderrIsTerminal()}
+		return Result{Code: ExitError, Stderr: build.Report(source.New(file, ""), diags, opts)}
+	}
+	return Result{Code: ExitOK, Stderr: "cb: created " + file + " for the module " + args[2] + "\n"}
 }
 
 func runExplain(args []string) Result {

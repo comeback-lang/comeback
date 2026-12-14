@@ -1,0 +1,9 @@
+package main
+
+import "example.com/app/store"
+
+func main() {
+	items := []store.Item{{Name: "a"}}
+	store.Merge(&items, items)
+	println(len(items))
+}

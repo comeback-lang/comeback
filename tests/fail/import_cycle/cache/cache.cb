@@ -1,0 +1,7 @@
+package cache
+
+import "example.com/app/store"
+
+func Warm() {
+	store.Open()
+}

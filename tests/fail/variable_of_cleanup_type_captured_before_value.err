@@ -1,0 +1,13 @@
+error[E0704]: `r` is captured by a function literal before it has a value
+  at fail/variable_of_cleanup_type_captured_before_value.cb:10:16
+   |
+ 9 |     var r Res
+   |         ~ `r` is declared here without a value
+10 |     f := func() { r = Res{"in"} }
+   |                   ^ the function literal uses `r` here, and `r` has no value yet
+   |
+note: `Res` has a cleanup method, which only ever sees a value that the program made: the type has no zero value, so `r` holds nothing until it is assigned
+note: a function literal borrows the variables it uses where it is written, also one that it only assigns: the variable has to hold a value there
+help: give `r` a value where it is declared, or let the function literal return the value and assign `r` from the call
+
+cb: found 1 error; run `cb explain E0704` to read more about it

@@ -1,0 +1,17 @@
+error[E0810]: `u` is given another place while a deferred function literal uses it
+  at fail/borrow_given_place_while_deferred_literal_uses_it.cb:12:6
+   |
+11 |     defer func() { println(u.n) }()
+   |                            ~~~ the deferred function literal uses `u.n` here, when the function returns
+12 |     u = &b
+   |         ^^ `u` is given another place here
+13 |     println(u.n)
+14 | }
+   | ~ the deferred function literal runs here
+   |
+note: a function literal borrows what a borrow refers to where the literal is written, and goes on with that place whatever the borrow is given later. In Go the literal shares the variable itself and follows it, so cb refuses the program in place of giving it another meaning
+note: a deferred function literal runs when the function returns, so it uses the borrow from the `defer` statement to the return of the function
+help: declare a second variable for the other place, and leave `u` as it is
+help: or name in the literal the variable that owns the value, in place of the borrow: the literal then uses that variable as it is when the function returns
+
+cb: found 1 error; run `cb explain E0810` to read more about it

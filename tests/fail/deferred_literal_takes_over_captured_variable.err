@@ -1,0 +1,10 @@
+error[E0199]: deferred function literals that take over a variable they captured are not supported yet
+  at fail/deferred_literal_takes_over_captured_variable.cb:16:3
+   |
+16 |         b.Close() or {
+   |         ^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: a deferred function literal runs once, when the function returns, and may give away a variable it captured, as `defer func() { b.Close() or { ... } }()` with a `sink` receiver; until cb does so, give the value away in the body of the function, before it returns
+
+cb: found 1 error; run `cb explain E0199` to read more about it

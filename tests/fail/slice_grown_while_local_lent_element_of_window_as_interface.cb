@@ -1,0 +1,17 @@
+package main
+
+type Lener interface{ Len() int }
+
+type Stack []int
+
+func (s Stack) Len() int { return len(s) }
+
+// `b` is lent an element that is reached through a window of `rows`: `rows` does not
+// grow while `b` is in use.
+func main() {
+	rows := []Stack{{1, 2, 3}, {4}}
+	r := rows[1:2]
+	var b Lener = &r[0]
+	rows = append(rows, Stack{5}, Stack{6}, Stack{7})
+	println(b.Len())
+}

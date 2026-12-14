@@ -1,0 +1,16 @@
+error[E0810]: a deferred call changes `ts` while another deferred call has it lent
+  at fail/deferred_call_replaces_element_another_deferred_call_borrows.cb:11:17
+   |
+ 9 |     t := &ts[0]
+   |          ~~~~~~ `t` borrows `ts` here, and a deferred call is lent that borrow until the function returns
+10 |     defer func() { println(len(t.tags), t.tags[0]) }()
+   |                                ~~~~~~ a deferred call uses `t` here, and reads `ts` through it when it runs
+11 |     defer func() { ts[0] = Tagged{tags: []string{"new"}} }()
+   |                    ^^ this deferred call changes `ts` when it runs
+   |
+note: the deferred calls of a function run when it returns, the last one deferred first, and each runs to its end before the next one begins: what a call was lent has to stay as it is until that call has run, so the calls deferred after it leave it alone
+help: give the call that was lent `ts` a value of its own: a copy or a `clone`
+help: or defer one function literal that does both, in the order that is meant
+help: or, if the call that was lent `ts` is meant to run first, write its `defer` statement after this one: the deferred calls run in the reverse order of their `defer` statements
+
+cb: found 1 error; run `cb explain E0810` to read more about it

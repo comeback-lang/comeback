@@ -1,0 +1,16 @@
+package main
+
+type Getter interface{ Get() int }
+
+type N int
+
+func (n N) Get() int { return int(n) }
+
+// The variable is lent the place and not a copy of what it holds, also where the
+// value is a single number.
+func main() {
+	n := N(1)
+	var a Getter = &n
+	n = 5
+	println(a.Get(), int(n))
+}

@@ -1,0 +1,5 @@
+package shapes
+
+func Show(n int) {
+	println(n)
+}

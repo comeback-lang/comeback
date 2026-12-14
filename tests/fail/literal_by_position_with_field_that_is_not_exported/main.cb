@@ -1,0 +1,8 @@
+package main
+
+import "example.com/app/shapes"
+
+func main() {
+	c := shapes.Circle{3, "mine"}
+	println(c.Area())
+}

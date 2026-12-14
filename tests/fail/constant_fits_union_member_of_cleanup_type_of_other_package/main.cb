@@ -1,0 +1,18 @@
+package main
+
+import "example.com/app/files"
+
+type U interface {
+	files.Fd | int
+}
+
+// The conversion to `files.Fd` is the package's to write: the one fix is `int(5)`.
+func main() {
+	var u U = 5
+	switch v := u.(type) {
+	case files.Fd:
+		println("fd", v.Num())
+	case int:
+		println("int", v)
+	}
+}

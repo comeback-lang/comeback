@@ -1,0 +1,13 @@
+error[E0804]: `Bag(s[1:])` is a window and cannot be passed to parameter `b` of `keep`, which is `sink`
+  at fail/window_converted_to_cleanup_slice_type_given_away.cb:12:7
+   |
+12 |     keep(Bag(s[1:]))
+   |          ^^^^^^^^^^ this refers to elements that `s` owns
+   |
+note: a window borrows part of a slice or an array: it can be read, passed as an argument and held in a local variable, but it is never returned, given away, or stored in a struct, a slice, a map or a package variable, since it must not outlive what it borrows from
+help: to keep the elements, copy them into a slice of their own
+   |
+12 |     keep(Bag(clone(s[1:])))
+   |              ~~~~~~~~~~~~
+
+cb: found 1 error; run `cb explain E0804` to read more about it

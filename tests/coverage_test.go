@@ -111,12 +111,12 @@ var rules = []rule{
 	{
 		section: absence, rule: "Where `or` attaches: to the primary expression on its left, tighter than every operator, the prefix operators included; a handler is `return` or a block",
 		runs:  []use{{"presence_and_binding", "base + parse(\"\") or { 1 }"}, {"or_forms", "total += find(k) or { continue }"}, {"or_after_prefix_operator", "-count(\"abcd\") or { 0 }"}, {"or_after_prefix_operator", "return !ready(key) or return"}},
-		fails: []string{"or_without_braces", "prefix_operator_before_or", "prefix_operator_before_or_return"},
+		fails: []string{"or_without_braces", "prefix_operator_before_or", "prefix_operator_before_or_return", "or_on_pointer_to_optional_under_dereference", "value_of_type_after_or_read_as_name_of_error"},
 	},
 	{
 		section: absence, rule: "How an `or` block ends: it leaves, or ends in the fallback value, or simply ends where no value is wanted; on (A, B) ! E it must leave",
 		runs:  []use{{"or_forms", "or { continue outer }"}, {"or_forms", "println(\"nothing there\")"}, {"panic_in_or_block", "panic("}, {"error_values", "a, b := pair(true) or { return }"}},
-		fails: []string{"or_block_without_value", "or_block_empty", "or_block_for_two_values", "or_block_value_of_wrong_type", "or_block_value_inside_if"},
+		fails: []string{"or_block_without_value", "or_block_empty", "or_block_for_two_values", "or_block_value_of_wrong_type", "or_block_value_inside_if", "or_block_under_borrow_does_not_leave"},
 	},
 	{
 		section: absence, rule: "Testing without a fallback: the name is in scope in the first block only, `err` in the else block of a result, a present false enters the first block",
@@ -142,7 +142,7 @@ var rules = []rule{
 	},
 	{
 		section: absence, rule: "or return, `T ! E` in a function that returns `U?` or nothing: compile error, the error would be discarded",
-		fails:     []string{"or_return_discards_error", "or_return_in_main"},
+		fails:     []string{"or_return_discards_error", "or_return_in_main", "or_return_in_function_literal_without_error_type"},
 		onlyFails: "the row forbids",
 	},
 	{
@@ -283,8 +283,8 @@ var rules = []rule{
 		// Since milestone 5 a local variable and a named result are followed to their
 		// first assignment; what cannot be followed still takes its value at once.
 		section: limits, rule: "A package variable, a field or an element of a type with no zero value is given a value where it is declared, and a local variable or a named result before it is used",
-		runs:  []use{{"interface_values", "var "}, {"union_basics", "var "}, {"moves_followed", "var s Shape"}},
-		fails: []string{"variable_used_before_value", "variable_without_value_on_one_path", "interface_variable_without_value", "package_variable_without_zero_value", "result_never_assigned", "result_without_value", "field_assigned_before_value", "struct_without_zero_value", "struct_literal_without_union_field", "array_literal_without_all_elements", "make_without_zero_value", "clear_without_zero_value", "pointer_without_value", "new_of_type_without_zero", "function_type_without_zero"},
+		runs:  []use{{"interface_values", "var "}, {"union_basics", "var "}, {"moves_followed", "var s Shape"}, {"cleanup_type_without_zero_value", "cs := make([]Count, 0, 2)"}, {"cleanup_type_without_zero_value", "if e := &m[k] {\n\t\te++\n\t} else {\n\t\tm[k] = Count(1)\n\t}"}},
+		fails: []string{"variable_used_before_value", "variable_without_value_on_one_path", "interface_variable_without_value", "package_variable_without_zero_value", "result_never_assigned", "result_without_value", "field_assigned_before_value", "struct_without_zero_value", "struct_literal_without_union_field", "array_literal_without_all_elements", "make_without_zero_value", "clear_without_zero_value", "pointer_without_value", "new_of_type_without_zero", "function_type_without_zero", "make_of_cleanup_type", "clear_of_cleanup_type", "literal_leaves_out_field_of_cleanup_type", "array_literal_leaves_out_element_of_cleanup_type", "new_of_cleanup_type", "package_variable_of_cleanup_type_without_value", "map_entry_of_cleanup_type_incremented", "map_entry_of_cleanup_type_added_to", "map_entry_of_cleanup_type_grown_by_append", "clear_of_cleanup_elements_through_parameter_and_array_window"},
 	},
 	{
 		section: limits, rule: "Interface values are move types: no copy by a loop, and `m[k]` reads copy types only",

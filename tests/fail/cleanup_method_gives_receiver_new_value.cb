@@ -1,0 +1,41 @@
+package main
+
+// A cleanup method does not give its receiver a new value as a whole: the old value
+// would be cleaned up again, with no end. Its fields may be changed.
+
+type Res struct {
+	name string
+	n    int
+}
+
+func (r inout Res) cleanup() {
+	println("free", r.name)
+	r.n = 0
+	if r.n == 0 {
+		old := replace(&r, Res{"second", 1})
+		println("kept", old.name)
+	}
+	f := func() { r = Res{"again", 1} }
+	f()
+}
+
+type Count int
+
+func (c inout Count) cleanup() {
+	println("gone", int(c))
+	c++
+}
+
+type Name string
+
+func (n inout Name) cleanup() {
+	println("forgotten", string(n))
+	n += "!"
+}
+
+func main() {
+	r := Res{"first", 0}
+	c := Count(3)
+	n := Name("x")
+	println(r.name, int(c), string(n))
+}

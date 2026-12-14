@@ -1,0 +1,22 @@
+package main
+
+// A package is the files of its directory. A name that one file declares is known in
+// all of them, in whatever order the files and the declarations come. The package
+// variables get their values in the order their values need, and among those that are
+// ready in the order of the files by name and of the lines; the init functions run in
+// that same order of files.
+
+var total = base + extra(2)
+
+func init() {
+	println("init of main.cb:", total)
+}
+
+func main() {
+	c := Counter{name: label, n: start}
+	c = c.Plus(step)
+	println(c.name, c.n, c.Even())
+	println(greeting("files"))
+	println(total, base)
+	println(Red, Green, Blue, Color(1).String())
+}

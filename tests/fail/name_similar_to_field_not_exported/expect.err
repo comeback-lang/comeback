@@ -1,0 +1,13 @@
+error[E0219]: `bank.Account` has no field or method `balanc`
+  at fail/name_similar_to_field_not_exported/main.cb:7:21
+  |
+7 |     println(a.Total, a.balanc)
+  |                        ^^^^^^ nothing in `bank.Account` has this name
+  at fail/name_similar_to_field_not_exported/bank/bank.cb:3:6
+  |
+3 | type Account struct {
+  |      ~~~~~~~ `bank.Account` is declared here
+  |
+note: its only exported field is `Total`
+
+cb: found 1 error; run `cb explain E0219` to read more about it

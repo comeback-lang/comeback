@@ -1,0 +1,12 @@
+package tools
+
+import (
+	"example.com/inventory/items"
+	"example.com/inventory/registry"
+)
+
+func init() {
+	registry.Add(&registry.Table, "tool", items.New("hammer", 3, 12))
+	registry.Add(&registry.Table, "tool", items.New("saw", 1, 30))
+	println("tools: registered")
+}

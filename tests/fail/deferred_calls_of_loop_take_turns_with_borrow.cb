@@ -1,0 +1,16 @@
+package main
+
+type P struct{ n int }
+
+// The calls of a loop take turns: the call that grows `ps` in the second turn runs
+// before the call of the first turn that reads through `p`. The order of the two
+// `defer` statements does not help, and the message says so.
+func main() {
+	ps := []P{{n: 1}, {n: 2}}
+	p := &ps[0]
+	for i := 0; i < 2; i++ {
+		defer func() { println(p.n) }()
+		defer func() { ps = append(ps, P{n: 3}) }()
+	}
+	println("body")
+}

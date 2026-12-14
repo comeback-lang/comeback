@@ -1,0 +1,8 @@
+error[E0402]: `5` is an integer constant, but variable `c` is `geo.Circle`
+  at fail/type_of_other_package_written_as_file_imports_it/main.cb:6:21
+  |
+6 |     var c geo.Circle = 5
+  |           ~~~~~~~~~~ variable `c` is declared here
+  |                        ^ expected `geo.Circle`, found an integer constant
+
+cb: found 1 error; run `cb explain E0402` to read more about it

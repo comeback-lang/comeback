@@ -1,0 +1,15 @@
+package shapes
+
+type Circle struct {
+	Radius int
+}
+
+func keep(all sink []Circle) int {
+	return len(all)
+}
+
+func Count(c Circle) int {
+	all := []Circle{c}
+	n := keep(all)
+	return n + len(all)
+}

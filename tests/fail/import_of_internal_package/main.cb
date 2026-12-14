@@ -1,0 +1,7 @@
+package main
+
+import "example.com/app/db/internal/wire"
+
+func main() {
+	wire.Send()
+}

@@ -1,0 +1,15 @@
+package shapes
+
+type center struct {
+	X int
+	Y int
+}
+
+type Circle struct {
+	center
+	Radius int
+}
+
+func New(r int) Circle {
+	return Circle{Radius: r}
+}

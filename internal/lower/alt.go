@@ -935,7 +935,15 @@ func (l *lowerer) compared(node int32, want types.Type, span source.Span) mir.Op
 	}
 	// A key that is wrapped into an optional or a union on its way to the type of
 	// the keys is built around a borrow: what a place holds stays there.
-	return l.read(l.looked(node, want), span)
+	key := l.read(l.looked(node, want), span)
+	if key.Kind == mir.OperandConst && l.info.Types.HasCleanup(want) {
+		// A key of a type with a cleanup method, written as a constant, is a value
+		// the statement makes. It is held in a temporary, which is cleaned up when
+		// the statement is over, as the key of `m[k] = v` is where the map has it.
+		key.Type = want
+		key = mir.Copy(l.hold(key, span), want)
+	}
+	return key
 }
 
 // lookup lowers the read of `m[k]`: an optional that holds the value under the key

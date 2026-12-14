@@ -2,7 +2,7 @@ error[E0410]: `append` grows `row`, but `row` is a read only window
   at fail/owning_borrow_of_package_variable_grown_after_initialization.cb:7:15
   |
 6 |     row := &table[0]
-  |     ~~~ `row` is a window of the package variable `table`, which is read only once the package is initialized
+  |     ~~~ `row` is a window of the package variable `table`, which is read only once the program is initialized
 7 |     row = append(row, 5)
   |                  ^^^ this would change what `row` only reads
   |

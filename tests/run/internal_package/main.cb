@@ -1,0 +1,10 @@
+package main
+
+import (
+	"example.com/app/db"
+	"example.com/app/internal/wire"
+)
+
+func main() {
+	println(db.Store(3), wire.Encode(4))
+}

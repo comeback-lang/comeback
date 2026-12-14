@@ -1,0 +1,18 @@
+error[E0904]: the files of the directory `fail/package_clause_differs` name two packages, `main` and `util`
+  at fail/package_clause_differs/util.cb:1:9
+  |
+1 | package util
+  |         ^^^^ this file is of package `util`
+  at fail/package_clause_differs/main.cb:1:9
+  |
+1 | package main
+  |         ~~~~ this one is of package `main`
+  |
+note: a package is a directory: its files all start with the same package clause
+help: if the file belongs to another package, move it to a directory of its own
+help: name the package `main` here too
+  |
+1 | package main
+  |         ~~~~
+
+cb: found 1 error; run `cb explain E0904` to read more about it

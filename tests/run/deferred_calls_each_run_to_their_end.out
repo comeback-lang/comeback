@@ -1,0 +1,11 @@
+literal 2 2
+call 1 3
+window 1 4 3
+read first 5
+grown 3 5
+branch first 7
+branch grown 3
+branch first 7
+branch kept 2
+taken 1 a
+replaced new 1

@@ -1,0 +1,28 @@
+package main
+
+import (
+	geo "example.com/app/geo/shapes"
+	_ "example.com/app/register"
+	"example.com/app/shapes"
+)
+
+type pair struct {
+	Unit int
+}
+
+func area(c shapes.Circle, d geo.Circle) int {
+	return c.Area() + d.Area()
+}
+
+func main() {
+	println(shapes.Unit, geo.Unit)
+	println(area(shapes.Circle{Radius: 1}, geo.Circle{Radius: 1}))
+	a := shapes.Unit
+	shapes := pair{Unit: 7}
+	println(a, shapes.Unit)
+	{
+		geo := 3
+		println(geo)
+	}
+	println(geo.Unit)
+}

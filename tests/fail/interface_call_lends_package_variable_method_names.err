@@ -7,7 +7,7 @@ error[E0815]: `g` is lent for writing to a call through an interface value, and 
 24 |     w.Run(&g)
    |           ^^ `g` is lent for writing here
    |
-note: a package variable can be written while its package is initialized; a function that is lent one for writing must not reach it by its name as well: it could change the value through its parameter while it reads it through the name
+note: a package variable can be written while the program is initialized; a function that is lent one for writing must not reach it by its name as well: it could change the value through its parameter while it reads it through the name
 note: a call through an interface value may run the method of any type that implements the interface, whether or not a value of that type is ever stored in one: the compiler does not follow which type the value holds
 help: inside `Grower.Run`, and in what it calls, reach the value through the parameter alone
 

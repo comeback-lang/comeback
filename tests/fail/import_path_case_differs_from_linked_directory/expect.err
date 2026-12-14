@@ -1,0 +1,18 @@
+error[E0903]: package `example.com/app/shapes` does not exist
+  at fail/import_path_case_differs_from_linked_directory/main.cb:3:8
+  |
+3 | import "example.com/app/shapes"
+  |        ^^^^^^^^^^^^^^^^^^^^^^^^ cb looked in `fail/import_path_case_differs_from_linked_directory/shapes`, and the directory is named `fail/import_path_case_differs_from_linked_directory/Shapes`
+  at fail/import_path_case_differs_from_linked_directory/cb.mod:1:8
+  |
+1 | module example.com/app
+  |        ~~~~~~~~~~~~~~~ the packages of `example.com/app` are the directories below this file
+  |
+note: the path of a package is the module path followed by the directory of the package below the root of the module
+note: a path is written as its directories are named, letter for letter. A disk that takes upper and lower case for the same letter would find this directory and another would not, so cb compares the names itself: a program that builds on one system builds on all
+help: write the path as the directories are named: `example.com/app/Shapes`
+  |
+3 | import "example.com/app/Shapes"
+  |                         ~
+
+cb: found 1 error; run `cb explain E0903` to read more about it

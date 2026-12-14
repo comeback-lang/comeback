@@ -1,0 +1,45 @@
+package main
+
+type Celsius float64
+
+type Point struct {
+	x int
+	y int
+}
+
+type Pt Point
+
+type Row []int
+
+func warm(k inout float64) {
+	k++
+	println(k)
+}
+
+func bump(p inout Pt) {
+	p.x++
+	println(p.x, p.y)
+}
+
+func grow(r inout var []int) {
+	r = append(r, 9)
+}
+
+func boiling() Celsius {
+	return Celsius(100)
+}
+
+func main() {
+	// A value that a call or a literal makes belongs to no variable.
+	warm(&float64(boiling()))
+	bump(&Pt(Point{x: 3, y: 4}))
+	// A conversion of a move type is the place itself.
+	r := Row{1}
+	grow(&[]int(r))
+	println(len(r), r[1])
+	// A copy on purpose.
+	c := Celsius(20)
+	k := float64(c)
+	warm(&k)
+	println(float64(c), k)
+}

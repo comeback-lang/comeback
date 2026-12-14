@@ -1,0 +1,15 @@
+package main
+
+type Kelvin float64
+
+func poke(k inout Kelvin) { k += 10 }
+
+type Hot struct{ k Kelvin }
+
+type Warm struct{ k Kelvin }
+
+func main() {
+	h := Hot{k: 3}
+	poke(&Warm(h).k)
+	println(float64(h.k))
+}

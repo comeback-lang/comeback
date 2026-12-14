@@ -1,0 +1,15 @@
+error[E0812]: `m` is changed while `a` borrows from it for writing
+  at fail/place_changed_while_local_lent_as_interface_from_unwrapping_form.cb:29:2
+   |
+26 |     var a Setter = &m["a"] or {
+   |                     ~~~~~~~~~~~ `a` borrows `m` here, to write through it
+  ...
+29 |     m["b"] = St{n: 4}
+   |     ^^^^^^^^^^^^^^^^^ `m` is changed here
+30 |     a.Set(3)
+   |     ~~~~~~~~ `a` is used here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+help: use `a` for the last time before this, or reach the value through `a` until then
+
+cb: found 1 error; run `cb explain E0812` to read more about it

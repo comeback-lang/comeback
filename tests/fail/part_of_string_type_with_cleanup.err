@@ -1,0 +1,13 @@
+error[E0701]: `x[1:]` would make a second `Name` out of the bytes of `x`, and a `Name` is moved, not copied
+  at fail/part_of_string_type_with_cleanup.cb:11:7
+   |
+11 |     y := x[1:]
+   |          ^^^^^ part of a `Name` would be a `Name` of its own
+   |
+note: a `Name` is a type with a cleanup method, and a type with a cleanup method is a move type: part of a string has the type of the string, and the cleanup method would then run for the part as well as for the whole
+help: take the part from the `string` that `x` holds: it is a `string`
+   |
+11 |     y := string(x)[1:]
+   |          +++++++ +
+
+cb: found 1 error; run `cb explain E0701` to read more about it

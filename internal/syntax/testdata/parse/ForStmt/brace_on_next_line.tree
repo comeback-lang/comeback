@@ -20,4 +20,4 @@ error[E0101]: the `{` of a `for` statement must be on the same line as its heade
 help: move the `{` up
   |
 4 |     for i < n {
-  |              +
+  |              ~

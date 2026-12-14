@@ -1,0 +1,13 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+
+error[E0101]: expected the end of the line, found string literal
+  at ImportDecl/two_on_a_line.cb:3:20
+  |
+3 | import "app/store" "app/shapes"
+  |                    ^^^^^^^^^^^^ an `import` without parentheses names one package
+  |
+help: to import several packages, write a group: `import (`, one path a line, and `)`

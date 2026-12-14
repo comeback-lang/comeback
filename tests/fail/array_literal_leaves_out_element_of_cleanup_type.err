@@ -1,0 +1,10 @@
+error[E0511]: every element of this literal needs a value: `Res` has no zero value
+  at fail/array_literal_leaves_out_element_of_cleanup_type.cb:8:7
+  |
+8 |     a := [2]Res{{name: "a"}}
+  |          ^^^^^^^^^^^^^^^^^^^ this literal leaves 1 element out
+  |
+note: `Res` has a cleanup method, which runs once for every value of the type: it only ever sees a value that the program made, and none is chosen for it. An optional, `Res?`, says that there may be none
+help: give every element a value
+
+cb: found 1 error; run `cb explain E0511` to read more about it

@@ -14,54 +14,65 @@ import (
 // ---- Collecting the package level declarations
 
 // collect creates an object for every package level name, before anything is
-// resolved, so that declarations may refer to each other in any order.
-func (c *checker) collect() {
-	root := c.tree.Node(c.tree.Root)
+// resolved, so that declarations may refer to each other in any order, in whichever
+// file of the package they are written. The files come in the order of their names.
+func (c *checker) collect() []int32 {
 	methods := []int32{}
-	for i := 0; i < c.tree.ListLen(root.A); i++ {
-		index := c.tree.ListAt(root.A, i)
-		decl := c.tree.Node(index)
-		switch decl.Kind {
-		case syntax.NodeConstDecl:
-			c.collectConsts(index)
-		case syntax.NodeVarDecl:
-			for j := 0; j < c.tree.ListLen(decl.A); j++ {
-				spec := c.tree.ListAt(decl.A, j)
-				names := c.tree.Node(spec).A
-				for k := 0; k < c.tree.ListLen(names); k++ {
-					ident := c.tree.ListAt(names, k)
-					c.declare(c.add(Object{Kind: ObjVar, Name: c.tree.Name(ident), Ident: ident, Func: -1, spec: spec, place: int32(k)}))
+	order := []int{}
+	for _, p := range c.info.Packages {
+		order = append(order, p.Files...)
+	}
+	for _, fi := range order {
+		file := c.tree.Files[fi]
+		c.enterFile(int32(fi))
+		c.current = c.pkg
+		root := c.tree.Node(file.Root)
+		for i := 0; i < c.tree.ListLen(root.A); i++ {
+			index := c.tree.ListAt(root.A, i)
+			decl := c.tree.Node(index)
+			switch decl.Kind {
+			case syntax.NodeConstDecl:
+				c.collectConsts(index)
+			case syntax.NodeVarDecl:
+				for j := 0; j < c.tree.ListLen(decl.A); j++ {
+					spec := c.tree.ListAt(decl.A, j)
+					names := c.tree.Node(spec).A
+					for k := 0; k < c.tree.ListLen(names); k++ {
+						ident := c.tree.ListAt(names, k)
+						c.declare(c.add(Object{Kind: ObjVar, Name: c.tree.Name(ident), Ident: ident, Func: -1, spec: spec, place: int32(k)}))
+					}
+					c.info.Globals = append(c.info.Globals, Global{Spec: spec, Index: -1, Pkg: c.at})
 				}
-				c.info.Globals = append(c.info.Globals, Global{Spec: spec, Index: -1})
-			}
-		case syntax.NodeTypeDecl:
-			for j := 0; j < c.tree.ListLen(decl.A); j++ {
-				c.declareType(c.tree.ListAt(decl.A, j))
-			}
-		case syntax.NodeFuncDecl:
-			name := c.tree.Name(decl.A)
-			fi := int32(len(c.info.Funcs))
-			obj := c.add(Object{Kind: ObjFunc, Name: name, Ident: decl.A, Func: fi})
-			c.info.Funcs = append(c.info.Funcs, Func{Decl: index, Object: obj, Name: name})
-			c.info.Ref[decl.A] = obj
-			switch {
-			case decl.D != 0:
-				methods = append(methods, fi)
-			case name == "init":
-				// A package may have any number of init functions. They are not names:
-				// they run by themselves before main, in the order they are written.
-				c.info.Inits = append(c.info.Inits, fi)
-			default:
-				if c.declare(obj) && name == "main" {
-					c.info.Main = fi
+			case syntax.NodeTypeDecl:
+				for j := 0; j < c.tree.ListLen(decl.A); j++ {
+					c.declareType(c.tree.ListAt(decl.A, j))
+				}
+			case syntax.NodeFuncDecl:
+				name := c.tree.Name(decl.A)
+				fi := int32(len(c.info.Funcs))
+				obj := c.add(Object{Kind: ObjFunc, Name: name, Ident: decl.A, Func: fi})
+				c.info.Funcs = append(c.info.Funcs, Func{Decl: index, Object: obj, Name: name, Pkg: c.at, File: c.file})
+				c.info.Ref[decl.A] = obj
+				switch {
+				case decl.D != 0:
+					methods = append(methods, fi)
+				case name == "init":
+					// A package may have any number of init functions. They are not names:
+					// they run by themselves before main, in the order they are written.
+					c.info.Inits = append(c.info.Inits, fi)
+				default:
+					// Execution starts in the `main` of the package that is built. In
+					// any other package `main` is a function like the others.
+					if c.declare(obj) && name == "main" && c.at == c.goal {
+						c.info.Main = fi
+					}
 				}
 			}
 		}
 	}
+	c.reservedNames()
 	c.declareError()
-	for _, fi := range methods {
-		c.collectMethod(fi)
-	}
+	return methods
 }
 
 // declareType creates the object of a type declaration and puts it into the current
@@ -72,6 +83,7 @@ func (c *checker) declareType(spec int32) int32 {
 	o := Object{Kind: ObjType, Name: name, Ident: n.A, Func: -1, spec: spec}
 	if n.Flag&syntax.FlagAlias == 0 {
 		o.Type = c.info.Types.NewNamed(name, spec)
+		c.info.Types.SetPackage(o.Type, c.at)
 	}
 	obj := c.add(o)
 	c.declare(obj)
@@ -111,6 +123,12 @@ func (c *checker) collectMethod(fi int32) {
 		base = c.tree.Node(base).A
 	}
 	name := c.tree.Name(decl.A)
+	if b := c.tree.Node(base); b.Kind == syntax.NodeSelector && c.tree.Node(b.A).Kind == syntax.NodeIdent {
+		if q := c.lookup(c.tree.Name(b.A)); q != 0 && c.info.Objects[q].Kind == ObjPackage {
+			c.methodElsewhere(fi, base, q)
+			return
+		}
+	}
 	if c.tree.Node(base).Kind != syntax.NodeIdent {
 		c.report(diag.Diagnostic{
 			Code:    diag.BadReceiver,
@@ -123,6 +141,12 @@ func (c *checker) collectMethod(fi int32) {
 	}
 	typeName := c.tree.Name(base)
 	obj, ok := c.scopes[c.pkg].names[typeName]
+	if q := c.lookup(typeName); !ok && q != 0 && c.info.Objects[q].Kind == ObjPackage {
+		// The name of an import, where a type is expected.
+		c.info.Objects[q].Used = true
+		c.notAType(base, q)
+		return
+	}
 	if !ok {
 		if u, predeclared := c.scopes[c.universe].names[typeName]; predeclared && c.info.Objects[u].Kind == ObjType {
 			c.report(diag.Diagnostic{
@@ -155,6 +179,11 @@ func (c *checker) collectMethod(fi int32) {
 			Related: []diag.Label{{Span: c.span(c.info.Objects[obj].Ident), Text: "declared here with `=`"}},
 			Notes:   []string{"a method belongs to a type that the same package declares with `type`"},
 		})
+		return
+	}
+	if pkg := c.info.Types.Package(named); pkg >= 0 && pkg != c.at {
+		// Another name, declared with `=`, for a type of another package.
+		c.methodThroughAlias(fi, base, obj, named)
 		return
 	}
 	if T := &c.info.Types; T.Under(named) == types.KindPointer {
@@ -220,6 +249,7 @@ func (c *checker) collectMethod(fi int32) {
 
 func (c *checker) notAType(node int32, obj int32) {
 	o := c.info.Objects[obj]
+	o.Name = c.asWritten(obj)
 	d := diag.Diagnostic{
 		Code:    diag.NotAType,
 		Message: "`" + o.Name + "` is not a type",
@@ -227,6 +257,11 @@ func (c *checker) notAType(node int32, obj int32) {
 	}
 	if o.Ident != 0 {
 		d.Related = []diag.Label{{Span: c.span(o.Ident), Text: "`" + o.Name + "` is declared here"}}
+	}
+	if u, predeclared := c.scopes[c.universe].names[o.Name]; o.Kind == ObjPackage && predeclared && c.info.Objects[u].Kind == ObjType {
+		// An import that hides a type every file has.
+		d.Related = []diag.Label{{Span: c.span(o.Ident), Text: "this import is known as `" + o.Name + "`, which hides the predeclared type `" + o.Name + "` in this file"}}
+		d.Help = []string{"give the import another name in this file, as in `import " + o.Name + "s ...`, and `" + o.Name + "` is the type again"}
 	}
 	c.report(d)
 }
@@ -236,6 +271,7 @@ func (c *checker) notAType(node int32, obj int32) {
 // saved is the part of the checker's state that belongs to the declaration being
 // checked. Resolving another declaration on demand must not disturb it.
 type saved struct {
+	file     int32
 	current  int32
 	fn       int32
 	iota     int64
@@ -244,13 +280,17 @@ type saved struct {
 	depends  int32
 }
 
-func (c *checker) enterPackage() saved {
-	s := saved{current: c.current, fn: c.fn, iota: c.iota, iotaOK: c.iotaOK, indirect: c.indirect, depends: c.depends}
-	c.current, c.fn, c.iotaOK, c.indirect, c.depends = c.pkg, -1, false, 0, 0
+// enterPackage leaves the declaration being checked for a package level declaration
+// that it needs: the names of that one are looked up from its own file.
+func (c *checker) enterPackage(decl int32) saved {
+	s := saved{file: c.file, current: c.current, fn: c.fn, iota: c.iota, iotaOK: c.iotaOK, indirect: c.indirect, depends: c.depends}
+	c.enterFile(c.fileOf(decl))
+	c.current, c.fn, c.iotaOK, c.indirect, c.depends = c.home(), -1, false, 0, 0
 	return s
 }
 
 func (c *checker) leave(s saved) {
+	c.enterFile(s.file)
 	c.current, c.fn, c.iota, c.iotaOK, c.indirect, c.depends = s.current, s.fn, s.iota, s.iotaOK, s.indirect, s.depends
 }
 
@@ -262,21 +302,21 @@ func (c *checker) resolve(obj int32) {
 	}
 	switch o.Kind {
 	case ObjType:
-		s := c.enterPackage()
+		s := c.enterPackage(o.Ident)
 		c.resolveType(obj)
 		c.leave(s)
 	case ObjConst:
-		s := c.enterPackage()
+		s := c.enterPackage(o.Ident)
 		c.resolveConst(obj)
 		c.leave(s)
 	case ObjVar:
 		if o.Func == -1 {
-			s := c.enterPackage()
+			s := c.enterPackage(o.Ident)
 			c.resolveVarSpec(o.spec)
 			c.leave(s)
 		}
 	case ObjFunc:
-		s := c.enterPackage()
+		s := c.enterPackage(o.Ident)
 		c.signature(o.Func)
 		c.leave(s)
 	}
@@ -303,6 +343,7 @@ func (c *checker) resolveAll() {
 		if o.Kind != ObjType || o.Ident == 0 || o.Type == types.Invalid || c.info.Types.Kind(o.Type) != types.KindNamed {
 			continue
 		}
+		c.from(o.Ident)
 		for _, m := range c.info.Types.Methods(o.Type) {
 			for i := 0; i < c.info.Types.NumFields(o.Type); i++ {
 				if c.info.Types.Field(o.Type, i).Name != m.Name {
@@ -326,6 +367,7 @@ func (c *checker) resolveAll() {
 func (c *checker) entryPoints() {
 	check := func(fi int32) {
 		f := c.info.Funcs[fi]
+		c.from(f.Decl)
 		decl := c.tree.Node(f.Decl)
 		if f.Fails && (f.Name == "init" || (f.Err != types.Invalid && f.Err != c.info.Error)) {
 			// An error that leaves `main` is written with its method `Error`, which the
@@ -372,16 +414,17 @@ func (c *checker) entryPoints() {
 		check(c.info.Main)
 		return
 	}
-	if c.tree.Package == 0 || c.tree.Name(c.tree.Package) != "main" {
+	clause := c.clause(c.goal)
+	if clause == 0 || c.tree.Name(clause) != "main" {
 		return
 	}
 	d := diag.Diagnostic{
 		Code:    diag.MissingMain,
 		Message: "the program has no function `main`",
-		Primary: diag.Label{Span: c.span(c.tree.Package), Text: "`package main` is a program, and a program starts in `main`"},
+		Primary: diag.Label{Span: c.span(clause), Text: "`package main` is a program, and a program starts in `main`"},
 		Help:    []string{"declare it: `func main() {}`"},
 	}
-	if obj, ok := c.scopes[c.pkg].names["main"]; ok && c.info.Objects[obj].Kind != ObjFunc {
+	if obj, ok := c.scopes[c.pkgScopes[c.goal]].names["main"]; ok && c.info.Objects[obj].Kind != ObjFunc {
 		d.Related = []diag.Label{{Span: c.span(c.info.Objects[obj].Ident), Text: "this `main` is a " + c.what(obj) + ", not a function"}}
 	}
 	c.report(d)
@@ -494,7 +537,84 @@ func (c *checker) constValue(obj int32) (types.Type, constant.Value) {
 			return types.Invalid, constant.Value{}
 		}
 	}
+	if c.info.Types.HasCleanup(x.typ) {
+		c.constantWithCleanup(o, from, value, x.typ)
+		return types.Invalid, constant.Value{}
+	}
 	return x.typ, x.val
+}
+
+// constantWithCleanup reports a constant of a type with a cleanup method (ruling of
+// 2026-12-13): every use of a constant makes a value of its type, so the method would
+// run once for every place that names it. A line of a group that repeats the line above
+// is said with that line.
+func (c *checker) constantWithCleanup(o Object, from syntax.Node, value int32, t types.Type) {
+	if o.spec != o.from || o.place != 0 {
+		return
+	}
+	name := c.typeName(t)
+	primary := diag.Label{Span: c.span(value), Text: "this is a value of `" + name + "`"}
+	if from.B != 0 {
+		primary = diag.Label{Span: c.span(from.B), Text: "`" + name + "` has a cleanup method"}
+	}
+	d := diag.Diagnostic{
+		Code:    diag.ConstantWithCleanup,
+		Message: "constant `" + o.Name + "` cannot have the type `" + name + "`, which has a cleanup method",
+		Primary: primary,
+		Notes: []string{
+			"every use of a constant makes a new value of its type, and the cleanup method of each runs where it dies: `" + o.Name + "` would release what it stands for once for every place that names it",
+		},
+		Help: []string{
+			"to name a value that the package makes, declare a function that makes it: `func " + o.Name + "() " + name + " { return ... }`",
+		},
+	}
+	names := c.tree.Node(o.spec).A
+	if c.fn != -1 {
+		// A constant of a function: a variable holds one value, which is cleaned up
+		// once, where the block ends. A variable of such a type is used by its
+		// declaration, so the fix leaves no unused variable behind.
+		text := "to hold one value of `" + name + "`, declare a variable in its place: `var` in place of `const` makes one value, and its cleanup method runs once, where the block ends"
+		d.Help = []string{}
+		if at, ok := c.constKeyword(o.spec); ok && c.tree.ListLen(names) == 1 && !strings.Contains(c.tree.Text(value), "iota") {
+			d.Fixes = []diag.Fix{{Span: at, Replacement: "var", Text: text}}
+		} else {
+			d.Help = []string{text}
+		}
+	}
+	switch v := c.tree.Node(c.strip(value)); {
+	case from.B != 0:
+		// The type is left out: the constant is untyped, and a value of the type is
+		// made where the constant is given it.
+		at := source.Span{Start: c.span(c.tree.ListAt(names, c.tree.ListLen(names)-1)).End, End: c.span(from.B).End}
+		d.Fixes = append(d.Fixes, diag.Fix{Span: at, Replacement: "", Text: "or, to name only the value, leave the type out: an untyped constant becomes a `" + name + "` where it is given that type"})
+	case v.Kind == syntax.NodeCall && c.tree.ListLen(v.B) == 1 && c.tree.ListLen(names) == 1:
+		arg := c.tree.ListAt(v.B, 0)
+		d.Fixes = append(d.Fixes, diag.Fix{Span: c.span(value), Replacement: c.text(arg), Text: "or, to name only the value, leave the conversion out: an untyped constant becomes a `" + name + "` where it is given that type"})
+	}
+	if sel := c.info.Types.Lookup(t, types.Cleanup); sel.Kind == types.MethodSel {
+		if decl := c.info.Funcs[sel.Method.Func].Decl; decl != 0 {
+			d.Related = []diag.Label{{Span: c.span(c.tree.Node(decl).A), Text: "the cleanup method of `" + name + "` is declared here"}}
+		}
+	}
+	c.report(d)
+}
+
+// constKeyword returns where the keyword `const` stands before a line of a declaration
+// of constants, when the declaration has that one line: a line of a group has a
+// parenthesis before it.
+func (c *checker) constKeyword(spec int32) (source.Span, bool) {
+	text := c.tree.File.Text
+	at := c.span(spec).Start
+	for at > 0 && (text[at-1] == ' ' || text[at-1] == '\t') {
+		at--
+	}
+	if at < len("const") || text[at-len("const"):at] != "const" {
+		return source.Span{}, false
+	}
+	if before := at - len("const"); before > 0 && text[before-1] != ' ' && text[before-1] != '\t' && text[before-1] != '\n' && text[before-1] != ';' && text[before-1] != '{' {
+		return source.Span{}, false
+	}
+	return source.Span{Start: at - len("const"), End: at}, true
 }
 
 // countMismatch reports a declaration or assignment whose two sides differ in length.
@@ -549,6 +669,16 @@ func (c *checker) resolveVarSpec(spec int32) {
 	if n.B != 0 && c.tree.ListLen(n.C) == 0 && c.needsValue(declared) {
 		for _, obj := range objs {
 			o := c.info.Objects[obj]
+			if c.info.Types.HoldsCleanup(declared) {
+				// A value given in the declaration would never be cleaned up: a
+				// package variable is never freed.
+				c.noZero(o.Ident, declared, "variable `"+o.Name+"`", "declared without a value", "keep the value in a variable of `main` and lend it to the functions that use it: a package variable is never freed, so a cleanup method of what it holds would never run", false)
+				if last := &c.diags[len(c.diags)-1]; len(last.Notes) > 0 {
+					// An optional would be a package variable of the type all the same.
+					last.Notes[0], _, _ = strings.Cut(last.Notes[0], ". An optional")
+				}
+				continue
+			}
 			c.noZero(o.Ident, declared, "variable `"+o.Name+"`", "declared without a value", "give it a value in the declaration: `var "+o.Name+" "+c.text(n.B)+" = ...`", true)
 		}
 	}
@@ -568,17 +698,42 @@ func (c *checker) resolveVarSpec(spec int32) {
 	}
 }
 
+// lentAs reports whether a place that is borrowed with `&` has the methods of an
+// interface type that a variable is declared with: the one way from the type of a
+// place to another type that needs nothing built around the value. A union is built
+// around one of its members, so it is not such a type.
+func (c *checker) lentAs(x operand, declared types.Type) bool {
+	T := &c.info.Types
+	if declared == types.Invalid || !T.IsDynamic(declared) || T.IsUnion(declared) || T.IsDynamic(x.typ) {
+		return false
+	}
+	w := c.way(x, declared)
+	return w.state == wayFound && len(w.steps) == 1 && w.steps[0].Kind == ConvInterface
+}
+
 // borrowAs reports a variable that is declared with a type from `&place`, when the
 // value has that type only after a conversion: a borrow refers to the place, and a
 // value of another type would be a value of its own.
-func (c *checker) borrowAs(x operand, value int32, declared types.Type, name string) {
+func (c *checker) borrowAs(x operand, value int32, declared types.Type, name string, readOnly bool) {
 	place := c.text(c.operandOf(value))
+	if readOnly {
+		// A window that the function may write through: a variable of an interface
+		// type is lent a place that owns its slice, or one that is only read.
+		c.report(diag.Diagnostic{
+			Code:    diag.DependentEscapes,
+			Message: "`" + c.text(value) + "` borrows a window, and `" + name + "` cannot be lent it as " + c.a(declared),
+			Primary: diag.Label{Span: c.span(value), Text: "this refers to a `" + c.typeName(x.typ) + "` that is a view of elements another slice owns"},
+			Notes:   []string{"a variable of an interface type that is declared from `&place` is lent the place: for a slice that is the variable or the element that owns it, which a method of the interface may be allowed to grow, or a slice that the function only reads. A window that can be written through is neither: it has no place that could grow"},
+			Help:    []string{"declare the borrow as what it is, `" + name + " := " + c.text(value) + "`: the methods of `" + c.typeName(x.typ) + "` that do not grow it can be called on it, and it can be passed where " + c.a(declared) + " is asked for"},
+		})
+		return
+	}
 	c.report(diag.Diagnostic{
 		Code:    diag.DependentEscapes,
 		Message: "`" + c.text(value) + "` borrows `" + place + "`, and a borrow cannot be stored in " + c.a(declared),
 		Primary: diag.Label{Span: c.span(value), Text: "this refers to a `" + c.typeName(x.typ) + "` where it is"},
 		Notes:   []string{"a variable that is declared with `&` refers to a value that another place owns, and " + c.a(declared) + " holds a value of its own: a borrow can be read, written through and passed as an argument, and it is never wrapped into another type"},
-		Help:    []string{"declare the borrow as what it is, `" + name + " := " + c.text(value) + "`: the methods of `" + c.typeName(x.typ) + "` can be called on it, and it can be passed where " + c.a(declared) + " is asked for"},
+		Help:    []string{"declare the borrow as what it is, `" + name + " := " + c.text(value) + "`: the methods of `" + c.typeName(x.typ) + "` can be called on it; " + c.a(declared) + " is made from a value of its own, which `&` never gives"},
 	})
 }
 
@@ -600,21 +755,55 @@ func (c *checker) initializers(names int32, declared types.Type, typeNode int32,
 		for i := 0; i < nr; i++ {
 			value := c.tree.ListAt(values, i)
 			name := c.tree.Name(c.tree.ListAt(names, i))
+			if len(globals) == 0 && name == "_" && !c.isBorrow(value) {
+				// The blank name takes no value (ruling of 2026-12-13): what is
+				// written for it is looked at where it is, as in `_ = x`, and
+				// nothing is moved out of its place.
+				x := c.expr(value)
+				if typed {
+					c.assign(&x, declared, "variable `_`", typeNode)
+					continue
+				}
+				c.single(&x)
+				c.defaultType(&x)
+				result[i] = types.Invalid
+				if x.mode != modeInvalid {
+					result[i] = x.typ
+				}
+				continue
+			}
 			if len(globals) == 0 {
 				// A local variable: an owner, a window or a borrow, by its value.
 				x, kind := c.initial(value, name, typed)
 				switch {
 				case x.mode == modeInvalid:
+				case typed && c.isBorrow(value) && c.tree.Node(c.strip(c.operandOf(value))).Kind != syntax.NodeSlice && c.otherForm(x.typ, declared):
+					// A place that is borrowed is of one type, and the variable asks
+					// for another of the same form.
+					c.lentAsOther(value, x.typ, declared, "variable `"+name+"`", typeNode)
+					x.mode = modeInvalid
+				case typed && (kind.borrow || (kind.window && kind.stands) || (kind.window && kind.ro && c.isBorrow(value) && c.tree.Node(c.strip(c.operandOf(value))).Kind != syntax.NodeSlice)) && c.lentAs(x, declared):
+					// An interface value that is lent the place, as a parameter
+					// declared `inout` with an interface type is (ruling of
+					// 2026-12-13): its methods are called on the place, it is passed
+					// on, and it is never stored or returned. A place that owns its
+					// slice is lent like any other, and so is a slice that can only
+					// be read, for reading; a window that is cut where it is written
+					// is no place, and is lent to a call only.
+					c.info.Conv[x.node] = c.steps(c.way(x, declared).steps, x.typ)
+					kind = local{borrow: true, seen: true, ro: kind.ro}
 				case typed && (kind.window || kind.borrow):
 					if w := c.way(x, declared); declared != types.Invalid && (w.state != wayFound || len(w.steps) != 0) {
 						if w.state == wayFound && !(x.window && c.info.Types.Under(x.typ) == types.KindSlice) {
 							// A borrow of a place fits, but only wrapped, and a
 							// borrow is never wrapped.
-							c.borrowAs(x, value, declared, name)
+							c.borrowAs(x, value, declared, name, kind.window && c.info.Types.Under(x.typ) == types.KindSlice && c.lentAs(x, declared))
 						} else if kind.window && w.state == wayFound {
 							// The value fits, but only wrapped, and a window is never
 							// wrapped: say that, not that the types differ.
 							c.noWindow(x, "stored in "+c.a(declared))
+						} else if c.unsaid(x.typ, declared) {
+							c.cleanupUnsaid(value, "`"+c.text(value)+"` is "+c.describe(x), x.typ, declared, "variable `"+name+"`", typeNode)
 						} else {
 							c.wrongType(value, c.kindOf(x), c.describe(x), declared, "variable `"+name+"`", typeNode, false)
 						}
@@ -944,8 +1133,34 @@ func (c *checker) typeExpr(node int32) types.Type {
 }
 
 func (c *checker) typeOf(node int32) types.Type {
+	if c.tree.Node(node).Kind == syntax.NodeSelector {
+		// A type of another package, `shapes.Circle`, becomes one name.
+		c.qualify(node)
+		if c.refusedName[node] {
+			return types.Invalid
+		}
+	}
 	n := c.tree.Node(node)
 	switch n.Kind {
+	case syntax.NodeSelector:
+		d := diag.Diagnostic{
+			Code:    diag.NotAType,
+			Message: "`" + c.text(node) + "` is not a type",
+			Primary: diag.Label{Span: n.Span, Text: "a type is expected here"},
+			Notes:   []string{"a type of another package is written `pkg.Name`, where `pkg` is a package that this file imports"},
+		}
+		if q := n.A; c.tree.Node(q).Kind == syntax.NodeIdent {
+			if obj := c.lookup(c.tree.Name(q)); obj == 0 {
+				c.undefined(q)
+				return types.Invalid
+			} else if at := c.info.Objects[obj].Ident; at != 0 {
+				c.info.Objects[obj].Used = true
+				d.Primary.Text = "a type is expected here, and `" + c.tree.Name(q) + "` is a " + c.what(obj) + ", not a package"
+				d.Related = []diag.Label{{Span: c.span(at), Text: "`" + c.tree.Name(q) + "` is declared here"}}
+			}
+		}
+		c.report(d)
+		return types.Invalid
 	case syntax.NodeIdent:
 		name := c.tree.Name(node)
 		obj := c.lookup(name)
@@ -1101,8 +1316,8 @@ func (c *checker) structType(node int32) types.Type {
 			idents = append(idents, f.B)
 		}
 		if is, _ := c.isInterface(t); embedded && t != types.Invalid && is {
-			name := c.tree.Name(f.B)
-			c.notYet(f.Span, "structs that embed an interface", []string{"give the field a name, as in `" + strings.ToLower(name[:1]) + name[1:] + " " + name + "`, and call the methods through it"})
+			name := bare(c.tree.Name(f.B))
+			c.notYet(f.Span, "structs that embed an interface", []string{"give the field a name, as in `" + strings.ToLower(name[:1]) + name[1:] + " " + c.text(f.B) + "`, and call the methods through it"})
 			valid = false
 			continue
 		}
@@ -1110,7 +1325,13 @@ func (c *checker) structType(node int32) types.Type {
 			idents = append(idents, c.tree.ListAt(f.A, k))
 		}
 		for _, ident := range idents {
-			name := c.tree.Name(ident)
+			// An embedded field is named after its type, without the package.
+			name := bare(c.tree.Name(ident))
+			if name == "" {
+				// The type is a name of another package that was refused there.
+				valid = false
+				continue
+			}
 			if before, dup := first[name]; dup && name != "_" {
 				c.report(diag.Diagnostic{
 					Code:    diag.Redeclared,
@@ -1123,7 +1344,7 @@ func (c *checker) structType(node int32) types.Type {
 				continue
 			}
 			first[name] = ident
-			fields = append(fields, types.Field{Name: name, Type: t, Embedded: embedded})
+			fields = append(fields, types.Field{Name: name, Type: t, Embedded: embedded, Pkg: c.at})
 		}
 	}
 	if !valid {
@@ -1187,7 +1408,8 @@ func (c *checker) bodies() {
 		decl := c.tree.Node(f.Decl)
 		c.fn = fi
 		c.depends = f.Object
-		c.current = c.pkg
+		c.enterFile(f.File)
+		c.current = c.home()
 		c.open()
 		if f.Recv != 0 {
 			c.declare(f.Recv)
@@ -1214,6 +1436,7 @@ func (c *checker) bodies() {
 	}
 	c.fn = -1
 	c.depends = 0
+	c.enterFile(c.firstFile(c.goal))
 	c.current = c.pkg
 }
 
@@ -1401,7 +1624,7 @@ func (c *checker) initOrder() {
 	globals := []Global{}
 	for _, obj := range order {
 		o := c.info.Objects[obj]
-		g := Global{Spec: o.spec, Index: o.place}
+		g := Global{Spec: o.spec, Index: o.place, Pkg: o.Pkg}
 		if c.joint(o.spec) {
 			g.Index = -1
 		}
@@ -1432,6 +1655,7 @@ func (c *checker) stepOf(obj int32) int32 {
 // every step of the circle, through variables and functions.
 func (c *checker) initCycle(specs []int32, needs [][]int, done []bool, start int) {
 	first := specs[start]
+	c.from(c.info.Objects[first].Ident)
 	// Find a way from the variable back to itself.
 	rep := func(obj int32) int32 {
 		if c.info.Objects[obj].Kind == ObjVar {

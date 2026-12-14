@@ -1,0 +1,29 @@
+package b
+
+type Item struct {
+	n int
+}
+
+func helper() int {
+	return 2
+}
+
+func (i Item) Value() int {
+	return i.n + helper()
+}
+
+func New() Item {
+	return Item{n: 20}
+}
+
+func Any() any {
+	return struct{ n int }{n: 6}
+}
+
+func Is(x any) bool {
+	switch x.(type) {
+	case struct{ n int }:
+		return true
+	}
+	return false
+}

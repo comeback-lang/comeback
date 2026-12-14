@@ -1,0 +1,13 @@
+error[E0703]: `all` is used after it was moved
+  at fail/use_after_move_in_imported_package/shapes/shapes.cb:14:17
+   |
+13 |     n := keep(all)
+   |               ~~~ `all` is moved here
+14 |     return n + len(all)
+   |                    ^^^ `all` holds no value here
+   |
+note: a slice is a move type: each value has one owner, and a value that is moved is no longer where it was
+help: to keep `all`, move a copy of it: `clone(all)`
+help: a function that only reads a value borrows it: a parameter without `sink` leaves `all` with its caller
+
+cb: found 1 error; run `cb explain E0703` to read more about it

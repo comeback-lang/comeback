@@ -1,0 +1,69 @@
+package main
+
+import (
+	"example.com/app/lib"
+	"example.com/app/other"
+)
+
+// A name that is not exported belongs to its package. The `run` and the `name` of
+// package lib are other names than those of this package and of package other: one
+// does not hide another, and two of them at one depth are not ambiguous.
+
+type Inner struct {
+	K int
+}
+
+func (i Inner) run() int {
+	return 7
+}
+
+type Mid struct {
+	Inner
+}
+
+type Deep struct {
+	lib.Base
+	Mid
+}
+
+type Mine struct {
+	name string
+}
+
+type Both struct {
+	lib.Base
+	Mine
+}
+
+type Own struct {
+	lib.Base
+}
+
+func (o Own) run() int {
+	return 3
+}
+
+type Two struct {
+	lib.Base
+	other.Thing
+}
+
+type runner interface {
+	run() int
+}
+
+func main() {
+	d := Deep{Base: lib.New("lib")}
+	println(d.run())
+	var r runner = d
+	println(r.run())
+
+	b := Both{Base: lib.New("lib"), Mine: Mine{name: "mine"}}
+	println(b.name, b.Name())
+
+	o := Own{Base: lib.New("own")}
+	println(lib.Run(o), o.run())
+
+	t := Two{Base: lib.New("two"), Thing: other.Make(5)}
+	println(lib.Run(t), other.Run(t), t.Name())
+}

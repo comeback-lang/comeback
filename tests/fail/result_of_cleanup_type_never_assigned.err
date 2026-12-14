@@ -1,0 +1,12 @@
+error[E0704]: the result `r` has no value where the function returns
+  at fail/result_of_cleanup_type_never_assigned.cb:8:2
+  |
+7 | func open() (r Res) {
+  |              ~ `r` is declared here without a value
+8 |     return
+  |     ^^^^^^ the function returns here, and `r` was never assigned
+  |
+note: `Res` has a cleanup method, which only ever sees a value that the program made: the type has no zero value, so `r` holds nothing until it is assigned
+help: assign `r` on every way to a `return`, or name the value there: `return ...`
+
+cb: found 1 error; run `cb explain E0704` to read more about it

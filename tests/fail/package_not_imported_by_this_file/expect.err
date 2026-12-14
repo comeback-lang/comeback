@@ -1,0 +1,15 @@
+error[E0201]: undefined name `shapes`
+  at fail/package_not_imported_by_this_file/other.cb:6:32
+  |
+6 |     return int(units.Double(2)) + shapes.Unit
+  |                                   ^^^^^^ this file does not import a package `shapes`
+  |
+note: the program has a package `example.com/app/shapes`, and a file uses a package only when the file itself imports it
+help: import the package
+  |
+3 | import "example.com/app/units"
+  |                               +
+4 | import "example.com/app/shapes"
+  | +++++++++++++++++++++++++++++++
+
+cb: found 1 error; run `cb explain E0201` to read more about it

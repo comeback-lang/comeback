@@ -6,10 +6,11 @@ error[E0813]: `st` does not live as long as the borrow of it
 17 |     }
    |     ~ `st` is freed here, where its scope ends
 18 | }
-   | ~ and the borrow is used here, after that
+   | ~ and a deferred call uses the borrow here, when the function returns
    |
 note: a borrow refers to a value where it is, so the value has to be there for as long as the borrow is used; a variable is freed where the block that declares it ends
-help: declare `st` where the borrow is declared, so that it lives as long
-help: or keep a value of its own in place of the borrow: a copy, or a `clone`
+note: a deferred call runs when the function returns, and what it uses has to be there until then
+help: declare `st` in the outermost block of the function, so that it lives until the deferred call has run
+help: or give the deferred call a value of its own in place of the borrow: a copy, or a `clone`
 
 cb: found 1 error; run `cb explain E0813` to read more about it

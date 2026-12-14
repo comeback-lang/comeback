@@ -1,0 +1,9 @@
+package shapes
+
+type Circle struct {
+	Radius int
+}
+
+func Show(c Circle) {
+	println(c.Radius)
+}

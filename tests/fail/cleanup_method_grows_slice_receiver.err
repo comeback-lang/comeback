@@ -1,0 +1,13 @@
+error[E0223]: the cleanup method of `Bag` cannot give its receiver `b` a new value
+  at fail/cleanup_method_grows_slice_receiver.cb:10:2
+   |
+ 8 | func (b inout var Bag) cleanup() {
+   |       ~ `b` is the value that is being cleaned up
+ 9 |     println("bag", len(b))
+10 |     b = append(b, 9)
+   |     ^ this assigns `b` as a whole
+   |
+note: a cleanup method runs once for each value, where the value dies: a new value given to `b` as a whole would never be cleaned up, and the value it replaces, unless something takes it over as `append` does, would be cleaned up again, which runs this method again, with no end
+help: a cleanup method releases what its receiver stands for and leaves the value as it is; what is left to do with the elements belongs in a value of another type
+
+cb: found 1 error; run `cb explain E0223` to read more about it

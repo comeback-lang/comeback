@@ -1,0 +1,8 @@
+package main
+
+import "example.com/app/shapes"
+
+func main() {
+	shapes.Unit = 3
+	println(shapes.Unit)
+}

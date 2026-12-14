@@ -38,16 +38,32 @@ type parser struct {
 // the grammar expects them; the lexer returns them as identifiers.
 var contextual = []string{"inout", "sink", "view", "from", "shared", "or", "extern", "blocking"}
 
-// Parse builds the syntax tree of a file from its tokens.
+// Parse builds the syntax tree of a build from its tokens: one file, or the files of a
+// program one after the other, each ended by its EOF token. The parser never looks
+// from one file into the next.
 func Parse(file source.File, toks []Token) (Tree, []diag.Diagnostic) {
-	p := parser{file: file, toks: toks}
-	p.tree = Tree{File: file, Nodes: []Node{{Kind: NodeNone}}, Lists: []int32{0}, Names: intern.New()}
+	p := parser{file: file}
+	p.tree = Tree{File: file, Nodes: []Node{{Kind: NodeNone}}, Lists: []int32{0}, Names: intern.New(), Files: []FileRoot{}}
+	part := []Token{}
 	for _, tok := range toks {
 		if tok.Bad {
 			p.tree.Broken = true
 		}
+		part = append(part, tok)
+		if tok.Kind != EOF {
+			continue
+		}
+		p.toks = part
+		part = []Token{}
+		p.pos = 0
+		p.quiet = false
+		p.unclosed = false
+		p.tree.Files = append(p.tree.Files, p.parseFile())
 	}
-	p.parseFile()
+	if len(p.tree.Files) > 0 {
+		p.tree.Root = p.tree.Files[0].Root
+		p.tree.Package = p.tree.Files[0].Package
+	}
 	return p.tree, p.diags
 }
 
@@ -500,11 +516,15 @@ func (p *parser) syncStatement(lineEndOnly bool) {
 	}
 }
 
-// ---- SourceFile = PackageClause ";" { TopLevelDecl ";" } .
+// ---- SourceFile = PackageClause ";" { ImportDecl ";" } { TopLevelDecl ";" } .
 
-func (p *parser) parseFile() {
-	p.packageClause()
+func (p *parser) parseFile() FileRoot {
+	begin := p.file.Part(p.toks[0].Span.Start).Start
+	name := p.packageClause()
 	decls := []int32{}
+	// other is the first declaration of the file that is no import: the imports of a
+	// file stand before everything else it declares.
+	other := Token{}
 	for p.tok().Kind != EOF {
 		p.quiet = false
 		p.lexical = false
@@ -516,6 +536,9 @@ func (p *parser) parseFile() {
 		case tok.Kind == Semicolon:
 			p.advance()
 		case tok.Kind == Func:
+			if other.Kind == EOF {
+				other = tok
+			}
 			decl, ok := p.funcDecl()
 			if !ok {
 				p.syncDeclaration()
@@ -524,6 +547,9 @@ func (p *parser) parseFile() {
 			decls = append(decls, decl)
 			p.endOfDeclaration()
 		case tok.Kind == Const || tok.Kind == Var || tok.Kind == Type:
+			if other.Kind == EOF {
+				other = tok
+			}
 			decl, ok := p.declaration()
 			if !ok {
 				p.syncDeclaration()
@@ -532,11 +558,24 @@ func (p *parser) parseFile() {
 			decls = append(decls, decl)
 			p.endOfDeclaration()
 		case tok.Kind == Import:
-			p.unsupportedWithHelp(tok.Span, "`import` declarations", []string{
-				"to print a line, call the builtin `println`, which needs no import",
-			})
-			p.advance()
-			p.syncDeclaration()
+			decl, ok := p.importDecl()
+			if !ok {
+				p.syncDeclaration()
+				continue
+			}
+			if other.Kind != EOF {
+				word := "`" + other.Kind.String() + "`"
+				p.failParsed(diag.Diagnostic{
+					Code:    diag.UnexpectedToken,
+					Message: "an `import` declaration stands before the other declarations of its file",
+					Primary: diag.Label{Span: tok.Span, Text: "this import comes after a declaration"},
+					Related: []diag.Label{{Span: other.Span, Text: "the " + word + " declaration that comes first"}},
+					Notes:   []string{"a file names what it imports at its top, right after the package clause, so that one look there says what the file depends on"},
+					Help:    []string{"move the import above the first declaration of the file"},
+				})
+			}
+			decls = append(decls, decl)
+			p.endOfDeclaration()
 		case p.startsExtern():
 			p.unsupported(tok.Span, "`extern` declarations")
 			p.advance()
@@ -572,7 +611,8 @@ func (p *parser) parseFile() {
 		}
 	}
 	end := p.tok().Span.End
-	p.tree.Root = p.add(Node{Kind: NodeFile, Span: source.Span{Start: 0, End: end}, A: p.addList(decls)})
+	root := p.add(Node{Kind: NodeFile, Span: source.Span{Start: begin, End: end}, A: p.addList(decls)})
+	return FileRoot{Root: root, Package: name}
 }
 
 // endOfDeclaration checks that a top level declaration is followed by the end of its line.
@@ -583,8 +623,9 @@ func (p *parser) endOfDeclaration() {
 	}
 }
 
-// PackageClause = "package" identifier .
-func (p *parser) packageClause() {
+// PackageClause = "package" PackageName .
+// PackageName   = identifier .
+func (p *parser) packageClause() int32 {
 	if p.tok().Kind != Package {
 		p.fail(diag.Diagnostic{
 			Code:    diag.MissingPackage,
@@ -594,18 +635,152 @@ func (p *parser) packageClause() {
 			Help:    []string{"for a program, make `package main` the first line of the file"},
 		})
 		p.syncDeclaration()
-		return
+		return 0
 	}
 	keyword := p.tok()
 	p.advance()
 	if p.tok().Kind != Ident {
 		p.nameExpected(keyword, "package", "package main")
 		p.syncDeclaration()
-		return
+		return 0
 	}
-	p.tree.Package = p.ident()
+	name := p.ident()
 	if p.tok().Kind != Semicolon && p.tok().Kind != EOF {
 		p.fail(p.expected("the end of the line", "the package clause ends after the package name"))
 		p.syncDeclaration()
 	}
+	return name
+}
+
+// ImportDecl = "import" ( ImportSpec | "(" { ImportSpec ";" } ")" ) .
+//
+// The semicolon before the closing parenthesis may be left out.
+func (p *parser) importDecl() (int32, bool) {
+	keyword := p.tok()
+	start := keyword.Span.Start
+	p.advance()
+	specs := []int32{}
+	if p.tok().Kind != LeftParen {
+		spec, ok := p.importSpec(keyword, false)
+		if !ok {
+			return 0, false
+		}
+		specs = append(specs, spec)
+		if next := p.tok(); next.Kind == String || next.Kind == Comma {
+			d := p.expected("the end of the line", "an `import` without parentheses names one package")
+			d.Help = []string{"to import several packages, write a group: `import (`, one path a line, and `)`"}
+			p.fail(d)
+			return 0, false
+		}
+		return p.add(Node{Kind: NodeImportDecl, Span: p.span(start), A: p.addList(specs)}), true
+	}
+	open := p.tok()
+	p.advance()
+	p.parens++
+	for p.tok().Kind != RightParen {
+		if p.tok().Kind == Semicolon {
+			p.advance()
+			continue
+		}
+		if p.tok().Kind == EOF {
+			p.fail(diag.Diagnostic{
+				Code:    diag.UnexpectedToken,
+				Message: "expected `)`, found end of file",
+				Primary: diag.Label{Span: open.Span, Text: "this `(` has no matching `)`"},
+				Help:    []string{"add `)` on a line of its own after the last import of the group"},
+			})
+			return 0, false
+		}
+		spec, ok := p.importSpec(keyword, true)
+		if !ok {
+			return 0, false
+		}
+		specs = append(specs, spec)
+		tok := p.tok()
+		if tok.Kind == Comma {
+			d := p.expected("the end of the line", "the imports of a group are separated by line ends, not by commas")
+			if p.peek().Kind == RightParen || p.file.LineOf(p.peek().Span.Start) != p.file.LineOf(tok.Span.Start) {
+				d.Fixes = []diag.Fix{{Span: tok.Span, Replacement: "", Text: "remove the comma"}}
+			} else {
+				d.Help = []string{"write each import of the group on a line of its own"}
+			}
+			p.fail(d)
+			return 0, false
+		}
+		if tok.Kind != Semicolon && tok.Kind != RightParen {
+			p.fail(p.expected("the end of the line", "each import of a group stands on a line of its own"))
+			return 0, false
+		}
+	}
+	p.advance()
+	p.parens--
+	return p.add(Node{Kind: NodeImportDecl, Flag: FlagGrouped, Span: p.span(start), A: p.addList(specs)}), true
+}
+
+// ImportSpec = [ PackageName ] ImportPath .
+// ImportPath = string_lit .
+//
+// The name `_` imports a package for its initialization only. A dot in place of the
+// name is Go's form that comeback does not have: it is parsed, and refused where
+// the imports are checked, with what to write.
+func (p *parser) importSpec(keyword Token, grouped bool) (int32, bool) {
+	tok := p.tok()
+	start := tok.Span.Start
+	name := int32(0)
+	flag := uint16(0)
+	example := "`import \"app/store\"`"
+	switch {
+	case tok.Kind == String:
+	case tok.Kind == Ident && p.peek().Kind == String:
+		name = p.ident()
+	case tok.Kind == Period && p.peek().Kind == String:
+		flag = FlagDot
+		p.advance()
+	case tok.Kind == Ident && (p.peek().Kind == Semicolon || p.peek().Kind == RightParen || p.peek().Kind == EOF):
+		// `import fmt`: the path was written as a name.
+		text := p.file.Slice(tok.Span)
+		p.fail(diag.Diagnostic{
+			Code:    diag.UnexpectedToken,
+			Message: "expected the path of a package in double quotes, found identifier `" + text + "`",
+			Primary: diag.Label{Span: tok.Span, Text: "an import names its package by a path, which is a string"},
+			Fixes:   []diag.Fix{{Span: tok.Span, Replacement: "\"" + text + "\"", Text: "put the path in double quotes"}},
+		})
+		return 0, false
+	case tok.Kind.IsKeyword() && p.peek().Kind == String:
+		p.fail(diag.Diagnostic{
+			Code:    diag.UnexpectedToken,
+			Message: "`" + tok.Kind.String() + "` is a keyword and cannot be the name of an import",
+			Primary: diag.Label{Span: tok.Span, Text: "expected a name for the package, or its path, here"},
+			Help:    []string{"keywords are reserved words of the language; choose another name"},
+		})
+		return 0, false
+	case tok.Kind == Rune:
+		d := p.expected("the path of a package in double quotes", "a path is a string, and single quotes hold one character")
+		d.Help = []string{"write the path in double quotes, as in " + example}
+		p.fail(d)
+		return 0, false
+	case tok.Kind == Ident && (p.peek().Kind == Ident || p.peek().Kind == Period):
+		// `import a b "p"` and `import a.b "p"`: more than a name before the path.
+		p.advance()
+		d := p.expected("the path of a package", "an import has one name before its path, as in `import st \"app/store\"`")
+		d.Related = []diag.Label{{Span: tok.Span, Text: "the name of the import"}}
+		p.fail(d)
+		return 0, false
+	case grouped:
+		p.fail(p.expected("the path of a package", "each line of the group imports a package, as in `\"app/store\"`"))
+		return 0, false
+	default:
+		d := p.expected("the path of a package", "`import` is followed by the path of the package, as in "+example)
+		if tok.Kind == Semicolon || tok.Kind == EOF || p.file.LineOf(tok.Span.Start) != p.file.LineOf(keyword.Span.Start) {
+			d.Primary = diag.Label{Span: keyword.Span, Text: "this `import` names no package"}
+			d.Message = "expected the path of a package after `import`"
+			d.Help = []string{"write the path in double quotes on the same line, as in " + example}
+		}
+		p.fail(d)
+		return 0, false
+	}
+	at := p.tok()
+	p.advance()
+	path := p.add(Node{Kind: NodeString, Span: at.Span})
+	return p.add(Node{Kind: NodeImportSpec, Flag: flag, Span: p.span(start), A: name, B: path}), true
 }

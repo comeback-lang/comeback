@@ -1,0 +1,13 @@
+error[E0402]: `[]int{1, 2}` is of type `[]int`, but `guards[0]` is `Guard`
+  at fail/underlying_type_stored_as_cleanup_type.cb:11:14
+   |
+11 |     guards[0] = []int{1, 2}
+   |                 ^^^^^^^^^^^ expected `Guard`, found `[]int`
+   |
+note: `Guard` has a cleanup method, which runs once for every value of the type, where the value dies. `[]int` has the same form and no such method, so the two are told apart everywhere: a value goes from one to the other only where a conversion says so, and never by an assignment, an argument or a result alone
+help: write the conversion
+   |
+11 |     guards[0] = Guard([]int{1, 2})
+   |                 ++++++           +
+
+cb: found 1 error; run `cb explain E0402` to read more about it

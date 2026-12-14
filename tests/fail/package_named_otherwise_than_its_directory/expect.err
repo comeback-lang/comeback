@@ -1,0 +1,16 @@
+error[E0201]: undefined name `v2`
+  at fail/package_named_otherwise_than_its_directory/main.cb:6:10
+  |
+3 | import "example.com/app/v2"
+  |        ~~~~~~~~~~~~~~~~~~~~ imported here; its package clause names it `shapes`
+ ...
+6 |     println(v2.Unit)
+  |             ^^ this file knows the package `example.com/app/v2` as `shapes`
+  |
+note: an import is known by the name in the package clause of the package, unless the import gives it another; the directory it lives in is not its name
+help: use the name the file knows it by
+  |
+6 |     println(shapes.Unit)
+  |             ~~~~~~
+
+cb: found 1 error; run `cb explain E0201` to read more about it

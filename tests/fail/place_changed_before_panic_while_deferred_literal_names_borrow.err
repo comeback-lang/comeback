@@ -1,0 +1,16 @@
+error[E0810]: `ps` is changed while `p` borrows from it
+  at fail/place_changed_before_panic_while_deferred_literal_names_borrow.cb:13:3
+   |
+10 |     p := &ps[0]
+   |          ~~~~~~ `p` borrows `ps` here
+  ...
+13 |         ps = append(ps, P{n: 3, xs: []int{3}})
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `ps` is changed here
+14 |         panic("stopped")
+   |         ~~~~~~~~~~~~~~~~ a deferred call uses `p` if this panics: the deferred calls run before the function is left
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: make the change before `p` is declared: the deferred call uses `p` when the function returns, so the borrow does not end before that
+help: or let the deferred call name the variable that owns the value, in place of the borrow: a deferred function literal uses such a variable as it is when the function returns
+
+cb: found 1 error; run `cb explain E0810` to read more about it

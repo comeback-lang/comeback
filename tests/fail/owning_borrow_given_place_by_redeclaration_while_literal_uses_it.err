@@ -1,14 +1,18 @@
-error[E0819]: `row` is used as the variable that owns a slice, and it is given another place in the function while a function literal uses it
-  at fail/owning_borrow_given_place_by_redeclaration_while_literal_uses_it.cb:14:2
+error[E0810]: `row` is given another place while `show` captures it
+  at fail/owning_borrow_given_place_by_redeclaration_while_literal_uses_it.cb:13:2
    |
-14 |     row = append(row, 4)
-   |     ^^^ this needs the variable that owns the slice, which `row` is only while it is not given another place
-15 |     row, n := &grid[1], 2
-   |     ~~~ `row` is given another place here, and a function literal uses `row`: it is a window with a length of its own, and not the place it was declared from
+11 |         println(len(row))
+   |                     ~~~ the function literal uses `row` here
+12 |     }
+13 |     row, n := &grid[1], 2
+   |     ^^^^^^^^^^^^^^^^^^^^^ `row` is given another place here
+14 |     println(len(row), n)
+15 |     show()
+   |     ~~~~~~ `show` is used here, after that
    |
-note: a variable that is declared with `&` from a place that owns its slice stands for that place: it can be lent as `inout var`, grown with `append`, and given a slice to put there, and `&` before another such place makes it stand for that one. One that is given a window is a window with a length of its own, wherever in the function that happens
-note: a function literal borrows what a variable holds where the literal is written, and would not see a place that the variable is given later. So a variable that a function literal uses, and that the function gives another place, is a window too: cb follows a window, and reports a value that the literal would not see
-note: `row` is already declared in this block: `:=` declares only the names on its left that are new, and assigns `row`
-help: declare another variable for the other place, and leave `row` as it is
+note: a function literal borrows what a borrow refers to where the literal is written, and goes on with that place whatever the borrow is given later. In Go the literal shares the variable itself and follows it, so cb refuses the program in place of giving it another meaning
+note: a function literal that is only called, or lent to a call, borrows the variables it uses from the function around it: from where the literal is written to the last use of the function value
+help: use `show` for the last time before this
+help: or declare a second variable for the other place, and leave `row` as it is
 
-cb: found 1 error; run `cb explain E0819` to read more about it
+cb: found 1 error; run `cb explain E0810` to read more about it

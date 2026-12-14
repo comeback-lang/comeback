@@ -1,0 +1,16 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+
+error[E0101]: expected the end of the line, found `,`
+  at ImportDecl/group_commas.cb:4:13
+  |
+4 |     "app/store",
+  |                ^ the imports of a group are separated by line ends, not by commas
+  |
+help: remove the comma
+  |
+4 |     "app/store",
+  |                -

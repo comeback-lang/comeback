@@ -1,0 +1,10 @@
+error[E0511]: each element of `rs` needs a value: `Res` has no zero value
+  at fail/clear_of_cleanup_type.cb:9:8
+  |
+9 |     clear(rs)
+  |           ^^ `clear` sets every element to the zero value of its type
+  |
+note: `Res` has a cleanup method, which runs once for every value of the type: it only ever sees a value that the program made, and none is chosen for it. An optional, `Res?`, says that there may be none
+help: to empty the slice, shorten it: `rs = rs[:0]`
+
+cb: found 1 error; run `cb explain E0511` to read more about it

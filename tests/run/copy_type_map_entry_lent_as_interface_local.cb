@@ -1,0 +1,23 @@
+package main
+
+type Setter interface {
+	inout Set(v int)
+	Get() int
+}
+
+type Num int
+
+func (n Num) Get() int { return int(n) }
+
+func (n inout Num) Set(v int) { n = Num(v) }
+
+// The interface local is lent the entry where it is: `Set` changes the entry of the
+// map, and not a copy of it.
+func main() {
+	counts := map[string]Num{"x": 4}
+	var c Setter = &counts["x"] or {
+		return
+	}
+	c.Set(9)
+	println(int(counts["x"] or return))
+}

@@ -10,4 +10,4 @@ note: a method that changes its receiver declares it `inout`, and the change is 
 help: declare the receiver `inout`
   |
 3 | func (c inout Counter) Add(n int) {
-  |         +++++
+  |         ~~~~~

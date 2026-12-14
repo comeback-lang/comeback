@@ -210,8 +210,16 @@ In the language so far:
   points to, made with `new`.
 * Borrows and windows: `u := &users[3]` and `w := s[2:4]` refer to a value where it is,
   and `for i, v := range &s` lends each element in place of copying it.
+  `var w Writer = &files[0]` lends a place as an interface value, with no copy and no
+  allocation; `var w Writer = &found or { return }` lends what an optional, a map entry
+  or a union holds.
 * Cleanup methods: `func (f inout File) cleanup()` runs where the owner of a value dies,
-  before its fields are freed.
+  before its fields are freed. Such a type has no zero value, and its values are moved,
+  never copied, also where it is a number or a string. Only the package that declares it
+  makes its values: no other package converts to or from it, gives it a constant,
+  computes it with an operator or builds it with `make` or a literal (a struct with an
+  exported field excepted), so nobody makes a handle out of a number. Comparing stays.
+  No constant has such a type, and a cleanup method leaves its receiver's value as it is.
 * `if`, the three forms of `for`, `range` over an integer, a slice, an array, a string and a
   map, `switch` with `fallthrough`, labels with `break` and `continue`.
 * Optionals: `T?` is a `T` or nothing, written `none`. Results: `T ! E` is a `T` or an error
@@ -246,9 +254,17 @@ Where comeback already differs from Go:
   such a place, as `row := &grid[i]`, stands for the place and is lent on with `&row`,
   and a function that takes `inout []T` may be used where one that takes
   `inout var []T` is asked for, never the other way round.
+* A method on a function type that calls its receiver declares it `inout` too: calling
+  a function may change what it captured. Go's
+  `func (f HandlerFunc) Serve(code int) { f(code) }` is
+  `func (f inout HandlerFunc) Serve(code int) { f(code) }`, and an interface lists the
+  method as `inout Serve(code int)`.
 * There is no garbage collector and no pointer that shares. `b := a` moves a slice or a
   map, and `a` cannot be used afterwards; `&x` borrows, for as long as the borrow is used,
-  and while it is, what it borrows from cannot be changed, moved or freed.
+  and while it is, what it borrows from cannot be changed, moved or freed. `&` lends a
+  place and never a copy of one: `&float64(c)` is an error, whose message offers to lend
+  `c` itself or a variable that holds the converted value, and so is `Kelvin(c).Warm()`
+  for a method that changes its receiver.
 * A slice passed to a function is lent for the call: the function may read it and pass it
   on, and may not return it or keep it. It returns a slice of its own instead, such as
   `clone(s)`. A parameter declared `sink` takes the slice over.
@@ -258,22 +274,38 @@ Where comeback already differs from Go:
   program that Go would run differently for that reason is an error, not a surprise: a
   variable used again after a literal changed its copy, a kept literal that copies an
   `inout` parameter, a kept method value of a method that changes its receiver.
-* A package variable is written while its package is initialized, by its own value and by
-  `init`, and is read only from then on.
-* A deferred call holds what it was given until the function returns: a value it was lent
-  cannot be changed in between.
+* A package variable is written while the program starts, by its own value and by `init`
+  functions, and is read only from the moment `main` runs.
+* A program can be several packages. A file `cb.mod` at its root names the module
+  (`cb mod init example.com/app` writes it), a package is every `.cb` file of one
+  directory, and its import path is the module path followed by the directory. A name
+  that starts with an upper case letter is exported: names of the package, fields and
+  methods alike. An import is plain, grouped, given a name of its own, or blank; there is
+  no dot import, so a name of another package is always written with its package, and an
+  import that a file does not use is an error. `internal` packages and the order of
+  initialization are those of Go. The methods of a type are declared in its package. Two
+  import paths that differ only by upper and lower case are an error on every system, and
+  a path is written as its directories are named, letter for letter.
+* A deferred call holds what it was given until it runs: a value it was lent cannot be
+  changed in between. The deferred calls run the last one first, each to its end, and the
+  checker follows that order. A deferred function literal reaches the variables, the
+  borrows and the windows it names where they are, so the function goes on using them, as
+  in Go; so does a literal that a variable held, and an argument written with `&`.
 * A map keeps its entries in the order they were inserted, and a loop over a map may assign,
   delete and insert.
 * Every integer operation has one defined result: arithmetic wraps, a shift by the width of
   the type or more gives 0 or -1, and a float that does not fit an integer type converts to
   the nearest value that does.
-* Operands are computed strictly from left to right.
+* Operands are computed strictly from left to right, and what a call was lent stays as it
+  is while the rest of the call is computed: in `st.Show(push(&st))` the argument would
+  change the receiver, which is an error with the fix of a statement before the call.
 * `s[a:b]` is a window with no spare capacity, and `p = append(p, v)` must name the same
   place on both sides.
 * A variable that is only ever written counts as unused.
 
-Not there yet: packages and imports, generics, goroutines and channels, and views, which
-let a function return a window or a borrow of what it was given. Until views arrive a
+Not there yet: a standard library and the packages of other modules, generics, goroutines
+and channels, and views, which let a function return a window or a borrow of what it was
+given. Until views arrive a
 function returns values it owns. Smaller limits of this version: an interface cannot list a
 `sink` method, and a deferred `clear`, `delete`, `copy` or `swap` has to be wrapped in a
 function literal. A panic prints its message with the position and ends the program.
@@ -283,9 +315,12 @@ for a mistake in the program.
 
 Commands:
 
-* `cb build file.cb` compiles a program to an executable. `-o` names it, `-O` optimizes,
-  `--emit-ll` keeps the LLVM IR and `--emit-mir` writes the compiler's middle representation.
-* `cb run file.cb [arguments]` compiles a program and runs it.
+* `cb build file.cb` compiles a program to an executable, and `cb build directory` the
+  package of a directory with every package it imports; without an argument it builds the
+  current directory. `-o` names the executable, `-O` optimizes, `--emit-ll` keeps the LLVM
+  IR and `--emit-mir` writes the compiler's middle representation.
+* `cb run file.cb [arguments]` compiles a program and runs it; a directory works here too.
+* `cb mod init path` writes the `cb.mod` of a new program.
 * `cb explain [code]` explains a diagnostic code, or lists them all.
 * `cb version`
 

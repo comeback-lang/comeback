@@ -1,0 +1,50 @@
+package main
+
+import "example.com/app/trees"
+
+func show(t trees.Tree) {
+	print(t.Size, " keys, height ", trees.Height(t.Root), ":")
+	trees.Walk(t.Root, func(key int, count int) {
+		print(" ", key)
+		if count > 1 {
+			print("x", count)
+		}
+	})
+	println()
+}
+
+func main() {
+	t := trees.Tree{}
+	for _, key := range []int{50, 30, 70, 20, 40, 60, 80, 30, 65, 62, 30} {
+		t.Insert(key)
+	}
+	show(t)
+	println(t.Has(65), t.Has(66))
+
+	println(t.Delete(20), t.Delete(21))
+	show(t)
+	println(t.Delete(70))
+	show(t)
+	println(t.Delete(50))
+	show(t)
+	println(t.Delete(30), t.Has(30))
+	show(t)
+
+	// The keys in order, collected by a function literal that borrows the slice.
+	keys := []int{}
+	trees.Walk(t.Root, func(key int, count int) { keys = append(keys, key) })
+	println(len(keys), keys[0], keys[len(keys)-1])
+
+	// Everything that is left is freed with the tree.
+	for len(keys) > 2 {
+		t.Delete(keys[len(keys)-1])
+		keys = keys[:len(keys)-1]
+	}
+	show(t)
+
+	// The whole tree is taken out and an empty one is left in its place.
+	old := replace(&t, trees.Tree{})
+	t.Insert(7)
+	show(old)
+	show(t)
+}

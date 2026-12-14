@@ -1,0 +1,12 @@
+error[E0410]: `Push` changes its receiver, but `first` is a borrow that cannot be written through
+  at fail/local_lent_read_only_slice_as_interface_grows_it.cb:20:2
+   |
+19 |     var first Pusher = &rows[0]
+   |         ~~~~~ `first` borrows from the parameter `rows`, which the caller lent for reading
+20 |     first.Push(4)
+   |     ^^^^^ this would change what `first` only reads
+   |
+note: what can be done through a borrow or a window is what can be done to the place it was made from
+help: to change what the caller lent, declare the parameter `rows` in the mode `inout`
+
+cb: found 1 error; run `cb explain E0410` to read more about it

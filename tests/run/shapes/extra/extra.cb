@@ -1,0 +1,37 @@
+// Package extra adds a shape of its own: it implements the interface of package
+// shape, and is no member of its union.
+package extra
+
+import "example.com/shapes/shape"
+
+type Triangle struct {
+	Base   int
+	Height int
+}
+
+func (t Triangle) Area() int {
+	return t.Base * t.Height / 2
+}
+
+func (t Triangle) Name() string {
+	return "triangle"
+}
+
+// Frame is a shape made of another one, which it owns.
+type Frame struct {
+	Inner  shape.Rect
+	Margin int
+}
+
+func (f Frame) Area() int {
+	outer := shape.Rect{Width: f.Inner.Width + 2*f.Margin, Height: f.Inner.Height + 2*f.Margin}
+	return outer.Area() - f.Inner.Area()
+}
+
+func (f Frame) Name() string {
+	return "frame"
+}
+
+func All() []shape.Shape {
+	return []shape.Shape{Triangle{Base: 4, Height: 5}, Frame{Inner: shape.Rect{Width: 2, Height: 3}, Margin: 1}}
+}

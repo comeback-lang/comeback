@@ -1,0 +1,14 @@
+error[E0910]: the method `describe` of `shapes.Circle` is not exported
+  at fail/method_of_other_package_not_exported/main.cb:7:12
+   |
+ 7 |     println(c.describe())
+   |               ^^^^^^^^ this method can be used inside `example.com/app/shapes` only
+  at fail/method_of_other_package_not_exported/shapes/shapes.cb:25:17
+   |
+25 | func (c Circle) describe() string {
+   |                 ~~~~~~~~ `describe` is declared here: a name that starts with a lower case letter belongs to its package
+   |
+note: a package decides what the rest of the program may use by the first letter of each name: upper case is exported, lower case is not. That holds for fields and methods as for the names of the package
+help: use what the type exports; to use this method from other packages, name it `Describe` where it is declared
+
+cb: found 1 error; run `cb explain E0910` to read more about it

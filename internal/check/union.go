@@ -101,7 +101,7 @@ func (c *checker) interfaceType(node int32) types.Type {
 			}
 			fi := int32(len(c.info.Funcs))
 			obj := c.add(Object{Kind: ObjFunc, Name: name, Ident: en.A, Func: fi})
-			c.info.Funcs = append(c.info.Funcs, Func{Decl: e, Object: obj, Name: name, Abstract: true})
+			c.info.Funcs = append(c.info.Funcs, Func{Decl: e, Object: obj, Name: name, Abstract: true, Pkg: c.at, File: c.file})
 			c.info.Ref[en.A] = obj
 			c.signature(fi)
 			switch {
@@ -114,7 +114,7 @@ func (c *checker) interfaceType(node int32) types.Type {
 				valid = false
 			case !c.sound(fi):
 				valid = false
-			case c.method(&methods, &from, types.IMethod{Name: name, Sig: c.info.Funcs[fi].Sig, Func: fi, Mode: mode, Whole: mode == types.ModeInout && en.Flag&syntax.FlagVar != 0}, en.A, true):
+			case c.method(&methods, &from, types.IMethod{Name: name, Sig: c.info.Funcs[fi].Sig, Func: fi, Mode: mode, Whole: mode == types.ModeInout && en.Flag&syntax.FlagVar != 0, Pkg: c.at}, en.A, true):
 			default:
 				valid = false
 			}
@@ -252,7 +252,9 @@ func (c *checker) embedsItself(term int32) bool {
 func (c *checker) method(methods *[]types.IMethod, from *[]int32, m types.IMethod, where int32, own bool) bool {
 	list, origin := *methods, *from
 	for i, have := range list {
-		if have.Name != m.Name {
+		if have.Name != m.Name || (!types.Exported(m.Name) && have.Pkg != m.Pkg) {
+			// Another name, or the same spelling as the name of another package:
+			// a name that is not exported belongs to the package that wrote it.
 			continue
 		}
 		first := "first listed here"
@@ -341,6 +343,7 @@ func (c *checker) apart(t types.Type) string {
 func (c *checker) checkUnions() {
 	T := &c.info.Types
 	for _, node := range c.unions {
+		c.from(node)
 		n := c.tree.Node(node)
 		union := c.info.TypeOf[node]
 		where := map[types.Type]int32{}
@@ -438,14 +441,14 @@ func (c *checker) flaw(v types.Type, iface types.Type) types.Flaw {
 	c.resolveNamed(iface)
 	for i := 0; i < T.NumIMethods(iface); i++ {
 		// The signature of a method is found when it is first needed.
-		if sel := T.Lookup(v, T.IMethod(iface, i).Name); sel.Kind == types.MethodSel {
+		if sel := T.LookupFrom(v, T.IMethod(iface, i).Name, T.IMethod(iface, i).Pkg); sel.Kind == types.MethodSel {
 			c.resolve(c.info.Funcs[sel.Method.Func].Object)
 		}
 		if T.IsUnion(v) {
 			// A union may get the method from every one of its members.
 			for m := 0; m < T.NumMembers(v); m++ {
 				c.complete(T.Member(v, m))
-				if sel := T.Lookup(T.Member(v, m), T.IMethod(iface, i).Name); sel.Kind == types.MethodSel {
+				if sel := T.LookupFrom(T.Member(v, m), T.IMethod(iface, i).Name, T.IMethod(iface, i).Pkg); sel.Kind == types.MethodSel {
 					c.resolve(c.info.Funcs[sel.Method.Func].Object)
 				}
 			}
@@ -507,7 +510,7 @@ func (c *checker) lack(v types.Type, iface types.Type, f types.Flaw) lack {
 	switch f.Kind {
 	case types.MethodMissing:
 		l.reason = "has no method `" + name + "`"
-		similar, found := closest(name, T.Names(v))
+		similar, found := closest(name, T.Names(v, f.Asked.Pkg))
 		switch {
 		case found:
 			l.help = append(l.help, "`"+c.typeName(v)+"` has `"+similar+"`; a method implements another only under exactly the same name, capital letters included")
@@ -518,7 +521,7 @@ func (c *checker) lack(v types.Type, iface types.Type, f types.Flaw) lack {
 			l.help = append(l.help, "declare the method on `"+c.typeName(v)+"`: `"+c.methodLine(v, f.Asked)+" { ... }`")
 		case T.Under(v) == types.KindPointer:
 			l.notes = append(l.notes, "a pointer has no methods of its own: the methods of `"+c.typeName(T.Elem(v))+"` are called through it, and it is what the pointer owns that implements an interface")
-			if T.Lookup(T.Elem(v), name).Kind == types.MethodSel {
+			if T.LookupFrom(T.Elem(v), name, f.Asked.Pkg).Kind == types.MethodSel {
 				l.help = append(l.help, "pass what the pointer owns: write `*` before the value")
 			}
 		default:
@@ -528,6 +531,22 @@ func (c *checker) lack(v types.Type, iface types.Type, f types.Flaw) lack {
 		l.reason = "has a field `" + name + "`, where the interface asks for a method"
 	case types.MethodAmbiguous:
 		l.reason = "gets `" + name + "` from more than one embedded field, so it has no `" + name + "` of its own"
+	case types.MethodOfOtherPackage:
+		asks := c.info.Packages[f.Asked.Pkg]
+		l.reason = "has a method `" + name + "` of its own package, which is not the `" + name + "` that package `" + asks.Name + "` asks for"
+		if has := f.Found.Pkg; has >= 0 && int(has) < len(c.info.Packages) && T.Kind(v) == types.KindNamed && T.Package(v) != has {
+			// The method came with an embedded field of another package.
+			l.reason = "has a method `" + name + "` that belongs to package `" + c.info.Packages[has].Name + "`, which is not the `" + name + "` that package `" + asks.Name + "` asks for"
+		}
+		related := own()
+		related = append(related, l.related...)
+		l.related = related
+		l.notes = append(l.notes, "a method whose name starts with a lower case letter belongs to its package, so an interface that lists one can be implemented inside `"+asks.Path+"` only")
+		if f.Asked.Pkg == c.at {
+			l.help = append(l.help, "declare `"+name+"` on a type of this package, or export the method in the interface and in the type")
+		} else {
+			l.help = append(l.help, "use a type that package `"+asks.Name+"` offers for this, or export the method in the interface and in the type")
+		}
 	case types.MethodDiffers:
 		l.reason = "has the method `" + name + "` with another signature"
 		related := own()
@@ -680,7 +699,7 @@ func (c *checker) throughInterfaces() {
 			if c.flaw(v, call.iface).Kind != types.NoFlaw {
 				continue
 			}
-			sel := T.Lookup(v, call.name)
+			sel := T.LookupFrom(v, call.name, call.pkg)
 			if sel.Kind != types.MethodSel {
 				continue
 			}
@@ -769,7 +788,7 @@ func (c *checker) canHold(xt types.Type, t types.Type, at int32, value int32, wh
 	case T.IsDynamic(t):
 		for i := 0; i < T.NumIMethods(t); i++ {
 			m := T.IMethod(t, i)
-			k := T.IMethodIndex(xt, m.Name)
+			k := T.IMethodIndex(xt, m.Name, m.Pkg)
 			if k < 0 || T.IMethod(xt, k).Sig == m.Sig {
 				continue
 			}
@@ -1117,12 +1136,25 @@ func (c *checker) typeSwitch(node int32, label string) {
 		missing := []string{}
 		add := ""
 		indent := c.indentOf(node)
+		// A member that its package does not export has no name here: no case can
+		// be written for it, and a `default` takes its place.
+		unnamed := []string{}
 		for i, have := range covered {
 			if !have {
-				name := c.typeName(T.Member(x.typ, i))
+				member := T.Member(x.typ, i)
+				name := c.typeName(member)
 				missing = append(missing, "`"+name+"`")
+				if T.Kind(member) == types.KindNamed && T.Package(member) >= 0 && c.hidden(T.Name(member), T.Package(member)) {
+					unnamed = append(unnamed, "`"+name+"`")
+					continue
+				}
 				add += indent + "case " + name + ":\n"
 			}
+		}
+		adding := "add the missing cases"
+		if len(unnamed) > 0 {
+			add += indent + "default:\n"
+			adding = "add a `default`: " + list(unnamed) + " cannot be named outside " + pick(len(unnamed) == 1, "its package", "their package")
 		}
 		exhaustive = len(missing) == 0
 		if !exhaustive {
@@ -1136,7 +1168,9 @@ func (c *checker) typeSwitch(node int32, label string) {
 			// With empty cases the switch can reach its end. That changes nothing when it
 			// could before; otherwise the code after it may have to change too.
 			if lineStart := c.lineStart(end - 1); open && lineStart >= 0 {
-				d.Fixes = []diag.Fix{{Span: source.Span{Start: lineStart, End: lineStart}, Replacement: add, Text: "add the missing cases"}}
+				d.Fixes = []diag.Fix{{Span: source.Span{Start: lineStart, End: lineStart}, Replacement: add, Text: adding}}
+			} else if len(unnamed) > 0 {
+				d.Help = []string{"add a `default:`; " + list(unnamed) + " cannot be named outside " + pick(len(unnamed) == 1, "its package", "their package")}
 			} else {
 				d.Help = []string{"add a case for " + list(missing) + ", or a `default:`"}
 			}

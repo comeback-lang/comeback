@@ -1,0 +1,16 @@
+package main
+
+func fill(xs inout var []int, n int) { xs = append(xs, n) }
+
+func main() {
+	grid := [][]int{{1}, {2}}
+	other := [][]int{{7}, {8}}
+	row := &grid[0]
+	for i := 0; i < 2; i++ {
+		defer fill(&row, i)
+		if i == 0 {
+			row = &other[0]
+		}
+	}
+	println("body", len(row))
+}

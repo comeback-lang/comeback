@@ -1,0 +1,13 @@
+error[E0421]: a loop over `b` would make a `Count` for each of its turns, and `Count` has a cleanup method
+  at fail/range_over_number_of_cleanup_type.cb:9:17
+  |
+9 |     for i := range b {
+  |                    ^ `i` would count from 0 in `Count` values
+  |
+note: `for i := range n` counts `i` from 0 to `n-1`, and `i` has the type of `n`. A cleanup method runs once for every value of its type and only ever sees a value that the program made, so the loop does not make them by counting
+help: count over the number that `b` holds
+  |
+9 |     for i := range int(b) {
+  |                    ++++ +
+
+cb: found 1 error; run `cb explain E0421` to read more about it

@@ -1,0 +1,5 @@
+File package=store
+  FuncDecl
+    name: Ident Open
+    signature: Signature
+    body: Block

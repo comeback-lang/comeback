@@ -1,0 +1,5 @@
+package wire
+
+func Encode(n int) int {
+	return n * 2
+}

@@ -183,3 +183,9 @@ func endsStatement(k Kind) bool {
 	}
 	return false
 }
+
+// IsKeyword reports whether a word is a keyword of the language.
+func IsKeyword(word string) bool {
+	_, ok := keywords[word]
+	return ok
+}

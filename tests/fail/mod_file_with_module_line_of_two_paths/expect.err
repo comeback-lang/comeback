@@ -1,0 +1,9 @@
+error[E0902]: the `module` line of `cb.mod` names one path
+  at fail/mod_file_with_module_line_of_two_paths/cb.mod:1:1
+  |
+1 | module example.com/app example.com/other
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `module` and the module path, as in `module example.com/app`
+  |
+note: the module path is the start of the import path of every package of the program
+
+cb: found 1 error; run `cb explain E0902` to read more about it

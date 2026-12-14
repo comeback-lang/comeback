@@ -1,0 +1,16 @@
+error[E0812]: `all` is read while `w` borrows from it for writing
+  at fail/slice_read_while_deferred_literal_writes_through_window_of_it.cb:19:18
+   |
+14 |     w := &all[1:]
+   |           ~~~~~~~ `w` borrows `all` here, to write through it
+  ...
+19 |     println(len(w), all[2])
+   |                     ^^^^^^ `all` is read here
+20 | }
+   | ~ a deferred call uses `w` here, when the function returns
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+help: reach the value through `w` from here to the end of the function: the deferred call uses `w` when the function returns, so the borrow does not end before that
+help: or let the deferred call name the variable that owns the value, in place of the borrow: a deferred function literal uses such a variable as it is when the function returns
+
+cb: found 1 error; run `cb explain E0812` to read more about it

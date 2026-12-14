@@ -25,4 +25,4 @@ error[E0101]: the `{` of an `if` statement must be on the same line as its condi
 help: move the `{` up
   |
 4 |     if x > 0 {
-  |             +
+  |             ~

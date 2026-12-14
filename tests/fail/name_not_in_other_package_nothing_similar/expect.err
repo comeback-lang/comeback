@@ -1,0 +1,9 @@
+error[E0911]: package `shapes` has no `Perimeter`
+  at fail/name_not_in_other_package_nothing_similar/main.cb:6:17
+  |
+6 |     println(shapes.Perimeter(shapes.New(3)))
+  |                    ^^^^^^^^^ nothing in `example.com/app/shapes` is declared with this name
+  |
+note: package `shapes` exports `Circle`, `Count`, `New` and `Unit`
+
+cb: found 1 error; run `cb explain E0911` to read more about it

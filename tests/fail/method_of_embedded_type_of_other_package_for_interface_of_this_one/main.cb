@@ -1,0 +1,16 @@
+package main
+
+import "example.com/app/tasks"
+
+type runner interface {
+	run() int
+}
+
+type Job struct {
+	tasks.Base
+}
+
+func main() {
+	var r runner = Job{Base: tasks.New(3)}
+	println(r.run())
+}

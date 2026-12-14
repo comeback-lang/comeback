@@ -1,0 +1,10 @@
+error[E0408]: `p`, which is of type `Point`, cannot be converted to `shapes.Point`
+  at fail/conversion_between_types_written_alike_in_two_packages/main.cb:12:7
+   |
+12 |     q := shapes.Point(p)
+   |          ^^^^^^^^^^^^^^^ no conversion from `Point` to `shapes.Point`
+   |
+note: conversions exist between the numeric types, between a string and a slice of bytes or of runes, and between types that are built the same way
+note: the two types look as if they were built the same way, and are not: `y` is not exported, so it is one name in package `example.com/app` and another in package `example.com/app/shapes`
+
+cb: found 1 error; run `cb explain E0408` to read more about it

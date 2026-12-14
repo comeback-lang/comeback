@@ -1,0 +1,26 @@
+package main
+
+// A key of a type with a cleanup method, written as a constant, is a value the
+// statement makes: a lookup, a borrow of an entry and `delete` only compare it with
+// the keys of the map, and it is cleaned up when the statement is over.
+
+type Name string
+
+func (n inout Name) cleanup() { println("gone", string(n)) }
+
+func main() {
+	m := map[Name]int{}
+	m[Name("a")] = 1
+	println("stored")
+	v := m["a"] or { return }
+	println("found", v)
+	if e := &m["b"] {
+		println("b is there", e)
+	} else {
+		println("no b")
+	}
+	w := m[Name("a")] or { return }
+	println("found again", w)
+	d := delete(m, "a") or { return }
+	println("deleted", d, len(m))
+}

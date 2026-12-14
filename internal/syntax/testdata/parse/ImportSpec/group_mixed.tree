@@ -1,0 +1,14 @@
+File package=main
+  ImportDecl grouped
+    ImportSpec
+      path: String "app/store"
+    ImportSpec
+      name: Ident sh
+      path: String "app/shapes"
+    ImportSpec
+      name: Ident _
+      path: String "app/drivers/pg"
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block

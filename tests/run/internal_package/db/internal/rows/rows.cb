@@ -1,0 +1,5 @@
+package rows
+
+func Count(n int) int {
+	return n + 1
+}

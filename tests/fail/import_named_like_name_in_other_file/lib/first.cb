@@ -1,0 +1,7 @@
+package lib
+
+import "example.com/app/num"
+
+func Number() int {
+	return num.Twice(21)
+}

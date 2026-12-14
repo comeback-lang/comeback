@@ -1,0 +1,7 @@
+package shapes
+
+const Unit = 2
+
+func main() {
+	println("never the start of a program")
+}

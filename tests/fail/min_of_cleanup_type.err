@@ -1,0 +1,11 @@
+error[E0701]: `min` would duplicate one of its arguments, and a `Count` is moved, not copied
+  at fail/min_of_cleanup_type.cb:10:7
+   |
+10 |     m := min(b, g)
+   |          ^^^^^^^^^ the result would be a copy of the smaller argument
+   |
+note: a `Count` is a type with a cleanup method, and a type with a cleanup method is a move type: `min` yields the smaller of its arguments as it is, and that value would then be owned twice
+help: compare the values and use the one that is wanted where it is, as in `if a < b { ... } else { ... }`
+help: or compare what they hold: `min(int(b), int(g))` is an `int`
+
+cb: found 1 error; run `cb explain E0701` to read more about it

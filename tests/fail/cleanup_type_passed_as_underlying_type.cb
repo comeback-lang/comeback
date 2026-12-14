@@ -1,0 +1,16 @@
+package main
+
+type Guard []int
+
+func (g inout Guard) cleanup() {
+	println("cleanup", len(g))
+}
+
+func show(xs []int) {
+	println(len(xs))
+}
+
+func main() {
+	g := Guard{1, 2}
+	show(g)
+}

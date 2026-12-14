@@ -1,0 +1,5 @@
+package main
+
+func draft() int {
+	return 7
+}

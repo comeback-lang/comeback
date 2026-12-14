@@ -1,0 +1,15 @@
+package main
+
+type Bytes []byte
+
+func (b inout Bytes) Upper() {
+	for i := 0; i < len(b); i++ {
+		b[i] -= 32
+	}
+}
+
+func main() {
+	s := "abc"
+	Bytes(s).Upper()
+	println(s)
+}

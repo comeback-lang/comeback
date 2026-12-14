@@ -1,0 +1,9 @@
+package main
+
+import "example.com/app/files"
+
+func main() {
+	m := map[string]files.Bag{}
+	m["a"] = append(m["a"], 5)
+	println(len(m))
+}

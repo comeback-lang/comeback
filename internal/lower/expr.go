@@ -334,6 +334,14 @@ func (l *lowerer) index(node int32) mir.Operand {
 func (l *lowerer) condition(node int32) mir.Operand {
 	l.open(false)
 	cond := l.value(node, types.Bool)
+	if plain := l.operand(cond); plain.Type != cond.Type {
+		// A condition of a bool type with a cleanup method: what it says is kept as
+		// a plain bool, since a value the condition made is cleaned up before
+		// control divides.
+		kept := l.temp(plain.Type, l.span(node))
+		l.use(mir.LocalPlace(kept), plain, l.span(node))
+		cond = mir.Copy(mir.LocalPlace(kept), plain.Type)
+	}
 	l.close(l.span(node))
 	return cond
 }
@@ -503,22 +511,41 @@ func (l *lowerer) binary(node int32) mir.Operand {
 	t := l.typeOf(node)
 	if n.Op == syntax.LogicalAnd || n.Op == syntax.LogicalOr {
 		// The right operand is evaluated only when the left one does not decide.
-		result := l.temp(t, span)
-		l.use(mir.LocalPlace(result), l.value(n.A, t), span)
+		// The sides of a bool type with a cleanup method are read, and the result is
+		// computed as a plain bool: it becomes a value of that type where both ways
+		// meet, as the result of `c + d` is one.
+		plain := t
+		if !T.IsCopy(t) {
+			plain = T.Underlying(t)
+		}
+		side := func(node int32) mir.Operand {
+			o := l.operand(l.value(node, t))
+			o.Type = plain
+			return o
+		}
+		result := l.temp(plain, span)
+		l.use(mir.LocalPlace(result), side(n.A), span)
 		right, done := l.block(), l.block()
 		if n.Op == syntax.LogicalAnd {
-			l.branch(mir.Copy(mir.LocalPlace(result), t), right, done, span)
+			l.branch(mir.Copy(mir.LocalPlace(result), plain), right, done, span)
 		} else {
-			l.branch(mir.Copy(mir.LocalPlace(result), t), done, right, span)
+			l.branch(mir.Copy(mir.LocalPlace(result), plain), done, right, span)
 		}
 		l.cur = right
 		// What the right operand makes is over where it has been computed: the other
 		// way never made it.
 		l.open(false)
-		l.use(mir.LocalPlace(result), l.value(n.B, t), span)
+		l.use(mir.LocalPlace(result), side(n.B), span)
 		l.close(l.span(n.B))
 		l.jump(done, span)
 		l.cur = done
+		if plain != t {
+			made := l.temp(t, span)
+			o := mir.Copy(mir.LocalPlace(result), plain)
+			o.Type = t
+			l.use(mir.LocalPlace(made), o, span)
+			return mir.Copy(mir.LocalPlace(made), t)
+		}
 		return mir.Copy(mir.LocalPlace(result), t)
 	}
 	op, ok := binaryOps[n.Op]
@@ -584,7 +611,7 @@ func (l *lowerer) count(node int32, span source.Span) mir.Operand {
 	if T.IsUntyped(ct) || ct == types.Invalid {
 		ct = types.Uint
 	}
-	y := l.value(node, ct)
+	y := l.operand(l.value(node, ct))
 	if y.Kind != mir.OperandConst && !T.IsUnsigned(T.Underlying(y.Type)) {
 		y = l.fix(y, span)
 		l.check(mir.PanicShift, y, mir.Operand{}, l.span(node))
@@ -600,7 +627,19 @@ func (l *lowerer) conversion(node int32) mir.Operand {
 	x := l.value(l.tree.ListAt(n.B, 0), types.Invalid)
 	if T.Underlying(x.Type) == T.Underlying(to) || T.Widens(x.Type, to) {
 		// The same values under another name, or the same function under a type that
-		// asks its callers for more.
+		// asks its callers for more. A value of a copy type that becomes one of a
+		// move type, as `Fd(n)` of an int where `Fd` has a cleanup method, is a value
+		// of its own from here on. It is copied first, so that giving it away does
+		// not take `n` with it, and it is held in a temporary of its new type, so
+		// that it is cleaned up as that type wherever it dies: also when nothing
+		// takes it, as in `use(&Fd(n))`.
+		if T.IsCopy(x.Type) && !T.IsCopy(to) {
+			x = l.fix(x, n.Span)
+			x.Type = to
+			local := l.temp(to, n.Span)
+			l.use(mir.LocalPlace(local), x, n.Span)
+			return mir.Copy(mir.LocalPlace(local), to)
+		}
 		x.Type = to
 		return x
 	}
@@ -702,6 +741,12 @@ func (l *lowerer) composite(node int32) mir.Operand {
 // entry that is there is given up, and the caller stores the first value of the place.
 func (l *lowerer) entry(m mir.Place, t types.Type, key mir.Operand, at source.Span, span source.Span, fresh bool) mir.Place {
 	T := &l.info.Types
+	if key.Kind == mir.OperandConst && T.HasCleanup(key.Type) {
+		// A key of a type with a cleanup method, written as a constant, is a value
+		// the statement makes: held in a temporary, it moves to the map, and is freed
+		// where the map has the key already, as a key that a variable gave is.
+		key = mir.Copy(l.hold(key, at), key.Type)
+	}
 	l.hashable(key, at)
 	l.f.Locals = append(l.f.Locals, mir.Local{Kind: mir.LocalTemp, Type: T.Elem(T.Underlying(t)), Ref: true, Dependent: true, Span: span})
 	ref := mir.LocalPlace(int32(len(l.f.Locals) - 1))

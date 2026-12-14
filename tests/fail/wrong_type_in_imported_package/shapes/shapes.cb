@@ -1,0 +1,10 @@
+package shapes
+
+type Circle struct {
+	Radius int
+}
+
+func New(radius int) Circle {
+	var c Circle = radius
+	return c
+}

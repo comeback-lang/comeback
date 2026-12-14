@@ -1,0 +1,5 @@
+package main
+
+import "app/my store"
+
+func main() {}

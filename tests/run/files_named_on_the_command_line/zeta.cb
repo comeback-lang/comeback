@@ -1,0 +1,13 @@
+package main
+
+// The files that the command names are the package, in the order they are named: the
+// init function of this file runs first, though `alpha.cb` sorts before it. A file of
+// the directory that is not named, `left.cb` here, is no part of the build.
+
+func init() {
+	println("init of zeta.cb")
+}
+
+func main() {
+	println(answer())
+}

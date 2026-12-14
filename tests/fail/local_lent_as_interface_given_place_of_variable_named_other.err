@@ -1,0 +1,13 @@
+error[E0806]: `a` is lent `sts[0]` as a `Setter`, and cannot be lent another place
+  at fail/local_lent_as_interface_given_place_of_variable_named_other.cb:18:6
+   |
+16 |     var a Setter = &sts[0]
+   |         ~ `a` is declared here, as an interface value that is lent a place
+17 |     a.Set(4)
+18 |     a = &other[0]
+   |         ^^^^^^^^^ this would make `a` stand for `other[0]`
+   |
+note: an interface value that is lent a place holds the address of that place, under the methods of the interface: they can be called, also those that change the place, and the value can be passed on; it is given no other place and no other value while it lives
+help: declare a variable of its own for the other place: `var second Setter = &other[0]`
+
+cb: found 1 error; run `cb explain E0806` to read more about it

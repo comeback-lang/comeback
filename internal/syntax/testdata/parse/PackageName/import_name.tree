@@ -1,0 +1,9 @@
+File package=main
+  ImportDecl
+    ImportSpec
+      name: Ident store2
+      path: String "app/store"
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block

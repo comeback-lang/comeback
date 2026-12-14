@@ -2,7 +2,7 @@ error[E0812]: `w` is given another value while a deferred call reaches it
   at fail/window_rebound_while_lent_to_deferred_call.cb:11:7
    |
  8 |     defer fill(&w)
-   |                ~~ `w` is lent to a deferred call here, until the function returns, to be written
+   |                ~~ a deferred call writes through `w` here, when the function returns
   ...
 11 |         w = &ys[0:1]
    |             ^^^^^^^^ `w` is given another value here

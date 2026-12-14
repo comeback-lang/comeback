@@ -1,0 +1,3 @@
+package disk
+
+func A() int { return 1 }

@@ -1,0 +1,18 @@
+error[E0606]: `Job` does not implement `runner`: it has a method `run` that belongs to package `tasks`, which is not the `run` that package `main` asks for
+  at fail/method_of_embedded_type_of_other_package_for_interface_of_this_one/main.cb:14:17
+   |
+ 6 |     run() int
+   |     ~~~~~~~~~ the interface asks for `run() int`
+  ...
+14 |     var r runner = Job{Base: tasks.New(3)}
+   |           ~~~~~~ variable `r` is declared here
+   |                    ^^^^^^^^^^^^^^^^^^^^^^^ this is of type `Job`, and variable `r` is a `runner`
+  at fail/method_of_embedded_type_of_other_package_for_interface_of_this_one/tasks/tasks.cb:7:15
+   |
+ 7 | func (b Base) run() int {
+   |               ~~~~~~~~~ `tasks.Base` has `run() int`
+   |
+note: a method whose name starts with a lower case letter belongs to its package, so an interface that lists one can be implemented inside `example.com/app` only
+help: declare `run` on a type of this package, or export the method in the interface and in the type
+
+cb: found 1 error; run `cb explain E0606` to read more about it

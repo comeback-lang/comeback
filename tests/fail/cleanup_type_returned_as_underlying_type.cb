@@ -1,0 +1,16 @@
+package main
+
+type Guard []int
+
+func (g inout Guard) cleanup() {
+	println("cleanup", len(g))
+}
+
+func plain() []int {
+	g := Guard{1, 2}
+	return g
+}
+
+func main() {
+	println(len(plain()))
+}

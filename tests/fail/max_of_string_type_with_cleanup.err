@@ -1,0 +1,11 @@
+error[E0701]: `max` would duplicate one of its arguments, and a `Name` is moved, not copied
+  at fail/max_of_string_type_with_cleanup.cb:13:7
+   |
+13 |     m := max(x, y)
+   |          ^^^^^^^^^ the result would be a copy of the larger argument
+   |
+note: a `Name` is a type with a cleanup method, and a type with a cleanup method is a move type: `max` yields the larger of its arguments as it is, and that value would then be owned twice
+help: compare the values and use the one that is wanted where it is, as in `if a < b { ... } else { ... }`
+help: or compare what they hold: `max(string(x), string(y))` is a `string`
+
+cb: found 1 error; run `cb explain E0701` to read more about it

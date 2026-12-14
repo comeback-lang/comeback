@@ -1,0 +1,15 @@
+error[E0410]: `Serve` changes its receiver, but the parameter `s` is read only
+  at fail/method_that_calls_receiver_through_read_only_interface.cb:22:2
+   |
+ 4 |     inout Serve(code int)
+   |     ~~~~~~~~~~~~~~~~~~~~~ the interface lists `Serve` as `inout`: it may change the value
+  ...
+21 | func run(s Server) {
+   |          ~ `s` is declared in the default mode, which borrows it for reading
+22 |     s.Serve(1)
+   |     ^ this would change what the caller lent
+   |
+note: an interface value owns what it holds, so `Server` is a move type, and a parameter of a move type is lent by the caller; only the mode `inout` lets the function change it
+help: to change the caller's value, declare the parameter `inout`: `s inout Server`; the caller then passes it with `&`
+
+cb: found 1 error; run `cb explain E0410` to read more about it

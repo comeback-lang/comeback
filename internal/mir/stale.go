@@ -67,6 +67,16 @@ type reach struct {
 	// all is set, with deep, for a place that stands for every place which starts at
 	// its owner: the local refers to more places than the pass keeps apart.
 	all bool
+	// by is set for what a deferred function literal reaches through a borrow of the
+	// function around it, where the borrow leads: one more than the number of that
+	// borrow among the dependent locals. The local stays good when the place is
+	// written through that borrow, as a variable that is kept stays good whoever
+	// writes it; a write by any other way makes it stale like every other reach.
+	by int32
+	// led is set for what a function literal reaches through a borrow of the function
+	// around it, numbered as by is. It changes nothing while the function value is
+	// called where it stands; a `defer` statement that is given the value makes it by.
+	led int32
 }
 
 // reaches is what the pass knows of one dependent local at one point.
@@ -143,7 +153,7 @@ func Implementing(p Program, iface types.Type, slot int32) ([]int32, bool) {
 		behind := int32(-1)
 		for m := 0; m < count && fits; m++ {
 			asked := T.IMethod(u, m)
-			sel := T.Lookup(x, asked.Name)
+			sel := T.LookupFrom(x, asked.Name, asked.Pkg)
 			if sel.Kind != types.MethodSel || sel.Method.Sig != asked.Sig || sel.Method.Mode > asked.Mode || (sel.Method.Whole && !asked.Whole) {
 				fits = false
 			}
@@ -419,7 +429,7 @@ func (c *staleCheck) add(b *reaches, r reach) {
 			b.reach[i].writes = have.writes || r.writes
 			return
 		}
-		if samePlaces(have.place, r.place) && have.hold == r.hold && have.keep == r.keep {
+		if samePlaces(have.place, r.place) && have.hold == r.hold && have.keep == r.keep && have.by == r.by && have.led == r.led {
 			b.reach[i].deep = have.deep || r.deep
 			b.reach[i].writes = have.writes || r.writes
 			return
@@ -431,7 +441,7 @@ func (c *staleCheck) add(b *reaches, r reach) {
 	}
 	// Too many places: those that start where the new one starts become one, the
 	// whole of that owner.
-	whole := reach{place: Place{Global: r.place.Global, Root: r.place.Root, Proj: []Proj{}}, deep: true, hold: r.hold, keep: r.keep, writes: r.writes, all: true}
+	whole := reach{place: Place{Global: r.place.Global, Root: r.place.Root, Proj: []Proj{}}, deep: true, hold: r.hold, keep: r.keep, writes: r.writes, all: true, by: r.by, led: r.led}
 	kept := []reach{}
 	for _, have := range b.reach {
 		if covers(whole, have) {
@@ -454,7 +464,7 @@ func (c *staleCheck) add(b *reaches, r reach) {
 // covers reports whether a reach that stands for every place of its owner stands for
 // the place of another too.
 func covers(whole reach, r reach) bool {
-	return whole.all && whole.place.Global == r.place.Global && whole.place.Root == r.place.Root && whole.hold == r.hold && whole.keep == r.keep
+	return whole.all && whole.place.Global == r.place.Global && whole.place.Root == r.place.Root && whole.hold == r.hold && whole.keep == r.keep && whole.by == r.by && whole.led == r.led
 }
 
 // anyIndex is the step to an element, whichever: the pass does not tell indices apart.
@@ -637,6 +647,12 @@ func (c *staleCheck) changed(targets []reach, through int32, skip int32) {
 				if r.keep && !c.gone {
 					continue // the variable is still there
 				}
+				if r.by != 0 && !c.gone && through >= 0 && (through == r.by-1 || c.st[through].from[r.by-1]) {
+					// Written through the borrow that the deferred literal reaches
+					// it by, or through one that was made from that borrow: what the
+					// borrow leads to is where it was.
+					continue
+				}
 				found = found || hits(t, r)
 			}
 			if found {
@@ -666,7 +682,7 @@ func (c *staleCheck) called(place Place) {
 
 // lend adds to what a function value, or the local of a `defer` statement, refers to
 // one thing it is given to reach or to look at.
-func (c *staleCheck) lend(local int32, arg Arg, deferred bool) {
+func (c *staleCheck) lend(local int32, arg Arg, deferred bool, captured bool) {
 	o := arg.Value
 	if o.Kind != OperandCopy {
 		return
@@ -691,6 +707,11 @@ func (c *staleCheck) lend(local int32, arg Arg, deferred bool) {
 					r.keep = r.keep && step.Kind == ProjField
 				}
 			}
+			if still && r.led != 0 && !r.deep {
+				// What the literal reaches through a borrow that it names: the
+				// deferred call reaches it there, as a deferred literal does.
+				r.by, r.led = r.led, 0
+			}
 			c.add(&c.st[d], r)
 		}
 		c.st[d].lost = c.st[d].lost || c.st[src].lost
@@ -705,9 +726,21 @@ func (c *staleCheck) lend(local int32, arg Arg, deferred bool) {
 	for _, step := range o.Place.Proj {
 		keep = keep && step.Kind == ProjField
 	}
+	by := int32(0)
+	if deferred && (captured || arg.Pass == PassInout) && arg.Pass != PassLend && through >= 0 && c.namedBorrow(o.Place) {
+		by = through + 1
+	}
+	led := int32(0)
+	if !deferred && arg.Pass != PassLend && through >= 0 && c.namedBorrow(o.Place) {
+		led = through + 1
+	}
 	for i := range made {
 		made[i].writes = arg.Pass == PassInout
 		made[i].keep = keep
+		if !made[i].deep {
+			made[i].by = by
+			made[i].led = led
+		}
 	}
 	c.also(local, made, through, ok)
 	if src := c.wholeDep(o.Place); src >= 0 && src != d && !c.f.Locals[o.Place.Root].Ref && (arg.Pass == PassRef || arg.Pass == PassInout) {
@@ -716,6 +749,48 @@ func (c *staleCheck) lend(local int32, arg Arg, deferred bool) {
 		// runs. A new value for the variable is a change of what the function reaches.
 		c.add(&c.st[d], reach{place: LocalPlace(o.Place.Root)})
 	}
+}
+
+// namedBorrow reports whether a place is a variable of the program that was declared
+// with `&`, or a field of what it refers to through structs.
+func (c *staleCheck) namedBorrow(place Place) bool {
+	if place.Global {
+		return false
+	}
+	at := c.f.Locals[place.Root]
+	if at.Kind != LocalVar || at.Name == "" {
+		return false
+	}
+	if !at.Ref {
+		// A variable that holds a window, as a whole.
+		return len(place.Proj) == 0 && at.Dependent && c.p.Types.Under(at.Type) == types.KindSlice
+	}
+	for _, step := range place.Proj {
+		if step.Kind != ProjField {
+			return false
+		}
+	}
+	return true
+}
+
+// literalCaptures returns how many of the first values that a `defer` statement holds
+// are what a function literal uses of the function around it: the function that is
+// held back calls a literal, which is no method value, and the literal says how many
+// of its parameters are captures.
+func (c *staleCheck) literalCaptures(s Stmt) int {
+	if s.Rv != RvDefer || s.Func < 0 || int(s.Func) >= len(c.p.Funcs) {
+		return 0
+	}
+	for _, block := range c.p.Funcs[s.Func].Blocks {
+		t := block.Term
+		if t.Kind != TermCall || t.Func < 0 || int(t.Func) >= len(c.p.Funcs) {
+			continue
+		}
+		if callee := c.p.Funcs[t.Func]; !callee.Bound {
+			return int(callee.Captures)
+		}
+	}
+	return 0
 }
 
 // wholeOf reports whether parameter i of a function stands for a variable of the caller
@@ -1094,21 +1169,24 @@ func (c *staleCheck) stmtStep(s Stmt) {
 			if s.Rv == RvClosure {
 				c.bind(s.Dest.Root, []reach{}, -1, true, false)
 			}
-			for _, arg := range s.Passed() {
-				c.lend(s.Dest.Root, arg, s.Rv == RvDefer)
+			captures := c.literalCaptures(s)
+			for i, arg := range s.Passed() {
+				c.lend(s.Dest.Root, arg, s.Rv == RvDefer, i < captures)
 			}
 			return
 		}
 	case RvRunDefers:
-		// What one deferred call writes, another was not lent.
+		// What one deferred call writes, another was not lent. The calls run the last
+		// one first, each to its end: a call that writes is harmless to one that was
+		// deferred after it on every way through the function, which has run by then.
 		for i, x := range s.Args {
 			for j, y := range s.Args {
-				if i == j || c.wholeDep(x.Place) < 0 || c.wholeDep(y.Place) < 0 {
+				if i == j || c.wholeDep(x.Place) < 0 || c.wholeDep(y.Place) < 0 || !c.deferredBefore(y.Place.Root, x.Place.Root) {
 					continue
 				}
 				for _, w := range c.st[c.wholeDep(x.Place)].reach {
 					for _, r := range c.st[c.wholeDep(y.Place)].reach {
-						if w.writes && !w.deep && !r.keep && hits(reach{place: w.place}, r) {
+						if w.writes && !w.deep && !r.keep && !(r.by != 0 && w.by == r.by) && hits(reach{place: w.place}, r) {
 							c.say("deferred", "a deferred call writes what another deferred call was lent")
 						}
 					}
@@ -1179,11 +1257,12 @@ func (c *staleCheck) stmtStep(s Stmt) {
 		c.bind(local, []reach{}, -1, true, false)
 		operands := []Operand{s.A, s.B}
 		operands = append(operands, s.Args...)
-		// An interface value that is lent a place for writing holds its address, of
-		// whatever type the place is.
-		byAddress := (s.Rv == RvInterface || s.Rv == RvAs) && s.Mut
-		for _, o := range operands {
-			if o.Kind == OperandCopy && (byAddress || !T.IsCopy(o.Type)) {
+		// An interface value that is lent a place holds its address, of whatever type
+		// the place is: for writing always, and for reading when it owns no box, which
+		// is what the emitter makes of a statement with Flag.
+		byAddress := ((s.Rv == RvInterface || s.Rv == RvAs) && s.Mut) || (s.Rv == RvInterface && s.Flag)
+		for i, o := range operands {
+			if o.Kind == OperandCopy && ((byAddress && i == 0) || !T.IsCopy(o.Type)) {
 				made, through, ok := c.resolve(o.Place, []Proj{})
 				c.also(local, made, through, ok)
 			}
@@ -1270,6 +1349,83 @@ func (c *staleCheck) termStep(t Term, edge func(to int32)) {
 		}
 		edge(t.Then)
 	}
+}
+
+// deferredBefore reports whether a `defer` statement that gives one local its calls may
+// run before one that gives another local its calls, on some way through the function:
+// a call of the first may then still be waiting when a call of the second runs. A
+// local whose statement is not found may be anything.
+func (c *staleCheck) deferredBefore(first int32, second int32) bool {
+	from, to := c.deferAt(first), c.deferAt(second)
+	if len(from) == 0 || len(to) == 0 {
+		return true
+	}
+	for _, a := range from {
+		for _, b := range to {
+			if c.leadsTo(a, b) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// deferAt returns where the `defer` statements are that give a local its calls, as a
+// block and a statement.
+func (c *staleCheck) deferAt(local int32) [][2]int {
+	out := [][2]int{}
+	for b, block := range c.f.Blocks {
+		for j, s := range block.Stmts {
+			if s.Kind == StmtAssign && s.Rv == RvDefer && !s.Dest.Global && len(s.Dest.Proj) == 0 && s.Dest.Root == local {
+				out = append(out, [2]int{b, j})
+			}
+		}
+	}
+	return out
+}
+
+// leadsTo reports whether control may go from one statement to another: later in the
+// same block, or in a block that a way out of the first one reaches.
+func (c *staleCheck) leadsTo(from [2]int, to [2]int) bool {
+	if from[0] == to[0] && to[1] > from[1] {
+		return true
+	}
+	seen := make([]bool, len(c.f.Blocks))
+	work := ways(c.f.Blocks[from[0]].Term)
+	for next := 0; next < len(work); next++ {
+		b := work[next]
+		if int(b) < 0 || int(b) >= len(seen) || seen[b] {
+			continue
+		}
+		if int(b) == to[0] {
+			return true
+		}
+		seen[b] = true
+		work = append(work, ways(c.f.Blocks[b].Term)...)
+	}
+	return false
+}
+
+// ways returns the blocks a terminator may go to, the way of a panic among them.
+func ways(t Term) []int32 {
+	out := []int32{}
+	switch t.Kind {
+	case TermReturn, TermUnreachable, TermResume, TermNone, TermPanic:
+	case TermGoto, TermCall, TermCallMethod, TermCallValue, TermAssert, TermCompare:
+		out = append(out, t.Then)
+	case TermBranch, TermIs, TermFind:
+		out = append(out, t.Then, t.Else)
+	case TermSwitch:
+		out = append(out, t.Targets...)
+	default:
+		// A terminator this pass does not know may go anywhere it names.
+		out = append(out, t.Then, t.Else)
+		out = append(out, t.Targets...)
+	}
+	if t.Unwind != 0 {
+		out = append(out, t.Unwind)
+	}
+	return out
 }
 
 // join adds the state of one way into a block to what is known where it starts, and

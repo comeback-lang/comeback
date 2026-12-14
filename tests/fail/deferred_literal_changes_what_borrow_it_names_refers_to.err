@@ -1,0 +1,14 @@
+error[E0812]: a deferred call changes `ps` while it uses `p`, which borrows from it
+  at fail/deferred_literal_changes_what_borrow_it_names_refers_to.cb:12:3
+   |
+10 |     p := &ps[0]
+   |          ~~~~~~ `p` borrows `ps` here, and the deferred call uses that borrow when it runs
+11 |     defer func() {
+12 |         ps = append(ps, P{n: 3, xs: []int{3}})
+   |         ^^ the deferred call changes `ps` here, when it runs
+   |
+note: a borrow that a deferred call uses lends its place until the call has run: until then the place is reached through the borrow, by the deferred call too
+help: reach the value through `p` in the deferred call
+help: or leave `p` out of the deferred call and name only the variable that owns the value: a deferred function literal uses such a variable as it is when the function returns
+
+cb: found 1 error; run `cb explain E0812` to read more about it

@@ -1,0 +1,18 @@
+error[E0914]: a method cannot be declared on `Round`, which is another name for `shapes.Circle`, a type of another package
+  at fail/method_declared_through_alias_on_type_of_other_package/main.cb:7:9
+  |
+5 | type Round = shapes.Circle
+  |      ~~~~~ declared here with `=`: `Round` is `shapes.Circle` itself, not a type of this package
+6 |
+7 | func (r Round) Twice() int {
+  |         ^^^^^ `shapes.Circle` is declared in package `example.com/app/shapes`
+  at fail/method_declared_through_alias_on_type_of_other_package/shapes/shapes.cb:3:6
+  |
+3 | type Circle struct {
+  |      ~~~~~~ `shapes.Circle` is declared here, and its methods are declared in the same package
+  |
+note: if a package could add methods to the types of another, it could change what those types do in all of the program, and two packages could give one type two methods of one name
+help: write a function that takes the value: `func Twice(r Round, ...)`
+help: or make `Round` a type of this package: declare it without the `=`, as `type Round shapes.Circle`, and the method is its own; a value converts between the two where the conversion is written
+
+cb: found 1 error; run `cb explain E0914` to read more about it

@@ -1,0 +1,12 @@
+error[E0201]: undefined name `shaeps`
+  at fail/name_of_import_misspelled/main.cb:6:10
+  |
+6 |     println(shaeps.Unit, shapes.Unit)
+  |             ^^^^^^ nothing with this name is declared
+  |
+help: a package with a similar name exists
+  |
+6 |     println(shapes.Unit, shapes.Unit)
+  |                ~~
+
+cb: found 1 error; run `cb explain E0201` to read more about it

@@ -1,0 +1,19 @@
+package main
+
+type Handle struct {
+	id int
+	log []string
+}
+
+type Open Handle
+
+func (o inout Open) cleanup() {
+	println("close", o.id)
+}
+
+func main() {
+	o := Open{id: 1, log: []string{"a"}}
+	h := &Handle(o)
+	h = Handle{id: 2, log: []string{"b"}}
+	println(o.id)
+}

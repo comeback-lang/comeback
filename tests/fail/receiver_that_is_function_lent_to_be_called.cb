@@ -1,0 +1,19 @@
+package main
+
+type Handler func(code int)
+
+func twice(f func(code int), code int) {
+	f(code)
+	f(code)
+}
+
+func (h Handler) Serve(code int) {
+	twice(h, code)
+}
+
+func main() {
+	var h Handler = func(code int) {
+		println("served", code)
+	}
+	h.Serve(1)
+}

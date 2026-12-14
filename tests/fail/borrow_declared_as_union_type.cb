@@ -1,0 +1,20 @@
+package main
+
+type Box struct{ xs []int }
+
+func (b Box) Size() int { return len(b.xs) }
+
+type Bag struct{ n int }
+
+func (b Bag) Size() int { return b.n }
+
+type Either interface {
+	Box | Bag
+	Size() int
+}
+
+func main() {
+	b := Box{xs: []int{1, 2}}
+	var u Either = &b
+	println(u.Size())
+}

@@ -1,0 +1,16 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+
+error[E0101]: expected the path of a package in double quotes, found identifier `store`
+  at ImportSpec/name_without_quotes_in_group.cb:4:2
+  |
+4 |     store
+  |     ^^^^^ an import names its package by a path, which is a string
+  |
+help: put the path in double quotes
+  |
+4 |     "store"
+  |     +     +

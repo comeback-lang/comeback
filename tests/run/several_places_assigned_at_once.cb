@@ -1,0 +1,28 @@
+package main
+
+// An assignment to several places computes its values and its indexes first and then
+// stores from left to right, as in Go. A place that is found through something an
+// earlier place of the statement assigns is an error; these are not.
+
+type Point struct {
+	n int
+}
+
+func main() {
+	a := []int{0, 0, 0}
+	i := 0
+	i, a[i] = 2, 7
+	println(i, a[0], a[2])
+	p := Point{n: 1}
+	q := Point{n: 5}
+	p, p.n = q, 9
+	println(p.n)
+	a[0], a[2] = a[2], a[0]
+	println(a[0], a[2])
+	arr := [2]int{1, 2}
+	arr, arr[0] = [2]int{3, 4}, 9
+	println(arr[0], arr[1])
+	u := &p
+	u, u.n = q, 4
+	println(p.n)
+}

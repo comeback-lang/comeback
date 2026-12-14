@@ -1,0 +1,13 @@
+package main
+
+func set(xs inout []int, n int) { xs[0] = n }
+
+func run() {
+	all := []int{1, 2, 3, 4}
+	for i := 0; i < 3; i++ {
+		defer set(&all[i:i+1], i)
+	}
+	println("body")
+}
+
+func main() { run() }

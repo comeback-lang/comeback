@@ -1,0 +1,10 @@
+error[E0511]: the value that `new(Res)` puts on the heap needs a value: `Res` has no zero value
+  at fail/new_of_cleanup_type.cb:8:11
+  |
+8 |     p := new(Res)
+  |              ^^^ `new` of a type starts from its zero value
+  |
+note: `Res` has a cleanup method, which runs once for every value of the type: it only ever sees a value that the program made, and none is chosen for it. An optional, `Res?`, says that there may be none
+help: give `new` the value to start from: `new(...)` takes any expression
+
+cb: found 1 error; run `cb explain E0511` to read more about it

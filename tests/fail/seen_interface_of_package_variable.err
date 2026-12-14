@@ -2,7 +2,7 @@ error[E0410]: `Grow` changes its receiver, but `g` is a borrow that cannot be wr
   at fail/seen_interface_of_package_variable.cb:30:3
    |
 29 |     if g := &kept.(Grower) {
-   |        ~ `g` borrows from the package variable `kept`, which is read only once the package is initialized
+   |        ~ `g` borrows from the package variable `kept`, which is read only once the program is initialized
 30 |         g.Grow()
    |         ^ this would change what `g` only reads
    |

@@ -1,0 +1,8 @@
+package main
+
+import "example.com/app/string"
+
+func main() {
+	var s string = "a"
+	println(s, string.Empty)
+}

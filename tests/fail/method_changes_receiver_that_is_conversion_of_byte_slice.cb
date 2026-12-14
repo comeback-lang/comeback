@@ -1,0 +1,11 @@
+package main
+
+type Str string
+
+func (s inout Str) Add() { s = s + "!" }
+
+func main() {
+	bs := []byte("abc")
+	Str(bs).Add()
+	println(string(bs))
+}

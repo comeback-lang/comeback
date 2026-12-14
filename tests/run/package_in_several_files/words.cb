@@ -1,0 +1,29 @@
+package main
+
+type Color int
+
+const (
+	Red Color = iota
+	Green
+	Blue
+)
+
+var label = "count"
+
+func (c Color) String() string {
+	switch c {
+	case Red:
+		return "red"
+	case Green:
+		return "green"
+	}
+	return "blue"
+}
+
+func greeting(name string) string {
+	return "hello, " + name
+}
+
+func init() {
+	println("init of words.cb:", label)
+}

@@ -1,0 +1,18 @@
+error[E0803]: `Warm` changes its receiver, and `Warmer(k)` is a copy of `k`, not `k`
+  at fail/method_changes_receiver_that_is_conversion_to_interface.cb:13:2
+   |
+ 8 |     inout Warm(by float64)
+   |     ~~~~~~~~~~~~~~~~~~~~~~ the interface lists `Warm` as `inout`: it may change the value
+  ...
+13 |     Warmer(k).Warm(1)
+   |     ^^^^^^^^^ `Warmer(k)` is a copy of `k`, made for this one call
+   |
+note: a `Kelvin` is a copy type, so converting `k` to `Warmer` copies it into the interface value, as an assignment does: `Warm` would change the copy, which is gone when the statement ends, and `k` would stay as it was
+help: `k` is a `Kelvin`, which has the method: call `Warm` on `k` itself, and the method changes `k`
+help: to work on a copy, say so: store it in a variable, `var v Warmer = k`, and call `Warm` on `v`
+help: call `Warm` on `k`
+   |
+13 |     k.Warm(1)
+   |     ~
+
+cb: found 1 error; run `cb explain E0803` to read more about it

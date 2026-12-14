@@ -5,7 +5,7 @@ error[E0431]: this loop would copy each value of `groups`, and a `[]int` is neve
   |               ^^^^^^^ `members` would be a copy of a value
   |
 note: a slice is a move type: each value has one owner, and a copy has to be asked for
-help: or loop over the keys alone: `for k := range groups`
+help: to use the keys alone, loop over them: `for k := range groups`
 help: to use each value in place, borrow them
   |
 6 |     for name, members := range &groups {

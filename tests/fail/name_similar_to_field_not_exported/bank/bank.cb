@@ -1,0 +1,10 @@
+package bank
+
+type Account struct {
+	Total   int
+	balance int
+}
+
+func Open(n int) Account {
+	return Account{Total: n, balance: n}
+}

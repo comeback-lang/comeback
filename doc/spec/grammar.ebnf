@@ -122,9 +122,18 @@ interpreted_string_lit = `"` { unicode_value | byte_value } `"` .
 // shared, or, extern and blocking. The lexer returns them as identifiers, and they are
 // keywords only where a production below names them.
 
-SourceFile    = PackageClause ";" { TopLevelDecl ";" } .
-PackageClause = "package" identifier .
+SourceFile    = PackageClause ";" { ImportDecl ";" } { TopLevelDecl ";" } .
+PackageClause = "package" PackageName .
+PackageName   = identifier .
 TopLevelDecl  = Declaration | FunctionDecl | MethodDecl .
+
+// The imports of a file stand before its other declarations. The name of an import
+// is the name in the package clause of the package it imports, unless the import
+// gives one: an identifier, or "_" for a package that is imported only so that it is
+// initialized. Go's form with a dot in place of the name is not part of comeback.
+ImportDecl = "import" ( ImportSpec | "(" { ImportSpec ";" } ")" ) .
+ImportSpec = [ PackageName ] ImportPath .
+ImportPath = string_lit .
 
 // ---- Declarations
 //
@@ -175,7 +184,14 @@ ParameterDecl = [ IdentifierList [ Mode ] ] [ "..." ] Type .
 Type      = [ PlainType ] "!" PlainType | PlainType .
 PlainType = CoreType { "?" } .
 CoreType  = TypeName | TypeLit | "(" Type ")" .
-TypeName  = identifier .
+TypeName  = identifier | QualifiedIdent .
+
+// A name of another package is written with the name the file knows the package by.
+// In an expression it is a PrimaryExpr with a Selector; whether the name before the dot
+// is a package is known when the names of the file are.
+
+QualifiedIdent = PackageName "." identifier .
+
 TypeLit   = ArrayType | SliceType | MapType | StructType | InterfaceType |
             PointerType | FunctionType .
 

@@ -1,0 +1,17 @@
+package main
+
+type Guard []int
+
+func (g inout Guard) cleanup() {
+	println("cleanup", len(g))
+}
+
+func reset(g inout var Guard) {
+	g = Guard{0}
+}
+
+func main() {
+	xs := []int{1, 2, 3}
+	reset(&Guard(xs))
+	println(len(xs))
+}

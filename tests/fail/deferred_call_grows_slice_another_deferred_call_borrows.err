@@ -1,0 +1,16 @@
+error[E0812]: a deferred call changes `ps` while another deferred call has it lent
+  at fail/deferred_call_grows_slice_another_deferred_call_borrows.cb:11:16
+   |
+ 9 |     p := &ps[0]
+   |          ~~~~~~ `p` borrows `ps` here, and a deferred call is lent that borrow until the function returns
+10 |     defer func() { p.n++ }()
+   |                    ~~~ a deferred call uses `p` here, and writes `ps` through it when it runs
+11 |     h := func() { ps = append(ps, P{n: 2}, P{n: 3}, P{n: 4}) }
+   |                   ^^ this deferred call changes `ps` when it runs
+   |
+note: the deferred calls of a function run when it returns, the last one deferred first, and each runs to its end before the next one begins: what a call was lent has to stay as it is until that call has run, so the calls deferred after it leave it alone
+help: let the deferred call that uses `p` write `ps[0]` in place of `p`: a deferred function literal reaches the variable that owns the value as it is when the function returns, so no borrow is held until then
+help: or defer one function literal that does both, in the order that is meant, and reaches the value through `ps` alone
+help: or, if the call that was lent `ps` is meant to run first, write its `defer` statement after this one: the deferred calls run in the reverse order of their `defer` statements
+
+cb: found 1 error; run `cb explain E0812` to read more about it

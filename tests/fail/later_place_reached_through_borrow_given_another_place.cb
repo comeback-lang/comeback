@@ -1,0 +1,16 @@
+package main
+
+type Box struct {
+	items []int
+}
+
+func main() {
+	a := Box{items: []int{1, 2}}
+	b := Box{items: []int{3, 4}}
+	u := &a
+	if len(b.items) > 1 {
+		u = &b
+	}
+	u.items, a.items[0] = []int{7}, 5
+	println(a.items[0], b.items[0])
+}

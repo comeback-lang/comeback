@@ -1,0 +1,16 @@
+error[E0201]: undefined name `shapes`
+  at fail/package_known_by_other_name_in_file/main.cb:6:20
+  |
+3 | import geo "example.com/app/shapes"
+  |            ~~~~~~~~~~~~~~~~~~~~~~~~ imported here, under the name `geo`
+ ...
+6 |     println(geo.Unit, shapes.Unit)
+  |                       ^^^^^^ this file knows the package `example.com/app/shapes` as `geo`
+  |
+note: an import is known by the name in the package clause of the package, unless the import gives it another; the directory it lives in is not its name
+help: use the name the file knows it by
+  |
+6 |     println(geo.Unit, geo.Unit)
+  |                       ~~~
+
+cb: found 1 error; run `cb explain E0201` to read more about it

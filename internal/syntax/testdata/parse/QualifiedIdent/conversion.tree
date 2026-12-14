@@ -1,0 +1,40 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Assign :=
+        left:
+          Ident m
+        right:
+          Call
+            function: Selector
+              operand: Ident units
+              name: Ident Meters
+            arguments:
+              Int 3
+      Assign :=
+        left:
+          Ident n
+        right:
+          Call
+            function: Selector
+              operand: Call
+                function: Selector
+                  operand: Ident units
+                  name: Ident Meters
+                arguments:
+                  Int 3
+              name: Ident Feet
+      ExprStmt
+        Call
+          function: Ident println
+          arguments:
+            Ident m
+            Ident n
+            Call
+              function: Selector
+                operand: Ident units
+                name: Ident Scale
+              arguments:
+                Int 2

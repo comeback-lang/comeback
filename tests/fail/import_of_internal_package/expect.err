@@ -1,0 +1,10 @@
+error[E0906]: package `example.com/app/db/internal/wire` is internal to `example.com/app/db`
+  at fail/import_of_internal_package/main.cb:3:8
+  |
+3 | import "example.com/app/db/internal/wire"
+  |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ imported here by `example.com/app`, which is outside `example.com/app/db`
+  |
+note: a package below a directory named `internal` can be imported only by the packages of the tree that holds that directory: here `example.com/app/db` and the packages below it
+help: use what `example.com/app/db` offers to the packages outside it, or move the package out of `internal` if others are meant to use it
+
+cb: found 1 error; run `cb explain E0906` to read more about it

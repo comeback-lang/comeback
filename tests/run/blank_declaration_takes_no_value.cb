@@ -1,0 +1,29 @@
+package main
+
+// The blank name takes no value in a declaration either, as in an assignment: what is
+// written for it is looked at where it is, and nothing is moved out of its place. A
+// value that a call makes for it dies in its statement.
+
+type Res struct{ name string }
+
+func (r inout Res) cleanup() { println("free", r.name) }
+
+func build(s string) Res { return Res{s} }
+
+type Getter interface{ Get() int }
+
+type St struct{ xs []int }
+
+func (s St) Get() int { return len(s.xs) }
+
+func main() {
+	rs := []Res{{"kept"}}
+	var _, a = rs[0], 1
+	var _ = rs[0]
+	var _, b = build("made"), 2
+	_, c := build("short"), 3
+	sts := []St{{xs: []int{1, 2}}}
+	var _ Getter = sts[0]
+	var _, d Getter = sts[0], clone(sts[0])
+	println(a, b, c, len(rs), rs[0].name, sts[0].Get(), d.Get())
+}

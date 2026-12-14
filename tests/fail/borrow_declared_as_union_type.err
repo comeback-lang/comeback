@@ -1,0 +1,10 @@
+error[E0804]: `&b` borrows `b`, and a borrow cannot be stored in an `Either`
+  at fail/borrow_declared_as_union_type.cb:18:17
+   |
+18 |     var u Either = &b
+   |                    ^^ this refers to a `Box` where it is
+   |
+note: a variable that is declared with `&` refers to a value that another place owns, and an `Either` holds a value of its own: a borrow can be read, written through and passed as an argument, and it is never wrapped into another type
+help: declare the borrow as what it is, `u := &b`: the methods of `Box` can be called on it; an `Either` is made from a value of its own, which `&` never gives
+
+cb: found 1 error; run `cb explain E0804` to read more about it

@@ -1,0 +1,12 @@
+error[E0201]: undefined name `greting`
+  at fail/name_of_other_file_misspelled/main.cb:4:10
+  |
+4 |     println(greting("cb"))
+  |             ^^^^^^^ nothing with this name is declared
+  |
+help: a function with a similar name exists
+  |
+4 |     println(greeting("cb"))
+  |                +
+
+cb: found 1 error; run `cb explain E0201` to read more about it

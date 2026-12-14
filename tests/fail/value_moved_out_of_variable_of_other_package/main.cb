@@ -1,0 +1,8 @@
+package main
+
+import "example.com/app/store"
+
+func main() {
+	all := store.All
+	println(len(all))
+}

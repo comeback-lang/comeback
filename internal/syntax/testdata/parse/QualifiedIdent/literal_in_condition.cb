@@ -1,0 +1,16 @@
+package main
+
+func main() {
+	if x == shapes.Unit {
+		println(1)
+	}
+	for _, c := range shapes.All {
+		println(c.Radius)
+	}
+	switch shapes.Kind {
+	case shapes.Round:
+	}
+	if c == (shapes.Circle{Radius: 2}) {
+		println(2)
+	}
+}

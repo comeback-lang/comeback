@@ -1,0 +1,11 @@
+package main
+
+import "example.com/app/files"
+
+type Mine files.File
+
+func main() {
+	f := files.Wrap(files.Raw{Name: "f"})
+	m := Mine(f)
+	println(m.Name)
+}

@@ -1,0 +1,16 @@
+package p
+
+type T struct{}
+
+func (t T) area() int {
+	return 1
+}
+
+func get(x interface{ area() int }) int {
+	f := x.area
+	return f()
+}
+
+func Get() int {
+	return get(T{})
+}

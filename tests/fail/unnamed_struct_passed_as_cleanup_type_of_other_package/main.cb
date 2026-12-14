@@ -1,0 +1,8 @@
+package main
+
+import "example.com/app/files"
+
+func main() {
+	u := struct{ Name string }{Name: "u"}
+	files.Keep(u)
+}

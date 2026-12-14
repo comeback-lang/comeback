@@ -1,0 +1,12 @@
+close 3
+3 4
+7
+abc 3
+3 4 3
+drop abc
+end
+drop made
+drop lit
+drop abc
+close 7
+close 4

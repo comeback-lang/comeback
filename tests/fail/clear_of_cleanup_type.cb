@@ -1,0 +1,11 @@
+package main
+
+type Res struct{ name string }
+
+func (r inout Res) cleanup() { println("free", r.name) }
+
+func main() {
+	rs := []Res{{name: "a"}}
+	clear(rs)
+	println(len(rs))
+}

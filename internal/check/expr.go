@@ -55,6 +55,7 @@ func (c *checker) between(from int32, to int32, text string) source.Span {
 
 // expr checks an expression and records what it learned about it.
 func (c *checker) expr(node int32) operand {
+	c.qualify(node)
 	x := c.exprNode(node)
 	x.node = node
 	if x.mode == modeInvalid || x.mode == modeNoValue || x.mode == modeBuiltin || x.mode == modeNone {
@@ -196,9 +197,6 @@ func (c *checker) ident(node int32) operand {
 		return invalid()
 	}
 	c.info.Ref[node] = obj
-	if c.captured(obj) {
-		c.literalUses(obj)
-	}
 	if o := c.info.Objects[obj]; o.Ident != 0 && o.state == unresolved && o.Func == -1 {
 		c.resolve(obj)
 	}
@@ -208,6 +206,9 @@ func (c *checker) ident(node int32) operand {
 		return invalid()
 	}
 	switch o.Kind {
+	case ObjPackage:
+		c.packageAsValue(node, obj)
+		return invalid()
 	case ObjConst:
 		if o.Type == types.Invalid {
 			return invalid()
@@ -519,6 +520,11 @@ func (c *checker) convertUntyped(x *operand, target types.Type) bool {
 			return false
 		}
 	}
+	if !c.operands && c.constantElsewhere(x.node, target) {
+		x.mode = modeInvalid
+		c.info.TypeOf[x.node] = types.Invalid
+		return true
+	}
 	if x.mode == modeConst {
 		v, ok := c.represent(x.val, target, x.node)
 		if !ok {
@@ -601,7 +607,9 @@ func (c *checker) wrongType(node int32, found string, is string, target types.Ty
 	if decl != 0 {
 		d.Related = []diag.Label{{Span: c.span(decl), Text: context + " is declared here"}}
 	}
+	twins := c.twins(&d, c.info.TypeOf[node], target)
 	switch T := &c.info.Types; {
+	case twins:
 	case T.IsUnion(target):
 		d.Notes = []string{c.a(target) + " holds exactly one of: " + c.members(target)}
 	case T.Under(target) == types.KindResult && T.Kind(T.Value(target)) != types.KindTuple:
@@ -610,6 +618,10 @@ func (c *checker) wrongType(node int32, found string, is string, target types.Ty
 		d.Notes = []string{"one value can only be the error here: " + c.a(T.Err(target))}
 	}
 	switch {
+	case fix && c.notOurs(&d, c.info.TypeOf[c.strip(node)], target):
+		// The conversion is another package's to write.
+	case twins && fix:
+		d.Fixes = []diag.Fix{{Span: c.span(node), Replacement: c.typeName(target) + "(" + c.tree.Text(node) + ")", Text: "the two types are built alike: convert the value"}}
 	case fix && c.tree.Node(c.strip(node)).Kind == syntax.NodeBinary:
 		// Converting the result and converting the operands are both reasonable, and
 		// they differ when the operation loses precision: say so instead of choosing.
@@ -696,6 +708,8 @@ func (c *checker) assign(x *operand, target types.Type, context string, decl int
 			d.Related = []diag.Label{{Span: c.span(decl), Text: context + " is declared here"}}
 		}
 		c.report(d)
+	case c.unsaid(x.typ, target):
+		c.cleanupUnsaid(x.node, "`"+c.text(x.node)+"` is "+c.describe(*x), x.typ, target, context, decl)
 	default:
 		c.wrongType(x.node, c.kindOf(*x), c.describe(*x), target, context, decl, T.IsNumeric(x.typ) && T.IsNumeric(target))
 	}
@@ -764,6 +778,8 @@ func (c *checker) wrongModes(x operand, target types.Type, context string, decl 
 		d.Related = []diag.Label{{Span: c.span(decl), Text: context + " is declared here"}}
 	}
 	switch {
+	case T.Widens(x.typ, target) && c.notOurs(&d, x.typ, target):
+		// The conversion is another package's to write.
 	case T.Widens(x.typ, target):
 		// Both types have a name: the value goes from one to the other by a conversion.
 		d.Notes = append(d.Notes, "a function that takes `inout` can stand where one that takes `inout var` is asked for, since whoever calls it lends the variable that owns the slice, which is more than it needs; but `"+c.typeName(x.typ)+"` and `"+c.typeName(target)+"` are two types with names of their own, and a value goes from one such type to another only where a conversion says so")
@@ -791,6 +807,10 @@ func (c *checker) assignable(v types.Type, target types.Type, at int32, index in
 	if w := c.way(typed(v), target); w.state == wayFound {
 		c.info.Parts = append(c.info.Parts, PartConv{Node: at, Index: int32(index), Conv: c.steps(w.steps, v)})
 		return true
+	}
+	if c.unsaid(v, target) {
+		c.cleanupUnsaid(at, what+" is of type `"+c.typeName(v)+"`", v, target, context, decl)
+		return false
 	}
 	d := diag.Diagnostic{
 		Code:    diag.WrongType,
@@ -858,6 +878,15 @@ func isComparison(op syntax.Kind) bool {
 }
 
 func (c *checker) unary(node int32) operand {
+	x := c.unaryOf(node)
+	if op := c.tree.Node(node).Op; x.mode != modeInvalid && op != syntax.And && op != syntax.Mul && op != syntax.Arrow && c.computedElsewhere(node, x.typ) {
+		return invalid()
+	}
+	return x
+}
+
+// unaryOf is unary without the rule on types with a cleanup method.
+func (c *checker) unaryOf(node int32) operand {
 	n := c.tree.Node(node)
 	T := &c.info.Types
 	switch n.Op {
@@ -1115,6 +1144,9 @@ func (c *checker) conversionFix(x operand, y operand) []diag.Fix {
 	case T.Bits(y.typ) > T.Bits(x.typ):
 		from, to = x, y
 	}
+	if pkg, _ := c.keptBy(from.typ, to.typ); pkg >= 0 {
+		return []diag.Fix{}
+	}
 	return []diag.Fix{{
 		Span:        c.span(from.node),
 		Replacement: c.typeName(to.typ) + "(" + c.tree.Text(from.node) + ")",
@@ -1152,6 +1184,18 @@ func (c *checker) noEquality(typ types.Type) ([]string, []string) {
 // binaryOp checks `x op y` for every operator but the shifts. node is the expression
 // or, for `x op= y`, the assignment.
 func (c *checker) binaryOp(node int32, op syntax.Kind, x operand, y operand) operand {
+	was := c.operands
+	c.operands = true
+	r := c.binaryOpOf(node, op, x, y)
+	c.operands = was
+	if r.mode != modeInvalid && !isComparison(op) && c.computedElsewhere(node, r.typ) {
+		return invalid()
+	}
+	return r
+}
+
+// binaryOpOf is binaryOp without the rule on types with a cleanup method.
+func (c *checker) binaryOpOf(node int32, op syntax.Kind, x operand, y operand) operand {
 	T := &c.info.Types
 	if x.mode == modeInvalid || y.mode == modeInvalid {
 		return invalid()
@@ -1412,6 +1456,15 @@ func compare(op syntax.Kind, order int) bool {
 // shift checks `x << y` and `x >> y`. node is the expression or, for `x <<= y`, the
 // assignment.
 func (c *checker) shift(node int32, op syntax.Kind, x operand, y operand) operand {
+	r := c.shiftOf(node, op, x, y)
+	if r.mode != modeInvalid && c.computedElsewhere(node, r.typ) {
+		return invalid()
+	}
+	return r
+}
+
+// shiftOf is shift without the rule on types with a cleanup method.
+func (c *checker) shiftOf(node int32, op syntax.Kind, x operand, y operand) operand {
 	T := &c.info.Types
 	if x.mode == modeInvalid || y.mode == modeInvalid {
 		return invalid()
@@ -1513,6 +1566,23 @@ func (c *checker) shift(node int32, op syntax.Kind, x operand, y operand) operan
 
 // conversion checks `T(x)`.
 func (c *checker) conversion(node int32, target types.Type) operand {
+	c.convertedFrom = types.Invalid
+	y := c.converted(node, target)
+	from := c.convertedFrom
+	c.convertedFrom = types.Invalid
+	if y.mode == modeInvalid || from == types.Invalid {
+		return y
+	}
+	if c.conversionElsewhere(node, from, target) {
+		return invalid()
+	}
+	return y
+}
+
+// converted checks `T(x)` but for the package it is written in. It leaves the type of
+// `x` in convertedFrom where the conversion gives the value another type, and nothing
+// where it wraps the value, as `int?(n)` and `Shape(c)` do.
+func (c *checker) converted(node int32, target types.Type) operand {
 	T := &c.info.Types
 	n := c.tree.Node(node)
 	c.info.Calls[node] = Call{Kind: CallConversion}
@@ -1535,6 +1605,8 @@ func (c *checker) conversion(node int32, target types.Type) operand {
 	}
 	arg := c.tree.ListAt(n.B, 0)
 	x := c.argument(arg)
+	// Whether the value is read from a variable or from a part of one.
+	held := x.mode == modeVar || x.place || x.mode == modeMapEntry
 	c.complete(target)
 	if c.wraps(target) || T.IsInterface(target) {
 		// `int?(n)`, `Shape(c)`, `error(e)`: the conversion says in writing what an
@@ -1555,6 +1627,12 @@ func (c *checker) conversion(node int32, target types.Type) operand {
 				before.node = arg
 				if !c.consume(&before, "converted to `"+c.typeName(target)+"`") {
 					return invalid()
+				}
+				if held && T.IsCopy(x.typ) {
+					// A value of a copy type is copied into it, so the variable it
+					// came from is not what the new value holds: `Warmer(k)` and
+					// `Kelvin?(k)` copy `k`, as `float64(k)` does (see copiedUnder).
+					c.copiedPlace[node] = true
 				}
 			}
 			c.follow(&x, w, target)
@@ -1577,12 +1655,18 @@ func (c *checker) conversion(node int32, target types.Type) operand {
 	if x.mode == modeInvalid {
 		return invalid()
 	}
+	c.convertedFrom = x.typ
 	impossible := func() operand {
 		d := diag.Diagnostic{
 			Code:    diag.InvalidConversion,
 			Message: "`" + c.text(arg) + "`, which is " + c.describe(x) + ", cannot be converted to `" + c.typeName(target) + "`",
 			Primary: diag.Label{Span: n.Span, Text: "no conversion from " + c.kindOf(x) + " to `" + c.typeName(target) + "`"},
 			Notes:   []string{"conversions exist between the numeric types, between a string and a slice of bytes or of runes, and between types that are built the same way"},
+		}
+		if name, a, b := c.toldApart(T.Underlying(x.typ), T.Underlying(target)); name != "" {
+			// Built the same way to the eye: a name that is not exported is one
+			// name in each package.
+			d.Notes = append(d.Notes, "the two types look as if they were built the same way, and are not: `"+name+"` is not exported, so it is one name in package `"+c.info.Packages[a].Path+"` and another in package `"+c.info.Packages[b].Path+"`")
 		}
 		if T.IsInterface(x.typ) && !T.IsInterface(target) && !c.wraps(target) {
 			d.Notes = []string{c.a(x.typ) + " holds a value of a type that is known only when the program runs, so a conversion cannot say what to do when it is not " + c.a(target)}
@@ -1656,11 +1740,17 @@ func (c *checker) conversion(node int32, target types.Type) operand {
 			y.root = x.root
 		}
 	}
-	if (x.mode == modeVar || x.place) && !T.IsCopy(target) && T.Under(x.typ) == T.Under(target) {
-		// The same value under another type: it still lives in its place. A
-		// conversion between kinds, as `[]byte(s)` of a string, makes a new value
-		// that no variable holds.
+	if (x.mode == modeVar || x.place) && !T.IsCopy(x.typ) && T.Underlying(x.typ) == T.Underlying(target) {
+		// A value of a move type has one owner, so the same value under another
+		// type still lives in its place. A conversion of a value of a copy type,
+		// as `Fd(n)` of an int, makes a value of its own and leaves `n` what it
+		// was; so does a conversion between kinds, as `[]byte(s)` of a string.
+		// Lowering draws the same line (see path), and the two must agree: a place
+		// that only one of them sees is a write that the other did not check.
 		y.place, y.root, y.reach = true, x.root, x.reach
+	}
+	if held && !y.place {
+		c.copiedPlace[node] = true
 	}
 	return y
 }

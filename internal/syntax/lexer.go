@@ -24,8 +24,46 @@ type lexer struct {
 // Lex splits a file into tokens. The result always ends with an EOF token. Semicolons are
 // inserted at line ends by Go's rule; an inserted semicolon has an empty span that sits
 // right after the token it follows.
+//
+// A build of several files is lexed file by file, so that no token and no comment
+// reaches from one file into the next: the tokens of each file end with an EOF token
+// of their own, and every span is an offset of the build.
 func Lex(file source.File) ([]Token, []diag.Diagnostic) {
-	l := lexer{src: file.Text}
+	toks := []Token{}
+	diags := []diag.Diagnostic{}
+	for _, part := range file.Parts() {
+		l := lexer{src: part.Text}
+		l.lex()
+		for _, tok := range l.toks {
+			tok.Span = shifted(tok.Span, part.Start)
+			toks = append(toks, tok)
+		}
+		for _, d := range l.diags {
+			d.Primary.Span = shifted(d.Primary.Span, part.Start)
+			related := []diag.Label{}
+			for _, label := range d.Related {
+				label.Span = shifted(label.Span, part.Start)
+				related = append(related, label)
+			}
+			d.Related = related
+			fixes := []diag.Fix{}
+			for _, fix := range d.Fixes {
+				fix.Span = shifted(fix.Span, part.Start)
+				fixes = append(fixes, fix)
+			}
+			d.Fixes = fixes
+			diags = append(diags, d)
+		}
+	}
+	return toks, diags
+}
+
+func shifted(span source.Span, by int) source.Span {
+	return source.Span{Start: span.Start + by, End: span.End + by}
+}
+
+// lex splits the text of one file into tokens.
+func (l *lexer) lex() {
 	if strings.HasPrefix(l.src, "\uFEFF") {
 		l.pos = len("\uFEFF")
 	}
@@ -34,7 +72,7 @@ func Lex(file source.File) ([]Token, []diag.Diagnostic) {
 		if l.pos >= len(l.src) {
 			l.endLine()
 			l.emit(EOF, l.pos, l.pos, l.eofBad)
-			return l.toks, l.diags
+			return
 		}
 		l.token()
 	}

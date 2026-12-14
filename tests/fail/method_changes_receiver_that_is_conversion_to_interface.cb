@@ -1,0 +1,15 @@
+package main
+
+type Kelvin float64
+
+func (k inout Kelvin) Warm(by float64) { k += Kelvin(by) }
+
+type Warmer interface {
+	inout Warm(by float64)
+}
+
+func main() {
+	var k Kelvin = 3
+	Warmer(k).Warm(1)
+	println(float64(k))
+}

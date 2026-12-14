@@ -1,0 +1,5 @@
+error[E0917]: `fail/files_of_two_directories/main.cb` and `fail/files_of_two_directories/util/util.cb` are in two directories
+note: the files named on the command line are built as one package, and a package is the files of one directory
+help: name the files of one directory, or name the directory of the package that the program starts in: the packages it imports are found by their paths
+
+cb: found 1 error; run `cb explain E0917` to read more about it

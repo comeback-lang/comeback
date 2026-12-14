@@ -1,0 +1,8 @@
+package main
+
+import "example.com/app/values"
+
+func main() {
+	println(values.At(1))
+	println(values.At(7))
+}

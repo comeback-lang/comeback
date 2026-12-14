@@ -1,0 +1,13 @@
+package main
+
+type Count int
+
+func (c inout Count) cleanup() { println("gone", int(c)) }
+
+func main() {
+	c := Count(3)
+	for _ = range c {
+		println("turn")
+	}
+	println(int(c))
+}

@@ -1,0 +1,12 @@
+package main
+
+import "example.com/app/shapes"
+
+type Wheel struct {
+	*shapes.Circle
+	Spokes int
+}
+
+func main() {
+	println(shapes.Unit)
+}

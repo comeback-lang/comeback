@@ -1,0 +1,10 @@
+error[E0910]: a literal of `shapes.Point` without field names sets the field `y`, which is not exported
+  at fail/literal_by_position_of_alias_with_field_not_exported/main.cb:6:23
+  |
+6 |     p := shapes.Point{1, 2}
+  |                          ^ this value is for `y`, a field that can be used inside `example.com/app/shapes` only
+  |
+note: a literal that lists its values by position gives every field a value, so it can be written only where every field of the type can be named
+help: name the fields that are exported, as in `shapes.Point{X: ...}`; the others start at their zero value
+
+cb: found 1 error; run `cb explain E0910` to read more about it

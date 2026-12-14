@@ -7,7 +7,7 @@ error[E0815]: `cfg` is lent for writing to `setup`, which may run `Fixed.Peek` t
 23 |     setup(&cfg, Fixed{})
    |           ^^^^ `cfg` is lent for writing here
    |
-note: a package variable can be written while its package is initialized; a function that is lent one for writing must not reach it by its name as well: it could change the value through its parameter while it reads it through the name
+note: a package variable can be written while the program is initialized; a function that is lent one for writing must not reach it by its name as well: it could change the value through its parameter while it reads it through the name
 note: a call through an interface value may run the method of any type that implements the interface, and a call through a function value any function that is used as a value: the compiler does not follow which one it runs
 help: reach the value through parameters alone in the functions that use `cfg` by name
 

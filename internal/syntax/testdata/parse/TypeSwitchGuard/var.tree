@@ -14,4 +14,4 @@ error[E0101]: a `var` declaration cannot stand in the header of a statement
 help: use the short form
   |
 4 |     switch v := x.(type) {
-  |              +
+  |              ~

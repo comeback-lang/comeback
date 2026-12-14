@@ -1,0 +1,14 @@
+error[E0204]: `num` is the name of an import and of a variable of the package
+  at fail/import_named_like_name_in_other_file/lib/first.cb:3:8
+  |
+3 | import "example.com/app/num"
+  |        ^^^^^^^^^^^^^^^^^^^^^ the package `example.com/app/num` is known as `num` in this file
+  at fail/import_named_like_name_in_other_file/lib/second.cb:3:5
+  |
+3 | var num = "a name of the package, in another file"
+  |     ~~~ the variable `num` is declared here
+  |
+note: a file sees the names of its package and the names of its imports together, so one name cannot be both
+help: give the import another name in this file: `import num2 "example.com/app/num"`
+
+cb: found 1 error; run `cb explain E0204` to read more about it

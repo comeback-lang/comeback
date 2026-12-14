@@ -348,7 +348,7 @@ func (c *checker) copies() {
 						if !k.writes && !writes {
 							continue // a copy that is only read, and a variable that is only read
 						}
-						span, user := ls.next(lent, later[j], ls.defines(b, j), int32(lid), b, j)
+						span, user, _ := ls.next(lent, later[j], ls.defines(b, j), int32(lid), b, j)
 						if user < 0 {
 							continue
 						}

@@ -1,0 +1,12 @@
+error[E0810]: `b` is lent for writing while the same call has `b.st` as its receiver
+  at fail/receiver_part_changed_by_argument_of_same_call.cb:30:17
+   |
+30 |     b.st.Show(grow(&b))
+   |     ~~~~ the method is called on `b.st` here, as it is at this point
+   |                    ^^ `b` is lent for writing here, before the call is made
+   |
+note: a receiver that is lent for reading stays lent while the arguments of the call are computed, as an argument does: the method sees the value as it is where the call is written, so an argument may read it, and may not change or move it
+help: compute the argument in a statement before the call, and pass the variable that holds the result
+help: or call the method on a value of its own: a `clone` of `b.st`, made before the call
+
+cb: found 1 error; run `cb explain E0810` to read more about it

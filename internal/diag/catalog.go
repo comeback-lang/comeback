@@ -4,7 +4,8 @@ package diag
 // different problem. E00xx are lexical, E01xx syntactic, E02xx about names and types,
 // E03xx about files and the external toolchain, E04xx about expressions and statements,
 // E05xx about absence and errors, E06xx about interfaces and unions, E07xx about
-// ownership and moves, and E08xx about borrows and the aliasing rule.
+// ownership and moves, E08xx about borrows and the aliasing rule, and E09xx about
+// packages, imports and `cb.mod`.
 const (
 	UnexpectedCharacter   = "E0001"
 	UnterminatedString    = "E0002"
@@ -40,6 +41,7 @@ const (
 	BadReceiver           = "E0222"
 	BadCleanup            = "E0223"
 	BadNoCopy             = "E0224"
+	ConstantWithCleanup   = "E0225"
 	ClangNotFound         = "E0301"
 	ClangUnsupported      = "E0302"
 	ClangFailed           = "E0303"
@@ -120,6 +122,25 @@ const (
 	CopyHeldApart         = "E0818"
 	WindowLentWhole       = "E0819"
 	VarNotSlice           = "E0820"
+	ReachedThroughTarget  = "E0821"
+	NoModule              = "E0901"
+	BadModFile            = "E0902"
+	PackageNotFound       = "E0903"
+	PackageClauseDiffers  = "E0904"
+	ImportCycle           = "E0905"
+	InternalPackage       = "E0906"
+	DotImport             = "E0907"
+	UnusedImport          = "E0908"
+	ImportOfProgram       = "E0909"
+	NotExported           = "E0910"
+	NotInPackage          = "E0911"
+	PackageNotAValue      = "E0912"
+	ImportCaseDiffers     = "E0913"
+	MethodOnOtherPackage  = "E0914"
+	BadImportPath         = "E0915"
+	NoSourceFiles         = "E0916"
+	SeveralDirectories    = "E0917"
+	ConversionElsewhere   = "E0918"
 )
 
 // Entry is the long explanation of one code, as `cb explain` prints it.
@@ -325,6 +346,17 @@ Correct the spelling, or declare the function:
     func main() {
         println("hi")
     }
+
+A package is every file of its directory, and a name that one file declares is known in
+all of them. When the command names only some of the files, the rest are no part of the
+build:
+
+    cb build main.cb         and store.cb, beside it, declares what main.cb uses
+
+The message then says which file declares the name. Name the directory in place of the
+files: cb build . builds them all. A file that ends in _test.cb is a test of the package,
+and a file whose name starts with _ or . is no part of it: what those declare cannot be
+used by the program.
 `},
 	{NotMainPackage, "a program whose package is not main", `
 cb build and cb run compile a program. A program is a package named main that contains a
@@ -589,6 +621,9 @@ computed. Let the cleanup method read nothing that is computed with the help of 
 The functions main and init are called by the start of the program, which passes
 nothing and expects nothing back. Both are declared without parameters and results.
 
+The name init belongs to these functions. A package declares nothing else with it:
+not a variable, a constant or a type, and an import is not known by it either.
+
 Example of the mistake:
 
     func main() int {
@@ -741,6 +776,15 @@ value, or list it in an interface, so nothing is cleaned up twice:
     f := File{fd: 3}
     f.cleanup()
 
+Nor can the method give its receiver a new value as a whole, with an assignment, ++,
+--, a compound assignment, swap, replace or take. The value the receiver held would be
+cleaned up again where it is replaced, which calls the method again with no end, and the
+new value would never be cleaned up. The fields may be changed one by one:
+
+    func (f inout File) cleanup() {
+        f = File{fd: -1}
+    }
+
 To release a value before its block ends, let its owner end: give the value to a
 function that takes it as a sink parameter. For something a program does on purpose and
 that can fail, declare a method under another name:
@@ -780,6 +824,34 @@ Example of the mistake:
     var mark nocopy
 
 Declare a struct with the marker and use that type.
+`},
+	{ConstantWithCleanup, "a constant of a type with a cleanup method", `
+A constant cannot have a type with a cleanup method. A constant is not a value that
+lives somewhere: every use of it makes a new value of its type, and the cleanup method
+of each of those values runs where it dies. A constant that stands for a resource would
+release the resource once for every place that names it.
+
+Example of the mistake:
+
+    type Fd int
+
+    func (f inout Fd) cleanup() { println("closing", int(f)) }
+
+    const Std Fd = 1
+
+A program that writes Std twice would close descriptor 1 twice, and a package that
+exports Std would let every other package do the same.
+
+To name a value that the package makes, declare a function that makes it, so that each
+call is a value with one owner:
+
+    func Std() Fd { return 1 }
+
+To name only the number, leave the type out. The constant is then untyped, and a value
+of Fd is made where the constant is given that type, which only the package that
+declares Fd may do:
+
+    const std = 1
 `},
 	{ClangNotFound, "the clang compiler was not found", `
 cb turns a program into LLVM IR and uses clang to produce the executable. No clang was
@@ -892,6 +964,49 @@ The rule is for one function at a time, as a value. A []func(s inout []int) is n
 a variable of type Editor is asked for: in both cases a function that grows its
 parameter could be stored where the other type lets a window be lent. Between two
 function types that both have a name, the conversion is written out: Editor(w).
+
+A type with a name and the type it is made of have the same form and are two types. As
+in Go, a value goes from one to the other by an assignment alone when one of the two has
+no name:
+
+    type Row []int
+
+    var r Row = []int{1, 2}
+
+Two things are stricter. A place that is lent with & is lent as the type it has:
+
+    func grow(dst inout var []int) { dst = append(dst, 1) }
+
+    grow(&r)                 r is a Row, and dst asks for a []int
+
+Whatever is done through the borrow is done to the place, so the two types are the
+same type, as Go asks of two pointers. Declare the parameter as Row, or lend a []int.
+
+And a type with a cleanup method goes to or from the type it is made of only where a
+conversion is written:
+
+    type Guard []int
+
+    func (g inout Guard) cleanup() { println("released") }
+
+    plain := [][]int{[]int{1}}
+    g := Guard{1, 2}
+    plain[0] = g             the cleanup of g would never run
+    plain[0] = []int(g)      says so
+
+The cleanup method runs once for every value of its type. A value that changed type by
+an assignment, an argument or a result alone would lose its cleanup, or be handed to a
+cleanup that nothing of the type prepared it for, and no line of the program would
+show it. As an argument that is only read, []int(g) lends the value as it is.
+
+A conversion does not make a place of the one type lendable as the other. A value of a
+move type has one owner, so []int(g) is no copy: it is g itself under another type, and
+
+    grow(&[]int(g))          would put a []int where a Guard lives
+
+is refused like grow(&g): the value that grow puts there would be cleaned up as a Guard
+that nothing made one, and the Guard it replaces would die as a []int. Move the value
+into a variable of the other type with the conversion, and lend that variable.
 `},
 	{InvalidOperation, "an operator used on a type it is not defined for", `
 Each operator works on some types only: the arithmetic operators on numbers, + also on
@@ -1118,9 +1233,10 @@ Declare a variable for the other window, and leave the parameter as it is:
         return len(best)
     }
 
-A package variable is read only as well, once its package is initialized. It is written
-by its own value and in the body of an init function, and nowhere else: when main starts,
-every part of the program can read it without asking who else does.
+A package variable is read only as well, once the program is initialized. It is written
+by its own value and in the body of an init function, of its own package or of one that
+imports it, and nowhere else: when main starts, every part of the program can read it
+without asking who else does.
 
 Example of the mistake:
 
@@ -1146,7 +1262,7 @@ A helper that fills a package variable for init takes it as an inout parameter t
 
 A function literal that is stored, returned or given away may be called at any time, so
 it never writes a package variable, not even when it is written inside init: package
-variables are written only while the package is initialized. Every way of writing
+variables are written only while the program is initialized. Every way of writing
 counts: an assignment, a method that changes its receiver, a call that is given the
 variable with &, and a write through a borrow of it.
 
@@ -1376,6 +1492,14 @@ Example of the mistake:
 A loop over a number counts from 0:
 
     for i := range 10 {
+        println(i)
+    }
+
+A loop does not count over a number whose type has a cleanup method: its variable would
+be a value of that type for every turn, which nothing made and which the method would
+clean up. Count over the number that the value holds:
+
+    for i := range int(n) {
         println(i)
     }
 `},
@@ -1965,6 +2089,18 @@ room for its elements:
     var unit Shape = Circle{1}
 
     shapes := make([]Shape, 0, 3)
+
+A type with a cleanup method has no zero value either: the method runs once for every
+value of the type, and only ever sees a value that the program made. So make([]File, 3),
+clear of a slice of File, new(File), a literal that leaves a File out, and an update in
+place of a map entry such as m[k]++ are this error. An optional, File?, says that there
+may be none, and an entry is changed where there is one:
+
+    if e := &m[k] {
+        e++
+    } else {
+        m[k] = Count(1)
+    }
 `},
 	{NothingToBind, "a name for something that is not there", `
 An or block may name the error it handles, as in or e { ... }, and a test for presence
@@ -2296,6 +2432,16 @@ values of move types that it uses are moved into it, by the same rule. Inside a 
 literal, a captured variable is never moved from: the literal may be called twice, and
 the second call would find nothing. There, replace and take are the way to take a value
 out.
+
+A type with a cleanup method is a move type also when it is a number or a string, and
+three forms that would make a second value with the contents of the first are this error:
+min and max of such values, which yield one of their arguments as it is; part of a
+string of such a type, as in name[1:], which would be a second string of the type over
+the same bytes; and append or copy of elements of such a type. Compare the values with
+< and use the one that is wanted where it is, or work on what the values hold:
+
+    larger := max(string(a), string(b))
+    rest := string(name)[1:]
 `},
 	{CannotClone, "a clone of a value that cannot be copied", `
 clone(x) makes a second, independent value: a deep copy of a slice, a map or an owning
@@ -2560,6 +2706,33 @@ The variable f holds a function that takes inout, so f(&xs[1:]) lends it a windo
 would store in f a function that grows its parameter. The conversion gives a value that
 can be read, called and moved, and never a place to write: move the function into a
 variable of the other type, e := Editor(f), and borrow that.
+
+A conversion that copies is no place at all. For a copy type, and between two kinds of
+types as from a string to a slice of bytes, a conversion makes a value of its own:
+
+    type Celsius float64
+
+    func warm(k inout float64) {
+        k++
+    }
+
+    c := Celsius(20)
+    warm(&float64(c))
+
+The call would warm a copy of c that nobody can read afterwards, and leave c as it was.
+To change c, lend it as what it is to a parameter of its own type. To work on a copy, say
+so: store the converted value in a variable and lend that. A value that a call or a
+literal makes belongs to no variable, and stays lendable for the length of its
+statement.
+
+A method that changes its receiver is lent its receiver in the same way, so the same
+holds for it:
+
+    Kelvin(c).Warm(1)
+
+Warm would change a copy of c, and c would stay as it was. Convert, call the method and
+store the result back, or keep the converted value in a variable and call the method on
+that. A value that a call makes may be changed: Kelvin(read()).Warm(1).
 `},
 	{DependentEscapes, "a window that would outlive what it borrows from", `
 A slice expression, s[a:b], copies no elements: it makes a window, a value that refers
@@ -2700,6 +2873,11 @@ The same holds for a variable that holds a window: swap, replace and take change
 that their places own, and a window owns nothing. Name the elements to change, as in
 swap(&w[0], &w[1]).
 
+A variable that is declared with & from a place that owns its slice is no window: it is
+that place, and swap(&row, &xs) after row := &grid[0] exchanges grid[0] and xs. It
+becomes a window when the function gives it one somewhere; the message then shows that
+statement. See E0819.
+
 An inout parameter of an interface type borrows the caller's value under the interface.
 The caller may have lent a variable of any type that implements it, so another value of
 the interface may not fit in that variable. The methods of the value can be called, also
@@ -2784,7 +2962,7 @@ caller of the function value may change.
 A local variable, an inout or sink parameter, and a parameter of a function type in
 the default mode can be called. A function value in a place that is only lent for
 reading cannot: a field of a parameter in the default mode, and a package variable once
-the package is initialized.
+the program is initialized.
 
 Example of the mistake:
 
@@ -2983,6 +3161,35 @@ where they are, and are not held. A slice parameter declared inout without var t
 window, however the argument is written: fill(&st, push(&st)) is rejected like the call
 above. A function value is lent to be called and to nothing else, so run(f, f()) is
 accepted.
+
+A function literal that is only called borrows what it uses where the literal is
+written. For a borrow that means the place the borrow refers to then:
+
+    u := &a
+    read := func() int { return u.n }
+    u = &b                   read would go on with a
+    println(read())
+
+In Go the literal shares the variable u, and read would see b. cb does not give the
+program another meaning without a word: the borrow is not given another place while
+the literal is still used. Use the literal for the last time before, or declare a
+second borrow for the other place. Before the literal is written, and after its last
+use, the borrow goes from place to place as it likes; a literal that is written in a
+loop, with a borrow declared in the loop, starts anew every turn.
+
+Deferred calls run when the function returns, the last one deferred first, and each
+runs to its end before the next one begins. What a deferred call was lent stays lent
+until that call has run, so a call deferred after it, which runs before it, does not
+change it:
+
+    p := &ps[0]
+    defer func() { println(p.n) }()
+    defer func() { ps = append(ps, P{n: 3}) }()     the append would run first
+
+Written the other way round, the program is accepted: the call that grows ps runs once
+the call that reads through p is over. A defer statement in a loop defers a call in
+every turn, and the calls of a later turn run before those of an earlier one, so two
+defer statements in one loop are held to the rule in either order.
 `},
 	{MovedWhileBorrowed, "a value moved while a borrow of it is still used", `
 A borrow refers to a value where it is. A value of a move type that is assigned to
@@ -3223,11 +3430,11 @@ that is lent is lent when the call is made: both(d, d), which lends d and gives 
 away in one call, is rejected.
 `},
 	{LentAndNamed, "a package variable lent for writing to a function that uses it by name", `
-A package variable is written only while its package is initialized: in its
+A package variable is written only while the program is initialized: in its
 initializer and in the init functions. After that it is frozen, and every function
 reads it freely.
 
-While the package is initialized, an init function may lend a package variable for
+While the program is initialized, an init function may lend a package variable for
 writing with &. The function that receives it then has two ways to the same value
 when it also uses the variable by its name: its parameter, which it may write, and the
 name, which it reads. That is the mistake of two arguments that overlap (E0814), in a
@@ -3539,6 +3746,10 @@ while the variable lives. Such a variable is the place in every way:
     row = []int{1, 2}        puts another slice in grid[0], and frees the old one
     row = &grid[1]           from here on, row is grid[1]
 
+    row = row[:1]            cuts grid[1] short, as xs = xs[:1] cuts a slice of its own
+    swap(&row, &xs)          exchanges grid[1] and xs
+    old := replace(&row, ys) puts ys in grid[1] and yields what was there
+
 A value without & is written to the place, as u = v is through a borrow of any other
 type. With & before another place that owns its slice, the variable stands for that
 place from then on.
@@ -3546,12 +3757,13 @@ place from then on.
 One value makes the variable a window with a length of its own: a window, as in
 row = row[1:], row = &grid[1][2:] or row = w for a variable w that holds one. It is
 then a window in all of the function, and the message shows the assignment. Declare a
-second variable for the window. The same holds for a variable that swap, replace or take
-change as a whole, and for one that a function literal uses and that is given another
-place: the literal borrows what the variable holds where the literal is written, and
-would not see the place the variable is given later. A borrow of what an interface
-value holds, as in if p := &a.(Stack), is a window too, since the interface value may
-have been lent a part of a slice.
+second variable for the window. A cut at the end alone, row = row[:n] with no low bound
+or with 0 written for it, is no window: it shortens the slice where it is. A borrow of
+what an interface value holds, as in if p := &a.(Stack), is a window too, since the
+interface value may have been lent a part of a slice.
+
+A variable that a function literal uses is not given another place while the literal
+is still used: see E0810.
 
 A function that only reads and writes elements needs no var: declared inout, its
 parameter takes a window, a part of a slice and a whole slice alike. Keep var for the
@@ -3630,6 +3842,378 @@ slice is a slice here, so this is right:
     func (s inout var Stack) Push(v int) {
         s = append(s, v)
     }
+`},
+	{ReachedThroughTarget, "a place reached through what the same statement assigns", `
+An assignment with several places on the left stores its values from left to right. A
+place further right that is found through something an earlier place of the statement
+assigns would be found through the new value:
+
+    row := &grid[0]
+    row, row[0] = &grid[1], 50     which row is row[0]?
+
+In Go every place on the left is found before any value is stored, so Go writes to the
+first row. A slice that a variable owns is freed when the variable is given another one,
+so that for
+
+    xs, xs[0] = ys, 8
+
+Go's meaning cannot be given at all: the elements that xs had are gone. cb refuses such
+a statement in place of giving it a meaning of its own. Write two statements, in the
+order that is meant:
+
+    row[0] = 50
+    row = &grid[1]
+
+A place that is written through a borrow is the place the borrow stands for:
+
+    row := &grid[0]
+    row, grid[0][0] = []int{7, 7}, 5      row is grid[0], so this assigns grid[0] first
+
+The message shows where the borrow was given the place. For a borrow that the function
+gives another place somewhere, the compiler does not follow which place it stands for
+at the statement, and takes it for the one the later place is found through.
+
+The rule covers what is found through a slice, a map, a pointer or a borrow: an element,
+an entry, or a field behind a pointer. A field of a struct variable is part of the
+variable, with nothing in between, so this is accepted, and means what it means in Go:
+
+    p, p.n = q, 9
+
+An index is computed before anything is stored, as in Go, so this is accepted too:
+
+    i, a[i] = 2, 7                 stores 7 in a[i] for the i of before
+`},
+	{NoModule, "an import of the program's own package, and no cb.mod", `
+A program of several packages has a file named cb.mod at its root. It names the module
+path of the program, and the import path of a package is that path followed by the
+directory of the package:
+
+    app/
+        cb.mod              module example.com/app
+        main.cb             import "example.com/app/store"
+        store/
+            store.cb        package store
+
+cb finds cb.mod by walking up from the package it is asked to build. A program without
+one is a single package by itself, and has nothing of its own to import.
+
+Create the file at the root of the program:
+
+    cb mod init example.com/app
+
+The module path is yours to choose. By convention it is where the program would be
+fetched from, but nothing is fetched to build it.
+`},
+	{BadModFile, "a cb.mod that cannot be read as one", `
+A cb.mod has two lines in this version of cb:
+
+    module example.com/app
+
+    cb 0.1
+
+The module line names the module path, which is the start of the import path of every
+package of the program. It is made of elements with a slash between them, each of
+letters, digits, dots, underscores, hyphens and tildes.
+
+The cb line names the version of the comeback language the module is written in. A cb
+that is older than that version refuses to build the module, since it does not know the
+rules the module was written to.
+
+Comments start with two slashes. The lines that name, fetch or replace other modules
+(require, replace, retract, exclude) arrive with modules, and are reported as not
+supported yet.
+
+cb mod init writes the file, and never writes over one that is there.
+`},
+	{PackageNotFound, "an import of a package that does not exist", `
+An import names a package by its whole path: the module path of the program, then the
+directory of the package below the root of the module. The directory must exist and hold
+at least one file that ends in .cb.
+
+Example of the mistake, in a module named example.com/app with a directory store:
+
+    import "example.com/app/stroe"          no such directory
+    import "store"                          the module path is missing
+
+Write the path as the module has it:
+
+    import "example.com/app/store"
+
+The files of a directory whose name starts with an underscore or a dot, and the files
+that end in _test.cb, are not part of its package. A directory that holds only such
+files is no package.
+
+A path is written as its directories are named, letter for letter. On a disk that takes
+upper and lower case for the same letter, the import "example.com/app/Store" would find
+the directory store, and on another disk it would not; cb compares the names itself, so
+a program that builds on one system builds on all. The message names the directory as it
+is on the disk.
+`},
+	{PackageClauseDiffers, "the files of one directory name two packages", `
+A package is a directory, and every file of the directory starts with the same package
+clause. The message shows the two files that disagree.
+
+Example of the mistake, with both files in the directory store:
+
+    package store           in store/open.cb
+    package cache           in store/cache.cb
+
+Name the same package in both, or move the file that belongs to another package into a
+directory of its own.
+`},
+	{ImportCycle, "imports that lead back to where they started", `
+A package is initialized after every package it imports. So the imports of a program can
+never form a circle: no package could then be initialized first. The message shows every
+import of the circle.
+
+Example of the mistake:
+
+    package store               import "example.com/app/cache"
+    package cache               import "example.com/app/store"
+
+Move what the two packages need of each other into a third package, which imports
+neither of them, and import that one from both.
+`},
+	{InternalPackage, "an import of a package that is internal to another tree", `
+A package below a directory named internal can be imported only by the packages of the
+tree that holds that directory. With the path example.com/app/db/internal/wire, the
+tree is example.com/app/db: that package and those below it may import wire, and no
+other package may.
+
+    package web                 import "example.com/app/db/internal/wire"        refused
+    package db                  import "example.com/app/db/internal/wire"        accepted
+
+It is how a group of packages keeps what it has not promised to anyone else. Use what
+the tree offers to the outside, or move the package out of internal if others are meant
+to use it.
+`},
+	{DotImport, "a dot import, which comeback does not have", `
+Go lets a file take the names of a package without a qualifier:
+
+    import . "example.com/app/shapes"       refused
+
+comeback does not. Every name of another package is written with the package before it:
+
+    import "example.com/app/shapes"
+
+    func main() {
+        c := shapes.Circle{Radius: 2}
+        println(shapes.Area(c))
+    }
+
+A reader of the file then sees where each name comes from without reading the imports of
+every file of the package, and so does every message of the compiler. Where the name of a
+package is long, an import can give it a shorter one for the file:
+
+    import sh "example.com/app/shapes"
+`},
+	{UnusedImport, "an import that the file does not use", `
+A file imports a package to use its names. An import that nothing in the file uses is
+left over from a change more often than not, and it makes the program depend on a
+package, and run its initialization, for nothing.
+
+Example of the mistake:
+
+    import "example.com/app/shapes"
+
+    func main() {
+        println("no shape here")
+    }
+
+Remove the import. Imports belong to the file: a second file of the same package that
+uses shapes has an import of its own.
+
+A package that is imported only for what its init functions do is given the blank name,
+which says so:
+
+    import _ "example.com/app/register"
+`},
+	{ImportOfProgram, "an import of a package named main", `
+A package named main is a program: a build ends in it, and its function main is where
+the program starts. Nothing can import it.
+
+What two programs share goes into a package of its own, which both import:
+
+    app/
+        cmd/server/main.cb      package main, imports example.com/app/core
+        cmd/tool/main.cb        package main, imports example.com/app/core
+        core/core.cb            package core
+`},
+	{NotExported, "a name that its package does not export", `
+A package decides what the rest of the program may use by the first letter of each name.
+A name that starts with an upper case letter is exported. Any other name belongs to the
+package, and can be changed or removed without a look at the rest of the program.
+
+    package shapes
+
+    type Circle struct {
+        Radius float64      exported: other packages read and write it
+        cache  float64      not exported: only package shapes sees it
+    }
+
+    func Area(c Circle) float64 { ... }     exported
+    func square(x float64) float64 { ... }  not exported
+
+The rule is the same for the names a package declares, for the fields of a struct and
+for methods. It follows that a struct with a field that is not exported can be built by
+another package only with a literal that names its fields, never with one that lists
+values by position, and that an interface with a method that is not exported can be
+implemented only inside its package.
+
+Use what the package exports. Where the package is yours and the name is meant for
+others, give it an upper case first letter where it is declared.
+`},
+	{NotInPackage, "a name that the package does not declare", `
+A name of another package is written with the package before it, shapes.Area, and the
+package must declare it at its top level: a constant, a variable, a type or a function.
+
+Example of the mistake:
+
+    import "example.com/app/shapes"
+
+    func main() {
+        println(shapes.Aera(2))
+    }
+
+Where a name of the package is close to what was written, the message offers it. Methods
+are not names of the package: a method is called on a value of its type, c.Area(), never
+as shapes.Area(c) unless the package declares a function of that name too.
+`},
+	{PackageNotAValue, "a package used as a value", `
+The name of an import stands for a package. A package is no value: it cannot be stored in
+a variable, passed to a function, printed or compared. It is used through the names it
+exports:
+
+    import "example.com/app/shapes"
+
+    func main() {
+        x := shapes             refused
+        println(shapes.Unit)    a name of the package
+    }
+
+A local variable or a parameter may have the name of an import. Inside its block the
+name then stands for the variable, and the package cannot be reached there.
+`},
+	{ImportCaseDiffers, "import paths that differ only by upper and lower case", `
+Upper and lower case letters are different letters in an import path, and a program
+never uses two paths that differ only by them.
+
+Example of the mistake, in two files of one program:
+
+    import "example.com/app/shapes"
+
+    import "example.com/app/Shapes"
+
+Some disks keep shapes and Shapes apart as two directories. Others, as the disks of macOS
+and Windows usually are, take the two names for one directory. A program that used both
+spellings would be made of two packages on one machine and of one package on another,
+with two sets of package variables here and one set there. cb refuses it on every
+machine, so that a program is built the same way everywhere.
+
+The same holds for the start of the path: it is the module path exactly as cb.mod writes
+it.
+
+Write the path one way everywhere: the way the directory is named. The message offers
+the spelling that the program already uses.
+`},
+	{MethodOnOtherPackage, "a method declared on a type of another package", `
+The methods of a type are declared in the package that declares the type. A package that
+could add methods to the types of another could change what those types do everywhere,
+and two packages could give one type two methods of one name.
+
+Example of the mistake:
+
+    import "example.com/app/shapes"
+
+    func (c shapes.Circle) Describe() string { ... }
+
+Two ways out. A function takes the value as a parameter:
+
+    func describe(c shapes.Circle) string { ... }
+
+Or the package declares a type of its own with the other one beneath it, and gives its
+methods to that:
+
+    type Round shapes.Circle
+
+    func (r Round) Describe() string { ... }
+
+A value converts between the two types where the conversion is written: Round(c).
+`},
+	{BadImportPath, "an import path that is no path", `
+An import path is the module path of the program followed by the directory of the
+package below the root of the module, with a slash between the elements:
+
+    import "example.com/app/store"
+
+It is never written from the directory of the file that imports, as Go allowed before
+its modules, and it is no path on the disk:
+
+    import "./store"                refused
+    import "../store"               refused
+    import "/home/me/app/store"     refused
+
+It has no empty element, does not start or end with a slash, and holds no space and none
+of the characters that a file name cannot have on every system.
+`},
+	{NoSourceFiles, "a directory without comeback source files", `
+cb build and cb run take the directory of a package, or the files of one. The files of a
+package are the files of its directory that end in .cb.
+
+Left out are the files whose name starts with an underscore or a dot, and the files that
+end in _test.cb, which are the tests of the package. A directory that holds nothing else
+is no package, and the message says which files were left out.
+`},
+	{SeveralDirectories, "files of several directories named as one package", `
+The files named on the command line are built as one package, and a package is the files
+of one directory.
+
+Example of the mistake:
+
+    cb build main.cb store/store.cb
+
+Name the package that the program starts in: the packages it imports are found by their
+import paths, through the cb.mod at the root of the program.
+
+    cb build .
+    cb build main.cb
+`},
+	{ConversionElsewhere, "a conversion of a type with a cleanup method outside its package", `
+A type with a cleanup method has one place where its values are made out of something
+else and taken apart: the package that declares it. A conversion from or to such a type
+is written there and nowhere else.
+
+Example of the mistake, with package files declaring type Fd int and a cleanup method
+that closes the descriptor:
+
+    import "example.com/app/files"
+
+    func main() {
+        f := files.Fd(3)      refused: this makes an Fd that files never opened
+        n := int(f)           refused: this takes the number out, and nothing closes it
+    }
+
+The cleanup method runs once for every value of the type, where the value dies, and it
+counts on what its package put in the value. A conversion in another package would hand
+it a value that the package never saw, or take a value out of its reach.
+
+Use what the package exports: a function that makes a value, a method that gives what the
+value holds. Inside the package that declares the type, the conversion is written as
+usual.
+
+The same holds for the other ways a number or a string of such a type could be made
+without its package. Outside the package that declares the type, an untyped constant is
+not given the type, and no operator yields it:
+
+    var f files.Fd = 5        refused: the constant would become an Fd
+    g := f + 1                refused: so would the sum
+    f++                       refused
+    for i := range f { }      refused: the loop would count in Fd values
+
+A value of the type is still compared, with a constant too, and read:
+
+    if f == 3 { }
+    switch f { case 3: }
 `},
 }
 

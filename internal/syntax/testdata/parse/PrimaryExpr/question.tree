@@ -15,4 +15,4 @@ note: a value that may be missing, or an error, is handled with `or`: `or return
 help: write `or return`
   |
 4 |     x := parse(s) or return
-  |                   +++++++++
+  |                   ~~~~~~~~~

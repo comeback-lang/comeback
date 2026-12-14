@@ -1,0 +1,26 @@
+package main
+
+type Pusher interface {
+	inout var Push(v int)
+	inout Set(i int, v int)
+	Len() int
+}
+
+type Stack []int
+
+func (s Stack) Len() int { return len(s) }
+
+func (s inout var Stack) Push(v int) { s = append(s, v) }
+
+func (s inout Stack) Set(i int, v int) { s[i] = v }
+
+// `one` is lent for reading, so `a` is lent it for reading.
+func count(one Stack) int {
+	var a Pusher = &one
+	a.Set(0, 9)
+	return a.Len()
+}
+
+func main() {
+	println(count(Stack{1, 2}))
+}

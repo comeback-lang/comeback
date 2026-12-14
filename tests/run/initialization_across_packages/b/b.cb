@@ -1,0 +1,17 @@
+package b
+
+var Value = start()
+
+func start() int {
+	println("b: variables")
+	return 10
+}
+
+func init() {
+	println("b: first init")
+}
+
+func init() {
+	println("b: second init")
+	Value++
+}

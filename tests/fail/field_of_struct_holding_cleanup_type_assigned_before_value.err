@@ -1,0 +1,12 @@
+error[E0704]: `w.r` is assigned before `w` has a value
+  at fail/field_of_struct_holding_cleanup_type_assigned_before_value.cb:14:2
+   |
+13 |     var w W
+   |         ~ `w` is declared here without a value
+14 |     w.r = Res{"a"}
+   |     ^^^^^^^^^^^^^^ `w` holds no value to store a part in
+   |
+note: `W` has no zero value: its field `r` is a `Res`, which has a cleanup method: such a method only ever sees a value that the program made. So `w` holds nothing until it is assigned, and a part of it cannot be stored before the whole
+help: give `w` a whole value first, with every part in it: `w = W{...}`
+
+cb: found 1 error; run `cb explain E0704` to read more about it

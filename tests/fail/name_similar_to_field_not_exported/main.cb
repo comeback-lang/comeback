@@ -1,0 +1,8 @@
+package main
+
+import "example.com/app/bank"
+
+func main() {
+	a := bank.Open(5)
+	println(a.Total, a.balanc)
+}

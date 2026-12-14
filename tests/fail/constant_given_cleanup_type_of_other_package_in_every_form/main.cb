@@ -1,0 +1,19 @@
+package main
+
+import "example.com/app/files"
+
+// An untyped constant becomes a `files.Fd` only in package `files`: returned, added
+// with `append`, put in with `replace`, stored as a map key or as an optional.
+func give() files.Fd { return 3 }
+
+func main() {
+	fs := []files.Fd{files.Open(1)}
+	fs = append(fs, 4)
+	old := replace(&fs[0], 5)
+	m := map[files.Fd]int{}
+	m[6] = 1
+	var o files.Fd? = 7
+	println(len(fs), int(old), len(m))
+	_ = o
+	_ = give()
+}

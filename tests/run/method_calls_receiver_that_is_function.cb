@@ -1,0 +1,78 @@
+package main
+
+// A method on a function type that calls its receiver takes it `inout`: the call may
+// change what the function captured, so whoever calls the method needs the place that
+// holds the function for writing. A method that only looks at the receiver takes it
+// in the default mode.
+
+type Handler func(code int)
+
+func (h inout Handler) Serve(code int) {
+	h(code)
+}
+
+func (h Handler) Name() string {
+	return "handler"
+}
+
+type Server interface {
+	inout Serve(code int)
+	Name() string
+}
+
+type Route struct {
+	Path string
+	H    Handler
+}
+
+func (r inout Route) Hit(code int) {
+	r.H.Serve(code)
+}
+
+func (r Route) Describe() string {
+	return r.Path + " by " + r.H.Name()
+}
+
+func run(s inout Server, code int) {
+	s.Serve(code)
+}
+
+func name(s Server) string {
+	return s.Name()
+}
+
+func counter(label string) Handler {
+	served := 0
+	return func(code int) {
+		served++
+		println(label, "served", served, "with", code)
+	}
+}
+
+var fallback Handler = counter("fallback")
+
+func init() {
+	fallback.Serve(0)
+}
+
+func main() {
+	h := counter("first")
+	h.Serve(200)
+	h.Serve(404)
+	println(h.Name())
+
+	r := Route{Path: "/", H: counter("route")}
+	r.Hit(200)
+	r.Hit(500)
+	println(r.Describe())
+
+	var s Server = counter("server")
+	s.Serve(200)
+	run(&s, 201)
+	println(name(s))
+
+	serve := h.Serve
+	serve(301)
+
+	println(fallback.Name())
+}

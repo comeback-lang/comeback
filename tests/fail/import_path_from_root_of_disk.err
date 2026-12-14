@@ -1,0 +1,9 @@
+error[E0915]: `"/home/me/app/store"` is not the path of a package
+  at fail/import_path_from_root_of_disk.cb:3:8
+  |
+3 | import "/home/me/app/store"
+  |        ^^^^^^^^^^^^^^^^^^^^ a path names a package from the module path on, not a place on the disk, and does not start with `/`
+  |
+note: an import path is the module path of the program followed by the directory of the package below the root of the module, with `/` between the elements, as in `"example.com/app/store"`
+
+cb: found 1 error; run `cb explain E0915` to read more about it

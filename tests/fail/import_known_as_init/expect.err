@@ -1,0 +1,10 @@
+error[E0217]: an import cannot be known as `init`
+  at fail/import_known_as_init/main.cb:3:8
+  |
+3 | import "example.com/app/init"
+  |        ^^^^^^^^^^^^^^^^^^^^^^ the package `example.com/app/init` is known as `init` in this file
+  |
+note: the functions named `init` run by themselves before `main` starts; so that the name always means that, a package declares nothing else with it
+help: give the import another name in this file: `import init2 "example.com/app/init"`
+
+cb: found 1 error; run `cb explain E0217` to read more about it

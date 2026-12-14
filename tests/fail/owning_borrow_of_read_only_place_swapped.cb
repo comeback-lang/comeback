@@ -1,0 +1,12 @@
+package main
+
+func first(g [][]int) {
+	row := &g[0]
+	xs := []int{1}
+	swap(&row, &xs)
+	println(len(xs))
+}
+
+func main() {
+	first([][]int{[]int{1}})
+}

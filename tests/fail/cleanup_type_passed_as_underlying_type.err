@@ -1,0 +1,16 @@
+error[E0402]: `g` is of type `Guard`, but parameter `xs` of `show` is `[]int`
+  at fail/cleanup_type_passed_as_underlying_type.cb:15:7
+   |
+ 9 | func show(xs []int) {
+   |           ~~ parameter `xs` of `show` is declared here
+  ...
+15 |     show(g)
+   |          ^ expected `[]int`, found `Guard`
+   |
+note: `Guard` has a cleanup method, which runs once for every value of the type, where the value dies. `[]int` has the same form and no such method, so the two are told apart everywhere: a value goes from one to the other only where a conversion says so, and never by an assignment, an argument or a result alone
+help: write the conversion
+   |
+15 |     show([]int(g))
+   |          ++++++ +
+
+cb: found 1 error; run `cb explain E0402` to read more about it
