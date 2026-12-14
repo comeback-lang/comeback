@@ -1,0 +1,17 @@
+error[E0606]: `File` is listed as a member of this union and has the method `Close` with a `sink` receiver, and the interface only lets `Close` read the value
+  at fail/sink_receiver_in_named_union.cb:16:2
+   |
+ 7 | func (f sink File) Close() {}
+   |      ~~~~~~~~~~~~~ `Close` takes its receiver by `sink`
+  ...
+16 |     File | Pipe
+   |     ^^^^ every member needs the method `Close`
+17 |     Close()
+   |     ~~~~~~~ the interface asks for `Close()`
+   |
+note: a method that a union lists can be called on its values, whichever member they hold; so every member has to implement it
+note: an interface grants each method what it may do to the value: a method listed as `sink M()` may take it over, one listed as `inout M()` may change it, and one listed without a mode only reads it; a type implements the method when its own receiver asks for no more than the interface grants
+help: to let the method take the value over through the interface, list it as `sink Close()` in `Handle`: a call then consumes the interface value
+help: or declare the receiver of `Close` without `sink`, when the method only reads the value
+
+cb: found 1 error; run `cb explain E0606` to read more about it

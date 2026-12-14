@@ -1,0 +1,9 @@
+package main
+
+import "unsafe"
+
+func main() {
+	s := "text"
+	p := unsafe.SliceData(&s)
+	_ = p
+}

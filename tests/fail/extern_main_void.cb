@@ -1,0 +1,6 @@
+package main
+
+extern func __main_void() int32
+
+func main() {
+}

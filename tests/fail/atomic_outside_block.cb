@@ -1,0 +1,15 @@
+package main
+
+import "unsafe"
+
+func main() {
+	n := int64(0)
+	p := unsafe.Addr(&n)
+	unsafe.AtomicStore(p, 1)
+	v := unsafe.AtomicLoad(p)
+	println(v, unsafe.AtomicAdd(p, 1))
+	println(unsafe.AtomicSwap(p, 2))
+	println(unsafe.AtomicCompareAndSwap(p, 2, 3))
+	println(unsafe.AtomicAnd(p, 1))
+	println(unsafe.AtomicOr(p, 1))
+}

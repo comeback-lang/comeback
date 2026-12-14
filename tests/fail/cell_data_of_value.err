@@ -1,0 +1,17 @@
+error[E0803]: `unsafe.CellData` takes the address of a place, and `make1().n` is a value that no variable holds
+  at fail/cell_data_of_value.cb:12:23
+   |
+12 |     p := unsafe.CellData(&make1().n)
+   |                          ^^^^^^^^^^ this value is gone when the call returns, and the pointer would point at nothing
+   |
+help: store the value in a variable first
+
+error[E0803]: `unsafe.CellData` takes the address of a place, and `unsafe.Cell[int](1)` is a value that no variable holds
+  at fail/cell_data_of_value.cb:13:23
+   |
+13 |     q := unsafe.CellData(&unsafe.Cell[int](1))
+   |                          ^^^^^^^^^^^^^^^^^^^^ this value is gone when the call returns, and the pointer would point at nothing
+   |
+help: store the value in a variable first
+
+cb: found 2 errors; run `cb explain E0803` to read more about the first

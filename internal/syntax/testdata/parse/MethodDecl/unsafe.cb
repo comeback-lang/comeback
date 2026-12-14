@@ -1,0 +1,5 @@
+package main
+
+unsafe func (v inout Vec) setLen(n int) {
+	v.len = n
+}

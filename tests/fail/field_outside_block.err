@@ -1,0 +1,22 @@
+error[E1003]: `p.a` reaches through the raw pointer `p`, which only an `unsafe` block may do
+  at fail/field_outside_block.cb:12:5
+   |
+12 |     if p.a > 0 {
+   |        ^^^ `p` is an `unsafe.Ptr[T]`: the compiler cannot check what it points at
+   |
+note: `p.a` is short for `(*p).a`: it reads or writes the storage the pointer points at
+note: the compiler does not know what is behind a raw pointer: that the storage is still there, that it holds a value of the type, and that nothing else is using it is for the program to get right. An `unsafe` block marks where it does
+help: put the statement in an `unsafe` block
+   |
+12 |     unsafe {
+   |     ~~~~~~~~
+13 |         if p.a > 0 {
+   |         ~~~~~~~~~~~~
+14 |             println("yes")
+   |             ~~~~~~~~~~~~~~
+15 |         }
+   |         ~
+16 |     }
+   |     ~
+
+cb: found 1 error; run `cb explain E1003` to read more about it

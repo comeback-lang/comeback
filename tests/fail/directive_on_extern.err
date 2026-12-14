@@ -1,0 +1,14 @@
+error[E1112]: `//cb:nopreempt` applies to a function or a method with a body
+  at fail/directive_on_extern.cb:5:1
+  |
+5 | //cb:nopreempt
+  | ^^^^^^^^^^^^^^ this directive says that a function is no preemption point
+6 | extern func getpid() c.int
+  | ~~~~~~ this is an `extern` function, which has no body
+  |
+help: remove the directive
+  |
+5 | //cb:nopreempt
+  | --------------
+
+cb: found 1 error; run `cb explain E1112` to read more about it

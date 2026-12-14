@@ -1,0 +1,12 @@
+package main
+
+import "c"
+
+extern func time(t *c.long) c.long
+
+func main() {
+	t := new(c.long)
+	unsafe {
+		println(time(t) > 0)
+	}
+}

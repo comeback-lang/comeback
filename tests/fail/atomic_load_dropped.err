@@ -1,0 +1,9 @@
+error[E0205]: the result of `unsafe.AtomicLoad` is not used
+  at fail/atomic_load_dropped.cb:9:3
+  |
+9 |         unsafe.AtomicLoad(p)
+  |         ^^^^^^^^^^^^^^^^^^^^ this computes a value and drops it
+  |
+help: assign it to a variable, or remove the statement
+
+cb: found 1 error; run `cb explain E0205` to read more about it

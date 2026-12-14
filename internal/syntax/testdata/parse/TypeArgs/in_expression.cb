@@ -1,0 +1,6 @@
+package main
+
+func main() {
+	q := unsafe.Ptr[int](p)
+	var r = unsafe.Ptr[[]byte](q)
+}

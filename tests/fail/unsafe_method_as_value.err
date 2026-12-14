@@ -1,0 +1,14 @@
+error[E1007]: `c.get` is an `unsafe func` and cannot be used as a value
+  at fail/unsafe_method_as_value.cb:30:7
+   |
+15 | unsafe func (c Cell) get() int {
+   | ~~~~~~ `Cell.get` is declared `unsafe func` here
+  ...
+30 |     g := c.get
+   |          ^^^^^ `c.get` is not called here
+   |
+note: only an `unsafe` block may call an `unsafe func`: the block marks where the program answers for what the function asks of its caller. A function value is called wherever it ends up, by code that cannot know what it holds, so no block would answer for those calls
+help: to pass it on, write a function literal that makes the call in a block: `func() int { unsafe { return c.get() } }`
+help: the literal is a function like any other: the block in it answers for every call that is made through the value
+
+cb: found 1 error; run `cb explain E1007` to read more about it

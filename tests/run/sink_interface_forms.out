@@ -1,0 +1,52 @@
+interface
+  next 1
+  File.Close a 1
+  token 1 dies
+  File.Close b -1
+  token 2 dies
+failed: bad code
+union
+  next 2
+  File.Close h 2
+  token 3 dies
+  next 3
+  Pipe.Close p 3
+  token 4 dies
+  Code.Close 5 5
+union of copy types
+  Code.Close 9 1
+  Flag.Close true 2
+  Flag.Close true 3
+from any
+  File.Close x 6
+  token 6 dies
+union as interface
+  Pipe.Close u 7
+  token 7 dies
+functions
+  next 1
+  File.Close deferred 1
+  token 20 dies
+ late done
+ literal runs
+ in a literal
+  File.Shut given
+  token 25 dies
+ deferred body
+  Pipe.Shut or
+  token 24 dies
+  File.Shut either
+  token 23 dies
+  File.Shut held back too
+  token 22 dies
+  Pipe.Shut held back
+  token 21 dies
+ loop body
+  Pipe.Shut turn
+  token 31 dies
+  Pipe.Shut turn
+  token 30 dies
+temporary
+  File.Close t 8
+  token 8 dies
+end

@@ -1,0 +1,14 @@
+package libc
+
+import "c"
+
+extern func abs(n c.int) c.int
+
+extern func Exported(n c.int) c.int
+
+// Abs returns the absolute value of n.
+func Abs(n int) int {
+	unsafe {
+		return int(abs(c.int(n)))
+	}
+}

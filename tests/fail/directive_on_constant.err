@@ -1,0 +1,14 @@
+error[E1112]: `//cb:nopreempt` applies to a function or a method with a body
+  at fail/directive_on_constant.cb:3:1
+  |
+3 | //cb:nopreempt
+  | ^^^^^^^^^^^^^^ this directive says that a function is no preemption point
+4 | const unit = 1
+  | ~~~~~ this is a constant declaration
+  |
+help: remove the directive
+  |
+3 | //cb:nopreempt
+  | --------------
+
+cb: found 1 error; run `cb explain E1112` to read more about it

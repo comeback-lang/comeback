@@ -1,0 +1,11 @@
+package main
+
+import (
+	"c"
+	"unsafe"
+)
+
+extern func take(v unsafe.Cell[c.int]) c.int
+
+func main() {
+}

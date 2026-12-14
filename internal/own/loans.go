@@ -548,6 +548,11 @@ func (ls *loans) makes(b int, j int) []loan {
 		out = append(out, l)
 		return out
 	}
+	if s.Rv == mir.RvPointee || s.Rv == mir.RvRawSlice {
+		// What a raw pointer points at has no owner that the compiler knows: no loan
+		// protects it, and it conflicts with none.
+		return out
+	}
 	if ref {
 		// An entry of a map, or the key or the value at a position of it.
 		which := int32(partValue)
@@ -763,6 +768,11 @@ func (ls *loans) accesses(b int, j int) []access {
 			out = append(out, access{place: s.Base, how: accRead, span: s.Span})
 		}
 	case mir.RvMapEnd, mir.RvMapNext, mir.RvTag:
+		out = append(out, access{place: s.Base, how: accRead, span: s.Span})
+	case mir.RvAddr:
+		// The place is named, and nothing is lent: but it is used, so a borrow that
+		// it is reached through is alive here, and a place that another borrows to
+		// write is not named behind its back.
 		out = append(out, access{place: s.Base, how: accRead, span: s.Span})
 	case mir.RvMapKey:
 		out = append(out, access{place: part(s.Base, partKey), how: accRead, span: s.Span})

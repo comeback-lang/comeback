@@ -1,0 +1,13 @@
+package main
+
+import "unsafe"
+
+var counter int
+
+unsafe func main() {
+	p := unsafe.Addr(&counter)
+	unsafe {
+		*p = 1
+	}
+	println(counter)
+}

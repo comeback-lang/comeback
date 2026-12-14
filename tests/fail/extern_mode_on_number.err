@@ -1,0 +1,13 @@
+error[E1103]: a parameter of type `c.int` of the `extern` function `abs` cannot be `sink`
+  at fail/extern_mode_on_number.cb:5:19
+  |
+5 | extern func abs(n sink c.int) c.int
+  |                   ^^^^^ a mode stands on a raw pointer only
+  |
+note: a function of C gets a copy of every argument. On a raw pointer `sink` says that the function takes over what the pointer points at, and `inout` that it writes there: the word is for the reader, and the compiler checks nothing by it. On a number it would say nothing
+help: remove `sink`
+  |
+5 | extern func abs(n sink c.int) c.int
+  |                   ----
+
+cb: found 1 error; run `cb explain E1103` to read more about it

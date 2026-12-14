@@ -1,0 +1,16 @@
+error[E0801]: `&` lends a place of comeback, and parameter `n` of `abs` belongs to a function of C
+  at fail/extern_argument_borrowed_for_number.cb:10:19
+   |
+ 5 | extern func abs(n c.int) c.int
+   |                 ~ declared here, of type `c.int`
+  ...
+10 |         println(int(abs(&n)))
+   |                         ^ a function of C takes a pointer, never a borrow
+   |
+note: an `extern` function gets a copy of every argument. Where its declaration writes `inout` or `sink` on a raw pointer, the word tells the reader what C does through the pointer, and the argument is the pointer all the same
+help: remove the `&`
+   |
+10 |         println(int(abs(&n)))
+   |                         -
+
+cb: found 1 error; run `cb explain E0801` to read more about it

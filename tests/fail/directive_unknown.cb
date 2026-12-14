@@ -1,0 +1,8 @@
+package main
+
+//cb:nopremept
+func spin() {}
+
+func main() {
+	spin()
+}

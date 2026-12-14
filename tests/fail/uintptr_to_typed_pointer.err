@@ -1,0 +1,10 @@
+error[E0408]: `u`, which is of type `uintptr`, cannot be converted to `unsafe.Ptr[int]`
+  at fail/uintptr_to_typed_pointer.cb:7:7
+  |
+7 |     p := unsafe.Ptr[int](u)
+  |          ^^^^^^^^^^^^^^^^^^ no conversion from `uintptr` to `unsafe.Ptr[int]`
+  |
+note: a number becomes an `unsafe.Pointer`, which claims nothing of what lies at the address; saying what lies there is a second step
+help: write both steps: `unsafe.Ptr[int](unsafe.Pointer(u))`
+
+cb: found 1 error; run `cb explain E0408` to read more about it

@@ -291,6 +291,14 @@ func fixMarks(file source.File, fix Fix) []mark {
 		}
 		suffix += width
 	}
+	if strings.Contains(replacement[len(replacement)-suffix:], "\n") && suffix < len(replacement)-prefix {
+		// What the two texts share at the end runs over a line break: a fix that
+		// puts several lines in a block ends with the same `}` on a line of its own
+		// as the statement it wraps. Left out, the lines shown would end one line
+		// early, on a block that is never closed, so the new text is shown to its
+		// end.
+		suffix = 0
+	}
 	removed := len(old) - prefix - suffix
 	added := len(replacement) - prefix - suffix
 	if removed == 0 && added == 0 {

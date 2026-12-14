@@ -1,0 +1,11 @@
+error[E0425]: `Counter` cannot be the key type of a map
+  at fail/cell_as_map_key.cb:10:11
+   |
+10 |     m := map[Counter]int{}
+   |              ^^^^^^^ values of this type cannot be compared with `==`
+   |
+note: a map finds an entry by comparing keys, so its key type must be comparable
+note: a `Counter` holds a cell, and a cell is never compared: a comparison would read what the cell holds, which another may be writing while the value is lent for reading
+help: use as the key what tells two values apart and never changes, such as a name or a number
+
+cb: found 1 error; run `cb explain E0425` to read more about it

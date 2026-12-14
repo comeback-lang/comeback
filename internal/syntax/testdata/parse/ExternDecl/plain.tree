@@ -1,0 +1,32 @@
+File package=main
+  FuncDecl extern
+    name: Ident write
+    signature: Signature
+      parameters:
+        Param
+          names:
+            Ident fd
+          type: Selector
+            operand: Ident c
+            name: Ident int
+        Param
+          names:
+            Ident buf
+          type: Selector
+            operand: Ident unsafe
+            name: Ident Pointer
+        Param
+          names:
+            Ident n
+          type: Selector
+            operand: Ident c
+            name: Ident size_t
+      results:
+        Param
+          type: Selector
+            operand: Ident c
+            name: Ident ssize_t
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block

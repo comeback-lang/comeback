@@ -1,0 +1,9 @@
+package main
+
+import "unsafe"
+
+func main() {
+	var q *int
+	p := unsafe.Addr(&q)
+	_ = p
+}

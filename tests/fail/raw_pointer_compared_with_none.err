@@ -1,0 +1,14 @@
+error[E0503]: `p` is always there: it is of type `unsafe.Ptr[int]`
+  at fail/raw_pointer_compared_with_none.cb:7:15
+  |
+7 |     println(p == none)
+  |             ~ this is `unsafe.Ptr[int]`
+  |                  ^^^^ only an optional, written `T?`, can be compared with `none`
+  |
+note: a raw pointer is never missing, but it may be null, which is another thing: the null pointer has a name of its own
+help: compare with the null pointer
+  |
+7 |     println(p == unsafe.Null)
+  |                  ~~~~~~~~~~~
+
+cb: found 1 error; run `cb explain E0503` to read more about it

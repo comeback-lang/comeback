@@ -1,0 +1,6 @@
+package main
+
+extern func getpid() c.int
+{
+	return 0
+}

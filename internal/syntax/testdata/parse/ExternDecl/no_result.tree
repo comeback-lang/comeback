@@ -1,0 +1,11 @@
+File package=main
+  FuncDecl extern
+    name: Ident free
+    signature: Signature
+      parameters:
+        Param sink
+          names:
+            Ident p
+          type: Selector
+            operand: Ident unsafe
+            name: Ident Pointer

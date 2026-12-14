@@ -540,6 +540,24 @@
           }
         },
         {
+          "comment": "A function that only an unsafe block may call: unsafe func poke(p unsafe.Ptr[int], v int) { ... }, unsafe func (v inout Vec) setLen(n int) { ... }.",
+          "match": "^\\s*(unsafe)(?=\\s+func\\b)",
+          "captures": {
+            "1": {
+              "name": "storage.modifier.unsafe.comeback"
+            }
+          }
+        },
+        {
+          "comment": "An unsafe block, where a statement starts and a { follows on the same line: at the start of a line, after a {, or after the : of a case or a label. Everywhere else unsafe is a name, as a rule that of the package: unsafe.Pointer, unsafe.Write(p, v), unsafe := 3. After a ; it is read as a name too, since there it may be the condition of an if or a switch, as in if unsafe := risky(); unsafe { ... }.",
+          "match": "(?:^|(?<=[{:]))\\s*(unsafe)(?=\\s*(?:/\\*.*?\\*/\\s*)*\\{)",
+          "captures": {
+            "1": {
+              "name": "storage.modifier.unsafe.comeback"
+            }
+          }
+        },
+        {
           "comment": "A view struct, after the name of the type: type Line view struct { ... }.",
           "match": "(?<=[\\p{L}\\p{Nd}_\\]]\\s)(?<!\\breturn\\s|\\brange\\s|\\bcase\\s|\\bswitch\\s|\\bdefer\\s|\\bgo\\s|\\bif\\s|\\bfor\\s|\\belse\\s|\\bvar\\s|\\bconst\\s|\\btype\\s|\\bfunc\\s|\\bpackage\\s|\\bimport\\s|\\bor\\s)(view)(?=\\s+struct\\b)",
           "captures": {

@@ -1,0 +1,15 @@
+package main
+
+import (
+	"c"
+
+	"example.com/app/text"
+)
+
+extern func toupper(ch c.char) c.char
+
+func main() {
+	unsafe {
+		println(int(toupper(97)), int(text.Upper(98)))
+	}
+}

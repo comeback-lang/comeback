@@ -1,0 +1,19 @@
+error[E0803]: `unsafe.Addr` takes the address of a place, and `xs[1:]` is a window that no variable holds
+  at fail/addr_of_window.cb:8:19
+  |
+8 |     p := unsafe.Addr(&xs[1:])
+  |                      ^^^^^^^ the window is made here and is gone when the statement ends, and the pointer would point at nothing
+  |
+help: for the address of its first element, write `unsafe.SliceData(&xs[1:])`
+help: for the address of a window itself, store the window in a variable first and name that variable
+
+error[E0803]: `unsafe.Addr` takes the address of a place, and `names[:1]` is a window that no variable holds
+  at fail/addr_of_window.cb:9:19
+  |
+9 |     q := unsafe.Addr(&names[:1])
+  |                      ^^^^^^^^^^ the window is made here and is gone when the statement ends, and the pointer would point at nothing
+  |
+help: for the address of its first element, write `unsafe.SliceData(&names[:1])`
+help: for the address of a window itself, store the window in a variable first and name that variable
+
+cb: found 2 errors; run `cb explain E0803` to read more about the first

@@ -1,0 +1,124 @@
+func main.File.Close(_0 f File) {
+b0:
+    println("file", _0.name)
+    drop _0
+    return
+}
+
+func main.Pipe.Close(_0 p lent Pipe) {
+b0:
+    println("pipe", _0.name)
+    return
+}
+
+func main.shut(_0 c Closer) {
+b0:
+    call (Closer).Close(move _0) -> b1 unwind b2
+b1:
+    return
+b2:
+    resume
+}
+
+func main.second(_0 p Pair) {
+    _1 Closer
+b0:
+    _1 = move _0.b
+    call (Closer).Close(move _1) -> b1 unwind b2
+b1:
+    end _1
+    drop _0.a
+    return
+b2:
+    end _1
+    drop _0.a
+    resume
+}
+
+func main.either(_0 h Handle) {
+    _1 Handle
+    _2 flag of _1.(File) bool
+b0:
+    _2 = false
+    _1 = move _0
+    _2 = true
+    switch _1 [File: b2, Pipe: b3]
+b1:
+    branch _2, b6, b7
+b2:
+    _2 = false
+    call main.File.Close(move _1.(File)) -> b1 unwind b4
+b3:
+    call main.Pipe.Close(lend _1.(Pipe)) -> b1 unwind b4
+b4:
+    branch _2, b10, b11
+b5:
+    goto b8
+b6:
+    drop _1
+    goto b8
+b7:
+    goto b5
+b8:
+    end _1
+    _2 = false
+    return
+b9:
+    goto b12
+b10:
+    drop _1
+    goto b12
+b11:
+    goto b9
+b12:
+    end _1
+    _2 = false
+    resume
+}
+
+func main.main() {
+    _0 File
+    _1 Closer
+    _2 Pair
+    _3 File
+    _4 Closer
+    _5 Pipe
+    _6 Closer
+    _7 Pipe
+    _8 Handle
+b0:
+    _0 = zero File
+    _0.name = "a", first value
+    _1 = interface Closer(move _0)
+    call main.shut(move _1) -> b1 unwind b4
+b1:
+    end _1, _0
+    _2 = zero Pair
+    _3 = zero File
+    _3.name = "b", first value
+    _4 = interface Closer(move _3)
+    _2.a = move _4, first value
+    _5 = zero Pipe
+    _5.name = "c", first value
+    _6 = interface Closer(move _5)
+    _2.b = move _6, first value
+    call main.second(move _2) -> b2 unwind b5
+b2:
+    end _6, _5, _4, _3, _2
+    _7 = zero Pipe
+    _7.name = "d", first value
+    _8 = build Pipe(move _7)
+    call main.either(move _8) -> b3 unwind b6
+b3:
+    end _8, _7
+    return
+b4:
+    end _1, _0
+    resume
+b5:
+    end _6, _5, _4, _3, _2
+    resume
+b6:
+    end _8, _7
+    resume
+}

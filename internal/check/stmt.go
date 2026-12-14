@@ -17,7 +17,28 @@ func (c *checker) stmtList(list int32) {
 	}
 }
 
+// stmt checks a statement, and keeps track of which statement is being checked: the
+// innermost one that is no block, which is what a fix puts in an `unsafe` block.
 func (c *checker) stmt(node int32) {
+	outer := c.inStmt
+	switch c.tree.Node(node).Kind {
+	case syntax.NodeBlock, syntax.NodeUnsafe, syntax.NodeLabeled:
+	default:
+		c.inStmt = node
+	}
+	c.statement(node)
+	c.inStmt = outer
+}
+
+// header checks a simple statement in the header of an `if`, a `for` or a `switch`:
+// its first statement, and the one a `for` runs after each turn. The statement being
+// checked stays the one whose header it is: a block cannot stand in a header, so the
+// fix for an operation there puts the whole statement in the block.
+func (c *checker) header(node int32) {
+	c.statement(node)
+}
+
+func (c *checker) statement(node int32) {
 	n := c.tree.Node(node)
 	label := c.pending
 	c.pending = ""
@@ -64,6 +85,11 @@ func (c *checker) stmt(node int32) {
 		if c.absentPlace(node, x) {
 			return
 		}
+		if c.info.Types.IsCell(x.typ) {
+			x.node = n.A
+			c.cellOperand(n.Span, x, "has no operator `"+n.Op.String()+"`")
+			return
+		}
 		if !c.info.Types.IsNumeric(x.typ) {
 			c.report(diag.Diagnostic{
 				Code:    diag.InvalidOperation,
@@ -87,7 +113,7 @@ func (c *checker) stmt(node int32) {
 	case syntax.NodeIf:
 		c.open()
 		if n.A != 0 {
-			c.stmt(n.A)
+			c.header(n.A)
 		}
 		if c.tree.Node(n.B).Kind == syntax.NodeAssign {
 			c.ifPresent(node)
@@ -104,14 +130,14 @@ func (c *checker) stmt(node int32) {
 	case syntax.NodeFor:
 		c.open()
 		if n.A != 0 {
-			c.stmt(n.A)
+			c.header(n.A)
 		}
 		if n.B != 0 {
 			x := c.expr(n.B)
 			c.condition(&x, "for")
 		}
 		if n.C != 0 {
-			c.stmt(n.C)
+			c.header(n.C)
 		}
 		c.targets = append(c.targets, target{node: node, label: label, loop: true})
 		c.stmt(n.D)
@@ -138,6 +164,8 @@ func (c *checker) stmt(node int32) {
 		}
 	case syntax.NodeDefer:
 		c.deferStmt(node)
+	case syntax.NodeUnsafe:
+		c.unsafeStmt(node)
 	case syntax.NodeLabeled:
 		if n.B == 0 {
 			return
@@ -179,6 +207,14 @@ func (c *checker) lhs(node int32) operand {
 	c.skipUse, c.written = root, path
 	x := c.expr(node)
 	c.skipUse, c.written = outer, outerPlace
+	if c.behindRaw(node) != 0 && c.tree.Node(root).Kind == syntax.NodeIdent {
+		// A store through a raw pointer, `p.f = v` or `s.p.f = v`, reads the pointer
+		// to find the storage, as `(*p).f = v` does: the variable at the bottom
+		// holds nothing of what is written, and is used.
+		if obj := c.info.Ref[root]; obj != 0 && c.info.Objects[obj].Kind == ObjVar && c.info.Objects[obj].Func != -1 {
+			c.info.Objects[obj].Used = true
+		}
+	}
 	return x
 }
 
@@ -1343,7 +1379,7 @@ func (c *checker) exprStmt(node int32) {
 		case x.mode == modeInvalid || x.mode == modeNoValue:
 		case call.Kind == CallConversion:
 			unused("the result of this conversion is not used", "this computes a value and drops it", []string{"assign it to a variable, or remove the statement"})
-		case call.Kind == CallBuiltin && call.Builtin != BuiltinCopy && call.Builtin != BuiltinDelete:
+		case call.Kind == CallBuiltin && !acts(call.Builtin):
 			unused("the result of `"+builtinNames[call.Builtin]+"` is not used", "this computes a value and drops it", []string{"assign it to a variable, or remove the statement"})
 		case x.mode == modeValue && c.carried(x.typ) != types.Invalid:
 			c.ignoredError(n.A, x)
@@ -1720,7 +1756,7 @@ func (c *checker) switchStmt(node int32, label string) {
 	n := c.tree.Node(node)
 	c.open()
 	if n.A != 0 {
-		c.stmt(n.A)
+		c.header(n.A)
 	}
 	tag := invalid()
 	noneOnly := false
@@ -2289,6 +2325,8 @@ func (c *checker) terminates(node int32) bool {
 	case syntax.NodeBlock:
 		length := c.tree.ListLen(n.A)
 		return length > 0 && c.terminates(c.tree.ListAt(n.A, length-1))
+	case syntax.NodeUnsafe:
+		return c.terminates(n.A)
 	case syntax.NodeIf:
 		return n.D != 0 && c.terminates(n.C) && c.terminates(n.D)
 	case syntax.NodeFor:

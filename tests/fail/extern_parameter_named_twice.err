@@ -1,0 +1,11 @@
+error[E0204]: `fd` is declared twice
+  at fail/extern_parameter_named_twice.cb:5:22
+  |
+5 | extern func dup2(fd, fd c.int) c.int
+  |                  ~~ first declared here
+  |                      ^^ declared again here
+  |
+note: the parameters of a function have a name each, also where the function is one of C and nothing reads them
+help: give one of the two a different name
+
+cb: found 1 error; run `cb explain E0204` to read more about it

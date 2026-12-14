@@ -11,7 +11,7 @@ error[E0606]: `Counter` does not implement `Stepper`: it has the method `Step` w
    |           ~~~~~~~ variable `s` is declared here
    |                     ^^^^^^^^^^ this is of type `Counter`, and variable `s` is a `Stepper`
    |
-note: an interface grants each method what it may do to the value: a method listed as `inout M()` may change it, and one listed without a mode only reads it; a type implements the method when its own receiver asks for no more than the interface grants
+note: an interface grants each method what it may do to the value: a method listed as `sink M()` may take it over, one listed as `inout M()` may change it, and one listed without a mode only reads it; a type implements the method when its own receiver asks for no more than the interface grants
 help: to let the method change the value through the interface, list it as `inout Step() int` in `Stepper`
 help: or declare the receiver of `Step` without `inout`, when the method changes nothing
 

@@ -1,0 +1,13 @@
+package main
+
+import "unsafe"
+
+func main() {
+	x := 1
+	p := unsafe.Addr(&x)
+	unsafe {
+		*p = "two"
+		var q *int = p
+		println(*q)
+	}
+}

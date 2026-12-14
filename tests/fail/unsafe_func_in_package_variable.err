@@ -1,0 +1,13 @@
+error[E1003]: `origin` is an `unsafe func`, which only an `unsafe` block may call
+  at fail/unsafe_func_in_package_variable.cb:9:13
+  |
+5 | unsafe func origin() unsafe.Ptr[int] {
+  | ~~~~~~ `origin` is declared `unsafe func` here
+ ...
+9 | var start = origin()
+  |             ^^^^^^^^ this call stands outside every `unsafe` block
+  |
+note: an `unsafe func` asks of its caller something that the compiler cannot check, such as a pointer that points at a value of the right type which is still there. An `unsafe` block marks the call as a place where the program answers for it
+help: the value of a package variable is computed outside every block: give the variable its value in an `init` function, inside an `unsafe` block
+
+cb: found 1 error; run `cb explain E1003` to read more about it

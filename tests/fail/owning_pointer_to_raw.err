@@ -1,0 +1,11 @@
+error[E0402]: `o` is of type `*int`, but variable `p` is `unsafe.Ptr[int]`
+  at fail/owning_pointer_to_raw.cb:7:26
+  |
+7 |     var p unsafe.Ptr[int] = o
+  |           ~~~~~~~~~~~~~~~ variable `p` is declared here
+  |                             ^ expected `unsafe.Ptr[int]`, found `*int`
+  |
+note: an owning pointer owns what it points at, and a raw pointer is only its address: the two never convert by themselves
+help: the address of what `o` owns is `unsafe.Addr(&*o)`; `o` goes on owning it
+
+cb: found 1 error; run `cb explain E0402` to read more about it

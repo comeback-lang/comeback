@@ -1,0 +1,13 @@
+package main
+
+import "unsafe"
+
+func main() {
+	rows := [][]int{{1}}
+	p := unsafe.SliceData(&rows)
+	next := []int{2, 3}
+	unsafe {
+		unsafe.Write(p, next)
+	}
+	println(len(next))
+}

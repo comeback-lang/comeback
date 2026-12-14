@@ -1,0 +1,28 @@
+package main
+
+import "unsafe"
+
+type Node struct {
+	val  int
+	next unsafe.Ptr[Node]
+}
+
+func bump(n inout int) {
+	n++
+}
+
+// A place behind a raw pointer is read, written and lent: each use binds a
+// temporary that stands for the place, from the value the pointer has there.
+func touch(p unsafe.Ptr[Node]) int {
+	unsafe {
+		p.val = 2
+		bump(&p.val)
+		return p.next.val + (*p).val
+	}
+}
+
+func main() {
+	n := Node{val: 1}
+	n.next = unsafe.Addr(&n)
+	println(touch(unsafe.Addr(&n)))
+}

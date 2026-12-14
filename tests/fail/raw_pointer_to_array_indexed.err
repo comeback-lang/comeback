@@ -1,0 +1,13 @@
+error[E0418]: `p` is of type `unsafe.Ptr[[4]int]` and has no elements to index
+  at fail/raw_pointer_to_array_indexed.cb:9:11
+  |
+9 |         println(p[1])
+  |                 ^ not a string, an array, a slice or a map
+  |
+note: fields and methods are reached through a raw pointer by themselves, in an `unsafe` block; elements are not
+help: index what the pointer points at, in an `unsafe` block
+  |
+9 |         println((*p)[1])
+  |                 ++ +
+
+cb: found 1 error; run `cb explain E0418` to read more about it

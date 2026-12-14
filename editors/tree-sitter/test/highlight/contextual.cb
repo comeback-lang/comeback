@@ -97,3 +97,63 @@ func pick(enum []int) []int from enum {
 	return enum
 	//     ^ variable.parameter
 }
+
+// unsafe is a keyword before a block and before func, and a name everywhere else. A
+// directive is a comment, with a capture of its own.
+//cb:nopreempt
+// <- comment.directive
+unsafe func poke(p unsafe.Ptr[int], v int) {
+// <- keyword.modifier
+//     ^ keyword.function
+//          ^ function
+//                 ^ module
+//                        ^ type
+//                            ^ type.builtin
+	unsafe {
+	// <- keyword.modifier
+		unsafe.Write(p, v)
+		// <- variable
+		//     ^ function.method.call
+	}
+	unsafe := unsafe.Sizeof(v)
+	// <- variable
+	//        ^ variable
+	unsafe++
+	// <- variable
+	if ok := check(p); unsafe > 4 {
+	//                 ^ variable
+		unsafe { *p = v }
+		// <- keyword.modifier
+	}
+	q := unsafe.Ptr[[]byte](p)
+	//   ^ variable
+	//          ^ property
+	//                ^ type.builtin
+	n++; unsafe {}
+	//   ^ keyword.modifier
+	return x.unsafe
+	//       ^ property
+}
+
+unsafe func (unsafe inout Vec) unsafe(n int) {
+// <- keyword.modifier
+//           ^ variable.parameter
+//                  ^ keyword.modifier.ownership
+//                             ^ function.method
+}
+
+extern func write(fd c.int, buf unsafe.Pointer, n c.size_t) c.ssize_t
+// <- keyword.modifier
+//          ^ function
+//                              ^ module
+//                                     ^ type
+
+// The checker refuses a result of C that can fail; the mark is still that of a result.
+extern func close(fd c.int) c.int ! Failed
+//                                ^ operator.result
+
+func unsafe() {}
+//   ^ function
+
+// cb:nopreempt with a space after the slashes is a comment like any other.
+// <- comment

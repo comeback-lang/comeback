@@ -1,0 +1,23 @@
+error[E0199]: deferred calls of `unsafe.AtomicAdd` are not supported yet
+  at fail/atomic_deferred.cb:9:9
+  |
+9 |         defer unsafe.AtomicAdd(p, -1)
+  |               ^^^^^^^^^^^^^^^^^^^^^^^ not supported by this version of cb
+  |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: defer a function literal that makes the call: `defer func() { unsafe.AtomicAdd(p, -1) }()`
+help: the literal reads the arguments when it runs, at the end of the function, not at the `defer` statement
+
+error[E0205]: `defer` cannot run `unsafe.AtomicLoad`
+  at fail/atomic_deferred.cb:10:9
+   |
+10 |         defer unsafe.AtomicLoad(p)
+   |         ~~~~~ `defer` runs a call for what it does, when the function returns
+   |               ^^^^^^^^^^^^^^^^^^^^ this only computes a value, and a deferred call drops what it returns
+   |
+help: remove the statement
+   |
+10 |         defer unsafe.AtomicLoad(p)
+   |         --------------------------
+
+cb: found 2 errors; run `cb explain E0199` to read more about the first

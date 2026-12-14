@@ -1,0 +1,62 @@
+// The exit program of milestone 6, first part: a vector of a move type that is built
+// on malloc, realloc and free in a package of its own, and used here with no block.
+package main
+
+import "example.com/app/vec"
+
+var names = []string{"zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"}
+
+func tags(n int) []string {
+	out := []string{}
+	for i := 0; i < n; i++ {
+		out = append(out, names[i])
+	}
+	return out
+}
+
+func fill(v inout vec.Vector, from int, to int) {
+	for i := from; i < to; i++ {
+		v.Push(vec.Record{Name: names[i], Tags: tags(i)})
+	}
+}
+
+func main() {
+	v := vec.New()
+	println(v.Len(), v.Cap())
+	fill(&v, 0, 7)
+	println(v.Len(), v.Cap())
+	v.At(3, func(r vec.Record) {
+		println(r.Name, len(r.Tags))
+	})
+	v.Update(3, func(r inout vec.Record) {
+		r.Tags = append(r.Tags, "more")
+		r.Name = r.Name + "!"
+	})
+	total := 0
+	for i := 0; i < v.Len(); i++ {
+		v.At(i, func(r vec.Record) {
+			total += len(r.Tags)
+		})
+	}
+	println(total)
+	println("pop")
+	if last := v.Pop() {
+		println(last.Name, len(last.Tags))
+	}
+	if kept := v.Pop() {
+		println("kept", kept.Name)
+		v.Fit()
+		println(v.Len(), v.Cap())
+		fill(&v, 7, 10)
+		println(v.Len(), v.Cap())
+		v.Push(kept)
+	}
+	println("empty")
+	e := vec.New()
+	if got := e.Pop() {
+		println("a record in an empty vector:", got.Name)
+	} else {
+		println("nothing to pop")
+	}
+	println("end", v.Len())
+}

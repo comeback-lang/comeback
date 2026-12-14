@@ -94,10 +94,8 @@ func (c *checker) interfaceType(node int32) types.Type {
 				mode = types.ModeInout
 			}
 			if en.Flag&syntax.FlagSink != 0 {
-				c.notYet(source.Span{Start: en.Span.Start, End: c.span(en.A).End}, "`sink` methods in an interface", []string{
-					"until then an interface lists methods that read their receiver, and `inout` methods that change it",
-				})
-				valid = false
+				// The method takes the value over: a call consumes the interface value.
+				mode = types.ModeSink
 			}
 			fi := int32(len(c.info.Funcs))
 			obj := c.add(Object{Kind: ObjFunc, Name: name, Ident: en.A, Func: fi})
@@ -407,7 +405,12 @@ func (c *checker) checkUnions() {
 			if f.Kind == types.NoFlaw {
 				continue
 			}
-			l := c.lack(member, union, f)
+			asks := union
+			if named, found := c.namedAs[node]; found {
+				// The messages name the union as its declaration does.
+				asks = named
+			}
+			l := c.lack(member, asks, f)
 			at := n.Span
 			if term, found := where[member]; found {
 				at = c.span(term)
@@ -555,6 +558,13 @@ func (c *checker) lack(v types.Type, iface types.Type, f types.Flaw) lack {
 		if T.IsInterface(v) {
 			l.notes = append(l.notes, "`"+c.typeName(v)+"` asks for `"+name+strings.TrimPrefix(c.typeName(f.Have), "func")+"`")
 		}
+	case types.MethodUnsafe:
+		l.reason = "has the method `" + name + "` as an `unsafe func`, which implements no method of an interface"
+		related := c.declaredUnsafe(f.Found.Method.Func)
+		related = append(related, l.related...)
+		l.related = related
+		l.notes = append(l.notes, "only an `unsafe` block may call an `unsafe func`, and a call through an interface value does not know which method it reaches: no block would answer for it")
+		l.help = append(l.help, "if every call of `"+name+"` is safe, declare it without the word `unsafe` and keep what it does through raw pointers in `unsafe` blocks inside it", "otherwise have the interface ask for another method, one that `"+c.typeName(v)+"` declares without `unsafe`: it checks what it is given and then makes the call in a block")
 	case types.MethodChanges:
 		if f.Found.Kind != types.InterfaceSel {
 			return c.lackChanges(l, v, iface, f)
@@ -576,15 +586,25 @@ func (c *checker) lack(v types.Type, iface types.Type, f types.Flaw) lack {
 		}
 		// An interface whose method may change the value, stored in one that only
 		// grants reading.
-		l.reason = "asks for `" + c.asked(f.Found.Asked) + "`, which may change the value, and `" + c.typeName(iface) + "` only lets `" + name + "` read it"
+		does, listed := "may change the value", "inout"+pick(f.Found.Asked.Whole, " var", "")
+		grants := "only lets `" + name + "` read it"
+		if f.Found.Asked.Mode == types.ModeSink {
+			// An interface whose method takes the value over, stored in one that
+			// grants less.
+			does, listed = "takes the value over", "sink"
+			if f.Asked.Mode == types.ModeInout {
+				grants = "lets `" + name + "` change it, and not take it over"
+			}
+		}
+		l.reason = "asks for `" + c.asked(f.Found.Asked) + "`, which " + does + ", and `" + c.typeName(iface) + "` " + grants
 		if decl := c.info.Funcs[f.Found.Asked.Func].Decl; decl != 0 {
-			related := []diag.Label{{Span: c.span(decl), Text: "`" + c.typeName(v) + "` lists the method as `inout" + pick(f.Found.Asked.Whole, " var", "") + "`"}}
+			related := []diag.Label{{Span: c.span(decl), Text: "`" + c.typeName(v) + "` lists the method as `" + listed + "`"}}
 			related = append(related, l.related...)
 			l.related = related
 		}
 		want := f.Asked
-		want.Mode, want.Whole = types.ModeInout, f.Found.Asked.Whole
-		l.notes = append(l.notes, "an interface grants each method what it may do to the value: a method listed as `inout M()` may change it, and one listed without a mode only reads it; a value fits when its methods ask for no more than the interface grants")
+		want.Mode, want.Whole = f.Found.Asked.Mode, f.Found.Asked.Whole
+		l.notes = append(l.notes, "an interface grants each method what it may do to the value: a method listed as `sink M()` may take it over, one listed as `inout M()` may change it, and one listed without a mode only reads it; a value fits when its methods ask for no more than the interface grants")
 		l.help = append(l.help, "list the method as `"+c.asked(want)+"` in `"+c.typeName(iface)+"`")
 	}
 	return l
@@ -596,7 +616,33 @@ const wholeNote = "a method with an `inout var` receiver may grow the slice it i
 // lackChanges puts into words a method whose receiver asks for more than the interface
 // grants.
 func (c *checker) lackChanges(l lack, v types.Type, iface types.Type, f types.Flaw) lack {
+	T := &c.info.Types
 	name := f.Asked.Name
+	if f.Found.Kind == types.SinkNotPromoted {
+		// The method is one of an embedded field, and it takes its receiver over:
+		// the type itself has no such method, whatever the interface grants.
+		path, t := "", v
+		for _, step := range f.Found.Path {
+			field := T.Field(T.Underlying(t), int(step))
+			path += "." + field.Name
+			t = field.Type
+		}
+		l.reason = "gets `" + name + "` from its embedded field `" + strings.TrimPrefix(path, ".") + "`, where the method has a `sink` receiver, and such a method is not promoted"
+		recv := c.tree.Node(c.tree.Node(c.info.Funcs[f.Found.Method.Func].Decl).D)
+		related := []diag.Label{{Span: recv.Span, Text: "`" + name + "` takes its receiver by `sink`"}}
+		related = append(related, l.related...)
+		l.related = related
+		call := "x" + path + "." + name + pick(T.Count(f.Asked.Sig) == 0, "()", "(...)")
+		l.notes = append(l.notes, "a method with a `sink` receiver takes ownership of the value it is called on; reached through the outer value it would take a field out of it with nothing to show it, so such a method is not promoted, and `"+c.typeName(v)+"` has no `"+name+"` of its own")
+		if f.Asked.Mode == types.ModeSink && T.Kind(v) == types.KindNamed && T.Decl(v) != 0 {
+			l.help = append(l.help, "declare the method on `"+c.typeName(v)+"`, which gives the field away by name: `"+c.methodLine(v, f.Asked)+" { "+call+" }`")
+		} else if T.Kind(v) == types.KindNamed && T.Decl(v) != 0 {
+			want := f.Asked
+			want.Mode, want.Whole = types.ModeSink, false
+			l.help = append(l.help, "list the method as `"+c.asked(want)+"` in `"+c.typeName(iface)+"`, and declare it on `"+c.typeName(v)+"`: `"+c.methodLine(v, want)+" { "+call+" }`")
+		}
+		return l
+	}
 	{
 		mode := "inout"
 		if f.Found.Method.Mode == types.ModeSink {
@@ -606,7 +652,7 @@ func (c *checker) lackChanges(l lack, v types.Type, iface types.Type, f types.Fl
 			mode = "inout var"
 		}
 		want := f.Asked
-		want.Mode, want.Whole = types.ModeInout, f.Found.Method.Whole
+		want.Mode, want.Whole = f.Found.Method.Mode, f.Found.Method.Whole
 		if f.Found.Method.Whole && f.Found.Method.Mode <= f.Asked.Mode {
 			// The interface lists the method as `inout`, and the type's may grow.
 			l.reason = "has the method `" + name + "` with an `inout var` receiver, and the interface lists `" + name + "` as `inout`, which lends a window"
@@ -624,14 +670,17 @@ func (c *checker) lackChanges(l lack, v types.Type, iface types.Type, f types.Fl
 		related := []diag.Label{{Span: recv.Span, Text: "`" + name + "` takes its receiver by `" + mode + "`"}}
 		related = append(related, l.related...)
 		l.related = related
+		grants := "only lets `" + name + "` read the value"
+		if f.Asked.Mode == types.ModeInout {
+			grants = "lets `" + name + "` change the value, and not take it over"
+		}
+		l.reason += ", and the interface " + grants
+		l.notes = append(l.notes, "an interface grants each method what it may do to the value: a method listed as `sink M()` may take it over, one listed as `inout M()` may change it, and one listed without a mode only reads it; a type implements the method when its own receiver asks for no more than the interface grants")
 		if mode == "sink" {
-			l.code = diag.NotImplemented
-			l.limit = "its method `" + name + "` has a `sink` receiver"
-			l.notes = append(l.notes, "an interface may list a method as `sink`, which takes the value over; this version of cb does not compile such an interface yet")
+			l.help = append(l.help, "to let the method take the value over through the interface, list it as `"+c.asked(want)+"` in `"+c.typeName(iface)+"`: a call then consumes the interface value")
+			l.help = append(l.help, "or declare the receiver of `"+name+"` without `sink`, when the method only reads the value")
 			return l
 		}
-		l.reason += ", and the interface only lets `" + name + "` read the value"
-		l.notes = append(l.notes, "an interface grants each method what it may do to the value: a method listed as `inout M()` may change it, and one listed without a mode only reads it; a type implements the method when its own receiver asks for no more than the interface grants")
 		l.help = append(l.help, "to let the method change the value through the interface, list it as `"+c.asked(want)+"` in `"+c.typeName(iface)+"`")
 		l.help = append(l.help, "or declare the receiver of `"+name+"` without `inout`, when the method changes nothing")
 	}
@@ -952,7 +1001,7 @@ func (c *checker) typeSwitch(node int32, label string) {
 	n := c.tree.Node(node)
 	c.open()
 	if n.A != 0 {
-		c.stmt(n.A)
+		c.header(n.A)
 	}
 	guard, bind := n.B, int32(0)
 	if g := c.tree.Node(guard); g.Kind == syntax.NodeAssign {

@@ -1,0 +1,12 @@
+package main
+
+import "unsafe"
+
+func take(s sink []int) {}
+
+func main() {
+	s := []int{1}
+	take(s)
+	p := unsafe.Addr(&s)
+	_ = p
+}

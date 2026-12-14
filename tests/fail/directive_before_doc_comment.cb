@@ -1,0 +1,11 @@
+package main
+
+//cb:nopreempt
+// twice returns the number two times over.
+func twice(n int) int {
+	return n * 2
+}
+
+func main() {
+	println(twice(2))
+}

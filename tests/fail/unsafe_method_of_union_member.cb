@@ -1,0 +1,43 @@
+package main
+
+import "unsafe"
+
+unsafe func fill(p unsafe.Ptr[int], v int) {
+	unsafe {
+		*p = v
+	}
+}
+
+type Cell struct {
+	p unsafe.Ptr[int]
+}
+
+unsafe func (c Cell) get() int {
+	unsafe {
+		return *c.p
+	}
+}
+
+unsafe func (c Cell) put(v int) {
+	unsafe {
+		*c.p = v
+	}
+}
+
+type Plain struct {
+	n int
+}
+
+func (p Plain) get() int {
+	return p.n
+}
+
+type Source interface {
+	Plain | Cell
+	get() int
+}
+
+func main() {
+	var s Source = Plain{n: 2}
+	println(s.get())
+}

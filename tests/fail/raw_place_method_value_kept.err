@@ -1,0 +1,13 @@
+error[E0701]: `*p` cannot be captured by the method value `p.Len`: that would move it out of the storage that `p` points at
+  at fail/raw_place_method_value_kept.cb:15:8
+   |
+15 |         n := p.Len
+   |              ^ a `B` is moved, not copied
+   |
+note: a `B` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: the compiler does not know whether storage behind a raw pointer holds a value, so reading a place there never empties it
+help: to take the value out of the storage, write `unsafe.Read(p)`: the storage then holds no value, and is given one with `unsafe.Write` before it is read or assigned again
+help: to store a copy of its own, write `clone(*p)`
+help: to take the value and leave another in its place, write `replace(&*p, ...)`
+
+cb: found 1 error; run `cb explain E0701` to read more about it

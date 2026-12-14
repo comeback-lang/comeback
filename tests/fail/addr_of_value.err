@@ -1,0 +1,9 @@
+error[E0803]: `unsafe.Addr` takes the address of a place, and `five()` is a value that no variable holds
+  at fail/addr_of_value.cb:8:19
+  |
+8 |     p := unsafe.Addr(&five())
+  |                      ^^^^^^^ this value is gone when the call returns, and the pointer would point at nothing
+  |
+help: store the value in a variable first
+
+cb: found 1 error; run `cb explain E0803` to read more about it

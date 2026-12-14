@@ -1,0 +1,5 @@
+package main
+
+extern blocking func getchar() int32
+
+func main() {}

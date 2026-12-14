@@ -1,0 +1,10 @@
+package main
+
+type Shape interface {
+	Area() int
+}
+
+extern func draw(s Shape)
+
+func main() {
+}

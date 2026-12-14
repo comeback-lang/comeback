@@ -1,0 +1,6 @@
+package main
+
+extern func __stack_low() int32
+
+func main() {
+}

@@ -1,0 +1,13 @@
+package main
+
+import "unsafe"
+
+unsafe func peek(unsafe.Ptr[int]) int {
+	return 0
+}
+
+func main() {
+	f := peek
+	var p unsafe.Ptr[int]
+	println(f(p))
+}

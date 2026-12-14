@@ -1,0 +1,8 @@
+package main
+
+//cb:nopreempt always
+func spin() {}
+
+func main() {
+	spin()
+}

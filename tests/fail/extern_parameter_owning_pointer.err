@@ -1,0 +1,10 @@
+error[E1102]: a parameter of the `extern` function `time` cannot have the type `*c.long`
+  at fail/extern_parameter_owning_pointer.cb:5:20
+  |
+5 | extern func time(t *c.long) c.long
+  |                    ^^^^^^^ an owning pointer frees what it owns when it dies, and C knows nothing of that
+  |
+note: an `extern` signature names the types that C has too: the types of package `c` (`c.int`, `c.size_t`, `c.double` and the others), raw pointers, and the numbers whose width the name fixes (`int8` to `int64`, `uint8` to `uint64`, `uintptr`, `float32`, `float64`)
+help: declare `unsafe.Ptr[c.long]`, and pass the address of what the pointer owns: `unsafe.Addr(&*p)`
+
+cb: found 1 error; run `cb explain E1102` to read more about it

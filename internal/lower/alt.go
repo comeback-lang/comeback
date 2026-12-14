@@ -54,6 +54,10 @@ func (l *lowerer) wrapAs(o mir.Operand, first int32, lend bool, span source.Span
 			// The same function under a type that asks its callers for more.
 			o.Type = conv.To
 			continue
+		case check.ConvRaw:
+			// The same address, which no longer says what it points at.
+			o = l.compute(conv.To, mir.Stmt{Rv: mir.RvConvert, A: o}, span)
+			continue
 		default:
 			broken("an implicit conversion of an unknown kind")
 		}

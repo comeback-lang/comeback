@@ -1,12 +1,15 @@
 package drop_test
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/comeback-lang/comeback/internal/build"
+	"github.com/comeback-lang/comeback/internal/drop"
 	"github.com/comeback-lang/comeback/internal/mir"
 	"github.com/comeback-lang/comeback/internal/source"
+	"github.com/comeback-lang/comeback/internal/types"
 )
 
 // The program the tests look at: one function for each thing drop elaboration writes.
@@ -186,5 +189,53 @@ func TestWhatIsWrittenPassesTheSecondCheck(t *testing.T) {
 	}
 	if problems := mir.VerifyFrees(elaborated); len(problems) > 0 {
 		t.Errorf("the second check finds: %v", problems)
+	}
+}
+
+// TestElaborationKeepsWhatAFunctionIs holds the pass to hand on everything a function
+// says about itself. The pass writes each function anew, with new locals, blocks and
+// flags; a mark that it forgot would be lost for every pass after it, as the mark of
+// `//cb:nopreempt` once was. The test sets every other field of a function to a value
+// that is not its zero value, whatever fields there are, and reads them back.
+func TestElaborationKeepsWhatAFunctionIs(t *testing.T) {
+	written := map[string]bool{"Locals": true, "Blocks": true, "Flags": true}
+	f := mir.Func{Params: []int32{}, Results: []int32{}, Locals: []mir.Local{}, Flags: []mir.Flag{},
+		Blocks: []mir.Block{{Stmts: []mir.Stmt{}, Term: mir.Term{Kind: mir.TermReturn}}}}
+	v := reflect.ValueOf(&f).Elem()
+	for i := 0; i < v.NumField(); i++ {
+		name := v.Type().Field(i).Name
+		if written[name] || name == "Params" || name == "Results" {
+			continue
+		}
+		field := v.Field(i)
+		switch field.Kind() {
+		case reflect.Bool:
+			field.SetBool(true)
+		case reflect.Int32:
+			if name != "Captures" { // a capture is a parameter, and the function has none
+				field.SetInt(7)
+			}
+		case reflect.String:
+			if name != "Extern" { // a function of C is one statement, which this one lacks
+				field.SetString("set")
+			}
+		case reflect.Struct:
+			field.Set(reflect.ValueOf(source.Span{Start: 3, End: 9}))
+		case reflect.Slice:
+			field.Set(reflect.ValueOf([]source.Span{{Start: 3, End: 9}}))
+		default:
+			t.Fatalf("the field %s of a function has a kind this test does not set", name)
+		}
+	}
+	out := drop.Elaborate(mir.Program{Types: types.New(), Funcs: []mir.Func{f}, Globals: []mir.Global{}, Start: []int32{}, Main: 0}).Funcs[0]
+	got := reflect.ValueOf(out)
+	for i := 0; i < v.NumField(); i++ {
+		name := v.Type().Field(i).Name
+		if written[name] {
+			continue
+		}
+		if !reflect.DeepEqual(v.Field(i).Interface(), got.Field(i).Interface()) {
+			t.Errorf("the field %s of a function is %v after the pass, and was %v before", name, got.Field(i).Interface(), v.Field(i).Interface())
+		}
 	}
 }

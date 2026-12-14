@@ -19,7 +19,7 @@ const (
 	ClassKeyword           // one of Go's 25 keywords
 	ClassOwnership         // inout, sink, shared, view or from, read as a keyword
 	ClassAbsence           // or, read as a keyword
-	ClassContextual        // extern or blocking, read as a keyword
+	ClassContextual        // extern, blocking or unsafe, read as a keyword
 	ClassName              // an identifier, a contextual word read as a name included
 	ClassString            // an interpreted string literal
 	ClassRawString         // a raw string literal

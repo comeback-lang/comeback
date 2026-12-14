@@ -1,0 +1,3 @@
+package main
+
+var m Pair[string, []int]

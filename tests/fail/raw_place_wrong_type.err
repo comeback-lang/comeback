@@ -1,0 +1,16 @@
+error[E0402]: `"two"` is a string, but `*p` is `int`
+  at fail/raw_place_wrong_type.cb:9:8
+  |
+9 |         *p = "two"
+  |              ^^^^^ expected `int`, found a string
+
+error[E0402]: `p` is of type `unsafe.Ptr[int]`, but variable `q` is `*int`
+  at fail/raw_place_wrong_type.cb:10:16
+   |
+10 |         var q *int = p
+   |               ~~~~ variable `q` is declared here
+   |                      ^ expected `*int`, found `unsafe.Ptr[int]`
+   |
+note: an owning pointer owns what it points at, and frees it; a raw pointer is only an address, and nothing says who owns what lies there
+
+cb: found 2 errors; run `cb explain E0402` to read more about the first

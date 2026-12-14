@@ -1,0 +1,45 @@
+package main
+
+// A method that an interface lists as `sink`: the call is given the value, which is
+// moved out of a local as a whole. A field leaves its place first, and on a union the
+// method of the member is called in the way its receiver is declared.
+
+type Closer interface {
+	sink Close()
+}
+
+type File struct{ name string; data []byte }
+
+func (f sink File) Close() { println("file", f.name) }
+
+type Pipe struct{ name string; data []byte }
+
+func (p Pipe) Close() { println("pipe", p.name) }
+
+type Handle interface {
+	File | Pipe
+	sink Close()
+}
+
+type Pair struct {
+	a Closer
+	b Closer
+}
+
+func shut(c sink Closer) {
+	c.Close()
+}
+
+func second(p sink Pair) {
+	p.b.Close()
+}
+
+func either(h sink Handle) {
+	h.Close()
+}
+
+func main() {
+	shut(File{name: "a"})
+	second(Pair{a: File{name: "b"}, b: Pipe{name: "c"}})
+	either(Pipe{name: "d"})
+}

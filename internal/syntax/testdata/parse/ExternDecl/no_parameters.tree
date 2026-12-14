@@ -1,0 +1,9 @@
+File package=main
+  FuncDecl extern
+    name: Ident getpid
+    signature: Signature
+      results:
+        Param
+          type: Selector
+            operand: Ident c
+            name: Ident int

@@ -1,0 +1,11 @@
+error[E0101]: a function of C named `select` cannot be declared yet
+  at fail/extern_named_as_keyword.cb:5:13
+  |
+5 | extern func select(n c.int) c.int
+  | ~~~~~~ `extern` declares a function under the name it has in C
+  |             ^^^^^^ `select` is a keyword of comeback
+  |
+note: the name of an `extern` function is the name the function has in C, letter for letter, so another name would declare another function; this version of cb has no way to give such a function a name of its own in comeback
+help: until it has, call a function of C that does the same work under a name comeback can write
+
+cb: found 1 error; run `cb explain E0101` to read more about it

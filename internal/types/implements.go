@@ -19,6 +19,9 @@ const (
 	// reads the value, one it lists as `inout` may change it, and one it lists as
 	// `inout var` may also grow it.
 	MethodChanges
+	// MethodUnsafe is a method declared `unsafe func`. Only an `unsafe` block may call
+	// it, and a call through an interface value has no block that answers for it.
+	MethodUnsafe
 	// HoldsError is a result, or an optional of one: a value that may hold an error
 	// that nothing has handled. Stored in an interface value it would look like any
 	// other value, and the error would be forgotten without a word.
@@ -84,7 +87,7 @@ func (t Table) Implements(x Type, iface Type) Flaw {
 			if have.Sig != asked.Sig {
 				return Flaw{Kind: MethodDiffers, Asked: asked, Have: have.Sig}
 			}
-			if have.Mode > asked.Mode || (have.Whole && !asked.Whole) {
+			if have.Mode > asked.Mode || (have.Whole && !asked.Whole && asked.Mode != ModeSink) {
 				// The value it holds may have the method with that receiver.
 				return Flaw{Kind: MethodChanges, Asked: asked, Found: Selection{Kind: InterfaceSel, Index: int32(at), Asked: have}}
 			}
@@ -122,7 +125,9 @@ func (t Table) has(x Type, asked IMethod) Flaw {
 		return Flaw{Kind: MethodChanges, Asked: asked, Found: sel}
 	}
 	switch {
-	case sel.Method.Mode > asked.Mode, sel.Method.Whole && !asked.Whole:
+	case sel.Method.Unsafe:
+		return Flaw{Kind: MethodUnsafe, Asked: asked, Found: sel}
+	case sel.Method.Mode > asked.Mode, sel.Method.Whole && !asked.Whole && asked.Mode != ModeSink:
 		return Flaw{Kind: MethodChanges, Asked: asked, Found: sel}
 	case sel.Method.Sig == Invalid:
 		// The signature of the method has a mistake that was reported.

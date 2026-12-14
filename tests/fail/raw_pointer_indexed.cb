@@ -1,0 +1,8 @@
+package main
+
+import "unsafe"
+
+func main() {
+	var p unsafe.Ptr[int]
+	println(p[1])
+}

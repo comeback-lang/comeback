@@ -1,0 +1,9 @@
+package main
+
+import "c"
+
+extern func abs(n c.int) c.int
+
+func main() {
+	println(int(abs(-3)))
+}

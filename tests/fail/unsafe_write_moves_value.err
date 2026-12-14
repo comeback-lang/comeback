@@ -1,0 +1,14 @@
+error[E0703]: `next` is used after it was moved
+  at fail/unsafe_write_moves_value.cb:12:14
+   |
+10 |         unsafe.Write(p, next)
+   |                         ~~~~ `next` is moved here
+11 |     }
+12 |     println(len(next))
+   |                 ^^^^ `next` holds no value here
+   |
+note: a slice is a move type: each value has one owner, and a value that is moved is no longer where it was
+help: to keep `next`, move a copy of it: `clone(next)`
+help: use `next` before it is moved, or read the value afterwards from where it went
+
+cb: found 1 error; run `cb explain E0703` to read more about it

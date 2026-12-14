@@ -1,0 +1,12 @@
+package main
+
+import "c"
+
+//cb:nopreempt
+extern func getpid() c.int
+
+func main() {
+	unsafe {
+		println(int(getpid()) > 0)
+	}
+}

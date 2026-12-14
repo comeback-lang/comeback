@@ -1,0 +1,17 @@
+package main
+
+import (
+	"c"
+	"unsafe"
+)
+
+extern func free(p unsafe.Pointer)
+extern func malloc(n c.size_t) unsafe.Pointer
+
+func main() {
+	var p unsafe.Pointer
+	unsafe {
+		p = malloc(8)
+	}
+	defer free(p)
+}

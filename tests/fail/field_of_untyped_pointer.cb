@@ -1,0 +1,15 @@
+package main
+
+import "unsafe"
+
+type T struct {
+	a int
+}
+
+func main() {
+	t := T{a: 1}
+	var p unsafe.Pointer = unsafe.Addr(&t)
+	unsafe {
+		println(p.a)
+	}
+}

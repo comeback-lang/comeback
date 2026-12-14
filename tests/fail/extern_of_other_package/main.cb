@@ -1,0 +1,13 @@
+package main
+
+import "example.com/app/libc"
+
+func main() {
+	println(libc.Abs(-1))
+	println(int(libc.abs(-2)))
+	println(int(libc.Exported(3)))
+	f := libc.Exported
+	unsafe {
+		println(int(f(4)))
+	}
+}

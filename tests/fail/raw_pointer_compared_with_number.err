@@ -1,0 +1,15 @@
+error[E0401]: `p == 0` mixes two types: `unsafe.Ptr[int]` and an integer constant
+  at fail/raw_pointer_compared_with_number.cb:7:12
+  |
+7 |     println(p == 0)
+  |             ~ this is `unsafe.Ptr[int]`
+  |               ^^ `==` needs both sides to be of one type
+  |                  ~ this is an integer constant
+  |
+note: a raw pointer is no number, and comeback has no `nil`: the null pointer has a name of its own
+help: compare with the null pointer
+  |
+7 |     println(p == unsafe.Null)
+  |                  ~~~~~~~~~~~
+
+cb: found 1 error; run `cb explain E0401` to read more about it

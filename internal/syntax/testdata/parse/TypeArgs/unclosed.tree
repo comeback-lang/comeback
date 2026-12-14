@@ -1,0 +1,14 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+
+error[E0101]: expected `,` or `]`, found end of line
+  at TypeArgs/unclosed.cb:3:21
+  |
+3 | var p unsafe.Ptr[int
+  |                 ~ the type argument list starts here
+  |                     ^ the type argument list is still open here
+  |
+help: close the list with `]`, or end the line with `,` if more type arguments follow on the next line

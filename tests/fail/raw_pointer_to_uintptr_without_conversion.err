@@ -1,0 +1,14 @@
+error[E0402]: `p` is of type `unsafe.Pointer`, but variable `u` is `uintptr`
+  at fail/raw_pointer_to_uintptr_without_conversion.cb:7:18
+  |
+7 |     var u uintptr = p
+  |           ~~~~~~~ variable `u` is declared here
+  |                     ^ expected `uintptr`, found `unsafe.Pointer`
+  |
+note: an address becomes a number only where the program says so
+help: convert the address to a number
+  |
+7 |     var u uintptr = uintptr(p)
+  |                     ++++++++ +
+
+cb: found 1 error; run `cb explain E0402` to read more about it

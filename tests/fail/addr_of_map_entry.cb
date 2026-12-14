@@ -1,0 +1,9 @@
+package main
+
+import "unsafe"
+
+func main() {
+	m := map[string]int{"a": 1}
+	p := unsafe.Addr(&m["a"])
+	_ = p
+}

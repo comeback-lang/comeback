@@ -1,0 +1,10 @@
+error[E1104]: the `extern` function `close` cannot fail with `!`
+  at fail/extern_result_fails.cb:9:37
+  |
+9 | extern func close(fd c.int) c.int ! Failed
+  |                                     ^^^^^^ a function of C returns one value, and no error beside it
+  |
+note: C reports a failure through the value it returns, often -1 or a null pointer, and the number of the error is read with `c.Errno()` right after the call
+help: declare the result as C has it, and write a function of comeback around the call that checks it and returns a result with `!`
+
+cb: found 1 error; run `cb explain E1104` to read more about it

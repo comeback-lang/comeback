@@ -1,0 +1,76 @@
+// The exit program of milestone 6, third part: a safe function over a function of C.
+//
+// Write is what a program calls. It takes a slice, which knows its length, and returns
+// an error of comeback, so nothing that calls it writes a block: the one block, in
+// Write, answers for the pointer and the length it hands to C.
+package main
+
+import (
+	"c"
+	"unsafe"
+)
+
+extern func write(fd c.int, p unsafe.Ptr[byte], n c.size_t) c.ssize_t
+extern func close(fd c.int) c.int
+
+// Errno is the number of an error that the C library reported.
+type Errno int
+
+func (e Errno) Error() string { return "the system refused the call" }
+
+// Write writes the bytes of p to a descriptor and returns how many it wrote, which
+// may be fewer than len(p).
+//
+// # Errors
+//
+// It fails with the number the C library reports when the system refuses the call.
+func Write(fd int, p []byte) int ! Errno {
+	unsafe {
+		// The pointer and the length are those of one slice, which is lent to this
+		// function for the whole call, and write only reads through the pointer.
+		n := write(c.int(fd), unsafe.SliceData(&p), c.size_t(len(p)))
+		if n < 0 {
+			return Errno(c.Errno())
+		}
+		return int(n)
+	}
+}
+
+// Print writes all of text to the standard output.
+//
+// # Errors
+//
+// It fails as Write does, with what was written until then left written.
+func Print(text string) ! Errno {
+	p := []byte(text)
+	done := 0
+	for done < len(p) {
+		n := Write(1, p[done:]) or return
+		done += n
+	}
+}
+
+func main() {
+	Print("written through libc\n") or {
+		println("standard output:", err.Error())
+	}
+	n := Write(1, []byte("and counted\n")) or {
+		println("standard output:", err.Error())
+		0
+	}
+	println(n)
+	empty := Write(1, []byte{}) or {
+		println("nothing to write:", err.Error())
+		-1
+	}
+	println(empty)
+	// The standard input is closed, and a write to its descriptor is then refused.
+	unsafe {
+		// close reaches through no pointer; 0 is a descriptor of this process.
+		close(0)
+	}
+	Write(0, []byte("lost\n")) or {
+		println("a closed descriptor:", err.Error(), int(err) != 0)
+	}
+	println("end")
+}

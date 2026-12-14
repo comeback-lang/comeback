@@ -1,0 +1,12 @@
+error[E0703]: `c.n` is used after `c` was moved
+  at fail/cell_data_of_moved.cb:14:7
+   |
+13 |     keep(c)
+   |          ~ `c` is moved here
+14 |     p := unsafe.CellData(&c.n)
+   |          ^^^^^^^^^^^^^^^^^^^^^ `c` holds no value here
+   |
+note: a `Counter` holds a cell, which makes it a move type: each value has one owner, and a value that is moved is no longer where it was
+help: a function that only reads a value borrows it: a parameter without `sink` leaves `c` with its caller
+
+cb: found 1 error; run `cb explain E0703` to read more about it

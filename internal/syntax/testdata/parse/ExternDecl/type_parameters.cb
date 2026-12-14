@@ -1,0 +1,3 @@
+package main
+
+extern func swap[T any](a unsafe.Ptr[T], b unsafe.Ptr[T])

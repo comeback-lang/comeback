@@ -1,0 +1,8 @@
+error[E0402]: `unsafe.Null` is the null pointer, but variable `n` is `int`
+  at fail/null_assigned_to_int.cb:6:14
+  |
+6 |     var n int = unsafe.Null
+  |           ~~~ variable `n` is declared here
+  |                 ^^^^^^^^^^^ expected `int`, found the null pointer
+
+cb: found 1 error; run `cb explain E0402` to read more about it

@@ -20,7 +20,8 @@ import (
 //
 // A method of the value is called through its table: the entry for a method is a
 // function the compiler writes for it, whose parameters depend on the interface alone.
-// It receives the address of the value and hands a copy to the method of the type.
+// It receives the address of the value and hands a copy to the method of the type, or
+// the address itself where the method changes its receiver or the value holds a cell.
 //
 // Memory safety rests on three things here. What an interface value holds must never
 // be read as a value of another type: lowering reads it only behind the test that
@@ -49,10 +50,18 @@ func key(a types.Type, b types.Type) string {
 }
 
 // inline reports whether a value of a type is kept in the second word of an interface
-// value, and not in a box.
+// value, and not in a box: it is no larger and no more aligned than a pointer, and it
+// holds no cell.
 func (e *emitter) inline(t types.Type) bool {
 	T := e.p.Types
 	if T.Size(t, e.layout) > e.layout.Pointer || T.Align(t, e.layout) > e.layout.Pointer {
+		return false
+	}
+	if T.HoldsCell(t) {
+		// The second word is copied with the interface value, which is two words
+		// that go where they are needed, also while the value is lent. A cell is
+		// never copied while it is lent, so a value that holds one lives in a box,
+		// or stays where it is when the interface value is only lent it.
 		return false
 	}
 	if !e.fits[t] {
@@ -136,7 +145,7 @@ func (e *emitter) itabAt(c types.Type, iface types.Type, address bool) string {
 	n := T.NumIMethods(u)
 	entries := []string{}
 	for i := 0; i < n; i++ {
-		entries = append(entries, "ptr "+e.thunk(c, T.IMethod(u, i).Name, T.IMethod(u, i).Pkg))
+		entries = append(entries, "ptr "+e.thunk(c, T.IMethod(u, i).Name, T.IMethod(u, i).Pkg, T.IMethod(u, i).Mode == types.ModeSink))
 	}
 	count := strconv.Itoa(n)
 	methods := "[0 x ptr] zeroinitializer"
@@ -162,12 +171,25 @@ func (e *emitter) how(table string) string {
 // others are the parameters and the results of the method, passed as every function of
 // the program gets them. The method gets a copy of the value, or of the embedded field
 // that has the method, as it does in a direct call.
-func (e *emitter) thunk(c types.Type, method string, pkg int32) string {
+//
+// With consumes set the function is the entry of a method that the interface lists as
+// `sink`, and it always consumes the value it is given the address of, whatever the
+// receiver of the method of the type is. A method with a `sink` receiver takes the
+// value over: its bytes go to the method, which frees what they own. Any other method
+// is called as it is through any interface, and what the value owns is freed when it
+// returns: the whole value, also where the method is one of an embedded field. The
+// value is used up either way, and the one that made the call frees the box the value
+// was kept in, and nothing else. An interface that lists the method without `sink`
+// has an entry of its own for it, which frees nothing: the two are never one function.
+func (e *emitter) thunk(c types.Type, method string, pkg int32, consumes bool) string {
 	T := e.p.Types
 	k := strconv.Itoa(int(c)) + ":" + method
 	if !types.Exported(method) {
 		// A name that is not exported is the name of one package.
 		k += ":" + strconv.Itoa(int(pkg))
+	}
+	if consumes {
+		k += ":sink"
 	}
 	if name, ok := e.thunks[k]; ok {
 		return name
@@ -179,6 +201,10 @@ func (e *emitter) thunk(c types.Type, method string, pkg int32) string {
 		broken("a method table for " + T.String(c) + ", which has no method " + method)
 	}
 	callee := e.p.Funcs[sel.Method.Func]
+	if callee.Unsafe || sel.Method.Unsafe {
+		// A call through an interface value would reach it with no block around it.
+		broken("a method table with the method " + callee.Name + ", which is an `unsafe func`")
+	}
 	changes := callee.Locals[callee.Params[0]].Ref
 	if changes && sel.Method.Mode != types.ModeInout {
 		broken("a method table with the method " + callee.Name + ", which takes its receiver over")
@@ -195,8 +221,16 @@ func (e *emitter) thunk(c types.Type, method string, pkg int32) string {
 	// A method that gets a copy of the value owns it, and frees it: the copy takes
 	// its counts. One that is lent the value gets its bytes, and frees nothing.
 	owned := !callee.Locals[callee.Params[0]].Dependent
-	if changes {
-		// The method works on the value where the interface value holds it.
+	// A method with a `sink` receiver of a move type takes the value over: the bytes
+	// it gets are the value, and nothing else may free what they own afterwards.
+	taken := owned && !changes && !T.IsCopy(t)
+	if taken && (!consumes || len(sel.Path) > 0 || sel.Method.Mode != types.ModeSink) {
+		broken("a method table with the method " + callee.Name + ", which takes over a receiver that it is only lent")
+	}
+	if changes || (!owned && T.HoldsCell(t)) {
+		// The method works on the value where the interface value holds it: one
+		// that changes its receiver, and one that reads a receiver which holds a
+		// cell, since a copy of that would be a second cell.
 		args = append(args, "ptr "+at)
 	} else if e.inMemory(t) {
 		own := e.room(t)
@@ -227,11 +261,20 @@ func (e *emitter) thunk(c types.Type, method string, pkg int32) string {
 		args = append(args, arg)
 	}
 	e.line("call void " + llvmir.Global(callee.Name) + "(" + strings.Join(args, ", ") + ")")
+	note := "; " + T.String(c) + "." + method + ", for a call through an interface value"
+	if consumes {
+		note += " that consumes the value"
+		if !taken {
+			// The method was lent the value, or got a copy of its own: what the
+			// interface value held is still whole, and dies here.
+			e.dropAt("%self", c)
+		}
+	}
 	e.line("ret void")
 	lines := []string{}
 	lines = append(lines, e.head...)
 	lines = append(lines, e.body...)
-	text := e.define("; "+T.String(c)+"."+method+", for a call through an interface value", name, params, lines, "a call of `"+callee.Name+"` through an interface needs", callee.Span)
+	text := e.define(note, name, params, lines, "a call of `"+callee.Name+"` through an interface needs", callee.Span)
 	e.back(state)
 	e.made = append(e.made, text)
 	return name
@@ -412,6 +455,11 @@ func (e *emitter) fitsSlot(t mir.Term) {
 		broken("a call through " + T.String(it) + " of a method it does not ask for")
 	}
 	m := T.IMethod(it, int(t.Slot))
+	if (t.Args[0].Pass == mir.PassMove) != (m.Mode == types.ModeSink) {
+		// The entry of a method listed as `sink` frees what the value holds, and any
+		// other entry frees nothing.
+		broken("a call of the method " + m.Name + " of " + T.String(it) + " that does not pass the value as the interface lists the method")
+	}
 	results := T.Results(m.Sig)
 	if len(t.Args)-1 != T.Count(m.Sig) || len(t.Dests) != T.Count(results) {
 		broken("a call of the method " + m.Name + " of " + T.String(it) + " with other arguments or results than it has")

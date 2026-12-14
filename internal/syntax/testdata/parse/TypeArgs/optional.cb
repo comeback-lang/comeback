@@ -1,0 +1,3 @@
+package main
+
+func f(p unsafe.Ptr[int?], q unsafe.Ptr[*Node]?) unsafe.Ptr[func(int) bool] {}

@@ -116,6 +116,9 @@ func (t Table) HoldsCleanup(x Type) bool {
 
 // article puts a name in a message with its article: "an `int`", "a `User`".
 func article(name string) string {
+	if len(name) > 6 && name[:7] == "unsafe." {
+		return "an `" + name + "`" // "un" as in "under", not as in "unit"
+	}
 	switch name[0] {
 	case 'a', 'e', 'i', 'o', 'A', 'E', 'I', 'O':
 		return "an `" + name + "`"
@@ -182,6 +185,9 @@ func (T Table) owns(t Type, seen map[Type]bool) (string, bool) {
 		}
 		return inside(T.Err(t)), false
 	case KindStruct:
+		if T.IsCell(t) {
+			return "a cell", true
+		}
 		for i := 0; i < T.NumFields(t); i++ {
 			if part := inside(T.Field(t, i).Type); part != "" {
 				return part, false
@@ -199,7 +205,8 @@ func (T Table) owns(t Type, seen map[Type]bool) (string, bool) {
 }
 
 // Cloneable reports whether `clone` accepts a value of a type: everything but a type
-// with a cleanup method or a `nocopy` field, a function value and an interface value.
+// with a cleanup method or a `nocopy` field, a cell, a function value and an interface
+// value.
 func (T Table) Cloneable(t Type) bool {
 	return T.clones(t, map[Type]bool{})
 }
@@ -233,6 +240,10 @@ func (T Table) clones(t Type, seen map[Type]bool) bool {
 	case KindResult:
 		return T.clones(T.Value(t), seen) && T.clones(T.Err(t), seen)
 	case KindStruct:
+		if T.IsCell(t) {
+			// A clone would read what the cell holds while another may write it.
+			return false
+		}
 		for i := 0; i < T.NumFields(t); i++ {
 			if !T.clones(T.Field(t, i).Type, seen) {
 				return false

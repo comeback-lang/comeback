@@ -1,0 +1,4 @@
+package main
+
+//cb:build linux
+func a() {}

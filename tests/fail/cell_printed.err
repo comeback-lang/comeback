@@ -1,0 +1,10 @@
+error[E1009]: `a.n` is of type `unsafe.Cell[int64]`, which `println` cannot write
+  at fail/cell_printed.cb:11:10
+   |
+11 |     println(a.n)
+   |             ^^^ a cell is not read as the value it holds
+   |
+note: a cell is storage that may be written while it is lent for reading, so the compiler cannot say what it holds at any moment: safe code moves a cell, lends it and frees it, and never looks inside
+help: the code that owns the cell reaches what it holds through a raw pointer, in an `unsafe` block: `unsafe.CellData(&a.n)` is that pointer
+
+cb: found 1 error; run `cb explain E1009` to read more about it

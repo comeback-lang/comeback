@@ -1,0 +1,143 @@
+package main
+
+import "unsafe"
+
+type Counter struct {
+	n unsafe.Cell[int64]
+}
+
+func (c Counter) Inc() {
+	p := unsafe.CellData(&c.n)
+	unsafe {
+		*p += 1
+	}
+}
+
+func (c Counter) Value() int64 {
+	unsafe {
+		return *unsafe.CellData(&c.n)
+	}
+}
+
+func (c Counter) Add(n int64) int64 {
+	unsafe {
+		p := unsafe.CellData(&c.n)
+		*p += n
+		return *p
+	}
+}
+
+type Box struct {
+	inner Counter
+	list  []Counter
+	opt   Counter?
+	ptr   *Counter
+}
+
+func bump(c Counter) { c.Inc() }
+
+func apply(f func(), times int) {
+	for i := 0; i < times; i++ {
+		f()
+	}
+}
+
+func adder(f func(int64) int64) int64 { return f(10) }
+
+func keep(c sink Counter) Counter {
+	c.Inc()
+	return c
+}
+
+func all(b Box) {
+	b.inner.Inc()
+	for _, c := range &b.list {
+		c.Inc()
+	}
+	if c := &b.opt {
+		c.Inc()
+	}
+	b.ptr.Inc()
+	bump(*b.ptr)
+}
+
+type Failed struct{}
+
+func (f Failed) Error() string { return "no" }
+
+func result(ok bool) Counter ! Failed {
+	if !ok {
+		return Failed{}
+	}
+	return Counter{}
+}
+
+func main() {
+	arr := [3]Counter{}
+	for _, c := range &arr {
+		c.Inc()
+	}
+	for i := range arr {
+		arr[i].Inc()
+		bump(arr[i])
+	}
+	println("array", arr[0].Value(), arr[1].Value(), arr[2].Value())
+
+	c := Counter{}
+	apply(c.Inc, 3)
+	println("method value lent", c.Value())
+	println("method value with a result", adder(c.Add), c.Value())
+	func() {
+		for i := 0; i < 3; i++ {
+			defer bump(c)
+			defer c.Inc()
+		}
+	}()
+	println("deferred in a loop", c.Value())
+
+	b := Box{list: []Counter{Counter{}, Counter{}}, opt: Counter{}, ptr: new(Counter{})}
+	all(b)
+	all(b)
+	o := &b.opt or {
+		return
+	}
+	println("fields", b.inner.Value(), b.list[0].Value(), b.list[1].Value(), o.Value(), b.ptr.Value())
+
+	d := keep(c)
+	d.Inc()
+	e := d
+	e.Inc()
+	println("moved", e.Value())
+	cs := []Counter{}
+	cs = append(cs, e)
+	cs = append(cs, Counter{})
+	for i := 0; i < 20; i++ {
+		cs = append(cs, Counter{})
+		cs[0].Inc()
+	}
+	println("in a slice that grows", cs[0].Value(), len(cs))
+	r := result(true) or {
+		return
+	}
+	r.Inc()
+	println("from a result", r.Value())
+	m := map[string]Counter{}
+	m["a"] = r
+	for i := 0; i < 40; i++ {
+		m[string(rune(65+i))] = Counter{}
+		in := &m["a"] or {
+			return
+		}
+		in.Inc()
+	}
+	in := &m["a"] or {
+		return
+	}
+	println("in a map that grows", in.Value(), len(m))
+	swapped := Counter{}
+	swap(&swapped, &cs[0])
+	println("swapped", swapped.Value(), cs[0].Value())
+	old := replace(&swapped, Counter{})
+	println("replaced", old.Value(), swapped.Value())
+	println(unsafe.Sizeof(c) == unsafe.Sizeof(int64(0)), unsafe.Sizeof(b.opt) == 16)
+}

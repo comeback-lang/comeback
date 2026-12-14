@@ -1,0 +1,14 @@
+error[E0402]: `n` is of type `c.int`, but variable `m` is `int32`
+  at fail/c_type_mixed_with_int.cb:7:16
+  |
+7 |     var m int32 = n
+  |           ~~~~~ variable `m` is declared here
+  |                   ^ expected `int32`, found `c.int`
+  |
+note: comeback, like Go, never converts between types by itself
+help: convert the value
+  |
+7 |     var m int32 = int32(n)
+  |                   ++++++ +
+
+cb: found 1 error; run `cb explain E0402` to read more about it

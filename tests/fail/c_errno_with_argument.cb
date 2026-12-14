@@ -1,0 +1,8 @@
+package main
+
+import "c"
+
+
+func main() {
+	println(int(c.Errno(1)))
+}

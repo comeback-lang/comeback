@@ -1,0 +1,72 @@
+error[E0422]: `unsafe.AtomicStore` writes the storage a raw pointer points at in one step, and `n` is of type `int64`
+  at fail/atomic_on_no_pointer.cb:14:22
+   |
+14 |         unsafe.AtomicStore(n, 1)
+   |                            ^ this is no raw pointer
+   |
+help: for a raw pointer to `n`, write `unsafe.Addr(&n)`
+
+error[E0422]: `unsafe.AtomicAdd` adds to the number a raw pointer points at in one step, and `c.n` is of type `unsafe.Cell[int64]`
+  at fail/atomic_on_no_pointer.cb:15:20
+   |
+15 |         unsafe.AtomicAdd(c.n, 1)
+   |                          ^^^ this is no raw pointer
+   |
+help: for the pointer to what the cell holds, write `unsafe.CellData(&c.n)`
+
+error[E0801]: `unsafe.AtomicAdd` takes a raw pointer, and `&n` is a borrow
+  at fail/atomic_on_no_pointer.cb:16:20
+   |
+16 |         unsafe.AtomicAdd(&n, 1)
+   |                          ^^ `&` lends a place, and makes no pointer
+   |
+note: comeback has no pointers to variables in safe code. A raw pointer to a place is made by `unsafe.Addr(&x)`, and the pointer to what a cell holds by `unsafe.CellData(&c)`: the compiler checks nothing that is done through either
+help: make the pointer with `unsafe.Addr`
+   |
+16 |         unsafe.AtomicAdd(unsafe.Addr(&n), 1)
+   |                          ++++++++++++  +
+
+error[E0801]: `unsafe.AtomicAdd` takes a raw pointer, and `&c.n` is a borrow
+  at fail/atomic_on_no_pointer.cb:17:20
+   |
+17 |         unsafe.AtomicAdd(&c.n, 1)
+   |                          ^^^^ `&` lends a place, and makes no pointer
+   |
+note: comeback has no pointers to variables in safe code. A raw pointer to a place is made by `unsafe.Addr(&x)`, and the pointer to what a cell holds by `unsafe.CellData(&c)`: the compiler checks nothing that is done through either
+help: make the pointer with `unsafe.CellData`
+   |
+17 |         unsafe.AtomicAdd(unsafe.CellData(&c.n), 1)
+   |                          ++++++++++++++++    +
+
+error[E0801]: `unsafe.Read` takes a raw pointer, and `&n` is a borrow
+  at fail/atomic_on_no_pointer.cb:18:23
+   |
+18 |         println(unsafe.Read(&n))
+   |                             ^^ `&` lends a place, and makes no pointer
+   |
+note: comeback has no pointers to variables in safe code. A raw pointer to a place is made by `unsafe.Addr(&x)`, and the pointer to what a cell holds by `unsafe.CellData(&c)`: the compiler checks nothing that is done through either
+help: make the pointer with `unsafe.Addr`
+   |
+18 |         println(unsafe.Read(unsafe.Addr(&n)))
+   |                             ++++++++++++  +
+
+error[E0422]: `unsafe.AtomicLoad` reads the storage a raw pointer points at in one step, and an `unsafe.Pointer` does not say what is there
+  at fail/atomic_on_no_pointer.cb:19:29
+   |
+19 |         println(unsafe.AtomicLoad(any))
+   |                                   ^^^ this pointer has no type to read or write
+   |
+note: `unsafe.Pointer` is a raw pointer to anything, as `void*` is in C
+help: say what the pointer points at with a conversion: `unsafe.Ptr[T](any)`, with the type for `T`
+
+error[E1002]: `unsafe.Null` has no type of its own, and nothing here gives it one
+  at fail/atomic_on_no_pointer.cb:20:29
+   |
+20 |         println(unsafe.AtomicLoad(unsafe.Null))
+   |                                   ^^^^^^^^^^^ a null pointer to what?
+   |
+note: `unsafe.Null` is the null pointer of every raw pointer type: it takes its type from the variable it is stored in, or from the pointer it is compared with
+help: declare the variable with its type, as in `var p unsafe.Ptr[int]`, whose zero value is the null pointer
+help: or convert it: `unsafe.Ptr[int](unsafe.Null)`
+
+cb: found 7 errors; run `cb explain E0422` to read more about the first

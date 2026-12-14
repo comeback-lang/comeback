@@ -1,0 +1,14 @@
+error[E1007]: `toupper` is an `extern` function and cannot be used as a value
+  at fail/extern_passed_as_argument.cb:14:13
+   |
+ 5 | extern func toupper(ch c.int) c.int
+   | ~~~~~~ `toupper` is declared `extern` here
+  ...
+14 |     each("ab", toupper)
+   |                ^^^^^^^ `toupper` is not called here
+   |
+note: only an `unsafe` block may call an `extern` function: the compiler cannot check a function of C, and the block marks where the program answers for the call. A function value is called wherever it ends up, by code that cannot know what it holds, so no block would answer for those calls
+help: to pass it on, write a function literal that makes the call in a block: `func(ch c.int) c.int { unsafe { return toupper(ch) } }`
+help: the literal is a function like any other: the block in it answers for every call that is made through the value
+
+cb: found 1 error; run `cb explain E1007` to read more about it

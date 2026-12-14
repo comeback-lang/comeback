@@ -1,0 +1,11 @@
+package main
+
+import "unsafe"
+
+func main() {
+	x := 1
+	unsafe {
+		p := unsafe.Addr(&x)
+		println(p == unsafe.Null)
+	}
+}

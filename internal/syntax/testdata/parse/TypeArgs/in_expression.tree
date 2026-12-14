@@ -1,0 +1,31 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Assign :=
+        left:
+          Ident q
+        right:
+          Call
+            function: Index
+              operand: Selector
+                operand: Ident unsafe
+                name: Ident Ptr
+              index: Ident int
+            arguments:
+              Ident p
+      VarDecl
+        VarSpec
+          names:
+            Ident r
+          values:
+            Call
+              function: Index
+                operand: Selector
+                  operand: Ident unsafe
+                  name: Ident Ptr
+                index: SliceType
+                  element: Ident byte
+              arguments:
+                Ident q

@@ -1,0 +1,31 @@
+package main
+
+import "unsafe"
+
+type Handle int
+
+func (h inout Handle) cleanup() {}
+
+type Pair struct {
+	a int32
+	b int32
+}
+
+func main() {
+	done := false
+	ratio := 1.5
+	pair := Pair{}
+	name := "a"
+	owner := new(int)
+	h := Handle(3)
+	cell := unsafe.Cell[int](1)
+	unsafe {
+		println(unsafe.AtomicLoad(unsafe.Addr(&done)))
+		println(unsafe.AtomicLoad(unsafe.Addr(&ratio)))
+		println(unsafe.AtomicLoad(unsafe.Addr(&pair)).a)
+		println(unsafe.AtomicLoad(unsafe.Addr(&name)))
+		_ = unsafe.AtomicLoad(unsafe.Addr(&owner))
+		_ = unsafe.AtomicLoad(unsafe.Addr(&h))
+		_ = unsafe.AtomicLoad(unsafe.Addr(&cell))
+	}
+}

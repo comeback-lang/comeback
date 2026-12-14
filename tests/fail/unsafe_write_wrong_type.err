@@ -1,0 +1,7 @@
+error[E0402]: `"one"` is a string, but the value that `unsafe.Write` stores is `int`
+  at fail/unsafe_write_wrong_type.cb:9:19
+  |
+9 |         unsafe.Write(p, "one")
+  |                         ^^^^^ expected `int`, found a string
+
+cb: found 1 error; run `cb explain E0402` to read more about it

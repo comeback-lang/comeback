@@ -1,0 +1,11 @@
+package main
+
+import "c"
+
+extern func getpid() c.int
+
+var pid = getpid()
+
+func main() {
+	println(int(pid))
+}

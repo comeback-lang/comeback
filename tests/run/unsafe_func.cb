@@ -1,0 +1,123 @@
+// An unsafe func is a function whose caller answers for something the compiler cannot
+// check. It is called in an unsafe block, and its own body still keeps what it does
+// through raw pointers in blocks.
+package main
+
+import "unsafe"
+
+type Buf struct {
+	data unsafe.Ptr[int]
+	n    int
+}
+
+// set stores v at index i. The caller answers for i: nothing checks it.
+unsafe func (b inout Buf) set(i int, v int) {
+	unsafe {
+		*unsafe.Add(b.data, i) = v
+	}
+}
+
+unsafe func (b Buf) get(i int) int {
+	unsafe {
+		return *unsafe.Add(b.data, i)
+	}
+}
+
+unsafe func fill(p unsafe.Ptr[int], n int, v int) {
+	for i := 0; i < n; i++ {
+		unsafe {
+			*unsafe.Add(p, i) = v
+		}
+	}
+}
+
+unsafe func sum(p unsafe.Ptr[int], n int) int {
+	total := 0
+	unsafe {
+		w := unsafe.Slice(p, n)
+		for _, x := range w {
+			total += x
+		}
+	}
+	return total
+}
+
+unsafe func twice(p unsafe.Ptr[int], n int) int {
+	unsafe {
+		return sum(p, n) + sum(p, n)
+	}
+}
+
+// put gives raw storage its first value, of a move type: the storage owns it after.
+unsafe func put(p unsafe.Ptr[[]int], v sink []int) {
+	unsafe {
+		unsafe.Write(p, v)
+	}
+}
+
+// take gives the value back, and the storage holds none afterwards.
+unsafe func take(p unsafe.Ptr[[]int]) []int {
+	unsafe {
+		return unsafe.Read(p)
+	}
+}
+
+// grow lends the storage as the caller's own variable would be lent.
+unsafe func grow(p unsafe.Ptr[[]int], v int) {
+	unsafe {
+		*p = append(*p, v)
+	}
+}
+
+func word(n int) string {
+	out := ""
+	for i := 0; i < n; i++ {
+		out += "ab"
+	}
+	return out
+}
+
+unsafe func rename(p unsafe.Ptr[string], name sink string) string {
+	unsafe {
+		old := unsafe.Read(p)
+		unsafe.Write(p, name)
+		return old
+	}
+}
+
+func moves() {
+	held := []int{1}
+	ph := unsafe.Addr(&held)
+	unsafe {
+		old := take(ph)
+		put(ph, []int{4, 5})
+		grow(ph, 6)
+		println(len(old), len(*ph), (*ph)[2])
+	}
+	println(len(held), held[0])
+	name := word(1)
+	pn := unsafe.Addr(&name)
+	unsafe {
+		println(rename(pn, word(2)), *pn)
+	}
+	println(name)
+}
+
+func main() {
+	moves()
+	var store [4]int
+	p := unsafe.Addr(&store[0])
+	unsafe {
+		fill(p, 4, 3)
+		println(sum(p, 4), twice(p, 4))
+	}
+	b := Buf{data: p, n: 4}
+	unsafe {
+		b.set(2, 10)
+		println(b.get(2), sum(p, 4))
+		defer fill(p, 4, 0)
+	}
+	f := func(i int) int { unsafe { return b.get(i) } }
+	println(f(2), f(0))
+	println(store[2])
+}

@@ -1,0 +1,11 @@
+package main
+
+import "c"
+
+extern func write(fd c.int, p []byte) c.ssize_t
+
+func main() {
+	unsafe {
+		write(1, []byte("hi"))
+	}
+}

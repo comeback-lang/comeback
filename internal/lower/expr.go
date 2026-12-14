@@ -242,9 +242,42 @@ func (l *lowerer) placeUnder(node int32) bool {
 // written before: fields and methods are reached through a pointer, so the path goes on
 // to what the pointer owns when the expression is one.
 func (l *lowerer) base(node int32) path {
+	if l.under(l.typeOf(node)) == types.KindRaw {
+		return l.pointee(l.value(node, types.Invalid), l.span(node))
+	}
 	p := l.path(node)
 	p.steps = append(p.steps, step{deref: true})
 	return p
+}
+
+// ownMethod reports whether a method that was selected on an expression of a raw
+// pointer type is one of that type itself, `type Handle unsafe.Ptr[T]` with a method
+// on `Handle`: it is called on the pointer, and nothing is reached through it.
+func (l *lowerer) ownMethod(node int32, sel types.Selection) bool {
+	return sel.Kind == types.MethodSel && len(sel.Path) == 0 && sel.Recv == l.typeOf(node)
+}
+
+// selected lowers the expression a method is selected on: as base does, but for a
+// method of a raw pointer type itself.
+func (l *lowerer) selected(node int32, sel types.Selection) path {
+	if l.under(l.typeOf(node)) == types.KindRaw && l.ownMethod(node, sel) {
+		return l.path(node)
+	}
+	return l.base(node)
+}
+
+// pointee returns the place a raw pointer points at: a temporary that stands for it,
+// as a borrow stands for a place. The value of the pointer is read once, here; nothing
+// is lent and nothing is tested, so two such places never meet in the ownership
+// checker, also where they are one place.
+func (l *lowerer) pointee(pointer mir.Operand, span source.Span) path {
+	T := &l.info.Types
+	pointer = l.fix(pointer, span)
+	elem := T.Elem(T.Underlying(pointer.Type))
+	l.f.Locals = append(l.f.Locals, mir.Local{Kind: mir.LocalTemp, Type: elem, Ref: true, Dependent: true, Span: span})
+	local := int32(len(l.f.Locals) - 1)
+	l.emit(mir.Stmt{Kind: mir.StmtAssign, Rv: mir.RvPointee, Dest: mir.LocalPlace(local), A: pointer, Mut: true, Span: span})
+	return path{root: mir.LocalPlace(local), typ: elem, steps: []step{}}
 }
 
 // pathFor lowers the place a borrow stands for. write is set when the borrow is made to

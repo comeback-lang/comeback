@@ -1,0 +1,16 @@
+package main
+
+import "unsafe"
+
+func two(a inout []int, b inout []int) {
+}
+
+func main() {
+	xs := []int{1}
+	x := 1
+	p := unsafe.Addr(&x)
+	unsafe {
+		*p = 2
+		two(&xs, &xs)
+	}
+}

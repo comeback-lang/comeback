@@ -1,0 +1,27 @@
+package main
+
+import (
+	"c"
+	"unsafe"
+)
+
+// Fd is a descriptor that closes itself.
+type Fd c.int
+
+func (f inout Fd) cleanup() {}
+
+// Block is memory of C that frees itself.
+type Block unsafe.Pointer
+
+func (b inout Block) cleanup() {}
+
+extern func dup(fd c.int) Fd
+extern func malloc(n c.size_t) Block
+extern func free(p sink Block)
+
+func main() {
+	unsafe {
+		_ = dup(-1)
+		free(malloc(8))
+	}
+}

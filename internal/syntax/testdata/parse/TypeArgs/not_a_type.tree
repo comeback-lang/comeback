@@ -1,0 +1,8 @@
+File package=main
+
+error[E0101]: expected a type, found number `3`
+  at TypeArgs/not_a_type.cb:3:18
+  |
+3 | var p unsafe.Ptr[3]
+  |                 ~ the type argument list starts here
+  |                  ^ a type argument goes here

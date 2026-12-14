@@ -18,16 +18,19 @@
 //
 // Contextual keywords. inout, sink and or are keywords only where a production names
 // them. tree-sitter reads a word as a keyword wherever the keyword may stand, so the
-// few places where the same word may also be a name say so (see modeWord).
+// few places where the same word may also be a name say so (see modeWord). unsafe is a
+// keyword in two places only, before the block of an UnsafeStmt and before the func of
+// a declaration, and the name of a package nearly everywhere else, so every place
+// where a name may stand reads the word as one (see name).
 //
 // Forms the compiler does not compile yet. grammar.ebnf lists only what this version of
 // the compiler reads; it reports the other forms of the language as valid comeback that
 // it does not compile yet (E0199). They are read here too, so that a file that holds
 // one is colored as the language has it. Some are Go's, which the specification keeps
-// unchanged: goroutines, channels, select, goto, generics and struct tags. The others
-// are comeback's own, as the specification writes them: shared T, view struct, the
-// from clause, extern declarations and closed enums. The comment above each such rule
-// says which.
+// unchanged: goroutines, channels, select, goto, type parameters and struct tags. The
+// others are comeback's own, as the specification writes them: shared T, view struct,
+// the from clause, extern blocking declarations and closed enums. The comment above
+// each such rule says which.
 
 /* eslint-disable arrow-parens, camelcase, max-len */
 
@@ -106,8 +109,7 @@ module.exports = grammar({
     // PackageClause = "package" PackageName .
     package_clause: $ => seq('package', field('name', $._package_identifier)),
 
-    // TopLevelDecl = Declaration | FunctionDecl | MethodDecl .
-    // comeback's extern declarations are read too.
+    // TopLevelDecl = Declaration | FunctionDecl | MethodDecl | ExternDecl .
     _top_level_declaration: $ => choice(
       $._declaration,
       $.function_declaration,
@@ -139,7 +141,7 @@ module.exports = grammar({
     // A type without a value is read too, so that it is colored while the compiler
     // explains that the value is missing (E0411).
     const_spec: $ => prec.left(seq(
-      commaSep1(field('name', $.identifier)),
+      commaSep1(field('name', name($))),
       optional(choice(
         seq(optional(field('type', $._type)), '=', field('value', $.expression_list)),
         field('type', $._type),
@@ -199,7 +201,7 @@ module.exports = grammar({
 
     // VarSpec = IdentifierList ( Type [ "=" ExpressionList ] | "=" ExpressionList ) .
     var_spec: $ => seq(
-      commaSep1(field('name', $.identifier)),
+      commaSep1(field('name', name($))),
       choice(
         seq(field('type', $._type), optional(seq('=', field('value', $.expression_list)))),
         seq('=', field('value', $.expression_list)),
@@ -211,18 +213,20 @@ module.exports = grammar({
 
     // ---- Functions and methods
 
-    // FunctionDecl = "func" identifier Signature Block .
+    // FunctionDecl = [ "unsafe" ] "func" identifier Signature Block .
     // Go's type parameters are read too.
     function_declaration: $ => seq(
+      optional('unsafe'),
       'func',
-      field('name', $.identifier),
+      field('name', name($)),
       optional(field('type_parameters', $.type_parameter_list)),
       ...signature($),
       field('body', $.block),
     ),
 
-    // MethodDecl = "func" Receiver identifier Signature Block .
+    // MethodDecl = [ "unsafe" ] "func" Receiver identifier Signature Block .
     method_declaration: $ => seq(
+      optional('unsafe'),
       'func',
       field('receiver', $.receiver),
       field('name', $._field_identifier),
@@ -231,20 +235,21 @@ module.exports = grammar({
       field('body', $.block),
     ),
 
-    // comeback's extern declaration: "extern" [ "blocking" ] "func" identifier Signature,
-    // a function of C, which has no body.
+    // ExternDecl = "extern" "func" identifier Signature .
+    // A function of C: it has no receiver and no body. comeback's extern blocking, which
+    // tells the scheduler that the call may block, is read too.
     extern_declaration: $ => seq(
       'extern',
       optional('blocking'),
       'func',
-      field('name', $.identifier),
+      field('name', name($)),
       ...signature($),
     ),
 
     // Receiver = "(" [ identifier [ Mode ] ] Type ")" .
     receiver: $ => seq(
       '(',
-      optional(seq(field('name', $.identifier), optional(field('mode', $.mode)))),
+      optional(seq(field('name', name($)), optional(field('mode', $.mode)))),
       field('type', $._type),
       ')',
     ),
@@ -267,11 +272,11 @@ module.exports = grammar({
     // (a, b int) is read as two names and a type, or as a type, a name and a type; a
     // parameter without a name loses, so that the first reading wins.
     parameter_declaration: $ => choice(
-      seq(commaSep1(field('name', $.identifier)), optional(field('mode', $.mode)), field('type', $._type)),
+      seq(commaSep1(field('name', name($))), optional(field('mode', $.mode)), field('type', $._type)),
       prec.dynamic(-1, field('type', $._type)),
     ),
     variadic_parameter_declaration: $ => seq(
-      optional(seq(commaSep1(field('name', $.identifier)), optional(field('mode', $.mode)))),
+      optional(seq(commaSep1(field('name', name($))), optional(field('mode', $.mode)))),
       '...',
       field('type', $._type),
     ),
@@ -293,7 +298,7 @@ module.exports = grammar({
     _plain_type: $ => choice($._core_type, $.optional_type),
     optional_type: $ => seq(field('type', $._plain_type), '?'),
 
-    // CoreType = TypeName | TypeLit | "(" Type ")" .
+    // CoreType = TypeName [ TypeArgs ] | TypeLit | "(" Type ")" .
     // TypeLit = ArrayType | SliceType | MapType | StructType | InterfaceType |
     //           PointerType | FunctionType .
     _core_type: $ => choice(
@@ -322,7 +327,8 @@ module.exports = grammar({
       prec(1, alias('shared', $.type_identifier)),
     ),
 
-    // Go's generic type: a TypeName with TypeArgs = "[" TypeList [ "," ] "]" .
+    // A TypeName with its TypeArgs, as in unsafe.Ptr[int].
+    // TypeArgs = "[" TypeList [ "," ] "]" .
     generic_type: $ => seq(
       field('type', $._type_name),
       field('type_arguments', $.type_arguments),
@@ -426,7 +432,7 @@ module.exports = grammar({
 
     // Statement = Declaration | LabeledStmt | SimpleStmt | ReturnStmt | BreakStmt |
     //             ContinueStmt | FallthroughStmt | Block | IfStmt | SwitchStmt | ForStmt |
-    //             DeferStmt .
+    //             DeferStmt | UnsafeStmt .
     // Go's GoStmt, GotoStmt and SelectStmt are read too.
     _statement: $ => choice(
       $._declaration,
@@ -442,6 +448,7 @@ module.exports = grammar({
       $.type_switch_statement,
       $.for_statement,
       $.defer_statement,
+      $.unsafe_statement,
       $.go_statement,
       $.goto_statement,
       $.select_statement,
@@ -504,6 +511,12 @@ module.exports = grammar({
 
     // DeferStmt = "defer" Expression .
     defer_statement: $ => seq('defer', $._expression),
+
+    // UnsafeStmt = "unsafe" Block .
+    // unsafe is a keyword where a statement starts and a "{" follows it; the precedence
+    // says so, against the composite literal of a type named unsafe. Everywhere else in
+    // a statement it is a name, as in unsafe.Write(p, v) or unsafe := 3.
+    unsafe_statement: $ => prec(1, seq('unsafe', field('body', $.block))),
 
     // Go's GoStmt = "go" Expression .
     go_statement: $ => seq('go', $._expression),
@@ -663,7 +676,7 @@ module.exports = grammar({
       'or',
       choice(
         'return',
-        seq(optional(field('name', $.identifier)), field('handler', $.block)),
+        seq(optional(field('name', name($))), field('handler', $.block)),
       ),
     ),
 
@@ -673,7 +686,7 @@ module.exports = grammar({
     // Literal = BasicLit | CompositeLit | FunctionLit .
     // BasicLit = int_lit | float_lit | rune_lit | string_lit .
     _primary_expression: $ => choice(
-      $.identifier,
+      name($),
       alias('shared', $.identifier),
       $.int_literal,
       $.float_literal,
@@ -701,10 +714,12 @@ module.exports = grammar({
     )),
 
     // Index = "[" Expression "]" .
+    // A type may stand as the index, as in argument_list: in an expression, a type with
+    // its type arguments reads as an index, and unsafe.Ptr[[]byte](p) as a call of one.
     index_expression: $ => prec(PREC.primary, seq(
       field('operand', $._primary_expression),
       '[',
-      field('index', $._expression),
+      field('index', choice($._expression, $._argument_type)),
       ']',
     )),
 
@@ -803,11 +818,12 @@ module.exports = grammar({
     // ---- Names
 
     // identifier = letter { letter | unicode_digit } .
+    // The word unsafe is a name in each of these too (see name).
     identifier: _ => /[_\p{L}][_\p{L}\p{Nd}]*/,
-    _type_identifier: $ => alias($.identifier, $.type_identifier),
-    _field_identifier: $ => alias($.identifier, $.field_identifier),
-    _package_identifier: $ => alias($.identifier, $.package_identifier),
-    _label_name: $ => alias($.identifier, $.label_name),
+    _type_identifier: $ => alias(choice($.identifier, 'unsafe'), $.type_identifier),
+    _field_identifier: $ => alias(choice($.identifier, 'unsafe'), $.field_identifier),
+    _package_identifier: $ => alias(choice($.identifier, 'unsafe'), $.package_identifier),
+    _label_name: $ => alias(choice($.identifier, 'unsafe'), $.label_name),
 
     // ---- Literals
 
@@ -878,7 +894,7 @@ function signature($) {
     field('parameters', $.parameter_list),
     optional(field('result', choice($.parameter_list, $._plain_type))),
     optional(seq('!', field('error', $._plain_type))),
-    optional(seq('from', field('from', $.identifier))),
+    optional(seq('from', field('from', name($)))),
   ];
 }
 
@@ -896,6 +912,14 @@ function block($, item) {
 // may both stand: in an interface, inout() is a method named inout.
 function modeWord($, name) {
   return alias(choice('inout', 'sink'), name);
+}
+
+// name returns an identifier, the word unsafe included. unsafe is a keyword only before
+// the block of an UnsafeStmt and before the func of a declaration; tree-sitter reads
+// the word as that keyword wherever a name may stand as well, so each such place reads
+// it as a name here: func unsafe(), unsafe := 3, x.unsafe, and the package unsafe.
+function name($) {
+  return choice($.identifier, alias('unsafe', $.identifier));
 }
 
 // commaSep1 returns one or more of a rule, separated by commas.

@@ -1,0 +1,19 @@
+package main
+
+type Closer interface {
+	sink Close()
+	Name() string
+}
+
+type File struct {
+	name string
+}
+
+func (f sink File) Close()   {}
+func (f File) Name() string { return f.name }
+
+func main() {
+	var a Closer = File{name: "a" + "b"}
+	defer a.Close()
+	println(a.Name())
+}

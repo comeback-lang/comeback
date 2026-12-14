@@ -1,0 +1,14 @@
+error[E0811]: `c` is moved while `r` borrows from it
+  at fail/sink_interface_method_while_borrowed.cb:32:2
+   |
+31 |     r := &c
+   |          ~~ `r` borrows `c` here
+32 |     c.Close()
+   |     ^ `c` is moved here
+33 |     println(r.Name())
+   |             ~~~~~~~~ `r` is used here, after that
+   |
+note: a borrow refers to a value where it is; a value that is moved is no longer there, and the borrow would be left with storage that holds nothing
+help: use `r` for the last time before `c` is moved: a borrow ends where it is last used
+
+cb: found 1 error; run `cb explain E0811` to read more about it

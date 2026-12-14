@@ -1,0 +1,5 @@
+package main
+
+extern func write(fd c.int, buf unsafe.Pointer, n c.size_t) c.ssize_t
+
+func main() {}

@@ -1,0 +1,76 @@
+// The exit program of milestone 6, second part: a doubly linked list with raw pointers
+// both ways, in a package of its own, used here with no block.
+package main
+
+import "example.com/app/list"
+
+func entry(key string, n int) list.Entry {
+	values := []int{}
+	for i := 1; i <= n; i++ {
+		values = append(values, i*n)
+	}
+	return list.Entry{Key: key, Values: values}
+}
+
+func show(l list.List) {
+	line := ""
+	l.Each(func(e list.Entry) {
+		line += e.Key + " "
+	})
+	back := ""
+	total := 0
+	l.EachBack(func(e list.Entry) {
+		back += e.Key + " "
+		for _, v := range e.Values {
+			total += v
+		}
+	})
+	println(l.Len(), "forward:", line, "back:", back, "sum:", total)
+}
+
+func main() {
+	l := list.New()
+	show(l)
+	l.PushBack(entry("c", 3))
+	l.PushBack(entry("d", 4))
+	l.PushFront(entry("b", 2))
+	l.PushFront(entry("a", 1))
+	l.PushBack(entry("e", 5))
+	show(l)
+	if gone := l.Remove("c") {
+		println("removed", gone.Key, len(gone.Values))
+	}
+	if gone := l.Remove("nothing") {
+		println("removed", gone.Key)
+	} else {
+		println("no such key")
+	}
+	show(l)
+	if l.Change("d", func(e inout list.Entry) {
+		e.Values = append(e.Values, 100)
+		e.Key = "D"
+	}) {
+		println("changed")
+	}
+	show(l)
+	if first := l.PopFront() {
+		println("first", first.Key)
+	}
+	if last := l.PopBack() {
+		println("last", last.Key)
+		l.PushFront(last)
+	}
+	show(l)
+	if only := l.Remove("b") {
+		println("removed", only.Key)
+	}
+	_ = l.PopFront()
+	_ = l.PopBack()
+	show(l)
+	if nothing := l.PopBack() {
+		println("an entry in an empty list:", nothing.Key)
+	}
+	l.PushBack(entry("z", 2))
+	l.PushBack(entry("y", 1))
+	show(l)
+}

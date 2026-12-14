@@ -38,9 +38,10 @@ test:
 
 # Golden, must-fail and MIR suites, run through the freshly built cb. After the cases,
 # every fix the compiler offers in a must-fail case is applied and the result compiled,
-# and what the README shows is run.
+# and what the README shows is run. Last, clang is asked for the widths of the types
+# of package `c` on every target.
 golden: build
-    CB_GOLDEN=1 CB_BIN="{{justfile_directory()}}/{{bin}}" go test ./tests -run '^(TestGolden|TestCheck|TestFixes|TestReadme|TestTwoNamesForAMap|TestLargeFrameIsReported)$' -count=1 -v
+    CB_GOLDEN=1 CB_BIN="{{justfile_directory()}}/{{bin}}" go test ./tests -run '^(TestGolden|TestCheck|TestFixes|TestReadme|TestTwoNamesForAMap|TestLargeFrameIsReported|TestCTypesAgreeWithClang)$' -count=1 -v
 
 # Rewrite the golden expectation files from what cb produces now. Review the diff afterwards.
 golden-update: build
@@ -61,7 +62,7 @@ sanitize: build
 # layout of its module. Needs wasi-libc, lld and clang's compiler runtime for wasm32,
 # and Node; skipped with a message where they are missing (CB_WASI=required fails then).
 wasi: build
-    CB_WASI="${CB_WASI:-1}" CB_BIN="{{justfile_directory()}}/{{bin}}" go test ./tests -run '^(TestWasi|TestWasiLimits|TestWasiModule)$' -count=1 -v
+    CB_WASI="${CB_WASI:-1}" CB_BIN="{{justfile_directory()}}/{{bin}}" go test ./tests -run '^(TestWasi|TestWasiLimits|TestWasiModule|TestWasiExternMismatch)$' -count=1 -v
 
 # Linux x86-64 only, as the CI job of the editors; the download is checked against its
 # pinned hash.

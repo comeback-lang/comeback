@@ -1,0 +1,27 @@
+error[E0402]: `q` is of type `raw.Pointer`, but variable `p` is `raw.Ptr[int]`
+  at fail/raw_pointer_named_by_import.cb:7:23
+  |
+7 |     var p raw.Ptr[int] = q
+  |           ~~~~~~~~~~~~ variable `p` is declared here
+  |                          ^ expected `raw.Ptr[int]`, found `raw.Pointer`
+  |
+note: a raw pointer that says what it points at can stand where a `raw.Pointer` is asked for; the other way round is a claim about what lies at the address, and the program writes it
+help: say that the address holds an `int`
+  |
+7 |     var p raw.Ptr[int] = raw.Ptr[int](q)
+  |                          +++++++++++++ +
+
+error[E0503]: `p` is always there: it is of type `raw.Ptr[int]`
+  at fail/raw_pointer_named_by_import.cb:8:15
+  |
+8 |     println(p == none)
+  |             ~ this is `raw.Ptr[int]`
+  |                  ^^^^ only an optional, written `T?`, can be compared with `none`
+  |
+note: a raw pointer is never missing, but it may be null, which is another thing: the null pointer has a name of its own
+help: compare with the null pointer
+  |
+8 |     println(p == raw.Null)
+  |                  ~~~~~~~~
+
+cb: found 2 errors; run `cb explain E0402` to read more about the first

@@ -1,0 +1,10 @@
+error[E1102]: a parameter of the `extern` function `atexit` cannot have the type `func()`
+  at fail/extern_parameter_function.cb:5:22
+  |
+5 | extern func atexit(f func()) c.int
+  |                      ^^^^^^ a function value of comeback is not a function pointer of C
+  |
+note: an `extern` signature names the types that C has too: the types of package `c` (`c.int`, `c.size_t`, `c.double` and the others), raw pointers, and the numbers whose width the name fixes (`int8` to `int64`, `uint8` to `uint64`, `uintptr`, `float32`, `float64`)
+note: a function value holds what it captured beside its code and is called in comeback's own way: C could not call it
+
+cb: found 1 error; run `cb explain E1102` to read more about it

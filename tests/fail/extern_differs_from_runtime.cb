@@ -1,0 +1,15 @@
+package main
+
+import (
+	"c"
+	"unsafe"
+)
+
+extern func write(fd c.int, p unsafe.Ptr[byte], n c.int) c.int
+
+func main() {
+	text := []byte("hi\n")
+	unsafe {
+		write(1, unsafe.SliceData(&text), 3)
+	}
+}

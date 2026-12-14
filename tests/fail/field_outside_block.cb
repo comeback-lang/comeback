@@ -1,0 +1,15 @@
+package main
+
+import "unsafe"
+
+type T struct {
+	a int
+}
+
+func main() {
+	t := T{a: 1}
+	p := unsafe.Addr(&t)
+	if p.a > 0 {
+		println("yes")
+	}
+}

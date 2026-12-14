@@ -1,0 +1,16 @@
+package main
+
+import "c"
+
+type Pair struct {
+	quot c.int
+	rem  c.int
+}
+
+extern func show(p Pair)
+
+func main() {
+	unsafe {
+		show(Pair{quot: 1, rem: 2})
+	}
+}

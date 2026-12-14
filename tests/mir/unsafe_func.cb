@@ -1,0 +1,19 @@
+package main
+
+import "unsafe"
+
+unsafe func set(p unsafe.Ptr[int], v int) {
+	unsafe {
+		*p = v
+	}
+}
+
+func main() {
+	x := 0
+	p := unsafe.Addr(&x)
+	unsafe {
+		set(p, 1)
+		defer set(p, 2)
+	}
+	println(x)
+}

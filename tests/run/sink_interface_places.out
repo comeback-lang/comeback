@@ -1,0 +1,22 @@
+fields
+  Pipe.Close second
+  token 2 dies
+  Pipe.Close third
+  token 3 dies
+pointer
+  File.Close owned
+  token 5 dies
+  File.Close owned too
+  token 6 dies
+flags
+  File.Close maybe
+  token 40 dies
+ picked true
+ picked false
+  token 40 dies
+optional
+  Pipe.Close inside
+  token 7 dies
+end
+  token 1 dies
+  token 4 dies

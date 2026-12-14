@@ -1,0 +1,9 @@
+error[E0422]: `unsafe.Add` moves a raw pointer, and `n` is of type `int`
+  at fail/add_to_number.cb:7:18
+  |
+7 |     p := unsafe.Add(n, 1)
+  |                     ^ this is no raw pointer
+  |
+note: `unsafe.Add(p, n)` moves an `unsafe.Ptr[T]` by `n` elements, and an `unsafe.Pointer` by `n` bytes
+
+cb: found 1 error; run `cb explain E0422` to read more about it

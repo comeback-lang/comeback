@@ -1,0 +1,332 @@
+=================
+UnsafeStmt: block
+=================
+
+package main
+
+func main() {
+	unsafe {
+		*p = 1
+	}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (unsafe_statement
+        (block
+          (assignment_statement
+            (expression_list
+              (unary_expression
+                (identifier)))
+            (expression_list
+              (int_literal))))))))
+
+=================
+UnsafeStmt: empty
+=================
+
+package main
+
+func main() {
+	unsafe {}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (unsafe_statement
+        (block)))))
+
+===================
+UnsafeStmt: in case
+===================
+
+package main
+
+func main() {
+	switch n {
+	case 1:
+		unsafe { free(p) }
+	}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (expression_switch_statement
+        (identifier)
+        (expression_case
+          (expression_list
+            (int_literal))
+          (unsafe_statement
+            (block
+              (expression_statement
+                (call_expression
+                  (identifier)
+                  (argument_list
+                    (identifier)))))))))))
+
+==================
+UnsafeStmt: nested
+==================
+
+package main
+
+func main() {
+	if ok {
+		unsafe {
+			unsafe.Write(p, v)
+		}
+	}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (if_statement
+        (identifier)
+        (block
+          (unsafe_statement
+            (block
+              (expression_statement
+                (call_expression
+                  (selector_expression
+                    (identifier)
+                    (field_identifier))
+                  (argument_list
+                    (identifier)
+                    (identifier)))))))))))
+
+========================
+UnsafeStmt: package name
+========================
+
+package main
+
+func main() {
+	unsafe.Write(p, v)
+	n := unsafe.Sizeof(x)
+	unsafe := 3
+	unsafe++
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (expression_statement
+        (call_expression
+          (selector_expression
+            (identifier)
+            (field_identifier))
+          (argument_list
+            (identifier)
+            (identifier))))
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (call_expression
+            (selector_expression
+              (identifier)
+              (field_identifier))
+            (argument_list
+              (identifier)))))
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (int_literal)))
+      (inc_statement
+        (identifier)))))
+
+==================================================
+UnsafeStmt: after a label, a semicolon and a brace
+==================================================
+
+package main
+
+func main() {
+again:
+	unsafe { step() }
+	n++; unsafe { *p = n }
+	if n < 3 { unsafe { *q = n } } else { goto again }
+	func() { unsafe {} }()
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (labeled_statement
+        (label_name)
+        (unsafe_statement
+          (block
+            (expression_statement
+              (call_expression
+                (identifier)
+                (argument_list))))))
+      (inc_statement
+        (identifier))
+      (unsafe_statement
+        (block
+          (assignment_statement
+            (expression_list
+              (unary_expression
+                (identifier)))
+            (expression_list
+              (identifier)))))
+      (if_statement
+        (binary_expression
+          (identifier)
+          (int_literal))
+        (block
+          (unsafe_statement
+            (block
+              (assignment_statement
+                (expression_list
+                  (unary_expression
+                    (identifier)))
+                (expression_list
+                  (identifier))))))
+        (block
+          (goto_statement
+            (label_name))))
+      (expression_statement
+        (call_expression
+          (func_literal
+            (parameter_list)
+            (block
+              (unsafe_statement
+                (block))))
+          (argument_list))))))
+
+================================================
+UnsafeStmt: unsafe as a name next to the keyword
+================================================
+
+package main
+
+func main() {
+	unsafe := unsafe.Pointer(p)
+	unsafe {
+		unsafe.Write(unsafe, v)
+	}
+	if unsafe := risky(); unsafe {
+		return
+	}
+	for unsafe {
+	}
+	switch unsafe {
+	}
+	x := unsafe{1}
+	unsafe{}
+unsafe:
+	for {
+		break unsafe
+	}
+	return x.unsafe
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (call_expression
+            (selector_expression
+              (identifier)
+              (field_identifier))
+            (argument_list
+              (identifier)))))
+      (unsafe_statement
+        (block
+          (expression_statement
+            (call_expression
+              (selector_expression
+                (identifier)
+                (field_identifier))
+              (argument_list
+                (identifier)
+                (identifier))))))
+      (if_statement
+        (short_var_declaration
+          (expression_list
+            (identifier))
+          (expression_list
+            (call_expression
+              (identifier)
+              (argument_list))))
+        (identifier)
+        (block
+          (return_statement)))
+      (for_statement
+        (identifier)
+        (block))
+      (expression_switch_statement
+        (identifier))
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (composite_literal
+            (type_identifier)
+            (literal_value
+              (literal_element
+                (int_literal))))))
+      (unsafe_statement
+        (block))
+      (labeled_statement
+        (label_name)
+        (for_statement
+          (block
+            (break_statement
+              (label_name)))))
+      (return_statement
+        (expression_list
+          (selector_expression
+            (identifier)
+            (field_identifier)))))))

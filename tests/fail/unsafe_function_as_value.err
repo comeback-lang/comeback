@@ -1,0 +1,10 @@
+error[E0403]: `unsafe.Read` can only be called
+  at fail/unsafe_function_as_value.cb:6:7
+  |
+6 |     f := unsafe.Read
+  |          ^^^^^^^^^^^ `unsafe.Read` is not called here
+  |
+note: the compiler knows this function and checks each call of it by rules of its own, so it is not a value: it cannot be stored or passed
+help: to pass it on, write a function literal that calls it
+
+cb: found 1 error; run `cb explain E0403` to read more about it

@@ -1,0 +1,81 @@
+// A struct whose fields are types of C is laid out as C lays out the same declaration:
+// the fields in order, each aligned as its type, and the struct padded to the largest.
+// The sizes and offsets below are those a C compiler gives on every target cb builds
+// for, and a pointer to such a struct is given to C.
+package main
+
+import (
+	"c"
+	"unsafe"
+)
+
+// struct { char tag; int count; char flag; double weight; short last; }
+type Mixed struct {
+	tag    c.char
+	count  c.int
+	flag   c.char
+	weight c.double
+	last   c.short
+}
+
+// struct { short a; char b; char c; int d; long long e; float f; }
+type Packed struct {
+	a c.short
+	b c.char
+	c c.uchar
+	d c.int
+	e c.longlong
+	f c.float
+}
+
+// struct { char name[3]; struct { char x; short y; } inner; int after; }
+type Inner struct {
+	x c.char
+	y c.short
+}
+
+type Outer struct {
+	name  [3]c.char
+	inner Inner
+	after c.int
+}
+
+// struct iovec { void *iov_base; size_t iov_len; }
+type Piece struct {
+	base unsafe.Ptr[byte]
+	len  c.size_t
+}
+
+extern func writev(fd c.int, pieces unsafe.Ptr[Piece], count c.int) c.ssize_t
+extern func memcpy(dst inout unsafe.Pointer, src unsafe.Pointer, n c.size_t) unsafe.Pointer
+
+func main() {
+	var m Mixed
+	println(int(unsafe.Sizeof(m)), int(unsafe.Alignof(m)))
+	println(int(unsafe.Offsetof(m.tag)), int(unsafe.Offsetof(m.count)), int(unsafe.Offsetof(m.flag)), int(unsafe.Offsetof(m.weight)), int(unsafe.Offsetof(m.last)))
+	var p Packed
+	println(int(unsafe.Sizeof(p)), int(unsafe.Alignof(p)))
+	println(int(unsafe.Offsetof(p.a)), int(unsafe.Offsetof(p.b)), int(unsafe.Offsetof(p.c)), int(unsafe.Offsetof(p.d)), int(unsafe.Offsetof(p.e)), int(unsafe.Offsetof(p.f)))
+	var o Outer
+	println(int(unsafe.Sizeof(o)), int(unsafe.Alignof(o)), int(unsafe.Offsetof(o.inner)), int(unsafe.Offsetof(o.after)))
+	var piece Piece
+	println(unsafe.Sizeof(piece) == 2*unsafe.Sizeof(piece.base), unsafe.Offsetof(piece.len) == unsafe.Sizeof(piece.base))
+
+	// C reads an array of such structs: two pieces, written in one call.
+	hello, world := "hello, ", "world\n"
+	pieces := [2]Piece{
+		{base: unsafe.StringData(hello), len: c.size_t(len(hello))},
+		{base: unsafe.StringData(world), len: c.size_t(len(world))},
+	}
+	unsafe {
+		println(int(writev(1, unsafe.Addr(&pieces[0]), 2)))
+	}
+
+	// C copies one as bytes, and every field is where comeback reads it.
+	from := Mixed{tag: 1, count: 2, flag: 3, weight: 4.5, last: 6}
+	var to Mixed
+	unsafe {
+		memcpy(unsafe.Pointer(unsafe.Addr(&to)), unsafe.Pointer(unsafe.Addr(&from)), c.size_t(unsafe.Sizeof(from)))
+	}
+	println(int(to.tag), int(to.count), int(to.flag), float64(to.weight), int(to.last))
+}

@@ -1,0 +1,17 @@
+package main
+
+import (
+	"unsafe"
+
+	"example.com/app/mem"
+)
+
+func main() {
+	var store [3]int
+	p := unsafe.Addr(&store[0])
+	mem.Fill(p, 3, 9)
+	s := mem.Span{Base: p, Len: 3}
+	println(s.At(1))
+	f := mem.Fill
+	g := s.At
+}

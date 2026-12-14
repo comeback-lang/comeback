@@ -1,0 +1,10 @@
+error[E0408]: `p`, which is of type `unsafe.Pointer`, cannot be converted to `int`
+  at fail/raw_pointer_converted_to_int.cb:7:10
+  |
+7 |     println(int(p))
+  |             ^^^^^^ no conversion from `unsafe.Pointer` to `int`
+  |
+note: a raw pointer converts to a `uintptr`, the number that is meant to hold an address, and to no other number
+help: convert in two steps: `int(uintptr(p))`
+
+cb: found 1 error; run `cb explain E0408` to read more about it

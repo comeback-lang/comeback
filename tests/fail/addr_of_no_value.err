@@ -1,0 +1,12 @@
+error[E0704]: `q` is used before it has a value
+  at fail/addr_of_no_value.cb:7:7
+  |
+6 |     var q *int
+  |         ~ `q` is declared here without a value
+7 |     p := unsafe.Addr(&q)
+  |          ^^^^^^^^^^^^^^^ `q` has no value here
+  |
+note: `*int` has no zero value, so `q` holds nothing until it is assigned
+help: assign `q` on every way that leads here, or give it a value where it is declared
+
+cb: found 1 error; run `cb explain E0704` to read more about it

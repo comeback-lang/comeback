@@ -1,0 +1,9 @@
+package main
+
+import "unsafe"
+
+func main() {
+	var u uintptr
+	p := unsafe.Ptr[int](u)
+	_ = p
+}

@@ -1,0 +1,11 @@
+error[E1102]: a parameter of the `extern` function `puts` cannot have the type `string`
+  at fail/extern_parameter_string.cb:5:20
+  |
+5 | extern func puts(s string) c.int
+  |                    ^^^^^^ a string of comeback is bytes with a length, and C reads up to a byte that is 0
+  |
+note: an `extern` signature names the types that C has too: the types of package `c` (`c.int`, `c.size_t`, `c.double` and the others), raw pointers, and the numbers whose width the name fixes (`int8` to `int64`, `uint8` to `uint64`, `uintptr`, `float32`, `float64`)
+help: declare `unsafe.Ptr[c.char]`, and pass the address of bytes that end in a 0: `unsafe.Ptr[c.char](unsafe.SliceData(&buf))`, where `buf` is a `[]byte` whose last byte is 0
+help: a C function that takes a length beside the pointer, as `write` does, can read the bytes of a string where they are: `unsafe.StringData(s)` and `len(s)`
+
+cb: found 1 error; run `cb explain E1102` to read more about it

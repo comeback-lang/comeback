@@ -1,0 +1,103 @@
+// Functions of C, declared with extern and called in unsafe blocks: numbers of every
+// width that C has, pointers, a result that is dropped, a call that is put off, and a
+// declaration of a function that the support routines of cb call as well.
+package main
+
+import (
+	"c"
+	"unsafe"
+)
+
+extern func strlen(s unsafe.Ptr[c.char]) c.size_t
+extern func write(fd c.int, p unsafe.Ptr[byte], n c.size_t) c.ssize_t
+extern func abs(n c.int) c.int
+extern func labs(n c.long) c.long
+extern func llabs(n c.longlong) c.longlong
+extern func toupper(ch c.int) c.int
+extern func htons(n c.ushort) c.ushort
+extern func fabs(x c.double) c.double
+extern func sqrt(x float64) float64
+extern func floorf(x c.float) c.float
+extern func strtol(s unsafe.Ptr[c.char], end unsafe.Ptr[unsafe.Ptr[c.char]], base c.int) c.long
+
+// The modes say what C does through the pointer; the argument is the pointer.
+extern func malloc(n c.size_t) unsafe.Pointer
+extern func realloc(p sink unsafe.Pointer, n c.size_t) unsafe.Pointer
+extern func free(p sink unsafe.Pointer)
+extern func memset(dst inout unsafe.Pointer, ch c.int, n c.size_t) unsafe.Pointer
+extern func memcpy(dst inout unsafe.Pointer, src unsafe.Pointer, n c.size_t) unsafe.Pointer
+
+// A declaration that no call uses asks the linker for nothing.
+extern func a_function_that_no_library_has(n c.int) c.int
+
+// Fd is a type of the program over a type of C: it passes as that type does.
+type Fd c.int
+
+extern func close(fd Fd) c.int
+
+// cstring returns the bytes of s with a 0 after them, as C reads a string.
+func cstring(s string) []byte {
+	out := []byte(s)
+	out = append(out, 0)
+	return out
+}
+
+// Len is a safe function around a call of C: the block answers for the pointer.
+func Len(s string) int {
+	buf := cstring(s)
+	unsafe {
+		return int(strlen(unsafe.Ptr[c.char](unsafe.SliceData(&buf))))
+	}
+}
+
+func numbers() {
+	unsafe {
+		println(int(abs(-7)), int(labs(-8)), int(llabs(-9000000000)))
+		println(int(toupper(97)), int(htons(0x1234)) == 0x3412)
+		println(float64(fabs(-2.5)), sqrt(81), float32(floorf(3.75)))
+	}
+	digits := cstring("1234 and more")
+	var end unsafe.Ptr[c.char]
+	unsafe {
+		start := unsafe.Ptr[c.char](unsafe.SliceData(&digits))
+		n := strtol(start, unsafe.Addr(&end), 10)
+		println(int(n), end == unsafe.Add(start, 4), int(*end))
+	}
+}
+
+func memory() {
+	unsafe {
+		p := unsafe.Ptr[byte](malloc(4))
+		defer free(unsafe.Pointer(p))
+		memset(unsafe.Pointer(p), 65, 4)
+		w := unsafe.Slice(p, 4)
+		w[3] = 10
+		println(int(write(1, p, 4)))
+	}
+	var grown unsafe.Ptr[int]
+	unsafe {
+		grown = unsafe.Ptr[int](malloc(c.size_t(unsafe.Sizeof(0))))
+		unsafe.Write(grown, 41)
+		grown = unsafe.Ptr[int](realloc(unsafe.Pointer(grown), c.size_t(2*unsafe.Sizeof(0))))
+		unsafe.Write(unsafe.Add(grown, 1), *grown+1)
+	}
+	two := [2]int{0, 0}
+	unsafe {
+		memcpy(unsafe.Pointer(unsafe.Addr(&two)), unsafe.Pointer(grown), c.size_t(unsafe.Sizeof(two)))
+		free(unsafe.Pointer(grown))
+	}
+	println(two[0], two[1])
+}
+
+func main() {
+	println(Len("four"), Len(""), Len("a longer string"))
+	numbers()
+	memory()
+	text := "written by C\n"
+	unsafe {
+		// The bytes of a string where they are, with their length.
+		n := write(1, unsafe.StringData(text), c.size_t(len(text)))
+		println(int(n) == len(text))
+		println(int(close(Fd(-1))))
+	}
+}

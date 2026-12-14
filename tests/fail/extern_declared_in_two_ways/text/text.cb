@@ -1,0 +1,12 @@
+package text
+
+import "c"
+
+extern func toupper(ch c.int) c.int
+
+// Upper returns the upper case form of an ASCII letter, and any other byte as it is.
+func Upper(b byte) byte {
+	unsafe {
+		return byte(toupper(c.int(b)))
+	}
+}

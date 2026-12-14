@@ -1,0 +1,17 @@
+error[E0214]: `unsafe.Cell[int]` is a type, not a value
+  at fail/cell_type_as_value.cb:6:7
+  |
+6 |     c := unsafe.Cell[int]
+  |          ^^^^^^^^^^^^^^^^ a value is needed here
+  |
+help: a cell is made around the value it starts with, as in `unsafe.Cell[int](v)`
+
+error[E0214]: `unsafe.Cell[[]string]` is a type, not a value
+  at fail/cell_type_as_value.cb:7:11
+  |
+7 |     names := unsafe.Cell[[]string]
+  |              ^^^^^^^^^^^^^^^^^^^^^ a value is needed here
+  |
+help: a cell is made around the value it starts with, as in `unsafe.Cell[[]string](v)`
+
+cb: found 2 errors; run `cb explain E0214` to read more about the first

@@ -1,0 +1,21 @@
+error[E1003]: `*p` reaches through a raw pointer, which only an `unsafe` block may do
+  at fail/deref_outside_block_in_condition.cb:8:18
+   |
+ 8 |     for i := 0; i < *p; i++ {
+   |                     ^^ `p` is an `unsafe.Ptr[int]`: the compiler cannot check what it points at
+   |
+note: the compiler does not know what is behind a raw pointer: that the storage is still there, that it holds a value of the type, and that nothing else is using it is for the program to get right. An `unsafe` block marks where it does
+help: put the statement in an `unsafe` block
+   |
+ 8 |     unsafe {
+   |     ~~~~~~~~
+ 9 |         for i := 0; i < *p; i++ {
+   |         ~~~~~~~~~~~~~~~~~~~~~~~~~
+10 |             println(i)
+   |             ~~~~~~~~~~
+11 |         }
+   |         ~
+12 |     }
+   |     ~
+
+cb: found 1 error; run `cb explain E1003` to read more about it

@@ -1,0 +1,9 @@
+error[E1104]: the `extern` function `div` returns 2 values
+  at fail/extern_two_results.cb:5:36
+  |
+5 | extern func div(a c.int, b c.int) (c.int, c.int)
+  |                                    ^^^^^^^^^^^^ a function of C returns one value, or none
+  |
+help: a C function that gives back more than one value writes the others through pointers it is passed: declare those as parameters of a raw pointer type
+
+cb: found 1 error; run `cb explain E1104` to read more about it

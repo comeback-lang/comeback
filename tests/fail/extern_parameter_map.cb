@@ -1,0 +1,6 @@
+package main
+
+extern func walk(m map[string]int)
+
+func main() {
+}

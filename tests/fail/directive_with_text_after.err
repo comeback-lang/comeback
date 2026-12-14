@@ -1,0 +1,12 @@
+error[E1112]: `//cb:nopreempt` takes nothing after its name
+  at fail/directive_with_text_after.cb:3:16
+  |
+3 | //cb:nopreempt always
+  |                ^^^^^^ the directive ends before this
+  |
+help: remove what follows the name
+  |
+3 | //cb:nopreempt always
+  |                ------
+
+cb: found 1 error; run `cb explain E1112` to read more about it

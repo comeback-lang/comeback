@@ -1,0 +1,15 @@
+package main
+
+import "unsafe"
+
+type Counter struct {
+	n unsafe.Cell[int64]
+}
+
+func main() {
+	n := int64(1)
+	p := unsafe.CellData(&n)
+	c := Counter{}
+	q := unsafe.CellData(&c)
+	_, _ = p, q
+}

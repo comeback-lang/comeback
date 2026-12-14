@@ -1,0 +1,13 @@
+error[E1008]: an `init` function cannot be an `unsafe func`
+  at fail/unsafe_func_init.cb:7:1
+  |
+7 | unsafe func init() {
+  | ^^^^^^ only an `unsafe` block may call an `unsafe func`
+  |
+note: the `init` functions of a package run by themselves before `main`, in the order they are written: no `unsafe` block stands around such a call, so nothing would answer for what the function asks of its caller
+help: remove the word `unsafe`; what the function does through raw pointers stays in `unsafe` blocks inside it
+  |
+7 | unsafe func init() {
+  | ------
+
+cb: found 1 error; run `cb explain E1008` to read more about it

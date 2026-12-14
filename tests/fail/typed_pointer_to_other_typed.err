@@ -1,0 +1,14 @@
+error[E0402]: `q` is of type `unsafe.Ptr[int32]`, but variable `p` is `unsafe.Ptr[int]`
+  at fail/typed_pointer_to_other_typed.cb:7:26
+  |
+7 |     var p unsafe.Ptr[int] = q
+  |           ~~~~~~~~~~~~~~~ variable `p` is declared here
+  |                             ^ expected `unsafe.Ptr[int]`, found `unsafe.Ptr[int32]`
+  |
+note: a raw pointer that says what it points at can stand where an `unsafe.Pointer` is asked for; the other way round is a claim about what lies at the address, and the program writes it
+help: say that the address holds an `int`
+  |
+7 |     var p unsafe.Ptr[int] = unsafe.Ptr[int](q)
+  |                             ++++++++++++++++ +
+
+cb: found 1 error; run `cb explain E0402` to read more about it

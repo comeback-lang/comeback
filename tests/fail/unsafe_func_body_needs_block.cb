@@ -1,0 +1,14 @@
+package main
+
+import "unsafe"
+
+unsafe func first(p unsafe.Ptr[int]) int {
+	return *p
+}
+
+func main() {
+	x := 5
+	unsafe {
+		println(first(unsafe.Addr(&x)))
+	}
+}

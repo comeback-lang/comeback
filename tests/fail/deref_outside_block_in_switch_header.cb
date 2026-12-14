@@ -1,0 +1,14 @@
+package main
+
+import "unsafe"
+
+func main() {
+	n := 2
+	p := unsafe.Addr(&n)
+	switch v := *p; v {
+	case 2:
+		println("two")
+	default:
+		println("other")
+	}
+}

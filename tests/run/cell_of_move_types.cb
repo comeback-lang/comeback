@@ -1,0 +1,99 @@
+package main
+
+import "unsafe"
+
+// Token says when it dies.
+type Token struct {
+	id int
+}
+
+func (t inout Token) cleanup() {
+	println("token", t.id, "dies")
+}
+
+// Slot holds one value of a move type that is exchanged while the slot is only lent.
+type Slot struct {
+	names unsafe.Cell[[]string]
+	label unsafe.Cell[string]
+	token unsafe.Cell[Token]
+}
+
+// Push adds a name: the slice inside the cell grows where it is.
+func (s Slot) Push(name string) {
+	p := unsafe.CellData(&s.names)
+	unsafe {
+		*p = append(*p, name)
+	}
+}
+
+func (s Slot) Count() int {
+	p := unsafe.CellData(&s.names)
+	unsafe {
+		return len(*p)
+	}
+}
+
+func (s Slot) Last() string {
+	p := unsafe.CellData(&s.names)
+	unsafe {
+		return (*p)[len(*p)-1]
+	}
+}
+
+// Rename stores a label: the one that was there is freed by the assignment.
+func (s Slot) Rename(label string) {
+	p := unsafe.CellData(&s.label)
+	unsafe {
+		*p = label
+	}
+}
+
+func (s Slot) Label() string {
+	p := unsafe.CellData(&s.label)
+	unsafe {
+		return *p
+	}
+}
+
+// Exchange gives the slot another token and hands out the one it held.
+func (s Slot) Exchange(t sink Token) Token {
+	p := unsafe.CellData(&s.token)
+	unsafe {
+		old := unsafe.Read(p)
+		unsafe.Write(p, t)
+		return old
+	}
+}
+
+func build(id int) Slot {
+	return Slot{
+		names: unsafe.Cell[[]string]([]string{"first"}),
+		label: unsafe.Cell[string]("slot " + string(rune('0'+id))),
+		token: unsafe.Cell[Token](Token{id: id}),
+	}
+}
+
+func use(s Slot, name string) {
+	s.Push(name)
+	s.Rename(s.Label() + "+" + name)
+}
+
+func main() {
+	a := build(1)
+	use(a, "second")
+	use(a, "third")
+	println(a.Count(), a.Last(), a.Label())
+	old := a.Exchange(Token{id: 2})
+	println("handed out", old.id)
+
+	slots := []Slot{}
+	slots = append(slots, build(3))
+	slots = append(slots, a)
+	for _, s := range &slots {
+		use(s, "more")
+		println(s.Count(), s.Label())
+	}
+	b := build(4)
+	b = build(5)
+	println(b.Count(), "end")
+}

@@ -1,0 +1,48 @@
+package main
+
+// Stack is a stack of numbers.
+type Stack struct {
+	items []int
+}
+
+// Push adds a number. It holds no preemption point.
+//
+//cb:nopreempt
+func (s inout Stack) Push(n int) {
+	s.items = append(s.items, n)
+}
+
+// Len returns how many numbers the stack holds.
+func (s Stack) Len() int {
+	return len(s.items)
+}
+
+// sum adds the numbers up, with a function literal that is a function of its own.
+//
+//cb:nopreempt
+func sum(s Stack) int {
+	total := 0
+	add := func(n int) {
+		total += n
+	}
+	for _, n := range s.items {
+		add(n)
+	}
+	return total
+}
+
+//cb:nopreempt
+unsafe func first(s Stack) int {
+	return s.items[0]
+}
+
+func main() {
+	s := Stack{}
+	s.Push(1)
+	s.Push(2)
+	push := s.Push
+	push(3)
+	unsafe {
+		println(s.Len(), sum(s), first(s))
+	}
+}

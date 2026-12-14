@@ -1,0 +1,10 @@
+error[E0408]: `n`, which is of type `int`, cannot be converted to `unsafe.Pointer`
+  at fail/int_to_pointer.cb:7:7
+  |
+7 |     p := unsafe.Pointer(n)
+  |          ^^^^^^^^^^^^^^^^^ no conversion from `int` to `unsafe.Pointer`
+  |
+note: of the numbers, only a `uintptr` converts to a raw pointer: it is the one that is meant to hold an address
+help: convert the number first: `unsafe.Pointer(uintptr(n))`
+
+cb: found 1 error; run `cb explain E0408` to read more about it

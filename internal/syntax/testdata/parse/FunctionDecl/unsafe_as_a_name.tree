@@ -1,0 +1,11 @@
+File package=main
+  FuncDecl
+    name: Ident unsafe
+    signature: Signature
+    body: Block
+  VarDecl
+    VarSpec
+      names:
+        Ident x
+      values:
+        Ident unsafe

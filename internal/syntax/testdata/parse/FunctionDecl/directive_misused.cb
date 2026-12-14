@@ -1,0 +1,17 @@
+package main
+
+//cb:nopreempt
+type Flag struct{}
+
+//cb:nopreempt
+extern func getpid() c.int
+
+//cb:nopreempt always
+func a() {}
+
+//cb:nopreempt
+//cb:nopreempt
+func b() {}
+
+//cb:nopreempt
+var x = 1

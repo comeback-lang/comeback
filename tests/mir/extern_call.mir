@@ -1,0 +1,38 @@
+extern func main.abs(_0 n c.int) (_1 c.int) {
+b0:
+    _1 = extern abs(_0)
+    return
+}
+
+extern func main.close(_0 fd c.int) (_1 c.int) {
+b0:
+    _1 = extern close(_0)
+    return
+}
+
+func main.main() {
+    _0 c.int
+    _1 int
+    _2 c.int
+    _3 bool
+    _4 c.int
+    _5 int
+    _6 bool
+b0:
+    _0 = call main.abs(-2) -> b1
+b1:
+    _1 = int(_0)
+    println(_1)
+    _2 = call main.close(-1) -> b2
+b2:
+    _3 = _2 != 0
+    branch _3, b3, b4
+b3:
+    _4 = errno
+    _5 = int(_4)
+    _6 = _5 != 0
+    println(_6)
+    goto b4
+b4:
+    return
+}

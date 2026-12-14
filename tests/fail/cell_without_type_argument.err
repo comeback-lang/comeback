@@ -1,0 +1,27 @@
+error[E1001]: `unsafe.Cell` needs a type argument
+  at fail/cell_without_type_argument.cb:6:4
+  |
+6 |     n unsafe.Cell
+  |       ^^^^^^^^^^^ `unsafe.Cell` of what?
+  |
+note: `unsafe.Cell[T]` is storage for one `T` that may be written while it is lent for reading
+help: write the type it holds in brackets, as in `unsafe.Cell[int]`
+
+error[E1001]: `unsafe.Cell` takes one type argument, but 2 were given
+  at fail/cell_without_type_argument.cb:7:21
+  |
+7 |     m unsafe.Cell[int, int]
+  |                        ^^^ unexpected
+  |
+note: `unsafe.Cell[T]` is storage for one `T` that may be written while it is lent for reading
+
+error[E1001]: `unsafe.Cell` needs a type argument
+  at fail/cell_without_type_argument.cb:11:7
+   |
+11 |     c := unsafe.Cell(5)
+   |          ^^^^^^^^^^^ `unsafe.Cell` of what?
+   |
+note: `unsafe.Cell[T]` is storage for one `T` that may be written while it is lent for reading
+help: write the type it holds in brackets, as in `unsafe.Cell[int]`
+
+cb: found 3 errors; run `cb explain E1001` to read more about the first

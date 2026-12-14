@@ -1,0 +1,14 @@
+add 1 3 -7 -7
+swap 40 41
+cas false 41 true 42
+lock true false
+lock true false
+hits 2
+wraps -128 1 0 0
+and 10 2 or 2 131
+words 7 8 10 10
+dropped 10
+pointer true true 2
+pointer cas false true true
+pointer store 1
+untyped true

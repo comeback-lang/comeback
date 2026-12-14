@@ -1,0 +1,11 @@
+package main
+
+import (
+	"c"
+	"unsafe"
+)
+
+extern func printf(format unsafe.Ptr[c.char], args ...c.int) c.int
+
+func main() {
+}

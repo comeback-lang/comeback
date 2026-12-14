@@ -203,10 +203,11 @@ func TestEveryDecisionOfStep5bHasItsCases(t *testing.T) {
 			continue
 		}
 		m := errorHeader.FindStringSubmatch(expected)
-		if m == nil || m[1] < "E0900" {
-			continue
+		if m == nil || m[1] < "E0900" || m[1] >= "E1000" {
+			continue // the codes of step 5b are E09xx
 		}
-		if !named[name] {
+		// A case about a package that cb holds itself belongs to milestone 6.
+		if !named[name] && !unsafeNamed()[name] {
 			t.Errorf("the must-fail case %s (%s) belongs to no decision of the table of step 5b", name, m[1])
 		}
 	}

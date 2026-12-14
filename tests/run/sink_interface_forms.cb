@@ -1,0 +1,180 @@
+package main
+
+type Token struct {
+	id int
+}
+
+func (t inout Token) cleanup() {
+	println("  token", t.id, "dies")
+}
+
+type Failed struct {
+	why string
+}
+
+func (f Failed) Error() string {
+	return f.why
+}
+
+type Closer interface {
+	sink Close(code int) ! error
+}
+
+type Named interface {
+	Name() string
+}
+
+type File struct {
+	tok  Token
+	name string
+	data []int
+}
+
+func (f sink File) Close(code int) ! error {
+	println("  File.Close", f.name, code)
+	if code < 0 {
+		return Failed{why: "bad code"}
+	}
+}
+
+func (f File) Name() string {
+	return f.name
+}
+
+type Pipe struct {
+	tok  Token
+	name string
+	data []int
+}
+
+func (p Pipe) Close(code int) ! error {
+	println("  Pipe.Close", p.name, code)
+}
+
+type Code int
+
+func (c Code) Close(code int) ! error {
+	println("  Code.Close", int(c), code)
+}
+
+// A union that lists the method.
+type Handle interface {
+	File | Pipe | Code
+	sink Close(code int) ! error
+}
+
+type Flag bool
+
+func (f Flag) Close(code int) ! error {
+	println("  Flag.Close", bool(f), code)
+}
+
+// A union of copy types is a copy type: the method gets a copy, and the variable
+// keeps its value.
+type Plain interface {
+	Code | Flag
+	sink Close(code int) ! error
+}
+
+func next(n inout int) int {
+	n = n + 1
+	println("  next", n)
+	return n
+}
+
+func late() ! error {
+	var a Closer = File{tok: Token{id: 20}, name: "deferred", data: []int{1, 2}}
+	defer func() {
+		println(" literal runs")
+	}()
+	n := 0
+	a.Close(next(&n)) or return
+	println(" late done")
+}
+
+type Shutter interface {
+	sink Shut()
+}
+
+func (p Pipe) Shut() {
+	println("  Pipe.Shut", p.name)
+}
+
+func (f sink File) Shut() {
+	println("  File.Shut", f.name)
+}
+
+type Either interface {
+	File | Pipe
+	sink Shut()
+}
+
+func deferred() {
+	var a Shutter = Pipe{tok: Token{id: 21}, name: "held back"}
+	var b Shutter = File{tok: Token{id: 22}, name: "held back too", data: []int{1, 2}}
+	var c Either = File{tok: Token{id: 23}, name: "either", data: []int{1, 2}}
+	var d Either = Pipe{tok: Token{id: 24}, name: "or"}
+	defer a.Shut()
+	defer b.Shut()
+	defer c.Shut()
+	defer d.Shut()
+	shut := func(s sink Shutter) {
+		println(" in a literal")
+		s.Shut()
+	}
+	shut(File{tok: Token{id: 25}, name: "given", data: []int{1, 2}})
+	println(" deferred body")
+}
+
+func loop() {
+	for i := 0; i < 2; i++ {
+		var a Shutter = Pipe{tok: Token{id: 30 + i}, name: "turn"}
+		defer a.Shut()
+	}
+	println(" loop body")
+}
+
+func main() {
+	println("interface")
+	n := 0
+	var a Closer = File{tok: Token{id: 1}, name: "a", data: []int{1, 2}}
+	a.Close(next(&n)) or {
+		println("failed:", err.Error())
+	}
+	var b Closer = File{tok: Token{id: 2}, name: "b", data: []int{1, 2}}
+	b.Close(-1) or {
+		println("failed:", err.Error())
+	}
+	println("union")
+	var h Handle = File{tok: Token{id: 3}, name: "h", data: []int{1, 2}}
+	h.Close(next(&n)) or { println("failed") }
+	var p Handle = Pipe{tok: Token{id: 4}, name: "p"}
+	p.Close(next(&n)) or { println("failed") }
+	var c Handle = Code(5)
+	c.Close(5) or { println("failed") }
+	println("union of copy types")
+	var q Plain = Code(9)
+	q.Close(1) or { println("failed") }
+	q = Flag(true)
+	q.Close(2) or { println("failed") }
+	q.Close(3) or { println("failed") }
+	println("from any")
+	var x any = File{tok: Token{id: 6}, name: "x", data: []int{1, 2}}
+	switch v := x.(type) {
+	case Closer:
+		v.Close(6) or { println("failed") }
+	default:
+		println("no closer")
+	}
+	println("union as interface")
+	var u Handle = Pipe{tok: Token{id: 7}, name: "u"}
+	var w Closer = u
+	w.Close(7) or { println("failed") }
+	println("functions")
+	late() or { println("late failed") }
+	deferred()
+	loop()
+	println("temporary")
+	Closer(File{tok: Token{id: 8}, name: "t", data: []int{1, 2}}).Close(8) or { println("failed") }
+	println("end")
+}

@@ -1,0 +1,16 @@
+error[E0801]: `&` lends a place of comeback, and parameter `t` of `time` belongs to a function of C
+  at fail/extern_argument_borrowed.cb:13:16
+   |
+ 8 | extern func time(t inout unsafe.Ptr[c.long]) c.long
+   |                  ~ declared here, of type `unsafe.Ptr[c.long]`
+  ...
+13 |         println(time(&now) > 0)
+   |                      ^ a function of C takes a pointer, never a borrow
+   |
+note: an `extern` function gets a copy of every argument. Where its declaration writes `inout` or `sink` on a raw pointer, the word tells the reader what C does through the pointer, and the argument is the pointer all the same
+help: pass the address of the place
+   |
+13 |         println(time(unsafe.Addr(&now)) > 0)
+   |                      ++++++++++++    +
+
+cb: found 1 error; run `cb explain E0801` to read more about it

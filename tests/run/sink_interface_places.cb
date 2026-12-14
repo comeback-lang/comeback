@@ -1,0 +1,78 @@
+package main
+
+type Token struct {
+	id int
+}
+
+func (t inout Token) cleanup() {
+	println("  token", t.id, "dies")
+}
+
+type Closer interface {
+	sink Close()
+}
+
+type File struct {
+	tok  Token
+	name string
+	size int
+}
+
+func (f sink File) Close() {
+	println("  File.Close", f.name)
+}
+
+type Pipe struct {
+	tok  Token
+	name string
+}
+
+func (p Pipe) Close() {
+	println("  Pipe.Close", p.name)
+}
+
+type Handle interface {
+	File | Pipe
+	sink Close()
+}
+
+type Box struct {
+	first  Closer
+	second Closer
+	h      Handle
+	tok    Token
+}
+
+func pick(flag bool) {
+	var c Closer = File{tok: Token{id: 40}, name: "maybe", size: 1}
+	if flag {
+		c.Close()
+	}
+	println(" picked", flag)
+}
+
+func main() {
+	println("fields")
+	b := Box{
+		first:  File{tok: Token{id: 1}, name: "first", size: 1},
+		second: Pipe{tok: Token{id: 2}, name: "second"},
+		h:      Pipe{tok: Token{id: 3}, name: "third"},
+		tok:    Token{id: 4},
+	}
+	b.second.Close()
+	b.h.Close()
+	println("pointer")
+	p := new(Closer(File{tok: Token{id: 5}, name: "owned", size: 1}))
+	p.Close()
+	q := new(Handle(File{tok: Token{id: 6}, name: "owned too", size: 1}))
+	q.Close()
+	println("flags")
+	pick(true)
+	pick(false)
+	println("optional")
+	var o Closer? = Closer(Pipe{tok: Token{id: 7}, name: "inside"})
+	if c := o {
+		c.Close()
+	}
+	println("end")
+}

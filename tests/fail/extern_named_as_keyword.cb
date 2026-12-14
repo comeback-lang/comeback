@@ -1,0 +1,8 @@
+package main
+
+import "c"
+
+extern func select(n c.int) c.int
+
+func main() {
+}

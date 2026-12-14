@@ -1,0 +1,9 @@
+package main
+
+import "c"
+
+func main() {
+	var n c.int = 3
+	var l c.long = 4
+	println(n + l)
+}

@@ -1,0 +1,9 @@
+package main
+
+//cb:nopreempt
+type Flag struct{ set bool }
+
+func main() {
+	f := Flag{set: true}
+	println(f.set)
+}

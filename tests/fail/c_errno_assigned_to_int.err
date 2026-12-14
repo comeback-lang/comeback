@@ -1,0 +1,14 @@
+error[E0402]: `c.Errno()` is of type `c.int`, but variable `n` is `int`
+  at fail/c_errno_assigned_to_int.cb:7:14
+  |
+7 |     var n int = c.Errno()
+  |           ~~~ variable `n` is declared here
+  |                 ^^^^^^^^^ expected `int`, found `c.int`
+  |
+note: comeback, like Go, never converts between types by itself
+help: convert the value
+  |
+7 |     var n int = int(c.Errno())
+  |                 ++++         +
+
+cb: found 1 error; run `cb explain E0402` to read more about it

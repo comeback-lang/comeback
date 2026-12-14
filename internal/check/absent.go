@@ -105,6 +105,10 @@ func (c *checker) way(x operand, target types.Type) way {
 		// A function that takes `inout` where one that takes `inout var` is asked for.
 		return way{state: wayFound, leaf: x.typ, steps: []Conv{{Kind: ConvFunc, To: target}}}
 	}
+	if x.mode != modeNone && !untyped && T.Forgets(x.typ, target) {
+		// A raw pointer that says what it points at, where `unsafe.Pointer` is asked for.
+		return way{state: wayFound, leaf: x.typ, steps: []Conv{{Kind: ConvRaw, To: target}}}
+	}
 	switch T.Under(target) {
 	case types.KindOptional:
 		if x.mode == modeNone {
@@ -168,6 +172,10 @@ func (c *checker) way(x operand, target types.Type) way {
 			leaf := x.typ
 			if untyped {
 				leaf = T.Default(x.typ)
+			}
+			if leaf == types.UntypedNull {
+				// The null pointer of no type in particular is no value to hold.
+				return way{}
 			}
 			if c.flaw(leaf, target).Kind != types.NoFlaw {
 				return way{}
@@ -238,6 +246,8 @@ func (c *checker) fitsKind(untyped types.Type, target types.Type) bool {
 		return T.IsBoolean(target)
 	case types.UntypedString:
 		return T.IsString(target)
+	case types.UntypedNull:
+		return T.IsRaw(target)
 	}
 	return T.IsNumeric(target)
 }
@@ -674,6 +684,10 @@ func (c *checker) compareNone(node int32, x operand, y operand) operand {
 		if T.Under(other.typ) == types.KindResult {
 			d.Message = "`" + c.text(other.node) + "` is a result, not an optional: it is " + c.describe(*other)
 			d.Help = []string{"to act on the error, write `" + c.text(other.node) + " or { ... }`; to act on the value, `if v := " + c.text(other.node) + " { ... }`"}
+		}
+		if T.IsRaw(other.typ) {
+			d.Notes = []string{"a raw pointer is never missing, but it may be null, which is another thing: the null pointer has a name of its own"}
+			d.Fixes = []diag.Fix{{Span: c.span(none.node), Replacement: c.unsafeName() + ".Null", Text: "compare with the null pointer"}}
 		}
 		c.report(d)
 		return invalid()
@@ -1442,6 +1456,8 @@ func (c *checker) noZero(at int32, t types.Type, what string, label string, help
 	switch k := T.Under(t); {
 	case T.HasCleanup(t):
 		why = "`" + c.typeName(t) + "` has a cleanup method, which runs once for every value of the type: it only ever sees a value that the program made, and none is chosen for it. An optional, `" + c.typeName(t) + "?`, says that there may be none"
+	case T.IsCell(t):
+		why = "a cell starts as the zero value of what it holds, and " + c.a(T.CellElem(t)) + " has none"
 	case k == types.KindStruct:
 		for i := 0; i < T.NumFields(t); i++ {
 			if f := T.Field(t, i); !T.HasZero(f.Type) {
@@ -1726,6 +1742,9 @@ func (c *checker) a(t types.Type) string {
 
 // article puts a name in a message with its article: "an `int`", "a `User`".
 func article(name string) string {
+	if len(name) > 7 && name[:7] == "unsafe." {
+		return "an `" + name + "`" // "un" as in "under", not as in "unit"
+	}
 	switch name[0] {
 	case 'a', 'e', 'i', 'o', 'A', 'E', 'I', 'O':
 		return "an `" + name + "`"

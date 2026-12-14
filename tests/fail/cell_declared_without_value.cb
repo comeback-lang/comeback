@@ -1,0 +1,20 @@
+package main
+
+import "unsafe"
+
+type Token struct {
+	id int
+}
+
+func (t inout Token) cleanup() {}
+
+type Slot struct {
+	token unsafe.Cell[Token]
+}
+
+func main() {
+	var c unsafe.Cell[Token]
+	var s Slot
+	p := unsafe.CellData(&c)
+	_, _ = p, s
+}

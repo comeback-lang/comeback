@@ -1,0 +1,11 @@
+File package=main
+  VarDecl
+    VarSpec
+      names:
+        Ident p
+      type: Instance
+        type: Selector
+          operand: Ident unsafe
+          name: Ident Ptr
+        arguments:
+          Ident int

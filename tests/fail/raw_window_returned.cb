@@ -1,0 +1,14 @@
+package main
+
+import "unsafe"
+
+func get(p unsafe.Ptr[int]) []int {
+	unsafe {
+		return unsafe.Slice(p, 2)
+	}
+}
+
+func main() {
+	xs := []int{1, 2}
+	println(len(get(unsafe.SliceData(&xs))))
+}

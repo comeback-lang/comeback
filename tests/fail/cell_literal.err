@@ -1,0 +1,19 @@
+error[E0420]: `Count` has no literal written with braces
+  at fail/cell_literal.cb:12:7
+   |
+12 |     a := Count{5}
+   |          ^^^^^^^^ a cell has no fields to list
+   |
+note: a cell is made from the one value it holds, in parentheses
+help: write `Count(unsafe.Cell[int64](v))`, with the value for `v`
+
+error[E0420]: `Count` has no literal written with braces
+  at fail/cell_literal.cb:13:7
+   |
+13 |     b := Count{}
+   |          ^^^^^^^ a cell has no fields to list
+   |
+note: a cell is made from the one value it holds, in parentheses
+help: write `Count(unsafe.Cell[int64](v))`, with the value for `v`
+
+cb: found 2 errors; run `cb explain E0420` to read more about the first

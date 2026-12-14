@@ -329,7 +329,7 @@ func TestEveryRuleOfMilestone4HasItsCases(t *testing.T) {
 			continue
 		}
 		name := strings.TrimSuffix(filepath.Base(path), ".err")
-		if !named[name] {
+		if !named[name] && !unsafeNamed()[name] {
 			t.Errorf("the must-fail case %s (%s) belongs to no rule of the coverage table", name, m[1])
 		}
 	}
@@ -368,12 +368,19 @@ func checkRules(t *testing.T, table []rule) (map[string]bool, map[string]int) {
 			t.Errorf("%s: %s: a reason for a missing case beside the case", r.section, r.rule)
 		}
 		for _, u := range r.runs {
+			// A case is a file, or a directory with a `main.cb`: a program of several
+			// packages, whose form the rule names in that file.
 			text, ok := readCase(filepath.Join("run", u.file+".cb"))
+			out := filepath.Join("run", u.file+".out")
+			if !ok {
+				text, ok = readCase(filepath.Join("run", u.file, "main.cb"))
+				out = filepath.Join("run", u.file, "expect.out")
+			}
 			if !ok {
 				t.Errorf("%s: %s: no run case %s", r.section, r.rule, u.file)
 				continue
 			}
-			if _, ok := readCase(filepath.Join("run", u.file+".out")); !ok {
+			if _, ok := readCase(out); !ok {
 				t.Errorf("%s: %s: the run case %s has no expected output", r.section, r.rule, u.file)
 			}
 			if !strings.Contains(text, u.text) {
@@ -382,11 +389,15 @@ func checkRules(t *testing.T, table []rule) (map[string]bool, map[string]int) {
 		}
 		for _, name := range r.fails {
 			named[name] = true
+			err := filepath.Join("fail", name+".err")
 			if _, ok := readCase(filepath.Join("fail", name+".cb")); !ok {
-				t.Errorf("%s: %s: no must-fail case %s", r.section, r.rule, name)
-				continue
+				if _, ok := readCase(filepath.Join("fail", name, "main.cb")); !ok {
+					t.Errorf("%s: %s: no must-fail case %s", r.section, r.rule, name)
+					continue
+				}
+				err = filepath.Join("fail", name, "expect.err")
 			}
-			expected, ok := readCase(filepath.Join("fail", name+".err"))
+			expected, ok := readCase(err)
 			if !ok || !errorHeader.MatchString(expected) {
 				t.Errorf("%s: %s: the must-fail case %s has no expected diagnostic", r.section, r.rule, name)
 			}

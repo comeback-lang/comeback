@@ -1,0 +1,23 @@
+package main
+
+import "unsafe"
+
+type B struct {
+	xs []int
+}
+
+func (b B) Len() int {
+	return len(b.xs)
+}
+
+func keep(p unsafe.Ptr[B]) func() int {
+	unsafe {
+		n := p.Len
+		return n
+	}
+}
+
+func main() {
+	b := B{xs: []int{1}}
+	println(keep(unsafe.Addr(&b))())
+}

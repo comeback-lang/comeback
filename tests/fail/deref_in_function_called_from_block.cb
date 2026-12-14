@@ -1,0 +1,16 @@
+package main
+
+import "unsafe"
+
+func get(p unsafe.Ptr[int]) int {
+	return *p
+}
+
+func main() {
+	x := 1
+	p := unsafe.Addr(&x)
+	unsafe {
+		*p = 2
+		println(get(p))
+	}
+}

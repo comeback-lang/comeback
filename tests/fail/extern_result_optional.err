@@ -1,0 +1,10 @@
+error[E1102]: the result of the `extern` function `getenv` cannot have the type `unsafe.Ptr[c.char]?`
+  at fail/extern_result_optional.cb:8:45
+  |
+8 | extern func getenv(name unsafe.Ptr[c.char]) unsafe.Ptr[c.char]?
+  |                                             ^^^^^^^^^^^^^^^^^^^ C has no value that may be absent or hold an error
+  |
+note: an `extern` signature names the types that C has too: the types of package `c` (`c.int`, `c.size_t`, `c.double` and the others), raw pointers, and the numbers whose width the name fixes (`int8` to `int64`, `uint8` to `uint64`, `uintptr`, `float32`, `float64`)
+help: declare the type C returns, which says so with a value of its own, such as -1 or a null pointer, and check it after the call
+
+cb: found 1 error; run `cb explain E1102` to read more about it

@@ -1,0 +1,10 @@
+error[E0422]: `unsafe.Offsetof` takes a field of the struct itself, and `b` is a field of an embedded struct
+  at fail/offsetof_promoted_field.cb:14:26
+   |
+14 |     println(unsafe.Offsetof(o.b))
+   |                             ^^^ this field is promoted
+   |
+note: the offset is counted from the start of the struct that is written before the dot
+help: name the embedded field on the way, and add the two offsets
+
+cb: found 1 error; run `cb explain E0422` to read more about it

@@ -46,6 +46,7 @@ const (
 	KindUntypedRune
 	KindUntypedFloat
 	KindUntypedString
+	KindUntypedNull // `unsafe.Null`: the null pointer, of every raw pointer type
 	kindBasicEnd
 
 	KindArray
@@ -59,6 +60,9 @@ const (
 	KindResult    // T ! E: a value or an error
 	KindInterface // a set of methods, or a closed union of member types, or both
 	KindPointer   // *T: the one owner of a T on the heap
+	// KindRaw is a raw pointer: `unsafe.Ptr[T]`, whose element is T, and `unsafe.Pointer`,
+	// which has no element. It is an address and owns nothing.
+	KindRaw
 )
 
 // The predeclared types. `byte` is Uint8 and `rune` is Int32.
@@ -85,6 +89,7 @@ const (
 	UntypedRune   = Type(KindUntypedRune)
 	UntypedFloat  = Type(KindUntypedFloat)
 	UntypedString = Type(KindUntypedString)
+	UntypedNull   = Type(KindUntypedNull)
 )
 
 var basicNames = [kindBasicEnd]string{
@@ -93,7 +98,7 @@ var basicNames = [kindBasicEnd]string{
 	KindUint32: "uint32", KindUint64: "uint64", KindUintptr: "uintptr", KindFloat32: "float32",
 	KindFloat64: "float64", KindString: "string", KindNoCopy: "nocopy", KindUntypedBool: "untyped bool",
 	KindUntypedInt: "untyped int", KindUntypedRune: "untyped rune", KindUntypedFloat: "untyped float",
-	KindUntypedString: "untyped string",
+	KindUntypedString: "untyped string", KindUntypedNull: "untyped null",
 }
 
 // Mode is how a method takes its receiver, or a function one of its parameters.
@@ -143,9 +148,13 @@ type Method struct {
 	// Whole is set with ModeInout for a receiver declared `inout var`: a slice that
 	// is lent as the variable that owns it, which the method may grow.
 	Whole bool
-	Func  int32 // what the checker needs to find the function: its own index for it
-	Sig   Type  // a function type, without the receiver; invalid until SetMethodSig
-	next  int32 // the next method of the same type, or -1
+	// Unsafe is set for a method declared `unsafe func`, which only an `unsafe` block
+	// may call. Such a method implements no method of an interface: a call through
+	// the interface value would reach it with no block around it.
+	Unsafe bool
+	Func   int32 // what the checker needs to find the function: its own index for it
+	Sig    Type  // a function type, without the receiver; invalid until SetMethodSig
+	next   int32 // the next method of the same type, or -1
 }
 
 // IMethod is one method that an interface asks for.
@@ -157,8 +166,9 @@ type IMethod struct {
 	// methods, and the declaration is then the one that was met first.
 	Func int32
 	// Mode is what the interface grants a method over the value: ModeInout for one
-	// written `inout M()`, which may change the value. A type implements the method
-	// when its own receiver asks for no more.
+	// written `inout M()`, which may change the value, and ModeSink for one written
+	// `sink M()`, which takes the value over: a call of it consumes the value. A type
+	// implements the method when its own receiver asks for no more.
 	Mode Mode
 	// Whole is set with ModeInout for a method written `inout var M()`: the value is
 	// lent as the variable that owns it, so a method that grows its receiver, a slice,
@@ -184,6 +194,7 @@ type info struct {
 	decl     int32  // Named: the syntax node of the declaration
 	pkg      int32  // Named: the package that declares it, plus one; 0 for a predeclared type
 	methods  int32  // Named: the first method in Table.methods, or -1
+	cell     bool   // Struct: the type is an `unsafe.Cell[T]`, whose one field is the T
 }
 
 // Table holds every type of a program.
@@ -202,6 +213,9 @@ type Table struct {
 	// messages are written for at the moment: its own types are written bare.
 	shown  []string
 	viewer int32
+	// unsafe is the package `unsafe` among those of the program, plus one; 0 when the
+	// program does not import it. The raw pointer types are written with its name.
+	unsafe int32
 }
 
 // SetPackages says how the types of each package are named in messages.
@@ -222,6 +236,19 @@ func (t *Table) View(pkg int32) {
 // SetPackage says which package declares a named type.
 func (t *Table) SetPackage(named Type, pkg int32) {
 	t.types[named].pkg = pkg + 1
+}
+
+// SetUnsafe says which package of the program is `unsafe`.
+func (t *Table) SetUnsafe(pkg int32) {
+	t.unsafe = pkg + 1
+}
+
+// held returns the name package `unsafe` is written with in messages.
+func (t Table) held() string {
+	if t.unsafe > 0 && int(t.unsafe) <= len(t.shown) {
+		return t.shown[t.unsafe-1]
+	}
+	return "unsafe"
 }
 
 // Package returns the package that declares a named type, or -1 for a type that is
@@ -386,6 +413,87 @@ func (t Table) ParamMode(x Type, i int) Mode {
 // Pointer returns the type `*T`: the one owner of a T that lives on the heap.
 func (t *Table) Pointer(elem Type) Type {
 	return t.add(info{kind: KindPointer, elem: elem}, "*"+id(elem))
+}
+
+// Raw returns the raw pointer type `unsafe.Ptr[T]`, and `unsafe.Pointer` for the
+// element Invalid: the address of storage that the compiler knows nothing more of.
+func (t *Table) Raw(elem Type) Type {
+	return t.add(info{kind: KindRaw, elem: elem}, "raw"+id(elem))
+}
+
+// Cell returns the type `unsafe.Cell[T]`: storage for one T that may be written while
+// it is lent for reading. In the table it is a struct of one field, which no program
+// can name, so it has the layout, the zero value and the cleanup of a T with no rule
+// of its own; what sets it apart is that nothing in safe code reaches the field.
+func (t *Table) Cell(elem Type) Type {
+	key := "cell" + id(elem)
+	if found, ok := t.interned[key]; ok {
+		return found
+	}
+	first := int32(len(t.fields))
+	t.fields = append(t.fields, Field{Type: elem})
+	return t.add(info{kind: KindStruct, first: first, count: 1, cell: true}, key)
+}
+
+// CellElem returns the type that a cell holds: the T of `unsafe.Cell[T]`.
+func (t Table) CellElem(x Type) Type {
+	return t.fields[t.types[t.Underlying(x)].first].Type
+}
+
+// IsCell reports whether x is an `unsafe.Cell[T]`, or a type defined over one.
+func (t Table) IsCell(x Type) bool {
+	return x != Invalid && t.types[t.Underlying(x)].cell
+}
+
+// HoldsCell reports whether a value of x holds a cell in its own bytes: it is one, or
+// a struct, an array, a tuple, an optional, a result or a union that holds one. What a
+// value reaches through a slice, a map or a pointer lies elsewhere and does not count,
+// and neither does what an interface value without members holds, which lies in a box
+// when it holds a cell.
+//
+// The bytes of such a value are never copied while the value is lent: a copy would be
+// a second cell, and what is written through one would not be seen through the other.
+func (t Table) HoldsCell(x Type) bool {
+	if x == Invalid {
+		return false
+	}
+	u := t.Underlying(x)
+	n := t.types[u]
+	switch n.kind {
+	case KindArray:
+		return n.length > 0 && t.HoldsCell(n.elem)
+	case KindOptional:
+		return t.HoldsCell(n.elem)
+	case KindResult:
+		return t.HoldsCell(n.elem) || t.HoldsCell(n.key)
+	case KindInterface, KindTuple:
+		for i := 0; i < int(n.count); i++ {
+			if t.HoldsCell(t.elems[int(n.first)+i]) {
+				return true
+			}
+		}
+	case KindStruct:
+		if n.cell {
+			return true
+		}
+		for i := 0; i < int(n.count); i++ {
+			if t.HoldsCell(t.fields[int(n.first)+i].Type) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// IsRaw reports whether x is a raw pointer type, typed or not.
+func (t Table) IsRaw(x Type) bool {
+	return t.Under(x) == KindRaw
+}
+
+// IsRawTyped reports whether x is an `unsafe.Ptr[T]`: a raw pointer that says what it
+// points at.
+func (t Table) IsRawTyped(x Type) bool {
+	return t.Under(x) == KindRaw && t.types[t.Underlying(x)].elem != Invalid
 }
 
 // Optional returns the type `T?`: a value of the element type, or nothing.
@@ -715,6 +823,11 @@ func (t Table) String(x Type) string {
 		return "map[" + key + "]" + t.inner(n.elem)
 	case KindPointer:
 		return "*" + t.inner(n.elem)
+	case KindRaw:
+		if n.elem == Invalid {
+			return t.held() + ".Pointer"
+		}
+		return t.held() + ".Ptr[" + t.String(n.elem) + "]"
 	case KindOptional:
 		// The signature of a function type takes what follows it, so a function that may
 		// be missing is written in parentheses.
@@ -741,7 +854,17 @@ func (t Table) String(x Type) string {
 		parts := []string{}
 		for i := 0; i < int(n.mcount); i++ {
 			m := t.imethods[int(n.mfirst)+i]
-			parts = append(parts, m.Name+strings.TrimPrefix(t.String(m.Sig), "func"))
+			// What the interface grants the method is part of the type.
+			mode := ""
+			switch {
+			case m.Mode == ModeSink:
+				mode = "sink "
+			case m.Mode == ModeInout && m.Whole:
+				mode = "inout var "
+			case m.Mode == ModeInout:
+				mode = "inout "
+			}
+			parts = append(parts, mode+m.Name+strings.TrimPrefix(t.String(m.Sig), "func"))
 		}
 		if n.count > 0 {
 			members := []string{}
@@ -752,6 +875,9 @@ func (t Table) String(x Type) string {
 		}
 		return "interface{ " + strings.Join(parts, "; ") + " }"
 	case KindStruct:
+		if n.cell {
+			return t.held() + ".Cell[" + t.String(t.fields[n.first].Type) + "]"
+		}
 		if n.count == 0 {
 			return "struct{}"
 		}
@@ -817,7 +943,7 @@ func (t Table) String(x Type) string {
 
 // IsUntyped reports whether x is the type of an untyped constant.
 func (t Table) IsUntyped(x Type) bool {
-	return x >= UntypedBool && x <= UntypedString
+	return x >= UntypedBool && x <= UntypedNull
 }
 
 // IsDefined reports whether x has a name of its own: a predeclared type or a declared
@@ -865,7 +991,7 @@ func (t Table) IsString(x Type) bool {
 // can have.
 func (t Table) IsBasic(x Type) bool {
 	k := t.Under(x)
-	return k > KindInvalid && k < kindBasicEnd && k != KindNoCopy
+	return k > KindInvalid && k < kindBasicEnd && k != KindNoCopy && k != KindUntypedNull
 }
 
 // Bits returns the width of an integer or floating point type. `int`, `uint` and
@@ -922,6 +1048,10 @@ func (t Table) Comparable(x Type) bool {
 			}
 		}
 	case KindStruct:
+		if n.cell {
+			// Nothing reads a cell but the code that reaches into it.
+			return false
+		}
 		for i := 0; i < int(n.count); i++ {
 			if !t.Comparable(t.fields[int(n.first)+i].Type) {
 				return false
@@ -979,7 +1109,8 @@ func (t Table) Ordered(x Type) bool {
 // holds one: an optional, a result or a union is a copy type when everything it can hold
 // is. An interface without members may hold anything, so it is a move type. A type with
 // a cleanup method is one too, and so is a struct that holds a `nocopy` field: a second
-// copy would be cleaned up, or released, twice.
+// copy would be cleaned up, or released, twice. A cell is a move type, and so is
+// whatever holds one.
 func (t Table) IsCopy(x Type) bool {
 	if t.HasCleanup(x) {
 		return false
@@ -1009,6 +1140,11 @@ func (t Table) IsCopy(x Type) bool {
 			}
 		}
 	case KindStruct:
+		if n.cell {
+			// A copy would be a second cell: what is written through one would not
+			// be seen through the other.
+			return false
+		}
 		for i := 0; i < int(n.count); i++ {
 			if !t.IsCopy(t.fields[int(n.first)+i].Type) {
 				return false
@@ -1072,6 +1208,14 @@ func (t Table) AssignableTo(v Type, target Type) bool {
 	return t.Underlying(v) == t.Underlying(target) && (!t.IsDefined(v) || !t.IsDefined(target))
 }
 
+// Forgets reports whether a value of type v may stand where target is asked for
+// because target is `unsafe.Pointer` and v a raw pointer that says what it points at:
+// the address is the same, and what it pointed at is no longer said, as with a `T*`
+// that is given to a `void*` in C. The other way round is always written.
+func (t Table) Forgets(v Type, target Type) bool {
+	return t.IsRawTyped(v) && t.Kind(target) == KindRaw && t.types[target].elem == Invalid
+}
+
 // Widens reports whether a function of type v can stand where one of type target is
 // asked for, though the two are different types: they differ only in that target takes
 // by `inout var` a parameter that v takes by `inout`. A caller of target lends the
@@ -1115,6 +1259,14 @@ func (t Table) ConvertibleTo(v Type, target Type) bool {
 	case t.Underlying(v) == t.Underlying(target):
 		return true
 	case t.Widens(v, target):
+		return true
+	case t.IsRaw(v) && t.IsRaw(target):
+		// One address under another type.
+		return true
+	case t.IsRaw(v) && t.Under(target) == KindUintptr:
+		return true
+	case t.Under(v) == KindUintptr && t.IsRaw(target) && !t.IsRawTyped(target):
+		// A number becomes `unsafe.Pointer`, which claims nothing of what is there.
 		return true
 	case t.IsNumeric(v) && t.IsNumeric(target):
 		return true

@@ -1,0 +1,7 @@
+package main
+
+import "unsafe"
+
+func (p unsafe.Pointer) Next() {}
+
+func main() {}

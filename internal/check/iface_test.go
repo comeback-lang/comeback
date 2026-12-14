@@ -80,6 +80,8 @@ func TestAcceptsInterfaces(t *testing.T) {
 		text string
 	}{
 		{"a value into an interface", ifaceMain("var s Shape = Circle{1}\ns = Square{2}\nprintln(s.Area())")},
+		{"a sink method of an interface", iface("type Eater interface {\n\tsink Eat() int\n}\ntype Meal struct{ xs []int }\nfunc (m sink Meal) Eat() int { return len(m.xs) }\ntype Snack struct{ xs []int }\nfunc (s Snack) Eat() int { return len(s.xs) }\ntype Drink struct{ xs []int }\nfunc (d inout Drink) Eat() int { return len(d.xs) }\nfunc feed(e sink Eater) int { return e.Eat() }\nfunc main() {\n\tvar e Eater = Snack{}\n\tprintln(feed(Meal{}), feed(Drink{}), e.Eat())\n}")},
+		{"a sink method of a union", iface("type Meal struct{ xs []int }\nfunc (m sink Meal) Eat() int { return len(m.xs) }\ntype Snack struct{ xs []int }\nfunc (s Snack) Eat() int { return len(s.xs) }\ntype Food interface {\n\tMeal | Snack\n\tsink Eat() int\n}\nfunc main() {\n\tvar f Food = Snack{}\n\tprintln(f.Eat())\n}")},
 		{"an interface as a parameter and a result", iface("func pass(s sink Shape) Shape { return s }\nfunc main() { println(pass(Circle{1}).Area()) }")},
 		{"an interface into a narrower one", iface("type Both interface {\n\tShape\n\tNamed\n}\nfunc main() {\n\tvar b Both = Circle{1}\n\tvar s Shape = b\n\tvar n Named = b\n\tprintln(s.Area(), n.Name())\n}")},
 		{"an interface literal", ifaceMain("var s interface{ Area() float64 } = Circle{1}\nvar t Shape = s\nprintln(t.Area())")},
@@ -204,7 +206,11 @@ func TestRejectsInterfaces(t *testing.T) {
 
 		{"an inout method of an interface on a read only parameter", iface("type Grower interface {\n\tinout Area() float64\n}\nfunc peek(g Grower) float64 { return g.Area() }\nfunc main() { println(peek(Counter{1})) }"), "E0410@49:38"},
 		{"an interface that lists inout into one that only reads", iface("type Grower interface {\n\tinout Area() float64\n}\nfunc main() {\n\tvar g Grower = Counter{1}\n\tvar s Shape = g\n\t_ = s\n}"), "E0606@51:16"},
-		{"a sink method in an interface", iface("type Eater interface {\n\tsink Eat()\n}\nfunc main() {}"), "E0199@47:2"},
+		{"a sink method of an interface on a read only parameter", iface("type Eater interface {\n\tsink Eat()\n}\nfunc feed(e Eater) { e.Eat() }\nfunc main() {}"), "E0410@49:22"},
+		{"a sink method of an interface as a value", iface("type Eater interface {\n\tsink Eat()\n}\nfunc feed(e sink Eater) {\n\tf := e.Eat\n\tf()\n}\nfunc main() {}"), "E0701@50:7"},
+		{"a sink method of an interface on an element", iface("type Eater interface {\n\tsink Eat()\n}\nfunc feed(es sink []Eater) { es[0].Eat() }\nfunc main() {}"), "E0701@49:30"},
+		{"an interface that lists sink into one that only reads", iface("type Eater interface {\n\tsink Area() float64\n}\nfunc main() {\n\tvar e Eater = Counter{1}\n\tvar s Shape = e\n\t_ = s\n}"), "E0606@51:16"},
+		{"a sink receiver into an interface that only reads", iface("type Gone struct{ xs []int }\nfunc (g sink Gone) Area() float64 { return 0 }\nfunc main() {\n\tvar s Shape = Gone{}\n\t_ = s\n}"), "E0606@49:16"},
 		{"an interface parameter given another value", iface("type Grower interface {\n\tinout Area() float64\n}\nfunc reset(g inout Grower) { g = Circle{1} }\nfunc main() {\n\tc := Counter{1}\n\treset(&c)\n}"), "E0806@49:30"},
 		{"an interface parameter given another value through a borrow", iface("type Grower interface {\n\tinout Area() float64\n}\nfunc reset(g inout Grower) {\n\tb := &g\n\tb = Circle{1}\n}\nfunc main() {\n\tc := Counter{1}\n\treset(&c)\n}"), "E0806@51:2"},
 		{"a borrow seen as an interface given another value", iface("type Grower interface {\n\tinout Area() float64\n}\nfunc main() {\n\tvar a any = Counter{1}\n\tif g := &a.(Grower) {\n\t\tg = Circle{1}\n\t}\n}"), "E0806@52:3"},

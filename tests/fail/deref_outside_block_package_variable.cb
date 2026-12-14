@@ -1,0 +1,13 @@
+package main
+
+import "unsafe"
+
+var x = 1
+
+var p = unsafe.Addr(&x)
+
+var y = *p
+
+func main() {
+	println(y)
+}

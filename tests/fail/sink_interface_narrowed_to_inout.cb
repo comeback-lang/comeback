@@ -1,0 +1,24 @@
+package main
+
+type Closer interface {
+	sink Close()
+}
+
+type Resetter interface {
+	inout Close()
+}
+
+type File struct {
+	name string
+	data []byte
+}
+
+func (f inout File) Close() {
+	f.name = ""
+}
+
+func main() {
+	var c Closer = File{name: "a"}
+	var r Resetter = c
+	r.Close()
+}

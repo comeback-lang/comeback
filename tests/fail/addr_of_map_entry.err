@@ -1,0 +1,11 @@
+error[E0803]: `&m["a"]` borrows an entry that may not be there
+  at fail/addr_of_map_entry.cb:7:19
+  |
+7 |     p := unsafe.Addr(&m["a"])
+  |                      ^^^^^^^ the key may be missing from the map
+  |
+note: a borrow needs a value to refer to, and a map has one only for the keys it holds
+help: say what to do when the key is missing: `&m["a"] or { ... }`
+help: or run a block only when the key is there: `if v := &m["a"] { ... }`
+
+cb: found 1 error; run `cb explain E0803` to read more about it

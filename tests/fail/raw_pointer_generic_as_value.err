@@ -1,0 +1,10 @@
+error[E1001]: `unsafe.Ptr` needs a type argument
+  at fail/raw_pointer_generic_as_value.cb:6:7
+  |
+6 |     p := unsafe.Ptr
+  |          ^^^^^^^^^^ `unsafe.Ptr` of what?
+  |
+note: `unsafe.Ptr[T]` is a raw pointer to a `T`; a raw pointer that does not say what it points at is `unsafe.Pointer`
+help: write the type it holds in brackets, as in `unsafe.Ptr[int]`
+
+cb: found 1 error; run `cb explain E1001` to read more about it

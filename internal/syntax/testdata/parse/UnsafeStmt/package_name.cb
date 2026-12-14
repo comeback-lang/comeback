@@ -1,0 +1,8 @@
+package main
+
+func main() {
+	unsafe.Write(p, v)
+	n := unsafe.Sizeof(x)
+	unsafe := 3
+	unsafe++
+}

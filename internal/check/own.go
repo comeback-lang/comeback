@@ -1028,6 +1028,9 @@ func (c *checker) pass(x *operand, mode types.Mode, t types.Type, context string
 	}
 	node := x.node
 	switch {
+	case x.amp && param != 0 && c.info.Objects[param].Func >= 0 && c.info.Funcs[c.info.Objects[param].Func].Extern:
+		c.borrowForC(x, t, context, decl)
+		x.mode = modeInvalid
 	case x.amp && mode != types.ModeInout:
 		inner := c.operandOf(node)
 		amp := c.strip(node)
@@ -1208,6 +1211,12 @@ func (c *checker) lend(x *operand, t types.Type, context string, decl int32) {
 			Primary: diag.Label{Span: c.span(node), Text: "a borrow cannot be wrapped into " + c.a(t)},
 			Notes:   []string{"`&` lends the place itself, so that the function can change it; a value wrapped for the call would be a new one, and what the function did to it would be lost"},
 			Help:    []string{"declare a variable of type `" + c.typeName(t) + "`, and lend that"},
+		}
+		if len(w.steps) == 1 && w.steps[0].Kind == ConvRaw {
+			// The same address either way, but what is stored through the borrow
+			// would no longer say what it points at.
+			d.Primary.Text = "what is lent with `&` can be assigned: `" + c.text(inner) + "` could be given the address of anything"
+			d.Notes = []string{c.a(x.typ) + " can be stored where " + c.a(t) + " is asked for, but a variable that holds one cannot be lent for writing as if it held the other: what comes back through `" + c.typeName(t) + "` no longer says what it points at"}
 		}
 		if decl != 0 {
 			d.Related = []diag.Label{{Span: c.span(decl), Text: context + " is declared here"}}
@@ -1432,7 +1441,7 @@ func (c *checker) modeHelp(obj int32, mode types.Mode) string {
 // that asks its callers for more.
 func (c *checker) wrapped(node int32) bool {
 	for step := c.info.Conv[node]; step != 0; step = c.info.Convs[step].Next {
-		if k := c.info.Convs[step].Kind; k != ConvInterface && k != ConvFunc {
+		if k := c.info.Convs[step].Kind; k != ConvInterface && k != ConvFunc && k != ConvRaw {
 			return true
 		}
 	}
@@ -1478,6 +1487,12 @@ func (c *checker) movable(x operand) (bool, string) {
 		}
 	}
 	if x.root == 0 {
+		if part == "" && c.rawReceiver(x) {
+			part = rawStorage + "`" + c.text(x.node) + "` points at"
+		}
+		if pointer := c.behindRaw(x.node); part == "" && pointer != 0 {
+			part = rawStorage + "`" + c.text(pointer) + "` points at"
+		}
 		if part == "" {
 			part = "a value that no variable holds"
 		}
@@ -1517,6 +1532,28 @@ func (c *checker) movable(x operand) (bool, string) {
 	return false, name
 }
 
+// rawReceiver reports whether an operand is what a raw pointer points at, named by the
+// pointer alone: the receiver of `p.M()`, which is the place `*p`.
+func (c *checker) rawReceiver(x operand) bool {
+	if x.mode != modeVar || x.root != 0 || x.node == 0 {
+		return false
+	}
+	t := c.info.TypeOf[x.node]
+	return t != types.Invalid && t != x.typ && c.info.Types.Under(t) == types.KindRaw
+}
+
+// starred writes the place a raw pointer expression points at.
+func (c *checker) starred(pointer int32) string {
+	switch c.tree.Node(pointer).Kind {
+	case syntax.NodeIdent, syntax.NodeSelector, syntax.NodeParen, syntax.NodeCall, syntax.NodeIndex:
+		return "*" + c.text(pointer)
+	}
+	return "*(" + c.text(pointer) + ")"
+}
+
+// rawStorage is how movable starts the name of a place behind a raw pointer.
+const rawStorage = "the storage that "
+
 // hasCleanup is how movable names a value whose fields stay together.
 func hasCleanup(name string) string {
 	return "whose type `" + name + "` has a cleanup method"
@@ -1548,6 +1585,10 @@ func (c *checker) cannotMove(x operand, how string, from string) {
 	T := &c.info.Types
 	text := c.text(x.node)
 	place := c.text(c.bare(x.node))
+	if c.rawReceiver(x) {
+		// What a method is called on through a raw pointer: the place is `*p`.
+		text, place = c.starred(x.node), c.starred(x.node)
+	}
 	if c.deferring != 0 && c.fn >= 0 && c.info.Funcs[c.fn].Decl == c.deferring && c.captured(x.root) && how != capturing && c.tree.Node(c.bare(x.node)).Kind == syntax.NodeIdent {
 		// A deferred function literal runs once, so it may take over a variable it
 		// captured (ruling of 2026-12-12). This version of cb does not build that
@@ -1632,6 +1673,21 @@ func (c *checker) cannotMove(x operand, how string, from string) {
 		help = append(help, "to handle the error where it is, give the `or` a block: inside it, `err` borrows the error")
 	}
 	d.Help = help
+	if strings.HasPrefix(from, rawStorage) {
+		// Storage behind a raw pointer gives its value up through `unsafe.Read`.
+		u := c.unsafeName()
+		read := u + ".Read(" + u + ".Addr(&" + place + "))"
+		if n := c.tree.Node(c.bare(x.node)); n.Kind == syntax.NodeUnary && n.Op == syntax.Mul {
+			read = u + ".Read(" + c.text(n.A) + ")"
+		}
+		if c.rawReceiver(x) {
+			read = u + ".Read(" + c.text(x.node) + ")"
+		}
+		d.Notes = append(d.Notes, "the compiler does not know whether storage behind a raw pointer holds a value, so reading a place there never empties it")
+		first := []string{"to take the value out of the storage, write `" + read + "`: the storage then holds no value, and is given one with `" + u + ".Write` before it is read or assigned again"}
+		first = append(first, d.Help...)
+		d.Help = first
+	}
 	if (strings.HasPrefix(how, newVariable) || how == unwrapping) && x.node == c.bare(x.node) {
 		// A new variable can borrow the value where it is, and so can a form that
 		// unwraps it.
@@ -1838,6 +1894,11 @@ func (c *checker) rooted(x operand, value int32, window bool, name string) bool 
 	if x.root != 0 {
 		return true
 	}
+	if c.behindRaw(value) != 0 || c.rawWindow(value) {
+		// Storage behind a raw pointer does not end with the statement. When it
+		// ends is for the program to know.
+		return true
+	}
 	d := diag.Diagnostic{
 		Code:    diag.NotBorrowable,
 		Message: "`" + c.text(value) + "` refers to a value that is gone when the statement ends",
@@ -2028,6 +2089,10 @@ func (c *checker) escapes(x operand, how string) {
 		root = c.info.Objects[root].Source
 	}
 	lent := false
+	behind := c.rawWindow(x.node)
+	if root != 0 && c.info.Objects[root].Window && c.info.Objects[root].From != 0 && c.rawWindow(c.info.Objects[root].From) {
+		behind = true // a variable that holds a window `unsafe.Slice` made
+	}
 	if root != 0 {
 		owner = "`" + c.info.Objects[root].Name + "`"
 		if o := c.info.Objects[root]; o.Param && o.Mode != types.ModeSink {
@@ -2045,6 +2110,9 @@ func (c *checker) escapes(x operand, how string) {
 		Message: "`" + text + "` is " + pick(stands, "a borrow", "a window") + " and cannot be " + how,
 		Primary: diag.Label{Span: c.span(x.node), Text: "this refers to " + pick(stands, "a slice", "elements") + " that " + owner + " owns"},
 		Notes:   []string{"a window borrows part of a slice or an array: it can be read, passed as an argument and held in a local variable, but it is never returned, given away, or stored in a struct, a slice, a map or a package variable, since it must not outlive what it borrows from"},
+	}
+	if behind {
+		d.Primary.Text = "this refers to elements behind a raw pointer, which a window does not own"
 	}
 	if inner := c.bare(x.node); c.tree.Node(inner).Kind == syntax.NodeIdent && c.info.Ref[inner] != 0 {
 		if o := c.info.Objects[c.info.Ref[inner]]; o.Window && !o.Param {

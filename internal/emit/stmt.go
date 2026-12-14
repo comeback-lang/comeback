@@ -8,6 +8,7 @@ import (
 	"github.com/comeback-lang/comeback/internal/constant"
 	"github.com/comeback-lang/comeback/internal/llvmir"
 	"github.com/comeback-lang/comeback/internal/mir"
+	"github.com/comeback-lang/comeback/internal/rtir"
 	"github.com/comeback-lang/comeback/internal/types"
 )
 
@@ -21,6 +22,8 @@ func (e *emitter) constant(o mir.Operand) string {
 	T := e.p.Types
 	u := T.Underlying(o.Type)
 	switch {
+	case T.IsRaw(u):
+		return "null"
 	case T.IsBoolean(u):
 		if o.Value.B {
 			return "1"
@@ -297,6 +300,72 @@ func (e *emitter) assign(s mir.Stmt) {
 		e.deferCall(s)
 	case mir.RvRunDefers:
 		e.runDefers()
+	case mir.RvAddr:
+		at, _ := e.address(s.Base)
+		set(at)
+	case mir.RvData:
+		set(e.part(e.ty(s.A.Type), e.value(s.A), 0))
+	case mir.RvOffset:
+		// No `inbounds`: the result may point anywhere, and is no error by itself.
+		step := "i8"
+		if T.IsRawTyped(e.under(dt)) {
+			step = e.ty(T.Elem(e.under(dt)))
+		}
+		by := e.value(s.B)
+		if bt := e.ty(s.B.Type); bt != "i64" {
+			by = e.convert(s.B, types.Int)
+		}
+		set(e.def("getelementptr " + step + ", ptr " + e.value(s.A) + ", i64 " + by))
+	case mir.RvPointee:
+		// The local stands for what the pointer points at: it holds the address the
+		// pointer is. Nothing is tested, a null pointer included.
+		e.line("store ptr " + e.value(s.A) + ", ptr " + e.addr[s.Dest.Root])
+	case mir.RvRead:
+		// The bytes as they are. No count is taken: the value leaves the storage.
+		at, _ := e.address(s.Dest)
+		e.move(at, e.value(s.A), dt)
+	case mir.RvAtomic:
+		// One instruction each, and every one sequentially consistent. The storage
+		// is taken to be aligned for its type, as every read through the pointer is.
+		elem := T.Elem(e.under(s.A.Type))
+		et, at := e.ty(elem), e.value(s.A)
+		align := ", align " + strconv.FormatInt(T.Align(elem, e.layout), 10)
+		values := []string{}
+		for _, arg := range s.Args {
+			values = append(values, et+" "+e.value(arg))
+		}
+		switch s.Atomic {
+		case mir.AtomicLoad:
+			set(e.def("load atomic " + et + ", ptr " + at + " seq_cst" + align))
+		case mir.AtomicStore:
+			e.line("store atomic " + values[0] + ", ptr " + at + " seq_cst" + align)
+		case mir.AtomicSwap:
+			set(e.def("atomicrmw xchg ptr " + at + ", " + values[0] + " seq_cst" + align))
+		case mir.AtomicCompareAndSwap:
+			both := e.def("cmpxchg ptr " + at + ", " + values[0] + ", " + values[1] + " seq_cst seq_cst" + align)
+			set(e.def("zext i1 " + e.def("extractvalue { "+et+", i1 } "+both+", 1") + " to i8"))
+		case mir.AtomicAdd:
+			// The instruction yields what was there, and the operation the sum.
+			old := e.def("atomicrmw add ptr " + at + ", " + values[0] + " seq_cst" + align)
+			set(e.def("add " + et + " " + old + ", " + e.value(s.Args[0])))
+		case mir.AtomicAnd:
+			set(e.def("atomicrmw and ptr " + at + ", " + values[0] + " seq_cst" + align))
+		case mir.AtomicOr:
+			set(e.def("atomicrmw or ptr " + at + ", " + values[0] + " seq_cst" + align))
+		default:
+			broken("an atomic operation without an emitter")
+		}
+	case mir.RvRawSlice:
+		length := e.value(s.B)
+		set(e.pack(sliceType, []string{"ptr " + e.value(s.A), "i64 " + length, "i64 " + length}))
+	case mir.RvExtern:
+		e.extern(s)
+	case mir.RvErrno:
+		// The C library of each target keeps the number where a function of its own
+		// says, for the thread that asks.
+		where := rtir.ErrnoFunction(e.on)
+		e.m.Declare(where)
+		set(e.def("load i32, ptr " + e.def("call "+where)))
 	default:
 		broken("an rvalue without an emitter")
 	}
@@ -584,6 +653,14 @@ func (e *emitter) convert(o mir.Operand, to types.Type) string {
 		v = e.value(o)
 	}
 	switch {
+	case fromKind == types.KindRaw && toKind == types.KindRaw:
+		// One address under another type.
+		return v
+	case fromKind == types.KindRaw:
+		// A pointer narrower than the number gets zeros above it.
+		return e.def("ptrtoint ptr " + v + " to " + tty)
+	case toKind == types.KindRaw:
+		return e.def("inttoptr " + fty + " " + v + " to ptr")
 	case e.isInt(from) && e.isInt(to):
 		fw, tw := T.Bits(e.under(from)), T.Bits(e.under(to))
 		switch {
@@ -716,6 +793,9 @@ func (e *emitter) arguments(t mir.Term, first int) []string {
 		case arg.Pass == mir.PassInout || arg.Pass == mir.PassRef:
 			at, _ := e.address(arg.Value.Place)
 			args = append(args, "ptr "+at)
+		case e.inPlace(arg):
+			at, _ := e.address(arg.Value.Place)
+			args = append(args, "ptr "+at)
 		case e.inMemory(arg.Value.Type):
 			// The callee gets the bytes in a place of its own. When it gets a copy,
 			// that is its own value too, with its own counts.
@@ -781,6 +861,12 @@ func (e *emitter) term(t mir.Term) {
 		args := []string{"ptr " + self}
 		args = append(args, e.arguments(t, 1)...)
 		e.line("call void " + function + "(" + strings.Join(args, ", ") + ")")
+		if t.Args[0].Pass == mir.PassMove {
+			// The entry of a method that the interface lists as `sink` consumed what
+			// the value held. The box that kept it is all that is left, and it is
+			// freed here: the function that owned the value knows where it is.
+			e.line("call void " + e.rt("cb.iface.release") + "(ptr " + at + ")")
+		}
 		e.given(t)
 		e.line("br " + block(t.Then))
 	case mir.TermIs:

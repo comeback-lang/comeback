@@ -1,0 +1,18 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      If
+        condition: Ident ok
+        then: Block
+          Unsafe
+            body: Block
+              ExprStmt
+                Call
+                  function: Selector
+                    operand: Ident unsafe
+                    name: Ident Write
+                  arguments:
+                    Ident p
+                    Ident v

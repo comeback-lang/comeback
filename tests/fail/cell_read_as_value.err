@@ -1,0 +1,12 @@
+error[E1009]: `c.n` is of type `unsafe.Cell[int64]`, but the result of `Value` is `int64`
+  at fail/cell_read_as_value.cb:10:9
+   |
+ 9 | func (c Counter) Value() int64 {
+   |                          ~~~~~ the result of `Value` is declared here
+10 |     return c.n
+   |            ^^^ a cell is not read as the value it holds
+   |
+note: a cell is storage that may be written while it is lent for reading, so the compiler cannot say what it holds at any moment: safe code moves a cell, lends it and frees it, and never looks inside
+help: the code that owns the cell reaches what it holds through a raw pointer, in an `unsafe` block: `unsafe.CellData(&c.n)` is that pointer
+
+cb: found 1 error; run `cb explain E1009` to read more about it

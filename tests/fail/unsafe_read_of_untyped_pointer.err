@@ -1,0 +1,10 @@
+error[E0422]: `unsafe.Read` takes a value out of the storage a raw pointer points at, and an `unsafe.Pointer` does not say what is there
+  at fail/unsafe_read_of_untyped_pointer.cb:9:23
+  |
+9 |         println(unsafe.Read(p))
+  |                             ^ this pointer has no type to read or write
+  |
+note: `unsafe.Pointer` is a raw pointer to anything, as `void*` is in C
+help: say what the pointer points at with a conversion: `unsafe.Ptr[T](p)`, with the type for `T`
+
+cb: found 1 error; run `cb explain E0422` to read more about it

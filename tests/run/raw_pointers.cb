@@ -1,0 +1,90 @@
+package main
+
+import "unsafe"
+
+type Pair struct {
+	a int32
+	b int64
+	s string
+}
+
+type Node struct {
+	value int
+	next  unsafe.Ptr[Node]
+}
+
+// Handle is a type of its own over a raw pointer.
+type Handle unsafe.Ptr[Node]
+
+var global unsafe.Ptr[int]
+
+func same(a, b unsafe.Ptr[Node]) bool { return a == b }
+
+func isNull(p unsafe.Pointer) bool { return p == unsafe.Null }
+
+func main() {
+	// The zero value is the null pointer, of every raw pointer type.
+	var p unsafe.Ptr[int]
+	var q unsafe.Pointer = p
+	println(p == unsafe.Null, q == unsafe.Null, global == unsafe.Null, unsafe.Null == p)
+
+	// The address of a place, and a pointer that is moved by elements.
+	x := 5
+	px := unsafe.Addr(&x)
+	println(px != unsafe.Null, uintptr(unsafe.Add(px, 1))-uintptr(px) == unsafe.Sizeof(x))
+	println(unsafe.Add(unsafe.Add(px, 3), -3) == px)
+
+	// A field has its own address, at its offset.
+	var pair Pair
+	pp := unsafe.Addr(&pair)
+	println(uintptr(unsafe.Addr(&pair.b))-uintptr(pp) == unsafe.Offsetof(pair.b))
+	println(uintptr(unsafe.Addr(&pair.s))-uintptr(pp) == unsafe.Offsetof(pair.s))
+	println(uintptr(unsafe.Add(pp, 1))-uintptr(pp) == unsafe.Sizeof(pair))
+
+	// The elements of a slice, and the bytes of a string.
+	s := []int16{1, 2, 3}
+	d := unsafe.SliceData(&s)
+	e := unsafe.Addr(&s[2])
+	println(uintptr(e)-uintptr(d), unsafe.Add(d, 2) == e, unsafe.Add(e, -2) == d)
+	text := "hello"
+	println(unsafe.StringData(text) != unsafe.Null, unsafe.StringData(text) == unsafe.StringData(text))
+
+	// An untyped pointer moves by bytes, and converts to a number and back.
+	var u unsafe.Pointer = d
+	println(uintptr(unsafe.Add(u, 3))-uintptr(u), unsafe.Pointer(uintptr(u)) == u)
+	println(unsafe.Ptr[int16](u) == d, u == d, d == u)
+
+	// Raw pointers are values like any other: fields, elements, keys, optionals.
+	var n Node
+	pn := unsafe.Addr(&n)
+	n.next = pn
+	h := Handle(pn)
+	println(same(pn, unsafe.Ptr[Node](h)), h == Handle(unsafe.Null), n.next == pn)
+	slots := [3]unsafe.Pointer{}
+	slots[1] = pn
+	println(slots[0] == unsafe.Null, slots[1] == pn, isNull(slots[2]), isNull(unsafe.Null))
+	seen := map[unsafe.Pointer]string{}
+	seen[pn] = "node"
+	seen[px] = "x"
+	println(len(seen), seen[pn] or { "missing" }, seen[unsafe.Null] or { "missing" })
+	var o unsafe.Ptr[int]?
+	println(o == none)
+	o = px
+	if v := o {
+		println(v == px)
+	}
+	var a any = px
+	var b any = unsafe.Addr(&x)
+	println(a == b, a == any(q))
+	c := clone(px)
+	println(c == px)
+	switch q {
+	case unsafe.Null:
+		println("null")
+	default:
+		println("not null")
+	}
+	const none2 = unsafe.Null
+	var z unsafe.Ptr[Pair] = none2
+	println(z == none2)
+}

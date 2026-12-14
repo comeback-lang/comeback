@@ -42,9 +42,13 @@ func (c *checker) deferStmt(node int32) {
 	call := c.info.Calls[inner]
 	if x.mode != modeInvalid && call.Kind == CallBuiltin {
 		switch call.Builtin {
-		case BuiltinClear, BuiltinCopy, BuiltinDelete, BuiltinSwap:
-			name := builtinNames[call.Builtin]
-			c.notYet(c.span(n.A), "deferred calls of the builtin `"+name+"`", []string{
+		case BuiltinClear, BuiltinCopy, BuiltinDelete, BuiltinSwap, BuiltinWrite,
+			BuiltinAtomicStore, BuiltinAtomicSwap, BuiltinAtomicCompareAndSwap, BuiltinAtomicAdd, BuiltinAtomicAnd, BuiltinAtomicOr:
+			name := "the builtin `" + builtinNames[call.Builtin] + "`"
+			if call.Builtin >= BuiltinAddr {
+				name = "`" + c.text(c.tree.Node(inner).A) + "`" // as the file names the package
+			}
+			c.notYet(c.span(n.A), "deferred calls of "+name, []string{
 				"defer a function literal that makes the call: `defer func() { " + c.text(n.A) + " }()`",
 				"the literal reads the arguments when it runs, at the end of the function, not at the `defer` statement",
 			})
@@ -66,6 +70,8 @@ func (c *checker) deferStmt(node int32) {
 	switch {
 	case call.Kind == CallConversion:
 		dropped("`defer` cannot run a conversion")
+	case call.Kind == CallBuiltin && call.Builtin >= BuiltinAddr:
+		dropped("`defer` cannot run `" + c.text(c.tree.Node(inner).A) + "`")
 	case call.Kind == CallBuiltin && call.Builtin != BuiltinCopy && call.Builtin != BuiltinDelete:
 		dropped("`defer` cannot run the builtin `" + builtinNames[call.Builtin] + "`")
 	case x.mode == modeValue && c.carried(x.typ) != types.Invalid:
@@ -93,6 +99,10 @@ func (c *checker) deferredError(node int32, keyword source.Span, x operand) {
 	sink, recv := false, types.Invalid
 	if f, found := c.declared(call); found {
 		sink = f.Recv != 0 && c.info.Objects[f.Recv].Mode == types.ModeSink
+		if callee := c.strip(c.tree.Node(inner).A); call.Kind == CallInterface && c.tree.Node(callee).Kind == syntax.NodeSelector {
+			// A method that an interface lists as `sink` consumes the value as well.
+			sink = c.info.Selections[c.info.Sel[callee]].Asked.Mode == types.ModeSink
+		}
 		if sig := c.tree.Node(c.tree.Node(f.Decl).B); f.Decl != 0 && sig.C != 0 {
 			d.Related = append(d.Related, diag.Label{Span: c.span(sig.C), Text: "`" + f.Name + "` is declared with this error type"})
 		}

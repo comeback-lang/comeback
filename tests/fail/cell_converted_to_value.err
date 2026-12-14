@@ -1,0 +1,19 @@
+error[E1009]: `a.n`, which is of type `unsafe.Cell[int64]`, cannot be converted to `int64`
+  at fail/cell_converted_to_value.cb:13:7
+   |
+13 |     n := int64(a.n)
+   |          ^^^^^^^^^^ a cell is not read as the value it holds
+   |
+note: a cell is storage that may be written while it is lent for reading, so the compiler cannot say what it holds at any moment: safe code moves a cell, lends it and frees it, and never looks inside
+help: the code that owns the cell reaches what it holds through a raw pointer, in an `unsafe` block: `unsafe.CellData(&a.n)` is that pointer
+
+error[E1009]: `5`, which is of type `int`, cannot be converted to `Count`
+  at fail/cell_converted_to_value.cb:14:7
+   |
+14 |     k := Count(5)
+   |          ^^^^^^^^ a value does not become a cell by a conversion
+   |
+note: a cell is made from the value it holds with `unsafe.Cell[T](v)`, which is no conversion: the cell is a new value that takes `v` over. A type that is defined over a cell is converted from a cell
+help: write `Count(unsafe.Cell[int64](5))`
+
+cb: found 2 errors; run `cb explain E1009` to read more about the first

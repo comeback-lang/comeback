@@ -1,0 +1,16 @@
+package main
+
+import "unsafe"
+
+type T struct {
+	w []int
+}
+
+func main() {
+	xs := []int{1, 2}
+	p := unsafe.SliceData(&xs)
+	unsafe {
+		t := T{w: unsafe.Slice(p, 2)}
+		println(len(t.w))
+	}
+}

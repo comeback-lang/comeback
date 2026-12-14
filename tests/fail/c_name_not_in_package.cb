@@ -1,0 +1,8 @@
+package main
+
+import "c"
+
+func main() {
+	var n c.Int = 3
+	println(n)
+}

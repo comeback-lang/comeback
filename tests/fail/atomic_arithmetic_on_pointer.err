@@ -1,0 +1,28 @@
+error[E1010]: `unsafe.AtomicAdd` computes with a number, and `unsafe.Addr(&p)` points at a raw pointer
+  at fail/atomic_arithmetic_on_pointer.cb:9:20
+  |
+9 |         unsafe.AtomicAdd(unsafe.Addr(&p), 1)
+  |                          ^^^^^^^^^^^^^^^ this points at an `unsafe.Ptr[int]`
+  |
+note: `unsafe.AtomicLoad`, `unsafe.AtomicStore`, `unsafe.AtomicSwap` and `unsafe.AtomicCompareAndSwap` work on a raw pointer; `unsafe.AtomicAdd`, `unsafe.AtomicAnd` and `unsafe.AtomicOr` work on integers only
+help: to move a pointer in one step, load it, compute the new one with `unsafe.Add`, and store it with `unsafe.AtomicCompareAndSwap` in a loop
+
+error[E1010]: `unsafe.AtomicAnd` computes with a number, and `unsafe.Addr(&p)` points at a raw pointer
+  at fail/atomic_arithmetic_on_pointer.cb:10:20
+   |
+10 |         unsafe.AtomicAnd(unsafe.Addr(&p), 1)
+   |                          ^^^^^^^^^^^^^^^ this points at an `unsafe.Ptr[int]`
+   |
+note: `unsafe.AtomicLoad`, `unsafe.AtomicStore`, `unsafe.AtomicSwap` and `unsafe.AtomicCompareAndSwap` work on a raw pointer; `unsafe.AtomicAdd`, `unsafe.AtomicAnd` and `unsafe.AtomicOr` work on integers only
+help: to move a pointer in one step, load it, compute the new one with `unsafe.Add`, and store it with `unsafe.AtomicCompareAndSwap` in a loop
+
+error[E1010]: `unsafe.AtomicOr` computes with a number, and `unsafe.Addr(&p)` points at a raw pointer
+  at fail/atomic_arithmetic_on_pointer.cb:11:19
+   |
+11 |         unsafe.AtomicOr(unsafe.Addr(&p), 1)
+   |                         ^^^^^^^^^^^^^^^ this points at an `unsafe.Ptr[int]`
+   |
+note: `unsafe.AtomicLoad`, `unsafe.AtomicStore`, `unsafe.AtomicSwap` and `unsafe.AtomicCompareAndSwap` work on a raw pointer; `unsafe.AtomicAdd`, `unsafe.AtomicAnd` and `unsafe.AtomicOr` work on integers only
+help: to move a pointer in one step, load it, compute the new one with `unsafe.Add`, and store it with `unsafe.AtomicCompareAndSwap` in a loop
+
+cb: found 3 errors; run `cb explain E1010` to read more about the first

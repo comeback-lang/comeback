@@ -1,0 +1,19 @@
+error[E0402]: `"five"` is a string, but the value that the new `unsafe.Cell[int64]` holds is `int64`
+  at fail/cell_made_of_other_type.cb:10:37
+   |
+10 |     a := Counter{n: unsafe.Cell[int64]("five")}
+   |                                        ^^^^^^ expected `int64`, found a string
+
+error[E0206]: `unsafe.Cell[int64]` takes 1 argument, but 2 were given
+  at fail/cell_made_of_other_type.cb:11:29
+   |
+11 |     b := unsafe.Cell[int64](1, 2)
+   |                                ^ unexpected
+
+error[E0206]: `unsafe.Cell[int64]` takes 1 argument, but none was given
+  at fail/cell_made_of_other_type.cb:12:26
+   |
+12 |     c := unsafe.Cell[int64]()
+   |                             ^ an argument is missing
+
+cb: found 3 errors; run `cb explain E0402` to read more about the first

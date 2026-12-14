@@ -172,6 +172,23 @@ func (e *emitter) callValue(t mir.Term) {
 // record reads the arguments out of it, makes the call, and frees a record that was
 // allocated.
 
+// reached reports whether argument i of a deferred call is kept in the record by its
+// address: a place the call may write or reads where it is, and a value that is lent
+// and holds a cell, which is never copied while it is lent. The call then sees what
+// was written through the cell between the `defer` statement and the return.
+func (e *emitter) reached(s mir.Stmt, i int) bool {
+	if s.Passes[i] == mir.PassInout || s.Passes[i] == mir.PassRef {
+		return true
+	}
+	if s.Passes[i] != mir.PassLend || !e.p.Types.HoldsCell(s.Args[i].Type) {
+		return false
+	}
+	if s.Args[i].Kind != mir.OperandCopy {
+		broken("a deferred call that is lent a value with a cell which lives in no place")
+	}
+	return true
+}
+
 // deferList returns the address of the head of the list of deferred calls of the
 // function being emitted.
 func (e *emitter) deferList() string {
@@ -187,7 +204,7 @@ func (e *emitter) deferList() string {
 func (e *emitter) recordType(s mir.Stmt) string {
 	fields := []string{"ptr", "ptr"}
 	for i, arg := range s.Args {
-		if s.Passes[i] == mir.PassInout || s.Passes[i] == mir.PassRef {
+		if e.reached(s, i) {
 			fields = append(fields, "ptr")
 		} else {
 			fields = append(fields, e.ty(arg.Type))
@@ -208,7 +225,7 @@ func (e *emitter) deferCall(s mir.Stmt) {
 		rec = e.slot(ty)
 		size := int64(2 * e.layout.Pointer)
 		for i, arg := range s.Args {
-			if s.Passes[i] == mir.PassInout || s.Passes[i] == mir.PassRef {
+			if e.reached(s, i) {
 				size += e.layout.Pointer
 			} else {
 				size += e.p.Types.Size(arg.Type, e.layout) + e.layout.Pointer
@@ -218,7 +235,7 @@ func (e *emitter) deferCall(s mir.Stmt) {
 	}
 	for i, arg := range s.Args {
 		field := e.def("getelementptr inbounds " + ty + ", ptr " + rec + ", i32 0, i32 " + strconv.Itoa(i+2))
-		if s.Passes[i] == mir.PassInout || s.Passes[i] == mir.PassRef {
+		if e.reached(s, i) {
 			place, _ := e.address(arg.Place)
 			e.line("store ptr " + place + ", ptr " + field)
 			continue
@@ -239,7 +256,7 @@ func (e *emitter) deferCall(s mir.Stmt) {
 		for i, arg := range s.Args {
 			field := e.def("getelementptr inbounds " + ty + ", ptr %p, i32 0, i32 " + strconv.Itoa(i+2))
 			switch {
-			case s.Passes[i] == mir.PassInout || s.Passes[i] == mir.PassRef:
+			case e.reached(s, i):
 				args = append(args, "ptr "+e.def("load ptr, ptr "+field))
 			case e.inMemory(arg.Type):
 				args = append(args, "ptr "+field)

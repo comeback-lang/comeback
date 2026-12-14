@@ -1,0 +1,16 @@
+error[E1003]: `c.get` is an `unsafe func`, which only an `unsafe` block may call
+  at fail/unsafe_method_called_outside_block.cb:30:10
+   |
+15 | unsafe func (c Cell) get() int {
+   | ~~~~~~ `Cell.get` is declared `unsafe func` here
+  ...
+30 |     println(c.get())
+   |             ^^^^^^^ this call stands outside every `unsafe` block
+   |
+note: an `unsafe func` asks of its caller something that the compiler cannot check, such as a pointer that points at a value of the right type which is still there. An `unsafe` block marks the call as a place where the program answers for it
+help: put the statement in an `unsafe` block
+   |
+30 |     unsafe { println(c.get()) }
+   |     ++++++++                  +
+
+cb: found 1 error; run `cb explain E1003` to read more about it

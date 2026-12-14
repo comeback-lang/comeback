@@ -293,11 +293,12 @@ func TestFixes(t *testing.T) {
 				}
 			}
 
-			for _, d := range diags {
+			for at, d := range diags {
 				for n, fix := range d.Fixes {
 					// The fix is applied to a copy of the case: of the one file, or
 					// of the whole directory, in whichever file of it the fix lies.
-					work := filepath.Join(dir, "fix"+strconv.Itoa(n))
+					// Each fix of each diagnostic gets a copy of its own.
+					work := filepath.Join(dir, "fix"+strconv.Itoa(at)+"."+strconv.Itoa(n))
 					path := filepath.Join(work, "fixed.cb")
 					targets := []string{path}
 					if c.Dir {
@@ -485,8 +486,8 @@ func TestSanitize(t *testing.T) {
 	fmt.Printf("sanitize: %d run cases\n", len(cases))
 }
 
-// TestReadme runs what the README shows. Its three programs must print exactly what the
-// README says they print, and the two programs with a mistake must get exactly the
+// TestReadme runs what the README shows. Its four programs must print exactly what the
+// README says they print, and the three programs with a mistake must get exactly the
 // messages the README quotes.
 func TestReadme(t *testing.T) {
 	if os.Getenv("CB_GOLDEN") == "" {
@@ -512,7 +513,9 @@ func TestReadme(t *testing.T) {
 	}
 	dir := t.TempDir()
 	rest := string(data)
-	for _, name := range []string{"count.cb", "reply.cb", "owners.cb"} {
+	// runs takes the next program of the README, with the session that follows it,
+	// and holds the program to what the session says it prints.
+	runs := func(name string) {
 		program, after := block(rest, "```go")
 		session, after := block(after, "```")
 		rest = after
@@ -532,26 +535,34 @@ func TestReadme(t *testing.T) {
 			t.Errorf("the program %s of the README: exit code %d\nstdout:\n%s\nstderr:\n%s\nthe README says:\n%s", name, res.Exit, res.Stdout, res.Stderr, want)
 		}
 	}
-
-	// The program the README shows rejected, with the message it quotes.
-	rejected, after := block(rest, "```go")
-	session, after := block(after, "```")
-	rest = after
-	command, quoted, _ := strings.Cut(session, "\n")
-	if command != "$ cb build grown.cb" {
-		t.Fatalf("the block after the rejected program starts with %q", command)
+	// refuses takes the next program of the README that the compiler must reject,
+	// and holds the compiler to the message the README quotes.
+	refuses := func(name string) {
+		rejected, after := block(rest, "```go")
+		session, after := block(after, "```")
+		rest = after
+		command, quoted, _ := strings.Cut(session, "\n")
+		if command != "$ cb build "+name {
+			t.Fatalf("the block after the rejected program %s starts with %q", name, command)
+		}
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte(rejected), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		refused, err := run([]string{"build", "-o", filepath.Join(dir, strings.TrimSuffix(name, ".cb")), path})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if said := strings.ReplaceAll(refused.Stderr, path, name); refused.Exit != 1 || said != quoted {
+			t.Errorf("the rejected program %s of the README: exit code %d\ngot:\n%s\nthe README says:\n%s", name, refused.Exit, said, quoted)
+		}
 	}
-	grown := filepath.Join(dir, "grown.cb")
-	if err := os.WriteFile(grown, []byte(rejected), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	refused, err := run([]string{"build", "-o", filepath.Join(dir, "grown"), grown})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if said := strings.ReplaceAll(refused.Stderr, grown, "grown.cb"); refused.Exit != 1 || said != quoted {
-		t.Errorf("the rejected program of the README: exit code %d\ngot:\n%s\nthe README says:\n%s", refused.Exit, said, quoted)
-	}
+	runs("count.cb")
+	runs("reply.cb")
+	runs("owners.cb")
+	refuses("grown.cb")
+	runs("names.cb")
+	refuses("raw.cb")
 
 	// The diagnostic the README quotes, for Hello World with `println` misspelled.
 	message, _ := block(rest, "```")

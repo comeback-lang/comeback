@@ -14,7 +14,10 @@
 ;   absence and errors   @keyword.exception.absence, @operator.optional,
 ;                        @operator.result
 ;
-; The words of comeback for C, extern and blocking, are captured as @keyword.modifier.
+; The words of comeback for C, extern and blocking, are captured as @keyword.modifier,
+; and so is unsafe where it is a keyword: before a block and before the func of a
+; declaration. A directive, a line comment that starts with //cb:, is captured as
+; @comment.directive, which falls back to @comment.
 
 ; ---- Names
 
@@ -54,6 +57,9 @@
 ; ---- Functions
 
 (function_declaration
+  name: (identifier) @function)
+
+(extern_declaration
   name: (identifier) @function)
 
 (method_declaration
@@ -98,10 +104,13 @@
   "from"
 ] @keyword.modifier.ownership
 
-; The words of comeback for C.
+; The words of comeback for C, and unsafe where it is a keyword: before a block and
+; before the func of a declaration. Where unsafe is a name, as in unsafe.Pointer, it is
+; an identifier and is captured as one.
 [
   "extern"
   "blocking"
+  "unsafe"
 ] @keyword.modifier
 
 ; Absence and errors: "or" handles a value that is absent or an error.
@@ -171,6 +180,9 @@
   "!" @operator.result)
 
 (method_declaration
+  "!" @operator.result)
+
+(extern_declaration
   "!" @operator.result)
 
 (func_literal
@@ -268,3 +280,7 @@
 ; ---- Comments
 
 (comment) @comment
+
+; A directive, a word to the compiler about the declaration below it: //cb:nopreempt.
+((comment) @comment.directive
+  (#match? @comment.directive "^//cb:"))

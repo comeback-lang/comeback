@@ -1,0 +1,132 @@
+package main
+
+import "unsafe"
+
+type Stack struct {
+	items []int
+	name  string
+}
+
+func (s Stack) Len() int {
+	return len(s.items)
+}
+
+func (s inout Stack) Push(v int) {
+	s.items = append(s.items, v)
+}
+
+type Point struct {
+	x int
+}
+
+func (p Point) Get() int { return p.x }
+
+func (p inout Point) Set(v int) {
+	p.x = v
+}
+
+type Sized interface {
+	Size() int
+}
+
+type Box struct {
+	side int
+}
+
+func (b Box) Size() int { return b.side * b.side }
+
+func total(xs []int) int {
+	t := 0
+	for _, x := range xs {
+		t += x
+	}
+	return t
+}
+
+// keep returns a method value, which then owns a copy of the point it was made of.
+func keep(p unsafe.Ptr[Point]) func(int) {
+	unsafe {
+		set := p.Set
+		return set
+	}
+}
+
+func bump(n inout int) {
+	n++
+}
+
+// later defers calls that reach through a pointer: each is written in the block, and
+// runs when the function returns, the last one first.
+func later(p unsafe.Ptr[Point], q unsafe.Ptr[Stack]) {
+	unsafe {
+		defer bump(&p.x)
+		defer p.Set(100)
+		for i := 0; i < 3; i++ {
+			defer q.Push(i)
+		}
+		defer func() {
+			unsafe.Write(unsafe.Addr(&p.x), 50)
+		}()
+		println("later", p.Get())
+	}
+}
+
+func main() {
+	// Methods are reached through a raw pointer as fields are: the receiver is
+	// what the pointer points at.
+	st := Stack{name: "stack"}
+	p := unsafe.Addr(&st)
+	unsafe {
+		p.Push(1)
+		p.Push(2)
+		println(p.Len(), p.name, total(p.items))
+	}
+
+	// A place behind a pointer is borrowed like any other place.
+	unsafe {
+		items := &p.items
+		items[0] = 10
+		whole := &*p
+		whole.Push(3)
+		p.name = p.name + "!"
+		println(len(items), whole.Len())
+	}
+	println(st.items[0], len(st.items), st.name)
+
+	// A method value that is only called borrows the place.
+	pt := Point{x: 1}
+	pp := unsafe.Addr(&pt)
+	unsafe {
+		get := pp.Get
+		set := pp.Set
+		set(9)
+		println(get(), pp.x)
+	}
+	// One that is kept owns a copy.
+	kept := keep(pp)
+	kept(5)
+	println(pt.x)
+
+	later(pp, p)
+	println(pt.x, st.Len(), st.items[3], st.items[5])
+
+	// A method of an interface, on an interface value behind a pointer.
+	var sized Sized = Box{side: 3}
+	ps := unsafe.Addr(&sized)
+	unsafe {
+		println(ps.Size())
+		*ps = Box{side: 4}
+		println(ps.Size())
+	}
+
+	// A function literal uses what its function reaches through a pointer.
+	n := 1
+	pn := unsafe.Addr(&n)
+	unsafe {
+		items := &p.items
+		count := func() int {
+			return len(items) + *pn
+		}
+		println(count())
+	}
+}

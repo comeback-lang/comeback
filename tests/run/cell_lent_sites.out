@@ -1,0 +1,16 @@
+direct call 1
+method 2
+parts 2 0 2
+method value 4
+lent as interface 7
+owned interface 4
+deferred 9
+literal 11
+slice 3 3
+spread 4 4
+optional 3
+union 2
+array 1 1
+map 2
+pointer 2
+borrow 13

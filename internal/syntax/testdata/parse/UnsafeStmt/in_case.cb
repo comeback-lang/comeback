@@ -1,0 +1,8 @@
+package main
+
+func main() {
+	switch n {
+	case 1:
+		unsafe { free(p) }
+	}
+}

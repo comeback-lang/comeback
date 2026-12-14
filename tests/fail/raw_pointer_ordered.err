@@ -1,0 +1,14 @@
+error[E0403]: the operator `<` is not defined on `unsafe.Ptr[int]`
+  at fail/raw_pointer_ordered.cb:7:12
+  |
+7 |     println(p < q)
+  |             ~ this is `unsafe.Ptr[int]`
+  |               ^ `<` works on numbers and strings
+  |
+note: raw pointers are compared with `==` and `!=` only: which of two addresses comes first says nothing unless both lie in one allocation
+help: to order two addresses, compare them as numbers
+  |
+7 |     println(uintptr(p) < uintptr(q))
+  |             ~~~~~~~~~~~~~~~~~~~~~~~
+
+cb: found 1 error; run `cb explain E0403` to read more about it

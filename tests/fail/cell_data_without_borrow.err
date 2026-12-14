@@ -1,0 +1,13 @@
+error[E0802]: `unsafe.CellData` takes the address of a place, so the argument is written with `&`
+  at fail/cell_data_without_borrow.cb:11:23
+   |
+11 |     p := unsafe.CellData(c.n)
+   |                          ^^^ without `&` this is a value, which has no address
+   |
+note: the `&` shows, where the call is made, that the place itself is meant and not a copy of what it holds
+help: add the `&`
+   |
+11 |     p := unsafe.CellData(&c.n)
+   |                          +
+
+cb: found 1 error; run `cb explain E0802` to read more about it

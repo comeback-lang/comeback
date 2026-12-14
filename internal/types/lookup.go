@@ -118,7 +118,8 @@ func (t Table) lookup(x Type, name string, pkg int32) Selection {
 					return Selection{Kind: InterfaceSel, Path: c.path, Index: int32(at), Asked: t.IMethod(c.typ, at), Pkg: t.IMethod(c.typ, at).Pkg}
 				}
 			}
-			if t.Under(c.typ) != KindStruct {
+			if t.Under(c.typ) != KindStruct || t.IsCell(c.typ) {
+				// A cell has one field, which no name selects.
 				continue
 			}
 			for i := 0; i < t.NumFields(c.typ); i++ {
@@ -185,7 +186,7 @@ func (t Table) Names(x Type, pkg int32) []string {
 					names = append(names, m.Name)
 				}
 			}
-			for i := 0; i < t.NumFields(typ); i++ {
+			for i := 0; i < t.NumFields(typ) && !t.IsCell(typ); i++ {
 				f := t.Field(typ, i)
 				if !have[f.Name] && (Exported(f.Name) || f.Pkg == pkg) {
 					have[f.Name] = true

@@ -1,0 +1,9 @@
+package main
+
+import "unsafe"
+
+func main() {
+	var p unsafe.Pointer
+	q := unsafe.Add(p, 1.5)
+	_ = q
+}

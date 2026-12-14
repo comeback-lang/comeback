@@ -1,0 +1,19 @@
+package main
+
+import "unsafe"
+
+func main() {
+	n := int64(0)
+	small := int32(4)
+	p := unsafe.Addr(&n)
+	unsafe {
+		unsafe.AtomicStore(p, "one")
+		unsafe.AtomicAdd(p, small)
+		unsafe.AtomicCompareAndSwap(p, 1.5, 2)
+		unsafe.AtomicCompareAndSwap(p, 1, small)
+		unsafe.AtomicStore(p)
+		unsafe.AtomicLoad(p, 1)
+		var s string = unsafe.AtomicLoad(p)
+		x := unsafe.AtomicStore(p, 1)
+	}
+}

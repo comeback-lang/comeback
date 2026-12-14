@@ -1,0 +1,10 @@
+package main
+
+import "unsafe"
+
+func main() {
+	x := 1
+	p := unsafe.Addr(&x)
+	*p = 2
+	println(x)
+}

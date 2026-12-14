@@ -1,0 +1,82 @@
+package main
+
+import "unsafe"
+
+type Mixed struct {
+	a bool
+	b int64
+	c int16
+	d string
+	e []int
+	f map[string]int
+	g *int
+	h int?
+	i func()
+	j [3]int32
+	k any
+}
+
+type Small struct {
+	a byte
+	b byte
+}
+
+type Either interface {
+	int | string
+}
+
+type Result struct {
+	v int32?
+	w Either
+}
+
+// step is the distance in bytes from p to the element after it.
+func stepMixed(p unsafe.Ptr[Mixed]) uintptr { return uintptr(unsafe.Add(p, 1)) - uintptr(p) }
+
+func main() {
+	// The size the compiler computes is the distance LLVM puts between two elements.
+	m := Mixed{g: new(1), i: func() {}, k: 1}
+	pm := unsafe.Addr(&m)
+	println(stepMixed(pm) == unsafe.Sizeof(m))
+	println(uintptr(unsafe.Addr(&m.b))-uintptr(pm) == unsafe.Offsetof(m.b))
+	println(uintptr(unsafe.Addr(&m.c))-uintptr(pm) == unsafe.Offsetof(m.c))
+	println(uintptr(unsafe.Addr(&m.d))-uintptr(pm) == unsafe.Offsetof(m.d))
+	println(uintptr(unsafe.Addr(&m.e))-uintptr(pm) == unsafe.Offsetof(m.e))
+	println(uintptr(unsafe.Addr(&m.f))-uintptr(pm) == unsafe.Offsetof(m.f))
+	println(uintptr(unsafe.Addr(&m.g))-uintptr(pm) == unsafe.Offsetof(m.g))
+	println(uintptr(unsafe.Addr(&m.h))-uintptr(pm) == unsafe.Offsetof(m.h))
+	println(uintptr(unsafe.Addr(&m.i))-uintptr(pm) == unsafe.Offsetof(m.i))
+	println(uintptr(unsafe.Addr(&m.j))-uintptr(pm) == unsafe.Offsetof(m.j))
+	println(uintptr(unsafe.Addr(&m.k))-uintptr(pm) == unsafe.Offsetof(m.k))
+
+	var s Small
+	ps := unsafe.Addr(&s)
+	println(uintptr(unsafe.Add(ps, 1))-uintptr(ps) == unsafe.Sizeof(s), unsafe.Sizeof(s), unsafe.Alignof(s))
+
+	r := Result{w: 1}
+	pr := unsafe.Addr(&r)
+	println(uintptr(unsafe.Add(pr, 1))-uintptr(pr) == unsafe.Sizeof(r))
+	println(uintptr(unsafe.Addr(&r.w))-uintptr(pr) == unsafe.Offsetof(r.w))
+
+	// The sizes that are the same on every target.
+	println(unsafe.Sizeof(int8(0)), unsafe.Sizeof(int16(0)), unsafe.Sizeof(int32(0)), unsafe.Sizeof(int64(0)))
+	println(unsafe.Sizeof(1), unsafe.Sizeof(1.5), unsafe.Sizeof(true), unsafe.Sizeof(float32(0)), unsafe.Sizeof(uintptr(0)))
+	println(unsafe.Alignof(int8(0)), unsafe.Alignof(int16(0)), unsafe.Alignof(int32(0)), unsafe.Alignof(int64(0)))
+	println(unsafe.Sizeof([5]int16{}), unsafe.Sizeof(struct{}{}), unsafe.Offsetof(s.b))
+
+	// A pointer has the size of a pointer, whatever it points at.
+	var p unsafe.Pointer
+	var q unsafe.Ptr[Mixed]
+	println(unsafe.Sizeof(p) == unsafe.Sizeof(q), unsafe.Sizeof(p) == unsafe.Sizeof(m.g), unsafe.Sizeof(p) == unsafe.Alignof(p))
+
+	// The operand is not evaluated, and the result is a constant.
+	calls := 0
+	count := func() int {
+		calls++
+		return calls
+	}
+	println(unsafe.Sizeof(count()), calls)
+	const word = unsafe.Sizeof(int64(0))
+	var buf [word]byte
+	println(len(buf))
+}

@@ -1,0 +1,15 @@
+package main
+
+import "unsafe"
+
+type Inner struct{ a, b int }
+
+type Outer struct {
+	n int
+	Inner
+}
+
+func main() {
+	var o Outer
+	println(unsafe.Offsetof(o.b))
+}

@@ -1,0 +1,13 @@
+error[E0908]: `unsafe` is imported and not used
+  at fail/unsafe_import_not_used.cb:3:8
+  |
+3 | import "unsafe"
+  |        ^^^^^^^^ nothing in this file uses `unsafe`
+  |
+note: an import that nothing uses is a mistake more often than not: a name that was removed, or a package that was meant
+help: remove the import
+  |
+3 | import "unsafe"
+  | ---------------
+
+cb: found 1 error; run `cb explain E0908` to read more about it

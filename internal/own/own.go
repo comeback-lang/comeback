@@ -115,6 +115,10 @@ func (c *checker) name(place mir.Place) (string, bool, bool) {
 			if T.Under(t) != types.KindStruct {
 				return text, true, true
 			}
+			if T.IsCell(t) {
+				// What a cell holds has no name of its own: the cell is named.
+				return text, false, true
+			}
 			text += "." + T.Field(T.Underlying(t), int(step.Field)).Name
 		case mir.ProjDeref:
 			// A field of what a pointer owns is written as a field of the pointer.
@@ -238,6 +242,20 @@ func (c *checker) noValue(facts Facts, pr problem) {
 			label.Text = "`" + goneName + "` is moved here, into the " + into + ", which may be called later and so owns what it holds"
 		}
 	}
+	// The value went into the call of a method that an interface lists as `sink`.
+	method, consumed := c.givenTo(move, gone)
+	if consumed && !goneHeld {
+		label.Text = "`" + goneName + "` is consumed here: `" + T.String(t) + "` lists `" + method + "` as `sink`"
+	}
+	// The value went into a deferred call, which takes it where the `defer` statement
+	// stands and not where the call runs.
+	deferred := false
+	if move.stmt >= 0 && !consumed && !goneHeld {
+		if s := c.f.Blocks[move.block].Stmts[move.stmt]; s.Kind == mir.StmtAssign && s.Rv == mir.RvDefer {
+			deferred = true
+			label.Text = "`" + goneName + "` is given to the deferred call here, which holds it until the function returns"
+		}
+	}
 	if maybe && pr.how != howPart && pr.here != pr.from {
 		d.Primary.Text = "`" + goneName + "` may hold no value here"
 	}
@@ -279,13 +297,44 @@ func (c *checker) noValue(facts Facts, pr problem) {
 			// The value was taken out by a statement that unwraps it.
 			d.Help = append(d.Help, "to look at what `"+goneName+"` holds and leave it there, borrow it where it is unwrapped: `"+before+"&"+c.p.File.Slice(move.span)+c.restOfHeader(move.span)+"`")
 		}
-		if kind := c.f.Blocks[move.block].Term.Kind; move.stmt < 0 && (kind == mir.TermCall || kind == mir.TermCallMethod || kind == mir.TermCallValue) {
+		if consumed {
+			d.Help = append(d.Help, "a method that an interface lists as `sink` takes over the value it is called on, so the call is the last use of `"+goneName+"`: read what is needed from `"+goneName+"` before `"+method+"` is called")
+		} else if deferred {
+			d.Help = append(d.Help, "a deferred call that takes a value over takes it where the `defer` statement stands, and runs when the function returns: make the call where `"+goneName+"` is last used, without `defer`, or use `"+goneName+"` before the `defer` statement")
+		} else if kind := c.f.Blocks[move.block].Term.Kind; move.stmt < 0 && (kind == mir.TermCall || kind == mir.TermCallMethod || kind == mir.TermCallValue) {
 			d.Help = append(d.Help, "a function that only reads a value borrows it: a parameter without `sink` leaves `"+goneName+"` with its caller")
 		} else {
 			d.Help = append(d.Help, "use `"+goneName+"` before it is moved, or read the value afterwards from where it went")
 		}
 	}
 	c.diags = append(c.diags, d)
+}
+
+// givenTo reports whether a move gives a value to the call of a method that an
+// interface lists as `sink`, and names the method: the value is what the call is made
+// on, moved into the call itself or into the temporary that holds it for the call.
+func (c *checker) givenTo(move site, gone mir.Place) (string, bool) {
+	T := c.p.Types
+	if move.stmt < 0 {
+		t := c.f.Blocks[move.block].Term
+		if t.Kind != mir.TermCallMethod || len(t.Args) == 0 || t.Args[0].Pass != mir.PassMove {
+			return "", false
+		}
+		on := t.Args[0].Value
+		if on.Kind != mir.OperandMove || on.Place.Global != gone.Global || on.Place.Root != gone.Root || len(on.Place.Proj) != len(gone.Proj) {
+			return "", false // another argument of the call
+		}
+		if !T.IsDynamic(on.Type) || int(t.Slot) < 0 || int(t.Slot) >= T.NumIMethods(on.Type) {
+			return "", false
+		}
+		return T.IMethod(on.Type, int(t.Slot)).Name, true
+	}
+	s := c.f.Blocks[move.block].Stmts[move.stmt]
+	if s.Kind != mir.StmtAssign || s.Rv != mir.RvUse || s.Dest.Global || len(s.Dest.Proj) > 0 {
+		return "", false
+	}
+	name := c.f.Locals[s.Dest.Root].Given
+	return name, name != ""
 }
 
 // header returns what stands before a span on its line when that is the start of a
@@ -376,6 +425,8 @@ func (c *checker) neverGiven(pr problem, local mir.Local, root string, maybe boo
 	d.Notes = []string{typeName + " has no zero value, so " + root + " holds nothing until it is assigned"}
 	if T.HasCleanup(local.Type) {
 		d.Notes = []string{typeName + " has a cleanup method, which only ever sees a value that the program made: the type has no zero value, so " + root + " holds nothing until it is assigned"}
+	} else if T.IsCell(local.Type) {
+		d.Notes = []string{typeName + " has no zero value: a cell starts as the zero value of what it holds, and a `" + T.String(T.CellElem(local.Type)) + "` has none. So " + root + " holds nothing until it is assigned"}
 	} else if T.Under(local.Type) == types.KindStruct {
 		// A struct has no zero value through a field: the message names it.
 		for i := 0; i < T.NumFields(local.Type); i++ {

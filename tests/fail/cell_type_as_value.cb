@@ -1,0 +1,9 @@
+package main
+
+import "unsafe"
+
+func main() {
+	c := unsafe.Cell[int]
+	names := unsafe.Cell[[]string]
+	_, _ = c, names
+}

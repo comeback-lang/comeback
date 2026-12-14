@@ -74,7 +74,7 @@ func middle(prog load.Program, found []diag.Diagnostic, on target.Target, asProg
 	}
 	packages, imports := []check.Package{}, []check.Import{}
 	for _, p := range prog.Packages {
-		packages = append(packages, check.Package{Path: p.Path, Name: p.Name, Files: p.Files})
+		packages = append(packages, check.Package{Path: p.Path, Name: p.Name, Files: p.Files, Builtin: p.Builtin})
 		for _, imp := range p.Imports {
 			if imp.Package >= 0 {
 				imports = append(imports, check.Import{At: imp.Span.Start, Package: imp.Package})
@@ -287,22 +287,24 @@ func Build(opts Options) (string, bool) {
 		}
 	}
 	if opts.EmitLL || opts.Manifest != "" {
-		diags = link(opts, ir, output+".ll", output, true)
+		diags = link(opts, program, ir, output+".ll", output, true)
 		return Report(file, diags, opts), len(diags) == 0
 	}
 	dir, err := host.MakeTempDir("cb-build-")
 	if err != nil {
 		return Report(file, fileError("cannot create a directory for temporary files", err), opts), false
 	}
-	diags = link(opts, ir, filepath.Join(dir, DefaultOutput(opts.Source)+".ll"), output, false)
+	diags = link(opts, program, ir, filepath.Join(dir, DefaultOutput(opts.Source)+".ll"), output, false)
 	if err := host.RemoveAll(dir); err != nil && len(diags) == 0 {
 		diags = fileError("cannot remove the temporary directory `"+dir+"`", err)
 	}
 	return Report(file, diags, opts), len(diags) == 0
 }
 
-// link writes the LLVM IR and has clang turn it into the executable.
-func link(opts Options, ir string, llPath string, output string, kept bool) []diag.Diagnostic {
+// link writes the LLVM IR and has clang turn it into the executable. A function of C
+// that the program declares and the linker does not find is reported where the program
+// declares it.
+func link(opts Options, program mir.Program, ir string, llPath string, output string, kept bool) []diag.Diagnostic {
 	if err := host.WriteFile(llPath, ir); err != nil {
 		return fileError("cannot write `"+llPath+"`", err)
 	}
@@ -345,6 +347,14 @@ func link(opts Options, ir string, llPath string, output string, kept bool) []di
 	}
 	out, err := host.Run(clang.Path, args)
 	if err == nil && out.Code == 0 {
+		// The linker of WebAssembly links a call that cannot work, and says so in a
+		// warning. That is an error of the program, and no module is left behind.
+		if wrong := mismatched(program, out.Stderr, opts.Target); len(wrong) > 0 {
+			if err := host.RemoveAll(output); err != nil {
+				return fileError("cannot remove `"+output+"`", err)
+			}
+			return wrong
+		}
 		return diags
 	}
 	if opts.Target.WASI {
@@ -353,6 +363,9 @@ func link(opts Options, ir string, llPath string, output string, kept bool) []di
 		if missing := toolchain.WASIProblem(clang, sysroot.Triple); len(missing) > 0 {
 			return missing
 		}
+	}
+	if missing := notFound(program, out.Stderr, opts.Target); len(missing) > 0 {
+		return missing
 	}
 	d := diag.Diagnostic{
 		Code:      diag.ClangFailed,

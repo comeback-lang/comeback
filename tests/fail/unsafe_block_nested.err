@@ -1,0 +1,16 @@
+error[E1005]: this `unsafe` block stands inside another `unsafe` block
+  at fail/unsafe_block_nested.cb:10:4
+   |
+ 8 |     unsafe {
+   |     ~~~~~~ the block around it starts here
+ 9 |         if x > 0 {
+10 |             unsafe {
+   |             ^^^^^^ everything here is inside an `unsafe` block already
+   |
+note: an `unsafe` block allows what is written inside it, in a block or a function literal inside it too: a second `unsafe` there allows nothing more
+help: remove the word `unsafe`, which leaves a plain block
+   |
+10 |             unsafe {
+   |             ------
+
+cb: found 1 error; run `cb explain E1005` to read more about it

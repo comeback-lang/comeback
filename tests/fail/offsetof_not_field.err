@@ -1,0 +1,9 @@
+error[E0422]: `unsafe.Offsetof` takes a field of a struct, written `x.f`
+  at fail/offsetof_not_field.cb:7:26
+  |
+7 |     println(unsafe.Offsetof(x))
+  |                             ^ this is not a field
+  |
+note: `unsafe.Offsetof(x.f)` is the number of bytes from the start of `x` to its field `f`
+
+cb: found 1 error; run `cb explain E0422` to read more about it

@@ -1,0 +1,45 @@
+package main
+
+import "unsafe"
+
+// A window of storage behind a raw pointer may be held in a local variable of the
+// block, read, written through and lent, like a window of any other place.
+
+type T struct {
+	xs   []int
+	a    [4]int
+	name []string
+}
+
+type Holder struct {
+	p unsafe.Ptr[T]
+}
+
+func total(xs []int) int {
+	n := 0
+	for _, x := range xs {
+		n += x
+	}
+	return n
+}
+
+func main() {
+	t := T{xs: []int{1, 2, 3}, a: [4]int{10, 20, 30, 40}, name: []string{"a" + "b", "c"}}
+	p := unsafe.Addr(&t)
+	h := Holder{p: p}
+	unsafe {
+		s := p.xs[1:]
+		println(len(s), s[0], total(s))
+		w := &p.a[1:3]
+		w[0] = 21
+		println(len(w), w[0], t.a[1])
+		names := p.name[:1]
+		println(names[0])
+		raw := unsafe.Slice(unsafe.SliceData(&p.xs), 3)[1:]
+		e := &unsafe.Slice(unsafe.SliceData(&p.xs), 3)[0]
+		println(len(raw), e)
+		h.p.xs[0] = 9
+		h.p.a[0]++
+	}
+	println(t.xs[0], t.a[0])
+}

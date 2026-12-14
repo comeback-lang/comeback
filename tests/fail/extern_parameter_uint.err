@@ -1,0 +1,10 @@
+error[E1102]: a parameter of the `extern` function `sleep` cannot have the type `uint`
+  at fail/extern_parameter_uint.cb:5:27
+  |
+5 | extern func sleep(seconds uint) c.uint
+  |                           ^^^^ `uint` has 64 bits in comeback, and `unsigned int` has 32 in C
+  |
+note: an `extern` signature names the types that C has too: the types of package `c` (`c.int`, `c.size_t`, `c.double` and the others), raw pointers, and the numbers whose width the name fixes (`int8` to `int64`, `uint8` to `uint64`, `uintptr`, `float32`, `float64`)
+help: write `c.uint` where the C declaration says `unsigned int`, `c.size_t` where it says `size_t`, and `uint64` where it says `uint64_t`
+
+cb: found 1 error; run `cb explain E1102` to read more about it

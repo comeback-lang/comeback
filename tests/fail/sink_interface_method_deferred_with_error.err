@@ -1,0 +1,14 @@
+error[E0504]: the error of the deferred call `c.Shut()` is ignored
+  at fail/sink_interface_method_deferred_with_error.cb:39:8
+   |
+30 |     sink Shut() ! error
+   |                   ~~~~~ `Shut` is declared with this error type
+  ...
+39 |     defer c.Shut()
+   |     ~~~~~ the call runs when the function returns, where no statement can handle its error
+   |           ^^^^^^^^ this call can fail with an `error`, and nothing looks at it
+   |
+note: an error is handled, passed on to the caller, or discarded in writing; it is never dropped without a trace, and a deferred call is no exception
+help: `Shut` takes its receiver over, so it is called where the value is last used, not deferred: write `c.Shut() or { ... }` there
+
+cb: found 1 error; run `cb explain E0504` to read more about it

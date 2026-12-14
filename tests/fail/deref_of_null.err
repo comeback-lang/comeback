@@ -1,0 +1,11 @@
+error[E1002]: `unsafe.Null` has no type of its own, and nothing here gives it one
+  at fail/deref_of_null.cb:7:12
+  |
+7 |         println(*unsafe.Null)
+  |                  ^^^^^^^^^^^ a null pointer to what?
+  |
+note: `unsafe.Null` is the null pointer of every raw pointer type: it takes its type from the variable it is stored in, or from the pointer it is compared with
+help: declare the variable with its type, as in `var p unsafe.Ptr[int]`, whose zero value is the null pointer
+help: or convert it: `unsafe.Ptr[int](unsafe.Null)`
+
+cb: found 1 error; run `cb explain E1002` to read more about it

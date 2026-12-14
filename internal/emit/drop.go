@@ -223,6 +223,9 @@ func (e *emitter) dropping(t types.Type) string {
 		if sel.Kind != types.MethodSel {
 			broken("a cleanup method of " + T.String(t) + " that is no method")
 		}
+		if e.p.Funcs[sel.Method.Func].Unsafe {
+			broken("a cleanup method of " + T.String(t) + " that is an `unsafe func`")
+		}
 		e.line("call void " + llvmir.Global(e.p.Funcs[sel.Method.Func].Name) + "(ptr %p)")
 	}
 	switch T.Kind(u) {

@@ -1,0 +1,20 @@
+File package=main
+  FuncDecl unsafe
+    name: Ident setLen
+    signature: Signature
+      parameters:
+        Param
+          names:
+            Ident n
+          type: Ident int
+    body: Block
+      Assign =
+        left:
+          Selector
+            operand: Ident v
+            name: Ident len
+        right:
+          Ident n
+    receiver: Receiver inout
+      name: Ident v
+      type: Ident Vec

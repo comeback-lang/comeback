@@ -1,0 +1,17 @@
+error[E0701]: `*p` cannot be stored in the new variable `ys`: that would move it out of the storage that `p` points at
+  at fail/raw_place_moved_out.cb:9:9
+  |
+9 |         ys := *p
+  |               ^^ a `[]int` is moved, not copied
+  |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: the compiler does not know whether storage behind a raw pointer holds a value, so reading a place there never empties it
+help: to take the value out of the storage, write `unsafe.Read(p)`: the storage then holds no value, and is given one with `unsafe.Write` before it is read or assigned again
+help: to store a copy of its own, write `clone(*p)`
+help: to take the value and leave another in its place, write `replace(&*p, ...)`
+help: to look at the value where it is, borrow it
+  |
+9 |         ys := &*p
+  |               +
+
+cb: found 1 error; run `cb explain E0701` to read more about it

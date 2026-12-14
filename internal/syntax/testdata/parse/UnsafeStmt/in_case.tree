@@ -1,0 +1,19 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Switch
+        tag: Ident n
+        cases:
+          Case
+            values:
+              Int 1
+            body:
+              Unsafe
+                body: Block
+                  ExprStmt
+                    Call
+                      function: Ident free
+                      arguments:
+                        Ident p

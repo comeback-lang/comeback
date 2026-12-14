@@ -1,0 +1,9 @@
+error[E0422]: `unsafe.Add` moves a pointer by a whole number of elements, and `1.5` is of type `float64`
+  at fail/add_by_float.cb:7:21
+  |
+7 |     q := unsafe.Add(p, 1.5)
+  |                        ^^^ this is no integer
+  |
+note: `unsafe.Add(p, n)` moves an `unsafe.Ptr[T]` by `n` elements, and an `unsafe.Pointer` by `n` bytes; `n` may be negative
+
+cb: found 1 error; run `cb explain E0422` to read more about it

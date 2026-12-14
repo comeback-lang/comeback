@@ -1,0 +1,9 @@
+error[E1001]: `unsafe.Ptr` takes one type argument, but 2 were given
+  at fail/raw_pointer_with_two_type_arguments.cb:6:24
+  |
+6 |     var p unsafe.Ptr[int, string]
+  |                           ^^^^^^ unexpected
+  |
+note: `unsafe.Ptr[T]` is a raw pointer to a `T`; a raw pointer that does not say what it points at is `unsafe.Pointer`
+
+cb: found 1 error; run `cb explain E1001` to read more about it

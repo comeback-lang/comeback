@@ -1,0 +1,9 @@
+package main
+
+import "unsafe"
+
+const start unsafe.Ptr[int] = unsafe.Null
+
+func main() {
+	println(start == unsafe.Null)
+}

@@ -262,6 +262,8 @@ func (c *checker) ident(node int32) operand {
 		return operand{mode: modeBuiltin, obj: obj}
 	case ObjAbsent:
 		return operand{mode: modeNone}
+	case ObjGeneric:
+		c.bareGeneric(node, obj, false)
 	}
 	return invalid()
 }
@@ -301,6 +303,8 @@ func (c *checker) kindOf(x operand) string {
 		return "a floating point constant"
 	case types.UntypedString:
 		return "a string"
+	case types.UntypedNull:
+		return "the null pointer"
 	}
 	return "`" + c.typeName(x.typ) + "`"
 }
@@ -338,6 +342,10 @@ func (c *checker) noValue(node int32, consequence string) {
 			d.Notes = []string{"the builtin `" + name + "` writes its arguments to standard output and returns nothing"}
 		default:
 			d.Notes = []string{"the builtin `" + name + "` returns nothing"}
+			if target.Builtin >= BuiltinAddr {
+				// A function of a package that cb holds, named with its package.
+				d.Notes = []string{"`" + name + "` stores a value and returns nothing"}
+			}
 		}
 	}
 	c.report(d)
@@ -363,14 +371,32 @@ func (c *checker) single(x *operand) {
 	case modeNoValue:
 		c.noValue(x.node, "but a value is needed here")
 	case modeType:
+		help := "to make a value of this type, convert one, as in `" + c.text(x.node) + "(x)`, or write a literal"
+		if T.IsCell(x.typ) {
+			// A cell has no literal, and nothing converts to one: it is made around the
+			// value it starts with.
+			help = "a cell is made around the value it starts with, as in `" + c.text(x.node) + "(v)`"
+		}
 		c.report(diag.Diagnostic{
 			Code:    diag.TypeNotValue,
 			Message: "`" + c.text(x.node) + "` is a type, not a value",
 			Primary: diag.Label{Span: c.span(x.node), Text: "a value is needed here"},
-			Help:    []string{"to make a value of this type, convert one, as in `" + c.text(x.node) + "(x)`, or write a literal"},
+			Help:    []string{help},
 		})
 	case modeBuiltin:
 		name := c.info.Objects[x.obj].Name
+		if c.info.Objects[x.obj].Builtin >= BuiltinAddr {
+			// A function of a package that cb holds, named as the file names it.
+			name = c.text(x.node)
+			c.report(diag.Diagnostic{
+				Code:    diag.InvalidOperation,
+				Message: "`" + name + "` can only be called",
+				Primary: diag.Label{Span: c.span(x.node), Text: "`" + name + "` is not called here"},
+				Notes:   []string{"the compiler knows this function and checks each call of it by rules of its own, so it is not a value: it cannot be stored or passed"},
+				Help:    []string{"to pass it on, write a function literal that calls it"},
+			})
+			break
+		}
 		c.report(diag.Diagnostic{
 			Code:    diag.InvalidOperation,
 			Message: "the builtin `" + name + "` can only be called",
@@ -425,6 +451,9 @@ func (c *checker) limits(t types.Type) string {
 func (c *checker) represent(val constant.Value, target types.Type, node int32) (constant.Value, bool) {
 	T := &c.info.Types
 	switch {
+	case T.IsRaw(target):
+		// The null pointer, which is the one constant of a raw pointer type.
+		return val, val.Kind == constant.Integer
 	case T.IsBoolean(target):
 		return val, val.Kind == constant.Bool
 	case T.IsString(target):
@@ -514,6 +543,10 @@ func (c *checker) convertUntyped(x *operand, target types.Type) bool {
 		if !T.IsString(target) {
 			return false
 		}
+	case types.UntypedNull:
+		if !T.IsRaw(target) {
+			return false
+		}
 	default:
 		numeric = true
 		if !T.IsNumeric(target) {
@@ -590,6 +623,11 @@ func (c *checker) finalize(node int32, target types.Type) {
 // defaultType gives an untyped operand the type it has when nothing asks for another:
 // `int` for an integer constant, and so on.
 func (c *checker) defaultType(x *operand) {
+	if x.mode != modeInvalid && x.typ == types.UntypedNull {
+		c.nullAlone(x.node)
+		x.mode = modeInvalid
+		return
+	}
 	if x.mode != modeInvalid && c.info.Types.IsUntyped(x.typ) {
 		c.convertUntyped(x, c.info.Types.Default(x.typ))
 	}
@@ -608,6 +646,10 @@ func (c *checker) wrongType(node int32, found string, is string, target types.Ty
 		d.Related = []diag.Label{{Span: c.span(decl), Text: context + " is declared here"}}
 	}
 	twins := c.twins(&d, c.info.TypeOf[node], target)
+	if !twins && c.rawWanted(&d, node, c.info.TypeOf[c.strip(node)], target) {
+		c.report(d)
+		return
+	}
 	switch T := &c.info.Types; {
 	case twins:
 	case T.IsUnion(target):
@@ -684,8 +726,12 @@ func (c *checker) assign(x *operand, target types.Type, context string, decl int
 		return
 	case w.state == wayAmbiguous:
 		c.ambiguous(*x, w, context)
+	case c.cellAside(*x, target):
+		c.cellMismatch(*x, target, context, decl)
 	case x.mode == modeNone:
 		c.noneNotOptional(*x, target, context, decl)
+	case x.typ == types.UntypedNull && T.IsDynamic(target):
+		c.nullAlone(x.node)
 	case T.IsUntyped(x.typ) && T.IsDynamic(target):
 		c.doesNotImplement(*x, T.Default(x.typ), target, context, decl)
 	case T.IsUntyped(x.typ):
@@ -958,6 +1004,11 @@ func (c *checker) unaryOf(node int32) operand {
 		c.mayBeAbsent(x, "`"+op+"` needs "+needs+", and `"+c.text(n.A)+"` "+c.lost(x.typ), true)
 		return invalid()
 	}
+	if !ok && T.IsCell(x.typ) {
+		x.node = n.A
+		c.cellOperand(n.Span, x, "has no operator `"+op+"`")
+		return invalid()
+	}
 	if !ok {
 		d := diag.Diagnostic{
 			Code:    diag.InvalidOperation,
@@ -1025,6 +1076,8 @@ func class(t types.Type) int {
 		return 0
 	case types.UntypedString:
 		return 1
+	case types.UntypedNull:
+		return 3
 	}
 	return 2
 }
@@ -1039,6 +1092,13 @@ func class(t types.Type) int {
 // too: the value of a `switch` is compared with every case and keeps its type.
 func (c *checker) unify(x *operand, y *operand, comparison bool, both bool) bool {
 	T := &c.info.Types
+	if x.mode != modeInvalid && y.mode != modeInvalid && x.typ == types.UntypedNull && y.typ == types.UntypedNull {
+		// The null pointer compares with a raw pointer, which gives it a type, and
+		// with nothing else: here neither side has one.
+		c.nullAlone(x.node)
+		x.mode = modeInvalid
+		return true
+	}
 	xu, yu := T.IsUntyped(x.typ), T.IsUntyped(y.typ)
 	wrap := func(from *operand, to *operand) bool {
 		w := c.way(*from, to.typ)
@@ -1159,6 +1219,13 @@ func (c *checker) conversionFix(x operand, y operand) []diag.Fix {
 func (c *checker) noEquality(typ types.Type) ([]string, []string) {
 	T := &c.info.Types
 	switch {
+	case T.HoldsCell(typ):
+		what := "a cell"
+		if !T.IsCell(typ) {
+			what = c.a(typ) + " holds a cell, and a cell"
+		}
+		return []string{what + " is never compared: a comparison would read what the cell holds, which another may be writing while the value is lent for reading"},
+			[]string{"give the type a method that compares, written by the code that knows when its cells may be read"}
 	case T.Under(typ) == types.KindResult:
 		return []string{"a result is a value or an error; it is handled, not compared"},
 			[]string{"take the value out first, with `or` or with `if v := ...`, and compare that"}
@@ -1203,6 +1270,12 @@ func (c *checker) binaryOpOf(node int32, op syntax.Kind, x operand, y operand) o
 	text := op.String()
 	at := c.between(x.node, y.node, text)
 	comparison := isComparison(op)
+	for _, side := range []operand{x, y} {
+		if side.mode != modeNone && T.IsCell(side.typ) {
+			c.cellOperand(at, side, "has no operator `"+text+"`")
+			return invalid()
+		}
+	}
 	before, after := x, y
 	if op == syntax.Equal || op == syntax.NotEqual {
 		// A value compared with an interface value is stored in one first. When its
@@ -1233,7 +1306,7 @@ func (c *checker) binaryOpOf(node int32, op syntax.Kind, x operand, y operand) o
 		if c.unwrapFirst(before, after, "`"+text+"` needs a value on each side", comparison) {
 			return invalid()
 		}
-		c.report(diag.Diagnostic{
+		d := diag.Diagnostic{
 			Code:    diag.MismatchedTypes,
 			Message: "`" + c.text(x.node) + " " + text + " " + c.text(y.node) + "` mixes two types: " + c.kindOf(before) + " and " + c.kindOf(after),
 			Primary: diag.Label{Span: at, Text: "`" + text + "` needs both sides to be of one type"},
@@ -1243,7 +1316,9 @@ func (c *checker) binaryOpOf(node int32, op syntax.Kind, x operand, y operand) o
 			},
 			Notes: []string{"comeback, like Go, never converts between types by itself"},
 			Fixes: c.conversionFix(before, after),
-		})
+		}
+		c.rawOperands(&d, op, before, after)
+		c.report(d)
 		return invalid()
 	}
 	if x.mode == modeInvalid || y.mode == modeInvalid {
@@ -1286,6 +1361,7 @@ func (c *checker) binaryOpOf(node int32, op syntax.Kind, x operand, y operand) o
 			Primary: diag.Label{Span: at, Text: "`" + text + "` works on " + works},
 			Related: []diag.Label{{Span: c.span(x.node), Text: "this is " + c.kindOf(before)}},
 		}
+		c.rawOperands(&d, op, x, y)
 		switch {
 		case op == syntax.Rem && T.IsFloat(typ):
 			d.Help = []string{"the remainder of floating point numbers is a library function, which arrives with the standard library"}
@@ -1668,6 +1744,19 @@ func (c *checker) converted(node int32, target types.Type) operand {
 			// name in each package.
 			d.Notes = append(d.Notes, "the two types look as if they were built the same way, and are not: `"+name+"` is not exported, so it is one name in package `"+c.info.Packages[a].Path+"` and another in package `"+c.info.Packages[b].Path+"`")
 		}
+		if T.IsCell(x.typ) && !T.IsCell(target) {
+			d.Primary.Text = "a cell is not read as the value it holds"
+			d.Code = diag.CellUse
+			d.Notes, d.Help = c.cellIs(arg)
+		}
+		if T.IsCell(target) && !T.IsCell(x.typ) {
+			u := c.unsafeName()
+			made := u + ".Cell[" + c.typeName(T.CellElem(target)) + "](" + c.text(arg) + ")"
+			d.Code = diag.CellUse
+			d.Primary.Text = "a value does not become a cell by a conversion"
+			d.Notes = []string{"a cell is made from the value it holds with `" + u + ".Cell[T](v)`, which is no conversion: the cell is a new value that takes `v` over. A type that is defined over a cell is converted from a cell"}
+			d.Help = []string{"write `" + c.typeName(target) + "(" + made + ")`"}
+		}
 		if T.IsInterface(x.typ) && !T.IsInterface(target) && !c.wraps(target) {
 			d.Notes = []string{c.a(x.typ) + " holds a value of a type that is known only when the program runs, so a conversion cannot say what to do when it is not " + c.a(target)}
 			d.Help = []string{"ask for the type with a type assertion: `" + c.text(arg) + ".(" + c.text(n.A) + ")` yields `" + c.typeName(T.Optional(target)) + "`, which is none when the value is of another type"}
@@ -1689,8 +1778,20 @@ func (c *checker) converted(node int32, target types.Type) operand {
 				d.Help = []string{}
 			}
 		}
+		c.rawConversion(&d, arg, x.typ, target)
 		c.report(d)
 		return invalid()
+	}
+	if x.typ == types.UntypedNull {
+		// The null pointer of the type that is written: a constant of that type.
+		if !T.IsRaw(target) {
+			return impossible()
+		}
+		c.convertUntyped(&x, target)
+		if x.mode == modeInvalid {
+			return invalid()
+		}
+		return operand{mode: modeConst, typ: target, val: x.val}
 	}
 	if x.mode == modeConst && T.IsBasic(target) {
 		switch {

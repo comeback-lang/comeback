@@ -1,0 +1,13 @@
+error[E0703]: `s` is used after it was moved
+  at fail/addr_of_moved.cb:10:7
+   |
+ 9 |     take(s)
+   |          ~ `s` is moved here
+10 |     p := unsafe.Addr(&s)
+   |          ^^^^^^^^^^^^^^^ `s` holds no value here
+   |
+note: a slice is a move type: each value has one owner, and a value that is moved is no longer where it was
+help: to keep `s`, move a copy of it: `clone(s)`
+help: a function that only reads a value borrows it: a parameter without `sink` leaves `s` with its caller
+
+cb: found 1 error; run `cb explain E0703` to read more about it

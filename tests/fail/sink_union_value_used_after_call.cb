@@ -1,0 +1,47 @@
+package main
+
+type Token struct {
+	id int
+}
+
+func (t inout Token) cleanup() {
+	println("token", t.id)
+}
+
+type Closer interface {
+	sink Close()
+	Name() string
+}
+
+type File struct {
+	tok  Token
+	name string
+}
+
+func (f sink File) Close() {
+	println("close", f.name)
+}
+
+func (f File) Name() string {
+	return f.name
+}
+
+type Pipe struct {
+	name string
+	tok  Token
+}
+
+func (p Pipe) Close() {
+	println("pipe")
+}
+
+type Handle interface {
+	File | Pipe
+	sink Close()
+}
+
+func main() {
+	var h Handle = File{tok: Token{id: 1}, name: "a"}
+	h.Close()
+	h.Close()
+}

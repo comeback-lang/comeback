@@ -1,0 +1,9 @@
+error[E0422]: `unsafe.Read` takes a value out of the storage a raw pointer points at, and `p` is of type `*int`
+  at fail/unsafe_read_of_owning_pointer.cb:8:23
+  |
+8 |         println(unsafe.Read(p))
+  |                             ^ this is no raw pointer
+  |
+help: what an owning pointer owns is read and written as `*p`, with no block: the compiler checks it
+
+cb: found 1 error; run `cb explain E0422` to read more about it

@@ -1,0 +1,21 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Unsafe
+        body: Block
+          Assign =
+            left:
+              Unary *
+                Ident p
+            right:
+              Int 1
+
+error[E0101]: expected `}`, found end of file
+  at UnsafeStmt/unclosed.cb:4:9
+  |
+4 |     unsafe {
+  |            ^ this `{` has no matching `}`
+  |
+help: add `}` where the block ends

@@ -1,0 +1,14 @@
+error[E1007]: `abs` is an `extern` function and cannot be used as a value
+  at fail/extern_as_value.cb:8:7
+  |
+5 | extern func abs(n c.int) c.int
+  | ~~~~~~ `abs` is declared `extern` here
+ ...
+8 |     f := abs
+  |          ^^^ `abs` is not called here
+  |
+note: only an `unsafe` block may call an `extern` function: the compiler cannot check a function of C, and the block marks where the program answers for the call. A function value is called wherever it ends up, by code that cannot know what it holds, so no block would answer for those calls
+help: to pass it on, write a function literal that makes the call in a block: `func(n c.int) c.int { unsafe { return abs(n) } }`
+help: the literal is a function like any other: the block in it answers for every call that is made through the value
+
+cb: found 1 error; run `cb explain E1007` to read more about it

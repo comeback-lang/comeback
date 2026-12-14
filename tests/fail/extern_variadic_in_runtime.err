@@ -1,0 +1,10 @@
+error[E0199]: `extern` functions that take any number of arguments are not supported yet
+  at fail/extern_variadic_in_runtime.cb:8:13
+  |
+8 | extern func snprintf(buf unsafe.Ptr[c.char], n c.size_t, format unsafe.Ptr[c.char]) c.int
+  |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not supported by this version of cb
+  |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: `snprintf` ends in `...` in C, which cannot be declared yet, and every program built by cb already calls it that way in its own support routines: declare and call a function of C that takes a fixed list
+
+cb: found 1 error; run `cb explain E0199` to read more about it

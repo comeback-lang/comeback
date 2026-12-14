@@ -1,0 +1,13 @@
+error[E1003]: `getpid` is an `extern` function, which only an `unsafe` block may call
+  at fail/extern_in_package_variable.cb:7:11
+  |
+5 | extern func getpid() c.int
+  | ~~~~~~ `getpid` is declared `extern` here
+6 |
+7 | var pid = getpid()
+  |           ^^^^^^^^ this call stands outside every `unsafe` block
+  |
+note: a function of C is not checked by the compiler: that the declaration says what the function really takes, that every pointer it is given points where the function expects, and that it keeps none of them for later is for the program to get right. An `unsafe` block marks where it does
+help: the value of a package variable is computed outside every block: give the variable its value in an `init` function, inside an `unsafe` block
+
+cb: found 1 error; run `cb explain E1003` to read more about it

@@ -1,0 +1,37 @@
+error[E1009]: `c.n` is of type `unsafe.Cell[int64]`, which has no operator `+`
+  at fail/cell_in_arithmetic.cb:11:15
+   |
+11 |     total := c.n + 1
+   |                  ^ a cell is not read as the value it holds
+   |
+note: a cell is storage that may be written while it is lent for reading, so the compiler cannot say what it holds at any moment: safe code moves a cell, lends it and frees it, and never looks inside
+help: the code that owns the cell reaches what it holds through a raw pointer, in an `unsafe` block: `unsafe.CellData(&c.n)` is that pointer
+
+error[E1009]: `c.n` is of type `unsafe.Cell[int64]`, which has no operator `++`
+  at fail/cell_in_arithmetic.cb:12:2
+   |
+12 |     c.n++
+   |     ^^^^^ a cell is not read as the value it holds
+   |
+note: a cell is storage that may be written while it is lent for reading, so the compiler cannot say what it holds at any moment: safe code moves a cell, lends it and frees it, and never looks inside
+help: the code that owns the cell reaches what it holds through a raw pointer, in an `unsafe` block: `unsafe.CellData(&c.n)` is that pointer
+
+error[E1009]: `c.n` is of type `unsafe.Cell[int64]`, which has no operator `+`
+  at fail/cell_in_arithmetic.cb:13:6
+   |
+13 |     c.n += 2
+   |         ^ a cell is not read as the value it holds
+   |
+note: a cell is storage that may be written while it is lent for reading, so the compiler cannot say what it holds at any moment: safe code moves a cell, lends it and frees it, and never looks inside
+help: the code that owns the cell reaches what it holds through a raw pointer, in an `unsafe` block: `unsafe.CellData(&c.n)` is that pointer
+
+error[E1009]: `c.n` is of type `unsafe.Cell[int64]`, which has no operator `-`
+  at fail/cell_in_arithmetic.cb:14:17
+   |
+14 |     println(total, -c.n)
+   |                    ^^^^ a cell is not read as the value it holds
+   |
+note: a cell is storage that may be written while it is lent for reading, so the compiler cannot say what it holds at any moment: safe code moves a cell, lends it and frees it, and never looks inside
+help: the code that owns the cell reaches what it holds through a raw pointer, in an `unsafe` block: `unsafe.CellData(&c.n)` is that pointer
+
+cb: found 4 errors; run `cb explain E1009` to read more about the first

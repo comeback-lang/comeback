@@ -48,18 +48,30 @@ func (c *checker) collect() []int32 {
 					c.declareType(c.tree.ListAt(decl.A, j))
 				}
 			case syntax.NodeFuncDecl:
+				extern := decl.Flag&syntax.FlagExtern != 0
+				if extern && c.externReserved(index) {
+					continue
+				}
 				name := c.tree.Name(decl.A)
 				fi := int32(len(c.info.Funcs))
 				obj := c.add(Object{Kind: ObjFunc, Name: name, Ident: decl.A, Func: fi})
-				c.info.Funcs = append(c.info.Funcs, Func{Decl: index, Object: obj, Name: name, Pkg: c.at, File: c.file})
+				nopreempt := false
+				for _, directive := range c.tree.DirectivesOf(index) {
+					nopreempt = nopreempt || directive == "nopreempt"
+				}
+				c.info.Funcs = append(c.info.Funcs, Func{Decl: index, Object: obj, Name: name, Pkg: c.at, File: c.file, Unsafe: decl.Flag&syntax.FlagUnsafe != 0, Extern: extern, NoPreempt: nopreempt})
 				c.info.Ref[decl.A] = obj
 				switch {
+				case extern:
+					// A function of C: a name of the package like any other.
+					c.declare(obj)
 				case decl.D != 0:
 					methods = append(methods, fi)
 				case name == "init":
 					// A package may have any number of init functions. They are not names:
 					// they run by themselves before main, in the order they are written.
 					c.info.Inits = append(c.info.Inits, fi)
+					c.calledByItself(fi, "an `init` function", "the `init` functions of a package run by themselves before `main`, in the order they are written")
 				default:
 					// Execution starts in the `main` of the package that is built, when
 					// it is a package main. In any other package, the one built when cb
@@ -67,6 +79,7 @@ func (c *checker) collect() []int32 {
 					// others.
 					if c.declare(obj) && name == "main" && c.at == c.goal && c.goalIsMain() {
 						c.info.Main = fi
+						c.calledByItself(fi, "`main`", "the program starts in `main`, which is called before any of its code has run")
 					}
 				}
 			}
@@ -130,6 +143,10 @@ func (c *checker) collectMethod(fi int32) {
 			c.methodElsewhere(fi, base, q)
 			return
 		}
+	}
+	if b := c.tree.Node(base); b.Kind == syntax.NodeInstance {
+		c.notYet(source.Span{Start: c.span(b.A).End, End: b.Span.End}, "type arguments", []string{})
+		return
 	}
 	if c.tree.Node(base).Kind != syntax.NodeIdent {
 		c.report(diag.Diagnostic{
@@ -220,6 +237,9 @@ func (c *checker) collectMethod(fi int32) {
 	if name == types.Cleanup && !c.cleanupDecl(c.info.Funcs[fi].Decl, typeName) {
 		return
 	}
+	if name == types.Cleanup {
+		c.calledByItself(fi, "the cleanup method of `"+typeName+"`", "the compiler calls `cleanup` by itself when the owner of "+article(typeName)+" dies")
+	}
 	f := c.info.Funcs[fi]
 	f.Method = true
 	f.RecvType = named
@@ -246,7 +266,7 @@ func (c *checker) collectMethod(fi int32) {
 	case recv.Flag&syntax.FlagSink != 0:
 		mode = types.ModeSink
 	}
-	c.info.Types.AddMethod(named, types.Method{Name: name, Mode: mode, Whole: mode == types.ModeInout && recv.Flag&syntax.FlagVar != 0, Func: fi})
+	c.info.Types.AddMethod(named, types.Method{Name: name, Mode: mode, Whole: mode == types.ModeInout && recv.Flag&syntax.FlagVar != 0, Unsafe: c.info.Funcs[fi].Unsafe, Func: fi})
 }
 
 func (c *checker) notAType(node int32, obj int32) {
@@ -280,20 +300,29 @@ type saved struct {
 	iotaOK   bool
 	indirect int
 	depends  int32
+	// The `unsafe` block around the place that needed the declaration, the statement
+	// it stands in, and whether it is the operand of `unsafe.Sizeof`: none of them
+	// holds for the declaration that is looked at meanwhile.
+	block       int32
+	crossed     bool
+	inStmt      int32
+	unevaluated bool
 }
 
 // enterPackage leaves the declaration being checked for a package level declaration
 // that it needs: the names of that one are looked up from its own file.
 func (c *checker) enterPackage(decl int32) saved {
-	s := saved{file: c.file, current: c.current, fn: c.fn, iota: c.iota, iotaOK: c.iotaOK, indirect: c.indirect, depends: c.depends}
+	s := saved{file: c.file, current: c.current, fn: c.fn, iota: c.iota, iotaOK: c.iotaOK, indirect: c.indirect, depends: c.depends, block: c.block, crossed: c.crossed, inStmt: c.inStmt, unevaluated: c.unevaluated}
 	c.enterFile(c.fileOf(decl))
 	c.current, c.fn, c.iotaOK, c.indirect, c.depends = c.home(), -1, false, 0, 0
+	c.block, c.crossed, c.inStmt, c.unevaluated = 0, false, 0, false
 	return s
 }
 
 func (c *checker) leave(s saved) {
 	c.enterFile(s.file)
 	c.current, c.fn, c.iota, c.iotaOK, c.indirect, c.depends = s.current, s.fn, s.iota, s.iotaOK, s.indirect, s.depends
+	c.block, c.crossed, c.inStmt, c.unevaluated = s.block, s.crossed, s.inStmt, s.unevaluated
 }
 
 // resolve makes sure a package level object has its type, and a constant its value.
@@ -445,6 +474,7 @@ func (c *checker) resolveType(obj int32) {
 		o.Type = under
 	default:
 		c.info.Types.SetUnderlying(o.Type, under)
+		c.namedAs[spec.B] = o.Type
 	}
 	o.state = resolved
 	c.info.Objects[obj] = o
@@ -1085,6 +1115,9 @@ func (c *checker) signature(fi int32) {
 	o := c.info.Objects[f.Object]
 	o.Type, o.state = f.Sig, resolved
 	c.info.Objects[f.Object] = o
+	if f.Extern {
+		c.externSignature(fi)
+	}
 }
 
 // sigType resolves the type of a parameter or a result. A method that an interface asks
@@ -1172,6 +1205,10 @@ func (c *checker) typeOf(node int32) types.Type {
 		}
 		c.info.Ref[node] = obj
 		o := c.info.Objects[obj]
+		if o.Kind == ObjGeneric {
+			c.bareGeneric(node, obj, true)
+			return types.Invalid
+		}
 		if o.Kind != ObjType {
 			c.notAType(node, obj)
 			return types.Invalid
@@ -1232,12 +1269,19 @@ func (c *checker) typeOf(node int32) types.Type {
 		}
 		c.resolveNamed(key)
 		if !c.info.Types.Comparable(key) {
-			c.report(diag.Diagnostic{
+			d := diag.Diagnostic{
 				Code:    diag.NotComparable,
 				Message: "`" + c.typeName(key) + "` cannot be the key type of a map",
 				Primary: diag.Label{Span: c.span(n.A), Text: "values of this type cannot be compared with `==`"},
 				Notes:   []string{"a map finds an entry by comparing keys, so its key type must be comparable: slices and maps are not, and neither is a struct or array that holds one"},
-			})
+			}
+			if c.info.Types.HoldsCell(key) {
+				// A key is hashed and compared, which reads it; a cell is not read.
+				why, _ := c.noEquality(key)
+				d.Notes = []string{"a map finds an entry by comparing keys, so its key type must be comparable", why[0]}
+				d.Help = []string{"use as the key what tells two values apart and never changes, such as a name or a number"}
+			}
+			c.report(d)
 			return types.Invalid
 		}
 		return c.info.Types.Map(key, value)
@@ -1264,6 +1308,21 @@ func (c *checker) typeOf(node int32) types.Type {
 		return c.result(value, err, node)
 	case syntax.NodeInterfaceType:
 		return c.interfaceType(node)
+	case syntax.NodeInstance:
+		if obj, ok := c.generic(n.A); ok {
+			args := []int32{}
+			for i := 0; i < c.tree.ListLen(n.B); i++ {
+				args = append(args, c.tree.ListAt(n.B, i))
+			}
+			return c.instance(node, obj, args)
+		}
+		c.notYet(source.Span{Start: c.span(n.A).End, End: n.Span.End}, "type arguments", []string{})
+		return types.Invalid
+	case syntax.NodeIndex:
+		// `unsafe.Ptr[T]` where an expression was read, as in `unsafe.Ptr[T](p)`.
+		if obj, ok := c.generic(n.A); ok {
+			return c.instance(node, obj, []int32{n.B})
+		}
 	case syntax.NodePointerType:
 		// What a pointer owns lives on the heap, so a type may hold itself behind one.
 		c.indirect++
@@ -1404,7 +1463,7 @@ func (c *checker) arrayLength(node int32) (int64, bool) {
 func (c *checker) bodies() {
 	for fi := int32(0); fi < int32(len(c.info.Funcs)); fi++ {
 		f := c.info.Funcs[fi]
-		if f.Abstract || f.Lit || (f.Sig == types.Invalid && c.info.Objects[f.Object].state != resolved) {
+		if f.Abstract || f.Lit || f.Extern || (f.Sig == types.Invalid && c.info.Objects[f.Object].state != resolved) {
 			continue
 		}
 		decl := c.tree.Node(f.Decl)

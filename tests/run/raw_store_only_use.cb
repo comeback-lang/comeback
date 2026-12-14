@@ -1,0 +1,63 @@
+package main
+
+import "unsafe"
+
+// A store through a raw pointer uses the pointer: a pointer that a function only
+// writes through is no unused variable.
+
+type T struct {
+	n    int
+	name string
+	tags []string
+}
+
+type Holder struct {
+	p unsafe.Ptr[T]
+}
+
+func setCount(t inout T, n int) {
+	p := unsafe.Addr(&t)
+	unsafe {
+		p.n = n
+	}
+}
+
+func setName(t inout T, name string) {
+	p := unsafe.Addr(&t)
+	unsafe {
+		p.name = name + "!"
+	}
+}
+
+func setTag(t inout T, i int, tag string) {
+	h := Holder{p: unsafe.Addr(&t)}
+	unsafe {
+		h.p.tags[i] = tag
+	}
+}
+
+func setAll(t inout T) {
+	whole := unsafe.Addr(&t)
+	unsafe {
+		*whole = T{n: 9, name: "whole" + " value", tags: []string{"x", "y"}}
+	}
+}
+
+func bump(n inout int) {
+	q := unsafe.Addr(&n)
+	unsafe {
+		*q += 5
+	}
+}
+
+func main() {
+	t := T{n: 1, name: "first", tags: []string{"a", "b"}}
+	setCount(&t, 3)
+	setName(&t, "second")
+	setTag(&t, 1, "c"+"d")
+	println(t.n, t.name, t.tags[0], t.tags[1])
+	setAll(&t)
+	println(t.n, t.name, len(t.tags), t.tags[1])
+	bump(&t.n)
+	println(t.n)
+}

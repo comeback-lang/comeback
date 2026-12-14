@@ -550,7 +550,7 @@ func textMateClass(scope string) syntax.Class {
 		return syntax.ClassOwnership
 	case has("keyword.control.absence"):
 		return syntax.ClassAbsence
-	case has("storage.modifier.extern"), has("storage.modifier.blocking"):
+	case has("storage.modifier.extern"), has("storage.modifier.blocking"), has("storage.modifier.unsafe"):
 		return syntax.ClassContextual
 	case has("keyword.operator.borrow"):
 		return syntax.ClassBorrow

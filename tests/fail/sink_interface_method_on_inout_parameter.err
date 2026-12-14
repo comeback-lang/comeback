@@ -1,0 +1,12 @@
+error[E0701]: `c` cannot be consumed by `Close`: that would move it out of the parameter `c`, which the caller lent for writing
+  at fail/sink_interface_method_on_inout_parameter.cb:30:2
+   |
+29 | func shut(c inout Closer) {
+   |           ~ `c` is declared in the mode `inout`, which borrows it from the caller
+30 |     c.Close()
+   |     ^ a `Closer` is moved, not copied
+   |
+note: an interface value owns what it holds, so `Closer` is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to take the caller's value over, declare the parameter `sink`
+
+cb: found 1 error; run `cb explain E0701` to read more about it

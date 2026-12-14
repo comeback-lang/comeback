@@ -1,0 +1,45 @@
+unsafe func main.set(_0 p unsafe.Ptr[int], _1 v int) {
+    _2 unsafe.Ptr[int]
+    _3 ref int
+b0:
+    _2 = _0
+    _3 = pointee(_2)
+    _3 = _1
+    end _2
+    return
+}
+
+func main.main() {
+    _0 lent int
+    _1 x int
+    _2 unsafe.Ptr[int]
+    _3 p unsafe.Ptr[int]
+    _4 int
+    _5 int
+b0:
+    _0 = 0
+    _1 = 0
+    _2 = addr(_1)
+    _3 = _2
+    end _2
+    call main.set(_3, 1) -> b1 unwind b2
+b1:
+    _0 = defer main.main.defer1(_3, 2)
+    println(_1)
+    _4 = run deferred _0
+    end _3, _1
+    return
+b2:
+    _5 = run deferred _0
+    end _3
+    resume
+}
+
+func main.main.defer1(_0 unsafe.Ptr[int], _1 int) {
+b0:
+    call main.set(_0, _1) -> b1 unwind b2
+b1:
+    return
+b2:
+    resume
+}

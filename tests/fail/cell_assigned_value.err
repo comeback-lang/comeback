@@ -1,0 +1,20 @@
+error[E1009]: `5` is an integer constant, but `c.n` is `unsafe.Cell[int64]`
+  at fail/cell_assigned_value.cb:11:8
+   |
+11 |     c.n = 5
+   |           ^ a value is not a cell
+   |
+note: a cell is made from the value it holds, in writing: nothing becomes a cell by itself
+help: write `unsafe.Cell[int64](5)`
+
+error[E1009]: `7` is an integer constant, but variable `d` is `unsafe.Cell[int]`
+  at fail/cell_assigned_value.cb:12:27
+   |
+12 |     var d unsafe.Cell[int] = 7
+   |           ~~~~~~~~~~~~~~~~ variable `d` is declared here
+   |                              ^ a value is not a cell
+   |
+note: a cell is made from the value it holds, in writing: nothing becomes a cell by itself
+help: write `unsafe.Cell[int](7)`
+
+cb: found 2 errors; run `cb explain E1009` to read more about the first

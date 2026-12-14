@@ -1,0 +1,13 @@
+0 forward:  back:  sum: 0
+5 forward: a b c d e  back: e d c b a  sum: 140
+removed c 3
+no such key
+4 forward: a b d e  back: e d b a  sum: 122
+changed
+4 forward: a b D e  back: e D b a  sum: 222
+first a
+last e
+3 forward: e b D  back: D b e  sum: 221
+removed b
+0 forward:  back:  sum: 0
+2 forward: z y  back: y z  sum: 7

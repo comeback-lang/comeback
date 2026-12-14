@@ -4,6 +4,7 @@ import (
 	"strconv"
 
 	"github.com/comeback-lang/comeback/internal/constant"
+	"github.com/comeback-lang/comeback/internal/source"
 	"github.com/comeback-lang/comeback/internal/types"
 )
 
@@ -46,6 +47,16 @@ func VerifyEach(p Program) Findings {
 	for i := range p.Funcs {
 		v.f = p.Funcs[i]
 		before := len(v.problems)
+		if v.f.Unsafe || v.f.Extern != "" {
+			v.calledByItself(int32(i))
+		}
+		v.extern()
+		if v.f.NoPreempt && (v.f.Extern != "" || v.f.Captures != 0 || v.f.Bound) {
+			// The directive stands above a declaration with a body, and marks that
+			// function and no other.
+			v.where = "signature"
+			v.fail("the mark of `//cb:nopreempt` on a function that no declaration with a body wrote")
+		}
 		v.function()
 		if len(v.problems) == before {
 			// Only a function that is well formed can be followed along its paths.
@@ -84,6 +95,10 @@ type verifier struct {
 	// parameter is a variable that a literal captured, handed on by a function the
 	// compiler wrote for a deferred call.
 	carried [][]bool
+	// reaches is set while the one place that may name what a cell holds is
+	// checked: the base of the statement that takes its address, and the
+	// destination of the statement that fills a new cell.
+	reaches bool
 }
 
 func (v *verifier) fail(text string) {
@@ -146,6 +161,12 @@ func (v *verifier) function() {
 		if l.Type == types.Invalid || T.IsUntyped(l.Type) || T.Kind(l.Type) == types.KindTuple {
 			v.fail("local _" + strconv.Itoa(i) + " has the type " + v.name(l.Type))
 		}
+		// A local that holds the bits of a value it does not own holds a copy of
+		// them. A parameter is the exception: a value with a cell reaches it as the
+		// address of the caller's place (see `lent`).
+		if l.Dependent && !l.Ref && l.Kind != LocalParam && T.HoldsCell(l.Type) {
+			v.fail("local _" + strconv.Itoa(i) + " holds a copy of a value of type " + v.name(l.Type) + ", which holds a cell, while the value is lent")
+		}
 	}
 	for _, list := range [][]int32{v.f.Params, v.f.Results} {
 		for _, l := range list {
@@ -196,6 +217,12 @@ func (v *verifier) place(place Place) types.Type {
 				v.fail("an index has the type " + v.name(l.Type) + ", not int")
 			}
 		}
+		if step.Kind == ProjField && v.p.Types.IsCell(t) && !(v.reaches && k == len(place.Proj)-1) {
+			// The second net of the cell: nothing reads or writes what it holds but
+			// the code that took its address.
+			v.fail("what a cell holds is named by something other than the taking of its address")
+			return types.Invalid
+		}
 		next := Step(v.p.Types, t, step)
 		if next == types.Invalid {
 			v.fail("a projection does not apply to " + v.name(t))
@@ -204,6 +231,16 @@ func (v *verifier) place(place Place) types.Type {
 		t = next
 	}
 	return t
+}
+
+// lent checks a value that a call, a deferred call or a function value is lent: one
+// that holds a cell is a place, which the emitter hands over by its address. A value
+// that lives in no place would be handed over as a copy of its bytes, and what is
+// written through the cell of the copy would be seen by nobody.
+func (v *verifier) lent(o Operand, pass PassKind, what string) {
+	if pass == PassLend && o.Kind != OperandCopy && v.p.Types.HoldsCell(o.Type) {
+		v.fail(what + " is lent a value of type " + v.name(o.Type) + ", which holds a cell, and the value lives in no place")
+	}
 }
 
 // operand checks an operand and returns its type, or the invalid type.
@@ -222,7 +259,8 @@ func (v *verifier) operand(o Operand) types.Type {
 		case constant.String:
 			ok = T.IsString(o.Type)
 		case constant.Integer, constant.Float:
-			ok = T.IsNumeric(o.Type)
+			// The one constant of a raw pointer type is the null pointer.
+			ok = T.IsNumeric(o.Type) || (T.IsRaw(o.Type) && o.Value.Kind == constant.Integer && o.Value.I.IsZero())
 		}
 		if !ok {
 			v.fail("the constant " + o.Value.String() + " cannot have the type " + v.name(o.Type))
@@ -257,8 +295,166 @@ func (v *verifier) integer(o Operand, what string) {
 	}
 }
 
+// pointer checks the operand of an operation that reaches through a raw pointer, and
+// returns the type of what it points at. An `unsafe.Pointer` says nothing of that.
+func (v *verifier) pointer(o Operand, what string) types.Type {
+	t := v.operand(o)
+	if t == types.Invalid {
+		return types.Invalid
+	}
+	if v.kind(t) != types.KindRaw || !v.p.Types.IsRawTyped(t) {
+		v.fail(what + " a " + v.name(t))
+		return types.Invalid
+	}
+	return v.p.Types.Elem(v.p.Types.Underlying(t))
+}
+
+// atomic holds an atomic operation to its form: the storage is an integer of a copy
+// type or a raw pointer, and an integer for the three that compute; the values are of
+// the type of the storage, as many as the operation takes; and the destination is of
+// that type too, a bool for a compare and swap, and an `int` for a store.
+func (v *verifier) atomic(s Stmt, dest types.Type) {
+	T := v.p.Types
+	what := "an atomic " + s.Atomic.String()
+	takes := s.Atomic.Takes()
+	if takes < 0 {
+		v.fail("an atomic operation that is none of the seven")
+		return
+	}
+	t := v.pointer(s.A, what+" through")
+	if len(s.Args) != takes {
+		v.fail(what + " with " + strconv.Itoa(len(s.Args)) + " values")
+	}
+	if t == types.Invalid {
+		return
+	}
+	whole := T.IsInteger(t) && T.IsCopy(t)
+	switch {
+	case !whole && v.kind(t) != types.KindRaw:
+		v.fail(what + " on a " + v.name(t) + ", which is neither an integer of a copy type nor a raw pointer")
+	case !whole && s.Atomic >= AtomicAdd:
+		v.fail(what + " on a " + v.name(t) + ", which is no integer")
+	}
+	for _, arg := range s.Args {
+		if a := v.operand(arg); a != types.Invalid && !v.same(a, t) {
+			v.fail(what + " on a " + v.name(t) + " takes a " + v.name(a))
+		}
+	}
+	switch s.Atomic {
+	case AtomicStore:
+		if dest != types.Int {
+			v.fail(what + " is assigned to a place of type " + v.name(dest))
+		}
+	case AtomicCompareAndSwap:
+		if v.kind(dest) != types.KindBool {
+			v.fail(what + " is assigned to a place of type " + v.name(dest))
+		}
+	default:
+		if !v.same(t, dest) {
+			v.fail(what + " on a " + v.name(t) + " is assigned to a place of type " + v.name(dest))
+		}
+	}
+}
+
+// extern holds a function declared for a function of C to its form: its one statement
+// is the call, every parameter and its one result are values that C has, and nothing
+// is lent to it. A call of C stands in no other function.
+func (v *verifier) extern() {
+	T := v.p.Types
+	calls := 0
+	for _, b := range v.f.Blocks {
+		for _, s := range b.Stmts {
+			if s.Kind == StmtAssign && s.Rv == RvExtern {
+				calls++
+			}
+		}
+	}
+	if v.f.Extern == "" {
+		if calls > 0 {
+			v.fail("a call of a function of C in a function that is not declared for one")
+		}
+		return
+	}
+	if calls != 1 || len(v.f.Blocks) != 1 || len(v.f.Blocks[0].Stmts) != 1 || v.f.Blocks[0].Term.Kind != TermReturn {
+		v.fail("a function declared for the function " + v.f.Extern + " of C that is not that one call")
+		return
+	}
+	if v.f.Captures != 0 || len(v.f.Results) > 1 {
+		v.fail("a function declared for the function " + v.f.Extern + " of C with captures or several results")
+	}
+	for i, param := range v.f.Params {
+		if int(param) < 0 || int(param) >= len(v.f.Locals) {
+			continue
+		}
+		l := v.f.Locals[param]
+		if _, passes := T.CValueOf(l.Type); !passes || !T.IsCopy(l.Type) || l.Ref || l.Dependent {
+			v.fail("parameter " + strconv.Itoa(i+1) + " of the function " + v.f.Extern + " of C is no value that C has")
+		}
+	}
+	s := v.f.Blocks[0].Stmts[0]
+	if s.Dest.Global || len(s.Dest.Proj) > 0 || int(s.Dest.Root) < 0 || int(s.Dest.Root) >= len(v.f.Locals) {
+		v.fail("the result of the function " + v.f.Extern + " of C goes to something that is no local")
+		return
+	}
+	dest := v.f.Locals[s.Dest.Root]
+	switch {
+	case len(v.f.Results) == 1:
+		if _, passes := T.CValueOf(dest.Type); !passes || !T.IsCopy(dest.Type) || s.Dest.Root != v.f.Results[0] {
+			v.fail("the result of the function " + v.f.Extern + " of C is no value that C has, or goes elsewhere")
+		}
+	case dest.Kind != LocalTemp || dest.Type != types.Int:
+		v.fail("the function " + v.f.Extern + " of C returns nothing, and its call is assigned to something that is no temporary of type int")
+	}
+}
+
+// calledByItself checks that nothing calls an `unsafe func`, or a function of C,
+// without a block: the program does not start in it, it does not run before main, and
+// it is not the cleanup method of its receiver. fn is the index of the function, which
+// is v.f.
+func (v *verifier) calledByItself(fn int32) {
+	T := v.p.Types
+	if !v.p.Library && v.p.Main == fn {
+		v.fail("the program starts in an `unsafe func`, which no `unsafe` block calls")
+	}
+	for _, start := range v.p.Start {
+		if start == fn {
+			v.fail("an `unsafe func` runs before main, where no `unsafe` block calls it")
+		}
+	}
+	if len(v.f.Params) == 0 || int(v.f.Params[0]) < 0 || int(v.f.Params[0]) >= len(v.f.Locals) {
+		return
+	}
+	recv := v.f.Locals[v.f.Params[0]].Type
+	if recv == types.Invalid || !T.HasCleanup(recv) {
+		return
+	}
+	if sel := T.Lookup(recv, types.Cleanup); sel.Kind == types.MethodSel && len(sel.Path) == 0 && sel.Method.Func == fn {
+		v.fail("a cleanup method is an `unsafe func`, and the compiler calls it with no `unsafe` block")
+	}
+}
+
+// inBlock reports whether a span lies inside an `unsafe` block of the declaration the
+// function was made from, with both of its ends. A span that is empty lies in none:
+// an operation that lost its span is not taken to stand in a block.
+func (v *verifier) inBlock(span source.Span) bool {
+	if span.End <= span.Start {
+		return false
+	}
+	for _, block := range v.f.UnsafeBlocks {
+		if block.Start <= span.Start && span.End <= block.End {
+			return true
+		}
+	}
+	return false
+}
+
 func (v *verifier) stmt(s Stmt) {
 	T := v.p.Types
+	if s.Crosses() && !v.inBlock(s.Span) {
+		// The second net of the `unsafe` block: the checker reports the same from the
+		// tree, and this rule knows nothing of that walk.
+		v.fail("an operation that reaches through a raw pointer stands outside every `unsafe` block")
+	}
 	switch s.Kind {
 	case StmtPrint:
 		for _, arg := range s.Args {
@@ -336,7 +532,11 @@ func (v *verifier) stmt(s Stmt) {
 		}
 		return
 	}
+	// The statement that fills a new cell stores the first value of what it holds:
+	// the cell is a temporary that nothing else has seen.
+	v.reaches = s.Rv == RvUse && s.Fresh && !s.Dest.Global && len(s.Dest.Proj) == 1 && v.f.Locals[s.Dest.Root].Kind == LocalTemp
 	dest := v.place(s.Dest)
+	v.reaches = false
 	if dest == types.Invalid {
 		return
 	}
@@ -367,6 +567,9 @@ func (v *verifier) stmt(s Stmt) {
 	switch s.Rv {
 	case RvUse:
 		agree(v.operand(s.A), "a value")
+		if s.A.Kind == OperandCopy && T.HoldsCell(s.A.Type) {
+			v.fail("a value of type " + v.name(s.A.Type) + ", which holds a cell, is copied")
+		}
 		if s.Flag && (s.Dest.Global || len(s.Dest.Proj) > 0 || !v.f.Locals[s.Dest.Root].Dependent || v.f.Locals[s.Dest.Root].Ref) {
 			v.fail("the hold of a loop goes to something that does not hold the bits of a value")
 		}
@@ -392,6 +595,11 @@ func (v *verifier) stmt(s Stmt) {
 			}
 			if T.HoldsDynamic(a) {
 				v.fail("a comparison of two " + v.name(a) + ", which can panic, is not a terminator")
+			}
+			if T.HoldsCell(a) {
+				// The second net of a cell that is never compared: a comparison would
+				// read what it holds.
+				v.fail("a comparison of two " + v.name(a) + ", which holds a cell")
 			}
 			if !T.IsBoolean(T.Underlying(dest)) {
 				v.fail("a comparison is assigned to a place of type " + v.name(dest))
@@ -419,6 +627,9 @@ func (v *verifier) stmt(s Stmt) {
 	case RvMakeMap:
 		if v.kind(dest) != types.KindMap {
 			v.fail("a new map is assigned to a place of type " + v.name(dest))
+		} else if T.HoldsCell(T.Key(T.Underlying(dest))) {
+			// A map finds an entry by comparing keys.
+			v.fail("a new map of type " + v.name(dest) + ", whose keys hold a cell")
 		}
 	case RvMakeSlice:
 		v.integer(s.A, "the length of a new slice")
@@ -540,7 +751,72 @@ func (v *verifier) stmt(s Stmt) {
 		if len(callee.Results) > 0 {
 			v.fail("a deferred call of " + callee.Name + ", whose results nothing takes")
 		}
+		if callee.Unsafe && !v.inBlock(s.Span) {
+			v.fail("a deferred call of " + callee.Name + ", an `unsafe func`, stands outside every `unsafe` block")
+		}
+		if callee.Extern != "" && !v.inBlock(s.Span) {
+			v.fail("a deferred call of " + callee.Name + ", a function of C, stands outside every `unsafe` block")
+		}
 		v.given(s, callee, len(callee.Params), "a deferred call of "+callee.Name)
+	case RvAddr:
+		v.reaches = true
+		base := v.place(s.Base)
+		v.reaches = false
+		if t := base; t != types.Invalid && (v.kind(dest) != types.KindRaw || !T.IsRawTyped(dest) || !v.same(T.Elem(T.Underlying(dest)), t)) {
+			v.fail("the address of a place of type " + v.name(t) + " is assigned to a place of type " + v.name(dest))
+		}
+	case RvData:
+		if t := v.operand(s.A); t != types.Invalid {
+			elem := types.Uint8
+			switch v.kind(t) {
+			case types.KindSlice:
+				elem = T.Elem(T.Underlying(t))
+			case types.KindString:
+			default:
+				v.fail("the data pointer of a " + v.name(t))
+			}
+			if !T.IsRawTyped(dest) || !v.same(T.Elem(T.Underlying(dest)), elem) {
+				v.fail("the data pointer of a " + v.name(t) + " is assigned to a place of type " + v.name(dest))
+			}
+		}
+	case RvOffset:
+		if t := v.operand(s.A); t != types.Invalid && v.kind(t) != types.KindRaw {
+			v.fail("an offset from a " + v.name(t))
+		} else {
+			agree(t, "a moved pointer")
+		}
+		v.integer(s.B, "the offset of a raw pointer")
+	case RvPointee:
+		if t := v.pointer(s.A, "the place behind"); t != types.Invalid && !v.same(t, dest) {
+			v.fail("what a " + v.name(s.A.Type) + " points at stands as a place of type " + v.name(dest))
+		}
+		if s.Dest.Global || len(s.Dest.Proj) > 0 || !v.f.Locals[s.Dest.Root].Ref || v.f.Locals[s.Dest.Root].Kind != LocalTemp {
+			v.fail("what a raw pointer points at is assigned to something that is not a ref temporary")
+		}
+		if !s.Mut {
+			v.fail("what a raw pointer points at stands as a place that cannot be written")
+		}
+	case RvRead:
+		if t := v.pointer(s.A, "a read through"); t != types.Invalid && !v.same(t, dest) {
+			v.fail("what a " + v.name(s.A.Type) + " points at is read as a " + v.name(dest))
+		}
+	case RvAtomic:
+		v.atomic(s, dest)
+	case RvExtern:
+		// Held to its form by extern, with the function it stands in.
+	case RvErrno:
+		if c, passes := T.CValueOf(dest); !passes || c.IR != "i32" {
+			v.fail("the number of the last error of C is assigned to a place of type " + v.name(dest))
+		}
+	case RvRawSlice:
+		t := v.pointer(s.A, "a window from")
+		v.integer(s.B, "the length of a window from a raw pointer")
+		if t != types.Invalid && (v.kind(dest) != types.KindSlice || !v.same(T.Elem(T.Underlying(dest)), t)) {
+			v.fail("a window of what a " + v.name(s.A.Type) + " points at is assigned to a place of type " + v.name(dest))
+		}
+		if s.Dest.Global || len(s.Dest.Proj) > 0 || !v.f.Locals[s.Dest.Root].Dependent || v.f.Locals[s.Dest.Root].Ref {
+			v.fail("a window from a raw pointer goes to something that is not a dependent local")
+		}
 	case RvRunDefers:
 		agree(types.Int, "the deferred calls that ran")
 		for _, arg := range s.Args {
@@ -706,6 +982,7 @@ func (v *verifier) given(s Stmt, callee Func, count int, what string) {
 		if pass := s.Passes[i]; pass == PassInout || pass == PassRef {
 			v.exact(arg, "value "+strconv.Itoa(i+1)+" of "+what)
 		}
+		v.lent(arg, s.Passes[i], "value "+strconv.Itoa(i+1)+" of "+what)
 	}
 }
 
@@ -731,6 +1008,12 @@ func (v *verifier) closure(s Stmt, dest types.Type) {
 		return
 	}
 	callee := v.p.Funcs[s.Func]
+	if callee.Unsafe {
+		v.fail("a function value of " + callee.Name + ", an `unsafe func`, which only an `unsafe` block may call")
+	}
+	if callee.Extern != "" {
+		v.fail("a function value of " + callee.Name + ", a function of C, which only an `unsafe` block may call")
+	}
 	sig := T.Underlying(dest)
 	if T.Kind(sig) != types.KindFunc {
 		v.fail("a function value is assigned to a place of type " + v.name(dest))
@@ -827,6 +1110,12 @@ func (v *verifier) term(t Term) {
 			return
 		}
 		callee := v.p.Funcs[t.Func]
+		if callee.Unsafe && !v.inBlock(t.Span) {
+			v.fail("a call of " + callee.Name + ", an `unsafe func`, stands outside every `unsafe` block")
+		}
+		if callee.Extern != "" && !v.inBlock(t.Span) {
+			v.fail("a call of " + callee.Name + ", a function of C, stands outside every `unsafe` block")
+		}
 		if len(t.Args) != len(callee.Params) {
 			v.fail("a call of " + callee.Name + " with " + strconv.Itoa(len(t.Args)) + " arguments")
 			return
@@ -846,6 +1135,7 @@ func (v *verifier) term(t Term) {
 			if arg.Pass == PassInout || arg.Pass == PassRef {
 				v.exact(arg.Value, "argument "+strconv.Itoa(i+1)+" of "+callee.Name)
 			}
+			v.lent(arg.Value, arg.Pass, "argument "+strconv.Itoa(i+1)+" of "+callee.Name)
 		}
 		yields := []types.Type{}
 		for _, r := range callee.Results {
@@ -862,7 +1152,7 @@ func (v *verifier) term(t Term) {
 		if it == types.Invalid {
 			return
 		}
-		if !T.IsDynamic(it) || t.Args[0].Value.Kind != OperandCopy {
+		if !T.IsDynamic(it) || !t.Args[0].Value.Reads() {
 			v.fail("a call through something that is not an interface value in a place")
 			return
 		}
@@ -872,9 +1162,27 @@ func (v *verifier) term(t Term) {
 		}
 		m := T.IMethod(it, int(t.Slot))
 		name := "(" + v.name(it) + ")." + m.Name
-		// A method the interface lists as `inout` is lent the value to change it, and
-		// any other is lent it to read.
-		if want := m.Mode == types.ModeInout; (t.Args[0].Pass == PassInout) != want || (!want && t.Args[0].Pass != PassLend) {
+		// A method the interface lists as `inout` is lent the value to change it, one
+		// it lists as `sink` is given the value, and any other is lent it to read.
+		first := t.Args[0]
+		switch {
+		case m.Mode == types.ModeSink:
+			// The entry of the method consumes what the value holds and the call
+			// frees the box: both are done to a value that the function owns and
+			// gives away here, which is a local as a whole.
+			from := first.Value.Place
+			if first.Pass != PassMove || first.Value.Kind != OperandMove {
+				v.fail("a call of " + name + ", which consumes the value, that is not given the value")
+				return
+			}
+			if from.Global || len(from.Proj) > 0 || v.f.Locals[from.Root].Dependent || v.f.Locals[from.Root].Ref {
+				v.fail("a call of " + name + ", which consumes the value, on a value that is no local of its own")
+				return
+			}
+		case first.Value.Kind != OperandCopy:
+			v.fail("a call of " + name + ", which is lent the value, that takes the value over")
+			return
+		case (first.Pass == PassInout) != (m.Mode == types.ModeInout) || (m.Mode != types.ModeInout && first.Pass != PassLend):
 			v.fail("the value of a call of " + name + " is passed the wrong way")
 			return
 		}
@@ -928,6 +1236,7 @@ func (v *verifier) term(t Term) {
 			if arg.Pass == PassInout || arg.Pass == PassRef {
 				v.exact(arg.Value, "argument "+strconv.Itoa(i+1)+" of "+name)
 			}
+			v.lent(arg.Value, arg.Pass, "argument "+strconv.Itoa(i+1)+" of "+name)
 		}
 		yields := []types.Type{}
 		for i := 0; i < T.Count(T.Results(sig)); i++ {
@@ -986,6 +1295,9 @@ func (v *verifier) term(t Term) {
 		}
 		if !T.HoldsDynamic(x) || !T.Comparable(x) {
 			v.fail("a comparison of two " + v.name(x) + " as if it could panic")
+		}
+		if T.HoldsCell(x) {
+			v.fail("a comparison of two " + v.name(x) + ", which holds a cell")
 		}
 		if t.Op != OpEq && t.Op != OpNe {
 			v.fail("a comparison that can panic with an operator that is not == or !=")

@@ -1,0 +1,39 @@
+package main
+
+import "unsafe"
+
+// Counter counts through a cell: its methods only read their receiver.
+type Counter struct {
+	name string
+	n    unsafe.Cell[int64]
+}
+
+func (c Counter) Inc() {
+	p := unsafe.CellData(&c.n)
+	unsafe {
+		*p += 1
+	}
+}
+
+func (c Counter) Value() int64 {
+	unsafe {
+		return *unsafe.CellData(&c.n)
+	}
+}
+
+func bump(c Counter) {
+	c.Inc()
+	c.Inc()
+}
+
+var hits Counter
+
+func main() {
+	c := Counter{name: "c", n: unsafe.Cell[int64](40)}
+	c.Inc()
+	bump(c)
+	println(c.name, c.Value())
+	hits.Inc()
+	bump(hits)
+	println(hits.Value())
+}

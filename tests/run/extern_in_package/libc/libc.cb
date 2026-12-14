@@ -1,0 +1,52 @@
+// Package libc declares the functions of C that it calls, and exports functions of
+// comeback around them: the blocks are here, and a program that imports the package
+// writes none.
+package libc
+
+import (
+	"c"
+	"unsafe"
+)
+
+extern func write(fd c.int, p unsafe.Ptr[byte], n c.size_t) c.ssize_t
+extern func strlen(s unsafe.Ptr[c.char]) c.size_t
+extern func atoi(s unsafe.Ptr[c.char]) c.int
+extern func close(fd c.int) c.int
+
+// Failed is the error of a call that the C library refused.
+type Failed struct {
+	// Call is the name of the C function.
+	Call string
+}
+
+func (f Failed) Error() string { return f.Call + " failed" }
+
+// Print writes text to the standard output and returns the number of bytes written.
+func Print(text string) int ! Failed {
+	unsafe {
+		n := write(1, unsafe.StringData(text), c.size_t(len(text)))
+		if n < 0 {
+			return Failed{Call: "write"}
+		}
+		return int(n)
+	}
+}
+
+// Atoi returns the number that text starts with, as C reads it, and 0 for no number.
+func Atoi(text string) int {
+	buf := []byte(text)
+	buf = append(buf, 0)
+	unsafe {
+		return int(atoi(unsafe.Ptr[c.char](unsafe.SliceData(&buf))))
+	}
+}
+
+// Close closes a descriptor.
+func Close(fd int) ! Failed {
+	unsafe {
+		if close(c.int(fd)) != 0 {
+			return Failed{Call: "close"}
+		}
+	}
+	return
+}

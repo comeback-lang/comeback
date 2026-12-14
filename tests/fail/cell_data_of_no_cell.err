@@ -1,0 +1,19 @@
+error[E0422]: `unsafe.CellData` yields the pointer to what a cell holds, and `n` is an `int64`
+  at fail/cell_data_of_no_cell.cb:11:23
+   |
+11 |     p := unsafe.CellData(&n)
+   |                          ^^ this is no cell
+   |
+note: a cell is a value of type `unsafe.Cell[T]`: storage for one `T` that may be written while it is lent for reading
+help: for the address of the place itself, write `unsafe.Addr(&n)`
+
+error[E0422]: `unsafe.CellData` yields the pointer to what a cell holds, and `c` is a `Counter`
+  at fail/cell_data_of_no_cell.cb:13:23
+   |
+13 |     q := unsafe.CellData(&c)
+   |                          ^^ this is no cell
+   |
+note: a cell is a value of type `unsafe.Cell[T]`: storage for one `T` that may be written while it is lent for reading
+help: for the address of the place itself, write `unsafe.Addr(&c)`
+
+cb: found 2 errors; run `cb explain E0422` to read more about the first

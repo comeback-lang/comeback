@@ -334,9 +334,9 @@ func (l *lowerer) methodValue(node int32) mir.Operand {
 	span := n.Span
 	sel := l.info.Selections[l.info.Sel[node]]
 	owning := l.info.Aux[node] != check.ValueLent
-	receiver := l.base(n.A)
+	receiver := l.selected(n.A, sel)
 	xt := l.typeOf(n.A)
-	if T.Under(xt) == types.KindPointer {
+	if T.Under(xt) == types.KindPointer || (T.Under(xt) == types.KindRaw && !l.ownMethod(n.A, sel)) {
 		xt = T.Elem(T.Underlying(xt))
 	}
 	callee := check.Func{}
@@ -414,7 +414,7 @@ func (l *lowerer) methodValue(node int32) mir.Operand {
 				args = append(args, rest()...)
 				l.invoke(mir.Term{Kind: mir.TermCall, Func: l.funcAt[sel.Method.Func], Args: args, Dests: dests, Span: span})
 			case T.IsUnion(xt):
-				l.dispatch(ps[0], xt, sel.Asked.Name, sel.Asked.Pkg, rest, dests, span)
+				l.dispatch(ps[0], xt, sel.Asked.Name, sel.Asked.Pkg, false, rest, dests, span)
 			default:
 				args := []mir.Arg{{Value: self, Pass: mir.PassLend}}
 				if recvPass == mir.PassInout {
@@ -445,7 +445,11 @@ func (l *lowerer) methodValue(node int32) mir.Operand {
 // dispatch calls a method that a union lists on the member a local holds: a switch on
 // the tag, and a direct call of the method of each member. rest makes the arguments
 // after the receiver, once for each member.
-func (l *lowerer) dispatch(held int32, ut types.Type, name string, pkg int32, rest func() []mir.Arg, dests []mir.Place, span source.Span) {
+//
+// With consumes set the union lists the method as `sink` and the local owns the value:
+// a method with a `sink` receiver takes over the member it is called on, and any other
+// method is lent it, so that what it leaves dies with the local.
+func (l *lowerer) dispatch(held int32, ut types.Type, name string, pkg int32, consumes bool, rest func() []mir.Arg, dests []mir.Place, span source.Span) {
 	T := &l.info.Types
 	done := l.block()
 	targets := []int32{}
@@ -465,10 +469,13 @@ func (l *lowerer) dispatch(held int32, ut types.Type, name string, pkg int32, re
 			place = mir.Field(place, int(field))
 		}
 		pass := l.passOf(method.Recv)
-		if pass == mir.PassMove {
-			broken("a method of a member of a union that takes its receiver over")
-		}
 		args := []mir.Arg{{Value: mir.Copy(place, l.info.Objects[method.Recv].Type), Pass: pass}}
+		if pass == mir.PassMove {
+			if !consumes || len(own.Path) > 0 {
+				broken("a method of a member of a union that takes over a receiver it is only lent")
+			}
+			args[0].Value = mir.Move(place, l.info.Objects[method.Recv].Type)
+		}
 		args = append(args, rest()...)
 		if l.f.Blocks[l.cur].Term.Kind != mir.TermNone {
 			l.dead()
@@ -551,7 +558,7 @@ type frame struct {
 // the parameters are what a function value holds.
 func (l *lowerer) thunk(name string, span source.Span, params []mir.Local, results []types.Type, captures int32, body func(params []int32, results []int32)) int32 {
 	saved := frame{l.fn, l.f, l.cur, l.locals, l.jumps, l.through, l.scopes, l.falls, l.gone, l.loose, l.writes, l.unused, l.caps, l.holders, l.order, l.loops, l.defers}
-	f := mir.Func{Pkg: l.f.Pkg, File: l.f.File, Name: name, Span: span, Params: []int32{}, Results: []int32{}, Locals: []mir.Local{}, Blocks: []mir.Block{}, Captures: captures}
+	f := mir.Func{Pkg: l.f.Pkg, File: l.f.File, Name: name, Span: span, Params: []int32{}, Results: []int32{}, Locals: []mir.Local{}, Blocks: []mir.Block{}, Captures: captures, UnsafeBlocks: l.f.UnsafeBlocks}
 	for _, p := range params {
 		p.Kind, p.Span = mir.LocalParam, span
 		f.Locals = append(f.Locals, p)
@@ -729,7 +736,8 @@ func (l *lowerer) deferStmt(node int32) {
 			l.end(mir.Term{Kind: mir.TermPanic, A: mir.Copy(mir.LocalPlace(ps[0]), types.String), Span: span})
 			l.dead()
 		case held.union != types.Invalid:
-			l.dispatch(ps[0], held.union, held.name, held.pkg, func() []mir.Arg { return rest(1) }, dests, span)
+			// A method that the union lists as `sink` was given the value to keep.
+			l.dispatch(ps[0], held.union, held.name, held.pkg, onward[0] == mir.PassMove, func() []mir.Arg { return rest(1) }, dests, span)
 		case held.term.Kind == mir.TermCallValue:
 			l.invoke(mir.Term{Kind: mir.TermCallValue, A: mir.Copy(mir.LocalPlace(ps[0]), l.f.Locals[ps[0]].Type), Args: rest(1), Dests: dests, Span: span})
 		default:

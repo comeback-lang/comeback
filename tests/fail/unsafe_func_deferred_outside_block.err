@@ -1,0 +1,16 @@
+error[E1003]: `fill` is an `unsafe func`, which only an `unsafe` block may call
+  at fail/unsafe_func_deferred_outside_block.cb:29:8
+   |
+ 5 | unsafe func fill(p unsafe.Ptr[int], v int) {
+   | ~~~~~~ `fill` is declared `unsafe func` here
+  ...
+29 |     defer fill(unsafe.Addr(&x), 3)
+   |           ^^^^^^^^^^^^^^^^^^^^^^^^ this call stands outside every `unsafe` block
+   |
+note: an `unsafe func` asks of its caller something that the compiler cannot check, such as a pointer that points at a value of the right type which is still there. An `unsafe` block marks the call as a place where the program answers for it
+help: put the statement in an `unsafe` block
+   |
+29 |     unsafe { defer fill(unsafe.Addr(&x), 3) }
+   |     ++++++++                                +
+
+cb: found 1 error; run `cb explain E1003` to read more about it

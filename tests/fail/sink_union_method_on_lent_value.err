@@ -1,0 +1,15 @@
+error[E0410]: `Close` consumes its receiver, but the parameter `h` is read only
+  at fail/sink_union_method_on_lent_value.cb:44:2
+   |
+40 |     sink Close()
+   |     ~~~~~~~~~~~~ the interface lists `Close` as `sink`: it may take the value over
+  ...
+43 | func shut(h Handle) {
+   |           ~ `h` is declared in the default mode, which borrows it for reading
+44 |     h.Close()
+   |     ^ this would take over what the caller only lent
+   |
+note: a `Handle` holds a type with a cleanup method, which makes it a move type, and a parameter of a move type is lent by the caller; only the mode `sink` gives the function the value, to keep or to give away
+help: to take the value over, declare the parameter `sink`: `h sink Handle`; the caller then gives it away
+
+cb: found 1 error; run `cb explain E0410` to read more about it

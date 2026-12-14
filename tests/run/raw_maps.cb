@@ -1,0 +1,48 @@
+package main
+
+import "unsafe"
+
+type Reg struct {
+	names map[string]int
+	hook  func(int) int
+	count int
+}
+
+func main() {
+	// A map behind a pointer: an entry is set, read, deleted, and the map is cleared.
+	m := map[string]int{"a": 1}
+	pm := unsafe.Addr(&m)
+	unsafe {
+		(*pm)["b"] = 2
+		(*pm)["a"]++
+		println(len(*pm), (*pm)["a"] or { 0 }, (*pm)["zz"] or { -1 })
+		if old := delete(*pm, "b") {
+			println("deleted", old)
+		}
+		total := 0
+		for _, v := range *pm {
+			total += v
+		}
+		println(total)
+		clear(*pm)
+		println(len(*pm))
+	}
+	println(len(m))
+
+	// A function value behind a pointer is called where it is, and replaced.
+	base := 10
+	r := Reg{names: map[string]int{}, hook: func(n int) int { return n + base }}
+	pr := unsafe.Addr(&r)
+	unsafe {
+		pr.names["x"] = pr.hook(1)
+		pr.count += len(pr.names)
+		f := &pr.hook
+		println(f(2), pr.names["x"] or { 0 }, pr.count)
+		pr.hook = func(n int) int { return n * 2 }
+		println(pr.hook(21))
+	}
+	ph := unsafe.Addr(&r.hook)
+	unsafe {
+		println((*ph)(4))
+	}
+}

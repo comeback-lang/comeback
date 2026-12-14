@@ -38,6 +38,9 @@ const (
 	ObjBuiltin
 	ObjAbsent  // the predeclared `none`
 	ObjPackage // a package that the file imports, under the name the file knows it by
+	// ObjGeneric is a type that takes a type argument, `unsafe.Ptr` or `unsafe.Cell`:
+	// Builtin says which. It is a type only with its argument.
+	ObjGeneric
 )
 
 // Builtin identifies a builtin function.
@@ -63,6 +66,31 @@ const (
 	BuiltinReplace
 	BuiltinSwap
 	BuiltinTake
+
+	// What package `unsafe` holds. The first two are its generic types, and stand in
+	// an ObjGeneric; the others are its functions.
+	BuiltinPtr
+	BuiltinCell
+	BuiltinAddr
+	BuiltinSliceData
+	BuiltinStringData
+	BuiltinAdd
+	BuiltinSizeof
+	BuiltinAlignof
+	BuiltinOffsetof
+	BuiltinRead
+	BuiltinWrite
+	BuiltinSlice
+	BuiltinCellData
+	BuiltinAtomicLoad
+	BuiltinAtomicStore
+	BuiltinAtomicSwap
+	BuiltinAtomicCompareAndSwap
+	BuiltinAtomicAdd
+	BuiltinAtomicAnd
+	BuiltinAtomicOr
+	// BuiltinErrno is `c.Errno`, the one function of package `c`.
+	BuiltinErrno
 )
 
 var builtinNames = []string{
@@ -71,6 +99,15 @@ var builtinNames = []string{
 	BuiltinMake: "make", BuiltinMax: "max", BuiltinMin: "min", BuiltinNew: "new",
 	BuiltinPanic: "panic", BuiltinPrint: "print", BuiltinPrintln: "println",
 	BuiltinReplace: "replace", BuiltinSwap: "swap", BuiltinTake: "take",
+	BuiltinPtr: "unsafe.Ptr", BuiltinCell: "unsafe.Cell", BuiltinAddr: "unsafe.Addr",
+	BuiltinSliceData: "unsafe.SliceData", BuiltinStringData: "unsafe.StringData",
+	BuiltinAdd: "unsafe.Add", BuiltinSizeof: "unsafe.Sizeof", BuiltinAlignof: "unsafe.Alignof",
+	BuiltinOffsetof: "unsafe.Offsetof", BuiltinRead: "unsafe.Read", BuiltinWrite: "unsafe.Write",
+	BuiltinSlice: "unsafe.Slice", BuiltinCellData: "unsafe.CellData",
+	BuiltinAtomicLoad: "unsafe.AtomicLoad", BuiltinAtomicStore: "unsafe.AtomicStore",
+	BuiltinAtomicSwap: "unsafe.AtomicSwap", BuiltinAtomicCompareAndSwap: "unsafe.AtomicCompareAndSwap",
+	BuiltinAtomicAdd: "unsafe.AtomicAdd", BuiltinAtomicAnd: "unsafe.AtomicAnd",
+	BuiltinAtomicOr: "unsafe.AtomicOr", BuiltinErrno: "c.Errno",
 }
 
 // Object is something a name refers to: a constant, a variable, a type, a function or
@@ -175,6 +212,17 @@ type Func struct {
 	// of such a function yields one value of a result type.
 	Fails bool
 	Err   types.Type
+	// Unsafe is set for a function or a method declared `unsafe func`: only an
+	// `unsafe` block may call it, and it is never a value.
+	Unsafe bool
+	// NoPreempt is set for a function or a method that stands below the directive
+	// `//cb:nopreempt`: no preemption point is put in its body. A function literal
+	// written in it is a function of its own and is not marked.
+	NoPreempt bool
+	// Extern is set for a function declared `extern func`: a function of C, whose
+	// Name is its symbol there. It has a signature and no body, only an `unsafe`
+	// block may call it, and it is never a value.
+	Extern bool
 	// Through is the node of the result type of a function that can fail without a
 	// `!` of its own: `func load() Loaded`, with `type Loaded = Config ! error`.
 	Through int32
@@ -232,6 +280,9 @@ const (
 	// is seen as one that takes it by `inout var`. Nothing is built around the value,
 	// which is moved, copied or lent as it would be under its own type.
 	ConvFunc
+	// ConvRaw is no change of the value either: an `unsafe.Ptr[T]` is seen as an
+	// `unsafe.Pointer`, the same address that no longer says what it points at.
+	ConvRaw
 )
 
 // Conv is one step of the implicit conversions an expression goes through where it is
@@ -484,7 +535,18 @@ type checker struct {
 	clashes []clash
 	// walked marks the nodes whose qualified names were looked for, and refusedName
 	// the qualified names that were reported and are not reported again.
-	walked      []bool
+	walked []bool
+	// unevaluated is set while the operand of `unsafe.Sizeof` or of one of its siblings
+	// is checked: only its type is looked at.
+	unevaluated bool
+	// block is the innermost `unsafe` block around what is being checked, or 0, and
+	// crossed says whether something in it needs a block. inStmt is the statement
+	// being checked, the innermost one that is no block, and crossedIn the statement
+	// in which an operation outside a block was last reported.
+	block       int32
+	crossed     bool
+	inStmt      int32
+	crossedIn   int32
 	refusedName map[int32]bool
 
 	// State of the function whose body is being checked.
@@ -607,6 +669,11 @@ type checker struct {
 	// placed has, for a variable that stands for a place, the first assignment that
 	// gave it another one.
 	placed map[int32]int32
+	// cInt is the type `c.int`, which `c.Errno()` yields.
+	cInt types.Type
+	// externs holds, for each symbol of C that the program declares with `extern`,
+	// the first function that declares it: an index into Funcs.
+	externs map[string]int32
 	// unstoodAt and unstoodCount say which messages the last call of unstand reported:
 	// they are taken back when the statement that caused them is refused itself.
 	unstoodAt    int
@@ -659,6 +726,9 @@ type checker struct {
 	// unions holds the union types whose members could not be checked when they were
 	// met, because a type among them was still being declared.
 	unions []int32
+	// namedAs holds, for the type that a type declaration writes after its name, the
+	// type it declares: a message about an interface names it as the program does.
+	namedAs map[int32]types.Type
 	// embedded holds the types that stand alone on a line of an interface and are
 	// interfaces themselves: they give their methods, and are no members.
 	embedded map[int32]bool
@@ -717,7 +787,9 @@ type edge struct {
 	to   int32
 }
 
-// Check checks the files of one package, which is the whole program.
+// Check checks the files of one package, which is the whole program. Of the packages a
+// file may import it knows the two that cb holds itself, `unsafe` and `c`; every other
+// import needs the loader, and CheckProgram.
 func Check(tree syntax.Tree) (Info, []diag.Diagnostic) {
 	name := "main"
 	if tree.Package != 0 {
@@ -727,7 +799,32 @@ func Check(tree syntax.Tree) (Info, []diag.Diagnostic) {
 	for i := range tree.Files {
 		files = append(files, i)
 	}
-	_, info, diags := CheckProgram(tree, []Package{{Path: name, Name: name, Files: files}}, []Import{}, 0, machine.Native)
+	packages, imports := []Package{{Path: name, Name: name, Files: files}}, []Import{}
+	held := map[string]int{}
+	for _, file := range tree.Files {
+		root := tree.Node(file.Root)
+		for i := 0; i < tree.ListLen(root.A); i++ {
+			decl := tree.Node(tree.ListAt(root.A, i))
+			if decl.Kind != syntax.NodeImportDecl {
+				continue
+			}
+			for j := 0; j < tree.ListLen(decl.A); j++ {
+				path := tree.Node(tree.ListAt(decl.A, j)).B
+				text := tree.Text(path)
+				if text != `"unsafe"` && text != `"c"` {
+					continue
+				}
+				at, known := held[text]
+				if !known {
+					at = len(packages)
+					held[text] = at
+					packages = append(packages, Package{Path: text[1 : len(text)-1], Name: text[1 : len(text)-1], Files: []int{}, Builtin: true})
+				}
+				imports = append(imports, Import{At: tree.Node(path).Span.Start, Package: at})
+			}
+		}
+	}
+	_, info, diags := CheckProgram(tree, packages, imports, 0, machine.Native)
 	return info, diags
 }
 
@@ -755,7 +852,7 @@ func checkAll(tree syntax.Tree, packages []Package, imports []Import, goal int, 
 	copy(nodes, tree.Nodes)
 	tree.Nodes = nodes
 	tree.Names = tree.Names.Clone()
-	c := checker{tree: tree, fn: -1, importOf: map[int32]int32{}, refusedName: map[int32]bool{}, copiedPlace: map[int32]bool{}, unsure: map[int32]bool{}, uses: map[int32][]int32{}, broken: map[int32]bool{}, embedded: map[int32]bool{}, stored: map[types.Type]bool{}, indirectUse: map[edge]bool{}, cleanupUse: map[edge]types.Type{}, funcOf: map[types.Type]int32{}, refused: map[string]bool{}, bound: map[int32]operand{}, windowLent: map[int32]source.Span{}, loopLent: map[int32]source.Span{}, kept: map[int32]source.Span{}, asValue: map[int32]bool{}, rebinds: map[int32]map[string]int32{}, assignedAgain: map[int32]bool{}, refusedAgain: map[int32]bool{}, windowGiven: map[int32]bool{}, standGiven: map[int32]string{}, standPlace: map[int32]string{}, placed: map[int32]int32{}}
+	c := checker{tree: tree, fn: -1, importOf: map[int32]int32{}, refusedName: map[int32]bool{}, copiedPlace: map[int32]bool{}, unsure: map[int32]bool{}, uses: map[int32][]int32{}, broken: map[int32]bool{}, embedded: map[int32]bool{}, namedAs: map[int32]types.Type{}, stored: map[types.Type]bool{}, indirectUse: map[edge]bool{}, cleanupUse: map[edge]types.Type{}, funcOf: map[types.Type]int32{}, refused: map[string]bool{}, bound: map[int32]operand{}, windowLent: map[int32]source.Span{}, loopLent: map[int32]source.Span{}, kept: map[int32]source.Span{}, asValue: map[int32]bool{}, rebinds: map[int32]map[string]int32{}, assignedAgain: map[int32]bool{}, refusedAgain: map[int32]bool{}, windowGiven: map[int32]bool{}, standGiven: map[int32]string{}, standPlace: map[int32]string{}, placed: map[int32]int32{}, externs: map[string]int32{}}
 	n := len(tree.Nodes)
 	c.info = Info{
 		Types:      types.New(),
@@ -991,6 +1088,8 @@ func (c *checker) what(obj int32) string {
 		return "predeclared value"
 	case ObjPackage:
 		return "package"
+	case ObjGeneric:
+		return "type that takes a type argument"
 	}
 	return "name"
 }

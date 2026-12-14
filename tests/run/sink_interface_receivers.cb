@@ -1,0 +1,173 @@
+package main
+
+type Token struct {
+	id int
+}
+
+func (t inout Token) cleanup() {
+	println("  token", t.id, "dies")
+}
+
+type Closer interface {
+	sink Close()
+	Name() string
+}
+
+// A move type, boxed, with a `sink` receiver.
+type File struct {
+	tok  Token
+	name string
+	data []int
+}
+
+func (f sink File) Close() {
+	println("  File.Close", f.name)
+}
+
+func (f File) Name() string {
+	return f.name
+}
+
+// A move type, boxed, with a receiver in the default mode.
+type Pipe struct {
+	tok  Token
+	name string
+	data []int
+}
+
+func (p Pipe) Close() {
+	println("  Pipe.Close", p.name)
+}
+
+func (p Pipe) Name() string {
+	return p.name
+}
+
+// A move type, boxed, with an `inout` receiver.
+type Sock struct {
+	tok  Token
+	name string
+	n    int
+}
+
+func (s inout Sock) Close() {
+	s.n = s.n + 1
+	println("  Sock.Close", s.name, s.n)
+}
+
+func (s Sock) Name() string {
+	return s.name
+}
+
+// A move type kept in the second word, with a `sink` receiver.
+type Small struct {
+	tok Token
+}
+
+func (s sink Small) Close() {
+	println("  Small.Close", s.tok.id)
+}
+
+func (s Small) Name() string {
+	return "small"
+}
+
+// The same, with a receiver in the default mode.
+type Tiny struct {
+	tok Token
+}
+
+func (t Tiny) Close() {
+	println("  Tiny.Close", t.tok.id)
+}
+
+func (t Tiny) Name() string {
+	return "tiny"
+}
+
+// A copy type kept in the second word.
+type Code int
+
+func (c sink Code) Close() {
+	println("  Code.Close", int(c))
+}
+
+func (c Code) Name() string {
+	return "code"
+}
+
+// A copy type in a box, which holds a string.
+type Label struct {
+	text string
+	n    int
+}
+
+func (l Label) Close() {
+	println("  Label.Close", l.text)
+}
+
+func (l Label) Name() string {
+	return l.text
+}
+
+// An interface that lists the same method without `sink`: a call through it only
+// lends the value, and the entry of the method in its table frees nothing.
+type Flusher interface {
+	Close()
+}
+
+func flush(f Flusher) {
+	f.Close()
+}
+
+// A method of an embedded field.
+type Wrapped struct {
+	Pipe
+	extra Token
+}
+
+func consume(c sink Closer) {
+	println(" consume", c.Name())
+	c.Close()
+	println(" consumed")
+}
+
+func main() {
+	println("file")
+	var a Closer = File{tok: Token{id: 1}, name: "a", data: []int{1, 2, 3}}
+	a.Close()
+	println("pipe")
+	var b Closer = Pipe{tok: Token{id: 2}, name: "b", data: []int{4, 5}}
+	b.Close()
+	println("sock")
+	var c Closer = Sock{tok: Token{id: 3}, name: "c"}
+	c.Close()
+	println("small")
+	var d Closer = Small{tok: Token{id: 4}}
+	d.Close()
+	println("tiny")
+	var e Closer = Tiny{tok: Token{id: 5}}
+	e.Close()
+	println("code")
+	var f Closer = Code(6)
+	f.Close()
+	println("label")
+	var g Closer = Label{text: "seven" + " and", n: 7}
+	g.Close()
+	println("wrapped")
+	var h Closer = Wrapped{Pipe: Pipe{tok: Token{id: 8}, name: "h"}, extra: Token{id: 9}}
+	h.Close()
+	println("parameter")
+	consume(File{tok: Token{id: 10}, name: "p", data: []int{6}})
+	consume(Tiny{tok: Token{id: 11}})
+	println("lent, then consumed")
+	m := Pipe{tok: Token{id: 13}, name: "m", data: []int{8, 9}}
+	flush(m)
+	flush(m)
+	var n Closer = m
+	n.Close()
+	println("not closed")
+	var k Closer = File{tok: Token{id: 12}, name: "k", data: []int{7}}
+	println(k.Name())
+	println("end")
+}

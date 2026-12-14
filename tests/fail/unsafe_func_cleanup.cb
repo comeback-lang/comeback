@@ -1,0 +1,16 @@
+package main
+
+import "unsafe"
+
+type Region struct {
+	base unsafe.Ptr[byte]
+}
+
+unsafe func (r inout Region) cleanup() {
+	r.base = unsafe.Null
+}
+
+func main() {
+	r := Region{base: unsafe.Null}
+	println(r.base == unsafe.Null)
+}

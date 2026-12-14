@@ -1,0 +1,30 @@
+package main
+
+type Stack struct {
+	items []int
+}
+
+//cb:nopreempt
+func (s inout Stack) Push(n int) {
+	s.items = append(s.items, n)
+}
+
+// total adds the numbers up. The function literal in it is a function of its own.
+//
+//cb:nopreempt
+func total(s Stack) int {
+	sum := 0
+	add := func(n int) {
+		sum += n
+	}
+	for _, n := range s.items {
+		add(n)
+	}
+	return sum
+}
+
+func main() {
+	s := Stack{}
+	s.Push(2)
+	println(total(s))
+}

@@ -1,0 +1,15 @@
+package main
+
+import "c"
+
+type Failed struct{}
+
+func (f Failed) Error() string { return "failed" }
+
+extern func close(fd c.int) c.int ! Failed
+
+func main() {
+	unsafe {
+		println(int(close(3)))
+	}
+}

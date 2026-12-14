@@ -1,0 +1,15 @@
+package main
+
+import "c"
+
+extern func toupper(ch c.int) c.int
+
+func each(s string, f func(ch c.int) c.int) {
+	for i := 0; i < len(s); i++ {
+		println(int(f(c.int(s[i]))))
+	}
+}
+
+func main() {
+	each("ab", toupper)
+}

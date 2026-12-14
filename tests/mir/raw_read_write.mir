@@ -1,0 +1,131 @@
+func main.rotate(_0 p unsafe.Ptr[[]int], _1 next []int) (_2 []int) {
+    _3 unsafe.Ptr[[]int]
+    _4 []int
+    _5 old []int
+    _6 unsafe.Ptr[[]int]
+    _7 []int
+    _8 ref []int
+    _9 unsafe.Ptr[[]int]
+    _10 ref []int
+    _11 int
+b0:
+    _3 = _0
+    _4 = read(_3)
+    _5 = move _4
+    end _4, _3
+    _6 = _0
+    _7 = move _1
+    _8 = pointee(_6)
+    _8 = move _7, first value
+    end _7, _6
+    _9 = _0
+    _10 = pointee(_9)
+    _11 = len(_10)
+    _10 = grow(_10, 1)
+    _10[_11] = 1, first value
+    end _9
+    _2 = move _5
+    end _5
+    return
+b1:
+    unreachable
+}
+
+func main.sum(_0 p unsafe.Ptr[int], _1 n int) (_2 int) {
+    _3 total int
+    _4 unsafe.Ptr[int]
+    _5 int
+    _6 lent []int
+    _7 int
+    _8 int
+    _9 bool
+    _10 v int
+    _11 int
+    _12 int
+b0:
+    _3 = 0
+    _4 = _0
+    _5 = _1
+    _6 = raw slice(_4, _5)
+    _7 = 0
+    goto b1
+b1:
+    _8 = len(_6)
+    _9 = _7 < _8
+    branch _9, b2, b4
+b2:
+    _10 = _6[_7]
+    _11 = _10
+    _12 = _3 + _11
+    _3 = _12
+    end _10
+    goto b3
+b3:
+    _7 = _7 + 1
+    goto b1
+b4:
+    end _4
+    _2 = _3
+    end _3
+    return
+b5:
+    unreachable
+}
+
+func main.main() {
+    _0 [][]int
+    _1 []int
+    _2 rows [][]int
+    _3 unsafe.Ptr[[]int]
+    _4 []int
+    _5 []int
+    _6 old []int
+    _7 int
+    _8 int
+    _9 int
+    _10 unsafe.Ptr[int]
+    _11 int
+b0:
+    _0 = make([][]int, 1, 1)
+    _1 = make([]int, 2, 2)
+    _1[0] = 1, first value
+    _1[1] = 2, first value
+    _0[0] = move _1, first value
+    _2 = move _0
+    end _1, _0
+    _3 = data(_2)
+    _4 = make([]int, 1, 1)
+    _4[0] = 3, first value
+    _5 = call main.rotate(_3, move _4) -> b1 unwind b4
+b1:
+    _6 = move _5
+    end _5, _4, _3
+    _7 = len(_6)
+    _8 = len(_2)
+    check index 0 < _8 -> b2 unwind b5
+b2:
+    _9 = len(_2[0])
+    _10 = data(_6)
+    _11 = call main.sum(_10, 2) -> b3 unwind b6
+b3:
+    println(_7, _9, _11)
+    end _10
+    drop _6
+    drop _2
+    end _6, _2
+    return
+b4:
+    drop _2
+    end _4, _3, _2
+    resume
+b5:
+    drop _6
+    drop _2
+    end _6, _2
+    resume
+b6:
+    drop _6
+    drop _2
+    end _10, _6, _2
+    resume
+}

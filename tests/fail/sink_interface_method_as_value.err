@@ -1,0 +1,13 @@
+error[E0701]: `c.Close` cannot be used as a value: `Close` consumes its receiver, and a function value may be called more than once
+  at fail/sink_interface_method_as_value.cb:31:7
+   |
+12 |     sink Close()
+   |     ~~~~~~~~~~~~ the interface lists `Close` as `sink`: a call consumes the value
+  ...
+31 |     f := c.Close
+   |          ^^^^^^^ each call would give `c` away again
+   |
+note: a method value is a function that holds the value its method is called on; a method that an interface lists as `sink` takes that value over when it is called, and a second call would find nothing
+help: call the method where the value is given away: `c.Close()`, or wrap the call in a function literal that takes the value as a `sink` parameter
+
+cb: found 1 error; run `cb explain E0701` to read more about it

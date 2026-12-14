@@ -1,0 +1,61 @@
+error[E1003]: `mem.Fill` is an `unsafe func`, which only an `unsafe` block may call
+  at fail/unsafe_func_of_other_package/main.cb:12:2
+   |
+12 |     mem.Fill(p, 3, 9)
+   |     ^^^^^^^^^^^^^^^^^ this call stands outside every `unsafe` block
+  at fail/unsafe_func_of_other_package/mem/mem.cb:8:1
+   |
+ 8 | unsafe func Fill(p unsafe.Ptr[int], n int, v int) {
+   | ~~~~~~ `Fill` is declared `unsafe func` here
+   |
+note: an `unsafe func` asks of its caller something that the compiler cannot check, such as a pointer that points at a value of the right type which is still there. An `unsafe` block marks the call as a place where the program answers for it
+help: put the statement in an `unsafe` block
+   |
+12 |     unsafe { mem.Fill(p, 3, 9) }
+   |     ++++++++                   +
+
+error[E1003]: `s.At` is an `unsafe func`, which only an `unsafe` block may call
+  at fail/unsafe_func_of_other_package/main.cb:14:10
+   |
+14 |     println(s.At(1))
+   |             ^^^^^^^ this call stands outside every `unsafe` block
+  at fail/unsafe_func_of_other_package/mem/mem.cb:21:1
+   |
+21 | unsafe func (s Span) At(i int) int {
+   | ~~~~~~ `Span.At` is declared `unsafe func` here
+   |
+note: an `unsafe func` asks of its caller something that the compiler cannot check, such as a pointer that points at a value of the right type which is still there. An `unsafe` block marks the call as a place where the program answers for it
+help: put the statement in an `unsafe` block
+   |
+14 |     unsafe { println(s.At(1)) }
+   |     ++++++++                  +
+
+error[E1007]: `mem.Fill` is an `unsafe func` and cannot be used as a value
+  at fail/unsafe_func_of_other_package/main.cb:15:7
+   |
+15 |     f := mem.Fill
+   |          ^^^^^^^^ `mem.Fill` is not called here
+  at fail/unsafe_func_of_other_package/mem/mem.cb:8:1
+   |
+ 8 | unsafe func Fill(p unsafe.Ptr[int], n int, v int) {
+   | ~~~~~~ `Fill` is declared `unsafe func` here
+   |
+note: only an `unsafe` block may call an `unsafe func`: the block marks where the program answers for what the function asks of its caller. A function value is called wherever it ends up, by code that cannot know what it holds, so no block would answer for those calls
+help: to pass it on, write a function literal with the same parameters that makes the call in a block: `func(...) { unsafe { mem.Fill(...) } }`
+help: the literal is a function like any other: the block in it answers for every call that is made through the value
+
+error[E1007]: `s.At` is an `unsafe func` and cannot be used as a value
+  at fail/unsafe_func_of_other_package/main.cb:16:7
+   |
+16 |     g := s.At
+   |          ^^^^ `s.At` is not called here
+  at fail/unsafe_func_of_other_package/mem/mem.cb:21:1
+   |
+21 | unsafe func (s Span) At(i int) int {
+   | ~~~~~~ `Span.At` is declared `unsafe func` here
+   |
+note: only an `unsafe` block may call an `unsafe func`: the block marks where the program answers for what the function asks of its caller. A function value is called wherever it ends up, by code that cannot know what it holds, so no block would answer for those calls
+help: to pass it on, write a function literal with the same parameters that makes the call in a block: `func(...) { unsafe { s.At(...) } }`
+help: the literal is a function like any other: the block in it answers for every call that is made through the value
+
+cb: found 4 errors; run `cb explain E1003` to read more about the first

@@ -1,0 +1,11 @@
+error[E0914]: a method cannot be declared on `unsafe.Pointer`, a type of another package
+  at fail/method_on_raw_pointer.cb:5:9
+  |
+5 | func (p unsafe.Pointer) Next() {}
+  |         ^^^^^^^^^^^^^^ `Pointer` is a type of package `unsafe`, which is part of cb
+  |
+note: if a package could add methods to the types of another, it could change what those types do in all of the program, and two packages could give one type two methods of one name
+help: write a function that takes the value: `func Next(p unsafe.Pointer, ...)`
+help: or declare a type of this package over it, `type MyPointer unsafe.Pointer`, and declare the method on `MyPointer`; a value converts between the two where the conversion is written
+
+cb: found 1 error; run `cb explain E0914` to read more about it

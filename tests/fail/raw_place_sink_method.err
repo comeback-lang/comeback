@@ -1,0 +1,13 @@
+error[E0701]: `*p` cannot be consumed by `Close`: that would move it out of the storage that `p` points at
+  at fail/raw_place_sink_method.cb:16:3
+   |
+16 |         p.Close()
+   |         ^ a `T` is moved, not copied
+   |
+note: a `T` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: the compiler does not know whether storage behind a raw pointer holds a value, so reading a place there never empties it
+help: to take the value out of the storage, write `unsafe.Read(p)`: the storage then holds no value, and is given one with `unsafe.Write` before it is read or assigned again
+help: to store a copy of its own, write `clone(*p)`
+help: to take the value and leave another in its place, write `replace(&*p, ...)`
+
+cb: found 1 error; run `cb explain E0701` to read more about it

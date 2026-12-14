@@ -1,0 +1,12 @@
+package main
+
+import "c"
+
+extern func abs(n c.int) c.int
+
+func main() {
+	n := c.int(-3)
+	unsafe {
+		println(int(abs(&n)))
+	}
+}

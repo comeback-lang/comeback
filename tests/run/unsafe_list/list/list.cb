@@ -1,0 +1,205 @@
+// Package list is a doubly linked list of entries, with a raw pointer each way.
+//
+// The list owns its nodes: every node is made by malloc, written once, and freed when
+// its entry is taken out or when the list dies. A node is reached from its two
+// neighbours, so no node has one owner that the compiler could follow: the pointers
+// are raw, and the blocks of this package answer for them.
+package list
+
+import (
+	"c"
+	"unsafe"
+)
+
+extern func malloc(n c.size_t) unsafe.Pointer
+extern func free(p sink unsafe.Pointer)
+
+// Entry is what a list holds: a move type, since it owns a slice.
+type Entry struct {
+	// Key names the entry.
+	Key string
+	// Values are the numbers kept under the key.
+	Values []int
+}
+
+// node is one link of a list. prev and next are null at the two ends.
+type node struct {
+	entry Entry
+	prev  unsafe.Ptr[node]
+	next  unsafe.Ptr[node]
+}
+
+// List is a doubly linked list of entries, made by New.
+//
+// What holds between two calls: head and tail are both null when the list is empty;
+// otherwise following next from head reaches tail after Len steps, and following prev
+// from tail reaches head; every node on the way was made by link and holds an entry.
+type List struct {
+	head unsafe.Ptr[node]
+	tail unsafe.Ptr[node]
+	len  int
+}
+
+// New returns an empty list.
+func New() List {
+	return List{head: unsafe.Null, tail: unsafe.Null, len: 0}
+}
+
+// Len returns the number of entries.
+func (l List) Len() int { return l.len }
+
+// link returns a new node that holds e, between prev and next.
+//
+// # Panics
+//
+// It panics when the allocator has no memory left.
+func link(e sink Entry, prev unsafe.Ptr[node], next unsafe.Ptr[node]) unsafe.Ptr[node] {
+	var n unsafe.Ptr[node]
+	unsafe {
+		// malloc is given the size of a node, and its result is checked. The room
+		// holds no value, so the node is written without freeing anything.
+		n = unsafe.Ptr[node](malloc(c.size_t(unsafe.Sizeof(*n))))
+		if n == unsafe.Null {
+			panic("list: out of memory")
+		}
+		unsafe.Write(n, node{entry: e, prev: prev, next: next})
+	}
+	return n
+}
+
+// PushFront adds an entry before the first one.
+func (l inout List) PushFront(e sink Entry) {
+	n := link(e, unsafe.Null, l.head)
+	unsafe {
+		// head is a node of the list when it is not null.
+		if l.head != unsafe.Null {
+			l.head.prev = n
+		} else {
+			l.tail = n
+		}
+	}
+	l.head = n
+	l.len++
+}
+
+// PushBack adds an entry after the last one.
+func (l inout List) PushBack(e sink Entry) {
+	n := link(e, l.tail, unsafe.Null)
+	unsafe {
+		// tail is a node of the list when it is not null.
+		if l.tail != unsafe.Null {
+			l.tail.next = n
+		} else {
+			l.head = n
+		}
+	}
+	l.tail = n
+	l.len++
+}
+
+// find returns the first node whose entry has the key, or null.
+func (l List) find(key string) unsafe.Ptr[node] {
+	unsafe {
+		// Every pointer followed is head or the next of a node of the list.
+		for n := l.head; n != unsafe.Null; n = n.next {
+			if n.entry.Key == key {
+				return n
+			}
+		}
+	}
+	return unsafe.Null
+}
+
+// unlink takes a node of the list out of it, frees the node and returns its entry.
+func (l inout List) unlink(n unsafe.Ptr[node]) Entry {
+	unsafe {
+		// n is a node of this list: its neighbours are nodes of it or null, and
+		// they are joined to each other. The node is then read out as a whole,
+		// which leaves its room without a value, and the room is freed.
+		if n.prev != unsafe.Null {
+			n.prev.next = n.next
+		} else {
+			l.head = n.next
+		}
+		if n.next != unsafe.Null {
+			n.next.prev = n.prev
+		} else {
+			l.tail = n.prev
+		}
+		l.len--
+		whole := unsafe.Read(n)
+		free(unsafe.Pointer(n))
+		return whole.entry
+	}
+}
+
+// Remove takes the first entry with the key out of the list and returns it, or none
+// when no entry has the key.
+func (l inout List) Remove(key string) Entry? {
+	n := l.find(key)
+	if n == unsafe.Null {
+		return none
+	}
+	return l.unlink(n)
+}
+
+// PopFront takes the first entry out of the list, or returns none when it is empty.
+func (l inout List) PopFront() Entry? {
+	first := l.head
+	if first == unsafe.Null {
+		return none
+	}
+	return l.unlink(first)
+}
+
+// PopBack takes the last entry out of the list, or returns none when it is empty.
+func (l inout List) PopBack() Entry? {
+	last := l.tail
+	if last == unsafe.Null {
+		return none
+	}
+	return l.unlink(last)
+}
+
+// Each calls do with every entry, from the first to the last.
+func (l List) Each(do func(e Entry)) {
+	unsafe {
+		// As in find. The list is lent for reading, so do cannot change it.
+		for n := l.head; n != unsafe.Null; n = n.next {
+			do(n.entry)
+		}
+	}
+}
+
+// EachBack calls do with every entry, from the last to the first.
+func (l List) EachBack(do func(e Entry)) {
+	unsafe {
+		// Every pointer followed is tail or the prev of a node of the list.
+		for n := l.tail; n != unsafe.Null; n = n.prev {
+			do(n.entry)
+		}
+	}
+}
+
+// Change calls do with the first entry that has the key, which do may change, and
+// reports whether there is one.
+func (l inout List) Change(key string, do func(e inout Entry)) bool {
+	n := l.find(key)
+	if n == unsafe.Null {
+		return false
+	}
+	unsafe {
+		// n is a node of the list, which is lent for writing: nothing else
+		// reaches the entry meanwhile.
+		do(&n.entry)
+	}
+	return true
+}
+
+// cleanup frees every node that is still in the list, with its entry.
+func (l inout List) cleanup() {
+	for l.head != unsafe.Null {
+		first := l.head
+		_ = l.unlink(first)
+	}
+}

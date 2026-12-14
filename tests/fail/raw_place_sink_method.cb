@@ -1,0 +1,18 @@
+package main
+
+import "unsafe"
+
+type T struct {
+	a []int
+}
+
+func (t sink T) Close() {
+}
+
+func main() {
+	t := T{a: []int{1}}
+	p := unsafe.Addr(&t)
+	unsafe {
+		p.Close()
+	}
+}

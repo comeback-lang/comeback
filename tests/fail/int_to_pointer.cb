@@ -1,0 +1,9 @@
+package main
+
+import "unsafe"
+
+func main() {
+	n := 4096
+	p := unsafe.Pointer(n)
+	_ = p
+}

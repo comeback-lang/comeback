@@ -1,0 +1,13 @@
+error[E1008]: the cleanup method of `Region` cannot be an `unsafe func`
+  at fail/unsafe_func_cleanup.cb:9:1
+  |
+9 | unsafe func (r inout Region) cleanup() {
+  | ^^^^^^ only an `unsafe` block may call an `unsafe func`
+  |
+note: the compiler calls `cleanup` by itself when the owner of a `Region` dies: no `unsafe` block stands around such a call, so nothing would answer for what the function asks of its caller
+help: remove the word `unsafe`; what the function does through raw pointers stays in `unsafe` blocks inside it
+  |
+9 | unsafe func (r inout Region) cleanup() {
+  | ------
+
+cb: found 1 error; run `cb explain E1008` to read more about it

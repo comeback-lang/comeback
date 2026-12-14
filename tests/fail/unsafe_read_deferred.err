@@ -1,0 +1,13 @@
+error[E0205]: `defer` cannot run `unsafe.Read`
+  at fail/unsafe_read_deferred.cb:10:9
+   |
+10 |         defer unsafe.Read(p)
+   |         ~~~~~ `defer` runs a call for what it does, when the function returns
+   |               ^^^^^^^^^^^^^^ this only computes a value, and a deferred call drops what it returns
+   |
+help: remove the statement
+   |
+10 |         defer unsafe.Read(p)
+   |         --------------------
+
+cb: found 1 error; run `cb explain E0205` to read more about it

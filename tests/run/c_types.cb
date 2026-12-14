@@ -1,0 +1,48 @@
+package main
+
+import (
+	"c"
+	"unsafe"
+)
+
+type Header struct {
+	kind  c.uchar
+	flags c.ushort
+	size  c.uint
+}
+
+func double(n c.int) c.int { return n * 2 }
+
+func main() {
+	// Each type of C is a type of its own: values move between them, and to the
+	// types of comeback, only through a written conversion.
+	var n c.int = 21
+	println(int(double(n)), int(n)+1)
+	var s c.short = -2
+	println(int(c.ushort(s)), int(c.long(s)), int(c.uchar(s)), int(c.schar(s)))
+	var d c.double = 1.5
+	println(float64(c.float(d)), float64(d*2))
+	var big c.ulonglong = 1 << 40
+	println(uint64(big), int(c.int(big)))
+
+	// The widths every target agrees on.
+	println(unsafe.Sizeof(c.char(0)), unsafe.Sizeof(c.schar(0)), unsafe.Sizeof(c.uchar(0)))
+	println(unsafe.Sizeof(s), unsafe.Sizeof(c.ushort(0)), unsafe.Sizeof(n), unsafe.Sizeof(c.uint(0)))
+	println(unsafe.Sizeof(c.longlong(0)), unsafe.Sizeof(big), unsafe.Sizeof(c.float(0)), unsafe.Sizeof(d))
+
+	// `long` and `size_t` have the width of a pointer on the targets cb builds for.
+	var p unsafe.Pointer
+	println(unsafe.Sizeof(c.long(0)) == unsafe.Sizeof(p), unsafe.Sizeof(c.ulong(0)) == unsafe.Sizeof(p))
+	println(unsafe.Sizeof(c.size_t(0)) == unsafe.Sizeof(p), unsafe.Sizeof(c.ssize_t(0)) == unsafe.Sizeof(p))
+
+	// A struct of such types is laid out as C lays it out.
+	var h Header
+	println(unsafe.Sizeof(h), unsafe.Offsetof(h.flags), unsafe.Offsetof(h.size), unsafe.Alignof(h))
+
+	// Unsigned types wrap as C's do.
+	var u c.uint = 0
+	u--
+	println(uint64(u))
+	var size c.size_t = 10
+	println(int(size / 3))
+}

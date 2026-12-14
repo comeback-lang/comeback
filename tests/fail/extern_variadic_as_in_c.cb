@@ -1,0 +1,8 @@
+package main
+
+import "c"
+
+extern func printf(n c.int, ...) c.int
+
+func main() {
+}

@@ -1,0 +1,17 @@
+error[E0606]: `Closer` does not implement `Resetter`: it asks for `sink Close()`, which takes the value over, and `Resetter` lets `Close` change it, and not take it over
+  at fail/sink_interface_narrowed_to_inout.cb:22:19
+   |
+ 4 |     sink Close()
+   |     ~~~~~~~~~~~~ `Closer` lists the method as `sink`
+  ...
+ 8 |     inout Close()
+   |     ~~~~~~~~~~~~~ the interface asks for `inout Close()`
+  ...
+22 |     var r Resetter = c
+   |           ~~~~~~~~ variable `r` is declared here
+   |                      ^ this is of type `Closer`, and variable `r` is a `Resetter`
+   |
+note: an interface grants each method what it may do to the value: a method listed as `sink M()` may take it over, one listed as `inout M()` may change it, and one listed without a mode only reads it; a value fits when its methods ask for no more than the interface grants
+help: list the method as `sink Close()` in `Resetter`
+
+cb: found 1 error; run `cb explain E0606` to read more about it

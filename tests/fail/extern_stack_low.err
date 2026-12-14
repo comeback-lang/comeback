@@ -1,0 +1,10 @@
+error[E1106]: `__stack_low` cannot be declared with `extern`
+  at fail/extern_stack_low.cb:3:13
+  |
+3 | extern func __stack_low() int32
+  | ~~~~~~ `extern` declares a function that is written in C
+  |             ^^^^^^^^^^^ a module of WebAssembly has a variable of this name, which cb reads
+  |
+note: the linker of WebAssembly gives every module the variable `__stack_low`, the low end of its stack, and the support routines of cb read it to report a stack overflow: a function under the same name cannot be linked, so no program declares one, whatever it is built for
+
+cb: found 1 error; run `cb explain E1106` to read more about it

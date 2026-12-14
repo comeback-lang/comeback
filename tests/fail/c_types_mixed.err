@@ -1,0 +1,15 @@
+error[E0401]: `n + l` mixes two types: `c.int` and `c.long`
+  at fail/c_types_mixed.cb:8:12
+  |
+8 |     println(n + l)
+  |             ~ this is `c.int`
+  |               ^ `+` needs both sides to be of one type
+  |                 ~ this is `c.long`
+  |
+note: comeback, like Go, never converts between types by itself
+help: convert one side to the type of the other
+  |
+8 |     println(c.long(n) + l)
+  |             +++++++ +
+
+cb: found 1 error; run `cb explain E0401` to read more about it

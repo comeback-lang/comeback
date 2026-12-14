@@ -1,0 +1,9 @@
+error[E0408]: `unsafe.Null`, which is the null pointer, cannot be converted to `int`
+  at fail/null_converted_to_int.cb:6:10
+  |
+6 |     println(int(unsafe.Null))
+  |             ^^^^^^^^^^^^^^^^ no conversion from the null pointer to `int`
+  |
+note: `unsafe.Null` is the null pointer of the raw pointer types, and of no other type
+
+cb: found 1 error; run `cb explain E0408` to read more about it

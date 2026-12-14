@@ -1,0 +1,10 @@
+error[E1106]: `init` cannot be declared with `extern`
+  at fail/extern_init.cb:3:13
+  |
+3 | extern func init()
+  | ~~~~~~ `extern` declares a function that is written in C
+  |             ^^^^ `init` is no name that code can call
+  |
+note: in comeback `init` names the functions of a package that run by themselves before `main`: nothing can call one, so a C function of that name could not be called either
+
+cb: found 1 error; run `cb explain E1106` to read more about it

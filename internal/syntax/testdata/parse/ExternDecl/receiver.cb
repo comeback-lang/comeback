@@ -1,0 +1,3 @@
+package main
+
+extern func (f File) close() c.int

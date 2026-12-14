@@ -1,0 +1,13 @@
+package main
+
+import "unsafe"
+
+func main() {
+	n := 0
+	p := unsafe.Addr(&n)
+	unsafe {
+		unsafe.AtomicAdd(unsafe.Addr(&p), 1)
+		unsafe.AtomicAnd(unsafe.Addr(&p), 1)
+		unsafe.AtomicOr(unsafe.Addr(&p), 1)
+	}
+}

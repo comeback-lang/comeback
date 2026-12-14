@@ -194,6 +194,126 @@ help: or borrow again after the change
 cb: found 1 error; run `cb explain E0810` to read more about it
 ```
 
+What the compiler cannot check is written in an `unsafe` block, and only there. This
+stack keeps its strings in memory from the allocator of C; the blocks are inside its
+methods, each with a comment that says why it is right, and `main` writes none:
+
+```go
+package main
+
+import (
+	"c"
+	"unsafe"
+)
+
+extern func malloc(n c.size_t) unsafe.Pointer
+extern func free(p sink unsafe.Pointer)
+
+// Names is a stack of strings in memory from C. Whoever uses it writes no block.
+type Names struct {
+	data unsafe.Ptr[string]
+	len  int
+	cap  int
+}
+
+func NewNames(cap int) Names {
+	var slot unsafe.Ptr[string]
+	unsafe {
+		// malloc is given the size of cap strings, and its result is checked.
+		p := unsafe.Ptr[string](malloc(c.size_t(cap) * c.size_t(unsafe.Sizeof(*slot))))
+		if p == unsafe.Null {
+			panic("out of memory")
+		}
+		return Names{data: p, len: 0, cap: cap}
+	}
+}
+
+// Push takes the string over, or hands it back when the stack is full.
+func (s inout Names) Push(name sink string) string? {
+	if s.len == s.cap {
+		return name
+	}
+	unsafe {
+		// len < cap: the slot is inside the storage, and holds no value yet.
+		unsafe.Write(unsafe.Add(s.data, s.len), name)
+	}
+	s.len++
+	return none
+}
+
+func (s inout Names) Pop() string? {
+	if s.len == 0 {
+		return none
+	}
+	s.len--
+	unsafe {
+		// The slot held a string, and nothing reads it again before a Push.
+		return unsafe.Read(unsafe.Add(s.data, s.len))
+	}
+}
+
+// The compiler calls cleanup where the owner of a Names dies.
+func (s inout Names) cleanup() {
+	for s.len > 0 {
+		_ = s.Pop()
+	}
+	unsafe {
+		// Every string was taken out, and malloc returned data.
+		free(unsafe.Pointer(s.data))
+	}
+}
+
+func main() {
+	s := NewNames(2)
+	for _, name := range []string{"ada", "grace", "linus"} {
+		if back := s.Push(name + "!") {
+			println("no room for", back)
+		}
+	}
+	if top := s.Pop() {
+		println("popped", top)
+	}
+}
+```
+
+```
+$ cb run names.cb
+no room for linus!
+popped grace!
+```
+
+Outside a block the same operations are errors, each with the fix:
+
+```go
+package main
+
+import "unsafe"
+
+func main() {
+	x := 41
+	p := unsafe.Addr(&x)
+	*p += 1
+	println(x)
+}
+```
+
+```
+$ cb build raw.cb
+error[E1003]: `*p` reaches through a raw pointer, which only an `unsafe` block may do
+  at raw.cb:8:2
+  |
+8 |     *p += 1
+  |     ^^ `p` is an `unsafe.Ptr[int]`: the compiler cannot check what it points at
+  |
+note: the compiler does not know what is behind a raw pointer: that the storage is still there, that it holds a value of the type, and that nothing else is using it is for the program to get right. An `unsafe` block marks where it does
+help: put the statement in an `unsafe` block
+  |
+8 |     unsafe { *p += 1 }
+  |     ++++++++         +
+
+cb: found 1 error; run `cb explain E1003` to read more about it
+```
+
 In the language so far:
 
 * Booleans, every sized integer, `float32` and `float64`, strings, arrays, slices, maps and
@@ -229,9 +349,30 @@ In the language so far:
   caller, `or { ... }` handles it in place with the error named `err`, and
   `if v := opt { ... } else { ... }` tests for a value.
 * Interfaces with methods and embedding, `error` and `any`, type assertions and type
-  switches; an interface method listed as `inout` may change the value it is called on.
+  switches; an interface method listed as `inout` may change the value it is called on,
+  and one listed as `sink`, such as `sink Close() ! error`, consumes it: the call is the
+  last use of the interface value.
   Closed unions: an interface that lists types with `|` is a value that holds exactly one
   of them.
+* `unsafe`: raw pointers (`unsafe.Ptr[T]` and `unsafe.Pointer`), made with `unsafe.Addr`
+  and moved with `unsafe.Add`; `unsafe.Read` and `unsafe.Write`, which take a value out
+  of raw storage and put one in; `unsafe.Slice`, a window over raw storage;
+  `unsafe.Sizeof`, `unsafe.Alignof` and `unsafe.Offsetof`. A block `unsafe { ... }`
+  allows six operations and switches off no check: reaching through a raw pointer,
+  `unsafe.Read`, `unsafe.Write`, `unsafe.Slice`, a call of a function declared
+  `unsafe func`, a call of a function of C, and an atomic operation. A block that holds
+  none of them is an error.
+* Functions of C: `extern func write(fd c.int, p unsafe.Ptr[byte], n c.size_t) c.ssize_t`
+  declares one, package `c` has the types of C with the widths of the target
+  (`c.int`, `c.long`, `c.size_t` and the rest), and `c.Errno()` reads the error number.
+* `unsafe.Cell[T]`, the one place a value may be changed through a borrow that only
+  reads, and the atomic operations on it or on any raw pointer (`unsafe.AtomicLoad`,
+  `AtomicStore`, `AtomicSwap`, `AtomicCompareAndSwap`, `AtomicAdd`, `AtomicAnd`,
+  `AtomicOr`): what a counter or a lock is made of. A type that holds a cell is never
+  copied.
+* Directives: a comment `//cb:name` right above a declaration tells the compiler
+  something about it. The one directive so far is `//cb:nopreempt`, for a function
+  that the scheduler must not interrupt; an unknown or misplaced directive is an error.
 * The builtins `len`, `cap`, `append`, `copy`, `delete`, `clear`, `make`, `new`, `min`,
   `max`, `print`, `println` and `panic`, and four that Go does not have: `clone`, and
   `swap`, `replace` and `take`, which take a value out of a place and leave a valid one
@@ -308,9 +449,10 @@ Where comeback already differs from Go:
 Not there yet: a standard library and the packages of other modules, generics, goroutines
 and channels, and views, which let a function return a window or a borrow of what it was
 given. Until views arrive a
-function returns values it owns. Smaller limits of this version: an interface cannot list a
-`sink` method, and a deferred `clear`, `delete`, `copy` or `swap` has to be wrapped in a
-function literal. A panic prints its message with the position and ends the program.
+function returns values it owns. Smaller limits of this version: a deferred `clear`,
+`delete`, `copy` or `swap` has to be wrapped in a function literal, and a function of C
+takes no struct by value, has no `...` parameters and is not declared `extern blocking`
+yet. A panic prints its message with the position and ends the program.
 Whatever the compiler does not handle yet is reported with a diagnostic code of its own
 (`E0199`) that says what to write meanwhile, so a limit of the compiler is never mistaken
 for a mistake in the program.
@@ -412,7 +554,8 @@ most: a larger type is a compile error, and a larger allocation ends the program
 `out of memory`. The stack takes the first 8 MiB of memory, and memory grows to 2 GiB at
 most. A frame of 64 KiB or more that does not fit ends with the stack overflow message, as
 natively; runaway recursion in smaller frames ends in a trap of the runtime, where natively
-it ends in a signal. The page that runs programs in a browser, and goroutines and `recover`
+it ends in a signal. A function declared `extern` is one of wasi-libc, and the types of
+package `c` have the widths of that target: `c.long` and `c.size_t` take 32 bits. The page that runs programs in a browser, and goroutines and `recover`
 on WebAssembly, come later.
 
 ## Editors

@@ -1,0 +1,110 @@
+// The exit program of milestone 6, fourth part: a counter built by hand from a cell and
+// the atomic operations.
+//
+// A counter is changed through methods that only read their receiver, so it counts
+// where it is lent for reading and where it stands in a package variable, which is
+// frozen when main starts. The number lives in a cell, and every access to it is one
+// atomic operation.
+package main
+
+import "unsafe"
+
+// Counter counts events. The zero Counter is at 0 and ready to use.
+//
+// # Concurrency
+//
+// Every method is one atomic operation on the number, or a loop of them that leaves
+// the number right whatever else runs between two turns.
+type Counter struct {
+	name string
+	n    unsafe.Cell[int64]
+}
+
+// Add adds d to the counter and returns the new number.
+func (c Counter) Add(d int64) int64 {
+	p := unsafe.CellData(&c.n)
+	unsafe {
+		// p points at what the cell of c holds, and c is lent for the whole call.
+		// Nothing reads or writes that number but the atomic operations here.
+		return unsafe.AtomicAdd(p, d)
+	}
+}
+
+// Load returns the number.
+func (c Counter) Load() int64 {
+	p := unsafe.CellData(&c.n)
+	unsafe {
+		// As in Add.
+		return unsafe.AtomicLoad(p)
+	}
+}
+
+// Reset sets the counter to 0 and returns the number it had.
+func (c Counter) Reset() int64 {
+	p := unsafe.CellData(&c.n)
+	unsafe {
+		// As in Add.
+		return unsafe.AtomicSwap(p, 0)
+	}
+}
+
+// Raise sets the counter to n when n is larger than its number, and reports whether
+// it did.
+func (c Counter) Raise(n int64) bool {
+	p := unsafe.CellData(&c.n)
+	for {
+		unsafe {
+			// As in Add. The number is replaced only if it is still the one that
+			// was compared with n.
+			old := unsafe.AtomicLoad(p)
+			if n <= old {
+				return false
+			}
+			if unsafe.AtomicCompareAndSwap(p, old, n) {
+				return true
+			}
+		}
+	}
+}
+
+// Name returns the name the counter was made with.
+func (c Counter) Name() string { return c.name }
+
+// The counters of the program. They are frozen when main starts, and still count.
+var requests = Counter{name: "requests"}
+var failures = Counter{name: "failures", n: unsafe.Cell[int64](100)}
+
+// handle counts one request, and a failure for every third.
+func handle(id int) {
+	requests.Add(1)
+	if id%3 == 0 {
+		failures.Add(1)
+	}
+}
+
+func report(c Counter) {
+	println(c.Name(), c.Load())
+}
+
+// twice counts through a counter that it is only lent.
+func twice(c Counter) int64 {
+	c.Add(1)
+	return c.Add(1)
+}
+
+func main() {
+	report(requests)
+	report(failures)
+	for id := 1; id <= 10; id++ {
+		handle(id)
+	}
+	report(requests)
+	report(failures)
+	println(twice(requests), requests.Raise(5), requests.Raise(50), requests.Load())
+	println(failures.Reset(), failures.Load(), failures.Add(-2))
+	local := Counter{name: "local"}
+	count := func() { local.Add(7) }
+	count()
+	count()
+	report(local)
+}

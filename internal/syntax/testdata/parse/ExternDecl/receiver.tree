@@ -1,0 +1,10 @@
+File package=main
+
+error[E1101]: an `extern` function has no receiver
+  at ExternDecl/receiver.cb:3:13
+  |
+3 | extern func (f File) close() c.int
+  | ~~~~~~ `extern` declares a function that is written in C
+  |             ^^^^^^^^ a function of C is not a method of a type
+  |
+help: declare the C function by its own name, as in `extern func getpid() c.int`, and write the method as a function of comeback that calls it

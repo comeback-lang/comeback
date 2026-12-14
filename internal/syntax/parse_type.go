@@ -117,8 +117,11 @@ func (p *parser) coreType() (int32, bool) {
 			node = p.add(Node{Kind: NodeSelector, Span: p.span(start), A: node, B: name})
 		}
 		if p.tok().Kind == LeftBracket && p.tok().Span.Start == p.previousEnd(0) {
-			p.unsupported(p.group(), "type arguments")
-			return 0, false
+			args, ok := p.typeArgs()
+			if !ok {
+				return 0, false
+			}
+			node = p.add(Node{Kind: NodeInstance, Span: p.span(start), A: node, B: args})
 		}
 	case LeftBracket:
 		open := tok
@@ -556,4 +559,37 @@ func (p *parser) field() (int32, bool) {
 		return 0, false
 	}
 	return node, true
+}
+
+// TypeArgs = "[" TypeList [ "," ] "]" .
+//
+// The arguments of a type that takes types, as in `unsafe.Ptr[int]`. The opening
+// bracket stands right after the name of the type.
+func (p *parser) typeArgs() (int32, bool) {
+	open := p.tok()
+	p.advance()
+	p.parens++
+	args := []int32{}
+	for {
+		if !p.startsType(p.tok()) {
+			d := p.expected("a type", "a type argument goes here")
+			d.Related = []diag.Label{{Span: open.Span, Text: "the type argument list starts here"}}
+			p.fail(d)
+			return 0, false
+		}
+		arg, ok := p.plainType()
+		if !ok {
+			return 0, false
+		}
+		args = append(args, arg)
+		if !p.separator(open, "type argument list", "type argument", RightBracket) {
+			return 0, false
+		}
+		if p.tok().Kind == RightBracket {
+			break
+		}
+	}
+	p.advance()
+	p.parens--
+	return p.addList(args), true
 }

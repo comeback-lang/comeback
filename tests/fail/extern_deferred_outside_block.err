@@ -1,0 +1,16 @@
+error[E1003]: `free` is an `extern` function, which only an `unsafe` block may call
+  at fail/extern_deferred_outside_block.cb:16:8
+   |
+ 8 | extern func free(p unsafe.Pointer)
+   | ~~~~~~ `free` is declared `extern` here
+  ...
+16 |     defer free(p)
+   |           ^^^^^^^ this call stands outside every `unsafe` block
+   |
+note: a function of C is not checked by the compiler: that the declaration says what the function really takes, that every pointer it is given points where the function expects, and that it keeps none of them for later is for the program to get right. An `unsafe` block marks where it does
+help: put the statement in an `unsafe` block
+   |
+16 |     unsafe { defer free(p) }
+   |     ++++++++               +
+
+cb: found 1 error; run `cb explain E1003` to read more about it

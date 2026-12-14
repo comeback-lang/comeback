@@ -1,0 +1,10 @@
+error[E1102]: a parameter of the `extern` function `close` cannot have the type `Fd`
+  at fail/extern_parameter_with_cleanup.cb:10:22
+   |
+10 | extern func close(fd Fd) c.int
+   |                      ^^ `Fd` has a cleanup method, and C passes a plain number
+   |
+note: a value of a type with a cleanup method has one owner and is never copied, and the method runs where that owner dies; C knows nothing of either, so what crosses is the number under the type, and the function of comeback around the call says who owns the value
+help: declare the parameter as `c.int`, and pass the number of the value: `c.int(v)`
+
+cb: found 1 error; run `cb explain E1102` to read more about it

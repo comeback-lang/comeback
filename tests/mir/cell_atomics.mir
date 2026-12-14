@@ -1,0 +1,90 @@
+func main.Counter.Add(_0 c lent Counter, _1 d int64) (_2 int64) {
+    _3 unsafe.Ptr[int64]
+    _4 p unsafe.Ptr[int64]
+    _5 unsafe.Ptr[int64]
+    _6 int64
+    _7 int64
+b0:
+    _3 = addr(_0.n.held)
+    _4 = _3
+    end _3
+    _5 = _4
+    _6 = _1
+    _7 = atomic add(_5, _6)
+    _2 = _7
+    end _5
+    end _4
+    return
+b1:
+    unreachable
+}
+
+func main.Counter.Reset(_0 c lent Counter) (_1 bool) {
+    _2 unsafe.Ptr[int64]
+    _3 p unsafe.Ptr[int64]
+    _4 unsafe.Ptr[int64]
+    _5 int64
+    _6 old int64
+    _7 unsafe.Ptr[int64]
+    _8 int
+    _9 unsafe.Ptr[int64]
+    _10 int64
+    _11 bool
+b0:
+    _2 = addr(_0.n.held)
+    _3 = _2
+    end _2
+    _4 = _3
+    _5 = atomic load(_4)
+    _6 = _5
+    end _4
+    _7 = _3
+    _8 = atomic store(_7, 0)
+    end _7
+    _9 = _3
+    _10 = _6
+    _11 = atomic compare and swap(_9, 0, _10)
+    _1 = _11
+    end _9
+    end _6
+    end _3
+    return
+b1:
+    unreachable
+}
+
+func main.count(_0 c lent Counter) (_1 int64) {
+    _2 int64
+b0:
+    _2 = call main.Counter.Add(lend _0, 1) -> b1
+b1:
+    _1 = _2
+    return
+b2:
+    unreachable
+}
+
+func main.main() {
+    _0 Counter
+    _1 unsafe.Cell[int64]
+    _2 c Counter
+    _3 int64
+    _4 bool
+b0:
+    _0 = zero Counter
+    _1 = zero unsafe.Cell[int64]
+    _1.held = 41, first value
+    _0.n = move _1, first value
+    _2 = move _0
+    end _1, _0
+    _3 = call main.count(lend _2) -> b1 unwind b3
+b1:
+    _4 = call main.Counter.Reset(lend _2) -> b2 unwind b3
+b2:
+    println(_3, _4)
+    end _2
+    return
+b3:
+    end _2
+    resume
+}

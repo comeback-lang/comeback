@@ -1,0 +1,28 @@
+package main
+
+import (
+	"c"
+	"unsafe"
+
+	"example.com/app/libc"
+)
+
+// The same function of C, declared again in this package with types that pass the same
+// values: the program holds one function, and both declarations call it.
+extern func strlen(s unsafe.Pointer) c.ulong
+
+func main() {
+	n := libc.Print("printed through a package\n") or err {
+		println(err.Error())
+		0
+	}
+	println(n)
+	println(libc.Atoi("42"), libc.Atoi("-17 and more"), libc.Atoi("none"))
+	libc.Close(-1) or err {
+		println(err.Error())
+	}
+	text := "seven\x00"
+	unsafe {
+		println(int(strlen(unsafe.Pointer(unsafe.StringData(text)))))
+	}
+}

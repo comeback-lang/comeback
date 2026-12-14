@@ -1,0 +1,12 @@
+package main
+
+import "unsafe"
+
+func main() {
+	xs := [][]int{{1}}
+	p := unsafe.SliceData(&xs)
+	unsafe {
+		ys := *p
+		println(len(ys))
+	}
+}

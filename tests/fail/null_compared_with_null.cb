@@ -1,0 +1,8 @@
+package main
+
+import "unsafe"
+
+func main() {
+	println(unsafe.Null == unsafe.Null)
+	println(unsafe.Null != unsafe.Null)
+}

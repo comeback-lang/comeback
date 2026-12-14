@@ -185,6 +185,9 @@ func (c *checker) part(place mir.Place) (string, bool) {
 			if i == len(place.Proj)-1 {
 				name = "*" + name
 			}
+		case step.Kind == mir.ProjField && T.IsCell(t):
+			// What a cell holds has no name of its own: the cell is named.
+			return name, true
 		case step.Kind == mir.ProjField && T.Under(t) == types.KindStruct:
 			name += "." + T.Field(T.Underlying(t), int(step.Field)).Name
 		default:
@@ -200,7 +203,7 @@ func (c *checker) part(place mir.Place) (string, bool) {
 func (c *checker) fields(name string, t types.Type, place mir.Place) string {
 	T := c.p.Types
 	for _, step := range place.Proj {
-		if step.Kind != mir.ProjField || T.Under(t) != types.KindStruct {
+		if step.Kind != mir.ProjField || T.Under(t) != types.KindStruct || T.IsCell(t) {
 			break
 		}
 		name += "." + T.Field(T.Underlying(t), int(step.Field)).Name

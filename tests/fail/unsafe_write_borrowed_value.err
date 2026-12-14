@@ -1,0 +1,14 @@
+error[E0801]: `&` cannot be used here
+  at fail/unsafe_write_borrowed_value.cb:10:19
+   |
+10 |         unsafe.Write(p, &next)
+   |                         ^ a borrow is not a value that can be stored, returned or computed with
+   |
+note: `&` lends a place for a call or to a local variable: it is written on an argument for an `inout` parameter, on the value of a local variable (`v := &x`), after `range`, before what `if v := ...`, `or` and a type assertion unwrap, and on the arguments of `swap`, `replace` and `take`
+note: comeback has no pointers to variables; a value that lives on the heap is made with `new` and has the type `*T`
+help: remove the `&`
+   |
+10 |         unsafe.Write(p, &next)
+   |                         -
+
+cb: found 1 error; run `cb explain E0801` to read more about it

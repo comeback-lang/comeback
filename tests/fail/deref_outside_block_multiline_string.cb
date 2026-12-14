@@ -1,0 +1,12 @@
+package main
+
+import "unsafe"
+
+func main() {
+	s := "a"
+	p := unsafe.Addr(&s)
+	if *p == `two
+lines` {
+		println("same")
+	}
+}

@@ -1,0 +1,174 @@
+package main
+
+import "unsafe"
+
+// File has a cleanup method, which says when a value of it is freed.
+type File struct {
+	name string
+}
+
+func (f inout File) cleanup() {
+	println("closed", f.name)
+}
+
+type Pair struct {
+	a string
+	b string
+}
+
+type Leaf struct {
+	val  int
+	tags []string
+}
+
+type Tree struct {
+	val   int
+	child *Leaf
+	raw   unsafe.Ptr[Leaf]
+}
+
+type Shape interface {
+	Circle | Square
+}
+
+type Circle struct {
+	r int
+}
+
+type Square struct {
+	s int
+}
+
+func show(xs []int) int {
+	return len(xs)
+}
+
+func grow(xs inout var []int) {
+	xs = append(xs, 99)
+}
+
+// word makes a string on the heap, which has a count.
+func word(n int) string {
+	s := "w"
+	for i := 0; i < n; i++ {
+		s += "o"
+	}
+	return s
+}
+
+func main() {
+	// A string is a copy type that holds a count: a read takes one, an assignment
+	// frees what was there, `unsafe.Read` takes none and `unsafe.Write` frees nothing.
+	s := "hello " + word(3)
+	ps := unsafe.Addr(&s)
+	unsafe {
+		t := *ps
+		println(t, len(t))
+		*ps = "second " + word(2)
+		v := unsafe.Read(ps)
+		unsafe.Write(ps, v+"!")
+		println(t)
+	}
+	println(s)
+
+	// A struct of strings, copied out and assigned as a whole.
+	pair := Pair{a: word(1), b: word(2)}
+	pp := unsafe.Addr(&pair)
+	unsafe {
+		c := *pp
+		pp.a += "!"
+		*pp = Pair{a: c.b, b: pp.a + c.a}
+		println(c.a, c.b)
+	}
+	println(pair.a, pair.b)
+
+	// A move type: lent where it is, assigned, taken out and put back.
+	rows := [][]int{{1, 2}, {3}}
+	pr := unsafe.SliceData(&rows)
+	unsafe {
+		println(show(*pr), len(*pr))
+		*pr = []int{7, 8, 9}
+		old := unsafe.Read(pr)
+		unsafe.Write(pr, []int{4})
+		println(len(old), old[2])
+		grow(&*pr)
+		*pr = append(*pr, 5)
+		println(len(*pr), (*pr)[1], (*pr)[2])
+		for i := range *pr {
+			(*pr)[i] *= 2
+		}
+		for _, v := range &*pr {
+			v++
+		}
+		taken := replace(&*pr, []int{1})
+		swap(&*pr, &taken)
+		println(len(taken), len(*pr), (*pr)[0])
+	}
+	println(len(rows[0]), len(rows[1]), rows[0][2])
+
+	// An optional of a move type.
+	var maybe []int? = []int{5, 6}
+	pm := unsafe.Addr(&maybe)
+	unsafe {
+		if got := take(&*pm) {
+			println(len(got), *pm == none)
+		}
+	}
+
+	// A type with a cleanup method: the assignment runs it for what was there,
+	// `unsafe.Write` does not, and what `unsafe.Read` yields is owned and freed.
+	f := File{name: word(1)}
+	pf := unsafe.Addr(&f)
+	unsafe {
+		*pf = File{name: word(2)}
+		old := unsafe.Read(pf)
+		unsafe.Write(pf, File{name: word(3)})
+		println("holding", old.name)
+	}
+	println("after", f.name)
+
+	// Owning pointers and raw pointers on one path.
+	leaf := Leaf{val: 7, tags: []string{word(1)}}
+	tree := Tree{val: 5, child: new(Leaf{val: 6}), raw: unsafe.Addr(&leaf)}
+	pt := unsafe.Addr(&tree)
+	unsafe {
+		pt.child.val++
+		pt.raw.val++
+		pt.raw.tags = append(pt.raw.tags, word(2))
+		println(pt.child.val, pt.raw.val, len(pt.raw.tags))
+		pt.child = new(Leaf{val: 60})
+	}
+	println(leaf.tags[0], leaf.tags[1], tree.child.val)
+
+	// A union behind a pointer.
+	var sh Shape = Circle{r: 2}
+	psh := unsafe.Addr(&sh)
+	unsafe {
+		switch v := (*psh).(type) {
+		case Circle:
+			println("circle", v.r)
+		case Square:
+			println("square", v.s)
+		}
+		*psh = Square{s: 3}
+		if sq := (*psh).(Square) {
+			println("now a square", sq.s)
+		}
+	}
+
+	// Elements moved by hand from one buffer to another, as a vector does when it
+	// grows: each leaves its storage with `unsafe.Read` and enters with `unsafe.Write`.
+	from := [][]string{{word(1)}, {word(2), word(3)}}
+	to := make([][]string, 2)
+	src := unsafe.SliceData(&from)
+	dst := unsafe.SliceData(&to)
+	unsafe {
+		for i := 0; i < 2; i++ {
+			v := unsafe.Read(unsafe.Add(src, i))
+			empty := unsafe.Read(unsafe.Add(dst, i))
+			unsafe.Write(unsafe.Add(dst, i), v)
+			unsafe.Write(unsafe.Add(src, i), empty)
+		}
+	}
+	println(to[0][0], to[1][1], len(from[0]), len(from[1]))
+}

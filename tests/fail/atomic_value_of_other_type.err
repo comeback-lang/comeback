@@ -1,0 +1,75 @@
+error[E0402]: `"one"` is a string, but the value that `unsafe.AtomicStore` stores is `int64`
+  at fail/atomic_value_of_other_type.cb:10:25
+   |
+10 |         unsafe.AtomicStore(p, "one")
+   |                               ^^^^^ expected `int64`, found a string
+
+error[E0402]: `small` is of type `int32`, but the number that `unsafe.AtomicAdd` adds is `int64`
+  at fail/atomic_value_of_other_type.cb:11:23
+   |
+11 |         unsafe.AtomicAdd(p, small)
+   |                             ^^^^^ expected `int64`, found `int32`
+   |
+note: comeback, like Go, never converts between types by itself
+help: convert the value
+   |
+11 |         unsafe.AtomicAdd(p, int64(small))
+   |                             ++++++     +
+
+error[E0407]: the constant `1.5` is not a whole number, and `int64` holds only whole numbers
+  at fail/atomic_value_of_other_type.cb:12:34
+   |
+12 |         unsafe.AtomicCompareAndSwap(p, 1.5, 2)
+   |                                        ^^^ this would lose its fraction
+   |
+note: a constant is never rounded silently; a value computed when the program runs can be converted, and then the fraction is cut off
+
+error[E0402]: `small` is of type `int32`, but the value that `unsafe.AtomicCompareAndSwap` stores is `int64`
+  at fail/atomic_value_of_other_type.cb:13:37
+   |
+13 |         unsafe.AtomicCompareAndSwap(p, 1, small)
+   |                                           ^^^^^ expected `int64`, found `int32`
+   |
+note: comeback, like Go, never converts between types by itself
+help: convert the value
+   |
+13 |         unsafe.AtomicCompareAndSwap(p, 1, int64(small))
+   |                                           ++++++     +
+
+error[E0206]: `unsafe.AtomicStore` takes 2 arguments, but 1 was given
+  at fail/atomic_value_of_other_type.cb:14:23
+   |
+14 |         unsafe.AtomicStore(p)
+   |                             ^ an argument is missing
+
+error[E0206]: `unsafe.AtomicLoad` takes 1 argument, but 2 were given
+  at fail/atomic_value_of_other_type.cb:15:24
+   |
+15 |         unsafe.AtomicLoad(p, 1)
+   |                              ^ unexpected
+
+error[E0209]: variable `s` is declared and never used
+  at fail/atomic_value_of_other_type.cb:16:7
+   |
+16 |         var s string = unsafe.AtomicLoad(p)
+   |             ^ nothing reads `s`
+   |
+help: remove the variable, or assign what it would hold to `_` if only the side effect is wanted
+
+error[E0402]: `unsafe.AtomicLoad(p)` is of type `int64`, but variable `s` is `string`
+  at fail/atomic_value_of_other_type.cb:16:18
+   |
+16 |         var s string = unsafe.AtomicLoad(p)
+   |               ~~~~~~ variable `s` is declared here
+   |                        ^^^^^^^^^^^^^^^^^^^^ expected `string`, found `int64`
+
+error[E0208]: `unsafe.AtomicStore` does not return a value
+  at fail/atomic_value_of_other_type.cb:17:8
+   |
+17 |         x := unsafe.AtomicStore(p, 1)
+   |              ^^^^^^^^^^^^^^^^^^^^^^^^ this call produces no value, but a value is needed here
+   |
+note: `unsafe.AtomicStore` stores a value and returns nothing
+help: call `unsafe.AtomicStore` in a statement of its own
+
+cb: found 9 errors; run `cb explain E0402` to read more about the first

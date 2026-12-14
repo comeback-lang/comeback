@@ -1,0 +1,18 @@
+package main
+
+import "unsafe"
+
+type T struct {
+	items []int
+}
+
+func take(xs sink []int) {
+}
+
+func main() {
+	t := T{items: []int{1}}
+	p := unsafe.Addr(&t)
+	unsafe {
+		take(p.items)
+	}
+}

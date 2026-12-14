@@ -1,0 +1,6 @@
+package main
+
+extern func environ()
+
+func main() {
+}

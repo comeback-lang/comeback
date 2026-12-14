@@ -32,18 +32,21 @@ type parser struct {
 	// assignAt is where the operator of the assignment parsed last stands, for the
 	// messages about an assignment in a place that cannot have one.
 	assignAt source.Span
+	// ofC is set while the signature of an `extern` function is parsed, where a C
+	// programmer writes the last parameter as C does, `...` alone.
+	ofC bool
 }
 
 // contextual lists the words comeback adds to Go's keywords. They are keywords only where
 // the grammar expects them; the lexer returns them as identifiers.
-var contextual = []string{"inout", "sink", "view", "from", "shared", "or", "extern", "blocking", "enum"}
+var contextual = []string{"inout", "sink", "view", "from", "shared", "or", "extern", "blocking", "enum", "unsafe"}
 
 // Parse builds the syntax tree of a build from its tokens: one file, or the files of a
 // program one after the other, each ended by its EOF token. The parser never looks
 // from one file into the next.
 func Parse(file source.File, toks []Token) (Tree, []diag.Diagnostic) {
 	p := parser{file: file}
-	p.tree = Tree{File: file, Nodes: []Node{{Kind: NodeNone}}, Lists: []int32{0}, Names: intern.New(), Files: []FileRoot{}, Marks: []Mark{}}
+	p.tree = Tree{File: file, Nodes: []Node{{Kind: NodeNone}}, Lists: []int32{0}, Names: intern.New(), Files: []FileRoot{}, Marks: []Mark{}, Directives: []Directive{}}
 	part := []Token{}
 	for _, tok := range toks {
 		if tok.Bad {
@@ -436,6 +439,13 @@ func (p *parser) startsExtern() bool {
 	return p.isWord(p.tok(), "extern") && (p.peek().Kind == Func || p.isWord(p.peek(), "blocking"))
 }
 
+// startsUnsafeFunc reports whether the current token starts the declaration of a
+// function that only an `unsafe` block may call. `unsafe` is a keyword there, in front
+// of `func`, and where it opens a block.
+func (p *parser) startsUnsafeFunc() bool {
+	return p.isWord(p.tok(), "unsafe") && p.peek().Kind == Func
+}
+
 func startsDeclaration(k Kind) bool {
 	return k == Func || k == Import || k == Var || k == Const || k == Type
 }
@@ -455,7 +465,7 @@ func (p *parser) syncDeclaration() {
 	for p.tok().Kind != EOF {
 		tok := p.tok()
 		k := tok.Kind
-		if (startsDeclaration(k) || p.startsExtern()) && p.startsLine() {
+		if (startsDeclaration(k) || p.startsExtern() || p.startsUnsafeFunc()) && p.startsLine() {
 			start := tok.Span.Start
 			if depth == 0 || start == 0 || p.file.Text[start-1] == '\n' {
 				return
@@ -544,7 +554,20 @@ func (p *parser) parseFile() FileRoot {
 			if other.Kind == EOF {
 				other = tok
 			}
-			decl, ok := p.funcDecl()
+			decl, ok := p.funcDecl(tok.Span.Start, 0)
+			if !ok {
+				p.syncDeclaration()
+				continue
+			}
+			decls = append(decls, decl)
+			p.endOfDeclaration()
+		case p.startsUnsafeFunc():
+			if other.Kind == EOF {
+				other = p.peek()
+			}
+			p.mark(ClassContextual)
+			p.advance()
+			decl, ok := p.funcDecl(tok.Span.Start, FlagUnsafe)
 			if !ok {
 				p.syncDeclaration()
 				continue
@@ -582,17 +605,16 @@ func (p *parser) parseFile() FileRoot {
 			decls = append(decls, decl)
 			p.endOfDeclaration()
 		case p.startsExtern():
-			p.unsupported(tok.Span, "`extern` declarations")
-			p.mark(ClassContextual)
-			p.advance()
-			if p.isWord(p.tok(), "blocking") {
-				p.mark(ClassContextual)
-				p.advance()
+			if other.Kind == EOF {
+				other = p.peek()
 			}
-			if p.tok().Kind == Func {
-				p.advance()
+			decl, ok := p.externDecl()
+			if !ok {
+				p.syncDeclaration()
+				continue
 			}
-			p.syncDeclaration()
+			decls = append(decls, decl)
+			p.endOfDeclaration()
 		case tok.Kind == RightBrace || tok.Kind == RightParen || tok.Kind == RightBracket:
 			text := "`" + tok.Kind.String() + "`"
 			p.fail(diag.Diagnostic{
@@ -606,6 +628,13 @@ func (p *parser) parseFile() FileRoot {
 		default:
 			d := p.expected("a declaration", "only declarations can appear at the top level of a file")
 			switch {
+			case (p.isWord(tok, "unsafe") || p.isWord(tok, "extern")) && p.peek().Kind == Ident && p.peekAt(2).Kind == LeftParen:
+				// `unsafe poke() { }`: the word without the `func` it stands before.
+				word := p.file.Slice(tok.Span)
+				d = p.expected("`func` after `"+word+"`", "`"+word+"` stands before the `func` of a function declaration")
+				d.Primary.Span = p.peek().Span
+				d.Message = "expected `func` after `" + word + "`, found " + p.describe(p.peek())
+				d.Fixes = []diag.Fix{{Span: source.Span{Start: p.peek().Span.Start, End: p.peek().Span.Start}, Replacement: "func ", Text: "write `func` before the name"}}
 			case tok.Kind == Ident && p.peek().Kind == Define:
 				name := p.file.Slice(tok.Span)
 				d.Help = []string{"`:=` declares a variable inside a function; at the top level write `var " + name + " = ...`"}
@@ -617,6 +646,7 @@ func (p *parser) parseFile() FileRoot {
 			p.syncDeclaration()
 		}
 	}
+	p.directives(decls)
 	end := p.tok().Span.End
 	root := p.add(Node{Kind: NodeFile, Span: source.Span{Start: begin, End: end}, A: p.addList(decls)})
 	return FileRoot{Root: root, Package: name}

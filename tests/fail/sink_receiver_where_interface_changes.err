@@ -1,0 +1,18 @@
+error[E0606]: `File` does not implement `Changer`: it has the method `Close` with a `sink` receiver, and the interface lets `Close` change the value, and not take it over
+  at fail/sink_receiver_where_interface_changes.cb:35:18
+   |
+21 | func (f sink File) Close() {
+   |      ~~~~~~~~~~~~~ `Close` takes its receiver by `sink`
+  ...
+30 |     inout Close()
+   |     ~~~~~~~~~~~~~ the interface asks for `inout Close()`
+  ...
+35 |     var r Changer = File{tok: Token{id: 1}, name: "a"}
+   |           ~~~~~~~ variable `r` is declared here
+   |                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is of type `File`, and variable `r` is a `Changer`
+   |
+note: an interface grants each method what it may do to the value: a method listed as `sink M()` may take it over, one listed as `inout M()` may change it, and one listed without a mode only reads it; a type implements the method when its own receiver asks for no more than the interface grants
+help: to let the method take the value over through the interface, list it as `sink Close()` in `Changer`: a call then consumes the interface value
+help: or declare the receiver of `Close` without `sink`, when the method only reads the value
+
+cb: found 1 error; run `cb explain E0606` to read more about it

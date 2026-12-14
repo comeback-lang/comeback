@@ -1,0 +1,110 @@
+// Methods declared unsafe func: called in a block on a value, through an embedded
+// field and through a raw pointer, in every receiver mode. Such a method implements no
+// method of an interface, at compile time and when a program asks at run time.
+package main
+
+import "unsafe"
+
+type Cell struct {
+	p unsafe.Ptr[int]
+}
+
+unsafe func (c Cell) get() int {
+	unsafe {
+		return *c.p
+	}
+}
+
+func (c Cell) Name() string {
+	return "cell"
+}
+
+type Named interface {
+	Name() string
+}
+
+type Getter interface {
+	get() int
+}
+
+type Wide struct {
+	Cell
+	extra int
+}
+
+type Counter struct {
+	n int
+}
+
+unsafe func (c inout Counter) bump(by unsafe.Ptr[int]) {
+	unsafe {
+		c.n += *by
+	}
+}
+
+unsafe func (c sink Counter) end() int {
+	return c.n
+}
+
+type Missing struct{}
+
+func (m Missing) Error() string { return "not found" }
+
+unsafe func find(p unsafe.Ptr[int], n int, want int) int ! Missing {
+	unsafe {
+		for i, v := range unsafe.Slice(p, n) {
+			if v == want {
+				return i
+			}
+		}
+	}
+	return Missing{}
+}
+
+unsafe func pair(p unsafe.Ptr[int]) (int, int) {
+	unsafe {
+		return *p, *unsafe.Add(p, 1)
+	}
+}
+
+func main() {
+	x := 7
+	var n Named = Cell{p: unsafe.Addr(&x)}
+	println(n.Name())
+	if g := n.(Getter) {
+		println("a getter", g.get())
+	} else {
+		println("no getter")
+	}
+	w := Wide{Cell: Cell{p: unsafe.Addr(&x)}, extra: 1}
+	unsafe {
+		println(w.get(), w.Cell.get())
+	}
+	c := Counter{n: 1}
+	by := 4
+	unsafe {
+		c.bump(unsafe.Addr(&by))
+		c.bump(unsafe.Addr(&by))
+		println(c.end())
+	}
+	d := Counter{n: 10}
+	pd := unsafe.Addr(&d)
+	unsafe {
+		pd.bump(unsafe.Addr(&by))
+		println(pd.n, d.n)
+	}
+	var list [3]int = [3]int{5, 6, 7}
+	p := unsafe.Addr(&list[0])
+	unsafe {
+		at := find(p, 3, 7) or { -1 }
+		println(at)
+		if i := find(p, 3, 9) {
+			println("found", i)
+		} else {
+			println("missing")
+		}
+		defer println("deferred", find(p, 3, 6) or { -1 })
+		a, b := pair(p)
+		println(a, b)
+	}
+}

@@ -1,0 +1,14 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+
+error[E1101]: `extern` function `getpid` has a body
+  at ExternDecl/body.cb:3:28
+  |
+3 | extern func getpid() c.int {
+  | ~~~~~~ declared `extern` here
+  |                            ^ an `extern` function is written in C, so it has no body here
+  |
+help: remove the body to declare the C function `getpid`, or remove `extern` to write the function in comeback

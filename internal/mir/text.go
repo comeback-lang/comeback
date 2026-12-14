@@ -80,6 +80,15 @@ func FuncText(p Program, f Func) string {
 		}
 		return strings.Join(parts, ", ")
 	}
+	if f.NoPreempt {
+		b.WriteString("nopreempt ")
+	}
+	if f.Unsafe {
+		b.WriteString("unsafe ")
+	}
+	if f.Extern != "" {
+		b.WriteString("extern ")
+	}
 	b.WriteString("func " + f.Name + "(" + list(f.Params) + ")")
 	if len(f.Results) > 0 {
 		b.WriteString(" (" + list(f.Results) + ")")
@@ -113,6 +122,9 @@ func placeText(p Program, f Func, place Place) string {
 			name := strconv.Itoa(int(step.Field))
 			if u := p.Types.Underlying(t); int(step.Field) < p.Types.NumFields(u) {
 				name = p.Types.Field(u, int(step.Field)).Name
+			}
+			if p.Types.IsCell(t) {
+				name = "held" // what a cell holds has no name in a program
 			}
 			text += "." + name
 		case ProjPayload:
@@ -310,6 +322,32 @@ func stmtText(p Program, f Func, s Stmt) string {
 		if s.Flag {
 			value += ", in a loop"
 		}
+	case RvAddr:
+		value = "addr(" + base + ")"
+	case RvData:
+		value = "data(" + a + ")"
+	case RvOffset:
+		value = "offset(" + a + ", " + b + ")"
+	case RvPointee:
+		value = "pointee(" + a + ")"
+	case RvRead:
+		value = "read(" + a + ")"
+	case RvRawSlice:
+		value = "raw slice(" + a + ", " + b + ")"
+	case RvAtomic:
+		parts := []string{a}
+		for _, arg := range s.Args {
+			parts = append(parts, operandText(p, f, arg))
+		}
+		value = "atomic " + s.Atomic.String() + "(" + strings.Join(parts, ", ") + ")"
+	case RvExtern:
+		parts := []string{}
+		for _, param := range f.Params {
+			parts = append(parts, "_"+strconv.Itoa(int(param)))
+		}
+		value = "extern " + f.Extern + "(" + strings.Join(parts, ", ") + ")"
+	case RvErrno:
+		value = "errno"
 	case RvRunDefers:
 		parts := []string{}
 		for _, arg := range s.Args {

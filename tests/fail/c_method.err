@@ -1,0 +1,11 @@
+error[E0914]: a method cannot be declared on `c.int`, a type of another package
+  at fail/c_method.cb:5:9
+  |
+5 | func (n c.int) Double() c.int { return n * 2 }
+  |         ^^^^^ `int` is a type of package `c`, which is part of cb
+  |
+note: if a package could add methods to the types of another, it could change what those types do in all of the program, and two packages could give one type two methods of one name
+help: write a function that takes the value: `func Double(n c.int, ...)`
+help: or declare a type of this package over it, `type MyInt c.int`, and declare the method on `MyInt`; a value converts between the two where the conversion is written
+
+cb: found 1 error; run `cb explain E0914` to read more about it

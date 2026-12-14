@@ -1,0 +1,17 @@
+package main
+
+import "unsafe"
+
+type T struct {
+	a int
+}
+
+func (t T) Get() int {
+	return t.a
+}
+
+func main() {
+	t := T{a: 1}
+	p := unsafe.Addr(&t)
+	println(p.Get())
+}

@@ -1,0 +1,10 @@
+error[E1009]: `unsafe.Cell[Point]` has no field or method `x`
+  at fail/cell_selector.cb:11:12
+   |
+11 |     println(c.x)
+   |               ^ a cell does not show what it holds
+   |
+note: a cell is storage that may be written while it is lent for reading, so the compiler cannot say what it holds at any moment: safe code moves a cell, lends it and frees it, and never looks inside
+help: the code that owns the cell reaches what it holds through a raw pointer, in an `unsafe` block: `unsafe.CellData(&c)` is that pointer
+
+cb: found 1 error; run `cb explain E1009` to read more about it

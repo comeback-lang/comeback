@@ -1,0 +1,15 @@
+package main
+
+import "c"
+
+extern func abs(n c.int) c.int
+extern func close(fd c.int) c.int
+
+func main() {
+	unsafe {
+		println(int(abs(-2)))
+		if close(-1) != 0 {
+			println(int(c.Errno()) != 0)
+		}
+	}
+}

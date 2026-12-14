@@ -1,0 +1,10 @@
+package main
+
+import "unsafe"
+
+func five() int { return 5 }
+
+func main() {
+	p := unsafe.Addr(&five())
+	_ = p
+}

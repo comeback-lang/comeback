@@ -1,0 +1,10 @@
+error[E1106]: `main` cannot be declared with `extern`
+  at fail/extern_main.cb:3:13
+  |
+3 | extern func main()
+  | ~~~~~~ `extern` declares a function that is written in C
+  |             ^^^^ every program has a `main` of its own under this name
+  |
+note: the system starts a program in the C function `main`, which cb writes for every program around the `main` of comeback: a second function of that name cannot be linked
+
+cb: found 1 error; run `cb explain E1106` to read more about it

@@ -1,0 +1,10 @@
+error[E0422]: `w` is a window and cannot grow
+  at fail/raw_window_appended.cb:10:14
+   |
+10 |         w = append(w, 3)
+   |                    ^ `w` holds a window
+   |
+note: a window refers to part of a slice that something else owns, and has no room of its own; `append` needs the slice that owns the buffer
+help: to grow a slice of its own that starts with these elements, copy them first: `clone(w)`
+
+cb: found 1 error; run `cb explain E0422` to read more about it

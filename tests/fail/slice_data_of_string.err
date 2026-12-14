@@ -1,0 +1,10 @@
+error[E0422]: `unsafe.SliceData` yields the pointer to the first element of a slice, and `s` is a `string`
+  at fail/slice_data_of_string.cb:7:24
+  |
+7 |     p := unsafe.SliceData(&s)
+  |                           ^^ this is no slice
+  |
+note: `unsafe.SliceData(&s)` is the address of `s[0]`, also where `s` is empty and `s[0]` would panic
+help: for the bytes of a string, write `unsafe.StringData(s)`
+
+cb: found 1 error; run `cb explain E0422` to read more about it

@@ -44,6 +44,14 @@ func (c *checker) deref(node int32) operand {
 	if T.Under(x.typ) == types.KindPointer {
 		return c.pointee(x)
 	}
+	if T.Under(x.typ) == types.KindRaw {
+		// What a raw pointer points at: a place that no variable holds.
+		y := c.rawPointee(node, n.A, x)
+		if y.mode != modeInvalid {
+			c.crossing(node, n.A, crossDeref)
+		}
+		return y
+	}
 	if c.wraps(x.typ) && T.Under(T.Elem(x.typ)) == types.KindPointer {
 		c.mayBeAbsent(x, "`*` reads what a pointer owns, and `"+c.text(n.A)+"` "+c.lost(x.typ), true)
 		return invalid()
@@ -124,7 +132,8 @@ func (c *checker) newCall(node int32) operand {
 }
 
 // uncloneable says what keeps `clone` from copying a value of a type, or "" when it
-// can: a cleanup method, a `nocopy` field, a function value or an interface value.
+// can: a cleanup method, a `nocopy` field, a cell, a function value or an interface
+// value.
 func (c *checker) uncloneable(t types.Type, seen map[types.Type]bool) string {
 	T := &c.info.Types
 	if t == types.Invalid || seen[t] {
@@ -165,6 +174,9 @@ func (c *checker) uncloneable(t types.Type, seen map[types.Type]bool) string {
 		}
 		return inside(T.Err(t))
 	case types.KindStruct:
+		if T.IsCell(t) {
+			return name + " is a cell: a copy would read what it holds, which another may be writing while the value is lent for reading"
+		}
 		for i := 0; i < T.NumFields(t); i++ {
 			if why := inside(T.Field(t, i).Type); why != "" {
 				return why
@@ -224,6 +236,8 @@ func (c *checker) cloneCall(node int32) operand {
 			d.Help = []string{"use what package `" + c.info.Packages[c.elsewhere(x.typ)].Path + "` exports to make a second `" + c.typeName(x.typ) + "`, if it has such a function"}
 		case T.HasCleanup(x.typ):
 			d.Help = []string{"give the type a method that makes a second value of its own, with what it has to acquire for it"}
+		case T.HoldsCell(x.typ):
+			d.Help = []string{"give the type a method that makes a second value, written by the code that knows when its cells may be read"}
 		}
 		c.report(d)
 		return invalid()
@@ -265,7 +279,7 @@ func (c *checker) exchanged(arg int32, name string) operand {
 		return invalid()
 	}
 	switch {
-	case x.dropped || x.root == 0:
+	case x.dropped || (x.root == 0 && c.behindRaw(inner) == 0):
 		c.report(diag.Diagnostic{
 			Code:    diag.NotBorrowable,
 			Message: "`" + name + "` changes a place, and `" + c.text(inner) + "` is a value that no variable holds",

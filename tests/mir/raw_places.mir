@@ -1,0 +1,70 @@
+func main.bump(_0 n ref int) {
+b0:
+    _0 = _0 + 1
+    return
+}
+
+func main.touch(_0 p unsafe.Ptr[Node]) (_1 int) {
+    _2 unsafe.Ptr[Node]
+    _3 ref Node
+    _4 unsafe.Ptr[Node]
+    _5 ref Node
+    _6 unsafe.Ptr[Node]
+    _7 ref Node
+    _8 unsafe.Ptr[Node]
+    _9 ref Node
+    _10 unsafe.Ptr[Node]
+    _11 ref Node
+    _12 int
+b0:
+    _2 = _0
+    _3 = pointee(_2)
+    _3.val = 2
+    end _2
+    _4 = _0
+    _5 = pointee(_4)
+    call main.bump(&_5.val) -> b1 unwind b3
+b1:
+    end _4
+    _6 = _0
+    _7 = pointee(_6)
+    _8 = _7.next
+    _9 = pointee(_8)
+    _10 = _0
+    _11 = pointee(_10)
+    _12 = _9.val + _11.val
+    _1 = _12
+    end _10, _8, _6
+    return
+b2:
+    unreachable
+b3:
+    end _4
+    resume
+}
+
+func main.main() {
+    _0 Node
+    _1 n Node
+    _2 unsafe.Ptr[Node]
+    _3 unsafe.Ptr[Node]
+    _4 int
+b0:
+    _0 = zero Node
+    _0.val = 1, first value
+    _1 = _0
+    end _0
+    _2 = addr(_1)
+    _1.next = _2
+    end _2
+    _3 = addr(_1)
+    _4 = call main.touch(_3) -> b1 unwind b2
+b1:
+    println(_4)
+    end _3
+    end _1
+    return
+b2:
+    end _3, _1
+    resume
+}

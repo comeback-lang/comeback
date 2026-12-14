@@ -1,0 +1,47 @@
+// c.Errno reads the number of the last error a function of C reported. It needs no
+// block: it reaches through no pointer of the program.
+package main
+
+import (
+	"c"
+	"unsafe"
+)
+
+extern func close(fd c.int) c.int
+extern func write(fd c.int, p unsafe.Ptr[byte], n c.size_t) c.ssize_t
+
+// Errno is the number of an error of C, as an error of comeback.
+type Errno struct {
+	code c.int
+}
+
+func (e Errno) Error() string { return "the C library reported an error" }
+
+// Close closes a descriptor. The number is read right after the call that failed.
+func Close(fd int) int ! Errno {
+	unsafe {
+		if close(c.int(fd)) != 0 {
+			return Errno{code: c.Errno()}
+		}
+	}
+	return 0
+}
+
+func main() {
+	first := Close(-1) or err {
+		println(err.Error(), err.code != 0)
+		-1
+	}
+	println(first)
+	bad := c.Errno()
+	text := []byte("still here\n")
+	unsafe {
+		write(1, unsafe.SliceData(&text), c.size_t(len(text)))
+	}
+	// A call that works leaves the number as it was.
+	println(c.Errno() == bad)
+	var none unsafe.Ptr[byte]
+	unsafe {
+		println(int(write(-1, none, 0)) < 0, c.Errno() != 0)
+	}
+}

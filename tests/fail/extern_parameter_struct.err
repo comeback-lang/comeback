@@ -1,0 +1,11 @@
+error[E1102]: a parameter of the `extern` function `show` cannot have the type `Pair`
+  at fail/extern_parameter_struct.cb:10:20
+   |
+10 | extern func show(p Pair)
+   |                    ^^^^ a struct is not passed by value yet
+   |
+note: an `extern` signature names the types that C has too: the types of package `c` (`c.int`, `c.size_t`, `c.double` and the others), raw pointers, and the numbers whose width the name fixes (`int8` to `int64`, `uint8` to `uint64`, `uintptr`, `float32`, `float64`)
+note: how C passes a struct by value differs from one system and processor to the next, and this version of cb does not know those rules
+help: where the C function takes a pointer to the struct, declare `unsafe.Ptr[Pair]` and pass `unsafe.Addr(&v)`
+
+cb: found 1 error; run `cb explain E1102` to read more about it

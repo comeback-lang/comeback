@@ -1,0 +1,339 @@
+=======================
+TypeArgs: in expression
+=======================
+
+package main
+
+func main() {
+	q := unsafe.Ptr[int](p)
+	var r = unsafe.Ptr[[]byte](q)
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (call_expression
+            (index_expression
+              (selector_expression
+                (identifier)
+                (field_identifier))
+              (identifier))
+            (argument_list
+              (identifier)))))
+      (var_declaration
+        (var_spec
+          (identifier)
+          (expression_list
+            (call_expression
+              (index_expression
+                (selector_expression
+                  (identifier)
+                  (field_identifier))
+                (slice_type
+                  (type_identifier)))
+              (argument_list
+                (identifier)))))))))
+
+================
+TypeArgs: nested
+================
+
+package main
+
+var p unsafe.Ptr[unsafe.Ptr[byte]]
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (var_declaration
+    (var_spec
+      (identifier)
+      (generic_type
+        (qualified_type
+          (package_identifier)
+          (type_identifier))
+        (type_arguments
+          (generic_type
+            (qualified_type
+              (package_identifier)
+              (type_identifier))
+            (type_arguments
+              (type_identifier))))))))
+
+=============
+TypeArgs: one
+=============
+
+package main
+
+var p unsafe.Ptr[int]
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (var_declaration
+    (var_spec
+      (identifier)
+      (generic_type
+        (qualified_type
+          (package_identifier)
+          (type_identifier))
+        (type_arguments
+          (type_identifier))))))
+
+==================
+TypeArgs: optional
+==================
+
+package main
+
+func f(p unsafe.Ptr[int?], q unsafe.Ptr[*Node]?) unsafe.Ptr[func(int) bool] {}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list
+      (parameter_declaration
+        (identifier)
+        (generic_type
+          (qualified_type
+            (package_identifier)
+            (type_identifier))
+          (type_arguments
+            (optional_type
+              (type_identifier)))))
+      (parameter_declaration
+        (identifier)
+        (optional_type
+          (generic_type
+            (qualified_type
+              (package_identifier)
+              (type_identifier))
+            (type_arguments
+              (pointer_type
+                (type_identifier)))))))
+    (generic_type
+      (qualified_type
+        (package_identifier)
+        (type_identifier))
+      (type_arguments
+        (function_type
+          (parameter_list
+            (parameter_declaration
+              (type_identifier)))
+          (type_identifier))))
+    (block)))
+
+=================
+TypeArgs: several
+=================
+
+package main
+
+var m Pair[string, []int]
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (var_declaration
+    (var_spec
+      (identifier)
+      (generic_type
+        (type_identifier)
+        (type_arguments
+          (type_identifier)
+          (slice_type
+            (type_identifier)))))))
+
+========================
+TypeArgs: trailing comma
+========================
+
+package main
+
+var m Pair[
+	string,
+	int,
+]
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (var_declaration
+    (var_spec
+      (identifier)
+      (generic_type
+        (type_identifier)
+        (type_arguments
+          (type_identifier)
+          (type_identifier))))))
+
+=============================================
+TypeArgs: a type named unsafe and the keyword
+=============================================
+
+package main
+
+type unsafe struct {
+	unsafe unsafe.Ptr[unsafe]
+}
+
+unsafe func (unsafe unsafe.Ptr[unsafe]) next() unsafe.Ptr[unsafe] {
+	unsafe {
+		return unsafe.Ptr[unsafe](unsafe.next)
+	}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (struct_type
+        (field_declaration_list
+          (field_declaration
+            (field_identifier)
+            (generic_type
+              (qualified_type
+                (package_identifier)
+                (type_identifier))
+              (type_arguments
+                (type_identifier))))))))
+  (method_declaration
+    (receiver
+      (identifier)
+      (generic_type
+        (qualified_type
+          (package_identifier)
+          (type_identifier))
+        (type_arguments
+          (type_identifier))))
+    (field_identifier)
+    (parameter_list)
+    (generic_type
+      (qualified_type
+        (package_identifier)
+        (type_identifier))
+      (type_arguments
+        (type_identifier)))
+    (block
+      (unsafe_statement
+        (block
+          (return_statement
+            (expression_list
+              (call_expression
+                (index_expression
+                  (selector_expression
+                    (identifier)
+                    (field_identifier))
+                  (identifier))
+                (argument_list
+                  (selector_expression
+                    (identifier)
+                    (field_identifier)))))))))))
+
+=============================================
+TypeArgs: types as the index of an expression
+=============================================
+
+package main
+
+func main() {
+	a := unsafe.Ptr[map[string]int](p)
+	b := unsafe.Ptr[[4]byte](p)
+	c := unsafe.Ptr[struct{}](p)
+	d := unsafe.Ptr[unsafe.Ptr[int?]](p)
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (call_expression
+            (index_expression
+              (selector_expression
+                (identifier)
+                (field_identifier))
+              (map_type
+                (type_identifier)
+                (type_identifier)))
+            (argument_list
+              (identifier)))))
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (call_expression
+            (index_expression
+              (selector_expression
+                (identifier)
+                (field_identifier))
+              (array_type
+                (int_literal)
+                (type_identifier)))
+            (argument_list
+              (identifier)))))
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (call_expression
+            (index_expression
+              (selector_expression
+                (identifier)
+                (field_identifier))
+              (struct_type
+                (field_declaration_list)))
+            (argument_list
+              (identifier)))))
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (call_expression
+            (index_expression
+              (selector_expression
+                (identifier)
+                (field_identifier))
+              (index_expression
+                (selector_expression
+                  (identifier)
+                  (field_identifier))
+                (optional_type
+                  (type_identifier))))
+            (argument_list
+              (identifier))))))))

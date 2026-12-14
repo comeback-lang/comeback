@@ -1,0 +1,13 @@
+error[E0402]: `&p` lends an `unsafe.Ptr[int]`, but parameter `p` of `set` is `unsafe.Pointer`
+  at fail/raw_pointer_lent_as_untyped.cb:9:6
+  |
+5 | func set(p inout unsafe.Pointer) {}
+  |          ~ parameter `p` of `set` is declared here
+ ...
+9 |     set(&p)
+  |         ^^ what is lent with `&` can be assigned: `p` could be given the address of anything
+  |
+note: an `unsafe.Ptr[int]` can be stored where an `unsafe.Pointer` is asked for, but a variable that holds one cannot be lent for writing as if it held the other: what comes back through `unsafe.Pointer` no longer says what it points at
+help: declare a variable of type `unsafe.Pointer`, and lend that
+
+cb: found 1 error; run `cb explain E0402` to read more about it

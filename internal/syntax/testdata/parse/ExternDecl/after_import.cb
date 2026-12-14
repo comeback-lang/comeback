@@ -1,0 +1,5 @@
+package main
+
+extern func getpid() c.int
+
+import "c"

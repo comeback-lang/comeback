@@ -1,0 +1,17 @@
+package main
+
+import "c"
+
+type Pair struct {
+	quot c.int
+	rem  c.int
+}
+
+extern func div(a c.int, b c.int) Pair
+
+func main() {
+	unsafe {
+		p := div(7, 2)
+		println(int(p.quot))
+	}
+}

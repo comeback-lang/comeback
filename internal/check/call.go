@@ -68,6 +68,9 @@ func (c *checker) call(node int32) operand {
 		c.rest(n.B, 0)
 		return invalid()
 	case modeType:
+		if T := &c.info.Types; T.IsCell(f.typ) && !T.IsDefined(f.typ) {
+			return c.cellOf(node, f.typ)
+		}
 		return c.conversion(node, f.typ)
 	case modeBuiltin:
 		return c.builtin(node, c.info.Objects[f.obj].Builtin)
@@ -81,6 +84,12 @@ func (c *checker) call(node int32) operand {
 			kind = CallInterface
 		}
 		c.info.Calls[node] = Call{Kind: kind, Func: fi}
+		if c.info.Funcs[fi].Unsafe {
+			c.crossing(node, n.A, crossCall)
+		}
+		if c.info.Funcs[fi].Extern {
+			c.crossing(node, n.A, crossExtern)
+		}
 		return c.arguments(node, fi)
 	case modeNoValue:
 		c.noValue(n.A, "so there is nothing here to call")
@@ -606,6 +615,9 @@ func (c *checker) builtin(node int32, b Builtin) operand {
 		c.rest(n.B, 0)
 		return invalid()
 	}
+	if b >= BuiltinAddr {
+		return c.unsafeCall(node, b)
+	}
 	switch b {
 	case BuiltinLen, BuiltinCap:
 		if !c.builtinCount(node, 1, 1) {
@@ -640,6 +652,11 @@ func (c *checker) builtin(node int32, b Builtin) operand {
 		has, lacks := "strings, arrays, slices and maps have a length", "this has no length"
 		if b == BuiltinCap {
 			has, lacks = "arrays and slices have a capacity", "this has no capacity"
+		}
+		if T.IsRaw(x.typ) {
+			return c.badArgument(arg(0), "`"+name+"` cannot be applied to `"+c.text(arg(0))+"`, which is "+c.describe(x), lacks,
+				[]string{has, "a raw pointer is an address and nothing more: it does not know how many elements lie there"},
+				[]string{"keep the count in a variable beside the pointer, as C does"})
 		}
 		return c.badArgument(arg(0), "`"+name+"` cannot be applied to `"+c.text(arg(0))+"`, which is "+c.describe(x), lacks, []string{has}, []string{})
 
@@ -924,8 +941,13 @@ func (c *checker) builtin(node int32, b Builtin) operand {
 			case c.wraps(x.typ):
 				c.mayBeAbsent(x, "`"+name+"` cannot write `"+c.text(arg(i))+"`, which "+c.lost(x.typ), false)
 			case c.printText(arg(i), x, name):
+			case T.IsCell(x.typ):
+				x.node = arg(i)
+				c.cellOperand(c.span(arg(i)), x, "`"+name+"` cannot write")
 			case T.IsUnion(x.typ):
 				c.badArgument(arg(i), "`"+name+"` cannot write `"+c.text(arg(i))+"`, which is "+c.describe(x), "this holds one of: "+c.members(x.typ), []string{"the builtin `" + name + "` writes numbers, strings and booleans; formatting of other values arrives with the standard library"}, []string{"switch on the type it holds, as in `switch v := " + c.text(arg(i)) + ".(type) { ... }`, and write the member"})
+			case T.IsRaw(x.typ):
+				c.badArgument(arg(i), "`"+name+"` cannot write `"+c.text(arg(i))+"`, which is "+c.describe(x), "a raw pointer is an address", []string{"the builtin `" + name + "` writes numbers, strings and booleans; formatting of other values arrives with the standard library"}, []string{"to write the address as a number, convert it: `uintptr(" + c.text(arg(i)) + ")`"})
 			case T.IsDynamic(x.typ):
 				c.badArgument(arg(i), "`"+name+"` cannot write `"+c.text(arg(i))+"`, which is "+c.describe(x), "an interface value holds a value of a type that is known only when the program runs", []string{"the builtin `" + name + "` writes numbers, strings and booleans; formatting of other values arrives with the standard library"}, []string{"switch on the type it holds, as in `switch v := " + c.text(arg(i)) + ".(type) { ... }`, and write that"})
 			default:

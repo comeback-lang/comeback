@@ -1,0 +1,9 @@
+package main
+
+func main() {
+	if ok {
+		unsafe {
+			unsafe.Write(p, v)
+		}
+	}
+}

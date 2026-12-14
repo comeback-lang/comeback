@@ -186,7 +186,11 @@ func (e *emitter) hashAt(t types.Type, at string, h string) string {
 		return e.def("call i64 " + e.rt("cb.hash.float") + "(double " + v + ", i64 " + h + ")")
 	}
 	word := e.def("load " + ty + ", ptr " + at)
-	if ty != "i64" {
+	switch {
+	case ty == "ptr":
+		// A raw pointer hashes as the address it is.
+		word = e.def("ptrtoint ptr " + word + " to i64")
+	case ty != "i64":
 		word = e.def("zext " + ty + " " + word + " to i64")
 	}
 	return e.def("call i64 " + e.rt("cb.hash.word") + "(i64 " + word + ", i64 " + h + ")")

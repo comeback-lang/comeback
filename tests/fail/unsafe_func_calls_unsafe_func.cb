@@ -1,0 +1,38 @@
+package main
+
+import "unsafe"
+
+unsafe func fill(p unsafe.Ptr[int], v int) {
+	unsafe {
+		*p = v
+	}
+}
+
+type Cell struct {
+	p unsafe.Ptr[int]
+}
+
+unsafe func (c Cell) get() int {
+	unsafe {
+		return *c.p
+	}
+}
+
+unsafe func (c Cell) put(v int) {
+	unsafe {
+		*c.p = v
+	}
+}
+
+unsafe func both(p unsafe.Ptr[int], c Cell) {
+	fill(p, 1)
+	c.put(2)
+}
+
+func main() {
+	x, y := 0, 0
+	unsafe {
+		both(unsafe.Addr(&x), Cell{p: unsafe.Addr(&y)})
+	}
+	println(x, y)
+}

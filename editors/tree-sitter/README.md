@@ -5,15 +5,21 @@ The [tree-sitter](https://tree-sitter.github.io) grammar of
 queries that editors use to highlight, fold and indent it.
 
 The grammar is written from `doc/spec/grammar.ebnf` of comeback, one rule for each
-production, and reads what comeback's own parser reads. It also reads the forms of the
-language that this version of the compiler does not compile yet, and reports as such
-(E0199): Go's goroutines, channels, `select`, `goto`, generics and struct tags, which
-comeback keeps as Go has them, and comeback's own `shared T`, `view struct`, the `from`
-clause, `extern` declarations and closed enums, where `enum` is a keyword; everywhere
-else it stays a name, as in `type T enum`. It lives in the comeback repository, in
-`editors/tree-sitter`, and is tested there: every program of the compiler's tests that
-is valid comeback parses without an error, the highlights give every token the class
-the compiler gives it, and every keyword and operator of the language is among them. The repository
+production, and reads what comeback's own parser reads. That includes the forms for code
+the compiler cannot check: `extern` declarations of the functions of C, `unsafe` blocks,
+functions and methods declared `unsafe func`, and type arguments, as in
+`unsafe.Ptr[int]`. `unsafe` is a keyword only before the `{` of a block, where a
+statement starts, and before `func`; everywhere else it stays a name, as in
+`unsafe.Pointer` or `unsafe := 3`. The grammar also reads the forms of the language that
+the grammar file does not list yet, which this version of the compiler reports as not
+compiled yet (E0199): Go's goroutines, channels, `select`, `goto`, type parameters and
+struct tags, which comeback keeps as Go has them, and comeback's own `shared T`,
+`view struct`, the `from` clause, `extern blocking` and closed enums, where `enum` is a
+keyword; everywhere else it stays a name, as in `type T enum`. It lives in the comeback
+repository, in `editors/tree-sitter`, and is tested there: every program of the
+compiler's tests that is valid comeback parses without an error, the highlights give
+every token the class the compiler gives it, and every keyword and operator of the
+language is among them. The repository
 [comeback-lang/tree-sitter-comeback](https://github.com/comeback-lang/tree-sitter-comeback)
 holds a copy with the parser that tree-sitter generates from it, in `src/`; that copy is
 made by `just tree-sitter-export` in comeback, so changes go to comeback.
@@ -43,7 +49,11 @@ know them falls back to the standard name:
 | `@operator.result` | the `!` of a result type |
 
 The words comeback has for C, `extern` and `blocking`, are captured as
-`@keyword.modifier`, and the `enum` of a closed enum as `@keyword.type`, with `struct`.
+`@keyword.modifier`, and so is `unsafe` where it is a keyword; where it is a name it is
+captured as the name it is, the package in `unsafe.Pointer`. The `enum` of a closed enum
+is captured as `@keyword.type`, with `struct`. A directive, a line comment that starts
+with `//cb:` such as `//cb:nopreempt`, is captured as `@comment.directive`, which falls
+back to `@comment`.
 
 ## Tests
 

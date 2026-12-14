@@ -1,0 +1,90 @@
+File package=main
+  TypeDecl
+    TypeSpec
+      name: Ident Flag
+      type: StructType
+  FuncDecl extern
+    name: Ident getpid
+    signature: Signature
+      results:
+        Param
+          type: Selector
+            operand: Ident c
+            name: Ident int
+  FuncDecl
+    name: Ident a
+    signature: Signature
+    body: Block
+  FuncDecl //cb:nopreempt
+    name: Ident b
+    signature: Signature
+    body: Block
+  VarDecl
+    VarSpec
+      names:
+        Ident x
+      values:
+        Int 1
+
+error[E1112]: `//cb:nopreempt` applies to a function or a method with a body
+  at FunctionDecl/directive_misused.cb:3:1
+  |
+3 | //cb:nopreempt
+  | ^^^^^^^^^^^^^^ this directive says that a function is no preemption point
+4 | type Flag struct{}
+  | ~~~~ this is a type declaration
+  |
+help: remove the directive
+  |
+3 | //cb:nopreempt
+  | --------------
+
+error[E1112]: `//cb:nopreempt` applies to a function or a method with a body
+  at FunctionDecl/directive_misused.cb:6:1
+  |
+6 | //cb:nopreempt
+  | ^^^^^^^^^^^^^^ this directive says that a function is no preemption point
+7 | extern func getpid() c.int
+  | ~~~~~~ this is an `extern` function, which has no body
+  |
+help: remove the directive
+  |
+6 | //cb:nopreempt
+  | --------------
+
+error[E1112]: `//cb:nopreempt` takes nothing after its name
+  at FunctionDecl/directive_misused.cb:9:16
+  |
+9 | //cb:nopreempt always
+  |                ^^^^^^ the directive ends before this
+  |
+help: remove what follows the name
+  |
+9 | //cb:nopreempt always
+  |                ------
+
+error[E1112]: `//cb:nopreempt` is written twice above one function
+  at FunctionDecl/directive_misused.cb:13:1
+   |
+12 | //cb:nopreempt
+   | ~~~~~~~~~~~~~~ the first one
+13 | //cb:nopreempt
+   | ^^^^^^^^^^^^^^ the second one says nothing new
+   |
+help: remove the directive
+   |
+13 | //cb:nopreempt
+   | --------------
+
+error[E1112]: `//cb:nopreempt` applies to a function or a method with a body
+  at FunctionDecl/directive_misused.cb:16:1
+   |
+16 | //cb:nopreempt
+   | ^^^^^^^^^^^^^^ this directive says that a function is no preemption point
+17 | var x = 1
+   | ~~~ this is a variable declaration
+   |
+help: remove the directive
+   |
+16 | //cb:nopreempt
+   | --------------

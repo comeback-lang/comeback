@@ -403,6 +403,14 @@ func (c *checker) funcValue(x *operand) {
 	fi := c.info.Objects[x.obj].Func
 	c.resolve(x.obj)
 	sig := c.info.Funcs[fi].Sig
+	if c.info.Funcs[fi].Unsafe {
+		c.unsafeValue(x.node, fi)
+		sig = types.Invalid
+	}
+	if c.info.Funcs[fi].Extern {
+		c.externValue(x.node, fi)
+		sig = types.Invalid
+	}
 	if sig == types.Invalid || !c.sound(fi) {
 		x.mode = modeInvalid
 		c.info.TypeOf[x.node] = types.Invalid
@@ -429,8 +437,13 @@ func (c *checker) methodValue(node int32, x operand, mode types.Mode, sig types.
 			Notes:   []string{"a method value is a function that holds its receiver; a method with a `sink` receiver takes the receiver over when it is called, and a second call would find nothing"},
 			Help:    []string{"call the method where the value is given away: `" + c.text(node) + pick(len(c.info.Funcs[fi].Params) == 0, "()", "(...)") + "`, or wrap the call in a function literal that takes the value as a `sink` parameter"},
 		}
-		if decl := c.info.Funcs[fi].Decl; decl != 0 && c.tree.Node(decl).D != 0 {
+		switch decl := c.info.Funcs[fi].Decl; {
+		case decl != 0 && c.tree.Node(decl).Kind == syntax.NodeFuncDecl && c.tree.Node(decl).D != 0:
 			d.Related = []diag.Label{{Span: c.span(c.tree.Node(c.tree.Node(decl).D).B), Text: "`" + name + "` takes its receiver by `sink`"}}
+		case decl != 0 && c.tree.Node(decl).Kind == syntax.NodeMethodSpec:
+			// A method that an interface lists: the interface says what a call does.
+			d.Notes = []string{"a method value is a function that holds the value its method is called on; a method that an interface lists as `sink` takes that value over when it is called, and a second call would find nothing"}
+			d.Related = []diag.Label{{Span: c.span(decl), Text: "the interface lists `" + name + "` as `sink`: a call consumes the value"}}
 		}
 		c.report(d)
 		return invalid()
@@ -438,11 +451,23 @@ func (c *checker) methodValue(node int32, x operand, mode types.Mode, sig types.
 	if sig == types.Invalid {
 		return invalid()
 	}
+	if c.info.Funcs[fi].Unsafe {
+		c.unsafeValue(node, fi)
+		return invalid()
+	}
 	c.signatureOf(sig, fi)
 	c.asValue[fi] = true
 	// The method value of a variable, held in a new local: it borrows the receiver
 	// for as long as the local is only called or lent, like a literal held that way.
-	held := use == useHeld && x.mode == modeVar && x.root != 0 && !(x.window && c.info.Types.Under(x.typ) == types.KindSlice)
+	// A place behind a raw pointer is borrowed the same way: no variable holds it,
+	// and it does not end with the statement.
+	rooted := x.root != 0
+	if x.mode == modeVar && x.root == 0 {
+		behind := x
+		behind.node = n.A
+		rooted = c.rawReceiver(behind) || c.behindRaw(n.A) != 0
+	}
+	held := use == useHeld && x.mode == modeVar && rooted && !(x.window && c.info.Types.Under(x.typ) == types.KindSlice)
 	if use == useLent || held {
 		c.info.Aux[node] = ValueLent
 	}

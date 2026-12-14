@@ -1,0 +1,9 @@
+package main
+
+import "unsafe"
+
+func main() {
+	s := []byte{1}
+	p := unsafe.StringData(s)
+	_ = p
+}

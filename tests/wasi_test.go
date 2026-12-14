@@ -126,6 +126,58 @@ func TestWasiLimits(t *testing.T) {
 	}
 }
 
+// TestWasiExternMismatch builds a program whose `extern` declaration says other values
+// than wasi-libc defines the function with. WebAssembly is the one target whose linker
+// can tell: it links a trap in the place of the call and warns. cb must report that as
+// an error at the declaration, with both signatures, and leave no module behind. A
+// declaration that says what the library says, in the types of package `c`, builds.
+func TestWasiExternMismatch(t *testing.T) {
+	run, module := wasiTools(t)
+	dir := t.TempDir()
+	build := func(name string, text string) (golden.Result, string) {
+		source, wasm := filepath.Join(dir, name+".cb"), filepath.Join(dir, name+".wasm")
+		if err := os.WriteFile(source, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		res, err := run([]string{"build", "--target=wasm32-wasip1", "-o", wasm, source})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res, wasm
+	}
+	program := func(declaration string) string {
+		return "package main\n\nimport \"c\"\n\n" + declaration + "\n\nfunc main() {\n\tunsafe {\n\t\tprintln(int(labs(-5)), int(c.int(0)))\n\t}\n}\n"
+	}
+	res, wasm := build("wide", program("extern func labs(n int64) int64"))
+	for _, want := range []string{
+		"error[E0309]: the C function `labs` does not take and return what this declaration says\n",
+		"5 | extern func labs(n int64) int64\n  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ declared here: the program calls it as `(i64) -> i64`\n",
+		"note: the linker said: function signature mismatch: labs; the C library of wasm32-wasip1 (`libc.a(labs.c.obj)`) defines it as `(i32) -> i32`\n",
+		"cb: found 1 error; run `cb explain E0309` to read more about it\n",
+	} {
+		if !strings.Contains(res.Stderr, want) {
+			t.Errorf("the report lacks %q:\n%s", want, res.Stderr)
+		}
+	}
+	if res.Exit == 0 {
+		t.Errorf("cb build exits with 0 for a call that would trap")
+	}
+	if _, err := os.Stat(wasm); err == nil {
+		t.Errorf("the module that would trap was left behind")
+	}
+	res, wasm = build("right", program("extern func labs(n c.long) c.long"))
+	if res.Exit != 0 || res.Stderr != "" {
+		t.Fatalf("the declaration with `c.long`: exit %d\n%s", res.Exit, res.Stderr)
+	}
+	ran, err := module([]string{wasm})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ran.Exit != 0 || ran.Stdout != "5 0\n" {
+		t.Errorf("the declaration with `c.long`: exit %d, stdout %q, stderr %q", ran.Exit, ran.Stdout, ran.Stderr)
+	}
+}
+
 // TestWasiModule reads the module cb links: its memory may grow to 2 GiB and no further,
 // and the stack comes first, so that every segment of data lies above it. Together they
 // are what makes a stack pointer that runs past the low end of the stack trap.

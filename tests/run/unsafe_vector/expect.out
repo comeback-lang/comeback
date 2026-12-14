@@ -1,0 +1,22 @@
+0 0
+7 8
+three 3
+22
+pop
+six 6
+  freed six
+kept five
+5 5
+8 10
+empty
+nothing to pop
+end 9
+  freed five
+  freed nine
+  freed eight
+  freed seven
+  freed four
+  freed three!
+  freed two
+  freed one
+  freed zero

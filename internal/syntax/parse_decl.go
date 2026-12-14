@@ -394,11 +394,13 @@ func (p *parser) typeSpec(keyword Token, grouped bool) (int32, bool) {
 
 // ---- Functions and methods
 
-// FunctionDecl = "func" identifier Signature Block .
-// MethodDecl   = "func" Receiver identifier Signature Block .
-func (p *parser) funcDecl() (int32, bool) {
+// FunctionDecl = [ "unsafe" ] "func" identifier Signature Block .
+// MethodDecl   = [ "unsafe" ] "func" Receiver identifier Signature Block .
+//
+// The declaration starts at start: at `func`, or at the `unsafe` before it, which the
+// caller has consumed and which flag says.
+func (p *parser) funcDecl(start int, flag uint16) (int32, bool) {
 	keyword := p.tok()
-	start := keyword.Span.Start
 	p.advance()
 	receiver := int32(0)
 	what := "function"
@@ -453,7 +455,7 @@ func (p *parser) funcDecl() (int32, bool) {
 		return 0, false
 	}
 	body := p.block()
-	return p.add(Node{Kind: NodeFuncDecl, Span: p.span(start), A: name, B: signature, C: body, D: receiver}), true
+	return p.add(Node{Kind: NodeFuncDecl, Flag: flag, Span: p.span(start), A: name, B: signature, C: body, D: receiver}), true
 }
 
 // Receiver = "(" [ identifier [ Mode ] ] Type ")" .
@@ -666,7 +668,22 @@ func (p *parser) parameters(what string) ([]int32, bool) {
 		}
 		if p.tok().Kind == Ellipsis {
 			e.flag |= FlagVariadic
+			dots := p.tok()
 			p.advance()
+			if p.ofC && p.tok().Kind == RightParen {
+				// `...` alone, as C writes it, is no syntax of comeback, so it is
+				// a mistake of syntax and not a form that waits (E0199), which
+				// both grammars of the editors would have to read. The form with
+				// a type, `rest ...c.int`, is that, and the checker reports it.
+				p.fail(diag.Diagnostic{
+					Code:    diag.UnexpectedToken,
+					Message: "`...` stands alone at the end of the parameters of an `extern` function",
+					Primary: diag.Label{Span: dots.Span, Text: "C writes `...` alone here; comeback writes a name and a type around it"},
+					Notes:   []string{"a function of C that takes any number of arguments, as `printf` does, cannot be declared in this version of cb, in either spelling"},
+					Help:    []string{"declare and call a function of C that takes a fixed list, as `write` or `puts` does"},
+				})
+				return []int32{}, false
+			}
 		}
 		typ, ok := p.parseType()
 		if !ok {
@@ -748,4 +765,317 @@ func (p *parser) mixedParameters(what string, bare int32, named int32) {
 		}}
 	}
 	p.diags = append(p.diags, d)
+}
+
+// ExternDecl = "extern" "func" identifier Signature .
+//
+// A function of C. Its name is the symbol of the function, and it has no receiver and
+// no body. `extern blocking func`, which tells the scheduler that the call may block,
+// is read and reported as not supported yet.
+func (p *parser) externDecl() (int32, bool) {
+	word := p.tok()
+	start := word.Span.Start
+	p.mark(ClassContextual)
+	p.advance()
+	if p.isWord(p.tok(), "blocking") {
+		p.mark(ClassContextual)
+		p.unsupportedWithHelp(source.Span{Start: start, End: p.tok().Span.End}, "`extern blocking` functions", []string{
+			"until goroutines arrive, declare the function with `extern func`: a call that blocks holds the one thread the program has either way",
+		})
+		return 0, false
+	}
+	keyword := p.tok()
+	p.advance()
+	example := "extern func getpid() c.int"
+	if p.tok().Kind == LeftParen {
+		p.fail(diag.Diagnostic{
+			Code:    diag.BadExtern,
+			Message: "an `extern` function has no receiver",
+			Primary: diag.Label{Span: p.group(), Text: "a function of C is not a method of a type"},
+			Related: []diag.Label{{Span: word.Span, Text: "`extern` declares a function that is written in C"}},
+			Help:    []string{"declare the C function by its own name, as in `" + example + "`, and write the method as a function of comeback that calls it"},
+		})
+		return 0, false
+	}
+	if tok := p.tok(); tok.Kind.IsKeyword() && p.peek().Kind == LeftParen {
+		// The name of the function is its name in C, so the usual advice, to choose
+		// another name, would declare another function.
+		p.fail(diag.Diagnostic{
+			Code:    diag.UnexpectedToken,
+			Message: "a function of C named `" + tok.Kind.String() + "` cannot be declared yet",
+			Primary: diag.Label{Span: tok.Span, Text: "`" + tok.Kind.String() + "` is a keyword of comeback"},
+			Related: []diag.Label{{Span: word.Span, Text: "`extern` declares a function under the name it has in C"}},
+			Notes:   []string{"the name of an `extern` function is the name the function has in C, letter for letter, so another name would declare another function; this version of cb has no way to give such a function a name of its own in comeback"},
+			Help:    []string{"until it has, call a function of C that does the same work under a name comeback can write"},
+		})
+		return 0, false
+	}
+	if p.tok().Kind != Ident {
+		p.nameExpected(keyword, "function", example)
+		return 0, false
+	}
+	name := p.ident()
+	text := p.tree.Name(name)
+	if p.tok().Kind == LeftBracket {
+		p.fail(diag.Diagnostic{
+			Code:    diag.BadExtern,
+			Message: "`extern` function `" + text + "` has type parameters",
+			Primary: diag.Label{Span: p.group(), Text: "a function of C takes the types its declaration names"},
+			Related: []diag.Label{{Span: word.Span, Text: "`extern` declares a function that is written in C"}},
+			Help:    []string{"declare the C function with the types it has in C, and write the function with type parameters in comeback, around a call of it"},
+		})
+		return 0, false
+	}
+	if p.tok().Kind != LeftParen {
+		p.fail(p.expected("`(`", "a function name is followed by its parameter list"))
+		return 0, false
+	}
+	p.ofC = true
+	signature, _, ok := p.signature()
+	p.ofC = false
+	if !ok {
+		return 0, false
+	}
+	brace := p.tok()
+	if lineEnd(brace) && p.peek().Kind == LeftBrace {
+		brace = p.peek()
+	}
+	if brace.Kind == LeftBrace {
+		p.fail(diag.Diagnostic{
+			Code:    diag.BadExtern,
+			Message: "`extern` function `" + text + "` has a body",
+			Primary: diag.Label{Span: brace.Span, Text: "an `extern` function is written in C, so it has no body here"},
+			Related: []diag.Label{{Span: word.Span, Text: "declared `extern` here"}},
+			Help:    []string{"remove the body to declare the C function `" + text + "`, or remove `extern` to write the function in comeback"},
+		})
+		return 0, false
+	}
+	return p.add(Node{Kind: NodeFuncDecl, Flag: FlagExtern, Span: p.span(start), A: name, B: signature}), true
+}
+
+// ---- Directives
+
+// knownDirectives lists the directives this version of cb knows, by what follows
+// `//cb:`.
+var knownDirectives = []string{"build", "nopreempt"}
+
+// directives finds the directives of the file that was just parsed and ties each to
+// the declaration it stands above.
+//
+// A directive is a line comment that starts with `//cb:`, with no space, on a line of
+// its own. It stands in the lines directly above a top level declaration: between it
+// and the declaration there are only other directives. Comments are no tokens, so the
+// text between the tokens is read again here.
+func (p *parser) directives(decls []int32) {
+	text := p.file.Text
+	starts := map[int]int32{}
+	for _, decl := range decls {
+		starts[p.tree.Nodes[decl].Span.Start] = decl
+	}
+	from := p.file.Part(p.toks[0].Span.Start).Start
+	for _, tok := range p.toks {
+		if tok.Kind != EOF && tok.Span.End == tok.Span.Start {
+			continue
+		}
+		for _, c := range comments(text, from, tok.Span.Start, []Classified{}) {
+			if hasPrefix(text[c.Span.Start:c.Span.End], "//cb:") {
+				p.directive(c.Span, tok, starts)
+			}
+		}
+		from = tok.Span.End
+	}
+}
+
+func hasPrefix(text string, prefix string) bool {
+	return len(text) >= len(prefix) && text[:len(prefix)] == prefix
+}
+
+// directive checks one directive and records it. next is the first token after it.
+func (p *parser) directive(span source.Span, next Token, starts map[int]int32) {
+	text := p.file.Text
+	end := span.Start + len("//cb:")
+	for end < span.End && text[end] != ' ' && text[end] != '\t' {
+		end++
+	}
+	name := text[span.Start+len("//cb:") : end]
+	nameSpan := source.Span{Start: span.Start + len("//cb:"), End: end}
+	shown := "`//cb:" + name + "`"
+	// The whole line of the directive, with its line end, for the fix that removes it.
+	lineStart := span.Start
+	for lineStart > 0 && text[lineStart-1] != '\n' {
+		lineStart--
+	}
+	lineStop := span.End
+	if lineStop < len(text) && text[lineStop] == '\r' {
+		lineStop++
+	}
+	if lineStop < len(text) && text[lineStop] == '\n' {
+		lineStop++
+	}
+	alone := p.blank(lineStart, span.Start)
+	remove := []diag.Fix{}
+	if alone {
+		remove = []diag.Fix{{Span: source.Span{Start: lineStart, End: lineStop}, Replacement: "", Text: "remove the directive"}}
+	}
+	known := false
+	for _, k := range knownDirectives {
+		known = known || k == name
+	}
+	if !known {
+		d := diag.Diagnostic{
+			Code:    diag.UnknownDirective,
+			Message: "unknown directive " + shown,
+			Primary: diag.Label{Span: span, Text: "this version of cb knows no directive of this name"},
+			Notes:   []string{"a line comment that starts with `//cb:` is a directive: a word to the compiler about the declaration below it"},
+		}
+		if near, ok := nearDirective(name); ok {
+			d.Primary.Span = nameSpan
+			d.Fixes = []diag.Fix{{Span: nameSpan, Replacement: near, Text: "write `//cb:" + near + "`"}}
+		} else {
+			d.Help = []string{"the directive of this version is `//cb:nopreempt`; a comment that is no directive has a space after `//`"}
+		}
+		p.directiveFailed(d)
+		return
+	}
+	if name == "build" {
+		p.directiveFailed(diag.Diagnostic{
+			Code:    diag.NotImplemented,
+			Message: "`//cb:build` lines are not supported yet",
+			Primary: diag.Label{Span: span, Text: "not supported by this version of cb"},
+			Notes:   []string{"this is part of the comeback language, but this version of cb does not compile it yet"},
+			Help:    []string{"until then every file of a package is built for every target; keep what differs between targets apart by other means"},
+		})
+		return
+	}
+	// The lines between the directive and the token after it hold only directives.
+	direct := alone
+	for _, c := range comments(text, span.End, next.Span.Start, []Classified{}) {
+		direct = direct && hasPrefix(text[c.Span.Start:c.Span.End], "//cb:")
+	}
+	newlines := 0
+	for i := span.End; i < next.Span.Start; i++ {
+		switch text[i] {
+		case '\n':
+			newlines++
+			direct = direct && newlines < 2
+		case ' ', '\t', '\r':
+		default:
+			newlines = 0
+		}
+	}
+	decl, found := starts[next.Span.Start]
+	if !direct || !found || next.Kind == EOF {
+		d := diag.Diagnostic{
+			Code:    diag.MisplacedDirective,
+			Message: "the directive " + shown + " stands above no declaration",
+			Primary: diag.Label{Span: span, Text: "a directive applies to the declaration directly below it"},
+			Notes:   []string{"a directive stands on a line of its own, in the lines directly above a declaration at the top level of a file, after the doc comment of that declaration"},
+			Help:    []string{"move it to the line directly above the function it is meant for; a comment that is no directive has a space after `//`"},
+		}
+		if found && next.Kind != EOF {
+			d.Related = []diag.Label{{Span: next.Span, Text: "the next declaration starts here, and other lines stand in between"}}
+		}
+		p.directiveFailed(d)
+		return
+	}
+	node := p.tree.Nodes[decl]
+	applies := node.Kind == NodeFuncDecl && node.Flag&FlagExtern == 0
+	if !applies {
+		what := "a declaration of another kind"
+		switch {
+		case node.Kind == NodeFuncDecl:
+			what = "an `extern` function, which has no body"
+		case node.Kind == NodeTypeDecl:
+			what = "a type declaration"
+		case node.Kind == NodeVarDecl:
+			what = "a variable declaration"
+		case node.Kind == NodeConstDecl:
+			what = "a constant declaration"
+		case node.Kind == NodeImportDecl:
+			what = "an import"
+		}
+		p.directiveFailed(diag.Diagnostic{
+			Code:    diag.DirectiveMisused,
+			Message: shown + " applies to a function or a method with a body",
+			Primary: diag.Label{Span: span, Text: "this directive says that a function is no preemption point"},
+			Related: []diag.Label{{Span: next.Span, Text: "this is " + what}},
+			Fixes:   remove,
+		})
+		return
+	}
+	if end < span.End && !p.blank(end, span.End) {
+		p.directiveFailed(diag.Diagnostic{
+			Code:    diag.DirectiveMisused,
+			Message: shown + " takes nothing after its name",
+			Primary: diag.Label{Span: source.Span{Start: end + 1, End: span.End}, Text: "the directive ends before this"},
+			Fixes:   []diag.Fix{{Span: source.Span{Start: end, End: span.End}, Replacement: "", Text: "remove what follows the name"}},
+		})
+		return
+	}
+	for _, other := range p.tree.Directives {
+		if other.Decl == decl && other.Name == name {
+			p.directiveFailed(diag.Diagnostic{
+				Code:    diag.DirectiveMisused,
+				Message: shown + " is written twice above one function",
+				Primary: diag.Label{Span: span, Text: "the second one says nothing new"},
+				Related: []diag.Label{{Span: other.Span, Text: "the first one"}},
+				Fixes:   remove,
+			})
+			return
+		}
+	}
+	p.tree.Directives = append(p.tree.Directives, Directive{Span: span, Name: name, Decl: decl})
+}
+
+// directiveFailed reports a mistake in a directive. The file is parsed by then, so the
+// message is added whatever the parser last said.
+func (p *parser) directiveFailed(d diag.Diagnostic) {
+	p.tree.Broken = true
+	p.diags = append(p.diags, d)
+}
+
+// nearDirective returns the directive of this version that a name most likely stands
+// for, when one is at most two letters away.
+func nearDirective(name string) (string, bool) {
+	best := ""
+	least := 3
+	for _, k := range knownDirectives {
+		if k == "build" {
+			// Known and refused in this version: a fix that leads to another
+			// error is no fix.
+			continue
+		}
+		if d := editDistance(name, k); d < least {
+			best, least = k, d
+		}
+	}
+	return best, best != ""
+}
+
+// editDistance is the number of letters to insert, remove or replace to turn a into b.
+func editDistance(a string, b string) int {
+	row := []int{}
+	for j := 0; j <= len(b); j++ {
+		row = append(row, j)
+	}
+	for i := 1; i <= len(a); i++ {
+		previous := row[0]
+		row[0] = i
+		for j := 1; j <= len(b); j++ {
+			cost := 1
+			if a[i-1] == b[j-1] {
+				cost = 0
+			}
+			next := previous + cost
+			if row[j]+1 < next {
+				next = row[j] + 1
+			}
+			if row[j-1]+1 < next {
+				next = row[j-1] + 1
+			}
+			previous = row[j]
+			row[j] = next
+		}
+	}
+	return row[len(b)]
 }

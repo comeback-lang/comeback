@@ -1,0 +1,12 @@
+error[E0701]: `cs[0]` cannot be consumed by `Close`: that would move it out of the slice `cs`
+  at fail/sink_interface_method_on_element.cb:31:2
+   |
+30 |     cs := []Closer{File{tok: Token{id: 1}, name: "a"}}
+   |     ~~ `cs` is declared here
+31 |     cs[0].Close()
+   |     ^^^^^ a `Closer` is moved, not copied
+   |
+note: an interface value owns what it holds, so `Closer` is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to take the value and leave another in its place, write `replace(&cs[0], ...)`
+
+cb: found 1 error; run `cb explain E0701` to read more about it

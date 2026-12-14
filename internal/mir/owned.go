@@ -399,6 +399,11 @@ func (v *verifier) ownership(index int) {
 			for k, arg := range t.Args {
 				what := "argument " + strconv.Itoa(k) + " of a call through an interface value"
 				if k == 0 {
+					if m.Mode == types.ModeSink {
+						// The method takes the value over.
+						v.passed(arg, "a call through it that consumes it")
+						continue
+					}
 					v.shown(arg.Value, "lent to a call through it")
 					if arg.Pass == PassInout && arg.Value.Kind == OperandCopy {
 						// The method may change what the value holds.
@@ -539,6 +544,9 @@ func Writable(p Program, f Func) []bool {
 				case s.Rv == RvUse && !s.A.Reads():
 					// A window of nothing, which a variable holds before it is given
 					// one: there is nothing to write through it.
+				case s.Rv == RvRawSlice:
+					// A window of what a raw pointer points at: no owner lent it, and
+					// what is written through it is for the program to get right.
 				case s.Rv == RvClosure:
 					// A function value that borrows: it is there to be called.
 				case (s.Rv == RvInterface || s.Rv == RvAs) && s.Mut:

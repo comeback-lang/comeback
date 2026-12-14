@@ -1,0 +1,14 @@
+error[E1007]: `peek` is an `unsafe func` and cannot be used as a value
+  at fail/unsafe_func_as_value_unnamed.cb:10:7
+   |
+ 5 | unsafe func peek(unsafe.Ptr[int]) int {
+   | ~~~~~~ `peek` is declared `unsafe func` here
+  ...
+10 |     f := peek
+   |          ^^^^ `peek` is not called here
+   |
+note: only an `unsafe` block may call an `unsafe func`: the block marks where the program answers for what the function asks of its caller. A function value is called wherever it ends up, by code that cannot know what it holds, so no block would answer for those calls
+help: to pass it on, write a function literal with the same parameters that makes the call in a block: `func(...) { unsafe { peek(...) } }`
+help: the literal is a function like any other: the block in it answers for every call that is made through the value
+
+cb: found 1 error; run `cb explain E1007` to read more about it

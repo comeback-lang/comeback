@@ -34,9 +34,9 @@ var x int
       (identifier)
       (type_identifier))))
 
-==================================
-TypeName: type arguments, as in Go
-==================================
+========================
+TypeName: type arguments
+========================
 
 package main
 

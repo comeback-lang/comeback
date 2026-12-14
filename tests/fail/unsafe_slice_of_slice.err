@@ -1,0 +1,10 @@
+error[E0422]: `unsafe.Slice` makes a window of the elements a raw pointer points at, and `xs` is of type `[]int`
+  at fail/unsafe_slice_of_slice.cb:8:21
+  |
+8 |         w := unsafe.Slice(xs, 1)
+  |                           ^^ this is no raw pointer
+  |
+help: a window of a slice is written `xs[a:b]`, and is checked
+help: for the pointer to its first element, write `unsafe.SliceData(&xs)`
+
+cb: found 1 error; run `cb explain E0422` to read more about it

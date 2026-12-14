@@ -1,0 +1,11 @@
+package main
+
+import "unsafe"
+
+func main() {
+	xs := []int{1, 2, 3}
+	names := []string{"ada", "grace"}
+	p := unsafe.Addr(&xs[1:])
+	q := unsafe.Addr(&names[:1])
+	println(p == unsafe.Null, q == unsafe.Null)
+}

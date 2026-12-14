@@ -1,0 +1,9 @@
+package main
+
+import raw "unsafe"
+
+func main() {
+	var q raw.Pointer
+	var p raw.Ptr[int] = q
+	println(p == none)
+}

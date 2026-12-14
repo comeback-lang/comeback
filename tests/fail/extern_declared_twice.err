@@ -1,0 +1,12 @@
+error[E0204]: `abs` is declared twice
+  at fail/extern_declared_twice.cb:6:13
+  |
+5 | extern func abs(n c.int) c.int
+  |             ~~~ first declared here
+6 | extern func abs(n c.long) c.long
+  |             ^^^ declared again here
+  |
+note: a name can be declared only once in a package
+help: remove one of the two declarations, or give one a different name
+
+cb: found 1 error; run `cb explain E0204` to read more about it

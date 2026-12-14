@@ -1,0 +1,7 @@
+package main
+
+unsafe func poke(p unsafe.Ptr[int], v int) {
+	unsafe {
+		*p = v
+	}
+}

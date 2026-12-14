@@ -1,0 +1,15 @@
+error[E0401]: `p + 1` mixes two types: `unsafe.Ptr[int]` and an integer constant
+  at fail/raw_pointer_plus_one.cb:7:9
+  |
+7 |     q := p + 1
+  |          ~ this is `unsafe.Ptr[int]`
+  |            ^ `+` needs both sides to be of one type
+  |              ~ this is an integer constant
+  |
+note: a raw pointer is no number: it is moved by a function, which counts in elements of what it points at
+help: move the pointer with `unsafe.Add`
+  |
+7 |     q := unsafe.Add(p, 1)
+  |          ~~~~~~~~~~~~~~~~
+
+cb: found 1 error; run `cb explain E0401` to read more about it

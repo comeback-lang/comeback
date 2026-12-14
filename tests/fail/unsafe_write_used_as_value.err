@@ -1,0 +1,10 @@
+error[E0208]: `unsafe.Write` does not return a value
+  at fail/unsafe_write_used_as_value.cb:9:8
+  |
+9 |         y := unsafe.Write(p, 2)
+  |              ^^^^^^^^^^^^^^^^^^ this call produces no value, but a value is needed here
+  |
+note: `unsafe.Write` stores a value and returns nothing
+help: call `unsafe.Write` in a statement of its own
+
+cb: found 1 error; run `cb explain E0208` to read more about it

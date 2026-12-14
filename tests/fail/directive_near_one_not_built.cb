@@ -1,0 +1,8 @@
+package main
+
+//cb:buil
+func f() {}
+
+func main() {
+	f()
+}

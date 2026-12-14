@@ -1,0 +1,10 @@
+error[E0101]: `...` stands alone at the end of the parameters of an `extern` function
+  at fail/extern_variadic_as_in_c.cb:5:29
+  |
+5 | extern func printf(n c.int, ...) c.int
+  |                             ^^^ C writes `...` alone here; comeback writes a name and a type around it
+  |
+note: a function of C that takes any number of arguments, as `printf` does, cannot be declared in this version of cb, in either spelling
+help: declare and call a function of C that takes a fixed list, as `write` or `puts` does
+
+cb: found 1 error; run `cb explain E0101` to read more about it

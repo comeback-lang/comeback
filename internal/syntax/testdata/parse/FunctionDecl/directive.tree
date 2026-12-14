@@ -1,0 +1,12 @@
+File package=main
+  FuncDecl //cb:nopreempt
+    name: Ident spin
+    signature: Signature
+    body: Block
+  FuncDecl unsafe //cb:nopreempt
+    name: Ident step
+    signature: Signature
+    body: Block
+    receiver: Receiver inout
+      name: Ident s
+      type: Ident State

@@ -1,0 +1,180 @@
+// Package vec is a growable vector of records on the allocator of C.
+//
+// The vector owns its storage and the records in it: a record is given to it by
+// Push, handed back by Pop, and freed with the vector otherwise. Every block of this
+// package answers for one thing, which the comment at the block says, and a program
+// that imports the package writes no block of its own.
+package vec
+
+import (
+	"c"
+	"unsafe"
+)
+
+extern func malloc(n c.size_t) unsafe.Pointer
+extern func realloc(p sink unsafe.Pointer, n c.size_t) unsafe.Pointer
+extern func free(p sink unsafe.Pointer)
+
+// Record is what a vector holds. It owns a slice, so it is moved and never copied,
+// and its cleanup method tells when a record is freed.
+type Record struct {
+	// Name says which record this is.
+	Name string
+	// Tags are the words the record carries.
+	Tags []string
+}
+
+func (r inout Record) cleanup() {
+	println("  freed", r.Name)
+}
+
+// Vector is a growable row of records, made by New.
+type Vector struct {
+	// data points at room for cap records, of which the first len hold a value. It
+	// is null while cap is 0.
+	data unsafe.Ptr[Record]
+	len  int
+	cap  int
+}
+
+// New returns an empty vector. It allocates nothing until a record is pushed.
+func New() Vector {
+	return Vector{data: unsafe.Null, len: 0, cap: 0}
+}
+
+// Len returns the number of records in the vector.
+func (v Vector) Len() int { return v.len }
+
+// Cap returns the number of records the vector has room for.
+func (v Vector) Cap() int { return v.cap }
+
+// room returns storage for n records, which holds no value yet.
+//
+// # Panics
+//
+// It panics when the allocator has no memory left.
+func room(n int) unsafe.Ptr[Record] {
+	var slot unsafe.Ptr[Record]
+	unsafe {
+		// malloc is given the size of n records, and its result is checked.
+		p := unsafe.Ptr[Record](malloc(c.size_t(n) * c.size_t(unsafe.Sizeof(*slot))))
+		if p == unsafe.Null {
+			panic("vec: out of memory")
+		}
+		return p
+	}
+}
+
+// grow gives the vector room for at least one more record. The records move to the
+// new storage one by one: each is read out of the old storage, which holds no value
+// afterwards, and written into the new, which held none.
+func (v inout Vector) grow() {
+	wider := 2
+	if v.cap > 0 {
+		wider = v.cap * 2
+	}
+	to := room(wider)
+	unsafe {
+		// The first len slots of data hold a record each, and to has room for more
+		// than len: every read is of a slot that holds a value, and every write is
+		// to a slot that holds none.
+		for i := 0; i < v.len; i++ {
+			unsafe.Write(unsafe.Add(to, i), unsafe.Read(unsafe.Add(v.data, i)))
+		}
+		// Nothing is left in the old storage, which malloc returned or is null.
+		free(unsafe.Pointer(v.data))
+	}
+	v.data = to
+	v.cap = wider
+}
+
+// Push adds a record at the end. The vector takes the record over.
+func (v inout Vector) Push(r sink Record) {
+	if v.len == v.cap {
+		v.grow()
+	}
+	unsafe {
+		// len < cap, so the slot is inside the storage, and it holds no value.
+		unsafe.Write(unsafe.Add(v.data, v.len), r)
+	}
+	v.len++
+}
+
+// Pop takes the last record out of the vector and returns it, or none when the
+// vector is empty.
+func (v inout Vector) Pop() Record? {
+	if v.len == 0 {
+		return none
+	}
+	v.len--
+	unsafe {
+		// The slot held a record, and is beyond len from here on: nothing reads
+		// it again before a Push writes it.
+		return unsafe.Read(unsafe.Add(v.data, v.len))
+	}
+}
+
+// At calls do with record i, which do may read.
+//
+// # Panics
+//
+// It panics when i is no index of the vector.
+func (v Vector) At(i int, do func(r Record)) {
+	if i < 0 || i >= v.len {
+		panic("vec: index out of range")
+	}
+	unsafe {
+		// 0 <= i < len, so the slot holds a record, which is lent for the call.
+		do(*unsafe.Add(v.data, i))
+	}
+}
+
+// Update calls do with record i, which do may change.
+//
+// # Panics
+//
+// It panics when i is no index of the vector.
+func (v inout Vector) Update(i int, do func(r inout Record)) {
+	if i < 0 || i >= v.len {
+		panic("vec: index out of range")
+	}
+	unsafe {
+		// As in At, and the vector is lent for writing, so nothing else reaches
+		// the record meanwhile.
+		do(&*unsafe.Add(v.data, i))
+	}
+}
+
+// Fit gives back the room the vector does not use.
+func (v inout Vector) Fit() {
+	if v.len == v.cap || v.len == 0 {
+		return
+	}
+	unsafe {
+		// realloc keeps the first len records, as bytes, at the address it
+		// returns: a record is moved by copying its bytes. The old address is
+		// used no more.
+		p := unsafe.Ptr[Record](realloc(unsafe.Pointer(v.data), c.size_t(v.len)*c.size_t(unsafe.Sizeof(*v.data))))
+		if p == unsafe.Null {
+			panic("vec: out of memory")
+		}
+		v.data = p
+	}
+	v.cap = v.len
+}
+
+// cleanup frees the records that are still in the vector, the last one first, and
+// then the storage.
+func (v inout Vector) cleanup() {
+	for v.len > 0 {
+		v.len--
+		unsafe {
+			// The slot holds a record: it is read out, and dies here.
+			_ = unsafe.Read(unsafe.Add(v.data, v.len))
+		}
+	}
+	unsafe {
+		// The storage holds no record, and malloc returned it or it is null.
+		free(unsafe.Pointer(v.data))
+	}
+}

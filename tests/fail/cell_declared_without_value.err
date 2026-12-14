@@ -1,0 +1,25 @@
+error[E0704]: `c` is used before it has a value
+  at fail/cell_declared_without_value.cb:18:7
+   |
+16 |     var c unsafe.Cell[Token]
+   |         ~ `c` is declared here without a value
+17 |     var s Slot
+18 |     p := unsafe.CellData(&c)
+   |          ^^^^^^^^^^^^^^^^^^^ `c` has no value here
+   |
+note: `unsafe.Cell[Token]` has no zero value: a cell starts as the zero value of what it holds, and a `Token` has none. So `c` holds nothing until it is assigned
+help: assign `c` on every way that leads here, or give it a value where it is declared
+
+error[E0704]: `s` is used before it has a value
+  at fail/cell_declared_without_value.cb:19:2
+   |
+17 |     var s Slot
+   |         ~ `s` is declared here without a value
+18 |     p := unsafe.CellData(&c)
+19 |     _, _ = p, s
+   |     ^^^^^^^^^^^ `s` has no value here
+   |
+note: `Slot` has no zero value: its field `token` is a `unsafe.Cell[Token]`, which has no zero value. So `s` holds nothing until it is assigned
+help: assign `s` on every way that leads here, or give it a value where it is declared
+
+cb: found 2 errors; run `cb explain E0704` to read more about the first

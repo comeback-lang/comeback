@@ -1,0 +1,12 @@
+package main
+
+import "c"
+
+extern func pipe(fds [2]c.int) c.int
+
+func main() {
+	var fds [2]c.int
+	unsafe {
+		println(int(pipe(fds)))
+	}
+}

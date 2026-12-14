@@ -1,0 +1,14 @@
+error[E0402]: `0` is an integer constant, but variable `p` is `unsafe.Ptr[int]`
+  at fail/raw_pointer_given_zero.cb:6:26
+  |
+6 |     var p unsafe.Ptr[int] = 0
+  |           ~~~~~~~~~~~~~~~ variable `p` is declared here
+  |                             ^ expected `unsafe.Ptr[int]`, found an integer constant
+  |
+note: a raw pointer is no number, and comeback has no `nil`: the null pointer is written `unsafe.Null`
+help: write the null pointer
+  |
+6 |     var p unsafe.Ptr[int] = unsafe.Null
+  |                             ~~~~~~~~~~~
+
+cb: found 1 error; run `cb explain E0402` to read more about it

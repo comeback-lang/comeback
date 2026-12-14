@@ -1,0 +1,14 @@
+error[E1004]: this `unsafe` block holds nothing that needs one
+  at fail/unsafe_block_only_makes_pointer.cb:7:2
+  |
+7 |     unsafe {
+  |     ^^^^^^ nothing in this block reaches through a raw pointer or calls unchecked code
+  |
+note: an `unsafe` block allows six things: a read or a write through a raw pointer, `unsafe.Read` and `unsafe.Write`, `unsafe.Slice`, an atomic operation, a call of an `extern` function, and a call of an `unsafe func`
+note: making a raw pointer, copying it, comparing it and computing with it need no block; a block is where a reader looks for what the compiler could not check, so one that holds nothing of the kind is a mistake
+help: remove the word `unsafe`, which leaves a plain block
+  |
+7 |     unsafe {
+  |     ------
+
+cb: found 1 error; run `cb explain E1004` to read more about it

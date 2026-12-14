@@ -1,0 +1,9 @@
+package main
+
+import "c"
+
+extern func abs(n c.int) c.int
+extern func abs(n c.long) c.long
+
+func main() {
+}

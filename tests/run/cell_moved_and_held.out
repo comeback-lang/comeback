@@ -1,0 +1,12 @@
+array 3 3 3
+method value lent 3
+method value with a result 13 13
+deferred in a loop 19
+fields 2 2 2 2 4
+moved 22
+in a slice that grows 42 22
+from a result 1
+in a map that grows 8 40
+swapped 42 0
+replaced 42 0
+true true

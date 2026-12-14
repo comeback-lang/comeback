@@ -1,0 +1,395 @@
+package tests
+
+import (
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// The sections of the table of milestone 6, as the plan names its decisions.
+const (
+	theBlock    = "The block"
+	rawPointers = "Raw pointers"
+	unsafeFuncs = "Functions that only a block may call"
+	cells       = "The cell"
+	atomics     = "Atomics"
+	cFunctions  = "C functions"
+	directives  = "Directives"
+	sinkMethods = "`sink` methods in an interface"
+	exitTest    = "The exit test"
+)
+
+// unsafeRules is the exit test of milestone 6 made mechanical: every decision of its
+// plan, each with the programs that run by it and the programs the compiler must
+// reject. A rule is added with the stage that builds its decision.
+var unsafeRules = []rule{
+	{
+		section: theBlock,
+		rule:    "Decision 1: `unsafe { ... }` is a statement, where `unsafe` is a word only there; it is lexical, so a function literal written in a block is inside it and a function called from a block is not",
+		runs:    []use{{"unsafe_blocks", "return *p"}, {"unsafe_blocks", "unsafe := 3"}, {"unsafe_blocks", "add := func(n int) {"}, {"unsafe_blocks", "defer func() {"}, {"unsafe_blocks", "break"}, {"raw_places", "*counterAt += 1"}},
+		fails:   []string{"deref_in_function_called_from_block", "deref_in_literal_called_from_block", "deref_after_block"},
+	},
+	{
+		section: theBlock,
+		rule:    "Decision 2: a block switches off no check, and allows the operations that are errors outside it: a read or a write through a raw pointer, `unsafe.Read`, `unsafe.Write`, `unsafe.Slice`, a call of an `unsafe func`, a call of an `extern` function and an atomic operation",
+		runs:    []use{{"atomic_operations", "return unsafe.AtomicAdd(p, d)"}, {"raw_store_only_use", "p.n = n"}, {"raw_store_only_use", "h.p.tags[i] = tag"}, {"raw_store_only_use", "*whole = T{n: 9, name: \"whole\" + \" value\", tags: []string{\"x\", \"y\"}}"}, {"raw_places", "*p = 7"}, {"raw_places", "head.val *= 10"}, {"raw_methods", "p.Push(1)"}, {"raw_places_move", "v := unsafe.Read(ps)"}, {"raw_places_move", "unsafe.Write(ps, v+\"!\")"}, {"raw_windows", "w := unsafe.Slice(unsafe.Add(d, 1), 3)"}},
+		fails:   []string{"deref_outside_block", "deref_outside_block_in_declaration", "deref_outside_block_in_condition", "deref_outside_block_package_variable", "deref_outside_block_twice", "deref_outside_block_multiline_string", "field_outside_block", "method_outside_block", "unsafe_read_outside_block", "unsafe_write_outside_block", "unsafe_slice_outside_block", "atomic_outside_block", "unsafe_block_keeps_moves", "unsafe_block_keeps_loans", "raw_place_wrong_type", "deref_outside_block_in_for_post", "deref_outside_block_in_if_header", "deref_outside_block_in_switch_header"},
+	},
+	{
+		section:  theBlock,
+		rule:     "Decision 3: making a raw pointer, copying it, converting it, comparing it and computing with it need no block, and neither does the operand of `unsafe.Sizeof`, which is not evaluated",
+		runs:     []use{{"raw_places", "println(unsafe.Sizeof(*p) == unsafe.Sizeof(x))"}, {"raw_places", "a.next = unsafe.Addr(&b)"}, {"raw_windows", "d := unsafe.SliceData(&xs)"}, {"raw_pointers", "unsafe.Add(unsafe.Add(px, 3), -3) == px"}},
+		onlyRuns: "the rule allows; what it leaves to a block is refused under decision 2",
+	},
+	{
+		section:   theBlock,
+		rule:      "Decision 4: a block that holds none of the operations is an error, and so is a block inside a block, which allows nothing more (decision 307)",
+		fails:     []string{"unsafe_block_unused", "unsafe_block_only_makes_pointer", "unsafe_block_nested", "unsafe_block_nested_in_literal"},
+		onlyFails: "the rule refuses; every block of the run cases holds an operation",
+	},
+	{
+		section: rawPointers,
+		rule:    "Decision 10: `*p` is a place of type `T`, and `p.f` stands for `(*p).f`, a method included; an `unsafe.Pointer` names no type and is not dereferenced",
+		runs:    []use{{"raw_places", "println(*p)"}, {"raw_places", "head.next.val++"}, {"raw_places", "**pp = 2"}, {"raw_places", "(*cells)[2] += 30"}, {"raw_places", "println(h.val, h.Value(), (*h).val)"}, {"raw_methods", "println(p.Len(), p.name, total(p.items))"}, {"raw_methods", "println(ps.Size())"}},
+		fails:   []string{"deref_of_untyped_pointer", "field_of_untyped_pointer", "unsafe_read_of_untyped_pointer", "deref_of_null", "raw_pointer_to_array_indexed"},
+	},
+	{
+		section: rawPointers,
+		rule:    "Decision 10: a read copies a value of a copy type, and a string takes a count; `*p = v` frees what the place held, then stores",
+		runs:    []use{{"raw_places_move", "t := *ps"}, {"raw_places_move", "*ps = \"second \" + word(2)"}, {"raw_places_move", "*pr = []int{7, 8, 9}"}, {"raw_places_move", "*pf = File{name: word(2)}"}, {"raw_places_move", "*pp = Pair{a: c.b, b: pp.a + c.a}"}},
+		fails:   []string{"raw_place_wrong_type"},
+	},
+	{
+		section: rawPointers,
+		rule:    "Decision 10: `unsafe.Write(p, v)` takes `v` by `sink` and frees nothing, and `unsafe.Read(p)` yields the value and takes no count; a value of a move type leaves raw storage through `unsafe.Read` only",
+		runs:    []use{{"raw_places_move", "old := unsafe.Read(pr)"}, {"raw_places_move", "unsafe.Write(pr, []int{4})"}, {"raw_places_move", "unsafe.Write(pf, File{name: word(3)})"}, {"raw_places_move", "v := unsafe.Read(unsafe.Add(src, i))"}},
+		fails:   []string{"raw_place_moved_out", "raw_place_field_moved_out", "raw_place_sink_method", "raw_place_method_value_kept", "unsafe_read_not_pointer", "unsafe_read_of_owning_pointer", "unsafe_read_two_arguments", "unsafe_write_wrong_type", "unsafe_write_one_argument", "unsafe_write_moves_value", "unsafe_write_borrowed_value", "unsafe_write_used_as_value", "unsafe_function_as_value", "unsafe_write_deferred", "unsafe_read_deferred"},
+	},
+	{
+		section:  rawPointers,
+		rule:     "Decision 10: a place behind a raw pointer is lent like any other: to a call, to a local borrow, to `replace`, `swap` and `take`, and to a method value that is only called",
+		runs:     []use{{"raw_places", "bump(&*p)"}, {"raw_places_move", "grow(&*pr)"}, {"raw_methods", "items := &p.items"}, {"raw_methods", "whole := &*p"}, {"raw_places_move", "taken := replace(&*pr, []int{1})"}, {"raw_places_move", "if got := take(&*pm) {"}, {"raw_methods", "set := pp.Set"}, {"raw_places_move", "for _, v := range &*pr {"}, {"raw_methods", "defer bump(&p.x)"}, {"raw_maps", "(*pm)[\"b\"] = 2"}, {"raw_maps", "f := &pr.hook"}},
+		onlyRuns: "the rule allows; what is made from the place is a dependent value, refused where it leaves the function under the rules of milestone 5",
+	},
+	{
+		section:  rawPointers,
+		rule:     "Decision 11: a place behind a raw pointer has no owner the compiler knows: it conflicts with no loan, and two pointers to one place are lent to one call",
+		runs:     []use{{"raw_places", "swap(&*p, &*q)"}, {"raw_places", "*q += *p"}, {"raw_places", "head.next.next = head"}},
+		onlyRuns: "the rule takes a check away from raw places only; that every other place is checked as before, inside a block too, is held by `unsafe_block_keeps_loans` under decision 2",
+	},
+	{
+		section: rawPointers,
+		rule:    "Decision 12: `unsafe.Slice(p, n)` yields a window of `n` elements with no source: a local holds it and a call is lent it, it is written through, and it is not stored and not returned",
+		runs:    []use{{"raw_windows_held", "s := p.xs[1:]"}, {"raw_windows_held", "w := &p.a[1:3]"}, {"raw_windows_held", "names := p.name[:1]"}, {"raw_windows_held", "raw := unsafe.Slice(unsafe.SliceData(&p.xs), 3)[1:]"}, {"raw_windows", "println(len(w), cap(w), w[0], w[2])"}, {"raw_windows", "w[0] = 20"}, {"raw_windows", "double(&w)"}, {"raw_windows", "for _, b := range unsafe.Slice(p, n) {"}, {"raw_windows", "late = unsafe.Slice(d, 5)"}, {"raw_windows", "none := unsafe.Slice(d, 0)"}},
+		fails:   []string{"raw_window_returned", "raw_window_variable_returned", "raw_window_stored", "raw_window_appended", "unsafe_slice_negative_length", "unsafe_slice_length_not_integer", "unsafe_slice_of_slice", "addr_of_window"},
+	},
+	{
+		section: unsafeFuncs,
+		rule:    "Decision 13: a function or a method declared `unsafe func` is called only inside a block, in its own package and in another, where it is called now and where the call is deferred",
+		runs:    []use{{"unsafe_func", "fill(p, 4, 3)"}, {"unsafe_func", "b.set(2, 10)"}, {"unsafe_func", "defer fill(p, 4, 0)"}, {"unsafe_func", "put(ph, []int{4, 5})"}, {"unsafe_func_methods", "println(w.get(), w.Cell.get())"}, {"unsafe_func_methods", "pd.bump(unsafe.Addr(&by))"}, {"unsafe_func_methods", "println(c.end())"}, {"unsafe_func_of_other_package", "mem.Fill(p, 3, 9)"}},
+		fails:   []string{"unsafe_func_called_outside_block", "unsafe_method_called_outside_block", "unsafe_func_called_in_declaration", "unsafe_func_deferred_outside_block", "unsafe_func_in_package_variable", "unsafe_func_called_from_literal_after_block", "unsafe_func_of_other_package"},
+	},
+	{
+		section: unsafeFuncs,
+		rule:    "Decision 13: the body of an `unsafe func` is checked like any body: what it does through a raw pointer stands in a block of its own, and so does its call of another `unsafe func`",
+		runs:    []use{{"unsafe_func", "*unsafe.Add(p, i) = v"}, {"unsafe_func", "return sum(p, n) + sum(p, n)"}},
+		fails:   []string{"unsafe_func_body_needs_block", "unsafe_func_calls_unsafe_func"},
+	},
+	{
+		section: unsafeFuncs,
+		rule:    "Decision 13: an `unsafe func` is called only: it is no function value and no method value, and a function literal that makes the call in a block stands where a value is wanted",
+		runs:    []use{{"unsafe_func", "f := func(i int) int { unsafe { return b.get(i) } }"}, {"unsafe_func_of_other_package", "at := func(i int) int { unsafe { return s.At(i) } }"}},
+		fails:   []string{"unsafe_func_as_value", "unsafe_method_as_value", "unsafe_func_as_value_unnamed", "unsafe_func_passed_as_argument", "unsafe_func_of_other_package"},
+	},
+	{
+		section: unsafeFuncs,
+		rule:    "Decision 13: a method declared `unsafe func` implements no method of an interface, for the type, for a type that embeds it and for a union that lists the type, and a program that asks at run time is told the same",
+		runs:    []use{{"unsafe_func_methods", "if g := n.(Getter) {"}, {"unsafe_func_methods", "var n Named = Cell{p: unsafe.Addr(&x)}"}},
+		fails:   []string{"unsafe_method_implements", "unsafe_method_promoted_implements", "unsafe_method_of_union_member"},
+	},
+	{
+		section:   unsafeFuncs,
+		rule:      "Critique, finding 6: `main`, an `init` function and a cleanup method are called with no call written in the program, so none of them is an `unsafe func`",
+		fails:     []string{"unsafe_func_main", "unsafe_func_init", "unsafe_func_cleanup"},
+		onlyFails: "the rule refuses; every run case has a `main` declared without the word",
+	},
+	{
+		section: rawPointers,
+		rule:    "Decision 5: `unsafe.Ptr[T]` and `unsafe.Pointer` are copy types of one word that compare with `==` and `!=`, have no other operator and no index, and whose zero value is the null pointer",
+		runs:    []use{{"raw_pointers", "var p unsafe.Ptr[int]"}, {"raw_pointers", "seen := map[unsafe.Pointer]string{}"}, {"raw_pointers", "c := clone(px)"}, {"unsafe_sizes", "unsafe.Sizeof(p) == unsafe.Sizeof(q)"}},
+		fails:   []string{"raw_pointer_plus_one", "raw_pointer_minus_raw_pointer", "raw_pointer_ordered", "raw_pointer_indexed", "raw_pointer_len", "raw_pointer_printed", "raw_pointers_of_two_types_compared", "method_on_raw_pointer", "constant_of_raw_pointer_type"},
+	},
+	{
+		section: rawPointers,
+		rule:    "Decision 6: the null pointer is written `unsafe.Null`, a constant that fits every raw pointer type and nothing else, and has no type of its own",
+		runs:    []use{{"raw_pointers", "p == unsafe.Null"}, {"raw_pointers", "isNull(unsafe.Null)"}, {"raw_pointers", "case unsafe.Null:"}, {"raw_pointers", "h == Handle(unsafe.Null)"}},
+		fails:   []string{"null_without_type", "null_assigned_to_int", "null_as_any", "null_printed", "null_converted_to_int", "sizeof_of_null", "raw_pointer_compared_with_none", "raw_pointer_compared_with_number", "raw_pointer_given_zero", "null_compared_with_null"},
+	},
+	{
+		section: rawPointers,
+		rule:    "Decision 7: type arguments are read on every type name, and accepted on `unsafe.Ptr` and `unsafe.Cell` only, each with exactly one",
+		runs:    []use{{"raw_pointers", "next  unsafe.Ptr[Node]"}, {"raw_pointers", "unsafe.Ptr[int16](u)"}},
+		fails:   []string{"type_arguments_not_yet", "type_arguments_on_own_type", "raw_pointer_without_type_argument", "raw_pointer_with_two_type_arguments", "raw_pointer_generic_as_value"},
+	},
+	{
+		section: rawPointers,
+		rule:    "Decision 8: an `unsafe.Ptr[T]` is assignable to `unsafe.Pointer`; every other conversion is written, and a number converts only as a `uintptr`, to `unsafe.Pointer`",
+		runs:    []use{{"raw_pointers", "var q unsafe.Pointer = p"}, {"raw_pointers", "unsafe.Pointer(uintptr(u)) == u"}, {"raw_pointers", "unsafe.Ptr[Node](h)"}, {"raw_pointers", "u == d, d == u"}},
+		fails:   []string{"untyped_pointer_to_typed_without_conversion", "typed_pointer_to_other_typed", "uintptr_to_typed_pointer", "int_to_pointer", "raw_pointer_converted_to_int", "raw_pointer_to_uintptr_without_conversion", "raw_pointer_lent_as_untyped", "owning_pointer_to_raw", "owning_pointer_converted_to_raw", "raw_pointer_named_by_import"},
+	},
+	{
+		section: rawPointers,
+		rule:    "Decision 9: `unsafe.Addr(&place)` yields the address of a place that holds a value, and lends nothing (critique, finding 5)",
+		runs:    []use{{"raw_pointers", "px := unsafe.Addr(&x)"}, {"raw_pointers", "unsafe.Addr(&pair.b)"}, {"raw_pointers", "e := unsafe.Addr(&s[2])"}},
+		fails:   []string{"addr_without_borrow", "addr_of_value", "addr_of_map_entry", "addr_of_moved", "addr_of_no_value", "unsafe_addr_of_borrow_after_move"},
+	},
+	{
+		section: rawPointers,
+		rule:    "Decision 9: `unsafe.SliceData(&s)` and `unsafe.StringData(s)` yield the pointer to the first element and to the bytes",
+		runs:    []use{{"raw_pointers", "d := unsafe.SliceData(&s)"}, {"raw_pointers", "unsafe.StringData(text) != unsafe.Null"}},
+		fails:   []string{"slice_data_of_string", "string_data_of_slice"},
+	},
+	{
+		section: rawPointers,
+		rule:    "Decision 9: `unsafe.Add(p, n)` moves a typed pointer by elements and an untyped one by bytes, and `n` may be negative",
+		runs:    []use{{"raw_pointers", "unsafe.Add(unsafe.Add(px, 3), -3) == px"}, {"raw_pointers", "uintptr(unsafe.Add(u, 3))-uintptr(u)"}},
+		fails:   []string{"add_to_number", "add_by_float"},
+	},
+	{
+		section: rawPointers,
+		rule:    "Decision 9: `unsafe.Sizeof`, `unsafe.Alignof` and `unsafe.Offsetof` are constants of type `uintptr` whose operand is not evaluated, and agree with the layout of the code",
+		runs:    []use{{"unsafe_sizes", "stepMixed(pm) == unsafe.Sizeof(m)"}, {"unsafe_sizes", "println(unsafe.Sizeof(count()), calls)"}, {"unsafe_sizes", "var buf [word]byte"}, {"unsafe_sizes", "unsafe.Offsetof(m.k)"}},
+		fails:   []string{"sizeof_of_type", "offsetof_not_field", "offsetof_promoted_field"},
+	},
+	{
+		section: cells,
+		rule:    "Decision 14: `unsafe.Cell[T]` holds one `T`, has its layout and its zero value, and frees what it holds; a type that holds a cell is a move type and is not cloned",
+		runs:    []use{{"cell_lent_sites", "n unsafe.Cell[int64]"}, {"cell_package_variable", "var hits Counter"}, {"cell_of_move_types", "names unsafe.Cell[[]string]"}, {"cell_of_move_types", "token: unsafe.Cell[Token](Token{id: id}),"}, {"cell_of_move_types", "b = build(5)"}, {"cell_moved_and_held", "e := d"}, {"cell_moved_and_held", "println(\"swapped\", swapped.Value(), cs[0].Value())"}},
+		fails:   []string{"cell_used_after_move", "cell_cloned", "cell_without_zero_value", "cell_declared_without_value", "cell_without_type_argument", "cell_as_constant", "cell_in_extern"},
+	},
+	{
+		section: cells,
+		rule:    "Decision 14: nothing reads or writes a cell but `unsafe.CellData(&c)`, which yields the `unsafe.Ptr[T]` to what it holds and needs no block; reaching through the pointer does",
+		runs:    []use{{"cell_lent_sites", "p := unsafe.CellData(&c.n)"}, {"cell_package_variable", "return *unsafe.CellData(&c.n)"}, {"cell_of_move_types", "*p = append(*p, name)"}, {"cell_of_move_types", "old := unsafe.Read(p)"}},
+		fails:   []string{"cell_read_as_value", "cell_assigned_value", "cell_in_arithmetic", "cell_printed", "cell_selector", "cell_literal", "cell_data_of_no_cell", "cell_data_without_borrow", "cell_data_deref_outside_block", "cell_type_as_value"},
+	},
+	{
+		section:  cells,
+		rule:     "Critique, finding 1: a value whose type holds a cell is never copied while it is lent: a call, a method, a held receiver, an interface value and its method table, a deferred call, a `...` parameter and every look at the value reach it where it is (the verifier's tests hold MIR to it, and the emitter's test reads the module)",
+		runs:     []use{{"cell_lent_sites", "bump(c)"}, {"cell_lent_sites", "c.Inc()"}, {"cell_lent_sites", "f := c.Inc"}, {"cell_lent_sites", "through(c)"}, {"cell_lent_sites", "twice(i)"}, {"cell_lent_sites", "defer bump(c)"}, {"cell_lent_sites", "bumpEach(cs...)"}, {"cell_lent_sites", "bumpPair(p)"}, {"cell_lent_sites", "array(arr)"}, {"cell_lent_sites", "bump(r)"}, {"cell_in_interface", "n unsafe.Cell[int64]"}, {"cell_wrapped", "println(\"promoted\", w.Value())"}, {"cell_moved_and_held", "defer c.Inc()"}, {"cell_moved_and_held", "apply(c.Inc, 3)"}, {"cell_looked_at", "_ = c"}, {"cell_looked_at", "return s.(int) != none"}, {"cell_looked_at", "println(\"optional\", o == none, o != none)"}, {"atomic_operations", "println(\"lock\", mu.TryLock(), mu.TryLock())"}},
+		onlyRuns: "the rule is about the code cb makes for a program, and refuses none",
+	},
+	{
+		section:   cells,
+		rule:      "Critique, finding 3: a type that holds a cell is not compared and is no key of a map",
+		fails:     []string{"cell_compared", "cell_as_map_key"},
+		onlyFails: "the rule refuses; the run cases tell two counters apart by what they count",
+	},
+	{
+		section: cells,
+		rule:    "Critique, finding 4: `unsafe.Cell[T](v)` is a construction that takes `v` by `sink` and yields a new value; it is no place, it is made from no borrow and no window, and nothing converts between a cell and what it holds",
+		runs:    []use{{"cell_package_variable", "c := Counter{name: \"c\", n: unsafe.Cell[int64](40)}"}, {"cell_of_move_types", "names: unsafe.Cell[[]string]([]string{\"first\"}),"}},
+		fails:   []string{"cell_converted_to_value", "cell_made_of_other_type", "cell_made_of_borrow", "cell_made_moves_value", "cell_data_of_value"},
+	},
+	{
+		section: cells,
+		rule:    "Critique, finding 5: `unsafe.CellData(&c)` names a place that holds a value, moves nothing and lends nothing; it is taken on a place that can only be read: a receiver in the default mode, a parameter that is lent, a package variable",
+		runs:    []use{{"cell_package_variable", "hits.Inc()"}, {"cell_package_variable", "bump(hits)"}, {"cell_lent_sites", "func (c Counter) Inc() {"}, {"atomic_operations", "func (l Lock) TryLock() bool {"}},
+		fails:   []string{"cell_data_of_moved", "cell_borrow_used_after_move", "cell_named_while_borrowed"},
+	},
+	{
+		section: atomics,
+		rule:    "Decision 15: the seven atomic operations are functions of package `unsafe` on an `unsafe.Ptr[T]`, each in a block and each sequentially consistent; `AtomicAdd` yields the sum, `AtomicAnd` and `AtomicOr` what was there, and `AtomicCompareAndSwap` whether it stored",
+		runs:    []use{{"atomic_operations", "return unsafe.AtomicLoad(p)"}, {"atomic_operations", "unsafe.AtomicStore(p, v)"}, {"atomic_operations", "return unsafe.AtomicSwap(p, v)"}, {"atomic_operations", "return unsafe.AtomicCompareAndSwap(p, old, new)"}, {"atomic_operations", "println(\"and\", unsafe.AtomicAnd(unsafe.Addr(&f), 0b0110), f, \"or\", unsafe.AtomicOr(unsafe.Addr(&f), 0b1000_0001), f)"}, {"atomic_operations", "unsafe.AtomicAdd(unsafe.Addr(&g), 1)"}},
+		fails:   []string{"atomic_outside_block", "atomic_on_no_pointer", "atomic_value_of_other_type", "atomic_load_dropped", "atomic_deferred", "atomic_as_value"},
+	},
+	{
+		section: atomics,
+		rule:    "Decision 15: `T` is an integer type of 8, 16, 32 or 64 bits that is a copy type, or a raw pointer type; the three operations that compute take integers only; a counter and a lock are built by hand from a cell and these",
+		runs:    []use{{"atomic_operations", "unsafe.AtomicAdd(unsafe.Addr(&a), 1), unsafe.AtomicAdd(unsafe.Addr(&b), 2)"}, {"atomic_operations", "unsafe.AtomicSwap(at, py) == px"}, {"atomic_operations", "unsafe.AtomicStore(unsafe.Addr(&any), unsafe.Pointer(py))"}, {"atomic_operations", "return unsafe.AtomicCompareAndSwap(p, 0, 1)"}, {"atomic_operations", "var hits Counter"}},
+		fails:   []string{"atomic_on_other_type", "atomic_arithmetic_on_pointer"},
+	},
+	{
+		section: cFunctions,
+		rule:    "Decision 16: `extern func` declares a C function at package level, with no body, no receiver and no type parameters; `extern blocking func` and a parameter list that ends in `...` wait for milestone 11",
+		runs:    []use{{"extern_calls", "extern func abs(n c.int) c.int"}, {"extern_calls", "extern func free(p sink unsafe.Pointer)"}},
+		fails:   []string{"extern_function_with_body", "extern_function_with_receiver", "extern_blocking_function", "extern_variadic", "extern_variadic_as_in_c", "extern_named_as_keyword", "extern_parameter_named_twice"},
+	},
+	{
+		section: cFunctions,
+		rule:    "Decision 16: an `extern` function is called only, inside a block, where it is called now and where the call is deferred; it is no function value",
+		runs:    []use{{"extern_calls", "println(int(abs(-7)), int(labs(-8)), int(llabs(-9000000000)))"}, {"extern_calls", "defer free(unsafe.Pointer(p))"}, {"extern_calls", "memset(unsafe.Pointer(p), 65, 4)"}},
+		fails:   []string{"extern_called_outside_block", "extern_called_in_declaration", "extern_deferred_outside_block", "extern_in_package_variable", "extern_as_value", "extern_passed_as_argument", "extern_of_other_package"},
+	},
+	{
+		section: cFunctions,
+		rule:    "Decision 16: the name is the C symbol, and export by its first letter applies as written: a package declares the functions it calls and exports functions of comeback around them",
+		runs:    []use{{"extern_in_package", "libc.Atoi(\"42\")"}, {"extern_calls", "func Len(s string) int {"}},
+		fails:   []string{"extern_of_other_package"},
+	},
+	{
+		section: cFunctions,
+		rule:    "Decision 16: a mode on a parameter is written on a raw pointer only and checks nothing: the argument is the pointer, written without `&`",
+		runs:    []use{{"extern_calls", "extern func realloc(p sink unsafe.Pointer, n c.size_t) unsafe.Pointer"}, {"extern_calls", "extern func memcpy(dst inout unsafe.Pointer, src unsafe.Pointer, n c.size_t) unsafe.Pointer"}, {"extern_calls", "free(unsafe.Pointer(grown))"}},
+		fails:   []string{"extern_mode_on_number", "extern_argument_borrowed", "extern_argument_borrowed_for_number"},
+	},
+	{
+		section: cFunctions,
+		rule:    "Decision 17: the types of C are package `c`, held by cb as `unsafe` is; each is a defined type of its own at the width the target's C gives it",
+		runs:    []use{{"c_types", "var n c.int = 21"}, {"c_types", "unsafe.Sizeof(c.long(0)) == unsafe.Sizeof(p)"}, {"c_types", "int(c.ushort(s))"}},
+		fails:   []string{"c_type_mixed_with_int", "c_types_mixed", "c_name_not_in_package", "c_method", "unsafe_name_not_in_package", "unsafe_import_not_used"},
+	},
+	{
+		section: cFunctions,
+		rule:    "Decision 18: an `extern` signature names the types of package `c`, raw pointers and the numbers whose width the name fixes, a defined type over one of them included, with one result or none; everything else is an error that says what to write",
+		runs:    []use{{"extern_calls", "extern func llabs(n c.longlong) c.longlong"}, {"extern_calls", "extern func htons(n c.ushort) c.ushort"}, {"extern_calls", "extern func sqrt(x float64) float64"}, {"extern_calls", "extern func floorf(x c.float) c.float"}, {"extern_calls", "extern func strtol(s unsafe.Ptr[c.char], end unsafe.Ptr[unsafe.Ptr[c.char]], base c.int) c.long"}, {"extern_calls", "extern func close(fd Fd) c.int"}},
+		fails:   []string{"extern_parameter_int", "extern_parameter_uint", "extern_parameter_bool", "extern_parameter_string", "extern_parameter_slice", "extern_parameter_array", "extern_parameter_struct", "extern_parameter_owning_pointer", "extern_parameter_function", "extern_parameter_interface", "extern_parameter_map", "extern_result_struct", "extern_result_optional", "extern_result_fails", "extern_two_results", "extern_argument_of_other_type", "extern_parameter_with_cleanup", "extern_result_with_cleanup"},
+	},
+	{
+		section: cFunctions,
+		rule:    "Decision 19: two declarations of one symbol pass the same values, in whatever types they write them; `main` and the names cb keeps for itself are not declared; a declaration that no call uses asks the linker for nothing (a symbol the linker does not find is E0308, held by the tests of the build driver)",
+		runs:    []use{{"extern_in_package", "extern func strlen(s unsafe.Pointer) c.ulong"}, {"extern_calls", "extern func a_function_that_no_library_has(n c.int) c.int"}},
+		fails:   []string{"extern_declared_in_two_ways", "extern_declared_twice", "extern_main", "extern_main_void", "extern_init", "extern_environ", "extern_stack_low"},
+	},
+	{
+		section: cFunctions,
+		rule:    "Decision 19 and critique, finding 8: a program may declare a function that the support routines of cb call, with the values they pass; the module then holds one declaration, the one of the routines",
+		runs:    []use{{"extern_calls", "extern func write(fd c.int, p unsafe.Ptr[byte], n c.size_t) c.ssize_t"}, {"extern_calls", "extern func free(p sink unsafe.Pointer)"}},
+		fails:   []string{"extern_differs_from_runtime", "extern_variadic_in_runtime"},
+	},
+	{
+		section: cFunctions,
+		rule:    "Decision 20: `c.Errno()` yields the number of the last error of C as a `c.int`, takes no argument, is called only and needs no block",
+		runs:    []use{{"c_errno", "return Errno{code: c.Errno()}"}, {"c_errno", "bad := c.Errno()"}, {"c_errno", "println(c.Errno() == bad)"}},
+		fails:   []string{"c_errno_with_argument", "c_errno_as_value", "c_errno_assigned_to_int"},
+	},
+	{
+		section:  cFunctions,
+		rule:     "Decision 21: a struct of C types is laid out as C lays out the same declaration, so that a pointer to one is given to C",
+		runs:     []use{{"c_types", "unsafe.Offsetof(h.flags), unsafe.Offsetof(h.size)"}, {"c_struct_layout", "println(int(unsafe.Offsetof(m.tag)), int(unsafe.Offsetof(m.count)), int(unsafe.Offsetof(m.flag)), int(unsafe.Offsetof(m.weight)), int(unsafe.Offsetof(m.last)))"}, {"c_struct_layout", "println(int(writev(1, unsafe.Addr(&pieces[0]), 2)))"}, {"c_struct_layout", "memcpy(unsafe.Pointer(unsafe.Addr(&to)), unsafe.Pointer(unsafe.Addr(&from)), c.size_t(unsafe.Sizeof(from)))"}},
+		onlyRuns: "a layout is a fact about every struct, and no program is refused by it",
+	},
+	{
+		section: directives,
+		rule:    "Decision 22: a directive is a `//cb:` comment directly above a declaration, after its doc comment; one that is unknown, misplaced or misused is an error; `//cb:nopreempt` marks a function or a method with a body, an `unsafe func` included, and changes no code (the MIR case shows the mark)",
+		runs:    []use{{"directive_nopreempt", "//cb:nopreempt\nfunc (s inout Stack) Push(n int) {"}, {"directive_nopreempt", "//\n//cb:nopreempt\nfunc sum(s Stack) int {"}, {"directive_nopreempt", "//cb:nopreempt\nunsafe func first(s Stack) int {"}},
+		fails:   []string{"directive_unknown", "directive_unknown_far", "directive_above_blank_line", "directive_inside_function", "directive_on_type", "directive_with_text_after", "directive_written_twice", "directive_build", "directive_on_extern", "directive_on_variable", "directive_on_constant", "directive_before_doc_comment", "directive_near_one_not_built"},
+	},
+	{
+		section: sinkMethods,
+		rule:    "Decision 23: an interface lists a method as `sink M()`, and a type implements it with any receiver mode, since `sink` grants the most; a method that asks for more than an interface grants does not fit it, between two interfaces too, and a method with a `sink` receiver that an embedded field has is not a method of the outer type",
+		runs:    []use{{"sink_interface_receivers", "func (f sink File) Close() {"}, {"sink_interface_receivers", "func (p Pipe) Close() {"}, {"sink_interface_receivers", "func (s inout Sock) Close() {"}, {"sink_interface_receivers", "var h Closer = Wrapped{"}, {"sink_interface_forms", "var w Closer = u"}},
+		fails:   []string{"sink_receiver_where_interface_reads", "sink_receiver_where_interface_changes", "sink_interface_stored_in_one_that_reads", "sink_interface_narrowed_to_inout", "sink_interface_method_from_embedded_field", "sink_method_from_embedded_field_where_interface_reads", "sink_receiver_in_named_union"},
+	},
+	{
+		section: sinkMethods,
+		rule:    "Decision 23: a call consumes the interface value, and is allowed where the value may be moved from, by the test of a `sink` method of a struct: a whole local or a `sink` parameter, a field of one, what a pointer owns, in `defer` and in a function literal that owns the value; never through a value that is only lent, borrowed, or held by a slice, a loop or a package",
+		runs:    []use{{"sink_interface_receivers", "c.Close()"}, {"sink_interface_forms", "defer a.Shut()"}, {"sink_interface_forms", "shut := func(s sink Shutter) {"}, {"sink_interface_forms", "Closer(File{tok: Token{id: 8}, name: \"t\", data: []int{1, 2}}).Close(8)"}, {"sink_interface_places", "b.second.Close()"}, {"sink_interface_places", "p.Close()"}},
+		fails:   []string{"sink_interface_method_on_lent_value", "sink_interface_method_on_inout_parameter", "sink_interface_method_on_element", "sink_interface_method_on_loop_variable", "sink_interface_method_in_literal", "sink_interface_method_in_deferred_literal", "sink_interface_method_on_package_variable", "sink_interface_method_in_loop", "sink_interface_method_while_borrowed", "sink_union_method_on_lent_value"},
+	},
+	{
+		section: sinkMethods,
+		rule:    "Decision 23: nothing holds the value after the call, on any way through the function: a use of it is a use after a move, and what was not consumed on a way is freed there",
+		runs:    []use{{"sink_interface_places", "pick(false)"}, {"sink_interface_receivers", "println(k.Name())"}},
+		fails:   []string{"sink_interface_value_used_after_call", "sink_interface_value_used_in_argument", "sink_interface_value_used_after_branch", "sink_interface_field_used_after_call", "sink_union_value_used_after_call", "sink_interface_value_used_after_defer"},
+	},
+	{
+		section: sinkMethods,
+		rule:    "Decision 23: such a method has no method value, which could be called twice, and a `defer` of it gets no way to drop its error",
+		runs:    []use{{"sink_interface_forms", "a.Close(next(&n)) or return"}, {"sink_interface_forms", "defer b.Shut()"}},
+		fails:   []string{"sink_interface_method_as_value", "sink_interface_method_deferred_with_error"},
+	},
+	{
+		section:  sinkMethods,
+		rule:     "Finding 2: the entry of a method listed as `sink` in a method table always consumes the value: it moves it into a `sink` receiver, and for any other receiver it calls and then frees the whole value, the outer one for a method of an embedded field; the caller frees the box and nothing else; for a copy type and a move type, held in the word and in a box, and on a union by the method of the member it holds",
+		runs:     []use{{"sink_interface_receivers", "var d Closer = Small{tok: Token{id: 4}}"}, {"sink_interface_receivers", "var e Closer = Tiny{tok: Token{id: 5}}"}, {"sink_interface_receivers", "var f Closer = Code(6)"}, {"sink_interface_receivers", "var g Closer = Label{"}, {"sink_interface_forms", "var h Handle = File{"}, {"sink_interface_forms", "var p Handle = Pipe{"}, {"sink_interface_forms", "defer c.Shut()"}},
+		onlyRuns: "the rule is about what a correct program does, under the sanitizer with its leak check; the verifier holds the form of the call (`TestVerifyHoldsAConsumingCallToItsForm`, `TestAConsumedValueIsGone`) and `TestAMethodListedAsSinkConsumesTheValue` reads the entries in the module",
+	},
+	{
+		section:  exitTest,
+		rule:     "The exit programs: a growable vector of a move type and a doubly linked list, each a package on `malloc` and `free` whose user writes no block; a safe `Write` over the `write` of C, with its error; and a counter made from a cell and the atomic operations, held in a package variable",
+		runs:     []use{{"unsafe_vector", "v.Update(3, func(r inout vec.Record) {"}, {"unsafe_vector", "v.Push(vec.Record{Name: names[i], Tags: tags(i)})"}, {"unsafe_list", "if gone := l.Remove(\"c\") {"}, {"unsafe_list", "l.EachBack(func(e list.Entry) {"}, {"unsafe_stdout", "func Write(fd int, p []byte) int ! Errno {"}, {"unsafe_stdout", "return Errno(c.Errno())"}, {"unsafe_counter", "return unsafe.AtomicAdd(p, d)"}, {"unsafe_counter", "var requests = Counter{name: \"requests\"}"}},
+		onlyRuns: "the programs are what the milestone is for, and each rule they lean on has its must-fail cases under its decision; `TestTheExitProgramsKeepTheirBlocksInside` holds that the packages do the unsafe work and that `main` does none",
+	},
+}
+
+// pending lists the must-fail cases of forms that a later stage of milestone 6 brings
+// to life: each is a gate that the stage replaces with the cases of its decision.
+var pending = []string{}
+
+// unsafeNamed returns the must-fail cases that the table of milestone 6 names. The
+// tables of the earlier milestones leave them to it: a case such as a raw pointer
+// compared with `none` has a code of an earlier family and is about this milestone.
+func unsafeNamed() map[string]bool {
+	named := map[string]bool{}
+	for _, r := range unsafeRules {
+		for _, name := range r.fails {
+			named[name] = true
+		}
+	}
+	for _, name := range pending {
+		named[name] = true
+	}
+	return named
+}
+
+// TestEveryDecisionOfMilestone6HasItsCases holds the table to the tree: every decision
+// has a program that runs by it and one that must fail, or says why not, and every
+// must-fail case of the families E10xx (`unsafe`) and E11xx (`extern`, package `c`,
+// directives) belongs to a decision.
+func TestEveryDecisionOfMilestone6HasItsCases(t *testing.T) {
+	named, _ := checkRules(t, unsafeRules)
+	for _, name := range pending {
+		named[name] = true
+	}
+	paths, err := filepath.Glob("fail/*.err")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range paths {
+		expected, _ := readCase(path)
+		m := errorHeader.FindStringSubmatch(expected)
+		if m == nil || m[1] < "E1000" || m[1] >= "E1200" {
+			continue
+		}
+		name := strings.TrimSuffix(filepath.Base(path), ".err")
+		if !named[name] {
+			t.Errorf("the must-fail case %s (%s) belongs to no decision of the table of milestone 6", name, m[1])
+		}
+	}
+}
+
+// TestTheExitProgramsKeepTheirBlocksInside holds the point of the vector and of the
+// list: all that the compiler cannot check is inside the package, behind functions
+// that are safe to call, so the program that uses the package names `unsafe` nowhere.
+// It also holds the packages to the forms the plan asks of them, so that a later
+// rewrite cannot turn either into a program that no longer tests raw storage.
+func TestTheExitProgramsKeepTheirBlocksInside(t *testing.T) {
+	cases := []struct {
+		main, pkg string
+		forms     []string
+	}{
+		{"run/unsafe_vector/main.cb", "run/unsafe_vector/vec/vec.cb", []string{"extern func malloc(", "extern func realloc(", "extern func free(", "unsafe.Write(unsafe.Add(to, i), unsafe.Read(unsafe.Add(v.data, i)))", "func (v inout Vector) cleanup() {", "func (v inout Vector) Pop() Record? {", "func (v Vector) At(i int, do func(r Record)) {"}},
+		{"run/unsafe_list/main.cb", "run/unsafe_list/list/list.cb", []string{"extern func malloc(", "extern func free(", "prev: prev, next: next", "whole := unsafe.Read(n)", "func (l inout List) cleanup() {", "func (l inout List) Remove(key string) Entry? {", "func (l List) EachBack(do func(e Entry)) {"}},
+	}
+	for _, tc := range cases {
+		main, ok := readCase(tc.main)
+		if !ok {
+			t.Errorf("no exit program %s", tc.main)
+			continue
+		}
+		if strings.Contains(main, "unsafe") {
+			t.Errorf("%s names `unsafe`: the program that uses the package must need no block", tc.main)
+		}
+		pkg, ok := readCase(tc.pkg)
+		if !ok {
+			t.Errorf("no package %s", tc.pkg)
+			continue
+		}
+		for _, form := range tc.forms {
+			if !strings.Contains(pkg, form) {
+				t.Errorf("%s no longer holds %q", tc.pkg, form)
+			}
+		}
+	}
+}

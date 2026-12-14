@@ -1,0 +1,10 @@
+error[E1006]: `p.a` cannot reach what `p` points at: an `unsafe.Pointer` does not say what is there
+  at fail/field_of_untyped_pointer.cb:13:11
+   |
+13 |         println(p.a)
+   |                 ^ this pointer has no type to read or write
+   |
+note: `unsafe.Pointer` is a raw pointer to anything, as `void*` is in C: it can be stored, compared and passed on, and what it points at is reached through a pointer that names a type
+help: say what the pointer points at with a conversion: `unsafe.Ptr[T](p)`, with the type for `T`
+
+cb: found 1 error; run `cb explain E1006` to read more about it

@@ -1,0 +1,20 @@
+package main
+
+type Closer interface {
+	sink Close() ! error
+}
+
+type File struct {
+	name string
+	data []byte
+}
+
+func (f sink File) Close() ! error {
+	println("close", f.name)
+}
+
+func main() {
+	var c Closer = File{name: "a"}
+	defer func() { c.Close() or { println("failed") } }()
+	println("body")
+}

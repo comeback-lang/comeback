@@ -1,0 +1,10 @@
+error[E0422]: `println` cannot write `p`, which is of type `unsafe.Pointer`
+  at fail/raw_pointer_printed.cb:7:10
+  |
+7 |     println(p)
+  |             ^ a raw pointer is an address
+  |
+note: the builtin `println` writes numbers, strings and booleans; formatting of other values arrives with the standard library
+help: to write the address as a number, convert it: `uintptr(p)`
+
+cb: found 1 error; run `cb explain E0422` to read more about it

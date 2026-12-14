@@ -82,6 +82,13 @@ type emitter struct {
 	// memory; allocating lists those routines.
 	asks       bool
 	allocating map[string]bool
+	// ofC holds the functions of C that the module may declare for the support
+	// routines and for the emitter's own code. A program that declares one of them
+	// with `extern` shares that declaration: a module has one for a symbol.
+	ofC map[string]rtir.CFunction
+	// externs holds the declaration the module has for each function of C that the
+	// program declares with `extern`, by symbol.
+	externs map[string]string
 	// guarded is set when the function has a second check of an index, a bound, a
 	// position or a tag: it then gets the block those checks leave to.
 	guarded bool
@@ -110,6 +117,8 @@ func Emit(p mir.Program, opts Options) string {
 	}
 	e.twins = lendsForWriting(p)
 	e.allocating = rtir.Allocating()
+	e.ofC = rtir.CFunctions(e.on)
+	e.externs = map[string]string{}
 	e.m = llvmir.New(path.Base(strings.ReplaceAll(p.File.Path, "\\", "/")))
 	for _, g := range p.Globals {
 		e.m.Variable(llvmir.Global(g.Name) + " = internal global " + e.ty(g.Type) + " zeroinitializer")
@@ -225,7 +234,14 @@ func (e *emitter) define(comment string, name string, params []string, lines []s
 	}
 	list := strings.Join(params, ", ")
 	if e.frame < largeFrame {
-		out = append(out, "define internal void "+name+"("+list+")"+e.attributes()+" {", "entry:")
+		inline := ""
+		if e.f.Extern != "" {
+			// The call of C stands where the program wrote it, in every build, and a
+			// function of C that is declared and never called leaves no symbol for
+			// the linker to look for.
+			inline = " alwaysinline"
+		}
+		out = append(out, "define internal void "+name+"("+list+")"+inline+e.attributes()+" {", "entry:")
 		out = append(out, lines...)
 		out = append(out, "}")
 		return strings.Join(out, "\n")
@@ -321,7 +337,7 @@ func (e *emitter) shape(u types.Type) string {
 		return stringType
 	case types.KindSlice:
 		return sliceType
-	case types.KindMap, types.KindPointer:
+	case types.KindMap, types.KindPointer, types.KindRaw:
 		return "ptr"
 	case types.KindFunc:
 		return funcType
@@ -369,6 +385,18 @@ func (e *emitter) inMemory(t types.Type) bool {
 		return true
 	}
 	return false
+}
+
+// inPlace reports whether an argument that is lent goes to the function as the address
+// of the place it lives in, and not as a copy of its bytes: a value that holds a cell.
+// What the function writes through the cell is then written in the value of the
+// caller, and what another writes there meanwhile is seen by the function; a copy
+// would be a second cell that nobody else looks at.
+//
+// Every other value that is lent may be handed over as a copy of its bytes: outside a
+// cell, storage that is lent for reading does not change.
+func (e *emitter) inPlace(arg mir.Arg) bool {
+	return arg.Pass == mir.PassLend && arg.Value.Kind == mir.OperandCopy && e.p.Types.HoldsCell(arg.Value.Type)
 }
 
 // size returns the size of a type in bytes, as a constant LLVM computes for the
@@ -620,7 +648,7 @@ func (e *emitter) value(o mir.Operand) string {
 			return "0.0"
 		case e.isInt(o.Type) || e.kind(o.Type) == types.KindBool:
 			return "0"
-		case e.kind(o.Type) == types.KindMap || e.kind(o.Type) == types.KindPointer:
+		case e.kind(o.Type) == types.KindMap || e.kind(o.Type) == types.KindPointer || e.kind(o.Type) == types.KindRaw:
 			return "null"
 		}
 		return "zeroinitializer"

@@ -1,0 +1,10 @@
+error[E0199]: `extern` functions that take any number of arguments are not supported yet
+  at fail/extern_variadic.cb:8:47
+  |
+8 | extern func printf(format unsafe.Ptr[c.char], args ...c.int) c.int
+  |                                               ^^^^^^^^^^^^^ not supported by this version of cb
+  |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: a function of C that ends in `...`, as `printf` does, cannot be declared yet: declare and call one that takes a fixed list, as `write` or `puts` does
+
+cb: found 1 error; run `cb explain E0199` to read more about it

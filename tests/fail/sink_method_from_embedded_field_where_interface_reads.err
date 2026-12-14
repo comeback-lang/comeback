@@ -1,0 +1,17 @@
+error[E0606]: `Outer` does not implement `Reader`: it gets `Close` from its embedded field `File`, where the method has a `sink` receiver, and such a method is not promoted
+  at fail/sink_method_from_embedded_field_where_interface_reads.cb:39:17
+   |
+21 | func (f sink File) Close() {
+   |      ~~~~~~~~~~~~~ `Close` takes its receiver by `sink`
+  ...
+30 |     Close()
+   |     ~~~~~~~ the interface asks for `Close()`
+  ...
+39 |     var c Reader = Outer{File: File{tok: Token{id: 1}, name: "a"}, n: 1}
+   |           ~~~~~~ variable `c` is declared here
+   |                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is of type `Outer`, and variable `c` is a `Reader`
+   |
+note: a method with a `sink` receiver takes ownership of the value it is called on; reached through the outer value it would take a field out of it with nothing to show it, so such a method is not promoted, and `Outer` has no `Close` of its own
+help: list the method as `sink Close()` in `Reader`, and declare it on `Outer`: `func (x sink Outer) Close() { x.File.Close() }`
+
+cb: found 1 error; run `cb explain E0606` to read more about it

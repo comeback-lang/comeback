@@ -1,0 +1,29 @@
+error[E0812]: `c.n` is read while `r` borrows from it for writing
+  at fail/cell_named_while_borrowed.cb:13:7
+   |
+12 |     r := &c
+   |          ~~ `r` borrows from `c.n` here, to write through it
+13 |     p := unsafe.CellData(&c.n)
+   |          ^^^^^^^^^^^^^^^^^^^^^ `c.n` is read here
+14 |     q := unsafe.Addr(&c.m)
+15 |     r.m = 4
+   |     ~~~~~~~ `r` is used here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+help: use `r` for the last time before this, or reach the value through `r` until then
+
+error[E0812]: `c.m` is read while `r` borrows from it for writing
+  at fail/cell_named_while_borrowed.cb:14:7
+   |
+12 |     r := &c
+   |          ~~ `r` borrows from `c.m` here, to write through it
+13 |     p := unsafe.CellData(&c.n)
+14 |     q := unsafe.Addr(&c.m)
+   |          ^^^^^^^^^^^^^^^^^ `c.m` is read here
+15 |     r.m = 4
+   |     ~~~~~~~ `r` is used here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+help: use `r` for the last time before this, or reach the value through `r` until then
+
+cb: found 2 errors; run `cb explain E0812` to read more about the first

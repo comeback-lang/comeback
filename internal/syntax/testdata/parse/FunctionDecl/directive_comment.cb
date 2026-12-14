@@ -1,0 +1,5 @@
+package main
+
+// cb:nopreempt is written above a function.
+/*cb:nopreempt*/
+func a() {}

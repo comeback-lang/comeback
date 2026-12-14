@@ -1,0 +1,14 @@
+error[E1003]: `abs` is an `extern` function, which only an `unsafe` block may call
+  at fail/extern_called_in_declaration.cb:8:7
+  |
+5 | extern func abs(n c.int) c.int
+  | ~~~~~~ `abs` is declared `extern` here
+ ...
+8 |     n := abs(-3)
+  |          ^^^^^^^ this call stands outside every `unsafe` block
+  |
+note: a function of C is not checked by the compiler: that the declaration says what the function really takes, that every pointer it is given points where the function expects, and that it keeps none of them for later is for the program to get right. An `unsafe` block marks where it does
+help: put this statement and the ones that use what it declares in a block: `unsafe { ... }`
+help: or declare the variable before the block and assign to it inside
+
+cb: found 1 error; run `cb explain E1003` to read more about it

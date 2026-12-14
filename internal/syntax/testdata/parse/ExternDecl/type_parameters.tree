@@ -1,0 +1,10 @@
+File package=main
+
+error[E1101]: `extern` function `swap` has type parameters
+  at ExternDecl/type_parameters.cb:3:17
+  |
+3 | extern func swap[T any](a unsafe.Ptr[T], b unsafe.Ptr[T])
+  | ~~~~~~ `extern` declares a function that is written in C
+  |                 ^^^^^^^ a function of C takes the types its declaration names
+  |
+help: declare the C function with the types it has in C, and write the function with type parameters in comeback, around a call of it

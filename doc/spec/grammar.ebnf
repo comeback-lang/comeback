@@ -119,13 +119,19 @@ interpreted_string_lit = `"` { unicode_value | byte_value } `"` .
 // ---- Source files
 //
 // Besides the keywords above, comeback has contextual keywords: inout, sink, view, from,
-// shared, or, extern, blocking and enum. The lexer returns them as identifiers, and they
-// are keywords only where a production below names them.
+// shared, or, extern, blocking, enum and unsafe. The lexer returns them as identifiers,
+// and they are keywords only where a production below names them.
+//
+// A directive is a line comment that starts with //cb: and no space, on a line of its
+// own in the lines directly above a top level declaration, after the doc comment of
+// that declaration: a word to the compiler about the declaration. This version knows
+// //cb:nopreempt, above a function or a method with a body. A directive is a comment
+// to the productions below, and an error where it is unknown or stands elsewhere.
 
 SourceFile    = PackageClause ";" { ImportDecl ";" } { TopLevelDecl ";" } .
 PackageClause = "package" PackageName .
 PackageName   = identifier .
-TopLevelDecl  = Declaration | FunctionDecl | MethodDecl .
+TopLevelDecl  = Declaration | FunctionDecl | MethodDecl | ExternDecl .
 
 // The imports of a file stand before its other declarations. The name of an import
 // is the name in the package clause of the package it imports, unless the import
@@ -161,8 +167,14 @@ ExpressionList = Expression { "," Expression } .
 // follows the names it applies to, so a parameter that has a mode has a name, which may
 // be "_": in (sink Writer) the word sink is the name of the parameter.
 
-FunctionDecl = "func" identifier Signature Block .
-MethodDecl   = "func" Receiver identifier Signature Block .
+//
+// A function or a method declared with "unsafe" may be called only inside an unsafe
+// block. An "extern" declaration names a function that is written in C: its name is the
+// symbol of that function, and it has no body.
+
+FunctionDecl = [ "unsafe" ] "func" identifier Signature Block .
+MethodDecl   = [ "unsafe" ] "func" Receiver identifier Signature Block .
+ExternDecl   = "extern" "func" identifier Signature .
 Receiver     = "(" [ identifier [ Mode ] ] Type ")" .
 Mode         = "inout" [ "var" ] | "sink" .
 
@@ -181,10 +193,16 @@ ParameterDecl = [ IdentifierList [ Mode ] ] [ "..." ] Type .
 // "!" makes a result type, a value or an error; it binds loosest and does not chain.
 // In a parameter list a name followed by "!" is a type.
 
+//
+// Type arguments follow the name of a type that takes types, with no space before the
+// "[": unsafe.Ptr[int] is a raw pointer to an int. In an expression such a type is a
+// PrimaryExpr with an Index, as in the conversion unsafe.Ptr[int](p).
+
 Type      = [ PlainType ] "!" PlainType | PlainType .
 PlainType = CoreType { "?" } .
-CoreType  = TypeName | TypeLit | "(" Type ")" .
+CoreType  = TypeName [ TypeArgs ] | TypeLit | "(" Type ")" .
 TypeName  = identifier | QualifiedIdent .
+TypeArgs  = "[" TypeList [ "," ] "]" .
 
 // A name of another package is written with the name the file knows the package by.
 // In an expression it is a PrimaryExpr with a Selector; whether the name before the dot
@@ -229,7 +247,7 @@ StatementList = { Statement ";" } .
 
 Statement = Declaration | LabeledStmt | SimpleStmt | ReturnStmt | BreakStmt |
             ContinueStmt | FallthroughStmt | Block | IfStmt | SwitchStmt | ForStmt |
-            DeferStmt .
+            DeferStmt | UnsafeStmt .
 
 SimpleStmt     = ExpressionStmt | IncDecStmt | Assignment | ShortVarDecl .
 ExpressionStmt = Expression .
@@ -247,6 +265,13 @@ FallthroughStmt = "fallthrough" .
 // computed where the statement stands; the call runs when the function returns.
 
 DeferStmt = "defer" Expression .
+
+// In an unsafe block the operations that the compiler cannot check are allowed: reading
+// and writing through a raw pointer, and calling a function of C or one declared with
+// "unsafe". Every other rule holds in the block as outside it. The "{" stands on the
+// line of "unsafe"; where no "{" follows, unsafe is the name of a package.
+
+UnsafeStmt = "unsafe" Block .
 
 // With a short declaration in place of its condition, an "if" tests an optional or a
 // result for presence: the first block runs with the value, the second without it.

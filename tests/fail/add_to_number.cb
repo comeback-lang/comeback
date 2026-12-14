@@ -1,0 +1,9 @@
+package main
+
+import "unsafe"
+
+func main() {
+	n := 1
+	p := unsafe.Add(n, 1)
+	_ = p
+}

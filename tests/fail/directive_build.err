@@ -1,0 +1,10 @@
+error[E0199]: `//cb:build` lines are not supported yet
+  at fail/directive_build.cb:3:1
+  |
+3 | //cb:build linux
+  | ^^^^^^^^^^^^^^^^ not supported by this version of cb
+  |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: until then every file of a package is built for every target; keep what differs between targets apart by other means
+
+cb: found 1 error; run `cb explain E0199` to read more about it

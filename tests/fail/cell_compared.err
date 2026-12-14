@@ -1,0 +1,19 @@
+error[E0425]: values of type `Counter` cannot be compared with `==`
+  at fail/cell_compared.cb:11:12
+   |
+11 |     println(a == b, a.n == b.n)
+   |               ^^ `==` is not defined on `Counter`
+   |
+note: a `Counter` holds a cell, and a cell is never compared: a comparison would read what the cell holds, which another may be writing while the value is lent for reading
+help: give the type a method that compares, written by the code that knows when its cells may be read
+
+error[E1009]: `a.n` is of type `unsafe.Cell[int64]`, which has no operator `==`
+  at fail/cell_compared.cb:11:22
+   |
+11 |     println(a == b, a.n == b.n)
+   |                         ^^ a cell is not read as the value it holds
+   |
+note: a cell is storage that may be written while it is lent for reading, so the compiler cannot say what it holds at any moment: safe code moves a cell, lends it and frees it, and never looks inside
+help: the code that owns the cell reaches what it holds through a raw pointer, in an `unsafe` block: `unsafe.CellData(&a.n)` is that pointer
+
+cb: found 2 errors; run `cb explain E0425` to read more about the first

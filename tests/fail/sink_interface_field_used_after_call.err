@@ -1,0 +1,12 @@
+error[E0703]: `b.c` is used after it was moved
+  at fail/sink_interface_field_used_after_call.cb:37:10
+   |
+36 |     b.c.Close()
+   |     ~~~ `b.c` is consumed here: `Closer` lists `Close` as `sink`
+37 |     println(b.c.Name())
+   |             ^^^^^^^^^^ `b.c` holds no value here
+   |
+note: an interface value owns what it holds, so `Closer` is a move type: each value has one owner, and a value that is moved is no longer where it was
+help: a method that an interface lists as `sink` takes over the value it is called on, so the call is the last use of `b.c`: read what is needed from `b.c` before `Close` is called
+
+cb: found 1 error; run `cb explain E0703` to read more about it

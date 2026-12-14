@@ -17,6 +17,9 @@ type Package struct {
 	Path  string // its import path; the name of the package where there is no module
 	Name  string // the name in its package clause
 	Files []int  // its files, as indices into the files of the tree
+	// Builtin is set for a package that cb holds itself, `unsafe` or `c`: it has no
+	// files, and the checker declares what it holds (see holdPackages).
+	Builtin bool
 }
 
 // Import is one import of a file: At is the offset where its path is written, and
@@ -56,6 +59,7 @@ func (c *checker) setUp(packages []Package, imports []Import, target int) {
 	}
 	c.info.Types.SetPackages(shown)
 	c.shownAll = shown
+	c.holdPackages()
 	c.offered = map[string]bool{}
 	c.enterFile(c.firstFile(c.goal))
 	c.current = c.pkg
@@ -419,14 +423,19 @@ func (c *checker) unusedImports() {
 		spec := c.importOf[obj]
 		p := c.info.Packages[o.Imported]
 		s := c.tree.Node(spec)
-		c.report(diag.Diagnostic{
+		d := diag.Diagnostic{
 			Code:    diag.UnusedImport,
 			Message: "`" + p.Path + "` is imported and not used",
 			Primary: diag.Label{Span: c.span(s.B), Text: "nothing in this file uses `" + o.Name + "`"},
 			Notes:   []string{"an import that nothing uses is a mistake more often than not: a name that was removed, or a package that was meant"},
 			Fixes:   []diag.Fix{{Span: c.wholeLines(c.importSpan(spec)), Replacement: "", Text: "remove the import"}},
 			Help:    []string{"to import a package only for what its `init` functions do, name it `_`: `import _ " + c.text(s.B) + "`"},
-		})
+		}
+		if p.Builtin {
+			// A package that cb holds itself has no `init` function.
+			d.Help = []string{}
+		}
+		c.report(d)
 	}
 }
 
@@ -524,7 +533,8 @@ func (c *checker) member(node int32, q int32) {
 		c.refusedName[node] = true
 		c.notInPackage(node, q)
 		return
-	case !types.Exported(name):
+	case !types.Exported(name) && !c.info.Packages[pkg].Builtin:
+		// The types of package `c` have the names C gives them, which start low.
 		c.refusedName[node] = true
 		c.notExported(node, q, obj)
 		return
@@ -547,8 +557,13 @@ func (c *checker) notInPackage(node int32, q int32) {
 	names := c.scopes[c.pkgScopes[o.Imported]].names
 	best, nearest := "", 3
 	sorted := sortedNames(names)
+	// Every name of a package that cb holds itself can be used: the types of package
+	// `c` have the names C gives them.
+	exports := func(candidate string) bool {
+		return p.Builtin || types.Exported(candidate)
+	}
 	for _, candidate := range sorted {
-		if !types.Exported(candidate) {
+		if !exports(candidate) {
 			continue
 		}
 		if dist := distance(strings.ToLower(name), strings.ToLower(candidate)); dist < nearest && len(name) > 2 {
@@ -557,13 +572,17 @@ func (c *checker) notInPackage(node int32, q int32) {
 	}
 	lower := ""
 	for _, candidate := range sorted {
-		if !types.Exported(candidate) && strings.EqualFold(candidate, name) {
+		if !exports(candidate) && strings.EqualFold(candidate, name) {
 			lower = candidate
 		}
 	}
 	switch {
 	case best != "":
-		d.Fixes = []diag.Fix{{Span: c.span(n.B), Replacement: best, Text: "the package has a " + c.what(names[best]) + " with a similar name"}}
+		what := c.what(names[best])
+		if what == "builtin" {
+			what = "function" // of a package that cb holds itself
+		}
+		d.Fixes = []diag.Fix{{Span: c.span(n.B), Replacement: best, Text: "the package has a " + what + " with a similar name"}}
 	case lower != "":
 		at := c.info.Objects[names[lower]]
 		d.Related = []diag.Label{{Span: c.span(at.Ident), Text: "`" + lower + "` is declared here, and it is not exported: its name starts with a lower case letter"}}
@@ -571,11 +590,13 @@ func (c *checker) notInPackage(node int32, q int32) {
 	default:
 		exported := []string{}
 		for _, candidate := range sorted {
-			if types.Exported(candidate) {
+			if exports(candidate) {
 				exported = append(exported, candidate)
 			}
 		}
-		if len(exported) == 0 {
+		if p.Builtin {
+			d.Notes = []string{"package `" + o.Name + "` is part of cb, and holds " + nameList(exported)}
+		} else if len(exported) == 0 {
 			d.Notes = []string{"package `" + o.Name + "` exports nothing: none of its names starts with an upper case letter"}
 		} else {
 			d.Notes = []string{"package `" + o.Name + "` exports " + nameList(exported)}
@@ -786,7 +807,7 @@ func (c *checker) methodElsewhere(fi int32, base int32, q int32) {
 		param = c.tree.Name(recv.A)
 	}
 	own := "My" + o.Name
-	c.report(diag.Diagnostic{
+	d := diag.Diagnostic{
 		Code:    diag.MethodOnOtherPackage,
 		Message: "a method cannot be declared on `" + written + "`, a type of another package",
 		Primary: diag.Label{Span: c.span(base), Text: "`" + o.Name + "` is declared in package `" + p.Path + "`"},
@@ -796,7 +817,15 @@ func (c *checker) methodElsewhere(fi int32, base int32, q int32) {
 			"write a function that takes the value: `func " + name + "(" + param + " " + written + ", ...)`",
 			"or declare a type of this package over it, `type " + own + " " + written + "`, and declare the method on `" + own + "`; a value converts between the two where the conversion is written",
 		},
-	})
+	}
+	if p.Builtin {
+		// A package that cb holds itself: there is no declaration to show.
+		own = "My" + strings.ToUpper(o.Name[:1]) + o.Name[1:]
+		d.Primary.Text = "`" + o.Name + "` is a type of package `" + p.Path + "`, which is part of cb"
+		d.Related = []diag.Label{}
+		d.Help[1] = "or declare a type of this package over it, `type " + own + " " + written + "`, and declare the method on `" + own + "`; a value converts between the two where the conversion is written"
+	}
+	c.report(d)
 }
 
 // methodThroughAlias reports a method whose receiver is a name of this package, declared

@@ -1,0 +1,11 @@
+error[E0199]: deferred calls of `unsafe.Write` are not supported yet
+  at fail/unsafe_write_deferred.cb:9:9
+  |
+9 |         defer unsafe.Write(p, 2)
+  |               ^^^^^^^^^^^^^^^^^^ not supported by this version of cb
+  |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: defer a function literal that makes the call: `defer func() { unsafe.Write(p, 2) }()`
+help: the literal reads the arguments when it runs, at the end of the function, not at the `defer` statement
+
+cb: found 1 error; run `cb explain E0199` to read more about it

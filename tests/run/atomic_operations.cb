@@ -1,0 +1,115 @@
+package main
+
+import "unsafe"
+
+// Counter is a counter that many may count on at once: its methods only read their
+// receiver, and count through the cell.
+type Counter struct {
+	n unsafe.Cell[int64]
+}
+
+func (c Counter) Add(d int64) int64 {
+	p := unsafe.CellData(&c.n)
+	unsafe {
+		return unsafe.AtomicAdd(p, d)
+	}
+}
+
+func (c Counter) Load() int64 {
+	p := unsafe.CellData(&c.n)
+	unsafe {
+		return unsafe.AtomicLoad(p)
+	}
+}
+
+func (c Counter) Store(v int64) {
+	p := unsafe.CellData(&c.n)
+	unsafe {
+		unsafe.AtomicStore(p, v)
+	}
+}
+
+func (c Counter) Swap(v int64) int64 {
+	p := unsafe.CellData(&c.n)
+	unsafe {
+		return unsafe.AtomicSwap(p, v)
+	}
+}
+
+func (c Counter) CompareAndSwap(old int64, new int64) bool {
+	p := unsafe.CellData(&c.n)
+	unsafe {
+		return unsafe.AtomicCompareAndSwap(p, old, new)
+	}
+}
+
+// Lock is a lock that spins: 0 is free and 1 is held.
+type Lock struct {
+	held unsafe.Cell[uint32]
+}
+
+func (l Lock) TryLock() bool {
+	p := unsafe.CellData(&l.held)
+	unsafe {
+		return unsafe.AtomicCompareAndSwap(p, 0, 1)
+	}
+}
+
+func (l Lock) Unlock() {
+	p := unsafe.CellData(&l.held)
+	unsafe {
+		unsafe.AtomicStore(p, 0)
+	}
+}
+
+var hits Counter
+
+type Flags uint8
+
+func main() {
+	c := Counter{}
+	println("add", c.Add(1), c.Add(2), c.Add(-10), c.Load())
+	c.Store(40)
+	println("swap", c.Swap(41), c.Load())
+	println("cas", c.CompareAndSwap(40, 1), c.Load(), c.CompareAndSwap(41, 42), c.Load())
+
+	mu := Lock{}
+	println("lock", mu.TryLock(), mu.TryLock())
+	mu.Unlock()
+	println("lock", mu.TryLock(), mu.TryLock())
+
+	hits.Add(1)
+	hits.Add(1)
+	println("hits", hits.Load())
+
+	var a int8 = 127
+	var b uint16 = 65535
+	var d int32 = -1
+	var e uint64 = 1 << 63
+	var f Flags = 0b1010
+	var g uint = 7
+	var h uintptr = 9
+	unsafe {
+		println("wraps", unsafe.AtomicAdd(unsafe.Addr(&a), 1), unsafe.AtomicAdd(unsafe.Addr(&b), 2), unsafe.AtomicAdd(unsafe.Addr(&d), 1), unsafe.AtomicAdd(unsafe.Addr(&e), e))
+		println("and", unsafe.AtomicAnd(unsafe.Addr(&f), 0b0110), f, "or", unsafe.AtomicOr(unsafe.Addr(&f), 0b1000_0001), f)
+		println("words", unsafe.AtomicSwap(unsafe.Addr(&g), 8), g, unsafe.AtomicAdd(unsafe.Addr(&h), 1), h)
+		unsafe.AtomicAdd(unsafe.Addr(&g), 1)
+		unsafe.AtomicCompareAndSwap(unsafe.Addr(&g), 9, 10)
+		println("dropped", g)
+	}
+
+	x, y := 1, 2
+	px, py := unsafe.Addr(&x), unsafe.Addr(&y)
+	slot := px
+	var none unsafe.Ptr[int]
+	unsafe {
+		at := unsafe.Addr(&slot)
+		println("pointer", unsafe.AtomicLoad(at) == px, unsafe.AtomicSwap(at, py) == px, *unsafe.AtomicLoad(at))
+		println("pointer cas", unsafe.AtomicCompareAndSwap(at, px, none), unsafe.AtomicCompareAndSwap(at, py, unsafe.Null), slot == unsafe.Null)
+		unsafe.AtomicStore(at, px)
+		println("pointer store", *slot)
+		var any unsafe.Pointer
+		unsafe.AtomicStore(unsafe.Addr(&any), unsafe.Pointer(py))
+		println("untyped", unsafe.AtomicLoad(unsafe.Addr(&any)) == unsafe.Pointer(py))
+	}
+}

@@ -148,6 +148,10 @@ const (
 // through: the slice it is an element of, or the pointer that owns it. Receiver is set
 // with it when what is held is what the receiver of a method call is lent, and not an
 // argument.
+//
+// Given is set on a temporary that holds a value on its way into the call of a method
+// which an interface lists as `sink`: the name of the method. The value was moved
+// there to be consumed. Only the messages of the ownership checker use it.
 type Local struct {
 	Kind      LocalKind
 	Name      string // as the program wrote it; empty for a temporary
@@ -160,6 +164,7 @@ type Local struct {
 	Lent      bool
 	Part      bool
 	Receiver  bool
+	Given     string
 	Span      source.Span
 }
 
@@ -182,6 +187,26 @@ type Func struct {
 	// Bound is set for the function behind a method value: its one capture is the
 	// receiver, and it calls the method with what it is given.
 	Bound bool
+	// Unsafe is set for a function declared `unsafe func`: a call of it stands in an
+	// `unsafe` block, nothing makes a function value of it, and neither the compiler
+	// nor the runtime calls it by itself.
+	Unsafe bool
+	// NoPreempt is set for a function declared below the directive `//cb:nopreempt`:
+	// its body holds no preemption point. Nothing reads the mark before the runtime of
+	// goroutines puts such points in; it is recorded, and the text form shows it. It
+	// stands on a function that a declaration wrote, with a body: never on a function
+	// literal, the function behind a method value, or a function of C.
+	NoPreempt bool
+	// Extern is the symbol of a function of C, for a function declared `extern func`:
+	// the function is then the call of that symbol and nothing else, with one
+	// statement, an RvExtern. The rules of Unsafe hold for it as well. Empty for
+	// every other function.
+	Extern string
+	// UnsafeBlocks holds the spans of the `unsafe` blocks of the declaration the
+	// function was made from, the blocks of the function literals in it included: a
+	// function literal, a deferred call and a method value are functions of their own,
+	// and each carries the blocks of the declaration it was written in.
+	UnsafeBlocks []source.Span
 	// Kept is where the program stores, returns or gives away a function literal that
 	// it first held in a variable, which is what makes the literal own what it
 	// captured. It is empty for a literal that is kept where it is written, and for
@@ -277,10 +302,60 @@ type Operand struct {
 // UsesBase reports whether an assignment reads, or writes through, its place Base.
 func (s Stmt) UsesBase() bool {
 	switch s.Rv {
-	case RvWindow, RvMapEntry, RvMapEnd, RvMapNext, RvMapKey, RvMapValue, RvMapLookup, RvMapTake, RvTag, RvReplace:
+	case RvWindow, RvMapEntry, RvMapEnd, RvMapNext, RvMapKey, RvMapValue, RvMapLookup, RvMapTake, RvTag, RvReplace, RvAddr:
 		return true
 	}
 	return false
+}
+
+// AtomicOp is the operation of an RvAtomic.
+type AtomicOp uint8
+
+// The atomic operations, with what each takes in Args and what it yields.
+const (
+	AtomicNone           AtomicOp = iota
+	AtomicLoad                    // nothing; what is there
+	AtomicStore                   // the value to store; nothing
+	AtomicSwap                    // the value to store; what was there
+	AtomicCompareAndSwap          // the value expected and the value to store; whether it was stored, a bool
+	AtomicAdd                     // the number to add; the sum, which wraps
+	AtomicAnd                     // the bits to keep; what was there
+	AtomicOr                      // the bits to set; what was there
+)
+
+// Takes returns how many values an atomic operation takes beside the pointer, and -1
+// for a number that names no operation.
+func (a AtomicOp) Takes() int {
+	switch a {
+	case AtomicLoad:
+		return 0
+	case AtomicStore, AtomicSwap, AtomicAdd, AtomicAnd, AtomicOr:
+		return 1
+	case AtomicCompareAndSwap:
+		return 2
+	}
+	return -1
+}
+
+// String returns the name of an atomic operation in the text form of MIR.
+func (a AtomicOp) String() string {
+	switch a {
+	case AtomicLoad:
+		return "load"
+	case AtomicStore:
+		return "store"
+	case AtomicSwap:
+		return "swap"
+	case AtomicCompareAndSwap:
+		return "compare and swap"
+	case AtomicAdd:
+		return "add"
+	case AtomicAnd:
+		return "and"
+	case AtomicOr:
+		return "or"
+	}
+	return "?"
 }
 
 // Op is an operator of a unary or binary rvalue.
@@ -401,6 +476,45 @@ const (
 	// this is where what they were lent is used. The destination is a temporary of
 	// type `int` that nothing reads.
 	RvRunDefers
+	// RvAddr is the address of the place Base, as a raw pointer. The place stays as
+	// it is: it must hold a value, nothing is lent, and the pointer carries no loan.
+	RvAddr
+	// RvData is the address of the first element of the slice A, or of the bytes of
+	// the string A, as a raw pointer. A is read and stays where it is.
+	RvData
+	// RvOffset is the raw pointer A moved by B elements of what it points at, and by
+	// B bytes for an `unsafe.Pointer`. B may be negative, and the result wraps: it
+	// claims nothing of what is there.
+	RvOffset
+	// RvPointee makes the destination, a Ref local, stand for what the raw pointer A
+	// points at: the place `*p`. Nothing is lent and nothing is checked: the storage
+	// has no owner that the compiler knows, and it is taken to hold a value, as what
+	// an `inout` parameter stands for does. Mut is always set: the place may be
+	// written.
+	RvPointee
+	// RvRead is what the raw pointer A points at, taken out as it is: no count is
+	// taken for a string, and the destination owns the value. Whether the storage
+	// still holds one afterwards is for the program to keep track of.
+	RvRead
+	// RvRawSlice is a window of B elements that starts where the raw pointer A points.
+	// The destination is a dependent local of a slice type; the window has no source,
+	// so nothing is lent and nothing is checked.
+	RvRawSlice
+	// RvAtomic is the atomic operation Atomic on the storage the raw pointer A points
+	// at, an integer or a raw pointer, with the values Args: see AtomicOp. Each is
+	// sequentially consistent: it happens at one point of one order that every thread
+	// sees. The destination is what the operation yields, and for AtomicStore a
+	// temporary of type `int` that nothing reads.
+	RvAtomic
+	// RvExtern is the call of the function of C that the function it stands in was
+	// declared for with `extern`: the parameters of that function are the arguments,
+	// in their order, and the destination is its result, or a temporary of type `int`
+	// that nothing reads when the C function returns nothing. It is the one statement
+	// of such a function, and stands nowhere else.
+	RvExtern
+	// RvErrno is the number of the last error a function of C reported on this
+	// thread, read from where the C library of the target keeps it: `c.Errno()`.
+	RvErrno
 )
 
 // StmtKind says what a statement does.
@@ -444,6 +558,7 @@ type Stmt struct {
 	Dest   Place
 	Rv     RvalueKind
 	Op     Op
+	Atomic AtomicOp // RvAtomic
 	A      Operand
 	B      Operand
 	Base   Place
@@ -471,10 +586,17 @@ type Stmt struct {
 }
 
 // Binds reports whether an assignment makes its destination, a local that stands for a
-// place, stand for one, and stores nothing: an entry of a map, or the key or the value
-// at a position of it.
+// place, stand for one, and stores nothing: an entry of a map, the key or the value at
+// a position of it, or what a raw pointer points at.
 func (s Stmt) Binds() bool {
-	return s.Kind == StmtAssign && (s.Rv == RvMapEntry || (s.Flag && (s.Rv == RvMapKey || s.Rv == RvMapValue)))
+	return s.Kind == StmtAssign && (s.Rv == RvMapEntry || s.Rv == RvPointee || (s.Flag && (s.Rv == RvMapKey || s.Rv == RvMapValue)))
+}
+
+// Crosses reports whether a statement is one of the operations that only an `unsafe`
+// block may hold: it reaches storage through a raw pointer. The verifier holds every
+// one of them to lie inside the span of a block.
+func (s Stmt) Crosses() bool {
+	return s.Kind == StmtAssign && (s.Rv == RvPointee || s.Rv == RvRead || s.Rv == RvRawSlice || s.Rv == RvAtomic)
 }
 
 // Captured reports whether a local is one of the parameters that stand for what a
@@ -546,6 +668,12 @@ const (
 	// TermCallMethod calls a method through an interface value: Args[0] is the value,
 	// and Slot the position of the method among those its interface type asks for. The
 	// other arguments, the results and the block to continue at are those of a TermCall.
+	//
+	// The value is lent to the call, for writing when the interface lists the method
+	// as `inout`. A method that the interface lists as `sink` is given the value: it
+	// is moved out of a local, whole, and the call consumes it. What it held is taken
+	// over or freed by the entry of the method in the table, and the box it was kept
+	// in is freed by the call itself. Nothing is left in the local afterwards.
 	TermCallMethod
 	// TermIs continues at Then when A, a whole local of an interface type, holds a
 	// value of the type Type, and at Else otherwise. When Type is an interface type

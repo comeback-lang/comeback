@@ -58,6 +58,8 @@ type lowerer struct {
 	loose  bool
 	// writes is set while a place is lowered that is borrowed to be written.
 	writes bool
+	// unsafe has the span of every `unsafe` block of the program.
+	unsafe []source.Span
 	// unused is a call that stands as a statement: whatever it yields is dropped.
 	unused int32
 
@@ -108,6 +110,14 @@ func Lower(tree syntax.Tree, info check.Info) mir.Program {
 	l.prog = mir.Program{File: tree.File, Funcs: []mir.Func{}, Globals: []mir.Global{}, Start: []int32{}, Main: -1, Packages: []mir.Package{}, Files: []mir.File{}}
 	for p, pkg := range info.Packages {
 		l.prog.Packages = append(l.prog.Packages, mir.Package{Prefix: l.prefix(int32(p)), Name: pkg.Name})
+	}
+	// The `unsafe` blocks of the program, read from the tree and not from the checker:
+	// the verifier holds what the checker allowed against them.
+	l.unsafe = []source.Span{}
+	for _, n := range tree.Nodes {
+		if n.Kind == syntax.NodeUnsafe {
+			l.unsafe = append(l.unsafe, n.Span)
+		}
 	}
 	for range tree.Files {
 		l.prog.Files = append(l.prog.Files, mir.File{Imports: []mir.Import{}})
@@ -242,7 +252,10 @@ func Lower(tree syntax.Tree, info check.Info) mir.Program {
 		}
 	}
 	for fi, cf := range info.Funcs {
-		if !cf.Abstract && !cf.Lit {
+		switch {
+		case cf.Extern:
+			l.extern(int32(fi))
+		case !cf.Abstract && !cf.Lit:
 			l.function(int32(fi))
 		}
 	}
@@ -264,12 +277,29 @@ func Lower(tree syntax.Tree, info check.Info) mir.Program {
 	return l.prog
 }
 
+// blocksAt returns the `unsafe` blocks that a function has to do with: those written
+// in it, and those it is written in, which a function literal is. The offsets of a
+// build name one place of one file, so a span lies in a block only where the program
+// wrote it there.
+func (l *lowerer) blocksAt(span source.Span) []source.Span {
+	out := []source.Span{}
+	for _, b := range l.unsafe {
+		if b.Start < span.End && span.Start < b.End {
+			out = append(out, b)
+		}
+	}
+	return out
+}
+
 // signature returns a function with its parameters and results, and no body yet.
 func (l *lowerer) signature(name string, cf check.Func, caps []capture) mir.Func {
 	f := mir.Func{Pkg: cf.Pkg, File: cf.File, Name: name, Span: l.tree.Node(cf.Decl).Span, Params: []int32{}, Results: []int32{}, Locals: []mir.Local{}, Blocks: []mir.Block{}}
 	if cf.Lit && cf.Escapes && cf.EscapesAt != cf.Decl {
 		f.Kept = l.tree.Node(cf.EscapesAt).Span
 	}
+	f.Unsafe = cf.Unsafe
+	f.NoPreempt = cf.NoPreempt
+	f.UnsafeBlocks = l.blocksAt(f.Span)
 	// What a literal captures comes first: each is a place of the function around it,
 	// which the literal reaches where it is.
 	for _, c := range caps {
@@ -329,6 +359,27 @@ func (l *lowerer) signature(name string, cf check.Func, caps []capture) mir.Func
 		f.Results = append(f.Results, add(obj, mir.LocalResult))
 	}
 	return f
+}
+
+// extern gives a function declared with `extern` its body: the one statement that
+// calls the function of C with the parameters, and stores what it returns.
+func (l *lowerer) extern(fi int32) {
+	cf := l.info.Funcs[fi]
+	f := l.prog.Funcs[l.funcAt[fi]]
+	f.Extern = cf.Name
+	// The blocks of the file say where its calls may stand, not what it holds.
+	f.UnsafeBlocks = []source.Span{}
+	dest := int32(len(f.Locals))
+	if len(f.Results) == 1 {
+		dest = f.Results[0]
+	} else {
+		f.Locals = append(f.Locals, mir.Local{Kind: mir.LocalTemp, Type: types.Int, Span: f.Span})
+	}
+	f.Blocks = []mir.Block{{
+		Stmts: []mir.Stmt{{Kind: mir.StmtAssign, Rv: mir.RvExtern, Dest: mir.LocalPlace(dest), Span: f.Span}},
+		Term:  mir.Term{Kind: mir.TermReturn, Span: f.Span},
+	}}
+	l.prog.Funcs[l.funcAt[fi]] = f
 }
 
 // function lowers the body of one function of the program.
@@ -784,6 +835,11 @@ func (l *lowerer) hold(o mir.Operand, span source.Span) mir.Place {
 	if l.isTemp(o) {
 		return o.Place
 	}
+	if o.Kind == mir.OperandCopy && l.bits(o.Place) && l.info.Types.HoldsCell(o.Type) {
+		// What is only lent stays lent, and a value that holds a cell stays where it
+		// is as long as it is lent: see view.
+		return mir.LocalPlace(l.stand(o.Place, o.Type, false, span))
+	}
 	local := l.temp(o.Type, span)
 	if o.Kind == mir.OperandCopy && l.bits(o.Place) && !l.info.Types.IsCopy(o.Type) {
 		// What is only lent stays lent in the temporary.
@@ -807,6 +863,13 @@ func (l *lowerer) fix(o mir.Operand, span source.Span) mir.Operand {
 func (l *lowerer) view(o mir.Operand, span source.Span) mir.Place {
 	if l.isTemp(o) {
 		return o.Place
+	}
+	if o.Kind == mir.OperandCopy && l.info.Types.HoldsCell(o.Type) {
+		// A value that holds a cell is never copied while it is only looked at: a
+		// cell may be written while it is lent for reading, so a copy would be read
+		// while another writes, and would then go its own way. The temporary stands
+		// for the place instead.
+		return mir.LocalPlace(l.stand(o.Place, o.Type, false, span))
 	}
 	local := l.temp(o.Type, span)
 	if o.Kind == mir.OperandCopy && !l.info.Types.IsCopy(o.Type) {

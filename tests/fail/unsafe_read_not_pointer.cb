@@ -1,0 +1,10 @@
+package main
+
+import "unsafe"
+
+func main() {
+	x := 1
+	unsafe {
+		println(unsafe.Read(x))
+	}
+}

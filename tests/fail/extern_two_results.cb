@@ -1,0 +1,12 @@
+package main
+
+import "c"
+
+extern func div(a c.int, b c.int) (c.int, c.int)
+
+func main() {
+	unsafe {
+		q, r := div(7, 2)
+		println(int(q), int(r))
+	}
+}

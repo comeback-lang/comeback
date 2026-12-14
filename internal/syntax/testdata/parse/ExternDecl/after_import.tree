@@ -1,0 +1,24 @@
+File package=main
+  FuncDecl extern
+    name: Ident getpid
+    signature: Signature
+      results:
+        Param
+          type: Selector
+            operand: Ident c
+            name: Ident int
+  ImportDecl
+    ImportSpec
+      path: String "c"
+
+error[E0101]: an `import` declaration stands before the other declarations of its file
+  at ExternDecl/after_import.cb:5:1
+  |
+3 | extern func getpid() c.int
+  |        ~~~~ the `func` declaration that comes first
+4 |
+5 | import "c"
+  | ^^^^^^ this import comes after a declaration
+  |
+note: a file names what it imports at its top, right after the package clause, so that one look there says what the file depends on
+help: move the import above the first declaration of the file

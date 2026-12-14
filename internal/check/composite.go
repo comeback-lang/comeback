@@ -39,11 +39,23 @@ func (c *checker) selector(node int32) operand {
 		return invalid()
 	}
 	c.complete(x.typ)
+	raw := false
 	if T.Under(x.typ) == types.KindPointer {
 		// Fields and methods are reached through the pointer, as in Go.
 		x = c.pointee(x)
 		x.node = n.A
 		c.complete(x.typ)
+	} else if T.Under(x.typ) == types.KindRaw {
+		// Through a raw pointer too, which is a dereference like `*p`. A method of a
+		// defined raw pointer type itself is called on the pointer.
+		if own := T.LookupFrom(x.typ, name, c.at); !(own.Kind == types.MethodSel && len(own.Path) == 0) {
+			x = c.rawPointee(node, n.A, x)
+			if x.mode == modeInvalid {
+				return invalid()
+			}
+			x.node = n.A
+			raw = true
+		}
 	}
 	sel := T.LookupFrom(x.typ, name, c.at)
 	if sel.Kind == types.NotFound {
@@ -81,6 +93,14 @@ func (c *checker) selector(node int32) operand {
 		}
 		c.hiddenMember(n.B, name, x.typ, sel.Pkg, "method", decl)
 		return invalid()
+	}
+	if raw {
+		switch sel.Kind {
+		case types.FieldSel:
+			c.crossing(node, n.A, crossField)
+		case types.MethodSel, types.InterfaceSel:
+			c.crossing(node, n.A, crossMethod)
+		}
 	}
 	switch sel.Kind {
 	case types.FieldSel:
@@ -258,6 +278,11 @@ func (c *checker) noSuchName(node int32, t types.Type, name string, literal stri
 		d.Related = []diag.Label{{Span: c.span(spec.A), Text: "`" + c.typeName(t) + "` is declared here"}}
 	}
 	switch similar, found := closest(name, candidates); {
+	case T.IsCell(t) && literal == "":
+		// What the cell holds may have the name: the cell does not show it.
+		d.Code = diag.CellUse
+		d.Primary.Text = "a cell does not show what it holds"
+		d.Notes, d.Help = c.cellIs(c.tree.Node(node).A)
 	case found:
 		d.Fixes = []diag.Fix{{Span: c.span(at), Replacement: similar, Text: "a " + what + " with a similar name exists"}}
 	case T.IsUnion(t) && literal == "":
@@ -343,7 +368,7 @@ func (c *checker) receiver(node int32, x operand, sel types.Selection) bool {
 	}
 	declared := diag.Label{}
 	if asked {
-		declared = diag.Label{Span: c.span(c.info.Funcs[sel.Method.Func].Decl), Text: "the interface lists `" + name + "` as `" + mode + "`: it may change the value"}
+		declared = diag.Label{Span: c.span(c.info.Funcs[sel.Method.Func].Decl), Text: "the interface lists `" + name + "` as `" + mode + "`: it may " + pick(sel.Method.Mode == types.ModeSink, "take the value over", "change the value")}
 	} else {
 		recv := c.tree.Node(c.tree.Node(c.info.Funcs[sel.Method.Func].Decl).D)
 		declared = diag.Label{Span: c.span(recv.B), Text: "`" + name + "` takes its receiver by `" + mode + "`"}
@@ -389,6 +414,10 @@ func (c *checker) receiver(node int32, x operand, sel types.Selection) bool {
 				declared,
 			},
 			Notes: []string{c.moves(o.Type) + ", and a " + what + " of a move type is lent by the caller; only the mode `inout` lets the function change it"},
+		}
+		if sel.Method.Mode == types.ModeSink {
+			d.Primary.Text = "this would take over what the caller only lent"
+			d.Notes = []string{c.moves(o.Type) + ", and a " + what + " of a move type is lent by the caller; only the mode `sink` gives the function the value, to keep or to give away"}
 		}
 		f := c.info.Funcs[o.Func]
 		if f.Recv == x.root && sel.Method.Mode == types.ModeInout {
@@ -536,6 +565,14 @@ func elements(length int64) string {
 func (c *checker) index(node int32) operand {
 	T := &c.info.Types
 	n := c.tree.Node(node)
+	if obj, ok := c.generic(n.A); ok {
+		// `unsafe.Ptr[T]`, a type that stands where an expression is read.
+		t := c.instance(node, obj, []int32{n.B})
+		if t == types.Invalid {
+			return invalid()
+		}
+		return operand{mode: modeType, typ: t}
+	}
 	x := c.expr(n.A)
 	if x.mode == modeType {
 		c.expr(n.B)
@@ -618,6 +655,23 @@ func (c *checker) index(node int32) operand {
 		Code:    diag.InvalidIndex,
 		Message: "`" + c.text(n.A) + "` is " + c.describe(x) + " and has no elements to index",
 		Primary: diag.Label{Span: c.span(n.A), Text: "not a string, an array, a slice or a map"},
+	}
+	if T.IsRaw(x.typ) {
+		u := c.unsafeName()
+		d.Notes = []string{"a raw pointer is an address and nothing more: it does not know how many elements lie there, so no index can be checked against it"}
+		d.Help = []string{
+			"`" + u + ".Add(" + c.text(n.A) + ", " + c.text(n.B) + ")` is the pointer to that element",
+			"or make a window of the elements, in an `unsafe` block, and index that: `" + u + ".Slice(" + c.text(n.A) + ", n)`",
+		}
+		if T.IsRawTyped(x.typ) {
+			switch T.Under(T.Elem(T.Underlying(x.typ))) {
+			case types.KindString, types.KindArray, types.KindSlice, types.KindMap:
+				// What it points at has elements: Go reaches them by itself.
+				d.Notes = []string{"fields and methods are reached through a raw pointer by themselves, in an `unsafe` block; elements are not"}
+				d.Help = []string{}
+				d.Fixes = []diag.Fix{{Span: c.span(n.A), Replacement: "(*" + c.tree.Text(n.A) + ")", Text: "index what the pointer points at, in an `unsafe` block"}}
+			}
+		}
 	}
 	if T.Under(x.typ) == types.KindPointer {
 		switch T.Under(T.Elem(x.typ)) {
@@ -774,6 +828,22 @@ func (c *checker) composite(node int32, hint types.Type) operand {
 	ok := true
 	switch T.Under(t) {
 	case types.KindStruct:
+		if T.IsCell(t) {
+			u := c.unsafeName()
+			made := u + ".Cell[" + c.typeName(T.CellElem(t)) + "](v)"
+			if T.IsDefined(t) {
+				made = c.typeName(t) + "(" + made + ")"
+			}
+			c.report(diag.Diagnostic{
+				Code:    diag.InvalidLiteral,
+				Message: "`" + c.typeName(t) + "` has no literal written with braces",
+				Primary: diag.Label{Span: n.Span, Text: "a cell has no fields to list"},
+				Notes:   []string{"a cell is made from the one value it holds, in parentheses"},
+				Help:    []string{"write `" + made + "`, with the value for `v`"},
+			})
+			c.elementsOnly(n.B)
+			return invalid()
+		}
 		ok = c.structLit(node, t)
 	case types.KindArray:
 		elem := T.Elem(t)

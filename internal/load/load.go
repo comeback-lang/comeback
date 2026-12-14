@@ -49,6 +49,25 @@ type Package struct {
 	Files   []int    // its files, as indices into the parts of the build, in the order of their names
 	Imports []Import // the imports of its files, in the order they are written
 	Deps    []int    // the packages it imports, each once
+	// Builtin is set for a package that cb holds itself and that has no files:
+	// `unsafe`, and `c` with the types of C. Such a package stands after the packages
+	// of the program, and initializes nothing.
+	Builtin bool
+}
+
+// builtins lists the import paths of the packages that cb holds itself. While a
+// program is loaded, an import of the first is known by the number -2, of the second
+// by -3, and so on; -1 stands for an import that names nothing.
+var builtins = []string{"c", "unsafe"}
+
+// IsBuiltin reports whether an import path names a package that cb holds itself.
+func IsBuiltin(path string) bool {
+	for _, b := range builtins {
+		if b == path {
+			return true
+		}
+	}
+	return false
 }
 
 // Program is what a build is made of.
@@ -194,6 +213,8 @@ var standardNames = []string{
 	"strings", "structs", "sync", "syscall", "testing", "text", "time", "unicode",
 	"unique", "unsafe", "weak",
 }
+
+// The path `unsafe` itself is not refused: cb holds that package (see builtins).
 
 func isStandard(path string) bool {
 	first, _, _ := strings.Cut(path, "/")
@@ -536,6 +557,11 @@ func (l *loader) resolve(from int, at place, path string) int {
 		}
 		l.problems = append(l.problems, problem{kind: badPath, at: at, path: path, text: why, fix: fix, from: from})
 		return -1
+	}
+	for i, b := range builtins {
+		if b == path {
+			return -2 - i
+		}
 	}
 	inModule := l.hasMod && (path == l.module || strings.HasPrefix(path, l.module+"/"))
 	// Two paths that differ only by case, or by the Unicode form of a letter, are two
@@ -946,6 +972,27 @@ func (l *loader) finish(target int, name string) (Program, []diag.Diagnostic) {
 		order = append(order, next)
 	}
 
+	// The packages that cb holds itself follow those of the program, each only when
+	// some file imports it.
+	held := make([]int, len(builtins))
+	for i := range held {
+		held[i] = -1
+	}
+	for _, p := range l.pkgs {
+		for _, imp := range p.imports {
+			if imp.Package <= -2 {
+				held[-2-imp.Package] = 0
+			}
+		}
+	}
+	after := len(order)
+	for i := range held {
+		if held[i] == 0 {
+			held[i] = after
+			after++
+		}
+	}
+
 	prog := Program{Module: l.module, Packages: []Package{}, Target: position[target], name: name}
 	for _, p := range order {
 		from := l.pkgs[p]
@@ -957,8 +1004,12 @@ func (l *loader) finish(target int, name string) (Program, []diag.Diagnostic) {
 			out.Path = "main"
 		}
 		for _, imp := range from.imports {
-			if imp.Package >= 0 {
+			if imp.Package <= -2 {
+				imp.Package = held[-2-imp.Package]
+			} else if imp.Package >= 0 {
 				imp.Package = position[imp.Package]
+			}
+			if imp.Package >= 0 {
 				seen := false
 				for _, d := range out.Deps {
 					seen = seen || d == imp.Package
@@ -970,6 +1021,11 @@ func (l *loader) finish(target int, name string) (Program, []diag.Diagnostic) {
 			out.Imports = append(out.Imports, imp)
 		}
 		prog.Packages = append(prog.Packages, out)
+	}
+	for i, b := range builtins {
+		if held[i] >= 0 {
+			prog.Packages = append(prog.Packages, Package{Path: b, Name: b, Files: []int{}, Imports: []Import{}, Deps: []int{}, Builtin: true})
+		}
 	}
 
 	parts := []source.File{}

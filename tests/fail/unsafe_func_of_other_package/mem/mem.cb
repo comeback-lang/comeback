@@ -1,0 +1,25 @@
+package mem
+
+import "unsafe"
+
+// Fill stores v in the n values that start at p.
+//
+// The caller answers for p and n: nothing checks that n values are there.
+unsafe func Fill(p unsafe.Ptr[int], n int, v int) {
+	unsafe {
+		for i := range unsafe.Slice(p, n) {
+			*unsafe.Add(p, i) = v
+		}
+	}
+}
+
+type Span struct {
+	Base unsafe.Ptr[int]
+	Len  int
+}
+
+unsafe func (s Span) At(i int) int {
+	unsafe {
+		return *unsafe.Add(s.Base, i)
+	}
+}

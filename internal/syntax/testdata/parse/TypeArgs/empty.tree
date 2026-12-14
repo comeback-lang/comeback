@@ -1,0 +1,8 @@
+File package=main
+
+error[E0101]: expected a type, found `]`
+  at TypeArgs/empty.cb:3:18
+  |
+3 | var p unsafe.Ptr[]
+  |                 ~ the type argument list starts here
+  |                  ^ a type argument goes here

@@ -1,0 +1,13 @@
+error[E1008]: `main` cannot be an `unsafe func`
+  at fail/unsafe_func_main.cb:7:1
+  |
+7 | unsafe func main() {
+  | ^^^^^^ only an `unsafe` block may call an `unsafe func`
+  |
+note: the program starts in `main`, which is called before any of its code has run: no `unsafe` block stands around such a call, so nothing would answer for what the function asks of its caller
+help: remove the word `unsafe`; what the function does through raw pointers stays in `unsafe` blocks inside it
+  |
+7 | unsafe func main() {
+  | ------
+
+cb: found 1 error; run `cb explain E1008` to read more about it

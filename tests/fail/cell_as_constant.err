@@ -1,0 +1,9 @@
+error[E0406]: a constant cannot have the type `unsafe.Cell[int]`
+  at fail/cell_as_constant.cb:9:12
+  |
+9 | const zero unsafe.Cell[int] = 0
+  |            ^^^^^^^^^^^^^^^^ constants are numbers, strings and booleans
+  |
+help: declare it with `var` instead
+
+cb: found 1 error; run `cb explain E0406` to read more about it

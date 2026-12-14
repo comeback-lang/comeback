@@ -1,0 +1,31 @@
+package main
+
+import "unsafe"
+
+// A value of a move type leaves raw storage with `unsafe.Read` and enters it with
+// `unsafe.Write`, which frees nothing; an assignment frees what the place held.
+func rotate(p unsafe.Ptr[[]int], next sink []int) []int {
+	unsafe {
+		old := unsafe.Read(p)
+		unsafe.Write(p, next)
+		*p = append(*p, 1)
+		return old
+	}
+}
+
+// A window of what a pointer points at has no source: nothing is lent.
+func sum(p unsafe.Ptr[int], n int) int {
+	total := 0
+	unsafe {
+		for _, v := range unsafe.Slice(p, n) {
+			total += v
+		}
+	}
+	return total
+}
+
+func main() {
+	rows := [][]int{{1, 2}}
+	old := rotate(unsafe.SliceData(&rows), []int{3})
+	println(len(old), len(rows[0]), sum(unsafe.SliceData(&old), 2))
+}

@@ -4,8 +4,9 @@ package diag
 // different problem. E00xx are lexical, E01xx syntactic, E02xx about names and types,
 // E03xx about files and the external toolchain, E04xx about expressions and statements,
 // E05xx about absence and errors, E06xx about interfaces and unions, E07xx about
-// ownership and moves, E08xx about borrows and the aliasing rule, and E09xx about
-// packages, imports and `cb.mod`.
+// ownership and moves, E08xx about borrows and the aliasing rule, E09xx about
+// packages, imports and `cb.mod`, E10xx about `unsafe`, raw pointers, cells and atomic
+// operations, and E11xx about `extern`, the package `c` and directives.
 const (
 	UnexpectedCharacter   = "E0001"
 	UnterminatedString    = "E0002"
@@ -50,6 +51,8 @@ const (
 	InternalError         = "E0305"
 	WASISysrootNotFound   = "E0306"
 	WASIToolMissing       = "E0307"
+	ExternNotFound        = "E0308"
+	ExternMismatch        = "E0309"
 	MismatchedTypes       = "E0401"
 	WrongType             = "E0402"
 	InvalidOperation      = "E0403"
@@ -145,6 +148,25 @@ const (
 	NoSourceFiles         = "E0916"
 	SeveralDirectories    = "E0917"
 	ConversionElsewhere   = "E0918"
+	TypeArgumentCount     = "E1001"
+	NullWithoutType       = "E1002"
+	OutsideUnsafe         = "E1003"
+	UnsafeUnused          = "E1004"
+	UnsafeNested          = "E1005"
+	UntypedDeref          = "E1006"
+	UnsafeFuncValue       = "E1007"
+	UnsafeFuncNoCaller    = "E1008"
+	CellUse               = "E1009"
+	AtomicType            = "E1010"
+	BadExtern             = "E1101"
+	ExternType            = "E1102"
+	ExternMode            = "E1103"
+	ExternResult          = "E1104"
+	ExternDiffers         = "E1105"
+	ExternReserved        = "E1106"
+	UnknownDirective      = "E1110"
+	MisplacedDirective    = "E1111"
+	DirectiveMisused      = "E1112"
 )
 
 // Entry is the long explanation of one code, as `cb explain` prints it.
@@ -966,6 +988,67 @@ Besides the sysroot, clang needs two parts of LLVM to link a WebAssembly module:
 linker wasm-ld, which comes with lld, and its compiler runtime for wasm32, a small
 library of routines the generated code calls. Both must belong to the same LLVM as
 clang. The message says which one is missing and names its package.
+`},
+	{ExternNotFound, "the linker found no function for an extern declaration", `
+An extern declaration promises that the C library has a function of that name. The
+compiler cannot look: the promise is checked last, by the linker, when it puts the
+program together. This message is the linker saying that it found no such function,
+shown at the declaration that named it.
+
+Example of the mistake:
+
+    extern func get_pid() c.int
+
+    func main() {
+        unsafe {
+            println(int(get_pid()))
+        }
+    }
+
+The name of an extern function is the name the function has in C, letter for letter:
+
+    extern func getpid() c.int
+
+Things to check:
+
+  * the spelling, against the C header that declares the function;
+  * that the name is a function. Much of a C header is macros, which exist only for the
+    C compiler: errno is one, and c.Errno() is how comeback reads it;
+  * that the function is in the C library. This version of cb links nothing else;
+  * the target. wasi-libc leaves out what WebAssembly cannot do, such as processes and
+    signals.
+
+A function that is declared and never called is not looked for, so a declaration that
+no call uses causes no such message.
+`},
+	{ExternMismatch, "an extern declaration that differs from the function of C", `
+An extern declaration says what a function of C takes and returns, and the compiler
+cannot look at the function to check it. For WebAssembly the linker can: there a
+function carries the values it takes and returns, and a call with other values cannot
+work. The linker puts a trap in the place of such a call, so the program would stop at
+its first call of the function. cb reports it at the declaration and builds nothing.
+
+Example of the mistake, built with --target=wasm32-wasip1:
+
+    extern func labs(n int64) int64
+
+In C the function is long labs(long), and a long has 32 bits in WebAssembly. The type
+of package c has the width the target gives it:
+
+    extern func labs(n c.long) c.long
+
+Things to check, against the C header that declares the function:
+
+  * a type whose width follows the target: long, size_t, ssize_t and every pointer
+    have 32 bits in WebAssembly. Write c.long, c.size_t, c.ssize_t and a raw pointer,
+    never int64, uint64 or uintptr, which have 64 bits everywhere;
+  * the number of parameters;
+  * the result: a function that returns nothing is declared with no result.
+
+The same declaration links without a word on the other systems cb builds for, where a
+symbol is a name and nothing more, and the call is then wrong in ways the compiler
+cannot see. The types of package c are what keeps one declaration right on every
+target.
 `},
 	{MismatchedTypes, "an operation on values of two different types", `
 Both sides of an operator must be of one type. comeback, like Go, never converts a value
@@ -2413,8 +2496,28 @@ inout when the method changes nothing. A method whose receiver only reads implem
 kinds. The same rule holds between two interfaces: one that grants inout to a method does
 not fit where the method is only allowed to read.
 
+A method that is listed as sink takes the value over, and a call of it is the last use
+of the interface value:
+
+    type Closer interface {
+        sink Close() ! error
+    }
+
+That grants the most, so a method with any receiver implements it: one that only reads,
+one that is declared inout, and one that is declared sink. The other way round is
+refused. A method with a sink receiver implements nothing but a method listed as sink,
+since a call through an interface that lends the value would take it from a caller who
+kept it. For the same reason an interface that lists a method as sink is not stored in
+one that lists it without sink or as inout, while one that only lends is stored in one
+that consumes. A method with a sink receiver that a type gets from an embedded field is
+not a method of the outer type, and implements nothing for it: declare the method on
+the outer type, and give the field away by name there.
+
 The same holds for a union that lists methods: every member has to implement them, since
 a method of the union can be called whichever member the value holds.
+
+A method declared unsafe func implements no method of an interface: a call through the
+interface would not stand in an unsafe block.
 
 A union that lists no methods can still be stored in an interface when every one of its
 members has the methods the interface asks for: it is stored as the member it holds. The
@@ -2512,6 +2615,21 @@ it is given declares the parameter sink, and its caller gives the value away:
         return b
     }
 
+A call of a method that an interface lists as sink moves the interface value in the same
+way, so it is this error on a value that was only lent: a parameter without sink, an
+element of a slice, a package variable.
+
+    type Closer interface {
+        sink Close()
+    }
+
+    func finish(c Closer) {
+        c.Close()
+    }
+
+Declare the parameter as c sink Closer, so that the caller gives the value away, or
+call a method that the interface lists without sink.
+
 The same holds where a value is wrapped: passing a slice where a []int? is expected
 stores it in a new optional, which moves it. A conversion that wraps, as Box?(b) or
 Shape(circle) for a union Shape, moves its operand the same way.
@@ -2599,6 +2717,10 @@ There are several ways out, and the message names those that apply. To keep the 
 move a copy of it:
 
     archive(clone(users))
+
+A call of a method with a sink receiver moves the value it is called on, and so does a
+call of a method that an interface lists as sink: after c.Close() the variable c holds
+no value, whatever the type inside the interface value does with it.
 
 To let a function look at the value without taking it, declare the parameter without
 sink: it then borrows the value for the call, and the caller keeps it. To use the
@@ -4323,6 +4445,615 @@ A value of the type is still compared, with a constant too, and read:
 
     if f == 3 { }
     switch f { case 3: }
+`},
+	{TypeArgumentCount, "unsafe.Ptr or unsafe.Cell without its one type argument", `
+Two types of package unsafe take a type argument in brackets: unsafe.Ptr[T], a raw
+pointer to a T, and unsafe.Cell[T], storage for one T. Each takes exactly one, and
+neither is a type without it.
+
+Example of the mistake:
+
+    var p unsafe.Ptr
+
+Say what the pointer points at:
+
+    var p unsafe.Ptr[int]
+
+A raw pointer that does not say what it points at has a type of its own, C's void*:
+
+    var p unsafe.Pointer
+
+An unsafe.Ptr[T] can be stored where an unsafe.Pointer is asked for. The other way
+round is written, since it claims something: unsafe.Ptr[int](p).
+`},
+	{NullWithoutType, "unsafe.Null where nothing gives it a type", `
+unsafe.Null is the null pointer of every raw pointer type. It has no type of its own:
+it takes one from the variable it is stored in, the parameter it is passed to, or the
+pointer it is compared with. Where nothing says which raw pointer type is meant, the
+compiler does not pick one.
+
+Example of the mistake:
+
+    p := unsafe.Null
+
+Write the type. The zero value of a raw pointer type is the null pointer:
+
+    var p unsafe.Ptr[Node]
+
+or convert:
+
+    p := unsafe.Ptr[Node](unsafe.Null)
+
+Two of them compared with each other, unsafe.Null == unsafe.Null, are the same mistake:
+neither side gives the other a type.
+
+unsafe.Null is not a nil: it fits raw pointers and nothing else. A value that may be
+missing is an optional, and its missing value is none.
+`},
+	{OutsideUnsafe, "an operation that only an unsafe block may hold", `
+A raw pointer is an address and nothing more. The compiler does not know whether the
+storage it points at is still there, whether it holds a value of the type the pointer
+names, or whether something else is using it. Everything that reaches through a raw
+pointer is therefore written in an unsafe block, which marks the place where the
+program, and not the compiler, has to be right.
+
+Six things need a block:
+
+    *p, and p.f as its short form     a read or a write through a raw pointer
+    unsafe.Read(p), unsafe.Write(p, v)
+    unsafe.Slice(p, n)                a window from a pointer and a length
+    an atomic operation
+    a call of an extern function
+    a call of an unsafe func
+
+Example of the mistake:
+
+    func first(p unsafe.Ptr[int]) int {
+        return *p
+    }
+
+Put the statement in a block:
+
+    func first(p unsafe.Ptr[int]) int {
+        unsafe {
+            return *p
+        }
+    }
+
+A block switches off no check. Every rule of the language holds inside it as outside:
+types, ownership, borrows. It only allows the six operations above.
+
+Inside a block, a place behind a raw pointer is used like any other place, with one
+thing to keep in mind: the compiler takes the storage to hold a value.
+
+    *p = v                 frees what the storage held, then stores v
+    unsafe.Write(p, v)     stores v and frees nothing: the first value of storage
+                           that holds none yet, fresh from an allocator
+    unsafe.Read(p)         takes the value out, and the storage holds none afterwards
+
+An assignment to storage that holds no value frees bytes that are no value, and a value
+that is read out twice is freed twice. A value of a move type cannot be read out of
+such a place by x := *p, which would leave two owners; unsafe.Read(p) is the way.
+
+Making a raw pointer, copying it, comparing it and computing with it need no block:
+unsafe.Addr(&x), unsafe.Add(p, 1) and p == unsafe.Null are safe anywhere, since a raw
+pointer does nothing until something reaches through it. The operand of unsafe.Sizeof
+is not evaluated, so unsafe.Sizeof(*p) needs no block either.
+
+A block is lexical. A function literal written inside a block is inside it; a function
+that is called from a block is not.
+
+A function declared unsafe func is one whose caller must uphold something the compiler
+cannot check, so each call of it needs a block. Its own body is checked like any body:
+what it does through raw pointers still stands in blocks of its own.
+
+    unsafe func fill(p unsafe.Ptr[int], n int) {
+        unsafe {
+            *p = n
+        }
+    }
+
+    func main() {
+        x := 0
+        unsafe {
+            fill(unsafe.Addr(&x), 3)
+        }
+    }
+`},
+	{UnsafeUnused, "an unsafe block that holds nothing which needs one", `
+An unsafe block marks where the program does something the compiler cannot check. A
+reader who reviews a package for such places reads its blocks. A block that holds none
+of the operations which need one sends that reader to code with nothing to review, so
+it is a mistake, as an import that nothing uses is.
+
+Example of the mistake:
+
+    unsafe {
+        p := unsafe.Addr(&x)
+        println(p == unsafe.Null)
+    }
+
+Making a raw pointer and comparing it are safe. Remove the word, which leaves a plain
+block, or remove the block:
+
+    p := unsafe.Addr(&x)
+    println(p == unsafe.Null)
+
+What needs a block: a read or a write through a raw pointer (*p, p.f), unsafe.Read,
+unsafe.Write, unsafe.Slice, an atomic operation, a call of an extern function, and a
+call of an unsafe func. A block whose only such operation stands in a function literal
+inside it is fine: the literal is inside the block.
+
+The compiler reports this only for a program that has no other mistake, since another
+mistake may hide the operation the block was written for.
+`},
+	{UnsafeNested, "an unsafe block inside another unsafe block", `
+An unsafe block allows what is written inside it, down to the blocks and the function
+literals it holds. A second unsafe inside it allows nothing more, and makes the code
+look as if the lines around it were checked.
+
+Example of the mistake:
+
+    unsafe {
+        n := *p
+        if n > 0 {
+            unsafe {
+                *q = n
+            }
+        }
+    }
+
+Remove the inner word:
+
+    unsafe {
+        n := *p
+        if n > 0 {
+            *q = n
+        }
+    }
+
+Where only a few lines of a long stretch need a block, the better fix is often the
+other way round: several small blocks, each around the lines that reach through a
+pointer, and safe code between them.
+`},
+	{UntypedDeref, "reaching through an unsafe.Pointer, which names no type", `
+unsafe.Pointer is a raw pointer to anything, C's void*. It can be stored, compared,
+passed to a C function and converted. It cannot be dereferenced: nothing says what
+type of value is there, or how many bytes it takes.
+
+Example of the mistake:
+
+    func first(p unsafe.Pointer) int {
+        unsafe {
+            return *p
+        }
+    }
+
+Convert it to a pointer that names the type. The conversion is the claim that a value
+of that type is there, and it is written so that a reader sees it:
+
+    func first(p unsafe.Pointer) int {
+        unsafe {
+            return *unsafe.Ptr[int](p)
+        }
+    }
+
+The same holds for a field, p.f, for unsafe.Read, unsafe.Write and unsafe.Slice: each
+takes an unsafe.Ptr[T].
+`},
+	{UnsafeFuncValue, "an unsafe func or an extern function used as a value", `
+A function declared unsafe func asks of its caller something that the compiler cannot
+check: that a pointer points at a value which is still there, that a length is right.
+Every call of it is therefore written in an unsafe block, where the caller answers for
+it. A function value has no such place. It is stored, passed on and called by code that
+does not know what it holds, so an unsafe func is called only: it is never a value, and
+neither is a method declared that way.
+
+Example of the mistake:
+
+    unsafe func fill(p unsafe.Ptr[int], n int) {
+        unsafe {
+            *p = n
+        }
+    }
+
+    func main() {
+        f := fill
+    }
+
+Write a function literal that makes the call in a block. The literal is a function like
+any other, and the block in it answers for every call made through the value:
+
+    f := func(p unsafe.Ptr[int], n int) { unsafe { fill(p, n) } }
+
+Where the literal can check what it is given, or captures a pointer that it knows to be
+good, the value is safe to hand out. Where it cannot, the unsafety has only been hidden,
+and the better answer is to pass the data and call fill where a block can stand.
+
+For the same reason an unsafe func implements no method of an interface: a call through
+an interface value does not know which method it reaches.
+
+An extern function, which is written in C, is called only in a block as well, and is no
+value for the same reason. The literal is the same:
+
+    extern func toupper(ch c.int) c.int
+
+    up := func(ch c.int) c.int { unsafe { return toupper(ch) } }
+`},
+	{UnsafeFuncNoCaller, "main, init or a cleanup method declared unsafe func", `
+Only an unsafe block may call an unsafe func. Three kinds of function are called with no
+call written anywhere in the program, so that no block can stand around the call:
+
+    main                the program starts in it
+    init                runs by itself before main
+    a cleanup method    the compiler calls it when the owner of a value dies
+
+None of them may be declared unsafe func.
+
+Example of the mistake:
+
+    unsafe func main() {
+        p := unsafe.Addr(&counter)
+        unsafe {
+            *p = 1
+        }
+    }
+
+Remove the word. The body of a function is checked in the same way with it and without
+it, so what the function does through raw pointers stays in unsafe blocks inside it:
+
+    func main() {
+        p := unsafe.Addr(&counter)
+        unsafe {
+            *p = 1
+        }
+    }
+
+The word unsafe before func says one thing: the caller must uphold something that the
+compiler cannot check. A function that nobody calls by name has no caller to ask.
+`},
+	{CellUse, "a cell used as the value it holds", `
+unsafe.Cell[T] is storage for one T that may be written while it is lent for reading. It
+is what a counter, a lock or a cache is built from: a value whose methods only read their
+receiver, and change what is inside all the same.
+
+Because of that, the compiler cannot say what a cell holds at any moment, and safe code
+never looks inside one. A cell is moved, lent and freed like any other value. It is not
+read as the T it holds, not assigned one, not computed with, not printed, not compared,
+not cloned, and it has no fields. There is no conversion between a cell and what it holds,
+in either direction.
+
+Example of the mistake:
+
+    type Counter struct {
+        n unsafe.Cell[int64]
+    }
+
+    func (c Counter) Get() int64 {
+        return c.n
+    }
+
+    func (c Counter) Add(d int64) {
+        c.n += d
+    }
+
+What a cell holds is reached through a raw pointer, which unsafe.CellData yields, and a
+raw pointer is read and written in an unsafe block:
+
+    func (c Counter) Get() int64 {
+        p := unsafe.CellData(&c.n)
+        unsafe {
+            return *p
+        }
+    }
+
+    func (c Counter) Add(d int64) {
+        p := unsafe.CellData(&c.n)
+        unsafe {
+            *p += d
+        }
+    }
+
+A cell is made from the value it holds with unsafe.Cell[T](v). This is no conversion: the
+cell is a new value, and it takes v over. A type that is defined over a cell is converted
+from a cell:
+
+    type Count unsafe.Cell[int64]
+
+    n := Count(unsafe.Cell[int64](5))
+
+The zero value of a cell holds the zero value of its T, so a struct with a cell needs no
+more than Counter{}.
+
+The block is where the program answers for what the compiler cannot check. Storage that
+is lent for reading is written only where it lies in a cell, and a type that writes
+through its cell from a method which only reads its receiver must be safe to use from
+several goroutines at once: with the atomic operations of package unsafe, or behind a
+lock.
+`},
+	{AtomicType, "an atomic operation on a type it does not take", `
+The atomic operations of package unsafe read and write storage in one step, so that two
+threads which use the same storage at once never see half of a value:
+
+    unsafe.AtomicLoad(p)                     what is there
+    unsafe.AtomicStore(p, v)                 stores v
+    unsafe.AtomicSwap(p, v)                  stores v, yields what was there
+    unsafe.AtomicCompareAndSwap(p, old, new) stores new if old is there, yields whether
+    unsafe.AtomicAdd(p, d)                   adds d, yields the sum
+    unsafe.AtomicAnd(p, m)                   keeps the bits of m, yields what was there
+    unsafe.AtomicOr(p, m)                    sets the bits of m, yields what was there
+
+p is an unsafe.Ptr[T], and each call stands in an unsafe block. A processor does this in
+one step for an integer and for a pointer, so T is one of:
+
+    int8 to int64, uint8 to uint64, int, uint, uintptr
+    a type defined over one of them, without a cleanup method
+    a raw pointer type: unsafe.Ptr[U] or unsafe.Pointer
+
+The last three operations compute with a number and take integers only. Every operation
+is sequentially consistent: it happens at one point of one order that all threads see.
+
+Example of the mistake:
+
+    type Flag struct {
+        set unsafe.Cell[bool]
+    }
+
+    func (f Flag) Raise() {
+        p := unsafe.CellData(&f.set)
+        unsafe {
+            unsafe.AtomicStore(p, true)
+        }
+    }
+
+Keep the value in a type the operations take. A flag is a small integer:
+
+    type Flag struct {
+        set unsafe.Cell[uint32]
+    }
+
+    func (f Flag) Raise() {
+        p := unsafe.CellData(&f.set)
+        unsafe {
+            unsafe.AtomicStore(p, 1)
+        }
+    }
+
+For the other types: keep the bits of a floating point number in an unsigned integer of
+its size, keep a raw pointer where an owning pointer was meant, and guard a struct, a
+string or a slice with a lock, or keep it behind a raw pointer and exchange the pointer.
+An integer type with a cleanup method is a move type, which an atomic operation would
+copy: keep the number in storage of its underlying type.
+`},
+	{BadExtern, "an extern function with a receiver, type parameters or a body", `
+extern func declares a function that is written in C, so that comeback code can call it.
+The declaration gives the name the function has in C and the types it takes and returns
+there, and nothing else: a C function is no method, it takes no type parameters, and its
+body is in C.
+
+Example of the mistake:
+
+    extern func getpid() c.int {
+        return 0
+    }
+
+Leave the body out. The linker finds the function in the C library:
+
+    extern func getpid() c.int
+
+What comeback adds to a C function is written around it, in a function of comeback that
+calls it: a method, a function with comeback's own types, a result with an error.
+
+    func (p Process) ID() int {
+        unsafe {
+            return int(getpid())
+        }
+    }
+`},
+	{ExternType, "a type that an extern signature cannot name", `
+An extern declaration says what a function of C takes and returns, and the compiler
+believes it. It can only name types that C has too, and that have the same size on both
+sides:
+
+    the types of package c       c.int, c.long, c.size_t, c.char, c.double, ...
+    raw pointers                 unsafe.Ptr[T], unsafe.Pointer
+    numbers of a fixed width     int8 to int64, uint8 to uint64, uintptr, float32, float64
+
+Everything else is refused, each with what to write in its place.
+
+    int, uint         64 bits in comeback, 32 in C: c.int, c.uint, or c.size_t for a size
+    bool              uint8 where C says bool, c.int where it says int
+    a string          unsafe.Ptr[c.char], for bytes that end in a 0
+    a slice           its data pointer and its length, as two parameters
+    an array          a pointer to its first element
+    a struct          a pointer to it; by value is not supported yet
+    *T                unsafe.Ptr[T]: C knows nothing of owning pointers
+    a type with a     the type under it, c.int for type Fd c.int: C is handed the
+    cleanup method    number or the pointer, and the function around the call owns it
+
+Example of the mistake:
+
+    extern func write(fd c.int, p []byte) c.ssize_t
+
+Declare what C declares, and pass the parts of the slice:
+
+    extern func write(fd c.int, p unsafe.Ptr[byte], n c.size_t) c.ssize_t
+
+    func put(text []byte) {
+        unsafe {
+            write(1, unsafe.SliceData(&text), c.size_t(len(text)))
+        }
+    }
+
+The types of package c have the width the target's C gives them, and each is a type of
+its own: a c.long is no int64, even where both have 64 bits, so a program is written
+with the same conversions for every target. uintptr has 64 bits on every target, which
+is C's uint64_t and not always its uintptr_t.
+`},
+	{ExternMode, "a mode on a parameter of an extern function that is no raw pointer", `
+A function of C gets a copy of every argument. On a parameter that is a raw pointer, an
+extern declaration may still write sink or inout: sink says that the C function takes
+over what the pointer points at, as free does, and inout that it writes there, as read
+does. The word is for the reader and for the documentation. The compiler checks nothing
+by it, and the argument is the pointer either way, written without &.
+
+On a number the word would say nothing, so it is refused there.
+
+Example of the mistake:
+
+    extern func abs(n sink c.int) c.int
+
+Remove the mode:
+
+    extern func abs(n c.int) c.int
+
+Where a mode has its place:
+
+    extern func free(p sink unsafe.Pointer)
+    extern func read(fd c.int, buf inout unsafe.Ptr[byte], n c.size_t) c.ssize_t
+`},
+	{ExternResult, "an extern function that fails with ! or returns several values", `
+A function of C returns one value, or none. It has no second value and no error beside
+its result, so an extern declaration has neither.
+
+Example of the mistake:
+
+    extern func close(fd c.int) c.int ! Errno
+
+C reports a failure through the value it returns, often -1 or a null pointer, and keeps
+the number of the error where c.Errno() reads it. Declare the function as C has it, and
+turn the failure into a result in a function of comeback around the call:
+
+    extern func close(fd c.int) c.int
+
+    func Close(fd int) int ! Errno {
+        unsafe {
+            if close(c.int(fd)) != 0 {
+                return Errno{code: int(c.Errno())}
+            }
+        }
+        return 0
+    }
+
+Read c.Errno() right after the call that failed: the next call of C may change it.
+
+A C function that gives back more than one value writes the others through pointers
+that it is passed. Declare those as parameters of a raw pointer type.
+`},
+	{ExternDiffers, "one C function declared in two ways", `
+The name of an extern function is a symbol, and a symbol is one function for the linker,
+wherever the program declares it. Two packages may each declare a C function they call.
+Both declarations then name the same function, so both must pass the same values: the
+same number of parameters, each of the same size and kind, and the same result.
+
+Example of the mistake, in two packages of one program:
+
+    extern func strlen(s unsafe.Ptr[c.char]) c.size_t      // package text
+    extern func strlen(s unsafe.Ptr[c.char]) c.int         // package names
+
+One of them is wrong about the C function, and a call through it would read a result
+that is not there. Read the C header, and correct the declaration that differs.
+
+Two declarations may write a value in two ways that pass the same. c.int and int32 are
+both an integer of 32 bits, and every raw pointer is a pointer:
+
+    extern func write(fd c.int, p unsafe.Ptr[byte], n c.size_t) c.ssize_t
+    extern func write(fd int32, p unsafe.Pointer, n c.size_t) c.ssize_t
+
+What passes the same on one target may not on another, since the types of package c
+have the target's widths: c.long and int64 agree on Linux and not on wasm32.
+
+The same rule holds for the functions that cb calls in the support routines of every
+program, such as write, calloc, free and memcmp. A program may declare one of them, and
+its declaration must pass what cb passes. The message shows what that is.
+`},
+	{ExternReserved, "an extern declaration of a name that is taken", `
+The name of an extern function is the name the function has in C. A few names cannot
+be declared that way.
+
+main is the function the system starts a program in. cb writes it for every program,
+around the main of comeback, so a second function of that name cannot be linked. A
+module of WebAssembly starts in __main_void in the same way, and the name is kept on
+every target, so that a program that builds for one builds for the others.
+
+environ is a variable of the C library, which the support routines of cb read: a
+function declared under that name could not be linked with it. __stack_low is a variable
+too: the linker of WebAssembly gives it to every module, and cb reads it to report a
+stack that overflows. It is kept on every target as well.
+
+init is no name in comeback: it marks the functions of a package that run before main,
+and nothing can call one. A C function of that name could not be called either. The
+blank name _ names no function of C at all.
+
+Example of the mistake:
+
+    extern func main() c.int
+
+A program's own entry is the main of comeback:
+
+    func main() {
+    }
+`},
+	{UnknownDirective, "a directive that cb does not know", `
+A line comment that starts with //cb: and no space is a directive: a word to the
+compiler about the declaration below it. A directive that the compiler does not know is
+an error and not a comment, so that a misspelled one is never skipped in silence.
+
+Example of the mistake:
+
+    //cb:nopremept
+    func spin() { }
+
+Write the directive as the compiler knows it:
+
+    //cb:nopreempt
+    func spin() { }
+
+A comment that only happens to start this way gets a space after the slashes, as every
+comment has by convention:
+
+    // cb: the command this file documents
+`},
+	{MisplacedDirective, "a directive that stands above no declaration", `
+A directive applies to one declaration: the one directly below it. It stands on a line
+of its own, at the top level of a file, and between it and the declaration there are
+only other directives. The doc comment of the declaration comes first, then the
+directives, then the declaration.
+
+Example of the mistake:
+
+    //cb:nopreempt
+
+    // spin waits for the flag.
+    func spin() { }
+
+Move the directive to the line above the declaration:
+
+    // spin waits for the flag.
+    //cb:nopreempt
+    func spin() { }
+`},
+	{DirectiveMisused, "a directive on a declaration it does not apply to, or written wrongly", `
+Each directive says where it applies and what it takes.
+
+//cb:nopreempt applies to a function or a method that has a body. It says that the
+function is no preemption point: the scheduler does not switch to another goroutine
+inside it. It takes nothing after its name, and it is written once.
+
+Example of the mistake:
+
+    //cb:nopreempt
+    type Flag struct { set bool }
+
+Remove the directive, or move it to the function it was meant for:
+
+    type Flag struct { set bool }
+
+    //cb:nopreempt
+    func (f Flag) wait() { }
+
+The directive is for the code of the runtime and the standard library, which must run
+some steps without a switch in between. A function of a program has no use for it.
 `},
 }
 

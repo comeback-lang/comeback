@@ -51,7 +51,8 @@ func (p *parser) statementList(open Token, clauses bool) []int32 {
 
 // Statement = Declaration | LabeledStmt | SimpleStmt | ReturnStmt | BreakStmt |
 //
-//	ContinueStmt | FallthroughStmt | Block | IfStmt | SwitchStmt | ForStmt | DeferStmt .
+//	ContinueStmt | FallthroughStmt | Block | IfStmt | SwitchStmt | ForStmt | DeferStmt |
+//	UnsafeStmt .
 //
 // FallthroughStmt = "fallthrough" .
 func (p *parser) statement() int32 {
@@ -116,6 +117,9 @@ func (p *parser) statement() int32 {
 		if tok.Kind == Ident && p.peek().Kind == Colon {
 			return p.labeled()
 		}
+		if p.startsUnsafeBlock() {
+			return p.unsafeStmt()
+		}
 		expr, kind, fine := p.simple(false)
 		if fine {
 			node, ok = p.wrap(expr, kind), true
@@ -126,6 +130,28 @@ func (p *parser) statement() int32 {
 		return p.bad(start)
 	}
 	return node
+}
+
+// startsUnsafeBlock reports whether the current token starts an `unsafe` block.
+// `unsafe` is a keyword there: where a statement starts and a `{` follows, on its line
+// or, by mistake, on the next one. Everywhere else it is a name, that of the package
+// `unsafe` as a rule.
+func (p *parser) startsUnsafeBlock() bool {
+	if !p.isWord(p.tok(), "unsafe") {
+		return false
+	}
+	return p.peek().Kind == LeftBrace || lineEnd(p.peek()) && p.peekAt(2).Kind == LeftBrace
+}
+
+// UnsafeStmt = "unsafe" Block .
+func (p *parser) unsafeStmt() int32 {
+	word := p.tok()
+	p.mark(ClassContextual)
+	p.advance()
+	p.openBrace(word.Span.Start, "an `unsafe` block", "`unsafe`", "statement")
+	body := p.block()
+	span := source.Span{Start: word.Span.Start, End: p.tree.Nodes[body].Span.End}
+	return p.add(Node{Kind: NodeUnsafe, Span: span, A: body})
 }
 
 // The kinds of simple statement that simple tells apart for its callers.

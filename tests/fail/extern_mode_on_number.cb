@@ -1,0 +1,11 @@
+package main
+
+import "c"
+
+extern func abs(n sink c.int) c.int
+
+func main() {
+	unsafe {
+		println(int(abs(-3)))
+	}
+}

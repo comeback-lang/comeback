@@ -1,0 +1,41 @@
+file
+  File.Close a
+  token 1 dies
+pipe
+  Pipe.Close b
+  token 2 dies
+sock
+  Sock.Close c 1
+  token 3 dies
+small
+  Small.Close 4
+  token 4 dies
+tiny
+  Tiny.Close 5
+  token 5 dies
+code
+  Code.Close 6
+label
+  Label.Close seven and
+wrapped
+  Pipe.Close h
+  token 8 dies
+  token 9 dies
+parameter
+ consume p
+  File.Close p
+  token 10 dies
+ consumed
+ consume tiny
+  Tiny.Close 11
+  token 11 dies
+ consumed
+lent, then consumed
+  Pipe.Close m
+  Pipe.Close m
+  Pipe.Close m
+  token 13 dies
+not closed
+k
+end
+  token 12 dies

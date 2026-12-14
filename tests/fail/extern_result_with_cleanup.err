@@ -1,0 +1,28 @@
+error[E1102]: the result of the `extern` function `dup` cannot have the type `Fd`
+  at fail/extern_result_with_cleanup.cb:18:27
+   |
+18 | extern func dup(fd c.int) Fd
+   |                           ^^ `Fd` has a cleanup method, and C passes a plain number
+   |
+note: a value of a type with a cleanup method has one owner and is never copied, and the method runs where that owner dies; C knows nothing of either, so what crosses is the number under the type, and the function of comeback around the call says who owns the value
+help: declare the result as `c.int`, and make the `Fd` from it in the function around the call, once the result is checked: `Fd(n)`
+
+error[E1102]: the result of the `extern` function `malloc` cannot have the type `Block`
+  at fail/extern_result_with_cleanup.cb:19:32
+   |
+19 | extern func malloc(n c.size_t) Block
+   |                                ^^^^^ `Block` has a cleanup method, and C passes a plain pointer
+   |
+note: a value of a type with a cleanup method has one owner and is never copied, and the method runs where that owner dies; C knows nothing of either, so what crosses is the pointer under the type, and the function of comeback around the call says who owns the value
+help: declare the result as `unsafe.Pointer`, and make the `Block` from it in the function around the call, once the result is checked: `Block(p)`
+
+error[E1102]: a parameter of the `extern` function `free` cannot have the type `Block`
+  at fail/extern_result_with_cleanup.cb:20:25
+   |
+20 | extern func free(p sink Block)
+   |                         ^^^^^ `Block` has a cleanup method, and C passes a plain pointer
+   |
+note: a value of a type with a cleanup method has one owner and is never copied, and the method runs where that owner dies; C knows nothing of either, so what crosses is the pointer under the type, and the function of comeback around the call says who owns the value
+help: declare the parameter as `unsafe.Pointer`, and pass the pointer of the value: `unsafe.Pointer(v)`
+
+cb: found 3 errors; run `cb explain E1102` to read more about the first

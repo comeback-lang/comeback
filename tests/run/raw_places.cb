@@ -1,0 +1,145 @@
+package main
+
+import "unsafe"
+
+type Node struct {
+	val  int
+	next unsafe.Ptr[Node]
+}
+
+type Grid struct {
+	cells [4]int
+	name  string
+}
+
+// Handle is a type of its own over a raw pointer: its methods are called on the
+// pointer, and what it points at is reached as through any raw pointer.
+type Handle unsafe.Ptr[Node]
+
+func (h Handle) IsNull() bool { return h == unsafe.Null }
+
+func (n Node) Value() int { return n.val }
+
+var counter = 10
+
+var counterAt = unsafe.Addr(&counter)
+
+func init() {
+	unsafe {
+		*counterAt += 1
+	}
+}
+
+func bump(n inout int) {
+	n++
+}
+
+func where(p unsafe.Ptr[int]) unsafe.Ptr[int] {
+	println("where")
+	return p
+}
+
+// sum walks a list that is linked by raw pointers.
+func sum(head unsafe.Ptr[Node]) int {
+	total := 0
+	unsafe {
+		for cur := head; cur != unsafe.Null; cur = cur.next {
+			total += cur.val
+		}
+	}
+	return total
+}
+
+func main() {
+	println(counter)
+
+	// A read, a write, and a place that is lent.
+	x := 5
+	p := unsafe.Addr(&x)
+	unsafe {
+		println(*p)
+		*p = 7
+		*p += 1
+		(*p)++
+		bump(&*p)
+	}
+	println(x)
+
+	// The pointer is computed once, and the place is read where it is.
+	unsafe {
+		*where(p) += 5
+		*p = *p * 2
+		*p = *p
+	}
+	println(x)
+
+	// The operand of `unsafe.Sizeof` is not evaluated: no block.
+	println(unsafe.Sizeof(*p) == unsafe.Sizeof(x))
+
+	// Fields through a pointer, and a pointer in a field.
+	a := Node{val: 1}
+	b := Node{val: 2}
+	a.next = unsafe.Addr(&b)
+	head := unsafe.Addr(&a)
+	println(sum(head), sum(unsafe.Null))
+	unsafe {
+		head.val *= 10
+		head.next.val++
+		head.next.next = head
+		println(head.next.next.val, head.next.next == head)
+		head.next.next = unsafe.Null
+	}
+	println(a.val, b.val, sum(head))
+
+	// A pointer to a pointer, and to an owning pointer.
+	pp := unsafe.Addr(&p)
+	box := new(5)
+	pbox := unsafe.Addr(&box)
+	unsafe {
+		**pp = 2
+		**pbox = 6
+		println(x, **pbox, *p == **pp)
+	}
+	println(*box)
+
+	// An array and a string behind a pointer.
+	g := Grid{cells: [4]int{1, 2, 3, 4}, name: "grid"}
+	pg := unsafe.Addr(&g)
+	cells := unsafe.Addr(&g.cells)
+	unsafe {
+		pg.cells[1] = 20
+		(*cells)[2] += 30
+		println(pg.cells[1], len(pg.cells), pg.name, len(pg.name), pg.name[0] == 'g')
+		for i, v := range *cells {
+			println(i, v)
+		}
+	}
+
+	// An optional behind a pointer.
+	var maybe int? = 4
+	pm := unsafe.Addr(&maybe)
+	unsafe {
+		if v := *pm {
+			println("holds", v)
+		}
+		println((*pm) or { 0 })
+		*pm = none
+		println(*pm == none, (*pm) or { -1 })
+	}
+
+	// A defined pointer type.
+	h := Handle(head)
+	println(h.IsNull(), Handle(unsafe.Null).IsNull())
+	unsafe {
+		println(h.val, h.Value(), (*h).val)
+	}
+
+	// Two pointers to one place are no conflict the compiler knows of.
+	q := p
+	unsafe {
+		*p = 1
+		*q += *p
+		swap(&*p, &*q)
+	}
+	println(x)
+}

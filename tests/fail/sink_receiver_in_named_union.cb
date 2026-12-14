@@ -1,0 +1,23 @@
+package main
+
+type File struct {
+	name string
+}
+
+func (f sink File) Close() {}
+
+type Pipe struct {
+	name string
+}
+
+func (p Pipe) Close() {}
+
+type Handle interface {
+	File | Pipe
+	Close()
+}
+
+func main() {
+	var h Handle = Pipe{name: "h"}
+	h.Close()
+}

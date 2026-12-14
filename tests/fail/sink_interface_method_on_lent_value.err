@@ -1,0 +1,15 @@
+error[E0410]: `Close` consumes its receiver, but the parameter `c` is read only
+  at fail/sink_interface_method_on_lent_value.cb:30:2
+   |
+12 |     sink Close()
+   |     ~~~~~~~~~~~~ the interface lists `Close` as `sink`: it may take the value over
+  ...
+29 | func shut(c Closer) {
+   |           ~ `c` is declared in the default mode, which borrows it for reading
+30 |     c.Close()
+   |     ^ this would take over what the caller only lent
+   |
+note: an interface value owns what it holds, so `Closer` is a move type, and a parameter of a move type is lent by the caller; only the mode `sink` gives the function the value, to keep or to give away
+help: to take the value over, declare the parameter `sink`: `c sink Closer`; the caller then gives it away
+
+cb: found 1 error; run `cb explain E0410` to read more about it

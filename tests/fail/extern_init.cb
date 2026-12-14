@@ -1,0 +1,6 @@
+package main
+
+extern func init()
+
+func main() {
+}

@@ -1,0 +1,13 @@
+error[E0802]: `unsafe.Addr` takes the address of a place, so the argument is written with `&`
+  at fail/addr_without_borrow.cb:7:19
+  |
+7 |     p := unsafe.Addr(x)
+  |                      ^ without `&` this is a value, which has no address
+  |
+note: the `&` shows, where the call is made, that the place itself is meant and not a copy of what it holds
+help: add the `&`
+  |
+7 |     p := unsafe.Addr(&x)
+  |                      +
+
+cb: found 1 error; run `cb explain E0802` to read more about it

@@ -1,0 +1,11 @@
+package main
+
+import (
+	"c"
+	"unsafe"
+)
+
+extern func snprintf(buf unsafe.Ptr[c.char], n c.size_t, format unsafe.Ptr[c.char]) c.int
+
+func main() {
+}

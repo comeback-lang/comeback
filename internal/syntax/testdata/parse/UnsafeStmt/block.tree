@@ -1,0 +1,13 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Unsafe
+        body: Block
+          Assign =
+            left:
+              Unary *
+                Ident p
+            right:
+              Int 1

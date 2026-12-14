@@ -1,0 +1,27 @@
+File package=main
+  FuncDecl unsafe
+    name: Ident poke
+    signature: Signature
+      parameters:
+        Param
+          names:
+            Ident p
+          type: Instance
+            type: Selector
+              operand: Ident unsafe
+              name: Ident Ptr
+            arguments:
+              Ident int
+        Param
+          names:
+            Ident v
+          type: Ident int
+    body: Block
+      Unsafe
+        body: Block
+          Assign =
+            left:
+              Unary *
+                Ident p
+            right:
+              Ident v

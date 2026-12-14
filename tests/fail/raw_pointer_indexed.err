@@ -1,0 +1,11 @@
+error[E0418]: `p` is of type `unsafe.Ptr[int]` and has no elements to index
+  at fail/raw_pointer_indexed.cb:7:10
+  |
+7 |     println(p[1])
+  |             ^ not a string, an array, a slice or a map
+  |
+note: a raw pointer is an address and nothing more: it does not know how many elements lie there, so no index can be checked against it
+help: `unsafe.Add(p, 1)` is the pointer to that element
+help: or make a window of the elements, in an `unsafe` block, and index that: `unsafe.Slice(p, n)`
+
+cb: found 1 error; run `cb explain E0418` to read more about it

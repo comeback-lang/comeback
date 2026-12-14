@@ -17,7 +17,10 @@ const (
 	NodeFile
 
 	// Declarations.
-	NodeFuncDecl  // a function or, with a receiver, a method
+	// A function or, with a receiver, a method. Flag: FlagUnsafe for `unsafe func`, which
+	// only an `unsafe` block may call; FlagExtern for `extern func`, a function of C,
+	// which has no body and no receiver.
+	NodeFuncDecl
 	NodeReceiver  // Flag: FlagInout or FlagSink for those modes, FlagVar for `inout var`
 	NodeSignature // parameters and results; the error type of `T ! E`, when there is one
 	NodeParam     // names that share one type; Flag: FlagVariadic, FlagInout or FlagSink for those modes, FlagVar for `inout var`
@@ -47,6 +50,7 @@ const (
 	NodeUnion         // `A | B | C` in an interface; also one type alone, embedded or a single member
 	NodePointerType   // `*T`
 	NodeFuncType      // `func` and a signature
+	NodeInstance      // a type name with type arguments, as in `unsafe.Ptr[int]`
 
 	// Statements. Declarations are statements too.
 	NodeBlock
@@ -65,6 +69,9 @@ const (
 	NodeFallthrough
 	NodeLabeled
 	NodeDefer // the call is a NodeCall
+	// `unsafe { ... }`: a block in which the operations the compiler cannot check are
+	// allowed.
+	NodeUnsafe
 
 	// Expressions.
 	NodeIdent  // Name: the identifier
@@ -100,6 +107,8 @@ const (
 	FlagSink
 	FlagVar // with FlagInout: `inout var`, a slice that is lent as the variable that owns it
 	FlagDot // an import spec written with a dot in place of a name
+	FlagUnsafe
+	FlagExtern
 )
 
 // Node is one node of the syntax tree. Nodes refer to each other by index, never by
@@ -130,6 +139,10 @@ func layout(kind NodeKind) [4]string {
 		return [4]string{"l:parameters", "l:results", "n:error"}
 	case NodeOptionalType, NodePointerType:
 		return [4]string{"n:element"}
+	case NodeInstance:
+		return [4]string{"n:type", "l:arguments"}
+	case NodeUnsafe:
+		return [4]string{"n:body"}
 	case NodeFuncType:
 		// The signature and the body stand where a function declaration has them.
 		return [4]string{"", "n:signature"}
@@ -209,12 +222,12 @@ var nodeKindNames = [nodeKindCount]string{
 	NodeStructType: "StructType", NodeField: "Field",
 	NodeOptionalType: "OptionalType", NodeResultType: "ResultType", NodeInterfaceType: "InterfaceType",
 	NodeMethodSpec: "MethodSpec", NodeUnion: "Union",
-	NodePointerType: "PointerType", NodeFuncType: "FuncType",
+	NodePointerType: "PointerType", NodeFuncType: "FuncType", NodeInstance: "Instance",
 	NodeBlock: "Block", NodeExprStmt: "ExprStmt", NodeAssign: "Assign", NodeIncDec: "IncDec",
 	NodeIf: "If", NodeFor: "For", NodeRange: "Range", NodeSwitch: "Switch", NodeCase: "Case",
 	NodeTypeSwitch: "TypeSwitch",
 	NodeReturn:     "Return", NodeBreak: "Break", NodeContinue: "Continue",
-	NodeFallthrough: "Fallthrough", NodeLabeled: "Labeled", NodeDefer: "Defer",
+	NodeFallthrough: "Fallthrough", NodeLabeled: "Labeled", NodeDefer: "Defer", NodeUnsafe: "Unsafe",
 	NodeIdent: "Ident", NodeInt: "Int", NodeFloat: "Float", NodeRune: "Rune", NodeString: "String",
 	NodeParen: "Paren", NodeUnary: "Unary", NodeBinary: "Binary", NodeCall: "Call",
 	NodeSelector: "Selector", NodeIndex: "Index", NodeSlice: "Slice",
@@ -255,6 +268,28 @@ type Tree struct {
 	// Marks says what the parser read some tokens as, where their kind alone does not
 	// say: see Mark.
 	Marks []Mark
+	// Directives has the `//cb:` lines of the build that stand above a declaration, in
+	// the order of the text.
+	Directives []Directive
+}
+
+// Directive is a line comment that starts with `//cb:` and stands in the lines directly
+// above a top level declaration: a word to the compiler about that declaration.
+type Directive struct {
+	Span source.Span // the whole comment
+	Name string      // what follows `//cb:`, up to the first blank
+	Decl int32       // the declaration it stands above
+}
+
+// DirectivesOf returns the names of the directives that stand above a declaration.
+func (t Tree) DirectivesOf(decl int32) []string {
+	names := []string{}
+	for _, d := range t.Directives {
+		if d.Decl == decl {
+			names = append(names, d.Name)
+		}
+	}
+	return names
 }
 
 // Node returns the node at an index.
@@ -351,10 +386,14 @@ func dumpNode(b *strings.Builder, t Tree, index int32, depth int, label string) 
 		{FlagVariadic, "variadic"}, {FlagGrouped, "grouped"}, {FlagAlias, "alias"},
 		{FlagEllipsis, "ellipsis"}, {FlagEmbedded, "embedded"}, {FlagDefault, "default"},
 		{FlagInout, "inout"}, {FlagSink, "sink"}, {FlagVar, "var"}, {FlagDot, "dot"},
+		{FlagUnsafe, "unsafe"}, {FlagExtern, "extern"},
 	} {
 		if n.Flag&flag.bit != 0 {
 			b.WriteString(" " + flag.text)
 		}
+	}
+	for _, name := range t.DirectivesOf(index) {
+		b.WriteString(" //cb:" + name)
 	}
 	b.WriteString("\n")
 	fields := [4]int32{n.A, n.B, n.C, n.D}

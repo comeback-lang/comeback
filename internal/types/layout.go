@@ -112,6 +112,20 @@ func (t Table) Align(x Type, l Layout) int64 {
 	return t.extent(x, l).align
 }
 
+// Offset returns the number of bytes from the start of a struct to its field i.
+func (t Table) Offset(x Type, i int, l Layout) int64 {
+	n := t.types[t.Underlying(x)]
+	at := int64(0)
+	for j := 0; j <= i && j < int(n.count); j++ {
+		e := t.extent(t.fields[int(n.first)+j].Type, l)
+		at = roundUp(at, e.align)
+		if j < i {
+			at = clamp(at + e.size)
+		}
+	}
+	return at
+}
+
 // Payload returns the room a result or a union needs for what it holds, whichever
 // alternative that is: the size of the largest alternative, rounded up to the alignment
 // of the most aligned one, and that alignment.
@@ -155,7 +169,7 @@ func (t Table) extent(x Type, l Layout) extent {
 		return row([]extent{pointer, word, pointer})
 	case KindSlice:
 		return row([]extent{pointer, word, word})
-	case KindMap, KindPointer:
+	case KindMap, KindPointer, KindRaw:
 		return pointer
 	case KindFunc:
 		// Two words: the code, and what the function captured.

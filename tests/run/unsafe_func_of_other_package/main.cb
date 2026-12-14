@@ -1,0 +1,23 @@
+package main
+
+import (
+	"unsafe"
+
+	"example.com/app/mem"
+)
+
+func main() {
+	var store [3]int
+	p := unsafe.Addr(&store[0])
+	s := mem.Span{Base: p, Len: 3}
+	unsafe {
+		mem.Fill(p, 3, 9)
+		println(s.At(1))
+		defer mem.Fill(p, 3, 0)
+	}
+	// A function value of an unsafe func is a literal that makes the call in a
+	// block: the block answers for every call through the value.
+	at := func(i int) int { unsafe { return s.At(i) } }
+	store[2] = 4
+	println(at(0), at(2))
+}

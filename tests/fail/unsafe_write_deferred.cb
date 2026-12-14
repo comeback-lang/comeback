@@ -1,0 +1,12 @@
+package main
+
+import "unsafe"
+
+func main() {
+	x := 1
+	p := unsafe.Addr(&x)
+	unsafe {
+		defer unsafe.Write(p, 2)
+	}
+	println(x)
+}

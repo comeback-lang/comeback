@@ -1,0 +1,5 @@
+package main
+
+var p unsafe.Ptr[int
+
+func main() {}

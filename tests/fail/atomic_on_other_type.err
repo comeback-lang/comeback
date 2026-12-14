@@ -1,0 +1,66 @@
+error[E1010]: `unsafe.AtomicLoad` cannot work on a `bool`
+  at fail/atomic_on_other_type.cb:23:29
+   |
+23 |         println(unsafe.AtomicLoad(unsafe.Addr(&done)))
+   |                                   ^^^^^^^^^^^^^^^^^^ this points at a `bool`
+   |
+note: an atomic operation reads or writes its storage in one step of the processor, which a processor does for an integer and for a pointer: `int8` to `int64`, `uint8` to `uint64`, `int`, `uint`, `uintptr`, a type defined over one of them, and a raw pointer type
+help: keep the flag in a `uint32`: 0 for false and 1 for true
+
+error[E1010]: `unsafe.AtomicLoad` cannot work on a `float64`
+  at fail/atomic_on_other_type.cb:24:29
+   |
+24 |         println(unsafe.AtomicLoad(unsafe.Addr(&ratio)))
+   |                                   ^^^^^^^^^^^^^^^^^^^ this points at a `float64`
+   |
+note: an atomic operation reads or writes its storage in one step of the processor, which a processor does for an integer and for a pointer: `int8` to `int64`, `uint8` to `uint64`, `int`, `uint`, `uintptr`, a type defined over one of them, and a raw pointer type
+help: keep the bits of the number in an unsigned integer of the same size, and convert on the way in and out
+
+error[E1010]: `unsafe.AtomicLoad` cannot work on a `Pair`
+  at fail/atomic_on_other_type.cb:25:29
+   |
+25 |         println(unsafe.AtomicLoad(unsafe.Addr(&pair)).a)
+   |                                   ^^^^^^^^^^^^^^^^^^ this points at a `Pair`
+   |
+note: an atomic operation reads or writes its storage in one step of the processor, which a processor does for an integer and for a pointer: `int8` to `int64`, `uint8` to `uint64`, `int`, `uint`, `uintptr`, a type defined over one of them, and a raw pointer type
+help: guard a larger value with a lock, or keep it behind a raw pointer and exchange the pointer
+
+error[E1010]: `unsafe.AtomicLoad` cannot work on a `string`
+  at fail/atomic_on_other_type.cb:26:29
+   |
+26 |         println(unsafe.AtomicLoad(unsafe.Addr(&name)))
+   |                                   ^^^^^^^^^^^^^^^^^^ this points at a `string`
+   |
+note: an atomic operation reads or writes its storage in one step of the processor, which a processor does for an integer and for a pointer: `int8` to `int64`, `uint8` to `uint64`, `int`, `uint`, `uintptr`, a type defined over one of them, and a raw pointer type
+help: guard a larger value with a lock, or keep it behind a raw pointer and exchange the pointer
+
+error[E1010]: `unsafe.AtomicLoad` cannot work on a `*int`
+  at fail/atomic_on_other_type.cb:27:25
+   |
+27 |         _ = unsafe.AtomicLoad(unsafe.Addr(&owner))
+   |                               ^^^^^^^^^^^^^^^^^^^ this points at a `*int`
+   |
+note: an atomic operation reads or writes its storage in one step of the processor, which a processor does for an integer and for a pointer: `int8` to `int64`, `uint8` to `uint64`, `int`, `uint`, `uintptr`, a type defined over one of them, and a raw pointer type
+note: an owning pointer has one owner, and an atomic operation would copy it
+help: keep a raw pointer in the storage: `unsafe.Ptr[int]`
+
+error[E1010]: `unsafe.AtomicLoad` cannot work on a `Handle`
+  at fail/atomic_on_other_type.cb:28:25
+   |
+28 |         _ = unsafe.AtomicLoad(unsafe.Addr(&h))
+   |                               ^^^^^^^^^^^^^^^ this points at a `Handle`
+   |
+note: an atomic operation reads or writes its storage in one step of the processor, which a processor does for an integer and for a pointer: `int8` to `int64`, `uint8` to `uint64`, `int`, `uint`, `uintptr`, a type defined over one of them, and a raw pointer type
+note: a `Handle` has a cleanup method, so each value has one owner: an atomic operation copies the number, and would make a second
+help: keep the number in storage of the type `int`, and convert where a value is taken out for good
+
+error[E1010]: `unsafe.AtomicLoad` cannot work on an `unsafe.Cell[int]`
+  at fail/atomic_on_other_type.cb:29:25
+   |
+29 |         _ = unsafe.AtomicLoad(unsafe.Addr(&cell))
+   |                               ^^^^^^^^^^^^^^^^^^ this points at an `unsafe.Cell[int]`
+   |
+note: an atomic operation reads or writes its storage in one step of the processor, which a processor does for an integer and for a pointer: `int8` to `int64`, `uint8` to `uint64`, `int`, `uint`, `uintptr`, a type defined over one of them, and a raw pointer type
+help: point at what the cell holds: `unsafe.CellData(&c)` yields `unsafe.Ptr[int]`
+
+cb: found 7 errors; run `cb explain E1010` to read more about the first

@@ -1,0 +1,14 @@
+package main
+
+import (
+	"c"
+	"unsafe"
+)
+
+extern func getenv(name unsafe.Ptr[c.char]) unsafe.Ptr[c.char]?
+
+func main() {
+	unsafe {
+		_ = getenv(unsafe.Null)
+	}
+}

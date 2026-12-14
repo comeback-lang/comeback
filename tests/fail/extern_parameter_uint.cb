@@ -1,0 +1,11 @@
+package main
+
+import "c"
+
+extern func sleep(seconds uint) c.uint
+
+func main() {
+	unsafe {
+		println(int(sleep(0)))
+	}
+}

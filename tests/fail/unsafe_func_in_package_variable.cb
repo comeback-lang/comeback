@@ -1,0 +1,13 @@
+package main
+
+import "unsafe"
+
+unsafe func origin() unsafe.Ptr[int] {
+	return unsafe.Null
+}
+
+var start = origin()
+
+func main() {
+	println(start == unsafe.Null)
+}

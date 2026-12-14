@@ -1,0 +1,8 @@
+package main
+
+type Box struct{ n int }
+
+func main() {
+	var b Box[int]
+	println(b.n)
+}

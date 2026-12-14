@@ -26,3 +26,90 @@ func (c Counter) Value() int {
           (selector_expression
             (identifier)
             (field_identifier)))))))
+
+==================
+MethodDecl: unsafe
+==================
+
+package main
+
+unsafe func (v inout Vec) setLen(n int) {
+	v.len = n
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (method_declaration
+    (receiver
+      (identifier)
+      (mode)
+      (type_identifier))
+    (field_identifier)
+    (parameter_list
+      (parameter_declaration
+        (identifier)
+        (type_identifier)))
+    (block
+      (assignment_statement
+        (expression_list
+          (selector_expression
+            (identifier)
+            (field_identifier)))
+        (expression_list
+          (identifier))))))
+
+================================================
+MethodDecl: unsafe as a name next to the keyword
+================================================
+
+package main
+
+unsafe func (unsafe inout Vec) unsafe(n int) {
+	unsafe.len = n
+}
+
+func (v Vec) cap() int {
+	return v.unsafe.cap
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (method_declaration
+    (receiver
+      (identifier)
+      (mode)
+      (type_identifier))
+    (field_identifier)
+    (parameter_list
+      (parameter_declaration
+        (identifier)
+        (type_identifier)))
+    (block
+      (assignment_statement
+        (expression_list
+          (selector_expression
+            (identifier)
+            (field_identifier)))
+        (expression_list
+          (identifier)))))
+  (method_declaration
+    (receiver
+      (identifier)
+      (type_identifier))
+    (field_identifier)
+    (parameter_list)
+    (type_identifier)
+    (block
+      (return_statement
+        (expression_list
+          (selector_expression
+            (selector_expression
+              (identifier)
+              (field_identifier))
+            (field_identifier)))))))

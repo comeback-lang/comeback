@@ -1,8 +1,9 @@
-// Tests of the TextMate grammar on the word enum, a keyword where it starts a closed enum
-// and a name everywhere else. The corpus test in tests/editors_test.go, whose oracle is
-// the compiler, holds the grammar to the cases its programs contain; these add the ones
-// no program of the corpus can, such as enum after a from clause, which is not compiled
-// yet.
+// Tests of the TextMate grammar on the words that are keywords only in some places: enum,
+// a keyword where it starts a closed enum, and unsafe, a keyword before a block and
+// before func; each is a name everywhere else. The corpus test in tests/editors_test.go,
+// whose oracle is the compiler, holds the grammar to the cases its programs contain;
+// these add the ones no program of the corpus can, such as enum after a from clause,
+// which is not compiled yet, and the ones it happens not to hold.
 
 'use strict';
 
@@ -89,5 +90,74 @@ test('enum is a name everywhere else', () => {
   for (const scope of scopes) {
     assert.notEqual(scope, keyword);
     assert.ok(!scope.startsWith('keyword.'), `enum as a name has the scope ${scope}`);
+  }
+});
+
+const unsafeKeyword = 'storage.modifier.unsafe.comeback';
+
+test('unsafe is a keyword before a block and before func', () => {
+  const text = [
+    'package main',
+    'unsafe func poke(p *int, v int) {',
+    '\tunsafe {',
+    '\t\t*p = v',
+    '\t}',
+    '\tunsafe{}',
+    '\tif ok { unsafe { free(p) } } else { unsafe { free(q) } }',
+    '\tswitch {',
+    '\tcase ok: unsafe { free(p) }',
+    '\tdefault:',
+    '\t\tunsafe /* why */ { free(q) }',
+    '\t}',
+    'again: unsafe { step() }',
+    '}',
+    'unsafe func (v inout Vec) setLen(n int) {',
+    '}',
+  ].join('\n');
+  assert.deepEqual(wordScopes(text, 'unsafe'), new Array(9).fill(unsafeKeyword));
+});
+
+test('unsafe is a name everywhere else', () => {
+  const text = [
+    'package main',
+    'import unsafe "lib/raw"',
+    'func unsafe() {}',
+    'var x = unsafe',
+    'extern func free(p sink unsafe.Pointer)',
+    'func f(unsafe int, p unsafe.Ptr[unsafe.Ptr[byte]]) unsafe.Pointer {',
+    '\tunsafe.Write(p, v)',
+    '\tn := unsafe.Sizeof(x)',
+    '\tunsafe := 3',
+    '\tunsafe++',
+    '\tif unsafe := risky(); unsafe {',
+    '\t}',
+    '\tfor unsafe {',
+    '\t}',
+    '\tswitch unsafe {',
+    '\t}',
+    '\tq := unsafe.Ptr[int](p)',
+    '\treturn x.unsafe',
+    '}',
+  ].join('\n');
+  const scopes = wordScopes(text, 'unsafe');
+  assert.equal(scopes.length, 18);
+  for (const scope of scopes) {
+    assert.notEqual(scope, unsafeKeyword);
+    assert.ok(!scope.startsWith('keyword.') && !scope.startsWith('storage.'), `unsafe as a name has the scope ${scope}`);
+  }
+});
+
+test('a directive is a comment, and its name stands out in it', () => {
+  const directive = grammar.tokenizeLine('//cb:nopreempt', textmate.INITIAL).tokens;
+  const named = directive.filter((t) => t.scopes.includes('keyword.other.directive.comeback'));
+  assert.equal(named.length, 1);
+  assert.deepEqual([named[0].startIndex, named[0].endIndex], [2, 14]);
+  for (const t of directive) {
+    assert.ok(t.scopes.includes('comment.line.double-slash.comeback'));
+  }
+  const plain = grammar.tokenizeLine('// cb:nopreempt is written above a function.', textmate.INITIAL).tokens;
+  for (const t of plain) {
+    assert.ok(t.scopes.includes('comment.line.double-slash.comeback'));
+    assert.ok(!t.scopes.includes('keyword.other.directive.comeback'));
   }
 });

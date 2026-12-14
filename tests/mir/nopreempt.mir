@@ -1,0 +1,79 @@
+nopreempt func main.Stack.Push(_0 s ref Stack, _1 n int) {
+    _2 int
+    _3 int
+b0:
+    _2 = _1
+    _3 = len(_0.items)
+    _0.items = grow(_0.items, 1)
+    _0.items[_3] = _2, first value
+    return
+}
+
+nopreempt func main.total(_0 s lent Stack) (_1 int) {
+    _2 sum int
+    _3 lent func(int)
+    _4 add lent func(int)
+    _5 lent []int
+    _6 int
+    _7 int
+    _8 bool
+    _9 n int
+b0:
+    _2 = 0
+    _3 = closure main.total.func1[&_2]
+    _4 = _3
+    _5 = hold _0.items
+    _6 = 0
+    goto b1
+b1:
+    _7 = len(_5)
+    _8 = _6 < _7
+    branch _8, b2, b4
+b2:
+    _9 = _5[_6]
+    call value _4(_9) -> b5
+b3:
+    _6 = _6 + 1
+    goto b1
+b4:
+    _1 = _2
+    end _2
+    return
+b5:
+    end _9
+    goto b3
+b6:
+    unreachable
+}
+
+func main.main() {
+    _0 Stack
+    _1 s Stack
+    _2 int
+b0:
+    _0 = zero Stack
+    _1 = move _0
+    end _0
+    call main.Stack.Push(&_1, 2) -> b1 unwind b3
+b1:
+    _2 = call main.total(lend _1) -> b2 unwind b3
+b2:
+    println(_2)
+    drop _1
+    end _1
+    return
+b3:
+    drop _1
+    end _1
+    resume
+}
+
+func main.total.func1(_0 sum ref int, _1 n int) {
+    _2 int
+    _3 int
+b0:
+    _2 = _1
+    _3 = _0 + _2
+    _0 = _3
+    return
+}

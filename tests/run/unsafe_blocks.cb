@@ -1,0 +1,110 @@
+package main
+
+import "unsafe"
+
+var ready = false
+
+var state = 1
+
+func init() {
+	p := unsafe.Addr(&state)
+	unsafe {
+		*p = 2
+	}
+	ready = true
+}
+
+// get ends in a block that returns: the block is a statement like any other.
+func get(p unsafe.Ptr[int]) int {
+	unsafe {
+		return *p
+	}
+}
+
+// first leaves a loop from inside a block.
+func first(p unsafe.Ptr[int], n int, want int) int {
+	for i := 0; i < n; i++ {
+		unsafe {
+			if *unsafe.Add(p, i) == want {
+				return i
+			}
+			if *unsafe.Add(p, i) < 0 {
+				break
+			}
+			if *unsafe.Add(p, i) == 0 {
+				continue
+			}
+		}
+	}
+	return -1
+}
+
+// A file that does not import the package may use the word as a name; here a
+// function shadows it.
+func shadow() int {
+	unsafe := 3
+	unsafe++
+	return unsafe
+}
+
+func main() {
+	println(ready, state, shadow())
+
+	x := 4
+	p := unsafe.Addr(&x)
+	println(get(p))
+
+	xs := []int{5, 0, 7, -1, 9}
+	d := unsafe.SliceData(&xs)
+	println(first(d, 5, 7), first(d, 5, 9), first(d, 2, 8))
+
+	// A variable declared in a block ends with it, as in any block.
+	unsafe {
+		y := *p + 1
+		println(y)
+	}
+	y := "outside"
+	println(y)
+
+	// A function literal written in a block is inside it.
+	unsafe {
+		add := func(n int) {
+			*p += n
+		}
+		add(1)
+		add(2)
+	}
+	println(x)
+
+	// A block in a function literal, and a deferred call in a block.
+	set := func(v int) {
+		unsafe {
+			*p = v
+		}
+	}
+	set(40)
+	println(x)
+	unsafe {
+		defer func() {
+			println("deferred", *p)
+		}()
+	}
+	x = 41
+
+	// Blocks in the branches of a statement.
+	if x > 0 {
+		unsafe {
+			*p -= 1
+		}
+	} else {
+		unsafe {
+			*p += 1
+		}
+	}
+	switch {
+	case x == 40:
+		unsafe {
+			println("forty", *p)
+		}
+	}
+}

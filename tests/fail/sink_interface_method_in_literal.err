@@ -1,0 +1,11 @@
+error[E0701]: `c` cannot be consumed by `Close`: that would move it out of the variable `c`, which the function literal captured
+  at fail/sink_interface_method_in_literal.cb:32:3
+   |
+32 |         c.Close()
+   |         ^ a `Closer` is moved, not copied
+   |
+note: an interface value owns what it holds, so `Closer` is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: a function literal may be called more than once, so it cannot give away what it captured: the second call would find nothing
+help: to take the value and leave another in its place, write `replace(&c, ...)`
+
+cb: found 1 error; run `cb explain E0701` to read more about it

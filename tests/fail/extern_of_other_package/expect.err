@@ -1,0 +1,44 @@
+error[E0910]: `abs` is not exported by package `libc`
+  at fail/extern_of_other_package/main.cb:7:19
+  |
+7 |     println(int(libc.abs(-2)))
+  |                      ^^^ this function can be used inside `example.com/app/libc` only
+  at fail/extern_of_other_package/libc/libc.cb:5:13
+  |
+5 | extern func abs(n c.int) c.int
+  |             ~~~ `abs` is declared here: a name that starts with a lower case letter belongs to its package
+  |
+note: a package decides what the rest of the program may use by the first letter of each name: upper case is exported, lower case is not
+help: use what the package exports; to use this function from other packages, name it `Abs` where it is declared
+
+error[E1003]: `libc.Exported` is an `extern` function, which only an `unsafe` block may call
+  at fail/extern_of_other_package/main.cb:8:14
+  |
+8 |     println(int(libc.Exported(3)))
+  |                 ^^^^^^^^^^^^^^^^ this call stands outside every `unsafe` block
+  at fail/extern_of_other_package/libc/libc.cb:7:1
+  |
+7 | extern func Exported(n c.int) c.int
+  | ~~~~~~ `Exported` is declared `extern` here
+  |
+note: a function of C is not checked by the compiler: that the declaration says what the function really takes, that every pointer it is given points where the function expects, and that it keeps none of them for later is for the program to get right. An `unsafe` block marks where it does
+help: put the statement in an `unsafe` block
+  |
+8 |     unsafe { println(int(libc.Exported(3))) }
+  |     ++++++++                                +
+
+error[E1007]: `libc.Exported` is an `extern` function and cannot be used as a value
+  at fail/extern_of_other_package/main.cb:9:7
+  |
+9 |     f := libc.Exported
+  |          ^^^^^^^^^^^^^ `libc.Exported` is not called here
+  at fail/extern_of_other_package/libc/libc.cb:7:1
+  |
+7 | extern func Exported(n c.int) c.int
+  | ~~~~~~ `Exported` is declared `extern` here
+  |
+note: only an `unsafe` block may call an `extern` function: the compiler cannot check a function of C, and the block marks where the program answers for the call. A function value is called wherever it ends up, by code that cannot know what it holds, so no block would answer for those calls
+help: to pass it on, write a function literal with the same parameters that makes the call in a block: `func(...) { unsafe { libc.Exported(...) } }`
+help: the literal is a function like any other: the block in it answers for every call that is made through the value
+
+cb: found 3 errors; run `cb explain E0910` to read more about the first

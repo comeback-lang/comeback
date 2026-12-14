@@ -1,0 +1,18 @@
+error[E0606]: `Wide` does not implement `Getter`: it has the method `get` as an `unsafe func`, which implements no method of an interface
+  at fail/unsafe_method_promoted_implements.cb:38:17
+   |
+15 | unsafe func (c Cell) get() int {
+   | ~~~~~~ `Cell.get` is declared `unsafe func` here
+  ...
+28 |     get() int
+   |     ~~~~~~~~~ the interface asks for `get() int`
+  ...
+38 |     var g Getter = Wide{Cell: Cell{p: unsafe.Addr(&x)}}
+   |           ~~~~~~ variable `g` is declared here
+   |                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is of type `Wide`, and variable `g` is a `Getter`
+   |
+note: only an `unsafe` block may call an `unsafe func`, and a call through an interface value does not know which method it reaches: no block would answer for it
+help: if every call of `get` is safe, declare it without the word `unsafe` and keep what it does through raw pointers in `unsafe` blocks inside it
+help: otherwise have the interface ask for another method, one that `Wide` declares without `unsafe`: it checks what it is given and then makes the call in a block
+
+cb: found 1 error; run `cb explain E0606` to read more about it

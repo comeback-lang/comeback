@@ -1,0 +1,15 @@
+error[E1105]: the C function `toupper` is declared in two ways
+  at fail/extern_declared_in_two_ways/main.cb:9:13
+  |
+9 | extern func toupper(ch c.char) c.char
+  |             ^^^^^^^^^^^^^^^^^^^^^^^^^ here it takes (an integer of 8 bits with a sign) and returns an integer of 8 bits with a sign
+  at fail/extern_declared_in_two_ways/text/text.cb:5:13
+  |
+5 | extern func toupper(ch c.int) c.int
+  |             ~~~~~~~~~~~~~~~~~~~~~~~ in package `text` it takes (an integer of 32 bits) and returns an integer of 32 bits
+  |
+note: a symbol is one function for the linker, wherever the program declares it: both declarations name the same function of C, so both pass the same values; parameter 1 differs
+note: two declarations may write a value in two ways that pass the same, as `c.int` and `int32` do, or two raw pointer types
+help: read the declaration of `toupper` in its C header, and correct the one that differs; a package that both import can declare the function once and export a function of comeback around it
+
+cb: found 1 error; run `cb explain E1105` to read more about it

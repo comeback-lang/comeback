@@ -1,0 +1,11 @@
+package main
+
+import "unsafe"
+
+func main() {
+	words := []string{"one", "two"}
+	p := unsafe.Addr(&words[1])
+	if w := *p; len(w) == 3 {
+		println(w)
+	}
+}

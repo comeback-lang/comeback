@@ -1,0 +1,12 @@
+package main
+
+import "unsafe"
+
+func main() {
+	n := 0
+	p := unsafe.Addr(&n)
+	for i := 0; i < 3; *p += i {
+		i++
+	}
+	println(n)
+}

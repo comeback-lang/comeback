@@ -1,0 +1,15 @@
+package main
+
+import (
+	"c"
+	"unsafe"
+)
+
+extern func time(t inout unsafe.Ptr[c.long]) c.long
+
+func main() {
+	var now c.long
+	unsafe {
+		println(time(&now) > 0)
+	}
+}

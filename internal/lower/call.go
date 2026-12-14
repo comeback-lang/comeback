@@ -118,7 +118,7 @@ func (l *lowerer) call(node int32) []mir.Operand {
 		// that has the method.
 		selector := l.strip(n.A)
 		sel := l.info.Selections[l.info.Sel[selector]]
-		receiver := l.base(l.tree.Node(selector).A)
+		receiver := l.selected(l.tree.Node(selector).A, sel)
 		for _, field := range sel.Path {
 			receiver.steps = append(receiver.steps, step{field: int(field)})
 		}
@@ -663,11 +663,14 @@ func (l *lowerer) callInterface(node int32) []mir.Operand {
 	from := l.tree.Node(selector).A
 	xt := l.typeOf(from)
 	receiver := l.base(from)
-	if T.Under(xt) == types.KindPointer {
-		xt = T.Elem(T.Underlying(xt)) // the interface value that the pointer owns
+	if T.Under(xt) == types.KindPointer || T.Under(xt) == types.KindRaw {
+		xt = T.Elem(T.Underlying(xt)) // the interface value that the pointer owns, or points at
 	}
 	// A method that the interface lists as `inout` changes what the value holds.
 	changes := sel.Asked.Mode == types.ModeInout
+	if sel.Asked.Mode == types.ModeSink && !T.IsCopy(xt) {
+		return l.callConsuming(node, sel, receiver, xt)
+	}
 	// What the method is called on is held while the arguments are computed, where it
 	// is lent for reading.
 	lends := pending{pass: mir.PassLend, typ: xt, late: true, path: receiver, span: l.span(from)}
@@ -731,7 +734,79 @@ func (l *lowerer) callInterface(node int32) []mir.Operand {
 		l.deferred.union, l.deferred.name, l.deferred.pkg = ut, sel.Asked.Name, sel.Asked.Pkg
 		return results
 	}
-	l.dispatch(held, ut, sel.Asked.Name, sel.Asked.Pkg, func() []mir.Arg {
+	l.dispatch(held, ut, sel.Asked.Name, sel.Asked.Pkg, false, func() []mir.Arg {
+		args := []mir.Arg{}
+		for _, p := range rest {
+			args = append(args, l.settle(p))
+		}
+		return args
+	}, dests, span)
+	return results
+}
+
+// callConsuming lowers the call of a method that an interface lists as `sink`, on a
+// value of a move type: the call takes the value over, as a method with a `sink`
+// receiver takes over what it is called on. The value leaves its place before the
+// arguments run when one of them may run code of the program, so that what they do
+// cannot reach it, and nothing holds it when the call is over.
+//
+// Through the method table of an interface value the entry of the method consumes
+// what the value holds, whatever the receiver of the method of the type is, and the
+// call frees the box. On a union the value is taken into a temporary, the method of
+// the member it holds is called on that, in the way its receiver is declared, and
+// what the method did not take over dies with the temporary.
+func (l *lowerer) callConsuming(node int32, sel types.Selection, receiver path, xt types.Type) []mir.Operand {
+	T := &l.info.Types
+	n := l.tree.Node(node)
+	span := n.Span
+	callee := l.info.Funcs[l.info.Calls[node].Func]
+	from := l.tree.Node(l.strip(n.A)).A
+	place, _ := l.commit(receiver)
+	v := mir.Copy(place, xt)
+	v.Span = l.span(from)
+	if !T.IsUnion(xt) {
+		if l.rest(n.B) || place.Global || len(place.Proj) > 0 {
+			// The call frees the box where it finds the value, so the value it is
+			// given is a local as a whole: a field, or what a pointer owns, leaves
+			// its place first.
+			v = l.fix(v, span)
+			l.f.Locals[v.Place.Root].Given = sel.Asked.Name
+		}
+		list := []pending{{pass: mir.PassMove, typ: xt, value: v}}
+		for _, p := range l.arguments(node, callee) {
+			list = append(list, p)
+		}
+		list = l.apart(list, span)
+		args := []mir.Arg{}
+		for _, p := range list {
+			args = append(args, l.settle(p))
+		}
+		dests, results := l.yields(callee, span)
+		l.made(mir.Term{Kind: mir.TermCallMethod, Slot: sel.Index, Args: args, Dests: dests, Span: span}, node)
+		return results
+	}
+	if l.deferring == node {
+		// The call is held back with the value it is made on and its arguments, and
+		// the value is consumed when the call runs.
+		list := []pending{{pass: mir.PassMove, typ: xt, value: v}}
+		for _, p := range l.arguments(node, callee) {
+			list = append(list, p)
+		}
+		list = l.apart(list, span)
+		dests, results := l.yields(callee, span)
+		t := mir.Term{Kind: mir.TermCall, Dests: dests, Span: span}
+		for _, p := range list {
+			t.Args = append(t.Args, l.settle(p))
+		}
+		l.made(t, node)
+		l.deferred.union, l.deferred.name, l.deferred.pkg = xt, sel.Asked.Name, sel.Asked.Pkg
+		return results
+	}
+	held := l.hold(v, span).Root
+	l.f.Locals[held].Given = sel.Asked.Name
+	rest := l.apart(l.arguments(node, callee), span)
+	dests, results := l.yields(callee, span)
+	l.dispatch(held, xt, sel.Asked.Name, sel.Asked.Pkg, true, func() []mir.Arg {
 		args := []mir.Arg{}
 		for _, p := range rest {
 			args = append(args, l.settle(p))
@@ -789,6 +864,74 @@ func (l *lowerer) builtin(node int32, b check.Builtin) []mir.Operand {
 	count := l.tree.ListLen(n.B)
 	none := []mir.Operand{}
 	switch b {
+	case check.BuiltinAddr:
+		// The place is named and stays as it is: nothing is lent.
+		place, _ := l.commit(l.pathFor(arg(0), false))
+		return []mir.Operand{l.compute(l.typeOf(node), mir.Stmt{Rv: mir.RvAddr, Base: place}, span)}
+	case check.BuiltinCellData:
+		// The address of what the cell holds, which is its one field.
+		place, _ := l.commit(l.pathFor(arg(0), false))
+		return []mir.Operand{l.compute(l.typeOf(node), mir.Stmt{Rv: mir.RvAddr, Base: mir.Field(place, 0)}, span)}
+	case check.BuiltinCell:
+		// A new cell around the value, which it takes over.
+		t := l.typeOf(node)
+		v := l.fix(l.value(arg(0), T.CellElem(t)), l.span(arg(0)))
+		result := mir.LocalPlace(l.temp(t, span))
+		l.use(result, mir.Zero(t), span)
+		l.fill(mir.Field(result, 0), v, span)
+		return []mir.Operand{mir.Copy(result, t)}
+	case check.BuiltinSliceData:
+		place, t := l.commit(l.pathFor(arg(0), false))
+		held := mir.Copy(place, t)
+		held.Span = l.span(arg(0))
+		return []mir.Operand{l.compute(l.typeOf(node), mir.Stmt{Rv: mir.RvData, A: held}, span)}
+	case check.BuiltinStringData:
+		return []mir.Operand{l.compute(l.typeOf(node), mir.Stmt{Rv: mir.RvData, A: l.value(arg(0), types.String)}, span)}
+	case check.BuiltinAdd:
+		t := l.typeOf(node)
+		p := l.fix(l.value(arg(0), t), span)
+		by := l.value(arg(1), types.Invalid)
+		return []mir.Operand{l.compute(t, mir.Stmt{Rv: mir.RvOffset, A: p, B: by}, span)}
+	case check.BuiltinErrno:
+		return []mir.Operand{l.compute(l.typeOf(node), mir.Stmt{Rv: mir.RvErrno}, span)}
+	case check.BuiltinRead:
+		// The value leaves the storage as it is: the temporary owns it.
+		p := l.fix(l.value(arg(0), types.Invalid), span)
+		return []mir.Operand{l.compute(l.typeOf(node), mir.Stmt{Rv: mir.RvRead, A: p}, span)}
+	case check.BuiltinWrite:
+		// The first value of the storage: what was there is no value, and is not freed.
+		p := l.fix(l.value(arg(0), types.Invalid), span)
+		elem := T.Elem(T.Underlying(p.Type))
+		v := l.fix(l.value(arg(1), elem), span)
+		place, _ := l.commit(l.pointee(p, span))
+		l.fill(place, v, span)
+		return none
+	case check.BuiltinAtomicLoad, check.BuiltinAtomicStore, check.BuiltinAtomicSwap, check.BuiltinAtomicCompareAndSwap,
+		check.BuiltinAtomicAdd, check.BuiltinAtomicAnd, check.BuiltinAtomicOr:
+		op := mir.AtomicLoad + mir.AtomicOp(b-check.BuiltinAtomicLoad)
+		p := l.fix(l.value(arg(0), types.Invalid), span)
+		elem := T.Elem(T.Underlying(p.Type))
+		values := []mir.Operand{}
+		for i := 1; i < count; i++ {
+			values = append(values, l.fix(l.value(arg(i), elem), span))
+		}
+		t := l.typeOf(node)
+		if op == mir.AtomicStore {
+			t = types.Int // nothing reads it
+		}
+		out := l.compute(t, mir.Stmt{Rv: mir.RvAtomic, Atomic: op, A: p, Args: values}, span)
+		if op == mir.AtomicStore {
+			return none
+		}
+		return []mir.Operand{out}
+	case check.BuiltinSlice:
+		p := l.fix(l.value(arg(0), types.Invalid), span)
+		length := l.index(arg(1))
+		t := l.typeOf(node)
+		l.f.Locals = append(l.f.Locals, mir.Local{Kind: mir.LocalTemp, Type: t, Dependent: true, Span: span})
+		local := int32(len(l.f.Locals) - 1)
+		l.emit(mir.Stmt{Kind: mir.StmtAssign, Rv: mir.RvRawSlice, Dest: mir.LocalPlace(local), A: p, B: length, Mut: true, Span: span})
+		return []mir.Operand{mir.Copy(mir.LocalPlace(local), t)}
 	case check.BuiltinLen, check.BuiltinCap:
 		x := l.value(arg(0), types.Invalid)
 		if u := T.Underlying(x.Type); T.Kind(u) == types.KindArray {

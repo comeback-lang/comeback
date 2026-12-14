@@ -1,0 +1,10 @@
+error[E1111]: the directive `//cb:nopreempt` stands above no declaration
+  at fail/directive_inside_function.cb:4:2
+  |
+4 |     //cb:nopreempt
+  |     ^^^^^^^^^^^^^^ a directive applies to the declaration directly below it
+  |
+note: a directive stands on a line of its own, in the lines directly above a declaration at the top level of a file, after the doc comment of that declaration
+help: move it to the line directly above the function it is meant for; a comment that is no directive has a space after `//`
+
+cb: found 1 error; run `cb explain E1111` to read more about it

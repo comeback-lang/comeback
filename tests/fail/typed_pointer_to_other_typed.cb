@@ -1,0 +1,9 @@
+package main
+
+import "unsafe"
+
+func main() {
+	var q unsafe.Ptr[int32]
+	var p unsafe.Ptr[int] = q
+	_ = p
+}

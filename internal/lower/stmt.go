@@ -21,7 +21,7 @@ func (l *lowerer) stmt(node int32) {
 	n := l.tree.Node(node)
 	block := false
 	switch n.Kind {
-	case syntax.NodeBlock, syntax.NodeIf, syntax.NodeFor, syntax.NodeRange, syntax.NodeSwitch, syntax.NodeTypeSwitch:
+	case syntax.NodeBlock, syntax.NodeUnsafe, syntax.NodeIf, syntax.NodeFor, syntax.NodeRange, syntax.NodeSwitch, syntax.NodeTypeSwitch:
 		block = true
 	}
 	l.open(block)
@@ -34,6 +34,10 @@ func (l *lowerer) statement(node int32) {
 	switch n.Kind {
 	case syntax.NodeBlock:
 		l.stmts(n.A)
+	case syntax.NodeUnsafe:
+		// A block like any other: the word allows what stands in it, and changes
+		// nothing of what the statements do.
+		l.stmts(l.tree.Node(n.A).A)
 	case syntax.NodeConstDecl, syntax.NodeTypeDecl:
 		// Constants are values the checker computed, and types need no code.
 	case syntax.NodeVarDecl:

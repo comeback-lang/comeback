@@ -1,0 +1,12 @@
+error[E0703]: `h` is used after it was moved
+  at fail/sink_union_value_used_after_call.cb:46:2
+   |
+45 |     h.Close()
+   |     ~ `h` is consumed here: `Handle` lists `Close` as `sink`
+46 |     h.Close()
+   |     ^ `h` holds no value here
+   |
+note: a `Handle` holds a type with a cleanup method, which makes it a move type: each value has one owner, and a value that is moved is no longer where it was
+help: a method that an interface lists as `sink` takes over the value it is called on, so the call is the last use of `h`: read what is needed from `h` before `Close` is called
+
+cb: found 1 error; run `cb explain E0703` to read more about it

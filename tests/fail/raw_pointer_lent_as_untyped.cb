@@ -1,0 +1,10 @@
+package main
+
+import "unsafe"
+
+func set(p inout unsafe.Pointer) {}
+
+func main() {
+	var p unsafe.Ptr[int]
+	set(&p)
+}

@@ -1,0 +1,8 @@
+package main
+
+//cb:build linux
+func spin() {}
+
+func main() {
+	spin()
+}

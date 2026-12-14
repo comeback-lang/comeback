@@ -1,0 +1,12 @@
+File package=main
+
+error[E0101]: expected `func` after `unsafe`, found identifier `poke`
+  at FunctionDecl/unsafe_no_func.cb:3:8
+  |
+3 | unsafe poke() {}
+  |        ^^^^ `unsafe` stands before the `func` of a function declaration
+  |
+help: write `func` before the name
+  |
+3 | unsafe func poke() {}
+  |        ++++

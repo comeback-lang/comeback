@@ -1,0 +1,8 @@
+package main
+
+//cb:nopreempt
+const unit = 1
+
+func main() {
+	println(unit)
+}

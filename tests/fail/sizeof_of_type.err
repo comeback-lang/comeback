@@ -1,0 +1,10 @@
+error[E0422]: `unsafe.Sizeof` takes a value, and `int32` is a type
+  at fail/sizeof_of_type.cb:6:24
+  |
+6 |     println(unsafe.Sizeof(int32))
+  |                           ^^^^^ this is a type
+  |
+note: `unsafe.Sizeof(x)` is a constant: the operand is not evaluated, only its type is looked at
+help: write a value of the type: `unsafe.Sizeof(int32(0))`
+
+cb: found 1 error; run `cb explain E0422` to read more about it

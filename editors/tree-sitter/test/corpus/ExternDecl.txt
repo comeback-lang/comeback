@@ -1,0 +1,253 @@
+=========================
+ExternDecl: no parameters
+=========================
+
+package main
+
+extern func getpid() c.int
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (extern_declaration
+    (identifier)
+    (parameter_list)
+    (qualified_type
+      (package_identifier)
+      (type_identifier))))
+
+=====================
+ExternDecl: no result
+=====================
+
+package main
+
+extern func free(p sink unsafe.Pointer)
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (extern_declaration
+    (identifier)
+    (parameter_list
+      (parameter_declaration
+        (identifier)
+        (mode)
+        (qualified_type
+          (package_identifier)
+          (type_identifier))))))
+
+=================
+ExternDecl: plain
+=================
+
+package main
+
+extern func write(fd c.int, buf unsafe.Pointer, n c.size_t) c.ssize_t
+
+func main() {}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (extern_declaration
+    (identifier)
+    (parameter_list
+      (parameter_declaration
+        (identifier)
+        (qualified_type
+          (package_identifier)
+          (type_identifier)))
+      (parameter_declaration
+        (identifier)
+        (qualified_type
+          (package_identifier)
+          (type_identifier)))
+      (parameter_declaration
+        (identifier)
+        (qualified_type
+          (package_identifier)
+          (type_identifier))))
+    (qualified_type
+      (package_identifier)
+      (type_identifier)))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block)))
+
+==========================================
+ExternDecl: called from an unsafe function
+==========================================
+
+package main
+
+extern func free(p sink unsafe.Pointer)
+
+unsafe func release(p sink unsafe.Ptr[int]) {
+	free(unsafe.Pointer(p))
+}
+
+func main() {
+	unsafe {
+		release(unsafe.Ptr[int](q))
+	}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (extern_declaration
+    (identifier)
+    (parameter_list
+      (parameter_declaration
+        (identifier)
+        (mode)
+        (qualified_type
+          (package_identifier)
+          (type_identifier)))))
+  (function_declaration
+    (identifier)
+    (parameter_list
+      (parameter_declaration
+        (identifier)
+        (mode)
+        (generic_type
+          (qualified_type
+            (package_identifier)
+            (type_identifier))
+          (type_arguments
+            (type_identifier)))))
+    (block
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (call_expression
+              (selector_expression
+                (identifier)
+                (field_identifier))
+              (argument_list
+                (identifier))))))))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (unsafe_statement
+        (block
+          (expression_statement
+            (call_expression
+              (identifier)
+              (argument_list
+                (call_expression
+                  (index_expression
+                    (selector_expression
+                      (identifier)
+                      (field_identifier))
+                    (identifier))
+                  (argument_list
+                    (identifier)))))))))))
+
+======================================
+ExternDecl: extern and unsafe as names
+======================================
+
+package main
+
+extern func unsafe(extern unsafe.Pointer) c.int
+
+func extern() {}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (extern_declaration
+    (identifier)
+    (parameter_list
+      (parameter_declaration
+        (identifier)
+        (qualified_type
+          (package_identifier)
+          (type_identifier))))
+    (qualified_type
+      (package_identifier)
+      (type_identifier)))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block)))
+
+=================================================
+ExternDecl: a body, which a function of C has not
+:error
+=================================================
+
+package main
+
+extern func getpid() c.int {
+	return 0
+}
+
+---
+
+=====================================================
+ExternDecl: a receiver, which a function of C has not
+:error
+=====================================================
+
+package main
+
+extern func (f File) close() c.int
+
+---
+
+==================================================
+ExternDecl: extern blocking, as comeback writes it
+==================================================
+
+package main
+
+extern blocking func read(fd c.int, buf unsafe.Pointer, n c.size_t) c.ssize_t
+
+func main() {}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (extern_declaration
+    (identifier)
+    (parameter_list
+      (parameter_declaration
+        (identifier)
+        (qualified_type
+          (package_identifier)
+          (type_identifier)))
+      (parameter_declaration
+        (identifier)
+        (qualified_type
+          (package_identifier)
+          (type_identifier)))
+      (parameter_declaration
+        (identifier)
+        (qualified_type
+          (package_identifier)
+          (type_identifier))))
+    (qualified_type
+      (package_identifier)
+      (type_identifier)))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block)))

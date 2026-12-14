@@ -1,0 +1,463 @@
+package check
+
+import (
+	"strconv"
+	"strings"
+
+	"github.com/comeback-lang/comeback/internal/diag"
+	"github.com/comeback-lang/comeback/internal/rtir"
+	"github.com/comeback-lang/comeback/internal/source"
+	"github.com/comeback-lang/comeback/internal/syntax"
+	"github.com/comeback-lang/comeback/internal/types"
+)
+
+// This file holds `extern func`: the declaration of a function that is written in C.
+//
+// Such a function has a name, which is its symbol in C letter for letter, and a
+// signature, and nothing else. The signature names only types that C has too: the
+// types of package `c`, raw pointers, and the numbers whose width the name fixes. The
+// compiler believes the declaration: nothing can check it against the C function, so a
+// call is one of the operations that only an `unsafe` block may hold, and the function
+// is called only, never a value.
+//
+// One symbol is one function for the linker, so every declaration of a symbol in the
+// program passes the same values, and one of a function that the support routines of
+// cb call themselves passes the values they pass.
+
+// externWord returns where the word `extern` of a declaration is written.
+func (c *checker) externWord(decl int32) source.Span {
+	at := c.tree.Node(decl).Span.Start
+	return source.Span{Start: at, End: at + len("extern")}
+}
+
+// externReserved reports an `extern` declaration of a name that no program can
+// declare, and says whether it did: `main`, which every program has, `init`, which is
+// no name in comeback, and what the module of every program holds under a name of C.
+func (c *checker) externReserved(decl int32) bool {
+	n := c.tree.Node(decl)
+	name := c.tree.Name(n.A)
+	d := diag.Diagnostic{
+		Code:    diag.ExternReserved,
+		Message: "`" + name + "` cannot be declared with `extern`",
+		Primary: diag.Label{Span: c.span(n.A)},
+		Related: []diag.Label{{Span: c.externWord(decl), Text: "`extern` declares a function that is written in C"}},
+	}
+	switch name {
+	case "main":
+		d.Primary.Text = "every program has a `main` of its own under this name"
+		d.Notes = []string{"the system starts a program in the C function `main`, which cb writes for every program around the `main` of comeback: a second function of that name cannot be linked"}
+	case "__main_void":
+		d.Primary.Text = "cb writes a function of this name where it builds for WebAssembly"
+		d.Notes = []string{"a module of WebAssembly starts in the C function `__main_void`, which cb writes for every program around the `main` of comeback: a second function of that name cannot be linked, so no program declares one, whatever it is built for"}
+	case "__stack_low":
+		d.Primary.Text = "a module of WebAssembly has a variable of this name, which cb reads"
+		d.Notes = []string{"the linker of WebAssembly gives every module the variable `__stack_low`, the low end of its stack, and the support routines of cb read it to report a stack overflow: a function under the same name cannot be linked, so no program declares one, whatever it is built for"}
+	case "init":
+		d.Primary.Text = "`init` is no name that code can call"
+		d.Notes = []string{"in comeback `init` names the functions of a package that run by themselves before `main`: nothing can call one, so a C function of that name could not be called either"}
+	case "_":
+		d.Primary.Text = "`_` is no name of a function of C"
+		d.Notes = []string{"the name of an `extern` function is the name the function has in C, letter for letter"}
+	default:
+		if !rtir.Reserved(name) {
+			return false
+		}
+		d.Primary.Text = "the C library has a variable of this name, which every program uses"
+		d.Notes = []string{"`" + name + "` is no function in C, and the support routines of cb read it as what it is: a declaration of a function under the same name cannot be linked"}
+	}
+	c.report(d)
+	return true
+}
+
+// externSignature checks the signature of an `extern` function, after its types were
+// resolved: each parameter and the one result name a type that C has, a mode stands on
+// a raw pointer only, and the symbol is declared with the same values wherever the
+// program declares it. A parameter or result that is refused is left with no type, so
+// that a call says nothing about it a second time.
+func (c *checker) externSignature(fi int32) {
+	T := &c.info.Types
+	f := c.info.Funcs[fi]
+	decl := c.tree.Node(f.Decl)
+	sig := c.tree.Node(decl.B)
+	sound := true
+	// An `extern` function has no body, whose scope is where the parameters of
+	// another function meet: two of one name are found here.
+	named := map[string]int32{}
+	for _, p := range f.Params {
+		o := c.info.Objects[p]
+		if o.Name == "_" || o.Name == "" || o.Ident == 0 {
+			continue
+		}
+		if first, twice := named[o.Name]; twice {
+			c.report(diag.Diagnostic{
+				Code:    diag.Redeclared,
+				Message: "`" + o.Name + "` is declared twice",
+				Primary: diag.Label{Span: c.span(o.Ident), Text: "declared again here"},
+				Related: []diag.Label{{Span: c.span(c.info.Objects[first].Ident), Text: "first declared here"}},
+				Notes:   []string{"the parameters of a function have a name each, also where the function is one of C and nothing reads them"},
+				Help:    []string{"give one of the two a different name"},
+			})
+			continue
+		}
+		named[o.Name] = p
+	}
+	at := 0
+	for i := 0; i < c.tree.ListLen(sig.A); i++ {
+		group := c.tree.ListAt(sig.A, i)
+		g := c.tree.Node(group)
+		refused := false
+		t := c.info.Objects[f.Params[at]].Type
+		switch {
+		case g.Flag&syntax.FlagVariadic != 0:
+			c.notYet(c.span(group), "`extern` functions that take any number of arguments", []string{"a function of C that ends in `...`, as `printf` does, cannot be declared yet: declare and call one that takes a fixed list, as `write` or `puts` does"})
+			refused = true
+		case t == types.Invalid:
+			refused = true
+		case !c.externType(g.B, t, f.Name, "a parameter"):
+			refused = true
+		case g.Flag&(syntax.FlagInout|syntax.FlagSink) != 0 && !T.IsRaw(t):
+			word := pick(g.Flag&syntax.FlagInout != 0, "inout", "sink")
+			c.report(diag.Diagnostic{
+				Code:    diag.ExternMode,
+				Message: "a parameter of type `" + c.typeName(t) + "` of the `extern` function `" + f.Name + "` cannot be `" + word + "`",
+				Primary: diag.Label{Span: c.modeSpan(group), Text: "a mode stands on a raw pointer only"},
+				Notes:   []string{"a function of C gets a copy of every argument. On a raw pointer `sink` says that the function takes over what the pointer points at, and `inout` that it writes there: the word is for the reader, and the compiler checks nothing by it. On a number it would say nothing"},
+				Fixes:   []diag.Fix{{Span: c.modeSpan(group), Replacement: "", Text: "remove `" + word + "`"}},
+			})
+		}
+		for k := 0; k < max(c.tree.ListLen(g.A), 1); k++ {
+			o := c.info.Objects[f.Params[at]]
+			// The argument is the pointer or the number either way, written as it is.
+			o.Mode, o.Whole = types.ModeDefault, false
+			if refused {
+				o.Type = types.Invalid
+			}
+			c.info.Objects[f.Params[at]] = o
+			at++
+		}
+		sound = sound && !refused
+	}
+	if sig.C != 0 {
+		c.report(diag.Diagnostic{
+			Code:    diag.ExternResult,
+			Message: "the `extern` function `" + f.Name + "` cannot fail with `!`",
+			Primary: diag.Label{Span: c.span(sig.C), Text: "a function of C returns one value, and no error beside it"},
+			Notes:   []string{"C reports a failure through the value it returns, often -1 or a null pointer, and the number of the error is read with `c.Errno()` right after the call"},
+			Help:    []string{"declare the result as C has it, and write a function of comeback around the call that checks it and returns a result with `!`"},
+		})
+		f.Fails, f.Err, f.Through = false, types.Invalid, 0
+		sound = false
+	}
+	if len(f.Results) > 1 {
+		first, last := c.tree.ListAt(sig.B, 0), c.tree.ListAt(sig.B, c.tree.ListLen(sig.B)-1)
+		c.report(diag.Diagnostic{
+			Code:    diag.ExternResult,
+			Message: "the `extern` function `" + f.Name + "` returns " + strconv.Itoa(len(f.Results)) + " values",
+			Primary: diag.Label{Span: source.Span{Start: c.span(first).Start, End: c.span(last).End}, Text: "a function of C returns one value, or none"},
+			Help:    []string{"a C function that gives back more than one value writes the others through pointers it is passed: declare those as parameters of a raw pointer type"},
+		})
+		sound = false
+	}
+	results := []types.Type{}
+	for i, r := range f.Results {
+		o := c.info.Objects[r]
+		if len(f.Results) == 1 && o.Type != types.Invalid && sound {
+			group := c.tree.Node(c.tree.ListAt(sig.B, i))
+			if !c.externType(group.B, o.Type, f.Name, "the result") {
+				o.Type = types.Invalid
+				sound = false
+			}
+		} else if len(f.Results) > 1 || !sound {
+			if _, passes := T.CValueOf(o.Type); !passes {
+				o.Type = types.Invalid
+			}
+		}
+		c.info.Objects[r] = o
+		results = append(results, o.Type)
+	}
+	params, modes, wholes := []types.Type{}, []types.Mode{}, []bool{}
+	for _, p := range f.Params {
+		params = append(params, c.info.Objects[p].Type)
+		modes = append(modes, types.ModeDefault)
+		wholes = append(wholes, false)
+	}
+	f.Sig = T.Func(params, modes, wholes, false, T.Tuple(results))
+	c.info.Funcs[fi] = f
+	o := c.info.Objects[f.Object]
+	o.Type = f.Sig
+	c.info.Objects[f.Object] = o
+	if sound {
+		c.externSymbol(fi)
+	}
+}
+
+// externType checks one type of an `extern` signature, and reports a type that C does
+// not have with what to write in its place. node is where the type is written, and
+// what says whether it is "a parameter" or "the result".
+func (c *checker) externType(node int32, t types.Type, name string, what string) bool {
+	T := &c.info.Types
+	_, passes := T.CValueOf(t)
+	if passes && T.IsCopy(t) {
+		return true
+	}
+	written := "`" + c.typeName(t) + "`"
+	u := c.unsafeName()
+	if passes {
+		// A number or a raw pointer under a type with a cleanup method: C would be
+		// handed a copy of a value that is never copied, or would hand cb a value to
+		// clean up that nothing in the program made.
+		// The type as its declaration writes it: `c.int` and not the number it is on
+		// this target.
+		under := c.typeName(T.Underlying(t))
+		if spec := T.Decl(t); T.Kind(t) == types.KindNamed && spec != 0 && c.tree.Node(spec).Kind == syntax.NodeTypeSpec {
+			under = c.text(c.tree.Node(spec).B)
+		}
+		d := diag.Diagnostic{
+			Code:    diag.ExternType,
+			Message: what + " of the `extern` function `" + name + "` cannot have the type " + written,
+			Primary: diag.Label{Span: c.span(node), Text: written + " has a cleanup method, and C passes a plain " + pick(T.IsRaw(t), "pointer", "number")},
+			Notes:   []string{"a value of a type with a cleanup method has one owner and is never copied, and the method runs where that owner dies; C knows nothing of either, so what crosses is the " + pick(T.IsRaw(t), "pointer", "number") + " under the type, and the function of comeback around the call says who owns the value"},
+		}
+		if what == "the result" {
+			d.Help = []string{"declare the result as `" + under + "`, and make the " + written + " from it in the function around the call, once the result is checked: `" + c.typeName(t) + "(" + pick(T.IsRaw(t), "p", "n") + ")`"}
+		} else {
+			d.Help = []string{"declare the parameter as `" + under + "`, and pass the " + pick(T.IsRaw(t), "pointer", "number") + " of the value: `" + under + "(v)`"}
+		}
+		c.report(d)
+		return false
+	}
+	d := diag.Diagnostic{
+		Code:    diag.ExternType,
+		Message: what + " of the `extern` function `" + name + "` cannot have the type " + written,
+		Primary: diag.Label{Span: c.span(node)},
+		Notes:   []string{"an `extern` signature names the types that C has too: the types of package `c` (`c.int`, `c.size_t`, `c.double` and the others), raw pointers, and the numbers whose width the name fixes (`int8` to `int64`, `uint8` to `uint64`, `uintptr`, `float32`, `float64`)"},
+	}
+	switch k := T.Under(t); {
+	case k == types.KindInt || k == types.KindUint:
+		own := pick(k == types.KindInt, "int", "uint")
+		wide := pick(k == types.KindInt, "int64", "uint64")
+		d.Primary.Text = "`" + own + "` has 64 bits in comeback, and `" + pick(k == types.KindInt, "int", "unsigned int") + "` has 32 in C"
+		d.Help = []string{"write `c." + own + "` where the C declaration says `" + pick(k == types.KindInt, "int", "unsigned int") + "`, `c.size_t` where it says `size_t`, and `" + wide + "` where it says `" + wide + "_t`"}
+	case k == types.KindBool:
+		d.Primary.Text = "a `bool` of comeback is not promised to be what C calls `bool`"
+		d.Help = []string{"write `uint8` where the C declaration says `bool` or `_Bool`, and `c.int` where it says `int`, as most of the C library does; compare the number with 0"}
+	case k == types.KindString:
+		d.Primary.Text = "a string of comeback is bytes with a length, and C reads up to a byte that is 0"
+		d.Help = []string{"declare `" + u + ".Ptr[c.char]`, and pass the address of bytes that end in a 0: `" + u + ".Ptr[c.char](" + u + ".SliceData(&buf))`, where `buf` is a `[]byte` whose last byte is 0", "a C function that takes a length beside the pointer, as `write` does, can read the bytes of a string where they are: `" + u + ".StringData(s)` and `len(s)`"}
+	case k == types.KindSlice:
+		elem := c.typeName(T.Elem(t))
+		d.Primary.Text = "a slice is a pointer, a length and a capacity, and C has no such value"
+		d.Help = []string{"declare two parameters, `" + u + ".Ptr[" + elem + "]` and `c.size_t`, and pass `" + u + ".SliceData(&xs)` and `c.size_t(len(xs))`"}
+	case k == types.KindArray:
+		d.Primary.Text = "C passes an array as a pointer to its first element"
+		d.Help = []string{"declare `" + u + ".Ptr[" + c.typeName(T.Elem(t)) + "]`, and pass `" + u + ".Addr(&a[0])`"}
+	case T.IsCell(t):
+		d.Primary.Text = "a cell is a type of comeback, which C does not have"
+		d.Help = []string{"declare `" + u + ".Ptr[" + c.typeName(T.CellElem(t)) + "]`, and pass the pointer to what the cell holds: `" + u + ".CellData(&v)`"}
+	case k == types.KindStruct:
+		d.Primary.Text = "a struct is not passed by value yet"
+		d.Notes = append(d.Notes, "how C passes a struct by value differs from one system and processor to the next, and this version of cb does not know those rules")
+		d.Help = []string{"where the C function takes a pointer to the struct, declare `" + u + ".Ptr[" + c.typeName(t) + "]` and pass `" + u + ".Addr(&v)`"}
+	case k == types.KindPointer:
+		d.Primary.Text = "an owning pointer frees what it owns when it dies, and C knows nothing of that"
+		d.Help = []string{"declare `" + u + ".Ptr[" + c.typeName(T.Elem(t)) + "]`, and pass the address of what the pointer owns: `" + u + ".Addr(&*p)`"}
+	case k == types.KindFunc:
+		d.Primary.Text = "a function value of comeback is not a function pointer of C"
+		d.Notes = append(d.Notes, "a function value holds what it captured beside its code and is called in comeback's own way: C could not call it")
+	case k == types.KindOptional || k == types.KindResult:
+		d.Primary.Text = "C has no value that may be absent or hold an error"
+		d.Help = []string{"declare the type C returns, which says so with a value of its own, such as -1 or a null pointer, and check it after the call"}
+	case k == types.KindInterface:
+		d.Primary.Text = "an interface value is a pair that only comeback can read"
+	case k == types.KindMap:
+		d.Primary.Text = "a map is a table that only comeback can read"
+	default:
+		d.Primary.Text = "C has no such type"
+	}
+	c.report(d)
+	return false
+}
+
+// externValues returns the values an `extern` function passes and returns, as the
+// module declares them: the parameters, then the result, `void` for none.
+func (c *checker) externValues(fi int32) ([]string, string) {
+	T := &c.info.Types
+	f := c.info.Funcs[fi]
+	params := []string{}
+	for _, p := range f.Params {
+		v, _ := T.CValueOf(c.info.Objects[p].Type)
+		params = append(params, v.Text())
+	}
+	result := "void"
+	if len(f.Results) == 1 {
+		v, _ := T.CValueOf(c.info.Objects[f.Results[0]].Type)
+		result = v.Text()
+	}
+	return params, result
+}
+
+// inWords says what a value of C is, for a message: the type as LLVM writes it, in
+// plain words.
+func inWords(value string) string {
+	ir, extend, _ := strings.Cut(value, " ")
+	sign := ""
+	switch extend {
+	case "signext":
+		sign = " with a sign"
+	case "zeroext":
+		sign = " without a sign"
+	}
+	switch {
+	case ir == "ptr":
+		return "a pointer"
+	case ir == "void":
+		return "nothing"
+	case ir == "float":
+		return "a floating point number of 32 bits"
+	case ir == "double":
+		return "a floating point number of 64 bits"
+	case strings.HasPrefix(ir, "i"):
+		return "an integer of " + ir[1:] + " bits" + sign
+	}
+	return value
+}
+
+// passed puts the values of a signature into words: "(an integer of 32 bits, a
+// pointer) and returns an integer of 64 bits".
+func passed(params []string, result string) string {
+	words := []string{}
+	for _, p := range params {
+		words = append(words, inWords(p))
+	}
+	list := "no arguments"
+	if len(words) > 0 {
+		list = "(" + strings.Join(words, ", ") + ")"
+	}
+	return "takes " + list + " and returns " + inWords(result)
+}
+
+// externSymbol holds the declaration of an `extern` function to what the program
+// already says of its symbol. A symbol is one function for the linker: a second
+// declaration, in another package, passes the same values, and so does one of a
+// function that the support routines of cb declare for themselves.
+func (c *checker) externSymbol(fi int32) {
+	f := c.info.Funcs[fi]
+	decl := c.tree.Node(f.Decl)
+	params, result := c.externValues(fi)
+	differs := func(otherParams []string, otherResult string) (string, bool) {
+		if len(otherParams) != len(params) {
+			return "the number of parameters", true
+		}
+		for i := range params {
+			if params[i] != otherParams[i] {
+				return "parameter " + strconv.Itoa(i+1), true
+			}
+		}
+		return "the result", otherResult != result
+	}
+	if own, known := rtir.CFunctions(c.on)[f.Name]; known {
+		if own.Variadic {
+			// The C library declares the function with `...`, which no declaration
+			// can write yet: "declare it as the C library does" would be advice
+			// that cannot be followed.
+			c.notYet(source.Span{Start: c.span(decl.A).Start, End: c.span(decl.B).End}, "`extern` functions that take any number of arguments", []string{"`" + f.Name + "` ends in `...` in C, which cannot be declared yet, and every program built by cb already calls it that way in its own support routines: declare and call a function of C that takes a fixed list"})
+			return
+		}
+		what, differ := differs(own.Params, own.Result)
+		if differ {
+			d := diag.Diagnostic{
+				Code:    diag.ExternDiffers,
+				Message: "this declaration of `" + f.Name + "` does not pass what cb itself passes to that function",
+				Primary: diag.Label{Span: source.Span{Start: c.span(decl.A).Start, End: c.span(decl.B).End}, Text: "declared here as a function that " + passed(params, result)},
+				Notes: []string{
+					"every program built by cb calls `" + f.Name + "` in its own support routines, as a function of C that " + passed(own.Params, own.Result) + "; " + what + " differs",
+					"a symbol is one function for the linker, so a program has one declaration of it: a second one that passes other values would change what the calls of the support routines mean",
+				},
+			}
+			if c.on.Name != "" {
+				d.Notes = append(d.Notes, "the types of package `c` have the widths of "+c.on.Shown()+" in this build")
+			}
+			d.Help = []string{"declare `" + f.Name + "` as the C library of the target does, with the types of package `c` where it names a type of C"}
+			c.report(d)
+			return
+		}
+	}
+	first, seen := c.externs[f.Name]
+	if !seen {
+		c.externs[f.Name] = fi
+		return
+	}
+	if first == fi || c.info.Funcs[first].Pkg == f.Pkg {
+		// Two declarations in one package are one name declared twice, which is
+		// reported as that.
+		return
+	}
+	otherParams, otherResult := c.externValues(first)
+	what, differ := differs(otherParams, otherResult)
+	if !differ {
+		return
+	}
+	other := c.info.Funcs[first]
+	otherDecl := c.tree.Node(other.Decl)
+	c.report(diag.Diagnostic{
+		Code:    diag.ExternDiffers,
+		Message: "the C function `" + f.Name + "` is declared in two ways",
+		Primary: diag.Label{Span: source.Span{Start: c.span(decl.A).Start, End: c.span(decl.B).End}, Text: "here it " + passed(params, result)},
+		Related: []diag.Label{{Span: source.Span{Start: c.span(otherDecl.A).Start, End: c.span(otherDecl.B).End}, Text: "in package `" + c.info.Packages[other.Pkg].Name + "` it " + passed(otherParams, otherResult)}},
+		Notes: []string{
+			"a symbol is one function for the linker, wherever the program declares it: both declarations name the same function of C, so both pass the same values; " + what + " differs",
+			"two declarations may write a value in two ways that pass the same, as `c.int` and `int32` do, or two raw pointer types",
+		},
+		Help: []string{"read the declaration of `" + f.Name + "` in its C header, and correct the one that differs; a package that both import can declare the function once and export a function of comeback around it"},
+	})
+}
+
+// externValue reports an `extern` function that is named and not called.
+func (c *checker) externValue(node int32, fi int32) {
+	name := "`" + c.text(node) + "`"
+	f := c.info.Funcs[fi]
+	d := diag.Diagnostic{
+		Code:    diag.UnsafeFuncValue,
+		Message: name + " is an `extern` function and cannot be used as a value",
+		Primary: diag.Label{Span: c.span(node), Text: name + " is not called here"},
+		Related: []diag.Label{{Span: c.externWord(f.Decl), Text: "`" + f.Name + "` is declared `extern` here"}},
+		Notes:   []string{"only an `unsafe` block may call an `extern` function: the compiler cannot check a function of C, and the block marks where the program answers for the call. A function value is called wherever it ends up, by code that cannot know what it holds, so no block would answer for those calls"},
+	}
+	if literal := c.inBlockLiteral(fi, c.text(node)); literal != "" {
+		d.Help = []string{"to pass it on, write a function literal that makes the call in a block: `" + literal + "`"}
+	} else {
+		d.Help = []string{"to pass it on, write a function literal with the same parameters that makes the call in a block: `func(...) { unsafe { " + c.text(node) + "(...) } }`"}
+	}
+	d.Help = append(d.Help, "the literal is a function like any other: the block in it answers for every call that is made through the value")
+	c.report(d)
+}
+
+// borrowForC reports `&x` written as the argument of an `extern` function. A function
+// of C takes a raw pointer and never a borrow, whatever mode the declaration writes on
+// the parameter. t is the type of the parameter, context names it, and decl declares
+// it.
+func (c *checker) borrowForC(x *operand, t types.Type, context string, decl int32) {
+	T := &c.info.Types
+	node := x.node
+	inner := c.operandOf(node)
+	amp := source.Span{Start: c.span(c.strip(node)).Start, End: c.span(inner).Start}
+	u := c.unsafeName()
+	d := diag.Diagnostic{
+		Code:    diag.BorrowMisplaced,
+		Message: "`&` lends a place of comeback, and " + context + " belongs to a function of C",
+		Primary: diag.Label{Span: amp, Text: "a function of C takes a pointer, never a borrow"},
+		Notes:   []string{"an `extern` function gets a copy of every argument. Where its declaration writes `inout` or `sink` on a raw pointer, the word tells the reader what C does through the pointer, and the argument is the pointer all the same"},
+	}
+	if decl != 0 {
+		d.Related = []diag.Label{{Span: c.span(decl), Text: "declared here, of type `" + c.typeName(t) + "`"}}
+	}
+	switch {
+	case T.IsRawTyped(t) && T.Elem(T.Underlying(t)) == x.typ:
+		d.Fixes = []diag.Fix{{Span: c.span(node), Replacement: u + ".Addr(" + c.text(node) + ")", Text: "pass the address of the place"}}
+	case T.IsRaw(t):
+		d.Help = []string{"pass a raw pointer: `" + u + ".Addr(" + c.text(node) + ")` is the address of the place, converted where the parameter names another type"}
+	default:
+		d.Fixes = []diag.Fix{{Span: amp, Replacement: "", Text: "remove the `&`"}}
+	}
+	c.report(d)
+}
