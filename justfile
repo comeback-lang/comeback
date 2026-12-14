@@ -13,6 +13,11 @@ default:
 build:
     go build -ldflags "{{ldflags}}" -o {{bin}} ./cmd/cb
 
+# Rewrite the tables of Unicode normalization (internal/nfc/tables.go) from a copy of the
+# Unicode Character Database, by default the one of Arch's unicode-character-database.
+ucd dir="/usr/share/unicode":
+    go run ./tools/ucdgen -ucd "{{dir}}" -o internal/nfc/tables.go
+
 # Unit tests: the compiler, the Convertible Go analyzer and the golden harness itself.
 test:
     go test ./...

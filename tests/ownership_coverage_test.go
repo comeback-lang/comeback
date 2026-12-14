@@ -318,9 +318,9 @@ var ownershipRules = []rule{
 		fails: []string{"clone_of_interface", "clone_of_nocopy", "clone_with_borrow"},
 	},
 	{
-		section: values, rule: "A cleanup method runs once for each value: it does not give its receiver a new value as a whole, though it may change the fields one by one, and no constant has a type with a cleanup method",
-		runs:  []use{{"cleanup_method_changes_fields_of_receiver", "r.name += \"!\""}, {"cleanup_method_changes_fields_of_receiver", "var f Fd = std + 1"}, {"cleanup_method_changes_fields_of_receiver", "func Std() Fd { return std }"}},
-		fails: []string{"cleanup_method_gives_receiver_new_value", "cleanup_method_grows_slice_receiver", "constant_of_cleanup_type"},
+		section: values, rule: "A cleanup method runs once for each value: it does not give its receiver a new value as a whole, nor lend it whole for writing, to a parameter or to a variable, though it may change and lend the fields one by one, give it to a parameter that only reads, and lend a slice as a window, and no constant has a type with a cleanup method",
+		runs:  []use{{"cleanup_method_changes_fields_of_receiver", "r.name += \"!\""}, {"cleanup_method_changes_fields_of_receiver", "var f Fd = std + 1"}, {"cleanup_method_changes_fields_of_receiver", "func Std() Fd { return std }"}, {"cleanup_method_lends_fields_of_receiver", "touch(&r.n)"}, {"cleanup_method_lends_fields_of_receiver", "show(r)"}, {"cleanup_method_lends_fields_of_receiver", "f(&b)"}},
+		fails: []string{"cleanup_method_gives_receiver_new_value", "cleanup_method_grows_slice_receiver", "cleanup_method_lends_receiver_whole", "constant_of_cleanup_type"},
 	},
 	{
 		section: values, rule: "An owner is freed where it dies: locals in the reverse order of their declaration, a value that moved by its new owner, and a cleanup method before the fields",

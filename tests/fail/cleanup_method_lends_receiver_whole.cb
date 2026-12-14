@@ -1,0 +1,68 @@
+package main
+
+// A cleanup method does not lend its receiver whole for writing: the function, the
+// function value, the method of an interface or the deferred call that is lent it may
+// give it a new value, which cleans the old one up again, with no end. Nor does it lend
+// the receiver to a parameter of an interface type, whose `inout` methods are lent it
+// whole, nor to a local variable, which an assignment or a call could give a new value.
+
+type Res struct {
+	name string
+	n    int
+}
+
+func renew(r inout Res) { r = Res{"again", 1} }
+
+type Filler interface {
+	Fill(r inout Res)
+}
+
+type F struct{}
+
+func (F) Fill(r inout Res) { r = Res{"filled", 2} }
+
+func (r inout Res) cleanup() {
+	println("free", r.name)
+	renew(&r)
+	f := renew
+	f(&r)
+	var w Filler = F{}
+	w.Fill(&r)
+	defer renew(&r)
+}
+
+type Count int
+
+func bump(c inout Count) { c++ }
+
+func (c inout Count) cleanup() { bump(&c) }
+
+type Bag []int
+
+func grow(b inout var Bag) { b = append(b, 1) }
+
+func (b inout var Bag) cleanup() { grow(&b) }
+
+type Setter interface{ inout Set(n int) }
+
+type Doc struct{ n int }
+
+func (d inout Doc) Set(n int) { d = Doc{n} }
+
+func use(s inout Setter) { s.Set(7) }
+
+func (d inout Doc) cleanup() {
+	use(&d)
+	b := &d
+	var s Setter = &d
+	other := Doc{1}
+	o := &other
+	o = &d
+	println(b.n, o.n)
+	s.Set(2)
+}
+
+func main() {
+	r := Res{"first", 0}
+	println(r.name)
+}

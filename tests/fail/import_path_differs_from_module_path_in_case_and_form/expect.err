@@ -1,0 +1,18 @@
+error[E0913]: the import path `example.com/Kit/shapes` and the module path `example.com/kit` differ only by upper and lower case and in the Unicode form of `K`
+  at fail/import_path_differs_from_module_path_in_case_and_form/main.cb:3:8
+  |
+3 | import "example.com/Kit/shapes"
+  |        ^^^^^^^^^^^^^^^^^^^^^^^^ this path starts with `example.com/Kit`, which writes `K` as U+212A
+  at fail/import_path_differs_from_module_path_in_case_and_form/cb.mod:1:8
+  |
+1 | module example.com/kit
+  |        ~~~~~~~~~~~~~~~ the module path is written `example.com/kit`
+  |
+note: the path of a package starts with the module path exactly as `cb.mod` writes it, code point for code point: upper and lower case letters are different letters in a path, and `K` is U+212A in this path and `k` is U+006B in `cb.mod`. Unicode lets a text write some letters with one code point or with several, in two forms that look the same
+note: a path that differed from another only by upper and lower case and in the Unicode form of `K` would name two directories on one disk and one directory on another, as the disks of macOS usually take the two for one
+help: write the path as `example.com/kit/shapes`, with the module path as `cb.mod` has it
+  |
+3 | import "example.com/kit/shapes"
+  |                     ~
+
+cb: found 1 error; run `cb explain E0913` to read more about it

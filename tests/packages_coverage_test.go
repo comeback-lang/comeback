@@ -50,13 +50,13 @@ var packageRules = []packageRule{
 		fails: []string{"two_imports_known_by_one_name", "package_imported_twice", "import_named_like_name_of_package", "import_named_like_name_in_other_file", "name_of_import_misspelled", "three_imports_known_by_one_name", "import_known_as_init", "import_hides_predeclared_type", "package_named_blank", "package_named_otherwise_than_its_directory", "package_known_by_other_name_in_file"},
 	},
 	{
-		rule:      "Import paths that differ only by upper and lower case are an error, and so is a path that differs from the module path only by them",
-		fails:     []string{"import_paths_differ_only_by_case", "import_path_differs_from_module_path_only_by_case", "import_path_case_differs_from_module_and_directory"},
+		rule:      "Import paths that differ only by upper and lower case, or by the Unicode form of a letter, are an error, and so is a path that differs from the module path only by them",
+		fails:     []string{"import_paths_differ_only_by_case", "import_path_differs_from_module_path_only_by_case", "import_path_case_differs_from_module_and_directory", "import_paths_differ_only_in_form", "import_path_differs_from_module_path_in_case_and_form"},
 		onlyFails: "the rule refuses a program; the paths of every run case are written one way",
 	},
 	{
-		rule:      "An import path is written as its directories are named, letter for letter, on every system",
-		fails:     []string{"import_path_spelled_unlike_directory", "import_path_spelled_unlike_directory_above", "import_path_case_names_directory_with_package_below", "import_path_case_differs_from_linked_directory"},
+		rule:      "An import path is written as its directories are named, code point for code point, on every system",
+		fails:     []string{"import_path_spelled_unlike_directory", "import_path_spelled_unlike_directory_above", "import_path_case_names_directory_with_package_below", "import_path_case_differs_from_linked_directory", "import_path_written_in_other_form_than_directory", "import_path_differs_from_directory_in_case_and_form"},
 		onlyFails: "the rule refuses a program; the paths of every run case are written as their directories are named",
 	},
 	{

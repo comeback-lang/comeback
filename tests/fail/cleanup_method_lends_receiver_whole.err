@@ -1,0 +1,137 @@
+error[E0223]: the cleanup method of `Res` cannot lend its receiver `r` whole for writing
+  at fail/cleanup_method_lends_receiver_whole.cb:26:8
+   |
+14 | func renew(r inout Res) { r = Res{"again", 1} }
+   |            ~ declared `inout` here
+  ...
+24 | func (r inout Res) cleanup() {
+   |       ~ `r` is the value that is being cleaned up
+25 |     println("free", r.name)
+26 |     renew(&r)
+   |           ^^ parameter `r` of `renew` may give `r` a new value
+   |
+note: a function that is lent `r` whole for writing may assign it, and the value it held would then be cleaned up again, which runs this method again, with no end
+help: lend the function the fields it changes, one by one, as `&r.field`
+
+error[E0223]: the cleanup method of `Res` cannot lend its receiver `r` whole for writing
+  at fail/cleanup_method_lends_receiver_whole.cb:28:4
+   |
+14 | func renew(r inout Res) { r = Res{"again", 1} }
+   |            ~ declared `inout` here
+  ...
+24 | func (r inout Res) cleanup() {
+   |       ~ `r` is the value that is being cleaned up
+  ...
+28 |     f(&r)
+   |       ^^ parameter `r` of `f` may give `r` a new value
+   |
+note: a function that is lent `r` whole for writing may assign it, and the value it held would then be cleaned up again, which runs this method again, with no end
+help: lend the function the fields it changes, one by one, as `&r.field`
+
+error[E0223]: the cleanup method of `Res` cannot lend its receiver `r` whole for writing
+  at fail/cleanup_method_lends_receiver_whole.cb:30:9
+   |
+17 |     Fill(r inout Res)
+   |          ~ declared `inout` here
+  ...
+24 | func (r inout Res) cleanup() {
+   |       ~ `r` is the value that is being cleaned up
+  ...
+30 |     w.Fill(&r)
+   |            ^^ parameter `r` of `w.Fill` may give `r` a new value
+   |
+note: a function that is lent `r` whole for writing may assign it, and the value it held would then be cleaned up again, which runs this method again, with no end
+help: lend the function the fields it changes, one by one, as `&r.field`
+
+error[E0223]: the cleanup method of `Res` cannot lend its receiver `r` whole for writing
+  at fail/cleanup_method_lends_receiver_whole.cb:31:14
+   |
+14 | func renew(r inout Res) { r = Res{"again", 1} }
+   |            ~ declared `inout` here
+  ...
+24 | func (r inout Res) cleanup() {
+   |       ~ `r` is the value that is being cleaned up
+  ...
+31 |     defer renew(&r)
+   |                 ^^ parameter `r` of `renew` may give `r` a new value
+   |
+note: a function that is lent `r` whole for writing may assign it, and the value it held would then be cleaned up again, which runs this method again, with no end
+help: lend the function the fields it changes, one by one, as `&r.field`
+
+error[E0223]: the cleanup method of `Count` cannot lend its receiver `c` whole for writing
+  at fail/cleanup_method_lends_receiver_whole.cb:38:39
+   |
+36 | func bump(c inout Count) { c++ }
+   |           ~ declared `inout` here
+37 |
+38 | func (c inout Count) cleanup() { bump(&c) }
+   |       ~ `c` is the value that is being cleaned up
+   |                                       ^^ parameter `c` of `bump` may give `c` a new value
+   |
+note: a function that is lent `c` whole for writing may assign it, and the value it held would then be cleaned up again, which runs this method again, with no end
+help: a cleanup method releases what its receiver stands for and leaves the value as it is: give the function a parameter that only reads, and pass `c` without `&`
+
+error[E0223]: the cleanup method of `Bag` cannot lend its receiver `b` whole for writing
+  at fail/cleanup_method_lends_receiver_whole.cb:44:41
+   |
+42 | func grow(b inout var Bag) { b = append(b, 1) }
+   |           ~ declared `inout` here
+43 |
+44 | func (b inout var Bag) cleanup() { grow(&b) }
+   |       ~ `b` is the value that is being cleaned up
+   |                                         ^^ parameter `b` of `grow` may give `b` a new value
+   |
+note: a function that is lent `b` whole for writing may assign it, and the value it held would then be cleaned up again, which runs this method again, with no end
+help: a function that only writes the elements needs no `var`: declare its parameter `inout`, and it takes a window; a function that only reads them takes `b` without `&`
+
+error[E0223]: the cleanup method of `Doc` cannot lend its receiver `d` whole for writing
+  at fail/cleanup_method_lends_receiver_whole.cb:55:6
+   |
+52 | func use(s inout Setter) { s.Set(7) }
+   |          ~ declared `inout` here
+53 |
+54 | func (d inout Doc) cleanup() {
+   |       ~ `d` is the value that is being cleaned up
+55 |     use(&d)
+   |         ^^ parameter `s` of `use` may give `d` a new value
+   |
+note: the methods that the interface lists as `inout` are lent `d` whole for writing, and may assign it: the value it held would then be cleaned up again, which runs this method again, with no end
+help: change the fields of `d` here, and pass `d` without `&` to a parameter that only reads
+
+error[E0223]: the cleanup method of `Doc` cannot lend its receiver `d` whole for writing
+  at fail/cleanup_method_lends_receiver_whole.cb:56:7
+   |
+54 | func (d inout Doc) cleanup() {
+   |       ~ `d` is the value that is being cleaned up
+55 |     use(&d)
+56 |     b := &d
+   |          ^^ `b` would borrow `d` whole
+   |
+note: a variable that borrows `d` whole could give it a new value, by an assignment or through a function or a method that the variable is lent to: the value `d` held would then be cleaned up again, which runs this method again, with no end
+help: use `d` and its fields where they are, or borrow a field, as `&d.field`
+
+error[E0223]: the cleanup method of `Doc` cannot lend its receiver `d` whole for writing
+  at fail/cleanup_method_lends_receiver_whole.cb:57:17
+   |
+54 | func (d inout Doc) cleanup() {
+   |       ~ `d` is the value that is being cleaned up
+  ...
+57 |     var s Setter = &d
+   |                    ^^ `s` would borrow `d` whole
+   |
+note: a variable that borrows `d` whole could give it a new value, by an assignment or through a function or a method that the variable is lent to: the value `d` held would then be cleaned up again, which runs this method again, with no end
+help: use `d` and its fields where they are, or borrow a field, as `&d.field`
+
+error[E0223]: the cleanup method of `Doc` cannot lend its receiver `d` whole for writing
+  at fail/cleanup_method_lends_receiver_whole.cb:60:6
+   |
+54 | func (d inout Doc) cleanup() {
+   |       ~ `d` is the value that is being cleaned up
+  ...
+60 |     o = &d
+   |         ^^ `o` would borrow `d` whole
+   |
+note: a variable that borrows `d` whole could give it a new value, by an assignment or through a function or a method that the variable is lent to: the value `d` held would then be cleaned up again, which runs this method again, with no end
+help: use `d` and its fields where they are, or borrow a field, as `&d.field`
+
+cb: found 10 errors; run `cb explain E0223` to read more about the first

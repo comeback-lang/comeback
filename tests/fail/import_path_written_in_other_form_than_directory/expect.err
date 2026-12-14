@@ -1,0 +1,20 @@
+error[E0903]: package `example.com/app/über` does not exist
+  at fail/import_path_written_in_other_form_than_directory/main.cb:3:8
+  |
+3 | import "example.com/app/über"
+  |        ^^^^^^^^^^^^^^^^^^^^^^ cb looked in `fail/import_path_written_in_other_form_than_directory/über`, and the directory is named `fail/import_path_written_in_other_form_than_directory/über` in another Unicode form
+  at fail/import_path_written_in_other_form_than_directory/cb.mod:1:8
+  |
+1 | module example.com/app
+  |        ~~~~~~~~~~~~~~~ the packages of `example.com/app` are the directories below this file
+  |
+note: the path of a package is the module path followed by the directory of the package below the root of the module
+note: `ü` is U+00FC in the path and U+0075 U+0308 in the name of the directory: Unicode lets a text write some letters with one code point or with several, in two forms that look the same
+note: a path is written as its directories are named, code point for code point. A disk that takes two Unicode forms of a letter for one would find this directory and another would not, so cb compares the names itself: a program that builds on one system builds on all
+help: to keep the path as it is written, rename the directory to the name the path writes, code point for code point
+help: write the path as the directories are named: `example.com/app/über`, with `ü` as U+0075 U+0308
+  |
+3 | import "example.com/app/über"
+  |                         ~
+
+cb: found 1 error; run `cb explain E0903` to read more about it

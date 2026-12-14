@@ -1,0 +1,17 @@
+error[E0913]: the import paths `example.com/app/über` and `example.com/app/über` differ only in the Unicode form of `ü`
+  at fail/import_paths_differ_only_in_form/sketch/sketch.cb:3:8
+  |
+3 | import "example.com/app/über"
+  |        ^^^^^^^^^^^^^^^^^^^^^^ this path writes `ü` as U+0075 U+0308
+  at fail/import_paths_differ_only_in_form/main.cb:4:2
+  |
+4 |     "example.com/app/über"
+  |     ~~~~~~~~~~~~~~~~~~~~~~ the same path writes `ü` as U+00FC here
+  |
+note: `ü` is U+0075 U+0308 in this path and U+00FC in the other: Unicode lets a text write some letters with one code point or with several, in two forms that look the same. Some disks tell the two forms apart as two names and others, as those of macOS usually do, take them for one: a program that used both spellings would be two packages on one machine and one package on another
+help: write the path as `example.com/app/über`, the spelling the program already uses, with `ü` as U+00FC
+  |
+3 | import "example.com/app/über"
+  |                         ~
+
+cb: found 1 error; run `cb explain E0913` to read more about it

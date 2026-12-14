@@ -785,6 +785,15 @@ new value would never be cleaned up. The fields may be changed one by one:
         f = File{fd: -1}
     }
 
+For the same reason the method does not lend its receiver whole for writing, as in
+reset(&f) with a parameter declared inout: the function could assign it. Nor does it
+lend it to a parameter of an interface type declared inout, whose inout methods are lent
+the value whole, nor to a local variable, as in b := &f, which an assignment or a call
+could give a new value. It may lend a field, as in flush(&f.buf), and give the receiver
+without & to a parameter that only reads. A receiver of a slice type may be lent to a
+parameter declared inout without var, which takes a window and writes the elements only;
+a parameter declared inout var could grow the slice, and is refused.
+
 To release a value before its block ends, let its owner end: give the value to a
 function that takes it as a sink parameter. For something a program does on purpose and
 that can fail, declare a method under another name:
@@ -3948,6 +3957,14 @@ upper and lower case for the same letter, the import "example.com/app/Store" wou
 the directory store, and on another disk it would not; cb compares the names itself, so
 a program that builds on one system builds on all. The message names the directory as it
 is on the disk.
+
+The same holds for the two Unicode forms of a letter. A letter such as ü can be written
+with one code point, U+00FC, or with two, u and the combining diaeresis U+0308. The two
+look the same; some disks keep them apart as two names, and others, as those of macOS
+do, take them for one. cb compares the names in Unicode normalization form C, and when
+the path and the directory write a letter in two forms, the message names the letter and
+the code points of each. Write the path as the directory is named, or rename the
+directory to the name the path writes.
 `},
 	{PackageClauseDiffers, "the files of one directory name two packages", `
 A package is a directory, and every file of the directory starts with the same package
@@ -4094,7 +4111,7 @@ exports:
 A local variable or a parameter may have the name of an import. Inside its block the
 name then stands for the variable, and the package cannot be reached there.
 `},
-	{ImportCaseDiffers, "import paths that differ only by upper and lower case", `
+	{ImportCaseDiffers, "import paths that differ only by upper and lower case or the form of a letter", `
 Upper and lower case letters are different letters in an import path, and a program
 never uses two paths that differ only by them.
 
@@ -4112,6 +4129,13 @@ machine, so that a program is built the same way everywhere.
 
 The same holds for the start of the path: it is the module path exactly as cb.mod writes
 it.
+
+The same holds for the two Unicode forms of a letter. A letter such as ü can be written
+with one code point, U+00FC, or with two, u and the combining diaeresis U+0308. The two
+look the same, so two paths that write it in two forms look the same too; some disks keep
+them apart as two directories, and others, as those of macOS do, take them for one. cb
+compares paths in Unicode normalization form C, and the message names the letter and the
+code points each path writes it with.
 
 Write the path one way everywhere: the way the directory is named. The message offers
 the spelling that the program already uses.

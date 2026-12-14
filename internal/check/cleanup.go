@@ -521,20 +521,8 @@ func (c *checker) cleanupUnsaid(node int32, lead string, v types.Type, target ty
 // the new value would never be cleaned up. Its fields may still be changed. place is
 // the node that names what is written, and how says what writes it.
 func (c *checker) receiverRenewed(place int32, how string) bool {
-	node := c.strip(place)
-	if c.tree.Node(node).Kind != syntax.NodeIdent {
-		return false
-	}
-	obj := c.info.Ref[node]
-	if obj == 0 {
-		return false
-	}
-	o := c.info.Objects[obj]
-	if o.Kind != ObjVar || !o.Param || o.Func < 0 {
-		return false
-	}
-	f := c.info.Funcs[o.Func]
-	if !f.Method || f.Recv != obj || f.Name != types.Cleanup {
+	o, f, ok := c.cleanupReceiver(place)
+	if !ok {
 		return false
 	}
 	name := c.typeName(f.RecvType)
@@ -559,6 +547,103 @@ func (c *checker) receiverRenewed(place int32, how string) bool {
 		d.Help = []string{"a cleanup method releases what its receiver stands for and leaves the value as it is; what is left to do with the elements belongs in a value of another type"}
 	default:
 		d.Help = []string{"a cleanup method releases what its receiver stands for and leaves the value as it is; to compute a new number or text, write it to a variable of its own"}
+	}
+	c.report(d)
+	return true
+}
+
+// cleanupReceiver reports whether a place is, as a whole, the receiver of the cleanup
+// method that is being checked, and returns it and the method.
+func (c *checker) cleanupReceiver(place int32) (Object, Func, bool) {
+	node := c.strip(place)
+	if c.tree.Node(node).Kind != syntax.NodeIdent {
+		return Object{}, Func{}, false
+	}
+	obj := c.info.Ref[node]
+	if obj == 0 {
+		return Object{}, Func{}, false
+	}
+	o := c.info.Objects[obj]
+	if o.Kind != ObjVar || !o.Param || o.Func < 0 {
+		return Object{}, Func{}, false
+	}
+	f := c.info.Funcs[o.Func]
+	if !f.Method || f.Recv != obj || f.Name != types.Cleanup {
+		return Object{}, Func{}, false
+	}
+	return o, f, true
+}
+
+// receiverLent reports, and returns true for, the receiver of a cleanup method that is
+// lent whole for writing: the function that is lent it may give it a new value, which
+// cleans the old one up again, with no end. So may the methods that a parameter of an
+// interface type lists as `inout`, since each is lent the value whole. A slice
+// parameter that is not declared `inout var` takes a window and never gives the
+// variable a new value, and a field of the receiver may be lent.
+func (c *checker) receiverLent(arg int32, t types.Type, context string, decl int32, param int32) bool {
+	o, f, ok := c.cleanupReceiver(c.operandOf(arg))
+	if !ok {
+		return false
+	}
+	if param != 0 && !c.info.Objects[param].Whole && c.info.Types.Under(f.RecvType) == types.KindSlice {
+		// A slice parameter that is not declared `inout var` takes a window: the
+		// function writes elements, and never gives the variable a new value.
+		return false
+	}
+	name := c.typeName(f.RecvType)
+	d := diag.Diagnostic{
+		Code:    diag.BadCleanup,
+		Message: "the cleanup method of `" + name + "` cannot lend its receiver `" + o.Name + "` whole for writing",
+		Primary: diag.Label{Span: c.span(arg), Text: context + " may give `" + o.Name + "` a new value"},
+		Related: []diag.Label{{Span: c.span(o.Ident), Text: "`" + o.Name + "` is the value that is being cleaned up"}},
+		Notes: []string{
+			"a function that is lent `" + o.Name + "` whole for writing may assign it, and the value it held would then be cleaned up again, which runs this method again, with no end",
+		},
+		Help: []string{"lend the function the fields it changes, one by one, as `&" + o.Name + ".field`"},
+	}
+	if decl != 0 {
+		d.Related = append(d.Related, diag.Label{Span: c.span(decl), Text: "declared `inout` here"})
+	}
+	switch {
+	case c.info.Types.Under(t) == types.KindInterface:
+		d.Notes = []string{"the methods that the interface lists as `inout` are lent `" + o.Name + "` whole for writing, and may assign it: the value it held would then be cleaned up again, which runs this method again, with no end"}
+		d.Help = []string{"change the fields of `" + o.Name + "` here, and pass `" + o.Name + "` without `&` to a parameter that only reads"}
+	case c.info.Types.Under(f.RecvType) == types.KindStruct:
+	case c.info.Types.Under(f.RecvType) == types.KindSlice:
+		d.Help = []string{"a function that only writes the elements needs no `var`: declare its parameter `inout`, and it takes a window; a function that only reads them takes `" + o.Name + "` without `&`"}
+	default:
+		d.Help = []string{"a cleanup method releases what its receiver stands for and leaves the value as it is: give the function a parameter that only reads, and pass `" + o.Name + "` without `&`"}
+	}
+	c.report(d)
+	return true
+}
+
+// receiverBorrowed reports, and returns true for, the receiver of a cleanup method that
+// a local variable borrows whole, as in `b := &r`: an assignment of `b` would give `r`
+// a new value, and so would a function or a method that `b` is lent to, which cleans
+// the old value up again, with no end. value is the `&` expression, and name the
+// variable.
+func (c *checker) receiverBorrowed(value int32, name string) bool {
+	o, f, ok := c.cleanupReceiver(c.operandOf(value))
+	if !ok {
+		return false
+	}
+	d := diag.Diagnostic{
+		Code:    diag.BadCleanup,
+		Message: "the cleanup method of `" + c.typeName(f.RecvType) + "` cannot lend its receiver `" + o.Name + "` whole for writing",
+		Primary: diag.Label{Span: c.span(value), Text: "`" + name + "` would borrow `" + o.Name + "` whole"},
+		Related: []diag.Label{{Span: c.span(o.Ident), Text: "`" + o.Name + "` is the value that is being cleaned up"}},
+		Notes: []string{
+			"a variable that borrows `" + o.Name + "` whole could give it a new value, by an assignment or through a function or a method that the variable is lent to: the value `" + o.Name + "` held would then be cleaned up again, which runs this method again, with no end",
+		},
+		Help: []string{"use `" + o.Name + "` and its fields where they are, or borrow a field, as `&" + o.Name + ".field`"},
+	}
+	switch c.info.Types.Under(f.RecvType) {
+	case types.KindStruct:
+	case types.KindSlice:
+		d.Help = []string{"use `" + o.Name + "` where it is, or borrow a window of its elements, as `&" + o.Name + "[:]`, which never gives it a new value"}
+	default:
+		d.Help = []string{"use `" + o.Name + "` where it is"}
 	}
 	c.report(d)
 	return true

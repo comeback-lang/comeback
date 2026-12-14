@@ -1,0 +1,10 @@
+package main
+
+import (
+	"example.com/app/über"
+	"example.com/app/sketch"
+)
+
+func main() {
+	println(über.Far, sketch.Twice(3))
+}

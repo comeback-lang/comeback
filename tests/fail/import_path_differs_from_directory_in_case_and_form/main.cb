@@ -1,0 +1,7 @@
+package main
+
+import "example.com/app/Über"
+
+func main() {
+	println(über.Far)
+}

@@ -219,7 +219,8 @@ In the language so far:
   makes its values: no other package converts to or from it, gives it a constant,
   computes it with an operator or builds it with `make` or a literal (a struct with an
   exported field excepted), so nobody makes a handle out of a number. Comparing stays.
-  No constant has such a type, and a cleanup method leaves its receiver's value as it is.
+  No constant has such a type, and a cleanup method leaves its receiver's value as it is
+  and lends it to nothing that could replace it.
 * `if`, the three forms of `for`, `range` over an integer, a slice, an array, a string and a
   map, `switch` with `fallthrough`, labels with `break` and `continue`.
 * Optionals: `T?` is a `T` or nothing, written `none`. Results: `T ! E` is a `T` or an error
@@ -284,8 +285,9 @@ Where comeback already differs from Go:
   no dot import, so a name of another package is always written with its package, and an
   import that a file does not use is an error. `internal` packages and the order of
   initialization are those of Go. The methods of a type are declared in its package. Two
-  import paths that differ only by upper and lower case are an error on every system, and
-  a path is written as its directories are named, letter for letter.
+  import paths that differ only by upper and lower case, or by the Unicode form of a
+  letter (`ü` as one code point or as `u` and a mark), are an error on every system, and
+  a path is written as its directories are named, code point for code point.
 * A deferred call holds what it was given until it runs: a value it was lent cannot be
   changed in between. The deferred calls run the last one first, each to its end, and the
   checker follows that order. A deferred function literal reaches the variables, the

@@ -1058,6 +1058,8 @@ func (c *checker) pass(x *operand, mode types.Mode, t types.Type, context string
 		}
 		c.report(d)
 		x.mode = modeInvalid
+	case x.amp && c.receiverLent(node, t, context, decl, param):
+		x.mode = modeInvalid
 	case x.amp:
 		c.lend(x, t, context, decl)
 		if x.mode != modeInvalid && param != 0 {
@@ -1869,6 +1871,9 @@ func (c *checker) initial(value int32, name string, typed bool) (operand, local)
 		if x.dropped {
 			return x, local{} // a value the variable owns
 		}
+		if c.receiverBorrowed(value, name) {
+			return invalid(), local{}
+		}
 		window := T.Under(x.typ) == types.KindSlice
 		if !c.rooted(x, value, window, name) {
 			return invalid(), local{}
@@ -2185,7 +2190,7 @@ func (c *checker) rebind(l int32, r int32) bool {
 	}
 	if c.isBorrow(r) {
 		x := c.borrowed(r)
-		if x.mode == modeInvalid || x.dropped {
+		if x.mode == modeInvalid || x.dropped || c.receiverBorrowed(r, o.Name) {
 			return true
 		}
 		if c.captured(obj) {

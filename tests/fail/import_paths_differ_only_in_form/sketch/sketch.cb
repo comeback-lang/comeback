@@ -1,0 +1,7 @@
+package sketch
+
+import "example.com/app/über"
+
+func Twice(n int) int {
+	return n * über.Far * 2
+}

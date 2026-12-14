@@ -21,6 +21,7 @@ import (
 
 	"github.com/comeback-lang/comeback/internal/diag"
 	"github.com/comeback-lang/comeback/internal/host"
+	"github.com/comeback-lang/comeback/internal/nfc"
 	"github.com/comeback-lang/comeback/internal/source"
 	"github.com/comeback-lang/comeback/internal/syntax"
 	"github.com/comeback-lang/comeback/internal/version"
@@ -149,6 +150,7 @@ type problem struct {
 	other place    // a second place, where the kind has one
 	twice bool     // caseDiffers: other is set, an import of the other spelling
 	spelt bool     // notFound: fix is the path as its directories are named on the disk
+	how   spelling // caseDiffers, and notFound when spelt: how the path differs
 	empty bool     // notFound: the directory is there, and holds no source files
 	below []string // notFound: the packages in the directories below it
 	chain []place  // cycle: the imports of the circle, in order
@@ -497,18 +499,20 @@ func (l *loader) resolve(from int, at place, path string) int {
 		return -1
 	}
 	inModule := l.hasMod && (path == l.module || strings.HasPrefix(path, l.module+"/"))
-	// Two paths that differ only by case are two directories on one disk and one
-	// directory on another: a program never has both.
-	if l.hasMod && !inModule && len(path) >= len(l.module) && strings.EqualFold(path[:len(l.module)], l.module) && (len(path) == len(l.module) || path[len(l.module)] == '/') {
-		l.problems = append(l.problems, problem{kind: caseDiffers, at: at, path: path, fix: l.spelt(l.module + path[len(l.module):]), text: l.module, from: from})
-		return -1
+	// Two paths that differ only by case, or by the Unicode form of a letter, are two
+	// directories on one disk and one directory on another: a program never has both.
+	if l.hasMod && !inModule {
+		if head := l.moduleHead(path); alike(head, l.module) {
+			l.problems = append(l.problems, problem{kind: caseDiffers, at: at, path: path, fix: l.spelt(l.module + path[len(head):]), text: l.module, how: spell(head, l.module), from: from})
+			return -1
+		}
 	}
 	if inModule {
 		for _, known := range l.pkgs {
-			if known.path == path || !strings.EqualFold(known.path, path) {
+			if known.path == path || !alike(known.path, path) {
 				continue
 			}
-			l.problems = append(l.problems, problem{kind: caseDiffers, at: at, path: path, fix: known.path, other: known.at, twice: known.named, from: from})
+			l.problems = append(l.problems, problem{kind: caseDiffers, at: at, path: path, fix: known.path, other: known.at, twice: known.named, how: spell(path, known.path), from: from})
 			return -1
 		}
 	}
@@ -573,12 +577,13 @@ func (l *loader) resolve(from int, at place, path string) int {
 		}
 		return l.importable(from, at, path, known)
 	}
-	// The path is written as its directories are named, letter for letter (ruling of
-	// 2026-12-13): a disk that takes upper and lower case for the same would find
-	// `Shapes` in `shapes` and another would not, so the names are compared here, and
-	// a program that builds on one system builds on all.
+	// The path is written as its directories are named, code point for code point
+	// (rulings of 2026-12-13): a disk that takes upper and lower case for the same
+	// would find `Shapes` in `shapes` and another would not, and the same holds for the
+	// two Unicode forms of a letter, so the names are compared here, and a program
+	// that builds on one system builds on all.
 	if path != l.module {
-		cur, spelled, differs := l.root, l.module, false
+		cur, spelled, differs, how := l.root, l.module, false, spelling{}
 		for _, element := range strings.Split(strings.TrimPrefix(path, l.module+"/"), "/") {
 			entries, err := host.ListDir(cur)
 			if err != nil {
@@ -586,7 +591,7 @@ func (l *loader) resolve(from int, at place, path string) int {
 			}
 			exact, folded := false, []string{}
 			for _, e := range entries {
-				if !strings.EqualFold(e.Name, element) {
+				if !alike(e.Name, element) {
 					continue
 				}
 				// A link to a directory is listed as what it is, a link: it counts
@@ -606,22 +611,27 @@ func (l *loader) resolve(from int, at place, path string) int {
 			}
 			if !exact && len(folded) > 1 {
 				// Two directories differ from the element, and from each other, by
-				// case alone: neither is the one the path names, and cb cannot tell
-				// which was meant.
+				// case or the form of a letter alone: neither is the one the path
+				// names, and cb cannot tell which was meant.
 				shown := []string{}
 				for _, name := range folded {
 					shown = append(shown, "`"+l.show(filepath.Join(cur, name))+"`")
+					how = how.with(spell(element, name))
 				}
-				l.problems = append(l.problems, problem{kind: notFound, at: at, path: path, text: "cb looked in `" + l.show(filepath.Join(cur, element)) + "`, and the directories there differ from it by case alone: " + strings.Join(shown[:len(shown)-1], ", ") + " and " + shown[len(shown)-1], spelt: true, from: from})
+				l.problems = append(l.problems, problem{kind: notFound, at: at, path: path, text: "cb looked in `" + l.show(filepath.Join(cur, element)) + "`, and the directories there differ from it " + how.alone() + ": " + strings.Join(shown[:len(shown)-1], ", ") + " and " + shown[len(shown)-1], spelt: true, how: how, from: from})
 				return -1
 			}
 			if !exact {
+				how = how.with(spell(element, folded[0]))
 				element, differs = folded[0], true
 			}
 			cur, spelled = filepath.Join(cur, element), spelled+"/"+element
 		}
 		if differs && spelled != path {
 			text := "cb looked in `" + l.show(dir) + "`, and the directory is named `" + l.show(cur) + "`"
+			if how.formed {
+				text += " in another Unicode form"
+			}
 			if entries, err := host.ListDir(cur); err == nil {
 				if names, _ := sources(entries); len(names) == 0 {
 					// The directory holds no package: the one below it, if there is
@@ -632,14 +642,18 @@ func (l *loader) resolve(from int, at place, path string) int {
 							below = append(below, other)
 						}
 					}
-					text += ", which holds no comeback source files"
+					if how.formed {
+						text += "; it holds no comeback source files"
+					} else {
+						text += ", which holds no comeback source files"
+					}
 					if len(below) == 1 {
 						spelled = below[0]
 						text += "; the one package below it is `" + spelled + "`"
 					}
 				}
 			}
-			l.problems = append(l.problems, problem{kind: notFound, at: at, path: path, text: text, fix: spelled, spelt: true, from: from})
+			l.problems = append(l.problems, problem{kind: notFound, at: at, path: path, text: text, fix: spelled, spelt: true, how: how, from: from})
 			return -1
 		}
 	}
@@ -705,8 +719,8 @@ func (l *loader) resolve(from int, at place, path string) int {
 }
 
 // spelt returns a path of the module as its directories are named on the disk, where
-// each element of it names one directory but for case; otherwise it returns the path
-// as it is.
+// each element of it names one directory but for case and the Unicode form of its
+// letters; otherwise it returns the path as it is.
 func (l *loader) spelt(path string) string {
 	if !strings.HasPrefix(path, l.module+"/") {
 		return path
@@ -719,7 +733,7 @@ func (l *loader) spelt(path string) string {
 		}
 		match := []string{}
 		for _, e := range entries {
-			if !strings.EqualFold(e.Name, element) || (!e.Dir && !host.IsDirectory(filepath.Join(cur, e.Name))) {
+			if !alike(e.Name, element) || (!e.Dir && !host.IsDirectory(filepath.Join(cur, e.Name))) {
 				continue
 			}
 			if e.Name == element {
@@ -1017,13 +1031,28 @@ func (l *loader) describe(p problem, modStart int) (diag.Diagnostic, bool) {
 		}
 		d.Notes = append(d.Notes, p.notes...)
 		if p.spelt {
-			d.Notes = append(d.Notes, "a path is written as its directories are named, letter for letter. A disk that takes upper and lower case for the same letter would find this directory and another would not, so cb compares the names itself: a program that builds on one system builds on all")
+			how := p.how
+			if !how.formed {
+				d.Notes = append(d.Notes, "a path is written as its directories are named, letter for letter. A disk that takes upper and lower case for the same letter would find this directory and another would not, so cb compares the names itself: a program that builds on one system builds on all")
+			} else {
+				if p.fix != "" {
+					d.Notes = append(d.Notes, how.points("in the path", "in the name of the directory")+": "+forms)
+				}
+				d.Notes = append(d.Notes, "a path is written as its directories are named, code point for code point. "+upper(how.disk())+" would find this directory and another would not, so cb compares the names itself: a program that builds on one system builds on all")
+			}
 			if p.fix != "" {
 				d.Fixes = replace("write the path as the directories are named: `"+p.fix+"`", p.fix)
+				if how.formed {
+					d.Fixes = replace("write the path as the directories are named: `"+p.fix+"`, "+how.as(), p.fix)
+					d.Help = []string{"to keep the path as it is written, rename the directory to the name the path writes, code point for code point"}
+				}
 			} else {
-				// Two directories match but for case, and only the program's author
-				// knows which one was meant.
+				// Two directories match but for case or form, and only the program's
+				// author knows which one was meant.
 				d.Help = []string{"write the path as the directory you mean is named; a disk that takes upper and lower case for the same letter cannot hold both, so give the two directories names that differ by more than case"}
+				if how.formed {
+					d.Help = []string{"write the path as the directory you mean is named, code point for code point; " + how.disk() + " cannot hold both, so give the two directories names that differ by more than that"}
+				}
 			}
 		} else if len(p.below) == 1 {
 			d.Fixes = replace("the one package below it is `"+p.fix+"`", p.fix)
@@ -1085,33 +1114,60 @@ func (l *loader) describe(p problem, modStart int) (diag.Diagnostic, bool) {
 		}
 		return d, false
 	case caseDiffers:
+		how := p.how
 		d := diag.Diagnostic{
 			Code:    diag.ImportCaseDiffers,
-			Message: "the import paths " + quoted + " and `" + p.fix + "` differ only by upper and lower case",
+			Message: "the import paths " + quoted + " and `" + p.fix + "` differ only " + how.differ(),
 			Primary: diag.Label{Span: p.at.span, Text: "this path is written with `" + differing(p.path, p.fix) + "`"},
 			Notes: []string{
 				"some disks tell `" + differing(p.path, p.fix) + "` and `" + differing(p.fix, p.path) + "` apart as two directories and others, as those of macOS and Windows usually are, take them for one: a program that used both spellings would be two packages on one machine and one package on another",
 			},
 			Fixes: replace("write the path as `"+p.fix+"`, the spelling the program already uses", p.fix),
 		}
+		if how.formed {
+			form := how.points("in this path", "in the other") + ": " + forms + ". Some disks tell the two forms apart as two names and others, as those of macOS usually do, take them for one"
+			if how.cased {
+				d.Notes = append(d.Notes, form)
+			} else {
+				d.Notes = []string{form + ": a program that used both spellings would be two packages on one machine and one package on another"}
+			}
+			d.Primary.Text = "this path writes `" + nfc.String(how.mine) + "` as " + nfc.Points(how.mine)
+			d.Fixes = replace("write the path as `"+p.fix+"`, the spelling the program already uses, "+how.as(), p.fix)
+		}
 		if p.text != "" {
+			head := l.moduleHead(p.path)
 			module.Text = "the module path is written `" + p.text + "`"
-			d.Message = "the import path " + quoted + " and the module path `" + p.text + "` differ only by upper and lower case"
-			d.Primary.Text = "this path starts with `" + p.path[:len(p.text)] + "`"
+			d.Message = "the import path " + quoted + " and the module path `" + p.text + "` differ only " + how.differ()
+			d.Primary.Text = "this path starts with `" + head + "`"
 			d.Related = []diag.Label{module}
 			d.Notes = []string{
 				"the path of a package starts with the module path exactly as `" + ModFile + "` writes it: upper and lower case letters are different letters in a path",
 				"a path that differed from another only by case would name two directories on one disk and one directory on another, as the disks of macOS and Windows usually tell no cases apart",
 			}
-			d.Fixes = replace("write the path as `"+p.fix+"`, with the module path as `"+ModFile+"` has it", p.fix)
-			if p.path[len(p.text):] != p.fix[len(p.text):] {
-				// The directories after the module path are spelt otherwise too.
-				d.Fixes = replace("write the path as `"+p.fix+"`, with the module path as `"+ModFile+"` has it and the directories as they are named", p.fix)
+			if how.formed {
+				d.Primary.Text += ", which writes `" + nfc.String(how.mine) + "` as " + nfc.Points(how.mine)
+				exactly := "the path of a package starts with the module path exactly as `" + ModFile + "` writes it, code point for code point: "
+				if how.cased {
+					exactly += "upper and lower case letters are different letters in a path, and "
+				}
+				d.Notes = []string{
+					exactly + how.points("in this path", "in `"+ModFile+"`") + ". " + forms,
+					"a path that differed from another only " + how.differ() + " would name two directories on one disk and one directory on another, as the disks of macOS usually take the two for one",
+				}
 			}
+			with := ", with the module path as `" + ModFile + "` has it"
+			if p.path[len(head):] != p.fix[len(p.text):] {
+				// The directories after the module path are spelt otherwise too.
+				with += " and the directories as they are named"
+			}
+			d.Fixes = replace("write the path as `"+p.fix+"`"+with, p.fix)
 			return d, true
 		}
 		if p.twice {
 			d.Related = []diag.Label{{Span: p.other.span, Text: "the same path is written with `" + differing(p.fix, p.path) + "` here"}}
+			if how.formed {
+				d.Related[0].Text = "the same path writes `" + nfc.String(how.theirs) + "` as " + nfc.Points(how.theirs) + " here"
+			}
 		}
 		return d, false
 	}

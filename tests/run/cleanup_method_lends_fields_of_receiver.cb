@@ -1,0 +1,49 @@
+package main
+
+// A cleanup method may lend a field of its receiver for writing, and give the receiver
+// to a parameter that only reads, also of an interface type. The receiver of a slice
+// type may be lent to a parameter that is not declared `inout var`, which takes a window
+// and writes elements only, also through a function value.
+
+type Res struct {
+	name string
+	n    int
+}
+
+type Namer interface{ Name() string }
+
+func (r Res) Name() string { return r.name }
+
+func touch(n inout int) { n++ }
+
+func show(n Namer) { println("named", n.Name()) }
+
+func (r inout Res) cleanup() {
+	touch(&r.n)
+	r.n += 6
+	show(r)
+	println("free", r.name, r.n)
+}
+
+type Bag []int
+
+func zero(b inout Bag) {
+	for i := range b {
+		b[i] = 0
+	}
+}
+
+func (b inout var Bag) cleanup() {
+	f := zero
+	f(&b)
+	b[1] = 4
+	zero(&b[:1])
+	println("free bag", len(b), b[0], b[1])
+}
+
+func main() {
+	r := Res{"first", 0}
+	println(r.name)
+	b := Bag{1, 2, 3}
+	println(len(b))
+}
