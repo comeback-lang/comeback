@@ -219,8 +219,8 @@ In the language so far:
   makes its values: no other package converts to or from it, gives it a constant,
   computes it with an operator or builds it with `make` or a literal (a struct with an
   exported field excepted), so nobody makes a handle out of a number. Comparing stays.
-  No constant has such a type, and a cleanup method leaves its receiver's value as it is
-  and lends it to nothing that could replace it.
+  No constant has such a type, and a cleanup method leaves its receiver's value as it is:
+  it lends it to nothing, and calls on it no method, that could replace it.
 * `if`, the three forms of `for`, `range` over an integer, a slice, an array, a string and a
   map, `switch` with `fallthrough`, labels with `break` and `continue`.
 * Optionals: `T?` is a `T` or nothing, written `none`. Results: `T ! E` is a `T` or an error

@@ -7,6 +7,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/comeback-lang/comeback/internal/diag"
+	"github.com/comeback-lang/comeback/internal/nfc"
 	"github.com/comeback-lang/comeback/internal/source"
 )
 
@@ -177,18 +178,25 @@ func (l *lexer) token() {
 	r, width := utf8.DecodeRuneInString(l.src[start:])
 	if isLetter(r) {
 		l.pos += width
+		marked := false
 		for l.pos < len(l.src) {
 			next, w := utf8.DecodeRuneInString(l.src[l.pos:])
-			if !isLetter(next) && !unicode.IsDigit(next) {
+			if unicode.IsMark(next) {
+				// A name holds no mark, and one that has a mark is reported whole.
+				marked = true
+			} else if !isLetter(next) && !unicode.IsDigit(next) {
 				break
 			}
 			l.pos += w
+		}
+		if marked {
+			l.markedName(start)
 		}
 		kind, isKeyword := keywords[l.src[start:l.pos]]
 		if !isKeyword {
 			kind = Ident
 		}
-		l.emit(kind, start, l.pos, false)
+		l.emit(kind, start, l.pos, marked)
 		return
 	}
 	for _, op := range operators {
@@ -199,6 +207,111 @@ func (l *lexer) token() {
 		}
 	}
 	l.unexpected(r, width)
+}
+
+// markedName reports a name that holds a combining mark, as a file saved in the
+// decomposed form of Unicode writes `ü`: `u` followed by U+0308. A name holds letters
+// and digits, as in Go (ruling of 2026-12-13). The message names the letter and its
+// code points and, where each letter of the name has a code point of its own in form C,
+// offers the name written in that form.
+func (l *lexer) markedName(start int) {
+	name := l.src[start:l.pos]
+	composed := nfc.String(name)
+	valid := true
+	for i, r := range composed {
+		valid = valid && (isLetter(r) || (i > 0 && unicode.IsDigit(r)))
+	}
+	// The letter to show: the first one written with a mark or, when the name has no
+	// form C, the first one that keeps its mark in that form.
+	at, end, base := start, start, start
+	for i := start; i < l.pos; {
+		r, w := utf8.DecodeRuneInString(l.src[i:])
+		if !unicode.IsMark(r) {
+			base = i
+			i += w
+			continue
+		}
+		stop := i
+		for stop < l.pos {
+			next, nw := utf8.DecodeRuneInString(l.src[stop:])
+			if !unicode.IsMark(next) {
+				break
+			}
+			stop += nw
+		}
+		if end == start || (!valid && !l.composes(base, stop)) {
+			at, end = base, stop
+		}
+		if valid || !l.composes(base, stop) {
+			break
+		}
+		i = stop
+	}
+	letter := l.src[at:end]
+	marks := "a combining mark"
+	if utf8.RuneCountInString(letter) > 2 {
+		marks = "combining marks"
+	}
+	first, _ := utf8.DecodeRuneInString(letter)
+	d := diag.Diagnostic{
+		Code:    diag.MarkInName,
+		Message: "the name `" + name + "` writes `" + nfc.String(letter) + "` as `" + string(first) + "` followed by " + marks,
+		Primary: diag.Label{Span: source.Span{Start: at, End: end}, Text: "`" + nfc.String(letter) + "` is " + nfc.Points(letter) + " here"},
+		Notes: []string{
+			"a name holds letters and digits only, as in Go, and a combining mark is neither: the file writes the letter in the decomposed form of Unicode, as some editors and systems save text",
+		},
+	}
+	if valid {
+		d.Notes = append(d.Notes, "`"+nfc.String(letter)+"` has a code point of its own in Unicode normalization form C: "+nfc.Points(nfc.String(letter)))
+		d.Fixes = []diag.Fix{{Span: source.Span{Start: start, End: l.pos}, Replacement: composed, Text: "write the name in form C, with `" + nfc.String(letter) + "` as " + nfc.Points(nfc.String(letter))}}
+		if others := l.markedAfter(end); others != "" {
+			d.Notes = append(d.Notes, "the name writes "+others+" with a mark too")
+			d.Fixes[0].Text = "write the name in form C, with one code point for each letter"
+		}
+	} else {
+		d.Message = "the name `" + name + "` holds a combining mark"
+		d.Primary.Text = "`" + nfc.String(letter) + "` is " + nfc.Points(letter) + " here, and has no code point of its own"
+		d.Help = []string{"write the name with letters that Unicode writes with one code point each"}
+	}
+	l.report(d)
+}
+
+// markedAfter lists the letters of the name, after a place, that are written with
+// marks, in form C: "`é`", "`é` and `ö`", or nothing.
+func (l *lexer) markedAfter(from int) string {
+	letters := []string{}
+	base := from
+	for i := from; i < l.pos; {
+		r, w := utf8.DecodeRuneInString(l.src[i:])
+		if !unicode.IsMark(r) {
+			base = i
+			i += w
+			continue
+		}
+		stop := i
+		for stop < l.pos {
+			next, nw := utf8.DecodeRuneInString(l.src[stop:])
+			if !unicode.IsMark(next) {
+				break
+			}
+			stop += nw
+		}
+		letters = append(letters, "`"+nfc.String(l.src[base:stop])+"`")
+		i = stop
+	}
+	switch len(letters) {
+	case 0:
+		return ""
+	case 1:
+		return letters[0]
+	}
+	return strings.Join(letters[:len(letters)-1], ", ") + " and " + letters[len(letters)-1]
+}
+
+// composes reports whether a letter written with marks, from start to end, is one code
+// point in form C.
+func (l *lexer) composes(start int, end int) bool {
+	return utf8.RuneCountInString(nfc.String(l.src[start:end])) == 1
 }
 
 // unexpected reports a character that starts no token and moves past it.
@@ -248,6 +361,12 @@ func (l *lexer) unexpected(r rune, width int) {
 		d.Help = []string{"a backslash has a meaning only inside string and character literals"}
 	case '$', '@':
 		d.Help = []string{"names consist of letters, digits and `_`"}
+	}
+	if unicode.IsMark(r) {
+		// A mark joins the character before it on the screen: shown alone between
+		// backquotes it would join a backquote.
+		d.Message = "unexpected combining mark " + nfc.Points(string(r))
+		d.Primary.Text = "a combining mark joins the character before it, and only a string, a character literal or a comment may hold one here"
 	}
 	l.report(d)
 }

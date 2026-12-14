@@ -14,6 +14,7 @@ const (
 	UnterminatedComment   = "E0005"
 	InvalidEscape         = "E0006"
 	InvalidNumber         = "E0007"
+	MarkInName            = "E0008"
 	UnexpectedToken       = "E0101"
 	MissingPackage        = "E0102"
 	PointerReceiver       = "E0103"
@@ -256,6 +257,22 @@ Example of the mistake:
     0b102
 
 2 is not a binary digit. Either correct the digits or change the base: 0b101, or 102.
+`},
+	{MarkInName, "a name written with a combining mark", `
+A name holds letters and digits, as in Go. Unicode lets a text write some letters in
+two forms that look the same: with one code point, as U+00FC for ü, or with a letter
+followed by a combining mark, as u and U+0308. Some editors and systems save text in
+the second form, the decomposed one, and a name written so holds a mark, which is
+neither a letter nor a digit.
+
+Example of the mistake, with ü saved as u and U+0308:
+
+    über := 3
+
+The message names the letter and its code points. Where each letter of the name has a
+code point of its own, the fix writes the name in normalization form C, with one code
+point for each letter; most editors can also be told to save files in that form. A
+letter that Unicode writes only with a mark cannot stand in a name.
 `},
 	{UnexpectedToken, "the program does not follow the grammar here", `
 The compiler found something other than what the grammar allows at this point. The message
@@ -793,6 +810,21 @@ could give a new value. It may lend a field, as in flush(&f.buf), and give the r
 without & to a parameter that only reads. A receiver of a slice type may be lent to a
 parameter declared inout without var, which takes a window and writes the elements only;
 a parameter declared inout var could grow the slice, and is refused.
+
+Nor does the method call on its receiver a method that may give the receiver a new
+value: one that assigns it, gives it to swap, replace or take, lends it whole for
+writing, lets a variable borrow it whole, or calls such a method on it in turn. Reset
+assigns its receiver here:
+
+    func (f inout File) Reset() { f = File{fd: -1} }
+
+    func (f inout File) cleanup() {
+        f.Reset()
+    }
+
+The message follows the calls to the statement that gives the new value. A method that
+changes fields one by one may be called, and so may one that only reads, and a method
+of a slice type whose receiver is declared inout without var, which takes a window.
 
 To release a value before its block ends, let its owner end: give the value to a
 function that takes it as a sink parameter. For something a program does on purpose and

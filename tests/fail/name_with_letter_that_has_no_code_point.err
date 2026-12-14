@@ -1,0 +1,19 @@
+error[E0008]: the name `q̈` holds a combining mark
+  at fail/name_with_letter_that_has_no_code_point.cb:7:2
+  |
+7 |     q̈ := 1
+  |     ^ `q̈` is U+0071 U+0308 here, and has no code point of its own
+  |
+note: a name holds letters and digits only, as in Go, and a combining mark is neither: the file writes the letter in the decomposed form of Unicode, as some editors and systems save text
+help: write the name with letters that Unicode writes with one code point each
+
+error[E0008]: the name `q̈` holds a combining mark
+  at fail/name_with_letter_that_has_no_code_point.cb:8:10
+  |
+8 |     println(q̈)
+  |             ^ `q̈` is U+0071 U+0308 here, and has no code point of its own
+  |
+note: a name holds letters and digits only, as in Go, and a combining mark is neither: the file writes the letter in the decomposed form of Unicode, as some editors and systems save text
+help: write the name with letters that Unicode writes with one code point each
+
+cb: found 2 errors; run `cb explain E0008` to read more about the first

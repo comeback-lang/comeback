@@ -1,0 +1,10 @@
+package main
+
+// A name that writes more than one letter with a combining mark gets one fix, which
+// writes the whole name in form C. The use below is written in form C already, so the
+// program compiles after the fix.
+
+func main() {
+	übér := 4
+	println(übér)
+}

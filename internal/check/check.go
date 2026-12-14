@@ -556,6 +556,10 @@ type checker struct {
 	// interface type: whether the borrow may stand for a value that is only lent is
 	// known when every function has been checked.
 	wholes []wholeWrite
+	// renewals has each way a method gives its receiver a new value, and each call of
+	// a method on the receiver of another, for the cleanup methods that call them:
+	// which methods do is known when every function has been checked.
+	renewals []renewal
 	// binds has, for each borrow that an assignment gave another place, the borrow and
 	// the variable the place is part of.
 	binds []bound
@@ -771,6 +775,7 @@ func CheckProgram(tree syntax.Tree, packages []Package, imports []Import, target
 	c.narrowedWindows()
 	c.ofParameter()
 	c.lentWholes()
+	c.renewingCalls()
 	c.wantedVars()
 	c.unusedImports()
 	// The passes that follow name types as the package that is built does, and each

@@ -1,0 +1,11 @@
+package main
+
+// A name holds letters and digits, as in Go. A file saved in the decomposed form of
+// Unicode writes a letter such as the u with diaeresis as the letter u followed by a
+// combining mark: the name is refused, and the fix writes it in form C. The use below
+// is written in form C already, so the program compiles after the fix.
+
+func main() {
+	über := 3
+	println(über)
+}

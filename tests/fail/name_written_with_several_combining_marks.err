@@ -1,0 +1,15 @@
+error[E0008]: the name `übér` writes `ü` as `u` followed by a combining mark
+  at fail/name_written_with_several_combining_marks.cb:8:2
+  |
+8 |     übér := 4
+  |     ^ `ü` is U+0075 U+0308 here
+  |
+note: a name holds letters and digits only, as in Go, and a combining mark is neither: the file writes the letter in the decomposed form of Unicode, as some editors and systems save text
+note: `ü` has a code point of its own in Unicode normalization form C: U+00FC
+note: the name writes `é` with a mark too
+help: write the name in form C, with one code point for each letter
+  |
+8 |     übér := 4
+  |     ~~~
+
+cb: found 1 error; run `cb explain E0008` to read more about it

@@ -523,6 +523,7 @@ func (c *checker) cleanupUnsaid(node int32, lead string, v types.Type, target ty
 func (c *checker) receiverRenewed(place int32, how string) bool {
 	o, f, ok := c.cleanupReceiver(place)
 	if !ok {
+		c.renewed(place, place, -1, renewAssign)
 		return false
 	}
 	name := c.typeName(f.RecvType)
@@ -555,6 +556,16 @@ func (c *checker) receiverRenewed(place int32, how string) bool {
 // cleanupReceiver reports whether a place is, as a whole, the receiver of the cleanup
 // method that is being checked, and returns it and the method.
 func (c *checker) cleanupReceiver(place int32) (Object, Func, bool) {
+	o, f, ok := c.methodReceiver(place)
+	if !ok || f.Name != types.Cleanup {
+		return Object{}, Func{}, false
+	}
+	return o, f, true
+}
+
+// methodReceiver reports whether a place is, as a whole, the receiver of a method, and
+// returns it and the method.
+func (c *checker) methodReceiver(place int32) (Object, Func, bool) {
 	node := c.strip(place)
 	if c.tree.Node(node).Kind != syntax.NodeIdent {
 		return Object{}, Func{}, false
@@ -568,10 +579,119 @@ func (c *checker) cleanupReceiver(place int32) (Object, Func, bool) {
 		return Object{}, Func{}, false
 	}
 	f := c.info.Funcs[o.Func]
-	if !f.Method || f.Recv != obj || f.Name != types.Cleanup {
+	if !f.Method || f.Recv != obj {
 		return Object{}, Func{}, false
 	}
 	return o, f, true
+}
+
+// How a method gives its receiver a new value, for the label that shows where.
+const (
+	renewAssign uint8 = iota // a statement assigns it, or gives it to `replace` or `swap`
+	renewLend                // it is lent whole for writing
+	renewBorrow              // a variable borrows it whole
+	renewByCall              // a method that is called on it may give it one
+)
+
+// renewal is a way a method gives its receiver a new value: a statement of its own, or
+// a call of another method on the receiver, which may do so in turn.
+type renewal struct {
+	fn   int32 // the method
+	node int32 // the statement, the argument or the call
+	call int32 // the method that is called on the receiver, or -1
+	how  uint8 // one of the renew constants
+}
+
+// renewed records that the method whose receiver a place is gives it a new value at
+// node, in the way how, or calls the method call on it, which may. The cleanup method
+// reports its own statements where they are, and only its calls are recorded.
+func (c *checker) renewed(place int32, node int32, call int32, how uint8) {
+	o, f, ok := c.methodReceiver(place)
+	if !ok || o.Mode != types.ModeInout || (f.Name == types.Cleanup && call < 0) {
+		return
+	}
+	c.renewals = append(c.renewals, renewal{fn: o.Func, node: node, call: call, how: how})
+}
+
+// renewedHere is the label of the place where a method gives its receiver a new value.
+func (c *checker) renewedHere(r renewal) string {
+	name := "`" + c.info.Funcs[r.fn].Name + "`"
+	switch r.how {
+	case renewLend:
+		return name + " lends its receiver whole for writing here"
+	case renewBorrow:
+		return name + " borrows its receiver whole here"
+	case renewByCall:
+		return name + " calls `" + c.info.Funcs[r.call].Name + "` on its receiver here"
+	}
+	return name + " gives its receiver a new value here"
+}
+
+// renewingCalls reports, when every function has been checked, a cleanup method that
+// calls on its receiver a method which may give the receiver a new value: one that
+// assigns it as a whole, gives it to `replace`, `swap` or `take`, lends it whole for
+// writing, lets a variable borrow it whole, or calls such a method on it in turn
+// (ruling of 2026-12-13). A method of a slice type that takes a window never does. The methods of
+// a type are all declared in its package, so what each may do is a fixed point over
+// that package.
+func (c *checker) renewingCalls() {
+	// first[fn] is the renewal that shows how the method fn gives its receiver a new
+	// value, or -1.
+	first := make([]int32, len(c.info.Funcs))
+	for i := range first {
+		first[i] = -1
+	}
+	for i, r := range c.renewals {
+		if r.call < 0 && first[r.fn] < 0 {
+			first[r.fn] = int32(i)
+		}
+	}
+	for changed := true; changed; {
+		changed = false
+		for i, r := range c.renewals {
+			if r.call >= 0 && first[r.fn] < 0 && first[r.call] >= 0 {
+				first[r.fn] = int32(i)
+				changed = true
+			}
+		}
+	}
+	for _, r := range c.renewals {
+		f := c.info.Funcs[r.fn]
+		if r.call < 0 || f.Name != types.Cleanup || first[r.call] < 0 {
+			continue
+		}
+		c.from(r.node)
+		o := c.info.Objects[f.Recv]
+		called := c.info.Funcs[r.call].Name
+		d := diag.Diagnostic{
+			Code:    diag.BadCleanup,
+			Message: "the cleanup method of `" + c.typeName(f.RecvType) + "` cannot call `" + called + "` on its receiver `" + o.Name + "`, since `" + called + "` may give it a new value",
+			Primary: diag.Label{Span: c.span(r.node), Text: "`" + called + "` is lent `" + o.Name + "` whole for writing"},
+			Related: []diag.Label{{Span: c.span(o.Ident), Text: "`" + o.Name + "` is the value that is being cleaned up"}},
+			Notes: []string{
+				"a method that gives its receiver a new value, called on the value that is being cleaned up, would have the value it held cleaned up again, which runs this method again, with no end",
+			},
+			Help: []string{"change the fields of `" + o.Name + "` here, or call a method that changes them one by one and leaves `" + o.Name + "` as a whole as it is"},
+		}
+		switch c.info.Types.Under(f.RecvType) {
+		case types.KindStruct:
+		case types.KindSlice:
+			d.Help = []string{"change the elements of `" + o.Name + "` here, or call a method whose receiver is declared `inout` without `var`: it takes a window of the elements, and never gives `" + o.Name + "` a new value"}
+		case types.KindMap:
+			d.Help = []string{"change the entries of `" + o.Name + "` here, or call a method that changes them and leaves `" + o.Name + "` as a whole as it is"}
+		default:
+			d.Help = []string{"a cleanup method releases what its receiver stands for and leaves the value as it is: call a method that only reads `" + o.Name + "`"}
+		}
+		// Follow the calls to the statement that gives the new value.
+		at, seen := first[r.call], 0
+		for c.renewals[at].call >= 0 && seen < len(c.renewals) {
+			d.Related = append(d.Related, diag.Label{Span: c.span(c.renewals[at].node), Text: c.renewedHere(c.renewals[at])})
+			at = first[c.renewals[at].call]
+			seen++
+		}
+		d.Related = append(d.Related, diag.Label{Span: c.span(c.renewals[at].node), Text: c.renewedHere(c.renewals[at])})
+		c.report(d)
+	}
 }
 
 // receiverLent reports, and returns true for, the receiver of a cleanup method that is
@@ -581,13 +701,17 @@ func (c *checker) cleanupReceiver(place int32) (Object, Func, bool) {
 // parameter that is not declared `inout var` takes a window and never gives the
 // variable a new value, and a field of the receiver may be lent.
 func (c *checker) receiverLent(arg int32, t types.Type, context string, decl int32, param int32) bool {
-	o, f, ok := c.cleanupReceiver(c.operandOf(arg))
+	o, f, ok := c.methodReceiver(c.operandOf(arg))
 	if !ok {
 		return false
 	}
 	if param != 0 && !c.info.Objects[param].Whole && c.info.Types.Under(f.RecvType) == types.KindSlice {
 		// A slice parameter that is not declared `inout var` takes a window: the
 		// function writes elements, and never gives the variable a new value.
+		return false
+	}
+	if f.Name != types.Cleanup {
+		c.renewed(c.operandOf(arg), arg, -1, renewLend)
 		return false
 	}
 	name := c.typeName(f.RecvType)
@@ -626,6 +750,7 @@ func (c *checker) receiverLent(arg int32, t types.Type, context string, decl int
 func (c *checker) receiverBorrowed(value int32, name string) bool {
 	o, f, ok := c.cleanupReceiver(c.operandOf(value))
 	if !ok {
+		c.renewed(c.operandOf(value), value, -1, renewBorrow)
 		return false
 	}
 	d := diag.Diagnostic{

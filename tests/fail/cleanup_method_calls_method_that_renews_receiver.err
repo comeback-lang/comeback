@@ -1,0 +1,148 @@
+error[E0223]: the cleanup method of `Res` cannot call `Set` on its receiver `r`, since `Set` may give it a new value
+  at fail/cleanup_method_calls_method_that_renews_receiver.cb:37:2
+   |
+15 |         r = Res{"set", n}
+   |         ~ `Set` gives its receiver a new value here
+  ...
+35 | func (r inout Res) cleanup() {
+   |       ~ `r` is the value that is being cleaned up
+36 |     println("free", r.name)
+37 |     r.Set(7)
+   |     ^^^^^ `Set` is lent `r` whole for writing
+   |
+note: a method that gives its receiver a new value, called on the value that is being cleaned up, would have the value it held cleaned up again, which runs this method again, with no end
+help: change the fields of `r` here, or call a method that changes them one by one and leaves `r` as a whole as it is
+
+error[E0223]: the cleanup method of `Res` cannot call `Reset` on its receiver `r`, since `Reset` may give it a new value
+  at fail/cleanup_method_calls_method_that_renews_receiver.cb:38:2
+   |
+15 |         r = Res{"set", n}
+   |         ~ `Set` gives its receiver a new value here
+  ...
+19 | func (r inout Res) Reset() { r.Set(0) }
+   |                              ~~~~~ `Reset` calls `Set` on its receiver here
+  ...
+35 | func (r inout Res) cleanup() {
+   |       ~ `r` is the value that is being cleaned up
+  ...
+38 |     r.Reset()
+   |     ^^^^^^^ `Reset` is lent `r` whole for writing
+   |
+note: a method that gives its receiver a new value, called on the value that is being cleaned up, would have the value it held cleaned up again, which runs this method again, with no end
+help: change the fields of `r` here, or call a method that changes them one by one and leaves `r` as a whole as it is
+
+error[E0223]: the cleanup method of `Res` cannot call `Renew` on its receiver `r`, since `Renew` may give it a new value
+  at fail/cleanup_method_calls_method_that_renews_receiver.cb:39:2
+   |
+23 | func (r inout Res) Renew() { renew(&r) }
+   |                                    ~~ `Renew` lends its receiver whole for writing here
+  ...
+35 | func (r inout Res) cleanup() {
+   |       ~ `r` is the value that is being cleaned up
+  ...
+39 |     r.Renew()
+   |     ^^^^^^^ `Renew` is lent `r` whole for writing
+   |
+note: a method that gives its receiver a new value, called on the value that is being cleaned up, would have the value it held cleaned up again, which runs this method again, with no end
+help: change the fields of `r` here, or call a method that changes them one by one and leaves `r` as a whole as it is
+
+error[E0223]: the cleanup method of `Res` cannot call `Later` on its receiver `r`, since `Later` may give it a new value
+  at fail/cleanup_method_calls_method_that_renews_receiver.cb:40:2
+   |
+26 |     g := func() { r = Res{"later", 2} }
+   |                   ~ `Later` gives its receiver a new value here
+  ...
+35 | func (r inout Res) cleanup() {
+   |       ~ `r` is the value that is being cleaned up
+  ...
+40 |     r.Later()
+   |     ^^^^^^^ `Later` is lent `r` whole for writing
+   |
+note: a method that gives its receiver a new value, called on the value that is being cleaned up, would have the value it held cleaned up again, which runs this method again, with no end
+help: change the fields of `r` here, or call a method that changes them one by one and leaves `r` as a whole as it is
+
+error[E0223]: the cleanup method of `Res` cannot call `Hold` on its receiver `r`, since `Hold` may give it a new value
+  at fail/cleanup_method_calls_method_that_renews_receiver.cb:41:2
+   |
+31 |     b := &r
+   |          ~~ `Hold` borrows its receiver whole here
+  ...
+35 | func (r inout Res) cleanup() {
+   |       ~ `r` is the value that is being cleaned up
+  ...
+41 |     r.Hold()
+   |     ^^^^^^ `Hold` is lent `r` whole for writing
+   |
+note: a method that gives its receiver a new value, called on the value that is being cleaned up, would have the value it held cleaned up again, which runs this method again, with no end
+help: change the fields of `r` here, or call a method that changes them one by one and leaves `r` as a whole as it is
+
+error[E0223]: the cleanup method of `Res` cannot call `Set` on its receiver `r`, since `Set` may give it a new value
+  at fail/cleanup_method_calls_method_that_renews_receiver.cb:42:7
+   |
+15 |         r = Res{"set", n}
+   |         ~ `Set` gives its receiver a new value here
+  ...
+35 | func (r inout Res) cleanup() {
+   |       ~ `r` is the value that is being cleaned up
+  ...
+42 |     f := r.Set
+   |          ^^^^^ `Set` is lent `r` whole for writing
+   |
+note: a method that gives its receiver a new value, called on the value that is being cleaned up, would have the value it held cleaned up again, which runs this method again, with no end
+help: change the fields of `r` here, or call a method that changes them one by one and leaves `r` as a whole as it is
+
+error[E0223]: the cleanup method of `Res` cannot call `Set` on its receiver `r`, since `Set` may give it a new value
+  at fail/cleanup_method_calls_method_that_renews_receiver.cb:44:8
+   |
+15 |         r = Res{"set", n}
+   |         ~ `Set` gives its receiver a new value here
+  ...
+35 | func (r inout Res) cleanup() {
+   |       ~ `r` is the value that is being cleaned up
+  ...
+44 |     defer r.Set(4)
+   |           ^^^^^ `Set` is lent `r` whole for writing
+   |
+note: a method that gives its receiver a new value, called on the value that is being cleaned up, would have the value it held cleaned up again, which runs this method again, with no end
+help: change the fields of `r` here, or call a method that changes them one by one and leaves `r` as a whole as it is
+
+error[E0223]: the cleanup method of `Bag` cannot call `Grow` on its receiver `b`, since `Grow` may give it a new value
+  at fail/cleanup_method_calls_method_that_renews_receiver.cb:51:36
+   |
+49 | func (b inout var Bag) Grow() { b = append(b, 1) }
+   |                                 ~ `Grow` gives its receiver a new value here
+50 |
+51 | func (b inout var Bag) cleanup() { b.Grow() }
+   |       ~ `b` is the value that is being cleaned up
+   |                                    ^^^^^^ `Grow` is lent `b` whole for writing
+   |
+note: a method that gives its receiver a new value, called on the value that is being cleaned up, would have the value it held cleaned up again, which runs this method again, with no end
+help: change the elements of `b` here, or call a method whose receiver is declared `inout` without `var`: it takes a window of the elements, and never gives `b` a new value
+
+error[E0223]: the cleanup method of `Tab` cannot call `Fresh` on its receiver `t`, since `Fresh` may give it a new value
+  at fail/cleanup_method_calls_method_that_renews_receiver.cb:57:32
+   |
+55 | func (t inout Tab) Fresh() { t = Tab{} }
+   |                              ~ `Fresh` gives its receiver a new value here
+56 |
+57 | func (t inout Tab) cleanup() { t.Fresh() }
+   |       ~ `t` is the value that is being cleaned up
+   |                                ^^^^^^^ `Fresh` is lent `t` whole for writing
+   |
+note: a method that gives its receiver a new value, called on the value that is being cleaned up, would have the value it held cleaned up again, which runs this method again, with no end
+help: change the entries of `t` here, or call a method that changes them and leaves `t` as a whole as it is
+
+error[E0223]: the cleanup method of `Count` cannot call `Zero` on its receiver `n`, since `Zero` may give it a new value
+  at fail/cleanup_method_calls_method_that_renews_receiver.cb:63:34
+   |
+61 | func (n inout Count) Zero() { n = 0 }
+   |                               ~ `Zero` gives its receiver a new value here
+62 |
+63 | func (n inout Count) cleanup() { n.Zero() }
+   |       ~ `n` is the value that is being cleaned up
+   |                                  ^^^^^^ `Zero` is lent `n` whole for writing
+   |
+note: a method that gives its receiver a new value, called on the value that is being cleaned up, would have the value it held cleaned up again, which runs this method again, with no end
+help: a cleanup method releases what its receiver stands for and leaves the value as it is: call a method that only reads `n`
+
+cb: found 10 errors; run `cb explain E0223` to read more about the first

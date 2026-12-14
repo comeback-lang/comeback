@@ -1,0 +1,9 @@
+package main
+
+// A letter that Unicode writes only as a letter followed by a combining mark, as q with
+// a diaeresis, has no code point of its own, and cannot stand in a name.
+
+func main() {
+	q̈ := 1
+	println(q̈)
+}

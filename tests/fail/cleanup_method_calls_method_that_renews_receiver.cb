@@ -1,0 +1,68 @@
+package main
+
+// A cleanup method does not call, on its receiver, a method that may give the receiver
+// a new value: one that assigns it, also from a function literal, lends it whole for
+// writing, lets a variable borrow it whole, or calls such a method on it. The value it
+// held would be cleaned up again, which runs the cleanup method again, with no end.
+
+type Res struct {
+	name string
+	n    int
+}
+
+func (r inout Res) Set(n int) {
+	if n > 0 {
+		r = Res{"set", n}
+	}
+}
+
+func (r inout Res) Reset() { r.Set(0) }
+
+func renew(r inout Res) { r = Res{"again", 1} }
+
+func (r inout Res) Renew() { renew(&r) }
+
+func (r inout Res) Later() {
+	g := func() { r = Res{"later", 2} }
+	g()
+}
+
+func (r inout Res) Hold() {
+	b := &r
+	b.n = 3
+}
+
+func (r inout Res) cleanup() {
+	println("free", r.name)
+	r.Set(7)
+	r.Reset()
+	r.Renew()
+	r.Later()
+	r.Hold()
+	f := r.Set
+	f(1)
+	defer r.Set(4)
+}
+
+type Bag []int
+
+func (b inout var Bag) Grow() { b = append(b, 1) }
+
+func (b inout var Bag) cleanup() { b.Grow() }
+
+type Tab map[string]int
+
+func (t inout Tab) Fresh() { t = Tab{} }
+
+func (t inout Tab) cleanup() { t.Fresh() }
+
+type Count int
+
+func (n inout Count) Zero() { n = 0 }
+
+func (n inout Count) cleanup() { n.Zero() }
+
+func main() {
+	r := Res{"first", 0}
+	println(r.name)
+}

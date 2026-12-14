@@ -1,0 +1,7 @@
+error[E0001]: unexpected combining mark U+0308
+  at fail/combining_mark_after_number.cb:7:8
+  |
+7 |     x := 1̈
+  |          ^ a combining mark joins the character before it, and only a string, a character literal or a comment may hold one here
+
+cb: found 1 error; run `cb explain E0001` to read more about it

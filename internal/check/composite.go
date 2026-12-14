@@ -442,6 +442,12 @@ func (c *checker) receiver(node int32, x operand, sel types.Selection) bool {
 			}
 		}
 	}
+	if !asked && sel.Method.Mode == types.ModeInout && len(sel.Path) == 0 && (c.info.Types.Under(x.typ) != types.KindSlice || sel.Method.Whole) {
+		// A method called on the receiver of another, whole and not as a window:
+		// whether it may give the receiver a new value is known when every method
+		// has been checked. A window of a slice is never given a new value.
+		c.renewed(n.A, node, sel.Method.Func, renewByCall)
+	}
 	c.wrote(x.root, n.A)
 	if sel.Method.Mode == types.ModeSink {
 		// The method takes the value over: it moves out of the place it is called on.

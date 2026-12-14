@@ -470,6 +470,15 @@ func makeMark(file source.File, label Label, primary bool) mark {
 	text := file.Line(line)
 	from := min(max(label.Span.Start-lineStart, 0), len(text))
 	to := min(max(label.Span.End-lineStart, from), len(text))
+	// A mark that combines with the character before it has no column of its own: a
+	// label that starts at one is shown under that character.
+	for from > 0 {
+		if r, _ := utf8.DecodeRuneInString(text[from:]); from == len(text) || !unicode.In(r, unicode.Mn, unicode.Me) {
+			break
+		}
+		_, w := utf8.DecodeLastRuneInString(text[:from])
+		from -= w
+	}
 	width := displayWidth(text[from:to])
 	if width == 0 {
 		width = 1

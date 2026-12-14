@@ -1,0 +1,73 @@
+package main
+
+// A cleanup method may call on its receiver the methods that leave it as a whole as it
+// is: one that changes fields, methods that call each other and change fields only, a
+// method that only reads, methods of a slice type that take a window, also one that
+// borrows the window whole, and a method promoted from an embedded field, which gives
+// that field a new value and not the receiver.
+
+type Res struct {
+	name string
+	n    int
+}
+
+func (r inout Res) Clear() { r.n = 0 }
+
+func (r inout Res) Ping(n int) {
+	if n > 0 {
+		r.Pong(n - 1)
+	}
+}
+
+func (r inout Res) Pong(n int) {
+	r.n++
+	r.Ping(n)
+}
+
+func (r Res) Name() string { return r.name }
+
+func (r inout Res) Set(name string) { r = Res{name, 0} }
+
+func (r inout Res) cleanup() {
+	r.Clear()
+	r.Ping(3)
+	println("free", r.Name(), r.n)
+}
+
+type Bag []int
+
+func (b inout Bag) Zero() {
+	for i := range b {
+		b[i] = 0
+	}
+}
+
+func (b inout Bag) First(n int) {
+	p := &b
+	p[0] = n
+}
+
+func (b inout var Bag) cleanup() {
+	b.Zero()
+	b.First(5)
+	println("free bag", len(b), b[0])
+}
+
+type Outer struct {
+	Res
+	k int
+}
+
+func (o inout Outer) cleanup() {
+	o.Set("inner")
+	println("free outer", o.k, o.name)
+}
+
+func main() {
+	r := Res{"first", 0}
+	println(r.name)
+	b := Bag{1, 2}
+	println(len(b))
+	o := Outer{Res{"outer", 0}, 9}
+	println(o.k)
+}
