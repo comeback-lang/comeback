@@ -4,7 +4,10 @@
 // this process, and so is its exit status. A trap, which a program of comeback meets
 // only when its stack runs out, is reported on standard error with the status 3.
 //
-// Usage: node run.mjs module.wasm
+// Usage: node --no-warnings --no-turbo-fast-api-calls run.mjs module.wasm
+//
+// The second flag is for Node 22, whose WASI can crash a module that has grown its
+// memory; see wasiTools in wasi_test.go.
 
 import { readFileSync } from "node:fs";
 import { basename } from "node:path";

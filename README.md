@@ -378,7 +378,9 @@ just              # lists every recipe
 ### WebAssembly
 
 `cb build --target=wasm32-wasip1` builds a WebAssembly module for WASI preview 1, named
-as the executable with `.wasm` added. Any WASI runtime runs it, such as wasmtime or Node:
+as the executable with `.wasm` added. Any WASI runtime runs it, such as wasmtime or Node
+(under Node 22, pass `--no-turbo-fast-api-calls`: its WASI can crash a module that has
+grown its memory, in the middle of a call to print):
 
 ```
 $ cb build --target=wasm32-wasip1 count.cb

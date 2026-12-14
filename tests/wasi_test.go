@@ -48,7 +48,14 @@ func wasiTools(t *testing.T) (golden.Runner, golden.Runner) {
 	}
 	nodeRun := runner(node)
 	module := func(args []string) (golden.Result, error) {
-		return nodeRun(append([]string{"--no-warnings", script}, args...))
+		// Node 22 calls the functions of its WASI from WebAssembly as fast API calls,
+		// and those functions tell V8 of the memory they allocate. Once a program has
+		// grown its memory far enough, that starts a garbage collection inside the
+		// call, which cannot walk the stack there: Node dies of SIGSEGV in the middle
+		// of a println. Without fast API calls the same functions are called the slow
+		// way, where a collection is safe. Node 26 does not need the flag and accepts
+		// it.
+		return nodeRun(append([]string{"--no-warnings", "--no-turbo-fast-api-calls", script}, args...))
 	}
 	return runner(bin), module
 }
