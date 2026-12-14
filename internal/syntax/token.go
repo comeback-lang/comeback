@@ -141,8 +141,8 @@ func (k Kind) IsKeyword() bool {
 }
 
 // keywords maps the spelling of each reserved word to its kind. These are Go's 25. The
-// words comeback adds (inout, sink, view, from, shared, or, extern, blocking) are contextual
-// and reach the parser as identifiers.
+// words comeback adds (inout, sink, view, from, shared, or, extern, blocking, enum) are
+// contextual and reach the parser as identifiers.
 var keywords = map[string]Kind{
 	"break": Break, "case": Case, "chan": Chan, "const": Const, "continue": Continue,
 	"default": Default, "defer": Defer, "else": Else, "fallthrough": Fallthrough, "for": For,

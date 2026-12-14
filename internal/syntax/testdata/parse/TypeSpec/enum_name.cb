@@ -1,0 +1,5 @@
+package main
+
+type enum int
+
+type T enum

@@ -65,6 +65,16 @@ func TestClassifyContextualWords(t *testing.T) {
 	}
 }
 
+// enum is a keyword only where it starts a closed enum; a type, a variable or a parameter
+// may still be named enum, as in Go.
+func TestClassifyEnumAsName(t *testing.T) {
+	text := "package c\n\ntype enum int\n\ntype T enum\n\nfunc pick(enum []int) int {\n\treturn len(enum)\n}\n"
+	got := classified(t, text)
+	if strings.Count(got, "enum name") != 4 || strings.Contains(got, "enum keyword") {
+		t.Errorf("enum is not a name everywhere:\n%s", got)
+	}
+}
+
 // `&` borrows as a prefix and is an operator between two operands; `?` and `!` in a
 // type are markers of the type, and `!` before an operand is the logical not.
 func TestClassifyMarkers(t *testing.T) {
@@ -107,6 +117,8 @@ func TestClassifyUnsupported(t *testing.T) {
 	for _, c := range []struct{ text, want string }{
 		{"package c\n\nextern blocking func f()\n", "extern keyword.contextual, blocking keyword.contextual"},
 		{"package c\n\nvar z = 2i\n", "2i number.imaginary"},
+		{"package c\n\ntype State enum {\n\tIdle\n}\n", "enum keyword"},
+		{"package c\n\ntype Opcode enum uint8 {\n\tSync = 'S'\n}\n", "enum keyword"},
 	} {
 		file := source.New("c.cb", c.text)
 		toks, diags := Classify(file)
@@ -115,7 +127,7 @@ func TestClassifyUnsupported(t *testing.T) {
 		}
 		got := []string{}
 		for _, tok := range toks[2:] {
-			if class := tok.Class; class == ClassContextual || class == ClassImaginary {
+			if class := tok.Class; class == ClassContextual || class == ClassImaginary || file.Slice(tok.Span) == "enum" {
 				got = append(got, file.Slice(tok.Span)+" "+class.String())
 			}
 		}
@@ -129,7 +141,7 @@ func TestClassLists(t *testing.T) {
 	if words := KeywordList(); len(words) != 25 || words[0] != "break" || words[24] != "var" {
 		t.Errorf("keywords: %v", words)
 	}
-	if words := ContextualList(); strings.Join(words, " ") != "inout sink view from shared or extern blocking" {
+	if words := ContextualList(); strings.Join(words, " ") != "inout sink view from shared or extern blocking enum" {
 		t.Errorf("contextual keywords: %v", words)
 	}
 	if ops := OperatorList(); len(ops) != len(operators) || ops[0] != "<<=" {

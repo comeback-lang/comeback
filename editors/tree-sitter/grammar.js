@@ -26,11 +26,8 @@
 // one is colored as the language has it. Some are Go's, which the specification keeps
 // unchanged: goroutines, channels, select, goto, generics and struct tags. The others
 // are comeback's own, as the specification writes them: shared T, view struct, the
-// from clause, and extern declarations. The comment above each such rule says which.
-//
-// Closed enums are read too, although this version of the compiler does not read them
-// yet: they are in the specification (Enums), and a file that holds one is colored as
-// the language has it.
+// from clause, extern declarations and closed enums. The comment above each such rule
+// says which.
 
 /* eslint-disable arrow-parens, camelcase, max-len */
 
@@ -173,7 +170,7 @@ module.exports = grammar({
     // comeback's closed enum: "enum" [ TypeName ] "{" { ConstSpec ";" } "}", a type whose
     // only values are the constants of its block, which is the list of a Go const block
     // (specification, Enums). Its underlying type is an integer type, int when left out.
-    // The compiler does not read it yet.
+    // The compiler reads the word and reports that it does not compile the form yet.
     enum_type: $ => seq(
       'enum',
       optional(field('underlying', choice($._type_identifier, $.qualified_type))),

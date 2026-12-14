@@ -9,9 +9,8 @@ production, and reads what comeback's own parser reads. It also reads the forms 
 language that this version of the compiler does not compile yet, and reports as such
 (E0199): Go's goroutines, channels, `select`, `goto`, generics and struct tags, which
 comeback keeps as Go has them, and comeback's own `shared T`, `view struct`, the `from`
-clause and `extern` declarations. It reads comeback's closed enums too, which the
-compiler does not read yet, so that `enum` is colored where it starts one and stays a
-name everywhere else, as in `type T enum`. It lives in the comeback repository, in
+clause, `extern` declarations and closed enums, where `enum` is a keyword; everywhere
+else it stays a name, as in `type T enum`. It lives in the comeback repository, in
 `editors/tree-sitter`, and is tested there: every program of the compiler's tests that
 is valid comeback parses without an error, the highlights give every token the class
 the compiler gives it, and every keyword and operator of the language is among them. The repository

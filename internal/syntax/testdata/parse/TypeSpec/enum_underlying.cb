@@ -1,0 +1,7 @@
+package main
+
+type Opcode enum uint8 {
+	Sync = 'S'
+}
+
+type Errno enum c.int {}

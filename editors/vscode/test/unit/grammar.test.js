@@ -1,8 +1,8 @@
-// Tests of the TextMate grammar on forms that the compiler does not read yet, so that the
-// corpus test in tests/editors_test.go, whose oracle is the compiler, cannot hold the
-// grammar to them. Today that is the closed enum: enum is a keyword where it starts one,
-// and a name everywhere else. Once the parser reads closed enums, the corpus test covers
-// them too.
+// Tests of the TextMate grammar on the word enum, a keyword where it starts a closed enum
+// and a name everywhere else. The corpus test in tests/editors_test.go, whose oracle is
+// the compiler, holds the grammar to the cases its programs contain; these add the ones
+// no program of the corpus can, such as enum after a from clause, which is not compiled
+// yet.
 
 'use strict';
 

@@ -1,0 +1,11 @@
+package main
+
+type State enum {
+	Idle = iota
+	Running
+	Stopped
+}
+
+func main() {
+	println("hello")
+}

@@ -1,0 +1,6 @@
+package main
+
+type (
+	Level enum { Low; High }
+	Other int
+)

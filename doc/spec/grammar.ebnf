@@ -119,8 +119,8 @@ interpreted_string_lit = `"` { unicode_value | byte_value } `"` .
 // ---- Source files
 //
 // Besides the keywords above, comeback has contextual keywords: inout, sink, view, from,
-// shared, or, extern and blocking. The lexer returns them as identifiers, and they are
-// keywords only where a production below names them.
+// shared, or, extern, blocking and enum. The lexer returns them as identifiers, and they
+// are keywords only where a production below names them.
 
 SourceFile    = PackageClause ";" { ImportDecl ";" } { TopLevelDecl ";" } .
 PackageClause = "package" PackageName .

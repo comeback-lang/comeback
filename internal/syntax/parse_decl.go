@@ -311,6 +311,45 @@ func (p *parser) startsTypeParameters() bool {
 	return false
 }
 
+// startsEnum reports whether the current token starts a closed enum: `enum` followed by
+// its block, or by the name of its underlying type and then the block, as in
+// `type State enum {` and `type Opcode enum uint8 {`. `enum` is a keyword only there; in
+// `type T enum` it is the name of a type, as in Go. Neither form is valid Go.
+func (p *parser) startsEnum() bool {
+	if !p.isWord(p.tok(), "enum") {
+		return false
+	}
+	switch {
+	case p.peek().Kind == LeftBrace:
+		return true
+	case p.peek().Kind == Ident && p.peekAt(2).Kind == LeftBrace:
+		return true
+	case p.peek().Kind == Ident && p.peekAt(2).Kind == Period && p.peekAt(3).Kind == Ident && p.peekAt(4).Kind == LeftBrace:
+		return true
+	}
+	return false
+}
+
+// closedEnum reports a closed enum, which this version of cb reads but does not compile
+// yet, over `enum` and its underlying type. The help gives Go's form of the same type,
+// which compiles, and says what it does not check.
+func (p *parser) closedEnum(name int32) {
+	p.mark(ClassKeyword)
+	keyword := p.tok()
+	end := keyword.Span.End
+	for n := 1; p.peekAt(n).Kind != LeftBrace; n++ {
+		end = p.peekAt(n).Span.End
+	}
+	underlying := "int"
+	if end > keyword.Span.End {
+		underlying = p.file.Slice(source.Span{Start: p.peek().Span.Start, End: end})
+	}
+	p.unsupportedWithHelp(source.Span{Start: keyword.Span.Start, End: end}, "closed enums", []string{
+		"until then, Go's form compiles: `type " + p.tree.Name(name) + " " + underlying + "` with a `const` block and `iota`; " +
+			"it is open, so nothing checks that a value is a member or that a switch names every member",
+	})
+}
+
 // TypeSpec = identifier [ "=" ] Type .
 func (p *parser) typeSpec(keyword Token, grouped bool) (int32, bool) {
 	if !p.declared(keyword, grouped, "type", "type Celsius float64") {
@@ -330,6 +369,10 @@ func (p *parser) typeSpec(keyword Token, grouped bool) (int32, bool) {
 	if p.isWord(p.tok(), "view") && p.peek().Kind == Struct {
 		p.mark(ClassOwnership)
 		p.unsupported(source.Span{Start: p.tok().Span.Start, End: p.peek().Span.End}, "`view struct` types")
+		return 0, false
+	}
+	if flag == 0 && p.startsEnum() {
+		p.closedEnum(name)
 		return 0, false
 	}
 	if k := p.tok().Kind; k == Semicolon || k == RightParen || k == EOF {

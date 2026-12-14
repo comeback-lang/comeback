@@ -1,0 +1,15 @@
+package main
+
+type enum int
+
+type T enum
+
+func count(enum []int) int {
+	return len(enum)
+}
+
+func main() {
+	var t T = 3
+	enum := []int{1, 2}
+	println(t, count(enum))
+}
