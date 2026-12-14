@@ -68,3 +68,32 @@ func first(s []int, c shared Config) []int from s {
 	// <- keyword.conditional
 	}
 }
+
+type State enum {
+//         ^ keyword.type
+	Idle = iota
+	// <- constant
+	Running
+	// <- constant
+}
+
+type Opcode enum uint8 {
+//          ^ keyword.type
+//               ^ type.builtin
+	Sync = 'S'
+	// <- constant
+}
+
+type Raw enum
+//       ^ type
+
+func pick(enum []int) []int from enum {
+//        ^ variable.parameter
+//                          ^ keyword.modifier.ownership
+//                               ^ variable.parameter
+	switch enum[0] {
+	//     ^ variable.parameter
+	}
+	return enum
+	//     ^ variable.parameter
+}

@@ -133,6 +133,7 @@
   "type"
   "struct"
   "interface"
+  "enum"
   "map"
   "chan"
 ] @keyword.type

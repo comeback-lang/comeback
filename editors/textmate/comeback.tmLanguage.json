@@ -549,6 +549,15 @@
           }
         },
         {
+          "comment": "A closed enum, after the name of the type: type State enum { ... }, type Opcode enum uint8 { ... }. Anywhere else enum is a name, as in type T enum.",
+          "match": "(?<=[\\p{L}\\p{Nd}_]\\s)(?<!\\breturn\\s|\\brange\\s|\\bcase\\s|\\bswitch\\s|\\bdefer\\s|\\bgo\\s|\\bif\\s|\\bfor\\s|\\belse\\s|\\bvar\\s|\\bconst\\s|\\btype\\s|\\bfunc\\s|\\bpackage\\s|\\bimport\\s|\\bor\\s|\\bfrom\\s)(enum)(?=\\s*\\{|\\s+[\\p{L}_][\\p{L}\\p{Nd}_]*(?:\\.[\\p{L}_][\\p{L}\\p{Nd}_]*)?\\s*\\{)",
+          "captures": {
+            "1": {
+              "name": "keyword.enum.comeback"
+            }
+          }
+        },
+        {
           "comment": "A shared type, after a name or a type: var c shared Config, []shared T, (cfg shared Config). shared(v) is the builtin that makes one.",
           "match": "(?:(?<=[\\p{L}\\p{Nd}_]\\s)(?<!\\breturn\\s|\\brange\\s|\\bcase\\s|\\bswitch\\s|\\bdefer\\s|\\bgo\\s|\\bif\\s|\\bfor\\s|\\belse\\s|\\bvar\\s|\\bconst\\s|\\btype\\s|\\bfunc\\s|\\bpackage\\s|\\bimport\\s|\\bor\\s)|(?<=[\\]*(]))(shared)(?=\\s+(?:[\\p{L}_*\\[]))",
           "captures": {

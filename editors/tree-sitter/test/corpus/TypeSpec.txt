@@ -182,3 +182,86 @@ type Number[T ~int | ~float64] = T
             (underlying_type
               (type_identifier)))))
       (type_identifier))))
+
+=============================================
+TypeSpec: a closed enum, as comeback writes it
+=============================================
+
+package main
+
+type State enum {
+	Idle = iota
+	Running
+	Stopped
+}
+
+type Opcode enum uint8 {
+	Query = 'Q'
+	Sync  = 'S'
+}
+
+type Errno enum c.int {}
+
+type (
+	Level enum { Low; High }
+	enum  int
+)
+
+type T enum
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (enum_type
+        (enum_member_list
+          (const_spec
+            (identifier)
+            (expression_list
+              (identifier)))
+          (const_spec
+            (identifier))
+          (const_spec
+            (identifier))))))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (enum_type
+        (type_identifier)
+        (enum_member_list
+          (const_spec
+            (identifier)
+            (expression_list
+              (rune_literal)))
+          (const_spec
+            (identifier)
+            (expression_list
+              (rune_literal)))))))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (enum_type
+        (qualified_type
+          (package_identifier)
+          (type_identifier))
+        (enum_member_list))))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (enum_type
+        (enum_member_list
+          (const_spec
+            (identifier))
+          (const_spec
+            (identifier)))))
+    (type_spec
+      (type_identifier)
+      (type_identifier)))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (type_identifier))))

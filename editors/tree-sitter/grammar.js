@@ -27,6 +27,10 @@
 // unchanged: goroutines, channels, select, goto, generics and struct tags. The others
 // are comeback's own, as the specification writes them: shared T, view struct, the
 // from clause, and extern declarations. The comment above each such rule says which.
+//
+// Closed enums are read too, although this version of the compiler does not read them
+// yet: they are in the specification (Enums), and a file that holds one is colored as
+// the language has it.
 
 /* eslint-disable arrow-parens, camelcase, max-len */
 
@@ -149,11 +153,12 @@ module.exports = grammar({
     type_declaration: $ => seq('type', choice($.type_spec, $.type_alias, group($, choice($.type_spec, $.type_alias)))),
 
     // TypeSpec = identifier [ "=" ] Type .
-    // Go's type parameters and comeback's view struct are read too.
+    // Go's type parameters, comeback's view struct and its closed enum are read too. A
+    // type named enum, as in Go code, is still a name: type T enum.
     type_spec: $ => seq(
       field('name', $._type_identifier),
       optional(field('type_parameters', $.type_parameter_list)),
-      field('type', choice($._type, $.view_struct_type)),
+      field('type', choice($._type, $.view_struct_type, $.enum_type, alias('enum', $.type_identifier))),
     ),
     type_alias: $ => seq(
       field('name', $._type_identifier),
@@ -164,6 +169,17 @@ module.exports = grammar({
 
     // comeback's view struct: "view" StructType, a struct that may hold borrows.
     view_struct_type: $ => seq('view', field('struct', $.struct_type)),
+
+    // comeback's closed enum: "enum" [ TypeName ] "{" { ConstSpec ";" } "}", a type whose
+    // only values are the constants of its block, which is the list of a Go const block
+    // (specification, Enums). Its underlying type is an integer type, int when left out.
+    // The compiler does not read it yet.
+    enum_type: $ => seq(
+      'enum',
+      optional(field('underlying', choice($._type_identifier, $.qualified_type))),
+      field('members', $.enum_member_list),
+    ),
+    enum_member_list: $ => block($, $.const_spec),
 
     // Go's TypeParameters = "[" TypeParamList [ "," ] "]" .
     // TypeParamList = TypeParamDecl { "," TypeParamDecl } .
