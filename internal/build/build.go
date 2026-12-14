@@ -94,6 +94,11 @@ func middle(prog load.Program, found []diag.Diagnostic, on target.Target, asProg
 		return mir.Program{}, prog.File, leftOut(prog, checkDiags)
 	}
 	lowered := lower.Lower(tree, info)
+	for i := range lowered.Files {
+		if i < len(prog.Names) {
+			lowered.Files[i].Name = prog.Names[i]
+		}
+	}
 	// A library has no function main to start at: cb check checks it, and nothing
 	// builds it.
 	lowered.Library = !asProgram && info.Packages[info.Target].Name != "main"

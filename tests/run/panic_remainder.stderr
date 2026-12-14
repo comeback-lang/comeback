@@ -1,2 +1,2 @@
 panic: integer divide by zero
-  at run/panic_remainder.cb:6:14
+  at panic_remainder.cb:6:14

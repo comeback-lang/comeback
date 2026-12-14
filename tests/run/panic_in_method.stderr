@@ -1,2 +1,2 @@
 panic: index out of range [0] with length 0
-  at run/panic_in_method.cb:8:19
+  at panic_in_method.cb:8:19

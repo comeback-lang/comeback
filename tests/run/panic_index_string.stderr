@@ -1,2 +1,2 @@
 panic: index out of range [6] with length 6
-  at run/panic_index_string.cb:6:20
+  at panic_index_string.cb:6:20

@@ -723,7 +723,7 @@ func TestLargeFrameIsReported(t *testing.T) {
 		if res.Exit != 0 {
 			t.Fatalf("cb %s: status %d\n%s", name, res.Exit, res.Stderr)
 		}
-		want := "fatal error: stack overflow: `main.big` needs 8000032 bytes of stack\n  at " + path + ":3:1\n"
+		want := "fatal error: stack overflow: `main.big` needs 8000032 bytes of stack\n  at frame.cb:3:1\n"
 		if stdout, stderr, status := under("1024", program); stdout != "" || stderr != want || status != 2 {
 			t.Errorf("cb %s, with a stack of 1 MB: status %d\n stdout: %q\n stderr: %q\n   want: %q", name, status, stdout, stderr, want)
 		}
@@ -745,7 +745,7 @@ func TestLargeFrameIsReported(t *testing.T) {
 			t.Errorf("cb %s, 7.6 MB on a stack of 8 MB: status %d\n stdout: %q\n stderr: %q", name, status, stdout, stderr)
 		}
 		extra = 6
-		want = "fatal error: stack overflow: `main.big` needs 7600032 bytes of stack\n  at " + tight + ":3:1\n"
+		want = "fatal error: stack overflow: `main.big` needs 7600032 bytes of stack\n  at tight.cb:3:1\n"
 		if stdout, stderr, status := under("8192", program); stdout != "" || stderr != want || status != 2 {
 			t.Errorf("cb %s, 7.6 MB on a stack of 8 MB with an environment of 600 kB: status %d\n stdout: %q\n stderr: %q\n   want: %q", name, status, stdout, stderr, want)
 		}
@@ -763,7 +763,7 @@ func TestLargeFrameIsReported(t *testing.T) {
 		if res, err := run(append(flags, "-o", program, two)); err != nil || res.Exit != 0 {
 			t.Fatalf("cb %s: %v, status %d\n%s", name, err, res.Exit, res.Stderr)
 		}
-		want = "fatal error: stack overflow: `main.big` needs 2147483680 bytes of stack\n  at " + two + ":5:1\n"
+		want = "fatal error: stack overflow: `main.big` needs 2147483680 bytes of stack\n  at two.cb:5:1\n"
 		for _, limit := range []string{"8192", "$(ulimit -H -s)"} {
 			if stdout, stderr, status := under(limit, program); stdout != "before\n" || stderr != want || status != 2 {
 				t.Errorf("cb %s, 2 GiB with a stack of %s: status %d\n stdout: %q\n stderr: %q\n   want: %q", name, limit, status, stdout, stderr, want)

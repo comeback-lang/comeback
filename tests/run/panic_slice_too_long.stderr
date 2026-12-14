@@ -1,2 +1,2 @@
 panic: out of memory
-  at run/panic_slice_too_long.cb:10:2
+  at panic_slice_too_long.cb:10:2

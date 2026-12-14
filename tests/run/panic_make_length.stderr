@@ -1,2 +1,2 @@
 panic: make: length -1 out of range
-  at run/panic_make_length.cb:5:22
+  at panic_make_length.cb:5:22

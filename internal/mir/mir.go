@@ -27,7 +27,8 @@ type Program struct {
 	// nothing builds: it need not have a function main.
 	Library bool
 	// Packages and Files say where the functions and the package variables come
-	// from. Only messages use them: a program built by hand may leave them empty.
+	// from, and what the message of a panic calls a file. A program built by hand
+	// may leave them empty.
 	Packages []Package
 	Files    []File
 }
@@ -42,6 +43,10 @@ type Package struct {
 type File struct {
 	Pkg     int32    // its package
 	Imports []Import // the packages it imports, under the names it knows them by
+	// Name is what the message of a panic calls the file: its path below the root of
+	// its module, or its name in its directory. Empty, the emitter uses the last
+	// element of the path the file was read from.
+	Name string
 }
 
 // Import is one import of a file.

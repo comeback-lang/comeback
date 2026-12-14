@@ -673,11 +673,22 @@ func (e *emitter) put(at string, o mir.Operand) {
 }
 
 // position returns a constant that says where a span of the source is, for the
-// message of a panic, and its length.
+// message of a panic, and its length. The file is named as the loader named it for
+// a built program, below the root of its module, so that no folder of the machine
+// that built the program is written into it.
 func (e *emitter) position(span source.Span) (string, string) {
-	file, line, column := e.p.File.Where(span.Start)
-	text := "  at " + file + ":" + strconv.Itoa(line) + ":" + strconv.Itoa(column) + "\n"
+	_, line, column := e.p.File.Where(span.Start)
+	text := "  at " + e.fileName(span.Start) + ":" + strconv.Itoa(line) + ":" + strconv.Itoa(column) + "\n"
 	return e.m.Constant(text), strconv.Itoa(len(text))
+}
+
+// fileName returns what the message of a panic calls the file that holds an offset.
+// A program built by hand may name no file: the last element of its path is used.
+func (e *emitter) fileName(offset int) string {
+	if i := e.p.File.Index(offset); i < len(e.p.Files) && e.p.Files[i].Name != "" {
+		return e.p.Files[i].Name
+	}
+	return path.Base(strings.ReplaceAll(e.p.File.Part(offset).Path, "\\", "/"))
 }
 
 // part returns field i of a value of an aggregate register type: a string or a slice.

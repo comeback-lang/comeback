@@ -65,7 +65,13 @@ type Program struct {
 	// path sorts first goes next.
 	Packages []Package
 	Target   int // the package that was asked for
-	name     string
+	// Names has, for each file of the build, the name that a built program gives it
+	// where a panic says where it happened: its path below the root of the module,
+	// with `/` between the elements, or its name in its directory for a program
+	// without a `cb.mod`. So no folder of the machine that built the program is
+	// written into it, and the same sources build to the same program in any folder.
+	Names []string
+	name  string
 }
 
 // PackageOf returns the package of a file of the build.
@@ -967,8 +973,10 @@ func (l *loader) finish(target int, name string) (Program, []diag.Diagnostic) {
 	}
 
 	parts := []source.File{}
+	prog.Names = []string{}
 	for _, f := range l.files {
 		parts = append(parts, source.New(f.shown, f.text))
+		prog.Names = append(prog.Names, l.builtName(f))
 	}
 	diags := l.diags
 	modStart := l.size
@@ -986,6 +994,20 @@ func (l *loader) finish(target int, name string) (Program, []diag.Diagnostic) {
 	}
 	diag.Sort(diags)
 	return prog, diags
+}
+
+// builtName returns the name a built program gives a file: its path below the root of
+// the module, or its name in its directory when there is no module.
+func (l *loader) builtName(f file) string {
+	base := filepath.Base(f.shown)
+	if !l.hasMod || l.pkgs[f.pkg].dir == "" {
+		return base
+	}
+	rel, err := filepath.Rel(l.root, filepath.Join(l.pkgs[f.pkg].dir, base))
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return base
+	}
+	return filepath.ToSlash(rel)
 }
 
 // describe turns what was found about an import into its message. The second result

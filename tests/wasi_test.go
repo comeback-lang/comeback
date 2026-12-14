@@ -118,9 +118,9 @@ func TestWasiLimits(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			want := strings.ReplaceAll(c.stderr, c.name+".cb", source)
-			if res.Exit != c.exit || res.Stderr != want || res.Stdout != "" {
-				t.Errorf("%s %v: exit %d, stdout %q, stderr %q; want exit %d and stderr %q", c.name, flags, res.Exit, res.Stdout, res.Stderr, c.exit, want)
+			// The position names the file, never the folder it was built in.
+			if res.Exit != c.exit || res.Stderr != c.stderr || res.Stdout != "" {
+				t.Errorf("%s %v: exit %d, stdout %q, stderr %q; want exit %d and stderr %q", c.name, flags, res.Exit, res.Stdout, res.Stderr, c.exit, c.stderr)
 			}
 		}
 	}
