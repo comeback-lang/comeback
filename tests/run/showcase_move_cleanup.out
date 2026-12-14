@@ -1,0 +1,6 @@
+open log.txt
+open notes.txt
+archive log.txt
+close log.txt
+still writing notes.txt
+close notes.txt

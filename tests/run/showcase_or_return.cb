@@ -1,0 +1,36 @@
+// or return: when a step fails, its error goes back to the caller, so the steps that do
+// the work read straight down with no error check between them. The caller decides what
+// an error means.
+package main
+
+type BadDigit struct {
+	text   string
+	column int
+}
+
+func parse(text string) int ! BadDigit {
+	n := 0
+	for i := 0; i < len(text); i++ {
+		c := text[i]
+		if c < '0' || c > '9' {
+			return BadDigit{text, i + 1}
+		}
+		n = n*10 + int(c-'0')
+	}
+	return n
+}
+
+func add(a string, b string) int ! BadDigit {
+	x := parse(a) or return
+	y := parse(b) or return
+	return x + y
+}
+
+func main() {
+	println("19 + 23 =", add("19", "23") or { -1 })
+	sum := add("19", "2x") or {
+		println("not a number:", err.text, "at column", err.column)
+		0
+	}
+	println("19 + 2x =", sum)
+}

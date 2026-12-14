@@ -1,0 +1,40 @@
+// A closed union: an Event is exactly one of the three types it lists, and a switch on
+// its type must handle each of them. Add a fourth type, and every switch that does not
+// handle it stops compiling until it does.
+package main
+
+type Key struct {
+	name string
+}
+
+type Click struct {
+	x int
+	y int
+}
+
+type Resize struct {
+	width  int
+	height int
+}
+
+type Event interface {
+	Key | Click | Resize
+}
+
+func describe(e Event) {
+	switch v := e.(type) {
+	case Key:
+		println("key", v.name)
+	case Click:
+		println("click at", v.x, v.y)
+	case Resize:
+		println("resize to", v.width, "by", v.height)
+	}
+}
+
+func main() {
+	events := []Event{Key{"q"}, Click{3, 4}, Resize{80, 24}}
+	for _, e := range events {
+		describe(e)
+	}
+}

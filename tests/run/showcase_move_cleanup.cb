@@ -1,0 +1,28 @@
+// A File closes itself: its cleanup method runs once, when its last owner is done with
+// it. Passing it to a sink parameter moves it, so the new owner closes it and the caller
+// can no longer touch it. Nothing is closed twice, and nothing is left open.
+package main
+
+type File struct {
+	name string
+}
+
+func (f inout File) cleanup() {
+	println("close", f.name)
+}
+
+func open(name string) File {
+	println("open", name)
+	return File{name}
+}
+
+func archive(f sink File) {
+	println("archive", f.name)
+}
+
+func main() {
+	log := open("log.txt")
+	notes := open("notes.txt")
+	archive(log)
+	println("still writing", notes.name)
+}
