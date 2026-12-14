@@ -1,0 +1,19 @@
+error[E0438]: values of type `[32768][32768]int` are too large for wasm32-wasip1
+  at fail/type_too_large_for_wasm32.cb:7:11
+  |
+7 | type Grid [1 << 15][1 << 15]int
+  |           ^^^^^^^^^^^^^^^^^^^^^ a value of this type takes 8589934592 bytes, and the most is 1073741824 (1 GiB)
+  |
+note: on wasm32-wasip1 an address has 32 bits, and cb keeps a value, like one allocation when the program runs, to at most 1 GiB: a size or an offset past what 32 bits hold would wrap around, and the program would write past the room it was given
+help: keep the data in smaller values, as a slice of slices, each of which gets its own room when the program runs; or build the program for this machine, where a value may take up to 1 TiB
+
+error[E0438]: values of type `[536870913]int` are too large for wasm32-wasip1
+  at fail/type_too_large_for_wasm32.cb:10:17
+   |
+10 |     rows := make([][536870913]int, 1)
+   |                    ^^^^^^^^^^^^^^ a value of this type takes 4294967304 bytes, and the most is 1073741824 (1 GiB)
+   |
+note: on wasm32-wasip1 an address has 32 bits, and cb keeps a value, like one allocation when the program runs, to at most 1 GiB: a size or an offset past what 32 bits hold would wrap around, and the program would write past the room it was given
+help: keep the data in smaller values, as a slice of slices, each of which gets its own room when the program runs; or build the program for this machine, where a value may take up to 1 TiB
+
+cb: found 2 errors; run `cb explain E0438` to read more about the first

@@ -368,7 +368,7 @@ func (e *emitter) cloning(t types.Type) string {
 		e.line("br i1 " + e.def("icmp eq ptr "+q+", null") + ", label %nothing, label %owned")
 		e.mark("owned")
 		size := e.size(elem)
-		if T.Size(elem, layout) == 0 {
+		if T.Size(elem, e.layout) == 0 {
 			size = "1"
 		}
 		box := e.def("call ptr " + e.rt("cb.alloc") + "(i64 " + size + ")")

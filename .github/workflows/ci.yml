@@ -100,3 +100,18 @@ jobs:
           else
             echo "::warning::this clang has no AddressSanitizer runtime; the sanitizer suite did not run"
           fi
+
+      # The target wasm32-wasip1 (step 5d), on the Linux x86 jobs: every run case built
+      # for it and run under Node's WASI, which the runner already has.
+      - name: Install the WASI toolchain (Linux x86)
+        if: matrix.os == 'ubuntu-24.04'
+        run: |
+          sudo apt-get install -y "lld-${{ matrix.llvm }}" "libclang-rt-${{ matrix.llvm }}-dev-wasm32" wasi-libc
+          node --version
+
+      - name: WASI suite
+        if: matrix.os == 'ubuntu-24.04'
+        env:
+          # A missing part of the toolchain fails the job rather than skip the suite.
+          CB_WASI: required
+        run: just wasi

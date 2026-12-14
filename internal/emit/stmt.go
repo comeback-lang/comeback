@@ -268,7 +268,7 @@ func (e *emitter) assign(s mir.Stmt) {
 		// Nothing is the null pointer, and a pointer is never null: a value that
 		// takes no bytes gets one all the same.
 		size := e.size(s.A.Type)
-		if T.Size(s.A.Type, layout) == 0 {
+		if T.Size(s.A.Type, e.layout) == 0 {
 			size = "1"
 		}
 		box := e.def("call ptr " + e.rt("cb.alloc") + "(i64 " + size + ")")

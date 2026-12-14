@@ -266,7 +266,9 @@ func TestFixes(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.Name, func(t *testing.T) {
 			dir := t.TempDir()
-			diags, exit := jsonDiagnosticsOf(t, run, c.Target(), filepath.Join(dir, "out"))
+			// A case of another target is built for it, before and after each fix.
+			flags := c.Flags()
+			diags, exit := jsonDiagnosticsOf(t, run, append(flags, c.Target()...), filepath.Join(dir, "out"))
 			if exit != 1 || len(diags) == 0 {
 				t.Fatalf("JSON mode: exit code %d with %d diagnostics", exit, len(diags))
 			}
@@ -326,7 +328,7 @@ func TestFixes(t *testing.T) {
 					if err := os.WriteFile(path, []byte(fixed), 0o644); err != nil {
 						t.Fatal(err)
 					}
-					after, exit := jsonDiagnosticsOf(t, run, targets, filepath.Join(dir, "fixed"))
+					after, exit := jsonDiagnosticsOf(t, run, append(flags, targets...), filepath.Join(dir, "fixed"))
 					applied++
 					for _, rest := range after {
 						if rest.Code == d.Code && rest.Message == d.Message {

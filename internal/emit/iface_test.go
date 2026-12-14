@@ -70,10 +70,7 @@ func TestProgramChecksItsWords(t *testing.T) {
 		if status != 0 || out != "6\n" || stderr != "" {
 			t.Errorf("%s: the program printed %q and ended with status %d", level, out, status)
 		}
-		wrong := ""
-		emit.WithLayout(types.Layout{Pointer: 16}, func() {
-			wrong = emit.Emit(program, emit.Options{})
-		})
+		wrong := emit.Emit(program, emit.WrongLayout(types.Layout{Pointer: 16}))
 		if strings.Contains(wrong, "@cb.alloc(") {
 			t.Fatalf("the wrong layout did not put the Rect in the word")
 		}

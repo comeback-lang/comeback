@@ -17,6 +17,7 @@ import (
 	"github.com/comeback-lang/comeback/internal/diag"
 	"github.com/comeback-lang/comeback/internal/source"
 	"github.com/comeback-lang/comeback/internal/syntax"
+	machine "github.com/comeback-lang/comeback/internal/target"
 	"github.com/comeback-lang/comeback/internal/types"
 )
 
@@ -560,6 +561,9 @@ type checker struct {
 	// a method on the receiver of another, for the cleanup methods that call them:
 	// which methods do is known when every function has been checked.
 	renewals []renewal
+	// on is the target the program is built for, whose layout bounds the size of a
+	// value.
+	on machine.Target
 	// binds has, for each borrow that an assignment gave another place, the borrow and
 	// the variable the place is part of.
 	binds []bound
@@ -719,16 +723,17 @@ func Check(tree syntax.Tree) (Info, []diag.Diagnostic) {
 	for i := range tree.Files {
 		files = append(files, i)
 	}
-	_, info, diags := CheckProgram(tree, []Package{{Path: name, Name: name, Files: files}}, []Import{}, 0)
+	_, info, diags := CheckProgram(tree, []Package{{Path: name, Name: name, Files: files}}, []Import{}, 0, machine.Native)
 	return info, diags
 }
 
 // CheckProgram checks a program: the files of all its packages, parsed into one tree.
 // The packages come in the order they are initialized, each with its files, and the
-// imports say which package every import of a file names. target is the package that
-// is built. The tree that is returned is the one the passes that follow work on: in it
-// a name of another package, `shapes.Area`, is one name.
-func CheckProgram(tree syntax.Tree, packages []Package, imports []Import, target int) (syntax.Tree, Info, []diag.Diagnostic) {
+// imports say which package every import of a file names. goal is the package that is
+// built, and on the target it is built for. The tree that is returned is the one the
+// passes that follow work on: in it a name of another package, `shapes.Area`, is one
+// name.
+func CheckProgram(tree syntax.Tree, packages []Package, imports []Import, goal int, on machine.Target) (syntax.Tree, Info, []diag.Diagnostic) {
 	nodes := make([]syntax.Node, len(tree.Nodes))
 	copy(nodes, tree.Nodes)
 	tree.Nodes = nodes
@@ -753,7 +758,8 @@ func CheckProgram(tree syntax.Tree, packages []Package, imports []Import, target
 	}
 	c.universe = c.push(-1)
 	c.declareUniverse()
-	c.setUp(packages, imports, target)
+	c.on = machine.Or(on)
+	c.setUp(packages, imports, goal)
 	c.program()
 	methods := c.collect()
 	c.collectImports()
@@ -799,7 +805,7 @@ func (c *checker) report(d diag.Diagnostic) {
 // program that has no other mistake.
 func (c *checker) sizes() {
 	T := &c.info.Types
-	layout := types.Layout{Pointer: 8}
+	layout := c.on.Layout
 	seen := map[types.Type]bool{}
 	look := func(node int32) {
 		c.from(node)
@@ -814,6 +820,10 @@ func (c *checker) sizes() {
 		seen[T.Underlying(t)] = true
 		if !own {
 			return // the part that is too large is reported where it is written
+		}
+		if c.on.Name != "" {
+			c.tooLargeOn(node, t)
+			return
 		}
 		c.notYet(c.span(node), "types whose values take more than 1 TiB", []string{
 			"a value of type `" + c.typeName(t) + "` would take more than " + strconv.FormatInt(types.MaxSize, 10) + " bytes; cb keeps every size far from the 64 bits in which sizes are counted, so that none can wrap around",
@@ -857,6 +867,29 @@ func (c *checker) sizes() {
 		})
 		return
 	}
+}
+
+// tooLargeOn reports a type whose values take more room than the target the program
+// is built for allows, on a target that is not the machine cb runs on.
+func (c *checker) tooLargeOn(node int32, t types.Type) {
+	most := c.on.Layout.Max
+	size := c.info.Types.Size(t, c.on.Layout)
+	takes := "a value of this type takes " + strconv.FormatInt(size, 10) + " bytes"
+	if size >= 1<<62 {
+		// The sizes in package types stop counting there, so that they never wrap.
+		takes = "a value of this type takes more bytes than 64 bits can count"
+	}
+	c.report(diag.Diagnostic{
+		Code:    diag.TooLargeForTarget,
+		Message: "values of type `" + c.typeName(t) + "` are too large for " + c.on.Name,
+		Primary: diag.Label{Span: c.span(node), Text: takes + ", and the most is " + strconv.FormatInt(most, 10) + " (1 GiB)"},
+		Notes: []string{
+			"on " + c.on.Name + " an address has 32 bits, and cb keeps a value, like one allocation when the program runs, to at most 1 GiB: a size or an offset past what 32 bits hold would wrap around, and the program would write past the room it was given",
+		},
+		Help: []string{
+			"keep the data in smaller values, as a slice of slices, each of which gets its own room when the program runs; or build the program for this machine, where a value may take up to 1 TiB",
+		},
+	})
 }
 
 // maxGlobals is the most bytes the package variables of a program may take together.

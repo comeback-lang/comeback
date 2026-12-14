@@ -10,6 +10,7 @@ import (
 	"github.com/comeback-lang/comeback/internal/host"
 	"github.com/comeback-lang/comeback/internal/load"
 	"github.com/comeback-lang/comeback/internal/source"
+	"github.com/comeback-lang/comeback/internal/target"
 	"github.com/comeback-lang/comeback/internal/version"
 )
 
@@ -122,6 +123,10 @@ Flags:
 
     -o output             write the executable to this path instead
     -O                    optimize the program
+    --target=wasm32-wasip1
+                          build a WebAssembly module for WASI instead, named as the
+                          executable with .wasm added; it needs wasi-libc (see
+                          cb explain E0306)
     --emit-ll             keep the generated LLVM IR, in a file named as the
                           executable with .ll added
     --emit-mir            write the middle representation of the program, in a file
@@ -204,6 +209,17 @@ func parseRequest(name string, args []string) (request, string) {
 			return request{}, "the format is part of the flag: write --diagnostics=json or --diagnostics=text"
 		case arg == "-O":
 			req.opts.Optimize = true
+		case strings.HasPrefix(arg, "--target") && !isBuild:
+			return request{}, "cb run runs the program on this machine and takes no --target: build a module with `cb build --target=wasm32-wasip1`, and run it under a WASI runtime, such as wasmtime or Node"
+		case arg == "--target":
+			return request{}, "the target is part of the flag: write --target=wasm32-wasip1"
+		case strings.HasPrefix(arg, "--target="):
+			name := strings.TrimPrefix(arg, "--target=")
+			on, known := target.Lookup(name)
+			if !known {
+				return request{}, "unknown target " + strconv.Quote(name) + "; the one target besides this machine is wasm32-wasip1, and without --target cb builds for this machine"
+			}
+			req.opts.Target = on
 		case arg == "--sanitize=address":
 			req.opts.Sanitize = true
 		case strings.HasPrefix(arg, "--sanitize"):
@@ -261,6 +277,9 @@ func parseRequest(name string, args []string) (request, string) {
 		case !host.IsDirectory(name):
 			return request{}, strconv.Quote(name) + " is neither a directory nor a comeback source file: the name of a source file ends in " + build.Extension
 		}
+	}
+	if req.opts.Sanitize && req.opts.Target.WASI {
+		return request{}, "--sanitize=address cannot build for " + req.opts.Target.Name + ": AddressSanitizer does not support WebAssembly"
 	}
 	req.opts.Color = !req.opts.JSON && host.StderrIsTerminal()
 	return req, ""

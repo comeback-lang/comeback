@@ -1,0 +1,14 @@
+package main
+
+// On wasm32 a value of one type takes at most 1 GiB: a size or an offset past what 32
+// bits hold would wrap around. Built for a machine with addresses of 64 bits, the same
+// program compiles.
+
+type Grid [1 << 15][1 << 15]int
+
+func main() {
+	rows := make([][536870913]int, 1)
+	println(len(rows))
+	g := new(Grid)
+	println(len(*g))
+}

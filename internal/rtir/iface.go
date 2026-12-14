@@ -3,6 +3,8 @@ package rtir
 import (
 	"strconv"
 	"strings"
+
+	"github.com/comeback-lang/comeback/internal/target"
 )
 
 // An interface value is two words: the address of a method table, and the value it
@@ -263,17 +265,30 @@ entry:
 // still has that room, and ends the program with a message when it has not. Every
 // function probes its frame, so a frame that does not fit can never reach other
 // memory; this group is what turns the largest of them into a message. It knows the
-// stack of the thread the program starts on, from the limit the system reports. The
-// checks at every function entry, and the stacks of goroutines, arrive with the runtime.
-func stackGroup() Group {
-	return Group{
+// stack of the thread the program starts on: from the limit the system reports, or on
+// WASI from the link, which places the stack. The checks at every function entry, and
+// the stacks of goroutines, arrive with the runtime.
+func stackGroup(on target.Target) Group {
+	g := Group{
 		Name:     "stack",
 		Routines: []string{"cb.stack.room"},
 		Needs:    []string{"out", "panic"},
 		Declares: []string{"i32 @getrlimit(i32, ptr)", "ptr @llvm.frameaddress.p0(i32)", "i64 @strlen(ptr)"},
-		Text: `@cb.stack.limit = internal global i64 0
+	}
+	start := systemStackStart
+	if on.WASI {
+		g.Declares = []string{"ptr @llvm.frameaddress.p0(i32)"}
+		start = wasiStackStart
+	}
+	g.Text = `@cb.stack.limit = internal global i64 0
 @cb.text.fatal = private unnamed_addr constant [13 x i8] c"fatal error: "
-@environ = external global ptr
+
+` + start + stackRoom
+	return g
+}
+
+// systemStackStart finds the limit of the stack from what the system reports.
+const systemStackStart = `@environ = external global ptr
 
 ; Finds the lowest address a frame may reach: the top of the stack, less the size the
 ; system gives the stack, plus a reserve for the frames that are not asked about. The
@@ -334,7 +349,26 @@ done:
   ret void
 }
 
-; Called before a function with a large frame is entered: need is the room its
+`
+
+// wasiStackStart finds the limit of the stack on WASI. The link places the stack first in
+// memory, below the data and the heap, sets its size, and names its low end
+// __stack_low. A frame that runs past that end wraps the stack pointer to an address
+// near 4 GiB, which the cap on memory keeps out of reach, and the module traps; the
+// reserve keeps the frames that are asked about clear of it, as on other systems.
+const wasiStackStart = `@__stack_low = external global i8
+
+define internal void @cb.stack.init() {
+entry:
+  %low = ptrtoint ptr @__stack_low to i64
+  %limit = add i64 %low, 262144
+  store i64 %limit, ptr @cb.stack.limit
+  ret void
+}
+`
+
+// stackRoom is the question asked before a large frame is made.
+const stackRoom = `; Called before a function with a large frame is entered: need is the room its
 ; variables take. The frame would start just below this one.
 define internal void @cb.stack.room(i64 %need, ptr %msg, i64 %n, ptr %pos, i64 %posn) noinline {
 entry:
@@ -357,6 +391,4 @@ over:
   call void @cb.panic.end(ptr %pos, i64 %posn)
   unreachable
 }
-`,
-	}
-}
+`

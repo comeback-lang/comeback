@@ -18,6 +18,7 @@ import (
 	"github.com/comeback-lang/comeback/internal/own"
 	"github.com/comeback-lang/comeback/internal/source"
 	"github.com/comeback-lang/comeback/internal/syntax"
+	"github.com/comeback-lang/comeback/internal/target"
 	"github.com/comeback-lang/comeback/internal/toolchain"
 )
 
@@ -36,6 +37,9 @@ type Options struct {
 	Sanitize bool     // build with AddressSanitizer, which finds memory errors as the program runs
 	JSON     bool     // report diagnostics as JSON, one object a line
 	Color    bool     // color the text form of diagnostics
+	// Target is what the program is built for; the zero Target is the machine cb runs
+	// on.
+	Target target.Target
 }
 
 // Middle runs the passes that understand the program, on one file, and returns its
@@ -43,13 +47,13 @@ type Options struct {
 // ever about a mistake that was already reported.
 func Middle(file source.File) (mir.Program, []diag.Diagnostic) {
 	prog, found := load.Single(file)
-	program, _, diags := middle(prog, found)
+	program, _, diags := middle(prog, found, target.Native)
 	return program, diags
 }
 
 // middle runs the passes on a program that the loader found, with what the loader
 // reported. It returns the MIR, and the file that the messages are shown against.
-func middle(prog load.Program, found []diag.Diagnostic) (mir.Program, source.File, []diag.Diagnostic) {
+func middle(prog load.Program, found []diag.Diagnostic, on target.Target) (mir.Program, source.File, []diag.Diagnostic) {
 	if len(prog.Packages) == 0 {
 		// Loading stopped before a file of the program was read.
 		return mir.Program{}, prog.Shown, found
@@ -77,7 +81,7 @@ func middle(prog load.Program, found []diag.Diagnostic) (mir.Program, source.Fil
 	}
 	// The checker hands back the tree as the passes after it read it: a name of
 	// another package is one name there.
-	tree, info, checkDiags := check.CheckProgram(tree, packages, imports, prog.Target)
+	tree, info, checkDiags := check.CheckProgram(tree, packages, imports, prog.Target, on)
 	if len(checkDiags) > 0 {
 		return mir.Program{}, prog.File, leftOut(prog, checkDiags)
 	}
@@ -210,15 +214,19 @@ func fileError(message string, err error) []diag.Diagnostic {
 func Build(opts Options) (string, bool) {
 	targets := []string{opts.Source}
 	targets = append(targets, opts.More...)
-	program, file, diags := middle(load.Load(targets))
+	prog, found := load.Load(targets)
+	program, file, diags := middle(prog, found, opts.Target)
 	if len(diags) > 0 {
 		return Report(file, diags, opts), false
 	}
-	ir := emit.Emit(program, emit.Options{Sanitize: opts.Sanitize})
+	ir := emit.Emit(program, emit.Options{Sanitize: opts.Sanitize, Target: opts.Target})
 
 	output := opts.Output
 	if output == "" {
 		output = DefaultOutput(opts.Source)
+		if opts.Target.WASI {
+			output += ".wasm"
+		}
 	}
 	if host.IsDirectory(output) {
 		// Caught here because the linker's own message about it reads like a defect in cb.
@@ -256,11 +264,27 @@ func link(opts Options, ir string, llPath string, output string, kept bool) []di
 		return fileError("cannot write `"+llPath+"`", err)
 	}
 	args := []string{"-Wno-override-module"}
+	sysroot := toolchain.Sysroot{}
+	if opts.Target.WASI {
+		found, diags := toolchain.FindWASISysroot()
+		if len(diags) > 0 {
+			return diags
+		}
+		sysroot = found
+		args = append(args, "--target="+sysroot.Triple, "--sysroot="+sysroot.Path)
+	}
 	if opts.Optimize {
 		args = append(args, "-O2")
 	}
 	if opts.Sanitize {
 		args = append(args, "-fsanitize=address")
+	}
+	if opts.Target.WASI {
+		// The stack first in memory, with the size it has on other systems, and
+		// memory capped: a stack pointer that runs past the low end of the stack then
+		// wraps to an address no memory reaches, and the module traps (see
+		// target.Wasm32).
+		args = append(args, "-Wl,--stack-first", "-Wl,-z,stack-size="+strconv.FormatInt(opts.Target.Stack, 10), "-Wl,--max-memory="+strconv.FormatInt(opts.Target.Memory, 10))
 	}
 	// The math library last: on some targets LLVM turns an operation on floating
 	// point numbers into a call of it.
@@ -279,6 +303,13 @@ func link(opts Options, ir string, llPath string, output string, kept bool) []di
 	out, err := host.Run(clang.Path, args)
 	if err == nil && out.Code == 0 {
 		return diags
+	}
+	if opts.Target.WASI {
+		// A part of the toolchain for WebAssembly that is missing is said in words
+		// of its own, with its package.
+		if missing := toolchain.WASIProblem(clang, sysroot.Triple); len(missing) > 0 {
+			return missing
+		}
 	}
 	d := diag.Diagnostic{
 		Code:      diag.ClangFailed,

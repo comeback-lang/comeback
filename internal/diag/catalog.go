@@ -48,6 +48,8 @@ const (
 	ClangFailed           = "E0303"
 	FileError             = "E0304"
 	InternalError         = "E0305"
+	WASISysrootNotFound   = "E0306"
+	WASIToolMissing       = "E0307"
 	MismatchedTypes       = "E0401"
 	WrongType             = "E0402"
 	InvalidOperation      = "E0403"
@@ -79,6 +81,7 @@ const (
 	InvalidVariadic       = "E0433"
 	BlankValue            = "E0436"
 	CopyChanged           = "E0437"
+	TooLargeForTarget     = "E0438"
 	NoneWithoutType       = "E0501"
 	MayBeAbsent           = "E0502"
 	NeverAbsent           = "E0503"
@@ -937,6 +940,25 @@ message, where it could otherwise give a program that runs and does the wrong th
 Please report it, with the program that triggered it. Changing the statement the message
 points near often gets a build through in the meantime.
 `},
+	{WASISysrootNotFound, "the WASI sysroot was not found", `
+A program built with --target=wasm32-wasip1 is a WebAssembly module for WASI, and clang
+links it with wasi-libc, the C library of WASI. wasi-libc lives in a directory of its
+own, the sysroot, and none was found.
+
+cb looks in the directory that the environment variable CB_WASI_SYSROOT names, and
+otherwise where packages install it: /usr/share/wasi-sysroot (Arch Linux, Debian and
+Ubuntu), /opt/wasi-sdk/share/wasi-sysroot (wasi-sdk), and share/wasi-sysroot under
+/opt/homebrew or /usr/local (Homebrew). Install the package wasi-libc, or unpack the
+sysroot of a release of wasi-sdk and name it:
+
+    CB_WASI_SYSROOT=$HOME/wasi-sysroot cb build --target=wasm32-wasip1 hello.cb
+`},
+	{WASIToolMissing, "clang lacks a part it needs to link for WebAssembly", `
+Besides the sysroot, clang needs two parts of LLVM to link a WebAssembly module: the
+linker wasm-ld, which comes with lld, and its compiler runtime for wasm32, a small
+library of routines the generated code calls. Both must belong to the same LLVM as
+clang. The message says which one is missing and names its package.
+`},
 	{MismatchedTypes, "an operation on values of two different types", `
 Both sides of an operator must be of one type. comeback, like Go, never converts a value
 from one type to another by itself, not even between sizes of integer.
@@ -1783,6 +1805,29 @@ A method that changes its copy and then uses it is not a mistake, and is accepte
         c.n++
         return c
     }
+`},
+	{TooLargeForTarget, "a type too large for the target the program is built for", `
+On wasm32-wasip1 an address has 32 bits, and a value of one type, like one allocation
+when the program runs, takes at most 1 GiB (1073741824 bytes). Sizes and offsets there
+are computed with 32 bits: a type of more than 4 GiB would have a size that wraps
+around, and the program would write past the room it was given. cb keeps every size far
+below that point.
+
+Example of the mistake, built with cb build --target=wasm32-wasip1:
+
+    type Grid [1 << 15][1 << 15]int
+
+A Grid takes 8 GiB, which no memory of a wasm32 module can hold.
+
+Keep the data in smaller values, as a slice of slices, each of which gets its own room
+when the program runs:
+
+    grid := make([][]int, 1 << 10)
+    for i := range grid {
+        grid[i] = make([]int, 1 << 10)
+    }
+
+Built for the machine cb runs on, a value may take up to 1 TiB.
 `},
 	{NoneWithoutType, "none where no optional type is expected", `
 none stands for the absent value of an optional type, written T?. It has no type of its

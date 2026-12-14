@@ -12,8 +12,8 @@ func floatGroup() Group {
 	return Group{
 		Name:     "float",
 		Routines: []string{"cb.print.float"},
-		Needs:    []string{"out"},
-		Declares: []string{"i32 @snprintf(ptr, i64, ptr, ...)", "double @strtod(ptr, ptr)", "float @strtof(ptr, ptr)", "double @llvm.fabs.f64(double)"},
+		Needs:    []string{"out", "c.snprintf.e"},
+		Declares: []string{"double @strtod(ptr, ptr)", "float @strtof(ptr, ptr)", "double @llvm.fabs.f64(double)"},
 		Text: `@cb.text.nan = private unnamed_addr constant [3 x i8] c"NaN"
 @cb.text.posinf = private unnamed_addr constant [4 x i8] c"+Inf"
 @cb.text.neginf = private unnamed_addr constant [4 x i8] c"-Inf"
@@ -56,7 +56,7 @@ finite:
 ; again. 17 digits always are.
 try:
   %pv = load i32, ptr %p
-  %ignored = call i32 (ptr, i64, ptr, ...) @snprintf(ptr %buf, i64 40, ptr @cb.text.efmt, i32 %pv, double %x)
+  %ignored = call i32 @cb.c.snprintf.e(ptr %buf, i64 40, ptr @cb.text.efmt, i32 %pv, double %x)
   br label %read
 read:
   br i1 %single, label %back32, label %back64
@@ -127,7 +127,7 @@ longer:
   %last = icmp sge i32 %pv, 16
   br i1 %last, label %final, label %more
 final:
-  %again = call i32 (ptr, i64, ptr, ...) @snprintf(ptr %buf, i64 40, ptr @cb.text.efmt, i32 %pv, double %x)
+  %again = call i32 @cb.c.snprintf.e(ptr %buf, i64 40, ptr @cb.text.efmt, i32 %pv, double %x)
   br label %parse
 more:
   %pn = add i32 %pv, 1

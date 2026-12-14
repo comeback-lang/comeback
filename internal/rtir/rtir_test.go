@@ -8,6 +8,8 @@ import (
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/comeback-lang/comeback/internal/target"
 )
 
 var (
@@ -45,7 +47,12 @@ func reach(all []Group, name string, seen map[string]bool) {
 // defines the routines it lists, and everything its text names is defined by the
 // group, by a group it needs, or declared.
 func TestGroupsAreComplete(t *testing.T) {
-	all := Groups()
+	for _, on := range []target.Target{target.Native, target.Wasm32} {
+		groupsAreComplete(t, Groups(on))
+	}
+}
+
+func groupsAreComplete(t *testing.T, all []Group) {
 	byName := map[string]Group{}
 	for _, g := range all {
 		if _, twice := byName[g.Name]; twice {
@@ -111,13 +118,13 @@ func TestSelectFollowsNeeds(t *testing.T) {
 		sort.Strings(got)
 		return strings.Join(got, " ")
 	}
-	if got := list(Select(map[string]bool{})); got != "" {
+	if got := list(Select(map[string]bool{}, target.Target{})); got != "" {
 		t.Errorf("a program that calls nothing gets the groups %q", got)
 	}
-	if got, want := list(Select(map[string]bool{"cb.print.string": true})), "out print"; got != want {
+	if got, want := list(Select(map[string]bool{"cb.print.string": true}, target.Native)), "c.write out print"; got != want {
 		t.Errorf("printing a string selects %q, want %q", got, want)
 	}
-	if got, want := list(Select(map[string]bool{"cb.map.entry": true})), "alloc hash map out panic print"; got != want {
+	if got, want := list(Select(map[string]bool{"cb.map.entry": true}, target.Native)), "alloc c.calloc c.getentropy c.write hash map out panic print"; got != want {
 		t.Errorf("a map selects %q, want %q", got, want)
 	}
 }
@@ -126,7 +133,7 @@ func TestSelectFollowsNeeds(t *testing.T) {
 // language defines: none of them may tell LLVM that an operation cannot overflow.
 func TestRoutinesNeverUseUndefinedArithmetic(t *testing.T) {
 	flag := regexp.MustCompile(`\b(nsw|nuw|exact)\b`)
-	for _, g := range Groups() {
+	for _, g := range append(Groups(target.Native), Groups(target.Wasm32)...) {
 		for i, line := range strings.Split(g.Text, "\n") {
 			if code, _, _ := strings.Cut(line, ";"); flag.MatchString(code) {
 				t.Errorf("group %s, line %d: %s", g.Name, i+1, strings.TrimSpace(line))
@@ -162,29 +169,37 @@ func TestGroupsAssemble(t *testing.T) {
 		}
 		return b.String()
 	}
-	assemble := func(name string, text string) {
+	assemble := func(name string, text string, flags []string) {
 		dir := t.TempDir()
 		path := filepath.Join(dir, name+".ll")
 		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		out, err := exec.Command(clang, "-Wno-override-module", "-c", "-o", filepath.Join(dir, name+".o"), path).CombinedOutput()
+		args := append([]string{"-Wno-override-module", "-c", "-o", filepath.Join(dir, name+".o"), path}, flags...)
+		out, err := exec.Command(clang, args...).CombinedOutput()
 		if err != nil {
 			t.Errorf("clang does not accept %s: %v\n%s", name, err, out)
 		}
 	}
-	all := Groups()
-	assemble("all", module(all))
-	for _, g := range all {
-		within := map[string]bool{}
-		reach(all, g.Name, within)
-		subset := []Group{}
-		for _, other := range all {
-			if within[other.Name] {
-				subset = append(subset, other)
-			}
+	// Reading IR for wasm32 needs only clang, not the WASI sysroot.
+	for _, on := range []target.Target{target.Native, target.Wasm32} {
+		flags := []string{}
+		if on.Name != "" {
+			flags = append(flags, "--target="+on.Name)
 		}
-		assemble(g.Name, module(subset))
+		all := Groups(on)
+		assemble("all", module(all), flags)
+		for _, g := range all {
+			within := map[string]bool{}
+			reach(all, g.Name, within)
+			subset := []Group{}
+			for _, other := range all {
+				if within[other.Name] {
+					subset = append(subset, other)
+				}
+			}
+			assemble(g.Name, module(subset), flags)
+		}
 	}
 }
 
@@ -204,7 +219,7 @@ func TestAllocating(t *testing.T) {
 	}
 	// Every routine that calls cb.alloc directly is one of them.
 	direct := regexp.MustCompile(`call ptr @cb\.alloc\(`)
-	for _, g := range Groups() {
+	for _, g := range Groups(target.Native) {
 		for _, part := range strings.Split(g.Text, "\ndefine ")[1:] {
 			name := part[strings.Index(part, "@")+1 : strings.Index(part, "(")]
 			if direct.MatchString(part) && !asks[name] {

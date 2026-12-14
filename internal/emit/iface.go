@@ -52,7 +52,7 @@ func key(a types.Type, b types.Type) string {
 // value, and not in a box.
 func (e *emitter) inline(t types.Type) bool {
 	T := e.p.Types
-	if T.Size(t, layout) > layout.Pointer || T.Align(t, layout) > layout.Pointer {
+	if T.Size(t, e.layout) > e.layout.Pointer || T.Align(t, e.layout) > e.layout.Pointer {
 		return false
 	}
 	if !e.fits[t] {
@@ -438,6 +438,17 @@ func (e *emitter) where(t mir.Term) {
 
 // entryPoint returns the function the C runtime calls: it runs what must run before
 // main, then the program's main, and reports success. An error that main returns
+// entryName is the name of the function that the start code of the system calls: main,
+// or on WASI __main_void, which the start code of wasi-libc calls for a main without
+// parameters. A C compiler gives main that name there; clang does not, when it is given
+// IR.
+func (e *emitter) entryName() string {
+	if e.on.WASI {
+		return "@__main_void"
+	}
+	return "@main"
+}
+
 // ends the program with its text and the status 1.
 func (e *emitter) entryPoint() string {
 	T := e.p.Types
@@ -469,7 +480,7 @@ func (e *emitter) entryPoint() string {
 	}
 	e.line("ret i32 0")
 	e.guard("cb made a mistake: the error that main returned has no value; please report it")
-	lines := []string{"define i32 @main()" + e.attributes() + " {", "entry:"}
+	lines := []string{"define i32 " + e.entryName() + "()" + e.attributes() + " {", "entry:"}
 	lines = append(lines, e.head...)
 	if e.used["cb.stack.room"] {
 		// Where the stack ends is found before anything else runs.

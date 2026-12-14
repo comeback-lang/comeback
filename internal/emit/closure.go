@@ -134,7 +134,7 @@ func (e *emitter) closure(s mir.Stmt) {
 		}
 	default:
 		env = e.slot("[" + strconv.Itoa(len(s.Args)) + " x ptr]")
-		e.takes(int64(len(s.Args)) * layout.Pointer)
+		e.takes(int64(len(s.Args)) * e.layout.Pointer)
 		for i, arg := range s.Args {
 			place, _ := e.address(arg.Place)
 			e.line("store ptr " + place + ", ptr " + e.def("getelementptr inbounds ptr, ptr "+env+", i64 "+strconv.Itoa(i)))
@@ -178,7 +178,7 @@ func (e *emitter) deferList() string {
 	if e.defers == "" {
 		e.defers = "%defers"
 		e.head = append(e.head, "  %defers = alloca ptr", "  store ptr null, ptr %defers")
-		e.takes(layout.Pointer)
+		e.takes(e.layout.Pointer)
 	}
 	return e.defers
 }
@@ -206,12 +206,12 @@ func (e *emitter) deferCall(s mir.Stmt) {
 		rec = e.def("call ptr " + e.rt("cb.alloc") + "(i64 " + sizeOf(ty) + ")")
 	} else {
 		rec = e.slot(ty)
-		size := int64(2 * layout.Pointer)
+		size := int64(2 * e.layout.Pointer)
 		for i, arg := range s.Args {
 			if s.Passes[i] == mir.PassInout || s.Passes[i] == mir.PassRef {
-				size += layout.Pointer
+				size += e.layout.Pointer
 			} else {
-				size += e.p.Types.Size(arg.Type, layout) + layout.Pointer
+				size += e.p.Types.Size(arg.Type, e.layout) + e.layout.Pointer
 			}
 		}
 		e.takes(size)

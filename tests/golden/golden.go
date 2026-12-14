@@ -14,6 +14,7 @@
 //
 //	tests/fail/<name>.cb    the program
 //	tests/fail/<name>.err   the compiler's standard error, to the byte
+//	tests/fail/<name>.flags the flags it is built with, as --target=wasm32-wasip1 (optional)
 //
 // The whole rendered message is the expectation, not only its code and position: what the
 // compiler tells the programmer is part of the language's behavior and is tested like it.
@@ -77,6 +78,17 @@ func (c Case) Expect(ext string) string {
 		return filepath.Join(c.Source, "expect"+ext)
 	}
 	return strings.TrimSuffix(c.Source, ".cb") + ext
+}
+
+// Flags returns the flags a case is built with besides the usual ones, from the file
+// `.flags` beside it (`expect.flags` in a directory): a case of another target names it
+// there, as --target=wasm32-wasip1. Without the file there are none.
+func (c Case) Flags() []string {
+	data, err := os.ReadFile(c.Expect(".flags"))
+	if err != nil {
+		return []string{}
+	}
+	return strings.Fields(string(data))
 }
 
 // Result is what running the cb command produced.
@@ -162,6 +174,25 @@ func CheckRunWith(c Case, run Runner, flags []string) []string {
 	return compareRun(c, res)
 }
 
+// CheckRunWASI builds a run case for wasm32-wasip1 with the flags given, into the module
+// at module, runs the module with exec, and returns every way in which it missed its
+// expectations: those of the native run, which a program must meet on every target.
+func CheckRunWASI(c Case, run Runner, exec Runner, flags []string, module string) []string {
+	args := append([]string{"build", "--target=wasm32-wasip1", "-o", module}, flags...)
+	built, err := run(append(args, c.Target()...))
+	if err != nil {
+		return []string{"running cb: " + err.Error()}
+	}
+	if built.Exit != 0 {
+		return []string{fmt.Sprintf("cb build ended with exit code %d:\n%s", built.Exit, indent(built.Stderr))}
+	}
+	res, err := exec([]string{module})
+	if err != nil {
+		return []string{"running the module: " + err.Error()}
+	}
+	return compareRun(c, res)
+}
+
 func compareRun(c Case, res Result) []string {
 	var problems []string
 	wantOut, err := os.ReadFile(c.sibling(".out"))
@@ -223,7 +254,8 @@ func writeRunExpectations(c Case, res Result) []string {
 // missed the expectation. The compile must exit 1, print exactly the expected messages on
 // standard error, print nothing on standard output, and must not leave a binary.
 func CheckFail(c Case, run Runner, binPath string, update bool) []string {
-	res, err := run(append([]string{"build", "-o", binPath}, c.Target()...))
+	args := append([]string{"build", "-o", binPath}, c.Flags()...)
+	res, err := run(append(args, c.Target()...))
 	if err != nil {
 		return []string{"running cb: " + err.Error()}
 	}

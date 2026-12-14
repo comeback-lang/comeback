@@ -14,7 +14,8 @@ func hashGroup() Group {
 	return Group{
 		Name:     "hash",
 		Routines: []string{"cb.hash.word", "cb.hash.bytes", "cb.hash.float", "cb.hash.seed"},
-		Declares: []string{declGetentropy, declFshl},
+		Needs:    []string{"c.getentropy"},
+		Declares: []string{declFshl},
 		Text: `@cb.hash.seed.value = internal global i64 0
 @cb.hash.seed.known = internal global i8 0
 
@@ -26,7 +27,7 @@ entry:
   %have = icmp ne i8 %known, 0
   br i1 %have, label %done, label %ask
 ask:
-  %r = call i32 @getentropy(ptr @cb.hash.seed.value, i64 8)
+  %r = call i32 @cb.c.getentropy(ptr @cb.hash.seed.value, i64 8)
   %ok = icmp eq i32 %r, 0
   br i1 %ok, label %set, label %fixed
 fixed:

@@ -35,11 +35,8 @@ import (
 // (`rooms`). Neither second check ever fails in a correct compiler, and the optimizer
 // removes both.
 
-// pointerBytes is the width of a pointer on every target cb supports. A target with
-// another width changes this number; `rooms` catches a number that is wrong.
-const pointerBytes = 8
-
-var layout = types.Layout{Pointer: pointerBytes}
+// The room is computed with the layout of the target (e.layout); `rooms` catches a
+// layout that is wrong.
 
 // dense reports whether a type is an optional of a pointer, which is kept in the one
 // word of the pointer: null when it holds nothing. The package types lays it out the
@@ -65,7 +62,7 @@ func (e *emitter) alternatives(u types.Type) string {
 		// Two alternatives would share a tag, and one would be read as the other.
 		broken("a value with more alternatives than its tag can tell apart")
 	}
-	size, align := T.Payload(u, layout)
+	size, align := T.Payload(u, e.layout)
 	e.sized = append(e.sized, u)
 	return "{ i8, [" + strconv.FormatInt(size/align, 10) + " x i" + strconv.FormatInt(8*align, 10) + "] }"
 }
@@ -143,7 +140,7 @@ func (e *emitter) rooms() []string {
 	// before, which is then checked too.
 	for i := 0; i < len(e.sized); i++ {
 		u := e.sized[i]
-		size, align := T.Payload(u, layout)
+		size, align := T.Payload(u, e.layout)
 		for alt := 0; alt < mir.Alternatives(T, u); alt++ {
 			ty := e.ty(mir.Holds(T, u, alt))
 			holds("icmp ule i64 " + sizeOf(ty) + ", " + strconv.FormatInt(size, 10))

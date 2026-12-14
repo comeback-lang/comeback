@@ -10,6 +10,7 @@ import (
 	"github.com/comeback-lang/comeback/internal/load"
 	"github.com/comeback-lang/comeback/internal/source"
 	"github.com/comeback-lang/comeback/internal/syntax"
+	"github.com/comeback-lang/comeback/internal/target"
 )
 
 // TestProgramsOfSeveralPackagesNeverPanic runs the front end on every test program that
@@ -85,7 +86,7 @@ func TestProgramsOfSeveralPackagesNeverPanic(t *testing.T) {
 						}
 					}
 				}
-				check.CheckProgram(tree, packages, imports, prog.Target)
+				check.CheckProgram(tree, packages, imports, prog.Target, target.Native)
 				checked++
 			}
 		}

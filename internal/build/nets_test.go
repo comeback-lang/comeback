@@ -15,6 +15,7 @@ import (
 	"github.com/comeback-lang/comeback/internal/own"
 	"github.com/comeback-lang/comeback/internal/source"
 	"github.com/comeback-lang/comeback/internal/syntax"
+	"github.com/comeback-lang/comeback/internal/target"
 	"github.com/comeback-lang/comeback/internal/types"
 )
 
@@ -247,7 +248,7 @@ func loweredProgram(t *testing.T, name string) mir.Program {
 			imports = append(imports, check.Import{At: imp.Span.Start, Package: imp.Package})
 		}
 	}
-	tree, info, checkDiags := check.CheckProgram(tree, packages, imports, prog.Target)
+	tree, info, checkDiags := check.CheckProgram(tree, packages, imports, prog.Target, target.Native)
 	diags = append(diags, checkDiags...)
 	if len(diags) > 0 {
 		t.Fatalf("%s: the front end rejects the program, so the case does not test the passes on MIR: %s", name, diags[0].Message)

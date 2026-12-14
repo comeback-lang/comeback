@@ -321,6 +321,7 @@ Commands:
   package of a directory with every package it imports; without an argument it builds the
   current directory. `-o` names the executable, `-O` optimizes, `--emit-ll` keeps the LLVM
   IR and `--emit-mir` writes the compiler's middle representation.
+  `--target=wasm32-wasip1` builds a WebAssembly module instead (see WebAssembly, below).
 * `cb run file.cb [arguments]` compiles a program and runs it; a directory works here too.
 * `cb mod init path` writes the `cb.mod` of a new program.
 * `cb explain [code]` explains a diagnostic code, or lists them all.
@@ -370,8 +371,40 @@ just build        # builds _OUT/cb
 just check        # formatting, static checks, unit tests and the golden suite
 just compat       # the programs that are also Go programs must print the same in Go
 just sanitize     # the golden programs again, under AddressSanitizer and its leak checker
+just wasi         # the programs that must run, built for WebAssembly and run under Node
 just              # lists every recipe
 ```
+
+### WebAssembly
+
+`cb build --target=wasm32-wasip1` builds a WebAssembly module for WASI preview 1, named
+as the executable with `.wasm` added. Any WASI runtime runs it, such as wasmtime or Node:
+
+```
+$ cb build --target=wasm32-wasip1 count.cb
+$ wasmtime count.wasm
+```
+
+Besides clang, a module needs three parts of LLVM and WASI that are packaged on their own:
+
+| Part | Arch Linux | Debian and Ubuntu | macOS (Homebrew) |
+| --- | --- | --- | --- |
+| wasm-ld, the linker | `lld` | `lld-22` | `lld` |
+| the compiler runtime for wasm32 | `wasi-compiler-rt` | `libclang-rt-22-dev-wasm32` | `wasi-runtimes` |
+| wasi-libc, the C library of WASI | `wasi-libc` | `wasi-libc` | `wasi-libc` |
+
+On Debian and Ubuntu, the version in a package's name is that of clang. cb finds wasi-libc
+where these packages install it; set `CB_WASI_SYSROOT` to use another, such as the sysroot
+of a release of wasi-sdk. When a part is missing, cb says which one and how to install it.
+
+This is a first form of the target, for the language as it is today. A pointer takes 4
+bytes, while `int` and `uint` stay 64 bits. A value, and one allocation, may take 1 GiB at
+most: a larger type is a compile error, and a larger allocation ends the program with
+`out of memory`. The stack takes the first 8 MiB of memory, and memory grows to 2 GiB at
+most. A frame of 64 KiB or more that does not fit ends with the stack overflow message, as
+natively; runaway recursion in smaller frames ends in a trap of the runtime, where natively
+it ends in a signal. The page that runs programs in a browser, and goroutines and `recover`
+on WebAssembly, come later.
 
 ## Layout
 
@@ -390,6 +423,7 @@ just              # lists every recipe
 | `internal/drop` | drop elaboration: the frees, cleanup calls and drop flags where owners die |
 | `internal/emit`, `internal/llvmir` | MIR to LLVM IR |
 | `internal/rtir` | what a program needs at run time (printing, strings, slices, maps, panics), in LLVM IR |
+| `internal/target` | the targets cb builds for: this machine, and wasm32 with WASI |
 | `internal/build` | the driver: source file to LLVM IR to executable, through clang |
 | `doc/spec/grammar.ebnf` | the grammar; the tests keep it in step with the lexer and the parser |
 | `tools/cbvet` | the analyzer that keeps Stage 0 inside Convertible Go |

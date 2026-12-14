@@ -42,6 +42,13 @@ compat:
 sanitize: build
     CB_SANITIZE=1 CB_GOLDEN=1 CB_BIN="{{justfile_directory()}}/{{bin}}" go test ./tests -run '^TestSanitize$' -count=1 -v
 
+# Every run case built for wasm32-wasip1 and run under Node's WASI, without and with -O,
+# against the expected files of the native run; then the limits of the target and the
+# layout of its module. Needs wasi-libc, lld and clang's compiler runtime for wasm32,
+# and Node; skipped with a message where they are missing (CB_WASI=required fails then).
+wasi: build
+    CB_WASI="${CB_WASI:-1}" CB_BIN="{{justfile_directory()}}/{{bin}}" go test ./tests -run '^(TestWasi|TestWasiLimits|TestWasiModule)$' -count=1 -v
+
 # Static checks: go vet, then the Convertible Go analyzer over the Stage 0 source.
 vet:
     go vet ./...

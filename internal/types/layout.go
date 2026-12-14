@@ -1,8 +1,8 @@
 package types
 
 // Layout says what the sizes of types depend on: the width of a pointer on the target,
-// in bytes. The 64 bit types are aligned to 8 bytes, as they are on every target cb
-// supports.
+// in bytes, and the most bytes a value of one type may take there. The 64 bit types are
+// aligned to 8 bytes, as they are on every target cb supports.
 //
 // The sizes computed here follow the rules LLVM lays out the types of the emitter by.
 // They are used only where the compiler needs a number while it runs: to make a value
@@ -10,6 +10,15 @@ package types
 // is a constant LLVM computes for the target.
 type Layout struct {
 	Pointer int64
+	Max     int64 // the most bytes a value may take; 0 stands for MaxSize
+}
+
+// most is the most bytes a value may take with a layout.
+func (l Layout) most() int64 {
+	if l.Max == 0 {
+		return MaxSize
+	}
+	return l.Max
 }
 
 // extent is the size and the alignment of a type, in bytes.
@@ -18,9 +27,10 @@ type extent struct {
 	align int64
 }
 
-// MaxSize is the most bytes a value of one type may take: 1 TiB. A type that needs
-// more is rejected where it is written, so every size that reaches the emitter and
-// LLVM is far from the 64 bits where their arithmetic would wrap.
+// MaxSize is the most bytes a value of one type may take on a target with pointers of
+// 64 bits: 1 TiB. A type that needs more is rejected where it is written, so every size
+// that reaches the emitter and LLVM is far from the 64 bits where their arithmetic would
+// wrap. A target with pointers of 32 bits has a limit of its own (see Layout).
 const MaxSize = 1 << 40
 
 // unbounded is what a size is held at once it has passed every bound. The arithmetic
@@ -49,11 +59,11 @@ func roundUp(n int64, to int64) int64 {
 	return clamp((n + to - 1) / to * to)
 }
 
-// TooLarge reports whether a value of x takes more than MaxSize bytes. own says
+// TooLarge reports whether a value of x takes more bytes than the layout allows. own says
 // whether that is the doing of x itself: it is false when a part of x, an element, a
 // field or an alternative, is too large already.
 func (t Table) TooLarge(x Type, l Layout) (large bool, own bool) {
-	if t.extent(x, l).size <= MaxSize {
+	if t.extent(x, l).size <= l.most() {
 		return false, false
 	}
 	n := t.types[t.Underlying(x)]
@@ -73,7 +83,7 @@ func (t Table) TooLarge(x Type, l Layout) (large bool, own bool) {
 		}
 	}
 	for _, p := range parts {
-		if t.extent(p, l).size > MaxSize {
+		if t.extent(p, l).size > l.most() {
 			return true, false
 		}
 	}

@@ -9,6 +9,8 @@ package rtir
 import (
 	"sort"
 	"strings"
+
+	"github.com/comeback-lang/comeback/internal/target"
 )
 
 // Group is a set of routines that are emitted together.
@@ -20,15 +22,19 @@ type Group struct {
 	Text     string   // the definitions, in LLVM IR
 }
 
-// Groups returns every group, in the order they are emitted.
-func Groups() []Group {
-	return []Group{outGroup(), printGroup(), floatGroup(), panicGroup(), allocGroup(), stringGroup(), sliceGroup(), utf8Group(), hashGroup(), mapGroup(), ifaceGroup(), exitGroup(), stackGroup()}
+// Groups returns every group for a target, in the order they are emitted. Some differ
+// between targets: the calls of the C library (cGroups) and the start of the stack
+// (stackGroup).
+func Groups(on target.Target) []Group {
+	groups := cGroups(on)
+	groups = append(groups, outGroup(), printGroup(), floatGroup(), panicGroup(), allocGroup(), stringGroup(), sliceGroup(), utf8Group(), hashGroup(), mapGroup(), ifaceGroup(), exitGroup(), stackGroup(on))
+	return groups
 }
 
-// Select returns the groups a program needs, given the routines it calls, with the
-// groups those depend on.
-func Select(used map[string]bool) []Group {
-	all := Groups()
+// Select returns the groups a program built for a target needs, given the routines it
+// calls, with the groups those depend on.
+func Select(used map[string]bool, on target.Target) []Group {
+	all := Groups(target.Or(on))
 	wanted := map[string]bool{}
 	for _, g := range all {
 		for _, r := range g.Routines {
@@ -68,7 +74,7 @@ func Select(used map[string]bool) []Group {
 func Allocating() map[string]bool {
 	// What each function calls, read from the text of the groups.
 	calls := map[string][]string{}
-	for _, g := range Groups() {
+	for _, g := range Groups(target.Native) {
 		current := ""
 		for _, line := range strings.Split(g.Text, "\n") {
 			if strings.HasPrefix(line, "define ") {
@@ -132,7 +138,8 @@ func outGroup() Group {
 	return Group{
 		Name:     "out",
 		Routines: []string{"cb.out.flush", "cb.out.bytes", "cb.out.byte"},
-		Declares: []string{declWrite, declMemcpy},
+		Needs:    []string{"c.write"},
+		Declares: []string{declMemcpy},
 		Text: `@cb.out.buf = internal global [4096 x i8] zeroinitializer
 @cb.out.len = internal global i64 0
 @cb.out.fd = internal global i32 1
@@ -150,7 +157,7 @@ loop:
 send:
   %at = getelementptr inbounds i8, ptr %p, i64 %done
   %left = sub i64 %n, %done
-  %w = call i64 @write(i32 %fd, ptr %at, i64 %left)
+  %w = call i64 @cb.c.write(i32 %fd, ptr %at, i64 %left)
   %ok = icmp sgt i64 %w, 0
   br i1 %ok, label %sent, label %out
 sent:
@@ -397,8 +404,8 @@ func allocGroup() Group {
 	return Group{
 		Name:     "alloc",
 		Routines: []string{"cb.alloc"},
-		Needs:    []string{"panic"},
-		Declares: []string{declCalloc},
+		Needs:    []string{"panic", "c.calloc"},
+		Declares: []string{},
 		Text: `@cb.text.memory = private unnamed_addr constant [13 x i8] c"out of memory"
 
 ; Where in the program the statement is that asks for memory now: the text of its
@@ -427,7 +434,7 @@ entry:
 empty:
   ret ptr null
 get:
-  %p = call ptr @calloc(i64 1, i64 %n)
+  %p = call ptr @cb.c.calloc(i64 %n)
   %failed = icmp eq ptr %p, null
   br i1 %failed, label %oom, label %ok
 oom:
@@ -451,8 +458,8 @@ func stringGroup() Group {
 	return Group{
 		Name:     "string",
 		Routines: []string{"cb.string.new", "cb.string.keep", "cb.string.drop", "cb.string.concat", "cb.string.equal", "cb.string.compare"},
-		Needs:    []string{"alloc"},
-		Declares: []string{declMemcmp, declMemcpy, declUmin, declFree},
+		Needs:    []string{"alloc", "c.memcmp"},
+		Declares: []string{declMemcpy, declUmin, declFree},
 		Text: `; Room for the n bytes of a new string, which one string has so far: the address of
 ; the count. The bytes follow it.
 define internal ptr @cb.string.new(i64 %n) {
@@ -534,7 +541,7 @@ entry:
   %look = and i1 %same, %some
   br i1 %look, label %bytes, label %done
 bytes:
-  %c = call i32 @memcmp(ptr %a, ptr %b, i64 %an)
+  %c = call i32 @cb.c.memcmp(ptr %a, ptr %b, i64 %an)
   %eq = icmp eq i32 %c, 0
   ret i1 %eq
 done:
@@ -549,7 +556,7 @@ entry:
   %some = icmp ne i64 %n, 0
   br i1 %some, label %bytes, label %lengths
 bytes:
-  %c = call i32 @memcmp(ptr %a, ptr %b, i64 %n)
+  %c = call i32 @cb.c.memcmp(ptr %a, ptr %b, i64 %n)
   %differ = icmp ne i32 %c, 0
   br i1 %differ, label %decided, label %lengths
 decided:

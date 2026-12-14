@@ -8,8 +8,11 @@
 // memory and are copied as bytes: a function receives the address of a copy made for
 // it, and returns its results through addresses the caller passes.
 //
-// The IR names no target and uses nothing that differs between the versions of LLVM
-// that cb supports, so one text serves every target and version.
+// The IR names no target triple and uses nothing that differs between the versions of
+// LLVM that cb supports, so one text serves every version. What differs between
+// targets comes from the target the program is built for: the width of a pointer, the
+// name of the entry, the room a frame may take, and how the support routines call the
+// C library.
 package emit
 
 import (
@@ -23,17 +26,24 @@ import (
 	"github.com/comeback-lang/comeback/internal/mir"
 	"github.com/comeback-lang/comeback/internal/rtir"
 	"github.com/comeback-lang/comeback/internal/source"
+	"github.com/comeback-lang/comeback/internal/target"
 	"github.com/comeback-lang/comeback/internal/types"
 )
 
 // Options says how to emit.
 type Options struct {
-	Sanitize bool // mark every function for AddressSanitizer
+	Sanitize bool          // mark every function for AddressSanitizer
+	Target   target.Target // what the program is built for; the zero Target is the machine cb runs on
+	// wrong, when set, is a layout other than the target's, which the tests give the
+	// emitter to see the checks of the program catch it.
+	wrong types.Layout
 }
 
 type emitter struct {
 	p      mir.Program
 	opts   Options
+	on     target.Target // the target the program is built for
+	layout types.Layout  // its e.layout, by which the emitter computes the room of a value
 	m      llvmir.Module
 	used   map[string]bool       // the support routines the program calls
 	eqs    map[types.Type]string // the functions that compare two values of a type kept in memory
@@ -93,6 +103,11 @@ func Emit(p mir.Program, opts Options) string {
 	e.found, e.finderList = map[types.Type]string{}, []types.Type{}
 	e.fits, e.inlined = map[types.Type]bool{}, []types.Type{}
 	e.entries = map[string]string{}
+	e.on = target.Or(opts.Target)
+	e.layout = e.on.Layout
+	if opts.wrong.Pointer != 0 {
+		e.layout = opts.wrong
+	}
 	e.twins = lendsForWriting(p)
 	e.allocating = rtir.Allocating()
 	e.m = llvmir.New(path.Base(strings.ReplaceAll(p.File.Path, "\\", "/")))
@@ -109,7 +124,7 @@ func Emit(p mir.Program, opts Options) string {
 	e.finders()
 	entry := e.entryPoint()
 
-	groups := rtir.Select(e.used)
+	groups := rtir.Select(e.used, e.on)
 	provided := map[string]bool{}
 	for _, g := range groups {
 		for _, r := range g.Routines {
@@ -168,8 +183,14 @@ func (e *emitter) marked(text string) string {
 
 // neverEntered is the room for variables, in bytes, from which a function is not
 // entered at all: 2 GiB. No stack cb knows holds it, and past 4 GiB the frames of some
-// targets are no longer laid out right.
-const neverEntered = 1 << 31
+// targets are no longer laid out right. On a target whose link sets the size of the
+// stack, a frame of that size or more never fits.
+func (e *emitter) neverEntered() int64 {
+	if e.on.Stack > 0 && e.on.Stack < 1<<31 {
+		return e.on.Stack
+	}
+	return 1 << 31
+}
 
 // takes adds to the room the slots of the function take. The sum is held at the
 // largest number it can be, so it never wraps to a small one.
@@ -183,7 +204,7 @@ func (e *emitter) takes(size int64) {
 
 // room adds a slot for a value of a type to the entry block and returns its address.
 func (e *emitter) room(t types.Type) string {
-	e.takes(e.p.Types.Size(t, layout))
+	e.takes(e.p.Types.Size(t, e.layout))
 	return e.slot(e.ty(t))
 }
 
@@ -214,7 +235,7 @@ func (e *emitter) define(comment string, name string, params []string, lines []s
 	text := "stack overflow: " + needs + " " + strconv.FormatInt(e.frame, 10) + " bytes of stack"
 	pos, size := e.position(span)
 	out = append(out, "define internal void "+name+"("+list+")"+e.attributes()+" {", "entry:")
-	if e.frame >= neverEntered {
+	if e.frame >= e.neverEntered() {
 		// The largest number there is: more than any stack has.
 		out = append(out, "  call void "+e.rt("cb.stack.room")+"(i64 -1, ptr "+e.m.Constant(text)+", i64 "+strconv.Itoa(len(text))+", ptr "+pos+", i64 "+size+")")
 		out = append(out, "  unreachable", "}")
@@ -424,7 +445,7 @@ func (e *emitter) function(f mir.Func) string {
 		default:
 			e.addr[local] = "%l" + strconv.Itoa(int(local))
 			e.head = append(e.head, "  "+e.addr[local]+" = alloca "+e.ty(l.Type))
-			e.takes(e.p.Types.Size(l.Type, layout))
+			e.takes(e.p.Types.Size(l.Type, e.layout))
 			e.head = append(e.head, "  store "+e.ty(l.Type)+" "+name+", ptr "+e.addr[local])
 			params = append(params, e.ty(l.Type)+" "+name)
 		}
@@ -440,10 +461,10 @@ func (e *emitter) function(f mir.Func) string {
 		e.addr[i] = "%l" + strconv.Itoa(i)
 		if l.Ref {
 			e.head = append(e.head, "  "+e.addr[i]+" = alloca ptr")
-			e.takes(layout.Pointer)
+			e.takes(e.layout.Pointer)
 		} else {
 			e.head = append(e.head, "  "+e.addr[i]+" = alloca "+e.ty(l.Type))
-			e.takes(e.p.Types.Size(l.Type, layout))
+			e.takes(e.p.Types.Size(l.Type, e.layout))
 		}
 	}
 	for i, block := range f.Blocks {

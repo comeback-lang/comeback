@@ -201,10 +201,7 @@ func TestProgramChecksItsRooms(t *testing.T) {
 		if status != 0 || out != "1 7\n" || stderr != "" {
 			t.Errorf("%s: the program printed %q and ended with status %d", level, out, status)
 		}
-		wrong := ""
-		emit.WithLayout(types.Layout{Pointer: 4}, func() {
-			wrong = emit.Emit(program, emit.Options{})
-		})
+		wrong := emit.Emit(program, emit.WrongLayout(types.Layout{Pointer: 4}))
 		if strings.Contains(wrong, "[1 x i64]") || !strings.Contains(wrong, "{ i8, [1 x i32] }") {
 			t.Fatalf("the wrong layout did not make the room of the union too small")
 		}
