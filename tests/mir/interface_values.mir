@@ -248,22 +248,22 @@ b0:
     _2 = move _1
     _21 = true
     end _1, _0
-    _3 = call main.twice(lend _2) -> b1 unwind b10
+    _3 = call main.twice(lend _2) -> b1 unwind b22
 b1:
-    _4 = call main.side(lend _2) -> b2 unwind b10
+    _4 = call main.side(lend _2) -> b2 unwind b22
 b2:
     _21 = false
-    _5 = call main.widen(move _2) -> b3 unwind b10
+    _5 = call main.widen(move _2) -> b3 unwind b22
 b3:
-    _6 = call main.name(lend _5) -> b4 unwind b11
+    _6 = call main.name(lend _5) -> b4 unwind b21
 b4:
     _7 = interface any(1)
     _8 = interface any("1")
-    _9 = call main.same(lend _7, lend _8) -> b5 unwind b12
+    _9 = call main.same(lend _7, lend _8) -> b5 unwind b18
 b5:
     _10 = make(map[any]int)
     _11 = interface any(2)
-    _12 = call main.count(lend _10, lend _11) -> b6 unwind b13
+    _12 = call main.count(lend _10, lend _11) -> b6 unwind b16
 b6:
     println(_3, _4, _6, _9, _12)
     drop _11
@@ -274,17 +274,17 @@ b6:
     drop _5
     end _11, _10, _8, _7, _6, _5
     _13 = build Count(4)
-    _14 = call main.area(_13) -> b7 unwind b14
+    _14 = call main.area(_13) -> b7 unwind b15
 b7:
     _15 = zero Square
     _15.side = 1, first value
     _16 = build Square(_15)
-    _17 = call main.store(_16) -> b8 unwind b15
+    _17 = call main.store(_16) -> b8 unwind b13
 b8:
     _18 = zero Square
     _18.side = 1, first value
     _19 = interface any(_18)
-    _20 = call main.same(lend _17, lend _19) -> b9 unwind b16
+    _20 = call main.same(lend _17, lend _19) -> b9 unwind b10
 b9:
     println(_14, _20)
     drop _19
@@ -294,48 +294,55 @@ b9:
     _21 = false
     return
 b10:
-    branch _21, b17, b18
-b11:
-    drop _5
-    end _5, _2
-    _21 = false
-    resume
-b12:
-    drop _8
-    drop _7
-    drop _6
-    drop _5
-    end _8, _7, _6, _5, _2
-    _21 = false
-    resume
-b13:
-    drop _11
-    drop _10
-    drop _8
-    drop _7
-    drop _6
-    drop _5
-    end _11, _10, _8, _7, _6, _5, _2
-    _21 = false
-    resume
-b14:
-    end _13, _2
-    _21 = false
-    resume
-b15:
-    end _16, _15, _13, _2
-    _21 = false
-    resume
-b16:
     drop _19
+    end _19
+    goto b11
+b11:
+    end _18
+    goto b12
+b12:
     drop _17
-    end _19, _18, _17, _16, _15, _13, _2
-    _21 = false
-    resume
+    end _17
+    goto b13
+b13:
+    end _16
+    goto b14
+b14:
+    end _15
+    goto b15
+b15:
+    end _13
+    goto b22
+b16:
+    drop _11
+    end _11
+    goto b17
 b17:
-    drop _2
+    drop _10
+    end _10
     goto b18
 b18:
+    drop _8
+    end _8
+    goto b19
+b19:
+    drop _7
+    end _7
+    goto b20
+b20:
+    drop _6
+    end _6
+    goto b21
+b21:
+    drop _5
+    end _5
+    goto b22
+b22:
+    branch _21, b23, b24
+b23:
+    drop _2
+    goto b24
+b24:
     end _2
     _21 = false
     resume

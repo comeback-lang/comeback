@@ -136,10 +136,10 @@ b3:
     _5 = _5 + 1
     goto b1
 b4:
-    _9 = call main.total(lend _3) -> b5 unwind b24
+    _9 = call main.total(lend _3) -> b5 unwind b26
 b5:
     println(_9)
-    call main.bump(&_3) -> b6 unwind b24
+    call main.bump(&_3) -> b6 unwind b26
 b6:
     _10 = make(map[string][]int)
     _11 = move _10
@@ -192,7 +192,7 @@ b11:
 b12:
     _31 = &mut _27[_28]
     _32 = len(_31)
-    check index 0 < _32 -> b15 unwind b25
+    check index 0 < _32 -> b15 unwind b24
 b13:
     _28 = _28 + 1
     goto b11
@@ -239,13 +239,15 @@ b23:
     end _34, _26, _11, _3
     return
 b24:
+    drop _26
+    end _26
+    goto b25
+b25:
+    drop _11
+    end _11
+    goto b26
+b26:
     drop _3
     end _3
-    resume
-b25:
-    drop _26
-    drop _11
-    drop _3
-    end _26, _11, _3
     resume
 }

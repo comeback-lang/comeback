@@ -24,13 +24,13 @@ b1:
     return
 b2:
     _7 = len(_0)
-    check high bound 1 <= _7 -> b4 unwind b7
+    check high bound 1 <= _7 -> b4 unwind b8
 b3:
     goto b2
 b4:
     _8 = _0[0:1]
     _9 = len(_0)
-    check low bound 1 <= _9 -> b5 unwind b8
+    check low bound 1 <= _9 -> b5 unwind b7
 b5:
     _10 = _0[1:_9]
     _1 = build value(_8, _10)
@@ -42,11 +42,11 @@ b5:
 b6:
     unreachable
 b7:
+    drop _8
+    end _8
     drop _0
     resume
 b8:
-    drop _8
-    end _8
     drop _0
     resume
 }
@@ -147,14 +147,14 @@ func main.main() {
     _5 int
 b0:
     _0 = build some("abc")
-    _1 = call main.length(_0) -> b1 unwind b5
+    _1 = call main.length(_0) -> b1 unwind b6
 b1:
     _2 = build none
-    _3 = call main.length(_2) -> b2 unwind b6
+    _3 = call main.length(_2) -> b2 unwind b5
 b2:
-    _4 = call main.halves("xyz") -> b3 unwind b6
+    _4 = call main.halves("xyz") -> b3 unwind b5
 b3:
-    _5 = call main.halves("x") -> b4 unwind b6
+    _5 = call main.halves("x") -> b4 unwind b5
 b4:
     println(_1, _3, _4, _5)
     drop _2
@@ -162,12 +162,11 @@ b4:
     end _2, _0
     return
 b5:
+    drop _2
+    end _2
+    goto b6
+b6:
     drop _0
     end _0
-    resume
-b6:
-    drop _2
-    drop _0
-    end _2, _0
     resume
 }

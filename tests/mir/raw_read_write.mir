@@ -96,7 +96,7 @@ b0:
     _3 = data(_2)
     _4 = make([]int, 1, 1)
     _4[0] = 3, first value
-    _5 = call main.rotate(_3, move _4) -> b1 unwind b4
+    _5 = call main.rotate(_3, move _4) -> b1 unwind b6
 b1:
     _6 = move _5
     end _5, _4, _3
@@ -106,7 +106,7 @@ b1:
 b2:
     _9 = len(_2[0])
     _10 = data(_6)
-    _11 = call main.sum(_10, 2) -> b3 unwind b6
+    _11 = call main.sum(_10, 2) -> b3 unwind b4
 b3:
     println(_7, _9, _11)
     end _10
@@ -115,17 +115,20 @@ b3:
     end _6, _2
     return
 b4:
-    drop _2
-    end _4, _3, _2
-    resume
+    end _10
+    goto b5
 b5:
     drop _6
-    drop _2
-    end _6, _2
-    resume
+    end _6
+    goto b8
 b6:
-    drop _6
+    end _4
+    goto b7
+b7:
+    end _3
+    goto b8
+b8:
     drop _2
-    end _10, _6, _2
+    end _2
     resume
 }

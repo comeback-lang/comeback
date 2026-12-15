@@ -31,6 +31,8 @@ b1:
     return
 b2:
     _5 = run deferred _0
+    goto b3
+b3:
     end _3
     resume
 }

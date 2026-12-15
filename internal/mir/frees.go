@@ -72,16 +72,19 @@ type freeCheck struct {
 	flagOf   []int32  // by local: for a drop flag, the local it speaks of; -1 otherwise
 	width    []uint   // by local: how many bits its worlds have
 	lost     []bool   // by local: the pass gave up on it
-	in       [][][]uint64
+	in       [][]piece
 	reached  []bool
-	st       [][]uint64 // by local: its worlds at the point the walk is at
+	st       []piece // the worlds of every local at the point the walk is at
+	mine     []bool  // by piece of st: the walk made it and nothing else holds it yet
+	held     []int32 // the pieces that are mine
+	clean    []int8  // by number of a piece: 1 when no local in it owns anything
 	report   bool
 	where    string
 	problems []string
 }
 
 func newFreeCheck(p Program, f Func) freeCheck {
-	c := freeCheck{p: p, f: f, spots: []spot{}, root: []int32{}, flagBit: []uint64{}, flagOf: []int32{}, width: []uint{}, lost: []bool{}, in: [][][]uint64{}, reached: []bool{}, st: [][]uint64{}, problems: []string{}}
+	c := freeCheck{p: p, f: f, spots: []spot{}, root: []int32{}, flagBit: []uint64{}, flagOf: []int32{}, width: []uint{}, lost: []bool{}, in: [][]piece{}, reached: []bool{}, st: []piece{}, mine: []bool{}, held: []int32{}, clean: []int8{}, problems: []string{}}
 	isFlag := map[int32]bool{}
 	for _, flag := range f.Flags {
 		isFlag[flag.Local] = true
@@ -233,8 +236,88 @@ func (c *freeCheck) name(place Place) string {
 
 // Worlds. A set of worlds is a sorted list without repeats, and is never changed once
 // it is made: the states of two points may share one.
+//
+// A state holds the sets of every local, in pieces of pieceLocals locals each. A piece
+// is not changed either once a second state holds it, and its number says what it holds:
+// two pieces with one number are the same sets. So the state of a block is taken over
+// by handing on its pieces, a statement copies only the piece of the local it changes,
+// and a join looks only into the pieces whose numbers differ. A function with a long
+// literal has thousands of locals and thousands of blocks, and its states differ from
+// one block to the next in a few locals: copying every set at every block took time
+// that grew with the square of the length of the literal.
+
+// pieceLocals is how many locals one piece of a state holds.
+const pieceLocals = 32
+
+type piece struct {
+	id   int32
+	sets [][]uint64 // by local of the piece: its worlds
+}
+
+// mint numbers a new piece.
+func (c *freeCheck) mint() int32 {
+	c.clean = append(c.clean, 0)
+	return int32(len(c.clean) - 1)
+}
+
+// get returns the worlds of a local at the point the walk is at.
+func (c *freeCheck) get(local int32) []uint64 {
+	return c.st[local/pieceLocals].sets[local%pieceLocals]
+}
+
+// set gives a local its worlds at the point the walk is at. It gives up on a local
+// that has more worlds than the pass keeps.
+func (c *freeCheck) set(local int32, worlds []uint64) {
+	k := local / pieceLocals
+	if !c.mine[k] {
+		sets := [][]uint64{}
+		sets = append(sets, c.st[k].sets...)
+		c.st[k] = piece{id: c.mint(), sets: sets}
+		c.mine[k] = true
+		c.held = append(c.held, k)
+	}
+	c.st[k].sets[local%pieceLocals] = worlds
+	if len(worlds) > maxWorlds {
+		c.lost[local] = true
+	}
+}
+
+// share ends the walk's hold on the pieces it made: another state holds them now.
+func (c *freeCheck) share() {
+	for _, k := range c.held {
+		c.mine[k] = false
+	}
+	c.held = []int32{}
+}
+
+// pieces cuts the sets of every local into the pieces of a state.
+func (c *freeCheck) pieces(all [][]uint64) []piece {
+	out := []piece{}
+	for i, worlds := range all {
+		if i%pieceLocals == 0 {
+			out = append(out, piece{id: c.mint(), sets: [][]uint64{}})
+		}
+		last := len(out) - 1
+		sets := out[last].sets
+		sets = append(sets, worlds)
+		out[last].sets = sets
+	}
+	return out
+}
 
 func tidy(worlds []uint64) []uint64 {
+	// Most sets hold one world or are in order already: a long function has thousands
+	// of locals, and this runs for each of them at every statement that touches one.
+	rising := true
+	for i := 1; i < len(worlds); i++ {
+		if worlds[i] <= worlds[i-1] {
+			rising = false
+			break
+		}
+	}
+	if rising {
+		return worlds
+	}
 	sort.Slice(worlds, func(i int, j int) bool { return worlds[i] < worlds[j] })
 	out := []uint64{}
 	for i, w := range worlds {
@@ -245,18 +328,34 @@ func tidy(worlds []uint64) []uint64 {
 	return out
 }
 
+// within reports whether every world of a set is in another. Both are in order, so one
+// walk over the two answers it, and nothing is allocated: a join that brings nothing new
+// is the common case, and a function with n ways out joins its whole state n times.
+func within(worlds []uint64, have []uint64) bool {
+	k := 0
+	for _, w := range worlds {
+		for k < len(have) && have[k] < w {
+			k++
+		}
+		if k == len(have) || have[k] != w {
+			return false
+		}
+	}
+	return true
+}
+
 // change puts every world of a local through set and clear.
 func (c *freeCheck) change(local int32, set uint64, clear uint64) {
 	out := []uint64{}
-	for _, w := range c.st[local] {
+	for _, w := range c.get(local) {
 		out = append(out, w&^clear|set)
 	}
-	c.st[local] = tidy(out)
+	c.set(local, tidy(out))
 }
 
 // every reports whether all the bits of mask are set in every world of a local.
 func (c *freeCheck) every(local int32, mask uint64) bool {
-	for _, w := range c.st[local] {
+	for _, w := range c.get(local) {
 		if w&mask != mask {
 			return false
 		}
@@ -340,7 +439,7 @@ func (c *freeCheck) hollow(at int32, w uint64) bool {
 
 // free reports whether a spot owns nothing in any world.
 func (c *freeCheck) free(at int32) bool {
-	for _, w := range c.st[c.spots[at].place.Root] {
+	for _, w := range c.get(c.spots[at].place.Root) {
 		if c.owns(at, w) {
 			return false
 		}
@@ -502,7 +601,7 @@ func (c *freeCheck) drop(s Stmt) {
 	if !c.every(place.Root, n.up|n.self) {
 		c.fail("the allocation of `" + c.name(place) + "` is freed where it may hold no value")
 	}
-	for _, w := range c.st[place.Root] {
+	for _, w := range c.get(place.Root) {
 		if w&n.self != 0 && !c.hollow(at, w) {
 			c.fail("the allocation of `" + c.name(place) + "` is freed while it may still keep a value")
 			break
@@ -513,19 +612,41 @@ func (c *freeCheck) drop(s Stmt) {
 
 // leftover checks that no local still owns anything, but for those in keep.
 func (c *freeCheck) leftover(keep []int32, when string) {
-	for i := range c.f.Locals {
-		local := int32(i)
-		if c.root[local] < 0 || c.lost[local] {
-			continue
-		}
-		kept := false
-		for _, k := range keep {
-			if k == local {
-				kept = true
+	for k := range c.st {
+		// A piece that other states hold too is looked into once: a function with many
+		// ways out asks this of nearly the same state at each of them.
+		direct := c.mine[k]
+		for _, kept := range keep {
+			if kept/pieceLocals == int32(k) {
+				direct = true
 			}
 		}
-		if !kept && !c.free(c.root[local]) {
-			c.fail("`" + c.name(LocalPlace(local)) + "` may still own a value " + when)
+		id := c.st[k].id
+		if !direct && c.clean[id] == 1 {
+			continue
+		}
+		clean := true
+		for i := range c.st[k].sets {
+			local := int32(k)*pieceLocals + int32(i)
+			if c.root[local] < 0 || c.lost[local] {
+				continue
+			}
+			kept := false
+			for _, one := range keep {
+				if one == local {
+					kept = true
+				}
+			}
+			if kept {
+				continue
+			}
+			if !c.free(c.root[local]) {
+				clean = false
+				c.fail("`" + c.name(LocalPlace(local)) + "` may still own a value " + when)
+			}
+		}
+		if !direct && clean {
+			c.clean[id] = 1
 		}
 	}
 }
@@ -646,7 +767,7 @@ func (c *freeCheck) term(t Term, edge func(to int32)) {
 				edge(t.Else)
 				return
 			}
-			all := c.st[of]
+			all := c.get(of)
 			set, clear := []uint64{}, []uint64{}
 			for _, w := range all {
 				if w&c.flagBit[flag] != 0 {
@@ -656,14 +777,14 @@ func (c *freeCheck) term(t Term, edge func(to int32)) {
 				}
 			}
 			if len(set) > 0 {
-				c.st[of] = set
+				c.set(of, set)
 				edge(t.Then)
 			}
 			if len(clear) > 0 {
-				c.st[of] = clear
+				c.set(of, clear)
 				edge(t.Else)
 			}
-			c.st[of] = all
+			c.set(of, all)
 			return
 		}
 		c.operand(t.A)
@@ -728,53 +849,58 @@ func (c *freeCheck) term(t Term, edge func(to int32)) {
 
 // walk follows one block from the state it starts in.
 func (c *freeCheck) walk(block int32, edge func(to int32)) {
-	st := [][]uint64{}
+	st := []piece{}
 	st = append(st, c.in[block]...)
 	c.st = st
+	c.share()
 	b := c.f.Blocks[block]
 	for j, s := range b.Stmts {
 		c.where = "b" + strconv.Itoa(int(block)) + " statement " + strconv.Itoa(j)
 		c.stmt(s)
-		c.cap()
 	}
 	c.where = "b" + strconv.Itoa(int(block)) + " terminator"
 	c.term(b.Term, edge)
 }
 
-// cap gives up on a local that has more worlds than the pass keeps.
-func (c *freeCheck) cap() {
-	for i := range c.st {
-		if len(c.st[i]) > maxWorlds {
-			c.lost[i] = true
-		}
-	}
-}
-
 // join adds the state of one way into a block to what is known where it starts, and
 // reports whether that changed anything.
 func (c *freeCheck) join(to int32) bool {
+	// Whatever happens below, the pieces of the walk are held by a second state, or
+	// were compared with one that the walk may go on to change.
+	c.share()
 	if !c.reached[to] {
 		c.reached[to] = true
-		in := [][]uint64{}
+		in := []piece{}
 		in = append(in, c.st...)
 		c.in[to] = in
 		return true
 	}
 	changed := false
-	for i, worlds := range c.st {
-		have := c.in[to][i]
-		if len(worlds) == 0 || c.lost[i] {
+	for k := range c.st {
+		if c.st[k].id == c.in[to][k].id {
 			continue
 		}
-		all := []uint64{}
-		all = append(all, have...)
-		all = append(all, worlds...)
-		all = tidy(all)
-		if len(all) != len(have) {
-			c.in[to][i] = all
+		copied := false
+		for i, worlds := range c.st[k].sets {
+			local := int32(k)*pieceLocals + int32(i)
+			have := c.in[to][k].sets[i]
+			if len(worlds) == 0 || c.lost[local] || within(worlds, have) {
+				continue
+			}
+			all := []uint64{}
+			all = append(all, have...)
+			all = append(all, worlds...)
+			all = tidy(all)
+			if !copied {
+				sets := [][]uint64{}
+				sets = append(sets, c.in[to][k].sets...)
+				c.in[to][k] = piece{id: c.mint(), sets: sets}
+				copied = true
+			}
+			c.in[to][k].sets[i] = all
 			changed = true
 			if len(all) > maxWorlds {
-				c.lost[i] = true
+				c.lost[local] = true
 			}
 		}
 	}
@@ -808,7 +934,7 @@ func (c *freeCheck) run() {
 	c.report = false
 
 	for range f.Blocks {
-		c.in = append(c.in, [][]uint64{})
+		c.in = append(c.in, []piece{})
 		c.reached = append(c.reached, false)
 	}
 	// Where the function starts its parameters hold the values of the caller, and
@@ -826,7 +952,10 @@ func (c *freeCheck) run() {
 			start[param] = []uint64{c.spots[at].down}
 		}
 	}
-	c.in[0] = start
+	c.in[0] = c.pieces(start)
+	for range c.in[0] {
+		c.mine = append(c.mine, false)
+	}
 	c.reached[0] = true
 	for changed := true; changed; {
 		changed = false

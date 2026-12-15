@@ -197,6 +197,8 @@ b5:
     return
 b6:
     _9 = run deferred _0
+    goto b7
+b7:
     drop _2
     end _2
     resume

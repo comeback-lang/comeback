@@ -55,26 +55,26 @@ b3:
     _4 = _3
     end _3
     _5 = closure main.counter.Add.value[&_4]
-    call main.apply(lend _5, 4) -> b4 unwind b7
+    call main.apply(lend _5, 4) -> b4 unwind b8
 b4:
-    _6 = call main.adder(10) -> b5 unwind b7
+    _6 = call main.adder(10) -> b5 unwind b8
 b5:
     _7 = move _6
     end _6
     _8 = _0
     _9 = _4.n
-    _10 = call value _7(1) -> b6 unwind b8
+    _10 = call value _7(1) -> b6 unwind b7
 b6:
     println(_8, _9, _10)
     drop _7
     end _7, _4, _0
     return
 b7:
-    end _4
-    resume
-b8:
     drop _7
-    end _7, _4
+    end _7
+    goto b8
+b8:
+    end _4
     resume
 }
 

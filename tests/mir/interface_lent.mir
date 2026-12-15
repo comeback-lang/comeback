@@ -100,6 +100,9 @@ b3:
     return
 b4:
     drop _4
-    end _4, _1
+    end _4
+    goto b5
+b5:
+    end _1
     resume
 }

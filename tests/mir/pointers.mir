@@ -151,8 +151,14 @@ b8:
     return
 b9:
     drop _6
+    end _6
+    goto b10
+b10:
     drop _4
+    end _4
+    goto b11
+b11:
     drop _1
-    end _6, _4, _1
+    end _1
     resume
 }

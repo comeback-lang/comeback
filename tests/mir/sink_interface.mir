@@ -90,7 +90,7 @@ b0:
     _0 = zero File
     _0.name = "a", first value
     _1 = interface Closer(move _0)
-    call main.shut(move _1) -> b1 unwind b4
+    call main.shut(move _1) -> b1 unwind b11
 b1:
     end _1, _0
     _2 = zero Pair
@@ -102,23 +102,41 @@ b1:
     _5.name = "c", first value
     _6 = interface Closer(move _5)
     _2.b = move _6, first value
-    call main.second(move _2) -> b2 unwind b5
+    call main.second(move _2) -> b2 unwind b6
 b2:
     end _6, _5, _4, _3, _2
     _7 = zero Pipe
     _7.name = "d", first value
     _8 = build Pipe(move _7)
-    call main.either(move _8) -> b3 unwind b6
+    call main.either(move _8) -> b3 unwind b4
 b3:
     end _8, _7
     return
 b4:
-    end _1, _0
-    resume
+    end _8
+    goto b5
 b5:
-    end _6, _5, _4, _3, _2
+    end _7
     resume
 b6:
-    end _8, _7
+    end _6
+    goto b7
+b7:
+    end _5
+    goto b8
+b8:
+    end _4
+    goto b9
+b9:
+    end _3
+    goto b10
+b10:
+    end _2
+    resume
+b11:
+    end _1
+    goto b12
+b12:
+    end _0
     resume
 }

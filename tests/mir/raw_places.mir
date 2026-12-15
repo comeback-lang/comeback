@@ -65,6 +65,9 @@ b1:
     end _1
     return
 b2:
-    end _3, _1
+    end _3
+    goto b3
+b3:
+    end _1
     resume
 }

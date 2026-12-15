@@ -79,7 +79,9 @@ func main.main() {
     _24 int
     _25 []int
     _26 int
+    _27 flag of _2 bool
 b0:
+    _27 = false
     _0 = zero pair
     _0.name = "a", first value
     _1 = make([]int, 3, 3)
@@ -88,6 +90,7 @@ b0:
     _1[2] = 3, first value
     _0.items = move _1, first value
     _2 = move _0
+    _27 = true
     end _1, _0
     _3 = make([][]int, 2, 2)
     _4 = make([]int, 1, 1)
@@ -100,78 +103,83 @@ b0:
     _6 = move _3
     end _5, _4, _3
     _7 = 1
-    _8 = call main.size(lend _2.items) -> b1 unwind b16
+    _8 = call main.size(lend _2.items) -> b1 unwind b19
 b1:
-    _9 = call main.first(lend _2) -> b2 unwind b16
+    _9 = call main.first(lend _2) -> b2 unwind b19
 b2:
-    _10 = call main.scale(_7, 2) -> b3 unwind b16
+    _10 = call main.scale(_7, 2) -> b3 unwind b19
 b3:
     println(_8, _9, _10)
-    call main.clear0(&_2.items) -> b4 unwind b16
+    call main.clear0(&_2.items) -> b4 unwind b19
 b4:
     _11 = _7
     _12 = len(_6)
-    check index _11 < _12 -> b5 unwind b16
+    check index _11 < _12 -> b5 unwind b19
 b5:
-    call main.clear0(&_6[_11]) -> b6 unwind b16
+    call main.clear0(&_6[_11]) -> b6 unwind b19
 b6:
     _13 = _7
     _14 = len(_6)
-    check index _13 < _14 -> b7 unwind b16
+    check index _13 < _14 -> b7 unwind b19
 b7:
-    _15 = call main.size(lend _6[_13]) -> b8 unwind b16
+    _15 = call main.size(lend _6[_13]) -> b8 unwind b19
 b8:
     _16 = _7
     _17 = len(_6)
-    check index _16 < _17 -> b9 unwind b16
+    check index _16 < _17 -> b9 unwind b19
 b9:
     _18 = len(_6[_16])
-    check high bound 1 <= _18 -> b10 unwind b16
+    check high bound 1 <= _18 -> b10 unwind b19
 b10:
-    check low bound 0 <= 1 -> b11 unwind b16
+    check low bound 0 <= 1 -> b11 unwind b19
 b11:
     _19 = _6[_16][0:1]
-    _20 = call main.size(lend _19) -> b12 unwind b16
+    _20 = call main.size(lend _19) -> b12 unwind b19
 b12:
     _21 = make([]int, 1, 1)
     _21[0] = 7, first value
-    _22 = call main.size(lend _21) -> b13 unwind b17
+    _22 = call main.size(lend _21) -> b13 unwind b18
 b13:
     println(_15, _20, _22)
     drop _21
     end _21
     _23 = move _2
-    _24 = call main.keep(move _23.items) -> b14 unwind b18
+    _27 = false
+    _24 = call main.keep(move _23.items) -> b14 unwind b17
 b14:
     _25 = make([]int, 1, 1)
     _25[0] = 8, first value
-    _26 = call main.keep(move _25) -> b15 unwind b19
+    _26 = call main.keep(move _25) -> b15 unwind b16
 b15:
     println(_24, _26)
     end _25
     drop _23.name
     drop _6
     end _23, _7, _6, _2
+    _27 = false
     return
 b16:
-    drop _6
-    drop _2
-    end _6, _2
-    resume
+    end _25
+    goto b17
 b17:
-    drop _21
-    drop _6
-    drop _2
-    end _21, _6, _2
-    resume
+    drop _23.name
+    end _23
+    goto b19
 b18:
-    drop _23.name
-    drop _6
-    end _23, _6, _2
-    resume
+    drop _21
+    end _21
+    goto b19
 b19:
-    drop _23.name
     drop _6
-    end _25, _23, _6, _2
+    end _6
+    goto b20
+b20:
+    branch _27, b21, b22
+b21:
+    drop _2
+    goto b22
+b22:
+    end _2
+    _27 = false
     resume
 }

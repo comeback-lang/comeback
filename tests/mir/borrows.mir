@@ -195,7 +195,7 @@ b0:
     _0[0] = move _1, first value
     _2 = move _0
     end _1, _0
-    call main.write(&_2, 0) -> b1 unwind b9
+    call main.write(&_2, 0) -> b1 unwind b16
 b1:
     _3 = make([]int, 3, 3)
     _3[0] = 1, first value
@@ -203,12 +203,12 @@ b1:
     _3[2] = 3, first value
     _4 = move _3
     end _3
-    call main.window(&_4) -> b2 unwind b10
+    call main.window(&_4) -> b2 unwind b15
 b2:
     _5 = make(map[string]user)
     _6 = move _5
     end _5
-    call main.entry(&_6) -> b3 unwind b11
+    call main.entry(&_6) -> b3 unwind b14
 b3:
     _7 = zero user
     _7.name = "o", first value
@@ -233,10 +233,10 @@ b6:
     _17[1] = 2, first value
     _16.sides = move _17, first value
     _15[0] = move _16, first value
-    _18 = call main.lend(lend _15) -> b7 unwind b13
+    _18 = call main.lend(lend _15) -> b7 unwind b9
 b7:
     _19 = len(_4)
-    check index 1 < _19 -> b8 unwind b13
+    check index 1 < _19 -> b8 unwind b9
 b8:
     println(_13, _14, _18, _4[1])
     drop _15
@@ -249,35 +249,33 @@ b8:
     end _12, _9, _6, _4, _2
     return
 b9:
-    drop _2
-    end _2
-    resume
+    end _17
+    goto b10
 b10:
-    drop _4
-    drop _2
-    end _4, _2
-    resume
+    end _16
+    goto b11
 b11:
-    drop _6
-    drop _4
-    drop _2
-    end _6, _4, _2
-    resume
+    drop _15
+    end _15
+    goto b12
 b12:
     drop _12
-    drop _9
-    drop _6
-    drop _4
-    drop _2
-    end _12, _9, _6, _4, _2
-    resume
+    end _12
+    goto b13
 b13:
-    drop _15
-    drop _12
     drop _9
+    end _9
+    goto b14
+b14:
     drop _6
+    end _6
+    goto b15
+b15:
     drop _4
+    end _4
+    goto b16
+b16:
     drop _2
-    end _17, _16, _15, _12, _9, _6, _4, _2
+    end _2
     resume
 }

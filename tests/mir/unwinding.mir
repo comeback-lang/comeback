@@ -122,17 +122,20 @@ func main.main() {
     _11 Named
     _12 []int
     _13 int
+    _14 flag of _3 bool
 b0:
+    _14 = false
     _0 = call main.fill(2) -> b1
 b1:
     _1 = move _0
     end _0
-    _2 = call main.fill(3) -> b2 unwind b6
+    _2 = call main.fill(3) -> b2 unwind b11
 b2:
     _3 = move _2
+    _14 = true
     end _2
     _4 = len(_1)
-    check high bound 1 <= _4 -> b3 unwind b7
+    check high bound 1 <= _4 -> b3 unwind b10
 b3:
     _1 = truncate _1[0:1]
     _5 = len(_1)
@@ -145,8 +148,9 @@ b3:
 b4:
     _10 = zero Box
     _10.items = move _3, first value
+    _14 = false
     _11 = interface Named(move _10)
-    _12 = call main.takes(move _11) -> b5 unwind b9
+    _12 = call main.takes(move _11) -> b5 unwind b6
 b5:
     _13 = len(_12)
     println(_9, _13)
@@ -156,27 +160,33 @@ b5:
     end _12, _11, _10, _8, _7
     drop _1
     end _3, _1
+    _14 = false
     return
 b6:
+    end _11
+    goto b7
+b7:
+    end _10
+    goto b8
+b8:
+    drop _8
+    end _8
+    goto b9
+b9:
+    drop _7
+    end _7
+    goto b10
+b10:
+    branch _14, b12, b13
+b11:
     drop _1
     end _1
     resume
-b7:
+b12:
     drop _3
-    drop _1
-    end _3, _1
-    resume
-b8:
-    drop _8
-    drop _7
-    drop _3
-    drop _1
-    end _8, _7, _3, _1
-    resume
-b9:
-    drop _8
-    drop _7
-    drop _1
-    end _11, _10, _8, _7, _3, _1
-    resume
+    goto b13
+b13:
+    end _3
+    _14 = false
+    goto b11
 }
