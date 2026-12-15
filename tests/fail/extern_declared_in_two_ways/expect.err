@@ -1,8 +1,8 @@
 error[E1105]: the C function `toupper` is declared in two ways
   at fail/extern_declared_in_two_ways/main.cb:9:13
   |
-9 | extern func toupper(ch c.char) c.char
-  |             ^^^^^^^^^^^^^^^^^^^^^^^^^ here it takes (an integer of 8 bits with a sign) and returns an integer of 8 bits with a sign
+9 | extern func toupper(ch c.schar) c.schar
+  |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^ here it takes (an integer of 8 bits with a sign) and returns an integer of 8 bits with a sign
   at fail/extern_declared_in_two_ways/text/text.cb:5:13
   |
 5 | extern func toupper(ch c.int) c.int

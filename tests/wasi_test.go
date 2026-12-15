@@ -152,7 +152,10 @@ func TestWasiExternMismatch(t *testing.T) {
 	for _, want := range []string{
 		"error[E0309]: the C function `labs` does not take and return what this declaration says\n",
 		"5 | extern func labs(n int64) int64\n  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ declared here: the program calls it as `(i64) -> i64`\n",
-		"note: the linker said: function signature mismatch: labs; the C library of wasm32-wasip1 (`libc.a(labs.c.obj)`) defines it as `(i32) -> i32`\n",
+		// The member of the library is named as its build named it: `labs.c.obj` in
+		// one wasi-libc, `labs.o` in another.
+		"note: the linker said: function signature mismatch: labs; the C library of wasm32-wasip1 (`libc.a(labs.",
+		")`) defines it as `(i32) -> i32`\n",
 		"cb: found 1 error; run `cb explain E0309` to read more about it\n",
 	} {
 		if !strings.Contains(res.Stderr, want) {

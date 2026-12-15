@@ -6,7 +6,7 @@ import (
 	"example.com/app/text"
 )
 
-extern func toupper(ch c.char) c.char
+extern func toupper(ch c.schar) c.schar
 
 func main() {
 	unsafe {
