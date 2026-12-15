@@ -32,7 +32,9 @@ It runs what CI runs, in the same order: the gofmt check, `go vet` and the Conve
 analyzer, the unit tests and the golden suite. If your change touches generated code or what
 a program needs at run time, run `just sanitize` as well. If it touches behavior that
 comeback shares with Go, run `just compat`. If it touches the syntax, update the grammars in
-`editors/` and run `just editors`: their tests fail until they read the new syntax.
+`editors/` and run `just editors`: their tests fail until they read the new syntax. If it
+touches the ownership checker, MIR or its JSON form, run `just proof-oracle`, which needs
+Lean: see [proof/README.md](proof/README.md).
 
 comeback is built with `just`. Please do not add a Makefile.
 

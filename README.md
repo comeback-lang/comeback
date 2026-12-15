@@ -631,8 +631,13 @@ just compat       # the programs that are also Go programs must print the same i
 just sanitize     # the golden programs again, under AddressSanitizer and its leak checker
 just wasi         # the programs that must run, built for WebAssembly and run under Node
 just editors      # the grammars and the VS Code extension (see Editors, below)
+just proof        # the model of the ownership rules in Lean, and its proofs
+just proof-oracle # cb's ownership checker compared with that model, over the test programs
 just              # lists every recipe
 ```
+
+The two `proof` recipes need Lean, through [elan](https://github.com/leanprover/elan), and
+skip with a message without it; nothing else does. See [proof/README.md](proof/README.md).
 
 ### WebAssembly
 
@@ -724,6 +729,7 @@ against its hash.
 | `tools/cbvet` | the analyzer that keeps Stage 0 inside Convertible Go |
 | `tools/cbtokens` | what the compiler reads each token as, for the tests of the grammars |
 | `editors/` | the TextMate and tree-sitter grammars and the VS Code extension |
+| `proof/` | the model of the ownership rules in Lean 4, the proof that its checker is sound, and `cbmodel`, which CI runs beside `cb` |
 | `tests/` | the golden harness, with programs that must run (`run/`), programs the compiler must reject (`fail/`), programs with their expected MIR (`mir/`) and libraries that only `cb check` takes (`check/`) |
 
 ## Contributing
@@ -753,6 +759,11 @@ from, and the one the language is built on.
   access to whatever is being mutated.
 * **LLVM**: the back end. `cb` runs every safety check in its own front end, then hands
   LLVM IR to clang, and LLVM optimizes the program and generates code for every target.
+* **Lean**: the proof. The core of comeback's ownership rules, for sequential safe code, is
+  modeled in Lean 4 and proven sound there: code the model's checker accepts never uses a
+  value that was moved out or never given, never uses a borrow after what it borrows was
+  written, moved or went out of scope, and never copies a value that has a single owner.
+  The compiler is tested against that model in CI on every change ([proof/](proof/README.md)).
 
 Single ideas also came from Inko, Vale, Pony, Koka, Zig and V. From all of them comeback
 borrows ideas and keywords, not code; should code ever be ported from one of them, its
