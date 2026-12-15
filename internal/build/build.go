@@ -51,11 +51,34 @@ func Middle(file source.File) (mir.Program, []diag.Diagnostic) {
 	return program, diags
 }
 
+// Lowered loads the program that targets name, as cb build does, and returns its MIR as
+// lowering leaves it: before the verifier, the ownership checker and drop elaboration.
+// The test of the model of the ownership rules under proof/ gives the model this MIR,
+// so that the model judges the program the ownership checker judges, also one the
+// checker rejects. A mistake found before lowering is returned as cb build reports it.
+func Lowered(targets []string) (mir.Program, []diag.Diagnostic) {
+	prog, found := load.Load(targets)
+	lowered, _, diags := front(prog, found, target.Native, true)
+	return lowered, diags
+}
+
 // middle runs the passes on a program that the loader found, with what the loader
 // reported. It returns the MIR, and the file that the messages are shown against.
 // asProgram says that the package named must be a program, as it must be to build or
 // run it; cb check checks any package.
 func middle(prog load.Program, found []diag.Diagnostic, on target.Target, asProgram bool) (mir.Program, source.File, []diag.Diagnostic) {
+	lowered, file, diags := front(prog, found, on, asProgram)
+	if len(diags) > 0 {
+		return mir.Program{}, file, diags
+	}
+	program, diags := checked(lowered)
+	return program, prog.File, diags
+}
+
+// front runs the passes up to lowering, as middle does, and returns the MIR that
+// lowering made, or what an earlier pass found, with the file that the messages are
+// shown against.
+func front(prog load.Program, found []diag.Diagnostic, on target.Target, asProgram bool) (mir.Program, source.File, []diag.Diagnostic) {
 	if len(prog.Packages) == 0 {
 		// Loading stopped before a file of the program was read.
 		return mir.Program{}, prog.Shown, found
@@ -102,8 +125,7 @@ func middle(prog load.Program, found []diag.Diagnostic, on target.Target, asProg
 	// A library has no function main to start at: cb check checks it, and nothing
 	// builds it.
 	lowered.Library = !asProgram && info.Packages[info.Target].Name != "main"
-	program, diags := checked(lowered)
-	return program, prog.File, diags
+	return lowered, prog.File, []diag.Diagnostic{}
 }
 
 // checked runs the passes on MIR that follow lowering.

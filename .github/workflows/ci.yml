@@ -161,6 +161,12 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      # The oracle is a Go test: it lowers the programs of the corpus for the model.
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: false
+
       - name: Install just
         run: |
           sudo apt-get update
@@ -190,6 +196,7 @@ jobs:
       - name: Show the toolchain
         working-directory: proof
         run: |
+          go version
           just --version
           elan --version
           lake --version
@@ -199,3 +206,8 @@ jobs:
           # A missing toolchain fails the job rather than skip the proofs.
           CB_PROOF: required
         run: just proof
+
+      - name: Oracle
+        env:
+          CB_PROOF: required
+        run: just proof-oracle

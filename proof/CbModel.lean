@@ -1,4 +1,6 @@
 import CbModel.Format
+import CbModel.Mir
+import CbModel.Codec
 
 /-!
 # The model of comeback's ownership rules

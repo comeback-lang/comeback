@@ -86,6 +86,26 @@ proof:
     lake build
     lake env lean Axioms.lean
 
+# The model of the ownership rules as an oracle for the compiler: builds the command
+# cbmodel under proof/ and runs the tests of tests/proof_test.go, which lower every program
+# of the corpus and give its MIR to the model. For now they check that the model reads the
+# JSON of each program and writes it back unchanged. Skipped with a message where lake is
+# missing (CB_PROOF=required fails then).
+proof-oracle:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    PATH="$PATH:$HOME/.elan/bin"
+    if ! command -v lake >/dev/null 2>&1; then
+        if [ "${CB_PROOF:-}" = "required" ]; then
+            echo "error: lake is missing, and CB_PROOF=required asks for the oracle"
+            exit 1
+        fi
+        echo "skipped: lake is missing; install elan to run the oracle"
+        exit 0
+    fi
+    (cd proof && lake build cbmodel)
+    CB_PROOF="${CB_PROOF:-1}" CB_MODEL="{{justfile_directory()}}/proof/.lake/build/bin/cbmodel" go test ./tests -run '^TestProof' -count=1 -v
+
 # Linux x86-64 only, as the CI job of the editors; the download is checked against its
 # pinned hash.
 # Download the pinned tree-sitter command line tool into _OUT/tools, unless it is there.
