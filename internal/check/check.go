@@ -177,6 +177,9 @@ type Object struct {
 	// one. Such a constant has the type of the enum, and its line is one of the enum's
 	// body, where `from` counts only a line that gives values.
 	member int32
+	// above is set for a member of a closed enum that has members above it: the object
+	// of the last of them. A member that is given no value counts on from that one.
+	above int32
 	// undecided is set for a local slice declared without a value, until its first
 	// assignment says whether it owns its elements or holds a window. consumedAt and
 	// writtenAt are where it was first given away and first written through.
@@ -742,9 +745,23 @@ type checker struct {
 	// read: types.Invalid when it is no integer type, which was reported.
 	enums map[int32][]int32
 	bases map[int32]types.Type
-	// flawedLine holds the lines of an enum whose expression was reported: a line
-	// below that repeats one of them says nothing again.
-	flawedLine map[int32]bool
+	// countCycle is the member of a closed enum whose value was being computed when a
+	// member below it, which is given no value and so counts on from it, was needed:
+	// the member is defined in terms of itself, which is reported where it names the
+	// one below. Zero when there is none.
+	countCycle int32
+	// circled holds the closed enums whose declaration was reported as a circle: one
+	// circle, one message, wherever else in the declaration it shows again.
+	circled map[int32]bool
+	// basing holds the closed enums whose integer type is being read, and opened the
+	// types whose declaration is being resolved, the innermost last. Together they say,
+	// where a circle of types closes, whether it goes through the value of a member of
+	// an enum.
+	basing map[int32]bool
+	opened []int32
+	// depth is how many of opened are being resolved now: the list is kept and
+	// written over, never cut.
+	depth int
 	// embedded holds the types that stand alone on a line of an interface and are
 	// interfaces themselves: they give their methods, and are no members.
 	embedded map[int32]bool
@@ -868,7 +885,7 @@ func checkAll(tree syntax.Tree, packages []Package, imports []Import, goal int, 
 	copy(nodes, tree.Nodes)
 	tree.Nodes = nodes
 	tree.Names = tree.Names.Clone()
-	c := checker{tree: tree, fn: -1, enums: map[int32][]int32{}, bases: map[int32]types.Type{}, flawedLine: map[int32]bool{}, importOf: map[int32]int32{}, refusedName: map[int32]bool{}, copiedPlace: map[int32]bool{}, unsure: map[int32]bool{}, uses: map[int32][]int32{}, broken: map[int32]bool{}, embedded: map[int32]bool{}, namedAs: map[int32]types.Type{}, stored: map[types.Type]bool{}, indirectUse: map[edge]bool{}, cleanupUse: map[edge]types.Type{}, funcOf: map[types.Type]int32{}, refused: map[string]bool{}, bound: map[int32]operand{}, windowLent: map[int32]source.Span{}, loopLent: map[int32]source.Span{}, kept: map[int32]source.Span{}, asValue: map[int32]bool{}, rebinds: map[int32]map[string]int32{}, assignedAgain: map[int32]bool{}, refusedAgain: map[int32]bool{}, windowGiven: map[int32]bool{}, standGiven: map[int32]string{}, standPlace: map[int32]string{}, placed: map[int32]int32{}, externs: map[string]int32{}}
+	c := checker{tree: tree, fn: -1, enums: map[int32][]int32{}, bases: map[int32]types.Type{}, circled: map[int32]bool{}, basing: map[int32]bool{}, importOf: map[int32]int32{}, refusedName: map[int32]bool{}, copiedPlace: map[int32]bool{}, unsure: map[int32]bool{}, uses: map[int32][]int32{}, broken: map[int32]bool{}, embedded: map[int32]bool{}, namedAs: map[int32]types.Type{}, stored: map[types.Type]bool{}, indirectUse: map[edge]bool{}, cleanupUse: map[edge]types.Type{}, funcOf: map[types.Type]int32{}, refused: map[string]bool{}, bound: map[int32]operand{}, windowLent: map[int32]source.Span{}, loopLent: map[int32]source.Span{}, kept: map[int32]source.Span{}, asValue: map[int32]bool{}, rebinds: map[int32]map[string]int32{}, assignedAgain: map[int32]bool{}, refusedAgain: map[int32]bool{}, windowGiven: map[int32]bool{}, standGiven: map[int32]string{}, standPlace: map[int32]string{}, placed: map[int32]int32{}, externs: map[string]int32{}}
 	n := len(tree.Nodes)
 	c.info = Info{
 		Types:      types.New(),

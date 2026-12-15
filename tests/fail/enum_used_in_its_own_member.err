@@ -1,0 +1,31 @@
+error[E0216]: `Grid` is defined in terms of itself
+  at fail/enum_used_in_its_own_member.cb:7:17
+  |
+6 | type Grid enum {
+  |      ~~~~ `Grid` is declared here
+7 |     Cells = len([3]Grid{})
+  |                    ^^^^ `Grid` is used here, while the values of its members are computed
+  |
+note: a closed enum is complete when the value of every member is known; until then it is the type of no value, so the value of a member cannot need one
+
+error[E0216]: `Slot` is defined in terms of itself
+  at fail/enum_used_in_its_own_member.cb:19:7
+   |
+11 | type Slot enum {
+   |      ~~~~ `Slot` is declared here
+  ...
+19 |     slot Slot
+   |          ^^^^ `Slot` is used here, while the values of its members are computed
+   |
+note: a closed enum is complete when the value of every member is known; until then it is the type of no value, so the value of a member cannot need one
+
+error[E0216]: `Side` is defined in terms of itself
+  at fail/enum_used_in_its_own_member.cb:24:18
+   |
+24 |     Side = len([int(Side) + 1]Tile{})
+   |     ~~~~ `Side` is declared here
+   |                     ^^^^ `Side` is used here, inside its own declaration
+   |
+note: the value of a constant must be known before the constant is used
+
+cb: found 3 errors; run `cb explain E0216` to read more about the first

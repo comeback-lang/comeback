@@ -1,0 +1,25 @@
+package main
+
+// `Second` has no value, so it counts on from `First`, which is written with it.
+type Order enum {
+	First = Second + 1
+	Second
+}
+
+// The same through two members, and through a constant outside the enum.
+type Chain enum {
+	Head = Tail
+	Middle
+	Tail
+}
+
+type Far enum {
+	Near = Outside
+	Beyond
+}
+
+const Outside = Beyond
+
+func main() {
+	_, _, _ = First, Head, Near
+}

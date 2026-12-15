@@ -1,0 +1,12 @@
+error[E0402]: `2` is an integer constant, but variable `s` is `wire.Signal`
+  at fail/enum_constant_through_union_not_exported/main.cb:8:22
+  |
+8 |     var s wire.Signal = 2
+  |           ~~~~~~~~~~~ variable `s` is declared here
+  |                         ^ expected `wire.Signal`, found an integer constant
+  |
+note: a `wire.Signal` holds exactly one of: `wire.Opcode`, `wire.Level`
+note: a constant with no type is never taken as a member of a closed enum through a union: what the union holds would hang on the values that the members of `wire.Opcode` and `wire.Level` have, and a member added later could change it
+help: name the member that is meant: `2` is the value of a member of `wire.Opcode` that is not exported and of `wire.Urgent` of `wire.Level`
+
+cb: found 1 error; run `cb explain E0402` to read more about it

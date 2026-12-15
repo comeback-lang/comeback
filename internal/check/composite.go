@@ -1214,17 +1214,31 @@ func (c *checker) mapLit(node int32, t types.Type) bool {
 		if !c.element(en.A, T.Key(t), "the key of `"+c.typeName(t)+"`") {
 			ok = false
 		} else if v := c.info.ValueOf[en.A]; v.Kind != constant.Unknown {
-			if before, twice := first[v.String()]; twice {
+			// Where the keys are of a union or an interface, two keys are one only when
+			// they are of one type too: `Running` of one enum and `Sync` of another may
+			// both be stored as 1, and so may an `int` and a `uint8`.
+			key, shown := v.String(), v.String()
+			own := c.info.TypeOf[c.strip(en.A)]
+			if own != types.Invalid && own != T.Key(t) {
+				key = strconv.Itoa(int(own)) + " " + key
+			}
+			if whole, isInt := constant.ToInt(v); isInt && c.isEnum(own) {
+				// A member is known by its name, and its number is how it is stored.
+				if m, found := c.memberOf(own, whole); found {
+					shown = "`" + m.Name + "`"
+				}
+			}
+			if before, twice := first[key]; twice {
 				c.report(diag.Diagnostic{
 					Code:    diag.InvalidLiteral,
-					Message: "the key " + v.String() + " appears twice in this map literal",
+					Message: "the key " + shown + " appears twice in this map literal",
 					Primary: diag.Label{Span: c.span(en.A), Text: "given again here"},
 					Related: []diag.Label{{Span: c.span(before), Text: "first given here"}},
 					Notes:   []string{"a map holds one value for each key, so the second entry would silently replace the first"},
 				})
 				ok = false
 			}
-			first[v.String()] = en.A
+			first[key] = en.A
 		}
 		if !c.element(en.B, T.Elem(t), "a value of `"+c.typeName(t)+"`") {
 			ok = false

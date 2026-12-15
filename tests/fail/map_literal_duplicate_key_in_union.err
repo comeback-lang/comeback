@@ -1,0 +1,28 @@
+error[E0420]: the key `Running` appears twice in this map literal
+  at fail/map_literal_duplicate_key_in_union.cb:20:47
+   |
+20 |     counts := map[Event]int{Running: 1, Sync: 2, Running: 3}
+   |                             ~~~~~~~ first given here
+   |                                                  ^^^^^^^ given again here
+   |
+note: a map holds one value for each key, so the second entry would silently replace the first
+
+error[E0420]: the key 1 appears twice in this map literal
+  at fail/map_literal_duplicate_key_in_union.cb:23:48
+   |
+23 |     seen := map[any]bool{1: true, uint8(1): true, int(1): false}
+   |                          ~ first given here
+   |                                                   ^^^^^^ given again here
+   |
+note: a map holds one value for each key, so the second entry would silently replace the first
+
+error[E0420]: the key `Idle` appears twice in this map literal
+  at fail/map_literal_duplicate_key_in_union.cb:24:43
+   |
+24 |     states := map[State]string{Idle: "idle", Idle: "at rest"}
+   |                                ~~~~ first given here
+   |                                              ^^^^ given again here
+   |
+note: a map holds one value for each key, so the second entry would silently replace the first
+
+cb: found 3 errors; run `cb explain E0420` to read more about the first

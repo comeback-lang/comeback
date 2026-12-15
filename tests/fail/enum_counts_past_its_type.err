@@ -1,0 +1,51 @@
+error[E0404]: the constant `256` does not fit in `uint8`
+  at fail/enum_counts_past_its_type.cb:5:2
+  |
+3 | type Opcode enum uint8 {
+  |                  ~~~~~ the members of `Opcode` are stored as `uint8`
+4 |     Last = 255
+5 |     Next
+  |     ^^^^ `uint8` cannot hold 256
+  |
+note: `uint8` holds whole numbers from 0 to 255
+note: `Next` is given no value, so it has the value of `Last` plus one, 256
+help: give `Next` a value that `uint8` can hold, or write a wider type after `enum`
+
+error[E0404]: the constant `9223372036854775808` does not fit in `int`
+  at fail/enum_counts_past_its_type.cb:10:2
+   |
+10 |     Over
+   |     ^^^^ `int` cannot hold 9223372036854775808
+   |
+note: `int` holds whole numbers from -9223372036854775808 to 9223372036854775807
+note: `Over` is given no value, so it has the value of `Top` plus one, 9223372036854775808
+note: the members of `Wide` are stored as `int`, since no type follows `enum`
+help: give `Over` a value that `int` can hold, or write a wider type after `enum`
+
+error[E0404]: the constant `128` does not fit in `int8`
+  at fail/enum_counts_past_its_type.cb:15:2
+   |
+13 | type Small enum int8 {
+   |                 ~~~~ the members of `Small` are stored as `int8`
+14 |     _ = 127
+15 |     Past
+   |     ^^^^ `int8` cannot hold 128
+   |
+note: `int8` holds whole numbers from -128 to 127
+note: `Past` is given no value, so it has the value of the line above it plus one, 128
+help: give `Past` a value that `int8` can hold, or write a wider type after `enum`
+
+error[E0404]: the constant `256` does not fit in `uint8`
+  at fail/enum_counts_past_its_type.cb:21:2
+   |
+19 | type Tiny enum uint8 {
+   |                ~~~~~ the members of `Tiny` are stored as `uint8`
+20 |     End = 255
+21 |     _
+   |     ^ `uint8` cannot hold 256
+   |
+note: `uint8` holds whole numbers from 0 to 255
+note: `_` is given no value, so it has the value of `End` plus one, 256
+help: give this line a value that `uint8` can hold, or write a wider type after `enum`
+
+cb: found 4 errors; run `cb explain E0404` to read more about the first

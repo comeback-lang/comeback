@@ -468,11 +468,19 @@ func (c *checker) entryPoints() {
 func (c *checker) resolveType(obj int32) {
 	c.info.Objects[obj].state = resolving
 	spec := c.tree.Node(c.info.Objects[obj].spec)
+	if c.depth < len(c.opened) {
+		c.opened[c.depth] = obj
+	} else {
+		c.opened = append(c.opened, obj)
+	}
+	c.depth++
 	if c.tree.Node(spec.B).Kind == syntax.NodeEnumType {
 		c.resolveEnum(obj)
+		c.depth--
 		return
 	}
 	under := c.typeExpr(spec.B)
+	c.depth--
 	o := c.info.Objects[obj]
 	switch {
 	case under == types.Invalid:
@@ -495,6 +503,12 @@ func (c *checker) resolveType(obj int32) {
 // recursive reports a type that contains itself.
 func (c *checker) recursive(use int32, obj int32) {
 	o := c.info.Objects[obj]
+	if _, enum := c.enums[obj]; enum && c.tree.Node(c.tree.Node(o.spec).B).A != use && c.bases[obj] != types.Invalid {
+		// A closed enum that is named in the value of one of its own members, as the
+		// type of a value. It holds nothing of itself: it is only not complete yet.
+		c.selfReference(use, obj)
+		return
+	}
 	// The use is the integer type under an enum: `type Loop enum Loop`, or two enums
 	// that are each declared over the other.
 	for _, enum := range c.enumObjects() {
@@ -514,6 +528,30 @@ func (c *checker) recursive(use int32, obj int32) {
 			d.Related = []diag.Label{{Span: c.span(o.Ident), Text: "`" + o.Name + "` is declared here"}}
 		}
 		c.report(d)
+		return
+	}
+	if _, enum := c.enums[obj]; enum && c.basing[obj] {
+		// The integer type under the enum is another name of the enum, or is built
+		// from it: `type A enum B { X }` beside `type B = A`.
+		at := c.tree.Node(c.tree.Node(o.spec).B).A
+		c.report(diag.Diagnostic{
+			Code:    diag.BadEnum,
+			Message: "`" + o.Name + "` is declared as an enum of `" + c.text(at) + "`, which is declared in terms of `" + o.Name + "`",
+			Primary: diag.Label{Span: c.span(at), Text: "expected an integer type"},
+			Related: []diag.Label{{Span: c.span(use), Text: "`" + o.Name + "` is used here"}},
+			Notes:   []string{"the members of a closed enum are stored as the integer type that follows `enum`, and as an `int` when none is written"},
+			Help:    []string{"write an integer type, as in `enum uint8 { ... }`, or leave the type out"},
+		})
+		return
+	}
+	// The circle goes through the value of a member of a closed enum: a type that
+	// needs the enum is used in that value. Nothing holds itself there; the enum is
+	// only not complete yet, whichever of the two declarations comes first.
+	for i := c.depth - 1; i >= 0 && c.opened[i] != obj; i-- {
+		if _, enum := c.enums[c.opened[i]]; !enum || c.basing[c.opened[i]] {
+			continue
+		}
+		c.enumNotComplete(use, c.opened[i], "`"+o.Name+"` is used here, and its declaration needs `"+c.info.Objects[c.opened[i]].Name+"`", "")
 		return
 	}
 	c.report(diag.Diagnostic{
@@ -544,6 +582,12 @@ func (c *checker) resolveConst(obj int32) {
 	o.state = resolving
 	c.info.Objects[obj] = o
 	typ, val := c.constValue(obj)
+	if c.countCycle == obj {
+		// Nothing that names a member said where the circle closes.
+		c.countCycle = 0
+		c.selfReference(o.Ident, obj)
+		typ = types.Invalid
+	}
 	o = c.info.Objects[obj]
 	o.Type, o.Value, o.state = typ, val, resolved
 	c.info.Objects[obj] = o

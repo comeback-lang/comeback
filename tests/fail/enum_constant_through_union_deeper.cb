@@ -1,0 +1,41 @@
+package main
+
+type State enum {
+	Idle
+	Running
+	Stopped
+}
+
+type Opcode enum uint8 {
+	Nop
+	Sync
+}
+
+type Event interface {
+	State | Opcode
+}
+
+// However many times an enum is made optional inside the union.
+type Deep interface {
+	State?? | Opcode??
+}
+
+// The value of a result.
+func latest() Event ! error {
+	return 2
+}
+
+func main() {
+	var a Deep = 1
+	var b Event?? = 2
+	var e Event = Idle
+	// A `case` is compared with `==`.
+	switch e {
+	case 2:
+	}
+	// The name of the member means something else here, so no fix writes it.
+	Stopped := "a local name"
+	var c Event = 2
+	_, _, _, _ = a, b, c, Stopped
+	_ = latest() or { Idle }
+}

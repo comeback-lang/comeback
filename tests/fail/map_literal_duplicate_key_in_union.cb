@@ -1,0 +1,26 @@
+package main
+
+type State enum {
+	Idle
+	Running
+}
+
+type Opcode enum uint8 {
+	Nop
+	Sync
+}
+
+type Event interface {
+	State | Opcode
+}
+
+func main() {
+	// `Running` and `Sync` are both stored as 1 and are two keys; `Running` is given
+	// twice.
+	counts := map[Event]int{Running: 1, Sync: 2, Running: 3}
+	// An `int` and a `uint8` of one value are two keys of an `any`; the `int` is given
+	// twice.
+	seen := map[any]bool{1: true, uint8(1): true, int(1): false}
+	states := map[State]string{Idle: "idle", Idle: "at rest"}
+	println(len(counts), len(seen), len(states))
+}

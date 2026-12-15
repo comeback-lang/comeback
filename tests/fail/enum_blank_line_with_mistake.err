@@ -1,0 +1,39 @@
+error[E1206]: a line of `Level` is written with a type
+  at fail/enum_blank_line_with_mistake.cb:6:4
+  |
+6 |     _ int = 0
+  |       ^^^ the members of `Level` are of type `Level`
+  |
+note: every member of a closed enum has the type of the enum, and the integer type they are stored as is written once, after `enum`
+help: remove the type
+  |
+6 |     _ int = 0
+  |       ---
+
+error[E0401]: the line named `_` in `Step` is given a string
+  at fail/enum_blank_line_with_mistake.cb:11:6
+   |
+11 |     _ = "none"
+   |         ^^^^^^ expected an integer constant
+   |
+note: the value of a member is an integer constant with no type, or one of type `uint8`, which the members of `Step` are stored as
+
+error[E0404]: the constant `256` does not fit in `uint8`
+  at fail/enum_blank_line_with_mistake.cb:16:6
+   |
+15 | type Rung enum uint8 {
+   |                ~~~~~ the members of `Rung` are stored as `uint8`
+16 |     _ = 256
+   |         ^^^ `uint8` cannot hold 256
+   |
+note: `uint8` holds whole numbers from 0 to 255
+
+error[E0406]: the value of the line named `_` in `Tick` is not constant
+  at fail/enum_blank_line_with_mistake.cb:21:6
+   |
+21 |     _ = now()
+   |         ^^^^^ this is computed when the program runs
+   |
+note: the members of a closed enum are constants: their values are known when the program is compiled, built from literals, other constants and operators
+
+cb: found 4 errors; run `cb explain E1206` to read more about the first

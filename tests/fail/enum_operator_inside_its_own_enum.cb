@@ -1,0 +1,12 @@
+package main
+
+// Inside the declaration the value of a member is a number, so the help writes the
+// numbers and no conversion to the enum, which is not complete there.
+type Port enum {
+	Base = 8000
+	Next = Base + 1
+}
+
+func main() {
+	_ = Next
+}

@@ -1,0 +1,40 @@
+error[E1201]: members `Info` and `Warn` of `Level` have the same value, 5
+  at fail/enum_counts_on_to_taken_value.cb:8:2
+  |
+6 |     Info  = 5
+  |     ~~~~ `Info` is 5 here
+7 |     Debug = 4
+8 |     Warn
+  |     ^^^^ `Warn` is 5 here, counted on from `Debug`
+  |
+note: the members of a closed enum are its values, so each has a value of its own: a `switch` could not tell the two apart, and nothing could say which name the value has
+note: `Warn` is given no value, so it has the value of the member above it plus one
+help: give `Warn` a value of its own, as in `Warn = 6`
+
+error[E1201]: members `Plain` and `Other` of `Kind` have the same value, 0
+  at fail/enum_counts_on_to_taken_value.cb:14:2
+   |
+13 |     Plain
+   |     ~~~~~ `Plain` is 0 here, as the first member
+14 |     Other = 0
+   |     ^^^^^ `Other` is 0 here
+   |
+note: the members of a closed enum are its values, so each has a value of its own: a `switch` could not tell the two apart, and nothing could say which name the value has
+note: `Plain` is given no value, and the first member then has the value 0
+help: to give `Plain` a second name, declare it outside the enum: `const Other = Plain`
+help: to keep both, give one of them a value that no member has, as in `Other = 1`
+
+error[E1201]: members `Start` and `End` of `Phase` have the same value, 3
+  at fail/enum_counts_on_to_taken_value.cb:21:2
+   |
+19 |     Start = 3
+   |     ~~~~~ `Start` is 3 here
+20 |     _     = 2
+21 |     End
+   |     ^^^ `End` is 3 here, counted on from the line above
+   |
+note: the members of a closed enum are its values, so each has a value of its own: a `switch` could not tell the two apart, and nothing could say which name the value has
+note: `End` is given no value, so it has the value of the member above it plus one
+help: give `End` a value of its own, as in `End = 4`
+
+cb: found 3 errors; run `cb explain E1201` to read more about the first

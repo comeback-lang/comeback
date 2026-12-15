@@ -1,0 +1,19 @@
+package main
+
+// `_ = 1` says that no member of `Phase` is 1, and `Early` is given 1.
+type Phase enum {
+	_ = 1
+	Start
+	Early = 1
+}
+
+// The same with the member first, and with a line that leaves out what the count gives.
+type Stage enum {
+	Open
+	Shut
+	_ = 0
+}
+
+func main() {
+	_, _ = Start, Open
+}

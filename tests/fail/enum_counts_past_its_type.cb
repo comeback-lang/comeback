@@ -1,0 +1,26 @@
+package main
+
+type Opcode enum uint8 {
+	Last = 255
+	Next
+}
+
+type Wide enum {
+	Top = 9223372036854775807
+	Over
+}
+
+type Small enum int8 {
+	_ = 127
+	Past
+}
+
+// A line named `_` that counts past the type is no member, and is not called one.
+type Tiny enum uint8 {
+	End = 255
+	_
+}
+
+func main() {
+	_, _, _, _ = Next, Over, Past, End
+}

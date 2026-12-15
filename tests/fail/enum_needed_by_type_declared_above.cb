@@ -1,0 +1,26 @@
+package main
+
+// `Holder` holds a `Slot`, and the value of a member of `Slot` needs a `Holder`. Nothing
+// holds itself: the enum is only not complete yet. The message is the one that the
+// same two declarations get in the other order.
+type Holder struct {
+	slot Slot
+}
+
+type Slot enum {
+	Count = len([2]Holder{})
+	Spare
+}
+
+type Tag enum {
+	None = len([1]Tagged{})
+	Some
+}
+
+type Tagged struct {
+	tag Tag
+}
+
+func main() {
+	_, _ = Spare, Some
+}

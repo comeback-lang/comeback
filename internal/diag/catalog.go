@@ -664,6 +664,28 @@ depends on what the cleanup methods of those types read.
 
 Here x dies at the end of pick, its cleanup method reads label, and label is still being
 computed. Let the cleanup method read nothing that is computed with the help of its type.
+
+A member of a closed enum that is given no value has the value of the member above it
+plus one, so it depends on that member though it does not name it:
+
+    type Order enum {
+        First = Second + 1    // Second counts on from First
+        Second
+    }
+
+Give one of the two a value that does not need the other. An enum is also not complete
+before the value of every member is known, so the value of a member cannot need a value
+of the enum's own type, as len([2]Order{}) would, or a type that holds one. A constant
+with no type that stands beside a member would have to be a member too, and which values
+the enum has is not known yet:
+
+    type Level enum {
+        Low
+        High = Low == 0    // is 0 a member of Level? not known here
+    }
+
+Inside the declaration, compute with the number of a member: int(Low) is an integer
+constant, and the value of a member is one.
 `},
 	{BadEntrySignature, "a main or init function with parameters or results", `
 The functions main and init are called by the start of the program, which passes
@@ -1655,6 +1677,12 @@ Example of the mistake:
 Name the field, and the others start at their zero value:
 
     p := Point{X: 1}
+
+Two keys of a map literal are one key when they are equal as the map compares them.
+Where the keys are of a union or of an interface, that asks for one type too: with
+members Running and Sync of two closed enums that are both stored as 1, a literal of
+map[Event]int may give each a value, and an int(1) beside a uint8(1) are two keys of a
+map[any]bool. The message names the key that is given twice.
 `},
 	{InvalidRange, "a range loop that cannot be written that way", `
 A loop can range over a number, a string, an array, a slice or a map. It has at most
@@ -5141,30 +5169,36 @@ of the type, with the value of the member:
 
     const Simple = Query
 
-The body of an enum is read as a const block is, and that is the other way to this
-error: a line that gives no value repeats the line above that gives one.
+A member that is given no value counts on: it has the value of the member above it
+plus one, and the first member has 0. That is the other way to this error, when the
+count reaches a value that a member above was given.
 
     type Level enum {
-        Low = 1
-        Middle        // repeats "= 1": the same value as Low
-        High
+        Info  = 5
+        Debug = 4
+        Warn          // 5: the value of Info
     }
 
-Written with iota, which is the number of the line, the line that is repeated counts:
+Give the member a value of its own, or put it where the count is free:
 
     type Level enum {
-        Low = iota + 1    // 1
-        Middle            // 2
-        High              // 3
+        Debug = 4
+        Info          // 5
+        Warn          // 6
     }
 
-A body in which no line gives a value counts from zero by itself, so the most common
-enum needs neither:
+A line that is written with iota has the value it has in a const block, where iota is
+the number of the line, and the members below it count on from that value.
 
-    type State enum {
-        Idle        // 0
-        Running     // 1
-        Stopped     // 2
+A line named with a blank declares no member and leaves its value out: no member has
+it. So a member that is given the value of such a line is this error too, since the two
+lines say opposite things about one value.
+
+    type Level enum {
+        _ = iota      // 0 is left out: Level has no zero value
+        Low           // 1
+        High          // 2
+        Off = 0       // error: the line above says that no member is 0
     }
 `},
 	{NoSuchMember, "a constant that is no member of a closed enum", `
@@ -5196,6 +5230,21 @@ that lets 1 be an int or a float64 as the place asks: c == 1 compares with Red. 
 constant declared outside the block may give a member a second name, const Default =
 Red, and never a value that the block does not have. To add a value to the set, add a
 member to the block.
+
+A value that a line named with a blank leaves out is the value of no member: in the
+Color above with a first line _ = iota, the constant 0 is this error, and the message
+shows the line.
+
+Through a union a constant with no type is never taken as a member. With
+
+    type Event interface { Color | Shape }
+
+the line var e Event = 1 would mean Red only as long as no member of Shape has the
+value 1, and a reader would need both declarations to tell. The program names the
+member, var e Event = Red, and the compiler offers it when one member has the value.
+Beside an integer type, as in interface { Color | int }, the constant is the integer.
+The rule is the same wherever the union stands: under an optional or several, as the
+value of a result, and in the case of a switch on a value of the union.
 
 A number that is known only when the program runs is another matter: Color(n) tests it
 there, and yields a Color?, which is none when no member has the value.
@@ -5373,8 +5422,9 @@ A closed enum is declared as
     }
 
 The integer type that the members are stored as follows the word enum, and is int when
-none is written. The body is the list of a const block: one member on a line, or after
-a semicolon, each with a value, with iota, or with nothing. This code reports a
+none is written. The body lists the members, one on a line or after a semicolon. A
+member is given a value as a constant is, also with iota, or it is given none and has
+the value of the member above it plus one, 0 for the first. This code reports a
 declaration that does not have that form.
 
 No members. The members are the only values of the type, so an enum with none would be
@@ -5400,12 +5450,12 @@ in A, B = 1, 2.
 
     type State enum { Idle, Running, Stopped }    // write: Idle; Running; Stopped
 
-A member named with a blank. In a const block the blank leaves a value out; a member
-is a value of the type, and one with no name could be written nowhere.
+Only lines named with a blank. Such a line leaves its value out and declares no member,
+which is how a type is given no zero value; with nothing else in the body the type has
+no member at all.
 
     type Level enum {
-        _ = iota              // write: Low = iota + 1 on the next line
-        Low
+        _ = iota              // leaves 0 out: add the members below it
     }
 
 A type defined over a closed enum. It would have the set of the enum and no member of

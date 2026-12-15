@@ -199,6 +199,9 @@ func (c *checker) ident(node int32) operand {
 	c.info.Ref[node] = obj
 	if o := c.info.Objects[obj]; o.Ident != 0 && o.state == unresolved && o.Func == -1 {
 		c.resolve(obj)
+		if c.countCycle != 0 {
+			c.countsOnItself(node, obj)
+		}
 	}
 	o := c.info.Objects[obj]
 	if o.state == resolving {
@@ -275,6 +278,9 @@ func (c *checker) ident(node int32) operand {
 // selfReference reports a declaration that needs itself.
 func (c *checker) selfReference(use int32, obj int32) {
 	o := c.info.Objects[obj]
+	if c.circleOfEnum(obj) {
+		return
+	}
 	d := diag.Diagnostic{
 		Code:    diag.InitCycle,
 		Message: "`" + o.Name + "` is defined in terms of itself",
@@ -282,6 +288,11 @@ func (c *checker) selfReference(use int32, obj int32) {
 		Related: []diag.Label{{Span: c.span(o.Ident), Text: "`" + o.Name + "` is declared here"}},
 	}
 	switch o.Kind {
+	case ObjType:
+		if _, enum := c.enums[obj]; enum {
+			d.Primary.Text = "`" + o.Name + "` is used here, while the values of its members are computed"
+			d.Notes = []string{"a closed enum is complete when the value of every member is known; until then it is the type of no value, so the value of a member cannot need one"}
+		}
 	case ObjConst:
 		d.Notes = []string{"the value of a constant must be known before the constant is used"}
 	case ObjVar:
@@ -680,6 +691,8 @@ func (c *checker) wrongType(node int32, found string, is string, target types.Ty
 		// The conversion is another package's to write.
 	case twins && fix:
 		d.Fixes = []diag.Fix{{Span: c.span(node), Replacement: c.typeName(target) + "(" + c.tree.Text(node) + ")", Text: "the two types are built alike: convert the value"}}
+	case c.constantInUnion(&d, node, target, c.info.Types.IsUntyped(c.info.TypeOf[c.strip(node)])):
+		// A constant with no type where a union that lists closed enums is expected.
 	case c.enumWanted(&d, c.info.TypeOf[c.strip(node)], target, node):
 		// A number where a member is expected, or a member where a float is.
 	case fix && c.isEnum(c.info.TypeOf[c.strip(node)]):
@@ -1364,6 +1377,17 @@ func (c *checker) binaryOpOf(node int32, op syntax.Kind, x operand, y operand) o
 			Notes: []string{"comeback, like Go, never converts between types by itself"},
 			Fixes: c.conversionFix(before, after),
 		}
+		// A number beside a union that lists closed enums: it is none of their members
+		// by itself.
+		for _, pair := range [][2]operand{{before, after}, {after, before}} {
+			number, union := pair[0], pair[1]
+			if number.mode != modeConst || !T.IsUntyped(number.typ) || union.mode == modeNone || T.IsUntyped(union.typ) {
+				continue
+			}
+			if in := (diag.Diagnostic{}); c.constantInUnion(&in, number.node, union.typ, true) {
+				d.Notes, d.Help, d.Fixes = in.Notes, in.Help, in.Fixes
+			}
+		}
 		c.rawOperands(&d, op, before, after)
 		c.report(d)
 		return invalid()
@@ -1738,6 +1762,8 @@ func (c *checker) converted(node int32, target types.Type) operand {
 	x := c.argument(arg)
 	// Whether the value is read from a variable or from a part of one.
 	held := x.mode == modeVar || x.place || x.mode == modeMapEntry
+	// Whether it is a constant with no type, before it takes one.
+	bare := x.mode == modeConst && T.IsUntyped(x.typ)
 	c.complete(target)
 	if c.wraps(target) || T.IsInterface(target) {
 		// `int?(n)`, `Shape(c)`, `error(e)`: the conversion says in writing what an
@@ -1802,6 +1828,16 @@ func (c *checker) converted(node int32, target types.Type) operand {
 			Message: "`" + c.text(arg) + "`, which is " + c.describe(x) + ", cannot be converted to `" + c.typeName(target) + "`",
 			Primary: diag.Label{Span: n.Span, Text: "no conversion from " + c.kindOf(x) + " to `" + c.typeName(target) + "`"},
 			Notes:   []string{"conversions exist between the numeric types, between a string and a slice of bytes or of runes, and between types that are built the same way"},
+		}
+		if in := (diag.Diagnostic{}); c.constantInUnion(&in, arg, target, bare) {
+			// A number written where a union that lists closed enums is asked for.
+			// The constant was given the type `int` only to be looked at: the program
+			// wrote no type, and the message names none.
+			d.Message = "the constant `" + c.text(arg) + "` cannot be converted to `" + c.typeName(target) + "`"
+			d.Primary.Text = "a number is none of the values " + c.a(target) + " holds"
+			d.Notes, d.Help, d.Fixes = in.Notes, in.Help, in.Fixes
+			c.report(d)
+			return invalid()
 		}
 		if name, a, b := c.toldApart(T.Underlying(x.typ), T.Underlying(target)); name != "" {
 			// Built the same way to the eye: a name that is not exported is one

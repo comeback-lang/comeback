@@ -1,0 +1,39 @@
+error[E1202]: the constant `0` is no member of `Level`
+  at fail/enum_value_left_out_by_blank.cb:15:16
+   |
+ 4 | type Level enum {
+   |      ~~~~~ `Level` is declared here, and its members are its only values
+ 5 |     _ = iota
+   |     ~ this line leaves the value 0 out
+  ...
+15 |     var l Level = 0
+   |                   ^ no member of `Level` has the value 0
+   |
+note: a closed enum has only the values of its members; those of `Level` are `Low` (1) and `High` (2)
+help: name the member that is meant
+
+error[E0511]: field `level` of `Gauge` needs a value: `Level` has no zero value
+  at fail/enum_value_left_out_by_blank.cb:18:7
+   |
+18 |     g := Gauge{}
+   |          ^^^^^^^ this literal leaves `level` out
+   |
+note: the zero value of a closed enum is the member with the value 0, and `Level` has none
+note: the members of `Level` are `Low` (1) and `High` (2)
+help: give it a value in the literal: `level: ...`
+
+error[E1202]: the constant `0` is no member of `Level`
+  at fail/enum_value_left_out_by_blank.cb:21:7
+   |
+ 4 | type Level enum {
+   |      ~~~~~ `Level` is declared here, and its members are its only values
+ 5 |     _ = iota
+   |     ~ this line leaves the value 0 out
+  ...
+21 |     case 0:
+   |          ^ no member of `Level` has the value 0
+   |
+note: a closed enum has only the values of its members; those of `Level` are `Low` (1) and `High` (2)
+help: name the member that is meant
+
+cb: found 3 errors; run `cb explain E1202` to read more about the first

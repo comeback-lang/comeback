@@ -1,7 +1,6 @@
 package check
 
 import (
-	"math"
 	"sort"
 	"strconv"
 	"strings"
@@ -29,24 +28,30 @@ func (c *checker) isEnum(t types.Type) bool {
 }
 
 // declareMembers creates the objects of the members of a closed enum and declares them
-// in the scope the type is declared in. The body is read as a `const` block is: a line
-// that gives no values repeats the values of the nearest line above that does, and a
-// body that gives none above a line counts it from zero.
+// in the scope the type is declared in. A line that gives values is read as a line of a
+// `const` block is, with `iota` as the number of the line. A line that gives none
+// declares one member, which counts on from the member above it: its value is that one
+// plus one, and 0 when it is the first. A line named `_` declares no member; its object
+// is kept for the value that the line below counts on from.
 func (c *checker) declareMembers(typeObj int32, enum int32) {
 	n := c.tree.Node(enum)
-	from := int32(0)
+	above := int32(0)
 	objs := []int32{}
 	for j := 0; j < c.tree.ListLen(n.B); j++ {
 		spec := c.tree.ListAt(n.B, j)
 		s := c.tree.Node(spec)
+		from := int32(0)
 		if c.tree.ListLen(s.C) > 0 {
 			from = spec
 		}
 		for k := 0; k < c.tree.ListLen(s.A); k++ {
 			ident := c.tree.ListAt(s.A, k)
-			obj := c.add(Object{Kind: ObjConst, Name: c.tree.Name(ident), Ident: ident, Func: -1, spec: spec, from: from, place: int32(k), iota: int64(j), member: typeObj + 1})
+			obj := c.add(Object{Kind: ObjConst, Name: c.tree.Name(ident), Ident: ident, Func: -1, spec: spec, from: from, place: int32(k), iota: int64(j), member: typeObj + 1, above: above})
 			objs = append(objs, obj)
 			c.declare(obj)
+		}
+		if len(objs) > 0 {
+			above = objs[len(objs)-1]
 		}
 	}
 	c.enums[typeObj] = objs
@@ -76,10 +81,12 @@ func (c *checker) enumBase(typeObj int32) types.Type {
 	if enum.A != 0 {
 		// Held as invalid while it is read: a type under an enum that names the enum.
 		c.bases[typeObj] = types.Invalid
+		c.basing[typeObj] = true
 		base = c.typ(enum.A)
 		if base != types.Invalid {
 			c.resolveNamed(base)
 		}
+		c.basing[typeObj] = false
 		if base != types.Invalid && !T.IsInteger(base) {
 			d := diag.Diagnostic{
 				Code:    diag.BadEnum,
@@ -115,12 +122,21 @@ func (c *checker) resolveEnum(obj int32) {
 	}
 	members := []types.EnumMember{}
 	first := []int32{}
-	repeated := map[int32]bool{}
+	blanks := []int32{}
+	named := 0
 	for _, m := range objs {
 		if c.info.Objects[m].state == unresolved {
 			c.resolveConst(m)
 		}
 		mo := c.info.Objects[m]
+		if mo.Name == "_" {
+			// The line leaves its value out and declares no member.
+			if base != types.Invalid && mo.state == resolved && mo.Type != types.Invalid {
+				blanks = append(blanks, m)
+			}
+			continue
+		}
+		named++
 		if base == types.Invalid || mo.state != resolved || mo.Type == types.Invalid {
 			continue
 		}
@@ -132,35 +148,34 @@ func (c *checker) resolveEnum(obj int32) {
 			}
 		}
 		if same >= 0 {
-			// The lines that repeat one line above them are one mistake, with one
-			// fix: it is reported at the first of them, which names the others.
-			also := []string{}
-			if mo.from != 0 && mo.spec != mo.from {
-				if repeated[mo.from] {
-					continue
-				}
-				repeated[mo.from] = true
-				for _, later := range objs {
-					if lo := c.info.Objects[later]; later != m && lo.from == mo.from && lo.spec != lo.from && lo.iota > mo.iota {
-						also = append(also, "`"+lo.Name+"`")
-					}
-				}
-			}
-			c.membersAlike(o.Name, c.info.Objects[first[same]], mo, also)
+			c.membersAlike(o.Name, c.info.Objects[first[same]], mo)
 			continue
 		}
 		members = append(members, types.EnumMember{Name: mo.Name, Value: value, Ident: mo.Ident})
 		first = append(first, m)
 	}
-	if len(objs) == 0 && base != types.Invalid {
+	for _, b := range blanks {
+		bo := c.info.Objects[b]
+		for i, m := range members {
+			if m.Value == int64(bo.Value.I.Uint64()) {
+				c.givenWhatIsLeftOut(o.Name, c.info.Objects[first[i]], bo)
+				break
+			}
+		}
+	}
+	if named == 0 && base != types.Invalid {
 		enum := c.tree.Node(spec.B)
-		c.report(diag.Diagnostic{
+		d := diag.Diagnostic{
 			Code:    diag.BadEnum,
 			Message: "enum `" + o.Name + "` has no members",
 			Primary: diag.Label{Span: source.Span{Start: enum.Span.Start, End: enum.Span.End}, Text: "a type with no value"},
 			Notes:   []string{"the members of a closed enum are its only values: with none, no variable of `" + o.Name + "` could ever be given a value"},
 			Help:    []string{"declare the members between the braces, one on a line: `type " + o.Name + " enum { First; Second }`"},
-		})
+		}
+		if len(objs) > 0 {
+			d.Notes = append(d.Notes, "a line named `_` leaves its value out and declares no member")
+		}
+		c.report(d)
 	}
 	o = c.info.Objects[obj]
 	if base == types.Invalid {
@@ -173,41 +188,110 @@ func (c *checker) resolveEnum(obj int32) {
 	c.info.TypeOf[spec.A] = o.Type
 }
 
-// membersAlike reports two members of one enum that have the same value. also names
-// the members below the second that repeat the same line, and so share its mistake.
-func (c *checker) membersAlike(enum string, first Object, second Object, also []string) {
+// membersAlike reports two members of one enum that have the same value.
+func (c *checker) membersAlike(enum string, first Object, second Object) {
 	value := second.Value.I.String()
+	// The second is written as the first, `Default = Idle`: a second name for one
+	// value is what is meant, and how the first came to its value is beside the point.
+	alias := second.from != 0 && c.tree.Text(c.tree.ListAt(c.tree.Node(second.from).C, int(second.place))) == first.Name
+	// A member that is given no value: where its value comes from is said.
+	counted := func(o Object) string {
+		if o.from != 0 || alias {
+			return ""
+		}
+		if o.above == 0 {
+			return ", as the first member"
+		}
+		if above := c.info.Objects[o.above]; above.Name != "_" {
+			return ", counted on from `" + above.Name + "`"
+		}
+		return ", counted on from the line above"
+	}
 	d := diag.Diagnostic{
 		Code:    diag.EnumSameValue,
 		Message: "members `" + first.Name + "` and `" + second.Name + "` of `" + enum + "` have the same value, " + value,
-		Primary: diag.Label{Span: c.span(second.Ident), Text: "`" + second.Name + "` is " + value + " here"},
-		Related: []diag.Label{{Span: c.span(first.Ident), Text: "`" + first.Name + "` is " + value + " here"}},
+		Primary: diag.Label{Span: c.span(second.Ident), Text: "`" + second.Name + "` is " + value + " here" + counted(second)},
+		Related: []diag.Label{{Span: c.span(first.Ident), Text: "`" + first.Name + "` is " + value + " here" + counted(first)}},
 		Notes:   []string{"the members of a closed enum are its values, so each has a value of its own: a `switch` could not tell the two apart, and nothing could say which name the value has"},
 		Help:    []string{"to give `" + first.Name + "` a second name, declare it outside the enum: `const " + second.Name + " = " + first.Name + "`"},
 	}
-	if second.from != 0 && second.spec != second.from {
-		d.Notes = append(d.Notes, "`"+second.Name+"` is given no value, so it repeats the line above that gives one, `= "+c.listText(c.tree.Node(second.from).C)+"`, as a line of a `const` block does; that line counts when it is written with `iota`")
-		if len(also) > 0 {
-			d.Notes = append(d.Notes, list(also)+pick(len(also) == 1, " repeats", " repeat")+" that line too")
-		}
-		// A line that gives one plain number: written with `iota` it has the same value,
-		// and the lines after it count on from there.
-		from := c.tree.Node(second.from)
-		if c.tree.ListLen(from.A) == 1 && c.tree.ListLen(from.C) == 1 {
-			value := c.tree.ListAt(from.C, 0)
-			// The least int64 has no positive counterpart to write after `iota -`.
-			if n, err := strconv.ParseInt(c.tree.Text(value), 10, 64); err == nil && n-first.iota != math.MinInt64 {
-				counted := "iota"
-				if k := n - first.iota; k > 0 {
-					counted = "iota + " + strconv.FormatInt(k, 10)
-				} else if k < 0 {
-					counted = "iota - " + strconv.FormatInt(-k, 10)
-				}
-				d.Fixes = []diag.Fix{{Span: c.span(value), Replacement: counted, Text: "count on from `" + c.tree.Name(c.tree.ListAt(from.A, 0)) + "`: write its value with `iota`, which is the number of the line"}}
-			}
-		}
+	switch {
+	case second.from == 0:
+		d.Notes = append(d.Notes, "`"+second.Name+"` is given no value, so it has the value of the member above it plus one")
+		d.Help = []string{"give `" + second.Name + "` a value of its own" + c.ownValue(second)}
+	case first.from == 0 && !alias:
+		d.Notes = append(d.Notes, pick(first.above == 0, "`"+first.Name+"` is given no value, and the first member then has the value 0", "`"+first.Name+"` is given no value, so it has the value of the member above it plus one"))
+		d.Help = append(d.Help, "to keep both, give one of them a value that no member has"+c.ownValue(second))
 	}
 	c.report(d)
+}
+
+// givenWhatIsLeftOut reports a member that has the value which a line named `_` leaves
+// out of the same enum: the two lines say opposite things about one value.
+func (c *checker) givenWhatIsLeftOut(enum string, member Object, blank Object) {
+	value := blank.Value.I.String()
+	at, other := member, blank
+	atText, otherText := "`"+member.Name+"` is "+value+" here", "this line leaves "+value+" out"
+	if blank.iota > member.iota {
+		at, other = blank, member
+		atText, otherText = otherText, atText
+	}
+	c.report(diag.Diagnostic{
+		Code:    diag.EnumSameValue,
+		Message: "member `" + member.Name + "` of `" + enum + "` has the value " + value + ", which a line named `_` leaves out",
+		Primary: diag.Label{Span: c.span(at.Ident), Text: atText},
+		Related: []diag.Label{{Span: c.span(other.Ident), Text: otherText}},
+		Notes:   []string{"a line named `_` declares no member: it says that no member of `" + enum + "` has its value, and `" + member.Name + "` has that value"},
+		Help:    []string{"remove the line named `_`, or give `" + member.Name + "` a value of its own" + c.ownValue(member)},
+	})
+}
+
+// freeValue returns a value that no line of a closed enum has yet, for a help: the one
+// after the greatest that is given or, where the type under the enum cannot hold that,
+// the nearest one below it that is free. It reports false when it finds none.
+func (c *checker) freeValue(typeObj int32) (string, bool) {
+	T := &c.info.Types
+	base := c.enumBase(typeObj)
+	if base == types.Invalid {
+		return "", false
+	}
+	greatest, any := constant.Int{}, false
+	taken := map[string]bool{}
+	for _, m := range c.enums[typeObj] {
+		mo := c.info.Objects[m]
+		if mo.state != resolved || mo.Type == types.Invalid {
+			continue
+		}
+		taken[mo.Value.I.String()] = true
+		if !any || constant.Cmp(mo.Value.I, greatest) > 0 {
+			greatest, any = mo.Value.I, true
+		}
+	}
+	one := constant.FromInt64(1)
+	if next, ok := constant.Add(greatest, one); ok && next.Fits(T.Bits(base), !T.IsUnsigned(base)) {
+		return next.String(), true
+	}
+	next := greatest
+	for tries := 0; tries < 1024; tries++ {
+		below, ok := constant.Sub(next, one)
+		if !ok || !below.Fits(T.Bits(base), !T.IsUnsigned(base)) {
+			break
+		}
+		if !taken[below.String()] {
+			return below.String(), true
+		}
+		next = below
+	}
+	return "", false
+}
+
+// ownValue returns the end of a help that tells the program to give a member a value of
+// its own: an example with a value that is free, where there is one.
+func (c *checker) ownValue(member Object) string {
+	if free, ok := c.freeValue(member.member - 1); ok {
+		return ", as in `" + member.Name + " = " + free + "`"
+	}
+	return ""
 }
 
 // overEnum reports a type that is defined over a closed enum, `type Mode State`. It
@@ -234,26 +318,10 @@ func (c *checker) listText(list int32) string {
 }
 
 // memberValue computes the type and the value of a member of a closed enum. The type is
-// the enum. The value is an integer constant, with no type or of the integer type under
-// the enum, that that type can hold.
+// the enum. The value is an integer constant that the integer type under the enum can
+// hold: what the line gives, with no type or of that integer type, or the value of the
+// member above plus one when the line gives none.
 func (c *checker) memberValue(obj int32) (types.Type, constant.Value) {
-	o := c.info.Objects[obj]
-	repeats := o.from != 0 && o.spec != o.from
-	if repeats && c.flawedLine[o.from] {
-		// The line that this one repeats was reported, and its mistake is this
-		// line's too: one mistake, one message.
-		return types.Invalid, constant.Value{}
-	}
-	reported := len(c.diags)
-	typ, value := c.memberValueOf(obj)
-	if typ == types.Invalid && o.from != 0 && !repeats && o.Name != "_" && len(c.diags) != reported {
-		c.flawedLine[o.from] = true
-	}
-	return typ, value
-}
-
-// memberValueOf computes the value of one member, and reports what is wrong with it.
-func (c *checker) memberValueOf(obj int32) (types.Type, constant.Value) {
 	T := &c.info.Types
 	o := c.info.Objects[obj]
 	typeObj := o.member - 1
@@ -267,48 +335,66 @@ func (c *checker) memberValueOf(obj int32) (types.Type, constant.Value) {
 		// leaves.
 		c.report(diag.Diagnostic{
 			Code:    diag.BadEnum,
-			Message: pick(n == 1, "member `"+o.Name+"`", "a line") + " of `" + enum.Name + "` is written with a type",
+			Message: pick(n == 1, pick(o.Name == "_", "a line", "member `"+o.Name+"`"), "a line") + " of `" + enum.Name + "` is written with a type",
 			Primary: diag.Label{Span: c.span(spec.B), Text: "the members of `" + enum.Name + "` are of type `" + enum.Name + "`"},
 			Notes:   []string{"every member of a closed enum has the type of the enum, and the integer type they are stored as is written once, after `enum`"},
 			Fixes:   []diag.Fix{{Span: source.Span{Start: c.span(last).End, End: c.span(spec.B).End}, Replacement: "", Text: "remove the type"}},
 		})
 	}
-	if o.Name == "_" {
-		// In a `const` block `_` leaves a value out. A member is a value of the type,
-		// and one with no name could be written nowhere: not in a `switch`, not in a
-		// message. Whether `_` should skip a value here is for the language designer;
-		// until it is ruled, the form is refused, which leaves both ways open.
-		c.report(diag.Diagnostic{
-			Code:    diag.BadEnum,
-			Message: "a member of `" + enum.Name + "` is named `_`",
-			Primary: diag.Label{Span: c.span(o.Ident), Text: "a member needs a name"},
-			Notes:   []string{"the members of a closed enum are its values, and each is written by its name: in a `switch`, in a comparison, in a message of the compiler. A value named `_` could be written nowhere"},
-			Help:    []string{"to leave a number out, give the member after it a value of its own, as in `First = iota + 1`; to keep the number for later, give it a name"},
-		})
-		return types.Invalid, constant.Value{}
-	}
 	base := c.enumBase(typeObj)
 	if base == types.Invalid || enum.Type == types.Invalid {
 		return types.Invalid, constant.Value{}
 	}
-	x := operand{mode: modeConst, typ: types.UntypedInt, val: constant.MakeInt(constant.FromInt64(o.iota)), node: o.Ident}
-	value := o.Ident
-	count := 1
-	if o.from != 0 {
-		count = c.tree.ListLen(c.tree.Node(o.from).C)
+	// What the value is called in a message: `_` declares no member.
+	what := "member `" + o.Name + "` of `" + enum.Name + "`"
+	if o.Name == "_" {
+		what = "the line named `_` in `" + enum.Name + "`"
 	}
-	if count != n {
-		if o.place == 0 {
-			if c.tree.ListLen(spec.C) == 0 && count == 1 {
+	var x operand
+	value := o.Ident
+	counted := ""
+	if o.from == 0 {
+		// The line gives no value: it declares one member, which counts on.
+		if n != 1 {
+			if o.place == 0 {
 				c.joinedByCommas(enum.Name, names)
-			} else {
-				c.countMismatch(names, c.tree.Node(o.from).C, "member", o.spec != o.from)
+			}
+			return types.Invalid, constant.Value{}
+		}
+		next := constant.FromInt64(0)
+		if o.above != 0 {
+			if c.info.Objects[o.above].state == unresolved {
+				c.resolveConst(o.above)
+			}
+			above := c.info.Objects[o.above]
+			if above.state == resolving {
+				// The member above needs this one for its own value. It is reported
+				// where it names this one, or a member that counts on from it.
+				if c.countCycle == 0 {
+					c.countCycle = o.above
+				}
+				return types.Invalid, constant.Value{}
+			}
+			if above.Type == types.Invalid {
+				// The mistake above was reported, and it is this line's too: one
+				// mistake, one message.
+				return types.Invalid, constant.Value{}
+			}
+			next, _ = constant.Add(above.Value.I, constant.FromInt64(1))
+			counted = "`" + o.Name + "` is given no value, so it has the value of `" + above.Name + "` plus one, " + next.String()
+			if above.Name == "_" {
+				counted = "`" + o.Name + "` is given no value, so it has the value of the line above it plus one, " + next.String()
 			}
 		}
-		return types.Invalid, constant.Value{}
-	}
-	if o.from != 0 {
-		value = c.tree.ListAt(c.tree.Node(o.from).C, int(o.place))
+		x = operand{mode: modeConst, typ: types.UntypedInt, val: constant.MakeInt(next), node: o.Ident}
+	} else {
+		if count := c.tree.ListLen(spec.C); count != n {
+			if o.place == 0 {
+				c.countMismatch(names, spec.C, "member", false)
+			}
+			return types.Invalid, constant.Value{}
+		}
+		value = c.tree.ListAt(spec.C, int(o.place))
 		c.iota, c.iotaOK = o.iota, true
 		x = c.expr(value)
 		c.iotaOK = false
@@ -321,7 +407,7 @@ func (c *checker) memberValueOf(obj int32) (types.Type, constant.Value) {
 		if x.mode != modeInvalid {
 			c.report(diag.Diagnostic{
 				Code:    diag.NotConstant,
-				Message: "the value of member `" + o.Name + "` of `" + enum.Name + "` is not constant",
+				Message: "the value of " + what + " is not constant",
 				Primary: diag.Label{Span: c.span(value), Text: "this is computed when the program runs"},
 				Notes:   []string{"the members of a closed enum are constants: their values are known when the program is compiled, built from literals, other constants and operators"},
 			})
@@ -340,15 +426,13 @@ func (c *checker) memberValueOf(obj int32) (types.Type, constant.Value) {
 		}
 		d := diag.Diagnostic{
 			Code:    diag.MismatchedTypes,
-			Message: "member `" + o.Name + "` of `" + enum.Name + "` is given " + given,
+			Message: what + " is given " + given,
 			Primary: diag.Label{Span: c.span(value), Text: "expected an integer constant"},
 			Notes:   []string{"the value of a member is an integer constant with no type, or one of type `" + c.typeName(base) + "`, which the members of `" + enum.Name + "` are stored as"},
 		}
 		if T.IsInteger(x.typ) {
 			d.Primary.Text = "this is " + c.a(x.typ) + ", and the members of `" + enum.Name + "` are stored as `" + c.typeName(base) + "`"
-			if o.spec == o.from {
-				d.Fixes = []diag.Fix{{Span: c.span(value), Replacement: c.typeName(base) + "(" + c.tree.Text(value) + ")", Text: "convert it to `" + c.typeName(base) + "`"}}
-			}
+			d.Fixes = []diag.Fix{{Span: c.span(value), Replacement: c.typeName(base) + "(" + c.tree.Text(value) + ")", Text: "convert it to `" + c.typeName(base) + "`"}}
 		}
 		c.report(d)
 		return types.Invalid, constant.Value{}
@@ -357,8 +441,13 @@ func (c *checker) memberValueOf(obj int32) (types.Type, constant.Value) {
 	v, ok := c.represent(x.val, base, value)
 	if !ok {
 		if len(c.diags) == reported+1 {
-			// The message is that of any constant; where the type comes from is said.
+			// The message is that of any constant; where the value and the type come
+			// from is said.
 			d := &c.diags[reported]
+			if counted != "" {
+				d.Notes = append(d.Notes, counted)
+				d.Help = append(d.Help, "give "+pick(o.Name == "_", "this line", "`"+o.Name+"`")+" a value that `"+c.typeName(base)+"` can hold, or write a wider type after `enum`")
+			}
 			if under := c.tree.Node(c.tree.Node(enum.spec).B).A; under != 0 {
 				d.Related = append(d.Related, diag.Label{Span: c.span(under), Text: "the members of `" + enum.Name + "` are stored as `" + c.typeName(base) + "`"})
 			} else {
@@ -368,6 +457,98 @@ func (c *checker) memberValueOf(obj int32) (types.Type, constant.Value) {
 		return types.Invalid, constant.Value{}
 	}
 	return enum.Type, v
+}
+
+// openEnum returns the object of a closed enum whose declaration is still being
+// resolved, so that the values of its members are not all known; 0 for another type.
+func (c *checker) openEnum(t types.Type) int32 {
+	if t == types.Invalid || c.info.Types.Kind(t) != types.KindNamed {
+		return 0
+	}
+	decl := c.info.Types.Decl(t)
+	if decl == 0 {
+		return 0
+	}
+	obj := c.info.Ref[c.tree.Node(decl).A]
+	if _, enum := c.enums[obj]; !enum || obj == 0 || c.info.Objects[obj].state != resolving {
+		return 0
+	}
+	return obj
+}
+
+// enumNotComplete reports what needs a closed enum to be complete inside the
+// declaration of that enum, where it is not: a constant that would be one of its
+// members, or a type whose declaration needs the enum. text says what is at use, and
+// help what to write instead, where there is something.
+func (c *checker) enumNotComplete(use int32, enum int32, text string, help string) {
+	if c.circleOfEnum(enum) {
+		return
+	}
+	o := c.info.Objects[enum]
+	d := diag.Diagnostic{
+		Code:    diag.InitCycle,
+		Message: "`" + o.Name + "` is defined in terms of itself",
+		Primary: diag.Label{Span: c.span(use), Text: text + ", while the values of the members of `" + o.Name + "` are computed"},
+		Related: []diag.Label{{Span: c.span(o.Ident), Text: "`" + o.Name + "` is declared here"}},
+		Notes:   []string{"a closed enum is complete when the value of every member is known; until then it is the type of no value, so the value of a member cannot need one"},
+	}
+	if help != "" {
+		d.Help = []string{help}
+	}
+	c.report(d)
+}
+
+// circleOfEnum notes that a circle is reported for the declaration of a closed enum, at
+// the enum or at one of its members, and reports whether one was reported for the same
+// declaration before. For every other object it reports false.
+func (c *checker) circleOfEnum(obj int32) bool {
+	enum := obj
+	if o := c.info.Objects[obj]; o.member != 0 {
+		enum = o.member - 1
+	}
+	if _, ok := c.enums[enum]; !ok {
+		return false
+	}
+	before := c.circled[enum]
+	c.circled[enum] = true
+	return before
+}
+
+// countsOnItself reports a member whose value needs a member below it that is given no
+// value: that one counts on from the members above it, up to the member itself. use is
+// where the member names the one below, used.
+func (c *checker) countsOnItself(use int32, used int32) {
+	rootObj := c.countCycle
+	root := c.info.Objects[rootObj]
+	c.countCycle = 0
+	o := c.info.Objects[used]
+	if o.member == 0 || o.from != 0 || o.above == 0 {
+		c.selfReference(use, rootObj)
+		return
+	}
+	if c.circleOfEnum(rootObj) {
+		return
+	}
+	chain := "`" + o.Name + "` counts on from `" + c.info.Objects[o.above].Name + "`"
+	for at := o.above; at != rootObj; {
+		next := c.info.Objects[at]
+		if next.from != 0 || next.above == 0 {
+			break
+		}
+		chain += ", which counts on from `" + c.info.Objects[next.above].Name + "`"
+		at = next.above
+	}
+	c.report(diag.Diagnostic{
+		Code:    diag.InitCycle,
+		Message: "`" + root.Name + "` is defined in terms of itself",
+		Primary: diag.Label{Span: c.span(use), Text: chain},
+		Related: []diag.Label{{Span: c.span(root.Ident), Text: "`" + root.Name + "` is declared here"}},
+		Notes: []string{
+			"the value of a constant must be known before the constant is used",
+			"a member of a closed enum that is given no value has the value of the member above it plus one",
+		},
+		Help: []string{"give `" + o.Name + "` a value of its own, or write the value of `" + root.Name + "` without it"},
+	})
 }
 
 // joinedByCommas reports the members of a line that are joined by commas and given no
@@ -456,6 +637,12 @@ func (c *checker) noSuchMember(node int32, value string, t types.Type) {
 		// A constant with a name, or one that is computed: what it comes to is said.
 		message = "`" + written + "`, which is " + value + ", is no member of `" + name + "`"
 	}
+	if open := c.openEnum(t); open != 0 {
+		// Inside the declaration of the enum itself: which values it has is what is
+		// being computed, so the question has no answer yet.
+		c.enumNotComplete(node, open, "this constant would have to be a member of `"+name+"`", "inside the declaration of `"+name+"`, compute with the number of a member: `"+c.typeName(c.enumBase(open))+"(...)` around a member is an integer constant")
+		return
+	}
 	d := diag.Diagnostic{
 		Code:    diag.NoSuchMember,
 		Message: message,
@@ -468,6 +655,15 @@ func (c *checker) noSuchMember(node int32, value string, t types.Type) {
 	}
 	if decl := c.info.Types.Decl(t); decl != 0 {
 		d.Related = []diag.Label{{Span: c.span(c.tree.Node(decl).A), Text: "`" + name + "` is declared here, and its members are its only values"}}
+		// A value that the declaration leaves out on purpose: the line that does it.
+		if typeObj := c.info.Ref[c.tree.Node(decl).A]; typeObj != 0 {
+			for _, m := range c.enums[typeObj] {
+				if mo := c.info.Objects[m]; mo.Name == "_" && mo.state == resolved && mo.Type != types.Invalid && mo.Value.I.String() == value {
+					d.Related = append(d.Related, diag.Label{Span: c.span(mo.Ident), Text: "this line leaves the value " + value + " out"})
+					break
+				}
+			}
+		}
 	}
 	c.report(d)
 }
@@ -503,6 +699,11 @@ func (c *checker) enumOperator(at source.Span, op string, x operand, y operand, 
 	if x.mode == modeConst && (y.node == 0 || y.mode == modeConst) {
 		// Constants are computed and converted when the program is compiled.
 		d.Help = []string{"compute with the numbers and convert the result: `" + name + "(" + computed + ")` is checked when the program is compiled, and is a member of `" + name + "` or an error"}
+	}
+	if c.openEnum(side.typ) != 0 {
+		// Inside the declaration of the enum: the value of a member is a number, and
+		// a conversion to the enum would need the enum to be complete.
+		d.Help = []string{"compute with the numbers: `" + computed + "` is an integer constant, which is what the value of a member is"}
 	}
 	// The other operand, when it has a type of its own that is no enum: the program
 	// computes a value of that type, and the member is what does not fit.
@@ -886,4 +1087,111 @@ func (c *checker) enumWanted(d *diag.Diagnostic, found types.Type, target types.
 		return true
 	}
 	return false
+}
+
+// enumOf returns the closed enum that a member of a union is, by itself or as what an
+// optional holds, and types.Invalid for every other type.
+func (c *checker) enumOf(t types.Type) types.Type {
+	T := &c.info.Types
+	if t == types.Invalid {
+		return types.Invalid
+	}
+	c.resolveNamed(t)
+	// However many times the enum is made optional: a `State??` holds a `State`.
+	for depth := 0; depth < 16 && T.Under(t) == types.KindOptional; depth++ {
+		t = T.Elem(T.Underlying(t))
+		if t == types.Invalid {
+			return types.Invalid
+		}
+		c.resolveNamed(t)
+	}
+	if T.IsEnum(t) {
+		return t
+	}
+	return types.Invalid
+}
+
+// constantInUnion says, in a message about a constant with no type that fits no type of
+// a union, that the union lists closed enums and that the constant is none of their
+// members by itself: the program names the member. When one member of one enum has the
+// value, the fix writes it; when several have, the help lists them. It reports whether
+// the union lists an enum and the constant is a number.
+func (c *checker) constantInUnion(d *diag.Diagnostic, node int32, target types.Type, untyped bool) bool {
+	T := &c.info.Types
+	if target == types.Invalid || !untyped {
+		return false
+	}
+	// The union may be what an optional holds, or the value of a result: the constant
+	// goes the same way into each of them.
+	for depth := 0; depth < 16; depth++ {
+		switch {
+		case T.Under(target) == types.KindOptional:
+			target = T.Elem(T.Underlying(target))
+		case T.Under(target) == types.KindResult && T.Kind(T.Value(target)) != types.KindTuple:
+			target = T.Value(target)
+		default:
+			depth = 16
+		}
+		if target == types.Invalid {
+			return false
+		}
+	}
+	v := c.info.ValueOf[c.strip(node)]
+	if !T.IsUnion(target) || (v.Kind != constant.Integer && v.Kind != constant.Float) {
+		return false
+	}
+	// The constant as the program wrote it, when it is one literal.
+	text := "`" + c.text(node) + "`"
+	enums, named := []string{}, []string{}
+	written := ""
+	// Whether the one name can be written here and is the whole answer: no member
+	// that is not exported has the value too, and the name means the member here.
+	sure := true
+	for i := 0; i < T.NumMembers(target); i++ {
+		enum := c.enumOf(T.Member(target, i))
+		if enum == types.Invalid {
+			continue
+		}
+		name := c.typeName(enum)
+		enums = append(enums, "`"+name+"`")
+		whole, ok := constant.ToInt(v)
+		if !ok {
+			continue
+		}
+		m, ok := c.memberOf(enum, whole)
+		if !ok {
+			continue
+		}
+		if T.Package(enum) >= 0 && c.hidden(m.Name, T.Package(enum)) {
+			named = append(named, "a member of `"+name+"` that is not exported")
+			sure = false
+			continue
+		}
+		// The package of the enum, as its name is written here, goes before the member.
+		written = m.Name
+		if dot := strings.LastIndexByte(name, '.'); dot >= 0 {
+			written = name[:dot+1] + m.Name
+		}
+		named = append(named, "`"+written+"` of `"+name+"`")
+		if o := c.info.Objects[c.lookup(written)]; o.Kind != ObjConst || o.member == 0 || o.Type != enum || o.Name != m.Name {
+			// A local name hides the member where the constant is written.
+			named[len(named)-1] += ", a name that means something else here"
+			sure = false
+		}
+	}
+	if len(enums) == 0 {
+		return false
+	}
+	d.Notes = append(d.Notes, "a constant with no type is never taken as a member of a closed enum through a union: what the union holds would hang on the values that the members of "+list(enums)+" have, and a member added later could change it")
+	switch {
+	case len(named) == 0:
+		d.Help = []string{"name the member that is meant"}
+	case len(named) == 1 && sure:
+		d.Fixes = []diag.Fix{{Span: c.span(node), Replacement: written, Text: "name the member: " + text + " is the value of " + named[0]}}
+	case len(named) == 1:
+		d.Help = []string{"name the member that is meant: " + text + " is the value of " + named[0]}
+	default:
+		d.Help = []string{"name the member that is meant: " + text + " is the value of " + strings.Join(named[:len(named)-1], ", ") + " and of " + named[len(named)-1]}
+	}
+	return true
 }

@@ -1,0 +1,37 @@
+error[E0216]: `Level` is defined in terms of itself
+  at fail/enum_constant_beside_member_in_its_own_enum.cb:7:16
+  |
+5 | type Level enum {
+  |      ~~~~~ `Level` is declared here
+6 |     Low
+7 |     High = Low == 0
+  |                   ^ this constant would have to be a member of `Level`, while the values of the members of `Level` are computed
+  |
+note: a closed enum is complete when the value of every member is known; until then it is the type of no value, so the value of a member cannot need one
+help: inside the declaration of `Level`, compute with the number of a member: `int(...)` around a member is an integer constant
+
+error[E0216]: `Size` is defined in terms of itself
+  at fail/enum_constant_beside_member_in_its_own_enum.cb:12:25
+   |
+10 | type Size enum {
+   |      ~~~~ `Size` is declared here
+11 |     Small
+12 |     Large = int(min(Small, 1)) + 5
+   |                            ^ this constant would have to be a member of `Size`, while the values of the members of `Size` are computed
+   |
+note: a closed enum is complete when the value of every member is known; until then it is the type of no value, so the value of a member cannot need one
+help: inside the declaration of `Size`, compute with the number of a member: `int(...)` around a member is an integer constant
+
+error[E0216]: `Step` is defined in terms of itself
+  at fail/enum_constant_beside_member_in_its_own_enum.cb:21:25
+   |
+16 | type Step enum {
+   |      ~~~~ `Step` is declared here
+  ...
+21 | const next = max(First, 0)
+   |                         ^ this constant would have to be a member of `Step`, while the values of the members of `Step` are computed
+   |
+note: a closed enum is complete when the value of every member is known; until then it is the type of no value, so the value of a member cannot need one
+help: inside the declaration of `Step`, compute with the number of a member: `int(...)` around a member is an integer constant
+
+cb: found 3 errors; run `cb explain E0216` to read more about the first

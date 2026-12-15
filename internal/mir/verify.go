@@ -44,6 +44,12 @@ func VerifyEach(p Program) Findings {
 			out.Malformed = true
 		}
 	}
+	starts := make([]bool, len(p.Funcs))
+	for _, f := range p.Start {
+		if int(f) >= 0 && int(f) < len(p.Funcs) {
+			starts[f] = true
+		}
+	}
 	for i := range p.Funcs {
 		v.f = p.Funcs[i]
 		before := len(v.problems)
@@ -65,10 +71,20 @@ func VerifyEach(p Program) Findings {
 			v.ownership(i)
 			v.lends(i)
 			v.unwinding()
+			if !starts[i] {
+				v.zeroed()
+			}
 		} else {
 			out.Malformed = true
 		}
 		out.Faulty[i] = len(v.problems) > before
+	}
+	if !out.Malformed {
+		// The functions that run before main are followed one after the other, with
+		// the package variables they give their first values.
+		for _, f := range v.started() {
+			out.Faulty[f] = true
+		}
 	}
 	out.Problems = v.problems
 	return out

@@ -1,0 +1,42 @@
+package main
+
+type State enum {
+	Idle
+	Running
+	Stopped
+}
+
+type Opcode enum uint8 {
+	Query = 'Q'
+	Sync  = 1
+}
+
+type Event interface {
+	State | Opcode
+}
+
+type Label interface {
+	State | string
+}
+
+func take(e Event) {
+}
+
+func main() {
+	// One member of one enum has the value: the fix names it.
+	var a Event = 2
+	// A member of each has it: the help lists both, and the compiler does not pick.
+	var b Event = 1
+	// No member has it.
+	var c Event = 7
+	// The same rule wherever a constant meets the union.
+	take(0)
+	d := Event('Q')
+	var e Event? = 2.0
+	var f Label = 1
+	if a == 2 {
+	}
+	if 1 != b {
+	}
+	_, _, _, _, _, _ = a, b, c, d, e, f
+}

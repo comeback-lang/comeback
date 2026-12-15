@@ -1,0 +1,11 @@
+error[E1203]: the operator `+` is not defined on `Port`, a closed enum
+  at fail/enum_operator_inside_its_own_enum.cb:7:14
+  |
+7 |     Next = Base + 1
+  |            ~~~~ this is a `Port`
+  |                 ^ the result could be a value that no member of `Port` has
+  |
+note: a closed enum has only the values of its members, so its values are compared and never computed with
+help: compute with the numbers: `int(Base) + 1` is an integer constant, which is what the value of a member is
+
+cb: found 1 error; run `cb explain E1203` to read more about it

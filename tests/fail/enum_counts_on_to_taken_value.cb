@@ -1,0 +1,26 @@
+package main
+
+// A member with no value has the value of the member above it plus one, wherever
+// that leads: here to the value that `Info` was given.
+type Level enum uint8 {
+	Info  = 5
+	Debug = 4
+	Warn
+}
+
+// The first member with no value is 0, which `Other` is given too.
+type Kind enum {
+	Plain
+	Other = 0
+}
+
+// A line named `_` leaves its value out, and the line below counts on from it.
+type Phase enum {
+	Start = 3
+	_     = 2
+	End
+}
+
+func main() {
+	_, _, _ = Warn, Plain, End
+}

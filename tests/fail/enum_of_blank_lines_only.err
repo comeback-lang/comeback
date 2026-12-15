@@ -1,0 +1,11 @@
+error[E1206]: enum `Nothing` has no members
+  at fail/enum_of_blank_lines_only.cb:4:14
+  |
+4 | type Nothing enum {
+  |              ^^^^^^ a type with no value
+  |
+note: the members of a closed enum are its only values: with none, no variable of `Nothing` could ever be given a value
+note: a line named `_` leaves its value out and declares no member
+help: declare the members between the braces, one on a line: `type Nothing enum { First; Second }`
+
+cb: found 1 error; run `cb explain E1206` to read more about it

@@ -1,0 +1,25 @@
+error[E1201]: member `Early` of `Phase` has the value 1, which a line named `_` leaves out
+  at fail/enum_member_given_value_left_out.cb:7:2
+  |
+5 |     _ = 1
+  |     ~ this line leaves 1 out
+6 |     Start
+7 |     Early = 1
+  |     ^^^^^ `Early` is 1 here
+  |
+note: a line named `_` declares no member: it says that no member of `Phase` has its value, and `Early` has that value
+help: remove the line named `_`, or give `Early` a value of its own, as in `Early = 3`
+
+error[E1201]: member `Open` of `Stage` has the value 0, which a line named `_` leaves out
+  at fail/enum_member_given_value_left_out.cb:14:2
+   |
+12 |     Open
+   |     ~~~~ `Open` is 0 here
+13 |     Shut
+14 |     _ = 0
+   |     ^ this line leaves 0 out
+   |
+note: a line named `_` declares no member: it says that no member of `Stage` has its value, and `Open` has that value
+help: remove the line named `_`, or give `Open` a value of its own, as in `Open = 2`
+
+cb: found 2 errors; run `cb explain E1201` to read more about the first

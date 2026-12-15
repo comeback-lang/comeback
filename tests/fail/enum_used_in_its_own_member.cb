@@ -1,0 +1,29 @@
+package main
+
+// A closed enum is complete when the value of every member is known. Until then it is
+// the type of no value, so the value of a member cannot need one: one circle, one
+// message, in the words of a declaration that depends on itself.
+type Grid enum {
+	Cells = len([3]Grid{})
+	Rows
+}
+
+type Slot enum {
+	Count = len(slots)
+	Spare
+}
+
+var slots [2]Holder
+
+type Holder struct {
+	slot Slot
+}
+
+// The circle shows twice here, at the member and at the type: it is reported once.
+type Tile enum {
+	Side = len([int(Side) + 1]Tile{})
+}
+
+func main() {
+	_, _, _ = Rows, Spare, Side
+}

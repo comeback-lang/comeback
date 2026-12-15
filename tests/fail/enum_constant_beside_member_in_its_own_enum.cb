@@ -1,0 +1,25 @@
+package main
+
+// Beside a member, a constant with no type is a member too, and which values the enum
+// has is what its declaration is computing: the question has no answer yet.
+type Level enum {
+	Low
+	High = Low == 0
+}
+
+type Size enum {
+	Small
+	Large = int(min(Small, 1)) + 5
+}
+
+// The same through a constant that is declared outside the enum.
+type Step enum {
+	First
+	Second = int(next)
+}
+
+const next = max(First, 0)
+
+func main() {
+	_, _, _ = High, Large, Second
+}

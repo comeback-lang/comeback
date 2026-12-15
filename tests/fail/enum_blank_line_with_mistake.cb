@@ -1,0 +1,31 @@
+package main
+
+// A line named `_` is held to the rules of a member's line: an integer constant that
+// the type under the enum can hold, with no type written.
+type Level enum uint8 {
+	_ int = 0
+	Low
+}
+
+type Step enum uint8 {
+	_ = "none"
+	One
+}
+
+type Rung enum uint8 {
+	_ = 256
+	Two
+}
+
+type Tick enum uint8 {
+	_ = now()
+	Three
+}
+
+func now() int {
+	return 1
+}
+
+func main() {
+	_, _, _, _ = Low, One, Two, Three
+}

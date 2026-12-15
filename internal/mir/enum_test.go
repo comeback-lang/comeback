@@ -324,9 +324,9 @@ func TestVerifyKeepsWhatHoldsAnEnumClosed(t *testing.T) {
 		{"a slice of an enum with no zero value cleared", func(p *Program) Stmt {
 			return Stmt{Kind: StmtClear, Base: LocalPlace(0)}
 		}, "clear of a []Opcode, whose elements have no zero value"},
-		{"a map entry that is given its first value", func(p *Program) Stmt {
+		{"a map entry that is made to be given its first value, which does not follow", func(p *Program) Stmt {
 			return Stmt{Kind: StmtAssign, Rv: RvMapEntry, Flag: true, Dest: LocalPlace(6), Base: LocalPlace(3), A: Copy(LocalPlace(4), types.String)}
-		}, ""},
+		}, "the statement that follows does not store its value"},
 		{"a map entry made at zero", func(p *Program) Stmt {
 			return Stmt{Kind: StmtAssign, Rv: RvMapEntry, Dest: LocalPlace(6), Base: LocalPlace(3), A: Copy(LocalPlace(4), types.String)}
 		}, "an entry of a map[string]Opcode is made at zero, and its values have no zero value"},

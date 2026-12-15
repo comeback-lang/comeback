@@ -1,0 +1,64 @@
+error[E0402]: `2` is an integer constant, but the result of `latest` is `Event ! error`
+  at fail/enum_constant_through_union_deeper.cb:25:9
+   |
+25 |     return 2
+   |            ^ expected `Event ! error`, found an integer constant
+   |
+note: an `Event ! error` takes an `Event` as its value, or an `error` as its error
+note: a constant with no type is never taken as a member of a closed enum through a union: what the union holds would hang on the values that the members of `State` and `Opcode` have, and a member added later could change it
+help: name the member: `2` is the value of `Stopped` of `State`
+   |
+25 |     return Stopped
+   |            ~~~~~~~
+
+error[E0402]: `1` is an integer constant, but variable `a` is `Deep`
+  at fail/enum_constant_through_union_deeper.cb:29:15
+   |
+29 |     var a Deep = 1
+   |           ~~~~ variable `a` is declared here
+   |                  ^ expected `Deep`, found an integer constant
+   |
+note: a `Deep` holds exactly one of: `State??`, `Opcode??`
+note: a constant with no type is never taken as a member of a closed enum through a union: what the union holds would hang on the values that the members of `State` and `Opcode` have, and a member added later could change it
+help: name the member that is meant: `1` is the value of `Running` of `State` and of `Sync` of `Opcode`
+
+error[E0402]: `2` is an integer constant, but variable `b` is `Event??`
+  at fail/enum_constant_through_union_deeper.cb:30:18
+   |
+30 |     var b Event?? = 2
+   |           ~~~~~~~ variable `b` is declared here
+   |                     ^ expected `Event??`, found an integer constant
+   |
+note: a constant with no type is never taken as a member of a closed enum through a union: what the union holds would hang on the values that the members of `State` and `Opcode` have, and a member added later could change it
+help: name the member: `2` is the value of `Stopped` of `State`
+   |
+30 |     var b Event?? = Stopped
+   |                     ~~~~~~~
+
+error[E0401]: this `case` is an integer constant, but the `switch` compares values of type `Event`
+  at fail/enum_constant_through_union_deeper.cb:34:7
+   |
+33 |     switch e {
+   |            ~ this is `Event`
+34 |     case 2:
+   |          ^ this is an integer constant
+   |
+note: each `case` is compared with the value of the `switch` using `==`, so they must be of one type
+note: a constant with no type is never taken as a member of a closed enum through a union: what the union holds would hang on the values that the members of `State` and `Opcode` have, and a member added later could change it
+help: name the member: `2` is the value of `Stopped` of `State`
+   |
+34 |     case Stopped:
+   |          ~~~~~~~
+
+error[E0402]: `2` is an integer constant, but variable `c` is `Event`
+  at fail/enum_constant_through_union_deeper.cb:38:16
+   |
+38 |     var c Event = 2
+   |           ~~~~~ variable `c` is declared here
+   |                   ^ expected `Event`, found an integer constant
+   |
+note: an `Event` holds exactly one of: `State`, `Opcode`
+note: a constant with no type is never taken as a member of a closed enum through a union: what the union holds would hang on the values that the members of `State` and `Opcode` have, and a member added later could change it
+help: name the member that is meant: `2` is the value of `Stopped` of `State`, a name that means something else here
+
+cb: found 5 errors; run `cb explain E0402` to read more about the first

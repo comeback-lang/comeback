@@ -1,0 +1,13 @@
+error[E1206]: `Loop` is declared as an enum of `Again`, which is declared in terms of `Loop`
+  at fail/enum_of_other_name_of_itself.cb:3:16
+  |
+3 | type Loop enum Again {
+  |                ^^^^^ expected an integer type
+ ...
+7 | type Again = Loop
+  |              ~~~~ `Loop` is used here
+  |
+note: the members of a closed enum are stored as the integer type that follows `enum`, and as an `int` when none is written
+help: write an integer type, as in `enum uint8 { ... }`, or leave the type out
+
+cb: found 1 error; run `cb explain E1206` to read more about it

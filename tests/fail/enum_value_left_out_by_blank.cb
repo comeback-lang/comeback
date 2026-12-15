@@ -1,0 +1,24 @@
+package main
+
+// `_ = iota` leaves 0 out: `Level` has the members 1 and 2 and no zero value.
+type Level enum {
+	_ = iota
+	Low
+	High
+}
+
+type Gauge struct {
+	level Level
+}
+
+func main() {
+	var l Level = 0
+	var m Level
+	println(l == Low, m == High)
+	g := Gauge{}
+	_ = g
+	switch l {
+	case 0:
+	case Low, High:
+	}
+}

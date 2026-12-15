@@ -1,0 +1,85 @@
+package main
+
+// A closed enum as a type of a union. A member is stored as its enum, which a type
+// switch finds again. A constant with no type is never taken as a member through the
+// union (specification, Enums; ruling of 2026-12-15): beside an integer type it is the
+// integer, and a member is named.
+type State enum {
+	Idle
+	Running
+	Stopped
+}
+
+type Opcode enum uint8 {
+	Query = 'Q'
+	Sync  = 1
+}
+
+type Event interface {
+	State | Opcode
+}
+
+type Reading interface {
+	State | int
+}
+
+type Scaled interface {
+	State | float64
+}
+
+func event(e Event) string {
+	switch v := e.(type) {
+	case State:
+		switch v {
+		case Idle:
+			return "state idle"
+		case Running:
+			return "state running"
+		case Stopped:
+			return "state stopped"
+		}
+	case Opcode:
+		switch v {
+		case Query:
+			return "opcode query"
+		case Sync:
+			return "opcode sync"
+		}
+	}
+}
+
+func reading(r Reading) string {
+	switch r.(type) {
+	case int:
+		return "a number"
+	case State:
+		return "a state"
+	}
+}
+
+func main() {
+	// `Running` and `Sync` both have the value 1; each is the member it is named as.
+	var e Event = Running
+	println(event(e))
+	e = Sync
+	println(event(e), e == Sync, e == Running)
+	println(event(Stopped), event(Query))
+
+	// A number that the program computes says which enum it is checked against.
+	n := 1
+	if s := State(n); s != none {
+		e = s or { Idle }
+		println(event(e))
+	}
+	e = Event(Opcode('Q'))
+	println(event(e))
+
+	// Beside an integer type the constant is the integer, as in a union with no enum.
+	var r Reading = 1
+	println(reading(r), reading(Running), reading(7), reading(Reading(2)))
+	println(r == 1, r == Running)
+	var f Scaled = 1
+	if v := f.(float64); v != none {
+		println("a float64")
+	}
+}

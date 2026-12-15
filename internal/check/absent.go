@@ -194,6 +194,13 @@ func (c *checker) way(x operand, target types.Type) way {
 				// A result cannot be a member, and was reported where it is listed.
 				continue
 			}
+			if untyped && c.enumOf(member) != types.Invalid {
+				// A constant with no type never becomes a member of a closed enum through
+				// a union: which enum is meant would hang on the values that the members
+				// of each have, and a member added to one of them would change it. The
+				// program names the member (specification, Enums; ruling of 2026-12-15).
+				continue
+			}
 			w := c.way(x, member)
 			if w.state == wayAmbiguous {
 				return w

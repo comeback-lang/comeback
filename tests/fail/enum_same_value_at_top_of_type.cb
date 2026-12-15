@@ -1,0 +1,18 @@
+package main
+
+// The help shows a value that is free and that the type under the enum can hold: here
+// the one after the greatest does not fit a `uint8`.
+type Opcode enum uint8 {
+	Last = 254
+	Next
+	Final = 255
+}
+
+type Small enum int8 {
+	Top = 127
+	_   = 127
+}
+
+func main() {
+	_, _ = Next, Top
+}

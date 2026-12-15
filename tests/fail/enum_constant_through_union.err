@@ -1,0 +1,117 @@
+error[E0402]: `2` is an integer constant, but variable `a` is `Event`
+  at fail/enum_constant_through_union.cb:27:16
+   |
+27 |     var a Event = 2
+   |           ~~~~~ variable `a` is declared here
+   |                   ^ expected `Event`, found an integer constant
+   |
+note: an `Event` holds exactly one of: `State`, `Opcode`
+note: a constant with no type is never taken as a member of a closed enum through a union: what the union holds would hang on the values that the members of `State` and `Opcode` have, and a member added later could change it
+help: name the member: `2` is the value of `Stopped` of `State`
+   |
+27 |     var a Event = Stopped
+   |                   ~~~~~~~
+
+error[E0402]: `1` is an integer constant, but variable `b` is `Event`
+  at fail/enum_constant_through_union.cb:29:16
+   |
+29 |     var b Event = 1
+   |           ~~~~~ variable `b` is declared here
+   |                   ^ expected `Event`, found an integer constant
+   |
+note: an `Event` holds exactly one of: `State`, `Opcode`
+note: a constant with no type is never taken as a member of a closed enum through a union: what the union holds would hang on the values that the members of `State` and `Opcode` have, and a member added later could change it
+help: name the member that is meant: `1` is the value of `Running` of `State` and of `Sync` of `Opcode`
+
+error[E0402]: `7` is an integer constant, but variable `c` is `Event`
+  at fail/enum_constant_through_union.cb:31:16
+   |
+31 |     var c Event = 7
+   |           ~~~~~ variable `c` is declared here
+   |                   ^ expected `Event`, found an integer constant
+   |
+note: an `Event` holds exactly one of: `State`, `Opcode`
+note: a constant with no type is never taken as a member of a closed enum through a union: what the union holds would hang on the values that the members of `State` and `Opcode` have, and a member added later could change it
+help: name the member that is meant
+
+error[E0402]: `0` is an integer constant, but parameter `e` of `take` is `Event`
+  at fail/enum_constant_through_union.cb:33:7
+   |
+22 | func take(e Event) {
+   |           ~ parameter `e` of `take` is declared here
+  ...
+33 |     take(0)
+   |          ^ expected `Event`, found an integer constant
+   |
+note: an `Event` holds exactly one of: `State`, `Opcode`
+note: a constant with no type is never taken as a member of a closed enum through a union: what the union holds would hang on the values that the members of `State` and `Opcode` have, and a member added later could change it
+help: name the member: `0` is the value of `Idle` of `State`
+   |
+33 |     take(Idle)
+   |          ~~~~
+
+error[E0408]: the constant `'Q'` cannot be converted to `Event`
+  at fail/enum_constant_through_union.cb:34:7
+   |
+34 |     d := Event('Q')
+   |          ^^^^^^^^^^ a number is none of the values an `Event` holds
+   |
+note: a constant with no type is never taken as a member of a closed enum through a union: what the union holds would hang on the values that the members of `State` and `Opcode` have, and a member added later could change it
+help: name the member: `'Q'` is the value of `Query` of `Opcode`
+   |
+34 |     d := Event(Query)
+   |                ~~~~~
+
+error[E0402]: `2.0` is a floating point constant, but variable `e` is `Event?`
+  at fail/enum_constant_through_union.cb:35:17
+   |
+35 |     var e Event? = 2.0
+   |           ~~~~~~ variable `e` is declared here
+   |                    ^^^ expected `Event?`, found a floating point constant
+   |
+note: a constant with no type is never taken as a member of a closed enum through a union: what the union holds would hang on the values that the members of `State` and `Opcode` have, and a member added later could change it
+help: name the member: `2.0` is the value of `Stopped` of `State`
+   |
+35 |     var e Event? = Stopped
+   |                    ~~~~~~~
+
+error[E0402]: `1` is an integer constant, but variable `f` is `Label`
+  at fail/enum_constant_through_union.cb:36:16
+   |
+36 |     var f Label = 1
+   |           ~~~~~ variable `f` is declared here
+   |                   ^ expected `Label`, found an integer constant
+   |
+note: a `Label` holds exactly one of: `State`, `string`
+note: a constant with no type is never taken as a member of a closed enum through a union: what the union holds would hang on the values that the members of `State` have, and a member added later could change it
+help: name the member: `1` is the value of `Running` of `State`
+   |
+36 |     var f Label = Running
+   |                   ~~~~~~~
+
+error[E0401]: `a == 2` mixes two types: `Event` and an integer constant
+  at fail/enum_constant_through_union.cb:37:7
+   |
+37 |     if a == 2 {
+   |        ~ this is `Event`
+   |          ^^ `==` needs both sides to be of one type
+   |             ~ this is an integer constant
+   |
+note: a constant with no type is never taken as a member of a closed enum through a union: what the union holds would hang on the values that the members of `State` and `Opcode` have, and a member added later could change it
+help: name the member: `2` is the value of `Stopped` of `State`
+   |
+37 |     if a == Stopped {
+   |             ~~~~~~~
+
+error[E0401]: `1 != b` mixes two types: an integer constant and `Event`
+  at fail/enum_constant_through_union.cb:39:7
+   |
+39 |     if 1 != b {
+   |        ~ this is an integer constant
+   |          ^^ `!=` needs both sides to be of one type
+   |             ~ this is `Event`
+   |
+note: a constant with no type is never taken as a member of a closed enum through a union: what the union holds would hang on the values that the members of `State` and `Opcode` have, and a member added later could change it
+help: name the member that is meant: `1` is the value of `Running` of `State` and of `Sync` of `Opcode`
+
+cb: found 9 errors; run `cb explain E0402` to read more about the first

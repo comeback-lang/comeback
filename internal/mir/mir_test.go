@@ -234,21 +234,24 @@ func TestFunctionReadUnderAnotherType(t *testing.T) {
 		plain := table.Func([]types.Type{ints}, []types.Mode{types.ModeInout}, []bool{false}, false, none)
 		whole := table.Func([]types.Type{ints}, []types.Mode{types.ModeInout}, []bool{true}, false, none)
 		have, want := from(plain, whole)
-		main := Func{
-			Name: "main.main",
+		// The function value is a parameter that the function takes over: a function
+		// has no zero value to start a local with.
+		move := Func{
+			Name:   "main.move",
+			Params: []int32{0},
 			Locals: []Local{
-				{Kind: LocalTemp, Type: have},
+				{Kind: LocalParam, Name: "f", Type: have},
 				{Kind: LocalTemp, Type: want},
 			},
 			Blocks: []Block{{
 				Stmts: []Stmt{
-					{Kind: StmtAssign, Rv: RvUse, Dest: LocalPlace(0), A: Zero(have)},
 					{Kind: StmtAssign, Rv: RvUse, Dest: LocalPlace(1), A: Move(LocalPlace(0), want)},
 				},
 				Term: Term{Kind: TermReturn},
 			}},
 		}
-		return Verify(Program{Types: table, File: source.New("sample.cb", ""), Funcs: []Func{main}, Main: 0})
+		main := Func{Name: "main.main", Locals: []Local{}, Blocks: []Block{{Term: Term{Kind: TermReturn}}}}
+		return Verify(Program{Types: table, File: source.New("sample.cb", ""), Funcs: []Func{move, main}, Main: 1})
 	}
 	if problems := build(func(plain types.Type, whole types.Type) (types.Type, types.Type) { return plain, whole }); len(problems) != 0 {
 		t.Errorf("a function that takes `inout` is not read as one that takes `inout var`:\n  %s", strings.Join(problems, "\n  "))
@@ -323,18 +326,19 @@ func TestFunctionPlaceNotWrittenUnderAnotherType(t *testing.T) {
 			Locals: []Local{param},
 			Blocks: []Block{{Term: Term{Kind: TermReturn}}},
 		}
-		main := Func{
-			Name:   "main.main",
-			Locals: []Local{{Kind: LocalVar, Name: "f", Type: have}},
+		// The function value is a parameter that the function takes over: a function
+		// has no zero value to start a local with.
+		pass2 := Func{
+			Name:   "main.pass",
+			Params: []int32{0},
+			Locals: []Local{{Kind: LocalParam, Name: "f", Type: have}},
 			Blocks: []Block{
-				{
-					Stmts: []Stmt{{Kind: StmtAssign, Rv: RvUse, Dest: LocalPlace(0), A: Zero(have)}},
-					Term:  Term{Kind: TermCall, Func: 0, Args: []Arg{{Value: Copy(LocalPlace(0), whole), Pass: pass}}, Dests: []Place{}, Then: 1},
-				},
+				{Term: Term{Kind: TermCall, Func: 0, Args: []Arg{{Value: Copy(LocalPlace(0), whole), Pass: pass}}, Dests: []Place{}, Then: 1}},
 				{Term: Term{Kind: TermReturn}},
 			},
 		}
-		return Verify(Program{Types: table, File: source.New("sample.cb", ""), Funcs: []Func{set, main}, Main: 1})
+		main := Func{Name: "main.main", Locals: []Local{}, Blocks: []Block{{Term: Term{Kind: TermReturn}}}}
+		return Verify(Program{Types: table, File: source.New("sample.cb", ""), Funcs: []Func{set, pass2, main}, Main: 2})
 	}
 	if problems := build(false, PassInout); len(problems) != 0 {
 		t.Errorf("a place is not lent for writing under its own type:\n  %s", strings.Join(problems, "\n  "))

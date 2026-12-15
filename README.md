@@ -448,8 +448,10 @@ In the language so far:
   of them.
 * Closed enums: `type State enum { Idle; Running; Stopped }` counts its members from
   zero, and `type Opcode enum uint8 { Query = 'Q' }` says what a member is stored as and
-  gives it a value, with `iota` as in a `const` block. The members are constants of the
-  type, and no other value of it exists: a constant that is no member is an error
+  gives it a value, with `iota` as in a `const` block. A member with no value counts on
+  from the one above it (`Low = 1; High` makes `High` 2), and a line named `_` leaves
+  its value out, so `enum { _ = iota; Low; High }` has no zero. The members are constants
+  of the type, and no other value of it exists: a constant that is no member is an error
   wherever it meets the type, `Opcode(b)` of a value known when the program runs yields
   `Opcode?`, and the operators that compute (`+`, `|`, `<<`, `++` and the rest) are
   errors, since their result could be no member. The six comparisons stay, and so do

@@ -1,0 +1,10 @@
+package main
+
+import "example.com/app/wire"
+
+func main() {
+	// 2 is `wire.Urgent`, and a member of `wire.Opcode` that this package cannot name:
+	// the compiler says both and does not pick.
+	var s wire.Signal = 2
+	_ = s
+}

@@ -1901,13 +1901,16 @@ func (c *checker) switchStmt(node int32, label string) {
 				continue
 			}
 			if !fits {
-				c.report(diag.Diagnostic{
+				d := diag.Diagnostic{
 					Code:    diag.MismatchedTypes,
 					Message: "this `case` is " + c.kindOf(before) + ", but the `switch` compares values of type `" + c.typeName(tag.typ) + "`",
 					Primary: diag.Label{Span: c.span(v), Text: "this is " + c.kindOf(before)},
 					Related: []diag.Label{{Span: c.span(n.B), Text: "this is `" + c.typeName(tag.typ) + "`"}},
 					Notes:   []string{"each `case` is compared with the value of the `switch` using `==`, so they must be of one type"},
-				})
+				}
+				// A number beside a union of closed enums names no member by itself.
+				c.constantInUnion(&d, v, tag.typ, before.mode == modeConst && T.IsUntyped(before.typ))
+				c.report(d)
 				continue
 			}
 			if c.info.Conv[t.node] != kept {

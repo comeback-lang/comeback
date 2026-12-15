@@ -154,9 +154,10 @@ TypeDecl = "type" ( TypeSpec | "(" { TypeSpec ";" } ")" ) .
 TypeSpec = identifier ( [ "=" ] Type | EnumType ) .
 
 // A closed enum (specification, Enums): a type whose only values are the members
-// declared with it. Only a type declaration holds one. The members are written as the
-// lines of a const block are, with iota and the repetition of the line before; a body
-// whose first member has no expression counts from zero. The type after "enum" is the
+// declared with it. Only a type declaration holds one. A member is written as a line of
+// a const block is, with iota as the number of its line. A member with no expression
+// has the value of the member above it plus one, and 0 when it is the first; a line
+// named "_" declares no member and leaves its value out. The type after "enum" is the
 // integer type under the enum, int when it is left out. In the body, the semicolon
 // before the closing "}" may be left out.
 EnumType   = "enum" [ TypeName ] "{" { EnumMember ";" } "}" .

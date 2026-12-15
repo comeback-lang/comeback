@@ -1,0 +1,36 @@
+error[E0216]: `First` is defined in terms of itself
+  at fail/enum_member_counts_on_from_itself.cb:5:10
+  |
+5 |     First = Second + 1
+  |     ~~~~~ `First` is declared here
+  |             ^^^^^^ `Second` counts on from `First`
+  |
+note: the value of a constant must be known before the constant is used
+note: a member of a closed enum that is given no value has the value of the member above it plus one
+help: give `Second` a value of its own, or write the value of `First` without it
+
+error[E0216]: `Head` is defined in terms of itself
+  at fail/enum_member_counts_on_from_itself.cb:11:9
+   |
+11 |     Head = Tail
+   |     ~~~~ `Head` is declared here
+   |            ^^^^ `Tail` counts on from `Middle`, which counts on from `Head`
+   |
+note: the value of a constant must be known before the constant is used
+note: a member of a closed enum that is given no value has the value of the member above it plus one
+help: give `Tail` a value of its own, or write the value of `Head` without it
+
+error[E0216]: `Near` is defined in terms of itself
+  at fail/enum_member_counts_on_from_itself.cb:21:17
+   |
+17 |     Near = Outside
+   |     ~~~~ `Near` is declared here
+  ...
+21 | const Outside = Beyond
+   |                 ^^^^^^ `Beyond` counts on from `Near`
+   |
+note: the value of a constant must be known before the constant is used
+note: a member of a closed enum that is given no value has the value of the member above it plus one
+help: give `Beyond` a value of its own, or write the value of `Near` without it
+
+cb: found 3 errors; run `cb explain E0216` to read more about the first

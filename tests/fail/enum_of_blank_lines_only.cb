@@ -1,0 +1,10 @@
+package main
+
+// A line named `_` leaves a value out and declares no member, so this type has none.
+type Nothing enum {
+	_
+	_ = 7
+}
+
+func main() {
+}

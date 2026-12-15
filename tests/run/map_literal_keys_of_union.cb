@@ -1,0 +1,51 @@
+package main
+
+type State enum {
+	Idle
+	Running
+	Stopped
+}
+
+type Opcode enum uint8 {
+	Nop
+	Sync
+}
+
+type Event interface {
+	State | Opcode
+}
+
+type Num interface {
+	int | uint8
+}
+
+type Deep interface {
+	State?? | int
+}
+
+type My int
+
+func which(d Deep) string {
+	switch d.(type) {
+	case int:
+		return "an int"
+	case State??:
+		return "a State??"
+	}
+	return "nothing"
+}
+
+func main() {
+	// `Running` and `Sync` are both stored as 1, and are two keys.
+	events := map[Event]int{Running: 10, Sync: 20, Idle: 30, Nop: 40}
+	println(len(events), events[Running] or { 0 }, events[Sync] or { 0 }, events[Idle] or { 0 }, events[Nop] or { 0 })
+	// An `int` and a `uint8` of one value are two keys of a union, and of an interface.
+	nums := map[Num]int{int(1): 1, uint8(1): 2}
+	println(len(nums), nums[int(1)] or { 0 }, nums[uint8(1)] or { 0 })
+	mixed := map[any]int{1: 1, My(1): 2, "1": 3}
+	println(len(mixed), mixed[1] or { 0 }, mixed[My(1)] or { 0 }, mixed["1"] or { 0 })
+	// A constant beside an enum that is made optional twice is the integer.
+	println(which(1))
+	var s State?? = Running
+	println(which(s))
+}

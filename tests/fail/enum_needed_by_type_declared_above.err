@@ -1,0 +1,22 @@
+error[E0216]: `Slot` is defined in terms of itself
+  at fail/enum_needed_by_type_declared_above.cb:11:17
+   |
+10 | type Slot enum {
+   |      ~~~~ `Slot` is declared here
+11 |     Count = len([2]Holder{})
+   |                    ^^^^^^ `Holder` is used here, and its declaration needs `Slot`, while the values of the members of `Slot` are computed
+   |
+note: a closed enum is complete when the value of every member is known; until then it is the type of no value, so the value of a member cannot need one
+
+error[E0216]: `Tag` is defined in terms of itself
+  at fail/enum_needed_by_type_declared_above.cb:21:6
+   |
+15 | type Tag enum {
+   |      ~~~ `Tag` is declared here
+  ...
+21 |     tag Tag
+   |         ^^^ `Tag` is used here, while the values of its members are computed
+   |
+note: a closed enum is complete when the value of every member is known; until then it is the type of no value, so the value of a member cannot need one
+
+cb: found 2 errors; run `cb explain E0216` to read more about the first

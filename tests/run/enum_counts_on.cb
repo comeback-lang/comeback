@@ -1,0 +1,92 @@
+package main
+
+// A member with no value has the value of the member above it plus one, and the first
+// has 0 (specification, Enums; ruling of 2026-12-15).
+type Level enum {
+	Low = 1
+	Middle
+	High
+}
+
+type Opcode enum uint8 {
+	Query = 'Q'
+	Reply
+	Sync
+	Close = 'X'
+	Abort
+}
+
+// A line with a value starts the count again from that value, also downwards.
+type Mixed enum int8 {
+	A
+	B = 5
+	C
+	Least = -128
+	Above
+}
+
+// A line written with `iota` means what it means in a `const` block, the number of
+// the line, and the lines below it count on from its value.
+type Rank enum {
+	First = iota + 1
+	Second
+	Third
+	Sixth = iota * 2
+	Seventh
+}
+
+// The count goes on from a value, whatever expression gave it: no line is repeated.
+type Size enum {
+	KB = 1 << 10
+	Above1K
+	MB = 1 << 20
+	Above1M
+}
+
+// A line that declares two members gives two values; the line below counts on from
+// the last of them.
+type Pair enum {
+	North, South = 10, 20
+	East
+}
+
+type Edge enum uint64 {
+	Almost = 18446744073709551614
+	Last
+}
+
+func name(l Level) string {
+	switch l {
+	case Low:
+		return "low"
+	case Middle:
+		return "middle"
+	case High:
+		return "high"
+	}
+}
+
+func main() {
+	println(int(Low), int(Middle), int(High))
+	println(uint8(Query), uint8(Reply), uint8(Sync), uint8(Close), uint8(Abort))
+	println(int(A), int(B), int(C), int(Least), int(Above))
+	println(int(First), int(Second), int(Third), int(Sixth), int(Seventh))
+	println(int(KB), int(Above1K), int(MB), int(Above1M))
+	println(int(North), int(South), int(East))
+	println(uint64(Almost), uint64(Last))
+	println(name(Low), name(Middle), name(High))
+
+	// At run time the numbers are the members' own.
+	n := 2
+	if l := Level(n); l != none {
+		println("2 is", name(l or { Low }))
+	}
+	n = 0
+	if l := Level(n); l == none {
+		println("0 is no level")
+	}
+	b := uint8('R')
+	if op := Opcode(b); op != none {
+		println("R is the reply:", (op or { Query }) == Reply)
+	}
+}

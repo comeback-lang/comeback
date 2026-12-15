@@ -1,0 +1,11 @@
+package main
+
+type Loop enum Again {
+	Once
+}
+
+type Again = Loop
+
+func main() {
+	_ = Once
+}

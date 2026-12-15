@@ -1,0 +1,66 @@
+package main
+
+// A line named `_` leaves its value out and declares no member (specification, Enums;
+// ruling of 2026-12-15). `Level` has the members 1 and 2: no zero value, and no member
+// that a switch has to name beyond the two.
+type Level enum {
+	_ = iota
+	Low
+	High
+}
+
+// With no value the line counts on as a member would, and the value it has is left out.
+type Slot enum uint8 {
+	First
+	_
+	Third
+	_ = 10
+	Eleventh
+}
+
+type Reading struct {
+	level Level
+	slot  Slot
+}
+
+func name(l Level) string {
+	switch l {
+	case Low:
+		return "low"
+	case High:
+		return "high"
+	}
+}
+
+func slot(s Slot) int {
+	switch s {
+	case First:
+		return 1
+	case Third:
+		return 3
+	case Eleventh:
+		return 11
+	}
+}
+
+func main() {
+	println(int(Low), int(High))
+	println(uint8(First), uint8(Third), uint8(Eleventh))
+	println(name(Low), name(High), slot(First), slot(Third), slot(Eleventh))
+
+	// The values that are left out are no members when the program runs either.
+	for n := 0; n < 4; n++ {
+		if l := Level(n); l != none {
+			println(n, "is", name(l or { Low }))
+		} else {
+			println(n, "is no level")
+		}
+	}
+	for _, n := range []int{0, 1, 2, 10, 11} {
+		println(n, Slot(n) != none)
+	}
+
+	// `Level` has no zero value, so a struct that holds one names it; `Slot` has.
+	r := Reading{level: High}
+	println(name(r.level), r.slot == First)
+}

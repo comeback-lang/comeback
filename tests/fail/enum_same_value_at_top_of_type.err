@@ -1,0 +1,25 @@
+error[E1201]: members `Next` and `Final` of `Opcode` have the same value, 255
+  at fail/enum_same_value_at_top_of_type.cb:8:2
+  |
+7 |     Next
+  |     ~~~~ `Next` is 255 here, counted on from `Last`
+8 |     Final = 255
+  |     ^^^^^ `Final` is 255 here
+  |
+note: the members of a closed enum are its values, so each has a value of its own: a `switch` could not tell the two apart, and nothing could say which name the value has
+note: `Next` is given no value, so it has the value of the member above it plus one
+help: to give `Next` a second name, declare it outside the enum: `const Final = Next`
+help: to keep both, give one of them a value that no member has, as in `Final = 253`
+
+error[E1201]: member `Top` of `Small` has the value 127, which a line named `_` leaves out
+  at fail/enum_same_value_at_top_of_type.cb:13:2
+   |
+12 |     Top = 127
+   |     ~~~ `Top` is 127 here
+13 |     _   = 127
+   |     ^ this line leaves 127 out
+   |
+note: a line named `_` declares no member: it says that no member of `Small` has its value, and `Top` has that value
+help: remove the line named `_`, or give `Top` a value of its own, as in `Top = 126`
+
+cb: found 2 errors; run `cb explain E1201` to read more about the first

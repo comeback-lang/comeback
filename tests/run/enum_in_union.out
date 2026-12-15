@@ -1,0 +1,8 @@
+state running
+opcode sync true false
+state stopped opcode query
+state running
+opcode query
+a number a state a number a number
+true false
+a float64

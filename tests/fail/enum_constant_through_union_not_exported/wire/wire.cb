@@ -1,0 +1,21 @@
+// Package wire names the messages of a protocol.
+package wire
+
+// Opcode is the first byte of a message. Its member reserved is not exported.
+type Opcode enum uint8 {
+	Query
+	Parse
+	reserved
+}
+
+// Level is how urgent a message is.
+type Level enum {
+	Low
+	High
+	Urgent
+}
+
+// Signal is what a peer can send.
+type Signal interface {
+	Opcode | Level
+}
