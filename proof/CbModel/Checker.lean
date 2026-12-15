@@ -1,0 +1,939 @@
+import CbModel.Statement
+
+/-!
+# The checker
+
+The model's own ownership checker: it accepts or rejects the MIR of one function, rule by
+rule from the specification (decision 4 of `plans/proof-01.md`), or calls the function out
+of scope with the construct it leaves out (decision 3). Nothing in this file has to be read
+to trust the theorem. If the checker accepted a function that the machine of
+`Statement.lean` can run into an error, `Sound accepts` could not be proven; if it refuses a
+function that `cb` accepts, the oracle shows it (decision 11).
+
+## How it works
+
+The checker follows the machine with a summary of the states the machine can be in, instead
+of the states themselves. A summary says:
+
+* which places may hold no value;
+* for each local that borrows, the ways its loan may be (a place it may reach, with the
+  loans it was surely made through on that way), whether it may have no loan, and whether
+  the loan may be stale.
+
+A place a loan reaches is known exactly, or, where a loan is taken again and again through
+itself (as `cur = &cur.Next` walks a list), only by the start of its path: the loan reaches
+that place or a part of it.
+
+The checker runs in two parts. The first finds a summary for the entry of every block: it
+starts from the entry of the function and joins what each block leads to until nothing
+changes. The second checks what the first found. From the summary of each block, every
+statement and the terminator must pass their rules, and what the block leads to must lie
+within the summary of each block it goes to. Only the second part needs a proof. A summary
+the first part found badly is refused by the second, never trusted.
+
+## Rules beyond the machine's
+
+The machine counts what breaks memory. `cb` refuses two things more, and the checker
+refuses them too, since the oracle holds the two to the same verdicts:
+
+* while a borrow that the function writes through is live, its place is not read (Memory
+  model, Aliasing rule: "While a value is borrowed mutably, nothing else may read or write
+  it"), which is E0812;
+* `swap` is not given one place twice, unless the two are written alike through an index
+  (Places and borrows, `swap` on parts of two elements), which is E0814.
+-/
+
+namespace CbModel.Checker
+
+open CbModel.Mir
+
+/-! ## Summaries -/
+
+/-- Whose a loan is: a local that borrows, or the argument of a call that is lent for the
+length of the call. -/
+inductive Key
+  | holder (d : Nat)
+  | temp (k : Nat)
+  deriving Repr, BEq, DecidableEq, Inhabited
+
+/-- A place a loan may reach: exactly `path`, or, where `exact` is false, `path` or any
+part of it. -/
+structure APath where
+  path : Path
+  exact : Bool
+  deriving Repr, BEq, DecidableEq, Inhabited
+
+/-- One way a loan may be: a place it may reach, and loans it was surely made through when
+it reaches that place. -/
+structure Way where
+  path : APath
+  through : List Key
+  deriving Repr, BEq, Inhabited
+
+/-- The loan of one key, summed up over the states the machine can be in. -/
+structure ALoan where
+  key : Key
+  /-- The ways the loan may be. -/
+  ways : List Way
+  /-- Every loan it stands for is the hold of a `range` loop. -/
+  hold : Bool
+  /-- The loan may be stale. -/
+  stale : Bool
+  /-- The key may have no loan. -/
+  absent : Bool
+  deriving Repr, BEq, Inhabited
+
+/-- A summary of the states the machine can be in at one point. A key that has no entry
+surely has no loan. -/
+structure AState where
+  /-- Every place that may hold no value is listed. -/
+  empty : List Path
+  loans : List ALoan
+  deriving Repr, BEq, Inhabited
+
+/-- Why the checker refuses a function, or leaves it out. -/
+inductive Rule
+  /-- A place that may hold no value is used, or a part of it written (Memory model,
+  Ownership and moves; Zero values and initialization): E0703, E0704. -/
+  | noValue
+  /-- A loan that may be stale is used (Memory model, Aliasing rule; Places and borrows,
+  Liveness and freezing): E0809, E0810, E0811, E0812, E0813. -/
+  | staleLoan
+  /-- A value of a move type is copied to a second owner (Memory model, Copy types and
+  move types; Places and borrows, What a place yields). -/
+  | copiedMove
+  /-- A value is moved out of a place that must keep one (Places and borrows, What a
+  place yields; Memory model, Cleanup methods). -/
+  | leftEmpty
+  /-- What the caller lent for reading is written, or a slice lent without `var` is given
+  another value (Memory model, Parameter modes; Places and borrows, Slices). -/
+  | writesLent
+  /-- A result or an `inout` parameter may hold no value at a return. -/
+  | emptyAtReturn
+  /-- `swap` is given a place and a part of it (Places and borrows, `swap` on parts of two
+  elements): E0814. -/
+  | overlap
+  /-- `swap` is given one place twice, not through an index (Places and borrows, `swap`
+  on parts of two elements): E0814. A rule of the checker, not of the machine. -/
+  | onePlace
+  /-- The first part found no summaries that the second could check. -/
+  | unsettled
+  /-- The function uses what part 1 leaves out (decision 3). -/
+  | outside (what : String)
+  /-- The MIR names what it does not have. -/
+  | malformed (what : String)
+  deriving Repr, BEq, Inhabited
+
+/-- What the checker knows of the function it checks. -/
+structure Ctx where
+  prog : Program
+  f : Func
+  /-- The locals that borrow and are written through somewhere in the function. -/
+  writers : List Nat
+  /-- How many steps a place a loan reaches is known by exactly. -/
+  limit : Nat
+
+/-- An action on a summary, which a rule may stop. -/
+abbrev AM := StateT AState (Except Rule)
+
+/-! ## Lists as sets -/
+
+/-- The items of the second list added to the first, each once. -/
+def union [BEq α] (xs ys : List α) : List α :=
+  ys.foldl (fun acc y => if acc.contains y then acc else acc ++ [y]) xs
+
+/-- Whether every place `a` stands for is one `b` stands for. -/
+def APath.within (a b : APath) : Bool :=
+  if b.exact then a.exact && a.path == b.path
+  else a.path.root == b.path.root && b.path.steps.isPrefixOf a.path.steps
+
+/-- Whether every loan the way `a` stands for is one `b` stands for. -/
+def Way.within (a b : Way) : Bool :=
+  a.path.within b.path && b.through.all a.through.contains
+
+/-- The longest start two lists of steps have in common. -/
+def commonStart : List Step → List Step → List Step
+  | a :: as, b :: bs => if a == b then a :: commonStart as bs else []
+  | _, _ => []
+
+/-- How many places a loan may reach before the checker keeps only where they start. -/
+def maxPaths : Nat := 8
+
+/-- A way added to a list of ways, unless one of them stands for it already; those it stands
+for leave. -/
+def addWay (acc : List Way) (w : Way) : List Way :=
+  if acc.any w.within then acc else (acc.filter fun v => !v.within w) ++ [w]
+
+/-- A list of ways with none that another one stands for already, and, past `maxPaths`, cut
+back for each local to what its places have in common, made through what they all were. -/
+def normalize (ws : List Way) : List Way :=
+  let kept := ws.foldl addWay []
+  if kept.length ≤ maxPaths then kept
+  else
+    let roots := kept.foldl (fun acc w => if acc.contains w.path.path.root then acc else acc ++ [w.path.path.root]) []
+    roots.map fun r =>
+      let mine := kept.filter (·.path.path.root == r)
+      match mine with
+      | [] => { path := { path := { root := r, steps := [] }, exact := false }, through := [] }
+      | w :: rest =>
+        { path := { path := { root := r,
+                              steps := rest.foldl (fun acc v => commonStart acc v.path.path.steps) w.path.path.steps },
+                    exact := false },
+          through := rest.foldl (fun acc v => acc.filter v.through.contains) w.through }
+
+/-- A place reached by further steps, known exactly while its path is at most `limit` steps
+long. -/
+def APath.extend (limit : Nat) (steps : List Step) (ap : APath) : APath :=
+  if !ap.exact then ap
+  else
+    let all := ap.path.steps ++ steps
+    if all.length ≤ limit then { ap with path := { ap.path with steps := all } }
+    else { path := { ap.path with steps := all.take limit }, exact := false }
+
+/-! ## Joining and comparing summaries -/
+
+/-- Whether every loan `a` stands for is one `b` stands for. -/
+def ALoan.le (a b : ALoan) : Bool :=
+  a.ways.all (fun w => b.ways.any w.within) && (!a.absent || b.absent) &&
+    (!a.stale || b.stale) && (!b.hold || a.hold)
+
+/-- Whether every state `a` stands for is one `b` stands for. -/
+def AState.le (a b : AState) : Bool :=
+  a.empty.all b.empty.contains &&
+    a.loans.all (fun la => match b.loans.find? (·.key == la.key) with
+      | some lb => la.le lb
+      | none => false) &&
+    b.loans.all fun lb => lb.absent || a.loans.any (·.key == lb.key)
+
+/-- A loan that stands for every loan of either. -/
+def ALoan.join (a b : ALoan) : ALoan :=
+  { key := a.key, ways := normalize (a.ways ++ b.ways), hold := a.hold && b.hold,
+    stale := a.stale || b.stale, absent := a.absent || b.absent }
+
+/-- A summary that stands for every state of either. -/
+def AState.join (a b : AState) : AState :=
+  { empty := union a.empty b.empty,
+    loans := (a.loans.map fun la => match b.loans.find? (·.key == la.key) with
+        | some lb => la.join lb
+        | none => { la with absent := true }) ++
+      ((b.loans.filter fun lb => !a.loans.any (·.key == lb.key)).map fun lb =>
+        { lb with absent := true }) }
+
+/-! ## Places -/
+
+/-- A local of the function. -/
+def localAt (f : Func) (r : Int) : AM Local :=
+  if r < 0 then throw (.malformed "a local that does not exist") else
+  match f.locals[r.toNat]? with
+  | some l => pure l
+  | none => throw (.malformed "a local that does not exist")
+
+/-- The step a projection of MIR takes, as the machine takes it. -/
+def toStep (p : Proj) : AM Step :=
+  match p.kind with
+  | .field => pure (.field p.field)
+  | .index => pure .elem
+  | .payload => pure .payload
+  | .deref => pure .deref
+  | .concrete => throw (.outside "what an interface value holds")
+
+/-- The loan a local holds, which must surely be there and surely not be stale. -/
+def loanOf (d : Nat) : AM ALoan := do
+  match (← get).loans.find? (·.key == .holder d) with
+  | none => throw .noValue
+  | some loan =>
+    if loan.absent then throw .noValue
+    else if loan.stale then throw .staleLoan
+    else pure loan
+
+/-- Where a place may lead, and the loan it is reached through. Each way it may lead names
+the loans a write through it leaves as they are: the loan it is reached through and those
+that one was made through. -/
+structure ATarget where
+  ways : List Way
+  via : Option Key
+  deriving Repr, Inhabited
+
+/-- The places a target may lead to. -/
+def ATarget.paths (t : ATarget) : List APath := t.ways.map (·.path)
+
+/-- The part of a target that its elements, or its entries, are. -/
+def ATarget.elem (limit : Nat) (t : ATarget) : ATarget :=
+  { t with ways := t.ways.map fun w => { w with path := w.path.extend limit [.elem] } }
+
+/-- Where a place may lead. A place that starts at a local that borrows is reached through
+the loan of that local, which is a use of the loan. -/
+def resolve (c : Ctx) (p : Place) : AM ATarget := do
+  if p.global then throw (.outside "a package variable")
+  let steps ← p.proj.toList.mapM toStep
+  let l ← localAt c.f p.root
+  if borrows l then
+    let loan ← loanOf p.root.toNat
+    pure { ways := normalize (loan.ways.map fun w =>
+             { path := w.path.extend c.limit steps, through := loan.key :: w.through }),
+           via := some loan.key }
+  else
+    pure { ways := [{ path := APath.extend c.limit steps { path := { root := p.root.toNat, steps := [] }, exact := true },
+                      through := [] }],
+           via := none }
+
+/-! ## Rules on places -/
+
+/-- A place that may hold no value, or a part of one, is not used (Memory model, Ownership
+and moves: "Using the source afterwards is a compile error"; Zero values and
+initialization: a variable "must be assigned on every path before it is used"). -/
+def mustHold (t : ATarget) : AM Unit := do
+  if (← get).empty.any fun e => t.paths.any fun ap => e.overlaps ap.path then throw .noValue
+
+/-- A read of a place makes stale every loan that is written through and may reach what is
+read, but the loans it is read through (Memory model, Aliasing rule: "While a value is
+borrowed mutably, nothing else may read or write it"; Places and borrows, Liveness and
+freezing: "While a mutable borrow is live, its source may not be used at all"). A loan made
+for a call is not touched: what a call is lent for writing is lent when every argument is
+computed, and an argument may read it before (Places and borrows, Liveness and freezing,
+ruling of 2026-12-14). -/
+def readStale (c : Ctx) (t : ATarget) : AM Unit :=
+  modify fun s => { s with loans := s.loans.map fun l =>
+    match l.key with
+    | .holder d =>
+      if c.writers.contains d &&
+          l.ways.any (fun lw => t.ways.any fun tw =>
+            !tw.through.contains l.key && lw.path.path.overlaps tw.path.path)
+      then { l with stale := true } else l
+    | .temp _ => l }
+
+/-- A place is read where it is: it must hold a value, and what borrows it for writing is
+made stale. -/
+def read (c : Ctx) (t : ATarget) : AM Unit := do
+  mustHold t
+  readStale c t
+
+/-- Whether a write, a move or a change through `t` may make the loan `l` stale. -/
+def mayStale (t : ATarget) (l : ALoan) : Bool :=
+  l.ways.any fun lw => t.ways.any fun tw =>
+    !tw.through.contains l.key && lw.path.path.overlaps tw.path.path &&
+      (!l.hold || !lw.path.exact || tw.path.path.steps.length ≤ lw.path.path.steps.length)
+
+/-- A write, a move or a change of what a target reaches makes the loans of what overlaps
+it stale, but the loan it goes through and the loans that one was made through (Memory
+model, Aliasing rule: while a value is borrowed, "nothing may mutate, move or free it";
+Places and borrows, Chaining). The hold of a `range` loop is made stale only by a change of
+what it holds or of what holds it (Places and borrows, Slices: the body "may assign `s[i]`,
+and may not grow, truncate, replace or move `s`"). -/
+def makeStale (t : ATarget) : AM Unit :=
+  modify fun s => { s with loans := s.loans.map fun l =>
+    if (mayStale t l) then { l with stale := true } else l }
+
+/-- Whether a place `e` that may hold no value may be a part of what `ap` reaches that
+holds it. -/
+def mayCoverPart (e : Path) (ap : APath) : Bool :=
+  if ap.exact then e.covers ap.path && e.steps.length < ap.path.steps.length
+  else e.overlaps ap.path
+
+/-- A new value is stored in a place (Memory model, Ownership and moves: "A moved variable
+may be assigned again"). The function may write it (Memory model, Parameter modes; Places
+and borrows, Slices), a part is written only into a value that is there, and every loan of
+what overlaps it is made stale. Afterwards every part of it holds a value, where the place
+is known. -/
+def write (c : Ctx) (t : ATarget) : AM Unit := do
+  if !(t.paths.all fun ap => mayWrite c.prog c.f ap.path) then throw .writesLent
+  if (← get).empty.any fun e => t.paths.any (mayCoverPart e) then throw .noValue
+  makeStale t
+  modify fun s => { s with empty := s.empty.filter fun e =>
+    t.paths.isEmpty || !(t.paths.all fun ap => ap.exact && ap.path.covers e) }
+
+/-- A place that holds a value is changed in place: grown, cut short, given another value
+by `replace` or `swap`, or given or rid of an entry. -/
+def change (c : Ctx) (t : ATarget) : AM Unit := do
+  mustHold t
+  write c t
+
+/-- A value is moved out of a place, which leaves it empty (Memory model, Ownership and
+moves). Only a whole local, or a part of one reached through fields, alternatives and
+owning pointers, may be left empty (Places and borrows, What a place yields: a move is
+"allowed only from a whole local, a `sink` parameter, or a movable field of one"), and not a
+part of a value whose type has a cleanup method (Memory model, Ownership and moves: "Fields
+may be moved out of a local struct that has no cleanup method"). -/
+def move (c : Ctx) (p : Place) : AM Unit := do
+  let t ← resolve c p
+  mustHold t
+  if t.via.isSome || t.paths.any (fun ap => !ap.exact || ap.path.steps.contains .elem) then
+    throw .leftEmpty
+  if (typesAlong c.prog c.f p).dropLast.any (hasCleanup c.prog.types) then throw .leftEmpty
+  makeStale t
+  match t.paths with
+  | [ap] => modify fun s => { s with empty := ap.path :: s.empty.filter fun e => !ap.path.covers e }
+  | _ => throw (.malformed "a move of more than one place")
+
+/-- An operand is used: a place is read where it is, or moved out of. -/
+def use (c : Ctx) (o : Operand) : AM Unit :=
+  match o.kind with
+  | .copy => do read c (← resolve c o.place)
+  | .move => move c o.place
+  | _ => pure ()
+
+/-- An operand is used as the source of `copy`, which may be a window of the slice it
+copies into, so it leaves what borrows that slice for writing as it is (Places and borrows,
+Builtins that write: "`copy` accepts a destination and a source that are windows of one
+slice ... These are the two exceptions to the aliasing rule"). -/
+def useSource (c : Ctx) (o : Operand) : AM Unit :=
+  match o.kind with
+  | .copy => do mustHold (← resolve c o.place)
+  | .move => move c o.place
+  | _ => pure ()
+
+/-- An operand becomes a value that something else owns. A value of a move type is moved,
+never copied (Memory model, Copy types and move types: "Copying a move type is always
+explicit"). -/
+def give (c : Ctx) (o : Operand) : AM Unit :=
+  if o.kind == .copy && isMove c.prog.types o.type then throw .copiedMove else use c o
+
+/-- The local `d` borrows what a target reaches. A loan it held before is let go, and no
+other loan counts as made through it any longer. -/
+def forget (k : Key) (l : ALoan) : ALoan :=
+  { l with ways := l.ways.map fun w => { w with through := w.through.filter (· != k) } }
+
+def bind (d : Nat) (t : ATarget) (hold : Bool) : AM Unit :=
+  modify fun s => { s with loans :=
+    ((s.loans.filter (·.key != .holder d)).map (forget (.holder d))) ++
+    [{ key := .holder d,
+       ways := normalize (t.ways.map fun w => { w with through := w.through.filter (· != .holder d) }),
+       hold := hold, stale := false, absent := false }] }
+
+/-- The scope of a local ends (Memory model, Ownership and moves: "An owner frees its value
+on every way out of its scope"). An owner frees what it still holds and every loan of it is
+made stale; a local that borrows lets its loan go, and what was borrowed through it stays
+borrowed (Places and borrows, Chaining). -/
+def endLocal (f : Func) (x : Int) : AM Unit := do
+  let l ← localAt f x
+  if borrows l then
+    modify fun s => { s with loans := (s.loans.filter (·.key != .holder x.toNat)).map (forget (.holder x.toNat)) }
+  else
+    modify fun s =>
+      { s with
+        loans := s.loans.map fun loan =>
+          if loan.ways.any (·.path.path.root == x.toNat) then { loan with stale := true } else loan
+        empty := { root := x.toNat, steps := [] } :: s.empty.filter (·.root != x.toNat) }
+
+/-! ## Statements -/
+
+/-- What an rvalue makes, for its destination. -/
+inductive AMade
+  | value
+  | borrow (t : ATarget) (hold : Bool)
+  | stands (t : ATarget)
+  | changed
+
+/-- What an rvalue does to the places it reads, and what it makes. -/
+def rvalue (c : Ctx) (s : Stmt) : AM AMade := do
+  let prog := c.prog
+  let copyOf (o : Operand) (result : Int) : AM AMade := do
+    if o.kind == .copy && isMove prog.types o.type && isMove prog.types result &&
+        sameKind prog.types o.type result then
+      let t ← resolve c o.place
+      read c t
+      pure (.borrow t s.flag)
+    else
+      use c o
+      pure .value
+  match s.rv with
+  | .use => copyOf s.a s.a.type
+  | .convert => copyOf s.a (placeType prog c.f s.dest)
+  | .unary | .binary | .len | .cap | .decode | .member | .makeSlice => do
+    use c s.a
+    use c s.b
+    pure .value
+  | .makeMap => pure .value
+  | .window => do
+    use c s.a
+    use c s.b
+    let t ← resolve c s.base
+    if s.flag then
+      change c t
+      pure .changed
+    else
+      read c t
+      if isString prog.types (placeType prog c.f s.base) then pure .value else pure (.borrow t false)
+  | .grow => do
+    use c s.a
+    use c s.b
+    change c (← resolve c s.dest)
+    pure .changed
+  | .append => do
+    if s.b.kind == .copy && ((elemType prog.types s.b.type).map (isMove prog.types)).getD false then
+      throw .copiedMove
+    use c s.b
+    use c s.a
+    change c (← resolve c s.dest)
+    pure .changed
+  | .copy => do
+    if ((elemType prog.types s.b.type).map (isMove prog.types)).getD false then throw .copiedMove
+    useSource c s.b
+    let t ← resolve c s.a.place
+    mustHold t
+    write c (t.elem c.limit)
+    pure .value
+  | .mapEntry => do
+    give c s.a
+    let t ← resolve c s.base
+    change c (t.elem c.limit)
+    pure (.stands (t.elem c.limit))
+  | .mapEnd => do
+    mustHold (← resolve c s.base)
+    pure .value
+  | .mapNext => do
+    mustHold (← resolve c s.base)
+    use c s.a
+    use c s.b
+    pure .value
+  | .mapKey | .mapValue => do
+    use c s.a
+    let t ← resolve c s.base
+    -- A walk over a map reads its keys and its order, not the values it lends: only the
+    -- value of an entry is read where it is (Places and borrows, Maps: "`range &m` lends
+    -- each entry in place").
+    if s.rv == .mapValue && !s.flag then read c t else mustHold t
+    if s.flag then pure (.stands (t.elem c.limit)) else
+      let mapType := placeType prog c.f s.base
+      let copied := if s.rv == .mapKey then keyType prog.types mapType
+        else ((elemType prog.types mapType).getD (-1))
+      if isMove prog.types copied then throw .copiedMove else pure .value
+  | .mapLookup => do
+    use c s.a
+    read c (← resolve c s.base)
+    if isMove prog.types ((elemType prog.types (placeType prog c.f s.base)).getD (-1)) then
+      throw .copiedMove
+    pure .value
+  | .mapTake => do
+    use c s.a
+    change c ((← resolve c s.base).elem c.limit)
+    pure .value
+  | .build =>
+    match s.args.toList.filter fun o => o.kind == .copy && isMove prog.types o.type with
+    | [] => do
+      s.args.forM (give c)
+      pure .value
+    | [o] => do
+      s.args.forM fun a => if a == o then pure () else give c a
+      let t ← resolve c o.place
+      read c t
+      pure (.borrow t false)
+    | _ => throw .copiedMove
+  | .tag => do
+    read c (← resolve c s.base)
+    pure .value
+  | .new => do
+    give c s.a
+    pure .value
+  | .replace => do
+    give c s.a
+    change c (← resolve c s.base)
+    pure .value
+  | .clone => do
+    use c s.a
+    pure .value
+  | .interface | .as => throw (.outside "an interface value")
+  | .closure => throw (.outside "a function literal")
+  | .defer | .runDefers => throw (.outside "a deferred call")
+  | .addr | .data | .offset | .pointee | .read | .rawSlice | .atomic | .extern | .errno =>
+    throw (.outside "unsafe code")
+
+/-- What an assignment's destination does with what its rvalue made (Places and borrows,
+Dependent locals, `&` and wrapping; Variables that hold dependent values). -/
+def store (c : Ctx) (dest : Place) : AMade → AM Unit
+  | .changed => pure ()
+  | made => do
+    if dest.global then throw (.outside "a package variable")
+    let l ← localAt c.f dest.root
+    let whole := dest.proj.isEmpty
+    match made with
+    | .stands t =>
+      if whole && l.ref then bind dest.root.toNat t false
+      else throw (.malformed "a place stands for a place that is no local")
+    | .borrow t hold =>
+      if whole && l.dependent && !l.ref then bind dest.root.toNat t hold
+      else throw .copiedMove
+    | _ =>
+      if whole && l.dependent && !l.ref then
+        bind dest.root.toNat
+          { ways := [{ path := { path := { root := dest.root.toNat, steps := [] }, exact := true },
+                       through := [] }],
+            via := none } false
+      else write c (← resolve c dest)
+
+/-- Whether two places given to `swap` are one place, not through an index. -/
+def onePlace (a b : ATarget) : Bool :=
+  a.paths.any fun p => b.paths.any fun q =>
+    p.path.overlaps q.path && !(p.exact && q.exact && p.path.steps.contains .elem)
+
+/-- What a statement does. -/
+def statement (c : Ctx) (s : Stmt) : AM Unit :=
+  match s.kind with
+  | .assign => do store c s.dest (← rvalue c s)
+  | .print => s.args.forM (use c)
+  | .delete => do
+    use c s.a
+    change c ((← resolve c s.base).elem c.limit)
+  | .clear => do change c ((← resolve c s.base).elem c.limit)
+  | .borrow => do
+    let t ← resolve c s.base
+    read c t
+    if s.dest.global || !s.dest.proj.isEmpty then
+      throw (.malformed "a borrow into a place that is no local")
+    let l ← localAt c.f s.dest.root
+    if !borrows l then throw (.malformed "a borrow into a local that owns")
+    bind s.dest.root.toNat t s.flag
+  | .«end» => s.locals.forM (endLocal c.f)
+  | .drop => throw (.outside "a drop, which only drop elaboration writes")
+  | .swap => do
+    let a ← resolve c s.dest
+    let b ← resolve c s.base
+    if a.paths.any fun p => b.paths.any fun q =>
+        p.path.overlaps q.path && (!p.exact || !q.exact || p.path.steps.length != q.path.steps.length)
+    then throw .overlap
+    if onePlace a b then throw .onePlace
+    change c a
+    change c b
+
+/-! ## Terminators -/
+
+/-- What a call of `callee` does to its arguments, as its signature says (decision 2): what
+is lent is lent by loans made for the call, what is lent for writing is written through its
+own loan, and every loan made for the call must still be good at the end (Places and
+borrows, Liveness and freezing: "What an argument lends stays lent while the arguments after
+it are computed"). -/
+def callArgs (c : Ctx) (callee : Int) (args : Array Arg) : AM Unit := do
+  let mut written : List ATarget := []
+  let mut temps : List Key := []
+  let mut i := 0
+  for arg in args do
+    match arg.pass with
+    | .copy | .move => give c arg.value
+    | .lend =>
+      if arg.value.kind == .copy then
+        let t ← resolve c arg.value.place
+        read c t
+        modify fun s => { s with loans := s.loans ++
+          [{ key := .temp i, ways := t.ways, hold := false, stale := false, absent := false }] }
+        temps := temps ++ [.temp i]
+      else use c arg.value
+    | .inout =>
+      let t ← resolve c arg.value.place
+      mustHold t
+      modify fun s => { s with loans := s.loans ++
+        [{ key := .temp i, ways := t.ways, hold := false, stale := false, absent := false }] }
+      let through : ATarget :=
+        { ways := t.ways.map fun w => { w with through := .temp i :: w.through }, via := some (.temp i) }
+      written := written ++ [if writesWhole c.prog callee i then through else through.elem c.limit]
+      temps := temps ++ [.temp i]
+    | .ref => throw (.outside "a capture")
+    i := i + 1
+  for t in written do write c t
+  for k in temps do
+    if ((← get).loans.find? (·.key == k)).any (·.stale) then throw .staleLoan
+  modify fun s => { s with loans := s.loans.filter fun l => !temps.contains l.key }
+
+/-- At a return, every result and what every `inout` parameter stands for hold a value
+(Memory model, Parameter modes; decision 2: the contract of a call seen from the callee). -/
+def returns (f : Func) : AM Unit := do
+  let s ← get
+  for r in f.results do
+    if r < 0 then throw (.malformed "a result that is no local")
+    if s.empty.any (·.root == r.toNat) then throw .emptyAtReturn
+  for p in f.params do
+    let l ← localAt f p
+    if l.ref then
+      match s.loans.find? (·.key == .holder p.toNat) with
+      | none => throw .emptyAtReturn
+      | some loan =>
+        if loan.absent || s.empty.any (fun e => loan.ways.any fun w => e.overlaps w.path.path) then
+          throw .emptyAtReturn
+
+/-- The blocks a terminator leads to, each with the summary it leads there with. -/
+abbrev Succs := List (Nat × AState)
+
+/-- The machine goes on at the start of a block. -/
+def goTo (b : Int) (s : AState) : Except Rule Succs :=
+  if b < 0 then .error (.malformed "a block that does not exist") else .ok [(b.toNat, s)]
+
+/-- Where a panic goes: to the block that unwinds, or out of the function. -/
+def unwinds (t : Term) (s : AState) : Except Rule Succs :=
+  if t.unwind == 0 then .ok [] else goTo t.unwind s
+
+/-- What a terminator does, and where it may lead. -/
+def terminator (c : Ctx) (t : Term) (s : AState) : Except Rule Succs := do
+  match t.kind with
+  | .goto => goTo t.next s
+  | .branch =>
+    let (_, s) ← (use c t.a).run s
+    return (← goTo t.next s) ++ (← goTo t.other s)
+  | .«return» =>
+    let _ ← (returns c.f).run s
+    return []
+  | .call =>
+    let (_, s) ← (callArgs c t.func t.args).run s
+    let (_, s') ← (t.dests.forM fun d => store c d .value).run s
+    return (← goTo t.next s') ++ (← unwinds t s)
+  | .assert =>
+    let (_, s) ← (do use c t.x; use c t.y).run s
+    return (← goTo t.next s) ++ (← unwinds t s)
+  | .panic =>
+    let (_, s) ← (use c t.a).run s
+    unwinds t s
+  | .switch =>
+    let (_, s) ← (use c t.a).run s
+    t.targets.toList.foldlM (fun acc b => do return acc ++ (← goTo b s)) []
+  | .find =>
+    let (m, s) ← (do
+        let m ← resolve c t.a.place
+        read c m
+        use c t.x
+        pure m).run s
+    match t.dests[0]? with
+    | none => throw (.malformed "a lookup with no destination")
+    | some d =>
+      let (_, s') ← (store c d (.stands (m.elem c.limit))).run s
+      return (← goTo t.next s') ++ (← goTo t.other s)
+  | .unreachable | .resume | .trap => return []
+  | .none => throw (.malformed "a block with no terminator")
+  | .callMethod | .is | .compare => throw (.outside "an interface value")
+  | .callValue => throw (.outside "a function value")
+
+/-- A block run from a summary: where it leads, or the statement that broke a rule, with
+the terminator counted as the statement after the last. -/
+def runBlock (c : Ctx) (b : Block) (s : AState) : Except (Nat × Rule) Succs := do
+  let mut s := s
+  let mut i := 0
+  for st in b.stmts do
+    match (statement c st).run s with
+    | .ok (_, s') => s := s'
+    | .error r => throw (i, r)
+    i := i + 1
+  match terminator c b.term s with
+  | .ok succ => pure succ
+  | .error r => throw (b.stmts.size, r)
+
+/-! ## What the function holds -/
+
+/-- The local a place starts at, if that local borrows. -/
+def borrowRoot (f : Func) (p : Place) : Option Nat :=
+  if p.global || p.root < 0 then none else
+  match f.locals[p.root.toNat]? with
+  | some l => if borrows l then some p.root.toNat else none
+  | none => none
+
+/-- Whether a local stands for a place. -/
+def isRef (f : Func) (d : Nat) : Bool := ((f.locals[d]?).map (·.ref)).getD false
+
+/-- The locals that borrow and that a store of a value into `dest` writes through. -/
+def storeWrites (f : Func) (dest : Place) (stands : Bool) : List Nat :=
+  match borrowRoot f dest with
+  | some d => if !dest.proj.isEmpty || (isRef f d && !stands) then [d] else []
+  | none => []
+
+/-- The locals that borrow and that a statement writes through, directly. -/
+def stmtWrites (f : Func) (s : Stmt) : List Nat :=
+  let rootOf (p : Place) := (borrowRoot f p).toList
+  match s.kind with
+  | .assign =>
+    let stands := s.rv == .mapEntry || ((s.rv == .mapKey || s.rv == .mapValue) && s.flag)
+    let dest := if s.rv == .grow || s.rv == .append then rootOf s.dest else storeWrites f s.dest stands
+    let other := match s.rv with
+      | .copy => rootOf s.a.place
+      | .mapEntry | .mapTake | .replace => rootOf s.base
+      | .window => if s.flag then rootOf s.base else []
+      | _ => []
+    dest ++ other
+  | .delete | .clear => rootOf s.base
+  | .swap => rootOf s.dest ++ rootOf s.base
+  | _ => []
+
+/-- The locals that borrow and that a terminator writes through, directly. -/
+def termWrites (f : Func) (t : Term) : List Nat :=
+  match t.kind with
+  | .call =>
+    (t.args.toList.filter (·.pass == .inout)).flatMap (fun a => (borrowRoot f a.value.place).toList) ++
+      t.dests.toList.flatMap fun d => storeWrites f d false
+  | _ => []
+
+/-- Pairs of a local that is given a borrow and the local that borrows which the borrow is
+taken through: a borrow of a borrow (Places and borrows, Chaining). -/
+def derived (f : Func) : List (Nat × Nat) :=
+  f.blocks.toList.flatMap fun b =>
+    let ofStmt (s : Stmt) : List (Nat × Nat) :=
+      let from_ (dest src : Place) : List (Nat × Nat) :=
+        if dest.global || dest.root < 0 then [] else
+        match borrowRoot f src with
+        | some d => [(dest.root.toNat, d)]
+        | none => []
+      match s.kind with
+      | .borrow => from_ s.dest s.base
+      | .assign =>
+        match s.rv with
+        | .use | .convert => if s.a.kind == .copy then from_ s.dest s.a.place else []
+        | .window | .mapEntry => from_ s.dest s.base
+        | .mapKey | .mapValue => if s.flag then from_ s.dest s.base else []
+        | .build => s.args.toList.flatMap fun o => if o.kind == .copy then from_ s.dest o.place else []
+        | _ => []
+      | _ => []
+    let ofTerm : List (Nat × Nat) :=
+      if b.term.kind == .find then
+        match b.term.dests[0]?, borrowRoot f b.term.a.place with
+        | some d, some r => if d.global || d.root < 0 then [] else [(d.root.toNat, r)]
+        | _, _ => []
+      else []
+    b.stmts.toList.flatMap ofStmt ++ ofTerm
+
+/-- The locals that borrow and are written through somewhere in the function, flow
+insensitively (Places and borrows, What a place yields: "A local borrow made with `&place`
+is read only unless the function writes through it"; Variables that hold dependent values:
+"The function writes through it when, anywhere, it assigns an element through it, lends it
+with `&`, calls an `inout` method on it, makes a window for writing of it"). -/
+def writers (f : Func) : List Nat :=
+  let direct := f.blocks.toList.flatMap fun b =>
+    b.stmts.toList.flatMap (stmtWrites f) ++ termWrites f b.term
+  let edges := derived f
+  let rec grow : Nat → List Nat → List Nat
+    | 0, ws => ws
+    | fuel + 1, ws =>
+      let more := edges.filterMap fun (v, d) => if ws.contains v && !ws.contains d then some d else none
+      if more.isEmpty then ws else grow fuel (union ws more)
+  grow (f.locals.size + 1) (union [] direct)
+
+/-! ## What part 1 leaves out -/
+
+/-- What a place uses that part 1 leaves out. -/
+def placeOutside (p : Place) : Option String :=
+  if p.global then some "a package variable"
+  else if p.proj.any (·.kind == .concrete) then some "what an interface value holds"
+  else none
+
+/-- What a statement uses that part 1 leaves out. -/
+def stmtOutside (s : Stmt) : Option String :=
+  if s.kind == .drop then some "a drop, which only drop elaboration writes" else
+  let byKind : Option String := if s.kind != .assign then none else
+    match s.rv with
+    | .interface | .as => some "an interface value"
+    | .closure => some "a function literal"
+    | .defer | .runDefers => some "a deferred call"
+    | .addr | .data | .offset | .pointee | .read | .rawSlice | .atomic | .extern | .errno =>
+      some "unsafe code"
+    | _ => none
+  byKind <|> ([s.dest, s.base, s.a.place, s.b.place] ++ s.args.toList.map (·.place)).findSome? placeOutside
+
+/-- What a terminator uses that part 1 leaves out. -/
+def termOutside (t : Term) : Option String :=
+  let byKind : Option String := match t.kind with
+    | .callMethod | .is | .compare => some "an interface value"
+    | .callValue => some "a function value"
+    | _ => if t.args.any (·.pass == .ref) then some "a capture" else none
+  byKind <|> ([t.a.place, t.x.place, t.y.place] ++ t.args.toList.map (·.value.place) ++ t.dests.toList).findSome? placeOutside
+
+/-- What a function uses that part 1 leaves out, anywhere in it (decision 3). -/
+def outsideOf (prog : Program) (f : Func) : Option String :=
+  outsideFunc prog f <|> f.blocks.toList.findSome? fun b =>
+    b.stmts.toList.findSome? stmtOutside <|> termOutside b.term
+
+/-! ## The two parts -/
+
+/-- The summary of the state a run starts in, which is exactly that state (`initial`). -/
+def start (f : Func) : AState :=
+  let ids := List.range f.locals.size
+  let param (i : Nat) := ((f.locals[i]?).map (·.kind == .param)).getD false
+  let borrowing (i : Nat) := ((f.locals[i]?).map borrows).getD false
+  { empty := (ids.filter fun i => !param i && !borrowing i).map fun i => { root := i, steps := [] }
+    loans := (ids.filter fun i => param i && borrowing i).map fun i =>
+      { key := .holder i, ways := [{ path := { path := { root := i, steps := [] }, exact := true }, through := [] }],
+        hold := false, stale := false, absent := false } }
+
+/-- What the checker knows of a function before it checks it. -/
+def context (prog : Program) (f : Func) : Ctx :=
+  let longest := f.blocks.foldl (fun n b => b.stmts.foldl (fun n s =>
+    max n (max s.dest.proj.size (max s.base.proj.size (max s.a.place.proj.size s.b.place.proj.size)))) n) 0
+  { prog := prog, f := f, writers := writers f, limit := longest + 16 }
+
+/-- The first part: summaries for the entry of every block that a run may reach, found by
+joining what each block leads to until nothing changes, or until `fuel` runs out. -/
+def analyze (c : Ctx) (fuel : Nat) : Array (Option AState) :=
+  let n := c.f.blocks.size
+  if n == 0 then #[] else
+  loop fuel ((Array.replicate n none).set! 0 (some (start c.f))) [0]
+where
+  loop : Nat → Array (Option AState) → List Nat → Array (Option AState)
+    | 0, ann, _ => ann
+    | _, ann, [] => ann
+    | fuel + 1, ann, b :: rest =>
+      match ann[b]?.join, c.f.blocks[b]? with
+      | some s, some blk =>
+        match runBlock c blk s with
+        | .error _ => loop fuel ann rest
+        | .ok succs =>
+          let (ann, work) := succs.foldl (fun (acc : Array (Option AState) × List Nat) (b', s') =>
+            let (ann, work) := acc
+            let queue := if work.contains b' then work else work ++ [b']
+            match ann[b']? with
+            | some none => (ann.set! b' (some s'), queue)
+            | some (some old) =>
+              if s'.le old then (ann, work) else (ann.set! b' (some (old.join s')), queue)
+            | none => (ann, work)) (ann, rest)
+          loop fuel ann work
+      | _, _ => loop fuel ann rest
+
+/-- The second part: the summaries hold where a run starts, every block passes its rules from
+its summary, and what each block leads to lies within the summary of the block it goes to.
+On failure: the block, the statement and the rule. -/
+def check (c : Ctx) (ann : Array (Option AState)) : Except (Nat × Nat × Rule) Unit := do
+  match ann[0]? with
+  | some (some s0) => if !(start c.f).le s0 then throw (0, 0, .unsettled)
+  | _ => throw (0, 0, .malformed "a function with no blocks")
+  for i in [0:c.f.blocks.size] do
+    match ann[i]?, c.f.blocks[i]? with
+    | some (some s), some blk =>
+      match runBlock c blk s with
+      | .error (j, r) => throw (i, j, r)
+      | .ok succs =>
+        for (b', s') in succs do
+          match ann[b']? with
+          | some (some s'') => if !s'.le s'' then throw (i, blk.stmts.size, .unsettled)
+          | _ => throw (i, blk.stmts.size, .unsettled)
+    | _, _ => pure ()
+
+/-- The checker's verdict on a function. -/
+inductive Verdict
+  | accept
+  | reject (rule : Rule) (block index : Nat)
+  | outside (what : String)
+  deriving Repr, Inhabited
+
+/-- The verdict on one function of a program. -/
+def verdict (prog : Program) (f : Func) : Verdict :=
+  match outsideOf prog f with
+  | some what => .outside what
+  | none =>
+    let c := context prog f
+    match check c (analyze c (c.f.blocks.size * 64 + 256)) with
+    | .ok () => .accept
+    | .error (_, _, .outside what) => .outside what
+    | .error (b, i, r) => .reject r b i
+
+/-- Whether the checker accepts a function. The theorem of part 1 is `Sound accepts`. -/
+def accepts (prog : Program) (f : Func) : Bool :=
+  match verdict prog f with
+  | .accept => true
+  | _ => false
+
+/-- The name of a rule, as the oracle prints it. -/
+def Rule.name : Rule → String
+  | .noValue => "no value"
+  | .staleLoan => "stale loan"
+  | .copiedMove => "copied move"
+  | .leftEmpty => "left empty"
+  | .writesLent => "writes lent"
+  | .emptyAtReturn => "empty at return"
+  | .overlap => "overlap"
+  | .onePlace => "one place"
+  | .unsettled => "unsettled"
+  | .outside what => s!"outside: {what}"
+  | .malformed what => s!"malformed: {what}"
+
+end CbModel.Checker

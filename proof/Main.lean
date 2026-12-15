@@ -7,12 +7,18 @@ import CbModel.Explore
 The model of comeback's ownership rules as a command.
 
     cbmodel roundtrip PATH...
+    cbmodel check PATH...
     cbmodel explore PATH...
 
 `roundtrip` reads each program, a JSON file of MIR as `cb` writes it, into the model's MIR, writes that
 back as JSON, and checks that the two are the same JSON value. A directory stands for the
 `.json` files in it. The exit status is 0 when every program comes back unchanged, and 1
 otherwise, with a line for each program that did not and what was wrong there.
+
+`check` gives the verdict of the model's checker (`CbModel.Checker`) on each function of
+each program, one line a function with its fields separated by tabs: the file, the index of
+the function in the program, its name, and `accept`, `reject` with the rule, the block and
+the statement, or `outside` with what part 1 leaves out.
 
 `explore` runs the machine of the statement on each function of each program, along its
 paths within bounds (`CbModel.Explore`), and prints one line a function, its fields
@@ -105,15 +111,36 @@ def roundTripAll (paths : List String) : IO UInt32 := do
   IO.println s!"cbmodel roundtrip: {total.programs} programs came back unchanged: {total.funcs} functions, {total.blocks} blocks, {total.stmts} statements"
   return 0
 
+/-- Reads a program from a JSON file of MIR. -/
+def readFile (file : System.FilePath) : IO Mir.Program := do
+  let text ← IO.FS.readFile file
+  match Json.parse text with
+  | .error e => throw (IO.userError s!"{file}: not JSON: {e}")
+  | .ok j => match Codec.readProgram j with
+    | .error e => throw (IO.userError s!"{file}: {e.render}")
+    | .ok prog => pure prog
+
+def checkAll (paths : List String) : IO UInt32 := do
+  if paths.isEmpty then
+    IO.eprintln "cbmodel check: name the JSON files of MIR, or directories of them"
+    return 2
+  for p in paths do
+    for file in ← programFiles p do
+      let prog ← readFile file
+      let mut i := 0
+      for f in prog.funcs do
+        let line := match Checker.verdict prog f with
+          | .accept => "accept"
+          | .reject r b j => s!"reject\t{Checker.Rule.name r}\tb{b}.{j}"
+          | .outside what => s!"outside\t{what}"
+        IO.println s!"{file.fileName.getD ""}\t{i}\t{f.name}\t{line}"
+        i := i + 1
+  return 0
+
 def exploreAll (paths : List String) : IO UInt32 := do
   for p in paths do
     for file in ← programFiles p do
-      let text ← IO.FS.readFile file
-      let prog ← match Json.parse text with
-        | .error e => throw (IO.userError s!"{file}: not JSON: {e}")
-        | .ok j => match Codec.readProgram j with
-          | .error e => throw (IO.userError s!"{file}: {e.render}")
-          | .ok prog => pure prog
+      let prog ← readFile file
       for f in prog.funcs do
         let line := match Explore.explore prog f 20000 2 with
           | .clean bounded _ => if bounded then "bounded" else "clean"
@@ -124,13 +151,15 @@ def exploreAll (paths : List String) : IO UInt32 := do
   return 0
 
 def usage : String :=
-  "usage: cbmodel roundtrip PATH...\n       cbmodel explore PATH...\n\n" ++
-  "Reads each JSON file of MIR, or the .json files of each directory, into the model's\n" ++
-  "MIR, writes it back, and checks that the JSON comes back unchanged."
+  "usage: cbmodel roundtrip PATH...\n       cbmodel check PATH...\n       cbmodel explore PATH...\n\n" ++
+  "Reads each JSON file of MIR, or the .json files of each directory. roundtrip writes each\n" ++
+  "program back and checks that the JSON comes back unchanged; check prints the verdict of\n" ++
+  "the model's checker on each function; explore runs the machine on each function."
 
 def main (args : List String) : IO UInt32 := do
   match args with
   | "roundtrip" :: paths => roundTripAll paths
+  | "check" :: paths => checkAll paths
   | "explore" :: paths => exploreAll paths
   | _ =>
     IO.eprintln usage

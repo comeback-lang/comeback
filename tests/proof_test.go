@@ -8,15 +8,19 @@ package tests
 // Without CB_PROOF the tests are skipped, so a plain `go test ./...` needs no Lean.
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/comeback-lang/comeback/internal/build"
 	"github.com/comeback-lang/comeback/internal/diag"
 	"github.com/comeback-lang/comeback/internal/mir"
+	"github.com/comeback-lang/comeback/internal/own"
 	"github.com/comeback-lang/comeback/tests/golden"
 )
 
@@ -115,15 +119,22 @@ func expectsOwnershipError(expected string) bool {
 	return false
 }
 
+// loweredCase is a program of the corpus with the MIR that cb lowers it to.
+type loweredCase struct {
+	proofCase
+	program mir.Program
+}
+
 // writeCorpusJSON lowers every program of the corpus and writes its MIR as JSON into
-// dir, one file a program. It returns the must fail cases that the type checker rejects
-// before there is MIR, with the error they expect: E0809, for one, is raised there for a
-// range over a map or a growing slice. Their error does not come from the ownership
-// checker, so they are not in the corpus. Any other program that does not lower fails
-// the test.
-func writeCorpusJSON(t *testing.T, corpus []proofCase, dir string) []string {
+// dir, one file a program, named as the case with .json added. It returns the must fail
+// cases that the type checker rejects before there is MIR, with the error they expect:
+// E0809, for one, is raised there for a range over a map or a growing slice. Their error
+// does not come from the ownership checker, so they are not in the corpus. Any other
+// program that does not lower fails the test. It also returns the programs it wrote.
+func writeCorpusJSON(t *testing.T, corpus []proofCase, dir string) ([]string, []loweredCase) {
 	t.Helper()
 	early := []string{}
+	written := []loweredCase{}
 	for _, c := range corpus {
 		lowered, diags := build.Lowered(c.targets)
 		if len(diags) > 0 {
@@ -142,8 +153,9 @@ func writeCorpusJSON(t *testing.T, corpus []proofCase, dir string) []string {
 		if err := os.WriteFile(filepath.Join(dir, c.name+".json"), []byte(mir.JSON(lowered)), 0o644); err != nil {
 			t.Fatal(err)
 		}
+		written = append(written, loweredCase{proofCase: c, program: lowered})
 	}
-	return early
+	return early, written
 }
 
 // TestProofRoundTrip checks the pair of decision 9 of the plan of the proof: the model
@@ -154,7 +166,7 @@ func TestProofRoundTrip(t *testing.T) {
 	model := proofModel(t)
 	corpus := proofCorpus(t)
 	dir := t.TempDir()
-	early := writeCorpusJSON(t, corpus, dir)
+	early, _ := writeCorpusJSON(t, corpus, dir)
 	if len(early) > 0 {
 		t.Logf("%d must fail cases are rejected before lowering, not by the ownership checker: %s", len(early), strings.Join(early, ", "))
 	}
@@ -167,4 +179,169 @@ func TestProofRoundTrip(t *testing.T) {
 		t.Fatalf("cbmodel roundtrip over %d programs: %v\n%s", len(corpus)-len(early), err, strings.Join(lines, "\n"))
 	}
 	t.Log(strings.TrimSpace(string(out)))
+}
+
+// modelVerdict is the verdict of the model's checker on one function, as cbmodel check
+// prints it: "accept", "reject" with the rule and the statement, or "outside" with what
+// part 1 leaves out.
+type modelVerdict struct {
+	name   string
+	kind   string
+	detail string
+}
+
+// modelVerdicts runs cbmodel check over the JSON files in dir, and returns the verdicts
+// of each file, in the order of its functions.
+func modelVerdicts(t *testing.T, model, dir string) map[string][]modelVerdict {
+	t.Helper()
+	cmd := exec.Command(model, "check", dir)
+	var stderr strings.Builder
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("cbmodel check: %v\n%s", err, stderr.String())
+	}
+	verdicts := map[string][]modelVerdict{}
+	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
+		fields := strings.Split(line, "\t")
+		if len(fields) < 4 {
+			t.Fatalf("cbmodel check printed a line with too few fields: %q", line)
+		}
+		index, err := strconv.Atoi(fields[1])
+		if err != nil || index != len(verdicts[fields[0]]) {
+			t.Fatalf("cbmodel check printed the functions of %s out of order: %q", fields[0], line)
+		}
+		verdicts[fields[0]] = append(verdicts[fields[0]], modelVerdict{
+			name: fields[2], kind: fields[3], detail: strings.Join(fields[4:], " at "),
+		})
+	}
+	return verdicts
+}
+
+// cbVerdict returns the codes that cb's ownership checker reports for the function f of
+// a program, with every other function left out, and none when it accepts the function.
+func cbVerdict(p mir.Program, f int) []string {
+	skip := make([]bool, len(p.Funcs))
+	for i := range skip {
+		skip[i] = i != f
+	}
+	codes := []string{}
+	for _, d := range own.CheckBut(p, skip) {
+		if !containsString(codes, d.Code) {
+			codes = append(codes, d.Code)
+		}
+	}
+	sort.Strings(codes)
+	return codes
+}
+
+// containsString reports whether a list of strings holds one.
+func containsString(list []string, s string) bool {
+	for _, x := range list {
+		if x == s {
+			return true
+		}
+	}
+	return false
+}
+
+// TestProofOracle is the oracle of decisions 10 and 11 of the plan of the proof. For
+// every function of the corpus it compares two verdicts: cb's, from the ownership
+// checker given the function alone, and the verdict of the model's checker. Where cb
+// rejects and the model accepts, the model lets a mistake through or cb refuses too
+// much; where the model rejects and cb accepts, cb lets a mistake through or the model
+// refuses too much. Either is a disagreement, which fails the test with both reasons. A
+// function the model calls out of scope is counted, never taken as an agreement.
+//
+// The report it logs gives, for each code of the ownership checker, how many must fail
+// cases that expect it are in scope (the model judges every function cb rejects there),
+// and the share of all functions that are in scope.
+func TestProofOracle(t *testing.T) {
+	model := proofModel(t)
+	corpus := proofCorpus(t)
+	dir := t.TempDir()
+	_, lowered := writeCorpusJSON(t, corpus, dir)
+	verdicts := modelVerdicts(t, model, dir)
+
+	type tally struct{ cases, inScope int }
+	byCode := map[string]*tally{}
+	for _, code := range ownershipCodes {
+		byCode[code] = &tally{}
+	}
+	funcs, inScope, bothAccept, bothReject, outside := 0, 0, 0, 0, map[string]int{}
+	disagreements := []string{}
+	for _, c := range lowered {
+		mv := verdicts[c.name+".json"]
+		if len(mv) != len(c.program.Funcs) {
+			t.Fatalf("%s: cbmodel check gave %d verdicts for %d functions", c.name, len(mv), len(c.program.Funcs))
+		}
+		before := mir.JSON(c.program)
+		caseInScope := true
+		for i, f := range c.program.Funcs {
+			funcs++
+			codes := cbVerdict(c.program, i)
+			m := mv[i]
+			if m.name != f.Name {
+				t.Fatalf("%s: function %d is %s for cb and %s for the model", c.name, i, f.Name, m.name)
+			}
+			cb := "accepts"
+			if len(codes) > 0 {
+				cb = "rejects with " + strings.Join(codes, ", ")
+			}
+			switch m.kind {
+			case "outside":
+				outside[m.detail]++
+				if len(codes) > 0 {
+					caseInScope = false
+				}
+			case "accept":
+				inScope++
+				if len(codes) > 0 {
+					disagreements = append(disagreements, fmt.Sprintf("%s: %s: cb %s, the model accepts", c.name, f.Name, cb))
+				} else {
+					bothAccept++
+				}
+			case "reject":
+				inScope++
+				if len(codes) == 0 {
+					disagreements = append(disagreements, fmt.Sprintf("%s: %s: cb accepts, the model rejects: %s", c.name, f.Name, m.detail))
+				} else {
+					bothReject++
+				}
+			default:
+				t.Fatalf("%s: %s: cbmodel check gave the verdict %q", c.name, f.Name, m.kind)
+			}
+		}
+		if mir.JSON(c.program) != before {
+			t.Fatalf("%s: the ownership checker changed the MIR it was given", c.name)
+		}
+		for _, code := range ownershipCodes {
+			if c.expected != "" && strings.Contains(c.expected, "error["+code+"]") {
+				byCode[code].cases++
+				if caseInScope {
+					byCode[code].inScope++
+				}
+			}
+		}
+	}
+
+	report := []string{
+		fmt.Sprintf("%d of %d functions are in scope (%.1f%%)", inScope, funcs, 100*float64(inScope)/float64(funcs)),
+		fmt.Sprintf("both accept %d functions, both reject %d", bothAccept, bothReject),
+	}
+	for _, code := range ownershipCodes {
+		report = append(report, fmt.Sprintf("%s: %d of %d must fail cases in scope", code, byCode[code].inScope, byCode[code].cases))
+	}
+	reasons := []string{}
+	for what := range outside {
+		reasons = append(reasons, what)
+	}
+	sort.Slice(reasons, func(i, j int) bool { return outside[reasons[i]] > outside[reasons[j]] })
+	for _, what := range reasons {
+		report = append(report, fmt.Sprintf("out of scope, %s: %d functions", what, outside[what]))
+	}
+	t.Log("the oracle of the model:\n" + strings.Join(report, "\n"))
+	if len(disagreements) > 0 {
+		t.Fatalf("cb and the model disagree on %d functions:\n%s", len(disagreements), strings.Join(disagreements, "\n"))
+	}
 }

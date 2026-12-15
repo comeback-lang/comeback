@@ -2,6 +2,7 @@ import CbModel.Format
 import CbModel.Mir
 import CbModel.Codec
 import CbModel.Statement
+import CbModel.Checker
 
 /-!
 # The model of comeback's ownership rules
