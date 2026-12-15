@@ -2,11 +2,14 @@ package mir
 
 import (
 	"encoding/json"
+	"fmt"
 	"reflect"
+	"sort"
 	"strings"
 	"testing"
 
 	"github.com/comeback-lang/comeback/internal/constant"
+	"github.com/comeback-lang/comeback/internal/source"
 	"github.com/comeback-lang/comeback/internal/types"
 )
 
@@ -59,31 +62,316 @@ func TestJSONNamesHaveNoGaps(t *testing.T) {
 	}
 }
 
-// jsonPrograms returns the programs that the tests of this package build by hand.
+// jsonPrograms returns the programs that the tests of this package build by hand, and one
+// that holds every kind of record of the JSON form.
 func jsonPrograms() []Program {
 	chosen, _ := choices()
-	return []Program{sample(), chosen, counting(), foreign(), stepping(), filling()}
+	return []Program{sample(), chosen, counting(), foreign(), stepping(), filling(), everyRecord()}
 }
 
-// fieldCounts says how many fields each kind of record of the JSON form has: every field
-// of the Go struct, whatever the kind of the statement, terminator or operand.
-var fieldCounts = map[string]int{"func": 16, "local": 13, "stmt": 18, "term": 17, "operand": 5, "place": 3, "proj": 5}
+// shape is what a record of the JSON form holds: the name of each of its fields, and the
+// shape of each field that holds a record or a list of records. The fields of a type and
+// of a constant depend on its kind: for them, kinds gives the shape of each kind, with the
+// fields beside "kind".
+type shape struct {
+	what   string
+	fields []string
+	inner  map[string]*shape
+	kinds  map[string]*shape
+}
 
-// TestJSONWritesEveryField holds each record of the JSON form to as many fields as its Go
-// struct has. A field added to one of these structs fails it until the writer writes the
-// field, the model under proof/ reads it, and the count here is raised.
+// The shapes of the records of the JSON form, as the doc comment of JSON promises them and
+// the model under proof/ reads them.
+var (
+	projShape  = &shape{what: "step of a place", fields: []string{"kind", "field", "local", "const", "type"}}
+	placeShape = &shape{what: "place", fields: []string{"global", "root", "proj"},
+		inner: map[string]*shape{"proj": projShape}}
+	constantShape = &shape{what: "constant", kinds: map[string]*shape{
+		"unknown": {what: "constant of no kind"},
+		"bool":    {what: "bool constant", fields: []string{"bool"}},
+		"int":     {what: "integer constant", fields: []string{"int"}},
+		"float":   {what: "float constant", fields: []string{"bits"}},
+		"string":  {what: "string constant", fields: []string{"bytes"}},
+	}}
+	operandShape = &shape{what: "operand", fields: []string{"kind", "type", "value", "place", "span"},
+		inner: map[string]*shape{"value": constantShape, "place": placeShape}}
+	stmtShape = &shape{what: "statement",
+		fields: []string{"kind", "span", "dest", "rv", "op", "atomic", "a", "b", "base", "args", "flag", "alt", "mut", "locals", "func", "passes", "drops", "fresh"},
+		inner:  map[string]*shape{"dest": placeShape, "a": operandShape, "b": operandShape, "base": placeShape, "args": operandShape}}
+	argShape = &shape{what: "argument of a call", fields: []string{"value", "pass"},
+		inner: map[string]*shape{"value": operandShape}}
+	termShape = &shape{what: "terminator",
+		fields: []string{"kind", "span", "a", "then", "else", "unwind", "func", "args", "dests", "panic", "x", "y", "targets", "op", "slot", "type", "mut"},
+		inner:  map[string]*shape{"a": operandShape, "args": argShape, "dests": placeShape, "x": operandShape, "y": operandShape}}
+	blockShape = &shape{what: "block", fields: []string{"stmts", "term"},
+		inner: map[string]*shape{"stmts": stmtShape, "term": termShape}}
+	flagShape = &shape{what: "drop flag", fields: []string{"local", "place"},
+		inner: map[string]*shape{"place": placeShape}}
+	localShape = &shape{what: "local",
+		fields: []string{"kind", "name", "type", "ref", "dependent", "readOnly", "pinned", "whole", "lent", "part", "receiver", "given", "span"}}
+	funcShape = &shape{what: "function",
+		fields: []string{"name", "pkg", "file", "span", "params", "results", "captures", "bound", "unsafe", "noPreempt", "extern", "unsafeBlocks", "kept", "locals", "flags", "blocks"},
+		inner:  map[string]*shape{"locals": localShape, "flags": flagShape, "blocks": blockShape}}
+	typeShape    = &shape{what: "type", kinds: typeKinds()}
+	packageShape = &shape{what: "package", fields: []string{"prefix", "name"}}
+	importShape  = &shape{what: "import", fields: []string{"name", "pkg"}}
+	fileShape    = &shape{what: "file", fields: []string{"pkg", "name", "imports"},
+		inner: map[string]*shape{"imports": importShape}}
+	globalShape  = &shape{what: "package variable", fields: []string{"pkg", "name", "type", "span"}}
+	programShape = &shape{what: "program",
+		fields: []string{"format", "version", "main", "library", "start", "packages", "files", "globals", "types", "funcs"},
+		inner:  map[string]*shape{"packages": packageShape, "files": fileShape, "globals": globalShape, "types": typeShape, "funcs": funcShape}}
+)
+
+// typeKinds returns the shape of a type of each kind: a basic kind has no field but its
+// kind, and each other kind has the fields that say what it is made of.
+func typeKinds() map[string]*shape {
+	kinds := map[string]*shape{
+		"array":    {what: "array type", fields: []string{"elem", "len"}},
+		"slice":    {what: "slice type", fields: []string{"elem"}},
+		"optional": {what: "optional type", fields: []string{"elem"}},
+		"pointer":  {what: "owning pointer type", fields: []string{"elem"}},
+		"raw":      {what: "raw pointer type", fields: []string{"elem"}},
+		"map":      {what: "map type", fields: []string{"key", "value"}},
+		"result":   {what: "result type", fields: []string{"value", "err"}},
+		"tuple":    {what: "tuple type", fields: []string{"elems"}},
+		"struct": {what: "struct type", fields: []string{"cell", "fields"},
+			inner: map[string]*shape{"fields": {what: "field of a struct", fields: []string{"name", "type", "embedded", "pkg"}}}},
+		"func": {what: "function type", fields: []string{"params", "variadic", "results"},
+			inner: map[string]*shape{"params": {what: "parameter of a function type", fields: []string{"type", "mode", "whole"}}}},
+		"interface": {what: "interface type", fields: []string{"methods", "members"},
+			inner: map[string]*shape{"methods": {what: "method of an interface", fields: []string{"name", "sig", "mode", "whole", "pkg"}}}},
+		"enum": {what: "enum type", fields: []string{"base", "members"},
+			inner: map[string]*shape{"members": {what: "member of an enum", fields: []string{"name", "value"}}}},
+		"named": {what: "named type", fields: []string{"name", "pkg", "underlying", "ofC", "methods"},
+			inner: map[string]*shape{"methods": {what: "method of a named type", fields: []string{"name", "mode", "whole", "unsafe", "sig"}}}},
+	}
+	for _, name := range typeKindNames {
+		if _, ok := kinds[name]; !ok && name != "" {
+			kinds[name] = &shape{what: name + " type"}
+		}
+	}
+	return kinds
+}
+
+// TestJSONWritesEveryField holds the records of MIR to the Go structs they are written
+// from: a record has a field for each field of its struct, by the same name with a lower
+// case first letter. A field added to one of these structs fails it until the writer
+// writes the field, the model under proof/ reads it, and its shape here names it. A
+// program leaves out its source text and adds the format and the version of the form.
 func TestJSONWritesEveryField(t *testing.T) {
-	structs := map[string]any{"func": Func{}, "local": Local{}, "stmt": Stmt{}, "term": Term{}, "operand": Operand{}, "place": Place{}, "proj": Proj{}}
-	for what, v := range structs {
-		if got := reflect.TypeOf(v).NumField(); got != fieldCounts[what] {
-			t.Errorf("the Go struct of a %s has %d fields, and its JSON record %d", what, got, fieldCounts[what])
+	structs := []struct {
+		v     any
+		s     *shape
+		left  []string
+		added []string
+	}{
+		{Program{}, programShape, []string{"file"}, []string{"format", "version"}},
+		{Package{}, packageShape, nil, nil},
+		{File{}, fileShape, nil, nil},
+		{Import{}, importShape, nil, nil},
+		{Global{}, globalShape, nil, nil},
+		{Func{}, funcShape, nil, nil},
+		{Local{}, localShape, nil, nil},
+		{Flag{}, flagShape, nil, nil},
+		{Block{}, blockShape, nil, nil},
+		{Stmt{}, stmtShape, nil, nil},
+		{Term{}, termShape, nil, nil},
+		{Arg{}, argShape, nil, nil},
+		{Operand{}, operandShape, nil, nil},
+		{Place{}, placeShape, nil, nil},
+		{Proj{}, projShape, nil, nil},
+	}
+	for _, c := range structs {
+		typ := reflect.TypeOf(c.v)
+		names := append([]string{}, c.added...)
+		for i := 0; i < typ.NumField(); i++ {
+			name := typ.Field(i).Name
+			name = strings.ToLower(name[:1]) + name[1:]
+			if !containsName(c.left, name) {
+				names = append(names, name)
+			}
+		}
+		want := append([]string{}, c.s.fields...)
+		sort.Strings(names)
+		sort.Strings(want)
+		if strings.Join(names, " ") != strings.Join(want, " ") {
+			t.Errorf("the Go struct %s gives the fields\n  %s\nand the record of a %s has\n  %s", typ.Name(), strings.Join(names, " "), c.s.what, strings.Join(want, " "))
 		}
 	}
 }
 
+// TestJSONRecordsHaveTheirFields reads back the JSON form of every program built by hand
+// and holds each of its records, at every depth, to its shape: every field the shape
+// names, and no other, a type and a constant by its kind. A field dropped from the writer,
+// or written under another name, fails it. Each shape must be met at least once, so that
+// a kind of record no program holds fails it too, rather than passing unchecked.
+func TestJSONRecordsHaveTheirFields(t *testing.T) {
+	seen := map[*shape]int{}
+	for n, p := range jsonPrograms() {
+		var top any
+		if err := json.Unmarshal([]byte(JSON(p)), &top); err != nil {
+			t.Fatalf("program %d: %v", n, err)
+		}
+		checkRecord(t, fmt.Sprintf("program %d", n), top, programShape, seen)
+	}
+	all := map[*shape]bool{}
+	allShapes(programShape, all)
+	missing := []string{}
+	for s := range all {
+		if seen[s] == 0 {
+			missing = append(missing, s.what)
+		}
+	}
+	sort.Strings(missing)
+	for _, what := range missing {
+		t.Errorf("no program built by hand holds %s", article(what))
+	}
+}
+
+// checkRecord holds a record to its shape, and each record it holds to the shape of that
+// one; seen counts each shape it meets.
+func checkRecord(t *testing.T, where string, v any, s *shape, seen map[*shape]int) {
+	t.Helper()
+	record, ok := v.(map[string]any)
+	if !ok {
+		t.Errorf("%s: the JSON holds %v where %s is expected", where, v, article(s.what))
+		return
+	}
+	seen[s]++
+	want := s.fields
+	if s.kinds != nil {
+		kind, _ := record["kind"].(string)
+		k, ok := s.kinds[kind]
+		if !ok {
+			t.Errorf("%s: %s of the kind %q, which has no shape here", where, article(s.what), kind)
+			return
+		}
+		seen[k]++
+		s = k
+		want = append([]string{"kind"}, k.fields...)
+	}
+	for _, name := range want {
+		if _, ok := record[name]; !ok {
+			t.Errorf("%s: the %s has no field %q", where, s.what, name)
+		}
+	}
+	names := []string{}
+	for name := range record {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		if !containsName(want, name) {
+			t.Errorf("%s: the %s has the field %q, which its shape does not name", where, s.what, name)
+		}
+	}
+	for _, name := range names {
+		inner, ok := s.inner[name]
+		if !ok {
+			continue
+		}
+		if list, ok := record[name].([]any); ok {
+			for i, item := range list {
+				checkRecord(t, fmt.Sprintf("%s.%s[%d]", where, name, i), item, inner, seen)
+			}
+		} else {
+			checkRecord(t, where+"."+name, record[name], inner, seen)
+		}
+	}
+}
+
+// allShapes gathers a shape and every shape it holds, by field or by kind.
+func allShapes(s *shape, into map[*shape]bool) {
+	if into[s] {
+		return
+	}
+	into[s] = true
+	for _, inner := range s.inner {
+		allShapes(inner, into)
+	}
+	for _, k := range s.kinds {
+		allShapes(k, into)
+	}
+}
+
+// article puts "a" or "an" before what a shape is, as it is spoken.
+func article(what string) string {
+	if strings.ContainsRune("aeio", rune(what[0])) || strings.HasPrefix(what, "un") {
+		return "an " + what
+	}
+	return "a " + what
+}
+
+// containsName reports whether a list of names holds one.
+func containsName(names []string, name string) bool {
+	for _, n := range names {
+		if n == name {
+			return true
+		}
+	}
+	return false
+}
+
+// everyRecord returns a program that holds every kind of record of the JSON form, with a
+// record in every list that can hold one: a type of each kind, a constant of each kind, a
+// package that a file imports, a package variable, a drop flag, a statement with operands
+// in its list and a call with arguments and results. It is written, never checked or run.
+func everyRecord() Program {
+	table := types.New()
+	pair := table.Tuple([]types.Type{types.Int, types.Bool})
+	point := table.Struct([]types.Field{{Name: "x", Type: types.Int}, {Name: "Inner", Type: pair, Embedded: true}})
+	sig := table.Func([]types.Type{types.Int}, []types.Mode{types.ModeInout}, []bool{true}, true, pair)
+	shaped := table.Interface([]types.IMethod{{Name: "Area", Sig: sig, Mode: types.ModeInout}}, []types.Type{point})
+	named := table.NewNamed("Point", 0)
+	table.SetUnderlying(named, point)
+	table.AddMethod(named, types.Method{Name: "Move", Mode: types.ModeInout, Sig: sig})
+	table.Array(types.Int, 4)
+	ints := table.Slice(types.Int)
+	table.Optional(named)
+	table.Pointer(named)
+	table.Raw(types.Invalid)
+	table.Map(types.String, ints)
+	table.Result(types.Int, shaped)
+	table.Enum(types.Uint8, []types.EnumMember{{Name: "Red", Value: 0}, {Name: "Green", Value: 1}})
+	f := Func{
+		Name: "main.main", Pkg: 0, File: 0,
+		UnsafeBlocks: []source.Span{{Start: 1, End: 2}},
+		Locals: []Local{
+			{Kind: LocalVar, Name: "xs", Type: ints},
+			{Kind: LocalTemp, Type: types.Bool},
+			{Kind: LocalTemp, Type: types.Int},
+		},
+		Flags: []Flag{{Local: 1, Place: LocalPlace(0)}},
+		Blocks: []Block{
+			{
+				Stmts: []Stmt{{Kind: StmtPrint, Flag: true, Args: []Operand{
+					Const(constant.MakeBool(true), types.Bool),
+					Const(constant.MakeInt(constant.FromInt64(7)), types.Int),
+					Const(constant.MakeFloat(1.5), types.Float64),
+					Const(constant.MakeString("hi"), types.String),
+					Copy(Index(LocalPlace(0), 2), types.Int),
+				}}},
+				Term: Term{Kind: TermCall, Func: 0, Args: []Arg{{Value: Copy(LocalPlace(0), ints), Pass: PassLend}}, Dests: []Place{LocalPlace(2)}, Then: 1},
+			},
+			{Stmts: []Stmt{}, Term: Term{Kind: TermReturn}},
+		},
+	}
+	return Program{
+		Types:    table,
+		Funcs:    []Func{f},
+		Globals:  []Global{{Pkg: 1, Name: "geo.origin", Type: named}},
+		Start:    []int32{},
+		Main:     0,
+		Packages: []Package{{Prefix: "main", Name: "main"}, {Prefix: "geo", Name: "geo"}},
+		Files:    []File{{Pkg: 0, Name: "main.cb", Imports: []Import{{Name: "geo", Pkg: 1}}}},
+	}
+}
+
 // TestJSONIsValidAndComplete writes every program built by hand and reads it back with
-// Go's own JSON reader: the text is valid JSON, every record has all its fields, and
-// the counts of types, functions, locals, blocks and statements are the program's.
+// Go's own JSON reader: the text is valid JSON, and the counts of types, functions,
+// locals, blocks and statements are the program's. The fields of each record are
+// TestJSONRecordsHaveTheirFields's to check.
 func TestJSONIsValidAndComplete(t *testing.T) {
 	for n, p := range jsonPrograms() {
 		text := JSON(p)
@@ -113,13 +401,9 @@ func TestJSONIsValidAndComplete(t *testing.T) {
 		for i, fv := range funcs {
 			f := fv.(map[string]any)
 			want := p.Funcs[i]
-			fields(t, "func", f)
 			locals := f["locals"].([]any)
 			if len(locals) != len(want.Locals) {
 				t.Errorf("%s: %d locals written, it has %d", want.Name, len(locals), len(want.Locals))
-			}
-			for _, l := range locals {
-				fields(t, "local", l.(map[string]any))
 			}
 			blocks := f["blocks"].([]any)
 			if len(blocks) != len(want.Blocks) {
@@ -131,25 +415,8 @@ func TestJSONIsValidAndComplete(t *testing.T) {
 				if len(stmts) != len(want.Blocks[j].Stmts) {
 					t.Errorf("%s, block %d: %d statements written, it has %d", want.Name, j, len(stmts), len(want.Blocks[j].Stmts))
 				}
-				for _, s := range stmts {
-					stmt := s.(map[string]any)
-					fields(t, "stmt", stmt)
-					fields(t, "operand", stmt["a"].(map[string]any))
-					fields(t, "place", stmt["dest"].(map[string]any))
-				}
-				term := blk["term"].(map[string]any)
-				fields(t, "term", term)
-				fields(t, "operand", term["x"].(map[string]any))
 			}
 		}
-	}
-}
-
-// fields checks that a record of the JSON form has the number of fields its kind has.
-func fields(t *testing.T, what string, record map[string]any) {
-	t.Helper()
-	if len(record) != fieldCounts[what] {
-		t.Errorf("a %s has %d fields, want %d: %v", what, len(record), fieldCounts[what], record)
 	}
 }
 
