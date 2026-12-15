@@ -1,0 +1,17 @@
+package main
+
+type State enum {
+	Idle
+	Running
+	Stopped
+}
+
+type Color enum uint8 {
+	Red = iota + 1
+	Green
+}
+
+func main() {
+	s, c, n := Idle, Red, 1
+	println(s == c, s == n, n < s, s == "idle", s == 1.5)
+}

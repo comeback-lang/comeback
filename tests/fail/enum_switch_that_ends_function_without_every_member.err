@@ -1,0 +1,13 @@
+error[E1204]: this `switch` does not name every member of `State`
+  at fail/enum_switch_that_ends_function_without_every_member.cb:10:9
+   |
+ 3 | type State enum {
+   |      ~~~~~ the members of `State` are declared here
+  ...
+10 |     switch s {
+   |            ^ no case for `Stopped`
+   |
+note: a `switch` on a closed enum has a case for every member, or a `default`; that is how the compiler shows every place a new member has to be dealt with
+help: add a case for `Stopped`, or a `default:`
+
+cb: found 1 error; run `cb explain E1204` to read more about it

@@ -1,0 +1,17 @@
+package main
+
+type State enum {
+	Idle
+	Running
+	Stopped
+}
+
+func main() {
+	s := Running
+	text := "Idle"
+	a := string(s)
+	b := State(text)
+	c := State("Running")
+	d := []byte(s)
+	_, _, _, _ = a, b, c, d
+}

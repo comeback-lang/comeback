@@ -219,13 +219,13 @@ type T enum
       (type_identifier)
       (enum_type
         (enum_member_list
-          (const_spec
+          (enum_member
             (identifier)
             (expression_list
               (identifier)))
-          (const_spec
+          (enum_member
             (identifier))
-          (const_spec
+          (enum_member
             (identifier))))))
   (type_declaration
     (type_spec
@@ -233,11 +233,11 @@ type T enum
       (enum_type
         (type_identifier)
         (enum_member_list
-          (const_spec
+          (enum_member
             (identifier)
             (expression_list
               (rune_literal)))
-          (const_spec
+          (enum_member
             (identifier)
             (expression_list
               (rune_literal)))))))
@@ -254,9 +254,9 @@ type T enum
       (type_identifier)
       (enum_type
         (enum_member_list
-          (const_spec
+          (enum_member
             (identifier))
-          (const_spec
+          (enum_member
             (identifier)))))
     (type_spec
       (type_identifier)

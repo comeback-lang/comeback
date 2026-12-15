@@ -290,12 +290,15 @@ func broken(what string) {
 
 // ---- Types
 
+// under returns the type whose bits a value of t has. A closed enum is the integer type
+// under it here: to the emitter it is a number, and no rule of the language is left to
+// check.
 func (e *emitter) under(t types.Type) types.Type {
-	return e.p.Types.Underlying(t)
+	return e.p.Types.Stored(t)
 }
 
 func (e *emitter) kind(t types.Type) types.Kind {
-	return e.p.Types.Under(t)
+	return e.p.Types.Kind(e.p.Types.Stored(t))
 }
 
 const (
@@ -305,7 +308,7 @@ const (
 
 // ty returns the LLVM type of a comeback type.
 func (e *emitter) ty(t types.Type) string {
-	u := e.p.Types.Underlying(t)
+	u := e.p.Types.Stored(t)
 	if text, ok := e.tys[u]; ok {
 		return text
 	}

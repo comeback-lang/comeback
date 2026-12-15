@@ -1,0 +1,17 @@
+File package=main
+  TypeDecl grouped
+    TypeSpec
+      name: Ident State
+      type: EnumType
+        members:
+          ConstSpec
+            names:
+              Ident Idle
+            values:
+              Ident iota
+          ConstSpec
+            names:
+              Ident Running
+    TypeSpec
+      name: Ident Count
+      type: Ident int

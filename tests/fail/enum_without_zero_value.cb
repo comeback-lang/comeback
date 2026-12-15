@@ -1,0 +1,23 @@
+package main
+
+type Opcode enum uint8 {
+	Query = 'Q'
+	Parse = 'P'
+}
+
+type Message struct {
+	op   Opcode
+	size int
+}
+
+var global Opcode
+
+func main() {
+	m := Message{size: 1}
+	list := make([]Opcode, 3)
+	var grid [2]Opcode = [2]Opcode{Query}
+	count := map[string]Opcode{}
+	count["q"]++
+	println(len(count))
+	_, _, _ = m, list, grid
+}

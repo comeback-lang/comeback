@@ -1,0 +1,21 @@
+package main
+
+type State enum {
+	Idle
+	Running
+	Stopped
+}
+
+type Pair struct {
+	a, b int
+}
+
+func main() {
+	s := Running
+	ok := true
+	a := bool(s)
+	b := State(ok)
+	c := State(Pair{1, 2})
+	d := Pair(s)
+	_, _, _, _ = a, b, c, d
+}

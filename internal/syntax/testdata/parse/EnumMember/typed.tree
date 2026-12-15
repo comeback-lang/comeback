@@ -1,0 +1,12 @@
+File package=main
+  TypeDecl
+    TypeSpec
+      name: Ident State
+      type: EnumType
+        members:
+          ConstSpec
+            names:
+              Ident Idle
+            type: Ident State
+            values:
+              Int 0

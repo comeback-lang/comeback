@@ -1,0 +1,61 @@
+error[E0418]: an index must be an integer, and `s` is of type `State`, a closed enum
+  at fail/enum_as_index.cb:13:16
+   |
+13 |     println(names[s], table[Stopped], "text"[t])
+   |                   ^ a member of `State`, not a number
+   |
+note: a closed enum is no integer: its values are names from a fixed set, and a member has a number only as what it is stored as
+help: convert it to its number
+   |
+13 |     println(names[int(s)], table[Stopped], "text"[t])
+   |                   ++++ +
+
+error[E0418]: an index must be an integer, and `Stopped` is of type `State`, a closed enum
+  at fail/enum_as_index.cb:13:26
+   |
+13 |     println(names[s], table[Stopped], "text"[t])
+   |                             ^^^^^^^ a member of `State`, not a number
+   |
+note: a closed enum is no integer: its values are names from a fixed set, and a member has a number only as what it is stored as
+help: convert it to its number
+   |
+13 |     println(names[s], table[int(Stopped)], "text"[t])
+   |                             ++++       +
+
+error[E0418]: an index must be an integer, and `t` is of type `State`, a closed enum
+  at fail/enum_as_index.cb:13:43
+   |
+13 |     println(names[s], table[Stopped], "text"[t])
+   |                                              ^ a member of `State`, not a number
+   |
+note: a closed enum is no integer: its values are names from a fixed set, and a member has a number only as what it is stored as
+help: convert it to its number
+   |
+13 |     println(names[s], table[Stopped], "text"[int(t)])
+   |                                              ++++ +
+
+error[E0418]: a bound must be an integer, and `u` is of type `State`, a closed enum
+  at fail/enum_as_index.cb:14:16
+   |
+14 |     println(names[u:], names[:v])
+   |                   ^ a member of `State`, not a number
+   |
+note: a closed enum is no integer: its values are names from a fixed set, and a member has a number only as what it is stored as
+help: convert it to its number
+   |
+14 |     println(names[int(u):], names[:v])
+   |                   ++++ +
+
+error[E0418]: a bound must be an integer, and `v` is of type `State`, a closed enum
+  at fail/enum_as_index.cb:14:28
+   |
+14 |     println(names[u:], names[:v])
+   |                               ^ a member of `State`, not a number
+   |
+note: a closed enum is no integer: its values are names from a fixed set, and a member has a number only as what it is stored as
+help: convert it to its number
+   |
+14 |     println(names[u:], names[:int(v)])
+   |                               ++++ +
+
+cb: found 5 errors; run `cb explain E0418` to read more about the first

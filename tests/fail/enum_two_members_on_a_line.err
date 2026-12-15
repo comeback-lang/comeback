@@ -1,0 +1,13 @@
+error[E0101]: two members of an enum are declared on one line
+  at fail/enum_two_members_on_a_line.cb:4:7
+  |
+4 |     Idle Running
+  |          ^^^^^^^ expected the end of the line or `;` before this
+  |
+note: each member is declared on a line of its own, or after `;`
+help: separate the members with `;`
+  |
+4 |     Idle; Running
+  |         +
+
+cb: found 1 error; run `cb explain E0101` to read more about it

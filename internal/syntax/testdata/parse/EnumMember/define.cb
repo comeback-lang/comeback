@@ -1,0 +1,5 @@
+package main
+
+type State enum {
+	Idle := 0
+}

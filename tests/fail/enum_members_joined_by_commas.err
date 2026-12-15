@@ -1,0 +1,25 @@
+error[E1206]: members `Idle`, `Running` and `Stopped` of `State` are joined by commas
+  at fail/enum_members_joined_by_commas.cb:4:2
+  |
+4 |     Idle, Running, Stopped
+  |     ^^^^^^^^^^^^^^^^^^^^^^ one line declares these 3 members
+  |
+note: a comma joins the names that one line declares, and such a line gives each of them a value, as in `A, B = 1, 2`; members that count up stand one on a line, or after `;`
+help: separate the members with `;` or new lines
+  |
+4 |     Idle; Running; Stopped
+  |         ~~~~~~~~~~
+
+error[E1206]: members `Plain` and `Fancy` of `Kind` are joined by commas
+  at fail/enum_members_joined_by_commas.cb:8:2
+  |
+8 |     Plain,
+  |     ^^^^^^ one line declares these 2 members
+  |
+note: a comma joins the names that one line declares, and such a line gives each of them a value, as in `A, B = 1, 2`; members that count up stand one on a line, or after `;`
+help: separate the members with `;` or new lines
+  |
+8 |     Plain,
+  |          -
+
+cb: found 2 errors; run `cb explain E1206` to read more about the first

@@ -1,0 +1,13 @@
+error[E1206]: `Cold` is declared as an enum of `Hot`, which is declared in terms of `Cold`
+  at fail/enum_of_each_other.cb:7:16
+  |
+3 | type Hot enum Cold {
+  |      ~~~ `Hot` is declared here
+ ...
+7 | type Cold enum Hot {
+  |                ^^^ expected an integer type
+  |
+note: the members of a closed enum are stored as the integer type that follows `enum`, and as an `int` when none is written
+help: write an integer type, as in `enum uint8 { ... }`, or leave the type out
+
+cb: found 1 error; run `cb explain E1206` to read more about it

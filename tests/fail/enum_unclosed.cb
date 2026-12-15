@@ -1,0 +1,9 @@
+package main
+
+type State enum {
+	Idle
+	Running
+
+func main() {
+	println(int(Idle))
+}

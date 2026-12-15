@@ -1,0 +1,14 @@
+package main
+
+type State enum {
+	Idle
+	Running
+	Stopped
+}
+
+func main() {
+	n := 2
+	var s State = State(n)
+	t := State(n)
+	println(t == Idle, t < s)
+}

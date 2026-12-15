@@ -314,6 +314,98 @@ help: put the statement in an `unsafe` block
 cb: found 1 error; run `cb explain E1003` to read more about it
 ```
 
+A closed enum is a type whose only values are the members declared with it. A number
+that the program learns when it runs becomes a member through a conversion that may
+find none, and a `switch` names every member or carries a `default`:
+
+```go
+package main
+
+// Opcode is the first byte of a message. Its members are its only values.
+type Opcode enum uint8 {
+	Query = 'Q'
+	Sync  = 'S'
+	Close = 'X'
+}
+
+// name ends in a switch that names every member, so nothing follows it.
+func name(op Opcode) string {
+	switch op {
+	case Query:
+		return "query"
+	case Sync:
+		return "sync"
+	case Close:
+		return "close"
+	}
+}
+
+func main() {
+	for _, b := range []byte("QS?X") {
+		// A byte known only when the program runs may be no member: the conversion
+		// yields an optional.
+		op := Opcode(b) or {
+			println("no opcode:", b)
+			continue
+		}
+		println(name(op))
+	}
+}
+```
+
+```
+$ cb run opcodes.cb
+query
+sync
+no opcode: 63
+close
+```
+
+So a member that is added later shows every place that has to deal with it:
+
+```go
+package main
+
+type Opcode enum uint8 {
+	Query = 'Q'
+	Sync  = 'S'
+	Close = 'X'
+	Parse = 'P'
+}
+
+func main() {
+	op := Sync
+	switch op {
+	case Query:
+		println("query")
+	case Sync:
+		println("sync")
+	case Close:
+		println("close")
+	}
+}
+```
+
+```
+$ cb build added.cb
+error[E1204]: this `switch` does not name every member of `Opcode`
+  at added.cb:12:9
+   |
+ 3 | type Opcode enum uint8 {
+   |      ~~~~~~ the members of `Opcode` are declared here
+  ...
+12 |     switch op {
+   |            ^^ no case for `Parse`
+   |
+note: a `switch` on a closed enum has a case for every member, or a `default`; that is how the compiler shows every place a new member has to be dealt with
+help: add the missing case
+   |
+19 |     case Parse:
+   |     +++++++++++
+
+cb: found 1 error; run `cb explain E1204` to read more about it
+```
+
 In the language so far:
 
 * Booleans, every sized integer, `float32` and `float64`, strings, arrays, slices, maps and
@@ -354,6 +446,17 @@ In the language so far:
   last use of the interface value.
   Closed unions: an interface that lists types with `|` is a value that holds exactly one
   of them.
+* Closed enums: `type State enum { Idle; Running; Stopped }` counts its members from
+  zero, and `type Opcode enum uint8 { Query = 'Q' }` says what a member is stored as and
+  gives it a value, with `iota` as in a `const` block. The members are constants of the
+  type, and no other value of it exists: a constant that is no member is an error
+  wherever it meets the type, `Opcode(b)` of a value known when the program runs yields
+  `Opcode?`, and the operators that compute (`+`, `|`, `<<`, `++` and the rest) are
+  errors, since their result could be no member. The six comparisons stay, and so do
+  methods, the key of a map and `int(s)`, the number of a member. The zero value is the
+  member with the value 0, and a type without such a member has none. Go's form, a
+  defined integer type with a `const` block, stays open and keeps its meaning: it is
+  the one for flags that combine.
 * `unsafe`: raw pointers (`unsafe.Ptr[T]` and `unsafe.Pointer`), made with `unsafe.Addr`
   and moved with `unsafe.Add`; `unsafe.Read` and `unsafe.Write`, which take a value out
   of raw storage and put one in; `unsafe.Slice`, a window over raw storage;
@@ -388,7 +491,9 @@ Where comeback already differs from Go:
   a call whose result may be an error is handled with `or`, or discarded in writing with
   `_ = f()`. `func main() ! error` ends the program with the error it returns.
 * Go's two value forms yield an optional instead: `m[k]`, `delete(m, k)` and `x.(T)`.
-* A type switch over a closed union must name every member or carry a `default`.
+* A type switch over a closed union must name every member or carry a `default`, and so
+  must a `switch` on a closed enum. One that names every member ends its function when
+  each of its cases does, so no `return` is written after it.
 * A method that changes its receiver declares it `inout` where Go takes a pointer. An
   `inout` slice is a window: its elements can be written and its length is fixed, since
   the caller may have lent a part, as in `&buf[4:]`. Go's `func (s *Stack) Push(v int)` on
@@ -453,7 +558,9 @@ given. Until views arrive a
 function returns values it owns. Smaller limits of this version: a deferred `clear`,
 `delete`, `copy` or `swap` has to be wrapped in a function literal, and a function of C
 takes no struct by value, has no `...` parameters and is not declared `extern blocking`
-yet. A panic prints its message with the position and ends the program.
+yet. `print` and `println` write no member of a closed enum, whose name `fmt` will
+write: `println(int(s))` writes its number. A panic prints its message with the
+position and ends the program.
 Whatever the compiler does not handle yet is reported with a diagnostic code of its own
 (`E0199`) that says what to write meanwhile, so a limit of the compiler is never mistaken
 for a mistake in the program.

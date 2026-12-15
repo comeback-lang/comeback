@@ -1,0 +1,24 @@
+package main
+
+type State enum {
+	Idle
+	Running
+	Stopped
+}
+
+type Color enum uint8 {
+	Red = iota + 1
+	Green
+}
+
+func set(s State) {}
+
+func main() {
+	n := 1
+	var b byte = 2
+	var s State = n
+	set(b)
+	s = n
+	var c Color = s
+	_, _ = s, c
+}

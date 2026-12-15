@@ -173,6 +173,10 @@ type Object struct {
 	from  int32 // a constant that repeats an earlier line: the spec it takes type and values from
 	place int32 // a constant or variable: its position among the names of the spec
 	iota  int64 // a constant: the value of iota on its line
+	// member is set for a member of a closed enum: the object of the enum's type, plus
+	// one. Such a constant has the type of the enum, and its line is one of the enum's
+	// body, where `from` counts only a line that gives values.
+	member int32
 	// undecided is set for a local slice declared without a value, until its first
 	// assignment says whether it owns its elements or holds a window. consumedAt and
 	// writtenAt are where it was first given away and first written through.
@@ -321,6 +325,10 @@ const (
 	// CallValue is a call through a function value; Func is the function that says what
 	// the type of the value takes and returns.
 	CallValue
+	// CallToEnum is `T(x)` where T is a closed enum and x is a number or a member of
+	// another enum known only when the program runs: it yields `T?`, none when no member
+	// of T has the value of x.
+	CallToEnum
 )
 
 // Call is what the checker learned about one call expression.
@@ -729,6 +737,14 @@ type checker struct {
 	// namedAs holds, for the type that a type declaration writes after its name, the
 	// type it declares: a message about an interface names it as the program does.
 	namedAs map[int32]types.Type
+	// enums holds, for the object of each closed enum, the objects of its members in
+	// the order they are written, and bases the integer type under it once that was
+	// read: types.Invalid when it is no integer type, which was reported.
+	enums map[int32][]int32
+	bases map[int32]types.Type
+	// flawedLine holds the lines of an enum whose expression was reported: a line
+	// below that repeats one of them says nothing again.
+	flawedLine map[int32]bool
 	// embedded holds the types that stand alone on a line of an interface and are
 	// interfaces themselves: they give their methods, and are no members.
 	embedded map[int32]bool
@@ -852,7 +868,7 @@ func checkAll(tree syntax.Tree, packages []Package, imports []Import, goal int, 
 	copy(nodes, tree.Nodes)
 	tree.Nodes = nodes
 	tree.Names = tree.Names.Clone()
-	c := checker{tree: tree, fn: -1, importOf: map[int32]int32{}, refusedName: map[int32]bool{}, copiedPlace: map[int32]bool{}, unsure: map[int32]bool{}, uses: map[int32][]int32{}, broken: map[int32]bool{}, embedded: map[int32]bool{}, namedAs: map[int32]types.Type{}, stored: map[types.Type]bool{}, indirectUse: map[edge]bool{}, cleanupUse: map[edge]types.Type{}, funcOf: map[types.Type]int32{}, refused: map[string]bool{}, bound: map[int32]operand{}, windowLent: map[int32]source.Span{}, loopLent: map[int32]source.Span{}, kept: map[int32]source.Span{}, asValue: map[int32]bool{}, rebinds: map[int32]map[string]int32{}, assignedAgain: map[int32]bool{}, refusedAgain: map[int32]bool{}, windowGiven: map[int32]bool{}, standGiven: map[int32]string{}, standPlace: map[int32]string{}, placed: map[int32]int32{}, externs: map[string]int32{}}
+	c := checker{tree: tree, fn: -1, enums: map[int32][]int32{}, bases: map[int32]types.Type{}, flawedLine: map[int32]bool{}, importOf: map[int32]int32{}, refusedName: map[int32]bool{}, copiedPlace: map[int32]bool{}, unsure: map[int32]bool{}, uses: map[int32][]int32{}, broken: map[int32]bool{}, embedded: map[int32]bool{}, namedAs: map[int32]types.Type{}, stored: map[types.Type]bool{}, indirectUse: map[edge]bool{}, cleanupUse: map[edge]types.Type{}, funcOf: map[types.Type]int32{}, refused: map[string]bool{}, bound: map[int32]operand{}, windowLent: map[int32]source.Span{}, loopLent: map[int32]source.Span{}, kept: map[int32]source.Span{}, asValue: map[int32]bool{}, rebinds: map[int32]map[string]int32{}, assignedAgain: map[int32]bool{}, refusedAgain: map[int32]bool{}, windowGiven: map[int32]bool{}, standGiven: map[int32]string{}, standPlace: map[int32]string{}, placed: map[int32]int32{}, externs: map[string]int32{}}
 	n := len(tree.Nodes)
 	c.info = Info{
 		Types:      types.New(),

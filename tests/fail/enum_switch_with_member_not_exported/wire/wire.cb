@@ -1,0 +1,22 @@
+// Package wire names the messages of a protocol.
+package wire
+
+// Opcode is the first byte of a message. Its member reserved is not exported.
+type Opcode enum uint8 {
+	Query     = 'Q'
+	Parse     = 'P'
+	Terminate = 'X'
+	reserved  = 'r'
+}
+
+// Decode reads the opcode of a message.
+func Decode(b byte) Opcode? {
+	return Opcode(b)
+}
+
+// Level has a member that is not exported too.
+type Level enum {
+	Low
+	High
+	unset
+}

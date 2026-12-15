@@ -213,6 +213,10 @@ func (c *checker) ident(node int32) operand {
 		if o.Type == types.Invalid {
 			return invalid()
 		}
+		if o.member != 0 {
+			// What is done with the member asks what its enum is.
+			c.resolveNamed(o.Type)
+		}
 		return operand{mode: modeConst, typ: o.Type, val: o.Value}
 	case ObjVar:
 		if o.Func == -1 {
@@ -458,6 +462,18 @@ func (c *checker) represent(val constant.Value, target types.Type, node int32) (
 		return val, val.Kind == constant.Bool
 	case T.IsString(target):
 		return val, val.Kind == constant.String
+	case c.isEnum(target):
+		// An untyped constant meets a closed enum only as the value of a member.
+		if val.Kind != constant.Integer && val.Kind != constant.Float {
+			return val, false
+		}
+		if i, whole := constant.ToInt(val); whole {
+			if _, ok := c.memberOf(target, i); ok {
+				return constant.MakeInt(i), true
+			}
+		}
+		c.noSuchMember(node, val.String(), target)
+		return val, false
 	case T.IsInteger(target):
 		if val.Kind != constant.Integer && val.Kind != constant.Float {
 			return val, false
@@ -549,7 +565,7 @@ func (c *checker) convertUntyped(x *operand, target types.Type) bool {
 		}
 	default:
 		numeric = true
-		if !T.IsNumeric(target) {
+		if !T.IsNumeric(target) && !c.isEnum(target) {
 			return false
 		}
 	}
@@ -664,6 +680,11 @@ func (c *checker) wrongType(node int32, found string, is string, target types.Ty
 		// The conversion is another package's to write.
 	case twins && fix:
 		d.Fixes = []diag.Fix{{Span: c.span(node), Replacement: c.typeName(target) + "(" + c.tree.Text(node) + ")", Text: "the two types are built alike: convert the value"}}
+	case c.enumWanted(&d, c.info.TypeOf[c.strip(node)], target, node):
+		// A number where a member is expected, or a member where a float is.
+	case fix && c.isEnum(c.info.TypeOf[c.strip(node)]):
+		d.Notes = []string{"a closed enum is no integer: its values are names from a fixed set, and a member has a number only as what it is stored as"}
+		d.Fixes = []diag.Fix{{Span: c.span(node), Replacement: c.typeName(target) + "(" + c.tree.Text(node) + ")", Text: "convert the member to its number"}}
 	case fix && c.tree.Node(c.strip(node)).Kind == syntax.NodeBinary:
 		// Converting the result and converting the operands are both reasonable, and
 		// they differ when the operation loses precision: say so instead of choosing.
@@ -757,7 +778,7 @@ func (c *checker) assign(x *operand, target types.Type, context string, decl int
 	case c.unsaid(x.typ, target):
 		c.cleanupUnsaid(x.node, "`"+c.text(x.node)+"` is "+c.describe(*x), x.typ, target, context, decl)
 	default:
-		c.wrongType(x.node, c.kindOf(*x), c.describe(*x), target, context, decl, T.IsNumeric(x.typ) && T.IsNumeric(target))
+		c.wrongType(x.node, c.kindOf(*x), c.describe(*x), target, context, decl, T.IsNumeric(x.typ) && T.IsNumeric(target) || c.isEnum(x.typ) && T.IsInteger(target))
 	}
 	x.mode = modeInvalid
 }
@@ -986,6 +1007,11 @@ func (c *checker) unaryOf(node int32) operand {
 	if x.mode == modeInvalid {
 		return invalid()
 	}
+	if (n.Op == syntax.Add || n.Op == syntax.Sub || n.Op == syntax.Xor) && !T.IsUntyped(x.typ) && c.isEnum(x.typ) {
+		x.node = n.A
+		c.enumOperator(source.Span{Start: n.Span.Start, End: c.span(n.A).Start}, n.Op.String(), x, operand{}, x)
+		return invalid()
+	}
 	ok, needs := false, ""
 	switch n.Op {
 	case syntax.Add, syntax.Sub:
@@ -1190,6 +1216,17 @@ func (c *checker) unifies(x operand, y operand, comparison bool) bool {
 // conversionFix offers to convert one side of an operation on two numeric types.
 func (c *checker) conversionFix(x operand, y operand) []diag.Fix {
 	T := &c.info.Types
+	for _, pair := range [][2]operand{{x, y}, {y, x}} {
+		// A member beside an integer: its number is compared.
+		member, number := pair[0], pair[1]
+		if member.mode != modeNone && number.mode != modeNone && !T.IsUntyped(member.typ) && !T.IsUntyped(number.typ) && c.isEnum(member.typ) && T.IsInteger(number.typ) {
+			return []diag.Fix{{
+				Span:        c.span(member.node),
+				Replacement: c.typeName(number.typ) + "(" + c.tree.Text(member.node) + ")",
+				Text:        "convert the member to its number",
+			}}
+		}
+	}
 	if T.IsUntyped(x.typ) || T.IsUntyped(y.typ) || !T.IsNumeric(x.typ) || !T.IsNumeric(y.typ) {
 		return []diag.Fix{}
 	}
@@ -1274,6 +1311,16 @@ func (c *checker) binaryOpOf(node int32, op syntax.Kind, x operand, y operand) o
 		if side.mode != modeNone && T.IsCell(side.typ) {
 			c.cellOperand(at, side, "has no operator `"+text+"`")
 			return invalid()
+		}
+	}
+	if !comparison && op != syntax.LogicalAnd && op != syntax.LogicalOr {
+		// Before a constant on the other side is taken for a member: `s + 5` is
+		// arithmetic whatever the 5 is.
+		for _, side := range []operand{x, y} {
+			if side.mode != modeNone && !T.IsUntyped(side.typ) && c.isEnum(side.typ) {
+				c.enumOperator(at, text, x, y, side)
+				return invalid()
+			}
 		}
 	}
 	before, after := x, y
@@ -1383,7 +1430,8 @@ func (c *checker) binaryOpOf(node int32, op syntax.Kind, x operand, y operand) o
 		return invalid()
 	}
 	if x.mode == modeConst && y.mode == modeConst {
-		val, fits := c.fold(op, x.val, y.val, T.IsInteger(typ))
+		// The members of a closed enum are compared as the whole numbers they are.
+		val, fits := c.fold(op, x.val, y.val, T.IsInteger(typ) || c.isEnum(typ))
 		if !fits {
 			if x.val.Kind == constant.Float || y.val.Kind == constant.Float {
 				c.report(diag.Diagnostic{
@@ -1553,6 +1601,13 @@ func (c *checker) shiftOf(node int32, op syntax.Kind, x operand, y operand) oper
 			Primary: diag.Label{Span: c.span(at), Text: label},
 			Notes:   notes,
 		})
+		return invalid()
+	}
+	if !T.IsUntyped(x.typ) && c.isEnum(x.typ) {
+		c.enumOperator(c.between(x.node, y.node, text), text, x, y, x)
+		return invalid()
+	}
+	if c.enumAsNumber(y, y.node, diag.InvalidShift, "a shift count") {
 		return invalid()
 	}
 	// The count.
@@ -1732,6 +1787,15 @@ func (c *checker) converted(node int32, target types.Type) operand {
 		return invalid()
 	}
 	c.convertedFrom = x.typ
+	if c.isEnum(target) || (!T.IsUntyped(x.typ) && c.isEnum(x.typ)) {
+		if y, done := c.enumConversion(node, arg, x, target); done {
+			c.convertedFrom = types.Invalid
+			if held && y.mode == modeValue {
+				c.copiedPlace[node] = true
+			}
+			return y
+		}
+	}
 	impossible := func() operand {
 		d := diag.Diagnostic{
 			Code:    diag.InvalidConversion,

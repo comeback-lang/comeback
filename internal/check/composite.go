@@ -26,6 +26,9 @@ func (c *checker) selector(node int32) operand {
 	if x.mode == modeInvalid {
 		return invalid()
 	}
+	if x.mode == modeType && c.isEnum(x.typ) && c.memberOfType(node, n.A, name, x.typ) {
+		return invalid()
+	}
 	if x.mode == modeType {
 		c.notYet(n.Span, "method expressions", []string{"call the method on a value of the type: `x." + name + "(...)`"})
 		return invalid()
@@ -499,6 +502,9 @@ func (c *checker) indexValue(node int32, bound bool, length int64, of string) (i
 	x := c.expr(node)
 	c.single(&x)
 	if x.mode == modeInvalid {
+		return -1, false
+	}
+	if c.enumAsNumber(x, node, diag.InvalidIndex, one(what)) {
 		return -1, false
 	}
 	bad := func(message string, label string) (int64, bool) {

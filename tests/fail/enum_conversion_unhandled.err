@@ -1,0 +1,30 @@
+error[E0502]: `State(n)` may be absent, but variable `s` is `State`
+  at fail/enum_conversion_unhandled.cb:11:16
+   |
+11 |     var s State = State(n)
+   |                   ^^^^^^^^ this is a `State?`: a `State`, or nothing
+   |
+note: a conversion to a closed enum of a value that is known only when the program runs yields an optional, because the value may be that of no member
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `State(n) or { ... }` gives a value to use in its place, and `if v := State(n) { ... }` runs only when the value is there
+help: to leave the function when there is no value, write `or return`
+   |
+11 |     var s State = State(n) or return
+   |                            +++++++++
+
+error[E0502]: `<` needs a value on each side, and `t` may be absent
+  at fail/enum_conversion_unhandled.cb:13:21
+   |
+12 |     t := State(n)
+   |     ~ `t` is declared here, as a `State?`
+13 |     println(t == Idle, t < s)
+   |                        ^ this is a `State?`: a `State`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `t or { ... }` gives a value to use in its place, and `if v := t { ... }` runs only when the value is there
+help: to leave the function when there is no value, write `or return`
+   |
+13 |     println(t == Idle, (t or return) < s)
+   |                        ++++++++ ++++
+
+cb: found 2 errors; run `cb explain E0502` to read more about the first

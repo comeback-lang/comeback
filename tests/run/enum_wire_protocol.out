@@ -1,0 +1,13 @@
+true closed
+query -> busy
+sync -> idle
+parse -> busy
+parse -> busy
+sync -> idle
+terminate -> closed
+2 3 1 3
+false busy
+query -> busy
+protocol error
+0x151 is no opcode
+81 2

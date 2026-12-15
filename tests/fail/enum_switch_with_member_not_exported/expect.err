@@ -1,0 +1,71 @@
+error[E1204]: this `switch` does not name every member of `wire.Opcode`
+  at fail/enum_switch_with_member_not_exported/main.cb:6:9
+  |
+6 |     switch op {
+  |            ^^ no case for `wire.reserved`
+  at fail/enum_switch_with_member_not_exported/wire/wire.cb:5:6
+  |
+5 | type Opcode enum uint8 {
+  |      ~~~~~~ the members of `wire.Opcode` are declared here
+  |
+note: a `switch` on a closed enum has a case for every member, or a `default`; that is how the compiler shows every place a new member has to be dealt with
+help: add a `default:`; `reserved` is not exported, so it cannot be named outside package `example.com/app/wire`
+
+error[E1204]: this `switch` does not name every member of `wire.Level`
+  at fail/enum_switch_with_member_not_exported/main.cb:16:9
+   |
+16 |     switch l {
+   |            ^ no case for `wire.High` and `wire.unset`
+  at fail/enum_switch_with_member_not_exported/wire/wire.cb:18:6
+   |
+18 | type Level enum {
+   |      ~~~~~ the members of `wire.Level` are declared here
+   |
+note: a `switch` on a closed enum has a case for every member, or a `default`; that is how the compiler shows every place a new member has to be dealt with
+help: add the cases that can be written and a `default`: `unset` is not exported, so it cannot be named outside package `example.com/app/wire`
+   |
+19 |     case wire.High:
+   |     +++++++++++++++
+20 |     default:
+   |     ++++++++
+
+error[E1204]: this `switch` does not name every member of `wire.Opcode`
+  at fail/enum_switch_with_member_not_exported/main.cb:26:9
+   |
+26 |     switch op {
+   |            ^^ no case for `wire.reserved`
+  at fail/enum_switch_with_member_not_exported/wire/wire.cb:5:6
+   |
+ 5 | type Opcode enum uint8 {
+   |      ~~~~~~ the members of `wire.Opcode` are declared here
+   |
+note: a `switch` on a closed enum has a case for every member, or a `default`; that is how the compiler shows every place a new member has to be dealt with
+help: add a `default:`; `reserved` is not exported, so it cannot be named outside package `example.com/app/wire`
+
+error[E0910]: `reserved` is not exported by package `wire`
+  at fail/enum_switch_with_member_not_exported/main.cb:37:30
+   |
+37 |     var kept wire.Opcode = wire.reserved
+   |                                 ^^^^^^^^ this constant can be used inside `example.com/app/wire` only
+  at fail/enum_switch_with_member_not_exported/wire/wire.cb:9:2
+   |
+ 9 |     reserved  = 'r'
+   |     ~~~~~~~~ `reserved` is declared here: a name that starts with a lower case letter belongs to its package
+   |
+note: a package decides what the rest of the program may use by the first letter of each name: upper case is exported, lower case is not
+help: use what the package exports; to use this constant from other packages, name it `Reserved` where it is declared
+
+error[E1202]: `'z'`, which is 122, is no member of `wire.Opcode`
+  at fail/enum_switch_with_member_not_exported/main.cb:38:31
+   |
+38 |     println(kept == 'r', kept == 'z')
+   |                                  ^^^ no member of `wire.Opcode` has the value 122
+  at fail/enum_switch_with_member_not_exported/wire/wire.cb:5:6
+   |
+ 5 | type Opcode enum uint8 {
+   |      ~~~~~~ `wire.Opcode` is declared here, and its members are its only values
+   |
+note: a closed enum has only the values of its members; those of `wire.Opcode` are `Query` (81), `Parse` (80), `Terminate` (88) and 1 that is not exported
+help: name the member that is meant
+
+cb: found 5 errors; run `cb explain E1204` to read more about the first

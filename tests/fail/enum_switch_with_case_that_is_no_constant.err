@@ -1,0 +1,15 @@
+error[E1204]: this `switch` on `State` has a case that is no constant, so it needs a `default`
+  at fail/enum_switch_with_case_that_is_no_constant.cb:11:7
+   |
+10 |     switch s {
+   |            ~ this is a `State`, a closed enum
+11 |     case other:
+   |          ^^^^^ nothing proves which members of `State` this covers
+   |
+note: a `switch` on a closed enum names every member in its cases, or has a `default`; a case that is computed when the program runs names none
+help: add a `default`
+   |
+14 |     default:
+   |     ++++++++
+
+cb: found 1 error; run `cb explain E1204` to read more about it

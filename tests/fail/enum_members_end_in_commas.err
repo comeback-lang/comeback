@@ -1,0 +1,17 @@
+error[E0101]: the members of an enum are not separated by commas
+  at fail/enum_members_end_in_commas.cb:6:9
+  |
+6 |     Stopped,
+  |            ^ expected the end of the line or `;`
+  |
+note: each member is declared on a line of its own, or after `;`; a comma joins the names that one line declares, as in `A, B = 1, 2`
+help: remove the commas: each member stands on a line of its own, or after `;`
+  |
+4 |     Idle
+  |         ~
+5 |     Running
+  |     ~~~~~~~
+6 |     Stopped
+  |     ~~~~~~~
+
+cb: found 1 error; run `cb explain E0101` to read more about it

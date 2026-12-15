@@ -1,0 +1,18 @@
+package main
+
+type State enum {
+	Idle
+	Running
+	Stopped
+}
+
+func main() {
+	s := Running
+	total := 1
+	total -= s
+	sum := total % s
+	var half float64 = 0.5
+	scaled := half * s
+	text := "state " + Idle
+	println(total, sum, scaled, text)
+}

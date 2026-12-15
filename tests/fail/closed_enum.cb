@@ -1,11 +1,18 @@
 package main
 
-type State enum {
-	Idle = iota
-	Running
-	Stopped
+type Color enum uint8 {
+	Red = iota + 1
+	Green
 }
 
+const Purple Color = 7
+const Crimson Color = 1
+const Same = Green
+
 func main() {
-	println("hello")
+	c := Red
+	if c == 9 {
+		println("never")
+	}
+	println(c == Crimson, c == Same, c == 2)
 }

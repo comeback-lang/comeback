@@ -197,10 +197,37 @@ func (c *checker) externSignature(fi int32) {
 func (c *checker) externType(node int32, t types.Type, name string, what string) bool {
 	T := &c.info.Types
 	_, passes := T.CValueOf(t)
+	written := "`" + c.typeName(t) + "`"
+	if enum := c.enumInside(t, 0); enum != types.Invalid {
+		// A closed enum, by value or inside a type the signature names: C keeps no
+		// promise about the set.
+		closed := c.typeName(enum)
+		base := T.EnumBase(enum)
+		number := c.typeName(base)
+		if _, fixed := T.CValueOf(base); !fixed {
+			number = "c.int"
+		}
+		d := diag.Diagnostic{
+			Code:    diag.ExternType,
+			Message: what + " of the `extern` function `" + name + "` cannot have the type " + written,
+			Primary: diag.Label{Span: c.span(node), Text: "`" + closed + "` is a closed enum, and C can hand over any number"},
+			Notes:   []string{"a closed enum has only the values of its members, and nothing checks what a function of C returns or writes: a number that is no member would be a value of `" + closed + "` that the program never made"},
+		}
+		switch {
+		case enum != t:
+			d.Primary.Text = "this names `" + closed + "`, a closed enum, and C can write any number there"
+			d.Help = []string{"name the number in its place, as in `" + number + "`, and convert where a value is read: `" + closed + "(n)` is checked and yields `" + closed + "?`"}
+		case what == "the result":
+			d.Help = []string{"declare the result as `" + number + "`, and convert it after the call: `" + closed + "(n)` is checked and yields `" + closed + "?`, none for a number that is no member"}
+		default:
+			d.Help = []string{"declare the parameter as `" + number + "`, and pass the number of the member: `" + number + "(v)`"}
+		}
+		c.report(d)
+		return false
+	}
 	if passes && T.IsCopy(t) {
 		return true
 	}
-	written := "`" + c.typeName(t) + "`"
 	u := c.unsafeName()
 	if passes {
 		// A number or a raw pointer under a type with a cleanup method: C would be

@@ -1,0 +1,71 @@
+package main
+
+type State enum {
+	Idle
+	Running
+	Stopped
+}
+
+type Level enum uint8 {
+	Low = iota + 1
+	High
+}
+
+// Reading is a struct of two enums: it is compared, and it is the key of a map.
+type Reading struct {
+	state State
+	level Level
+}
+
+func later(a State, b State) State {
+	if a > b {
+		return a
+	}
+	return b
+}
+
+func main() {
+	s, t := Running, Stopped
+
+	// The six comparisons, by value.
+	println(s == Running, s != t, s < t, s <= s, t > s, t >= t)
+	println(Idle < Running, Running < Stopped, High > Low)
+
+	// A constant with no type is a member where it meets the type.
+	println(s == 1, 2 == t, s != 0, s < 2)
+	var u State = 2
+	println(u == Stopped, later(1, 0) == Running)
+
+	// A copy type: the copy is a value of its own.
+	v := s
+	v = Idle
+	println(s == Running, v == Idle)
+
+	// The key of a map.
+	count := map[State]int{Idle: 1}
+	count[Running] = 2
+	count[s] = (count[s] or { 0 }) + 5
+	println(count[Idle] or { 0 }, count[Running] or { 0 }, count[Stopped] or { 0 }, len(count))
+
+	// Inside what is compared: a struct, an array, an optional.
+	a, b := Reading{Running, High}, Reading{Running, High}
+	println(a == b, a != Reading{Running, Low})
+	where := map[Reading]string{a: "first"}
+	println(where[b] or { "none" })
+	x, y := [2]State{Idle, Stopped}, [2]State{Idle, Stopped}
+	println(x == y, x[1] == Stopped)
+	var some State? = Running
+	var nothing State? = none
+	println(some == Running, nothing == none, some != nothing)
+
+	// The smaller and the larger of two members.
+	println(min(s, t) == Running, max(s, t) == Stopped, later(s, t) == Stopped)
+
+	// Passed, returned, captured, held in a slice and behind a pointer.
+	keep := func(n State) bool { return n >= s }
+	println(keep(Idle), keep(Stopped))
+	list := []State{Stopped, Idle}
+	list = append(list, Running)
+	boxed := new(Stopped)
+	println(len(list), list[2] == Running, *boxed == Stopped)
+}

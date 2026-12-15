@@ -1,0 +1,13 @@
+error[E1201]: members `Query` and `Second` of `Opcode` have the same value, 81
+  at fail/enum_two_members_with_one_value.cb:6:2
+  |
+4 |     Query  = 'Q'
+  |     ~~~~~ `Query` is 81 here
+5 |     Parse  = 'P'
+6 |     Second = 'Q'
+  |     ^^^^^^ `Second` is 81 here
+  |
+note: the members of a closed enum are its values, so each has a value of its own: a `switch` could not tell the two apart, and nothing could say which name the value has
+help: to give `Query` a second name, declare it outside the enum: `const Second = Query`
+
+cb: found 1 error; run `cb explain E1201` to read more about it

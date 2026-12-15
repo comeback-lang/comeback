@@ -426,7 +426,9 @@ func (c *checker) neverGiven(pr problem, local mir.Local, root string, maybe boo
 	if T.HasCleanup(local.Type) {
 		d.Notes = []string{typeName + " has a cleanup method, which only ever sees a value that the program made: the type has no zero value, so " + root + " holds nothing until it is assigned"}
 	} else if T.IsCell(local.Type) {
-		d.Notes = []string{typeName + " has no zero value: a cell starts as the zero value of what it holds, and a `" + T.String(T.CellElem(local.Type)) + "` has none. So " + root + " holds nothing until it is assigned"}
+		d.Notes = []string{typeName + " has no zero value: a cell starts as the zero value of what it holds, and " + T.A(T.CellElem(local.Type)) + " has none. So " + root + " holds nothing until it is assigned"}
+	} else if T.IsEnum(local.Type) {
+		d.Notes = []string{typeName + " has no zero value: the zero value of a closed enum is the member with the value 0, and " + typeName + " has none. So " + root + " holds nothing until it is assigned"}
 	} else if T.Under(local.Type) == types.KindStruct {
 		// A struct has no zero value through a field: the message names it.
 		for i := 0; i < T.NumFields(local.Type); i++ {
@@ -434,9 +436,11 @@ func (c *checker) neverGiven(pr problem, local mir.Local, root string, maybe boo
 			if T.HasZero(field.Type) {
 				continue
 			}
-			why := "a `" + T.String(field.Type) + "`, which has no zero value"
+			why := T.A(field.Type) + ", which has no zero value"
 			if T.HasCleanup(field.Type) {
-				why = "a `" + T.String(field.Type) + "`, which has a cleanup method: such a method only ever sees a value that the program made"
+				why = T.A(field.Type) + ", which has a cleanup method: such a method only ever sees a value that the program made"
+			} else if T.IsEnum(field.Type) {
+				why = T.A(field.Type) + ", a closed enum with no member of the value 0, which would be its zero value"
 			}
 			d.Notes = []string{typeName + " has no zero value: its field `" + field.Name + "` is " + why + ". So " + root + " holds nothing until it is assigned"}
 			if pr.how == howPart {

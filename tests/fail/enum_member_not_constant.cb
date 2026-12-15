@@ -1,0 +1,16 @@
+package main
+
+func size() int {
+	return 3
+}
+
+var base = 2
+
+type Size enum {
+	Small = size()
+	Large = base
+}
+
+func main() {
+	_ = Small
+}

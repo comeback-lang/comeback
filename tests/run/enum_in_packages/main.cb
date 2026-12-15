@@ -1,0 +1,33 @@
+package main
+
+import "example.com/app/wire"
+
+// kind switches on an enum of another package: the member that is not exported is
+// left to the default.
+func kind(op wire.Opcode) string {
+	switch op {
+	case wire.Query, wire.Parse:
+		return "a request"
+	case wire.Terminate:
+		return "the end"
+	default:
+		return "something the package keeps to itself"
+	}
+}
+
+func main() {
+	for _, text := range []string{"Q1", "P2", "X", "r", "?", ""} {
+		op := wire.Decode([]byte(text)) or {
+			println("no opcode in", len(text), "bytes")
+			continue
+		}
+		println(op.Name(), wire.Reserved(op), kind(op))
+	}
+	// A conversion written outside the package, of a constant and of a byte.
+	q := wire.Opcode('Q')
+	var b byte = 'X'
+	x := wire.Opcode(b) or { wire.Query }
+	println(q == wire.First, x == wire.Terminate, uint8(x), q < x)
+	seen := map[wire.Opcode]int{wire.Parse: 2}
+	println(seen[wire.Parse] or { 0 }, seen[q] or { 0 })
+}

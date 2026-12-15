@@ -1,0 +1,28 @@
+error[E1203]: `++` is not defined on `State`, a closed enum
+  at fail/enum_increment.cb:11:2
+   |
+11 |     s++
+   |     ^^^ the result could be a value that no member of `State` has
+   |
+note: a closed enum has only the values of its members, so its values are compared and never computed with
+help: compute with the number and convert the result, which is checked and yields `State?`: `State(int(s) + 1)`
+
+error[E1203]: `--` is not defined on `State`, a closed enum
+  at fail/enum_increment.cb:12:2
+   |
+12 |     s--
+   |     ^^^ the result could be a value that no member of `State` has
+   |
+note: a closed enum has only the values of its members, so its values are compared and never computed with
+help: compute with the number and convert the result, which is checked and yields `State?`: `State(int(s) - 1)`
+
+error[E1203]: `++` is not defined on `State`, a closed enum
+  at fail/enum_increment.cb:14:31
+   |
+14 |     for t := Idle; t <= Stopped; t++ {
+   |                                  ^^^ the result could be a value that no member of `State` has
+   |
+note: a closed enum has only the values of its members, so its values are compared and never computed with
+help: compute with the number and convert the result, which is checked and yields `State?`: `State(int(t) + 1)`
+
+cb: found 3 errors; run `cb explain E1203` to read more about the first

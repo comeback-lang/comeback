@@ -1,0 +1,134 @@
+package main
+
+type State enum {
+	Idle
+	Running
+	Stopped
+}
+
+const Default = Idle
+
+// name ends in a switch that names every member: nothing follows it.
+func name(s State) string {
+	switch s {
+	case Idle:
+		return "idle"
+	case Running:
+		return "running"
+	case Stopped:
+		return "stopped"
+	}
+}
+
+// grouped names two members in one case.
+func grouped(s State) string {
+	switch s {
+	case Idle, Stopped:
+		return "at rest"
+	case Running:
+		return "at work"
+	}
+}
+
+// byConstant names members through a constant declared outside the block and through
+// a constant with no type: each covers the member whose value it has.
+func byConstant(s State) int {
+	switch s {
+	case Default:
+		return 10
+	case 1:
+		return 11
+	case Stopped:
+		return 12
+	}
+}
+
+// withDefault leaves members to the default.
+func withDefault(s State) string {
+	switch s {
+	case Running:
+		return "running"
+	default:
+		return "not running"
+	}
+}
+
+// computed has a case that is no constant, so it has a default.
+func computed(s State, other State) string {
+	switch s {
+	case other:
+		return "the same"
+	case Idle:
+		return "idle"
+	default:
+		return "another"
+	}
+}
+
+// falls runs into the next case.
+func falls(s State) int {
+	n := 0
+	switch s {
+	case Idle:
+		n += 1
+		fallthrough
+	case Running:
+		n += 10
+	case Stopped:
+		n += 100
+	}
+	return n
+}
+
+// leaves ends a case early, so the switch can reach its end.
+func leaves(s State, quiet bool) string {
+	text := "?"
+	switch s {
+	case Idle:
+		if quiet {
+			break
+		}
+		text = "idle"
+	case Running, Stopped:
+		text = "busy"
+	}
+	return text
+}
+
+// noTag is a switch with no value: it is not checked against the members.
+func noTag(s State) string {
+	switch {
+	case s == Idle:
+		return "idle"
+	}
+	return "not idle"
+}
+
+// maybe switches on an optional of the enum, which is not checked yet.
+func maybe(s State?) string {
+	switch s {
+	case none:
+		return "nothing"
+	case Idle:
+		return "idle"
+	}
+	return "something"
+}
+
+// first has a header before its value.
+func first(list []State) string {
+	switch s := list[0]; s {
+	case Idle:
+		return "starts idle"
+	case Running, Stopped:
+		return "starts busy"
+	}
+}
+
+func main() {
+	all := []State{Idle, Running, Stopped}
+	for _, s := range all {
+		println(name(s), grouped(s), byConstant(s), withDefault(s), computed(s, Running), falls(s), leaves(s, true), leaves(s, false), noTag(s), maybe(s))
+	}
+	println(maybe(none), first(all), first(all[1:]))
+}

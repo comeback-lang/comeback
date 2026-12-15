@@ -539,6 +539,9 @@ func (c *checker) size(node int32, what string) int64 {
 	if x.mode == modeInvalid {
 		return -1
 	}
+	if c.enumAsNumber(x, node, diag.InvalidArgument, "the "+what+" given to `make`") {
+		return -1
+	}
 	if x.mode == modeConst && (x.val.Kind == constant.Integer || x.val.Kind == constant.Float) {
 		v, whole := constant.ToInt(x.val)
 		switch {
@@ -861,7 +864,7 @@ func (c *checker) builtin(node int32, b Builtin) operand {
 				if b == BuiltinMax {
 					op = syntax.Greater
 				}
-				if better, _ := c.fold(op, y.val, acc.val, T.IsInteger(acc.typ)); better.B {
+				if better, _ := c.fold(op, y.val, acc.val, T.IsInteger(acc.typ) || c.isEnum(acc.typ)); better.B {
 					acc.val = y.val
 				}
 			}
@@ -941,6 +944,20 @@ func (c *checker) builtin(node int32, b Builtin) operand {
 			case c.wraps(x.typ):
 				c.mayBeAbsent(x, "`"+name+"` cannot write `"+c.text(arg(i))+"`, which "+c.lost(x.typ), false)
 			case c.printText(arg(i), x, name):
+			case c.isEnum(x.typ):
+				base := c.typeName(T.EnumBase(x.typ))
+				d := diag.Diagnostic{
+					Code:    diag.InvalidArgument,
+					Message: "`" + name + "` cannot write `" + c.text(arg(i)) + "`, which is " + c.describe(x) + ", a closed enum",
+					Primary: diag.Label{Span: c.span(arg(i)), Text: "a member of `" + c.typeName(x.typ) + "`: a name, not a number"},
+					Notes: []string{
+						"the builtin `" + name + "` writes numbers, strings and booleans",
+						"a member is written by its name once the standard library arrives with `fmt`; writing its number here would say something else than `fmt` will",
+					},
+					Help:  []string{"for the name, give `" + c.typeName(x.typ) + "` a method `String() string` with a `switch` over its members, and write `" + name + "(" + c.enclose(arg(i)) + ".String())`"},
+					Fixes: []diag.Fix{{Span: c.span(arg(i)), Replacement: base + "(" + c.tree.Text(arg(i)) + ")", Text: "write its number"}},
+				}
+				c.report(d)
 			case T.IsCell(x.typ):
 				x.node = arg(i)
 				c.cellOperand(c.span(arg(i)), x, "`"+name+"` cannot write")

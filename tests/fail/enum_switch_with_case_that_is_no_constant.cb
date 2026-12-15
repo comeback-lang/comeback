@@ -1,0 +1,20 @@
+package main
+
+type State enum {
+	Idle
+	Running
+	Stopped
+}
+
+func same(s State, other State) bool {
+	switch s {
+	case other:
+		return true
+	case Idle, Running, Stopped:
+	}
+	return false
+}
+
+func main() {
+	println(same(Idle, Idle))
+}

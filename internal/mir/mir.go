@@ -515,6 +515,13 @@ const (
 	// RvErrno is the number of the last error a function of C reported on this
 	// thread, read from where the C library of the target keeps it: `c.Errno()`.
 	RvErrno
+	// RvMember is the checked conversion to a closed enum: the destination is an
+	// optional of the enum, which holds A as a member when a member has the value of
+	// A, and nothing otherwise. A is an integer or a member of another closed enum,
+	// and it is compared as it stands, before any narrowing: 0x151 is no member of an
+	// enum of bytes though its low byte may be. It is the one statement that makes a
+	// value of a closed enum out of a number.
+	RvMember
 )
 
 // StmtKind says what a statement does.
@@ -697,6 +704,11 @@ const (
 	// block to continue at are those of a TermCall; how each argument is passed
 	// follows from the type of the function.
 	TermCallValue
+	// TermTrap ends the program at once with a fatal error: A, a value of a closed
+	// enum, reached a `switch` that names every member, and is none of them. Only
+	// `unsafe` code can make such a value, so nothing is unwound and nothing recovers:
+	// the promise of the type is broken, as a wild pointer breaks one.
+	TermTrap
 )
 
 // PassKind says how an argument reaches the function that is called.

@@ -1,0 +1,85 @@
+package main
+
+import "c"
+
+// State counts from zero with nothing written: Idle is 0, and the zero value.
+type State enum {
+	Idle
+	Running
+	Stopped
+}
+
+// Level says its count with iota.
+type Level enum uint8 {
+	Low = iota + 1
+	Middle
+	High
+}
+
+// Sign has a member below zero.
+type Sign enum int8 {
+	Neg = iota - 1
+	Zero
+	Pos
+}
+
+// Big is stored in 64 bits without a sign.
+type Big enum uint64 {
+	Small = 1
+	Huge  = 0xFFFFFFFFFFFFFFFF
+}
+
+// Pairs declares two members on a line.
+type Pairs enum {
+	North, South = 10, 20
+	East, West   = 30, 40
+}
+
+// Code is stored as an int of C.
+type Code enum c.int {
+	Ok   = 0
+	Fail = -1
+}
+
+type Meters uint16
+
+// Step is stored as a defined integer type.
+type Step enum Meters {
+	Short = 100
+	Long  = 60000
+}
+
+// Kind is written on one line.
+type Kind enum { Plain; Fancy }
+
+// Other is another name of State.
+type Other = State
+
+// Constants declared outside the block name members that exist.
+const Default = Idle
+const Second State = 1
+const Count = int(Stopped) + 1
+const Loud = High
+
+func main() {
+	// A local enum, with its members in the block.
+	type Phase enum {
+		Start
+		End
+	}
+	println(int(Idle), int(Running), int(Stopped))
+	println(uint8(Low), uint8(Middle), uint8(High))
+	println(int8(Neg), int8(Zero), int8(Pos))
+	println(uint64(Small), uint64(Huge))
+	println(int(North), int(South), int(East), int(West))
+	println(c.int(Ok), c.int(Fail))
+	println(Meters(Short), Meters(Long))
+	println(int(Plain), int(Fancy))
+	println(int(Start), int(End))
+	var o Other = Running
+	var s State = o
+	println(s == Second, Default == Idle, Count, Loud == High)
+	var names [Count]string
+	names[int(Stopped)] = "stopped"
+	println(names[2], len(names))
+}

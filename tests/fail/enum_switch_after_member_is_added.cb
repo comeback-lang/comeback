@@ -1,0 +1,34 @@
+package main
+
+type State enum {
+	Idle
+	Running
+	Stopped
+	Paused
+}
+
+func name(s State) string {
+	text := ""
+	switch s {
+	case Idle:
+		text = "idle"
+	case Running:
+		text = "running"
+	case Stopped:
+		text = "stopped"
+	}
+	return text
+}
+
+func busy(s State) bool {
+	switch s {
+	case Running:
+		return true
+	default:
+		return false
+	}
+}
+
+func main() {
+	println(name(Idle), busy(Idle))
+}

@@ -1,0 +1,69 @@
+package main
+
+import "unsafe"
+
+type State enum {
+	Idle
+	Starting
+	Running
+	Stopped
+}
+
+// Machine keeps its state in a cell, so that methods that only read their receiver
+// can change it in one step.
+type Machine struct {
+	state unsafe.Cell[State]
+}
+
+func (m Machine) Load() State {
+	p := unsafe.CellData(&m.state)
+	unsafe {
+		return unsafe.AtomicLoad(p)
+	}
+}
+
+func (m Machine) Store(s State) {
+	p := unsafe.CellData(&m.state)
+	unsafe {
+		unsafe.AtomicStore(p, s)
+	}
+}
+
+func (m Machine) Swap(s State) State {
+	p := unsafe.CellData(&m.state)
+	unsafe {
+		return unsafe.AtomicSwap(p, s)
+	}
+}
+
+// Step goes from one state to another, and reports whether it was in the first.
+func (m Machine) Step(from State, to State) bool {
+	p := unsafe.CellData(&m.state)
+	unsafe {
+		return unsafe.AtomicCompareAndSwap(p, from, to)
+	}
+}
+
+func name(s State) string {
+	switch s {
+	case Idle:
+		return "idle"
+	case Starting:
+		return "starting"
+	case Running:
+		return "running"
+	case Stopped:
+		return "stopped"
+	}
+}
+
+func main() {
+	m := Machine{state: unsafe.Cell[State](Idle)}
+	println(name(m.Load()))
+	println(m.Step(Idle, Starting), name(m.Load()))
+	println(m.Step(Idle, Running), name(m.Load()))
+	println(m.Step(Starting, Running), name(m.Load()))
+	println(name(m.Swap(Stopped)), name(m.Load()))
+	m.Store(Idle)
+	println(name(m.Load()), m.Load() == Idle)
+}

@@ -1,0 +1,33 @@
+error[E0402]: `Red` is of type `Color`, but variable `s` is `State`
+  at fail/enum_member_of_another_enum.cb:17:16
+   |
+17 |     var s State = Red
+   |           ~~~~~ variable `s` is declared here
+   |                   ^^^ expected `State`, found `Color`
+   |
+note: a closed enum has only the values of its members, so a member of another enum becomes a `State` by a conversion that is checked
+help: `State(Red)` converts the constant when the program is compiled: it is a member of `State` when one has the value 1, and an error otherwise
+
+error[E0402]: `Idle` is of type `State`, but parameter `c` of `paint` is `Color`
+  at fail/enum_member_of_another_enum.cb:18:8
+   |
+14 | func paint(c Color) {}
+   |            ~ parameter `c` of `paint` is declared here
+  ...
+18 |     paint(Idle)
+   |           ^^^^ expected `Color`, found `State`
+   |
+note: a closed enum has only the values of its members, so a member of another enum becomes a `Color` by a conversion that is checked
+help: `Color(Idle)` converts the constant when the program is compiled: it is a member of `Color` when one has the value 0, and an error otherwise
+
+error[E0401]: `s == Green` mixes two types: `State` and `Color`
+  at fail/enum_member_of_another_enum.cb:19:12
+   |
+19 |     println(s == Green)
+   |             ~ this is `State`
+   |               ^^ `==` needs both sides to be of one type
+   |                  ~~~~~ this is `Color`
+   |
+note: comeback, like Go, never converts between types by itself
+
+cb: found 3 errors; run `cb explain E0402` to read more about the first

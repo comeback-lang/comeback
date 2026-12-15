@@ -1,0 +1,35 @@
+error[E0416]: the member `Idle` appears in two cases of this `switch`
+  at fail/enum_switch_names_member_twice.cb:15:16
+   |
+14 |     case Idle, Running:
+   |          ~~~~ the first case with this value
+15 |     case Stopped, Idle:
+   |                   ^^^^ this case can never be chosen
+   |
+note: the cases are tried in order, and the first that matches is taken
+
+error[E0416]: `Default` is the value of an earlier case of this `switch`
+  at fail/enum_switch_names_member_twice.cb:16:7
+   |
+14 |     case Idle, Running:
+   |          ~~~~ the first case with this value
+15 |     case Stopped, Idle:
+16 |     case Default:
+   |          ^^^^^^^ this case can never be chosen
+   |
+note: the cases are tried in order, and the first that matches is taken
+note: `Idle` and `Default` are the same value of type `State`: `Idle`
+
+error[E0416]: `1` is the value of an earlier case of this `switch`
+  at fail/enum_switch_names_member_twice.cb:17:7
+   |
+14 |     case Idle, Running:
+   |                ~~~~~~~ the first case with this value
+  ...
+17 |     case 1:
+   |          ^ this case can never be chosen
+   |
+note: the cases are tried in order, and the first that matches is taken
+note: `Running` and `1` are the same value of type `State`: `Running`
+
+cb: found 3 errors; run `cb explain E0416` to read more about the first

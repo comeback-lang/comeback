@@ -1,0 +1,17 @@
+error[E0406]: the value of member `Small` of `Size` is not constant
+  at fail/enum_member_not_constant.cb:10:10
+   |
+10 |     Small = size()
+   |             ^^^^^^ this is computed when the program runs
+   |
+note: the members of a closed enum are constants: their values are known when the program is compiled, built from literals, other constants and operators
+
+error[E0406]: the value of member `Large` of `Size` is not constant
+  at fail/enum_member_not_constant.cb:11:10
+   |
+11 |     Large = base
+   |             ^^^^ this is computed when the program runs
+   |
+note: the members of a closed enum are constants: their values are known when the program is compiled, built from literals, other constants and operators
+
+cb: found 2 errors; run `cb explain E0406` to read more about the first

@@ -45,7 +45,7 @@ func (e *emitter) equalAt(t types.Type, a string, b string) string {
 // their addresses. The function is generated when first asked for.
 func (e *emitter) equality(t types.Type) string {
 	T := e.p.Types
-	u := T.Underlying(t)
+	u := T.Stored(t)
 	if T.IsDynamic(u) {
 		// One routine compares the interface values of every type: what they hold
 		// says how.
@@ -169,7 +169,7 @@ func (e *emitter) describe(m types.Type, values bool) string {
 // new hash. Values that are equal must hash alike: the two zeros of a float do.
 func (e *emitter) hashAt(t types.Type, at string, h string) string {
 	T := e.p.Types
-	u := T.Underlying(t)
+	u := T.Stored(t)
 	ty := e.ty(t)
 	switch {
 	case e.inMemory(t):
@@ -200,7 +200,7 @@ func (e *emitter) hashAt(t types.Type, at string, h string) string {
 // address, into a hash so far. The function is generated when first asked for.
 func (e *emitter) hashing(t types.Type) string {
 	T := e.p.Types
-	u := T.Underlying(t)
+	u := T.Stored(t)
 	if T.IsDynamic(u) {
 		return e.rt("cb.iface.hash")
 	}

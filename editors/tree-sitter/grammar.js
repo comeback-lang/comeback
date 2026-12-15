@@ -29,8 +29,8 @@
 // one is colored as the language has it. Some are Go's, which the specification keeps
 // unchanged: goroutines, channels, select, goto, type parameters and struct tags. The
 // others are comeback's own, as the specification writes them: shared T, view struct,
-// the from clause, extern blocking declarations and closed enums. The comment above
-// each such rule says which.
+// the from clause and extern blocking declarations. The comment above each such rule
+// says which.
 
 /* eslint-disable arrow-parens, camelcase, max-len */
 
@@ -151,9 +151,9 @@ module.exports = grammar({
     // TypeDecl = "type" ( TypeSpec | "(" { TypeSpec ";" } ")" ) .
     type_declaration: $ => seq('type', choice($.type_spec, $.type_alias, group($, choice($.type_spec, $.type_alias)))),
 
-    // TypeSpec = identifier [ "=" ] Type .
-    // Go's type parameters, comeback's view struct and its closed enum are read too. A
-    // type named enum, as in Go code, is still a name: type T enum.
+    // TypeSpec = identifier ( [ "=" ] Type | EnumType ) .
+    // Go's type parameters and comeback's view struct are read too. A type named enum,
+    // as in Go code, is still a name: type T enum.
     type_spec: $ => seq(
       field('name', $._type_identifier),
       optional(field('type_parameters', $.type_parameter_list)),
@@ -169,16 +169,28 @@ module.exports = grammar({
     // comeback's view struct: "view" StructType, a struct that may hold borrows.
     view_struct_type: $ => seq('view', field('struct', $.struct_type)),
 
-    // comeback's closed enum: "enum" [ TypeName ] "{" { ConstSpec ";" } "}", a type whose
-    // only values are the constants of its block, which is the list of a Go const block
-    // (specification, Enums). Its underlying type is an integer type, int when left out.
-    // The compiler reads the word and reports that it does not compile the form yet.
+    // comeback's closed enum (specification, Enums), a type whose only values are the
+    // members of its block:
+    // EnumType = "enum" [ TypeName ] "{" { EnumMember ";" } "}" .
+    // The type after "enum" is the integer type under the enum, int when left out.
     enum_type: $ => seq(
       'enum',
       optional(field('underlying', choice($._type_identifier, $.qualified_type))),
       field('members', $.enum_member_list),
     ),
-    enum_member_list: $ => block($, $.const_spec),
+    enum_member_list: $ => block($, $.enum_member),
+
+    // EnumMember = IdentifierList [ [ Type ] "=" ExpressionList ] .
+    // A member is written as a line of a const block is. A type in a member is read
+    // too, so that it is colored while the compiler explains that the members have the
+    // type of the enum (E1206).
+    enum_member: $ => prec.left(seq(
+      commaSep1(field('name', name($))),
+      optional(choice(
+        seq(optional(field('type', $._type)), '=', field('value', $.expression_list)),
+        field('type', $._type),
+      )),
+    )),
 
     // Go's TypeParameters = "[" TypeParamList [ "," ] "]" .
     // TypeParamList = TypeParamDecl { "," TypeParamDecl } .

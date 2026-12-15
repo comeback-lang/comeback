@@ -1,0 +1,11 @@
+error[E1206]: `More` is declared as an enum of `State`, which is no integer type
+  at fail/enum_of_enum.cb:9:16
+  |
+9 | type More enum State {
+  |                ^^^^^ expected an integer type
+  |
+note: the members of a closed enum are stored as the integer type that follows `enum`, and as an `int` when none is written
+note: `State` is a closed enum itself: a second enum has members of its own and nothing of the first
+help: write an integer type, as in `enum uint8 { ... }`, or leave the type out
+
+cb: found 1 error; run `cb explain E1206` to read more about it

@@ -1,0 +1,9 @@
+package main
+
+type (
+	State enum {
+		Idle = iota
+		Running
+	}
+	Count int
+)

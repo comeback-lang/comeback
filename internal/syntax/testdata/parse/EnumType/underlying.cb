@@ -1,0 +1,10 @@
+package main
+
+type Opcode enum uint8 {
+	Query = 'Q'
+	Sync  = 'S'
+}
+
+type Errno enum c.int {
+	None = 0
+}

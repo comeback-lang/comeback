@@ -20,7 +20,7 @@ const mapType = "{ ptr, ptr, i64, i64, i64, i64 }"
 // constant returns a constant operand as LLVM writes it.
 func (e *emitter) constant(o mir.Operand) string {
 	T := e.p.Types
-	u := T.Underlying(o.Type)
+	u := T.Stored(o.Type)
 	switch {
 	case T.IsRaw(u):
 		return "null"
@@ -181,6 +181,8 @@ func (e *emitter) assign(s mir.Stmt) {
 		}
 	case mir.RvConvert:
 		set(e.convert(s.A, dt))
+	case mir.RvMember:
+		e.member(s)
 	case mir.RvLen:
 		switch e.kind(s.A.Type) {
 		case types.KindMap:
@@ -939,6 +941,8 @@ func (e *emitter) term(t mir.Term) {
 		e.line("unreachable")
 	case mir.TermSwitch:
 		e.branchOnTag(t)
+	case mir.TermTrap:
+		e.trap(t)
 	case mir.TermPanic:
 		message := e.text(t.A)
 		pos, size := e.position(t.Span)

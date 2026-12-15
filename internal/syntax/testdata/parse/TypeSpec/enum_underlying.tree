@@ -1,19 +1,19 @@
 File package=main
-
-error[E0199]: closed enums are not supported yet
-  at TypeSpec/enum_underlying.cb:3:13
-  |
-3 | type Opcode enum uint8 {
-  |             ^^^^^^^^^^ not supported by this version of cb
-  |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: until then, Go's form compiles: `type Opcode uint8` with a `const` block and `iota`; it is open, so nothing checks that a value is a member or that a switch names every member
-
-error[E0199]: closed enums are not supported yet
-  at TypeSpec/enum_underlying.cb:7:12
-  |
-7 | type Errno enum c.int {}
-  |            ^^^^^^^^^^ not supported by this version of cb
-  |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: until then, Go's form compiles: `type Errno c.int` with a `const` block and `iota`; it is open, so nothing checks that a value is a member or that a switch names every member
+  TypeDecl
+    TypeSpec
+      name: Ident Opcode
+      type: EnumType
+        underlying: Ident uint8
+        members:
+          ConstSpec
+            names:
+              Ident Sync
+            values:
+              Rune 'S'
+  TypeDecl
+    TypeSpec
+      name: Ident Errno
+      type: EnumType
+        underlying: Selector
+          operand: Ident c
+          name: Ident int

@@ -1,0 +1,31 @@
+package main
+
+import (
+	"c"
+	"unsafe"
+)
+
+type State enum {
+	Idle
+	Running
+	Stopped
+}
+
+type Level enum c.int {
+	Low
+	High
+}
+
+type Report struct {
+	level Level
+	code  c.int
+}
+
+extern func setState(s State) c.int
+extern func level() Level
+extern func fill(r unsafe.Ptr[Report]) c.int
+extern func levels(p unsafe.Ptr[Level], n c.size_t) c.int
+
+func main() {
+	println(int(Idle), c.int(Low))
+}

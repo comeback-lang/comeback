@@ -1,0 +1,18 @@
+package main
+
+type State enum {
+	Idle
+	Running
+	Stopped
+}
+
+const half float64 = 1
+
+func main() {
+	f := 1.0
+	var g float32 = 2
+	a := State(f)
+	b := State(g)
+	c := State(half)
+	_, _, _ = a, b, c
+}

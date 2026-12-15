@@ -1,0 +1,41 @@
+package main
+
+// Perm is Go's form of an enumeration: a defined integer type with a `const` block. It
+// stays open: every value of its underlying type is a value of it, so flags combine.
+type Perm uint8
+
+const (
+	Read Perm = 1 << iota
+	Write
+	Exec
+)
+
+// Mode is closed: its members are its only values.
+type Mode enum uint8 {
+	Shared    = 1
+	Exclusive = 2
+}
+
+func allows(p Perm, what Perm) bool {
+	return p&what == what
+}
+
+func main() {
+	// The open form: computed with, converted without a test, and of any value.
+	both := Read | Write
+	var odd Perm = 200
+	n := 9
+	from := Perm(n)
+	both++
+	println(both, odd, from, allows(Read|Exec, Exec), allows(Read, Write))
+	for p := range Exec {
+		print(p, " ")
+	}
+	println()
+
+	// The closed form beside it: the same numbers, and a conversion that is a test.
+	m := Shared
+	println(Mode(n) == none, Mode(int(m)+1) == Exclusive, uint8(m) == uint8(Read))
+	x := Exec
+	println(Perm(m) == Read, Mode(Write) == Exclusive, Mode(x) == none, Mode(x>>1) == Exclusive)
+}

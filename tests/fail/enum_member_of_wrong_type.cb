@@ -1,0 +1,14 @@
+package main
+
+const wide int64 = 3
+
+type Kind enum uint8 {
+	Plain = "plain"
+	Fancy = wide
+	Odd   = true
+	Half  = 0.5
+}
+
+func main() {
+	_ = Plain
+}

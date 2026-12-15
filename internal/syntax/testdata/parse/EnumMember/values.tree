@@ -1,0 +1,21 @@
+File package=main
+  TypeDecl
+    TypeSpec
+      name: Ident State
+      type: EnumType
+        members:
+          ConstSpec
+            names:
+              Ident Idle
+            values:
+              Binary +
+                Ident iota
+                Int 1
+          ConstSpec
+            names:
+              Ident Running
+          ConstSpec
+            names:
+              Ident Stopped
+            values:
+              Int 10

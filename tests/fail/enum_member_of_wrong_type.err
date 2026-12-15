@@ -1,0 +1,40 @@
+error[E0401]: member `Plain` of `Kind` is given a string
+  at fail/enum_member_of_wrong_type.cb:6:10
+  |
+6 |     Plain = "plain"
+  |             ^^^^^^^ expected an integer constant
+  |
+note: the value of a member is an integer constant with no type, or one of type `uint8`, which the members of `Kind` are stored as
+
+error[E0401]: member `Fancy` of `Kind` is given a value of type `int64`
+  at fail/enum_member_of_wrong_type.cb:7:10
+  |
+7 |     Fancy = wide
+  |             ^^^^ this is an `int64`, and the members of `Kind` are stored as `uint8`
+  |
+note: the value of a member is an integer constant with no type, or one of type `uint8`, which the members of `Kind` are stored as
+help: convert it to `uint8`
+  |
+7 |     Fancy = uint8(wide)
+  |             ++++++    +
+
+error[E0401]: member `Odd` of `Kind` is given a boolean
+  at fail/enum_member_of_wrong_type.cb:8:10
+  |
+8 |     Odd   = true
+  |             ^^^^ expected an integer constant
+  |
+note: the value of a member is an integer constant with no type, or one of type `uint8`, which the members of `Kind` are stored as
+
+error[E0407]: the constant `0.5` is not a whole number, and `uint8` holds only whole numbers
+  at fail/enum_member_of_wrong_type.cb:9:10
+  |
+5 | type Kind enum uint8 {
+  |                ~~~~~ the members of `Kind` are stored as `uint8`
+ ...
+9 |     Half  = 0.5
+  |             ^^^ this would lose its fraction
+  |
+note: a constant is never rounded silently; a value computed when the program runs can be converted, and then the fraction is cut off
+
+cb: found 4 errors; run `cb explain E0401` to read more about the first

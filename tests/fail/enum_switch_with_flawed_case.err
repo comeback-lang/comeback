@@ -1,0 +1,35 @@
+error[E0416]: the member `Idle` appears in two cases of this `switch`
+  at fail/enum_switch_with_flawed_case.cb:20:7
+   |
+18 |     case Idle:
+   |          ~~~~ the first case with this value
+19 |         return 0
+20 |     case Idle:
+   |          ^^^^ this case can never be chosen
+   |
+note: the cases are tried in order, and the first that matches is taken
+
+error[E1202]: the constant `5` is no member of `State`
+  at fail/enum_switch_with_flawed_case.cb:31:7
+   |
+ 3 | type State enum {
+   |      ~~~~~ `State` is declared here, and its members are its only values
+  ...
+31 |     case 5:
+   |          ^ no member of `State` has the value 5
+   |
+note: a closed enum has only the values of its members; those of `State` are `Idle` (0), `Running` (1) and `Stopped` (2)
+help: name the member that is meant
+
+error[E0401]: this `case` is `Color`, but the `switch` compares values of type `State`
+  at fail/enum_switch_with_flawed_case.cb:42:7
+   |
+39 |     switch s {
+   |            ~ this is `State`
+  ...
+42 |     case Green:
+   |          ^^^^^ this is `Color`
+   |
+note: each `case` is compared with the value of the `switch` using `==`, so they must be of one type
+
+cb: found 3 errors; run `cb explain E0416` to read more about the first

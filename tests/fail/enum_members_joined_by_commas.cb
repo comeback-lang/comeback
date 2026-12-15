@@ -1,0 +1,14 @@
+package main
+
+type State enum {
+	Idle, Running, Stopped
+}
+
+type Kind enum {
+	Plain,
+	Fancy
+}
+
+func main() {
+	println(int(Idle), int(Plain))
+}

@@ -4,6 +4,7 @@
   (block)
   (import_spec_list)
   (field_declaration_list)
+  (enum_member_list)
   (interface_type)
   (literal_value)
   (parameter_list)

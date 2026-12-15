@@ -1,0 +1,49 @@
+package main
+
+type State enum {
+	Idle
+	Running
+	Stopped
+}
+
+type Color enum {
+	Red
+	Green
+}
+
+// Every member is named, and one case has a mistake of its own: one message each, and
+// none that the function can reach its end.
+func twice(s State) int {
+	switch s {
+	case Idle:
+		return 0
+	case Idle:
+		return 1
+	case Running, Stopped:
+		return 2
+	}
+}
+
+func noMember(s State) int {
+	switch s {
+	case Idle, Running:
+		return 0
+	case 5:
+		return 1
+	case Stopped:
+		return 2
+	}
+}
+
+func otherEnum(s State) int {
+	switch s {
+	case Idle, Running, Stopped:
+		return 0
+	case Green:
+		return 1
+	}
+}
+
+func main() {
+	println(twice(Idle), noMember(Idle), otherEnum(Idle))
+}

@@ -1,0 +1,8 @@
+package main
+
+func main() {
+	type Mode enum uint8 {
+		Read = 1
+		Write
+	}
+}

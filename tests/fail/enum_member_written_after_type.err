@@ -1,0 +1,22 @@
+error[E0219]: `Idle` is a member of `State`, and a member is written without its type
+  at fail/enum_member_written_after_type.cb:16:7
+   |
+16 |     s := State.Idle
+   |          ^^^^^^^^^^ written `Idle`
+   |
+note: the members of a closed enum are constants of the package that declares it, as the constants of a `const` block are: `Idle` is of type `State` wherever it is written
+help: name the member
+   |
+16 |     s := State.Idle
+   |          ------
+
+error[E0219]: `State` has no member and no method named `Idel`
+  at fail/enum_member_written_after_type.cb:18:13
+   |
+18 |     t := State.Idel
+   |                ^^^^ not a member of `State`
+   |
+note: the members of `State` are `Idle` (0) and `Running` (1)
+note: a member is written without its type, as `Idle`
+
+cb: found 2 errors; run `cb explain E0219` to read more about the first

@@ -1,0 +1,11 @@
+package main
+
+type Opcode enum uint8 {
+	Query  = 'Q'
+	Parse  = 'P'
+	Second = 'Q'
+}
+
+func main() {
+	_ = Query
+}

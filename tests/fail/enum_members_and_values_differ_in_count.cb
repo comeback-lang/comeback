@@ -1,0 +1,10 @@
+package main
+
+type Pairs enum {
+	North, South = 1
+	East = 2, 3
+}
+
+func main() {
+	_ = North
+}

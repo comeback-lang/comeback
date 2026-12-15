@@ -1429,7 +1429,7 @@ func (c *staleCheck) leadsTo(from [2]int, to [2]int) bool {
 func ways(t Term) []int32 {
 	out := []int32{}
 	switch t.Kind {
-	case TermReturn, TermUnreachable, TermResume, TermNone, TermPanic:
+	case TermReturn, TermUnreachable, TermResume, TermNone, TermPanic, TermTrap:
 	case TermGoto, TermCall, TermCallMethod, TermCallValue, TermAssert, TermCompare:
 		out = append(out, t.Then)
 	case TermBranch, TermIs, TermFind:

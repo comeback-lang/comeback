@@ -1,0 +1,20 @@
+package main
+
+type State enum {
+	Idle
+	Running
+	Stopped
+}
+
+type Color enum uint8 {
+	Red = iota + 1
+	Green
+}
+
+func paint(c Color) {}
+
+func main() {
+	var s State = Red
+	paint(Idle)
+	println(s == Green)
+}

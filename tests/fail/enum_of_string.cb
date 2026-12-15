@@ -1,0 +1,10 @@
+package main
+
+type Word enum string {
+	Yes = "yes"
+	No  = "no"
+}
+
+func main() {
+	_ = Yes
+}

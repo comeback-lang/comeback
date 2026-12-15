@@ -1,0 +1,19 @@
+error[E0411]: 2 members cannot take 1 value
+  at fail/enum_members_and_values_differ_in_count.cb:4:17
+  |
+4 |     North, South = 1
+  |     ~~~~~~~~~~~~ 2 members
+  |                    ^ 1 value
+  |
+note: each name on the left takes one value from the right
+
+error[E0411]: 1 member cannot take 2 values
+  at fail/enum_members_and_values_differ_in_count.cb:5:9
+  |
+5 |     East = 2, 3
+  |     ~~~~ 1 member
+  |            ^^^^ 2 values
+  |
+note: each name on the left takes one value from the right
+
+cb: found 2 errors; run `cb explain E0411` to read more about the first

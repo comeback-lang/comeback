@@ -102,6 +102,9 @@ func (c *checker) declareType(spec int32) int32 {
 	}
 	obj := c.add(o)
 	c.declare(obj)
+	if enum := c.tree.Node(n.B); enum.Kind == syntax.NodeEnumType {
+		c.declareMembers(obj, n.B)
+	}
 	return obj
 }
 
@@ -465,6 +468,10 @@ func (c *checker) entryPoints() {
 func (c *checker) resolveType(obj int32) {
 	c.info.Objects[obj].state = resolving
 	spec := c.tree.Node(c.info.Objects[obj].spec)
+	if c.tree.Node(spec.B).Kind == syntax.NodeEnumType {
+		c.resolveEnum(obj)
+		return
+	}
 	under := c.typeExpr(spec.B)
 	o := c.info.Objects[obj]
 	switch {
@@ -472,6 +479,9 @@ func (c *checker) resolveType(obj int32) {
 		o.Type = types.Invalid
 	case spec.Flag&syntax.FlagAlias != 0:
 		o.Type = under
+	case c.isEnum(under):
+		c.overEnum(o, spec.B, under)
+		o.Type = types.Invalid
 	default:
 		c.info.Types.SetUnderlying(o.Type, under)
 		c.info.Types.SetOfC(o.Type, c.info.Types.OfC(under))
@@ -485,6 +495,27 @@ func (c *checker) resolveType(obj int32) {
 // recursive reports a type that contains itself.
 func (c *checker) recursive(use int32, obj int32) {
 	o := c.info.Objects[obj]
+	// The use is the integer type under an enum: `type Loop enum Loop`, or two enums
+	// that are each declared over the other.
+	for _, enum := range c.enumObjects() {
+		eo := c.info.Objects[enum]
+		if c.tree.Node(c.tree.Node(eo.spec).B).A != use {
+			continue
+		}
+		d := diag.Diagnostic{
+			Code:    diag.BadEnum,
+			Message: "`" + eo.Name + "` is declared as an enum of itself",
+			Primary: diag.Label{Span: c.span(use), Text: "expected an integer type"},
+			Notes:   []string{"the members of a closed enum are stored as the integer type that follows `enum`, and as an `int` when none is written"},
+			Help:    []string{"write an integer type, as in `enum uint8 { ... }`, or leave the type out"},
+		}
+		if enum != obj {
+			d.Message = "`" + eo.Name + "` is declared as an enum of `" + o.Name + "`, which is declared in terms of `" + eo.Name + "`"
+			d.Related = []diag.Label{{Span: c.span(o.Ident), Text: "`" + o.Name + "` is declared here"}}
+		}
+		c.report(d)
+		return
+	}
 	c.report(diag.Diagnostic{
 		Code:    diag.RecursiveType,
 		Message: "type `" + o.Name + "` contains itself",
@@ -498,6 +529,18 @@ func (c *checker) recursive(use int32, obj int32) {
 // resolveConst computes the type and value of a constant.
 func (c *checker) resolveConst(obj int32) {
 	o := c.info.Objects[obj]
+	if o.member != 0 && c.info.Objects[o.member-1].state == unresolved {
+		// A member is never resolved ahead of its enum. A declaration above the enum
+		// that names the member comes here first; were the member computed now, the
+		// enum would find it half done when a line of its body names it, and would
+		// close its list of members without it. The enum resolves every member in the
+		// order they are written, this one among them.
+		c.resolve(o.member - 1)
+		if c.info.Objects[obj].state != unresolved {
+			return
+		}
+		o = c.info.Objects[obj]
+	}
 	o.state = resolving
 	c.info.Objects[obj] = o
 	typ, val := c.constValue(obj)
@@ -510,6 +553,9 @@ func (c *checker) resolveConst(obj int32) {
 
 func (c *checker) constValue(obj int32) (types.Type, constant.Value) {
 	o := c.info.Objects[obj]
+	if o.member != 0 {
+		return c.memberValue(obj)
+	}
 	names := c.tree.Node(o.spec).A
 	if o.from == 0 || c.tree.ListLen(c.tree.Node(o.from).C) == 0 {
 		c.report(diag.Diagnostic{
@@ -538,7 +584,7 @@ func (c *checker) constValue(obj int32) (types.Type, constant.Value) {
 		if declared == types.Invalid {
 			return types.Invalid, constant.Value{}
 		}
-		if !c.info.Types.IsBasic(declared) {
+		if !c.info.Types.IsBasic(declared) && !c.isEnum(declared) {
 			c.report(diag.Diagnostic{
 				Code:    diag.NotConstant,
 				Message: "a constant cannot have the type `" + c.typeName(declared) + "`",
@@ -1419,6 +1465,9 @@ func (c *checker) structType(node int32) types.Type {
 func (c *checker) arrayLength(node int32) (int64, bool) {
 	x := c.expr(node)
 	if x.mode == modeInvalid {
+		return 0, false
+	}
+	if c.enumAsNumber(x, node, diag.InvalidArrayLength, "the length of an array") {
 		return 0, false
 	}
 	bad := func(label string, note string) (int64, bool) {

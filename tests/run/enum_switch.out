@@ -1,0 +1,4 @@
+idle at rest 10 not running idle 11 ? idle idle idle
+running at work 11 running the same 10 busy busy not idle something
+stopped at rest 12 not running another 100 busy busy not idle something
+nothing starts idle starts busy

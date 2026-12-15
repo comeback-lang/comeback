@@ -1,0 +1,34 @@
+package main
+
+type State enum {
+	Idle
+	Running
+	Stopped
+}
+
+type Level enum {
+	Low
+	High
+}
+
+type Kind enum {
+	Plain
+	Fancy
+}
+
+func describe(s State, l Level, k Kind) {
+	switch s {
+	case Idle:
+		println("idle")
+	}
+	switch l {
+	case High:
+		println("high")
+	}
+	switch k {
+	}
+}
+
+func main() {
+	describe(Idle, Low, Plain)
+}

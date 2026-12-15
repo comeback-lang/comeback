@@ -1,0 +1,21 @@
+error[E1203]: the operator `<<` is not defined on `State`, a closed enum
+  at fail/enum_shifted.cb:11:9
+   |
+11 |     a := s << 2
+   |          ~ this is a `State`
+   |            ^^ the result could be a value that no member of `State` has
+   |
+note: a closed enum has only the values of its members, so its values are compared and never computed with
+help: compute with the number and convert the result, which is checked and yields `State?`: `State(int(s) << 2)`
+
+error[E1203]: the operator `>>` is not defined on `State`, a closed enum
+  at fail/enum_shifted.cb:12:9
+   |
+12 |     b := s >> 1
+   |          ~ this is a `State`
+   |            ^^ the result could be a value that no member of `State` has
+   |
+note: a closed enum has only the values of its members, so its values are compared and never computed with
+help: compute with the number and convert the result, which is checked and yields `State?`: `State(int(s) >> 1)`
+
+cb: found 2 errors; run `cb explain E1203` to read more about the first

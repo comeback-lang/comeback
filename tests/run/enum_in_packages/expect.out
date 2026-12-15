@@ -1,0 +1,8 @@
+query false a request
+parse false a request
+terminate false the end
+reserved true something the package keeps to itself
+no opcode in 1 bytes
+no opcode in 0 bytes
+true true 88 true
+2 0

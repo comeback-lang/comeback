@@ -1,0 +1,61 @@
+package main
+
+// A member may be named above the enum that declares it: by another enum, by the length
+// of an array, by a constant. The enum still has every member, in the order they are
+// written.
+type Wide enum {
+	First = int(Last) + 1
+}
+
+type Narrow enum {
+	Zero
+	Last = int(Zero) + 3
+}
+
+type Table [int(B) + 1]int
+
+const Twice = int(B) * 2
+
+type E enum {
+	A = 0
+	B = int(A) + 1
+}
+
+func name(e E) string {
+	switch e {
+	case A:
+		return "a"
+	case B:
+		return "b"
+	}
+}
+
+// Top has two members that differ in their last bit only, past what a float64 keeps.
+type Top enum uint64 {
+	Half = 1 << 63
+	Less = 1<<63 - 1
+}
+
+type Exact enum int64 {
+	Odd  = 9007199254740993
+	Even = 9007199254740992
+}
+
+// Constants of an enum are compared as the whole numbers they are.
+const Highest = max(Less, Half)
+const Lowest = min(Odd, Even)
+
+func main() {
+	n := 3
+	v := Narrow(n) or { Zero }
+	println(v == Zero, v == Last, int(First))
+	k := 1
+	e := E(k) or { A }
+	var x E = B
+	var t Table
+	println(e == A, name(e), x == B, len(t), Twice)
+	println(Half == Less, Half > Less, Half != 9223372036854775807, uint64(Highest))
+	println(Odd == Even, Odd > Even, Lowest == Even)
+	a, b := Half, Less
+	println(a == b, a > b, uint64(max(b, a)))
+}

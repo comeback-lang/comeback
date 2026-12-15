@@ -1,0 +1,17 @@
+File package=main
+  TypeDecl
+    TypeSpec
+      name: Ident Pair
+      type: EnumType
+        members:
+          ConstSpec
+            names:
+              Ident A
+              Ident B
+            values:
+              Int 1
+              Int 2
+          ConstSpec
+            names:
+              Ident C
+              Ident D

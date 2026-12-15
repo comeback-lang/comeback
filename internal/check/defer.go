@@ -68,7 +68,7 @@ func (c *checker) deferStmt(node int32) {
 		})
 	}
 	switch {
-	case call.Kind == CallConversion:
+	case call.Kind == CallConversion || call.Kind == CallToEnum:
 		dropped("`defer` cannot run a conversion")
 	case call.Kind == CallBuiltin && call.Builtin >= BuiltinAddr:
 		dropped("`defer` cannot run `" + c.text(c.tree.Node(inner).A) + "`")

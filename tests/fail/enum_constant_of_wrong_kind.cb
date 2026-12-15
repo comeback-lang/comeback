@@ -1,0 +1,14 @@
+package main
+
+type State enum {
+	Idle
+	Running
+	Stopped
+}
+
+func main() {
+	var s State = "idle"
+	var t State = 1.5
+	var u State = true
+	_, _, _ = s, t, u
+}

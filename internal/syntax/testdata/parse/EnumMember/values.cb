@@ -1,0 +1,7 @@
+package main
+
+type State enum {
+	Idle = iota + 1
+	Running
+	Stopped = 10
+}

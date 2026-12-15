@@ -63,6 +63,11 @@ const (
 	// KindRaw is a raw pointer: `unsafe.Ptr[T]`, whose element is T, and `unsafe.Pointer`,
 	// which has no element. It is an address and owns nothing.
 	KindRaw
+	// KindEnum is what a closed enum is declared as: an integer type, its element, and
+	// the members, the only values of the type. It is the underlying type of one named
+	// type and of nothing else. It is no integer kind: a rule that asks for a number
+	// does not meet it, and the rules for a closed enum name it (specification, Enums).
+	KindEnum
 )
 
 // The predeclared types. `byte` is Uint8 and `rune` is Int32.
@@ -130,6 +135,17 @@ func Exported(name string) bool {
 		return unicode.IsUpper(r)
 	}
 	return false
+}
+
+// EnumMember is one member of a closed enum.
+type EnumMember struct {
+	Name string
+	// Value is the value of the member as 64 bits: sign extended when the integer
+	// type under the enum has a sign, zero extended when it has none. Two members of
+	// one enum never have the same value.
+	Value int64
+	// Ident is the syntax node of the name, where the member is declared.
+	Ident int32
 }
 
 // owner is the part of the key of a field or of an interface method that keeps the
@@ -207,6 +223,7 @@ type Table struct {
 	imethods []IMethod
 	modes    []Mode
 	wholes   []bool // beside modes: the parameter is declared `inout var`
+	members  []EnumMember
 	interned map[string]Type
 	// shown has, for each package of the program, what a type of it is written with
 	// in a message that is about another package: the name of the package, or its
@@ -602,6 +619,71 @@ func (t *Table) Interface(methods []IMethod, members []Type) Type {
 	return t.add(n, key.String())
 }
 
+// Enum adds what a closed enum is declared as: the integer type under it and its
+// members, in the order they are written. Every call makes a type of its own, since two
+// declarations are two enums however alike they are written.
+func (t *Table) Enum(base Type, members []EnumMember) Type {
+	n := info{kind: KindEnum, elem: base, first: int32(len(t.members)), count: int32(len(members))}
+	t.members = append(t.members, members...)
+	return t.add(n, "")
+}
+
+// SetEnumMembers gives a closed enum its members, once: the enum is made with none
+// while its members are still being read, so that it is known as an enum to them.
+func (t *Table) SetEnumMembers(x Type, members []EnumMember) {
+	u := t.Underlying(x)
+	t.types[u].first, t.types[u].count = int32(len(t.members)), int32(len(members))
+	t.members = append(t.members, members...)
+}
+
+// IsEnum reports whether x is a closed enum.
+func (t Table) IsEnum(x Type) bool {
+	return x != Invalid && t.Under(x) == KindEnum
+}
+
+// EnumBase returns the integer type under a closed enum: the type its values are
+// stored as, and the one `U(v)` yields without a change of width.
+func (t Table) EnumBase(x Type) Type {
+	return t.types[t.Underlying(x)].elem
+}
+
+// EnumMembers returns the members of a closed enum, in the order they are written. The
+// slice is the caller's own.
+func (t Table) EnumMembers(x Type) []EnumMember {
+	n := t.types[t.Underlying(x)]
+	members := []EnumMember{}
+	if n.kind != KindEnum {
+		return members
+	}
+	for i := n.first; i < n.first+n.count; i++ {
+		members = append(members, t.members[i])
+	}
+	return members
+}
+
+// EnumMemberOf returns the member of a closed enum that has a value, given as
+// EnumMember.Value is.
+func (t Table) EnumMemberOf(x Type, value int64) (EnumMember, bool) {
+	for _, m := range t.EnumMembers(x) {
+		if m.Value == value {
+			return m, true
+		}
+	}
+	return EnumMember{}, false
+}
+
+// Stored returns the type whose bits a value of x has: the integer type under a
+// closed enum, and the underlying type of every other type. The parts of the compiler
+// that lay values out and compare them ask it, so that a closed enum is a number only
+// to them.
+func (t Table) Stored(x Type) Type {
+	u := t.Underlying(x)
+	if t.types[u].kind == KindEnum {
+		return t.Underlying(t.types[u].elem)
+	}
+	return u
+}
+
 // NewNamed adds a named type whose underlying type is not known yet. decl is the syntax
 // node that declares it.
 func (t *Table) NewNamed(name string, decl int32) Type {
@@ -865,6 +947,12 @@ func (t Table) String(x Type) string {
 		return "map[" + key + "]" + t.inner(n.elem)
 	case KindPointer:
 		return "*" + t.inner(n.elem)
+	case KindEnum:
+		parts := []string{}
+		for _, m := range t.members[n.first : n.first+n.count] {
+			parts = append(parts, m.Name)
+		}
+		return "enum " + t.String(n.elem) + " { " + strings.Join(parts, "; ") + " }"
 	case KindRaw:
 		if n.elem == Invalid {
 			return t.held() + ".Pointer"
@@ -1140,9 +1228,10 @@ func (t Table) HoldsDynamic(x Type) bool {
 	return false
 }
 
-// Ordered reports whether values of x can be compared with `<`: numbers and strings.
+// Ordered reports whether values of x can be compared with `<`: numbers and strings,
+// and the members of a closed enum, by their values.
 func (t Table) Ordered(x Type) bool {
-	return t.IsNumeric(x) || t.IsString(x)
+	return t.IsNumeric(x) || t.IsString(x) || t.IsEnum(x)
 }
 
 // IsCopy reports whether x is a copy type: one whose values are copied implicitly.
@@ -1208,7 +1297,8 @@ func (t Table) HasCleanup(x Type) bool {
 // HasZero reports whether x has a zero value. The zero value of an optional is none. A
 // result, a union and an interface have none: there is no value or error, no member and
 // no implementation to choose for the programmer. A pointer has none, since it always
-// owns a value, and a function has none, since there is nothing to call. A type with a
+// owns a value, and a function has none, since there is nothing to call. A closed enum
+// has the member whose value is 0, and none when no member has it. A type with a
 // cleanup method has none: its method would run for a value that nothing made. An array
 // or a struct that holds such a type has none either.
 func (t Table) HasZero(x Type) bool {
@@ -1222,6 +1312,10 @@ func (t Table) HasZero(x Type) bool {
 	switch n.kind {
 	case KindInvalid, KindResult, KindInterface, KindPointer, KindFunc:
 		return false
+	case KindEnum:
+		// The member whose value is 0, when there is one.
+		_, has := t.EnumMemberOf(u, 0)
+		return has
 	case KindArray:
 		return n.length == 0 || t.HasZero(n.elem)
 	case KindStruct:

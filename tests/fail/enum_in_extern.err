@@ -1,0 +1,37 @@
+error[E1102]: a parameter of the `extern` function `setState` cannot have the type `State`
+  at fail/enum_in_extern.cb:24:24
+   |
+24 | extern func setState(s State) c.int
+   |                        ^^^^^ `State` is a closed enum, and C can hand over any number
+   |
+note: a closed enum has only the values of its members, and nothing checks what a function of C returns or writes: a number that is no member would be a value of `State` that the program never made
+help: declare the parameter as `c.int`, and pass the number of the member: `c.int(v)`
+
+error[E1102]: the result of the `extern` function `level` cannot have the type `Level`
+  at fail/enum_in_extern.cb:25:21
+   |
+25 | extern func level() Level
+   |                     ^^^^^ `Level` is a closed enum, and C can hand over any number
+   |
+note: a closed enum has only the values of its members, and nothing checks what a function of C returns or writes: a number that is no member would be a value of `Level` that the program never made
+help: declare the result as `c.int`, and convert it after the call: `Level(n)` is checked and yields `Level?`, none for a number that is no member
+
+error[E1102]: a parameter of the `extern` function `fill` cannot have the type `unsafe.Ptr[Report]`
+  at fail/enum_in_extern.cb:26:20
+   |
+26 | extern func fill(r unsafe.Ptr[Report]) c.int
+   |                    ^^^^^^^^^^^^^^^^^^ this names `Level`, a closed enum, and C can write any number there
+   |
+note: a closed enum has only the values of its members, and nothing checks what a function of C returns or writes: a number that is no member would be a value of `Level` that the program never made
+help: name the number in its place, as in `c.int`, and convert where a value is read: `Level(n)` is checked and yields `Level?`
+
+error[E1102]: a parameter of the `extern` function `levels` cannot have the type `unsafe.Ptr[Level]`
+  at fail/enum_in_extern.cb:27:22
+   |
+27 | extern func levels(p unsafe.Ptr[Level], n c.size_t) c.int
+   |                      ^^^^^^^^^^^^^^^^^ this names `Level`, a closed enum, and C can write any number there
+   |
+note: a closed enum has only the values of its members, and nothing checks what a function of C returns or writes: a number that is no member would be a value of `Level` that the program never made
+help: name the number in its place, as in `c.int`, and convert where a value is read: `Level(n)` is checked and yields `Level?`
+
+cb: found 4 errors; run `cb explain E1102` to read more about the first

@@ -14,9 +14,10 @@ statement starts, and before `func`; everywhere else it stays a name, as in
 the grammar file does not list yet, which this version of the compiler reports as not
 compiled yet (E0199): Go's goroutines, channels, `select`, `goto`, type parameters and
 struct tags, which comeback keeps as Go has them, and comeback's own `shared T`,
-`view struct`, the `from` clause, `extern blocking` and closed enums, where `enum` is a
-keyword; everywhere else it stays a name, as in `type T enum`. It lives in the comeback
-repository, in `editors/tree-sitter`, and is tested there: every program of the
+`view struct`, the `from` clause and `extern blocking`. A closed enum,
+`type State enum { Idle; Running }`, is read with a node for each member; `enum` is a
+keyword only there, and everywhere else it stays a name, as in `type T enum`. It lives
+in the comeback repository, in `editors/tree-sitter`, and is tested there: every program of the
 compiler's tests that is valid comeback parses without an error, the highlights give
 every token the class the compiler gives it, and every keyword and operator of the
 language is among them. The repository

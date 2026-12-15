@@ -1,0 +1,101 @@
+package main
+
+// State has every number from 0 to 2: the test of a conversion is one comparison.
+type State enum {
+	Idle
+	Running
+	Stopped
+}
+
+// Opcode has numbers that are apart: the test looks each of them up.
+type Opcode enum uint8 {
+	Query = 'Q'
+	Parse = 'P'
+	Sync  = 'S'
+}
+
+// Sign has a member below zero.
+type Sign enum int8 {
+	Neg = iota - 1
+	Zero
+	Pos
+}
+
+// Big is stored in 64 bits without a sign.
+type Big enum uint64 {
+	Small = 1
+	Huge  = 0xFFFFFFFFFFFFFFFF
+}
+
+func state(n int) string {
+	s := State(n) or { return "none" }
+	switch s {
+	case Idle:
+		return "idle"
+	case Running:
+		return "running"
+	case Stopped:
+		return "stopped"
+	}
+}
+
+func opcode(b byte) string {
+	if op := Opcode(b) {
+		return string(rune(uint8(op)))
+	}
+	return "none"
+}
+
+func main() {
+	// A constant is checked when the program is compiled, and stays a member.
+	a := State(2)
+	var b Opcode = Opcode('P')
+	println(a == Stopped, b == Parse, State(Idle) == Idle)
+
+	// A number known when the program runs yields an optional.
+	println(state(0), state(1), state(2), state(3), state(-1))
+	println(opcode('Q'), opcode('P'), opcode('S'), opcode('R'), opcode(0))
+
+	// The number is compared as it stands, before any narrowing.
+	wide := 0x151
+	low := byte(wide)
+	println(low == 'Q', Opcode(wide) == none, Opcode(low) == Query)
+	minus := -1
+	println(Big(minus) == none, State(minus) == none, Sign(minus) == Neg)
+	var most uint64 = 0xFFFFFFFFFFFFFFFF
+	println(Big(most) == Huge, State(most) == none, Sign(most) == none)
+	var i8 int8 = -1
+	var u8 uint8 = 255
+	println(Sign(i8) == Neg, Sign(u8) == none, Big(i8) == none, Big(u8) == none)
+	var i16 int16 = 1
+	var u32 uint32 = 1
+	var up uintptr = 1
+	println(Sign(i16) == Pos, Big(u32) == Small, State(up) == Running)
+
+	// A member of another enum is converted by its number.
+	run, stop := Running, Stopped
+	println(Sign(run) == Pos, Sign(stop) == none, Big(run) == Small)
+	neg := Neg
+	println(State(neg) == none, Big(neg) == none)
+
+	// A value of the type itself stays what it is.
+	same := State(run)
+	println(same == Running)
+
+	// To a number: every integer type.
+	println(int(stop), uint8(run), int64(neg), int8(neg), uint16(Sync), uint64(Huge))
+	println(float64(int(stop)) / 4)
+	total := 0
+	for _, s := range []State{Idle, Running, Stopped, Stopped} {
+		total += int(s)
+	}
+	println(total)
+
+	// The steps of a state machine, computed with the number and checked.
+	s := Idle
+	for i := 0; i < 4; i++ {
+		s = State(int(s)+1) or { Idle }
+		print(int(s), " ")
+	}
+	println()
+}

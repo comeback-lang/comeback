@@ -1,0 +1,52 @@
+error[E0511]: variable `global` needs a value: `Opcode` has no zero value
+  at fail/enum_without_zero_value.cb:13:5
+   |
+13 | var global Opcode
+   |     ^^^^^^ declared without a value
+   |
+note: the zero value of a closed enum is the member with the value 0, and `Opcode` has none
+note: the members of `Opcode` are `Query` (81) and `Parse` (80)
+note: this version of cb asks for the value in the declaration; a later version follows a variable to its first assignment
+help: give it a value in the declaration: `var global Opcode = ...`
+
+error[E0511]: field `op` of `Message` needs a value: `Opcode` has no zero value
+  at fail/enum_without_zero_value.cb:16:7
+   |
+16 |     m := Message{size: 1}
+   |          ^^^^^^^^^^^^^^^^ this literal leaves `op` out
+   |
+note: the zero value of a closed enum is the member with the value 0, and `Opcode` has none
+note: the members of `Opcode` are `Query` (81) and `Parse` (80)
+help: give it a value in the literal: `op: ...`
+
+error[E0511]: each element of this slice needs a value: `Opcode` has no zero value
+  at fail/enum_without_zero_value.cb:17:25
+   |
+17 |     list := make([]Opcode, 3)
+   |                            ^ `make` fills the slice with zero values
+   |
+note: the zero value of a closed enum is the member with the value 0, and `Opcode` has none
+note: the members of `Opcode` are `Query` (81) and `Parse` (80)
+help: make the slice empty and `append` its values: `make([]Opcode, 0, 3)`
+
+error[E0511]: every element of this literal needs a value: `Opcode` has no zero value
+  at fail/enum_without_zero_value.cb:18:23
+   |
+18 |     var grid [2]Opcode = [2]Opcode{Query}
+   |                          ^^^^^^^^^^^^^^^^ this literal leaves 1 element out
+   |
+note: the zero value of a closed enum is the member with the value 0, and `Opcode` has none
+note: the members of `Opcode` are `Query` (81) and `Parse` (80)
+help: give every element a value
+
+error[E0511]: the entry `count["q"]` needs a value: `Opcode` has no zero value
+  at fail/enum_without_zero_value.cb:20:2
+   |
+20 |     count["q"]++
+   |     ^^^^^^^^^^ `++` starts from the zero value when the key is missing
+   |
+note: the zero value of a closed enum is the member with the value 0, and `Opcode` has none
+note: the members of `Opcode` are `Query` (81) and `Parse` (80)
+help: change the entry where there is one, and say what happens where there is none: `if e := &count["q"] { ... } else { count["q"] = ... }`
+
+cb: found 5 errors; run `cb explain E0511` to read more about the first

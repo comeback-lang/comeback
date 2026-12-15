@@ -1,0 +1,13 @@
+error[E0421]: the count of a loop must be an integer, and `Stopped` is of type `State`, a closed enum
+  at fail/enum_as_range_count.cb:10:17
+   |
+10 |     for i := range Stopped {
+   |                    ^^^^^^^ a member of `State`, not a number
+   |
+note: a closed enum is no integer: its values are names from a fixed set, and a member has a number only as what it is stored as
+help: convert it to its number
+   |
+10 |     for i := range int(Stopped) {
+   |                    ++++       +
+
+cb: found 1 error; run `cb explain E0421` to read more about it

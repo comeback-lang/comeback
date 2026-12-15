@@ -111,14 +111,37 @@ func TestClassifyTextOnly(t *testing.T) {
 	}
 }
 
+// `enum` is a keyword where it starts a closed enum, and a name everywhere else, as in
+// Go code that calls a type or a variable so.
+func TestClassifyEnum(t *testing.T) {
+	for _, c := range []struct{ text, want string }{
+		{"package c\n\ntype State enum {\n\tIdle\n}\n", "enum keyword"},
+		{"package c\n\ntype Opcode enum uint8 {\n\tSync = 'S'\n}\n", "enum keyword"},
+		{"package c\n\ntype enum int\n\ntype T enum\n\nvar x enum\n", "enum name, enum name, enum name"},
+	} {
+		file := source.New("c.cb", c.text)
+		toks, diags := Classify(file)
+		if len(diags) != 0 {
+			t.Errorf("%q was not accepted: %s", c.text, diags[0].Message)
+		}
+		got := []string{}
+		for _, tok := range toks[2:] {
+			if file.Slice(tok.Span) == "enum" {
+				got = append(got, "enum "+tok.Class.String())
+			}
+		}
+		if strings.Join(got, ", ") != c.want {
+			t.Errorf("%q: got %v, want %s", c.text, got, c.want)
+		}
+	}
+}
+
 // The words the parser reads as keywords only when they are written where they are not
 // supported yet still get their class, beside the message.
 func TestClassifyUnsupported(t *testing.T) {
 	for _, c := range []struct{ text, want string }{
 		{"package c\n\nextern blocking func f()\n", "extern keyword.contextual, blocking keyword.contextual"},
 		{"package c\n\nvar z = 2i\n", "2i number.imaginary"},
-		{"package c\n\ntype State enum {\n\tIdle\n}\n", "enum keyword"},
-		{"package c\n\ntype Opcode enum uint8 {\n\tSync = 'S'\n}\n", "enum keyword"},
 	} {
 		file := source.New("c.cb", c.text)
 		toks, diags := Classify(file)

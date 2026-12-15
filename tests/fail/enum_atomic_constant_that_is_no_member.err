@@ -1,0 +1,34 @@
+error[E1202]: the constant `5` is no member of `State`
+  at fail/enum_atomic_constant_that_is_no_member.cb:16:25
+   |
+ 5 | type State enum {
+   |      ~~~~~ `State` is declared here, and its members are its only values
+  ...
+16 |         unsafe.AtomicStore(p, 5)
+   |                               ^ no member of `State` has the value 5
+   |
+note: a closed enum has only the values of its members; those of `State` are `Idle` (0), `Running` (1) and `Stopped` (2)
+help: name the member that is meant
+
+error[E0402]: `n` is of type `int`, but the value that `unsafe.AtomicSwap` stores is `State`
+  at fail/enum_atomic_constant_that_is_no_member.cb:17:24
+   |
+17 |         unsafe.AtomicSwap(p, n)
+   |                              ^ expected `State`, found `int`
+   |
+note: a closed enum has only the values of its members, so a number becomes a `State` by a conversion that is checked
+help: `State(n)` yields `State?`, which is none when no member of `State` has the value: say what happens then, as in `State(n) or { ... }`
+
+error[E1202]: the constant `9` is no member of `State`
+  at fail/enum_atomic_constant_that_is_no_member.cb:18:48
+   |
+ 5 | type State enum {
+   |      ~~~~~ `State` is declared here, and its members are its only values
+  ...
+18 |         println(unsafe.AtomicCompareAndSwap(p, Idle, 9))
+   |                                                      ^ no member of `State` has the value 9
+   |
+note: a closed enum has only the values of its members; those of `State` are `Idle` (0), `Running` (1) and `Stopped` (2)
+help: name the member that is meant
+
+cb: found 3 errors; run `cb explain E1202` to read more about the first

@@ -1,0 +1,25 @@
+error[E0204]: `Idle` is declared twice
+  at fail/enum_member_declared_twice.cb:6:2
+  |
+4 |     Idle
+  |     ~~~~ first declared here
+5 |     Running
+6 |     Idle
+  |     ^^^^ declared again here
+  |
+note: a name can be declared only once in a package
+help: remove one of the two declarations, or give one a different name
+
+error[E0204]: `Running` is declared twice
+  at fail/enum_member_declared_twice.cb:9:7
+  |
+5 |     Running
+  |     ~~~~~~~ first declared here
+ ...
+9 | const Running = 4
+  |       ^^^^^^^ declared again here
+  |
+note: a name can be declared only once in a package
+help: remove one of the two declarations, or give one a different name
+
+cb: found 2 errors; run `cb explain E0204` to read more about the first

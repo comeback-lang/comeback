@@ -167,6 +167,12 @@ const (
 	UnknownDirective      = "E1110"
 	MisplacedDirective    = "E1111"
 	DirectiveMisused      = "E1112"
+	EnumSameValue         = "E1201"
+	NoSuchMember          = "E1202"
+	EnumOperator          = "E1203"
+	EnumSwitch            = "E1204"
+	EnumConversion        = "E1205"
+	BadEnum               = "E1206"
 )
 
 // Entry is the long explanation of one code, as `cb explain` prints it.
@@ -720,6 +726,19 @@ Example of the mistake:
     }
 
 Use a name the type has: p.X or p.Y.
+
+A member of a closed enum is no name of its type. The members are constants of the
+package that declares the enum, as the constants of a const block are, so a member is
+written by its name alone, and with the package from outside it:
+
+    type State enum {
+        Idle
+        Running
+    }
+
+    s := State.Idle        // write: s := Idle
+
+From another package the member of wire.Opcode is wire.Query, not wire.Opcode.Query.
 `},
 	{AmbiguousSelector, "a name that two embedded fields both have", `
 A field or method of an embedded field can be used as if it belonged to the outer
@@ -2242,7 +2261,8 @@ A variable declared without a value starts at the zero value of its type: 0, the
 string, none for an optional. A result (T ! E), a union, an interface, an owning pointer
 and a function have no zero value, because there is no value, member or implementation
 that the compiler could pick on the programmer's behalf. The same holds for a struct or
-an array that holds one.
+an array that holds one. A closed enum has the member with the value 0 as its zero
+value, and none when no member has that value, as an enum of the bytes 'Q' and 'P'.
 
 A local variable or a named result of such a type may still be declared without a value:
 the compiler follows it and sees to it that it is assigned before it is used (E0704).
@@ -4909,6 +4929,9 @@ Everything else is refused, each with what to write in its place.
     *T                unsafe.Ptr[T]: C knows nothing of owning pointers
     a type with a     the type under it, c.int for type Fd c.int: C is handed the
     cleanup method    number or the pointer, and the function around the call owns it
+    a closed enum     the integer type it is stored as, also behind a raw pointer: C
+                      can hand over any number, so the program converts where the
+                      value crosses, with State(n), which yields State?, and c.int(s)
 
 Example of the mistake:
 
@@ -5094,6 +5117,302 @@ Remove the directive, or move it to the function it was meant for:
 
 The directive is for the code of the runtime and the standard library, which must run
 some steps without a switch in between. A function of a program has no use for it.
+`},
+	{EnumSameValue, "two members of a closed enum with the same value", `
+The members of a closed enum are its values. Each has a value of its own: a switch
+could not tell two members with one value apart, and nothing could say which of the two
+names a value has.
+
+Example of the mistake:
+
+    type Opcode enum uint8 {
+        Query  = 'Q'
+        Parse  = 'P'
+        Simple = 'Q'
+    }
+
+To give a member a second name, declare the name outside the enum. It is a constant
+of the type, with the value of the member:
+
+    type Opcode enum uint8 {
+        Query = 'Q'
+        Parse = 'P'
+    }
+
+    const Simple = Query
+
+The body of an enum is read as a const block is, and that is the other way to this
+error: a line that gives no value repeats the line above that gives one.
+
+    type Level enum {
+        Low = 1
+        Middle        // repeats "= 1": the same value as Low
+        High
+    }
+
+Written with iota, which is the number of the line, the line that is repeated counts:
+
+    type Level enum {
+        Low = iota + 1    // 1
+        Middle            // 2
+        High              // 3
+    }
+
+A body in which no line gives a value counts from zero by itself, so the most common
+enum needs neither:
+
+    type State enum {
+        Idle        // 0
+        Running     // 1
+        Stopped     // 2
+    }
+`},
+	{NoSuchMember, "a constant that is no member of a closed enum", `
+A closed enum has only the values of its members. A constant meets the type in an
+assignment, an argument, a comparison, a case or a conversion, and wherever it does its
+value has to be that of a member. This is checked when the program is compiled.
+
+Example of the mistake:
+
+    type Color enum uint8 {
+        Red = iota + 1
+        Green
+    }
+
+    const Purple Color = 7      // no member has the value 7
+
+    func isRed(c Color) bool {
+        return c == 9           // nor the value 9
+    }
+
+Name the member that is meant:
+
+    func isRed(c Color) bool {
+        return c == Red
+    }
+
+A constant with no type that has the value of a member is that member, by the rule
+that lets 1 be an int or a float64 as the place asks: c == 1 compares with Red. A
+constant declared outside the block may give a member a second name, const Default =
+Red, and never a value that the block does not have. To add a value to the set, add a
+member to the block.
+
+A number that is known only when the program runs is another matter: Color(n) tests it
+there, and yields a Color?, which is none when no member has the value.
+`},
+	{EnumOperator, "arithmetic on a closed enum", `
+The values of a closed enum are compared, with == != < <= > and >=, and never computed
+with. An operator such as + could yield a value that no member has, and the type has
+only its members. So +, -, *, /, %, the bitwise operators, the shifts, ++ and -- are
+errors on it, and so are unsafe.AtomicAdd, unsafe.AtomicAnd and unsafe.AtomicOr on
+storage that holds one.
+
+Example of the mistake:
+
+    type State enum {
+        Idle
+        Running
+        Stopped
+    }
+
+    func next(s State) State {
+        return s + 1            // what follows Stopped?
+    }
+
+Compute with the number and convert the result. The conversion is checked, and yields
+State?, so the program says what happens past the last member:
+
+    func next(s State) State {
+        return State(int(s) + 1) or { Stopped }
+    }
+
+Often a switch says it better, and the compiler then checks that every member is
+dealt with:
+
+    func next(s State) State {
+        switch s {
+        case Idle:
+            return Running
+        case Running, Stopped:
+            return Stopped
+        }
+    }
+
+Flags that are combined are no closed set: Read | Write is a value that no single flag
+has. They are written in Go's form, a defined integer type with a const block, which
+stays open and keeps every operator:
+
+    type Perm uint8
+
+    const (
+        Read Perm = 1 << iota
+        Write
+        Exec
+    )
+
+A state that is kept in an atomic is read, stored and exchanged as the member it is:
+unsafe.AtomicLoad, unsafe.AtomicStore, unsafe.AtomicSwap and
+unsafe.AtomicCompareAndSwap all take a pointer to a closed enum.
+`},
+	{EnumSwitch, "a switch on a closed enum that does not name every member", `
+A switch on a value of a closed enum names every member in its cases, or has a
+default. That is the point of the type: when a member is added, every switch that has
+no default stops compiling, and the compiler shows each place where the new member has
+to be dealt with.
+
+Example of the mistake:
+
+    type State enum {
+        Idle
+        Running
+        Stopped
+    }
+
+    func name(s State) string {
+        switch s {
+        case Idle:
+            return "idle"
+        case Running:
+            return "running"
+        }
+        return "?"
+    }
+
+Add the case, or a default where the other members are all treated alike:
+
+    func name(s State) string {
+        switch s {
+        case Idle:
+            return "idle"
+        case Running:
+            return "running"
+        case Stopped:
+            return "stopped"
+        }
+    }
+
+A switch that names every member has a clause for every value of the type, so a
+function may end in one with no return after it, as above.
+
+What counts as naming a member: the member, a constant declared outside the block with
+its value (const Default = Idle), and a constant with no type that has its value (case
+0). A case that is computed when the program runs names none, since nothing proves
+what it covers, so a switch that has such a case needs a default.
+
+A member of another package that is not exported cannot be written outside that package,
+and a case that writes its number names it no more than a name could. A switch there
+needs a default, and the message says which members it stands for. A package can use
+this on purpose: an enum that is meant to grow lists a member that is not exported, and
+every switch outside the package then has a default from the start.
+
+The rule checks a switch whose value has the type of the enum. A switch with no value
+(switch { case s == Idle: }) is not checked, as in Go, and neither is a switch on an
+optional of the enum yet.
+
+A value that is no member can only be made in unsafe code. Where one reaches a switch
+that names every member, the program ends there with a fatal error.
+`},
+	{EnumConversion, "a conversion between a closed enum and a type that is no integer", `
+A closed enum converts with the integer types and with other closed enums, and with
+nothing else.
+
+    State(2)       a constant: checked when the program is compiled, and a State
+    State(n)       a number known when the program runs: a State?, none for a number
+                   that no member has
+    State(other)   a member of another enum: by its number, in the same two ways
+    int(s)         the number of a member, for every integer type
+
+The test of State(n) is on the number as it stands, before any narrowing: for an enum
+of bytes, 0x151 is no member though its low byte may be.
+
+A float and a string are refused, both ways. Go would convert a float to an integer
+type by cutting off its fraction, and string(n) of an integer is the text of the code
+point n, which is neither the name of a member nor its digits.
+
+Example of the mistake:
+
+    type State enum {
+        Idle
+        Running
+    }
+
+    func ratio(s State) float64 {
+        return float64(s) / 2
+    }
+
+Convert the member to its number first:
+
+    func ratio(s State) float64 {
+        return float64(int(s)) / 2
+    }
+
+For the name of a member, write a method with a switch. The compiler checks that it
+names every member:
+
+    func (s State) String() string {
+        switch s {
+        case Idle:
+            return "idle"
+        case Running:
+            return "running"
+        }
+    }
+`},
+	{BadEnum, "a closed enum that is not declared as one", `
+A closed enum is declared as
+
+    type State enum {
+        Idle
+        Running
+        Stopped
+    }
+
+    type Opcode enum uint8 {
+        Query = 'Q'
+        Parse = 'P'
+    }
+
+The integer type that the members are stored as follows the word enum, and is int when
+none is written. The body is the list of a const block: one member on a line, or after
+a semicolon, each with a value, with iota, or with nothing. This code reports a
+declaration that does not have that form.
+
+No members. The members are the only values of the type, so an enum with none would be
+a type that no variable could be given a value of.
+
+    type State enum { }
+
+A type under the enum that is no integer type. A float, a string, a boolean and another
+closed enum are refused.
+
+    type Ratio enum float64 { Half; Whole }
+
+A type written in a member. Every member has the type of the enum, and the integer type
+is written once, after enum.
+
+    type State enum {
+        Idle State = 0        // write: Idle = 0
+    }
+
+Members joined by commas, as other languages separate them. In a const block a comma
+joins the names that one line declares, and such a line gives each of them a value, as
+in A, B = 1, 2.
+
+    type State enum { Idle, Running, Stopped }    // write: Idle; Running; Stopped
+
+A member named with a blank. In a const block the blank leaves a value out; a member
+is a value of the type, and one with no name could be written nowhere.
+
+    type Level enum {
+        _ = iota              // write: Low = iota + 1 on the next line
+        Low
+    }
+
+A type defined over a closed enum. It would have the set of the enum and no member of
+its own, since the members are all of the first type. An alias is the enum itself
+under a second name, and a second enum has members of its own.
+
+    type Mode State           // write: type Mode = State
 `},
 }
 

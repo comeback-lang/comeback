@@ -114,6 +114,11 @@ func (t Table) HoldsCleanup(x Type) bool {
 	return false
 }
 
+// A writes a type for a message with its article: "an `int`", "a `User`".
+func (t Table) A(x Type) string {
+	return article(t.String(x))
+}
+
 // article puts a name in a message with its article: "an `int`", "a `User`".
 func article(name string) string {
 	if len(name) > 6 && name[:7] == "unsafe." {

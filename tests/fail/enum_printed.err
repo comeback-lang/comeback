@@ -1,0 +1,29 @@
+error[E0422]: `println` cannot write `s`, which is of type `State`, a closed enum
+  at fail/enum_printed.cb:16:10
+   |
+16 |     println(s)
+   |             ^ a member of `State`: a name, not a number
+   |
+note: the builtin `println` writes numbers, strings and booleans
+note: a member is written by its name once the standard library arrives with `fmt`; writing its number here would say something else than `fmt` will
+help: for the name, give `State` a method `String() string` with a `switch` over its members, and write `println(s.String())`
+help: write its number
+   |
+16 |     println(int(s))
+   |             ++++ +
+
+error[E0422]: `print` cannot write `Red`, which is of type `Color`, a closed enum
+  at fail/enum_printed.cb:17:18
+   |
+17 |     print("color ", Red, "\n")
+   |                     ^^^ a member of `Color`: a name, not a number
+   |
+note: the builtin `print` writes numbers, strings and booleans
+note: a member is written by its name once the standard library arrives with `fmt`; writing its number here would say something else than `fmt` will
+help: for the name, give `Color` a method `String() string` with a `switch` over its members, and write `print(Red.String())`
+help: write its number
+   |
+17 |     print("color ", uint8(Red), "\n")
+   |                     ++++++   +
+
+cb: found 2 errors; run `cb explain E0422` to read more about the first

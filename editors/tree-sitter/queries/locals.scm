@@ -65,6 +65,9 @@
 (const_spec
   name: (identifier) @local.definition)
 
+(enum_member
+  name: (identifier) @local.definition)
+
 (type_spec
   name: (type_identifier) @local.definition)
 

@@ -1,0 +1,138 @@
+========================
+EnumMember: a name alone
+========================
+
+package main
+
+type State enum {
+	Idle
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (enum_type
+        (enum_member_list
+          (enum_member
+            (identifier)))))))
+
+===================
+EnumMember: a value
+===================
+
+package main
+
+type Level enum {
+	Low = iota + 1
+	High
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (enum_type
+        (enum_member_list
+          (enum_member
+            (identifier)
+            (expression_list
+              (binary_expression
+                (identifier)
+                (int_literal))))
+          (enum_member
+            (identifier)))))))
+
+=========================
+EnumMember: several names
+=========================
+
+package main
+
+type Pairs enum {
+	North, South = 10, 20
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (enum_type
+        (enum_member_list
+          (enum_member
+            (identifier)
+            (identifier)
+            (expression_list
+              (int_literal)
+              (int_literal))))))))
+
+==============================================
+EnumMember: a type, which the compiler refuses
+==============================================
+
+package main
+
+type State enum {
+	Idle State = 0
+	Running int
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (enum_type
+        (enum_member_list
+          (enum_member
+            (identifier)
+            (type_identifier)
+            (expression_list
+              (int_literal)))
+          (enum_member
+            (identifier)
+            (type_identifier)))))))
+
+=====================================
+EnumMember: a comment beside a member
+=====================================
+
+package main
+
+type State enum {
+	// Idle is where a machine starts.
+	Idle // 0
+	Running
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (enum_type
+        (enum_member_list
+          (comment)
+          (enum_member
+            (identifier))
+          (comment)
+          (enum_member
+            (identifier)))))))

@@ -1,0 +1,99 @@
+package main
+
+type State enum {
+	Idle
+	Running
+	Stopped
+}
+
+type Level enum uint8 {
+	Low = iota + 1
+	High
+}
+
+// Namer is implemented by State, which has methods like any defined type.
+type Namer interface {
+	Name() string
+}
+
+func (s State) Name() string {
+	switch s {
+	case Idle:
+		return "idle"
+	case Running:
+		return "running"
+	case Stopped:
+		return "stopped"
+	}
+}
+
+// Next returns the state that follows, and Stopped stays.
+func (s State) Next() State {
+	switch s {
+	case Idle:
+		return Running
+	case Running, Stopped:
+		return Stopped
+	}
+}
+
+// Advance changes the state where it is.
+func (s inout State) Advance() {
+	s = s.Next()
+}
+
+// String is written by hand: a member has no name in the program by itself.
+func (l Level) String() string {
+	if l == High {
+		return "high"
+	}
+	return "low"
+}
+
+// Event is a union that lists two enums.
+type Event interface {
+	State | Level | string
+}
+
+func show(e Event) string {
+	switch v := e.(type) {
+	case State:
+		return "state " + v.Name()
+	case Level:
+		return "level " + v.String()
+	case string:
+		return "text " + v
+	}
+}
+
+func main() {
+	s := Idle
+	s.Advance()
+	println(s.Name(), s.Next().Name(), Stopped.Next().Name())
+	var n Namer = s
+	println(n.Name())
+	println(Low.String(), High.String())
+
+	// In an interface value: compared by type and value, found by a type assertion.
+	var x any = Idle
+	var y any = Idle
+	var z any = Low
+	println(x == y, x == z)
+	if got := x.(State) {
+		println("a state:", got.Name())
+	}
+	if _ := x.(int) {
+		println("wrong: a state is no int")
+	}
+	if _ := z.(State) {
+		println("wrong: a level is no state")
+	}
+	println(show(Stopped), show(High), show("hi"))
+
+	// As the key of a map of interface values: a member and its number are two keys.
+	m := map[any]int{}
+	m[Idle] = 1
+	m[Low] = 2
+	m[0] = 3
+	println(len(m), m[Idle] or { -1 }, m[Low] or { -1 }, m[0] or { -1 })
+}

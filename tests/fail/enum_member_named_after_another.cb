@@ -1,0 +1,11 @@
+package main
+
+type State enum {
+	Idle
+	Running
+	Default = Idle
+}
+
+func main() {
+	_ = Default
+}

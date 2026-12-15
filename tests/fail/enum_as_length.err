@@ -1,0 +1,37 @@
+error[E0422]: the length given to `make` must be an integer, and `s` is of type `State`, a closed enum
+  at fail/enum_as_length.cb:11:19
+   |
+11 |     a := make([]int, s)
+   |                      ^ a member of `State`, not a number
+   |
+note: a closed enum is no integer: its values are names from a fixed set, and a member has a number only as what it is stored as
+help: convert it to its number
+   |
+11 |     a := make([]int, int(s))
+   |                      ++++ +
+
+error[E0422]: the capacity given to `make` must be an integer, and `Stopped` is of type `State`, a closed enum
+  at fail/enum_as_length.cb:12:22
+   |
+12 |     b := make([]int, 0, Stopped)
+   |                         ^^^^^^^ a member of `State`, not a number
+   |
+note: a closed enum is no integer: its values are names from a fixed set, and a member has a number only as what it is stored as
+help: convert it to its number
+   |
+12 |     b := make([]int, 0, int(Stopped))
+   |                         ++++       +
+
+error[E0426]: the length of an array must be an integer, and `Stopped` is of type `State`, a closed enum
+  at fail/enum_as_length.cb:13:9
+   |
+13 |     var c [Stopped]int
+   |            ^^^^^^^ a member of `State`, not a number
+   |
+note: a closed enum is no integer: its values are names from a fixed set, and a member has a number only as what it is stored as
+help: convert it to its number
+   |
+13 |     var c [int(Stopped)]int
+   |            ++++       +
+
+cb: found 3 errors; run `cb explain E0422` to read more about the first

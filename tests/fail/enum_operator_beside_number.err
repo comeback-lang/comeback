@@ -1,0 +1,49 @@
+error[E1203]: the operator `-` is not defined on `State`, a closed enum
+  at fail/enum_operator_beside_number.cb:12:8
+   |
+12 |     total -= s
+   |           ^ the other operand is `int`, and a member of `State` is no number to compute with
+   |              ~ this is a `State`
+   |
+note: a closed enum has only the values of its members, so its values are compared and never computed with
+help: convert the member to its number
+   |
+12 |     total -= int(s)
+   |              ++++ +
+
+error[E1203]: the operator `%` is not defined on `State`, a closed enum
+  at fail/enum_operator_beside_number.cb:13:15
+   |
+13 |     sum := total % s
+   |                  ^ the other operand is `int`, and a member of `State` is no number to compute with
+   |                    ~ this is a `State`
+   |
+note: a closed enum has only the values of its members, so its values are compared and never computed with
+help: convert the member to its number
+   |
+13 |     sum := total % int(s)
+   |                    ++++ +
+
+error[E1203]: the operator `*` is not defined on `State`, a closed enum
+  at fail/enum_operator_beside_number.cb:15:17
+   |
+15 |     scaled := half * s
+   |                    ^ the other operand is `float64`, and a member of `State` is no number to compute with
+   |                      ~ this is a `State`
+   |
+note: a closed enum has only the values of its members, so its values are compared and never computed with
+help: convert the member to its number, and the number to a `float64`
+   |
+15 |     scaled := half * float64(int(s))
+   |                      ++++++++++++ ++
+
+error[E1203]: the operator `+` is not defined on `State`, a closed enum
+  at fail/enum_operator_beside_number.cb:16:19
+   |
+16 |     text := "state " + Idle
+   |                      ^ the other operand is a string, and a member of `State` is no number to compute with
+   |                        ~~~~ this is a `State`
+   |
+note: a closed enum has only the values of its members, so its values are compared and never computed with
+
+cb: found 4 errors; run `cb explain E1203` to read more about the first

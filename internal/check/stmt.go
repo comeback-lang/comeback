@@ -90,6 +90,11 @@ func (c *checker) statement(node int32) {
 			c.cellOperand(n.Span, x, "has no operator `"+n.Op.String()+"`")
 			return
 		}
+		if c.isEnum(x.typ) {
+			x.node = n.A
+			c.enumStep(n.Span, n.Op.String(), x)
+			return
+		}
 		if !c.info.Types.IsNumeric(x.typ) {
 			c.report(diag.Diagnostic{
 				Code:    diag.InvalidOperation,
@@ -1377,7 +1382,7 @@ func (c *checker) exprStmt(node int32) {
 		call := c.info.Calls[inner]
 		switch {
 		case x.mode == modeInvalid || x.mode == modeNoValue:
-		case call.Kind == CallConversion:
+		case call.Kind == CallConversion || call.Kind == CallToEnum:
 			unused("the result of this conversion is not used", "this computes a value and drops it", []string{"assign it to a variable, or remove the statement"})
 		case call.Kind == CallBuiltin && !acts(call.Builtin):
 			unused("the result of `"+builtinNames[call.Builtin]+"` is not used", "this computes a value and drops it", []string{"assign it to a variable, or remove the statement"})
@@ -1512,6 +1517,8 @@ func (c *checker) rangeStmt(node int32, label string) {
 			key, value = T.Key(x.typ), T.Elem(x.typ)
 		case c.wraps(x.typ):
 			c.mayBeAbsent(x, "a loop cannot range over `"+c.text(over)+"`, which "+c.lost(x.typ), false)
+		case c.enumAsNumber(x, over, diag.InvalidRange, "the count of a loop"):
+			// A member is no count: the loop would make values of the enum by adding.
 		default:
 			c.report(diag.Diagnostic{
 				Code:    diag.InvalidRange,
@@ -1786,9 +1793,15 @@ func (c *checker) switchStmt(node int32, label string) {
 	seen := map[string]int32{}
 	defaultAt := int32(0)
 	cases := c.tree.ListLen(n.C)
+	// A switch on a closed enum names every member or has a `default`: which members
+	// the cases name, and the first case that is no constant, which names none.
+	closed := tag.mode != modeInvalid && c.isEnum(tag.typ)
+	named := map[int64]bool{}
+	opaque, flawed := int32(0), false
 	for i := 0; i < cases; i++ {
 		clause := c.tree.ListAt(n.C, i)
 		cn := c.tree.Node(clause)
+		reported := len(c.diags)
 		if cn.Flag&syntax.FlagDefault != 0 {
 			if defaultAt != 0 {
 				c.report(diag.Diagnostic{
@@ -1915,6 +1928,16 @@ func (c *checker) switchStmt(node int32, label string) {
 				c.report(d)
 				continue
 			}
+			if closed && x.mode == modeConst && x.val.Kind == constant.Integer {
+				// Outside its package a member that is not exported is named by no
+				// case, whichever way its number is written: such a switch has a
+				// `default`, which is what lets the package add members later.
+				if m, ok := c.memberOf(tag.typ, x.val.I); ok && (T.Package(tag.typ) < 0 || !c.hidden(m.Name, T.Package(tag.typ))) {
+					named[m.Value] = true
+				}
+			} else if closed && opaque == 0 {
+				opaque = v
+			}
 			if key == "" {
 				continue
 			}
@@ -1926,6 +1949,10 @@ func (c *checker) switchStmt(node int32, label string) {
 					Related: []diag.Label{{Span: c.span(first), Text: "the first case with this value"}},
 					Notes:   []string{"the cases are tried in order, and the first that matches is taken"},
 				}
+				if m, ok := c.memberOf(tag.typ, x.val.I); closed && ok {
+					d.Message = "the member `" + m.Name + "` appears in two cases of this `switch`"
+					shown = "`" + m.Name + "`"
+				}
 				if c.tree.Text(first) != c.tree.Text(v) {
 					// Two spellings of one value, as `0.1` and `0.10000000001` are in a
 					// `float32`: say what they both are.
@@ -1936,6 +1963,9 @@ func (c *checker) switchStmt(node int32, label string) {
 				continue
 			}
 			seen[key] = v
+		}
+		if len(c.diags) != reported {
+			flawed = true
 		}
 		c.open()
 		outer := c.fallOK
@@ -1957,6 +1987,15 @@ func (c *checker) switchStmt(node int32, label string) {
 		c.stmtList(cn.B)
 		c.fallOK = outer
 		c.closeScope()
+	}
+	switch {
+	case closed && defaultAt == 0 && !flawed:
+		c.enumSwitch(node, tag.typ, named, opaque)
+	case closed && defaultAt == 0:
+		// A case of the switch has a mistake of its own. Which members the switch
+		// names is not known until that is mended, so it is taken to name them all:
+		// one mistake gets one message, and none about a function that reaches its end.
+		c.info.Aux[node] = SwitchReported
 	}
 	c.leaveTarget()
 	c.closeScope()
@@ -2352,7 +2391,11 @@ func (c *checker) terminates(node int32) bool {
 				return false
 			}
 		}
-		return hasDefault
+		// A switch on a closed enum that names every member has a clause for every
+		// value, as a type switch over a union has. One that does not was reported, and
+		// is taken to name them here: the message about the missing cases is the only
+		// one.
+		return hasDefault || c.info.Aux[node] != 0
 	case syntax.NodeTypeSwitch:
 		// A type switch that covers every member of a union has a clause for every value.
 		// One that does not was reported, and is taken to cover them here: the message

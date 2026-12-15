@@ -299,7 +299,7 @@ entry:
 func panicGroup() Group {
 	return Group{
 		Name:     "panic",
-		Routines: []string{"cb.panic.message", "cb.panic.check"},
+		Routines: []string{"cb.panic.message", "cb.panic.check", "cb.trap.member"},
 		Needs:    []string{"out", "print"},
 		Declares: []string{declExit},
 		Text: `@cb.text.panic = private unnamed_addr constant [7 x i8] c"panic: "
@@ -329,6 +329,27 @@ entry:
   call void @cb.out.bytes(ptr %pos, i64 %posn)
   call void @cb.out.flush()
   call void @_exit(i32 2)
+  unreachable
+}
+
+; A value of a closed enum that is no member reached a switch that names every member.
+; msg is the message up to the number, v the number as the type stores it. This is a
+; fatal error and no panic: nothing is unwound, and nothing can recover from it.
+define internal void @cb.trap.member(ptr %msg, i64 %n, i64 %v, i1 %unsigned, ptr %pos, i64 %posn) noreturn {
+entry:
+  call void @cb.out.flush()
+  store i32 2, ptr @cb.out.fd
+  call void @cb.out.bytes(ptr %msg, i64 %n)
+  br i1 %unsigned, label %without, label %with
+without:
+  call void @cb.print.uint(i64 %v)
+  br label %done
+with:
+  call void @cb.print.int(i64 %v)
+  br label %done
+done:
+  call void @cb.out.byte(i8 41)
+  call void @cb.panic.end(ptr %pos, i64 %posn)
   unreachable
 }
 

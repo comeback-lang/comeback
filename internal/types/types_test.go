@@ -701,3 +701,55 @@ func TestWidens(t *testing.T) {
 		t.Error("a conversion between function types goes one way only: from `inout` to `inout var`")
 	}
 }
+
+// A closed enum is a type of its own kind: no number to the rules that ask for one, a
+// value that is compared, ordered and copied, stored as the integer type under it, with
+// a zero value only when a member has the value 0.
+func TestEnum(t *testing.T) {
+	tt := New()
+	state := tt.NewNamed("State", 0)
+	tt.SetUnderlying(state, tt.Enum(Int, []EnumMember{{Name: "Idle", Value: 0}, {Name: "Running", Value: 1}}))
+	opcode := tt.NewNamed("Opcode", 0)
+	tt.SetUnderlying(opcode, tt.Enum(Uint8, []EnumMember{{Name: "Query", Value: 'Q'}, {Name: "Sync", Value: 'S'}}))
+	twin := tt.NewNamed("Twin", 0)
+	tt.SetUnderlying(twin, tt.Enum(Int, []EnumMember{{Name: "Idle", Value: 0}, {Name: "Running", Value: 1}}))
+	for _, x := range []Type{state, opcode} {
+		if !tt.IsEnum(x) || tt.Under(x) != KindEnum {
+			t.Errorf("%s is not a closed enum", tt.String(x))
+		}
+		if tt.IsInteger(x) || tt.IsNumeric(x) || tt.IsBasic(x) || tt.Bits(x) != 0 {
+			t.Errorf("%s is taken for a number", tt.String(x))
+		}
+		if !tt.Comparable(x) || !tt.Ordered(x) || !tt.IsCopy(x) {
+			t.Errorf("%s is not compared, ordered and copied", tt.String(x))
+		}
+		if tt.ConvertibleTo(x, Int) || tt.ConvertibleTo(Int, x) || tt.AssignableTo(Int, x) {
+			t.Errorf("the type table converts between %s and int: only the checker's rules do", tt.String(x))
+		}
+	}
+	if tt.Underlying(state) == tt.Underlying(twin) || tt.AssignableTo(state, twin) || tt.ConvertibleTo(state, twin) {
+		t.Error("two enums that are written alike are one type")
+	}
+	if !tt.HasZero(state) || tt.HasZero(opcode) {
+		t.Error("the zero value is the member whose value is 0, and only that")
+	}
+	if !tt.HasZero(tt.Optional(opcode)) || tt.HasZero(tt.Array(opcode, 2)) || tt.HasZero(tt.Struct([]Field{{Name: "op", Type: opcode}})) {
+		t.Error("an optional of an enum has a zero value; an array and a struct of one with no 0 have none")
+	}
+	if tt.EnumBase(opcode) != Uint8 || tt.Stored(opcode) != Uint8 || tt.Stored(state) != Int || tt.Stored(Int) != Int {
+		t.Error("an enum is stored as the integer type under it")
+	}
+	l := Layout{Pointer: 8}
+	if tt.Size(opcode, l) != 1 || tt.Size(state, l) != 8 || tt.Align(opcode, l) != 1 {
+		t.Error("an enum has the size of the integer type under it")
+	}
+	if m, ok := tt.EnumMemberOf(opcode, 'S'); !ok || m.Name != "Sync" {
+		t.Error("the member with the value of 'S' is not found")
+	}
+	if _, ok := tt.EnumMemberOf(opcode, 0); ok || len(tt.EnumMembers(state)) != 2 || len(tt.EnumMembers(Int)) != 0 {
+		t.Error("the members of an enum are not the ones it was made with")
+	}
+	if got := tt.String(tt.Underlying(state)); got != "enum int { Idle; Running }" {
+		t.Errorf("an enum without its name is written %q", got)
+	}
+}

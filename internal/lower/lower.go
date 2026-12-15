@@ -664,14 +664,15 @@ func (l *lowerer) over(local int32, span source.Span) {
 	l.ended([]int32{local}, span)
 }
 
-// marked reports whether a temporary of a type gets an end. One that holds a number or
-// a boolean does not: it owns nothing, and nothing can refer to a part of it.
+// marked reports whether a temporary of a type gets an end. One that holds a number, a
+// boolean or a member of a closed enum does not: it owns nothing, and nothing can refer
+// to a part of it.
 func (l *lowerer) marked(t types.Type) bool {
 	T := &l.info.Types
 	u := T.Underlying(t)
 	// A number with a cleanup method, as a `type Fd int`, owns what the method
 	// stands for, and has an end like any other value of a move type.
-	return !(T.IsNumeric(u) || T.IsBoolean(u)) || !T.IsCopy(t)
+	return !(T.IsNumeric(u) || T.IsBoolean(u) || T.IsEnum(t)) || !T.IsCopy(t)
 }
 
 // emit adds a statement to the current block.

@@ -709,6 +709,8 @@ func (c *freeCheck) term(t Term, edge func(to int32)) {
 	case TermPanic:
 		c.operand(t.A)
 		unwind()
+	case TermTrap:
+		c.operand(t.A)
 	case TermCompare:
 		c.operand(t.X)
 		c.operand(t.Y)

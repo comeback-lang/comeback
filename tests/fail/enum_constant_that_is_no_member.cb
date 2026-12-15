@@ -1,0 +1,25 @@
+package main
+
+type State enum {
+	Idle
+	Running
+	Stopped
+}
+
+type Conn struct {
+	state State
+}
+
+func set(s State) State {
+	return 4
+}
+
+func main() {
+	var s State = 3
+	s = 5
+	set(6)
+	c := Conn{state: 7}
+	list := []State{0, 1, 8}
+	m := map[State]int{9: 1}
+	_, _, _, _ = s, c, list, m
+}

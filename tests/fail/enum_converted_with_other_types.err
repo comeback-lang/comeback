@@ -1,0 +1,33 @@
+error[E1205]: `s`, which is of type `State`, cannot be converted to `bool`
+  at fail/enum_converted_with_other_types.cb:16:7
+   |
+16 |     a := bool(s)
+   |          ^^^^^^^ `s` is a member of `State`, and `bool` is no integer type
+   |
+note: a closed enum converts with the integer types and with other closed enums, and with nothing else: `State(n)` of a number known when the program runs yields `State?`, and `int(v)` is the number of a member
+
+error[E1205]: `ok`, which is of type `bool`, cannot be converted to `State`
+  at fail/enum_converted_with_other_types.cb:17:7
+   |
+17 |     b := State(ok)
+   |          ^^^^^^^^^ `State` is a closed enum, and this is no integer
+   |
+note: a closed enum converts with the integer types and with other closed enums, and with nothing else: `State(n)` of a number known when the program runs yields `State?`, and `int(v)` is the number of a member
+
+error[E1205]: `Pair{1, 2}`, which is of type `Pair`, cannot be converted to `State`
+  at fail/enum_converted_with_other_types.cb:18:7
+   |
+18 |     c := State(Pair{1, 2})
+   |          ^^^^^^^^^^^^^^^^^ `State` is a closed enum, and this is no integer
+   |
+note: a closed enum converts with the integer types and with other closed enums, and with nothing else: `State(n)` of a number known when the program runs yields `State?`, and `int(v)` is the number of a member
+
+error[E1205]: `s`, which is of type `State`, cannot be converted to `Pair`
+  at fail/enum_converted_with_other_types.cb:19:7
+   |
+19 |     d := Pair(s)
+   |          ^^^^^^^ `s` is a member of `State`, and `Pair` is no integer type
+   |
+note: a closed enum converts with the integer types and with other closed enums, and with nothing else: `State(n)` of a number known when the program runs yields `State?`, and `int(v)` is the number of a member
+
+cb: found 4 errors; run `cb explain E1205` to read more about the first

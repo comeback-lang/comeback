@@ -486,8 +486,8 @@ func TestSanitize(t *testing.T) {
 	fmt.Printf("sanitize: %d run cases\n", len(cases))
 }
 
-// TestReadme runs what the README shows. Its four programs must print exactly what the
-// README says they print, and the three programs with a mistake must get exactly the
+// TestReadme runs what the README shows. Its five programs must print exactly what the
+// README says they print, and the four programs with a mistake must get exactly the
 // messages the README quotes.
 func TestReadme(t *testing.T) {
 	if os.Getenv("CB_GOLDEN") == "" {
@@ -563,6 +563,8 @@ func TestReadme(t *testing.T) {
 	refuses("grown.cb")
 	runs("names.cb")
 	refuses("raw.cb")
+	runs("opcodes.cb")
+	refuses("added.cb")
 
 	// The diagnostic the README quotes, for Hello World with `println` misspelled.
 	message, _ := block(rest, "```")

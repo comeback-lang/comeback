@@ -243,6 +243,52 @@ func (v *verifier) lent(o Operand, pass PassKind, what string) {
 	}
 }
 
+// member reports whether a constant is the value of a member of a closed enum: a whole
+// number that the integer type under the enum holds, and that a member was given.
+func (v *verifier) member(enum types.Type, value constant.Value) bool {
+	T := v.p.Types
+	base := T.EnumBase(enum)
+	if value.Kind != constant.Integer || !value.I.Fits(T.Bits(base), !T.IsUnsigned(base)) {
+		return false
+	}
+	_, ok := T.EnumMemberOf(enum, int64(value.I.Uint64()))
+	return ok
+}
+
+// elements holds the elements that an append or a copy moves to the element type of the
+// slice they go to: bytes from a string go to a slice of integers of one byte, and the
+// elements of a slice to a slice of the same element type. Anything else would turn a
+// value of one type into a value of another with no conversion, a number into a member
+// of a closed enum or into a pointer.
+func (v *verifier) elements(to types.Type, from types.Type, done string) {
+	T := v.p.Types
+	if to == types.Invalid || v.kind(to) != types.KindSlice {
+		return
+	}
+	elem := T.Elem(T.Underlying(to))
+	switch {
+	case v.kind(from) == types.KindString:
+		// A byte, or the char of C, which is a byte with or without a sign.
+		if u := T.Underlying(elem); !T.IsInteger(u) || T.Bits(u) != 8 {
+			v.fail("the bytes of a string are " + done + " a " + v.name(to))
+		}
+	case !v.same(T.Elem(T.Underlying(from)), elem):
+		v.fail("the elements of a " + v.name(from) + " are " + done + " a " + v.name(to))
+	}
+}
+
+// computed refuses arithmetic on a closed enum: an operand or a result of such a type.
+// The result could be the value of no member, and the type has only its members. One
+// finding is reported for a statement, for the first of the types that is an enum.
+func (v *verifier) computed(of ...types.Type) {
+	for _, t := range of {
+		if t != types.Invalid && v.kind(t) == types.KindEnum {
+			v.fail("arithmetic on a value of the closed enum " + v.name(t))
+			return
+		}
+	}
+}
+
 // operand checks an operand and returns its type, or the invalid type.
 func (v *verifier) operand(o Operand) types.Type {
 	T := v.p.Types
@@ -261,6 +307,13 @@ func (v *verifier) operand(o Operand) types.Type {
 		case constant.Integer, constant.Float:
 			// The one constant of a raw pointer type is the null pointer.
 			ok = T.IsNumeric(o.Type) || (T.IsRaw(o.Type) && o.Value.Kind == constant.Integer && o.Value.I.IsZero())
+			if T.IsEnum(o.Type) && o.Value.Kind == constant.Integer {
+				// A closed enum has the values of its members and no other.
+				if !v.member(o.Type, o.Value) {
+					v.fail("the constant " + o.Value.String() + " is no member of " + v.name(o.Type))
+				}
+				ok = true
+			}
 		}
 		if !ok {
 			v.fail("the constant " + o.Value.String() + " cannot have the type " + v.name(o.Type))
@@ -282,6 +335,11 @@ func (v *verifier) operand(o Operand) types.Type {
 			v.fail("what an interface value holds is moved out of it in part, or out of one that is lent")
 		}
 	case OperandZero:
+		// The zero value of a closed enum is its member with the value 0. A type with
+		// no such member has none, and a zero of it would be a value that is no member.
+		if T.IsEnum(o.Type) && !T.HasZero(o.Type) {
+			v.fail("the zero value of " + v.name(o.Type) + ", a closed enum with no member of the value 0")
+		}
 	default:
 		v.fail("an operand is missing")
 		return types.Invalid
@@ -329,7 +387,13 @@ func (v *verifier) atomic(s Stmt, dest types.Type) {
 		return
 	}
 	whole := T.IsInteger(t) && T.IsCopy(t)
+	// A closed enum is read, stored and exchanged as a member. Add, and, or compute a
+	// number, which could be that of no member: they stay with the integers.
+	closed := v.kind(t) == types.KindEnum
 	switch {
+	case closed && s.Atomic >= AtomicAdd:
+		v.fail(what + " on a " + v.name(t) + ", a closed enum, could leave its members")
+	case closed:
 	case !whole && v.kind(t) != types.KindRaw:
 		v.fail(what + " on a " + v.name(t) + ", which is neither an integer of a copy type nor a raw pointer")
 	case !whole && s.Atomic >= AtomicAdd:
@@ -479,8 +543,15 @@ func (v *verifier) stmt(s Stmt) {
 		if shared(s.Base) {
 			v.fail("what an interface value holds is written to")
 		}
-		if t := v.place(s.Base); t != types.Invalid && v.kind(t) != types.KindMap && v.kind(t) != types.KindSlice {
+		t := v.place(s.Base)
+		if t != types.Invalid && v.kind(t) != types.KindMap && v.kind(t) != types.KindSlice {
 			v.fail("clear of a " + v.name(t))
+		}
+		// Clearing a slice writes the zero value of its element type to every element.
+		// A type with none, as a closed enum with no member 0 or an interface, would
+		// be left holding a value that is none of its own.
+		if T := v.p.Types; t != types.Invalid && v.kind(t) == types.KindSlice && !T.HasZero(T.Elem(T.Underlying(t))) {
+			v.fail("clear of a " + v.name(t) + ", whose elements have no zero value")
 		}
 		return
 	case StmtBorrow:
@@ -574,10 +645,12 @@ func (v *verifier) stmt(s Stmt) {
 			v.fail("the hold of a loop goes to something that does not hold the bits of a value")
 		}
 	case RvUnary:
-		agree(v.operand(s.A), "the operand")
+		a := v.operand(s.A)
+		agree(a, "the operand")
 		if s.Op != OpNeg && s.Op != OpNot && s.Op != OpCompl {
 			v.fail("a unary rvalue with a binary operator")
 		}
+		v.computed(a, dest)
 	case RvBinary:
 		a, b := v.operand(s.A), v.operand(s.B)
 		if a == types.Invalid || b == types.Invalid {
@@ -589,6 +662,8 @@ func (v *verifier) stmt(s Stmt) {
 			if !T.IsInteger(T.Underlying(b)) {
 				v.fail("a shift count of type " + v.name(b))
 			}
+			// A member that is shifted is arithmetic like any other.
+			v.computed(a, dest)
 		case OpEq, OpNe, OpLt, OpLe, OpGt, OpGe:
 			if !v.same(a, b) {
 				v.fail("a comparison of " + v.name(a) + " with " + v.name(b))
@@ -607,11 +682,35 @@ func (v *verifier) stmt(s Stmt) {
 		case OpAdd, OpSub, OpMul, OpDiv, OpRem, OpAnd, OpOr, OpXor, OpAndNot, OpMin, OpMax:
 			agree(a, "the left operand")
 			agree(b, "the right operand")
+			if s.Op != OpMin && s.Op != OpMax {
+				// The smaller or the larger of two members is one of the two.
+				v.computed(a, b, dest)
+			}
 		default:
 			v.fail("a binary rvalue with a unary operator")
 		}
 	case RvConvert:
-		v.operand(s.A)
+		// The second net of a closed enum: no conversion makes a value of one. A
+		// number becomes a member through RvMember only, which tests it. A member
+		// becomes a number of any integer type, and nothing else.
+		a := v.operand(s.A)
+		if a == types.Invalid {
+			return
+		}
+		switch {
+		case v.kind(dest) == types.KindEnum, v.kind(dest) == types.KindOptional && T.IsEnum(T.Elem(T.Underlying(dest))):
+			v.fail("a value of type " + v.name(a) + " is converted to the closed enum " + v.name(dest) + " without the test of its members")
+		case v.kind(a) == types.KindEnum && !T.IsInteger(T.Underlying(dest)):
+			v.fail("a value of the closed enum " + v.name(a) + " is converted to the type " + v.name(dest) + ", which is no integer")
+		}
+	case RvMember:
+		a := v.operand(s.A)
+		if v.kind(dest) != types.KindOptional || v.kind(T.Elem(T.Underlying(dest))) != types.KindEnum {
+			v.fail("the test of the members of a closed enum is assigned to a place of type " + v.name(dest))
+		}
+		if a != types.Invalid && !T.IsInteger(T.Underlying(a)) && v.kind(a) != types.KindEnum {
+			v.fail("a value of type " + v.name(a) + ", which is neither an integer nor a member of a closed enum, is tested for the members of one")
+		}
 	case RvLen:
 		if t := v.operand(s.A); t != types.Invalid {
 			if k := v.kind(t); k != types.KindString && k != types.KindSlice && k != types.KindMap {
@@ -666,6 +765,8 @@ func (v *verifier) stmt(s Stmt) {
 		agree(v.operand(s.A), "a slice")
 		if b := v.operand(s.B); b != types.Invalid && v.kind(b) != types.KindSlice && v.kind(b) != types.KindString {
 			v.fail("the elements of a " + v.name(b) + " are appended")
+		} else if b != types.Invalid {
+			v.elements(dest, b, "appended to")
 		}
 	case RvCopy:
 		a, b := v.operand(s.A), v.operand(s.B)
@@ -674,6 +775,8 @@ func (v *verifier) stmt(s Stmt) {
 		}
 		if b != types.Invalid && v.kind(b) != types.KindSlice && v.kind(b) != types.KindString {
 			v.fail("copy from a " + v.name(b))
+		} else if a != types.Invalid && b != types.Invalid && v.kind(a) == types.KindSlice {
+			v.elements(a, b, "copied into")
 		}
 		agree(types.Int, "a count")
 	case RvMapEntry:
@@ -687,6 +790,11 @@ func (v *verifier) stmt(s Stmt) {
 		}
 		if s.Dest.Global || len(s.Dest.Proj) > 0 || !v.f.Locals[s.Dest.Root].Ref {
 			v.fail("a map entry is assigned to something that is not a ref local")
+		}
+		if !s.Flag && !T.HasZero(T.Elem(m)) {
+			// Without the mark of a first value the entry is made at zero when it is
+			// absent, and its type has no zero value.
+			v.fail("an entry of a " + v.name(m) + " is made at zero, and its values have no zero value")
 		}
 		agree(T.Elem(m), "a map entry")
 	case RvMapEnd:
@@ -1103,6 +1211,10 @@ func (v *verifier) term(t Term) {
 			v.fail("a branch on a value of type " + v.name(c))
 		}
 	case TermReturn, TermUnreachable, TermResume:
+	case TermTrap:
+		if a := v.operand(t.A); a != types.Invalid && v.kind(a) != types.KindEnum {
+			v.fail("the trap of a switch on a closed enum is given a value of type " + v.name(a))
+		}
 	case TermCall:
 		v.target(t.Then)
 		if int(t.Func) < 0 || int(t.Func) >= len(v.p.Funcs) {

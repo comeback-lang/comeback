@@ -1,0 +1,50 @@
+error[E1204]: this `switch` does not name every member of `State`
+  at fail/enum_switch_without_every_member.cb:20:9
+   |
+ 3 | type State enum {
+   |      ~~~~~ the members of `State` are declared here
+  ...
+20 |     switch s {
+   |            ^ no case for `Running` and `Stopped`
+   |
+note: a `switch` on a closed enum has a case for every member, or a `default`; that is how the compiler shows every place a new member has to be dealt with
+help: add the missing cases
+   |
+23 |     case Running:
+   |     +++++++++++++
+24 |     case Stopped:
+   |     +++++++++++++
+
+error[E1204]: this `switch` does not name every member of `Level`
+  at fail/enum_switch_without_every_member.cb:24:9
+   |
+ 9 | type Level enum {
+   |      ~~~~~ the members of `Level` are declared here
+  ...
+24 |     switch l {
+   |            ^ no case for `Low`
+   |
+note: a `switch` on a closed enum has a case for every member, or a `default`; that is how the compiler shows every place a new member has to be dealt with
+help: add the missing case
+   |
+27 |     case Low:
+   |     +++++++++
+
+error[E1204]: this `switch` does not name every member of `Kind`
+  at fail/enum_switch_without_every_member.cb:28:9
+   |
+14 | type Kind enum {
+   |      ~~~~ the members of `Kind` are declared here
+  ...
+28 |     switch k {
+   |            ^ no case for `Plain` and `Fancy`
+   |
+note: a `switch` on a closed enum has a case for every member, or a `default`; that is how the compiler shows every place a new member has to be dealt with
+help: add the missing cases
+   |
+29 |     case Plain:
+   |     +++++++++++
+30 |     case Fancy:
+   |     +++++++++++
+
+cb: found 3 errors; run `cb explain E1204` to read more about the first

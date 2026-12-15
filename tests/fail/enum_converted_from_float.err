@@ -1,0 +1,31 @@
+error[E1205]: `f`, which is of type `float64`, cannot be converted to `State`
+  at fail/enum_converted_from_float.cb:14:7
+   |
+14 |     a := State(f)
+   |          ^^^^^^^^ `State` is a closed enum, and this is no integer
+   |
+note: a closed enum converts with the integer types and with other closed enums, and with nothing else: `State(n)` of a number known when the program runs yields `State?`, and `int(v)` is the number of a member
+note: Go converts a float to an integer type by cutting off its fraction; a member is never reached that way without it being written
+help: convert the float to an integer first, which cuts off its fraction: `State(int(f))`
+
+error[E1205]: `g`, which is of type `float32`, cannot be converted to `State`
+  at fail/enum_converted_from_float.cb:15:7
+   |
+15 |     b := State(g)
+   |          ^^^^^^^^ `State` is a closed enum, and this is no integer
+   |
+note: a closed enum converts with the integer types and with other closed enums, and with nothing else: `State(n)` of a number known when the program runs yields `State?`, and `int(v)` is the number of a member
+note: Go converts a float to an integer type by cutting off its fraction; a member is never reached that way without it being written
+help: convert the float to an integer first, which cuts off its fraction: `State(int(g))`
+
+error[E1205]: `half`, which is of type `float64`, cannot be converted to `State`
+  at fail/enum_converted_from_float.cb:16:7
+   |
+16 |     c := State(half)
+   |          ^^^^^^^^^^^ `State` is a closed enum, and this is no integer
+   |
+note: a closed enum converts with the integer types and with other closed enums, and with nothing else: `State(n)` of a number known when the program runs yields `State?`, and `int(v)` is the number of a member
+note: Go converts a float to an integer type by cutting off its fraction; a member is never reached that way without it being written
+help: convert the float to an integer first, which cuts off its fraction: `State(int(half))`
+
+cb: found 3 errors; run `cb explain E1205` to read more about the first

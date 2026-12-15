@@ -1,0 +1,10 @@
+error[E1206]: enum `State` has no members
+  at fail/enum_without_members.cb:3:12
+  |
+3 | type State enum {
+  |            ^^^^^^ a type with no value
+  |
+note: the members of a closed enum are its only values: with none, no variable of `State` could ever be given a value
+help: declare the members between the braces, one on a line: `type State enum { First; Second }`
+
+cb: found 1 error; run `cb explain E1206` to read more about it

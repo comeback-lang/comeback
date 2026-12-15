@@ -1,0 +1,12 @@
+File package=main
+
+error[E0101]: a member of an enum is given its value with `=`, not `:=`
+  at EnumMember/define.cb:4:7
+  |
+4 |     Idle := 0
+  |          ^^ expected `=`
+  |
+help: write `=`
+  |
+4 |     Idle := 0
+  |          -

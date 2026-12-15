@@ -1,0 +1,13 @@
+error[E1201]: members `Idle` and `Default` of `State` have the same value, 0
+  at fail/enum_member_named_after_another.cb:6:2
+  |
+4 |     Idle
+  |     ~~~~ `Idle` is 0 here
+5 |     Running
+6 |     Default = Idle
+  |     ^^^^^^^ `Default` is 0 here
+  |
+note: the members of a closed enum are its values, so each has a value of its own: a `switch` could not tell the two apart, and nothing could say which name the value has
+help: to give `Idle` a second name, declare it outside the enum: `const Default = Idle`
+
+cb: found 1 error; run `cb explain E1201` to read more about it

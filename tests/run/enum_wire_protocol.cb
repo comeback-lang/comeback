@@ -1,0 +1,108 @@
+package main
+
+// Opcode is the first byte of a message of the protocol.
+type Opcode enum uint8 {
+	Query     = 'Q'
+	Parse     = 'P'
+	Sync      = 'S'
+	Terminate = 'X'
+}
+
+// State is where a connection stands.
+type State enum {
+	Idle
+	Busy
+	Closed
+}
+
+// Conn is one connection: its state, and how often it was in each.
+type Conn struct {
+	state State
+	seen  map[State]int
+	log   []string
+}
+
+// String returns the name of a state.
+func (s State) String() string {
+	switch s {
+	case Idle:
+		return "idle"
+	case Busy:
+		return "busy"
+	case Closed:
+		return "closed"
+	}
+}
+
+// name returns the name of an opcode.
+func name(op Opcode) string {
+	switch op {
+	case Query:
+		return "query"
+	case Parse:
+		return "parse"
+	case Sync:
+		return "sync"
+	case Terminate:
+		return "terminate"
+	}
+}
+
+// enter moves the connection to a state and counts it.
+func (c inout Conn) enter(s State) {
+	c.state = s
+	c.seen[s] = (c.seen[s] or { 0 }) + 1
+}
+
+// dispatch handles one message.
+func (c inout Conn) dispatch(op Opcode) {
+	switch op {
+	case Query, Parse:
+		c.enter(Busy)
+	case Sync:
+		c.enter(Idle)
+	case Terminate:
+		c.enter(Closed)
+	}
+	c.log = append(c.log, name(op)+" -> "+c.state.String())
+}
+
+// read handles the bytes of a stream, one message a byte. A byte that is no opcode
+// ends it.
+func (c inout Conn) read(stream []byte) bool {
+	for _, b := range stream {
+		op := Opcode(b) or {
+			c.log = append(c.log, "protocol error")
+			return false
+		}
+		c.dispatch(op)
+		if c.state == Closed {
+			return true
+		}
+	}
+	return true
+}
+
+func main() {
+	c := Conn{state: Idle, seen: map[State]int{}}
+	println(c.read([]byte("QSPPSX")), c.state.String())
+	for _, line := range c.log {
+		println(line)
+	}
+	println(c.seen[Idle] or { 0 }, c.seen[Busy] or { 0 }, c.seen[Closed] or { 0 }, len(c.seen))
+
+	d := Conn{state: Idle, seen: map[State]int{}}
+	println(d.read([]byte("QZS")), d.state.String())
+	for _, line := range d.log {
+		println(line)
+	}
+
+	// A number is compared as it stands: 0x151 is no opcode though its low byte is 'Q'.
+	wide := 0x151
+	if op := Opcode(wide) {
+		println("wrong:", name(op))
+	} else {
+		println("0x151 is no opcode")
+	}
+	println(uint8(Query), int(Closed))
+}

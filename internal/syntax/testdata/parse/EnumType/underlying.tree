@@ -1,0 +1,30 @@
+File package=main
+  TypeDecl
+    TypeSpec
+      name: Ident Opcode
+      type: EnumType
+        underlying: Ident uint8
+        members:
+          ConstSpec
+            names:
+              Ident Query
+            values:
+              Rune 'Q'
+          ConstSpec
+            names:
+              Ident Sync
+            values:
+              Rune 'S'
+  TypeDecl
+    TypeSpec
+      name: Ident Errno
+      type: EnumType
+        underlying: Selector
+          operand: Ident c
+          name: Ident int
+        members:
+          ConstSpec
+            names:
+              Ident None
+            values:
+              Int 0

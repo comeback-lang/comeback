@@ -1,0 +1,12 @@
+package main
+
+type Hot enum Cold {
+	Warm
+}
+
+type Cold enum Hot {
+	Cool
+}
+
+func main() {
+}

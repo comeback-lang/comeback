@@ -1,0 +1,42 @@
+error[E1203]: the operator `+` is not defined on `State`, a closed enum
+  at fail/enum_compound_assignment.cb:11:4
+   |
+11 |     s += 1
+   |     ~ this is a `State`
+   |       ^ the result could be a value that no member of `State` has
+   |
+note: a closed enum has only the values of its members, so its values are compared and never computed with
+help: compute with the number and convert the result, which is checked and yields `State?`: `State(int(s) + 1)`
+
+error[E1203]: the operator `-` is not defined on `State`, a closed enum
+  at fail/enum_compound_assignment.cb:12:4
+   |
+12 |     s -= Running
+   |     ~ this is a `State`
+   |       ^ the result could be a value that no member of `State` has
+   |
+note: a closed enum has only the values of its members, so its values are compared and never computed with
+help: compute with the number and convert the result, which is checked and yields `State?`: `State(int(s) - int(Running))`
+
+error[E1203]: the operator `|` is not defined on `State`, a closed enum
+  at fail/enum_compound_assignment.cb:13:4
+   |
+13 |     s |= Stopped
+   |     ~ this is a `State`
+   |       ^ the result could be a value that no member of `State` has
+   |
+note: a closed enum has only the values of its members, so its values are compared and never computed with
+note: flags that are combined are written in Go's form, a defined integer type with a `const` block: that form stays open, so `Read | Write` is a value of it
+help: compute with the number and convert the result, which is checked and yields `State?`: `State(int(s) | int(Stopped))`
+
+error[E1203]: the operator `<<` is not defined on `State`, a closed enum
+  at fail/enum_compound_assignment.cb:14:4
+   |
+14 |     s <<= 1
+   |     ~ this is a `State`
+   |       ^^ the result could be a value that no member of `State` has
+   |
+note: a closed enum has only the values of its members, so its values are compared and never computed with
+help: compute with the number and convert the result, which is checked and yields `State?`: `State(int(s) << 1)`
+
+cb: found 4 errors; run `cb explain E1203` to read more about the first

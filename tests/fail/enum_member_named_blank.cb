@@ -1,0 +1,12 @@
+package main
+
+type Level enum {
+	_ = iota
+	Low
+	High
+}
+
+func main() {
+	var l Level = Low
+	println(l == High)
+}

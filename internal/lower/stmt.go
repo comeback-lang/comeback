@@ -974,6 +974,23 @@ func (l *lowerer) switchStmt(node int32) {
 	}
 	exit := l.block()
 	fallback := exit
+	// A switch on a closed enum that has no `default` names every member, so no value
+	// of the type gets past its cases. One that does was made in `unsafe` and is no
+	// member: the program ends there with a fatal error, and the mistake does not
+	// spread.
+	trap := tagged && l.info.Types.IsEnum(tagType)
+	for i := 0; i < count; i++ {
+		if l.tree.Node(l.tree.ListAt(n.C, i)).Flag&syntax.FlagDefault != 0 {
+			trap = false
+		}
+	}
+	if trap {
+		fallback = l.block()
+		at := l.cur
+		l.cur = fallback
+		l.end(mir.Term{Kind: mir.TermTrap, A: tag, Span: span})
+		l.cur = at
+	}
 	for i := 0; i < count; i++ {
 		c := l.tree.Node(l.tree.ListAt(n.C, i))
 		if c.Flag&syntax.FlagDefault != 0 {

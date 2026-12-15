@@ -1,0 +1,13 @@
+package main
+
+type State enum int {
+	Idle
+	Running
+	Stopped
+}
+
+func main() {
+	for i := range Stopped {
+		println(i)
+	}
+}

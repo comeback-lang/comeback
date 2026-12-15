@@ -86,7 +86,10 @@ func (c *checker) atomicCall(node int32, b Builtin) operand {
 	elem := T.Elem(T.Underlying(p.typ))
 	c.complete(elem)
 	whole := T.IsInteger(elem) && T.IsCopy(elem)
-	if !whole && (!T.IsRaw(elem) || b >= BuiltinAtomicAdd) {
+	// A closed enum is read, written and exchanged as the member it is: a state kept in
+	// an atomic. Add, and, or compute a number, which could be that of no member.
+	closed := c.isEnum(elem)
+	if !whole && ((!T.IsRaw(elem) && !closed) || b >= BuiltinAtomicAdd) {
 		c.rest(n.B, 1)
 		c.atomicType(arg(0), b, name, elem)
 		return invalid()
@@ -138,6 +141,16 @@ func (c *checker) atomicType(pointer int32, b Builtin, name string, elem types.T
 		Notes:   []string{"an atomic operation reads or writes its storage in one step of the processor, which a processor does for an integer and for a pointer: `int8` to `int64`, `uint8` to `uint64`, `int`, `uint`, `uintptr`, a type defined over one of them, and a raw pointer type"},
 	}
 	switch k := T.Under(elem); {
+	case c.isEnum(elem):
+		closed := c.typeName(elem)
+		d.Code = diag.EnumOperator
+		d.Message = name + " computes with a number, and `" + c.text(pointer) + "` points at " + c.a(elem) + ", a closed enum"
+		d.Primary.Text = "the result could be a value that no member of `" + closed + "` has"
+		d.Notes = []string{
+			"a closed enum has only the values of its members, so its values are compared and never computed with",
+			"`" + u + ".AtomicLoad`, `" + u + ".AtomicStore`, `" + u + ".AtomicSwap` and `" + u + ".AtomicCompareAndSwap` work on a closed enum: they read and write members",
+		}
+		d.Help = []string{"to go from one member to another in one step, write `" + u + ".AtomicCompareAndSwap(" + c.text(pointer) + ", old, new)` with the two members"}
 	case T.IsRaw(elem):
 		d.Message = name + " computes with a number, and `" + c.text(pointer) + "` points at a raw pointer"
 		d.Primary.Text = "this points at " + c.a(elem)

@@ -1,0 +1,6 @@
+package main
+
+type Pair enum {
+	A, B = 1, 2
+	C, D
+}

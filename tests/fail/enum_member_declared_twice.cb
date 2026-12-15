@@ -1,0 +1,13 @@
+package main
+
+type State enum {
+	Idle
+	Running
+	Idle
+}
+
+const Running = 4
+
+func main() {
+	_ = Idle
+}

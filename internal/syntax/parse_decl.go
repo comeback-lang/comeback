@@ -1,6 +1,8 @@
 package syntax
 
 import (
+	"strings"
+
 	"github.com/comeback-lang/comeback/internal/diag"
 	"github.com/comeback-lang/comeback/internal/source"
 )
@@ -327,27 +329,215 @@ func (p *parser) startsEnum() bool {
 	case p.peek().Kind == Ident && p.peekAt(2).Kind == Period && p.peekAt(3).Kind == Ident && p.peekAt(4).Kind == LeftBrace:
 		return true
 	}
+	// A type that is no name, where the integer type goes: `enum *int {`. The word is
+	// taken for the keyword, so that the message is about the enum. `enum[` is left
+	// alone: it could be a type named enum with its type arguments.
+	switch k := p.peek().Kind; {
+	case k == Mul || k == Struct || k == Map || k == Func || k == Chan || k == Interface:
+		return true
+	case k == LeftBracket && p.peekAt(2).Kind == RightBracket:
+		return true
+	case k == Ident && p.peekAt(2).Kind == Question && p.peekAt(3).Kind == LeftBrace:
+		return true
+	}
 	return false
 }
 
-// closedEnum reports a closed enum, which this version of cb reads but does not compile
-// yet, over `enum` and its underlying type. The help gives Go's form of the same type,
-// which compiles, and says what it does not check.
-func (p *parser) closedEnum(name int32) {
+// EnumType   = "enum" [ TypeName ] "{" { EnumMember ";" } "}" .
+// EnumMember = IdentifierList [ [ Type ] "=" ExpressionList ] .
+//
+// A closed enum (specification, Enums). Its members are written as the lines of a
+// `const` block are, and are kept as such: the checker gives them `iota` and the
+// expression of the line before. A type in a member is read so that the checker can
+// say where the type of the members is written. The semicolon before the closing
+// brace may be left out. startsEnum has seen the brace.
+func (p *parser) enumType() (int32, bool) {
 	p.mark(ClassKeyword)
 	keyword := p.tok()
-	end := keyword.Span.End
-	for n := 1; p.peekAt(n).Kind != LeftBrace; n++ {
-		end = p.peekAt(n).Span.End
+	start := keyword.Span.Start
+	p.advance()
+	underlying := int32(0)
+	if p.tok().Kind != LeftBrace {
+		from := p.tok().Span.Start
+		t, ok := p.parseType()
+		if !ok {
+			return 0, false
+		}
+		if k := p.tree.Node(t).Kind; k != NodeIdent && k != NodeSelector {
+			at := source.Span{Start: from, End: p.tree.Node(t).Span.End}
+			p.fail(diag.Diagnostic{
+				Code:    diag.BadEnum,
+				Message: "an enum is declared over `" + p.file.Slice(at) + "`, which is no integer type",
+				Primary: diag.Label{Span: at, Text: "expected an integer type"},
+				Related: []diag.Label{{Span: keyword.Span, Text: "the type after `enum` is what the members are stored as"}},
+				Notes:   []string{"the members of a closed enum are stored as the integer type that follows `enum`, and as an `int` when none is written"},
+				Help:    []string{"write an integer type, as in `enum uint8 { ... }`, or leave the type out"},
+			})
+			return 0, false
+		}
+		underlying = t
 	}
-	underlying := "int"
-	if end > keyword.Span.End {
-		underlying = p.file.Slice(source.Span{Start: p.peek().Span.Start, End: end})
+	open := p.tok()
+	p.advance()
+	p.braces++
+	members := []int32{}
+	for p.tok().Kind != RightBrace {
+		tok := p.tok()
+		if tok.Kind == Semicolon {
+			p.advance()
+			continue
+		}
+		if tok.Kind == EOF {
+			p.fail(diag.Diagnostic{
+				Code:    diag.UnexpectedToken,
+				Message: "expected `}`, found end of file",
+				Primary: diag.Label{Span: open.Span, Text: "this `{` has no matching `}`"},
+				Help:    []string{"add `}` after the last member of the enum"},
+			})
+			return 0, false
+		}
+		if k := tok.Kind; k == Func || k == Type || k == Var || k == Const || k == Import || k == Package {
+			// The next declaration of the file: the body was never closed.
+			d := diag.Diagnostic{
+				Code:    diag.UnexpectedToken,
+				Message: "expected `}`, found `" + k.String() + "`",
+				Primary: diag.Label{Span: tok.Span, Text: "a declaration begins here, and the enum above it is still open"},
+				Related: []diag.Label{{Span: open.Span, Text: "this `{` has no matching `}`"}},
+				Help:    []string{"add `}` after the last member of the enum"},
+			}
+			if len(members) > 0 {
+				end := p.tree.Node(members[len(members)-1]).Span.End
+				d.Help = []string{}
+				d.Fixes = []diag.Fix{{Span: source.Span{Start: end, End: end}, Replacement: "\n}", Text: "close the enum after its last member"}}
+			}
+			p.fail(d)
+			return 0, false
+		}
+		member, ok := p.enumMember()
+		if !ok {
+			return 0, false
+		}
+		members = append(members, member)
+		if k := p.tok().Kind; k != Semicolon && k != RightBrace {
+			p.fail(p.expected("the end of the line", "each member is declared on a line of its own, or after `;`"))
+			return 0, false
+		}
 	}
-	p.unsupportedWithHelp(source.Span{Start: keyword.Span.Start, End: end}, "closed enums", []string{
-		"until then, Go's form compiles: `type " + p.tree.Name(name) + " " + underlying + "` with a `const` block and `iota`; " +
-			"it is open, so nothing checks that a value is a member or that a switch names every member",
-	})
+	p.advance()
+	p.braces--
+	return p.add(Node{Kind: NodeEnumType, Span: p.span(start), A: underlying, B: p.addList(members)}), true
+}
+
+// enumMember parses one line of a closed enum: the names it declares and, when it
+// gives them values, the expressions.
+func (p *parser) enumMember() (int32, bool) {
+	tok := p.tok()
+	switch {
+	case tok.Kind == Ident:
+	case tok.Kind.IsKeyword():
+		p.fail(diag.Diagnostic{
+			Code:    diag.UnexpectedToken,
+			Message: "`" + tok.Kind.String() + "` is a keyword and cannot be the name of a member",
+			Primary: diag.Label{Span: tok.Span, Text: "expected the name of a member here"},
+			Help:    []string{"keywords are reserved words of the language; choose another name"},
+		})
+		return 0, false
+	default:
+		p.fail(p.expected("the name of a member", "each line of an enum declares a member, as in `Idle` or `Idle = 1`"))
+		return 0, false
+	}
+	start := tok.Span.Start
+	last := tok.Span
+	names := []int32{p.ident()}
+	commas := []source.Span{}
+	for p.tok().Kind == Comma {
+		comma := p.tok()
+		commas = append(commas, comma.Span)
+		p.advance()
+		if p.tok().Kind == Ident {
+			last = p.tok().Span
+			names = append(names, p.ident())
+			continue
+		}
+		d := p.expected("the name of a member after `,`", "a name must follow the `,`")
+		d.Related = []diag.Label{{Span: comma.Span, Text: "a comma joins the names that one line declares"}}
+		if k := p.tok().Kind; k == RightBrace || k == Semicolon {
+			// The comma that ends a line in other languages.
+			d.Message = "the members of an enum are not separated by commas"
+			d.Primary = diag.Label{Span: comma.Span, Text: "expected the end of the line or `;`"}
+			d.Related = []diag.Label{}
+			d.Notes = []string{"each member is declared on a line of its own, or after `;`; a comma joins the names that one line declares, as in `A, B = 1, 2`"}
+			// Every comma of the list goes: one that ends a line leaves the line
+			// break, and one between two members of a line becomes a `;`.
+			text := p.file.Text
+			fixed := ""
+			for i, c := range commas {
+				if i > 0 {
+					fixed += text[commas[i-1].End:c.Start]
+				}
+				next := len(text)
+				if i+1 < len(commas) {
+					next = commas[i+1].Start
+				} else if at := p.tok().Span.Start; at <= len(text) {
+					next = at
+				}
+				if !strings.Contains(text[c.End:next], "\n") && i+1 < len(commas) {
+					fixed += ";"
+				}
+			}
+			label := "remove the `,`"
+			if len(commas) > 1 {
+				label = "remove the commas: each member stands on a line of its own, or after `;`"
+			}
+			d.Fixes = []diag.Fix{{Span: source.Span{Start: commas[0].Start, End: comma.Span.End}, Replacement: fixed, Text: label}}
+		}
+		p.fail(d)
+		return 0, false
+	}
+	typ := int32(0)
+	if k := p.tok().Kind; k != Assign && k != Define && k != Semicolon && k != RightBrace && k != EOF {
+		second := p.tok()
+		t, ok := p.parseType()
+		if !ok {
+			return 0, false
+		}
+		typ = t
+		if k := p.tok().Kind; second.Kind == Ident && k != Assign && k != Define {
+			// A name after a name, and no value: a second member on the line, and
+			// no type that a member would be written with.
+			p.fail(diag.Diagnostic{
+				Code:    diag.UnexpectedToken,
+				Message: "two members of an enum are declared on one line",
+				Primary: diag.Label{Span: second.Span, Text: "expected the end of the line or `;` before this"},
+				Notes:   []string{"each member is declared on a line of its own, or after `;`"},
+				Fixes:   []diag.Fix{{Span: source.Span{Start: last.End, End: last.End}, Replacement: ";", Text: "separate the members with `;`"}},
+			})
+			return 0, false
+		}
+	}
+	values := []int32{}
+	switch p.tok().Kind {
+	case Define:
+		p.fail(diag.Diagnostic{
+			Code:    diag.UnexpectedToken,
+			Message: "a member of an enum is given its value with `=`, not `:=`",
+			Primary: diag.Label{Span: p.tok().Span, Text: "expected `=`"},
+			Fixes:   []diag.Fix{{Span: p.tok().Span, Replacement: "=", Text: "write `=`"}},
+		})
+		return 0, false
+	case Assign:
+		op := p.tok()
+		p.advance()
+		if !p.valueAfter(op) {
+			return 0, false
+		}
+		list, ok := p.expressionList("a value")
+		if !ok {
+			return 0, false
+		}
+		values = list
+	}
+	return p.add(Node{Kind: NodeConstSpec, Span: p.span(start), A: p.addList(names), B: typ, C: p.addList(values)}), true
 }
 
 // TypeSpec = identifier [ "=" ] Type .
@@ -372,8 +562,11 @@ func (p *parser) typeSpec(keyword Token, grouped bool) (int32, bool) {
 		return 0, false
 	}
 	if flag == 0 && p.startsEnum() {
-		p.closedEnum(name)
-		return 0, false
+		typ, ok := p.enumType()
+		if !ok {
+			return 0, false
+		}
+		return p.add(Node{Kind: NodeTypeSpec, Span: p.span(start), A: name, B: typ}), true
 	}
 	if k := p.tok().Kind; k == Semicolon || k == RightParen || k == EOF {
 		text := p.tree.Name(name)

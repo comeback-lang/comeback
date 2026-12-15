@@ -1,0 +1,10 @@
+package main
+
+type Ratio enum float64 {
+	Half
+	Whole
+}
+
+func main() {
+	_ = Half
+}

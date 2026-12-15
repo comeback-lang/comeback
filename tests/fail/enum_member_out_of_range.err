@@ -1,0 +1,32 @@
+error[E0404]: the constant `-1` does not fit in `uint8`
+  at fail/enum_member_out_of_range.cb:4:9
+  |
+3 | type Small enum uint8 {
+  |                 ~~~~~ the members of `Small` are stored as `uint8`
+4 |     Low  = -1
+  |            ^^ `uint8` cannot hold -1
+  |
+note: `uint8` holds whole numbers from 0 to 255
+
+error[E0404]: the constant `256` does not fit in `uint8`
+  at fail/enum_member_out_of_range.cb:5:9
+  |
+3 | type Small enum uint8 {
+  |                 ~~~~~ the members of `Small` are stored as `uint8`
+4 |     Low  = -1
+5 |     High = 256
+  |            ^^^ `uint8` cannot hold 256
+  |
+note: `uint8` holds whole numbers from 0 to 255
+
+error[E0404]: the constant `128` does not fit in `int8`
+  at fail/enum_member_out_of_range.cb:10:9
+   |
+ 9 | type Signed enum int8 {
+   |                  ~~~~ the members of `Signed` are stored as `int8`
+10 |     Over = 128
+   |            ^^^ `int8` cannot hold 128
+   |
+note: `int8` holds whole numbers from -128 to 127
+
+cb: found 3 errors; run `cb explain E0404` to read more about the first

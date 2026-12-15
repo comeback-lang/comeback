@@ -1,0 +1,11 @@
+error[E1206]: an enum is declared over `*int`, which is no integer type
+  at fail/enum_of_type_that_is_no_name.cb:3:16
+  |
+3 | type Refs enum *int {
+  |           ~~~~ the type after `enum` is what the members are stored as
+  |                ^^^^ expected an integer type
+  |
+note: the members of a closed enum are stored as the integer type that follows `enum`, and as an `int` when none is written
+help: write an integer type, as in `enum uint8 { ... }`, or leave the type out
+
+cb: found 1 error; run `cb explain E1206` to read more about it

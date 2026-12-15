@@ -1,0 +1,9 @@
+File package=main
+
+error[E0101]: expected `}`, found end of file
+  at EnumType/unclosed.cb:3:17
+  |
+3 | type State enum {
+  |                 ^ this `{` has no matching `}`
+  |
+help: add `}` after the last member of the enum

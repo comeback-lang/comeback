@@ -1,10 +1,14 @@
 File package=main
-
-error[E0199]: closed enums are not supported yet
-  at TypeSpec/enum.cb:3:12
-  |
-3 | type State enum {
-  |            ^^^^ not supported by this version of cb
-  |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: until then, Go's form compiles: `type State int` with a `const` block and `iota`; it is open, so nothing checks that a value is a member or that a switch names every member
+  TypeDecl
+    TypeSpec
+      name: Ident State
+      type: EnumType
+        members:
+          ConstSpec
+            names:
+              Ident Idle
+            values:
+              Ident iota
+          ConstSpec
+            names:
+              Ident Running

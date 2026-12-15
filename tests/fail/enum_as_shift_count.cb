@@ -1,0 +1,13 @@
+package main
+
+type State enum {
+	Idle
+	Running
+	Stopped
+}
+
+func main() {
+	s, t := Running, Idle
+	n := 1
+	println(1<<s, n>>t, n<<Stopped)
+}

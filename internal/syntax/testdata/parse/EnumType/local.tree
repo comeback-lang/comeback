@@ -1,0 +1,19 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      TypeDecl
+        TypeSpec
+          name: Ident Mode
+          type: EnumType
+            underlying: Ident uint8
+            members:
+              ConstSpec
+                names:
+                  Ident Read
+                values:
+                  Int 1
+              ConstSpec
+                names:
+                  Ident Write

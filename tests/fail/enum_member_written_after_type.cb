@@ -1,0 +1,20 @@
+package main
+
+type State enum {
+	Idle
+	Running
+}
+
+func (s State) Name() string {
+	if s == Idle {
+		return "idle"
+	}
+	return "running"
+}
+
+func main() {
+	s := State.Idle
+	println(s == Running, s.Name())
+	t := State.Idel
+	println(t)
+}

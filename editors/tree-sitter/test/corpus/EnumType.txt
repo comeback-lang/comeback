@@ -1,0 +1,192 @@
+======================================
+EnumType: members that count from zero
+======================================
+
+package main
+
+type State enum {
+	Idle
+	Running
+	Stopped
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (enum_type
+        (enum_member_list
+          (enum_member
+            (identifier))
+          (enum_member
+            (identifier))
+          (enum_member
+            (identifier)))))))
+
+========================================
+EnumType: an integer type under the enum
+========================================
+
+package main
+
+type Opcode enum uint8 {
+	Query = 'Q'
+	Sync  = 'S'
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (enum_type
+        (type_identifier)
+        (enum_member_list
+          (enum_member
+            (identifier)
+            (expression_list
+              (rune_literal)))
+          (enum_member
+            (identifier)
+            (expression_list
+              (rune_literal))))))))
+
+==================================================
+EnumType: a type of another package under the enum
+==================================================
+
+package main
+
+type Code enum c.int {
+	Ok   = 0
+	Fail = -1
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (enum_type
+        (qualified_type
+          (package_identifier)
+          (type_identifier))
+        (enum_member_list
+          (enum_member
+            (identifier)
+            (expression_list
+              (int_literal)))
+          (enum_member
+            (identifier)
+            (expression_list
+              (unary_expression
+                (int_literal)))))))))
+
+=====================
+EnumType: on one line
+=====================
+
+package main
+
+type Kind enum { Plain; Fancy }
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (enum_type
+        (enum_member_list
+          (enum_member
+            (identifier))
+          (enum_member
+            (identifier)))))))
+
+=====================================================
+EnumType: with no members, which the compiler refuses
+=====================================================
+
+package main
+
+type Empty enum {}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (enum_type
+        (enum_member_list)))))
+
+======================================
+EnumType: in a group and in a function
+======================================
+
+package main
+
+type (
+	Level enum { Low; High }
+	Mode  enum uint8 {
+		Shared = 1
+	}
+)
+
+func main() {
+	type Phase enum {
+		Start
+		End
+	}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (enum_type
+        (enum_member_list
+          (enum_member
+            (identifier))
+          (enum_member
+            (identifier)))))
+    (type_spec
+      (type_identifier)
+      (enum_type
+        (type_identifier)
+        (enum_member_list
+          (enum_member
+            (identifier)
+            (expression_list
+              (int_literal)))))))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (type_declaration
+        (type_spec
+          (type_identifier)
+          (enum_type
+            (enum_member_list
+              (enum_member
+                (identifier))
+              (enum_member
+                (identifier)))))))))

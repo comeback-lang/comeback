@@ -249,7 +249,7 @@ func (c *checker) fitsKind(untyped types.Type, target types.Type) bool {
 	case types.UntypedNull:
 		return T.IsRaw(target)
 	}
-	return T.IsNumeric(target)
+	return T.IsNumeric(target) || c.isEnum(target)
 }
 
 // follow takes an operand along the way that was found for it: an untyped operand gets
@@ -471,6 +471,8 @@ func (c *checker) origin(d *diag.Diagnostic, node int32, t types.Type) {
 			}
 		case call.Kind == CallBuiltin && call.Builtin == BuiltinDelete:
 			d.Notes = append(d.Notes, "`delete` yields the entry it removed as an optional, because the key may be missing")
+		case call.Kind == CallToEnum:
+			d.Notes = append(d.Notes, "a conversion to a closed enum of a value that is known only when the program runs yields an optional, because the value may be that of no member")
 		}
 	case syntax.NodeIndex:
 		d.Notes = append(d.Notes, "reading a map yields an optional, because the key may be missing")
@@ -1453,7 +1455,12 @@ func (c *checker) carried(t types.Type) types.Type {
 func (c *checker) noZero(at int32, t types.Type, what string, label string, help string, declared bool) {
 	T := &c.info.Types
 	why := c.a(t) + " holds a type that has no zero value"
+	// The closed enum that leaves the type without one, when that is the reason.
+	enum := types.Invalid
 	switch k := T.Under(t); {
+	case c.isEnum(t):
+		enum = t
+		why = "the zero value of a closed enum is the member with the value 0, and `" + c.typeName(t) + "` has none"
 	case T.HasCleanup(t):
 		why = "`" + c.typeName(t) + "` has a cleanup method, which runs once for every value of the type: it only ever sees a value that the program made, and none is chosen for it. An optional, `" + c.typeName(t) + "?`, says that there may be none"
 	case T.IsCell(t):
@@ -1462,11 +1469,17 @@ func (c *checker) noZero(at int32, t types.Type, what string, label string, help
 		for i := 0; i < T.NumFields(t); i++ {
 			if f := T.Field(t, i); !T.HasZero(f.Type) {
 				why = "its field `" + f.Name + "` is " + c.a(f.Type) + ", which has no zero value"
+				if c.isEnum(f.Type) {
+					enum = f.Type
+				}
 				break
 			}
 		}
 	case k == types.KindArray:
 		why = "its elements are of type `" + c.typeName(T.Elem(t)) + "`, which has no zero value"
+		if c.isEnum(T.Elem(t)) {
+			enum = T.Elem(t)
+		}
 	case k == types.KindResult:
 		why = "a result is a value or an error, and neither can be chosen for the program"
 	case T.IsUnion(t):
@@ -1484,6 +1497,12 @@ func (c *checker) noZero(at int32, t types.Type, what string, label string, help
 		Primary: diag.Label{Span: c.span(at), Text: label},
 		Notes:   []string{why},
 		Help:    []string{help},
+	}
+	if enum != types.Invalid {
+		if enum != t {
+			d.Notes = append(d.Notes, "the zero value of a closed enum is the member with the value 0, and `"+c.typeName(enum)+"` has none")
+		}
+		d.Notes = append(d.Notes, "the members of `"+c.typeName(enum)+"` are "+c.membersOf(enum))
 	}
 	if declared {
 		d.Notes = append(d.Notes, "this version of cb asks for the value in the declaration; a later version follows a variable to its first assignment")

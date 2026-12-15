@@ -1,0 +1,17 @@
+package main
+
+type Opcode enum uint8 {
+	Query = 'Q'
+	Parse = 'P'
+}
+
+type Message struct {
+	op   Opcode
+	size int
+}
+
+func main() {
+	var op Opcode
+	var m Message
+	println(uint8(op), m.size)
+}

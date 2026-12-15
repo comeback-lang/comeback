@@ -1,0 +1,14 @@
+package main
+
+type State enum {
+	Idle
+	Running
+	Stopped
+}
+
+func main() {
+	s := Running
+	a := float64(s)
+	b := float32(Stopped)
+	_, _ = a, b
+}

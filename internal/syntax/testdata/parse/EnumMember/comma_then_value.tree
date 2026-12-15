@@ -1,0 +1,8 @@
+File package=main
+
+error[E0101]: expected the name of a member after `,`, found `=`
+  at EnumMember/comma_then_value.cb:4:8
+  |
+4 |     Idle, = 1
+  |         ~ a comma joins the names that one line declares
+  |           ^ a name must follow the `,`

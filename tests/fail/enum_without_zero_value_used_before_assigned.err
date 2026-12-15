@@ -1,0 +1,24 @@
+error[E0704]: `op` is used before it has a value
+  at fail/enum_without_zero_value_used_before_assigned.cb:16:16
+   |
+14 |     var op Opcode
+   |         ~~ `op` is declared here without a value
+15 |     var m Message
+16 |     println(uint8(op), m.size)
+   |                   ^^ `op` has no value here
+   |
+note: `Opcode` has no zero value: the zero value of a closed enum is the member with the value 0, and `Opcode` has none. So `op` holds nothing until it is assigned
+help: assign `op` on every way that leads here, or give it a value where it is declared
+
+error[E0704]: `m` is used before it has a value
+  at fail/enum_without_zero_value_used_before_assigned.cb:16:21
+   |
+15 |     var m Message
+   |         ~ `m` is declared here without a value
+16 |     println(uint8(op), m.size)
+   |                        ^^^^^^ `m` has no value here
+   |
+note: `Message` has no zero value: its field `op` is an `Opcode`, a closed enum with no member of the value 0, which would be its zero value. So `m` holds nothing until it is assigned
+help: assign `m` on every way that leads here, or give it a value where it is declared
+
+cb: found 2 errors; run `cb explain E0704` to read more about the first

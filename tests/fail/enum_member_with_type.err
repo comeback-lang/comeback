@@ -1,0 +1,25 @@
+error[E1206]: member `Idle` of `State` is written with a type
+  at fail/enum_member_with_type.cb:4:7
+  |
+4 |     Idle State = 0
+  |          ^^^^^ the members of `State` are of type `State`
+  |
+note: every member of a closed enum has the type of the enum, and the integer type they are stored as is written once, after `enum`
+help: remove the type
+  |
+4 |     Idle State = 0
+  |          -----
+
+error[E1206]: member `Running` of `State` is written with a type
+  at fail/enum_member_with_type.cb:5:10
+  |
+5 |     Running int = 1
+  |             ^^^ the members of `State` are of type `State`
+  |
+note: every member of a closed enum has the type of the enum, and the integer type they are stored as is written once, after `enum`
+help: remove the type
+  |
+5 |     Running int = 1
+  |             ---
+
+cb: found 2 errors; run `cb explain E1206` to read more about the first

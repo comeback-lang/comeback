@@ -1,0 +1,10 @@
+error[E1206]: a member of `Level` is named `_`
+  at fail/enum_member_named_blank.cb:4:2
+  |
+4 |     _ = iota
+  |     ^ a member needs a name
+  |
+note: the members of a closed enum are its values, and each is written by its name: in a `switch`, in a comparison, in a message of the compiler. A value named `_` could be written nowhere
+help: to leave a number out, give the member after it a value of its own, as in `First = iota + 1`; to keep the number for later, give it a name
+
+cb: found 1 error; run `cb explain E1206` to read more about it

@@ -1,0 +1,15 @@
+package main
+
+type State enum {
+	Idle
+	Running
+	Stopped
+}
+
+func main() {
+	s := Stopped
+	a := make([]int, s)
+	b := make([]int, 0, Stopped)
+	var c [Stopped]int
+	_, _, _ = a, b, c
+}

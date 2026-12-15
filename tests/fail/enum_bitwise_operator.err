@@ -1,0 +1,34 @@
+error[E1203]: the operator `|` is not defined on `Perm`, a closed enum
+  at fail/enum_bitwise_operator.cb:10:12
+   |
+10 |     a := Read | Write
+   |          ~~~~ this is a `Perm`
+   |               ^ the result could be a value that no member of `Perm` has
+   |
+note: a closed enum has only the values of its members, so its values are compared and never computed with
+note: flags that are combined are written in Go's form, a defined integer type with a `const` block: that form stays open, so `Read | Write` is a value of it
+help: compute with the numbers and convert the result: `Perm(int(Read) | int(Write))` is checked when the program is compiled, and is a member of `Perm` or an error
+
+error[E1203]: the operator `^` is not defined on `Perm`, a closed enum
+  at fail/enum_bitwise_operator.cb:12:12
+   |
+12 |     c := Read ^ Exec
+   |          ~~~~ this is a `Perm`
+   |               ^ the result could be a value that no member of `Perm` has
+   |
+note: a closed enum has only the values of its members, so its values are compared and never computed with
+note: flags that are combined are written in Go's form, a defined integer type with a `const` block: that form stays open, so `Read | Write` is a value of it
+help: compute with the numbers and convert the result: `Perm(int(Read) ^ int(Exec))` is checked when the program is compiled, and is a member of `Perm` or an error
+
+error[E1203]: the operator `&^` is not defined on `Perm`, a closed enum
+  at fail/enum_bitwise_operator.cb:13:12
+   |
+13 |     d := Read &^ Write
+   |          ~~~~ this is a `Perm`
+   |               ^^ the result could be a value that no member of `Perm` has
+   |
+note: a closed enum has only the values of its members, so its values are compared and never computed with
+note: flags that are combined are written in Go's form, a defined integer type with a `const` block: that form stays open, so `Read | Write` is a value of it
+help: compute with the numbers and convert the result: `Perm(int(Read) &^ int(Write))` is checked when the program is compiled, and is a member of `Perm` or an error
+
+cb: found 3 errors; run `cb explain E1203` to read more about the first

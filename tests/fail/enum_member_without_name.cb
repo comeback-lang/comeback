@@ -1,0 +1,10 @@
+package main
+
+type State enum {
+	= 1
+	Running
+}
+
+func main() {
+	println(int(Running))
+}

@@ -1,0 +1,85 @@
+error[E1202]: the constant `4` is no member of `State`
+  at fail/enum_constant_that_is_no_member.cb:14:9
+   |
+ 3 | type State enum {
+   |      ~~~~~ `State` is declared here, and its members are its only values
+  ...
+14 |     return 4
+   |            ^ no member of `State` has the value 4
+   |
+note: a closed enum has only the values of its members; those of `State` are `Idle` (0), `Running` (1) and `Stopped` (2)
+help: name the member that is meant
+
+error[E1202]: the constant `3` is no member of `State`
+  at fail/enum_constant_that_is_no_member.cb:18:16
+   |
+ 3 | type State enum {
+   |      ~~~~~ `State` is declared here, and its members are its only values
+  ...
+18 |     var s State = 3
+   |                   ^ no member of `State` has the value 3
+   |
+note: a closed enum has only the values of its members; those of `State` are `Idle` (0), `Running` (1) and `Stopped` (2)
+help: name the member that is meant
+
+error[E1202]: the constant `5` is no member of `State`
+  at fail/enum_constant_that_is_no_member.cb:19:6
+   |
+ 3 | type State enum {
+   |      ~~~~~ `State` is declared here, and its members are its only values
+  ...
+19 |     s = 5
+   |         ^ no member of `State` has the value 5
+   |
+note: a closed enum has only the values of its members; those of `State` are `Idle` (0), `Running` (1) and `Stopped` (2)
+help: name the member that is meant
+
+error[E1202]: the constant `6` is no member of `State`
+  at fail/enum_constant_that_is_no_member.cb:20:6
+   |
+ 3 | type State enum {
+   |      ~~~~~ `State` is declared here, and its members are its only values
+  ...
+20 |     set(6)
+   |         ^ no member of `State` has the value 6
+   |
+note: a closed enum has only the values of its members; those of `State` are `Idle` (0), `Running` (1) and `Stopped` (2)
+help: name the member that is meant
+
+error[E1202]: the constant `7` is no member of `State`
+  at fail/enum_constant_that_is_no_member.cb:21:19
+   |
+ 3 | type State enum {
+   |      ~~~~~ `State` is declared here, and its members are its only values
+  ...
+21 |     c := Conn{state: 7}
+   |                      ^ no member of `State` has the value 7
+   |
+note: a closed enum has only the values of its members; those of `State` are `Idle` (0), `Running` (1) and `Stopped` (2)
+help: name the member that is meant
+
+error[E1202]: the constant `8` is no member of `State`
+  at fail/enum_constant_that_is_no_member.cb:22:24
+   |
+ 3 | type State enum {
+   |      ~~~~~ `State` is declared here, and its members are its only values
+  ...
+22 |     list := []State{0, 1, 8}
+   |                           ^ no member of `State` has the value 8
+   |
+note: a closed enum has only the values of its members; those of `State` are `Idle` (0), `Running` (1) and `Stopped` (2)
+help: name the member that is meant
+
+error[E1202]: the constant `9` is no member of `State`
+  at fail/enum_constant_that_is_no_member.cb:23:21
+   |
+ 3 | type State enum {
+   |      ~~~~~ `State` is declared here, and its members are its only values
+  ...
+23 |     m := map[State]int{9: 1}
+   |                        ^ no member of `State` has the value 9
+   |
+note: a closed enum has only the values of its members; those of `State` are `Idle` (0), `Running` (1) and `Stopped` (2)
+help: name the member that is meant
+
+cb: found 7 errors; run `cb explain E1202` to read more about the first

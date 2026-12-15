@@ -1,0 +1,20 @@
+package main
+
+type State enum {
+	Idle
+	Running
+	Stopped
+}
+
+func double(n int) int {
+	return n * 2
+}
+
+func main() {
+	s := Running
+	var n int = s
+	var f float64 = s
+	var u uint8 = Stopped
+	n = double(s)
+	_, _, _ = n, f, u
+}

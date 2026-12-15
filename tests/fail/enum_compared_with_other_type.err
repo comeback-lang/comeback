@@ -1,0 +1,61 @@
+error[E0401]: `s == c` mixes two types: `State` and `Color`
+  at fail/enum_compared_with_other_type.cb:16:12
+   |
+16 |     println(s == c, s == n, n < s, s == "idle", s == 1.5)
+   |             ~ this is `State`
+   |               ^^ `==` needs both sides to be of one type
+   |                  ~ this is `Color`
+   |
+note: comeback, like Go, never converts between types by itself
+
+error[E0401]: `s == n` mixes two types: `State` and `int`
+  at fail/enum_compared_with_other_type.cb:16:20
+   |
+16 |     println(s == c, s == n, n < s, s == "idle", s == 1.5)
+   |                     ~ this is `State`
+   |                       ^^ `==` needs both sides to be of one type
+   |                          ~ this is `int`
+   |
+note: comeback, like Go, never converts between types by itself
+help: convert the member to its number
+   |
+16 |     println(s == c, int(s) == n, n < s, s == "idle", s == 1.5)
+   |                     ++++ +
+
+error[E0401]: `n < s` mixes two types: `int` and `State`
+  at fail/enum_compared_with_other_type.cb:16:28
+   |
+16 |     println(s == c, s == n, n < s, s == "idle", s == 1.5)
+   |                             ~ this is `int`
+   |                               ^ `<` needs both sides to be of one type
+   |                                 ~ this is `State`
+   |
+note: comeback, like Go, never converts between types by itself
+help: convert the member to its number
+   |
+16 |     println(s == c, s == n, n < int(s), s == "idle", s == 1.5)
+   |                                 ++++ +
+
+error[E0401]: `s == "idle"` mixes two types: `State` and a string
+  at fail/enum_compared_with_other_type.cb:16:35
+   |
+16 |     println(s == c, s == n, n < s, s == "idle", s == 1.5)
+   |                                    ~ this is `State`
+   |                                      ^^ `==` needs both sides to be of one type
+   |                                         ~~~~~~ this is a string
+   |
+note: comeback, like Go, never converts between types by itself
+
+error[E1202]: the constant `1.5` is no member of `State`
+  at fail/enum_compared_with_other_type.cb:16:51
+   |
+ 3 | type State enum {
+   |      ~~~~~ `State` is declared here, and its members are its only values
+  ...
+16 |     println(s == c, s == n, n < s, s == "idle", s == 1.5)
+   |                                                      ^^^ no member of `State` has the value 1.5
+   |
+note: a closed enum has only the values of its members; those of `State` are `Idle` (0), `Running` (1) and `Stopped` (2)
+help: name the member that is meant
+
+cb: found 5 errors; run `cb explain E0401` to read more about the first

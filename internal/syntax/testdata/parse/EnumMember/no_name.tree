@@ -1,0 +1,7 @@
+File package=main
+
+error[E0101]: expected the name of a member, found `=`
+  at EnumMember/no_name.cb:4:2
+  |
+4 |     = 1
+  |     ^ each line of an enum declares a member, as in `Idle` or `Idle = 1`

@@ -1,0 +1,61 @@
+error[E1202]: the constant `9` is no member of `State`
+  at fail/enum_conversion_of_constant_that_is_no_member.cb:17:13
+   |
+ 3 | type State enum {
+   |      ~~~~~ `State` is declared here, and its members are its only values
+  ...
+17 |     a := State(9)
+   |                ^ no member of `State` has the value 9
+   |
+note: a closed enum has only the values of its members; those of `State` are `Idle` (0), `Running` (1) and `Stopped` (2)
+help: name the member that is meant
+
+error[E1202]: `Idle`, which is 0, is no member of `Color`
+  at fail/enum_conversion_of_constant_that_is_no_member.cb:18:13
+   |
+ 9 | type Color enum uint8 {
+   |      ~~~~~ `Color` is declared here, and its members are its only values
+  ...
+18 |     b := Color(Idle)
+   |                ^^^^ no member of `Color` has the value 0
+   |
+note: a closed enum has only the values of its members; those of `Color` are `Red` (1) and `Green` (2)
+help: name the member that is meant
+
+error[E1202]: `big`, which is 300, is no member of `Color`
+  at fail/enum_conversion_of_constant_that_is_no_member.cb:19:13
+   |
+ 9 | type Color enum uint8 {
+   |      ~~~~~ `Color` is declared here, and its members are its only values
+  ...
+19 |     c := Color(big)
+   |                ^^^ no member of `Color` has the value 300
+   |
+note: a closed enum has only the values of its members; those of `Color` are `Red` (1) and `Green` (2)
+help: name the member that is meant
+
+error[E1202]: the constant `-1` is no member of `State`
+  at fail/enum_conversion_of_constant_that_is_no_member.cb:20:13
+   |
+ 3 | type State enum {
+   |      ~~~~~ `State` is declared here, and its members are its only values
+  ...
+20 |     d := State(-1)
+   |                ^^ no member of `State` has the value -1
+   |
+note: a closed enum has only the values of its members; those of `State` are `Idle` (0), `Running` (1) and `Stopped` (2)
+help: name the member that is meant
+
+error[E1202]: the constant `1.5` is no member of `State`
+  at fail/enum_conversion_of_constant_that_is_no_member.cb:21:13
+   |
+ 3 | type State enum {
+   |      ~~~~~ `State` is declared here, and its members are its only values
+  ...
+21 |     e := State(1.5)
+   |                ^^^ no member of `State` has the value 1.5
+   |
+note: a closed enum has only the values of its members; those of `State` are `Idle` (0), `Running` (1) and `Stopped` (2)
+help: name the member that is meant
+
+cb: found 5 errors; run `cb explain E1202` to read more about the first

@@ -1,0 +1,25 @@
+error[E1205]: `s`, which is of type `State`, cannot be converted to `float64`
+  at fail/enum_converted_to_float.cb:11:7
+   |
+11 |     a := float64(s)
+   |          ^^^^^^^^^^ `s` is a member of `State`, and `float64` is no integer type
+   |
+note: a closed enum converts with the integer types and with other closed enums, and with nothing else: `State(n)` of a number known when the program runs yields `State?`, and `int(v)` is the number of a member
+help: convert the member to its number first
+   |
+11 |     a := float64(int(s))
+   |                  ++++ +
+
+error[E1205]: `Stopped`, which is of type `State`, cannot be converted to `float32`
+  at fail/enum_converted_to_float.cb:12:7
+   |
+12 |     b := float32(Stopped)
+   |          ^^^^^^^^^^^^^^^^ `Stopped` is a member of `State`, and `float32` is no integer type
+   |
+note: a closed enum converts with the integer types and with other closed enums, and with nothing else: `State(n)` of a number known when the program runs yields `State?`, and `int(v)` is the number of a member
+help: convert the member to its number first
+   |
+12 |     b := float32(int(Stopped))
+   |                  ++++       +
+
+cb: found 2 errors; run `cb explain E1205` to read more about the first

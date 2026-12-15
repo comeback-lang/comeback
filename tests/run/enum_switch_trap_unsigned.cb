@@ -1,0 +1,31 @@
+package main
+
+import "unsafe"
+
+type Big enum uint64 {
+	Small = 1
+	Huge  = 0xFFFFFFFFFFFFFFFF
+}
+
+type Holder struct {
+	big Big
+}
+
+func (h Holder) size() int {
+	switch h.big {
+	case Small:
+		return 1
+	case Huge:
+		return 2
+	}
+}
+
+func main() {
+	h := Holder{big: Small}
+	println(h.size())
+	unsafe {
+		*unsafe.Ptr[uint64](unsafe.Addr(&h.big)) = 0xFFFFFFFFFFFFFFFE
+	}
+	defer println("deferred calls do not run: the error is fatal")
+	println(h.size())
+}

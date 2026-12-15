@@ -1,0 +1,13 @@
+error[E1202]: the constant `3` is no member of `State`
+  at fail/enum_case_that_is_no_member.cb:14:7
+   |
+ 3 | type State enum {
+   |      ~~~~~ `State` is declared here, and its members are its only values
+  ...
+14 |     case 3:
+   |          ^ no member of `State` has the value 3
+   |
+note: a closed enum has only the values of its members; those of `State` are `Idle` (0), `Running` (1) and `Stopped` (2)
+help: name the member that is meant
+
+cb: found 1 error; run `cb explain E1202` to read more about it

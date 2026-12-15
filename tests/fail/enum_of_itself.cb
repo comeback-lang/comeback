@@ -1,0 +1,9 @@
+package main
+
+type Loop enum Loop {
+	Once
+}
+
+func main() {
+	_ = Once
+}

@@ -1,0 +1,10 @@
+error[E1206]: `Ratio` is declared as an enum of `float64`, which is no integer type
+  at fail/enum_of_float.cb:3:17
+  |
+3 | type Ratio enum float64 {
+  |                 ^^^^^^^ expected an integer type
+  |
+note: the members of a closed enum are stored as the integer type that follows `enum`, and as an `int` when none is written
+help: write an integer type, as in `enum uint8 { ... }`, or leave the type out
+
+cb: found 1 error; run `cb explain E1206` to read more about it

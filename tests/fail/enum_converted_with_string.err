@@ -1,0 +1,39 @@
+error[E1205]: `s`, which is of type `State`, cannot be converted to `string`
+  at fail/enum_converted_with_string.cb:12:7
+   |
+12 |     a := string(s)
+   |          ^^^^^^^^^ `s` is a member of `State`, and `string` is no integer type
+   |
+note: a closed enum converts with the integer types and with other closed enums, and with nothing else: `State(n)` of a number known when the program runs yields `State?`, and `int(v)` is the number of a member
+note: in Go, `string(n)` of an integer is the text of the code point `n`: neither the name of the member nor its digits
+help: for the name, write a `String` method on `State` with a `switch` over its members
+
+error[E1205]: `text`, which is of type `string`, cannot be converted to `State`
+  at fail/enum_converted_with_string.cb:13:7
+   |
+13 |     b := State(text)
+   |          ^^^^^^^^^^^ `State` is a closed enum, and this is no integer
+   |
+note: a closed enum converts with the integer types and with other closed enums, and with nothing else: `State(n)` of a number known when the program runs yields `State?`, and `int(v)` is the number of a member
+note: the names of the members are not kept in the program, so no text is looked up among them
+help: compare the text in a `switch` and return the member for each: `case "Idle": return Idle`
+
+error[E1205]: `"Running"`, which is a string, cannot be converted to `State`
+  at fail/enum_converted_with_string.cb:14:7
+   |
+14 |     c := State("Running")
+   |          ^^^^^^^^^^^^^^^^ `State` is a closed enum, and this is no integer
+   |
+note: a closed enum converts with the integer types and with other closed enums, and with nothing else: `State(n)` of a number known when the program runs yields `State?`, and `int(v)` is the number of a member
+note: the names of the members are not kept in the program, so no text is looked up among them
+help: compare the text in a `switch` and return the member for each: `case "Idle": return Idle`
+
+error[E1205]: `s`, which is of type `State`, cannot be converted to `[]uint8`
+  at fail/enum_converted_with_string.cb:15:7
+   |
+15 |     d := []byte(s)
+   |          ^^^^^^^^^ `s` is a member of `State`, and `[]uint8` is no integer type
+   |
+note: a closed enum converts with the integer types and with other closed enums, and with nothing else: `State(n)` of a number known when the program runs yields `State?`, and `int(v)` is the number of a member
+
+cb: found 4 errors; run `cb explain E1205` to read more about the first

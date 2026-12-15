@@ -231,6 +231,8 @@ func stmtText(p Program, f Func, s Stmt) string {
 		}
 	case RvConvert:
 		value = p.Types.String(PlaceType(p, f, s.Dest)) + "(" + a + ")"
+	case RvMember:
+		value = "member " + p.Types.String(PlaceType(p, f, s.Dest)) + "(" + a + ")"
 	case RvLen:
 		value = "len(" + a + ")"
 	case RvCap:
@@ -472,6 +474,8 @@ func termText(p Program, f Func, t Term) string {
 		return "resume"
 	case TermUnreachable:
 		return "unreachable"
+	case TermTrap:
+		return "trap " + operandText(p, f, t.A)
 	case TermSwitch:
 		parts := []string{}
 		for alt, target := range t.Targets {

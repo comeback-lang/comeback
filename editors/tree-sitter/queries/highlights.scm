@@ -43,6 +43,9 @@
 (const_spec
   name: (identifier) @constant)
 
+(enum_member
+  name: (identifier) @constant)
+
 ((identifier) @boolean
   (#any-of? @boolean "true" "false"))
 

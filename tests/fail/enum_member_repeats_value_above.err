@@ -1,0 +1,34 @@
+error[E1201]: members `Low` and `Middle` of `Level` have the same value, 1
+  at fail/enum_member_repeats_value_above.cb:5:2
+  |
+4 |     Low = 1
+  |     ~~~ `Low` is 1 here
+5 |     Middle
+  |     ^^^^^^ `Middle` is 1 here
+  |
+note: the members of a closed enum are its values, so each has a value of its own: a `switch` could not tell the two apart, and nothing could say which name the value has
+note: `Middle` is given no value, so it repeats the line above that gives one, `= 1`, as a line of a `const` block does; that line counts when it is written with `iota`
+note: `High` repeats that line too
+help: to give `Low` a second name, declare it outside the enum: `const Middle = Low`
+help: count on from `Low`: write its value with `iota`, which is the number of the line
+  |
+4 |     Low = iota + 1
+  |           ++++++
+
+error[E1201]: members `B` and `C` of `Mixed` have the same value, 5
+  at fail/enum_member_repeats_value_above.cb:12:2
+   |
+11 |     B = 5
+   |     ~ `B` is 5 here
+12 |     C
+   |     ^ `C` is 5 here
+   |
+note: the members of a closed enum are its values, so each has a value of its own: a `switch` could not tell the two apart, and nothing could say which name the value has
+note: `C` is given no value, so it repeats the line above that gives one, `= 5`, as a line of a `const` block does; that line counts when it is written with `iota`
+help: to give `B` a second name, declare it outside the enum: `const C = B`
+help: count on from `B`: write its value with `iota`, which is the number of the line
+   |
+11 |     B = iota + 4
+   |         ~~~~~~~~
+
+cb: found 2 errors; run `cb explain E1201` to read more about the first

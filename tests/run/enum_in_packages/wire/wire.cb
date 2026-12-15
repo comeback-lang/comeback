@@ -1,0 +1,43 @@
+// Package wire names the messages of a protocol.
+package wire
+
+// Opcode is the first byte of a message. Its member reserved is not exported: a switch
+// outside this package cannot name it, so each such switch has a default, and a member
+// added later breaks none of them.
+type Opcode enum uint8 {
+	Query     = 'Q'
+	Parse     = 'P'
+	Terminate = 'X'
+	reserved  = 'r'
+}
+
+// First is another name of a member.
+const First = Query
+
+// Name returns the name of an opcode. Inside the package the switch names every
+// member, the one that is not exported too.
+func (o Opcode) Name() string {
+	switch o {
+	case Query:
+		return "query"
+	case Parse:
+		return "parse"
+	case Terminate:
+		return "terminate"
+	case reserved:
+		return "reserved"
+	}
+}
+
+// Decode reads the opcode of a message.
+func Decode(message []byte) Opcode? {
+	if len(message) == 0 {
+		return none
+	}
+	return Opcode(message[0])
+}
+
+// Reserved reports whether an opcode is the one this package keeps to itself.
+func Reserved(o Opcode) bool {
+	return o == reserved
+}

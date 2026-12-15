@@ -1,0 +1,12 @@
+error[E0101]: a member of an enum is given its value with `=`, not `:=`
+  at fail/enum_member_defined_with_colon.cb:4:7
+  |
+4 |     Idle := 0
+  |          ^^ expected `=`
+  |
+help: write `=`
+  |
+4 |     Idle := 0
+  |          -
+
+cb: found 1 error; run `cb explain E0101` to read more about it

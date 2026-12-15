@@ -424,6 +424,8 @@ func (fl *flow) walk(edge func(to int32, st state)) {
 	case mir.TermPanic:
 		fl.operand(t.A, t.Span)
 		unwind()
+	case mir.TermTrap:
+		fl.operand(t.A, t.Span)
 	case mir.TermCompare:
 		fl.operand(t.X, t.Span)
 		fl.operand(t.Y, t.Span)

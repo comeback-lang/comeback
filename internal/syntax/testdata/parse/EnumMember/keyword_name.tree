@@ -1,0 +1,11 @@
+File package=main
+
+error[E0101]: expected `}`, found `func`
+  at EnumMember/keyword_name.cb:4:2
+  |
+3 | type State enum {
+  |                 ~ this `{` has no matching `}`
+4 |     func
+  |     ^^^^ a declaration begins here, and the enum above it is still open
+  |
+help: add `}` after the last member of the enum

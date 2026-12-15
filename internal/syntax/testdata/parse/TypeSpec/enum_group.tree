@@ -1,10 +1,15 @@
 File package=main
-
-error[E0199]: closed enums are not supported yet
-  at TypeSpec/enum_group.cb:4:8
-  |
-4 |     Level enum { Low; High }
-  |           ^^^^ not supported by this version of cb
-  |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: until then, Go's form compiles: `type Level int` with a `const` block and `iota`; it is open, so nothing checks that a value is a member or that a switch names every member
+  TypeDecl grouped
+    TypeSpec
+      name: Ident Level
+      type: EnumType
+        members:
+          ConstSpec
+            names:
+              Ident Low
+          ConstSpec
+            names:
+              Ident High
+    TypeSpec
+      name: Ident Other
+      type: Ident int

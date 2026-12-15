@@ -1,0 +1,2 @@
+fatal error: a value of State that is no member reached a switch (7)
+  at enum_switch_trap.cb:11:2

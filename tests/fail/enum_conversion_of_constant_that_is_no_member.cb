@@ -1,0 +1,23 @@
+package main
+
+type State enum {
+	Idle
+	Running
+	Stopped
+}
+
+type Color enum uint8 {
+	Red = iota + 1
+	Green
+}
+
+const big uint16 = 300
+
+func main() {
+	a := State(9)
+	b := Color(Idle)
+	c := Color(big)
+	d := State(-1)
+	e := State(1.5)
+	_, _, _, _, _ = a, b, c, d, e
+}

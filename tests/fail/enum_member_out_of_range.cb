@@ -1,0 +1,15 @@
+package main
+
+type Small enum uint8 {
+	Low  = -1
+	High = 256
+	Fine = 255
+}
+
+type Signed enum int8 {
+	Over = 128
+}
+
+func main() {
+	_, _ = Fine, Over
+}

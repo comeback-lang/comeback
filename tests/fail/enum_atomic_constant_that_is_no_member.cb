@@ -1,0 +1,20 @@
+package main
+
+import "unsafe"
+
+type State enum {
+	Idle
+	Running
+	Stopped
+}
+
+func main() {
+	s := Idle
+	p := unsafe.Addr(&s)
+	n := 1
+	unsafe {
+		unsafe.AtomicStore(p, 5)
+		unsafe.AtomicSwap(p, n)
+		println(unsafe.AtomicCompareAndSwap(p, Idle, 9))
+	}
+}

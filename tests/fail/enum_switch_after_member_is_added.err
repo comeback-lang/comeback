@@ -1,0 +1,16 @@
+error[E1204]: this `switch` does not name every member of `State`
+  at fail/enum_switch_after_member_is_added.cb:12:9
+   |
+ 3 | type State enum {
+   |      ~~~~~ the members of `State` are declared here
+  ...
+12 |     switch s {
+   |            ^ no case for `Paused`
+   |
+note: a `switch` on a closed enum has a case for every member, or a `default`; that is how the compiler shows every place a new member has to be dealt with
+help: add the missing case
+   |
+19 |     case Paused:
+   |     ++++++++++++
+
+cb: found 1 error; run `cb explain E1204` to read more about it

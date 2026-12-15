@@ -1,0 +1,15 @@
+package main
+
+type State enum {
+	Idle
+	Running
+	Stopped
+}
+
+func main() {
+	s := Running
+	a := -s
+	b := +s
+	c := ^s
+	_, _, _ = a, b, c
+}

@@ -1,0 +1,30 @@
+package main
+
+type State enum {
+	Idle
+	Running
+}
+
+// The lines below a line with a mistake repeat it: the mistake is reported once.
+type Next enum {
+	First = Idle + 1
+	Second
+	Third
+}
+
+type Words enum {
+	Alpha = "a"
+	Beta
+	Gamma
+}
+
+// Two lines repeat the line above them: one message, which names the other line.
+type Color enum uint8 {
+	Red = 1
+	Green
+	Blue
+}
+
+func main() {
+	println(int(Red))
+}

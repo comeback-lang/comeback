@@ -199,7 +199,7 @@ func (e *emitter) parts(u types.Type, wanted func(t types.Type) bool, do func(at
 // given its address. The function is written when first asked for.
 func (e *emitter) dropping(t types.Type) string {
 	T := e.p.Types
-	u := T.Underlying(t)
+	u := T.Stored(t)
 	if T.IsDynamic(u) {
 		// One routine frees the interface values of every type: what they hold says how.
 		return e.rt("cb.iface.drop")
@@ -270,7 +270,7 @@ func (e *emitter) dropping(t types.Type) string {
 // value of a copy type holds, given its address.
 func (e *emitter) keeping(t types.Type) string {
 	T := e.p.Types
-	u := T.Underlying(t)
+	u := T.Stored(t)
 	if name, ok := e.keeps[u]; ok {
 		return name
 	}
@@ -309,7 +309,7 @@ func (e *emitter) cloneAt(at string, t types.Type) {
 // type at an address a value of its own. The function is written when first asked for.
 func (e *emitter) cloning(t types.Type) string {
 	T := e.p.Types
-	u := T.Underlying(t)
+	u := T.Stored(t)
 	if name, ok := e.clones[u]; ok {
 		return name
 	}

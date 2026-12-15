@@ -1,0 +1,14 @@
+error[E1206]: type `Mode` is defined over `State`, a closed enum
+  at fail/enum_type_defined_over_enum.cb:9:11
+  |
+9 | type Mode State
+  |           ^^^^^ `Mode` would have the set of `State` and no member of its own
+  |
+note: the members of `State` are of type `State`, so every value of `Mode` would be written with a conversion; this version of comeback has no such type
+help: for a type with members of its own, declare a second enum: `type Mode enum { ... }`
+help: declare `Mode` as another name of `State`
+  |
+9 | type Mode = State
+  |           +
+
+cb: found 1 error; run `cb explain E1206` to read more about it

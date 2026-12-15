@@ -1,0 +1,55 @@
+error[E0402]: `s` is of type `State`, but variable `n` is `int`
+  at fail/enum_where_integer_is_expected.cb:15:14
+   |
+15 |     var n int = s
+   |           ~~~ variable `n` is declared here
+   |                 ^ expected `int`, found `State`
+   |
+note: a closed enum is no integer: its values are names from a fixed set, and a member has a number only as what it is stored as
+help: convert the member to its number
+   |
+15 |     var n int = int(s)
+   |                 ++++ +
+
+error[E0402]: `s` is of type `State`, but variable `f` is `float64`
+  at fail/enum_where_integer_is_expected.cb:16:18
+   |
+16 |     var f float64 = s
+   |           ~~~~~~~ variable `f` is declared here
+   |                     ^ expected `float64`, found `State`
+   |
+note: a closed enum converts with the integer types only
+help: convert the member to its number, and that to `float64`
+   |
+16 |     var f float64 = float64(int(s))
+   |                     ++++++++++++ ++
+
+error[E0402]: `Stopped` is of type `State`, but variable `u` is `uint8`
+  at fail/enum_where_integer_is_expected.cb:17:16
+   |
+17 |     var u uint8 = Stopped
+   |           ~~~~~ variable `u` is declared here
+   |                   ^^^^^^^ expected `uint8`, found `State`
+   |
+note: a closed enum is no integer: its values are names from a fixed set, and a member has a number only as what it is stored as
+help: convert the member to its number
+   |
+17 |     var u uint8 = uint8(Stopped)
+   |                   ++++++       +
+
+error[E0402]: `s` is of type `State`, but parameter `n` of `double` is `int`
+  at fail/enum_where_integer_is_expected.cb:18:13
+   |
+ 9 | func double(n int) int {
+   |             ~ parameter `n` of `double` is declared here
+  ...
+18 |     n = double(s)
+   |                ^ expected `int`, found `State`
+   |
+note: a closed enum is no integer: its values are names from a fixed set, and a member has a number only as what it is stored as
+help: convert the member to its number
+   |
+18 |     n = double(int(s))
+   |                ++++ +
+
+cb: found 4 errors; run `cb explain E0402` to read more about the first

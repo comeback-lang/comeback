@@ -171,6 +171,9 @@ func (t Table) extent(x Type, l Layout) extent {
 		return row([]extent{pointer, word, word})
 	case KindMap, KindPointer, KindRaw:
 		return pointer
+	case KindEnum:
+		// A closed enum is stored as the integer type under it.
+		return t.extent(n.elem, l)
 	case KindFunc:
 		// Two words: the code, and what the function captured.
 		return row([]extent{pointer, pointer})

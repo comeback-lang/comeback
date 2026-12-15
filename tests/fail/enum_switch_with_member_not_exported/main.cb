@@ -1,0 +1,39 @@
+package main
+
+import "example.com/app/wire"
+
+func kind(op wire.Opcode) string {
+	switch op {
+	case wire.Query, wire.Parse:
+		return "a request"
+	case wire.Terminate:
+		return "the end"
+	}
+}
+
+func count(l wire.Level) int {
+	n := 0
+	switch l {
+	case wire.Low:
+		n = 1
+	}
+	return n
+}
+
+// byNumber writes the number of the member that is not exported. That names no member
+// outside the package, so the switch still needs its default.
+func byNumber(op wire.Opcode) string {
+	switch op {
+	case wire.Query, wire.Parse, wire.Terminate:
+		return "exported"
+	case 'r':
+		return "written by its number"
+	}
+}
+
+func main() {
+	op := wire.Decode('Q') or { wire.Terminate }
+	println(kind(op), count(wire.High), byNumber(op))
+	var kept wire.Opcode = wire.reserved
+	println(kept == 'r', kept == 'z')
+}

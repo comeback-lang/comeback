@@ -1,0 +1,15 @@
+package main
+
+type State enum {
+	Idle
+	Running
+	Stopped
+}
+
+func main() {
+	names := []string{"idle", "running", "stopped"}
+	table := [3]int{}
+	s, t, u, v := Running, Idle, Idle, Stopped
+	println(names[s], table[Stopped], "text"[t])
+	println(names[u:], names[:v])
+}

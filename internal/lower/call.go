@@ -99,6 +99,11 @@ func (l *lowerer) call(node int32) []mir.Operand {
 	switch target.Kind {
 	case check.CallConversion:
 		return []mir.Operand{l.conversion(node)}
+	case check.CallToEnum:
+		// The checked conversion: an optional of the enum, tested on the value as it
+		// stands.
+		x := l.value(l.tree.ListAt(n.B, 0), types.Invalid)
+		return []mir.Operand{l.compute(l.typeOf(node), mir.Stmt{Rv: mir.RvMember, A: x}, n.Span)}
 	case check.CallBuiltin:
 		return l.builtin(node, target.Builtin)
 	case check.CallInterface:

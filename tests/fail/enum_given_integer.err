@@ -1,0 +1,45 @@
+error[E0402]: `n` is of type `int`, but variable `s` is `State`
+  at fail/enum_given_integer.cb:19:16
+   |
+19 |     var s State = n
+   |           ~~~~~ variable `s` is declared here
+   |                   ^ expected `State`, found `int`
+   |
+note: a closed enum has only the values of its members, so a number becomes a `State` by a conversion that is checked
+help: `State(n)` yields `State?`, which is none when no member of `State` has the value: say what happens then, as in `State(n) or { ... }`
+
+error[E0402]: `b` is of type `uint8`, but parameter `s` of `set` is `State`
+  at fail/enum_given_integer.cb:20:6
+   |
+14 | func set(s State) {}
+   |          ~ parameter `s` of `set` is declared here
+  ...
+20 |     set(b)
+   |         ^ expected `State`, found `uint8`
+   |
+note: a closed enum has only the values of its members, so a number becomes a `State` by a conversion that is checked
+help: `State(b)` yields `State?`, which is none when no member of `State` has the value: say what happens then, as in `State(b) or { ... }`
+
+error[E0402]: `n` is of type `int`, but variable `s` is `State`
+  at fail/enum_given_integer.cb:21:6
+   |
+19 |     var s State = n
+   |         ~ variable `s` is declared here
+20 |     set(b)
+21 |     s = n
+   |         ^ expected `State`, found `int`
+   |
+note: a closed enum has only the values of its members, so a number becomes a `State` by a conversion that is checked
+help: `State(n)` yields `State?`, which is none when no member of `State` has the value: say what happens then, as in `State(n) or { ... }`
+
+error[E0402]: `s` is of type `State`, but variable `c` is `Color`
+  at fail/enum_given_integer.cb:22:16
+   |
+22 |     var c Color = s
+   |           ~~~~~ variable `c` is declared here
+   |                   ^ expected `Color`, found `State`
+   |
+note: a closed enum has only the values of its members, so a member of another enum becomes a `Color` by a conversion that is checked
+help: `Color(s)` yields `Color?`, which is none when no member of `Color` has the value: say what happens then, as in `Color(s) or { ... }`
+
+cb: found 4 errors; run `cb explain E0402` to read more about the first

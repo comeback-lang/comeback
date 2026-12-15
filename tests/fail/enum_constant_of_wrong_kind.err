@@ -1,0 +1,27 @@
+error[E0402]: `"idle"` is a string, but variable `s` is `State`
+  at fail/enum_constant_of_wrong_kind.cb:10:16
+   |
+10 |     var s State = "idle"
+   |           ~~~~~ variable `s` is declared here
+   |                   ^^^^^^ expected `State`, found a string
+
+error[E1202]: the constant `1.5` is no member of `State`
+  at fail/enum_constant_of_wrong_kind.cb:11:16
+   |
+ 3 | type State enum {
+   |      ~~~~~ `State` is declared here, and its members are its only values
+  ...
+11 |     var t State = 1.5
+   |                   ^^^ no member of `State` has the value 1.5
+   |
+note: a closed enum has only the values of its members; those of `State` are `Idle` (0), `Running` (1) and `Stopped` (2)
+help: name the member that is meant
+
+error[E0402]: `true` is a boolean, but variable `u` is `State`
+  at fail/enum_constant_of_wrong_kind.cb:12:16
+   |
+12 |     var u State = true
+   |           ~~~~~ variable `u` is declared here
+   |                   ^^^^ expected `State`, found a boolean
+
+cb: found 3 errors; run `cb explain E0402` to read more about the first

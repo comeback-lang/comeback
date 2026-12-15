@@ -1,0 +1,115 @@
+func main.name(_0 s State) (_1 string) {
+    _2 State
+    _3 bool
+    _4 bool
+    _5 bool
+b0:
+    _2 = _0
+    _3 = _2 == 0
+    branch _3, b1, b6
+b1:
+    _1 = "idle"
+    return
+b2:
+    _1 = "running"
+    return
+b3:
+    _1 = "stopped"
+    return
+b4:
+    unreachable
+b5:
+    trap _2
+b6:
+    _4 = _2 == 1
+    branch _4, b2, b7
+b7:
+    _5 = _2 == 2
+    branch _5, b3, b8
+b8:
+    goto b5
+b9:
+    goto b4
+b10:
+    goto b4
+b11:
+    goto b4
+}
+
+func main.decode(_0 b uint8) (_1 Opcode?) {
+    _2 Opcode?
+b0:
+    _2 = member Opcode?(_0)
+    _1 = _2
+    end _2
+    return
+b1:
+    unreachable
+}
+
+func main.next(_0 s State) (_1 State) {
+    _2 bool
+    _3 int
+    _4 int
+    _5 State?
+    _6 State
+b0:
+    _2 = _0 == 0
+    branch _2, b1, b2
+b1:
+    _1 = 1
+    return
+b2:
+    _3 = int(_0)
+    _4 = _3 + 1
+    _5 = member State?(_4)
+    switch _5 [none: b4, some: b5]
+b3:
+    goto b2
+b4:
+    end _5
+    _6 = 2
+    goto b6
+b5:
+    _6 = _5.some
+    end _5
+    goto b6
+b6:
+    _1 = _6
+    return
+b7:
+    unreachable
+}
+
+func main.main() {
+    _0 State
+    _1 string
+    _2 Opcode?
+    _3 Opcode
+    _4 op Opcode
+    _5 uint8
+b0:
+    _0 = call main.next(0) -> b1
+b1:
+    _1 = call main.name(_0) -> b2
+b2:
+    println(_1)
+    drop _1
+    end _1
+    _2 = call main.decode(81) -> b3
+b3:
+    switch _2 [none: b5, some: b4]
+b4:
+    _3 = _2.some
+    _4 = _3
+    end _2
+    _5 = uint8(_4)
+    println(_5)
+    end _4
+    goto b6
+b5:
+    end _2
+    goto b6
+b6:
+    return
+}

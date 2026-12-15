@@ -1,0 +1,40 @@
+package main
+
+import "unsafe"
+
+type State enum {
+	Idle
+	Running
+}
+
+func name(s State) string {
+	switch s {
+	case Idle:
+		return "idle"
+	case Running:
+		return "running"
+	}
+}
+
+func withDefault(s State) string {
+	switch s {
+	case Idle:
+		return "idle"
+	default:
+		return "something else"
+	}
+}
+
+func main() {
+	s := Running
+	println(name(s))
+	// Only `unsafe` code can make a value that is no member.
+	unsafe {
+		*unsafe.Ptr[int](unsafe.Addr(&s)) = 7
+	}
+	// A switch with a default runs it, as written.
+	println(withDefault(s))
+	// A switch that names every member ends the program there.
+	println(name(s))
+	println("not reached")
+}

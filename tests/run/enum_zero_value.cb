@@ -1,0 +1,75 @@
+package main
+
+// State has a member with the value 0, which is its zero value.
+type State enum {
+	Idle
+	Running
+}
+
+// Shifted has its 0 on the second line.
+type Shifted enum int8 {
+	Below = iota - 1
+	Middle
+	Above
+}
+
+// Opcode has no member with the value 0, so it has no zero value: every place of the
+// type is given a member.
+type Opcode enum uint8 {
+	Query = 'Q'
+	Parse = 'P'
+}
+
+type Conn struct {
+	state State
+	name  string
+}
+
+type Message struct {
+	op   Opcode
+	size int
+}
+
+type Slot struct {
+	op Opcode?
+}
+
+var global State
+var first Opcode = Query
+
+func pick(parse bool) Opcode {
+	var op Opcode
+	if parse {
+		op = Parse
+	} else {
+		op = Query
+	}
+	return op
+}
+
+func main() {
+	var s State
+	var m Shifted
+	var c Conn
+	var a [3]State
+	list := make([]State, 2)
+	println(s == Idle, m == Middle, c.state == Idle, a[2] == Idle, list[1] == Idle, global == Idle)
+
+	// With no zero value: a member where the value is made.
+	msg := Message{op: Parse, size: 4}
+	ops := []Opcode{Query, Parse}
+	ops = append(ops, first)
+	grid := [2]Opcode{Parse, Query}
+	room := make([]Opcode, 0, 4)
+	room = append(room, pick(true), pick(false))
+	println(msg.op == Parse, len(ops), grid[0] == Parse, room[0] == Parse, room[1] == Query)
+
+	// An optional of it always has a zero value: none.
+	var maybe Opcode?
+	var slot Slot
+	println(maybe == none, slot.op == none)
+	maybe = Query
+	println(maybe == Query)
+	found := map[string]Opcode{"q": Query}
+	println(found["q"] == Query, found["x"] == none)
+}

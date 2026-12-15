@@ -1,0 +1,31 @@
+error[E1203]: `unsafe.AtomicAdd` computes with a number, and `p` points at a `State`, a closed enum
+  at fail/enum_atomic_arithmetic.cb:16:20
+   |
+16 |         unsafe.AtomicAdd(p, 1)
+   |                          ^ the result could be a value that no member of `State` has
+   |
+note: a closed enum has only the values of its members, so its values are compared and never computed with
+note: `unsafe.AtomicLoad`, `unsafe.AtomicStore`, `unsafe.AtomicSwap` and `unsafe.AtomicCompareAndSwap` work on a closed enum: they read and write members
+help: to go from one member to another in one step, write `unsafe.AtomicCompareAndSwap(p, old, new)` with the two members
+
+error[E1203]: `unsafe.AtomicAnd` computes with a number, and `p` points at a `State`, a closed enum
+  at fail/enum_atomic_arithmetic.cb:17:20
+   |
+17 |         unsafe.AtomicAnd(p, Running)
+   |                          ^ the result could be a value that no member of `State` has
+   |
+note: a closed enum has only the values of its members, so its values are compared and never computed with
+note: `unsafe.AtomicLoad`, `unsafe.AtomicStore`, `unsafe.AtomicSwap` and `unsafe.AtomicCompareAndSwap` work on a closed enum: they read and write members
+help: to go from one member to another in one step, write `unsafe.AtomicCompareAndSwap(p, old, new)` with the two members
+
+error[E1203]: `unsafe.AtomicOr` computes with a number, and `p` points at a `State`, a closed enum
+  at fail/enum_atomic_arithmetic.cb:18:19
+   |
+18 |         unsafe.AtomicOr(p, Stopped)
+   |                         ^ the result could be a value that no member of `State` has
+   |
+note: a closed enum has only the values of its members, so its values are compared and never computed with
+note: `unsafe.AtomicLoad`, `unsafe.AtomicStore`, `unsafe.AtomicSwap` and `unsafe.AtomicCompareAndSwap` work on a closed enum: they read and write members
+help: to go from one member to another in one step, write `unsafe.AtomicCompareAndSwap(p, old, new)` with the two members
+
+cb: found 3 errors; run `cb explain E1203` to read more about the first

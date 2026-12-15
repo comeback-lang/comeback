@@ -1,0 +1,15 @@
+package main
+
+type Perm enum {
+	Read = iota + 1
+	Write
+	Exec = 4
+}
+
+func main() {
+	a := Read | Write
+	b := a & Exec
+	c := Read ^ Exec
+	d := Read &^ Write
+	_, _, _, _ = a, b, c, d
+}

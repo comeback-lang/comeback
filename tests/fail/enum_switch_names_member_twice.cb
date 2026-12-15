@@ -1,0 +1,19 @@
+package main
+
+type State enum {
+	Idle
+	Running
+	Stopped
+}
+
+const Default = Idle
+
+func main() {
+	s := Idle
+	switch s {
+	case Idle, Running:
+	case Stopped, Idle:
+	case Default:
+	case 1:
+	}
+}

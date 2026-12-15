@@ -1,0 +1,32 @@
+error[E1203]: the operator `-` is not defined on `State`, a closed enum
+  at fail/enum_unary_operator.cb:11:7
+   |
+11 |     a := -s
+   |          ^ the result could be a value that no member of `State` has
+   |           ~ this is a `State`
+   |
+note: a closed enum has only the values of its members, so its values are compared and never computed with
+help: compute with the number and convert the result, which is checked and yields `State?`: `State(-int(s))`
+
+error[E1203]: the operator `+` is not defined on `State`, a closed enum
+  at fail/enum_unary_operator.cb:12:7
+   |
+12 |     b := +s
+   |          ^ the result could be a value that no member of `State` has
+   |           ~ this is a `State`
+   |
+note: a closed enum has only the values of its members, so its values are compared and never computed with
+help: compute with the number and convert the result, which is checked and yields `State?`: `State(+int(s))`
+
+error[E1203]: the operator `^` is not defined on `State`, a closed enum
+  at fail/enum_unary_operator.cb:13:7
+   |
+13 |     c := ^s
+   |          ^ the result could be a value that no member of `State` has
+   |           ~ this is a `State`
+   |
+note: a closed enum has only the values of its members, so its values are compared and never computed with
+note: flags that are combined are written in Go's form, a defined integer type with a `const` block: that form stays open, so `Read | Write` is a value of it
+help: compute with the number and convert the result, which is checked and yields `State?`: `State(^int(s))`
+
+cb: found 3 errors; run `cb explain E1203` to read more about the first

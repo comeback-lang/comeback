@@ -1,0 +1,46 @@
+// A closed enum in the MIR. A member is a constant of the type. A conversion of a value
+// known only when the program runs is the test of the members, `member`, which yields
+// an optional. A switch that names every member and has no default ends in `trap` on the
+// way that no member takes.
+package main
+
+type State enum int {
+	Idle
+	Running
+	Stopped
+}
+
+type Opcode enum uint8 {
+	Parse = 'P'
+	Query = 'Q'
+	Sync  = 'S'
+}
+
+func name(s State) string {
+	switch s {
+	case Idle:
+		return "idle"
+	case Running:
+		return "running"
+	case Stopped:
+		return "stopped"
+	}
+}
+
+func decode(b uint8) Opcode? {
+	return Opcode(b)
+}
+
+func next(s State) State {
+	if s == Idle {
+		return Running
+	}
+	return State(int(s) + 1) or { Stopped }
+}
+
+func main() {
+	println(name(next(Idle)))
+	if op := decode(0x51) {
+		println(uint8(op))
+	}
+}

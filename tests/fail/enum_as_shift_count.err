@@ -1,0 +1,37 @@
+error[E0424]: a shift count must be an integer, and `s` is of type `State`, a closed enum
+  at fail/enum_as_shift_count.cb:12:13
+   |
+12 |     println(1<<s, n>>t, n<<Stopped)
+   |                ^ a member of `State`, not a number
+   |
+note: a closed enum is no integer: its values are names from a fixed set, and a member has a number only as what it is stored as
+help: convert it to its number
+   |
+12 |     println(1<<int(s), n>>t, n<<Stopped)
+   |                ++++ +
+
+error[E0424]: a shift count must be an integer, and `t` is of type `State`, a closed enum
+  at fail/enum_as_shift_count.cb:12:19
+   |
+12 |     println(1<<s, n>>t, n<<Stopped)
+   |                      ^ a member of `State`, not a number
+   |
+note: a closed enum is no integer: its values are names from a fixed set, and a member has a number only as what it is stored as
+help: convert it to its number
+   |
+12 |     println(1<<s, n>>int(t), n<<Stopped)
+   |                      ++++ +
+
+error[E0424]: a shift count must be an integer, and `Stopped` is of type `State`, a closed enum
+  at fail/enum_as_shift_count.cb:12:25
+   |
+12 |     println(1<<s, n>>t, n<<Stopped)
+   |                            ^^^^^^^ a member of `State`, not a number
+   |
+note: a closed enum is no integer: its values are names from a fixed set, and a member has a number only as what it is stored as
+help: convert it to its number
+   |
+12 |     println(1<<s, n>>t, n<<int(Stopped))
+   |                            ++++       +
+
+cb: found 3 errors; run `cb explain E0424` to read more about the first

@@ -6,6 +6,7 @@
   (block)
   (literal_value)
   (field_declaration_list)
+  (enum_member_list)
   (interface_type)
   (import_spec_list)
   (parameter_list)
@@ -29,6 +30,9 @@
   "}" @indent.branch)
 
 (field_declaration_list
+  "}" @indent.branch)
+
+(enum_member_list
   "}" @indent.branch)
 
 (interface_type
