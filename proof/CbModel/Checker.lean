@@ -64,10 +64,15 @@ structure APath where
   deriving Repr, BEq, DecidableEq, Inhabited
 
 /-- One way a loan may be: a place it may reach, and loans it was surely made through when
-it reaches that place. -/
+it reaches that place. Where it was reached through the loan of a key, it may also keep the
+steps it took from the place of that loan, exactly: two ways reached through one loan by
+steps that lead apart reach different places, wherever that loan is. A read uses them
+(`readStale`), and `normalize` keeps ways apart by them; where they are not known they are
+`none`. -/
 structure Way where
   path : APath
   through : List Key
+  rel : Option (Key × List Step) := none
   deriving Repr, BEq, Inhabited
 
 /-- The loan of one key, summed up over the states the machine can be in. -/
@@ -130,6 +135,8 @@ structure Ctx where
   f : Func
   /-- The locals that borrow and are written through somewhere in the function. -/
   writers : List Nat
+  /-- The locals made from one that is written through, which keep its hold: see `keepers`. -/
+  keepers : List Nat
   /-- How many steps a place a loan reaches is known by exactly. -/
   limit : Nat
 
@@ -149,7 +156,7 @@ def APath.within (a b : APath) : Bool :=
 
 /-- Whether every loan the way `a` stands for is one `b` stands for. -/
 def Way.within (a b : Way) : Bool :=
-  a.path.within b.path && b.through.all a.through.contains
+  a.path.within b.path && b.through.all a.through.contains && (b.rel.isNone || b.rel == a.rel)
 
 /-- The longest start two lists of steps have in common. -/
 def commonStart : List Step → List Step → List Step
@@ -164,22 +171,28 @@ for leave. -/
 def addWay (acc : List Way) (w : Way) : List Way :=
   if acc.any w.within then acc else (acc.filter fun v => !v.within w) ++ [w]
 
+/-- The ways that `normalize` cuts back to one: those that start at one local and were
+reached by the same steps from the same loan, or by steps not known. -/
+def Way.group (w : Way) : Nat × Option (Key × List Step) := (w.path.path.root, w.rel)
+
 /-- A list of ways with none that another one stands for already, and, past `maxPaths`, cut
-back for each local to what its places have in common, made through what they all were. -/
+back for each group (see `Way.group`) to what its places have in common, made through what
+they all were. -/
 def normalize (ws : List Way) : List Way :=
   let kept := ws.foldl addWay []
   if kept.length ≤ maxPaths then kept
   else
-    let roots := kept.foldl (fun acc w => if acc.contains w.path.path.root then acc else acc ++ [w.path.path.root]) []
-    roots.map fun r =>
-      let mine := kept.filter (·.path.path.root == r)
+    let groups := kept.foldl (fun acc w => if acc.contains w.group then acc else acc ++ [w.group]) []
+    groups.map fun g =>
+      let mine := kept.filter (·.group == g)
       match mine with
-      | [] => { path := { path := { root := r, steps := [] }, exact := false }, through := [] }
+      | [] => { path := { path := { root := g.1, steps := [] }, exact := false }, through := [] }
       | w :: rest =>
-        { path := { path := { root := r,
+        { path := { path := { root := g.1,
                               steps := rest.foldl (fun acc v => commonStart acc v.path.path.steps) w.path.path.steps },
                     exact := false },
-          through := rest.foldl (fun acc v => acc.filter v.through.contains) w.through }
+          through := rest.foldl (fun acc v => acc.filter v.through.contains) w.through,
+          rel := if rest.all (·.rel == w.rel) then w.rel else none }
 
 /-- A place reached by further steps, known exactly while its path is at most `limit` steps
 long. -/
@@ -262,7 +275,8 @@ def ATarget.paths (t : ATarget) : List APath := t.ways.map (·.path)
 
 /-- The part of a target that its elements, or its entries, are. -/
 def ATarget.elem (limit : Nat) (t : ATarget) : ATarget :=
-  { t with ways := t.ways.map fun w => { w with path := w.path.extend limit [.elem] } }
+  { t with ways := t.ways.map fun w =>
+      { w with path := w.path.extend limit [.elem], rel := w.rel.map fun (k, xs) => (k, xs ++ [.elem]) } }
 
 /-- Where a place may lead. A place that starts at a local that borrows is reached through
 the loan of that local, which is a use of the loan. -/
@@ -273,7 +287,8 @@ def resolve (c : Ctx) (p : Place) : AM ATarget := do
   if borrows l then
     let loan ← loanOf p.root.toNat
     pure { ways := normalize (loan.ways.map fun w =>
-             { path := w.path.extend c.limit steps, through := loan.key :: w.through }),
+             { path := w.path.extend c.limit steps, through := loan.key :: w.through,
+               rel := some (loan.key, steps) }),
            via := some loan.key }
   else
     pure { ways := [{ path := APath.extend c.limit steps { path := { root := p.root.toNat, steps := [] }, exact := true },
@@ -288,22 +303,58 @@ initialization: a variable "must be assigned on every path before it is used"). 
 def mustHold (t : ATarget) : AM Unit := do
   if (← get).empty.any fun e => t.paths.any fun ap => e.overlaps ap.path then throw .noValue
 
-/-- A read of a place makes stale every loan that is written through and may reach what is
-read, but the loans it is read through (Memory model, Aliasing rule: "While a value is
-borrowed mutably, nothing else may read or write it"; Places and borrows, Liveness and
-freezing: "While a mutable borrow is live, its source may not be used at all"). A loan made
-for a call is not touched: what a call is lent for writing is lent when every argument is
-computed, and an argument may read it before (Places and borrows, Liveness and freezing,
-ruling of 2026-12-14). -/
-def readStale (c : Ctx) (t : ATarget) : AM Unit :=
-  modify fun s => { s with loans := s.loans.map fun l =>
-    match l.key with
+/-- Whether a local is a temporary that the compiler makes for an operand: a borrow the
+program did not name, which is lent when the operation runs (Places and borrows, Liveness
+and freezing: "A borrow that the program named keeps its value to itself until its last
+use", and "What a call is lent for writing is lent when every operand is computed"). The
+window of `copy(xs[1:], clone(xs))` is made before `clone(xs)` reads `xs`. -/
+def isTemp (f : Func) (d : Nat) : Bool := ((f.locals[d]?).map (·.kind == .temp)).getD false
+
+/-- Whether a key is the loan of a named local that holds what it reaches to itself. -/
+def holds (c : Ctx) : Key → Bool
+  | .holder d => !isTemp c.f d && (c.writers.contains d || c.keepers.contains d)
+  | .temp _ => false
+
+/-- Whether a read through the way `tw` breaks the hold that the loan with key `k` has on
+what its way `lw` reaches, where the two overlap. A loan that is written through holds
+what it reaches to itself, and only a read through it keeps to that (Memory model, Aliasing
+rule: "While a value is borrowed mutably, nothing else may read or write it"; Places and
+borrows, Liveness and freezing: "While a mutable borrow is live, its source may not be
+used at all"). A loan made from one keeps its hold (Places and borrows, Chaining: "the root
+owner stays frozen until every value derived from it is dead"), and a read through the
+innermost loan it was made from that holds keeps to that too; where that loan is gone, as
+when its local was given another place, only a read through this loan does. -/
+def readBreaks (c : Ctx) (k : Key) (lw tw : Way) : Bool :=
+  !tw.through.contains k &&
+    match k with
+    | .temp _ => false
     | .holder d =>
-      if c.writers.contains d &&
-          l.ways.any (fun lw => t.ways.any fun tw =>
-            !tw.through.contains l.key && lw.path.path.overlaps tw.path.path)
-      then { l with stale := true } else l
-    | .temp _ => l }
+      if isTemp c.f d then false
+      else if c.writers.contains d then true
+      else if c.keepers.contains d then
+        match lw.through.find? (holds c) with
+        | some h => !tw.through.contains h
+        | none => true
+      else false
+
+/-- Whether two ways were reached through the loan of one key by steps that lead apart:
+they reach different places, wherever that loan is (Places and borrows, Liveness and
+freezing: "Borrows of different fields of one struct do not conflict"). The steps are kept
+only while the key holds that loan: `forget` lets them go with it. -/
+def Way.apart (a b : Way) : Bool :=
+  match a.rel, b.rel with
+  | some (k, xs), some (k', ys) => k == k' && !overlapSteps xs ys
+  | _, _ => false
+
+/-- A read of a place makes stale every loan whose hold on what it reads it breaks (see
+`readBreaks`), but where the two are surely apart. A loan made for a call is not touched:
+what a call is lent for writing is lent when every argument is computed, and an argument
+may read it before (Places and borrows, Liveness and freezing, ruling of 2026-12-14). -/
+def readStale (c : Ctx) (t : ATarget) : AM Unit :=
+  let broken (l : ALoan) : Bool :=
+    l.ways.any fun lw => t.ways.any fun tw =>
+      readBreaks c l.key lw tw && !lw.apart tw && lw.path.path.overlaps tw.path.path
+  modify fun s => { s with loans := s.loans.map fun l => if broken l then { l with stale := true } else l }
 
 /-- A place is read where it is: it must hold a value, and what borrows it for writing is
 made stale. -/
@@ -394,13 +445,15 @@ def give (c : Ctx) (o : Operand) : AM Unit :=
 /-- The local `d` borrows what a target reaches. A loan it held before is let go, and no
 other loan counts as made through it any longer. -/
 def forget (k : Key) (l : ALoan) : ALoan :=
-  { l with ways := l.ways.map fun w => { w with through := w.through.filter (· != k) } }
+  { l with ways := l.ways.map fun w =>
+      { w with through := w.through.filter (· != k), rel := w.rel.filter (·.1 != k) } }
 
 def bind (d : Nat) (t : ATarget) (hold : Bool) : AM Unit :=
   modify fun s => { s with loans :=
     ((s.loans.filter (·.key != .holder d)).map (forget (.holder d))) ++
     [{ key := .holder d,
-       ways := normalize (t.ways.map fun w => { w with through := w.through.filter (· != .holder d) }),
+       ways := normalize (t.ways.map fun w =>
+         { w with through := w.through.filter (· != .holder d), rel := w.rel.filter (·.1 != .holder d) }),
        hold := hold, stale := false, absent := false }] }
 
 /-- The scope of a local ends (Memory model, Ownership and moves: "An owner frees its value
@@ -604,7 +657,8 @@ def statement (c : Ctx) (s : Stmt) : AM Unit :=
 of the loans it makes, so none is left when the next call starts. -/
 def dropTemps (a : AState) : AState :=
   { a with loans := (a.loans.filter fun l => l.key matches .holder _).map fun l =>
-      { l with ways := l.ways.map fun w => { w with through := w.through.filter (· matches .holder _) } } }
+      { l with ways := l.ways.map fun w =>
+          { w with through := w.through.filter (· matches .holder _), rel := w.rel.filter (·.1 matches .holder _) } } }
 
 /-- What a call of `callee` does to its arguments, as its signature says (decision 2): what
 is lent is lent by loans made for the call, what is lent for writing is written through its
@@ -818,6 +872,20 @@ def writers (f : Func) : List Nat :=
       if more.isEmpty then ws else grow fuel (union ws more)
   grow (f.locals.size + 1) (union [] direct)
 
+/-- The locals made from a local that is written through, directly or through others, and
+not written through themselves: they keep the hold of the borrow they were made from
+(Places and borrows, Chaining: "the root owner stays frozen until every value derived from
+it is dead"). -/
+def keepers (f : Func) : List Nat :=
+  let ws := writers f
+  let edges := derived f
+  let rec grow : Nat → List Nat → List Nat
+    | 0, ks => ks
+    | fuel + 1, ks =>
+      let more := edges.filterMap fun (v, d) => if ks.contains d && !ks.contains v then some v else none
+      if more.isEmpty then ks else grow fuel (union ks more)
+  (grow (f.locals.size + 1) ws).filter (!ws.contains ·)
+
 /-! ## What part 1 leaves out -/
 
 /-- What a place uses that part 1 leaves out. -/
@@ -868,7 +936,7 @@ def start (f : Func) : AState :=
 def context (prog : Program) (f : Func) : Ctx :=
   let longest := f.blocks.foldl (fun n b => b.stmts.foldl (fun n s =>
     max n (max s.dest.proj.size (max s.base.proj.size (max s.a.place.proj.size s.b.place.proj.size)))) n) 0
-  { prog := prog, f := f, writers := writers f, limit := longest + 16 }
+  { prog := prog, f := f, writers := writers f, keepers := keepers f, limit := longest + 16 }
 
 /-- The first part: summaries for the entry of every block that a run may reach, found by
 joining what each block leads to until nothing changes, or until `fuel` runs out. -/

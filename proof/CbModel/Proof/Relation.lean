@@ -142,13 +142,19 @@ theorem Way.within_refl (w : Way) : w.within w = true := by
 
 theorem Way.within_trans {a b c : Way} (h1 : a.within b = true) (h2 : b.within c = true) :
     a.within c = true := by
-  simp only [Way.within, Bool.and_eq_true, List.all_eq_true, List.contains_iff_mem] at *
-  exact ⟨APath.within_trans h1.1 h2.1, fun k hk => h1.2 k (h2.2 k hk)⟩
+  simp only [Way.within, Bool.and_eq_true, List.all_eq_true, List.contains_iff_mem, Bool.or_eq_true,
+    Option.isNone_iff_eq_none, beq_iff_eq] at *
+  refine ⟨⟨APath.within_trans h1.1.1 h2.1.1, fun k hk => h1.1.2 k (h2.1.2 k hk)⟩, ?_⟩
+  rcases h2.2 with h | h
+  · exact Or.inl h
+  · rcases h1.2 with h' | h'
+    · exact Or.inl (h.trans h')
+    · exact Or.inr (h.trans h')
 
 theorem Way.within_has {kid : Key → Option Nat} {a b : Way} {L : Loan}
     (w : a.within b = true) (h : a.has kid L) : b.has kid L := by
   simp only [Way.within, Bool.and_eq_true, List.all_eq_true, List.contains_iff_mem] at w
-  exact ⟨APath.within_has w.1 h.1, fun k hk id e => h.2 k (w.2 k hk) id e⟩
+  exact ⟨APath.within_has w.1.1 h.1, fun k hk id e => h.2 k (w.1.2 k hk) id e⟩
 
 /-! ## Normalizing a list of ways keeps every way -/
 
@@ -234,11 +240,11 @@ theorem normalize_keeps (ws : List Way) : ∀ w ∈ ws, ∃ v ∈ normalize ws, 
   simp only []
   split
   · exact ⟨u, hu, hwu⟩
-  · -- Cut back to the start each local's places have in common.
+  · -- Cut back to the start the places of each group have in common.
     let kept := ws.foldl addWay []
-    have hr : u.path.path.root ∈ kept.foldl (fun acc w => if acc.contains w.path.path.root then acc else acc ++ [w.path.path.root]) [] := by
-      have gen : ∀ (l : List Way) (acc : List Nat), (∀ r ∈ acc, r ∈ l.foldl (fun acc w => if acc.contains w.path.path.root then acc else acc ++ [w.path.path.root]) acc) ∧
-          ∀ x ∈ l, x.path.path.root ∈ l.foldl (fun acc w => if acc.contains w.path.path.root then acc else acc ++ [w.path.path.root]) acc := by
+    have hr : u.group ∈ kept.foldl (fun acc w => if acc.contains w.group then acc else acc ++ [w.group]) [] := by
+      have gen : ∀ (l : List Way) (acc : List (Nat × Option (Key × List Step))), (∀ r ∈ acc, r ∈ l.foldl (fun acc w => if acc.contains w.group then acc else acc ++ [w.group]) acc) ∧
+          ∀ x ∈ l, x.group ∈ l.foldl (fun acc w => if acc.contains w.group then acc else acc ++ [w.group]) acc := by
         intro l
         induction l with
         | nil => intro acc; simp
@@ -252,17 +258,17 @@ theorem normalize_keeps (ws : List Way) : ∀ w ∈ ws, ∃ v ∈ normalize ws, 
             rcases hy with rfl | hy
             · exact a1 _ (by simpa using hc)
             · exact a2 y hy
-          · obtain ⟨a1, a2⟩ := ih (acc ++ [x.path.path.root])
+          · obtain ⟨a1, a2⟩ := ih (acc ++ [x.group])
             refine ⟨fun r hr => a1 r (by simp [hr]), fun y hy => ?_⟩
             rcases hy with rfl | hy
             · exact a1 _ (by simp)
             · exact a2 y hy
       exact (gen kept []).2 u hu
-    refine ⟨_, List.mem_map.mpr ⟨u.path.path.root, hr, rfl⟩, ?_⟩
-    have hm : u ∈ kept.filter (·.path.path.root == u.path.path.root) :=
+    refine ⟨_, List.mem_map.mpr ⟨u.group, hr, rfl⟩, ?_⟩
+    have hm : u ∈ kept.filter (·.group == u.group) :=
       List.mem_filter.mpr ⟨hu, by simp⟩
     revert hm
-    generalize kept.filter (·.path.path.root == u.path.path.root) = mine
+    generalize kept.filter (·.group == u.group) = mine
     intro hm
     cases mine with
     | nil => simp at hm
@@ -278,10 +284,23 @@ theorem normalize_keeps (ws : List Way) : ∀ w ∈ ws, ∃ v ∈ normalize ws, 
         rcases List.mem_cons.mp hm with rfl | hm
         · exact t1
         · exact t2 u hm
+      have hrel : ((if rest.all (·.rel == x.rel) then x.rel else none).isNone ||
+          (if rest.all (·.rel == x.rel) then x.rel else none) == u.rel) = true := by
+        split
+        · rename_i hall
+          rcases List.mem_cons.mp hm with rfl | hm
+          · simp
+          · have := List.all_eq_true.mp hall u hm
+            simp only [beq_iff_eq] at this
+            simp [this]
+        · simp
       refine Way.within_trans hwu ?_
-      simp only [Way.within, APath.within, Bool.false_eq_true, ite_false, Bool.and_eq_true, beq_iff_eq,
+      unfold Way.within
+      rw [Bool.and_eq_true]
+      refine ⟨?_, hrel⟩
+      simp only [APath.within, Bool.false_eq_true, ite_false, Bool.and_eq_true, beq_iff_eq,
         List.isPrefixOf_iff_prefix, List.all_eq_true, List.contains_iff_mem]
-      exact ⟨⟨by simp, hpre⟩, hthr⟩
+      exact ⟨⟨by simp [Way.group], hpre⟩, hthr⟩
 
 /-! ## A summary that stands for more -/
 

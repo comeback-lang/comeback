@@ -115,8 +115,9 @@ theorem Rel.dropTemps {s : State} {a : AState} {ρ : Temps} (r : Rel noTemps s a
     simp only [hd] at hL
     rw [keyLoan_holder_any s ρ noTemps d, ← hd] at hL
     obtain ⟨⟨w, hw, hwp, hwt⟩, h2, h3⟩ := r.loans A hA L hL
-    refine ⟨⟨{ w with through := w.through.filter (· matches .holder _) }, List.mem_map.mpr ⟨w, hw, rfl⟩,
-      hwp, ?_⟩, h2, h3⟩
+    refine ⟨⟨{ w with through := w.through.filter (· matches .holder _),
+                      rel := w.rel.filter (·.1 matches .holder _) },
+      List.mem_map.mpr ⟨w, hw, rfl⟩, hwp, ?_⟩, h2, h3⟩
     intro k hk' id hid
     obtain ⟨hkw, hkh⟩ := List.mem_filter.mp hk'
     cases k with
@@ -377,7 +378,7 @@ theorem ArgInv.make {ρ : Temps} {K : Key → Option Nat} {n₀ : Nat} {x : Arg}
 theorem TRel.through {kid : Key → Option Nat} {t : Target} {T : ATarget} {i n : Nat}
     (ht : TRel kid t T) (hi : kid (.temp i) = some n) :
     TRel kid { path := t.path, via := some (Loan.make n none t.path false t.spared) }
-      { ways := T.ways.map fun w => { path := w.path, through := .temp i :: w.through },
+      { ways := T.ways.map fun w => { w with through := .temp i :: w.through },
         via := some (.temp i) } := by
   obtain ⟨⟨w, hw, hwp, hwt⟩, _⟩ := ht
   refine ⟨⟨_, List.mem_map.mpr ⟨w, hw, rfl⟩, hwp, ?_⟩, rfl⟩
@@ -607,7 +608,7 @@ theorem callArgs_sim {c : Ctx} {callee : Int} {args : Array Arg} {s : State} {a 
             let L := Loan.make s.nextLoan none t.path false t.spared
             let th : Target := { path := t.path, via := some L }
             let TH : ATarget :=
-              { ways := (T.ways.map fun w => { path := w.path, through := .temp i :: w.through }),
+              { ways := (T.ways.map fun w => { w with through := .temp i :: w.through }),
                 via := some (.temp i) }
             have ho : OptRel K (some (if writesWhole c.prog callee i = true then th else th.elem))
                 (some (if writesWhole c.prog callee i = true then TH else TH.elem c.limit)) := by

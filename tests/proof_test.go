@@ -245,6 +245,100 @@ func containsString(list []string, s string) bool {
 	return false
 }
 
+// oracleTally is what the oracle finds over a set of programs: how many functions it
+// judged, how they were judged, and where cb and the model disagree.
+type oracleTally struct {
+	funcs, inScope, bothAccept, bothReject int
+	outside                                map[string]int // the functions out of scope, by what part 1 leaves out
+	disagreements                          []string
+}
+
+// newOracleTally returns a tally of nothing yet.
+func newOracleTally() *oracleTally {
+	return &oracleTally{outside: map[string]int{}}
+}
+
+// judge compares cb's verdict and the model's on every function of the program p, which
+// the report calls name, given the model's verdicts mv. It returns whether the model judges
+// every function that cb rejects, and whether cb rejects any.
+func (o *oracleTally) judge(t *testing.T, name string, p mir.Program, mv []modelVerdict) (bool, bool) {
+	t.Helper()
+	if len(mv) != len(p.Funcs) {
+		t.Fatalf("%s: cbmodel check gave %d verdicts for %d functions", name, len(mv), len(p.Funcs))
+	}
+	before := mir.JSON(p)
+	inScope, rejects := true, false
+	for i, f := range p.Funcs {
+		o.funcs++
+		codes := cbVerdict(p, i)
+		m := mv[i]
+		if m.name != f.Name {
+			t.Fatalf("%s: function %d is %s for cb and %s for the model", name, i, f.Name, m.name)
+		}
+		cb := "accepts"
+		if len(codes) > 0 {
+			cb = "rejects with " + strings.Join(codes, ", ")
+			rejects = true
+		}
+		switch m.kind {
+		case "outside":
+			o.outside[m.detail]++
+			if len(codes) > 0 {
+				inScope = false
+			}
+		case "accept":
+			o.inScope++
+			if len(codes) > 0 {
+				o.disagreements = append(o.disagreements, fmt.Sprintf("%s: %s: cb %s, the model accepts", name, f.Name, cb))
+			} else {
+				o.bothAccept++
+			}
+		case "reject":
+			o.inScope++
+			if len(codes) == 0 {
+				o.disagreements = append(o.disagreements, fmt.Sprintf("%s: %s: cb accepts, the model rejects: %s", name, f.Name, m.detail))
+			} else {
+				o.bothReject++
+			}
+		default:
+			t.Fatalf("%s: %s: cbmodel check gave the verdict %q", name, f.Name, m.kind)
+		}
+	}
+	if mir.JSON(p) != before {
+		t.Fatalf("%s: the ownership checker changed the MIR it was given", name)
+	}
+	return inScope, rejects
+}
+
+// counts returns the first lines of a report: the share of functions in scope, and how
+// they were judged.
+func (o *oracleTally) counts() []string {
+	return []string{
+		fmt.Sprintf("%d of %d functions are in scope (%.1f%%)", o.inScope, o.funcs, 100*float64(o.inScope)/float64(o.funcs)),
+		fmt.Sprintf("both accept %d functions, both reject %d", o.bothAccept, o.bothReject),
+	}
+}
+
+// reasons returns the lines of a report on the functions out of scope, the most common
+// reason first.
+func (o *oracleTally) reasons() []string {
+	reasons := []string{}
+	for what := range o.outside {
+		reasons = append(reasons, what)
+	}
+	sort.Slice(reasons, func(i, j int) bool {
+		if o.outside[reasons[i]] != o.outside[reasons[j]] {
+			return o.outside[reasons[i]] > o.outside[reasons[j]]
+		}
+		return reasons[i] < reasons[j]
+	})
+	lines := []string{}
+	for _, what := range reasons {
+		lines = append(lines, fmt.Sprintf("out of scope, %s: %d functions", what, o.outside[what]))
+	}
+	return lines
+}
+
 // TestProofOracle is the oracle of decisions 10 and 11 of the plan of the proof. For
 // every function of the corpus it compares two verdicts: cb's, from the ownership
 // checker given the function alone, and the verdict of the model's checker. Where cb
@@ -268,53 +362,9 @@ func TestProofOracle(t *testing.T) {
 	for _, code := range ownershipCodes {
 		byCode[code] = &tally{}
 	}
-	funcs, inScope, bothAccept, bothReject, outside := 0, 0, 0, 0, map[string]int{}
-	disagreements := []string{}
+	o := newOracleTally()
 	for _, c := range lowered {
-		mv := verdicts[c.name+".json"]
-		if len(mv) != len(c.program.Funcs) {
-			t.Fatalf("%s: cbmodel check gave %d verdicts for %d functions", c.name, len(mv), len(c.program.Funcs))
-		}
-		before := mir.JSON(c.program)
-		caseInScope := true
-		for i, f := range c.program.Funcs {
-			funcs++
-			codes := cbVerdict(c.program, i)
-			m := mv[i]
-			if m.name != f.Name {
-				t.Fatalf("%s: function %d is %s for cb and %s for the model", c.name, i, f.Name, m.name)
-			}
-			cb := "accepts"
-			if len(codes) > 0 {
-				cb = "rejects with " + strings.Join(codes, ", ")
-			}
-			switch m.kind {
-			case "outside":
-				outside[m.detail]++
-				if len(codes) > 0 {
-					caseInScope = false
-				}
-			case "accept":
-				inScope++
-				if len(codes) > 0 {
-					disagreements = append(disagreements, fmt.Sprintf("%s: %s: cb %s, the model accepts", c.name, f.Name, cb))
-				} else {
-					bothAccept++
-				}
-			case "reject":
-				inScope++
-				if len(codes) == 0 {
-					disagreements = append(disagreements, fmt.Sprintf("%s: %s: cb accepts, the model rejects: %s", c.name, f.Name, m.detail))
-				} else {
-					bothReject++
-				}
-			default:
-				t.Fatalf("%s: %s: cbmodel check gave the verdict %q", c.name, f.Name, m.kind)
-			}
-		}
-		if mir.JSON(c.program) != before {
-			t.Fatalf("%s: the ownership checker changed the MIR it was given", c.name)
-		}
+		caseInScope, _ := o.judge(t, c.name, c.program, verdicts[c.name+".json"])
 		for _, code := range ownershipCodes {
 			if c.expected != "" && strings.Contains(c.expected, "error["+code+"]") {
 				byCode[code].cases++
@@ -325,23 +375,13 @@ func TestProofOracle(t *testing.T) {
 		}
 	}
 
-	report := []string{
-		fmt.Sprintf("%d of %d functions are in scope (%.1f%%)", inScope, funcs, 100*float64(inScope)/float64(funcs)),
-		fmt.Sprintf("both accept %d functions, both reject %d", bothAccept, bothReject),
-	}
+	report := o.counts()
 	for _, code := range ownershipCodes {
 		report = append(report, fmt.Sprintf("%s: %d of %d must fail cases in scope", code, byCode[code].inScope, byCode[code].cases))
 	}
-	reasons := []string{}
-	for what := range outside {
-		reasons = append(reasons, what)
-	}
-	sort.Slice(reasons, func(i, j int) bool { return outside[reasons[i]] > outside[reasons[j]] })
-	for _, what := range reasons {
-		report = append(report, fmt.Sprintf("out of scope, %s: %d functions", what, outside[what]))
-	}
+	report = append(report, o.reasons()...)
 	t.Log("the oracle of the model:\n" + strings.Join(report, "\n"))
-	if len(disagreements) > 0 {
-		t.Fatalf("cb and the model disagree on %d functions:\n%s", len(disagreements), strings.Join(disagreements, "\n"))
+	if len(o.disagreements) > 0 {
+		t.Fatalf("cb and the model disagree on %d functions:\n%s", len(o.disagreements), strings.Join(o.disagreements, "\n"))
 	}
 }

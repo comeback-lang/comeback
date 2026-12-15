@@ -191,7 +191,7 @@ var ownershipRules = []rule{
 	{
 		section: chaining, rule: "A dependent value made from another has the source of the first: the owner at the root stays frozen until every value derived from it is dead",
 		runs:  []use{{"windows_in_variables", "inner := v[1:]"}, {"records", "from, to := trimmed(rest[:cut])\n\tname := rest[from:to]"}, {"borrows_read", "tags := &u.tags"}},
-		fails: []string{"window_of_window_keeps_source", "borrow_of_borrow_keeps_source"},
+		fails: []string{"window_of_window_keeps_source", "borrow_of_borrow_keeps_source", "window_keeps_hold_after_its_borrow_is_given_another_place"},
 	},
 
 	// ---- What a dependent value may not do, item by item. A send on a channel waits

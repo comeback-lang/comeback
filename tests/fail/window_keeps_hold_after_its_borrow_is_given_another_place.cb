@@ -1,0 +1,14 @@
+// `x` is written through in this function, so it borrows for writing, and `y` is a
+// window made from it, which keeps what `x` borrowed until `y` is last used. Giving `x`
+// another place does not end that hold: `a` is read while `y` is still used.
+package main
+
+func main() {
+	a, b := []int{1}, []int{2}
+	x := &a
+	y := x[0:1]
+	x = &b
+	x[0] = 20
+	println(a[0], b[0])
+	println(y[0])
+}

@@ -1,0 +1,64 @@
+// A walk down a tree of owning pointers that moves its borrow to a link of the node it
+// stands on, and only then reads the key of that node. The borrow is written through,
+// but it holds one field of the node and the read is of another: borrows of different
+// fields of one struct do not conflict.
+package main
+
+type Node struct {
+	key   int
+	left  *Node?
+	right *Node?
+}
+
+type Tree struct {
+	root *Node?
+}
+
+// Insert adds a key the tree does not hold yet.
+func (t inout Tree) Insert(key int) {
+	cur := &t.root
+	for {
+		node := &cur or { break }
+		if key == node.key {
+			return
+		}
+		if key < node.key {
+			cur = &node.left
+		} else {
+			cur = &node.right
+		}
+	}
+	cur = new(Node{key: key, left: none, right: none})
+}
+
+// TakeRight takes away the right subtree of the node that holds a key, and returns the
+// key at its top, or -1 when the tree has no such node or the node no right subtree.
+func (t inout Tree) TakeRight(key int) int {
+	cur := &t.root
+	for {
+		node := &cur or { return -1 }
+		if key < node.key {
+			cur = &node.left
+		} else {
+			cur = &node.right
+		}
+		if key == node.key {
+			break
+		}
+	}
+	gone := take(&cur) or { return -1 }
+	return gone.key
+}
+
+func main() {
+	t := Tree{root: none}
+	for _, k := range []int{5, 3, 8, 7, 9, 1} {
+		t.Insert(k)
+	}
+	println(t.TakeRight(5))
+	println(t.TakeRight(5))
+	println(t.TakeRight(3))
+	println(t.TakeRight(4))
+	t.Insert(4)
+	println(t.TakeRight(3))
+}

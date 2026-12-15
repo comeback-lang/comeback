@@ -38,7 +38,7 @@ theorem find?_filter_none {α : Type} {l : List α} {p q : α → Bool}
 theorem forget_has {k : Key} {kid kid' : Key → Option Nat} {A : ALoan} {L : Loan}
     (hk : ∀ k', k' ≠ k → kid' k' = kid k') (h : A.has kid L) : (Checker.forget k A).has kid' L := by
   obtain ⟨⟨w, hw, hwp, hwt⟩, h2, h3⟩ := h
-  refine ⟨⟨{ w with through := w.through.filter (· != k) }, List.mem_map.mpr ⟨w, hw, rfl⟩, hwp, ?_⟩,
+  refine ⟨⟨{ w with through := w.through.filter (· != k), rel := w.rel.filter (·.1 != k) }, List.mem_map.mpr ⟨w, hw, rfl⟩, hwp, ?_⟩,
     h2, h3⟩
   intro k' hk' id hid
   have hne : k' ≠ k := by simpa using (List.mem_filter.mp hk').2
@@ -162,14 +162,14 @@ theorem bind_sim {s : State} {a a' : AState} {d : Nat} {t : Target} {T : ATarget
       rw [hk, ifPos rfl] at hL
       cases hL
       obtain ⟨⟨tw, htw, htwp, htwt⟩, _⟩ := ht
-      let tw' : Way := { tw with through := tw.through.filter (· != .holder d) }
+      let tw' : Way := { tw with through := tw.through.filter (· != .holder d), rel := tw.rel.filter (·.1 != .holder d) }
       have hw' : tw'.has (kidOf s' noTemps) L' := by
         refine ⟨htwp, ?_⟩
         intro k hk' id hid
         have hne : k ≠ .holder d := by simpa using (List.mem_filter.mp hk').2
         exact htwt k (List.mem_filter.mp hk').1 id (hkid k hne ▸ hid)
       obtain ⟨v, hv, hwv⟩ := normalize_keeps
-        (T.ways.map fun w => { w with through := w.through.filter (· != .holder d) }) tw'
+        (T.ways.map fun w => { w with through := w.through.filter (· != .holder d), rel := w.rel.filter (·.1 != .holder d) }) tw'
         (List.mem_map.mpr ⟨tw, htw, rfl⟩)
       exact ⟨⟨v, hv, Way.within_has hwv hw'⟩, fun e => by simp [L', Loan.make] at e, fun e => by
         simpa [L', Loan.make] using e⟩

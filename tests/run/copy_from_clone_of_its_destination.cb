@@ -1,0 +1,10 @@
+// `copy` writes into a window of a slice and reads a clone of the same slice. What a
+// call is lent for writing is lent when every operand is computed, so the clone reads
+// the slice before the window is lent.
+package main
+
+func main() {
+	xs := []int{1, 2, 3, 4}
+	n := copy(xs[1:], clone(xs))
+	println(n, xs[0], xs[1], xs[2], xs[3])
+}

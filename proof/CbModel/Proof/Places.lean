@@ -226,7 +226,8 @@ theorem resolve_sim {ρ : Temps} {c : Ctx} {s : State} {a a' : AState} {p : Plac
           obtain ⟨rfl, rfl⟩ := h
           refine ⟨rfl, _, rfl, ?_, by simp⟩
           obtain ⟨⟨w, hw, hwp, hwt⟩, _, _⟩ := has
-          let w' : Way := { path := w.path.extend c.limit steps, through := A.key :: w.through }
+          let w' : Way := { path := w.path.extend c.limit steps, through := A.key :: w.through,
+                            rel := some (A.key, steps) }
           have hw' : w'.has (kidOf s ρ) (Target.asLoan ⟨⟨L.path.root, L.path.steps ++ steps⟩, some L⟩) := by
             refine ⟨APath.extend_has c.limit steps hwp, ?_⟩
             intro k hk' id hid
@@ -236,7 +237,8 @@ theorem resolve_sim {ρ : Temps} {c : Ctx} {s : State} {a a' : AState} {p : Plac
               left; exact (Option.some.inj hid).symm
             · right; exact hwt k hk' id hid
           obtain ⟨v, hv, hwv⟩ := normalize_keeps
-            (A.ways.map fun w => ({ path := w.path.extend c.limit steps, through := A.key :: w.through } : Way))
+            (A.ways.map fun w => ({ path := w.path.extend c.limit steps, through := A.key :: w.through,
+                                    rel := some (A.key, steps) } : Way))
             w' (List.mem_map.mpr ⟨w, hw, rfl⟩)
           exact ⟨v, hv, Way.within_has hwv hw'⟩
         · cases h
@@ -718,7 +720,8 @@ theorem give_Sim {ρ : Temps} {c : Ctx} {s : State} {a : AState} {o : Operand} (
 theorem TRel.elem {kid : Key → Option Nat} {t : Target} {T : ATarget} (limit : Nat)
     (h : TRel kid t T) : TRel kid t.elem (T.elem limit) := by
   obtain ⟨⟨w, hw, hwp, hwt⟩, hv⟩ := h
-  refine ⟨⟨{ w with path := w.path.extend limit [.elem] }, List.mem_map.mpr ⟨w, hw, rfl⟩, ?_, ?_⟩, hv⟩
+  refine ⟨⟨{ w with path := w.path.extend limit [.elem], rel := w.rel.map fun (k, xs) => (k, xs ++ [.elem]) },
+    List.mem_map.mpr ⟨w, hw, rfl⟩, ?_, ?_⟩, hv⟩
   · exact APath.extend_has limit [.elem] hwp
   · exact hwt
 

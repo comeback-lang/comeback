@@ -87,13 +87,26 @@ proof:
     lake env lean Axioms.lean
 
 # The model of the ownership rules as an oracle for the compiler: builds the command
-# cbmodel under proof/ and runs the tests of tests/proof_test.go, which lower every program
-# of the corpus and give its MIR to the model. For now they check that the model reads the
-# JSON of each program and writes it back unchanged. Skipped with a message where lake is
-# missing (CB_PROOF=required fails then).
-proof-oracle:
+# cbmodel under proof/ and runs the tests of tests/proof_test.go and
+# tests/proof_mutants_test.go. The model reads the JSON of every program of the corpus and
+# writes it back unchanged; cb and the model's checker judge each function the model
+# covers, and must agree; then the mutator changes the programs of the corpus one thing at
+# a time, and the two judge every mutant that passes the type checker. `n=COUNT` sets how
+# many mutants are judged (2000 when not given, as in CI), `seed=SEED` the seed they are
+# drawn with (1 when not given): `just proof-oracle n=20000`. Skipped with a message where
+# lake is missing (CB_PROOF=required fails then).
+proof-oracle *args:
     #!/usr/bin/env bash
     set -euo pipefail
+    n=2000
+    seed=1
+    for a in {{args}}; do
+        case "$a" in
+            n=*) n="${a#n=}" ;;
+            seed=*) seed="${a#seed=}" ;;
+            *) echo "error: proof-oracle takes n=COUNT and seed=SEED, not $a"; exit 1 ;;
+        esac
+    done
     PATH="$PATH:$HOME/.elan/bin"
     if ! command -v lake >/dev/null 2>&1; then
         if [ "${CB_PROOF:-}" = "required" ]; then
@@ -104,7 +117,7 @@ proof-oracle:
         exit 0
     fi
     (cd proof && lake build cbmodel)
-    CB_PROOF="${CB_PROOF:-1}" CB_MODEL="{{justfile_directory()}}/proof/.lake/build/bin/cbmodel" go test ./tests -run '^TestProof' -count=1 -v
+    CB_PROOF="${CB_PROOF:-1}" CB_PROOF_MUTANTS="$n" CB_PROOF_SEED="$seed" CB_MODEL="{{justfile_directory()}}/proof/.lake/build/bin/cbmodel" go test ./tests -run '^TestProof' -count=1 -v -timeout 0
 
 # Linux x86-64 only, as the CI job of the editors; the download is checked against its
 # pinned hash.
