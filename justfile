@@ -65,6 +65,27 @@ sanitize: build
 wasi: build
     CB_WASI="${CB_WASI:-1}" CB_BIN="{{justfile_directory()}}/{{bin}}" go test ./tests -run '^(TestWasi|TestWasiLimits|TestWasiModule|TestWasiExternMismatch)$' -count=1 -v
 
+# The model of the ownership rules in Lean, under proof/: builds it, which checks every
+# proof, then fails on any axiom beyond Lean's own three, which a sorry, an axiom the
+# model declares and native_decide all are. Needs elan, which fetches the toolchain that
+# proof/lean-toolchain names; skipped with a message where lake is missing
+# (CB_PROOF=required fails then). Nothing else in this file needs Lean.
+proof:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    PATH="$PATH:$HOME/.elan/bin"
+    if ! command -v lake >/dev/null 2>&1; then
+        if [ "${CB_PROOF:-}" = "required" ]; then
+            echo "error: lake is missing, and CB_PROOF=required asks for the proofs"
+            exit 1
+        fi
+        echo "skipped: lake is missing; install elan to check the proofs"
+        exit 0
+    fi
+    cd proof
+    lake build
+    lake env lean Axioms.lean
+
 # Linux x86-64 only, as the CI job of the editors; the download is checked against its
 # pinned hash.
 # Download the pinned tree-sitter command line tool into _OUT/tools, unless it is there.

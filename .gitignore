@@ -36,6 +36,9 @@ go.work.sum
 # cb build output
 _OUT/
 
+# What Lake builds from the model of the ownership rules.
+/proof/.lake/
+
 # Golden test expectations end in .out, which the coverage rule above would ignore: those
 # of a file case, and the expect.out of a case that is a directory.
 !/tests/run/*.out

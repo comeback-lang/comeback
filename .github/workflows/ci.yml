@@ -150,3 +150,52 @@ jobs:
       - name: Editors
         # A tool that is missing fails the job rather than skip a test.
         run: xvfb-run -a just editors
+
+  # The model of the ownership rules in Lean, under proof/, on Linux x86-64 only: what it
+  # proves does not depend on the target. Needs neither clang nor Go: nothing of cb is built.
+  proof:
+    name: Proof
+    runs-on: ubuntu-24.04
+    # Checking the proofs has a budget; a change that makes it slower is a finding.
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install just
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y just
+
+      - name: Install elan
+        # A pinned release, checked against the SHA-256 GitHub records for it. elan then
+        # fetches the toolchain that proof/lean-toolchain names.
+        env:
+          ELAN_VERSION: v4.5.0
+          ELAN_SHA256: 797beeb1244d07a6887942f85b32b5c03339c5a69adbb24ffa6ca747eb6bd5e4
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/elan.tar.gz" "https://github.com/leanprover/elan/releases/download/$ELAN_VERSION/elan-x86_64-unknown-linux-gnu.tar.gz"
+          echo "$ELAN_SHA256  $RUNNER_TEMP/elan.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/elan.tar.gz" -C "$RUNNER_TEMP"
+          "$RUNNER_TEMP/elan-init" -y --default-toolchain none --no-modify-path
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.elan/toolchains
+            proof/.lake
+          key: lean-${{ hashFiles('proof/lean-toolchain') }}-${{ hashFiles('proof/**/*.lean', 'proof/lakefile.toml', 'proof/lake-manifest.json') }}
+          restore-keys: lean-${{ hashFiles('proof/lean-toolchain') }}-
+
+      - name: Show the toolchain
+        working-directory: proof
+        run: |
+          just --version
+          elan --version
+          lake --version
+
+      - name: Proofs
+        env:
+          # A missing toolchain fails the job rather than skip the proofs.
+          CB_PROOF: required
+        run: just proof

@@ -1,0 +1,7 @@
+# The model of comeback's ownership rules, in Lean, with its proofs. It uses Lean and
+# Lean's own library and nothing else. `just proof` builds it and checks its axioms.
+name = "cbmodel"
+defaultTargets = ["CbModel"]
+
+[[lean_lib]]
+name = "CbModel"
