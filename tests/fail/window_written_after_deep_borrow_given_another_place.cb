@@ -1,0 +1,37 @@
+// The same mistake ten fields deep, where the passes on MIR that follow borrows stop
+// following a place: here the loan checker is the only one that sees the write through
+// `y` free what `r` reads. A program of this shape ran and read freed memory before
+// the rule was pinned.
+package main
+
+type T9 struct{ xs [][]int }
+
+type T8 struct{ a T9 }
+
+type T7 struct{ a T8 }
+
+type T6 struct{ a T7 }
+
+type T5 struct{ a T6 }
+
+type T4 struct{ a T5 }
+
+type T3 struct{ a T4 }
+
+type T2 struct{ a T3 }
+
+type T1 struct{ a T2 }
+
+type T0 struct{ a T1 }
+
+func main() {
+	p := T0{a: T1{a: T2{a: T3{a: T4{a: T5{a: T6{a: T7{a: T8{a: T9{xs: [][]int{[]int{1, 2}, []int{3}}}}}}}}}}}}
+	q := T0{a: T1{a: T2{a: T3{a: T4{a: T5{a: T6{a: T7{a: T8{a: T9{xs: [][]int{[]int{40, 41}, []int{42}}}}}}}}}}}}
+	x := &p
+	y := &x.a.a.a.a.a.a.a.a.a.xs[0:1]
+	r := x.a.a.a.a.a.a.a.a.a.xs[0][0:1]
+	x = &q
+	y[0] = []int{9}
+	println(r[0])
+	println(len(x.a.a.a.a.a.a.a.a.a.xs))
+}

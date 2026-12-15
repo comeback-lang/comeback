@@ -1,12 +1,12 @@
-error[E0812]: `w` is read while `v` borrows from it for writing
-  at fail/window_lent_on_borrowed_while_copy_writes.cb:7:12
+error[E0812]: `w` is borrowed while `v` borrows from it for writing
+  at fail/window_lent_on_borrowed_while_copy_writes.cb:7:11
   |
 6 |     v := w
   |          ~ `v` borrows `w` here, to write through it
 7 |     first := &w[0]
-  |               ^^^^ `w` is read here
+  |              ^^^^^ `w` is borrowed here
 8 |     v[0] = []int{9}
-  |     ~~~~ `v` is used here, after that
+  |     ~~~~ `v` is written through here, after that
   |
 note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
 help: use `v` for the last time before this, or reach the value through `v` until then

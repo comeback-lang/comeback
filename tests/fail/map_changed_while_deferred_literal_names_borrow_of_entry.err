@@ -4,6 +4,8 @@ error[E0812]: `m` is changed while `names` borrows from it for writing
  5 |     names := &m["a"] or {
    |               ~~~~~~~~~~~ `names` borrows `m` here, to write through it
   ...
+ 9 |     names = append(names, 2)
+   |     ~~~~~~~~~~~~~~~~~~~~~~~~ `names` is written through here, while it borrows `m`
 10 |     m["b"] = []int{2}
    |     ^^^^^^^^^^^^^^^^^ `m` is changed here
 11 | }

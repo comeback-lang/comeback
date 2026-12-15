@@ -1,0 +1,19 @@
+// The same for a variable that holds a window: `u` and `r` are made from `v` while it
+// holds `w`, `v` is given another window, and the write through `u` still reaches `w`.
+package main
+
+func body(w inout []int, xs inout []int) {
+	v := w
+	u := &v[0:1]
+	r := v[0:1]
+	v = &xs[0:2]
+	u[0] = 9
+	println(r[0])
+	println(v[0])
+}
+
+func main() {
+	a := []int{1, 2, 3}
+	b := []int{4, 5, 6}
+	body(&a, &b)
+}

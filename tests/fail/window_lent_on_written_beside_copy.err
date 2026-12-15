@@ -4,6 +4,7 @@ error[E0812]: `w` is changed while `v` borrows from it for writing
 6 |     v := w
   |          ~ `v` borrows `w` here, to write through it
 7 |     v[0] = 7
+  |     ~~~~~~~~ `v` is written through here, while it borrows `w`
 8 |     w[1] = 8
   |     ^^^^^^^^ `w` is changed here
 9 |     v[1] = 9

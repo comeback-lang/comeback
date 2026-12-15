@@ -1,0 +1,64 @@
+// Whether a local borrow borrows for writing is decided for each place it is given
+// (ruling of 2026-12-15). `x` is written through only while it holds `b`, so `a` is
+// borrowed for reading: it may be read while `y`, a window made from `x` when it held
+// `a`, is still used.
+package main
+
+type Pair struct {
+	first, second int
+}
+
+// copies does it with a copy type.
+func copies() {
+	a, b := []int{1}, []int{2}
+	x := &a
+	y := x[0:1]
+	x = &b
+	x[0] = 20
+	println(a[0], b[0])
+	println(y[0])
+}
+
+// moves does it with a move type.
+func moves() {
+	a, b := []*int{new(1)}, []*int{new(2)}
+	x := &a
+	y := x[0:1]
+	x = &b
+	x[0] = new(20)
+	println(*a[0], *b[0])
+	println(*y[0])
+}
+
+// turns writes in a loop: every write comes after `x` was given `b` in that turn, so
+// no way through the loop writes through `x` while it holds `a`.
+func turns() {
+	a, b := []int{1}, []int{2}
+	x := &a
+	y := x[0:1]
+	for i := 0; i < 2; i++ {
+		x = &b
+		x[0] = 9 + i
+	}
+	println(a[0], b[0])
+	println(y[0])
+}
+
+// fields does it with a borrow of a struct: `r` is a second borrow of `p`, for
+// reading, made while `x` still holds `p`. `x` writes only what it is given later.
+func fields() {
+	p, q := Pair{1, 2}, Pair{3, 4}
+	x := &p
+	r := &p
+	x = &q
+	x.first = 30
+	println(p.first, x.first)
+	println(r.second, x.second)
+}
+
+func main() {
+	copies()
+	moves()
+	turns()
+	fields()
+}

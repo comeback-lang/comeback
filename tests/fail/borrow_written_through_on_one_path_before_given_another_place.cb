@@ -1,0 +1,15 @@
+// A write that may happen on some path counts: `x` is written through in one branch
+// while it holds `a`, so it borrows `a` for writing on every way through the function.
+package main
+
+func main() {
+	a, b := []int{1}, []int{2}
+	x := &a
+	if len(b) > 0 {
+		x[0] = 9
+	}
+	y := x[0:1]
+	x = &b
+	println(a[0], b[0])
+	println(y[0])
+}

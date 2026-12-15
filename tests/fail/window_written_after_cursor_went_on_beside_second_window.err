@@ -1,0 +1,29 @@
+error[E0812]: `y` is borrowed while `u` borrows from it for writing
+  at fail/window_written_after_cursor_went_on_beside_second_window.cb:9:7
+   |
+ 8 |     u := &y[0:1]
+   |           ~~~~~~ `u` borrows `y` here, to write through it
+ 9 |     r := y[0:1]
+   |          ^^^^^^ `y` is borrowed here
+10 |     y = &y[1:]
+11 |     u[0] = 9
+   |     ~~~~ `u` is written through here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+help: use `u` for the last time before this, or reach the value through `u` until then
+
+error[E0812]: `y` is borrowed while `u` borrows from it for writing
+  at fail/window_written_after_cursor_went_on_beside_second_window.cb:10:7
+   |
+ 8 |     u := &y[0:1]
+   |           ~~~~~~ `u` borrows `y` here, to write through it
+ 9 |     r := y[0:1]
+10 |     y = &y[1:]
+   |          ^^^^^ `y` is borrowed here
+11 |     u[0] = 9
+   |     ~~~~ `u` is written through here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+help: use `u` for the last time before this, or reach the value through `u` until then
+
+cb: found 2 errors; run `cb explain E0812` to read more about the first

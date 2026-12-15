@@ -3,6 +3,9 @@ error[E0812]: `all` is read while `w` borrows from it for writing
    |
 14 |     w := &all[1:]
    |           ~~~~~~~ `w` borrows `all` here, to write through it
+15 |     defer func() {
+16 |         set(&w, 4)
+   |              ~ `w` is written through here, while it borrows `all`
   ...
 19 |     println(len(w), all[2])
    |                     ^^^^^^ `all` is read here

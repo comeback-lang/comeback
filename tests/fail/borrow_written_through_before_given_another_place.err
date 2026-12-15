@@ -1,0 +1,18 @@
+error[E0812]: `a` is read while `y` borrows from it for writing
+  at fail/borrow_written_through_before_given_another_place.cb:12:10
+   |
+ 8 |     x := &a
+   |          ~~ `x` borrows `a` here, to write through it
+ 9 |     x[0] = 9
+   |     ~~~~~~~~ `x` is written through here, while it borrows `a`
+  ...
+12 |     println(a[0], b[0])
+   |             ^^^^ `a` is read here
+13 |     println(y[0])
+   |             ~~~~ `y` is used here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: `y` was made from `x`: a borrow that is made from another keeps in use what the first one borrowed
+help: use `y` for the last time before this, or reach the value through `y` until then
+
+cb: found 1 error; run `cb explain E0812` to read more about it

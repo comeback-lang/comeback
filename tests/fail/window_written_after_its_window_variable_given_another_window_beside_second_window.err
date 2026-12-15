@@ -1,0 +1,15 @@
+error[E0812]: `v` is borrowed while `u` borrows from it for writing
+  at fail/window_written_after_its_window_variable_given_another_window_beside_second_window.cb:8:7
+   |
+ 7 |     u := &v[0:1]
+   |           ~~~~~~ `u` borrows `v` here, to write through it
+ 8 |     r := v[0:1]
+   |          ^^^^^^ `v` is borrowed here
+ 9 |     v = &xs[0:2]
+10 |     u[0] = 9
+   |     ~~~~ `u` is written through here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+help: use `u` for the last time before this, or reach the value through `u` until then
+
+cb: found 1 error; run `cb explain E0812` to read more about it

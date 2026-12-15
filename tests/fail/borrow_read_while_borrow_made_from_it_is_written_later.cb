@@ -1,0 +1,30 @@
+// A walk down a list: `node` borrows what `cur` refers to, and `cur` is then given a
+// field of that node, so `cur` is a borrow made from `node`. The function writes
+// through `cur` after the loop, which is a write into a node that `node` held: `node`
+// borrows for writing, and what it borrows from is not read while `node` is used.
+package main
+
+type Node struct {
+	key  int
+	next *Node?
+}
+
+func drop(head inout *Node?, key int) bool {
+	cur := &head
+	for {
+		node := &cur or { return false }
+		println(cur == none)
+		if key == node.key {
+			break
+		}
+		cur = &node.next
+	}
+	gone := take(&cur) or { return false }
+	cur = take(&gone.next)
+	return true
+}
+
+func main() {
+	var list *Node? = new(Node{key: 1, next: new(Node{key: 2, next: none})})
+	println(drop(&list, 2))
+}

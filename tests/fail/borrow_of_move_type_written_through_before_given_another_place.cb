@@ -1,0 +1,14 @@
+// As `borrow_written_through_before_given_another_place`, with a move type: the write
+// through `x` frees the value `a[0]` held, and `a` is held for writing until `y` is
+// last used.
+package main
+
+func main() {
+	a, b := []*int{new(1)}, []*int{new(2)}
+	x := &a
+	x[0] = new(9)
+	y := x[0:1]
+	x = &b
+	println(*a[0], *b[0])
+	println(*y[0])
+}

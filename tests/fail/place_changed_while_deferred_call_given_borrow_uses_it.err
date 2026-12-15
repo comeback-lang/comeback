@@ -4,6 +4,7 @@ error[E0812]: `grid` is changed while `row` borrows from it for writing
 16 |     row := &grid[0]
    |            ~~~~~~~~ `row` borrows `grid` here, to write through it
 17 |     defer fill(&row, 4)
+   |                ~~~~ `row` is written through here, while it borrows `grid`
 18 |     grid = append(grid, []int{3}, []int{4}, []int{5})
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `grid` is changed here
 19 | }

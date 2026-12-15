@@ -1,0 +1,15 @@
+// As `window_written_after_its_borrow_given_another_place_beside_second_window`, with
+// a move type: the write through `y` frees the value that `r` refers to.
+package main
+
+func main() {
+	a := []*int{new(1), new(2), new(3)}
+	b := []*int{new(4), new(5), new(6)}
+	x := &a
+	y := &x[0:1]
+	r := &x[0]
+	x = &b
+	y[0] = new(9)
+	println(*r)
+	println(len(x))
+}

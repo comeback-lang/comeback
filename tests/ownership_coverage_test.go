@@ -191,7 +191,7 @@ var ownershipRules = []rule{
 	{
 		section: chaining, rule: "A dependent value made from another has the source of the first: the owner at the root stays frozen until every value derived from it is dead",
 		runs:  []use{{"windows_in_variables", "inner := v[1:]"}, {"records", "from, to := trimmed(rest[:cut])\n\tname := rest[from:to]"}, {"borrows_read", "tags := &u.tags"}},
-		fails: []string{"window_of_window_keeps_source", "borrow_of_borrow_keeps_source", "window_keeps_hold_after_its_borrow_is_given_another_place"},
+		fails: []string{"window_of_window_keeps_source", "borrow_of_borrow_keeps_source"},
 	},
 
 	// ---- What a dependent value may not do, item by item. A send on a channel waits
@@ -289,6 +289,19 @@ var ownershipRules = []rule{
 		section: containers, rule: "What is lent to an `inout var` parameter is lent as a whole: no loop walks it, no borrow reaches into it and no deferred call holds a part of it",
 		runs:  []use{{"inout_var_places", "defer extend(&xs)"}, {"inout_var_places", "for i := 0; i < len(g.rows); i++ {\n\t\textend(&g.rows[i])"}, {"inout_var_places", "bump := func() { xs = append(xs, 1); extend(&xs) }"}},
 		fails: []string{"inout_var_lent_inside_range_loop", "inout_var_lent_while_element_borrowed", "inout_var_method_called_inside_range_loop", "inout_var_function_value_called_inside_range_loop", "interface_with_inout_var_method_lent_inside_range_loop", "interface_with_inout_var_method_lent_beside_window", "deferred_inout_var_call_beside_deferred_window", "deferred_inout_var_method_beside_deferred_window"},
+	},
+	// The rulings of 2026-12-15 extend two rules that are counted above, the local
+	// borrow and the variable that is given a window: their cases stand here, so that
+	// the counts keep following the paragraphs of the specification.
+	{
+		section: containers, rule: "Whether a local borrow borrows for writing is decided for each place it is given: a place is borrowed for writing when the function writes through the borrow while it holds that place, itself or through a borrow or a window made from it then, and a write that may happen on some path counts",
+		runs:  []use{{"borrow_given_another_place", "x = &b\n\tx[0] = 20\n\tprintln(a[0], b[0])"}, {"borrow_given_another_place", "x = &b\n\tx[0] = new(20)\n\tprintln(*a[0], *b[0])"}, {"borrow_given_another_place", "x = &b\n\t\tx[0] = 9 + i"}, {"borrow_given_another_place", "r := &p\n\tx = &q\n\tx.first = 30"}},
+		fails: []string{"borrow_written_through_before_given_another_place", "borrow_of_move_type_written_through_before_given_another_place", "borrow_written_through_on_one_path_before_given_another_place", "borrow_written_through_in_loop_before_given_another_place", "window_written_through_after_its_borrow_is_given_another_place", "borrow_read_while_borrow_made_from_it_is_written_later", "window_written_after_its_borrow_given_another_place_beside_second_window", "window_of_move_type_written_after_its_borrow_given_another_place_beside_second_borrow", "window_written_after_cursor_went_on_beside_second_window", "map_entry_deleted_after_its_borrow_given_another_place_beside_borrow_of_entry", "window_written_after_deep_borrow_given_another_place"},
+	},
+	{
+		section: containers, rule: "Whether a variable holds a window to write through is decided for each window it is given, in the same way: what a window was cut from is lent for writing when the function writes through the variable while it holds that window, or through what is made from it then",
+		runs:  []use{{"window_variable_given_another_window", "v = &xs[0:2]\n\tv[0] = 5\n\tprintln(w[0], xs[0])"}, {"window_variable_given_another_window", "v = &xs[0:2]\n\tv[0] = new(5)\n\tprintln(*w[0], *xs[0])"}, {"window_variable_given_another_window", "for v := w; len(v) > 0; v = &v[1:] {"}},
+		fails: []string{"window_variable_written_through_before_given_another_window", "window_variable_of_move_type_written_through_before_given_another_window", "window_written_after_its_window_variable_given_another_window_beside_second_window"},
 	},
 	{
 		section: containers, rule: "A variable that is given a slice lent for writing, without `&`, holds a window to write through when the function writes through it anywhere, and a read only window otherwise",

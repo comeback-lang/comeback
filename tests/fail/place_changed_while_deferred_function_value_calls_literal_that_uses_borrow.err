@@ -3,6 +3,8 @@ error[E0812]: `grid` is changed while `h` uses `row`, which borrows from it for 
    |
  9 |     row := &grid[0]
    |            ~~~~~~~~ `row` borrows `grid` here, to write through it
+10 |     g := func() { fill(&row, 4) }
+   |                         ~~~ `row` is written through here, while it borrows `grid`
   ...
 13 |     grid = append(grid, []int{3}, []int{4}, []int{5})
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `grid` is changed here

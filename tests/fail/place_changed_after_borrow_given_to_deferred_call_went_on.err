@@ -4,6 +4,7 @@ error[E0812]: `grid` is changed while a deferred call holds it for writing
 10 |     row := &grid[0]
    |            ~~~~~~~~ `row` borrows `grid` here, to write through it
 11 |     defer fill(&row, 4)
+   |                ~~~~ `row` is written through here, while it borrows `grid`
    |                ~~~~ a deferred call is given `row` here, and holds `grid` through it until the function returns
 12 |     row = &other[0]
 13 |     grid = append(grid, []int{3}, []int{4}, []int{5})

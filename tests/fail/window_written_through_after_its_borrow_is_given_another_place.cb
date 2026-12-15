@@ -1,0 +1,14 @@
+// `y` is a window to write through, made from `x` while `x` held `a`. The write
+// through `y` comes after `x` was given `b`, and it still reaches `a`: `a` is borrowed
+// for writing until `y` is last used.
+package main
+
+func main() {
+	a, b := []int{1}, []int{2}
+	x := &a
+	y := &x[0:1]
+	x = &b
+	y[0] = 3
+	println(a[0], b[0])
+	println(y[0])
+}

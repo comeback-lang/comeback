@@ -5,6 +5,7 @@ error[E0812]: `sh.first` is changed while `u` borrows from it for writing
    |           ~~~~~~~~~~~~~ `u` borrows `sh.first` here, to write through it
   ...
 19 |     defer func() { u.name = u.name + "!"; println("deferred", u.name) }()
+   |                    ~~~~~~ `u` is written through here, while it borrows `sh.first`
    |                    ~~~~~~ a deferred call uses `u` here, when the function returns
 20 |     sh.first = none
    |     ^^^^^^^^^^^^^^^ `sh.first` is changed here

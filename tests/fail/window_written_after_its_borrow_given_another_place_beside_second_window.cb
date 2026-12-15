@@ -1,0 +1,19 @@
+// `y` and `r` are two windows made from `x` while `x` held `a`, and `y` is one to
+// write through. The write through `y` comes after `x` was given `b`: it still
+// reaches `a`, so the window `y` was given is borrowed for writing from where it is
+// made, and `r` may not be made beside it. Found by the review of the ruling of
+// 2026-12-15: the loan of a window ends in the checker's books when the borrow it was
+// cut from is given another place, and the write that came later was not counted.
+package main
+
+func main() {
+	a := []int{1, 2, 3}
+	b := []int{4, 5, 6}
+	x := &a
+	y := &x[0:1]
+	r := x[0:1]
+	x = &b
+	y[0] = 9
+	println(r[0])
+	println(x[0])
+}

@@ -4,7 +4,7 @@ error[E0812]: `users` is read while `u` borrows from it for writing
  9 |     for _, u := range &users {
    |                       ~~~~~~ `u` borrows `users` here, to write through it
 10 |         u.score += users[0].score
-   |         ~~~~~~~~~~~~~~~~~~~~~~~~~ `u` is used here, after that
+   |         ~~~~~~~~~~~~~~~~~~~~~~~~~ `u` is written through here, after that
    |                    ^^^^^^^^ `users` is read here
    |
 note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value

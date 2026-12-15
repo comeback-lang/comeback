@@ -1,0 +1,45 @@
+// Whether a variable holds a window to write through is decided for each window it
+// is given (ruling of 2026-12-15). `v` is written through only while it holds a
+// window of `xs`, so `w` is lent to `u` for reading: `w` may be read while `u`, a
+// window made from `v` when it held `w`, is still used.
+package main
+
+// copies does it with a copy type.
+func copies(w inout []int) {
+	xs := []int{7, 8, 9}
+	v := w
+	u := v[0:1]
+	v = &xs[0:2]
+	v[0] = 5
+	println(w[0], xs[0])
+	println(u[0])
+}
+
+// moves does it with a move type.
+func moves(w inout []*int) {
+	xs := []*int{new(7), new(8), new(9)}
+	v := w
+	u := v[0:1]
+	v = &xs[0:2]
+	v[0] = new(5)
+	println(*w[0], *xs[0])
+	println(*u[0])
+}
+
+// walks is a walk over a slice that writes: every window `v` is given is cut from
+// what it held before, so each of them leads to `w`, and `w` is lent for writing as it
+// was before the ruling.
+func walks(w inout []int) {
+	for v := w; len(v) > 0; v = &v[1:] {
+		v[0] = 0
+	}
+	println(w[0], w[len(w)-1])
+}
+
+func main() {
+	a := []int{1, 2, 3}
+	copies(&a)
+	b := []*int{new(1), new(2), new(3)}
+	moves(&b)
+	walks(&a)
+}

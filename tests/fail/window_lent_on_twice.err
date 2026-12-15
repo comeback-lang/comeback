@@ -6,7 +6,7 @@ error[E0812]: `w` is borrowed for writing while `v` borrows from it for writing
 7 |     u := w
   |          ^ `w` is borrowed for writing here
 8 |     v[0] = 1
-  |     ~~~~ `v` is used here, after that
+  |     ~~~~ `v` is written through here, after that
   |
 note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
 help: use `v` for the last time before this, or reach the value through `v` until then

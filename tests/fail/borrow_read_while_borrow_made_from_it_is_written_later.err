@@ -1,0 +1,17 @@
+error[E0812]: `cur` is read while `node` borrows from it for writing
+  at fail/borrow_read_while_borrow_made_from_it_is_written_later.cb:16:11
+   |
+15 |         node := &cur or { return false }
+   |                  ~~~~~~~~~~~~~~~~~~~~~~~ `node` borrows `cur` here, to write through it
+16 |         println(cur == none)
+   |                 ^^^^^^^^^^^ `cur` is read here
+17 |         if key == node.key {
+   |                   ~~~~~~~~ `node` is used here, after that
+  ...
+22 |     gone := take(&cur) or { return false }
+   |             ~~~~~~~~~~ `cur` is written through here, and it was made from `node`
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+help: use `node` for the last time before this, or reach the value through `node` until then
+
+cb: found 1 error; run `cb explain E0812` to read more about it

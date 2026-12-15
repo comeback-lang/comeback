@@ -1,0 +1,15 @@
+error[E0812]: `x` is borrowed while `y` borrows from it for writing
+  at fail/window_of_move_type_written_after_its_borrow_given_another_place_beside_second_borrow.cb:10:7
+   |
+ 9 |     y := &x[0:1]
+   |           ~~~~~~ `y` borrows `x` here, to write through it
+10 |     r := &x[0]
+   |          ^^^^^ `x` is borrowed here
+11 |     x = &b
+12 |     y[0] = new(9)
+   |     ~~~~ `y` is written through here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+help: use `y` for the last time before this, or reach the value through `y` until then
+
+cb: found 1 error; run `cb explain E0812` to read more about it

@@ -3,7 +3,9 @@ error[E0812]: `ps` is read while `p` borrows from it for writing
    |
  9 |     p := &ps[0]
    |          ~~~~~~ `p` borrows `ps` here, to write through it
-  ...
+10 |     defer func() { p.n = 9 }()
+   |                    ~~~ `p` is written through here, while it borrows `ps`
+11 |     p.n = 5
 12 |     println(ps[0].n)
    |             ^^^^^ `ps` is read here
 13 | }

@@ -1,11 +1,13 @@
-error[E0812]: `grid` is borrowed for writing while `g` uses `row`, which borrows from it for writing
+error[E0812]: `grid` is borrowed while `g` uses `row`, which borrows from it for writing
   at fail/borrow_given_place_while_deferred_variable_with_literal_names_it.cb:17:8
    |
 14 |     row := &grid[0]
    |            ~~~~~~~~ `row` borrows `grid` here, to write through it
-  ...
+15 |     g := func() { fill(&row, 4) }
+   |                         ~~~ `row` is written through here, while it borrows `grid`
+16 |     defer g()
 17 |     row = &grid[1]
-   |           ^^^^^^^^ `grid` is borrowed for writing here
+   |           ^^^^^^^^ `grid` is borrowed here
 18 |     println(len(row))
 19 | }
    | ~ a deferred call uses `g` here, when the function returns

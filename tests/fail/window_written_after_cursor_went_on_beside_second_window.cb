@@ -1,0 +1,14 @@
+// A cursor that goes on: `y` is given a window of itself after `u` and `r` were made
+// from it. The write through `u` reaches the elements `r` reads.
+package main
+
+func main() {
+	a := []int{1, 2, 3}
+	y := &a[0:3]
+	u := &y[0:1]
+	r := y[0:1]
+	y = &y[1:]
+	u[0] = 9
+	println(r[0])
+	println(y[0])
+}

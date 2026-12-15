@@ -1,0 +1,15 @@
+error[E0812]: `x` is borrowed while `d` borrows from it for writing
+  at fail/map_entry_deleted_after_its_borrow_given_another_place_beside_borrow_of_entry.cb:10:8
+   |
+ 9 |     d := &x
+   |          ~~ `d` borrows `x` here, to write through it
+10 |     r := &x["k"] or {
+   |           ^^^^^^^^^^^ `x` is borrowed here
+  ...
+14 |     delete(d, "k")
+   |     ~~~~~~~~~~~~~~ `d` is written through here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+help: use `d` for the last time before this, or reach the value through `d` until then
+
+cb: found 1 error; run `cb explain E0812` to read more about it

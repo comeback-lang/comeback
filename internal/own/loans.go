@@ -65,6 +65,19 @@ type loan struct {
 	// variable: it reads what the variable holds when it runs, so the variable is not
 	// given another value while the loan is in use.
 	where bool
+	// byUse is set for a loan whose kind the program does not say where the loan is
+	// made: a local borrow, a window, a variable that is given a window, what a `for`
+	// or an `if` binds of a map. It is for writing when the function writes through a
+	// holder while that holder holds the loan, and for reading otherwise (decide).
+	byUse bool
+}
+
+// written is the write that makes a loan one for writing: where the function writes
+// through a holder that may hold the loan then.
+type written struct {
+	found   bool
+	span    source.Span // where the write is
+	through int32       // the local that is written through
 }
 
 const (
@@ -139,6 +152,7 @@ type loans struct {
 	reached []bool      // by block
 	live    [][]bool    // by block and holder: used later, where the block starts
 	written []bool      // by local: the function writes through it
+	wrote   []written   // by loan: the write that makes it a loan for writing
 }
 
 // elems returns the place of the elements of a slice or an array, or of the entries of
@@ -537,7 +551,7 @@ func (ls *loans) makes(b int, j int) []loan {
 	if !ok {
 		t := ls.f.Blocks[b].Term
 		if t.Kind == mir.TermFind && len(t.Dests) == 1 && ls.whole(t.Dests[0]) >= 0 && t.A.Reads() {
-			out = append(out, loan{kind: kindOf(t.Mut), place: part(t.A.Place, partValue), holder: t.Dests[0].Root, span: pick(t.A, t.Span)})
+			out = append(out, loan{kind: kindOf(t.Mut), place: part(t.A.Place, partValue), holder: t.Dests[0].Root, span: pick(t.A, t.Span), byUse: true})
 		}
 		return out
 	}
@@ -547,7 +561,7 @@ func (ls *loans) makes(b int, j int) []loan {
 	dest := s.Dest.Root
 	ref := ls.f.Locals[dest].Ref
 	if s.Kind == mir.StmtBorrow {
-		l := loan{kind: kindOf(s.Mut), place: s.Base, holder: dest, span: s.Span}
+		l := loan{kind: kindOf(s.Mut), place: s.Base, holder: dest, span: s.Span, byUse: true}
 		switch {
 		case s.Flag:
 			l.kind = loanHold
@@ -569,7 +583,8 @@ func (ls *loans) makes(b int, j int) []loan {
 		if s.Rv == mir.RvMapKey {
 			which = partKey
 		}
-		out = append(out, loan{kind: kindOf(s.Rv == mir.RvMapEntry || s.Mut), place: part(s.Base, which), holder: dest, span: s.Span})
+		// A statement that makes the entry writes the map where it stands.
+		out = append(out, loan{kind: kindOf(s.Rv == mir.RvMapEntry || s.Mut), place: part(s.Base, which), holder: dest, span: s.Span, byUse: s.Rv != mir.RvMapEntry})
 		return out
 	}
 	switch s.Rv {
@@ -577,7 +592,7 @@ func (ls *loans) makes(b int, j int) []loan {
 		return ls.lent(s)
 	case mir.RvUse:
 		if s.A.Kind == mir.OperandCopy {
-			l := loan{kind: kindOf(ls.written[dest]), place: s.A.Place, holder: dest, span: pick(s.A, s.Span)}
+			l := loan{kind: kindOf(ls.written[dest]), place: s.A.Place, holder: dest, span: pick(s.A, s.Span), byUse: true}
 			if s.Flag {
 				l.kind = loanHold
 			}
@@ -585,14 +600,14 @@ func (ls *loans) makes(b int, j int) []loan {
 		}
 		return out
 	case mir.RvWindow:
-		out = append(out, loan{kind: kindOf(s.Mut), place: elems(s.Base), holder: dest, span: s.Span})
+		out = append(out, loan{kind: kindOf(s.Mut), place: elems(s.Base), holder: dest, span: s.Span, byUse: true})
 		return out
 	case mir.RvMapLookup, mir.RvMapKey, mir.RvMapValue:
 		which := int32(partValue)
 		if s.Rv == mir.RvMapKey {
 			which = partKey
 		}
-		out = append(out, loan{kind: kindOf(s.Mut), place: part(s.Base, which), holder: dest, span: s.Span})
+		out = append(out, loan{kind: kindOf(s.Mut), place: part(s.Base, which), holder: dest, span: s.Span, byUse: true})
 		return out
 	}
 	// shown is set for an interface value that a temporary holds: an argument that a
@@ -618,6 +633,186 @@ func (ls *loans) makes(b int, j int) []loan {
 		}
 	}
 	return out
+}
+
+// at returns the loans a position of a block makes, as the analysis decided them: makes
+// says what the statement asks for, and decide what the function does with it.
+func (ls *loans) at(b int, j int) []loan {
+	out := []loan{}
+	for _, id := range ls.made[b][j] {
+		out = append(out, ls.list[id])
+	}
+	return out
+}
+
+// through is one place a position of a block writes through.
+type through struct {
+	place mir.Place
+	span  source.Span
+}
+
+// writes returns the places a position of a block writes through: it assigns a part
+// of what the place leads to, changes it where it is, lends it for writing, or gives
+// it to a function value or a deferred call that writes it when it runs. They are the
+// statements mir.Written reads, one position at a time.
+//
+// A statement that only makes a borrow or a window for writing of a place is not among
+// them: the holder it gives the borrow to carries the loans of the place it was made
+// from, so a write through that holder, while it holds them, is found where it is
+// made. A `range` loop over `&place` is: the loop is what writes.
+func (ls *loans) writes(b int, j int) []through {
+	out := []through{}
+	f := ls.f
+	T := ls.p.Types
+	called := func(arg mir.Arg) bool {
+		return arg.Pass == mir.PassLend && arg.Value.Reads() && T.Under(arg.Value.Type) == types.KindFunc
+	}
+	bits := func(p mir.Place) bool {
+		return !p.Global && len(p.Proj) == 0 && f.Locals[p.Root].Dependent && !f.Locals[p.Root].Ref
+	}
+	s, ok := ls.stmtAt(b, j)
+	if !ok {
+		t := f.Blocks[b].Term
+		for _, arg := range t.Args {
+			if (arg.Pass == mir.PassInout && arg.Value.Reads()) || called(arg) {
+				out = append(out, through{place: arg.Value.Place, span: pick(arg.Value, t.Span)})
+			}
+		}
+		for _, d := range t.Dests {
+			if t.Kind != mir.TermFind {
+				out = append(out, through{place: d, span: t.Span})
+			}
+		}
+		if t.Kind == mir.TermFind && t.Mut && t.A.Reads() && !(len(t.Dests) == 1 && ls.whole(t.Dests[0]) >= 0) {
+			out = append(out, through{place: t.A.Place, span: pick(t.A, t.Span)})
+		}
+		if t.Kind == mir.TermCallValue && t.A.Reads() {
+			out = append(out, through{place: t.A.Place, span: pick(t.A, t.Span)})
+		}
+		return out
+	}
+	// carried says that the statement gives a holder what it makes: that holder has
+	// the loans of the place from here on.
+	carried := ls.definesHolder(s)
+	switch s.Kind {
+	case mir.StmtDelete, mir.StmtClear:
+		out = append(out, through{place: s.Base, span: s.Span})
+	case mir.StmtSwap:
+		out = append(out, through{place: s.Dest, span: s.Span}, through{place: s.Base, span: s.Span})
+	case mir.StmtBorrow:
+		if s.Mut && (s.Flag || !carried) {
+			out = append(out, through{place: s.Base, span: s.Span})
+		}
+	case mir.StmtAssign:
+		if !bits(s.Dest) && !(s.Binds() && len(s.Dest.Proj) == 0) {
+			out = append(out, through{place: s.Dest, span: s.Span})
+		}
+		switch s.Rv {
+		case mir.RvCopy:
+			if s.A.Reads() {
+				out = append(out, through{place: s.A.Place, span: pick(s.A, s.Span)})
+			}
+		case mir.RvReplace, mir.RvMapEntry, mir.RvMapTake:
+			out = append(out, through{place: s.Base, span: s.Span})
+		case mir.RvWindow, mir.RvMapKey, mir.RvMapValue:
+			if s.Mut && !carried {
+				out = append(out, through{place: s.Base, span: s.Span})
+			}
+		case mir.RvInterface, mir.RvAs:
+			if s.Mut && s.A.Reads() {
+				out = append(out, through{place: s.A.Place, span: pick(s.A, s.Span)})
+			}
+		case mir.RvClosure, mir.RvDefer:
+			for _, arg := range s.Passed() {
+				if (arg.Pass == mir.PassInout && arg.Value.Reads()) || called(arg) {
+					out = append(out, through{place: arg.Value.Place, span: pick(arg.Value, s.Span)})
+				}
+			}
+		}
+	}
+	return out
+}
+
+// decide settles the kind of every loan that the program does not say the kind of
+// (rulings of 2026-12-15, Places and borrows). A local borrow, and a variable that
+// holds a window, borrow for writing when the function writes through them, and that
+// is decided for each place they are given: the loan of a place is for writing when
+// the function writes through a holder that holds the loan then, or that was made
+// from a holder which held it when the one was made from the other. A write that may
+// happen on some path counts. Every other such loan is for reading, whatever the
+// function does through the same variable while it holds another place.
+//
+// What a holder was made from is more than what it holds. In a walk down a tree,
+// `node := &cur or { ... }` and then `cur = &node.left`, the loan of the node ends
+// where `cur` is given another place, because its place started at `cur`; `cur` was
+// still made from `node`, and a write through `cur` later is a write into that node.
+// So decide follows the holders once more, with a state in which no loan ends that way
+// (advance), and each place a position writes through marks every loan its holder
+// has there.
+//
+// It runs when what every holder may hold is known, and before anything compares a
+// loan with an access. It only ever makes a loan for writing one for reading.
+func (ls *loans) decide() {
+	w := ls.words
+	size := len(ls.holders) * w
+	from := [][]uint64{}
+	for range ls.f.Blocks {
+		from = append(from, make([]uint64, size))
+	}
+	st := make([]uint64, size)
+	for changed := true; changed; {
+		changed = false
+		for b, block := range ls.f.Blocks {
+			if !ls.reached[b] {
+				continue
+			}
+			copy(st, from[b])
+			for j := 0; j <= len(block.Stmts); j++ {
+				ls.advance(st, b, j, true)
+			}
+			for _, to := range succs(block.Term) {
+				for i := 0; i < size; i++ {
+					if merged := from[to][i] | st[i]; merged != from[to][i] {
+						from[to][i] = merged
+						changed = true
+					}
+				}
+			}
+		}
+	}
+	for b, block := range ls.f.Blocks {
+		if !ls.reached[b] {
+			continue
+		}
+		copy(st, from[b])
+		for j := 0; j <= len(block.Stmts); j++ {
+			for _, wr := range ls.writes(b, j) {
+				h := ls.holder(wr.place)
+				if h < 0 {
+					continue
+				}
+				for i := 0; i < w; i++ {
+					word := st[int(h)*w+i]
+					for k := 0; word != 0; k++ {
+						if word&1 != 0 {
+							// The first write in the text is the one a message shows.
+							id := i*64 + k
+							if at := ls.wrote[id]; !at.found || wr.span.Start < at.span.Start {
+								ls.wrote[id] = written{found: true, span: wr.span, through: wr.place.Root}
+							}
+						}
+						word >>= 1
+					}
+				}
+			}
+			ls.advance(st, b, j, true)
+		}
+	}
+	for id, l := range ls.list {
+		if l.byUse && l.kind == loanExcl && !ls.wrote[id].found {
+			ls.list[id].kind = loanShared
+		}
+	}
 }
 
 // defines returns the holders a position of a block gives something to hold, or ends.
@@ -726,7 +921,7 @@ func (ls *loans) accesses(b int, j int) []access {
 	}
 	if ls.definesHolder(s) {
 		// What the holder is given is borrowed: every loan is an access of its place.
-		for _, l := range ls.makes(b, j) {
+		for _, l := range ls.at(b, j) {
 			how := accBorrow
 			switch {
 			case s.Kind == mir.StmtAssign && s.Rv == mir.RvMapEntry:
@@ -873,7 +1068,7 @@ func (ls *loans) termAccesses(b int) []access {
 		}
 	case mir.TermFind:
 		read(t.X)
-		for _, l := range ls.makes(b, len(ls.f.Blocks[b].Stmts)) {
+		for _, l := range ls.at(b, len(ls.f.Blocks[b].Stmts)) {
 			how := accBorrow
 			if l.kind == loanExcl {
 				how = accBorrowMut
@@ -1054,6 +1249,14 @@ func (ls *loans) has(st []uint64, h int32, id int32) bool {
 
 // step changes the state of the holders as a position of a block does.
 func (ls *loans) step(st []uint64, b int, j int) {
+	ls.advance(st, b, j, false)
+}
+
+// advance is step, and with lasting set it is step for the state decide keeps: what
+// every holder holds or was made from. There the loans of the places that start at a
+// holder do not end when the holder is given another place, so a holder still names
+// every loan it was made through.
+func (ls *loans) advance(st []uint64, b int, j int, lasting bool) {
 	w := ls.words
 	defs := ls.defines(b, j)
 	if len(defs) > 0 {
@@ -1078,7 +1281,7 @@ func (ls *loans) step(st []uint64, b int, j int) {
 		for _, local := range defs {
 			dead := ls.rooted[ls.number[local]]
 			for h := range ls.holders {
-				for i := 0; i < w; i++ {
+				for i := 0; i < w && !lasting; i++ {
 					st[h*w+i] &^= dead[i]
 				}
 			}
@@ -1087,7 +1290,10 @@ func (ls *loans) step(st []uint64, b int, j int) {
 			h := int(ls.number[local])
 			dead := ls.rooted[h]
 			for i := 0; i < w; i++ {
-				st[h*w+i] = fresh[k*w+i] &^ dead[i]
+				st[h*w+i] = fresh[k*w+i]
+				if !lasting {
+					st[h*w+i] &^= dead[i]
+				}
 			}
 		}
 	}
@@ -1140,7 +1346,7 @@ func (ls *loans) back(live []bool, b int, j int) {
 
 // borrows follows the borrows of one function.
 func borrows(p mir.Program, f mir.Func) loans {
-	ls := loans{p: p, f: f, number: []int32{}, holders: []int32{}, list: []loan{}, made: [][][]int32{}, rooted: [][]uint64{}, in: [][]uint64{}, reached: []bool{}, live: [][]bool{}}
+	ls := loans{p: p, f: f, number: []int32{}, holders: []int32{}, list: []loan{}, made: [][][]int32{}, rooted: [][]uint64{}, in: [][]uint64{}, reached: []bool{}, live: [][]bool{}, wrote: []written{}}
 	ls.written = mir.Written(p, f)
 	for i, local := range f.Locals {
 		if (local.Dependent || local.Ref) && local.Kind != mir.LocalParam {
@@ -1179,6 +1385,9 @@ func borrows(p mir.Program, f mir.Func) loans {
 		ls.reached = append(ls.reached, false)
 		ls.live = append(ls.live, make([]bool, len(ls.holders)))
 	}
+	for range ls.list {
+		ls.wrote = append(ls.wrote, written{})
+	}
 	if len(ls.holders) == 0 || len(ls.list) == 0 {
 		return ls
 	}
@@ -1209,6 +1418,7 @@ func borrows(p mir.Program, f mir.Func) loans {
 			}
 		}
 	}
+	ls.decide()
 	// Backward: which holders are used again.
 	for changed := true; changed; {
 		changed = false

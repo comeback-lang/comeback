@@ -4,6 +4,7 @@ error[E0812]: `ps` is changed while a deferred call holds it for writing
 15 |     p := &ps[0]
    |          ~~~~~~ `p` borrows `ps` here, to write through it
 16 |     defer fill(&p.xs, 4)
+   |                ~~~~~ `p` is written through here, while it borrows `ps`
    |                ~~~~~ a deferred call is given `p` here, and holds `ps` through it until the function returns
 17 |     p = &other[0]
 18 |     ps = append(ps, P{n: 3}, P{n: 4}, P{n: 5})

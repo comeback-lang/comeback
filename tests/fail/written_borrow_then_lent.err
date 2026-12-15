@@ -6,7 +6,7 @@ error[E0812]: `users` is lent for reading while `u` borrows from it for writing
 18 |     sum := total(users)
    |                  ^^^^^ `users` is lent for reading here
 19 |     u.score = sum
-   |     ~~~~~~~~~~~~~ `u` is used here, after that
+   |     ~~~~~~~~~~~~~ `u` is written through here, after that
    |
 note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
 help: use `u` for the last time before this, or reach the value through `u` until then

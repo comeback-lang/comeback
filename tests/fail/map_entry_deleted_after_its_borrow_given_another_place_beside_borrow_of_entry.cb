@@ -1,0 +1,17 @@
+// `d` and `r` are made from `x` while it holds `m`. After `x` is given another map,
+// `delete(d, "k")` still reaches `m` and frees the entry `r` refers to.
+package main
+
+func main() {
+	m := map[string][]int{"k": []int{1, 2, 3}}
+	m2 := map[string][]int{"j": []int{4}}
+	x := &m
+	d := &x
+	r := &x["k"] or {
+		return
+	}
+	x = &m2
+	delete(d, "k")
+	println(r[0])
+	println(len(x))
+}

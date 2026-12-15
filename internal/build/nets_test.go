@@ -145,7 +145,9 @@ func TestFunctionValuesHaveTwoNets(t *testing.T) {
 		{"place_changed_after_block_of_borrow_that_deferred_literal_names", diag.UsedWhileLent},
 		{"place_changed_before_panic_while_deferred_literal_names_borrow", diag.ChangedWhileBorrowed},
 		{"place_changed_while_deferred_call_given_borrow_uses_it", diag.UsedWhileLent},
-		{"place_changed_while_deferred_literal_names_borrow_made_from_another", diag.UsedWhileLent},
+		// The one write through `cur` comes after it was given another place: the
+		// first place is borrowed for reading (ruling of 2026-12-15).
+		{"place_changed_while_deferred_literal_names_borrow_made_from_another", diag.ChangedWhileBorrowed},
 		{"place_changed_while_deferred_literal_names_borrow_of_it", diag.UsedWhileLent},
 		{"place_changed_while_deferred_variable_with_literal_names_borrow", diag.UsedWhileLent},
 		{"place_changed_while_deferred_literal_uses_borrow_unwrapped_from_optional", diag.UsedWhileLent},

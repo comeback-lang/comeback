@@ -1,0 +1,19 @@
+// `v` is written through while it holds `w`, so it holds a window to write through,
+// and `u` is a window made from `v` then, which keeps `w` lent for writing until `u` is
+// last used. Giving `v` another window does not end it.
+package main
+
+func f(w inout []int) {
+	xs := []int{7, 8, 9}
+	v := w
+	v[0] = 4
+	u := v[0:1]
+	v = &xs[0:2]
+	println(w[0], xs[0])
+	println(u[0])
+}
+
+func main() {
+	a := []int{1, 2, 3}
+	f(&a)
+}

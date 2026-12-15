@@ -3532,6 +3532,27 @@ and not to read it either.
 A borrow made with & is such a borrow when the function writes through it. A window
 made with &, as w := &nums[1:3], always is.
 
+That is decided for each place the borrow is given. A place is borrowed for writing
+when the function writes through the borrow while it holds that place, itself or
+through a borrow or a window that was made from it then; a write that may happen on
+some way through the function counts. What the function writes through the same
+variable while it holds another place does not:
+
+    a, b := []int{1}, []int{2}
+    x := &a
+    y := x[0:1]
+    x = &b
+    x[0] = 20
+    println(a[0])
+    println(y[0])
+
+is right: the one write through x reaches b, so a is borrowed for reading, and it may
+be read while y, which was made from x when x held a, is still used. With x[0] = 9
+before y := x[0:1], x would hold a for writing, and y would keep that hold until its
+last use. The message shows the write that makes the borrow one for writing. A variable
+that is given a window, as v := w for a slice w that is lent for writing, follows the
+same rule for each window it is given.
+
 A window that is written through is not copied when it is given to another variable:
 v := w lends it on, as v := &w[:] does. w rests while v is in use, and can be used again
 after the last use of v:

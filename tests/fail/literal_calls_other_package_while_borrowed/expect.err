@@ -1,11 +1,11 @@
-error[E0812]: `items` is read while `grow` captures it for writing
-  at fail/literal_calls_other_package_while_borrowed/main.cb:10:12
+error[E0812]: `items` is borrowed while `grow` captures it for writing
+  at fail/literal_calls_other_package_while_borrowed/main.cb:10:11
    |
  8 |         store.Add(&items, "b")
    |                    ~~~~~ the function literal writes `items` here
  9 |     }
 10 |     first := &items[0]
-   |               ^^^^^^^^ `items` is read here
+   |              ^^^^^^^^^ `items` is borrowed here
 11 |     grow()
    |     ~~~~~~ `grow` is used here, after that
    |

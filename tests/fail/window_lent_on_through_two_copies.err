@@ -1,13 +1,13 @@
-error[E0812]: `w` is read while `x` borrows from it for writing
-  at fail/window_lent_on_through_two_copies.cb:8:12
+error[E0812]: `w` is borrowed while `x` borrows from it for writing
+  at fail/window_lent_on_through_two_copies.cb:8:11
   |
 6 |     v := w
   |          ~ `v` borrows `w` here, to write through it
 7 |     x := v
 8 |     first := &w[1]
-  |               ^^^^ `w` is read here
+  |              ^^^^^ `w` is borrowed here
 9 |     x[1] = []int{9}
-  |     ~~~~ `x` is used here, after that
+  |     ~~~~ `x` is written through here, after that
   |
 note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
 note: `x` was made from `v`: a borrow that is made from another keeps in use what the first one borrowed

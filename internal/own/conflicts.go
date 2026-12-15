@@ -44,6 +44,10 @@ func (c *checker) borrowed() {
 		case kept[at].acc.how == accFree && c.unnamed(kept[at].acc.place):
 		case x.acc.how.changes() && !kept[at].acc.how.changes():
 			kept[at] = x
+		case x.acc.how == accBorrow && kept[at].acc.how == accRead:
+			// A borrow for reading of an element, after the read of the length that
+			// the check of its index makes: the borrow is what the program wrote.
+			kept[at] = x
 		}
 	}
 	// A loan that outlives its variable is reported where the variable is freed. When
@@ -500,6 +504,26 @@ func (c *checker) breaks(ls loans, x clash) {
 		d.Message = what + " " + done(x.acc) + " while " + who
 		d.Primary = diag.Label{Span: x.acc.span, Text: what + " " + done(x.acc) + " here"}
 		d.Related = []diag.Label{made}
+		if at := ls.wrote[x.loan]; l.byUse && at.found && x.use.End > x.use.Start && at.span.Start <= x.use.Start && x.use.End <= at.span.End && holder != "" && c.madeFor(at.through) == holder && used.Text == it+" is used here, after that" {
+			// The write is the later use of the borrow: one label says both.
+			used.Text = it + " is written through here, after that"
+		} else if l.byUse && at.found && at.span.End > at.span.Start && (at.span.End <= l.span.Start || l.span.End <= at.span.Start) && at.span != x.acc.span && at.span != x.use {
+			// The write that makes the borrow one for writing: it is decided for each
+			// place the variable is given, so the message shows which write it was. A
+			// borrow that says so where it is made, as an interface value that is lent
+			// a place to change, needs no second label there.
+			wrote := diag.Label{Span: at.span, Text: "the borrow is written through here"}
+			switch name := c.madeFor(at.through); {
+			case name != "" && name == maker:
+				wrote.Text = "`" + name + "` is written through here, while it borrows " + lent
+				if what != lent {
+					wrote.Text = "`" + name + "` is written through here, while it borrows from " + what
+				}
+			case name != "" && maker != "":
+				wrote.Text = "`" + name + "` is written through here, and it was made from `" + maker + "`"
+			}
+			d.Related = append(d.Related, wrote)
+		}
 		d.Notes = []string{"a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value"}
 		d.Help = []string{"use " + whose + " for the last time before this, or reach the value through " + whose + " until then"}
 		if deferred {

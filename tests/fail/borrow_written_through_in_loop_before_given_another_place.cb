@@ -1,0 +1,15 @@
+// The first turn of the loop writes through `x` while it still holds `a`: the write
+// stands before `x = &b` in the body, so `a` is borrowed for writing.
+package main
+
+func main() {
+	a, b := []int{1}, []int{2}
+	x := &a
+	for i := 0; i < 2; i++ {
+		x[0] = 9
+		x = &b
+	}
+	y := &a
+	println(x[0])
+	println(y[0])
+}

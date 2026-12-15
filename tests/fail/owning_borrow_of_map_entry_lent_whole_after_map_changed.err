@@ -7,7 +7,7 @@ error[E0812]: `m` is changed while `e` borrows from it for writing
 14 |     m["b"] = []int{2}
    |     ^^^^^^^^^^^^^^^^^ `m` is changed here
 15 |     fill(&e, 40)
-   |          ~~ `e` is used here, after that
+   |          ~~ `e` is written through here, after that
    |
 note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
 help: use `e` for the last time before this, or reach the value through `e` until then

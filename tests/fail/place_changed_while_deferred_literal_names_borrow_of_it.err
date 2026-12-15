@@ -3,7 +3,9 @@ error[E0812]: `ps` is changed while `p` borrows from it for writing
    |
 11 |     p := &ps[0]
    |          ~~~~~~ `p` borrows `ps` here, to write through it
-  ...
+12 |     defer func() { println(p.n) }()
+13 |     p.n = 5
+   |     ~~~~~~~ `p` is written through here, while it borrows `ps`
 14 |     ps = append(ps, P{n: 3})
    |     ^^^^^^^^^^^^^^^^^^^^^^^^ `ps` is changed here
 15 | }
