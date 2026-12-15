@@ -35,3 +35,7 @@ run_cmd do
   let names := used.toList.map toString
   let shown := if names.isEmpty then "none" else String.intercalate ", " names
   logInfo m!"{checked} declarations of CbModel checked; the axioms they rest on: {shown}"
+
+/-- The theorem of part 1, as `Statement.lean` states it: this fails where the proof is
+missing or proves something else. -/
+example : CbModel.Sound CbModel.Checker.accepts := CbModel.Proof.sound

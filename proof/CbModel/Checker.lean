@@ -197,13 +197,16 @@ def ALoan.le (a b : ALoan) : Bool :=
   a.ways.all (fun w => b.ways.any w.within) && (!a.absent || b.absent) &&
     (!a.stale || b.stale) && (!b.hold || a.hold)
 
-/-- Whether every state `a` stands for is one `b` stands for. -/
+/-- Whether every state `a` stands for is one `b` stands for: every place that may hold no
+value under `a` may under `b`, every key with an entry in `a` has one in `b`, and each entry
+of `b` stands for the loan the first entry of its key in `a` stands for, or, where `a` has
+none, may have no loan. -/
 def AState.le (a b : AState) : Bool :=
   a.empty.all b.empty.contains &&
-    a.loans.all (fun la => match b.loans.find? (·.key == la.key) with
-      | some lb => la.le lb
-      | none => false) &&
-    b.loans.all fun lb => lb.absent || a.loans.any (·.key == lb.key)
+    a.loans.all (fun la => b.loans.any (·.key == la.key)) &&
+    b.loans.all fun lb => match a.loans.find? (·.key == lb.key) with
+      | some la => la.le lb
+      | none => lb.absent
 
 /-- A loan that stands for every loan of either. -/
 def ALoan.join (a b : ALoan) : ALoan :=
@@ -597,14 +600,20 @@ def statement (c : Ctx) (s : Stmt) : AM Unit :=
 
 /-! ## Terminators -/
 
+/-- A summary with no loan made for a call and no way made through one. Every call lets go
+of the loans it makes, so none is left when the next call starts. -/
+def dropTemps (a : AState) : AState :=
+  { a with loans := (a.loans.filter fun l => l.key matches .holder _).map fun l =>
+      { l with ways := l.ways.map fun w => { w with through := w.through.filter (· matches .holder _) } } }
+
 /-- What a call of `callee` does to its arguments, as its signature says (decision 2): what
 is lent is lent by loans made for the call, what is lent for writing is written through its
 own loan, and every loan made for the call must still be good at the end (Places and
 borrows, Liveness and freezing: "What an argument lends stays lent while the arguments after
 it are computed"). -/
 def callArgs (c : Ctx) (callee : Int) (args : Array Arg) : AM Unit := do
-  let mut written : List ATarget := []
-  let mut temps : List Key := []
+  modify dropTemps
+  let mut lent : List (Key × Option ATarget) := []
   let mut i := 0
   for arg in args do
     match arg.pass with
@@ -613,25 +622,25 @@ def callArgs (c : Ctx) (callee : Int) (args : Array Arg) : AM Unit := do
       if arg.value.kind == .copy then
         let t ← resolve c arg.value.place
         read c t
-        modify fun s => { s with loans := s.loans ++
+        modify fun s => { s with loans := s.loans.filter (·.key != .temp i) ++
           [{ key := .temp i, ways := t.ways, hold := false, stale := false, absent := false }] }
-        temps := temps ++ [.temp i]
+        lent := lent ++ [(.temp i, none)]
       else use c arg.value
     | .inout =>
       let t ← resolve c arg.value.place
       mustHold t
-      modify fun s => { s with loans := s.loans ++
+      modify fun s => { s with loans := s.loans.filter (·.key != .temp i) ++
         [{ key := .temp i, ways := t.ways, hold := false, stale := false, absent := false }] }
       let through : ATarget :=
         { ways := t.ways.map fun w => { w with through := .temp i :: w.through }, via := some (.temp i) }
-      written := written ++ [if writesWhole c.prog callee i then through else through.elem c.limit]
-      temps := temps ++ [.temp i]
+      lent := lent ++ [(.temp i, some (if writesWhole c.prog callee i then through else through.elem c.limit))]
     | .ref => throw (.outside "a capture")
     i := i + 1
-  for t in written do write c t
-  for k in temps do
+  for (_, written) in lent do
+    if let some t := written then write c t
+  for (k, _) in lent do
     if ((← get).loans.find? (·.key == k)).any (·.stale) then throw .staleLoan
-  modify fun s => { s with loans := s.loans.filter fun l => !temps.contains l.key }
+  modify fun s => { s with loans := s.loans.filter fun l => !lent.any (·.1 == l.key) }
 
 /-- At a return, every result and what every `inout` parameter stands for hold a value
 (Memory model, Parameter modes; decision 2: the contract of a call seen from the callee). -/
@@ -699,8 +708,17 @@ def terminator (c : Ctx) (t : Term) (s : AState) : Except Rule Succs := do
   | .callMethod | .is | .compare => throw (.outside "an interface value")
   | .callValue => throw (.outside "a function value")
 
+/-- Statements run from a summary, then a terminator: where they lead. -/
+def runList (c : Ctx) (term : Term) : List Stmt → AState → Except Rule Succs
+  | [], a => terminator c term a
+  | st :: rest, a =>
+    match (statement c st).run a with
+    | .ok (_, a') => runList c term rest a'
+    | .error r => .error r
+
 /-- A block run from a summary: where it leads, or the statement that broke a rule, with
-the terminator counted as the statement after the last. -/
+the terminator counted as the statement after the last. It gives the position of what
+`runList` refuses, for the message. -/
 def runBlock (c : Ctx) (b : Block) (s : AState) : Except (Nat × Rule) Succs := do
   let mut s := s
   let mut i := 0
@@ -879,9 +897,32 @@ where
           loop fuel ann work
       | _, _ => loop fuel ann rest
 
-/-- The second part: the summaries hold where a run starts, every block passes its rules from
-its summary, and what each block leads to lies within the summary of the block it goes to.
-On failure: the block, the statement and the rule. -/
+/-- Whether every block a summary leads to exists and has a summary that stands for it. -/
+def within (c : Ctx) (ann : Array (Option AState)) (succs : Succs) : Bool :=
+  succs.all fun (b, a) => b < c.f.blocks.size && match ann[b]? with
+    | some (some a') => a.le a'
+    | _ => false
+
+/-- Whether a block passes from its summary, if it has one: every statement and the
+terminator pass their rules, and where the block leads lies within the summaries. -/
+def blockClosed (c : Ctx) (ann : Array (Option AState)) (i : Nat) : Bool :=
+  match ann[i]?, c.f.blocks[i]? with
+  | some (some a), some blk =>
+    match runList c blk.term blk.stmts.toList a with
+    | .ok succs => within c ann succs
+    | .error _ => false
+  | _, _ => true
+
+/-- The second part: the summary of the entry stands for the state a run starts in, and
+every block passes from its summary. -/
+def closed (c : Ctx) (ann : Array (Option AState)) : Bool :=
+  0 < c.f.blocks.size &&
+    (match ann[0]? with
+     | some (some a) => (start c.f).le a
+     | _ => false) &&
+    (List.range c.f.blocks.size).all (blockClosed c ann)
+
+/-- Where the second part fails: the block, the statement and the rule, for the message. -/
 def check (c : Ctx) (ann : Array (Option AState)) : Except (Nat × Nat × Rule) Unit := do
   match ann[0]? with
   | some (some s0) => if !(start c.f).le s0 then throw (0, 0, .unsettled)
@@ -905,16 +946,22 @@ inductive Verdict
   | outside (what : String)
   deriving Repr, Inhabited
 
-/-- The verdict on one function of a program. -/
+/-- How many blocks the first part may take from its list of work. -/
+def fuel (c : Ctx) : Nat := c.f.blocks.size * 64 + 256
+
+/-- The verdict on one function of a program. It accepts exactly where the second part
+passes on what the first found; otherwise `check` says where it does not. -/
 def verdict (prog : Program) (f : Func) : Verdict :=
   match outsideOf prog f with
   | some what => .outside what
   | none =>
     let c := context prog f
-    match check c (analyze c (c.f.blocks.size * 64 + 256)) with
-    | .ok () => .accept
-    | .error (_, _, .outside what) => .outside what
-    | .error (b, i, r) => .reject r b i
+    let ann := analyze c (fuel c)
+    if closed c ann then .accept
+    else match check c ann with
+      | .error (_, _, .outside what) => .outside what
+      | .error (b, i, r) => .reject r b i
+      | .ok () => .reject .unsettled 0 0
 
 /-- Whether the checker accepts a function. The theorem of part 1 is `Sound accepts`. -/
 def accepts (prog : Program) (f : Func) : Bool :=
