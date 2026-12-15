@@ -224,6 +224,21 @@ func (c *checker) quoted(place mir.Place, span source.Span) string {
 	return "this value"
 }
 
+// oneCall reports whether one call of the function holds two spans: both are among
+// its operands.
+func (c *checker) oneCall(a source.Span, b source.Span) bool {
+	for _, block := range c.f.Blocks {
+		t := block.Term
+		if t.Kind != mir.TermCall && t.Kind != mir.TermCallMethod && t.Kind != mir.TermCallValue {
+			continue
+		}
+		if t.Span.Start <= a.Start && a.End <= t.Span.End && t.Span.Start <= b.Start && b.End <= t.Span.End {
+			return true
+		}
+	}
+	return false
+}
+
 // did says what an access does, after the name of its place.
 func did(how accessKind) string {
 	switch how {
@@ -398,8 +413,14 @@ func (c *checker) breaks(ls loans, x clash) {
 	if x.now {
 		used.Text = it + " is used here, by the same statement"
 	}
-	// A use that stands before the access is reached again by a loop: in the next turn.
-	looped := !deferred && !x.now && x.use.End > x.use.Start && x.use.End <= x.acc.span.Start
+	// A use that stands before the access is reached again by a loop, in the next
+	// turn, unless one call has both: an argument that was made before the access
+	// and is used when the call is made.
+	before := !deferred && !x.now && x.use.End > x.use.Start && x.use.End <= x.acc.span.Start
+	looped := before && !c.oneCall(x.use, x.acc.span)
+	if before && !looped {
+		used.Text = it + " is used here, by the same statement"
+	}
 	if looped {
 		used.Text = it + " is used here again, in the next turn of the loop"
 	}
@@ -1229,6 +1250,12 @@ func (c *checker) overlap(ls loans, x clash) {
 		p, q = q, p
 	}
 	first, second := c.quoted(p.place, p.span), c.quoted(q.place, q.span)
+	said := func(a access) string {
+		if a.called {
+			return "is lent to be called"
+		}
+		return did(a.how)
+	}
 	one := "one call"
 	s, isStmt := ls.stmtAt(int(x.block), int(x.stmt))
 	builtin := ""
@@ -1243,20 +1270,20 @@ func (c *checker) overlap(ls loans, x clash) {
 	}
 	d := diag.Diagnostic{Code: diag.OperandsOverlap}
 	switch {
-	case first == second && p.how == q.how:
-		d.Message = first + " " + did(p.how) + " twice by " + one
+	case first == second && p.how == q.how && p.called == q.called:
+		d.Message = first + " " + said(p) + " twice by " + one
 	case first == second:
-		also := strings.TrimPrefix(did(q.how), "is ")
-		if strings.HasPrefix(did(p.how), "is lent ") {
+		also := strings.TrimPrefix(said(q), "is ")
+		if strings.HasPrefix(said(p), "is lent ") {
 			also = strings.TrimPrefix(also, "lent ")
 		}
-		d.Message = first + " " + did(p.how) + " and " + also + " by " + one
+		d.Message = first + " " + said(p) + " and " + also + " by " + one
 	default:
-		d.Message = first + " " + did(p.how) + " and " + second + " " + did(q.how) + " by " + one + ", and they overlap"
+		d.Message = first + " " + said(p) + " and " + second + " " + said(q) + " by " + one + ", and they overlap"
 	}
-	d.Primary = diag.Label{Span: p.span, Text: first + " " + did(p.how) + " here"}
+	d.Primary = diag.Label{Span: p.span, Text: first + " " + said(p) + " here"}
 	if q.span != p.span {
-		d.Related = []diag.Label{{Span: q.span, Text: "and " + second + " " + did(q.how) + " here"}}
+		d.Related = []diag.Label{{Span: q.span, Text: "and " + second + " " + said(q) + " here"}}
 	}
 	switch builtin {
 	case "swap":
@@ -1284,6 +1311,13 @@ func (c *checker) overlap(ls loans, x clash) {
 	default:
 		d.Notes = []string{"what a call is lent for writing, or takes over, has to be the only way it reaches that value: the function could change or free the value while it still reads it through the other argument"}
 		d.Help = []string{"give the call values that do not overlap: read or `clone` one of them into a variable before the call"}
+		if p.called || q.called {
+			// A function value that the call is lent in order to call it.
+			d.Notes = []string{"a function value may change what it captured each time it is called, so a function value that a call is lent has to be the only way the call reaches it, as what it is lent for writing has to be: the function could change or free the value through one argument while it still reads it through the other"}
+			if first == second && p.called && q.called {
+				d.Help = []string{"pass the function value once: the function may call one parameter as often as it needs"}
+			}
+		}
 		if name := c.text(p.by); name != "" && p.how.changes() && first != second {
 			// A function value that the statement holds for a call, and that changes
 			// what the statement also borrows.

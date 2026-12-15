@@ -1,0 +1,51 @@
+error[E0408]: `codes`, which is of type `[]c.int`, cannot be converted to `string`
+  at fail/string_of_c_numbers.cb:12:10
+   |
+12 |     println(string(codes), string(longs), string(wides))
+   |             ^^^^^^^^^^^^^ no conversion from `[]c.int` to `string`
+   |
+note: conversions exist between the numeric types, between a string and a slice of bytes or of runes, and between types that are built the same way
+note: of the types of package `c`, the three character types convert with a string, as its bytes, on every target; the number under `c.int` is for each target to choose, so no target converts a slice of it, and a program that builds for one target builds for all
+help: convert the elements first, into a `[]byte` or a `[]rune`, one by one: `r = append(r, rune(v))`
+
+error[E0408]: `longs`, which is of type `[]c.long`, cannot be converted to `string`
+  at fail/string_of_c_numbers.cb:12:25
+   |
+12 |     println(string(codes), string(longs), string(wides))
+   |                            ^^^^^^^^^^^^^ no conversion from `[]c.long` to `string`
+   |
+note: conversions exist between the numeric types, between a string and a slice of bytes or of runes, and between types that are built the same way
+note: of the types of package `c`, the three character types convert with a string, as its bytes, on every target; the number under `c.long` is for each target to choose, so no target converts a slice of it, and a program that builds for one target builds for all
+help: convert the elements first, into a `[]byte` or a `[]rune`, one by one: `r = append(r, rune(v))`
+
+error[E0408]: `wides`, which is of type `[]Wide`, cannot be converted to `string`
+  at fail/string_of_c_numbers.cb:12:40
+   |
+12 |     println(string(codes), string(longs), string(wides))
+   |                                           ^^^^^^^^^^^^^ no conversion from `[]Wide` to `string`
+   |
+note: conversions exist between the numeric types, between a string and a slice of bytes or of runes, and between types that are built the same way
+note: of the types of package `c`, the three character types convert with a string, as its bytes, on every target; the number under `Wide` is for each target to choose, so no target converts a slice of it, and a program that builds for one target builds for all
+help: convert the elements first, into a `[]byte` or a `[]rune`, one by one: `r = append(r, rune(v))`
+
+error[E0408]: `"hi"`, which is of type `string`, cannot be converted to `[]c.int`
+  at fail/string_of_c_numbers.cb:13:10
+   |
+13 |     back := []c.int("hi")
+   |             ^^^^^^^^^^^^^ no conversion from `string` to `[]c.int`
+   |
+note: conversions exist between the numeric types, between a string and a slice of bytes or of runes, and between types that are built the same way
+note: of the types of package `c`, the three character types convert with a string, as its bytes, on every target; the number under `c.int` is for each target to choose, so no target converts a slice of it, and a program that builds for one target builds for all
+help: convert the string to a `[]byte` or a `[]rune`, and then its elements one by one: `xs = append(xs, c.int(r))`
+
+error[E0408]: `"hi"`, which is of type `string`, cannot be converted to `[]c.short`
+  at fail/string_of_c_numbers.cb:14:11
+   |
+14 |     short := []c.short("hi")
+   |              ^^^^^^^^^^^^^^^ no conversion from `string` to `[]c.short`
+   |
+note: conversions exist between the numeric types, between a string and a slice of bytes or of runes, and between types that are built the same way
+note: of the types of package `c`, the three character types convert with a string, as its bytes, on every target; the number under `c.short` is for each target to choose, so no target converts a slice of it, and a program that builds for one target builds for all
+help: convert the string to a `[]byte` or a `[]rune`, and then its elements one by one: `xs = append(xs, c.short(r))`
+
+cb: found 5 errors; run `cb explain E0408` to read more about the first

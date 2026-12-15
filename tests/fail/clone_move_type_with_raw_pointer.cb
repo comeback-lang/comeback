@@ -1,0 +1,41 @@
+package main
+
+import "unsafe"
+
+type Node struct {
+	val  int
+	next *Node?
+}
+
+// Queue owns its nodes through head, and keeps a raw pointer to the last of them.
+type Queue struct {
+	head *Node?
+	tail unsafe.Ptr[Node]
+}
+
+type Cursor struct {
+	at unsafe.Ptr[byte]
+}
+
+// Buffer owns its bytes, and its cursors point into them.
+type Buffer struct {
+	bytes   []byte
+	cursors []Cursor
+}
+
+type Shelf struct {
+	label  string
+	buffer Buffer
+}
+
+func main() {
+	q := Queue{}
+	r := clone(q)
+	b := Buffer{bytes: []byte("ab")}
+	d := clone(b)
+	s := Shelf{label: "s"}
+	t := clone(s)
+	ps := []unsafe.Pointer{unsafe.Null}
+	qs := clone(ps)
+	println(r.head == none, len(d.bytes), t.label, len(qs))
+}

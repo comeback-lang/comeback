@@ -1,0 +1,9 @@
+package main
+
+import "example.com/app/ring"
+
+func main() {
+	r := ring.New()
+	s := clone(r)
+	println(len(s.Items))
+}

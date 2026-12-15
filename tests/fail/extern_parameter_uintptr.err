@@ -1,0 +1,28 @@
+error[E1102]: a parameter of the `extern` function `lookup` cannot have the type `uintptr`
+  at fail/extern_parameter_uintptr.cb:8:24
+  |
+8 | extern func lookup(key uintptr) c.int
+  |                        ^^^^^^^ `uintptr` has 64 bits in comeback on every target, and `uintptr_t` has the width of a pointer in C
+  |
+note: an `extern` signature names the types that C has too: the types of package `c` (`c.int`, `c.size_t`, `c.double` and the others), raw pointers, and the numbers whose width the name fixes (`int8` to `int64`, `uint8` to `uint64`, `float32`, `float64`)
+help: write `c.uintptr_t` where the C declaration says `uintptr_t`, `c.intptr_t` and `c.ptrdiff_t` where it says those, and `uint64` where it says `uint64_t`
+
+error[E1102]: a parameter of the `extern` function `release` cannot have the type `Handle`
+  at fail/extern_parameter_uintptr.cb:9:23
+  |
+9 | extern func release(h Handle)
+  |                       ^^^^^^ `uintptr` has 64 bits in comeback on every target, and `uintptr_t` has the width of a pointer in C
+  |
+note: an `extern` signature names the types that C has too: the types of package `c` (`c.int`, `c.size_t`, `c.double` and the others), raw pointers, and the numbers whose width the name fixes (`int8` to `int64`, `uint8` to `uint64`, `float32`, `float64`)
+help: write `c.uintptr_t` where the C declaration says `uintptr_t`, `c.intptr_t` and `c.ptrdiff_t` where it says those, and `uint64` where it says `uint64_t`
+
+error[E1102]: the result of the `extern` function `current` cannot have the type `uintptr`
+  at fail/extern_parameter_uintptr.cb:10:23
+   |
+10 | extern func current() uintptr
+   |                       ^^^^^^^ `uintptr` has 64 bits in comeback on every target, and `uintptr_t` has the width of a pointer in C
+   |
+note: an `extern` signature names the types that C has too: the types of package `c` (`c.int`, `c.size_t`, `c.double` and the others), raw pointers, and the numbers whose width the name fixes (`int8` to `int64`, `uint8` to `uint64`, `float32`, `float64`)
+help: write `c.uintptr_t` where the C declaration says `uintptr_t`, `c.intptr_t` and `c.ptrdiff_t` where it says those, and `uint64` where it says `uint64_t`
+
+cb: found 3 errors; run `cb explain E1102` to read more about the first

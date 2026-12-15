@@ -1,0 +1,18 @@
+package main
+
+import "c"
+
+// Handle is a number that C made.
+type Handle uintptr
+
+extern func lookup(key uintptr) c.int
+extern func release(h Handle)
+extern func current() uintptr
+
+func main() {
+	unsafe {
+		println(int(lookup(1)))
+		release(Handle(2))
+		println(current())
+	}
+}

@@ -685,7 +685,7 @@ func (c *checker) builtin(node int32, b Builtin) operand {
 			if c.duplicated(arg(1), elem, "copy", "copy the elements one by one, each as a value of its own: `for i := 0; i < len("+s+"); i++ { "+d+"[i] = clone("+s+"[i]) }`", "exchange them one by one: `swap(&"+d+"[i], &"+s+"[i])`") {
 				return invalid()
 			}
-		case T.Under(src.typ) == types.KindString && T.Under(elem) == types.KindUint8:
+		case T.Under(src.typ) == types.KindString && T.IsByte(elem):
 		default:
 			return c.badArgument(arg(1), "`copy` cannot copy from `"+c.text(arg(1))+"`, which is "+c.describe(src), "the destination holds `"+c.typeName(elem)+"` elements", []string{"`copy(dst, src)` needs two slices with the same element type; a string may be copied into a slice of bytes"}, []string{})
 		}
@@ -1154,7 +1154,7 @@ func (c *checker) appendCall(node int32) operand {
 			if c.duplicated(last, elem, "append", "add the elements one by one, each as a value of its own: `for i := 0; i < len("+s+"); i++ { "+d+" = append("+d+", clone("+s+"[i])) }`", "move the elements one by one: `replace` or `take` takes each out of a slice that can be written, and `append` adds it") {
 				return invalid()
 			}
-		case T.Under(y.typ) == types.KindString && T.Under(elem) == types.KindUint8:
+		case T.Under(y.typ) == types.KindString && T.IsByte(elem):
 		default:
 			return c.badArgument(last, "`"+c.text(last)+"...` cannot be added to a `"+c.typeName(s.typ)+"`: it is "+c.describe(y), "the elements must be `"+c.typeName(elem)+"`", []string{}, []string{})
 		}

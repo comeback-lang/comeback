@@ -1,0 +1,11 @@
+error[E0702]: `clone` cannot copy a `ring.Ring`, which holds a raw pointer
+  at fail/clone_raw_pointer_of_other_package/main.cb:7:13
+  |
+7 |     s := clone(r)
+  |                ^ this cannot be copied
+  |
+note: `ring.Ring` is moved, not copied, and holds a raw pointer, its field `next` of type `unsafe.Ptr[int]`: `clone` would copy the pointer as the number it is, so the copy would point into what the first value owns, and would reach that storage after the first value freed it
+note: a type made only of numbers and raw pointers is a copy type, and `clone` copies it as an assignment does
+help: use what package `example.com/app/ring` exports to make a second `ring.Ring`, if it has such a function
+
+cb: found 1 error; run `cb explain E0702` to read more about it

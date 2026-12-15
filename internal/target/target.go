@@ -33,8 +33,8 @@ type CType struct {
 }
 
 // CTypes lists the types of package `c` on a target. The widths are those of the C
-// compilers cb links with: `int` has 32 bits everywhere, `long` and `size_t` have the
-// width of a pointer, and `long long` has 64 bits. A plain `char` has a sign but on
+// compilers cb links with: `int` has 32 bits everywhere, `long`, `size_t` and the types
+// named after a pointer have the width of a pointer, and `long long` has 64 bits. A plain `char` has a sign but on
 // Linux for arm64, where the system's C leaves it without one.
 func (t Target) CTypes() []CType {
 	word := int(t.Layout.Pointer) * 8
@@ -53,6 +53,9 @@ func (t Target) CTypes() []CType {
 		{Name: "ulonglong", Bits: 64},
 		{Name: "size_t", Bits: word},
 		{Name: "ssize_t", Bits: word, Signed: true},
+		{Name: "intptr_t", Bits: word, Signed: true},
+		{Name: "uintptr_t", Bits: word},
+		{Name: "ptrdiff_t", Bits: word, Signed: true},
 		{Name: "float", Bits: 32, Signed: true, Float: true},
 		{Name: "double", Bits: 64, Signed: true, Float: true},
 	}

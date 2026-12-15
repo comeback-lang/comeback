@@ -230,7 +230,7 @@ func (c *checker) externType(node int32, t types.Type, name string, what string)
 		Code:    diag.ExternType,
 		Message: what + " of the `extern` function `" + name + "` cannot have the type " + written,
 		Primary: diag.Label{Span: c.span(node)},
-		Notes:   []string{"an `extern` signature names the types that C has too: the types of package `c` (`c.int`, `c.size_t`, `c.double` and the others), raw pointers, and the numbers whose width the name fixes (`int8` to `int64`, `uint8` to `uint64`, `uintptr`, `float32`, `float64`)"},
+		Notes:   []string{"an `extern` signature names the types that C has too: the types of package `c` (`c.int`, `c.size_t`, `c.double` and the others), raw pointers, and the numbers whose width the name fixes (`int8` to `int64`, `uint8` to `uint64`, `float32`, `float64`)"},
 	}
 	switch k := T.Under(t); {
 	case k == types.KindInt || k == types.KindUint:
@@ -238,6 +238,9 @@ func (c *checker) externType(node int32, t types.Type, name string, what string)
 		wide := pick(k == types.KindInt, "int64", "uint64")
 		d.Primary.Text = "`" + own + "` has 64 bits in comeback, and `" + pick(k == types.KindInt, "int", "unsigned int") + "` has 32 in C"
 		d.Help = []string{"write `c." + own + "` where the C declaration says `" + pick(k == types.KindInt, "int", "unsigned int") + "`, `c.size_t` where it says `size_t`, and `" + wide + "` where it says `" + wide + "_t`"}
+	case k == types.KindUintptr:
+		d.Primary.Text = "`uintptr` has 64 bits in comeback on every target, and `uintptr_t` has the width of a pointer in C"
+		d.Help = []string{"write `c.uintptr_t` where the C declaration says `uintptr_t`, `c.intptr_t` and `c.ptrdiff_t` where it says those, and `uint64` where it says `uint64_t`"}
 	case k == types.KindBool:
 		d.Primary.Text = "a `bool` of comeback is not promised to be what C calls `bool`"
 		d.Help = []string{"write `uint8` where the C declaration says `bool` or `_Bool`, and `c.int` where it says `int`, as most of the C library does; compare the number with 0"}

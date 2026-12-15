@@ -48,6 +48,9 @@ func TestCTypesHaveTheWidthsOfTheTargetsC(t *testing.T) {
 			"ulonglong": {64, false, false},
 			"size_t":    {tc.word, false, false},
 			"ssize_t":   {tc.word, true, false},
+			"intptr_t":  {tc.word, true, false},
+			"uintptr_t": {tc.word, false, false},
+			"ptrdiff_t": {tc.word, true, false},
 			"float":     {32, true, true},
 			"double":    {64, true, true},
 		}

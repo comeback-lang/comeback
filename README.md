@@ -364,7 +364,8 @@ In the language so far:
   none of them is an error.
 * Functions of C: `extern func write(fd c.int, p unsafe.Ptr[byte], n c.size_t) c.ssize_t`
   declares one, package `c` has the types of C with the widths of the target
-  (`c.int`, `c.long`, `c.size_t` and the rest), and `c.Errno()` reads the error number.
+  (`c.int`, `c.long`, `c.size_t`, `c.uintptr_t` and the rest), and `c.Errno()` reads
+  the error number. `[]c.char` converts to and from a string on every target.
 * `unsafe.Cell[T]`, the one place a value may be changed through a borrow that only
   reads, and the atomic operations on it or on any raw pointer (`unsafe.AtomicLoad`,
   `AtomicStore`, `AtomicSwap`, `AtomicCompareAndSwap`, `AtomicAdd`, `AtomicAnd`,

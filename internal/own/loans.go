@@ -113,6 +113,16 @@ type access struct {
 	// from numbers the statement that made the loan an access of a deferred call
 	// stands for, from 1.
 	from int32
+	// value is set for an argument that a call is given as a value of its own: a
+	// read of a copy type with no cell, for a parameter in the default mode or a
+	// `sink` parameter, which is given a copy as well. It is
+	// computed before the call lends anything, so it overlaps nothing that the same
+	// call is lent for writing.
+	value bool
+	// called is set for a function value that a call is lent in order to call it:
+	// the call needs it alone, as what it is lent for writing, and the words for it
+	// say what it is lent for.
+	called bool
 }
 
 // loans is what the analysis of borrows knows of one function.
@@ -837,9 +847,13 @@ func (ls *loans) termAccesses(b int) []access {
 			switch {
 			case o.Kind == mir.OperandMove:
 				a.how = accMove
+			case arg.Pass == mir.PassCopy && ls.p.Types.IsCopy(o.Type) && !ls.p.Types.HoldsCell(o.Type):
+				// The function gets the bytes, read before it is lent anything.
+				a.value = true
 			case arg.Pass == mir.PassLend && ls.p.Types.Under(o.Type) == types.KindFunc:
 				// A function that is lent is called, which needs it alone.
 				a.how = accLendMut
+				a.called = true
 			case arg.Pass == mir.PassLend || arg.Pass == mir.PassRef:
 				a.how = accLend
 			case arg.Pass == mir.PassInout:
@@ -1407,6 +1421,13 @@ func (ls *loans) check(names naming) []clash {
 					if (!held && !used) || !conflicts(a, l) {
 						continue
 					}
+					if a.value && l.kind == loanExcl && ls.temporary(l.holder) && ls.passes(b, l.holder) {
+						// A value of its own beside a window or an interface value
+						// that was made for the same call, to be written through:
+						// the value was read first, as in pairwise. A borrow that
+						// the program named keeps its value to itself.
+						continue
+					}
 					if first, second, ok := ls.twoArguments(b, j, a, l); ok {
 						// Two arguments of one call: the loan is the other argument.
 						found = append(found, clash{kind: clashPair, acc: first, other: second, loan: -1, block: int32(b), stmt: int32(n), user: -1})
@@ -1526,6 +1547,12 @@ func (ls *loans) passes(b int, local int32) bool {
 	return false
 }
 
+// temporary reports whether a local is one that cb made, to hold an operand: the
+// program has no name for it.
+func (ls *loans) temporary(local int32) bool {
+	return local >= 0 && int(local) < len(ls.f.Locals) && ls.f.Locals[local].Name == ""
+}
+
 // twoArguments reports whether an access that conflicts with a loan is one argument of
 // a call against another: the loan is that of an argument which the call sees as an
 // interface value, and the access is made by the call that ends the block, or by the
@@ -1572,6 +1599,11 @@ func (ls *loans) pairwise(found []clash, b int, j int, accs []access) []clash {
 				continue
 			}
 			if elements && twoElements(p.place, q.place) {
+				continue
+			}
+			if (p.value && q.how == accLendMut) || (q.value && p.how == accLendMut) {
+				// A value of its own beside what the call is lent for writing: the
+				// value was read first, and the function reaches the place one way.
 				continue
 			}
 			found = append(found, clash{kind: clashPair, acc: p, other: q, loan: -1, block: int32(b), stmt: int32(j), user: -1})

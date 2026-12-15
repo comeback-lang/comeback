@@ -107,14 +107,14 @@ func TestEveryCTypeHasItsWidthOnEachTarget(t *testing.T) {
 
 // TestNumbersOfAFixedWidthPassAsTheirNameSays holds the other numbers an `extern`
 // signature may name: the width is in the name on every target, and a raw pointer is a
-// `ptr`. A `uintptr` has 64 bits wherever the program runs, as an `int` has, so it
-// passes as C's `uint64_t` does, and not as a `uintptr_t` where a pointer is narrower.
+// `ptr`. A `uintptr` is not among them: it has 64 bits wherever the program runs, and
+// C's `uintptr_t`, which is `c.uintptr_t`, has the width of a pointer.
 func TestNumbersOfAFixedWidthPassAsTheirNameSays(t *testing.T) {
 	text := `package main
 
 import "unsafe"
 
-extern func fixed(a int8, b uint8, c int16, d uint16, e int32, f uint32, g int64, h uint64, i float32, j float64, k unsafe.Pointer, l unsafe.Ptr[int16]) uintptr
+extern func fixed(a int8, b uint8, c int16, d uint16, e int32, f uint32, g int64, h uint64, i float32, j float64, k unsafe.Pointer, l unsafe.Ptr[int16]) uint64
 
 func main() {
 	unsafe {

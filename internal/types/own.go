@@ -205,10 +205,60 @@ func (T Table) owns(t Type, seen map[Type]bool) (string, bool) {
 }
 
 // Cloneable reports whether `clone` accepts a value of a type: everything but a type
-// with a cleanup method or a `nocopy` field, a cell, a function value and an interface
-// value.
+// with a cleanup method or a `nocopy` field, a cell, a function value, an interface
+// value, and a move type that holds a raw pointer.
 func (T Table) Cloneable(t Type) bool {
-	return T.clones(t, map[Type]bool{})
+	if !T.clones(t, map[Type]bool{}) {
+		return false
+	}
+	// A raw pointer is copied as the number it is. In a copy type that is what the
+	// author declared; in a move type the pointer nearly always points into what the
+	// value owns, and the copy would point into the storage of the first value.
+	return T.IsCopy(t) || !T.HoldsRaw(t)
+}
+
+// HoldsRaw reports whether a value of a type holds a raw pointer anywhere: in a field,
+// an element, a member, or in what it owns through a slice, a map or a pointer.
+func (T Table) HoldsRaw(t Type) bool {
+	return T.holdsRaw(t, map[Type]bool{})
+}
+
+// holdsRaw is HoldsRaw for one type; seen holds the types that are being looked into.
+func (T Table) holdsRaw(t Type, seen map[Type]bool) bool {
+	if t == Invalid || seen[t] {
+		return false
+	}
+	seen[t] = true
+	switch T.Under(t) {
+	case KindRaw:
+		return true
+	case KindInterface:
+		for i := 0; i < T.NumMembers(t); i++ {
+			if T.holdsRaw(T.Member(t, i), seen) {
+				return true
+			}
+		}
+	case KindArray, KindOptional, KindSlice, KindPointer:
+		return T.holdsRaw(T.Elem(t), seen)
+	case KindMap:
+		return T.holdsRaw(T.Key(t), seen) || T.holdsRaw(T.Elem(t), seen)
+	case KindResult:
+		return T.holdsRaw(T.Value(t), seen) || T.holdsRaw(T.Err(t), seen)
+	case KindStruct:
+		for i := 0; i < T.NumFields(t); i++ {
+			if T.holdsRaw(T.Field(t, i).Type, seen) {
+				return true
+			}
+		}
+	}
+	if T.Kind(t) == KindTuple {
+		for i := 0; i < T.Count(t); i++ {
+			if T.holdsRaw(T.At(t, i), seen) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // clones is Cloneable for one type; seen holds the types that are being looked into,

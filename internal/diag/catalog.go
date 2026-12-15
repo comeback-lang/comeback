@@ -1251,6 +1251,12 @@ Example of the mistake:
     }
 
 Turning text into a number is the work of a library function, not of a conversion.
+
+Of the types of package c, the three character types, c.char, c.schar and c.uchar,
+convert to and from a string as its bytes, on every target and whatever sign the target
+gives a char. A slice of another type of package c does not convert, on any target: the
+number under c.long is the target's to choose, and a conversion that looked at it would
+accept a program for one target and refuse it for the next. Convert the elements.
 `},
 	{NotAssignable, "an assignment to something that is not a place", `
 The left side of an assignment must be a place that holds a value: a variable, a field
@@ -2657,12 +2663,13 @@ the same bytes; and append or copy of elements of such a type. Compare the value
 `},
 	{CannotClone, "a clone of a value that cannot be copied", `
 clone(x) makes a second, independent value: a deep copy of a slice, a map or an owning
-pointer, and of every struct, array, optional, result or union that holds them. Four
+pointer, and of every struct, array, optional, result or union that holds them. Five
 kinds of value cannot be copied that way. A value of a type with a cleanup method
 releases something when it dies, and two copies would release it twice. A struct with a
 nocopy field says that it must not be copied. What a function value captured cannot be
-copied. And the type of what an interface value holds is not known where the clone is
-written, so it may be any of the other three.
+copied. The type of what an interface value holds is not known where the clone is
+written, so it may be any of the other kinds. And a move type that holds a raw pointer
+would have the pointer copied as the number it is.
 
 Example of the mistake:
 
@@ -2685,6 +2692,19 @@ implements the interface says how its values are copied:
 
 For a type with a cleanup method, write a method that makes a second value with
 everything of its own, as a second handle for a file that is open.
+
+A raw pointer in a move type nearly always points into what the value owns:
+
+    type Queue struct {
+        head *Node?
+        tail unsafe.Ptr[Node]    // the last node of the chain that head owns
+    }
+
+clone(q) would copy the chain and keep tail pointing into the chain of q, where safe
+code would reach freed storage once q is gone. Such a type has a method that makes the
+copy, by convention Clone, which copies what the value owns and points the new value's
+pointer at the copy. A copy type that holds raw pointers, a struct of numbers and
+pointers or the pointer itself, is still cloned, as an assignment copies it.
 `},
 	{UsedAfterMove, "a value is used after it was moved", `
 Every value of a move type has one owner: a slice, a map, an owning pointer, a function
@@ -3616,6 +3636,24 @@ Give the call two values that do not overlap. Read or clone one of them first:
 
 Arguments that are only read may overlap freely, and so may two different fields of
 one struct: f(&p.x, p.y) is accepted.
+
+An argument of a copy type, for a parameter that has no mode or is declared sink, is a
+value and not a way to anything: the function gets its bytes, which are read before
+the call is lent what it writes. So an argument may read a part of what the same call
+changes:
+
+    s.add(s.n)
+    v.Set(v.Len()-1, x)
+    bump(&xs[0], xs[2])
+
+A number, a string, a raw pointer, and a struct or an array of them are such values. A
+slice, a map, an owning pointer and every other move type are lent where they are, and
+a type that holds a cell is handed over where it is, so those stay rejected, and so
+does an argument written with &.
+
+A function value that a call is lent is lent to be called, and each call of it may
+change what it captured. So it has to be the only way the call reaches it, as what is
+lent for writing has to be: twice(bump, bump) is rejected.
 
 The builtins that take two places follow the same rule. swap(&a, &a) and
 swap(&p, &p.next) are rejected, and replace(&x, x) is rejected because the new value
@@ -4857,11 +4895,12 @@ sides:
 
     the types of package c       c.int, c.long, c.size_t, c.char, c.double, ...
     raw pointers                 unsafe.Ptr[T], unsafe.Pointer
-    numbers of a fixed width     int8 to int64, uint8 to uint64, uintptr, float32, float64
+    numbers of a fixed width     int8 to int64, uint8 to uint64, float32, float64
 
 Everything else is refused, each with what to write in its place.
 
     int, uint         64 bits in comeback, 32 in C: c.int, c.uint, or c.size_t for a size
+    uintptr           64 bits in comeback on every target: c.uintptr_t, or uint64
     bool              uint8 where C says bool, c.int where it says int
     a string          unsafe.Ptr[c.char], for bytes that end in a 0
     a slice           its data pointer and its length, as two parameters
@@ -4887,8 +4926,9 @@ Declare what C declares, and pass the parts of the slice:
 
 The types of package c have the width the target's C gives them, and each is a type of
 its own: a c.long is no int64, even where both have 64 bits, so a program is written
-with the same conversions for every target. uintptr has 64 bits on every target, which
-is C's uint64_t and not always its uintptr_t.
+with the same conversions for every target. A uintptr of comeback has 64 bits on every
+target, and C's uintptr_t has the width of a pointer, which is 32 bits in WebAssembly:
+c.uintptr_t, c.intptr_t and c.ptrdiff_t are the types of C that follow the pointer.
 `},
 	{ExternMode, "a mode on a parameter of an extern function that is no raw pointer", `
 A function of C gets a copy of every argument. On a parameter that is a raw pointer, an

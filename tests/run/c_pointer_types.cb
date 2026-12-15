@@ -1,0 +1,28 @@
+package main
+
+import (
+	"c"
+	"unsafe"
+)
+
+// The types of package c that are named after a pointer have its width on every
+// target: 64 bits here, 32 in a module of WebAssembly. The output is the same.
+
+extern func labs(n c.long) c.long
+
+// Offset is a distance between two addresses, as C counts it.
+type Offset c.ptrdiff_t
+
+func main() {
+	var a c.intptr_t = -4
+	var b c.uintptr_t = 4
+	var d c.ptrdiff_t = c.ptrdiff_t(a) + 1
+	p := unsafe.Addr(&a)
+	println(int(a), int(b), int(d), int(Offset(d)*2))
+	println(unsafe.Sizeof(a) == unsafe.Sizeof(p), unsafe.Sizeof(b) == unsafe.Sizeof(p), unsafe.Sizeof(d) == unsafe.Sizeof(p))
+	println(c.uintptr_t(uintptr(unsafe.Pointer(p))) != 0)
+	println(unsafe.Sizeof(a) == unsafe.Sizeof(c.long(0)), unsafe.Sizeof(b) == unsafe.Sizeof(c.size_t(0)))
+	unsafe {
+		println(int(labs(c.long(a))))
+	}
+}

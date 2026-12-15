@@ -1744,6 +1744,21 @@ func (c *checker) converted(node int32, target types.Type) operand {
 			// name in each package.
 			d.Notes = append(d.Notes, "the two types look as if they were built the same way, and are not: `"+name+"` is not exported, so it is one name in package `"+c.info.Packages[a].Path+"` and another in package `"+c.info.Packages[b].Path+"`")
 		}
+		// A string and a slice of a type of package `c` that is no character type: the
+		// number under such a type differs by target, so no target converts it.
+		for _, pair := range [][2]types.Type{{x.typ, target}, {target, x.typ}} {
+			slice, text := pair[0], pair[1]
+			if T.Under(text) != types.KindString || T.Under(slice) != types.KindSlice || T.OfC(T.Elem(T.Underlying(slice))) != types.CNumber {
+				continue
+			}
+			elem := c.typeName(T.Elem(T.Underlying(slice)))
+			d.Notes = append(d.Notes, "of the types of package `c`, the three character types convert with a string, as its bytes, on every target; the number under `"+elem+"` is for each target to choose, so no target converts a slice of it, and a program that builds for one target builds for all")
+			if slice == x.typ {
+				d.Help = []string{"convert the elements first, into a `[]byte` or a `[]rune`, one by one: `r = append(r, rune(v))`"}
+			} else {
+				d.Help = []string{"convert the string to a `[]byte` or a `[]rune`, and then its elements one by one: `xs = append(xs, " + elem + "(r))`"}
+			}
+		}
 		if T.IsCell(x.typ) && !T.IsCell(target) {
 			d.Primary.Text = "a cell is not read as the value it holds"
 			d.Code = diag.CellUse

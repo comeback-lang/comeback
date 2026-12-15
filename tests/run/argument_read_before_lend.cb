@@ -1,0 +1,179 @@
+package main
+
+import "unsafe"
+
+// An argument of a copy type, for a parameter in the default mode, is a value: it is
+// read before the call is lent anything, so it may read a part of what the same call
+// is lent for writing. Each function below changes the place first and then reads
+// its parameter, which still has the value the caller read.
+
+type Big struct {
+	a [64]int
+	n int
+}
+
+type Pt struct {
+	x, y int
+}
+
+type T struct {
+	n     int
+	name  string
+	arr   [64]int
+	big   Big
+	pt    Pt
+	opt   int?
+	f     float64
+	ok    bool
+	items []int
+	head  unsafe.Ptr[int]
+}
+
+func (t inout T) add(by int) {
+	t.n = 100
+	t.n += by
+}
+
+func (t inout T) rename(to string) {
+	t.name = "x" + "y"
+	t.name += to
+}
+
+func (t inout T) fill(arr [64]int) {
+	t.arr[0] = 7
+	t.arr[63] = 9
+	t.n = arr[0] + arr[63]
+}
+
+func (t inout T) swallow(b Big) {
+	t.big.a[1] = 50
+	t.big.n = 60
+	t.n = b.a[1] + b.n
+}
+
+func (t inout T) move(p Pt, o int?, f float64, ok bool) {
+	t.pt = Pt{x: 9, y: 9}
+	t.opt = none
+	t.f = 0
+	t.ok = false
+	if v := o {
+		t.n = p.x + p.y + v + int(f)
+	}
+	if ok {
+		t.n++
+	}
+}
+
+func (t inout T) set(i int, v int) {
+	t.items[i] = v
+}
+
+func (t T) len() int {
+	return len(t.items)
+}
+
+func (t inout T) unlink(p unsafe.Ptr[int]) {
+	t.head = unsafe.Null
+	unsafe {
+		t.n = *p
+	}
+}
+
+// A value beside an interface value that the call is lent for writing.
+
+type Grower interface {
+	inout GrowBy(n int)
+}
+
+func (p inout Pt) GrowBy(n int) {
+	p.x, p.y = 0, 0
+	p.x += n
+}
+
+func grow(g inout Grower, by int) {
+	g.GrowBy(by)
+}
+
+// A value beside a window that the call is lent for writing.
+func fill(xs inout []int, v int) {
+	for i := range xs {
+		xs[i] = 0
+	}
+	println(v)
+}
+
+// A `sink` parameter of a copy type is given a copy as well.
+func (t inout T) keep(name sink string, p sink Pt) {
+	t.name = "k" + "ept"
+	t.pt = Pt{}
+	println(name, p.x)
+}
+
+// A receiver of a copy type in the default mode is a value too.
+func (p Pt) into(q inout Pt, by int) {
+	q = Pt{x: by, y: by}
+	println(p.x, p.y)
+}
+
+func bump(x inout int, by int) {
+	x += by
+}
+
+func both(t inout T, n int, name string) {
+	t.n = 0
+	t.name = "gone" + "!"
+	println(n, name)
+}
+
+var g T
+
+func init() {
+	g = T{n: 8, name: "g" + "lobal"}
+	both(&g, g.n, g.name)
+	g.add(g.n)
+}
+
+func main() {
+	t := T{n: 5, name: "ab" + "cd", items: []int{1, 2, 3}, f: 2.5, ok: true, opt: 4, pt: Pt{x: 1, y: 2}}
+	t.add(t.n)
+	println(t.n)
+	t.rename(t.name)
+	println(t.name)
+	t.arr[0], t.arr[63] = 1, 2
+	t.fill(t.arr)
+	println(t.n, t.arr[0], t.arr[63])
+	t.big.a[1], t.big.n = 3, 4
+	t.swallow(t.big)
+	println(t.n, t.big.a[1], t.big.n)
+	t.move(t.pt, t.opt, t.f, t.ok)
+	println(t.n, t.pt.x)
+	t.set(t.len()-1, t.n)
+	t.set(0, t.items[2])
+	println(t.items[0], t.items[2])
+	x := 41
+	t.head = unsafe.Addr(&x)
+	t.unlink(t.head)
+	println(t.n, t.head == unsafe.Null)
+	xs := []int{1, 2, 3}
+	bump(&xs[0], xs[2])
+	bump(&xs[1], xs[1])
+	println(xs[0], xs[1])
+	t.pt = Pt{x: 3, y: 4}
+	grow(&t.pt, t.pt.y)
+	println(t.pt.x, t.pt.y)
+	t.keep(t.name, t.pt)
+	println(t.name, t.pt.x)
+	t.pt = Pt{x: 5, y: 6}
+	t.pt.into(&t.pt, t.pt.y)
+	println(t.pt.x, t.pt.y)
+	ws := []int{4, 5, 6}
+	fill(&ws[:2], ws[1])
+	fill(&ws[1:], ws[2])
+	println(ws[0], ws[2])
+	both(&t, t.n, t.name)
+	println(t.n, t.name)
+	println(g.n)
+	p := new(T{n: 6})
+	p.add(p.n)
+	println(p.n)
+}

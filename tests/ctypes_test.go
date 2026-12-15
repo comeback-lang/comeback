@@ -23,6 +23,7 @@ var cNames = map[string]string{
 	"long": "long", "ulong": "unsigned long",
 	"longlong": "long long", "ulonglong": "unsigned long long",
 	"size_t": "__SIZE_TYPE__", "ssize_t": "__PTRDIFF_TYPE__",
+	"intptr_t": "__INTPTR_TYPE__", "uintptr_t": "__UINTPTR_TYPE__", "ptrdiff_t": "__PTRDIFF_TYPE__",
 	"float": "float", "double": "double",
 }
 

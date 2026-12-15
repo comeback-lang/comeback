@@ -116,8 +116,8 @@ var unsafeRules = []rule{
 	{
 		section: rawPointers,
 		rule:    "Decision 5: `unsafe.Ptr[T]` and `unsafe.Pointer` are copy types of one word that compare with `==` and `!=`, have no other operator and no index, and whose zero value is the null pointer",
-		runs:    []use{{"raw_pointers", "var p unsafe.Ptr[int]"}, {"raw_pointers", "seen := map[unsafe.Pointer]string{}"}, {"raw_pointers", "c := clone(px)"}, {"unsafe_sizes", "unsafe.Sizeof(p) == unsafe.Sizeof(q)"}},
-		fails:   []string{"raw_pointer_plus_one", "raw_pointer_minus_raw_pointer", "raw_pointer_ordered", "raw_pointer_indexed", "raw_pointer_len", "raw_pointer_printed", "raw_pointers_of_two_types_compared", "method_on_raw_pointer", "constant_of_raw_pointer_type"},
+		runs:    []use{{"clone_types_with_raw_pointers", "q := clone(p)"}, {"clone_types_with_raw_pointers", "c := Line{words: clone(l.words)}"}, {"raw_pointers", "var p unsafe.Ptr[int]"}, {"raw_pointers", "seen := map[unsafe.Pointer]string{}"}, {"raw_pointers", "c := clone(px)"}, {"unsafe_sizes", "unsafe.Sizeof(p) == unsafe.Sizeof(q)"}},
+		fails:   []string{"raw_pointer_plus_one", "raw_pointer_minus_raw_pointer", "raw_pointer_ordered", "raw_pointer_indexed", "raw_pointer_len", "raw_pointer_printed", "raw_pointers_of_two_types_compared", "method_on_raw_pointer", "constant_of_raw_pointer_type", "clone_move_type_with_raw_pointer", "clone_raw_pointer_of_other_package"},
 	},
 	{
 		section: rawPointers,
@@ -236,14 +236,14 @@ var unsafeRules = []rule{
 	{
 		section: cFunctions,
 		rule:    "Decision 17: the types of C are package `c`, held by cb as `unsafe` is; each is a defined type of its own at the width the target's C gives it",
-		runs:    []use{{"c_types", "var n c.int = 21"}, {"c_types", "unsafe.Sizeof(c.long(0)) == unsafe.Sizeof(p)"}, {"c_types", "int(c.ushort(s))"}},
-		fails:   []string{"c_type_mixed_with_int", "c_types_mixed", "c_name_not_in_package", "c_method", "unsafe_name_not_in_package", "unsafe_import_not_used"},
+		runs:    []use{{"c_pointer_types", "var a c.intptr_t = -4"}, {"c_pointer_types", "type Offset c.ptrdiff_t"}, {"c_strings", "back := []c.char(\"hey\")"}, {"c_strings", "string(cs), string(bs), string(ss), string(us)"}, {"c_types", "var n c.int = 21"}, {"c_types", "unsafe.Sizeof(c.long(0)) == unsafe.Sizeof(p)"}, {"c_types", "int(c.ushort(s))"}},
+		fails:   []string{"c_type_mixed_with_int", "c_types_mixed", "c_name_not_in_package", "c_method", "unsafe_name_not_in_package", "unsafe_import_not_used", "string_of_c_numbers"},
 	},
 	{
 		section: cFunctions,
 		rule:    "Decision 18: an `extern` signature names the types of package `c`, raw pointers and the numbers whose width the name fixes, a defined type over one of them included, with one result or none; everything else is an error that says what to write",
 		runs:    []use{{"extern_calls", "extern func llabs(n c.longlong) c.longlong"}, {"extern_calls", "extern func htons(n c.ushort) c.ushort"}, {"extern_calls", "extern func sqrt(x float64) float64"}, {"extern_calls", "extern func floorf(x c.float) c.float"}, {"extern_calls", "extern func strtol(s unsafe.Ptr[c.char], end unsafe.Ptr[unsafe.Ptr[c.char]], base c.int) c.long"}, {"extern_calls", "extern func close(fd Fd) c.int"}},
-		fails:   []string{"extern_parameter_int", "extern_parameter_uint", "extern_parameter_bool", "extern_parameter_string", "extern_parameter_slice", "extern_parameter_array", "extern_parameter_struct", "extern_parameter_owning_pointer", "extern_parameter_function", "extern_parameter_interface", "extern_parameter_map", "extern_result_struct", "extern_result_optional", "extern_result_fails", "extern_two_results", "extern_argument_of_other_type", "extern_parameter_with_cleanup", "extern_result_with_cleanup"},
+		fails:   []string{"extern_parameter_int", "extern_parameter_uint", "extern_parameter_bool", "extern_parameter_string", "extern_parameter_slice", "extern_parameter_array", "extern_parameter_struct", "extern_parameter_owning_pointer", "extern_parameter_function", "extern_parameter_interface", "extern_parameter_map", "extern_result_struct", "extern_result_optional", "extern_result_fails", "extern_two_results", "extern_argument_of_other_type", "extern_parameter_with_cleanup", "extern_result_with_cleanup", "extern_parameter_uintptr"},
 	},
 	{
 		section: cFunctions,

@@ -177,6 +177,11 @@ var ownershipRules = []rule{
 		fails: []string{"lent_argument_changed_by_later_argument", "lent_argument_changed_by_method_in_later_argument", "window_lent_for_writing_changed_by_later_argument", "lent_argument_of_deferred_call_changed_by_later_argument", "lent_interface_value_changed_by_later_argument", "lent_field_changed_through_struct_by_later_argument", "whole_slice_lent_to_window_parameter_changed_by_later_argument", "function_value_in_lent_struct_called_by_later_argument", "lent_argument_changed_through_closure_by_later_argument", "lent_argument_moved_by_later_argument", "lent_part_of_pointer_changed_by_later_argument", "element_lent_for_writing_while_later_argument_grows_slice", "field_lent_for_writing_while_later_argument_replaces_pointer", "element_lent_for_writing_through_two_slices_changed_by_later_argument", "field_lent_for_writing_while_later_argument_replaces_pointer_in_struct"},
 	},
 	{
+		section: liveness, rule: "An argument of a copy type that holds no cell, for a parameter in the default mode or a `sink` parameter, is a value: it may read a part of what the same call is lent for writing, an interface value among them",
+		runs:  []use{{"argument_read_before_lend", "grow(&t.pt, t.pt.y)"}, {"argument_read_before_lend", "t.keep(t.name, t.pt)"}, {"argument_read_before_lend", "t.pt.into(&t.pt, t.pt.y)"}, {"argument_read_before_lend", "t.add(t.n)"}, {"argument_read_before_lend", "t.rename(t.name)"}, {"argument_read_before_lend", "t.fill(t.arr)"}, {"argument_read_before_lend", "bump(&xs[0], xs[2])"}, {"argument_read_before_lend", "t.unlink(t.head)"}},
+		fails: []string{"argument_lent_reads_what_call_writes"},
+	},
+	{
 		section: liveness, rule: "Borrows of different fields of one struct do not conflict; borrows of two elements of one slice or map do, and `swap` exchanges two elements",
 		runs:  []use{{"inout_forms", "move(&l.from, 1)\n\tmove(&l.to, 1)"}, {"tree", "left := take(&gone.left)\n\tright := take(&gone.right)"}, {"callbacks", "swap(&xs[i], &xs[store])"}},
 		fails: []string{"two_elements_for_writing", "argument_part_of_another"},
@@ -479,12 +484,13 @@ func TestEveryRuleOfMilestone5HasItsCases(t *testing.T) {
 
 	// The counts follow the specification. The place table has 8 rows; three of them
 	// differ between a copy type and a move type and are two rules each, and the two
-	// paragraphs under the table are one rule each: 13. Liveness and freezing has 6
-	// bullets, the last two since the rulings of 2026-12-12 on the arguments of one
-	// call and of 2026-12-13 on its receiver. What a dependent value may not do lists
+	// paragraphs under the table are one rule each: 13. Liveness and freezing has 7
+	// bullets, the last three since the rulings of 2026-12-12 on the arguments of one
+	// call, of 2026-12-13 on its receiver and of 2026-12-14 on an argument that is a
+	// value. What a dependent value may not do lists
 	// 7 things, and one of them, a send on a channel, waits for channels: 6.
 	// Variables that hold dependent values has 5 rules.
-	want := map[string]int{yields: 13, liveness: 6, chaining: 1, mayNot: 6, dependents: 5}
+	want := map[string]int{yields: 13, liveness: 7, chaining: 1, mayNot: 6, dependents: 5}
 	for section, n := range want {
 		if counts[section] != n {
 			t.Errorf("%s: %d rules, want %d", section, counts[section], n)

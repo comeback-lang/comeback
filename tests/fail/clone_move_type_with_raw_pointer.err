@@ -1,0 +1,41 @@
+error[E0702]: `clone` cannot copy a `Queue`, which holds a raw pointer
+  at fail/clone_move_type_with_raw_pointer.cb:33:13
+   |
+33 |     r := clone(q)
+   |                ^ this cannot be copied
+   |
+note: `Queue` is moved, not copied, and holds a raw pointer, its field `tail` of type `unsafe.Ptr[Node]`: `clone` would copy the pointer as the number it is, so the copy would point into what the first value owns, and would reach that storage after the first value freed it
+note: a type made only of numbers and raw pointers is a copy type, and `clone` copies it as an assignment does
+help: give the type a method that makes the copy, by convention `Clone`: it copies what the value owns and points the new value's pointer at the copy
+
+error[E0702]: `clone` cannot copy a `Buffer`, which holds a raw pointer
+  at fail/clone_move_type_with_raw_pointer.cb:35:13
+   |
+35 |     d := clone(b)
+   |                ^ this cannot be copied
+   |
+note: `Buffer` is moved, not copied, and holds a raw pointer of type `unsafe.Ptr[uint8]` in its field `cursors`: `clone` would copy the pointer as the number it is, so the copy would point into what the first value owns, and would reach that storage after the first value freed it
+note: a type made only of numbers and raw pointers is a copy type, and `clone` copies it as an assignment does
+help: give the type a method that makes the copy, by convention `Clone`: it copies what the value owns and points the new value's pointer at the copy
+
+error[E0702]: `clone` cannot copy a `Shelf`, which holds a raw pointer
+  at fail/clone_move_type_with_raw_pointer.cb:37:13
+   |
+37 |     t := clone(s)
+   |                ^ this cannot be copied
+   |
+note: `Shelf` is moved, not copied, and holds a raw pointer of type `unsafe.Ptr[uint8]` in its field `buffer.cursors`: `clone` would copy the pointer as the number it is, so the copy would point into what the first value owns, and would reach that storage after the first value freed it
+note: a type made only of numbers and raw pointers is a copy type, and `clone` copies it as an assignment does
+help: give the type a method that makes the copy, by convention `Clone`: it copies what the value owns and points the new value's pointer at the copy
+
+error[E0702]: `clone` cannot copy a `[]unsafe.Pointer`, which holds a raw pointer
+  at fail/clone_move_type_with_raw_pointer.cb:39:14
+   |
+39 |     qs := clone(ps)
+   |                 ^^ this cannot be copied
+   |
+note: `[]unsafe.Pointer` is moved, not copied, and holds a raw pointer of type `unsafe.Pointer`: `clone` would copy the pointer as the number it is, so the copy would point into what the first value owns, and would reach that storage after the first value freed it
+note: a type made only of numbers and raw pointers is a copy type, and `clone` copies it as an assignment does
+help: make the second value part by part, in code that says what each pointer of the copy points at
+
+cb: found 4 errors; run `cb explain E0702` to read more about the first

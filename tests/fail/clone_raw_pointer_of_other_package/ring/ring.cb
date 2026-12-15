@@ -1,0 +1,15 @@
+// Package ring holds numbers in storage of its own.
+package ring
+
+import "unsafe"
+
+// Ring owns its numbers, and next points at the one to read.
+type Ring struct {
+	Items []int
+	next  unsafe.Ptr[int]
+}
+
+// New makes an empty ring.
+func New() Ring {
+	return Ring{Items: []int{}}
+}

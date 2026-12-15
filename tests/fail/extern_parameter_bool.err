@@ -4,7 +4,7 @@ error[E1102]: a parameter of the `extern` function `setflag` cannot have the typ
 3 | extern func setflag(on bool)
   |                        ^^^^ a `bool` of comeback is not promised to be what C calls `bool`
   |
-note: an `extern` signature names the types that C has too: the types of package `c` (`c.int`, `c.size_t`, `c.double` and the others), raw pointers, and the numbers whose width the name fixes (`int8` to `int64`, `uint8` to `uint64`, `uintptr`, `float32`, `float64`)
+note: an `extern` signature names the types that C has too: the types of package `c` (`c.int`, `c.size_t`, `c.double` and the others), raw pointers, and the numbers whose width the name fixes (`int8` to `int64`, `uint8` to `uint64`, `float32`, `float64`)
 help: write `uint8` where the C declaration says `bool` or `_Bool`, and `c.int` where it says `int`, as most of the C library does; compare the number with 0
 
 cb: found 1 error; run `cb explain E1102` to read more about it

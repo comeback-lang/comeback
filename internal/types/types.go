@@ -195,6 +195,7 @@ type info struct {
 	pkg      int32  // Named: the package that declares it, plus one; 0 for a predeclared type
 	methods  int32  // Named: the first method in Table.methods, or -1
 	cell     bool   // Struct: the type is an `unsafe.Cell[T]`, whose one field is the T
+	ofC      uint8  // Named: a type of package `c`, or a type defined over one (see OfC)
 }
 
 // Table holds every type of a program.
@@ -236,6 +237,47 @@ func (t *Table) View(pkg int32) {
 // SetPackage says which package declares a named type.
 func (t *Table) SetPackage(named Type, pkg int32) {
 	t.types[named].pkg = pkg + 1
+}
+
+// What OfC says of a type.
+const (
+	NotOfC  uint8 = iota // no type of package `c` is under it
+	CChar                // `c.char`, `c.schar` or `c.uchar`, or a type defined over one
+	CNumber              // another type of package `c`, or a type defined over one
+)
+
+// SetOfC says that a named type is a type of package `c`, or is defined over one.
+func (t *Table) SetOfC(named Type, class uint8) {
+	t.types[named].ofC = class
+}
+
+// OfC reports whether a type of package `c` is under x, and which kind. The number
+// under such a type differs by target, so a rule that looked at it would accept a
+// program for one target and refuse it for another: the rules ask here first.
+func (t Table) OfC(x Type) uint8 {
+	if x == Invalid || t.types[x].kind != KindNamed {
+		return NotOfC
+	}
+	return t.types[x].ofC
+}
+
+// IsByte reports whether a slice of x converts to and from a string as its bytes: a
+// type over `uint8`, and the three character types of C whatever sign the target
+// gives them.
+func (t Table) IsByte(x Type) bool {
+	switch t.OfC(x) {
+	case CChar:
+		return true
+	case CNumber:
+		return false
+	}
+	return t.Under(x) == KindUint8
+}
+
+// IsRune reports whether a slice of x converts to and from a string as its code
+// points: a type over `int32` that is no type of C.
+func (t Table) IsRune(x Type) bool {
+	return t.OfC(x) == NotOfC && t.Under(x) == KindInt32
 }
 
 // SetUnsafe says which package of the program is `unsafe`.
@@ -1246,8 +1288,8 @@ func (t Table) isBytesOrRunes(x Type) bool {
 	if t.Under(x) != KindSlice {
 		return false
 	}
-	elem := t.Under(t.Elem(x))
-	return elem == KindUint8 || elem == KindInt32
+	elem := t.Elem(t.Underlying(x))
+	return t.IsByte(elem) || t.IsRune(elem)
 }
 
 // ConvertibleTo reports whether a value of type v, which is not an untyped constant,

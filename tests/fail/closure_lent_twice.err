@@ -1,11 +1,11 @@
-error[E0814]: `bump` is lent for writing twice by one call
+error[E0814]: `bump` is lent to be called twice by one call
   at fail/closure_lent_twice.cb:11:8
    |
 11 |     twice(bump, bump)
-   |           ^^^^ `bump` is lent for writing here
-   |                 ~~~~ and `bump` is lent for writing here
+   |           ^^^^ `bump` is lent to be called here
+   |                 ~~~~ and `bump` is lent to be called here
    |
-note: what a call is lent for writing, or takes over, has to be the only way it reaches that value: the function could change or free the value while it still reads it through the other argument
-help: give the call values that do not overlap: read or `clone` one of them into a variable before the call
+note: a function value may change what it captured each time it is called, so a function value that a call is lent has to be the only way the call reaches it, as what it is lent for writing has to be: the function could change or free the value through one argument while it still reads it through the other
+help: pass the function value once: the function may call one parameter as often as it needs
 
 cb: found 1 error; run `cb explain E0814` to read more about it

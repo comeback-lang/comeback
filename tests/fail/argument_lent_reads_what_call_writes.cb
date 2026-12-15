@@ -1,0 +1,87 @@
+package main
+
+import "unsafe"
+
+// An argument of a copy type is a value, read before the call is lent anything. These
+// arguments are not: a slice and a type that holds a cell are lent where they are, a
+// borrow is a way to the place, and the rule is one for a call: the operands of a
+// `defer` statement are held apart as before. A function value is lent to be called,
+// and a slice beside an interface value that is lent for writing is lent as well. A
+// borrow that the program named keeps its value to itself until its last use.
+
+type Count struct {
+	n    unsafe.Cell[int]
+	seen int
+}
+
+type T struct {
+	n     int
+	items []int
+	names []string
+	count Count
+	f     func() int
+}
+
+type Grower interface {
+	inout Grow(n int)
+}
+
+func (t inout T) Grow(n int) {
+	t.n += n
+}
+
+func grow(g inout Grower, xs []int) {
+	g.Grow(len(xs))
+}
+
+func fill(xs inout []int, v int) {
+	for i := range xs {
+		xs[i] = v
+	}
+}
+
+func (t inout T) call(f func() int) {
+	t.n = f()
+}
+
+func (t inout T) setItems(xs []int) {
+	t.items = []int{9}
+	println(xs[0])
+}
+
+func (t inout T) setNames(xs []string) {
+	t.names = []string{}
+	println(len(xs))
+}
+
+func (t inout T) counted(c Count) {
+	t.count.seen = c.seen + 1
+}
+
+func (t inout T) add(by int) {
+	t.n += by
+}
+
+func two(t inout T, n inout int) {
+	n++
+	t.n++
+}
+
+func later(t inout T) {
+	defer t.add(t.n)
+	t.n = 0
+}
+
+func main() {
+	t := T{n: 1, items: []int{1}, names: []string{"a" + "b"}, count: Count{n: unsafe.Cell[int](1)}, f: func() int { return 7 }}
+	t.setItems(t.items)
+	t.setNames(t.names)
+	t.counted(t.count)
+	two(&t, &t.n)
+	grow(&t, t.items)
+	t.call(t.f)
+	w := &t.items[:1]
+	fill(&w, t.items[0])
+	fill(&w, 1)
+	later(&t)
+}

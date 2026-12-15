@@ -1,0 +1,66 @@
+package main
+
+import "unsafe"
+
+// A copy type that holds raw pointers is cloned as an assignment copies it. A move
+// type that holds one is not: it has a method that makes the copy.
+
+type Span struct {
+	first unsafe.Ptr[int]
+	count int
+}
+
+type Pair struct {
+	a, b Span
+	any  unsafe.Pointer
+}
+
+// Line owns its words, and last points at the newest of them.
+type Line struct {
+	words []string
+	last  unsafe.Ptr[string]
+}
+
+func (l inout Line) Add(word string) {
+	l.words = append(l.words, word)
+	l.last = unsafe.Addr(&l.words[len(l.words)-1])
+}
+
+func (l Line) Last() string {
+	if l.last == unsafe.Null {
+		return ""
+	}
+	unsafe {
+		return clone(*l.last)
+	}
+}
+
+// Clone makes a second line that owns its own words, with its pointer into them.
+func (l Line) Clone() Line {
+	c := Line{words: clone(l.words)}
+	if len(c.words) > 0 {
+		c.last = unsafe.Addr(&c.words[len(c.words)-1])
+	}
+	return c
+}
+
+func main() {
+	xs := []int{1, 2, 3}
+	s := Span{first: unsafe.SliceData(&xs), count: 3}
+	t := clone(s)
+	p := Pair{a: s, b: t}
+	q := clone(p)
+	println(t.first == s.first, t.count, q.a.first == p.b.first, q.any == unsafe.Null)
+	u := clone(s.first)
+	unsafe {
+		println(*u, *q.b.first)
+	}
+
+	line := Line{}
+	line.Add("one" + "!")
+	line.Add("two" + "!")
+	copied := line.Clone()
+	line.Add("three" + "!")
+	println(line.Last(), copied.Last(), len(line.words), len(copied.words))
+	println(copied.last != line.last)
+}

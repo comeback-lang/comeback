@@ -962,12 +962,14 @@ func (c *staleCheck) say(key string, text string) {
 
 // alone checks the arguments of a call: what the function is given to write, or to
 // take over, is reached through no other argument. The function has them all for as
-// long as it runs. A function value that is lent to be called writes what it was made
-// to write, and only reads the rest of what it captured: another argument may read
-// that too. The same holds for a variable of a function type that is lent to be
-// written, as a function literal is lent the variable it calls: the callee calls the
-// function value or gives the variable another one, and neither writes what the value
-// only reads.
+// long as it runs. An argument that the function gets as a value of its own, a copy
+// type with no cell that is passed as a copy, may read what the function is given to
+// write: it is read before the function runs. A function value that is lent to be
+// called writes what it was made to write, and only reads the rest of what it
+// captured: another argument may read that too. The same holds for a variable of a
+// function type that is lent to be written, as a function literal is lent the
+// variable it calls: the callee calls the function value or gives the variable
+// another one, and neither writes what the value only reads.
 func (c *staleCheck) alone(args []Arg, whole func(i int) bool) {
 	for i, arg := range args {
 		if !arg.Value.Reads() {
@@ -999,6 +1001,14 @@ func (c *staleCheck) alone(args []Arg, whole func(i int) bool) {
 		for j, other := range args {
 			if j == i || !other.Value.Reads() {
 				continue
+			}
+			if arg.Pass == PassInout && !gives && !byCall && other.Pass == PassCopy && other.Value.Kind == OperandCopy {
+				// The function gets the bytes of the other argument, which are read
+				// before it runs: a copy type with no cell refers to nothing, so the
+				// function reaches what it writes through this argument alone.
+				if t := other.Value.Type; c.p.Types.IsCopy(t) && !c.p.Types.HoldsCell(t) {
+					continue
+				}
 			}
 			found := false
 			if byCall {

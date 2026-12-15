@@ -43,6 +43,11 @@ func (c *checker) holdPackages() {
 				named := T.NewNamed(ct.Name, 0)
 				T.SetUnderlying(named, numberOf(ct.Bits, ct.Signed, ct.Float))
 				T.SetPackage(named, pkg)
+				T.SetOfC(named, types.CNumber)
+				if ct.Bits == 8 {
+					// `char`, `signed char` and `unsigned char`: a byte on every target.
+					T.SetOfC(named, types.CChar)
+				}
 				put(Object{Kind: ObjType, Name: ct.Name, Type: named})
 				if ct.Name == "int" {
 					c.cInt = named

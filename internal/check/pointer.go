@@ -186,6 +186,55 @@ func (c *checker) uncloneable(t types.Type, seen map[types.Type]bool) string {
 	return ""
 }
 
+// rawInside finds a raw pointer that a value of a type holds, for the message of a
+// `clone` that is refused: the fields that lead to it, as far as fields lead, and its
+// type. It returns an invalid type when the value holds none.
+func (c *checker) rawInside(t types.Type, seen map[types.Type]bool) (string, types.Type) {
+	T := &c.info.Types
+	if t == types.Invalid || seen[t] {
+		return "", types.Invalid
+	}
+	seen[t] = true
+	switch T.Under(t) {
+	case types.KindRaw:
+		return "", t
+	case types.KindInterface:
+		for i := 0; i < T.NumMembers(t); i++ {
+			if _, raw := c.rawInside(T.Member(t, i), seen); raw != types.Invalid {
+				return "", raw
+			}
+		}
+	case types.KindArray, types.KindOptional, types.KindSlice, types.KindPointer:
+		_, raw := c.rawInside(T.Elem(t), seen)
+		return "", raw
+	case types.KindMap:
+		if _, raw := c.rawInside(T.Key(t), seen); raw != types.Invalid {
+			return "", raw
+		}
+		_, raw := c.rawInside(T.Elem(t), seen)
+		return "", raw
+	case types.KindResult:
+		if _, raw := c.rawInside(T.Value(t), seen); raw != types.Invalid {
+			return "", raw
+		}
+		_, raw := c.rawInside(T.Err(t), seen)
+		return "", raw
+	case types.KindStruct:
+		for i := 0; i < T.NumFields(t); i++ {
+			field := T.Field(t, i)
+			path, raw := c.rawInside(field.Type, seen)
+			if raw == types.Invalid {
+				continue
+			}
+			if path != "" && T.Under(field.Type) == types.KindStruct {
+				return field.Name + "." + path, raw
+			}
+			return field.Name, raw
+		}
+	}
+	return "", types.Invalid
+}
+
 // cloneCall checks `clone(x)`: a copy of a value that owns everything it holds. The
 // argument is only read.
 func (c *checker) cloneCall(node int32) operand {
@@ -238,6 +287,49 @@ func (c *checker) cloneCall(node int32) operand {
 			d.Help = []string{"give the type a method that makes a second value of its own, with what it has to acquire for it"}
 		case T.HoldsCell(x.typ):
 			d.Help = []string{"give the type a method that makes a second value, written by the code that knows when its cells may be read"}
+		}
+		c.report(d)
+		return invalid()
+	}
+	if !T.IsCopy(x.typ) && T.HoldsRaw(x.typ) {
+		// A move type that holds a raw pointer: the pointer would be copied as the
+		// number it is, and nearly always it points into what the value owns.
+		path, raw := c.rawInside(x.typ, map[types.Type]bool{})
+		where := "a raw pointer of type `" + c.typeName(raw) + "`"
+		if path != "" {
+			// The field is the pointer itself, or something that holds it.
+			at := x.typ
+			for _, name := range strings.Split(path, ".") {
+				fields := T.Underlying(at)
+				for i := 0; i < T.NumFields(fields); i++ {
+					if T.Field(fields, i).Name == name {
+						at = T.Field(fields, i).Type
+						break
+					}
+				}
+			}
+			if T.IsRaw(at) {
+				where = "a raw pointer, its field `" + path + "` of type `" + c.typeName(raw) + "`"
+			} else {
+				where += " in its field `" + path + "`"
+			}
+		}
+		d := diag.Diagnostic{
+			Code:    diag.CannotClone,
+			Message: "`clone` cannot copy " + c.a(x.typ) + ", which holds a raw pointer",
+			Primary: diag.Label{Span: c.span(arg), Text: "this cannot be copied"},
+			Notes: []string{
+				"`" + c.typeName(x.typ) + "` is moved, not copied, and holds " + where + ": `clone` would copy the pointer as the number it is, so the copy would point into what the first value owns, and would reach that storage after the first value freed it",
+				"a type made only of numbers and raw pointers is a copy type, and `clone` copies it as an assignment does",
+			},
+		}
+		switch {
+		case T.Kind(x.typ) != types.KindNamed:
+			d.Help = []string{"make the second value part by part, in code that says what each pointer of the copy points at"}
+		case T.Package(x.typ) >= 0 && T.Package(x.typ) != c.at:
+			d.Help = []string{"use what package `" + c.info.Packages[T.Package(x.typ)].Path + "` exports to make a second `" + c.typeName(x.typ) + "`, if it has such a function"}
+		default:
+			d.Help = []string{"give the type a method that makes the copy, by convention `Clone`: it copies what the value owns and points the new value's pointer at the copy"}
 		}
 		c.report(d)
 		return invalid()

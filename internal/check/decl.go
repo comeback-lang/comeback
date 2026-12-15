@@ -474,6 +474,7 @@ func (c *checker) resolveType(obj int32) {
 		o.Type = under
 	default:
 		c.info.Types.SetUnderlying(o.Type, under)
+		c.info.Types.SetOfC(o.Type, c.info.Types.OfC(under))
 		c.namedAs[spec.B] = o.Type
 	}
 	o.state = resolved

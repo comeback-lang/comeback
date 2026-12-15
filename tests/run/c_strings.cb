@@ -1,0 +1,27 @@
+package main
+
+import "c"
+
+// The three character types of C convert to and from a string as its bytes, on every
+// target and whatever sign the target gives a char.
+
+// Byte is a defined type over a character type of C.
+type Byte c.char
+
+func main() {
+	cs := []c.char{104, 105}
+	bs := []Byte{111, 107}
+	ss := []c.schar{33}
+	us := []c.uchar{63}
+	println(string(cs), string(bs), string(ss), string(us))
+	back := []c.char("hey")
+	mine := []Byte("you")
+	plain := []c.uchar("now")
+	println(len(back), int(back[0]), len(mine), int(mine[2]), int(plain[1]))
+	buf := make([]c.char, 3)
+	n := copy(buf, "abc")
+	buf = append(buf, "de"...)
+	println(n, string(buf))
+	terminated := append([]c.char("to C"), 0)
+	println(len(terminated), int(terminated[4]))
+}

@@ -1,0 +1,16 @@
+package main
+
+import "c"
+
+// Wide is a defined type over a number of C.
+type Wide c.long
+
+func main() {
+	codes := []c.int{104, 105}
+	longs := []c.long{104}
+	wides := []Wide{105}
+	println(string(codes), string(longs), string(wides))
+	back := []c.int("hi")
+	short := []c.short("hi")
+	println(len(back), len(short))
+}
