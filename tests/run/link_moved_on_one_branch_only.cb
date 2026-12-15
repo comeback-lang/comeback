@@ -1,0 +1,43 @@
+// A borrow of a link that moves to the next link on one branch only, and the key of the
+// node it stood on is read after the branches meet. On one path the borrow still holds
+// the first link, on the other it holds a link inside the node; the read of the key
+// conflicts with neither.
+package main
+
+type Node struct {
+	key  int
+	next *Node?
+}
+
+type List struct {
+	head *Node?
+}
+
+// Push puts a key in front of the list.
+func (l inout List) Push(key int) {
+	l.head = new(Node{key: key, next: take(&l.head)})
+}
+
+// Cut takes away the first node of the list when keep is false, or the part after it when
+// keep is true, prints the key of the first node, and returns the key at the top of what
+// it took, or -1 when there was nothing to take.
+func (l inout List) Cut(keep bool) int {
+	cur := &l.head
+	node := &cur or { return -1 }
+	if keep {
+		cur = &node.next
+	}
+	println(node.key)
+	gone := take(&cur) or { return -1 }
+	return gone.key
+}
+
+func main() {
+	l := List{head: none}
+	for _, k := range []int{4, 3, 2, 1} {
+		l.Push(k)
+	}
+	println(l.Cut(true))
+	println(l.Cut(false))
+	println(l.Cut(true))
+}

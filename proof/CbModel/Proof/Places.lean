@@ -35,6 +35,9 @@ theorem Kept.trans {ρ : Temps} {s s1 s2 : State} {a1 a2 : AState} (k1 : Kept ρ
 theorem kidOf_eq {s s' : State} {ρ : Temps} (h : skel s' = skel s) : kidOf s' ρ = kidOf s ρ := by
   simp only [kidOf, h]
 
+theorem pathOf_eq {s s' : State} (h : skel s' = skel s) : pathOf s' = pathOf s := by
+  simp only [pathOf, h]
+
 theorem keyLoan_holder (s : State) (ρ : Temps) (d : Nat) :
     keyLoan s ρ (.holder d) = s.loans.find? (·.holder == some d) := rfl
 
@@ -59,12 +62,13 @@ theorem keyLoan_map {s s' : State} {ρ : Temps} (g : Loan → Loan)
     · rfl
 
 theorem skel_map {s s' : State} (g : Loan → Loan)
-    (hg : ∀ L, (g L).id = L.id ∧ (g L).holder = L.holder) (hl : s'.loans = s.loans.map g) :
+    (hg : ∀ L, (g L).id = L.id ∧ (g L).holder = L.holder ∧ (g L).path = L.path)
+    (hl : s'.loans = s.loans.map g) :
     skel s' = skel s := by
   simp only [skel, hl, List.map_map]
   congr 1
   funext L
-  simp [Function.comp, (hg L).1, (hg L).2]
+  simp [Function.comp, (hg L).1, (hg L).2.1, (hg L).2.2]
 
 /-- Stale flags raised on both sides, and new places that hold no value, keep the relation,
 if every loan the machine makes stale has an entry the checker makes stale. -/
@@ -74,13 +78,13 @@ theorem Rel.restale {ρ : Temps} {s s' : State} {a a' : AState} (r : Rel ρ s a)
       (g L).through = L.through ∧ (g L).hold = L.hold)
     (hG : ∀ A, (G A).key = A.key ∧ (G A).ways = A.ways ∧ (G A).hold = A.hold ∧
       (G A).absent = A.absent)
-    (hs : ∀ A ∈ a.loans, ∀ L, keyLoan s ρ A.key = some L → A.has (kidOf s ρ) L →
+    (hs : ∀ A ∈ a.loans, ∀ L, keyLoan s ρ A.key = some L → A.has (kidOf s ρ) (pathOf s) L →
       (g L).stale = true → (G A).stale = true)
     (hl : s'.loans = s.loans.map g) (hn : s'.nextLoan = s.nextLoan)
     (hl' : a'.loans = a.loans.map G) (he : ∀ e ∈ s'.empty, e ∈ a'.empty) : Rel ρ s' a' := by
   have hg2 : ∀ L, (g L).id = L.id ∧ (g L).holder = L.holder := fun L => ⟨(hg L).1, (hg L).2.1⟩
   have hk := keyLoan_map (ρ := ρ) g hg2 hl
-  have hsk := skel_map g hg2 hl
+  have hsk := skel_map g (fun L => ⟨(hg L).1, (hg L).2.1, (hg L).2.2.1⟩) hl
   refine ⟨he, ?_, ?_, ?_, ?_⟩
   · intro A' hA' L' hL'
     rw [hl'] at hA'
@@ -88,11 +92,12 @@ theorem Rel.restale {ρ : Temps} {s s' : State} {a a' : AState} (r : Rel ρ s a)
     rw [hk, (hG A).1] at hL'
     obtain ⟨L, hL, rfl⟩ := Option.map_eq_some_iff.mp hL'
     have has := r.loans A hA L hL
-    rw [kidOf_eq hsk]
-    obtain ⟨⟨w, hw, hwp, hwt⟩, h2, h3⟩ := has
-    refine ⟨⟨w, (hG A).2.1 ▸ hw, ?_, ?_⟩, fun e => hs A hA L hL ⟨⟨w, hw, hwp, hwt⟩, h2, h3⟩ e, ?_⟩
+    rw [kidOf_eq hsk, pathOf_eq hsk]
+    obtain ⟨⟨w, hw, hwp, hwt, hwr⟩, h2, h3⟩ := has
+    refine ⟨⟨w, (hG A).2.1 ▸ hw, ?_, ?_, ?_⟩, fun e => hs A hA L hL ⟨⟨w, hw, hwp, hwt, hwr⟩, h2, h3⟩ e, ?_⟩
     · rw [(hg L).2.2.1]; exact hwp
     · rw [(hg L).2.2.2.1]; exact hwt
+    · rw [(hg L).2.2.1]; exact hwr
     · intro e; rw [(hg L).2.2.2.2]; exact h3 ((hG A).2.2.1 ▸ e)
   · intro A' hA' hab
     rw [hl'] at hA'
@@ -168,7 +173,7 @@ theorem toSteps_sim : ∀ (xs : List Proj) {a a' : AState} {ys : List Step},
 theorem loanOf_sim {ρ : Temps} {s : State} {a a' : AState} {d : Nat} {A : ALoan}
     (r : Rel ρ s a) (h : (Checker.loanOf d).run a = .ok (A, a')) :
     a' = a ∧ A ∈ a.loans ∧ A.key = .holder d ∧ ∃ L, (loanOf d).run s = .ok (L, s) ∧
-      keyLoan s ρ (.holder d) = some L ∧ A.has (kidOf s ρ) L := by
+      keyLoan s ρ (.holder d) = some L ∧ A.has (kidOf s ρ) (pathOf s) L := by
   unfold Checker.loanOf at h
   simp only [AM.run_bind, AM.run_get] at h
   split at h
@@ -197,7 +202,7 @@ theorem loanOf_sim {ρ : Temps} {s : State} {a a' : AState} {d : Nat} {A : ALoan
 
 theorem resolve_sim {ρ : Temps} {c : Ctx} {s : State} {a a' : AState} {p : Place} {T : ATarget}
     (r : Rel ρ s a) (h : (Checker.resolve c p).run a = .ok (T, a')) :
-    a' = a ∧ ∃ t, (resolve c.f p).run s = .ok (t, s) ∧ TRel (kidOf s ρ) t T := by
+    a' = a ∧ ∃ t, (resolve c.f p).run s = .ok (t, s) ∧ TRel (kidOf s ρ) (pathOf s) t T := by
   unfold Checker.resolve at h
   unfold resolve
   by_cases hg : p.global = true
@@ -225,17 +230,25 @@ theorem resolve_sim {ρ : Temps} {c : Ctx} {s : State} {a a' : AState} {p : Plac
           simp at h
           obtain ⟨rfl, rfl⟩ := h
           refine ⟨rfl, _, rfl, ?_, by simp⟩
-          obtain ⟨⟨w, hw, hwp, hwt⟩, _, _⟩ := has
+          obtain ⟨⟨w, hw, hwp, hwt, -⟩, _, _⟩ := has
           let w' : Way := { path := w.path.extend c.limit steps, through := A.key :: w.through,
                             rel := some (A.key, steps) }
-          have hw' : w'.has (kidOf s ρ) (Target.asLoan ⟨⟨L.path.root, L.path.steps ++ steps⟩, some L⟩) := by
-            refine ⟨APath.extend_has c.limit steps hwp, ?_⟩
-            intro k hk' id hid
-            simp only [Target.asLoan, Target.spared, List.mem_cons]
-            rcases List.mem_cons.mp hk' with rfl | hk'
-            · rw [hk, kidOf_of_keyLoan hL] at hid
-              left; exact (Option.some.inj hid).symm
-            · right; exact hwt k hk' id hid
+          have hw' : w'.has (kidOf s ρ) (pathOf s) (Target.asLoan ⟨⟨L.path.root, L.path.steps ++ steps⟩, some L⟩) := by
+            refine ⟨APath.extend_has c.limit steps hwp, ?_, ?_⟩
+            · intro k hk' id hid
+              simp only [Target.asLoan, Target.spared, List.mem_cons]
+              rcases List.mem_cons.mp hk' with rfl | hk'
+              · rw [hk, kidOf_of_keyLoan hL] at hid
+                left; exact (Option.some.inj hid).symm
+              · right; exact hwt k hk' id hid
+            · intro d' xs hr
+              simp only [w', Option.some.injEq, Prod.mk.injEq] at hr
+              obtain ⟨hkd, rfl⟩ := hr
+              rw [hk] at hkd
+              injection hkd with hkd
+              subst hkd
+              refine ⟨L.path, ?_, rfl⟩
+              rw [pathOf_holder s ρ, hL]; rfl
           obtain ⟨v, hv, hwv⟩ := normalize_keeps
             (A.ways.map fun w => ({ path := w.path.extend c.limit steps, through := A.key :: w.through,
                                     rel := some (A.key, steps) } : Way))
@@ -256,9 +269,9 @@ theorem resolve_sim {ρ : Temps} {c : Ctx} {s : State} {a a' : AState} {p : Plac
 
 /-! ## Places that must hold a value -/
 
-theorem mustHold_sim {ρ : Temps} {kid : Key → Option Nat} {s : State} {a a' : AState}
+theorem mustHold_sim {ρ : Temps} {kid : Key → Option Nat} {hp : Nat → Option Path} {s : State} {a a' : AState}
     {t : Target} {T : ATarget} {u : Unit}
-    (r : Rel ρ s a) (ht : TRel kid t T) (h : (Checker.mustHold T).run a = .ok (u, a')) :
+    (r : Rel ρ s a) (ht : TRel kid hp t T) (h : (Checker.mustHold T).run a = .ok (u, a')) :
     a' = a ∧ (mustHold t).run s = .ok ((), s) := by
   unfold Checker.mustHold at h
   simp only [AM.run_bind, AM.run_get, AM.run_ite] at h
@@ -294,9 +307,9 @@ theorem readStale_rel {ρ : Temps} {c : Ctx} {s : State} {a a' : AState} {T : AT
     have hA := has.2.1 e
     split <;> (try split) <;> simp_all
 
-theorem read_sim {ρ : Temps} {kid : Key → Option Nat} {c : Ctx} {s : State} {a a' : AState}
+theorem read_sim {ρ : Temps} {kid : Key → Option Nat} {hp : Nat → Option Path} {c : Ctx} {s : State} {a a' : AState}
     {t : Target} {T : ATarget} {u : Unit}
-    (r : Rel ρ s a) (ht : TRel kid t T) (h : (Checker.read c T).run a = .ok (u, a')) :
+    (r : Rel ρ s a) (ht : TRel kid hp t T) (h : (Checker.read c T).run a = .ok (u, a')) :
     (mustHold t).run s = .ok ((), s) ∧ Rel ρ s a' := by
   unfold Checker.read at h
   simp only [AM.run_bind] at h
@@ -309,7 +322,7 @@ theorem read_sim {ρ : Temps} {kid : Key → Option Nat} {c : Ctx} {s : State} {
 /-! ## Making loans stale -/
 
 theorem makeStale_sim {ρ : Temps} {s : State} {a a' : AState} {t : Target} {T : ATarget} {u : Unit}
-    (r : Rel ρ s a) (ht : TRel (kidOf s ρ) t T) (h : (Checker.makeStale T).run a = .ok (u, a')) :
+    (r : Rel ρ s a) (ht : TRel (kidOf s ρ) (pathOf s) t T) (h : (Checker.makeStale T).run a = .ok (u, a')) :
     ∃ s', (makeStale t).run s = .ok ((), s') ∧ Kept ρ s s' a' ∧ s'.empty = s.empty ∧
       a'.empty = a.empty := by
   unfold Checker.makeStale at h
@@ -330,13 +343,13 @@ theorem makeStale_sim {ρ : Temps} {s : State} {a a' : AState} {t : Target} {T :
         · intro e; exact absurd e hLs
       simp only [Bool.and_eq_true, Bool.not_eq_true', Bool.or_eq_true, decide_eq_true_eq] at hc
       obtain ⟨⟨⟨_, hsp⟩, hov⟩, hhold⟩ := hc
-      obtain ⟨⟨w, hw, hwp, _⟩, _, h3⟩ := has
-      obtain ⟨⟨tw, htw, htwp, htwt⟩, _⟩ := ht
+      obtain ⟨⟨w, hw, hwp, _, hwr⟩, _, h3⟩ := has
+      obtain ⟨⟨tw, htw, htwp, htwt, htwr⟩, _⟩ := ht
       have may : Checker.mayStale T A = true := by
         unfold Checker.mayStale
         refine List.any_eq_true.mpr ⟨w, hw, List.any_eq_true.mpr ⟨tw, htw, ?_⟩⟩
         simp only [Bool.and_eq_true, Bool.not_eq_true', Bool.or_eq_true, decide_eq_true_eq]
-        refine ⟨⟨?_, APath.overlaps_of_has hwp htwp hov⟩, ?_⟩
+        refine ⟨⟨⟨?_, ?_⟩, APath.overlaps_of_has hwp htwp hov⟩, ?_⟩
         · cases e2 : tw.through.contains A.key
           · rfl
           · have hk := List.contains_iff_mem.mp e2
@@ -344,6 +357,37 @@ theorem makeStale_sim {ρ : Temps} {s : State} {a a' : AState} {t : Target} {T :
             simp only [Target.asLoan] at this
             rw [List.contains_iff_mem.mpr this] at hsp
             cases hsp
+        · -- Ways that are apart reach places that do not overlap.
+          cases ea : w.apart tw
+          · rfl
+          · exfalso
+            revert ea
+            simp only [Checker.Way.apart]
+            cases h1 : w.rel with
+            | none => simp
+            | some r1 =>
+              obtain ⟨k1, xs⟩ := r1
+              cases k1 with
+              | temp _ => simp
+              | holder d =>
+                cases h2 : tw.rel with
+                | none => simp
+                | some r2 =>
+                  obtain ⟨k2, ys⟩ := r2
+                  cases k2 with
+                  | temp _ => simp
+                  | holder d' =>
+                    simp only [Bool.and_eq_true, beq_iff_eq, Bool.not_eq_true']
+                    rintro ⟨rfl, hno⟩
+                    obtain ⟨p, hp1, hLp⟩ := hwr d xs h1
+                    obtain ⟨p', hp2, htp⟩ := htwr d ys h2
+                    rw [hp1] at hp2
+                    cases hp2
+                    simp only [Target.asLoan] at htp
+                    rw [hLp, htp] at hov
+                    simp only [Path.overlaps, overlapSteps_common, Bool.and_eq_true] at hov
+                    rw [hov.2] at hno
+                    cases hno
         · cases hh : A.hold
           · left; left; rfl
           · cases hx : w.path.exact
@@ -384,7 +428,7 @@ theorem mayWrite_of_has {prog : Program} {f : Func} {ap : APath} {q : Path} (h :
       split at m <;> simp_all
 
 theorem write_sim {ρ : Temps} {c : Ctx} {s : State} {a a' : AState} {t : Target} {T : ATarget}
-    {u : Unit} (r : Rel ρ s a) (ht : TRel (kidOf s ρ) t T)
+    {u : Unit} (r : Rel ρ s a) (ht : TRel (kidOf s ρ) (pathOf s) t T)
     (h : (Checker.write c T).run a = .ok (u, a')) :
     ∃ s', (write c.prog c.f t).run s = .ok ((), s') ∧ Kept ρ s s' a' := by
   obtain ⟨⟨tw, htw, htwp, htwt⟩, hv⟩ := ht
@@ -443,7 +487,7 @@ theorem write_sim {ρ : Temps} {c : Ctx} {s : State} {a a' : AState} {t : Target
   · cases h
 
 theorem change_sim {ρ : Temps} {c : Ctx} {s : State} {a a' : AState} {t : Target} {T : ATarget}
-    {u : Unit} (r : Rel ρ s a) (ht : TRel (kidOf s ρ) t T)
+    {u : Unit} (r : Rel ρ s a) (ht : TRel (kidOf s ρ) (pathOf s) t T)
     (h : (Checker.change c T).run a = .ok (u, a')) :
     ∃ s', (change c.prog c.f t).run s = .ok ((), s') ∧ Kept ρ s s' a' := by
   unfold Checker.change at h
@@ -666,37 +710,37 @@ theorem localAt_Sim {ρ : Temps} {s : State} {a : AState} {f : Func} {x : Int} (
   exact ⟨l, s, hm s, Kept.refl r, rfl⟩
 
 theorem resolve_Sim {ρ : Temps} {c : Ctx} {s0 s : State} {a : AState} {p : Place}
-    (K : Kept ρ s0 s a) : Sim ρ s a (resolve c.f p) (Checker.resolve c p) (TRel (kidOf s0 ρ)) := by
+    (K : Kept ρ s0 s a) : Sim ρ s a (resolve c.f p) (Checker.resolve c p) (TRel (kidOf s0 ρ) (pathOf s0)) := by
   intro T a' h
   obtain ⟨rfl, t, hm, ht⟩ := resolve_sim K.rel h
-  exact ⟨t, s, hm, Kept.refl K.rel, by rw [← kidOf_eq K.skel]; exact ht⟩
+  exact ⟨t, s, hm, Kept.refl K.rel, by rw [← kidOf_eq K.skel, ← pathOf_eq K.skel]; exact ht⟩
 
-theorem mustHold_Sim {ρ : Temps} {kid : Key → Option Nat} {s : State} {a : AState} {t : Target}
-    {T : ATarget} (r : Rel ρ s a) (ht : TRel kid t T) :
+theorem mustHold_Sim {ρ : Temps} {kid : Key → Option Nat} {hp : Nat → Option Path} {s : State} {a : AState} {t : Target}
+    {T : ATarget} (r : Rel ρ s a) (ht : TRel kid hp t T) :
     Sim ρ s a (mustHold t) (Checker.mustHold T) (fun _ _ => True) := by
   intro u a' h
   obtain ⟨rfl, hm⟩ := mustHold_sim r ht h
   exact ⟨(), s, hm, Kept.refl r, trivial⟩
 
-theorem read_Sim {ρ : Temps} {kid : Key → Option Nat} {c : Ctx} {s : State} {a : AState}
-    {t : Target} {T : ATarget} (r : Rel ρ s a) (ht : TRel kid t T) :
+theorem read_Sim {ρ : Temps} {kid : Key → Option Nat} {hp : Nat → Option Path} {c : Ctx} {s : State} {a : AState}
+    {t : Target} {T : ATarget} (r : Rel ρ s a) (ht : TRel kid hp t T) :
     Sim ρ s a (mustHold t) (Checker.read c T) (fun _ _ => True) := by
   intro u a' h
   obtain ⟨hm, r'⟩ := read_sim r ht h
   exact ⟨(), s, hm, Kept.refl r', trivial⟩
 
 theorem write_Sim {ρ : Temps} {c : Ctx} {s0 s : State} {a : AState} {t : Target} {T : ATarget}
-    (K : Kept ρ s0 s a) (ht : TRel (kidOf s0 ρ) t T) :
+    (K : Kept ρ s0 s a) (ht : TRel (kidOf s0 ρ) (pathOf s0) t T) :
     Sim ρ s a (write c.prog c.f t) (Checker.write c T) (fun _ _ => True) := by
   intro u a' h
-  obtain ⟨s', hm, k⟩ := write_sim K.rel (by rw [kidOf_eq K.skel]; exact ht) h
+  obtain ⟨s', hm, k⟩ := write_sim K.rel (by rw [kidOf_eq K.skel, pathOf_eq K.skel]; exact ht) h
   exact ⟨(), s', hm, k, trivial⟩
 
 theorem change_Sim {ρ : Temps} {c : Ctx} {s0 s : State} {a : AState} {t : Target} {T : ATarget}
-    (K : Kept ρ s0 s a) (ht : TRel (kidOf s0 ρ) t T) :
+    (K : Kept ρ s0 s a) (ht : TRel (kidOf s0 ρ) (pathOf s0) t T) :
     Sim ρ s a (change c.prog c.f t) (Checker.change c T) (fun _ _ => True) := by
   intro u a' h
-  obtain ⟨s', hm, k⟩ := change_sim K.rel (by rw [kidOf_eq K.skel]; exact ht) h
+  obtain ⟨s', hm, k⟩ := change_sim K.rel (by rw [kidOf_eq K.skel, pathOf_eq K.skel]; exact ht) h
   exact ⟨(), s', hm, k, trivial⟩
 
 theorem use_Sim {ρ : Temps} {c : Ctx} {s : State} {a : AState} {o : Operand} (r : Rel ρ s a) :
@@ -717,12 +761,25 @@ theorem give_Sim {ρ : Temps} {c : Ctx} {s : State} {a : AState} {o : Operand} (
   obtain ⟨s', hm, k⟩ := give_sim r h
   exact ⟨(), s', hm, k, trivial⟩
 
-theorem TRel.elem {kid : Key → Option Nat} {t : Target} {T : ATarget} (limit : Nat)
-    (h : TRel kid t T) : TRel kid t.elem (T.elem limit) := by
-  obtain ⟨⟨w, hw, hwp, hwt⟩, hv⟩ := h
+theorem TRel.elem {kid : Key → Option Nat} {hp : Nat → Option Path} {t : Target} {T : ATarget} (limit : Nat)
+    (h : TRel kid hp t T) : TRel kid hp t.elem (T.elem limit) := by
+  obtain ⟨⟨w, hw, hwp, hwt, hwr⟩, hv⟩ := h
   refine ⟨⟨{ w with path := w.path.extend limit [.elem], rel := w.rel.map fun (k, xs) => (k, xs ++ [.elem]) },
-    List.mem_map.mpr ⟨w, hw, rfl⟩, ?_, ?_⟩, hv⟩
+    List.mem_map.mpr ⟨w, hw, rfl⟩, ?_, ?_, ?_⟩, hv⟩
   · exact APath.extend_has limit [.elem] hwp
   · exact hwt
+  · intro d ys hr
+    cases h1 : w.rel with
+    | none => rw [h1] at hr; cases hr
+    | some r1 =>
+      obtain ⟨k1, xs⟩ := r1
+      rw [h1] at hr
+      simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq] at hr
+      obtain ⟨rfl, rfl⟩ := hr
+      obtain ⟨p, hp1, htp⟩ := hwr d xs h1
+      refine ⟨p, hp1, ?_⟩
+      simp only [Target.asLoan, Target.elem] at htp ⊢
+      rw [htp]
+      simp
 
 end CbModel.Proof

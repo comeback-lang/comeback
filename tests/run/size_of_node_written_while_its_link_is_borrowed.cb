@@ -1,0 +1,80 @@
+// A walk down a tree of owning pointers that moves its borrow to a link of the node it
+// stands on, and only then writes another field of that node. The borrow is written
+// through, but it holds one field of the node and the write is of another: borrows of
+// different fields of one struct do not conflict, also when the write goes through the
+// borrow the link was borrowed from. The second half does the same with plain numbers.
+package main
+
+type Node struct {
+	key   int
+	size  int
+	left  *Node?
+	right *Node?
+}
+
+type Tree struct {
+	root *Node?
+}
+
+// Insert adds a key, and counts it in the size of every node it passes. A key the tree
+// holds already goes to the right of it.
+func (t inout Tree) Insert(key int) {
+	cur := &t.root
+	for {
+		node := &cur or { break }
+		if key < node.key {
+			cur = &node.left
+		} else {
+			cur = &node.right
+		}
+		node.size++
+	}
+	cur = new(Node{key: key, size: 1, left: none, right: none})
+}
+
+// SizeAt returns the number of keys below and at the node that holds key, or 0 when no
+// node holds it.
+func (t inout Tree) SizeAt(key int) int {
+	cur := &t.root
+	for {
+		node := &cur or { return 0 }
+		if key == node.key {
+			return node.size
+		}
+		if key < node.key {
+			cur = &node.left
+		} else {
+			cur = &node.right
+		}
+	}
+}
+
+type Span struct {
+	lo int
+	hi int
+}
+
+type Range struct {
+	inner Span
+	outer Span
+}
+
+// Widen moves the outer span away from the inner one by step on each side, through a
+// borrow of the outer span, while a second borrow holds its low end.
+func Widen(r inout Range, step int) {
+	o := &r.outer
+	low := &o.lo
+	o.hi += step
+	low -= step
+}
+
+func main() {
+	t := Tree{root: none}
+	for _, k := range []int{5, 3, 8, 7, 9, 1, 8} {
+		t.Insert(k)
+	}
+	println(t.SizeAt(5), t.SizeAt(3), t.SizeAt(8), t.SizeAt(9), t.SizeAt(4))
+	r := Range{inner: Span{lo: 4, hi: 6}, outer: Span{lo: 2, hi: 8}}
+	Widen(&r, 2)
+	println(r.outer.lo, r.outer.hi, r.inner.lo, r.inner.hi)
+}

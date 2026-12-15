@@ -48,53 +48,50 @@ theorem outsideFunc_none {prog : Program} {f : Func} (h : Checker.outsideOf prog
 /-- A state of the machine that the checker vouches for: it is at a block with a summary
 that stands for it, and from that summary the rest of the block passes the checker's rules
 and leads within the summaries. -/
-def Vouched (c : Ctx) (ann : Array (Option AState)) (s : State) : Prop :=
+def Vouched (c : Ctx) (ann : Array (List AState)) (s : State) : Prop :=
   ∃ blk a succs, c.f.blocks[s.block]? = some blk ∧ Rel noTemps s a ∧
     Checker.runList c blk.term (blk.stmts.toList.drop s.index) a = .ok succs ∧
     Checker.within c ann succs = true
 
 /-- What a step of the machine may lead to from a vouched state: a vouched state, the end
 of the run, and never an error. -/
-def NextOk (c : Ctx) (ann : Array (Option AState)) : Next → Prop
+def NextOk (c : Ctx) (ann : Array (List AState)) : Next → Prop
   | .go s' => Vouched c ann s'
   | .stop => True
   | .fail _ => False
 
-theorem within_mem {c : Ctx} {ann : Array (Option AState)} {succs : Succs}
+theorem within_mem {c : Ctx} {ann : Array (List AState)} {succs : Succs}
     (h : Checker.within c ann succs = true) {b : Nat} {a : AState} (hm : (b, a) ∈ succs) :
-    b < c.f.blocks.size ∧ ∃ a', ann[b]? = some (some a') ∧ a.le a' = true := by
+    b < c.f.blocks.size ∧ ∃ a' ∈ ann[b]?.getD [], a.le a' = true := by
   unfold Checker.within at h
   have hb := List.all_eq_true.mp h (b, a) hm
-  simp only [Bool.and_eq_true, decide_eq_true_eq] at hb
-  obtain ⟨h1, h2⟩ := hb
-  refine ⟨h1, ?_⟩
-  split at h2
-  · rename_i a' he
-    exact ⟨a', he, h2⟩
-  · cases h2
+  simp only [Bool.and_eq_true, decide_eq_true_eq, List.any_eq_true] at hb
+  exact hb
 
-/-- A state at the start of a block, whose summary stands for it, is vouched for. -/
-theorem enter {c : Ctx} {ann : Array (Option AState)} (hc : Checker.closed c ann = true)
+/-- A state at the start of a block, which a summary of the block stands for, is vouched
+for. -/
+theorem enter {c : Ctx} {ann : Array (List AState)} (hc : Checker.closed c ann = true)
     {b : Nat} {a a' : AState} {s : State} (hb : b < c.f.blocks.size)
-    (hann : ann[b]? = some (some a')) (hle : a.le a' = true) (r : Rel noTemps s a)
+    (hann : a' ∈ ann[b]?.getD []) (hle : a.le a' = true) (r : Rel noTemps s a)
     (hs : s.block = b) (hi : s.index = 0) : Vouched c ann s := by
   unfold Checker.closed at hc
   simp only [Bool.and_eq_true, List.all_eq_true, List.mem_range] at hc
   have hbc := hc.2 b hb
   unfold Checker.blockClosed at hbc
   have hblk : c.f.blocks[b]? = some c.f.blocks[b] := Array.getElem?_eq_getElem hb
-  rw [hann, hblk] at hbc
-  simp only at hbc
-  split at hbc
+  rw [hblk] at hbc
+  simp only [List.all_eq_true] at hbc
+  have ha' := hbc a' hann
+  split at ha'
   · rename_i succs hrun
-    refine ⟨c.f.blocks[b], a', succs, by rw [hs]; exact hblk, Rel.mono r hle, ?_, hbc⟩
+    refine ⟨c.f.blocks[b], a', succs, by rw [hs]; exact hblk, Rel.mono r hle, ?_, ha'⟩
     rw [hi, List.drop_zero]
     exact hrun
-  · cases hbc
+  · cases ha'
 
 /-- From a vouched state, the machine's next step meets no error and leads only to vouched
 states. -/
-theorem step_ok {c : Ctx} {ann : Array (Option AState)} (hout : outsideFunc c.prog c.f = none)
+theorem step_ok {c : Ctx} {ann : Array (List AState)} (hout : outsideFunc c.prog c.f = none)
     (hc : Checker.closed c ann = true) {s : State} (v : Vouched c ann s) :
     ∀ n ∈ step c.prog c.f s, NextOk c ann n := by
   obtain ⟨blk, a, succs, hblk, r, hrun, hwin⟩ := v
@@ -133,7 +130,7 @@ theorem step_ok {c : Ctx} {ann : Array (Option AState)} (hout : outsideFunc c.pr
     | fail e => exact hn'
 
 /-- Every state a run reaches is vouched for. -/
-theorem reaches_vouched {c : Ctx} {ann : Array (Option AState)}
+theorem reaches_vouched {c : Ctx} {ann : Array (List AState)}
     (hout : outsideFunc c.prog c.f = none) (hc : Checker.closed c ann = true) :
     ∀ s, Reaches c.prog c.f s → Vouched c ann s := by
   intro s hr
@@ -143,10 +140,8 @@ theorem reaches_vouched {c : Ctx} {ann : Array (Option AState)}
     unfold Checker.closed at hc'
     simp only [Bool.and_eq_true, decide_eq_true_eq] at hc'
     obtain ⟨⟨h0, hann⟩, _⟩ := hc'
-    split at hann
-    · rename_i a0 he
-      exact enter hc h0 he hann (Rel.start c.f) rfl rfl
-    · cases hann
+    obtain ⟨a0, he, hle⟩ := List.any_eq_true.mp hann
+    exact enter hc h0 he hle (Rel.start c.f) rfl rfl
   | next _ hmem ih => exact step_ok hout hc ih _ hmem
 
 /-! ## The theorem -/

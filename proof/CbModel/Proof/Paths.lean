@@ -37,6 +37,16 @@ theorem overlapSteps_append_left (xs ys zs : List Step) :
       simp only [List.cons_append, overlapSteps, Bool.and_eq_true] at h ⊢
       exact ⟨h.1, ih ys h.2⟩
 
+theorem Step.apart_self (a : Step) : a.apart a = false := by
+  cases a <;> simp [Step.apart]
+
+/-- Two places reached from one place overlap as the steps after it do. -/
+theorem overlapSteps_common (ps xs ys : List Step) :
+    overlapSteps (ps ++ xs) (ps ++ ys) = overlapSteps xs ys := by
+  induction ps with
+  | nil => rfl
+  | cons p ps ih => simp only [List.cons_append, overlapSteps, Step.apart_self, Bool.not_false, Bool.true_and, ih]
+
 theorem coverSteps_overlap (xs ys : List Step) :
     coverSteps xs ys = true → overlapSteps xs ys = true := by
   induction xs generalizing ys with

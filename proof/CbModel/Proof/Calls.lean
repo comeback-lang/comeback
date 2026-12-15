@@ -89,9 +89,9 @@ theorem Pairs.right {α β : Type} {P : α → β → Prop} :
       exact ⟨x, List.mem_cons_of_mem _ hx, hp⟩
 
 /-- What a lent argument is written through, on both sides, if it is written. -/
-def OptRel (kid : Key → Option Nat) : Option Target → Option ATarget → Prop
+def OptRel (kid : Key → Option Nat) (hp : Nat → Option Path) : Option Target → Option ATarget → Prop
   | none, none => True
-  | some t, some T => TRel kid t T
+  | some t, some T => TRel kid hp t T
   | _, _ => False
 
 /-! ## Before the call: no loan made for an argument -/
@@ -114,15 +114,27 @@ theorem Rel.dropTemps {s : State} {a : AState} {ρ : Temps} (r : Rel noTemps s a
       | temp j => rw [e] at hk; cases hk
     simp only [hd] at hL
     rw [keyLoan_holder_any s ρ noTemps d, ← hd] at hL
-    obtain ⟨⟨w, hw, hwp, hwt⟩, h2, h3⟩ := r.loans A hA L hL
+    obtain ⟨⟨w, hw, hwp, hwt, hwr⟩, h2, h3⟩ := r.loans A hA L hL
     refine ⟨⟨{ w with through := w.through.filter (· matches .holder _),
                       rel := w.rel.filter (·.1 matches .holder _) },
-      List.mem_map.mpr ⟨w, hw, rfl⟩, hwp, ?_⟩, h2, h3⟩
-    intro k hk' id hid
-    obtain ⟨hkw, hkh⟩ := List.mem_filter.mp hk'
-    cases k with
-    | holder d' => exact hwt _ hkw id (by rw [kidOf_holder_any s noTemps ρ]; exact hid)
-    | temp j => cases hkh
+      List.mem_map.mpr ⟨w, hw, rfl⟩, hwp, ?_, ?_⟩, h2, h3⟩
+    · intro k hk' id hid
+      obtain ⟨hkw, hkh⟩ := List.mem_filter.mp hk'
+      cases k with
+      | holder d' => exact hwt _ hkw id (by rw [kidOf_holder_any s noTemps ρ]; exact hid)
+      | temp j => cases hkh
+    · intro d' xs hr
+      cases h1 : w.rel with
+      | none => simp [h1] at hr
+      | some r1 =>
+        obtain ⟨k1, x1⟩ := r1
+        cases k1 with
+        | holder d1 =>
+          simp only [h1, Option.filter] at hr
+          simp at hr
+          obtain ⟨rfl, rfl⟩ := hr
+          exact hwr _ _ h1
+        | temp j1 => simp [h1, Option.filter] at hr
   · intro A' hA' hab
     simp only [Checker.dropTemps, List.mem_map, List.mem_filter] at hA'
     obtain ⟨A, ⟨hA, hk⟩, rfl⟩ := hA'
@@ -156,14 +168,16 @@ theorem Rel.dropTemps {s : State} {a : AState} {ρ : Temps} (r : Rel noTemps s a
 /-! ## A loan made for an argument -/
 
 theorem Rel.addTemp {ρ : Temps} {s : State} {a : AState} {i : Nat} {t : Target} {T : ATarget}
-    (r : Rel ρ s a) (ht : TRel (kidOf s ρ) t T) (hi : ρ i = some s.nextLoan)
+    (r : Rel ρ s a) (ht : TRel (kidOf s ρ) (pathOf s) t T) (hi : ρ i = some s.nextLoan)
     (honly : ∀ j, ρ j = some s.nextLoan → j = i) :
     Rel ρ { s with loans := s.loans ++ [Loan.make s.nextLoan none t.path false t.spared],
                    nextLoan := s.nextLoan + 1 }
       { a with loans := a.loans.filter (·.key != .temp i) ++
           [{ key := .temp i, ways := T.ways, hold := false, stale := false, absent := false }] } ∧
     kidOf { s with loans := s.loans ++ [Loan.make s.nextLoan none t.path false t.spared],
-                   nextLoan := s.nextLoan + 1 } ρ = kidOf s ρ := by
+                   nextLoan := s.nextLoan + 1 } ρ = kidOf s ρ ∧
+    pathOf { s with loans := s.loans ++ [Loan.make s.nextLoan none t.path false t.spared],
+                    nextLoan := s.nextLoan + 1 } = pathOf s := by
   let L := Loan.make s.nextLoan none t.path false t.spared
   let s' : State := { s with loans := s.loans ++ [L], nextLoan := s.nextLoan + 1 }
   have hnoid : s.loans.find? (·.id == s.nextLoan) = none := by
@@ -203,9 +217,13 @@ theorem Rel.addTemp {ρ : Temps} {s : State} {a : AState} {i : Nat} {t : Target}
       rw [kidOf_holder, kidOf_holder, hk]
       simp
     | temp j => rfl
-  refine ⟨⟨r.empty, ?_, ?_, ?_, ?_⟩, hkid⟩
+  have hpath : pathOf s' = pathOf s := by
+    funext d
+    rw [pathOf_holder s' ρ, pathOf_holder s ρ, hk]
+    simp
+  refine ⟨⟨r.empty, ?_, ?_, ?_, ?_⟩, hkid, hpath⟩
   · intro A' hA' L' hL'
-    rw [hkid]
+    rw [hkid, hpath]
     rcases List.mem_append.mp hA' with hA' | hA'
     · obtain ⟨hA1, hA2⟩ := List.mem_filter.mp hA'
       rw [hk, ifNeg (by simpa using hA2)] at hL'
@@ -214,8 +232,8 @@ theorem Rel.addTemp {ρ : Temps} {s : State} {a : AState} {i : Nat} {t : Target}
       subst hA'
       rw [hk, ifPos rfl] at hL'
       cases hL'
-      obtain ⟨⟨w, hw, hwp, hwt⟩, _⟩ := ht
-      exact ⟨⟨w, hw, hwp, hwt⟩, fun e => by simp [L, Loan.make] at e, fun e => by cases e⟩
+      obtain ⟨⟨w, hw, hwp, hwt, hwr⟩, _⟩ := ht
+      exact ⟨⟨w, hw, hwp, hwt, hwr⟩, fun e => by simp [L, Loan.make] at e, fun e => by cases e⟩
   · intro A' hA' hab
     rcases List.mem_append.mp hA' with hA' | hA'
     · obtain ⟨hA1, hA2⟩ := List.mem_filter.mp hA'
@@ -287,27 +305,29 @@ theorem forIn_sim2 {α β σm σa : Type} (P : α → β → Prop) (Inv : σm �
 
 /-- An argument lent to the call, on both sides: the key of its loan, the id that key names,
 and what it is written through. -/
-def LentRel (ρ : Temps) (K : Key → Option Nat) (pm : Nat × Option Target)
+def LentRel (ρ : Temps) (K : Key → Option Nat) (H : Nat → Option Path) (pm : Nat × Option Target)
     (pa : Key × Option ATarget) : Prop :=
-  ∃ j, pa.1 = .temp j ∧ ρ j = some pm.1 ∧ OptRel K pm.2 pa.2
+  ∃ j, pa.1 = .temp j ∧ ρ j = some pm.1 ∧ OptRel K H pm.2 pa.2
 
 /-- What holds after the arguments before index `i`, with `rest` still to come. -/
-structure ArgInv (ρ : Temps) (K : Key → Option Nat) (n₀ : Nat) (rest : List Arg) (i : Nat)
+structure ArgInv (ρ : Temps) (K : Key → Option Nat) (H : Nat → Option Path) (n₀ : Nat) (rest : List Arg) (i : Nat)
     (lm : List (Nat × Option Target)) (la : List (Key × Option ATarget)) (s : State) (a : AState) :
     Prop where
   rel : Rel ρ s a
   kid : kidOf s ρ = K
   ahead : ∀ j, i ≤ j → ρ j = tempIds rest i s.nextLoan j
   behind : ∀ j id, j < i → ρ j = some id → id < s.nextLoan ∧ ∃ x, (Key.temp j, x) ∈ la
-  pairs : Pairs (LentRel ρ K) lm la
-  holders : ∀ p ∈ skel s, p.2.isSome = true → p.1 < n₀
+  pairs : Pairs (LentRel ρ K H) lm la
+  holders : ∀ p ∈ skel s, p.2.1.isSome = true → p.1 < n₀
+  path : pathOf s = H
 
 /-- After an argument that makes no loan. -/
-theorem ArgInv.skip {ρ : Temps} {K : Key → Option Nat} {n₀ : Nat} {x : Arg} {rest : List Arg}
+theorem ArgInv.skip {ρ : Temps} {K : Key → Option Nat} {H : Nat → Option Path} {n₀ : Nat} {x : Arg} {rest : List Arg}
     {i : Nat} {lm : List (Nat × Option Target)} {la : List (Key × Option ATarget)} {s s' : State}
-    {a a' : AState} (inv : ArgInv ρ K n₀ (x :: rest) i lm la s a) (hc : creates x = false)
-    (k : Kept ρ s s' a') : ArgInv ρ K n₀ rest (i + 1) lm la s' a' := by
-  refine ⟨k.rel, by rw [kidOf_eq k.skel]; exact inv.kid, ?_, ?_, inv.pairs, ?_⟩
+    {a a' : AState} (inv : ArgInv ρ K H n₀ (x :: rest) i lm la s a) (hc : creates x = false)
+    (k : Kept ρ s s' a') : ArgInv ρ K H n₀ rest (i + 1) lm la s' a' := by
+  refine ⟨k.rel, by rw [kidOf_eq k.skel]; exact inv.kid, ?_, ?_, inv.pairs, ?_,
+    by rw [pathOf_eq k.skel]; exact inv.path⟩
   · intro j hj
     rw [inv.ahead j (by omega), tempIds_tail x rest i _ j (by omega), hc, k.next]
     rfl
@@ -321,9 +341,9 @@ theorem ArgInv.skip {ρ : Temps} {K : Key → Option Nat} {n₀ : Nat} {x : Arg}
   · rw [k.skel]; exact inv.holders
 
 /-- The loan an argument makes is the only one with its id. -/
-theorem ArgInv.only {ρ : Temps} {K : Key → Option Nat} {n₀ : Nat} {x : Arg} {rest : List Arg}
+theorem ArgInv.only {ρ : Temps} {K : Key → Option Nat} {H : Nat → Option Path} {n₀ : Nat} {x : Arg} {rest : List Arg}
     {i : Nat} {lm : List (Nat × Option Target)} {la : List (Key × Option ATarget)} {s : State}
-    {a : AState} (inv : ArgInv ρ K n₀ (x :: rest) i lm la s a) (hc : creates x = true) :
+    {a : AState} (inv : ArgInv ρ K H n₀ (x :: rest) i lm la s a) (hc : creates x = true) :
     ∀ j, ρ j = some s.nextLoan → j = i := by
   intro j hj
   by_cases hlt : j < i
@@ -335,27 +355,27 @@ theorem ArgInv.only {ρ : Temps} {K : Key → Option Nat} {n₀ : Nat} {x : Arg}
       have := (tempIds_ge _ _ _ _ _ hj).2
       omega
 
-theorem ArgInv.here {ρ : Temps} {K : Key → Option Nat} {n₀ : Nat} {x : Arg} {rest : List Arg}
+theorem ArgInv.here {ρ : Temps} {K : Key → Option Nat} {H : Nat → Option Path} {n₀ : Nat} {x : Arg} {rest : List Arg}
     {i : Nat} {lm : List (Nat × Option Target)} {la : List (Key × Option ATarget)} {s : State}
-    {a : AState} (inv : ArgInv ρ K n₀ (x :: rest) i lm la s a) (hc : creates x = true) :
+    {a : AState} (inv : ArgInv ρ K H n₀ (x :: rest) i lm la s a) (hc : creates x = true) :
     ρ i = some s.nextLoan := by
   rw [inv.ahead i (Nat.le_refl _), tempIds_head, hc]
   rfl
 
 /-- After an argument that makes a loan. -/
-theorem ArgInv.make {ρ : Temps} {K : Key → Option Nat} {n₀ : Nat} {x : Arg} {rest : List Arg}
+theorem ArgInv.make {ρ : Temps} {K : Key → Option Nat} {H : Nat → Option Path} {n₀ : Nat} {x : Arg} {rest : List Arg}
     {i : Nat} {lm : List (Nat × Option Target)} {la : List (Key × Option ATarget)} {s : State}
-    {a₀ a : AState} (inv : ArgInv ρ K n₀ (x :: rest) i lm la s a₀) (r : Rel ρ s a)
-    (hc : creates x = true) {t : Target} {T : ATarget} (ht : TRel (kidOf s ρ) t T)
-    {ot : Option Target} {oT : Option ATarget} (ho : OptRel K ot oT) :
-    ArgInv ρ K n₀ rest (i + 1) (lm ++ [(s.nextLoan, ot)]) (la ++ [(.temp i, oT)])
+    {a₀ a : AState} (inv : ArgInv ρ K H n₀ (x :: rest) i lm la s a₀) (r : Rel ρ s a)
+    (hc : creates x = true) {t : Target} {T : ATarget} (ht : TRel (kidOf s ρ) (pathOf s) t T)
+    {ot : Option Target} {oT : Option ATarget} (ho : OptRel K H ot oT) :
+    ArgInv ρ K H n₀ rest (i + 1) (lm ++ [(s.nextLoan, ot)]) (la ++ [(.temp i, oT)])
       { s with loans := s.loans ++ [Loan.make s.nextLoan none t.path false t.spared],
                nextLoan := s.nextLoan + 1 }
       { a with loans := a.loans.filter (·.key != .temp i) ++
           [{ key := .temp i, ways := T.ways, hold := false, stale := false, absent := false }] } := by
   have hi := inv.here hc
-  obtain ⟨r', hk'⟩ := Rel.addTemp r ht hi (inv.only hc)
-  refine ⟨r', hk'.trans inv.kid, ?_, ?_, inv.pairs.snoc ⟨i, rfl, hi, ho⟩, ?_⟩
+  obtain ⟨r', hk', hp'⟩ := Rel.addTemp r ht hi (inv.only hc)
+  refine ⟨r', hk'.trans inv.kid, ?_, ?_, inv.pairs.snoc ⟨i, rfl, hi, ho⟩, ?_, hp'.trans inv.path⟩
   · intro j hj
     rw [inv.ahead j (by omega), tempIds_tail x rest i _ j (by omega), hc]
     rfl
@@ -375,13 +395,13 @@ theorem ArgInv.make {ρ : Temps} {K : Key → Option Nat} {n₀ : Nat} {x : Arg}
       subst hp
       simp at hs
 
-theorem TRel.through {kid : Key → Option Nat} {t : Target} {T : ATarget} {i n : Nat}
-    (ht : TRel kid t T) (hi : kid (.temp i) = some n) :
-    TRel kid { path := t.path, via := some (Loan.make n none t.path false t.spared) }
+theorem TRel.through {kid : Key → Option Nat} {hp : Nat → Option Path} {t : Target} {T : ATarget} {i n : Nat}
+    (ht : TRel kid hp t T) (hi : kid (.temp i) = some n) :
+    TRel kid hp { path := t.path, via := some (Loan.make n none t.path false t.spared) }
       { ways := T.ways.map fun w => { w with through := .temp i :: w.through },
         via := some (.temp i) } := by
-  obtain ⟨⟨w, hw, hwp, hwt⟩, _⟩ := ht
-  refine ⟨⟨_, List.mem_map.mpr ⟨w, hw, rfl⟩, hwp, ?_⟩, rfl⟩
+  obtain ⟨⟨w, hw, hwp, hwt, hwr⟩, _⟩ := ht
+  refine ⟨⟨_, List.mem_map.mpr ⟨w, hw, rfl⟩, hwp, ?_, hwr⟩, rfl⟩
   intro k hk id hid
   simp only [Target.asLoan, Target.spared, Loan.make, List.mem_cons]
   rcases List.mem_cons.mp hk with rfl | hk
@@ -405,12 +425,12 @@ theorem find?_filter_of_mem_imp {α : Type} {l : List α} {p q : α → Bool}
       · simp [List.filter_cons, hq, List.find?_cons, hp, ih']
       · simp [List.filter_cons, hq, List.find?_cons, hp, ih']
 
-theorem Rel.endCall {ρ : Temps} {K : Key → Option Nat} {n₀ : Nat} {s : State} {a : AState}
+theorem Rel.endCall {ρ : Temps} {K : Key → Option Nat} {H : Nat → Option Path} {n₀ : Nat} {s : State} {a : AState}
     {lm : List (Nat × Option Target)} {la : List (Key × Option ATarget)}
-    (r : Rel ρ s a) (hp : Pairs (LentRel ρ K) lm la)
+    (r : Rel ρ s a) (hp : Pairs (LentRel ρ K H) lm la)
     (hall : ∀ j id, ρ j = some id → ∃ x, (Key.temp j, x) ∈ la)
     (hρ0 : ∀ j id, ρ j = some id → n₀ ≤ id)
-    (holders : ∀ p ∈ skel s, p.2.isSome = true → p.1 < n₀) :
+    (holders : ∀ p ∈ skel s, p.2.1.isSome = true → p.1 < n₀) :
     Rel noTemps { s with loans := s.loans.filter fun L => !lm.any (·.1 == L.id) }
       { a with loans := a.loans.filter fun A => !la.any (·.1 == A.key) } := by
   have lmIds : ∀ p ∈ lm, n₀ ≤ p.1 := by
@@ -431,7 +451,7 @@ theorem Rel.endCall {ρ : Temps} {K : Key → Option Nat} {n₀ : Nat} {s : Stat
     simp only [Bool.not_eq_true', List.any_eq_false, beq_iff_eq]
     intro p hp' e
     have := lmIds p hp'
-    have hm : (L.id, L.holder) ∈ skel s := List.mem_map.mpr ⟨L, hLm, rfl⟩
+    have hm : (L.id, L.holder, L.path) ∈ skel s := List.mem_map.mpr ⟨L, hLm, rfl⟩
     have := holders _ hm (by simp [hLh])
     simp only at this
     omega
@@ -444,12 +464,16 @@ theorem Rel.endCall {ρ : Temps} {K : Key → Option Nat} {n₀ : Nat} {s : Stat
       rw [kidOf_holder]
       exact hk
     | temp j => cases hk
+  have hpath : pathOf { s with loans := s.loans.filter fun L => !lm.any (·.1 == L.id) } = pathOf s := by
+    funext d
+    rw [pathOf_holder _ noTemps, pathOf_holder s ρ, hkh]
   refine ⟨r.empty, ?_, ?_, ?_, ?_⟩
   · intro A hA L hL
     obtain ⟨hA1, _⟩ := List.mem_filter.mp hA
     cases hk : A.key with
     | holder d =>
       rw [hk, hkh] at hL
+      rw [hpath]
       exact ALoan.has_mono (r.loans A hA1 L (hk ▸ hL)) hkid
     | temp j =>
       rw [hk] at hL
@@ -524,6 +548,7 @@ theorem callArgs_sim {c : Ctx} {callee : Int} {args : Array Arg} {s : State} {a 
   let n₀ := s.nextLoan
   let ρ := tempIds args.toList 0 n₀
   let K := kidOf s ρ
+  let H := pathOf s
   have hρ0 : ∀ j id, ρ j = some id → n₀ ≤ id := fun j id h => (tempIds_ge _ _ _ _ _ h).2
   have r0 : Rel ρ s (Checker.dropTemps a) := Rel.dropTemps r hρ0
   unfold Checker.callArgs at h
@@ -537,9 +562,9 @@ theorem callArgs_sim {c : Ctx} {callee : Int} {args : Array Arg} {s : State} {a 
     rw [← Array.forIn_toList]
     refine forIn_sim_goal
       (fun rest (bm : List (Nat × Option Target) × Nat) (ba : List (Key × Option ATarget) × Nat) s a =>
-        bm.2 = ba.2 ∧ ArgInv ρ K n₀ rest bm.2 bm.1 ba.1 s a) ?step ?init h1 ?rest
+        bm.2 = ba.2 ∧ ArgInv ρ K H n₀ rest bm.2 bm.1 ba.1 s a) ?step ?init h1 ?rest
     case init =>
-      refine ⟨rfl, r0, rfl, fun j _ => rfl, fun j _ hj => by omega, .nil, ?_⟩
+      refine ⟨rfl, r0, rfl, fun j _ => rfl, fun j _ hj => by omega, .nil, ?_, rfl⟩
       intro p hp _
       obtain ⟨L, hL, rfl⟩ := List.mem_map.mp hp
       exact r.fresh L hL
@@ -610,10 +635,10 @@ theorem callArgs_sim {c : Ctx} {callee : Int} {args : Array Arg} {s : State} {a 
             let TH : ATarget :=
               { ways := (T.ways.map fun w => { w with through := .temp i :: w.through }),
                 via := some (.temp i) }
-            have ho : OptRel K (some (if writesWhole c.prog callee i = true then th else th.elem))
+            have ho : OptRel K H (some (if writesWhole c.prog callee i = true then th else th.elem))
                 (some (if writesWhole c.prog callee i = true then TH else TH.elem c.limit)) := by
               simp only [OptRel]
-              rw [← inv.kid]
+              rw [← inv.kid, ← inv.path]
               split
               · exact hth
               · exact hth.elem c.limit
@@ -638,7 +663,7 @@ theorem callArgs_sim {c : Ctx} {callee : Int} {args : Array Arg} {s : State} {a 
       split at h
       · rename_i v2 a2 h2
         refine exists_bind_ok ?_
-        refine forIn_sim2_goal (LentRel ρ K) (fun (_ : PUnit) (_ : PUnit) s' a' => Kept ρ s1 s' a')
+        refine forIn_sim2_goal (LentRel ρ K H) (fun (_ : PUnit) (_ : PUnit) s' a' => Kept ρ s1 s' a')
           ?step2 inv1.pairs (Kept.refl inv1.rel) h2 ?rest2
         case step2 =>
           intro x y bm ba s' a' hxy k r a'' h
@@ -654,7 +679,8 @@ theorem callArgs_sim {c : Ctx} {callee : Int} {args : Array Arg} {s : State} {a 
             split at h
             · rename_i v a3 h3
               have hK : kidOf s' ρ = K := by rw [kidOf_eq k.skel]; exact inv1.kid
-              obtain ⟨s'', hm, k'⟩ := write_sim k.rel (by rw [hK]; exact ho) h3
+              have hH : pathOf s' = H := by rw [pathOf_eq k.skel]; exact inv1.path
+              obtain ⟨s'', hm, k'⟩ := write_sim k.rel (by rw [hK, hH]; exact ho) h3
               simp only [AM.run_pure, Except.ok.injEq, Prod.mk.injEq] at h
               obtain ⟨rfl, rfl⟩ := h
               exact ⟨(), (), s'', rfl, by simp only [M.run_bind, hm, M.run_pure], k.trans k'⟩
@@ -664,7 +690,7 @@ theorem callArgs_sim {c : Ctx} {callee : Int} {args : Array Arg} {s : State} {a 
           split at h
           · rename_i v3 a3 h3
             refine exists_bind_ok ?_
-            refine forIn_sim2_goal (LentRel ρ K) (fun (_ : PUnit) (_ : PUnit) s' a' => s' = s2 ∧ a' = a2)
+            refine forIn_sim2_goal (LentRel ρ K H) (fun (_ : PUnit) (_ : PUnit) s' a' => s' = s2 ∧ a' = a2)
               ?step3 inv1.pairs ⟨rfl, rfl⟩ h3 ?rest3
             case step3 =>
               intro x y bm ba s' a' hxy ⟨hs', ha'⟩ r a'' h

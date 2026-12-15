@@ -30,18 +30,30 @@ def keyLoan (s : State) (ρ : Temps) : Key → Option Loan
     | some id => s.loans.find? (·.id == id)
     | none => none
 
-/-- The ids and the holders of the loans of a state, in order: all that says which loan a
-local names. -/
-def skel (s : State) : List (Nat × Option Nat) := s.loans.map fun L => (L.id, L.holder)
+/-- The ids, the holders and the places of the loans of a state, in order: all that says
+which loan a local names, and where it is. -/
+def skel (s : State) : List (Nat × Option Nat × Path) := s.loans.map fun L => (L.id, L.holder, L.path)
 
 /-- The id of the loan a key names, or is to name: a local by the ids and holders of the
 loans, an argument of a call by `ρ`. -/
-def kidS (σ : List (Nat × Option Nat)) (ρ : Temps) : Key → Option Nat
-  | .holder d => (σ.find? (·.2 == some d)).map (·.1)
+def kidS (σ : List (Nat × Option Nat × Path)) (ρ : Temps) : Key → Option Nat
+  | .holder d => (σ.find? (·.2.1 == some d)).map (·.1)
   | .temp i => ρ i
 
 /-- The id of the loan a key names in a state. -/
 abbrev kidOf (s : State) (ρ : Temps) : Key → Option Nat := kidS (skel s) ρ
+
+/-- The place the loan of a local reaches, by the ids, holders and places of the loans. -/
+def pathS (σ : List (Nat × Option Nat × Path)) (d : Nat) : Option Path :=
+  (σ.find? (·.2.1 == some d)).map (·.2.2)
+
+/-- The place the loan of a local reaches in a state. -/
+abbrev pathOf (s : State) : Nat → Option Path := pathS (skel s)
+
+theorem pathOf_holder (s : State) (ρ : Temps) (d : Nat) :
+    pathOf s d = (keyLoan s ρ (.holder d)).map (·.path) := by
+  simp only [pathOf, pathS, keyLoan, skel, List.find?_map, Option.map_map]
+  rfl
 
 theorem kidOf_holder (s : State) (ρ : Temps) (d : Nat) :
     kidOf s ρ (.holder d) = (keyLoan s ρ (.holder d)).map (·.id) := by
@@ -65,18 +77,25 @@ theorem kidOf_of_keyLoan {s : State} {ρ : Temps} {k : Key} {L : Loan}
 /-! ## Standing for -/
 
 /-- A way of the checker stands for a loan of the machine: the loan reaches a place the way
-may reach, and it was made through the loan of every key the way names. -/
-def _root_.CbModel.Checker.Way.has (kid : Key → Option Nat) (w : Way) (L : Loan) : Prop :=
-  w.path.has L.path ∧ ∀ k ∈ w.through, ∀ id, kid k = some id → id ∈ L.through
+may reach, it was made through the loan of every key the way names, and where the way keeps
+the steps it took from the loan of a local, that local holds a loan, and the place of that
+loan followed by those steps is the place the loan reaches. `hp` gives the place of the loan
+each local holds. -/
+def _root_.CbModel.Checker.Way.has (kid : Key → Option Nat) (hp : Nat → Option Path) (w : Way)
+    (L : Loan) : Prop :=
+  w.path.has L.path ∧ (∀ k ∈ w.through, ∀ id, kid k = some id → id ∈ L.through) ∧
+    ∀ d xs, w.rel = some (.holder d, xs) →
+      ∃ p, hp d = some p ∧ L.path = { root := p.root, steps := p.steps ++ xs }
 
 /-- An entry of the checker stands for a loan of the machine. -/
-def _root_.CbModel.Checker.ALoan.has (kid : Key → Option Nat) (A : ALoan) (L : Loan) : Prop :=
-  (∃ w ∈ A.ways, w.has kid L) ∧ (L.stale = true → A.stale = true) ∧ (A.hold = true → L.hold = true)
+def _root_.CbModel.Checker.ALoan.has (kid : Key → Option Nat) (hp : Nat → Option Path) (A : ALoan)
+    (L : Loan) : Prop :=
+  (∃ w ∈ A.ways, w.has kid hp L) ∧ (L.stale = true → A.stale = true) ∧ (A.hold = true → L.hold = true)
 
 /-- A summary of the checker stands for a state of the machine. -/
 structure Rel (ρ : Temps) (s : State) (a : AState) : Prop where
   empty : ∀ e ∈ s.empty, e ∈ a.empty
-  loans : ∀ A ∈ a.loans, ∀ L, keyLoan s ρ A.key = some L → A.has (kidOf s ρ) L
+  loans : ∀ A ∈ a.loans, ∀ L, keyLoan s ρ A.key = some L → A.has (kidOf s ρ) (pathOf s) L
   present : ∀ A ∈ a.loans, A.absent = false → ∃ L, keyLoan s ρ A.key = some L
   entry : ∀ k L, keyLoan s ρ k = some L → ∃ A ∈ a.loans, A.key = k
   fresh : ∀ L ∈ s.loans, L.id < s.nextLoan
@@ -88,27 +107,28 @@ def _root_.CbModel.Target.asLoan (t : Target) : Loan :=
 
 /-- A target of the checker stands for a target of the machine: some way of it reaches the
 place, and a write through it leaves the loan of every key the way names as it is. -/
-def TRel (kid : Key → Option Nat) (t : Target) (T : ATarget) : Prop :=
-  (∃ w ∈ T.ways, w.has kid t.asLoan) ∧ T.via.isSome = t.via.isSome
+def TRel (kid : Key → Option Nat) (hp : Nat → Option Path) (t : Target) (T : ATarget) : Prop :=
+  (∃ w ∈ T.ways, w.has kid hp t.asLoan) ∧ T.via.isSome = t.via.isSome
 
 /-- Fewer keys known: fewer claims. -/
 def KidLe (kid' kid : Key → Option Nat) : Prop := ∀ k id, kid' k = some id → kid k = some id
 
-theorem Way.has_mono {kid kid' : Key → Option Nat} {w : Way} {L : Loan} (h : w.has kid L)
-    (le : KidLe kid' kid) : w.has kid' L :=
-  ⟨h.1, fun k hk id e => h.2 k hk id (le k id e)⟩
+theorem Way.has_mono {kid kid' : Key → Option Nat} {hp : Nat → Option Path} {w : Way} {L : Loan}
+    (h : w.has kid hp L) (le : KidLe kid' kid) : w.has kid' hp L :=
+  ⟨h.1, fun k hk id e => h.2.1 k hk id (le k id e), h.2.2⟩
 
-theorem ALoan.has_mono {kid kid' : Key → Option Nat} {A : ALoan} {L : Loan} (h : A.has kid L)
-    (le : KidLe kid' kid) : A.has kid' L := by
+theorem ALoan.has_mono {kid kid' : Key → Option Nat} {hp : Nat → Option Path} {A : ALoan} {L : Loan}
+    (h : A.has kid hp L) (le : KidLe kid' kid) : A.has kid' hp L := by
   obtain ⟨⟨w, hw, hh⟩, h2, h3⟩ := h
   exact ⟨⟨w, hw, Way.has_mono hh le⟩, h2, h3⟩
 
-theorem TRel.mono {kid kid' : Key → Option Nat} {t : Target} {T : ATarget} (h : TRel kid t T)
-    (le : KidLe kid' kid) : TRel kid' t T := by
+theorem TRel.mono {kid kid' : Key → Option Nat} {hp : Nat → Option Path} {t : Target} {T : ATarget}
+    (h : TRel kid hp t T) (le : KidLe kid' kid) : TRel kid' hp t T := by
   obtain ⟨⟨w, hw, hh⟩, hv⟩ := h
   exact ⟨⟨w, hw, Way.has_mono hh le⟩, hv⟩
 
-theorem TRel.ways_ne {kid : Key → Option Nat} {t : Target} {T : ATarget} (h : TRel kid t T) :
+theorem TRel.ways_ne {kid : Key → Option Nat} {hp : Nat → Option Path} {t : Target} {T : ATarget}
+    (h : TRel kid hp t T) :
     T.ways ≠ [] := by
   obtain ⟨⟨w, hw, _⟩, _⟩ := h
   intro e; rw [e] at hw; cases hw
@@ -151,10 +171,15 @@ theorem Way.within_trans {a b c : Way} (h1 : a.within b = true) (h2 : b.within c
     · exact Or.inl (h.trans h')
     · exact Or.inr (h.trans h')
 
-theorem Way.within_has {kid : Key → Option Nat} {a b : Way} {L : Loan}
-    (w : a.within b = true) (h : a.has kid L) : b.has kid L := by
-  simp only [Way.within, Bool.and_eq_true, List.all_eq_true, List.contains_iff_mem] at w
-  exact ⟨APath.within_has w.1.1 h.1, fun k hk id e => h.2 k (w.1.2 k hk) id e⟩
+theorem Way.within_has {kid : Key → Option Nat} {hp : Nat → Option Path} {a b : Way} {L : Loan}
+    (w : a.within b = true) (h : a.has kid hp L) : b.has kid hp L := by
+  simp only [Way.within, Bool.and_eq_true, List.all_eq_true, List.contains_iff_mem, Bool.or_eq_true,
+    Option.isNone_iff_eq_none, beq_iff_eq] at w
+  refine ⟨APath.within_has w.1.1 h.1, fun k hk id e => h.2.1 k (w.1.2 k hk) id e, ?_⟩
+  intro d xs hr
+  rcases w.2 with hn | he
+  · rw [hn] at hr; cases hr
+  · exact h.2.2 d xs (he.symm.trans hr)
 
 /-! ## Normalizing a list of ways keeps every way -/
 
@@ -304,8 +329,8 @@ theorem normalize_keeps (ws : List Way) : ∀ w ∈ ws, ∃ v ∈ normalize ws, 
 
 /-! ## A summary that stands for more -/
 
-theorem ALoan.le_has {kid : Key → Option Nat} {A B : ALoan} {L : Loan} (le : A.le B = true)
-    (h : A.has kid L) : B.has kid L := by
+theorem ALoan.le_has {kid : Key → Option Nat} {hp : Nat → Option Path} {A B : ALoan} {L : Loan}
+    (le : A.le B = true) (h : A.has kid hp L) : B.has kid hp L := by
   simp only [ALoan.le, Bool.and_eq_true, List.all_eq_true, List.any_eq_true, Bool.or_eq_true,
     Bool.not_eq_true'] at le
   obtain ⟨⟨⟨hw, _⟩, hs⟩, hh⟩ := le
@@ -391,8 +416,9 @@ theorem Rel.start (f : Func) : Rel noTemps (initial f) (start f) := by
     simp only [Checker.start, List.mem_map] at hA
     obtain ⟨i, _, rfl⟩ := hA
     obtain ⟨rfl, _⟩ := keyLoan_initial hL
-    refine ⟨⟨_, List.mem_singleton_self _, ?_, ?_⟩, ?_, ?_⟩
+    refine ⟨⟨_, List.mem_singleton_self _, ?_, ?_, ?_⟩, ?_, ?_⟩
     · exact APath.has_of_exact rfl
+    · simp
     · simp
     · simp [Loan.make]
     · simp

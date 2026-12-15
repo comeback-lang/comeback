@@ -299,8 +299,8 @@ theorem terminator_sim {c : Ctx} {t : Term} {s : State} {a : AState} {succs : Su
       obtain ⟨l2, hl2, h⟩ := ebind_ok_inv h
       simp only [except_pure, Except.ok.injEq] at h
       subst h
-      have hM : MadeRel (kidOf s1 noTemps) (.stands t'.elem) (.stands (T'.elem c.limit)) :=
-        MadeRel.stands (by rw [kidOf_eq k1.skel]; exact TRel.elem c.limit ht)
+      have hM : MadeRel (kidOf s1 noTemps) (pathOf s1) (.stands t'.elem) (.stands (T'.elem c.limit)) :=
+        MadeRel.stands (by rw [kidOf_eq k1.skel, pathOf_eq k1.skel]; exact TRel.elem c.limit ht)
       obtain ⟨s2, hm2, r2, -⟩ := store_sim k1.rel hM h3
       simp only [andThen, hm2]
       intro n hn

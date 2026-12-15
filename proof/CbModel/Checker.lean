@@ -66,9 +66,9 @@ structure APath where
 /-- One way a loan may be: a place it may reach, and loans it was surely made through when
 it reaches that place. Where it was reached through the loan of a key, it may also keep the
 steps it took from the place of that loan, exactly: two ways reached through one loan by
-steps that lead apart reach different places, wherever that loan is. A read uses them
-(`readStale`), and `normalize` keeps ways apart by them; where they are not known they are
-`none`. -/
+steps that lead apart reach different places, wherever that loan is. A read and a write
+use them (`readStale`, `mayStale`), and `normalize` keeps ways apart by them; where they
+are not known they are `none`. -/
 structure Way where
   path : APath
   through : List Key
@@ -235,6 +235,37 @@ def AState.join (a b : AState) : AState :=
       ((b.loans.filter fun lb => !a.loans.any (·.key == lb.key)).map fun lb =>
         { lb with absent := true }) }
 
+/-- Whether two lists hold the same items, as sets. -/
+def sameItems [BEq α] (xs ys : List α) : Bool := xs.all ys.contains && ys.all xs.contains
+
+/-- Whether two summaries have one shape: the same keys, each as surely there and as
+surely not stale in both, with ways made through the same sets of loans. A join of two
+summaries of different shapes is where a summary of one block forgets which path a run
+took: whether a local still holds the loan another was made through. -/
+def AState.sameShape (a b : AState) : Bool :=
+  let throughs (l : ALoan) := l.ways.map (·.through)
+  let same (xs ys : List (List Key)) :=
+    xs.all (fun x => ys.any (sameItems x)) && ys.all (fun y => xs.any (sameItems y))
+  a.loans.length == b.loans.length &&
+    a.loans.all fun la => b.loans.any fun lb =>
+      la.key == lb.key && la.absent == lb.absent && la.stale == lb.stale && same (throughs la) (throughs lb)
+
+/-- How many summaries of different shapes a block keeps apart. -/
+def maxSummaries : Nat := 8
+
+/-- A summary added to the summaries of a block, and whether they changed: left out where
+one of them stands for it already, joined with the one of its shape, kept apart from the
+others up to `maxSummaries`, and past that joined with the last one. -/
+def addSummary (as : List AState) (s : AState) : List AState × Bool :=
+  if as.any (s.le ·) then (as, false)
+  else match as.findIdx? (·.sameShape s) with
+    | some i => (as.set i ((as[i]?.getD s).join s), true)
+    | none =>
+      if as.length < maxSummaries then (as ++ [s], true)
+      else match as.getLast? with
+        | some last => (as.dropLast ++ [last.join s], true)
+        | none => ([s], true)
+
 /-! ## Places -/
 
 /-- A local of the function. -/
@@ -337,13 +368,13 @@ def readBreaks (c : Ctx) (k : Key) (lw tw : Way) : Bool :=
         | none => true
       else false
 
-/-- Whether two ways were reached through the loan of one key by steps that lead apart:
+/-- Whether two ways were reached through the loan of one local by steps that lead apart:
 they reach different places, wherever that loan is (Places and borrows, Liveness and
 freezing: "Borrows of different fields of one struct do not conflict"). The steps are kept
-only while the key holds that loan: `forget` lets them go with it. -/
+only while the local holds that loan: `forget` lets them go with it. -/
 def Way.apart (a b : Way) : Bool :=
   match a.rel, b.rel with
-  | some (k, xs), some (k', ys) => k == k' && !overlapSteps xs ys
+  | some (.holder d, xs), some (.holder d', ys) => d == d' && !overlapSteps xs ys
   | _, _ => false
 
 /-- A read of a place makes stale every loan whose hold on what it reads it breaks (see
@@ -362,10 +393,11 @@ def read (c : Ctx) (t : ATarget) : AM Unit := do
   mustHold t
   readStale c t
 
-/-- Whether a write, a move or a change through `t` may make the loan `l` stale. -/
+/-- Whether a write, a move or a change through `t` may make the loan `l` stale. Two ways
+that are apart (`Way.apart`) reach different places. -/
 def mayStale (t : ATarget) (l : ALoan) : Bool :=
   l.ways.any fun lw => t.ways.any fun tw =>
-    !tw.through.contains l.key && lw.path.path.overlaps tw.path.path &&
+    !tw.through.contains l.key && !lw.apart tw && lw.path.path.overlaps tw.path.path &&
       (!l.hold || !lw.path.exact || tw.path.path.steps.length ≤ lw.path.path.steps.length)
 
 /-- A write, a move or a change of what a target reaches makes the loans of what overlaps
@@ -939,73 +971,70 @@ def context (prog : Program) (f : Func) : Ctx :=
   { prog := prog, f := f, writers := writers f, keepers := keepers f, limit := longest + 16 }
 
 /-- The first part: summaries for the entry of every block that a run may reach, found by
-joining what each block leads to until nothing changes, or until `fuel` runs out. -/
-def analyze (c : Ctx) (fuel : Nat) : Array (Option AState) :=
+running each summary of a block and adding where it leads to the summaries there
+(`addSummary`) until nothing changes, or until `fuel` runs out. A block that no run reaches
+has none. -/
+def analyze (c : Ctx) (fuel : Nat) : Array (List AState) :=
   let n := c.f.blocks.size
   if n == 0 then #[] else
-  loop fuel ((Array.replicate n none).set! 0 (some (start c.f))) [0]
+  loop fuel ((Array.replicate n []).set! 0 [start c.f]) [0]
 where
-  loop : Nat → Array (Option AState) → List Nat → Array (Option AState)
+  loop : Nat → Array (List AState) → List Nat → Array (List AState)
     | 0, ann, _ => ann
     | _, ann, [] => ann
     | fuel + 1, ann, b :: rest =>
-      match ann[b]?.join, c.f.blocks[b]? with
-      | some s, some blk =>
-        match runBlock c blk s with
-        | .error _ => loop fuel ann rest
-        | .ok succs =>
-          let (ann, work) := succs.foldl (fun (acc : Array (Option AState) × List Nat) (b', s') =>
-            let (ann, work) := acc
-            let queue := if work.contains b' then work else work ++ [b']
-            match ann[b']? with
-            | some none => (ann.set! b' (some s'), queue)
-            | some (some old) =>
-              if s'.le old then (ann, work) else (ann.set! b' (some (old.join s')), queue)
-            | none => (ann, work)) (ann, rest)
-          loop fuel ann work
-      | _, _ => loop fuel ann rest
+      match c.f.blocks[b]? with
+      | none => loop fuel ann rest
+      | some blk =>
+        let succs := (ann[b]?.getD []).foldl (fun acc s =>
+          match runBlock c blk s with
+          | .error _ => acc
+          | .ok succs => acc ++ succs) []
+        let (ann, work) := succs.foldl (fun (acc : Array (List AState) × List Nat) (b', s') =>
+          let (ann, work) := acc
+          match ann[b']? with
+          | some as =>
+            let (as', changed) := addSummary as s'
+            if changed then (ann.set! b' as', if work.contains b' then work else work ++ [b'])
+            else (ann, work)
+          | none => (ann, work)) (ann, rest)
+        loop fuel ann work
 
 /-- Whether every block a summary leads to exists and has a summary that stands for it. -/
-def within (c : Ctx) (ann : Array (Option AState)) (succs : Succs) : Bool :=
-  succs.all fun (b, a) => b < c.f.blocks.size && match ann[b]? with
-    | some (some a') => a.le a'
-    | _ => false
+def within (c : Ctx) (ann : Array (List AState)) (succs : Succs) : Bool :=
+  succs.all fun (b, a) => b < c.f.blocks.size && ((ann[b]?.getD []).any fun a' => a.le a')
 
-/-- Whether a block passes from its summary, if it has one: every statement and the
-terminator pass their rules, and where the block leads lies within the summaries. -/
-def blockClosed (c : Ctx) (ann : Array (Option AState)) (i : Nat) : Bool :=
-  match ann[i]?, c.f.blocks[i]? with
-  | some (some a), some blk =>
+/-- Whether a block passes from each of its summaries: every statement and the terminator
+pass their rules, and where the block leads lies within the summaries. -/
+def blockClosed (c : Ctx) (ann : Array (List AState)) (i : Nat) : Bool :=
+  match c.f.blocks[i]? with
+  | some blk => (ann[i]?.getD []).all fun a =>
     match runList c blk.term blk.stmts.toList a with
     | .ok succs => within c ann succs
     | .error _ => false
-  | _, _ => true
+  | none => true
 
-/-- The second part: the summary of the entry stands for the state a run starts in, and
-every block passes from its summary. -/
-def closed (c : Ctx) (ann : Array (Option AState)) : Bool :=
+/-- The second part: a summary of the entry stands for the state a run starts in, and
+every block passes from its summaries. -/
+def closed (c : Ctx) (ann : Array (List AState)) : Bool :=
   0 < c.f.blocks.size &&
-    (match ann[0]? with
-     | some (some a) => (start c.f).le a
-     | _ => false) &&
+    ((ann[0]?.getD []).any fun a => (start c.f).le a) &&
     (List.range c.f.blocks.size).all (blockClosed c ann)
 
 /-- Where the second part fails: the block, the statement and the rule, for the message. -/
-def check (c : Ctx) (ann : Array (Option AState)) : Except (Nat × Nat × Rule) Unit := do
-  match ann[0]? with
-  | some (some s0) => if !(start c.f).le s0 then throw (0, 0, .unsettled)
-  | _ => throw (0, 0, .malformed "a function with no blocks")
+def check (c : Ctx) (ann : Array (List AState)) : Except (Nat × Nat × Rule) Unit := do
+  if c.f.blocks.size == 0 then throw (0, 0, .malformed "a function with no blocks")
+  if !((ann[0]?.getD []).any fun a => (start c.f).le a) then throw (0, 0, .unsettled)
   for i in [0:c.f.blocks.size] do
-    match ann[i]?, c.f.blocks[i]? with
-    | some (some s), some blk =>
-      match runBlock c blk s with
-      | .error (j, r) => throw (i, j, r)
-      | .ok succs =>
-        for (b', s') in succs do
-          match ann[b']? with
-          | some (some s'') => if !s'.le s'' then throw (i, blk.stmts.size, .unsettled)
-          | _ => throw (i, blk.stmts.size, .unsettled)
-    | _, _ => pure ()
+    match c.f.blocks[i]? with
+    | some blk =>
+      for s in ann[i]?.getD [] do
+        match runBlock c blk s with
+        | .error (j, r) => throw (i, j, r)
+        | .ok succs =>
+          for (b', s') in succs do
+            if !((ann[b']?.getD []).any fun s'' => s'.le s'') then throw (i, blk.stmts.size, .unsettled)
+    | none => pure ()
 
 /-- The checker's verdict on a function. -/
 inductive Verdict
@@ -1015,7 +1044,7 @@ inductive Verdict
   deriving Repr, Inhabited
 
 /-- How many blocks the first part may take from its list of work. -/
-def fuel (c : Ctx) : Nat := c.f.blocks.size * 64 + 256
+def fuel (c : Ctx) : Nat := c.f.blocks.size * 64 * maxSummaries + 256
 
 /-- The verdict on one function of a program. It accepts exactly where the second part
 passes on what the first found; otherwise `check` says where it does not. -/
