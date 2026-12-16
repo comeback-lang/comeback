@@ -161,8 +161,26 @@ func returning(file source.File, at source.Span) bool {
 	return strings.HasPrefix(strings.TrimLeft(text[last+1:], " \t"), "return ")
 }
 
-// computeFirst is the help for a result that a `return` moves because a value after it calls
-// a function.
+// isResult reports whether a local is a named result of the function. In a function that can
+// fail those are the variables after its parameters, one for each value of its result.
+func (c *checker) isResult(local int32) bool {
+	T := c.p.Types
+	if c.f.Locals[local].Kind == mir.LocalResult {
+		return true
+	}
+	if len(c.f.Results) != 1 || T.Under(c.f.Locals[c.f.Results[0]].Type) != types.KindResult {
+		return false
+	}
+	count := 1
+	if v := T.Value(T.Underlying(c.f.Locals[c.f.Results[0]].Type)); T.Kind(v) == types.KindTuple {
+		count = T.Count(v)
+	}
+	at := int(local) - len(c.f.Params)
+	return at >= 0 && at < count && at < int(c.f.Results[0]) && c.f.Locals[local].Kind == mir.LocalVar && c.f.Results[0] == int32(len(c.f.Params)+count)
+}
+
+// computeFirst is the help for a result that a `return` moves because a value after it can
+// change it.
 func computeFirst(name string) string {
-	return "give the results after " + name + " their values before the `return`: a result that is named in its own position stays where it is, where no value after it calls a function"
+	return "give the results after " + name + " their values before the `return`: a result that is named in its own position stays where it is, where no value after it can change it"
 }

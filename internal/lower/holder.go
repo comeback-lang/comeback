@@ -61,15 +61,7 @@ func (l *lowerer) handed(fi int32) {
 	if len(pairs) == 0 {
 		return
 	}
-	funcs := len(l.prog.Funcs)
-	before := l.prog.Funcs[l.funcAt[fi]]
-	thunks, names := map[string]int32{}, map[string]string{}
-	for name, at := range l.thunks {
-		thunks[name] = at
-	}
-	for key, name := range l.valueName {
-		names[key] = name
-	}
+	before := l.mark(fi)
 	l.function(fi)
 	tried := l.prog
 	tried.Types = l.info.Types
@@ -89,12 +81,7 @@ func (l *lowerer) handed(fi int32) {
 		}
 		kinds = append(kinds, kind)
 	}
-	kept := []mir.Func{}
-	for i := 0; i < funcs; i++ {
-		kept = append(kept, l.prog.Funcs[i])
-	}
-	kept[l.funcAt[fi]] = before
-	l.prog.Funcs, l.thunks, l.valueName = kept, thunks, names
+	l.undo(fi, before)
 	if len(given) == 0 {
 		return
 	}

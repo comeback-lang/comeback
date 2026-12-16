@@ -1,8 +1,8 @@
 package main
 
 // A named result that is returned in its own position stays where it is. In the position of
-// another one it is moved, which a deferred call that uses it does not allow, and a value
-// that is computed after it finds nothing in it.
+// another one it is moved, which a deferred call that uses it does not allow. It is moved
+// as well where a value that is computed after it changes it, and that finds nothing there.
 
 func swapped() (a []int, b []int) {
 	a, b = []int{1}, []int{2}
@@ -17,10 +17,13 @@ func twice() (a []int, b []int) {
 
 func counted(list sink []int) (out []int, n int) {
 	out = list
-	return out, count(out)
+	return out, add(&out)
 }
 
-func count(list []int) int { return len(list) }
+func add(list inout var []int) int {
+	list = append(list, 1)
+	return len(list)
+}
 
 func gone() (out []int) {
 	out = []int{1}

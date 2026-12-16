@@ -1,0 +1,32 @@
+beside 0
+reads 14 <reads>
+3 7 8 103 0
+blocks 0
+fails 0
+  free fails
+  free blocks
+  free reads
+  free beside
+beside recovered -1
+reads 0 
+3 7 8 103 0
+  free blocks
+panicked 0
+fails -1
+  free fails
+  free panicked
+  free reads
+  free beside recovered
+beside 20
+reads 34 <reads>
+3 7 8 103 20
+  free blocks
+attempt 2
+  free fails
+error attempt
+  free attempt
+  free reads
+  free beside
+  free too late
+before 5
+  free before

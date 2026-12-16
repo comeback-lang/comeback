@@ -90,6 +90,10 @@ type lowerer struct {
 	// handed through holders, and held the holder of each in the function being lowered.
 	given map[int32][]int32
 	held  map[int32]int32
+	// unsure has the results that the function being lowered returns by name beside a value
+	// that may change them, and answers what became of those of the functions so far.
+	unsure  []ask
+	answers []ask
 	// deferring is the call a `defer` statement holds back, and deferred what that
 	// call would have been.
 	deferring int32
@@ -409,8 +413,8 @@ func (l *lowerer) extern(fi int32) {
 	l.prog.Funcs[l.funcAt[fi]] = f
 }
 
-// function lowers the body of one function of the program.
-func (l *lowerer) function(fi int32) {
+// body is function with the results that are returned by name as answers has them.
+func (l *lowerer) body(fi int32) {
 	cf := l.info.Funcs[fi]
 	l.fn = fi
 	l.f = l.prog.Funcs[l.funcAt[fi]]

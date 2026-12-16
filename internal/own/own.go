@@ -309,6 +309,9 @@ func (c *checker) noValue(facts Facts, pr problem) {
 			d.Help = append(d.Help, "a deferred call that takes a value over takes it where the `defer` statement stands, and runs when the function returns: make the call where `"+goneName+"` is last used, without `defer`, or use `"+goneName+"` before the `defer` statement")
 		} else if kind := c.f.Blocks[move.block].Term.Kind; move.stmt < 0 && (kind == mir.TermCall || kind == mir.TermCallMethod || kind == mir.TermCallValue) {
 			d.Help = append(d.Help, "a function that only reads a value borrows it: a parameter without `sink` leaves `"+goneName+"` with its caller")
+		} else if pr.how == howRead && c.isResult(gone.Root) && returning(c.p.File, move.span) && pr.span.Start > move.span.Start && c.p.File.LineOf(pr.span.Start) == c.p.File.LineOf(move.span.Start) {
+			// `return out, f(&out)`: what follows the result in the statement changes it.
+			d.Help = append(d.Help, computeFirst("`"+goneName+"`"))
 		} else {
 			d.Help = append(d.Help, "use `"+goneName+"` before it is moved, or read the value afterwards from where it went")
 		}

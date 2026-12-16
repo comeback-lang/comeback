@@ -1,9 +1,9 @@
 error[E1305]: the result `p` may hold no value in this deferred call
-  at fail/result_moved_below_defer.cb:21:25
+  at fail/result_moved_below_defer.cb:19:25
    |
-21 |     defer func() { println(p.name) }()
+19 |     defer func() { println(p.name) }()
    |                            ^ `p` is used here, and holds nothing when a panic leaves the function after `p` was moved
-22 |     eat(p)
+20 |     eat(p)
    |         ~ `p` is moved here
    |
 note: an owning pointer is a move type. A deferred call also runs when a panic leaves the function, and nothing gives `p` a value back on that way
@@ -11,11 +11,11 @@ help: leave a value behind: write `replace(&p, value)` in the place of `p`
 help: or move a copy of it: `clone(p)`
 
 error[E1305]: the result `p` may hold no value in this deferred call
-  at fail/result_moved_below_defer.cb:29:25
+  at fail/result_moved_below_defer.cb:27:25
    |
-29 |     defer func() { println(p.b.name) }()
+27 |     defer func() { println(p.b.name) }()
    |                            ^ `p` is used here, and holds nothing when a panic leaves the function after `p` was moved
-30 |     eat(p.a)
+28 |     eat(p.a)
    |         ~~~ `p` is moved here
    |
 note: a `Pair` holds an owning pointer, which makes it a move type. A deferred call also runs when a panic leaves the function, and nothing gives `p` a value back on that way
@@ -23,46 +23,75 @@ help: leave a value behind: write `replace(&p, value)` in the place of `p`
 help: or move a copy of it: `clone(p)`
 
 error[E1305]: the result `p` may hold no value in this deferred call
-  at fail/result_moved_below_defer.cb:37:25
+  at fail/result_moved_below_defer.cb:35:25
    |
-37 |     defer func() { println(p.name) }()
+35 |     defer func() { println(p.name) }()
    |                            ^ `p` is used here, and holds nothing when a panic leaves the function after `p` was moved
-38 |     return p, size()
+  ...
+40 |     return p, other()
    |            ~ `p` is moved here
    |
 note: an owning pointer is a move type. A deferred call also runs when a panic leaves the function, and nothing gives `p` a value back on that way
-help: give the results after `p` their values before the `return`: a result that is named in its own position stays where it is, where no value after it calls a function
+help: give the results after `p` their values before the `return`: a result that is named in its own position stays where it is, where no value after it can change it
 help: leave a value behind: write `replace(&p, value)` in the place of `p`
 help: or move a copy of it: `clone(p)`
+
+error[E0811]: `p` is moved while `other` captures it for writing
+  at fail/result_moved_below_defer.cb:40:9
+   |
+37 |         p = made("other")
+   |         ~ the function literal writes `p` here
+  ...
+40 |     return p, other()
+   |            ^ `p` is moved here
+   |               ~~~~~~~ `other` is used here, after that
+   |
+note: a borrow refers to a value where it is; a value that is moved is no longer there, and the borrow would be left with storage that holds nothing
+note: a function literal that is only called, or lent to a call, borrows the variables it uses from the function around it: from where the literal is written to the last use of the function value
+help: give the results after `p` their values before the `return`: a result that is named in its own position stays where it is, where no value after it can change it
 
 error[E1305]: the result `p` may hold no value in this deferred call
-  at fail/result_moved_below_defer.cb:47:11
+  at fail/result_moved_below_defer.cb:49:11
    |
-47 |         println(p.name)
+49 |         println(p.name)
    |                 ^ `p` is used here, and holds nothing when a panic leaves the function after `p` was moved
-48 |     }()
-49 |     return p, size()
+  ...
+55 |     return p, other()
    |            ~ `p` is moved here
    |
 note: an owning pointer is a move type. A deferred call also runs when a panic leaves the function, and nothing gives `p` a value back on that way
-help: give the results after `p` their values before the `return`: a result that is named in its own position stays where it is, where no value after it calls a function
+help: give the results after `p` their values before the `return`: a result that is named in its own position stays where it is, where no value after it can change it
 help: leave a value behind: write `replace(&p, value)` in the place of `p`
 help: or move a copy of it: `clone(p)`
 
-error[E1303]: the result `xs` may hold no value when the function recovers from a panic
-  at fail/result_moved_below_defer.cb:55:13
+error[E0811]: `p` is moved while `other` captures it for writing
+  at fail/result_moved_below_defer.cb:55:9
    |
-53 |     defer func() { recover() }()
+52 |         p = made("other")
+   |         ~ the function literal writes `p` here
+  ...
+55 |     return p, other()
+   |            ^ `p` is moved here
+   |               ~~~~~~~ `other` is used here, after that
+   |
+note: a borrow refers to a value where it is; a value that is moved is no longer there, and the borrow would be left with storage that holds nothing
+note: a function literal that is only called, or lent to a call, borrows the variables it uses from the function around it: from where the literal is written to the last use of the function value
+help: give the results after `p` their values before the `return`: a result that is named in its own position stays where it is, where no value after it can change it
+
+error[E1303]: the result `xs` may hold no value when the function recovers from a panic
+  at fail/result_moved_below_defer.cb:65:13
+   |
+59 |     defer func() { recover() }()
    |     ~~~~~ the deferred call can stop a panic, and the function then returns
-54 |     xs = []int{1}
-55 |     return xs, count(n)
+  ...
+65 |     return xs, count()
    |            ~~ `xs` is moved here
-   |                ^^^^^^^^ a panic in this call can be recovered, and `xs` holds no value then
+   |                ^^^^^^^ a panic in this call can be recovered, and `xs` holds no value then
    |
 note: after a recovery a function returns what its named results hold, so each of them holds a value wherever a panic can come from
 note: a slice is a move type: the function gives it away, and gets no value back for it on the way of a panic
-help: give the results after `xs` their values before the `return`: a result that is named in its own position stays where it is, where no value after it calls a function
+help: give the results after `xs` their values before the `return`: a result that is named in its own position stays where it is, where no value after it can change it
 help: leave a value behind: write `replace(&xs, []int{})` in the place of `xs`
 help: or move a copy of it: `clone(xs)`
 
-cb: found 5 errors; run `cb explain E1305` to read more about the first
+cb: found 7 errors; run `cb explain E1305` to read more about the first

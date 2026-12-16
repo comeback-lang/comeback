@@ -1015,10 +1015,8 @@ func (l *lowerer) returnFailing(node int32) {
 	named := len(l.order) > 0 && l.namesResults(cf)
 	// A result that is returned by its name in its own position stays where it is.
 	stays := make([]bool, len(cf.Results))
-	if named && count == len(cf.Results) {
-		for i, obj := range cf.Results {
-			stays[i] = l.stays(n.A, i, l.variable(obj).Root)
-		}
+	if named && count == 1 && len(cf.Results) == 1 {
+		stays[0] = l.stays(node, n.A, 0, l.variable(cf.Results[0]).Root)
 	}
 	standing := func() []mir.Operand {
 		out := []mir.Operand{}
@@ -1077,6 +1075,9 @@ func (l *lowerer) returnFailing(node int32) {
 		}
 	default:
 		for i := 0; i < count; i++ {
+			if named {
+				stays[i] = l.stays(node, n.A, i, l.variable(cf.Results[i]).Root)
+			}
 			if stays[i] {
 				values = append(values, mir.Operand{})
 				continue
@@ -1086,6 +1087,7 @@ func (l *lowerer) returnFailing(node int32) {
 			v.Type = resultType(i)
 			values = append(values, v)
 		}
+		l.computed(node)
 		l.succeed(last(values), span)
 	}
 	if named {

@@ -1053,8 +1053,8 @@ func (l *lowerer) switchStmt(node int32) {
 	l.cur = exit
 }
 
-// A named result that is returned in its own position, as `return r` does, stays where it
-// is: nothing is moved, and a deferred function literal that uses it finds it there.
+// returnStmt lowers a `return`. A named result that is returned in its own position stays
+// where it is (stays).
 func (l *lowerer) returnStmt(node int32) {
 	if l.fn >= 0 && l.info.Funcs[l.fn].Fails {
 		l.returnFailing(node)
@@ -1065,6 +1065,7 @@ func (l *lowerer) returnStmt(node int32) {
 	count := l.tree.ListLen(n.A)
 	results := l.f.Results
 	values := []mir.Operand{}
+	stays := make([]bool, len(results))
 	switch {
 	case count == 0:
 	case count == 1 && len(results) > 1:
@@ -1074,7 +1075,7 @@ func (l *lowerer) returnStmt(node int32) {
 		}
 	default:
 		for i := 0; i < count; i++ {
-			if l.stays(n.A, i, results[i]) {
+			if stays[i] = l.stays(node, n.A, i, results[i]); stays[i] {
 				values = append(values, mir.Operand{})
 				continue
 			}
@@ -1085,41 +1086,15 @@ func (l *lowerer) returnStmt(node int32) {
 			values = append(values, v)
 		}
 	}
+	l.computed(node)
 	for i, v := range values {
-		if count > 0 && count == len(results) && l.stays(n.A, i, results[i]) {
+		if stays[i] {
 			continue
 		}
 		v.Type = l.f.Locals[results[i]].Type
 		l.use(mir.LocalPlace(results[i]), v, span)
 	}
 	l.leave(span)
-}
-
-// stays reports whether value i of a `return` statement is the result in the local result,
-// by its name, so that returning it leaves it where it is. A value of a copy type is copied
-// as any other. Another value may name the result where it only reads from it, which a value
-// of a copy type does. The values that follow are computed after it, so it stays only where
-// none of them can change it, by its name or through a borrow.
-func (l *lowerer) stays(list int32, i int, result int32) bool {
-	node := l.strip(l.tree.ListAt(list, i))
-	if l.tree.Node(node).Kind != syntax.NodeIdent || l.info.Types.IsCopy(l.f.Locals[result].Type) {
-		return false
-	}
-	obj := l.info.Ref[node]
-	if local, known := l.locals[obj]; !known || local != result {
-		return false
-	}
-	results := l.info.Funcs[l.fn].Results
-	for j := 0; j < l.tree.ListLen(list); j++ {
-		value := l.tree.ListAt(list, j)
-		if j == i {
-			continue
-		}
-		if j > i && l.changes(value) || l.names(value, obj) && !l.info.Types.IsCopy(l.info.Objects[results[j]].Type) {
-			return false
-		}
-	}
-	return true
 }
 
 // names reports whether an expression names a variable.

@@ -1,0 +1,132 @@
+package main
+
+// A result that a `return` names in its own position stays where it is also when a value
+// after it calls a function, as long as nothing can change the result before the `return`
+// is done. So a panic of the call leaves it there, for a deferred literal and for the
+// caller. Where something can change it, the value from before that is returned.
+
+type Res struct {
+	name string
+	list []int
+}
+
+func (r inout Res) cleanup() { println("  free", r.name) }
+
+func (r Res) size() int { return len(r.name) + len(r.list) }
+
+func made(name string) *Res { return new(Res{name: name, list: []int{1, 2}}) }
+
+type Failed struct{ why string }
+
+func (f Failed) Error() string { return f.why }
+
+func compute(n int) int {
+	if n == 1 {
+		panic("compute")
+	}
+	return n * 10
+}
+
+func attempt(n int) (int ! error) {
+	if n == 2 {
+		return Failed{why: "attempt"}
+	}
+	return compute(n)
+}
+
+func call(f func() int) int { return f() }
+
+// The result survives the panic of the call beside it.
+func beside(n int) (out *Res, k int) {
+	out = made("beside")
+	defer func() {
+		if recover() != none {
+			out.name += " recovered"
+			k = -1
+		}
+	}()
+	return out, compute(n)
+}
+
+// Reading the result changes nothing, by a method, an argument or a function literal.
+func reads(n int) (out *Res, k int, s string) {
+	out = made("reads")
+	defer func() { recover() }()
+	long := func() int { return len(out.list) }
+	return out, out.size() + long() + call(func() int { return len(out.name) + compute(n) }), text(out)
+}
+
+func text(r *Res) string { return "<" + r.name + ">" }
+
+// A borrow that is not used again cannot change the result, and neither can a deferred
+// call: it runs when the values are computed.
+func after(n int) (xs []int, k int) {
+	defer func() { recover() }()
+	xs = []int{1, 2, 3}
+	first := &xs[0]
+	first = 7
+	change := func() { xs[1] = 8 }
+	change()
+	defer func() { xs[2] += 100 }()
+	return xs, compute(n)
+}
+
+// A block after `or` gives a value, or leaves the function with other results.
+func blocks(n int) (out *Res, k int) {
+	defer func() {
+		if recover() != none {
+			out = made("panicked")
+		}
+	}()
+	out = made("blocks")
+	return out, attempt(n) or {
+		if n == 2 {
+			return made(err.Error()), 2
+		}
+		0
+	}
+}
+
+// What the block assigns comes too late for the result before it.
+func assigned(n int) (out *Res, k int) {
+	out = made("before")
+	return out, attempt(n) or {
+		out = made("too late")
+		5
+	}
+}
+
+// The same in a function that can fail.
+func fails(n int) (out *Res, k int) ! error {
+	out = made("fails")
+	defer func() {
+		if recover() != none {
+			k = -1
+		}
+	}()
+	return out, attempt(n) or return
+}
+
+func show(n int) {
+	out, k := fails(n) or {
+		println("error", err.Error())
+		return
+	}
+	println(out.name, k)
+}
+
+func main() {
+	for n := range 3 {
+		out, k := beside(n)
+		println(out.name, k)
+		seen, size, s := reads(n)
+		println(seen.name, size, s)
+		xs, j := after(n)
+		println(len(xs), xs[0], xs[1], xs[2], j)
+		other, i := blocks(n)
+		println(other.name, i)
+		show(n)
+	}
+	out, k := assigned(2)
+	println(out.name, k)
+}

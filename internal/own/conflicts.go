@@ -618,6 +618,10 @@ func (c *checker) breaks(ls loans, x clash) {
 			}
 		}
 	}
+	if at := x.acc.place; x.acc.how == accMove && !deferred && !at.Global && len(at.Proj) == 0 && c.isResult(at.Root) && returning(c.p.File, x.acc.span) && x.use.Start > x.acc.span.Start && c.p.File.LineOf(x.use.Start) == c.p.File.LineOf(x.acc.span.Start) {
+		// `return out, f()`, where the function value has `out` for writing.
+		d.Help = []string{computeFirst(what)}
+	}
 	if deferred && holder != "" && x.acc.how != accFree && !x.again && (d.Code == diag.UsedWhileLent || d.Code == diag.ChangedWhileBorrowed) {
 		c.deferredHolder(ls, &d, x, l, holder, maker, what, lent)
 	}
@@ -954,7 +958,7 @@ func (c *checker) heldByDefer(x clash, l loan, what string, lent string) {
 		d.Notes = []string{"a deferred call runs when the function returns, and what it uses has to be there until then; a value that is moved is no longer there"}
 		d.Help = []string{"give the deferred call a value of its own: a copy or a `clone`", "or give the value to the deferred call itself, through a parameter that is declared `sink`"}
 		if !x.acc.place.Global && l.literal && c.f.Locals[x.acc.place.Root].Kind == mir.LocalResult && len(x.acc.place.Proj) == 0 {
-			d.Help = append(d.Help, "or leave it where it is: a result is not moved by a `return` alone, nor by one that names it in its own position, where no value after it calls a function: give the other results their values first")
+			d.Help = append(d.Help, "or leave it where it is: a result is not moved by a `return` alone, nor by one that names it in its own position, where no value after it can change it: give the other results their values first")
 		}
 	default:
 		d.Code = diag.ChangedWhileBorrowed

@@ -120,8 +120,8 @@ var panicRules = []rule{
 	},
 	{
 		section: unwinding,
-		rule:    "Decision 18: a `return` that names a result in its own position leaves it where it is, for the deferred calls",
-		runs:    []use{{"result_returned_in_place", "return out"}, {"result_returned_beside_values", "return xs, len(xs)"}},
+		rule:    "Decision 18: a `return` that names a result in its own position leaves it where it is, for the deferred calls, also beside a later value that calls a function and cannot change it",
+		runs:    []use{{"result_returned_in_place", "return out"}, {"result_returned_beside_values", "return xs, len(xs)"}, {"result_returned_beside_calls", "return out, compute(n)"}},
 		fails:   []string{"result_returned_out_of_place"},
 	},
 	{

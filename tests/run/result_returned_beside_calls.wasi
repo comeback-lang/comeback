@@ -1,0 +1,2 @@
+panic: compute
+  at result_returned_beside_calls.cb:25:3, in main.compute
