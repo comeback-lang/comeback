@@ -115,7 +115,7 @@ theorem returns_sim {f : Func} {s : State} {a a' : AState} {u : Unit}
 /-- Where the machine is plays no part in what a summary stands for. -/
 theorem Rel.reloc {ρ : Temps} {s : State} {a : AState} (r : Rel ρ s a) (b i : Nat) :
     Rel ρ { s with block := b, index := i } a :=
-  ⟨r.empty, r.loans, r.present, r.entry, r.fresh⟩
+  ⟨r.empty, r.loans, r.present, r.entry, r.fresh, r.apart⟩
 
 theorem ebind_ok_inv {ε α β : Type} {x : Except ε α} {f : α → Except ε β} {y : β}
     (h : (x >>= f) = .ok y) : ∃ v, x = .ok v ∧ f v = .ok y := by
@@ -156,7 +156,7 @@ theorem unwinds_ok {t : Term} {s : State} {a : AState} {l : Succs} (r : Rel noTe
     exact goTo_ok r h
 
 theorem stores_sim {c : Ctx} : ∀ (ds : List Place) {s : State} {a a' : AState} {u : PUnit},
-    Rel noTemps s a → (ds.forM fun d => Checker.store c d .value).run a = .ok (u, a') →
+    Rel noTemps s a → (ds.forM fun d => Checker.store c d none .value).run a = .ok (u, a') →
     ∃ s', (ds.forM fun d => store c.prog c.f d .value).run s = .ok ((), s') ∧ Rel noTemps s' a'
   | [], s, a, a', u, r, h => by
     simp only [List.forM, AM.run_pure, Except.ok.injEq, Prod.mk.injEq] at h

@@ -65,6 +65,29 @@ theorem Path.covers_overlaps {p q : Path} (h : p.covers q = true) : p.overlaps q
   simp only [Path.covers, Path.overlaps, Bool.and_eq_true] at h ⊢
   exact ⟨h.1, coverSteps_overlap _ _ h.2⟩
 
+theorem Step.apart_comm (a b : Step) : a.apart b = b.apart a := by
+  cases a <;> cases b <;> simp only [Step.apart]
+  exact bne_comm
+
+theorem overlapSteps_comm (xs ys : List Step) : overlapSteps xs ys = overlapSteps ys xs := by
+  induction xs generalizing ys with
+  | nil => cases ys <;> rfl
+  | cons x xs ih =>
+    cases ys with
+    | nil => rfl
+    | cons y ys => simp only [overlapSteps, Step.apart_comm x y, ih ys]
+
+theorem Path.overlaps_comm (p q : Path) : p.overlaps q = q.overlaps p := by
+  simp only [Path.overlaps, overlapSteps_comm p.steps q.steps]
+  rw [BEq.comm]
+
+/-- Places reached by further steps from places that do not overlap do not overlap. -/
+theorem Path.overlaps_extend {p q : Path} {xs ys : List Step}
+    (h : Path.overlaps { root := p.root, steps := p.steps ++ xs } { root := q.root, steps := q.steps ++ ys } = true) :
+    p.overlaps q = true := by
+  simp only [Path.overlaps, Bool.and_eq_true] at h ⊢
+  exact ⟨h.1, overlapSteps_append_right _ _ _ (overlapSteps_append_left _ _ _ h.2)⟩
+
 theorem coverSteps_append (xs ys zs : List Step) :
     coverSteps xs ys = true → coverSteps xs (ys ++ zs) = true := by
   induction xs generalizing ys with

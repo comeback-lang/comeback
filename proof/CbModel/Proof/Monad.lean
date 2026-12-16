@@ -15,6 +15,8 @@ deriving instance ReflBEq, LawfulBEq for Step
 deriving instance ReflBEq, LawfulBEq for Path
 deriving instance ReflBEq, LawfulBEq for Key
 deriving instance ReflBEq, LawfulBEq for APath
+deriving instance ReflBEq, LawfulBEq for Span
+deriving instance ReflBEq, LawfulBEq for Site
 
 theorem ifPos {α : Sort _} {c : Prop} [Decidable c] {x y : α} (h : c) : (if c then x else y) = x := by
   simp [h]

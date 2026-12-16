@@ -81,11 +81,12 @@ theorem Rel.restale {ρ : Temps} {s s' : State} {a a' : AState} (r : Rel ρ s a)
     (hs : ∀ A ∈ a.loans, ∀ L, keyLoan s ρ A.key = some L → A.has (kidOf s ρ) (pathOf s) L →
       (g L).stale = true → (G A).stale = true)
     (hl : s'.loans = s.loans.map g) (hn : s'.nextLoan = s.nextLoan)
-    (hl' : a'.loans = a.loans.map G) (he : ∀ e ∈ s'.empty, e ∈ a'.empty) : Rel ρ s' a' := by
+    (hl' : a'.loans = a.loans.map G) (he : ∀ e ∈ s'.empty, e ∈ a'.empty)
+    (ha : ∀ x ∈ a'.apart, x ∈ a.apart := by intro _ h; exact h) : Rel ρ s' a' := by
   have hg2 : ∀ L, (g L).id = L.id ∧ (g L).holder = L.holder := fun L => ⟨(hg L).1, (hg L).2.1⟩
   have hk := keyLoan_map (ρ := ρ) g hg2 hl
   have hsk := skel_map g (fun L => ⟨(hg L).1, (hg L).2.1, (hg L).2.2.1⟩) hl
-  refine ⟨he, ?_, ?_, ?_, ?_⟩
+  refine ⟨he, ?_, ?_, ?_, ?_, ?_⟩
   · intro A' hA' L' hL'
     rw [hl'] at hA'
     obtain ⟨A, hA, rfl⟩ := List.mem_map.mp hA'
@@ -114,13 +115,17 @@ theorem Rel.restale {ρ : Temps} {s s' : State} {a a' : AState} (r : Rel ρ s a)
     obtain ⟨L, hL, rfl⟩ := List.mem_map.mp hL'
     rw [(hg L).1, hn]
     exact r.fresh L hL
+  · intro x hx p q hp hq
+    rw [pathOf_eq hsk] at hp hq
+    exact r.apart x (ha x hx) p q hp hq
 
 /-- Places that hold no value change on both sides alike. -/
 theorem Rel.reempty {ρ : Temps} {s s' : State} {a a' : AState} (r : Rel ρ s a)
     (hl : s'.loans = s.loans) (hn : s'.nextLoan = s.nextLoan) (hl' : a'.loans = a.loans)
-    (he : ∀ e ∈ s'.empty, e ∈ a'.empty) : Rel ρ s' a' :=
+    (he : ∀ e ∈ s'.empty, e ∈ a'.empty) (ha : ∀ x ∈ a'.apart, x ∈ a.apart := by intro _ h; exact h) :
+    Rel ρ s' a' :=
   Rel.restale r id id (fun _ => ⟨rfl, rfl, rfl, rfl, rfl⟩) (fun _ => ⟨rfl, rfl, rfl, rfl⟩)
-    (fun A _ L _ has e => has.2.1 e) (by simpa using hl) hn (by simpa using hl') he
+    (fun A _ L _ has e => has.2.1 e) (by simpa using hl) hn (by simpa using hl') he ha
 
 /-! ## Locals and steps -/
 
@@ -230,9 +235,8 @@ theorem resolve_sim {ρ : Temps} {c : Ctx} {s : State} {a a' : AState} {p : Plac
           simp at h
           obtain ⟨rfl, rfl⟩ := h
           refine ⟨rfl, _, rfl, ?_, by simp⟩
-          obtain ⟨⟨w, hw, hwp, hwt, -⟩, _, _⟩ := has
-          let w' : Way := { path := w.path.extend c.limit steps, through := A.key :: w.through,
-                            rel := some (A.key, steps) }
+          obtain ⟨⟨w, hw, hwp, hwt, hwr⟩, _, _⟩ := has
+          let w' : Way := Way.reach c.f c.limit A.key steps w
           have hw' : w'.has (kidOf s ρ) (pathOf s) (Target.asLoan ⟨⟨L.path.root, L.path.steps ++ steps⟩, some L⟩) := by
             refine ⟨APath.extend_has c.limit steps hwp, ?_, ?_⟩
             · intro k hk' id hid
@@ -242,16 +246,32 @@ theorem resolve_sim {ρ : Temps} {c : Ctx} {s : State} {a a' : AState} {p : Plac
                 left; exact (Option.some.inj hid).symm
               · right; exact hwt k hk' id hid
             · intro d' xs hr
-              simp only [w', Option.some.injEq, Prod.mk.injEq] at hr
-              obtain ⟨hkd, rfl⟩ := hr
-              rw [hk] at hkd
-              injection hkd with hkd
-              subst hkd
-              refine ⟨L.path, ?_, rfl⟩
-              rw [pathOf_holder s ρ, hL]; rfl
-          obtain ⟨v, hv, hwv⟩ := normalize_keeps
-            (A.ways.map fun w => ({ path := w.path.extend c.limit steps, through := A.key :: w.through,
-                                    rel := some (A.key, steps) } : Way))
+              -- Steps from the loan the place is reached through.
+              have own : ∀ xs', some (A.key, steps) = some (Key.holder d', xs') →
+                  ∃ p, pathOf s d' = some p ∧
+                    (Target.asLoan ⟨⟨L.path.root, L.path.steps ++ steps⟩, some L⟩).path =
+                      { root := p.root, steps := p.steps ++ xs' } := by
+                intro xs' hr'
+                simp only [Option.some.injEq, Prod.mk.injEq] at hr'
+                obtain ⟨hkd, rfl⟩ := hr'
+                rw [hk] at hkd
+                injection hkd with hkd
+                subst hkd
+                refine ⟨L.path, ?_, rfl⟩
+                rw [pathOf_holder s ρ, hL]; rfl
+              simp only [w', Checker.Way.reach, Checker.Way.relOn] at hr
+              split at hr
+              · rename_i e d0 xs0 hk0 hr0
+                split at hr
+                · -- Steps from the loan the temporary was made from.
+                  simp only [Option.some.injEq, Prod.mk.injEq, Key.holder.injEq] at hr
+                  obtain ⟨rfl, rfl⟩ := hr
+                  obtain ⟨p, hp, hLp⟩ := hwr _ _ hr0
+                  refine ⟨p, hp, ?_⟩
+                  simp only [Target.asLoan, hLp, List.append_assoc]
+                · exact own xs (hk0 ▸ hr)
+              · exact own xs hr
+          obtain ⟨v, hv, hwv⟩ := normalize_keeps (A.ways.map (Way.reach c.f c.limit A.key steps))
             w' (List.mem_map.mpr ⟨w, hw, rfl⟩)
           exact ⟨v, hv, Way.within_has hwv hw'⟩
         · cases h
@@ -343,13 +363,13 @@ theorem makeStale_sim {ρ : Temps} {s : State} {a a' : AState} {t : Target} {T :
         · intro e; exact absurd e hLs
       simp only [Bool.and_eq_true, Bool.not_eq_true', Bool.or_eq_true, decide_eq_true_eq] at hc
       obtain ⟨⟨⟨_, hsp⟩, hov⟩, hhold⟩ := hc
-      obtain ⟨⟨w, hw, hwp, _, hwr⟩, _, h3⟩ := has
+      obtain ⟨⟨w, hw, hwp, hwt, hwr⟩, _, h3⟩ := has
       obtain ⟨⟨tw, htw, htwp, htwt, htwr⟩, _⟩ := ht
-      have may : Checker.mayStale T A = true := by
+      have may : Checker.mayStale a T A = true := by
         unfold Checker.mayStale
         refine List.any_eq_true.mpr ⟨w, hw, List.any_eq_true.mpr ⟨tw, htw, ?_⟩⟩
         simp only [Bool.and_eq_true, Bool.not_eq_true', Bool.or_eq_true, decide_eq_true_eq]
-        refine ⟨⟨⟨?_, ?_⟩, APath.overlaps_of_has hwp htwp hov⟩, ?_⟩
+        refine ⟨?_, Or.inl ⟨⟨?_, APath.overlaps_of_has hwp htwp hov⟩, ?_⟩⟩
         · cases e2 : tw.through.contains A.key
           · rfl
           · have hk := List.contains_iff_mem.mp e2
@@ -357,37 +377,19 @@ theorem makeStale_sim {ρ : Temps} {s : State} {a a' : AState} {t : Target} {T :
             simp only [Target.asLoan] at this
             rw [List.contains_iff_mem.mpr this] at hsp
             cases hsp
-        · -- Ways that are apart reach places that do not overlap.
-          cases ea : w.apart tw
+        · -- Ways that are surely apart reach places that do not overlap.
+          cases ea : Checker.surelyApart a A.key w tw
           · rfl
           · exfalso
-            revert ea
-            simp only [Checker.Way.apart]
-            cases h1 : w.rel with
-            | none => simp
-            | some r1 =>
-              obtain ⟨k1, xs⟩ := r1
-              cases k1 with
-              | temp _ => simp
-              | holder d =>
-                cases h2 : tw.rel with
-                | none => simp
-                | some r2 =>
-                  obtain ⟨k2, ys⟩ := r2
-                  cases k2 with
-                  | temp _ => simp
-                  | holder d' =>
-                    simp only [Bool.and_eq_true, beq_iff_eq, Bool.not_eq_true']
-                    rintro ⟨rfl, hno⟩
-                    obtain ⟨p, hp1, hLp⟩ := hwr d xs h1
-                    obtain ⟨p', hp2, htp⟩ := htwr d ys h2
-                    rw [hp1] at hp2
-                    cases hp2
-                    simp only [Target.asLoan] at htp
-                    rw [hLp, htp] at hov
-                    simp only [Path.overlaps, overlapSteps_common, Bool.and_eq_true] at hov
-                    rw [hov.2] at hno
-                    cases hno
+            have hl := Way.anchors_anchored r ⟨hwp, hwt, hwr⟩ (k := some A.key) (fun e he => by
+              have he' : A.key = .holder e := Option.some.inj he
+              rw [he'] at hL
+              rw [pathOf_holder s ρ, hL]; rfl)
+            have ht := Way.anchors_anchored r ⟨htwp, htwt, htwr⟩ (k := none) (fun e he => by cases he)
+            have := surelyApart_sound r hl ht ea
+            simp only [Target.asLoan] at this
+            rw [this] at hov
+            cases hov
         · cases hh : A.hold
           · left; left; rfl
           · cases hx : w.path.exact

@@ -245,12 +245,21 @@ def PanicKind.name : PanicKind → String
   | .none => "none" | .index => "index" | .sliceHigh => "sliceHigh"
   | .sliceLow => "sliceLow" | .divide => "divide" | .shift => "shift"
   | .makeLen => "makeLen" | .makeCap => "makeCap" | .hash => "hash"
+  | .deferred => "deferred" | .injected => "injected" | .held => "held"
 
 def PanicKind.ofName? : String → Option PanicKind
   | "none" => some .none | "index" => some .index | "sliceHigh" => some .sliceHigh
   | "sliceLow" => some .sliceLow | "divide" => some .divide | "shift" => some .shift
   | "makeLen" => some .makeLen | "makeCap" => some .makeCap | "hash" => some .hash
+  | "deferred" => some .deferred | "injected" => some .injected | "held" => some .held
   | _ => Option.none
+
+def HolderKind.name : HolderKind → String
+  | .none => "none" | .«open» => "open" | .returned => "returned" | .full => "full"
+
+def HolderKind.ofName? : String → Option HolderKind
+  | "none" => some .none | "open" => some .«open» | "returned" => some .returned
+  | "full" => some .full | _ => Option.none
 
 def TermKind.name : TermKind → String
   | .none => "none" | .goto => "goto" | .branch => "branch" | .«return» => "return"
@@ -273,7 +282,8 @@ def TermKind.ofName? : String → Option TermKind
   (OperandKind.ofName? "?").isNone && (PassKind.ofName? "?").isNone &&
   (StmtKind.ofName? "?").isNone && (RvalueKind.ofName? "?").isNone &&
   (Op.ofName? "?").isNone && (AtomicOp.ofName? "?").isNone &&
-  (PanicKind.ofName? "?").isNone && (TermKind.ofName? "?").isNone
+  (PanicKind.ofName? "?").isNone && (TermKind.ofName? "?").isNone &&
+  (HolderKind.ofName? "?").isNone
 
 end CbModel.Mir
 
@@ -523,6 +533,7 @@ def readLocal (j : Json) : Read Local := do
     lent := ← get j "lent" readBool
     part := ← get j "part" readBool
     receiver := ← get j "receiver" readBool
+    holder := ← get j "holder" (readName HolderKind.ofName? "kind of holder")
     given := ← get j "given" readStr
     span := ← get j "span" readSpan }
 
@@ -530,7 +541,8 @@ def writeLocal (l : Local) : Json :=
   Json.mkObj [("kind", .str l.kind.name), ("name", .str l.name), ("type", int l.type),
     ("ref", .bool l.ref), ("dependent", .bool l.dependent), ("readOnly", .bool l.readOnly),
     ("pinned", .bool l.pinned), ("whole", .bool l.whole), ("lent", .bool l.lent),
-    ("part", .bool l.part), ("receiver", .bool l.receiver), ("given", .str l.given),
+    ("part", .bool l.part), ("receiver", .bool l.receiver),
+    ("holder", .str l.holder.name), ("given", .str l.given),
     ("span", span l.span)]
 
 def readFlag (j : Json) : Read Flag := do
@@ -557,6 +569,11 @@ def readFunc (j : Json) : Read Func := do
     bound := ← get j "bound" readBool
     isUnsafe := ← get j "unsafe" readBool
     noPreempt := ← get j "noPreempt" readBool
+    unwinds := ← get j "unwinds" readBool
+    noPanic := ← get j "noPanic" readBool
+    made := ← get j "made" readBool
+    recovers := ← get j "recovers" readBool
+    stops := ← get j "stops" readBool
     extern := ← get j "extern" readStr
     unsafeBlocks := ← get j "unsafeBlocks" (readArray readSpan)
     kept := ← get j "kept" readSpan
@@ -568,7 +585,9 @@ def writeFunc (f : Func) : Json :=
   Json.mkObj [("name", .str f.name), ("pkg", int f.pkg), ("file", int f.file),
     ("span", span f.span), ("params", ints f.params), ("results", ints f.results),
     ("captures", int f.captures), ("bound", .bool f.bound), ("unsafe", .bool f.isUnsafe),
-    ("noPreempt", .bool f.noPreempt), ("extern", .str f.extern),
+    ("noPreempt", .bool f.noPreempt), ("unwinds", .bool f.unwinds),
+    ("noPanic", .bool f.noPanic), ("made", .bool f.made), ("recovers", .bool f.recovers),
+    ("stops", .bool f.stops), ("extern", .str f.extern),
     ("unsafeBlocks", .arr (f.unsafeBlocks.map span)), ("kept", span f.kept),
     ("locals", .arr (f.locals.map writeLocal)), ("flags", .arr (f.flags.map writeFlag)),
     ("blocks", .arr (f.blocks.map writeBlock))]
@@ -576,10 +595,13 @@ def writeFunc (f : Func) : Json :=
 /-! ## The program -/
 
 def readPackage (j : Json) : Read Package := do
-  return { pfx := ← get j "prefix" readStr, name := ← get j "name" readStr }
+  return {
+    pfx := ← get j "prefix" readStr
+    name := ← get j "name" readStr
+    held := ← get j "held" readBool }
 
 def writePackage (p : Package) : Json :=
-  Json.mkObj [("prefix", .str p.pfx), ("name", .str p.name)]
+  Json.mkObj [("prefix", .str p.pfx), ("name", .str p.name), ("held", .bool p.held)]
 
 def readImport (j : Json) : Read Import := do
   return { name := ← get j "name" readStr, pkg := ← get j "pkg" readInt }

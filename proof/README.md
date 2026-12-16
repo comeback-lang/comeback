@@ -33,10 +33,11 @@ must refuse it and the theorem cannot hold by leaving it out.
 
 What is not proven:
 
-* Two rules of `cb` are stricter than memory safety: nothing reads a place while a borrow
-  that is written through holds it (E0812), and `swap` is not given one place twice
-  (E0814). The checker keeps them, since `cb` does, and the comparison with `cb` checks
-  them; the proof does not need them.
+* Three rules of `cb` are stricter than memory safety: nothing reads a place while a borrow
+  that is written through holds it (E0812); a borrow made from another keeps that one in
+  use, with all it reaches, while the borrow lives (Chaining: E0810, E0812); and `swap` is
+  not given one place twice (E0814). The checker keeps them, since `cb` does, and the
+  comparison with `cb` checks them; the proof does not need them.
 * The first part of the checker, which finds a summary for each block, needs no proof: the
   checker accepts only summaries that its second part shows to be closed, and only that
   part is proven.

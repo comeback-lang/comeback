@@ -193,9 +193,12 @@ structure Stmt where
   fresh : Bool
   deriving Repr, BEq, Inhabited
 
-/-- Which check of an assertion failed. -/
+/-- Which check of an assertion failed. `deferred` follows the running of the deferred calls,
+`injected` is the panic a build for tests puts at the start of every function, and `held`
+needs a holder to hold a value. -/
 inductive PanicKind
   | none | index | sliceHigh | sliceLow | divide | shift | makeLen | makeCap | hash
+  | deferred | injected | held
   deriving Repr, BEq, Inhabited
 
 /-- How a block ends. -/
@@ -232,6 +235,13 @@ structure Term where
   isMut : Bool
   deriving Repr, BEq, Inhabited
 
+/-- Whether a local is a holder: the optional that a function hands its deferred literals in
+the place of a result whose type has no zero value. `open` may hold nothing, `returned` holds
+a value wherever the function returns, `full` whenever the deferred call runs. -/
+inductive HolderKind
+  | none | «open» | returned | full
+  deriving Repr, BEq, Inhabited
+
 /-- A local of a function, with the marks lowering gives it. -/
 structure Local where
   kind : LocalKind
@@ -245,6 +255,7 @@ structure Local where
   lent : Bool
   part : Bool
   receiver : Bool
+  holder : HolderKind
   given : String
   span : Span
   deriving Repr, BEq, Inhabited
@@ -262,7 +273,9 @@ structure Block where
   term : Term
   deriving Repr, BEq, Inhabited
 
-/-- One function. Block 0 is its entry. -/
+/-- One function. Block 0 is its entry. `unwinds` marks a function of C out of which a panic
+comes, `noPanic` one that promises none does, `made` one the compiler made, `recovers` one
+that calls `recover` and `stops` one that can stop a panic. -/
 structure Func where
   name : String
   pkg : Int
@@ -274,6 +287,11 @@ structure Func where
   bound : Bool
   isUnsafe : Bool
   noPreempt : Bool
+  unwinds : Bool
+  noPanic : Bool
+  made : Bool
+  recovers : Bool
+  stops : Bool
   extern : String
   unsafeBlocks : Array Span
   kept : Span
@@ -282,10 +300,12 @@ structure Func where
   blocks : Array Block
   deriving Repr, BEq, Inhabited
 
-/-- One package of the program. -/
+/-- One package of the program. `held` marks the package `runtime`, which cb compiles with
+every program. -/
 structure Package where
   pfx : String
   name : String
+  held : Bool
   deriving Repr, BEq, Inhabited
 
 /-- One import of a file. -/

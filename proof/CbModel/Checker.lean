@@ -63,16 +63,43 @@ structure APath where
   exact : Bool
   deriving Repr, BEq, DecidableEq, Inhabited
 
+/-- Where a loan was made: by the statement at `span`, which gives the local `d` a loan, or by
+any other way the local is given one (where the run starts, a lookup, a call). It tells loans
+apart for the read rules and for the chains of loans: whether a loan is held for writing is
+decided for each loan made (Places and borrows, What a place yields, ruling of 2026-12-15). -/
+inductive Site
+  | stmt (d : Nat) (span : Span)
+  | other (d : Nat)
+  deriving Repr, BEq, Inhabited
+
+/-- A loan that a loan was made through, directly or through others: where it was made, a place
+it may reach, and, where they are known, the steps it took from the loan of a local, as a way
+keeps them. -/
+structure Link where
+  site : Site
+  path : APath
+  rel : Option (Key × List Step) := none
+  deriving Repr, BEq, Inhabited
+
 /-- One way a loan may be: a place it may reach, and loans it was surely made through when
 it reaches that place. Where it was reached through the loan of a key, it may also keep the
 steps it took from the place of that loan, exactly: two ways reached through one loan by
 steps that lead apart reach different places, wherever that loan is. A read and a write
 use them (`readStale`, `mayStale`), and `normalize` keeps ways apart by them; where they
-are not known they are `none`. -/
+are not known they are `none`. A way also keeps where its loan may have been made, and the
+loans that loan was made through, each with where it was made and the place it may reach:
+those stay in use while the loan does (Places and borrows, Chaining). It is `inner` where its
+loan was made through the loan its local held before, as by `cur = &cur.next`: the loans made
+from it then count the older loan, not this one, since a value derived from another "has the
+original's source, not the intermediate one" (Chaining). These serve the rules that are
+stricter than memory safety, and the proof does not read them. -/
 structure Way where
   path : APath
   through : List Key
   rel : Option (Key × List Step) := none
+  sites : List Site := []
+  chain : List Link := []
+  inner : Bool := false
   deriving Repr, BEq, Inhabited
 
 /-- The loan of one key, summed up over the states the machine can be in. -/
@@ -94,6 +121,9 @@ structure AState where
   /-- Every place that may hold no value is listed. -/
   empty : List Path
   loans : List ALoan
+  /-- Pairs of locals whose loans surely reach places that share no storage, in either
+  order. A pair is let go when either local is given another loan. -/
+  apart : List (Nat × Nat) := []
   deriving Repr, BEq, Inhabited
 
 /-- Why the checker refuses a function, or leaves it out. -/
@@ -133,10 +163,8 @@ inductive Rule
 structure Ctx where
   prog : Program
   f : Func
-  /-- The locals that borrow and are written through somewhere in the function. -/
-  writers : List Nat
-  /-- The locals made from one that is written through, which keep its hold: see `keepers`. -/
-  keepers : List Nat
+  /-- Where the loans that are held for writing are made: see `marked`. -/
+  marked : List Site
   /-- How many steps a place a loan reaches is known by exactly. -/
   limit : Nat
 
@@ -154,22 +182,62 @@ def APath.within (a b : APath) : Bool :=
   if b.exact then a.exact && a.path == b.path
   else a.path.root == b.path.root && b.path.steps.isPrefixOf a.path.steps
 
-/-- Whether every loan the way `a` stands for is one `b` stands for. -/
-def Way.within (a b : Way) : Bool :=
-  a.path.within b.path && b.through.all a.through.contains && (b.rel.isNone || b.rel == a.rel)
-
 /-- The longest start two lists of steps have in common. -/
 def commonStart : List Step → List Step → List Step
   | a :: as, b :: bs => if a == b then a :: commonStart as bs else []
   | _, _ => []
 
-/-- How many places a loan may reach before the checker keeps only where they start. -/
-def maxPaths : Nat := 8
+/-- Whether a list of loans of a chain stands for the loan `l` stands for. -/
+def chainCovers (ch : List Link) (l : Link) : Bool :=
+  ch.any fun m => m.site == l.site && l.path.within m.path && (m.rel.isNone || m.rel == l.rel)
 
-/-- A way added to a list of ways, unless one of them stands for it already; those it stands
-for leave. -/
+/-- Whether every loan the way `a` stands for is one `b` stands for. -/
+def Way.within (a b : Way) : Bool :=
+  a.path.within b.path && b.through.all a.through.contains && (b.rel.isNone || b.rel == a.rel) &&
+    (a.sites.all b.sites.contains && a.chain.all (chainCovers b.chain) && (a.inner || !b.inner))
+
+/-- A place that stands for both: either, where they are one, or else the start of the two
+paths, where they start at one local. -/
+def joinPlace (p q : APath) : Option APath :=
+  if p == q then some p
+  else if p.path.root == q.path.root then
+    some { path := { root := p.path.root, steps := commonStart p.path.steps q.path.steps }, exact := false }
+  else none
+
+/-- The entry `m` of a chain once the loan `e` is added to it: one entry that stands for both,
+where they were made at one site and start at one local. -/
+def Link.merge (e m : Link) : Link :=
+  if m.site == e.site then
+    match joinPlace m.path e.path with
+    | some q => { m with path := q, rel := if m.rel == e.rel then m.rel else none }
+    | none => m
+  else m
+
+/-- A loan added to a list of the loans of a chain: one entry for the loans made at one site
+that start at one local. -/
+def addChain (acc : List Link) (e : Link) : List Link :=
+  if acc.any (fun m => m.site == e.site && (joinPlace m.path e.path).isSome) then acc.map e.merge
+  else acc ++ [e]
+
+/-- The loans of two chains. -/
+def joinChains (a b : List Link) : List Link := b.foldl addChain a
+
+/-- Whether two ways stand for loans of the same places, made through the same loans. -/
+def Way.sameCore (a b : Way) : Bool := a.path == b.path && a.through == b.through && a.rel == b.rel
+
+/-- A way with the sites and the chain of another one of the same core. -/
+def Way.absorb (a b : Way) : Way :=
+  { a with sites := union a.sites b.sites, chain := joinChains a.chain b.chain, inner := a.inner && b.inner }
+
+/-- How many places a loan may reach before the checker keeps only where they start. -/
+def maxPaths : Nat := 32
+
+/-- A way added to a list of ways, unless one of them stands for it already; one with the same
+core takes in its sites and chain; otherwise those it stands for leave. -/
 def addWay (acc : List Way) (w : Way) : List Way :=
-  if acc.any w.within then acc else (acc.filter fun v => !v.within w) ++ [w]
+  if acc.any w.within then acc
+  else if acc.any (·.sameCore w) then acc.map fun v => if v.sameCore w then v.absorb w else v
+  else (acc.filter fun v => !v.within w) ++ [w]
 
 /-- The ways that `normalize` cuts back to one: those that start at one local and were
 reached by the same steps from the same loan, or by steps not known. -/
@@ -192,7 +260,10 @@ def normalize (ws : List Way) : List Way :=
                               steps := rest.foldl (fun acc v => commonStart acc v.path.path.steps) w.path.path.steps },
                     exact := false },
           through := rest.foldl (fun acc v => acc.filter v.through.contains) w.through,
-          rel := if rest.all (·.rel == w.rel) then w.rel else none }
+          rel := if rest.all (·.rel == w.rel) then w.rel else none,
+          sites := rest.foldl (fun acc v => union acc v.sites) w.sites,
+          chain := rest.foldl (fun acc v => joinChains acc v.chain) w.chain,
+          inner := w.inner && rest.all (·.inner) }
 
 /-- A place reached by further steps, known exactly while its path is at most `limit` steps
 long. -/
@@ -210,12 +281,15 @@ def ALoan.le (a b : ALoan) : Bool :=
   a.ways.all (fun w => b.ways.any w.within) && (!a.absent || b.absent) &&
     (!a.stale || b.stale) && (!b.hold || a.hold)
 
+/-- Whether a list of pairs holds the pair of `d` and `e`, in either order. -/
+def isApart (ps : List (Nat × Nat)) (d e : Nat) : Bool := ps.contains (d, e) || ps.contains (e, d)
+
 /-- Whether every state `a` stands for is one `b` stands for: every place that may hold no
 value under `a` may under `b`, every key with an entry in `a` has one in `b`, and each entry
 of `b` stands for the loan the first entry of its key in `a` stands for, or, where `a` has
 none, may have no loan. -/
 def AState.le (a b : AState) : Bool :=
-  a.empty.all b.empty.contains &&
+  a.empty.all b.empty.contains && b.apart.all (fun (d, e) => isApart a.apart d e) &&
     a.loans.all (fun la => b.loans.any (·.key == la.key)) &&
     b.loans.all fun lb => match a.loans.find? (·.key == lb.key) with
       | some la => la.le lb
@@ -229,6 +303,7 @@ def ALoan.join (a b : ALoan) : ALoan :=
 /-- A summary that stands for every state of either. -/
 def AState.join (a b : AState) : AState :=
   { empty := union a.empty b.empty,
+    apart := a.apart.filter fun (d, e) => isApart b.apart d e,
     loans := (a.loans.map fun la => match b.loans.find? (·.key == la.key) with
         | some lb => la.join lb
         | none => { la with absent := true }) ++
@@ -238,33 +313,45 @@ def AState.join (a b : AState) : AState :=
 /-- Whether two lists hold the same items, as sets. -/
 def sameItems [BEq α] (xs ys : List α) : Bool := xs.all ys.contains && ys.all xs.contains
 
-/-- Whether two summaries have one shape: the same keys, each as surely there and as
-surely not stale in both, with ways made through the same sets of loans. A join of two
-summaries of different shapes is where a summary of one block forgets which path a run
-took: whether a local still holds the loan another was made through. -/
+/-- Whether two summaries have one shape: the same places that may hold no value, the same
+keys, each as surely there and as surely not stale in both, with ways made through the same
+sets of loans. A join of two summaries of different shapes is where a summary of one block
+forgets which path a run took: whether a local still holds the loan another was made through,
+or whether a place was moved out of on the way where a loan does not reach it. -/
 def AState.sameShape (a b : AState) : Bool :=
   let throughs (l : ALoan) := l.ways.map (·.through)
   let same (xs ys : List (List Key)) :=
     xs.all (fun x => ys.any (sameItems x)) && ys.all (fun y => xs.any (sameItems y))
-  a.loans.length == b.loans.length &&
+  sameItems a.empty b.empty && a.loans.length == b.loans.length &&
     a.loans.all fun la => b.loans.any fun lb =>
       la.key == lb.key && la.absent == lb.absent && la.stale == lb.stale && same (throughs la) (throughs lb)
 
 /-- How many summaries of different shapes a block keeps apart. -/
-def maxSummaries : Nat := 8
+def maxSummaries : Nat := 16
+
+/-- How much two summaries have in common: the pairs of locals both know apart, and the
+locals whose loans both know the same steps for, from the loan of the same local. -/
+def AState.affinity (a b : AState) : Nat :=
+  let rels (l : ALoan) := l.ways.filterMap (·.rel)
+  (a.apart.filter fun (d, e) => isApart b.apart d e).length +
+    (a.loans.filter fun la => !(rels la).isEmpty && b.loans.any fun lb =>
+      lb.key == la.key && sameItems (rels la) (rels lb)).length
 
 /-- A summary added to the summaries of a block, and whether they changed: left out where
 one of them stands for it already, joined with the one of its shape, kept apart from the
-others up to `maxSummaries`, and past that joined with the last one. -/
+others up to `maxSummaries`, and past that joined with the one it has most in common with
+(`AState.affinity`), the last of those where several are alike. -/
 def addSummary (as : List AState) (s : AState) : List AState × Bool :=
   if as.any (s.le ·) then (as, false)
   else match as.findIdx? (·.sameShape s) with
     | some i => (as.set i ((as[i]?.getD s).join s), true)
     | none =>
       if as.length < maxSummaries then (as ++ [s], true)
-      else match as.getLast? with
-        | some last => (as.dropLast ++ [last.join s], true)
-        | none => ([s], true)
+      else
+        let best := (List.range as.length).foldl (fun (acc : Nat × Nat) i =>
+          let n := ((as[i]?).map (·.affinity s)).getD 0
+          if n ≥ acc.2 then (i, n) else acc) (0, 0)
+        (as.set best.1 ((as[best.1]?.getD s).join s), true)
 
 /-! ## Places -/
 
@@ -309,6 +396,34 @@ def ATarget.elem (limit : Nat) (t : ATarget) : ATarget :=
   { t with ways := t.ways.map fun w =>
       { w with path := w.path.extend limit [.elem], rel := w.rel.map fun (k, xs) => (k, xs ++ [.elem]) } }
 
+/-- Whether a local is a temporary that the compiler makes for an operand: a borrow the
+program did not name, which is lent when the operation runs (Places and borrows, Liveness
+and freezing: "A borrow that the program named keeps its value to itself until its last
+use", and "What a call is lent for writing is lent when every operand is computed"). The
+window of `copy(xs[1:], clone(xs))` is made before `clone(xs)` reads `xs`. -/
+def isTemp (f : Func) (d : Nat) : Bool := ((f.locals[d]?).map (·.kind == .temp)).getD false
+
+/-- The steps a place reached from the way `w` of the loan of `k` by `steps` took: relative to
+the loan of `k`, or, where `k` is a temporary (`isTemp`) and `w` keeps steps from the loan of a
+local, relative to that loan. A borrow the compiler makes on its way to a named one, as for
+`nx := &cur.next or { break }`, then leaves the named one relative to `cur`. -/
+def Way.relOn (f : Func) (w : Way) (k : Key) (steps : List Step) : Option (Key × List Step) :=
+  match k, w.rel with
+  | .holder e, some (.holder d, xs) => if isTemp f e then some (.holder d, xs ++ steps) else some (k, steps)
+  | _, _ => some (k, steps)
+
+/-- The loans a loan made through the way `w` is made through, innermost first: the loan of
+`w` itself, made where `w` says, which may reach `w`'s place, unless `w` is `inner`, then those
+`w` was made through. -/
+def Way.chainOn (w : Way) : List Link :=
+  joinChains ((if w.inner then [] else w.sites).foldl
+    (fun acc s => addChain acc { site := s, path := w.path, rel := w.rel }) []) w.chain
+
+/-- Where a place reached from the way `w` of the loan of `k` by `steps` may lead. -/
+def Way.reach (f : Func) (limit : Nat) (k : Key) (steps : List Step) (w : Way) : Way :=
+  { path := w.path.extend limit steps, through := k :: w.through, rel := w.relOn f k steps,
+    chain := w.chainOn }
+
 /-- Where a place may lead. A place that starts at a local that borrows is reached through
 the loan of that local, which is a use of the loan. -/
 def resolve (c : Ctx) (p : Place) : AM ATarget := do
@@ -317,10 +432,7 @@ def resolve (c : Ctx) (p : Place) : AM ATarget := do
   let l ← localAt c.f p.root
   if borrows l then
     let loan ← loanOf p.root.toNat
-    pure { ways := normalize (loan.ways.map fun w =>
-             { path := w.path.extend c.limit steps, through := loan.key :: w.through,
-               rel := some (loan.key, steps) }),
-           via := some loan.key }
+    pure { ways := normalize (loan.ways.map (Way.reach c.f c.limit loan.key steps)), via := some loan.key }
   else
     pure { ways := [{ path := APath.extend c.limit steps { path := { root := p.root.toNat, steps := [] }, exact := true },
                       through := [] }],
@@ -334,58 +446,104 @@ initialization: a variable "must be assigned on every path before it is used"). 
 def mustHold (t : ATarget) : AM Unit := do
   if (← get).empty.any fun e => t.paths.any fun ap => e.overlaps ap.path then throw .noValue
 
-/-- Whether a local is a temporary that the compiler makes for an operand: a borrow the
-program did not name, which is lent when the operation runs (Places and borrows, Liveness
-and freezing: "A borrow that the program named keeps its value to itself until its last
-use", and "What a call is lent for writing is lent when every operand is computed"). The
-window of `copy(xs[1:], clone(xs))` is made before `clone(xs)` reads `xs`. -/
-def isTemp (f : Func) (d : Nat) : Bool := ((f.locals[d]?).map (·.kind == .temp)).getD false
+/-- How many locals back `anchors` follows the steps of a way. -/
+def maxLift : Nat := 3
 
-/-- Whether a key is the loan of a named local that holds what it reaches to itself. -/
-def holds (c : Ctx) : Key → Bool
-  | .holder d => !isTemp c.f d && (c.writers.contains d || c.keepers.contains d)
-  | .temp _ => false
+/-- The local whose loan the loan of the local `d` keeps steps from, with those steps, where
+every way of it keeps the same ones. -/
+def relOf (st : AState) (d : Nat) : Option (Nat × List Step) :=
+  match st.loans.find? (·.key == .holder d) with
+  | some A => match A.ways with
+    | w :: ws => match w.rel with
+      | some (.holder d', zs) => if ws.all (·.rel == w.rel) then some (d', zs) else none
+      | _ => none
+    | [] => none
+  | none => none
 
-/-- Whether a read through the way `tw` breaks the hold that the loan with key `k` has on
-what its way `lw` reaches, where the two overlap. A loan that is written through holds
-what it reaches to itself, and only a read through it keeps to that (Memory model, Aliasing
-rule: "While a value is borrowed mutably, nothing else may read or write it"; Places and
-borrows, Liveness and freezing: "While a mutable borrow is live, its source may not be
-used at all"). A loan made from one keeps its hold (Places and borrows, Chaining: "the root
-owner stays frozen until every value derived from it is dead"), and a read through the
-innermost loan it was made from that holds keeps to that too; where that loan is gone, as
-when its local was given another place, only a read through this loan does. -/
-def readBreaks (c : Ctx) (k : Key) (lw tw : Way) : Bool :=
-  !tw.through.contains k &&
-    match k with
+/-- The loans of locals that places are known relative to, each with the steps from the place
+of that loan: `rs`, and, for a local whose loan keeps steps from the loan of another local
+(`relOf`), those steps followed by its own, up to `n` locals back. -/
+def liftRels (st : AState) : Nat → List (Nat × List Step) → List (Nat × List Step)
+  | 0, rs => rs
+  | n + 1, rs =>
+    let more := rs.filterMap fun (d, xs) => (relOf st d).map fun (d', zs) => (d', zs ++ xs)
+    if more.isEmpty then rs else rs ++ liftRels st n more
+
+/-- The loans of locals that the place a way reaches is known relative to (see `liftRels`):
+the loan of the local the way was reached from, with the steps it kept, and, for the way of
+the loan of a local `k`, that loan itself, with no steps. -/
+def anchors (st : AState) (k : Option Key) (w : Way) : List (Nat × List Step) :=
+  let own := match k with
+    | some (.holder e) => [(e, [])]
+    | _ => []
+  let r := match w.rel with
+    | some (.holder d, xs) => [(d, xs)]
+    | _ => []
+  liftRels st maxLift (own ++ r)
+
+/-- Whether the way `tw` and the way `lw` of the loan of `k` surely reach places apart: both are
+known relative to the loan of one local, by steps that lead apart (Places and borrows,
+Liveness and freezing: "Borrows of different fields of one struct do not conflict"), or
+relative to the loans of two locals that are apart (`AState.apart`). -/
+def surelyApart (st : AState) (k : Key) (lw tw : Way) : Bool :=
+  let la := anchors st (some k) lw
+  (anchors st none tw).any fun (d, xs) => la.any fun (d', ys) =>
+    (d == d' && !overlapSteps xs ys) || isApart st.apart d d'
+
+/-- Whether the way `tw` surely misses what the loan `m` of a chain may reach: both are known
+relative to the loan of one local, by steps that lead apart, or to the loans of two locals that
+are apart (as `surelyApart`). -/
+def chainApart (st : AState) (m : Link) (tw : Way) : Bool :=
+  match m.rel with
+  | some (.holder d, xs) =>
+    let ma := liftRels st maxLift [(d, xs)]
+    (anchors st none tw).any fun (e, ys) => ma.any fun (e', zs) =>
+      (e == e' && !overlapSteps ys zs) || isApart st.apart e e'
+  | _ => false
+
+/-- Whether an access through the way `tw` meets what the loan `m` of a chain holds: a loan
+known by its steps from the loan of a local holds what it reaches against the accesses through
+that local; one by any other way meets a loan further out in the chain, up to the owner at the
+root, which holds it (Places and borrows, Chaining). -/
+def Link.meets (m : Link) (tw : Way) : Bool :=
+  match m.rel with
+  | some (.holder k, _) => tw.through.contains (.holder k)
+  | _ => true
+
+/-- Whether the way `tw` goes through the loan made at `s`, or a loan made through it: the loan
+of a local it was reached through is that loan, or was made through it. -/
+def goesVia (st : AState) (tw : Way) (s : Site) : Bool :=
+  tw.through.any fun h => (st.loans.find? (·.key == h)).any fun hl =>
+    hl.ways.any fun w => w.sites.contains s || w.chain.any (·.site == s)
+
+/-- Whether a read through the way `tw` breaks the hold that the loan `l` of a named local has
+through its way `lw`. A loan held for writing (made where `marked` says) holds what it reaches
+to itself, and only a read through it keeps to that (Memory model, Aliasing rule: "While a value
+is borrowed mutably, nothing else may read or write it"; Places and borrows, Liveness and
+freezing: "While a mutable borrow is live, its source may not be used at all"), but where the
+two are surely apart. A loan keeps in use the loans it was made through, with all they reach
+(Places and borrows, Chaining: "the root owner stays frozen until every value derived from it
+is dead"), and a read breaks the hold of each of those held for writing that it meets
+(`Link.meets`) and does not go through (`goesVia`). -/
+def readBreaks (c : Ctx) (st : AState) (l : ALoan) (lw tw : Way) : Bool :=
+  let held (s : Site) : Bool := c.marked.contains s && !goesVia st tw s
+  !tw.through.contains l.key &&
+    match l.key with
     | .temp _ => false
     | .holder d =>
-      if isTemp c.f d then false
-      else if c.writers.contains d then true
-      else if c.keepers.contains d then
-        match lw.through.find? (holds c) with
-        | some h => !tw.through.contains h
-        | none => true
-      else false
-
-/-- Whether two ways were reached through the loan of one local by steps that lead apart:
-they reach different places, wherever that loan is (Places and borrows, Liveness and
-freezing: "Borrows of different fields of one struct do not conflict"). The steps are kept
-only while the local holds that loan: `forget` lets them go with it. -/
-def Way.apart (a b : Way) : Bool :=
-  match a.rel, b.rel with
-  | some (.holder d, xs), some (.holder d', ys) => d == d' && !overlapSteps xs ys
-  | _, _ => false
+      !isTemp c.f d &&
+        ((lw.sites.any held && !surelyApart st l.key lw tw && lw.path.path.overlaps tw.path.path) ||
+         lw.chain.any fun m =>
+           held m.site && m.meets tw && m.path.path.overlaps tw.path.path && !chainApart st m tw)
 
 /-- A read of a place makes stale every loan whose hold on what it reads it breaks (see
-`readBreaks`), but where the two are surely apart. A loan made for a call is not touched:
-what a call is lent for writing is lent when every argument is computed, and an argument
-may read it before (Places and borrows, Liveness and freezing, ruling of 2026-12-14). -/
+`readBreaks`). A loan made for a call is not touched: what a call is lent for writing is lent
+when every argument is computed, and an argument may read it before (Places and borrows,
+Liveness and freezing, ruling of 2026-12-14). -/
 def readStale (c : Ctx) (t : ATarget) : AM Unit :=
-  let broken (l : ALoan) : Bool :=
-    l.ways.any fun lw => t.ways.any fun tw =>
-      readBreaks c l.key lw tw && !lw.apart tw && lw.path.path.overlaps tw.path.path
-  modify fun s => { s with loans := s.loans.map fun l => if broken l then { l with stale := true } else l }
+  modify fun s =>
+    let broken (l : ALoan) : Bool := l.ways.any fun lw => t.ways.any (readBreaks c s l lw)
+    { s with loans := s.loans.map fun l => if broken l then { l with stale := true } else l }
 
 /-- A place is read where it is: it must hold a value, and what borrows it for writing is
 made stale. -/
@@ -393,12 +551,23 @@ def read (c : Ctx) (t : ATarget) : AM Unit := do
   mustHold t
   readStale c t
 
-/-- Whether a write, a move or a change through `t` may make the loan `l` stale. Two ways
-that are apart (`Way.apart`) reach different places. -/
-def mayStale (t : ATarget) (l : ALoan) : Bool :=
+/-- Whether a write, a move or a change through `tw` changes what a loan the way `lw` was made
+through may reach, while that loan stays in use (Places and borrows, Chaining: a borrow made
+from another keeps in use what the first one borrowed), where the write meets that loan
+(`Link.meets`) and does not go through it (`goesVia`). -/
+def chainStale (st : AState) (lw tw : Way) : Bool :=
+  lw.chain.any fun m =>
+    !goesVia st tw m.site && m.meets tw && m.path.path.overlaps tw.path.path && !chainApart st m tw
+
+/-- Whether a write, a move or a change through `t` may make the loan `l` stale, in the
+summary `st`. Two ways that are surely apart (`surelyApart`) reach different places, and a
+loan is also made stale where what a loan it was made through reaches changes (`chainStale`). -/
+def mayStale (st : AState) (t : ATarget) (l : ALoan) : Bool :=
   l.ways.any fun lw => t.ways.any fun tw =>
-    !tw.through.contains l.key && !lw.apart tw && lw.path.path.overlaps tw.path.path &&
-      (!l.hold || !lw.path.exact || tw.path.path.steps.length ≤ lw.path.path.steps.length)
+    !tw.through.contains l.key &&
+      ((!surelyApart st l.key lw tw && lw.path.path.overlaps tw.path.path &&
+        (!l.hold || !lw.path.exact || tw.path.path.steps.length ≤ lw.path.path.steps.length)) ||
+       chainStale st lw tw)
 
 /-- A write, a move or a change of what a target reaches makes the loans of what overlaps
 it stale, but the loan it goes through and the loans that one was made through (Memory
@@ -408,7 +577,7 @@ what it holds or of what holds it (Places and borrows, Slices: the body "may ass
 and may not grow, truncate, replace or move `s`"). -/
 def makeStale (t : ATarget) : AM Unit :=
   modify fun s => { s with loans := s.loans.map fun l =>
-    if (mayStale t l) then { l with stale := true } else l }
+    if (mayStale s t l) then { l with stale := true } else l }
 
 /-- Whether a place `e` that may hold no value may be a part of what `ap` reaches that
 holds it. -/
@@ -474,19 +643,59 @@ explicit"). -/
 def give (c : Ctx) (o : Operand) : AM Unit :=
   if o.kind == .copy && isMove c.prog.types o.type then throw .copiedMove else use c o
 
-/-- The local `d` borrows what a target reaches. A loan it held before is let go, and no
-other loan counts as made through it any longer. -/
+/-- A loan once the loan of `k` is let go: no way of it counts as made through that loan any
+longer, or keeps steps from it. A way, or a loan of its chain, that kept such steps no longer
+holds anything back by itself: what it reached is held back by the loans further out in the
+chain, up to the owner at the root (Places and borrows, Chaining: "A dependent value derived
+from another dependent value has the original's source, not the intermediate one"), and the
+loan the local is given next is checked against it when it is made. -/
 def forget (k : Key) (l : ALoan) : ALoan :=
   { l with ways := l.ways.map fun w =>
-      { w with through := w.through.filter (· != k), rel := w.rel.filter (·.1 != k) } }
+      { w with through := w.through.filter (· != k), rel := w.rel.filter (·.1 != k),
+               sites := if w.rel.any (·.1 == k) then [] else w.sites,
+               chain := w.chain.filter fun m => !m.rel.any (·.1 == k) } }
 
-def bind (d : Nat) (t : ATarget) (hold : Bool) : AM Unit :=
-  modify fun s => { s with loans :=
-    ((s.loans.filter (·.key != .holder d)).map (forget (.holder d))) ++
-    [{ key := .holder d,
-       ways := normalize (t.ways.map fun w =>
-         { w with through := w.through.filter (· != .holder d), rel := w.rel.filter (·.1 != .holder d) }),
-       hold := hold, stale := false, absent := false }] }
+/-- Whether the way `tw` of a target and the way `ew` of the loan of the local `e` surely reach
+places apart, in the summary `st`: by where they are, or by `surelyApart`. -/
+def waysApart (st : AState) (e : Nat) (tw ew : Way) : Bool :=
+  !tw.path.path.overlaps ew.path.path || surelyApart st (.holder e) ew tw
+
+/-- The locals other than `d` whose loans surely reach places apart from every place the
+target `t` may reach. -/
+def apartFrom (s : AState) (d : Nat) (t : ATarget) : List (Nat × Nat) :=
+  s.loans.filterMap fun l =>
+    match l.key with
+    | .holder e =>
+      if e != d && t.ways.all (fun tw => l.ways.all (waysApart s e tw)) then some (d, e) else none
+    | .temp _ => none
+
+/-- Where the loan of the local `d` is made: by the statement at `sp`, if one made it (see
+`Site`). -/
+def bindSite (d : Nat) : Option Span → Site
+  | some p => .stmt d p
+  | none => .other d
+
+/-- A way of what a target reaches, as a way of the loan the local `d` is given, made at
+`site`: not through a loan `d` held before, nor kept as steps from it, and made from the loans
+it was made through but those `d` held before; `inner` where it was reached by steps from the
+loan `d` held before. -/
+def Way.rebind (d : Nat) (site : Site) (w : Way) : Way :=
+  { w with through := w.through.filter (· != .holder d), rel := w.rel.filter (·.1 != .holder d),
+           sites := [site], chain := w.chain.filter fun m => !m.rel.any (·.1 == .holder d),
+           inner := w.rel.any (·.1 == .holder d) }
+
+/-- The local `d` borrows what a target reaches, made by the statement at `sp`, if one made it
+(see `Site`). A loan it held before is let go, and no other loan counts as made through it any
+longer; the pairs it was in are let go, and it is apart from what the target surely is apart
+from. -/
+def bind (d : Nat) (t : ATarget) (hold : Bool) (sp : Option Span := none) : AM Unit :=
+  modify fun s =>
+    { s with
+      loans :=
+        ((s.loans.filter (·.key != .holder d)).map (forget (.holder d))) ++
+        [{ key := .holder d, ways := normalize (t.ways.map (Way.rebind d (bindSite d sp))),
+           hold := hold, stale := false, absent := false }]
+      apart := (s.apart.filter fun (x, y) => x != d && y != d) ++ apartFrom s d t }
 
 /-- The scope of a local ends (Memory model, Ownership and moves: "An owner frees its value
 on every way out of its scope"). An owner frees what it still holds and every loan of it is
@@ -495,7 +704,9 @@ borrowed (Places and borrows, Chaining). -/
 def endLocal (f : Func) (x : Int) : AM Unit := do
   let l ← localAt f x
   if borrows l then
-    modify fun s => { s with loans := (s.loans.filter (·.key != .holder x.toNat)).map (forget (.holder x.toNat)) }
+    modify fun s => { s with
+      loans := (s.loans.filter (·.key != .holder x.toNat)).map (forget (.holder x.toNat))
+      apart := s.apart.filter fun (y, z) => y != x.toNat && z != x.toNat }
   else
     modify fun s =>
       { s with
@@ -628,7 +839,7 @@ def rvalue (c : Ctx) (s : Stmt) : AM AMade := do
 
 /-- What an assignment's destination does with what its rvalue made (Places and borrows,
 Dependent locals, `&` and wrapping; Variables that hold dependent values). -/
-def store (c : Ctx) (dest : Place) : AMade → AM Unit
+def store (c : Ctx) (dest : Place) (sp : Option Span := none) : AMade → AM Unit
   | .changed => pure ()
   | made => do
     if dest.global then throw (.outside "a package variable")
@@ -636,17 +847,17 @@ def store (c : Ctx) (dest : Place) : AMade → AM Unit
     let whole := dest.proj.isEmpty
     match made with
     | .stands t =>
-      if whole && l.ref then bind dest.root.toNat t false
+      if whole && l.ref then bind dest.root.toNat t false sp
       else throw (.malformed "a place stands for a place that is no local")
     | .borrow t hold =>
-      if whole && l.dependent && !l.ref then bind dest.root.toNat t hold
+      if whole && l.dependent && !l.ref then bind dest.root.toNat t hold sp
       else throw .copiedMove
     | _ =>
       if whole && l.dependent && !l.ref then
         bind dest.root.toNat
           { ways := [{ path := { path := { root := dest.root.toNat, steps := [] }, exact := true },
                        through := [] }],
-            via := none } false
+            via := none } false sp
       else write c (← resolve c dest)
 
 /-- Whether two places given to `swap` are one place, not through an index. -/
@@ -657,7 +868,7 @@ def onePlace (a b : ATarget) : Bool :=
 /-- What a statement does. -/
 def statement (c : Ctx) (s : Stmt) : AM Unit :=
   match s.kind with
-  | .assign => do store c s.dest (← rvalue c s)
+  | .assign => do store c s.dest (some s.span) (← rvalue c s)
   | .print => s.args.forM (use c)
   | .delete => do
     use c s.a
@@ -670,7 +881,7 @@ def statement (c : Ctx) (s : Stmt) : AM Unit :=
       throw (.malformed "a borrow into a place that is no local")
     let l ← localAt c.f s.dest.root
     if !borrows l then throw (.malformed "a borrow into a local that owns")
-    bind s.dest.root.toNat t s.flag
+    bind s.dest.root.toNat t s.flag (some s.span)
   | .«end» => s.locals.forM (endLocal c.f)
   | .drop => throw (.outside "a drop, which only drop elaboration writes")
   | .swap => do
@@ -767,7 +978,7 @@ def terminator (c : Ctx) (t : Term) (s : AState) : Except Rule Succs := do
     return []
   | .call =>
     let (_, s) ← (callArgs c t.func t.args).run s
-    let (_, s') ← (t.dests.forM fun d => store c d .value).run s
+    let (_, s') ← (t.dests.forM fun d => store c d none .value).run s
     return (← goTo t.next s') ++ (← unwinds t s)
   | .assert =>
     let (_, s) ← (do use c t.x; use c t.y).run s
@@ -787,7 +998,7 @@ def terminator (c : Ctx) (t : Term) (s : AState) : Except Rule Succs := do
     match t.dests[0]? with
     | none => throw (.malformed "a lookup with no destination")
     | some d =>
-      let (_, s') ← (store c d (.stands (m.elem c.limit))).run s
+      let (_, s') ← (store c d none (.stands (m.elem c.limit))).run s
       return (← goTo t.next s') ++ (← goTo t.other s)
   | .unreachable | .resume | .trap => return []
   | .none => throw (.malformed "a block with no terminator")
@@ -860,63 +1071,142 @@ def termWrites (f : Func) (t : Term) : List Nat :=
       t.dests.toList.flatMap fun d => storeWrites f d false
   | _ => []
 
-/-- Pairs of a local that is given a borrow and the local that borrows which the borrow is
-taken through: a borrow of a borrow (Places and borrows, Chaining). -/
-def derived (f : Func) : List (Nat × Nat) :=
-  f.blocks.toList.flatMap fun b =>
-    let ofStmt (s : Stmt) : List (Nat × Nat) :=
-      let from_ (dest src : Place) : List (Nat × Nat) :=
-        if dest.global || dest.root < 0 then [] else
-        match borrowRoot f src with
-        | some d => [(dest.root.toNat, d)]
-        | none => []
-      match s.kind with
-      | .borrow => from_ s.dest s.base
-      | .assign =>
-        match s.rv with
-        | .use | .convert => if s.a.kind == .copy then from_ s.dest s.a.place else []
-        | .window | .mapEntry => from_ s.dest s.base
-        | .mapKey | .mapValue => if s.flag then from_ s.dest s.base else []
-        | .build => s.args.toList.flatMap fun o => if o.kind == .copy then from_ s.dest o.place else []
-        | _ => []
-      | _ => []
-    let ofTerm : List (Nat × Nat) :=
-      if b.term.kind == .find then
-        match b.term.dests[0]?, borrowRoot f b.term.a.place with
-        | some d, some r => if d.global || d.root < 0 then [] else [(d.root.toNat, r)]
-        | _, _ => []
-      else []
-    b.stmts.toList.flatMap ofStmt ++ ofTerm
+/-- Where a statement gives a local a loan, as `store` and the statement `borrow` do, and the
+local that borrows which the place it is given starts at, if any: the loan is made through
+that local's loan (Places and borrows, Chaining). -/
+def bindsOf (prog : Program) (f : Func) (s : Stmt) : Option (Nat × Option Nat) :=
+  if s.dest.global || s.dest.root < 0 then none else
+  let d := s.dest.root.toNat
+  let src (p : Place) := borrowRoot f p
+  match s.kind with
+  | .borrow => some (d, src s.base)
+  | .assign =>
+    if !s.dest.proj.isEmpty then none else
+    match f.locals[d]? with
+    | none => none
+    | some l =>
+      if l.ref then
+        if s.rv == .mapEntry || ((s.rv == .mapKey || s.rv == .mapValue) && s.flag) then
+          some (d, src s.base)
+        else none
+      else if !l.dependent then none
+      else match s.rv with
+        | .grow | .append => none
+        | .window =>
+          if s.flag then none
+          else if isString prog.types (placeType prog f s.base) then some (d, none)
+          else some (d, src s.base)
+        | .use | .convert =>
+          let result := if s.rv == .use then s.a.type else placeType prog f s.dest
+          if s.a.kind == .copy && isMove prog.types s.a.type && isMove prog.types result &&
+              sameKind prog.types s.a.type result then some (d, src s.a.place)
+          else some (d, none)
+        | .mapEntry => some (d, src s.base)
+        | .mapKey | .mapValue => some (d, if s.flag then src s.base else none)
+        | .build =>
+          match s.args.toList.filter fun o => o.kind == .copy && isMove prog.types o.type with
+          | [o] => some (d, src o.place)
+          | _ => some (d, none)
+        | _ => some (d, none)
+  | _ => none
 
-/-- The locals that borrow and are written through somewhere in the function, flow
-insensitively (Places and borrows, What a place yields: "A local borrow made with `&place`
-is read only unless the function writes through it"; Variables that hold dependent values:
-"The function writes through it when, anywhere, it assigns an element through it, lends it
-with `&`, calls an `inout` method on it, makes a window for writing of it"). -/
-def writers (f : Func) : List Nat :=
-  let direct := f.blocks.toList.flatMap fun b =>
-    b.stmts.toList.flatMap (stmtWrites f) ++ termWrites f b.term
-  let edges := derived f
-  let rec grow : Nat → List Nat → List Nat
-    | 0, ws => ws
-    | fuel + 1, ws =>
-      let more := edges.filterMap fun (v, d) => if ws.contains v && !ws.contains d then some d else none
-      if more.isEmpty then ws else grow fuel (union ws more)
-  grow (f.locals.size + 1) (union [] direct)
+/-- For each local that borrows, where the loans it may hold were made, with where the loans
+they were made through were made. -/
+abbrev Carried := List (Nat × List Site)
 
-/-- The locals made from a local that is written through, directly or through others, and
-not written through themselves: they keep the hold of the borrow they were made from
-(Places and borrows, Chaining: "the root owner stays frozen until every value derived from
-it is dead"). -/
-def keepers (f : Func) : List Nat :=
-  let ws := writers f
-  let edges := derived f
-  let rec grow : Nat → List Nat → List Nat
-    | 0, ks => ks
-    | fuel + 1, ks =>
-      let more := edges.filterMap fun (v, d) => if ks.contains d && !ks.contains v then some v else none
-      if more.isEmpty then ks else grow fuel (union ks more)
-  (grow (f.locals.size + 1) ws).filter (!ws.contains ·)
+/-- What the local `d` carries: none where it has no entry. -/
+def Carried.get (m : Carried) (d : Nat) : List Site := ((m.find? (·.1 == d)).map (·.2)).getD []
+
+/-- The local `d` carries `v`, and nothing it carried before. -/
+def Carried.put (m : Carried) (d : Nat) (v : List Site) : Carried := (m.filter (·.1 != d)) ++ [(d, v)]
+
+/-- What either carries, for each local. -/
+def Carried.join (a b : Carried) : Carried :=
+  b.foldl (fun acc (d, v) => acc.put d (union (acc.get d) v)) a
+
+/-- Whether `b` carries, for each local, all that `a` carries. -/
+def Carried.le (a b : Carried) : Bool := a.all fun (d, v) => v.all (b.get d).contains
+
+/-- The local `d` is given a loan made at `site`, through the loan of `src`. -/
+def Carried.bind (m : Carried) (d : Nat) (site : Site) (src : Option Nat) : Carried :=
+  m.put d (union [site] ((src.map m.get).getD []))
+
+/-- A statement run over what the locals carry: the sites it marks, those of every loan it
+writes through, and what the locals carry afterwards. -/
+def carryStmt (prog : Program) (f : Func) (m : Carried) (s : Stmt) : List Site × Carried :=
+  let marks := (stmtWrites f s).foldl (fun acc d => union acc (m.get d)) []
+  let m := match s.kind with
+    | .«end» => s.locals.foldl (fun m x => if x < 0 then m else m.put x.toNat []) m
+    | _ => match bindsOf prog f s with
+      | some (d, src) => m.bind d (.stmt d s.span) src
+      | none => m
+  (marks, m)
+
+/-- A terminator run over what the locals carry: the sites it marks, and the blocks it leads
+to, each with what the locals carry there. -/
+def carryTerm (f : Func) (m : Carried) (t : Term) : List Site × List (Int × Carried) :=
+  let marks := (termWrites f t).foldl (fun acc d => union acc (m.get d)) []
+  let whole (p : Place) : Option Nat :=
+    if p.global || p.root < 0 || !p.proj.isEmpty then none else some p.root.toNat
+  let dependentOf (d : Nat) : Bool := ((f.locals[d]?).map fun l => l.dependent && !l.ref).getD false
+  let refOf (d : Nat) : Bool := ((f.locals[d]?).map (·.ref)).getD false
+  let unw : List (Int × Carried) := if t.unwind == 0 then [] else [(t.unwind, m)]
+  let next : List (Int × Carried) := match t.kind with
+    | .goto => [(t.next, m)]
+    | .branch => [(t.next, m), (t.other, m)]
+    | .call =>
+      let m' := t.dests.foldl (fun m p => match whole p with
+        | some d => if dependentOf d then m.bind d (.other d) none else m
+        | none => m) m
+      (t.next, m') :: unw
+    | .assert => (t.next, m) :: unw
+    | .panic => unw
+    | .switch => t.targets.toList.map fun b => (b, m)
+    | .find =>
+      let m' := match t.dests[0]?.bind whole with
+        | some d => if refOf d then m.bind d (.other d) (borrowRoot f t.a.place) else m
+        | none => m
+      [(t.next, m'), (t.other, m)]
+    | _ => []
+  (marks, next)
+
+/-- Where the loans that are held for writing are made: those the function writes through, on
+some path, while their locals hold them, and those a loan it writes through was made through
+(Places and borrows, What a place yields: a borrow "is read only unless the function writes
+through it while it holds that place, itself or through a borrow or a window made from it
+then ... This is decided for each place the variable is given, and a write that may happen on
+some path counts"; Variables that hold dependent values, the same for each window a variable
+is given). Found by running the blocks over what the locals carry until nothing changes. -/
+def marked (prog : Program) (f : Func) : List Site :=
+  let n := f.blocks.size
+  if n == 0 then [] else
+  let entry : Carried := (List.range f.locals.size).filterMap fun i =>
+    match f.locals[i]? with
+    | some l => if l.kind == .param && borrows l then some (i, [Site.other i]) else none
+    | none => none
+  let rec loop : Nat → Array (Option Carried) → List Nat → List Site → List Site
+    | 0, _, _, marks => marks
+    | _, _, [], marks => marks
+    | fuel + 1, ann, b :: rest, marks =>
+      match f.blocks[b]?, ann[b]?.getD none with
+      | some blk, some m =>
+        let (marks, m) := blk.stmts.foldl (fun (acc : List Site × Carried) st =>
+          let (mk, m') := carryStmt prog f acc.2 st
+          (union acc.1 mk, m')) (marks, m)
+        let (mk, succs) := carryTerm f m blk.term
+        let marks := union marks mk
+        let (ann, work) := succs.foldl (fun (acc : Array (Option Carried) × List Nat) (b', m') =>
+          let (ann, work) := acc
+          if b' < 0 || b'.toNat ≥ n then (ann, work) else
+          let i := b'.toNat
+          match ann[i]?.getD none with
+          | some old =>
+            if m'.le old then (ann, work)
+            else (ann.set! i (some (old.join m')), if work.contains i then work else work ++ [i])
+          | none => (ann.set! i (some m'), if work.contains i then work else work ++ [i])) (ann, rest)
+        loop fuel ann work marks
+      | _, _ => loop fuel ann rest marks
+  loop (n * 64 + 256) ((Array.replicate n none).set! 0 (some entry)) [0] []
 
 /-! ## What part 1 leaves out -/
 
@@ -961,14 +1251,15 @@ def start (f : Func) : AState :=
   let borrowing (i : Nat) := ((f.locals[i]?).map borrows).getD false
   { empty := (ids.filter fun i => !param i && !borrowing i).map fun i => { root := i, steps := [] }
     loans := (ids.filter fun i => param i && borrowing i).map fun i =>
-      { key := .holder i, ways := [{ path := { path := { root := i, steps := [] }, exact := true }, through := [] }],
+      { key := .holder i,
+        ways := [{ path := { path := { root := i, steps := [] }, exact := true }, through := [], sites := [.other i] }],
         hold := false, stale := false, absent := false } }
 
 /-- What the checker knows of a function before it checks it. -/
 def context (prog : Program) (f : Func) : Ctx :=
   let longest := f.blocks.foldl (fun n b => b.stmts.foldl (fun n s =>
     max n (max s.dest.proj.size (max s.base.proj.size (max s.a.place.proj.size s.b.place.proj.size)))) n) 0
-  { prog := prog, f := f, writers := writers f, keepers := keepers f, limit := longest + 16 }
+  { prog := prog, f := f, marked := marked prog f, limit := longest + 16 }
 
 /-- The first part: summaries for the entry of every block that a run may reach, found by
 running each summary of a block and adding where it leads to the summaries there

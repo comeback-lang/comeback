@@ -104,7 +104,7 @@ theorem kidOf_holder_any (s : State) (ρ ρ' : Temps) (d : Nat) :
 
 theorem Rel.dropTemps {s : State} {a : AState} {ρ : Temps} (r : Rel noTemps s a)
     (hρ : ∀ j id, ρ j = some id → s.nextLoan ≤ id) : Rel ρ s (Checker.dropTemps a) := by
-  refine ⟨r.empty, ?_, ?_, ?_, r.fresh⟩
+  refine ⟨r.empty, ?_, ?_, ?_, r.fresh, r.apart⟩
   · intro A' hA' L hL
     simp only [Checker.dropTemps, List.mem_map, List.mem_filter] at hA'
     obtain ⟨A, ⟨hA, hk⟩, rfl⟩ := hA'
@@ -221,7 +221,7 @@ theorem Rel.addTemp {ρ : Temps} {s : State} {a : AState} {i : Nat} {t : Target}
     funext d
     rw [pathOf_holder s' ρ, pathOf_holder s ρ, hk]
     simp
-  refine ⟨⟨r.empty, ?_, ?_, ?_, ?_⟩, hkid, hpath⟩
+  refine ⟨⟨r.empty, ?_, ?_, ?_, ?_, by rw [hpath]; exact r.apart⟩, hkid, hpath⟩
   · intro A' hA' L' hL'
     rw [hkid, hpath]
     rcases List.mem_append.mp hA' with hA' | hA'
@@ -467,7 +467,7 @@ theorem Rel.endCall {ρ : Temps} {K : Key → Option Nat} {H : Nat → Option Pa
   have hpath : pathOf { s with loans := s.loans.filter fun L => !lm.any (·.1 == L.id) } = pathOf s := by
     funext d
     rw [pathOf_holder _ noTemps, pathOf_holder s ρ, hkh]
-  refine ⟨r.empty, ?_, ?_, ?_, ?_⟩
+  refine ⟨r.empty, ?_, ?_, ?_, ?_, by rw [hpath]; exact r.apart⟩
   · intro A hA L hL
     obtain ⟨hA1, _⟩ := List.mem_filter.mp hA
     cases hk : A.key with
