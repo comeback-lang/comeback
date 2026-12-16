@@ -1,0 +1,47 @@
+package main
+
+// The result may hold nothing when the literal runs, so it is handed to it. A literal that
+// this one defers uses the result where it is and as it is then, and so may anything that
+// changes it before. A borrow of what is in the result ends when the result is assigned.
+
+type Res struct{ name string }
+
+func made(name string) *Res { return new(Res{name: name}) }
+
+func load(n int) *Res {
+	if n > 2 {
+		panic("load")
+	}
+	return made("loaded")
+}
+
+func borrowed(n int) (out *Res) {
+	defer func() {
+		out = made("x")
+		defer func() { println("held", out.name) }()
+		name := &out.name
+		out = made("y")
+		name += "z"
+	}()
+	return load(n)
+}
+
+func given(n int) (out *Res) {
+	defer func() {
+		out = made("x")
+		defer add(&out, "z")
+		out = made("y")
+		defer show(out)
+		out = made("z")
+	}()
+	return load(n)
+}
+
+func add(r inout *Res, text string) { r.name += text }
+
+func show(r *Res) { println(r.name) }
+
+func main() {
+	println(borrowed(1).name)
+	println(given(1).name)
+}

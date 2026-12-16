@@ -478,6 +478,52 @@ func (v *verifier) holders() {
 		default:
 			v.fail("a holder of a result that is neither captured nor the function's own")
 		}
+		if l.Ref {
+			v.kept(int32(i))
+		}
+	}
+}
+
+// kept holds a holder that a literal was handed to what a deferred call inside the literal
+// counts on: once the holder has a value it has one until the literal returns. So the only
+// thing that a holder is given as a whole is a value which is there.
+func (v *verifier) kept(holder int32) {
+	whole := func(p Place) bool { return !p.Global && p.Root == holder && len(p.Proj) == 0 }
+	lent := func(args []Arg) bool {
+		for _, arg := range args {
+			if arg.Pass == PassInout && arg.Value.Reads() && whole(arg.Value.Place) {
+				return true
+			}
+		}
+		return false
+	}
+	for b, block := range v.f.Blocks {
+		for j, s := range block.Stmts {
+			v.where = "b" + strconv.Itoa(b) + " statement " + strconv.Itoa(j)
+			lost := false
+			switch s.Kind {
+			case StmtAssign:
+				filled := s.Rv == RvBuild && s.Alt == AltPresent && !s.Flag
+				lost = whole(s.Dest) && !filled || s.Rv == RvReplace && whole(s.Base) || lent(s.Passed())
+			case StmtSwap:
+				lost = whole(s.Dest) || whole(s.Base)
+			case StmtDrop:
+				lost = whole(s.Base)
+			case StmtBorrow:
+				lost = s.Mut && whole(s.Base)
+			}
+			if lost {
+				v.fail("a holder that a literal was handed may lose its value")
+			}
+		}
+		v.where = "b" + strconv.Itoa(b) + " terminator"
+		lost := lent(block.Term.Args)
+		for _, d := range block.Term.Dests {
+			lost = lost || whole(d)
+		}
+		if lost {
+			v.fail("a holder that a literal was handed may lose its value")
+		}
 	}
 }
 

@@ -1,0 +1,141 @@
+package main
+
+// A result without a zero value is handed to a deferred literal. In it the result is like
+// a variable of its own: a literal that this one defers uses the result where it is, so it
+// sees the value that the result has when it runs, and may give it another one.
+
+type Res struct{ name string }
+
+func (r inout Res) cleanup() { println("  free", r.name) }
+
+func made(name string) *Res { return new(Res{name: name}) }
+
+type Failed struct{ why string }
+
+func (f Failed) Error() string { return f.why }
+
+func attempt(n int, name string) (*Res ! error) {
+	if n > 2 {
+		return Failed{why: name + " failed"}
+	}
+	return made(name)
+}
+
+func check(n int) {
+	if n > 1 {
+		panic("no")
+	}
+}
+
+// Read after a later assignment, and after the value was taken out in exchange.
+func reads(n int) (out *Res) {
+	defer func() {
+		if recover() != none {
+			out = made("recovered")
+		}
+		defer func() { println("last", out.name) }()
+		out = made(out.name + " again")
+		defer func() { println("then", out.name) }()
+		old := replace(&out, made("exchanged"))
+		out.name += "!"
+		println("old", old.name)
+	}()
+	check(n)
+	return made("returned")
+}
+
+// Assigned by the inner one, two deep, the last word on what is returned.
+func assigns(n int) (out *Res) {
+	defer func() {
+		recover()
+		out = made("outer")
+		defer func() {
+			defer func() { out = made("innermost after " + out.name) }()
+			out = made("inner")
+		}()
+		out = made("outer again")
+	}()
+	check(n)
+	return made("returned")
+}
+
+// A panic of the outer literal leaves the result to the inner one, which recovers it.
+func recovers(n int) (out *Res) {
+	defer func() {
+		recover()
+		out = made("outer")
+		defer func() {
+			if recover() != none {
+				out = made("inner after " + out.name)
+			}
+		}()
+		out = made("before the panic")
+		check(n)
+		out = made("after the check")
+	}()
+	check(n)
+	return made("returned")
+}
+
+// Through a function value, through one borrow for each turn of a loop, and beside a call
+// that is lent the result.
+func through(n int) (out *Res) {
+	defer func() {
+		recover()
+		out = made("start")
+		show := func() { println("show", out.name) }
+		defer show()
+		for i := range 3 {
+			defer func(i int) { println("turn", i, out.name) }(i)
+			out = made(out.name + ".")
+		}
+		defer add(&out, "+")
+		out.name += "end"
+	}()
+	check(n)
+	return made("returned")
+}
+
+func add(r inout *Res, text string) { r.name += text }
+
+// The whole result of a function that can fail.
+func whole(n int) (out *Res ! error) {
+	defer func() {
+		if recover() != none {
+			out = Failed{why: "recovered"}
+		}
+		defer func() {
+			if v := &out {
+				v.name += " and seen"
+			} else {
+				println("seen", err.Error())
+				out = Failed{why: "seen: " + err.Error()}
+			}
+		}()
+		if n > 2 {
+			out = attempt(n, "late")
+		}
+	}()
+	check(n)
+	return attempt(n, "attempt")
+}
+
+func show(n int) {
+	v := whole(n) or {
+		println("error", err.Error())
+		return
+	}
+	println("value", v.name)
+}
+
+func main() {
+	for n := range 2 {
+		println(reads(n * 2).name)
+		println(assigns(n * 2).name)
+		println(recovers(n * 2).name)
+		println(through(n * 2).name)
+	}
+	show(1)
+	show(2)
+	show(3)
+}

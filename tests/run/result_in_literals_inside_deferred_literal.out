@@ -1,0 +1,59 @@
+  free returned
+old returned again
+then exchanged!
+last exchanged!
+  free returned again
+exchanged!
+  free exchanged!
+  free returned
+  free outer
+  free outer again
+  free inner
+innermost after inner
+  free innermost after inner
+  free returned
+  free outer
+  free before the panic
+after the check
+  free after the check
+  free returned
+  free start
+  free start.
+  free start..
+turn 2 start...end+
+turn 1 start...end+
+turn 0 start...end+
+show start...end+
+start...end+
+  free start...end+
+  free recovered
+old recovered again
+then exchanged!
+last exchanged!
+  free recovered again
+exchanged!
+  free exchanged!
+  free outer
+  free outer again
+  free inner
+innermost after inner
+  free innermost after inner
+  free outer
+  free before the panic
+inner after before the panic
+  free inner after before the panic
+  free start
+  free start.
+  free start..
+turn 2 start...end+
+turn 1 start...end+
+turn 0 start...end+
+show start...end+
+start...end+
+  free start...end+
+value attempt and seen
+  free attempt and seen
+seen recovered
+error seen: recovered
+seen late failed
+error seen: late failed

@@ -99,6 +99,7 @@ func TestHolders(t *testing.T) {
 		notOwn   = "a holder of a result that is neither captured nor the function's own"
 		perhaps  = "a value that is built only if what it is built from is there, and that is no holder of a result"
 		unheld   = "a check that something holds a value which is no holder"
+		lost     = "a holder that a literal was handed may lose its value"
 	)
 	cases := []struct {
 		name  string
@@ -128,6 +129,20 @@ func TestHolders(t *testing.T) {
 			s := &p.Funcs[handWork].Blocks[4].Stmts[0]
 			s.Alt, s.Args = AltAbsent, []Operand{}
 		}, perhaps},
+		{"a literal that empties its holder", func(p *Program) {
+			f := &p.Funcs[handLiteral]
+			f.Blocks[1].Stmts = []Stmt{{Kind: StmtAssign, Rv: RvUse, Dest: LocalPlace(0), A: Zero(f.Locals[0].Type)}}
+		}, lost},
+		{"a literal that builds none in its holder", func(p *Program) {
+			p.Funcs[handLiteral].Blocks[1].Stmts = []Stmt{{Kind: StmtAssign, Rv: RvBuild, Alt: AltAbsent, Dest: LocalPlace(0), Args: []Operand{}}}
+		}, lost},
+		{"a literal that frees what its holder holds", func(p *Program) {
+			p.Funcs[handLiteral].Blocks[1].Stmts = []Stmt{{Kind: StmtDrop, Base: LocalPlace(0)}}
+		}, lost},
+		{"a literal that lends its holder as a whole to be written", func(p *Program) {
+			f := &p.Funcs[handLiteral]
+			f.Blocks[0].Term = p.Funcs[handThunk].Blocks[0].Term
+		}, lost},
 		{"a claim about what is no holder", func(p *Program) {
 			p.Funcs[handLiteral].Locals[0].Holder = NotHolder
 		}, unheld},

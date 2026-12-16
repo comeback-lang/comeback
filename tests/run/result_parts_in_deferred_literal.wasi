@@ -1,0 +1,2 @@
+panic: first
+  at result_parts_in_deferred_literal.cb:27:3, in main.grows

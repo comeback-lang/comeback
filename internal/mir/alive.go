@@ -83,9 +83,19 @@ func forget(known tags, place Place) {
 func forgetRefs(known tags, f Func) {
 	for i, l := range f.Locals {
 		if l.Ref {
-			known.locals[i] = unknown
+			lose(known, f, int32(i))
 		}
 	}
+}
+
+// lose drops what is known about a local that may have been written by another name. A
+// holder that a deferred literal was handed goes on holding its value: nothing but the
+// literal has it, and nothing there may empty it (kept).
+func lose(known tags, f Func, local int32) {
+	if l := f.Locals[local]; l.Ref && l.Holder != NotHolder && known.locals[local] == AltPresent {
+		return
+	}
+	known.locals[local] = unknown
 }
 
 // after applies a statement to what is known. lent says, for each local, whether some
@@ -100,14 +110,14 @@ func after(known tags, s Stmt, f Func, lent []bool, through []bool) {
 	if s.Kind == StmtBorrow && s.Mut && !s.Base.Global {
 		// The local has a second name from here on: what it holds may change behind
 		// the back of this pass.
-		known.locals[s.Base.Root] = unknown
+		lose(known, f, s.Base.Root)
 		return
 	}
 	if s.Kind == StmtAssign && (s.Rv == RvClosure || s.Rv == RvDefer) {
 		// A function that is given a local to write may do so whenever it runs.
 		for _, arg := range s.Passed() {
 			if arg.Pass == PassInout && arg.Value.Reads() && !arg.Value.Place.Global {
-				known.locals[arg.Value.Place.Root] = unknown
+				lose(known, f, arg.Value.Place.Root)
 			}
 		}
 	}
@@ -115,7 +125,7 @@ func after(known tags, s Stmt, f Func, lent []bool, through []bool) {
 		// The deferred calls run here, and write what they were given to write.
 		for i := range lent {
 			if lent[i] {
-				known.locals[i] = unknown
+				lose(known, f, int32(i))
 			}
 		}
 	}
@@ -147,7 +157,7 @@ func after(known tags, s Stmt, f Func, lent []bool, through []bool) {
 			if !place.Global && int(place.Root) < len(through) && through[place.Root] {
 				for i := range lent {
 					if lent[i] {
-						known.locals[i] = unknown
+						lose(known, f, int32(i))
 					}
 				}
 			}
@@ -286,7 +296,7 @@ func (v *verifier) alive() {
 					// writes what it was given to write.
 					for k := range lent {
 						if lent[k] {
-							out.locals[k] = unknown
+							lose(out, f, int32(k))
 						}
 					}
 				}
@@ -297,7 +307,7 @@ func (v *verifier) alive() {
 							// The callee writes through a borrow that the function keeps.
 							for k := range lent {
 								if lent[k] {
-									out.locals[k] = unknown
+									lose(out, f, int32(k))
 								}
 							}
 						}

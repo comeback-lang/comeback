@@ -248,13 +248,17 @@ func lendsToWrite(s mir.Stmt) bool {
 
 // stays reports whether a place is a variable, or a field of one through structs,
 // that does not go away before the function returns unless a statement says so: it
-// starts at a local that borrows nothing, a parameter or a package variable.
+// starts at a local that borrows nothing, a parameter or a package variable. So does what
+// a deferred literal is handed through a holder: the holder is the place of the result
+// there, and once it has a value it never loses it, since nothing is moved out of it and
+// an assignment puts another one in the same place (ruling of 2026-12-16).
 func (ls *loans) stays(p mir.Place) bool {
 	if !p.Global && ls.number[p.Root] >= 0 {
 		return false
 	}
-	for _, step := range p.Proj {
-		if step.Kind != mir.ProjField {
+	for i, step := range p.Proj {
+		held := i == 0 && step.Kind == mir.ProjPayload && step.Field == mir.AltPresent && !p.Global && ls.f.Locals[p.Root].Holder != mir.NotHolder
+		if step.Kind != mir.ProjField && !held {
 			return false
 		}
 	}
@@ -1092,6 +1096,15 @@ func (ls *loans) termAccesses(b int) []access {
 		for _, d := range t.Dests {
 			out = append(out, access{place: d, how: accWrite, span: t.Span, late: true})
 		}
+	case mir.TermAssert:
+		if t.Panic == mir.PanicHeld && ls.f.Locals[t.X.Place.Root].Ref {
+			// The check in a deferred literal that its holder has a value. It reads
+			// whether there is one, which no borrow of the value can change, and
+			// nothing of the value itself.
+			return out
+		}
+		read(t.X)
+		read(t.Y)
 	default:
 		read(t.A)
 		read(t.X)

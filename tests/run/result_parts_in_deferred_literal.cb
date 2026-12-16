@@ -1,0 +1,59 @@
+package main
+
+// A result that a deferred literal is handed is in one place while the literal runs, so its
+// parts are used there as those of a variable: they grow, and a borrow of one part leaves
+// the others free.
+
+type Res struct {
+	name string
+	list []int
+	all  map[string]int
+}
+
+func (r inout Res) cleanup() { println("  free", r.name, len(r.list)) }
+
+func made(name string) *Res { return new(Res{name: name, all: map[string]int{}}) }
+
+func grows(n int) (out *Res) {
+	defer func() {
+		if recover() != none {
+			out = made("start")
+			out.list = append(out.list, 1)
+			out.list = append(out.list, len(out.list), n)
+			out.all["n"] = n
+		}
+	}()
+	if n == 1 {
+		panic("first")
+	}
+	return made("returned")
+}
+
+func parts(n int) (out *Res) {
+	defer func() {
+		recover()
+		out = made("start")
+		out.list = []int{1, 2, 3}
+		p := &out.list
+		println(out.name)
+		p[0] = 4
+		name := &out.name
+		out.list[1] = 7
+		println(name, out.list[0])
+	}()
+	if n == 1 {
+		panic("first")
+	}
+	return made("returned")
+}
+
+func main() {
+	for i := range 2 {
+		a := grows(i)
+		println(a.name, len(a.list), len(a.all))
+	}
+	for i := range 2 {
+		a := parts(i)
+		println(a.name, a.list[0], a.list[1])
+	}
+}

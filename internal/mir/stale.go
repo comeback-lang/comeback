@@ -2123,6 +2123,19 @@ func (c *staleCheck) called(place Place) {
 	c.changed(written, d, -1)
 }
 
+// steady reports whether a place is there until something is moved out of it or freed: a
+// variable or a field of one through structs. What a literal is handed through a holder is
+// one too, since the verifier lets nothing empty such a holder (kept).
+func (c *staleCheck) steady(p Place) bool {
+	for i, step := range p.Proj {
+		held := i == 0 && step.Kind == ProjPayload && step.Field == AltPresent && !p.Global && c.f.Locals[p.Root].Holder != NotHolder
+		if step.Kind != ProjField && !held {
+			return false
+		}
+	}
+	return true
+}
+
 // lend adds to what a function value, or the local of a `defer` statement, refers to
 // one thing it is given to reach or to look at.
 func (c *staleCheck) lend(local int32, arg Arg, deferred bool, captured bool) {
@@ -2145,10 +2158,7 @@ func (c *staleCheck) lend(local int32, arg Arg, deferred bool, captured bool) {
 			if still && !r.deep && !r.hold && (r.place.Global || c.number[r.place.Root] < 0) {
 				// Not a variable that holds a window or a function value: what such
 				// a variable holds when the call runs is nothing the call was lent.
-				r.keep = true
-				for _, step := range r.place.Proj {
-					r.keep = r.keep && step.Kind == ProjField
-				}
+				r.keep = c.steady(r.place)
 			}
 			// What the other local keeps in one reach is one reach of this one.
 			r.sum = false
@@ -2166,10 +2176,7 @@ func (c *staleCheck) lend(local int32, arg Arg, deferred bool, captured bool) {
 		return
 	}
 	made, through, ok := c.resolve(o.Place, []Proj{})
-	keep := deferred && arg.Pass != PassLend && through < 0
-	for _, step := range o.Place.Proj {
-		keep = keep && step.Kind == ProjField
-	}
+	keep := deferred && arg.Pass != PassLend && through < 0 && c.steady(o.Place)
 	by := int32(0)
 	if deferred && (captured || arg.Pass == PassInout) && arg.Pass != PassLend && through >= 0 && c.namedBorrow(o.Place) {
 		by = through + 1

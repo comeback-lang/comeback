@@ -5757,6 +5757,9 @@ Do the work in the literal that has the result:
             touch(&c)
         }()
 
+Inside that literal the result is in one place until the literal returns, so a function
+literal written there, deferred or not, may name it and may give it another value.
+
 A result that surely holds a value where the defer statement stands, and wherever the
 function is left after it, is not handed over: it stays in its place, and any number of
 deferred calls may borrow it.

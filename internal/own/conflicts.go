@@ -998,11 +998,6 @@ func (c *checker) heldByDefer(x clash, l loan, what string, lent string) {
 			}
 			d.Related = []diag.Label{given}
 			d.Help = []string{"use " + what + " for the last time before the `defer` statement", "or name in the literal the variable that owns the value, in place of the borrow: the literal then uses that variable as it is when the function returns"}
-			if !l.place.Global && c.f.Locals[l.place.Root].Holder != mir.NotHolder {
-				// The variable that owns the value is a result of the function around
-				// the literal that the statement stands in, which has it for its run only.
-				d.Help = []string{"give " + what + " its last value before the `defer` statement", "or do this work at the end of the function literal, in place of the `defer` statement"}
-			}
 		case l.kind == loanExcl && c.p.Types.Under(mir.PlaceType(c.p, c.f, l.place)) == types.KindFunc:
 			// A function value that a deferred call is made through, or is lent.
 			verb := did(x.acc.how)

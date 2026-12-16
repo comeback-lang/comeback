@@ -1,0 +1,2 @@
+panic: no
+  at result_in_literals_inside_deferred_literal.cb:26:3, in main.check

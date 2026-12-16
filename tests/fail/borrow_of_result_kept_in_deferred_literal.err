@@ -1,0 +1,28 @@
+error[E0812]: `out` is changed while `name` borrows from it for writing
+  at fail/borrow_of_result_kept_in_deferred_literal.cb:23:3
+   |
+22 |         name := &out.name
+   |                 ~~~~~~~~~ `name` borrows `out` here, to write through it
+23 |         out = made("y")
+   |         ^^^^^^^^^^^^^^^ `out` is changed here
+24 |         name += "z"
+   |         ~~~~~~~~~~~ `name` is written through here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+help: use `name` for the last time before this, or reach the value through `name` until then
+
+error[E0810]: `out` is changed while it is lent to a deferred call
+  at fail/borrow_of_result_kept_in_deferred_literal.cb:35:3
+   |
+34 |         defer show(out)
+   |                    ~~~ `out` is lent to a deferred call here, until the function returns
+35 |         out = made("z")
+   |         ^^^^^^^^^^^^^^^ `out` is changed here
+36 |     }()
+   |     ~ the deferred call runs here
+   |
+note: a deferred call holds what it was lent from the `defer` statement to the return of the function: until then the value may be read, and may not be changed, moved or freed
+help: give the deferred call a value of its own: a copy or a `clone`
+help: or defer a function literal that names `out`: a literal uses the variable as it is when the function returns
+
+cb: found 2 errors; run `cb explain E0812` to read more about the first
