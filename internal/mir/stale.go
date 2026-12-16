@@ -88,20 +88,25 @@ const (
 // every block: most of what the pass takes of memory. Both are looked at when a block
 // was followed to its end, so a function may go past them by what one block takes;
 // the one statement that takes much alone, where the calls that were held back run,
-// looks at the work itself.
+// looks at the work itself. All of this is while the pass learns what the borrows
+// refer to: a function that was followed to its end is judged in full, whatever that
+// takes.
 //
 // The functions of the run cases of the test suite take less than a hundredth of
 // either. A function with dozens of borrows that are given one another's places in a
-// loop takes more than any limit, as does a long row of borrows that are each made
-// from the one before over a thousand blocks, and the pass says nothing of it: the ownership checker has accepted the function, and this pass is there to check
-// that work a second time, where it can do so in a time and in a memory that the one
-// who waits for cb can bear. A way to follow such a function with less work knows less
-// of it, and what it would find are mostly places that it takes for one where they are
-// two: a correct program that does not compile.
+// loop takes more than any limit, as does a row of some hundreds of borrows that are
+// each made from the one before, over some thousands of blocks, and the pass says
+// nothing of it: the ownership checker has accepted the function, and this pass is
+// there to check that work a second time, where it can do so in a time and in a memory
+// that the one who waits for cb can bear. A way to follow such a function with less
+// work knows less of it, and what it would find are mostly places that it takes for one
+// where they are two: a correct program that does not compile. A row of up to about a
+// hundred borrows stays within what each borrow adds, and is checked over any number
+// of blocks: what that takes grows with the length of the function.
 const (
 	maxWork  = 1 << 27
 	workEach = 256
-	maxHeld  = 1 << 19
+	maxHeld  = 1 << 20
 	heldEach = 4
 	heldFrom = 16
 )
@@ -1998,7 +2003,9 @@ func (c *staleCheck) changed(targets []reach, through int32, skip int32) {
 // A value that holds several things, as a function value does and a deferred call in
 // a loop, was made through all of them, and the list of what it was made from says
 // nothing of the way one write of it goes. There the place that is written tells, by
-// the borrow it was reached by itself.
+// the borrow it was reached by itself; or, where both are variables that hold a window
+// and the call's place was followed to its end, by being the place of an element, as
+// leaves has it for any such variable.
 //
 // The pass counts the places a borrow was given since only to maxBack, and a local
 // that was made from a borrow on one way may refer to another place on another way.
@@ -2009,13 +2016,15 @@ func (c *staleCheck) spared(target reach, r reach, through int32) bool {
 		return false
 	}
 	if c.st[through].many {
-		return (target.by == r.by || target.led == r.by) && c.leaves(target, r)
+		same := target.by == r.by || target.led == r.by
+		return (same || (c.windowed(target) && !c.declared(r.by-1) && !r.deep)) && c.leaves(target, r)
 	}
 	if !(r.back == 0 && through == r.by-1) && !among(c.st[through].from, asThen(r.by-1, r.back)) {
 		return false
 	}
-	// Where leaves says no of a place that is written and was not followed to its
-	// end, its length was nothing to go by: there the borrow decides, while the count
+	// Where leaves says yes, the write frees nothing of the call's place. Its no says
+	// little of a place that is written and was not followed to its end, whose length
+	// is that of the part that was followed: there the borrow decides, while the count
 	// tells one time from another.
 	return c.leaves(target, r) || (target.deep && r.back < maxBack)
 }
@@ -2025,11 +2034,12 @@ func (c *staleCheck) spared(target reach, r reach, through int32) bool {
 // inPlace has it for storage. A variable that holds a window refers to the elements,
 // and what is written by such a variable is an element or a part of one: cb accepts no
 // other write through a window. A write that goes as far as the call's place is then a
-// write of an element, which frees none of them and moves none: one that was reached
-// by the same variable, or by any other variable that holds a window, a window of
-// that window among them, where the call's place was followed to its end. There the
-// variable and the length decide, and the steps are not looked at. Any other write is
-// held to what inPlace says of a local that holds what a place owns.
+// write of an element, which frees none of them and moves none, when it was reached by
+// the same variable. It is one too when it was reached by any other variable that holds
+// a window, a window of that window among them, but only where the call's place was
+// followed to its end. There the variable and the length decide, and the steps are not
+// looked at. Any other write is held to what inPlace says of a local that holds what a
+// place owns.
 func (c *staleCheck) leaves(target reach, r reach) bool {
 	if c.declared(r.by - 1) {
 		return inPlace(target, r, true)
@@ -2038,15 +2048,21 @@ func (c *staleCheck) leaves(target reach, r reach) bool {
 		if target.by == r.by || target.led == r.by {
 			return true
 		}
-		by := target.by
-		if by == 0 {
-			by = target.led
-		}
-		if by != 0 && !c.declared(by-1) && !r.deep {
+		if c.windowed(target) && !r.deep {
 			return true
 		}
 	}
 	return inPlace(target, r, false)
+}
+
+// windowed reports whether a place that is written was reached by a variable that holds a
+// window: the borrow it was reached by itself, or the one that led to what reached it.
+func (c *staleCheck) windowed(target reach) bool {
+	by := target.by
+	if by == 0 {
+		by = target.led
+	}
+	return by != 0 && !c.declared(by-1)
 }
 
 // inPlace reports whether a write to a place leaves where it is what a local refers

@@ -1023,6 +1023,70 @@ func TestDeferredCallAndBorrowThatMovesOn(t *testing.T) {
 	if c.st[1].stale == 0 {
 		t.Errorf("a write of a value that holds several things, by the borrow, to what owns the call's place left it good")
 	}
+	// Where the borrow and the way of the write are both variables that hold a window,
+	// the write is one of an element, also when the value holds several things.
+	element := []reach{{place: fieldsOf(ruleS, 0), made: []int32{}, by: 2}}
+	several := func() {
+		held(0)
+		c.st[0].many = true
+	}
+	several()
+	c.changed(element, 0, -1)
+	if c.st[1].stale == 0 {
+		t.Errorf("a write of a value that holds several things, by a window, left good what a call reaches by a borrow that was declared with `&`")
+	}
+	c.f.Locals[ruleW].Ref = false
+	several()
+	c.changed(element, 0, -1)
+	if c.st[1].stale != 0 {
+		t.Errorf("a write of a value that holds several things, by another window, made the place of an element stale")
+	}
+	several()
+	c.changed([]reach{{place: fieldsOf(ruleS, 0), made: []int32{}, led: 2}}, 0, -1)
+	if c.st[1].stale != 0 {
+		t.Errorf("a write of a value that holds several things, by what another window led to, made the place of an element stale")
+	}
+	several()
+	c.changed([]reach{{place: fieldsOf(ruleS), made: []int32{}, by: 2}}, 0, -1)
+	if c.st[1].stale == 0 {
+		t.Errorf("a write of a value that holds several things, by another window, to what owns the call's place left it good")
+	}
+	several()
+	c.st[1].reach[0].deep = true
+	c.changed(element, 0, -1)
+	if c.st[1].stale == 0 {
+		t.Errorf("a write of a value that holds several things, by another window, left good a place of the call that was not followed to its end")
+	}
+	further := fieldsOf(ruleS, 0, 1)
+	several()
+	c.changed([]reach{{place: further, made: []int32{}, by: 2}}, 0, -1)
+	if c.st[1].stale != 0 {
+		t.Errorf("a write of a value that holds several things, by another window, to a part of the call's place made it stale")
+	}
+	several()
+	c.st[1].reach[0].deep = true
+	c.st[1].reach[0].made = []int32{5, 0, 0}
+	c.changed([]reach{{place: further, made: []int32{5, 0, 0}, by: 2}}, 0, -1)
+	if c.st[1].stale == 0 {
+		t.Errorf("a write of a value that holds several things, by another window, left good a place of the call that goes on from the one that is written, where a borrow ties the two together")
+	}
+	several()
+	c.changed([]reach{{place: further, made: []int32{}}}, 0, -1)
+	if c.st[1].stale == 0 {
+		t.Errorf("a write of a value that holds several things, by no borrow, to a part of the call's place left it good")
+	}
+	several()
+	c.changed([]reach{{place: fieldsOf(ruleS, 0), made: []int32{}}}, 0, -1)
+	if c.st[1].stale == 0 {
+		t.Errorf("a write of a value that holds several things, by no borrow, left good what a call reaches by a window")
+	}
+	c.f.Locals[ruleV].Ref = true
+	several()
+	c.changed(element, 0, -1)
+	if c.st[1].stale == 0 {
+		t.Errorf("a write of a value that holds several things, by a borrow that was declared with `&`, left good what a call reaches by a window")
+	}
+	c.f.Locals[ruleV].Ref = false
 
 	// What two deferred calls took at two times are two reaches of the place, and two
 	// states that differ in the time are not alike.

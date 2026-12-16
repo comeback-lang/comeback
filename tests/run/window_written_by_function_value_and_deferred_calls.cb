@@ -54,6 +54,40 @@ func copied(h inout H) {
 	}
 }
 
+// counted has a function value that also holds a counter: what it writes by the window
+// of the window is an element all the same.
+func counted(h inout H) {
+	w := &h.all[0:]
+	u := &w[1:]
+	k := 0
+	defer func() { println("counted", w[1].v) }()
+	f := func() {
+		k++
+		u[0] = T{v: k, kids: []T{{v: 8}}}
+	}
+	f()
+	f()
+}
+
+// handed has a function value that holds a parameter too, called by another one.
+func handed(h inout H, n int) {
+	w := &h.all[0:]
+	u := &w[1:]
+	defer func() { println("handed", w[1].v, len(w[1].kids)) }()
+	f := func() { u[0].v = n }
+	g := func() { f() }
+	g()
+}
+
+// later has the function value itself deferred: it runs before the literal reads.
+func later(h inout H) {
+	w := &h.all[0:]
+	u := &w[1:]
+	defer func() { println("later", w[1].v) }()
+	f := func() { u[0].v = 10 }
+	defer f()
+}
+
 func main() {
 	h := H{all: []T{{v: 1}, {v: 2}, {v: 3}}}
 	valued(&h)
@@ -63,5 +97,11 @@ func main() {
 	nested(&h)
 	println(h.all[1].v, len(h.all))
 	copied(&h)
+	println(h.all[1].v, len(h.all))
+	counted(&h)
+	println(h.all[1].v, len(h.all[1].kids))
+	handed(&h, 9)
+	println(h.all[1].v, len(h.all))
+	later(&h)
 	println(h.all[1].v, len(h.all))
 }
