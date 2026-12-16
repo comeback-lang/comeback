@@ -1,0 +1,46 @@
+error[E1303]: the result `out` may hold no value when the function recovers from a panic
+  at fail/recover_result_moved_across_call.cb:20:2
+   |
+17 |     defer func() { recover() }()
+   |     ~~~~~ the deferred call can stop a panic, and the function then returns
+18 |     out = []string{"a"}
+19 |     held := out
+   |             ~~~ `out` is moved here
+20 |     read(len(held))
+   |     ^^^^^^^^^^^^^^^ a panic in this call can be recovered, and `out` holds no value then
+   |
+note: after a recovery a function returns what its named results hold, so each of them holds a value wherever a panic can come from
+note: a slice is a move type: the function gives it away, and gets no value back for it on the way of a panic
+help: leave a value behind: write `replace(&out, []string{})` in the place of `out`
+help: or move a copy of it: `clone(out)`
+
+error[E1303]: the result `out` may hold no value when the function recovers from a panic
+  at fail/recover_result_moved_across_call.cb:28:2
+   |
+26 |     defer func() { recover() }()
+   |     ~~~~~ the deferred call can stop a panic, and the function then returns
+27 |     out = []string{"a"}
+28 |     eat(out)
+   |     ^^^^^^^^ a panic in this call can be recovered, and `out` holds no value then
+   |         ~~~ `out` is moved into the call
+   |
+note: after a recovery a function returns what its named results hold, so each of them holds a value wherever a panic can come from
+note: a slice is a move type: the function gives it away, and gets no value back for it on the way of a panic
+help: leave a value behind: write `replace(&out, []string{})` in the place of `out`
+help: or move a copy of it: `clone(out)`
+
+error[E1303]: the result `f` may hold no value when the function recovers from a panic
+  at fail/recover_result_moved_across_call.cb:37:3
+   |
+34 |     defer func() { recover() }()
+   |     ~~~~~ the deferred call can stop a panic, and the function then returns
+  ...
+37 |         keep(f)
+   |         ^^^^^^^ a panic in this call can be recovered, and `f` holds no value then
+   |              ~ `f` is moved into the call
+   |
+note: after a recovery a function returns what its named results hold, so each of them holds a value wherever a panic can come from
+note: a `File?` holds a type with a cleanup method, which makes it a move type: the function gives it away, and gets no value back for it on the way of a panic
+help: leave `none` behind: write `take(&f)` in the place of `f`
+
+cb: found 3 errors; run `cb explain E1303` to read more about the first

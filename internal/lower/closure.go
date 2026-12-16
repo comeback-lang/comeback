@@ -710,12 +710,18 @@ func (l *lowerer) deferStmt(node int32) {
 		param.Whole = param.Ref && whole
 		params = append(params, param)
 	}
+	hands := held.term.Kind == mir.TermCall && l.prog.Funcs[held.term.Func].Recovers && held.union == types.Invalid && !held.print
+	if hands {
+		// The function behind the statement hands the panic on to the one it calls.
+		params = append(params, l.panicPassed(span))
+	}
 	l.defers++
 	name := l.f.Name + ".defer" + strconv.Itoa(l.defers)
 	fn := l.thunk(name, span, params, []types.Type{}, 0, func(ps []int32, rs []int32) {
+		l.f.Recovers = hands
 		rest := func(from int) []mir.Arg {
 			out := []mir.Arg{}
-			for i := from; i < len(ps); i++ {
+			for i := from; i < len(args); i++ {
 				if showAs[i] != 0 {
 					o := l.shownAs(mir.Copy(mir.LocalPlace(ps[i]), l.f.Locals[ps[i]].Type), showAs[i], false, span)
 					o.Type = takes[i]
@@ -723,6 +729,10 @@ func (l *lowerer) deferStmt(node int32) {
 					continue
 				}
 				out = append(out, forward(ps[i], l.f.Locals[ps[i]].Type, onward[i]))
+			}
+			if hands {
+				passed := ps[len(ps)-1]
+				out = append(out, mir.Arg{Value: mir.Copy(mir.LocalPlace(passed), l.f.Locals[passed].Type), Pass: mir.PassCopy})
 			}
 			return out
 		}

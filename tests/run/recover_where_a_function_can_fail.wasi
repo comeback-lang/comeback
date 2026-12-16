@@ -1,0 +1,2 @@
+panic: x
+  at recover_where_a_function_can_fail.cb:17:3, in main.a

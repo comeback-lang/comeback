@@ -1,0 +1,13 @@
+error[E0704]: the result `_` has no value where the function returns
+  at fail/result_named_blank_without_value.cb:5:3
+  |
+3 | func get(b bool) (_ *int, n int) {
+  |                   ~ `_` is declared here without a value
+4 |     if b {
+5 |         return
+  |         ^^^^^^ the function returns here, and `_` was never assigned
+  |
+note: `*int` has no zero value, so `_` holds nothing until it is assigned
+help: give the value in every `return`, or give the result a name: nothing can be assigned to `_`
+
+cb: found 1 error; run `cb explain E0704` to read more about it

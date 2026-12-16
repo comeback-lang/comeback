@@ -63,6 +63,7 @@ const (
 	BuiltinPanic
 	BuiltinPrint
 	BuiltinPrintln
+	BuiltinRecover
 	BuiltinReplace
 	BuiltinSwap
 	BuiltinTake
@@ -98,7 +99,7 @@ var builtinNames = []string{
 	BuiltinClone: "clone", BuiltinCopy: "copy", BuiltinDelete: "delete", BuiltinLen: "len",
 	BuiltinMake: "make", BuiltinMax: "max", BuiltinMin: "min", BuiltinNew: "new",
 	BuiltinPanic: "panic", BuiltinPrint: "print", BuiltinPrintln: "println",
-	BuiltinReplace: "replace", BuiltinSwap: "swap", BuiltinTake: "take",
+	BuiltinRecover: "recover", BuiltinReplace: "replace", BuiltinSwap: "swap", BuiltinTake: "take",
 	BuiltinPtr: "unsafe.Ptr", BuiltinCell: "unsafe.Cell", BuiltinAddr: "unsafe.Addr",
 	BuiltinSliceData: "unsafe.SliceData", BuiltinStringData: "unsafe.StringData",
 	BuiltinAdd: "unsafe.Add", BuiltinSizeof: "unsafe.Sizeof", BuiltinAlignof: "unsafe.Alignof",
@@ -267,6 +268,17 @@ type Func struct {
 	// written, and Deferred is set for a literal that a `defer` statement calls.
 	Defers   []int32
 	Deferred bool
+	// DeferTo has, for each statement of Defers, the function that it names: a literal, a
+	// function, or a method of a type that is no interface. It is -1 where the call goes
+	// through a value, and what it calls is known only when the program runs.
+	DeferTo []int32
+	// Recovers is the first call of `recover` in the body, not counting what function
+	// literals in it call, or 0: such a function can stop a panic for a function that
+	// defers it. Recovery is the first `defer` statement of this function that names such a
+	// function, and 0 when there is none: a panic that comes out of this function may then
+	// end in it, and it returns.
+	Recovers int32
+	Recovery int32
 }
 
 // shown names the function in a message: its name, or what a function without one is.
@@ -929,6 +941,7 @@ func checkAll(tree syntax.Tree, packages []Package, imports []Import, goal int, 
 	c.current = c.pkg
 	c.resolveAll()
 	c.bodies()
+	c.recoveries()
 	c.checkUnions()
 	c.sizes()
 	c.throughInterfaces()
@@ -1244,7 +1257,7 @@ func (c *checker) declareError() {
 // the compiler does not implement. A program that uses one is not misspelling anything.
 func later(name string) (string, bool) {
 	switch name {
-	case "close", "complex", "imag", "real", "recover", "shared":
+	case "close", "complex", "imag", "real", "shared":
 		return "builtin function", true
 	case "comparable", "complex64", "complex128":
 		return "predeclared type", true

@@ -5,6 +5,7 @@ import (
 
 	"github.com/comeback-lang/comeback/internal/check"
 	"github.com/comeback-lang/comeback/internal/mir"
+	"github.com/comeback-lang/comeback/internal/source"
 	"github.com/comeback-lang/comeback/internal/types"
 )
 
@@ -46,6 +47,68 @@ func (l *lowerer) thrown(node int32) mir.Operand {
 		}
 	}
 	return l.give(l.value(node, l.info.Any))
+}
+
+// asks builds the block in which a function that can stop a panic asks whether one of its
+// deferred calls recovered it, and what follows: the return of what the named results
+// hold, or the unwinding. recovered is the local that says so. It returns the block and
+// the results that are variables of the body, which a function that can fail gathers into
+// its one result.
+func (l *lowerer) asks(recovered int32) (int32, []int32) {
+	cf := l.info.Funcs[l.fn]
+	end := source.Span{Start: l.f.Span.End - 1, End: l.f.Span.End}
+	values, results := []mir.Operand{}, []int32{}
+	if cf.Fails {
+		for _, obj := range cf.Results {
+			place := l.variable(obj)
+			values = append(values, mir.Copy(place, l.info.Objects[obj].Type))
+			results = append(results, place.Root)
+		}
+	}
+	back := l.block()
+	l.cur = back
+	if cf.Fails {
+		l.succeed(values, end)
+		l.emit(mir.Stmt{Kind: mir.StmtEnd, Locals: results, Span: end})
+	}
+	l.end(mir.Term{Kind: mir.TermReturn, Span: end})
+	onward := l.block()
+	l.cur = onward
+	l.emit(mir.Stmt{Kind: mir.StmtEnd, Locals: results, Span: end})
+	l.end(mir.Term{Kind: mir.TermResume, Span: end})
+	asked := l.block()
+	l.cur = asked
+	l.end(mir.Term{Kind: mir.TermBranch, A: mir.Copy(mir.LocalPlace(recovered), types.Bool), Then: back, Else: onward, Span: end})
+	return asked, results
+}
+
+// panicPassed returns the parameter that a function which recovers has for the panic: the
+// address of the place that holds it in the function that can stop it.
+func (l *lowerer) panicPassed(span source.Span) mir.Local {
+	return mir.Local{Kind: mir.LocalParam, Type: l.info.Types.Raw(types.Invalid), Span: span}
+}
+
+// recovered lowers `recover()`: the package `runtime` takes the panic out of the place that
+// the function was given the address of, when there is one, and hands its value over.
+func (l *lowerer) recovered(t types.Type, span source.Span) mir.Operand {
+	passed := mir.Zero(l.info.Types.Raw(types.Invalid))
+	if l.f.Recovers {
+		passed = mir.Copy(mir.LocalPlace(l.f.Params[len(l.f.Params)-1]), passed.Type)
+	}
+	dest := mir.LocalPlace(l.temp(t, span))
+	l.invoke(mir.Term{Kind: mir.TermCall, Func: l.runtimeFunc("recovered"), Args: []mir.Arg{{Value: passed, Pass: mir.PassCopy}}, Dests: []mir.Place{dest}, Span: span})
+	return mir.Copy(dest, t)
+}
+
+// runtimeFunc returns a function of the package `runtime`, which is part of every program.
+func (l *lowerer) runtimeFunc(name string) int32 {
+	for fi, f := range l.info.Funcs {
+		if f.Name == name && !f.Method && l.info.Packages[f.Pkg].Held {
+			return l.funcAt[fi]
+		}
+	}
+	broken("a program without the function `" + name + "` of the package `runtime`")
+	return 0
 }
 
 // panics reports whether a terminator may panic.
@@ -148,6 +211,29 @@ func (l *lowerer) unwinds() {
 			}
 		}
 	}
+	// before reports whether a panic comes out of a block before the deferred calls have
+	// run. They have where one of them panicked at a return.
+	before := func(i int) bool {
+		t := l.f.Blocks[i].Term
+		return reached[i] && panics(t.Kind) && len(l.order) > 0 && !(t.Kind == mir.TermAssert && t.Panic == mir.PanicDeferred)
+	}
+	// In a function that can stop a panic the frees end in the block asked, and the results
+	// that are variables of the body are not freed before it.
+	asked, isResult := int32(0), map[int32]bool{}
+	if l.f.Stops {
+		l.f.Locals[deferred.Dest.Root].Type = types.Bool
+		for i := 0; i < count && asked == 0; i++ {
+			if !before(i) {
+				continue
+			}
+			to, results := l.asks(deferred.Dest.Root)
+			asked = to
+			for _, r := range results {
+				isResult[r] = true
+			}
+		}
+	}
+	made := len(l.f.Blocks) // the first block of the chains
 	// rest has the block that ends a local and goes on with the block of the locals
 	// below it: its key is the local and that block, 0 for none. first has the block a
 	// panic comes to when the function has deferred calls, which run before anything
@@ -162,12 +248,16 @@ func (l *lowerer) unwinds() {
 		span := l.f.Blocks[i].Term.Span
 		any := false
 		to := int32(0)
+		defers := before(i)
+		if defers {
+			to = asked
+		}
 		for k := 0; k < locals; k++ {
 			if at[i][k/64]&(uint64(1)<<uint(k%64)) == 0 || !owns[k] {
 				continue
 			}
 			any = true
-			if kind := l.f.Locals[k].Kind; kind == mir.LocalParam || kind == mir.LocalResult {
+			if kind := l.f.Locals[k].Kind; kind == mir.LocalParam || kind == mir.LocalResult || to == asked && defers && isResult[int32(k)] {
 				continue
 			}
 			key := strconv.Itoa(k) + " " + strconv.Itoa(int(to))
@@ -183,8 +273,6 @@ func (l *lowerer) unwinds() {
 			}
 			to = next
 		}
-		// The deferred calls have run where one of them panicked at a return.
-		defers := len(l.order) > 0 && !(l.f.Blocks[i].Term.Kind == mir.TermAssert && l.f.Blocks[i].Term.Panic == mir.PanicDeferred)
 		if !any && !defers {
 			continue // the panic leaves the function with nothing to do on the way
 		}
@@ -218,18 +306,18 @@ func (l *lowerer) unwinds() {
 	// round for every block of the chain. The new blocks are put in the other order.
 	total := len(l.f.Blocks)
 	turned := func(b int32) int32 {
-		if int(b) < count {
+		if int(b) < made {
 			return b
 		}
-		return int32(count + total - 1 - int(b))
+		return int32(made + total - 1 - int(b))
 	}
 	blocks := []mir.Block{}
-	for i := 0; i < count; i++ {
+	for i := 0; i < made; i++ {
 		b := l.f.Blocks[i]
 		b.Term.Unwind = turned(b.Term.Unwind)
 		blocks = append(blocks, b)
 	}
-	for i := total - 1; i >= count; i-- {
+	for i := total - 1; i >= made; i-- {
 		b := l.f.Blocks[i]
 		if b.Term.Kind == mir.TermGoto {
 			b.Term.Then = turned(b.Term.Then)

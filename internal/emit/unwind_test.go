@@ -2,6 +2,7 @@ package emit_test
 
 import (
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -186,5 +187,61 @@ func TestNoPanicNoPersonality(t *testing.T) {
 	}
 	if strings.Contains(wasm, "uwtable") {
 		t.Error("a module of WebAssembly asks for tables to unwind by")
+	}
+}
+
+// recovering is a program in which one function can stop a panic, and in which a function
+// that calls recover is also called, and deferred, where it has none to stop.
+const recovering = `package main
+
+func catch() { recover() }
+
+func stops(list []int) (out int) {
+	defer catch()
+	return list[2]
+}
+
+func passes(list []int, f func()) int {
+	catch()
+	defer f()
+	return list[2]
+}
+
+func main() { println(stops([]int{1}), passes([]int{1}, catch)) }
+`
+
+// TestRecoveryIsHandedOn: the place of a panic goes from the function that stops it to the
+// call that it defers, and everything else that calls recover is handed none.
+func TestRecoveryIsHandedOn(t *testing.T) {
+	ir := emitText(t, "p.cb", recovering, emit.Options{})
+	all := definitions(ir)
+	stopping := 0
+	for _, m := range regexp.MustCompile(`(?m)^@cb\.at\.\d+ = internal constant { i32, i32, i32, i32, i32 } .* i32 (\d+) }$`).FindAllStringSubmatch(ir, -1) {
+		marks, err := strconv.Atoi(m[1])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if marks&32 != 0 {
+			stopping++
+		}
+	}
+	if stopping == 0 {
+		t.Errorf("no record says that a function stops the panic:\n%s", ir)
+	}
+	if body := all["main.stops"]; !strings.Contains(body, "@runtime.again(") {
+		t.Errorf("`main.stops` does not raise again the panic that nothing recovered:\n%s", body)
+	}
+	for _, name := range []string{"main.passes", "main.main"} {
+		if body := all[name]; strings.Contains(body, "@runtime.again(") {
+			t.Errorf("`%s` stops no panic and raises one again:\n%s", name, body)
+		}
+	}
+	for name, body := range all {
+		for _, call := range regexp.MustCompile(`(call|invoke) void @main\.catch\([^\n]*`).FindAllString(body, -1) {
+			none := strings.Contains(call, "ptr null)")
+			if hands := strings.HasPrefix(name, "main.stops"); none == hands {
+				t.Errorf("`%s` calls `main.catch` by: %s", name, call)
+			}
+		}
 	}
 }

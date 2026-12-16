@@ -1,6 +1,9 @@
 package check
 
 import (
+	"strconv"
+	"strings"
+
 	"github.com/comeback-lang/comeback/internal/diag"
 	"github.com/comeback-lang/comeback/internal/source"
 	"github.com/comeback-lang/comeback/internal/syntax"
@@ -28,20 +31,34 @@ func (c *checker) deferStmt(node int32) {
 	}
 	x := c.expr(n.A)
 	c.deferring = before
-	if c.fn >= 0 {
-		f := c.info.Funcs[c.fn]
-		f.Defers = append(f.Defers, node)
-		c.info.Funcs[c.fn] = f
+	call, names := c.info.Calls[inner], int32(-1)
+	if call.Kind == CallFunc || call.Kind == CallMethod {
+		names = call.Func
 	}
 	if callee := c.strip(c.tree.Node(inner).A); c.tree.Node(callee).Kind == syntax.NodeFuncLit && int(first) < len(c.info.Funcs) && c.info.Funcs[first].Decl == callee {
 		// A literal that is deferred runs once, when the function returns.
 		lit := c.info.Funcs[first]
 		lit.Deferred = true
 		c.info.Funcs[first] = lit
+		names = first
 	}
-	call := c.info.Calls[inner]
+	if c.fn >= 0 {
+		f := c.info.Funcs[c.fn]
+		f.Defers = append(f.Defers, node)
+		f.DeferTo = append(f.DeferTo, names)
+		c.info.Funcs[c.fn] = f
+	}
 	if x.mode != modeInvalid && call.Kind == CallBuiltin {
 		switch call.Builtin {
+		case BuiltinRecover:
+			c.report(diag.Diagnostic{
+				Code:    diag.RecoverDeferred,
+				Message: "`defer recover()` never stops a panic",
+				Primary: diag.Label{Span: c.span(n.A), Text: "no deferred function calls `recover` here: it is the deferred call itself"},
+				Related: []diag.Label{{Span: keyword, Text: "`recover` stops a panic when a function that a `defer` statement names calls it"}},
+				Fixes:   []diag.Fix{{Span: c.span(n.A), Replacement: "func() { " + c.tree.Text(n.A) + " }()", Text: "defer a function literal that calls it, which stops the panic and drops its value"}},
+			})
+			return
 		case BuiltinClear, BuiltinCopy, BuiltinDelete, BuiltinSwap, BuiltinWrite,
 			BuiltinAtomicStore, BuiltinAtomicSwap, BuiltinAtomicCompareAndSwap, BuiltinAtomicAdd, BuiltinAtomicAnd, BuiltinAtomicOr:
 			name := "the builtin `" + builtinNames[call.Builtin] + "`"
@@ -131,6 +148,96 @@ func (c *checker) deferredError(node int32, keyword source.Span, x operand) {
 	} else {
 		d.Fixes = append(d.Fixes, diag.Fix{Span: c.span(n.A), Replacement: "func() { " + blanks + " = " + text + " }()", Text: "to discard the error on purpose, defer a function literal that says so"})
 		d.Help = append(d.Help, "to handle the error, defer a function literal that does: `defer func() { "+text+" or { ... } }()`")
+	}
+	c.report(d)
+}
+
+// recoveries finds the functions that can stop a panic, once every body is checked: those
+// with a `defer` statement that names a function which calls `recover`. Such a function
+// returns after a panic, with what its named results hold, so it has to name them.
+//
+// What a function value or an interface value calls is not known where the statement
+// stands. A function that runs that way gets nothing from `recover`.
+func (c *checker) recoveries() {
+	for fi := range c.info.Funcs {
+		f := c.info.Funcs[fi]
+		for i, node := range f.Defers {
+			if f.DeferTo[i] < 0 || c.info.Funcs[f.DeferTo[i]].Recovers == 0 {
+				continue
+			}
+			f.Recovery = node
+			c.info.Funcs[fi] = f
+			c.enterFile(f.File)
+			c.resultsNamed(f, node, c.info.Funcs[f.DeferTo[i]])
+			break
+		}
+	}
+	c.enterFile(c.firstFile(c.goal))
+}
+
+// resultsNamed reports a function that can stop a panic and has results without names. node
+// is the `defer` statement, and by the function that it names.
+func (c *checker) resultsNamed(f Func, node int32, by Func) {
+	if len(f.Results) == 0 || c.info.Objects[f.Results[0]].Name != "" {
+		return
+	}
+	n := c.tree.Node(node)
+	sig := c.tree.Node(c.tree.Node(f.Decl).B)
+	count := c.tree.ListLen(sig.B)
+	first, last := c.span(c.tree.ListAt(sig.B, 0)), c.span(c.tree.ListAt(sig.B, count-1))
+	results := source.Span{Start: first.Start, End: last.End}
+	what, has, label := "its result", "has no name", "this result has no name"
+	if count > 1 {
+		what, has, label = "its results", "have no names", "these results have no names"
+	}
+	name := f.shown()
+	d := diag.Diagnostic{
+		Code:    diag.RecoverUnnamed,
+		Message: name + " can recover from a panic, and " + what + " " + has,
+		Primary: diag.Label{Span: c.span(n.A), Text: "this deferred call can stop a panic, and " + name + " then returns"},
+		Related: []diag.Label{
+			{Span: c.span(by.Recovers), Text: "`recover` is called here"},
+			{Span: results, Text: label},
+		},
+		Notes: []string{"a panic ends the function before any `return` is done, so after a recovery the function returns what its named results hold"},
+	}
+	// The names that the fix gives are new to the function.
+	text := c.tree.Text(f.Decl)
+	fresh := func(want string) string {
+		for strings.Contains(text, want) {
+			want += "_"
+		}
+		return want
+	}
+	named := ""
+	for i := 0; i < count; i++ {
+		if i > 0 {
+			named += ", "
+		}
+		to := fresh("out")
+		if count > 1 {
+			to = fresh("out" + strconv.Itoa(i+1))
+		}
+		named += to + " " + c.tree.Text(c.tree.ListAt(sig.B, i))
+	}
+	if f.Through != 0 {
+		// The one result is a result type under another name.
+		d.Fixes = []diag.Fix{{Span: results, Replacement: "(" + named + ")", Text: "name the whole result: the deferred function can then give it an error"}}
+	} else if sig.C != 0 {
+		whole := source.Span{Start: results.Start, End: c.span(sig.C).End}
+		if count > 1 {
+			whole.Start-- // the parenthesis
+		}
+		d.Help = []string{
+			"name the values, `(" + named + ") ! " + c.tree.Text(sig.C) + "`: after a recovery the function succeeds with what they hold",
+		}
+		if count == 1 {
+			d.Help = append(d.Help, "or name the whole result, `("+named+" ! "+c.tree.Text(sig.C)+")`: a deferred function literal can then give it an error, as in `"+fresh("out")+" = err`")
+		}
+	} else if count > 1 {
+		d.Fixes = []diag.Fix{{Span: results, Replacement: named, Text: "name the results"}}
+	} else {
+		d.Fixes = []diag.Fix{{Span: results, Replacement: "(" + named + ")", Text: "name the result"}}
 	}
 	c.report(d)
 }

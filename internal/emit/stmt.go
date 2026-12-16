@@ -300,7 +300,7 @@ func (e *emitter) assign(s mir.Stmt) {
 	case mir.RvDefer:
 		e.deferCall(s)
 	case mir.RvRunDefers:
-		e.runDefers(s.Span)
+		e.runDefers(s)
 	case mir.RvAddr:
 		at, _ := e.address(s.Base)
 		set(at)

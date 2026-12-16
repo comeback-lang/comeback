@@ -1,0 +1,84 @@
+package main
+
+// What `recover` yields is the value of the panic, which its caller owns from then on: it
+// dies there, or is raised again. The panics that it replaced end with it.
+
+type Res struct{ name string }
+
+func (r inout Res) cleanup() { println("free", r.name) }
+
+func (r Res) Error() string { return "res " + r.name }
+
+type Big struct {
+	a []int
+	r Res
+}
+
+func one() {
+	defer func() {
+		r := recover() or { return }
+		if b := r.(Big) {
+			println("big", len(b.a), b.r.name)
+		}
+		println("end of deferred")
+	}()
+	x := Res{name: "x"}
+	panic(Big{a: []int{1, 2}, r: Res{name: "inside"}})
+}
+
+func two() {
+	defer func() {
+		recover()
+		println("dropped")
+	}()
+	panic(Res{name: "two"})
+}
+
+func three() {
+	defer func() { println("three", (recover() or { return }).(string) or { "no string" }) }()
+	defer func() { panic("second") }()
+	defer func() { panic(Res{name: "replaced2"}) }()
+	panic(Res{name: "replaced1"})
+}
+
+func four() {
+	defer func() {
+		r := recover() or { return }
+		println("outer has it")
+		if e := r.(Res) { println(e.name) }
+	}()
+	func() {
+		defer func() {
+			r := recover() or { return }
+			println("raise again")
+			panic(r)
+		}()
+		panic(Res{name: "again"})
+	}()
+	println("not here")
+}
+
+func five() {
+	defer func() {
+		println("later one", (recover() or { return }).(string) or { "?" })
+	}()
+	defer func() { panic("at return") }()
+	println("five")
+}
+
+func six() (n int) {
+	defer func() { n++ }()
+	defer func() { recover() }()
+	defer func() { n = n * 2 }()
+	n = 5
+	panic(1)
+}
+
+func main() {
+	one()
+	two()
+	three()
+	four()
+	five()
+	println(six())
+}

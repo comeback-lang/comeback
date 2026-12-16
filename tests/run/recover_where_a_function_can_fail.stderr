@@ -1,0 +1,4 @@
+panic: late
+  at recover_where_a_function_can_fail.cb:23:29, in main.b.func1
+  called from recover_where_a_function_can_fail.cb:32:2, in main.b
+  called from recover_where_a_function_can_fail.cb:69:11, in main.main

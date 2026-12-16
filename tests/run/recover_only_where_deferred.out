@@ -1,0 +1,23 @@
+named none
+helper none
+helper none
+named got p1
+literal value none
+named none
+named got p2
+method none
+named got p3
+method got p4
+named none
+named got inner panic
+after inner got p5
+again none
+outer deferred
+named got inner panic
+inner at return none
+inner at return none
+named got p6
+loop got p7
+loop none
+loop none
+main none

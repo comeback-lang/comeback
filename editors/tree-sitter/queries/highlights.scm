@@ -82,7 +82,7 @@
   function: (identifier) @function.builtin)
   (#any-of? @function.builtin
     "append" "cap" "clear" "copy" "delete" "len" "make" "max" "min" "new" "panic"
-    "print" "println" "replace" "swap" "take"))
+    "print" "println" "recover" "replace" "swap" "take"))
 
 ((call_expression
   function: (identifier) @function.builtin.ownership)

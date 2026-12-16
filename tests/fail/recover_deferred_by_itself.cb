@@ -1,0 +1,8 @@
+package main
+
+func work() { println("work") }
+
+func main() {
+	defer recover()
+	work()
+}

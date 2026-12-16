@@ -176,6 +176,9 @@ const (
 	EnumSwitch            = "E1204"
 	EnumConversion        = "E1205"
 	BadEnum               = "E1206"
+	RecoverDeferred       = "E1301"
+	RecoverUnnamed        = "E1302"
+	ResultAcrossPanic     = "E1303"
 )
 
 // Entry is the long explanation of one code, as `cb explain` prints it.
@@ -5576,6 +5579,85 @@ its own, since the members are all of the first type. An alias is the enum itsel
 under a second name, and a second enum has members of its own.
 
     type Mode State           // write: type Mode = State
+`},
+	{RecoverDeferred, "recover deferred by itself", `
+A call of recover stops a panic when a function that a defer statement names makes it.
+In "defer recover()" there is no such function: recover is the deferred call itself. In
+Go the statement compiles and recovers nothing.
+
+Example of the mistake:
+
+    func serve() {
+        defer recover()
+        work()
+    }
+
+Defer a function literal that calls it:
+
+    func serve() {
+        defer func() { recover() }()
+        work()
+    }
+
+recover yields a value only in a function that the defer statement names: a function
+literal, a function, or a method of a type that the statement knows. In a function that
+one of those calls, or that is deferred through a function value or an interface value,
+it yields none, and the panic goes on. A function that can stop a panic is compiled in
+another way than one that cannot, so the statement has to say which it is.
+`},
+	{RecoverUnnamed, "a function that can recover has results without names", `
+When a deferred call recovers a panic, the function with the defer statement returns. The
+panic ended it before any return statement was done, so it returns what its named results
+hold at that point. Results without names hold nothing that the function could return.
+
+Example of the mistake:
+
+    func count(list []string) int {
+        defer func() { recover() }()
+        return work(list)
+    }
+
+Name the result. It starts as the zero value of its type, and the deferred function may
+assign it:
+
+    func count(list []string) (out int) {
+        defer func() {
+            r := recover() or { return }
+            log(r)
+            out = -1
+        }()
+        return work(list)
+    }
+
+A function that can fail has two forms. In "(out int) ! error" the name stands for the
+value of a success: after a recovery the function succeeds with what out holds, unless it
+was returning an error already. In "(out int ! error)" the name stands for the whole
+result, and the deferred function can give it an error.
+
+The rule holds for every function that defers one which calls recover, also one of another
+package. A function that is deferred through a function value or an interface value never
+gets a panic from recover, so it asks for nothing.
+`},
+	{ResultAcrossPanic, "a result that holds no value when a panic is recovered", `
+After a recovery a function returns what its named results hold, so each of them must hold
+a value wherever a panic can come from: every call, every index, every division.
+
+Example of the mistake:
+
+    func names() (out []string) {
+        defer func() { recover() }()
+        out = load()
+        store(out)            // out is moved into the call, which can panic
+        out = []string{}
+        return
+    }
+
+Leave a value behind when the result is given away:
+
+    store(replace(&out, []string{}))
+
+For an optional, take(&out) does the same and leaves none. A result that is not needed
+while the call runs can also live in a variable of its own, and go to the result last.
 `},
 }
 

@@ -328,7 +328,7 @@ var ownershipRules = []rule{
 	{
 		section: values, rule: "A variable of a type with no zero value is given a value before it is used, on every path",
 		runs:  []use{{"moves_followed", "var s Shape"}, {"cleanup_paths", "var r Res\n\tif first {"}, {"cleanup_type_without_zero_value", "var c Count\n\tif first {"}},
-		fails: []string{"variable_used_before_value", "variable_without_value_on_one_path", "interface_variable_without_value", "struct_without_zero_value", "function_type_without_zero", "field_assigned_before_value", "pointer_without_value", "result_never_assigned", "result_without_value", "cleanup_type_used_before_it_has_value", "result_of_cleanup_type_never_assigned", "field_of_struct_holding_cleanup_type_assigned_before_value", "variable_of_cleanup_type_captured_before_value"},
+		fails: []string{"variable_used_before_value", "variable_without_value_on_one_path", "interface_variable_without_value", "struct_without_zero_value", "function_type_without_zero", "field_assigned_before_value", "pointer_without_value", "result_never_assigned", "result_without_value", "result_named_blank_without_value", "cleanup_type_used_before_it_has_value", "result_of_cleanup_type_never_assigned", "field_of_struct_holding_cleanup_type_assigned_before_value", "variable_of_cleanup_type_captured_before_value"},
 	},
 	{
 		section: values, rule: "`clone` makes an owner of its own, for every type that can be copied",

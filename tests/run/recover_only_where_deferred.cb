@@ -1,0 +1,114 @@
+package main
+
+// `recover` yields the value of a panic only in a function that a `defer` statement names,
+// while the function with that statement unwinds. Everywhere else it yields none, whatever
+// panics are on their way: in a function that a deferred one calls, in one that is deferred
+// through a value, at a return, and after another call has recovered the panic.
+
+type stopper interface{ stop() }
+
+type T struct{ n int }
+
+func (t T) stop() { say("method", recover()) }
+
+func say(who string, r sink any?) {
+	v := r or {
+		println(who, "none")
+		return
+	}
+	if s := v.(string) {
+		println(who, "got", s)
+	} else {
+		println(who, "got something")
+	}
+}
+
+func helper() { say("helper", recover()) }
+
+func named() { say("named", recover()) }
+
+func calls() { helper() }
+
+func normal() { defer named() }
+
+func throughHelper() {
+	defer named()
+	defer calls()
+	defer func() { helper() }()
+	panic("p1")
+}
+
+func throughValue() {
+	defer named()
+	f := named
+	defer f()
+	g := func() { say("literal value", recover()) }
+	defer g()
+	panic("p2")
+}
+
+func throughInterface() {
+	defer named()
+	var s stopper = T{n: 1}
+	defer s.stop()
+	panic("p3")
+}
+
+func throughMethod() {
+	t := T{n: 1}
+	defer named()
+	defer t.stop()
+	panic("p4")
+}
+
+func nested() {
+	defer func() {
+		defer func() { say("inner at return", recover()) }()
+		defer func() {
+			inner()
+		}()
+		println("outer deferred")
+	}()
+	defer named2()
+	panic("p5")
+}
+
+func named2() {
+	inner()
+	say("after inner", recover())
+	say("again", recover())
+}
+
+func inner() {
+	defer named()
+	panic("inner panic")
+}
+
+func nestedPasses() {
+	defer named()
+	defer func() {
+		defer func() { say("inner at return", recover()) }()
+	}()
+	panic("p6")
+}
+
+func loop() {
+	for range 3 {
+		defer func() {
+			say("loop", recover())
+		}()
+	}
+	panic("p7")
+}
+
+func main() {
+	normal()
+	throughHelper()
+	throughValue()
+	throughInterface()
+	throughMethod()
+	nested()
+	nestedPasses()
+	loop()
+	say("main", recover())
+}

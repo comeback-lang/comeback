@@ -1,6 +1,10 @@
 package mir
 
-import "strconv"
+import (
+	"strconv"
+
+	"github.com/comeback-lang/comeback/internal/types"
+)
 
 // The blocks a panic comes through. A terminator that may panic names the block to
 // continue at when it does. Such a block is no part of what the function does when
@@ -9,7 +13,10 @@ import "strconv"
 //   - a block that a panic comes through only ends locals and frees what they own, by
 //     their drop flags where it depends on the way, and then goes on unwinding or
 //     continues in another block of that kind;
-//   - nothing else jumps to such a block, and `resume` ends no other block.
+//   - nothing else jumps to such a block, and `resume` ends no other block;
+//   - in a function that can stop a panic, such a block may ask whether one of the
+//     deferred calls recovered it. Then the function goes on in a block of the other kind,
+//     which does nothing but gather the results and return.
 //
 // With that, what is true of a function that returns is not put in question by the
 // blocks that run when it does not, and the passes that follow can treat the two
@@ -26,6 +33,19 @@ func (v *verifier) unwinding() {
 	flagged := func(o Operand) bool {
 		return o.Kind == OperandCopy && !o.Place.Global && len(o.Place.Proj) == 0 && isFlag[o.Place.Root]
 	}
+	// ran has the locals that say whether a panic was recovered.
+	ran := map[int32]bool{}
+	for _, b := range f.Blocks {
+		for _, s := range b.Stmts {
+			if f.Stops && s.Kind == StmtAssign && s.Rv == RvRunDefers && !s.Dest.Global && len(s.Dest.Proj) == 0 && int(s.Dest.Root) < len(f.Locals) && f.Locals[s.Dest.Root].Type == types.Bool {
+				ran[s.Dest.Root] = true
+			}
+		}
+	}
+	// asks reports whether a block ends by asking whether the panic was recovered.
+	asks := func(b Block) bool {
+		return b.Term.Kind == TermBranch && b.Term.A.Kind == OperandCopy && ran[wholeLocal(b.Term.A)]
+	}
 	cleanup := make([]bool, len(f.Blocks))
 	for _, b := range f.Blocks {
 		if b.Term.Unwind != 0 {
@@ -38,7 +58,7 @@ func (v *verifier) unwinding() {
 			if !cleanup[i] {
 				continue
 			}
-			if (b.Term.Kind == TermGoto || b.Term.Kind == TermBranch) && !cleanup[b.Term.Then] {
+			if (b.Term.Kind == TermGoto || b.Term.Kind == TermBranch && !asks(b)) && !cleanup[b.Term.Then] {
 				cleanup[b.Term.Then] = true
 				changed = true
 			}
@@ -53,8 +73,34 @@ func (v *verifier) unwinding() {
 		stmts := f.Blocks[block].Stmts
 		return j >= 0 && j < len(stmts) && stmts[j].Kind == StmtAssign && stmts[j].Rv == RvRunDefers
 	}
+	// back has the blocks that a function which stopped a panic goes on in.
+	back := make([]bool, len(f.Blocks))
+	for i, b := range f.Blocks {
+		if cleanup[i] && asks(b) {
+			back[b.Term.Then] = true
+		}
+	}
+	for changed := true; changed; {
+		changed = false
+		for i, b := range f.Blocks {
+			// The parameters are freed there, by their drop flags where it depends on
+			// the way.
+			branches := b.Term.Kind == TermBranch && flagged(b.Term.A)
+			if back[i] && (b.Term.Kind == TermGoto || branches) && !back[b.Term.Then] {
+				back[b.Term.Then] = true
+				changed = true
+			}
+			if back[i] && branches && !back[b.Term.Else] {
+				back[b.Term.Else] = true
+				changed = true
+			}
+		}
+	}
 	for i, b := range f.Blocks {
 		v.where = "b" + strconv.Itoa(i) + " terminator"
+		if back[i] && b.Term.Kind != TermGoto && b.Term.Kind != TermReturn && !(b.Term.Kind == TermBranch && flagged(b.Term.A)) {
+			v.fail("a function that stopped a panic does more than return")
+		}
 		if b.Term.Kind == TermAssert && b.Term.Panic == PanicDeferred {
 			if !runs(int32(i), len(b.Stmts)-1) {
 				v.fail("a check of deferred calls that does not follow their run")
@@ -83,7 +129,7 @@ func (v *verifier) unwinding() {
 			}
 			continue
 		}
-		if b.Term.Kind != TermResume && b.Term.Kind != TermGoto && !(b.Term.Kind == TermBranch && flagged(b.Term.A)) {
+		if b.Term.Kind != TermResume && b.Term.Kind != TermGoto && !(b.Term.Kind == TermBranch && flagged(b.Term.A)) && !asks(b) {
 			v.fail("a block that a panic comes through does more than end locals and go on unwinding")
 		}
 		for j, s := range b.Stmts {

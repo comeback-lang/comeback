@@ -47,6 +47,7 @@ const (
 	markBarrier  = 4
 	markReport   = 8
 	markEntry    = 16
+	markStops    = 32
 )
 
 // padType is what a pad is given: the panic, and a number that nothing reads.
@@ -174,6 +175,15 @@ func (e *emitter) symbol(at int32) string {
 	return llvmir.Global(e.p.Funcs[at].Name)
 }
 
+// nothing returns what a call that the emitter writes passes for the panic to a function
+// that calls `recover`: none, since only a deferred call has one.
+func (e *emitter) nothing(at int32) string {
+	if e.p.Funcs[at].Recovers {
+		return ", ptr null"
+	}
+	return ""
+}
+
 // runtime returns the name of a function of the package `runtime` that the emitter calls.
 func (e *emitter) runtime(name string) string {
 	at, ok := e.flight.at[name]
@@ -186,7 +196,7 @@ func (e *emitter) runtime(name string) string {
 // Roots returns the functions of the package `runtime` that the emitter may call, by their
 // symbols: a program keeps them, and the module of a program has those it needs.
 func Roots() []string {
-	return []string{"runtime.failed", "runtime.uncomparable", "runtime.raise", "runtime.exhausted", "runtime.strayed", "runtime.replaced", "runtime.unrecovered", "runtime.personality"}
+	return []string{"runtime.failed", "runtime.uncomparable", "runtime.raise", "runtime.exhausted", "runtime.strayed", "runtime.replaced", "runtime.again", "runtime.unrecovered", "runtime.personality"}
 }
 
 // ---- Records
@@ -206,7 +216,13 @@ func (e *emitter) site(span source.Span, marks int) string {
 }
 
 // placed is site for a call that a trace shows whatever the function is.
+//
+// The search for the frame that stops a panic ends at every call of a function that can
+// stop one.
 func (e *emitter) placed(span source.Span, marks int) string {
+	if e.f.Stops && !e.hidden {
+		marks |= markStops
+	}
 	_, line, column := e.p.File.Where(span.Start)
 	return e.record(e.shownName(), e.fileName(span.Start), line, column, marks)
 }
@@ -275,6 +291,10 @@ func (e *emitter) slotOfPanic() string {
 	if e.panicked == "" {
 		e.panicked = "%panicked"
 		e.head = append(e.head, "  %panicked = alloca ptr")
+		if e.f.Stops {
+			// The deferred calls look here for a panic to recover at a return too.
+			e.head = append(e.head, "  store ptr null, ptr %panicked")
+		}
 		e.takes(e.layout.Pointer)
 	}
 	return e.panicked
@@ -296,7 +316,21 @@ func (e *emitter) onward(panicked string, to int32) {
 
 // resume goes on with the unwinding. It is a call, and one that unwinds: once the
 // function is inlined, what it unwinds to is the pad of the call it was inlined at.
+//
+// A function that can stop a panic is where the search for it ended, so the panic is
+// raised once more there when no deferred call recovered it. The search goes on from the
+// call, whose pad leads out of the function.
 func (e *emitter) resume(panicked string) {
+	if e.f.Stops && !e.hidden {
+		e.invoke("", "void "+e.runtime("again")+"(ptr "+panicked+")", e.record("", "", 0, 0, markHidden), e.onwards)
+		e.line("unreachable")
+		return
+	}
+	e.onwards(panicked)
+}
+
+// onwards has the unwinder go on with a panic whose search went past this function.
+func (e *emitter) onwards(panicked string) {
 	e.m.Declare("void @_Unwind_Resume(ptr)")
 	e.line("call void @_Unwind_Resume(ptr " + panicked + ")")
 	e.line("unreachable")
@@ -343,7 +377,7 @@ func (e *emitter) freeing(t types.Type, into string, call string) {
 // cleaning emits the call of the cleanup method of a type, behind a barrier where it can
 // panic.
 func (e *emitter) cleaning(method int32, t types.Type) {
-	call := "void " + e.symbol(method) + "(ptr %p)"
+	call := "void " + e.symbol(method) + "(ptr %p" + e.nothing(method) + ")"
 	if !e.flight.unwinds || !e.flight.panics.Crosses[method] {
 		e.line("call " + call)
 		return
@@ -371,6 +405,8 @@ func (e *emitter) close() {
 	if e.resumes {
 		e.mark("resume")
 		e.resume(e.def("load ptr, ptr " + e.slotOfPanic()))
+		e.body = append(e.body, e.pads...)
+		e.pads = []string{}
 	}
 }
 

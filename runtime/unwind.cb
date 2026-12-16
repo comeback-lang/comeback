@@ -39,6 +39,7 @@ const (
 	markBarrier  = 4  // a cleanup method was called here, which no panic may leave
 	markReport   = 8  // the report called the method Error of a value
 	markEntry    = 16 // the entry of the program, which stops every panic
+	markStops    = 32 // the function has deferred calls that may recover the panic
 )
 
 // A frame is one line of a trace.
@@ -183,6 +184,47 @@ func replaced(old unsafe.Ptr[panicking], next unsafe.Ptr[panicking]) {
 	}
 }
 
+// again raises a panic once more in the function where the search for it had ended, when
+// none of the deferred calls there recovered it. The trace goes on where it was.
+func again(p unsafe.Ptr[panicking]) {
+	search(p)
+}
+
+// recovered takes the panic out of the place where the function that can stop it keeps it,
+// and returns its value. There is none when the place is empty, or the caller was not
+// given one. The panics that this one replaced end with it.
+func recovered(from unsafe.Pointer) any? {
+	unsafe {
+		if from == unsafe.Null {
+			return none
+		}
+		at := unsafe.Ptr[unsafe.Ptr[panicking]](from)
+		p := *at
+		if p == unsafe.Null {
+			return none
+		}
+		*at = unsafe.Null
+		value := unsafe.Read(unsafe.Addr(&p.value))
+		older := p.older
+		free(p)
+		letGo(older)
+		return value
+	}
+}
+
+// letGo ends a panic and the ones it replaced. What they held dies, which may run cleanup
+// methods.
+func letGo(p unsafe.Ptr[panicking]) {
+	unsafe {
+		for p != unsafe.Null {
+			older := p.older
+			end(unsafe.Read(unsafe.Addr(&p.value)))
+			free(p)
+			p = older
+		}
+	}
+}
+
 // unrecovered reports a panic that came to the entry of the program, and ends it. Every
 // function has run its deferred calls and freed what it owned.
 func unrecovered(p unsafe.Ptr[panicking]) {
@@ -190,13 +232,7 @@ func unrecovered(p unsafe.Ptr[panicking]) {
 		toErrorOutput()
 		reportAll(p)
 		toOutput()
-		// What the panics held dies now, and may run cleanup methods.
-		for p != unsafe.Null {
-			older := p.older
-			end(unsafe.Read(unsafe.Addr(&p.value)))
-			free(p)
-			p = older
-		}
+		letGo(p)
 		exit(2)
 	}
 }
@@ -488,6 +524,9 @@ func passing(p unsafe.Ptr[panicking], s site, code uint64) int32 {
 					}
 				case marks&markHidden == 0:
 					note(p, at, 0)
+					if marks&markStops != 0 && p.fatal == 0 {
+						return reasonFound
+					}
 				}
 			}
 			if next == 0 {

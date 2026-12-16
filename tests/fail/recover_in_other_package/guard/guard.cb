@@ -1,0 +1,20 @@
+package guard
+
+// Stop ends a panic that is on its way and says so.
+func Stop() {
+	if recover() != none {
+		println("stopped")
+	}
+}
+
+// Log is a list of lines.
+type Log struct{ Lines int }
+
+// Close ends the panic on its way, if there is one.
+func (l inout Log) Close() {
+	recover()
+	l.Lines = 0
+}
+
+// Note does not call recover itself.
+func Note() { Stop() }

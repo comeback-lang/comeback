@@ -1,0 +1,13 @@
+error[E1301]: `defer recover()` never stops a panic
+  at fail/recover_deferred_by_itself.cb:6:8
+  |
+6 |     defer recover()
+  |     ~~~~~ `recover` stops a panic when a function that a `defer` statement names calls it
+  |           ^^^^^^^^^ no deferred function calls `recover` here: it is the deferred call itself
+  |
+help: defer a function literal that calls it, which stops the panic and drops its value
+  |
+6 |     defer func() { recover() }()
+  |           ++++++++           +++
+
+cb: found 1 error; run `cb explain E1301` to read more about it

@@ -62,6 +62,12 @@ func raise(value sink any) {
 	}
 }
 
+// recovered returns the value of the panic that a deferred call recovers. Here no deferred
+// call ever runs for a panic.
+//
+//cb:nopanic
+func recovered(from unsafe.Pointer) any? { return none }
+
 // exhausted ends the program where no memory is left for what a statement asked for.
 //
 //cb:nopanic

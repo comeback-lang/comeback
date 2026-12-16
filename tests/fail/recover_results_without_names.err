@@ -1,0 +1,63 @@
+error[E1302]: `literal` can recover from a panic, and its result has no name
+  at fail/recover_results_without_names.cb:11:8
+   |
+10 | func literal(list []int) int {
+   |                          ~~~ this result has no name
+11 |     defer func() {
+   |           ^^^^^^^^ this deferred call can stop a panic, and `literal` then returns
+12 |         r := recover() or { return }
+   |              ~~~~~~~~~ `recover` is called here
+   |
+note: a panic ends the function before any `return` is done, so after a recovery the function returns what its named results hold
+help: name the result
+   |
+10 | func literal(list []int) (out int) {
+   |                          ++++    +
+
+error[E1302]: `method` can recover from a panic, and its results have no names
+  at fail/recover_results_without_names.cb:21:8
+   |
+ 6 |     recover()
+   |     ~~~~~~~~~ `recover` is called here
+  ...
+19 | func method(out int) (string, int) {
+   |                       ~~~~~~~~~~~ these results have no names
+20 |     l := Log{lines: 0}
+21 |     defer l.stop()
+   |           ^^^^^^^^ this deferred call can stop a panic, and `method` then returns
+   |
+note: a panic ends the function before any `return` is done, so after a recovery the function returns what its named results hold
+help: name the results
+   |
+19 | func method(out int) (out1 string, out2 int) {
+   |                       ~~~~~~~~~~~~~~~~~
+
+error[E1302]: `fails` can recover from a panic, and its result has no name
+  at fail/recover_results_without_names.cb:26:8
+   |
+25 | func fails() int ! error {
+   |              ~~~ this result has no name
+26 |     defer func() { recover() }()
+   |           ^^^^^^^^^^^^^^^^^^^^^^ this deferred call can stop a panic, and `fails` then returns
+   |                    ~~~~~~~~~ `recover` is called here
+   |
+note: a panic ends the function before any `return` is done, so after a recovery the function returns what its named results hold
+help: name the values, `(out int) ! error`: after a recovery the function succeeds with what they hold
+help: or name the whole result, `(out int ! error)`: a deferred function literal can then give it an error, as in `out = err`
+
+error[E1302]: `alias` can recover from a panic, and its result has no name
+  at fail/recover_results_without_names.cb:33:8
+   |
+32 | func alias() Count {
+   |              ~~~~~ this result has no name
+33 |     defer func() { recover() }()
+   |           ^^^^^^^^^^^^^^^^^^^^^^ this deferred call can stop a panic, and `alias` then returns
+   |                    ~~~~~~~~~ `recover` is called here
+   |
+note: a panic ends the function before any `return` is done, so after a recovery the function returns what its named results hold
+help: name the whole result: the deferred function can then give it an error
+   |
+32 | func alias() (out Count) {
+   |              ++++      +
+
+cb: found 4 errors; run `cb explain E1302` to read more about the first

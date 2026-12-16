@@ -1,0 +1,38 @@
+error[E1302]: `count` can recover from a panic, and its result has no name
+  at fail/recover_in_other_package/main.cb:6:8
+  |
+5 | func count() int {
+  |              ~~~ this result has no name
+6 |     defer guard.Stop()
+  |           ^^^^^^^^^^^^ this deferred call can stop a panic, and `count` then returns
+  at fail/recover_in_other_package/guard/guard.cb:5:5
+  |
+5 |     if recover() != none {
+  |        ~~~~~~~~~ `recover` is called here
+  |
+note: a panic ends the function before any `return` is done, so after a recovery the function returns what its named results hold
+help: name the result
+  |
+5 | func count() (out int) {
+  |              ++++    +
+
+error[E1302]: `lines` can recover from a panic, and its results have no names
+  at fail/recover_in_other_package/main.cb:12:8
+   |
+10 | func lines() (int, string) {
+   |               ~~~~~~~~~~~ these results have no names
+11 |     l := guard.Log{Lines: 1}
+12 |     defer l.Close()
+   |           ^^^^^^^^^ this deferred call can stop a panic, and `lines` then returns
+  at fail/recover_in_other_package/guard/guard.cb:15:2
+   |
+15 |     recover()
+   |     ~~~~~~~~~ `recover` is called here
+   |
+note: a panic ends the function before any `return` is done, so after a recovery the function returns what its named results hold
+help: name the results
+   |
+10 | func lines() (out1 int, out2 string) {
+   |               ~~~~~~~~~~~~~~
+
+cb: found 2 errors; run `cb explain E1302` to read more about the first

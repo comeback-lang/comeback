@@ -90,6 +90,30 @@ var panicRules = []rule{
 	},
 	{
 		section:  unwinding,
+		rule:     "Decision 13: `recover` has the type `any?` and yields the value of a panic only in a function that a `defer` statement names, while the function with the statement unwinds; in every other call it yields none",
+		runs:     []use{{"recover_only_where_deferred", "recover()"}, {"recover_owns_the_value", "panic(r)"}},
+		onlyRuns: "what happens when the program runs",
+	},
+	{
+		section:   unwinding,
+		rule:      "Decision 14: `defer recover()` is an error, with the function literal as its fix",
+		fails:     []string{"recover_deferred_by_itself"},
+		onlyFails: "the literal of the fix is in every case that recovers",
+	},
+	{
+		section: unwinding,
+		rule:    "Decision 15: a function can recover when one of its `defer` statements names a function that calls `recover` itself, in any package, and then its results have names",
+		runs:    []use{{"recover_keeps_the_results", "defer catch()"}, {"recover_only_where_deferred", "defer f()"}},
+		fails:   []string{"recover_results_without_names", "recover_in_other_package"},
+	},
+	{
+		section: unwinding,
+		rule:    "Decision 16: after a recovery a function returns what its named results hold, as a success where it can fail, and the error that it was returning already; a result holds a value wherever a panic can pass",
+		runs:    []use{{"recover_keeps_the_results", "(n int, s string, xs []int, p Res?)"}, {"recover_where_a_function_can_fail", "! error"}},
+		fails:   []string{"recover_result_moved_across_call"},
+	},
+	{
+		section:  unwinding,
 		rule:     "Decision 19: a panic in a deferred call leaves the function after the deferred calls that are left have run, and replaces the panic that was on its way, which the report shows first",
 		runs:     []use{{"panic_in_deferred_call_at_return", "defer "}, {"panic_replaced", "defer "}, {"panic_replaced_twice", "defer "}, {"panic_deferred_itself", "defer panic("}},
 		onlyRuns: "what happens when the program runs",

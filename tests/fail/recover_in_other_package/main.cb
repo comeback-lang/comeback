@@ -1,0 +1,26 @@
+package main
+
+import "example.com/app/guard"
+
+func count() int {
+	defer guard.Stop()
+	return 1
+}
+
+func lines() (int, string) {
+	l := guard.Log{Lines: 1}
+	defer l.Close()
+	return l.Lines, "line"
+}
+
+// The function it defers only calls one that recovers: no panic stops here.
+func noted() int {
+	defer guard.Note()
+	return 1
+}
+
+func main() {
+	println(count(), noted())
+	n, s := lines()
+	println(n, s)
+}

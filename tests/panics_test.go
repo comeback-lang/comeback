@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -18,11 +19,13 @@ import (
 )
 
 // The turns a program is given: every one of the first ones, and then one now and then.
-// A program is done once several turns in a row have not come.
+// A program is done once several turns in a row have not come. One that recovers may do
+// the same with a panic as without it, so it is given more of them.
 const (
-	everyTurn = 48
-	lastTurn  = 600
-	missed    = 3
+	everyTurn       = 48
+	lastTurn        = 600
+	missed          = 3
+	missedRecovered = 12
 )
 
 // unready names the cases whose own `unsafe` code does not stand a panic where it is: a
@@ -35,7 +38,8 @@ var unready = map[string]bool{"unsafe_func": true, "raw_places_move": true}
 // built with the address sanitizer and with checks that fail when their turn has come: one
 // at the start of every function, and every check of the program. It is run again and
 // again, and each time the next check fails. The program must then end as one that panics:
-// with a report and the status 2, having freed everything it owned and nothing twice. The
+// with a report and the status 2, or recover and end as it likes, having freed everything
+// it owned and nothing twice. The
 // sanitizer and its leak checker see to that, whether or not anyone thought of the way.
 //
 // Use `just panics`. Without CB_PANICS the test is skipped.
@@ -90,7 +94,11 @@ func inTurn(t *testing.T, c golden.Case, build golden.Runner, flags []string) in
 		return 0
 	}
 	panicked, same, turn := 0, 0, 1
-	for turn <= lastTurn && same < missed {
+	stops, last := recovers(c), missed
+	if stops {
+		last = missedRecovered
+	}
+	for turn <= lastTurn && same < last {
 		res, err := atTurn(program, turn)
 		if err != nil {
 			t.Errorf("%v, turn %d: %v", flags, turn, err)
@@ -101,7 +109,7 @@ func inTurn(t *testing.T, c golden.Case, build golden.Runner, flags []string) in
 		} else {
 			same = 0
 			panicked++
-			if why := wrongEnd(res); why != "" {
+			if why := wrongEnd(res, stops); why != "" {
 				t.Errorf("%v, turn %d: %s\nexit code %d, standard error:\n%s", flags, turn, why, res.Exit, res.Stderr)
 				return panicked
 			}
@@ -142,13 +150,36 @@ func atTurn(program string, turn int) (golden.Result, error) {
 
 var reportStart = regexp.MustCompile(`(?m)^(panic: |fatal error: )`)
 
-// wrongEnd says what is wrong with how a program ended that a panic left, or "".
-func wrongEnd(res golden.Result) string {
+// recovers reports whether a case calls `recover`.
+func recovers(c golden.Case) bool {
+	files := []string{c.Source}
+	if c.Dir {
+		files = []string{}
+		filepath.WalkDir(c.Source, func(path string, d fs.DirEntry, err error) error {
+			if err == nil && strings.HasSuffix(path, ".cb") {
+				files = append(files, path)
+			}
+			return nil
+		})
+	}
+	for _, path := range files {
+		if text, err := os.ReadFile(path); err == nil && strings.Contains(string(text), "recover()") {
+			return true
+		}
+	}
+	return false
+}
+
+// wrongEnd says what is wrong with how a program ended that a panic left, or that stops
+// panics and may have recovered this one, or "".
+func wrongEnd(res golden.Result, stops bool) string {
 	switch {
 	case strings.Contains(res.Stderr, "AddressSanitizer") || strings.Contains(res.Stderr, "LeakSanitizer"):
 		return "the sanitizer found something"
 	case strings.Contains(res.Stderr, "cb made a mistake"):
 		return "the program says that cb made a mistake"
+	case stops && (res.Exit == 0 || res.Exit == 1):
+		return ""
 	case res.Exit != 2:
 		return "a program that panicked did not end with the status 2"
 	case !reportStart.MatchString(res.Stderr):

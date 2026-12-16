@@ -216,6 +216,18 @@ type Func struct {
 	// statement, a method value, a function under another type. The program has no name
 	// for it, and the trace of a panic does not show it.
 	Made bool
+	// Recovers is set for a function that calls `recover`, and for the function behind a
+	// `defer` statement that names one. Its last parameter is then one that the program
+	// does not see: the address of the place where the function that stops the panic
+	// keeps it, or null when there is none to recover. Only the deferred calls of a
+	// function with Stops are given an address. Every other call passes null.
+	//
+	// Stops is set for a function that can stop a panic: one of its `defer` statements
+	// names a function that Recovers. In the blocks that a panic comes through, its
+	// RvRunDefers has a destination of type `bool`: whether one of the calls recovered
+	// the panic, so that the function returns.
+	Recovers bool
+	Stops    bool
 	// UnsafeBlocks holds the spans of the `unsafe` blocks of the declaration the
 	// function was made from, the blocks of the function literals in it included: a
 	// function literal, a deferred call and a method value are functions of their own,
@@ -489,7 +501,7 @@ const (
 	// parameters and results ends. Args read the locals of its RvDefer statements:
 	// this is where what they were lent is used. A call that panics does not keep the
 	// ones after it from running. The destination is a temporary of type `int` that
-	// nothing reads.
+	// nothing reads, but for a function that Stops.
 	RvRunDefers
 	// RvAddr is the address of the place Base, as a raw pointer. The place stays as
 	// it is: it must hold a value, nothing is lent, and the pointer carries no loan.
@@ -674,7 +686,8 @@ const (
 	// PanicDeferred needs the deferred calls that the statement before it ran to have
 	// returned, every one: RvRunDefers comes right before it in the same block. Where
 	// one panicked the others ran all the same, and then the function unwinds with that
-	// panic, through blocks that run no deferred call. It has no operands.
+	// panic, through blocks that run no deferred call. One of those others may have
+	// recovered the panic: then the check holds. It has no operands.
 	PanicDeferred
 	// PanicInjected is the check that a build for tests has at the start of every
 	// function: it fails when its turn has come. It has no operands.

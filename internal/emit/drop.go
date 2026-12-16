@@ -130,10 +130,15 @@ func (e *emitter) drop(s mir.Stmt) {
 // finish ends a function the emitter wrote for a type, with the one parameter %p, out
 // of what it gathered since the state of the function under construction was set aside.
 func (e *emitter) finish(state saved, comment string, name string) {
+	e.finishWith(state, comment, name, "ptr %p")
+}
+
+// finishWith is finish for a function with other parameters.
+func (e *emitter) finishWith(state saved, comment string, name string, params string) {
 	e.line("ret void")
 	e.guard("cb made a mistake: a value is freed or copied as an alternative it is not; please report it")
 	e.close()
-	lines := []string{"; " + comment, "define internal void " + name + "(ptr %p)" + e.attributes() + e.personality() + " {", "entry:"}
+	lines := []string{"; " + comment, "define internal void " + name + "(" + params + ")" + e.attributes() + e.personality() + " {", "entry:"}
 	lines = append(lines, e.head...)
 	lines = append(lines, e.body...)
 	lines = append(lines, "}")

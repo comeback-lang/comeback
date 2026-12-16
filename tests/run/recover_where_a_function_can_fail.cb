@@ -1,0 +1,74 @@
+package main
+
+// A function that can fail and recovers succeeds with what its named results hold, or fails
+// with the error that it was returning already.
+
+type bad struct{ text string }
+
+func (b bad) Error() string { return b.text }
+
+func a(n int) (out int) ! error {
+	defer func() { recover() }()
+	out = 3
+	if n == 1 {
+		return bad{text: "a fails"}
+	}
+	if n == 2 {
+		panic("x")
+	}
+	return 4
+}
+
+func b(n int) (out string, k int) ! error {
+	defer func() { if n == 3 { panic("late") } }()
+	defer func() { recover() }()
+	out, k = "start", 1
+	if n == 1 {
+		return bad{text: "b fails"}
+	}
+	if n == 2 {
+		panic("x")
+	}
+	return "done", 4
+}
+
+func c() (out string, k int) ! error {
+	defer func() { recover() }()
+	defer func() { panic("late") }()
+	return bad{text: "c fails"}
+}
+
+func d() ! error {
+	defer func() { recover() }()
+	panic("d")
+}
+
+func show(x sink int ! error) {
+	v := x or err {
+		println("error", err.Error())
+		return
+	}
+	println("value", v)
+}
+
+func main() {
+	show(a(0))
+	show(a(1))
+	show(a(2))
+	for n := range 3 {
+		s, k := b(n) or err {
+			println("error", err.Error())
+			continue
+		}
+		println(s, k)
+	}
+	s, k := c() or err {
+		println("error", err.Error())
+		d() or err { println("d", err.Error()) }
+		println("d is fine")
+		s, k := b(3) or { return }
+		println(s, k)
+		return
+	}
+	println(s, k)
+}

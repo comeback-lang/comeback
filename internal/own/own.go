@@ -176,6 +176,10 @@ func (c *checker) noValue(facts Facts, pr problem) {
 		c.internal("_" + strconv.Itoa(int(gone.Root)) + " is used in b" + strconv.Itoa(int(pr.block)) + " where it holds no value")
 		return
 	}
+	if stopped(c.f, pr.block) {
+		c.acrossPanic(facts, pr)
+		return
+	}
 	key := strconv.Itoa(int(gone.Root)) + " " + strconv.Itoa(int(pr.from))
 	if c.said[key] {
 		return
@@ -472,6 +476,8 @@ func (c *checker) neverGiven(pr problem, local mir.Local, root string, maybe boo
 	switch {
 	case pr.how == howPart:
 		d.Help = []string{"give " + root + " a whole value first, with every part in it: `" + local.Name + " = " + T.String(local.Type) + "{...}`"}
+	case result && local.Name == "_":
+		d.Help = []string{"give the value in every `return`, or give the result a name: nothing can be assigned to `_`"}
 	case result:
 		d.Help = []string{"assign " + root + " on every way to a `return`, or name the value there: `return ...`"}
 	default:

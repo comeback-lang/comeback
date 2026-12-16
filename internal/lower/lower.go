@@ -316,7 +316,9 @@ func (l *lowerer) signature(name string, cf check.Func, caps []capture) mir.Func
 		if o.Ident != 0 {
 			local.Span = l.tree.Node(o.Ident).Span
 		}
-		if local.Name == "_" {
+		if local.Name == "_" && kind == mir.LocalParam {
+			// Nothing reads it. A result of that name starts at its zero value and is
+			// returned like any other.
 			local.Name = ""
 		}
 		if kind == mir.LocalParam {
@@ -346,6 +348,12 @@ func (l *lowerer) signature(name string, cf check.Func, caps []capture) mir.Func
 	for _, obj := range cf.Params {
 		f.Params = append(f.Params, add(obj, mir.LocalParam))
 	}
+	if cf.Recovers != 0 {
+		f.Recovers = true
+		f.Locals = append(f.Locals, l.panicPassed(f.Span))
+		f.Params = append(f.Params, int32(len(f.Locals)-1))
+	}
+	f.Stops = cf.Recovery != 0
 	if cf.Fails {
 		// A function that can fail has one result: what it declares, or its error.
 		// Results it gives names to are variables of its body, which a `return` gathers.
@@ -565,6 +573,10 @@ func (l *lowerer) block() int32 {
 // end gives the current block its terminator. A block that already has one keeps it:
 // what follows a `return` in the source is never reached.
 func (l *lowerer) end(t mir.Term) {
+	if t.Kind == mir.TermCall && l.prog.Funcs[t.Func].Recovers && len(t.Args) < len(l.prog.Funcs[t.Func].Params) {
+		// Only a deferred call has a panic to hand on.
+		t.Args = append(t.Args, mir.Arg{Value: mir.Zero(l.info.Types.Raw(types.Invalid)), Pass: mir.PassCopy})
+	}
 	if l.f.Blocks[l.cur].Term.Kind == mir.TermNone {
 		l.f.Blocks[l.cur].Term = t
 	}

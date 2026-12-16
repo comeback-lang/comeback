@@ -1,0 +1,48 @@
+package main
+
+type Log struct{ lines int }
+
+func (l inout Log) stop() {
+	recover()
+	l.lines++
+}
+
+func literal(list []int) int {
+	defer func() {
+		r := recover() or { return }
+		println("recovered")
+		_ = r
+	}()
+	return list[1]
+}
+
+func method(out int) (string, int) {
+	l := Log{lines: 0}
+	defer l.stop()
+	return "a", out
+}
+
+func fails() int ! error {
+	defer func() { recover() }()
+	return 1
+}
+
+type Count = int ! error
+
+func alias() Count {
+	defer func() { recover() }()
+	return 1
+}
+
+// Here recover never gets a panic: the statement names a value and no function.
+func through(f func()) int {
+	defer f()
+	return 1
+}
+
+func main() {
+	println(literal([]int{1}), through(func() { recover() }))
+	s, n := method(1)
+	println(s, n)
+	println(fails() or { 0 }, alias() or { 0 })
+}

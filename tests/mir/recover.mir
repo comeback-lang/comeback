@@ -1,0 +1,112 @@
+func main.Res.cleanup(_0 r ref Res) {
+b0:
+    println("free", _0.name)
+    return
+}
+
+recovers func main.catch(_0 unsafe.Pointer) {
+    _1 any?
+b0:
+    _1 = call runtime.recovered(_0) -> b1 unwind b2
+b1:
+    drop _1
+    end _1
+    return
+b2:
+    resume
+}
+
+stops func main.fails(_0 list lent []int) (_2 int ! error) {
+    _1 out int
+    _3 lent int
+    _4 Res
+    _5 r Res
+    _6 int
+    _7 int
+    _8 bool
+b0:
+    _3 = 0
+    _1 = zero int
+    _3 = defer main.fails.defer1()
+    _4 = zero Res
+    _4.name = "r", first value
+    _5 = move _4
+    end _4
+    _6 = len(_0)
+    check index 2 < _6 -> b1 unwind b8
+b1:
+    _1 = _0[2]
+    println(_5.name)
+    _7 = run deferred _3
+    check deferred calls returned -> b2 unwind b7
+b2:
+    _2 = build value(_1)
+    drop _5
+    end _5, _1
+    return
+b3:
+    unreachable
+b4:
+    _2 = build value(_1)
+    end _1
+    return
+b5:
+    end _1
+    resume
+b6:
+    branch _8, b4, b5
+b7:
+    drop _5
+    end _5
+    resume
+b8:
+    _8 = run deferred _3
+    goto b9
+b9:
+    drop _5
+    end _5
+    goto b6
+}
+
+func main.main() {
+    _0 []int
+    _1 int ! error
+    _2 int
+    _3 err error
+b0:
+    _0 = make([]int, 1, 1)
+    _0[0] = 1, first value
+    _1 = call main.fails(lend _0) -> b1 unwind b5
+b1:
+    switch _1 [error: b2, value: b3]
+b2:
+    _3 = move _1.error
+    end _1
+    _2 = 9
+    drop _3
+    end _3
+    goto b4
+b3:
+    _2 = _1.value
+    drop _1
+    end _1
+    goto b4
+b4:
+    println(_2)
+    drop _0
+    end _0
+    return
+b5:
+    drop _0
+    end _0
+    resume
+}
+
+recovers func main.fails.defer1(_0 unsafe.Pointer) {
+b0:
+    call main.catch(_0) -> b1 unwind b2
+b1:
+    return
+b2:
+    resume
+}

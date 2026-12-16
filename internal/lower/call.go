@@ -1015,6 +1015,8 @@ func (l *lowerer) builtin(node int32, b check.Builtin) []mir.Operand {
 		l.end(mir.Term{Kind: mir.TermPanic, A: value, Span: span})
 		l.dead()
 		return none
+	case check.BuiltinRecover:
+		return []mir.Operand{l.recovered(l.typeOf(node), span)}
 	case check.BuiltinNew:
 		// The value moves to the heap, and the pointer is its one owner.
 		t := l.typeOf(node)

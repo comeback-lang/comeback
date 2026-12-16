@@ -1,0 +1,114 @@
+package main
+
+// After a recovery the function returns what its named results hold at that moment: an
+// assignment that the panic cut short has changed nothing, neither in a result nor in a
+// place that the caller lent.
+
+import "runtime"
+
+type Res struct{ name string }
+
+func (r inout Res) cleanup() { println("free", r.name) }
+
+type bad struct{ text string }
+
+func (b bad) Error() string { return b.text }
+
+func boom() int { panic("boom") }
+
+func half() (r int) {
+	r = 5
+	if r > 0 {
+		panic("half")
+	}
+	return
+}
+
+func keepsOld() (n int, s string, xs []int, p Res?) {
+	defer func() { recover() }()
+	n, s, xs, p = 1, "one", []int{1}, Res{name: "kept"}
+	n = half()
+	return
+}
+
+func several() (n int, s string, xs []int) {
+	defer func() { recover() }()
+	n, s, xs = 1, "one", []int{1}
+	n, s, xs = half(), "two", []int{2}
+	return
+}
+
+func places(x inout []int, r inout Res) {
+	defer func() { recover() }()
+	x[0] = half()
+	r.name = "changed"
+	r = Res{name: text()}
+}
+
+func places2(x inout []int, r inout Res) {
+	defer func() { recover() }()
+	r.name = "changed"
+	r = Res{name: text()}
+}
+
+func text() string { panic("text") }
+
+func fails(n int) (out []string, r Res?) ! error {
+	defer func() {
+		v := recover() or { return }
+		out = append(out, "recovered")
+		if e := v.(runtime.Error) { out = append(out, e.Error()) }
+	}()
+	out = []string{"start"}
+	r = Res{name: "result"}
+	if n == 0 { return bad{text: "fails"} }
+	out = append(out, []string{"x"}[n])
+	r = Res{name: "other"}
+	return
+}
+
+func closures() (f (func() int)?) {
+	defer func() { recover() }()
+	k := 4
+	f = func() int { return k }
+	boom()
+	return
+}
+
+func catch() { recover() }
+
+func byName() (n int) {
+	defer catch()
+	n = 7
+	return boom()
+}
+
+func blank() (_ int, _ string) {
+	defer catch()
+	return boom(), "x"
+}
+
+func main() {
+	a, b, c, d := keepsOld()
+	println(a, b, c[0], d == none)
+	n, s, xs := several()
+	println(n, s, xs[0])
+	x := []int{9}
+	r := Res{name: "r"}
+	places(&x, &r)
+	println(x[0], r.name)
+	places2(&x, &r)
+	println(x[0], r.name)
+	for i := range 3 {
+		out, q := fails(i) or err {
+			println(err.Error())
+			continue
+		}
+		println(len(out), out[len(out)-1], q == none)
+	}
+	f := closures() or { return }
+	println(f())
+	println(byName())
+	i, t := blank()
+	println(i, t)
+}

@@ -254,6 +254,9 @@ func (e *emitter) thunk(c types.Type, method string, pkg int32, consumes bool) s
 		params = append(params, arg)
 		args = append(args, arg)
 	}
+	if callee.Recovers {
+		args = append(args, "ptr null")
+	}
 	for i := 0; i < T.Count(T.Results(sig)); i++ {
 		arg := "ptr %r" + strconv.Itoa(i)
 		params = append(params, arg)
@@ -537,10 +540,10 @@ func (e *emitter) entryPoint() string {
 		})
 	}
 	for _, f := range p.Start {
-		run("void " + e.symbol(f) + "()")
+		run("void " + e.symbol(f) + "(" + strings.TrimPrefix(e.nothing(f), ", ") + ")")
 	}
 	if len(main.Results) == 0 {
-		run("void " + e.symbol(p.Main) + "()")
+		run("void " + e.symbol(p.Main) + "(" + strings.TrimPrefix(e.nothing(p.Main), ", ") + ")")
 	} else {
 		rt := main.Locals[main.Results[0]].Type
 		slot := T.IMethodSpelled(T.Err(rt), "Error")
@@ -548,7 +551,7 @@ func (e *emitter) entryPoint() string {
 			broken("a main that returns " + T.String(rt))
 		}
 		result := e.slot(e.ty(rt))
-		run("void " + e.symbol(p.Main) + "(ptr " + result + ")")
+		run("void " + e.symbol(p.Main) + "(" + strings.TrimPrefix(e.nothing(p.Main)+", ptr "+result, ", ") + ")")
 		e.line("br i1 " + e.def("icmp eq i8 "+e.tag(result, rt)+", "+strconv.Itoa(mir.AltAbsent)) + ", label %failed, label %fine")
 		e.mark("failed")
 		function, self := e.method(e.payload(result, rt), slot)

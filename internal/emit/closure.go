@@ -61,6 +61,10 @@ func (e *emitter) entry(index int32, owning bool) string {
 	env := e.envType(f)
 	for k, local := range f.Params {
 		l := f.Locals[local]
+		if f.Recovers && k == len(f.Params)-1 {
+			args = append(args, "ptr null") // a function value has no panic to recover
+			continue
+		}
 		if k < int(f.Captures) {
 			if owning {
 				args = append(args, "ptr "+e.def("getelementptr inbounds "+env+", ptr %env, i32 0, i32 "+strconv.Itoa(k+1)))
@@ -267,6 +271,9 @@ func (e *emitter) deferCall(s mir.Stmt) {
 				args = append(args, e.ty(arg.Type)+" "+e.def("load "+e.ty(arg.Type)+", ptr "+field))
 			}
 		}
+		if f.Recovers {
+			args = append(args, "ptr %from")
+		}
 		call := "void " + e.symbol(s.Func) + "(" + strings.Join(args, ", ") + ")"
 		if s.Flag {
 			e.m.Declare("void @free(ptr)")
@@ -283,7 +290,11 @@ func (e *emitter) deferCall(s mir.Stmt) {
 		} else {
 			e.line("call " + call)
 		}
-		e.finish(state, "runs a deferred call", run)
+		if e.f.Stops {
+			e.finishWith(state, "runs a deferred call, which may recover the panic that is kept at %from", run, "ptr %p, ptr %from")
+		} else {
+			e.finish(state, "runs a deferred call", run)
+		}
 	}
 	e.line("store ptr " + e.def("load ptr, ptr "+list) + ", ptr " + rec)
 	e.line("store ptr " + run + ", ptr " + e.def("getelementptr inbounds "+ty+", ptr "+rec+", i32 0, i32 1"))
@@ -296,12 +307,20 @@ func (e *emitter) deferCall(s mir.Stmt) {
 // Where the function returns, the first panic that leaves a deferred call is kept, and
 // the records that are left are run by the loop of a function that unwinds. Then the
 // function leaves by the check that follows the statement.
-func (e *emitter) runDefers(span source.Span) {
+//
+// Each is given the address of the place where the function keeps the panic, which a
+// call that recovers it empties: the records that are left then run as at a return.
+func (e *emitter) runDefers(s mir.Stmt) {
+	span := s.Span
 	returning := e.next.Kind == mir.TermAssert && e.next.Panic == mir.PanicDeferred
 	if !returning {
 		// Panics of many statements come this way, so the trace names the end of the
 		// function, as it does where the function returns there.
 		e.runs(func(call string, head string) { e.replacing(call, head) })
+		if at, t := e.address(s.Dest); t == types.Bool {
+			slot := e.slotOfPanic()
+			e.line("store i8 " + e.def("zext i1 "+e.def("icmp eq ptr "+e.def("load ptr, ptr "+slot)+", null")+" to i8") + ", ptr " + at)
+		}
 		return
 	}
 	to := e.next.Unwind
@@ -309,6 +328,13 @@ func (e *emitter) runDefers(span source.Span) {
 		e.invoke("", call, e.site(span, 0), func(panicked string) {
 			e.line("store ptr " + panicked + ", ptr " + e.slotOfPanic())
 			e.runs(func(call string, head string) { e.replacing(call, head) })
+			if e.f.Stops {
+				recovered, unwinds := e.label("recovered"), e.label("unwinds")
+				e.line("br i1 " + e.def("icmp eq ptr "+e.def("load ptr, ptr "+e.slotOfPanic())+", null") + ", label %" + recovered + ", label %" + unwinds)
+				e.mark(recovered)
+				e.line("br label %b" + strconv.Itoa(int(e.next.Then)))
+				e.mark(unwinds)
+			}
 			e.onward("", to)
 		})
 	})
@@ -340,6 +366,9 @@ func (e *emitter) runs(unwinds func(call string, head string)) {
 	e.line("store ptr " + e.def("load ptr, ptr "+rec) + ", ptr " + list)
 	code := e.def("load ptr, ptr " + e.def("getelementptr inbounds { ptr, ptr }, ptr "+rec+", i32 0, i32 1"))
 	call := "void " + code + "(ptr " + rec + ")"
+	if e.f.Stops {
+		call = "void " + code + "(ptr " + rec + ", ptr " + e.slotOfPanic() + ")"
+	}
 	if !e.flight.unwinds || e.sealed || !e.deferringPanics() {
 		e.line("call " + call)
 	} else {

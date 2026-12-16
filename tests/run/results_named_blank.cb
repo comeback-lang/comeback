@@ -1,0 +1,18 @@
+package main
+
+// A result named `_` starts at the zero value of its type, like any result with a name,
+// and a `return` without values returns that.
+
+func both() (_ int, _ string) { return }
+
+func one(n int) (_ int) {
+	if n > 1 {
+		return
+	}
+	return n + 10
+}
+
+func main() {
+	n, s := both()
+	println(n, len(s), one(1), one(2))
+}

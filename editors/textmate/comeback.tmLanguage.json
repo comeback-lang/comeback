@@ -491,7 +491,7 @@
           "name": "support.function.builtin.ownership.comeback"
         },
         {
-          "match": "(?<!\\.)\\b(?:append|cap|clear|copy|delete|len|make|max|min|new|panic|print|println|replace|swap|take)\\b(?=\\s*\\()",
+          "match": "(?<!\\.)\\b(?:append|cap|clear|copy|delete|len|make|max|min|new|panic|print|println|recover|replace|swap|take)\\b(?=\\s*\\()",
           "name": "support.function.builtin.comeback"
         },
         {

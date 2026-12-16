@@ -1,0 +1,2 @@
+panic: half
+  at recover_keeps_the_results.cb:22:3, in main.half

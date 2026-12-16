@@ -57,6 +57,7 @@ func VerifyEach(p Program) Findings {
 			v.calledByItself(int32(i))
 		}
 		v.extern()
+		v.recovery()
 		if v.f.NoPreempt && (v.f.Extern != "" || v.f.Captures != 0 || v.f.Bound) {
 			// The directive stands above a declaration with a body, and marks that
 			// function and no other.
@@ -433,6 +434,28 @@ func (v *verifier) atomic(s Stmt, dest types.Type) {
 		if !v.same(t, dest) {
 			v.fail(what + " on a " + v.name(t) + " is assigned to a place of type " + v.name(dest))
 		}
+	}
+}
+
+// hidden reports whether a local is the parameter that a function which Recovers has for
+// the panic.
+func (v *verifier) hidden(local int32) bool {
+	return local >= 0 && v.f.Recovers && len(v.f.Params) > 0 && v.f.Params[len(v.f.Params)-1] == local
+}
+
+// recovery checks the parameter of a function that Recovers, and that only a call of
+// another such function or of the package `runtime` gets what it holds.
+func (v *verifier) recovery() {
+	if !v.f.Recovers {
+		return
+	}
+	T := v.p.Types
+	if len(v.f.Params) == 0 || int(v.f.Params[len(v.f.Params)-1]) >= len(v.f.Locals) {
+		v.fail("a function that recovers without a parameter for the panic")
+		return
+	}
+	if l := v.f.Locals[v.f.Params[len(v.f.Params)-1]]; v.kind(l.Type) != types.KindRaw || T.IsRawTyped(l.Type) || l.Ref || l.Name != "" {
+		v.fail("a function that recovers without a parameter for the panic")
 	}
 }
 
@@ -881,7 +904,14 @@ func (v *verifier) stmt(s Stmt) {
 		if callee.Extern != "" && !v.inBlock(s.Span) {
 			v.fail("a deferred call of " + callee.Name + ", a function of C, stands outside every `unsafe` block")
 		}
-		v.given(s, callee, len(callee.Params), "a deferred call of "+callee.Name)
+		count := len(callee.Params)
+		if callee.Recovers {
+			count-- // the panic, which the function passes when the call runs
+			if !v.f.Stops {
+				v.fail("a deferred call of " + callee.Name + ", which can recover, in a function that stops no panic")
+			}
+		}
+		v.given(s, callee, count, "a deferred call of "+callee.Name)
 	case RvAddr:
 		v.reaches = true
 		base := v.place(s.Base)
@@ -942,7 +972,9 @@ func (v *verifier) stmt(s Stmt) {
 			v.fail("a window from a raw pointer goes to something that is not a dependent local")
 		}
 	case RvRunDefers:
-		agree(types.Int, "the deferred calls that ran")
+		if !v.f.Stops || dest != types.Bool {
+			agree(types.Int, "the deferred calls that ran")
+		}
 		for _, arg := range s.Args {
 			if local := wholeLocal(arg); local < 0 || arg.Kind != OperandCopy || !v.f.Locals[local].Dependent || v.f.Locals[local].Ref || v.f.Locals[local].Type != types.Int {
 				v.fail("the deferred calls are run for something that does not hold one")
@@ -1145,6 +1177,9 @@ func (v *verifier) closure(s Stmt, dest types.Type) {
 	}
 	v.given(s, callee, int(callee.Captures), "a function value of "+callee.Name)
 	rest := len(callee.Params) - int(callee.Captures)
+	if callee.Recovers {
+		rest-- // a call through a function value has no panic to recover
+	}
 	if rest < 0 || rest != T.Count(sig) || len(callee.Results) != T.Count(T.Results(sig)) {
 		v.fail("a function value of " + callee.Name + " as a " + v.name(dest))
 		return
@@ -1247,6 +1282,13 @@ func (v *verifier) term(t Term) {
 		if len(t.Args) != len(callee.Params) {
 			v.fail("a call of " + callee.Name + " with " + strconv.Itoa(len(t.Args)) + " arguments")
 			return
+		}
+		if callee.Recovers && len(t.Args) > 0 {
+			// Only the function behind a `defer` statement hands a panic on.
+			last := t.Args[len(t.Args)-1].Value
+			if last.Kind != OperandZero && !(v.f.Made && v.hidden(wholeLocal(last))) {
+				v.fail("a call of " + callee.Name + " is given a panic to recover")
+			}
 		}
 		for i, arg := range t.Args {
 			param := callee.Locals[callee.Params[i]]

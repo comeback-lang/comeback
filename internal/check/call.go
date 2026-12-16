@@ -916,6 +916,17 @@ func (c *checker) builtin(node int32, b Builtin) operand {
 		c.given(before, &x, "given to `panic`")
 		return operand{mode: modeNoValue}
 
+	case BuiltinRecover:
+		if !c.builtinCount(node, 0, 0) {
+			return invalid()
+		}
+		if c.fn >= 0 && c.info.Funcs[c.fn].Recovers == 0 {
+			f := c.info.Funcs[c.fn]
+			f.Recovers = node
+			c.info.Funcs[c.fn] = f
+		}
+		return operand{mode: modeValue, typ: T.Optional(c.info.Any)}
+
 	case BuiltinPrint, BuiltinPrintln:
 		for i := 0; i < count; i++ {
 			x := c.argument(arg(i))

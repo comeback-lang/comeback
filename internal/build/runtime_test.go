@@ -117,6 +117,7 @@ func name(s State) string {
 }
 
 func main() {
+	defer func() { recover() }()
 	defer func() { panic("again") }()
 	var x, y any = []int{1}, []int{2}
 	println(x == y)

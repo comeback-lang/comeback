@@ -1,0 +1,20 @@
+package main
+
+// A function that can stop a panic: the deferred call is handed the place of the panic, and
+// the blocks that the panic comes through ask whether it was recovered.
+
+type Res struct{ name string }
+
+func (r inout Res) cleanup() { println("free", r.name) }
+
+func catch() { recover() }
+
+func fails(list []int) (out int) ! error {
+	defer catch()
+	r := Res{name: "r"}
+	out = list[2]
+	println(r.name)
+	return
+}
+
+func main() { println(fails([]int{1}) or { 9 }) }

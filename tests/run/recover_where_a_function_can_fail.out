@@ -1,0 +1,8 @@
+value 4
+error a fails
+value 3
+done 4
+error b fails
+start 1
+error c fails
+d is fine

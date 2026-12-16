@@ -95,6 +95,12 @@ func FuncText(p Program, f Func) string {
 	if f.NoPanic {
 		b.WriteString("nopanic ")
 	}
+	if f.Stops {
+		b.WriteString("stops ")
+	}
+	if f.Recovers {
+		b.WriteString("recovers ")
+	}
 	if f.Unsafe {
 		b.WriteString("unsafe ")
 	}

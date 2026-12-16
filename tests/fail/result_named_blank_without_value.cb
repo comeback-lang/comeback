@@ -1,0 +1,13 @@
+package main
+
+func get(b bool) (_ *int, n int) {
+	if b {
+		return
+	}
+	return new(1), 2
+}
+
+func main() {
+	p, n := get(true)
+	println(*p, n)
+}

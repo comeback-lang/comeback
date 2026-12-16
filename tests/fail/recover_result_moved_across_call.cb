@@ -1,0 +1,51 @@
+package main
+
+// A named result that is moved away holds nothing where the next call can panic, and the
+// function would return it after a recovery.
+
+type File struct{ names []string }
+
+func (f inout File) cleanup() { println("close") }
+
+func eat(list sink []string) { println(len(list)) }
+
+func keep(f sink File?) { println("kept") }
+
+func read(n int) { println(n) }
+
+func list() (out []string) {
+	defer func() { recover() }()
+	out = []string{"a"}
+	held := out
+	read(len(held))
+	out = []string{"b"}
+	return
+}
+
+func given() (out []string) {
+	defer func() { recover() }()
+	out = []string{"a"}
+	eat(out)
+	out = []string{"b"}
+	return
+}
+
+func sometimes(n int) (count int, f File?) {
+	defer func() { recover() }()
+	f = File{names: []string{"a"}}
+	if n > 1 {
+		keep(f)
+	}
+	if n > 2 {
+		panic("n")
+	}
+	f = none
+	return
+}
+
+func main() {
+	println(len(list()), len(given()))
+	n, f := sometimes(3)
+	println(n)
+	keep(f)
+}
