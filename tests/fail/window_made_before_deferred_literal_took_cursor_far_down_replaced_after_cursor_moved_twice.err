@@ -1,0 +1,31 @@
+error[E0812]: `cur.kids` is borrowed for writing while `x` borrows from it for writing
+  at fail/window_made_before_deferred_literal_took_cursor_far_down_replaced_after_cursor_moved_twice.cb:21:8
+   |
+20 |     x := &cur.kids
+   |          ~~~~~~~~~ `x` borrows `cur.kids` here, to write through it
+21 |     cur = &cur.kids[0].kids[0].kids[0].kids[0].kids[0]
+   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `cur.kids` is borrowed for writing here
+  ...
+25 |     x = []T{}
+   |     ~~~~~~~~~ `x` is written through here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+help: use `x` for the last time before this, or reach the value through `x` until then
+
+error[E0810]: `cur` is given another place while a deferred function literal uses it
+  at fail/window_made_before_deferred_literal_took_cursor_far_down_replaced_after_cursor_moved_twice.cb:23:8
+   |
+22 |     defer func() { cur.v = cur.v + 1 }()
+   |                    ~~~~~ the deferred function literal uses `cur.v` here, when the function returns
+23 |     cur = &cur.kids[0]
+   |           ^^^^^^^^^^^^ `cur` is given another place here
+  ...
+26 | }
+   | ~ the deferred function literal runs here
+   |
+note: a function literal borrows what a borrow refers to where the literal is written, and goes on with that place whatever the borrow is given later. In Go the literal shares the variable itself and follows it, so cb refuses the program in place of giving it another meaning
+note: a deferred function literal runs when the function returns, so it uses the borrow from the `defer` statement to the return of the function
+help: declare a second variable for the other place, and leave `cur` as it is
+help: or name in the literal the variable that owns the value, in place of the borrow: the literal then uses that variable as it is when the function returns
+
+cb: found 2 errors; run `cb explain E0812` to read more about the first

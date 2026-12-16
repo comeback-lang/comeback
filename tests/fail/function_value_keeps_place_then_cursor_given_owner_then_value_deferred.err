@@ -1,0 +1,16 @@
+error[E0812]: `cur` is given another place while `f` captures it for writing
+  at fail/function_value_keeps_place_then_cursor_given_owner_then_value_deferred.cb:23:8
+   |
+22 |     f := func() { cur.v = cur.v + 1 }
+   |                   ~~~~~ the function literal writes `cur.v` here
+23 |     cur = &n
+   |           ^^ `cur` is given another place here
+24 |     defer f()
+   |     ~~~~~~~~~ `f` is used here, after that
+   |
+note: a function literal borrows what a borrow refers to where the literal is written, and goes on with that place whatever the borrow is given later. In Go the literal shares the variable itself and follows it, so cb refuses the program in place of giving it another meaning
+note: a function literal that is only called, or lent to a call, borrows the variables it uses from the function around it: from where the literal is written to the last use of the function value
+help: use `f` for the last time before this
+help: or declare a second variable for the other place, and leave `cur` as it is
+
+cb: found 1 error; run `cb explain E0812` to read more about it

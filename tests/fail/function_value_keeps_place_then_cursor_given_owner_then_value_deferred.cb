@@ -1,0 +1,32 @@
+// The function value takes `cur` while it refers to a part of `n`. `cur` is given all
+// of `n` before the value is deferred: a write through `cur` after that is not a write
+// through the borrow as the value took it, and frees what the deferred call writes.
+package main
+
+type T struct {
+	v    int
+	kids []T
+}
+
+func tree(d int) T {
+	if d == 0 {
+		return T{v: 1000}
+	}
+	return T{v: d, kids: []T{tree(d - 1), tree(d - 1)}}
+}
+
+func inc(n inout T, by int) { n.v = n.v + by }
+
+func work(n inout T) {
+	cur := &n.kids[0]
+	f := func() { cur.v = cur.v + 1 }
+	cur = &n
+	defer f()
+	cur.kids = []T{}
+}
+
+func main() {
+	n := tree(4)
+	work(&n)
+	println(n.v)
+}

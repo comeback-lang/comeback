@@ -1,0 +1,16 @@
+error[E0812]: `a` is borrowed while `x` borrows from it for writing
+  at fail/borrows_given_one_place_under_condition_then_written.cb:23:7
+   |
+20 |     x := &a
+   |          ~~ `x` borrows `a` here, to write through it
+  ...
+23 |         y = &a
+   |             ^^ `a` is borrowed here
+24 |     }
+25 |     x[0] = 100
+   |     ~~~~ `x` is written through here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+help: use `x` for the last time before this, or reach the value through `x` until then
+
+cb: found 1 error; run `cb explain E0812` to read more about it

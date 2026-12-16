@@ -1,0 +1,74 @@
+// As the case before it, built so that the count of the places the cursor was given is
+// the same on every way and only the statements that gave them differ.
+package main
+
+import "unsafe"
+
+type N struct {
+	v    int
+	kids []N
+}
+
+func pick() int { return 6 }
+
+func mk(v int) N {
+	return N{v: v, kids: []N{{v: v + 1}, {v: v + 2, kids: []N{{v: v + 3, kids: []N{{v: v + 4}}}}}}}
+}
+
+func main() {
+	x := mk(10)
+	y := mk(20)
+	z := mk(30)
+	c0 := mk(40)
+	c1 := mk(50)
+	c2 := mk(60)
+	c3 := mk(70)
+	c4 := mk(80)
+	c5 := mk(90)
+	raw := unsafe.Addr(&y)
+	p := &x
+	e := &z
+	q := &z.kids[0]
+	switch pick() {
+	case 0:
+		q = &c0.kids[0]
+	case 1:
+		q = &c1.kids[0]
+		unsafe {
+			e = &*raw
+		}
+	case 2:
+		q = &c2.kids[0]
+		unsafe {
+			e = &*raw
+		}
+	case 3:
+		q = &c3.kids[0]
+		unsafe {
+			e = &*raw
+		}
+	case 4:
+		q = &c4.kids[0]
+		unsafe {
+			e = &*raw
+		}
+	case 5:
+		q = &c5.kids[0]
+		unsafe {
+			e = &*raw
+		}
+	case 6:
+		p = &x
+		q = &p.kids[0]
+		unsafe {
+			e = &*raw
+		}
+	case 7:
+		p = &p.kids[1]
+		e = &p.kids[0]
+	}
+	p = &e.kids[0]
+	p = &x
+	p.kids = []N{{v: 9}, {v: 9}, {v: 9}, {v: 9}, {v: 9}, {v: 9}}
+	println(q.v, p.v)
+}

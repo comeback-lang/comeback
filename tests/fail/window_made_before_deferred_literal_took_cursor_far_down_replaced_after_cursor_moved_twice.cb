@@ -1,0 +1,32 @@
+// As the case of the window that is made before a deferred literal took the cursor,
+// with the cursor further down when the literal takes it than the second net follows a
+// place: the steps it has are enough to know that the write frees the rest.
+package main
+
+type T struct {
+	v    int
+	kids []T
+}
+
+func tree(d int) T {
+	if d == 0 {
+		return T{v: 1000}
+	}
+	return T{v: d, kids: []T{tree(d - 1), tree(d - 1)}}
+}
+
+func work(n inout T) {
+	cur := &n
+	x := &cur.kids
+	cur = &cur.kids[0].kids[0].kids[0].kids[0].kids[0]
+	defer func() { cur.v = cur.v + 1 }()
+	cur = &cur.kids[0]
+	cur = &cur.kids[0]
+	x = []T{}
+}
+
+func main() {
+	n := tree(9)
+	work(&n)
+	println(n.v)
+}

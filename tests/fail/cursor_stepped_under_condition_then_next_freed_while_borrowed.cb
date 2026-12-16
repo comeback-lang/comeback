@@ -1,0 +1,29 @@
+// A cursor that steps under a condition. Wherever it stands, `nx` borrows the field
+// `next` of the node it is at, and that very field is replaced while `nx` is alive.
+package main
+
+type Node struct {
+	v    int
+	next *Node?
+	kids []Node
+}
+
+func list(v int) Node {
+	return Node{v: v, next: new(Node{v: v + 1, next: new(Node{v: v + 2})}), kids: []Node{{v: v + 5}, {v: v + 6}}}
+}
+
+func odd(k int) bool { return k%2 == 1 }
+
+func main() {
+	n := list(10)
+	cur := &n
+	if odd(1) {
+		if st := &cur.next {
+			cur = &*st
+		}
+	}
+	if nx := &cur.next {
+		cur.next = none
+		println(nx.v)
+	}
+}

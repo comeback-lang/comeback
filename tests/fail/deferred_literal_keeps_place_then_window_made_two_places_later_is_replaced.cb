@@ -1,0 +1,33 @@
+// The deferred literal takes `cur` while it refers to a part of `n`. Then `cur` is given
+// all of `n`, `x` is made from it there, and `cur` is given `m`. A write through `x` is
+// a write through `cur` as it stood one place back, and the literal took it two places
+// back: replacing `n.kids` through `x` frees what the literal reads when it runs.
+package main
+
+type T struct {
+	v    int
+	kids []T
+}
+
+func tree(d int) T {
+	if d == 0 {
+		return T{v: 1000}
+	}
+	return T{v: d, kids: []T{tree(d - 1)}}
+}
+
+func work(n inout T, m inout T) {
+	cur := &n.kids[0]
+	defer func() { cur.v = cur.v + 1 }()
+	cur = &n
+	x := &cur.kids
+	cur = &m
+	x = []T{}
+}
+
+func main() {
+	n := tree(4)
+	m := tree(2)
+	work(&n, &m)
+	println(n.v)
+}

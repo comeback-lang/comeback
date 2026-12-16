@@ -1,0 +1,15 @@
+error[E0812]: `cur.kids` is borrowed for writing while `x` borrows from it for writing
+  at fail/window_made_from_cursor_before_deferred_literal_took_it_then_replaced.cb:22:8
+   |
+21 |     x := &cur.kids
+   |          ~~~~~~~~~ `x` borrows `cur.kids` here, to write through it
+22 |     cur = &cur.kids[0]
+   |           ^^^^^^^^^^^^ `cur.kids` is borrowed for writing here
+23 |     defer func() { cur.v = cur.v + 1 }()
+24 |     x = []T{}
+   |     ~~~~~~~~~ `x` is written through here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+help: use `x` for the last time before this, or reach the value through `x` until then
+
+cb: found 1 error; run `cb explain E0812` to read more about it

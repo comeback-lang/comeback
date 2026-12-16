@@ -1,0 +1,28 @@
+// `q` is made from the cursor `p` while `p` refers to `x`. Then `p` is given what a raw
+// pointer points at, and then `x` again. The passes that check cb's own work keep no
+// place for what a raw pointer points at, so to them `p` starts anew there; what was
+// made from it before is still known by where it stood, and replacing `p.kids` is still
+// seen to free what `q` reads.
+package main
+
+import "unsafe"
+
+type N struct {
+	v    int
+	kids []N
+}
+
+func main() {
+	x := N{v: 1, kids: []N{{v: 2}, {v: 3}}}
+	y := N{v: 4, kids: []N{{v: 5}}}
+	raw := unsafe.Addr(&y)
+	p := &x
+	q := &p.kids[0]
+	unsafe {
+		p = &*raw
+	}
+	println(p.v)
+	p = &x
+	p.kids = []N{{v: 9}, {v: 9}, {v: 9}, {v: 9}, {v: 9}, {v: 9}}
+	println(q.v)
+}

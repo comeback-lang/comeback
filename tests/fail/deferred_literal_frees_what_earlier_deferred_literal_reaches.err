@@ -1,0 +1,17 @@
+error[E0810]: `cur` is given another place while a deferred function literal uses it
+  at fail/deferred_literal_frees_what_earlier_deferred_literal_reaches.cb:22:8
+   |
+21 |     defer func() { cur.v = cur.v + 1 }()
+   |                    ~~~~~ the deferred function literal uses `cur.v` here, when the function returns
+22 |     cur = &n
+   |           ^^ `cur` is given another place here
+23 |     defer func() { cur.kids = []T{} }()
+24 | }
+   | ~ the deferred function literal runs here
+   |
+note: a function literal borrows what a borrow refers to where the literal is written, and goes on with that place whatever the borrow is given later. In Go the literal shares the variable itself and follows it, so cb refuses the program in place of giving it another meaning
+note: a deferred function literal runs when the function returns, so it uses the borrow from the `defer` statement to the return of the function
+help: declare a second variable for the other place, and leave `cur` as it is
+help: or name in the literal the variable that owns the value, in place of the borrow: the literal then uses that variable as it is when the function returns
+
+cb: found 1 error; run `cb explain E0810` to read more about it

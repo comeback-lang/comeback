@@ -1,0 +1,146 @@
+// `y` may refer to one field of `b`, to many fields of `a`, some of them in a struct
+// inside `a`, and to several slices of their own. That is more than the passes that
+// check cb's own work keep apart for one borrow. The owner with the most places is the
+// one whose places they give up, so what `y` refers to in `b` stays known, and
+// replacing `b.x` is still seen to free what `y` may read.
+package main
+
+type F struct {
+	g1 []int
+	g2 []int
+	g3 []int
+	g4 []int
+	g5 []int
+	g6 []int
+	g7 []int
+	g8 []int
+	g9 []int
+	g10 []int
+	g11 []int
+	g12 []int
+	g13 []int
+	g14 []int
+	g15 []int
+	g16 []int
+	g17 []int
+}
+
+type A struct {
+	f F
+	h1 []int
+	h2 []int
+	h3 []int
+	h4 []int
+	h5 []int
+	h6 []int
+	h7 []int
+	h8 []int
+	h9 []int
+	h10 []int
+	h11 []int
+	h12 []int
+	h13 []int
+	h14 []int
+	h15 []int
+}
+
+type B struct {
+	x []int
+}
+
+func pick() int { return 0 }
+
+func main() {
+	a := A{f: F{g1: []int{1}, g2: []int{2}, g3: []int{3}, g4: []int{4}, g5: []int{5}, g6: []int{6}, g7: []int{7}, g8: []int{8}, g9: []int{9}, g10: []int{10}, g11: []int{11}, g12: []int{12}, g13: []int{13}, g14: []int{14}, g15: []int{15}, g16: []int{16}, g17: []int{17}}, h1: []int{101}, h2: []int{102}, h3: []int{103}, h4: []int{104}, h5: []int{105}, h6: []int{106}, h7: []int{107}, h8: []int{108}, h9: []int{109}, h10: []int{110}, h11: []int{111}, h12: []int{112}, h13: []int{113}, h14: []int{114}, h15: []int{115}}
+	b := B{x: []int{7}}
+	c := []int{8}
+	c1 := []int{1}
+	c2 := []int{2}
+	c3 := []int{3}
+	c4 := []int{4}
+	c5 := []int{5}
+	c6 := []int{6}
+	y := &c[0]
+	switch pick() {
+	case 0:
+		y = &b.x[0]
+	case 1:
+		y = &a.h1[0]
+	case 2:
+		y = &a.h2[0]
+	case 3:
+		y = &a.h3[0]
+	case 4:
+		y = &a.h4[0]
+	case 5:
+		y = &a.h5[0]
+	case 6:
+		y = &a.h6[0]
+	case 7:
+		y = &a.h7[0]
+	case 8:
+		y = &a.h8[0]
+	case 9:
+		y = &a.h9[0]
+	case 10:
+		y = &a.h10[0]
+	case 11:
+		y = &a.h11[0]
+	case 12:
+		y = &a.h12[0]
+	case 13:
+		y = &a.h13[0]
+	case 14:
+		y = &a.h14[0]
+	case 15:
+		y = &a.h15[0]
+	case 16:
+		y = &a.f.g1[0]
+	case 17:
+		y = &a.f.g2[0]
+	case 18:
+		y = &a.f.g3[0]
+	case 19:
+		y = &a.f.g4[0]
+	case 20:
+		y = &a.f.g5[0]
+	case 21:
+		y = &a.f.g6[0]
+	case 22:
+		y = &a.f.g7[0]
+	case 23:
+		y = &a.f.g8[0]
+	case 24:
+		y = &a.f.g9[0]
+	case 25:
+		y = &a.f.g10[0]
+	case 26:
+		y = &a.f.g11[0]
+	case 27:
+		y = &a.f.g12[0]
+	case 28:
+		y = &a.f.g13[0]
+	case 29:
+		y = &a.f.g14[0]
+	case 30:
+		y = &a.f.g15[0]
+	case 31:
+		y = &a.f.g16[0]
+	case 32:
+		y = &a.f.g17[0]
+	case 33:
+		y = &c1[0]
+	case 34:
+		y = &c2[0]
+	case 35:
+		y = &c3[0]
+	case 36:
+		y = &c4[0]
+	case 37:
+		y = &c5[0]
+	case 38:
+		y = &c6[0]
+	}
+	b.x = []int{}
+	println(y)
+}

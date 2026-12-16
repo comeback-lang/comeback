@@ -1,0 +1,63 @@
+package main
+
+// A borrow is lent to a deferred call, a second borrow is made from it, and the first is
+// given another place and lent to a second deferred call: in a statement, in a loop, or
+// to a deferred function literal. A write through the second borrow is a write through
+// the first as the first call took it. It is nothing the second call was lent.
+
+type N struct {
+	v    int
+	kids []N
+}
+
+func set(n inout N, by int) {
+	println("set", n.v, by)
+	n.v = by
+}
+
+func twice() int {
+	a := N{v: 1, kids: []N{{v: 2}}}
+	b := N{v: 3, kids: []N{{v: 4}}}
+	cur := &a.kids[0]
+	defer set(&cur, 70)
+	v := &cur.v
+	cur = &b.kids[0]
+	defer set(&cur, 71)
+	v = 250
+	return a.v + b.v + cur.v
+}
+
+func looped(turns int) int {
+	a := N{v: 1, kids: []N{{v: 2}}}
+	b := N{v: 3, kids: []N{{v: 4}}}
+	cur := &a.kids[0]
+	defer set(&cur, 70)
+	v := &cur.v
+	cur = &b.kids[0]
+	for i := 0; i < turns; i++ {
+		defer set(&cur, 71+i)
+	}
+	v = 250
+	return a.v + b.v + cur.v
+}
+
+func literal() int {
+	a := N{v: 1, kids: []N{{v: 2, kids: []N{{v: 5}}}}}
+	b := N{v: 3, kids: []N{{v: 4}}}
+	cur := &a.kids[0]
+	defer set(&cur, 70)
+	v := &cur.kids
+	cur = &b.kids[0]
+	defer func() {
+		println("literal", cur.v)
+		cur.v = 7
+	}()
+	v = []N{}
+	return a.v + b.v + cur.v
+}
+
+func main() {
+	println(twice())
+	println(looped(2))
+	println(literal())
+}

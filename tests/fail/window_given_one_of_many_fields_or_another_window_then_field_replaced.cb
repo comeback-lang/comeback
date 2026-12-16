@@ -1,0 +1,99 @@
+// `z` is given a window of one of twenty-three fields, each on a way of its own, and
+// `y` is given a window of another field or what `z` holds. That is more ways into one
+// place of the program than the passes that check cb's own work keep apart, and more
+// places than they keep for `z`. What `y` holds of `a.f1` on its own way is still
+// known, and replacing `a.f1` is still seen to free what `y` may read.
+package main
+
+type A struct {
+	f1 []int
+	g1 []int
+	g2 []int
+	g3 []int
+	g4 []int
+	g5 []int
+	g6 []int
+	g7 []int
+	g8 []int
+	g9 []int
+	g10 []int
+	g11 []int
+	g12 []int
+	g13 []int
+	g14 []int
+	g15 []int
+	g16 []int
+	g17 []int
+	g18 []int
+	g19 []int
+	g20 []int
+	g21 []int
+	g22 []int
+	g23 []int
+}
+
+func pick1() int { return 0 }
+func pick2() int { return 0 }
+
+func main() {
+	a := A{f1: []int{5}, g1: []int{101}, g2: []int{102}, g3: []int{103}, g4: []int{104}, g5: []int{105}, g6: []int{106}, g7: []int{107}, g8: []int{108}, g9: []int{109}, g10: []int{110}, g11: []int{111}, g12: []int{112}, g13: []int{113}, g14: []int{114}, g15: []int{115}, g16: []int{116}, g17: []int{117}, g18: []int{118}, g19: []int{119}, g20: []int{120}, g21: []int{121}, g22: []int{122}, g23: []int{123}}
+	c := []int{8}
+	z := c[0:1]
+	switch pick1() {
+	case 0:
+		z = a.g1[0:1]
+	case 1:
+		z = a.g2[0:1]
+	case 2:
+		z = a.g3[0:1]
+	case 3:
+		z = a.g4[0:1]
+	case 4:
+		z = a.g5[0:1]
+	case 5:
+		z = a.g6[0:1]
+	case 6:
+		z = a.g7[0:1]
+	case 7:
+		z = a.g8[0:1]
+	case 8:
+		z = a.g9[0:1]
+	case 9:
+		z = a.g10[0:1]
+	case 10:
+		z = a.g11[0:1]
+	case 11:
+		z = a.g12[0:1]
+	case 12:
+		z = a.g13[0:1]
+	case 13:
+		z = a.g14[0:1]
+	case 14:
+		z = a.g15[0:1]
+	case 15:
+		z = a.g16[0:1]
+	case 16:
+		z = a.g17[0:1]
+	case 17:
+		z = a.g18[0:1]
+	case 18:
+		z = a.g19[0:1]
+	case 19:
+		z = a.g20[0:1]
+	case 20:
+		z = a.g21[0:1]
+	case 21:
+		z = a.g22[0:1]
+	case 22:
+		z = a.g23[0:1]
+	}
+	y := c[0:1]
+	switch pick2() {
+	case 0:
+		y = a.f1[0:1]
+	case 1:
+		y = z
+	}
+	a.f1 = []int{}
+	println(y[0])
+}

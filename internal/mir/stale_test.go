@@ -234,12 +234,20 @@ func TestBorrows(t *testing.T) {
 // more places than it keeps apart. Places of one owner become the whole of the owner:
 // the pass still finds a use after the owner is freed, and says nothing when a part of
 // it is. Places of more owners than it keeps are not followed at all.
+//
+// The ways into the block where the window is used are more than the pass keeps apart
+// as well. The first way in keeps a state of its own, and when the states are too many,
+// all but the first become one: the limit of places is met in that one, so the functions
+// have three times maxWays more places than the limit. The blocks are followed from the
+// last one to the first. The place of the last block is in the first state, by itself,
+// and the place of the block before it is in the state that the others become.
 func TestBorrowsOfManyPlaces(t *testing.T) {
 	table := types.New()
 	ints := table.Slice(types.Int)
 	fields := []types.Field{}
-	for i := 0; i <= maxReach; i++ {
-		fields = append(fields, types.Field{Name: "f" + string(rune('a'+i)), Type: ints})
+	many := maxReach + 3*maxWays
+	for i := 0; i <= many; i++ {
+		fields = append(fields, types.Field{Name: "f" + strconv.Itoa(i), Type: ints})
 	}
 	wide := table.Struct(fields)
 	// program returns a function in which n blocks borrow one place each into the one
@@ -280,6 +288,10 @@ func TestBorrowsOfManyPlaces(t *testing.T) {
 	whole := func(first int32) Place { return LocalPlace(2) }
 	part := func(first int32) Place { return Field(LocalPlace(2), 0) }
 	one := func(first int32) Place { return LocalPlace(first) }
+	among := func(first int32) Place { return Field(LocalPlace(2), many-2) }
+	apart := func(first int32) Place { return Field(LocalPlace(2), many-1) }
+	never := func(first int32) Place { return Field(LocalPlace(2), many) }
+	oneAmong := func(first int32) Place { return LocalPlace(first + int32(many) - 2) }
 	cases := []struct {
 		name  string
 		p     Program
@@ -287,10 +299,13 @@ func TestBorrowsOfManyPlaces(t *testing.T) {
 	}{
 		{"as many fields as the pass keeps apart, the struct freed", program(maxReach, false, whole), true},
 		{"as many fields as the pass keeps apart, one of them freed", program(maxReach, false, part), true},
-		{"more fields than the pass keeps apart, the struct freed", program(maxReach+1, false, whole), true},
-		{"more fields than the pass keeps apart, one of them freed", program(maxReach+1, false, part), false},
+		{"more fields than the pass keeps apart, the struct freed", program(many, false, whole), true},
+		{"more fields than the pass keeps apart, one of them freed", program(many, false, among), false},
+		{"more fields than the pass keeps apart, a field freed that the window never refers to", program(many, false, never), false},
+		{"as many fields as the pass keeps apart, a field freed that the window never refers to", program(maxReach, false, never), false},
+		{"more fields than the pass keeps apart, one freed that has a state to itself", program(many, false, apart), true},
 		{"as many variables as the pass keeps apart, one of them freed", program(maxReach, true, one), true},
-		{"more variables than the pass keeps apart, one of them freed", program(maxReach+1, true, one), false},
+		{"more variables than the pass keeps apart, one of them freed", program(many, true, oneAmong), false},
 	}
 	for _, c := range cases {
 		problems := VerifyBorrows(c.p)

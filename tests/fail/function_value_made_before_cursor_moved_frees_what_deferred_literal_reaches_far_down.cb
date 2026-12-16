@@ -1,0 +1,38 @@
+// A function value is given a cursor at one place and writes an owner by another way.
+// It is deferred after a literal that took the cursor far down in that owner, further
+// than the second net follows a place: the value runs first and frees what the literal
+// reaches. What a value that holds several things was made from says nothing of the
+// way one write of it goes.
+package main
+
+type T struct {
+	v    int
+	kids []T
+}
+
+func tree(d int) T {
+	if d == 0 {
+		return T{v: 1000}
+	}
+	return T{v: d, kids: []T{tree(d - 1), tree(d - 1)}}
+}
+
+func work(n inout T, m inout T) {
+	cur := &m
+	f := func() {
+		n.kids = []T{}
+		cur.v = cur.v + 1
+	}
+	cur = &n.kids[0].kids[0].kids[0].kids[0].kids[0]
+	defer func() { cur.v = cur.v + 1 }()
+	cur = &m
+	cur = &m
+	defer f()
+}
+
+func main() {
+	n := tree(9)
+	m := tree(2)
+	work(&n, &m)
+	println(n.v)
+}

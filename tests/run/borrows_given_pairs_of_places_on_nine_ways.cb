@@ -1,0 +1,52 @@
+// Two borrows are given a pair of places on each of nine ways into one block, more
+// than the second net keeps apart, and on every way the two places have different
+// owners: the write through the one leaves the other as it is. The way of no case
+// brings the pair of the first case again, in another way of getting there.
+package main
+
+type N struct {
+	v    int
+	kids []N
+}
+
+func pick() int { return 1 }
+
+func mk(v int) N {
+	return N{v: v, kids: []N{{v: v + 1}, {v: v + 2}}}
+}
+
+func main() {
+	a := mk(10)
+	b := mk(20)
+	c := mk(30)
+	p := &a
+	q := &b
+	switch pick() {
+	case 0:
+		p = &a
+		q = &b
+	case 1:
+		p = &b
+		q = &a
+	case 2:
+		p = &a
+		q = &c
+	case 3:
+		p = &c
+		q = &a
+	case 4:
+		p = &b
+		q = &c
+	case 5:
+		p = &c
+		q = &b
+	case 6:
+		p = &a.kids[0]
+		q = &b
+	case 7:
+		p = &b
+		q = &a.kids[0]
+	}
+	p.kids = []N{{v: 9}}
+	println(q.v, p.v)
+}

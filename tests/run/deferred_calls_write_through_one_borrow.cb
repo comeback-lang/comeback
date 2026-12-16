@@ -1,0 +1,127 @@
+package main
+
+// Deferred calls that write through one borrow, or through what was made from it. A
+// later deferred call runs first, and writes inside what an earlier one was lent: that
+// is the write the function itself may do through the same borrow, and it frees nothing
+// the earlier call reaches.
+
+type T struct {
+	v    int
+	kids []T
+}
+
+func tree(d int) T {
+	if d == 0 {
+		return T{v: 1000}
+	}
+	return T{v: d, kids: []T{tree(d - 1), tree(d - 1)}}
+}
+
+func inc(n inout T, by int) {
+	println("inc", n.v, by)
+	n.v = n.v + by
+}
+
+// The second call is lent a part of what the first was lent, through a borrow made
+// after the first `defer`.
+func part() {
+	n := tree(3)
+	alt := &n.kids[0]
+	defer inc(&alt, 1)
+	d := &alt.kids[1]
+	defer inc(&d, 2)
+	println(n.v)
+}
+
+// The same, with the second borrow made before the first `defer`.
+func partBefore() {
+	n := tree(3)
+	alt := &n.kids[0]
+	d := &alt.kids[1]
+	defer inc(&alt, 1)
+	defer inc(&d, 2)
+	println(n.v)
+}
+
+// A deferred literal writes through a borrow that was made from the one a deferred
+// call was lent.
+func literal() {
+	n := tree(3)
+	alt := &n.kids[0]
+	defer inc(&alt, 1)
+	d := &alt.v
+	defer func() { d = d + 2 }()
+	println(n.v)
+}
+
+// The second call is lent a place that is named through the borrow.
+func named() {
+	n := tree(3)
+	alt := &n.kids[0]
+	defer inc(&alt, 1)
+	defer inc(&alt.kids[1], 2)
+	println(n.v)
+}
+
+// Two calls are lent the borrow as it stands.
+func twice() {
+	n := tree(3)
+	cur := &n.kids[0]
+	defer inc(&cur, 1)
+	defer inc(&cur, 2)
+	println(n.v)
+}
+
+// The borrow steps into what it referred to between the two.
+func stepped() {
+	n := tree(3)
+	cur := &n.kids[0]
+	defer inc(&cur, 1)
+	cur = &cur.kids[0]
+	defer inc(&cur, 2)
+	println(n.v)
+}
+
+func add(x inout int, by int) {
+	println("add", x, by)
+	x = x + by
+}
+
+// The borrow steps on twice after two calls took it, one of them a field of what it
+// refers to. The call that has the whole runs first and leaves the field where it is.
+func field() {
+	n := tree(4)
+	cur := &n.kids[0]
+	defer add(&cur.v, 1)
+	defer inc(&cur, 2)
+	cur = &cur.kids[0]
+	cur = &cur.kids[0]
+	cur.v = 3
+	println(n.v)
+}
+
+// A cursor walks down, and a call takes it in each turn of the loop: every call that
+// runs earlier has a place inside what the calls that run later were lent.
+func walked() {
+	n := tree(5)
+	cur := &n.kids[0]
+	defer inc(&cur, 1)
+	for i := 0; i < 3; i++ {
+		defer inc(&cur, 10+i)
+		cur = &cur.kids[1]
+	}
+	defer func() { cur.v = cur.v + 100 }()
+	defer inc(&cur, 20)
+	println(n.v)
+}
+
+func main() {
+	part()
+	partBefore()
+	literal()
+	named()
+	twice()
+	stepped()
+	field()
+	walked()
+}

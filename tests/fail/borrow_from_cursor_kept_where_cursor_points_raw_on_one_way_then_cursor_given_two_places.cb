@@ -1,0 +1,56 @@
+// On one of nine ways `q` is made from the cursor `p`, and a second cursor `e` is given
+// what a raw pointer points at, which the passes that check cb's own work keep no place
+// for. Where the ways meet, `p` is given a place through `e`: on that one way it is
+// given nothing. The place it is given next is counted from all that the state knows
+// of `p`, also from `q`, and not only from the places `p` has on the other ways.
+package main
+
+import "unsafe"
+
+type N struct {
+	v    int
+	kids []N
+}
+
+func pick() int { return 1 }
+
+func main() {
+	x := N{v: 1, kids: []N{{v: 2}, {v: 3, kids: []N{{v: 4, kids: []N{{v: 5}}}}}}}
+	y := N{v: 6, kids: []N{{v: 7}}}
+	z := N{v: 8, kids: []N{{v: 9}}}
+	raw := unsafe.Addr(&y)
+	p := &x
+	e := &z
+	q := &z.kids[0]
+	switch pick() {
+	case 0:
+		q = &y.kids[0]
+	case 1:
+		q = &p.kids[0]
+		unsafe {
+			e = &*raw
+		}
+	case 2:
+		p = &p.kids[1]
+		e = &p.kids[0]
+	case 3:
+		p = &p.kids[1]
+		e = &p.kids[0]
+	case 4:
+		p = &p.kids[1]
+		e = &p.kids[0]
+	case 5:
+		p = &p.kids[1]
+		e = &p.kids[0]
+	case 6:
+		p = &p.kids[1]
+		e = &p.kids[0]
+	case 7:
+		p = &p.kids[1]
+		e = &p.kids[0]
+	}
+	p = &e.kids[0]
+	p = &x
+	p.kids = []N{{v: 9}, {v: 9}, {v: 9}, {v: 9}, {v: 9}, {v: 9}}
+	println(q.v, p.v)
+}

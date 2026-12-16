@@ -1,0 +1,35 @@
+// The function value takes `cur` where the literal is written, and is deferred only
+// after `cur` has moved on twice: what counts is where `cur` stood when the literal
+// was written, one place after `x` was made from it.
+package main
+
+type T struct {
+	v    int
+	kids []T
+}
+
+func tree(d int) T {
+	if d == 0 {
+		return T{v: 1000}
+	}
+	return T{v: d, kids: []T{tree(d - 1), tree(d - 1)}}
+}
+
+func inc(n inout T, by int) { n.v = n.v + by }
+
+func work(n inout T) {
+	cur := &n
+	x := &cur.kids
+	cur = &cur.kids[0]
+	f := func() { cur.v = cur.v + 1 }
+	cur = &cur.kids[0]
+	cur = &cur.kids[0]
+	defer f()
+	x = []T{}
+}
+
+func main() {
+	n := tree(5)
+	work(&n)
+	println(n.v)
+}

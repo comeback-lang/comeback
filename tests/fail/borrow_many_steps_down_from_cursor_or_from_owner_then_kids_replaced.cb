@@ -1,0 +1,51 @@
+// `y` borrows a number many steps below the cursor `cur`, more steps than the passes
+// that check cb's own work follow a place, and under a condition it is given the same
+// number by its whole path from `n`. The four borrows that follow are given one of two
+// numbers each, which is more ways through the function than those passes keep apart.
+// They must still know that `y` may have been made from `cur`: replacing `cur.kids`
+// frees what `y` reads.
+package main
+
+type T struct {
+	v    int
+	kids []T
+}
+
+func tree(d int) T {
+	if d == 0 {
+		return T{v: 1000}
+	}
+	return T{v: d, kids: []T{tree(d - 1)}}
+}
+
+func odd(k int) bool { return k%2 == 1 }
+
+func main() {
+	n := tree(12)
+	i1, i2, i3, i4 := 1, 2, 3, 4
+	j1, j2, j3, j4 := 5, 6, 7, 8
+	cur := &n.kids[0].kids[0].kids[0].kids[0]
+	cur = &cur.kids[0]
+	y := &cur.kids[0].v
+	if odd(0) {
+		y = &n.kids[0].kids[0].kids[0].kids[0].kids[0].kids[0].v
+	}
+	p1 := &i1
+	if odd(0) {
+		p1 = &j1
+	}
+	p2 := &i2
+	if odd(0) {
+		p2 = &j2
+	}
+	p3 := &i3
+	if odd(0) {
+		p3 = &j3
+	}
+	p4 := &i4
+	if odd(0) {
+		p4 = &j4
+	}
+	cur.kids = []T{}
+	println(y, p1, p2, p3, p4)
+}

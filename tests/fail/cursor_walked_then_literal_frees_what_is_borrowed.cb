@@ -1,0 +1,28 @@
+// As `cursor_walked_then_kids_replaced_while_borrowed`, with the write in a function
+// literal that reaches the cursor.
+package main
+
+type Node struct {
+	v    int
+	next *Node?
+	kids []Node
+}
+
+func list(v int) Node {
+	return Node{v: v, next: new(Node{v: v + 1, next: new(Node{v: v + 2})}), kids: []Node{{v: v + 5}, {v: v + 6}}}
+}
+
+func odd(k int) bool { return k%2 == 1 }
+
+func main() {
+	n := list(70)
+	cur := &n
+	for i := 0; i < 1; i++ {
+		nx := &cur.next or { break }
+		cur = &*nx
+	}
+	kids := &cur.kids
+	set := func() { cur.kids = []Node{} }
+	set()
+	println(kids[0].v)
+}

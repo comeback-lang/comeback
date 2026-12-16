@@ -1,0 +1,16 @@
+error[E0810]: `b.x` is changed while `y` borrows from it
+  at fail/borrow_given_places_of_two_owners_one_with_many_fields_then_other_replaced.cb:144:2
+    |
+ 66 |         y = &b.x[0]
+    |             ~~~~~~~ `y` borrows `b.x` here
+   ...
+144 |     b.x = []int{}
+    |     ^^^^^^^^^^^^^ `b.x` is changed here
+145 |     println(y)
+    |             ~ `y` is used here, after that
+    |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `y` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+cb: found 1 error; run `cb explain E0810` to read more about it

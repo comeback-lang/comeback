@@ -1,0 +1,49 @@
+// `d3` is made from the cursor `alt`, which then walks into what it referred to on
+// some of the ways through the loops. The write through `d3` frees what `alt` refers
+// to on those ways. The ownership checker refuses it. There are more ways here than
+// the second net keeps apart, and in the one state that stands for them `d3` was made
+// from `alt` as it stands, so that net takes the write for one through `alt` itself.
+package main
+
+type N struct {
+	v    int
+	next *N?
+	kids []N
+}
+
+func tree(d int) N {
+	if d == 0 {
+		return N{v: 1}
+	}
+	return N{v: d, next: new(tree(d - 1)), kids: []N{tree(d - 1), tree(d - 1)}}
+}
+
+func inc(n inout N, by int) { n.v = n.v + by }
+
+func wipe(n inout N) { n.kids = []N{} }
+
+func sink(n int) {}
+
+func odd(k int) bool { return k%2 == 1 }
+
+func main() {
+	n1 := tree(6)
+	n2 := tree(6)
+	n3 := tree(6)
+	cur := &n1.kids[0].kids[1]
+	alt := &n1.kids[1].kids[0]
+	cur = &n3
+	d3 := &alt
+	if odd(0) {
+		defer func() { cur.kids = []N{} }()
+	}
+	for i6 := 0; i6 < 2; i6++ {
+		inc(&d3, 109)
+		for i7 := 0; i7 < 3; i7++ {
+			nx8 := &alt.next or { break }
+			alt = &*nx8
+		}
+	}
+	d3.next = none
+	sink(n1.v + n2.v + n3.v + cur.v + alt.v)
+}

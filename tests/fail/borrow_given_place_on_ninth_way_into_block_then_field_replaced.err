@@ -1,0 +1,16 @@
+error[E0810]: `n.f5` is changed while `y` borrows from it
+  at fail/borrow_given_place_on_ninth_way_into_block_then_field_replaced.cb:60:2
+   |
+41 |         y = &n.f5[0]
+   |             ~~~~~~~~ `y` borrows `n.f5` here
+  ...
+60 |     n.f5 = []int{}
+   |     ^^^^^^^^^^^^^^ `n.f5` is changed here
+61 |     println(y, len(m.f1))
+   |             ~ `y` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `y` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+cb: found 1 error; run `cb explain E0810` to read more about it

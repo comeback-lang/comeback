@@ -1,0 +1,30 @@
+// As the case with a deferred literal, with a function value that is deferred after it
+// was made: `x` was made from `cur` one place before the value took it.
+package main
+
+type T struct {
+	v    int
+	kids []T
+}
+
+func tree(d int) T {
+	if d == 0 {
+		return T{v: 1000}
+	}
+	return T{v: d, kids: []T{tree(d - 1)}}
+}
+
+func work(n inout T) {
+	cur := &n
+	x := &cur.kids
+	cur = &cur.kids[0]
+	f := func() { cur.v = cur.v + 1 }
+	defer f()
+	x = []T{}
+}
+
+func main() {
+	n := tree(4)
+	work(&n)
+	println(n.v)
+}

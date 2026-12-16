@@ -1,0 +1,15 @@
+error[E0810]: `cur.next` is changed while `nx` borrows from it
+  at fail/cursor_stepped_under_condition_then_next_freed_while_borrowed.cb:26:3
+   |
+25 |     if nx := &cur.next {
+   |        ~~~~~~~~~~~~~~~ `nx` borrows `cur.next` here
+26 |         cur.next = none
+   |         ^^^^^^^^^^^^^^^ `cur.next` is changed here
+27 |         println(nx.v)
+   |                 ~~~~ `nx` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `nx` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+cb: found 1 error; run `cb explain E0810` to read more about it

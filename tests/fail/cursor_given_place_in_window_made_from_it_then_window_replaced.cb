@@ -1,0 +1,25 @@
+// The window `y` is made from the cursor `x`, and then `x` is given a place inside
+// `y`. A write through `y` is no longer a write through what `x` refers to: replacing
+// the slice frees the node `x` stands on.
+package main
+
+type T struct {
+	v    int
+	kids []T
+}
+
+func tree(d int) T {
+	if d == 0 {
+		return T{v: 1000}
+	}
+	return T{v: d, kids: []T{tree(d - 1)}}
+}
+
+func main() {
+	n := tree(6)
+	x := &n
+	y := &x.kids
+	x = &y[0].kids[0]
+	y = []T{}
+	println(x.v)
+}

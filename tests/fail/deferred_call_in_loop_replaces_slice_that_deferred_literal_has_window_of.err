@@ -1,0 +1,31 @@
+error[E0812]: `m` is borrowed for writing again in a later turn of the loop, while a deferred call of an earlier turn holds it
+  at fail/deferred_call_in_loop_replaces_slice_that_deferred_literal_has_window_of.cb:37:7
+   |
+36 |         defer wipeif(&q, &s, i)
+   |                      ~~ a deferred call is given `q` here, and holds `m` through it until the function returns
+37 |         q = &m
+   |             ^^ `q` borrows `m` here, and the loop may come back to this statement
+   |
+note: a deferred call that is given a borrow with `&` holds the place the borrow refers to until the function returns. Each turn of the loop that defers the call holds the place once more, and while one deferred call holds it, nothing else borrows it for writing
+help: do in the loop what does not have to wait, or defer one call outside the loop that goes through the values again
+
+error[E0812]: `h` is borrowed for writing while `w` borrows from it for writing
+  at fail/deferred_call_in_loop_replaces_slice_that_deferred_literal_has_window_of.cb:38:7
+   |
+31 |     w := &h.all[1:]
+   |           ~~~~~~~~~ `w` borrows from `h` here, to write through it
+  ...
+36 |         defer wipeif(&q, &s, i)
+   |                      ~~ `q` is written through here, and it was made from `w`
+37 |         q = &m
+38 |         s = &h
+   |             ^^ `h` is borrowed for writing here
+39 |     }
+40 | }
+   | ~ a deferred call uses `w` here, when the function returns
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+help: reach the value through `w` from here to the end of the function: the deferred call uses `w` when the function returns, so the borrow does not end before that
+help: or let the deferred call name the variable that owns the value, in place of the borrow: a deferred function literal uses such a variable as it is when the function returns
+
+cb: found 2 errors; run `cb explain E0812` to read more about the first

@@ -1,0 +1,62 @@
+// A switch gives `y` a place on each of twelve ways, more than the passes that check
+// cb's own work keep apart where a block starts. The ways that are kept as one are
+// still followed on, with every place that any of them brings.
+package main
+
+type S struct {
+	f1 []int
+	f2 []int
+	f3 []int
+	f4 []int
+	f5 []int
+	f6 []int
+	f7 []int
+	f8 []int
+	f9 []int
+	f10 []int
+	f11 []int
+	f12 []int
+	f13 []int
+	f14 []int
+	f15 []int
+	f16 []int
+}
+
+func pick() int { return 4 }
+
+func main() {
+	n := S{f1: []int{1}, f2: []int{2}, f3: []int{3}, f4: []int{4}, f5: []int{5}, f6: []int{6}, f7: []int{7}, f8: []int{8}, f9: []int{9}, f10: []int{10}, f11: []int{11}, f12: []int{12}, f13: []int{13}, f14: []int{14}, f15: []int{15}, f16: []int{16}}
+	m := S{f1: []int{1}, f2: []int{2}, f3: []int{3}, f4: []int{4}, f5: []int{5}, f6: []int{6}, f7: []int{7}, f8: []int{8}, f9: []int{9}, f10: []int{10}, f11: []int{11}, f12: []int{12}, f13: []int{13}, f14: []int{14}, f15: []int{15}, f16: []int{16}}
+	y := &m.f1[0]
+	switch pick() {
+	case 0:
+		y = &n.f1[0]
+	case 1:
+		y = &n.f2[0]
+	case 2:
+		y = &n.f3[0]
+	case 3:
+		y = &n.f4[0]
+	case 4:
+		y = &n.f5[0]
+	case 5:
+		y = &n.f6[0]
+	case 6:
+		y = &n.f7[0]
+	case 7:
+		y = &n.f8[0]
+	case 8:
+		y = &n.f9[0]
+	case 9:
+		y = &n.f10[0]
+	case 10:
+		y = &n.f11[0]
+	case 11:
+		y = &n.f12[0]
+	}
+	if pick() == 99 {
+		println(0)
+	}
+	n.f5 = []int{}
+	println(y, len(m.f1))
+}

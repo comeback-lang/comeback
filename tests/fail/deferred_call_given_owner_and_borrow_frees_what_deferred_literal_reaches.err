@@ -1,0 +1,18 @@
+error[E0812]: `n` is borrowed for writing while `q1` borrows from it for writing
+  at fail/deferred_call_given_owner_and_borrow_frees_what_deferred_literal_reaches.cb:25:8
+   |
+22 |     cur := &n.kids[0]
+   |            ~~~~~~~~~~ `cur` borrows from `n` here, to write through it
+23 |     defer func() { cur.v = cur.v + 1 }()
+   |                    ~~~~~ `cur` is written through here, while it borrows from `n`
+24 |     q1 := &cur.kids[0].kids[0].kids[0].kids[0]
+25 |     q2 := &n
+   |           ^^ `n` is borrowed for writing here
+26 |     defer two(&q2, &q1)
+   |                    ~~~ `q1` is used here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: `q1` was made from `cur`: a borrow that is made from another keeps in use what the first one borrowed
+help: use `q1` for the last time before this, or reach the value through `q1` until then
+
+cb: found 1 error; run `cb explain E0812` to read more about it

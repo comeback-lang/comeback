@@ -1,0 +1,33 @@
+// A deferred call is given a borrow of the owner and a borrow that was made from the
+// cursor, and writes the owner: it runs before the deferred literal that took the
+// cursor, and frees what the literal reaches. The borrow that was made from the cursor
+// does not make the write to the owner a write through the cursor.
+package main
+
+type T struct {
+	v    int
+	kids []T
+}
+
+func tree(d int) T {
+	if d == 0 {
+		return T{v: 1000}
+	}
+	return T{v: d, kids: []T{tree(d - 1), tree(d - 1)}}
+}
+
+func two(a inout T, b inout T) { a.kids = []T{} }
+
+func work(n inout T) {
+	cur := &n.kids[0]
+	defer func() { cur.v = cur.v + 1 }()
+	q1 := &cur.kids[0].kids[0].kids[0].kids[0]
+	q2 := &n
+	defer two(&q2, &q1)
+}
+
+func main() {
+	n := tree(9)
+	work(&n)
+	println(n.v)
+}

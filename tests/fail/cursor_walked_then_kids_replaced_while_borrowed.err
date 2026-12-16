@@ -1,0 +1,15 @@
+error[E0810]: `cur.kids` is changed while `kids` borrows from it
+  at fail/cursor_walked_then_kids_replaced_while_borrowed.cb:25:2
+   |
+24 |     kids := &cur.kids
+   |             ~~~~~~~~~ `kids` borrows `cur.kids` here
+25 |     cur.kids = []Node{}
+   |     ^^^^^^^^^^^^^^^^^^^ `cur.kids` is changed here
+26 |     println(kids[0].v)
+   |             ~~~~~~~ `kids` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `kids` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+cb: found 1 error; run `cb explain E0810` to read more about it

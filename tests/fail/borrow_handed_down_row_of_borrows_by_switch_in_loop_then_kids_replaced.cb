@@ -1,0 +1,65 @@
+// Fourteen borrows hand what they refer to down a row, one of them on each turn of a
+// loop, picked by a switch: many ways into the block after the switch, on many turns.
+// What the ways that are kept as one bring is followed on each time it grows.
+package main
+
+type T struct {
+	v    int
+	kids []T
+}
+
+func pick(i int) int { return i % 15 }
+
+func main() {
+	a := T{v: 1, kids: []T{{v: 2}}}
+	b := T{v: 3}
+	p0 := &a.kids[0]
+	p1 := &b
+	p2 := &b
+	p3 := &b
+	p4 := &b
+	p5 := &b
+	p6 := &b
+	p7 := &b
+	p8 := &b
+	p9 := &b
+	p10 := &b
+	p11 := &b
+	p12 := &b
+	p13 := &b
+	p14 := &b
+	for i := 0; i < 400; i++ {
+		switch pick(i) {
+		case 0:
+			p14 = &p13
+		case 1:
+			p13 = &p12
+		case 2:
+			p12 = &p11
+		case 3:
+			p11 = &p10
+		case 4:
+			p10 = &p9
+		case 5:
+			p9 = &p8
+		case 6:
+			p8 = &p7
+		case 7:
+			p7 = &p6
+		case 8:
+			p6 = &p5
+		case 9:
+			p5 = &p4
+		case 10:
+			p4 = &p3
+		case 11:
+			p3 = &p2
+		case 12:
+			p2 = &p1
+		case 13:
+			p1 = &p0
+		}
+	}
+	a.kids = []T{}
+	println(p14.v)
+}

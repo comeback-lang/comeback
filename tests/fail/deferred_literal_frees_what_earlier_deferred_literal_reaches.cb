@@ -1,0 +1,30 @@
+// Two deferred literals reach their places by one borrow, at two places of it: the
+// second, which runs first, frees what the first one writes when it runs.
+package main
+
+type T struct {
+	v    int
+	kids []T
+}
+
+func tree(d int) T {
+	if d == 0 {
+		return T{v: 1000}
+	}
+	return T{v: d, kids: []T{tree(d - 1), tree(d - 1)}}
+}
+
+func inc(n inout T, by int) { n.v = n.v + by }
+
+func work(n inout T) {
+	cur := &n.kids[0]
+	defer func() { cur.v = cur.v + 1 }()
+	cur = &n
+	defer func() { cur.kids = []T{} }()
+}
+
+func main() {
+	n := tree(4)
+	work(&n)
+	println(n.v)
+}

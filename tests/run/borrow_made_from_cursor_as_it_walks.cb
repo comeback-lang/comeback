@@ -1,0 +1,67 @@
+package main
+
+// A cursor walks down a list, and a second borrow is made from it on some turns. The
+// second borrow refers to a node the cursor has left by the time both are written
+// through: the two never refer to the same node.
+
+type N struct {
+	v    int
+	next *N?
+	kids []N
+}
+
+func node(v int, depth int) N {
+	if depth == 0 {
+		return N{v: v}
+	}
+	return N{v: v, next: new(node(v+1, depth-1)), kids: []N{node(v+10, depth-1)}}
+}
+
+func bump(n inout N, by int) { n.v = n.v + by }
+
+func walked(turns int) int {
+	n := node(1, 5)
+	m := node(100, 1)
+	side := &m
+	cur := &n
+	for i := 0; i < turns; i++ {
+		nx := &cur.next or { break }
+		if i%2 == 1 {
+			side = &cur.kids[0]
+		}
+		cur = &*nx
+	}
+	bump(&side, 1000)
+	bump(&cur, 2000)
+	return side.v + cur.v
+}
+
+// Two cursors and two loops: the first loop moves one cursor twice a turn, the second
+// makes the other cursor from it.
+func paired(turns int) int {
+	a := node(1, 5)
+	b := node(100, 5)
+	c := node(200, 5)
+	cur := &a
+	alt := &b
+	for i := 0; i < turns; i++ {
+		nx := &alt.next or { break }
+		alt = &c.kids[0]
+		alt = &*nx
+	}
+	for i := 0; i < turns; i++ {
+		nx := &alt.next or { break }
+		cur = &alt.kids[0]
+		alt = &*nx
+	}
+	cur.v = cur.v + 3000
+	if nx := &alt.next {
+		nx.v = nx.v + 4000
+	}
+	return cur.v + alt.v
+}
+
+func main() {
+	println(walked(0), walked(1), walked(2), walked(3))
+	println(paired(0), paired(1), paired(2))
+}

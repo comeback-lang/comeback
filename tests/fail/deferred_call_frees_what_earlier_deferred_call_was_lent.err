@@ -1,0 +1,16 @@
+error[E0812]: `n` is borrowed for writing while a deferred call holds it for writing
+  at fail/deferred_call_frees_what_earlier_deferred_call_was_lent.cb:24:8
+   |
+22 |     cur := &n.kids[0]
+   |            ~~~~~~~~~~ `cur` borrows from `n` here, to write through it
+23 |     defer inc(&cur, 1)
+   |               ~~~~ `cur` is written through here, while it borrows from `n`
+   |               ~~~~ a deferred call is given `cur` here, and holds `n.kids` through it until the function returns
+24 |     cur = &n
+   |           ^^ `n` is borrowed for writing here
+   |
+note: a deferred call that is given a borrow holds what the borrow refers to at the `defer` statement, until the function returns: giving `cur` another place later does not end that
+help: do this before the `defer` statement: from there the deferred call holds `n.kids` until the function returns
+help: or let the deferred call name the variable that owns the value, in place of the borrow: a deferred function literal uses such a variable as it is when the function returns
+
+cb: found 1 error; run `cb explain E0812` to read more about it

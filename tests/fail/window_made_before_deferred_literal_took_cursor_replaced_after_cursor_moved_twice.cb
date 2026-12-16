@@ -1,0 +1,35 @@
+// `x` is made from `cur` one place before the deferred literal takes `cur`, and `cur`
+// moves on twice after that. The passes that check cb's own work count only so far how
+// many places back a deferred call took a borrow; past that count a write through
+// something that was made from the borrow still may not free the place the call reaches.
+package main
+
+type T struct {
+	v    int
+	kids []T
+}
+
+func tree(d int) T {
+	if d == 0 {
+		return T{v: 1000}
+	}
+	return T{v: d, kids: []T{tree(d - 1), tree(d - 1)}}
+}
+
+func inc(n inout T, by int) { n.v = n.v + by }
+
+func work(n inout T) {
+	cur := &n
+	x := &cur.kids
+	cur = &cur.kids[0]
+	defer func() { cur.v = cur.v + 1 }()
+	cur = &cur.kids[0]
+	cur = &cur.kids[0]
+	x = []T{}
+}
+
+func main() {
+	n := tree(5)
+	work(&n)
+	println(n.v)
+}

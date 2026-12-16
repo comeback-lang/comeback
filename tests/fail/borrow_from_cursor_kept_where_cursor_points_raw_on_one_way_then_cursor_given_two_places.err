@@ -1,0 +1,18 @@
+error[E0810]: `x` is borrowed for writing while `q` borrows from it
+  at fail/borrow_from_cursor_kept_where_cursor_points_raw_on_one_way_then_cursor_given_two_places.cb:53:6
+   |
+22 |     p := &x
+   |          ~~ `p` borrows `x` here
+  ...
+53 |     p = &x
+   |         ^^ `x` is borrowed for writing here
+54 |     p.kids = []N{{v: 9}, {v: 9}, {v: 9}, {v: 9}, {v: 9}, {v: 9}}
+55 |     println(q.v, p.v)
+   |             ~~~ `q` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: `q` was made from `p`: a borrow that is made from another keeps in use what the first one borrowed
+help: use `q` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+cb: found 1 error; run `cb explain E0810` to read more about it

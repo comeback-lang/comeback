@@ -1,0 +1,67 @@
+// A variable that holds a window is lent as it is: what a function value or a
+// deferred call writes by it is an element of the window, and a deferred literal that
+// reads the window later finds what was written. No element is freed, so the second
+// net has nothing to say of the write, also where it goes by a window of the window.
+package main
+
+type T struct {
+	v    int
+	kids []T
+}
+
+type H struct {
+	all []T
+}
+
+func set(w inout []T, v int) { w[0].v = v }
+
+// valued has a function value write an element while a deferred literal waits.
+func valued(h inout H) {
+	w := &h.all[1:]
+	defer func() { println("valued", w[0].v) }()
+	f := func() { w[0].v = 5 }
+	f()
+}
+
+// deferred has two deferred calls write an element, one before the literal reads it
+// and one after.
+func deferred(h inout H) {
+	w := &h.all[1:]
+	defer set(&w, 9)
+	defer func() { println("deferred", w[0].v) }()
+	defer set(&w, 7)
+}
+
+// nested has a function value write an element by a window of the window that a
+// deferred literal reads: a write by another variable that holds a window is a write
+// of an element too.
+func nested(h inout H) {
+	w := &h.all[0:]
+	u := &w[1:]
+	defer func() { println("nested", w[1].v) }()
+	f := func() { u[0].v = 6 }
+	f()
+}
+
+// copied has the same with a second variable that holds the window itself, written
+// in a loop by a call that is given it.
+func copied(h inout H) {
+	w := &h.all[1:]
+	u := w
+	defer func() { println("copied", w[0].v) }()
+	for i := 0; i < 2; i++ {
+		set(&u, 3+i)
+	}
+}
+
+func main() {
+	h := H{all: []T{{v: 1}, {v: 2}, {v: 3}}}
+	valued(&h)
+	println(h.all[1].v, len(h.all))
+	deferred(&h)
+	println(h.all[1].v, len(h.all))
+	nested(&h)
+	println(h.all[1].v, len(h.all))
+	copied(&h)
+	println(h.all[1].v, len(h.all))
+}

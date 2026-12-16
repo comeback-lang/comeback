@@ -1,0 +1,37 @@
+// A loop moves `cur` on and defers a call on every turn, so the calls reach three
+// places by the one borrow. `x` was made from `cur` before the loop: a write through it
+// frees what every call but the first one reaches.
+package main
+
+type T struct {
+	v    int
+	kids []T
+}
+
+func tree(d int) T {
+	if d == 0 {
+		return T{v: 1000}
+	}
+	return T{v: d, kids: []T{tree(d - 1), tree(d - 1)}}
+}
+
+func inc(n inout T, by int) { n.v = n.v + by }
+
+func work(n inout T, m inout T) {
+	cur := &n
+	x := &cur.kids
+	for i := 0; i < 3; i++ {
+		cur = &cur.kids[0]
+		defer inc(&cur, 1)
+	}
+	cur = &m
+	cur = &m
+	x = []T{}
+}
+
+func main() {
+	n := tree(5)
+	m := tree(2)
+	work(&n, &m)
+	println(n.v)
+}

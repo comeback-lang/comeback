@@ -1,0 +1,80 @@
+package main
+
+// Two cursors walk two lists, and a third borrow `aux` is given what a raw pointer
+// points at inside a loop, which the passes that check cb's own work keep no place for.
+// A cursor that is then made from `aux` refers to nothing they know, and what was
+// reached through the cursors before stays known by where they stood: the write
+// through `nx3` reaches a node that `cur` has left.
+
+import "unsafe"
+
+type N struct {
+	v    int
+	next *N?
+	kids []N
+}
+
+func total(n N) int {
+	t := n.v
+	if nx := &n.next {
+		t += total(*nx)
+	}
+	for _, k := range &n.kids {
+		t += total(k)
+	}
+	return t
+}
+
+func inc(n inout N, by int) { n.v = by }
+
+func deep(n inout N, by int) {
+	if nx := &n.next {
+		nx.v = by
+	}
+}
+
+func chk(n N, s int, k int) {
+	if total(n) != s { println("VIOLATION", k) }
+}
+
+func mk(v int) N {
+	return N{v: v, next: new(N{v: v + 1, next: new(N{v: v + 2, kids: []N{{v: v + 3}, {v: v + 4}}}), kids: []N{{v: v + 5}}}), kids: []N{{v: v + 6, next: new(N{v: v + 7})}, {v: v + 8}}}
+}
+
+func sink(n int) {}
+func odd(k int) bool { return k%2 == 1 }
+
+func pick() int { return 1 }
+
+func main() {
+	n1 := mk(100)
+	n2 := mk(200)
+	n3 := mk(300)
+	raw := unsafe.Addr(&n1)
+	cur := &n3
+	alt := &n1.kids[0]
+	aux := &n2
+	for i1 := 0; i1 < 3; i1++ {
+		nx2 := &cur.next or { break }
+		aux = &cur.kids[0]
+		cur = &*nx2
+	}
+	if nx3 := &aux.next {
+		d4 := &alt.v
+		for i5 := 0; i5 < 3; i5++ {
+			nx6 := &alt.next or { break }
+			alt = &*nx6
+		}
+		for _, e7 := range &cur.kids {
+			unsafe { aux = &*raw }
+			cur = &aux.kids[1]
+			sink(e7.v)
+		}
+		d4 = 1010
+		nx3.v = 1030
+	}
+	r12 := &cur
+	s13 := total(r12)
+	chk(r12, s13, 1)
+	println(s13, total(n1), total(n2), total(n3))
+}

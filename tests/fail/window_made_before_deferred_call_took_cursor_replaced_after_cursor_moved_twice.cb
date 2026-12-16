@@ -1,0 +1,32 @@
+// As the case with a deferred literal, with a deferred call that is lent the cursor.
+package main
+
+type T struct {
+	v    int
+	kids []T
+}
+
+func tree(d int) T {
+	if d == 0 {
+		return T{v: 1000}
+	}
+	return T{v: d, kids: []T{tree(d - 1), tree(d - 1)}}
+}
+
+func inc(n inout T, by int) { n.v = n.v + by }
+
+func work(n inout T) {
+	cur := &n
+	x := &cur.kids
+	cur = &cur.kids[0]
+	defer inc(&cur, 1)
+	cur = &cur.kids[0]
+	cur = &cur.kids[0]
+	x = []T{}
+}
+
+func main() {
+	n := tree(5)
+	work(&n)
+	println(n.v)
+}

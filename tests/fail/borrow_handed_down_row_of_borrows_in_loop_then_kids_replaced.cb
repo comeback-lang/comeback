@@ -1,0 +1,43 @@
+// Twelve borrows hand what they refer to down a row, one step on each turn of a loop.
+// The last one refers to `a.kids[0]` only after twelve turns: the passes that check cb's
+// own work have to follow a block again each time a way into it brings something new.
+package main
+
+type T struct {
+	v    int
+	kids []T
+}
+
+func main() {
+	a := T{v: 1, kids: []T{{v: 2}}}
+	b := T{v: 3}
+	p0 := &a.kids[0]
+	p1 := &b
+	p2 := &b
+	p3 := &b
+	p4 := &b
+	p5 := &b
+	p6 := &b
+	p7 := &b
+	p8 := &b
+	p9 := &b
+	p10 := &b
+	p11 := &b
+	p12 := &b
+	for i := 0; i < 20; i++ {
+		p12 = &p11
+		p11 = &p10
+		p10 = &p9
+		p9 = &p8
+		p8 = &p7
+		p7 = &p6
+		p6 = &p5
+		p5 = &p4
+		p4 = &p3
+		p3 = &p2
+		p2 = &p1
+		p1 = &p0
+	}
+	a.kids = []T{}
+	println(p12.v)
+}

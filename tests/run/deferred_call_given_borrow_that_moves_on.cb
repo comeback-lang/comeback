@@ -1,0 +1,52 @@
+package main
+
+// A deferred call is given what a borrow leads to. The borrow is given another place
+// afterwards, and what was made from it before is written through: that is a write
+// through the borrow as it was when the call was deferred, which the call allows.
+
+type N struct {
+	v    int
+	next *N?
+	kids []N
+}
+
+func node(v int, depth int) N {
+	if depth == 0 {
+		return N{v: v}
+	}
+	return N{v: v, next: new(node(v+1, depth-1)), kids: []N{node(v+10, depth-1), node(v+20, depth-1)}}
+}
+
+func set(n inout N, v int) { n.v = v }
+
+func once() int {
+	a := node(1, 2)
+	b := node(100, 2)
+	alt := &a.kids[1]
+	defer set(&alt, 70)
+	v := &alt.v
+	alt = &b.kids[0]
+	v = 50
+	alt.v = 21
+	return a.v + b.kids[0].v
+}
+
+func walked(turns int) int {
+	a := node(1, 2)
+	b := node(100, 5)
+	cur := &b
+	alt := &a.kids[1]
+	defer set(&alt, 70)
+	v := &alt.v
+	for i := 0; i < turns; i++ {
+		nx := &cur.next or { break }
+		alt = &cur.kids[0]
+		cur = &*nx
+	}
+	v = 50
+	return a.v + alt.v + cur.v
+}
+
+func main() {
+	println(once(), walked(0), walked(1), walked(3))
+}

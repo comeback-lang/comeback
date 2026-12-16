@@ -1,0 +1,48 @@
+// A deferred literal holds a window. A deferred call in a loop is given a borrow that
+// was made from the window in one turn and a borrow of the slice in the next, and
+// replaces the slice: the elements the window holds are freed before the literal runs.
+// What is reached by a variable that holds a window is the elements, which the slice
+// owns, and not the storage of the slice.
+package main
+
+type T struct {
+	v    int
+	kids []T
+}
+
+type H struct {
+	all []T
+}
+
+func tree(d int) T {
+	if d == 0 {
+		return T{v: 1000}
+	}
+	return T{v: d, kids: []T{tree(d - 1), tree(d - 1)}}
+}
+
+func wipeif(a inout T, s inout H, i int) {
+	if i == 1 {
+		s.all = []T{}
+	}
+}
+
+func work(h inout H, o inout H, m inout T) {
+	w := &h.all[1:]
+	defer func() { println(w[0].v) }()
+	q := &w[0]
+	s := &o
+	for i := 0; i < 2; i++ {
+		defer wipeif(&q, &s, i)
+		q = &m
+		s = &h
+	}
+}
+
+func main() {
+	h := H{all: []T{tree(2), tree(2), tree(2)}}
+	o := H{all: []T{tree(1)}}
+	m := tree(1)
+	work(&h, &o, &m)
+	println(len(h.all))
+}

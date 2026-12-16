@@ -1,0 +1,31 @@
+// `x` is made from `cur` while `cur` refers to `n`. Then `cur` steps into `n.kids`, and
+// only then a deferred literal takes it. A write through `x` is a write through `cur` as
+// it stood before the literal took it: replacing the slice frees what the literal reads
+// when it runs.
+package main
+
+type T struct {
+	v    int
+	kids []T
+}
+
+func tree(d int) T {
+	if d == 0 {
+		return T{v: 1000}
+	}
+	return T{v: d, kids: []T{tree(d - 1)}}
+}
+
+func work(n inout T) {
+	cur := &n
+	x := &cur.kids
+	cur = &cur.kids[0]
+	defer func() { cur.v = cur.v + 1 }()
+	x = []T{}
+}
+
+func main() {
+	n := tree(4)
+	work(&n)
+	println(n.v)
+}

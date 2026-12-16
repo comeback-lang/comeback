@@ -1,0 +1,33 @@
+// A function value writes through a borrow that was made from a cursor, and writes
+// the owner too. It is called while a deferred literal waits that took the cursor: the
+// write to the owner frees what the literal reaches, whatever else the value holds.
+package main
+
+type T struct {
+	v    int
+	kids []T
+}
+
+func tree(d int) T {
+	if d == 0 {
+		return T{v: 1000}
+	}
+	return T{v: d, kids: []T{tree(d - 1), tree(d - 1)}}
+}
+
+func work(n inout T) {
+	cur := &n.kids[0]
+	defer func() { cur.v = cur.v + 1 }()
+	q1 := &cur.kids[0].kids[0].kids[0].kids[0]
+	f := func() {
+		q1.v = 1
+		n.kids = []T{}
+	}
+	f()
+}
+
+func main() {
+	n := tree(9)
+	work(&n)
+	println(n.v)
+}

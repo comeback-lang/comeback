@@ -1,0 +1,15 @@
+error[E0810]: `cur.kids` is changed while `y` borrows from it
+  at fail/borrow_many_steps_from_cursor_then_kids_replaced_while_borrowed.cb:21:2
+   |
+20 |     y := &cur.kids[0].kids[0].kids[0].kids[0].v
+   |          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ `y` borrows `cur.kids` here
+21 |     cur.kids = []T{}
+   |     ^^^^^^^^^^^^^^^^ `cur.kids` is changed here
+22 |     println(y)
+   |             ~ `y` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `y` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+cb: found 1 error; run `cb explain E0810` to read more about it

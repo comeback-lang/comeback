@@ -1,0 +1,86 @@
+error[E0812]: a deferred call changes `n.kids` while another deferred call has it lent
+  at fail/function_value_made_before_cursor_moved_frees_what_deferred_literal_reaches_far_down.cb:23:3
+   |
+23 |         n.kids = []T{}
+   |         ^^^^^^ this deferred call changes `n.kids` when it runs
+  ...
+26 |     cur = &n.kids[0].kids[0].kids[0].kids[0].kids[0]
+   |           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ `cur` borrows `n.kids` here, and a deferred call is lent that borrow until the function returns
+27 |     defer func() { cur.v = cur.v + 1 }()
+   |                    ~~~~~ a deferred call uses `cur` here, and writes `n.kids` through it when it runs
+   |
+note: the deferred calls of a function run when it returns, the last one deferred first, and each runs to its end before the next one begins: what a call was lent has to stay as it is until that call has run, so the calls deferred after it leave it alone
+help: defer one function literal that does both, in the order that is meant, and reaches the value through `n.kids` alone
+help: or, if the call that was lent `n.kids` is meant to run first, write its `defer` statement after this one: the deferred calls run in the reverse order of their `defer` statements
+
+error[E0812]: `cur` is given another place while `f` captures it for writing
+  at fail/function_value_made_before_cursor_moved_frees_what_deferred_literal_reaches_far_down.cb:26:8
+   |
+24 |         cur.v = cur.v + 1
+   |         ~~~~~ the function literal writes `cur.v` here
+25 |     }
+26 |     cur = &n.kids[0].kids[0].kids[0].kids[0].kids[0]
+   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `cur` is given another place here
+  ...
+30 |     defer f()
+   |     ~~~~~~~~~ `f` is used here, after that
+   |
+note: a function literal borrows what a borrow refers to where the literal is written, and goes on with that place whatever the borrow is given later. In Go the literal shares the variable itself and follows it, so cb refuses the program in place of giving it another meaning
+note: a function literal that is only called, or lent to a call, borrows the variables it uses from the function around it: from where the literal is written to the last use of the function value
+help: use `f` for the last time before this
+help: or declare a second variable for the other place, and leave `cur` as it is
+
+error[E0812]: `m` is borrowed while `f` borrows from it for writing
+  at fail/function_value_made_before_cursor_moved_frees_what_deferred_literal_reaches_far_down.cb:28:8
+   |
+21 |     cur := &m
+   |            ~~ `cur` borrows `m` here, to write through it
+  ...
+24 |         cur.v = cur.v + 1
+   |         ~~~~~ `cur` is written through here, while it borrows `m`
+  ...
+28 |     cur = &m
+   |           ^^ `m` is borrowed here
+29 |     cur = &m
+30 |     defer f()
+   |     ~~~~~~~~~ `f` is used here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: `f` was made from `cur`: a borrow that is made from another keeps in use what the first one borrowed
+help: use `f` for the last time before this, or reach the value through `f` until then
+
+error[E0810]: `cur` is given another place while a deferred function literal uses it
+  at fail/function_value_made_before_cursor_moved_frees_what_deferred_literal_reaches_far_down.cb:28:8
+   |
+27 |     defer func() { cur.v = cur.v + 1 }()
+   |                    ~~~~~ the deferred function literal uses `cur.v` here, when the function returns
+28 |     cur = &m
+   |           ^^ `cur` is given another place here
+  ...
+31 | }
+   | ~ the deferred function literal runs here
+   |
+note: a function literal borrows what a borrow refers to where the literal is written, and goes on with that place whatever the borrow is given later. In Go the literal shares the variable itself and follows it, so cb refuses the program in place of giving it another meaning
+note: a deferred function literal runs when the function returns, so it uses the borrow from the `defer` statement to the return of the function
+help: declare a second variable for the other place, and leave `cur` as it is
+help: or name in the literal the variable that owns the value, in place of the borrow: the literal then uses that variable as it is when the function returns
+
+error[E0812]: `m` is borrowed while `f` borrows from it for writing
+  at fail/function_value_made_before_cursor_moved_frees_what_deferred_literal_reaches_far_down.cb:29:8
+   |
+21 |     cur := &m
+   |            ~~ `cur` borrows `m` here, to write through it
+  ...
+24 |         cur.v = cur.v + 1
+   |         ~~~~~ `cur` is written through here, while it borrows `m`
+  ...
+29 |     cur = &m
+   |           ^^ `m` is borrowed here
+30 |     defer f()
+   |     ~~~~~~~~~ `f` is used here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: `f` was made from `cur`: a borrow that is made from another keeps in use what the first one borrowed
+help: use `f` for the last time before this, or reach the value through `f` until then
+
+cb: found 5 errors; run `cb explain E0812` to read more about the first

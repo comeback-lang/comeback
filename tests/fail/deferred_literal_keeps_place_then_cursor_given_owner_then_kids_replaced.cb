@@ -1,0 +1,29 @@
+// The deferred literal takes `cur` while it refers to a part of `n`. Then `cur` is given
+// all of `n`: a write through it is no longer a write through the borrow as the literal
+// took it, and replacing `n.kids` frees what the literal reads when it runs.
+package main
+
+type T struct {
+	v    int
+	kids []T
+}
+
+func tree(d int) T {
+	if d == 0 {
+		return T{v: 1000}
+	}
+	return T{v: d, kids: []T{tree(d - 1)}}
+}
+
+func work(n inout T) {
+	cur := &n.kids[0]
+	defer func() { cur.v = cur.v + 1 }()
+	cur = &n
+	cur.kids = []T{}
+}
+
+func main() {
+	n := tree(4)
+	work(&n)
+	println(n.v)
+}

@@ -1,0 +1,66 @@
+// `y` is given one of nine fields of `n`, through one of two borrows: eighteen ways to
+// reach nine places. The passes that check cb's own work keep the places apart whatever
+// number of borrows leads to each, so replacing `n.f1` is still seen to free what `y`
+// may read.
+package main
+
+type S struct {
+	f1 []int
+	f2 []int
+	f3 []int
+	f4 []int
+	f5 []int
+	f6 []int
+	f7 []int
+	f8 []int
+	f9 []int
+}
+
+func pick() int { return 0 }
+
+func main() {
+	n := S{f1: []int{1}, f2: []int{2}, f3: []int{3}, f4: []int{4}, f5: []int{5}, f6: []int{6}, f7: []int{7}, f8: []int{8}, f9: []int{9}}
+	x := &n
+	z := &n
+	y := &x.f1[0]
+	switch pick() {
+	case 0:
+		y = &x.f1[0]
+	case 1:
+		y = &z.f1[0]
+	case 2:
+		y = &x.f2[0]
+	case 3:
+		y = &z.f2[0]
+	case 4:
+		y = &x.f3[0]
+	case 5:
+		y = &z.f3[0]
+	case 6:
+		y = &x.f4[0]
+	case 7:
+		y = &z.f4[0]
+	case 8:
+		y = &x.f5[0]
+	case 9:
+		y = &z.f5[0]
+	case 10:
+		y = &x.f6[0]
+	case 11:
+		y = &z.f6[0]
+	case 12:
+		y = &x.f7[0]
+	case 13:
+		y = &z.f7[0]
+	case 14:
+		y = &x.f8[0]
+	case 15:
+		y = &z.f8[0]
+	case 16:
+		y = &x.f9[0]
+	case 17:
+		y = &z.f9[0]
+	}
+	n.f1 = []int{}
+	println(y)
+}

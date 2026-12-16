@@ -1,0 +1,17 @@
+error[E0810]: `alt.next` is borrowed for writing while `cur` borrows from it
+  at fail/borrow_made_from_cursor_then_cursor_writes_same_node.cb:27:5
+   |
+23 |         if nx := &alt.next {
+   |            ~~~~~~~~~~~~~~~ `cur` borrows `alt.next` here
+  ...
+27 |     if nx := &alt.next {
+   |        ^^^^^^^^^^^^^^^ `alt.next` is borrowed for writing here
+  ...
+30 |     println(cur.kids[0].v)
+   |             ~~~~~~~~~~~ `cur` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `cur` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+cb: found 1 error; run `cb explain E0810` to read more about it

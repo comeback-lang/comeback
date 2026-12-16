@@ -1,0 +1,16 @@
+error[E0812]: `cur.kids` is borrowed for writing while `x` borrows from it for writing
+  at fail/window_made_before_loop_of_deferred_calls_replaced_after_cursor_moved_twice.cb:24:9
+   |
+22 |     x := &cur.kids
+   |          ~~~~~~~~~ `x` borrows `cur.kids` here, to write through it
+23 |     for i := 0; i < 3; i++ {
+24 |         cur = &cur.kids[0]
+   |               ^^^^^^^^^^^^ `cur.kids` is borrowed for writing here
+  ...
+29 |     x = []T{}
+   |     ~~~~~~~~~ `x` is written through here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+help: use `x` for the last time before this, or reach the value through `x` until then
+
+cb: found 1 error; run `cb explain E0812` to read more about it

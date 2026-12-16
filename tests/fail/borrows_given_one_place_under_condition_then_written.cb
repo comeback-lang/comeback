@@ -1,0 +1,27 @@
+// Two borrows that may refer to one slice: `y` is given `a` under a condition while `x`
+// still borrows it, and `x` is written through while `y` is read after.
+package main
+
+type Node struct {
+	v    int
+	next *Node?
+	kids []Node
+}
+
+func list(v int) Node {
+	return Node{v: v, next: new(Node{v: v + 1, next: new(Node{v: v + 2})}), kids: []Node{{v: v + 5}, {v: v + 6}}}
+}
+
+func odd(k int) bool { return k%2 == 1 }
+
+func main() {
+	a := []int{1, 2}
+	b := []int{5, 6}
+	x := &a
+	y := &b
+	if odd(1) {
+		y = &a
+	}
+	x[0] = 100
+	println(y[0], b[0])
+}

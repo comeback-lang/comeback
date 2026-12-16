@@ -1,0 +1,17 @@
+error[E0810]: `a.kids` is changed while `p12` borrows from it
+  at fail/borrow_handed_down_row_of_borrows_in_loop_then_kids_replaced.cb:41:2
+   |
+14 |     p0 := &a.kids[0]
+   |           ~~~~~~~~~~ `p0` borrows `a.kids` here
+  ...
+41 |     a.kids = []T{}
+   |     ^^^^^^^^^^^^^^ `a.kids` is changed here
+42 |     println(p12.v)
+   |             ~~~~~ `p12` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: `p12` was made from `p0`: a borrow that is made from another keeps in use what the first one borrowed
+help: use `p12` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+cb: found 1 error; run `cb explain E0810` to read more about it

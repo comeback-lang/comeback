@@ -1,0 +1,24 @@
+// The cursor `cur` stands many steps down a tree, and `y` borrows a number below it:
+// together more steps than the passes that check cb's own work follow a place.
+// Replacing `cur.kids` frees what `y` reads.
+package main
+
+type T struct {
+	v    int
+	kids []T
+}
+
+func tree(d int) T {
+	if d == 0 {
+		return T{v: 1000}
+	}
+	return T{v: d, kids: []T{tree(d - 1)}}
+}
+
+func main() {
+	n := tree(12)
+	cur := &n.kids[0].kids[0].kids[0]
+	y := &cur.kids[0].v
+	cur.kids = []T{}
+	println(y)
+}

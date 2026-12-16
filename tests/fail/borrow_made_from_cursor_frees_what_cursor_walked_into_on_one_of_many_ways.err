@@ -1,0 +1,32 @@
+error[E0812]: `alt.next` is borrowed while `d3` borrows from it for writing
+  at fail/borrow_made_from_cursor_frees_what_cursor_walked_into_on_one_of_many_ways.cb:43:12
+   |
+36 |     d3 := &alt
+   |           ~~~~ `d3` borrows from `alt.next` here, to write through it
+  ...
+41 |         inc(&d3, 109)
+   |             ~~~ `d3` is used here again, in the next turn of the loop
+42 |         for i7 := 0; i7 < 3; i7++ {
+43 |             nx8 := &alt.next or { break }
+   |                     ^^^^^^^^^^^^^^^^^^^^^ `alt.next` is borrowed here
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+help: do this after the loop, where `d3` is no longer used, or reach the value through `d3` in the loop
+
+error[E0812]: `n3.v` is read while `cur` borrows from it for writing
+  at fail/borrow_made_from_cursor_frees_what_cursor_walked_into_on_one_of_many_ways.cb:48:21
+   |
+35 |     cur = &n3
+   |           ~~~ `cur` borrows from `n3.v` here, to write through it
+  ...
+38 |         defer func() { cur.kids = []N{} }()
+   |                        ~~~~~~~~ `cur` is written through here, while it borrows from `n3.v`
+  ...
+48 |     sink(n1.v + n2.v + n3.v + cur.v + alt.v)
+   |                        ^^^^ `n3.v` is read here
+   |                               ~~~~~ `cur` is used here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+help: use `cur` for the last time before this, or reach the value through `cur` until then
+
+cb: found 2 errors; run `cb explain E0812` to read more about the first

@@ -1,0 +1,102 @@
+// `y` is given a place in one of twelve fields, on every other way through a second
+// borrow, so that each place is known in two ways: followed to its end, and not. The
+// passes that check cb's own work count those as one place, twelve in all, which a
+// borrow may refer to without being given up; replacing one field is still seen to free
+// what `y` may read.
+package main
+
+type T struct {
+	v  int
+	k1 []T
+	k2 []T
+	k3 []T
+	k4 []T
+	k5 []T
+	k6 []T
+	k7 []T
+	k8 []T
+	k9 []T
+	k10 []T
+	k11 []T
+	k12 []T
+}
+
+func sub() T { return T{v: 7, k1: []T{T{v: 8}}} }
+
+func mk(d int) T {
+	if d == 0 {
+		return T{v: 1000}
+	}
+	return T{v: d, k1: []T{mk(d - 1)}, k2: []T{sub()}, k3: []T{sub()}, k4: []T{sub()}, k5: []T{sub()}, k6: []T{sub()}, k7: []T{sub()}, k8: []T{sub()}, k9: []T{sub()}, k10: []T{sub()}, k11: []T{sub()}, k12: []T{sub()}}
+}
+
+func pick() int { return 9 }
+
+func main() {
+	n := mk(6)
+	y := &n.k1[0].k1[0].k1[0].k1[0]
+	switch pick() {
+	case 0:
+		y = &n.k1[0].k1[0].k1[0].k1[0]
+	case 1:
+		c := &n.k1[0].k1[0].k1[0].k1[0]
+		y = &c.k1[0]
+	case 2:
+		y = &n.k1[0].k1[0].k1[0].k2[0]
+	case 3:
+		c := &n.k1[0].k1[0].k1[0].k2[0]
+		y = &c.k1[0]
+	case 4:
+		y = &n.k1[0].k1[0].k1[0].k3[0]
+	case 5:
+		c := &n.k1[0].k1[0].k1[0].k3[0]
+		y = &c.k1[0]
+	case 6:
+		y = &n.k1[0].k1[0].k1[0].k4[0]
+	case 7:
+		c := &n.k1[0].k1[0].k1[0].k4[0]
+		y = &c.k1[0]
+	case 8:
+		y = &n.k1[0].k1[0].k1[0].k5[0]
+	case 9:
+		c := &n.k1[0].k1[0].k1[0].k5[0]
+		y = &c.k1[0]
+	case 10:
+		y = &n.k1[0].k1[0].k1[0].k6[0]
+	case 11:
+		c := &n.k1[0].k1[0].k1[0].k6[0]
+		y = &c.k1[0]
+	case 12:
+		y = &n.k1[0].k1[0].k1[0].k7[0]
+	case 13:
+		c := &n.k1[0].k1[0].k1[0].k7[0]
+		y = &c.k1[0]
+	case 14:
+		y = &n.k1[0].k1[0].k1[0].k8[0]
+	case 15:
+		c := &n.k1[0].k1[0].k1[0].k8[0]
+		y = &c.k1[0]
+	case 16:
+		y = &n.k1[0].k1[0].k1[0].k9[0]
+	case 17:
+		c := &n.k1[0].k1[0].k1[0].k9[0]
+		y = &c.k1[0]
+	case 18:
+		y = &n.k1[0].k1[0].k1[0].k10[0]
+	case 19:
+		c := &n.k1[0].k1[0].k1[0].k10[0]
+		y = &c.k1[0]
+	case 20:
+		y = &n.k1[0].k1[0].k1[0].k11[0]
+	case 21:
+		c := &n.k1[0].k1[0].k1[0].k11[0]
+		y = &c.k1[0]
+	case 22:
+		y = &n.k1[0].k1[0].k1[0].k12[0]
+	case 23:
+		c := &n.k1[0].k1[0].k1[0].k12[0]
+		y = &c.k1[0]
+	}
+	n.k1[0].k1[0].k1[0].k5 = []T{}
+	println(y.v)
+}

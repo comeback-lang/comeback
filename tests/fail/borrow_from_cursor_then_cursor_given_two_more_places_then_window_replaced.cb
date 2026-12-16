@@ -1,0 +1,24 @@
+// `q` and `r` are made from the cursor `p` at two times at which it refers to `x`, and
+// `p` is given a place after each. The passes that check cb's own work know of `q` only
+// that it was reached through `p` at some earlier time, and of `r` that it was reached
+// through `p` where `p` stood last: that must not make them take the two for places
+// that are never met together, and the write through `r` is still seen to free what `q`
+// reads.
+package main
+
+type N struct {
+	v    int
+	kids []N
+}
+
+func main() {
+	x := N{v: 1, kids: []N{{v: 2}, {v: 3}}}
+	y := N{v: 4, kids: []N{{v: 5}}}
+	p := &x
+	q := &p.kids[0]
+	p = &x
+	r := &p.kids
+	p = &y
+	r = []N{{v: 9}, {v: 9}, {v: 9}, {v: 9}, {v: 9}, {v: 9}}
+	println(q.v, p.v)
+}

@@ -1,0 +1,31 @@
+error[E0812]: `n.kids` is borrowed while `cur` borrows from it for writing
+  at fail/borrow_many_steps_down_from_cursor_or_from_owner_then_kids_replaced.cb:31:7
+   |
+27 |     cur := &n.kids[0].kids[0].kids[0].kids[0]
+   |            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ `cur` borrows `n.kids` here, to write through it
+  ...
+31 |         y = &n.kids[0].kids[0].kids[0].kids[0].kids[0].kids[0].v
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `n.kids` is borrowed here
+  ...
+49 |     cur.kids = []T{}
+   |     ~~~~~~~~~~~~~~~~ `cur` is written through here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+help: use `cur` for the last time before this, or reach the value through `cur` until then
+
+error[E0810]: `cur.kids` is changed while `y` borrows from it
+  at fail/borrow_many_steps_down_from_cursor_or_from_owner_then_kids_replaced.cb:49:2
+   |
+29 |     y := &cur.kids[0].v
+   |          ~~~~~~~~~~~~~~ `y` borrows `cur.kids` here
+  ...
+49 |     cur.kids = []T{}
+   |     ^^^^^^^^^^^^^^^^ `cur.kids` is changed here
+50 |     println(y, p1, p2, p3, p4)
+   |             ~ `y` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `y` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+cb: found 2 errors; run `cb explain E0812` to read more about the first

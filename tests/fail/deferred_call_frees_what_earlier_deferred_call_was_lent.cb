@@ -1,0 +1,32 @@
+// As the case with two deferred literals, with two deferred calls that are lent the
+// borrow at two places of it.
+package main
+
+type T struct {
+	v    int
+	kids []T
+}
+
+func tree(d int) T {
+	if d == 0 {
+		return T{v: 1000}
+	}
+	return T{v: d, kids: []T{tree(d - 1), tree(d - 1)}}
+}
+
+func inc(n inout T, by int) { n.v = n.v + by }
+
+func wipe(n inout T) { n.kids = []T{} }
+
+func work(n inout T) {
+	cur := &n.kids[0]
+	defer inc(&cur, 1)
+	cur = &n
+	defer wipe(&cur)
+}
+
+func main() {
+	n := tree(4)
+	work(&n)
+	println(n.v)
+}

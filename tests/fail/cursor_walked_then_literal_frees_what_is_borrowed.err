@@ -1,0 +1,16 @@
+error[E0810]: `cur.kids` is captured by a function literal that writes it while `kids` borrows from it
+  at fail/cursor_walked_then_literal_frees_what_is_borrowed.cb:25:18
+   |
+24 |     kids := &cur.kids
+   |             ~~~~~~~~~ `kids` borrows `cur.kids` here
+25 |     set := func() { cur.kids = []Node{} }
+   |                     ^^^^^^^^ `cur.kids` is captured by a function literal that writes it here
+26 |     set()
+27 |     println(kids[0].v)
+   |             ~~~~~~~ `kids` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `kids` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+cb: found 1 error; run `cb explain E0810` to read more about it

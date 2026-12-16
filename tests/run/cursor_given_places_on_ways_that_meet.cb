@@ -1,0 +1,101 @@
+package main
+
+// Two cursors walk two lists, and each is given a place more than once before the ways
+// through the function meet again: at the top of a loop, or after a condition. A borrow
+// that is made from one cursor is written through after the cursor has moved on, so the
+// two never refer to the same node where one of them is written.
+
+type N struct {
+	v    int
+	next *N?
+	kids []N
+}
+
+func node(v int, depth int) N {
+	if depth == 0 {
+		return N{v: v}
+	}
+	return N{v: v, next: new(node(v+1, depth-1)), kids: []N{node(v+10, depth-1)}}
+}
+
+func show(n int) { println(n) }
+
+// The cursor `alt` is given the place of its owner a second time before it walks.
+func again(turns int) int {
+	a := node(1, 5)
+	b := node(100, 5)
+	cur := &a
+	alt := &b
+	alt = &b
+	if nx := &alt.next {
+		alt = &*nx
+	}
+	for i := 0; i < turns; i++ {
+		nx := &alt.next or { break }
+		d := &alt.v
+		alt = &alt.kids[0]
+		alt = &a.kids[0]
+		cur = &cur.kids[0]
+		d = d + 1000
+		alt = &*nx
+	}
+	t := cur.v + alt.v
+	return t + a.v + b.v
+}
+
+// The two ways into the loop gave `alt` as many places, the last of them in the same
+// statement.
+func counted(turns int) int {
+	a := node(1, 5)
+	b := node(100, 5)
+	cur := &a
+	alt := &b
+	side := &cur.kids[0]
+	if nx := &alt.next {
+		alt = &*nx
+	}
+	for i := 0; i < turns; i++ {
+		nx := &alt.next or { break }
+		d := &alt.v
+		if far := &side.next {
+			alt = &*far
+		}
+		alt = &alt.kids[0]
+		d = d + 1000
+		alt = &*nx
+	}
+	t := alt.v
+	return t + a.v + b.v
+}
+
+// The two cursors are made from each other under a condition, and a function literal
+// reads through one of them after the other was written through.
+func crossed(turns int) int {
+	a := node(1, 5)
+	b := node(100, 5)
+	c := node(200, 5)
+	cur := &c
+	alt := &a
+	alt = &b.kids[0]
+	if nx := &cur.next {
+		cur = &alt.kids[0]
+		alt = &*nx
+	}
+	for i := 0; i < turns; i++ {
+		nx := &alt.next or { break }
+		alt = &*nx
+	}
+	if nx := &cur.next {
+		nx.v = nx.v + 1000
+	}
+	last := func() { show(alt.v) }
+	last()
+	t := cur.v
+	return t + a.v + b.v + c.v
+}
+
+func main() {
+	println(again(0), again(1), again(3))
+	println(counted(0), counted(1), counted(3))
+	println(crossed(0), crossed(2))
+}

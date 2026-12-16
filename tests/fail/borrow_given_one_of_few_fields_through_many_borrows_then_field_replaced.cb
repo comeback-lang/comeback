@@ -1,0 +1,64 @@
+// `y` is given one of three fields of `n`, through one of six borrows: eighteen ways to
+// reach three places. The passes that check cb's own work know a place by the borrows
+// it was reached through, and when those are too many for one place they still know
+// the place, so replacing `n.f1` is still seen to free what `y` may read.
+package main
+
+type S struct {
+	f1 []int
+	f2 []int
+	f3 []int
+}
+
+func pick() int { return 0 }
+
+func main() {
+	n := S{f1: []int{1}, f2: []int{2}, f3: []int{3}}
+	x := &n
+	z := &n
+	w := &n
+	u := &n
+	v := &n
+	t := &n
+	y := &x.f1[0]
+	switch pick() {
+	case 0:
+		y = &x.f1[0]
+	case 1:
+		y = &z.f1[0]
+	case 2:
+		y = &w.f1[0]
+	case 3:
+		y = &u.f1[0]
+	case 4:
+		y = &v.f1[0]
+	case 5:
+		y = &t.f1[0]
+	case 6:
+		y = &x.f2[0]
+	case 7:
+		y = &z.f2[0]
+	case 8:
+		y = &w.f2[0]
+	case 9:
+		y = &u.f2[0]
+	case 10:
+		y = &v.f2[0]
+	case 11:
+		y = &t.f2[0]
+	case 12:
+		y = &x.f3[0]
+	case 13:
+		y = &z.f3[0]
+	case 14:
+		y = &w.f3[0]
+	case 15:
+		y = &u.f3[0]
+	case 16:
+		y = &v.f3[0]
+	case 17:
+		y = &t.f3[0]
+	}
+	n.f1 = []int{}
+	println(y)
+}
