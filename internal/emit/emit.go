@@ -123,6 +123,9 @@ func Emit(p mir.Program, opts Options) string {
 	for _, g := range p.Globals {
 		e.m.Variable(llvmir.Global(g.Name) + " = internal global " + e.ty(g.Type) + " zeroinitializer")
 	}
+	if broke := mir.Promised(p, mir.PanicsOf(p)); len(broke) > 0 {
+		broken("a function that must be one no panic comes out of, and is not: " + strings.Join(broke, "; "))
+	}
 	functions := []string{}
 	for i := range p.Funcs {
 		functions = append(functions, e.function(p.Funcs[i]))

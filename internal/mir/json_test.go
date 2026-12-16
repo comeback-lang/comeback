@@ -110,7 +110,7 @@ var (
 	localShape = &shape{what: "local",
 		fields: []string{"kind", "name", "type", "ref", "dependent", "readOnly", "pinned", "whole", "lent", "part", "receiver", "given", "span"}}
 	funcShape = &shape{what: "function",
-		fields: []string{"name", "pkg", "file", "span", "params", "results", "captures", "bound", "unsafe", "noPreempt", "extern", "unsafeBlocks", "kept", "locals", "flags", "blocks"},
+		fields: []string{"name", "pkg", "file", "span", "params", "results", "captures", "bound", "unsafe", "noPreempt", "unwinds", "noPanic", "extern", "unsafeBlocks", "kept", "locals", "flags", "blocks"},
 		inner:  map[string]*shape{"locals": localShape, "flags": flagShape, "blocks": blockShape}}
 	typeShape    = &shape{what: "type", kinds: typeKinds()}
 	packageShape = &shape{what: "package", fields: []string{"prefix", "name"}}

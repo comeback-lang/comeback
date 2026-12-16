@@ -16,7 +16,7 @@ import (
 // change to the form changes the version and the reader together.
 const (
 	JSONFormat  = "comeback-mir"
-	JSONVersion = 1
+	JSONVersion = 2
 )
 
 // JSON returns a program in the JSON form of MIR, which the model of the ownership rules
@@ -145,6 +145,7 @@ func writeFuncJSON(b *strings.Builder, f Func) {
 	b.WriteString("\n{\"name\":" + quoteJSON(f.Name) + ",\"pkg\":" + itoa(f.Pkg) + ",\"file\":" + itoa(f.File) + ",\"span\":" + spanJSON(f.Span))
 	b.WriteString(",\"params\":" + indicesJSON(f.Params) + ",\"results\":" + indicesJSON(f.Results) + ",\"captures\":" + itoa(f.Captures))
 	b.WriteString(",\"bound\":" + boolJSON(f.Bound) + ",\"unsafe\":" + boolJSON(f.Unsafe) + ",\"noPreempt\":" + boolJSON(f.NoPreempt))
+	b.WriteString(",\"unwinds\":" + boolJSON(f.Unwinds) + ",\"noPanic\":" + boolJSON(f.NoPanic))
 	b.WriteString(",\"extern\":" + quoteJSON(f.Extern) + ",\"unsafeBlocks\":[")
 	for i, s := range f.UnsafeBlocks {
 		comma(b, i)

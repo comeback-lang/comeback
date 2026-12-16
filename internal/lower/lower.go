@@ -298,7 +298,7 @@ func (l *lowerer) signature(name string, cf check.Func, caps []capture) mir.Func
 		f.Kept = l.tree.Node(cf.EscapesAt).Span
 	}
 	f.Unsafe = cf.Unsafe
-	f.NoPreempt = cf.NoPreempt
+	f.NoPreempt, f.NoPanic = cf.NoPreempt, cf.NoPanic
 	f.UnsafeBlocks = l.blocksAt(f.Span)
 	// What a literal captures comes first: each is a place of the function around it,
 	// which the literal reaches where it is.
@@ -370,6 +370,7 @@ func (l *lowerer) extern(fi int32) {
 	if cf.Support != "" {
 		f.Extern = cf.Support
 	}
+	f.Unwinds = cf.Unwinds
 	// The blocks of the file say where its calls may stand, not what it holds.
 	f.UnsafeBlocks = []source.Span{}
 	dest := int32(len(f.Locals))

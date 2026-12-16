@@ -83,6 +83,12 @@ func FuncText(p Program, f Func) string {
 	if f.NoPreempt {
 		b.WriteString("nopreempt ")
 	}
+	if f.Unwinds {
+		b.WriteString("unwinds ")
+	}
+	if f.NoPanic {
+		b.WriteString("nopanic ")
+	}
 	if f.Unsafe {
 		b.WriteString("unsafe ")
 	}

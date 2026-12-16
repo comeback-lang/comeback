@@ -204,6 +204,13 @@ type Func struct {
 	// routine of the runtime's IR: the package `runtime` declares one below the
 	// directive `//cb:support`.
 	Extern string
+	// Unwinds is set for a function of C that does not return and unwinds the stack: a
+	// panic comes out of a call of it. NoPanic is set for a function that promises that
+	// none comes out of it, which the emitter holds it to (see Promised). Only the
+	// package `runtime` declares the one or the other, below the directives
+	// `//cb:unwinds` and `//cb:nopanic`.
+	Unwinds bool
+	NoPanic bool
 	// UnsafeBlocks holds the spans of the `unsafe` blocks of the declaration the
 	// function was made from, the blocks of the function literals in it included: a
 	// function literal, a deferred call and a method value are functions of their own,
