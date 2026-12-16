@@ -1,0 +1,2 @@
+panic: recovered at first
+  at panic_leaves_cleanup_in_deferred_call.cb:17:2, in main.recovers

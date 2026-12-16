@@ -1,0 +1,22 @@
+fatal error: a panic left the cleanup method `main.Res.cleanup`
+panic: cannot free
+  at panic_leaves_cleanup_in_deferred_call.cb:10:3, in main.Res.cleanup
+  called from panic_leaves_cleanup_in_deferred_call.cb:32:2, in main.inner.func1 (freeing a `Res`)
+  called from panic_leaves_cleanup_in_deferred_call.cb:35:1, in main.inner (running its deferred calls)
+  called from panic_leaves_cleanup_in_deferred_call.cb:41:1, in main.outer (running its deferred calls)
+  called from panic_leaves_cleanup_in_deferred_call.cb:45:2, in main.main
+while this panic was on its way:
+panic: the second
+  at panic_leaves_cleanup_in_deferred_call.cb:24:2, in main.passes
+  called from panic_leaves_cleanup_in_deferred_call.cb:34:2, in main.inner
+  called from panic_leaves_cleanup_in_deferred_call.cb:41:1, in main.outer (running its deferred calls)
+  called from panic_leaves_cleanup_in_deferred_call.cb:45:2, in main.main
+while this panic was on its way:
+panic: replaced
+  at panic_leaves_cleanup_in_deferred_call.cb:40:2, in main.outer
+  called from panic_leaves_cleanup_in_deferred_call.cb:45:2, in main.main
+replaced by a panic in a deferred call:
+panic: the first, which replaced
+  at panic_leaves_cleanup_in_deferred_call.cb:39:2, in main.outer
+  called from panic_leaves_cleanup_in_deferred_call.cb:41:1, in main.outer (running its deferred calls)
+  called from panic_leaves_cleanup_in_deferred_call.cb:45:2, in main.main

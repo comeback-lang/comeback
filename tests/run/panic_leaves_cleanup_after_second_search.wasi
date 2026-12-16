@@ -1,0 +1,2 @@
+panic: first
+  at panic_leaves_cleanup_after_second_search.cb:24:2, in main.innermost

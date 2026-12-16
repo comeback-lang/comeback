@@ -1,0 +1,42 @@
+package main
+
+// A deferred literal that can recover looks at the panic and lets it go on, twice. The
+// panic sets out again from there, and is still one panic when a cleanup method further
+// out cannot finish: the report shows it once.
+
+type Guard struct{ name string }
+
+func (g inout Guard) cleanup() {
+	println("close", g.name)
+	if g.name == "outer" {
+		panic("cannot close " + g.name)
+	}
+}
+
+func innermost() {
+	g := Guard{name: "inner"}
+	defer func() {
+		if g.name == "other" {
+			recover()
+		}
+		println("not recovered by innermost")
+	}()
+	panic("first")
+}
+
+func middle() {
+	stop := false
+	defer func() {
+		if stop {
+			recover()
+		}
+		println("not recovered by middle")
+	}()
+	innermost()
+}
+
+func main() {
+	g := Guard{name: "outer"}
+	middle()
+	println("not reached", g.name)
+}

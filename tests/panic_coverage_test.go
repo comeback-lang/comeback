@@ -150,8 +150,8 @@ var panicRules = []rule{
 	},
 	{
 		section:  unwinding,
-		rule:     "Decision 20: a panic that leaves a cleanup method is a fatal error, decided before any frame is left",
-		runs:     []use{{"panic_leaves_cleanup", "cleanup()"}, {"panic_leaves_cleanup_while_unwinding", "cleanup()"}, {"panic_leaves_cleanup_of_its_value", "cleanup()"}},
+		rule:     "Decision 20: a panic that leaves a cleanup method is a fatal error, decided before any frame is left; the report shows the panics that were on their way after it",
+		runs:     []use{{"panic_leaves_cleanup", "cleanup()"}, {"panic_leaves_cleanup_while_unwinding", "cleanup()"}, {"panic_leaves_cleanup_in_deferred_call", "recovers("}, {"panic_leaves_cleanup_after_second_search", "recover()"}, {"panic_leaves_cleanup_for_panic_without_text", "Error() string"}, {"panic_leaves_cleanup_of_its_value", "cleanup()"}},
 		onlyRuns: "what happens when the program runs",
 	},
 	{

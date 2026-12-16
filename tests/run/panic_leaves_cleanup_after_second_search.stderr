@@ -1,0 +1,9 @@
+fatal error: a panic left the cleanup method `main.Guard.cleanup`
+panic: cannot close outer
+  at panic_leaves_cleanup_after_second_search.cb:12:3, in main.Guard.cleanup
+  called from panic_leaves_cleanup_after_second_search.cb:40:2, in main.main (freeing a `Guard`)
+while this panic was on its way:
+panic: first
+  at panic_leaves_cleanup_after_second_search.cb:24:2, in main.innermost
+  called from panic_leaves_cleanup_after_second_search.cb:35:2, in main.middle
+  called from panic_leaves_cleanup_after_second_search.cb:40:2, in main.main

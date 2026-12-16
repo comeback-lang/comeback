@@ -2,3 +2,7 @@ fatal error: a panic left the cleanup method `main.Res.cleanup`
 panic: cannot free
   at panic_leaves_cleanup_while_unwinding.cb:10:3, in main.Res.cleanup
   called from panic_leaves_cleanup_while_unwinding.cb:19:10, in main.main (freeing a `Res`)
+while this panic was on its way:
+panic: runtime error: index out of range [2] with length 2
+  at panic_leaves_cleanup_while_unwinding.cb:15:48, in main.use
+  called from panic_leaves_cleanup_while_unwinding.cb:19:10, in main.main

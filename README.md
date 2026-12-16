@@ -559,7 +559,8 @@ Where comeback already differs from Go:
   has no zero value, such as a pointer or a `T ! error`, has to be given a value there, and
   the compiler checks that it is.
 * A panic that would leave a cleanup method is a fatal error, which nothing recovers: a
-  value that could not be cleaned up is never taken for one that was.
+  value that could not be cleaned up is never taken for one that was. The report also shows
+  the panic that was on its way when the cleanup began, if there was one.
 * A map keeps its entries in the order they were inserted, and a loop over a map may assign,
   delete and insert.
 * Every integer operation has one defined result: arithmetic wraps, a shift by the width of

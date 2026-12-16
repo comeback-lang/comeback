@@ -65,6 +65,7 @@ type panicking struct {
 
 	value   any
 	older   unsafe.Ptr[panicking] // the panic that this one replaced
+	under   unsafe.Ptr[panicking] // the one that was on its way already, when this one set out
 	fatal   int                   // why it is a fatal error, or 0
 	barrier unsafe.Ptr[record]    // the first barrier that the search came to
 	passed  unsafe.Ptr[record]    // a barrier whose next frame is still to come
@@ -73,11 +74,15 @@ type panicking struct {
 	trace   [nearest + farthest]frame
 }
 
-// A reporting is what a report needs while it is written.
+// A reporting is what a report needs.
 type reporting struct {
 	spare  panicking             // for a fatal error that is no panic
 	first  unsafe.Ptr[panicking] // the panic whose value is asked for its text
 	second unsafe.Ptr[panicking] // the panic that left the method Error of that value
+	// onWay is the panic that frames are being left for, and under it are those that
+	// were on their way before it. A panic sets out when the search has found where it
+	// stops, and is there until it is recovered, replaced, searched for again or reported.
+	onWay unsafe.Ptr[panicking]
 }
 
 // Why a panic is a fatal error.
@@ -161,6 +166,7 @@ func panicOf(value sink any) unsafe.Ptr[panicking] {
 // error alone, when the stack is at its end.
 func search(p unsafe.Ptr[panicking]) {
 	unsafe {
+		arrived(p)
 		_Unwind_RaiseException(p)
 		if p.fatal == 0 {
 			p.fatal = fatalUnknown
@@ -169,9 +175,41 @@ func search(p unsafe.Ptr[panicking]) {
 	stopped(p)
 }
 
+// setOut notes that the search has found where a panic stops: frames are left for it from
+// here on.
+//
+//cb:nopanic
+func setOut(p unsafe.Ptr[panicking]) {
+	unsafe {
+		r := spareStorage()
+		p.under = r.onWay
+		r.onWay = p
+	}
+}
+
+// arrived notes that a panic is on its way no longer, if it was.
+//
+//cb:nopanic
+func arrived(p unsafe.Ptr[panicking]) {
+	unsafe {
+		r := spareStorage()
+		if r.onWay == p {
+			r.onWay = p.under
+			return
+		}
+		for q := r.onWay; q != unsafe.Null; q = q.under {
+			if q.under == p {
+				q.under = p.under
+				return
+			}
+		}
+	}
+}
+
 // replaced makes a panic that came out of a deferred call the one that travels on, in
-// place of the one the deferred calls were run for. The compiler calls it in a pad. The
-// new panic may have replaced others on its way here: the old one was there before them.
+// place of the one the deferred calls were run for: there is none of those after a
+// recovery and at a return. The compiler calls it in a pad. The new panic may have
+// replaced others on its way here: the old one was there before them.
 //
 //cb:nopanic
 func replaced(old unsafe.Ptr[panicking], next unsafe.Ptr[panicking]) {
@@ -181,6 +219,9 @@ func replaced(old unsafe.Ptr[panicking], next unsafe.Ptr[panicking]) {
 			first = first.older
 		}
 		first.older = old
+		if old != unsafe.Null {
+			arrived(old)
+		}
 	}
 }
 
@@ -204,6 +245,7 @@ func recovered(from unsafe.Pointer) any? {
 			return none
 		}
 		*at = unsafe.Null
+		arrived(p)
 		value := unsafe.Read(unsafe.Addr(&p.value))
 		older := p.older
 		free(p)
@@ -229,6 +271,7 @@ func letGo(p unsafe.Ptr[panicking]) {
 // function has run its deferred calls and freed what it owned.
 func unrecovered(p unsafe.Ptr[panicking]) {
 	unsafe {
+		arrived(p)
 		toErrorOutput()
 		reportAll(p)
 		toOutput()
@@ -278,6 +321,12 @@ func stopped(p unsafe.Ptr[panicking]) {
 			writeTrace(r.first, false)
 		} else {
 			reportAll(p)
+			// The method may have been called because another panic was on its way. What
+			// went wrong first is the one to look at.
+			for q := r.onWay; q != unsafe.Null; q = q.under {
+				write("while this panic was on its way:\n")
+				reportAll(q)
+			}
 		}
 		flushOutput()
 		_exit(2)
@@ -526,11 +575,13 @@ func passing(p unsafe.Ptr[panicking], s site, code uint64) int32 {
 					}
 				case marks&markEntry != 0:
 					if p.fatal == 0 {
+						setOut(p)
 						return reasonFound
 					}
 				case marks&markHidden == 0:
 					note(p, at, 0)
 					if marks&markStops != 0 && p.fatal == 0 {
+						setOut(p)
 						return reasonFound
 					}
 				}

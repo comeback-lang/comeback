@@ -1,0 +1,46 @@
+package main
+
+// The report of a panic that leaves a cleanup method shows the panics that were on their
+// way then, the nearest first: one that was recovered or replaced is on its way no longer.
+
+type Res struct{ name string }
+
+func (r inout Res) cleanup() {
+	if r.name == "bad" {
+		panic("cannot free")
+	}
+	println("free", r.name)
+}
+
+func recovers(text string) {
+	defer func() { recover() }()
+	panic(text)
+}
+
+func passes(text string) {
+	defer func() {
+		defer func() { recover() }() // at a return: there is nothing to recover
+	}()
+	panic(text)
+}
+
+func inner() {
+	defer func() {
+		recovers("recovered beside the last")
+		r := Res{name: "bad"}
+		println("in the last deferred call", r.name)
+	}()
+	defer recovers("recovered before it")
+	passes("the second")
+}
+
+func outer() {
+	defer inner()
+	defer panic("the first, which replaced")
+	panic("replaced")
+}
+
+func main() {
+	recovers("recovered at first")
+	outer()
+}

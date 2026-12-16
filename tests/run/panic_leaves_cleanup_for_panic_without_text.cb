@@ -1,0 +1,18 @@
+package main
+
+// A panic that was on its way is asked for its text like any other, in the report of one
+// that left a cleanup method. When its method `Error` panics, the report ends with that.
+
+type Res struct{ n int }
+
+func (r inout Res) cleanup() { panic("cannot free") }
+
+type Err struct{ texts []string }
+
+func (e Err) Error() string { return e.texts[1] }
+
+func main() {
+	r := Res{n: 1}
+	println(r.n)
+	panic(Err{texts: []string{"one"}})
+}
