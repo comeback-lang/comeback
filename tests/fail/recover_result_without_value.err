@@ -1,0 +1,45 @@
+error[E1303]: the result `out` may have no value when the function recovers from a panic
+  at fail/recover_result_without_value.cb:26:8
+   |
+20 | func notNamed(n int) (out *Res) {
+   |                       ~~~ `out` is declared here without a value: a `*Res` has no zero value
+21 |     defer func() {
+   |     ~~~~~ the deferred call can stop a panic, and the function then returns
+  ...
+26 |     out = load(n)
+   |           ^^^^^^^ a panic in this call can be recovered, and `out` has no value yet
+   |
+note: after a recovery a function returns what its named results hold, so each of them holds a value wherever a panic can come from
+help: assign `out` in the deferred function literal where `recover` yields a value
+help: or give `out` a value before the first call that can panic
+
+error[E1303]: the result `out` may have no value when the function recovers from a panic
+  at fail/recover_result_without_value.cb:32:9
+   |
+30 | func function(n int) (out *Res) {
+   |                       ~~~ `out` is declared here without a value: a `*Res` has no zero value
+31 |     defer catch()
+   |     ~~~~~ the deferred call can stop a panic, and the function then returns
+32 |     return load(n)
+   |            ^^^^^^^ a panic in this call can be recovered, and `out` has no value yet
+   |
+note: after a recovery a function returns what its named results hold, so each of them holds a value wherever a panic can come from
+help: recover in a function literal, which can give `out` a value: `defer func() { if v := recover() { ... } }()`
+help: or give `out` a value before the first call that can panic
+
+error[E1303]: the result `out` may have no value when the function recovers from a panic
+  at fail/recover_result_without_value.cb:43:9
+   |
+36 | func two(n int) (out *Res) {
+   |                  ~~~ `out` is declared here without a value: a `*Res` has no zero value
+  ...
+42 |     defer func() { recover() }()
+   |     ~~~~~ the deferred call can stop a panic, and the function then returns
+43 |     return load(n)
+   |            ^^^^^^^ a panic in this call can be recovered, and `out` has no value yet
+   |
+note: after a recovery a function returns what its named results hold, so each of them holds a value wherever a panic can come from
+help: assign `out` in the deferred function literal where `recover` yields a value
+help: or give `out` a value before the first call that can panic
+
+cb: found 3 errors; run `cb explain E1303` to read more about the first

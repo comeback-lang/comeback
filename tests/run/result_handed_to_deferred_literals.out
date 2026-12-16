@@ -1,0 +1,76 @@
+a | b | 2
+free b
+free a
+a given | b given | -1
+free b given
+free a given
+free a
+a given | b given | -1
+free b given
+free a given
+literals seen
+free literals seen
+again
+free again
+plain, renamed, renamed
+free plain, renamed, renamed
+eat left
+free left
+left again | right
+free left again
+free right
+literals recovered seen
+free literals recovered seen
+free lost
+by the second, again again
+free by the second, again again
+nested, renamed, renamed
+free nested, renamed, renamed
+eat left
+free left
+free right
+new left | new right
+free new left
+free new right
+eat start
+free start
+turn 0 turn
+loop turn
+free turn
+eat start
+free start
+eat loop
+free loop
+turn 1 turn
+turn 0 turn
+loop turn
+free turn
+eat start
+free start
+eat loop
+free loop
+eat loop
+free loop
+turn 2 turn
+turn 1 turn
+turn 0 turn
+loop turn
+free turn
+eat start
+free start
+eat loop
+free loop
+eat loop
+free loop
+turn 2 loop
+turn 1 loop
+turn 0 loop
+loop loop
+free loop
+fails
+free fails
+success after all
+free success after all
+error no result
+free fails
+error with a result

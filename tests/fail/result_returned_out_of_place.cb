@@ -1,0 +1,43 @@
+package main
+
+// A named result that is returned in its own position stays where it is. In the position of
+// another one it is moved, which a deferred call that uses it does not allow, and a value
+// that is computed after it finds nothing in it.
+
+func swapped() (a []int, b []int) {
+	a, b = []int{1}, []int{2}
+	defer func() { a = append(a, 10) }()
+	return b, a
+}
+
+func twice() (a []int, b []int) {
+	a = []int{1}
+	return a, a
+}
+
+func counted(list sink []int) (out []int, n int) {
+	out = list
+	return out, count(out)
+}
+
+func count(list []int) int { return len(list) }
+
+func gone() (out []int) {
+	out = []int{1}
+	eat(out)
+	return out
+}
+
+func eat(list sink []int) { println(len(list)) }
+
+func empty() (out *int) {
+	return out
+}
+
+func main() {
+	a, b := swapped()
+	c, d := twice()
+	e, n := counted([]int{1})
+	println(len(a), len(b), len(c), len(d), len(e), n, len(gone()))
+	_ = empty()
+}

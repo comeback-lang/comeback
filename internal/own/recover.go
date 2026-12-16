@@ -41,15 +41,8 @@ func stopped(f mir.Func, block int32) bool {
 // acrossPanic reports a named result that may hold no value where a panic comes out of a
 // function that can stop it.
 func (c *checker) acrossPanic(facts Facts, pr problem) {
-	T := c.p.Types
 	gone := facts.paths.place(pr.at)
-	result := c.f.Locals[gone.Root]
-	name := "`" + result.Name + "`"
-	if c.said["panic "+result.Name] {
-		return
-	}
-	c.said["panic "+result.Name] = true
-
+	name := "`" + c.f.Locals[gone.Root].Name + "`"
 	// The first point in the program where a panic finds the result without a value.
 	at, found := mir.Term{}, false
 	for i, b := range c.f.Blocks {
@@ -70,14 +63,28 @@ func (c *checker) acrossPanic(facts Facts, pr problem) {
 		c.internal("_" + name + " holds no value after a recovery, and no panic comes from where it holds none")
 		return
 	}
-	deferred := source.Span{}
+	deferred, has := mir.Stmt{}, false
 	for _, b := range c.f.Blocks {
 		for _, s := range b.Stmts {
-			if s.Kind == mir.StmtAssign && s.Rv == mir.RvDefer && c.p.Funcs[s.Func].Recovers && deferred.End == 0 {
-				deferred = source.Span{Start: s.Span.Start, End: s.Span.Start + len("defer")}
+			if s.Kind == mir.StmtAssign && s.Rv == mir.RvDefer && c.p.Funcs[s.Func].Recovers && !has {
+				deferred, has = s, true
 			}
 		}
 	}
+	c.lost(facts, pr, at, deferred)
+}
+
+// lost reports that a panic at a point of the function finds a result without a value,
+// and that a deferred call can stop it.
+func (c *checker) lost(facts Facts, pr problem, at mir.Term, deferred mir.Stmt) {
+	T := c.p.Types
+	gone := facts.paths.place(pr.at)
+	result := c.f.Locals[gone.Root]
+	name := "`" + result.Name + "`"
+	if c.said["panic "+result.Name] {
+		return
+	}
+	c.said["panic "+result.Name] = true
 	what := "a panic here"
 	switch at.Kind {
 	case mir.TermPanic:
@@ -96,7 +103,14 @@ func (c *checker) acrossPanic(facts Facts, pr problem) {
 		d.Message = "the result " + name + " may have no value when the function recovers from a panic"
 		d.Primary.Text = what + " can be recovered, and " + name + " has no value yet"
 		d.Related = []diag.Label{{Span: result.Span, Text: name + " is declared here without a value: " + T.A(result.Type) + " has no zero value"}}
-		d.Help = []string{"give " + name + " a value before the first call that can panic"}
+		// A function literal that the function defers itself can name the result.
+		call := strings.TrimSpace(strings.TrimPrefix(c.p.File.Slice(deferred.Span), "defer"))
+		if strings.HasPrefix(call, "func") {
+			d.Help = []string{"assign " + name + " in the deferred function literal where `recover` yields a value"}
+		} else {
+			d.Help = []string{"recover in a function literal, which can give " + name + " a value: `defer func() { if v := recover() { ... } }()`"}
+		}
+		d.Help = append(d.Help, "or give "+name+" a value before the first call that can panic")
 	} else {
 		move := facts.sites[pr.from]
 		d.Message = "the result " + name + " may hold no value when the function recovers from a panic"
@@ -120,7 +134,7 @@ func (c *checker) acrossPanic(facts Facts, pr problem) {
 			d.Help = append(d.Help, "or move a copy of it: `clone("+held+")`")
 		}
 	}
-	d.Related = append(d.Related, diag.Label{Span: deferred, Text: "the deferred call can stop a panic, and the function then returns"})
+	d.Related = append(d.Related, diag.Label{Span: source.Span{Start: deferred.Span.Start, End: deferred.Span.Start + len("defer")}, Text: "the deferred call can stop a panic, and the function then returns"})
 	c.diags = append(c.diags, d)
 }
 

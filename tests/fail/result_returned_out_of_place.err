@@ -1,0 +1,59 @@
+error[E0811]: `a` is moved while a deferred call still needs it
+  at fail/result_returned_out_of_place.cb:10:12
+   |
+ 9 |     defer func() { a = append(a, 10) }()
+   |                    ~ a deferred call uses `a` here, and it runs when the function returns
+10 |     return b, a
+   |               ^ `a` is moved here
+   |
+note: a deferred call runs when the function returns, and what it uses has to be there until then; a value that is moved is no longer there
+help: give the deferred call a value of its own: a copy or a `clone`
+help: or give the value to the deferred call itself, through a parameter that is declared `sink`
+help: or leave it where it is: a result is not moved by a `return` alone, nor by one that names it in its own position
+
+error[E0703]: `a` is used after it was moved
+  at fail/result_returned_out_of_place.cb:15:12
+   |
+15 |     return a, a
+   |            ~ `a` is moved here
+   |               ^ `a` holds no value here
+   |
+note: a slice is a move type: each value has one owner, and a value that is moved is no longer where it was
+help: to keep `a`, move a copy of it: `clone(a)`
+help: use `a` before it is moved, or read the value afterwards from where it went
+
+error[E0703]: `out` is used after it was moved
+  at fail/result_returned_out_of_place.cb:20:20
+   |
+20 |     return out, count(out)
+   |            ~~~ `out` is moved here
+   |                       ^^^ `out` holds no value here
+   |
+note: a slice is a move type: each value has one owner, and a value that is moved is no longer where it was
+help: to keep `out`, move a copy of it: `clone(out)`
+help: use `out` before it is moved, or read the value afterwards from where it went
+
+error[E0703]: `out` is used after it was moved
+  at fail/result_returned_out_of_place.cb:28:2
+   |
+27 |     eat(out)
+   |         ~~~ `out` is moved here
+28 |     return out
+   |     ^^^^^^^^^^ `out` holds no value here
+   |
+note: a slice is a move type: each value has one owner, and a value that is moved is no longer where it was
+help: to keep `out`, move a copy of it: `clone(out)`
+help: a function that only reads a value borrows it: a parameter without `sink` leaves `out` with its caller
+
+error[E0704]: the result `out` has no value where the function returns
+  at fail/result_returned_out_of_place.cb:34:2
+   |
+33 | func empty() (out *int) {
+   |               ~~~ `out` is declared here without a value
+34 |     return out
+   |     ^^^^^^^^^^ the function returns here, and `out` was never assigned
+   |
+note: `*int` has no zero value, so `out` holds nothing until it is assigned
+help: assign `out` on every way to a `return`, or name the value there: `return ...`
+
+cb: found 5 errors; run `cb explain E0811` to read more about the first

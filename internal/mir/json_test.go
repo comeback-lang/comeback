@@ -28,6 +28,7 @@ func TestJSONNamesHaveNoGaps(t *testing.T) {
 		{"type kinds", typeKindNames, int(types.KindEnum), []int{int(types.KindUntypedNull) + 1}},
 		{"modes", modeNames, int(types.ModeSink), nil},
 		{"local kinds", localKindNames, int(LocalTemp), nil},
+		{"holder kinds", holderKindNames, int(HolderFull), nil},
 		{"projections", projKindNames, int(ProjDeref), nil},
 		{"operand kinds", operandKindNames, int(OperandMove), nil},
 		{"passes", passNames, int(PassRef), nil},
@@ -35,7 +36,7 @@ func TestJSONNamesHaveNoGaps(t *testing.T) {
 		{"rvalue kinds", rvalueKindNames, int(RvMember), nil},
 		{"terminator kinds", termKindNames, int(TermTrap), nil},
 		{"operators", opNames, int(OpMax), nil},
-		{"panic kinds", panicKindNames, int(PanicInjected), nil},
+		{"panic kinds", panicKindNames, int(PanicHeld), nil},
 		{"atomic operations", atomicNames, int(AtomicOr), nil},
 	}
 	for _, table := range tables {
@@ -108,7 +109,7 @@ var (
 	flagShape = &shape{what: "drop flag", fields: []string{"local", "place"},
 		inner: map[string]*shape{"place": placeShape}}
 	localShape = &shape{what: "local",
-		fields: []string{"kind", "name", "type", "ref", "dependent", "readOnly", "pinned", "whole", "lent", "part", "receiver", "given", "span"}}
+		fields: []string{"kind", "name", "type", "ref", "dependent", "readOnly", "pinned", "whole", "lent", "part", "receiver", "holder", "given", "span"}}
 	funcShape = &shape{what: "function",
 		fields: []string{"name", "pkg", "file", "span", "params", "results", "captures", "bound", "unsafe", "noPreempt", "unwinds", "noPanic", "made", "recovers", "stops", "extern", "unsafeBlocks", "kept", "locals", "flags", "blocks"},
 		inner:  map[string]*shape{"locals": localShape, "flags": flagShape, "blocks": blockShape}}

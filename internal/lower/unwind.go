@@ -67,14 +67,23 @@ func (l *lowerer) asks(recovered int32) (int32, []int32) {
 	}
 	back := l.block()
 	l.cur = back
+	// What the deferred calls left in the holders are the results.
+	l.back(end)
+	for _, obj := range l.given[l.fn] {
+		results = append(results, l.held[obj])
+	}
 	if cf.Fails {
 		l.succeed(values, end)
+	}
+	if len(results) > 0 {
 		l.emit(mir.Stmt{Kind: mir.StmtEnd, Locals: results, Span: end})
 	}
 	l.end(mir.Term{Kind: mir.TermReturn, Span: end})
 	onward := l.block()
 	l.cur = onward
-	l.emit(mir.Stmt{Kind: mir.StmtEnd, Locals: results, Span: end})
+	if len(results) > 0 {
+		l.emit(mir.Stmt{Kind: mir.StmtEnd, Locals: results, Span: end})
+	}
 	l.end(mir.Term{Kind: mir.TermResume, Span: end})
 	asked := l.block()
 	l.cur = asked
@@ -111,11 +120,6 @@ func (l *lowerer) runtimeFunc(name string) int32 {
 	return 0
 }
 
-// panics reports whether a terminator may panic.
-func panics(k mir.TermKind) bool {
-	return k == mir.TermCall || k == mir.TermCallMethod || k == mir.TermCallValue || k == mir.TermCompare || k == mir.TermAssert || k == mir.TermPanic
-}
-
 // unwinds gives every terminator of the function that may panic its block to unwind
 // to, when the function owns anything there.
 func (l *lowerer) unwinds() {
@@ -133,8 +137,8 @@ func (l *lowerer) unwinds() {
 		owns = append(owns, !local.Dependent && !local.Ref && l.marked(local.Type))
 	}
 	// in has, for each block, the locals that may hold a value where it starts, one bit
-	// a local.
-	words := (locals + 63) / 64
+	// a local, and after those one bit that says whether a `defer` statement may have run.
+	words := locals/64 + 1
 	in := [][]uint64{}
 	reached := []bool{}
 	for i := 0; i < count; i++ {
@@ -164,6 +168,9 @@ func (l *lowerer) unwinds() {
 				case mir.StmtAssign, mir.StmtBorrow:
 					if !s.Dest.Global {
 						out[s.Dest.Root/64] |= uint64(1) << uint(s.Dest.Root%64)
+					}
+					if s.Kind == mir.StmtAssign && s.Rv == mir.RvDefer {
+						out[locals/64] |= uint64(1) << uint(locals%64)
 					}
 				case mir.StmtEnd:
 					for _, local := range s.Locals {
@@ -211,11 +218,12 @@ func (l *lowerer) unwinds() {
 			}
 		}
 	}
-	// before reports whether a panic comes out of a block before the deferred calls have
-	// run. They have where one of them panicked at a return.
+	// before reports whether a panic comes out of a block while deferred calls may be
+	// waiting to run. None is where no `defer` statement was reached yet, and they have run
+	// where one of them panicked at a return.
 	before := func(i int) bool {
 		t := l.f.Blocks[i].Term
-		return reached[i] && panics(t.Kind) && len(l.order) > 0 && !(t.Kind == mir.TermAssert && t.Panic == mir.PanicDeferred)
+		return reached[i] && t.MayPanic() && at[i][locals/64]&(uint64(1)<<uint(locals%64)) != 0 && !(t.Kind == mir.TermAssert && t.Panic == mir.PanicDeferred)
 	}
 	// In a function that can stop a panic the frees end in the block asked, and the results
 	// that are variables of the body are not freed before it.
@@ -242,7 +250,7 @@ func (l *lowerer) unwinds() {
 	first := map[int32]int32{}
 	last := int32(0) // the block that ends nothing, when there is one
 	for i := 0; i < count; i++ {
-		if !reached[i] || !panics(l.f.Blocks[i].Term.Kind) {
+		if !reached[i] || !l.f.Blocks[i].Term.MayPanic() {
 			continue
 		}
 		span := l.f.Blocks[i].Term.Span
@@ -280,7 +288,8 @@ func (l *lowerer) unwinds() {
 			start, ok := first[to]
 			if !ok {
 				deferred.Span = span
-				block := mir.Block{Stmts: []mir.Stmt{deferred}, Term: mir.Term{Kind: mir.TermResume, Span: span}}
+				block := mir.Block{Stmts: l.filled(true, span), Term: mir.Term{Kind: mir.TermResume, Span: span}}
+				block.Stmts = append(block.Stmts, deferred)
 				if to != 0 {
 					block.Term = mir.Term{Kind: mir.TermGoto, Then: to, Span: span}
 				}

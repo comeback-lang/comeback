@@ -86,6 +86,10 @@ type lowerer struct {
 	order   []int32
 	loops   int
 	defers  int
+	// given has the results of each function, by its index, that its deferred literals are
+	// handed through holders, and held the holder of each in the function being lowered.
+	given map[int32][]int32
+	held  map[int32]int32
 	// deferring is the call a `defer` statement holds back, and deferred what that
 	// call would have been.
 	deferring int32
@@ -141,6 +145,7 @@ func Lower(tree syntax.Tree, info check.Info, turns bool) mir.Program {
 	l.funcAt, l.lits, l.litAt, l.thunks = []int32{}, map[int32][]capture{}, map[int32]int32{}, map[string]int32{}
 	l.valueName = map[string]string{}
 	l.pins, l.copied = map[int32]bool{}, map[int32]bool{}
+	l.given, l.held = map[int32][]int32{}, map[int32]int32{}
 	l.shows = map[int32]shown{}
 	for _, f := range info.Funcs {
 		for _, c := range f.Captures {
@@ -245,6 +250,13 @@ func Lower(tree syntax.Tree, info check.Info, turns bool) mir.Program {
 			l.prog.Funcs = append(l.prog.Funcs, mir.Func{})
 		}
 	}
+	// Which results a deferred literal is handed through a holder is found first: it says
+	// what the literal takes.
+	for fi, cf := range info.Funcs {
+		if !cf.Abstract && !cf.Extern && len(cf.Defers) > 0 {
+			l.handed(int32(fi))
+		}
+	}
 	// A literal is lowered before the function it is written in, the innermost first:
 	// whether it writes what it captured is read from its body, and decides how the
 	// function around it hands the captured places over.
@@ -306,7 +318,7 @@ func (l *lowerer) signature(name string, cf check.Func, caps []capture) mir.Func
 	// What a literal captures comes first: each is a place of the function around it,
 	// which the literal reaches where it is.
 	for _, c := range caps {
-		f.Locals = append(f.Locals, mir.Local{Kind: mir.LocalParam, Name: c.name, Type: c.typ, Ref: true, Span: l.tree.Node(c.node).Span})
+		f.Locals = append(f.Locals, mir.Local{Kind: mir.LocalParam, Name: c.name, Type: c.typ, Ref: true, Holder: c.holder, Span: l.tree.Node(c.node).Span})
 		f.Params = append(f.Params, int32(len(f.Locals)-1))
 	}
 	f.Captures = int32(len(caps))
@@ -408,6 +420,7 @@ func (l *lowerer) function(fi int32) {
 	l.scopes, l.gone = []scope{}, map[int32]bool{}
 	l.caps = l.lits[fi]
 	l.holders, l.order, l.loops, l.defers = map[int32]int32{}, []int32{}, 0, 0
+	l.held = map[int32]int32{}
 	at := len(l.caps)
 	for i, c := range l.caps {
 		if len(c.fields) == 0 {
@@ -462,6 +475,7 @@ func (l *lowerer) function(fi int32) {
 			l.keep(r)
 		}
 	}
+	l.empty(fi)
 	if l.turns && !l.info.Packages[cf.Pkg].Held {
 		l.check(mir.PanicInjected, mir.Operand{}, mir.Operand{}, span)
 	}
@@ -473,7 +487,7 @@ func (l *lowerer) function(fi int32) {
 		l.succeed([]mir.Operand{}, end)
 		l.leave(end)
 	}
-	l.runDefers(end)
+	l.runDefers(end, true)
 	l.close(end)
 	l.finish(len(l.f.Results) == 0, end)
 	l.unwinds()
@@ -506,6 +520,7 @@ func (l *lowerer) initializer(at int32, pkg int32) {
 	l.scopes, l.gone = []scope{}, map[int32]bool{}
 	l.caps = []capture{}
 	l.holders, l.order, l.loops, l.defers = map[int32]int32{}, []int32{}, 0, 0
+	l.held = map[int32]int32{}
 	l.cur = l.block()
 	placed := false
 	for _, g := range l.info.Globals {
@@ -801,7 +816,7 @@ func (l *lowerer) gives(list []mir.Operand) []mir.Operand {
 // isTemp reports whether an operand reads a whole temporary of the compiler, which no
 // statement of the program can name.
 func (l *lowerer) isTemp(o mir.Operand) bool {
-	return o.Reads() && !o.Place.Global && len(o.Place.Proj) == 0 && l.f.Locals[o.Place.Root].Kind == mir.LocalTemp && !l.f.Locals[o.Place.Root].Ref
+	return o.Reads() && !o.Place.Global && len(o.Place.Proj) == 0 && l.f.Locals[o.Place.Root].Kind == mir.LocalTemp && l.f.Locals[o.Place.Root].Holder == mir.NotHolder && !l.f.Locals[o.Place.Root].Ref
 }
 
 // stand returns a temporary that stands for a place: it holds the address, and what

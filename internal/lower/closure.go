@@ -28,6 +28,9 @@ type capture struct {
 	typ    types.Type
 	name   string // the place as the program writes it
 	node   int32  // its first use in the literal
+	// holder is set where the literal is handed the result through a holder: typ is then
+	// the optional, and the place is what that holds.
+	holder mir.HolderKind
 }
 
 // capturedPlace returns the variable and the fields of a place a literal captures.
@@ -195,6 +198,9 @@ func (l *lowerer) resolve(p path) path {
 		broken("a place of another function that the literal did not capture")
 	}
 	out := path{root: mir.LocalPlace(l.f.Params[found]), typ: l.caps[found].typ, steps: []step{}}
+	if l.caps[found].holder != mir.NotHolder {
+		out = l.opened(l.caps[found], l.f.Params[found], p.at)
+	}
 	for i := rest; i < len(p.steps); i++ {
 		out.steps = append(out.steps, p.steps[i])
 	}
@@ -225,10 +231,13 @@ func (l *lowerer) captured(fi int32, owning bool, span source.Span) []mir.Arg {
 	callee := l.prog.Funcs[l.funcAt[fi]]
 	out := []mir.Arg{}
 	for i, c := range l.lits[fi] {
-		p := path{typ: l.info.Objects[c.obj].Type, steps: []step{}}
-		if l.foreign(c.obj) {
+		p := path{typ: l.info.Objects[c.obj].Type, steps: []step{}, at: l.span(c.node)}
+		switch {
+		case c.holder != mir.NotHolder:
+			p.root, p.typ = mir.LocalPlace(l.held[c.obj]), c.typ
+		case l.foreign(c.obj):
 			p.cap = c.obj
-		} else {
+		default:
 			p.root = l.variable(c.obj)
 		}
 		for _, f := range c.fields {
@@ -551,13 +560,14 @@ type frame struct {
 	order   []int32
 	loops   int
 	defers  int
+	held    map[int32]int32
 }
 
 // thunk writes a function of the compiler's own: parameters, results, and a body that
 // the caller builds. It returns the index of the function. captures says how many of
 // the parameters are what a function value holds.
 func (l *lowerer) thunk(name string, span source.Span, params []mir.Local, results []types.Type, captures int32, body func(params []int32, results []int32)) int32 {
-	saved := frame{l.fn, l.f, l.cur, l.locals, l.jumps, l.through, l.scopes, l.falls, l.gone, l.loose, l.writes, l.unused, l.caps, l.holders, l.order, l.loops, l.defers}
+	saved := frame{l.fn, l.f, l.cur, l.locals, l.jumps, l.through, l.scopes, l.falls, l.gone, l.loose, l.writes, l.unused, l.caps, l.holders, l.order, l.loops, l.defers, l.held}
 	f := mir.Func{Made: true, Pkg: l.f.Pkg, File: l.f.File, Name: name, Span: span, Params: []int32{}, Results: []int32{}, Locals: []mir.Local{}, Blocks: []mir.Block{}, Captures: captures, UnsafeBlocks: l.f.UnsafeBlocks}
 	for _, p := range params {
 		p.Kind, p.Span = mir.LocalParam, span
@@ -573,6 +583,7 @@ func (l *lowerer) thunk(name string, span source.Span, params []mir.Local, resul
 	l.scopes, l.falls, l.gone = []scope{}, 0, map[int32]bool{}
 	l.loose, l.writes, l.unused = false, false, 0
 	l.caps, l.holders, l.order, l.loops, l.defers = []capture{}, map[int32]int32{}, []int32{}, 0, 0
+	l.held = map[int32]int32{}
 	l.cur = l.block()
 	l.open(true)
 	body(l.f.Params, l.f.Results)
@@ -584,6 +595,7 @@ func (l *lowerer) thunk(name string, span source.Span, params []mir.Local, resul
 	l.fn, l.f, l.cur, l.locals, l.jumps, l.through = saved.fn, saved.f, saved.cur, saved.locals, saved.jumps, saved.through
 	l.scopes, l.falls, l.gone, l.loose, l.writes, l.unused = saved.scopes, saved.falls, saved.gone, saved.loose, saved.writes, saved.unused
 	l.caps, l.holders, l.order, l.loops, l.defers = saved.caps, saved.holders, saved.order, saved.loops, saved.defers
+	l.held = saved.held
 	return index
 }
 
@@ -807,15 +819,22 @@ func (l *lowerer) takesWhole(held heldCall, i int) bool {
 }
 
 // runDefers runs the deferred calls of the function, the last one first, where
-// control is about to leave it.
-func (l *lowerer) runDefers(span source.Span) {
+// control is about to leave it. results is set where the function returns its results,
+// and not where it leaves them behind for an error.
+func (l *lowerer) runDefers(span source.Span, results bool) {
 	if len(l.order) == 0 || l.f.Blocks[l.cur].Term.Kind != mir.TermNone || l.gone[l.cur] {
 		return
+	}
+	for _, s := range l.filled(!results, span) {
+		l.emit(s)
 	}
 	l.emit(l.running(span))
 	// A deferred call that panicked is found here, once all of them have run: the
 	// function unwinds with that panic.
 	l.check(mir.PanicDeferred, mir.Operand{}, mir.Operand{}, span)
+	if results {
+		l.back(span)
+	}
 }
 
 // running returns the statement that runs the deferred calls of the function.

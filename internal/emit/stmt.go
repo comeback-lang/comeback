@@ -936,6 +936,10 @@ func (e *emitter) term(t mir.Term) {
 			// The statement before this found it: see runDefers.
 			e.line("br " + block(t.Then))
 			return
+		case mir.PanicHeld:
+			// Every use of what the holder holds compares its tag.
+			e.line("br " + block(t.Then))
+			return
 		case mir.PanicInjected:
 			e.failing(t, "true", "0", false, "0")
 			return

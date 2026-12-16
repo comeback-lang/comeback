@@ -1,0 +1,43 @@
+error[E1306]: the result `out` is given to a deferred function literal, and another deferred call borrows it
+  at fail/result_lent_beside_deferred_literal.cb:24:15
+   |
+18 |     defer func() {
+   |     ~~~~~ this deferred function literal assigns `out`
+  ...
+24 |     defer rename(&out)
+   |                  ^^^^ another deferred call uses `out` here, when the function returns
+   |
+note: the literal can run after a panic, when `out` may hold no value, and a `*Res` has no zero value: so when the function is left, `out` is handed to the literal, which gives it back when it has run
+note: until then nothing else can read or change `out`
+help: do this work in the deferred function literal that names `out`: it can use the result as well as assign it
+
+error[E1306]: the result `out` is given to a deferred function literal, and `p` still borrows it then
+  at fail/result_lent_beside_deferred_literal.cb:35:7
+   |
+29 |     defer func() {
+   |     ~~~~~ this deferred function literal assigns `out`
+  ...
+35 |     p := &out
+   |          ^^^^ `p` borrows `out` here
+36 |     defer func() { p.name = "renamed" }()
+37 |     return
+   |     ~~~~~~ and a deferred call uses `p`, when the function returns
+   |
+note: the literal can run after a panic, when `out` may hold no value, and a `*Res` has no zero value: so when the function is left, `out` is handed to the literal, which gives it back when it has run
+note: until then nothing else can read or change `out`
+help: do this work in the deferred function literal that names `out`: it can use the result as well as assign it
+
+error[E1306]: the result `out` is given to a deferred function literal, and another deferred call borrows it
+  at fail/result_lent_beside_deferred_literal.cb:47:16
+   |
+41 |     defer func() {
+   |     ~~~~~ this deferred function literal assigns `out`
+  ...
+47 |     f := func() { out.name = "renamed" }
+   |                   ^^^ another deferred call uses `out` here, when the function returns
+   |
+note: the literal can run after a panic, when `out` may hold no value, and a `*Res` has no zero value: so when the function is left, `out` is handed to the literal, which gives it back when it has run
+note: until then nothing else can read or change `out`
+help: do this work in the deferred function literal that names `out`: it can use the result as well as assign it
+
+cb: found 3 errors; run `cb explain E1306` to read more about the first

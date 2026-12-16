@@ -1,0 +1,126 @@
+package main
+
+// A result whose type has no zero value holds nothing until it is assigned, so the function
+// literal that stops a panic has to give it one, on every way from `recover` to its end.
+
+type Res struct{ name string }
+
+func load(n int) *Res {
+	if n > 2 {
+		panic("load")
+	}
+	return new(Res{name: "loaded"})
+}
+
+type bad struct{ text string }
+
+func (b bad) Error() string { return b.text }
+
+func log(v any) { println("log") }
+
+func shown(n int) (out *Res) {
+	defer func() {
+		if v := recover() {
+			if n == 0 {
+				out = new(Res{name: "given"})
+			}
+			log(v)
+		}
+	}()
+	return load(n)
+}
+
+// A result that can fail is given an error as well as a value.
+func fails(n int) (out *Res ! error) {
+	defer func() {
+		v := recover() or { return }
+		if n == 0 {
+			out = bad{text: "failed"}
+		}
+		log(v)
+	}()
+	return load(n)
+}
+
+// Nothing is tested: every way is one on which a panic was stopped.
+func untested(n int) (out *Res) {
+	defer func() {
+		r := recover()
+		if n == 0 {
+			out = new(Res{name: "given"})
+		}
+		_ = r
+	}()
+	return load(n)
+}
+
+// What is tested is no longer what `recover` yielded.
+func assigned(n int) (out *Res) {
+	defer func() {
+		r := recover()
+		r = none
+		if r == none {
+			return
+		}
+		out = new(Res{name: "given"})
+	}()
+	return load(n)
+}
+
+func taken(n int) (out *Res) {
+	defer func() {
+		r := recover()
+		_ = take(&r)
+		if r == none {
+			return
+		}
+		out = new(Res{name: "given"})
+	}()
+	return load(n)
+}
+
+func captured(n int) (out *Res) {
+	defer func() {
+		r := recover()
+		f := func() { r = none }
+		f()
+		if r == none {
+			return
+		}
+		out = new(Res{name: "given"})
+	}()
+	return load(n)
+}
+
+func borrowed(n int) (out *Res) {
+	defer func() {
+		r := recover()
+		p := &r
+		p = none
+		if r == none {
+			return
+		}
+		out = new(Res{name: "given"})
+	}()
+	return load(n)
+}
+
+// The second `recover` says nothing about the first.
+func second(n int) (out *Res) {
+	defer func() {
+		r := recover()
+		s := recover()
+		if s == none {
+			return
+		}
+		_ = r
+		out = new(Res{name: "given"})
+	}()
+	return load(n)
+}
+
+func main() {
+	println(shown(1).name, untested(1).name, assigned(1).name, taken(1).name)
+	println(captured(1).name, borrowed(1).name, second(1).name)
+	println((fails(1) or { return }).name)
+}

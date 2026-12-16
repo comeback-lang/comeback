@@ -1,0 +1,68 @@
+package main
+
+// A deferred function literal reads a result whose type has no zero value only where that
+// surely holds a value: a panic may have passed the function before the assignment.
+
+type Res struct{ name string }
+
+func load(n int) *Res {
+	if n > 2 {
+		panic("load")
+	}
+	return new(Res{name: "loaded"})
+}
+
+type bad struct{ text string }
+
+func (b bad) Error() string { return b.text }
+
+func readFirst(n int) (out *Res) {
+	defer func() {
+		println(out.name)
+		if recover() != none {
+			out = new(Res{name: "given"})
+		}
+	}()
+	return load(n)
+}
+
+func noRecover(n int) (out *Res) {
+	defer func() { println(out.name) }()
+	return load(n)
+}
+
+// The inner literal runs while a panic passes the outer one, or when nothing was wrong: its
+// own `recover` tells the two apart no better.
+func inside(n int) (out *Res) {
+	defer func() {
+		defer func() {
+			if recover() == none {
+				println(out.name)
+			}
+		}()
+		if recover() != none {
+			out = new(Res{name: "given"})
+		}
+	}()
+	return load(n)
+}
+
+// The function returns an error without a result, and no panic passes then.
+func onError(n int) (out *Res) ! error {
+	defer func() {
+		if recover() == none {
+			println(out.name)
+		} else {
+			out = new(Res{name: "given"})
+		}
+	}()
+	if n == 1 {
+		return bad{text: "no"}
+	}
+	return load(n)
+}
+
+func main() {
+	println(readFirst(1).name, noRecover(1).name, inside(1).name)
+	println((onError(1) or { return }).name)
+}

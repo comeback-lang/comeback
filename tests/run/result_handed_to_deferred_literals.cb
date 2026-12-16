@@ -1,0 +1,160 @@
+package main
+
+// The ways in which a result without a zero value reaches the function literals that a
+// function defers: several results, several literals, a literal in a literal, a `defer` in a
+// loop, a result of which a part is gone, and a function that returns an error.
+
+type Res struct{ name string }
+
+func (r inout Res) cleanup() { println("free", r.name) }
+
+type Pair struct {
+	left  *Res
+	right *Res
+}
+
+type bad struct{ text string }
+
+func (b bad) Error() string { return b.text }
+
+func made(name string) *Res { return new(Res{name: name}) }
+
+func load(name string, n int, at int) *Res {
+	if n == at {
+		panic(name)
+	}
+	return made(name)
+}
+
+func eat(r sink *Res) { println("eat", r.name) }
+
+// Two results and a third that has a zero value, each given what it lacks.
+func several(n int) (a *Res, b *Res, count int) {
+	defer func() {
+		if recover() == none {
+			return
+		}
+		a = made("a given")
+		b = made("b given")
+		count = -1
+	}()
+	a = load("a", n, 1)
+	count++
+	b = load("b", n, 2)
+	count++
+	return
+}
+
+// The literal that runs first recovers and gives the value, the other one finds it there.
+func literals(n int) (out *Res) {
+	defer func() {
+		if recover() != none {
+			out = made("never")
+		}
+		out.name += " seen"
+	}()
+	defer func() {
+		if v := recover() {
+			out = made((v.(string) or { "?" }) + " recovered")
+		}
+	}()
+	return load("literals", n, 1)
+}
+
+// The first literal recovers and panics again: the second one gives the value.
+func again(n int) (out *Res) {
+	defer func() {
+		if v := recover() {
+			out = made("by the second, " + (v.(string) or { "?" }))
+		}
+	}()
+	defer func() {
+		v := recover() or { return }
+		out = made("lost")
+		panic((v.(string) or { "?" }) + " again")
+	}()
+	return load("again", n, 1)
+}
+
+// A literal in the deferred one uses the result where it holds a value.
+func nested(n int) (out *Res) {
+	defer func() {
+		if recover() != none {
+			out = made("nested")
+		}
+		rename := func() { out.name += ", renamed" }
+		rename()
+		rename()
+	}()
+	return load("plain", n, 1)
+}
+
+// Every turn defers a literal, and the turns after a panic have theirs left out.
+func loop(n int) (out *Res) {
+	out = made("start")
+	for i := range 3 {
+		defer func(i int) {
+			if recover() != none {
+				out = made("turn")
+			}
+			println("turn", i, out.name)
+		}(i)
+		eat(out)
+		out = load("loop", n, i)
+	}
+	return
+}
+
+// A part of the result is moved away when the panic comes.
+func part(n int) (p Pair) {
+	defer func() {
+		if recover() != none {
+			p = Pair{left: made("new left"), right: made("new right")}
+		}
+	}()
+	p = Pair{left: made("left"), right: made("right")}
+	eat(p.left)
+	p.left = load("left again", n, 1)
+	return p
+}
+
+// A return of an error leaves the result without a value, and the literal does not read it.
+func fails(n int) (out *Res) ! error {
+	defer func() {
+		if recover() != none {
+			out = made("success after all")
+		}
+	}()
+	if n == 2 {
+		return bad{text: "no result"}
+	}
+	out = load("fails", n, 1)
+	if n == 3 {
+		return bad{text: "with a result"}
+	}
+	return
+}
+
+func main() {
+	for n := range 3 {
+		a, b, count := several(n)
+		println(a.name, "|", b.name, "|", count)
+	}
+	for n := range 2 {
+		println(literals(n).name)
+		println(again(n).name)
+		println(nested(n).name)
+		p := part(n)
+		println(p.left.name, "|", p.right.name)
+	}
+	for n := range 4 {
+		println("loop", loop(n).name)
+	}
+	for n := range 4 {
+		out := fails(n) or err {
+			println("error", err.Error())
+			continue
+		}
+		println(out.name)
+	}
+}

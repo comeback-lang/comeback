@@ -153,7 +153,7 @@ func (l *lowerer) build(dest mir.Place, alt int, values []mir.Operand, span sour
 // leave ends the current block with a return, which leaves every scope. The deferred
 // calls run first, while everything the function declared is still there.
 func (l *lowerer) leave(span source.Span) {
-	l.runDefers(span)
+	l.runDefers(span, l.fn < 0 || !l.info.Funcs[l.fn].Fails)
 	l.exit(span)
 }
 
@@ -1013,6 +1013,13 @@ func (l *lowerer) returnFailing(node int32) {
 	// so the values of the `return` are stored in them first, the deferred calls run,
 	// and the result is gathered from them afterwards.
 	named := len(l.order) > 0 && l.namesResults(cf)
+	// A result that is returned by its name in its own position stays where it is.
+	stays := make([]bool, len(cf.Results))
+	if named && count == len(cf.Results) {
+		for i, obj := range cf.Results {
+			stays[i] = l.stays(n.A, i, l.variable(obj).Root)
+		}
+	}
 	standing := func() []mir.Operand {
 		out := []mir.Operand{}
 		for i, obj := range cf.Results {
@@ -1025,17 +1032,19 @@ func (l *lowerer) returnFailing(node int32) {
 			return values
 		}
 		for i, obj := range cf.Results {
-			l.use(l.variable(obj), values[i], span)
+			if !stays[i] {
+				l.use(l.variable(obj), values[i], span)
+			}
 		}
-		l.runDefers(span)
+		l.runDefers(span, true)
 		return standing()
 	}
 	values := []mir.Operand{}
 	switch {
-	case count == 0:
+	case count == 0, count == 1 && len(cf.Results) == 1 && stays[0]:
 		// Success, with the results as they stand.
 		if named {
-			l.runDefers(span)
+			l.runDefers(span, true)
 		}
 		l.succeed(standing(), span)
 	case count == 1 && len(cf.Results) > 1 && T.Kind(l.info.TypeOf[first]) == types.KindTuple:
@@ -1068,6 +1077,10 @@ func (l *lowerer) returnFailing(node int32) {
 		}
 	default:
 		for i := 0; i < count; i++ {
+			if stays[i] {
+				values = append(values, mir.Operand{})
+				continue
+			}
 			// A result may be named in the value of another.
 			v := l.fix(l.value(l.tree.ListAt(n.A, i), resultType(i)), span)
 			v.Type = resultType(i)

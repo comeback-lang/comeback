@@ -27,14 +27,11 @@ b1:
     _0 = defer main.main.defer1(_3, 2)
     println(_1)
     _4 = run deferred _0
-    check deferred calls returned -> b2 unwind b4
+    check deferred calls returned -> b2 unwind b3
 b2:
     end _3, _1
     return
 b3:
-    _5 = run deferred _0
-    goto b4
-b4:
     end _3
     resume
 }

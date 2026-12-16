@@ -95,6 +95,8 @@ func (c *checker) values() {
 			c.noValue(facts, pr)
 		}
 	}
+	c.unpaid(facts)
+	c.rescues()
 }
 
 // name returns a place as the program writes it, and what is left to say when the

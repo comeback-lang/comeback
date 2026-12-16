@@ -179,6 +179,9 @@ const (
 	RecoverDeferred       = "E1301"
 	RecoverUnnamed        = "E1302"
 	ResultAcrossPanic     = "E1303"
+	ResultNotGiven        = "E1304"
+	ResultUnsure          = "E1305"
+	ResultLentBeside      = "E1306"
 )
 
 // Entry is the long explanation of one code, as `cb explain` prints it.
@@ -5658,6 +5661,105 @@ Leave a value behind when the result is given away:
 
 For an optional, take(&out) does the same and leaves none. A result that is not needed
 while the call runs can also live in a variable of its own, and go to the result last.
+`},
+	{ResultNotGiven, "a recovered panic leaves a result without a value", `
+Some types have no zero value: a pointer, a result that can fail as "T ! error", a struct
+that holds one of them. A named result of such a type holds nothing until it is assigned,
+and a panic can come before that. So the deferred function literal that stops the panic has
+to give the result its value, on every way from recover to its end.
+
+Example of the mistake:
+
+    func open(path string) (c *Conn) {
+        defer func() {
+            if v := recover() {
+                log(v)                  // and c?
+            }
+        }()
+        return connect(path)
+    }
+
+Assign the result where recover yields a value:
+
+        defer func() {
+            if v := recover() {
+                log(v)
+                c = offline()
+            }
+        }()
+
+A way on which there is nothing to return can end with a panic. For a result that can
+fail, "(c *Conn ! error)", an error is a value too: c = err makes the function return it.
+
+Where recover yields none, no panic was stopped and nothing has to be assigned. The
+compiler sees that where the program tests what recover yielded: with "if v := recover()",
+with "recover() or { return }", or by comparing it with none. The value can go to a
+variable first, as in "r := recover()", and r is tested in its place, as long as nothing
+changes r. Where nothing is tested, every way counts as one on which a panic was stopped.
+`},
+	{ResultUnsure, "a deferred call uses a result that may hold nothing", `
+A named result whose type has no zero value holds nothing until it is assigned. A deferred
+function literal runs also when a panic passes the function, and the panic can come before
+the assignment. So the literal may read such a result only where it surely holds a value.
+
+Example of the mistake:
+
+    func open(path string) (c *Conn) {
+        defer func() { log(c.name) }()  // no c when connect panics
+        c = connect(path)
+        return
+    }
+
+There are three ways out. Write the defer statement after the assignment, when the call is
+for a value that is there:
+
+        c = connect(path)
+        defer func() { log(c.name) }()
+        return
+
+Or ask recover first: where it yields none, the function returned, and the result holds its
+value; where it yields one, assign the result before it is used:
+
+        defer func() {
+            if v := recover() {
+                c = offline()
+            }
+            log(c.name)
+        }()
+
+Or give the result a value before the defer statement.
+
+In a function that returns "(c *Conn) ! error", a return of an error leaves c without a
+value as well. No panic passes then, so recover yields none and says nothing about c.
+`},
+	{ResultLentBeside, "a result is borrowed while a deferred function literal has it", `
+A named result whose type has no zero value may hold nothing when a panic passes. A deferred
+function literal that names it is therefore handed the result when the function is left: it
+can see whether there is a value, give one, and hand the result back when it has run. While
+the deferred calls run the result is not in its own place, so nothing else may borrow it
+then: no other deferred call, no borrow that is used later, and no other function literal.
+
+Example of the mistake:
+
+    func open(path string) (c *Conn) {
+        defer func() {
+            if v := recover() { c = offline() }
+        }()
+        c = connect(path)
+        defer touch(&c)                 // a second deferred call that needs c
+        return
+    }
+
+Do the work in the literal that has the result:
+
+        defer func() {
+            if v := recover() { c = offline() }
+            touch(&c)
+        }()
+
+A result that surely holds a value where the defer statement stands, and wherever the
+function is left after it, is not handed over: it stays in its place, and any number of
+deferred calls may borrow it.
 `},
 }
 

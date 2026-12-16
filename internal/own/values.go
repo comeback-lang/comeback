@@ -247,6 +247,11 @@ func (fl *flow) operand(o mir.Operand, span source.Span) {
 	here := fl.next
 	fl.next++
 	fl.use(o.Place, span, howMove, here)
+	fl.leaves(o, here)
+}
+
+// leaves follows a value out of the place that an operand moves it from.
+func (fl *flow) leaves(o mir.Operand, here int32) {
 	if !fl.owned(o.Place) {
 		return
 	}
@@ -259,6 +264,16 @@ func (fl *flow) operand(o mir.Operand, span source.Span) {
 		}
 		fl.st.bits[k] = empty
 	})
+}
+
+// holder reports whether a place is the holder that a function fills for its deferred
+// literals.
+func (fl *flow) holder(place mir.Place) bool {
+	if place.Global || len(place.Proj) > 0 {
+		return false
+	}
+	l := fl.facts.f.Locals[place.Root]
+	return l.Holder != mir.NotHolder && !l.Ref
 }
 
 // assign follows a statement that stores a value in a place.
@@ -314,8 +329,19 @@ func (fl *flow) walk(edge func(to int32, st state)) {
 			}
 			fl.operand(s.A, s.Span)
 			fl.operand(s.B, s.Span)
-			for _, arg := range s.Args {
-				fl.operand(arg, s.Span)
+			if s.Rv == mir.RvBuild && fl.holder(s.Dest) {
+				// The function is left: it fills a holder with a result. Where it
+				// returns that result, the result holds a value, and elsewhere it may
+				// hold none.
+				if !s.Flag {
+					fl.use(s.Args[0].Place, s.Span, howReturn, -1)
+				}
+				fl.next++
+				fl.leaves(s.Args[0], fl.next-1)
+			} else {
+				for _, arg := range s.Args {
+					fl.operand(arg, s.Span)
+				}
 			}
 			if s.UsesBase() && s.Rv != mir.RvReplace {
 				fl.use(s.Base, s.Span, howRead, -1)

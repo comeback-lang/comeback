@@ -165,7 +165,7 @@ func after(known tags, s Stmt, f Func, lent []bool, through []bool) {
 	if s.Rv == RvReplace {
 		forget(known, s.Base)
 	}
-	if s.Rv == RvBuild && !s.Dest.Global && len(s.Dest.Proj) == 0 {
+	if s.Rv == RvBuild && !s.Flag && !s.Dest.Global && len(s.Dest.Proj) == 0 {
 		known.locals[s.Dest.Root] = s.Alt
 	}
 	if s.Rv == RvInterface && !s.Dest.Global && len(s.Dest.Proj) == 0 {
@@ -254,6 +254,9 @@ func (v *verifier) alive() {
 			}
 			switch b.Term.Kind {
 			case TermGoto, TermAssert:
+				if local := wholeLocal(b.Term.X); b.Term.Kind == TermAssert && b.Term.Panic == PanicHeld && local >= 0 {
+					out.locals[local] = AltPresent
+				}
 				changed = flow(b.Term.Then, out) || changed
 			case TermBranch:
 				changed = flow(b.Term.Then, out) || changed

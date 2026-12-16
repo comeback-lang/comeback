@@ -1,0 +1,2 @@
+panic: a
+  at result_handed_to_deferred_literals.cb:24:3, in main.load

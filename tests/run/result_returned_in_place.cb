@@ -1,0 +1,78 @@
+package main
+
+// A named result that is returned by its name in its own position stays where it is, so a
+// deferred function literal that uses it finds it there, as after a `return` alone.
+
+type Conn struct{ name string }
+
+func (c inout Conn) cleanup() { println("close", c.name) }
+
+func one() (out *Conn) {
+	out = new(Conn{name: "one"})
+	defer func() { println("defer sees", out.name); out.name = "one, changed" }()
+	return out
+}
+
+func slice(n int) (out []string) {
+	out = []string{"a"}
+	defer func() { out = append(out, "z") }()
+	if n > 0 {
+		out = append(out, "b")
+		return out
+	}
+	return (out)
+}
+
+func two() (a []int, b []int) {
+	a, b = []int{1}, []int{2}
+	defer func() { a = append(a, 10); b = append(b, 20) }()
+	return a, b
+}
+
+// The other value is computed before the statement needs the list, or calls nothing.
+func beside(n int) (out []string, count int) {
+	out = []string{"c"}
+	defer func() { out[0] += " changed" }()
+	if n == 2 {
+		return out, n * 2
+	}
+	return out, count
+}
+
+func failing(n int) (out []string) ! error {
+	out = []string{"x"}
+	defer func() { out = append(out, "y") }()
+	if n > 0 {
+		return out
+	}
+	return
+}
+
+func show(list []string) {
+	for _, x := range list {
+		print(x, " ")
+	}
+	println()
+}
+
+func nums(list []int) {
+	for _, x := range list {
+		print(x, " ")
+	}
+	println()
+}
+
+func main() {
+	c := one()
+	println(c.name)
+	show(slice(0))
+	show(slice(1))
+	list, n := beside(2)
+	show(list)
+	println(n)
+	a, b := two()
+	nums(a)
+	nums(b)
+	f := failing(1) or { return }
+	show(f)
+}

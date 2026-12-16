@@ -92,6 +92,9 @@ func elaborate(p mir.Program, f mir.Func) mir.Func {
 					b.wants(local, tr.Before[j])
 				}
 			case mir.StmtAssign:
+				if s.Rv == mir.RvBuild && s.Flag {
+					b.wants(s.Args[0].Place.Root, tr.Before[j])
+				}
 				if b.replaces(s) && b.facts.Tracked(s.Dest) {
 					if at, exact := b.facts.Find(s.Dest); exact {
 						b.wants(at, tr.Mid[j])
@@ -138,6 +141,9 @@ func elaborate(p mir.Program, f mir.Func) mir.Func {
 					b.drop(local, s.Span)
 				}
 				b.emit(s)
+			case s.Kind == mir.StmtAssign && s.Rv == mir.RvBuild && s.Flag:
+				b.st = tr.Before[j]
+				b.hand(s)
 			case b.replaces(s):
 				b.assign(s, tr.Mid[j])
 			default:
@@ -347,6 +353,36 @@ func (b *builder) drop(at int32, span source.Span) {
 	}
 	if after >= 0 {
 		b.join(after, span)
+	}
+}
+
+// hand writes out what filling a holder comes to, where the function is left: the result
+// goes into the holder where it holds a value, and the holder is empty where it does not.
+// What is left of a result that a part was moved out of is freed: the function returns no
+// part of a value.
+func (b *builder) hand(s mir.Stmt) {
+	at := s.Args[0].Place.Root
+	holder := mir.PlaceType(b.p, b.f, s.Dest)
+	s.Flag, s.Drops = false, b.p.Types.NeedsDrop(holder)
+	none := mir.Stmt{Kind: mir.StmtAssign, Rv: mir.RvUse, Dest: s.Dest, A: mir.Zero(holder), Drops: s.Drops, Span: s.Span}
+	switch {
+	case b.gone(at):
+		b.emit(none)
+		b.drop(at, s.Span)
+	case b.whole(at):
+		b.emit(s)
+	default:
+		less, done := b.block(), b.block()
+		for _, part := range b.unsure(at, []int32{}) {
+			no := b.when(part, s.Span)
+			b.out.Blocks[no].Term = mir.Term{Kind: mir.TermGoto, Then: less, Span: s.Span}
+		}
+		b.emit(s)
+		b.out.Blocks[b.cur].Term = mir.Term{Kind: mir.TermGoto, Then: done, Span: s.Span}
+		b.cur = less
+		b.emit(none)
+		b.drop(at, s.Span)
+		b.join(done, s.Span)
 	}
 }
 

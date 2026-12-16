@@ -86,7 +86,7 @@ func PanicsOf(p Program) Panics {
 				call(b.Term.Func)
 			case TermAssert:
 				// Whether a deferred call panics is read from the calls themselves.
-				if b.Term.Panic != PanicDeferred {
+				if b.Term.Panic != PanicDeferred && b.Term.MayPanic() {
 					leaves("checks " + checked(b.Term.Panic))
 				}
 			case TermPanic:

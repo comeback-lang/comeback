@@ -1,0 +1,355 @@
+func main.load() (_0 *Res) {
+    _1 Res
+    _2 *Res
+b0:
+    _1 = zero Res
+    _1.name = "loaded", first value
+    _2 = new(_1)
+    _0 = move _2
+    drop _1
+    end _2, _1
+    return
+b1:
+    unreachable
+}
+
+stops func main.pointer() (_0 out *Res) {
+    _1 lent int
+    _2 out holder *Res?
+    _3 *Res
+    _4 int
+    _5 bool
+b0:
+    _1 = 0
+    _2 = zero *Res?
+    _1 = defer main.pointer.defer1(&_2)
+    _3 = call main.load() -> b1 unwind b11
+b1:
+    _0 = move _3
+    _2 = build some(move _0), old dropped
+    _4 = run deferred _1
+    check deferred calls returned -> b2 unwind b9
+b2:
+    check holder _2 is full -> b3
+b3:
+    _0 = move _2.some
+    end _3
+    end _2
+    return
+b4:
+    unreachable
+b5:
+    check holder _2 is full -> b6
+b6:
+    _0 = move _2.some
+    end _2
+    return
+b7:
+    drop _2
+    end _2
+    resume
+b8:
+    branch _5, b5, b7
+b9:
+    end _3
+    goto b10
+b10:
+    drop _2
+    end _2
+    resume
+b11:
+    _2 = zero *Res?, old dropped
+    _5 = run deferred _1
+    goto b8
+}
+
+stops func main.fails(_0 e error) (_2 *Res ! error) {
+    _1 out *Res
+    _3 lent int
+    _4 out holder *Res?
+    _5 *Res
+    _6 *Res ! error
+    _7 int
+    _8 *Res
+    _9 int
+    _10 bool
+    _11 flag of _6 bool
+    _12 flag of _2 bool
+b0:
+    _11 = false
+    _12 = false
+    _3 = 0
+    _4 = zero *Res?
+    _3 = defer main.fails.defer1(&_4)
+    _5 = call main.load() -> b1 unwind b17
+b1:
+    _1 = move _5
+    end _5
+    _6 = build error(move _0)
+    _11 = true
+    switch _6 [error: b3, value: b2]
+b2:
+    _8 = move _6.value
+    _1 = move _8, old dropped
+    _4 = build some(move _1), old dropped
+    _9 = run deferred _3
+    check deferred calls returned -> b6 unwind b13
+b3:
+    _2 = move _6
+    _11 = false
+    _12 = true
+    _4 = build some(move _1), old dropped
+    _7 = run deferred _3
+    check deferred calls returned -> b4 unwind b14
+b4:
+    end _6
+    _11 = false
+    drop _4
+    end _4, _1
+    return
+b5:
+    unreachable
+b6:
+    check holder _4 is full -> b7
+b7:
+    _1 = move _4.some
+    _2 = build value(move _1)
+    _12 = true
+    end _8, _6
+    _11 = false
+    end _4, _1
+    return
+b8:
+    unreachable
+b9:
+    check holder _4 is full -> b10
+b10:
+    _1 = move _4.some
+    _2 = build value(move _1)
+    _12 = true
+    end _1, _4
+    drop _0
+    return
+b11:
+    drop _4
+    end _1, _4
+    drop _0
+    resume
+b12:
+    branch _10, b9, b11
+b13:
+    end _8
+    goto b14
+b14:
+    branch _11, b18, b19
+b15:
+    drop _4
+    end _4
+    goto b16
+b16:
+    end _1
+    branch _12, b20, b21
+b17:
+    _4 = zero *Res?, old dropped
+    _10 = run deferred _3
+    goto b12
+b18:
+    goto b19
+b19:
+    end _6
+    _11 = false
+    goto b15
+b20:
+    drop _2
+    goto b21
+b21:
+    resume
+}
+
+stops func main.held() (_0 out *Res) {
+    _1 lent int
+    _2 *Res
+    _3 int
+    _4 bool
+b0:
+    _1 = 0
+    _2 = call main.load() -> b1
+b1:
+    _0 = move _2
+    end _2
+    _1 = defer main.held.defer1(ref _0)
+    _0.*.name = "held", old dropped
+    _3 = run deferred _1
+    check deferred calls returned -> b2 unwind b4
+b2:
+    return
+b3:
+    unreachable
+b4:
+    drop _0
+    resume
+}
+
+func main.bad.Error(_0 b bad) (_1 string) {
+b0:
+    _1 = "bad"
+    return
+b1:
+    unreachable
+}
+
+func main.main() {
+    _0 *Res
+    _1 string
+    _2 *Res
+    _3 bad
+    _4 error
+    _5 *Res ! error
+    _6 err error
+    _7 *Res
+b0:
+    _0 = call main.pointer() -> b1
+b1:
+    _1 = _0.*.name
+    _2 = call main.held() -> b2 unwind b9
+b2:
+    println(_1, _2.*.name)
+    drop _2
+    drop _1
+    drop _0
+    end _2, _1, _0
+    _3 = zero bad
+    _4 = interface error(_3)
+    _5 = call main.fails(move _4) -> b3 unwind b7
+b3:
+    switch _5 [error: b4, value: b5]
+b4:
+    _6 = move _5.error
+    end _5
+    drop _6
+    end _6
+    end _4, _3
+    return
+b5:
+    _7 = move _5.value
+    end _5
+    println(_7.*.name)
+    drop _7
+    end _7, _4, _3
+    return
+b6:
+    unreachable
+b7:
+    end _4
+    goto b8
+b8:
+    end _3
+    resume
+b9:
+    drop _1
+    end _1
+    goto b10
+b10:
+    drop _0
+    end _0
+    resume
+}
+
+recovers func main.pointer.func1(_0 out ref holder returned *Res?, _1 unsafe.Pointer) {
+    _2 any?
+    _3 int
+    _4 bool
+    _5 Res
+    _6 *Res
+b0:
+    _2 = call runtime.recovered(_1) -> b1 unwind b5
+b1:
+    _3 = tag(_2)
+    _4 = _3 != 0
+    drop _2
+    end _2
+    branch _4, b2, b3
+b2:
+    _5 = zero Res
+    _5.name = "given", first value
+    _6 = new(_5)
+    _0 = build some(move _6), old dropped
+    drop _5
+    end _6, _5
+    goto b3
+b3:
+    check holder _0 is full -> b4
+b4:
+    println(_0.some.*.name)
+    return
+b5:
+    resume
+}
+
+recovers func main.fails.func1(_0 out ref holder returned *Res?, _1 unsafe.Pointer) {
+    _2 any?
+    _3 int
+    _4 bool
+    _5 Res
+    _6 *Res
+b0:
+    _2 = call runtime.recovered(_1) -> b1 unwind b4
+b1:
+    _3 = tag(_2)
+    _4 = _3 != 0
+    drop _2
+    end _2
+    branch _4, b2, b3
+b2:
+    _5 = zero Res
+    _5.name = "given", first value
+    _6 = new(_5)
+    _0 = build some(move _6), old dropped
+    drop _5
+    end _6, _5
+    goto b3
+b3:
+    return
+b4:
+    resume
+}
+
+recovers func main.held.func1(_0 out ref read *Res, _1 unsafe.Pointer) {
+    _2 any?
+b0:
+    _2 = call runtime.recovered(_1) -> b1 unwind b2
+b1:
+    drop _2
+    end _2
+    println(_0.*.name)
+    return
+b2:
+    resume
+}
+
+recovers func main.pointer.defer1(_0 ref *Res?, _1 unsafe.Pointer) {
+b0:
+    call main.pointer.func1(&_0, _1) -> b1 unwind b2
+b1:
+    return
+b2:
+    resume
+}
+
+recovers func main.fails.defer1(_0 ref *Res?, _1 unsafe.Pointer) {
+b0:
+    call main.fails.func1(&_0, _1) -> b1 unwind b2
+b1:
+    return
+b2:
+    resume
+}
+
+recovers func main.held.defer1(_0 ref read *Res, _1 unsafe.Pointer) {
+b0:
+    call main.held.func1(ref _0, _1) -> b1 unwind b2
+b1:
+    return
+b2:
+    resume
+}

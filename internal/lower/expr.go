@@ -116,8 +116,9 @@ type path struct {
 	steps []step
 	// cap is set, in place of root, for a path that starts at a variable of a function
 	// around the literal being lowered: the parameter that stands for the captured
-	// place is found when the path is whole.
+	// place is found when the path is whole. at is where the program names the variable.
 	cap int32
+	at  source.Span
 }
 
 // step is one field or one index of a path, the place as it is under another name for
@@ -164,7 +165,7 @@ func (l *lowerer) path(node int32) path {
 			broken("the name `" + l.tree.Name(node) + "` used as a variable")
 		}
 		if l.foreign(obj) {
-			return path{cap: obj, typ: l.info.Objects[obj].Type, steps: []step{}}
+			return path{cap: obj, at: n.Span, typ: l.info.Objects[obj].Type, steps: []step{}}
 		}
 		return path{root: l.variable(obj), typ: l.info.Objects[obj].Type, steps: []step{}}
 	case syntax.NodeSelector:

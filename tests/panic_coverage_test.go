@@ -110,7 +110,19 @@ var panicRules = []rule{
 		section: unwinding,
 		rule:    "Decision 16: after a recovery a function returns what its named results hold, as a success where it can fail, and the error that it was returning already; a result holds a value wherever a panic can pass",
 		runs:    []use{{"recover_keeps_the_results", "(n int, s string, xs []int, p Res?)"}, {"recover_where_a_function_can_fail", "! error"}},
-		fails:   []string{"recover_result_moved_across_call"},
+		fails:   []string{"recover_result_moved_across_call", "recover_result_without_value"},
+	},
+	{
+		section: unwinding,
+		rule:    "Decision 17: a named result whose type has no zero value may be assigned in a deferred function literal of its function: it is given a value on every way from a `recover` that yielded one, and is read only where it surely holds one",
+		runs:    []use{{"result_without_zero_value", "(resp Resp ! error)"}, {"result_handed_to_deferred_literals", "(a *Res, b *Res, count int)"}},
+		fails:   []string{"result_not_given_after_recover", "result_unsure_in_deferred_literal", "result_lent_beside_deferred_literal"},
+	},
+	{
+		section: unwinding,
+		rule:    "Decision 18: a `return` that names a result in its own position leaves it where it is, for the deferred calls",
+		runs:    []use{{"result_returned_in_place", "return out"}},
+		fails:   []string{"result_returned_out_of_place"},
 	},
 	{
 		section:  unwinding,

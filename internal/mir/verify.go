@@ -58,6 +58,7 @@ func VerifyEach(p Program) Findings {
 		}
 		v.extern()
 		v.recovery()
+		v.holders()
 		if v.f.NoPreempt && (v.f.Extern != "" || v.f.Captures != 0 || v.f.Bound) {
 			// The directive stands above a declaration with a body, and marks that
 			// function and no other.
@@ -456,6 +457,27 @@ func (v *verifier) recovery() {
 	}
 	if l := v.f.Locals[v.f.Params[len(v.f.Params)-1]]; v.kind(l.Type) != types.KindRaw || T.IsRawTyped(l.Type) || l.Ref || l.Name != "" {
 		v.fail("a function that recovers without a parameter for the panic")
+	}
+}
+
+// holders checks the holders of results: each is an optional, with the name of the result,
+// and one that a function is handed is what a literal captured.
+func (v *verifier) holders() {
+	T := v.p.Types
+	for i, l := range v.f.Locals {
+		if l.Holder == NotHolder {
+			continue
+		}
+		v.where = "_" + strconv.Itoa(i)
+		if T.Kind(l.Type) != types.KindOptional || l.Name == "" {
+			v.fail("a holder of a result that is no optional with the name of the result")
+		}
+		switch {
+		case l.Kind == LocalParam && l.Ref && v.f.Captured(int32(i)):
+		case l.Kind == LocalTemp && !l.Ref && !l.Dependent && l.Holder == HolderOpen:
+		default:
+			v.fail("a holder of a result that is neither captured nor the function's own")
+		}
 	}
 }
 
@@ -1005,6 +1027,13 @@ func (v *verifier) stmt(s Stmt) {
 		}
 	case RvBuild:
 		v.build(s, dest)
+		if s.Flag {
+			// A function fills its holder with a result as it leaves, if the result holds a
+			// value there. Drop elaboration writes out what that comes to.
+			if to := wholeLocal(Copy(s.Dest, dest)); to < 0 || v.f.Locals[to].Holder != HolderOpen || v.f.Locals[to].Ref || s.Alt != AltPresent || len(s.Args) != 1 || s.Args[0].Kind != OperandMove || s.Args[0].Place.Global || len(s.Args[0].Place.Proj) > 0 {
+				v.fail("a value that is built only if what it is built from is there, and that is no holder of a result")
+			}
+		}
 	case RvTag:
 		if t := v.place(s.Base); t != types.Invalid && Alternatives(T, t) == 0 {
 			v.fail("the tag of a " + v.name(t))
@@ -1246,9 +1275,7 @@ func (v *verifier) term(t Term) {
 	T := v.p.Types
 	if t.Unwind != 0 {
 		v.target(t.Unwind)
-		switch t.Kind {
-		case TermCall, TermCallMethod, TermCallValue, TermCompare, TermAssert, TermPanic:
-		default:
+		if !t.MayPanic() {
 			v.fail("a terminator that cannot panic has a block to unwind to")
 		}
 	}
@@ -1483,6 +1510,10 @@ func (v *verifier) term(t Term) {
 		}
 		x := v.operand(t.X)
 		switch t.Panic {
+		case PanicHeld:
+			if local := wholeLocal(t.X); local < 0 || t.X.Kind != OperandCopy || v.f.Locals[local].Holder == NotHolder || t.Y.Kind != OperandNone {
+				v.fail("a check that something holds a value which is no holder")
+			}
 		case PanicHash:
 			if x != types.Invalid && !T.HoldsDynamic(x) {
 				v.fail("a check that a " + v.name(x) + " can be the key of a map, which it always can")

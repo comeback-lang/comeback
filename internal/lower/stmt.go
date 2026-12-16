@@ -321,6 +321,13 @@ func (l *lowerer) put(t target, v mir.Operand, span source.Span) {
 		l.fill(l.entry(p, t.owner, t.key, t.keyAt, span, true), v, span)
 		return
 	}
+	if h, ok := l.whole(t.path); ok {
+		// A result that a deferred literal is handed through a holder: whatever the
+		// holder had, it holds this value from here on.
+		v.Type = t.typ
+		l.emit(mir.Stmt{Kind: mir.StmtAssign, Rv: mir.RvBuild, Dest: mir.LocalPlace(h), Alt: mir.AltPresent, Args: []mir.Operand{l.give(v)}, Span: span})
+		return
+	}
 	l.use(l.reach(t, span), v, span)
 }
 
@@ -1046,6 +1053,8 @@ func (l *lowerer) switchStmt(node int32) {
 	l.cur = exit
 }
 
+// A named result that is returned in its own position, as `return r` does, stays where it
+// is: nothing is moved, and a deferred function literal that uses it finds it there.
 func (l *lowerer) returnStmt(node int32) {
 	if l.fn >= 0 && l.info.Funcs[l.fn].Fails {
 		l.returnFailing(node)
@@ -1065,6 +1074,10 @@ func (l *lowerer) returnStmt(node int32) {
 		}
 	default:
 		for i := 0; i < count; i++ {
+			if l.stays(n.A, i, results[i]) {
+				values = append(values, mir.Operand{})
+				continue
+			}
 			v := l.value(l.tree.ListAt(n.A, i), l.f.Locals[results[i]].Type)
 			if count > 1 {
 				v = l.fix(v, span) // a result may be named in the value of another
@@ -1073,8 +1086,46 @@ func (l *lowerer) returnStmt(node int32) {
 		}
 	}
 	for i, v := range values {
+		if count > 0 && count == len(results) && l.stays(n.A, i, results[i]) {
+			continue
+		}
 		v.Type = l.f.Locals[results[i]].Type
 		l.use(mir.LocalPlace(results[i]), v, span)
 	}
 	l.leave(span)
+}
+
+// stays reports whether value i of a `return` statement is the result in the local result,
+// by its name, so that returning it leaves it where it is. A value of a copy type is copied
+// as any other. The values that follow are computed after it, so none of them may be able to
+// change it: it stays only where no other value names it, and no later one calls a function.
+func (l *lowerer) stays(list int32, i int, result int32) bool {
+	node := l.strip(l.tree.ListAt(list, i))
+	if l.tree.Node(node).Kind != syntax.NodeIdent || l.info.Types.IsCopy(l.f.Locals[result].Type) {
+		return false
+	}
+	obj := l.info.Ref[node]
+	if local, known := l.locals[obj]; !known || local != result {
+		return false
+	}
+	for j := 0; j < l.tree.ListLen(list); j++ {
+		if j != i && l.touches(l.tree.ListAt(list, j), obj, j > i) {
+			return false
+		}
+	}
+	return true
+}
+
+// touches reports whether an expression names a variable or, with calls, calls a function.
+func (l *lowerer) touches(node int32, obj int32, calls bool) bool {
+	n := l.tree.Node(node)
+	if n.Kind == syntax.NodeIdent && l.info.Ref[node] == obj || calls && n.Kind == syntax.NodeCall {
+		return true
+	}
+	for _, child := range l.tree.Children(node) {
+		if l.touches(child, obj, calls) {
+			return true
+		}
+	}
+	return false
 }

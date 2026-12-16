@@ -150,6 +150,12 @@ const (
 // with it when what is held is what the receiver of a method call is lent, and not an
 // argument.
 //
+// Holder is set on a holder: the optional that a function hands its deferred literals in
+// the place of a result whose type has no zero value, since the result may hold nothing
+// when a panic passes. It is set on the local of the function that declares the result,
+// which is filled where the function leaves, and on the parameter of each such literal.
+// The name is that of the result.
+//
 // Given is set on a temporary that holds a value on its way into the call of a method
 // which an interface lists as `sink`: the name of the method. The value was moved
 // there to be consumed. Only the messages of the ownership checker use it.
@@ -165,9 +171,27 @@ type Local struct {
 	Lent      bool
 	Part      bool
 	Receiver  bool
+	Holder    HolderKind
 	Given     string
 	Span      source.Span
 }
+
+// HolderKind says whether a local is a holder, and what a deferred literal knows of the
+// one it is handed.
+type HolderKind uint8
+
+// The kinds of holder. The local of the function that declares the result is HolderOpen.
+const (
+	NotHolder HolderKind = iota
+	// HolderOpen may hold nothing, whatever `recover` yields.
+	HolderOpen
+	// HolderReturned holds a value wherever the function returns. So it holds one where
+	// `recover` yields none: either the function returns, or a deferred call that ran
+	// before recovered the panic, and gave the result a value.
+	HolderReturned
+	// HolderFull holds a value whenever the deferred call runs.
+	HolderFull
+)
 
 // Func is one function.
 type Func struct {
@@ -447,8 +471,12 @@ const (
 	RvMapValue
 	RvMapLookup // the value of the map Base under the key A, as an optional: nothing when the map has no such entry, and none is made
 	RvMapTake   // as RvMapLookup, and the entry is removed from the map
-	RvBuild     // a value with alternatives: the alternative Alt, holding Args
-	RvTag       // which alternative the place Base holds, as an int
+	// RvBuild is a value with alternatives: the alternative Alt, holding Args. With Flag the
+	// destination is a holder, Alt is the alternative that is there, and the one argument
+	// moves the result into it: a result that holds no value leaves the holder empty. Drop
+	// elaboration writes out what that comes to, so the emitter never meets the flag.
+	RvBuild
+	RvTag // which alternative the place Base holds, as an int
 	// RvInterface is A, a value of a type that is no interface, stored in an interface
 	// value: the type of the destination. With Flag the value is only lent: it stays
 	// where it is, and the destination is a dependent local. With Flag and Mut it is
@@ -692,7 +720,24 @@ const (
 	// PanicInjected is the check that a build for tests has at the start of every
 	// function: it fails when its turn has come. It has no operands.
 	PanicInjected
+	// PanicHeld needs X, a whole local with Holder set, to hold a value. No panic comes out
+	// of it: lowering writes it before every use of what the holder holds, the ownership
+	// checker finds each that may not hold, and what follows is then a use like that of any
+	// alternative, where the emitter compares the tag.
+	PanicHeld
 )
+
+// MayPanic reports whether a panic may come out of a terminator, which then has a block to
+// unwind to.
+func (t Term) MayPanic() bool {
+	switch t.Kind {
+	case TermCall, TermCallMethod, TermCallValue, TermCompare, TermPanic:
+		return true
+	case TermAssert:
+		return t.Panic != PanicHeld
+	}
+	return false
+}
 
 // TermKind says how a block ends.
 type TermKind uint8

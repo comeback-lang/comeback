@@ -1,0 +1,40 @@
+error[E1305]: the result `out` may hold no value in this deferred call
+  at fail/result_unsure_in_deferred_literal.cb:21:11
+   |
+21 |         println(out.name)
+   |                 ^^^ `out` is used here, and holds nothing when a panic passed the function before it was assigned
+   |
+note: a `*Res` has no zero value, so `out` holds nothing until it is assigned, and a panic may pass the function before that
+help: ask `recover` first: where it yields none, the function returns and `out` holds its value
+help: or give `out` a value before the `defer` statement
+
+error[E1305]: the result `out` may hold no value in this deferred call
+  at fail/result_unsure_in_deferred_literal.cb:30:25
+   |
+30 |     defer func() { println(out.name) }()
+   |                            ^^^ `out` is used here, and holds nothing when a panic passed the function before it was assigned
+   |
+note: a `*Res` has no zero value, so `out` holds nothing until it is assigned, and a panic may pass the function before that
+help: write the `defer` statement below the assignment that gives `out` its value: the deferred call then runs only where `out` holds one
+
+error[E1305]: the result `out` may hold no value in this deferred call
+  at fail/result_unsure_in_deferred_literal.cb:40:13
+   |
+40 |                 println(out.name)
+   |                         ^^^ `out` is used here by a function literal inside the deferred one, and may hold nothing where that is written
+   |
+note: a `*Res` has no zero value, so `out` holds nothing until it is assigned, and a panic may pass the function before that
+note: a `recover` in the inner function literal says nothing about `out`: it yields none also while a panic passes the function that `out` is a result of
+help: ask `recover` in the deferred function literal itself, and write the inner one where `out` holds a value
+
+error[E1305]: the result `out` may hold no value in this deferred call
+  at fail/result_unsure_in_deferred_literal.cb:54:12
+   |
+54 |             println(out.name)
+   |                     ^^^ `out` is used here, and holds nothing when a panic passed the function before it was assigned
+   |
+note: a `*Res` has no zero value, so `out` holds nothing until it is assigned, and a panic may pass the function before that
+note: the function also returns where `out` was not assigned, with an error: `out` then holds nothing although no panic passes
+help: give `out` a value in the function before the `defer` statement, or use it only after an assignment in the deferred call
+
+cb: found 4 errors; run `cb explain E1305` to read more about the first

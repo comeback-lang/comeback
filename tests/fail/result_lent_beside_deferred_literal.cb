@@ -1,0 +1,54 @@
+package main
+
+// A deferred function literal is handed a result that may hold nothing when the function is
+// left, so nothing else has a borrow of it then.
+
+type Res struct{ name string }
+
+func load(n int) *Res {
+	if n > 2 {
+		panic("load")
+	}
+	return new(Res{name: "loaded"})
+}
+
+func rename(r inout *Res) { r.name = "renamed" }
+
+func deferred(n int) (out *Res) {
+	defer func() {
+		if recover() != none {
+			out = new(Res{name: "given"})
+		}
+	}()
+	out = load(n)
+	defer rename(&out)
+	return
+}
+
+func borrowed(n int) (out *Res) {
+	defer func() {
+		if recover() != none {
+			out = new(Res{name: "given"})
+		}
+	}()
+	out = load(n)
+	p := &out
+	defer func() { p.name = "renamed" }()
+	return
+}
+
+func stored(n int) (out *Res) {
+	defer func() {
+		if recover() != none {
+			out = new(Res{name: "given"})
+		}
+	}()
+	out = load(n)
+	f := func() { out.name = "renamed" }
+	defer f()
+	return
+}
+
+func main() {
+	println(deferred(1).name, borrowed(1).name, stored(1).name)
+}

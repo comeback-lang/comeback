@@ -1,0 +1,2 @@
+panic: work
+  at result_without_zero_value.cb:24:3, in main.work

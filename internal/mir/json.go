@@ -156,7 +156,7 @@ func writeFuncJSON(b *strings.Builder, f Func) {
 		comma(b, i)
 		b.WriteString("\n{\"kind\":" + quoteJSON(localKindJSON(l.Kind)) + ",\"name\":" + quoteJSON(l.Name) + ",\"type\":" + typeJSON(l.Type))
 		b.WriteString(",\"ref\":" + boolJSON(l.Ref) + ",\"dependent\":" + boolJSON(l.Dependent) + ",\"readOnly\":" + boolJSON(l.ReadOnly) + ",\"pinned\":" + boolJSON(l.Pinned))
-		b.WriteString(",\"whole\":" + boolJSON(l.Whole) + ",\"lent\":" + boolJSON(l.Lent) + ",\"part\":" + boolJSON(l.Part) + ",\"receiver\":" + boolJSON(l.Receiver))
+		b.WriteString(",\"whole\":" + boolJSON(l.Whole) + ",\"lent\":" + boolJSON(l.Lent) + ",\"part\":" + boolJSON(l.Part) + ",\"receiver\":" + boolJSON(l.Receiver) + ",\"holder\":" + quoteJSON(holderKindJSON(l.Holder)))
 		b.WriteString(",\"given\":" + quoteJSON(l.Given) + ",\"span\":" + spanJSON(l.Span) + "}")
 	}
 	b.WriteString("],\n\"flags\":[")
@@ -359,6 +359,8 @@ var modeNames = []string{types.ModeDefault: "default", types.ModeInout: "inout",
 
 var localKindNames = []string{LocalParam: "param", LocalResult: "result", LocalVar: "var", LocalTemp: "temp"}
 
+var holderKindNames = []string{NotHolder: "none", HolderOpen: "open", HolderReturned: "returned", HolderFull: "full"}
+
 var projKindNames = []string{ProjField: "field", ProjIndex: "index", ProjPayload: "payload", ProjConcrete: "concrete", ProjDeref: "deref"}
 
 var operandKindNames = []string{OperandNone: "none", OperandConst: "const", OperandCopy: "copy", OperandZero: "zero", OperandMove: "move"}
@@ -398,7 +400,7 @@ var opNames = []string{
 var panicKindNames = []string{
 	PanicNone: "none", PanicIndex: "index", PanicSliceHigh: "sliceHigh", PanicSliceLow: "sliceLow",
 	PanicDivide: "divide", PanicShift: "shift", PanicMakeLen: "makeLen", PanicMakeCap: "makeCap",
-	PanicHash: "hash", PanicDeferred: "deferred", PanicInjected: "injected",
+	PanicHash: "hash", PanicDeferred: "deferred", PanicInjected: "injected", PanicHeld: "held",
 }
 
 var atomicNames = []string{
@@ -418,6 +420,7 @@ func nameOf(names []string, i int) string {
 func typeKindJSON(k types.Kind) string     { return nameOf(typeKindNames, int(k)) }
 func modeJSON(m types.Mode) string         { return nameOf(modeNames, int(m)) }
 func localKindJSON(k LocalKind) string     { return nameOf(localKindNames, int(k)) }
+func holderKindJSON(k HolderKind) string   { return nameOf(holderKindNames, int(k)) }
 func projKindJSON(k ProjKind) string       { return nameOf(projKindNames, int(k)) }
 func operandKindJSON(k OperandKind) string { return nameOf(operandKindNames, int(k)) }
 func passJSON(p PassKind) string           { return nameOf(passNames, int(p)) }

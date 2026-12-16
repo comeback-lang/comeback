@@ -1,0 +1,104 @@
+error[E1304]: the result `out` may hold no value after the panic is recovered here
+  at fail/result_not_given_after_recover.cb:29:2
+   |
+23 |         if v := recover() {
+   |                 ~~~~~~~~~ `recover` stops the panic here, and the function then returns `out`
+  ...
+29 |     }()
+   |     ^ the deferred call ends here, and `out` was not given a value on every way from `recover`
+   |
+note: a `*Res` has no zero value, so `out` holds nothing until it is assigned, and a panic may pass the function before that
+help: assign `out` on every way from `recover` to the end of the function literal, or end the way with `panic`
+
+error[E1304]: the result `out` may hold no value after the panic is recovered here
+  at fail/result_not_given_after_recover.cb:41:2
+   |
+36 |         v := recover() or { return }
+   |              ~~~~~~~~~ `recover` stops the panic here, and the function then returns `out`
+  ...
+41 |     }()
+   |     ^ the deferred call ends here, and `out` was not given a value on every way from `recover`
+   |
+note: a `*Res ! error` has no zero value, so `out` holds nothing until it is assigned, and a panic may pass the function before that
+help: assign `out` on every way from `recover` to the end of the function literal, or end the way with `panic`
+help: `out = err`, with an error of the type `error`, makes the function return that error
+
+error[E1304]: the result `out` may hold no value after the panic is recovered here
+  at fail/result_not_given_after_recover.cb:53:2
+   |
+48 |         r := recover()
+   |              ~~~~~~~~~ `recover` stops the panic here, and the function then returns `out`
+  ...
+53 |     }()
+   |     ^ the deferred call ends here, and `out` was not given a value on every way from `recover`
+   |
+note: a `*Res` has no zero value, so `out` holds nothing until it is assigned, and a panic may pass the function before that
+note: the compiler sees whether `recover` yielded a value where the program tests what it yielded, as in `if v := recover() { ... }`, `recover() or { return }`, or `r == none` for a variable `r` that is given the value and never changed
+help: assign `out` on every way from `recover` to the end of the function literal, or end the way with `panic`
+
+error[E1304]: the result `out` may hold no value after the panic is recovered here
+  at fail/result_not_given_after_recover.cb:63:4
+   |
+60 |         r := recover()
+   |              ~~~~~~~~~ `recover` stops the panic here, and the function then returns `out`
+  ...
+63 |             return
+   |             ^^^^^^ the deferred call ends here, and `out` was not given a value on every way from `recover`
+   |
+note: a `*Res` has no zero value, so `out` holds nothing until it is assigned, and a panic may pass the function before that
+note: the compiler sees whether `recover` yielded a value where the program tests what it yielded, as in `if v := recover() { ... }`, `recover() or { return }`, or `r == none` for a variable `r` that is given the value and never changed
+help: assign `out` on every way from `recover` to the end of the function literal, or end the way with `panic`
+
+error[E1304]: the result `out` may hold no value after the panic is recovered here
+  at fail/result_not_given_after_recover.cb:75:4
+   |
+72 |         r := recover()
+   |              ~~~~~~~~~ `recover` stops the panic here, and the function then returns `out`
+  ...
+75 |             return
+   |             ^^^^^^ the deferred call ends here, and `out` was not given a value on every way from `recover`
+   |
+note: a `*Res` has no zero value, so `out` holds nothing until it is assigned, and a panic may pass the function before that
+note: the compiler sees whether `recover` yielded a value where the program tests what it yielded, as in `if v := recover() { ... }`, `recover() or { return }`, or `r == none` for a variable `r` that is given the value and never changed
+help: assign `out` on every way from `recover` to the end of the function literal, or end the way with `panic`
+
+error[E1304]: the result `out` may hold no value after the panic is recovered here
+  at fail/result_not_given_after_recover.cb:88:4
+   |
+84 |         r := recover()
+   |              ~~~~~~~~~ `recover` stops the panic here, and the function then returns `out`
+  ...
+88 |             return
+   |             ^^^^^^ the deferred call ends here, and `out` was not given a value on every way from `recover`
+   |
+note: a `*Res` has no zero value, so `out` holds nothing until it is assigned, and a panic may pass the function before that
+note: the compiler sees whether `recover` yielded a value where the program tests what it yielded, as in `if v := recover() { ... }`, `recover() or { return }`, or `r == none` for a variable `r` that is given the value and never changed
+help: assign `out` on every way from `recover` to the end of the function literal, or end the way with `panic`
+
+error[E1304]: the result `out` may hold no value after the panic is recovered here
+  at fail/result_not_given_after_recover.cb:101:4
+    |
+ 97 |         r := recover()
+    |              ~~~~~~~~~ `recover` stops the panic here, and the function then returns `out`
+   ...
+101 |             return
+    |             ^^^^^^ the deferred call ends here, and `out` was not given a value on every way from `recover`
+    |
+note: a `*Res` has no zero value, so `out` holds nothing until it is assigned, and a panic may pass the function before that
+note: the compiler sees whether `recover` yielded a value where the program tests what it yielded, as in `if v := recover() { ... }`, `recover() or { return }`, or `r == none` for a variable `r` that is given the value and never changed
+help: assign `out` on every way from `recover` to the end of the function literal, or end the way with `panic`
+
+error[E1304]: the result `out` may hold no value after the panic is recovered here
+  at fail/result_not_given_after_recover.cb:114:4
+    |
+111 |         r := recover()
+    |              ~~~~~~~~~ `recover` stops the panic here, and the function then returns `out`
+   ...
+114 |             return
+    |             ^^^^^^ the deferred call ends here, and `out` was not given a value on every way from `recover`
+    |
+note: a `*Res` has no zero value, so `out` holds nothing until it is assigned, and a panic may pass the function before that
+note: the compiler sees whether `recover` yielded a value where the program tests what it yielded, as in `if v := recover() { ... }`, `recover() or { return }`, or `r == none` for a variable `r` that is given the value and never changed
+help: assign `out` on every way from `recover` to the end of the function literal, or end the way with `panic`
+
+cb: found 8 errors; run `cb explain E1304` to read more about the first

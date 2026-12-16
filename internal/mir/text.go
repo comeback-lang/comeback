@@ -19,7 +19,7 @@ var opText = []string{
 var panicText = []string{
 	PanicNone: "?", PanicIndex: "index", PanicSliceHigh: "high bound", PanicSliceLow: "low bound",
 	PanicDivide: "divisor", PanicShift: "shift count", PanicMakeLen: "length", PanicMakeCap: "capacity",
-	PanicHash: "key", PanicDeferred: "deferred calls", PanicInjected: "turn",
+	PanicHash: "key", PanicDeferred: "deferred calls", PanicInjected: "turn", PanicHeld: "holder",
 }
 
 // Text returns a program in the text form of MIR, which `cb build --emit-mir` writes
@@ -54,6 +54,8 @@ func Text(p Program) string {
 	return b.String()
 }
 
+var holderText = []string{NotHolder: "", HolderOpen: " holder", HolderReturned: " holder returned", HolderFull: " holder full"}
+
 // FuncText returns one function in the text form of MIR.
 func FuncText(p Program, f Func) string {
 	var b strings.Builder
@@ -77,6 +79,7 @@ func FuncText(p Program, f Func) string {
 		} else if l.Dependent {
 			text += " lent"
 		}
+		text += holderText[l.Holder]
 		return text + " " + p.Types.String(l.Type)
 	}
 	list := func(locals []int32) string {
@@ -308,6 +311,9 @@ func stmtText(p Program, f Func, s Stmt) string {
 			}
 			value += "(" + strings.Join(parts, ", ") + ")"
 		}
+		if s.Flag {
+			value += " if it is there"
+		}
 	case RvTag:
 		value = "tag(" + base + ")"
 	case RvInterface:
@@ -481,6 +487,8 @@ func termText(p Program, f Func, t Term) string {
 			need = "returned"
 		case PanicInjected:
 			need = "has not come"
+		case PanicHeld:
+			need = x + " is full"
 		}
 		text := "check " + panicText[t.Panic] + " " + need + " -> " + block(t.Then)
 		if t.Unwind != 0 {

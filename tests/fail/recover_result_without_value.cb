@@ -1,0 +1,48 @@
+package main
+
+// A function that may recover returns its results, and one whose type has no zero value may
+// hold nothing yet. Nothing gives it a value where the deferred call that stops the panic
+// does not name it.
+
+type Res struct{ name string }
+
+func load(n int) *Res {
+	if n > 2 {
+		panic("load")
+	}
+	return new(Res{name: "loaded"})
+}
+
+func catch() { recover() }
+
+func log(v any) { println("log") }
+
+func notNamed(n int) (out *Res) {
+	defer func() {
+		r := recover() or { return }
+		log(r)
+	}()
+	println("load")
+	out = load(n)
+	return
+}
+
+func function(n int) (out *Res) {
+	defer catch()
+	return load(n)
+}
+
+// The literal that names the result does not see the panic: the other one stops it first.
+func two(n int) (out *Res) {
+	defer func() {
+		if recover() != none {
+			out = new(Res{name: "given"})
+		}
+	}()
+	defer func() { recover() }()
+	return load(n)
+}
+
+func main() {
+	println(notNamed(1).name, function(1).name, two(1).name)
+}

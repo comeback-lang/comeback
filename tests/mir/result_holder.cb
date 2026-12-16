@@ -1,0 +1,49 @@
+package main
+
+// A result without a zero value that a deferred function literal names: it moves into its
+// holder right before the deferred calls run, if it holds a value, and back after them. The
+// holder of `fails` says that the function can return an error without the result.
+
+type Res struct{ name string }
+
+func load() *Res { return new(Res{name: "loaded"}) }
+
+func pointer() (out *Res) {
+	defer func() {
+		if recover() != none {
+			out = new(Res{name: "given"})
+		}
+		println(out.name)
+	}()
+	return load()
+}
+
+func fails(e sink error) (out *Res) ! error {
+	defer func() {
+		if recover() != none {
+			out = new(Res{name: "given"})
+		}
+	}()
+	out = load()
+	return e
+}
+
+// The result surely holds a value where the `defer` statement stands: it is lent.
+func held() (out *Res) {
+	out = load()
+	defer func() {
+		recover()
+		println(out.name)
+	}()
+	out.name = "held"
+	return out
+}
+
+type bad struct{}
+
+func (b bad) Error() string { return "bad" }
+
+func main() {
+	println(pointer().name, held().name)
+	println((fails(bad{}) or { return }).name)
+}

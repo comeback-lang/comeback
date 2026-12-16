@@ -322,6 +322,12 @@ func (c *checker) breaks(ls loans, x clash) {
 			maker, holder, unwrapped = names[0], names[0], true
 		}
 	}
+	if x.acc.how == accMove {
+		if s, isStmt := ls.stmtAt(int(x.block), int(x.stmt)); isStmt && fills(c.f, s) {
+			c.lentBeside(x, l, holder, deferred)
+			return
+		}
+	}
 	if c.f.Locals[l.holder].Lent {
 		c.heldForCall(x, l, what)
 		return
@@ -942,6 +948,9 @@ func (c *checker) heldByDefer(x clash, l loan, what string, lent string) {
 		d.Related = []diag.Label{given}
 		d.Notes = []string{"a deferred call runs when the function returns, and what it uses has to be there until then; a value that is moved is no longer there"}
 		d.Help = []string{"give the deferred call a value of its own: a copy or a `clone`", "or give the value to the deferred call itself, through a parameter that is declared `sink`"}
+		if !x.acc.place.Global && l.literal && c.f.Locals[x.acc.place.Root].Kind == mir.LocalResult && len(x.acc.place.Proj) == 0 {
+			d.Help = append(d.Help, "or leave it where it is: a result is not moved by a `return` alone, nor by one that names it in its own position")
+		}
 	default:
 		d.Code = diag.ChangedWhileBorrowed
 		note := "a deferred call holds what it was lent from the `defer` statement to the return of the function: until then the value may be read, and may not be changed, moved or freed"

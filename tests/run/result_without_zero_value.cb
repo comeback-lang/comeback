@@ -1,0 +1,108 @@
+package main
+
+// A named result whose type has no zero value holds nothing until it is assigned, and a
+// panic can come before that. A deferred function literal that stops the panic gives the
+// result its value, and where no panic was stopped the result holds the one it was given.
+
+type Res struct{ name string }
+
+func (r inout Res) cleanup() { println("free", r.name) }
+
+type Resp struct {
+	body *Res
+	code int
+}
+
+type bad struct{ text string }
+
+func (b bad) Error() string { return b.text }
+
+type Color enum { red = 1; green; blue }
+
+func work(n int) Resp {
+	if n == 1 {
+		panic("work")
+	}
+	return Resp{body: new(Res{name: "body"}), code: n}
+}
+
+// The whole result of a function that can fail: the literal makes it an error.
+func handle(n int) (resp Resp ! error) {
+	defer func() {
+		r := recover() or { return }
+		resp = bad{text: (r.(string) or { "?" }) + " recovered"}
+	}()
+	return work(n)
+}
+
+// A pointer, which the literal gives a value and then reads.
+func pointer(n int) (p *Res) {
+	defer func() {
+		if recover() != none {
+			p = new(Res{name: "given"})
+		}
+		println("out", p.name)
+	}()
+	p = new(Res{name: "made"})
+	if n == 1 {
+		panic("one")
+	}
+	p = new(Res{name: "second"})
+	if n == 2 {
+		panic("two")
+	}
+	return
+}
+
+// A value of a copy type without a zero value.
+func color(n int) (c Color) {
+	defer func() {
+		if recover() == none {
+			println("color", int(c))
+		} else {
+			c = blue
+		}
+	}()
+	return pick(n)
+}
+
+func pick(n int) Color {
+	if n == 1 {
+		panic(n)
+	}
+	return green
+}
+
+// What `recover` yielded goes to a variable, which is tested later.
+func kept(n int) (p *Res) {
+	defer func() {
+		r := recover()
+		if r != none {
+			println("stopped")
+		}
+		if v := r {
+			p = new(Res{name: "kept " + (v.(string) or { "?" })})
+		}
+	}()
+	if n == 1 {
+		panic("one")
+	}
+	return new(Res{name: "returned"})
+}
+
+func main() {
+	for i := range 3 {
+		v := handle(i) or err {
+			println("error", err.Error())
+			continue
+		}
+		println(v.code, v.body.name)
+	}
+	for i := range 3 {
+		p := pointer(i)
+		println(p.name)
+	}
+	for i := range 2 {
+		println("is", int(color(i)), kept(i).name)
+	}
+}
