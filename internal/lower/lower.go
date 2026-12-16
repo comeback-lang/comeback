@@ -367,6 +367,9 @@ func (l *lowerer) extern(fi int32) {
 	cf := l.info.Funcs[fi]
 	f := l.prog.Funcs[l.funcAt[fi]]
 	f.Extern = cf.Name
+	if cf.Support != "" {
+		f.Extern = cf.Support
+	}
 	// The blocks of the file say where its calls may stand, not what it holds.
 	f.UnsafeBlocks = []source.Span{}
 	dest := int32(len(f.Locals))
@@ -466,6 +469,11 @@ func (l *lowerer) function(fi int32) {
 // name `main` for the package that is built.
 func (l *lowerer) prefix(pkg int32) string {
 	if pkg == l.info.Target {
+		if l.pkg == "runtime" {
+			// A library of this name, which cb check checks, beside the package that
+			// cb holds: the symbols of the two stay apart.
+			return "%72untime"
+		}
 		return l.pkg
 	}
 	return mir.Prefix(l.info.Packages[pkg].Path)

@@ -1,0 +1,28 @@
+error[E0911]: package `runtime` has no `number`
+  at fail/runtime_has_no_such_name.cb:6:18
+  |
+6 |     println(runtime.number(3))
+  |                     ^^^^^^ `runtime` exports nothing with this name
+  |
+note: package `runtime` is part of cb, and holds `Error`
+
+error[E0911]: package `runtime` has no `GC`
+  at fail/runtime_has_no_such_name.cb:7:10
+  |
+7 |     runtime.GC()
+  |             ^^ `runtime` exports nothing with this name
+  |
+note: package `runtime` is part of cb, and holds `Error`
+
+error[E0911]: package `runtime` has no `error`
+  at fail/runtime_has_no_such_name.cb:8:16
+  |
+8 |     var e runtime.error
+  |                   ^^^^^ `runtime` exports nothing with this name
+  |
+help: the package has a type with a similar name
+  |
+8 |     var e runtime.Error
+  |                   ~
+
+cb: found 3 errors; run `cb explain E0911` to read more about the first

@@ -1052,6 +1052,15 @@ func (p *parser) externDecl() (int32, bool) {
 // `//cb:`.
 var knownDirectives = []string{"build", "nopreempt"}
 
+// heldDirectives lists the ones that only the package `runtime` may write, which cb
+// holds. They are tools of the compiler and no part of the language: in a file of a
+// program each is a directive that cb does not know, and no message names them.
+//
+//	support name   the `extern` function is the routine of the runtime's IR of that name
+//	unwinds        the `extern` function does not return, and unwinds the stack
+//	nopanic        cb has to be able to show that no panic leaves the function
+var heldDirectives = []string{"support", "unwinds", "nopanic"}
+
 // directives finds the directives of the file that was just parsed and ties each to
 // the declaration it stands above.
 //
@@ -1114,6 +1123,8 @@ func (p *parser) directive(span source.Span, next Token, starts map[int]int32) {
 	for _, k := range knownDirectives {
 		known = known || k == name
 	}
+	held := p.file.Part(span.Start).Held && oneOf(name, heldDirectives)
+	known = known || held
 	if !known {
 		d := diag.Diagnostic{
 			Code:    diag.UnknownDirective,
@@ -1166,7 +1177,12 @@ func (p *parser) directive(span source.Span, next Token, starts map[int]int32) {
 		return
 	}
 	node := p.tree.Nodes[decl]
-	applies := node.Kind == NodeFuncDecl && node.Flag&FlagExtern == 0
+	extern := node.Kind == NodeFuncDecl && node.Flag&FlagExtern != 0
+	if held && extern != (name == "nopanic") {
+		p.heldDirective(span, name, end, decl)
+		return
+	}
+	applies := node.Kind == NodeFuncDecl && !extern
 	if !applies {
 		what := "a declaration of another kind"
 		switch {
@@ -1212,6 +1228,22 @@ func (p *parser) directive(span source.Span, next Token, starts map[int]int32) {
 		}
 	}
 	p.tree.Directives = append(p.tree.Directives, Directive{Span: span, Name: name, Decl: decl})
+}
+
+// heldDirective records a directive of the package `runtime` on a declaration it applies
+// to. What is wrong with one is a mistake in cb, which the tests of the package find, so
+// the message is short.
+func (p *parser) heldDirective(span source.Span, name string, end int, decl int32) {
+	arg := trimBlanks(p.file.Text[end:span.End])
+	if (arg != "") != (name == "support") {
+		p.directiveFailed(diag.Diagnostic{
+			Code:    diag.DirectiveMisused,
+			Message: "`//cb:" + name + "` is written wrongly",
+			Primary: diag.Label{Span: span, Text: "only `//cb:support` takes something after its name, and it takes one name"},
+		})
+		return
+	}
+	p.tree.Directives = append(p.tree.Directives, Directive{Span: span, Name: name, Arg: arg, Decl: decl})
 }
 
 // buildLine checks a `//cb:build` line: that it stands at the head of its file, once,

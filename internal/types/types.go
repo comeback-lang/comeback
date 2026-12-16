@@ -1413,3 +1413,38 @@ func (t Table) ConvertibleTo(v Type, target Type) bool {
 	}
 	return false
 }
+
+// MethodFuncs returns the function of every method of every named type, by the number the
+// checker gave it.
+func (t Table) MethodFuncs() []int32 {
+	funcs := []int32{}
+	for _, m := range t.methods {
+		funcs = append(funcs, m.Func)
+	}
+	return funcs
+}
+
+// Renumbered returns the table of a program that gave some of its functions up: the
+// function of each method is replaced by at[function], and a method whose function is
+// gone, for which that is -1, is gone as well. A type without it implements less: whoever
+// asks which types have a method to call is not told of one that nothing can call.
+func (t Table) Renumbered(at []int32) Table {
+	kept := t
+	kept.types, kept.methods = []info{}, []Method{}
+	for i, n := range t.types {
+		first := n.methods
+		n.methods = -1
+		kept.types = append(kept.types, n)
+		for m := first; m >= 0; m = t.methods[m].next {
+			method := t.methods[m]
+			if method.Func >= 0 && int(method.Func) < len(at) {
+				if at[method.Func] < 0 {
+					continue
+				}
+				method.Func = at[method.Func]
+			}
+			kept.AddMethod(Type(i), method)
+		}
+	}
+	return kept
+}

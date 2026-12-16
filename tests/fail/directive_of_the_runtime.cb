@@ -1,0 +1,14 @@
+package main
+
+//cb:support cb.out.byte
+extern func put(b uint8)
+
+//cb:unwinds
+extern func leave(p int)
+
+//cb:nopanic
+func safe() {}
+
+func main() {
+	safe()
+}

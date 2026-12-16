@@ -200,7 +200,9 @@ type Func struct {
 	// Extern is the symbol of a function of C, for a function declared `extern func`:
 	// the function is then the call of that symbol and nothing else, with one
 	// statement, an RvExtern. The rules of Unsafe hold for it as well. Empty for
-	// every other function.
+	// every other function. A name with a dot in it, which no function of C has, is a
+	// routine of the runtime's IR: the package `runtime` declares one below the
+	// directive `//cb:support`.
 	Extern string
 	// UnsafeBlocks holds the spans of the `unsafe` blocks of the declaration the
 	// function was made from, the blocks of the function literals in it included: a

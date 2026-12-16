@@ -20,6 +20,9 @@ type Package struct {
 	// Builtin is set for a package that cb holds itself, `unsafe` or `c`: it has no
 	// files, and the checker declares what it holds (see holdPackages).
 	Builtin bool
+	// Held is set for a package that comes with cb and has files: `runtime`. Nobody who
+	// writes a program can change it.
+	Held bool
 }
 
 // Import is one import of a file: At is the offset where its path is written, and
@@ -529,7 +532,9 @@ func (c *checker) member(node int32, q int32) {
 	case !declared && c.unsure[q]:
 		c.refusedName[node] = true
 		return
-	case !declared:
+	case !declared, c.info.Packages[pkg].Held && !types.Exported(name):
+		// What a package that comes with cb keeps to itself is no business of a
+		// program: to the program it does not exist.
 		c.refusedName[node] = true
 		c.notInPackage(node, q)
 		return
@@ -554,6 +559,9 @@ func (c *checker) notInPackage(node int32, q int32) {
 		Message: "package `" + o.Name + "` has no `" + name + "`",
 		Primary: diag.Label{Span: c.span(n.B), Text: "nothing in `" + p.Path + "` is declared with this name"},
 	}
+	if p.Held {
+		d.Primary.Text = "`" + p.Path + "` exports nothing with this name"
+	}
 	names := c.scopes[c.pkgScopes[o.Imported]].names
 	best, nearest := "", 3
 	sorted := sortedNames(names)
@@ -572,7 +580,7 @@ func (c *checker) notInPackage(node int32, q int32) {
 	}
 	lower := ""
 	for _, candidate := range sorted {
-		if !exports(candidate) && strings.EqualFold(candidate, name) {
+		if !p.Held && !exports(candidate) && strings.EqualFold(candidate, name) {
 			lower = candidate
 		}
 	}
@@ -594,7 +602,7 @@ func (c *checker) notInPackage(node int32, q int32) {
 				exported = append(exported, candidate)
 			}
 		}
-		if p.Builtin {
+		if p.Builtin || p.Held {
 			d.Notes = []string{"package `" + o.Name + "` is part of cb, and holds " + nameList(exported)}
 		} else if len(exported) == 0 {
 			d.Notes = []string{"package `" + o.Name + "` exports nothing: none of its names starts with an upper case letter"}

@@ -50,17 +50,24 @@ func TestProgramsOfSeveralPackagesNeverPanic(t *testing.T) {
 		programs++
 		packages := []check.Package{}
 		for _, p := range prog.Packages {
-			packages = append(packages, check.Package{Path: p.Path, Name: p.Name, Files: p.Files})
+			packages = append(packages, check.Package{Path: p.Path, Name: p.Name, Files: p.Files, Builtin: p.Builtin, Held: p.Held})
 		}
 		parts := prog.File.Parts()
 		for i, part := range parts {
+			if part.Held {
+				continue // a package that comes with cb is never cut
+			}
 			for cut := 0; cut <= len(part.Text); cut++ {
 				cutParts := []source.File{}
 				for k, other := range parts {
 					if k == i {
 						cutParts = append(cutParts, source.New(part.Path, part.Text[:cut]))
 					} else {
-						cutParts = append(cutParts, source.New(other.Path, other.Text))
+						whole := source.New(other.Path, other.Text)
+						if other.Held {
+							whole = source.NewHeld(other.Path, other.Text)
+						}
+						cutParts = append(cutParts, whole)
 					}
 				}
 				file := source.Join(cutParts)

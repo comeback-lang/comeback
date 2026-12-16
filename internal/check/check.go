@@ -226,6 +226,14 @@ type Func struct {
 	// `//cb:nopreempt`: no preemption point is put in its body. A function literal
 	// written in it is a function of its own and is not marked.
 	NoPreempt bool
+	// Support, Unwinds and NoPanic are what the directives say that only the package
+	// `runtime` may write. Support is the name of the routine of the runtime's IR that
+	// an `extern` declaration stands for, Unwinds is set for a function of C that does
+	// not return and unwinds the stack, and NoPanic for a function that must be one that
+	// no panic can leave.
+	Support string
+	Unwinds bool
+	NoPanic bool
 	// Extern is set for a function declared `extern func`: a function of C, whose
 	// Name is its symbol there. It has a signature and no body, only an `unsafe`
 	// block may call it, and it is never a value.

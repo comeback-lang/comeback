@@ -1,0 +1,36 @@
+// The package `runtime` is part of every program, and exports one name: the interface that
+// the value of a run time panic implements.
+package main
+
+import "runtime"
+
+type full struct{ room int }
+
+func (f full) Error() string { return "full" }
+
+type odd struct{ name string }
+
+func (o odd) Error() string { return "odd " + o.name }
+
+// RuntimeError makes an odd one of the errors that `runtime.Error` names.
+func (o odd) RuntimeError() {}
+
+func say(v any) {
+	switch e := &v.(type) {
+	case runtime.Error:
+		println("runtime:", e.Error())
+	case error:
+		println("error:", e.Error())
+	default:
+		println("no error")
+	}
+}
+
+func main() {
+	say(full{room: 1})
+	say(odd{name: "one"})
+	say(3)
+	var e runtime.Error = odd{name: "two"}
+	e.RuntimeError()
+	println(e.Error())
+}

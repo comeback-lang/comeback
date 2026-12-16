@@ -733,7 +733,7 @@ func nameKinds(t *testing.T) resolvedNames {
 		}
 		packages, imports := []check.Package{}, []check.Import{}
 		for _, p := range prog.Packages {
-			packages = append(packages, check.Package{Path: p.Path, Name: p.Name, Files: p.Files})
+			packages = append(packages, check.Package{Path: p.Path, Name: p.Name, Files: p.Files, Builtin: p.Builtin, Held: p.Held})
 			for _, imp := range p.Imports {
 				if imp.Package >= 0 {
 					imports = append(imports, check.Import{At: imp.Span.Start, Package: imp.Package})

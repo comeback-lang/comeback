@@ -107,7 +107,7 @@ func TestLeftOutFiles(t *testing.T) {
 		"net/wrong.cb":      "//cb:build lenux\n\npackage net\n",
 	})
 	prog, diags := Load([]string{dir}, target.Wasm32)
-	packages, parts := prog.Packages, prog.File.Parts()
+	packages, parts := ofProgram(t, prog)
 	if len(diags) > 0 || len(packages) != 2 {
 		t.Fatalf("%d packages, %v", len(packages), diags)
 	}
@@ -139,7 +139,7 @@ func TestLeftOutFiles(t *testing.T) {
 func TestNamedFileIsBuilt(t *testing.T) {
 	dir := module(t, map[string]string{"gen_windows.cb": "//cb:build js\n\npackage main\n"})
 	prog, diags := Load([]string{filepath.Join(dir, "gen_windows.cb")}, target.Native)
-	if packages := prog.Packages; len(diags) > 0 || len(packages) != 1 || len(packages[0].Files) != 1 {
+	if packages, _ := ofProgram(t, prog); len(diags) > 0 || len(packages) != 1 || len(packages[0].Files) != 1 {
 		t.Errorf("%d packages, %v", len(prog.Packages), diags)
 	}
 	if _, diags = Load([]string{dir}, target.Native); len(diags) != 1 || diags[0].Code != diag.NoFileForTarget {
@@ -184,6 +184,30 @@ func TestUnreadableFileOfImport(t *testing.T) {
 	for _, d := range diags {
 		if d.Code == diag.NoFileForTarget {
 			t.Errorf("the file cannot be read, and the message is %q", d.Message)
+		}
+	}
+}
+
+// TestRuntimeIsReadByImport has two packages that import `runtime` and one that does not:
+// the imports name the one package there is.
+func TestRuntimeIsReadByImport(t *testing.T) {
+	dir := module(t, map[string]string{
+		"cb.mod":     "module example.com/app\n\ncb 0.1\n",
+		"main.cb":    "package main\n\nimport (\n\t\"runtime\"\n\t\"unsafe\"\n\t\"example.com/app/net\"\n)\n",
+		"net/net.cb": "package net\n\nimport \"runtime\"\n",
+	})
+	prog, diags := Load([]string{dir}, target.Native)
+	packages, _ := ofProgram(t, prog)
+	if len(diags) > 0 || len(packages) != 2 {
+		t.Fatalf("%d packages, %v", len(packages), diags)
+	}
+	for _, p := range packages {
+		found := false
+		for _, imp := range p.Imports {
+			found = found || imp.Path == "runtime" && prog.Packages[imp.Package].Held
+		}
+		if !found {
+			t.Errorf("the import of `runtime` in %s names another package: %+v", p.Path, p.Imports)
 		}
 	}
 }

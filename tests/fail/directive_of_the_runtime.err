@@ -1,0 +1,28 @@
+error[E1110]: unknown directive `//cb:support`
+  at fail/directive_of_the_runtime.cb:3:1
+  |
+3 | //cb:support cb.out.byte
+  | ^^^^^^^^^^^^^^^^^^^^^^^^ this version of cb knows no directive of this name
+  |
+note: a line comment that starts with `//cb:` is a directive: a word to the compiler about the declaration below it
+help: the directives of this version are `//cb:build`, above the `package` clause, and `//cb:nopreempt`, above a function; a comment that is no directive has a space after `//`
+
+error[E1110]: unknown directive `//cb:unwinds`
+  at fail/directive_of_the_runtime.cb:6:1
+  |
+6 | //cb:unwinds
+  | ^^^^^^^^^^^^ this version of cb knows no directive of this name
+  |
+note: a line comment that starts with `//cb:` is a directive: a word to the compiler about the declaration below it
+help: the directives of this version are `//cb:build`, above the `package` clause, and `//cb:nopreempt`, above a function; a comment that is no directive has a space after `//`
+
+error[E1110]: unknown directive `//cb:nopanic`
+  at fail/directive_of_the_runtime.cb:9:1
+  |
+9 | //cb:nopanic
+  | ^^^^^^^^^^^^ this version of cb knows no directive of this name
+  |
+note: a line comment that starts with `//cb:` is a directive: a word to the compiler about the declaration below it
+help: the directives of this version are `//cb:build`, above the `package` clause, and `//cb:nopreempt`, above a function; a comment that is no directive has a space after `//`
+
+cb: found 3 errors; run `cb explain E1110` to read more about the first

@@ -285,18 +285,19 @@ type Tree struct {
 type Directive struct {
 	Span source.Span // the whole comment
 	Name string      // what follows `//cb:`, up to the first blank
+	Arg  string      // what follows the name, for a directive that takes something
 	Decl int32       // the declaration it stands above
 }
 
-// DirectivesOf returns the names of the directives that stand above a declaration.
-func (t Tree) DirectivesOf(decl int32) []string {
-	names := []string{}
+// DirectivesOf returns the directives that stand above a declaration.
+func (t Tree) DirectivesOf(decl int32) []Directive {
+	above := []Directive{}
 	for _, d := range t.Directives {
 		if d.Decl == decl {
-			names = append(names, d.Name)
+			above = append(above, d)
 		}
 	}
-	return names
+	return above
 }
 
 // Node returns the node at an index.
@@ -399,8 +400,11 @@ func dumpNode(b *strings.Builder, t Tree, index int32, depth int, label string) 
 			b.WriteString(" " + flag.text)
 		}
 	}
-	for _, name := range t.DirectivesOf(index) {
-		b.WriteString(" //cb:" + name)
+	for _, d := range t.DirectivesOf(index) {
+		b.WriteString(" //cb:" + d.Name)
+		if d.Arg != "" {
+			b.WriteString(" " + d.Arg)
+		}
 	}
 	b.WriteString("\n")
 	fields := [4]int32{n.A, n.B, n.C, n.D}

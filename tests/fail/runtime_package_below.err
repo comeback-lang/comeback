@@ -1,0 +1,10 @@
+error[E0199]: packages of the standard library are not supported yet
+  at fail/runtime_package_below.cb:3:8
+  |
+3 | import "runtime/debug"
+  |        ^^^^^^^^^^^^^^^ `runtime/debug` is a package of the standard library
+  |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+note: this version of cb builds the packages of one module, and nothing comes with it but the builtin functions and the package `runtime`
+
+cb: found 1 error; run `cb explain E0199` to read more about it

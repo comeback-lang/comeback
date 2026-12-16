@@ -26,6 +26,11 @@ type File struct {
 	lines []int // the offset at which each line starts
 	// Start is where the file begins in the build it is part of.
 	Start int
+	// Held is set for a file that cb holds itself: a file of the package `runtime`,
+	// which is compiled with every program and is no file of the program. What only such
+	// a file may write is asked of this mark, and never of a name that a program could
+	// write too.
+	Held bool
 	// parts has the files of a build, in the order of their text. A file that is one
 	// file has none.
 	parts []File
@@ -40,6 +45,13 @@ func New(path string, text string) File {
 		}
 	}
 	return File{Path: path, Text: text, lines: lines}
+}
+
+// NewHeld prepares a file that cb holds itself, as New prepares a file of a program.
+func NewHeld(path string, text string) File {
+	f := New(path, text)
+	f.Held = true
+	return f
 }
 
 // LineCount returns the number of lines in the file. A file always has at least one.
@@ -118,6 +130,7 @@ func Join(files []File) File {
 	for _, f := range files {
 		part := New(f.Path, f.Text)
 		part.Start = len(text)
+		part.Held = f.Held
 		parts = append(parts, part)
 		text += f.Text + "\n"
 	}

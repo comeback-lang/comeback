@@ -97,7 +97,7 @@ func front(prog load.Program, found []diag.Diagnostic, on target.Target, asProgr
 	}
 	packages, imports := []check.Package{}, []check.Import{}
 	for _, p := range prog.Packages {
-		packages = append(packages, check.Package{Path: p.Path, Name: p.Name, Files: p.Files, Builtin: p.Builtin})
+		packages = append(packages, check.Package{Path: p.Path, Name: p.Name, Files: p.Files, Builtin: p.Builtin, Held: p.Held})
 		for _, imp := range p.Imports {
 			if imp.Package >= 0 {
 				imports = append(imports, check.Import{At: imp.Span.Start, Package: imp.Package})
@@ -120,6 +120,13 @@ func front(prog load.Program, found []diag.Diagnostic, on target.Target, asProgr
 	for i := range lowered.Files {
 		if i < len(prog.Names) {
 			lowered.Files[i].Name = prog.Names[i]
+		}
+	}
+	// Every program is compiled with the package `runtime` and keeps what it reaches of
+	// it.
+	for i, p := range prog.Packages {
+		if p.Held {
+			lowered = mir.Reached(lowered, int32(i), []string{})
 		}
 	}
 	// A library has no function main to start at: cb check checks it, and nothing

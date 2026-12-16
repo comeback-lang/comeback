@@ -6,12 +6,33 @@ import (
 	"testing"
 )
 
-const platformFiles = "Platform specific files"
+const (
+	heldRuntime   = "The package runtime"
+	platformFiles = "Platform specific files"
+)
 
 // panicRules is the exit test of milestone 7 made mechanical: every decision of its plan
 // that a program can keep or break, each with its cases. The table grows with the stages
 // of the milestone.
 var panicRules = []rule{
+	{
+		section: heldRuntime,
+		rule:    "Decision 4: the package `runtime` comes with cb, is compiled with every program, and a program keeps what it reaches of it (`TestProgramKeepsWhatItReachesOfRuntime`); it is imported by its name, like any package, and no other package of Go's standard library comes with cb yet",
+		runs:    []use{{"runtime_error", "import \"runtime\""}},
+		fails:   []string{"runtime_package_below", "runtime_not_imported"},
+	},
+	{
+		section:   heldRuntime,
+		rule:      "Decision 5: the directives of the package `runtime` are unknown everywhere else",
+		fails:     []string{"directive_of_the_runtime"},
+		onlyFails: "no program may write one",
+	},
+	{
+		section: heldRuntime,
+		rule:    "Decision 6: the package exports one name, the interface `runtime.Error`: `Error() string` and `RuntimeError()`",
+		runs:    []use{{"runtime_error", "case runtime.Error:"}, {"runtime_error", "e.RuntimeError()"}},
+		fails:   []string{"runtime_has_no_such_name", "runtime_error_not_implemented"},
+	},
 	{
 		section: platformFiles,
 		rule:    "Decision 7: the names are Go's: the systems `linux`, `darwin` and `wasip1`, the processors `amd64`, `arm64` and `wasm`, and `unix` in a `//cb:build` line; every other system and processor that Go names is known and false on every target, and any other name is an error (`TestSelectionIsThatOfGo` holds the selection to the package go/build, for every target)",

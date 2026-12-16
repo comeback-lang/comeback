@@ -88,14 +88,20 @@ function nonEmpty(s) {
   return typeof s === 'string' && s !== '';
 }
 
-// digestsOf returns, for the full path of every file the records name a place in, the
-// size and the SHA-256 of the bytes cb read, as cb gave them. cwd is the directory cb
-// ran in, which the paths in the records are relative to.
+// isHeld says whether a file is one that comes with cb, as `cb:runtime/error.cb`: cb holds
+// it itself, and no file of that name is on the disk.
+function isHeld(file) {
+  return file.startsWith('cb:');
+}
+
+// digestsOf returns, for the full path of every file on the disk the records name a place
+// in, the size and the SHA-256 of the bytes cb read, as cb gave them. cwd is the directory
+// cb ran in, which the paths in the records are relative to.
 function digestsOf(records, cwd) {
   const digests = new Map();
   for (const record of records) {
     for (const span of [record.primary, ...record.related, ...record.fixes]) {
-      if (span !== undefined) {
+      if (span !== undefined && !isHeld(span.file)) {
         digests.set(path.resolve(cwd, span.file), { size: span.size, sha256: span.sha256 });
       }
     }
@@ -126,6 +132,9 @@ function mapDiagnostics(records, cwd, read) {
     return { full, text: texts.get(full) };
   };
   const place = (span) => {
+    if (isHeld(span.file)) {
+      return null;
+    }
     const { full, text } = textOf(span.file);
     if (text === null) {
       return null;
@@ -135,10 +144,13 @@ function mapDiagnostics(records, cwd, read) {
   for (const record of records) {
     const primary = record.primary !== undefined ? place(record.primary) : null;
     const related = [];
+    const elsewhere = [];
     for (const label of record.related) {
       const at = place(label);
       if (at !== null) {
         related.push({ path: at.path, range: at.range, label: label.label || '' });
+      } else {
+        elsewhere.push(label);
       }
     }
     const fixes = [];
@@ -155,8 +167,9 @@ function mapDiagnostics(records, cwd, read) {
       code: record.code,
       headline: record.message,
       label: primary !== null ? record.primary.label : '',
-      // A place in a file that cannot be read now is named in the text, as cb names it.
-      message: message(record, record.primary !== undefined && primary === null),
+      // A place in a file that cannot be read now, or that comes with cb, is named in the
+      // text, as cb names it.
+      message: message(record, record.primary !== undefined && primary === null, elsewhere),
       range: primary !== null ? primary.range : null,
       related,
       notes: record.notes,
@@ -179,8 +192,8 @@ function mapDiagnostics(records, cwd, read) {
 // label of the primary place, then the notes and the help as cb prints them, and a help
 // line for each fix, which the editor also offers as a Quick Fix. With named, the
 // primary place is named after the headline, for a diagnostic the editor cannot show at
-// its place.
-function message(record, named) {
+// its place; elsewhere holds the related places the editor cannot show.
+function message(record, named, elsewhere = []) {
   const lines = [record.message];
   if (named) {
     const at = record.primary;
@@ -188,6 +201,10 @@ function message(record, named) {
   }
   if (record.primary !== undefined && record.primary.label !== '') {
     lines.push(record.primary.label);
+  }
+  for (const label of elsewhere) {
+    const at = 'at ' + label.file + ':' + label.start.line + ':' + label.start.column;
+    lines.push(label.label ? at + ': ' + label.label : at);
   }
   for (const note of record.notes) {
     lines.push('note: ' + note);
@@ -211,4 +228,4 @@ function fixesToOffer(diagnostic, current) {
   return diagnostic.fixes.filter((fix) => current(fix.path) === fix.snapshot);
 }
 
-module.exports = { parseLines, digestsOf, isText, mapDiagnostics, message, fixesToOffer };
+module.exports = { parseLines, isHeld, digestsOf, isText, mapDiagnostics, message, fixesToOffer };

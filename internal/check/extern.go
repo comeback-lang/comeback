@@ -372,6 +372,9 @@ func passed(params []string, result string) string {
 // function that the support routines of cb declare for themselves.
 func (c *checker) externSymbol(fi int32) {
 	f := c.info.Funcs[fi]
+	if f.Support != "" {
+		return // a routine of cb's own, of which the package `runtime` has one declaration
+	}
 	decl := c.tree.Node(f.Decl)
 	params, result := c.externValues(fi)
 	differs := func(otherParams []string, otherResult string) (string, bool) {

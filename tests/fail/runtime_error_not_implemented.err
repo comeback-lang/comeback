@@ -1,0 +1,14 @@
+error[E0606]: `full` does not implement `runtime.Error`: it has no method `RuntimeError`
+  at fail/runtime_error_not_implemented.cb:10:24
+   |
+10 |     var e runtime.Error = full{}
+   |           ~~~~~~~~~~~~~ variable `e` is declared here
+   |                           ^^^^^^ this is of type `full`, and variable `e` is a `runtime.Error`
+  at cb:runtime/error.cb:19:2
+   |
+19 |     RuntimeError()
+   |     ~~~~~~~~~~~~~~ the interface asks for `RuntimeError()`
+   |
+help: declare the method on `full`: `func (x full) RuntimeError() { ... }`
+
+cb: found 1 error; run `cb explain E0606` to read more about it

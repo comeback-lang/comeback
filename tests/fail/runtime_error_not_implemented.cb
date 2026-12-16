@@ -1,0 +1,12 @@
+package main
+
+import "runtime"
+
+type full struct{}
+
+func (f full) Error() string { return "full" }
+
+func main() {
+	var e runtime.Error = full{}
+	println(e.Error())
+}

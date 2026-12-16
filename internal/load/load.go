@@ -51,6 +51,10 @@ type Package struct {
 	Imports []Import  // the imports of its files, in the order they are written
 	Deps    []int     // the packages it imports, each once
 	Left    []LeftOut // the files of its directory that are not built for the target
+	// Held is set for the package `runtime`, whose files cb holds: they are compiled with
+	// every program. It stands after the packages of the program, and initializes
+	// nothing.
+	Held bool
 	// Builtin is set for a package that cb holds itself and that has no files:
 	// `unsafe`, and `c` with the types of C. Such a package stands after the packages
 	// of the program, and initializes nothing.
@@ -127,6 +131,7 @@ type found struct {
 }
 
 type file struct {
+	held   bool   // a file of the package `runtime`, which cb holds
 	shown  string // the path as messages show it
 	text   string
 	start  int
@@ -190,6 +195,7 @@ type problem struct {
 
 type loader struct {
 	on       target.Target // what the program is built for, which decides its files
+	runtime  int           // the package `runtime` among the packages, or 0 before it has a place
 	cwd      string
 	root     string // the directory of `cb.mod`, absolute; empty when there is none
 	module   string
@@ -591,6 +597,9 @@ func (l *loader) resolve(from int, at place, path string) int {
 			return -2 - i
 		}
 	}
+	if path == runtimePath {
+		return l.runtimePackage()
+	}
 	inModule := l.hasMod && (path == l.module || strings.HasPrefix(path, l.module+"/"))
 	// Two paths that differ only by case, or by the Unicode form of a letter, are two
 	// directories on one disk and one directory on another: a program never has both.
@@ -965,18 +974,25 @@ func distance(a string, b string) int {
 // finish puts the packages in the order they are initialized and reports what was
 // found on the way.
 func (l *loader) finish(target int, name string) (Program, []diag.Diagnostic) {
+	l.addRuntime()
 	// Go's order since its version 1.21, which does not depend on how the files of a
 	// program are listed: the packages are sorted by import path, and the first one in
 	// that order whose imports are all initialized goes next.
 	sorted := []int{}
 	for i := range l.pkgs {
-		sorted = append(sorted, i)
+		if i != l.runtime {
+			sorted = append(sorted, i)
+		}
 	}
 	sort.SliceStable(sorted, func(a, b int) bool { return l.pkgs[sorted[a]].path < l.pkgs[sorted[b]].path })
 	position := make([]int, len(l.pkgs))
 	done := make([]bool, len(l.pkgs))
 	order := []int{}
-	for len(order) < len(l.pkgs) {
+	// The package `runtime` is there before every other, and needs no turn: it gives no
+	// package variable a value and has no `init`. It stands after the packages of the
+	// program, so that what those declare keeps its place.
+	done[l.runtime] = true
+	for len(order) < len(l.pkgs)-1 {
 		next := -1
 		for _, p := range sorted {
 			if done[p] {
@@ -1007,8 +1023,11 @@ func (l *loader) finish(target int, name string) (Program, []diag.Diagnostic) {
 		order = append(order, next)
 	}
 
-	// The packages that cb holds itself follow those of the program, each only when
-	// some file imports it.
+	position[l.runtime] = len(order)
+	order = append(order, l.runtime)
+
+	// The packages without files that cb holds itself follow, each only when some file
+	// imports it.
 	held := make([]int, len(builtins))
 	for i := range held {
 		held[i] = -1
@@ -1031,7 +1050,7 @@ func (l *loader) finish(target int, name string) (Program, []diag.Diagnostic) {
 	prog := Program{Module: l.module, Packages: []Package{}, Target: position[target], name: name}
 	for _, p := range order {
 		from := l.pkgs[p]
-		out := Package{Path: from.path, Name: l.name(p), Dir: from.shown, Files: from.files, Left: from.left, Imports: []Import{}, Deps: []int{}}
+		out := Package{Path: from.path, Name: l.name(p), Dir: from.shown, Files: from.files, Left: from.left, Held: p == l.runtime, Imports: []Import{}, Deps: []int{}}
 		if out.Path == "" {
 			out.Path = out.Name
 		}
@@ -1066,6 +1085,11 @@ func (l *loader) finish(target int, name string) (Program, []diag.Diagnostic) {
 	parts := []source.File{}
 	prog.Names = []string{}
 	for _, f := range l.files {
+		if f.held {
+			parts = append(parts, source.NewHeld(f.shown, f.text))
+			prog.Names = append(prog.Names, f.shown)
+			continue
+		}
 		parts = append(parts, source.New(f.shown, f.text))
 		prog.Names = append(prog.Names, l.builtName(f))
 	}
@@ -1126,7 +1150,7 @@ func (l *loader) describe(p problem, modStart int) (diag.Diagnostic, bool) {
 			Code:    diag.NotImplemented,
 			Message: "packages of the standard library are not supported yet",
 			Primary: diag.Label{Span: p.at.span, Text: quoted + " is a package of the standard library"},
-			Notes:   []string{"this is part of the comeback language, but this version of cb does not compile it yet", "this version of cb builds the packages of one module, and nothing comes with it but the builtin functions"},
+			Notes:   []string{"this is part of the comeback language, but this version of cb does not compile it yet", "this version of cb builds the packages of one module, and nothing comes with it but the builtin functions and the package `runtime`"},
 		}
 		if p.path == "fmt" || p.path == "log" {
 			d.Help = []string{"to print a line, call the builtin `println`, which needs no import"}

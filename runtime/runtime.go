@@ -1,0 +1,26 @@
+// Package runtime holds the source of the package `runtime` of comeback, which is part of
+// every program that cb builds: the values of the panics that a failed check raises, and
+// the interface `runtime.Error` by which a program knows them.
+//
+// The files that end in `.cb` are comeback. This one only carries them, so that cb is one
+// file and needs no other to build a program.
+package runtime
+
+import _ "embed"
+
+// File is one source file of the package.
+type File struct {
+	Name string // its name, which says what it is built for as the name of any file does
+	Text string
+}
+
+//go:embed error.cb
+var errorText string
+
+// Files returns the source files of the package for every target, in the order of their
+// names.
+func Files() []File {
+	return []File{
+		{Name: "error.cb", Text: errorText},
+	}
+}

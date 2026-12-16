@@ -1,0 +1,15 @@
+error[E0201]: undefined name `runtime`
+  at fail/runtime_not_imported.cb:3:12
+  |
+3 | func say(e runtime.Error) { println(e.Error()) }
+  |            ^^^^^^^ this file does not import a package `runtime`
+  |
+note: the program has a package `runtime`, and a file uses a package only when the file itself imports it
+help: import the package
+  |
+1 | package main
+  |             +
+3 | import "runtime"
+  | ++++++++++++++++
+
+cb: found 1 error; run `cb explain E0201` to read more about it

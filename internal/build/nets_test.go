@@ -1,20 +1,16 @@
 package build
 
 import (
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/comeback-lang/comeback/internal/check"
 	"github.com/comeback-lang/comeback/internal/diag"
 	"github.com/comeback-lang/comeback/internal/drop"
 	"github.com/comeback-lang/comeback/internal/load"
-	"github.com/comeback-lang/comeback/internal/lower"
 	"github.com/comeback-lang/comeback/internal/mir"
 	"github.com/comeback-lang/comeback/internal/own"
 	"github.com/comeback-lang/comeback/internal/source"
-	"github.com/comeback-lang/comeback/internal/syntax"
 	"github.com/comeback-lang/comeback/internal/target"
 	"github.com/comeback-lang/comeback/internal/types"
 )
@@ -30,23 +26,24 @@ func lowered(t *testing.T, name string) mir.Program {
 // the case is in.
 func loweredCase(t *testing.T, kind string, name string) mir.Program {
 	t.Helper()
-	path := filepath.Join("..", "..", "tests", kind, name+".cb")
-	text, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("%s: %v", name, err)
+	return loweredAt(t, filepath.Join("..", "..", "tests", kind, name+".cb"))
+}
+
+// loweredAt is lowered for a program at a path: a file, or the directory of its package
+// main. It is loaded as a build loads it, so it may import other packages, `runtime`
+// among them.
+func loweredAt(t *testing.T, path string) mir.Program {
+	t.Helper()
+	prog, found := load.Load([]string{path}, target.Native)
+	if len(found) > 0 {
+		t.Fatalf("%s: the program is not loaded: %s", path, found[0].Message)
 	}
-	file := source.New(path, string(text))
-	toks, diags := syntax.Lex(file)
-	tree, parseDiags := syntax.Parse(file, toks)
-	diags = append(diags, parseDiags...)
-	info, checkDiags := check.Check(tree)
-	diags = append(diags, checkDiags...)
+	program, _, diags := front(prog, found, target.Native, true)
 	if len(diags) > 0 {
-		t.Fatalf("%s: the front end rejects the program, so the case does not test the passes on MIR: %s", name, diags[0].Message)
+		t.Fatalf("%s: the front end rejects the program, so the case does not test the passes on MIR: %s", path, diags[0].Message)
 	}
-	program := lower.Lower(tree, info)
 	if problems := mir.Verify(program); len(problems) > 0 {
-		t.Fatalf("%s: the verifier rejects what lowering wrote: %v", name, problems)
+		t.Fatalf("%s: the verifier rejects what lowering wrote: %v", path, problems)
 	}
 	return program
 }
@@ -368,24 +365,7 @@ func TestSecondNetAcceptsBorrowsThatNeverGoTogether(t *testing.T) {
 // a receiver is entered again while it runs, through a field of a value that is only
 // read, an interface value or a package variable, and frees what an outer call uses.
 func TestReceiverThatIsFunctionIsNotCalled(t *testing.T) {
-	path := filepath.Join("..", "..", "tests", "run", "method_calls_receiver_that_is_function.cb")
-	text, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	file := source.New(path, string(text))
-	toks, diags := syntax.Lex(file)
-	tree, parseDiags := syntax.Parse(file, toks)
-	diags = append(diags, parseDiags...)
-	info, checkDiags := check.Check(tree)
-	diags = append(diags, checkDiags...)
-	if len(diags) > 0 {
-		t.Fatalf("the front end rejects the program: %s", diags[0].Message)
-	}
-	program := lower.Lower(tree, info)
-	if problems := mir.Verify(program); len(problems) > 0 {
-		t.Fatalf("the verifier rejects what lowering wrote: %v", problems)
-	}
+	program := loweredCase(t, "run", "method_calls_receiver_that_is_function")
 	found := false
 	for i, f := range program.Funcs {
 		if f.Name != "main.Handler.Serve" {
@@ -413,30 +393,7 @@ func TestReceiverThatIsFunctionIsNotCalled(t *testing.T) {
 // several packages, as lowering wrote it.
 func loweredProgram(t *testing.T, name string) mir.Program {
 	t.Helper()
-	prog, found := load.Load([]string{filepath.Join("..", "..", "tests", "fail", name)}, target.Native)
-	if len(found) > 0 {
-		t.Fatalf("%s: the program is not loaded: %s", name, found[0].Message)
-	}
-	toks, diags := syntax.Lex(prog.File)
-	tree, parseDiags := syntax.Parse(prog.File, toks)
-	diags = append(diags, parseDiags...)
-	packages, imports := []check.Package{}, []check.Import{}
-	for _, p := range prog.Packages {
-		packages = append(packages, check.Package{Path: p.Path, Name: p.Name, Files: p.Files})
-		for _, imp := range p.Imports {
-			imports = append(imports, check.Import{At: imp.Span.Start, Package: imp.Package})
-		}
-	}
-	tree, info, checkDiags := check.CheckProgram(tree, packages, imports, prog.Target, target.Native)
-	diags = append(diags, checkDiags...)
-	if len(diags) > 0 {
-		t.Fatalf("%s: the front end rejects the program, so the case does not test the passes on MIR: %s", name, diags[0].Message)
-	}
-	program := lower.Lower(tree, info)
-	if problems := mir.Verify(program); len(problems) > 0 {
-		t.Fatalf("%s: the verifier rejects what lowering wrote: %v", name, problems)
-	}
-	return program
+	return loweredAt(t, filepath.Join("..", "..", "tests", "fail", name))
 }
 
 // TestTheNetsHoldAcrossPackages takes programs of several packages in which a rule of
@@ -488,20 +445,7 @@ func TestBothNetsListTheMethodsBehindACall(t *testing.T) {
 	}
 	calls, stored := 0, 0
 	for _, path := range paths {
-		text, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		file := source.New(path, string(text))
-		toks, diags := syntax.Lex(file)
-		tree, parseDiags := syntax.Parse(file, toks)
-		diags = append(diags, parseDiags...)
-		info, checkDiags := check.Check(tree)
-		diags = append(diags, checkDiags...)
-		if len(diags) > 0 {
-			t.Fatalf("%s: the front end rejects a run case: %s", path, diags[0].Message)
-		}
-		p := lower.Lower(tree, info)
+		p := loweredAt(t, path)
 		T := p.Types
 		// The types whose values the program stores in interface values.
 		held := []int32{}
@@ -589,16 +533,11 @@ func main() {
 	wrong()
 }
 `
-	file := source.New("two.cb", text)
-	toks, diags := syntax.Lex(file)
-	tree, parseDiags := syntax.Parse(file, toks)
-	diags = append(diags, parseDiags...)
-	info, checkDiags := check.Check(tree)
-	diags = append(diags, checkDiags...)
+	prog, found := load.Single(source.New("two.cb", text), target.Native)
+	program, _, diags := front(prog, found, target.Native, true)
 	if len(diags) > 0 {
 		t.Fatalf("the front end rejects the program: %s", diags[0].Message)
 	}
-	program := lower.Lower(tree, info)
 	// The mistake of cb: in `fine`, the slice is copied where it is moved.
 	planted := false
 	for i := range program.Funcs {
@@ -619,7 +558,7 @@ func main() {
 	if !planted {
 		t.Fatalf("no move of a slice was found in `fine` to plant the mistake in")
 	}
-	_, found := checked(program)
+	_, found = checked(program)
 	if len(found) != 2 {
 		t.Fatalf("want the internal error and the mistake of the program, got %d messages: %v", len(found), found)
 	}

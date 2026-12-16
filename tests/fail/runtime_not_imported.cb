@@ -1,0 +1,5 @@
+package main
+
+func say(e runtime.Error) { println(e.Error()) }
+
+func main() {}

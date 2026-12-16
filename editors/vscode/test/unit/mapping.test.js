@@ -100,6 +100,17 @@ test('a position on a line after characters outside the basic plane', () => {
   assert.deepEqual(d.range.start, { line: 0, character: 10 });
 });
 
+test('a related place in a file that comes with cb is named in the text', () => {
+  const held = { ...span('sub/other.cb', other, 'été', 'the interface asks for this'), file: 'cb:runtime/error.cb' };
+  const mapped = mapDiagnostics([{ ...record, related: [held] }], cwd, reader(files));
+  const [d] = mapped.files.get(path.join(cwd, 'main.cb')).diagnostics;
+  assert.deepEqual(d.related, []);
+  const line = 'at cb:runtime/error.cb:' + held.start.line + ':' + held.start.column + ': the interface asks for this';
+  assert.ok(d.message.split('\n').includes(line), d.message);
+  // The checker compares what it reads with what cb read: there is nothing to read here.
+  assert.deepEqual([...digestsOf([{ ...record, related: [held], fixes: [] }], cwd).keys()], [path.join(cwd, 'main.cb')]);
+});
+
 test('a diagnostic at no place, or in a file that cannot be read, is kept apart', () => {
   const nowhere = { severity: 'error', code: 'E0916', message: 'no comeback source files in `.`', related: [], notes: [], help: ['name a directory'], fixes: [] };
   const lost = { ...record, primary: span('gone.cb', main, 'n * f', 'here', '*'), file: 'gone.cb' };

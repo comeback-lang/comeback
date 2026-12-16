@@ -1,0 +1,141 @@
+// Package runtime is the part of comeback that runs in every program. cb holds it, and
+// compiles it with each program.
+package runtime
+
+// Error is what the value of a run time panic implements: a panic that a failed check
+// raised, and not the program itself with a call of `panic`. A deferred function tells
+// the two apart by it:
+//
+//	if r := recover() {
+//		if e, ok := r.(runtime.Error); ok {
+//			println("a check failed:", e.Error())
+//		}
+//	}
+type Error interface {
+	// Error says what went wrong, after the words `runtime error: `.
+	Error() string
+	// RuntimeError does nothing. It is there so that no other error is taken for one
+	// of these.
+	RuntimeError()
+}
+
+// The numbers of the checks are those the compiler gives them.
+const (
+	checkIndex     = 1 // x is the index, y the length
+	checkHigh      = 2 // x is the upper bound, y the length
+	checkLow       = 3 // x is the lower bound, y the upper one
+	checkDivide    = 4
+	checkShift     = 5
+	checkMake      = 6 // x is the length
+	checkMakeRoom  = 7 // x is the length, y the capacity
+	leadingText    = "runtime error: "
+	smallestNumber = "-9223372036854775808"
+)
+
+// A boundsError is an index or a bound outside what it is for.
+type boundsError struct {
+	check int
+	x     int64
+	// above is set where x is the bits of an unsigned number, which is then 2^63 or
+	// more when x is negative.
+	above bool
+	y     int64
+}
+
+// Error says which bound, and what it was held against. A length is always named.
+func (e boundsError) Error() string {
+	x := number(e.x)
+	if e.above {
+		x = digits(uint64(e.x))
+	}
+	switch e.check {
+	case checkHigh:
+		return leadingText + "slice bounds out of range [:" + x + "] with length " + number(e.y)
+	case checkLow:
+		return leadingText + "slice bounds out of range [" + x + ":" + number(e.y) + "]"
+	}
+	return leadingText + "index out of range [" + x + "] with length " + number(e.y)
+}
+
+// RuntimeError makes a boundsError an Error.
+func (e boundsError) RuntimeError() {}
+
+// A divideError is a division of an integer by zero.
+type divideError struct{}
+
+// Error says so.
+func (e divideError) Error() string { return leadingText + "integer divide by zero" }
+
+// RuntimeError makes a divideError an Error.
+func (e divideError) RuntimeError() {}
+
+// A shiftError is a shift by a negative amount.
+type shiftError struct{}
+
+// Error says so.
+func (e shiftError) Error() string { return leadingText + "negative shift amount" }
+
+// RuntimeError makes a shiftError an Error.
+func (e shiftError) RuntimeError() {}
+
+// A makeError is a length or a capacity that `make` cannot give.
+type makeError struct {
+	check    int
+	length   int64
+	capacity int64
+}
+
+// Error names the number that is wrong.
+func (e makeError) Error() string {
+	if e.check == checkMakeRoom {
+		return leadingText + "make: capacity " + number(e.capacity) + " is less than the length " + number(e.length)
+	}
+	return leadingText + "make: length " + number(e.length) + " out of range"
+}
+
+// RuntimeError makes a makeError an Error.
+func (e makeError) RuntimeError() {}
+
+// A compareError is a value of a type that cannot be compared, met in an interface value
+// where two values are compared or where one is the key of a map.
+type compareError struct {
+	name string // the type, as the program writes it
+	key  bool
+}
+
+// Error names the type and what was done with its value.
+func (e compareError) Error() string {
+	if e.key {
+		return leadingText + "a value of the type " + e.name + ", which cannot be compared, is used as the key of a map"
+	}
+	return leadingText + "comparing two values of the type " + e.name + ", which cannot be compared"
+}
+
+// RuntimeError makes a compareError an Error.
+func (e compareError) RuntimeError() {}
+
+// number returns an integer as a program writes it.
+func number(n int64) string {
+	if n >= 0 {
+		return digits(uint64(n))
+	}
+	if n == -n {
+		return smallestNumber
+	}
+	return "-" + digits(uint64(-n))
+}
+
+// digits returns a number without a sign in decimal.
+func digits(n uint64) string {
+	var buf [20]byte
+	at := len(buf)
+	for {
+		at--
+		buf[at] = byte('0' + n%10)
+		n /= 10
+		if n == 0 {
+			break
+		}
+	}
+	return string(buf[at:])
+}

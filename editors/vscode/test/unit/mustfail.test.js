@@ -11,7 +11,7 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { FileText } = require('../../src/positions');
-const { parseLines, mapDiagnostics } = require('../../src/mapping');
+const { parseLines, isHeld, mapDiagnostics } = require('../../src/mapping');
 const runner = require('../../src/runner');
 
 const testsDir = path.resolve(__dirname, '../../../../tests');
@@ -110,7 +110,7 @@ test('every must-fail case maps to the places cb meant', { skip: cb === '' && pr
       return null;
     }
   };
-  const counts = { cases: 0, diagnostics: 0, related: 0, fixes: 0, outsideAscii: 0 };
+  const counts = { cases: 0, diagnostics: 0, related: 0, held: 0, fixes: 0, outsideAscii: 0 };
   const failures = [];
   await pool(all, 8, async (c) => {
     const result = await runner.run(cb, ['check', '--diagnostics=json', ...c.flags, ...c.targets], { cwd: testsDir });
@@ -127,7 +127,7 @@ test('every must-fail case maps to the places cb meant', { skip: cb === '' && pr
       for (const record of records) {
         counts.diagnostics++;
         // Every place names the size and SHA-256 of the very bytes of its file.
-        for (const span of [record.primary, ...record.related, ...record.fixes].filter((x) => x !== undefined)) {
+        for (const span of [record.primary, ...record.related, ...record.fixes].filter((x) => x !== undefined && !isHeld(x.file))) {
           const bytes = fs.readFileSync(path.resolve(testsDir, span.file));
           assert.equal(span.size, bytes.length, record.code + ': the size of ' + span.file);
           assert.equal(span.sha256, crypto.createHash('sha256').update(bytes).digest('hex'), record.code + ': the SHA-256 of ' + span.file);
@@ -144,8 +144,15 @@ test('every must-fail case maps to the places cb meant', { skip: cb === '' && pr
         }
         assert.equal(d.code, record.code);
         expectPlace(file, d.range, record.primary, record.code + ' primary');
-        assert.equal(d.related.length, record.related.length, record.code + ': every related place');
-        record.related.forEach((span, i) => {
+        // A place in a file that comes with cb is named in the text.
+        for (const span of record.related.filter((x) => isHeld(x.file))) {
+          counts.held++;
+          const line = 'at ' + span.file + ':' + span.start.line + ':' + span.start.column + ': ' + span.label;
+          assert.ok(d.message.split('\n').includes(line), record.code + ': the message holds ' + line);
+        }
+        const onDisk = record.related.filter((x) => !isHeld(x.file));
+        assert.equal(d.related.length, onDisk.length, record.code + ': every related place');
+        onDisk.forEach((span, i) => {
           counts.related++;
           assert.equal(d.related[i].label, span.label);
           assert.equal(d.related[i].path, path.resolve(testsDir, span.file));
@@ -168,5 +175,5 @@ test('every must-fail case maps to the places cb meant', { skip: cb === '' && pr
   });
   t.diagnostic(JSON.stringify(counts));
   assert.deepEqual(failures.slice(0, 10), [], failures.length + ' cases failed');
-  assert.ok(counts.related > 100 && counts.fixes > 50 && counts.outsideAscii > 0, 'the cases cover related places, fixes and text outside ASCII');
+  assert.ok(counts.related > 100 && counts.held > 0 && counts.fixes > 50 && counts.outsideAscii > 0, 'the cases cover related places, fixes and text outside ASCII');
 });

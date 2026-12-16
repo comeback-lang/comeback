@@ -63,8 +63,13 @@ func (e *emitter) extern(s mir.Stmt) {
 		returns = result.Extend + " " + result.IR
 	}
 	name := llvmir.Global(symbol)
+	support := strings.Contains(symbol, ".")
+	if support {
+		// A routine of the runtime's IR, which the module defines and does not declare.
+		name = e.rt(symbol)
+	}
 	declared := returns + " " + name + "(" + strings.Join(params, ", ") + ") nounwind"
-	if own, shared := e.ofC[symbol]; shared {
+	if own, shared := e.ofC[symbol]; shared && !support {
 		// The checker held the program's declaration to the values of this one.
 		if own.Variadic || own.Result != returns || strings.Join(own.Params, ", ") != strings.Join(params, ", ") {
 			broken("a declaration `" + declared + "` of a function of C that the support routines declare as `" + own.Text + "`")
@@ -76,7 +81,9 @@ func (e *emitter) extern(s mir.Stmt) {
 		broken("two declarations of one function of C, `" + first + "` and `" + declared + "`")
 	}
 	e.externs[symbol] = declared
-	e.m.Declare(declared)
+	if !support {
+		e.m.Declare(declared)
+	}
 	call := "call " + returns + " " + name + "(" + strings.Join(args, ", ") + ")"
 	if result.IR == "void" {
 		e.line(call)

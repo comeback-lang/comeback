@@ -55,11 +55,20 @@ func (c *checker) collect() []int32 {
 				name := c.tree.Name(decl.A)
 				fi := int32(len(c.info.Funcs))
 				obj := c.add(Object{Kind: ObjFunc, Name: name, Ident: decl.A, Func: fi})
-				nopreempt := false
+				f := Func{Decl: index, Object: obj, Name: name, Pkg: c.at, File: c.file, Unsafe: decl.Flag&syntax.FlagUnsafe != 0, Extern: extern}
 				for _, directive := range c.tree.DirectivesOf(index) {
-					nopreempt = nopreempt || directive == "nopreempt"
+					switch directive.Name {
+					case "nopreempt":
+						f.NoPreempt = true
+					case "nopanic":
+						f.NoPanic = true
+					case "support":
+						f.Support = directive.Arg
+					case "unwinds":
+						f.Unwinds = true
+					}
 				}
-				c.info.Funcs = append(c.info.Funcs, Func{Decl: index, Object: obj, Name: name, Pkg: c.at, File: c.file, Unsafe: decl.Flag&syntax.FlagUnsafe != 0, Extern: extern, NoPreempt: nopreempt})
+				c.info.Funcs = append(c.info.Funcs, f)
 				c.info.Ref[decl.A] = obj
 				switch {
 				case extern:
