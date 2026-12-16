@@ -1,0 +1,30 @@
+package main
+
+// `err ! error` is one type, with or without parentheses around it. A name before the type
+// `! error` takes parentheses around the type.
+
+func bare() e ! Failed { return }
+
+func closed() (done) ! Failed { return }
+
+func given(x ! (Failed)) {}
+
+func ignored(_ ! error) {}
+
+func config() Settings ! error { return 1 }
+
+type Runner interface {
+	Run() (res ! error)
+}
+
+// A type whose name is misspelled stays one.
+func misspelled() strin ! error { return "" }
+
+type Failed struct{}
+
+func (f Failed) Error() string { return "failed" }
+
+func main() {
+	run := func(job ! error) { println(1) }
+	println(2)
+}

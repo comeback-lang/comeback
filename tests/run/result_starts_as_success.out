@@ -1,0 +1,24 @@
+work 0 ok
+work 1 returned
+work 2 recovered
+  free first
+keeps 1 second
+  free second
+old put by the outer one
+  free put by the outer one
+exchanges 0 put by the inner one
+  free put by the inner one
+old made
+  free made
+old put by the outer one
+  free put by the outer one
+exchanges 1 put by the inner one
+  free put by the inner one
+beside 1
+beside -1
+beside
+defined
+alias
+both 0
+both
+literal

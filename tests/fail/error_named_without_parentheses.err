@@ -1,0 +1,13 @@
+error[E0201]: undefined type `err`
+  at fail/error_named_without_parentheses.cb:10:18
+   |
+10 | func run(n int) (err ! error) {
+   |                  ^^^ this is read as a type, and nothing with this name is declared
+   |
+note: `err ! error` is one type: a value of the type `err`, or an error
+help: for a result named `err` that holds only an error, put its type in parentheses
+   |
+10 | func run(n int) (err (! error)) {
+   |                      ~~~~~~~~~
+
+cb: found 1 error; run `cb explain E0201` to read more about it

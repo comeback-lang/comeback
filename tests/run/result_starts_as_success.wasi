@@ -1,0 +1,2 @@
+panic: no
+  at result_starts_as_success.cb:24:3, in main.check

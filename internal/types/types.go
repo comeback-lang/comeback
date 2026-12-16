@@ -1328,6 +1328,12 @@ func (t Table) HasZero(x Type) bool {
 	return true
 }
 
+// OnlyFails reports whether x is a result type without a value, `! E`: what it holds is an
+// error, or the success that there is nothing to say about.
+func (t Table) OnlyFails(x Type) bool {
+	return t.Kind(t.Underlying(x)) == KindResult && t.Kind(t.Value(x)) == KindTuple && t.Count(t.Value(x)) == 0 && !t.HasCleanup(x)
+}
+
 // AssignableTo reports whether a value of type v may be assigned to a variable of type
 // target, for a v that is not untyped: the types are identical, or they have the same
 // underlying type and at least one of them has no name of its own. A type with a

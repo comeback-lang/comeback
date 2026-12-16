@@ -557,7 +557,8 @@ Where comeback already differs from Go:
 * A function that defers a call which can recover gives its results names, since it returns
   what they hold after a recovery. The deferred literal may assign them. A result whose type
   has no zero value, such as a pointer or a `T ! error`, has to be given a value there, and
-  the compiler checks that it is.
+  the compiler checks that it is. `(err (! error))` names the result of a function that
+  returns nothing but an error, with the type in parentheses; it starts as success.
 * A panic that would leave a cleanup method is a fatal error, which nothing recovers: a
   value that could not be cleaned up is never taken for one that was. The report also shows
   the panic that was on its way when the cleanup began, if there was one.

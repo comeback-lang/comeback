@@ -2864,7 +2864,9 @@ When big is false, s was never assigned. Assign it on every way that leads to th
         s = Square{1}
     }
 
-The same holds for a named result: it must have a value on every way to a return.
+The same holds for a named result: it must have a value on every way to a return. One
+of the type "! E", as in func stop() (err (! error)), starts as success, which is what
+a function without values returns when nothing failed.
 `},
 	{BorrowMisplaced, "an & where no borrow can be written", `
 The prefix & borrows a place: it lends the variable, field or element itself, not a copy

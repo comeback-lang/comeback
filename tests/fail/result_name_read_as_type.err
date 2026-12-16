@@ -1,0 +1,98 @@
+error[E0201]: undefined type `e`
+  at fail/result_name_read_as_type.cb:6:13
+  |
+6 | func bare() e ! Failed { return }
+  |             ^ this is read as a type, and nothing with this name is declared
+  |
+note: `e ! Failed` is one type: a value of the type `e`, or an error
+help: declare the type `e`, if the result has a value of that type
+help: for a result named `e` that holds only an error, put its type in parentheses
+  |
+6 | func bare() (e (! Failed)) { return }
+  |             ~~~~~~~~~~~~~~
+
+error[E0201]: undefined type `done`
+  at fail/result_name_read_as_type.cb:8:16
+  |
+8 | func closed() (done) ! Failed { return }
+  |                ^^^^ this is read as a type, and nothing with this name is declared
+  |
+note: `done ! Failed` is one type: a value of the type `done`, or an error
+help: declare the type `done`, if the result has a value of that type
+help: for a result named `done` that holds only an error, put its type in parentheses
+  |
+8 | func closed() (done (! Failed)) { return }
+  |                     ~~~~~~~~~~~
+
+error[E0201]: undefined type `x`
+  at fail/result_name_read_as_type.cb:10:12
+   |
+10 | func given(x ! (Failed)) {}
+   |            ^ this is read as a type, and nothing with this name is declared
+   |
+note: `x ! (Failed)` is one type: a value of the type `x`, or an error
+help: declare the type `x`, if the parameter has a value of that type
+help: for a parameter named `x` that holds only an error, put its type in parentheses
+   |
+10 | func given(x (! (Failed))) {}
+   |              ~~~~~~~~~~~
+
+error[E0201]: undefined type `_`
+  at fail/result_name_read_as_type.cb:12:14
+   |
+12 | func ignored(_ ! error) {}
+   |              ^ this is read as a type, and nothing with this name is declared
+   |
+note: `_ ! error` is one type: a value of the type `_`, or an error
+help: for a parameter named `_` that holds only an error, put its type in parentheses
+   |
+12 | func ignored(_ (! error)) {}
+   |                ~~~~~~~~~
+
+error[E0201]: undefined type `Settings`
+  at fail/result_name_read_as_type.cb:14:15
+   |
+14 | func config() Settings ! error { return 1 }
+   |               ^^^^^^^^ this is read as a type, and nothing with this name is declared
+   |
+note: `Settings ! error` is one type: a value of the type `Settings`, or an error
+help: declare the type `Settings`, if the result has a value of that type
+
+error[E0201]: undefined type `res`
+  at fail/result_name_read_as_type.cb:17:9
+   |
+17 |     Run() (res ! error)
+   |            ^^^ this is read as a type, and nothing with this name is declared
+   |
+note: `res ! error` is one type: a value of the type `res`, or an error
+help: declare the type `res`, if the result has a value of that type
+help: for a result named `res` that holds only an error, put its type in parentheses
+   |
+17 |     Run() (res (! error))
+   |                ~~~~~~~~~
+
+error[E0201]: undefined name `strin`
+  at fail/result_name_read_as_type.cb:21:19
+   |
+21 | func misspelled() strin ! error { return "" }
+   |                   ^^^^^ nothing with this name is declared
+   |
+help: a type with a similar name exists
+   |
+21 | func misspelled() string ! error { return "" }
+   |                        +
+
+error[E0201]: undefined type `job`
+  at fail/result_name_read_as_type.cb:28:14
+   |
+28 |     run := func(job ! error) { println(1) }
+   |                 ^^^ this is read as a type, and nothing with this name is declared
+   |
+note: `job ! error` is one type: a value of the type `job`, or an error
+help: declare the type `job`, if the parameter has a value of that type
+help: for a parameter named `job` that holds only an error, put its type in parentheses
+   |
+28 |     run := func(job (! error)) { println(1) }
+   |                     ~~~~~~~~~
+
+cb: found 8 errors; run `cb explain E0201` to read more about the first

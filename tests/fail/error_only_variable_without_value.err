@@ -1,0 +1,23 @@
+error[E0704]: `last` is used before it has a value
+  at fail/error_only_variable_without_value.cb:8:9
+  |
+7 |     var last (! error)
+  |         ~~~~ `last` is declared here without a value
+8 |     return last
+  |            ^^^^ `last` has no value here
+  |
+note: `! error` has no zero value, so `last` holds nothing until it is assigned
+help: assign `last` on every way that leads here, or give it a value where it is declared
+
+error[E0704]: the result `out` has no value where the function returns
+  at fail/error_only_variable_without_value.cb:12:2
+   |
+11 | func valued() (out int ! error) {
+   |                ~~~ `out` is declared here without a value
+12 |     return
+   |     ^^^^^^ the function returns here, and `out` was never assigned
+   |
+note: `int ! error` has no zero value, so `out` holds nothing until it is assigned
+help: assign `out` on every way to a `return`, or name the value there: `return ...`
+
+cb: found 2 errors; run `cb explain E0704` to read more about the first

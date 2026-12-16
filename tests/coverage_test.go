@@ -74,7 +74,7 @@ var rules = []rule{
 	{
 		section: absence, rule: "`if v := opt { ... } else { ... }`: test for presence without a fallback",
 		runs:  []use{{"map_lookup", "if a := ages[\"ada\"] {"}, {"error_values", "if v := find(names, \"zz\") {"}, {"presence_and_binding", "if on := setting(name) {"}, {"presence_test_blank", "if _ := parse(\"\") {"}, {"presence_test_blank", "if _, n := split(\"hello\") {"}},
-		fails: []string{"presence_test_on_plain_value", "presence_test_on_number", "presence_test_without_value", "presence_test_name_unused", "presence_test_result_name_unused", "presence_test_result_without_else"},
+		fails: []string{"presence_test_on_plain_value", "presence_test_on_number", "presence_test_without_value", "presence_test_name_unused", "presence_test_result_name_unused", "presence_test_result_without_else", "error_only_result_tested"},
 	},
 	{
 		section: absence, rule: "`none`: the absent value, wherever a T? is expected",

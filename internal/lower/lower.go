@@ -466,12 +466,19 @@ func (l *lowerer) body(fi int32) {
 		l.use(mir.LocalPlace(holder), mir.Int(0), l.span(node))
 	}
 	for _, r := range declared {
-		// A result with a name starts at its zero value, as a variable does. One of a
-		// type without a zero value has no value until the body gives it one, and one
-		// without a name is given its value by a `return`: the ownership checker sees
-		// to both on every path to a `return`.
-		if t := l.f.Locals[r].Type; l.f.Locals[r].Name != "" && l.info.Types.HasZero(t) {
-			l.use(mir.LocalPlace(r), mir.Zero(t), span)
+		// A result with a name starts at its zero value, as a variable does, and one of
+		// the type `! E` as success, which is what a function without values returns
+		// when nothing failed (ruling of 2026-12-16). One of another type without a
+		// zero value has no value until the body gives it one, and one without a name
+		// is given its value by a `return`: the ownership checker sees to both on every
+		// path to a `return`.
+		if t := l.f.Locals[r].Type; l.f.Locals[r].Name != "" {
+			switch {
+			case l.info.Types.HasZero(t):
+				l.use(mir.LocalPlace(r), mir.Zero(t), span)
+			case l.info.Types.OnlyFails(t):
+				l.build(mir.LocalPlace(r), mir.AltPresent, []mir.Operand{}, span)
+			}
 		}
 		if cf.Fails {
 			// A named result of a function that can fail is a variable of the body:

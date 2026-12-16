@@ -1,0 +1,19 @@
+error[E0512]: `&last` yields no value to name
+  at fail/error_only_result_tested.cb:9:5
+  |
+9 |     if _ := &last {
+  |        ^ there is nothing for this name
+  |             ~~~~~ this is nothing, or an error of type `error`
+  |
+help: to act on the error, write `last or { ... }`
+
+error[E0512]: `last` yields no value to name
+  at fail/error_only_result_tested.cb:14:5
+   |
+14 |     if _ := last {
+   |        ^ there is nothing for this name
+   |             ~~~~ this is nothing, or an error of type `error`
+   |
+help: to act on the error, write `last or { ... }`
+
+cb: found 2 errors; run `cb explain E0512` to read more about the first

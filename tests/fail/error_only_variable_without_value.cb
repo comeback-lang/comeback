@@ -1,0 +1,18 @@
+package main
+
+// Only a named result of the type `! E` starts as success. A variable is given a value, and
+// so is a named result that holds a value beside the error.
+
+func variable() ! error {
+	var last (! error)
+	return last
+}
+
+func valued() (out int ! error) {
+	return
+}
+
+func main() {
+	variable() or { println(err.Error()) }
+	println(valued() or { 0 })
+}

@@ -1,0 +1,23 @@
+package main
+
+// A `! E` has no value that an `if` could name, whether it is lent or not.
+
+func give() ! error { return }
+
+func tested() {
+	last := give()
+	if _ := &last {
+		println("fine")
+	} else {
+		println(err.Error())
+	}
+	if _ := last {
+		println("fine")
+	} else {
+		println(err.Error())
+	}
+}
+
+func main() {
+	tested()
+}

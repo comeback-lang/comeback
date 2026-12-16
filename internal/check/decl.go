@@ -1065,7 +1065,11 @@ func (c *checker) signature(fi int32) {
 	for i := 0; i < count; i++ {
 		group := c.tree.ListAt(sig.A, i)
 		g := c.tree.Node(group)
-		t := c.sigType(g.B, f.Abstract)
+		meant := c.nameAsType(group, 0, "parameter")
+		t := types.Invalid
+		if meant == 0 {
+			t = c.sigType(g.B, f.Abstract)
+		}
 		mode := types.ModeDefault
 		switch {
 		case g.Flag&syntax.FlagInout != 0:
@@ -1126,6 +1130,8 @@ func (c *checker) signature(fi int32) {
 				o.Ident = c.tree.ListAt(g.A, k)
 				o.Name = c.tree.Name(o.Ident)
 				c.info.TypeOf[o.Ident] = t
+			} else if meant != 0 {
+				o.Ident, o.Name = meant, c.tree.Name(meant)
 			}
 			f.Params = append(f.Params, c.add(o))
 			paramTypes = append(paramTypes, t)
@@ -1137,7 +1143,11 @@ func (c *checker) signature(fi int32) {
 	for i := 0; i < c.tree.ListLen(sig.B); i++ {
 		group := c.tree.ListAt(sig.B, i)
 		g := c.tree.Node(group)
-		t := c.sigType(g.B, f.Abstract)
+		meant := c.nameAsType(group, sig.C, "result")
+		t := types.Invalid
+		if meant == 0 {
+			t = c.sigType(g.B, f.Abstract)
+		}
 		if g.Flag&syntax.FlagVariadic != 0 {
 			c.report(diag.Diagnostic{
 				Code:    diag.InvalidVariadic,
@@ -1155,7 +1165,10 @@ func (c *checker) signature(fi int32) {
 				o.Name = c.tree.Name(o.Ident)
 				c.info.TypeOf[o.Ident] = t
 				// A named result of a type without a zero value has no value until
-				// the body assigns it, which the ownership checker sees to.
+				// the body assigns it, which the ownership checker sees to. One of the
+				// type `! E` starts as success.
+			} else if meant != 0 {
+				o.Ident, o.Name = meant, c.tree.Name(meant)
 			}
 			f.Results = append(f.Results, c.add(o))
 			resultTypes = append(resultTypes, t)
@@ -1218,6 +1231,60 @@ func (c *checker) signature(fi int32) {
 	if f.Extern {
 		c.externSignature(fi)
 	}
+}
+
+// nameAsType reports `err ! error` as a parameter or a result, where nothing declares a type
+// `err`: it is read as one type, and was most likely meant as a name and the type `! error`,
+// which takes parentheses. failure is the error type that the signature has after a result
+// without parentheses. It returns the name, for the body to use without a second message,
+// and zero where there is nothing to report.
+func (c *checker) nameAsType(group int32, failure int32, what string) int32 {
+	g := c.tree.Node(group)
+	ident, err := g.B, failure
+	if n := c.tree.Node(g.B); n.Kind == syntax.NodeResultType {
+		ident, err = n.A, n.B
+	}
+	if c.tree.ListLen(g.A) > 0 || g.Flag != 0 || ident == 0 || err == 0 || c.tree.Node(ident).Kind != syntax.NodeIdent {
+		return 0
+	}
+	name := c.tree.Name(ident)
+	if _, known := later(name); known || name == "init" || name == "nil" || c.lookup(name) != 0 || c.byDot(name) {
+		return 0
+	}
+	if _, kind, found := c.similar(name); found && kind == "type" && name != "err" {
+		return 0 // a type whose name is misspelled
+	}
+	at := c.span(ident)
+	written := name + " ! " + c.text(err)
+	d := diag.Diagnostic{
+		Code:    diag.Undefined,
+		Message: "undefined type `" + name + "`",
+		Primary: diag.Label{Span: at, Text: "this is read as a type, and nothing with this name is declared"},
+		Notes:   []string{"`" + written + "` is one type: a value of the type `" + name + "`, or an error"},
+	}
+	if name != "err" && name != "_" {
+		d.Help = []string{"declare the type `" + name + "`, if the " + what + " has a value of that type"}
+	}
+	if name[0] < 'A' || name[0] > 'Z' {
+		whole := source.Span{Start: at.Start, End: c.span(err).End}
+		fixed := name + " (! " + c.text(err) + ")"
+		all := c.tree.File.Text
+		mark := at.End + strings.Index(all[at.End:], "!")
+		for strings.Count(all[mark:whole.End], "(") > strings.Count(all[mark:whole.End], ")") {
+			whole.End++ // the error type stands in parentheses, which are no part of it
+		}
+		before := strings.TrimRight(all[:at.Start], " \t\n")
+		switch {
+		case strings.HasSuffix(before, ")"):
+			fixed = "(" + fixed + ")" // the result stands without parentheses
+		case strings.Contains(all[at.End:mark], ")"):
+			whole.Start = len(before) - 1 // `(err) ! error`
+			fixed = "(" + fixed + ")"
+		}
+		d.Fixes = []diag.Fix{{Span: whole, Replacement: fixed, Text: "for a " + what + " named `" + name + "` that holds only an error, put its type in parentheses"}}
+	}
+	c.report(d)
+	return ident
 }
 
 // sigType resolves the type of a parameter or a result. A method that an interface asks

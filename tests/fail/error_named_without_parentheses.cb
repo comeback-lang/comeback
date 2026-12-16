@@ -1,0 +1,29 @@
+package main
+
+// `(err ! error)` is one result of the type `err ! error`. The name it was meant to be is
+// used in the body without a second message, and the fix makes the program right.
+
+type Failed struct{ why string }
+
+func (f Failed) Error() string { return f.why }
+
+func run(n int) (err ! error) {
+	defer func() {
+		if recover() != none {
+			err = Failed{why: "recovered"}
+		}
+	}()
+	if n == 0 {
+		return Failed{why: "nothing to run"}
+	}
+	if n > 1 {
+		panic("too many")
+	}
+	return
+}
+
+func main() {
+	for n := range 3 {
+		run(n) or { println(err.Error()) }
+	}
+}

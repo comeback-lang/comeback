@@ -2,6 +2,7 @@ package check
 
 import (
 	"strconv"
+	"strings"
 
 	"github.com/comeback-lang/comeback/internal/diag"
 	"github.com/comeback-lang/comeback/internal/source"
@@ -1236,7 +1237,7 @@ func (c *checker) ifPresent(node int32) {
 					Message: "`" + c.text(value) + "` yields no value to name",
 					Primary: diag.Label{Span: names, Text: "there is nothing for this name"},
 					Related: []diag.Label{{Span: c.span(value), Text: "this is " + c.holds(x.typ)}},
-					Help:    []string{"to act on the error, write `" + c.text(value) + " or { ... }`"},
+					Help:    []string{"to act on the error, write `" + strings.TrimPrefix(c.text(value), "&") + " or { ... }`"},
 				})
 				x.mode = modeInvalid
 			}

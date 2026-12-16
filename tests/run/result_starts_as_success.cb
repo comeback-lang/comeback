@@ -1,0 +1,147 @@
+package main
+
+// A named result of the type `! E` starts as success, which is what a function without
+// values returns when nothing failed. So a bare `return` may stand where nothing assigned
+// it, and a deferred literal turns a panic into an error.
+
+type Failed struct{ why string }
+
+func (f Failed) Error() string { return f.why }
+
+// An error that owns something, whose end shows.
+type Held struct{ name string }
+
+func (h inout Held) cleanup() { println("  free", h.name) }
+
+func (h Held) Error() string { return h.name }
+
+type Outcome ! Failed
+
+type Done = ! Failed
+
+func check(n int) {
+	if n == 2 {
+		panic("no")
+	}
+}
+
+func work(n int) (err (! error)) {
+	defer func() {
+		if recover() != none {
+			err = Failed{why: "recovered"}
+		}
+	}()
+	if n == 1 {
+		return Failed{why: "returned"}
+	}
+	check(n)
+	return
+}
+
+// After a recovery that assigns nothing the function returns what it had.
+func keeps(n int) (err (! Held)) {
+	defer func() { recover() }()
+	if n == 1 {
+		err = Held{name: "first"}
+		err = Held{name: "second"}
+	}
+	check(n + 1)
+	return
+}
+
+// The deferred literal may exchange it, through another literal too, also where no way to it
+// assigned anything.
+func exchanges(n int) (err (! Held)) {
+	defer func() {
+		defer func() {
+			old := replace(&err, Held{name: "put by the inner one"})
+			old or { println("old", err.name) }
+		}()
+		old := replace(&err, Held{name: "put by the outer one"})
+		old or { println("old", err.name) }
+	}()
+	if n == 0 {
+		return
+	}
+	return Held{name: "made"}
+}
+
+func beside(n int) (count int, err (! Failed)) {
+	defer func() {
+		if recover() != none {
+			count, err = -1, Failed{why: "beside"}
+		}
+	}()
+	count = n
+	check(n)
+	return
+}
+
+// In a function that can fail as well it is one of the values.
+func both(n int) (count int, err (! Failed)) ! error {
+	if n == 1 {
+		return Failed{why: "both"}
+	}
+	return
+}
+
+func defined(n int) (out Outcome) {
+	if n > 0 {
+		out = Failed{why: "defined"}
+	}
+	return
+}
+
+func alias(n int) (out Done) {
+	if n > 0 {
+		return Failed{why: "alias"}
+	}
+	return
+}
+
+func unnamed(n int) (_ (! error)) { return }
+
+func main() {
+	for n := range 3 {
+		work(n) or {
+			println("work", n, err.Error())
+			continue
+		}
+		println("work", n, "ok")
+	}
+	for n := range 2 {
+		keeps(n) or { println("keeps", n, err.name) }
+	}
+	for n := range 2 {
+		exchanges(n) or { println("exchanges", n, err.name) }
+	}
+	for n := 1; n < 3; n++ {
+		count, err := beside(n)
+		println("beside", count)
+		err or { println(err.why) }
+	}
+	for n := range 2 {
+		defined(n) or { println(err.why) }
+		alias(n) or { println(err.why) }
+	}
+	for n := range 2 {
+		count, err := both(n) or {
+			println(err.Error())
+			continue
+		}
+		println("both", count)
+		err or { println("never") }
+	}
+	unnamed(1) or { println("never") }
+	literal := func(n int) (err (! error)) {
+		defer func() {
+			if recover() != none {
+				err = Failed{why: "literal"}
+			}
+		}()
+		check(n)
+		return
+	}
+	literal(0) or { println("never") }
+	literal(2) or { println(err.Error()) }
+}
