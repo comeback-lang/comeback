@@ -1,0 +1,12 @@
+error[E1113]: a `(` in a `//cb:build` line is never closed
+  at fail/build_line_parenthesis_not_closed.cb:1:21
+  |
+1 | //cb:build linux && (amd64 || arm64
+  |                     ^ this `(` has no `)`
+  |
+help: close it at the end of the line
+  |
+1 | //cb:build linux && (amd64 || arm64)
+  |                                    +
+
+cb: found 1 error; run `cb explain E1113` to read more about it

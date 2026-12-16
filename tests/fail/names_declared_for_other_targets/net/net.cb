@@ -1,0 +1,4 @@
+package net
+
+// Waits is how often Wait waits.
+const Waits = 2

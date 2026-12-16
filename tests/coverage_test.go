@@ -391,7 +391,7 @@ func checkRules(t *testing.T, table []rule) (map[string]bool, map[string]int) {
 			named[name] = true
 			err := filepath.Join("fail", name+".err")
 			if _, ok := readCase(filepath.Join("fail", name+".cb")); !ok {
-				if _, ok := readCase(filepath.Join("fail", name, "main.cb")); !ok {
+				if _, ok := readCase(filepath.Join("fail", name, "expect.err")); !ok {
 					t.Errorf("%s: %s: no must-fail case %s", r.section, r.rule, name)
 					continue
 				}

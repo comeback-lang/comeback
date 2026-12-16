@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/comeback-lang/comeback/internal/source"
+	"github.com/comeback-lang/comeback/internal/target"
 )
 
 // module writes the files of a program into a new directory and returns it.
@@ -39,7 +40,7 @@ func TestPackagesInOrderOfInitialization(t *testing.T) {
 		"alpha/a.cb":   "package alpha\n",
 		"core/c.cb":    "package core\n",
 	})
-	prog, diags := Load([]string{filepath.Join(dir, "cmd", "app")})
+	prog, diags := Load([]string{filepath.Join(dir, "cmd", "app")}, target.Native)
 	if len(diags) != 0 {
 		t.Fatalf("diagnostics: %+v", diags)
 	}
@@ -86,7 +87,7 @@ func TestFilesOfAPackage(t *testing.T) {
 		"notes.txt": "nothing\n",
 		"sub/c.cb":  "package sub\n",
 	})
-	prog, diags := Load([]string{dir})
+	prog, diags := Load([]string{dir}, target.Native)
 	if len(diags) != 0 {
 		t.Fatalf("diagnostics: %+v", diags)
 	}
@@ -102,7 +103,7 @@ func TestFilesOfAPackage(t *testing.T) {
 		t.Errorf("packages %+v", prog.Packages)
 	}
 	// Files named on the command line are the package, whatever else the directory has.
-	prog, diags = Load([]string{filepath.Join(dir, "b.cb")})
+	prog, diags = Load([]string{filepath.Join(dir, "b.cb")}, target.Native)
 	if len(diags) != 0 || len(prog.File.Parts()) != 1 || prog.Name() != "b" {
 		t.Errorf("one file: %d parts, name %q, %+v", len(prog.File.Parts()), prog.Name(), diags)
 	}
@@ -134,7 +135,7 @@ func TestParseMod(t *testing.T) {
 
 // A file by itself is a program that can import nothing of its own.
 func TestSingle(t *testing.T) {
-	prog, diags := Single(source.New("x/hello.cb", "package main\n\nimport (\n\t\"app/store\"\n\t\"strings\"\n)\n"))
+	prog, diags := Single(source.New("x/hello.cb", "package main\n\nimport (\n\t\"app/store\"\n\t\"strings\"\n)\n"), target.Native)
 	if len(diags) != 2 || diags[0].Code != "E0901" || diags[1].Code != "E0199" {
 		t.Fatalf("got %+v", diags)
 	}
@@ -163,7 +164,7 @@ func TestImportPathSpeltAsDirectoriesAre(t *testing.T) {
 			"shapes/a.cb":    "package shapes\n",
 			"geo/plane/p.cb": "package plane\n",
 		})
-		_, diags := Load([]string{dir})
+		_, diags := Load([]string{dir}, target.Native)
 		if len(diags) != 1 || len(diags[0].Fixes) != 1 || diags[0].Fixes[0].Replacement != c.want {
 			t.Errorf("%s: got %+v, want one message whose fix is %s", c.imported, diags, c.want)
 		}

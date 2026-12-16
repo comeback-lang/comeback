@@ -413,7 +413,7 @@ func TestReceiverThatIsFunctionIsNotCalled(t *testing.T) {
 // several packages, as lowering wrote it.
 func loweredProgram(t *testing.T, name string) mir.Program {
 	t.Helper()
-	prog, found := load.Load([]string{filepath.Join("..", "..", "tests", "fail", name)})
+	prog, found := load.Load([]string{filepath.Join("..", "..", "tests", "fail", name)}, target.Native)
 	if len(found) > 0 {
 		t.Fatalf("%s: the program is not loaded: %s", name, found[0].Message)
 	}

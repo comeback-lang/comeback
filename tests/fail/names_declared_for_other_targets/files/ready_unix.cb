@@ -1,0 +1,6 @@
+//cb:build unix
+
+package files
+
+// Ready reports whether the file can be read.
+func (f File) Ready() bool { return f.number > 0 }

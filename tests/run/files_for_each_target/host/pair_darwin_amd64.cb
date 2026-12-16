@@ -1,0 +1,4 @@
+package host
+
+// Pair returns the system and the processor.
+func Pair() string { return "darwin/amd64" }

@@ -1,0 +1,40 @@
+error[E0201]: undefined name `poll`
+  at fail/names_declared_for_other_targets/main.cb:11:10
+   |
+11 |     println(poll(3))
+   |             ^^^^ nothing with this name is declared
+   |
+note: `poll` is declared in `poll_darwin.cb` and `poll_linux.cb`, which are not built for wasm32-wasip1
+help: declare it for this target too, in a file for `wasip1` or in one that is built for every target
+
+error[E0911]: package `net` has no `Wait`
+  at fail/names_declared_for_other_targets/main.cb:12:14
+   |
+12 |     println(net.Wait(4))
+   |                 ^^^^ nothing in `example.com/app/net` is declared with this name
+   |
+note: `Wait` is declared in `wait.cb`, which is not built for wasm32-wasip1
+help: declare it for this target too, in a file for `wasip1` or in one that is built for every target
+
+error[E0219]: `fds.File` has no field or method `Ready`
+  at fail/names_declared_for_other_targets/main.cb:15:12
+   |
+15 |     println(f.Ready())
+   |               ^^^^^ nothing in `fds.File` has this name
+  at fail/names_declared_for_other_targets/files/files.cb:4:6
+   |
+ 4 | type File struct {
+   |      ~~~~ `fds.File` is declared here
+   |
+note: the method `File.Ready` is declared in `ready_unix.cb`, which is not built for wasm32-wasip1
+help: declare it for this target too, in a file for `wasip1` or in one that is built for every target
+
+error[E0201]: undefined name `nowhere`
+  at fail/names_declared_for_other_targets/main.cb:17:10
+   |
+17 |     println(nowhere)
+   |             ^^^^^^^ nothing with this name is declared
+   |
+help: check the spelling, or declare a variable with this name before this line
+
+cb: found 4 errors; run `cb explain E0201` to read more about the first

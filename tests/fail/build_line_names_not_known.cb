@@ -1,0 +1,7 @@
+//cb:build linx && x86_64 || macos && !debug
+
+package main
+
+func main() {
+	println(1)
+}

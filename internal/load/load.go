@@ -24,6 +24,7 @@ import (
 	"github.com/comeback-lang/comeback/internal/nfc"
 	"github.com/comeback-lang/comeback/internal/source"
 	"github.com/comeback-lang/comeback/internal/syntax"
+	"github.com/comeback-lang/comeback/internal/target"
 	"github.com/comeback-lang/comeback/internal/version"
 )
 
@@ -43,12 +44,13 @@ type Import struct {
 
 // Package is one package of a build.
 type Package struct {
-	Path    string   // its import path; the name of the package for a program without a module
-	Name    string   // the name in its package clause; empty when no file has one
-	Dir     string   // its directory, as messages show it
-	Files   []int    // its files, as indices into the parts of the build, in the order of their names
-	Imports []Import // the imports of its files, in the order they are written
-	Deps    []int    // the packages it imports, each once
+	Path    string    // its import path; the name of the package for a program without a module
+	Name    string    // the name in its package clause; empty when no file has one
+	Dir     string    // its directory, as messages show it
+	Files   []int     // its files, as indices into the parts of the build, in the order of their names
+	Imports []Import  // the imports of its files, in the order they are written
+	Deps    []int     // the packages it imports, each once
+	Left    []LeftOut // the files of its directory that are not built for the target
 	// Builtin is set for a package that cb holds itself and that has no files:
 	// `unsafe`, and `c` with the types of C. Such a package stands after the packages
 	// of the program, and initializes nothing.
@@ -143,6 +145,7 @@ type pkg struct {
 	dir     string // absolute
 	shown   string
 	files   []int
+	left    []LeftOut
 	imports []Import
 	state   uint8
 	at      place // the import that loaded it first
@@ -163,6 +166,7 @@ const (
 	cycle
 	clauseDiffers
 	caseDiffers
+	noneForTarget
 )
 
 type problem struct {
@@ -185,6 +189,7 @@ type problem struct {
 }
 
 type loader struct {
+	on       target.Target // what the program is built for, which decides its files
 	cwd      string
 	root     string // the directory of `cb.mod`, absolute; empty when there is none
 	module   string
@@ -227,9 +232,11 @@ func isStandard(path string) bool {
 }
 
 // Single returns the program that one file is by itself: a package with no module
-// around it, which can import nothing of its own.
-func Single(src source.File) (Program, []diag.Diagnostic) {
-	l := loader{byDir: map[string]int{}}
+// around it, which can import nothing of its own. The file is built for the target
+// given whatever its name and its `//cb:build` line say, as a file that the command
+// line names is.
+func Single(src source.File, on target.Target) (Program, []diag.Diagnostic) {
+	l := loader{on: target.Or(on), byDir: map[string]int{}}
 	l.pkgs = append(l.pkgs, pkg{state: loading})
 	l.stack = append(l.stack, 0)
 	l.via = append(l.via, place{})
@@ -238,10 +245,13 @@ func Single(src source.File) (Program, []diag.Diagnostic) {
 	return l.finish(0, strings.TrimSuffix(filepath.Base(src.Path), Extension))
 }
 
-// Load reads the program that the command line names: one directory, or the files of
-// one package.
-func Load(targets []string) (Program, []diag.Diagnostic) {
-	l := loader{byDir: map[string]int{}}
+// Load reads the program that the command line names, one directory or the files of one
+// package, as it is built for a target. A directory is built of the files that are for
+// the target, by their names and their `//cb:build` lines. A file that is named itself
+// is built whatever they say, as in Go: so a file can be checked by itself on any
+// machine.
+func Load(targets []string, on target.Target) (Program, []diag.Diagnostic) {
+	l := loader{on: target.Or(on), byDir: map[string]int{}}
 	cwd, err := host.WorkingDirectory()
 	if err == nil {
 		l.cwd = cwd
@@ -250,7 +260,8 @@ func Load(targets []string) (Program, []diag.Diagnostic) {
 	shown := ""
 	named := []string{} // the files of the package, as messages show them
 	name := ""
-	if len(targets) == 1 && host.IsDirectory(targets[0]) {
+	directory := len(targets) == 1 && host.IsDirectory(targets[0])
+	if directory {
 		shown = filepath.Clean(targets[0])
 		dir = absolute(targets[0])
 		entries, err := host.ListDir(dir)
@@ -322,10 +333,16 @@ func Load(targets []string) (Program, []diag.Diagnostic) {
 			unread = append(unread, readError(n, err)...)
 			continue
 		}
+		if directory && l.leave(0, filepath.Base(n), text) {
+			continue
+		}
 		l.addFile(0, n, text)
 	}
 	if len(unread) > 0 {
 		return l.failed(unread)
+	}
+	if len(l.pkgs[0].files) == 0 {
+		return l.failed([]diag.Diagnostic{noFile("no file of the package in `"+shown+"` is built for "+l.on.Shown(), source.Span{}, false, l.pkgs[0].left, l.on)})
 	}
 	l.follow(0)
 	return l.finish(0, name)
@@ -445,6 +462,17 @@ func (l *loader) show(path string) string {
 		return path
 	}
 	return rel
+}
+
+// leave keeps a file out of its package when it is not built for the target, and
+// reports whether it did.
+func (l *loader) leave(p int, name string, text string) bool {
+	why := WhyLeftOut(name, text, l.on)
+	if why == "" {
+		return false
+	}
+	l.pkgs[p].left = append(l.pkgs[p].left, LeftOut{Name: name, Why: why})
+	return true
 }
 
 // addFile reads the package clause and the imports of a file and gives the file its
@@ -760,14 +788,21 @@ func (l *loader) resolve(from int, at place, path string) int {
 	l.byDir[dir] = p
 	l.stack = append(l.stack, p)
 	l.via = append(l.via, at)
+	unread := false
 	for _, n := range names {
 		shown := filepath.Join(l.show(dir), n)
 		text, err := host.ReadSource(filepath.Join(dir, n))
 		if err != nil {
 			l.diags = append(l.diags, readError(shown, err)...)
+			unread = true
 			continue
 		}
-		l.addFile(p, shown, text)
+		if !l.leave(p, n, text) {
+			l.addFile(p, shown, text)
+		}
+	}
+	if len(l.pkgs[p].files) == 0 && !unread {
+		l.problems = append(l.problems, problem{kind: noneForTarget, at: at, path: path, from: from, to: p})
 	}
 	l.follow(p)
 	kept := []int{}
@@ -996,7 +1031,7 @@ func (l *loader) finish(target int, name string) (Program, []diag.Diagnostic) {
 	prog := Program{Module: l.module, Packages: []Package{}, Target: position[target], name: name}
 	for _, p := range order {
 		from := l.pkgs[p]
-		out := Package{Path: from.path, Name: l.name(p), Dir: from.shown, Files: from.files, Imports: []Import{}, Deps: []int{}}
+		out := Package{Path: from.path, Name: l.name(p), Dir: from.shown, Files: from.files, Left: from.left, Imports: []Import{}, Deps: []int{}}
 		if out.Path == "" {
 			out.Path = out.Name
 		}
@@ -1224,6 +1259,8 @@ func (l *loader) describe(p problem, modStart int) (diag.Diagnostic, bool) {
 			d.Related = append(d.Related, diag.Label{Span: p.chain[i].span, Text: "`" + names[i] + "` imports `" + names[i+1] + "` here"})
 		}
 		return d, false
+	case noneForTarget:
+		return noFile("no file of package "+quoted+" is built for "+l.on.Shown(), p.at.span, true, l.pkgs[p.to].left, l.on), false
 	case caseDiffers:
 		how := p.how
 		d := diag.Diagnostic{

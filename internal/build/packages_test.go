@@ -43,7 +43,7 @@ func TestProgramsOfSeveralPackagesNeverPanic(t *testing.T) {
 				}
 			}
 		}
-		prog, found := load.Load(targets)
+		prog, found := load.Load(targets, target.Native)
 		if len(found) > 0 || len(prog.Packages) == 0 {
 			continue // the loader refuses the program: the checker never sees it
 		}

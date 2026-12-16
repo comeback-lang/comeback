@@ -1,0 +1,11 @@
+error[E1114]: `ignore` in a `//cb:build` line names no system and no processor
+  at fail/build_line_ignore.cb:1:12
+  |
+1 | //cb:build ignore
+  |            ^^^^^^ not a name that a `//cb:build` line knows
+  |
+note: the names are Go's: the systems `linux`, `darwin` and `wasip1`, the processors `amd64`, `arm64` and `wasm`, and `unix` for Linux and macOS; the other systems and processors that Go names are known too, and false on every target cb builds for
+note: tags of a user's own are not part of this version of comeback: a line can only ask about the target
+help: to keep a file out of every build, start its name with `_`
+
+cb: found 1 error; run `cb explain E1114` to read more about it

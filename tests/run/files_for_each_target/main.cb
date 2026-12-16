@@ -1,0 +1,12 @@
+// The program is built of other files on every target, and prints the same on all of
+// them: each package has one file for the target, and what the files say agrees.
+package main
+
+import "example.com/app/host"
+
+func main() {
+	println(len(host.System) > 0, len(host.Processor) > 0)
+	println(host.Unix == (host.System == "linux" || host.System == "darwin"))
+	println(host.Wide == (host.Processor != "wasm"))
+	println((host.System == "wasip1") == (host.Processor == "wasm"), host.Pair() == host.System+"/"+host.Processor)
+}

@@ -1,0 +1,8 @@
+// A file called unix.cb is built for every target by its name: the line decides.
+
+//cb:build unix
+
+package host
+
+// Unix says that the system is one of the family.
+const Unix = true

@@ -1,0 +1,13 @@
+error[E1110]: unknown directive `//cb:biuld`
+  at fail/build_line_misspelled.cb:1:6
+  |
+1 | //cb:biuld linux
+  |      ^^^^^ this version of cb knows no directive of this name
+  |
+note: a line comment that starts with `//cb:` is a directive: a word to the compiler about the declaration below it
+help: write `//cb:build`
+  |
+1 | //cb:build linux
+  |       ~~
+
+cb: found 1 error; run `cb explain E1110` to read more about it

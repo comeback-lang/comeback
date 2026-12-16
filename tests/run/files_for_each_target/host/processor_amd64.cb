@@ -1,0 +1,7 @@
+package host
+
+// Processor is the processor the program runs on.
+const Processor = "amd64"
+
+// Wide says that a pointer has 64 bits.
+const Wide = true

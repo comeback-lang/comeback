@@ -722,7 +722,7 @@ func nameKinds(t *testing.T) resolvedNames {
 	kinds := map[string]string{}
 	names := resolvedNames{kind: kinds, clone: map[string]bool{}, files: map[string]bool{}}
 	for _, c := range cases {
-		prog, found := load.Load(c.Target())
+		prog, found := load.Load(c.Target(), target.Native)
 		if len(found) > 0 || len(prog.Packages) == 0 {
 			continue
 		}

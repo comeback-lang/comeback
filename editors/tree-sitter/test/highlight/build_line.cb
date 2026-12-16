@@ -1,0 +1,7 @@
+// A build line is a directive about the whole file.
+
+//cb:build linux && !arm64
+// <- comment.directive
+
+package main
+// <- keyword.import

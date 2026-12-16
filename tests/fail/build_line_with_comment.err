@@ -1,0 +1,9 @@
+error[E1113]: unexpected `/` in a `//cb:build` line
+  at fail/build_line_with_comment.cb:1:18
+  |
+1 | //cb:build linux // the calls below are those of Linux
+  |                  ^ `&&` or `||` is expected here
+  |
+note: a `//cb:build` line holds its conditions and nothing else: a comment about it goes on a line of its own
+
+cb: found 1 error; run `cb explain E1113` to read more about it

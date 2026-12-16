@@ -1,0 +1,18 @@
+package main
+
+import (
+	fds "example.com/app/files"
+	"example.com/app/net"
+)
+
+func pall(n int) int { return n }
+
+func main() {
+	println(poll(3))
+	println(net.Wait(4))
+	f := fds.Open(5)
+	println(f.Number())
+	println(f.Ready())
+	println(pall(6))
+	println(nowhere)
+}

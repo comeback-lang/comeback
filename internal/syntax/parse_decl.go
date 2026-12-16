@@ -1121,23 +1121,17 @@ func (p *parser) directive(span source.Span, next Token, starts map[int]int32) {
 			Primary: diag.Label{Span: span, Text: "this version of cb knows no directive of this name"},
 			Notes:   []string{"a line comment that starts with `//cb:` is a directive: a word to the compiler about the declaration below it"},
 		}
-		if near, ok := nearDirective(name); ok {
+		if near, ok := nearDirective(name, atHead(text, p.file.Part(span.Start).Start, span.Start) == span.Start); ok {
 			d.Primary.Span = nameSpan
 			d.Fixes = []diag.Fix{{Span: nameSpan, Replacement: near, Text: "write `//cb:" + near + "`"}}
 		} else {
-			d.Help = []string{"the directive of this version is `//cb:nopreempt`; a comment that is no directive has a space after `//`"}
+			d.Help = []string{"the directives of this version are `//cb:build`, above the `package` clause, and `//cb:nopreempt`, above a function; a comment that is no directive has a space after `//`"}
 		}
 		p.directiveFailed(d)
 		return
 	}
 	if name == "build" {
-		p.directiveFailed(diag.Diagnostic{
-			Code:    diag.NotImplemented,
-			Message: "`//cb:build` lines are not supported yet",
-			Primary: diag.Label{Span: span, Text: "not supported by this version of cb"},
-			Notes:   []string{"this is part of the comeback language, but this version of cb does not compile it yet"},
-			Help:    []string{"until then every file of a package is built for every target; keep what differs between targets apart by other means"},
-		})
+		p.buildLine(span, next, remove)
 		return
 	}
 	// The lines between the directive and the token after it hold only directives.
@@ -1220,6 +1214,80 @@ func (p *parser) directive(span source.Span, next Token, starts map[int]int32) {
 	p.tree.Directives = append(p.tree.Directives, Directive{Span: span, Name: name, Decl: decl})
 }
 
+// buildLine checks a `//cb:build` line: that it stands at the head of its file, once,
+// and that its expression can be read and names only what is known. The loader reads
+// the same line to tell whether the file is built, and reports nothing about it.
+func (p *parser) buildLine(span source.Span, next Token, remove []diag.Fix) {
+	text := p.file.Text
+	part := p.file.Part(span.Start)
+	lines := BuildLines(text, part.Start, part.Start+len(part.Text))
+	at := -1
+	for i, line := range lines {
+		if line.Start == span.Start {
+			at = i
+		}
+	}
+	if at < 0 {
+		d := diag.Diagnostic{
+			Code:    diag.MisplacedDirective,
+			Message: "the directive `//cb:build` does not stand at the head of its file",
+			Primary: diag.Label{Span: span, Text: "a `//cb:build` line stands above the `package` clause"},
+			Notes:   []string{"a `//cb:build` line says for which targets the whole file is built, so it comes first: only blank lines and line comments may stand above it"},
+			Help:    []string{"move the line to the top of the file"},
+		}
+		// What stands above it, where that is the reason.
+		first := atHead(text, part.Start, span.Start)
+		switch {
+		case first < span.Start && hasPrefix(text[first:], "/*"):
+			stop := first + 2
+			for stop < span.Start && !hasPrefix(text[stop:], "*/") && text[stop] != '\n' {
+				stop++
+			}
+			if hasPrefix(text[stop:], "*/") {
+				stop += 2
+			}
+			d.Related = []diag.Label{{Span: source.Span{Start: first, End: stop}, Text: "a block comment stands above it; a comment of lines that start with `//` may"}}
+		case first < span.Start:
+			stop := first
+			for stop < span.Start && text[stop] != ' ' && text[stop] != '\t' && text[stop] != '\r' && text[stop] != '\n' {
+				stop++
+			}
+			d.Related = []diag.Label{{Span: source.Span{Start: first, End: stop}, Text: "the file starts here"}}
+		}
+		p.directiveFailed(d)
+		return
+	}
+	if at > 0 {
+		prefix := len(buildPrefix)
+		one := p.file.Slice(source.Span{Start: lines[0].Start + prefix, End: lines[0].End})
+		two := p.file.Slice(source.Span{Start: span.Start + prefix, End: lines[at].End})
+		p.directiveFailed(diag.Diagnostic{
+			Code:    diag.DirectiveMisused,
+			Message: "`//cb:build` is written twice in one file",
+			Primary: diag.Label{Span: span, Text: "a file has one `//cb:build` line"},
+			Related: []diag.Label{{Span: lines[0], Text: "the first one"}},
+			Help:    []string{"say both in one line: `//cb:build (" + trimBlanks(one) + ") && (" + trimBlanks(two) + ")` where both must hold, with `||` where one is enough"},
+			Fixes:   remove,
+		})
+		return
+	}
+	_, diags := ParseBuildLine(text, lines[at])
+	for _, d := range diags {
+		p.directiveFailed(d)
+	}
+}
+
+func trimBlanks(text string) string {
+	from, to := 0, len(text)
+	for from < to && (text[from] == ' ' || text[from] == '\t') {
+		from++
+	}
+	for to > from && (text[to-1] == ' ' || text[to-1] == '\t') {
+		to--
+	}
+	return text[from:to]
+}
+
 // directiveFailed reports a mistake in a directive. The file is parsed by then, so the
 // message is added whatever the parser last said.
 func (p *parser) directiveFailed(d diag.Diagnostic) {
@@ -1228,14 +1296,14 @@ func (p *parser) directiveFailed(d diag.Diagnostic) {
 }
 
 // nearDirective returns the directive of this version that a name most likely stands
-// for, when one is at most two letters away.
-func nearDirective(name string) (string, bool) {
+// for, when one is at most two letters away. head says that it stands at the head of its
+// file, the one place where `//cb:build` stands: elsewhere a fix that wrote that name
+// would lead to another error.
+func nearDirective(name string, head bool) (string, bool) {
 	best := ""
 	least := 3
 	for _, k := range knownDirectives {
-		if k == "build" {
-			// Known and refused in this version: a fix that leads to another
-			// error is no fix.
+		if k == "build" && !head {
 			continue
 		}
 		if d := editDistance(name, k); d < least {

@@ -1,0 +1,10 @@
+error[E0203]: the program has no function `main`
+  at fail/main_declared_for_other_target/app.cb:1:9
+  |
+1 | package main
+  |         ^^^^ `package main` is a program, and a program starts in `main`
+  |
+note: `main` is declared in `main_unix.cb`, which is not built for wasm32-wasip1
+help: declare it for this target too, in a file for `wasip1` or in one that is built for every target
+
+cb: found 1 error; run `cb explain E0203` to read more about it

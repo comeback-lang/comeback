@@ -1,0 +1,6 @@
+//cb:build !unix
+
+package host
+
+// Unix says that the system is one of the family.
+const Unix = false

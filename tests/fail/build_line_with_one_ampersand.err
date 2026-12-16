@@ -1,0 +1,12 @@
+error[E1113]: unexpected `&` in a `//cb:build` line
+  at fail/build_line_with_one_ampersand.cb:1:18
+  |
+1 | //cb:build linux & amd64
+  |                  ^ a single `&` joins nothing in a `//cb:build` line
+  |
+help: write `&&`
+  |
+1 | //cb:build linux && amd64
+  |                   +
+
+cb: found 1 error; run `cb explain E1113` to read more about it

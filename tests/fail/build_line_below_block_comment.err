@@ -1,0 +1,13 @@
+error[E1111]: the directive `//cb:build` does not stand at the head of its file
+  at fail/build_line_below_block_comment.cb:3:1
+  |
+1 | /* This file is for Linux. */
+  | ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ a block comment stands above it; a comment of lines that start with `//` may
+2 |
+3 | //cb:build linux
+  | ^^^^^^^^^^^^^^^^ a `//cb:build` line stands above the `package` clause
+  |
+note: a `//cb:build` line says for which targets the whole file is built, so it comes first: only blank lines and line comments may stand above it
+help: move the line to the top of the file
+
+cb: found 1 error; run `cb explain E1111` to read more about it

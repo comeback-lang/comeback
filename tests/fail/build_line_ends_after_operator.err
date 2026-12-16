@@ -1,0 +1,9 @@
+error[E1113]: a `//cb:build` line ends where a condition is expected
+  at fail/build_line_ends_after_operator.cb:1:18
+  |
+1 | //cb:build linux &&
+  |                  ^^ a name, `!` or `(` is expected after this `&&`
+  |
+note: a `//cb:build` line has the names of systems and processors, with `!` for not, `&&` for and, `||` for or, and parentheses
+
+cb: found 1 error; run `cb explain E1113` to read more about it

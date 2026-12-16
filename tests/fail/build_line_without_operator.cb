@@ -1,0 +1,7 @@
+//cb:build linux darwin
+
+package main
+
+func main() {
+	println(1)
+}

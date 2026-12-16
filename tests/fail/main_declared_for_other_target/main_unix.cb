@@ -1,0 +1,5 @@
+//cb:build unix
+
+package main
+
+func main() { hello() }

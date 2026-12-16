@@ -1,0 +1,7 @@
+package main
+
+//cb:build linux
+
+func main() {
+	println(1)
+}

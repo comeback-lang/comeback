@@ -284,6 +284,7 @@
 
 (comment) @comment
 
-; A directive, a word to the compiler about the declaration below it: //cb:nopreempt.
+; A directive, a word to the compiler about the declaration below it, as //cb:nopreempt,
+; or about the whole file, as //cb:build.
 ((comment) @comment.directive
   (#match? @comment.directive "^//cb:"))

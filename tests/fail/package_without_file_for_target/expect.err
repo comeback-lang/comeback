@@ -1,0 +1,9 @@
+error[E0919]: no file of the package in `fail/package_without_file_for_target` is built for wasm32-wasip1
+note: `main_darwin_arm64.cb` is left out: its name ends in `_darwin_arm64`
+note: `main_linux.cb` is left out: its name ends in `_linux`
+note: `main_windows.cb` is left out: its name ends in `_windows`
+note: `other.cb` is left out: its line `//cb:build unix && !(linux || darwin)` does not hold for wasm32-wasip1
+note: the names that hold for wasm32-wasip1 are `wasip1` and `wasm`
+help: add a file for this target, or one for every target, with no system and no processor in its name and no `//cb:build` line
+
+cb: found 1 error; run `cb explain E0919` to read more about it

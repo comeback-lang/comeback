@@ -1,0 +1,12 @@
+error[E1113]: `!` is written twice in a `//cb:build` line
+  at fail/build_line_not_twice.cb:1:12
+  |
+1 | //cb:build !!linux
+  |            ^^ the second one undoes the first
+  |
+help: remove both
+  |
+1 | //cb:build !!linux
+  |            --
+
+cb: found 1 error; run `cb explain E1113` to read more about it

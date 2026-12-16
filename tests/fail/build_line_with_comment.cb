@@ -1,0 +1,7 @@
+//cb:build linux // the calls below are those of Linux
+
+package main
+
+func main() {
+	println(1)
+}

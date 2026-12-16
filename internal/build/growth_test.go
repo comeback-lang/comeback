@@ -59,7 +59,7 @@ func cleanupBlocks(f mir.Func) []bool {
 // measures no time, so that it says the same on every machine.
 func TestTheCleanupOfALongLiteralGrowsWithItsLength(t *testing.T) {
 	size := func(n int) int {
-		prog, found := load.Single(source.New("long.cb", longLiteral(n)))
+		prog, found := load.Single(source.New("long.cb", longLiteral(n)), target.Native)
 		program, _, diags := front(prog, found, target.Native, true)
 		if len(diags) != 0 {
 			t.Fatalf("%d elements: unexpected diagnostics: %+v", n, diags)

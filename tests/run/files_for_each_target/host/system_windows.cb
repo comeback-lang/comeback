@@ -1,0 +1,4 @@
+package host
+
+// System is the system the program runs on.
+const System = "windows"

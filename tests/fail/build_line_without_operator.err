@@ -1,0 +1,11 @@
+error[E1113]: two conditions of a `//cb:build` line have nothing between them
+  at fail/build_line_without_operator.cb:1:18
+  |
+1 | //cb:build linux darwin
+  |            ~~~~~ the condition before it ends here
+  |                  ^^^^^^ `&&` or `||` is expected before this
+  |
+note: a space joins nothing in a `//cb:build` line; in the `// +build` lines of older Go it stood for or
+help: write `&&` where both must hold, and `||` where one is enough
+
+cb: found 1 error; run `cb explain E1113` to read more about it

@@ -1,0 +1,4 @@
+package clock
+
+// Now returns the time.
+func Now() int { return 1 }

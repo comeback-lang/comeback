@@ -1,0 +1,6 @@
+//cb:build linux || darwin
+
+package net
+
+// Wait waits.
+func Wait(n int) int { return n * Waits }

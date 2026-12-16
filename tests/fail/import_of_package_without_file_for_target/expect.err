@@ -1,0 +1,12 @@
+error[E0919]: no file of package `example.com/app/clock` is built for wasm32-wasip1
+  at fail/import_of_package_without_file_for_target/main.cb:3:8
+  |
+3 | import "example.com/app/clock"
+  |        ^^^^^^^^^^^^^^^^^^^^^^^ every file of this package is for another target
+  |
+note: `clock_linux.cb` is left out: its name ends in `_linux`
+note: `clock_mac.cb` is left out: its line `//cb:build darwin` does not hold for wasm32-wasip1
+note: the names that hold for wasm32-wasip1 are `wasip1` and `wasm`
+help: add a file for this target, or one for every target, with no system and no processor in its name and no `//cb:build` line
+
+cb: found 1 error; run `cb explain E0919` to read more about it

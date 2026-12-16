@@ -53,8 +53,8 @@ The words comeback has for C, `extern` and `blocking`, are captured as
 `@keyword.modifier`, and so is `unsafe` where it is a keyword; where it is a name it is
 captured as the name it is, the package in `unsafe.Pointer`. The `enum` of a closed enum
 is captured as `@keyword.type`, with `struct`. A directive, a line comment that starts
-with `//cb:` such as `//cb:nopreempt`, is captured as `@comment.directive`, which falls
-back to `@comment`.
+with `//cb:` such as `//cb:nopreempt` or `//cb:build linux && amd64`, is captured as
+`@comment.directive`, which falls back to `@comment`.
 
 ## Tests
 

@@ -11,6 +11,7 @@ import (
 	"github.com/comeback-lang/comeback/internal/load"
 	"github.com/comeback-lang/comeback/internal/source"
 	"github.com/comeback-lang/comeback/internal/syntax"
+	"github.com/comeback-lang/comeback/internal/target"
 )
 
 // leftOut looks, when the checker found names that nothing declares, at the files of
@@ -20,7 +21,11 @@ import (
 // text but in what was built, and one message says so for all the names: where the
 // first of them is used, which file declares it, and what to do. The same is said of
 // a program without `main` when a file that was not named has it.
-func leftOut(prog load.Program, diags []diag.Diagnostic) []diag.Diagnostic {
+//
+// A file of another target is not looked at here: forOtherTargets has seen to it where
+// the build is the directory, and where it is the files that were named, the name or the
+// line of such a file says that it was left out on purpose.
+func leftOut(prog load.Program, diags []diag.Diagnostic, on target.Target) []diag.Diagnostic {
 	if prog.Target < 0 || prog.Target >= len(prog.Packages) {
 		return diags
 	}
@@ -43,7 +48,7 @@ func leftOut(prog load.Program, diags []diag.Diagnostic) []diag.Diagnostic {
 			names = append(names, filepath.Base(parts[f].Path))
 		}
 	}
-	declared := declaredOutside(prog, pkg, built)
+	declared := declaredOutside(prog, pkg, built, on)
 	if len(declared) == 0 {
 		return diags
 	}
@@ -120,7 +125,7 @@ func leftOut(prog load.Program, diags []diag.Diagnostic) []diag.Diagnostic {
 // A directory of programs that have nothing to do with each other, each in a file of
 // its own, is built file by file, and a name that one of them lacks is not explained
 // by what another one happens to declare.
-func declaredOutside(prog load.Program, pkg load.Package, built map[string]bool) map[string]string {
+func declaredOutside(prog load.Program, pkg load.Package, built map[string]bool, on target.Target) map[string]string {
 	declared := map[string]string{}
 	entries, err := host.ListDir(pkg.Dir)
 	if err != nil {
@@ -152,6 +157,9 @@ func declaredOutside(prog load.Program, pkg load.Package, built map[string]bool)
 	for _, name := range files {
 		text, err := host.ReadSource(filepath.Join(pkg.Dir, name))
 		if err != nil {
+			continue
+		}
+		if load.WhyLeftOut(name, text, on) != "" {
 			continue
 		}
 		for _, n := range topLevelNames(source.New(name, text), pkg.Name) {

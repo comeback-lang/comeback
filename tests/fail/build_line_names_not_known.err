@@ -1,0 +1,47 @@
+error[E1114]: `linx` in a `//cb:build` line names no system and no processor
+  at fail/build_line_names_not_known.cb:1:12
+  |
+1 | //cb:build linx && x86_64 || macos && !debug
+  |            ^^^^ not a name that a `//cb:build` line knows
+  |
+note: the names are Go's: the systems `linux`, `darwin` and `wasip1`, the processors `amd64`, `arm64` and `wasm`, and `unix` for Linux and macOS; the other systems and processors that Go names are known too, and false on every target cb builds for
+note: tags of a user's own are not part of this version of comeback: a line can only ask about the target
+help: write `linux`
+  |
+1 | //cb:build linux && x86_64 || macos && !debug
+  |               +
+
+error[E1114]: `x86_64` in a `//cb:build` line names no system and no processor
+  at fail/build_line_names_not_known.cb:1:20
+  |
+1 | //cb:build linx && x86_64 || macos && !debug
+  |                    ^^^^^^ this is called `amd64` in a `//cb:build` line
+  |
+note: the names in a `//cb:build` line are those of Go
+help: write `amd64`
+  |
+1 | //cb:build linx && amd64 || macos && !debug
+  |                    ~~~
+
+error[E1114]: `macos` in a `//cb:build` line names no system and no processor
+  at fail/build_line_names_not_known.cb:1:30
+  |
+1 | //cb:build linx && x86_64 || macos && !debug
+  |                              ^^^^^ this is called `darwin` in a `//cb:build` line
+  |
+note: the names in a `//cb:build` line are those of Go
+help: write `darwin`
+  |
+1 | //cb:build linx && x86_64 || darwin && !debug
+  |                              ~~~~~~
+
+error[E1114]: `debug` in a `//cb:build` line names no system and no processor
+  at fail/build_line_names_not_known.cb:1:40
+  |
+1 | //cb:build linx && x86_64 || macos && !debug
+  |                                        ^^^^^ not a name that a `//cb:build` line knows
+  |
+note: the names are Go's: the systems `linux`, `darwin` and `wasip1`, the processors `amd64`, `arm64` and `wasm`, and `unix` for Linux and macOS; the other systems and processors that Go names are known too, and false on every target cb builds for
+note: tags of a user's own are not part of this version of comeback: a line can only ask about the target
+
+cb: found 4 errors; run `cb explain E1114` to read more about the first

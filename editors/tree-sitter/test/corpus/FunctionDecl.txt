@@ -260,3 +260,27 @@ func first[T any](s []T) T {
           (type_identifier))))
     (type_identifier)
     (block)))
+
+=============================================
+FunctionDecl: build line above package clause
+=============================================
+
+// The calls below are those of Linux.
+
+//cb:build linux && (amd64 || !arm64)
+
+package main
+
+func main() {}
+
+---
+
+(source_file
+  (comment)
+  (comment)
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block)))

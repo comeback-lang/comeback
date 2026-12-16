@@ -92,6 +92,15 @@ var Wasm32 = Target{
 	Processor: "wasm32",
 }
 
+// BuildNames returns the names of the target's system and of its processor as the name
+// of a file and a `//cb:build` line write them, which are Go's.
+func (t Target) BuildNames() (string, string) {
+	if t.WASI {
+		return "wasip1", "wasm"
+	}
+	return t.System, t.Processor
+}
+
 // Lookup returns the target of a name, as written after --target.
 func Lookup(name string) (Target, bool) {
 	for _, t := range Others() {

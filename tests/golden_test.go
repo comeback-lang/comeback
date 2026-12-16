@@ -420,6 +420,8 @@ func TestCompat(t *testing.T) {
 					if err := os.MkdirAll(filepath.Dir(to), 0o755); err != nil {
 						return err
 					}
+					// A build line says the same in both languages, after a name of its own.
+					data = bytes.ReplaceAll(data, []byte("//cb:build "), []byte("//go:build "))
 					return os.WriteFile(to, data, 0o644)
 				})
 				if err != nil {

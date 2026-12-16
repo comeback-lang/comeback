@@ -1,0 +1,15 @@
+error[E1112]: `//cb:build` is written twice in one file
+  at fail/build_line_twice.cb:4:1
+  |
+3 | //cb:build unix
+  | ~~~~~~~~~~~~~~~ the first one
+4 | //cb:build !arm64 || linux
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^ a file has one `//cb:build` line
+  |
+help: say both in one line: `//cb:build (unix) && (!arm64 || linux)` where both must hold, with `||` where one is enough
+help: remove the directive
+  |
+4 | //cb:build !arm64 || linux
+  | --------------------------
+
+cb: found 1 error; run `cb explain E1112` to read more about it

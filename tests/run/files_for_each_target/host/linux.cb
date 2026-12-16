@@ -1,0 +1,4 @@
+package host
+
+// Everywhere is in a file that is called after a system, and is built for all of them.
+const Everywhere = 1

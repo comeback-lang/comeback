@@ -147,6 +147,23 @@ test('unsafe is a name everywhere else', () => {
   }
 });
 
+test('the condition of a build line is named part by part', () => {
+  const line = '//cb:build linux && !(arm64 || unix)';
+  const { tokens } = grammar.tokenizeLine(line, textmate.INITIAL);
+  const withScope = (scope) => tokens.filter((t) => t.scopes.includes(scope)).map((t) => line.slice(t.startIndex, t.endIndex));
+  assert.deepEqual(withScope('keyword.other.directive.comeback'), ['cb:build']);
+  assert.deepEqual(withScope('keyword.other.directive.target.comeback'), ['linux', 'arm64', 'unix']);
+  assert.deepEqual(withScope('keyword.other.directive.operator.comeback'), ['&&', '!', '||']);
+  for (const t of tokens) {
+    assert.ok(t.scopes.includes('comment.line.double-slash.comeback'));
+  }
+  // The line after it starts outside the comment.
+  const next = grammar.tokenizeLine('package net', grammar.tokenizeLine(line, textmate.INITIAL).ruleStack).tokens;
+  for (const t of next) {
+    assert.ok(!t.scopes.includes('comment.line.double-slash.comeback'));
+  }
+});
+
 test('a directive is a comment, and its name stands out in it', () => {
   const directive = grammar.tokenizeLine('//cb:nopreempt', textmate.INITIAL).tokens;
   const named = directive.filter((t) => t.scopes.includes('keyword.other.directive.comeback'));

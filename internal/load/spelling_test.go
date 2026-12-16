@@ -4,6 +4,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/comeback-lang/comeback/internal/target"
 )
 
 // TestSpell tells how two names that are alike differ: by case, by the Unicode form of
@@ -67,7 +69,7 @@ func TestImportPathInFormOfDirectory(t *testing.T) {
 			"main.cb":               "package main\n\nimport \"" + c.imported + "\"\n\nfunc main() {}\n",
 			c.dir + "/\u00FCber.cb": "package \u00FCber\n",
 		})
-		_, diags := Load([]string{dir})
+		_, diags := Load([]string{dir}, target.Native)
 		if len(diags) != 1 || len(diags[0].Fixes) != 1 || diags[0].Fixes[0].Replacement != c.want {
 			t.Errorf("%+q: got %+v, want one message whose fix is %+q", c.imported, diags, c.want)
 			continue
@@ -101,7 +103,7 @@ func TestImportPathAmongDirectoriesInTwoForms(t *testing.T) {
 	if len(entries) != 5 {
 		t.Skip("the disk takes two forms of a letter for one")
 	}
-	_, diags := Load([]string{dir})
+	_, diags := Load([]string{dir}, target.Native)
 	if len(diags) != 1 || len(diags[0].Fixes) != 0 || len(diags[0].Help) != 1 {
 		t.Fatalf("got %+v, want one message with help and no fix", diags)
 	}
@@ -120,7 +122,7 @@ func TestImportPathsInTwoForms(t *testing.T) {
 		"\u00FCber/a.cb": "package \u00FCber\n",
 		"sketch/s.cb":    "package sketch\n\nimport \"example.com/app/u\u0308ber\"\n",
 	})
-	_, diags := Load([]string{dir})
+	_, diags := Load([]string{dir}, target.Native)
 	if len(diags) != 1 || len(diags[0].Fixes) != 1 || diags[0].Fixes[0].Replacement != "\"example.com/app/\u00FCber\"" {
 		t.Fatalf("got %+v, want one message whose fix is the path in form C", diags)
 	}

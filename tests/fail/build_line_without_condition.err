@@ -1,0 +1,10 @@
+error[E1113]: `//cb:build` does not say what the file is built for
+  at fail/build_line_without_condition.cb:1:1
+  |
+1 | //cb:build
+  | ^^^^^^^^^^ a condition is expected after `//cb:build`
+  |
+note: a `//cb:build` line has the names of systems and processors, with `!` for not, `&&` for and, `||` for or, and parentheses
+help: name the systems and processors the file is for, as in `//cb:build linux && amd64`; without the line, the file is built for every target
+
+cb: found 1 error; run `cb explain E1113` to read more about it

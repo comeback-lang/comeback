@@ -1,0 +1,12 @@
+package files
+
+// File is an open file.
+type File struct {
+	number int
+}
+
+// Open opens a file.
+func Open(n int) File { return File{number: n} }
+
+// Number returns the number of the file.
+func (f File) Number() int { return f.number }

@@ -148,6 +148,7 @@ const (
 	NoSourceFiles         = "E0916"
 	SeveralDirectories    = "E0917"
 	ConversionElsewhere   = "E0918"
+	NoFileForTarget       = "E0919"
 	TypeArgumentCount     = "E1001"
 	NullWithoutType       = "E1002"
 	OutsideUnsafe         = "E1003"
@@ -167,6 +168,8 @@ const (
 	UnknownDirective      = "E1110"
 	MisplacedDirective    = "E1111"
 	DirectiveMisused      = "E1112"
+	BuildLineUnreadable   = "E1113"
+	BuildLineName         = "E1114"
 	EnumSameValue         = "E1201"
 	NoSuchMember          = "E1202"
 	EnumOperator          = "E1203"
@@ -4553,6 +4556,30 @@ A value of the type is still compared, with a constant too, and read:
     if f == 3 { }
     switch f { case 3: }
 `},
+	{NoFileForTarget, "a package with no file for the target", `
+A file of a package is built for some targets only when its name ends in the name of a
+system or of a processor, or when a //cb:build line above its package clause says so. A
+package of which every file is left out this way has nothing to build on the target.
+
+Example of the mistake, with net_linux.cb and net_darwin.cb as the only files of package
+net, built with cb build --target=wasm32-wasip1:
+
+    import "example.com/app/net"
+
+The message lists each file with what leaves it out. Add a file for the target, with the
+functions that the other files have too:
+
+    net_wasip1.cb
+
+or give what is the same everywhere a file of its own, with no system and no processor in
+its name:
+
+    net.cb
+
+The names of systems are linux, darwin and wasip1, those of processors amd64, arm64 and
+wasm. A file that is named on the command line is built whatever its name says, so cb
+check net_linux.cb checks that file on any machine.
+`},
 	{TypeArgumentCount, "unsafe.Ptr or unsafe.Cell without its one type argument", `
 Two types of package unsafe take a type argument in brackets: unsafe.Ptr[T], a raw
 pointer to a T, and unsafe.Cell[T], storage for one T. Each takes exactly one, and
@@ -5130,7 +5157,9 @@ comment has by convention:
 A directive applies to one declaration: the one directly below it. It stands on a line
 of its own, at the top level of a file, and between it and the declaration there are
 only other directives. The doc comment of the declaration comes first, then the
-directives, then the declaration.
+directives, then the declaration. Only //cb:build stands elsewhere: it is about the whole
+file, so it stands above the package clause, with nothing but blank lines and line
+comments above it.
 
 Example of the mistake:
 
@@ -5144,6 +5173,12 @@ Move the directive to the line above the declaration:
     // spin waits for the flag.
     //cb:nopreempt
     func spin() { }
+
+A //cb:build line goes to the top of the file:
+
+    //cb:build linux && amd64
+
+    package net
 `},
 	{DirectiveMisused, "a directive on a declaration it does not apply to, or written wrongly", `
 Each directive says where it applies and what it takes.
@@ -5166,6 +5201,61 @@ Remove the directive, or move it to the function it was meant for:
 
 The directive is for the code of the runtime and the standard library, which must run
 some steps without a switch in between. A function of a program has no use for it.
+
+//cb:build says for which targets a file is built, and a file has one such line. Two
+conditions are written as one:
+
+    //cb:build unix && !arm64
+`},
+	{BuildLineUnreadable, "a //cb:build line that cannot be read", `
+A //cb:build line has one condition on the target: the names of systems and processors,
+with ! for not, && for and, || for or, and parentheses. The file is part of its package
+where the condition holds.
+
+Example of the mistake:
+
+    //cb:build linux darwin
+
+    package net
+
+A space joins nothing. Write which of the two is meant:
+
+    //cb:build linux || darwin
+
+    package net
+
+Nothing follows the condition. A comment about it goes on a line of its own above it:
+
+    // The system calls below have these numbers on amd64 only.
+    //cb:build linux && amd64
+
+    package net
+`},
+	{BuildLineName, "a name that a //cb:build line does not know", `
+The names in a //cb:build line are those of Go:
+
+    systems       linux, darwin, wasip1
+    processors    amd64, arm64, wasm
+    a family      unix, which holds on linux and on darwin
+
+The other systems and processors that Go names, such as windows, freebsd or riscv64, are
+known too, and hold on no target that cb builds for. Any other name is a mistake: taken
+for a condition that never holds, it would leave the file out of every build in silence.
+
+Example of the mistake:
+
+    //cb:build macos
+
+    package net
+
+Write the name the system has here:
+
+    //cb:build darwin
+
+    package net
+
+Tags of a program's own, which Go sets with its flag -tags, are not part of this version.
+To keep a file out of every build, start its name with an underscore.
 `},
 	{EnumSameValue, "two members of a closed enum with the same value", `
 The members of a closed enum are its values. Each has a value of its own: a switch

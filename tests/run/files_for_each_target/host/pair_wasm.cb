@@ -1,0 +1,6 @@
+//cb:build wasip1 && (wasm || arm64)
+
+package host
+
+// Pair returns the system and the processor.
+func Pair() string { return "wasip1/wasm" }

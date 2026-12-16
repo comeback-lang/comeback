@@ -1,0 +1,10 @@
+// Files for the machines cb runs on.
+
+//cb:build unix
+//cb:build !arm64 || linux
+
+package main
+
+func main() {
+	println(1)
+}

@@ -46,7 +46,7 @@ type Options struct {
 // MIR. Each pass runs only when the passes before it found nothing, so no message is
 // ever about a mistake that was already reported.
 func Middle(file source.File) (mir.Program, []diag.Diagnostic) {
-	prog, found := load.Single(file)
+	prog, found := load.Single(file, target.Native)
 	program, _, diags := middle(prog, found, target.Native, true)
 	return program, diags
 }
@@ -57,7 +57,7 @@ func Middle(file source.File) (mir.Program, []diag.Diagnostic) {
 // so that the model judges the program the ownership checker judges, also one the
 // checker rejects. A mistake found before lowering is returned as cb build reports it.
 func Lowered(targets []string) (mir.Program, []diag.Diagnostic) {
-	prog, found := load.Load(targets)
+	prog, found := load.Load(targets, target.Native)
 	lowered, _, diags := front(prog, found, target.Native, true)
 	return lowered, diags
 }
@@ -114,7 +114,7 @@ func front(prog load.Program, found []diag.Diagnostic, on target.Target, asProgr
 		tree, info, checkDiags = check.CheckPackage(tree, packages, imports, prog.Target, on)
 	}
 	if len(checkDiags) > 0 {
-		return mir.Program{}, prog.File, leftOut(prog, checkDiags)
+		return mir.Program{}, prog.File, leftOut(prog, forOtherTargets(prog, checkDiags, on), on)
 	}
 	lowered := lower.Lower(tree, info)
 	for i := range lowered.Files {
@@ -260,7 +260,7 @@ func fileError(message string, err error) []diag.Diagnostic {
 func analyze(opts Options, asProgram bool) (mir.Program, source.File, []diag.Diagnostic) {
 	targets := []string{opts.Source}
 	targets = append(targets, opts.More...)
-	prog, found := load.Load(targets)
+	prog, found := load.Load(targets, opts.Target)
 	return middle(prog, found, opts.Target, asProgram)
 }
 
