@@ -39,10 +39,10 @@ test:
 # Golden, must-fail and MIR suites, run through the freshly built cb. After the cases,
 # every fix the compiler offers in a must-fail case is applied and the result compiled,
 # what the README shows is run, and the exit program of the closed enums is given one
-# more member. Last, clang is asked for the widths of the types of package `c` on every
-# target.
+# more member. Then clang is asked for the widths of the types of package `c` on every
+# target. Last, the debug line information of every run case is read back.
 golden: build
-    CB_GOLDEN=1 CB_BIN="{{justfile_directory()}}/{{bin}}" go test ./tests -run '^(TestGolden|TestCheck|TestFixes|TestReadme|TestTwoNamesForAMap|TestLargeFrameIsReported|TestCTypesAgreeWithClang|TestAddingAMemberBreaksEverySwitch|TestRuntimeTexts|TestRuntimeReadsTables)$' -count=1 -v
+    CB_GOLDEN=1 CB_BIN="{{justfile_directory()}}/{{bin}}" go test ./tests -run '^(TestGolden|TestCheck|TestFixes|TestReadme|TestTwoNamesForAMap|TestLargeFrameIsReported|TestCTypesAgreeWithClang|TestAddingAMemberBreaksEverySwitch|TestRuntimeTexts|TestRuntimeReadsTables|TestLines|TestSymbolizer)$' -count=1 -v
 
 # Rewrite the golden expectation files from what cb produces now. Review the diff afterwards.
 golden-update: build

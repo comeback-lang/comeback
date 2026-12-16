@@ -119,6 +119,11 @@ func Global(name string) string {
 	return "@" + quoted(name)
 }
 
+// String returns a text as metadata has it: in quotes, with what LLVM escapes.
+func String(text string) string {
+	return quoted(text)
+}
+
 // Bytes returns a character array constant, as c"Hello\0A".
 func Bytes(text string) string {
 	return "c" + quoted(text)

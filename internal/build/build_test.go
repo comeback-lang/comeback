@@ -375,7 +375,7 @@ echo 'warning: something harmless' >&2
 		t.Fatal(err)
 	}
 	for _, line := range strings.Split(string(marked), "\n") {
-		if strings.HasPrefix(line, "define ") && !strings.HasSuffix(line, " sanitize_address {") {
+		if strings.HasPrefix(line, "define ") && !strings.Contains(line, " sanitize_address ") {
 			t.Errorf("a function is not marked for the sanitizer: %s", line)
 		}
 	}

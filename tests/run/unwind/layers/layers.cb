@@ -1,0 +1,65 @@
+// Package layers holds the four functions below the one that recovers. Each of them
+// defers two calls and owns values of both classes: an array and a count, which are
+// copied, and a file, a slice and a string, which are moved.
+package layers
+
+// A File is a value with a cleanup method: it has to be closed exactly once.
+type File struct {
+	Name  string
+	lines []string
+}
+
+// New opens a file.
+func New(name string) File {
+	println("  open", name)
+	return File{Name: name, lines: []string{name + " line 1", name + " line 2"}}
+}
+
+func (f inout File) cleanup() {
+	println("  close", f.Name, "with", len(f.lines), "lines")
+}
+
+// Second lends its file to the next layer.
+func Second(values []int, at int) int {
+	defer println("  second: deferred first")
+	f := New("second.txt")
+	defer func() { println("  second: deferred last, still has", f.Name) }()
+	marks := [3]int{1, 2, 3}
+	return third(&f, values, at) + marks[0]
+}
+
+// third gives a value away before the next layer is called, and keeps another.
+func third(f inout File, values []int, at int) int {
+	defer note("third", "deferred first")
+	given, kept := New("given.txt"), New("kept.txt")
+	defer note("third", "deferred last")
+	f.lines = append(f.lines, "third was here")
+	return fourth(given, values, at) + len(kept.Name)
+}
+
+// fourth owns what it was given, and a map of files.
+func fourth(f sink File, values []int, at int) int {
+	count := 0
+	defer func() { println("  fourth: deferred first, count", count) }()
+	files := map[string]File{"map": New("map.txt")}
+	defer func() { println("  fourth: deferred last, count", count) }()
+	for i := range 3 {
+		temporary := New("temporary.txt")
+		count += i + len(temporary.lines)
+		if i == 1 {
+			count += fifth(values, at)
+		}
+	}
+	return count + len(files) + len(f.Name)
+}
+
+// fifth is where the panic is raised, by an index.
+func fifth(values []int, at int) int {
+	held := new(New("heap.txt"))
+	defer println("  fifth: deferred first")
+	text := held.Name + "!"
+	defer note("fifth", text)
+	return values[at]
+}
+
+func note(who string, text string) { println("  " + who + ": " + text) }

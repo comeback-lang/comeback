@@ -34,6 +34,7 @@ import (
 type Options struct {
 	Sanitize bool          // mark every function for AddressSanitizer
 	Target   target.Target // what the program is built for; the zero Target is the machine cb runs on
+	Lines    bool          // write debug line information: see lines.go
 	// wrong, when set, is a layout other than the target's, which the tests give the
 	// emitter to see the checks of the program catch it.
 	wrong types.Layout
@@ -114,6 +115,7 @@ type emitter struct {
 	span          source.Span // the statement being emitted
 	next          mir.Term    // how its block ends
 	bitsOf        []bool      // the locals that hold the bits of an unsigned number: see unsigned
+	lines         lines       // the debug line information of the module: see lines.go
 }
 
 // Emit returns the LLVM IR of a program.
@@ -138,6 +140,7 @@ func Emit(p mir.Program, opts Options) string {
 	e.ofC = rtir.CFunctions(e.on)
 	e.externs = map[string]string{}
 	e.m = llvmir.New(path.Base(strings.ReplaceAll(p.File.Path, "\\", "/")))
+	e.begin(e.mainFile())
 	for _, g := range p.Globals {
 		e.m.Variable(llvmir.Global(g.Name) + " = internal global " + e.ty(g.Type) + " zeroinitializer")
 	}
@@ -231,7 +234,7 @@ func Emit(p mir.Program, opts Options) string {
 		if shim == "" {
 			// Nothing in the module raises a panic and no call has a pad, so no frame is
 			// ever asked.
-			text = strings.ReplaceAll(text, personality+" {", " {")
+			text = strings.ReplaceAll(text, personality+" ", " ")
 		}
 		e.m.Define(text)
 	}
@@ -242,7 +245,7 @@ func Emit(p mir.Program, opts Options) string {
 		define(text)
 	}
 	define(strings.Replace(entry, roomsHere+"\n", strings.Join(first, "\n"), 1))
-	return e.m.Text()
+	return e.locate(e.m.Text())
 }
 
 // probed makes a function touch every page of its frame on the way down, so that a
@@ -336,7 +339,7 @@ func (e *emitter) define(comment string, name string, params []string, lines []s
 			// the linker to look for.
 			inline = " alwaysinline"
 		}
-		out = append(out, "define internal void "+name+"("+list+")"+inline+e.attributes()+e.personality()+" {", "entry:")
+		out = append(out, "define internal void "+name+"("+list+")"+inline+e.attributes()+e.personality()+e.entered()+" {", "entry:")
 		out = append(out, lines...)
 		out = append(out, "}")
 		return strings.Join(out, "\n")
@@ -354,7 +357,7 @@ func (e *emitter) define(comment string, name string, params []string, lines []s
 	}
 	out = append(out, "  call void "+e.rt("cb.stack.room")+"(i64 "+strconv.FormatInt(e.frame, 10)+", ptr "+e.m.Constant(text)+", i64 "+strconv.Itoa(len(text))+", ptr "+pos+", i64 "+size+")")
 	out = append(out, "  call void "+inner+"("+list+")", "  ret void", "}")
-	out = append(out, "define internal void "+inner+"("+list+") noinline"+e.attributes()+e.personality()+" {", "entry:")
+	out = append(out, "define internal void "+inner+"("+list+") noinline"+e.attributes()+e.personality()+e.entered()+" {", "entry:")
 	out = append(out, lines...)
 	out = append(out, "}")
 	return strings.Join(out, "\n")
@@ -528,7 +531,7 @@ func (e *emitter) label(prefix string) string {
 }
 
 func (e *emitter) line(text string) {
-	e.body = append(e.body, "  "+text)
+	e.body = append(e.body, "  "+text+e.located())
 }
 
 func (e *emitter) mark(label string) {
@@ -559,6 +562,7 @@ func (e *emitter) function(at int32) string {
 	e.personal = !e.sealed
 	e.bitsOf = e.unsigned(f)
 	e.defers = ""
+	e.enter()
 	e.addr = make([]string, len(f.Locals))
 	e.direct = make([]string, len(f.Locals))
 	params := []string{}
@@ -603,6 +607,7 @@ func (e *emitter) function(at int32) string {
 		e.next = block.Term
 		for _, s := range block.Stmts {
 			e.span = s.Span
+			e.at(s.Span)
 			// A statement that may ask for memory says where it is first, for the
 			// message when there is none. Whether it may is known once it is
 			// emitted, so its lines are gathered apart and added after the note.
@@ -618,8 +623,10 @@ func (e *emitter) function(at int32) string {
 			before = append(before, e.body...)
 			e.body = before
 		}
+		e.at(block.Term.Span)
 		e.term(block.Term)
 	}
+	e.at(source.Span{Start: f.Span.End - 1, End: f.Span.End})
 	e.guard("cb made a mistake in " + f.Name + ": an index, a bound, a position, an alternative or an interface value is used without the check it needs; please report it")
 	e.close()
 	if e.sealed && e.flight.panics.Leaves[at] {
@@ -826,6 +833,14 @@ func (e *emitter) fileName(offset int) string {
 		return e.p.Files[i].Name
 	}
 	return path.Base(strings.ReplaceAll(e.p.File.Part(offset).Path, "\\", "/"))
+}
+
+// mainFile returns the name of the file that holds the function main of the program.
+func (e *emitter) mainFile() string {
+	if int(e.p.Main) < len(e.p.Funcs) {
+		return e.fileName(e.p.Funcs[e.p.Main].Span.Start)
+	}
+	return e.fileName(0)
 }
 
 // part returns field i of a value of an aggregate register type: a string or a slice.

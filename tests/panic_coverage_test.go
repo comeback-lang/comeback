@@ -132,6 +132,12 @@ var panicRules = []rule{
 	},
 	{
 		section:  unwinding,
+		rule:     "Decision 25: a program for a native target has debug line information, with the names of files that a panic prints and no folder of the machine (`TestLines` reads it back from every run case; `TestEveryCallHasAPlace` and `TestDroppedLinesAreAMistake` hold the compiler to what LLVM asks for)",
+		runs:     []use{{"panic_replaced", "panic("}},
+		onlyRuns: "what a debugger reads",
+	},
+	{
+		section:  unwinding,
 		rule:     "Decision 19: a panic in a deferred call leaves the function after the deferred calls that are left have run, and replaces the panic that was on its way, which the report shows first",
 		runs:     []use{{"panic_in_deferred_call_at_return", "defer "}, {"panic_replaced", "defer "}, {"panic_replaced_twice", "defer "}, {"panic_deferred_itself", "defer panic("}},
 		onlyRuns: "what happens when the program runs",

@@ -1,0 +1,88 @@
+at 1
+  open first.txt
+  open second.txt
+  open given.txt
+  open kept.txt
+  open map.txt
+  open temporary.txt
+  close temporary.txt with 2 lines
+  open temporary.txt
+  open heap.txt
+  fifth: heap.txt!
+  fifth: deferred first
+  close heap.txt with 2 lines
+  close temporary.txt with 2 lines
+  open temporary.txt
+  close temporary.txt with 2 lines
+  fourth: deferred last, count 29
+  fourth: deferred first, count 29
+  close map.txt with 2 lines
+  close given.txt with 2 lines
+  third: deferred last
+  third: deferred first
+  close kept.txt with 2 lines
+  second: deferred last, still has second.txt
+  second: deferred first
+  close second.txt with 3 lines
+  first: deferred last, before 9
+  first: nothing to recover, sum 48
+  close first.txt with 2 lines
+sum 48 true
+at 7
+  open first.txt
+  open second.txt
+  open given.txt
+  open kept.txt
+  open map.txt
+  open temporary.txt
+  close temporary.txt with 2 lines
+  open temporary.txt
+  open heap.txt
+  fifth: heap.txt!
+  fifth: deferred first
+  close heap.txt with 2 lines
+  fourth: deferred last, count 5
+  fourth: deferred first, count 5
+  close temporary.txt with 2 lines
+  close map.txt with 2 lines
+  close given.txt with 2 lines
+  third: deferred last
+  third: deferred first
+  close kept.txt with 2 lines
+  second: deferred last, still has second.txt
+  second: deferred first
+  close second.txt with 3 lines
+  first: deferred last, before 9
+  first: recovered: runtime error: index out of range [7] with length 3
+  close first.txt with 2 lines
+sum -1 false
+at 2
+  open first.txt
+  open second.txt
+  open given.txt
+  open kept.txt
+  open map.txt
+  open temporary.txt
+  close temporary.txt with 2 lines
+  open temporary.txt
+  open heap.txt
+  fifth: heap.txt!
+  fifth: deferred first
+  close heap.txt with 2 lines
+  close temporary.txt with 2 lines
+  open temporary.txt
+  close temporary.txt with 2 lines
+  fourth: deferred last, count 39
+  fourth: deferred first, count 39
+  close map.txt with 2 lines
+  close given.txt with 2 lines
+  third: deferred last
+  third: deferred first
+  close kept.txt with 2 lines
+  second: deferred last, still has second.txt
+  second: deferred first
+  close second.txt with 3 lines
+  first: deferred last, before 9
+  first: nothing to recover, sum 58
+  close first.txt with 2 lines
+sum 58 true

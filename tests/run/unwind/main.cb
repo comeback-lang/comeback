@@ -1,0 +1,39 @@
+package main
+
+import (
+	"example.com/app/layers"
+	"runtime"
+)
+
+// The exit program of milestone 7. A panic is raised five frames deep. Every frame defers
+// two calls and owns values of both classes. The calls run last in, first out, each frame
+// frees what it owns once, the top frame recovers and prints the value, and the program
+// goes on.
+
+// first is the frame that recovers.
+func first(values []int, at int) (sum int, ok bool) {
+	f := layers.New("first.txt")
+	defer func() {
+		v := recover() or {
+			println("  first: nothing to recover, sum", sum)
+			return
+		}
+		if e := v.(runtime.Error) {
+			println("  first: recovered:", e.Error())
+		}
+		sum = -1
+	}()
+	defer println("  first: deferred last, before", len(f.Name))
+	sum = layers.Second(values, at)
+	ok = true
+	return
+}
+
+func main() {
+	values := []int{10, 20, 30}
+	for _, at := range []int{1, 7, 2} {
+		println("at", at)
+		sum, ok := first(values, at)
+		println("sum", sum, ok)
+	}
+}

@@ -295,7 +295,7 @@ func Build(opts Options) (string, bool) {
 		// Only cb check marks a library, and nothing builds one: it has no main.
 		return Report(file, mistake([]string{"a library reached the emitter, which needs a function main"}), opts), false
 	}
-	ir := emit.Emit(program, emit.Options{Sanitize: opts.Sanitize, Target: opts.Target})
+	ir := emit.Emit(program, emit.Options{Sanitize: opts.Sanitize, Target: opts.Target, Lines: traced(opts.Target)})
 
 	output := opts.Output
 	if output == "" {
@@ -332,6 +332,25 @@ func Build(opts Options) (string, bool) {
 		diags = fileError("cannot remove the temporary directory `"+dir+"`", err)
 	}
 	return Report(file, diags, opts), len(diags) == 0
+}
+
+// traced reports whether a program for a target has debug line information. On WebAssembly
+// nothing reads it. On macOS the linker leaves it in the object file, which clang removes,
+// and writes the path and the time of that file into the program.
+func traced(on target.Target) bool {
+	system := target.Or(on).System
+	return !target.Or(on).WASI && system != "darwin"
+}
+
+// dropped returns what clang said when it found something wrong with the debug information
+// and left all of it out, or "": it goes on without it, and succeeds.
+func dropped(said string) string {
+	for _, line := range strings.Split(said, "\n") {
+		if strings.Contains(line, "invalid debug info") || strings.Contains(line, "debug info with an invalid version") {
+			return strings.TrimSpace(line)
+		}
+	}
+	return ""
 }
 
 // link writes the LLVM IR and has clang turn it into the executable. A function of C
@@ -382,6 +401,9 @@ func link(opts Options, program mir.Program, ir string, llPath string, output st
 	if err == nil && out.Code == 0 {
 		// The linker of WebAssembly links a call that cannot work, and says so in a
 		// warning. That is an error of the program, and no module is left behind.
+		if lost := dropped(out.Stderr); lost != "" {
+			return mistake([]string{"clang left the debug line information out: " + lost})
+		}
 		if wrong := mismatched(program, out.Stderr, opts.Target); len(wrong) > 0 {
 			if err := host.RemoveAll(output); err != nil {
 				return fileError("cannot remove `"+output+"`", err)

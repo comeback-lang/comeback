@@ -343,7 +343,11 @@ func (e *emitter) apart() {
 	for i, line := range e.body {
 		call := strings.HasPrefix(line, "  call ") || strings.HasPrefix(line, "  %") && strings.Contains(line, " = call ")
 		if call && !strings.Contains(line, " @llvm.") {
-			e.body[i] = line + " noinline"
+			text, at, found := strings.Cut(line, ", !dbg ")
+			e.body[i] = text + " noinline"
+			if found {
+				e.body[i] += ", !dbg " + at
+			}
 		}
 	}
 }
