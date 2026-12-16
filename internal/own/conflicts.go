@@ -229,9 +229,14 @@ func (c *checker) quoted(place mir.Place, span source.Span) string {
 }
 
 // oneCall reports whether one call of the function holds two spans: both are among
-// its operands.
+// its operands. A `defer` statement holds the operands of the call that it defers.
 func (c *checker) oneCall(a source.Span, b source.Span) bool {
 	for _, block := range c.f.Blocks {
+		for _, s := range block.Stmts {
+			if s.Kind == mir.StmtAssign && s.Rv == mir.RvDefer && s.Span.Start <= a.Start && a.End <= s.Span.End && s.Span.Start <= b.Start && b.End <= s.Span.End {
+				return true
+			}
+		}
 		t := block.Term
 		if t.Kind != mir.TermCall && t.Kind != mir.TermCallMethod && t.Kind != mir.TermCallValue {
 			continue

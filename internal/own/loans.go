@@ -106,6 +106,12 @@ func (k accessKind) changes() bool {
 	return k >= accWrite
 }
 
+// lends reports whether an access gives a place to a call to be written, at once or when a
+// deferred call runs.
+func (k accessKind) lends() bool {
+	return k == accLendMut || k == accBorrowMut
+}
+
 // access is one use of a place by a statement.
 type access struct {
 	place mir.Place
@@ -892,6 +898,11 @@ func (ls *loans) accesses(b int, j int) []access {
 		for _, arg := range s.Passed() {
 			if arg.Pass == mir.PassCopy || arg.Pass == mir.PassMove {
 				read(arg.Value)
+				if o := arg.Value; s.Rv == mir.RvDefer && arg.Pass == mir.PassCopy && o.Kind == mir.OperandCopy && ls.p.Types.IsCopy(o.Type) && !ls.p.Types.HoldsCell(o.Type) {
+					// The deferred call gets the bytes, read where the statement
+					// stands, before anything is lent to it.
+					out[len(out)-1].value = true
+				}
 				continue
 			}
 			if o := arg.Value; s.Rv == mir.RvDefer && o.Kind == mir.OperandCopy && len(o.Place.Proj) == 0 && !o.Place.Global {
@@ -1631,7 +1642,7 @@ func (ls *loans) check(names naming) []clash {
 					if (!held && !used) || !conflicts(a, l) {
 						continue
 					}
-					if a.value && l.kind == loanExcl && ls.temporary(l.holder) && ls.passes(b, l.holder) {
+					if a.value && l.kind == loanExcl && ls.temporary(l.holder) && ls.passes(b, j, l.holder) {
 						// A value of its own beside a window or an interface value
 						// that was made for the same call, to be written through:
 						// the value was read first, as in pairwise. A borrow that
@@ -1742,9 +1753,20 @@ func (ls *loans) check(names naming) []clash {
 	return found
 }
 
-// passes reports whether the call that ends a block is given the whole of a local as
-// an argument.
-func (ls *loans) passes(b int, local int32) bool {
+// passes reports whether a position of a block gives the whole of a local to a call as an
+// argument: a `defer` statement, or the call that ends the block.
+func (ls *loans) passes(b int, j int, local int32) bool {
+	if s, ok := ls.stmtAt(b, j); ok {
+		if s.Kind != mir.StmtAssign || s.Rv != mir.RvDefer {
+			return false
+		}
+		for _, o := range s.Args {
+			if o.Kind == mir.OperandCopy && !o.Place.Global && len(o.Place.Proj) == 0 && o.Place.Root == local {
+				return true
+			}
+		}
+		return false
+	}
 	t := ls.f.Blocks[b].Term
 	if t.Kind != mir.TermCall && t.Kind != mir.TermCallMethod && t.Kind != mir.TermCallValue {
 		return false
@@ -1769,12 +1791,12 @@ func (ls *loans) temporary(local int32) bool {
 // statement that makes another such argument for it. It returns the two as the call
 // is lent them, in the order they are written.
 func (ls *loans) twoArguments(b int, j int, a access, l loan) (access, access, bool) {
-	if !l.shown || !ls.passes(b, l.holder) {
+	if !l.shown || !ls.passes(b, len(ls.f.Blocks[b].Stmts), l.holder) {
 		return access{}, access{}, false
 	}
 	if s, ok := ls.stmtAt(b, j); ok {
 		// The statement makes an argument of the same call.
-		if s.Kind != mir.StmtAssign || (s.Rv != mir.RvInterface && s.Rv != mir.RvAs) || ls.whole(s.Dest) < 0 || !ls.passes(b, s.Dest.Root) {
+		if s.Kind != mir.StmtAssign || (s.Rv != mir.RvInterface && s.Rv != mir.RvAs) || ls.whole(s.Dest) < 0 || !ls.passes(b, len(ls.f.Blocks[b].Stmts), s.Dest.Root) {
 			return access{}, access{}, false
 		}
 	}
@@ -1811,7 +1833,7 @@ func (ls *loans) pairwise(found []clash, b int, j int, accs []access) []clash {
 			if elements && twoElements(p.place, q.place) {
 				continue
 			}
-			if (p.value && q.how == accLendMut) || (q.value && p.how == accLendMut) {
+			if (p.value && q.how.lends()) || (q.value && p.how.lends()) {
 				// A value of its own beside what the call is lent for writing: the
 				// value was read first, and the function reaches the place one way.
 				continue

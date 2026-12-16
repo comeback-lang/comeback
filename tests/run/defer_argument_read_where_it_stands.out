@@ -1,0 +1,12 @@
+add 3 103
+rename ab renamed
+put 1 2 4 5
+keep owned 8
+bump 1 2
+add 3 103
+add 2 102
+add 1 101
+fill 3 2
+grow 2 2
+add 6 106
+rename panic renamed

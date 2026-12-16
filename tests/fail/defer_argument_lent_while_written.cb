@@ -1,0 +1,65 @@
+package main
+
+import "unsafe"
+
+// An argument of a copy type of a deferred call is a value, read where the statement
+// stands. These arguments are not: a slice and a type that holds a cell are lent where they
+// are until the call has run, and a borrow is a way to the place. A borrow that the program
+// named keeps its value to itself until its last use.
+
+type Count struct {
+	n    unsafe.Cell[int]
+	seen int
+}
+
+type T struct {
+	n     int
+	items []int
+	count Count
+}
+
+func (t inout T) setItems(xs []int) {
+	t.items = []int{9}
+	println(xs[0])
+}
+
+func (t inout T) take(xs sink []int) { t.items = xs }
+
+func (t inout T) counted(c Count) { t.count.seen = c.seen + 1 }
+
+func two(t inout T, n inout int) {
+	n++
+	t.n++
+}
+
+func fill(xs inout []int, v int) {
+	for i := range xs {
+		xs[i] = v
+	}
+}
+
+func lent(t inout T) { defer t.setItems(t.items) }
+
+func cell(t inout T) { defer t.counted(t.count) }
+
+func twice(t inout T) { defer two(&t, &t.n) }
+
+func moved() {
+	t := T{n: 1, items: []int{1}, count: Count{n: unsafe.Cell[int](1)}}
+	defer t.take(t.items)
+}
+
+func named(t inout T) {
+	w := &t.items[:1]
+	defer fill(&w, t.items[0])
+	fill(&w, 1)
+}
+
+func main() {
+	t := T{n: 1, items: []int{1}, count: Count{n: unsafe.Cell[int](1)}}
+	lent(&t)
+	cell(&t)
+	twice(&t)
+	moved()
+	named(&t)
+}

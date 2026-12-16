@@ -4,8 +4,8 @@ import "unsafe"
 
 // An argument of a copy type is a value, read before the call is lent anything. These
 // arguments are not: a slice and a type that holds a cell are lent where they are, a
-// borrow is a way to the place, and the rule is one for a call: the operands of a
-// `defer` statement are held apart as before. A function value is lent to be called,
+// borrow is a way to the place. The operands of a `defer` statement keep the same rule:
+// see defer_argument_lent_while_written. A function value is lent to be called,
 // and a slice beside an interface value that is lent for writing is lent as well. A
 // borrow that the program named keeps its value to itself until its last use.
 
@@ -58,18 +58,9 @@ func (t inout T) counted(c Count) {
 	t.count.seen = c.seen + 1
 }
 
-func (t inout T) add(by int) {
-	t.n += by
-}
-
 func two(t inout T, n inout int) {
 	n++
 	t.n++
-}
-
-func later(t inout T) {
-	defer t.add(t.n)
-	t.n = 0
 }
 
 func main() {
@@ -83,5 +74,4 @@ func main() {
 	w := &t.items[:1]
 	fill(&w, t.items[0])
 	fill(&w, 1)
-	later(&t)
 }

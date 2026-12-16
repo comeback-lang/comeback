@@ -182,6 +182,11 @@ var ownershipRules = []rule{
 		fails: []string{"argument_lent_reads_what_call_writes"},
 	},
 	{
+		section: liveness, rule: "The operands of a `defer` statement keep that rule: an argument of a copy type is read where the statement stands, and the deferred call has a copy of its own",
+		runs:  []use{{"defer_argument_read_where_it_stands", "defer s.add(s.n)"}, {"defer_argument_read_where_it_stands", "defer fill(&xs[:2], xs[2])"}, {"defer_argument_read_where_it_stands", "defer grow(&p, p.y)"}, {"defer_argument_read_where_it_stands", "defer s.keep(s.name, s.pt)"}},
+		fails: []string{"defer_argument_lent_while_written"},
+	},
+	{
 		section: liveness, rule: "Borrows of different fields of one struct do not conflict; borrows of two elements of one slice or map do, and `swap` exchanges two elements",
 		runs:  []use{{"inout_forms", "move(&l.from, 1)\n\tmove(&l.to, 1)"}, {"tree", "left := take(&gone.left)\n\tright := take(&gone.right)"}, {"callbacks", "swap(&xs[i], &xs[store])"}},
 		fails: []string{"two_elements_for_writing", "argument_part_of_another"},
@@ -503,7 +508,7 @@ func TestEveryRuleOfMilestone5HasItsCases(t *testing.T) {
 	// value. What a dependent value may not do lists
 	// 7 things, and one of them, a send on a channel, waits for channels: 6.
 	// Variables that hold dependent values has 5 rules.
-	want := map[string]int{yields: 13, liveness: 7, chaining: 1, mayNot: 6, dependents: 5}
+	want := map[string]int{yields: 13, liveness: 8, chaining: 1, mayNot: 6, dependents: 5}
 	for section, n := range want {
 		if counts[section] != n {
 			t.Errorf("%s: %d rules, want %d", section, counts[section], n)

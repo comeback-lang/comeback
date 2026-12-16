@@ -1,0 +1,137 @@
+package main
+
+// An argument of a copy type of a deferred call is read where the `defer` statement stands,
+// so it may read a part of what the same call is lent for writing. The call has its own
+// copy: it sees neither what the function changes later nor what the call itself changes.
+
+type Pt struct {
+	x, y int
+}
+
+type Sum struct {
+	n     int
+	name  string
+	pt    Pt
+	opt   int?
+	parts [3]int
+	items []int
+}
+
+func (s inout Sum) add(by int) {
+	s.n = 100
+	s.n += by
+	println("add", by, s.n)
+}
+
+func (s inout Sum) rename(to string) {
+	s.name = "re" + "named"
+	println("rename", to, s.name)
+}
+
+func (s inout Sum) put(p Pt, o int?, parts [3]int) {
+	s.pt = Pt{}
+	s.opt = none
+	s.parts[0] = 0
+	println("put", p.x, p.y, o or { -1 }, parts[0])
+}
+
+// A `sink` parameter of a copy type is given a copy as well.
+func (s inout Sum) keep(name sink string, p sink Pt) {
+	s.name = "ke" + "pt"
+	println("keep", name, p.x)
+}
+
+func bump(x inout int, by int) {
+	x += by
+	println("bump", by, x)
+}
+
+// Beside a window, and beside an interface value, that the call is lent for writing.
+func fill(xs inout []int, v int) {
+	for i := range xs {
+		xs[i] = 0
+	}
+	println("fill", v, len(xs))
+}
+
+type Grower interface {
+	inout Grow(by int)
+}
+
+func (p inout Pt) Grow(by int) {
+	p.x, p.y = 0, 0
+	p.x += by
+	println("grow", by, p.x)
+}
+
+func grow(g inout Grower, by int) { g.Grow(by) }
+
+func method() {
+	s := Sum{n: 3, name: "a" + "b"}
+	defer s.add(s.n)
+	s.n = 50
+}
+
+func text() {
+	s := Sum{name: "a" + "b"}
+	defer s.rename(s.name)
+}
+
+func several() {
+	s := Sum{pt: Pt{x: 1, y: 2}, opt: 4, parts: [3]int{5, 6, 7}}
+	defer s.put(s.pt, s.opt, s.parts)
+}
+
+func owned() {
+	s := Sum{name: "o" + "wned", pt: Pt{x: 8}}
+	defer s.keep(s.name, s.pt)
+}
+
+func whole() {
+	i := 1
+	defer bump(&i, i)
+}
+
+func loop() {
+	s := Sum{n: 1}
+	for range 3 {
+		defer s.add(s.n)
+		s.n++
+	}
+}
+
+func window() {
+	xs := []int{1, 2, 3}
+	defer fill(&xs[:2], xs[2])
+}
+
+func dynamic() {
+	p := Pt{x: 1, y: 2}
+	defer grow(&p, p.y)
+}
+
+func pointer() {
+	p := new(Sum{n: 6})
+	defer p.add(p.n)
+}
+
+// The calls run while a panic passes as well, and free what they were given.
+func panics() {
+	s := Sum{name: "pa" + "nic"}
+	defer func() { recover() }()
+	defer s.rename(s.name)
+	panic("now")
+}
+
+func main() {
+	method()
+	text()
+	several()
+	owned()
+	whole()
+	loop()
+	window()
+	dynamic()
+	pointer()
+	panics()
+}

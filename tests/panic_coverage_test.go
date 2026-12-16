@@ -125,6 +125,12 @@ var panicRules = []rule{
 		fails:   []string{"result_returned_out_of_place"},
 	},
 	{
+		section: unwinding,
+		rule:    "Decision 24: an argument of a copy type of a deferred call is read where the `defer` statement stands, also from what the same call is lent for writing",
+		runs:    []use{{"defer_argument_read_where_it_stands", "defer s.add(s.n)"}},
+		fails:   []string{"defer_argument_lent_while_written"},
+	},
+	{
 		section:  unwinding,
 		rule:     "Decision 19: a panic in a deferred call leaves the function after the deferred calls that are left have run, and replaces the panic that was on its way, which the report shows first",
 		runs:     []use{{"panic_in_deferred_call_at_return", "defer "}, {"panic_replaced", "defer "}, {"panic_replaced_twice", "defer "}, {"panic_deferred_itself", "defer panic("}},

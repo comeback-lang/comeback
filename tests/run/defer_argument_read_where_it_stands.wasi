@@ -1,0 +1,2 @@
+panic: now
+  at defer_argument_read_where_it_stands.cb:123:2, in main.panics

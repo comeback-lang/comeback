@@ -1,0 +1,53 @@
+error[E0814]: `t` is borrowed for writing and `t.items` is borrowed by one statement, and they overlap
+  at fail/defer_argument_lent_while_written.cb:41:30
+   |
+41 | func lent(t inout T) { defer t.setItems(t.items) }
+   |                              ^ `t` is borrowed for writing here
+   |                                         ~~~~~~~ and `t.items` is borrowed here
+   |
+note: what a call is lent for writing, or takes over, has to be the only way it reaches that value: the function could change or free the value while it still reads it through the other argument
+help: give the call values that do not overlap: read or `clone` one of them into a variable before the call
+
+error[E0814]: `t` is borrowed for writing and `t.count` is borrowed by one statement, and they overlap
+  at fail/defer_argument_lent_while_written.cb:43:30
+   |
+43 | func cell(t inout T) { defer t.counted(t.count) }
+   |                              ^ `t` is borrowed for writing here
+   |                                        ~~~~~~~ and `t.count` is borrowed here
+   |
+note: what a call is lent for writing, or takes over, has to be the only way it reaches that value: the function could change or free the value while it still reads it through the other argument
+help: give the call values that do not overlap: read or `clone` one of them into a variable before the call
+
+error[E0814]: `t` is borrowed for writing and `t.n` is borrowed for writing by one statement, and they overlap
+  at fail/defer_argument_lent_while_written.cb:45:35
+   |
+45 | func twice(t inout T) { defer two(&t, &t.n) }
+   |                                   ^^ `t` is borrowed for writing here
+   |                                       ~~~~ and `t.n` is borrowed for writing here
+   |
+note: what a call is lent for writing, or takes over, has to be the only way it reaches that value: the function could change or free the value while it still reads it through the other argument
+help: give the call values that do not overlap: read or `clone` one of them into a variable before the call
+
+error[E0814]: `t.items` is moved and `t` is borrowed for writing by one statement, and they overlap
+  at fail/defer_argument_lent_while_written.cb:49:15
+   |
+49 |     defer t.take(t.items)
+   |           ~ and `t` is borrowed for writing here
+   |                  ^^^^^^^ `t.items` is moved here
+   |
+note: what a call is lent for writing, or takes over, has to be the only way it reaches that value: the function could change or free the value while it still reads it through the other argument
+help: give the call values that do not overlap: read or `clone` one of them into a variable before the call
+
+error[E0812]: `t.items` is read while `w` borrows from it for writing
+  at fail/defer_argument_lent_while_written.cb:54:17
+   |
+53 |     w := &t.items[:1]
+   |           ~~~~~~~~~~~ `w` borrows `t.items` here, to write through it
+54 |     defer fill(&w, t.items[0])
+   |                ~~ `w` is used here, by the same statement
+   |                    ^^^^^^^^^^ `t.items` is read here
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+help: use `w` for the last time before this, or reach the value through `w` until then
+
+cb: found 5 errors; run `cb explain E0814` to read more about the first

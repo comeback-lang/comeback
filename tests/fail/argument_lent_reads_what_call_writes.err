@@ -1,17 +1,7 @@
-error[E0814]: `t` is borrowed for writing and `t.n` is read by one statement, and they overlap
-  at fail/argument_lent_reads_what_call_writes.cb:71:8
-   |
-71 |     defer t.add(t.n)
-   |           ^ `t` is borrowed for writing here
-   |                 ~~~ and `t.n` is read here
-   |
-note: what a call is lent for writing, or takes over, has to be the only way it reaches that value: the function could change or free the value while it still reads it through the other argument
-help: give the call values that do not overlap: read or `clone` one of them into a variable before the call
-
 error[E0814]: `t` is lent for writing and `t.items` is lent for reading by one call, and they overlap
-  at fail/argument_lent_reads_what_call_writes.cb:77:2
+  at fail/argument_lent_reads_what_call_writes.cb:68:2
    |
-77 |     t.setItems(t.items)
+68 |     t.setItems(t.items)
    |     ^ `t` is lent for writing here
    |                ~~~~~~~ and `t.items` is lent for reading here
    |
@@ -19,9 +9,9 @@ note: what a call is lent for writing, or takes over, has to be the only way it 
 help: give the call values that do not overlap: read or `clone` one of them into a variable before the call
 
 error[E0814]: `t` is lent for writing and `t.names` is lent for reading by one call, and they overlap
-  at fail/argument_lent_reads_what_call_writes.cb:78:2
+  at fail/argument_lent_reads_what_call_writes.cb:69:2
    |
-78 |     t.setNames(t.names)
+69 |     t.setNames(t.names)
    |     ^ `t` is lent for writing here
    |                ~~~~~~~ and `t.names` is lent for reading here
    |
@@ -29,9 +19,9 @@ note: what a call is lent for writing, or takes over, has to be the only way it 
 help: give the call values that do not overlap: read or `clone` one of them into a variable before the call
 
 error[E0814]: `t` is lent for writing and `t.count` is lent for reading by one call, and they overlap
-  at fail/argument_lent_reads_what_call_writes.cb:79:2
+  at fail/argument_lent_reads_what_call_writes.cb:70:2
    |
-79 |     t.counted(t.count)
+70 |     t.counted(t.count)
    |     ^ `t` is lent for writing here
    |               ~~~~~~~ and `t.count` is lent for reading here
    |
@@ -39,9 +29,9 @@ note: what a call is lent for writing, or takes over, has to be the only way it 
 help: give the call values that do not overlap: read or `clone` one of them into a variable before the call
 
 error[E0814]: `t` is lent for writing and `t.n` is lent for writing by one call, and they overlap
-  at fail/argument_lent_reads_what_call_writes.cb:80:6
+  at fail/argument_lent_reads_what_call_writes.cb:71:6
    |
-80 |     two(&t, &t.n)
+71 |     two(&t, &t.n)
    |         ^^ `t` is lent for writing here
    |             ~~~~ and `t.n` is lent for writing here
    |
@@ -49,9 +39,9 @@ note: what a call is lent for writing, or takes over, has to be the only way it 
 help: give the call values that do not overlap: read or `clone` one of them into a variable before the call
 
 error[E0814]: `t` is lent for writing and `t.items` is lent for reading by one call, and they overlap
-  at fail/argument_lent_reads_what_call_writes.cb:81:7
+  at fail/argument_lent_reads_what_call_writes.cb:72:7
    |
-81 |     grow(&t, t.items)
+72 |     grow(&t, t.items)
    |          ^^ `t` is lent for writing here
    |              ~~~~~~~ and `t.items` is lent for reading here
    |
@@ -59,9 +49,9 @@ note: what a call is lent for writing, or takes over, has to be the only way it 
 help: give the call values that do not overlap: read or `clone` one of them into a variable before the call
 
 error[E0814]: `t` is lent for writing and `t.f` is lent to be called by one call, and they overlap
-  at fail/argument_lent_reads_what_call_writes.cb:82:2
+  at fail/argument_lent_reads_what_call_writes.cb:73:2
    |
-82 |     t.call(t.f)
+73 |     t.call(t.f)
    |     ^ `t` is lent for writing here
    |            ~~~ and `t.f` is lent to be called here
    |
@@ -69,15 +59,15 @@ note: a function value may change what it captured each time it is called, so a 
 help: give the call values that do not overlap: read or `clone` one of them into a variable before the call
 
 error[E0812]: `t.items` is read while `w` borrows from it for writing
-  at fail/argument_lent_reads_what_call_writes.cb:84:11
+  at fail/argument_lent_reads_what_call_writes.cb:75:11
    |
-83 |     w := &t.items[:1]
+74 |     w := &t.items[:1]
    |           ~~~~~~~~~~~ `w` borrows `t.items` here, to write through it
-84 |     fill(&w, t.items[0])
+75 |     fill(&w, t.items[0])
    |          ~~ `w` is used here, by the same statement
    |              ^^^^^^^^^^ `t.items` is read here
    |
 note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
 help: use `w` for the last time before this, or reach the value through `w` until then
 
-cb: found 8 errors; run `cb explain E0814` to read more about the first
+cb: found 7 errors; run `cb explain E0814` to read more about the first
