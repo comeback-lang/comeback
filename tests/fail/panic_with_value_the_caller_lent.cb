@@ -1,0 +1,11 @@
+package main
+
+type Job struct{ steps []string }
+
+func run(j Job) {
+	if len(j.steps) == 0 {
+		panic(j)
+	}
+}
+
+func main() { run(Job{steps: []string{}}) }

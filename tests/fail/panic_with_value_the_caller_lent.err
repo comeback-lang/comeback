@@ -1,0 +1,14 @@
+error[E0701]: `j` cannot be given to `panic`: that would move it out of the parameter `j`, which the caller lent
+  at fail/panic_with_value_the_caller_lent.cb:7:9
+  |
+5 | func run(j Job) {
+  |          ~ `j` is declared in the default mode, which borrows it from the caller
+6 |     if len(j.steps) == 0 {
+7 |         panic(j)
+  |               ^ a `Job` is moved, not copied
+  |
+note: a `Job` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(j)`
+help: to take the caller's value over, declare the parameter `sink`
+
+cb: found 1 error; run `cb explain E0701` to read more about it

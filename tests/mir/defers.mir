@@ -52,8 +52,10 @@ b3:
 b4:
     _1 = _1
     _11 = run deferred _2, _3
-    return
+    check deferred calls returned -> b5
 b5:
+    return
+b6:
     unreachable
 }
 
@@ -78,7 +80,13 @@ func main.find(_0 xs lent []int, _1 want int) (_3 int ! error) {
     _20 int
     _21 int
     _22 int
+    _23 flag of _18 bool
+    _24 flag of _3 bool
+    _25 flag of _12 bool
 b0:
+    _23 = false
+    _24 = false
+    _25 = false
     _4 = 0
     _2 = zero int
     _4 = defer main.find.defer1(&_2)
@@ -101,9 +109,11 @@ b4:
     _16 = zero missing
     _17 = interface error(_16)
     _18 = build error(move _17)
-    switch _18 [error: b12, value: b11]
+    _23 = true
+    switch _18 [error: b14, value: b13]
 b5:
     _12 = build value(_9)
+    _25 = true
     switch _12 [error: b8, value: b7]
 b6:
     end _10, _9
@@ -112,42 +122,94 @@ b7:
     _14 = _12.value
     _2 = _14
     _15 = run deferred _4
-    _3 = build value(_2)
-    drop _12
-    end _12
-    end _10, _9
-    end _2
-    return
+    check deferred calls returned -> b11 unwind b22
 b8:
     _3 = move _12
+    _24 = true
+    _25 = false
     _13 = run deferred _4
+    check deferred calls returned -> b9 unwind b22
+b9:
     end _12
+    _25 = false
     end _10, _9
     end _2
     return
-b9:
-    unreachable
 b10:
-    goto b6
+    unreachable
 b11:
-    _20 = _18.value
-    _2 = _20
-    _21 = run deferred _4
     _3 = build value(_2)
-    drop _18
-    end _18, _17, _16
+    _24 = true
+    drop _12
+    end _12
+    _25 = false
+    end _10, _9
     end _2
     return
 b12:
+    goto b6
+b13:
+    _20 = _18.value
+    _2 = _20
+    _21 = run deferred _4
+    check deferred calls returned -> b17 unwind b19
+b14:
     _3 = move _18
+    _23 = false
+    _24 = true
     _19 = run deferred _4
+    check deferred calls returned -> b15 unwind b19
+b15:
     end _18, _17, _16
+    _23 = false
     end _2
     return
-b13:
+b16:
     unreachable
-b14:
+b17:
+    _3 = build value(_2)
+    _24 = true
+    drop _18
+    end _18, _17, _16
+    _23 = false
+    end _2
+    return
+b18:
     unreachable
+b19:
+    branch _23, b23, b24
+b20:
+    end _17
+    goto b21
+b21:
+    end _16
+    branch _24, b25, b26
+b22:
+    branch _25, b27, b28
+b23:
+    drop _18
+    goto b24
+b24:
+    end _18
+    _23 = false
+    goto b20
+b25:
+    drop _3
+    goto b26
+b26:
+    resume
+b27:
+    drop _12
+    goto b28
+b28:
+    end _12
+    _25 = false
+    branch _24, b29, b30
+b29:
+    drop _3
+    goto b30
+b30:
+    resume
 }
 
 func main.main() {
@@ -170,10 +232,10 @@ b0:
     _2 = move _1
     end _1
     _0 = defer main.main.defer1(lend _2)
-    _3 = call main.sum(lend _2) -> b1 unwind b6
+    _3 = call main.sum(lend _2) -> b1 unwind b7
 b1:
     println(_3)
-    _4 = call main.find(lend _2, 2) -> b2 unwind b6
+    _4 = call main.find(lend _2, 2) -> b2 unwind b7
 b2:
     switch _4 [error: b3, value: b4]
 b3:
@@ -192,13 +254,15 @@ b5:
     _7 = _5
     println(_7)
     _8 = run deferred _0
+    check deferred calls returned -> b6 unwind b8
+b6:
     drop _2
     end _7, _2
     return
-b6:
-    _9 = run deferred _0
-    goto b7
 b7:
+    _9 = run deferred _0
+    goto b8
+b8:
     drop _2
     end _2
     resume

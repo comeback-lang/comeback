@@ -35,7 +35,7 @@ func TestJSONNamesHaveNoGaps(t *testing.T) {
 		{"rvalue kinds", rvalueKindNames, int(RvMember), nil},
 		{"terminator kinds", termKindNames, int(TermTrap), nil},
 		{"operators", opNames, int(OpMax), nil},
-		{"panic kinds", panicKindNames, int(PanicHash), nil},
+		{"panic kinds", panicKindNames, int(PanicInjected), nil},
 		{"atomic operations", atomicNames, int(AtomicOr), nil},
 	}
 	for _, table := range tables {
@@ -110,10 +110,10 @@ var (
 	localShape = &shape{what: "local",
 		fields: []string{"kind", "name", "type", "ref", "dependent", "readOnly", "pinned", "whole", "lent", "part", "receiver", "given", "span"}}
 	funcShape = &shape{what: "function",
-		fields: []string{"name", "pkg", "file", "span", "params", "results", "captures", "bound", "unsafe", "noPreempt", "unwinds", "noPanic", "extern", "unsafeBlocks", "kept", "locals", "flags", "blocks"},
+		fields: []string{"name", "pkg", "file", "span", "params", "results", "captures", "bound", "unsafe", "noPreempt", "unwinds", "noPanic", "made", "extern", "unsafeBlocks", "kept", "locals", "flags", "blocks"},
 		inner:  map[string]*shape{"locals": localShape, "flags": flagShape, "blocks": blockShape}}
 	typeShape    = &shape{what: "type", kinds: typeKinds()}
-	packageShape = &shape{what: "package", fields: []string{"prefix", "name"}}
+	packageShape = &shape{what: "package", fields: []string{"prefix", "name", "held"}}
 	importShape  = &shape{what: "import", fields: []string{"name", "pkg"}}
 	fileShape    = &shape{what: "file", fields: []string{"pkg", "name", "imports"},
 		inner: map[string]*shape{"imports": importShape}}

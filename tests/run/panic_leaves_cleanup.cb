@@ -1,0 +1,14 @@
+package main
+
+// No panic may leave a cleanup method: what is left to free would be left half freed. It
+// is a fatal error, which unwinds nothing.
+
+type Res struct{ n int }
+
+func (r inout Res) cleanup() { println("free", 10/r.n) }
+
+func main() {
+	defer println("not run")
+	list := []Res{Res{n: 1}, Res{n: 0}, Res{n: 2}}
+	println(len(list))
+}

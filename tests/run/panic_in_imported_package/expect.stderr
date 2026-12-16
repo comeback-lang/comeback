@@ -1,2 +1,3 @@
-panic: index out of range [7] with length 3
-  at values/values.cb:6:13
+panic: runtime error: index out of range [7] with length 3
+  at values/values.cb:6:13, in example.com/app/values.At
+  called from main.cb:7:10, in main.main

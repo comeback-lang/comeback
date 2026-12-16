@@ -1,2 +1,3 @@
 panic: check: the number is negative
-  at panic_message.cb:5:3
+  at panic_message.cb:5:3, in main.check
+  called from panic_message.cb:12:2, in main.main

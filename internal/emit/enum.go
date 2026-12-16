@@ -82,13 +82,15 @@ func (e *emitter) member(s mir.Stmt) {
 func (e *emitter) trap(t mir.Term) {
 	T := e.p.Types
 	enum := t.A.Type
-	text := "fatal error: a value of " + T.String(enum) + " that is no member reached a switch ("
-	pos, size := e.position(t.Span)
 	unsigned := "0"
 	if T.IsUnsigned(T.EnumBase(enum)) {
 		unsigned = "1"
 	}
-	e.line("call void " + e.rt("cb.trap.member") + "(ptr " + e.m.Constant(text) + ", i64 " + strconv.Itoa(len(text)) + ", i64 " + e.widen(e.value(t.A), enum) + ", i1 " + unsigned + ", ptr " + pos + ", i64 " + size + ")")
+	// The call has a record, which says where the switch is in the trace of the error.
+	// Nothing comes out of it.
+	name := T.String(enum)
+	e.where(t.Span)
+	e.leaving(true, "", "void "+e.runtime("strayed")+"("+stringType+" { ptr "+e.m.Constant(name)+", i64 "+strconv.Itoa(len(name))+", ptr null }, i64 "+e.widen(e.value(t.A), enum)+", i8 "+unsigned+")", t.Span, 0)
 	e.line("unreachable")
 }
 

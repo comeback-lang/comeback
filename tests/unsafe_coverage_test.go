@@ -249,13 +249,13 @@ var unsafeRules = []rule{
 		section: cFunctions,
 		rule:    "Decision 19: two declarations of one symbol pass the same values, in whatever types they write them; `main` and the names cb keeps for itself are not declared; a declaration that no call uses asks the linker for nothing (a symbol the linker does not find is E0308, held by the tests of the build driver)",
 		runs:    []use{{"extern_in_package", "extern func strlen(s unsafe.Pointer) c.ulong"}, {"extern_calls", "extern func a_function_that_no_library_has(n c.int) c.int"}},
-		fails:   []string{"extern_declared_in_two_ways", "extern_declared_twice", "extern_main", "extern_main_void", "extern_init", "extern_environ", "extern_stack_low"},
+		fails:   []string{"extern_declared_in_two_ways", "extern_declared_twice", "extern_main", "extern_main_void", "extern_init", "extern_environ", "extern_stack_low", "extern_executable_start"},
 	},
 	{
 		section: cFunctions,
 		rule:    "Decision 19 and critique, finding 8: a program may declare a function that the support routines of cb call, with the values they pass; the module then holds one declaration, the one of the routines",
 		runs:    []use{{"extern_calls", "extern func write(fd c.int, p unsafe.Ptr[byte], n c.size_t) c.ssize_t"}, {"extern_calls", "extern func free(p sink unsafe.Pointer)"}},
-		fails:   []string{"extern_differs_from_runtime", "extern_variadic_in_runtime"},
+		fails:   []string{"extern_differs_from_runtime", "extern_differs_from_package_runtime", "extern_variadic_in_runtime"},
 	},
 	{
 		section: cFunctions,

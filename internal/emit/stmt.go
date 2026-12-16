@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/comeback-lang/comeback/internal/constant"
-	"github.com/comeback-lang/comeback/internal/llvmir"
 	"github.com/comeback-lang/comeback/internal/mir"
 	"github.com/comeback-lang/comeback/internal/rtir"
 	"github.com/comeback-lang/comeback/internal/types"
@@ -301,7 +300,7 @@ func (e *emitter) assign(s mir.Stmt) {
 	case mir.RvDefer:
 		e.deferCall(s)
 	case mir.RvRunDefers:
-		e.runDefers()
+		e.runDefers(s.Span)
 	case mir.RvAddr:
 		at, _ := e.address(s.Base)
 		set(at)
@@ -719,35 +718,41 @@ func (e *emitter) convert(o mir.Operand, to types.Type) string {
 	return ""
 }
 
+// printed writes a value of a basic type.
+func (e *emitter) printed(v string, t types.Type) {
+	T := e.p.Types
+	ty := e.ty(t)
+	u := e.under(t)
+	switch {
+	case T.IsBoolean(u):
+		e.line("call void " + e.rt("cb.print.bool") + "(i8 " + v + ")")
+	case T.IsString(u):
+		e.line("call void " + e.rt("cb.print.string") + "(ptr " + e.part(ty, v, 0) + ", i64 " + e.part(ty, v, 1) + ")")
+	case T.IsFloat(u):
+		single := "false"
+		if ty == "float" {
+			v = e.def("fpext float " + v + " to double")
+			single = "true"
+		}
+		e.line("call void " + e.rt("cb.print.float") + "(double " + v + ", i1 " + single + ")")
+	case e.isSigned(t):
+		e.line("call void " + e.rt("cb.print.int") + "(i64 " + e.widen(v, t) + ")")
+	default:
+		e.line("call void " + e.rt("cb.print.uint") + "(i64 " + e.widen(v, t) + ")")
+	}
+}
+
 func (e *emitter) print(s mir.Stmt) {
 	T := e.p.Types
 	for i, arg := range s.Args {
 		if i > 0 && s.Flag {
 			e.line("call void " + e.rt("cb.print.space") + "()")
 		}
-		ty := e.ty(arg.Type)
-		u := e.under(arg.Type)
-		v := ""
-		if !T.IsString(u) {
-			v = e.value(arg)
-		}
-		switch {
-		case T.IsBoolean(u):
-			e.line("call void " + e.rt("cb.print.bool") + "(i8 " + v + ")")
-		case T.IsString(u):
+		if T.IsString(e.under(arg.Type)) {
 			e.line("call void " + e.rt("cb.print.string") + "(" + e.text(arg) + ")")
-		case T.IsFloat(u):
-			single := "false"
-			if ty == "float" {
-				v = e.def("fpext float " + v + " to double")
-				single = "true"
-			}
-			e.line("call void " + e.rt("cb.print.float") + "(double " + v + ", i1 " + single + ")")
-		case e.isSigned(arg.Type):
-			e.line("call void " + e.rt("cb.print.int") + "(i64 " + e.widen(v, arg.Type) + ")")
-		default:
-			e.line("call void " + e.rt("cb.print.uint") + "(i64 " + e.widen(v, arg.Type) + ")")
+			continue
 		}
+		e.printed(e.value(arg), arg.Type)
 	}
 	if s.Flag {
 		e.line("call void " + e.rt("cb.print.line") + "()")
@@ -760,7 +765,7 @@ func (e *emitter) clear(s mir.Stmt) {
 	at, t := e.address(s.Base)
 	if e.kind(t) == types.KindMap {
 		m, _ := e.header(s.Base)
-		e.line("call void " + e.rt("cb.map.clear") + "(ptr " + m + ", ptr " + e.descriptor(t) + ")")
+		e.freeing(t, "", "void "+e.rt("cb.map.clear")+"(ptr "+m+", ptr "+e.descriptor(t)+")")
 		return
 	}
 	v := e.def("load " + sliceType + ", ptr " + at)
@@ -843,11 +848,20 @@ func (e *emitter) term(t mir.Term) {
 			e.unmark()
 		}
 		e.line("ret void")
-	case mir.TermUnreachable, mir.TermResume:
-		// Until panics unwind, nothing jumps to a block that resumes.
+	case mir.TermUnreachable:
 		e.line("unreachable")
+	case mir.TermResume:
+		if !e.flight.unwinds || e.sealed {
+			// Nothing jumps here.
+			e.line("unreachable")
+			return
+		}
+		if e.opts.Sanitize {
+			e.unmark()
+		}
+		e.resume(e.def("load ptr, ptr " + e.slotOfPanic()))
 	case mir.TermCall:
-		e.line("call void " + llvmir.Global(e.p.Funcs[t.Func].Name) + "(" + strings.Join(e.arguments(t, 0), ", ") + ")")
+		e.leaving(e.flight.panics.Crosses[t.Func], "", "void "+e.symbol(t.Func)+"("+strings.Join(e.arguments(t, 0), ", ")+")", t.Span, t.Unwind)
 		e.given(t)
 		e.line("br " + block(t.Then))
 	case mir.TermCallValue:
@@ -862,12 +876,24 @@ func (e *emitter) term(t mir.Term) {
 		function, self := e.method(at, int(t.Slot))
 		args := []string{"ptr " + self}
 		args = append(args, e.arguments(t, 1)...)
-		e.line("call void " + function + "(" + strings.Join(args, ", ") + ")")
+		call := "void " + function + "(" + strings.Join(args, ", ") + ")"
 		if t.Args[0].Pass == mir.PassMove {
-			// The entry of a method that the interface lists as `sink` consumed what
-			// the value held. The box that kept it is all that is left, and it is
-			// freed here: the function that owned the value knows where it is.
-			e.line("call void " + e.rt("cb.iface.release") + "(ptr " + at + ")")
+			// The entry of a method that the interface lists as `sink` consumes what
+			// the value held, also where it panics. The box that kept it is all that is
+			// left, and it is freed here: the function that owned the value knows where
+			// it is.
+			release := "call void " + e.rt("cb.iface.release") + "(ptr " + at + ")"
+			if e.flight.unwinds && !e.sealed {
+				e.invoke("", call, e.site(t.Span, 0), func(panicked string) {
+					e.line(release)
+					e.onward(panicked, t.Unwind)
+				})
+			} else {
+				e.line("call " + call)
+			}
+			e.line(release)
+		} else {
+			e.leaving(true, "", call, t.Span, t.Unwind)
 		}
 		e.given(t)
 		e.line("br " + block(t.Then))
@@ -894,8 +920,10 @@ func (e *emitter) term(t mir.Term) {
 		e.line("store ptr " + value + ", ptr " + e.addr[t.Dests[0].Root])
 		e.line("br " + block(t.Then))
 	case mir.TermCompare:
-		e.where(t)
-		equal := e.def("call i1 " + e.equality(t.X.Type) + "(ptr " + e.pointer(t.X) + ", ptr " + e.pointer(t.Y) + ")")
+		e.requests(t.Span)
+		e.where(t.Span)
+		equal := e.tmp()
+		e.leaving(true, equal+" = ", "i1 "+e.equality(t.X.Type)+"(ptr "+e.pointer(t.X)+", ptr "+e.pointer(t.Y)+")", t.Span, t.Unwind)
 		if t.Op == mir.OpNe {
 			equal = e.def("xor i1 " + equal + ", true")
 		}
@@ -903,11 +931,20 @@ func (e *emitter) term(t mir.Term) {
 		e.line("store i8 " + e.truth(equal) + ", ptr " + at)
 		e.line("br " + block(t.Then))
 	case mir.TermAssert:
-		if t.Panic == mir.PanicHash {
+		switch t.Panic {
+		case mir.PanicDeferred:
+			// The statement before this found it: see runDefers.
+			e.line("br " + block(t.Then))
+			return
+		case mir.PanicInjected:
+			e.failing(t, "true", "0", false, "0")
+			return
+		case mir.PanicHash:
 			// Hashing the key finds a value that cannot be compared, and the hash is
 			// then dropped: the statement that uses the key computes it again.
-			e.where(t)
-			e.def("call i64 " + e.hashing(t.X.Type) + "(ptr " + e.held(t.X) + ", i64 0)")
+			e.requests(t.Span)
+			e.where(t.Span)
+			e.leaving(true, e.tmp()+" = ", "i64 "+e.hashing(t.X.Type)+"(ptr "+e.held(t.X)+", i64 0)", t.Span, t.Unwind)
 			e.line("br " + block(t.Then))
 			return
 		}
@@ -933,21 +970,17 @@ func (e *emitter) term(t mir.Term) {
 		default:
 			broken("a check of an unknown kind")
 		}
-		fail := e.label("fail")
-		e.line("br i1 " + ok + ", " + block(t.Then) + ", label %" + fail)
-		e.mark(fail)
-		pos, size := e.position(t.Span)
-		e.line("call void " + e.rt("cb.panic.check") + "(i32 " + strconv.Itoa(int(t.Panic)) + ", i64 " + e.widen(x, t.X.Type) + ", i64 " + y + ", ptr " + pos + ", i64 " + size + ")")
-		e.line("unreachable")
+		wrong := t.X
+		if t.Panic == mir.PanicMakeCap {
+			wrong = t.Y
+		}
+		e.failing(t, ok, e.widen(x, t.X.Type), e.above(wrong), y)
 	case mir.TermSwitch:
 		e.branchOnTag(t)
 	case mir.TermTrap:
 		e.trap(t)
 	case mir.TermPanic:
-		message := e.text(t.A)
-		pos, size := e.position(t.Span)
-		e.line("call void " + e.rt("cb.panic.message") + "(" + message + ", ptr " + pos + ", i64 " + size + ")")
-		e.line("unreachable")
+		e.panicWith(t)
 	default:
 		broken("a block without a terminator")
 	}

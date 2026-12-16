@@ -38,7 +38,7 @@ func loweredAt(t *testing.T, path string) mir.Program {
 	if len(found) > 0 {
 		t.Fatalf("%s: the program is not loaded: %s", path, found[0].Message)
 	}
-	program, _, diags := front(prog, found, target.Native, true)
+	program, _, diags := front(prog, found, target.Native, true, false, []string{})
 	if len(diags) > 0 {
 		t.Fatalf("%s: the front end rejects the program, so the case does not test the passes on MIR: %s", path, diags[0].Message)
 	}
@@ -534,7 +534,7 @@ func main() {
 }
 `
 	prog, found := load.Single(source.New("two.cb", text), target.Native)
-	program, _, diags := front(prog, found, target.Native, true)
+	program, _, diags := front(prog, found, target.Native, true, false, []string{})
 	if len(diags) > 0 {
 		t.Fatalf("the front end rejects the program: %s", diags[0].Message)
 	}

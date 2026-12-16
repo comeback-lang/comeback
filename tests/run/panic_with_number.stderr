@@ -1,0 +1,2 @@
+panic: 42
+  at panic_with_number.cb:4:2, in main.main

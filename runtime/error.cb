@@ -28,6 +28,7 @@ const (
 	checkShift     = 5
 	checkMake      = 6 // x is the length
 	checkMakeRoom  = 7 // x is the length, y the capacity
+	checkTurn      = 10 // the check that a build for tests has at the start of a function
 	leadingText    = "runtime error: "
 	smallestNumber = "-9223372036854775808"
 )
@@ -83,12 +84,19 @@ type makeError struct {
 	check    int
 	length   int64
 	capacity int64
+	above    bool // the number that is wrong is the bits of an unsigned one, as in a boundsError
 }
 
 // Error names the number that is wrong.
 func (e makeError) Error() string {
 	if e.check == checkMakeRoom {
+		if e.above {
+			return leadingText + "make: capacity " + digits(uint64(e.capacity)) + " out of range"
+		}
 		return leadingText + "make: capacity " + number(e.capacity) + " is less than the length " + number(e.length)
+	}
+	if e.above {
+		return leadingText + "make: length " + digits(uint64(e.length)) + " out of range"
 	}
 	return leadingText + "make: length " + number(e.length) + " out of range"
 }

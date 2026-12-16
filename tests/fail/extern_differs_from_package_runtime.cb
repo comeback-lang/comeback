@@ -1,0 +1,8 @@
+package main
+
+// The package `runtime` declares `exit` too, and calls it with an integer of 32 bits.
+extern func exit(status int64)
+
+func main() {
+	unsafe { exit(3) }
+}

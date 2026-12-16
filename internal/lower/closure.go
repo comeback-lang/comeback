@@ -558,7 +558,7 @@ type frame struct {
 // the parameters are what a function value holds.
 func (l *lowerer) thunk(name string, span source.Span, params []mir.Local, results []types.Type, captures int32, body func(params []int32, results []int32)) int32 {
 	saved := frame{l.fn, l.f, l.cur, l.locals, l.jumps, l.through, l.scopes, l.falls, l.gone, l.loose, l.writes, l.unused, l.caps, l.holders, l.order, l.loops, l.defers}
-	f := mir.Func{Pkg: l.f.Pkg, File: l.f.File, Name: name, Span: span, Params: []int32{}, Results: []int32{}, Locals: []mir.Local{}, Blocks: []mir.Block{}, Captures: captures, UnsafeBlocks: l.f.UnsafeBlocks}
+	f := mir.Func{Made: true, Pkg: l.f.Pkg, File: l.f.File, Name: name, Span: span, Params: []int32{}, Results: []int32{}, Locals: []mir.Local{}, Blocks: []mir.Block{}, Captures: captures, UnsafeBlocks: l.f.UnsafeBlocks}
 	for _, p := range params {
 		p.Kind, p.Span = mir.LocalParam, span
 		f.Locals = append(f.Locals, p)
@@ -640,7 +640,12 @@ func (l *lowerer) deferStmt(node int32) {
 				held.term.Args = append(held.term.Args, mir.Arg{Value: v, Pass: pass})
 			}
 		case check.BuiltinPanic:
-			held.term = mir.Term{Kind: mir.TermPanic, Args: []mir.Arg{{Value: l.value(l.tree.ListAt(c.B, 0), types.String), Pass: mir.PassCopy}}}
+			// The value is the deferred call's from here on.
+			v, pass := l.thrown(l.tree.ListAt(c.B, 0)), mir.PassCopy
+			if !T.IsCopy(v.Type) {
+				pass = mir.PassMove
+			}
+			held.term = mir.Term{Kind: mir.TermPanic, Args: []mir.Arg{{Value: v, Pass: pass}}}
 		default:
 			broken("a deferred call of a builtin that the checker should have refused")
 		}
@@ -733,7 +738,7 @@ func (l *lowerer) deferStmt(node int32) {
 			}
 			l.emit(mir.Stmt{Kind: mir.StmtPrint, Args: shown, Flag: held.line, Span: span})
 		case held.term.Kind == mir.TermPanic:
-			l.end(mir.Term{Kind: mir.TermPanic, A: mir.Copy(mir.LocalPlace(ps[0]), types.String), Span: span})
+			l.end(mir.Term{Kind: mir.TermPanic, A: l.give(mir.Copy(mir.LocalPlace(ps[0]), l.f.Locals[ps[0]].Type)), Span: span})
 			l.dead()
 		case held.union != types.Invalid:
 			// A method that the union lists as `sink` was given the value to keep.
@@ -798,6 +803,9 @@ func (l *lowerer) runDefers(span source.Span) {
 		return
 	}
 	l.emit(l.running(span))
+	// A deferred call that panicked is found here, once all of them have run: the
+	// function unwinds with that panic.
+	l.check(mir.PanicDeferred, mir.Operand{}, mir.Operand{}, span)
 }
 
 // running returns the statement that runs the deferred calls of the function.

@@ -1,0 +1,19 @@
+deferred in inner inner!
+free x 1
+free y 2
+deferred in a loop 1
+deferred in a loop 0
+second deferred in middle 3
+free in interface 3
+free in map 0
+5 pointed at
+deferred in inner inner!
+free x 1
+free y 2
+deferred in a loop 1
+deferred in a loop 0
+second deferred in middle 3
+free in interface 3
+free in map 0
+free pointed at 0
+deferred in main

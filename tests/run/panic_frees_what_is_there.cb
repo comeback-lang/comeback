@@ -1,0 +1,45 @@
+package main
+
+// What a function owns where it panics depends on the way it took: a value that was moved
+// is freed by its new owner, one that is being made is freed as far as it was made, and
+// the values of a call whose later argument panics are freed by the caller.
+
+type Res struct{ name string }
+
+func (r inout Res) cleanup() { println("free", r.name) }
+
+type Pair struct{ a, b Res }
+
+func boom(on bool) Res {
+	if on {
+		panic("boom")
+	}
+	return Res{name: "returned"}
+}
+
+func take(r sink Res, s sink Res) { println("took", r.name, s.name) }
+
+func step(kind int) {
+	a := Res{name: "a"}
+	b := Res{name: "b"}
+	if kind%2 == 0 {
+		take(a, Res{name: "with a"})
+	}
+	switch kind {
+	case 0, 1:
+		take(b, boom(true))
+	case 2:
+		p := Pair{a: Res{name: "first field"}, b: boom(true)}
+		println(p.a.name)
+	case 3:
+		list := []Res{Res{name: "first element"}, boom(true)}
+		println(len(list))
+	}
+}
+
+func main() {
+	defer step(3)
+	defer step(2)
+	defer step(1)
+	step(0)
+}

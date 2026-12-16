@@ -1,2 +1,2 @@
-panic: negative shift amount
-  at panic_shift.cb:8:17
+panic: runtime error: negative shift amount
+  at panic_shift.cb:8:17, in main.main

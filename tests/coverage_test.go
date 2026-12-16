@@ -267,9 +267,9 @@ var rules = []rule{
 		fails: []string{"type_switch_on_interface_returns"},
 	},
 	{
-		section: interfaces, rule: "`print`, `println` and `panic` take no optional, result, interface value or union",
+		section: interfaces, rule: "`print` and `println` take no optional, result, interface value or union",
 		runs:      nil,
-		fails:     []string{"optional_println", "println_of_any", "println_of_error", "println_of_union", "println_of_value_with_text", "panic_with_error"},
+		fails:     []string{"optional_println", "println_of_any", "println_of_error", "println_of_union", "println_of_value_with_text"},
 		onlyFails: "the rule forbids",
 	},
 	{

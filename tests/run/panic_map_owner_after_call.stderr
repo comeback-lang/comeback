@@ -1,2 +1,2 @@
-panic: index out of range [0] with length 0
-  at panic_map_owner_after_call.cb:31:9
+panic: runtime error: index out of range [0] with length 0
+  at panic_map_owner_after_call.cb:31:9, in main.main

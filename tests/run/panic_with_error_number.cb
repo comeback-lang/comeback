@@ -1,0 +1,16 @@
+package main
+
+// The text of a value whose type has the method Error is that text, also when the type
+// is made of a number. What the method prints is output of the program.
+
+type Code int
+
+func (c Code) Error() string {
+	println("asked for the text of", int(c))
+	return "code " + string(rune('0'+int(c)))
+}
+
+func main() {
+	var problem any = Code(7)
+	panic(problem)
+}

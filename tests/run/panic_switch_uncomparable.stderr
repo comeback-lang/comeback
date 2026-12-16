@@ -1,2 +1,3 @@
-panic: comparing two values of the type []string, which cannot be compared
-  at panic_switch_uncomparable.cb:9:7
+panic: runtime error: comparing two values of the type []string, which cannot be compared
+  at panic_switch_uncomparable.cb:9:7, in main.kind
+  called from panic_switch_uncomparable.cb:17:10, in main.main

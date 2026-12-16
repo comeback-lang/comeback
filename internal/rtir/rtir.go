@@ -8,6 +8,7 @@ package rtir
 
 import (
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/comeback-lang/comeback/internal/target"
@@ -18,6 +19,7 @@ type Group struct {
 	Name     string
 	Routines []string // the functions other code may call, by their IR names
 	Needs    []string // the groups its routines call
+	Calls    []string // the functions of the package `runtime` it calls, by their names there
 	Declares []string // the functions of the C library and of LLVM it calls
 	Text     string   // the definitions, in LLVM IR
 }
@@ -27,7 +29,7 @@ type Group struct {
 // (stackGroup).
 func Groups(on target.Target) []Group {
 	groups := cGroups(on)
-	groups = append(groups, outGroup(), printGroup(), floatGroup(), panicGroup(), allocGroup(), stringGroup(), sliceGroup(), utf8Group(), hashGroup(), mapGroup(), ifaceGroup(), exitGroup(), stackGroup(on))
+	groups = append(groups, outGroup(), printGroup(), floatGroup(), mistakeGroup(), whereGroup(), allocGroup(), fatalGroup(on), stringGroup(), sliceGroup(), utf8Group(), hashGroup(), mapGroup(), ifaceGroup(), compareGroup(), exitGroup(), stackGroup(on), injectGroup())
 	return groups
 }
 
@@ -137,7 +139,7 @@ const (
 func outGroup() Group {
 	return Group{
 		Name:     "out",
-		Routines: []string{"cb.out.flush", "cb.out.bytes", "cb.out.byte"},
+		Routines: []string{"cb.out.flush", "cb.out.bytes", "cb.out.byte", "cb.out.error", "cb.out.normal"},
 		Needs:    []string{"c.write"},
 		Declares: []string{declMemcpy},
 		Text: `@cb.out.buf = internal global [4096 x i8] zeroinitializer
@@ -198,6 +200,22 @@ again:
   ret void
 direct:
   call void @cb.out.write(ptr %p, i64 %n)
+  ret void
+}
+
+; Writes what has been gathered, and turns to standard error.
+define internal void @cb.out.error() {
+entry:
+  call void @cb.out.flush()
+  store i32 2, ptr @cb.out.fd
+  ret void
+}
+
+; Writes what has been gathered, and turns back to standard output.
+define internal void @cb.out.normal() {
+entry:
+  call void @cb.out.flush()
+  store i32 1, ptr @cb.out.fd
   ret void
 }
 
@@ -295,126 +313,180 @@ entry:
 	}
 }
 
-// panicGroup ends the program with a message on standard error and the exit status 2.
-func panicGroup() Group {
+// mistakeGroup ends the program with a message on standard error and the exit status 2: a
+// check that only a mistake of the compiler can fail has failed. Nothing is unwound.
+func mistakeGroup() Group {
 	return Group{
-		Name:     "panic",
-		Routines: []string{"cb.panic.message", "cb.panic.check", "cb.trap.member"},
-		Needs:    []string{"out", "print"},
+		Name:     "mistake",
+		Routines: []string{"cb.mistake"},
+		Needs:    []string{"out"},
 		Declares: []string{declExit},
-		Text: `@cb.text.panic = private unnamed_addr constant [7 x i8] c"panic: "
-@cb.text.index = private unnamed_addr constant [20 x i8] c"index out of range ["
-@cb.text.length = private unnamed_addr constant [14 x i8] c"] with length "
-@cb.text.bounds = private unnamed_addr constant [27 x i8] c"slice bounds out of range ["
-@cb.text.divide = private unnamed_addr constant [22 x i8] c"integer divide by zero"
-@cb.text.shift = private unnamed_addr constant [21 x i8] c"negative shift amount"
-@cb.text.makelen = private unnamed_addr constant [13 x i8] c"make: length "
-@cb.text.range = private unnamed_addr constant [13 x i8] c" out of range"
-@cb.text.makecap = private unnamed_addr constant [15 x i8] c"make: capacity "
-@cb.text.less = private unnamed_addr constant [25 x i8] c" is less than the length "
+		Text: `@cb.text.fatal = private unnamed_addr constant [13 x i8] c"fatal error: "
 
-; Writes what standard output still holds, then turns to standard error.
-define internal void @cb.panic.begin() {
+define internal void @cb.mistake(ptr %msg, i64 %n) noreturn {
 entry:
-  call void @cb.out.flush()
-  store i32 2, ptr @cb.out.fd
-  call void @cb.out.bytes(ptr @cb.text.panic, i64 7)
-  ret void
-}
-
-; Ends the message with the place in the source, and the program with status 2.
-define internal void @cb.panic.end(ptr %pos, i64 %posn) noreturn {
-entry:
+  call void @cb.out.error()
+  call void @cb.out.bytes(ptr @cb.text.fatal, i64 13)
+  call void @cb.out.bytes(ptr %msg, i64 %n)
   call void @cb.out.byte(i8 10)
-  call void @cb.out.bytes(ptr %pos, i64 %posn)
   call void @cb.out.flush()
   call void @_exit(i32 2)
   unreachable
 }
-
-; A value of a closed enum that is no member reached a switch that names every member.
-; msg is the message up to the number, v the number as the type stores it. This is a
-; fatal error and no panic: nothing is unwound, and nothing can recover from it.
-define internal void @cb.trap.member(ptr %msg, i64 %n, i64 %v, i1 %unsigned, ptr %pos, i64 %posn) noreturn {
-entry:
-  call void @cb.out.flush()
-  store i32 2, ptr @cb.out.fd
-  call void @cb.out.bytes(ptr %msg, i64 %n)
-  br i1 %unsigned, label %without, label %with
-without:
-  call void @cb.print.uint(i64 %v)
-  br label %done
-with:
-  call void @cb.print.int(i64 %v)
-  br label %done
-done:
-  call void @cb.out.byte(i8 41)
-  call void @cb.panic.end(ptr %pos, i64 %posn)
-  unreachable
+`,
+	}
 }
 
-; panic(message)
-define internal void @cb.panic.message(ptr %msg, i64 %n, ptr %pos, i64 %posn) noreturn {
+// whereGroup keeps where in the program the statement is that may panic now: the text of
+// its position, which a program sets before it raises a panic on a target where a panic
+// has no trace to say it.
+func whereGroup() Group {
+	return Group{
+		Name:     "where",
+		Routines: []string{"cb.panic.where", "cb.panic.begin", "cb.panic.place", "cb.panic.asks", "cb.panic.method"},
+		Needs:    []string{"out"},
+		Text: `@cb.panic.at = internal global ptr null
+@cb.panic.at.n = internal global i64 0
+@cb.panic.begun = internal global i32 0
+@cb.panic.kept = internal global [3 x { ptr, i64 }] zeroinitializer
+@cb.panic.asked = internal global ptr null
+@cb.panic.asked.n = internal global i64 0
+
+define internal void @cb.panic.where(ptr %pos, i64 %n) {
 entry:
-  call void @cb.panic.begin()
-  call void @cb.out.bytes(ptr %msg, i64 %n)
-  call void @cb.panic.end(ptr %pos, i64 %posn)
-  unreachable
+  store ptr %pos, ptr @cb.panic.at
+  store i64 %n, ptr @cb.panic.at.n
+  ret void
 }
 
-; A check the compiler added has failed. kind says which, x and y are its values.
-define internal void @cb.panic.check(i32 %kind, i64 %x, i64 %y, ptr %pos, i64 %posn) noreturn {
+; Begins a report: it keeps the text, which a method that the report calls can
+; replace, and returns the number of the report, 0 for the first one. A panic in such a
+; method begins another, and there are never more than three.
+define internal i32 @cb.panic.begin() {
 entry:
-  call void @cb.panic.begin()
-  switch i32 %kind, label %done [
-    i32 1, label %index
-    i32 2, label %high
-    i32 3, label %low
-    i32 4, label %divide
-    i32 5, label %shift
-    i32 6, label %makelen
-    i32 7, label %makecap
-  ]
-index:
-  call void @cb.out.bytes(ptr @cb.text.index, i64 20)
-  call void @cb.print.int(i64 %x)
-  call void @cb.out.bytes(ptr @cb.text.length, i64 14)
-  call void @cb.print.int(i64 %y)
-  br label %done
-high:
-  call void @cb.out.bytes(ptr @cb.text.bounds, i64 27)
-  call void @cb.out.byte(i8 58)
-  call void @cb.print.int(i64 %x)
-  call void @cb.out.bytes(ptr @cb.text.length, i64 14)
-  call void @cb.print.int(i64 %y)
-  br label %done
-low:
-  call void @cb.out.bytes(ptr @cb.text.bounds, i64 27)
-  call void @cb.print.int(i64 %x)
-  call void @cb.out.byte(i8 58)
-  call void @cb.print.int(i64 %y)
-  call void @cb.out.byte(i8 93)
-  br label %done
-divide:
-  call void @cb.out.bytes(ptr @cb.text.divide, i64 22)
-  br label %done
-shift:
-  call void @cb.out.bytes(ptr @cb.text.shift, i64 21)
-  br label %done
-makelen:
-  call void @cb.out.bytes(ptr @cb.text.makelen, i64 13)
-  call void @cb.print.int(i64 %x)
-  call void @cb.out.bytes(ptr @cb.text.range, i64 13)
-  br label %done
-makecap:
-  call void @cb.out.bytes(ptr @cb.text.makecap, i64 15)
-  call void @cb.print.int(i64 %y)
-  call void @cb.out.bytes(ptr @cb.text.less, i64 25)
-  call void @cb.print.int(i64 %x)
-  br label %done
+  %begun = load i32, ptr @cb.panic.begun
+  %after = add i32 %begun, 1
+  store i32 %after, ptr @cb.panic.begun
+  %slot = getelementptr inbounds [3 x { ptr, i64 }], ptr @cb.panic.kept, i32 0, i32 %begun
+  %slotn = getelementptr inbounds { ptr, i64 }, ptr %slot, i32 0, i32 1
+  %pos = load ptr, ptr @cb.panic.at
+  %posn = load i64, ptr @cb.panic.at.n
+  store ptr %pos, ptr %slot
+  store i64 %posn, ptr %slotn
+  ret i32 %begun
+}
+
+; Writes the text that a report kept.
+define internal void @cb.panic.place(i32 %report) {
+entry:
+  %slot = getelementptr inbounds [3 x { ptr, i64 }], ptr @cb.panic.kept, i32 0, i32 %report
+  %slotn = getelementptr inbounds { ptr, i64 }, ptr %slot, i32 0, i32 1
+  %pos = load ptr, ptr %slot
+  %posn = load i64, ptr %slotn
+  call void @cb.out.bytes(ptr %pos, i64 %posn)
+  ret void
+}
+
+; Notes the name of the method that a report calls now.
+define internal void @cb.panic.asks(ptr %name, i64 %n) {
+entry:
+  store ptr %name, ptr @cb.panic.asked
+  store i64 %n, ptr @cb.panic.asked.n
+  ret void
+}
+
+; Writes that name.
+define internal void @cb.panic.method() {
+entry:
+  %name = load ptr, ptr @cb.panic.asked
+  %n = load i64, ptr @cb.panic.asked.n
+  call void @cb.out.bytes(ptr %name, i64 %n)
+  ret void
+}
+`,
+	}
+}
+
+// fatalGroup has what the report of a fatal error needs of the machine: storage that is
+// there when no memory is left, and the address the program is loaded at, which the
+// linker names.
+func fatalGroup(on target.Target) Group {
+	start := "__executable_start"
+	if on.System == "darwin" {
+		start = "_mh_execute_header"
+	}
+	return Group{
+		Name:     "fatal",
+		Routines: []string{"cb.fatal.spare", "cb.code.start"},
+		Text: `@cb.fatal.storage = internal global [` + strconv.Itoa(SpareStorage) + ` x i8] zeroinitializer, align 16
+@` + start + ` = external global i8
+
+define internal ptr @cb.fatal.spare() {
+entry:
+  ret ptr @cb.fatal.storage
+}
+
+define internal i64 @cb.code.start() {
+entry:
+  ret i64 ptrtoint (ptr @` + start + ` to i64)
+}
+`,
+	}
+}
+
+// SpareStorage is the size in bytes of the storage for the report of a fatal error. What
+// is kept in it is the struct `panicking` of the package `runtime`, and a test holds the
+// two to each other.
+const SpareStorage = 2048
+
+// injectGroup counts the checks of a program built for tests, and says which of them
+// fails: the one whose number the environment gives as CB_PANIC_AT, counted from 1 as the
+// program meets them. Without that number none does.
+func injectGroup() Group {
+	return Group{
+		Name:     "inject",
+		Routines: []string{"cb.inject.turn"},
+		Declares: []string{"ptr @getenv(ptr)"},
+		Text: `@cb.inject.left = internal global i64 -1
+@cb.inject.name = private unnamed_addr constant [12 x i8] c"CB_PANIC_AT\00"
+
+define internal i1 @cb.inject.turn() {
+entry:
+  %left = load i64, ptr @cb.inject.left
+  %new = icmp eq i64 %left, -1
+  br i1 %new, label %ask, label %count
+ask:
+  %text = call ptr @getenv(ptr @cb.inject.name)
+  %none = icmp eq ptr %text, null
+  br i1 %none, label %never, label %given
+given:
+  %i = phi i64 [ 0, %ask ], [ %i1, %digit ]
+  %n = phi i64 [ 0, %ask ], [ %n1, %digit ]
+  %at = getelementptr inbounds i8, ptr %text, i64 %i
+  %c = load i8, ptr %at
+  %end = icmp eq i8 %c, 0
+  br i1 %end, label %count, label %digit
+digit:
+  %d = sub i8 %c, 48
+  %d64 = zext i8 %d to i64
+  %tens = mul i64 %n, 10
+  %n1 = add i64 %tens, %d64
+  %i1 = add i64 %i, 1
+  br label %given
+never:
+  store i64 0, ptr @cb.inject.left
+  ret i1 false
+count:
+  %now = phi i64 [ %left, %entry ], [ %n, %given ]
+  %over = icmp eq i64 %now, 0
+  br i1 %over, label %done, label %step
+step:
+  %rest = sub i64 %now, 1
+  store i64 %rest, ptr @cb.inject.left
+  %turn = icmp eq i64 %rest, 0
+  ret i1 %turn
 done:
-  call void @cb.panic.end(ptr %pos, i64 %posn)
-  unreachable
+  ret i1 false
 }
 `,
 	}
@@ -424,24 +496,23 @@ done:
 func allocGroup() Group {
 	return Group{
 		Name:     "alloc",
-		Routines: []string{"cb.alloc"},
-		Needs:    []string{"panic", "c.calloc"},
+		Routines: []string{"cb.alloc", "cb.alloc.place"},
+		Needs:    []string{"out", "c.calloc"},
+		Calls:    []string{"exhausted"},
 		Declares: []string{},
-		Text: `@cb.text.memory = private unnamed_addr constant [13 x i8] c"out of memory"
-
-; Where in the program the statement is that asks for memory now: the text of its
+		Text: `; Where in the program the statement is that asks for memory now: the text of its
 ; position, for the message when there is none. The program sets it before a call of
 ; a routine that may ask.
 @cb.alloc.at = internal global ptr null
 @cb.alloc.at.n = internal global i64 0
 
-; Stops the program: no memory is left for what a statement asked for.
-define internal void @cb.alloc.none() noreturn {
+; Writes the text.
+define internal void @cb.alloc.place() {
 entry:
   %pos = load ptr, ptr @cb.alloc.at
   %posn = load i64, ptr @cb.alloc.at.n
-  call void @cb.panic.message(ptr @cb.text.memory, i64 13, ptr %pos, i64 %posn)
-  unreachable
+  call void @cb.out.bytes(ptr %pos, i64 %posn)
+  ret void
 }
 
 ; Returns n bytes, all zero. Nothing is a null pointer; no one reads through it.
@@ -459,7 +530,8 @@ get:
   %failed = icmp eq ptr %p, null
   br i1 %failed, label %oom, label %ok
 oom:
-  call void @cb.alloc.none()
+  ; The package runtime ends the program.
+  call void @runtime.exhausted()
   unreachable
 ok:
   ret ptr %p

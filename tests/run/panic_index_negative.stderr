@@ -1,2 +1,2 @@
-panic: index out of range [-1] with length 3
-  at panic_index_negative.cb:6:7
+panic: runtime error: index out of range [-1] with length 3
+  at panic_index_negative.cb:6:7, in main.main

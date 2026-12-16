@@ -1,2 +1,2 @@
-panic: slice bounds out of range [:3] with length 0
-  at panic_window_after_call.cb:37:38
+panic: runtime error: slice bounds out of range [:3] with length 0
+  at panic_window_after_call.cb:37:38, in main.main

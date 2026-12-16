@@ -1,0 +1,12 @@
+panic: runtime error: integer divide by zero
+  at panic_through_every_call.cb:19:43, in main.Pin.At
+  called from panic_through_every_call.cb:23:49, in main.throughUnion
+  called from panic_through_every_call.cb:31:57, in main.main.func2
+  called from panic_through_every_call.cb:34:10, in main.main
+replaced by a panic in a deferred call:
+panic: runtime error: index out of range [2] with length 2
+  at panic_through_every_call.cb:8:44, in main.Box.At
+  called from panic_through_every_call.cb:25:56, in main.throughValue
+  called from panic_through_every_call.cb:30:38, in main.main.func1
+  called from panic_through_every_call.cb:33:25, in main.main.func3
+  called from panic_through_every_call.cb:35:1, in main.main (running its deferred calls)

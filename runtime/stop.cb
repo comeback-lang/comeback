@@ -1,0 +1,91 @@
+//cb:build !unix
+
+package runtime
+
+import "unsafe"
+
+// Where nothing unwinds, a panic ends the program where it is raised: no deferred call
+// runs, and nothing is freed.
+
+extern func _exit(status int32)
+
+// beginReport begins a report about the statement that runs now, and returns the number
+// of the report: 0 for the first one, 1 for that of a panic in the method `Error` which
+// the first one called, and 2 for that of a panic in the one which the second called.
+//
+//cb:support cb.panic.begin
+extern func beginReport() int32
+
+// writePlace writes the line that says where in the program the statement is that a
+// report is about.
+//
+//cb:support cb.panic.place
+extern func writePlace(report int32)
+
+// writeMethod writes the name of the method `Error` that a report called last.
+//
+//cb:support cb.panic.method
+extern func writeMethod()
+
+// writeRequest writes the line that says where in the program the statement is that asked
+// for memory last.
+//
+//cb:support cb.alloc.place
+extern func writeRequest()
+
+// raise reports a panic with a value, and ends the program. The report asks the value for
+// its text, and a panic that comes from there is reported in place of the first one.
+func raise(value sink any) {
+	unsafe {
+		report := beginReport()
+		toErrorOutput()
+		switch report {
+		case 0:
+			writeValue(unsafe.Addr(&value))
+			writePlace(0)
+		case 1:
+			write("fatal error: a panic left the method `")
+			writeMethod()
+			write("`, which was called for the text of a panic\n")
+			writeValue(unsafe.Addr(&value))
+			writePlace(1)
+		default:
+			write("panic: (the method `Error` of its value panicked too)\n")
+			writePlace(1)
+		}
+		if report > 0 {
+			write("the text was for this panic:\n")
+			writePlace(0)
+		}
+		flushOutput()
+		_exit(2)
+	}
+}
+
+// exhausted ends the program where no memory is left for what a statement asked for.
+//
+//cb:nopanic
+func exhausted() {
+	unsafe {
+		toErrorOutput()
+		write("fatal error: out of memory\n")
+		writeRequest()
+		flushOutput()
+		_exit(2)
+	}
+}
+
+// strayed ends the program where a value that is no member of its closed enum came to a
+// switch that names every member.
+//
+//cb:nopanic
+func strayed(name string, number int64, above bool) {
+	unsafe {
+		report := beginReport()
+		toErrorOutput()
+		writeStrayed(name, number, above)
+		writePlace(report)
+		flushOutput()
+		_exit(2)
+	}
+}

@@ -68,7 +68,10 @@ func (e *emitter) extern(s mir.Stmt) {
 		// A routine of the runtime's IR, which the module defines and does not declare.
 		name = e.rt(symbol)
 	}
-	declared := returns + " " + name + "(" + strings.Join(params, ", ") + ") nounwind"
+	declared := returns + " " + name + "(" + strings.Join(params, ", ") + ")"
+	if !e.f.Unwinds {
+		declared += " nounwind"
+	}
 	if own, shared := e.ofC[symbol]; shared && !support {
 		// The checker held the program's declaration to the values of this one.
 		if own.Variadic || own.Result != returns || strings.Join(own.Params, ", ") != strings.Join(params, ", ") {

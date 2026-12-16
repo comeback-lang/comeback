@@ -1,2 +1,2 @@
-panic: slice bounds out of range [5:2]
-  at panic_slice_order.cb:6:12
+panic: runtime error: slice bounds out of range [5:2]
+  at panic_slice_order.cb:6:12, in main.main

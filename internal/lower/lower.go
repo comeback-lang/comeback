@@ -90,6 +90,8 @@ type lowerer struct {
 	// call would have been.
 	deferring int32
 	deferred  heldCall
+	// turns is set for a program whose functions each start with a check for tests.
+	turns bool
 	// shows says, for a temporary that holds an interface value which is lent a value,
 	// what it was made of: a deferred call is given the value, and makes the interface
 	// value when it runs.
@@ -104,12 +106,13 @@ type shown struct {
 	write bool
 }
 
-// Lower returns the MIR of a program.
-func Lower(tree syntax.Tree, info check.Info) mir.Program {
-	l := lowerer{tree: tree, info: info, pkg: info.Packages[info.Target].Name, globals: map[int32]int32{}}
+// Lower returns the MIR of a program. With turns set it is a program for tests: each of
+// its functions starts with a check that fails when its turn has come (PanicInjected).
+func Lower(tree syntax.Tree, info check.Info, turns bool) mir.Program {
+	l := lowerer{tree: tree, info: info, turns: turns, pkg: info.Packages[info.Target].Name, globals: map[int32]int32{}}
 	l.prog = mir.Program{File: tree.File, Funcs: []mir.Func{}, Globals: []mir.Global{}, Start: []int32{}, Main: -1, Packages: []mir.Package{}, Files: []mir.File{}}
 	for p, pkg := range info.Packages {
-		l.prog.Packages = append(l.prog.Packages, mir.Package{Prefix: l.prefix(int32(p)), Name: pkg.Name})
+		l.prog.Packages = append(l.prog.Packages, mir.Package{Prefix: l.prefix(int32(p)), Name: pkg.Name, Held: pkg.Held})
 	}
 	// The `unsafe` blocks of the program, read from the tree and not from the checker:
 	// the verifier holds what the checker allowed against them.
@@ -450,6 +453,9 @@ func (l *lowerer) function(fi int32) {
 			// a `return` gathers the results, or leaves them behind.
 			l.keep(r)
 		}
+	}
+	if l.turns && !l.info.Packages[cf.Pkg].Held {
+		l.check(mir.PanicInjected, mir.Operand{}, mir.Operand{}, span)
 	}
 	body := l.tree.Node(cf.Decl).C
 	l.stmts(l.tree.Node(body).A)

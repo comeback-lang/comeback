@@ -1,0 +1,35 @@
+package main
+
+// A panic goes through every form of call: a method, a method reached through an
+// interface and through a union, a function value, a method value, a literal.
+
+type Box struct{ list []int }
+
+func (b Box) At(i int) int { return b.list[i] }
+
+type Getter interface{ At(i int) int }
+
+type Either interface {
+	Box | Pin
+	At(i int) int
+}
+
+type Pin struct{ n int }
+
+func (p Pin) At(i int) int { return p.n / i }
+
+func throughInterface(g Getter, i int) int { return g.At(i) }
+
+func throughUnion(e Either, i int) int { return e.At(i) }
+
+func throughValue(f func(int) int, i int) int { return f(i) }
+
+func main() {
+	b := Box{list: []int{1, 2}}
+	println(throughInterface(b, 0), throughUnion(Box{list: []int{3, 4}}, 1), throughValue(b.At, 1))
+	literal := func(i int) int { return throughValue(b.At, i) }
+	e := func(i int) int { return throughInterface(b, i) + throughUnion(Pin{n: 4}, i) }
+	println(literal(0), e(1))
+	defer func() { println(literal(2)) }()
+	println(e(0))
+}

@@ -206,7 +206,7 @@ func TestProgramChecksItsRooms(t *testing.T) {
 			t.Fatalf("the wrong layout did not make the room of the union too small")
 		}
 		_, stderr, status = runIR(t, clang, level, wrong)
-		if status != 2 || !strings.HasPrefix(stderr, "panic: cb made a mistake: a value with alternatives has less room") {
+		if status != 2 || !strings.HasPrefix(stderr, "fatal error: cb made a mistake: a value with alternatives has less room") {
 			t.Errorf("%s: with a room that is too small the program ended with status %d and wrote %q", level, status, stderr)
 		}
 	}
@@ -269,7 +269,7 @@ func TestSecondCheckStopsAWrongAlternative(t *testing.T) {
 				if status != 2 {
 					t.Errorf("%s: the program did not stop with status 2 but %d\n%s", level, status, stderr)
 				}
-				if want := "panic: cb made a mistake in main."; !strings.HasPrefix(stderr, want) {
+				if want := "fatal error: cb made a mistake in main."; !strings.HasPrefix(stderr, want) {
 					t.Errorf("%s: standard error is %q, want it to start with %q", level, stderr, want)
 				}
 			}

@@ -67,7 +67,7 @@ func maybe(bits uint8) bool {
 
 func elaborate(p mir.Program, f mir.Func) mir.Func {
 	b := builder{p: p, f: f, facts: own.Analyze(p, f), flags: map[int32]int32{}, flagged: []int32{}}
-	b.out = mir.Func{Pkg: f.Pkg, File: f.File, Name: f.Name, Span: f.Span, Kept: f.Kept, Unsafe: f.Unsafe, NoPreempt: f.NoPreempt, Unwinds: f.Unwinds, NoPanic: f.NoPanic, Extern: f.Extern, UnsafeBlocks: f.UnsafeBlocks, Params: f.Params, Results: f.Results, Captures: f.Captures, Bound: f.Bound, Locals: []mir.Local{}, Blocks: []mir.Block{}, Flags: []mir.Flag{}}
+	b.out = mir.Func{Pkg: f.Pkg, File: f.File, Name: f.Name, Span: f.Span, Kept: f.Kept, Unsafe: f.Unsafe, NoPreempt: f.NoPreempt, Unwinds: f.Unwinds, NoPanic: f.NoPanic, Made: f.Made, Extern: f.Extern, UnsafeBlocks: f.UnsafeBlocks, Params: f.Params, Results: f.Results, Captures: f.Captures, Bound: f.Bound, Locals: []mir.Local{}, Blocks: []mir.Block{}, Flags: []mir.Flag{}}
 	b.out.Locals = append(b.out.Locals, f.Locals...)
 	traces := []own.Trace{}
 	for i := range f.Blocks {

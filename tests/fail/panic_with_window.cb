@@ -1,0 +1,9 @@
+package main
+
+func check(list []int) {
+	if len(list) > 2 {
+		panic(list[2:])
+	}
+}
+
+func main() { check([]int{1, 2, 3}) }

@@ -1,0 +1,6 @@
+package main
+
+extern func __executable_start() int32
+
+func main() {
+}

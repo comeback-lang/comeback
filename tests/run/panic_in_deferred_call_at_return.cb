@@ -1,0 +1,18 @@
+package main
+
+// A deferred call that panics where the function returns: the function unwinds from
+// there. The calls that are left run, and what it owns is freed.
+
+type Res struct{ name string }
+
+func (r inout Res) cleanup() { println("free", r.name) }
+
+func f() int {
+	r := Res{name: "r"}
+	defer println("first deferred, runs last", r.name)
+	defer func() { panic("in a deferred call") }()
+	defer println("last deferred, runs first")
+	return len(r.name)
+}
+
+func main() { println(f()) }

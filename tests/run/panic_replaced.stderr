@@ -1,0 +1,13 @@
+panic: first
+  at panic_replaced.cb:10:2, in main.f
+  called from panic_replaced.cb:15:2, in main.main
+replaced by a panic in a deferred call:
+panic: second
+  at panic_replaced.cb:9:17, in main.f.func2
+  called from panic_replaced.cb:11:1, in main.f (running its deferred calls)
+  called from panic_replaced.cb:15:2, in main.main
+replaced by a panic in a deferred call:
+panic: third
+  at panic_replaced.cb:8:17, in main.f.func1
+  called from panic_replaced.cb:11:1, in main.f (running its deferred calls)
+  called from panic_replaced.cb:15:2, in main.main

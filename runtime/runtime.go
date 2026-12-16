@@ -17,10 +17,26 @@ type File struct {
 //go:embed error.cb
 var errorText string
 
+//go:embed panic.cb
+var panicText string
+
+//go:embed stop.cb
+var stopText string
+
+//go:embed tables.cb
+var tablesText string
+
+//go:embed unwind.cb
+var unwindText string
+
 // Files returns the source files of the package for every target, in the order of their
 // names.
 func Files() []File {
 	return []File{
 		{Name: "error.cb", Text: errorText},
+		{Name: "panic.cb", Text: panicText},
+		{Name: "stop.cb", Text: stopText},
+		{Name: "tables.cb", Text: tablesText},
+		{Name: "unwind.cb", Text: unwindText},
 	}
 }

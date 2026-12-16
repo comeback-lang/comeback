@@ -19,11 +19,12 @@ var opText = []string{
 var panicText = []string{
 	PanicNone: "?", PanicIndex: "index", PanicSliceHigh: "high bound", PanicSliceLow: "low bound",
 	PanicDivide: "divisor", PanicShift: "shift count", PanicMakeLen: "length", PanicMakeCap: "capacity",
-	PanicHash: "key",
+	PanicHash: "key", PanicDeferred: "deferred calls", PanicInjected: "turn",
 }
 
 // Text returns a program in the text form of MIR, which `cb build --emit-mir` writes
-// and the lowering tests compare.
+// and the lowering tests compare. The functions of the package `runtime`, which every
+// program is compiled with, are left out.
 func Text(p Program) string {
 	var b strings.Builder
 	for i, g := range p.Globals {
@@ -39,10 +40,15 @@ func Text(p Program) string {
 		}
 		b.WriteString("start " + strings.Join(names, ", ") + "\n\n")
 	}
-	for i, f := range p.Funcs {
-		if i > 0 {
+	first := true
+	for _, f := range p.Funcs {
+		if int(f.Pkg) < len(p.Packages) && p.Packages[f.Pkg].Held {
+			continue
+		}
+		if !first {
 			b.WriteString("\n")
 		}
+		first = false
 		b.WriteString(FuncText(p, f))
 	}
 	return b.String()
@@ -465,6 +471,10 @@ func termText(p Program, f Func, t Term) string {
 			need = x + " >= 0"
 		case PanicHash:
 			need = x + " can be hashed"
+		case PanicDeferred:
+			need = "returned"
+		case PanicInjected:
+			need = "has not come"
 		}
 		text := "check " + panicText[t.Panic] + " " + need + " -> " + block(t.Then)
 		if t.Unwind != 0 {

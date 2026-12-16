@@ -1,0 +1,3 @@
+panic: ([]File)
+note: a value of this type has no text: give the type a method `Error() string`, or panic with a string
+  at panic_with_value_without_text.cb:13:2, in main.main

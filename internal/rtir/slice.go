@@ -12,7 +12,7 @@ func sliceGroup() Group {
 	return Group{
 		Name:     "slice",
 		Routines: []string{"cb.slice.make", "cb.slice.grow", "cb.slice.append"},
-		Needs:    []string{"alloc", "panic"},
+		Needs:    []string{"alloc"},
 		Declares: []string{declUmax, declUmul, declMemcpy, declMemmove, declFree},
 		Text: `; A new slice of n elements with room for c, all zero. The caller has checked that
 ; 0 <= n <= c.
@@ -23,7 +23,7 @@ entry:
   %over = extractvalue { i64, i1 } %product, 1
   br i1 %over, label %toobig, label %get
 toobig:
-  call void @cb.alloc.none()
+  call void @runtime.exhausted()
   unreachable
 get:
   %p = call ptr @cb.alloc(i64 %bytes)
@@ -44,7 +44,7 @@ entry:
   %toolong = icmp slt i64 %need, 0
   br i1 %toolong, label %toobig, label %count
 toobig:
-  call void @cb.alloc.none()
+  call void @runtime.exhausted()
   unreachable
 count:
   %fits = icmp ule i64 %need, %c

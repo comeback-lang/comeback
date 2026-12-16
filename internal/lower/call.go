@@ -1008,11 +1008,11 @@ func (l *lowerer) builtin(node int32, b check.Builtin) []mir.Operand {
 		}
 		return []mir.Operand{result}
 	case check.BuiltinPanic:
-		message := l.value(arg(0), types.String)
+		value := l.thrown(arg(0))
 		if l.f.Blocks[l.cur].Term.Kind != mir.TermNone {
 			l.dead()
 		}
-		l.end(mir.Term{Kind: mir.TermPanic, A: message, Span: span})
+		l.end(mir.Term{Kind: mir.TermPanic, A: value, Span: span})
 		l.dead()
 		return none
 	case check.BuiltinNew:

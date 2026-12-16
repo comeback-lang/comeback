@@ -1,0 +1,2 @@
+panic: in the second init
+  at panic_in_init.cb:7:2, in main.init

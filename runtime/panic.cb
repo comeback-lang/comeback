@@ -1,0 +1,91 @@
+package runtime
+
+import "unsafe"
+
+// The compiler calls the functions of this file where a check fails.
+
+// failed raises the panic of a check that did not hold. above is set where the number that
+// is wrong is the bits of an unsigned one.
+func failed(check int, x int64, above bool, y int64) {
+	switch check {
+	case checkDivide:
+		raise(divideError{})
+	case checkShift:
+		raise(shiftError{})
+	case checkMake, checkMakeRoom:
+		raise(makeError{check: check, length: x, capacity: y, above: above})
+	case checkTurn:
+		raise("the turn of this check has come")
+	}
+	raise(boundsError{check: check, x: x, above: above, y: y})
+}
+
+// uncomparable raises the panic of a comparison, or of a map that looked at a key, that
+// met a value of a type that cannot be compared.
+func uncomparable(name string, key bool) {
+	raise(compareError{name: name, key: key})
+}
+
+// What a report is written with: the routines of the runtime's own code.
+
+//cb:support cb.out.error
+extern func toErrorOutput()
+
+//cb:support cb.out.normal
+extern func toOutput()
+
+//cb:support cb.out.flush
+extern func flushOutput()
+
+//cb:support cb.out.bytes
+extern func writeBytes(text unsafe.Pointer, n int64)
+
+//cb:support cb.print.uint
+extern func writeNumber(n uint64)
+
+//cb:support cb.print.int
+extern func writeSigned(n int64)
+
+// showValue writes the value of a panic, and reports whether it has a text: a value of
+// any other type is shown as its type. It calls the method `Error` of the program, from
+// which no panic comes back.
+//
+//cb:support cb.value.show
+extern func showValue(value unsafe.Pointer) int32
+
+// write adds a text to the report.
+//
+//cb:nopanic
+func write(text string) {
+	unsafe { writeBytes(unsafe.StringData(text), int64(len(text))) }
+}
+
+// writeValue writes the first line of a panic: its value, and a note under the value of
+// a type that has no text.
+//
+//cb:nopanic
+func writeValue(value unsafe.Pointer) {
+	unsafe {
+		if showValue(value) == 0 {
+			write("\nnote: a value of this type has no text: give the type a method `Error() string`, or panic with a string")
+		}
+	}
+	write("\n")
+}
+
+// writeStrayed writes the line for a value that is no member of its closed enum.
+//
+//cb:nopanic
+func writeStrayed(name string, number int64, above bool) {
+	write("fatal error: a value of ")
+	write(name)
+	write(" that is no member reached a switch (")
+	unsafe {
+		if above {
+			writeNumber(uint64(number))
+		} else {
+			writeSigned(number)
+		}
+	}
+	write(")\n")
+}

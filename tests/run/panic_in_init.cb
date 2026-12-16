@@ -1,0 +1,10 @@
+package main
+
+func init() { println("the first init") }
+
+func init() {
+	defer println("deferred in init")
+	panic("in the second init")
+}
+
+func main() { println("not reached") }

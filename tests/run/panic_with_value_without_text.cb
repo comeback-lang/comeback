@@ -1,0 +1,14 @@
+package main
+
+// A panic owns its value. One of a type without a text is shown as its type, and it dies
+// after the report, with its cleanup methods.
+
+type File struct{ name string }
+
+func (f inout File) cleanup() { println("close", f.name) }
+
+func main() {
+	files := []File{File{name: "a"}, File{name: "b"}}
+	println(len(files))
+	panic(files)
+}

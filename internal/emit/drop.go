@@ -4,7 +4,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/comeback-lang/comeback/internal/llvmir"
 	"github.com/comeback-lang/comeback/internal/mir"
 	"github.com/comeback-lang/comeback/internal/types"
 )
@@ -78,7 +77,7 @@ func (e *emitter) dropAt(at string, t types.Type) {
 		e.line("call void " + e.rt("cb.string.drop") + "(ptr " + owner + ")")
 		return
 	}
-	e.line("call void " + e.dropping(t) + "(ptr " + at + ")")
+	e.freeing(t, "", "void "+e.dropping(t)+"(ptr "+at+")")
 }
 
 // move copies the bytes of a value from one address to another: the value is at the
@@ -133,7 +132,8 @@ func (e *emitter) drop(s mir.Stmt) {
 func (e *emitter) finish(state saved, comment string, name string) {
 	e.line("ret void")
 	e.guard("cb made a mistake: a value is freed or copied as an alternative it is not; please report it")
-	lines := []string{"; " + comment, "define internal void " + name + "(ptr %p)" + e.attributes() + " {", "entry:"}
+	e.close()
+	lines := []string{"; " + comment, "define internal void " + name + "(ptr %p)" + e.attributes() + e.personality() + " {", "entry:"}
 	lines = append(lines, e.head...)
 	lines = append(lines, e.body...)
 	lines = append(lines, "}")
@@ -226,7 +226,7 @@ func (e *emitter) dropping(t types.Type) string {
 		if e.p.Funcs[sel.Method.Func].Unsafe {
 			broken("a cleanup method of " + T.String(t) + " that is an `unsafe func`")
 		}
-		e.line("call void " + llvmir.Global(e.p.Funcs[sel.Method.Func].Name) + "(ptr %p)")
+		e.cleaning(sel.Method.Func, t)
 	}
 	switch T.Kind(u) {
 	case types.KindString:
@@ -242,7 +242,7 @@ func (e *emitter) dropping(t types.Type) string {
 		}
 		e.line("call void @free(ptr " + data + ")")
 	case types.KindMap:
-		e.line("call void " + e.rt("cb.map.free") + "(ptr " + e.def("load ptr, ptr %p") + ", ptr " + e.descriptor(u) + ")")
+		e.freeing(u, "", "void "+e.rt("cb.map.free")+"(ptr "+e.def("load ptr, ptr %p")+", ptr "+e.descriptor(u)+")")
 	case types.KindPointer:
 		// Null is the none of an optional pointer, and a place that was set to zero.
 		q := e.def("load ptr, ptr %p")
@@ -255,7 +255,7 @@ func (e *emitter) dropping(t types.Type) string {
 	case types.KindStruct, types.KindTuple, types.KindArray, types.KindOptional, types.KindResult, types.KindInterface:
 		e.parts(u, T.NeedsDrop, e.dropAt)
 	case types.KindFunc:
-		e.dropFunc("%p")
+		e.dropFunc("%p", u)
 	case types.KindNoCopy:
 	default:
 		if !T.HasCleanup(t) {

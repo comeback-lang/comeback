@@ -22,17 +22,19 @@ b0:
     _2 = addr(_1)
     _3 = _2
     end _2
-    call main.set(_3, 1) -> b1 unwind b2
+    call main.set(_3, 1) -> b1 unwind b3
 b1:
     _0 = defer main.main.defer1(_3, 2)
     println(_1)
     _4 = run deferred _0
+    check deferred calls returned -> b2 unwind b4
+b2:
     end _3, _1
     return
-b2:
-    _5 = run deferred _0
-    goto b3
 b3:
+    _5 = run deferred _0
+    goto b4
+b4:
     end _3
     resume
 }

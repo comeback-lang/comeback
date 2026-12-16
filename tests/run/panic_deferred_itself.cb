@@ -1,0 +1,13 @@
+package main
+
+// `defer panic(...)` raises the panic where the function returns, with the value that the
+// statement was given.
+
+func f(text string) {
+	defer println("deferred first, runs last")
+	defer panic(text + "!")
+	text = "changed"
+	println("f returns", text)
+}
+
+func main() { f("given") }

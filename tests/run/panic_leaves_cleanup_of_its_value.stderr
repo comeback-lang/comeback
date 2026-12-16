@@ -1,0 +1,6 @@
+panic: ([]File)
+note: a value of this type has no text: give the type a method `Error() string`, or panic with a string
+  at panic_leaves_cleanup_of_its_value.cb:10:15, in main.main
+fatal error: a panic left the cleanup method `main.File.cleanup`
+panic: cannot close
+  at panic_leaves_cleanup_of_its_value.cb:8:33, in main.File.cleanup

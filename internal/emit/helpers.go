@@ -17,16 +17,25 @@ type saved struct {
 	n       int
 	guarded bool
 	frame   int64
+
+	pads     []string
+	panicked string
+	resumes  bool
+	personal bool
+	sealed   bool
+	hidden   bool
 }
 
 func (e *emitter) aside() saved {
-	s := saved{head: e.head, body: e.body, n: e.n, guarded: e.guarded, frame: e.frame}
+	s := saved{head: e.head, body: e.body, n: e.n, guarded: e.guarded, frame: e.frame, pads: e.pads, panicked: e.panicked, resumes: e.resumes, personal: e.personal, sealed: e.sealed, hidden: e.hidden}
 	e.head, e.body, e.n, e.guarded, e.frame = []string{}, []string{}, 0, false, 0
+	e.pads, e.panicked, e.resumes, e.personal, e.sealed, e.hidden = []string{}, "", false, false, false, true
 	return s
 }
 
 func (e *emitter) back(s saved) {
 	e.head, e.body, e.n, e.guarded, e.frame = s.head, s.body, s.n, s.guarded, s.frame
+	e.pads, e.panicked, e.resumes, e.personal, e.sealed, e.hidden = s.pads, s.panicked, s.resumes, s.personal, s.sealed, s.hidden
 }
 
 // equalAt returns the i1 that says whether the values of a type at two addresses are
@@ -271,7 +280,7 @@ func (e *emitter) header(p mir.Place) (string, types.Type) {
 
 func (e *emitter) mapDelete(s mir.Stmt) {
 	m, mt := e.header(s.Base)
-	e.line("call void " + e.rt("cb.map.delete") + "(ptr " + m + ", ptr " + e.descriptor(mt) + ", ptr " + e.held(s.A) + ")")
+	e.freeing(mt, "", "void "+e.rt("cb.map.delete")+"(ptr "+m+", ptr "+e.descriptor(mt)+", ptr "+e.held(s.A)+")")
 }
 
 func (e *emitter) mapRvalue(s mir.Stmt, owns bool) {

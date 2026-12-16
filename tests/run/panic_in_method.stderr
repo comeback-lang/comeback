@@ -1,2 +1,3 @@
-panic: index out of range [0] with length 0
-  at panic_in_method.cb:8:19
+panic: runtime error: index out of range [0] with length 0
+  at panic_in_method.cb:8:19, in main.Queue.Pop
+  called from panic_in_method.cb:17:10, in main.main

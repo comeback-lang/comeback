@@ -247,6 +247,9 @@ func parseRequest(name string, args []string) (request, string) {
 			req.opts.Sanitize = true
 		case strings.HasPrefix(arg, "--sanitize"):
 			return request{}, "the only sanitizer is address: write --sanitize=address"
+		case arg == "--panic-in-turn":
+			// For the tests of cb, and not in the help: see build.Options.
+			req.opts.Turns = true
 		case isBuild && arg == "--emit-ll":
 			req.opts.EmitLL = true
 		case isBuild && arg == "--emit-mir":

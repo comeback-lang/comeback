@@ -5,13 +5,17 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/comeback-lang/comeback/internal/build"
 	"github.com/comeback-lang/comeback/internal/emit"
 	"github.com/comeback-lang/comeback/internal/mir"
 	"github.com/comeback-lang/comeback/internal/source"
+	"github.com/comeback-lang/comeback/internal/syntax"
 )
 
 // programs returns every program of the run suite.
@@ -132,7 +136,7 @@ func TestSanitizeMarksEveryFunction(t *testing.T) {
 	for path, text := range programs(t) {
 		ir := emitText(t, path, text, emit.Options{Sanitize: true})
 		for _, line := range strings.Split(ir, "\n") {
-			if strings.HasPrefix(line, "define ") && !strings.HasSuffix(line, " sanitize_address {") {
+			if strings.HasPrefix(line, "define ") && !strings.HasSuffix(strings.TrimSuffix(line, " personality ptr @cb.personality {"), " sanitize_address") && !strings.HasSuffix(line, " sanitize_address {") {
 				t.Fatalf("%s: a function is not marked for the sanitizer: %s", path, line)
 			}
 		}
@@ -223,32 +227,69 @@ func TestEveryCutBuilds(t *testing.T) {
 	if len(paths) < 100 {
 		t.Fatalf("found only %d test programs", len(paths))
 	}
-	built := 0
-	for _, path := range paths {
-		data, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		text := string(data)
-		last := ""
-		for cut := 0; cut <= len(text); cut++ {
-			program, diags := build.Middle(source.New(path, text[:cut]))
-			if len(diags) != 0 {
-				if diags[0].Code == "E0305" && diags[0].Message != last {
-					last = diags[0].Message
-					t.Errorf("%s cut at byte %d: %s\n  %s", path, cut, diags[0].Message, strings.Join(diags[0].Notes, "\n  "))
-				}
-				continue
+	// The programs are shared out among the processors: there are tens of thousands of
+	// cuts, and the package `runtime` is compiled with each of them.
+	var built atomic.Int64
+	var left atomic.Int64
+	var workers sync.WaitGroup
+	for range runtime.GOMAXPROCS(0) {
+		workers.Go(func() {
+			for at := int(left.Add(1)) - 1; at < len(paths); at = int(left.Add(1)) - 1 {
+				built.Add(int64(everyCut(t, paths[at])))
 			}
-			if ir := emit.Emit(program, emit.Options{}); !strings.Contains(ir, "define i32 @main()") {
-				t.Errorf("%s cut at byte %d: the IR has no entry point", path, cut)
-			}
-			built++
+		})
+	}
+	workers.Wait()
+	if n := built.Load(); n < 100 {
+		t.Errorf("only %d cuts of %d programs were built; the test checks too little", n, len(paths))
+	}
+}
+
+// everyCut runs the front end on a test program cut at every byte, and returns how many
+// of the cuts were programs.
+func everyCut(t *testing.T, path string) int {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Error(err)
+		return 0
+	}
+	text := string(data)
+	built, tokens, ends := 0, 0, 0
+	last := ""
+	for cut := 0; cut <= len(text); cut++ {
+		src := source.New(path, text[:cut])
+		// Every cut is parsed. One that is no program gets no further, so only some of
+		// those go through the loader, which reads the package `runtime` each time.
+		toks, wrong := syntax.Lex(src)
+		_, found := syntax.Parse(src, toks)
+		if len(wrong)+len(found) > 0 && cut%64 != 0 {
+			continue
 		}
+		// A cut inside a comment or a space is the program of the cut before it.
+		end := 0
+		for _, tok := range toks {
+			if tok.Span.End > end && tok.Span.End > tok.Span.Start && tok.Kind != syntax.EOF {
+				end = tok.Span.End
+			}
+		}
+		if len(toks) == tokens && end == ends {
+			continue
+		}
+		tokens, ends = len(toks), end
+		program, diags := build.Middle(src)
+		if len(diags) != 0 {
+			if diags[0].Code == "E0305" && diags[0].Message != last {
+				last = diags[0].Message
+				t.Errorf("%s cut at byte %d: %s\n  %s", path, cut, diags[0].Message, strings.Join(diags[0].Notes, "\n  "))
+			}
+			continue
+		}
+		if ir := emit.Emit(program, emit.Options{}); !strings.Contains(ir, "define i32 @main()") {
+			t.Errorf("%s cut at byte %d: the IR has no entry point", path, cut)
+		}
+		built++
 	}
-	if built < 100 {
-		t.Errorf("only %d cuts of %d programs were built; the test checks too little", built, len(paths))
-	}
+	return built
 }
 
 // unchecked returns the program of a source text with the checks of the given kinds
@@ -326,7 +367,7 @@ func TestSecondCheckStopsWhatLoweringMissed(t *testing.T) {
 				if !ok || exit.ExitCode() != 2 {
 					t.Errorf("%s: the program did not stop with status 2: %v\n%s", level, err, stderr.String())
 				}
-				if want := "panic: cb made a mistake in main.main: "; !strings.HasPrefix(stderr.String(), want) {
+				if want := "fatal error: cb made a mistake in main.main: "; !strings.HasPrefix(stderr.String(), want) {
 					t.Errorf("%s: standard error is %q, want it to start with %q", level, stderr.String(), want)
 				}
 			}
@@ -439,8 +480,8 @@ func main() {
 }
 `, emit.Options{})
 	for _, want := range []string{
-		"define internal void @main.big(ptr %r0) \"probe-stack\"=\"inline-asm\" {\nentry:\n  call void @cb.stack.room(i64 -1, ",
-		"define internal void @main.wide(ptr %r0) \"probe-stack\"=\"inline-asm\" {\nentry:\n  call void @cb.stack.room(i64 -1, ",
+		"define internal void @main.big(ptr %r0) \"probe-stack\"=\"inline-asm\" uwtable \"frame-pointer\"=\"all\" {\nentry:\n  call void @cb.stack.room(i64 -1, ",
+		"define internal void @main.wide(ptr %r0) \"probe-stack\"=\"inline-asm\" uwtable \"frame-pointer\"=\"all\" {\nentry:\n  call void @cb.stack.room(i64 -1, ",
 		"stack overflow: `main.big` needs 2147483",
 		"stack overflow: `main.wide` needs 8796093022",
 		"stack overflow: `main.fill` needs 560000 bytes of stack",
@@ -492,8 +533,8 @@ func main() {
 		"  call void @cb.stack.room(i64 8000",
 		"stack overflow: `main.big` needs 8000",
 		"  call void @cb.stack.init()",
-		"define internal void @main.big(i64 %p0, ptr %r0) \"probe-stack\"=\"inline-asm\" {\nentry:\n  call void @cb.stack.room(",
-		"define internal void @cb.thunk.0(ptr %self, ptr %r0) \"probe-stack\"=\"inline-asm\" {\nentry:\n  call void @cb.stack.room(i64 160000, ",
+		"define internal void @main.big(i64 %p0, ptr %r0) \"probe-stack\"=\"inline-asm\" uwtable \"frame-pointer\"=\"all\" {\nentry:\n  call void @cb.stack.room(",
+		"define internal void @cb.thunk.0(ptr %self, ptr %r0) \"probe-stack\"=\"inline-asm\" uwtable \"frame-pointer\"=\"all\" {\nentry:\n  call void @cb.stack.room(i64 160000, ",
 		"stack overflow: a call of `main.Table.First` through an interface needs 160000 bytes of stack",
 	} {
 		if !strings.Contains(ir, want) {
@@ -513,7 +554,7 @@ func main() {
 	if frames < 3 {
 		t.Errorf("%d functions were emitted in two parts, want at least big, main and the thunk", frames)
 	}
-	if strings.Contains(ir, "define internal void @main.small(i64 %p0, ptr %r0) \"probe-stack\"=\"inline-asm\" {\nentry:\n  call void @cb.stack.room(") {
+	if strings.Contains(ir, "define internal void @main.small(i64 %p0, ptr %r0) \"probe-stack\"=\"inline-asm\" uwtable \"frame-pointer\"=\"all\" {\nentry:\n  call void @cb.stack.room(") {
 		t.Error("a function with a small frame asks for room")
 	}
 	if plain := emitText(t, "plain.cb", "package main\n\nfunc main() {\n\tprintln(1)\n}\n", emit.Options{}); strings.Contains(plain, "cb.stack") {

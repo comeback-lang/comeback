@@ -3,7 +3,9 @@ package lower
 import (
 	"strconv"
 
+	"github.com/comeback-lang/comeback/internal/check"
 	"github.com/comeback-lang/comeback/internal/mir"
+	"github.com/comeback-lang/comeback/internal/types"
 )
 
 // Where a panic goes. A call, a check and a `panic` may not come back: the panic then
@@ -29,8 +31,22 @@ import (
 // are in no list: a function that goes on unwinding frees what it still owns of them,
 // as one that returns frees its parameters.
 //
-// Nothing runs these blocks until a panic can be recovered from: until then a panic
-// ends the program, and nothing is freed.
+// A function of the package `runtime` that raises a panic runs none of these blocks, and
+// neither does any function on a target where nothing unwinds: there a panic ends the
+// program.
+
+// thrown returns the value that `panic` takes. The panic holds an `any`, and a value of a
+// type that is no interface is made one where the panic is raised: until then it is
+// itself, so that `panic("text")` needs nothing here but the text.
+func (l *lowerer) thrown(node int32) mir.Operand {
+	if at := l.info.Conv[node]; at != 0 {
+		step := l.info.Convs[at]
+		if step.Kind == check.ConvInterface && step.Next == 0 && l.under(l.typeOf(node)) != types.KindInterface {
+			return l.give(l.plain(node, types.Invalid))
+		}
+	}
+	return l.give(l.value(node, l.info.Any))
+}
 
 // panics reports whether a terminator may panic.
 func panics(k mir.TermKind) bool {
@@ -138,6 +154,7 @@ func (l *lowerer) unwinds() {
 	// is ended: its key is the block of the whole list.
 	rest := map[string]int32{}
 	first := map[int32]int32{}
+	last := int32(0) // the block that ends nothing, when there is one
 	for i := 0; i < count; i++ {
 		if !reached[i] || !panics(l.f.Blocks[i].Term.Kind) {
 			continue
@@ -166,10 +183,12 @@ func (l *lowerer) unwinds() {
 			}
 			to = next
 		}
-		if !any && len(l.order) == 0 {
+		// The deferred calls have run where one of them panicked at a return.
+		defers := len(l.order) > 0 && !(l.f.Blocks[i].Term.Kind == mir.TermAssert && l.f.Blocks[i].Term.Panic == mir.PanicDeferred)
+		if !any && !defers {
 			continue // the panic leaves the function with nothing to do on the way
 		}
-		if len(l.order) > 0 {
+		if defers {
 			start, ok := first[to]
 			if !ok {
 				deferred.Span = span
@@ -185,13 +204,11 @@ func (l *lowerer) unwinds() {
 		} else if to == 0 {
 			// Only parameters and results hold a value: the block frees them where it
 			// goes on unwinding.
-			start, ok := first[0]
-			if !ok {
+			if last == 0 {
 				l.f.Blocks = append(l.f.Blocks, mir.Block{Stmts: []mir.Stmt{}, Term: mir.Term{Kind: mir.TermResume, Span: span}})
-				start = int32(len(l.f.Blocks) - 1)
-				first[0] = start
+				last = int32(len(l.f.Blocks) - 1)
 			}
-			to = start
+			to = last
 		}
 		l.f.Blocks[i].Term.Unwind = to
 	}

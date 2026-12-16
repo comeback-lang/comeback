@@ -60,6 +60,11 @@ func main() {
 func TestAMethodListedAsSinkConsumesTheValue(t *testing.T) {
 	for name, on := range everyTarget() {
 		ir := irFor(t, sinkProgram, on)
+		// Where a panic unwinds, the box is freed on its way too.
+		ways := 2
+		if on.WASI {
+			ways = 1
+		}
 		entry := func(comment string) string {
 			at := strings.Index(ir, comment+"\n")
 			if at < 0 {
@@ -83,7 +88,7 @@ func TestAMethodListedAsSinkConsumesTheValue(t *testing.T) {
 			{"what is freed is the value the entry was given", entry("; Pipe.Close" + consuming), "(ptr %self)\n", 1},
 			{"a copy type that owns nothing has nothing to free", entry("; Code.Close" + consuming), "call void @cb.drop.", 0},
 			{"the entry of a method listed without a mode frees nothing", entry("; Pipe.Close" + lending), "call void @cb.drop.", 0},
-			{"a call that consumes frees the box", entry("define internal void @main.shut(ptr %p0)" + attributesOf(ir, "@main.shut") + " {"), "call void @cb.iface.release(ptr %p0)", 1},
+			{"a call that consumes frees the box", entry("define internal void @main.shut(ptr %p0)" + attributesOf(ir, "@main.shut") + " {"), "call void @cb.iface.release(ptr %p0)", ways},
 			{"a call that is lent the value frees no box", entry("define internal void @main.read(ptr %p0)" + attributesOf(ir, "@main.read") + " {"), "call void @cb.iface.release(", 0},
 		} {
 			if got := strings.Count(tc.in, tc.part); got != tc.want {

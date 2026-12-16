@@ -125,7 +125,7 @@ func (e *emitter) rooms() []string {
 		}
 		lines = append(lines, "  br i1 "+ok+", label %"+next+", label %"+small)
 		lines = append(lines, small+":")
-		lines = append(lines, "  call void "+e.rt("cb.panic.message")+"(ptr "+e.m.Constant(text)+", i64 "+strconv.Itoa(len(text))+", ptr null, i64 0)")
+		lines = append(lines, "  call void "+e.rt("cb.mistake")+"(ptr "+e.m.Constant(text)+", i64 "+strconv.Itoa(len(text))+")")
 		lines = append(lines, "  unreachable")
 		lines = append(lines, next+":")
 		ok = ""
@@ -218,7 +218,7 @@ func (e *emitter) mapLookup(s mir.Stmt, owns bool) {
 	if s.Rv == mir.RvMapTake {
 		// The value leaves the map: the entry is removed, and only its key is freed
 		// with it.
-		e.line("call void " + e.rt("cb.map.delete") + "(ptr " + m + ", ptr " + e.describe(mt, false) + ", ptr " + key + ")")
+		e.freeing(mt, "", "void "+e.rt("cb.map.delete")+"(ptr "+m+", ptr "+e.describe(mt, false)+", ptr "+key+")")
 	} else if owns {
 		// A copy of what the map holds, with its own counts.
 		e.keepAt(room, elem)

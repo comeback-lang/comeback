@@ -1,0 +1,47 @@
+package main
+
+// A panic leaves every function on its way: deferred calls run, the last one first, and
+// then what the function owns is freed.
+
+type Res struct {
+	name string
+	data []int
+}
+
+func (r inout Res) cleanup() { println("free", r.name, len(r.data)) }
+
+type Holder interface{ Size() int }
+
+func (r Res) Size() int { return len(r.data) }
+
+func word(s string) string { return s + "!" }
+
+func inner(n int) int {
+	text := word("inner")
+	list := []Res{Res{name: "x", data: []int{1}}, Res{name: "y", data: []int{1, 2}}}
+	defer println("deferred in inner", text)
+	return list[n].Size()
+}
+
+func middle(n int) int {
+	byName := map[string]Res{"k": Res{name: "in map", data: []int{}}}
+	var h Holder = Res{name: "in interface", data: []int{4, 5, 6}}
+	f := func(i int) int { return inner(i) + h.Size() + len(byName) }
+	defer func() { println("second deferred in middle", h.Size()) }()
+	for i := range 2 {
+		defer println("deferred in a loop", i)
+	}
+	return f(n)
+}
+
+func outer(n int) {
+	p := new(Res{name: "pointed at", data: []int{}})
+	println(middle(0), p.name)
+	println(middle(n))
+	println("not reached")
+}
+
+func main() {
+	defer println("deferred in main")
+	outer(2)
+}

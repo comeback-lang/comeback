@@ -1,0 +1,4 @@
+panic: given!
+  at panic_deferred_itself.cb:8:2, in main.f
+  called from panic_deferred_itself.cb:11:1, in main.f
+  called from panic_deferred_itself.cb:13:15, in main.main

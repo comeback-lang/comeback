@@ -35,8 +35,11 @@ type Options struct {
 	Manifest string   // if set, do not run clang: write its command line to this file
 	Optimize bool     // have clang optimize the program
 	Sanitize bool     // build with AddressSanitizer, which finds memory errors as the program runs
-	JSON     bool     // report diagnostics as JSON, one object a line
-	Color    bool     // color the text form of diagnostics
+	// Turns builds a program for the tests of cb: every function and every check asks
+	// whether its turn to panic has come, which the environment says as CB_PANIC_AT.
+	Turns bool
+	JSON  bool // report diagnostics as JSON, one object a line
+	Color bool // color the text form of diagnostics
 	// Target is what the program is built for; the zero Target is the machine cb runs
 	// on.
 	Target target.Target
@@ -47,7 +50,7 @@ type Options struct {
 // ever about a mistake that was already reported.
 func Middle(file source.File) (mir.Program, []diag.Diagnostic) {
 	prog, found := load.Single(file, target.Native)
-	program, _, diags := middle(prog, found, target.Native, true)
+	program, _, diags := middle(prog, found, target.Native, true, false)
 	return program, diags
 }
 
@@ -58,7 +61,7 @@ func Middle(file source.File) (mir.Program, []diag.Diagnostic) {
 // checker rejects. A mistake found before lowering is returned as cb build reports it.
 func Lowered(targets []string) (mir.Program, []diag.Diagnostic) {
 	prog, found := load.Load(targets, target.Native)
-	lowered, _, diags := front(prog, found, target.Native, true)
+	lowered, _, diags := front(prog, found, target.Native, true, false, []string{})
 	return lowered, diags
 }
 
@@ -66,8 +69,8 @@ func Lowered(targets []string) (mir.Program, []diag.Diagnostic) {
 // reported. It returns the MIR, and the file that the messages are shown against.
 // asProgram says that the package named must be a program, as it must be to build or
 // run it; cb check checks any package.
-func middle(prog load.Program, found []diag.Diagnostic, on target.Target, asProgram bool) (mir.Program, source.File, []diag.Diagnostic) {
-	lowered, file, diags := front(prog, found, on, asProgram)
+func middle(prog load.Program, found []diag.Diagnostic, on target.Target, asProgram bool, turns bool) (mir.Program, source.File, []diag.Diagnostic) {
+	lowered, file, diags := front(prog, found, on, asProgram, turns, emit.Roots())
 	if len(diags) > 0 {
 		return mir.Program{}, file, diags
 	}
@@ -77,8 +80,9 @@ func middle(prog load.Program, found []diag.Diagnostic, on target.Target, asProg
 
 // front runs the passes up to lowering, as middle does, and returns the MIR that
 // lowering made, or what an earlier pass found, with the file that the messages are
-// shown against.
-func front(prog load.Program, found []diag.Diagnostic, on target.Target, asProgram bool) (mir.Program, source.File, []diag.Diagnostic) {
+// shown against. roots are the functions of the package `runtime` that the program keeps
+// whether it names them or not: those that the emitter calls. turns is Options.Turns.
+func front(prog load.Program, found []diag.Diagnostic, on target.Target, asProgram bool, turns bool, roots []string) (mir.Program, source.File, []diag.Diagnostic) {
 	if len(prog.Packages) == 0 {
 		// Loading stopped before a file of the program was read.
 		return mir.Program{}, prog.Shown, found
@@ -116,7 +120,7 @@ func front(prog load.Program, found []diag.Diagnostic, on target.Target, asProgr
 	if len(checkDiags) > 0 {
 		return mir.Program{}, prog.File, leftOut(prog, forOtherTargets(prog, checkDiags, on), on)
 	}
-	lowered := lower.Lower(tree, info)
+	lowered := lower.Lower(tree, info, turns)
 	for i := range lowered.Files {
 		if i < len(prog.Names) {
 			lowered.Files[i].Name = prog.Names[i]
@@ -126,7 +130,7 @@ func front(prog load.Program, found []diag.Diagnostic, on target.Target, asProgr
 	// it.
 	for i, p := range prog.Packages {
 		if p.Held {
-			lowered = mir.Reached(lowered, int32(i), []string{})
+			lowered = mir.Reached(lowered, int32(i), roots)
 		}
 	}
 	// A library has no function main to start at: cb check checks it, and nothing
@@ -268,7 +272,7 @@ func analyze(opts Options, asProgram bool) (mir.Program, source.File, []diag.Dia
 	targets := []string{opts.Source}
 	targets = append(targets, opts.More...)
 	prog, found := load.Load(targets, opts.Target)
-	return middle(prog, found, opts.Target, asProgram)
+	return middle(prog, found, opts.Target, asProgram, opts.Turns)
 }
 
 // Check runs every pass that Build runs before it generates code, and reports what they

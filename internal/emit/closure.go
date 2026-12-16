@@ -6,6 +6,8 @@ import (
 
 	"github.com/comeback-lang/comeback/internal/llvmir"
 	"github.com/comeback-lang/comeback/internal/mir"
+	"github.com/comeback-lang/comeback/internal/source"
+	"github.com/comeback-lang/comeback/internal/types"
 )
 
 // This file emits function values and deferred calls.
@@ -81,7 +83,8 @@ func (e *emitter) entry(index int32, owning bool) string {
 		params = append(params, "ptr "+p)
 		args = append(args, "ptr "+p)
 	}
-	e.line("call void " + llvmir.Global(f.Name) + "(" + strings.Join(args, ", ") + ")")
+	// The entry owns nothing: a panic passes it.
+	e.line("call void " + e.symbol(index) + "(" + strings.Join(args, ", ") + ")")
 	e.line("ret void")
 	lines := []string{}
 	lines = append(lines, e.head...)
@@ -145,12 +148,12 @@ func (e *emitter) closure(s mir.Stmt) {
 
 // dropFunc frees what the function value at an address owns: its environment, by the
 // function the environment names first.
-func (e *emitter) dropFunc(at string) {
+func (e *emitter) dropFunc(at string, t types.Type) {
 	env := e.def("load ptr, ptr " + e.def("getelementptr inbounds "+funcType+", ptr "+at+", i32 0, i32 1"))
 	owned, done := e.label("env"), e.label("freed")
 	e.line("br i1 " + e.def("icmp eq ptr "+env+", null") + ", label %" + done + ", label %" + owned)
 	e.mark(owned)
-	e.line("call void " + e.def("load ptr, ptr "+env) + "(ptr " + env + ")")
+	e.freeing(t, "", "void "+e.def("load ptr, ptr "+env)+"(ptr "+env+")")
 	e.line("br label %" + done)
 	e.mark(done)
 }
@@ -160,7 +163,7 @@ func (e *emitter) callValue(t mir.Term) {
 	v := e.value(t.A)
 	args := []string{"ptr " + e.part(funcType, v, 1)}
 	args = append(args, e.arguments(t, 0)...)
-	e.line("call void " + e.part(funcType, v, 0) + "(" + strings.Join(args, ", ") + ")")
+	e.leaving(true, "", "void "+e.part(funcType, v, 0)+"("+strings.Join(args, ", ")+")", t.Span, t.Unwind)
 }
 
 // ---- Deferred calls
@@ -264,10 +267,21 @@ func (e *emitter) deferCall(s mir.Stmt) {
 				args = append(args, e.ty(arg.Type)+" "+e.def("load "+e.ty(arg.Type)+", ptr "+field))
 			}
 		}
-		e.line("call void " + llvmir.Global(f.Name) + "(" + strings.Join(args, ", ") + ")")
+		call := "void " + e.symbol(s.Func) + "(" + strings.Join(args, ", ") + ")"
 		if s.Flag {
 			e.m.Declare("void @free(ptr)")
+			if e.flight.unwinds && e.flight.panics.Leaves[s.Func] {
+				// The record is freed on the way of a panic too.
+				e.invoke("", call, e.site(s.Span, 0), func(panicked string) {
+					e.line("call void @free(ptr %p)")
+					e.resume(panicked)
+				})
+			} else {
+				e.line("call " + call)
+			}
 			e.line("call void @free(ptr %p)")
+		} else {
+			e.line("call " + call)
 		}
 		e.finish(state, "runs a deferred call", run)
 	}
@@ -277,8 +291,45 @@ func (e *emitter) deferCall(s mir.Stmt) {
 }
 
 // runDefers emits an RvRunDefers: the records of the list are run, the last made
-// first, and each leaves the list before it runs.
-func (e *emitter) runDefers() {
+// first, and each leaves the list before it runs: one that panics is never run again.
+//
+// Where the function returns, the first panic that leaves a deferred call is kept, and
+// the records that are left are run by the loop of a function that unwinds. Then the
+// function leaves by the check that follows the statement.
+func (e *emitter) runDefers(span source.Span) {
+	returning := e.next.Kind == mir.TermAssert && e.next.Panic == mir.PanicDeferred
+	if !returning {
+		// Panics of many statements come this way, so the trace names the end of the
+		// function, as it does where the function returns there.
+		e.runs(func(call string, head string) { e.replacing(call, head) })
+		return
+	}
+	to := e.next.Unwind
+	e.runs(func(call string, _ string) {
+		e.invoke("", call, e.site(span, 0), func(panicked string) {
+			e.line("store ptr " + panicked + ", ptr " + e.slotOfPanic())
+			e.runs(func(call string, head string) { e.replacing(call, head) })
+			e.onward("", to)
+		})
+	})
+}
+
+// replacing emits the call of a record while the function unwinds. A panic that leaves
+// the call takes the place of the one on its way, and the loop, which starts at head, goes
+// on with the next record.
+func (e *emitter) replacing(call string, head string) {
+	end := source.Span{Start: e.f.Span.End - 1, End: e.f.Span.End}
+	e.invoke("", call, e.site(end, markDeferred), func(panicked string) {
+		slot := e.slotOfPanic()
+		e.line("call void " + e.runtime("replaced") + "(ptr " + e.def("load ptr, ptr "+slot) + ", ptr " + panicked + ")")
+		e.line("store ptr " + panicked + ", ptr " + slot)
+		e.line("br label %" + head)
+	})
+}
+
+// runs emits the loop that runs the records of deferred calls. unwinds emits the call of
+// one, where a panic can come out of it.
+func (e *emitter) runs(unwinds func(call string, head string)) {
 	list := e.deferList()
 	head, run, done := e.label("deferred"), e.label("run"), e.label("ran")
 	e.line("br label %" + head)
@@ -288,7 +339,25 @@ func (e *emitter) runDefers() {
 	e.mark(run)
 	e.line("store ptr " + e.def("load ptr, ptr "+rec) + ", ptr " + list)
 	code := e.def("load ptr, ptr " + e.def("getelementptr inbounds { ptr, ptr }, ptr "+rec+", i32 0, i32 1"))
-	e.line("call void " + code + "(ptr " + rec + ")")
+	call := "void " + code + "(ptr " + rec + ")"
+	if !e.flight.unwinds || e.sealed || !e.deferringPanics() {
+		e.line("call " + call)
+	} else {
+		unwinds(call, head)
+	}
 	e.line("br label %" + head)
 	e.mark(done)
+}
+
+// deferringPanics reports whether a panic, or the search for the frame that stops one, can
+// pass a deferred call of the function being emitted.
+func (e *emitter) deferringPanics() bool {
+	for _, b := range e.f.Blocks {
+		for _, s := range b.Stmts {
+			if s.Kind == mir.StmtAssign && s.Rv == mir.RvDefer && e.flight.panics.Crosses[s.Func] {
+				return true
+			}
+		}
+	}
+	return false
 }

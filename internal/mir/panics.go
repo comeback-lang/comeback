@@ -85,7 +85,10 @@ func PanicsOf(p Program) Panics {
 			case TermCall:
 				call(b.Term.Func)
 			case TermAssert:
-				leaves("checks " + checked(b.Term.Panic))
+				// Whether a deferred call panics is read from the calls themselves.
+				if b.Term.Panic != PanicDeferred {
+					leaves("checks " + checked(b.Term.Panic))
+				}
 			case TermPanic:
 				leaves("calls `panic`")
 			case TermCompare:
@@ -117,9 +120,15 @@ func PanicsOf(p Program) Panics {
 			pending = append(pending, i)
 		}
 	}
-	for i := range p.Funcs {
+	for i, f := range p.Funcs {
 		if out.Leaves[i] {
 			crosses(int32(i))
+		}
+		for _, b := range f.Blocks {
+			if b.Term.Kind == TermTrap {
+				// No panic, but a fatal error whose trace is made by the same search.
+				crosses(int32(i))
+			}
 		}
 	}
 	for next := 0; ; {
@@ -228,6 +237,8 @@ func checked(kind PanicKind) string {
 		return "the size of a new slice"
 	case PanicHash:
 		return "a key"
+	case PanicInjected:
+		return "whether its turn has come"
 	}
 	return "something"
 }

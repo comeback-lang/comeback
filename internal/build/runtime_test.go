@@ -12,9 +12,11 @@ import (
 	"github.com/comeback-lang/comeback/internal/lower"
 	"github.com/comeback-lang/comeback/internal/mir"
 	"github.com/comeback-lang/comeback/internal/own"
+	"github.com/comeback-lang/comeback/internal/rtir"
 	"github.com/comeback-lang/comeback/internal/source"
 	"github.com/comeback-lang/comeback/internal/syntax"
 	"github.com/comeback-lang/comeback/internal/target"
+	"github.com/comeback-lang/comeback/internal/types"
 )
 
 // every is the targets cb builds for.
@@ -49,7 +51,7 @@ func withRuntime(t *testing.T, text string, on target.Target) (mir.Program, int3
 		var info check.Info
 		tree, info, diags = check.CheckProgram(tree, packages, imports, prog.Target, on)
 		if len(diags) == 0 {
-			return lower.Lower(tree, info), held
+			return lower.Lower(tree, info, false), held
 		}
 	}
 	t.Fatalf("%s/%s:\n%s", on.System, on.Processor, rendered(prog.File, diags))
@@ -89,8 +91,54 @@ func TestRuntimeIsCorrectOnEveryTarget(t *testing.T) {
 		if len(program.Start) > 0 {
 			t.Errorf("%s: the package gives a variable a value or has an `init`, and nothing says when that runs", name)
 		}
-		if text := emit.Emit(program, emit.Options{Target: on}); !strings.Contains(text, "@runtime.digits(") {
-			t.Errorf("%s: the module lacks the functions of the package", name)
+	}
+}
+
+// TestEmitterFindsWhatItCallsOfRuntime emits, for every target, a program that does all of
+// what the package `runtime` is there for, and looks for each function of it that the
+// emitter calls by name.
+func TestEmitterFindsWhatItCallsOfRuntime(t *testing.T) {
+	const text = `package main
+
+import "unsafe"
+
+type State enum {
+	Idle
+	Busy
+}
+
+func name(s State) string {
+	switch s {
+	case Idle:
+		return "idle"
+	case Busy:
+		return "busy"
+	}
+}
+
+func main() {
+	defer func() { panic("again") }()
+	var x, y any = []int{1}, []int{2}
+	println(x == y)
+	a := []int{1}
+	println(a[len(a)])
+	s := Idle
+	unsafe { *unsafe.Ptr[int](unsafe.Addr(&s)) = 7 }
+	println(name(s))
+	panic(1)
+}
+`
+	for _, on := range every {
+		program, held := withRuntime(t, text, on)
+		ir := emit.Emit(drop.Elaborate(mir.Reached(program, held, emit.Roots())), emit.Options{Target: on})
+		for _, root := range emit.Roots() {
+			there := false
+			for _, f := range program.Funcs {
+				there = there || f.Name == root
+			}
+			if there != strings.Contains(ir, "define internal void @"+root+"(") {
+				t.Errorf("%s/%s: `%s` is in the package: %v, and not so in the module", on.System, on.Processor, root, there)
+			}
 		}
 	}
 }
@@ -132,6 +180,26 @@ func TestProgramKeepsWhatItReachesOfRuntime(t *testing.T) {
 		}
 		if shown, whole := strings.Count(mir.Text(p), "main.box.Get("), strings.Count(mir.Text(program), "main.box.Get("); shown != whole {
 			t.Errorf("%d places name the method, and %d did", shown, whole)
+		}
+	}
+}
+
+// TestReportFitsItsStorage: the report of a fatal error is kept in storage that the
+// emitter sets aside, and the package says what is in it.
+func TestReportFitsItsStorage(t *testing.T) {
+	for _, on := range every {
+		if on.WASI {
+			continue // nothing unwinds there, and no report is kept
+		}
+		program, _ := withRuntime(t, "package main\n\nfunc main() {}\n", on)
+		size := int64(0)
+		for x := types.Type(0); int(x) < program.Types.NumTypes(); x++ {
+			if program.Types.Kind(x) == types.KindNamed && program.Types.Name(x) == "reporting" {
+				size = program.Types.Size(x, on.Layout)
+			}
+		}
+		if size == 0 || size > rtir.SpareStorage {
+			t.Errorf("%s/%s: a `reporting` takes %d bytes, and the storage has %d", on.System, on.Processor, size, rtir.SpareStorage)
 		}
 	}
 }

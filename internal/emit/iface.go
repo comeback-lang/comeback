@@ -4,7 +4,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/comeback-lang/comeback/internal/llvmir"
 	"github.com/comeback-lang/comeback/internal/mir"
 	"github.com/comeback-lang/comeback/internal/rtir"
 	"github.com/comeback-lang/comeback/internal/types"
@@ -260,7 +259,16 @@ func (e *emitter) thunk(c types.Type, method string, pkg int32, consumes bool) s
 		params = append(params, arg)
 		args = append(args, arg)
 	}
-	e.line("call void " + llvmir.Global(callee.Name) + "(" + strings.Join(args, ", ") + ")")
+	call := "void " + e.symbol(sel.Method.Func) + "(" + strings.Join(args, ", ") + ")"
+	if consumes && !taken && T.NeedsDrop(c) && e.flight.unwinds && e.flight.panics.Leaves[sel.Method.Func] {
+		// The value is used up where the method panics too.
+		e.invoke("", call, e.site(callee.Span, 0), func(panicked string) {
+			e.dropAt("%self", c)
+			e.resume(panicked)
+		})
+	} else {
+		e.line("call " + call)
+	}
 	note := "; " + T.String(c) + "." + method + ", for a call through an interface value"
 	if consumes {
 		note += " that consumes the value"
@@ -271,6 +279,7 @@ func (e *emitter) thunk(c types.Type, method string, pkg int32, consumes bool) s
 		}
 	}
 	e.line("ret void")
+	e.close()
 	lines := []string{}
 	lines = append(lines, e.head...)
 	lines = append(lines, e.body...)
@@ -299,7 +308,8 @@ func (e *emitter) finder(iface types.Type) string {
 // finders writes the functions `finder` named. Each is a switch over the numbers of
 // the types of the program that an interface value can hold. That is every type there
 // is while a program is one unit of compilation.
-func (e *emitter) finders() {
+func (e *emitter) finders() []string {
+	texts := []string{}
 	T := e.p.Types
 	for i := 0; i < len(e.finderList); i++ {
 		u := e.finderList[i]
@@ -332,8 +342,9 @@ func (e *emitter) finders() {
 		}
 		lines = append(lines, blocks...)
 		lines = append(lines, "none:", "  ret ptr null", "}")
-		e.made = append(e.made, strings.Join(lines, "\n"))
+		texts = append(texts, strings.Join(lines, "\n"))
 	}
+	return texts
 }
 
 // table returns the method table of the interface value at an address. A value that
@@ -476,16 +487,6 @@ func (e *emitter) fitsSlot(t mir.Term) {
 	}
 }
 
-// where tells the routines that compare and hash interface values where in the
-// program they are called from, for the message when they meet a type that cannot be
-// compared.
-func (e *emitter) where(t mir.Term) {
-	pos, size := e.position(t.Span)
-	e.line("call void " + e.rt("cb.panic.where") + "(ptr " + pos + ", i64 " + size + ")")
-}
-
-// entryPoint returns the function the C runtime calls: it runs what must run before
-// main, then the program's main, and reports success. An error that main returns
 // entryName is the name of the function that the start code of the system calls: main,
 // or on WASI __main_void, which the start code of wasi-libc calls for a main without
 // parameters. A C compiler gives main that name there; clang does not, when it is given
@@ -497,17 +498,49 @@ func (e *emitter) entryName() string {
 	return "@main"
 }
 
+// roomsHere stands in the text of the entry where the sizes are compared, which are all
+// known only when the module is complete.
+const roomsHere = "  ; the rooms"
+
+// entryPoint returns the function the C runtime calls: it runs what must run before
+// main, then the program's main, and reports success. An error that main returns
 // ends the program with its text and the status 1.
+//
+// It stops every panic. The program has been unwound by then, and the package `runtime`
+// reports the panic and ends the program. Where a panic can come out of one of the
+// functions it calls, every one of the calls has a pad: none then is a call without a
+// record.
 func (e *emitter) entryPoint() string {
 	T := e.p.Types
 	p := e.p
+	e.f = mir.Func{}
 	e.head, e.body, e.n, e.guarded, e.frame = []string{}, []string{}, 0, false, 0
-	for _, f := range p.Start {
-		e.line("call void " + llvmir.Global(p.Funcs[f].Name) + "()")
-	}
+	e.pads, e.panicked, e.resumes, e.personal, e.sealed, e.hidden = []string{}, "", false, false, false, true
 	main := p.Funcs[p.Main]
+	may := len(main.Results) > 0 || e.flight.panics.Crosses[p.Main]
+	for _, f := range p.Start {
+		may = may || e.flight.panics.Crosses[f]
+	}
+	run := func(call string) {
+		if !may || !e.flight.unwinds {
+			e.line("call " + call)
+			return
+		}
+		entry := e.record("", "", 0, 0, markEntry|markHidden)
+		e.invoke("", call, entry, func(panicked string) {
+			// What the panic held dies there, and a cleanup method can meet a fatal
+			// error, whose trace ends at this call as any other does.
+			e.invoke("", "void "+e.runtime("unrecovered")+"(ptr "+panicked+")", entry, func(string) {
+				e.mistaken("a panic came out of the report of another one")
+			})
+			e.line("unreachable")
+		})
+	}
+	for _, f := range p.Start {
+		run("void " + e.symbol(f) + "()")
+	}
 	if len(main.Results) == 0 {
-		e.line("call void " + llvmir.Global(main.Name) + "()")
+		run("void " + e.symbol(p.Main) + "()")
 	} else {
 		rt := main.Locals[main.Results[0]].Type
 		slot := T.IMethodSpelled(T.Err(rt), "Error")
@@ -515,12 +548,12 @@ func (e *emitter) entryPoint() string {
 			broken("a main that returns " + T.String(rt))
 		}
 		result := e.slot(e.ty(rt))
-		e.line("call void " + llvmir.Global(main.Name) + "(ptr " + result + ")")
+		run("void " + e.symbol(p.Main) + "(ptr " + result + ")")
 		e.line("br i1 " + e.def("icmp eq i8 "+e.tag(result, rt)+", "+strconv.Itoa(mir.AltAbsent)) + ", label %failed, label %fine")
 		e.mark("failed")
 		function, self := e.method(e.payload(result, rt), slot)
 		text := e.slot(stringType)
-		e.line("call void " + function + "(ptr " + self + ", ptr " + text + ")")
+		run("void " + function + "(ptr " + self + ", ptr " + text + ")")
 		v := e.def("load " + stringType + ", ptr " + text)
 		e.line("call void " + e.rt("cb.exit.error") + "(ptr " + e.part(stringType, v, 0) + ", i64 " + e.part(stringType, v, 1) + ")")
 		e.line("unreachable")
@@ -528,13 +561,10 @@ func (e *emitter) entryPoint() string {
 	}
 	e.line("ret i32 0")
 	e.guard("cb made a mistake: the error that main returned has no value; please report it")
-	lines := []string{"define i32 " + e.entryName() + "()" + e.attributes() + " {", "entry:"}
+	e.close()
+	lines := []string{"define i32 " + e.entryName() + "()" + e.attributes() + e.personality() + " {", "entry:"}
 	lines = append(lines, e.head...)
-	if e.used["cb.stack.room"] {
-		// Where the stack ends is found before anything else runs.
-		lines = append(lines, "  call void @cb.stack.init()")
-	}
-	lines = append(lines, e.rooms()...)
+	lines = append(lines, roomsHere)
 	lines = append(lines, e.body...)
 	lines = append(lines, "}")
 	return strings.Join(lines, "\n")

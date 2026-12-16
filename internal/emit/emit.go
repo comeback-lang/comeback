@@ -96,6 +96,24 @@ type emitter struct {
 	// the functions that were emitted in two parts because theirs is large.
 	frame  int64
 	frames int
+
+	// Panics: see unwind.go. flight is what holds for the program, and the rest is the
+	// function being emitted: its pads, the slot that keeps a panic, and whether a
+	// panic leaves it (resumes). personal is set when it names the personality, sealed
+	// when a panic passes it unseen, and hidden when the emitter wrote it, so that no
+	// trace shows it.
+	flight        flight
+	personalities bool // some function names the personality
+	landings      bool // some call has a pad
+	pads          []string
+	panicked      string
+	resumes       bool
+	personal      bool
+	sealed        bool
+	hidden        bool
+	span          source.Span // the statement being emitted
+	next          mir.Term    // how its block ends
+	bitsOf        []bool      // the locals that hold the bits of an unsigned number: see unsigned
 }
 
 // Emit returns the LLVM IR of a program.
@@ -123,21 +141,75 @@ func Emit(p mir.Program, opts Options) string {
 	for _, g := range p.Globals {
 		e.m.Variable(llvmir.Global(g.Name) + " = internal global " + e.ty(g.Type) + " zeroinitializer")
 	}
-	if broke := mir.Promised(p, mir.PanicsOf(p)); len(broke) > 0 {
-		broken("a function that must be one no panic comes out of, and is not: " + strings.Join(broke, "; "))
-	}
+	e.prepare()
 	functions := []string{}
 	for i := range p.Funcs {
-		functions = append(functions, e.function(p.Funcs[i]))
+		// A function of the package `runtime` comes when something needs it.
+		if p.Funcs[i].Pkg != e.flight.held {
+			functions = append(functions, e.function(int32(i)))
+		}
 	}
-
-	// Every type that an interface value can hold is known now, and so is every type
-	// whose room the program must check before it runs anything else.
-	e.finders()
 	entry := e.entryPoint()
-
-	groups := rtir.Select(e.used, e.on)
-	provided := map[string]bool{}
+	// What is written from here on may need more routines, and those more functions of
+	// the package `runtime`, until nothing is missing.
+	shim, show, groups := "", "", []rtir.Group{}
+	finders, rooms := []string{}, []string{}
+	for settled := false; !settled; {
+		settled = true
+		groups = rtir.Select(e.used, e.on)
+		for _, g := range groups {
+			for _, name := range g.Calls {
+				e.runtime(name)
+			}
+		}
+		if shim == "" && e.asked() {
+			shim = e.shim()
+		}
+		if e.used["cb.value.show"] {
+			e.shows()
+		}
+		for len(e.flight.pending) > 0 {
+			settled = false
+			at := e.flight.pending[0]
+			rest := []int32{}
+			rest = append(rest, e.flight.pending[1:]...)
+			e.flight.pending = rest
+			functions = append(functions, e.function(at))
+		}
+		if !settled {
+			continue
+		}
+		// These are written for every type that an interface value can hold, and for
+		// every type whose room the program must check, as far as those are known. They
+		// are written again if they brought something new.
+		types, seen, routines := len(e.typeList), len(e.finderList), len(e.used)
+		if e.used["cb.value.show"] {
+			show = e.show()
+		}
+		finders, rooms = e.finders(), e.rooms()
+		settled = len(e.flight.pending) == 0 && len(e.typeList) == types &&
+			len(e.finderList) == seen && len(e.used) == routines && (shim != "" || !e.asked())
+	}
+	for _, text := range finders {
+		e.made = append(e.made, text)
+	}
+	if show != "" {
+		e.made = append(e.made, show)
+	}
+	if shim != "" {
+		e.made = append(e.made, shim)
+	}
+	first := []string{}
+	if e.used["cb.stack.room"] {
+		// Where the stack ends is found before anything else runs.
+		first = append(first, "  call void @cb.stack.init()")
+	}
+	for _, line := range rooms {
+		first = append(first, line)
+	}
+	first = append(first, "")
+	groups = rtir.Select(e.used, e.on)
+	provided := map[string]bool{"cb.value.show": true}
 	for _, g := range groups {
 		for _, r := range g.Routines {
 			provided[r] = true
@@ -152,13 +224,24 @@ func Emit(p mir.Program, opts Options) string {
 			broken("a call of the support routine " + name + ", which does not exist")
 		}
 	}
-	for _, text := range e.made {
+	if len(e.flight.pending) > 0 {
+		broken("a function of the package `runtime` that something needed too late")
+	}
+	define := func(text string) {
+		if shim == "" {
+			// Nothing in the module raises a panic and no call has a pad, so no frame is
+			// ever asked.
+			text = strings.ReplaceAll(text, personality+" {", " {")
+		}
 		e.m.Define(text)
+	}
+	for _, text := range e.made {
+		define(text)
 	}
 	for _, text := range functions {
-		e.m.Define(text)
+		define(text)
 	}
-	e.m.Define(entry)
+	define(strings.Replace(entry, roomsHere+"\n", strings.Join(first, "\n"), 1))
 	return e.m.Text()
 }
 
@@ -173,12 +256,21 @@ const probed = ` "probe-stack"="inline-asm"`
 // with the runtime.
 const largeFrame = 64 << 10
 
+// walked has the stack of a program walked through every function, whether a panic
+// comes out of it or not: each has an entry in the tables the unwinder reads, and keeps
+// its frame pointer for the tools that follow those.
+const walked = ` uwtable "frame-pointer"="all"`
+
 // attributes returns what follows the parameter list of every function definition.
 func (e *emitter) attributes() string {
-	if e.opts.Sanitize {
-		return probed + " sanitize_address"
+	text := probed
+	if !e.on.WASI {
+		text += walked
 	}
-	return probed
+	if e.opts.Sanitize {
+		text += " sanitize_address"
+	}
+	return text
 }
 
 // marked returns the text of support routines with the attributes of this build on
@@ -244,7 +336,7 @@ func (e *emitter) define(comment string, name string, params []string, lines []s
 			// the linker to look for.
 			inline = " alwaysinline"
 		}
-		out = append(out, "define internal void "+name+"("+list+")"+inline+e.attributes()+" {", "entry:")
+		out = append(out, "define internal void "+name+"("+list+")"+inline+e.attributes()+e.personality()+" {", "entry:")
 		out = append(out, lines...)
 		out = append(out, "}")
 		return strings.Join(out, "\n")
@@ -262,7 +354,7 @@ func (e *emitter) define(comment string, name string, params []string, lines []s
 	}
 	out = append(out, "  call void "+e.rt("cb.stack.room")+"(i64 "+strconv.FormatInt(e.frame, 10)+", ptr "+e.m.Constant(text)+", i64 "+strconv.Itoa(len(text))+", ptr "+pos+", i64 "+size+")")
 	out = append(out, "  call void "+inner+"("+list+")", "  ret void", "}")
-	out = append(out, "define internal void "+inner+"("+list+") noinline"+e.attributes()+" {", "entry:")
+	out = append(out, "define internal void "+inner+"("+list+") noinline"+e.attributes()+e.personality()+" {", "entry:")
 	out = append(out, lines...)
 	out = append(out, "}")
 	return strings.Join(out, "\n")
@@ -458,9 +550,14 @@ func (e *emitter) slot(ty string) string {
 	return name
 }
 
-func (e *emitter) function(f mir.Func) string {
+func (e *emitter) function(at int32) string {
+	f := e.p.Funcs[at]
 	e.f = f
 	e.head, e.body, e.n, e.guarded, e.frame = []string{}, []string{}, 0, false, 0
+	e.pads, e.panicked, e.resumes, e.hidden = []string{}, "", false, false
+	e.sealed = e.flight.bare[at]
+	e.personal = !e.sealed
+	e.bitsOf = e.unsigned(f)
 	e.defers = ""
 	e.addr = make([]string, len(f.Locals))
 	e.direct = make([]string, len(f.Locals))
@@ -503,7 +600,9 @@ func (e *emitter) function(f mir.Func) string {
 	}
 	for i, block := range f.Blocks {
 		e.mark("b" + strconv.Itoa(i))
+		e.next = block.Term
 		for _, s := range block.Stmts {
+			e.span = s.Span
 			// A statement that may ask for memory says where it is first, for the
 			// message when there is none. Whether it may is known once it is
 			// emitted, so its lines are gathered apart and added after the note.
@@ -511,7 +610,7 @@ func (e *emitter) function(f mir.Func) string {
 			e.body = []string{}
 			e.asks = false
 			e.stmt(s)
-			if e.asks {
+			if e.asks && f.Pkg != e.flight.held {
 				pos, size := e.position(s.Span)
 				before = append(before, "  store ptr "+pos+", ptr @cb.alloc.at")
 				before = append(before, "  store i64 "+size+", ptr @cb.alloc.at.n")
@@ -522,6 +621,10 @@ func (e *emitter) function(f mir.Func) string {
 		e.term(block.Term)
 	}
 	e.guard("cb made a mistake in " + f.Name + ": an index, a bound, a position, an alternative or an interface value is used without the check it needs; please report it")
+	e.close()
+	if e.sealed && e.flight.panics.Leaves[at] {
+		e.apart()
+	}
 	lines := []string{}
 	lines = append(lines, e.head...)
 	lines = append(lines, "  br label %b0")
@@ -581,7 +684,7 @@ func (e *emitter) guard(text string) {
 		return
 	}
 	e.mark(guardBlock)
-	e.line("call void " + e.rt("cb.panic.message") + "(ptr " + e.m.Constant(text) + ", i64 " + strconv.Itoa(len(text)) + ", ptr null, i64 0)")
+	e.line("call void " + e.rt("cb.mistake") + "(ptr " + e.m.Constant(text) + ", i64 " + strconv.Itoa(len(text)) + ")")
 	e.line("unreachable")
 }
 
@@ -712,7 +815,7 @@ func (e *emitter) put(at string, o mir.Operand) {
 // that built the program is written into it.
 func (e *emitter) position(span source.Span) (string, string) {
 	_, line, column := e.p.File.Where(span.Start)
-	text := "  at " + e.fileName(span.Start) + ":" + strconv.Itoa(line) + ":" + strconv.Itoa(column) + "\n"
+	text := "  at " + e.fileName(span.Start) + ":" + strconv.Itoa(line) + ":" + strconv.Itoa(column) + ", in " + e.shownName() + "\n"
 	return e.m.Constant(text), strconv.Itoa(len(text))
 }
 

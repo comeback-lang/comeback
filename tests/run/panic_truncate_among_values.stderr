@@ -1,2 +1,2 @@
-panic: slice bounds out of range [:3] with length 2
-  at panic_truncate_among_values.cb:10:12
+panic: runtime error: slice bounds out of range [:3] with length 2
+  at panic_truncate_among_values.cb:10:12, in main.main

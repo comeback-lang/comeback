@@ -48,8 +48,21 @@ func (v *verifier) unwinding() {
 			}
 		}
 	}
+	// runs reports whether a block runs the deferred calls as its statement j.
+	runs := func(block int32, j int) bool {
+		stmts := f.Blocks[block].Stmts
+		return j >= 0 && j < len(stmts) && stmts[j].Kind == StmtAssign && stmts[j].Rv == RvRunDefers
+	}
 	for i, b := range f.Blocks {
 		v.where = "b" + strconv.Itoa(i) + " terminator"
+		if b.Term.Kind == TermAssert && b.Term.Panic == PanicDeferred {
+			if !runs(int32(i), len(b.Stmts)-1) {
+				v.fail("a check of deferred calls that does not follow their run")
+			}
+			if b.Term.Unwind != 0 && runs(b.Term.Unwind, 0) {
+				v.fail("a panic of a deferred call that leads to running the deferred calls again")
+			}
+		}
 		if !cleanup[i] {
 			if b.Term.Kind == TermResume {
 				v.fail("a block that no panic comes through goes on unwinding")
@@ -75,8 +88,7 @@ func (v *verifier) unwinding() {
 		}
 		for j, s := range b.Stmts {
 			sets := s.Kind == StmtAssign && s.Rv == RvUse && s.A.Kind == OperandConst && !s.Dest.Global && len(s.Dest.Proj) == 0 && isFlag[s.Dest.Root]
-			runs := s.Kind == StmtAssign && s.Rv == RvRunDefers && j == 0
-			if s.Kind != StmtEnd && s.Kind != StmtDrop && !sets && !runs {
+			if s.Kind != StmtEnd && s.Kind != StmtDrop && !sets && !(j == 0 && runs(int32(i), j)) {
 				v.where = "b" + strconv.Itoa(i) + " statement " + strconv.Itoa(j)
 				v.fail("a block that a panic comes through does more than end locals and go on unwinding")
 			}

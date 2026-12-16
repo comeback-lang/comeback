@@ -176,7 +176,9 @@ func CheckRunWith(c Case, run Runner, flags []string) []string {
 
 // CheckRunWASI builds a run case for wasm32-wasip1 with the flags given, into the module
 // at module, runs the module with exec, and returns every way in which it missed its
-// expectations: those of the native run, which a program must meet on every target.
+// expectations: those of the native run, which a program must meet on every target. Every
+// panic is fatal there and nothing unwinds, so a case that panics is held to what that
+// leaves of them; see panicsOnWASI.
 func CheckRunWASI(c Case, run Runner, exec Runner, flags []string, module string) []string {
 	args := append([]string{"build", "--target=wasm32-wasip1", "-o", module}, flags...)
 	built, err := run(append(args, c.Target()...))
@@ -190,34 +192,96 @@ func CheckRunWASI(c Case, run Runner, exec Runner, flags []string, module string
 	if err != nil {
 		return []string{"running the module: " + err.Error()}
 	}
-	return compareRun(c, res)
+	want, problems := expected(c)
+	if len(problems) > 0 {
+		return problems
+	}
+	return panicsOnWASI(c, want, res.Stdout).missed(res)
+}
+
+// panicsOnWASI returns what a case must do on a target where every panic is fatal. The
+// report has the position of the panic and no trace. No deferred call runs, no cleanup
+// method of a value that the panic leaves behind, and nothing after a recovery, so the
+// output got so far must be what the native output starts with.
+//
+// The report is that of the first panic, which the native one mostly has too. A file with
+// the extension .wasi holds it where it has not: where the program recovers, or where a
+// second panic ends it.
+func panicsOnWASI(c Case, want Result, got string) Result {
+	if text, err := os.ReadFile(c.sibling(".wasi")); err == nil {
+		want.Exit = 2
+		want.Stderr = string(text)
+	} else if want.Exit != 2 || !strings.HasPrefix(want.Stderr, "panic: ") && !strings.HasPrefix(want.Stderr, "fatal error: ") {
+		return want
+	} else {
+		want.Stderr = withoutTrace(want.Stderr)
+	}
+	if strings.HasPrefix(want.Stdout, got) {
+		want.Stdout = got
+	}
+	return want
+}
+
+// withoutTrace returns a report up to the line that says where the panic was raised, and
+// without the line about the cleanup method that a panic left.
+func withoutTrace(report string) string {
+	kept, placed := []string{}, false
+	for _, line := range strings.SplitAfter(report, "\n") {
+		switch {
+		case strings.HasPrefix(line, "fatal error: a panic left the cleanup method "):
+			continue
+		case line == "the text was for this panic:\n":
+			placed = false
+		case placed:
+			continue
+		case strings.HasPrefix(line, "  at "):
+			placed = true
+		}
+		kept = append(kept, line)
+	}
+	return strings.Join(kept, "")
 }
 
 func compareRun(c Case, res Result) []string {
-	var problems []string
+	want, problems := expected(c)
+	if len(problems) > 0 {
+		return problems
+	}
+	return want.missed(res)
+}
+
+// expected returns what the expectation files of a run case hold, or why they cannot be
+// read.
+func expected(c Case) (Result, []string) {
 	wantOut, err := os.ReadFile(c.sibling(".out"))
 	if err != nil {
-		return []string{"missing expectation: " + err.Error()}
+		return Result{}, []string{"missing expectation: " + err.Error()}
 	}
 	wantErr, err := os.ReadFile(c.sibling(".stderr"))
 	if err != nil && !os.IsNotExist(err) {
-		return []string{err.Error()}
+		return Result{}, []string{err.Error()}
 	}
 	wantExit := 0
 	if data, err := os.ReadFile(c.sibling(".exit")); err == nil {
 		wantExit, err = strconv.Atoi(strings.TrimSpace(string(data)))
 		if err != nil {
-			return []string{c.sibling(".exit") + " does not hold an exit code"}
+			return Result{}, []string{c.sibling(".exit") + " does not hold an exit code"}
 		}
 	}
-	if res.Exit != wantExit {
-		problems = append(problems, fmt.Sprintf("exit code %d, want %d", res.Exit, wantExit))
+	return Result{Stdout: string(wantOut), Stderr: string(wantErr), Exit: wantExit}, nil
+}
+
+// missed returns every way in which a result is not the one wanted.
+func (want Result) missed(res Result) []string {
+	var problems []string
+	if res.Exit != want.Exit {
+		problems = append(problems, fmt.Sprintf("exit code %d, want %d", res.Exit, want.Exit))
 	}
-	if res.Stdout != string(wantOut) {
-		problems = append(problems, fmt.Sprintf("standard output:\n got: %q\nwant: %q", res.Stdout, wantOut))
+	if res.Stdout != want.Stdout {
+		problems = append(problems, fmt.Sprintf("standard output:\n got: %q\nwant: %q", res.Stdout, want.Stdout))
 	}
-	if res.Stderr != string(wantErr) {
-		problems = append(problems, "standard error:\n got:\n"+indent(res.Stderr)+"\nwant:\n"+indent(string(wantErr)))
+	if res.Stderr != want.Stderr {
+		problems = append(problems, "standard error:\n got:\n"+indent(res.Stderr)+"\nwant:\n"+indent(want.Stderr))
 	}
 	return problems
 }

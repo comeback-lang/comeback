@@ -42,7 +42,7 @@ test:
 # more member. Last, clang is asked for the widths of the types of package `c` on every
 # target.
 golden: build
-    CB_GOLDEN=1 CB_BIN="{{justfile_directory()}}/{{bin}}" go test ./tests -run '^(TestGolden|TestCheck|TestFixes|TestReadme|TestTwoNamesForAMap|TestLargeFrameIsReported|TestCTypesAgreeWithClang|TestAddingAMemberBreaksEverySwitch|TestRuntimeTexts)$' -count=1 -v
+    CB_GOLDEN=1 CB_BIN="{{justfile_directory()}}/{{bin}}" go test ./tests -run '^(TestGolden|TestCheck|TestFixes|TestReadme|TestTwoNamesForAMap|TestLargeFrameIsReported|TestCTypesAgreeWithClang|TestAddingAMemberBreaksEverySwitch|TestRuntimeTexts|TestRuntimeReadsTables)$' -count=1 -v
 
 # Rewrite the golden expectation files from what cb produces now. Review the diff afterwards.
 golden-update: build
@@ -56,7 +56,13 @@ compat:
 # errors in the support routines and in generated code, and memory that is never freed.
 # Needs the sanitizer runtime of clang.
 sanitize: build
-    CB_SANITIZE=1 CB_GOLDEN=1 CB_BIN="{{justfile_directory()}}/{{bin}}" go test ./tests -run '^TestSanitize$' -count=1 -v
+    CB_SANITIZE=1 CB_GOLDEN=1 CB_BIN="{{justfile_directory()}}/{{bin}}" go test ./tests -run '^(TestSanitize|TestRuntimeReadsTables)$' -count=1 -v
+
+# Every run case built so that its checks fail in turn, and run once for each: what a
+# panic leaves behind on every way through a program, under AddressSanitizer and its leak
+# checker, without and with -O. Needs the sanitizer runtime of clang.
+panics: build
+    CB_PANICS=1 CB_BIN="{{justfile_directory()}}/{{bin}}" go test ./tests -run '^TestPanicsInTurn$' -count=1 -timeout 30m -v
 
 # Every run case built for wasm32-wasip1 and run under Node's WASI, without and with -O,
 # against the expected files of the native run; then the limits of the target and the

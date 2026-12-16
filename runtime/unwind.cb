@@ -1,0 +1,513 @@
+//cb:build unix
+
+package runtime
+
+import "unsafe"
+
+// How a panic travels, where the stack unwinds.
+//
+// A panic is a panicking: what the unwinder of the system needs, the value, and the trace.
+// _Unwind_RaiseException goes up the stack twice. In the search it asks personality about
+// every frame, from the nearest one up, and no frame is left yet: the trace is gathered
+// here, and a frame that stops the panic ends the search. Then it goes up again and gives
+// each frame the control at its pad, which runs the deferred calls of the function, frees
+// what it owns, and calls _Unwind_Resume. The frame that stopped the search is last.
+//
+// The compiler gives every call that a panic can come out of a pad and a record: the
+// function, the place in its file, and what happens to a panic there. The records are the
+// types that the tables of a frame say its pad catches, and a call that was inlined into
+// another function brings its own record along, before that of the call it was inlined in.
+//
+// A fatal error makes its trace the same way. It starts a search that no frame stops, and
+// when the search comes to the end of the stack the report is written and the program
+// ends: no frame is ever left.
+
+// A record says which call of the program a frame stands at. The compiler writes it, as
+// constant data: each text is named by how far from the record it lies.
+type record struct {
+	function int32 // the name of the function; in a barrier, that of the method behind it
+	file     int32 // the name of the file; in a barrier, the type with the method, as "a `File`"
+	line     int32
+	column   int32
+	marks    int32
+}
+
+// The marks of a record. The compiler gives them these numbers.
+const (
+	markHidden   = 1  // a function that the compiler made, which no trace shows
+	markDeferred = 2  // the function runs its deferred calls for another panic
+	markBarrier  = 4  // a cleanup method was called here, which no panic may leave
+	markReport   = 8  // the report called the method Error of a value
+	markEntry    = 16 // the entry of the program, which stops every panic
+)
+
+// A frame is one line of a trace.
+type frame struct {
+	at    unsafe.Ptr[record]
+	code  uint64             // where the frame has no record: the address it stands at
+	freed unsafe.Ptr[record] // the barrier below the frame: it was freeing a value then
+}
+
+// A trace holds the frames nearest the panic and the ones farthest from it, and counts
+// those between.
+const (
+	nearest  = 48
+	farthest = 16
+)
+
+// A panicking is a panic on its way. The unwinder reads and writes the first four fields,
+// which are its _Unwind_Exception.
+type panicking struct {
+	class   uint64
+	cleanup unsafe.Pointer
+	private [2]uint64
+
+	value   any
+	older   unsafe.Ptr[panicking] // the panic that this one replaced
+	fatal   int                   // why it is a fatal error, or 0
+	barrier unsafe.Ptr[record]    // the first barrier that the search came to
+	passed  unsafe.Ptr[record]    // a barrier whose next frame is still to come
+	whole   bool                  // the frames that follow are those of the report itself
+	frames  int
+	trace   [nearest + farthest]frame
+}
+
+// A reporting is what a report needs while it is written.
+type reporting struct {
+	spare  panicking             // for a fatal error that is no panic
+	first  unsafe.Ptr[panicking] // the panic whose value is asked for its text
+	second unsafe.Ptr[panicking] // the panic that left the method Error of that value
+}
+
+// Why a panic is a fatal error.
+const (
+	fatalBarrier = 1 // it left a cleanup method
+	fatalReport  = 2 // it left the method Error of a value, which the report called
+	fatalUnknown = 3 // it came out of a call that the compiler took for one it cannot leave
+	fatalOther   = 4 // it is no panic: no memory is left, or an enum has no such member
+)
+
+// What the unwinder and personality say to each other.
+const (
+	panicClass   = 0x43424c414e470000 // "CBLANG" and two zeros
+	searching    = 1                  // an action: the search
+	reasonFound  = 6
+	reasonEnter  = 7
+	reasonGoOn   = 8
+)
+
+//cb:unwinds
+extern func _Unwind_RaiseException(p unsafe.Pointer) int32
+
+extern func _Unwind_GetLanguageSpecificData(context unsafe.Pointer) unsafe.Pointer
+
+extern func _Unwind_GetIP(context unsafe.Pointer) uint64
+
+extern func _Unwind_GetRegionStart(context unsafe.Pointer) uint64
+
+extern func _Unwind_SetGR(context unsafe.Pointer, register int32, value uint64)
+
+extern func _Unwind_SetIP(context unsafe.Pointer, at uint64)
+
+extern func exit(status int32)
+
+extern func _exit(status int32)
+
+extern func free(p unsafe.Pointer)
+
+// newStorage returns storage of n bytes, all zero.
+//
+//cb:support cb.alloc
+extern func newStorage(n int64) unsafe.Pointer
+
+// spareStorage returns the storage that the program always has for the report of a fatal
+// error: there may be no memory left.
+//
+//cb:support cb.fatal.spare
+extern func spareStorage() unsafe.Ptr[reporting]
+
+// writeRequest writes the line that says where in the program the statement is that asked
+// for memory last.
+//
+//cb:support cb.alloc.place
+extern func writeRequest()
+
+// codeStart returns the address the program is loaded at.
+//
+//cb:support cb.code.start
+extern func codeStart() uint64
+
+// ---- Raising
+
+// raise starts a panic with a value, which the panic owns from here on.
+func raise(value sink any) {
+	search(panicOf(value))
+}
+
+// panicOf returns the panic with a value. It is a function of its own so that raise has
+// given the value away when the panic leaves it.
+func panicOf(value sink any) unsafe.Ptr[panicking] {
+	unsafe {
+		var p unsafe.Ptr[panicking]
+		p = unsafe.Ptr[panicking](newStorage(int64(unsafe.Sizeof(*p))))
+		unsafe.Write(unsafe.Addr(&p.value), value)
+		p.class = panicClass
+		return p
+	}
+}
+
+// search has the unwinder look for the frame that stops a panic. It comes back for a fatal
+// error alone, when the stack is at its end.
+func search(p unsafe.Ptr[panicking]) {
+	unsafe {
+		_Unwind_RaiseException(p)
+		if p.fatal == 0 {
+			p.fatal = fatalUnknown
+		}
+	}
+	stopped(p)
+}
+
+// replaced makes a panic that came out of a deferred call the one that travels on, in
+// place of the one the deferred calls were run for. The compiler calls it in a pad. The
+// new panic may have replaced others on its way here: the old one was there before them.
+//
+//cb:nopanic
+func replaced(old unsafe.Ptr[panicking], next unsafe.Ptr[panicking]) {
+	unsafe {
+		first := next
+		for first.older != unsafe.Null {
+			first = first.older
+		}
+		first.older = old
+	}
+}
+
+// unrecovered reports a panic that came to the entry of the program, and ends it. Every
+// function has run its deferred calls and freed what it owned.
+func unrecovered(p unsafe.Ptr[panicking]) {
+	unsafe {
+		toErrorOutput()
+		reportAll(p)
+		toOutput()
+		// What the panics held dies now, and may run cleanup methods.
+		for p != unsafe.Null {
+			older := p.older
+			end(unsafe.Read(unsafe.Addr(&p.value)))
+			free(p)
+			p = older
+		}
+		exit(2)
+	}
+}
+
+// end lets a value die.
+func end(value sink any) {}
+
+// stopped reports a fatal error, whose search came to the end of the stack, and ends the
+// program. No frame has been left, and none is.
+//
+//cb:nopanic
+func stopped(p unsafe.Ptr[panicking]) {
+	unsafe {
+		toErrorOutput()
+		switch p.fatal {
+		case fatalBarrier:
+			write("fatal error: a panic left the cleanup method `")
+			writeText(p.barrier, p.barrier.function)
+			write("`\n")
+			reportAll(p)
+		case fatalReport:
+			r := spareStorage()
+			if r.second == unsafe.Null {
+				write("fatal error: a panic left the method `")
+				writeText(p.barrier, p.barrier.function)
+				write("`, which was called for the text of a panic\n")
+				// The value of this panic is asked for a text too, but only once: the
+				// method that panicked may be its own.
+				r.second = p
+				writeValue(unsafe.Addr(&p.value))
+			} else {
+				write("panic: (the method `Error` of its value panicked too)\n")
+			}
+			writeTrace(r.second, false)
+			write("the text was for this panic:\n")
+			writeTrace(r.first, false)
+		case fatalUnknown:
+			write("fatal error: cb made a mistake: a panic came out of a call that no panic can leave; please report it\n")
+			reportAll(p)
+		}
+		flushOutput()
+		_exit(2)
+	}
+}
+
+// exhausted ends the program where no memory is left for what a statement asked for.
+func exhausted() {
+	unsafe {
+		p := fatalStorage()
+		_Unwind_RaiseException(p)
+		toErrorOutput()
+		write("fatal error: out of memory\n")
+		// The statement has no record of its own: where it is was noted before it ran.
+		writeRequest()
+		writeTrace(p, true)
+		flushOutput()
+		_exit(2)
+	}
+}
+
+// strayed ends the program where a value that is no member of its closed enum came to a
+// switch that names every member.
+func strayed(name string, number int64, above bool) {
+	unsafe {
+		p := fatalStorage()
+		_Unwind_RaiseException(p)
+		toErrorOutput()
+		writeStrayed(name, number, above)
+		writeTrace(p, false)
+		flushOutput()
+		_exit(2)
+	}
+}
+
+// fatalStorage returns a panicking without a value for a search that no frame stops. The
+// program has storage for one. It is in use already when a fatal error meets another one
+// on its way: then the second is all there is to say.
+//
+//cb:nopanic
+func fatalStorage() unsafe.Ptr[panicking] {
+	unsafe {
+		p := unsafe.Addr(&spareStorage().spare)
+		if p.fatal != 0 {
+			toErrorOutput()
+			write("\nfatal error: no memory is left for the report of a fatal error\n")
+			flushOutput()
+			_exit(2)
+		}
+		p.class = panicClass
+		p.fatal = fatalOther
+		return p
+	}
+}
+
+// ---- Reporting
+
+// reportAll writes a panic and the ones it replaced, the first one first. The list is
+// turned around for that and turned back: it may be long, and the stack may not be.
+//
+//cb:nopanic
+func reportAll(last unsafe.Ptr[panicking]) {
+	unsafe {
+		r := spareStorage()
+		first := turned(last)
+		for p := first; p != unsafe.Null; p = p.older {
+			if p != first {
+				write("replaced by a panic in a deferred call:\n")
+			}
+			r.first = p
+			writeValue(unsafe.Addr(&p.value))
+			writeTrace(p, false)
+		}
+		turned(first)
+	}
+}
+
+// turned turns a list of panics around, and returns the one that was last.
+//
+//cb:nopanic
+func turned(p unsafe.Ptr[panicking]) unsafe.Ptr[panicking] {
+	unsafe {
+		var before unsafe.Ptr[panicking]
+		for p != unsafe.Null {
+			next := p.older
+			p.older = before
+			before = p
+			p = next
+		}
+		return before
+	}
+}
+
+// writeTrace writes one line for each frame. begun is set when the line of the statement
+// where the trace starts is written already: it stands for the first frame then, unless
+// that has a record, which is of a call further up.
+//
+//cb:nopanic
+func writeTrace(p unsafe.Ptr[panicking], begun bool) {
+	unsafe {
+		for i := 0; i < p.frames; i++ {
+			if i == nearest && p.frames > nearest+farthest {
+				write("  (")
+				writeNumber(uint64(p.frames - nearest - farthest))
+				write(" calls in between)\n")
+				i = p.frames - farthest
+			}
+			f := *frameOf(p, i)
+			if f.at == unsafe.Null {
+				if i == 0 && begun {
+					continue
+				}
+				write("  called from the code at ")
+				writeHex(f.code)
+				write("\n")
+				continue
+			}
+			if i == 0 && !begun {
+				write("  at ")
+			} else {
+				write("  called from ")
+			}
+			writeText(f.at, f.at.file)
+			write(":")
+			writeSigned(int64(f.at.line))
+			write(":")
+			writeSigned(int64(f.at.column))
+			write(", in ")
+			writeText(f.at, f.at.function)
+			if f.freed != unsafe.Null {
+				write(" (freeing ")
+				writeText(f.freed, f.freed.file)
+				write(")")
+			} else if f.at.marks&markDeferred != 0 {
+				write(" (running its deferred calls)")
+			}
+			write("\n")
+		}
+	}
+}
+
+// writeText writes a text of a record: its length, which takes four bytes, comes before
+// its bytes.
+//
+//cb:nopanic
+func writeText(at unsafe.Ptr[record], offset int32) {
+	unsafe {
+		text := unsafe.Add(unsafe.Pointer(at), int(offset))
+		writeBytes(unsafe.Add(text, 4), int64(*unsafe.Ptr[int32](text)))
+	}
+}
+
+// writeHex writes a number in hexadecimal.
+//
+//cb:nopanic
+func writeHex(n uint64) {
+	write("0x")
+	left := uint(64)
+	for left > 4 && n>>(left-4) == 0 {
+		left -= 4
+	}
+	const digits = "0123456789abcdef"
+	for left > 0 {
+		left -= 4
+		unsafe { writeBytes(unsafe.Add(unsafe.StringData(digits), int(n>>left&15)), 1) }
+	}
+}
+
+// frameOf returns where the frame that the search passed as number i is kept, if it is.
+//
+//cb:nopanic
+func frameOf(p unsafe.Ptr[panicking], i int) unsafe.Ptr[frame] {
+	if i >= nearest {
+		i = nearest + (i-nearest)%farthest
+	}
+	unsafe { return unsafe.Add(unsafe.Ptr[frame](unsafe.Addr(&p.trace)), i) }
+}
+
+// ---- The personality
+
+// personality says what a frame does about a panic that passes it. The unwinder calls it
+// for every frame of the program, in the search and again when the frames are left.
+//
+//cb:nopanic
+func personality(version int32, actions int32, class uint64, p unsafe.Ptr[panicking], context unsafe.Pointer) int32 {
+	if version != 1 || class != panicClass {
+		// What another language threw, or the end of a thread. Nothing of comeback's
+		// can come between yet.
+		return reasonGoOn
+	}
+	unsafe {
+		code := _Unwind_GetIP(context) - 1 // in the call, and not after it
+		s := siteAt(unsafe.Ptr[byte](_Unwind_GetLanguageSpecificData(context)), code, _Unwind_GetRegionStart(context))
+		if actions&searching != 0 {
+			return passing(p, s, code)
+		}
+		if s.pad == 0 {
+			return reasonGoOn
+		}
+		// The pad is given the panic in the first of the two registers it reads. Their
+		// numbers are 0 and 1 on amd64 and on arm64.
+		_Unwind_SetGR(context, 0, uint64(uintptr(unsafe.Pointer(p))))
+		_Unwind_SetGR(context, 1, 0)
+		_Unwind_SetIP(context, s.pad)
+	}
+	return reasonEnter
+}
+
+// passing notes the frame that the search is at, and says whether it stops the panic.
+//
+//cb:nopanic
+func passing(p unsafe.Ptr[panicking], s site, code uint64) int32 {
+	unsafe {
+		if s.actions == unsafe.Null {
+			// The call has no record. That is so for a fatal error which is no panic.
+			// For a panic it is a mistake: the compiler took the call for one that no
+			// panic leaves, and the frame would be left with nothing done.
+			if p.fatal == 0 {
+				p.fatal = fatalUnknown
+			}
+			note(p, unsafe.Null, (code+1)-codeStart())
+			return reasonGoOn
+		}
+		action := s.actions
+		for {
+			which := readSigned(&action)
+			step := action
+			next := readSigned(&step)
+			if which > 0 {
+				at := recordOf(s, which)
+				marks := at.marks
+				switch {
+				case marks&(markBarrier|markReport) != 0:
+					if p.fatal == 0 {
+						p.fatal = fatalBarrier
+						if marks&markReport != 0 {
+							p.fatal = fatalReport
+						}
+						p.barrier = at
+					}
+					if marks&markReport != 0 {
+						p.whole = true
+					}
+					if marks&markBarrier != 0 {
+						p.passed = at
+					}
+				case marks&markEntry != 0:
+					if p.fatal == 0 {
+						return reasonFound
+					}
+				case marks&markHidden == 0:
+					note(p, at, 0)
+				}
+			}
+			if next == 0 {
+				return reasonGoOn
+			}
+			action = unsafe.Add(action, int(next))
+		}
+	}
+}
+
+// note adds a frame to the trace of a panic.
+//
+//cb:nopanic
+func note(p unsafe.Ptr[panicking], at unsafe.Ptr[record], code uint64) {
+	unsafe {
+		if p.whole {
+			return
+		}
+		*frameOf(p, p.frames) = frame{at: at, code: code, freed: p.passed}
+		p.passed = unsafe.Null
+		p.frames++
+	}
+}

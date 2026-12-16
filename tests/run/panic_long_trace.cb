@@ -1,0 +1,12 @@
+package main
+
+// A trace shows the 48 calls nearest the panic and the 16 farthest from it.
+
+func down(n int) int {
+	if n == 0 {
+		panic("at the bottom")
+	}
+	return down(n-1) + 1
+}
+
+func main() { println(down(100)) }

@@ -1,0 +1,6 @@
+panic: runtime error: index out of range [2] with length 2
+  at panic_unwinds_every_frame.cb:23:14, in main.inner
+  called from panic_unwinds_every_frame.cb:29:32, in main.middle.func1
+  called from panic_unwinds_every_frame.cb:34:9, in main.middle
+  called from panic_unwinds_every_frame.cb:40:10, in main.outer
+  called from panic_unwinds_every_frame.cb:46:2, in main.main

@@ -9,6 +9,7 @@ import (
 const (
 	heldRuntime   = "The package runtime"
 	platformFiles = "Platform specific files"
+	unwinding     = "Panics and unwinding"
 )
 
 // panicRules is the exit test of milestone 7 made mechanical: every decision of its plan
@@ -56,6 +57,54 @@ var panicRules = []rule{
 		rule:      "Decision 8: a name that is not found, and that a file left out for this target declares, gets a note that names the file: a function of the package, of an imported package, a method, and `main`",
 		fails:     []string{"names_declared_for_other_targets", "main_declared_for_other_target"},
 		onlyFails: "the rule is about a message",
+	},
+	{
+		section:  unwinding,
+		rule:     "Decisions 1 and 3: a panic leaves one function at a time; in each the deferred calls run, the last first, and then every value the function owns is freed, cleanup methods included (`TestPanicsInTurn` runs every way that the run cases have)",
+		runs:     []use{{"panic_unwinds_every_frame", "defer "}, {"panic_frees_what_is_there", "cleanup()"}, {"panic_through_every_call", "("}, {"panic_in_init", "func init()"}},
+		onlyRuns: "what happens when the program runs",
+	},
+	{
+		section: unwinding,
+		rule:    "Decision 9: `panic` takes one value of any type and moves it in, as a variable of the type `any` would",
+		runs:    []use{{"panic_with_error", "panic("}, {"panic_with_number", "panic("}, {"panic_with_value_without_text", "panic("}},
+		fails:   []string{"panic_with_value_the_caller_lent", "panic_with_window", "panic_with_none", "panic_without_value"},
+	},
+	{
+		section:  unwinding,
+		rule:     "Decision 10: a panic that the running program raises has a value of the package `runtime`, whose text names the length beside the index (`TestRuntimeTexts`)",
+		runs:     []use{{"panic_index_slice", "["}, {"panic_divide", "/"}, {"panic_remainder", "%"}, {"panic_shift", "<<"}, {"panic_make_length", "make("}, {"panic_map_key_uncomparable", "map["}, {"panic_compare_uncomparable", "=="}},
+		onlyRuns: "what the texts say",
+	},
+	{
+		section:  unwinding,
+		rule:     "Decision 11: the report prints the text of a value with a method `Error`, a string, a number or a boolean as it is, and the type of any other value, with a note; a panic in that method is a fatal error",
+		runs:     []use{{"panic_with_error_number", "Error() string"}, {"panic_with_value_without_text", "panic("}, {"panic_leaves_error_method", "Error() string"}, {"panic_leaves_error_method_twice", "panic(Bad"}},
+		onlyRuns: "what the report says",
+	},
+	{
+		section:  unwinding,
+		rule:     "Decision 12: the report of a panic that nothing recovers: its value, then one line for each call that it left, the nearest first; of more than 64, the 48 nearest and the 16 farthest",
+		runs:     []use{{"panic_unwinds_every_frame", "defer "}, {"panic_long_trace", "("}, {"panic_long_output", "("}},
+		onlyRuns: "what the report says",
+	},
+	{
+		section:  unwinding,
+		rule:     "Decision 19: a panic in a deferred call leaves the function after the deferred calls that are left have run, and replaces the panic that was on its way, which the report shows first",
+		runs:     []use{{"panic_in_deferred_call_at_return", "defer "}, {"panic_replaced", "defer "}, {"panic_replaced_twice", "defer "}, {"panic_deferred_itself", "defer panic("}},
+		onlyRuns: "what happens when the program runs",
+	},
+	{
+		section:  unwinding,
+		rule:     "Decision 20: a panic that leaves a cleanup method is a fatal error, decided before any frame is left",
+		runs:     []use{{"panic_leaves_cleanup", "cleanup()"}, {"panic_leaves_cleanup_while_unwinding", "cleanup()"}, {"panic_leaves_cleanup_of_its_value", "cleanup()"}},
+		onlyRuns: "what happens when the program runs",
+	},
+	{
+		section:  unwinding,
+		rule:     "Decisions 21 and 22: out of memory is a fatal error with the trace of where the memory was asked for",
+		runs:     []use{{"panic_out_of_memory", "make("}},
+		onlyRuns: "what happens when the program runs",
 	},
 }
 

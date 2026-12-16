@@ -1,0 +1,9 @@
+error[E0501]: `none` cannot be stored in the value of a panic, which is `any`
+  at fail/panic_with_none.cb:4:8
+  |
+4 |     panic(none)
+  |           ^^^^ an `any` is always there
+  |
+note: `none` is the absent value of an optional type, written `T?`
+
+cb: found 1 error; run `cb explain E0501` to read more about it

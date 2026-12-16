@@ -1,0 +1,16 @@
+package main
+
+// A panic that leaves a deferred call replaces the one that the deferred calls were run
+// for. The calls that are left run all the same, and the report shows every panic.
+
+func f() {
+	defer println("last")
+	defer func() { panic("third") }()
+	defer func() { panic("second") }()
+	panic("first")
+}
+
+func main() {
+	defer println("deferred in main")
+	f()
+}

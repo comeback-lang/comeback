@@ -908,30 +908,12 @@ func (c *checker) builtin(node int32, b Builtin) operand {
 		if !c.builtinCount(node, 1, 1) {
 			return invalid()
 		}
+		// The panic owns its value, which is of any type and moves in as it would into
+		// a variable of the type `any`.
 		x := c.argument(arg(0))
-		c.single(&x)
-		c.defaultType(&x)
-		if x.mode == modeInvalid {
-			return operand{mode: modeNoValue}
-		}
-		if c.wraps(x.typ) && T.IsString(c.inside(x.typ)) {
-			c.mayBeAbsent(x, "`panic` takes a message, and `"+c.text(arg(0))+"` "+c.lost(x.typ), false)
-			return operand{mode: modeNoValue}
-		}
-		if !T.IsString(x.typ) {
-			d := diag.Diagnostic{
-				Code:    diag.NotImplemented,
-				Message: "`panic` with a value that is not a string is not supported yet",
-				Primary: diag.Label{Span: c.span(arg(0)), Text: "this is " + c.describe(x)},
-				Notes:   []string{"`panic` takes a value of any type; what happens to a value that is not a message arrives with `recover`, in a later version of cb"},
-				Help:    []string{"pass a string that says what went wrong, as in `panic(\"index out of range\")`"},
-			}
-			if method, found := c.textMethod(x.typ); found {
-				d.Help = []string{}
-				d.Fixes = []diag.Fix{{Span: c.span(arg(0)), Replacement: c.enclose(arg(0)) + "." + method + "()", Text: "pass its text"}}
-			}
-			c.report(d)
-		}
+		before := x
+		c.assign(&x, c.info.Any, "the value of a panic", 0)
+		c.given(before, &x, "given to `panic`")
 		return operand{mode: modeNoValue}
 
 	case BuiltinPrint, BuiltinPrintln:

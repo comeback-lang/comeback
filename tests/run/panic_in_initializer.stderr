@@ -1,2 +1,3 @@
-panic: integer divide by zero
-  at panic_in_initializer.cb:6:15
+panic: runtime error: integer divide by zero
+  at panic_in_initializer.cb:6:15, in main.bound
+  called from panic_in_initializer.cb:3:13, in main, setting its package variables

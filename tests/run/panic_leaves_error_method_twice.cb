@@ -1,0 +1,9 @@
+package main
+
+// The panic that leaves the method Error has a value with such a method itself.
+
+type Bad struct{ n int }
+
+func (b Bad) Error() string { panic(Bad{n: b.n + 1}) }
+
+func main() { panic(Bad{n: 1}) }

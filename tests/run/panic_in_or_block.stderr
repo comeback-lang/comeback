@@ -1,2 +1,2 @@
 panic: cannot parse: empty
-  at panic_in_or_block.cb:25:25
+  at panic_in_or_block.cb:25:25, in main.main

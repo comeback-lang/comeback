@@ -1,2 +1,2 @@
-panic: integer divide by zero
-  at panic_remainder.cb:6:14
+panic: runtime error: integer divide by zero
+  at panic_remainder.cb:6:14, in main.main

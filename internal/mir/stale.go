@@ -2800,6 +2800,7 @@ func (c *staleCheck) termStep(t Term, edge func(to int32)) {
 		}
 		edge(t.Then)
 	case TermPanic:
+		c.moved(t.A)
 		if t.Unwind != 0 {
 			edge(t.Unwind)
 		}

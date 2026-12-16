@@ -32,7 +32,7 @@ func everyTarget() map[string]target.Target {
 func irFor(t *testing.T, text string, on target.Target) string {
 	t.Helper()
 	prog, found := load.Single(source.New("p.cb", text), target.Native)
-	program, _, diags := middle(prog, found, on, true)
+	program, _, diags := middle(prog, found, on, true, false)
 	if len(diags) != 0 {
 		t.Fatalf("%s: %s", on.Shown(), diags[0].Message)
 	}

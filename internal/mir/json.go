@@ -37,7 +37,7 @@ func JSON(p Program) string {
 	b.WriteString(",\n\"packages\":[")
 	for i, pkg := range p.Packages {
 		comma(&b, i)
-		b.WriteString("{\"prefix\":" + quoteJSON(pkg.Prefix) + ",\"name\":" + quoteJSON(pkg.Name) + "}")
+		b.WriteString("{\"prefix\":" + quoteJSON(pkg.Prefix) + ",\"name\":" + quoteJSON(pkg.Name) + ",\"held\":" + boolJSON(pkg.Held) + "}")
 	}
 	b.WriteString("],\n\"files\":[")
 	for i, f := range p.Files {
@@ -145,7 +145,7 @@ func writeFuncJSON(b *strings.Builder, f Func) {
 	b.WriteString("\n{\"name\":" + quoteJSON(f.Name) + ",\"pkg\":" + itoa(f.Pkg) + ",\"file\":" + itoa(f.File) + ",\"span\":" + spanJSON(f.Span))
 	b.WriteString(",\"params\":" + indicesJSON(f.Params) + ",\"results\":" + indicesJSON(f.Results) + ",\"captures\":" + itoa(f.Captures))
 	b.WriteString(",\"bound\":" + boolJSON(f.Bound) + ",\"unsafe\":" + boolJSON(f.Unsafe) + ",\"noPreempt\":" + boolJSON(f.NoPreempt))
-	b.WriteString(",\"unwinds\":" + boolJSON(f.Unwinds) + ",\"noPanic\":" + boolJSON(f.NoPanic))
+	b.WriteString(",\"unwinds\":" + boolJSON(f.Unwinds) + ",\"noPanic\":" + boolJSON(f.NoPanic) + ",\"made\":" + boolJSON(f.Made))
 	b.WriteString(",\"extern\":" + quoteJSON(f.Extern) + ",\"unsafeBlocks\":[")
 	for i, s := range f.UnsafeBlocks {
 		comma(b, i)
@@ -398,7 +398,7 @@ var opNames = []string{
 var panicKindNames = []string{
 	PanicNone: "none", PanicIndex: "index", PanicSliceHigh: "sliceHigh", PanicSliceLow: "sliceLow",
 	PanicDivide: "divide", PanicShift: "shift", PanicMakeLen: "makeLen", PanicMakeCap: "makeCap",
-	PanicHash: "hash",
+	PanicHash: "hash", PanicDeferred: "deferred", PanicInjected: "injected",
 }
 
 var atomicNames = []string{

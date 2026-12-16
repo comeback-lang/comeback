@@ -95,9 +95,9 @@ func TestWasiLimits(t *testing.T) {
 		exit               int
 	}{
 		{"alloc", "package main\n\nfunc main() {\n\tn := 513\n\trows := make([][1 << 20]int, n)\n\trows[n-1][0] = 7\n\tprintln(rows[n-1][0])\n}\n",
-			"panic: out of memory\n  at alloc.cb:5:10\n", 2},
+			"fatal error: out of memory\n  at alloc.cb:5:10, in main.main\n", 2},
 		{"frame", "package main\n\nfunc deep(n int) int {\n\tvar room [1 << 17]int\n\troom[n%7] = n\n\tif n == 0 {\n\t\treturn room[0]\n\t}\n\treturn deep(n-1) + room[n%7]\n}\n\nfunc main() {\n\tprintln(deep(100))\n}\n",
-			"fatal error: stack overflow: `main.deep` needs 1048641 bytes of stack\n  at frame.cb:3:1\n", 2},
+			"fatal error: stack overflow: `main.deep` needs 1048641 bytes of stack\n  at frame.cb:3:1, in main.deep\n", 2},
 		{"small", "package main\n\nfunc deep(n int) int {\n\tvar room [7000]int\n\troom[n%7] = n\n\tif n == 0 {\n\t\treturn room[0]\n\t}\n\treturn deep(n-1) + room[n%7]\n}\n\nfunc main() {\n\tprintln(deep(1000))\n}\n",
 			"trap: memory access out of bounds\n", 3},
 	}

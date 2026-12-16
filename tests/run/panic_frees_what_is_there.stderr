@@ -1,0 +1,19 @@
+panic: boom
+  at panic_frees_what_is_there.cb:15:3, in main.boom
+  called from panic_frees_what_is_there.cb:30:11, in main.step
+  called from panic_frees_what_is_there.cb:44:2, in main.main
+replaced by a panic in a deferred call:
+panic: boom
+  at panic_frees_what_is_there.cb:15:3, in main.boom
+  called from panic_frees_what_is_there.cb:30:11, in main.step
+  called from panic_frees_what_is_there.cb:45:1, in main.main (running its deferred calls)
+replaced by a panic in a deferred call:
+panic: boom
+  at panic_frees_what_is_there.cb:15:3, in main.boom
+  called from panic_frees_what_is_there.cb:32:45, in main.step
+  called from panic_frees_what_is_there.cb:45:1, in main.main (running its deferred calls)
+replaced by a panic in a deferred call:
+panic: boom
+  at panic_frees_what_is_there.cb:15:3, in main.boom
+  called from panic_frees_what_is_there.cb:35:45, in main.step
+  called from panic_frees_what_is_there.cb:45:1, in main.main (running its deferred calls)

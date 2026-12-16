@@ -1,2 +1,2 @@
-panic: comparing two values of the type Path, which cannot be compared
-  at shapes_iface.cb:209:10
+panic: runtime error: comparing two values of the type Path, which cannot be compared
+  at shapes_iface.cb:209:10, in main.main

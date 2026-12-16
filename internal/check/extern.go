@@ -52,6 +52,9 @@ func (c *checker) externReserved(decl int32) bool {
 	case "__stack_low":
 		d.Primary.Text = "a module of WebAssembly has a variable of this name, which cb reads"
 		d.Notes = []string{"the linker of WebAssembly gives every module the variable `__stack_low`, the low end of its stack, and the support routines of cb read it to report a stack overflow: a function under the same name cannot be linked, so no program declares one, whatever it is built for"}
+	case "__executable_start", "_mh_execute_header":
+		d.Primary.Text = "the linker gives a program a variable of this name, which cb reads"
+		d.Notes = []string{"the linker marks with `" + name + "` where a program starts in memory, and the support routines of cb read it for the trace of a panic: a function under the same name cannot be linked, so no program declares one, whatever it is built for"}
 	case "init":
 		d.Primary.Text = "`init` is no name that code can call"
 		d.Notes = []string{"in comeback `init` names the functions of a package that run by themselves before `main`: nothing can call one, so a C function of that name could not be called either"}
@@ -396,22 +399,8 @@ func (c *checker) externSymbol(fi int32) {
 			c.notYet(source.Span{Start: c.span(decl.A).Start, End: c.span(decl.B).End}, "`extern` functions that take any number of arguments", []string{"`" + f.Name + "` ends in `...` in C, which cannot be declared yet, and every program built by cb already calls it that way in its own support routines: declare and call a function of C that takes a fixed list"})
 			return
 		}
-		what, differ := differs(own.Params, own.Result)
-		if differ {
-			d := diag.Diagnostic{
-				Code:    diag.ExternDiffers,
-				Message: "this declaration of `" + f.Name + "` does not pass what cb itself passes to that function",
-				Primary: diag.Label{Span: source.Span{Start: c.span(decl.A).Start, End: c.span(decl.B).End}, Text: "declared here as a function that " + passed(params, result)},
-				Notes: []string{
-					"every program built by cb calls `" + f.Name + "` in its own support routines, as a function of C that " + passed(own.Params, own.Result) + "; " + what + " differs",
-					"a symbol is one function for the linker, so a program has one declaration of it: a second one that passes other values would change what the calls of the support routines mean",
-				},
-			}
-			if c.on.Name != "" {
-				d.Notes = append(d.Notes, "the types of package `c` have the widths of "+c.on.Shown()+" in this build")
-			}
-			d.Help = []string{"declare `" + f.Name + "` as the C library of the target does, with the types of package `c` where it names a type of C"}
-			c.report(d)
+		if what, differ := differs(own.Params, own.Result); differ {
+			c.differsFromRuntime(fi, own.Params, own.Result, what)
 			return
 		}
 	}
@@ -431,6 +420,14 @@ func (c *checker) externSymbol(fi int32) {
 		return
 	}
 	other := c.info.Funcs[first]
+	if c.info.Packages[other.Pkg].Held {
+		c.differsFromRuntime(fi, otherParams, otherResult, what)
+		return
+	}
+	if c.info.Packages[f.Pkg].Held {
+		c.differsFromRuntime(first, params, result, what)
+		return
+	}
 	otherDecl := c.tree.Node(other.Decl)
 	c.report(diag.Diagnostic{
 		Code:    diag.ExternDiffers,
@@ -443,6 +440,29 @@ func (c *checker) externSymbol(fi int32) {
 		},
 		Help: []string{"read the declaration of `" + f.Name + "` in its C header, and correct the one that differs; a package that both import can declare the function once and export a function of comeback around it"},
 	})
+}
+
+// differsFromRuntime reports a declaration of a function that cb calls in every program,
+// which takes the parameters and returns the result that own and gives names, and what is
+// the first of them that the declaration has otherwise.
+func (c *checker) differsFromRuntime(fi int32, own []string, gives string, what string) {
+	f := c.info.Funcs[fi]
+	decl := c.tree.Node(f.Decl)
+	params, result := c.externValues(fi)
+	d := diag.Diagnostic{
+		Code:    diag.ExternDiffers,
+		Message: "this declaration of `" + f.Name + "` does not pass what cb itself passes to that function",
+		Primary: diag.Label{Span: source.Span{Start: c.span(decl.A).Start, End: c.span(decl.B).End}, Text: "declared here as a function that " + passed(params, result)},
+		Notes: []string{
+			"every program built by cb calls `" + f.Name + "` in its own support routines, as a function of C that " + passed(own, gives) + "; " + what + " differs",
+			"a symbol is one function for the linker, so a program has one declaration of it: a second one that passes other values would change what the calls of the support routines mean",
+		},
+	}
+	if c.on.Name != "" {
+		d.Notes = append(d.Notes, "the types of package `c` have the widths of "+c.on.Shown()+" in this build")
+	}
+	d.Help = []string{"declare `" + f.Name + "` as the C library of the target does, with the types of package `c` where it names a type of C"}
+	c.report(d)
 }
 
 // externValue reports an `extern` function that is named and not called.

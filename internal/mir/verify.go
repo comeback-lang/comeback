@@ -1433,6 +1433,12 @@ func (v *verifier) term(t Term) {
 		v.results(t.Dests, []types.Type{types.Bool}, "the comparison", []Arg{})
 	case TermAssert:
 		v.target(t.Then)
+		if t.Panic == PanicDeferred || t.Panic == PanicInjected {
+			if t.X.Kind != OperandNone || t.Y.Kind != OperandNone {
+				v.fail("a check without operands that has one")
+			}
+			return
+		}
 		x := v.operand(t.X)
 		switch t.Panic {
 		case PanicHash:
@@ -1452,8 +1458,13 @@ func (v *verifier) term(t Term) {
 			v.fail("a check of an unknown kind")
 		}
 	case TermPanic:
-		if m := v.operand(t.A); m != types.Invalid && v.kind(m) != types.KindString {
-			v.fail("a panic with a value of type " + v.name(m))
+		m := v.operand(t.A)
+		switch {
+		case m == types.Invalid:
+		case v.kind(m) == types.KindInterface && (!T.IsDynamic(m) || T.NumIMethods(m) != 0):
+			v.fail("a panic with a value of type " + v.name(m) + ", which is not made an `any`")
+		case t.A.Kind == OperandCopy && !T.IsCopy(m):
+			v.fail("a panic with a value of type " + v.name(m) + " that stays where it is")
 		}
 	case TermSwitch:
 		for _, target := range t.Targets {

@@ -1,2 +1,2 @@
-panic: index out of range [6] with length 6
-  at panic_index_string.cb:6:20
+panic: runtime error: index out of range [6] with length 6
+  at panic_index_string.cb:6:20, in main.main

@@ -34,7 +34,7 @@ func lowerFile(t *testing.T, path string) mir.Program {
 	if len(diags) != 0 {
 		t.Fatalf("%s: %s", path, diags[0].Message)
 	}
-	return Lower(tree, info)
+	return Lower(tree, info, false)
 }
 
 // TestRunProgramsVerify lowers every program of the run suite and expects MIR the

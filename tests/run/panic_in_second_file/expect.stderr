@@ -1,2 +1,3 @@
-panic: index out of range [7] with length 3
-  at values.cb:4:12
+panic: runtime error: index out of range [7] with length 3
+  at values.cb:4:12, in main.at
+  called from main.cb:8:10, in main.main

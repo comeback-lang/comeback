@@ -1,0 +1,20 @@
+package main
+
+// The same while another panic is on its way: the report is about the one that left the
+// method.
+
+type Res struct{ n int }
+
+func (r inout Res) cleanup() {
+	if r.n == 0 {
+		panic("cannot free")
+	}
+	println("free", r.n)
+}
+
+func use(list []Res, at int) int { return list[at].n }
+
+func main() {
+	list := []Res{Res{n: 1}, Res{n: 0}}
+	println(use(list, 2))
+}

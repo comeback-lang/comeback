@@ -1,0 +1,13 @@
+package main
+
+// A panic that leaves the method Error of the value of another panic, while the report is
+// written, is a fatal error.
+
+type Missing struct{ keys []string }
+
+func (m Missing) Error() string { return "missing " + m.keys[1] }
+
+func main() {
+	defer println("deferred")
+	panic(Missing{keys: []string{"a"}})
+}

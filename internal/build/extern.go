@@ -60,12 +60,12 @@ func undefined(stderr string) (names []string, lines []string) {
 // notFound reports each function of C that the program declares with `extern` and the
 // linker did not find, at its declaration, with the linker's own words. It returns
 // nothing when the linker failed for another reason, which is then no mistake of the
-// program.
+// program: a function that the package `runtime` declares is none of its.
 func notFound(program mir.Program, stderr string, on target.Target) []diag.Diagnostic {
 	names, lines := undefined(stderr)
 	diags := []diag.Diagnostic{}
 	for _, f := range program.Funcs {
-		if f.Extern == "" {
+		if f.Extern == "" || program.Packages[f.Pkg].Held {
 			continue
 		}
 		for i, name := range names {
@@ -166,7 +166,7 @@ func mismatched(program mir.Program, stderr string, on target.Target) []diag.Dia
 	found := mismatches(stderr)
 	diags := []diag.Diagnostic{}
 	for _, f := range program.Funcs {
-		if f.Extern == "" {
+		if f.Extern == "" || program.Packages[f.Pkg].Held {
 			continue
 		}
 		for _, m := range found {

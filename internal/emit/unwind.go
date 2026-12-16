@@ -1,0 +1,636 @@
+package emit
+
+import (
+	"strconv"
+	"strings"
+
+	"github.com/comeback-lang/comeback/internal/llvmir"
+	"github.com/comeback-lang/comeback/internal/mir"
+	"github.com/comeback-lang/comeback/internal/rtir"
+	"github.com/comeback-lang/comeback/internal/source"
+	"github.com/comeback-lang/comeback/internal/types"
+)
+
+// Unwinding.
+//
+// A call that a panic can come out of is an `invoke` with a pad of its own. The pad keeps
+// the panic in a slot of the function and goes on to the block that MIR names for it,
+// which ends in going on with the unwinding. What finds the pads is the function
+// `personality` of the package `runtime`, which is written in comeback like the rest of
+// what a panic does on its way; the notes there say how a panic travels.
+//
+// Each pad names a record: constant data that says where the call is. The records make
+// the trace of a panic, and they say what happens to a panic at the call: a barrier stops
+// it where a cleanup method was called, and the entry of the program stops every panic.
+// To LLVM a record is the type of what the pad catches, so it goes wherever the
+// optimizer takes the call.
+//
+// Which calls those are is for mir.PanicsOf to say. A call it takes for one that no panic
+// leaves is a plain `call`, and where it is wrong the frame would be left with nothing
+// done: so every function of the program names the personality, with pads or without, and
+// the search for the frame that stops a panic ends the program when it comes to a call
+// that has no record.
+//
+// Two kinds of functions have no pad and no personality, and a panic passes them unseen.
+// The functions that the emitter writes do, where they have nothing to free when a panic
+// passes. And so do the functions of the package `runtime` that raise a panic and those
+// it calls on its way, which may own nothing there (bare).
+//
+// On a target where nothing unwinds there are no pads: a call is a call, and the function
+// that raises a panic ends the program.
+
+// The marks of a record: what happens to a panic at the call. The file unwind.cb of the
+// package `runtime` has the same numbers.
+const (
+	markHidden   = 1
+	markDeferred = 2
+	markBarrier  = 4
+	markReport   = 8
+	markEntry    = 16
+)
+
+// padType is what a pad is given: the panic, and a number that nothing reads.
+const padType = "{ ptr, i32 }"
+
+// siteType is the LLVM type of a record: the offsets of two texts, the line, the column
+// and the marks.
+const siteType = "{ i32, i32, i32, i32, i32 }"
+
+// flight is what the emitter knows of the panics of a program.
+type flight struct {
+	unwinds bool // the target unwinds
+	// held is the place of the package `runtime` among the packages, or -1, and at the
+	// place of each of its functions by its name there.
+	held     int32
+	at       map[string]int32
+	panics   mir.Panics
+	crossing mir.Crossing
+	bare     []bool // the functions a panic passes unseen
+	records  map[string]string
+	// wanted has the functions of the package that the module needs so far, and pending
+	// those of them that are still to be emitted.
+	wanted  map[int32]bool
+	pending []int32
+	// turns is set in a build whose checks fail in turn, for tests.
+	turns bool
+}
+
+// prepare finds what the panics of the program do.
+func (e *emitter) prepare() {
+	p := e.p
+	fl := flight{unwinds: !e.on.WASI, held: -1, at: map[string]int32{}, records: map[string]string{}, wanted: map[int32]bool{}, pending: []int32{}}
+	for i, pkg := range p.Packages {
+		if pkg.Held {
+			fl.held = int32(i)
+		}
+	}
+	fl.panics = mir.PanicsOf(p)
+	if broke := mir.Promised(p, fl.panics); len(broke) > 0 {
+		broken("a function that must be one no panic comes out of, and is not: " + strings.Join(broke, "; "))
+	}
+	fl.crossing = mir.Cleanups(p, fl.panics)
+	fl.bare = make([]bool, len(p.Funcs))
+	for i, f := range p.Funcs {
+		for _, b := range f.Blocks {
+			if b.Term.Kind == mir.TermAssert && b.Term.Panic == mir.PanicInjected {
+				fl.turns = true
+			}
+		}
+		if f.Extern != "" || f.Pkg == fl.held && f.NoPanic {
+			fl.bare[i] = true
+		}
+		if f.Pkg == fl.held {
+			name := strings.TrimPrefix(f.Name, p.Packages[f.Pkg].Prefix+".")
+			fl.at[name] = int32(i)
+		}
+	}
+	// The functions of the package that raise: they call the function of the unwinder
+	// that does, or one another.
+	for changed := true; changed; {
+		changed = false
+		for i, f := range p.Funcs {
+			if f.Pkg != fl.held || fl.bare[i] {
+				continue
+			}
+			for _, b := range f.Blocks {
+				if b.Term.Kind == mir.TermCall && fl.bare[b.Term.Func] && fl.panics.Leaves[b.Term.Func] {
+					fl.bare[i] = true
+					changed = true
+				}
+			}
+		}
+	}
+	e.flight = fl
+	for i := range p.Funcs {
+		if fl.bare[i] && fl.unwinds {
+			e.ownsNothing(int32(i))
+		}
+	}
+}
+
+// ownsNothing holds a function that a panic passes unseen to own nothing where one
+// leaves it: nothing would free it. What it holds of a copy type are strings, and those are
+// the texts of the program and of the package, which no one counts or frees.
+func (e *emitter) ownsNothing(at int32) {
+	f := e.p.Funcs[at]
+	for _, b := range f.Blocks {
+		if b.Term.Unwind == 0 || b.Term.Kind == mir.TermCall && !e.flight.panics.Leaves[b.Term.Func] {
+			continue
+		}
+		seen := map[int32]bool{b.Term.Unwind: true}
+		work := []int32{b.Term.Unwind}
+		for next := 0; next < len(work); next++ {
+			for _, s := range f.Blocks[work[next]].Stmts {
+				owns := s.Kind == mir.StmtDrop && !e.p.Types.IsCopy(mir.PlaceType(e.p, f, s.Base))
+				if owns || s.Kind == mir.StmtAssign && s.Rv == mir.RvRunDefers {
+					broken("the function " + f.Name + " of the package `runtime`, which a panic leaves while it owns something")
+				}
+			}
+			t := f.Blocks[work[next]].Term
+			to := []int32{}
+			switch t.Kind {
+			case mir.TermGoto:
+				to = append(to, t.Then)
+			case mir.TermBranch:
+				to = append(to, t.Then, t.Else)
+			}
+			for _, b := range to {
+				if !seen[b] {
+					seen[b] = true
+					work = append(work, b)
+				}
+			}
+		}
+	}
+}
+
+// symbol returns the name of a function of the program in the module. One of the package
+// `runtime` is emitted when something names it.
+func (e *emitter) symbol(at int32) string {
+	if e.p.Funcs[at].Pkg == e.flight.held && !e.flight.wanted[at] {
+		e.flight.wanted[at] = true
+		e.flight.pending = append(e.flight.pending, at)
+	}
+	return llvmir.Global(e.p.Funcs[at].Name)
+}
+
+// runtime returns the name of a function of the package `runtime` that the emitter calls.
+func (e *emitter) runtime(name string) string {
+	at, ok := e.flight.at[name]
+	if !ok {
+		broken("a program without the function `" + name + "` of the package `runtime`")
+	}
+	return e.symbol(at)
+}
+
+// Roots returns the functions of the package `runtime` that the emitter may call, by their
+// symbols: a program keeps them, and the module of a program has those it needs.
+func Roots() []string {
+	return []string{"runtime.failed", "runtime.uncomparable", "runtime.raise", "runtime.exhausted", "runtime.strayed", "runtime.replaced", "runtime.unrecovered", "runtime.personality"}
+}
+
+// ---- Records
+
+// counted returns a constant that holds a text with its length before it, in four bytes.
+func (e *emitter) counted(text string) string {
+	n := len(text)
+	return e.m.Constant(string([]byte{byte(n), byte(n >> 8), byte(n >> 16), byte(n >> 24)}) + text)
+}
+
+// site returns the record of a call of the function being emitted, written at span.
+func (e *emitter) site(span source.Span, marks int) string {
+	if e.hidden || e.f.Made || e.f.Pkg == e.flight.held {
+		return e.record("", "", 0, 0, marks|markHidden)
+	}
+	return e.placed(span, marks)
+}
+
+// placed is site for a call that a trace shows whatever the function is.
+func (e *emitter) placed(span source.Span, marks int) string {
+	_, line, column := e.p.File.Where(span.Start)
+	return e.record(e.shownName(), e.fileName(span.Start), line, column, marks)
+}
+
+// record returns the name of a record. It names its texts by how far from itself they
+// lie, so that it is the same wherever the program is loaded and lies in memory that is
+// only read.
+func (e *emitter) record(function string, file string, line int, column int, marks int) string {
+	if !e.flight.unwinds {
+		return "" // and no pad names one
+	}
+	key := strings.Join([]string{function, file, strconv.Itoa(line), strconv.Itoa(column), strconv.Itoa(marks)}, "\x00")
+	if name, ok := e.flight.records[key]; ok {
+		return name
+	}
+	name := "@cb.at." + strconv.Itoa(len(e.flight.records)+1)
+	e.flight.records[key] = name
+	offset := func(text string) string {
+		return "i32 trunc (i64 sub (i64 ptrtoint (ptr " + e.counted(text) + " to i64), i64 ptrtoint (ptr " + name + " to i64)) to i32)"
+	}
+	e.m.Variable(name + " = internal constant " + siteType + " { " + offset(function) + ", " + offset(file) + ", i32 " + strconv.Itoa(line) + ", i32 " + strconv.Itoa(column) + ", i32 " + strconv.Itoa(marks) + " }")
+	return name
+}
+
+// shownName returns what a trace calls the function being emitted: the name the program
+// gives it.
+func (e *emitter) shownName() string {
+	name := e.f.Name
+	if at := strings.LastIndex(name, ".defer"); e.f.Made && at > 0 {
+		// The function made for a `defer` statement: the statement stands in the other.
+		return name[:at]
+	}
+	parts := strings.Split(name, ".")
+	last := len(parts) - 1
+	switch {
+	case parts[last] == "$init":
+		return strings.Join(parts[:last], ".") + ", setting its package variables"
+	case last > 1 && parts[last-1] == "init" && parts[last] != "" && strings.Trim(parts[last], "0123456789") == "":
+		return strings.Join(parts[:last], ".") // the first, the second `init` of a package
+	}
+	return name
+}
+
+// ---- Pads
+
+// invoke emits a call that a panic may come out of. into is what stands before the call,
+// for one that yields something. pad emits what happens with the panic, which is given to
+// it, and ends the block it stands in.
+func (e *emitter) invoke(into string, call string, record string, pad func(panicked string)) {
+	next, landing := e.label("ok"), e.label("pad")
+	e.line(into + "invoke " + call + " to label %" + next + " unwind label %" + landing)
+	e.mark(next)
+	body := e.body
+	e.body = []string{}
+	e.mark(landing)
+	e.landings = true
+	got := e.def("landingpad " + padType + " cleanup catch ptr " + record)
+	pad(e.def("extractvalue " + padType + " " + got + ", 0"))
+	e.pads = append(e.pads, e.body...)
+	e.body = body
+	e.personal = true
+}
+
+// slotOfPanic returns the slot that keeps the panic while the function unwinds.
+func (e *emitter) slotOfPanic() string {
+	if e.panicked == "" {
+		e.panicked = "%panicked"
+		e.head = append(e.head, "  %panicked = alloca ptr")
+		e.takes(e.layout.Pointer)
+	}
+	return e.panicked
+}
+
+// onward keeps a panic, unless it is kept already (""), and goes to the block that MIR
+// names for it, or out of the function when there is none.
+func (e *emitter) onward(panicked string, to int32) {
+	if panicked != "" {
+		e.line("store ptr " + panicked + ", ptr " + e.slotOfPanic())
+	}
+	if to != 0 {
+		e.line("br label %b" + strconv.Itoa(int(to)))
+		return
+	}
+	e.resumes = true
+	e.line("br label %resume")
+}
+
+// resume goes on with the unwinding. It is a call, and one that unwinds: once the
+// function is inlined, what it unwinds to is the pad of the call it was inlined at.
+func (e *emitter) resume(panicked string) {
+	e.m.Declare("void @_Unwind_Resume(ptr)")
+	e.line("call void @_Unwind_Resume(ptr " + panicked + ")")
+	e.line("unreachable")
+}
+
+// apart keeps the calls of the function under construction as calls, for a function that
+// raises a panic. A function takes over the personality of what is inlined into it, and
+// the search would then stop at the calls here, which have no record.
+func (e *emitter) apart() {
+	for i, line := range e.body {
+		call := strings.HasPrefix(line, "  call ") || strings.HasPrefix(line, "  %") && strings.Contains(line, " = call ")
+		if call && !strings.Contains(line, " @llvm.") {
+			e.body[i] = line + " noinline"
+		}
+	}
+}
+
+// leaving emits a call after which the function goes on, and which a panic may leave for
+// the block to: plain where no panic can pass it.
+func (e *emitter) leaving(may bool, into string, call string, span source.Span, to int32) {
+	if !may || !e.flight.unwinds || e.sealed {
+		e.line(into + "call " + call)
+		return
+	}
+	e.invoke(into, call, e.site(span, 0), func(panicked string) {
+		e.onward(panicked, to)
+	})
+}
+
+// freeing emits a call that frees a value of a type. A panic never comes out of one: a
+// cleanup method it would leave is a barrier. But the search for the frame that stops the
+// panic goes on past the barrier, for the trace of the fatal error that it becomes, so
+// the call has a record where the method can panic.
+func (e *emitter) freeing(t types.Type, into string, call string) {
+	if !e.flight.unwinds || e.sealed || !e.flight.crossing.Crossed(e.p, t) {
+		e.line(into + "call " + call)
+		return
+	}
+	e.invoke(into, call, e.site(e.span, 0), func(string) {
+		e.mistaken("a panic came out of the code that frees a value")
+	})
+}
+
+// cleaning emits the call of the cleanup method of a type, behind a barrier where it can
+// panic.
+func (e *emitter) cleaning(method int32, t types.Type) {
+	call := "void " + e.symbol(method) + "(ptr %p)"
+	if !e.flight.unwinds || !e.flight.panics.Crosses[method] {
+		e.line("call " + call)
+		return
+	}
+	name := e.p.Types.String(t)
+	freed := strings.TrimSuffix(article(name), name) + "`" + name + "`"
+	barrier := e.record(e.p.Funcs[method].Name, freed, 0, 0, markBarrier|markHidden)
+	e.invoke("", call, barrier, func(string) {
+		e.mistaken("a panic came out of a cleanup method")
+	})
+}
+
+// mistaken ends the block with the end of the program, for a mistake of the compiler.
+func (e *emitter) mistaken(what string) {
+	text := "cb made a mistake: " + what + "; please report it"
+	e.line("call void " + e.rt("cb.mistake") + "(ptr " + e.m.Constant(text) + ", i64 " + strconv.Itoa(len(text)) + ")")
+	e.line("unreachable")
+}
+
+// close ends the blocks of the function under construction: the pads come last, and after
+// them the block that leaves the function.
+func (e *emitter) close() {
+	e.body = append(e.body, e.pads...)
+	e.pads = []string{}
+	if e.resumes {
+		e.mark("resume")
+		e.resume(e.def("load ptr, ptr " + e.slotOfPanic()))
+	}
+}
+
+// personality returns what the definition of the function under construction ends with.
+func (e *emitter) personality() string {
+	if !e.personal || !e.flight.unwinds {
+		return ""
+	}
+	e.personalities = true
+	return personality
+}
+
+// personality names the function that the unwinder asks about a frame.
+const personality = " personality ptr @cb.personality"
+
+// asked reports whether the module needs the personality: something in it raises a panic,
+// or a call has a pad, which LLVM accepts only in a function that names one. A program
+// that raises none has pads all the same where it calls through an interface.
+func (e *emitter) asked() bool {
+	return e.personalities && (e.landings || e.raises())
+}
+
+// raises reports whether the module has a function that raises a panic, or that starts the
+// search of a fatal error.
+func (e *emitter) raises() bool {
+	for i := range e.p.Funcs {
+		if e.flight.bare[i] && e.flight.wanted[int32(i)] && e.p.Funcs[i].Extern == "" && e.flight.panics.Leaves[i] {
+			return true
+		}
+	}
+	return false
+}
+
+// shim returns the function that the unwinder calls for every frame: it calls the one in
+// the package `runtime` the way functions of comeback are called.
+func (e *emitter) shim() string {
+	return "; what the unwinder of the system asks about every frame\n" +
+		"define internal i32 @cb.personality(i32 %version, i32 %actions, i64 %class, ptr %panicked, ptr %context)" + e.attributes() + " {\nentry:\n" +
+		"  %r = alloca i32\n" +
+		"  call void " + e.runtime("personality") + "(i32 %version, i32 %actions, i64 %class, ptr %panicked, ptr %context, ptr %r)\n" +
+		"  %reason = load i32, ptr %r\n" +
+		"  ret i32 %reason\n}"
+}
+
+// ---- What raises a panic
+
+// raising emits a call of a function of the package `runtime` that does not come back: it
+// raises a panic, which leaves the function for the block to. The call has the record.
+func (e *emitter) raising(call string, record string, span source.Span, to int32) {
+	// The panic is made of memory: where there is none, the message says where it was
+	// asked for.
+	e.requests(span)
+	e.where(span)
+	if !e.flight.unwinds || e.sealed {
+		e.line("call " + call)
+	} else {
+		e.invoke("", call, record, func(panicked string) {
+			e.onward(panicked, to)
+		})
+	}
+	e.line("unreachable")
+}
+
+// requests notes where in the program the statement is that may ask for memory now.
+func (e *emitter) requests(span source.Span) {
+	pos, size := e.position(span)
+	e.rt("cb.alloc")
+	e.line("store ptr " + pos + ", ptr @cb.alloc.at")
+	e.line("store i64 " + size + ", ptr @cb.alloc.at.n")
+}
+
+// where notes where in the program the statement is that may panic now, on a target where
+// a panic has no trace to say it.
+func (e *emitter) where(span source.Span) {
+	if e.flight.unwinds {
+		return
+	}
+	pos, size := e.position(span)
+	e.line("call void " + e.rt("cb.panic.where") + "(ptr " + pos + ", i64 " + size + ")")
+}
+
+// panicWith emits TermPanic: the value becomes an interface value that the panic owns.
+func (e *emitter) panicWith(t mir.Term) {
+	raise := e.runtime("raise")
+	f := e.p.Funcs[e.flight.at["raise"]]
+	holder := f.Locals[f.Params[0]].Type
+	at := ""
+	if e.p.Types.IsDynamic(t.A.Type) {
+		at = e.pointer(t.A)
+	} else {
+		e.requests(t.Span)
+		at = e.room(holder)
+		e.holding(at, holder, t.A)
+	}
+	e.raising("void "+raise+"(ptr "+at+")", e.placed(t.Span, 0), t.Span, t.Unwind)
+}
+
+// holding makes the interface value at an address one that owns an operand.
+func (e *emitter) holding(at string, dt types.Type, o mir.Operand) {
+	word := e.word(at)
+	if e.inline(o.Type) {
+		// The bytes of the word that the value does not fill are zero.
+		e.line("store ptr null, ptr " + word)
+		e.put(word, o)
+		e.kept(o, word)
+	} else {
+		box := e.def("call ptr " + e.rt("cb.alloc") + "(i64 " + e.size(o.Type) + ")")
+		e.put(box, o)
+		e.kept(o, box)
+		e.line("store ptr " + box + ", ptr " + word)
+	}
+	e.line("store ptr " + e.itab(o.Type, dt) + ", ptr " + at)
+}
+
+// turned returns the test that a check holds, in a build whose checks fail in turn: it
+// holds unless its turn has come. The second result is the kind of the check that failed.
+func (e *emitter) turned(ok string, kind mir.PanicKind) (string, string) {
+	number := strconv.Itoa(int(kind))
+	if !e.flight.turns || e.f.Pkg == e.flight.held {
+		return ok, number
+	}
+	turn := e.def("call i1 " + e.rt("cb.inject.turn") + "()")
+	which := e.def("select i1 " + turn + ", i64 " + strconv.Itoa(int(mir.PanicInjected)) + ", i64 " + number)
+	return e.def("and i1 " + ok + ", " + e.def("xor i1 "+turn+", true")), which
+}
+
+// failing emits a check that raises a panic when it does not hold: x and y are the numbers
+// it compared, as 64 bits, and above says that the one that is wrong is the bits of an
+// unsigned number.
+func (e *emitter) failing(t mir.Term, ok string, x string, above bool, y string) {
+	ok, kind := e.turned(ok, t.Panic)
+	fail := e.label("fail")
+	e.line("br i1 " + ok + ", label %b" + strconv.Itoa(int(t.Then)) + ", label %" + fail)
+	e.mark(fail)
+	bits := "0"
+	if above {
+		bits = "1"
+	}
+	e.raising("void "+e.runtime("failed")+"(i64 "+kind+", i64 "+x+", i8 "+bits+", i64 "+y+")", e.site(t.Span, 0), t.Span, t.Unwind)
+}
+
+// wide reports whether a type is an unsigned integer type of 64 bits.
+func (e *emitter) wide(t types.Type) bool {
+	return t != types.Invalid && e.isInt(t) && !e.isSigned(t) && e.ty(t) == "i64"
+}
+
+// unsigned finds, for each local of a function, whether it holds the bits of an unsigned
+// number of 64 bits: an index of such a type is kept as an `int`, and a panic about it
+// says the number that the program has.
+func (e *emitter) unsigned(f mir.Func) []bool {
+	out := make([]bool, len(f.Locals))
+	for _, b := range f.Blocks {
+		for _, s := range b.Stmts {
+			if s.Kind == mir.StmtAssign && s.Rv == mir.RvConvert && !s.Dest.Global && len(s.Dest.Proj) == 0 && e.wide(s.A.Type) {
+				out[s.Dest.Root] = true
+			}
+		}
+	}
+	return out
+}
+
+// above reports whether an operand is the bits of an unsigned number of 64 bits.
+func (e *emitter) above(o mir.Operand) bool {
+	if o.Reads() && !o.Place.Global && len(o.Place.Proj) == 0 && e.bitsOf[o.Place.Root] {
+		return true
+	}
+	return e.wide(o.Type)
+}
+
+// ---- The value of a panic in a report
+
+// texted reports whether a type has the method `Error() string`.
+func (e *emitter) texted(t types.Type) bool {
+	T := e.p.Types
+	sel := T.Lookup(t, "Error")
+	if sel.Kind != types.MethodSel || sel.Method.Unsafe || sel.Method.Mode == types.ModeInout || sel.Method.Mode == types.ModeSink || sel.Method.Func < 0 {
+		return false
+	}
+	sig := sel.Method.Sig
+	return T.Count(sig) == 0 && T.Count(T.Results(sig)) == 1 && T.At(T.Results(sig), 0) == types.String
+}
+
+// shows writes, for every type that an interface value may hold and that has a text of
+// its own, the function that the report calls for it.
+func (e *emitter) shows() {
+	for i := 0; i < len(e.typeList); i++ {
+		if e.texted(e.typeList[i]) {
+			e.thunk(e.typeList[i], "Error", -1, false)
+		}
+	}
+}
+
+// show returns the function that writes the value of a panic, the interface value at p,
+// into a report: its text when its type has a method `Error`, the value itself when it is
+// a string, a number or a boolean, and the name of its type otherwise. It returns 1 when
+// the value has a text. The method is called behind a barrier: a panic that leaves it is a
+// fatal error.
+func (e *emitter) show() string {
+	T := e.p.Types
+	state := e.aside()
+	d := e.def("load ptr, ptr " + e.table("%p"))
+	number := e.def("load i64, ptr " + d)
+	value := e.def("call ptr " + e.rt("cb.iface.value") + "(ptr %p)")
+	// The line starts once the method has returned, which may write lines of its own.
+	prefix := func() {
+		e.line("call void " + e.rt("cb.out.bytes") + "(ptr " + e.m.Constant("panic: ") + ", i64 7)")
+	}
+	cases, at := []string{}, len(e.body)
+	e.line("") // the switch, once its cases are known
+	for i := 0; i < len(e.typeList); i++ {
+		t := e.typeList[i]
+		if !e.texted(t) && !T.IsBasic(e.under(t)) {
+			continue
+		}
+		label := "type" + strconv.Itoa(i+1)
+		cases = append(cases, "i64 "+strconv.Itoa(i+1)+", label %"+label)
+		e.mark(label)
+		if !e.texted(t) {
+			prefix()
+			e.printed(e.def("load "+e.ty(t)+", ptr "+value), t)
+			e.line("ret i32 1")
+			continue
+		}
+		method := T.Lookup(t, "Error").Method.Func
+		text := e.slot(stringType)
+		// What the method itself writes goes where the output of the program goes.
+		e.line("call void " + e.rt("cb.out.normal") + "()")
+		call := "void " + e.thunk(t, "Error", -1, false) + "(ptr " + value + ", ptr " + text + ")"
+		if e.flight.unwinds && e.flight.panics.Crosses[method] {
+			e.invoke("", call, e.record(e.p.Funcs[method].Name, T.String(t), 0, 0, markReport|markHidden), func(string) {
+				e.mistaken("a panic came out of the method `Error` of a value that a panic holds")
+			})
+		} else {
+			if !e.flight.unwinds {
+				name := e.p.Funcs[method].Name
+				e.line("call void " + e.rt("cb.panic.asks") + "(ptr " + e.m.Constant(name) + ", i64 " + strconv.Itoa(len(name)) + ")")
+			}
+			e.line("call " + call)
+		}
+		e.line("call void " + e.rt("cb.out.error") + "()")
+		prefix()
+		e.printed(e.def("load "+stringType+", ptr "+text), types.String)
+		e.dropAt(text, types.String)
+		e.line("ret i32 1")
+	}
+	e.body[at] = "  switch i64 " + number + ", label %other [ " + strings.Join(cases, " ") + " ]"
+	e.mark("other")
+	name := e.def("load ptr, ptr " + e.def("getelementptr inbounds "+rtir.DescriptorType+", ptr "+d+", i32 0, i32 "+strconv.Itoa(rtir.DescName)))
+	size := e.def("load i64, ptr " + e.def("getelementptr inbounds "+rtir.DescriptorType+", ptr "+d+", i32 0, i32 "+strconv.Itoa(rtir.DescNameLen)))
+	prefix()
+	e.line("call void " + e.rt("cb.out.byte") + "(i8 40)")
+	e.line("call void " + e.rt("cb.out.bytes") + "(ptr " + name + ", i64 " + size + ")")
+	e.line("call void " + e.rt("cb.out.byte") + "(i8 41)")
+	e.line("ret i32 0")
+	e.guard("cb made a mistake: a panic holds no value; please report it")
+	e.close()
+	lines := []string{"; writes the value of a panic, and returns 1 when it has a text", "define internal i32 @cb.value.show(ptr %p)" + e.attributes() + e.personality() + " {", "entry:"}
+	lines = append(lines, e.head...)
+	lines = append(lines, e.body...)
+	lines = append(lines, "}")
+	e.back(state)
+	return strings.Join(lines, "\n")
+}

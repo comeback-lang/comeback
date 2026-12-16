@@ -1,0 +1,18 @@
+error[E0208]: `f` does not return a value
+  at fail/panic_without_value.cb:6:18
+  |
+3 | func f() {}
+  |      ~ `f` is declared here without a result
+ ...
+6 |     if true { panic(f()) }
+  |                     ^^^ this call produces no value, so it cannot be an argument
+  |
+help: call `f` in a statement of its own
+
+error[E0206]: `panic` takes 1 argument, but none was given
+  at fail/panic_without_value.cb:7:8
+  |
+7 |     panic()
+  |           ^ an argument is missing
+
+cb: found 2 errors; run `cb explain E0208` to read more about the first

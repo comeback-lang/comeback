@@ -293,7 +293,7 @@ func TestBuildFlags(t *testing.T) {
 		t.Errorf("manifest holds %q, want %q", command, want)
 	}
 	ir, err := os.ReadFile(out + ".ll")
-	if err != nil || !strings.Contains(string(ir), "define internal void @main.double(i64 %p0, ptr %r0) \"probe-stack\"=\"inline-asm\" sanitize_address {") {
+	if err != nil || !strings.Contains(string(ir), "define internal void @main.double(i64 %p0, ptr %r0) \"probe-stack\"=\"inline-asm\" uwtable \"frame-pointer\"=\"all\" sanitize_address {") {
 		t.Errorf("the LLVM IR is not marked for the sanitizer: %v\n%s", err, ir)
 	}
 	middle, err := os.ReadFile(out + ".mir")

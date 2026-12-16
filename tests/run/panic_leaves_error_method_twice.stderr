@@ -1,0 +1,5 @@
+fatal error: a panic left the method `main.Bad.Error`, which was called for the text of a panic
+panic: (the method `Error` of its value panicked too)
+  at panic_leaves_error_method_twice.cb:7:31, in main.Bad.Error
+the text was for this panic:
+  at panic_leaves_error_method_twice.cb:9:15, in main.main

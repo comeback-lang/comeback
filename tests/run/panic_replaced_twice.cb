@@ -1,0 +1,14 @@
+package main
+
+// A panic that has replaced another one replaces a third: the report shows all three, the
+// first one first, and all three are freed.
+
+func second() {
+	defer func() { panic("third") }()
+	panic("second")
+}
+
+func main() {
+	defer second()
+	panic("first")
+}

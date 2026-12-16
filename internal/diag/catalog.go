@@ -5118,7 +5118,9 @@ every target, so that a program that builds for one builds for the others.
 environ is a variable of the C library, which the support routines of cb read: a
 function declared under that name could not be linked with it. __stack_low is a variable
 too: the linker of WebAssembly gives it to every module, and cb reads it to report a
-stack that overflows. It is kept on every target as well.
+stack that overflows. The linkers of Linux and macOS give a program __executable_start
+and _mh_execute_header, which mark where it starts in memory, and cb reads them for the
+trace of a panic. These names are kept on every target as well.
 
 init is no name in comeback: it marks the functions of a package that run before main,
 and nothing can call one. A C function of that name could not be called either. The

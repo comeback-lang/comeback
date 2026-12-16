@@ -1,2 +1,2 @@
-panic: make: length -1 out of range
-  at panic_make_length.cb:5:22
+panic: runtime error: make: length -1 out of range
+  at panic_make_length.cb:5:22, in main.main

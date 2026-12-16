@@ -1,0 +1,181 @@
+//cb:build unix
+
+package runtime
+
+import "unsafe"
+
+// The tables that say, for each function, where a panic goes that leaves one of its calls.
+// The compiler writes none of this: LLVM makes the table of a function from its pads, in
+// the form the C++ ABI of Itanium gives it (the language specific data area).
+
+// A site is what the table of a function says about a call in it.
+type site struct {
+	pad      uint64            // the code that gets the control when a panic leaves the call, or 0
+	actions  unsafe.Ptr[byte]  // the records of the call, or null when it has none
+	types    unsafe.Ptr[byte]  // where the records of the function are listed, backwards
+	encoding byte              // how that list is written
+}
+
+// siteAt reads the table of a function, as the C++ ABI describes it (the language specific
+// data area), and returns what it says about the call at an address.
+//
+//cb:nopanic
+func siteAt(table unsafe.Ptr[byte], code uint64, start uint64) site {
+	s := site{}
+	if table == unsafe.Null {
+		return s
+	}
+	at := table
+	pads := start
+	if encoding := readByte(&at); encoding != encodingNone {
+		pads = readEncoded(&at, encoding)
+	}
+	s.encoding = readByte(&at)
+	if s.encoding != encodingNone {
+		size := readUnsigned(&at)
+		s.types = unsafe.Add(at, int(size))
+	}
+	encoding := readByte(&at)
+	size := readUnsigned(&at)
+	actions := unsafe.Add(at, int(size))
+	for uintptr(at) < uintptr(actions) {
+		from := start + readEncoded(&at, encoding)
+		length := readEncoded(&at, encoding)
+		pad := readEncoded(&at, encoding)
+		action := readUnsigned(&at)
+		if code < from || code >= from+length {
+			continue
+		}
+		if pad != 0 {
+			s.pad = pads + pad
+			if action != 0 {
+				s.actions = unsafe.Add(actions, int(action-1))
+			}
+		}
+		return s
+	}
+	return s
+}
+
+// recordOf returns the record that the action of a call names by its position in the list
+// of the function. The list is written with entries of one size, which the encoding gives.
+//
+//cb:nopanic
+func recordOf(s site, position int64) unsafe.Ptr[record] {
+	at := unsafe.Add(s.types, int(-position*sizeEncoded(s.encoding)))
+	return unsafe.Ptr[record](unsafe.Pointer(uintptr(readEncoded(&at, s.encoding))))
+}
+
+// readByte reads a byte and steps over it.
+//
+//cb:nopanic
+func readByte(at inout unsafe.Ptr[byte]) byte {
+	unsafe {
+		b := *at
+		at = unsafe.Add(at, 1)
+		return b
+	}
+}
+
+// readUnsigned reads a number of seven bits a byte, the lowest first (ULEB128).
+//
+//cb:nopanic
+func readUnsigned(at inout unsafe.Ptr[byte]) uint64 {
+	n, shift := uint64(0), uint(0)
+	for {
+		b := readByte(&at)
+		n |= uint64(b&0x7f) << shift
+		shift += 7
+		if b&0x80 == 0 {
+			return n
+		}
+	}
+}
+
+// readSigned reads a number of seven bits a byte with a sign (SLEB128).
+//
+//cb:nopanic
+func readSigned(at inout unsafe.Ptr[byte]) int64 {
+	n, shift := int64(0), uint(0)
+	for {
+		b := readByte(&at)
+		n |= int64(b&0x7f) << shift
+		shift += 7
+		if b&0x80 == 0 {
+			if shift < 64 && b&0x40 != 0 {
+				n |= -1 << shift
+			}
+			return n
+		}
+	}
+}
+
+// readFixed reads a number of so many bytes, the lowest first. A table does not promise
+// that it stands where a number of its size should.
+//
+//cb:nopanic
+func readFixed(at inout unsafe.Ptr[byte], size uint) uint64 {
+	n := uint64(0)
+	for i := uint(0); i < size; i++ {
+		n |= uint64(readByte(&at)) << (8 * i)
+	}
+	return n
+}
+
+// The encodings of a number in a table: the low half of the byte says how it is written,
+// the high half what is added to it, and the top bit that it is the address of the number.
+const (
+	formAddress  = 0x00
+	formUnsigned = 0x01
+	formUint32   = 0x03
+	formUint64   = 0x04
+	formSigned   = 0x09
+	formInt32    = 0x0b
+	formInt64    = 0x0c
+	fromHere     = 0x10
+	indirect     = 0x80
+	encodingNone = 0xff // there is no such list, or no such number
+)
+
+// sizeEncoded returns how many bytes a number takes in an encoding of one size.
+//
+//cb:nopanic
+func sizeEncoded(encoding byte) int64 {
+	switch encoding & 0x0f {
+	case formUint32, formInt32:
+		return 4
+	}
+	return 8
+}
+
+// readEncoded reads a number in an encoding.
+//
+//cb:nopanic
+func readEncoded(at inout unsafe.Ptr[byte], encoding byte) uint64 {
+	here := uint64(uintptr(at))
+	n := uint64(0)
+	unsafe {
+		switch encoding & 0x0f {
+		case formUnsigned:
+			n = readUnsigned(&at)
+		case formSigned:
+			n = uint64(readSigned(&at))
+		case formUint32:
+			n = readFixed(&at, 4)
+		case formInt32:
+			n = uint64(int64(int32(uint32(readFixed(&at, 4)))))
+		case formAddress, formUint64, formInt64:
+			n = readFixed(&at, 8)
+		}
+		if n == 0 {
+			return 0 // no address, whatever it would be counted from
+		}
+		if encoding&0x70 == fromHere {
+			n += here
+		}
+		if encoding&indirect != 0 {
+			n = *unsafe.Ptr[uint64](unsafe.Pointer(uintptr(n)))
+		}
+	}
+	return n
+}

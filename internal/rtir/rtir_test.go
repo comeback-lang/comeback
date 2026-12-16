@@ -92,9 +92,22 @@ func groupsAreComplete(t *testing.T, all []Group) {
 				external[name] = true
 			}
 		}
+		// A function of the package `runtime` comes with the group that says it calls it,
+		// which can be one that this group needs.
+		calls := map[string]bool{}
+		for _, other := range all {
+			for _, name := range other.Calls {
+				calls["runtime."+name] = calls["runtime."+name] || within[other.Name]
+			}
+		}
+		for _, name := range g.Calls {
+			if !names(used, g.Text)["runtime."+name] {
+				t.Errorf("group %s lists a call of `runtime.%s` and has none", g.Name, name)
+			}
+		}
 		for name := range names(used, g.Text) {
 			switch {
-			case external[name]:
+			case external[name], calls[name]:
 			case owner[name] == "":
 				t.Errorf("group %s uses @%s, which nothing defines or declares", g.Name, name)
 			case !within[owner[name]]:
@@ -124,7 +137,7 @@ func TestSelectFollowsNeeds(t *testing.T) {
 	if got, want := list(Select(map[string]bool{"cb.print.string": true}, target.Native)), "c.write out print"; got != want {
 		t.Errorf("printing a string selects %q, want %q", got, want)
 	}
-	if got, want := list(Select(map[string]bool{"cb.map.entry": true}, target.Native)), "alloc c.calloc c.getentropy c.write hash map out panic print"; got != want {
+	if got, want := list(Select(map[string]bool{"cb.map.entry": true}, target.Native)), "alloc c.calloc c.getentropy c.write hash map out"; got != want {
 		t.Errorf("a map selects %q, want %q", got, want)
 	}
 }
@@ -153,6 +166,10 @@ func TestGroupsAssemble(t *testing.T) {
 	if _, err := exec.LookPath(clang); err != nil {
 		t.Skip("no clang on this machine")
 	}
+	ofRuntime := map[string]string{
+		"uncomparable": "void @runtime.uncomparable({ ptr, i64, ptr }, i8)",
+		"exhausted":    "void @runtime.exhausted()",
+	}
 	module := func(groups []Group) string {
 		var b strings.Builder
 		seen := map[string]bool{}
@@ -165,6 +182,17 @@ func TestGroupsAssemble(t *testing.T) {
 			}
 		}
 		for _, g := range groups {
+			for _, name := range g.Calls {
+				// A function of the package `runtime`, which the program brings.
+				d, known := ofRuntime[name]
+				if !known {
+					t.Fatalf("the group %s calls `runtime.%s`, whose declaration this test does not know", g.Name, name)
+				}
+				if !seen[d] {
+					seen[d] = true
+					b.WriteString("declare " + d + "\n")
+				}
+			}
 			b.WriteString(g.Text + "\n")
 		}
 		return b.String()
@@ -212,7 +240,7 @@ func TestAllocating(t *testing.T) {
 			t.Errorf("%s is not listed as a routine that may ask for memory", name)
 		}
 	}
-	for _, name := range []string{"cb.map.next", "cb.map.delete", "cb.map.clear", "cb.map.view", "cb.panic.message", "cb.hash.word", "cb.out.flush"} {
+	for _, name := range []string{"cb.map.next", "cb.map.delete", "cb.map.clear", "cb.map.view", "cb.mistake", "cb.hash.word", "cb.out.flush"} {
 		if asks[name] {
 			t.Errorf("%s is listed as a routine that may ask for memory", name)
 		}

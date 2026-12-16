@@ -1,0 +1,10 @@
+package main
+
+// What a panic held dies when its report is written, and a cleanup method that panics
+// then is a fatal error as anywhere else.
+
+type File struct{ n int }
+
+func (f inout File) cleanup() { panic("cannot close") }
+
+func main() { panic([]File{File{n: 1}}) }

@@ -162,7 +162,7 @@ func mapGroup() Group {
 	return Group{
 		Name:     "map",
 		Routines: []string{"cb.map.make", "cb.map.own", "cb.map.view", "cb.map.entry", "cb.map.lookup", "cb.map.delete", "cb.map.clear", "cb.map.next", "cb.map.free"},
-		Needs:    []string{"alloc", "panic", "hash"},
+		Needs:    []string{"alloc", "hash"},
 		Declares: []string{declMemcpy, declMemset, declUmax, declUmin, declUmul, declFree},
 		Text:     strings.ReplaceAll(mapText, "MAPDESC", MapDescriptorType),
 	}
@@ -321,7 +321,7 @@ entry:
   %toobig = or i1 %over, %huge
   br i1 %toobig, label %oom, label %get
 oom:
-  call void @cb.alloc.none()
+  call void @runtime.exhausted()
   unreachable
 get:
   %fresh = call ptr @cb.alloc(i64 %bytes)
@@ -357,7 +357,9 @@ done:
   ret void
 }
 
-; Frees what the key and the value of an entry own.
+; Frees what the key and the value of an entry own. What frees them may run a cleanup method
+; of the program, and is never inlined: this function would take over the personality of it,
+; and the search for the frame that stops a panic would find the other call without a record.
 define internal void @cb.map.gone(ptr %desc, ptr %e) {
 entry:
   %kdp = getelementptr inbounds MAPDESC, ptr %desc, i32 0, i32 5
@@ -368,7 +370,7 @@ key:
   %keyoffp = getelementptr inbounds MAPDESC, ptr %desc, i32 0, i32 1
   %keyoff = load i64, ptr %keyoffp
   %k = getelementptr inbounds i8, ptr %e, i64 %keyoff
-  call void %kd(ptr %k)
+  call void %kd(ptr %k) noinline
   br label %value
 value:
   %vdp = getelementptr inbounds MAPDESC, ptr %desc, i32 0, i32 6
@@ -379,7 +381,7 @@ drop:
   %valoffp = getelementptr inbounds MAPDESC, ptr %desc, i32 0, i32 7
   %valoff = load i64, ptr %valoffp
   %v = getelementptr inbounds i8, ptr %e, i64 %valoff
-  call void %vd(ptr %v)
+  call void %vd(ptr %v) noinline
   br label %done
 done:
   ret void

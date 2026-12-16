@@ -37,6 +37,7 @@ type Program struct {
 type Package struct {
 	Prefix string // what its symbols start with, before the dot
 	Name   string // the name in its package clause
+	Held   bool   // cb holds it: the package `runtime`, which is compiled with every program
 }
 
 // File is one source file of the program.
@@ -211,6 +212,10 @@ type Func struct {
 	// `//cb:unwinds` and `//cb:nopanic`.
 	Unwinds bool
 	NoPanic bool
+	// Made is set for a function that the compiler made: what runs for a `defer`
+	// statement, a method value, a function under another type. The program has no name
+	// for it, and the trace of a panic does not show it.
+	Made bool
 	// UnsafeBlocks holds the spans of the `unsafe` blocks of the declaration the
 	// function was made from, the blocks of the function literals in it included: a
 	// function literal, a deferred call and a method value are functions of their own,
@@ -482,8 +487,9 @@ const (
 	// RvRunDefers runs the calls that were put off, the last first. Lowering writes it
 	// on every way out of a function that has a `defer`, before the storage of its
 	// parameters and results ends. Args read the locals of its RvDefer statements:
-	// this is where what they were lent is used. The destination is a temporary of
-	// type `int` that nothing reads.
+	// this is where what they were lent is used. A call that panics does not keep the
+	// ones after it from running. The destination is a temporary of type `int` that
+	// nothing reads.
 	RvRunDefers
 	// RvAddr is the address of the place Base, as a raw pointer. The place stays as
 	// it is: it must hold a value, nothing is lent, and the pointer carries no loan.
@@ -665,6 +671,14 @@ const (
 	// compared. An interface value may hold one, which is known only when the program
 	// runs. The check comes before the statement that uses the key.
 	PanicHash
+	// PanicDeferred needs the deferred calls that the statement before it ran to have
+	// returned, every one: RvRunDefers comes right before it in the same block. Where
+	// one panicked the others ran all the same, and then the function unwinds with that
+	// panic, through blocks that run no deferred call. It has no operands.
+	PanicDeferred
+	// PanicInjected is the check that a build for tests has at the start of every
+	// function: it fails when its turn has come. It has no operands.
+	PanicInjected
 )
 
 // TermKind says how a block ends.
@@ -678,7 +692,7 @@ const (
 	TermReturn                      // returns; the results are in the result locals
 	TermCall                        // calls Func with Args, puts the results in Dests and continues at Then
 	TermAssert                      // continues at Then when the check holds, panics otherwise
-	TermPanic                       // panics with the message A, a string
+	TermPanic                       // panics with the value A, which the panic owns from then on
 	TermUnreachable                 // control never gets here
 	TermSwitch                      // continues at the one of Targets for the alternative that A, a whole local, holds
 	// TermCallMethod calls a method through an interface value: Args[0] is the value,

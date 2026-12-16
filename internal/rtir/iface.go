@@ -57,44 +57,11 @@ const UnsetText = "cb made a mistake: an interface value is used before it has a
 
 // ifaceGroup compares, hashes and frees interface values.
 func ifaceGroup() Group {
-	unset, unsetN := text("@cb.text.unset", UnsetText)
-	comparing, comparingN := text("@cb.text.comparing", "comparing two values of the type ")
-	cannot, cannotN := text("@cb.text.cannot", ", which cannot be compared")
-	keyed, keyedN := text("@cb.text.keyed", "a value of the type ")
-	asKey, asKeyN := text("@cb.text.askey", ", which cannot be compared, is used as the key of a map")
-	body := unset + comparing + cannot + keyed + asKey + `
-; Where in the program the comparison or the map operation is that runs now: the text
-; of its position, for the message when it meets a type that cannot be compared. The
-; program sets it before each of them.
-@cb.panic.at = internal global ptr null
-@cb.panic.at.n = internal global i64 0
-
-define internal void @cb.panic.where(ptr %pos, i64 %n) {
-entry:
-  store ptr %pos, ptr @cb.panic.at
-  store i64 %n, ptr @cb.panic.at.n
-  ret void
-}
-
-; Ends the program: a comparison, or a map that looked at a key, met a value of the
-; type the descriptor d is for, and that type cannot be compared.
-define internal void @cb.panic.type(ptr %d, ptr %before, i64 %beforen, ptr %after, i64 %aftern) noreturn {
-entry:
-  %nameat = getelementptr inbounds DESC, ptr %d, i32 0, i32 6
-  %name = load ptr, ptr %nameat
-  %lenat = getelementptr inbounds DESC, ptr %d, i32 0, i32 7
-  %len = load i64, ptr %lenat
-  call void @cb.panic.begin()
-  call void @cb.out.bytes(ptr %before, i64 %beforen)
-  call void @cb.out.bytes(ptr %name, i64 %len)
-  call void @cb.out.bytes(ptr %after, i64 %aftern)
-  %pos = load ptr, ptr @cb.panic.at
-  %posn = load i64, ptr @cb.panic.at.n
-  call void @cb.panic.end(ptr %pos, i64 %posn)
-  unreachable
-}
-
-; The address of the value that the interface value at v holds: its second word when
+	return Group{
+		Name:     "iface",
+		Routines: []string{"cb.iface.value", "cb.iface.drop", "cb.iface.release"},
+		Declares: []string{declFree},
+		Text: filled(`; The address of the value that the interface value at v holds: its second word when
 ; the value is kept there, and what that word points to when the value is in a box.
 ; The method table, which is not null, says which.
 define internal ptr @cb.iface.value(ptr %v) {
@@ -157,9 +124,42 @@ box:
 done:
   ret void
 }
+`),
+	}
+}
+
+// filled returns a text with the types of descriptors, method tables and interface values
+// in the place of their names.
+func filled(body string) string {
+	for _, pair := range [][]string{{"DESC", DescriptorType}, {"HEAD", TableHead}, {"IFACE", InterfaceType}} {
+		body = strings.ReplaceAll(body, pair[0], pair[1])
+	}
+	return body
+}
+
+// compareGroup compares and hashes interface values. Two values of one type that cannot be
+// compared raise a panic, and so does one that is the key of a map: the package `runtime`
+// does that. The routines own nothing, and the panic passes them.
+func compareGroup() Group {
+	unset, unsetN := text("@cb.text.unset", UnsetText)
+	body := unset + `
+; A value of the type that the descriptor d is for was met, and that type cannot be
+; compared: in a comparison, or where key is 1 as the key of a map.
+define internal void @cb.iface.cannot(ptr %d, i8 %key) noreturn {
+entry:
+  %nameat = getelementptr inbounds DESC, ptr %d, i32 0, i32 6
+  %name = load ptr, ptr %nameat
+  %lenat = getelementptr inbounds DESC, ptr %d, i32 0, i32 7
+  %len = load i64, ptr %lenat
+  %s0 = insertvalue { ptr, i64, ptr } poison, ptr %name, 0
+  %s1 = insertvalue { ptr, i64, ptr } %s0, i64 %len, 1
+  %s2 = insertvalue { ptr, i64, ptr } %s1, ptr null, 2
+  call void @runtime.uncomparable({ ptr, i64, ptr } %s2, i8 %key)
+  unreachable
+}
 
 ; a == b for two interface values: they hold values of one type, and the values are
-; equal. Two values of one type that cannot be compared end the program.
+; equal. Two values of one type that cannot be compared raise a panic.
 define internal i1 @cb.iface.equal(ptr %a, ptr %b) {
 entry:
   %ta = load ptr, ptr %a
@@ -169,7 +169,7 @@ entry:
   %unset = or i1 %na, %nb
   br i1 %unset, label %broken, label %set
 broken:
-  call void @cb.panic.message(ptr @cb.text.unset, i64 UNSETN, ptr null, i64 0)
+  call void @cb.mistake(ptr @cb.text.unset, i64 UNSETN)
   unreachable
 set:
   %da = load ptr, ptr %ta
@@ -184,7 +184,7 @@ values:
   %none = icmp eq ptr %eq, null
   br i1 %none, label %cannot, label %compare
 cannot:
-  call void @cb.panic.type(ptr %da, ptr @cb.text.comparing, i64 COMPARINGN, ptr @cb.text.cannot, i64 CANNOTN)
+  call void @cb.iface.cannot(ptr %da, i8 0)
   unreachable
 compare:
   %pa = call ptr @cb.iface.value(ptr %a)
@@ -194,14 +194,14 @@ compare:
 }
 
 ; Mixes the interface value at p into a hash so far: the number of the type of what
-; it holds, then the value. A value of a type that cannot be compared ends the program.
+; it holds, then the value. A value of a type that cannot be compared raises a panic.
 define internal i64 @cb.iface.hash(ptr %p, i64 %h) {
 entry:
   %t = load ptr, ptr %p
   %unset = icmp eq ptr %t, null
   br i1 %unset, label %broken, label %set
 broken:
-  call void @cb.panic.message(ptr @cb.text.unset, i64 UNSETN, ptr null, i64 0)
+  call void @cb.mistake(ptr @cb.text.unset, i64 UNSETN)
   unreachable
 set:
   %d = load ptr, ptr %t
@@ -212,7 +212,7 @@ set:
   %none = icmp eq ptr %hash, null
   br i1 %none, label %cannot, label %mix
 cannot:
-  call void @cb.panic.type(ptr %d, ptr @cb.text.keyed, i64 KEYEDN, ptr @cb.text.askey, i64 ASKEYN)
+  call void @cb.iface.cannot(ptr %d, i8 1)
   unreachable
 mix:
   %v = call ptr @cb.iface.value(ptr %p)
@@ -220,18 +220,12 @@ mix:
   ret i64 %r
 }
 `
-	for _, pair := range [][]string{
-		{"DESC", DescriptorType}, {"HEAD", TableHead}, {"IFACE", InterfaceType},
-		{"UNSETN", unsetN}, {"COMPARINGN", comparingN}, {"CANNOTN", cannotN}, {"KEYEDN", keyedN}, {"ASKEYN", asKeyN},
-	} {
-		body = strings.ReplaceAll(body, pair[0], pair[1])
-	}
 	return Group{
-		Name:     "iface",
-		Routines: []string{"cb.iface.equal", "cb.iface.hash", "cb.iface.value", "cb.iface.drop", "cb.iface.release", "cb.panic.where"},
-		Needs:    []string{"out", "panic", "hash"},
-		Declares: []string{declFree},
-		Text:     body,
+		Name:     "iface.compare",
+		Routines: []string{"cb.iface.equal", "cb.iface.hash"},
+		Needs:    []string{"iface", "mistake", "hash"},
+		Calls:    []string{"uncomparable"},
+		Text:     strings.ReplaceAll(filled(body), "UNSETN", unsetN),
 	}
 }
 
@@ -248,8 +242,7 @@ func exitGroup() Group {
 ; Writes what standard output still holds, then the error on standard error.
 define internal void @cb.exit.error(ptr %text, i64 %n) noreturn {
 entry:
-  call void @cb.out.flush()
-  store i32 2, ptr @cb.out.fd
+  call void @cb.out.error()
   call void @cb.out.bytes(ptr @cb.text.error, i64 7)
   call void @cb.out.bytes(ptr %text, i64 %n)
   call void @cb.out.byte(i8 10)
@@ -272,16 +265,16 @@ func stackGroup(on target.Target) Group {
 	g := Group{
 		Name:     "stack",
 		Routines: []string{"cb.stack.room"},
-		Needs:    []string{"out", "panic"},
-		Declares: []string{"i32 @getrlimit(i32, ptr)", "ptr @llvm.frameaddress.p0(i32)", "i64 @strlen(ptr)"},
+		Needs:    []string{"out"},
+		Declares: []string{declExit, "i32 @getrlimit(i32, ptr)", "ptr @llvm.frameaddress.p0(i32)", "i64 @strlen(ptr)"},
 	}
 	start := systemStackStart
 	if on.WASI {
-		g.Declares = []string{"ptr @llvm.frameaddress.p0(i32)"}
+		g.Declares = []string{declExit, "ptr @llvm.frameaddress.p0(i32)"}
 		start = wasiStackStart
 	}
 	g.Text = `@cb.stack.limit = internal global i64 0
-@cb.text.fatal = private unnamed_addr constant [13 x i8] c"fatal error: "
+@cb.text.over = private unnamed_addr constant [13 x i8] c"fatal error: "
 
 ` + start + stackRoom
 	return g
@@ -384,11 +377,13 @@ fits:
 fine:
   ret void
 over:
-  call void @cb.out.flush()
-  store i32 2, ptr @cb.out.fd
-  call void @cb.out.bytes(ptr @cb.text.fatal, i64 13)
+  call void @cb.out.error()
+  call void @cb.out.bytes(ptr @cb.text.over, i64 13)
   call void @cb.out.bytes(ptr %msg, i64 %n)
-  call void @cb.panic.end(ptr %pos, i64 %posn)
+  call void @cb.out.byte(i8 10)
+  call void @cb.out.bytes(ptr %pos, i64 %posn)
+  call void @cb.out.flush()
+  call void @_exit(i32 2)
   unreachable
 }
 `

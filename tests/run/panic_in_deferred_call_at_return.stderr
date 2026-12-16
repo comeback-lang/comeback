@@ -1,0 +1,4 @@
+panic: in a deferred call
+  at panic_in_deferred_call_at_return.cb:13:17, in main.f.func1
+  called from panic_in_deferred_call_at_return.cb:15:2, in main.f
+  called from panic_in_deferred_call_at_return.cb:18:23, in main.main

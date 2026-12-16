@@ -53,6 +53,13 @@ func main() {
 }
 `
 
+// ofMain returns the definition of the function main of a program.
+func ofMain(ir string) string {
+	_, body, _ := strings.Cut(ir, "define internal void @main.main(")
+	body, _, _ = strings.Cut(body, "\n}")
+	return body
+}
+
 // TestProgramChecksItsWords gives the emitter a wrong idea of the target, as a mistake
 // in the rules for sizes would: pointers of sixteen bytes, on a machine where they
 // take eight. A Rect then seems to fit the second word of an interface value, where it
@@ -63,7 +70,7 @@ func TestProgramChecksItsWords(t *testing.T) {
 	program := middle(t, wordProgram)
 	for _, level := range []string{"-O0", "-O2"} {
 		right := emit.Emit(program, emit.Options{})
-		if !strings.Contains(right, "@cb.alloc(") {
+		if !strings.Contains(ofMain(right), "@cb.alloc(") {
 			t.Fatalf("a Rect is not kept in a box")
 		}
 		out, stderr, status := runIR(t, clang, level, right)
@@ -71,11 +78,11 @@ func TestProgramChecksItsWords(t *testing.T) {
 			t.Errorf("%s: the program printed %q and ended with status %d", level, out, status)
 		}
 		wrong := emit.Emit(program, emit.WrongLayout(types.Layout{Pointer: 16}))
-		if strings.Contains(wrong, "@cb.alloc(") {
+		if strings.Contains(ofMain(wrong), "@cb.alloc(") {
 			t.Fatalf("the wrong layout did not put the Rect in the word")
 		}
 		_, stderr, status = runIR(t, clang, level, wrong)
-		if status != 2 || !strings.HasPrefix(stderr, "panic: cb made a mistake: an interface value keeps in a word a value that needs more room") {
+		if status != 2 || !strings.HasPrefix(stderr, "fatal error: cb made a mistake: an interface value keeps in a word a value that needs more room") {
 			t.Errorf("%s: with a word that is too small the program ended with status %d and wrote %q", level, status, stderr)
 		}
 	}
@@ -130,7 +137,7 @@ func TestSecondCheckStopsAWrongType(t *testing.T) {
 				if status != 2 {
 					t.Errorf("%s: the program did not stop with status 2 but %d\n%s", level, status, stderr)
 				}
-				if want := "panic: cb made a mistake in main."; !strings.HasPrefix(stderr, want) {
+				if want := "fatal error: cb made a mistake in main."; !strings.HasPrefix(stderr, want) {
 					t.Errorf("%s: standard error is %q, want it to start with %q", level, stderr, want)
 				}
 			}
@@ -176,12 +183,12 @@ func TestInterfaceValueWithoutAValueStops(t *testing.T) {
 		text string
 		want string
 	}{
-		{"a call", head + "func main() {\n\tvar s Shape = Rect{2, 3}\n\tprintln(s.Area())\n}\n", "panic: cb made a mistake in main.main"},
-		{"a test of the type", head + "func main() {\n\tvar s Shape = Rect{2, 3}\n\tr := s.(Rect) or { Rect{0, 0} }\n\tprintln(r.w)\n}\n", "panic: cb made a mistake in main.main"},
-		{"a type switch", head + "func main() {\n\tvar a any = 1\n\tswitch v := a.(type) {\n\tcase int:\n\t\tprintln(v)\n\tcase Shape:\n\t\tprintln(v.Area())\n\t}\n}\n", "panic: cb made a mistake in main.main"},
-		{"another interface type", head + "func main() {\n\tvar s Shape = Rect{2, 3}\n\tvar a any = s\n\tprintln(a.(Shape) != none)\n}\n", "panic: cb made a mistake in main.main"},
-		{"a comparison", head + "func main() {\n\tvar a any = 1\n\tvar b any = 2\n\tprintln(a == b)\n}\n", "panic: " + rtir.UnsetText},
-		{"a key of a map", head + "func main() {\n\tm := map[any]int{}\n\tm[1] = 2\n\tprintln(len(m))\n}\n", "panic: " + rtir.UnsetText},
+		{"a call", head + "func main() {\n\tvar s Shape = Rect{2, 3}\n\tprintln(s.Area())\n}\n", "fatal error: cb made a mistake in main.main"},
+		{"a test of the type", head + "func main() {\n\tvar s Shape = Rect{2, 3}\n\tr := s.(Rect) or { Rect{0, 0} }\n\tprintln(r.w)\n}\n", "fatal error: cb made a mistake in main.main"},
+		{"a type switch", head + "func main() {\n\tvar a any = 1\n\tswitch v := a.(type) {\n\tcase int:\n\t\tprintln(v)\n\tcase Shape:\n\t\tprintln(v.Area())\n\t}\n}\n", "fatal error: cb made a mistake in main.main"},
+		{"another interface type", head + "func main() {\n\tvar s Shape = Rect{2, 3}\n\tvar a any = s\n\tprintln(a.(Shape) != none)\n}\n", "fatal error: cb made a mistake in main.main"},
+		{"a comparison", head + "func main() {\n\tvar a any = 1\n\tvar b any = 2\n\tprintln(a == b)\n}\n", "fatal error: " + rtir.UnsetText},
+		{"a key of a map", head + "func main() {\n\tm := map[any]int{}\n\tm[1] = 2\n\tprintln(len(m))\n}\n", "fatal error: " + rtir.UnsetText},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

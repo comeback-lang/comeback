@@ -1,0 +1,5 @@
+fatal error: a panic left the method `main.Missing.Error`, which was called for the text of a panic
+panic: runtime error: index out of range [1] with length 1
+  at panic_leaves_error_method.cb:8:62, in main.Missing.Error
+the text was for this panic:
+  at panic_leaves_error_method.cb:12:2, in main.main

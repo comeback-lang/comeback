@@ -1,0 +1,4 @@
+fatal error: a panic left the cleanup method `main.Res.cleanup`
+panic: runtime error: integer divide by zero
+  at panic_leaves_cleanup.cb:8:51, in main.Res.cleanup
+  called from panic_leaves_cleanup.cb:14:1, in main.main (freeing a `Res`)

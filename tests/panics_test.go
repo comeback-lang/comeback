@@ -1,0 +1,160 @@
+package tests
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/comeback-lang/comeback/tests/golden"
+)
+
+// The turns a program is given: every one of the first ones, and then one now and then.
+// A program is done once several turns in a row have not come.
+const (
+	everyTurn = 48
+	lastTurn  = 600
+	missed    = 3
+)
+
+// unready names the cases whose own `unsafe` code does not stand a panic where it is: a
+// value is read out of a place with unsafe.Read, and until another is written there both
+// the place and the new owner have it. The program must see to it that nothing panics in
+// between, and what panics here is a function it calls there.
+var unready = map[string]bool{"unsafe_func": true, "raw_places_move": true}
+
+// TestPanicsInTurn runs the ways that a panic takes through every run case. Each case is
+// built with the address sanitizer and with checks that fail when their turn has come: one
+// at the start of every function, and every check of the program. It is run again and
+// again, and each time the next check fails. The program must then end as one that panics:
+// with a report and the status 2, having freed everything it owned and nothing twice. The
+// sanitizer and its leak checker see to that, whether or not anyone thought of the way.
+//
+// Use `just panics`. Without CB_PANICS the test is skipped.
+func TestPanicsInTurn(t *testing.T) {
+	if os.Getenv("CB_PANICS") == "" {
+		t.Skip("the suite of panics in turn is off; run `just panics`")
+	}
+	bin := os.Getenv("CB_BIN")
+	if bin == "" {
+		t.Fatal("CB_PANICS is set but CB_BIN is not")
+	}
+	cases, err := golden.Discover("run")
+	if err != nil {
+		t.Fatal(err)
+	}
+	build := runner(bin)
+	runs := make([]int, len(cases))
+	t.Run("cases", func(t *testing.T) {
+		for i, c := range cases {
+			if unready[c.Name] {
+				continue
+			}
+			t.Run(c.Name, func(t *testing.T) {
+				t.Parallel()
+				for _, flags := range [][]string{{}, {"-O"}} {
+					runs[i] += inTurn(t, c, build, flags)
+				}
+			})
+		}
+	})
+	total := 0
+	for _, n := range runs {
+		total += n
+	}
+	fmt.Printf("panics: %d run cases, %d panics\n", len(cases), total)
+}
+
+// inTurn builds a case with the flags given, runs it once for each turn, and returns how
+// many of the runs panicked because of it.
+func inTurn(t *testing.T, c golden.Case, build golden.Runner, flags []string) int {
+	program := filepath.Join(t.TempDir(), "program")
+	args := append([]string{"build", "--panic-in-turn", "--sanitize=address", "-o", program}, flags...)
+	built, err := build(append(args, c.Target()...))
+	if err != nil || built.Exit != 0 {
+		t.Errorf("%v: cb build: %v, exit code %d\n%s", flags, err, built.Exit, built.Stderr)
+		return 0
+	}
+	// Without a turn the program does what it always does.
+	plain, err := atTurn(program, 0)
+	if err != nil {
+		t.Errorf("%v: %v", flags, err)
+		return 0
+	}
+	panicked, same, turn := 0, 0, 1
+	for turn <= lastTurn && same < missed {
+		res, err := atTurn(program, turn)
+		if err != nil {
+			t.Errorf("%v, turn %d: %v", flags, turn, err)
+			return panicked
+		}
+		if res == plain {
+			same++
+		} else {
+			same = 0
+			panicked++
+			if why := wrongEnd(res); why != "" {
+				t.Errorf("%v, turn %d: %s\nexit code %d, standard error:\n%s", flags, turn, why, res.Exit, res.Stderr)
+				return panicked
+			}
+		}
+		if turn < everyTurn {
+			turn++
+		} else {
+			turn += turn / 4
+		}
+	}
+	return panicked
+}
+
+// atTurn runs a program built with --panic-in-turn and has the check fail whose turn it
+// is, or none for 0. Addresses in the code are left out of what it wrote.
+func atTurn(program string, turn int) (golden.Result, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, program)
+	cmd.Env = os.Environ()
+	if turn > 0 {
+		cmd.Env = append(cmd.Env, "CB_PANIC_AT="+strconv.Itoa(turn))
+	}
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	err := cmd.Run()
+	if ctx.Err() != nil {
+		return golden.Result{}, errors.New("the program did not end and was stopped")
+	}
+	res := golden.Result{Stdout: stdout.String(), Stderr: stderr.String()}
+	var exit *exec.ExitError
+	if errors.As(err, &exit) {
+		res.Exit = exit.ExitCode()
+		return res, nil
+	}
+	return res, err
+}
+
+var reportStart = regexp.MustCompile(`(?m)^(panic: |fatal error: )`)
+
+// wrongEnd says what is wrong with how a program ended that a panic left, or "".
+func wrongEnd(res golden.Result) string {
+	switch {
+	case strings.Contains(res.Stderr, "AddressSanitizer") || strings.Contains(res.Stderr, "LeakSanitizer"):
+		return "the sanitizer found something"
+	case strings.Contains(res.Stderr, "cb made a mistake"):
+		return "the program says that cb made a mistake"
+	case res.Exit != 2:
+		return "a program that panicked did not end with the status 2"
+	case !reportStart.MatchString(res.Stderr):
+		return "a program that panicked wrote no report"
+	case strings.Contains(res.Stderr, "called from the code at"):
+		return "a trace has a frame that no record names"
+	}
+	return ""
+}

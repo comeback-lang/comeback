@@ -1,2 +1,2 @@
-panic: out of memory
-  at panic_slice_too_long.cb:10:2
+fatal error: out of memory
+  at panic_slice_too_long.cb:10:2, in main.main
