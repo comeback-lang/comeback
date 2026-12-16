@@ -1,0 +1,26 @@
+package main
+
+// One result that stands in parentheses already gets a name between them.
+
+func one() (int) {
+	defer func() { recover() }()
+	return 1
+}
+
+func whole() (int ! error) {
+	defer func() { recover() }()
+	return 1
+}
+
+func literal() {
+	f := func() (bool) {
+		defer func() { recover() }()
+		return true
+	}
+	println(f())
+}
+
+func main() {
+	println(one(), whole() or { 0 })
+	literal()
+}

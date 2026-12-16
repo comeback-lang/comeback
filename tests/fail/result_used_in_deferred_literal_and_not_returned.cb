@@ -1,0 +1,39 @@
+package main
+
+// The function returns where the result holds nothing, and that is the mistake. The message
+// about the deferred literal does not speak of an error that the function cannot return. A
+// literal that only reads the result is not said to assign it.
+
+type Res struct{ name string }
+
+func made(name string) *Res { return new(Res{name: name}) }
+
+func load(n int) *Res {
+	if n > 2 {
+		panic("load")
+	}
+	return made("loaded")
+}
+
+func sometimes(n int) (out *Res) {
+	if n > 1 {
+		out = made("some")
+	}
+	defer func() { println(out.name) }()
+	return
+}
+
+func reads(n int) (out *Res) {
+	defer func() {
+		if recover() == none {
+			println(out.name)
+		} else {
+			panic("again")
+		}
+	}()
+	out = load(n)
+	defer func(r inout *Res) { r.name += "!" }(&out)
+	return
+}
+
+func main() { println(sometimes(2).name, reads(1).name) }

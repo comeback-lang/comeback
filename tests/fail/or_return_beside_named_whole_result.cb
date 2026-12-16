@@ -1,0 +1,18 @@
+package main
+
+// A function that recovers names its whole result, so that the deferred literal can give it
+// an error. `or return` is not for such a function, and the help says what is.
+
+func parse(s string) int ! error { return len(s) }
+
+func named(s string) (out int ! error) {
+	defer func() {
+		if recover() != none {
+			out = 0
+		}
+	}()
+	n := parse(s) or return
+	return n + 1
+}
+
+func main() { println(named("abc") or { 0 }) }

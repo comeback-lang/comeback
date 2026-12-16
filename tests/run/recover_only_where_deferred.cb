@@ -101,6 +101,34 @@ func loop() {
 	panic("p7")
 }
 
+// A function that recovers keeps the panic to itself: what it calls gets none, and the
+// panic is still there for its own `recover` after that.
+func asksAfterOthers() {
+	helper()
+	named()
+	f := named
+	f()
+	func() { say("literal called", recover()) }()
+	var s stopper = T{n: 1}
+	s.stop()
+	T{n: 2}.stop()
+	say("itself", recover())
+}
+
+func throughOneThatRecovers() {
+	defer asksAfterOthers()
+	panic("p8")
+}
+
+func literalThatRecovers() {
+	defer func() {
+		helper()
+		named()
+		say("literal itself", recover())
+	}()
+	panic("p9")
+}
+
 func main() {
 	normal()
 	throughHelper()
@@ -110,5 +138,7 @@ func main() {
 	nested()
 	nestedPasses()
 	loop()
+	throughOneThatRecovers()
+	literalThatRecovers()
 	say("main", recover())
 }

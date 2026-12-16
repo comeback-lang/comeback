@@ -1,0 +1,2 @@
+panic: runtime error: index out of range [2] with length 1
+  at server.cb:60:62, in main.Server.route

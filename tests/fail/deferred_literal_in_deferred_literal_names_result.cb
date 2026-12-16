@@ -1,0 +1,26 @@
+package main
+
+// The result may hold nothing when the outer literal runs, so it is handed to it. A literal
+// that this one defers holds the result from its `defer` statement on.
+
+type Res struct{ name string }
+
+func made(name string) *Res { return new(Res{name: name}) }
+
+func load(n int) *Res {
+	if n > 2 {
+		panic("load")
+	}
+	return made("loaded")
+}
+
+func held(n int) (out *Res) {
+	defer func() {
+		out = made("x")
+		defer func() { println("held", out.name) }()
+		out = made("y")
+	}()
+	return load(n)
+}
+
+func main() { println(held(1).name) }

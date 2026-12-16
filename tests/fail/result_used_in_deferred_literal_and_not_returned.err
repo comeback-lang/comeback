@@ -1,0 +1,37 @@
+error[E1305]: the result `out` may hold no value in this deferred call
+  at fail/result_used_in_deferred_literal_and_not_returned.cb:22:25
+   |
+22 |     defer func() { println(out.name) }()
+   |                            ^^^ `out` is used here, and holds nothing when a panic passed the function before it was assigned
+   |
+note: a `*Res` has no zero value, so `out` holds nothing until it is assigned, and a panic may pass the function before that
+note: the function also returns where `out` holds no value, which is a mistake of its own
+help: give `out` a value in the function before the `defer` statement
+
+error[E0704]: the result `out` may have no value where the function returns
+  at fail/result_used_in_deferred_literal_and_not_returned.cb:23:2
+   |
+18 | func sometimes(n int) (out *Res) {
+   |                        ~~~ `out` is declared here without a value
+  ...
+23 |     return
+   |     ^^^^^^ `out` has no value on some of the ways to this point
+   |
+note: `*Res` has no zero value, so `out` holds nothing until it is assigned
+note: the compiler follows every way through the function, and one that leaves `out` without a value is enough
+help: assign `out` on every way to a `return`, or name the value there: `return ...`
+
+error[E1306]: the result `out` is given to a deferred function literal, and another deferred call borrows it
+  at fail/result_used_in_deferred_literal_and_not_returned.cb:35:45
+   |
+27 |     defer func() {
+   |     ~~~~~ this deferred function literal uses `out`
+  ...
+35 |     defer func(r inout *Res) { r.name += "!" }(&out)
+   |                                                ^^^^ another deferred call uses `out` here, when the function returns
+   |
+note: the literal can run after a panic, when `out` may hold no value, and a `*Res` has no zero value: so when the function is left, `out` is handed to the literal, which gives it back when it has run
+note: until then nothing else can read or change `out`
+help: do this work in the deferred function literal that names `out`: it can use the result as well as assign it
+
+cb: found 3 errors; run `cb explain E1305` to read more about the first

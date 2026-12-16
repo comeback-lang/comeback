@@ -122,6 +122,9 @@ func (c *checker) lost(facts Facts, pr problem, at mir.Term, deferred mir.Stmt) 
 		}
 		d.Related = []diag.Label{{Span: move.span, Text: label}}
 		d.Notes = append(d.Notes, T.WhyMoves(t)+": the function gives it away, and gets no value back for it on the way of a panic")
+		if returning(c.p.File, move.span) {
+			d.Help = append(d.Help, computeFirst(name))
+		}
 		switch {
 		case T.Kind(T.Underlying(t)) == types.KindOptional:
 			d.Help = append(d.Help, "leave `none` behind: write `take(&"+held+")` in the place of `"+held+"`")
@@ -148,4 +151,18 @@ func (c *checker) zeroText(t types.Type) string {
 		return strings.TrimSpace(T.String(t)) + "{}"
 	}
 	return "value"
+}
+
+// returning reports whether a place in the source stands in the values of a `return`
+// statement that begins on its line.
+func returning(file source.File, at source.Span) bool {
+	text := file.Slice(source.Span{Start: file.LineStart(file.LineOf(at.Start)), End: at.Start})
+	last := strings.LastIndexAny(text, ";{}")
+	return strings.HasPrefix(strings.TrimLeft(text[last+1:], " \t"), "return ")
+}
+
+// computeFirst is the help for a result that a `return` moves because a value after it calls
+// a function.
+func computeFirst(name string) string {
+	return "give the results after " + name + " their values before the `return`: a result that is named in its own position stays where it is, where no value after it calls a function"
 }

@@ -2441,10 +2441,11 @@ func (c *staleCheck) alone(args []Arg, whole func(i int) bool) {
 			if j == i || !other.Value.Reads() {
 				continue
 			}
-			if arg.Pass == PassInout && !gives && !byCall && other.Pass == PassCopy && other.Value.Kind == OperandCopy {
+			if (arg.Pass == PassInout || byCall) && !gives && other.Pass == PassCopy && other.Value.Kind == OperandCopy {
 				// The function gets the bytes of the other argument, which are read
 				// before it runs: a copy type with no cell refers to nothing, so the
-				// function reaches what it writes through this argument alone.
+				// function reaches what it writes through this argument alone. That
+				// holds as well for what a function value writes when it is called.
 				if t := other.Value.Type; c.p.Types.IsCopy(t) && !c.p.Types.HoldsCell(t) {
 					continue
 				}

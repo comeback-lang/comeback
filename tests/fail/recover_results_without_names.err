@@ -43,7 +43,7 @@ error[E1302]: `fails` can recover from a panic, and its result has no name
    |
 note: a panic ends the function before any `return` is done, so after a recovery the function returns what its named results hold
 help: name the values, `(out int) ! error`: after a recovery the function succeeds with what they hold
-help: or name the whole result, `(out int ! error)`: a deferred function literal can then give it an error, as in `out = err`
+help: or name the whole result, `(out int ! error)`: a deferred function literal can then give it an error, as in `out = err`, and `or return` in the function becomes `or err { return err }`
 
 error[E1302]: `alias` can recover from a panic, and its result has no name
   at fail/recover_results_without_names.cb:33:8

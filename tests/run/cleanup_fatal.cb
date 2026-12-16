@@ -1,0 +1,32 @@
+package main
+
+// A panic that would leave a cleanup method is fatal: a value that could not be cleaned up
+// must not be taken for one that was. It is decided before any frame is left, so nothing
+// more is freed, no deferred call runs and nothing can recover it.
+
+type Conn struct {
+	name    string
+	pending []string
+}
+
+func (c inout Conn) cleanup() {
+	println("closing", c.name)
+	println("last message", c.pending[0])
+}
+
+func work(pending sink []string) {
+	defer func() {
+		if recover() != none {
+			println("never here: a fatal error is not recovered")
+		}
+	}()
+	defer println("never here: no deferred call runs")
+	for i := range 2 {
+		c := Conn{name: "conn", pending: clone(pending)}
+		println("working with", c.name, i)
+	}
+}
+
+func main() {
+	work([]string{})
+}

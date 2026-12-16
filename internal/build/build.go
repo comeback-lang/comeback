@@ -399,11 +399,14 @@ func link(opts Options, program mir.Program, ir string, llPath string, output st
 	}
 	out, err := host.Run(clang.Path, args)
 	if err == nil && out.Code == 0 {
-		// The linker of WebAssembly links a call that cannot work, and says so in a
-		// warning. That is an error of the program, and no module is left behind.
 		if lost := dropped(out.Stderr); lost != "" {
+			if err := host.RemoveAll(output); err != nil {
+				return fileError("cannot remove `"+output+"`", err)
+			}
 			return mistake([]string{"clang left the debug line information out: " + lost})
 		}
+		// The linker of WebAssembly links a call that cannot work, and says so in a
+		// warning. That is an error of the program, and no module is left behind.
 		if wrong := mismatched(program, out.Stderr, opts.Target); len(wrong) > 0 {
 			if err := host.RemoveAll(output); err != nil {
 				return fileError("cannot remove `"+output+"`", err)

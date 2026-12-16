@@ -1,0 +1,2 @@
+panic: num
+  at values_stored_behind_drop_flags.cb:25:3, in main.num

@@ -1,0 +1,58 @@
+package main
+
+// An argument of a copy type is read before the call, so a function value that is called
+// later, and writes the place that the argument was read from, changes nothing of it.
+
+type Pt struct {
+	n int
+	s string
+}
+
+func (p inout Pt) grow() { p.n *= 2 }
+
+func run(f func(), n int, s string) {
+	f()
+	println("run", n, s)
+}
+
+func late(n int, s string, f func()) {
+	f()
+	println("late", n, s)
+}
+
+func show(v any) { println(v.(string) or { "?" }) }
+
+func literal() {
+	t := Pt{n: 1, s: "a" + "b"}
+	defer run(func() { t.n, t.s = 50, "gone" }, t.n, t.s)
+}
+
+func turned() {
+	t := Pt{n: 2, s: "c" + "d"}
+	defer late(t.n, t.s, func() { t.n, t.s = 60, "gone" })
+}
+
+func method() {
+	t := Pt{n: 3, s: "m"}
+	defer run(t.grow, t.n, t.s)
+}
+
+func called() {
+	t := Pt{n: 4, s: "e" + "f"}
+	run(func() { t.n, t.s = 70, "gone" }, t.n, t.s)
+	println("called", t.n, t.s)
+}
+
+func shown() {
+	t := Pt{s: "xy" + "z"}
+	defer show(t.s[1:])
+	t.s = "gone"
+}
+
+func main() {
+	literal()
+	turned()
+	method()
+	called()
+	shown()
+}

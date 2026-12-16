@@ -23,16 +23,105 @@ import (
 // What the second point takes for granted about the function around the literal is in the
 // kind of the holder; see HolderKind and Holding.
 
-// An answer is what a literal knows of its latest call of `recover`, until it has tested
-// what that yielded: the local with the value, the one with its tag, and the one that says
-// whether it is none, or whether it is not when turned is set. Each is -1 before it is
-// there. after says whether a call before that one may have yielded a value.
+// A finding is what is known of the value that the latest call of `recover` yielded.
+type finding uint8
+
+const (
+	never     finding = iota // no way leads here
+	isNone                   // it yielded none
+	isValue                  // it yielded a value
+	eitherWay                // it may be one or the other
+)
+
+func (a finding) join(b finding) finding {
+	switch {
+	case a == never || a == b:
+		return b
+	case b == never:
+		return a
+	}
+	return eitherWay
+}
+
+// A told is a variable of the type bool and what it tells of the value that the latest call
+// of `recover` yielded, where it is true and where it is false.
+type told struct {
+	local int32
+	yes   finding
+	no    finding
+}
+
+// An answer is what a literal knows of its latest call of `recover`: the local with the
+// value that it yielded and the one with the tag of that, each -1 before it is there, what
+// the program has found out of the value, and the variables that tell of it. A variable that
+// is not among these tells what is known without it. after says whether a call before that
+// one may have yielded a value.
 type answer struct {
-	value  int32
-	tag    int32
-	none   int32
-	turned bool
-	after  bool
+	value int32
+	tag   int32
+	after bool
+	known finding
+	tells []told
+}
+
+// of returns what a variable tells.
+func (a answer) of(local int32) told {
+	for _, t := range a.tells {
+		if t.local == local {
+			return t
+		}
+	}
+	return told{local: local, yes: a.known, no: a.known}
+}
+
+// with returns the answer where a variable tells something else.
+func (a answer) with(t told) answer {
+	tells := []told{}
+	for _, old := range a.tells {
+		if old.local != t.local {
+			tells = append(tells, old)
+		}
+	}
+	if t.yes != a.known || t.no != a.known {
+		tells = append(tells, t)
+	}
+	a.tells = tells
+	return a
+}
+
+// join returns what is known where two ways meet.
+func (a answer) join(b answer) answer {
+	out := answer{value: -1, tag: -1, after: a.after || b.after, known: a.known.join(b.known), tells: []told{}}
+	if a.value == b.value {
+		out.value = a.value
+	}
+	if a.tag == b.tag {
+		out.tag = a.tag
+	}
+	add := func(local int32) {
+		x, y := a.of(local), b.of(local)
+		out = out.with(told{local: local, yes: x.yes.join(y.yes), no: x.no.join(y.no)})
+	}
+	for _, t := range a.tells {
+		add(t.local)
+	}
+	for _, t := range b.tells {
+		add(t.local)
+	}
+	return out
+}
+
+// same reports whether two answers know the same.
+func (a answer) same(b answer) bool {
+	if a.value != b.value || a.tag != b.tag || a.after != b.after || a.known != b.known || len(a.tells) != len(b.tells) {
+		return false
+	}
+	for _, t := range a.tells {
+		if b.of(t.local) != t {
+			return false
+		}
+	}
+	return true
 }
 
 // rescue is what is known at one point of a deferred literal: whether a `recover` may have
@@ -51,7 +140,7 @@ type rescue struct {
 }
 
 func noAnswer() answer {
-	return answer{value: -1, tag: -1, none: -1}
+	return answer{value: -1, tag: -1, known: eitherWay, tells: []told{}}
 }
 
 func (r rescue) clone() rescue {
@@ -106,22 +195,17 @@ func (r *rescue) meets(other rescue) bool {
 			changed = true
 		}
 	}
-	if r.asked.value >= 0 && r.asked != other.asked {
-		// What the latest call yielded is still known where both ways have the same.
-		kept := noAnswer()
-		if r.asked.value == other.asked.value && r.asked.after == other.asked.after {
-			kept.value, kept.after = r.asked.value, r.asked.after
-		}
-		changed = changed || r.asked != kept
+	if kept := r.asked.join(other.asked); !kept.same(r.asked) {
 		r.asked = kept
+		changed = true
 	}
 	return changed
 }
 
-// keeps reports whether a local has one value for as long as it has any: one statement or
-// call assigns it, and nothing borrows it, changes it or has it for writing. A copy that is
+// gives returns how many statements and calls assign a local as a whole, or -1 for one that
+// may change in another way too: something borrows it or has it for writing. A copy that is
 // read, a part that is moved out and an argument that is lent to be read leave it as it is.
-func keeps(f mir.Func, local int32) bool {
+func gives(f mir.Func, local int32) int {
 	on := func(p mir.Place) bool { return !p.Global && p.Root == local }
 	changed := func(args []mir.Arg) bool {
 		for _, arg := range args {
@@ -131,31 +215,38 @@ func keeps(f mir.Func, local int32) bool {
 		}
 		return false
 	}
+	if f.Locals[local].Ref || f.Locals[local].Dependent {
+		return -1 // it stands for a place that the function does not know alone
+	}
 	given := 0
 	for _, b := range f.Blocks {
 		for _, s := range b.Stmts {
 			switch s.Kind {
-			case mir.StmtAssign, mir.StmtBorrow, mir.StmtSwap:
+			case mir.StmtAssign, mir.StmtBorrow:
 				if on(s.Dest) {
 					given++
+				}
+			case mir.StmtSwap:
+				if on(s.Dest) {
+					return -1
 				}
 			}
 			switch {
 			case s.Kind == mir.StmtDrop, s.Kind == mir.StmtEnd, s.Kind == mir.StmtAssign && s.Rv == mir.RvTag:
 			case on(s.Base):
-				return false
+				return -1
 			}
 			if s.Kind != mir.StmtAssign || s.Rv != mir.RvClosure && s.Rv != mir.RvDefer {
 				continue
 			}
 			for _, arg := range s.Args {
 				if arg.Reads() && on(arg.Place) {
-					return false
+					return -1
 				}
 			}
 		}
 		if changed(b.Term.Args) {
-			return false
+			return -1
 		}
 		for _, d := range b.Term.Dests {
 			if on(d) {
@@ -163,7 +254,7 @@ func keeps(f mir.Func, local int32) bool {
 			}
 		}
 	}
-	return given == 1
+	return given
 }
 
 // whole returns the local that an operand reads whole, or -1.
@@ -203,16 +294,22 @@ func (c *checker) rescues() {
 		}
 		return -1
 	}
-	// answers are the locals that may stand for what a `recover` yielded.
-	answers := map[int32]bool{}
-	answers[-1] = false
-	stands := func(local int32) bool {
-		known, found := answers[local]
+	// given has what gives says of a local, once it was asked.
+	given := map[int32]int{}
+	given[-1] = -1
+	assigns := func(local int32) int {
+		n, found := given[local]
 		if !found {
-			known = keeps(f, local)
-			answers[local] = known
+			n = gives(f, local)
+			given[local] = n
 		}
-		return known
+		return n
+	}
+	// A local can stand for what a `recover` yielded when it has one value for as long as it
+	// has any, and tell of it when every change of it is an assignment.
+	stands := func(local int32) bool { return assigns(local) == 1 }
+	tells := func(local int32) bool {
+		return local >= 0 && f.Locals[local].Type == types.Bool && assigns(local) > 0
 	}
 	in := make([]rescue, len(f.Blocks))
 	start := rescue{reached: true, full: []bool{}, owes: []bool{}, before: []bool{}, asked: noAnswer()}
@@ -229,29 +326,57 @@ func (c *checker) rescues() {
 		b := f.Blocks[i]
 		for _, s := range b.Stmts {
 			to := assigned(s)
+			if tells(to) {
+				// Whatever the variable is given tells nothing by itself.
+				now := told{local: to, yes: st.asked.known, no: st.asked.known}
+				from := whole(s.A)
+				switch {
+				case s.Rv == mir.RvUse && s.A.Kind == mir.OperandConst && s.A.Value.Kind == constant.Bool:
+					if s.A.Value.B {
+						now.no = never
+					} else {
+						now.yes = never
+					}
+				case s.Rv == mir.RvUse && tells(from):
+					now = st.asked.of(from)
+				case s.Rv == mir.RvUnary && s.Op == mir.OpNot && tells(from):
+					now = st.asked.of(from)
+					now.yes, now.no = now.no, now.yes
+				case s.Rv == mir.RvBinary && st.asked.tag >= 0 && from == st.asked.tag && s.B.Kind == mir.OperandConst && (s.Op == mir.OpEq || s.Op == mir.OpNe):
+					// The one comparison of a tag that lowering writes is with the tag of none.
+					if tag, ok := constant.ToInt(s.B.Value); ok && tag.Uint64() == mir.AltAbsent {
+						now.yes, now.no = isNone, isValue
+						if s.Op == mir.OpNe {
+							now.yes, now.no = isValue, isNone
+						}
+					}
+				}
+				now.local = to
+				st.asked = st.asked.with(now)
+			}
 			switch {
 			case to < 0:
 			case s.Rv == mir.RvBuild && at(to) >= 0:
 				st.full[at(to)], st.owes[at(to)] = true, false
 			case s.Rv == mir.RvUse && st.asked.value >= 0 && whole(s.A) == st.asked.value && stands(to):
 				// The value goes to a variable, which is tested in its place.
-				st.asked.value, st.asked.tag, st.asked.none = to, -1, -1
+				st.asked.value, st.asked.tag = to, -1
 			case s.Rv == mir.RvTag && st.asked.value >= 0 && !s.Base.Global && len(s.Base.Proj) == 0 && s.Base.Root == st.asked.value:
 				st.asked.tag = to
-			case s.Rv == mir.RvBinary && st.asked.tag >= 0 && whole(s.A) == st.asked.tag && s.B.Kind == mir.OperandConst && (s.Op == mir.OpEq || s.Op == mir.OpNe):
-				// The one comparison of a tag that lowering writes is with the tag of none.
-				if tag, ok := constant.ToInt(s.B.Value); ok && tag.Uint64() == mir.AltAbsent {
-					st.asked.none, st.asked.turned = to, s.Op == mir.OpNe
-				}
 			}
 		}
 		t := b.Term
-		// yields goes on where `recover` yielded none.
+		for _, d := range t.Dests {
+			if !d.Global && tells(d.Root) {
+				st.asked = st.asked.with(told{local: d.Root, yes: st.asked.known, no: st.asked.known})
+			}
+		}
+		// yieldsNone goes on where `recover` yielded none.
 		yieldsNone := func() rescue {
 			out := st.clone()
 			out.stopped = st.asked.after
 			out.owes = bitsOf(st.before)
-			out.asked.tag, out.asked.none = -1, -1 // the value may be tested again
+			out.asked.known = isNone
 			if !st.asked.after {
 				out.loose = false
 				for k, h := range holders {
@@ -262,8 +387,30 @@ func (c *checker) rescues() {
 		}
 		yieldsValue := func() rescue {
 			out := st.clone()
-			out.asked.tag, out.asked.none = -1, -1
+			out.asked.known = isValue
 			out.loose = false
+			return out
+		}
+		// tested goes on where a variable of the type bool was found to be one or the other.
+		tested := func(local int32, yes bool) rescue {
+			tell := st.asked.of(local)
+			found := tell.no
+			if yes {
+				found = tell.yes
+			}
+			out := st.clone()
+			switch found {
+			case isNone:
+				out = yieldsNone()
+			case isValue:
+				out = yieldsValue()
+			}
+			if yes {
+				tell.no = never
+			} else {
+				tell.yes = never
+			}
+			out.asked = out.asked.with(tell)
 			return out
 		}
 		if t.Unwind != 0 {
@@ -273,7 +420,8 @@ func (c *checker) rescues() {
 		case mir.TermCall:
 			if callee := c.p.Funcs[t.Func]; callee.Name == "runtime.recovered" && int(callee.Pkg) < len(c.p.Packages) && c.p.Packages[callee.Pkg].Held && len(t.Dests) == 1 {
 				// Until the value is tested, the panic may be stopped here.
-				st.asked = answer{value: -1, tag: -1, none: -1, after: st.stopped}
+				st.asked = noAnswer()
+				st.asked.after = st.stopped
 				if len(t.Dests[0].Proj) == 0 && stands(t.Dests[0].Root) {
 					st.asked.value = t.Dests[0].Root
 				}
@@ -297,14 +445,9 @@ func (c *checker) rescues() {
 				edge(to, st)
 			}
 		case mir.TermBranch:
-			if local := whole(t.A); local >= 0 && local == st.asked.none {
-				if st.asked.turned {
-					edge(t.Then, yieldsValue())
-					edge(t.Else, yieldsNone())
-				} else {
-					edge(t.Then, yieldsNone())
-					edge(t.Else, yieldsValue())
-				}
+			if local := whole(t.A); tells(local) {
+				edge(t.Then, tested(local, true))
+				edge(t.Else, tested(local, false))
 				return
 			}
 			edge(t.Then, st)
@@ -416,6 +559,7 @@ func (c *checker) unsure(holder mir.Local, span source.Span, st rescue) {
 		Primary: diag.Label{Span: span, Text: name + " is used here, and holds nothing when a panic passed the function before it was assigned"},
 		Notes:   []string{c.why(holder)},
 	}
+	home, found := c.home(holder)
 	inner := false
 	for _, g := range c.p.Funcs {
 		// A function literal that the deferred one holds is lent the result where it is
@@ -428,6 +572,20 @@ func (c *checker) unsure(holder mir.Local, span source.Span, st rescue) {
 		d.Primary.Text = name + " is used here by a function literal inside the deferred one, and may hold nothing where that is written"
 		d.Notes = append(d.Notes, "a `recover` in the inner function literal says nothing about "+name+": it yields none also while a panic passes the function that "+name+" is a result of")
 		d.Help = []string{"ask `recover` in the deferred function literal itself, and write the inner one where " + name + " holds a value"}
+	case found && home.moved.End > 0:
+		// It holds a value at the `defer` statement, and loses it after that.
+		t := c.resultType(holder)
+		d.Primary.Text = name + " is used here, and holds nothing when a panic leaves the function after " + name + " was moved"
+		d.Related = []diag.Label{{Span: home.moved, Text: name + " is moved here"}}
+		d.Notes = []string{c.p.Types.WhyMoves(t) + ". A deferred call also runs when a panic leaves the function, and nothing gives " + name + " a value back on that way"}
+		d.Help = []string{}
+		if returning(c.p.File, home.moved) {
+			d.Help = append(d.Help, computeFirst(name))
+		}
+		d.Help = append(d.Help, "leave a value behind: write `replace(&"+holder.Name+", value)` in the place of "+name)
+		if c.p.Types.Cloneable(t) {
+			d.Help = append(d.Help, "or move a copy of it: `clone("+holder.Name+")`")
+		}
 	case st.stopped:
 		d.Primary.Text = name + " is used here, where a panic may have been recovered, and holds nothing if that came before it was assigned"
 		d.Related = []diag.Label{{Span: st.at, Text: "`recover` may have stopped a panic here"}}
@@ -435,6 +593,9 @@ func (c *checker) unsure(holder mir.Local, span source.Span, st rescue) {
 			d.Notes = append(d.Notes, testedHow)
 		}
 		d.Help = []string{"give " + name + " a value first"}
+	case holder.Holder == mir.HolderOpen && !home.fails:
+		d.Notes = append(d.Notes, "the function also returns where "+name+" holds no value, which is a mistake of its own")
+		d.Help = []string{"give " + name + " a value in the function before the `defer` statement"}
 	case holder.Holder == mir.HolderOpen:
 		d.Notes = append(d.Notes, "the function also returns where "+name+" was not assigned, with an error: "+name+" then holds nothing although no panic passes")
 		d.Help = []string{"give " + name + " a value in the function before the `defer` statement, or use it only after an assignment in the deferred call"}
@@ -447,6 +608,96 @@ func (c *checker) unsure(holder mir.Local, span source.Span, st rescue) {
 		}
 	}
 	c.diags = append(c.diags, d)
+}
+
+// A home is what the messages about a deferred literal say of the function whose result it
+// is handed: whether that function can return an error, and the move that leaves the result
+// without a value after the `defer` statement, where it held one.
+type home struct {
+	fails bool
+	moved source.Span
+}
+
+// deferring returns the function that a `defer` statement names: the one that its record
+// runs, or the one that this calls where the compiler made it to hold the arguments.
+func deferring(p mir.Program, s mir.Stmt) mir.Func {
+	f := p.Funcs[s.Func]
+	if f.Made {
+		for _, b := range f.Blocks {
+			if b.Term.Kind == mir.TermCall {
+				return p.Funcs[b.Term.Func]
+			}
+		}
+	}
+	return f
+}
+
+// home finds the function that defers the function literal, by the holder of its result.
+func (c *checker) home(holder mir.Local) (home, bool) {
+	for _, g := range c.p.Funcs {
+		for i, b := range g.Blocks {
+			for j, s := range b.Stmts {
+				if s.Kind != mir.StmtAssign || s.Rv != mir.RvDefer || deferring(c.p, s).Name != c.f.Name {
+					continue
+				}
+				out := home{}
+				if len(g.Results) == 1 {
+					out.fails = c.p.Types.Under(g.Locals[g.Results[0]].Type) == types.KindResult
+				}
+				for _, fill := range fillsOf(g) {
+					if g.Locals[assigned(fill)].Name != holder.Name || !handed(s, assigned(fill)) {
+						continue
+					}
+					facts := analyze(c.p, g)
+					at, _ := facts.paths.find(fill.Args[0].Place)
+					if !facts.reached[i] || !facts.holdsAll(facts.Trace(int32(i)).Before[j], at) {
+						return out, true
+					}
+					w := ways{facts: facts, f: g}
+					w.after(int32(i), j, func(t mir.Term, st state, returns bool) {
+						if returns || out.moved.End > 0 {
+							return // a way to a `return` leads past the point where a panic would come
+						}
+						if from := facts.emptiedBy(st, at); from != noSite {
+							out.moved = facts.sites[from].span
+						}
+					})
+					return out, true
+				}
+				return out, true
+			}
+		}
+	}
+	return home{}, false
+}
+
+// fillsOf returns the statements of a function that move a result into its holder, one for
+// each holder.
+func fillsOf(f mir.Func) []mir.Stmt {
+	out := []mir.Stmt{}
+	seen := map[int32]bool{}
+	for _, b := range f.Blocks {
+		for _, s := range b.Stmts {
+			if fills(f, s) && !seen[assigned(s)] {
+				seen[assigned(s)] = true
+				out = append(out, s)
+			}
+		}
+	}
+	return out
+}
+
+// emptiedBy returns the move that left a path, or a part of it, without a value, or noSite.
+func (facts *Facts) emptiedBy(st state, at int32) int32 {
+	if st.bits[at] != holds && st.from[at] != noSite {
+		return st.from[at]
+	}
+	for _, k := range facts.paths.list[at].kids {
+		if from := facts.emptiedBy(st, k); from != noSite {
+			return from
+		}
+	}
+	return noSite
 }
 
 // handed reports whether a deferred call is given a place of the function: the local h,
@@ -536,7 +787,16 @@ func (c *checker) lentBeside(x clash, l loan, name string, deferred bool) {
 	}
 	if s, found := c.keeper(x); found {
 		at := source.Span{Start: s.Span.Start, End: s.Span.Start + len("defer")}
-		d.Related = append(d.Related, diag.Label{Span: at, Text: "this deferred function literal assigns " + named})
+		does := "uses "
+		literal := deferring(c.p, s)
+		for _, b := range literal.Blocks {
+			for _, given := range b.Stmts {
+				if to := assigned(given); to >= 0 && given.Rv == mir.RvBuild && literal.Locals[to].Holder != mir.NotHolder && literal.Locals[to].Name == result.Name {
+					does = "assigns "
+				}
+			}
+		}
+		d.Related = append(d.Related, diag.Label{Span: at, Text: "this deferred function literal " + does + named})
 	}
 	c.diags = append(c.diags, d)
 }

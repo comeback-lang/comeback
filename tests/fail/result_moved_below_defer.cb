@@ -1,0 +1,68 @@
+package main
+
+// The result holds a value where the `defer` statement stands and is moved away below it,
+// so the deferred call may find nothing where a panic leaves the function. The message shows
+// the move.
+
+type Res struct{ name string }
+
+type Pair struct{ a, b *Res }
+
+func (p inout Pair) swap() { swap(&p.a, &p.b) }
+
+func made(name string) *Res { return new(Res{name: name}) }
+
+func eat(r sink *Res) { println(r.name) }
+
+func size() int { return 1 }
+
+func moved() (p *Res) {
+	p = made("p")
+	defer func() { println(p.name) }()
+	eat(p)
+	p = made("q")
+	return
+}
+
+func part() (p Pair) {
+	p = Pair{a: made("a"), b: made("b")}
+	defer func() { println(p.b.name) }()
+	eat(p.a)
+	p.a = made("c")
+	return
+}
+
+func beside() (p *Res, n int) {
+	p = made("p")
+	defer func() { println(p.name) }()
+	return p, size()
+}
+
+func recovers() (p *Res, n int) {
+	p = made("p")
+	defer func() {
+		if recover() != none {
+			n = 2
+		}
+		println(p.name)
+	}()
+	return p, size()
+}
+
+func stopped(n int) (xs []int, size int) {
+	defer func() { recover() }()
+	xs = []int{1}
+	return xs, count(n)
+}
+
+func count(n int) int { return 10 / n }
+
+func main() {
+	println(moved().name, part().a.name)
+	xs, k := stopped(0)
+	println(len(xs), k)
+	p, n := beside()
+	println(p.name, n)
+	p, n = recovers()
+	println(p.name, n)
+}

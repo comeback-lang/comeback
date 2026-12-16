@@ -1,0 +1,38 @@
+package main
+
+// A panic that nothing recovers. Every frame runs its deferred calls and frees what it
+// owns first, then the report names the value and the calls that led to it, and the program
+// ends with status 2.
+
+type Lock struct{ name string }
+
+func (l inout Lock) cleanup() { println("release", l.name) }
+
+type Broken struct {
+	what string
+	left int
+}
+
+func (b Broken) Error() string { return b.what + " is broken" }
+
+func main() {
+	l := Lock{name: "main"}
+	defer println("deferred in main")
+	s := Store{items: []Lock{{name: "a"}, {name: "b"}}}
+	s.check(2)
+	println("never here", l.name)
+}
+
+type Store struct {
+	items []Lock
+}
+
+func (s inout Store) check(depth int) {
+	held := Lock{name: "check"}
+	defer func() { println("deferred in check", depth, held.name) }()
+	if depth > 0 {
+		s.check(depth - 1)
+		return
+	}
+	panic(Broken{what: "the store of " + held.name, left: len(s.items)})
+}

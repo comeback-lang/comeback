@@ -1,0 +1,25 @@
+package main
+
+// The interface lists the method as `sink`, and the type has one that does not consume its
+// receiver. The function between the two, which frees the value, is not in the trace.
+
+type Bomb struct{ n int }
+
+func (b inout Bomb) cleanup() {
+	if b.n > 0 {
+		panic("the cleanup method fails")
+	}
+}
+
+type Ender interface { sink End() }
+
+type E struct{ s []int }
+
+func (e E) End() {
+	b := Bomb{n: len(e.s)}
+	println("ends", b.n)
+}
+
+func end(e sink Ender) { e.End() }
+
+func main() { end(E{s: []int{1}}) }

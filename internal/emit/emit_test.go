@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/comeback-lang/comeback/internal/build"
+	"github.com/comeback-lang/comeback/internal/diag"
 	"github.com/comeback-lang/comeback/internal/emit"
 	"github.com/comeback-lang/comeback/internal/mir"
 	"github.com/comeback-lang/comeback/internal/source"
@@ -36,13 +37,28 @@ func programs(t *testing.T) map[string]string {
 	return texts
 }
 
+// compiled has the MIR of each run program that a test has asked for. Many tests of this
+// package go over all of them, and the passes up to MIR take most of the time.
+var compiled = map[string]mir.Program{}
+
+// lowered returns the MIR of a program, which is made once.
+func lowered(t *testing.T, path string, text string) mir.Program {
+	t.Helper()
+	program, known := compiled[path+"\n"+text]
+	if !known {
+		var diags []diag.Diagnostic
+		program, diags = build.Middle(source.New(path, text))
+		if len(diags) != 0 {
+			t.Fatalf("%s: %s", path, diags[0].Message)
+		}
+		compiled[path+"\n"+text] = program
+	}
+	return program
+}
+
 func emitText(t *testing.T, path string, text string, opts emit.Options) string {
 	t.Helper()
-	program, diags := build.Middle(source.New(path, text))
-	if len(diags) != 0 {
-		t.Fatalf("%s: %s", path, diags[0].Message)
-	}
-	return emit.Emit(program, opts)
+	return emit.Emit(lowered(t, path, text), opts)
 }
 
 // own returns the IR without comments and without the text of string constants,
@@ -106,7 +122,9 @@ func TestEmitIsDeterministic(t *testing.T) {
 	for path, text := range programs(t) {
 		first := emitText(t, path, text, emit.Options{})
 		for i := 0; i < 3; i++ {
-			if again := emitText(t, path, text, emit.Options{}); again != first {
+			// The passes before the emitter run again too.
+			program, _ := build.Middle(source.New(path, text))
+			if again := emit.Emit(program, emit.Options{}); again != first {
 				t.Fatalf("%s: two runs of the emitter give different IR", path)
 			}
 		}

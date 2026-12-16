@@ -1,0 +1,5 @@
+fatal error: a panic left the method `main.Err.Error`, which was called for the text of a panic
+panic: (the method `Error` of its value panicked too)
+  at panic_leaves_error_method_without_end.cb:10:30, in main.T.cleanup
+the text was for this panic:
+  at panic_leaves_error_method_without_end.cb:18:15, in main.main

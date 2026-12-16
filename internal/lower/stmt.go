@@ -1097,8 +1097,9 @@ func (l *lowerer) returnStmt(node int32) {
 
 // stays reports whether value i of a `return` statement is the result in the local result,
 // by its name, so that returning it leaves it where it is. A value of a copy type is copied
-// as any other. The values that follow are computed after it, so none of them may be able to
-// change it: it stays only where no other value names it, and no later one calls a function.
+// as any other. Another value may name the result where it only reads from it, which a value
+// of a copy type does. The values that follow are computed after it, so it stays only where
+// none of them can change it, by its name or through a borrow.
 func (l *lowerer) stays(list int32, i int, result int32) bool {
 	node := l.strip(l.tree.ListAt(list, i))
 	if l.tree.Node(node).Kind != syntax.NodeIdent || l.info.Types.IsCopy(l.f.Locals[result].Type) {
@@ -1108,22 +1109,54 @@ func (l *lowerer) stays(list int32, i int, result int32) bool {
 	if local, known := l.locals[obj]; !known || local != result {
 		return false
 	}
+	results := l.info.Funcs[l.fn].Results
 	for j := 0; j < l.tree.ListLen(list); j++ {
-		if j != i && l.touches(l.tree.ListAt(list, j), obj, j > i) {
+		value := l.tree.ListAt(list, j)
+		if j == i {
+			continue
+		}
+		if j > i && l.changes(value) || l.names(value, obj) && !l.info.Types.IsCopy(l.info.Objects[results[j]].Type) {
 			return false
 		}
 	}
 	return true
 }
 
-// touches reports whether an expression names a variable or, with calls, calls a function.
-func (l *lowerer) touches(node int32, obj int32, calls bool) bool {
-	n := l.tree.Node(node)
-	if n.Kind == syntax.NodeIdent && l.info.Ref[node] == obj || calls && n.Kind == syntax.NodeCall {
+// names reports whether an expression names a variable.
+func (l *lowerer) names(node int32, obj int32) bool {
+	if l.tree.Node(node).Kind == syntax.NodeIdent && l.info.Ref[node] == obj {
 		return true
 	}
 	for _, child := range l.tree.Children(node) {
-		if l.touches(child, obj, calls) {
+		if l.names(child, obj) {
+			return true
+		}
+	}
+	return false
+}
+
+// changes reports whether computing an expression may change a variable: it calls a
+// function, or a block in it assigns something. A conversion and the builtins that only
+// compute a value change nothing.
+func (l *lowerer) changes(node int32) bool {
+	switch n := l.tree.Node(node); n.Kind {
+	case syntax.NodeAssign, syntax.NodeIncDec:
+		return true
+	case syntax.NodeCall:
+		switch call := l.info.Calls[node]; call.Kind {
+		case check.CallConversion:
+		case check.CallBuiltin:
+			switch call.Builtin {
+			case check.BuiltinLen, check.BuiltinCap, check.BuiltinMin, check.BuiltinMax, check.BuiltinNew, check.BuiltinMake:
+			default:
+				return true
+			}
+		default:
+			return true
+		}
+	}
+	for _, child := range l.tree.Children(node) {
+		if l.changes(child) {
 			return true
 		}
 	}

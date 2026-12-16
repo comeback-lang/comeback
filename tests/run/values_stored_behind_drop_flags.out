@@ -1,0 +1,40 @@
+turn 0
+2
+2
+2
+2
+untag x
+free one
+untag y
+free two
+3
+free a
+free b
+free c
+turn 1
+2
+2
+2
+2
+untag x
+free one
+untag y
+free two
+4
+free a
+free b
+free c
+turn 2
+2
+recovered num
+5
+free a
+free b
+free c
+turn 3
+2
+recovered num
+free a
+free b
+free c
+recovered num

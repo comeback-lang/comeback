@@ -220,9 +220,14 @@ func (c *checker) resultsNamed(f Func, node int32, by Func) {
 		}
 		named += to + " " + c.tree.Text(c.tree.ListAt(sig.B, i))
 	}
+	// One result may stand in parentheses already.
+	wrapped := named
+	if count == 1 && !strings.HasSuffix(strings.TrimRight(c.tree.File.Text[:results.Start], " \t\n"), "(") {
+		wrapped = "(" + named + ")"
+	}
 	if f.Through != 0 {
 		// The one result is a result type under another name.
-		d.Fixes = []diag.Fix{{Span: results, Replacement: "(" + named + ")", Text: "name the whole result: the deferred function can then give it an error"}}
+		d.Fixes = []diag.Fix{{Span: results, Replacement: wrapped, Text: "name the whole result: the deferred function can then give it an error"}}
 	} else if sig.C != 0 {
 		whole := source.Span{Start: results.Start, End: c.span(sig.C).End}
 		if count > 1 {
@@ -232,12 +237,12 @@ func (c *checker) resultsNamed(f Func, node int32, by Func) {
 			"name the values, `(" + named + ") ! " + c.tree.Text(sig.C) + "`: after a recovery the function succeeds with what they hold",
 		}
 		if count == 1 {
-			d.Help = append(d.Help, "or name the whole result, `("+named+" ! "+c.tree.Text(sig.C)+")`: a deferred function literal can then give it an error, as in `"+fresh("out")+" = err`")
+			d.Help = append(d.Help, "or name the whole result, `("+named+" ! "+c.tree.Text(sig.C)+")`: a deferred function literal can then give it an error, as in `"+fresh("out")+" = err`, and `or return` in the function becomes `or err { return err }`")
 		}
 	} else if count > 1 {
 		d.Fixes = []diag.Fix{{Span: results, Replacement: named, Text: "name the results"}}
 	} else {
-		d.Fixes = []diag.Fix{{Span: results, Replacement: "(" + named + ")", Text: "name the result"}}
+		d.Fixes = []diag.Fix{{Span: results, Replacement: wrapped, Text: "name the result"}}
 	}
 	c.report(d)
 }

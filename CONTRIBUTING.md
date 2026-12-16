@@ -30,7 +30,8 @@ just check
 
 It runs what CI runs, in the same order: the gofmt check, `go vet` and the Convertible Go
 analyzer, the unit tests and the golden suite. If your change touches generated code or what
-a program needs at run time, run `just sanitize` as well. If it touches behavior that
+a program needs at run time, run `just sanitize` as well, and `just panics` if it touches
+what is freed or where a panic goes. If it touches behavior that
 comeback shares with Go, run `just compat`. If it touches the syntax, update the grammars in
 `editors/` and run `just editors`: their tests fail until they read the new syntax. If it
 touches the ownership checker, MIR or its JSON form, run `just proof-oracle`, which needs

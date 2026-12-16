@@ -79,7 +79,7 @@ var panicRules = []rule{
 	{
 		section:  unwinding,
 		rule:     "Decision 11: the report prints the text of a value with a method `Error`, a string, a number or a boolean as it is, and the type of any other value, with a note; a panic in that method is a fatal error",
-		runs:     []use{{"panic_with_error_number", "Error() string"}, {"panic_with_value_without_text", "panic("}, {"panic_leaves_error_method", "Error() string"}, {"panic_leaves_error_method_twice", "panic(Bad"}},
+		runs:     []use{{"panic_with_error_number", "Error() string"}, {"panic_with_value_without_text", "panic("}, {"panic_leaves_error_method", "Error() string"}, {"panic_leaves_error_method_twice", "panic(Bad"}, {"panic_leaves_error_method_without_end", "panic(Err{"}, {"panic_leaves_cleanup_in_error_method", "panic(Err{"}},
 		onlyRuns: "what the report says",
 	},
 	{
@@ -104,7 +104,7 @@ var panicRules = []rule{
 		section: unwinding,
 		rule:    "Decision 15: a function can recover when one of its `defer` statements names a function that calls `recover` itself, in any package, and then its results have names",
 		runs:    []use{{"recover_keeps_the_results", "defer catch()"}, {"recover_only_where_deferred", "defer f()"}},
-		fails:   []string{"recover_results_without_names", "recover_in_other_package"},
+		fails:   []string{"recover_results_without_names", "recover_result_in_parentheses", "or_return_beside_named_whole_result", "recover_in_other_package"},
 	},
 	{
 		section: unwinding,
@@ -115,19 +115,19 @@ var panicRules = []rule{
 	{
 		section: unwinding,
 		rule:    "Decision 17: a named result whose type has no zero value may be assigned in a deferred function literal of its function: it is given a value on every way from a `recover` that yielded one, and is read only where it surely holds one",
-		runs:    []use{{"result_without_zero_value", "(resp Resp ! error)"}, {"result_handed_to_deferred_literals", "(a *Res, b *Res, count int)"}},
-		fails:   []string{"result_not_given_after_recover", "result_unsure_in_deferred_literal", "result_lent_beside_deferred_literal"},
+		runs:    []use{{"result_without_zero_value", "(resp Resp ! error)"}, {"result_handed_to_deferred_literals", "(a *Res, b *Res, count int)"}, {"recover_tested_through_variables", "panicked := recover() != none"}},
+		fails:   []string{"result_not_given_after_recover", "result_unsure_in_deferred_literal", "result_lent_beside_deferred_literal", "recover_tested_through_variables_wrongly", "result_moved_below_defer", "result_used_in_deferred_literal_and_not_returned", "deferred_literal_in_deferred_literal_names_result"},
 	},
 	{
 		section: unwinding,
 		rule:    "Decision 18: a `return` that names a result in its own position leaves it where it is, for the deferred calls",
-		runs:    []use{{"result_returned_in_place", "return out"}},
+		runs:    []use{{"result_returned_in_place", "return out"}, {"result_returned_beside_values", "return xs, len(xs)"}},
 		fails:   []string{"result_returned_out_of_place"},
 	},
 	{
 		section: unwinding,
 		rule:    "Decision 24: an argument of a copy type of a deferred call is read where the `defer` statement stands, also from what the same call is lent for writing",
-		runs:    []use{{"defer_argument_read_where_it_stands", "defer s.add(s.n)"}},
+		runs:    []use{{"defer_argument_read_where_it_stands", "defer s.add(s.n)"}, {"deferred_function_value_beside_copy", "defer run(t.grow, t.n, t.s)"}},
 		fails:   []string{"defer_argument_lent_while_written"},
 	},
 	{
@@ -135,6 +135,12 @@ var panicRules = []rule{
 		rule:     "Decision 25: a program for a native target has debug line information, with the names of files that a panic prints and no folder of the machine (`TestLines` reads it back from every run case; `TestEveryCallHasAPlace` and `TestDroppedLinesAreAMistake` hold the compiler to what LLVM asks for)",
 		runs:     []use{{"panic_replaced", "panic("}},
 		onlyRuns: "what a debugger reads",
+	},
+	{
+		section:  unwinding,
+		rule:     "The exit programs: a panic raised five frames deep runs every deferred call in order and frees every owner, and the top frame recovers and prints the value; a server that turns the panic of one request into its error; an unrecovered panic with its trace; a cleanup method that panics",
+		runs:     []use{{"unwind", "v := recover() or {"}, {"server", "func (s inout Server) Handle(req Request) (resp Response ! error)"}, {"unrecovered", "panic(Broken{"}, {"cleanup_fatal", "c.pending[0]"}},
+		onlyRuns: "what happens when the programs run",
 	},
 	{
 		section:  unwinding,

@@ -1,0 +1,62 @@
+package main
+
+// A value that moves into a new entry of a map, or into a new element of a slice, has a
+// drop flag where a panic later in the statement may find it there or gone. The entry and
+// the element get their value right after they are made all the same.
+
+type Res struct{ name string }
+
+func (r inout Res) cleanup() { println("free", r.name) }
+
+type Tag string
+
+func (t inout Tag) cleanup() { println("untag", string(t)) }
+
+type Color enum { red = 1; blue = 2 }
+
+type Fine struct{ r *Res }
+
+func made(name string) *Res { return new(Res{name: name}) }
+
+func fine(name string) Fine { return Fine{r: made(name)} }
+
+func num(n int) int {
+	if n > 2 {
+		panic("num")
+	}
+	return n
+}
+
+func kept(list []Fine, n int) int { return len(list) + n }
+
+func maps(n int) {
+	m := map[any]any{1: 2, "b": 3}
+	println(len(m))
+	p := map[any]*int{"a": new(num(n)), "b": new(num(n + 1))}
+	println(len(p))
+	c := map[any]Color{"a": red, "b": blue}
+	println(len(c))
+	t := map[Tag]Fine{Tag("x"): fine("one"), Tag("y"): fine("two")}
+	println(len(t))
+}
+
+func slices(n int) {
+	println(kept(append([]Fine{fine("a")}, fine("b"), fine("c")), num(n)))
+}
+
+func try(f func(int), n int) {
+	defer func() {
+		if v := recover() {
+			println("recovered", v.(string) or { "?" })
+		}
+	}()
+	f(n)
+}
+
+func main() {
+	for n := range 4 {
+		println("turn", n)
+		try(maps, n)
+		try(slices, n)
+	}
+}

@@ -1,0 +1,5 @@
+fatal error: a panic left the cleanup method `main.Conn.cleanup`
+panic: runtime error: index out of range [0] with length 0
+  at cleanup_fatal.cb:14:36, in main.Conn.cleanup
+  called from cleanup_fatal.cb:27:2, in main.work (freeing a `Conn`)
+  called from cleanup_fatal.cb:31:2, in main.main

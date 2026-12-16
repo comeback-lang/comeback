@@ -476,12 +476,21 @@ In the language so far:
   `AtomicStore`, `AtomicSwap`, `AtomicCompareAndSwap`, `AtomicAdd`, `AtomicAnd`,
   `AtomicOr`): what a counter or a lock is made of. A type that holds a cell is never
   copied.
+* Panics that unwind: every function that a panic leaves runs its deferred calls and frees
+  what it owns, cleanup methods included, so a recovered panic leaves nothing behind.
+  `recover` stops one. A panic that nothing recovers ends the program with its value and a
+  stack trace on standard error, and the exit status 2.
+* The package `runtime`, with the interface `runtime.Error` that the value of a run time
+  panic implements, such as an index out of range.
+* Files for one platform: `conn_linux.cb`, `conn_arm64.cb`, or a line `//cb:build` above
+  the package clause, with the rules and the names of Go.
 * Directives: a comment `//cb:name` right above a declaration tells the compiler
-  something about it. The one directive so far is `//cb:nopreempt`, for a function
-  that the scheduler must not interrupt; an unknown or misplaced directive is an error.
+  something about it. The one directive for a declaration so far is `//cb:nopreempt`, for a
+  function that the scheduler must not interrupt; an unknown or misplaced directive is an
+  error.
 * The builtins `len`, `cap`, `append`, `copy`, `delete`, `clear`, `make`, `new`, `min`,
-  `max`, `print`, `println` and `panic`, and four that Go does not have: `clone`, and
-  `swap`, `replace` and `take`, which take a value out of a place and leave a valid one
+  `max`, `print`, `println`, `panic` and `recover`, and four that Go does not have: `clone`,
+  and `swap`, `replace` and `take`, which take a value out of a place and leave a valid one
   behind.
 
 Where comeback already differs from Go:
@@ -542,6 +551,15 @@ Where comeback already differs from Go:
   checker follows that order. A deferred function literal reaches the variables, the
   borrows and the windows it names where they are, so the function goes on using them, as
   in Go; so does a literal that a variable held, and an argument written with `&`.
+* `recover()` yields an `any?`, which is none when there is nothing to recover:
+  `r := recover() or { return }`. It yields a panic only in the function that a `defer`
+  statement names, a literal or not, and `defer recover()` is an error.
+* A function that defers a call which can recover gives its results names, since it returns
+  what they hold after a recovery. The deferred literal may assign them. A result whose type
+  has no zero value, such as a pointer or a `T ! error`, has to be given a value there, and
+  the compiler checks that it is.
+* A panic that would leave a cleanup method is a fatal error, which nothing recovers: a
+  value that could not be cleaned up is never taken for one that was.
 * A map keeps its entries in the order they were inserted, and a loop over a map may assign,
   delete and insert.
 * Every integer operation has one defined result: arithmetic wraps, a shift by the width of
@@ -561,8 +579,7 @@ function returns values it owns. Smaller limits of this version: a deferred `cle
 `delete`, `copy` or `swap` has to be wrapped in a function literal, and a function of C
 takes no struct by value, has no `...` parameters and is not declared `extern blocking`
 yet. `print` and `println` write no member of a closed enum, whose name `fmt` will
-write: `println(int(s))` writes its number. A panic prints its message with the
-position and ends the program.
+write: `println(int(s))` writes its number.
 Whatever the compiler does not handle yet is reported with a diagnostic code of its own
 (`E0199`) that says what to write meanwhile, so a limit of the compiler is never mistaken
 for a mistake in the program.
@@ -574,6 +591,8 @@ Commands:
   current directory. `-o` names the executable, `-O` optimizes, `--emit-ll` keeps the LLVM
   IR and `--emit-mir` writes the compiler's middle representation.
   `--target=wasm32-wasip1` builds a WebAssembly module instead (see WebAssembly, below).
+  On Linux a program has debug line information, so a debugger and a profiler show the
+  lines of the source; `strip` removes it.
 * `cb run file.cb [arguments]` compiles a program and runs it; a directory works here too.
 * `cb check file.cb` runs every check of `cb build` and stops before generating code: it
   writes no file and needs no clang, and reports exactly what `cb build` would, also as
@@ -629,6 +648,7 @@ just build        # builds _OUT/cb
 just check        # formatting, static checks, unit tests and the golden suite
 just compat       # the programs that are also Go programs must print the same in Go
 just sanitize     # the golden programs again, under AddressSanitizer and its leak checker
+just panics       # every check of those programs made to fail in turn, under the same checker
 just wasi         # the programs that must run, built for WebAssembly and run under Node
 just editors      # the grammars and the VS Code extension (see Editors, below)
 just proof        # the model of the ownership rules in Lean, and its proofs
@@ -670,8 +690,10 @@ most: a larger type is a compile error, and a larger allocation ends the program
 most. A frame of 64 KiB or more that does not fit ends with the stack overflow message, as
 natively; runaway recursion in smaller frames ends in a trap of the runtime, where natively
 it ends in a signal. A function declared `extern` is one of wasi-libc, and the types of
-package `c` have the widths of that target: `c.long` and `c.size_t` take 32 bits. The page that runs programs in a browser, and goroutines and `recover`
-on WebAssembly, come later.
+package `c` have the widths of that target: `c.long` and `c.size_t` take 32 bits. Nothing
+unwinds on WebAssembly yet: a panic prints its value and its position and ends the program,
+no deferred call runs, and `recover` never gets one. That, goroutines, and the page that
+runs programs in a browser come later.
 
 ## Editors
 
@@ -722,7 +744,8 @@ against its hash.
 | `internal/own` | the ownership checker: moves and initialization, then borrows and the aliasing rule |
 | `internal/drop` | drop elaboration: the frees, cleanup calls and drop flags where owners die |
 | `internal/emit`, `internal/llvmir` | MIR to LLVM IR |
-| `internal/rtir` | what a program needs at run time (printing, strings, slices, maps, panics), in LLVM IR |
+| `internal/rtir` | what a program needs at run time (printing, strings, slices, maps), in LLVM IR |
+| `runtime/` | the package `runtime`, in comeback: the values and the report of a panic, and the unwinding; cb holds it and compiles it with every program |
 | `internal/target` | the targets cb builds for: this machine, and wasm32 with WASI |
 | `internal/build` | the driver: source file to LLVM IR to executable, through clang |
 | `doc/spec/grammar.ebnf` | the grammar; the tests keep it in step with the lexer and the parser |

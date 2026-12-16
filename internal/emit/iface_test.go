@@ -457,10 +457,7 @@ func main() {
 func TestTypeIsCheckedAtEveryUse(t *testing.T) {
 	checked := 0
 	for path, text := range programs(t) {
-		program, diags := build.Middle(source.New(path, text))
-		if len(diags) != 0 {
-			t.Fatalf("%s: %s", path, diags[0].Message)
-		}
+		program := lowered(t, path, text)
 		uses := 0
 		count := func(place mir.Place) {
 			for _, step := range place.Proj {

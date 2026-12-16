@@ -1,0 +1,18 @@
+request /
+  free the page header of /
+  status 200 comeback at header of /
+  free the page comeback at header of /
+request /line
+  free the page header of /line
+  error: handler of /line panicked: runtime error: index out of range [2] with length 1
+request /check
+  free the page header of /check
+  error: handler of /check panicked: the store is closed
+request /missing
+  free the page header of /missing
+  error: no page /missing
+request /line
+  free the page header of /line
+  status 200 third line
+  free the page third line
+served 3 failed 2

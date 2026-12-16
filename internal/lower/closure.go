@@ -713,6 +713,9 @@ func (l *lowerer) deferStmt(node int32) {
 			// A value that was made for the call is owned by the deferred call, which
 			// lends it on when it runs.
 			v, pass = l.give(v), mir.PassMove
+			if v.Kind != mir.OperandMove && T.IsCopy(v.Type) {
+				pass = mir.PassCopy // give made no value of its own of it
+			}
 		case pass == mir.PassMove:
 			v = l.give(v)
 		}

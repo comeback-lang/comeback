@@ -1,0 +1,83 @@
+package main
+
+// What `recover` yielded is known also where the test of it is one part of a condition, is
+// turned around, or was kept in a variable.
+
+type Res struct{ name string }
+
+func (r inout Res) cleanup() { println("free", r.name) }
+
+func made(name string) *Res { return new(Res{name: name}) }
+
+func load(n int) *Res {
+	if n > 0 {
+		panic("load")
+	}
+	return made("loaded")
+}
+
+func and(n int, loud bool) (out *Res) {
+	defer func() {
+		if r := recover(); r == none && loud {
+			println("returns", out.name)
+		} else if r != none {
+			out = made("and")
+		}
+	}()
+	return load(n)
+}
+
+func or(n int, quiet bool) (out *Res) {
+	defer func() {
+		r := recover()
+		if r != none || quiet {
+			out = made("or")
+			return
+		}
+		println("returns", out.name)
+	}()
+	return load(n)
+}
+
+func not(n int) (out *Res) {
+	defer func() {
+		if !(recover() == none) {
+			out = made("not")
+		}
+	}()
+	return load(n)
+}
+
+func flag(n int) (out *Res) {
+	defer func() {
+		panicked := recover() != none
+		if panicked {
+			out = made("flag")
+		}
+		println("leaves", out.name)
+	}()
+	return load(n)
+}
+
+func loop(n int) (out *Res) {
+	defer func() {
+		for range 2 {
+			if recover() != none {
+				out = made("loop")
+			}
+		}
+	}()
+	return load(n)
+}
+
+func main() {
+	for n := range 2 {
+		println(and(n, true).name)
+		println(and(n, false).name)
+		println(or(n, true).name)
+		println(or(n, false).name)
+		println(not(n).name)
+		println(flag(n).name)
+		println(loop(n).name)
+	}
+}

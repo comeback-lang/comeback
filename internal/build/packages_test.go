@@ -3,7 +3,10 @@ package build
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/comeback-lang/comeback/internal/check"
@@ -32,73 +35,91 @@ func TestProgramsOfSeveralPackagesNeverPanic(t *testing.T) {
 	if len(dirs) < 40 {
 		t.Fatalf("found only %d programs with a cb.mod", len(dirs))
 	}
-	programs, checked := 0, 0
-	for _, dir := range dirs {
-		targets := []string{dir}
-		if data, err := os.ReadFile(filepath.Join(dir, "target")); err == nil {
-			targets = []string{}
-			for _, line := range strings.Split(string(data), "\n") {
-				if line = strings.TrimSpace(line); line != "" {
-					targets = append(targets, filepath.Join(dir, line))
+	// The programs are shared out among the processors: the package `runtime` is checked
+	// with each cut.
+	var programs, checked, left atomic.Int64
+	var workers sync.WaitGroup
+	for range runtime.GOMAXPROCS(0) {
+		workers.Go(func() {
+			for at := int(left.Add(1)) - 1; at < len(dirs); at = int(left.Add(1)) - 1 {
+				if taken, n := everyCutOf(dirs[at]); taken {
+					programs.Add(1)
+					checked.Add(int64(n))
 				}
 			}
-		}
-		prog, found := load.Load(targets, target.Native)
-		if len(found) > 0 || len(prog.Packages) == 0 {
-			continue // the loader refuses the program: the checker never sees it
-		}
-		programs++
-		packages := []check.Package{}
-		for _, p := range prog.Packages {
-			packages = append(packages, check.Package{Path: p.Path, Name: p.Name, Files: p.Files, Builtin: p.Builtin, Held: p.Held})
-		}
-		parts := prog.File.Parts()
-		for i, part := range parts {
-			if part.Held {
-				continue // a package that comes with cb is never cut
-			}
-			for cut := 0; cut <= len(part.Text); cut++ {
-				cutParts := []source.File{}
-				for k, other := range parts {
-					if k == i {
-						cutParts = append(cutParts, source.New(part.Path, part.Text[:cut]))
-					} else {
-						whole := source.New(other.Path, other.Text)
-						if other.Held {
-							whole = source.NewHeld(other.Path, other.Text)
-						}
-						cutParts = append(cutParts, whole)
-					}
-				}
-				file := source.Join(cutParts)
-				toks, lexDiags := syntax.Lex(file)
-				tree, parseDiags := syntax.Parse(file, toks)
-				if len(lexDiags)+len(parseDiags) != 0 {
-					continue
-				}
-				// The imports the loader found, where the cut left them: those of the
-				// files after the cut one moved by what was cut away.
-				shift := len(part.Text) - cut
-				imports := []check.Import{}
-				for _, p := range prog.Packages {
-					for _, imp := range p.Imports {
-						switch {
-						case imp.Package < 0:
-						case imp.File < i:
-							imports = append(imports, check.Import{At: imp.Span.Start, Package: imp.Package})
-						case imp.File > i:
-							imports = append(imports, check.Import{At: imp.Span.Start - shift, Package: imp.Package})
-						case imp.Span.End-part.Start <= cut:
-							imports = append(imports, check.Import{At: imp.Span.Start, Package: imp.Package})
-						}
-					}
-				}
-				check.CheckProgram(tree, packages, imports, prog.Target, target.Native)
-				checked++
+		})
+	}
+	workers.Wait()
+	if programs.Load() < 30 || checked.Load() < programs.Load() {
+		t.Errorf("only %d cuts of %d programs reached the checker", checked.Load(), programs.Load())
+	}
+}
+
+// everyCutOf hands the checker one program cut at every byte of its own files. It returns
+// whether the loader took the program, and how many of the cuts reached the checker.
+func everyCutOf(dir string) (bool, int) {
+	checked := 0
+	targets := []string{dir}
+	if data, err := os.ReadFile(filepath.Join(dir, "target")); err == nil {
+		targets = []string{}
+		for _, line := range strings.Split(string(data), "\n") {
+			if line = strings.TrimSpace(line); line != "" {
+				targets = append(targets, filepath.Join(dir, line))
 			}
 		}
 	}
-	if programs < 30 || checked < programs {
-		t.Errorf("only %d cuts of %d programs reached the checker", checked, programs)
+	prog, found := load.Load(targets, target.Native)
+	if len(found) > 0 || len(prog.Packages) == 0 {
+		return false, 0 // the loader refuses the program: the checker never sees it
 	}
+	packages := []check.Package{}
+	for _, p := range prog.Packages {
+		packages = append(packages, check.Package{Path: p.Path, Name: p.Name, Files: p.Files, Builtin: p.Builtin, Held: p.Held})
+	}
+	parts := prog.File.Parts()
+	for i, part := range parts {
+		if part.Held {
+			continue // a package that comes with cb is never cut
+		}
+		for cut := 0; cut <= len(part.Text); cut++ {
+			cutParts := []source.File{}
+			for k, other := range parts {
+				if k == i {
+					cutParts = append(cutParts, source.New(part.Path, part.Text[:cut]))
+				} else {
+					whole := source.New(other.Path, other.Text)
+					if other.Held {
+						whole = source.NewHeld(other.Path, other.Text)
+					}
+					cutParts = append(cutParts, whole)
+				}
+			}
+			file := source.Join(cutParts)
+			toks, lexDiags := syntax.Lex(file)
+			tree, parseDiags := syntax.Parse(file, toks)
+			if len(lexDiags)+len(parseDiags) != 0 {
+				continue
+			}
+			// The imports the loader found, where the cut left them: those of the
+			// files after the cut one moved by what was cut away.
+			shift := len(part.Text) - cut
+			imports := []check.Import{}
+			for _, p := range prog.Packages {
+				for _, imp := range p.Imports {
+					switch {
+					case imp.Package < 0:
+					case imp.File < i:
+						imports = append(imports, check.Import{At: imp.Span.Start, Package: imp.Package})
+					case imp.File > i:
+						imports = append(imports, check.Import{At: imp.Span.Start - shift, Package: imp.Package})
+					case imp.Span.End-part.Start <= cut:
+						imports = append(imports, check.Import{At: imp.Span.Start, Package: imp.Package})
+					}
+				}
+			}
+			check.CheckProgram(tree, packages, imports, prog.Target, target.Native)
+			checked++
+		}
+	}
+	return true, checked
 }

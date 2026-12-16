@@ -914,6 +914,10 @@ func (c *checker) orReturn(node int32, x operand, quiet bool) bool {
 				if rt := c.info.Objects[f.Results[0]].Type; rt != types.Invalid && T.Under(rt) == types.KindResult {
 					d.Related = []diag.Label{{Span: c.resultsSpan(c.fn), Text: f.shown() + " returns a `" + c.typeName(rt) + "`, a type of its own: for `or return` the function itself has to say `!`"}}
 					d.Help = []string{"write the result of " + f.shown() + " as `" + c.typeName(T.Underlying(rt)) + "`, or handle the error here, in a block: `or { ... }`"}
+					if name := c.info.Objects[f.Results[0]].Name; name != "" && name != "_" {
+						// The whole result has a name, as a function that recovers may need.
+						d.Help = []string{"return the error as the value of `" + name + "`: `or err { return err }`", "or name the value alone, `(" + name + " " + c.typeName(T.Value(rt)) + ") ! " + c.typeName(T.Err(rt)) + "`: for `or return` the function itself has to say `!`"}
+					}
 				}
 			}
 			c.report(d)

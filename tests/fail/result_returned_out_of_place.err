@@ -9,7 +9,7 @@ error[E0811]: `a` is moved while a deferred call still needs it
 note: a deferred call runs when the function returns, and what it uses has to be there until then; a value that is moved is no longer there
 help: give the deferred call a value of its own: a copy or a `clone`
 help: or give the value to the deferred call itself, through a parameter that is declared `sink`
-help: or leave it where it is: a result is not moved by a `return` alone, nor by one that names it in its own position
+help: or leave it where it is: a result is not moved by a `return` alone, nor by one that names it in its own position, where no value after it calls a function: give the other results their values first
 
 error[E0703]: `a` is used after it was moved
   at fail/result_returned_out_of_place.cb:15:12

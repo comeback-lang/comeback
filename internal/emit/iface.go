@@ -263,7 +263,7 @@ func (e *emitter) thunk(c types.Type, method string, pkg int32, consumes bool) s
 		args = append(args, arg)
 	}
 	call := "void " + e.symbol(sel.Method.Func) + "(" + strings.Join(args, ", ") + ")"
-	if consumes && !taken && T.NeedsDrop(c) && e.flight.unwinds && e.flight.panics.Leaves[sel.Method.Func] {
+	if consumes && !taken && T.NeedsDrop(c) && e.flight.unwinds && e.flight.panics.Crosses[sel.Method.Func] {
 		// The value is used up where the method panics too.
 		e.invoke("", call, e.site(callee.Span, 0), func(panicked string) {
 			e.dropAt("%self", c)

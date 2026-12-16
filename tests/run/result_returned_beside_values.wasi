@@ -1,0 +1,2 @@
+panic: runtime error: index out of range [1] with length 1
+  at result_returned_beside_values.cb:42:16, in main.recovers

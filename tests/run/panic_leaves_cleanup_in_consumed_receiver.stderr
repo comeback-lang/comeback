@@ -1,0 +1,6 @@
+fatal error: a panic left the cleanup method `main.Bomb.cleanup`
+panic: the cleanup method fails
+  at panic_leaves_cleanup_in_consumed_receiver.cb:10:3, in main.Bomb.cleanup
+  called from panic_leaves_cleanup_in_consumed_receiver.cb:21:1, in main.E.End (freeing a `Bomb`)
+  called from panic_leaves_cleanup_in_consumed_receiver.cb:23:26, in main.end
+  called from panic_leaves_cleanup_in_consumed_receiver.cb:25:15, in main.main

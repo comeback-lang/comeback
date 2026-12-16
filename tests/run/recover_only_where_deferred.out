@@ -20,4 +20,14 @@ named got p6
 loop got p7
 loop none
 loop none
+helper none
+named none
+named none
+literal called none
+method none
+method none
+itself got p8
+helper none
+named none
+literal itself got p9
 main none

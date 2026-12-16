@@ -1,0 +1,95 @@
+package main
+
+// The example of the specification, grown into a program: a server contains a panic to the
+// request that caused it. The handler can fail, and its deferred function literal turns the
+// panic into the error of that request. The requests after it are served.
+
+type Request struct {
+	path string
+	body []string
+}
+
+type Response struct {
+	status int
+	body   *Page // a response without a page cannot be made, so it has no zero value
+}
+
+type Page struct {
+	text string
+}
+
+func (p inout Page) cleanup() { println("  free the page", p.text) }
+
+type HandlerError struct {
+	path string
+	text string
+}
+
+func (e HandlerError) Error() string { return "handler of " + e.path + " panicked: " + e.text }
+
+type NotFound struct {
+	path string
+}
+
+func (e NotFound) Error() string { return "no page " + e.path }
+
+type Server struct {
+	name   string
+	served int
+	failed int
+}
+
+func (s inout Server) Handle(req Request) (resp Response ! error) {
+	defer func() {
+		v := recover() or {
+			s.served++
+			return
+		}
+		s.failed++
+		resp = HandlerError{path: req.path, text: describe(v)}
+	}()
+	return s.route(req)
+}
+
+func (s Server) route(req Request) Response ! error {
+	header := Page{text: "header of " + req.path}
+	switch req.path {
+	case "/":
+		return Response{status: 200, body: new(Page{text: s.name + " at " + header.text})}
+	case "/line":
+		return Response{status: 200, body: new(Page{text: req.body[2]})}
+	case "/check":
+		panic("the store is closed")
+	}
+	return NotFound{path: req.path}
+}
+
+func describe(v any) string {
+	switch x := &v.(type) {
+	case string:
+		return x
+	case error:
+		return x.Error()
+	}
+	return "a value of another type"
+}
+
+func main() {
+	s := Server{name: "comeback"}
+	requests := []Request{
+		{path: "/"},
+		{path: "/line", body: []string{"only one line"}},
+		{path: "/check"},
+		{path: "/missing"},
+		{path: "/line", body: []string{"a", "b", "third line"}},
+	}
+	for _, req := range &requests {
+		println("request", req.path)
+		resp := s.Handle(req) or err {
+			println("  error:", err.Error())
+			continue
+		}
+		println("  status", resp.status, resp.body.text)
+	}
+	println("served", s.served, "failed", s.failed)
+}

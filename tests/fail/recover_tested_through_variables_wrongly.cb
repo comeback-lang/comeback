@@ -1,0 +1,99 @@
+package main
+
+// The test of what `recover` yielded is one part of a condition, or goes through a variable,
+// and leaves a way on which the result holds nothing.
+
+type Res struct{ name string }
+
+func made(name string) *Res { return new(Res{name: name}) }
+
+func load(n int) *Res {
+	if n > 2 {
+		panic("load")
+	}
+	return made("loaded")
+}
+
+func andValue(n int, quiet bool) (out *Res) {
+	defer func() {
+		if r := recover(); r != none && quiet {
+			out = made("x")
+		}
+	}()
+	return load(n)
+}
+
+func orNone(n int, loud bool) (out *Res) {
+	defer func() {
+		r := recover()
+		if r == none || loud {
+			println(out.name)
+			return
+		}
+		out = made("x")
+	}()
+	return load(n)
+}
+
+func overwritten(n int) (out *Res) {
+	defer func() {
+		panicked := recover() != none
+		panicked = n > 3
+		if panicked {
+			out = made("x")
+		}
+	}()
+	return load(n)
+}
+
+func lent(n int) (out *Res) {
+	defer func() {
+		panicked := recover() != none
+		b := &panicked
+		b = false
+		if panicked {
+			out = made("x")
+		}
+	}()
+	return load(n)
+}
+
+func askedAgain(n int) (out *Res) {
+	defer func() {
+		panicked := recover() != none
+		again := recover() == none
+		if again {
+			println(out.name)
+		}
+		if panicked {
+			out = made("x")
+		}
+	}()
+	return load(n)
+}
+
+func inLoop(n int) (out *Res) {
+	defer func() {
+		for range 2 {
+			if recover() == none {
+				println(out.name)
+			}
+		}
+		out = made("x")
+	}()
+	return load(n)
+}
+
+func turnedTwice(n int) (out *Res) {
+	defer func() {
+		if !!(recover() == none) {
+			out = made("x")
+		}
+	}()
+	return load(n)
+}
+
+func main() {
+	println(andValue(1, true).name, orNone(1, true).name, overwritten(1).name, lent(1).name)
+	println(askedAgain(1).name, inLoop(1).name, turnedTwice(1).name)
+}

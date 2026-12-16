@@ -1,0 +1,5 @@
+panic: the store of check is broken
+  at unrecovered.cb:37:2, in main.Store.check
+  called from unrecovered.cb:34:3, in main.Store.check
+  called from unrecovered.cb:34:3, in main.Store.check
+  called from unrecovered.cb:22:2, in main.main

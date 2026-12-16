@@ -1,0 +1,66 @@
+package main
+
+// A result that a `return` names in its own position stays where it is, also beside values
+// that read it and beside conversions: nothing after it can change it.
+
+type Res struct {
+	name string
+	n    int
+}
+
+func (r inout Res) cleanup() { println("free", r.name) }
+
+func made(name string) *Res { return new(Res{name: name, n: len(name)}) }
+
+func converted(n int32) (p *Res, i int) {
+	p = made("converted")
+	defer func() { println("leaves", p.name) }()
+	return p, int(n)
+}
+
+func measured() (xs []int, n int) {
+	xs = []int{4, 5, 6}
+	defer func() { xs[0]++ }()
+	return xs, len(xs)
+}
+
+func before() (n int, p *Res) {
+	p = made("before")
+	defer func() { println("leaves", p.name) }()
+	return p.n, p
+}
+
+func both() (n int, p *Res, s string) {
+	p = made("both")
+	defer func() { p.name += "!" }()
+	return p.n + 1, p, p.name
+}
+
+func recovers(n int) (xs []int, first int) {
+	defer func() { recover() }()
+	xs = []int{n}
+	return xs, xs[n]
+}
+
+func fails(n int) (p *Res, i int) ! error {
+	p = made("fails")
+	defer func() { println("leaves", p.name) }()
+	return p, p.n
+}
+
+func main() {
+	p, i := converted(7)
+	println(p.name, i)
+	xs, n := measured()
+	println(xs[0], n)
+	m, q := before()
+	println(m, q.name)
+	k, r, s := both()
+	println(k, r.name, s)
+	for n := range 2 {
+		ys, first := recovers(n)
+		println(len(ys), first)
+	}
+	t, j := fails(1) or { return }
+	println(t.name, j)
+}

@@ -1,0 +1,46 @@
+error[E1302]: `one` can recover from a panic, and its result has no name
+  at fail/recover_result_in_parentheses.cb:6:8
+  |
+5 | func one() (int) {
+  |             ~~~ this result has no name
+6 |     defer func() { recover() }()
+  |           ^^^^^^^^^^^^^^^^^^^^^^ this deferred call can stop a panic, and `one` then returns
+  |                    ~~~~~~~~~ `recover` is called here
+  |
+note: a panic ends the function before any `return` is done, so after a recovery the function returns what its named results hold
+help: name the result
+  |
+5 | func one() (out int) {
+  |             +++
+
+error[E1302]: `whole` can recover from a panic, and its result has no name
+  at fail/recover_result_in_parentheses.cb:11:8
+   |
+10 | func whole() (int ! error) {
+   |               ~~~~~~~~~~~ this result has no name
+11 |     defer func() { recover() }()
+   |           ^^^^^^^^^^^^^^^^^^^^^^ this deferred call can stop a panic, and `whole` then returns
+   |                    ~~~~~~~~~ `recover` is called here
+   |
+note: a panic ends the function before any `return` is done, so after a recovery the function returns what its named results hold
+help: name the whole result: the deferred function can then give it an error
+   |
+10 | func whole() (out int ! error) {
+   |               +++
+
+error[E1302]: the function literal can recover from a panic, and its result has no name
+  at fail/recover_result_in_parentheses.cb:17:9
+   |
+16 |     f := func() (bool) {
+   |                  ~~~~ this result has no name
+17 |         defer func() { recover() }()
+   |               ^^^^^^^^^^^^^^^^^^^^^^ this deferred call can stop a panic, and the function literal then returns
+   |                        ~~~~~~~~~ `recover` is called here
+   |
+note: a panic ends the function before any `return` is done, so after a recovery the function returns what its named results hold
+help: name the result
+   |
+16 |     f := func() (out bool) {
+   |                  +++
+
+cb: found 3 errors; run `cb explain E1302` to read more about the first

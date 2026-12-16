@@ -247,30 +247,36 @@ func end(value sink any) {}
 func stopped(p unsafe.Ptr[panicking]) {
 	unsafe {
 		toErrorOutput()
-		switch p.fatal {
-		case fatalBarrier:
+		r := spareStorage()
+		again := p.whole && r.second != unsafe.Null
+		switch {
+		case again:
+			// The first lines of the report are written.
+		case p.fatal == fatalBarrier:
 			write("fatal error: a panic left the cleanup method `")
 			writeText(p.barrier, p.barrier.function)
 			write("`\n")
-			reportAll(p)
-		case fatalReport:
-			r := spareStorage()
-			if r.second == unsafe.Null {
-				write("fatal error: a panic left the method `")
-				writeText(p.barrier, p.barrier.function)
-				write("`, which was called for the text of a panic\n")
-				// The value of this panic is asked for a text too, but only once: the
-				// method that panicked may be its own.
+		case p.fatal == fatalReport:
+			write("fatal error: a panic left the method `")
+			writeText(p.barrier, p.barrier.function)
+			write("`, which was called for the text of a panic\n")
+		default:
+			write("fatal error: cb made a mistake: a panic came out of a call that no panic can leave; please report it\n")
+		}
+		if p.whole {
+			// It came out of the method that a report had called for a text. The value of
+			// this panic is asked for a text too, but only once: the method that panicked
+			// may be its own.
+			if again {
+				write("panic: (the method `Error` of its value panicked too)\n")
+			} else {
 				r.second = p
 				writeValue(unsafe.Addr(&p.value))
-			} else {
-				write("panic: (the method `Error` of its value panicked too)\n")
 			}
 			writeTrace(r.second, false)
 			write("the text was for this panic:\n")
 			writeTrace(r.first, false)
-		case fatalUnknown:
-			write("fatal error: cb made a mistake: a panic came out of a call that no panic can leave; please report it\n")
+		} else {
 			reportAll(p)
 		}
 		flushOutput()

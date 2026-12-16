@@ -1,0 +1,20 @@
+package main
+
+// The method `Error` of the value frees something whose cleanup method panics. The report
+// shows that panic, and the one that the text was for.
+
+type Bomb struct{ n int }
+
+func (b inout Bomb) cleanup() { panic("the cleanup method fails") }
+
+type Err struct{ n int }
+
+func (e Err) Error() string {
+	b := Bomb{n: e.n}
+	println("asked", b.n)
+	return "never seen"
+}
+
+func fails() { panic(Err{n: 1}) }
+
+func main() { fails() }

@@ -97,8 +97,9 @@ jobs:
           printf 'int main(void) { return 0; }\n' > "$RUNNER_TEMP/probe.c"
           if "$CB_CLANG" -fsanitize=address -o "$RUNNER_TEMP/probe" "$RUNNER_TEMP/probe.c"; then
             just sanitize
+            just panics
           else
-            echo "::warning::this clang has no AddressSanitizer runtime; the sanitizer suite did not run"
+            echo "::warning::this clang has no AddressSanitizer runtime; the sanitizer suites did not run"
           fi
 
       # The target wasm32-wasip1 (step 5d), on the Linux x86 jobs: every run case built

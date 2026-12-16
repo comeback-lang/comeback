@@ -1,0 +1,14 @@
+error[E0505]: `or return` would discard the error of `parse(s)`
+  at fail/or_return_beside_named_whole_result.cb:14:16
+   |
+ 8 | func named(s string) (out int ! error) {
+   |                       ~~~~~~~~~~~~~~~ `named` returns a `int ! error`, a type of its own: for `or return` the function itself has to say `!`
+  ...
+14 |     n := parse(s) or return
+   |                   ^^^^^^^^^ `named` cannot return an `error`
+   |
+note: `or return` passes the error on to the caller, which only a function declared with `! error` can do
+help: return the error as the value of `out`: `or err { return err }`
+help: or name the value alone, `(out int) ! error`: for `or return` the function itself has to say `!`
+
+cb: found 1 error; run `cb explain E0505` to read more about it

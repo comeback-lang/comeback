@@ -1,0 +1,10 @@
+deferred in check 0 check
+release check
+deferred in check 1 check
+release check
+deferred in check 2 check
+release check
+deferred in main
+release a
+release b
+release main

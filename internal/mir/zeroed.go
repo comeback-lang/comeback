@@ -545,7 +545,11 @@ func (v *verifier) zeroedBlock(index int, b Block, z zeroed, g zeroed, report bo
 			}
 			// The entry is made at zero, and the statement that follows stores its
 			// value: nothing may see the map between the two.
-			if next := j + 1; named && next < len(b.Stmts) && b.Stmts[next].Kind == StmtAssign && b.Stmts[next].Rv == RvUse && b.Stmts[next].Fresh && !b.Stmts[next].Drops && samePlace(b.Stmts[next].Dest, s.Dest) {
+			next := j + 1
+			for next < len(b.Stmts) && v.flags(b.Stmts[next]) {
+				next++
+			}
+			if named && next < len(b.Stmts) && b.Stmts[next].Kind == StmtAssign && b.Stmts[next].Rv == RvUse && b.Stmts[next].Fresh && !b.Stmts[next].Drops && samePlace(b.Stmts[next].Dest, s.Dest) {
 				break
 			}
 			fail("an entry of a " + v.name(v.typeAt(s.Base)) + " is made, and the statement that follows does not store its value: the values of the map have no zero value")
@@ -596,7 +600,7 @@ func (v *verifier) zeroedBlock(index int, b Block, z zeroed, g zeroed, report bo
 // lowering writes them: the statement before the grow reads the length of the slice,
 // and each store that follows is one of a first value at that length plus a number
 // written in the statement, 0 to count less one, each once. Only the sums that make
-// those indices stand between. j is the position of the grow in its block.
+// those indices and the changes of drop flags stand between. j is the position of the grow in its block.
 func (v *verifier) grown(b Block, j int, count int64) int64 {
 	f := v.f
 	s := b.Stmts[j]
@@ -618,6 +622,9 @@ func (v *verifier) grown(b Block, j int, count int64) int64 {
 	stored := map[int64]bool{}
 	for k := j + 1; k < len(b.Stmts) && int64(len(stored)) < count; k++ {
 		n := b.Stmts[k]
+		if v.flags(n) {
+			continue
+		}
 		if n.Kind == StmtAssign && n.Rv == RvBinary && temp(n.Dest) {
 			_, again := plus[n.Dest.Root]
 			if n.Op != OpAdd || again || !n.A.Reads() || !samePlace(n.A.Place, LocalPlace(old)) || n.B.Kind != OperandConst {
@@ -638,6 +645,21 @@ func (v *verifier) grown(b Block, j int, count int64) int64 {
 		stored[by] = true
 	}
 	return int64(len(stored))
+}
+
+// flags reports whether a statement does nothing but set a drop flag. The value that moves
+// into a new entry or element has a flag when a panic may find it there or gone, and the
+// flag changes right before the value is stored.
+func (v *verifier) flags(s Stmt) bool {
+	if s.Kind != StmtAssign || s.Rv != RvUse || s.A.Kind != OperandConst || s.Dest.Global || len(s.Dest.Proj) != 0 {
+		return false
+	}
+	for _, flag := range v.f.Flags {
+		if flag.Local == s.Dest.Root {
+			return true
+		}
+	}
+	return false
 }
 
 // parent returns the place that a place is a part of, one step up.
