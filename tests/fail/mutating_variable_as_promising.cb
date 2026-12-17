@@ -1,0 +1,13 @@
+// The variable holds a literal that counts its calls, so its type is a
+// `mutating func`, and it is not stored where the type promises.
+package main
+
+func main() {
+	n := 0
+	next := func() int {
+		n++
+		return n
+	}
+	var f func() int = next
+	println(f())
+}

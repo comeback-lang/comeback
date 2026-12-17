@@ -164,7 +164,7 @@ func TestClassLists(t *testing.T) {
 	if words := KeywordList(); len(words) != 25 || words[0] != "break" || words[24] != "var" {
 		t.Errorf("keywords: %v", words)
 	}
-	if words := ContextualList(); strings.Join(words, " ") != "inout sink view from shared or extern blocking enum unsafe" {
+	if words := ContextualList(); strings.Join(words, " ") != "inout sink view from shared or extern blocking enum unsafe mutating" {
 		t.Errorf("contextual keywords: %v", words)
 	}
 	if ops := OperatorList(); len(ops) != len(operators) || ops[0] != "<<=" {

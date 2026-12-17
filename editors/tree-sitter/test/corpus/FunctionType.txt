@@ -240,3 +240,161 @@ var f func(int) int
           (parameter_declaration
             (type_identifier)))
         (type_identifier)))))
+
+======================
+FunctionType: mutating
+======================
+
+package main
+
+type Counter mutating func() int
+
+type Bank struct {
+	next mutating func() int
+	all  []mutating func(by int)
+}
+
+var mutating int
+
+func each(xs []int, f mutating func(int)) {}
+
+func named(mutating func(int)) {}
+
+func word(mutating int, f func(mutating int) mutating) mutating { return mutating }
+
+func make() mutating func() int? {
+	n := 0
+	return func() int? {
+		n++
+		return n
+	}
+}
+
+func main() {
+	var c mutating /* a comment */ func() int = make
+	_ = (mutating func() int)(c)
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (function_type
+        (parameter_list)
+        (type_identifier))))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (struct_type
+        (field_declaration_list
+          (field_declaration
+            (field_identifier)
+            (function_type
+              (parameter_list)
+              (type_identifier)))
+          (field_declaration
+            (field_identifier)
+            (slice_type
+              (function_type
+                (parameter_list
+                  (parameter_declaration
+                    (identifier)
+                    (type_identifier))))))))))
+  (var_declaration
+    (var_spec
+      (identifier)
+      (type_identifier)))
+  (function_declaration
+    (identifier)
+    (parameter_list
+      (parameter_declaration
+        (identifier)
+        (slice_type
+          (type_identifier)))
+      (parameter_declaration
+        (identifier)
+        (function_type
+          (parameter_list
+            (parameter_declaration
+              (type_identifier))))))
+    (block))
+  (function_declaration
+    (identifier)
+    (parameter_list
+      (parameter_declaration
+        (function_type
+          (parameter_list
+            (parameter_declaration
+              (type_identifier))))))
+    (block))
+  (function_declaration
+    (identifier)
+    (parameter_list
+      (parameter_declaration
+        (identifier)
+        (type_identifier))
+      (parameter_declaration
+        (identifier)
+        (function_type
+          (parameter_list
+            (parameter_declaration
+              (identifier)
+              (type_identifier)))
+          (type_identifier))))
+    (type_identifier)
+    (block
+      (return_statement
+        (expression_list
+          (identifier)))))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (function_type
+      (parameter_list)
+      (optional_type
+        (type_identifier)))
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (int_literal)))
+      (return_statement
+        (expression_list
+          (func_literal
+            (parameter_list)
+            (optional_type
+              (type_identifier))
+            (block
+              (inc_statement
+                (identifier))
+              (return_statement
+                (expression_list
+                  (identifier)))))))))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (var_declaration
+        (var_spec
+          (identifier)
+          (function_type
+            (comment)
+            (parameter_list)
+            (type_identifier))
+          (expression_list
+            (identifier))))
+      (assignment_statement
+        (expression_list
+          (identifier))
+        (expression_list
+          (type_conversion_expression
+            (parenthesized_type
+              (function_type
+                (parameter_list)
+                (type_identifier)))
+            (identifier)))))))

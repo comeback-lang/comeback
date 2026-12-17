@@ -1096,6 +1096,13 @@ func (c *checker) signature(fi int32) {
 			})
 			mode = types.ModeDefault
 		}
+		if mode == types.ModeDefault && g.Flag&syntax.FlagVariadic == 0 && c.tree.Node(c.strip(g.B)).Kind == syntax.NodeFuncType {
+			// A function type written as the type of a parameter in the default mode
+			// is a `mutating func`, with the word or without it: the function is lent
+			// for the call with nothing else reaching it, so it may be any function,
+			// and a call through the parameter is a write of it.
+			t = c.info.Types.Mutating(t)
+		}
 		whole := false
 		if g.Flag&syntax.FlagVar != 0 && mode == types.ModeInout {
 			from, name := c.span(group).Start, ""
@@ -1130,6 +1137,11 @@ func (c *checker) signature(fi int32) {
 				o.Ident = c.tree.ListAt(g.A, k)
 				o.Name = c.tree.Name(o.Ident)
 				c.info.TypeOf[o.Ident] = t
+				c.paramGroup[o.Ident] = group
+			} else if _, known := c.markNoName[fi]; !known && c.tree.Node(c.strip(g.B)).Kind == syntax.NodeFuncType && c.tree.Node(c.strip(g.B)).Flag&syntax.FlagMutating != 0 {
+				c.markNoName[fi] = c.strip(g.B)
+			}
+			if names > 0 {
 			} else if meant != 0 {
 				o.Ident, o.Name = meant, c.tree.Name(meant)
 			}

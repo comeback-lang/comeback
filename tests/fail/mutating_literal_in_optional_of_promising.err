@@ -1,0 +1,16 @@
+error[E0402]: `func() int { ...` may change what it captured, but variable `next` is `(func() int)?`, and a `func() int` promises that a call changes nothing
+  at fail/mutating_literal_in_optional_of_promising.cb:7:27
+  |
+7 |     var next (func() int)? = func() int {
+  |              ~~~~~~~~~~~~~ variable `next` is declared here
+  |                              ^^^^^^^^^^^^ this is a `mutating func() int`
+8 |         n++
+  |         ~ the literal changes `n` here, a variable of the function around it
+  |
+note: a function type without `mutating` promises that calling the function changes nothing the function captured, so a function of such a type can be called through a place that is only read. A function that keeps a state of its own has a `mutating func` type, and a call through a value of that type needs the place that holds it for writing
+help: say in the type that the function may change what it captured
+  |
+7 |     var next (mutating func() int)? = func() int {
+  |               ++++++++
+
+cb: found 1 error; run `cb explain E0402` to read more about it

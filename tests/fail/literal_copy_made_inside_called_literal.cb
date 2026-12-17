@@ -2,7 +2,7 @@ package main
 
 func nested() int {
 	n := 0
-	fs := []func(){}
+	fs := []mutating func(){}
 	func() {
 		fs = append(fs, func() { n++ })
 	}()

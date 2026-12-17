@@ -5,8 +5,8 @@ language with Go's syntax, whose compiler explains every mistake it finds.
 
 ## What it does
 
-* Highlights `.cb` files, with the ownership words (`inout`, `sink`, `shared`, `view`,
-  `from`, the borrow `&`, `clone`) and the words of absence (`or`, the `?` of an optional
+* Highlights `.cb` files, with the ownership words (`inout`, `sink`, `mutating`, `shared`,
+  `view`, `from`, the borrow `&`, `clone`) and the words of absence (`or`, the `?` of an optional
   type, the `!` of a result type) in classes of their own, so that a theme can show them
   apart.
 * Comments, brackets, closing pairs and indentation as in Go.

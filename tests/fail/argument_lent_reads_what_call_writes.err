@@ -55,7 +55,7 @@ error[E0814]: `t` is lent for writing and `t.f` is lent to be called by one call
    |     ^ `t` is lent for writing here
    |            ~~~ and `t.f` is lent to be called here
    |
-note: a function value may change what it captured each time it is called, so a function value that a call is lent has to be the only way the call reaches it, as what it is lent for writing has to be: the function could change or free the value through one argument while it still reads it through the other
+note: a `mutating func` may change what it captured each time it is called, so one that a call is lent has to be the only way the call reaches it, as what it is lent for writing has to be: the function could change or free the value through one argument while it still reads it through the other
 help: give the call values that do not overlap: read or `clone` one of them into a variable before the call
 
 error[E0812]: `t.items` is read while `w` borrows from it for writing

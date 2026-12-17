@@ -2,7 +2,7 @@ package main
 
 type C struct{ n int }
 
-func (c inout C) Bump() func() {
+func (c inout C) Bump() mutating func() {
 	return func() { c.n++ }
 }
 

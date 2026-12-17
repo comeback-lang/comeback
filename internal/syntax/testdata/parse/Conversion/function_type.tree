@@ -1,0 +1,45 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Assign :=
+        left:
+          Ident f
+        right:
+          Call
+            function: Paren
+              FuncType
+                signature: Signature
+                  results:
+                    Param
+                      type: Ident int
+            arguments:
+              Ident one
+      Assign :=
+        left:
+          Ident g
+        right:
+          Call
+            function: Paren
+              FuncType mutating
+                signature: Signature
+                  results:
+                    Param
+                      type: Ident int
+            arguments:
+              Ident f
+      Assign :=
+        left:
+          Ident h
+        right:
+          Call
+            function: OptionalType
+              element: Paren
+                FuncType
+                  signature: Signature
+                    results:
+                      Param
+                        type: Ident int
+            arguments:
+              Ident one

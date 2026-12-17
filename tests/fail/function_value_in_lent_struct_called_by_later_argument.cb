@@ -2,7 +2,7 @@ package main
 
 type Task struct {
 	name string
-	fn   func() int
+	fn   mutating func() int
 }
 
 func use(t Task, n int) int {

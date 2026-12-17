@@ -11,8 +11,8 @@ b0:
 
 nopreempt func main.total(_0 s lent Stack) (_1 int) {
     _2 sum int
-    _3 lent func(int)
-    _4 add lent func(int)
+    _3 lent mutating func(int)
+    _4 add lent mutating func(int)
     _5 lent []int
     _6 int
     _7 int

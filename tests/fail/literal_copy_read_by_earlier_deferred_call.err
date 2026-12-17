@@ -3,7 +3,7 @@ error[E0818]: `n` is read by a deferred call after a function literal that chang
   |
 6 |     defer func() { println(n) }()
   |                            ^ this runs when the function returns: it reads the `n` of the function, which the literal never changes
-7 |     fs := []func(){}
+7 |     fs := []mutating func(){}
 8 |     fs = append(fs, func() { n++ })
   |                     ~~~~ this literal may run later, so it holds a copy of `n`
   |                              ~~~ and it changes that copy here

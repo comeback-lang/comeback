@@ -4,7 +4,7 @@ package main
 func main() {
 	n := 0
 	p := &n
-	fs := []func() int{}
+	fs := []mutating func() int{}
 	fs = append(fs, func() int {
 		n++
 		return n

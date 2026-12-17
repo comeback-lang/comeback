@@ -4,7 +4,7 @@ func show(n int) {
 	println(n)
 }
 
-func run() func() {
+func run() mutating func() {
 	n := 0
 	inc := func() { n++ }
 	defer func() { show(n) }()

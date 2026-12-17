@@ -1169,6 +1169,31 @@ a variable of type Editor is asked for: in both cases a function that grows its
 parameter could be stored where the other type lets a window be lent. Between two
 function types that both have a name, the conversion is written out: Editor(w).
 
+The type of a function also says whether a call may change what the function captured.
+A func() int promises that it changes nothing, so it is called through any place that
+can be read. A function literal that assigns a variable of the function around it,
+lends one for writing or calls a mutating func it captured, and a method value of a
+method with an inout receiver, have the type mutating func() int, and a call through
+one is a write of the place that holds it.
+
+    func counter() func() int {
+        n := 0
+        return func() int {
+            n++
+            return n
+        }
+    }
+
+The literal changes n, so it is a mutating func() int, and the result of counter
+promises that a call changes nothing. The declaration says what the function is:
+
+    func counter() mutating func() int {
+
+A function that promises can stand where a mutating func is asked for, never the other
+way round, and a variable that holds the one is not lent with & as a variable of the
+other. A function parameter in the default mode takes both, with the word in its type
+or without it: func each(xs []int, visit func(int)) is given any literal, as in Go.
+
 A type with a name and the type it is made of have the same form and are two types. As
 in Go, a value goes from one to the other by an assignment alone when one of the two has
 no name:
@@ -3272,27 +3297,30 @@ or copy the elements, so that the literal captures a slice that owns them:
     }
 `},
 	{CallNeedsExclusive, "a function value called through a place that can only be read", `
-The type of a function value does not say whether calling it changes what it captured.
-A counter and a pure function have the same type:
+A function type written mutating func is the type of a function that may change what
+it captured, as a counter does:
 
     next := func() int {
         n++
         return n
     }
-    same := func() int { return n }
 
-So every call through a function value counts as a change to the value, and needs the
-same access as a write: the place that holds the function value must be one that the
-caller of the function value may change.
+Every call through a value of such a type counts as a change to the value, and needs
+the same access as a write: the place that holds the function value must be one that
+the caller may change. A function type without the word promises that calling the
+function changes nothing the function captured, and a value of it is called wherever
+it can be read.
 
-A local variable, an inout or sink parameter, and a parameter of a function type in
-the default mode can be called. A function value in a place that is only lent for
-reading cannot: a field of a parameter in the default mode, and a package variable once
-the program is initialized.
+A mutating func in a local variable or in an inout or sink parameter can be called,
+and so can a parameter of a function type in the default mode, which is a mutating
+func with the word or without it: the function is lent for the call, with nothing
+else reaching it. A mutating func in a place that is only lent for reading cannot be
+called: a field of a parameter in the default mode, and a package variable once the
+program is initialized.
 
 Example of the mistake:
 
-    type Button struct{ onClick func() }
+    type Button struct{ onClick mutating func() }
 
     func press(b Button) {
         b.onClick()
@@ -3301,7 +3329,12 @@ Example of the mistake:
 Without the rule, the same function value could be entered twice through two read only
 borrows, and the second call could free something the first still uses.
 
-Lend the struct for writing:
+Where the functions kept in the place change nothing they captured, say so in the
+type, and the call is accepted as it is written:
+
+    type Button struct{ onClick func() }
+
+Where they keep a state of their own, lend the struct for writing:
 
     func press(b inout Button) {
         b.onClick()
@@ -3322,7 +3355,7 @@ exclusively:
 A function that is named by its declaration is not a value in a place, and is called
 from anywhere.
 
-Passing a function value on for a parameter counts as calling it, since the function
+Passing a mutating func on for a parameter counts as calling it, since the function
 that receives it may call it. So call(b.onClick) in press above is the same mistake as
 b.onClick(), and has the same ways out.
 
@@ -3766,9 +3799,11 @@ slice, a map, an owning pointer and every other move type are lent where they ar
 a type that holds a cell is handed over where it is, so those stay rejected, and so
 does an argument written with &.
 
-A function value that a call is lent is lent to be called, and each call of it may
+A mutating func that a call is lent is lent to be called, and each call of it may
 change what it captured. So it has to be the only way the call reaches it, as what is
-lent for writing has to be: twice(bump, bump) is rejected.
+lent for writing has to be: twice(next, next) is rejected for a next that keeps a
+count. A function whose type promises that a call changes nothing, a func() int, is
+lent to be read, and may be passed twice.
 
 The builtins that take two places follow the same rule. swap(&a, &a) and
 swap(&p, &p.next) are rejected, and replace(&x, x) is rejected because the new value

@@ -72,6 +72,9 @@ func (c *checker) funcType(node int32) types.Type {
 	}
 	sig := c.info.Funcs[fi].Sig
 	c.signatureOf(sig, fi)
+	if c.tree.Node(node).Flag&syntax.FlagMutating != 0 {
+		return c.info.Types.Mutating(sig)
+	}
 	return sig
 }
 
@@ -148,6 +151,7 @@ func (c *checker) funcLit(node int32) operand {
 	obj := c.add(Object{Kind: ObjFunc, Func: fi})
 	c.info.Funcs = append(c.info.Funcs, Func{Decl: node, Object: obj, Lit: true, Outer: c.fn, Pkg: c.at, File: c.file})
 	c.signature(fi)
+	writes := len(c.litWrites)
 	saved := c.enter(fi)
 	c.open()
 	f := c.info.Funcs[fi]
@@ -159,15 +163,25 @@ func (c *checker) funcLit(node int32) operand {
 	}
 	c.collectLabels(n.C)
 	c.stmtList(c.tree.Node(n.C).A)
+	// Every place the borrows of the literal are given is known now: what its writes
+	// reach decides whether it is a `mutating func`.
+	c.followAgain(writes)
 	c.ends(fi)
 	c.closeScope()
 	c.leaveFunc(saved)
+	if c.fn < 0 || !c.info.Funcs[c.fn].Lit {
+		// The outermost literal is done: nothing around it follows its writes again.
+		c.litWrites = []litWrite{}
+	}
 	c.captures(fi)
 	if !c.sound(fi) {
 		return invalid()
 	}
 	sig := c.info.Funcs[fi].Sig
 	c.signatureOf(sig, fi)
+	if c.info.Funcs[fi].Mutates {
+		sig = c.info.Types.Mutating(sig)
+	}
 	switch use {
 	case useStored:
 		c.escape(fi, node)
@@ -457,6 +471,10 @@ func (c *checker) methodValue(node int32, x operand, mode types.Mode, sig types.
 	}
 	c.signatureOf(sig, fi)
 	c.asValue[fi] = true
+	if mode == types.ModeInout {
+		// A call of the value changes the receiver it holds.
+		sig = c.info.Types.Mutating(sig)
+	}
 	// The method value of a variable, held in a new local: it borrows the receiver
 	// for as long as the local is only called or lent, like a literal held that way.
 	// A place behind a raw pointer is borrowed the same way: no variable holds it,
@@ -515,7 +533,7 @@ func (c *checker) unbind(obj int32) {
 func (c *checker) callValue(node int32, f operand) operand {
 	T := &c.info.Types
 	n := c.tree.Node(node)
-	fi, known := c.funcOf[T.Underlying(f.typ)]
+	fi, known := c.funcOf[T.Promising(T.Underlying(f.typ))]
 	if !known {
 		c.rest(n.B, 0)
 		return invalid()
@@ -537,13 +555,22 @@ func (c *checker) alone(node int32, f operand, doing string) bool {
 		// names for one type is still that place, and is held to the rule.
 		return true
 	}
+	if !c.info.Types.IsMutating(f.typ) {
+		// The type promises that a call changes nothing the function captured: the
+		// place is only read.
+		return true
+	}
 	o := c.info.Objects[f.root]
 	o.Name = c.asWritten(f.root)
 	direct := c.tree.Node(c.bare(node)).Kind == syntax.NodeIdent
+	how := changeCall
+	if doing != "called" {
+		how = changePass
+	}
 	d := diag.Diagnostic{
 		Code:    diag.CallNeedsExclusive,
 		Primary: diag.Label{Span: c.span(node), Text: "the function may change what it captured"},
-		Notes:   []string{"the type of a function does not say whether calling it changes what it captured, so every call through a function value counts as a write to the place that holds it"},
+		Notes:   []string{"a `mutating func` may change what it captured, so every call through a value of such a type counts as a write to the place that holds it; a parameter of a function type in the default mode is one, with the word or without it"},
 	}
 	if doing != "called" {
 		d.Notes = append(d.Notes, "a function that is passed for a parameter is lent to be called, which counts as a call")
@@ -552,7 +579,7 @@ func (c *checker) alone(node int32, f operand, doing string) bool {
 	case o.Func == -1 && !c.starting():
 		d.Message = "`" + c.text(node) + "` cannot be " + doing + ": it is held in the package variable `" + o.Name + "`, which is read only once the program is initialized"
 		d.Related = []diag.Label{{Span: c.span(o.Ident), Text: "`" + o.Name + "` is a package variable"}}
-		d.Help = []string{"for a choice among functions that are known, call them by name in a `switch`; a function that is passed along goes through a parameter"}
+		d.Help = []string{"where the function that is kept there changes nothing it captured, its type is written without `mutating`, and it is called from anywhere", "for a choice among functions that are known, call them by name in a `switch`; a function that is passed along goes through a parameter"}
 		c.report(d)
 		return false
 	case o.Param && o.Mode == types.ModeDefault && direct && o.Func >= 0 && c.info.Funcs[o.Func].Recv == f.root:
@@ -567,7 +594,10 @@ func (c *checker) alone(node int32, f operand, doing string) bool {
 		c.report(d)
 		return false
 	case o.Param && o.Mode == types.ModeDefault && direct:
-		// A function parameter in the default mode lends the function exclusively.
+		// A function parameter in the default mode lends the function exclusively. A
+		// literal that calls the parameter of a function around it may change what
+		// that function captured, as one that calls any other `mutating func` may.
+		c.changes(f.root, node, how)
 	case c.locked(f.root):
 		what := "the " + c.what(f.root) + " `" + o.Name + "`, which is read only"
 		if !o.Param {
@@ -578,9 +608,23 @@ func (c *checker) alone(node int32, f operand, doing string) bool {
 		if o.Param {
 			d.Help = []string{c.modeHelp(f.root, types.ModeInout)}
 		}
+		if direct && !o.Param {
+			// The borrow itself is what is called: it is not reached through itself.
+			d.Message = "`" + c.text(node) + "` cannot be " + doing + ": it is a borrow that only reads what it refers to"
+			d.Related = []diag.Label{{Span: c.span(o.Ident), Text: "`" + o.Name + "` is declared here, and it lends for reading"}}
+			if src := o.Source; src != 0 && src != f.root && c.info.Objects[src].Ident != 0 {
+				s := c.info.Objects[src]
+				d.Related[0].Text = "`" + o.Name + "` is declared here, and it lends `" + c.asWritten(src) + "` for reading"
+				if (s.Param && s.Mode == types.ModeDefault && c.info.Types.Under(s.Type) == types.KindFunc) || !c.locked(src) {
+					d.Help = []string{"call `" + c.asWritten(src) + "` itself, which is a write of it"}
+				}
+			}
+		}
+		d.Help = append(d.Help, "where the function that is kept there changes nothing it captured, its type is written without `mutating`, and it is called through any place that can be read")
 		c.report(d)
 		return false
 	default:
+		c.changes(f.root, node, how)
 		c.wrote(f.root, node)
 	}
 	return true

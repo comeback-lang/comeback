@@ -19,7 +19,7 @@ type T struct {
 	items []int
 	names []string
 	count Count
-	f     func() int
+	f     mutating func() int
 }
 
 type Grower interface {

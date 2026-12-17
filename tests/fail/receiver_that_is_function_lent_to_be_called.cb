@@ -1,6 +1,6 @@
 package main
 
-type Handler func(code int)
+type Handler mutating func(code int)
 
 func twice(f func(code int), code int) {
 	f(code)

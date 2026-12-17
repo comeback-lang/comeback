@@ -44,7 +44,7 @@ func total(xs []int) int {
 }
 
 // keep returns a method value, which then owns a copy of the point it was made of.
-func keep(p unsafe.Ptr[Point]) func(int) {
+func keep(p unsafe.Ptr[Point]) mutating func(int) {
 	unsafe {
 		set := p.Set
 		return set

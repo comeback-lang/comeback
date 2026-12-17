@@ -453,9 +453,29 @@ var ownershipRules = []rule{
 		fails: []string{"closure_grows_lent_slice", "closure_grows_beside_window", "closure_grows_ranged_slice", "closure_lent_twice", "borrow_beside_writing_closure", "literal_captures_slice_and_its_writer", "literal_passes_on_writer_in_loop", "literal_captures_receiver_and_method_value", "literal_lends_two_writers", "deferred_call_beside_writing_literal", "window_rebound_while_captured", "window_rebound_while_captured_for_writing"},
 	},
 	{
-		section: functions, rule: "Calling a function value needs exclusive access to the place that holds it",
-		runs:  []use{{"callbacks", "b.handlers[i](text)"}, {"closures_places", "b.click(b.label)"}, {"method_calls_receiver_that_is_function", "func (h inout Handler) Serve(code int) {"}, {"converted_places", "Run(h.run)(2)"}},
-		fails: []string{"function_value_in_read_only_field", "function_value_in_package_variable_called", "function_value_in_field_lent_to_be_called", "function_value_in_package_variable_lent", "receiver_that_is_function_called", "receiver_that_is_function_lent_to_be_called", "method_that_calls_receiver_through_read_only_interface", "function_value_under_conversion_called"},
+		section: functions, rule: "A call through a `mutating func` needs exclusive access to the place that holds it, and so does lending it to a call",
+		runs:  []use{{"callbacks", "b.handlers[i](text)"}, {"closures_places", "b.click(b.label)"}, {"method_calls_receiver_that_is_function", "func (h inout Handler) Serve(code int) {"}, {"mutating_function_values", "func (b inout Button) Press() int { return b.click() }"}, {"mutating_function_values", "println(drain(&next, 3))"}, {"converted_places", "Run(h.run)(2)"}},
+		fails: []string{"function_value_in_read_only_field", "function_value_in_package_variable_called", "function_value_in_field_lent_to_be_called", "function_value_in_package_variable_lent", "receiver_that_is_function_called", "receiver_that_is_function_lent_to_be_called", "method_that_calls_receiver_through_read_only_interface", "mutating_function_in_table_called", "mutating_parameter_called_as_interface_value", "mutating_function_lent_twice_to_one_call", "mutating_parameter_lent_twice_to_one_call", "mutating_function_called_through_borrow", "function_value_under_conversion_called"},
+	},
+	{
+		section: functions, rule: "A `func(...)` promises that a call changes nothing the function captured: it is called through every place that can be read, and one function may be lent twice to one call",
+		runs:     []use{{"function_types_that_promise", "func (r Route) accepts(code int) bool { return r.check(code) }"}, {"function_types_that_promise", "println(table[0](4), table[1](4), table[2](4))"}, {"function_types_that_promise", "println(both(inc, inc, 1))"}, {"function_types_that_promise", "func (f HandlerFunc) Serve(code int) int { return f(code) }"}},
+		onlyRuns: "the row allows; what must not get such a type is in the rows after it",
+	},
+	{
+		section: functions, rule: "A function literal that assigns, lends for writing or calls what it captured, and a method value of an `inout` method, are of a `mutating func` type and are not stored where the type promises",
+		runs:  []use{{"mutating_function_values", "each(xs, func(x int) { sum += x })"}, {"mutating_function_values", "inner := func() { hits++ }"}, {"mutating_function_values", "var add mutating func(int) = keep()"}},
+		fails: []string{"mutating_literal_returned_as_promising", "mutating_literal_in_promising_field", "mutating_literal_that_lends_capture", "mutating_literal_that_calls_mutating_capture", "mutating_literal_that_calls_parameter_around_it", "mutating_literal_around_literal_in_promising_field", "mutating_method_value_as_promising", "mutating_literal_converted_to_promising_type", "mutating_literal_writes_through_second_place", "mutating_literal_writes_before_second_place", "mutating_literal_calls_function_in_slice", "mutating_variable_as_promising", "mutating_literal_in_optional_of_promising", "mutating_literal_in_field_of_declared_type", "escaping_literal_writes_package_variable_through_window"},
+	},
+	{
+		section: functions, rule: "A function that promises stands where a `mutating func` is asked for, never the other way round; a variable of the one type is not lent for writing as the other, and in an interface value they are two types",
+		runs:  []use{{"function_types_that_promise", "var next mutating func(int) int = double"}, {"mutating_function_values", "if _ := a.(func() int) {"}, {"function_types_that_promise", "if _ := a.(mutating func(int) int) {"}},
+		fails: []string{"promising_variable_lent_as_mutating"},
+	},
+	{
+		section: functions, rule: "A function type written as the type of a parameter in the default mode is a `mutating func`, with the word or without it; a variadic parameter and a `sink` parameter have the type that is written, and a function literal is not written with the word",
+		runs:  []use{{"mutating_function_values", "eachMarked(xs, func(x int) { sum += x })"}, {"function_types_that_promise", "println(sum(double, square, inc))"}},
+		fails: []string{"mutating_literal_for_variadic_parameter", "mutating_literal_for_sink_parameter", "mutating_word_on_function_literal", "mutating_word_called_as_parameter_name", "mutating_variable_of_wrong_signature"},
 	},
 	{
 		section: functions, rule: "A method value holds its receiver by the rules for function literals; a method with a `sink` receiver has none",

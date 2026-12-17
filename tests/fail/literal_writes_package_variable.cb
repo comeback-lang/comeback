@@ -2,7 +2,7 @@ package main
 
 var count = 0
 
-var bump func()? = none
+var bump (mutating func())? = none
 
 func init() {
 	bump = func() { count++ }

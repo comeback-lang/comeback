@@ -12,7 +12,7 @@ func (f File) Read() int { return f.fd }
 
 func open(fd int) File { return File{fd: fd} }
 
-func keep(f sink func() int) func() int { return f }
+func keep(f sink mutating func() int) mutating func() int { return f }
 
 type Conn struct {
 	name string

@@ -27,7 +27,7 @@ func maker(c Counter) func() int {
 	return c.Get
 }
 
-func adder(start int) func(int) int {
+func adder(start int) mutating func(int) int {
 	sum := start
 	return func(k int) int {
 		sum += k
@@ -35,7 +35,7 @@ func adder(start int) func(int) int {
 	}
 }
 
-func compose(f sink func(int) int, g sink func(int) int) func(int) int {
+func compose(f sink mutating func(int) int, g sink mutating func(int) int) mutating func(int) int {
 	return func(x int) int { return g(f(x)) }
 }
 
@@ -61,7 +61,7 @@ func main() {
 	dbl := func(x int) int { return x * 2 }
 	both := compose(inc, dbl)
 	println(both(3))
-	fs := []func(int) int{}
+	fs := []mutating func(int) int{}
 	fs = append(fs, adder(100))
 	inc2 := func(x int) int { return x + 1 }
 	fs = append(fs, compose(a, inc2))

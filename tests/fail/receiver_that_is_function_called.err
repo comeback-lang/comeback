@@ -6,7 +6,7 @@ error[E0808]: `h` cannot be called: it is the receiver of `Serve`, which is lent
 6 |     h(code)
   |     ^ the function may change what it captured
   |
-note: the type of a function does not say whether calling it changes what it captured, so every call through a function value counts as a write to the place that holds it
+note: a `mutating func` may change what it captured, so every call through a value of such a type counts as a write to the place that holds it; a parameter of a function type in the default mode is one, with the word or without it
 note: a call of `Serve` does not say that it writes: it is accepted on a value that can only be read, through an interface value too. A method that calls its receiver therefore takes it `inout`, and its callers then need the place that holds the function for writing
 help: to call the receiver, declare it `inout`: `h inout Handler`; a call of the method is written as before
 

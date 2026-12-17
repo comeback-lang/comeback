@@ -1355,9 +1355,19 @@ func (c *checker) overlap(ls loans, x clash) {
 		d.Help = []string{"give the call values that do not overlap: read or `clone` one of them into a variable before the call"}
 		if p.called || q.called {
 			// A function value that the call is lent in order to call it.
-			d.Notes = []string{"a function value may change what it captured each time it is called, so a function value that a call is lent has to be the only way the call reaches it, as what it is lent for writing has to be: the function could change or free the value through one argument while it still reads it through the other"}
+			d.Notes = []string{"a `mutating func` may change what it captured each time it is called, so one that a call is lent has to be the only way the call reaches it, as what it is lent for writing has to be: the function could change or free the value through one argument while it still reads it through the other"}
 			if first == second && p.called && q.called {
 				d.Help = []string{"pass the function value once: the function may call one parameter as often as it needs"}
+			}
+			for _, at := range []mir.Place{p.place, q.place} {
+				if at.Global || len(at.Proj) > 0 {
+					continue
+				}
+				if l := c.f.Locals[at.Root]; l.Kind == mir.LocalParam && l.Dependent && !l.Ref && c.p.Types.IsMutating(l.Type) && l.Name != "" {
+					// The parameter may have been written without the word.
+					d.Notes = append(d.Notes, "`"+l.Name+"` is a `mutating func`: a parameter of a function type in the default mode is one, with the word or without it, since the function is lent for the call with nothing else reaching it")
+					break
+				}
 			}
 		}
 		if name := c.text(p.by); name != "" && p.how.changes() && first != second {

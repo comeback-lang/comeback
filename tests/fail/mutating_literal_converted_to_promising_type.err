@@ -1,0 +1,12 @@
+error[E0408]: `func(x int) int { ...`, which is of type `mutating func(int) int`, cannot be converted to `Handler`
+  at fail/mutating_literal_converted_to_promising_type.cb:9:7
+   |
+ 9 |     h := Handler(func(x int) int {
+   |          ^^^^^^^^^^^^^^^^^^^^^^^^^ this may change what it captured, and a `Handler` promises that a call changes nothing
+10 |         seen += x
+   |         ~~~~ the literal changes `seen` here, a variable of the function around it
+   |
+note: a function type without `mutating` promises that calling the function changes nothing the function captured, so a function of such a type can be called through a place that is only read: a function that may change what it captured is never converted to one
+help: a type for functions that may change what they captured says so in its declaration: `type Handler mutating func(int) int`; a method of such a type that calls its receiver takes it `inout`
+
+cb: found 1 error; run `cb explain E0408` to read more about it

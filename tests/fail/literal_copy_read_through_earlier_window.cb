@@ -4,7 +4,7 @@ package main
 func main() {
 	a := [3]int{1, 2, 3}
 	w := a[0:2]
-	fs := []func(){}
+	fs := []mutating func(){}
 	fs = append(fs, func() { a[0] = 9 })
 	fs[0]()
 	println(w[0])

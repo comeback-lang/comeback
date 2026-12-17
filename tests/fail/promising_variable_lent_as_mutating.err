@@ -1,0 +1,13 @@
+error[E0402]: `&b.f` lends a `func() int`, but parameter `dst` of `set` is `mutating func() int`
+  at fail/promising_variable_lent_as_mutating.cb:19:6
+   |
+ 7 | func set(dst inout mutating func() int) {
+   |          ~~~ parameter `dst` of `set` is declared here
+  ...
+19 |     set(&b.f)
+   |         ^^^^ what is lent with `&` can be assigned: `b.f` could be given a function that changes what it captured
+   |
+note: a function that changes nothing it captured can stand where a `mutating func` is asked for, but a variable that holds one cannot be lent for writing as if it held the other: what is stored in it through `mutating func() int` may change what it captured, and `b.f` is of a type through which a function is called while others read the place
+help: declare a variable of type `mutating func() int`, and lend that
+
+cb: found 1 error; run `cb explain E0402` to read more about it

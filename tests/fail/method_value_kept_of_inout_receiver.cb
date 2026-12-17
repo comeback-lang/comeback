@@ -4,7 +4,7 @@ type C struct{ n int }
 
 func (c inout C) Inc() { c.n++ }
 
-func (c inout C) Handler() func() {
+func (c inout C) Handler() mutating func() {
 	return c.Inc
 }
 

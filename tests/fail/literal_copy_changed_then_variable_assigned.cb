@@ -1,6 +1,6 @@
 package main
 
-func make() func() int {
+func make() mutating func() int {
 	n := 0
 	inc := func() int {
 		n++

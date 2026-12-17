@@ -119,8 +119,8 @@ interpreted_string_lit = `"` { unicode_value | byte_value } `"` .
 // ---- Source files
 //
 // Besides the keywords above, comeback has contextual keywords: inout, sink, view, from,
-// shared, or, extern, blocking, enum and unsafe. The lexer returns them as identifiers,
-// and they are keywords only where a production below names them.
+// shared, or, extern, blocking, enum, unsafe and mutating. The lexer returns them as
+// identifiers, and they are keywords only where a production below names them.
 //
 // A directive is a line comment that starts with //cb: and no space, on a line of its
 // own in the lines directly above a top level declaration, after the doc comment of
@@ -230,9 +230,15 @@ MapType   = "map" "[" PlainType "]" CoreType .
 // *T is a pointer that owns a T. A function type reaches as far as its signature does:
 // func() int? returns an optional number, and a function that may be missing is
 // written (func() int)?.
+//
+// A call through a func(...) changes nothing the function captured. mutating func(...)
+// is the type of a function that may: a literal that assigns a variable of the function
+// around it, or a method value of a method with an inout receiver. The word is a
+// keyword only where func follows it, so in (mutating func()) it is the mark of the
+// type and not the name of a parameter. A function literal is not written with it.
 
 PointerType  = "*" CoreType .
-FunctionType = "func" Signature .
+FunctionType = [ "mutating" ] "func" Signature .
 
 // An interface lists methods, or the member types of a closed union, or both. The mode
 // before the name of a method is the mode of its receiver.

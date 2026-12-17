@@ -10,7 +10,7 @@ type Counter struct{ n int }
 func (c Counter) Get() int { return c.n }
 
 // A count that only the literal uses.
-func counter() func() int {
+func counter() mutating func() int {
 	n := 0
 	return func() int {
 		n++
@@ -19,8 +19,8 @@ func counter() func() int {
 }
 
 // Each turn of a loop has its variables for itself.
-func turns() []func() int {
-	fs := []func() int{}
+func turns() []mutating func() int {
+	fs := []mutating func() int{}
 	for i := 0; i < 3; i++ {
 		fs = append(fs, func() int { return i })
 	}
@@ -56,7 +56,7 @@ func shared() int {
 }
 
 // The literal changes one field of its copy, and the function reads another.
-func fields() (func() int, int) {
+func fields() (mutating func() int, int) {
 	p := Point{x: 1, y: 2}
 	f := func() int {
 		p.x++

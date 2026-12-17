@@ -1,9 +1,9 @@
 package main
 
 // an escaping literal called twice: each inner literal gets a copy of the copy
-func factory() func() func() int {
+func factory() mutating func() mutating func() int {
 	n := 0
-	return func() func() int {
+	return func() mutating func() int {
 		return func() int {
 			n++
 			return n

@@ -1,6 +1,6 @@
 package main
 
-func factory() func() func() int {
+func factory() mutating func() func() int {
 	n := 0
 	return func() func() int {
 		n++

@@ -6,7 +6,7 @@ func show(xs []int) { println(len(xs)) }
 // defer a second one. Nothing writes `f`, and the message does not say so.
 func main() {
 	st := []int{1, 2, 3, 4, 5}
-	f := show
+	var f mutating func([]int) = show
 	for i := 0; i < 2; i++ {
 		defer f(st[i : i+3])
 	}

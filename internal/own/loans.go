@@ -322,7 +322,6 @@ func (ls *loans) windowVar(p mir.Place) bool {
 // each place it is given to reach where it is, and one for each value it is lent.
 func (ls *loans) lent(s mir.Stmt) []loan {
 	out := []loan{}
-	T := ls.p.Types
 	captures := ls.deferredCaptures(s)
 	for i, arg := range s.Passed() {
 		o := arg.Value
@@ -343,8 +342,9 @@ func (ls *loans) lent(s mir.Stmt) []loan {
 		case mir.PassInout:
 			l.kind = loanExcl
 		case mir.PassLend:
-			if T.Under(o.Type) == types.KindFunc {
-				// A function that is lent is called, which needs it alone.
+			if mir.Mutates(ls.p, ls.f, o) {
+				// A function that is lent is called, and one that may change what
+				// it captured needs it alone.
 				l.kind = loanExcl
 			}
 		default:
@@ -680,9 +680,8 @@ type through struct {
 func (ls *loans) writes(b int, j int) []through {
 	out := []through{}
 	f := ls.f
-	T := ls.p.Types
 	called := func(arg mir.Arg) bool {
-		return arg.Pass == mir.PassLend && arg.Value.Reads() && T.Under(arg.Value.Type) == types.KindFunc
+		return arg.Pass == mir.PassLend && arg.Value.Reads() && mir.Mutates(ls.p, f, arg.Value)
 	}
 	bits := func(p mir.Place) bool {
 		return !p.Global && len(p.Proj) == 0 && f.Locals[p.Root].Dependent && !f.Locals[p.Root].Ref
@@ -703,7 +702,7 @@ func (ls *loans) writes(b int, j int) []through {
 		if t.Kind == mir.TermFind && t.Mut && t.A.Reads() && !(len(t.Dests) == 1 && ls.whole(t.Dests[0]) >= 0) {
 			out = append(out, through{place: t.A.Place, span: pick(t.A, t.Span)})
 		}
-		if t.Kind == mir.TermCallValue && t.A.Reads() {
+		if t.Kind == mir.TermCallValue && t.A.Reads() && mir.Mutates(ls.p, f, t.A) {
 			out = append(out, through{place: t.A.Place, span: pick(t.A, t.Span)})
 		}
 		return out
@@ -1052,8 +1051,13 @@ func (ls *loans) termAccesses(b int) []access {
 			captures = int(ls.p.Funcs[t.Func].Captures)
 		}
 		if t.Kind == mir.TermCallValue && t.A.Reads() {
-			// The function may change what it captured: the call needs it alone.
-			out = append(out, access{place: t.A.Place, how: accLendMut, span: pick(t.A, t.Span)})
+			// A `mutating func` may change what it captured: the call needs it alone.
+			// Any other function value is lent to the call to be read.
+			how := accLend
+			if mir.Mutates(ls.p, ls.f, t.A) {
+				how = accLendMut
+			}
+			out = append(out, access{place: t.A.Place, how: how, span: pick(t.A, t.Span)})
 		}
 		for i, arg := range t.Args {
 			o := arg.Value
@@ -1067,8 +1071,9 @@ func (ls *loans) termAccesses(b int) []access {
 			case arg.Pass == mir.PassCopy && ls.p.Types.IsCopy(o.Type) && !ls.p.Types.HoldsCell(o.Type):
 				// The function gets the bytes, read before it is lent anything.
 				a.value = true
-			case arg.Pass == mir.PassLend && ls.p.Types.Under(o.Type) == types.KindFunc:
-				// A function that is lent is called, which needs it alone.
+			case arg.Pass == mir.PassLend && mir.Mutates(ls.p, ls.f, o):
+				// A function that is lent is called, and one that may change what it
+				// captured needs it alone.
 				a.how = accLendMut
 				a.called = true
 			case arg.Pass == mir.PassLend || arg.Pass == mir.PassRef:

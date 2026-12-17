@@ -4,7 +4,7 @@ package main
 func main() {
 	n := 0
 	show := func() { println(n) }
-	fs := []func(){}
+	fs := []mutating func(){}
 	fs = append(fs, func() { n++ })
 	fs[0]()
 	show()

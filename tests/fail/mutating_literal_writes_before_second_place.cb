@@ -1,0 +1,16 @@
+// The write through the window comes first, and the window is given the slice of the
+// function around it afterwards. The literal is called more than once, so the write
+// of the next call may go to that slice: the order of the two does not matter.
+package main
+
+func main() {
+	xs := []int{1, 2, 3}
+	var f func() int = func() int {
+		own := []int{0, 0}
+		w := &own[0:2]
+		w[0] = 9
+		w = &xs[0:2]
+		return w[0]
+	}
+	println(f(), xs[0])
+}

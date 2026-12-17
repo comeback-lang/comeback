@@ -49,7 +49,7 @@ const (
 	NodeMethodSpec    // a method an interface asks for; Flag: FlagInout or FlagSink for the mode of its receiver, FlagVar for `inout var`
 	NodeUnion         // `A | B | C` in an interface; also one type alone, embedded or a single member
 	NodePointerType   // `*T`
-	NodeFuncType      // `func` and a signature
+	NodeFuncType      // `func` and a signature; Flag: FlagMutating for `mutating func`
 	NodeInstance      // a type name with type arguments, as in `unsafe.Ptr[int]`
 	// A closed enum, `enum U { ... }`, which only a type declaration may hold. The
 	// underlying type is absent when it is left out. The members are NodeConstSpec, as
@@ -113,6 +113,7 @@ const (
 	FlagDot // an import spec written with a dot in place of a name
 	FlagUnsafe
 	FlagExtern
+	FlagMutating // a function type written `mutating func`
 )
 
 // Node is one node of the syntax tree. Nodes refer to each other by index, never by
@@ -394,7 +395,7 @@ func dumpNode(b *strings.Builder, t Tree, index int32, depth int, label string) 
 		{FlagVariadic, "variadic"}, {FlagGrouped, "grouped"}, {FlagAlias, "alias"},
 		{FlagEllipsis, "ellipsis"}, {FlagEmbedded, "embedded"}, {FlagDefault, "default"},
 		{FlagInout, "inout"}, {FlagSink, "sink"}, {FlagVar, "var"}, {FlagDot, "dot"},
-		{FlagUnsafe, "unsafe"}, {FlagExtern, "extern"},
+		{FlagUnsafe, "unsafe"}, {FlagExtern, "extern"}, {FlagMutating, "mutating"},
 	} {
 		if n.Flag&flag.bit != 0 {
 			b.WriteString(" " + flag.text)

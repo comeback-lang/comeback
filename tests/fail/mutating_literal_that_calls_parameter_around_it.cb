@@ -1,0 +1,16 @@
+package main
+
+// A function parameter in the default mode is a mutating func, so a literal that
+// calls it may change what it captured.
+func apply(f func(int) int, n int) int {
+	var twice func() int = func() int { return f(f(n)) }
+	return twice()
+}
+
+func main() {
+	total := 0
+	println(apply(func(x int) int {
+		total += x
+		return total
+	}, 3))
+}

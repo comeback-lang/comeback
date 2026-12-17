@@ -1,0 +1,17 @@
+package main
+
+func runAll(steps ...func() int) int {
+	sum := 0
+	for i := range steps {
+		sum += steps[i]()
+	}
+	return sum
+}
+
+func main() {
+	k := 0
+	println(runAll(func() int {
+		k++
+		return k
+	}))
+}

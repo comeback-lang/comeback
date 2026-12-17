@@ -39,7 +39,7 @@ type parser struct {
 
 // contextual lists the words comeback adds to Go's keywords. They are keywords only where
 // the grammar expects them; the lexer returns them as identifiers.
-var contextual = []string{"inout", "sink", "view", "from", "shared", "or", "extern", "blocking", "enum", "unsafe"}
+var contextual = []string{"inout", "sink", "view", "from", "shared", "or", "extern", "blocking", "enum", "unsafe", "mutating"}
 
 // Parse builds the syntax tree of a build from its tokens: one file, or the files of a
 // program one after the other, each ended by its EOF token. The parser never looks

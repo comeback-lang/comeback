@@ -1,7 +1,7 @@
 package main
 
 func main() {
-	gs := []func(){}
+	gs := []mutating func(){}
 	f := func(k inout int) {
 		gs = append(gs, func() { k++ })
 	}

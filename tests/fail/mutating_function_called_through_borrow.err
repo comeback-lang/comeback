@@ -1,0 +1,13 @@
+error[E0808]: `n` cannot be called: it is a borrow that only reads what it refers to
+  at fail/mutating_function_called_through_borrow.cb:7:9
+  |
+6 |     n := &next
+  |     ~ `n` is declared here, and it lends `next` for reading
+7 |     return n()
+  |            ^ the function may change what it captured
+  |
+note: a `mutating func` may change what it captured, so every call through a value of such a type counts as a write to the place that holds it; a parameter of a function type in the default mode is one, with the word or without it
+help: call `next` itself, which is a write of it
+help: where the function that is kept there changes nothing it captured, its type is written without `mutating`, and it is called through any place that can be read
+
+cb: found 1 error; run `cb explain E0808` to read more about it

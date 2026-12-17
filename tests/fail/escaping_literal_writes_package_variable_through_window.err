@@ -1,0 +1,13 @@
+error[E0410]: a function literal that escapes cannot write the package variable `table`
+  at fail/escaping_literal_writes_package_variable_through_window.cb:14:3
+   |
+10 |     hook = func() {
+   |            ~~~~ this function literal is stored, returned or given away, so it owns what it captures
+  ...
+14 |         w[0]++
+   |         ^^^^ `w` borrows from `table`, and this may run after the program is initialized
+   |
+note: package variables are written only while the program is initialized: by their own values and by `init`; a function value that is stored may be called later, wherever it is written
+help: compute the value while the program is initialized, or pass the variable to the function as an `inout` parameter
+
+cb: found 1 error; run `cb explain E0410` to read more about it

@@ -930,6 +930,21 @@ func RootType(p Program, f Func, place Place) types.Type {
 	return f.Locals[place.Root].Type
 }
 
+// Mutates reports whether an operand reads a function value that may change what it
+// captured. The type of the place decides, and not the type the operand is read as: a
+// function that promises to change nothing is still one when it is lent to a parameter
+// of a `mutating func` type, so a call through it there is a read of its place.
+func Mutates(p Program, f Func, o Operand) bool {
+	if !o.Reads() {
+		return p.Types.IsMutating(o.Type)
+	}
+	t := PlaceType(p, f, o.Place)
+	if t == types.Invalid {
+		return p.Types.IsMutating(o.Type)
+	}
+	return p.Types.IsMutating(t)
+}
+
 // PlaceType returns the type of what a place holds.
 func PlaceType(p Program, f Func, place Place) types.Type {
 	t := RootType(p, f, place)

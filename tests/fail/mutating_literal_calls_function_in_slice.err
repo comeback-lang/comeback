@@ -1,0 +1,16 @@
+error[E0402]: `func() int { ...` may change what it captured, but variable `first` is `func() int`, which promises that a call changes nothing
+  at fail/mutating_literal_calls_function_in_slice.cb:6:25
+  |
+6 |     var first func() int = func() int {
+  |               ~~~~~~~~~~ variable `first` is declared here
+  |                            ^^^^^^^^^^^^ this is a `mutating func() int`
+7 |         return steps[0]()
+  |                ~~~~~~~~ the literal calls a `mutating func` that `steps` holds here, a variable of the function around it
+  |
+note: a function type without `mutating` promises that calling the function changes nothing the function captured, so a function of such a type can be called through a place that is only read. A function that keeps a state of its own has a `mutating func` type, and a call through a value of that type needs the place that holds it for writing
+help: say in the type that the function may change what it captured
+  |
+6 |     var first mutating func() int = func() int {
+  |               ++++++++
+
+cb: found 1 error; run `cb explain E0402` to read more about it

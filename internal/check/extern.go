@@ -200,7 +200,12 @@ func (c *checker) externSignature(fi int32) {
 func (c *checker) externType(node int32, t types.Type, name string, what string) bool {
 	T := &c.info.Types
 	_, passes := T.CValueOf(t)
-	written := "`" + c.typeName(t) + "`"
+	// A function parameter in the default mode is a `mutating func` whatever is written:
+	// the type is named here as the signature has it.
+	written := "`" + c.typeName(T.Promising(t)) + "`"
+	if kind := c.tree.Node(c.strip(node)); kind.Kind == syntax.NodeFuncType && kind.Flag&syntax.FlagMutating != 0 {
+		written = "`" + c.typeName(t) + "`"
+	}
 	if enum := c.enumInside(t, 0); enum != types.Invalid {
 		// A closed enum, by value or inside a type the signature names: C keeps no
 		// promise about the set.

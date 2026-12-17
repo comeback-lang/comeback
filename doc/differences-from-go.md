@@ -26,11 +26,16 @@ The features themselves are described, with programs, in the pages of the
   such a place, as `row := &grid[i]`, stands for the place and is lent on with `&row`,
   and a function that takes `inout []T` may be used where one that takes
   `inout var []T` is asked for, never the other way round.
-* A method on a function type that calls its receiver declares it `inout` too: calling
-  a function may change what it captured. Go's
-  `func (f HandlerFunc) Serve(code int) { f(code) }` is
-  `func (f inout HandlerFunc) Serve(code int) { f(code) }`, and an interface lists the
-  method as `inout Serve(code int)`.
+* A function type says whether a call may change what the function captured. A
+  `func() int` promises that it changes nothing: it is the type of a named function, of
+  a literal that only reads the variables around it, and of a method value that only
+  reads its receiver, and it can be called wherever it can be read, in a field of a
+  value that is lent for reading or in a table of functions in a package variable. A
+  literal that keeps a count, `func() int { n++; return n }`, is a
+  `mutating func() int`, and a call through one is a write of the place that holds
+  it. A function parameter takes both: `func each(xs []int, visit func(int))` is given
+  any literal, as in Go. Go's `func (f HandlerFunc) Serve(code int) { f(code) }` is
+  written as it is.
 * There is no garbage collector and no pointer that shares. `b := a` moves a slice or a
   map, and `a` cannot be used afterwards; `&x` borrows, for as long as the borrow is used,
   and while it is, what it borrows from cannot be changed, moved or freed. `&` lends a

@@ -1,0 +1,16 @@
+package main
+
+func both(f func() int, g func() int) int { return f() + g() }
+
+func counter() mutating func() int {
+	n := 0
+	return func() int {
+		n++
+		return n
+	}
+}
+
+func main() {
+	next := counter()
+	println(both(next, next))
+}

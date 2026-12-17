@@ -1,0 +1,10 @@
+package main
+
+func main() {
+	n := 0
+	next := mutating func() int {
+		n++
+		return n
+	}
+	println(next())
+}

@@ -65,7 +65,7 @@ func byName(a Player, b Player) bool {
 }
 
 // counter returns a function that owns its count: every counter has one of its own.
-func counter(start int, step int) func() int {
+func counter(start int, step int) mutating func() int {
 	n := start
 	return func() int {
 		n += step
@@ -95,10 +95,10 @@ func then(first sink func(int) int, second sink func(int) int) func(int) int {
 // A bus owns the functions that listen to it.
 type Bus struct {
 	names    []string
-	handlers []func(string)
+	handlers []mutating func(string)
 }
 
-func (b inout Bus) On(name string, handler sink func(string)) {
+func (b inout Bus) On(name string, handler sink mutating func(string)) {
 	b.names = append(b.names, name)
 	b.handlers = append(b.handlers, handler)
 }
@@ -195,7 +195,7 @@ func main() {
 }
 
 // tally returns a function that owns the number of bytes it has heard.
-func tally() func(string) {
+func tally() mutating func(string) {
 	heard := 0
 	return func(text string) {
 		heard += len(text)

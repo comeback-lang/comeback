@@ -1,6 +1,6 @@
 package main
 
-type Handler struct{ run func() int }
+type Handler struct{ run mutating func() int }
 
 func wrap(f func() int) Handler {
 	return Handler{run: f}

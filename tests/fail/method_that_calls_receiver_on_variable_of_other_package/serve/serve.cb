@@ -1,6 +1,6 @@
 package serve
 
-type Handler func(code int)
+type Handler mutating func(code int)
 
 func (h inout Handler) Serve(code int) {
 	h(code)

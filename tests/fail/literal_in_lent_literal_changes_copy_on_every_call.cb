@@ -9,7 +9,7 @@ func each(k int, f func(int)) {
 
 func main() {
 	n := 0
-	fs := []func() int{}
+	fs := []mutating func() int{}
 	each(2, func(i int) {
 		fs = append(fs, func() int {
 			n++

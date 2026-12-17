@@ -21,7 +21,8 @@
 // few places where the same word may also be a name say so (see modeWord). unsafe is a
 // keyword in two places only, before the block of an UnsafeStmt and before the func of
 // a declaration, and the name of a package nearly everywhere else, so every place
-// where a name may stand reads the word as one (see name).
+// where a name may stand reads the word as one (see name). mutating is a keyword
+// only before the func of a function type and is read as a name in the same way.
 //
 // Forms the compiler does not compile yet. grammar.ebnf lists only what this version of
 // the compiler reads; it reports the other forms of the language as valid comeback that
@@ -89,6 +90,9 @@ module.exports = grammar({
     [$.parameter_declaration, $._type_identifier],
     // An identifier in a parameter list is a name or a type until what follows it shows.
     [$.parameter_declaration, $.variadic_parameter_declaration, $._type_identifier],
+    // (mutating func()) is a parameter of a marked function type, or one named mutating
+    // of a function type; the first reading wins by its dynamic precedence.
+    [$.function_type],
     // pkg.T is a selector or a qualified type until a "{" shows a composite literal.
     [$._primary_expression, $._package_identifier],
     // An identifier before "?" or "{" is a type, otherwise an operand.
@@ -376,9 +380,15 @@ module.exports = grammar({
     // the conversion T?(x). The low precedence says so.
     pointer_type: $ => prec(-1, seq('*', $._core_type)),
 
-    // FunctionType = "func" Signature .
-    // A function type reaches as far as its signature does.
-    function_type: $ => prec.right(seq('func', ...signature($))),
+    // FunctionType = [ "mutating" ] "func" Signature .
+    // A function type reaches as far as its signature does. In (mutating func()) the
+    // word is the mark of the type and not the name of a parameter, as the compiler
+    // reads it; the dynamic precedence says so. Before func the word is never a name,
+    // which the precedence of the two words says.
+    function_type: $ => prec.right(choice(
+      seq('func', ...signature($)),
+      prec.dynamic(2, seq(prec(1, seq('mutating', 'func')), ...signature($))),
+    )),
 
     // Go's ChannelType = ( "chan" [ "<-" ] | "<-" "chan" ) ElementType .
     // The element is a CoreType, as that of a pointer or a slice is: a "?" after it makes
@@ -787,8 +797,17 @@ module.exports = grammar({
 
     // Conversion = PlainType "(" Expression [ "," ] ")" .
     // A conversion to a type that is a name, or a parenthesized type, reads as a call.
+    // A function type in parentheses is no operand, so (func() int)(f) is read here;
+    // where both readings stand, as for (T)(x), the call wins by its dynamic precedence.
     type_conversion_expression: $ => prec(PREC.primary, seq(
-      field('type', choice($.array_type, $.slice_type, $.map_type, $.optional_type, $.interface_type)),
+      field('type', choice(
+        $.array_type,
+        $.slice_type,
+        $.map_type,
+        $.optional_type,
+        $.interface_type,
+        prec.dynamic(-1, $.parenthesized_type),
+      )),
       '(',
       field('operand', $._expression),
       optional(','),
@@ -832,10 +851,10 @@ module.exports = grammar({
     // identifier = letter { letter | unicode_digit } .
     // The word unsafe is a name in each of these too (see name).
     identifier: _ => /[_\p{L}][_\p{L}\p{Nd}]*/,
-    _type_identifier: $ => alias(choice($.identifier, 'unsafe'), $.type_identifier),
-    _field_identifier: $ => alias(choice($.identifier, 'unsafe'), $.field_identifier),
-    _package_identifier: $ => alias(choice($.identifier, 'unsafe'), $.package_identifier),
-    _label_name: $ => alias(choice($.identifier, 'unsafe'), $.label_name),
+    _type_identifier: $ => alias(choice($.identifier, 'unsafe', 'mutating'), $.type_identifier),
+    _field_identifier: $ => alias(choice($.identifier, 'unsafe', 'mutating'), $.field_identifier),
+    _package_identifier: $ => alias(choice($.identifier, 'unsafe', 'mutating'), $.package_identifier),
+    _label_name: $ => alias(choice($.identifier, 'unsafe', 'mutating'), $.label_name),
 
     // ---- Literals
 
@@ -926,12 +945,14 @@ function modeWord($, name) {
   return alias(choice('inout', 'sink'), name);
 }
 
-// name returns an identifier, the word unsafe included. unsafe is a keyword only before
-// the block of an UnsafeStmt and before the func of a declaration; tree-sitter reads
-// the word as that keyword wherever a name may stand as well, so each such place reads
-// it as a name here: func unsafe(), unsafe := 3, x.unsafe, and the package unsafe.
+// name returns an identifier, the words unsafe and mutating included. unsafe is a
+// keyword only before the block of an UnsafeStmt and before the func of a declaration;
+// tree-sitter reads the word as that keyword wherever a name may stand as well, so
+// each such place reads it as a name here: func unsafe(), unsafe := 3, x.unsafe, and
+// the package unsafe. mutating is a keyword only before the func of a function type,
+// and a type may stand nearly everywhere a name may.
 function name($) {
-  return choice($.identifier, alias('unsafe', $.identifier));
+  return choice($.identifier, alias('unsafe', $.identifier), alias('mutating', $.identifier));
 }
 
 // commaSep1 returns one or more of a rule, separated by commas.

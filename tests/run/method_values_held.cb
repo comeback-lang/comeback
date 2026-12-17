@@ -9,7 +9,7 @@ type Bag struct{ items []int }
 
 func (b inout Bag) Push(n int) { b.items = append(b.items, n) }
 
-func keep(f sink func(int)) func(int) { return f }
+func keep(f sink mutating func(int)) mutating func(int) { return f }
 
 func main() {
 	c := Counter{}

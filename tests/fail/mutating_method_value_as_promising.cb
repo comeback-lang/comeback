@@ -1,0 +1,20 @@
+package main
+
+type Counter struct {
+	n int
+}
+
+func (c inout Counter) Next() int {
+	c.n++
+	return c.n
+}
+
+func keep() func() int {
+	c := Counter{}
+	return c.Next
+}
+
+func main() {
+	next := keep()
+	println(next())
+}

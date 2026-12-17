@@ -1,0 +1,14 @@
+// The function type inside the optional promises that a call changes nothing, and
+// the literal counts its calls.
+package main
+
+func main() {
+	n := 0
+	var next (func() int)? = func() int {
+		n++
+		return n
+	}
+	if f := &next {
+		println(f())
+	}
+}

@@ -2,7 +2,7 @@ package main
 
 func call(f func()) { f() }
 
-var op = func() { println("op") }
+var op mutating func() = func() { println("op") }
 
 func main() {
 	call(op)

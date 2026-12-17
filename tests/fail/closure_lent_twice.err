@@ -5,7 +5,7 @@ error[E0814]: `bump` is lent to be called twice by one call
    |           ^^^^ `bump` is lent to be called here
    |                 ~~~~ and `bump` is lent to be called here
    |
-note: a function value may change what it captured each time it is called, so a function value that a call is lent has to be the only way the call reaches it, as what it is lent for writing has to be: the function could change or free the value through one argument while it still reads it through the other
+note: a `mutating func` may change what it captured each time it is called, so one that a call is lent has to be the only way the call reaches it, as what it is lent for writing has to be: the function could change or free the value through one argument while it still reads it through the other
 help: pass the function value once: the function may call one parameter as often as it needs
 
 cb: found 1 error; run `cb explain E0814` to read more about it

@@ -102,6 +102,15 @@ func (p *parser) coreType() (int32, bool) {
 	tok := p.tok()
 	start := tok.Span.Start
 	node := int32(0)
+	// `mutating func(...)`: the type of a function that may change what it captured.
+	// The word is a keyword only here, in front of `func` in a type.
+	mutating := uint16(0)
+	if p.isWord(tok, "mutating") && p.peek().Kind == Func {
+		p.mark(ClassOwnership)
+		p.advance()
+		tok = p.tok()
+		mutating = FlagMutating
+	}
 	switch tok.Kind {
 	case Ident:
 		if p.isWord(tok, "shared") && p.startsType(p.peek()) && p.peek().Kind != LeftParen {
@@ -268,7 +277,7 @@ func (p *parser) coreType() (int32, bool) {
 		if !ok {
 			return 0, false
 		}
-		node = p.add(Node{Kind: NodeFuncType, Span: p.span(start), B: signature})
+		node = p.add(Node{Kind: NodeFuncType, Flag: mutating, Span: p.span(start), B: signature})
 	case Interface:
 		i, ok := p.interfaceType()
 		if !ok {
@@ -400,7 +409,9 @@ func (p *parser) interfaceElement() (int32, bool) {
 			})
 			return 0, false
 		}
-		if p.tok().Kind == Func {
+		if p.tok().Kind == Func && len(terms) == 0 && p.peek().Kind != LeftParen {
+			// `func Area() float64`. A `func` that a parenthesis follows is a function
+			// type, a member of a union as any other type.
 			p.fail(diag.Diagnostic{
 				Code:    diag.UnexpectedToken,
 				Message: "a method of an interface is written without `func`",

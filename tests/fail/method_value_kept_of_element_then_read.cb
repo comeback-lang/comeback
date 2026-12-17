@@ -6,7 +6,7 @@ func (c inout C) Inc() { c.n++ }
 
 func main() {
 	cs := []C{{n: 1}}
-	fs := []func(){}
+	fs := []mutating func(){}
 	fs = append(fs, cs[0].Inc)
 	fs[0]()
 	println(cs[0].n)

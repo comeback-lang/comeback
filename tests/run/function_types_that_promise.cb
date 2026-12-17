@@ -1,0 +1,108 @@
+// A `func(...)` promises that a call changes nothing the function captured, so a
+// value of such a type is called through every place that can be read.
+package main
+
+type Server interface {
+	Serve(code int) int
+}
+
+// A declared function type that promises: the method calls its receiver in the
+// default mode, as Go's HandlerFunc does.
+type HandlerFunc func(code int) int
+
+func (f HandlerFunc) Serve(code int) int { return f(code) }
+
+type Route struct {
+	name  string
+	check func(code int) bool
+	ops   []func(int) int
+}
+
+// The field of a parameter in the default mode is only read; its functions are called.
+func (r Route) accepts(code int) bool { return r.check(code) }
+
+func total(r Route, x int) int {
+	sum := 0
+	for i := range r.ops {
+		sum += r.ops[i](x)
+	}
+	return sum
+}
+
+func double(x int) int { return x * 2 }
+
+func square(x int) int { return x * x }
+
+// A table of functions in a package variable is read only once main runs.
+var table = []func(int) int{double, square, func(x int) int { return x + 1 }}
+
+var named = map[string]func(int) int{"double": double, "square": square}
+
+func apply(f func(int) int, x int) int { return f(x) }
+
+// One function may stand for two parameters of one call when its type promises.
+func both(f func(int) int, g func(int) int, x int) int { return f(g(x)) }
+
+func sum(fs ...func(int) int) int {
+	n := 0
+	for i := range fs {
+		n += fs[i](3)
+	}
+	return n
+}
+
+type Point struct {
+	x, y int
+}
+
+func (p Point) Sum() int { return p.x + p.y }
+
+func serve(s Server, code int) int { return s.Serve(code) }
+
+func describe(a any) string {
+	if _ := a.(func(int) int) {
+		return "a func(int) int"
+	}
+	if _ := a.(mutating func(int) int) {
+		return "a mutating func(int) int"
+	}
+	return "something else"
+}
+
+func main() {
+	base := 100
+	r := Route{
+		name:  "status",
+		check: func(code int) bool { return code >= base },
+		ops:   []func(int) int{double, func(x int) int { return x + base }},
+	}
+	println(r.accepts(200), r.accepts(50))
+	println(total(r, 5))
+
+	println(table[0](4), table[1](4), table[2](4))
+	println(apply(table[1], 6))
+	if f := &named["double"] {
+		println(f(21))
+	}
+	println(both(table[0], table[0], 5))
+
+	inc := func(x int) int { return x + base }
+	println(both(inc, inc, 1))
+	println(sum(double, square, inc))
+
+	println(serve(HandlerFunc(double), 404))
+	println(serve(HandlerFunc(func(code int) int { return code + base }), 404))
+
+	// A method value of a method that only reads its receiver promises too.
+	p := Point{x: 3, y: 4}
+	var get func() int = p.Sum
+	println(get(), get())
+
+	// A function that promises may stand where a mutating func is expected.
+	var next mutating func(int) int = double
+	println(next(8))
+
+	println(describe(double))
+	println(describe(next))
+	println(describe(7))
+}

@@ -37,7 +37,7 @@ func scale(k int, xs inout []int) {
 	}
 }
 
-func counter() func() int {
+func counter() mutating func() int {
 	n := 0
 	return func() int {
 		n++
@@ -86,7 +86,7 @@ func main() {
 	println(c1(), c1(), c2())
 	println(nest())
 	println(hits)
-	var maybe (func() int)? = none
+	var maybe (mutating func() int)? = none
 	maybe = counter()
 	if f := maybe; f != none {
 		println("some")

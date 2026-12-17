@@ -664,6 +664,12 @@ func (c *checker) defaultType(x *operand) {
 
 // wrongType reports a value that does not have the type its place needs.
 func (c *checker) wrongType(node int32, found string, is string, target types.Type, context string, decl int32, fix bool) {
+	if T := &c.info.Types; T.IsMutating(target) && c.markUnsaid(decl) && !T.IsMutating(c.info.TypeOf[c.strip(node)]) {
+		// A function that promises can stand where a `mutating func` is asked for, so
+		// the word plays no part in what is wrong with this value, and this parameter
+		// has it without having been written with it: the type is named as written.
+		target = T.Promising(target)
+	}
 	d := diag.Diagnostic{
 		Code:    diag.WrongType,
 		Message: "`" + c.text(node) + "` is " + is + ", but " + context + " is `" + c.typeName(target) + "`",
@@ -774,6 +780,8 @@ func (c *checker) assign(x *operand, target types.Type, context string, decl int
 		c.mayBeAbsent(*x, "`"+c.text(x.node)+"` "+c.lost(x.typ)+", but "+context+" is `"+c.typeName(target)+"`", false)
 	case T.IsDynamic(target):
 		c.doesNotImplement(*x, x.typ, target, context, decl)
+	case c.promised(target, x.typ) != types.Invalid:
+		c.wrongPromise(*x, target, c.promised(target, x.typ), context, decl)
 	case c.passedOtherwise(x.typ, target) >= 0:
 		c.wrongModes(*x, target, context, decl)
 	case c.holdsWider(x.typ, target):
@@ -839,6 +847,148 @@ func (c *checker) passing(sig types.Type, i int) string {
 		return "by `sink`"
 	}
 	return "in the default mode"
+}
+
+// markUnsaid reports whether decl is the name of a parameter whose function type is a
+// `mutating func` without having been written with the word: an unnamed function type
+// as the type of a parameter in the default mode.
+func (c *checker) markUnsaid(decl int32) bool {
+	group, known := c.paramGroup[decl]
+	if !known {
+		return false
+	}
+	g := c.tree.Node(group)
+	t := c.tree.Node(c.strip(g.B))
+	return g.Flag&(syntax.FlagInout|syntax.FlagSink|syntax.FlagVariadic) == 0 && t.Kind == syntax.NodeFuncType && t.Flag&syntax.FlagMutating == 0
+}
+
+// promised returns the function type in target whose promise a value of type v would
+// break: target itself, or what an optional or a result of that type holds, when it
+// is v without the word `mutating`. It returns the invalid type when there is none.
+func (c *checker) promised(target types.Type, v types.Type) types.Type {
+	T := &c.info.Types
+	t := target
+	for depth := 0; depth < 4 && t != types.Invalid && c.wraps(t); depth++ {
+		t = c.inside(t)
+	}
+	if t != types.Invalid && c.promisesLess(t, v) && T.Promising(T.Underlying(v)) == T.Underlying(t) {
+		return t
+	}
+	return types.Invalid
+}
+
+// writtenFunc returns the function type that is written at a type node, or inside the
+// optional or the result that is written there, and 0 when there is none or when the
+// node is not in a file of the package that is being checked.
+func (c *checker) writtenFunc(node int32) int32 {
+	if node == 0 || c.filePkg[c.fileOf(node)] != c.at {
+		return 0
+	}
+	for depth := 0; depth < 6; depth++ {
+		node = c.strip(node)
+		switch n := c.tree.Node(node); n.Kind {
+		case syntax.NodeFuncType:
+			return node
+		case syntax.NodeOptionalType, syntax.NodeResultType:
+			node = n.A
+		default:
+			return 0
+		}
+	}
+	return 0
+}
+
+// wrongPromise reports a function that may change what it captured where the type that
+// is needed promises that a call changes nothing: a `mutating func` where the same
+// type without the word is asked for. inner is that type: target itself, or what the
+// optional or the result that is asked for holds.
+func (c *checker) wrongPromise(x operand, target types.Type, inner types.Type, context string, decl int32) {
+	T := &c.info.Types
+	marked := c.typeName(T.Mutating(T.Underlying(inner)))
+	d := diag.Diagnostic{
+		Code:    diag.WrongType,
+		Message: "`" + c.text(x.node) + "` may change what it captured, but " + context + " is `" + c.typeName(target) + "`, which promises that a call changes nothing",
+		Primary: diag.Label{Span: c.span(x.node), Text: "this is " + c.a(x.typ)},
+		Notes:   []string{"a function type without `mutating` promises that calling the function changes nothing the function captured, so a function of such a type can be called through a place that is only read. A function that keeps a state of its own has a `mutating func` type, and a call through a value of that type needs the place that holds it for writing"},
+		Help:    []string{"a place for a function that changes what it captured has the type `" + marked + "`"},
+	}
+	if inner != target {
+		d.Message = "`" + c.text(x.node) + "` may change what it captured, but " + context + " is `" + c.typeName(target) + "`, and " + c.a(inner) + " promises that a call changes nothing"
+	}
+	node := c.bare(x.node)
+	d.Related = append(d.Related, c.firstChange(node)...)
+	if n := c.tree.Node(node); n.Kind == syntax.NodeSelector {
+		d.Notes = append(d.Notes, "`"+c.text(node)+"` holds the value its method is called on, and `"+c.tree.Name(n.B)+"` takes that value by `inout`: each call changes what the function value holds")
+	}
+	written := decl
+	if decl != 0 {
+		d.Related = append(d.Related, diag.Label{Span: c.span(decl), Text: context + " is declared here"})
+	}
+	group, param := c.paramGroup[decl]
+	if param {
+		written = c.tree.Node(group).B
+	}
+	switch at := c.writtenFunc(written); {
+	case T.Underlying(inner) != inner:
+		// The type has a name, and its declaration is where the word goes.
+		d.Help = []string{"`" + c.typeName(inner) + "` is declared without `mutating`. A type for functions that may change what they captured says so in its declaration: `type " + c.typeName(inner) + " " + marked + "`"}
+	case param && c.tree.Node(group).Flag&syntax.FlagVariadic != 0:
+		// A `...` parameter is only read, so a `mutating func` in it could not be
+		// called: the word in front of its type would lead nowhere.
+		name := c.tree.Name(decl)
+		d.Help = []string{"the functions of a `...` parameter are reached through a slice that is only read, so none of them can be one that changes what it captured. To take such functions, declare the parameter `" + name + " inout []" + marked + "`; the caller then lends a slice of them, as in `&fs`"}
+	case at != 0 && c.tree.Node(at).Flag&syntax.FlagMutating == 0:
+		// The type is written here, in this package: the word goes in front of it.
+		start := c.span(at).Start
+		d.Help = []string{}
+		d.Fixes = []diag.Fix{{Span: source.Span{Start: start, End: start}, Replacement: "mutating ", Text: "say in the type that the function may change what it captured"}}
+	}
+	c.report(d)
+}
+
+// firstChange returns, for a function literal that may change what it captured, or for
+// a variable that was declared from such a literal, a label at the first place where
+// the literal does so, in the words of what it does there.
+func (c *checker) firstChange(node int32) []diag.Label {
+	who := "the literal"
+	if n := c.tree.Node(node); n.Kind == syntax.NodeIdent && c.info.Ref[node] > 0 && c.info.Objects[c.info.Ref[node]].Lit > 0 {
+		who = "the literal that `" + c.tree.Name(node) + "` holds"
+		node = c.info.Funcs[c.info.Objects[c.info.Ref[node]].Lit-1].Decl
+	}
+	if c.tree.Node(node).Kind != syntax.NodeFuncLit {
+		return []diag.Label{}
+	}
+	T := &c.info.Types
+	for _, f := range c.info.Funcs {
+		if !f.Lit || f.Decl != node || f.MutatesAt == 0 {
+			continue
+		}
+		o := c.info.Objects[f.MutatesWhat]
+		what := "`" + o.Name + "`"
+		where := ", a variable of the function around it"
+		if o.Func == -1 {
+			what, where = "the package variable "+what, ""
+		}
+		text := who + " changes " + what + " here" + where
+		switch {
+		case f.MutatesHow == changeLend:
+			text = who + " lends " + what + " for writing here" + where
+		case (f.MutatesHow == changeCall || f.MutatesHow == changePass) && T.Under(o.Type) == types.KindFunc:
+			text = who + " calls " + what + " here, " + c.a(o.Type)
+			if f.MutatesHow == changePass {
+				text = who + " lends " + what + " to be called here, " + c.a(o.Type)
+			}
+			if where != "" {
+				text += " of the function around it"
+			}
+		case f.MutatesHow == changeCall:
+			text = who + " calls a `mutating func` that " + what + " holds here" + where
+		case f.MutatesHow == changePass:
+			text = who + " lends a `mutating func` that " + what + " holds to be called here" + where
+		}
+		return []diag.Label{{Span: c.span(f.MutatesAt), Text: text}}
+	}
+	return []diag.Label{}
 }
 
 // wrongModes reports a function value stored where a function type is needed that
@@ -1889,6 +2039,14 @@ func (c *checker) converted(node int32, target types.Type) operand {
 		}
 		if (T.IsString(x.typ) && T.IsNumeric(target)) || (T.IsNumeric(x.typ) && !T.IsInteger(x.typ) && T.IsString(target)) {
 			d.Help = []string{"turning text into a number, or a number into text, is the work of library functions, which arrive with the standard library"}
+		}
+		if c.promisesLess(target, x.typ) && T.Promising(T.Underlying(x.typ)) == T.Underlying(target) {
+			d.Primary.Text = "this may change what it captured, and " + c.a(target) + " promises that a call changes nothing"
+			d.Related = append(d.Related, c.firstChange(c.bare(arg))...)
+			if T.Underlying(target) != target {
+				d.Help = []string{"a type for functions that may change what they captured says so in its declaration: `type " + c.typeName(target) + " " + c.typeName(T.Mutating(T.Underlying(target))) + "`; a method of such a type that calls its receiver takes it `inout`"}
+			}
+			d.Notes = []string{"a function type without `mutating` promises that calling the function changes nothing the function captured, so a function of such a type can be called through a place that is only read: a function that may change what it captured is never converted to one"}
 		}
 		if i := c.passedOtherwise(x.typ, target); i >= 0 {
 			// Two function types that differ only in how a parameter is passed.

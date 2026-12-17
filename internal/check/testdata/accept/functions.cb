@@ -38,7 +38,7 @@ func twice(f func()) {
 
 func pass(f func()) { twice(f) }
 
-func counter() func() int {
+func counter() mutating func() int {
 	n := 0
 	return func() int {
 		n++

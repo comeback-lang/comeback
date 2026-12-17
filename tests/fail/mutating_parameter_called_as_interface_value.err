@@ -1,0 +1,13 @@
+error[E0808]: `g` cannot be called: it is a borrow that only reads what it refers to
+  at fail/mutating_parameter_called_as_interface_value.cb:9:2
+  |
+6 |     g := &a.(mutating func(any)) or {
+  |     ~ `g` is declared here, and it lends `a` for reading
+ ...
+9 |     g(b)
+  |     ^ the function may change what it captured
+  |
+note: a `mutating func` may change what it captured, so every call through a value of such a type counts as a write to the place that holds it; a parameter of a function type in the default mode is one, with the word or without it
+help: where the function that is kept there changes nothing it captured, its type is written without `mutating`, and it is called through any place that can be read
+
+cb: found 1 error; run `cb explain E0808` to read more about it

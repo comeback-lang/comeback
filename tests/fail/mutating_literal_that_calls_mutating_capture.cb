@@ -1,0 +1,18 @@
+package main
+
+func counter() mutating func() int {
+	n := 0
+	return func() int {
+		n++
+		return n
+	}
+}
+
+func main() {
+	next := counter()
+	var twice func() int = func() int {
+		next()
+		return next()
+	}
+	println(twice())
+}

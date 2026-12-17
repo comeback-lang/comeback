@@ -206,6 +206,8 @@ type info struct {
 	mcount   int32  // how many of them
 	results  Type   // Func: a tuple
 	variadic bool   // Func: the last parameter is `...T`; its type here is the slice
+	mutating bool   // Func: the type is written `mutating func`
+	plain    Type   // Func: for a `mutating func` type, the same type without the word
 	name     string // Named
 	decl     int32  // Named: the syntax node of the declaration
 	pkg      int32  // Named: the package that declares it, plus one; 0 for a predeclared type
@@ -449,6 +451,36 @@ func (t *Table) Func(params []Type, modes []Mode, wholes []bool, variadic bool, 
 		}
 	}
 	return typ
+}
+
+// Mutating returns the type `mutating func(...)` of a function type: that of a function
+// which may change what it captured, so that a call through a value of the type is a
+// write of the place that holds the value. A function type without the word promises
+// that a call changes nothing the function captured, and a call through it is a read.
+// The two are different types that share their parameters and results.
+func (t *Table) Mutating(x Type) Type {
+	n := t.types[x]
+	if n.kind != KindFunc || n.mutating {
+		return x
+	}
+	n.mutating, n.plain = true, x
+	return t.add(n, "mutating "+id(x))
+}
+
+// IsMutating reports whether a type is a function type written `mutating func`, or a
+// declared type over one.
+func (t Table) IsMutating(x Type) bool {
+	n := t.types[t.Underlying(x)]
+	return n.kind == KindFunc && n.mutating
+}
+
+// Promising returns a function type without the word `mutating`: the type itself when
+// it has none. For any other type it returns the type.
+func (t Table) Promising(x Type) Type {
+	if n := t.types[x]; n.kind == KindFunc && n.mutating {
+		return n.plain
+	}
+	return x
 }
 
 // ParamWhole reports whether one parameter of a function type is declared `inout var`.
@@ -1057,6 +1089,9 @@ func (t Table) String(x Type) string {
 			}
 		}
 		text := "func(" + strings.Join(parts, ", ") + ")"
+		if n.mutating {
+			text = "mutating " + text
+		}
 		switch t.Count(n.results) {
 		case 0:
 		case 1:
@@ -1364,14 +1399,21 @@ func (t Table) Forgets(v Type, target Type) bool {
 }
 
 // Widens reports whether a function of type v can stand where one of type target is
-// asked for, though the two are different types: they differ only in that target takes
-// by `inout var` a parameter that v takes by `inout`. A caller of target lends the
-// variable that owns the slice, which is more than v needs, since a function that takes
-// `inout` never grows what it is lent. The other way round is never true: a function
-// that may grow its parameter cannot be called by one who may lend a window.
+// asked for, though the two are different types. They differ in one or both of two
+// ways. Target takes by `inout var` a parameter that v takes by `inout`: a caller of
+// target lends the variable that owns the slice, which is more than v needs, since a
+// function that takes `inout` never grows what it is lent. And target is a
+// `mutating func` where v is not: who holds a value of target calls it with the place
+// to itself, which is more than a function that changes nothing it captured needs.
+// The other way round is never true: a function that may grow its parameter cannot be
+// called by one who may lend a window, and a function that may change what it captured
+// cannot be called through a place that others read.
 func (t Table) Widens(v Type, target Type) bool {
 	a, b := t.Underlying(v), t.Underlying(target)
 	if a == b || t.Kind(a) != KindFunc || t.Kind(b) != KindFunc {
+		return false
+	}
+	if t.types[a].mutating && !t.types[b].mutating {
 		return false
 	}
 	if t.Count(a) != t.Count(b) || t.Variadic(a) != t.Variadic(b) || t.Results(a) != t.Results(b) {

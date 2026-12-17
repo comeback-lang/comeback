@@ -1,0 +1,12 @@
+error[E0201]: undefined name `mutating`
+  at fail/mutating_word_called_as_parameter_name.cb:6:2
+  |
+5 | func once(mutating func()) {
+  |           ~~~~~~~~~~~~~~~ `mutating` belongs to the type here, and the parameter has no name
+6 |     mutating()
+  |     ^^^^^^^^ nothing with this name is declared
+  |
+note: in front of `func` in a type, `mutating` says that the function may change what it captured: `(mutating func())` is one parameter without a name, of the type `mutating func()`
+help: give the parameter a name, as in `f mutating func()`, and call it by that name
+
+cb: found 1 error; run `cb explain E0201` to read more about it

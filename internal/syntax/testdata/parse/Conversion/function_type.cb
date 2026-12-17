@@ -1,0 +1,7 @@
+package main
+
+func main() {
+	f := (func() int)(one)
+	g := (mutating func() int)(f)
+	h := (func() int)?(one)
+}

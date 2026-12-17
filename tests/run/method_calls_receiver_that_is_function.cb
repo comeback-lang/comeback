@@ -5,7 +5,7 @@ package main
 // holds the function for writing. A method that only looks at the receiver takes it
 // in the default mode.
 
-type Handler func(code int)
+type Handler mutating func(code int)
 
 func (h inout Handler) Serve(code int) {
 	h(code)

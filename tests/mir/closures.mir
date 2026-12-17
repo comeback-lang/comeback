@@ -8,16 +8,16 @@ b0:
     return
 }
 
-func main.apply(_0 f lent func(int), _1 k int) {
+func main.apply(_0 f lent mutating func(int), _1 k int) {
 b0:
     call value _0(_1) -> b1
 b1:
     return
 }
 
-func main.adder(_0 start int) (_1 func(int) int) {
+func main.adder(_0 start int) (_1 mutating func(int) int) {
     _2 sum int
-    _3 func(int) int
+    _3 mutating func(int) int
 b0:
     _2 = _0
     _3 = own closure main.adder.func1[_2]
@@ -31,13 +31,13 @@ b1:
 
 func main.main() {
     _0 total int
-    _1 lent func(int)
-    _2 bump lent func(int)
+    _1 lent mutating func(int)
+    _2 bump lent mutating func(int)
     _3 counter
     _4 c counter
-    _5 lent func(int)
-    _6 func(int) int
-    _7 next func(int) int
+    _5 lent mutating func(int)
+    _6 mutating func(int) int
+    _7 next mutating func(int) int
     _8 int
     _9 int
     _10 int

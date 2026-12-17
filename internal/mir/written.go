@@ -1,7 +1,5 @@
 package mir
 
-import "github.com/comeback-lang/comeback/internal/types"
-
 // Written finds the locals a function writes through: a local that stands for a place
 // or holds the bits of a value, and that some statement assigns a part of, lends for
 // writing or borrows for writing, and every local whose bits such a local was given.
@@ -15,7 +13,7 @@ import "github.com/comeback-lang/comeback/internal/types"
 func Written(p Program, f Func) []bool {
 	out := make([]bool, len(f.Locals))
 	called := func(arg Arg) bool {
-		return arg.Pass == PassLend && arg.Value.Reads() && p.Types.Under(arg.Value.Type) == types.KindFunc
+		return arg.Pass == PassLend && arg.Value.Reads() && Mutates(p, f, arg.Value)
 	}
 	mark := func(p Place) {
 		if !p.Global && (f.Locals[p.Root].Dependent || f.Locals[p.Root].Ref) {
@@ -83,7 +81,7 @@ func Written(p Program, f Func) []bool {
 		if t.Kind == TermFind && t.Mut && t.A.Reads() {
 			mark(t.A.Place)
 		}
-		if t.Kind == TermCallValue && t.A.Reads() {
+		if t.Kind == TermCallValue && t.A.Reads() && Mutates(p, f, t.A) {
 			// The call may change what the function captured.
 			mark(t.A.Place)
 		}

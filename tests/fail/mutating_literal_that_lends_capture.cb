@@ -1,0 +1,13 @@
+package main
+
+func bump(n inout int) { n++ }
+
+func bumper() func() {
+	n := 0
+	return func() { bump(&n) }
+}
+
+func main() {
+	f := bumper()
+	f()
+}

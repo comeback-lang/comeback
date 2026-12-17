@@ -1,0 +1,28 @@
+File package=main
+  TypeDecl
+    TypeSpec
+      name: Ident Source
+      type: InterfaceType
+        Union
+          Ident string
+          FuncType
+            signature: Signature
+              results:
+                Param
+                  type: Ident int
+  TypeDecl
+    TypeSpec
+      name: Ident Step
+      type: InterfaceType
+        Union
+          FuncType
+            signature: Signature
+              results:
+                Param
+                  type: Ident int
+          FuncType mutating
+            signature: Signature
+              parameters:
+                Param
+                  type: Ident int
+          Ident string

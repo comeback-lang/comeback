@@ -1,0 +1,13 @@
+error[E0101]: a function literal is not written with `mutating`
+  at fail/mutating_word_on_function_literal.cb:5:10
+  |
+5 |     next := mutating func() int {
+  |             ^^^^^^^^ the word belongs to a function type
+  |
+note: whether a function literal may change what it captured is read from its body: one that assigns a variable of the function around it, or lends one for writing, is a `mutating func`, and every other one is a `func`
+help: remove the word
+  |
+5 |     next := mutating func() int {
+  |             --------
+
+cb: found 1 error; run `cb explain E0101` to read more about it

@@ -1,0 +1,18 @@
+// The field has a declared function type, which promises: the word goes into the
+// declaration of that type, not in front of its name.
+package main
+
+type Handler func() int
+
+type Server struct {
+	handler Handler
+}
+
+func main() {
+	served := 0
+	s := Server{handler: func() int {
+		served++
+		return served
+	}}
+	println(s.handler())
+}

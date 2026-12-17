@@ -4,7 +4,7 @@ type Counter struct{ steps []int }
 
 func (c inout Counter) Step() { c.steps = append(c.steps, len(c.steps)) }
 
-type Task struct{ run func() }
+type Task struct{ run mutating func() }
 
 var total = Counter{}
 

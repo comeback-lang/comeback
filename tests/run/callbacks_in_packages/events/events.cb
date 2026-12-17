@@ -3,10 +3,10 @@ package events
 // A bus owns the functions that listen to it.
 type Bus struct {
 	names    []string
-	handlers []func(string)
+	handlers []mutating func(string)
 }
 
-func (b inout Bus) On(name string, handler sink func(string)) {
+func (b inout Bus) On(name string, handler sink mutating func(string)) {
 	b.names = append(b.names, name)
 	b.handlers = append(b.handlers, handler)
 }

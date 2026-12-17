@@ -1,0 +1,123 @@
+// A `mutating func(...)` may change what it captured, and a call through one is a
+// write of the place that holds it.
+package main
+
+// A function that keeps a count says so in its type.
+func counter(start int) mutating func() int {
+	n := start
+	return func() int {
+		n++
+		return n
+	}
+}
+
+// A function parameter in the default mode takes every function, with the word in
+// its type or without it.
+func each(xs []int, visit func(int)) {
+	for _, x := range xs {
+		visit(x)
+	}
+}
+
+func eachMarked(xs []int, visit mutating func(int)) {
+	for _, x := range xs {
+		visit(x)
+	}
+}
+
+type Tally struct {
+	count int
+}
+
+func (t inout Tally) Add(by int) { t.count += by }
+
+type Button struct {
+	label string
+	click mutating func() int
+}
+
+// Calling the function of a field writes the button, so the receiver is inout.
+func (b inout Button) Press() int { return b.click() }
+
+// A declared function type that is marked, with a method that calls its receiver.
+type Source mutating func() int
+
+func (s inout Source) Take(n int) int {
+	last := 0
+	for i := 0; i < n; i++ {
+		last = s()
+	}
+	return last
+}
+
+func drain(next inout mutating func() int, n int) int {
+	sum := 0
+	for i := 0; i < n; i++ {
+		sum += next()
+	}
+	return sum
+}
+
+func main() {
+	next := counter(10)
+	println(next(), next(), next())
+
+	xs := []int{1, 2, 3, 4}
+	sum := 0
+	each(xs, func(x int) { sum += x })
+	eachMarked(xs, func(x int) { sum += x })
+	println(sum)
+
+	// A literal around a literal that changes a variable changes it too.
+	hits := 0
+	outer := func() {
+		inner := func() { hits++ }
+		inner()
+		inner()
+	}
+	outer()
+	outer()
+	println(hits)
+
+	b := Button{label: "ok", click: counter(0)}
+	println(b.Press(), b.Press(), b.label)
+
+	s := Source(counter(100))
+	println(s.Take(5))
+
+	println(drain(&next, 3))
+
+	// A method value of an inout method is a mutating func; kept, it owns a copy.
+	var add mutating func(int) = keep()
+	add(5)
+
+	all := []mutating func() int{counter(0), counter(50)}
+	for i := range all {
+		println(all[i](), all[i]())
+	}
+
+	var one mutating func() int = (mutating func() int)(seven)
+	println(one())
+
+	var a any = counter(1)
+	if _ := a.(func() int) {
+		println("a func() int")
+	} else {
+		println("not a func() int")
+	}
+	f := a.(mutating func() int) or {
+		println("not a mutating func() int")
+		return
+	}
+	println(f(), f())
+}
+
+func seven() int { return 7 }
+
+func keep() mutating func(int) {
+	t := Tally{}
+	return func(by int) {
+		t.Add(by)
+		println("tally", t.count)
+	}
+}

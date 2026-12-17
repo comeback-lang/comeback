@@ -269,6 +269,14 @@ func (p *parser) primary(what string) (int32, bool) {
 	node := int32(0)
 	switch tok.Kind {
 	case Ident:
+		if p.isWord(tok, "mutating") && p.peek().Kind == Func {
+			typ, ok := p.mutatingType()
+			if !ok {
+				return 0, false
+			}
+			node = typ
+			break
+		}
 		node = p.ident()
 	case Int:
 		p.advance()
@@ -427,6 +435,33 @@ func (p *parser) primary(what string) (int32, bool) {
 			return 0, false
 		}
 	}
+}
+
+// mutatingType parses `mutating func(...)` where an operand is expected, as in the
+// conversion `(mutating func() int)(f)`. The word belongs to a type: whether a function
+// literal changes what it captured is read from its body, so a literal with the word is
+// an error.
+func (p *parser) mutatingType() (int32, bool) {
+	word := p.tok()
+	p.mark(ClassOwnership)
+	p.advance()
+	node, ok := p.funcLit()
+	if !ok {
+		return 0, false
+	}
+	if p.tree.Nodes[node].Kind == NodeFuncLit {
+		p.fail(diag.Diagnostic{
+			Code:    diag.UnexpectedToken,
+			Message: "a function literal is not written with `mutating`",
+			Primary: diag.Label{Span: word.Span, Text: "the word belongs to a function type"},
+			Notes:   []string{"whether a function literal may change what it captured is read from its body: one that assigns a variable of the function around it, or lends one for writing, is a `mutating func`, and every other one is a `func`"},
+			Fixes:   []diag.Fix{{Span: source.Span{Start: word.Span.Start, End: p.tree.Nodes[node].Span.Start}, Replacement: "", Text: "remove the word"}},
+		})
+		return 0, false
+	}
+	p.tree.Nodes[node].Flag |= FlagMutating
+	p.tree.Nodes[node].Span.Start = word.Span.Start
+	return node, true
 }
 
 // FunctionLit = "func" Signature Block .

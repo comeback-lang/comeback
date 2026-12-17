@@ -250,3 +250,56 @@ func main() {
             (identifier)
             (argument_list
               (identifier))))))))
+
+=========================
+Conversion: function type
+=========================
+
+package main
+
+func main() {
+	f := (func() int)(one)
+	g := (mutating func() int)(f)
+	h := (func() int)?(one)
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (type_conversion_expression
+            (parenthesized_type
+              (function_type
+                (parameter_list)
+                (type_identifier)))
+            (identifier))))
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (type_conversion_expression
+            (parenthesized_type
+              (function_type
+                (parameter_list)
+                (type_identifier)))
+            (identifier))))
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (type_conversion_expression
+            (optional_type
+              (parenthesized_type
+                (function_type
+                  (parameter_list)
+                  (type_identifier))))
+            (identifier)))))))

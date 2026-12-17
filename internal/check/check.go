@@ -257,9 +257,17 @@ type Func struct {
 	// Captures holds the places of the functions around a literal that it uses.
 	// Escapes is set for a literal that is stored, returned or given away, which owns
 	// what it captured, and EscapesAt is where that happens.
-	Captures  []Capture
-	Escapes   bool
-	EscapesAt int32
+	Captures []Capture
+	// Mutates is set for a function literal whose body writes through a variable it
+	// took from a function around it: it has a `mutating func` type.
+	Mutates bool
+	// MutatesAt and MutatesWhat are, for such a literal, the first write: its node,
+	// and the variable it writes through. MutatesHow says what the write is.
+	MutatesAt   int32
+	MutatesWhat int32
+	MutatesHow  uint8
+	Escapes     bool
+	EscapesAt   int32
 	// writesGlobal is the first write to a package variable in a literal, and
 	// globalWritten that variable.
 	writesGlobal  int32
@@ -664,6 +672,11 @@ type checker struct {
 	// binds has, for each borrow that an assignment gave another place, the borrow and
 	// the variable the place is part of.
 	binds []bound
+	// litWrites has the writes made inside the function literals that are being
+	// checked, to be followed again when the body of each ends: see changes.
+	litWrites []litWrite
+	// again is set while those writes are followed again.
+	again bool
 	// selfWindows has the assignments that give a slice parameter a window held in a
 	// local variable, to be checked when every function has been.
 	selfWindows []selfWindow
@@ -709,6 +722,13 @@ type checker struct {
 	// externs holds, for each symbol of C that the program declares with `extern`,
 	// the first function that declares it: an index into Funcs.
 	externs map[string]int32
+	// paramGroup holds, for the name of each parameter, the NodeParam that declares
+	// it: the messages about a parameter of a function type read there how its type
+	// was written.
+	paramGroup map[int32]int32
+	// markNoName holds, for a function, the type of its first parameter that is
+	// written `mutating func` and has no name.
+	markNoName map[int32]int32
 	// unstoodAt and unstoodCount say which messages the last call of unstand reported:
 	// they are taken back when the statement that caused them is refused itself.
 	unstoodAt    int
@@ -915,7 +935,7 @@ func checkAll(tree syntax.Tree, packages []Package, imports []Import, goal int, 
 	copy(nodes, tree.Nodes)
 	tree.Nodes = nodes
 	tree.Names = tree.Names.Clone()
-	c := checker{tree: tree, fn: -1, enums: map[int32][]int32{}, bases: map[int32]types.Type{}, circled: map[int32]bool{}, basing: map[int32]bool{}, importOf: map[int32]int32{}, refusedName: map[int32]bool{}, copiedPlace: map[int32]bool{}, unsure: map[int32]bool{}, uses: map[int32][]int32{}, broken: map[int32]bool{}, embedded: map[int32]bool{}, namedAs: map[int32]types.Type{}, stored: map[types.Type]bool{}, indirectUse: map[edge]bool{}, cleanupUse: map[edge]types.Type{}, funcOf: map[types.Type]int32{}, refused: map[string]bool{}, bound: map[int32]operand{}, windowLent: map[int32]source.Span{}, loopLent: map[int32]source.Span{}, kept: map[int32]source.Span{}, asValue: map[int32]bool{}, rebinds: map[int32]map[string]int32{}, assignedAgain: map[int32]bool{}, refusedAgain: map[int32]bool{}, windowGiven: map[int32]bool{}, standGiven: map[int32]string{}, standPlace: map[int32]string{}, placed: map[int32]int32{}, externs: map[string]int32{}}
+	c := checker{tree: tree, fn: -1, enums: map[int32][]int32{}, bases: map[int32]types.Type{}, circled: map[int32]bool{}, basing: map[int32]bool{}, importOf: map[int32]int32{}, refusedName: map[int32]bool{}, copiedPlace: map[int32]bool{}, unsure: map[int32]bool{}, uses: map[int32][]int32{}, broken: map[int32]bool{}, embedded: map[int32]bool{}, namedAs: map[int32]types.Type{}, stored: map[types.Type]bool{}, indirectUse: map[edge]bool{}, cleanupUse: map[edge]types.Type{}, funcOf: map[types.Type]int32{}, refused: map[string]bool{}, bound: map[int32]operand{}, windowLent: map[int32]source.Span{}, loopLent: map[int32]source.Span{}, kept: map[int32]source.Span{}, asValue: map[int32]bool{}, rebinds: map[int32]map[string]int32{}, assignedAgain: map[int32]bool{}, refusedAgain: map[int32]bool{}, windowGiven: map[int32]bool{}, standGiven: map[int32]string{}, standPlace: map[int32]string{}, placed: map[int32]int32{}, externs: map[string]int32{}, paramGroup: map[int32]int32{}, markNoName: map[int32]int32{}}
 	n := len(tree.Nodes)
 	c.info = Info{
 		Types:      types.New(),
@@ -1348,6 +1368,14 @@ func (c *checker) undefined(ident int32) {
 		d.Primary.Text = "`" + name + "` does not exist in this block"
 		d.Related = []diag.Label{{Span: c.span(g), Text: "`" + name + "` names the value in the first block only"}}
 		d.Notes = []string{"the `else` block of `if " + name + " := x` runs when there is no value, so there is nothing for `" + name + "` to name"}
+		c.report(d)
+		return
+	}
+	if at, known := c.markNoName[c.fn]; known && name == "mutating" {
+		// `func f(mutating func())`: the word is the mark of the type there.
+		d.Related = []diag.Label{{Span: c.span(at), Text: "`mutating` belongs to the type here, and the parameter has no name"}}
+		d.Notes = []string{"in front of `func` in a type, `mutating` says that the function may change what it captured: `(mutating func())` is one parameter without a name, of the type `mutating func()`"}
+		d.Help = []string{"give the parameter a name, as in `f " + c.text(at) + "`, and call it by that name"}
 		c.report(d)
 		return
 	}

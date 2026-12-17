@@ -1,0 +1,28 @@
+package main
+
+// A function parameter in the default mode is a mutating func, so the interface
+// values made of it hold one, and a call through a borrow of them is a write.
+func pair(a, b any) {
+	g := &a.(mutating func(any)) or {
+		return
+	}
+	g(b)
+}
+
+func run(f func(any)) {
+	pair(f, f)
+}
+
+func main() {
+	xs := []int{1, 2, 3}
+	depth := 0
+	run(func(a any) {
+		depth++
+		if depth > 1 {
+			xs = append(xs, 4, 5, 6, 7, 8, 9, 10, 11)
+			return
+		}
+		w := &xs[0:2]
+		println(w[0])
+	})
+}

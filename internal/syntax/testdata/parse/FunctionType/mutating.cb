@@ -1,0 +1,29 @@
+package main
+
+type Counter mutating func() int
+
+type Bank struct {
+	next mutating func() int
+	all  []mutating func(by int)
+}
+
+var mutating int
+
+func each(xs []int, f mutating func(int)) {}
+
+func named(mutating func(int)) {}
+
+func word(mutating int, f func(mutating int) mutating) mutating { return mutating }
+
+func make() mutating func() int? {
+	n := 0
+	return func() int? {
+		n++
+		return n
+	}
+}
+
+func main() {
+	var c mutating /* a comment */ func() int = make
+	_ = (mutating func() int)(c)
+}

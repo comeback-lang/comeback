@@ -3,7 +3,7 @@ error[E0818]: `n` is read through `p` after a function literal that changes its 
    |
  6 |     p := &n
    |          ~~ `p` borrows `n` here, before the literal
- 7 |     fs := []func() int{}
+ 7 |     fs := []mutating func() int{}
  8 |     fs = append(fs, func() int {
    |                     ~~~~ this literal may run later, so it holds a copy of `n`
  9 |         n++

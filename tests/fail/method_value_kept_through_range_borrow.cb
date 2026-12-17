@@ -7,7 +7,7 @@ func (c C) Get() int   { return c.n }
 
 func main() {
 	cs := []C{{n: 1}, {n: 2}}
-	fs := []func(){}
+	fs := []mutating func(){}
 	for _, c := range &cs {
 		fs = append(fs, c.Inc)
 	}

@@ -5,14 +5,14 @@ type C struct{ n int }
 func (c inout C) Inc() { c.n++ }
 func (c C) Get() int   { return c.n }
 
-func keep(f sink func()) func() { return f }
+func keep(f sink mutating func()) mutating func() { return f }
 
-func mk(n inout int) func() int {
+func mk(n inout int) mutating func() int {
 	mine := n
 	return func() int { mine++; return mine }
 }
 
-func byValue(n int) func() int {
+func byValue(n int) mutating func() int {
 	return func() int { n++; return n }
 }
 

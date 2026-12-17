@@ -1,0 +1,17 @@
+error[E0402]: `func() { bump(&n) }` may change what it captured, but the result of `bumper` is `func()`, which promises that a call changes nothing
+  at fail/mutating_literal_that_lends_capture.cb:7:9
+  |
+5 | func bumper() func() {
+  |               ~~~~~~ the result of `bumper` is declared here
+6 |     n := 0
+7 |     return func() { bump(&n) }
+  |            ^^^^^^^^^^^^^^^^^^^ this is a `mutating func()`
+  |                          ~~ the literal lends `n` for writing here, a variable of the function around it
+  |
+note: a function type without `mutating` promises that calling the function changes nothing the function captured, so a function of such a type can be called through a place that is only read. A function that keeps a state of its own has a `mutating func` type, and a call through a value of that type needs the place that holds it for writing
+help: say in the type that the function may change what it captured
+  |
+5 | func bumper() mutating func() {
+  |               ++++++++
+
+cb: found 1 error; run `cb explain E0402` to read more about it

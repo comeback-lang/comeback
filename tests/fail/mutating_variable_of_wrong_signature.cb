@@ -1,0 +1,10 @@
+// The two types differ in their result. The message names the type of the variable
+// as it was written, with the word.
+package main
+
+func name() string { return "a" }
+
+func main() {
+	var f mutating func() int = name
+	println(f())
+}

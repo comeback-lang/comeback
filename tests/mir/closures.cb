@@ -12,7 +12,7 @@ func apply(f func(int), k int) {
 	f(k)
 }
 
-func adder(start int) func(int) int {
+func adder(start int) mutating func(int) int {
 	sum := start
 	return func(k int) int {
 		sum += k

@@ -1,6 +1,7 @@
 // Tests of the TextMate grammar on the words that are keywords only in some places: enum,
-// a keyword where it starts a closed enum, and unsafe, a keyword before a block and
-// before func; each is a name everywhere else. The corpus test in tests/editors_test.go,
+// a keyword where it starts a closed enum, unsafe, a keyword before a block and before
+// func, and mutating, a keyword before the func of a function type; each is a name
+// everywhere else. The corpus test in tests/editors_test.go,
 // whose oracle is the compiler, holds the grammar to the cases its programs contain;
 // these add the ones no program of the corpus can, such as enum after a from clause,
 // which is not compiled yet, and the ones it happens not to hold.
@@ -144,6 +145,47 @@ test('unsafe is a name everywhere else', () => {
   for (const scope of scopes) {
     assert.notEqual(scope, unsafeKeyword);
     assert.ok(!scope.startsWith('keyword.') && !scope.startsWith('storage.'), `unsafe as a name has the scope ${scope}`);
+  }
+});
+
+const ownership = 'storage.modifier.ownership.comeback';
+
+test('mutating is a keyword before the func of a function type', () => {
+  const text = [
+    'package main',
+    'type Next mutating func() int',
+    'type Bank struct {',
+    '\tnext mutating func() int',
+    '\tall  []mutating func(by int)',
+    '\tbyName map[string]mutating func()',
+    '}',
+    'func each(xs []int, f mutating func(int)) {}',
+    'func named(mutating func(int)) {}',
+    'func counter() mutating func() int? {',
+    '\tvar c mutating /* why */ func() int = one',
+    '\treturn (mutating func() int)(c)',
+    '}',
+  ].join('\n');
+  assert.deepEqual(wordScopes(text, 'mutating'), new Array(9).fill(ownership));
+});
+
+test('mutating is a name everywhere else', () => {
+  const text = [
+    'package main',
+    'import mutating "lib/mutating"',
+    'func mutating() {}',
+    'var x = mutating',
+    'func f(mutating int, g func(mutating) mutating) mutating.T {',
+    '\tmutating := 3',
+    '\tmutating++',
+    '\tmutating.Run(func() {})',
+    '\treturn x.mutating',
+    '}',
+  ].join('\n');
+  const scopes = wordScopes(text, 'mutating');
+  assert.equal(scopes.length, 11);
+  for (const scope of scopes) {
+    assert.ok(!scope.startsWith('keyword.') && !scope.startsWith('storage.'), `mutating as a name has the scope ${scope}`);
   }
 });
 

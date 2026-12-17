@@ -1,0 +1,15 @@
+error[E0402]: `func() int { ...` may change what it captured, but parameter `steps` of `runAll` is `func() int`, which promises that a call changes nothing
+  at fail/mutating_literal_for_variadic_parameter.cb:13:17
+   |
+ 3 | func runAll(steps ...func() int) int {
+   |             ~~~~~ parameter `steps` of `runAll` is declared here
+  ...
+13 |     println(runAll(func() int {
+   |                    ^^^^^^^^^^^^ this is a `mutating func() int`
+14 |         k++
+   |         ~ the literal changes `k` here, a variable of the function around it
+   |
+note: a function type without `mutating` promises that calling the function changes nothing the function captured, so a function of such a type can be called through a place that is only read. A function that keeps a state of its own has a `mutating func` type, and a call through a value of that type needs the place that holds it for writing
+help: the functions of a `...` parameter are reached through a slice that is only read, so none of them can be one that changes what it captured. To take such functions, declare the parameter `steps inout []mutating func() int`; the caller then lends a slice of them, as in `&fs`
+
+cb: found 1 error; run `cb explain E0402` to read more about it

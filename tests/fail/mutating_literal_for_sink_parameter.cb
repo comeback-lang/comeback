@@ -1,0 +1,16 @@
+package main
+
+type Job struct {
+	run mutating func() int
+}
+
+func job(run sink func() int) Job { return Job{run: run} }
+
+func main() {
+	k := 0
+	j := job(func() int {
+		k++
+		return k
+	})
+	println(j.run())
+}

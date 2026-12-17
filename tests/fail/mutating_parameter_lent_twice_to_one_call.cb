@@ -1,0 +1,15 @@
+// A function parameter in the default mode is a `mutating func`, written with the
+// word or without it, so it is not lent to two parameters of one call.
+package main
+
+func both(f func() int, g func() int) int { return f() + g() }
+
+func twice(f func() int) int { return both(f, f) }
+
+func main() {
+	n := 0
+	println(twice(func() int {
+		n++
+		return n
+	}))
+}

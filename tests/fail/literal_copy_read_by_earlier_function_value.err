@@ -3,7 +3,7 @@ error[E0818]: `n` is read when `show` is called, after a function literal that c
    |
  6 |     show := func() { println(n) }
    |                              ~ `show` is made here, before the literal: it uses the `n` of the function, not a copy
- 7 |     fs := []func(){}
+ 7 |     fs := []mutating func(){}
  8 |     fs = append(fs, func() { n++ })
    |                     ~~~~ this literal may run later, so it holds a copy of `n`
    |                              ~~~ and it changes that copy here

@@ -1,0 +1,13 @@
+// In `(mutating func())` the word is the mark of the type, so the parameter has no
+// name, and nothing is called `mutating` in the body.
+package main
+
+func once(mutating func()) {
+	mutating()
+}
+
+func main() {
+	n := 0
+	once(func() { n++ })
+	println(n)
+}

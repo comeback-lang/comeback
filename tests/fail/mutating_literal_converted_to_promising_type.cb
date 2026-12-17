@@ -1,0 +1,14 @@
+package main
+
+type Handler func(int) int
+
+func (h Handler) Serve(x int) int { return h(x) }
+
+func main() {
+	seen := 0
+	h := Handler(func(x int) int {
+		seen += x
+		return seen
+	})
+	println(h.Serve(2))
+}

@@ -1,0 +1,150 @@
+File package=main
+  TypeDecl
+    TypeSpec
+      name: Ident Counter
+      type: FuncType mutating
+        signature: Signature
+          results:
+            Param
+              type: Ident int
+  TypeDecl
+    TypeSpec
+      name: Ident Bank
+      type: StructType
+        Field
+          names:
+            Ident next
+          type: FuncType mutating
+            signature: Signature
+              results:
+                Param
+                  type: Ident int
+        Field
+          names:
+            Ident all
+          type: SliceType
+            element: FuncType mutating
+              signature: Signature
+                parameters:
+                  Param
+                    names:
+                      Ident by
+                    type: Ident int
+  VarDecl
+    VarSpec
+      names:
+        Ident mutating
+      type: Ident int
+  FuncDecl
+    name: Ident each
+    signature: Signature
+      parameters:
+        Param
+          names:
+            Ident xs
+          type: SliceType
+            element: Ident int
+        Param
+          names:
+            Ident f
+          type: FuncType mutating
+            signature: Signature
+              parameters:
+                Param
+                  type: Ident int
+    body: Block
+  FuncDecl
+    name: Ident named
+    signature: Signature
+      parameters:
+        Param
+          type: FuncType mutating
+            signature: Signature
+              parameters:
+                Param
+                  type: Ident int
+    body: Block
+  FuncDecl
+    name: Ident word
+    signature: Signature
+      parameters:
+        Param
+          names:
+            Ident mutating
+          type: Ident int
+        Param
+          names:
+            Ident f
+          type: FuncType
+            signature: Signature
+              parameters:
+                Param
+                  names:
+                    Ident mutating
+                  type: Ident int
+              results:
+                Param
+                  type: Ident mutating
+      results:
+        Param
+          type: Ident mutating
+    body: Block
+      Return
+        Ident mutating
+  FuncDecl
+    name: Ident make
+    signature: Signature
+      results:
+        Param
+          type: FuncType mutating
+            signature: Signature
+              results:
+                Param
+                  type: OptionalType
+                    element: Ident int
+    body: Block
+      Assign :=
+        left:
+          Ident n
+        right:
+          Int 0
+      Return
+        FuncLit
+          signature: Signature
+            results:
+              Param
+                type: OptionalType
+                  element: Ident int
+          body: Block
+            IncDec ++
+              Ident n
+            Return
+              Ident n
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      VarDecl
+        VarSpec
+          names:
+            Ident c
+          type: FuncType mutating
+            signature: Signature
+              results:
+                Param
+                  type: Ident int
+          values:
+            Ident make
+      Assign =
+        left:
+          Ident _
+        right:
+          Call
+            function: Paren
+              FuncType mutating
+                signature: Signature
+                  results:
+                    Param
+                      type: Ident int
+            arguments:
+              Ident c

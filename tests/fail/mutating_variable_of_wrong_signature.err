@@ -1,0 +1,8 @@
+error[E0402]: `name` is of type `func() string`, but variable `f` is `mutating func() int`
+  at fail/mutating_variable_of_wrong_signature.cb:8:30
+  |
+8 |     var f mutating func() int = name
+  |           ~~~~~~~~~~~~~~~~~~~ variable `f` is declared here
+  |                                 ^^^^ expected `mutating func() int`, found `func() string`
+
+cb: found 1 error; run `cb explain E0402` to read more about it

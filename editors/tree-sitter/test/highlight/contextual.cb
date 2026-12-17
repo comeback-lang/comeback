@@ -155,5 +155,21 @@ extern func close(fd c.int) c.int ! Failed
 func unsafe() {}
 //   ^ function
 
+// mutating is a keyword only before the func of a function type.
+type Next mutating func() int
+//        ^ keyword.modifier.ownership
+
+func mutating(mutating int, f mutating func(int)) int { return mutating }
+//   ^ function
+//            ^ variable.parameter
+//                            ^ keyword.modifier.ownership
+
+func marked(f func(mutating)) mutating { return f }
+//                 ^ type
+//                            ^ type
+
+var table = []mutating func(){}
+//            ^ keyword.modifier.ownership
+
 // cb:nopreempt with a space after the slashes is a comment like any other.
 // <- comment

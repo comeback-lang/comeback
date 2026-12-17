@@ -1,0 +1,26 @@
+package main
+
+func counter() mutating func() int {
+	n := 0
+	return func() int {
+		n++
+		return n
+	}
+}
+
+type Table struct {
+	steps []mutating func() int
+}
+
+func total(t Table) int {
+	sum := 0
+	for i := range t.steps {
+		sum += t.steps[i]()
+	}
+	return sum
+}
+
+func main() {
+	t := Table{steps: []mutating func() int{counter(), counter()}}
+	println(total(t))
+}

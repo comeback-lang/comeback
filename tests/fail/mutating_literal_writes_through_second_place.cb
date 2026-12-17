@@ -1,0 +1,18 @@
+// A borrow that a literal declares from a value of its own, and then gives a
+// variable of the function around it to stand for: a write through it changes that
+// variable, so the literal is a `mutating func`.
+package main
+
+type P struct{ n int }
+
+func main() {
+	a := P{}
+	var f func() = func() {
+		own := P{}
+		p := &own
+		p = &a
+		p.n = 9
+	}
+	f()
+	println(a.n)
+}

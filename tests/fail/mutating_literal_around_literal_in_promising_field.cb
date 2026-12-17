@@ -1,0 +1,16 @@
+package main
+
+type Job struct {
+	run func()
+}
+
+func main() {
+	done := 0
+	outer := func() {
+		inner := func() { done++ }
+		inner()
+	}
+	j := Job{run: outer}
+	j.run()
+	println(done)
+}

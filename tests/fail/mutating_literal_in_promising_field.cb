@@ -1,0 +1,17 @@
+package main
+
+type Button struct {
+	label string
+	click func() int
+}
+
+func press(b Button) int { return b.click() }
+
+func main() {
+	clicks := 0
+	b := Button{label: "ok", click: func() int {
+		clicks++
+		return clicks
+	}}
+	println(press(b), press(b))
+}

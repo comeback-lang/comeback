@@ -1,13 +1,13 @@
 package main
 
 // a writer literal and a bare return of a named result
-func run(fs inout var []func()) (n int) {
+func run(fs inout var []mutating func()) (n int) {
 	fs = append(fs, func() { n++ })
 	fs[0]()
 	return
 }
 
 func main() {
-	fs := []func(){}
+	fs := []mutating func(){}
 	println(run(&fs))
 }

@@ -1,0 +1,20 @@
+// A literal that is stored in a package variable outlives the initialization of the
+// program, after which package variables are only read. It writes one through a
+// window that it gave the package variable to stand for.
+package main
+
+var table = []int{1, 2, 3}
+var hook (mutating func())? = none
+
+func init() {
+	hook = func() {
+		own := []int{0, 0}
+		w := &own[0:2]
+		w = &table[0:2]
+		w[0]++
+	}
+}
+
+func main() {
+	println(table[0])
+}

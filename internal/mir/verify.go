@@ -137,9 +137,12 @@ func (v *verifier) kind(t types.Type) types.Kind {
 // two are function types that differ only where to takes by `inout var` a parameter
 // that from takes by `inout`. Whoever calls through to then lends the variable that
 // owns the slice, which a function that never grows its parameter can always be given.
-// The other way round a window would reach a function that may grow it. The test is
-// written here and not taken from the checker, which decides the same thing: one
-// mistake in either is found by the other.
+// The other way round a window would reach a function that may grow it. The same holds
+// where to is a `mutating func` and from is not: whoever calls through to has the place
+// to itself, which a function that changes nothing it captured can always be given, and
+// the other way round a function that may change what it captured would be called
+// through a place that others read. The test is written here and not taken from the
+// checker, which decides the same thing: one mistake in either is found by the other.
 func (v *verifier) asksMore(from types.Type, to types.Type) bool {
 	T := v.p.Types
 	a, b := T.Underlying(from), T.Underlying(to)
@@ -149,7 +152,10 @@ func (v *verifier) asksMore(from types.Type, to types.Type) bool {
 	if T.Count(a) != T.Count(b) || T.Variadic(a) != T.Variadic(b) || T.Results(a) != T.Results(b) {
 		return false
 	}
-	more := false
+	if T.IsMutating(a) && !T.IsMutating(b) {
+		return false
+	}
+	more := !T.IsMutating(a) && T.IsMutating(b)
 	for i := 0; i < T.Count(a); i++ {
 		if T.At(a, i) != T.At(b, i) || T.ParamMode(a, i) != T.ParamMode(b, i) {
 			return false
@@ -805,6 +811,11 @@ func (v *verifier) stmt(s Stmt) {
 			return
 		}
 		switch {
+		case v.kind(a) == types.KindFunc || v.kind(dest) == types.KindFunc:
+			// A function value goes from one function type to another as it is, and
+			// the rule on what is stored decides whether it may: a conversion would
+			// be a second way, around the promise of a type without `mutating`.
+			v.fail("a value of type " + v.name(a) + " is converted to the type " + v.name(dest) + ": no conversion has a function type on either side")
 		case v.kind(dest) == types.KindEnum, v.kind(dest) == types.KindOptional && T.IsEnum(T.Elem(T.Underlying(dest))):
 			v.fail("a value of type " + v.name(a) + " is converted to the closed enum " + v.name(dest) + " without the test of its members")
 		case v.kind(a) == types.KindEnum && !T.IsInteger(T.Underlying(dest)):

@@ -1,0 +1,21 @@
+package main
+
+type Box struct {
+	f func() int
+}
+
+func set(dst inout mutating func() int) {
+	n := 0
+	dst = func() int {
+		n++
+		return n
+	}
+}
+
+func show(b Box) { println(b.f()) }
+
+func main() {
+	b := Box{f: func() int { return 1 }}
+	set(&b.f)
+	show(b)
+}

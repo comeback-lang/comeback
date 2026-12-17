@@ -107,7 +107,7 @@ func (v *verifier) shown(o Operand, where string) {
 // it may call it, the receiver of a method on a function type is not what is lent,
 // since that receiver is itself only lent for reading.
 func (v *verifier) lentToCall(arg Arg, calls bool, what string) {
-	if !calls || arg.Pass != PassLend || arg.Value.Kind != OperandCopy || v.p.Types.Under(arg.Value.Type) != types.KindFunc {
+	if !calls || arg.Pass != PassLend || arg.Value.Kind != OperandCopy || !Mutates(v.p, v.f, arg.Value) {
 		return
 	}
 	p := arg.Value.Place
@@ -206,6 +206,20 @@ func (v *verifier) ownership(index int) {
 			return
 		}
 		written(p)
+	}
+	// lentOn checks a whole local that a call is lent for writing. A function parameter
+	// in the default mode counts as writable, since the function around it may call
+	// it; but it is lent for the call and is no place of the caller, so no other
+	// function is lent it to put another function there. A function value that
+	// captures it in order to call it is the one that reaches it this way.
+	lentOn := func(p Place) {
+		if !p.Global && len(p.Proj) == 0 {
+			if l := f.Locals[p.Root]; l.Kind == LocalParam && l.Dependent && !l.Ref && T.Under(l.Type) == types.KindFunc {
+				v.fail("_" + strconv.Itoa(int(p.Root)) + ", a function that was lent to be called, is lent on to a call for writing")
+				return
+			}
+		}
+		lentWhole(p)
 	}
 	for i, block := range f.Blocks {
 		for j, s := range block.Stmts {
@@ -314,6 +328,17 @@ func (v *verifier) ownership(index int) {
 						lentWhole(arg.Value.Place)
 					}
 				}
+				if to := PlaceType(v.p, f, s.Dest); s.Rv == RvClosure && T.Under(to) == types.KindFunc && !T.IsMutating(to) {
+					// The type promises that a call changes nothing the function
+					// captured. The checker gave the value that type; here the body of
+					// the function is asked, which is another way to the same answer.
+					wrote := Written(v.p, callee)
+					for k := 0; k < int(callee.Captures) && k < len(callee.Params); k++ {
+						if wrote[callee.Params[k]] || (k < len(s.Passes) && s.Passes[k] == PassInout) {
+							v.fail("a function value of type " + v.name(to) + ", which promises to change nothing it captured, is made of " + callee.Name + ", which writes through value " + strconv.Itoa(k+1))
+						}
+					}
+				}
 			case RvClone:
 				v.shown(s.A, "read to be copied")
 				if bits {
@@ -387,7 +412,7 @@ func (v *verifier) ownership(index int) {
 				v.passed(arg, what)
 				v.lentToCall(arg, !callee.Locals[callee.Params[k]].ReadOnly, what)
 				if arg.Pass == PassInout && arg.Value.Kind == OperandCopy {
-					lentWhole(arg.Value.Place)
+					lentOn(arg.Value.Place)
 				}
 			}
 			for _, d := range t.Dests {
@@ -407,7 +432,7 @@ func (v *verifier) ownership(index int) {
 					v.shown(arg.Value, "lent to a call through it")
 					if arg.Pass == PassInout && arg.Value.Kind == OperandCopy {
 						// The method may change what the value holds.
-						lentWhole(arg.Value.Place)
+						lentOn(arg.Value.Place)
 					}
 					continue
 				}
@@ -443,7 +468,7 @@ func (v *verifier) ownership(index int) {
 			// holds the function value as a write does. A receiver that holds a
 			// function is lent for reading, and is not called.
 			v.shown(t.A, "called")
-			if t.A.Kind == OperandCopy {
+			if t.A.Kind == OperandCopy && Mutates(v.p, v.f, t.A) {
 				written(t.A.Place)
 				if p := t.A.Place; !p.Global && len(p.Proj) == 0 && f.Locals[p.Root].Kind == LocalParam && f.Locals[p.Root].ReadOnly && !f.Locals[p.Root].Ref {
 					v.fail("a call through _" + strconv.Itoa(int(p.Root)) + ", a function that was lent for reading")
@@ -458,7 +483,7 @@ func (v *verifier) ownership(index int) {
 				v.passed(arg, what)
 				v.lentToCall(arg, true, what)
 				if arg.Pass == PassInout && arg.Value.Kind == OperandCopy {
-					lentWhole(arg.Value.Place)
+					lentOn(arg.Value.Place)
 				}
 			}
 			for _, d := range t.Dests {
@@ -497,7 +522,7 @@ func Writable(p Program, f Func) []bool {
 	}
 	for _, at := range f.Params {
 		l := f.Locals[at]
-		if (l.Dependent && !l.Ref && p.Types.Under(l.Type) != types.KindFunc) || l.ReadOnly {
+		if (l.Dependent && !l.Ref && !p.Types.IsMutating(l.Type)) || l.ReadOnly {
 			can[at] = false
 		}
 	}

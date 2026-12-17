@@ -1,0 +1,9 @@
+package main
+
+type Source interface {
+	string | func() int
+}
+
+type Step interface {
+	func() int | mutating func(int) | string
+}

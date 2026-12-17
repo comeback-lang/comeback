@@ -1,0 +1,19 @@
+// The literal calls a `mutating func` that a slice of the function around it holds,
+// which may change what that function captured.
+package main
+
+func run(steps inout []mutating func() int) int {
+	var first func() int = func() int {
+		return steps[0]()
+	}
+	return first()
+}
+
+func main() {
+	n := 0
+	steps := []mutating func() int{func() int {
+		n++
+		return n
+	}}
+	println(run(&steps))
+}

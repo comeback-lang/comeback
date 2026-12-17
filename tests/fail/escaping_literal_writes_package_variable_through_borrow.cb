@@ -1,6 +1,6 @@
 package main
 
-type Task struct{ run func() }
+type Task struct{ run mutating func() }
 
 var table = []int{1, 2, 3}
 

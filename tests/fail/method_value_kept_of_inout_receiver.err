@@ -1,7 +1,7 @@
 error[E0818]: `c` is lent by the caller, and a method value that is kept holds a copy of it
   at fail/method_value_kept_of_inout_receiver.cb:8:9
   |
-7 | func (c inout C) Handler() func() {
+7 | func (c inout C) Handler() mutating func() {
   |       ~ `c` is declared `inout`: it stands for a variable of the caller
 8 |     return c.Inc
   |            ^^^^^ this method value may be called later, so it holds a copy of `c`: `Inc` changes that copy, and not the variable of the caller

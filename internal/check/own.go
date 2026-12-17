@@ -663,11 +663,46 @@ func (c *checker) notWider(conv int32, lends string, at source.Span, who string,
 	c.report(diag.Diagnostic{
 		Code:    diag.NotBorrowable,
 		Message: lends + " `" + c.text(arg) + "` for writing as " + c.a(to) + ", which it is not",
-		Primary: diag.Label{Span: at, Text: "`" + c.text(arg) + "` is " + c.a(c.info.TypeOf[arg]) + ", and " + who + " could be given a function that takes its parameter by `inout var`"},
+		Primary: diag.Label{Span: at, Text: "`" + c.text(arg) + "` is " + c.a(c.info.TypeOf[arg]) + ", and " + who + " could be given " + c.storedThrough(c.info.TypeOf[arg], to)},
 		Related: related,
-		Notes:   []string{"a function that takes `inout` can stand where one that takes `inout var` is asked for, as a value that is read or moved. The place that holds it keeps its own type, through which a window may be lent, so it is never lent for writing under the other type"},
+		Notes:   []string{c.mayStandFor(c.info.TypeOf[arg], to) + ", as a value that is read or moved. The place that holds it keeps its own type, " + c.keptType(c.info.TypeOf[arg], to) + ", so it is never lent for writing under the other type"},
 		Help:    []string{"move the function into a variable of type `" + c.typeName(to) + "`, and " + then + ": `e := " + c.text(conv) + "`"},
 	})
+}
+
+// promisesLess reports whether a function type to is a `mutating func` where from is
+// not: the difference that lets a function of type from stand where to is asked for.
+func (c *checker) promisesLess(from types.Type, to types.Type) bool {
+	T := &c.info.Types
+	return T.Under(from) == types.KindFunc && T.IsMutating(to) && !T.IsMutating(from)
+}
+
+// storedThrough names what could be stored in a place that holds a function of type
+// from, were the place lent for writing as one of type to, which asks its callers for
+// more.
+func (c *checker) storedThrough(from types.Type, to types.Type) string {
+	if c.promisesLess(from, to) {
+		return "a function that changes what it captured"
+	}
+	return "a function that takes its parameter by `inout var`"
+}
+
+// mayStandFor says why a function of type from can stand where one of type to is
+// asked for.
+func (c *checker) mayStandFor(from types.Type, to types.Type) string {
+	if c.promisesLess(from, to) {
+		return "a function that changes nothing it captured can stand where a `mutating func` is asked for"
+	}
+	return "a function that takes `inout` can stand where one that takes `inout var` is asked for"
+}
+
+// keptType says what the type of a place that holds a function of type from allows,
+// and a place of type to would not.
+func (c *checker) keptType(from types.Type, to types.Type) string {
+	if c.promisesLess(from, to) {
+		return "through which the function is called while others read the place"
+	}
+	return "through which a window may be lent"
 }
 
 // ownsSlice reports whether a local that is declared with `&` from a value is the place
@@ -1212,9 +1247,12 @@ func (c *checker) lend(x *operand, t types.Type, context string, decl int32) {
 		d := diag.Diagnostic{
 			Code:    diag.WrongType,
 			Message: "`" + c.text(node) + "` lends " + c.a(x.typ) + ", but " + context + " is `" + c.typeName(t) + "`",
-			Primary: diag.Label{Span: c.span(node), Text: "what is lent with `&` can be assigned: `" + c.text(inner) + "` could be given a function that takes its parameter by `inout var`"},
+			Primary: diag.Label{Span: c.span(node), Text: "what is lent with `&` can be assigned: `" + c.text(inner) + "` could be given " + c.storedThrough(x.typ, t)},
 			Notes:   []string{"a function that takes `inout` can stand where one that takes `inout var` is asked for, but a variable that holds one cannot be lent for writing as if it held the other: what is stored in it through `" + c.typeName(t) + "` may grow its parameter, and `" + c.text(inner) + "` is of a type through which a window may be lent"},
 			Help:    []string{"declare a variable of type `" + c.typeName(t) + "`, and lend that"},
+		}
+		if c.promisesLess(x.typ, t) {
+			d.Notes = []string{"a function that changes nothing it captured can stand where a `mutating func` is asked for, but a variable that holds one cannot be lent for writing as if it held the other: what is stored in it through `" + c.typeName(t) + "` may change what it captured, and `" + c.text(inner) + "` is of a type through which a function is called while others read the place"}
 		}
 		if decl != 0 {
 			d.Related = []diag.Label{{Span: c.span(decl), Text: context + " is declared here"}}
@@ -1260,6 +1298,7 @@ func (c *checker) lend(x *operand, t types.Type, context string, decl int32) {
 		x.mode = modeInvalid
 		return
 	}
+	c.changes(x.root, node, changeLend)
 	c.wrote(x.root, node)
 }
 
@@ -1865,6 +1904,112 @@ func (c *checker) settled(obj int32) bool {
 	return o.Kind == ObjVar && o.Func == -1 && !c.starting()
 }
 
+// changes records a write through a variable that a function literal took from a
+// function around it, or through a package variable: the literal that is being
+// checked may change what it captured, and so may each literal around it, up to the
+// function that declares the variable. Such a literal has a `mutating func` type.
+//
+// A borrow or a window stands for what it was made from and for every place an
+// assignment gave it, before the write or after it: one that is written through
+// borrows only places that can be written, wherever it is given them. So the write is
+// followed through all of them, and followed again when the body of the literal ends,
+// by which time every place its own borrows are given is known.
+func (c *checker) changes(obj int32, node int32, how uint8) {
+	if c.fn < 0 || !c.info.Funcs[c.fn].Lit {
+		return
+	}
+	if !c.again {
+		c.litWrites = append(c.litWrites, litWrite{obj: obj, node: node, how: how})
+	}
+	for _, root := range c.reached(obj) {
+		at := c.info.Objects[root]
+		if at.Kind != ObjVar {
+			continue
+		}
+		for fi := c.fn; fi >= 0 && fi != at.Func && c.info.Funcs[fi].Lit; fi = c.info.Funcs[fi].Outer {
+			if !c.info.Funcs[fi].Mutates {
+				c.info.Funcs[fi].Mutates = true
+				c.info.Funcs[fi].MutatesAt, c.info.Funcs[fi].MutatesWhat, c.info.Funcs[fi].MutatesHow = node, root, how
+			}
+		}
+	}
+}
+
+// litWrite is a write made inside a function literal: the variable it goes through,
+// its node, and what it is (see MutatesHow). global is set for the entry that asks
+// whether the write reaches a package variable.
+type litWrite struct {
+	obj    int32
+	node   int32
+	how    uint8
+	global bool
+}
+
+// reached returns a variable and every variable it may stand for: what a borrow or a
+// window was made from, and what every place an assignment gave it is part of, as far
+// as the chain goes.
+func (c *checker) reached(obj int32) []int32 {
+	out := []int32{}
+	seen := map[int32]bool{}
+	todo := []int32{obj}
+	for i := 0; i < len(todo); i++ {
+		root := todo[i]
+		if root == 0 || seen[root] {
+			continue
+		}
+		seen[root] = true
+		out = append(out, root)
+		todo = append(todo, c.info.Objects[root].Source)
+		for _, b := range c.binds {
+			if b.borrow == root {
+				todo = append(todo, b.source)
+			}
+		}
+	}
+	return out
+}
+
+// wroteGlobals records a write through a variable that reaches a package variable, from
+// inside function literals.
+func (c *checker) wroteGlobals(obj int32, node int32) {
+	if c.fn < 0 || !c.info.Funcs[c.fn].Lit {
+		return
+	}
+	if !c.again {
+		c.litWrites = append(c.litWrites, litWrite{obj: obj, node: node, global: true})
+	}
+	for _, root := range c.reached(obj) {
+		if at := c.info.Objects[root]; at.Kind == ObjVar && at.Func == -1 {
+			c.wroteGlobal(node, root)
+			break
+		}
+	}
+}
+
+// followAgain follows the writes of the function literal whose body ends, from the
+// one numbered start on, once more: a borrow of the literal may have been given a
+// place of a function around it after it was written through.
+func (c *checker) followAgain(start int) {
+	c.again = true
+	for i := start; i < len(c.litWrites); i++ {
+		w := c.litWrites[i]
+		if w.global {
+			c.wroteGlobals(w.obj, w.node)
+		} else {
+			c.changes(w.obj, w.node, w.how)
+		}
+	}
+	c.again = false
+}
+
+// The ways a function literal changes what it captured, for MutatesHow.
+const (
+	changeAssign uint8 = iota // it assigns the variable or a part of it
+	changeLend                // it lends the variable for writing
+	changeCall                // it calls a `mutating func` that the variable holds
+	changePass                // it lends such a function to a call, to be called
+)
+
 // wrote records that the function writes through a variable. A local borrow or a
 // window that is written through is exclusive.
 func (c *checker) wrote(obj int32, node int32) {
@@ -1872,6 +2017,7 @@ func (c *checker) wrote(obj int32, node int32) {
 		return
 	}
 	o := c.info.Objects[obj]
+	c.changes(obj, node, changeAssign)
 	if (o.Borrow || o.undecided || o.open) && o.writtenAt == 0 {
 		c.info.Objects[obj].writtenAt = node
 	}
@@ -1883,14 +2029,7 @@ func (c *checker) wrote(obj int32, node int32) {
 		c.info.Objects[obj].Used = true
 	}
 	// A write through a borrow or a window of a package variable writes the variable.
-	for root, n := obj, 0; root != 0 && n < 64; n++ {
-		at := c.info.Objects[root]
-		if at.Kind == ObjVar && at.Func == -1 {
-			c.wroteGlobal(node, root)
-			break
-		}
-		root = at.Source
-	}
+	c.wroteGlobals(obj, node)
 }
 
 // seenFrom reports whether the value a borrow is declared from is `&x.(I)` for a set

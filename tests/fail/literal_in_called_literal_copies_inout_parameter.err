@@ -1,7 +1,7 @@
 error[E0818]: `n` is lent by the caller, and a function literal that may run later holds a copy of it
   at fail/literal_in_called_literal_copies_inout_parameter.cb:6:19
   |
-3 | func mk(n inout int) []func() {
+3 | func mk(n inout int) []mutating func() {
   |         ~ `n` is declared `inout`: it stands for a variable of the caller
  ...
 6 |         fs = append(fs, func() { n++ })

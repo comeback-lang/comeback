@@ -2,7 +2,7 @@ package main
 
 type Handler struct {
 	name string
-	run  func() int
+	run  mutating func() int
 }
 
 func call(h Handler) int {

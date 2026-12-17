@@ -1,6 +1,6 @@
 package main
 
-func mk(n inout int) func() {
+func mk(n inout int) mutating func() {
 	return func() { n++ }
 }
 

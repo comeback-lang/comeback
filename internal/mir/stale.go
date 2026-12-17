@@ -2459,7 +2459,7 @@ func (c *staleCheck) callersValue(place Place) bool {
 		return false
 	}
 	l := c.f.Locals[place.Root]
-	return l.Kind == LocalParam && l.Dependent && !l.Ref && !c.p.Types.IsCopy(l.Type) && c.p.Types.Under(l.Type) != types.KindFunc
+	return l.Kind == LocalParam && l.Dependent && !l.Ref && !c.p.Types.IsCopy(l.Type) && !c.p.Types.IsMutating(l.Type)
 }
 
 // ofCaller reports whether an assignment to a slice parameter that was lent for
@@ -2577,7 +2577,7 @@ func (c *staleCheck) alone(args []Arg, whole func(i int) bool) {
 			continue
 		}
 		gives := arg.Value.Kind == OperandMove && c.wholeDep(arg.Value.Place) < 0
-		calls := arg.Pass == PassLend && c.p.Types.Under(arg.Value.Type) == types.KindFunc
+		calls := arg.Pass == PassLend && Mutates(c.p, c.f, arg.Value)
 		if arg.Pass != PassInout && !gives && !calls {
 			continue
 		}
@@ -2587,7 +2587,7 @@ func (c *staleCheck) alone(args []Arg, whole func(i int) bool) {
 		}
 		d := c.wholeDep(arg.Value.Place)
 		byCall := calls && !gives && arg.Pass != PassInout && d >= 0 && !c.st[d].lost && !c.holds(arg.Value.Place)
-		variable := arg.Pass == PassInout && !arg.Value.Place.Global && d >= 0 && !c.f.Locals[arg.Value.Place.Root].Ref && c.p.Types.Under(arg.Value.Type) == types.KindFunc
+		variable := arg.Pass == PassInout && !arg.Value.Place.Global && d >= 0 && !c.f.Locals[arg.Value.Place.Root].Ref && Mutates(c.p, c.f, arg.Value)
 		if variable && !c.st[d].lost && !c.holds(arg.Value.Place) {
 			byCall = true
 		}
@@ -2932,13 +2932,13 @@ func (c *staleCheck) termStep(t Term, edge func(to int32)) {
 		if t.Kind == TermCall && t.Func >= 0 && int(t.Func) < len(c.p.Funcs) {
 			captures = int(c.p.Funcs[t.Func].Captures)
 		}
-		if t.Kind == TermCallValue && t.A.Reads() {
+		if t.Kind == TermCallValue && t.A.Reads() && Mutates(c.p, c.f, t.A) {
 			// The function may write what it captured.
 			c.called(t.A.Place)
 		}
 		for i, arg := range t.Args {
 			c.moved(arg.Value)
-			if arg.Pass == PassLend && arg.Value.Reads() && c.p.Types.Under(arg.Value.Type) == types.KindFunc {
+			if arg.Pass == PassLend && arg.Value.Reads() && Mutates(c.p, c.f, arg.Value) {
 				// A function that is lent may be called.
 				c.called(arg.Value.Place)
 			}

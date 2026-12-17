@@ -846,7 +846,9 @@ func (p *parser) parameters(what string) ([]int32, bool) {
 			p.varAlone()
 			return []int32{}, false
 		}
-		if p.tok().Kind == Ident && (p.startsType(p.peek()) || p.peek().Kind == Ellipsis) {
+		// `mutating func(...)` is a type: the word in front of `func` is no name.
+		marked := p.isWord(p.tok(), "mutating") && p.peek().Kind == Func
+		if p.tok().Kind == Ident && !marked && (p.startsType(p.peek()) || p.peek().Kind == Ellipsis) {
 			e.name = p.ident()
 			if p.isMode(p.tok()) && (p.startsType(p.peek()) || p.peek().Kind == Ellipsis || p.peek().Kind == Var) {
 				if what == "result" {

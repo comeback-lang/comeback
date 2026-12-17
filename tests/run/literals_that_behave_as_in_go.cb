@@ -7,7 +7,7 @@ func each(k int, f func(int)) {
 }
 
 // A count that nobody else looks at.
-func counter() func() int {
+func counter() mutating func() int {
 	n := 0
 	return func() int {
 		n++
@@ -33,9 +33,9 @@ func before() func() int {
 }
 
 // A literal that is called where it is written runs once.
-func once() []func() int {
+func once() []mutating func() int {
 	n := 10
-	fs := []func() int{}
+	fs := []mutating func() int{}
 	func() {
 		fs = append(fs, func() int {
 			n++

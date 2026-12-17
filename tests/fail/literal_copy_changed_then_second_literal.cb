@@ -1,6 +1,6 @@
 package main
 
-func pair() (func(), func() int) {
+func pair() (mutating func(), func() int) {
 	n := 0
 	inc := func() { n++ }
 	get := func() int { return n }
