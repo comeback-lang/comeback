@@ -445,8 +445,9 @@ func TestSecondNetStopsWhatItDid(t *testing.T) {
 // apart, a function value that calls another which writes a variable it captured, a
 // function value and deferred calls that write an element by a variable that holds a
 // window, loops that move a cursor on several times a turn, pairs of places that calls,
-// literals and deferred calls use, calls held back on some ways only, and deferred
-// literals that call function values. The verifier must find nothing in them. A finding here is a correct program that cb
+// literals and deferred calls use, calls held back on some ways only, deferred
+// literals that call function values, and two loops in a row that each move a cursor under a
+// condition. The verifier must find nothing in them. A finding here is a correct program that cb
 // refuses to compile, as a mistake of its own.
 //
 // The must-fail cases of TestBorrowsOnTwoWaysHaveTwoNets never get to the rules that
@@ -469,6 +470,7 @@ func TestSecondNetAcceptsBorrowsThatNeverGoTogether(t *testing.T) {
 		"closures_borrow",
 		"window_written_by_function_value_and_deferred_calls",
 		"cursors_moved_on_many_ways",
+		"cursor_moved_in_two_loops",
 		"borrows_given_pairs_and_used_in_turn",
 		"defers_on_some_ways_beside_a_borrow",
 		"borrows_met_on_no_way",
