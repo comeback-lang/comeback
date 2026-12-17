@@ -2322,6 +2322,10 @@ func (c *staleCheck) lend(local int32, arg Arg, deferred bool, captured bool) {
 		c.st[d].lost = c.st[d].lost || c.st[src].lost
 		c.st[d].none = c.st[d].none || c.st[src].none
 		c.st[d].from, _ = withAll(withOne(c.st[d].from, src), c.st[src].from)
+		if arg.Pass != PassLend {
+			// The variable itself too, which has to be there when it is called.
+			c.add(&c.st[d], reach{place: LocalPlace(o.Place.Root)})
+		}
 		return
 	}
 	made, through, ok := c.resolve(o.Place, []Proj{})

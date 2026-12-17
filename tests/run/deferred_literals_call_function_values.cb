@@ -1,0 +1,65 @@
+package main
+
+// Deferred literals that call function values. A variable that lives until the function
+// returns may be called by several of them, and by the function in between; a function value
+// of an inner block is given to the deferred call, which then has it for itself.
+
+func mk(v int) []int { return []int{v, v + 1} }
+
+type T struct{ v int }
+
+func (t T) Say() { println("say", t.v) }
+
+func several(n int) {
+	x := mk(4)
+	f := func() {
+		x[0]++
+		println("f", x[0])
+	}
+	defer func() { f() }()
+	for i := 0; i < n; i++ {
+		defer func() { f() }()
+	}
+	defer f()
+	f()
+	println("several returns")
+}
+
+func through() {
+	x := mk(7)
+	f := func() { println("through", x[1]) }
+	g := func() { f() }
+	defer func() { g() }()
+	g()
+	println("through returns")
+}
+
+func nested(t T) {
+	say := t.Say
+	defer func() {
+		defer func() { say() }()
+		say()
+	}()
+	println("nested returns")
+}
+
+func given(n int) {
+	x := 1
+	for i := 0; i < n; i++ {
+		f := func() { println("given", x) }
+		defer func(g func(), turn int) {
+			g()
+			println("turn", turn)
+		}(f, i)
+		defer f()
+	}
+	x = 2
+	println("given returns")
+}
+
+func main() {
+	several(2)
+	through()
+	nested(T{v: 3})
+	given(2)
+}

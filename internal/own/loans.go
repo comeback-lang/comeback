@@ -367,6 +367,13 @@ func (ls *loans) lent(s mir.Stmt) []loan {
 			out = append(out, l)
 			continue
 		}
+		if arg.Pass != mir.PassLend {
+			// A deferred literal that names the variable is given its address and calls
+			// what it holds when the literal runs, so the variable has to be there then.
+			l.kind = loanKeep
+			l.reach = true
+			out = append(out, l)
+		}
 		// A variable that holds a function literal, and is deferred. The deferred call
 		// has the function value for itself, not the variable, and reaches what the
 		// literal captured as a deferred literal would: where it is.

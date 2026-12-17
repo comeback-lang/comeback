@@ -1,0 +1,66 @@
+package main
+
+// A deferred literal that calls a function value reaches the variable that holds it when the
+// literal runs. The variable is gone by then where an inner block or a loop declares it, in
+// what way ever the literal comes to the variable.
+
+type T struct{ v int }
+
+func (t T) Say() { println("say", t.v) }
+
+func use(f func()) { f() }
+
+func inTurn(x int, n int) {
+	for i := 0; i < n; i++ {
+		f := func() { println(x) }
+		defer func() { f() }()
+	}
+}
+
+func inBranch(x int, n int) {
+	if n > 2 {
+		f := func() { println(x) }
+		defer func() { use(f) }()
+	}
+}
+
+func ofMethod(t T, n int) {
+	if n > 2 {
+		say := t.Say
+		defer func() { say() }()
+	}
+}
+
+func besideArgument(x int, n int) {
+	if n > 2 {
+		f := func() { println(x) }
+		defer func(v int) { f(); println(v) }(3)
+	}
+}
+
+func inDeferred(x int, n int) {
+	if n > 2 {
+		f := func() { println(x) }
+		defer func() {
+			defer func() { f() }()
+			println("first")
+		}()
+	}
+}
+
+func throughAnother(x int, n int) {
+	f := func() { println(x) }
+	if n > 2 {
+		g := func() { f() }
+		defer func() { g() }()
+	}
+}
+
+func main() {
+	inTurn(1, 3)
+	inBranch(2, 3)
+	ofMethod(T{v: 3}, 3)
+	besideArgument(4, 3)
+	inDeferred(5, 3)
+	throughAnother(6, 3)
+}

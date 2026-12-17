@@ -74,6 +74,7 @@ func TestFunctionValuesHaveTwoNets(t *testing.T) {
 		{"owner_moved_into_element_borrowed_from_it", diag.MovedWhileBorrowed},
 		{"owner_assigned_to_itself_through_borrow", diag.MovedWhileBorrowed},
 		{"deferred_literal_uses_turn_variable", diag.BorrowOutlives},
+		{"deferred_literal_calls_function_value_of_inner_block", diag.BorrowOutlives},
 		{"deferred_closure_uses_turn_variable", diag.BorrowOutlives},
 		{"method_value_receiver_changed", diag.ChangedWhileBorrowed},
 		{"method_value_receiver_moved", diag.MovedWhileBorrowed},
@@ -443,8 +444,8 @@ func TestSecondNetStopsWhatItDid(t *testing.T) {
 // apart, a function value that calls another which writes a variable it captured, a
 // function value and deferred calls that write an element by a variable that holds a
 // window, loops that move a cursor on several times a turn, pairs of places that calls,
-// literals and deferred calls use, and calls held back on some ways only. The verifier
-// must find nothing in them. A finding here is a correct program that cb
+// literals and deferred calls use, calls held back on some ways only, and deferred
+// literals that call function values. The verifier must find nothing in them. A finding here is a correct program that cb
 // refuses to compile, as a mistake of its own.
 //
 // The must-fail cases of TestBorrowsOnTwoWaysHaveTwoNets never get to the rules that
@@ -471,6 +472,7 @@ func TestSecondNetAcceptsBorrowsThatNeverGoTogether(t *testing.T) {
 		"defers_on_some_ways_beside_a_borrow",
 		"borrows_met_on_no_way",
 		"deferred_calls_beside_borrow_that_goes_on",
+		"deferred_literals_call_function_values",
 	} {
 		if found := own.Check(loweredCase(t, "run", name)); len(found) > 0 {
 			t.Errorf("%s: the ownership checker rejects the program: %s", name, found[0].Message)
