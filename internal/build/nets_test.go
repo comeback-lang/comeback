@@ -286,6 +286,7 @@ func TestBorrowsOnTwoWaysHaveTwoNets(t *testing.T) {
 		{"window_made_before_function_value_took_cursor_replaced_after_value_is_deferred", diag.UsedWhileLent},
 		{"deferred_literal_frees_what_earlier_deferred_literal_reaches", diag.ChangedWhileBorrowed},
 		{"deferred_call_frees_what_earlier_deferred_call_was_lent", diag.UsedWhileLent},
+		{"borrow_given_another_place_after_conflicting_deferred_calls", diag.ChangedWhileBorrowed},
 		{"function_value_keeps_place_then_cursor_given_owner_then_value_deferred", diag.UsedWhileLent},
 		{"borrow_from_cursor_kept_where_cursor_points_raw_on_one_way_then_cursor_given_two_places", diag.ChangedWhileBorrowed},
 		{"borrow_from_cursor_kept_where_cursor_points_raw_on_one_way_then_cursor_given_places_by_same_statements", diag.ChangedWhileBorrowed},
@@ -346,6 +347,7 @@ func TestSecondNetAcceptsBorrowsThatNeverGoTogether(t *testing.T) {
 		"borrows_given_pairs_of_places_on_nine_ways",
 		"closures_borrow",
 		"window_written_by_function_value_and_deferred_calls",
+		"deferred_calls_beside_borrow_that_goes_on",
 	} {
 		if found := own.Check(loweredCase(t, "run", name)); len(found) > 0 {
 			t.Errorf("%s: the ownership checker rejects the program: %s", name, found[0].Message)

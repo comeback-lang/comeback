@@ -1,0 +1,98 @@
+package main
+
+// Two deferred calls use one borrow, and the first of them to run frees what the other was
+// lent. That the borrow is given another place before the function returns changes nothing:
+// each call has the place from where its `defer` statement stands.
+
+type N struct {
+	v    int
+	kids []N
+}
+
+func mk(v int) N { return N{v: v, kids: []N{{v: v + 1}, {v: v + 2}}} }
+
+func look(x N) { println("look", x.v, len(x.kids)) }
+
+func change(x inout N, v int) {
+	x.kids = []N{{v: v}}
+	println("change", x.v, v)
+}
+
+func set(x inout N, y N) {
+	x.kids = []N{}
+	println(y.v)
+}
+
+func straight() {
+	a, b := mk(10), mk(20)
+	p := &a
+	defer look(p.kids[0])
+	defer change(&p, 1)
+	p = &b
+	println(p.v)
+}
+
+func oneCall() {
+	a, b := mk(10), mk(20)
+	p := &a
+	first := &p.kids[0]
+	defer set(&p, first)
+	p = &b
+	println(p.v)
+}
+
+func literal() {
+	a, b := mk(10), mk(20)
+	p := &a
+	first := &p.kids[0]
+	defer func() { println(first.v) }()
+	defer change(&p, 2)
+	p = &b
+	println(p.v)
+}
+
+func onOneWay(way int) {
+	a, b := mk(10), mk(20)
+	p := &a
+	defer look(p.kids[1])
+	if way == 1 {
+		defer change(&p, 3)
+		p = &b
+	}
+	println(p.v)
+}
+
+func manyTimes() {
+	a, b, c := mk(10), mk(20), mk(30)
+	p := &a
+	defer look(p.kids[0])
+	defer change(&p, 4)
+	p = &b
+	p = &c
+	p = &b
+	p = &c
+	p = &b
+	p = &c
+	p = &b
+	p = &c
+	println(p.v)
+}
+
+func inLoop(n int) {
+	a, b := mk(10), mk(20)
+	p := &a
+	for i := 0; i < n; i++ {
+		defer look(p.kids[0])
+		defer change(&p, i)
+		p = &b
+	}
+}
+
+func main() {
+	straight()
+	oneCall()
+	literal()
+	onOneWay(1)
+	manyTimes()
+	inLoop(1)
+}

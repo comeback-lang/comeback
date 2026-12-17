@@ -1,0 +1,62 @@
+package main
+
+import "unsafe"
+
+// Deferred calls that use one borrow at two places, or in the order that is safe: the call
+// that looks runs before the one that changes. The borrow is given another place in between.
+
+type N struct {
+	v    int
+	kids []N
+}
+
+func mk(v int) N { return N{v: v, kids: []N{{v: v + 1}, {v: v + 2}}} }
+
+func look(x N) { println("look", x.v, len(x.kids)) }
+
+func change(x inout N, v int) {
+	x.kids = []N{{v: v}}
+	println("change", x.v, v)
+}
+
+// In every turn the call that changes a node is held back before the call that looks into
+// it, and the borrow goes on to the next node: no call looks at what an earlier one changed.
+func inLoop() {
+	nodes := []N{mk(10), mk(20), mk(30)}
+	a := mk(40)
+	p := &a
+	for i := range len(nodes) {
+		at := unsafe.Addr(&nodes[i])
+		unsafe {
+			p = &*at
+		}
+		defer change(&p, 100+i)
+		defer look(p.kids[0])
+		p = &a
+	}
+	println("in loop", p.v)
+}
+
+func apart() {
+	a, b := mk(10), mk(20)
+	p := &a
+	defer look(p.kids[0])
+	p = &b
+	defer change(&p, 200)
+	println("apart", p.v)
+}
+
+func besides() {
+	a, b := mk(10), mk(20)
+	p := &a
+	defer look(p.kids[0])
+	defer func() { println("literal") }()
+	defer change(&b, 300)
+	println("besides", p.v)
+}
+
+func main() {
+	inLoop()
+	apart()
+	besides()
+}

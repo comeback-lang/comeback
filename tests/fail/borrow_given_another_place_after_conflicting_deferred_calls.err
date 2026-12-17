@@ -1,0 +1,93 @@
+error[E0810]: a deferred call changes `p` while another deferred call has it lent
+  at fail/borrow_given_another_place_after_conflicting_deferred_calls.cb:30:15
+   |
+29 |     defer look(p.kids[0])
+   |                ~~~~~~~~~ `p.kids` is lent to this deferred call until the function returns
+30 |     defer change(&p, 1)
+   |                  ^^ this deferred call changes `p` when it runs
+   |
+note: the deferred calls of a function run when it returns, the last one deferred first, and each runs to its end before the next one begins: what a call was lent has to stay as it is until that call has run, so the calls deferred after it leave it alone
+help: give the call that was lent `p.kids` a value of its own: a copy or a `clone`
+help: or defer one function literal that does both, in the order that is meant
+help: or, if the call that was lent `p.kids` is meant to run first, write its `defer` statement after this one: the deferred calls run in the reverse order of their `defer` statements
+
+error[E0810]: a deferred call changes `p` while it uses `first`, which borrows from it
+  at fail/borrow_given_another_place_after_conflicting_deferred_calls.cb:39:12
+   |
+38 |     first := &p.kids[0]
+   |              ~~~~~~~~~~ `first` borrows `p.kids` here, and the deferred call uses that borrow when it runs
+39 |     defer set(&p, first)
+   |               ^^ the deferred call changes `p` here, when it runs
+   |
+note: a borrow that a deferred call uses lends its place until the call has run: until then the place is reached through the borrow, by the deferred call too
+help: reach the value through `first` in the deferred call
+help: or leave `first` out of the deferred call and name only the variable that owns the value: a deferred function literal uses such a variable as it is when the function returns
+
+error[E0810]: a deferred call changes `p` while another deferred call has it lent
+  at fail/borrow_given_another_place_after_conflicting_deferred_calls.cb:49:15
+   |
+47 |     first := &p.kids[0]
+   |              ~~~~~~~~~~ `first` borrows `p.kids` here, and a deferred call is lent that borrow until the function returns
+48 |     defer func() { println(first.v) }()
+   |                            ~~~~~~~ a deferred call uses `first` here, and reads `p.kids` through it when it runs
+49 |     defer change(&p, 2)
+   |                  ^^ this deferred call changes `p` when it runs
+   |
+note: the deferred calls of a function run when it returns, the last one deferred first, and each runs to its end before the next one begins: what a call was lent has to stay as it is until that call has run, so the calls deferred after it leave it alone
+help: give the call that was lent `p.kids` a value of its own: a copy or a `clone`
+help: or defer one function literal that does both, in the order that is meant
+help: or, if the call that was lent `p.kids` is meant to run first, write its `defer` statement after this one: the deferred calls run in the reverse order of their `defer` statements
+
+error[E0810]: a deferred call changes `p` while another deferred call has it lent
+  at fail/borrow_given_another_place_after_conflicting_deferred_calls.cb:59:16
+   |
+57 |     defer look(p.kids[1])
+   |                ~~~~~~~~~ `p.kids` is lent to this deferred call until the function returns
+58 |     if way == 1 {
+59 |         defer change(&p, 3)
+   |                      ^^ this deferred call changes `p` when it runs
+   |
+note: the deferred calls of a function run when it returns, the last one deferred first, and each runs to its end before the next one begins: what a call was lent has to stay as it is until that call has run, so the calls deferred after it leave it alone
+help: give the call that was lent `p.kids` a value of its own: a copy or a `clone`
+help: or defer one function literal that does both, in the order that is meant
+help: or, if the call that was lent `p.kids` is meant to run first, write its `defer` statement after this one: the deferred calls run in the reverse order of their `defer` statements
+
+error[E0810]: a deferred call changes `p` while another deferred call has it lent
+  at fail/borrow_given_another_place_after_conflicting_deferred_calls.cb:69:15
+   |
+68 |     defer look(p.kids[0])
+   |                ~~~~~~~~~ `p.kids` is lent to this deferred call until the function returns
+69 |     defer change(&p, 4)
+   |                  ^^ this deferred call changes `p` when it runs
+   |
+note: the deferred calls of a function run when it returns, the last one deferred first, and each runs to its end before the next one begins: what a call was lent has to stay as it is until that call has run, so the calls deferred after it leave it alone
+help: give the call that was lent `p.kids` a value of its own: a copy or a `clone`
+help: or defer one function literal that does both, in the order that is meant
+help: or, if the call that was lent `p.kids` is meant to run first, write its `defer` statement after this one: the deferred calls run in the reverse order of their `defer` statements
+
+error[E0810]: a deferred call changes `p` while another deferred call has it lent
+  at fail/borrow_given_another_place_after_conflicting_deferred_calls.cb:86:16
+   |
+85 |         defer look(p.kids[0])
+   |                    ~~~~~~~~~ `p.kids` is lent to this deferred call until the function returns
+86 |         defer change(&p, i)
+   |                      ^^ this deferred call changes `p` when it runs
+   |
+note: the deferred calls of a function run when it returns, the last one deferred first, and each runs to its end before the next one begins: what a call was lent has to stay as it is until that call has run, so the calls deferred after it leave it alone
+note: a `defer` statement in a loop defers a call in every turn, and the calls of a later turn run before those of an earlier one, which still wait: no order of the two `defer` statements in the loop lets the calls of one run after all those of the other
+help: give the call that was lent `p.kids` a value of its own: a copy or a `clone`
+help: or defer one function literal that does both, in the order that is meant
+
+error[E0812]: `b` is borrowed for writing again in a later turn of the loop, while a deferred call of an earlier turn holds it
+  at fail/borrow_given_another_place_after_conflicting_deferred_calls.cb:87:7
+   |
+85 |         defer look(p.kids[0])
+   |                    ~~~~~~~~~ a deferred call is given `p` here, and holds `b` through it until the function returns
+86 |         defer change(&p, i)
+87 |         p = &b
+   |             ^^ `p` borrows `b` here, and the loop may come back to this statement
+   |
+note: a deferred call that is given a borrow with `&` holds the place the borrow refers to until the function returns. Each turn of the loop that defers the call holds the place once more, and while one deferred call holds it, nothing else borrows it for writing
+help: do in the loop what does not have to wait, or defer one call outside the loop that goes through the values again
+
+cb: found 7 errors; run `cb explain E0810` to read more about the first

@@ -1144,11 +1144,74 @@ type keptUse struct {
 	holder int32
 }
 
+// heldBack returns the locals of the `defer` statements of the function, as the statements
+// that run the deferred calls name them.
+func (ls *loans) heldBack() []mir.Operand {
+	out := []mir.Operand{}
+	seen := make([]bool, len(ls.f.Locals))
+	for _, block := range ls.f.Blocks {
+		for _, s := range block.Stmts {
+			if s.Kind != mir.StmtAssign || s.Rv != mir.RvRunDefers {
+				continue
+			}
+			for _, arg := range s.Args {
+				if arg.Reads() && !arg.Place.Global && !seen[arg.Place.Root] {
+					seen[arg.Place.Root] = true
+					out = append(out, arg)
+				}
+			}
+		}
+	}
+	return out
+}
+
+// deferredPairs adds what the deferred calls that wait at a position do to what others of
+// them were lent: calls names the `defer` statements, and st is what every holder holds
+// there. With ended given, only the places that start at one of those locals count: the
+// borrows that are given another place at this position.
+func (ls *loans) deferredPairs(found []clash, st []uint64, calls []mir.Operand, ended []int32, b int, j int) []clash {
+	held := make([]uint64, ls.words)
+	for _, arg := range calls {
+		if h := ls.whole(arg.Place); arg.Reads() && h >= 0 {
+			for i := range held {
+				held[i] |= st[int(h)*ls.words+i]
+			}
+		}
+	}
+	for _, k := range ls.kept(st, calls) {
+		a := k.acc
+		ends := len(ended) == 0
+		for _, local := range ended {
+			ends = ends || (!a.place.Global && a.place.Root == local)
+		}
+		if !ends {
+			continue
+		}
+		for id, l := range ls.list {
+			if held[id/64]&(uint64(1)<<(uint(id)%64)) == 0 || l.kind == loanKeep || !conflicts(a, l) {
+				continue
+			}
+			if a.from != 0 && a.from == l.made {
+				// One `defer` statement: its operands were compared there.
+				continue
+			}
+			waits := ls.waiting(st, calls, k.holder, int32(id))
+			if waits < 0 {
+				continue
+			}
+			found = append(found, clash{kind: clashDeferred, acc: a, loan: int32(id), block: int32(b), stmt: int32(j), now: true, user: l.holder, runs: ls.holders[k.holder], waits: waits})
+			break
+		}
+	}
+	return found
+}
+
 // kept returns what the deferred calls do, when they run, with the variables they
-// reach where they are: st is what every holder holds there.
-func (ls *loans) kept(st []uint64, s mir.Stmt) []keptUse {
+// reach where they are: calls names the `defer` statements, and st is what every holder
+// holds there.
+func (ls *loans) kept(st []uint64, calls []mir.Operand) []keptUse {
 	out := []keptUse{}
-	for _, arg := range s.Args {
+	for _, arg := range calls {
 		if !arg.Reads() {
 			continue
 		}
@@ -1179,11 +1242,14 @@ func (ls *loans) kept(st []uint64, s mir.Stmt) []keptUse {
 // use, and so is one of a statement that may be deferred before it, as one in a loop
 // is in every turn but the last. A loan that no `defer` statement is found to hold is
 // taken to be in use.
-func (ls *loans) waiting(st []uint64, s mir.Stmt, holder int32, id int32) int32 {
+func (ls *loans) waiting(st []uint64, calls []mir.Operand, holder int32, id int32) int32 {
 	own := ls.holders[holder]
 	these := ls.deferredAt(own)
 	held := false
-	for _, arg := range s.Args {
+	// The loan ends where the borrow that its place starts at is given another place, so a
+	// call that is held back after that does nothing to it.
+	starts := ls.holder(ls.list[id].place)
+	for _, arg := range calls {
 		h := ls.whole(arg.Place)
 		if h < 0 || !ls.has(st, h, id) {
 			continue
@@ -1195,7 +1261,7 @@ func (ls *loans) waiting(st []uint64, s mir.Stmt, holder int32, id int32) int32 
 		}
 		for _, other := range others {
 			for _, this := range these {
-				if ls.leads(other, this) {
+				if ls.leads(other, this, starts) {
 					return arg.Place.Root
 				}
 			}
@@ -1223,10 +1289,14 @@ func (ls *loans) deferredAt(local int32) [][2]int {
 
 // leads reports whether control may go from one statement to another: the second one
 // is later in the same block, or in a block that a way out of the first one reaches,
-// its own block too when a loop leads back to it.
-func (ls *loans) leads(from [2]int, to [2]int) bool {
+// its own block too when a loop leads back to it. With a holder given, and not -1, only a
+// way counts on which that holder is given nothing new.
+func (ls *loans) leads(from [2]int, to [2]int, holder int32) bool {
 	if from[0] == to[0] && to[1] > from[1] {
-		return true
+		return !ls.given(holder, from[0], from[1]+1, to[1])
+	}
+	if ls.given(holder, from[0], from[1]+1, len(ls.f.Blocks[from[0]].Stmts)+1) {
+		return false
 	}
 	seen := make([]bool, len(ls.f.Blocks))
 	work := succs(ls.f.Blocks[from[0]].Term)
@@ -1235,11 +1305,26 @@ func (ls *loans) leads(from [2]int, to [2]int) bool {
 		if int(b) < 0 || int(b) >= len(seen) || seen[b] {
 			continue
 		}
-		if int(b) == to[0] {
+		seen[b] = true
+		if int(b) == to[0] && !ls.given(holder, int(b), 0, to[1]) {
 			return true
 		}
-		seen[b] = true
-		work = append(work, succs(ls.f.Blocks[b].Term)...)
+		if !ls.given(holder, int(b), 0, len(ls.f.Blocks[b].Stmts)+1) {
+			work = append(work, succs(ls.f.Blocks[b].Term)...)
+		}
+	}
+	return false
+}
+
+// given reports whether a holder is given something at a position of a block from first on
+// and before end. No holder, -1, is given nothing.
+func (ls *loans) given(holder int32, b int, first int, end int) bool {
+	for j := first; j < end && holder >= 0; j++ {
+		for _, local := range ls.defines(b, j) {
+			if local == ls.holders[holder] {
+				return true
+			}
+		}
 	}
 	return false
 }
@@ -1567,6 +1652,7 @@ func (ls *loans) check(names naming) []clash {
 		}
 		return found
 	}
+	calls := ls.heldBack()
 	w := ls.words
 	size := len(ls.holders) * w
 	for b, block := range ls.f.Blocks {
@@ -1625,24 +1711,13 @@ func (ls *loans) check(names naming) []clash {
 			if s, ok := ls.stmtAt(b, j); ok && s.Kind == mir.StmtAssign && s.Rv == mir.RvRunDefers {
 				// What each deferred call does with a variable it reaches where it
 				// is, against what the other deferred calls were lent.
-				for _, k := range ls.kept(st, s) {
-					a := k.acc
-					for id, l := range ls.list {
-						if during[id/64]&(uint64(1)<<(uint(id)%64)) == 0 || l.kind == loanKeep || !conflicts(a, l) {
-							continue
-						}
-						if a.from != 0 && a.from == l.made {
-							// One `defer` statement: its operands were compared there.
-							continue
-						}
-						waits := ls.waiting(st, s, k.holder, int32(id))
-						if waits < 0 {
-							continue
-						}
-						found = append(found, clash{kind: clashDeferred, acc: a, loan: int32(id), block: int32(b), stmt: int32(j), now: true, user: l.holder, runs: ls.holders[k.holder], waits: waits})
-						break
-					}
-				}
+				found = ls.deferredPairs(found, st, s.Args, []int32{}, b, j)
+			} else if len(defs) > 0 {
+				// The loans of the places that start at a borrow end where the borrow is
+				// given another place. The deferred calls that wait go on with the old
+				// one, so what they do to each other there is compared now: when they
+				// run, nothing says any more that they share it.
+				found = ls.deferredPairs(found, st, calls, defs, b, j)
 			}
 			for _, a := range accs {
 				if a.quiet {

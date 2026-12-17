@@ -1,0 +1,14 @@
+in loop 40
+look 31 0
+change 30 102
+look 21 0
+change 20 101
+look 11 0
+change 10 100
+apart 20
+change 20 200
+look 11 0
+besides 10
+change 20 300
+literal
+look 11 0
