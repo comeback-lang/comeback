@@ -1,0 +1,277 @@
+// Each way through a switch holds back a call that looks at one owner, and gives the
+// borrow `p` another one. What is written through `p` afterwards, by a statement or by
+// a call that is held back last, leaves what the earlier calls look at as it is: on
+// the one way on which `p` refers to the owner a call looks at, that call was never
+// held back. There are more ways than the second net keeps apart.
+package main
+
+type N struct {
+	v    int
+	kids []N
+}
+
+func mk(v int) N {
+	return N{v: v, kids: []N{{v: v + 1}}}
+}
+
+func change(x inout N, v int) {
+	x.kids = []N{{v: v}}
+	println("change", x.v, x.kids[0].v)
+}
+
+func run(way int, held bool) {
+	a := mk(10)
+	b := mk(20)
+	c := mk(30)
+	d := mk(40)
+	e := mk(50)
+	f := mk(60)
+	g := mk(70)
+	h := mk(80)
+	i := mk(90)
+	j := mk(100)
+	k := mk(110)
+	l := mk(120)
+	p := &a
+	switch way {
+	case 0:
+		p = &b
+		q := &a
+		defer func() { println("way 0", q.v, q.kids[0].v) }()
+	case 1:
+		p = &c
+		q := &b
+		defer func() { println("way 1", q.v, q.kids[0].v) }()
+	case 2:
+		p = &d
+		q := &c
+		defer func() { println("way 2", q.v, q.kids[0].v) }()
+	case 3:
+		p = &e
+		q := &d
+		defer func() { println("way 3", q.v, q.kids[0].v) }()
+	case 4:
+		p = &f
+		q := &e
+		defer func() { println("way 4", q.v, q.kids[0].v) }()
+	case 5:
+		p = &g
+		q := &f
+		defer func() { println("way 5", q.v, q.kids[0].v) }()
+	case 6:
+		p = &h
+		q := &g
+		defer func() { println("way 6", q.v, q.kids[0].v) }()
+	case 7:
+		p = &i
+		q := &h
+		defer func() { println("way 7", q.v, q.kids[0].v) }()
+	case 8:
+		p = &j
+		q := &i
+		defer func() { println("way 8", q.v, q.kids[0].v) }()
+	case 9:
+		p = &k
+		q := &j
+		defer func() { println("way 9", q.v, q.kids[0].v) }()
+	case 10:
+		p = &l
+		q := &k
+		defer func() { println("way 10", q.v, q.kids[0].v) }()
+	case 11:
+		p = &a
+		q := &l
+		defer func() { println("way 11", q.v, q.kids[0].v) }()
+	}
+	if held {
+		defer change(&p, 1000)
+		return
+	}
+	p.kids = []N{{v: 2000}}
+	println("statement", p.v, p.kids[0].v)
+}
+
+func conditions(bits int) {
+	a := mk(10)
+	b := mk(20)
+	c := mk(30)
+	d := mk(40)
+	e := mk(50)
+	f := mk(60)
+	g := mk(70)
+	h := mk(80)
+	i := mk(90)
+	j := mk(100)
+	k := mk(110)
+	l := mk(120)
+	p := &a
+	if bits&1 != 0 {
+		p = &b
+	} else {
+		p = &a
+		q := &b
+		defer func() { println("condition 0", q.v, q.kids[0].v) }()
+	}
+	if bits&2 != 0 {
+		p = &d
+	} else {
+		p = &c
+		q := &d
+		defer func() { println("condition 1", q.v, q.kids[0].v) }()
+	}
+	if bits&4 != 0 {
+		p = &f
+	} else {
+		p = &e
+		q := &f
+		defer func() { println("condition 2", q.v, q.kids[0].v) }()
+	}
+	if bits&8 != 0 {
+		p = &h
+	} else {
+		p = &g
+		q := &h
+		defer func() { println("condition 3", q.v, q.kids[0].v) }()
+	}
+	if bits&16 != 0 {
+		p = &j
+	} else {
+		p = &i
+		q := &j
+		defer func() { println("condition 4", q.v, q.kids[0].v) }()
+	}
+	if bits&32 != 0 {
+		p = &l
+	} else {
+		p = &k
+		q := &l
+		defer func() { println("condition 5", q.v, q.kids[0].v) }()
+	}
+	defer change(&p, 3000)
+}
+
+// A call in a loop is given a borrow that was made from the window `w`, which a deferred
+// literal uses: what the call writes through it leaves the elements of `w` where they are.
+func turns(n int) {
+	a := mk(10)
+	b := mk(20)
+	a.kids = []N{mk(30), mk(40)}
+	w := &a.kids[:]
+	defer func() { println("window", w[0].v, w[1].v) }()
+	q := &w[0]
+	r := &b
+	for i := 0; i < n; i++ {
+		defer both(&q, &r, 4000+i)
+	}
+}
+
+// The call that runs last has all of `a`, and the one that runs first a part of it. Both got it
+// by `p`, which was given its own place again in between, more often than the net counts.
+func again(n int) {
+	a := mk(10)
+	a.kids = []N{mk(50), mk(60)}
+	b := mk(20)
+	p := &a
+	for i := 0; i < n; i++ {
+		defer change(&p, 5000+i)
+	}
+	for i := 0; i < 3; i++ {
+		p = &p
+		println("again", p.v)
+		for j := 0; j < 3; j++ {
+			p = &p
+		}
+	}
+	r := &b
+	defer both(&p.kids[1], &r, 6000)
+}
+
+func both(x inout N, y inout N, v int) {
+	x.v = v
+	y.kids = []N{{v: v}}
+	println("both", x.v, y.v, y.kids[0].v)
+}
+
+type L struct {
+	v    int
+	next *L?
+	kids []N
+}
+
+func list(v int, depth int) L {
+	if depth == 0 {
+		return L{v: v, kids: []N{mk(v + 1)}}
+	}
+	return L{v: v, next: new(list(v+10, depth-1)), kids: []N{mk(v + 1)}}
+}
+
+func renew(x inout L, v int) {
+	x.kids = []N{mk(v)}
+	println("renew", x.v, x.kids[0].v)
+}
+
+// Each turn holds back a call for the node the cursor stands at, then one for its child,
+// and moves the cursor on if it can. The call for the child runs before the one for its
+// node, and the cursor is elsewhere by the time the next turn holds one back.
+func walk(n int) {
+	a := list(10, 2)
+	p := &a
+	for i := 0; i < n; i++ {
+		defer renew(&p, i)
+		if next := &p.next {
+			defer change(&p.kids[0], i)
+			p = &*next
+		}
+	}
+	println("at", p.v)
+}
+
+// The same the other way round: the call for the node is held back where the cursor has
+// moved on from the one whose child was lent.
+func walkAhead(n int) {
+	a := list(10, 2)
+	p := &a
+	for i := 0; i < n; i++ {
+		if next := &p.next {
+			defer change(&p.kids[0], i)
+			p = &*next
+		}
+		defer renew(&p, i)
+	}
+	println("at", p.v)
+}
+
+// A function value writes through a cursor that has come further down than the net follows
+// it. It is deferred, as it is and by a literal that names it, and called before that.
+func calledLater(n int) {
+	a := list(10, 5)
+	p := &a
+	for i := 0; i < n; i++ {
+		if next := &p.next {
+			p = &*next
+		}
+	}
+	f := func() {
+		p.v++
+		println("p", p.v)
+	}
+	defer func() { f() }()
+	defer f()
+	f()
+	println("called", p.v)
+}
+
+func main() {
+	run(0, true)
+	run(5, false)
+	run(11, true)
+	run(12, false)
+	conditions(0)
+	conditions(63)
+	conditions(21)
+	turns(2)
+	again(2)
+	walk(4)
+	walkAhead(4)
+	calledLater(4)
+}

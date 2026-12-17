@@ -1,0 +1,40 @@
+package main
+
+// A loop defers two calls for the node that its cursor stands at, and moves the cursor on
+// under a condition. The call that is deferred last runs first: it frees the child that the
+// other was lent in the same turn.
+
+type N struct {
+	v    int
+	next *N?
+	kids []N
+}
+
+func mk(v int, depth int) N {
+	if depth == 0 {
+		return N{v: v, kids: []N{{v: v + 1}}}
+	}
+	return N{v: v, next: new(mk(v+10, depth-1)), kids: []N{{v: v + 1}}}
+}
+
+func look(x N) { println("look", x.v) }
+
+func change(x inout N, v int) {
+	x.kids = []N{{v: v}}
+	println("change", x.v, v)
+}
+
+func run(n int) {
+	a := mk(10, 3)
+	p := &a
+	for i := 0; i < n; i++ {
+		defer look(p.kids[0])
+		defer change(&p, i)
+		if next := &p.next {
+			p = &*next
+		}
+	}
+	println(p.v)
+}
+
+func main() { run(3) }

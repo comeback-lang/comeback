@@ -1,0 +1,21 @@
+statement 20 10 60
+statement 11 20 60
+statement 30 11 60
+both 10 70 20 80
+both 20 70 11 80
+both 11 70 30 80
+literal 20 40
+literal 11 40
+literal 30 40
+one literal 20 62
+one literal 11 62
+one literal 30 62
+deferred 20 40
+deferred 11 40
+deferred 30 40
+deferred second 20
+deferred second 11
+deferred second 30
+deferred first 65
+deferred first 65
+deferred first 65

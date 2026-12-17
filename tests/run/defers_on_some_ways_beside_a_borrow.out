@@ -1,0 +1,46 @@
+change 20 1000
+way 0 10 11
+statement 70 2000
+way 5 60 61
+change 10 1000
+way 11 120 121
+statement 10 2000
+change 110 3000
+condition 5 120 121
+condition 4 100 101
+condition 3 80 81
+condition 2 60 61
+condition 1 40 41
+condition 0 20 21
+change 120 3000
+change 110 3000
+condition 5 120 121
+condition 3 80 81
+condition 1 40 41
+both 4001 20 4001
+both 4000 20 4000
+window 4000 40
+again 10
+again 10
+again 10
+both 6000 20 6000
+change 10 5001
+change 10 5000
+at 30
+renew 30 3
+renew 30 2
+change 21 1
+renew 20 1
+change 11 0
+renew 10 0
+at 30
+renew 30 3
+renew 30 2
+renew 30 1
+change 21 1
+renew 20 0
+change 11 0
+p 51
+called 51
+p 52
+p 53

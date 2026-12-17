@@ -1,0 +1,14 @@
+error[E0810]: a deferred call changes `p` while another deferred call has it lent
+  at fail/deferred_calls_conflict_before_cursor_moves.cb:32:16
+   |
+31 |         defer look(p.kids[0])
+   |                    ~~~~~~~~~ `p.kids` is lent to this deferred call until the function returns
+32 |         defer change(&p, i)
+   |                      ^^ this deferred call changes `p` when it runs
+   |
+note: the deferred calls of a function run when it returns, the last one deferred first, and each runs to its end before the next one begins: what a call was lent has to stay as it is until that call has run, so the calls deferred after it leave it alone
+note: a `defer` statement in a loop defers a call in every turn, and the calls of a later turn run before those of an earlier one, which still wait: no order of the two `defer` statements in the loop lets the calls of one run after all those of the other
+help: give the call that was lent `p.kids` a value of its own: a copy or a `clone`
+help: or defer one function literal that does both, in the order that is meant
+
+cb: found 1 error; run `cb explain E0810` to read more about it

@@ -114,6 +114,26 @@ func TestFactsOfABorrow(t *testing.T) {
 	}
 }
 
+// now is what a list has of a borrow that stands where it stood, and then what it has of one
+// that the statement at 10 gave so many places since.
+func now(d int32, stem int32, off int32) stand {
+	return stand{d: d, stem: stem, off: off}
+}
+
+func then(d int32, stem int32, off int32, back int32) stand {
+	b := now(d, stem, off)
+	for b.back = 0; b.back < back; b.back++ {
+		b.gave[b.back] = 10
+	}
+	return b
+}
+
+// anew is a borrow of a list that referred to nothing for a time since.
+func anew(b stand) stand {
+	b.old = true
+	return b
+}
+
 // TestPlacesThatAreNeverMetOnOneWay checks apart: two facts about one borrow that cannot
 // both hold, by the count, by the statement or by the row of statements, and a fact that
 // the borrow was given fewer places than the list of the other place says, which only a
@@ -124,34 +144,40 @@ func TestPlacesThatAreNeverMetOnOneWay(t *testing.T) {
 		name   string
 		facts  []int32
 		others []int32
-		made   []int32
+		made   []stand
 		apart  bool
 	}{
-		{"one count and another", fact(3, 1, 1, 10), fact(3, 2, 2, 10), []int32{}, true},
-		{"two ranges that meet", fact(3, 1, 2, 10), fact(3, 2, 4, 10), []int32{}, false},
-		{"a count below one that is open at the top", fact(3, 2, 2, 10), fact(3, maxGiven, maxGiven, 10), []int32{}, true},
-		{"two counts that are open at the top", fact(3, maxGiven, maxGiven, 10), fact(3, maxGiven, maxGiven, 10), []int32{}, false},
-		{"a range that is open at the top and a count in it", fact(3, 2, maxGiven, 10), fact(3, 5, 5, 10), []int32{}, false},
-		{"two statements", fact(3, 1, 1, 10), fact(3, 1, 1, 11), []int32{}, true},
-		{"a statement that is not known", fact(3, 1, 1, 0), fact(3, 1, 1, 11), []int32{}, false},
-		{"facts about two borrows", fact(3, 1, 1, 10), fact(4, 2, 2, 11), []int32{}, false},
-		{"no facts", []int32{}, fact(3, 1, 1, 10), []int32{}, false},
-		{"a first place, and a place reached before the borrow was given another", fact(3, 0, 0, 10), []int32{}, []int32{earlier(3), 1, 0}, true},
-		{"a second place, and a place reached before the borrow was given another", fact(3, 1, 1, 10), []int32{}, []int32{earlier(3), 1, 0}, false},
-		{"a second place, and a place reached before the borrow was given two", fact(3, 1, 1, 10), []int32{}, []int32{older(3), 0, 0}, true},
-		{"a first or second place, and a place reached before the borrow was given two", fact(3, 0, 1, 10), []int32{}, []int32{older(3), 0, 0}, true},
-		{"a third place, and a place reached before the borrow was given two", fact(3, 2, 2, 10), []int32{}, []int32{older(3), 0, 0}, false},
-		{"a first place, and a place reached through another borrow", fact(3, 0, 0, 10), []int32{}, []int32{earlier(4), 1, 0}, false},
-		{"a first place, and a place reached through the borrow where it stands", fact(3, 0, 0, 10), []int32{}, []int32{3, 1, 0}, false},
-		{"two rows of statements", []int32{3, 1, 1, 10, 500, 1}, []int32{3, 1, 1, 10, 501, 1}, []int32{}, true},
-		{"one row of statements", []int32{3, 1, 1, 10, 500, 1}, []int32{3, 1, 1, 10, 500, 1}, []int32{}, false},
-		{"a row of statements that is not known", []int32{3, 1, 1, 10, 500, 1}, []int32{3, 1, 1, 10, 0, 1}, []int32{}, false},
-		{"a count that is not one from the first place, and a place reached before the borrow was given another", []int32{3, 0, 0, 10, 0, 0}, []int32{}, []int32{earlier(3), 1, 0}, false},
-		{"a count that is not one from the first place, and a place reached before the borrow was given two", []int32{3, 1, 1, 10, 0, 0}, []int32{}, []int32{older(3), 0, 0}, false},
-		{"a count that is not one from the first place, and another count", []int32{3, 1, 1, 10, 0, 0}, fact(3, 2, 2, 10), []int32{}, true},
+		{"one count and another", fact(3, 1, 1, 10), fact(3, 2, 2, 10), []stand{}, true},
+		{"two ranges that meet", fact(3, 1, 2, 10), fact(3, 2, 4, 10), []stand{}, false},
+		{"a count below one that is open at the top", fact(3, 2, 2, 10), fact(3, maxGiven, maxGiven, 10), []stand{}, true},
+		{"two counts that are open at the top", fact(3, maxGiven, maxGiven, 10), fact(3, maxGiven, maxGiven, 10), []stand{}, false},
+		{"a range that is open at the top and a count in it", fact(3, 2, maxGiven, 10), fact(3, 5, 5, 10), []stand{}, false},
+		{"two statements", fact(3, 1, 1, 10), fact(3, 1, 1, 11), []stand{}, true},
+		{"a statement that is not known", fact(3, 1, 1, 0), fact(3, 1, 1, 11), []stand{}, false},
+		{"facts about two borrows", fact(3, 1, 1, 10), fact(4, 2, 2, 11), []stand{}, false},
+		{"no facts", []int32{}, fact(3, 1, 1, 10), []stand{}, false},
+		{"a first place, and a place reached before the borrow was given another", fact(3, 0, 0, 10), []int32{}, []stand{then(3, 1, 0, 1)}, true},
+		{"a second place, and a place reached before the borrow was given another", fact(3, 1, 1, 10), []int32{}, []stand{then(3, 1, 0, 1)}, false},
+		{"a second place, and a place reached before the borrow was given two", fact(3, 1, 1, 10), []int32{}, []stand{then(3, 1, 0, 2)}, true},
+		{"a first or second place, and a place reached before the borrow was given two", fact(3, 0, 1, 10), []int32{}, []stand{then(3, 1, 0, 2)}, true},
+		{"a third place, and a place reached before the borrow was given two", fact(3, 2, 2, 10), []int32{}, []stand{then(3, 1, 0, 2)}, false},
+		{"a place of any count, and a place reached longer ago than the list counts", fact(3, 2, maxGiven, 10), []int32{}, []stand{{d: 3, back: farBack}}, false},
+		{"a third place, and a place reached longer ago than the list counts", fact(3, 2, 2, 10), []int32{}, []stand{{d: 3, back: farBack}}, true},
+		{"a first place, and a place reached at a time the list does not know", fact(3, 0, 0, 10), []int32{}, []stand{{d: 3, back: unknownBack}}, false},
+		{"a first place, and a place reached through another borrow", fact(3, 0, 0, 10), []int32{}, []stand{then(4, 1, 0, 1)}, false},
+		{"a first place, and a place reached through the borrow where it stands", fact(3, 0, 0, 10), []int32{}, []stand{now(3, 1, 0)}, false},
+		{"a second place given by another statement than the list says", fact(3, 1, 1, 11), []int32{}, []stand{then(3, 1, 0, 1)}, true},
+		{"a second place given by a statement that is not known", fact(3, 1, 1, 0), []int32{}, []stand{then(3, 1, 0, 1)}, false},
+		{"a first place, and a place reached before the borrow referred to nothing", fact(3, 0, 0, 10), []int32{}, []stand{anew(then(3, 1, 0, 1))}, false},
+		{"two rows of statements", []int32{3, 1, 1, 10, 500, 1}, []int32{3, 1, 1, 10, 501, 1}, []stand{}, true},
+		{"one row of statements", []int32{3, 1, 1, 10, 500, 1}, []int32{3, 1, 1, 10, 500, 1}, []stand{}, false},
+		{"a row of statements that is not known", []int32{3, 1, 1, 10, 500, 1}, []int32{3, 1, 1, 10, 0, 1}, []stand{}, false},
+		{"a count that is not one from the first place, and a place reached before the borrow was given another", []int32{3, 0, 0, 10, 0, 0}, []int32{}, []stand{then(3, 1, 0, 1)}, false},
+		{"a count that is not one from the first place, and a place reached before the borrow was given two", []int32{3, 1, 1, 10, 0, 0}, []int32{}, []stand{then(3, 1, 0, 2)}, false},
+		{"a count that is not one from the first place, and another count", []int32{3, 1, 1, 10, 0, 0}, fact(3, 2, 2, 10), []stand{}, true},
 	}
 	for _, c := range cases {
-		a := reach{place: fieldsOf(0, 1), facts: c.facts, made: []int32{}}
+		a := reach{place: fieldsOf(0, 1), facts: c.facts, made: []stand{}}
 		b := reach{place: fieldsOf(0, 1), facts: c.others, made: c.made}
 		if apart(a, b) != c.apart || apart(b, a) != c.apart {
 			t.Errorf("%s: apart is %v and %v the other way round, want %v", c.name, apart(a, b), apart(b, a), c.apart)
@@ -163,6 +189,209 @@ func TestPlacesThatAreNeverMetOnOneWay(t *testing.T) {
 	}
 }
 
+// byStatements is now for a borrow that these statements gave a place each since, the last
+// one first.
+func byStatements(d int32, stem int32, off int32, gave ...int32) stand {
+	b := now(d, stem, off)
+	b.back = int32(copy(b.gave[:], gave))
+	return b
+}
+
+// TestListsOfTwoWays checks apart for what two lists say of the statements that gave a
+// borrow its places: they are the same as far as both go, or the lists are of two ways.
+func TestListsOfTwoWays(t *testing.T) {
+	cases := []struct {
+		name  string
+		one   stand
+		other stand
+		apart bool
+	}{
+		{"one place back, by one statement", byStatements(3, 1, 0, 10), byStatements(3, 1, 0, 10), false},
+		{"one place back, by two statements", byStatements(3, 1, 0, 10), byStatements(3, 1, 0, 11), true},
+		{"one and two places back, and the last statement is the same", byStatements(3, 1, 0, 10), byStatements(3, 1, 0, 10, 11), false},
+		{"one and two places back, and the last statement is not", byStatements(3, 1, 0, 11), byStatements(3, 1, 0, 10, 11), true},
+		{"two and three places back, and the statement before the last is not the same", byStatements(3, 1, 0, 10, 12), byStatements(3, 1, 0, 10, 11, 12), true},
+		{"where the borrow stands, and two places back", now(3, 1, 0), byStatements(3, 1, 0, 10, 11), false},
+		{"two borrows", byStatements(3, 1, 0, 10), byStatements(4, 1, 0, 11), false},
+		{"longer ago than the list counts", stand{d: 3, back: farBack}, byStatements(3, 1, 0, 11), false},
+	}
+	for _, c := range cases {
+		a, b := reach{place: fieldsOf(0, 1), made: []stand{c.one}}, reach{place: fieldsOf(0, 1), made: []stand{c.other}}
+		if apart(a, b) != c.apart || apart(b, a) != c.apart {
+			t.Errorf("%s: apart is %v and %v the other way round, want %v", c.name, apart(a, b), apart(b, a), c.apart)
+		}
+	}
+}
+
+// TestBorrowThatTheListLostCountOf checks what is said of two places that were reached through
+// one borrow where it is not known of both where the borrow stood: that they meet is not
+// said, whatever the places are, and a borrow that is known of both decides as ever.
+func TestBorrowThatTheListLostCountOf(t *testing.T) {
+	place := fieldsOf(0, 1)
+	for _, lost := range []stand{{d: 2, back: farBack}, {d: 2, back: unknownBack}} {
+		one, other := reach{place: place, made: []stand{lost}}, reach{place: place, made: []stand{then(2, 1, 0, 1)}}
+		if !unsure(one, other) || !unsure(other, one) || struck(one, other) || struck(other, one) {
+			t.Errorf("one borrow, %d places back on one side: unsure %v, struck %v", lost.back, unsure(one, other), struck(one, other))
+		}
+		other.made = []stand{now(3, 1, 0)}
+		if unsure(one, other) || !struck(one, other) {
+			t.Errorf("two borrows, one of them %d places back: unsure %v, struck %v", lost.back, unsure(one, other), struck(one, other))
+		}
+		one.made, other.made = []stand{lost, now(3, 1, 0)}, []stand{lost, now(3, 1, 0)}
+		if !struck(one, other) {
+			t.Errorf("a borrow that is known of both, beside one %d places back, does not decide", lost.back)
+		}
+		if !anyTime([]stand{now(3, 1, 0), lost}, 2) || anyTime([]stand{now(3, 1, 0), lost}, 3) || anyTime([]stand{then(2, 1, 0, 2)}, 2) {
+			t.Errorf("anyTime does not find the borrow %d places back, or finds another", lost.back)
+		}
+	}
+	if unsure(reach{made: []stand{then(2, 1, 0, 1)}}, reach{made: []stand{then(2, 1, 0, 2)}}) {
+		t.Errorf("one borrow at two places that are known is unsure")
+	}
+}
+
+// TestDeferredCallThatWasHeldBackBefore checks heldBefore: of two calls that reach their
+// places by one borrow, the one that took the borrow more places back was held back first.
+func TestDeferredCallThatWasHeldBackBefore(t *testing.T) {
+	call := func(by int32, led int32, made ...stand) reach {
+		return reach{place: fieldsOf(0, 1), by: by, led: led, made: made}
+	}
+	cases := []struct {
+		name   string
+		first  reach
+		second reach
+		before bool
+	}{
+		{"two places back and one", call(3, 0, then(2, 1, 0, 2)), call(3, 0, then(2, 1, 0, 1)), true},
+		{"one place back and two", call(3, 0, then(2, 1, 0, 1)), call(3, 0, then(2, 1, 0, 2)), false},
+		{"the same place", call(3, 0, then(2, 1, 0, 1)), call(3, 0, then(2, 1, 0, 1)), false},
+		{"the last place by the borrow counts", call(3, 0, then(2, 0, 0, 3), then(2, 1, 0, 1)), call(3, 0, then(2, 1, 0, 1)), false},
+		{"two borrows", call(3, 0, then(2, 1, 0, 2)), call(4, 0, then(3, 1, 0, 1)), false},
+		{"the second was given another borrow, made from the first", call(3, 0, then(2, 1, 0, 2)), call(4, 0, then(2, 1, 0, 1), then(3, 1, 0, 1)), true},
+		{"the second reached its place through the borrow, and was given none", call(3, 0, then(2, 1, 0, 2)), call(0, 0, then(2, 1, 0, 1)), true},
+		{"a place that was reached by no borrow", call(0, 0, then(2, 1, 0, 2)), call(0, 0, then(2, 1, 0, 1)), false},
+		{"a count that is not known", call(3, 0, stand{d: 2, back: unknownBack}), call(3, 0, then(2, 1, 0, 1)), false},
+		{"longer ago than the list counts", call(3, 0, stand{d: 2, back: farBack}), call(3, 0, then(2, 1, 0, 1)), true},
+		{"a function value that was made before it was deferred", call(3, 3, then(2, 1, 0, 2)), call(3, 0, then(2, 1, 0, 1)), false},
+	}
+	for _, c := range cases {
+		if got := heldBefore(c.first, c.second); got != c.before {
+			t.Errorf("%s: %v, want %v", c.name, got, c.before)
+		}
+	}
+}
+
+// TestListThatIsFull checks through where a place was reached through more borrows than a
+// list says the place of: the first of them is kept without its place.
+func TestListThatIsFull(t *testing.T) {
+	made := []stand{}
+	for d := int32(0); d < maxMade; d++ {
+		made = through(made, d, int(d), false, 0)
+	}
+	if len(made) != maxMade || !listed(made, now(0, 0, 0)) {
+		t.Fatalf("a list of %d borrows: %v", maxMade, made)
+	}
+	more := through(made, maxMade, 1, true, 2)
+	if len(more) != maxMade+1 || !listed(more, stand{d: 0, back: unknownBack}) || listed(more, now(0, 0, 0)) || !listed(more, now(1, 1, 0)) || !listed(more, now(maxMade, -2, 2)) {
+		t.Errorf("a list with one borrow more: %v", more)
+	}
+}
+
+// TestWriteThroughTheLocalItself checks what a write does to a local that the written place
+// was reached through: where the list lost track of when that was, the two places may be of
+// two times, and the local stays good.
+func TestWriteThroughTheLocalItself(t *testing.T) {
+	cases := []struct {
+		name  string
+		list  []stand
+		stale bool
+	}{
+		{"not through it", []stand{now(2, -2, 0)}, true},
+		{"through it, one place back", []stand{then(1, 1, 0, 1)}, true},
+		{"through it, longer ago than the list counts", []stand{{d: 1, back: farBack}}, false},
+		{"through it, at a time the list does not know", []stand{{d: 1, back: unknownBack}}, false},
+	}
+	for _, k := range cases {
+		c := ruleCheck()
+		c.st = c.blank()
+		c.st[1].reach = []reach{{place: fieldsOf(ruleS, 0), made: []stand{}}}
+		c.changed(reaches{reach: []reach{{place: fieldsOf(ruleS, 0), made: k.list}}}, 0, -1)
+		if got := c.st[1].stale != 0; got != k.stale {
+			t.Errorf("%s: stale is %v, want %v", k.name, got, k.stale)
+		}
+	}
+}
+
+// TestSharedPlacesOfOneStatement checks shares, which compares two places that one statement
+// reaches: a borrow that both were reached through decides, as it does for a write.
+func TestSharedPlacesOfOneStatement(t *testing.T) {
+	c := ruleCheck()
+	for _, k := range []struct {
+		name   string
+		held   stand
+		shared bool
+	}{
+		{"one borrow where it stands", now(2, 1, 0), true},
+		{"one borrow at two times, in one place", then(2, 1, 0, 1), true},
+		{"one borrow at a time that is not known", stand{d: 2, back: unknownBack}, false},
+	} {
+		c.st = c.blank()
+		c.st[1].reach = []reach{{place: fieldsOf(ruleS, 0), made: []stand{k.held}}}
+		written := reaches{reach: []reach{{place: fieldsOf(ruleS, 0), made: []stand{now(2, 1, 0)}}}}
+		if _, got := c.shares(written, LocalPlace(c.deps[1])); got != k.shared {
+			t.Errorf("%s: shares is %v, want %v", k.name, got, k.shared)
+		}
+	}
+}
+
+// TestPlacesThatGoTogether checks what is said of two reaches in a state that stands for
+// several ways: where each is one of several places of which one holds at a time, only a
+// borrow that both were reached through tells that they are met.
+func TestPlacesThatGoTogether(t *testing.T) {
+	at := func(field int, made ...stand) reach {
+		return reach{place: fieldsOf(0, field), made: made}
+	}
+	any := func(list ...reach) reaches { return reaches{reach: list} }
+	some := func(list ...reach) reaches { return reaches{reach: list, none: true} }
+	all := func(list ...reach) reaches { return reaches{reach: list, many: true} }
+	cases := []struct {
+		name  string
+		one   reaches
+		other reaches
+		met   bool
+	}{
+		{"one place each", any(at(1)), any(at(1)), true},
+		{"one place each, and each of them on some ways only", some(at(1)), some(at(1)), false},
+		{"one place each, and one of them on some ways only", any(at(1)), some(at(1)), true},
+		{"one place and either of two", any(at(1)), any(at(1), at(2)), true},
+		{"one place on some ways, and either of two", some(at(1)), any(at(1), at(2)), false},
+		{"one place, and either of two on some ways", any(at(1)), some(at(1), at(2)), true},
+		{"either of two and either of two", any(at(1), at(2)), any(at(1), at(2)), false},
+		{"either of two, through one borrow where it stands", any(at(1, now(3, 1, 0)), at(2, now(3, 1, 0))), any(at(1, now(3, 1, 0)), at(2, now(3, 1, 0))), true},
+		{"on some ways, through one borrow where it stands", some(at(1, now(3, 1, 0))), any(at(1, now(3, 1, 0)), at(2, now(3, 1, 0))), false},
+		{"either of two, one of them through a borrow, and either of two in the same way", any(at(1, now(3, 1, 0)), at(2)), any(at(1, now(3, 1, 0)), at(4)), false},
+		{"either of two, through one borrow at two times, on both sides", any(at(1, now(3, 1, 0)), at(2, then(3, 1, 0, 1))), any(at(1, now(3, 1, 0)), at(2, then(3, 1, 0, 1))), false},
+		{"either of two through one borrow, and a value that has them beside another place", any(at(1, now(3, 1, 0)), at(2, now(3, 1, 0))), all(at(1, now(3, 1, 0)), at(2, now(3, 1, 0)), at(5)), true},
+		{"either of two, and a value that reaches one place through one borrow at two times", any(at(1), at(2)), all(at(1, now(4, 1, 0)), at(1, then(4, 1, 0, 1))), true},
+		{"either of two, through one borrow at two times", any(at(1, now(3, 1, 0)), at(2, now(3, 1, 0))), any(at(1, then(3, 1, 0, 1)), at(2, then(3, 1, 0, 1))), false},
+		{"either of two, through one borrow that the lists lost count of", any(at(1, stand{d: 3, back: farBack}), at(2)), any(at(1, stand{d: 3, back: farBack}), at(2)), false},
+		{"either of two, and both of two", any(at(1), at(2)), all(at(1), at(2)), true},
+		{"either of two, and a value that has either of them through one borrow", any(at(1), at(2)), all(at(1, now(4, 1, 0)), at(2, now(4, 1, 0)), at(5)), false},
+		{"either of two, and a value that has both through one borrow that stood still", any(at(1), at(2)), all(at(1, now(4, 0, 0)), at(2, now(4, 0, 0))), true},
+		{"either of two, and a value that has both through one borrow at two times", any(at(1), at(2)), all(at(1, now(4, 0, 0)), at(2, then(4, 0, 0, 1))), false},
+		{"either of two, and a value that has both through a borrow that was not followed to its end", any(at(1), at(2)), all(at(1, now(4, -1, 0)), at(2, now(4, -1, 0))), false},
+		{"either of two, and a call that has a window and its elements", any(at(1), at(2)), reaches{reach: []reach{at(1, now(4, 1, 0)), {place: LocalPlace(ruleV), made: []stand{}}}, parts: true}, true},
+		{"either of two, and a value that has them through two borrows", any(at(1), at(2)), all(at(1, now(4, 1, 0)), at(2, now(5, 1, 0))), true},
+	}
+	for _, c := range cases {
+		one := onOneWay(c.one.reach[0], c.one, c.other.reach[0], c.other)
+		other := onOneWay(c.other.reach[0], c.other, c.one.reach[0], c.one)
+		if one != c.met || other != c.met {
+			t.Errorf("%s: onOneWay is %v and %v the other way round, want %v", c.name, one, other, c.met)
+		}
+	}
+}
+
 // TestWriteAndReachThroughSharedBorrows checks struck where the list of the write and
 // the list of the reach share a borrow: the borrow referred to one place both times, and
 // the steps from that place decide; two different places for it mean that the two are
@@ -170,8 +399,8 @@ func TestPlacesThatAreNeverMetOnOneWay(t *testing.T) {
 // Where they share none, the places decide, as far as they were followed.
 func TestWriteAndReachThroughSharedBorrows(t *testing.T) {
 	// Borrow 2 referred to _0.f1, and borrow 3 to a part of _0.f1 that was not followed.
-	through := []int32{2, 1, 0}
-	deepList := []int32{2, -2, 0, 3, -2, 1}
+	through := []stand{now(2, 1, 0)}
+	deepList := []stand{now(2, -2, 0), now(3, -2, 1)}
 	cases := []struct {
 		name   string
 		target reach
@@ -189,9 +418,9 @@ func TestWriteAndReachThroughSharedBorrows(t *testing.T) {
 		{"the field, written whole, that the hold of a loop refers to",
 			reach{place: fieldsOf(0, 1, 4), made: through}, reach{place: fieldsOf(0, 1, 4), made: through, hold: true}, true},
 		{"two places for what the borrow referred to, one inside the other",
-			reach{place: fieldsOf(0, 1), made: []int32{2, 1, 0}}, reach{place: fieldsOf(0), made: []int32{2, 0, 0}}, false},
+			reach{place: fieldsOf(0, 1), made: []stand{now(2, 1, 0)}}, reach{place: fieldsOf(0), made: []stand{now(2, 0, 0)}}, false},
 		{"the same two places with no borrow shared",
-			reach{place: fieldsOf(0, 1), made: []int32{2, 1, 0}}, reach{place: fieldsOf(0), made: []int32{3, 0, 0}}, true},
+			reach{place: fieldsOf(0, 1), made: []stand{now(2, 1, 0)}}, reach{place: fieldsOf(0), made: []stand{now(3, 0, 0)}}, true},
 		{"two shared borrows, and one says that the steps part",
 			reach{place: fieldsOf(0, 1), deep: true, made: deepList, tail: steps(4, 7)},
 			reach{place: fieldsOf(0, 1), deep: true, made: deepList, tail: steps(5, 7)}, false},
@@ -199,9 +428,9 @@ func TestWriteAndReachThroughSharedBorrows(t *testing.T) {
 			reach{place: fieldsOf(0, 1), deep: true, made: deepList, tail: steps(4, 7)},
 			reach{place: fieldsOf(0, 1), deep: true, made: deepList, tail: steps(4, 7)}, true},
 		{"a borrow listed where it stands, and the same borrow listed where it stood before",
-			reach{place: fieldsOf(0, 1, 4), made: []int32{2, 1, 0}}, reach{place: fieldsOf(0, 1, 5), deep: true, made: []int32{earlier(2), 1, 0}}, false},
+			reach{place: fieldsOf(0, 1, 4), made: []stand{now(2, 1, 0)}}, reach{place: fieldsOf(0, 1, 5), deep: true, made: []stand{then(2, 1, 0, 1)}}, false},
 		{"a write that was not followed to its end, and a borrow that both were reached through at some earlier time",
-			reach{place: fieldsOf(0, 1), deep: true, made: []int32{older(2), 0, 0}}, reach{place: fieldsOf(0, 1), made: []int32{older(2), 0, 0}}, false},
+			reach{place: fieldsOf(0, 1), deep: true, made: []stand{{d: 2, back: farBack}}}, reach{place: fieldsOf(0, 1), made: []stand{{d: 2, back: farBack}}}, false},
 		{"no borrow shared, a field written and the same field referred to",
 			reach{place: fieldsOf(0, 1)}, reach{place: fieldsOf(0, 1)}, true},
 		{"no borrow shared, a struct written and a field of it referred to",
@@ -219,10 +448,10 @@ func TestWriteAndReachThroughSharedBorrows(t *testing.T) {
 	}
 	for _, c := range cases {
 		if c.target.made == nil {
-			c.target.made = []int32{}
+			c.target.made = []stand{}
 		}
 		if c.held.made == nil {
-			c.held.made = []int32{}
+			c.held.made = []stand{}
 		}
 		if got := struck(c.target, c.held); got != c.struck {
 			t.Errorf("%s: struck is %v, want %v", c.name, got, c.struck)
@@ -232,26 +461,31 @@ func TestWriteAndReachThroughSharedBorrows(t *testing.T) {
 
 // TestListOnceABorrowIsGivenAnotherPlace checks madeBefore: what a list says of a borrow
 // where it stands, it says from then on of where it stood before; of where it stood
-// before that it keeps one word, without a place; and a borrow that starts anew leaves
-// only the place it had last.
+// before that it says so many places back, up to maxStands, and keeps one word without a
+// place after that; and where the borrow starts anew, all it says is marked so.
 func TestListOnceABorrowIsGivenAnotherPlace(t *testing.T) {
 	cases := []struct {
 		name  string
-		made  []int32
+		made  []stand
 		anew  bool
-		want  []int32
+		want  []stand
 		other bool
 	}{
-		{"where it stands", []int32{4, 2, 1}, false, []int32{earlier(4), 2, 1}, true},
-		{"where it stood before", []int32{earlier(4), 2, 1}, false, []int32{older(4), 0, 0}, true},
-		{"at some earlier time", []int32{older(4), 0, 0}, false, []int32{older(4), 0, 0}, false},
-		{"all three", []int32{older(4), 0, 0, earlier(4), 2, 1, 4, 3, 0}, false, []int32{older(4), 0, 0, earlier(4), 3, 0}, true},
-		{"all three, and the borrow starts anew", []int32{older(4), 0, 0, earlier(4), 2, 1, 4, 3, 0, 7, 1, 0}, true, []int32{earlier(4), 3, 0, 7, 1, 0}, true},
-		{"another borrow", []int32{7, 1, 0, earlier(7), 0, 0}, false, []int32{7, 1, 0, earlier(7), 0, 0}, false},
+		{"where it stands", []stand{now(4, 2, 1)}, false, []stand{then(4, 2, 1, 1)}, true},
+		{"where it stood before", []stand{then(4, 2, 1, 1)}, false, []stand{then(4, 2, 1, 2)}, true},
+		{"where it stood as far back as the list counts", []stand{then(4, 2, 1, maxStands)}, false, []stand{{d: 4, back: farBack}}, true},
+		{"at some earlier time", []stand{{d: 4, back: farBack}}, false, []stand{{d: 4, back: farBack}}, false},
+		{"at a time that is not known", []stand{{d: 4, back: unknownBack}}, false, []stand{{d: 4, back: unknownBack}}, false},
+		{"all of them", []stand{{d: 4, back: unknownBack}, {d: 4, back: farBack}, then(4, 1, 0, maxStands), then(4, 2, 1, 1), now(4, 3, 0)}, false,
+			[]stand{{d: 4, back: unknownBack}, {d: 4, back: farBack}, then(4, 2, 1, 2), then(4, 3, 0, 1)}, true},
+		{"all of them, and the borrow starts anew", []stand{{d: 4, back: unknownBack}, {d: 4, back: farBack}, then(4, 2, 1, 1), now(4, 3, 0), now(7, 1, 0)}, true,
+			[]stand{{d: 4, back: unknownBack}, anew(stand{d: 4, back: farBack}), anew(then(4, 2, 1, 2)), anew(then(4, 3, 0, 1)), now(7, 1, 0)}, true},
+		{"where it stood before it started anew", []stand{anew(then(4, 2, 1, 2))}, false, []stand{anew(then(4, 2, 1, 3))}, true},
+		{"another borrow", []stand{now(7, 1, 0), then(7, 0, 0, 1)}, false, []stand{now(7, 1, 0), then(7, 0, 0, 1)}, false},
 	}
 	for _, c := range cases {
-		got, other := madeBefore(c.made, 4, c.anew)
-		if !sameNumbers(got, c.want) || other != c.other {
+		got, other := madeBefore(c.made, 4, c.anew, 10)
+		if !sameMade(got, c.want) || other != c.other {
 			t.Errorf("%s: %v %v, want %v %v", c.name, got, other, c.want, c.other)
 		}
 	}
@@ -264,25 +498,25 @@ func TestListOnceABorrowIsGivenAnotherPlace(t *testing.T) {
 // without a change when it is told the same again.
 func TestReachesOfOnePlace(t *testing.T) {
 	place := fieldsOf(0, 1)
-	b := reaches{reach: []reach{{place: place, made: []int32{2, 1, 0}, facts: fact(2, 0, 0, 10)}}}
-	found, changed := known(&b, reach{place: place, made: []int32{2, 1, 0}, facts: fact(2, 1, 1, 10), writes: true})
+	b := reaches{reach: []reach{{place: place, made: []stand{now(2, 1, 0)}, facts: fact(2, 0, 0, 10)}}}
+	found, changed := known(&b, reach{place: place, made: []stand{now(2, 1, 0)}, facts: fact(2, 1, 1, 10), writes: true})
 	if !found || !changed || len(b.reach) != 1 || !b.reach[0].writes || !sameNumbers(b.reach[0].facts, fact(2, 0, 1, 10)) {
 		t.Errorf("a reach that is told the same: found %v changed %v, %d reaches, facts %v", found, changed, len(b.reach), b.reach[0].facts)
 	}
-	if found, changed := known(&b, reach{place: place, made: []int32{2, 1, 0}, facts: fact(2, 1, 1, 10)}); !found || changed {
+	if found, changed := known(&b, reach{place: place, made: []stand{now(2, 1, 0)}, facts: fact(2, 1, 1, 10)}); !found || changed {
 		t.Errorf("the same reach again: found %v changed %v", found, changed)
 	}
-	if found, _ := known(&b, reach{place: fieldsOf(0, 2), made: []int32{2, 1, 0}}); found {
+	if found, _ := known(&b, reach{place: fieldsOf(0, 2), made: []stand{now(2, 1, 0)}}); found {
 		t.Errorf("a reach of another place was taken for one the local has")
 	}
-	if found, _ := known(&b, reach{place: place, deep: true, made: []int32{2, 1, 0}}); found {
+	if found, _ := known(&b, reach{place: place, deep: true, made: []stand{now(2, 1, 0)}}); found {
 		t.Errorf("a reach that was not followed to its end was taken for one that was")
 	}
 
 	// Reaches of one place, each reached through borrow 2 and through one of its own.
-	b = reaches{reach: []reach{{place: fieldsOf(0, 9), made: []int32{}}}}
+	b = reaches{reach: []reach{{place: fieldsOf(0, 9), made: []stand{}}}}
 	for i := int32(0); i < maxKnown; i++ {
-		r := reach{place: place, made: []int32{10 + i, 1, 0, 2, 1, 0}, facts: fact(2, i%2, i%2, 10)}
+		r := reach{place: place, made: []stand{now(10+i, 1, 0), now(2, 1, 0)}, facts: fact(2, i%2, i%2, 10)}
 		if found, _ := known(&b, r); found {
 			t.Fatalf("reach %d of the place was made one with another", i)
 		}
@@ -291,30 +525,35 @@ func TestReachesOfOnePlace(t *testing.T) {
 	if places(&b) != 2 {
 		t.Errorf("%d reaches of two places count as %d places", len(b.reach), places(&b))
 	}
-	found, changed = known(&b, reach{place: place, made: []int32{99, 1, 0, 2, 1, 0}, facts: fact(2, 3, 3, 10)})
+	for i := range b.reach {
+		if i > 0 {
+			b.reach[i].made = append(b.reach[i].made, then(7, 1, 0, int32(i%3)))
+		}
+	}
+	found, changed = known(&b, reach{place: place, made: []stand{now(99, 1, 0), now(2, 1, 0), now(7, 1, 0)}, facts: fact(2, 3, 3, 10)})
 	if !found || !changed || len(b.reach) != 2 {
 		t.Fatalf("one reach too many: found %v changed %v, %d reaches", found, changed, len(b.reach))
 	}
 	sum := b.reach[1]
-	if !sum.sum || !sameNumbers(sum.made, []int32{2, 1, 0}) || !sameNumbers(sum.facts, fact(2, 0, 3, 10)) {
+	if !sum.sum || !sameMade(sum.made, []stand{now(2, 1, 0), {d: 7, back: unknownBack}}) || !sameNumbers(sum.facts, fact(2, 0, 3, 10)) {
 		t.Errorf("the reach that stands for all: sum %v, list %v, facts %v", sum.sum, sum.made, sum.facts)
 	}
-	if found, changed := known(&b, reach{place: place, made: []int32{2, 1, 0, 55, 1, 0}, facts: fact(2, 1, 1, 10)}); !found || changed {
+	if found, changed := known(&b, reach{place: place, made: []stand{now(2, 1, 0), now(55, 1, 0), then(7, 1, 0, 2)}, facts: fact(2, 1, 1, 10)}); !found || changed {
 		t.Errorf("a reach that is told the same as all: found %v changed %v", found, changed)
 	}
-	if found, changed := known(&b, reach{place: place, made: []int32{55, 1, 0}, facts: fact(2, 1, 1, 10)}); !found || !changed || len(b.reach[1].made) != 0 {
+	if found, changed := known(&b, reach{place: place, made: []stand{now(55, 1, 0)}, facts: fact(2, 1, 1, 10)}); !found || !changed || len(b.reach[1].made) != 0 {
 		t.Errorf("a reach that is told something else: found %v changed %v, list %v", found, changed, b.reach[1].made)
 	}
-	if found, changed := known(&b, reach{place: place, made: []int32{}, facts: fact(2, 1, 1, 11)}); !found || !changed || !sameNumbers(b.reach[1].facts, fact(2, 0, 3, 0)) {
+	if found, changed := known(&b, reach{place: place, made: []stand{}, facts: fact(2, 1, 1, 11)}); !found || !changed || !sameNumbers(b.reach[1].facts, fact(2, 0, 3, 0)) {
 		t.Errorf("a reach with a fact of another statement: found %v changed %v, facts %v", found, changed, b.reach[1].facts)
 	}
 
 	// A list that names one borrow twice tells more than one that names two borrows.
-	twice, two := reach{place: place, made: []int32{2, 1, 0, 2, 1, 0}}, reach{place: place, made: []int32{2, 1, 0, 3, 1, 0}}
+	twice, two := reach{place: place, made: []stand{now(2, 1, 0), now(2, 1, 0)}}, reach{place: place, made: []stand{now(2, 1, 0), now(3, 1, 0)}}
 	if sameTold(twice, two) || sameTold(two, twice) || !sameTold(two, two) {
 		t.Errorf("sameTold does not go both ways")
 	}
-	with, other := reach{place: place, made: []int32{}, facts: fact(2, 0, 0, 10)}, reach{place: place, made: []int32{}, facts: fact(2, 1, 1, 10)}
+	with, other := reach{place: place, made: []stand{}, facts: fact(2, 0, 0, 10)}, reach{place: place, made: []stand{}, facts: fact(2, 1, 1, 10)}
 	if same(with, other) || !same(with, with) {
 		t.Errorf("same does not look at the facts")
 	}
@@ -339,9 +578,9 @@ func TestBorrowOfTooManyPlaces(t *testing.T) {
 	fresh := func() (*staleCheck, reaches) {
 		c := &staleCheck{f: Func{Name: "main.main", Locals: locals}}
 		b := reaches{reach: []reach{}, from: []int32{}}
-		c.add(&b, reach{place: fieldsOf(1, 0), made: []int32{}})
+		c.add(&b, reach{place: fieldsOf(1, 0), made: []stand{}})
 		for i := 0; i < maxReach-1; i++ {
-			c.add(&b, reach{place: fieldsOf(0, i), made: []int32{}})
+			c.add(&b, reach{place: fieldsOf(0, i), made: []stand{}})
 		}
 		return c, b
 	}
@@ -367,25 +606,25 @@ func TestBorrowOfTooManyPlaces(t *testing.T) {
 		t.Fatalf("%d reaches of %d places before the limit", len(b.reach), places(&b))
 	}
 	// One more place of the owner that has the most.
-	c.add(&b, reach{place: fieldsOf(0, maxReach), made: []int32{}})
+	c.add(&b, reach{place: fieldsOf(0, maxReach), made: []stand{}})
 	if b.lost || !whole(b, 0) || !followed(b, fieldsOf(1, 0)) || places(&b) != 2 {
 		t.Errorf("one more place of the owner with the most: lost %v, %d places", b.lost, places(&b))
 	}
 	// One more place of a third owner: the owner with the most gives up, not the new one.
 	c, b = fresh()
-	c.add(&b, reach{place: fieldsOf(2, 0), made: []int32{}})
+	c.add(&b, reach{place: fieldsOf(2, 0), made: []stand{}})
 	if b.lost || !whole(b, 0) || !followed(b, fieldsOf(1, 0)) || !followed(b, fieldsOf(2, 0)) || places(&b) != 3 {
 		t.Errorf("one more place of another owner: lost %v, %d places", b.lost, places(&b))
 	}
 	// From then on a place of the owner that gave up is kept in the one reach.
-	c.add(&b, reach{place: fieldsOf(0, 3, 1), made: []int32{}})
+	c.add(&b, reach{place: fieldsOf(0, 3, 1), made: []stand{}})
 	if places(&b) != 3 || !whole(b, 0) {
 		t.Errorf("a place of the owner that gave up: %d places", places(&b))
 	}
 	// An owner that is given up on one way in, and followed on another.
 	b = reaches{reach: []reach{}, from: []int32{}}
-	c.add(&b, reach{place: fieldsOf(0, 1), made: []int32{}})
-	c.add(&b, reach{place: fieldsOf(0), deep: true, all: true, made: []int32{}})
+	c.add(&b, reach{place: fieldsOf(0, 1), made: []stand{}})
+	c.add(&b, reach{place: fieldsOf(0), deep: true, all: true, made: []stand{}})
 	if len(b.reach) != 1 || !whole(b, 0) {
 		t.Errorf("a place that is given up on one way and followed on another: %d reaches", len(b.reach))
 	}
@@ -395,27 +634,27 @@ func TestBorrowOfTooManyPlaces(t *testing.T) {
 // its first steps make, and keeps the facts and what the borrows tell: the steps from
 // what each borrow referred to.
 func TestPlaceThatIsGivenUp(t *testing.T) {
-	r := reach{place: fieldsOf(0, 1, 4), writes: true, made: []int32{older(3), 0, 0, 2, 1, 0}, facts: fact(2, 0, 0, 10)}
+	r := reach{place: fieldsOf(0, 1, 4), writes: true, made: []stand{{d: 3, back: farBack}, now(2, 1, 0)}, facts: fact(2, 0, 0, 10)}
 	cases := []struct {
 		name  string
 		k     int
 		place Place
-		made  []int32
+		made  []stand
 		tail  []Proj
 	}{
-		{"the owner", 0, fieldsOf(0), []int32{older(3), 0, 0, 2, -1, 0}, steps(4)},
-		{"one step", 1, fieldsOf(0, 1), []int32{older(3), 0, 0, 2, -2, 0}, steps(4)},
+		{"the owner", 0, fieldsOf(0), []stand{{d: 3, back: farBack}, now(2, -1, 0)}, steps(4)},
+		{"one step", 1, fieldsOf(0, 1), []stand{{d: 3, back: farBack}, now(2, -2, 0)}, steps(4)},
 	}
 	for _, c := range cases {
 		l := loose(r, c.k)
 		if !samePlaces(l.place, c.place) || !l.deep || !l.all || !l.writes {
 			t.Errorf("%s: place of %d steps, deep %v, all %v, writes %v", c.name, len(l.place.Proj), l.deep, l.all, l.writes)
 		}
-		if !sameNumbers(l.made, c.made) || !sameSteps(l.tail, c.tail) || len(l.tail) != len(c.tail) || !sameNumbers(l.facts, r.facts) {
+		if !sameMade(l.made, c.made) || !sameSteps(l.tail, c.tail) || len(l.tail) != len(c.tail) || !sameNumbers(l.facts, r.facts) {
 			t.Errorf("%s: list %v, tail of %d steps, facts %v", c.name, l.made, len(l.tail), l.facts)
 		}
 	}
-	if l := loose(reach{place: fieldsOf(0, 1, 4), made: []int32{}}, 0); len(l.made) != 0 || len(l.tail) != 0 {
+	if l := loose(reach{place: fieldsOf(0, 1, 4), made: []stand{}}, 0); len(l.made) != 0 || len(l.tail) != 0 {
 		t.Errorf("a reach that no borrow tells anything of: list %v, tail of %d steps", l.made, len(l.tail))
 	}
 }
@@ -464,7 +703,7 @@ func TestWaysIntoABlock(t *testing.T) {
 	c.ways = 3
 	refers := func(field int) {
 		c.st = c.blank()
-		c.st[0].reach = []reach{{place: fieldsOf(ruleS, field), made: []int32{}}}
+		c.st[0].reach = []reach{{place: fieldsOf(ruleS, field), made: []stand{}}}
 	}
 	has := func(state int, fields ...int) bool {
 		have := c.in[1][state][0].reach
@@ -510,7 +749,7 @@ func TestWaysIntoABlock(t *testing.T) {
 	}
 	// One that differs from it in a fact only is not alike.
 	c.st = c.blank()
-	c.st[0].reach = []reach{{place: fieldsOf(ruleS, 0), made: []int32{}, facts: fact(0, 1, 1, 7)}}
+	c.st[0].reach = []reach{{place: fieldsOf(ruleS, 0), made: []stand{}, facts: fact(0, 1, 1, 7)}}
 	if c.alike(c.in[1][0]) {
 		t.Errorf("two states that differ in a fact are alike")
 	}
@@ -520,7 +759,7 @@ func TestWaysIntoABlock(t *testing.T) {
 	// With no room for a state of its own, a state that differs in a fact only takes
 	// the way in, and keeps what both facts say. The other states stay as they are.
 	c.st = c.blank()
-	c.st[0].reach = []reach{{place: fieldsOf(ruleS, 3), made: []int32{}, facts: fact(0, 1, 1, 7)}}
+	c.st[0].reach = []reach{{place: fieldsOf(ruleS, 3), made: []stand{}, facts: fact(0, 1, 1, 7)}}
 	c.in[1][2][0].reach[0].facts = fact(0, 1, 1, 8)
 	c.dirty[1] = []bool{false, false, false}
 	if !c.kept(1, 15) || len(c.in[1]) != 3 || !sameNumbers(c.goes[1], []int32{0, 1, 1, 2, 0, 2}) {
@@ -535,18 +774,18 @@ func TestWaysIntoABlock(t *testing.T) {
 	// The first state takes such a way where no other state does: the states after it
 	// stay apart.
 	c.st = c.blank()
-	c.st[0].reach = []reach{{place: fieldsOf(ruleS, 0), made: []int32{}, facts: fact(0, 1, 1, 7)}}
+	c.st[0].reach = []reach{{place: fieldsOf(ruleS, 0), made: []stand{}, facts: fact(0, 1, 1, 7)}}
 	c.kept(1, 16)
 	if len(c.in[1]) != 3 || c.goes[1][6] != 0 || len(c.in[1][0][0].reach[0].facts) != 0 || !has(0, 0) || !has(1, 1, 2, 5) || !has(2, 3) {
 		t.Errorf("a way that differs from the first state in a fact only: %d states, kept in %v", len(c.in[1]), c.goes[1])
 	}
 	// A state after the first is asked before it.
-	c.in[1][2][0].reach = []reach{{place: fieldsOf(ruleS, 0), made: []int32{}, facts: fact(0, 3, 3, 9)}}
+	c.in[1][2][0].reach = []reach{{place: fieldsOf(ruleS, 0), made: []stand{}, facts: fact(0, 3, 3, 9)}}
 	c.kept(1, 18)
 	if len(c.in[1]) != 3 || c.goes[1][7] != 2 {
 		t.Errorf("a way that differs in a fact only from the first state and from another: %d states, kept in %v", len(c.in[1]), c.goes[1])
 	}
-	c.in[1][2][0].reach = []reach{{place: fieldsOf(ruleS, 3), made: []int32{}}}
+	c.in[1][2][0].reach = []reach{{place: fieldsOf(ruleS, 3), made: []stand{}}}
 	// While there is room, such a way has a state of its own.
 	c.ways = 4
 	c.st[0].reach[0].facts = fact(0, 2, 2, 7)
@@ -566,7 +805,7 @@ func TestWaysIntoABlock(t *testing.T) {
 func TestFactOfAPlaceABorrowIsGiven(t *testing.T) {
 	c := ruleCheck()
 	place := func(field int) []reach {
-		return []reach{{place: fieldsOf(ruleS, field), made: []int32{}}}
+		return []reach{{place: fieldsOf(ruleS, field), made: []stand{}}}
 	}
 	only := func(what string, want []int32) {
 		t.Helper()
@@ -585,23 +824,23 @@ func TestFactOfAPlaceABorrowIsGiven(t *testing.T) {
 	only("a second place", []int32{0, 1, 1, second, rowAfter(rowAfter(1, first), second), 0})
 
 	c.st[0].reach = []reach{
-		{place: fieldsOf(ruleS, 0), made: []int32{}, facts: []int32{0, 1, 1, 30, 500, 1}},
-		{place: fieldsOf(ruleS, 1), made: []int32{}, facts: []int32{0, 3, 3, 31, 501, 1}},
+		{place: fieldsOf(ruleS, 0), made: []stand{}, facts: []int32{0, 1, 1, 30, 500, 1}},
+		{place: fieldsOf(ruleS, 1), made: []stand{}, facts: []int32{0, 3, 3, 31, 501, 1}},
 	}
 	c.bind(ruleW, place(2), -1, true, false)
 	only("a place after two with two counts", []int32{0, 2, 4, second, 0, 0})
 
 	c.st[0].reach = []reach{
-		{place: fieldsOf(ruleS, 0), made: []int32{}, facts: []int32{0, 1, 1, 30, 500, 1}},
-		{place: fieldsOf(ruleS, 1), made: []int32{}},
+		{place: fieldsOf(ruleS, 0), made: []stand{}, facts: []int32{0, 1, 1, 30, 500, 1}},
+		{place: fieldsOf(ruleS, 1), made: []stand{}},
 	}
 	c.bind(ruleW, place(2), -1, true, false)
 	only("a place after one with no fact", []int32{0, 1, maxGiven, second, 0, 0})
 
 	// A place that was reached through the borrow has a fact about it too, of a way
 	// on which the borrow may have no place: the new place agrees with both.
-	c.st[0].reach = []reach{{place: fieldsOf(ruleS, 0), made: []int32{}, facts: []int32{0, 1, 1, 30, 500, 1}}}
-	c.st[1].reach = []reach{{place: fieldsOf(ruleS, 2), made: []int32{0, 0, 0}, facts: []int32{0, 3, 3, 30, 501, 1}}}
+	c.st[0].reach = []reach{{place: fieldsOf(ruleS, 0), made: []stand{}, facts: []int32{0, 1, 1, 30, 500, 1}}}
+	c.st[1].reach = []reach{{place: fieldsOf(ruleS, 2), made: []stand{now(0, 0, 0)}, facts: []int32{0, 3, 3, 30, 501, 1}}}
 	c.bind(ruleW, place(2), -1, true, false)
 	only("a place after one, with another count elsewhere in the state", []int32{0, 2, 4, second, 0, 0})
 	if r := c.st[1].reach[0]; !sameNumbers(r.facts, []int32{0, 4, 4, second, rowAfter(501, second), 1}) {
@@ -609,8 +848,9 @@ func TestFactOfAPlaceABorrowIsGiven(t *testing.T) {
 	}
 
 	// What was made through the borrow has a fact about it, which counts on where the
-	// borrow is left with nothing to refer to, and goes where the borrow starts anew.
-	c.st[1].reach = []reach{{place: fieldsOf(ruleS, 2), made: []int32{0, 0, 0}, facts: []int32{0, 1, 1, second, 0, 1}}}
+	// borrow is left with nothing to refer to, and where it is given a place again. The
+	// fact goes where the borrow starts anew.
+	c.st[1].reach = []reach{{place: fieldsOf(ruleS, 2), made: []stand{now(0, 0, 0)}, facts: []int32{0, 1, 1, second, 0, 1}}}
 	c.st[1].from = []int32{0}
 	c.bind(ruleW, []reach{}, -1, true, false)
 	if len(c.st[0].reach) != 0 || c.st[0].lost {
@@ -622,14 +862,21 @@ func TestFactOfAPlaceABorrowIsGiven(t *testing.T) {
 	c.stmt = 8
 	third := c.here()
 	c.bind(ruleW, place(3), -1, true, false)
-	only("a first place again", []int32{0, 0, 0, third, rowAfter(1, third), 1})
+	only("a place after nothing", []int32{0, 3, 3, third, 0, 0})
+	if r := c.st[1].reach[0]; !sameNumbers(r.facts, []int32{0, 3, 3, third, 0, 1}) {
+		t.Errorf("what was made through a borrow that is given a place after nothing: facts %v", r.facts)
+	}
+	c.st[0] = reaches{reach: []reach{}, from: []int32{}}
+	c.unmade(0, true)
 	if r := c.st[1].reach[0]; len(r.facts) != 0 {
 		t.Errorf("what was made through a borrow that starts anew: facts %v", r.facts)
 	}
+	c.bind(ruleW, place(3), -1, true, false)
+	only("a first place again", []int32{0, 0, 0, third, rowAfter(1, third), 1})
 
 	// Given something the pass keeps no place for: the fact is counted on, as the
 	// borrow may still refer to what it did.
-	c.st[1].reach = []reach{{place: fieldsOf(ruleS, 3), made: []int32{0, 0, 0}, facts: []int32{0, 0, 0, third, 0, 1}}}
+	c.st[1].reach = []reach{{place: fieldsOf(ruleS, 3), made: []stand{now(0, 0, 0)}, facts: []int32{0, 0, 0, third, 0, 1}}}
 	c.stmt = 9
 	fourth := c.here()
 	c.bind(ruleW, []reach{}, -1, false, false)
@@ -645,7 +892,7 @@ func TestFactOfAPlaceABorrowIsGiven(t *testing.T) {
 // where the block starts.
 func TestStateTakenOverAWay(t *testing.T) {
 	c := ruleCheck()
-	c.st[1].reach = []reach{{place: fieldsOf(ruleS), made: []int32{}}}
+	c.st[1].reach = []reach{{place: fieldsOf(ruleS), made: []stand{}}}
 	c.st[1].from = []int32{0}
 	state := c.blank()
 	if !c.join(state) || !sameNumbers(state[1].from, []int32{0}) || len(state[1].reach) != 1 {
@@ -655,7 +902,7 @@ func TestStateTakenOverAWay(t *testing.T) {
 		t.Errorf("the same state taken again changed something")
 	}
 	// `w` is named in the first block only, `v` in the second.
-	c.st[0].reach = []reach{{place: fieldsOf(ruleS), made: []int32{}}}
+	c.st[0].reach = []reach{{place: fieldsOf(ruleS), made: []stand{}}}
 	if seen := c.living(1); len(seen[0].reach) != 0 || len(seen[1].reach) != 1 {
 		t.Errorf("where the second block starts: %d and %d reaches", len(seen[0].reach), len(seen[1].reach))
 	}
@@ -672,14 +919,14 @@ func TestStateTakenOverAWay(t *testing.T) {
 // no fact about it.
 func TestWindowThatTakesTheResultOfACall(t *testing.T) {
 	c := ruleCheck()
-	c.st[0].reach = []reach{{place: fieldsOf(ruleS), made: []int32{}, facts: fact(0, 1, 1, 9)}}
-	c.st[1].reach = []reach{{place: fieldsOf(ruleS), made: []int32{earlier(0), 0, 0, 0, 0, 0}, facts: fact(0, 1, 1, 9)}}
+	c.st[0].reach = []reach{{place: fieldsOf(ruleS), made: []stand{}, facts: fact(0, 1, 1, 9)}}
+	c.st[1].reach = []reach{{place: fieldsOf(ruleS), made: []stand{then(0, 0, 0, 1), now(0, 0, 0)}, facts: fact(0, 1, 1, 9)}}
 	c.st[1].from = []int32{0}
 	c.result(LocalPlace(ruleW))
 	if len(c.st[0].reach) != 0 || len(c.st[1].reach) != 1 {
 		t.Fatalf("after the call: %d and %d reaches", len(c.st[0].reach), len(c.st[1].reach))
 	}
-	if r := c.st[1].reach[0]; len(r.facts) != 0 || !sameNumbers(r.made, []int32{earlier(0), 0, 0}) || !sameNumbers(c.st[1].from, []int32{earlier(0)}) {
+	if r := c.st[1].reach[0]; len(r.facts) != 0 || !sameMade(r.made, []stand{{back: 1, gave: [maxStands]int32{c.here()}, old: true}, {back: 2, gave: [maxStands]int32{c.here(), 10}, old: true}}) || !sameNumbers(c.st[1].from, []int32{earlier(0)}) {
 		t.Errorf("what was made through the window: facts %v, list %v, made through %v", r.facts, r.made, c.st[1].from)
 	}
 }
@@ -770,8 +1017,8 @@ func TestFunctionThatTakesTooMuchWork(t *testing.T) {
 	c.ways = 3
 	for way := 0; way < 5; way++ {
 		c.st = c.blank()
-		c.st[0].reach = []reach{{place: fieldsOf(ruleS, way), made: []int32{}}}
-		c.st[1].reach = []reach{{place: fieldsOf(ruleS, 0), made: []int32{}}}
+		c.st[0].reach = []reach{{place: fieldsOf(ruleS, way), made: []stand{}}}
+		c.st[1].reach = []reach{{place: fieldsOf(ruleS, 0), made: []stand{}}}
 		c.kept(1, int32(10+way))
 		held := 0
 		for _, state := range c.in[1] {
@@ -790,11 +1037,11 @@ func TestFunctionThatTakesTooMuchWork(t *testing.T) {
 	// A local that was given up on takes a place and says that nothing changed: the
 	// count follows what the state keeps all the same.
 	c = ruleCheck()
-	c.st[0].reach = []reach{{place: fieldsOf(ruleS, 0), made: []int32{}}}
+	c.st[0].reach = []reach{{place: fieldsOf(ruleS, 0), made: []stand{}}}
 	c.kept(1, 10)
 	c.in[1][0][0].lost = true
 	c.st = c.clone(c.in[1][0])
-	c.st[0].reach = append(c.st[0].reach, reach{place: fieldsOf(ruleS, 1), made: []int32{}})
+	c.st[0].reach = append(c.st[0].reach, reach{place: fieldsOf(ruleS, 1), made: []stand{}})
 	before := placesHeld(c.in[1][0])
 	changed := c.into(1, 0)
 	if after := placesHeld(c.in[1][0]); changed || after == before || c.held != after {
@@ -828,11 +1075,11 @@ func TestDeferredCallAndBorrowThatMovesOn(t *testing.T) {
 	c.f.Locals[ruleW].Ref = true
 	held := func(back int32) {
 		c.st = c.blank()
-		c.st[0].reach = []reach{{place: fieldsOf(ruleS, 1), made: []int32{}}}
-		c.st[1].reach = []reach{{place: fieldsOf(ruleS, 0), made: []int32{}, by: 1, back: back}}
+		c.st[0].reach = []reach{{place: fieldsOf(ruleS, 1), made: []stand{}}}
+		c.st[1].reach = []reach{{place: fieldsOf(ruleS, 0), made: []stand{}, by: 1, back: back}}
 	}
 	write := func() bool {
-		c.changed([]reach{{place: fieldsOf(ruleS, 0), made: []int32{}}}, 0, -1)
+		c.changed(reaches{reach: []reach{{place: fieldsOf(ruleS, 0), made: []stand{}}}}, 0, -1)
 		return c.st[1].stale != 0
 	}
 	held(0)
@@ -864,7 +1111,7 @@ func TestDeferredCallAndBorrowThatMovesOn(t *testing.T) {
 	}
 	held(maxBack)
 	c.st[0].from = []int32{older(0)}
-	c.changed([]reach{{place: fieldsOf(ruleS, 0, 4), made: []int32{}}}, 0, -1)
+	c.changed(reaches{reach: []reach{{place: fieldsOf(ruleS, 0, 4), made: []stand{}}}}, 0, -1)
 	if c.st[1].stale != 0 {
 		t.Errorf("past the count, a write to a part of the call's place made it stale")
 	}
@@ -900,8 +1147,8 @@ func TestDeferredCallAndBorrowThatMovesOn(t *testing.T) {
 	unknown := func(back int32) bool {
 		owned(back, ProjIndex)
 		c.st[0].from = []int32{asThen(0, back)}
-		c.st[1].reach[0].made, c.st[1].reach[0].tail = []int32{2, -2, 0}, steps(4)
-		c.changed([]reach{{place: fieldsOf(ruleS, 0), made: []int32{2, -2, 0}, tail: steps(4), deep: true}}, 0, -1)
+		c.st[1].reach[0].made, c.st[1].reach[0].tail = []stand{now(2, -2, 0)}, steps(4)
+		c.changed(reaches{reach: []reach{{place: fieldsOf(ruleS, 0), made: []stand{now(2, -2, 0)}, tail: steps(4), deep: true}}}, 0, -1)
 		return c.st[1].stale != 0
 	}
 	if unknown(0) || unknown(1) {
@@ -935,69 +1182,69 @@ func TestDeferredCallAndBorrowThatMovesOn(t *testing.T) {
 		t.Errorf("a write to the slice left good what a call reaches by a window of it")
 	}
 	held(0)
-	c.changed([]reach{{place: fieldsOf(ruleS, 0, 4), made: []int32{}}}, 0, -1)
+	c.changed(reaches{reach: []reach{{place: fieldsOf(ruleS, 0, 4), made: []stand{}}}}, 0, -1)
 	if c.st[1].stale != 0 {
 		t.Errorf("a write to a part of what a call reaches by a window made it stale")
 	}
 	// A write that was reached by the window itself and goes as far as the call's
 	// place is a write of an element, which frees none: by the window, or by a local
 	// that the window led to. One that stops short of the call's place is no element.
-	for _, w := range []reach{{place: fieldsOf(ruleS, 0), made: []int32{}, by: 1}, {place: fieldsOf(ruleS, 0), made: []int32{}, led: 1}} {
+	for _, w := range []reach{{place: fieldsOf(ruleS, 0), made: []stand{}, by: 1}, {place: fieldsOf(ruleS, 0), made: []stand{}, led: 1}} {
 		held(0)
-		c.changed([]reach{w}, 0, -1)
+		c.changed(reaches{reach: []reach{w}}, 0, -1)
 		if c.st[1].stale != 0 {
 			t.Errorf("a write of an element by the window a call reaches it by made the call's place stale (by %d, led %d)", w.by, w.led)
 		}
 	}
 	// By the same variable that also holds where the call's place was not followed to
 	// its end: the variable holds one window, and the call took it as it is.
-	for _, w := range []reach{{place: fieldsOf(ruleS, 0), made: []int32{}, by: 1}, {place: fieldsOf(ruleS, 0), made: []int32{}, led: 1}} {
+	for _, w := range []reach{{place: fieldsOf(ruleS, 0), made: []stand{}, by: 1}, {place: fieldsOf(ruleS, 0), made: []stand{}, led: 1}} {
 		held(0)
 		c.st[1].reach[0].deep = true
-		c.changed([]reach{w}, 0, -1)
+		c.changed(reaches{reach: []reach{w}}, 0, -1)
 		if c.st[1].stale != 0 {
 			t.Errorf("a write of an element by the window made stale a place of the call that was not followed to its end (by %d, led %d)", w.by, w.led)
 		}
 	}
 	held(0)
-	c.changed([]reach{{place: fieldsOf(ruleS), made: []int32{}, by: 1}}, 0, -1)
+	c.changed(reaches{reach: []reach{{place: fieldsOf(ruleS), made: []stand{}, by: 1}}}, 0, -1)
 	if c.st[1].stale == 0 {
 		t.Errorf("a write by the window to what owns the call's place left it good")
 	}
 	// A write by another variable that holds a window, a window of the window, is a
 	// write of an element too, where the call's place was followed to its end. One by
 	// a borrow that was declared with `&` is not, and neither is one that stops short.
-	for _, w := range []reach{{place: fieldsOf(ruleS, 0), made: []int32{}, by: 2}, {place: fieldsOf(ruleS, 0), made: []int32{}, led: 2}} {
+	for _, w := range []reach{{place: fieldsOf(ruleS, 0), made: []stand{}, by: 2}, {place: fieldsOf(ruleS, 0), made: []stand{}, led: 2}} {
 		held(0)
-		c.changed([]reach{w}, 0, -1)
+		c.changed(reaches{reach: []reach{w}}, 0, -1)
 		if c.st[1].stale != 0 {
 			t.Errorf("a write of an element by another window made stale what a call reaches by a window (by %d, led %d)", w.by, w.led)
 		}
 	}
 	held(0)
 	c.st[1].reach[0].deep = true
-	c.changed([]reach{{place: fieldsOf(ruleS, 0), made: []int32{}, by: 2}}, 0, -1)
+	c.changed(reaches{reach: []reach{{place: fieldsOf(ruleS, 0), made: []stand{}, by: 2}}}, 0, -1)
 	if c.st[1].stale == 0 {
 		t.Errorf("a write by another window left good a place of the call that was not followed to its end")
 	}
 	held(0)
-	c.changed([]reach{{place: fieldsOf(ruleS), made: []int32{}, by: 2}}, 0, -1)
+	c.changed(reaches{reach: []reach{{place: fieldsOf(ruleS), made: []stand{}, by: 2}}}, 0, -1)
 	if c.st[1].stale == 0 {
 		t.Errorf("a write by another window to what owns the call's place left it good")
 	}
 	c.f.Locals[ruleV].Ref = true
 	held(0)
-	c.changed([]reach{{place: fieldsOf(ruleS, 0), made: []int32{}, by: 2}}, 0, -1)
+	c.changed(reaches{reach: []reach{{place: fieldsOf(ruleS, 0), made: []stand{}, by: 2}}}, 0, -1)
 	if c.st[1].stale == 0 {
 		t.Errorf("a write by a borrow that was declared with `&` to what a call reaches by a window left it good")
 	}
 	c.f.Locals[ruleV].Ref = false
 	held(0)
-	c.changed([]reach{{place: fieldsOf(ruleS, 0), made: []int32{}}}, 0, -1)
+	c.changed(reaches{reach: []reach{{place: fieldsOf(ruleS, 0), made: []stand{}}}}, 0, -1)
 	if c.st[1].stale == 0 {
 		t.Errorf("a write by no borrow to what a call reaches by a window left it good")
 	}
-	if l := loose(reach{place: fieldsOf(ruleS, 0, 1), made: []int32{}, by: 1, led: 2, back: 2}, 1); l.by != 1 || l.led != 2 || l.back != 2 {
+	if l := loose(reach{place: fieldsOf(ruleS, 0, 1), made: []stand{}, by: 1, led: 2, back: 2}, 1); l.by != 1 || l.led != 2 || l.back != 2 {
 		t.Errorf("a reach that gave up its steps lost the borrow it was taken by: by %d, led %d, %d places back", l.by, l.led, l.back)
 	}
 	// A value that holds several things: the place that is written tells by which
@@ -1012,77 +1259,77 @@ func TestDeferredCallAndBorrowThatMovesOn(t *testing.T) {
 	}
 	held(0)
 	c.st[0].many = true
-	c.changed([]reach{{place: fieldsOf(ruleS, 0), made: []int32{}, led: 1}}, 0, -1)
+	c.changed(reaches{reach: []reach{{place: fieldsOf(ruleS, 0), made: []stand{}, led: 1}}}, 0, -1)
 	if c.st[1].stale != 0 {
 		t.Errorf("a write of a value that holds several things, by the borrow, made the call's place stale")
 	}
 	held(0)
 	c.st[0].many = true
 	c.st[1].reach[0].place.Proj = append(c.st[1].reach[0].place.Proj, Proj{Kind: ProjIndex, Local: -1})
-	c.changed([]reach{{place: fieldsOf(ruleS, 0), made: []int32{}, led: 1}}, 0, -1)
+	c.changed(reaches{reach: []reach{{place: fieldsOf(ruleS, 0), made: []stand{}, led: 1}}}, 0, -1)
 	if c.st[1].stale == 0 {
 		t.Errorf("a write of a value that holds several things, by the borrow, to what owns the call's place left it good")
 	}
 	// Where the borrow and the way of the write are both variables that hold a window,
 	// the write is one of an element, also when the value holds several things.
-	element := []reach{{place: fieldsOf(ruleS, 0), made: []int32{}, by: 2}}
+	element := []reach{{place: fieldsOf(ruleS, 0), made: []stand{}, by: 2}}
 	several := func() {
 		held(0)
 		c.st[0].many = true
 	}
 	several()
-	c.changed(element, 0, -1)
+	c.changed(reaches{reach: element}, 0, -1)
 	if c.st[1].stale == 0 {
 		t.Errorf("a write of a value that holds several things, by a window, left good what a call reaches by a borrow that was declared with `&`")
 	}
 	c.f.Locals[ruleW].Ref = false
 	several()
-	c.changed(element, 0, -1)
+	c.changed(reaches{reach: element}, 0, -1)
 	if c.st[1].stale != 0 {
 		t.Errorf("a write of a value that holds several things, by another window, made the place of an element stale")
 	}
 	several()
-	c.changed([]reach{{place: fieldsOf(ruleS, 0), made: []int32{}, led: 2}}, 0, -1)
+	c.changed(reaches{reach: []reach{{place: fieldsOf(ruleS, 0), made: []stand{}, led: 2}}}, 0, -1)
 	if c.st[1].stale != 0 {
 		t.Errorf("a write of a value that holds several things, by what another window led to, made the place of an element stale")
 	}
 	several()
-	c.changed([]reach{{place: fieldsOf(ruleS), made: []int32{}, by: 2}}, 0, -1)
+	c.changed(reaches{reach: []reach{{place: fieldsOf(ruleS), made: []stand{}, by: 2}}}, 0, -1)
 	if c.st[1].stale == 0 {
 		t.Errorf("a write of a value that holds several things, by another window, to what owns the call's place left it good")
 	}
 	several()
 	c.st[1].reach[0].deep = true
-	c.changed(element, 0, -1)
+	c.changed(reaches{reach: element}, 0, -1)
 	if c.st[1].stale == 0 {
 		t.Errorf("a write of a value that holds several things, by another window, left good a place of the call that was not followed to its end")
 	}
 	further := fieldsOf(ruleS, 0, 1)
 	several()
-	c.changed([]reach{{place: further, made: []int32{}, by: 2}}, 0, -1)
+	c.changed(reaches{reach: []reach{{place: further, made: []stand{}, by: 2}}}, 0, -1)
 	if c.st[1].stale != 0 {
 		t.Errorf("a write of a value that holds several things, by another window, to a part of the call's place made it stale")
 	}
 	several()
 	c.st[1].reach[0].deep = true
-	c.st[1].reach[0].made = []int32{5, 0, 0}
-	c.changed([]reach{{place: further, made: []int32{5, 0, 0}, by: 2}}, 0, -1)
+	c.st[1].reach[0].made = []stand{now(5, 0, 0)}
+	c.changed(reaches{reach: []reach{{place: further, made: []stand{now(5, 0, 0)}, by: 2}}}, 0, -1)
 	if c.st[1].stale == 0 {
 		t.Errorf("a write of a value that holds several things, by another window, left good a place of the call that goes on from the one that is written, where a borrow ties the two together")
 	}
 	several()
-	c.changed([]reach{{place: further, made: []int32{}}}, 0, -1)
+	c.changed(reaches{reach: []reach{{place: further, made: []stand{}}}}, 0, -1)
 	if c.st[1].stale == 0 {
 		t.Errorf("a write of a value that holds several things, by no borrow, to a part of the call's place left it good")
 	}
 	several()
-	c.changed([]reach{{place: fieldsOf(ruleS, 0), made: []int32{}}}, 0, -1)
+	c.changed(reaches{reach: []reach{{place: fieldsOf(ruleS, 0), made: []stand{}}}}, 0, -1)
 	if c.st[1].stale == 0 {
 		t.Errorf("a write of a value that holds several things, by no borrow, left good what a call reaches by a window")
 	}
 	c.f.Locals[ruleV].Ref = true
 	several()
-	c.changed(element, 0, -1)
+	c.changed(reaches{reach: element}, 0, -1)
 	if c.st[1].stale == 0 {
 		t.Errorf("a write of a value that holds several things, by a borrow that was declared with `&`, left good what a call reaches by a window")
 	}
@@ -1091,13 +1338,13 @@ func TestDeferredCallAndBorrowThatMovesOn(t *testing.T) {
 	// What two deferred calls took at two times are two reaches of the place, and two
 	// states that differ in the time are not alike.
 	held(1)
-	two := reaches{reach: []reach{{place: fieldsOf(ruleS, 0), made: []int32{}, by: 1, back: 0}}}
+	two := reaches{reach: []reach{{place: fieldsOf(ruleS, 0), made: []stand{}, by: 1, back: 0}}}
 	if found, _ := known(&two, c.st[1].reach[0]); found {
 		t.Errorf("what a call took one place back is taken for what a call took where the borrow stands")
 	}
 	state := c.blank()
-	state[0].reach = []reach{{place: fieldsOf(ruleS, 1), made: []int32{}}}
-	state[1].reach = []reach{{place: fieldsOf(ruleS, 0), made: []int32{}, by: 1, back: 0}}
+	state[0].reach = []reach{{place: fieldsOf(ruleS, 1), made: []stand{}}}
+	state[1].reach = []reach{{place: fieldsOf(ruleS, 0), made: []stand{}, by: 1, back: 0}}
 	if c.alike(state) || c.alikeBut(state, false) {
 		t.Errorf("two states that differ in how far back a call took a borrow are alike")
 	}
@@ -1108,7 +1355,7 @@ func TestDeferredCallAndBorrowThatMovesOn(t *testing.T) {
 
 	// The count goes up where the borrow is given another place, and stops at maxBack.
 	held(0)
-	c.st[1].reach = append(c.st[1].reach, reach{place: fieldsOf(ruleS, 2), made: []int32{}, led: 1})
+	c.st[1].reach = append(c.st[1].reach, reach{place: fieldsOf(ruleS, 2), made: []stand{}, led: 1})
 	c.st[1].from = []int32{0}
 	for turn := int32(1); turn <= 3; turn++ {
 		c.unmade(0, false)
@@ -1139,7 +1386,7 @@ func TestDeferredCallsHeldAgainstEachOther(t *testing.T) {
 		if past {
 			c.work = c.limit + 1
 		}
-		w.made, r.made = []int32{}, []int32{}
+		w.made, r.made = []stand{}, []stand{}
 		c.st[0].reach = []reach{w}
 		c.st[1].reach = []reach{r}
 		c.stmtStep(run)
@@ -1238,16 +1485,16 @@ func TestStatementThatLeadsToAnother(t *testing.T) {
 // part of it the pass does not say that it does. A place that a local gave up for the
 // number of places it has in it is such a place.
 func TestWriteToPartOfPlaceNotFollowed(t *testing.T) {
-	whole := reach{place: fieldsOf(ruleS), made: []int32{}}
-	place := reach{place: fieldsOf(ruleS, 1), made: []int32{}}
-	part := reach{place: fieldsOf(ruleS, 1, 3), made: []int32{}}
-	deep := reach{place: fieldsOf(ruleS, 1), deep: true, made: []int32{}}
-	all := loose(reach{place: fieldsOf(ruleS, 1, 4, 2), made: []int32{}}, 1)
+	whole := reach{place: fieldsOf(ruleS), made: []stand{}}
+	place := reach{place: fieldsOf(ruleS, 1), made: []stand{}}
+	part := reach{place: fieldsOf(ruleS, 1, 3), made: []stand{}}
+	deep := reach{place: fieldsOf(ruleS, 1), deep: true, made: []stand{}}
+	all := loose(reach{place: fieldsOf(ruleS, 1, 4, 2), made: []stand{}}, 1)
 	if !all.all || !all.deep || !samePlaces(all.place, fieldsOf(ruleS, 1)) {
 		t.Fatalf("a place that is given up past its first step: all %v, deep %v", all.all, all.deep)
 	}
 	for _, r := range []reach{deep, all} {
-		if !struck(whole, r) || !struck(place, r) || struck(part, r) || struck(reach{place: fieldsOf(ruleS, 2), made: []int32{}}, r) {
+		if !struck(whole, r) || !struck(place, r) || struck(part, r) || struck(reach{place: fieldsOf(ruleS, 2), made: []stand{}}, r) {
 			t.Errorf("a place that was not followed to its end (given up: %v) is struck by the wrong writes", r.all)
 		}
 	}
@@ -1259,8 +1506,8 @@ func TestWriteToPartOfPlaceNotFollowed(t *testing.T) {
 func TestValueLentWhatALocalRefersTo(t *testing.T) {
 	c := ruleCheck()
 	c.st[0].reach = []reach{
-		{place: fieldsOf(ruleS, 0), made: []int32{}, sum: true},
-		{place: fieldsOf(ruleS, 1), made: []int32{}},
+		{place: fieldsOf(ruleS, 0), made: []stand{}, sum: true},
+		{place: fieldsOf(ruleS, 1), made: []stand{}},
 	}
 	window := c.f.Locals[ruleW].Type
 	c.lend(ruleV, Arg{Value: Copy(LocalPlace(ruleW), window), Pass: PassLend}, false, false)
@@ -1276,10 +1523,10 @@ func TestValueLentWhatALocalRefersTo(t *testing.T) {
 	// A function value that a `defer` statement takes reaches by the borrow that its
 	// literal named, as many places back as the literal took the borrow.
 	c = ruleCheck()
-	c.st[0].reach = []reach{{place: fieldsOf(ruleS, 0), made: []int32{}, led: 1, back: 1}}
+	c.st[0].reach = []reach{{place: fieldsOf(ruleS, 0), made: []stand{}, led: 1, back: 1}}
 	value := c.p.Types.Func([]types.Type{}, []types.Mode{}, []bool{}, false, c.p.Types.Tuple([]types.Type{}))
 	c.lend(ruleV, Arg{Value: Copy(LocalPlace(ruleW), value), Pass: PassLend}, true, false)
-	if got := c.st[1].reach; len(got) != 1 || got[0].by != 1 || got[0].led != 0 || got[0].back != 1 {
+	if got := c.st[1].reach; len(got) != 1 || got[0].by != 1 || got[0].led != 1 || got[0].back != 1 {
 		t.Errorf("what a deferred function value reaches by a borrow that moved on since: %d reaches, first %+v", len(got), got)
 	}
 }

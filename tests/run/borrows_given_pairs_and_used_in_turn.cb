@@ -1,0 +1,100 @@
+// Two borrows are given a pair of places on each of more ways into one block than the
+// second net keeps apart, and on every way the two places have different owners. What
+// is written through the one then leaves the other as it is, whoever writes it: a
+// statement, a function that is given both, a function literal, a deferred call, or
+// the one of two deferred calls that runs first.
+package main
+
+type N struct {
+	v    int
+	kids []N
+}
+
+func mk(v int) N {
+	return N{v: v, kids: []N{{v: v + 1}, {v: v + 2}}}
+}
+
+func renew(x inout N, y inout N) {
+	x.kids = []N{{v: 70}}
+	y.kids = []N{{v: 80}}
+	println("both", x.v, x.kids[0].v, y.v, y.kids[0].v)
+}
+
+func change(x inout N, v int) {
+	x.kids = []N{{v: v}}
+}
+
+func pair(way int, use int) {
+	a := mk(10)
+	b := mk(20)
+	c := mk(30)
+	d := mk(40)
+	p := &a
+	q := &b
+	switch way {
+	case 0:
+		p = &a
+		q = &b
+	case 1:
+		p = &b
+		q = &a
+	case 2:
+		p = &a
+		q = &c
+	case 3:
+		p = &c
+		q = &a
+	case 4:
+		p = &b
+		q = &c
+	case 5:
+		p = &c
+		q = &b
+	case 6:
+		p = &a.kids[0]
+		q = &b
+	case 7:
+		p = &b
+		q = &a.kids[0]
+	case 8:
+		p = &c
+		q = &a.kids[0]
+	case 9:
+		p = &a.kids[0]
+		q = &c
+	}
+	switch use {
+	case 0:
+		p.kids = []N{{v: 60}}
+		println("statement", q.v, p.v, p.kids[0].v)
+	case 1:
+		renew(&p, &q)
+	case 2:
+		f := func() { println("literal", q.v, d.v) }
+		p.kids = []N{{v: 61}}
+		f()
+	case 3:
+		f := func() {
+			p.kids = []N{{v: 62}}
+			println("one literal", q.v, p.kids[0].v)
+		}
+		f()
+	case 4:
+		defer func() { println("deferred", q.v, d.v) }()
+		p.kids = []N{{v: 63}}
+	case 5:
+		defer func() { println("deferred second", q.v) }()
+		defer change(&p, 64)
+	case 6:
+		defer func() { println("deferred first", p.kids[0].v) }()
+		defer change(&p, 65)
+	}
+}
+
+func main() {
+	for use := 0; use < 7; use++ {
+		pair(0, use)
+		pair(7, use)
+		pair(9, use)
+	}
+}

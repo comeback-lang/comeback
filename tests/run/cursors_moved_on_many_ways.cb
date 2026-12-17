@@ -1,0 +1,142 @@
+package main
+
+import "unsafe"
+
+// Loops that move a cursor on several times a turn, some of them under a condition. What was
+// made from the cursor earlier in the turn is written or read after the cursor moved on, and
+// is another place than the cursor refers to by then. The verifier of cb follows the cursor
+// back place by place and statement by statement; where it loses count, it must not take
+// places of two ways through a loop for one.
+
+type N struct {
+	v    int
+	next *N?
+	kids []N
+}
+
+func node(v int, depth int) N {
+	if depth == 0 {
+		return N{v: v}
+	}
+	return N{v: v, next: new(node(v+1, depth-1)), kids: []N{node(v+10, depth-1), node(v+20, depth-1)}}
+}
+
+func total(n N) int {
+	t := n.v
+	if next := &n.next {
+		t += total(*next)
+	}
+	for _, kid := range &n.kids {
+		t += total(kid)
+	}
+	return t
+}
+
+// Four places in one turn, the first of them under a condition.
+func often(turns int) int {
+	a := node(1, 4)
+	b := node(100, 6)
+	alt := &b
+	side := &a.kids[0]
+	if next := &alt.next {
+		alt = &*next
+	}
+	for i := 0; i < turns; i++ {
+		next := &alt.next or { break }
+		v := &alt.v
+		if far := &side.next {
+			alt = &*far
+		}
+		alt = &alt.kids[0]
+		alt = &alt.kids[0]
+		v = v + 1000
+		alt = &*next
+	}
+	return alt.v + total(a) + total(b)
+}
+
+// Two places under conditions, so a turn goes one of four ways.
+func conditions(turns int) int {
+	a := node(1, 4)
+	b := node(100, 6)
+	alt := &b
+	side := &a.kids[0]
+	for i := 0; i < turns; i++ {
+		next := &alt.next or { break }
+		v := &alt.v
+		if far := &side.next {
+			alt = &*far
+		}
+		if far := &side.next {
+			alt = &*far
+		}
+		v = v + 1000
+		alt = &*next
+	}
+	return alt.v + total(a) + total(b)
+}
+
+// The cursor points at raw memory for a time, where nothing is known of it.
+func raw(turns int) int {
+	a := node(1, 3)
+	b := node(100, 5)
+	c := node(200, 3)
+	d := node(300, 1)
+	storage := unsafe.Addr(&c)
+	cur := &b
+	low := &a.kids[0]
+	aux := &d
+	for i := 0; i < turns; i++ {
+		next := &cur.next or { break }
+		aux = &cur.kids[0]
+		cur = &*next
+	}
+	seen := &cur
+	if next := &aux.next {
+		v := &low.v
+		for i := 0; i < 3; i++ {
+			at := &low.next or { break }
+			low = &*at
+		}
+		for _, kid := range &cur.kids {
+			unsafe { aux = &*storage }
+			cur = &aux.kids[1]
+			println("kid", kid.v)
+		}
+		v = 1010
+		next.v = 1030
+	}
+	return seen.v + total(a) + total(b) + total(c) + total(d)
+}
+
+func add(n inout N, by int) {
+	n.v = n.v + by
+	println("add", n.v)
+}
+
+// Two loops defer calls on what the cursor refers to: a call that was held back later reaches
+// a place further in, and has run when the one before it runs.
+func deferred(n inout N, m inout N) {
+	cur := &n
+	cur = &m
+	for i := 0; i < 2; i++ {
+		cur = &cur.kids[0]
+		defer add(&cur, 1)
+		defer add(&cur, 10)
+	}
+	for i := 0; i < 2; i++ {
+		cur = &cur.kids[1]
+		defer add(&cur, 100)
+	}
+	left := &n.kids
+	left = []N{}
+}
+
+func main() {
+	for turns := 0; turns < 5; turns++ {
+		println(turns, often(turns), conditions(turns), raw(turns))
+	}
+	n, m := node(1, 2), node(100, 5)
+	deferred(&n, &m)
+	println(total(n), total(m))
+}

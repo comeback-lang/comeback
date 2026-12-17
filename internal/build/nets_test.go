@@ -287,6 +287,7 @@ func TestBorrowsOnTwoWaysHaveTwoNets(t *testing.T) {
 		{"deferred_literal_frees_what_earlier_deferred_literal_reaches", diag.ChangedWhileBorrowed},
 		{"deferred_call_frees_what_earlier_deferred_call_was_lent", diag.UsedWhileLent},
 		{"borrow_given_another_place_after_conflicting_deferred_calls", diag.ChangedWhileBorrowed},
+		{"deferred_calls_conflict_before_cursor_moves", diag.ChangedWhileBorrowed},
 		{"function_value_keeps_place_then_cursor_given_owner_then_value_deferred", diag.UsedWhileLent},
 		{"borrow_from_cursor_kept_where_cursor_points_raw_on_one_way_then_cursor_given_two_places", diag.ChangedWhileBorrowed},
 		{"borrow_from_cursor_kept_where_cursor_points_raw_on_one_way_then_cursor_given_places_by_same_statements", diag.ChangedWhileBorrowed},
@@ -312,6 +313,122 @@ func TestBorrowsOnTwoWaysHaveTwoNets(t *testing.T) {
 	}
 }
 
+// TestSecondNetStopsWhatItDid takes the other must-fail cases that the verifier of borrows
+// rejects with the ownership checker left out. It may say nothing where it cannot tell, so
+// a change that makes it quieter than it has to be shows nowhere else: every program that
+// users write is still stopped by the checker. A case leaves this list only for a reason.
+func TestSecondNetStopsWhatItDid(t *testing.T) {
+	names := []string{
+		"append_source_grown_by_same_assignment",
+		"argument_lent_for_writing_twice",
+		"argument_lent_reads_what_call_writes",
+		"argument_lent_twice",
+		"argument_lent_while_window_passed",
+		"argument_part_of_another",
+		"borrow_from_two_sources",
+		"borrow_of_borrow_keeps_source",
+		"borrow_of_inner_block_used_by_deferred_literal",
+		"borrow_of_result_kept_in_deferred_literal",
+		"borrow_outlives_block",
+		"borrow_used_in_next_turn",
+		"borrowed_then_appended",
+		"borrowed_then_moved",
+		"cell_borrow_used_after_move",
+		"defer_argument_lent_while_written",
+		"deferred_call_changes_what_borrow_given_to_another",
+		"deferred_literal_changes_what_borrow_it_names_refers_to",
+		"deferred_literal_uses_turn_window",
+		"deferred_window_of_temporary_in_loop",
+		"deferred_window_of_variable_of_loop_turn",
+		"element_lent_for_writing_through_two_slices_changed_by_later_argument",
+		"element_lent_for_writing_while_later_argument_grows_slice",
+		"entry_borrowed_then_deleted",
+		"entry_borrowed_then_inserted",
+		"error_changed_while_looked_at",
+		"field_borrowed_then_struct_assigned",
+		"field_lent_for_writing_while_later_argument_replaces_pointer",
+		"field_lent_for_writing_while_later_argument_replaces_pointer_in_struct",
+		"interface_receiver_changed_by_argument_of_same_call",
+		"lent_argument_changed_by_later_argument",
+		"lent_argument_changed_by_method_in_later_argument",
+		"lent_argument_changed_through_closure_by_later_argument",
+		"lent_argument_moved_by_later_argument",
+		"lent_argument_of_deferred_call_changed_by_later_argument",
+		"lent_field_changed_through_struct_by_later_argument",
+		"lent_interface_value_changed_by_later_argument",
+		"lent_part_of_pointer_changed_by_later_argument",
+		"literal_in_init_calls_function_that_names",
+		"map_changed_while_deferred_literal_names_borrow_of_entry",
+		"map_entry_deleted_after_its_borrow_given_another_place_beside_borrow_of_entry",
+		"owner_ends_while_deferred_call_has_local_lent_as_interface",
+		"owning_borrow_given_place_that_dies_first",
+		"owning_borrow_given_place_while_literal_uses_it",
+		"owning_borrow_grown_by_literal_beside_window_of_it",
+		"owning_borrow_grown_by_method_beside_window_of_it",
+		"owning_borrow_lent_whole_after_owner_changed",
+		"owning_borrow_lent_whole_as_interface_beside_window_of_it",
+		"owning_borrow_lent_whole_beside_window_of_it",
+		"owning_borrow_lent_whole_in_loop_over_it",
+		"owning_borrow_lent_whole_twice",
+		"owning_borrow_lent_whole_while_deferred_call_holds_part",
+		"owning_borrow_of_map_entry_lent_whole_after_map_changed",
+		"package_variable_lent_and_named",
+		"package_variable_lent_through_borrow",
+		"place_changed_in_loop_while_interface_local_is_used_next_turn",
+		"place_changed_while_local_lent_as_interface_from_unwrapping_form",
+		"place_changed_while_local_lent_as_interface_uses_it",
+		"place_changed_while_local_lent_copy_type_as_interface",
+		"pointee_borrowed_then_replaced",
+		"range_borrow_lent_whole_beside_window_of_it",
+		"range_held_through_call",
+		"range_lends_then_element_assigned",
+		"range_map_held_through_call",
+		"range_map_lends_then_inserted",
+		"range_over_inline_window_changes_slice",
+		"receiver_changed_by_argument_of_same_call",
+		"receiver_changed_by_method_call_in_argument",
+		"receiver_part_changed_by_argument_of_same_call",
+		"result_lent_beside_deferred_literal",
+		"result_moved_below_defer",
+		"result_returned_out_of_place",
+		"result_used_in_deferred_literal_and_not_returned",
+		"sink_interface_method_while_borrowed",
+		"slice_grown_while_local_lent_element_of_window_as_interface",
+		"string_replaced_while_local_lent_it_as_interface",
+		"swap_part_of_place",
+		"swap_same_place",
+		"two_elements_for_writing",
+		"two_locals_lent_one_place_as_interface_values",
+		"two_windows_for_writing",
+		"type_switch_borrow_then_assigned",
+		"union_receiver_changed_by_argument_of_same_call",
+		"unsafe_addr_of_borrow_after_move",
+		"unsafe_block_keeps_loans",
+		"unwrapped_borrow_then_assigned",
+		"value_moved_and_lent_by_one_call",
+		"variable_assigned_while_local_lent_it_as_interface",
+		"variable_of_cleanup_type_assigned_while_lent_to_deferred_call",
+		"whole_slice_lent_to_window_parameter_changed_by_later_argument",
+		"window_lent_as_interface_beside_writing",
+		"window_lent_as_interface_to_deferred_call_then_changed",
+		"window_lent_for_writing_changed_by_later_argument",
+		"window_of_inner_block_named_by_deferred_literal",
+		"window_of_move_type_written_after_its_borrow_given_another_place_beside_second_borrow",
+		"window_of_window_keeps_source",
+		"window_then_element_assigned",
+		"window_then_lent_for_writing",
+		"window_written_after_cursor_went_on_beside_second_window",
+		"window_written_after_deep_borrow_given_another_place",
+		"window_written_after_its_borrow_given_another_place_beside_second_window",
+		"window_written_after_its_window_variable_given_another_window_beside_second_window",
+	}
+	for _, name := range names {
+		if problems := mir.VerifyBorrows(drop.Elaborate(lowered(t, name))); len(problems) == 0 {
+			t.Errorf("%s: without the ownership checker, the verifier of borrows accepts the program", name)
+		}
+	}
+}
+
 // TestSecondNetAcceptsBorrowsThatNeverGoTogether takes correct programs in which the
 // verifier of borrows has to tell apart what happens on one way through a function from
 // what happens on another: borrows that exchange their places under a condition, cursors
@@ -325,7 +442,9 @@ func TestBorrowsOnTwoWaysHaveTwoNets(t *testing.T) {
 // at, two borrows that are given pairs of places on more ways than the pass keeps
 // apart, a function value that calls another which writes a variable it captured, a
 // function value and deferred calls that write an element by a variable that holds a
-// window. The verifier must find nothing in them. A finding here is a correct program that cb
+// window, loops that move a cursor on several times a turn, pairs of places that calls,
+// literals and deferred calls use, and calls held back on some ways only. The verifier
+// must find nothing in them. A finding here is a correct program that cb
 // refuses to compile, as a mistake of its own.
 //
 // The must-fail cases of TestBorrowsOnTwoWaysHaveTwoNets never get to the rules that
@@ -347,6 +466,10 @@ func TestSecondNetAcceptsBorrowsThatNeverGoTogether(t *testing.T) {
 		"borrows_given_pairs_of_places_on_nine_ways",
 		"closures_borrow",
 		"window_written_by_function_value_and_deferred_calls",
+		"cursors_moved_on_many_ways",
+		"borrows_given_pairs_and_used_in_turn",
+		"defers_on_some_ways_beside_a_borrow",
+		"borrows_met_on_no_way",
 		"deferred_calls_beside_borrow_that_goes_on",
 	} {
 		if found := own.Check(loweredCase(t, "run", name)); len(found) > 0 {

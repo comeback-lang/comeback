@@ -1,0 +1,283 @@
+// Places that are met on no way through a function, where more ways come together than the
+// second net keeps apart: two borrows that were given what a third one refers to, each of
+// them on a way of its own; and a borrow that points at raw storage on the ways on which
+// another borrow refers to the place it has on the others.
+package main
+
+import "unsafe"
+
+type N struct {
+	v    int
+	kids []N
+}
+
+func mk(v int, depth int) N {
+	if depth == 0 {
+		return N{v: v}
+	}
+	return N{v: v, kids: []N{mk(v+1, depth-1), mk(v+2, depth-1)}}
+}
+
+func look(x N) { println("look", x.v, x.kids[0].v) }
+
+func change(x inout N, v int) {
+	x.v = v
+	x.kids = []N{mk(v, 1)}
+}
+
+func both(x inout N, y inout N) {
+	x.kids = []N{mk(70, 1)}
+	y.kids = []N{mk(80, 1)}
+	println("both", x.v, x.kids[0].v, y.v, y.kids[0].v)
+}
+
+func fill(w inout []N) {
+	for i := range w {
+		w[i] = mk(90+i, 1)
+	}
+}
+
+// `p` and `r` are given what `q` refers to, on two ways.
+func statement(way int) {
+	a := mk(10, 3)
+	b := mk(20, 3)
+	c := mk(30, 4)
+	d := mk(40, 4)
+	q := &a
+	p := &d
+	r := &b
+	switch way {
+	case 2:
+		p = &c
+	case 3:
+		p = &d
+	case 4:
+		p = &c.kids[0]
+	case 5:
+		p = &d.kids[0]
+	case 6:
+		p = &c.kids[1]
+	case 7:
+		p = &d.kids[1]
+	case 0:
+		p = &q
+	case 1:
+		r = &q
+	case 8:
+		p = &c.kids[0].kids[0]
+	case 9:
+		p = &d.kids[0].kids[0]
+	case 10:
+		p = &c.kids[1].kids[0]
+	case 11:
+		p = &d.kids[1].kids[0]
+	}
+	p.kids = []N{mk(7, 1)}
+	println(p.v)
+	println(r.v, r.kids[0].v)
+	println(c.v)
+}
+
+// The call that looks at what `q` refers to is held back on one way only.
+func held(way int) {
+	a := mk(10, 3)
+	b := mk(20, 3)
+	c := mk(30, 4)
+	d := mk(40, 4)
+	q := &a
+	p := &d
+	switch way {
+	case 2:
+		p = &c
+	case 3:
+		p = &d
+	case 4:
+		p = &c.kids[0]
+	case 5:
+		p = &d.kids[0]
+	case 6:
+		p = &c.kids[1]
+	case 7:
+		p = &d.kids[1]
+	case 0:
+		p = &q
+	case 1:
+		defer look(q)
+	case 8:
+		p = &c.kids[0].kids[0]
+	case 9:
+		p = &d.kids[0].kids[0]
+	case 10:
+		p = &c.kids[1].kids[0]
+	case 11:
+		p = &d.kids[1].kids[0]
+	}
+	defer change(&p, 5)
+	println(b.v)
+}
+
+// `p` points at raw storage on every second way.
+func raw(way int) {
+	a := mk(10, 3)
+	b := mk(20, 3)
+	c := mk(30, 3)
+	d := mk(40, 3)
+	e := mk(50, 3)
+	raw := mk(60, 3)
+	storage := unsafe.Addr(&raw)
+	p := &a
+	q := &b
+	r := &c
+	switch way {
+	case 0:
+		r = &c
+		p = &a
+		q = &b
+	case 1:
+		r = &d
+		unsafe {
+			p = &*storage
+		}
+		q = &a
+	case 2:
+		r = &e
+		p = &a
+		q = &b
+	case 3:
+		r = &c.kids[0]
+		unsafe {
+			p = &*storage
+		}
+		q = &a
+	case 4:
+		r = &d.kids[0]
+		p = &a
+		q = &b
+	case 5:
+		r = &e.kids[0]
+		unsafe {
+			p = &*storage
+		}
+		q = &a
+	case 6:
+		r = &c.kids[1].kids[0]
+		p = &a
+		q = &b
+	case 7:
+		r = &d.kids[1].kids[0]
+		unsafe {
+			p = &*storage
+		}
+		q = &a
+	case 8:
+		r = &e.kids[1].kids[0]
+		p = &a
+		q = &b
+	case 9:
+		r = &c.kids[0].kids[0]
+		unsafe {
+			p = &*storage
+		}
+		q = &a
+	case 10:
+		r = &d.kids[0].kids[0]
+		p = &a
+		q = &b
+	case 11:
+		r = &e.kids[0].kids[0]
+		unsafe {
+			p = &*storage
+		}
+		q = &a
+	}
+	both(&p, &q)
+	println(r.v)
+}
+
+func rawWindow(way int) {
+	a := mk(10, 3)
+	b := mk(20, 3)
+	c := mk(30, 3)
+	d := mk(40, 3)
+	e := mk(50, 3)
+	raw := mk(60, 3)
+	storage := unsafe.Addr(&raw)
+	p := &a
+	q := &b
+	r := &c
+	switch way {
+	case 0:
+		r = &c
+		p = &a
+		q = &b
+	case 1:
+		r = &d
+		unsafe {
+			p = &*storage
+		}
+		q = &a
+	case 2:
+		r = &e
+		p = &a
+		q = &b
+	case 3:
+		r = &c.kids[0]
+		unsafe {
+			p = &*storage
+		}
+		q = &a
+	case 4:
+		r = &d.kids[0]
+		p = &a
+		q = &b
+	case 5:
+		r = &e.kids[0]
+		unsafe {
+			p = &*storage
+		}
+		q = &a
+	case 6:
+		r = &c.kids[1].kids[0]
+		p = &a
+		q = &b
+	case 7:
+		r = &d.kids[1].kids[0]
+		unsafe {
+			p = &*storage
+		}
+		q = &a
+	case 8:
+		r = &e.kids[1].kids[0]
+		p = &a
+		q = &b
+	case 9:
+		r = &c.kids[0].kids[0]
+		unsafe {
+			p = &*storage
+		}
+		q = &a
+	case 10:
+		r = &d.kids[0].kids[0]
+		p = &a
+		q = &b
+	case 11:
+		r = &e.kids[0].kids[0]
+		unsafe {
+			p = &*storage
+		}
+		q = &a
+	}
+	k := &p.kids[:]
+	defer func() { println(q.v, q.kids[0].v) }()
+	fill(&k)
+	println(r.v)
+}
+
+func main() {
+	for way := range 13 {
+		statement(way)
+		held(way)
+		raw(way)
+		rawWindow(way)
+	}
+}
