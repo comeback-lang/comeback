@@ -1,0 +1,17 @@
+error[E0701]: `r` cannot be unwrapped as a value: that would move what it holds out of the parameter `r`, which the caller lent
+  at fail/error_taken_where_it_is_lent.cb:12:2
+   |
+11 | func looks(r (! Held)) {
+   |            ~ `r` is declared in the default mode, which borrows it from the caller
+12 |     r or { println(err.name) }
+   |     ^ a `! Held` is moved, not copied
+   |
+note: a `! Held` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(r)`
+help: to take the caller's value over, declare the parameter `sink`
+help: to look at the value where it is, borrow it
+   |
+12 |     &r or { println(err.name) }
+   |     +
+
+cb: found 1 error; run `cb explain E0701` to read more about it

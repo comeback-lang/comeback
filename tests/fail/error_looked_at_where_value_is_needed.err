@@ -1,0 +1,29 @@
+error[E0508]: this `or` block must leave or end in an `int`
+  at fail/error_looked_at_where_value_is_needed.cb:12:21
+   |
+12 |     n := count(1) or { &state or { println(int(err)) } }
+   |          ~~~~~~~~ `count(1)` is an `int`, or an error of type `string`, and its value is used
+   |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `&state or { println(int(err)) }` returns nothing
+   |
+help: end the block with a value of type `int`, or leave with `return`, `break`, `continue` or `panic`
+
+error[E0201]: undefined name `missing`
+  at fail/error_looked_at_where_value_is_needed.cb:14:2
+   |
+14 |     missing() or { &state or { println(int(err)) } }
+   |     ^^^^^^^ nothing with this name is declared
+   |
+help: check the spelling, or declare a function with this name
+
+error[E0201]: undefined name `absent`
+  at fail/error_looked_at_where_value_is_needed.cb:16:2
+   |
+16 |     absent() or { number or { println(int(err)) } }
+   |     ^^^^^^ nothing with this name is declared
+   |
+help: a builtin with a similar name exists
+   |
+16 |     append() or { number or { println(int(err)) } }
+   |      ~~~~~
+
+cb: found 3 errors; run `cb explain E0508` to read more about the first

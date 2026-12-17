@@ -1,0 +1,17 @@
+package main
+
+// `&x or { ... }` has no value, so it cannot end a block that has to give one. After a
+// mistake in the operand of the outer `or` nothing more is said about its block.
+
+type Code int
+
+func count(n int) int ! string { return n }
+
+func main() {
+	var state (! Code) = Code(1)
+	n := count(1) or { &state or { println(int(err)) } }
+	println(n)
+	missing() or { &state or { println(int(err)) } }
+	var number int ! Code = Code(2)
+	absent() or { number or { println(int(err)) } }
+}

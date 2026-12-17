@@ -1,0 +1,12 @@
+package main
+
+// A deferred literal that wants to log the error of its function looks at it where it is.
+
+func run() (err (! error)) {
+	defer func() { err or { println("failed:", err.Error()) } }()
+	return
+}
+
+func main() {
+	run() or { println(err.Error()) }
+}

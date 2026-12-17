@@ -1,0 +1,26 @@
+package main
+
+// `err ! error` is meant as a name and the type `! error`. A comment between the parts may hold
+// parentheses and a `!` of its own: the message then says what to write, and changes nothing.
+
+func first() (err) ! /* ( */ error { return }
+
+func second() (err) /* ! ( */ ! error { return }
+
+func third() (err ! /* ( */ error) { return }
+
+func fourth() (err /* ) */ ! error) { return }
+
+func fifth() /* f(x) */ err ! error { return }
+
+func sixth() ( // named (
+	err) ! error {
+	return
+}
+
+// Two errors, or names beside types alone, are not made right by parentheses.
+func seventh() (err ! error) ! error { return }
+
+func eighth(err ! error, int) {}
+
+func main() {}

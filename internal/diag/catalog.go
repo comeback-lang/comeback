@@ -2365,6 +2365,9 @@ Leave the name out:
     name := find(2) or {
         return
     }
+
+To act on the error of a function declared ! E, write stop() or { ... }, and to look at
+one that a variable holds and goes on holding, write &err or { ... }.
 `},
 	{NotAMember, "a type that is not a member of the union", `
 A closed union holds exactly one of the types it lists. A type assertion x.(T) and the
@@ -2678,6 +2681,16 @@ it is given declares the parameter sink, and its caller gives the value away:
         return b
     }
 
+A value whose type has a cleanup method keeps what it holds, whoever owns it: the method
+runs when the owner of the value dies, and it must find the value whole. An optional or a
+result of such a type is looked at and not unwrapped:
+
+    type Slot Name?
+
+    func (s inout Slot) cleanup() { println("closed") }
+
+    name := &slot or { return }
+
 A call of a method that an interface lists as sink moves the interface value in the same
 way, so it is this error on a value that was only lent: a parameter without sink, an
 element of a slice, a package variable.
@@ -2901,6 +2914,11 @@ A mode follows the name of its parameter: p inout []int. In func total(inout []i
 word inout is the name of the parameter, as it would be in Go, and the parameter is lent
 for reading. Give it a name, with the mode after it, when the function is to change what
 it is given.
+
+As a statement, &x or { ... } looks at the error of a result without a value, written
+! E: the block sees it as err, and it stays in x. For a result that has a value, and for an
+optional, the form borrows that value, so it is given a name, v := &x or { ... }, or the
+test is written as if _ := &x { } else { ... }.
 
 comeback has no pointers to variables: &x is not a value that can be stored in a struct,
 kept in a slice or returned. For a value that lives on the heap, see new and the type *T.

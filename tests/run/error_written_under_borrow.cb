@@ -1,0 +1,29 @@
+package main
+
+// The block of `v := &r or { ... }` may write through `err`, also where nothing writes
+// through `v`.
+
+type Held struct{ name string }
+
+func (h inout Held) cleanup() { println("  free", h.name) }
+
+func attempt(n int) (int ! Held) {
+	if n > 0 {
+		return Held{name: "attempt"}
+	}
+	return 5
+}
+
+func main() {
+	for n := range 2 {
+		r := attempt(n)
+		for i := range 2 {
+			v := &r or {
+				err.name += "!"
+				println(i, err.name)
+				continue
+			}
+			println(i, v)
+		}
+	}
+}

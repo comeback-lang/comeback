@@ -5,7 +5,7 @@ error[E0512]: `&last` yields no value to name
   |        ^ there is nothing for this name
   |             ~~~~~ this is nothing, or an error of type `error`
   |
-help: to act on the error, write `last or { ... }`
+help: to act on the error, write `&last or { ... }`
 
 error[E0512]: `last` yields no value to name
   at fail/error_only_result_tested.cb:14:5

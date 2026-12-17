@@ -1,0 +1,54 @@
+package main
+
+// The cleanup method of a type finds the value whole: what an optional or a result of such a
+// type holds is looked at where it is, and not taken out.
+
+type Name struct{ parts []string }
+
+type Slot Name?
+
+func (s inout Slot) cleanup() { println("slot") }
+
+type Outcome int ! Name
+
+func (o inout Outcome) cleanup() { println("outcome") }
+
+type Failure ! Name
+
+func (f inout Failure) cleanup() { println("failure") }
+
+// A number would be copied, and the rule is the same for every type.
+type Handle int?
+
+func (h inout Handle) cleanup() { println("handle") }
+
+func open() Handle { return Handle(7) }
+
+func number(h inout Handle) int {
+	if v := h {
+		return v
+	}
+	return open() or { 0 }
+}
+
+func find() Slot { return Slot(Name{}) }
+
+func main() {
+	slot := find()
+	a := slot or { return }
+	if b := slot {
+		println(len(b.parts))
+	}
+	c := find() or { return }
+	outcome := Outcome(3)
+	d := outcome or { 4 }
+	if _ := outcome {
+		println("there")
+	} else {
+		println(len(err.parts))
+	}
+	failure := Failure(Name{})
+	failure or { println(len(err.parts)) }
+	handle := open()
+	println(len(a.parts), len(c.parts), d, number(&handle))
+}

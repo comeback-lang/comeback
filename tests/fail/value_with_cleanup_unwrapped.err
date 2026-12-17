@@ -1,0 +1,73 @@
+error[E0701]: `h` cannot be unwrapped as a value: the type `Handle` has a cleanup method
+  at fail/value_with_cleanup_unwrapped.cb:28:10
+   |
+28 |     if v := h {
+   |             ^ this would take what the `Handle` holds out of it
+   |
+note: the cleanup method of a `Handle` runs when the owner of the value dies, and it must find the value whole: what it holds can be looked at, and not taken out
+help: to look at what it holds, where it is, borrow it: `if v := &h { ... }`
+
+error[E0701]: `open()` cannot be unwrapped as a value: the type `Handle` has a cleanup method
+  at fail/value_with_cleanup_unwrapped.cb:31:9
+   |
+31 |     return open() or { 0 }
+   |            ^^^^^^ this would take what the `Handle` holds out of it
+   |
+note: the cleanup method of a `Handle` runs when the owner of the value dies, and it must find the value whole: what it holds can be looked at, and not taken out
+help: to look at what it holds, give the value a name and borrow it: `x := open()`, and then `v := &x or { ... }`
+
+error[E0701]: `slot` cannot be unwrapped as a value: the type `Slot` has a cleanup method
+  at fail/value_with_cleanup_unwrapped.cb:38:7
+   |
+38 |     a := slot or { return }
+   |          ^^^^ this would take what the `Slot` holds out of it
+   |
+note: the cleanup method of a `Slot` runs when the owner of the value dies, and it must find the value whole: what it holds can be looked at, and not taken out
+help: to look at what it holds, where it is, borrow it: `v := &slot or { ... }`
+
+error[E0701]: `slot` cannot be unwrapped as a value: the type `Slot` has a cleanup method
+  at fail/value_with_cleanup_unwrapped.cb:39:10
+   |
+39 |     if b := slot {
+   |             ^^^^ this would take what the `Slot` holds out of it
+   |
+note: the cleanup method of a `Slot` runs when the owner of the value dies, and it must find the value whole: what it holds can be looked at, and not taken out
+help: to look at what it holds, where it is, borrow it: `if v := &slot { ... }`
+
+error[E0701]: `find()` cannot be unwrapped as a value: the type `Slot` has a cleanup method
+  at fail/value_with_cleanup_unwrapped.cb:42:7
+   |
+42 |     c := find() or { return }
+   |          ^^^^^^ this would take what the `Slot` holds out of it
+   |
+note: the cleanup method of a `Slot` runs when the owner of the value dies, and it must find the value whole: what it holds can be looked at, and not taken out
+help: to look at what it holds, give the value a name and borrow it: `x := find()`, and then `v := &x or { ... }`
+
+error[E0701]: `outcome` cannot be unwrapped as a value: the type `Outcome` has a cleanup method
+  at fail/value_with_cleanup_unwrapped.cb:44:7
+   |
+44 |     d := outcome or { 4 }
+   |          ^^^^^^^ this would take what the `Outcome` holds out of it
+   |
+note: the cleanup method of an `Outcome` runs when the owner of the value dies, and it must find the value whole: what it holds can be looked at, and not taken out
+help: to look at what it holds, where it is, borrow it: `v := &outcome or { ... }`
+
+error[E0701]: `outcome` cannot be unwrapped as a value: the type `Outcome` has a cleanup method
+  at fail/value_with_cleanup_unwrapped.cb:45:10
+   |
+45 |     if _ := outcome {
+   |             ^^^^^^^ this would take what the `Outcome` holds out of it
+   |
+note: the cleanup method of an `Outcome` runs when the owner of the value dies, and it must find the value whole: what it holds can be looked at, and not taken out
+help: to look at what it holds, where it is, borrow it: `if v := &outcome { ... }`
+
+error[E0701]: `failure` cannot be unwrapped as a value: the type `Failure` has a cleanup method
+  at fail/value_with_cleanup_unwrapped.cb:51:2
+   |
+51 |     failure or { println(len(err.parts)) }
+   |     ^^^^^^^ this would take what the `Failure` holds out of it
+   |
+note: the cleanup method of a `Failure` runs when the owner of the value dies, and it must find the value whole: what it holds can be looked at, and not taken out
+help: to look at what it holds, where it is, borrow it: `&failure or { ... }`
+
+cb: found 8 errors; run `cb explain E0701` to read more about the first

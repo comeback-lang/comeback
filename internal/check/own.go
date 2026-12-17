@@ -339,6 +339,17 @@ func (c *checker) borrowedIn(node int32, unwrap bool) operand {
 	}
 	x := c.expr(n.A)
 	c.ampFor = 0
+	if kind == syntax.NodeOr && x.mode == modeVar && T.IsNothing(x.typ) {
+		place := c.text(c.tree.Node(inner).A)
+		c.report(diag.Diagnostic{
+			Code:    diag.NoValue,
+			Message: "`&" + place + " or ...` yields no value",
+			Primary: diag.Label{Span: c.span(amp), Text: "`" + place + "` holds an error or nothing, so there is no value to borrow, and one is needed here"},
+			Help:    []string{"to look at the error where it is, use it as a statement: `&" + place + " or { ... }`"},
+		})
+		c.setType(node, types.Invalid)
+		return invalid()
+	}
 	if kind == syntax.NodeTypeAssert && x.mode != modeInvalid && !unwrap {
 		c.report(diag.Diagnostic{
 			Code:    diag.BorrowMisplaced,
@@ -1594,9 +1605,12 @@ func (c *checker) cannotMove(x operand, how string, from string) {
 		// captured (ruling of 2026-12-12). This version of cb does not build that
 		// yet, and says so rather than give the reason of a literal that may run
 		// twice.
-		c.notYet(c.span(x.node), "deferred function literals that take over a variable they captured", []string{
-			"a deferred function literal runs once, when the function returns, and may give away a variable it captured, as `defer func() { " + place + ".Close() or { ... } }()` with a `sink` receiver; until cb does so, give the value away in the body of the function, before it returns",
-		})
+		help := []string{}
+		if how == unwrapping && T.OnlyFails(x.typ) {
+			help = append(help, "to look at the error where it is, borrow it: `&"+place+" or { ... }`")
+		}
+		help = append(help, "a deferred function literal runs once, when the function returns, and may give away a variable it captured, as `defer func() { "+place+".Close() or { ... } }()` with a `sink` receiver; until cb does so, give the value away in the body of the function, before it returns")
+		c.notYet(c.span(x.node), "deferred function literals that take over a variable they captured", help)
 		return
 	}
 	o := Object{}
@@ -1669,7 +1683,17 @@ func (c *checker) cannotMove(x operand, how string, from string) {
 	default:
 		help = append(help, "to take the value and leave another in its place, write `replace(&"+place+", ...)`")
 	}
-	if how == passingOn {
+	// A borrow is no help to a form that passes the error on: the error is moved all the same.
+	passes := how == passingOn
+	if or := c.tree.Node(c.orWhole); how == unwrapping && or.Kind == syntax.NodeOr && c.strip(or.A) == c.strip(x.node) && T.Under(x.typ) == types.KindResult {
+		passes = c.tree.Node(or.C).Kind == syntax.NodeReturn && !T.IsCopy(T.Err(x.typ))
+	}
+	switch {
+	case passes && T.OnlyFails(x.typ):
+		help = append(help, "to look at the error where it is, give the `or` a block and borrow: `&"+place+" or { ... }`; inside the block, `err` borrows the error")
+	case passes && how == unwrapping:
+		help = append(help, "to handle the error where it is, borrow and give the `or` a block: `v := &"+place+" or { ... }`; inside the block, `err` borrows the error")
+	case passes:
 		help = append(help, "to handle the error where it is, give the `or` a block: inside it, `err` borrows the error")
 	}
 	d.Help = help
@@ -1688,7 +1712,7 @@ func (c *checker) cannotMove(x operand, how string, from string) {
 		first = append(first, d.Help...)
 		d.Help = first
 	}
-	if (strings.HasPrefix(how, newVariable) || how == unwrapping) && x.node == c.bare(x.node) {
+	if (strings.HasPrefix(how, newVariable) || how == unwrapping) && !passes && x.node == c.bare(x.node) {
 		// A new variable can borrow the value where it is, and so can a form that
 		// unwraps it.
 		at := c.span(x.node).Start

@@ -1,0 +1,36 @@
+package main
+
+// In the block of `&r or { ... }` the error is a borrow: `r` is not changed or given away
+// while `err` is still used, and a borrow of `err` holds `r` after the block.
+
+type Held struct{ name string }
+
+func (h inout Held) cleanup() { println("free", h.name) }
+
+func attempt(n int) ! Held {
+	if n > 0 {
+		return Held{name: "attempt"}
+	}
+	return
+}
+
+func take(r sink (! Held)) {}
+
+func main() {
+	r := attempt(1)
+	&r or {
+		r = attempt(0)
+		println(err.name)
+	}
+	s := attempt(1)
+	&s or {
+		take(s)
+		println(err.name)
+	}
+	t := attempt(1)
+	other := Held{name: "other"}
+	seen := &other
+	&t or { seen = &err }
+	t = attempt(0)
+	println(seen.name)
+}

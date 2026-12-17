@@ -1,0 +1,17 @@
+package main
+
+// `x or { ... }` takes the error out of `x`. Where `x` is only lent, `&x or { ... }` looks at
+// the error where it is, and the message says so.
+
+type Held struct {
+	name string
+	path []string
+}
+
+func looks(r (! Held)) {
+	r or { println(err.name) }
+}
+
+func main() {
+	looks(Held{name: "main"})
+}

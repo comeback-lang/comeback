@@ -1,0 +1,133 @@
+package main
+
+// `&x or { ... }` as a statement looks at the error of a result without a value, where it
+// is: the block sees it as `err`, and it stays in `x`. So a deferred literal can log the
+// error that its function returns, and the caller still gets it.
+
+type Code int
+
+func (c Code) Error() string { return "a code" }
+
+// An error that owns something, whose end shows.
+type Held struct {
+	name string
+	path []string
+}
+
+func (h inout Held) cleanup() { println("  free", h.name) }
+
+func (h Held) Error() string { return h.name }
+
+type Outcome ! Held
+
+type Job struct {
+	name string
+	done (! Held)
+}
+
+func held(name string) Held { return Held{name: name} }
+
+func attempt(n int) ! Held {
+	if n > 0 {
+		return held("attempt")
+	}
+	return
+}
+
+// Logged on the way out, after a recovery or not.
+func logs(n int) (err (! error)) {
+	defer func() { &err or { println("log:", err.Error()) } }()
+	defer func() {
+		if recover() != none {
+			err = held("recovered")
+		}
+	}()
+	if n == 1 {
+		return held("returned")
+	}
+	if n == 2 {
+		panic("no")
+	}
+	return
+}
+
+func copies(n int) (err (! Code)) {
+	defer func() { &err or { println("code", int(err)) } }()
+	if n > 0 {
+		return Code(n)
+	}
+	return
+}
+
+// Lent by the caller, and to be changed.
+func looks(r (! Held)) { &r or e { println("lent", e.name) } }
+
+func marks(r inout (! Held)) {
+	&r or {
+		err.name += "!"
+		err.path = append(err.path, "marked")
+	}
+}
+
+// The block may leave, and the value is still there for its owner.
+func leaves(r sink (! Held)) string {
+	for {
+		&r or {
+			if len(err.path) > 2 {
+				return err.name
+			}
+			err.path = append(err.path, "again")
+			continue
+		}
+		return "fine"
+	}
+}
+
+var last (! Code) = Code(7)
+
+func main() {
+	for n := range 3 {
+		logs(n) or { println("got", err.Error()) }
+	}
+	for n := range 2 {
+		copies(n) or { println("got", int(err)) }
+	}
+	r := attempt(1)
+	looks(r)
+	marks(&r)
+	&r or { println("marked", err.name, len(err.path)) }
+	show := func() { &r or { println("in a literal", err.name) } }
+	show()
+	println(leaves(r))
+	println(leaves(attempt(0)))
+
+	// In a field, an element, behind a pointer, and in a package variable.
+	job := new(Job{name: "job", done: attempt(1)})
+	&job.done or { println(job.name, err.name) }
+	all := [](! Held){attempt(0), attempt(1)}
+	for i := range all {
+		&all[i] or { println("element", i, err.name) }
+	}
+	for _, one := range &all {
+		&one or { err.name = "renamed" }
+	}
+	&all[1] or { println(err.name) }
+	&last or { println("last", int(err)) }
+
+	// A defined type, a block inside a block, and the error taken at the end.
+	var out Outcome = held("outcome")
+	&out or {
+		inner := attempt(1)
+		&inner or e { println(err.name, e.name) }
+	}
+	out or { println("taken", err.name) }
+
+	// An interface value asked for what it holds.
+	got := logs(1)
+	&got or {
+		if h := &err.(Held) {
+			println("holds", h.name)
+		}
+	}
+	got or { println("end", err.Error()) }
+}

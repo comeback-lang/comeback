@@ -2,7 +2,6 @@ package check
 
 import (
 	"strconv"
-	"strings"
 
 	"github.com/comeback-lang/comeback/internal/diag"
 	"github.com/comeback-lang/comeback/internal/source"
@@ -793,6 +792,14 @@ func (c *checker) orExpr(node int32) operand {
 	case amp && T.Kind(value) == types.KindTuple && T.Count(value) > 0:
 		c.notYet(c.ampSpan(n.A), "borrows of the values of a result that holds several", []string{"handle the result without `&`, in a variable of its own"})
 		x.mode = modeInvalid
+	case !amp && T.HasCleanup(x.typ):
+		c.keptWhole(x, n.A, place, func(name string) string {
+			if T.IsNothing(value) {
+				return "`&" + name + " or { ... }`"
+			}
+			return "`v := &" + name + " or { ... }`"
+		})
+		x.mode = modeInvalid
 	case !amp && place && (!T.IsCopy(value) || (failing && !T.IsCopy(T.Err(x.typ)))):
 		// What the value holds is taken out of it.
 		y := x
@@ -833,6 +840,44 @@ func (c *checker) orExpr(node int32) operand {
 	return operand{mode: modeValue, typ: value, dropped: dropped}
 }
 
+// lookedAt returns the `x or { ... }` of an expression `&x or { ... }`, or 0 for any other
+// expression.
+func (c *checker) lookedAt(node int32) int32 {
+	n := c.tree.Node(c.strip(node))
+	if n.Kind != syntax.NodeUnary || n.Op != syntax.And {
+		return 0
+	}
+	or := c.strip(n.A)
+	if o := c.tree.Node(or); o.Kind != syntax.NodeOr || c.tree.Node(o.C).Kind != syntax.NodeBlock {
+		return 0
+	}
+	return or
+}
+
+// lookAtError checks the statement `&x or { ... }`, where x is a result without a value: the
+// block sees the error where it is, and it stays in x (ruling of 2026-12-16). amp is the
+// node of the `&`, and or the form that stands under it.
+func (c *checker) lookAtError(amp syntax.Node, or int32) {
+	c.ampFor, c.orStmt = or, or
+	x := c.expr(amp.A)
+	c.ampFor, c.orStmt = 0, 0
+	if x.mode != modeVar || c.info.Types.IsNothing(x.typ) {
+		return // what it should be, or reported already
+	}
+	place := c.text(c.tree.Node(or).A)
+	d := diag.Diagnostic{
+		Code:    diag.BorrowMisplaced,
+		Message: "`&" + place + " or { ... }` borrows a value, and nothing uses it",
+		Primary: diag.Label{Span: source.Span{Start: amp.Span.Start, End: amp.Span.Start + 1}, Text: "this borrows what `" + place + "` holds: " + c.a(x.typ)},
+		Notes:   []string{"as a statement, `&x or { ... }` looks at the error of a result without a value, written `! E`"},
+		Help:    []string{"to look at the error where it is, test without naming the value: `if _ := &" + place + " { } else { ... }`", "or name the borrow and use it: `v := &" + place + " or { ... }`"},
+	}
+	if c.info.Implicit[or] == 0 {
+		d.Help[0] = "to act when there is no value, test without naming it: `if _ := &" + place + " { } else { ... }`"
+	}
+	c.report(d)
+}
+
 // starBefore returns where a `*` stands right before a node, with only blanks between,
 // or -1: the `*` of `*p or { ... }`, which applies to what the `or` gives.
 func (c *checker) starBefore(node int32) int {
@@ -845,6 +890,27 @@ func (c *checker) starBefore(node int32) int {
 		return i
 	}
 	return -1
+}
+
+// keptWhole reports a form that would take what a value holds out of it, where the type of
+// the value has a cleanup method: that method has to find the value whole, as it has to find
+// every field of a struct. at is the value as it is written, place says that it has a place
+// to borrow from, and borrowed is the form that borrows.
+func (c *checker) keptWhole(x operand, at int32, place bool, borrowed func(name string) string) {
+	name := c.typeName(x.typ)
+	text := c.text(at)
+	d := diag.Diagnostic{
+		Code:    diag.MovedOutOfPlace,
+		Message: "`" + text + "` cannot be unwrapped as a value: the type `" + name + "` has a cleanup method",
+		Primary: diag.Label{Span: c.span(at), Text: "this would take what the `" + name + "` holds out of it"},
+		Notes:   []string{"the cleanup method of " + c.a(x.typ) + " runs when the owner of the value dies, and it must find the value whole: what it holds can be looked at, and not taken out"},
+	}
+	if place {
+		d.Help = []string{"to look at what it holds, where it is, borrow it: " + borrowed(text)}
+	} else {
+		d.Help = []string{"to look at what it holds, give the value a name and borrow it: `x := " + text + "`, and then " + borrowed("x")}
+	}
+	c.report(d)
 }
 
 // orReturn checks `x or return` against what the enclosing function returns. An error
@@ -1043,12 +1109,27 @@ func (c *checker) orBlock(node int32, x operand, value types.Type, failing bool,
 			c.stmt(c.tree.ListAt(block.A, i))
 		}
 		e := c.tree.Node(last).A
-		y := c.expr(e)
+		reported := len(c.diags)
+		y := operand{mode: modeNoValue}
+		if c.lookedAt(e) != 0 {
+			// `&x or { ... }` looks at an error and has no value: a statement, here too.
+			c.stmt(last)
+		} else {
+			y = c.expr(e)
+		}
 		switch {
+		case y.mode == modeNoValue && c.lookedAt(e) != 0 && len(c.diags) > reported:
+			ok = false // what is wrong with that statement was reported
 		case y.mode == modeNoValue && c.terminates(last):
 			ends = OrLeaves
 		case x.mode == modeInvalid:
-			// What the block has to end in is not known, after a mistake in the operand.
+			// What the block has to end in is not known, after a mistake in the operand,
+			// and neither is what an `or` at its end has to.
+			if len(c.diags) == reported+1 && c.diags[reported].Code == diag.OrBlockEnd {
+				kept := []diag.Diagnostic{}
+				kept = append(kept, c.diags[:reported]...)
+				c.diags = kept
+			}
 			if y.mode != modeNoValue {
 				c.discard(&y)
 			}
@@ -1237,7 +1318,7 @@ func (c *checker) ifPresent(node int32) {
 					Message: "`" + c.text(value) + "` yields no value to name",
 					Primary: diag.Label{Span: names, Text: "there is nothing for this name"},
 					Related: []diag.Label{{Span: c.span(value), Text: "this is " + c.holds(x.typ)}},
-					Help:    []string{"to act on the error, write `" + strings.TrimPrefix(c.text(value), "&") + " or { ... }`"},
+					Help:    []string{"to act on the error, write `" + c.text(value) + " or { ... }`"},
 				})
 				x.mode = modeInvalid
 			}
@@ -1253,7 +1334,10 @@ func (c *checker) ifPresent(node int32) {
 		}
 	}
 	if x.mode != modeInvalid {
-		named, moves := false, T.Under(x.typ) == types.KindResult && !T.IsCopy(T.Err(x.typ))
+		// `if _ := x` looks at x where it is, unless the second block gets an error that
+		// moves.
+		moves := T.Under(x.typ) == types.KindResult && !T.IsCopy(T.Err(x.typ))
+		named := moves && n.D != 0
 		for i := 0; i < nl; i++ {
 			if l := c.tree.ListAt(decl.A, i); c.tree.Node(l).Kind == syntax.NodeIdent && c.tree.Name(l) != "_" {
 				named = true
@@ -1263,6 +1347,9 @@ func (c *checker) ifPresent(node int32) {
 		switch {
 		case amp && len(parts) > 1:
 			c.notYet(c.ampSpan(c.operandOf(c.tree.ListAt(decl.B, 0))), "borrows of the values of a result that holds several", []string{"take the values out without `&`, from a variable of its own"})
+			x.mode = modeInvalid
+		case !amp && named && T.HasCleanup(x.typ):
+			c.keptWhole(x, c.tree.ListAt(decl.B, 0), x.mode == modeVar || x.place, func(name string) string { return "`if v := &" + name + " { ... }`" })
 			x.mode = modeInvalid
 		case !amp && named && moves && (x.mode == modeVar || x.place):
 			// What the value holds is taken out of it.

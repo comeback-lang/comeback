@@ -45,6 +45,11 @@ func (l *lowerer) statement(node int32) {
 			l.varSpec(l.tree.ListAt(n.A, i))
 		}
 	case syntax.NodeExprStmt:
+		if in := l.tree.Node(l.strip(n.A)); in.Kind == syntax.NodeUnary && in.Op == syntax.And {
+			// `&x or { ... }`: the error of x is looked at where it is.
+			l.orPlace(l.strip(in.A))
+			return
+		}
 		l.unused = l.strip(n.A)
 		l.call(n.A)
 		l.unused = 0

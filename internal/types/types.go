@@ -1328,10 +1328,15 @@ func (t Table) HasZero(x Type) bool {
 	return true
 }
 
+// IsNothing reports whether x is what a result without a value holds when it is no error.
+func (t Table) IsNothing(x Type) bool {
+	return t.Kind(x) == KindTuple && t.Count(x) == 0
+}
+
 // OnlyFails reports whether x is a result type without a value, `! E`: what it holds is an
 // error, or the success that there is nothing to say about.
 func (t Table) OnlyFails(x Type) bool {
-	return t.Kind(t.Underlying(x)) == KindResult && t.Kind(t.Value(x)) == KindTuple && t.Count(t.Value(x)) == 0 && !t.HasCleanup(x)
+	return t.Kind(t.Underlying(x)) == KindResult && t.IsNothing(t.Value(x)) && !t.HasCleanup(x)
 }
 
 // AssignableTo reports whether a value of type v may be assigned to a variable of type

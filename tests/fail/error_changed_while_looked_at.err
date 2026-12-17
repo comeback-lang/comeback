@@ -1,0 +1,42 @@
+error[E0810]: `r` is changed while `err` borrows from it
+  at fail/error_changed_while_looked_at.cb:22:3
+   |
+21 |     &r or {
+   |      ~~~~~~ `err` borrows `r` here
+22 |         r = attempt(0)
+   |         ^^^^^^^^^^^^^^ `r` is changed here
+23 |         println(err.name)
+   |                 ~~~~~~~~ `err` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `err` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0811]: `s` is moved while `err` borrows from it
+  at fail/error_changed_while_looked_at.cb:27:8
+   |
+26 |     &s or {
+   |      ~~~~~~ `err` borrows `s` here
+27 |         take(s)
+   |              ^ `s` is moved here
+28 |         println(err.name)
+   |                 ~~~~~~~~ `err` is used here, after that
+   |
+note: a borrow refers to a value where it is; a value that is moved is no longer there, and the borrow would be left with storage that holds nothing
+help: use `err` for the last time before `s` is moved: a borrow ends where it is last used
+
+error[E0810]: `t` is changed while `seen` borrows from it
+  at fail/error_changed_while_looked_at.cb:34:2
+   |
+33 |     &t or { seen = &err }
+   |      ~~~~~~~~~~~~~~~~~~~~ `seen` borrows `t` here
+34 |     t = attempt(0)
+   |     ^^^^^^^^^^^^^^ `t` is changed here
+35 |     println(seen.name)
+   |             ~~~~~~~~~ `seen` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `seen` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+cb: found 3 errors; run `cb explain E0810` to read more about the first

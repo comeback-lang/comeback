@@ -1,0 +1,40 @@
+error[E0701]: `whole` cannot be unwrapped as a value: that would move what it holds out of the parameter `whole`, which the caller lent
+  at fail/error_passed_on_where_it_is_lent.cb:13:2
+   |
+12 | func passes(whole (! Held)) ! Held {
+   |             ~~~~~ `whole` is declared in the default mode, which borrows it from the caller
+13 |     whole or return
+   |     ^^^^^ a `! Held` is moved, not copied
+   |
+note: a `! Held` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(whole)`
+help: to take the caller's value over, declare the parameter `sink`
+help: to look at the error where it is, give the `or` a block and borrow: `&whole or { ... }`; inside the block, `err` borrows the error
+
+error[E0701]: `lent` cannot be unwrapped as a value: that would move what it holds out of the parameter `lent`, which the caller lent
+  at fail/error_passed_on_where_it_is_lent.cb:18:3
+   |
+17 | func borrows(lent (! Held)) ! Held {
+   |              ~~~~ `lent` is declared in the default mode, which borrows it from the caller
+18 |     &lent or return
+   |      ^^^^ a `! Held` is moved, not copied
+   |
+note: a `! Held` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(lent)`
+help: to take the caller's value over, declare the parameter `sink`
+help: to look at the error where it is, give the `or` a block and borrow: `&lent or { ... }`; inside the block, `err` borrows the error
+
+error[E0701]: `number` cannot be unwrapped as a value: that would move what it holds out of the parameter `number`, which the caller lent
+  at fail/error_passed_on_where_it_is_lent.cb:23:7
+   |
+22 | func counts(number int ! Held) ! Held {
+   |             ~~~~~~ `number` is declared in the default mode, which borrows it from the caller
+23 |     n := number or return
+   |          ^^^^^^ an `int ! Held` is moved, not copied
+   |
+note: an `int ! Held` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(number)`
+help: to take the caller's value over, declare the parameter `sink`
+help: to handle the error where it is, borrow and give the `or` a block: `v := &number or { ... }`; inside the block, `err` borrows the error
+
+cb: found 3 errors; run `cb explain E0701` to read more about the first

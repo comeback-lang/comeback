@@ -1,0 +1,73 @@
+error[E0201]: undefined type `err`
+  at fail/error_named_beside_comments.cb:6:15
+  |
+6 | func first() (err) ! /* ( */ error { return }
+  |               ^^^ this is read as a type, and nothing with this name is declared
+  |
+note: `err ! error` is one type: a value of the type `err`, or an error
+help: for a result named `err` that holds only an error, put its type in parentheses: `(err (! error))`
+
+error[E0201]: undefined type `err`
+  at fail/error_named_beside_comments.cb:8:16
+  |
+8 | func second() (err) /* ! ( */ ! error { return }
+  |                ^^^ this is read as a type, and nothing with this name is declared
+  |
+note: `err ! error` is one type: a value of the type `err`, or an error
+help: for a result named `err` that holds only an error, put its type in parentheses: `(err (! error))`
+
+error[E0201]: undefined type `err`
+  at fail/error_named_beside_comments.cb:10:15
+   |
+10 | func third() (err ! /* ( */ error) { return }
+   |               ^^^ this is read as a type, and nothing with this name is declared
+   |
+note: `err ! error` is one type: a value of the type `err`, or an error
+help: for a result named `err` that holds only an error, put its type in parentheses: `(err (! error))`
+
+error[E0201]: undefined type `err`
+  at fail/error_named_beside_comments.cb:12:16
+   |
+12 | func fourth() (err /* ) */ ! error) { return }
+   |                ^^^ this is read as a type, and nothing with this name is declared
+   |
+note: `err ! error` is one type: a value of the type `err`, or an error
+help: for a result named `err` that holds only an error, put its type in parentheses: `(err (! error))`
+
+error[E0201]: undefined type `err`
+  at fail/error_named_beside_comments.cb:14:25
+   |
+14 | func fifth() /* f(x) */ err ! error { return }
+   |                         ^^^ this is read as a type, and nothing with this name is declared
+   |
+note: `err ! error` is one type: a value of the type `err`, or an error
+help: for a result named `err` that holds only an error, put its type in parentheses: `(err (! error))`
+
+error[E0201]: undefined type `err`
+  at fail/error_named_beside_comments.cb:17:2
+   |
+17 |     err) ! error {
+   |     ^^^ this is read as a type, and nothing with this name is declared
+   |
+note: `err ! error` is one type: a value of the type `err`, or an error
+help: for a result named `err` that holds only an error, put its type in parentheses: `(err (! error))`
+
+error[E0201]: undefined type `err`
+  at fail/error_named_beside_comments.cb:22:17
+   |
+22 | func seventh() (err ! error) ! error { return }
+   |                 ^^^ this is read as a type, and nothing with this name is declared
+   |
+note: `err ! error` is one type: a value of the type `err`, or an error
+help: a function has one error: for a result named `err` that holds only an error, write `(err (! error))` and no second `!`
+
+error[E0201]: undefined type `err`
+  at fail/error_named_beside_comments.cb:24:13
+   |
+24 | func eighth(err ! error, int) {}
+   |             ^^^ this is read as a type, and nothing with this name is declared
+   |
+note: `err ! error` is one type: a value of the type `err`, or an error
+help: for a parameter named `err` that holds only an error, put its type in parentheses, `err (! error)`, and give every other parameter a name too
+
+cb: found 8 errors; run `cb explain E0201` to read more about the first

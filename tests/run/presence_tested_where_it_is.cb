@@ -1,0 +1,91 @@
+package main
+
+// `if _ := x { ... }` asks whether x holds a value, and takes nothing out of it: x keeps what
+// it holds, also where it is only lent or where its type has a cleanup method.
+
+type Name struct {
+	text  string
+	parts []string
+}
+
+type Slot Name?
+
+func (s inout Slot) cleanup() { println("slot cleaned up") }
+
+type Held struct{ list []int }
+
+func (h inout Held) cleanup() { println("held cleaned up") }
+
+func name(text string) Name { return Name{text: text} }
+
+func slot(text string) Slot { return Slot(name(text)) }
+
+func held() Held? { return Held{} }
+
+func lent(x Name?) {
+	if _ := x {
+		println("lent: there")
+	} else {
+		println("lent: none")
+	}
+}
+
+type Pair struct{ first, second Name? }
+
+func main() {
+	var x Name? = name("x")
+	if _ := x {
+		println("there")
+	}
+	lent(x)
+	lent(none)
+	if v := &x {
+		println(v.text)
+	}
+
+	// The error of a copy type is a variable of the second block.
+	var r Name ! int = 3
+	if _ := r {
+		println("a value")
+	} else {
+		err++
+		println("error", err)
+	}
+	r or { println("still", err) }
+
+	p := Pair{first: name("first"), second: none}
+	if _ := p.first {
+		println("first")
+	}
+	if _ := p.second {
+		println("second")
+	} else if _ := p.first {
+		println("no second, but first")
+	}
+	rows := [](Name?){none, name("row")}
+	for i := range rows {
+		if _ := rows[i] {
+			println(i, "there")
+		} else {
+			println(i, "none")
+		}
+	}
+	taken := p.first or { return }
+	println(taken.text)
+
+	// What a call makes dies with the statement.
+	if _ := held() {
+		println("held")
+	}
+	if _ := slot("call") {
+		println("slot")
+	}
+	s := slot("s")
+	if _ := s {
+		println("s")
+	}
+	if v := &s {
+		println(v.text)
+	}
+	println("end")
+}

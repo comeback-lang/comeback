@@ -1065,7 +1065,7 @@ func (c *checker) signature(fi int32) {
 	for i := 0; i < count; i++ {
 		group := c.tree.ListAt(sig.A, i)
 		g := c.tree.Node(group)
-		meant := c.nameAsType(group, 0, "parameter")
+		meant := c.nameAsType(sig.A, i, 0, "parameter")
 		t := types.Invalid
 		if meant == 0 {
 			t = c.sigType(g.B, f.Abstract)
@@ -1143,7 +1143,7 @@ func (c *checker) signature(fi int32) {
 	for i := 0; i < c.tree.ListLen(sig.B); i++ {
 		group := c.tree.ListAt(sig.B, i)
 		g := c.tree.Node(group)
-		meant := c.nameAsType(group, sig.C, "result")
+		meant := c.nameAsType(sig.B, i, sig.C, "result")
 		t := types.Invalid
 		if meant == 0 {
 			t = c.sigType(g.B, f.Abstract)
@@ -1235,14 +1235,16 @@ func (c *checker) signature(fi int32) {
 
 // nameAsType reports `err ! error` as a parameter or a result, where nothing declares a type
 // `err`: it is read as one type, and was most likely meant as a name and the type `! error`,
-// which takes parentheses. failure is the error type that the signature has after a result
-// without parentheses. It returns the name, for the body to use without a second message,
-// and zero where there is nothing to report.
-func (c *checker) nameAsType(group int32, failure int32, what string) int32 {
-	g := c.tree.Node(group)
+// which takes parentheses. list has the parameters or the results of the signature, and i is
+// the one to look at; failure is the error type that the signature has after the results. It
+// returns the name, for the body to use without a second message, and zero where there is
+// nothing to report.
+func (c *checker) nameAsType(list int32, i int, failure int32, what string) int32 {
+	g := c.tree.Node(c.tree.ListAt(list, i))
 	ident, err := g.B, failure
+	inside := false
 	if n := c.tree.Node(g.B); n.Kind == syntax.NodeResultType {
-		ident, err = n.A, n.B
+		ident, err, inside = n.A, n.B, true
 	}
 	if c.tree.ListLen(g.A) > 0 || g.Flag != 0 || ident == 0 || err == 0 || c.tree.Node(ident).Kind != syntax.NodeIdent {
 		return 0
@@ -1265,26 +1267,71 @@ func (c *checker) nameAsType(group int32, failure int32, what string) int32 {
 	if name != "err" && name != "_" {
 		d.Help = []string{"declare the type `" + name + "`, if the " + what + " has a value of that type"}
 	}
-	if name[0] < 'A' || name[0] > 'Z' {
-		whole := source.Span{Start: at.Start, End: c.span(err).End}
-		fixed := name + " (! " + c.text(err) + ")"
-		all := c.tree.File.Text
-		mark := at.End + strings.Index(all[at.End:], "!")
-		for strings.Count(all[mark:whole.End], "(") > strings.Count(all[mark:whole.End], ")") {
-			whole.End++ // the error type stands in parentheses, which are no part of it
-		}
-		before := strings.TrimRight(all[:at.Start], " \t\n")
-		switch {
-		case strings.HasSuffix(before, ")"):
-			fixed = "(" + fixed + ")" // the result stands without parentheses
-		case strings.Contains(all[at.End:mark], ")"):
-			whole.Start = len(before) - 1 // `(err) ! error`
+	// All parameters have names or none has, and so have the results; and a result that may
+	// fail has no second error after it.
+	fits := true
+	for k := 0; k < c.tree.ListLen(list); k++ {
+		other := c.tree.Node(c.tree.ListAt(list, k))
+		fits = fits && (k == i || c.tree.ListLen(other.A) > 0)
+	}
+	fixed := name + " (! " + c.text(err) + ")"
+	text := "for a " + what + " named `" + name + "` that holds only an error, put its type in parentheses"
+	switch {
+	case name[0] >= 'A' && name[0] <= 'Z':
+		// The name of a type.
+	case inside && failure != 0:
+		d.Help = append(d.Help, "a function has one error: for a "+what+" named `"+name+"` that holds only an error, write `("+fixed+")` and no second `!`")
+	case !fits:
+		d.Help = append(d.Help, text+", `"+fixed+"`, and give every other "+what+" a name too")
+	default:
+		whole, outer, ok := c.namedError(at, c.span(err))
+		if outer || (!ok && what == "result") {
 			fixed = "(" + fixed + ")"
 		}
-		d.Fixes = []diag.Fix{{Span: whole, Replacement: fixed, Text: "for a " + what + " named `" + name + "` that holds only an error, put its type in parentheses"}}
+		if ok {
+			d.Fixes = []diag.Fix{{Span: whole, Replacement: fixed, Text: text}}
+		} else {
+			d.Help = append(d.Help, text+": `"+fixed+"`")
+		}
 	}
 	c.report(d)
 	return ident
+}
+
+// namedError returns what a fix has to replace where `err ! error` was meant as a name and
+// the type `! error`: from the name to the end of the type, with the parentheses that stand
+// around either. outer says that the new text needs parentheses of its own, since a result
+// that has a name stands in them. ok is false where a comment stands between the parts, and
+// what the text has there is better left to the one who wrote it.
+func (c *checker) namedError(name source.Span, err source.Span) (whole source.Span, outer bool, ok bool) {
+	all := c.tree.File.Text
+	whole = source.Span{Start: name.Start, End: err.End}
+	between := all[name.End:err.Start]
+	before := strings.TrimRight(all[:name.Start], " \t\r\n")
+	line := before[strings.LastIndexByte(before, '\n')+1:]
+	if strings.Contains(between, "/") || strings.HasSuffix(before, "/") || strings.Contains(line, "//") {
+		return whole, false, false
+	}
+	// The error type may stand in parentheses, which are no part of it.
+	for n := strings.Count(between, "("); n > 0; n-- {
+		for whole.End < len(all) && strings.IndexByte(" \t\r\n", all[whole.End]) >= 0 {
+			whole.End++
+		}
+		if whole.End == len(all) || all[whole.End] != ')' {
+			return whole, false, false
+		}
+		whole.End++
+	}
+	// `(err) ! error`: the parentheses are around the name alone.
+	closed := strings.Count(between, ")")
+	for n := closed; n > 0; n-- {
+		if !strings.HasSuffix(before, "(") {
+			return whole, false, false
+		}
+		whole.Start = len(before) - 1
+		before = strings.TrimRight(before[:whole.Start], " \t\r\n")
+	}
+	return whole, closed > 0 || strings.HasSuffix(before, ")"), true
 }
 
 // sigType resolves the type of a parameter or a result. A method that an interface asks

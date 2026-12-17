@@ -1366,6 +1366,10 @@ func (c *checker) exprStmt(node int32) {
 	n := c.tree.Node(node)
 	inner := c.strip(n.A)
 	in := c.tree.Node(inner)
+	if or := c.lookedAt(n.A); or != 0 {
+		c.lookAtError(in, or)
+		return
+	}
 	unused := func(message string, label string, help []string) {
 		c.report(diag.Diagnostic{
 			Code:    diag.UnusedValue,

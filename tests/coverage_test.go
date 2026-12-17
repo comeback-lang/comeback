@@ -116,7 +116,7 @@ var rules = []rule{
 	{
 		section: absence, rule: "How an `or` block ends: it leaves, or ends in the fallback value, or simply ends where no value is wanted; on (A, B) ! E it must leave",
 		runs:  []use{{"or_forms", "or { continue outer }"}, {"or_forms", "println(\"nothing there\")"}, {"panic_in_or_block", "panic("}, {"error_values", "a, b := pair(true) or { return }"}},
-		fails: []string{"or_block_without_value", "or_block_empty", "or_block_for_two_values", "or_block_value_of_wrong_type", "or_block_value_inside_if", "or_block_under_borrow_does_not_leave"},
+		fails: []string{"or_block_without_value", "or_block_empty", "or_block_for_two_values", "or_block_value_of_wrong_type", "or_block_value_inside_if", "or_block_under_borrow_does_not_leave", "error_looked_at_where_value_is_needed"},
 	},
 	{
 		section: absence, rule: "Testing without a fallback: the name is in scope in the first block only, `err` in the else block of a result, a present false enters the first block",

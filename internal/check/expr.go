@@ -977,6 +977,10 @@ func (c *checker) unaryOf(node int32) operand {
 			if kind := c.tree.Node(c.strip(n.A)).Kind; (kind == syntax.NodeOr || kind == syntax.NodeTypeAssert) && len(c.diags) == before+1 && c.diags[before].Code == diag.MovedOutOfPlace {
 				// The value cannot be taken out of where it is, and the program did
 				// not ask for that: it wrote `&`, a borrow, where none can stand.
+				if or := c.tree.Node(c.strip(n.A)); or.Kind == syntax.NodeOr && T.OnlyFails(c.info.TypeOf[c.strip(or.A)]) {
+					// The program looks at an error: the report says how that is done.
+					return invalid()
+				}
 				c.diags[before] = diag.Diagnostic{
 					Code:    diag.BorrowMisplaced,
 					Message: "`&` cannot be used here",

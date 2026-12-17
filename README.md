@@ -559,6 +559,8 @@ Where comeback already differs from Go:
   has no zero value, such as a pointer or a `T ! error`, has to be given a value there, and
   the compiler checks that it is. `(err (! error))` names the result of a function that
   returns nothing but an error, with the type in parentheses; it starts as success.
+  `defer func() { &err or { log(err.Error()) } }()` looks at that error where it is, and the
+  caller still gets it.
 * A panic that would leave a cleanup method is a fatal error, which nothing recovers: a
   value that could not be cleaned up is never taken for one that was. The report also shows
   the panic that was on its way when the cleanup began, if there was one.

@@ -1,0 +1,32 @@
+package main
+
+// `or return` passes the error on, which would move it out of a place that is only lent. A
+// borrow does not change that, so the messages name the form that does: a block that looks at
+// the error where it is.
+
+type Held struct {
+	name string
+	path []string
+}
+
+func passes(whole (! Held)) ! Held {
+	whole or return
+	return
+}
+
+func borrows(lent (! Held)) ! Held {
+	&lent or return
+	return
+}
+
+func counts(number int ! Held) ! Held {
+	n := number or return
+	println(n)
+	return
+}
+
+func main() {
+	passes(Held{name: "a"}) or { println(err.name) }
+	borrows(Held{name: "b"}) or { println(err.name) }
+	counts(3) or { println(err.name) }
+}

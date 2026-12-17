@@ -1,0 +1,48 @@
+package main
+
+// `&x or { ... }` as a statement lends the error of a result without a value to the block.
+// It stays in `x`, so the block cannot give it away. A result that has a value, and an
+// optional, are tested with `if`.
+
+type Held struct{ name string }
+
+func (h inout Held) cleanup() { println("free", h.name) }
+
+func attempt(n int) ! Held {
+	if n > 0 {
+		return Held{name: "attempt"}
+	}
+	return
+}
+
+func valued() (int ! Held) { return 1 }
+
+func find() []int? { return none }
+
+func eat(h sink Held) {}
+
+func away() {
+	r := attempt(1)
+	&r or { eat(err) }
+}
+
+func others(all map[string](! Held)) {
+	v := valued()
+	&v or { println(err.name) }
+	o := find()
+	&o or { println("none") }
+	&all["a"] or { println("no entry") }
+	&attempt(2) or { println(err.name) }
+}
+
+func named() {
+	r := attempt(1)
+	x := &r or { println(err.name) }
+	println(x)
+}
+
+func main() {
+	away()
+	others(map[string](! Held){})
+	named()
+}

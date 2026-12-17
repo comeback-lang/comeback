@@ -115,7 +115,7 @@ var panicRules = []rule{
 	{
 		section: unwinding,
 		rule:    "Decision 17: a named result whose type has no zero value may be assigned in a deferred function literal of its function: it is given a value on every way from a `recover` that yielded one, and is read only where it surely holds one; one of the type `! E` starts as success",
-		runs:    []use{{"result_without_zero_value", "(resp Resp ! error)"}, {"result_handed_to_deferred_literals", "(a *Res, b *Res, count int)"}, {"recover_tested_through_variables", "panicked := recover() != none"}, {"result_in_literals_inside_deferred_literal", "out = made(\"outer again\")"}, {"result_parts_in_deferred_literal", "p := &out.list"}, {"result_starts_as_success", "(err (! error))"}},
+		runs:    []use{{"result_without_zero_value", "(resp Resp ! error)"}, {"result_handed_to_deferred_literals", "(a *Res, b *Res, count int)"}, {"recover_tested_through_variables", "panicked := recover() != none"}, {"result_in_literals_inside_deferred_literal", "out = made(\"outer again\")"}, {"result_parts_in_deferred_literal", "p := &out.list"}, {"result_starts_as_success", "(err (! error))"}, {"error_looked_at_in_place", "defer func() { &err or {"}},
 		fails:   []string{"result_not_given_after_recover", "result_unsure_in_deferred_literal", "result_lent_beside_deferred_literal", "recover_tested_through_variables_wrongly", "result_moved_below_defer", "result_used_in_deferred_literal_and_not_returned", "borrow_of_result_kept_in_deferred_literal", "error_only_variable_without_value"},
 	},
 	{

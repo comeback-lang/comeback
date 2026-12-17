@@ -370,6 +370,9 @@ func (l *lowerer) orPlace(node int32) path {
 	n := l.tree.Node(node)
 	span := n.Span
 	write := l.writes
+	if obj := l.info.Implicit[node]; obj != 0 {
+		write = write || l.info.Objects[obj].Written // through the error, in the block
+	}
 	s := l.probe(n.A, write, span)
 	handler := l.tree.Node(n.C)
 	join := int32(-1)
@@ -404,7 +407,7 @@ func (l *lowerer) orPlace(node int32) path {
 	// What was found is given a local of its own at once: what is known of the test
 	// does not last past the next call.
 	found := s.value
-	if len(found.Proj) > 0 || found.Global {
+	if !T.IsNothing(s.vt) && (len(found.Proj) > 0 || found.Global) {
 		found = mir.LocalPlace(l.stand(s.value, s.vt, write, span))
 	}
 	if join >= 0 {
@@ -450,6 +453,55 @@ func (l *lowerer) ifBorrowed(node int32, operand int32) {
 	l.cur = done
 }
 
+// onlyTested reports whether `if _ := x { ... }` leaves x as it is: x stands in a place, what
+// it holds would move, and neither block gets any of it.
+func (l *lowerer) onlyTested(node int32) bool {
+	T := &l.info.Types
+	n := l.tree.Node(node)
+	decl := l.tree.Node(n.B)
+	if !l.unnamed(decl) {
+		return false
+	}
+	value := l.tree.ListAt(decl.B, 0)
+	t := l.typeOf(value)
+	if T.Under(t) == types.KindResult && !T.IsCopy(T.Err(t)) && n.D != 0 {
+		return false
+	}
+	return l.isPlace(value) && !T.IsCopy(t)
+}
+
+// unnamed reports whether a declaration names nothing but `_`.
+func (l *lowerer) unnamed(decl syntax.Node) bool {
+	for i := 0; i < l.tree.ListLen(decl.A); i++ {
+		if !l.blank(l.tree.ListAt(decl.A, i)) {
+			return false
+		}
+	}
+	return true
+}
+
+// ifThere lowers `if _ := x { ... } else { ... }` for an x that stays as it is.
+func (l *lowerer) ifThere(node int32) {
+	n := l.tree.Node(node)
+	span := l.tree.Node(n.B).Span
+	s := l.probe(l.tree.ListAt(l.tree.Node(n.B).B, 0), false, span)
+	done := l.block()
+	l.cur = s.present
+	l.stmt(n.C)
+	l.jump(done, n.Span)
+	l.cur = s.absent
+	if n.D != 0 {
+		l.open(true)
+		if obj := l.info.Implicit[node]; obj != 0 && s.fails {
+			l.use(l.variable(obj), mir.Copy(s.err, s.et), span)
+		}
+		l.stmt(n.D)
+		l.close(source.Span{Start: n.Span.End - 1, End: n.Span.End})
+	}
+	l.jump(done, n.Span)
+	l.cur = done
+}
+
 // ifPresent lowers `if v := x { ... } else { ... }`, where x is an optional or a
 // result: the first block runs with what x holds, the second without it.
 func (l *lowerer) ifPresent(node int32) {
@@ -464,6 +516,10 @@ func (l *lowerer) ifPresent(node int32) {
 		l.ifBorrowed(node, inner)
 		return
 	}
+	if l.onlyTested(node) {
+		l.ifThere(node)
+		return
+	}
 	x := l.value(l.tree.ListAt(decl.B, 0), types.Invalid)
 	wt := x.Type
 	// The value is taken apart on each way, and is over there.
@@ -473,9 +529,13 @@ func (l *lowerer) ifPresent(node int32) {
 	l.split(held, wt, []int32{els, then}, span)
 	l.cur = then
 	l.open(true)
-	values := l.taken(held, wt, mir.AltPresent, span)
-	for i, v := range values {
-		l.store(l.tree.ListAt(decl.A, i), v)
+	if !l.unnamed(decl) || !T.HasCleanup(wt) {
+		// What a value with a cleanup method holds is not taken out of it: the method
+		// finds it whole.
+		values := l.taken(held, wt, mir.AltPresent, span)
+		for i, v := range values {
+			l.store(l.tree.ListAt(decl.A, i), v)
+		}
 	}
 	l.over(held, span)
 	l.stmt(n.C)
