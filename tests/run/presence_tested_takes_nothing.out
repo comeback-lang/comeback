@@ -1,0 +1,49 @@
+s: Held
+s: a Part
+any: Held
+any: Named
+a
+no b
+free a
+free any
+free first
+s: no Held
+s: []int
+s: a Part
+any: no Held
+any: not Named
+no a
+b
+free b
+s: no Held
+s: int
+any: no Held
+any: not Named
+no a
+no b
+made a Held
+free made
+made none
+x in table
+free in table
+no y in table
+free in table
+free made
+free made
+2
+holds it
+taken kept
+free kept
+has x 1
+no y 1
+deleted x
+free x
+free before
+now an int
+there 1
+free elem
+2
+free swapped in
+free k
+global
+free made

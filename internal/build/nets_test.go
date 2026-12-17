@@ -335,6 +335,7 @@ func TestSecondNetStopsWhatItDid(t *testing.T) {
 		"borrowed_then_appended",
 		"borrowed_then_moved",
 		"cell_borrow_used_after_move",
+		"changed_while_looked_at_in_place",
 		"defer_argument_lent_while_written",
 		"deferred_call_changes_what_borrow_given_to_another",
 		"deferred_literal_changes_what_borrow_it_names_refers_to",

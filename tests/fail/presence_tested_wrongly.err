@@ -1,0 +1,82 @@
+error[E0410]: `all["x"]` is assigned, but the parameter `all` is read only
+  at fail/presence_tested_wrongly.cb:15:30
+   |
+14 | func stillLent(all map[string]Held, s Shape) {
+   |                ~~~ `all` is declared in the default mode, which borrows it for reading
+15 |     if _ := all["x"] { } else { all["x"] = Held{name: "x"} }
+   |                                 ^^^^^^^^ this would change what the caller lent
+   |
+note: a map is a move type, and a parameter of a move type is lent by the caller; only the mode `inout` lets the function change it
+help: to change the caller's value, declare the parameter `inout`: `all inout map[string]Held`; the caller then passes it with `&`
+
+error[E0701]: `s` cannot be passed to parameter `s` of `eat`, which is `sink`: that would move it out of the parameter `s`, which the caller lent
+  at fail/presence_tested_wrongly.cb:16:25
+   |
+14 | func stillLent(all map[string]Held, s Shape) {
+   |                                     ~ `s` is declared in the default mode, which borrows it from the caller
+15 |     if _ := all["x"] { } else { all["x"] = Held{name: "x"} }
+16 |     if _ := s.(Held) { eat(s) }
+   |                            ^ a `Shape` is moved, not copied
+   |
+note: a `Shape` holds a type with a cleanup method, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to take the caller's value over, declare the parameter `sink`
+
+error[E0701]: `all["x"]` cannot be read as a value: that would move the entry out of the map `all`
+  at fail/presence_tested_wrongly.cb:20:10
+   |
+20 |     if h := all["x"] { println(h.name) }
+   |             ^^^^^^^^ a `Held` is moved, not copied
+   |
+note: a `Held` is a type with a cleanup method, and a type with a cleanup method is a move type: each value has one owner, and an entry stays in its map until `delete` takes it out
+help: to take the entry out of the map, write `delete(all, "x")`, which yields it as an optional
+help: to look at the entry where it is, borrow it
+   |
+20 |     if h := &all["x"] { println(h.name) }
+   |             +
+
+error[E0701]: `s` cannot be unwrapped as a value: that would move what it holds out of the parameter `s`, which the caller lent
+  at fail/presence_tested_wrongly.cb:21:10
+   |
+19 | func taken(all map[string]Held, s Shape) {
+   |                                 ~ `s` is declared in the default mode, which borrows it from the caller
+20 |     if h := all["x"] { println(h.name) }
+21 |     if h := s.(Held) { println(h.name) }
+   |             ^ a `Shape` is moved, not copied
+   |
+note: a `Shape` holds a type with a cleanup method, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to take the caller's value over, declare the parameter `sink`
+help: to look at the value where it is, borrow it
+   |
+21 |     if h := &s.(Held) { println(h.name) }
+   |             +
+
+error[E0411]: `all["x"]` holds 1 value, but there are 2 names on the left
+  at fail/presence_tested_wrongly.cb:22:13
+   |
+22 |     if _, _ := all["x"] { }
+   |        ~~~~ 2 names
+   |                ^^^^^^^^ this is a `Held`, or nothing
+
+error[E0402]: `1` is an integer constant, but the key of `map[string]Held` is `string`
+  at fail/presence_tested_wrongly.cb:26:14
+   |
+26 |     if _ := all[1] { }
+   |                 ^ expected `string`, found an integer constant
+
+error[E0601]: `string` is not a member of `Shape`
+  at fail/presence_tested_wrongly.cb:27:13
+   |
+27 |     if _ := s.(string) { }
+   |             ~ this is a `Shape`
+   |                ^^^^^^ this type assertion can never succeed
+   |
+note: a `Shape` holds exactly one of: `Held`, `[]int`
+
+error[E0605]: `n` is of type `int`, so there is no type to ask for
+  at fail/presence_tested_wrongly.cb:28:11
+   |
+28 |     if _ := n.(int) { }
+   |             ~ the type of this is known when the program is compiled
+   |              ^^^^^^ a type assertion asks which type a union or an interface value holds
+
+cb: found 8 errors; run `cb explain E0410` to read more about the first

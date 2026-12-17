@@ -1,0 +1,63 @@
+package main
+
+// The block of `&x or { ... }` borrows the error of `x`, so `x` is not changed or moved
+// while the error is in use. Where `x` was moved before, there is nothing to look at.
+
+type Held struct{ name string }
+
+func (h inout Held) cleanup() { println("free", h.name) }
+
+type Code struct{ n int }
+
+func text(n int) []int ! Held {
+	if n > 2 {
+		return Held{name: "text"}
+	}
+	return []int{n}
+}
+
+func number(n int) int ! Code {
+	if n > 2 {
+		return Code{n: n}
+	}
+	return n
+}
+
+func eat(r sink ([]int ! Held)) {}
+
+func overwritten() {
+	r := text(3)
+	&r or {
+		r = []int{1}
+		println(err.name)
+	}
+}
+
+func copied() {
+	r := number(3)
+	&r or {
+		r = 4
+		println(err.n)
+	}
+}
+
+func given() {
+	r := text(3)
+	&r or {
+		eat(r)
+		println(err.name)
+	}
+}
+
+func gone() {
+	o := Held?(Held{name: "o"})
+	if _ := o { p := o }
+	&o or { println("none") }
+}
+
+func main() {
+	overwritten()
+	copied()
+	given()
+	gone()
+}

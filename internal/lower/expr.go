@@ -145,7 +145,7 @@ func (l *lowerer) path(node int32) path {
 			// The place a borrow stands for: a place of the program, or what an `or`
 			// under the `&` finds in one.
 			if inner := l.strip(n.A); l.tree.Node(inner).Kind == syntax.NodeOr {
-				return l.orPlace(inner)
+				return l.orPlace(inner, false)
 			}
 			return l.path(n.A)
 		}

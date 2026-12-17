@@ -1,41 +1,20 @@
 error[E0701]: `err` cannot be passed to parameter `h` of `eat`, which is `sink`: that would move it out of `r`, which `err` only borrows
-  at fail/error_looked_at_in_place_wrongly.cb:26:14
+  at fail/error_looked_at_in_place_wrongly.cb:29:14
    |
-26 |     &r or { eat(err) }
+29 |     &r or { eat(err) }
    |                 ^^^ a `Held` is moved, not copied
    |
 note: a `Held` is a type with a cleanup method, and a type with a cleanup method is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
 help: to take the value and leave another in its place, write `replace(&err, ...)`
 
-error[E0801]: `&v or { ... }` borrows a value, and nothing uses it
-  at fail/error_looked_at_in_place_wrongly.cb:31:2
+error[E0701]: `err` cannot be passed to parameter `h` of `eat`, which is `sink`: that would move it out of `v`, which `err` only borrows
+  at fail/error_looked_at_in_place_wrongly.cb:31:14
    |
-31 |     &v or { println(err.name) }
-   |     ^ this borrows what `v` holds: an `int`
+31 |     &v or { eat(err) }
+   |                 ^^^ a `Held` is moved, not copied
    |
-note: as a statement, `&x or { ... }` looks at the error of a result without a value, written `! E`
-help: to look at the error where it is, test without naming the value: `if _ := &v { } else { ... }`
-help: or name the borrow and use it: `v := &v or { ... }`
-
-error[E0801]: `&o or { ... }` borrows a value, and nothing uses it
-  at fail/error_looked_at_in_place_wrongly.cb:33:2
-   |
-33 |     &o or { println("none") }
-   |     ^ this borrows what `o` holds: a `[]int`
-   |
-note: as a statement, `&x or { ... }` looks at the error of a result without a value, written `! E`
-help: to act when there is no value, test without naming it: `if _ := &o { } else { ... }`
-help: or name the borrow and use it: `v := &o or { ... }`
-
-error[E0801]: `&all["a"] or { ... }` borrows a value, and nothing uses it
-  at fail/error_looked_at_in_place_wrongly.cb:34:2
-   |
-34 |     &all["a"] or { println("no entry") }
-   |     ^ this borrows what `all["a"]` holds: a `! Held`
-   |
-note: as a statement, `&x or { ... }` looks at the error of a result without a value, written `! E`
-help: to act when there is no value, test without naming it: `if _ := &all["a"] { } else { ... }`
-help: or name the borrow and use it: `v := &all["a"] or { ... }`
+note: a `Held` is a type with a cleanup method, and a type with a cleanup method is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to take the value and leave another in its place, write `replace(&err, ...)`
 
 error[E0803]: `attempt(2)` is a value that no variable holds, so there is nothing to borrow
   at fail/error_looked_at_in_place_wrongly.cb:35:2
@@ -49,12 +28,55 @@ help: remove the `&`
 35 |     &attempt(2) or { println(err.name) }
    |     -
 
-error[E0208]: `&r or ...` yields no value
-  at fail/error_looked_at_in_place_wrongly.cb:40:7
+error[E0803]: `valued(2)` is a value that no variable holds, so there is nothing to borrow
+  at fail/error_looked_at_in_place_wrongly.cb:36:2
    |
-40 |     x := &r or { println(err.name) }
+36 |     &valued(2) or { println(err.name) }
+   |     ^ `&` borrows what is inside a variable, a field or an element
+   |
+note: a value that no variable holds is owned by its statement: what is inside it can be taken out as it is
+help: remove the `&`
+   |
+36 |     &valued(2) or { println(err.name) }
+   |     -
+
+error[E0503]: `all` is always there, so `or` has nothing to handle
+  at fail/error_looked_at_in_place_wrongly.cb:37:7
+   |
+37 |     &all or { println("no map") }
+   |      ~~~ this is `map[string]int`, which is neither an optional nor a result
+   |          ^^^^^^^^^^^^^^^^^^^^^^^^ `or` handles a value that is missing, or an error
+   |
+help: remove the `or`
+   |
+37 |     &all or { println("no map") }
+   |          ------------------------
+
+error[E0205]: `[]int{}` is computed and never used
+  at fail/error_looked_at_in_place_wrongly.cb:41:10
+   |
+41 |     &o or { []int{} }
+   |             ^^^^^^^ a value by itself does nothing
+   |
+help: assign it to a variable, or remove the statement
+
+error[E0208]: `&r or ...` yields no value
+  at fail/error_looked_at_in_place_wrongly.cb:46:7
+   |
+46 |     x := &r or { println(err.name) }
    |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^ `r` holds an error or nothing, so there is no value to borrow, and one is needed here
    |
 help: to look at the error where it is, use it as a statement: `&r or { ... }`
 
-cb: found 6 errors; run `cb explain E0701` to read more about the first
+error[E0508]: under `&`, this `or` block must leave
+  at fail/error_looked_at_in_place_wrongly.cb:49:15
+   |
+49 |     y := &v or { println(err.name) }
+   |          ~ the `&` borrows what `v` holds, where it is
+   |                  ^^^^^^^^^^^^^^^^^ the block ends after this, without leaving
+   |
+note: a borrow needs a place to refer to; when the value is missing, the block has to leave: with `return`, `break`, `continue` or a call of `panic`
+help: leave the block with `return`, `break`, `continue` or `panic`
+help: or, to go on with another value where `v` has none, test for it: `if v := &v { ... } else { ... }`
+
+cb: found 8 errors; run `cb explain E0701` to read more about the first

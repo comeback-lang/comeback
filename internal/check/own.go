@@ -228,8 +228,9 @@ func (c *checker) notAPlace(operand int32) {
 }
 
 // entryMoved reports an entry of a map that is read as a value when its type is a move
-// type. unwrapped is set where the entry is unwrapped at once, so that `&` fits.
-func (c *checker) entryMoved(x operand, unwrapped bool) {
+// type. unwrapped is set where the entry is unwrapped at once, and lendable where a `&` in
+// front of it would make a borrow of that.
+func (c *checker) entryMoved(x operand, unwrapped bool, lendable bool) {
 	entry := c.strip(x.node)
 	n := c.tree.Node(entry)
 	d := diag.Diagnostic{
@@ -238,8 +239,7 @@ func (c *checker) entryMoved(x operand, unwrapped bool) {
 		Primary: diag.Label{Span: c.span(x.node), Text: c.a(x.typ) + " is moved, not copied"},
 		Notes:   []string{c.moves(x.typ) + ": each value has one owner, and an entry stays in its map until `delete` takes it out"},
 	}
-	if unwrapped && c.lendable != 0 && c.lendable == c.orWhole {
-		// The `or` is the value of a new local variable, which `&` makes a borrow.
+	if unwrapped && lendable {
 		at := c.span(x.node).Start
 		d.Fixes = []diag.Fix{{Span: source.Span{Start: at, End: at}, Replacement: "&", Text: "to look at the entry where it is, borrow it"}}
 	} else if unwrapped {

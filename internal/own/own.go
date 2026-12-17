@@ -361,8 +361,8 @@ func (c *checker) header(span source.Span) string {
 		return ""
 	}
 	before = before[:span.Start-start-cut]
-	if !strings.HasSuffix(before, ":= ") || strings.Contains(before, ";") {
-		return ""
+	if !strings.HasSuffix(before, ":= ") || strings.ContainsAny(before, ";{") {
+		return "" // not what a header declares: after a `{` the span stands in the block
 	}
 	if strings.HasPrefix(before, "if ") || strings.HasPrefix(before, "switch ") || strings.HasPrefix(before, "} else if ") {
 		return before

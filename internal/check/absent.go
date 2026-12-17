@@ -738,7 +738,8 @@ func (c *checker) orExpr(node int32) operand {
 		c.entryOptional(&x)
 		x.mode = modeVar
 	case x.mode == modeMapEntry && !T.IsCopy(x.typ):
-		c.entryMoved(x, true)
+		// As the value of a new local variable, the `or` can be a borrow.
+		c.entryMoved(x, true, c.lendable != 0 && c.lendable == c.orWhole)
 		x.mode = modeInvalid
 	default:
 		c.single(&x)
@@ -789,7 +790,7 @@ func (c *checker) orExpr(node int32) operand {
 		_, from := c.movable(x)
 		c.cannotMove(x, passingOn, from)
 		x.mode = modeInvalid
-	case amp && T.Kind(value) == types.KindTuple && T.Count(value) > 0:
+	case amp && !statement && T.Kind(value) == types.KindTuple && T.Count(value) > 0:
 		c.notYet(c.ampSpan(n.A), "borrows of the values of a result that holds several", []string{"handle the result without `&`, in a variable of its own"})
 		x.mode = modeInvalid
 	case !amp && T.HasCleanup(x.typ):
@@ -854,28 +855,14 @@ func (c *checker) lookedAt(node int32) int32 {
 	return or
 }
 
-// lookAtError checks the statement `&x or { ... }`, where x is a result without a value: the
-// block sees the error where it is, and it stays in x (ruling of 2026-12-16). amp is the
-// node of the `&`, and or the form that stands under it.
-func (c *checker) lookAtError(amp syntax.Node, or int32) {
+// lookAt checks the statement `&x or { ... }`: the block runs where x holds no value, and
+// sees the error of a result where it is. Nothing is taken out of x, and no borrow of a
+// value is left, so that it may hold one or not (rulings of 2026-12-16). amp is the node
+// of the `&`, and or the form that stands under it.
+func (c *checker) lookAt(amp syntax.Node, or int32) {
 	c.ampFor, c.orStmt = or, or
-	x := c.expr(amp.A)
+	c.expr(amp.A)
 	c.ampFor, c.orStmt = 0, 0
-	if x.mode != modeVar || c.info.Types.IsNothing(x.typ) {
-		return // what it should be, or reported already
-	}
-	place := c.text(c.tree.Node(or).A)
-	d := diag.Diagnostic{
-		Code:    diag.BorrowMisplaced,
-		Message: "`&" + place + " or { ... }` borrows a value, and nothing uses it",
-		Primary: diag.Label{Span: source.Span{Start: amp.Span.Start, End: amp.Span.Start + 1}, Text: "this borrows what `" + place + "` holds: " + c.a(x.typ)},
-		Notes:   []string{"as a statement, `&x or { ... }` looks at the error of a result without a value, written `! E`"},
-		Help:    []string{"to look at the error where it is, test without naming the value: `if _ := &" + place + " { } else { ... }`", "or name the borrow and use it: `v := &" + place + " or { ... }`"},
-	}
-	if c.info.Implicit[or] == 0 {
-		d.Help[0] = "to act when there is no value, test without naming it: `if _ := &" + place + " { } else { ... }`"
-	}
-	c.report(d)
 }
 
 // starBefore returns where a `*` stands right before a node, with only blanks between,
@@ -1112,7 +1099,7 @@ func (c *checker) orBlock(node int32, x operand, value types.Type, failing bool,
 		reported := len(c.diags)
 		y := operand{mode: modeNoValue}
 		if c.lookedAt(e) != 0 {
-			// `&x or { ... }` looks at an error and has no value: a statement, here too.
+			// `&x or { ... }` only looks, and has no value: a statement, here too.
 			c.stmt(last)
 		} else {
 			y = c.expr(e)
@@ -1238,6 +1225,16 @@ func (c *checker) orEnd(node int32, x operand, value types.Type, at int32, label
 
 // ---- Testing for presence
 
+// unnamed reports whether a declaration names nothing but `_`.
+func (c *checker) unnamed(decl syntax.Node) bool {
+	for i := 0; i < c.tree.ListLen(decl.A); i++ {
+		if l := c.tree.ListAt(decl.A, i); c.tree.Node(l).Kind != syntax.NodeIdent || c.tree.Name(l) != "_" {
+			return false
+		}
+	}
+	return true
+}
+
 // ifPresent checks `if v := x { ... } else { ... }`, where x is an optional or a
 // result: the first block runs with the value, and the second without it. The scope
 // of the statement is open, and its init statement has been checked.
@@ -1275,11 +1272,20 @@ func (c *checker) ifPresent(node int32) {
 				amp = false
 			}
 		} else {
+			unnamed := c.unnamed(decl)
 			c.unwrapOf = c.strip(value)
+			if unnamed && c.tree.Node(c.unwrapOf).Kind == syntax.NodeTypeAssert {
+				c.askedOf = c.unwrapOf // it is only asked: nothing is taken out
+			}
 			x = c.expr(value)
-			c.unwrapOf = 0
+			c.unwrapOf, c.askedOf = 0, 0
+			if x.mode == modeMapEntry && !T.IsCopy(x.typ) && unnamed {
+				// The entry is looked up, and stays in its map.
+				c.entryOptional(&x)
+				x.mode = modeValue
+			}
 			if x.mode == modeMapEntry && !T.IsCopy(x.typ) {
-				c.entryMoved(x, true)
+				c.entryMoved(x, true, true)
 				x.mode = modeInvalid
 			}
 			c.single(&x)

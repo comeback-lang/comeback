@@ -1,0 +1,49 @@
+package main
+
+// A function literal looks at what it captured where it is: also one that escapes and owns
+// it, as often as it is called, and a deferred one, which may give it another value after.
+
+type Held struct{ name string }
+
+func (h inout Held) cleanup() { println("free", h.name) }
+
+type Shape interface { Held | int }
+
+func call(f func()) { f() }
+
+func res(n int) int ! Held {
+	if n > 1 { return Held{name: "err"} }
+	return n
+}
+
+func maker(s sink Shape, all sink map[string]Held, r sink (int ! Held)) func() {
+	return func() {
+		if _ := s.(Held) { println("held in literal") }
+		if _ := all["x"] { println("x in literal") }
+		&r or { println("err in literal", err.name) }
+		&all["y"] or { println("no y in literal") }
+	}
+}
+
+func main() {
+	s := Shape(Held{name: "s"})
+	all := map[string]Held{"x": Held{name: "x"}}
+	r := res(2)
+	f := func() {
+		if _ := s.(Held) { println("held") }
+		if _ := all["x"] { println("x") }
+		&r or { println("err", err.name) }
+	}
+	f()
+	call(f)
+	defer func() {
+		if _ := s.(Held) { println("deferred held") } else { println("deferred none") }
+		&r or { println("deferred", err.name); r = 1 }
+		&r or { println("bad") }
+	}()
+	call(func() { if _ := s.(int) { println("bad") } })
+	g := maker(Held{name: "s2"}, map[string]Held{"x": Held{name: "x2"}}, res(3))
+	g()
+	g()
+	println("end")
+}

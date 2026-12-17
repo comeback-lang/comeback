@@ -440,6 +440,9 @@ In the language so far:
 * `or` to handle both: `x := f() or return` passes the error or the absence on to the
   caller, `or { ... }` handles it in place with the error named `err`, and
   `if v := opt { ... } else { ... }` tests for a value.
+* `&x or { ... }` as a statement only looks at `x`: the block runs where there is no value,
+  sees the error where it is, and `x` keeps it. `if _ := x { ... }` only asks, also as
+  `if _ := v.(T)` and `if _ := m[k]`, and takes nothing.
 * Interfaces with methods and embedding, `error` and `any`, type assertions and type
   switches; an interface method listed as `inout` may change the value it is called on,
   and one listed as `sink`, such as `sink Close() ! error`, consumes it: the call is the

@@ -1,8 +1,8 @@
 package main
 
-// `&x or { ... }` as a statement lends the error of a result without a value to the block.
-// It stays in `x`, so the block cannot give it away. A result that has a value, and an
-// optional, are tested with `if`.
+// `&x or { ... }` as a statement only looks at `x`: the error of a result is lent to the
+// block and stays in `x`, so the block cannot give it away, and nothing is left to use
+// after the statement.
 
 type Held struct{ name string }
 
@@ -15,34 +15,44 @@ func attempt(n int) ! Held {
 	return
 }
 
-func valued() (int ! Held) { return 1 }
-
-func find() []int? { return none }
+func valued(n int) []int ! Held {
+	if n > 0 {
+		return Held{name: "valued"}
+	}
+	return []int{n}
+}
 
 func eat(h sink Held) {}
 
 func away() {
 	r := attempt(1)
 	&r or { eat(err) }
+	v := valued(1)
+	&v or { eat(err) }
 }
 
-func others(all map[string](! Held)) {
-	v := valued()
-	&v or { println(err.name) }
-	o := find()
-	&o or { println("none") }
-	&all["a"] or { println("no entry") }
+func nothingToLookAt(all map[string]int) {
 	&attempt(2) or { println(err.name) }
+	&valued(2) or { println(err.name) }
+	&all or { println("no map") }
+}
+
+func valueLeft(o []int?) {
+	&o or { []int{} }
 }
 
 func named() {
 	r := attempt(1)
 	x := &r or { println(err.name) }
 	println(x)
+	v := valued(1)
+	y := &v or { println(err.name) }
+	println(len(y))
 }
 
 func main() {
 	away()
-	others(map[string](! Held){})
+	nothingToLookAt(map[string]int{})
+	valueLeft(none)
 	named()
 }

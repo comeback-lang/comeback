@@ -1,0 +1,35 @@
+package main
+
+// `if _ := x.(T)` and `if _ := m[k]` take nothing, so `x` and the entry are as they were:
+// a lent one is still lent, and a name in place of `_` still takes.
+
+type Held struct{ name string }
+
+func (h inout Held) cleanup() { println("free", h.name) }
+
+type Shape interface { Held | []int }
+
+func eat(s sink Shape) {}
+
+func stillLent(all map[string]Held, s Shape) {
+	if _ := all["x"] { } else { all["x"] = Held{name: "x"} }
+	if _ := s.(Held) { eat(s) }
+}
+
+func taken(all map[string]Held, s Shape) {
+	if h := all["x"] { println(h.name) }
+	if h := s.(Held) { println(h.name) }
+	if _, _ := all["x"] { }
+}
+
+func asked(all map[string]Held, s Shape, n int) {
+	if _ := all[1] { }
+	if _ := s.(string) { }
+	if _ := n.(int) { }
+}
+
+func main() {
+	stillLent(map[string]Held{}, []int{})
+	taken(map[string]Held{}, []int{})
+	asked(map[string]Held{}, []int{}, 1)
+}

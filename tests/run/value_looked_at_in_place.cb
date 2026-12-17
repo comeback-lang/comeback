@@ -1,0 +1,111 @@
+package main
+
+// `&x or { ... }` as a statement looks at any optional and any result where it is. The
+// block runs where there is no value, and sees the error of a result. Whether there is a
+// value or not, it stays in `x`.
+
+type Held struct{ name string }
+
+func (h inout Held) cleanup() { println("free", h.name) }
+
+func text(n int) []int ! Held {
+	if n > 2 {
+		return Held{name: "text"}
+	}
+	return []int{n, n + 1}
+}
+
+func number(n int) int ! error {
+	if n > 2 {
+		return Errorf(n)
+	}
+	return n
+}
+
+type Errorf int
+
+func (e Errorf) Error() string { return "no number" }
+
+func pair(n int) (int, []int) ! Held {
+	if n > 2 {
+		return Held{name: "pair"}
+	}
+	return n, []int{n}
+}
+
+func log(r ([]int ! Held), o []int?, n (int ! error)) {
+	&r or { println("r:", err.name) }
+	&o or { println("o: none") }
+	&n or e { println("n:", e.Error()) }
+}
+
+func results(n int) {
+	r := text(n)
+	o := []int?(none)
+	if n < 2 {
+		o = []int{n}
+	}
+	m := number(n)
+	log(r, o, m)
+	&r or { err.name += "!" }
+	p := pair(n)
+	&p or { println("p:", err.name) }
+	&(p) or e { println("p again:", e.name) }
+	v := &r or {
+		println("still there:", err.name)
+		return
+	}
+	println(v[0], len(v))
+}
+
+type Box struct {
+	slot Held?
+	size int?
+}
+
+func parts(b inout Box, all map[string][]int, any interface{}) {
+	&b.slot or {
+		println("slot: none")
+		b.size = 4
+	}
+	&b.size or { println("size: none") }
+	&all["a"] or { println("a: none") }
+	&all["b"] or { println("b: none") }
+	&any.(Held) or { println("any: no Held") }
+	&any.(int) or { println("any: no int") }
+}
+
+func logged(n int) (out int ! error) {
+	out = number(n)
+	defer func() { &out or { println("logged:", err.Error()) } }()
+	return out
+}
+
+func inTurns(list [](int ! error)) int {
+	sum := 0
+	for i := range list {
+		&list[i] or { continue }
+		sum += i
+	}
+	return sum
+}
+
+func nested(a int?, b int?) int {
+	return a or {
+		&b or { println("neither") }
+		0
+	}
+}
+
+func main() {
+	results(1)
+	results(3)
+	b := Box{}
+	parts(&b, map[string][]int{"b": []int{1}}, Held{name: "any"})
+	b.slot = Held{name: "slot"}
+	parts(&b, map[string][]int{"a": []int{1}}, 7)
+	if _ := logged(1) { println("one") } else { println("failed") }
+	if _ := logged(3) { println("three") } else { println("failed") }
+	println(inTurns([](int ! error){number(1), number(3), number(2)}))
+	println(nested(none, none), nested(none, 2), nested(1, none))
+}

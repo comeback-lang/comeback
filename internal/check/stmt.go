@@ -1367,7 +1367,7 @@ func (c *checker) exprStmt(node int32) {
 	inner := c.strip(n.A)
 	in := c.tree.Node(inner)
 	if or := c.lookedAt(n.A); or != 0 {
-		c.lookAtError(in, or)
+		c.lookAt(in, or)
 		return
 	}
 	unused := func(message string, label string, help []string) {

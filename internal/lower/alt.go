@@ -364,8 +364,9 @@ func (l *lowerer) probe(node int32, write bool, span source.Span) spot {
 }
 
 // orPlace lowers `x or ...` under a `&`: what x holds is used where it is. It returns
-// the place of what x holds, for the statements after the form.
-func (l *lowerer) orPlace(node int32) path {
+// the place of what x holds, for the statements after the form. With looked set the form
+// is a statement: only its block looks at x, and nothing is used after it.
+func (l *lowerer) orPlace(node int32, looked bool) path {
 	T := &l.info.Types
 	n := l.tree.Node(node)
 	span := n.Span
@@ -407,7 +408,7 @@ func (l *lowerer) orPlace(node int32) path {
 	// What was found is given a local of its own at once: what is known of the test
 	// does not last past the next call.
 	found := s.value
-	if !T.IsNothing(s.vt) && (len(found.Proj) > 0 || found.Global) {
+	if !looked && (len(found.Proj) > 0 || found.Global) {
 		found = mir.LocalPlace(l.stand(s.value, s.vt, write, span))
 	}
 	if join >= 0 {
@@ -502,6 +503,26 @@ func (l *lowerer) ifThere(node int32) {
 	l.cur = done
 }
 
+// ifIs lowers `if _ := x.(T) { ... } else { ... }`, which asks whether x holds a T as the
+// comparison `x.(T) != none` does: nothing is taken out of x. An x that no variable holds is
+// freed at the end of the statement, as what any other `if _ := x` tests.
+func (l *lowerer) ifIs(node int32, assert int32) {
+	n := l.tree.Node(node)
+	span := l.tree.Node(n.B).Span
+	is := l.asked(assert, true, types.Bool)
+	then, els, done := l.block(), l.block(), l.block()
+	l.branch(is, then, els, span)
+	l.cur = then
+	l.stmt(n.C)
+	l.jump(done, n.Span)
+	l.cur = els
+	if n.D != 0 {
+		l.stmt(n.D)
+	}
+	l.jump(done, n.Span)
+	l.cur = done
+}
+
 // ifPresent lowers `if v := x { ... } else { ... }`, where x is an optional or a
 // result: the first block runs with what x holds, the second without it.
 func (l *lowerer) ifPresent(node int32) {
@@ -518,6 +539,10 @@ func (l *lowerer) ifPresent(node int32) {
 	}
 	if l.onlyTested(node) {
 		l.ifThere(node)
+		return
+	}
+	if inner := l.strip(l.tree.ListAt(decl.B, 0)); l.unnamed(decl) && l.tree.Node(inner).Kind == syntax.NodeTypeAssert {
+		l.ifIs(node, inner)
 		return
 	}
 	x := l.value(l.tree.ListAt(decl.B, 0), types.Invalid)

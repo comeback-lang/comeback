@@ -1,0 +1,95 @@
+package main
+
+// `if _ := x.(T)` and `if _ := m[k]` ask, and take nothing: what `x` holds stays in `x`, and
+// the entry in its map. So the test is also allowed where the value is only lent.
+
+type Held struct{ name string }
+
+func (h inout Held) cleanup() { println("free", h.name) }
+
+func (h Held) Name() string { return h.name }
+
+type Named interface{ Name() string }
+
+type Shape interface { Held | int | []int }
+
+type Part interface { Held | []int }
+
+func lent(s Shape, any interface{}, all map[string]Held) {
+	if _ := s.(Held) { println("s: Held") } else { println("s: no Held") }
+	if _ := s.([]int) { println("s: []int") }
+	if _ := s.(int) { println("s: int") }
+	if _ := s.(Part) { println("s: a Part") }
+	if _ := any.(Held) { println("any: Held") } else { println("any: no Held") }
+	if _ := any.(Named) { println("any: Named") } else { println("any: not Named") }
+	if _ := all["a"] { println("a") } else { println("no a") }
+	if _ := (all["b"]) { println("b") } else { println("no b") }
+}
+
+func made(n int) Shape {
+	if n > 1 {
+		return Held{name: "made"}
+	}
+	return n
+}
+
+func kept() {
+	s := Shape(Held{name: "kept"})
+	if _ := s.(Held) { println("holds it") }
+	h := s.(Held) or { return }
+	println("taken", h.name)
+}
+
+func entries() {
+	all := map[string]Held{"x": Held{name: "x"}}
+	if _ := all["x"] { println("has x", len(all)) }
+	if _ := all["y"] { println("has y") } else { println("no y", len(all)) }
+	gone := delete(all, "x") or { return }
+	println("deleted", gone.name)
+}
+
+// What a call yields is freed at the end of the statement, also where a block leaves it.
+func leaves(n int) int {
+	for i := range 3 {
+		if _ := made(i).(int) { continue }
+		if _ := made(i + n).(Held) { return i }
+	}
+	return 9
+}
+
+func table() map[string]Held { return map[string]Held{"x": Held{name: "in table"}} }
+
+// Each block may change what was tested: the test is over.
+func changed() {
+	s := Shape(Held{name: "before"})
+	if _ := s.(Held) { s = 4 }
+	if _ := s.(int) { println("now an int") }
+	all := map[string]Held{}
+	if _ := all["k"] { println("there") } else { all["k"] = Held{name: "k"} }
+	if _ := all["k"] { println("there", len(all)) }
+	list := []Shape{1, Held{name: "elem"}}
+	for i := range list {
+		if _ := list[i].(Held) { list[i] = 2 } else { list[i] = Held{name: "swapped in"} }
+	}
+	println(len(list))
+}
+
+var global Shape = Shape([]int{1})
+
+func main() {
+	lent(Held{name: "first"}, Held{name: "any"}, map[string]Held{"a": Held{name: "a"}})
+	lent([]int{1}, 4, map[string]Held{"b": Held{name: "b"}})
+	lent(3, "text", map[string]Held{})
+	if _ := made(2).(Held) { println("made a Held") } else { println("made none") }
+	if _ := made(1).(Held) { println("made a Held") } else { println("made none") }
+	if _ := table()["x"] { println("x in table") }
+	if _ := table()["y"] { println("y in table") } else { println("no y in table") }
+	println(leaves(5))
+	kept()
+	entries()
+	changed()
+	if _ := global.([]int) { println("global") }
+	if n := 2; n > 1 {
+		if _ := made(n).(int) { println("an int") }
+	}
+}

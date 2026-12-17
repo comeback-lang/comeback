@@ -46,8 +46,8 @@ func (l *lowerer) statement(node int32) {
 		}
 	case syntax.NodeExprStmt:
 		if in := l.tree.Node(l.strip(n.A)); in.Kind == syntax.NodeUnary && in.Op == syntax.And {
-			// `&x or { ... }`: the error of x is looked at where it is.
-			l.orPlace(l.strip(in.A))
+			// `&x or { ... }`: x is looked at where it is.
+			l.orPlace(l.strip(in.A), true)
 			return
 		}
 		l.unused = l.strip(n.A)

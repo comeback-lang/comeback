@@ -437,7 +437,7 @@ func (c *checker) single(x *operand) {
 			*x = operand{mode: modeValue, typ: x.typ, node: x.node}
 			return
 		}
-		c.entryMoved(*x, false)
+		c.entryMoved(*x, false, false)
 	}
 	x.mode = modeInvalid
 	c.info.TypeOf[x.node] = types.Invalid

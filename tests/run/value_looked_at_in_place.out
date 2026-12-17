@@ -1,0 +1,22 @@
+1 2
+r: text
+o: none
+n: no number
+p: pair
+p again: pair
+still there: text!
+free pair
+free text!
+slot: none
+a: none
+any: no int
+free any
+b: none
+any: no Held
+one
+logged: no number
+failed
+2
+neither
+0 0 1
+free slot

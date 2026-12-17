@@ -2915,10 +2915,9 @@ word inout is the name of the parameter, as it would be in Go, and the parameter
 for reading. Give it a name, with the mode after it, when the function is to change what
 it is given.
 
-As a statement, &x or { ... } looks at the error of a result without a value, written
-! E: the block sees it as err, and it stays in x. For a result that has a value, and for an
-optional, the form borrows that value, so it is given a name, v := &x or { ... }, or the
-test is written as if _ := &x { } else { ... }.
+As a statement, &x or { ... } looks at x where it is: the block runs when x holds no
+value, and sees the error of a result as err. Nothing is taken out of x, and nothing is
+left to use. To use the value, give the borrow a name: v := &x or { ... }.
 
 comeback has no pointers to variables: &x is not a value that can be stored in a struct,
 kept in a slice or returned. For a value that lives on the heap, see new and the type *T.
