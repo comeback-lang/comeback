@@ -1,0 +1,77 @@
+package main
+
+// A panic on its way up passes three kinds of frames: some with deferred calls to run, some
+// with a value to free, and some with nothing to do, whose pads the unwinder passes without
+// entering them. Every frame with work still does it, in order, and the trace of the panic
+// that nothing recovers still names every frame. With -O the small functions are inlined,
+// so a call whose pad has nothing to do shares a pad with one that has work.
+
+type Res struct{ name string }
+
+func (r inout Res) cleanup() { println("free", r.name) }
+
+func bottom(list []int, i int) int {
+	return list[i]
+}
+
+func plain1(list []int, i int) int {
+	return bottom(list, i) + 1
+}
+
+func holds(list []int, i int) int {
+	r := Res{name: "held"}
+	n := plain1(list, i)
+	println(r.name)
+	return n
+}
+
+func plain2(list []int, i int) int {
+	n := holds(list, i)
+	return n * 2
+}
+
+func defers(list []int, i int) int {
+	defer println("deferred", i)
+	return plain2(list, i)
+}
+
+func plain3(list []int, i int) int {
+	return defers(list, i) - 1
+}
+
+func top(list []int, i int) (out int) {
+	defer func() {
+		if recover() != none {
+			println("recovered at", i)
+			out = -1
+		}
+	}()
+	return plain3(list, i)
+}
+
+func raises(depth int) int {
+	if depth == 0 {
+		panic("raised")
+	}
+	n := raises(depth - 1)
+	return n*3 + 1
+}
+
+func topRaises(depth int) (out int) {
+	defer func() {
+		if recover() != none {
+			println("recovered after", depth, "frames")
+			out = -2
+		}
+	}()
+	return raises(depth)
+}
+
+func main() {
+	list := []int{10, 20}
+	println(top(list, 1))
+	println(top(list, 5))
+	println(topRaises(12))
+	println(top(list, 0))
+	println(plain3(list, 9))
+}

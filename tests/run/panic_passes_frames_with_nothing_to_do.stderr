@@ -1,0 +1,8 @@
+panic: runtime error: index out of range [9] with length 2
+  at panic_passes_frames_with_nothing_to_do.cb:14:14, in main.bottom
+  called from panic_passes_frames_with_nothing_to_do.cb:18:9, in main.plain1
+  called from panic_passes_frames_with_nothing_to_do.cb:23:7, in main.holds
+  called from panic_passes_frames_with_nothing_to_do.cb:29:7, in main.plain2
+  called from panic_passes_frames_with_nothing_to_do.cb:35:9, in main.defers
+  called from panic_passes_frames_with_nothing_to_do.cb:39:9, in main.plain3
+  called from panic_passes_frames_with_nothing_to_do.cb:76:10, in main.main

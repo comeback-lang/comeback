@@ -1,6 +1,8 @@
 package emit_test
 
 import (
+	"os"
+	"reflect"
 	"regexp"
 	"strconv"
 	"strings"
@@ -131,10 +133,15 @@ func TestUnwindingGoesOnByACall(t *testing.T) {
 
 // TestWhatRaisesTakesNothingIn: a function that raises a panic has no personality, and a
 // function takes over the one of what is inlined into it. So its calls stay calls.
+// `runtime.search` is in a module only where a panic may be raised again, by a function
+// that can stop one: `raise` starts the search itself.
 func TestWhatRaisesTakesNothingIn(t *testing.T) {
 	all := definitions(emitText(t, "p.cb", unwinding, emit.Options{}))
 	for _, name := range []string{"runtime.raise", "runtime.search", "runtime.failed"} {
 		body, ok := all[name]
+		if !ok && name == "runtime.search" {
+			continue
+		}
 		if !ok {
 			t.Errorf("the module has no `%s`", name)
 			continue
@@ -156,6 +163,175 @@ func TestWhatRaisesTakesNothingIn(t *testing.T) {
 		if !strings.HasSuffix(call, " noinline") {
 			t.Errorf("a routine of maps may take in what frees a key or a value: %s", call)
 		}
+	}
+}
+
+// passing is a program with the kinds of frames a panic passes: with nothing to do, with a
+// value to free, with deferred calls to run, and one that can stop the panic.
+const passing = `package main
+
+type Res struct{ name string }
+
+func (r inout Res) cleanup() { println("free", r.name) }
+
+func bottom(list []int, i int) int { return list[i] }
+
+func plain(list []int, i int) int { return bottom(list, i) + 1 }
+
+func raises(depth int) int {
+	if depth == 0 {
+		panic("raised")
+	}
+	n := raises(depth - 1)
+	return n*3 + 1
+}
+
+func holds(list []int, i int) int {
+	r := Res{name: "held"}
+	n := plain(list, i)
+	println(r.name)
+	return n
+}
+
+func defers(list []int, i int) int {
+	defer println("deferred", i)
+	return holds(list, i)
+}
+
+func top(list []int, i int) (out int) {
+	defer func() {
+		if recover() != none {
+			out = -1
+		}
+	}()
+	return defers(list, i) + raises(i)
+}
+
+func main() { println(top([]int{1}, 0)) }
+`
+
+// padMarks returns the marks of the record of each pad of the function name, in the order
+// of the pads.
+func padMarks(t *testing.T, ir, name string) []int {
+	t.Helper()
+	marks := map[string]int{}
+	for _, m := range regexp.MustCompile(`(?m)^(@cb\.at\.\d+) = internal constant \{ i32, i32, i32, i32, i32 \} \{.*, i32 (\d+) \}$`).FindAllStringSubmatch(ir, -1) {
+		marks[m[1]], _ = strconv.Atoi(m[2])
+	}
+	body, ok := definitions(ir)[name]
+	if !ok {
+		t.Fatalf("the module has no %s", name)
+	}
+	out := []int{}
+	for _, p := range regexp.MustCompile(`landingpad \{ ptr, i32 \} cleanup catch ptr (@cb\.at\.\d+)`).FindAllStringSubmatch(body, -1) {
+		m, ok := marks[p[1]]
+		if !ok {
+			t.Fatalf("%s names a record that is not in the module: %s", name, p[1])
+		}
+		out = append(out, m)
+	}
+	if len(out) == 0 {
+		t.Fatalf("%s has no pad", name)
+	}
+	return out
+}
+
+// TestOnlyPadsWithNothingToDoAreMarked: the unwinder leaves a frame without entering the
+// pad of its call where the record says the pad only goes on unwinding (mark 64). That is
+// so where the function has nothing to free and no deferred call to run at the call, and
+// never in a function that can stop a panic, but for the pad of the call that raises the
+// panic once more there, which only goes on. Without the sanitizer and with it.
+func TestOnlyPadsWithNothingToDoAreMarked(t *testing.T) {
+	const empty, hidden = 64, 1
+	for _, sanitize := range []bool{false, true} {
+		ir := emitText(t, "p.cb", passing, emit.Options{Sanitize: sanitize})
+		for _, c := range []struct {
+			name  string
+			empty bool
+		}{{"main.plain", true}, {"main.raises", true}, {"main.holds", false}, {"main.defers", false}, {"main.top", false}} {
+			for _, m := range padMarks(t, ir, c.name) {
+				again := c.name == "main.top" && m&hidden != 0
+				if want := c.empty || again; (m&empty != 0) != want {
+					t.Errorf("sanitize %v: in %s a record has the marks %d; want the mark 64: %v", sanitize, c.name, m, want)
+				}
+			}
+		}
+	}
+}
+
+// marked is a program with two functions whose pads have nothing to free, and go on to a
+// block of their own that only resumes, as they own c. A build for the sanitizer marks
+// the frame of keep, which moves c out when it returns, and not the frame of pass.
+const marked = `package main
+
+import "unsafe"
+
+type Counter struct {
+	n unsafe.Cell[int64]
+}
+
+func (c Counter) Share(d int64) int64 {
+	unsafe {
+		return *unsafe.CellData(&c.n) / d
+	}
+}
+
+func keep(c sink Counter, d int64) Counter {
+	println(c.Share(d))
+	return c
+}
+
+func pass(c sink Counter, d int64) int64 { return c.Share(d) + 1 }
+
+func main() {
+	c := keep(Counter{}, 1)
+	println(pass(c, 1))
+}
+`
+
+// TestTheSanitizerEntersTheFramesItMarks: in a build for the sanitizer, a function that
+// marks its locals takes the marks off in its pads, even where they have nothing else to
+// do. The unwinder must enter such a pad, so its record has no mark 64. Without the
+// sanitizer the same pad is marked, and so it is with the sanitizer in a function that
+// marks nothing.
+func TestTheSanitizerEntersTheFramesItMarks(t *testing.T) {
+	const empty = 64
+	for _, sanitize := range []bool{false, true} {
+		ir := emitText(t, "p.cb", marked, emit.Options{Sanitize: sanitize})
+		for _, c := range []struct {
+			name  string
+			empty bool
+		}{{"main.keep", !sanitize}, {"main.pass", true}} {
+			for _, m := range padMarks(t, ir, c.name) {
+				if (m&empty != 0) != c.empty {
+					t.Errorf("sanitize %v: in %s a record has the marks %d; want the mark 64: %v", sanitize, c.name, m, c.empty)
+				}
+			}
+		}
+	}
+}
+
+// TestTheMarksAreTheSameInTheRuntime: the marks of a record are numbers in the emitter and
+// in the file unwind.cb of the package `runtime`, which reads them. Both must give each
+// mark the same number.
+func TestTheMarksAreTheSameInTheRuntime(t *testing.T) {
+	read := func(path string) map[string]string {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := map[string]string{}
+		for _, m := range regexp.MustCompile(`(?m)^\s+(mark[A-Z]\w*)\s+=\s+(\d+)`).FindAllStringSubmatch(string(data), -1) {
+			out[m[1]] = m[2]
+		}
+		return out
+	}
+	emitter, runtime := read("unwind.go"), read("../../runtime/unwind.cb")
+	if len(emitter) == 0 {
+		t.Fatal("no marks found in unwind.go")
+	}
+	if !reflect.DeepEqual(emitter, runtime) {
+		t.Errorf("the marks differ:\nemitter %v\nruntime %v", emitter, runtime)
 	}
 }
 

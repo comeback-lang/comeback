@@ -11,7 +11,9 @@ import "unsafe"
 // every frame, from the nearest one up, and no frame is left yet: the trace is gathered
 // here, and a frame that stops the panic ends the search. Then it goes up again and gives
 // each frame the control at its pad, which runs the deferred calls of the function, frees
-// what it owns, and calls _Unwind_Resume. The frame that stopped the search is last.
+// what it owns, and calls _Unwind_Resume. The frame that stopped the search is last. A
+// frame whose pad would do nothing but call _Unwind_Resume is left without entering it:
+// the compiler marks the records of such a call (markEmpty), and passes says so.
 //
 // The compiler gives every call that a panic can come out of a pad and a record: the
 // function, the place in its file, and what happens to a panic there. The records are the
@@ -40,6 +42,7 @@ const (
 	markReport   = 8  // the report called the method Error of a value
 	markEntry    = 16 // the entry of the program, which stops every panic
 	markStops    = 32 // the function has deferred calls that may recover the panic
+	markEmpty    = 64 // the pad of the call does nothing but go on unwinding
 )
 
 // A frame is one line of a trace.
@@ -145,9 +148,19 @@ extern func codeStart() uint64
 
 // ---- Raising
 
-// raise starts a panic with a value, which the panic owns from here on.
+// raise starts a panic with a value, which the panic owns from here on. It starts the
+// search as search does, and not by calling it: every frame between the panic and the one
+// that stops it is a frame the unwinder steps over twice.
 func raise(value sink any) {
-	search(panicOf(value))
+	p := panicOf(value)
+	unsafe {
+		arrived(p)
+		_Unwind_RaiseException(p)
+		if p.fatal == 0 {
+			p.fatal = fatalUnknown
+		}
+	}
+	stopped(p)
 }
 
 // panicOf returns the panic with a value. It is a function of its own so that raise has
@@ -523,7 +536,7 @@ func personality(version int32, actions int32, class uint64, p unsafe.Ptr[panick
 		if actions&searching != 0 {
 			return passing(p, s, code)
 		}
-		if s.pad == 0 {
+		if s.pad == 0 || passes(s) {
 			return reasonGoOn
 		}
 		// The pad is given the panic in the first of the two registers it reads. Their
@@ -533,6 +546,41 @@ func personality(version int32, actions int32, class uint64, p unsafe.Ptr[panick
 		_Unwind_SetIP(context, s.pad)
 	}
 	return reasonEnter
+}
+
+// passes reports whether the frame is left without entering the pad of its call: every
+// record of the call says the pad does nothing but go on unwinding. A call inlined into
+// another one brings its record along, and the pad then holds what both would do, so one
+// record without the mark is enough to enter it. The frame that stopped the search has a
+// record that can stop a panic, which never has the mark.
+//
+//cb:nopanic
+func passes(s site) bool {
+	unsafe {
+		if s.actions == unsafe.Null {
+			return false
+		}
+		seen := false
+		action := s.actions
+		for {
+			which := readSigned(&action)
+			step := action
+			next := readSigned(&step)
+			if which < 0 {
+				return false // a filter, which comeback does not write
+			}
+			if which > 0 {
+				if recordOf(s, which).marks&markEmpty == 0 {
+					return false
+				}
+				seen = true
+			}
+			if next == 0 {
+				return seen
+			}
+			action = unsafe.Add(action, int(next))
+		}
+	}
 }
 
 // passing notes the frame that the search is at, and says whether it stops the panic.

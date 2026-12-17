@@ -65,6 +65,12 @@ var panicRules = []rule{
 		onlyRuns: "what happens when the program runs",
 	},
 	{
+		section:  unwinding,
+		rule:     "Decision 2, after the milestone: a pad with nothing to clean stays for its record, and a frame whose pad would only go on unwinding is left without entering it, where every record of its call says so; the frames with work still do it, and the trace still names every frame (`TestOnlyPadsWithNothingToDoAreMarked`, `TestTheSanitizerEntersTheFramesItMarks`, `TestTheMarksAreTheSameInTheRuntime`)",
+		runs:     []use{{"panic_passes_frames_with_nothing_to_do", "func plain1("}, {"panic_passes_frames_with_nothing_to_do", "defer println"}, {"panic_passes_frames_with_nothing_to_do", "cleanup()"}},
+		onlyRuns: "what happens when the program runs",
+	},
+	{
 		section: unwinding,
 		rule:    "Decision 9: `panic` takes one value of any type and moves it in, as a variable of the type `any` would",
 		runs:    []use{{"panic_with_error", "panic("}, {"panic_with_number", "panic("}, {"panic_with_value_without_text", "panic("}},

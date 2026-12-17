@@ -23,7 +23,9 @@ import (
 // the trace of a panic, and they say what happens to a panic at the call: a barrier stops
 // it where a cleanup method was called, and the entry of the program stops every panic.
 // To LLVM a record is the type of what the pad catches, so it goes wherever the
-// optimizer takes the call.
+// optimizer takes the call. A pad that does nothing but go on unwinding is kept for its
+// record, and the record says so (markEmpty, see empty): the unwinder then leaves the
+// frame without entering the pad.
 //
 // Which calls those are is for mir.PanicsOf to say. A call it takes for one that no panic
 // leaves is a plain `call`, and where it is wrong the frame would be left with nothing
@@ -48,6 +50,7 @@ const (
 	markReport   = 8
 	markEntry    = 16
 	markStops    = 32
+	markEmpty    = 64
 )
 
 // padType is what a pad is given: the panic, and a number that nothing reads.
@@ -322,7 +325,7 @@ func (e *emitter) onward(panicked string, to int32) {
 // call, whose pad leads out of the function.
 func (e *emitter) resume(panicked string) {
 	if e.f.Stops && !e.hidden {
-		e.invoke("", "void "+e.runtime("again")+"(ptr "+panicked+")", e.record("", "", 0, 0, markHidden), e.onwards)
+		e.invoke("", "void "+e.runtime("again")+"(ptr "+panicked+")", e.record("", "", 0, 0, markHidden|markEmpty), e.onwards)
 		e.line("unreachable")
 		return
 	}
@@ -359,9 +362,63 @@ func (e *emitter) leaving(may bool, into string, call string, span source.Span, 
 		e.line(into + "call " + call)
 		return
 	}
-	e.invoke(into, call, e.site(span, 0), func(panicked string) {
+	e.invoke(into, call, e.site(span, e.empty(to)), func(panicked string) {
 		e.onward(panicked, to)
 	})
+}
+
+// empty returns markEmpty for the record of a call whose pad does nothing but go on with
+// the unwinding, the panic going to the block to: the unwinder then leaves the frame
+// without entering the pad, which spares it a stop and a start again for every such frame
+// a panic passes. The pad keeps the panic in the slot of the function, which nothing reads
+// in a function that cannot stop a panic, and goes on. So it is empty where MIR names no
+// block for the panic, or a block that only goes on unwinding, with nothing in it on the
+// way, in a function that cannot stop a panic: one that can raises it once more instead.
+// In a build for the sanitizer the block takes the marks off the frame as well, so there
+// the pad is empty only in a function that sets none.
+func (e *emitter) empty(to int32) int {
+	if !e.flight.unwinds || e.sealed || e.f.Stops && !e.hidden {
+		return 0
+	}
+	if to == 0 {
+		return markEmpty // the pad goes straight to %resume, which takes no marks off
+	}
+	if e.opts.Sanitize && e.marking() {
+		return 0
+	}
+	seen := map[int32]bool{}
+	for !seen[to] {
+		seen[to] = true
+		b := e.f.Blocks[to]
+		if len(b.Stmts) != 0 {
+			return 0
+		}
+		switch b.Term.Kind {
+		case mir.TermResume:
+			return markEmpty
+		case mir.TermGoto:
+			to = b.Term.Then
+		default:
+			return 0
+		}
+	}
+	return 0
+}
+
+// marking reports whether the function under construction sets marks on its frame, in a
+// build for the sanitizer, that unmark takes off where it returns or unwinds.
+func (e *emitter) marking() bool {
+	for _, b := range e.f.Blocks {
+		for _, s := range b.Stmts {
+			if len(leaves(s)) > 0 {
+				return true
+			}
+		}
+		if len(gives(b.Term)) > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // freeing emits a call that frees a value of a type. A panic never comes out of one: a
@@ -505,7 +562,7 @@ func (e *emitter) panicWith(t mir.Term) {
 		at = e.room(holder)
 		e.holding(at, holder, t.A)
 	}
-	e.raising("void "+raise+"(ptr "+at+")", e.placed(t.Span, 0), t.Span, t.Unwind)
+	e.raising("void "+raise+"(ptr "+at+")", e.placed(t.Span, e.empty(t.Unwind)), t.Span, t.Unwind)
 }
 
 // holding makes the interface value at an address one that owns an operand.
@@ -549,7 +606,7 @@ func (e *emitter) failing(t mir.Term, ok string, x string, above bool, y string)
 	if above {
 		bits = "1"
 	}
-	e.raising("void "+e.runtime("failed")+"(i64 "+kind+", i64 "+x+", i8 "+bits+", i64 "+y+")", e.site(t.Span, 0), t.Span, t.Unwind)
+	e.raising("void "+e.runtime("failed")+"(i64 "+kind+", i64 "+x+", i8 "+bits+", i64 "+y+")", e.site(t.Span, e.empty(t.Unwind)), t.Span, t.Unwind)
 }
 
 // wide reports whether a type is an unsigned integer type of 64 bits.
