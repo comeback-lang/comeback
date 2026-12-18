@@ -13,7 +13,7 @@ type Pair [2][]int
 
 type Maybe Node?
 
-type Run func(int)
+type Run mutating func(int)
 
 type Hook (func(int))?
 
@@ -23,7 +23,7 @@ type Holder struct {
 	ref   *Node
 	pair  [2][]int
 	some  Node?
-	run   func(int)
+	run   mutating func(int)
 	hook  (func(int))?
 	names []string
 }
@@ -50,6 +50,15 @@ func use(h inout Holder) {
 	set(&Hook(h.hook))
 }
 
+type Plain struct{ run func(int) }
+
+// A function that promises stays one under a type that does not: it is called through
+// a place that is only read.
+func quiet(p Plain) {
+	call((mutating func(int))(p.run))
+	(mutating func(int))(p.run)(6)
+}
+
 func lent(f func(int)) {
 	call(Run(f))
 	Run(f)(4)
@@ -70,6 +79,7 @@ func main() {
 		count += v
 		println("lent", count)
 	})
+	quiet(Plain{run: func(v int) { println("quiet", v) }})
 	names := []string{"a"}
 	names = append(Names(names), "b")
 	more := append(Names(names), "c")

@@ -555,7 +555,14 @@ func (c *checker) alone(node int32, f operand, doing string) bool {
 		// names for one type is still that place, and is held to the rule.
 		return true
 	}
-	if !c.info.Types.IsMutating(f.typ) {
+	held := f.typ
+	if inner := c.bare(node); f.mode != modeVar && inner != node && c.info.TypeOf[inner] != types.Invalid {
+		// What the place holds is said by its own type, not by the type a conversion
+		// shows it under: `(mutating func())(h.f)` of a field that promises is still
+		// a function that changes nothing it captured.
+		held = c.info.TypeOf[inner]
+	}
+	if !c.info.Types.IsMutating(held) {
 		// The type promises that a call changes nothing the function captured: the
 		// place is only read.
 		return true

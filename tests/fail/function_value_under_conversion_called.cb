@@ -2,14 +2,14 @@ package main
 
 // A conversion between two names for one type shows the function where it is: the
 // place that holds it is still only read, and the function is not called through it.
-type Run func(int)
+type Run mutating func(int)
 
 type Handler struct {
-	run func(int)
+	run mutating func(int)
 }
 
 type Twin struct {
-	run func(int)
+	run mutating func(int)
 }
 
 var first Run = func(v int) { println(v) }
