@@ -1929,6 +1929,17 @@ Put the variadic parameter last:
     func sum(scale int, nums ...int) int {
         return scale
     }
+
+The values of such a parameter are put in a slice made for the call, which the function
+only reads. So the parameter cannot be inout, and it cannot hold functions of a
+mutating func type: a call through such a function is a write of the place that holds
+it, and no function in that slice could ever be called.
+
+    func total(steps ...mutating func() int) int
+
+Take a slice of them by inout, which the caller lends with &:
+
+    func total(steps inout []mutating func() int) int
 `},
 	{BlankValue, "the blank name used as a value", `
 The blank name _ takes a value and drops it. It can stand on the left of an assignment

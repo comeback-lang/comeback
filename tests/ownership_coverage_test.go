@@ -475,7 +475,7 @@ var ownershipRules = []rule{
 	{
 		section: functions, rule: "A function type written as the type of a parameter in the default mode is a `mutating func`, with the word or without it; a variadic parameter and a `sink` parameter have the type that is written, and a function literal is not written with the word",
 		runs:  []use{{"mutating_function_values", "eachMarked(xs, func(x int) { sum += x })"}, {"function_types_that_promise", "println(sum(double, square, inc))"}},
-		fails: []string{"mutating_literal_for_variadic_parameter", "mutating_literal_for_sink_parameter", "mutating_word_on_function_literal", "mutating_word_called_as_parameter_name", "mutating_variable_of_wrong_signature"},
+		fails: []string{"mutating_literal_for_variadic_parameter", "mutating_literal_for_sink_parameter", "mutating_word_on_function_literal", "mutating_word_called_as_parameter_name", "mutating_variable_of_wrong_signature", "mutating_function_in_variadic_parameter", "declared_mutating_function_in_variadic_parameter"},
 	},
 	{
 		section: functions, rule: "A method value holds its receiver by the rules for function literals; a method with a `sink` receiver has none",

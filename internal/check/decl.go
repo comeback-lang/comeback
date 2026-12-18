@@ -1126,6 +1126,29 @@ func (c *checker) signature(fi int32) {
 				})
 				t = types.Invalid
 			case t != types.Invalid:
+				if c.info.Types.IsMutating(t) {
+					// The slice of a `...` parameter is only read, and a call through
+					// a `mutating func` is a write: no element could ever be called
+					// (ruling of 2026-12-17). Said here, where the mistake is made.
+					name, elem := "fs", c.typeName(t)
+					if c.tree.ListLen(g.A) == 1 {
+						name = c.tree.Name(c.tree.ListAt(g.A, 0))
+					}
+					d := diag.Diagnostic{
+						Code:    diag.InvalidVariadic,
+						Message: "a `...` parameter cannot hold functions of the type `" + elem + "`",
+						Primary: diag.Label{Span: c.span(g.B), Text: "no function in this parameter could be called"},
+						Notes:   []string{"the values of a `...` parameter are put in a slice made for the call, which the function only reads; a call through a `mutating func` is a write of the place that holds it, so a function in that slice could never be called"},
+						Help:    []string{"to take functions that change what they captured, declare the parameter `" + name + " inout []" + elem + "`; the caller then lends a slice of them, as in `&" + name + "`"},
+					}
+					if c.info.Types.Underlying(t) == t {
+						d.Help = append(d.Help, "where the functions change nothing they captured, write the type without `mutating`: `"+name+" ..."+c.typeName(c.info.Types.Promising(t))+"`")
+						// The body is checked as if the word were not there, so that
+						// one mistake gives one message.
+						t = c.info.Types.Promising(t)
+					}
+					c.report(d)
+				}
 				t = c.info.Types.Slice(t)
 				variadic = true
 			}

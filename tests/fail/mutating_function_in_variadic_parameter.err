@@ -1,0 +1,11 @@
+error[E0433]: a `...` parameter cannot hold functions of the type `mutating func() int`
+  at fail/mutating_function_in_variadic_parameter.cb:5:21
+  |
+5 | func total(steps ...mutating func() int) int {
+  |                     ^^^^^^^^^^^^^^^^^^^ no function in this parameter could be called
+  |
+note: the values of a `...` parameter are put in a slice made for the call, which the function only reads; a call through a `mutating func` is a write of the place that holds it, so a function in that slice could never be called
+help: to take functions that change what they captured, declare the parameter `steps inout []mutating func() int`; the caller then lends a slice of them, as in `&steps`
+help: where the functions change nothing they captured, write the type without `mutating`: `steps ...func() int`
+
+cb: found 1 error; run `cb explain E0433` to read more about it

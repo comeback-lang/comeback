@@ -1,0 +1,12 @@
+// The same for a declared type of functions that may change what they captured.
+package main
+
+type Step mutating func() int
+
+func total(steps ...Step) int {
+	return len(steps)
+}
+
+func main() {
+	println(total())
+}

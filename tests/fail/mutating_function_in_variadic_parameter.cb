@@ -1,0 +1,17 @@
+// The slice of a `...` parameter is only read, so a `mutating func` in it could never
+// be called: the declaration says so, and the body gets no second message.
+package main
+
+func total(steps ...mutating func() int) int {
+	sum := 0
+	for i := range steps {
+		sum += steps[i]()
+	}
+	return sum
+}
+
+func one() int { return 1 }
+
+func main() {
+	println(total(one, one))
+}
