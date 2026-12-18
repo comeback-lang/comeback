@@ -1,0 +1,13 @@
+error[E0101]: `?` does not pass an error on in comeback
+  at fail/question_mark_after_index_in_index.cb:6:25
+  |
+6 |     return names[ranks[who]?]
+  |                            ^ `?` only makes an optional type, as in `int?`
+  |
+note: a value that may be missing, or an error, is handled with `or`: `or return` passes it on to the caller, and `or { ... }` handles it here
+help: write `or return`
+  |
+6 |     return names[ranks[who] or return]
+  |                             ~~~~~~~~~
+
+cb: found 1 error; run `cb explain E0101` to read more about it

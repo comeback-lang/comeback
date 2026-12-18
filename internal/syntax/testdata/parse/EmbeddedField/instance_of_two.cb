@@ -1,0 +1,5 @@
+package main
+
+type Index struct {
+	Table[string, []int]
+}

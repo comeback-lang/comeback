@@ -1,0 +1,20 @@
+File package=main
+  FuncDecl
+    name: Ident Id
+    signature: Signature
+      parameters:
+        Param
+          names:
+            Ident x
+          type: Ident T
+      results:
+        Param
+          type: Ident T
+      typeparams:
+        TypeParam
+          names:
+            Ident T
+          constraint: Ident any
+    body: Block
+      Return
+        Ident x

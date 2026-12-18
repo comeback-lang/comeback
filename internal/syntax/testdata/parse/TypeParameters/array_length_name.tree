@@ -1,0 +1,7 @@
+File package=main
+  TypeDecl
+    TypeSpec
+      name: Ident Grid
+      type: ArrayType
+        length: Ident N
+        element: Ident int

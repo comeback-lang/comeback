@@ -729,6 +729,22 @@ type checker struct {
 	// markNoName holds, for a function, the type of its first parameter that is
 	// written `mutating func` and has no name.
 	markNoName map[int32]int32
+	// leftOut holds the functions and types with type parameters, which are not
+	// compiled yet, each under the key of its package and its name (leftKey): the
+	// message at the declaration speaks for every use. leftLocal holds the names of
+	// such types declared in the function that is being checked, leftMethods the names
+	// of methods with type parameters of their own, and leftSel the selectors that name
+	// such a declaration of another package.
+	leftOut     map[string]bool
+	leftLocal   map[string]bool
+	leftMethods map[string]bool
+	leftSel     map[int32]bool
+	// entryLeftOut is set when `main` was declared with type parameters, and reported.
+	entryLeftOut bool
+	// afterName holds the array types that are written right after the name of the type
+	// they declare, as in `type T[N]int`: there `[P *C]` may be meant as a list of type
+	// parameters.
+	afterName map[int32]int32
 	// unstoodAt and unstoodCount say which messages the last call of unstand reported:
 	// they are taken back when the statement that caused them is refused itself.
 	unstoodAt    int
@@ -935,7 +951,7 @@ func checkAll(tree syntax.Tree, packages []Package, imports []Import, goal int, 
 	copy(nodes, tree.Nodes)
 	tree.Nodes = nodes
 	tree.Names = tree.Names.Clone()
-	c := checker{tree: tree, fn: -1, enums: map[int32][]int32{}, bases: map[int32]types.Type{}, circled: map[int32]bool{}, basing: map[int32]bool{}, importOf: map[int32]int32{}, refusedName: map[int32]bool{}, copiedPlace: map[int32]bool{}, unsure: map[int32]bool{}, uses: map[int32][]int32{}, broken: map[int32]bool{}, embedded: map[int32]bool{}, namedAs: map[int32]types.Type{}, stored: map[types.Type]bool{}, indirectUse: map[edge]bool{}, cleanupUse: map[edge]types.Type{}, funcOf: map[types.Type]int32{}, refused: map[string]bool{}, bound: map[int32]operand{}, windowLent: map[int32]source.Span{}, loopLent: map[int32]source.Span{}, kept: map[int32]source.Span{}, asValue: map[int32]bool{}, rebinds: map[int32]map[string]int32{}, assignedAgain: map[int32]bool{}, refusedAgain: map[int32]bool{}, windowGiven: map[int32]bool{}, standGiven: map[int32]string{}, standPlace: map[int32]string{}, placed: map[int32]int32{}, externs: map[string]int32{}, paramGroup: map[int32]int32{}, markNoName: map[int32]int32{}}
+	c := checker{tree: tree, fn: -1, enums: map[int32][]int32{}, bases: map[int32]types.Type{}, circled: map[int32]bool{}, basing: map[int32]bool{}, importOf: map[int32]int32{}, refusedName: map[int32]bool{}, copiedPlace: map[int32]bool{}, unsure: map[int32]bool{}, uses: map[int32][]int32{}, broken: map[int32]bool{}, embedded: map[int32]bool{}, namedAs: map[int32]types.Type{}, stored: map[types.Type]bool{}, indirectUse: map[edge]bool{}, cleanupUse: map[edge]types.Type{}, funcOf: map[types.Type]int32{}, refused: map[string]bool{}, bound: map[int32]operand{}, windowLent: map[int32]source.Span{}, loopLent: map[int32]source.Span{}, kept: map[int32]source.Span{}, asValue: map[int32]bool{}, rebinds: map[int32]map[string]int32{}, assignedAgain: map[int32]bool{}, refusedAgain: map[int32]bool{}, windowGiven: map[int32]bool{}, standGiven: map[int32]string{}, standPlace: map[int32]string{}, placed: map[int32]int32{}, externs: map[string]int32{}, paramGroup: map[int32]int32{}, markNoName: map[int32]int32{}, leftOut: map[string]bool{}, leftLocal: map[string]bool{}, leftMethods: map[string]bool{}, leftSel: map[int32]bool{}, afterName: map[int32]int32{}}
 	n := len(tree.Nodes)
 	c.info = Info{
 		Types:      types.New(),
@@ -957,6 +973,7 @@ func checkAll(tree syntax.Tree, packages []Package, imports []Import, goal int, 
 	c.declareUniverse()
 	c.on = machine.Or(on)
 	c.setUp(packages, imports, goal)
+	c.generics()
 	if program {
 		c.program()
 	}
@@ -1327,6 +1344,9 @@ func (c *checker) program() {
 func (c *checker) undefined(ident int32) {
 	name := c.tree.Name(ident)
 	span := c.span(ident)
+	if c.isLeftOut(name) {
+		return
+	}
 	if name == "init" {
 		c.report(diag.Diagnostic{
 			Code:    diag.Undefined,

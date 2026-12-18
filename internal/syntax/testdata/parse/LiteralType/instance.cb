@@ -1,0 +1,6 @@
+package main
+
+func main() {
+	v := Vec[int]{1, 2, 3}
+	println(len(v.items))
+}

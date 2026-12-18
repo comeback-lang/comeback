@@ -1,0 +1,19 @@
+File package=main
+  TypeDecl
+    TypeSpec
+      name: Ident Sorted
+      type: StructType
+        Field
+          names:
+            Ident items
+          type: Ident S
+      typeparams:
+        TypeParam
+          names:
+            Ident S
+          constraint: SliceType
+            element: Ident E
+        TypeParam
+          names:
+            Ident E
+          constraint: Ident Ordered

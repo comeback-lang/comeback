@@ -1,0 +1,9 @@
+error[E0101]: expected a type or `=`, found `~`
+  at fail/tilde_where_a_type_is_read.cb:3:7
+  |
+3 | var n ~int
+  |       ^ the type of the variable goes here, or `=` and its value
+  |
+note: `~T` stands for every type whose underlying type is `T`, and is no type itself; it is written in a constraint only: in the union of an interface, or after the name of a type parameter
+
+cb: found 1 error; run `cb explain E0101` to read more about it

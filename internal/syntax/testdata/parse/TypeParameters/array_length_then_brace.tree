@@ -1,0 +1,8 @@
+File package=main
+
+error[E0101]: expected a value after `*`, found `{`
+  at TypeParameters/array_length_then_brace.cb:3:15
+  |
+3 | type Row [N * {2]int
+  |             ~ this `*` needs a value on its right
+  |               ^ this cannot start an expression

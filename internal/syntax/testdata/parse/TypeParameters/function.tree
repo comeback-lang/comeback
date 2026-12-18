@@ -1,0 +1,21 @@
+File package=main
+  FuncDecl
+    name: Ident Max
+    signature: Signature
+      parameters:
+        Param
+          names:
+            Ident a
+            Ident b
+          type: Ident T
+      results:
+        Param
+          type: Ident T
+      typeparams:
+        TypeParam
+          names:
+            Ident T
+          constraint: Ident Ordered
+    body: Block
+      Return
+        Ident a

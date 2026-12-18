@@ -1,0 +1,11 @@
+package main
+
+func main() {
+	if flags[i] {
+		println(1)
+	}
+	for range rows[0] {
+	}
+	switch kinds[i] {
+	}
+}

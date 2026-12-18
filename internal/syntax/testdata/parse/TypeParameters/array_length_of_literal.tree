@@ -1,0 +1,27 @@
+File package=main
+  TypeDecl
+    TypeSpec
+      name: Ident Buf
+      type: ArrayType
+        length: Call
+          function: Ident len
+          arguments:
+            CompositeLit
+              type: ArrayType
+                length: Int 3
+                element: Ident int
+        element: Ident byte
+  TypeDecl
+    TypeSpec
+      name: Ident Wide
+      type: ArrayType
+        length: Binary *
+          Call
+            function: Ident cap
+            arguments:
+              CompositeLit
+                type: ArrayType
+                  length: Int 4
+                  element: Ident byte
+          Int 2
+        element: Ident int

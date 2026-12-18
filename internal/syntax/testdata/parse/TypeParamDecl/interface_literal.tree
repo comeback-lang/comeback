@@ -1,0 +1,29 @@
+File package=main
+  FuncDecl
+    name: Ident Show
+    signature: Signature
+      parameters:
+        Param
+          names:
+            Ident x
+          type: Ident T
+      results:
+        Param
+          type: Ident string
+      typeparams:
+        TypeParam
+          names:
+            Ident T
+          constraint: InterfaceType
+            MethodSpec
+              name: Ident String
+              signature: Signature
+                results:
+                  Param
+                    type: Ident string
+    body: Block
+      Return
+        Call
+          function: Selector
+            operand: Ident x
+            name: Ident String

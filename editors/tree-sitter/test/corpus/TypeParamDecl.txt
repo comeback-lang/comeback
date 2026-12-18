@@ -1,0 +1,216 @@
+==================
+TypeParamDecl: any
+==================
+
+package main
+
+func Id[T any](x T) T {
+	return x
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (type_parameter_list
+      (type_parameter_declaration
+        (type_identifier)
+        (type_constraint
+          (type_identifier))))
+    (parameter_list
+      (parameter_declaration
+        (identifier)
+        (type_identifier)))
+    (type_identifier)
+    (block
+      (return_statement
+        (expression_list
+          (identifier))))))
+
+=======================
+TypeParamDecl: instance
+=======================
+
+package main
+
+func Walk[T Node[T]](x T) {
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (type_parameter_list
+      (type_parameter_declaration
+        (type_identifier)
+        (type_constraint
+          (generic_type
+            (type_identifier)
+            (type_arguments
+              (type_identifier))))))
+    (parameter_list
+      (parameter_declaration
+        (identifier)
+        (type_identifier)))
+    (block)))
+
+================================
+TypeParamDecl: interface literal
+================================
+
+package main
+
+func Show[T interface{ String() string }](x T) string {
+	return x.String()
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (type_parameter_list
+      (type_parameter_declaration
+        (type_identifier)
+        (type_constraint
+          (interface_type
+            (method_elem
+              (field_identifier)
+              (parameter_list)
+              (type_identifier))))))
+    (parameter_list
+      (parameter_declaration
+        (identifier)
+        (type_identifier)))
+    (type_identifier)
+    (block
+      (return_statement
+        (expression_list
+          (call_expression
+            (selector_expression
+              (identifier)
+              (field_identifier))
+            (argument_list)))))))
+
+========================
+TypeParamDecl: qualified
+========================
+
+package main
+
+func Min[T cmp.Ordered](a, b T) T {
+	return a
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (type_parameter_list
+      (type_parameter_declaration
+        (type_identifier)
+        (type_constraint
+          (qualified_type
+            (package_identifier)
+            (type_identifier)))))
+    (parameter_list
+      (parameter_declaration
+        (identifier)
+        (identifier)
+        (type_identifier)))
+    (type_identifier)
+    (block
+      (return_statement
+        (expression_list
+          (identifier))))))
+
+==========================
+TypeParamDecl: tilde union
+==========================
+
+package main
+
+func Sum[T ~int | ~float64](xs []T) T {
+	var total T
+	return total
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (type_parameter_list
+      (type_parameter_declaration
+        (type_identifier)
+        (type_constraint
+          (underlying_type
+            (type_identifier))
+          (underlying_type
+            (type_identifier)))))
+    (parameter_list
+      (parameter_declaration
+        (identifier)
+        (slice_type
+          (type_identifier))))
+    (type_identifier)
+    (block
+      (var_declaration
+        (var_spec
+          (identifier)
+          (type_identifier)))
+      (return_statement
+        (expression_list
+          (identifier))))))
+
+====================
+TypeParamDecl: union
+====================
+
+package main
+
+func Sum[T int | float64](xs []T) T {
+	var total T
+	return total
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (type_parameter_list
+      (type_parameter_declaration
+        (type_identifier)
+        (type_constraint
+          (type_identifier)
+          (type_identifier))))
+    (parameter_list
+      (parameter_declaration
+        (identifier)
+        (slice_type
+          (type_identifier))))
+    (type_identifier)
+    (block
+      (var_declaration
+        (var_spec
+          (identifier)
+          (type_identifier)))
+      (return_statement
+        (expression_list
+          (identifier))))))

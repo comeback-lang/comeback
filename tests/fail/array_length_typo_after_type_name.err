@@ -1,0 +1,12 @@
+error[E0201]: undefined name `n`
+  at fail/array_length_typo_after_type_name.cb:7:10
+  |
+7 | type Row[n * 2]int
+  |          ^ nothing with this name is declared
+  |
+help: a constant with a similar name exists
+  |
+7 | type Row[N * 2]int
+  |          ~
+
+cb: found 1 error; run `cb explain E0201` to read more about it

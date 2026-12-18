@@ -1,0 +1,26 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Assign :=
+        left:
+          Ident m
+        right:
+          Call
+            function: Instance
+              type: Selector
+                operand: Ident maps
+                name: Ident New
+              arguments:
+                Ident string
+                SliceType
+                  element: Ident int
+      ExprStmt
+        Call
+          function: Ident println
+          arguments:
+            Call
+              function: Ident len
+              arguments:
+                Ident m

@@ -155,7 +155,12 @@ func (c *checker) exprNode(node int32) operand {
 		return operand{mode: modeType, typ: t}
 	case syntax.NodeFuncLit:
 		return c.funcLit(node)
-	case syntax.NodeOptionalType, syntax.NodeInterfaceType, syntax.NodePointerType, syntax.NodeFuncType:
+	case syntax.NodeInstance:
+		return c.instanceExpr(node)
+	case syntax.NodeOptionalType, syntax.NodeResultType, syntax.NodeInterfaceType, syntax.NodePointerType, syntax.NodeFuncType:
+		if n.Kind == syntax.NodeOptionalType && c.questionOnValue(node) {
+			return invalid()
+		}
 		t := c.typ(node)
 		if t == types.Invalid {
 			return invalid()

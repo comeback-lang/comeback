@@ -1,0 +1,8 @@
+File package=main
+
+error[E0101]: expected a type, found end of line
+  at EmbeddedField/instance_with_space.cb:4:12
+  |
+4 |     List [int]
+  |          ~~~~~ this starts an array type
+  |               ^ the element type of an array goes here

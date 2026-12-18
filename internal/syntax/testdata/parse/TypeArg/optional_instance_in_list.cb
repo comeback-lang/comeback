@@ -1,0 +1,6 @@
+package main
+
+func main() {
+	o := Pair[List[int]?, Pair[int, bool]?]{}
+	println(o)
+}

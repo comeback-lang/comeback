@@ -1,0 +1,10 @@
+File package=main
+  TypeDecl
+    TypeSpec
+      name: Ident Integer
+      type: InterfaceType
+        Union
+          Tilde
+            type: Ident int
+          Tilde
+            type: Ident int64

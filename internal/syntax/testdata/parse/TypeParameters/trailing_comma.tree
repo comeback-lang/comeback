@@ -1,0 +1,23 @@
+File package=main
+  TypeDecl
+    TypeSpec
+      name: Ident Tree
+      type: StructType
+        Field
+          names:
+            Ident root
+          type: PointerType
+            element: Instance
+              type: Ident Node
+              arguments:
+                Ident K
+                Ident V
+      typeparams:
+        TypeParam
+          names:
+            Ident K
+          constraint: Ident comparable
+        TypeParam
+          names:
+            Ident V
+          constraint: Ident any

@@ -1,0 +1,6 @@
+package main
+
+func main() {
+	p := Zero[*int, string]()
+	println(p)
+}

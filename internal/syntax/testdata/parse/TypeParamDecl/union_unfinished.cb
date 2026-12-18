@@ -1,0 +1,5 @@
+package main
+
+func Sum[T int |](xs []T) T {
+	return xs[0]
+}

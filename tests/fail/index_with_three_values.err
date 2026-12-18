@@ -1,0 +1,9 @@
+error[E0418]: an index is one value, but 3 were given
+  at fail/index_with_three_values.cb:5:22
+  |
+5 |     println(ages["Ada", 0, 1] or { 0 })
+  |                         ^^^^ unexpected
+  |
+note: a list in brackets gives type arguments to a function or a type that has type parameters; `ages` is a value of the type `map[string]int`
+
+cb: found 1 error; run `cb explain E0418` to read more about it

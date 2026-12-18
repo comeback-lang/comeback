@@ -1,0 +1,5 @@
+package main
+
+func (l List[T]) Fold[A any](start A, f func(A, T) A) A {
+	return start
+}

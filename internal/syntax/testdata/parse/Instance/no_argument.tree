@@ -1,0 +1,13 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Bad
+
+error[E0101]: expected a type argument, found `,`
+  at Instance/no_argument.cb:4:19
+  |
+4 |     println(Map[int, , string](xs))
+  |                ~ the list starts here
+  |                      ^ a type argument goes here

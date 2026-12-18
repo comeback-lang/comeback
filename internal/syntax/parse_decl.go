@@ -302,15 +302,305 @@ func (p *parser) varSpec(keyword Token, grouped bool) (int32, bool) {
 // startsTypeParameters reports whether the `[` at the current token opens a list of type
 // parameters, as in `type List[T any]`, and not an array or slice type, as in
 // `type Row [N]int`.
+//
+// The two are told apart as Go's compiler tells them apart. `[P C` with two names, or
+// with something after the name that no expression goes on with, is a list of type
+// parameters, and so is `[P [`. `[P *C]` and `[P (C)]` are the lengths of arrays, a
+// product and a call, unless a comma follows inside the brackets or a term of what
+// follows is written as only a type is: `type T[P *C, Q any]`, `type T[P *[]int]`,
+// `type T[P *C | ~int]`. A composite literal is no such term, so `[len([3]int{})]byte`
+// is an array.
 func (p *parser) startsTypeParameters() bool {
 	if p.tok().Kind != LeftBracket || p.peek().Kind != Ident {
 		return false
 	}
 	switch p.peekAt(2).Kind {
-	case Ident, Comma, Interface, Tilde, Mul, LeftBracket, Map, Func, Chan, Struct:
+	case Ident, Comma, Interface, Tilde, Map, Func, Chan, Struct, LeftBracket:
 		return true
+	case Mul, LeftParen:
+		end := p.closing(p.pos)
+		if end < 0 {
+			return false
+		}
+		depth := 0
+		for i := p.pos; i < end; i++ {
+			switch p.toks[i].Kind {
+			case LeftParen, LeftBracket, LeftBrace:
+				depth++
+			case RightParen, RightBracket, RightBrace:
+				depth--
+			case Comma:
+				if depth == 1 {
+					return true
+				}
+			}
+		}
+		if p.peekAt(2).Kind == Mul {
+			return p.typeTermIn(p.pos+3, end)
+		}
+		inner := p.closing(p.pos + 2)
+		if inner < 0 || inner > end {
+			return false
+		}
+		if p.typeTermIn(p.pos+3, inner) {
+			return true
+		}
+		return p.toks[inner+1].Kind == Or && p.typeTermIn(inner+2, end)
 	}
 	return false
+}
+
+// closing returns the index of the token that closes the bracket at token i, or -1
+// when the file ends first.
+func (p *parser) closing(i int) int {
+	depth := 0
+	for ; i < len(p.toks); i++ {
+		switch p.toks[i].Kind {
+		case LeftParen, LeftBracket, LeftBrace:
+			depth++
+		case RightParen, RightBracket, RightBrace:
+			depth--
+			if depth == 0 {
+				return i
+			}
+		case EOF:
+			return -1
+		}
+	}
+	return -1
+}
+
+// kindAt returns the kind of token i, and EOF past the last one.
+func (p *parser) kindAt(i int) Kind {
+	if i < 0 || i >= len(p.toks) {
+		return EOF
+	}
+	return p.toks[i].Kind
+}
+
+// typeTermIn reports whether the tokens from i up to end hold, between `|`, a term that
+// is written as only a type is: a `~T` term, or a slice, array, map, function, channel,
+// struct or interface type that ends where the term ends. `[3]int{}` is a literal and
+// `[]byte(s)` a conversion, so neither is one; a name and `*T` are none either, since an
+// expression is written the same way.
+func (p *parser) typeTermIn(i int, end int) bool {
+	for i < end {
+		stop := i
+		depth := 0
+		for stop < end && (depth > 0 || p.toks[stop].Kind != Or) {
+			switch p.toks[stop].Kind {
+			case LeftParen, LeftBracket, LeftBrace:
+				depth++
+			case RightParen, RightBracket, RightBrace:
+				depth--
+			}
+			stop++
+		}
+		switch p.toks[i].Kind {
+		case Tilde:
+			return true
+		case LeftBracket, Map, Func, Chan, Struct, Interface:
+			if p.typeEnd(i, 0) == stop {
+				return true
+			}
+		case LeftParen:
+			if inner := p.closing(i); inner == stop-1 && p.typeTermIn(i+1, inner) {
+				return true
+			}
+		}
+		i = stop + 1
+	}
+	return false
+}
+
+// typeEnd returns the index of the token after the type that starts at token i, or -1
+// when no type is written there. It follows the shape of a type and reads no names.
+func (p *parser) typeEnd(i int, depth int) int {
+	if depth > 64 {
+		return -1
+	}
+	switch p.kindAt(i) {
+	case Ident:
+		i++
+		if p.kindAt(i) == Period && p.kindAt(i+1) == Ident {
+			i += 2
+		}
+		if p.kindAt(i) == LeftBracket && p.toks[i].Span.Start == p.toks[i-1].Span.End {
+			i = p.closing(i) + 1
+		}
+	case Mul, Chan:
+		i = p.typeEnd(i+1, depth+1)
+	case LeftBracket:
+		i = p.closing(i)
+		if i >= 0 {
+			i = p.typeEnd(i+1, depth+1)
+		}
+	case Map:
+		if p.kindAt(i+1) != LeftBracket {
+			return -1
+		}
+		i = p.closing(i + 1)
+		if i >= 0 {
+			i = p.typeEnd(i+1, depth+1)
+		}
+	case Struct, Interface:
+		if p.kindAt(i+1) != LeftBrace {
+			return -1
+		}
+		i = p.closing(i+1) + 1
+	case LeftParen:
+		i = p.closing(i) + 1
+	case Func:
+		if p.kindAt(i+1) != LeftParen {
+			return -1
+		}
+		i = p.closing(i+1) + 1
+		if i <= 0 {
+			return -1
+		}
+		if p.kindAt(i) == LeftParen {
+			i = p.closing(i) + 1
+		} else if result := p.typeEnd(i, depth+1); result > 0 {
+			i = result
+		}
+		if i > 0 && p.kindAt(i) == Not {
+			i = p.typeEnd(i+1, depth+1)
+		}
+	default:
+		return -1
+	}
+	if i <= 0 {
+		return -1
+	}
+	for p.kindAt(i) == Question {
+		i++
+	}
+	return i
+}
+
+// TypeParameters = "[" TypeParamDecl { "," TypeParamDecl } [ "," ] "]" .
+// TypeParamDecl  = IdentifierList TypeUnion .
+//
+// The list of type parameters of a function, a method or a type, read at its `[`. what
+// names the declaration for the messages.
+func (p *parser) typeParams(what string) (int32, bool) {
+	open := p.tok()
+	p.advance()
+	p.parens++
+	groups := []int32{}
+	if p.tok().Kind == RightBracket {
+		p.fail(diag.Diagnostic{
+			Code:    diag.UnexpectedToken,
+			Message: "the list of type parameters is empty",
+			Primary: diag.Label{Span: source.Span{Start: open.Span.Start, End: p.tok().Span.End}, Text: "expected a type parameter, as in `[T any]`"},
+			Notes:   []string{"brackets after the name of a " + what + " hold its type parameters, each a name and the constraint its type arguments satisfy"},
+			Fixes:   []diag.Fix{{Span: source.Span{Start: open.Span.Start, End: p.tok().Span.End}, Replacement: "", Text: "remove the brackets"}},
+		})
+		return 0, false
+	}
+	for {
+		start := p.tok().Span.Start
+		if p.tok().Kind != Ident {
+			d := p.expected("the name of a type parameter", "a type parameter is a name and its constraint, as in `T any`")
+			d.Related = []diag.Label{{Span: open.Span, Text: "the list of type parameters starts here"}}
+			p.fail(d)
+			return 0, false
+		}
+		names := []int32{p.ident()}
+		for p.tok().Kind == Comma && p.peek().Kind == Ident {
+			p.advance()
+			names = append(names, p.ident())
+		}
+		if k := p.tok().Kind; k == RightBracket || k == Comma {
+			// `[T]`, `[T, U]`, `[T any, U]`: Go asks for the constraint too.
+			last := p.tree.Nodes[names[len(names)-1]]
+			text := p.tree.Name(names[len(names)-1])
+			p.fail(diag.Diagnostic{
+				Code:    diag.UnexpectedToken,
+				Message: "the type parameter `" + text + "` has no constraint",
+				Primary: diag.Label{Span: last.Span, Text: "expected a constraint after this"},
+				Notes:   []string{"a constraint says which types the parameter may stand for, and so what the " + what + " may do with a value of it; `any` admits every type"},
+				Fixes:   []diag.Fix{{Span: source.Span{Start: last.Span.End, End: last.Span.End}, Replacement: " any", Text: "admit every type"}},
+			})
+			return 0, false
+		}
+		if !p.startsType(p.tok()) && p.tok().Kind != Tilde {
+			d := p.expected("a constraint", "the constraint of `"+p.tree.Name(names[0])+"` goes here, as in `"+p.tree.Name(names[0])+" any`")
+			d.Related = []diag.Label{{Span: open.Span, Text: "the list of type parameters starts here"}}
+			p.fail(d)
+			return 0, false
+		}
+		constraint, ok := p.typeElem()
+		if !ok {
+			return 0, false
+		}
+		groups = append(groups, p.add(Node{Kind: NodeTypeParam, Span: p.span(start), A: p.addList(names), B: constraint}))
+		if !p.separator(open, "list of type parameters", "type parameter", RightBracket) {
+			return 0, false
+		}
+		if p.tok().Kind == RightBracket {
+			break
+		}
+	}
+	p.advance()
+	p.parens--
+	return p.addList(groups), true
+}
+
+// TypeUnion = TypeTerm { "|" TypeTerm } .
+// TypeTerm  = [ "~" ] PlainType .
+//
+// A constraint as it is written in a list of type parameters: one type, or a union of
+// terms. One term without `~` is that type; anything else is a NodeUnion.
+func (p *parser) typeElem() (int32, bool) {
+	start := p.tok().Span.Start
+	terms := []int32{}
+	tilde := false
+	for {
+		term, marked, ok := p.typeTerm(len(terms) > 0)
+		if !ok {
+			return 0, false
+		}
+		tilde = tilde || marked
+		terms = append(terms, term)
+		if p.tok().Kind != Or {
+			break
+		}
+		p.advance()
+	}
+	if len(terms) == 1 && !tilde {
+		return terms[0], true
+	}
+	return p.add(Node{Kind: NodeUnion, Span: p.span(start), A: p.addList(terms)}), true
+}
+
+// typeTerm reads one term of a union; after says that a `|` stands before it. The
+// second result says that the term is written with `~`.
+func (p *parser) typeTerm(after bool) (int32, bool, bool) {
+	start := p.tok().Span.Start
+	tilde := p.tok().Kind == Tilde
+	if tilde {
+		p.advance()
+	}
+	if !p.startsType(p.tok()) {
+		what, label := "a type", "a term of a constraint is a type, as in `int | string`"
+		switch {
+		case tilde:
+			what, label = "a type after `~`", "`~T` stands for every type whose underlying type is `T`"
+		case after:
+			what, label = "a type after `|`", "the next term of the union goes here"
+		}
+		p.fail(p.expected(what, label))
+		return 0, false, false
+	}
+	term, ok := p.plainType()
+	if !ok {
+		return 0, false, false
+	}
+	if tilde {
+		term = p.add(Node{Kind: NodeTilde, Span: p.span(start), A: term})
+	}
+	return term, tilde, true
 }
 
 // startsEnum reports whether the current token starts a closed enum: `enum` followed by
@@ -540,7 +830,9 @@ func (p *parser) enumMember() (int32, bool) {
 	return p.add(Node{Kind: NodeConstSpec, Span: p.span(start), A: p.addList(names), B: typ, C: p.addList(values)}), true
 }
 
-// TypeSpec = identifier [ "=" ] Type .
+// TypeSpec       = identifier ( "=" Type | [ TypeParameters ] Type | EnumType ) .
+// TypeParameters = "[" TypeParamDecl { "," TypeParamDecl } [ "," ] "]" .
+// TypeParamDecl  = IdentifierList TypeUnion .
 func (p *parser) typeSpec(keyword Token, grouped bool) (int32, bool) {
 	if !p.declared(keyword, grouped, "type", "type Celsius float64") {
 		return 0, false
@@ -548,9 +840,40 @@ func (p *parser) typeSpec(keyword Token, grouped bool) (int32, bool) {
 	start := p.tok().Span.Start
 	name := p.ident()
 	flag := uint16(0)
+	tparams := int32(0)
 	if p.startsTypeParameters() {
-		p.unsupportedWithHelp(p.group(), "type parameters", []string{"declare the type for the concrete types it is used with"})
-		return 0, false
+		list := p.group()
+		params, ok := p.typeParams("type")
+		if !ok {
+			return 0, false
+		}
+		tparams = params
+		if p.tok().Kind == Assign {
+			// Go has generic aliases since 1.24; comeback does not (decision 1 of the
+			// plan of milestone 8).
+			text := p.tree.Name(name)
+			p.fail(diag.Diagnostic{
+				Code:    diag.UnexpectedToken,
+				Message: "the alias `" + text + "` has type parameters",
+				Primary: diag.Label{Span: list, Text: "an alias takes no type parameters"},
+				Related: []diag.Label{{Span: p.tok().Span, Text: "`=` makes `" + text + "` another name for one type"}},
+				Notes:   []string{"an alias is a second name for a type that exists; a type with type parameters is a new type for each list of type arguments"},
+				Help:    []string{"declare a type of its own, without `=`, or name one instance: `type " + text + " = ...` with the type arguments written out"},
+			})
+			return 0, false
+		}
+		if p.startsEnum() {
+			text := p.tree.Name(name)
+			p.fail(diag.Diagnostic{
+				Code:    diag.UnexpectedToken,
+				Message: "the enum `" + text + "` has type parameters",
+				Primary: diag.Label{Span: list, Text: "an enum takes no type parameters"},
+				Related: []diag.Label{{Span: p.tok().Span, Text: "`enum` makes `" + text + "` one type with the members listed here"}},
+				Notes:   []string{"the members of an enum are constants of the package, each of the type `" + text + "`; with type parameters there would be a type for each list of type arguments, and no one type for a member to have"},
+				Fixes:   []diag.Fix{{Span: list, Replacement: "", Text: "remove the type parameters"}},
+			})
+			return 0, false
+		}
 	}
 	if p.tok().Kind == Assign {
 		flag = FlagAlias
@@ -566,7 +889,7 @@ func (p *parser) typeSpec(keyword Token, grouped bool) (int32, bool) {
 		if !ok {
 			return 0, false
 		}
-		return p.add(Node{Kind: NodeTypeSpec, Span: p.span(start), A: name, B: typ}), true
+		return p.add(Node{Kind: NodeTypeSpec, Span: p.span(start), A: name, B: typ, C: tparams}), true
 	}
 	if k := p.tok().Kind; k == Semicolon || k == RightParen || k == EOF {
 		text := p.tree.Name(name)
@@ -582,13 +905,13 @@ func (p *parser) typeSpec(keyword Token, grouped bool) (int32, bool) {
 	if !ok {
 		return 0, false
 	}
-	return p.add(Node{Kind: NodeTypeSpec, Flag: flag, Span: p.span(start), A: name, B: typ}), true
+	return p.add(Node{Kind: NodeTypeSpec, Flag: flag, Span: p.span(start), A: name, B: typ, C: tparams}), true
 }
 
 // ---- Functions and methods
 
-// FunctionDecl = [ "unsafe" ] "func" identifier Signature Block .
-// MethodDecl   = [ "unsafe" ] "func" Receiver identifier Signature Block .
+// FunctionDecl = [ "unsafe" ] "func" identifier [ TypeParameters ] Signature Block .
+// MethodDecl   = [ "unsafe" ] "func" Receiver identifier [ TypeParameters ] Signature Block .
 //
 // The declaration starts at start: at `func`, or at the `unsafe` before it, which the
 // caller has consumed and which flag says.
@@ -614,9 +937,13 @@ func (p *parser) funcDecl(start int, flag uint16) (int32, bool) {
 		return 0, false
 	}
 	name := p.ident()
+	tparams, listStart := int32(0), p.tok().Span.Start
 	if p.tok().Kind == LeftBracket {
-		p.unsupportedWithHelp(p.group(), "type parameters", []string{"write the " + what + " for the concrete types it is used with"})
-		return 0, false
+		params, ok := p.typeParams(what)
+		if !ok {
+			return 0, false
+		}
+		tparams = params
 	}
 	if p.tok().Kind != LeftParen {
 		p.fail(p.expected("`(`", "a "+what+" name is followed by its parameter list"))
@@ -625,6 +952,12 @@ func (p *parser) funcDecl(start int, flag uint16) (int32, bool) {
 	signature, single, ok := p.signature()
 	if !ok {
 		return 0, false
+	}
+	if tparams != 0 {
+		// The type parameters belong to the signature, which reaches from their `[`.
+		sig := p.tree.Nodes[signature]
+		sig.D, sig.Span.Start = tparams, listStart
+		p.tree.Nodes[signature] = sig
 	}
 	signatureEnd := p.previousEnd(start)
 	if !p.openBrace(start, "a function body", "the signature", "declaration") {

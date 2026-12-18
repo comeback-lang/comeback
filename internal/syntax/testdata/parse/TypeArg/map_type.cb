@@ -1,0 +1,6 @@
+package main
+
+func main() {
+	m := Zero[map[string]int, bool]()
+	println(len(m))
+}

@@ -1,0 +1,25 @@
+error[E0101]: the type parameter `T` has no constraint
+  at fail/type_parameters_without_constraint.cb:4:12
+  |
+4 | func First[T](xs []T) T {
+  |            ^ expected a constraint after this
+  |
+note: a constraint says which types the parameter may stand for, and so what the function may do with a value of it; `any` admits every type
+help: admit every type
+  |
+4 | func First[T any](xs []T) T {
+  |              +++
+
+error[E0101]: the type parameter `V` has no constraint
+  at fail/type_parameters_without_constraint.cb:8:25
+  |
+8 | type Pair[K comparable, V] struct {
+  |                         ^ expected a constraint after this
+  |
+note: a constraint says which types the parameter may stand for, and so what the type may do with a value of it; `any` admits every type
+help: admit every type
+  |
+8 | type Pair[K comparable, V any] struct {
+  |                           +++
+
+cb: found 2 errors; run `cb explain E0101` to read more about the first

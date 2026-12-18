@@ -1,0 +1,15 @@
+package main
+
+// Each type parameter has a constraint: `any` where every type will do.
+func First[T](xs []T) T {
+	return xs[0]
+}
+
+type Pair[K comparable, V] struct {
+	key K
+	val V
+}
+
+func main() {
+	println(1)
+}

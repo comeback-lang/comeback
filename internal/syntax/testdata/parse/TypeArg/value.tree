@@ -1,0 +1,14 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      ExprStmt
+        Call
+          function: Ident println
+          arguments:
+            Index
+              operand: Ident xs
+              index: Binary +
+                Ident i
+                Int 1

@@ -259,6 +259,10 @@ func (c *checker) noSuchName(node int32, t types.Type, name string, literal stri
 	at := node
 	if literal == "" {
 		at = c.tree.Node(node).B
+		if c.leftMethods[name] {
+			// A method with type parameters: reported where it is declared.
+			return
+		}
 	}
 	candidates := T.Names(t, c.at)
 	what := "field or method"
@@ -579,10 +583,13 @@ func (c *checker) index(node int32) operand {
 		}
 		return operand{mode: modeType, typ: t}
 	}
+	if c.namesLeftOut(n.A) {
+		c.argsNotYet(node)
+		return invalid()
+	}
 	x := c.expr(n.A)
 	if x.mode == modeType {
-		c.expr(n.B)
-		c.notYet(n.Span, "generic types", []string{})
+		c.argsNotYet(node)
 		return invalid()
 	}
 	if c.entryInPlace(node, x) {
@@ -661,7 +668,18 @@ func (c *checker) index(node int32) operand {
 		}
 		return operand{mode: modeMapEntry, typ: T.Elem(x.typ), root: x.root}
 	}
-	c.expr(n.B)
+	if y := c.expr(n.B); y.mode == modeType && T.Under(x.typ) == types.KindFunc {
+		// `double[int](2)`: a type argument for a function that takes none.
+		list := source.Span{Start: c.span(n.A).End, End: n.Span.End}
+		c.report(diag.Diagnostic{
+			Code:    diag.InvalidIndex,
+			Message: "`" + c.text(n.A) + "` takes no type arguments, but " + given(1),
+			Primary: diag.Label{Span: list, Text: "unexpected"},
+			Notes:   []string{"a list in brackets gives type arguments to a function that has type parameters; `" + c.text(n.A) + "` is a function without them, of the type `" + c.typeName(x.typ) + "`"},
+			Fixes:   []diag.Fix{{Span: list, Replacement: "", Text: "remove the brackets"}},
+		})
+		return invalid()
+	}
 	d := diag.Diagnostic{
 		Code:    diag.InvalidIndex,
 		Message: "`" + c.text(n.A) + "` is " + c.describe(x) + " and has no elements to index",
@@ -817,6 +835,10 @@ func (c *checker) composite(node int32, hint types.Type) operand {
 		}
 		t, counted = T.Array(elem, 0), true
 	default:
+		if c.valueBeforeBrace(n.A) {
+			c.elementsOnly(n.B)
+			return invalid()
+		}
 		t = c.typ(n.A)
 		if t == types.Invalid {
 			c.elementsOnly(n.B)

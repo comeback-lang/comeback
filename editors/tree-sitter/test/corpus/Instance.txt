@@ -1,0 +1,390 @@
+===============================
+Instance: block after in header
+===============================
+
+package main
+
+func main() {
+	for _, row := range Rows[int, string] {
+		println(row)
+	}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (for_statement
+        (range_clause
+          (expression_list
+            (identifier)
+            (identifier))
+          (instance_expression
+            (identifier)
+            (type_arguments
+              (identifier)
+              (identifier))))
+        (block
+          (expression_statement
+            (call_expression
+              (identifier)
+              (argument_list
+                (identifier)))))))))
+
+================
+Instance: called
+================
+
+package main
+
+func main() {
+	names := Map[int, string](ids, name)
+	println(len(names))
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (call_expression
+            (instance_expression
+              (identifier)
+              (type_arguments
+                (identifier)
+                (identifier)))
+            (argument_list
+              (identifier)
+              (identifier)))))
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (call_expression
+              (identifier)
+              (argument_list
+                (identifier)))))))))
+
+=================
+Instance: literal
+=================
+
+package main
+
+func main() {
+	p := Pair[string, int]{"a", 1}
+	println(p.key)
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (composite_literal
+            (generic_type
+              (type_identifier)
+              (type_arguments
+                (type_identifier)
+                (type_identifier)))
+            (literal_value
+              (literal_element
+                (interpreted_string_literal
+                  (string_content)))
+              (literal_element
+                (int_literal))))))
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (selector_expression
+              (identifier)
+              (field_identifier))))))))
+
+================================
+Instance: literal in parentheses
+================================
+
+package main
+
+func main() {
+	if p == (Pair[string, int]{"a", 1}) {
+		println(1)
+	}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (if_statement
+        (binary_expression
+          (identifier)
+          (parenthesized_expression
+            (composite_literal
+              (generic_type
+                (type_identifier)
+                (type_arguments
+                  (type_identifier)
+                  (type_identifier)))
+              (literal_value
+                (literal_element
+                  (interpreted_string_literal
+                    (string_content)))
+                (literal_element
+                  (int_literal))))))
+        (block
+          (expression_statement
+            (call_expression
+              (identifier)
+              (argument_list
+                (int_literal)))))))))
+
+================
+Instance: nested
+================
+
+package main
+
+func main() {
+	t := Tree[string, List[Pair[int, bool]]]{}
+	println(t)
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (composite_literal
+            (generic_type
+              (type_identifier)
+              (type_arguments
+                (type_identifier)
+                (generic_type
+                  (type_identifier)
+                  (type_arguments
+                    (generic_type
+                      (type_identifier)
+                      (type_arguments
+                        (type_identifier)
+                        (type_identifier)))))))
+            (literal_value))))
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (identifier)))))))
+
+===================
+Instance: of values
+===================
+
+package main
+
+func main() {
+	println(grid[i, j])
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (instance_expression
+              (identifier)
+              (type_arguments
+                (identifier)
+                (identifier)))))))))
+
+========================
+Instance: one with comma
+========================
+
+package main
+
+func main() {
+	println(Zero[int,]())
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (call_expression
+              (instance_expression
+                (identifier)
+                (type_arguments
+                  (identifier)))
+              (argument_list))))))))
+
+===================
+Instance: qualified
+===================
+
+package main
+
+func main() {
+	m := maps.New[string, []int]()
+	println(len(m))
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (call_expression
+            (instance_expression
+              (selector_expression
+                (identifier)
+                (field_identifier))
+              (type_arguments
+                (identifier)
+                (slice_type
+                  (type_identifier))))
+            (argument_list))))
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (call_expression
+              (identifier)
+              (argument_list
+                (identifier)))))))))
+
+========================
+Instance: trailing comma
+========================
+
+package main
+
+func main() {
+	p := Zero[
+		Pair[string, int],
+	]()
+	println(p)
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (call_expression
+            (instance_expression
+              (identifier)
+              (type_arguments
+                (instance_expression
+                  (identifier)
+                  (type_arguments
+                    (identifier)
+                    (identifier)))))
+            (argument_list))))
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (identifier)))))))
+
+=============
+Instance: two
+=============
+
+package main
+
+func main() {
+	var f = Map[int, string]
+	println(f)
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (var_declaration
+        (var_spec
+          (identifier)
+          (expression_list
+            (instance_expression
+              (identifier)
+              (type_arguments
+                (identifier)
+                (identifier))))))
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (identifier)))))))

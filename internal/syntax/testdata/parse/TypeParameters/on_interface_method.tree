@@ -1,0 +1,10 @@
+File package=main
+
+error[E0101]: the method `Map` of an interface has type parameters
+  at TypeParameters/on_interface_method.cb:4:5
+  |
+4 |     Map[T any](x T) T
+  |        ^^^^^^^ a method that an interface asks for takes no type parameters
+  |
+note: an interface value finds its methods in a table with one entry for each method, and a method with type parameters would need an entry for every list of type arguments, which is not known when the table is made
+help: give the type parameters to the interface, as in `type Mapper[U any] interface { Map(...) }`, or write a function that takes the interface value

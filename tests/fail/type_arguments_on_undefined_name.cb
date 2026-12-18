@@ -1,0 +1,8 @@
+package main
+
+func main() {
+	a := Missing[int]{}
+	b := Missing[int, string]{}
+	var c Missing[int]
+	println(a, b, c)
+}

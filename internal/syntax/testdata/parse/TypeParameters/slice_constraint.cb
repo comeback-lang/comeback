@@ -1,0 +1,5 @@
+package main
+
+type Sorted[S []E, E Ordered] struct {
+	items S
+}

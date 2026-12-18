@@ -1,0 +1,5 @@
+package main
+
+type Ref[P *C, C any] struct {
+	p P
+}

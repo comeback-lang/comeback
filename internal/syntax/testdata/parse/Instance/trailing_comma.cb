@@ -1,0 +1,8 @@
+package main
+
+func main() {
+	p := Zero[
+		Pair[string, int],
+	]()
+	println(p)
+}

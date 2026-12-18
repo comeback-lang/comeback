@@ -1,0 +1,25 @@
+error[E0201]: undefined name `Missing`
+  at fail/type_arguments_on_undefined_name.cb:4:7
+  |
+4 |     a := Missing[int]{}
+  |          ^^^^^^^ nothing with this name is declared
+  |
+help: check the spelling, or declare a variable with this name before this line
+
+error[E0201]: undefined name `Missing`
+  at fail/type_arguments_on_undefined_name.cb:5:7
+  |
+5 |     b := Missing[int, string]{}
+  |          ^^^^^^^ nothing with this name is declared
+  |
+help: check the spelling, or declare a variable with this name before this line
+
+error[E0201]: undefined name `Missing`
+  at fail/type_arguments_on_undefined_name.cb:6:8
+  |
+6 |     var c Missing[int]
+  |           ^^^^^^^ nothing with this name is declared
+  |
+help: check the spelling, or declare a variable with this name before this line
+
+cb: found 3 errors; run `cb explain E0201` to read more about the first

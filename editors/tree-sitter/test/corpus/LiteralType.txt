@@ -194,3 +194,140 @@ func main() {
                 (int_literal))
               (literal_element
                 (int_literal)))))))))
+
+=====================
+LiteralType: instance
+=====================
+
+package main
+
+func main() {
+	v := Vec[int]{1, 2, 3}
+	println(len(v.items))
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (composite_literal
+            (generic_type
+              (type_identifier)
+              (type_arguments
+                (type_identifier)))
+            (literal_value
+              (literal_element
+                (int_literal))
+              (literal_element
+                (int_literal))
+              (literal_element
+                (int_literal))))))
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (call_expression
+              (identifier)
+              (argument_list
+                (selector_expression
+                  (identifier)
+                  (field_identifier))))))))))
+
+===============================
+LiteralType: instance qualified
+===============================
+
+package main
+
+func main() {
+	v := vecs.Vec[int]{}
+	println(len(v.items))
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (composite_literal
+            (generic_type
+              (qualified_type
+                (package_identifier)
+                (type_identifier))
+              (type_arguments
+                (type_identifier)))
+            (literal_value))))
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (call_expression
+              (identifier)
+              (argument_list
+                (selector_expression
+                  (identifier)
+                  (field_identifier))))))))))
+
+=======================================
+LiteralType: index then block in header
+=======================================
+
+package main
+
+func main() {
+	if flags[i] {
+		println(1)
+	}
+	for range rows[0] {
+	}
+	switch kinds[i] {
+	}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (if_statement
+        (index_expression
+          (identifier)
+          (identifier))
+        (block
+          (expression_statement
+            (call_expression
+              (identifier)
+              (argument_list
+                (int_literal))))))
+      (for_statement
+        (range_clause
+          (index_expression
+            (identifier)
+            (int_literal)))
+        (block))
+      (expression_switch_statement
+        (index_expression
+          (identifier)
+          (identifier))))))
+

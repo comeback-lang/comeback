@@ -1,0 +1,18 @@
+package main
+
+type Node struct {
+	n int
+}
+
+// As in Go, `[P *Node]` after the name of a type is the length of an array, `P * Node`.
+type Ref[P *Node] struct {
+	p P
+}
+
+type Wrap[Q (Node)] struct {
+	q Q
+}
+
+func main() {
+	println(1)
+}

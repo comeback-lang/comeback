@@ -1,0 +1,13 @@
+File package=main
+
+error[E0101]: the type parameter `T` has no constraint
+  at TypeParameters/no_constraint.cb:3:12
+  |
+3 | func First[T](xs []T) T {
+  |            ^ expected a constraint after this
+  |
+note: a constraint says which types the parameter may stand for, and so what the function may do with a value of it; `any` admits every type
+help: admit every type
+  |
+3 | func First[T any](xs []T) T {
+  |              +++

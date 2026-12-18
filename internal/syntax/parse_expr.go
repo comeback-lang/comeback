@@ -54,7 +54,7 @@ func (p *parser) binary(least int, what string) (int32, bool) {
 		}
 		p.advance()
 		if !p.startsExpression(p.tok()) {
-			p.valueAfter(op)
+			p.noValueAfter(op)
 			return 0, false
 		}
 		right, ok := p.binary(level+1, "an expression")
@@ -222,7 +222,7 @@ func (p *parser) prefixed(what string) (int32, bool) {
 		}
 		p.advance()
 		if !p.startsExpression(p.tok()) {
-			p.valueAfter(tok)
+			p.noValueAfter(tok)
 			return 0, false
 		}
 		operand, ok := p.unary("an expression")
@@ -249,7 +249,8 @@ func (p *parser) prefixed(what string) (int32, bool) {
 
 // PrimaryExpr = Operand | Conversion | PrimaryExpr Selector | PrimaryExpr Index |
 //
-//	PrimaryExpr Slice | PrimaryExpr Arguments | PrimaryExpr TypeAssertion .
+//	PrimaryExpr Instance | PrimaryExpr Slice | PrimaryExpr Arguments |
+//	PrimaryExpr TypeAssertion .
 //
 // TypeAssertion = "." "(" PlainType ")" .
 //
@@ -259,7 +260,8 @@ func (p *parser) prefixed(what string) (int32, bool) {
 // OperandName = identifier .
 // Conversion  = PlainType "(" Expression [ "," ] ")" .
 // Selector    = "." identifier .
-// Index       = "[" Expression "]" .
+// Index       = "[" TypeArg "]" .
+// Instance    = "[" TypeArg "," { TypeArg "," } [ TypeArg ] "]" .
 // Slice       = "[" [ Expression ] ":" [ Expression ] "]" .
 //
 // A conversion is parsed as a call whose function is a type. The `?` of an optional type
@@ -302,6 +304,14 @@ func (p *parser) primary(what string) (int32, bool) {
 		p.noLit = outer
 		if !ok {
 			return 0, false
+		}
+		if p.tok().Kind == Not && p.parens == p.listParens+1 && p.braces == p.listBraces {
+			// `F[(int ! error)]`: a result type in parentheses as a type argument.
+			failure, ok := p.errorType()
+			if !ok {
+				return 0, false
+			}
+			inner = p.add(Node{Kind: NodeResultType, Span: p.span(p.start(inner)), A: inner, B: failure})
 		}
 		if p.tok().Kind != RightParen {
 			d := p.expected("`)`", "the parenthesis is still open here")
@@ -354,7 +364,7 @@ func (p *parser) primary(what string) (int32, bool) {
 			node, ok = p.index(node)
 		case tok.Kind == LeftBrace && p.literalType(node):
 			node, ok = p.literalValue(node)
-		case tok.Kind == LeftBrace && p.tree.Nodes[node].Kind == NodeIdent && p.literalInHeader(node, false):
+		case tok.Kind == LeftBrace && p.headerName(node) && p.literalInHeader(node, false):
 			ok = false
 		case tok.Kind == Float && tok.Span.Start == p.previousEnd(0) && p.file.Text[tok.Span.Start] == '.':
 			// `p.1` reaches the parser as the name `p` and the number `.1`.
@@ -386,6 +396,14 @@ func (p *parser) primary(what string) (int32, bool) {
 				})
 				ok = false
 				break
+			}
+			inList := p.parens == p.listParens && p.braces == p.listBraces
+			inParens := p.parens == p.listParens+1 && p.braces == p.listBraces
+			if next := p.peek().Kind; passes && (k == NodeIndex || k == NodeInstance) && p.namesType(node) &&
+				((inList && (next == RightBracket || next == Comma || next == Not)) || (inParens && next == RightParen)) {
+				// `F[G[int]?]`: an optional type as a type argument, or `xs[ys[i]?]`
+				// with the `?` of another language. The checker knows which.
+				passes = false
 			}
 			if passes {
 				d := diag.Diagnostic{
@@ -481,6 +499,19 @@ func (p *parser) funcLit() (int32, bool) {
 		})
 		return 0, false
 	}
+	if p.tok().Kind == LeftBracket && p.afterBrackets(0).Kind == LeftParen {
+		// `func[T any](x T) T { ... }`: a literal is a value, and a function with type
+		// parameters is none until it has its type arguments.
+		p.fail(diag.Diagnostic{
+			Code:    diag.UnexpectedToken,
+			Message: "a function literal has no type parameters",
+			Primary: diag.Label{Span: p.group(), Text: "expected `(` here"},
+			Related: []diag.Label{{Span: keyword.Span, Text: "`func` starts a function literal, which is a value"}},
+			Notes:   []string{"a function with type parameters is a function for each list of type arguments, and no value until it is given one; a literal is a value where it is written"},
+			Help:    []string{"declare the function with a name at the top level of the file, where it can have type parameters; a literal inside a function with type parameters may use those"},
+		})
+		return 0, false
+	}
 	if p.tok().Kind != LeftParen {
 		d := p.expected("`(`", "the parameters of the function go here")
 		d.Related = []diag.Label{{Span: keyword.Span, Text: "`func` starts a function literal, as in `func(x int) int { return x + 1 }`"}}
@@ -549,10 +580,28 @@ func (p *parser) selector(operand int32) (int32, bool) {
 	return p.add(Node{Kind: NodeSelector, Span: span, A: operand, B: name}), true
 }
 
+// Index     = "[" TypeArg "]" .
+// Slice     = "[" [ Expression ] ":" [ Expression ] "]" .
+// Instance  = "[" TypeArg "," { TypeArg "," } [ TypeArg ] "]" .
+// TypeArg   = Expression | Type .
+//
+// With one operand in the brackets the form is an index, and the checker says whether
+// it indexes a value or gives a type argument, by what the operand in front is. With a
+// comma it is an instance. Each operand is read as an expression, which covers most
+// types, and goes on as a type where an expression cannot: at the `!` of a result type,
+// and at a `?` (see the postfix loop).
 func (p *parser) index(operand int32) (int32, bool) {
+	parens, braces := p.listParens, p.listBraces
+	node, ok := p.indexed(operand)
+	p.listParens, p.listBraces = parens, braces
+	return node, ok
+}
+
+func (p *parser) indexed(operand int32) (int32, bool) {
 	open := p.tok()
 	p.advance()
 	p.parens++
+	p.listParens, p.listBraces = p.parens, p.braces
 	outer := p.noLit
 	p.noLit = false
 	low := int32(0)
@@ -560,7 +609,42 @@ func (p *parser) index(operand int32) (int32, bool) {
 	window := false
 	ok := true
 	if p.tok().Kind != Colon {
-		low, ok = p.expression("an index")
+		low, ok = p.typeArg()
+	}
+	if ok && p.tok().Kind == Comma {
+		args := []int32{low}
+		for ok && p.tok().Kind == Comma {
+			p.advance()
+			if p.tok().Kind == RightBracket {
+				break
+			}
+			if !p.startsExpression(p.tok()) && !p.startsType(p.tok()) {
+				d := p.expected("a type argument", "a type argument goes here")
+				d.Related = []diag.Label{{Span: open.Span, Text: "the list starts here"}}
+				p.fail(d)
+				ok = false
+				break
+			}
+			low, ok = p.typeArg()
+			args = append(args, low)
+		}
+		p.noLit = outer
+		if !ok {
+			return 0, false
+		}
+		if p.tok().Kind != RightBracket {
+			d := p.expected("`,` or `]`", "the list is still open here")
+			d.Related = []diag.Label{{Span: open.Span, Text: "the list starts here"}}
+			if p.tok().Kind == Colon {
+				d.Notes = []string{"a list in brackets gives type arguments, as in `Pair[string, int]`; a window of a slice has one value on each side of its `:`"}
+			}
+			p.fail(d)
+			p.abandon(open)
+			return 0, false
+		}
+		p.advance()
+		p.parens--
+		return p.add(Node{Kind: NodeInstance, Span: p.span(p.start(operand)), A: operand, B: p.addList(args)}), true
 	}
 	if ok && p.tok().Kind == Colon {
 		window = true
@@ -608,20 +692,58 @@ func (p *parser) index(operand int32) (int32, bool) {
 	return p.add(Node{Kind: NodeIndex, Span: span, A: operand, B: low}), true
 }
 
+// typeArg parses one operand of the brackets that follow an operand: an expression, or
+// a type. An expression reads every type but a result type, whose `!` no expression has
+// after an operand; there the operand is the type of the value.
+func (p *parser) typeArg() (int32, bool) {
+	arg, ok := p.expression("an index")
+	if !ok {
+		return 0, false
+	}
+	if p.tok().Kind != Not {
+		return arg, true
+	}
+	failure, ok := p.errorType()
+	if !ok {
+		return 0, false
+	}
+	return p.add(Node{Kind: NodeResultType, Span: p.span(p.start(arg)), A: arg, B: failure}), true
+}
+
 // literalType reports whether a `{` after this operand opens a composite literal. After
-// a type it always does. After a name it does too, except in the header of an `if`,
-// `for` or `switch`, where the `{` opens the statement's block.
+// a type it always does. After a name it does too, and after a name with type arguments,
+// except in the header of an `if`, `for` or `switch`, where the `{` opens the
+// statement's block.
 func (p *parser) literalType(operand int32) bool {
 	switch p.tree.Nodes[operand].Kind {
 	case NodeArrayType, NodeSliceType, NodeMapType, NodeStructType:
 		return true
+	}
+	return !p.noLit && p.namesType(operand)
+}
+
+// namesType reports whether an operand is written as the name of a type is: a name, a
+// name of another package (`shapes.Point`), or one of these with type arguments
+// (`Pair[string, int]`).
+func (p *parser) namesType(operand int32) bool {
+	n := p.tree.Nodes[operand]
+	switch n.Kind {
 	case NodeIdent:
-		return !p.noLit
+		return true
 	case NodeSelector:
-		// A type of another package: `shapes.Point{1, 2}`.
-		return !p.noLit && p.tree.Nodes[p.tree.Nodes[operand].A].Kind == NodeIdent
+		return p.tree.Nodes[n.A].Kind == NodeIdent
+	case NodeIndex, NodeInstance:
+		k := p.tree.Nodes[n.A].Kind
+		return k == NodeIdent || (k == NodeSelector && p.namesType(n.A))
 	}
 	return false
+}
+
+// headerName reports whether an operand in the header of a statement may be the type of
+// a composite literal that was meant: a name, or a name with type arguments.
+func (p *parser) headerName(operand int32) bool {
+	k := p.tree.Nodes[operand].Kind
+	return k == NodeIdent || ((k == NodeIndex || k == NodeInstance) && p.namesType(operand))
 }
 
 // literalInHeader looks at a `{` that follows a name in the header of an `if`, `for` or
@@ -703,7 +825,7 @@ func (p *parser) headerGoesOn(i int) bool {
 }
 
 // CompositeLit = LiteralType LiteralValue .
-// LiteralType  = TypeName | ArrayType | SliceType | MapType | StructType .
+// LiteralType  = TypeName [ TypeArgs ] | ArrayType | SliceType | MapType | StructType .
 // LiteralValue = "{" [ ElementList [ "," ] ] "}" .
 // ElementList  = KeyedElement { "," KeyedElement } .
 // KeyedElement = [ Key ":" ] Element .

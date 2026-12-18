@@ -1,0 +1,12 @@
+error[E0418]: an index is one value, without a comma
+  at fail/index_with_comma.cb:5:14
+  |
+5 |     println(xs[1,])
+  |                 ^ unexpected
+  |
+help: remove the comma
+  |
+5 |     println(xs[1,])
+  |                 -
+
+cb: found 1 error; run `cb explain E0418` to read more about it

@@ -1,0 +1,29 @@
+error[E0418]: `double` takes no type arguments, but 2 were given
+  at fail/index_list_on_function.cb:8:16
+  |
+8 |     println(double[int, int](2))
+  |                   ^^^^^^^^^^ unexpected
+  |
+note: a list in brackets gives type arguments to a function that has type parameters; `double` is a function without them, of the type `func(int) int`
+help: remove the brackets
+  |
+8 |     println(double[int, int](2))
+  |                   ----------
+
+error[E0214]: `int` is a type, not a value
+  at fail/index_list_on_function.cb:8:17
+  |
+8 |     println(double[int, int](2))
+  |                    ^^^ a value is needed here
+  |
+help: to make a value of this type, convert one, as in `int(x)`, or write a literal
+
+error[E0214]: `int` is a type, not a value
+  at fail/index_list_on_function.cb:8:22
+  |
+8 |     println(double[int, int](2))
+  |                         ^^^ a value is needed here
+  |
+help: to make a value of this type, convert one, as in `int(x)`, or write a literal
+
+cb: found 3 errors; run `cb explain E0418` to read more about the first

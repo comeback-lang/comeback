@@ -1,0 +1,22 @@
+File package=main
+  TypeDecl
+    TypeSpec
+      name: Ident Pair
+      type: StructType
+        Field
+          names:
+            Ident key
+          type: Ident K
+        Field
+          names:
+            Ident val
+          type: Ident V
+      typeparams:
+        TypeParam
+          names:
+            Ident K
+          constraint: Ident comparable
+        TypeParam
+          names:
+            Ident V
+          constraint: Ident any

@@ -1,0 +1,7 @@
+File package=main
+
+error[E0101]: expected a type after `~`, found `|`
+  at TypeTerm/tilde_without_type.cb:4:4
+  |
+4 |     ~ | int
+  |       ^ `~T` stands for every type whose underlying type is `T`

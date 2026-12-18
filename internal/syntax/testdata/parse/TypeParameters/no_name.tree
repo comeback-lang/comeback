@@ -1,0 +1,8 @@
+File package=main
+
+error[E0101]: expected the name of a type parameter, found `[`
+  at TypeParameters/no_name.cb:3:12
+  |
+3 | func First[[]int](xs []int) int {
+  |           ~ the list of type parameters starts here
+  |            ^ a type parameter is a name and its constraint, as in `T any`

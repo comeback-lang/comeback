@@ -1,0 +1,5 @@
+package main
+
+type Stack struct {
+	lists.List[int]
+}

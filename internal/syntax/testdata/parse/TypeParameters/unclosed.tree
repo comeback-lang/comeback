@@ -1,0 +1,8 @@
+File package=main
+
+error[E0101]: expected `,` or `]`, found `(`
+  at TypeParameters/unclosed.cb:3:17
+  |
+3 | func First[T any(xs []T) T {
+  |           ~ the list of type parameters starts here
+  |                 ^ the list of type parameters is still open here

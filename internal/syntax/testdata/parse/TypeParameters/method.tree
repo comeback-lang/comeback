@@ -1,0 +1,39 @@
+File package=main
+  FuncDecl
+    name: Ident Fold
+    signature: Signature
+      parameters:
+        Param
+          names:
+            Ident start
+          type: Ident A
+        Param
+          names:
+            Ident f
+          type: FuncType
+            signature: Signature
+              parameters:
+                Param
+                  type: Ident A
+                Param
+                  type: Ident T
+              results:
+                Param
+                  type: Ident A
+      results:
+        Param
+          type: Ident A
+      typeparams:
+        TypeParam
+          names:
+            Ident A
+          constraint: Ident any
+    body: Block
+      Return
+        Ident start
+    receiver: Receiver
+      name: Ident l
+      type: Instance
+        type: Ident List
+        arguments:
+          Ident T

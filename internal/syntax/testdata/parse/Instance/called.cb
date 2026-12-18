@@ -1,0 +1,6 @@
+package main
+
+func main() {
+	names := Map[int, string](ids, name)
+	println(len(names))
+}

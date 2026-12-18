@@ -1,0 +1,27 @@
+error[E0426]: `[P *Node]` is read as the length of an array, and `P` is not declared
+  at fail/type_parameters_read_as_array_length.cb:8:10
+  |
+8 | type Ref[P *Node] struct {
+  |          ^^^^^^^ read as an expression: the length of an array type
+  |
+note: after the name of a type, `[` starts an array type where what follows can be read as an expression; a list of type parameters is told apart by a comma, or by a constraint that no expression can be
+help: if `P` is a type parameter with the constraint `*Node`, end the list with a comma, or write the constraint as an interface: `type Ref[P interface{ *Node }] ...`
+help: add a comma: a list of type parameters
+  |
+8 | type Ref[P *Node,] struct {
+  |                 +
+
+error[E0426]: `[Q (Node)]` is read as the length of an array, and `Q` is not declared
+  at fail/type_parameters_read_as_array_length.cb:12:11
+   |
+12 | type Wrap[Q (Node)] struct {
+   |           ^^^^^^^^ read as an expression: the length of an array type
+   |
+note: after the name of a type, `[` starts an array type where what follows can be read as an expression; a list of type parameters is told apart by a comma, or by a constraint that no expression can be
+help: if `Q` is a type parameter with the constraint `(Node)`, end the list with a comma, or write the constraint as an interface: `type Wrap[Q interface{ (Node) }] ...`
+help: add a comma: a list of type parameters
+   |
+12 | type Wrap[Q (Node),] struct {
+   |                   +
+
+cb: found 2 errors; run `cb explain E0426` to read more about the first

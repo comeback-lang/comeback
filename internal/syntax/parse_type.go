@@ -297,7 +297,8 @@ func (p *parser) coreType() (int32, bool) {
 // InterfaceType = "interface" "{" { InterfaceElem ";" } "}" .
 // InterfaceElem = MethodSpec | TypeUnion .
 // MethodSpec    = [ Mode ] identifier Signature .
-// TypeUnion     = PlainType { "|" PlainType } .
+// TypeUnion     = TypeTerm { "|" TypeTerm } .
+// TypeTerm      = [ "~" ] PlainType .
 //
 // The semicolon before the closing brace may be left out. The mode before the name of a
 // method is the mode of its receiver.
@@ -393,6 +394,20 @@ func (p *parser) interfaceElement() (int32, bool) {
 			return 0, false // `sink var`, reported by mode
 		}
 	}
+	if p.tok().Kind == Ident && p.peek().Kind == LeftBracket && p.afterBrackets(1).Kind == LeftParen {
+		// `Map[U any](f func(T) U) []U`: Go has no such method in an interface, and
+		// comeback has none either (decision 1 of the plan of milestone 8).
+		name := p.file.Slice(p.tok().Span)
+		p.advance()
+		p.fail(diag.Diagnostic{
+			Code:    diag.UnexpectedToken,
+			Message: "the method `" + name + "` of an interface has type parameters",
+			Primary: diag.Label{Span: p.group(), Text: "a method that an interface asks for takes no type parameters"},
+			Notes:   []string{"an interface value finds its methods in a table with one entry for each method, and a method with type parameters would need an entry for every list of type arguments, which is not known when the table is made"},
+			Help:    []string{"give the type parameters to the interface, as in `type Mapper[U any] interface { " + name + "(...) }`, or write a function that takes the interface value"},
+		})
+		return 0, false
+	}
 	if p.tok().Kind == Ident && p.peek().Kind == LeftParen {
 		name := p.ident()
 		signature, _, ok := p.signature()
@@ -403,12 +418,6 @@ func (p *parser) interfaceElement() (int32, bool) {
 	}
 	terms := []int32{}
 	for {
-		if p.tok().Kind == Tilde {
-			p.unsupportedWithHelp(p.tok().Span, "`~T` terms", []string{
-				"`~T` describes a set of types for generic code; a union that is used as a value lists its member types by name",
-			})
-			return 0, false
-		}
 		if p.tok().Kind == Func && len(terms) == 0 && p.peek().Kind != LeftParen {
 			// `func Area() float64`. A `func` that a parenthesis follows is a function
 			// type, a member of a union as any other type.
@@ -420,7 +429,7 @@ func (p *parser) interfaceElement() (int32, bool) {
 			})
 			return 0, false
 		}
-		if !p.startsType(p.tok()) {
+		if !p.startsType(p.tok()) && p.tok().Kind != Tilde {
 			what := "a method or a type"
 			label := "an interface lists methods, as in `Area() float64`, or member types, as in `Circle | Square`"
 			if len(terms) > 0 {
@@ -430,7 +439,7 @@ func (p *parser) interfaceElement() (int32, bool) {
 			p.fail(p.expected(what, label))
 			return 0, false
 		}
-		term, ok := p.plainType()
+		term, _, ok := p.typeTerm(len(terms) > 0)
 		if !ok {
 			return 0, false
 		}
@@ -445,7 +454,7 @@ func (p *parser) interfaceElement() (int32, bool) {
 
 // StructType    = "struct" "{" { FieldDecl ";" } "}" .
 // FieldDecl     = IdentifierList Type | EmbeddedField .
-// EmbeddedField = TypeName .
+// EmbeddedField = TypeName [ TypeArgs ] .
 //
 // The semicolon before the closing brace may be left out.
 func (p *parser) structType() (int32, bool) {
@@ -508,6 +517,18 @@ func (p *parser) structType() (int32, bool) {
 	return p.add(Node{Kind: NodeStructType, Span: p.span(start), A: p.addList(fields)}), true
 }
 
+// embedsInstance reports whether a field that starts at the current name is an embedded
+// type with type arguments, as in `List[int]`, and not a field of an array type, as in
+// `list [4]int`: after the brackets of an instance the field ends.
+func (p *parser) embedsInstance() bool {
+	open := p.peek()
+	if open.Kind != LeftBracket || open.Span.Start != p.tok().Span.End || p.peekAt(2).Kind == RightBracket {
+		return false
+	}
+	k := p.afterBrackets(1).Kind
+	return k == Semicolon || k == RightBrace || k == String
+}
+
 func (p *parser) field() (int32, bool) {
 	tok := p.tok()
 	start := tok.Span.Start
@@ -544,7 +565,7 @@ func (p *parser) field() (int32, bool) {
 		return 0, false
 	}
 	node := int32(0)
-	if k := p.peek().Kind; k == Semicolon || k == RightBrace || k == String || k == Period {
+	if k := p.peek().Kind; k == Semicolon || k == RightBrace || k == String || k == Period || p.embedsInstance() {
 		typ, ok := p.parseType()
 		if !ok {
 			return 0, false
@@ -572,7 +593,7 @@ func (p *parser) field() (int32, bool) {
 	return node, true
 }
 
-// TypeArgs = "[" TypeList [ "," ] "]" .
+// TypeArgs = "[" Type { "," Type } [ "," ] "]" .
 //
 // The arguments of a type that takes types, as in `unsafe.Ptr[int]`. The opening
 // bracket stands right after the name of the type.
@@ -588,7 +609,7 @@ func (p *parser) typeArgs() (int32, bool) {
 			p.fail(d)
 			return 0, false
 		}
-		arg, ok := p.plainType()
+		arg, ok := p.parseType()
 		if !ok {
 			return 0, false
 		}

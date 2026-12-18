@@ -1,0 +1,6 @@
+package main
+
+func main() {
+	s := Zero[struct{ n int }]()
+	println(s.n)
+}

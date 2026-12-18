@@ -1,0 +1,24 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Bad
+      ExprStmt
+        Call
+          function: Ident println
+          arguments:
+            Call
+              function: Ident id
+              arguments:
+                Int 1
+
+error[E0101]: a function literal has no type parameters
+  at TypeParameters/on_function_literal.cb:4:12
+  |
+4 |     id := func[T any](x T) T { return x }
+  |           ~~~~ `func` starts a function literal, which is a value
+  |               ^^^^^^^ expected `(` here
+  |
+note: a function with type parameters is a function for each list of type arguments, and no value until it is given one; a literal is a value where it is written
+help: declare the function with a name at the top level of the file, where it can have type parameters; a literal inside a function with type parameters may use those

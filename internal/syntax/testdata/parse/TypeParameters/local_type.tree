@@ -1,0 +1,33 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      TypeDecl
+        TypeSpec
+          name: Ident Cell
+          type: StructType
+            Field
+              names:
+                Ident v
+              type: Ident T
+          typeparams:
+            TypeParam
+              names:
+                Ident T
+              constraint: Ident any
+      VarDecl
+        VarSpec
+          names:
+            Ident c
+          type: Instance
+            type: Ident Cell
+            arguments:
+              Ident int
+      ExprStmt
+        Call
+          function: Ident println
+          arguments:
+            Selector
+              operand: Ident c
+              name: Ident v

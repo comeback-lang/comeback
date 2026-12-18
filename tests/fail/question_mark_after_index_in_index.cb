@@ -1,0 +1,11 @@
+package main
+
+var ranks = map[string]int{"Ada": 1}
+
+func name(names []string, who string) string? {
+	return names[ranks[who]?]
+}
+
+func main() {
+	println(name([]string{"x", "y"}, "Ada") or { "" })
+}

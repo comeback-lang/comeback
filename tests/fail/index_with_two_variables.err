@@ -1,0 +1,10 @@
+error[E0418]: an index is one value, but 2 were given
+  at fail/index_with_two_variables.cb:6:18
+  |
+6 |     println(grid[i, j])
+  |                     ^ unexpected
+  |
+note: a list in brackets gives type arguments to a function or a type that has type parameters; `grid` is a value of the type `[][]int`
+help: to reach an element of an element, index twice: `grid[i][j]`
+
+cb: found 1 error; run `cb explain E0418` to read more about it

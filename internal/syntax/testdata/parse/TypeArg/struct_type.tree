@@ -1,0 +1,24 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Assign :=
+        left:
+          Ident s
+        right:
+          Call
+            function: Index
+              operand: Ident Zero
+              index: StructType
+                Field
+                  names:
+                    Ident n
+                  type: Ident int
+      ExprStmt
+        Call
+          function: Ident println
+          arguments:
+            Selector
+              operand: Ident s
+              name: Ident n

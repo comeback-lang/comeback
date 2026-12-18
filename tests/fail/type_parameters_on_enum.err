@@ -1,0 +1,14 @@
+error[E0101]: the enum `Level` has type parameters
+  at fail/type_parameters_on_enum.cb:3:11
+  |
+3 | type Level[T any] enum {
+  |           ^^^^^^^ an enum takes no type parameters
+  |                   ~~~~ `enum` makes `Level` one type with the members listed here
+  |
+note: the members of an enum are constants of the package, each of the type `Level`; with type parameters there would be a type for each list of type arguments, and no one type for a member to have
+help: remove the type parameters
+  |
+3 | type Level[T any] enum {
+  |           -------
+
+cb: found 1 error; run `cb explain E0101` to read more about it

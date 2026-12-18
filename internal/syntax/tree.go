@@ -22,14 +22,14 @@ const (
 	// which has no body and no receiver.
 	NodeFuncDecl
 	NodeReceiver  // Flag: FlagInout or FlagSink for those modes, FlagVar for `inout var`
-	NodeSignature // parameters and results; the error type of `T ! E`, when there is one
+	NodeSignature // parameters and results; the error type of `T ! E`, when there is one; the type parameters of a function or method that has them
 	NodeParam     // names that share one type; Flag: FlagVariadic, FlagInout or FlagSink for those modes, FlagVar for `inout var`
 	NodeConstDecl // Flag: FlagGrouped when written with parentheses
 	NodeConstSpec
 	NodeVarDecl
 	NodeVarSpec
 	NodeTypeDecl
-	NodeTypeSpec // Flag: FlagAlias for `type A = B`
+	NodeTypeSpec // Flag: FlagAlias for `type A = B`; the type parameters of a generic type
 	// An import declaration and one line of it. The name of a spec is absent, an
 	// identifier, or `_` for a package that is imported for its initialization only.
 	// Flag of a spec: FlagDot for `import . "p"`, which is parsed so that it can be
@@ -50,7 +50,9 @@ const (
 	NodeUnion         // `A | B | C` in an interface; also one type alone, embedded or a single member
 	NodePointerType   // `*T`
 	NodeFuncType      // `func` and a signature; Flag: FlagMutating for `mutating func`
-	NodeInstance      // a type name with type arguments, as in `unsafe.Ptr[int]`
+	NodeInstance      // a type name with type arguments, as in `unsafe.Ptr[int]`; in an expression, an operand with a list in brackets that is no index, as in `Pair[string, int]`
+	NodeTypeParam     // names that share one constraint, in the list of type parameters of a declaration
+	NodeTilde         // `~T`, a term of a constraint: every type whose underlying type is T
 	// A closed enum, `enum U { ... }`, which only a type declaration may hold. The
 	// underlying type is absent when it is left out. The members are NodeConstSpec, as
 	// the lines of a `const` block are.
@@ -141,7 +143,11 @@ func layout(kind NodeKind) [4]string {
 	case NodeReceiver:
 		return [4]string{"n:name", "n:type"}
 	case NodeSignature:
-		return [4]string{"l:parameters", "l:results", "n:error"}
+		return [4]string{"l:parameters", "l:results", "n:error", "l:typeparams"}
+	case NodeTypeParam:
+		return [4]string{"l:names", "n:constraint"}
+	case NodeTilde:
+		return [4]string{"n:type"}
 	case NodeOptionalType, NodePointerType:
 		return [4]string{"n:element"}
 	case NodeInstance:
@@ -174,7 +180,7 @@ func layout(kind NodeKind) [4]string {
 	case NodeConstSpec, NodeVarSpec:
 		return [4]string{"l:names", "n:type", "l:values"}
 	case NodeTypeSpec:
-		return [4]string{"n:name", "n:type"}
+		return [4]string{"n:name", "n:type", "l:typeparams"}
 	case NodeEnumType:
 		return [4]string{"n:underlying", "l:members"}
 	case NodeArrayType:
@@ -230,6 +236,7 @@ var nodeKindNames = [nodeKindCount]string{
 	NodeOptionalType: "OptionalType", NodeResultType: "ResultType", NodeInterfaceType: "InterfaceType",
 	NodeMethodSpec: "MethodSpec", NodeUnion: "Union",
 	NodePointerType: "PointerType", NodeFuncType: "FuncType", NodeInstance: "Instance",
+	NodeTypeParam: "TypeParam", NodeTilde: "Tilde",
 	NodeEnumType: "EnumType",
 	NodeBlock:    "Block", NodeExprStmt: "ExprStmt", NodeAssign: "Assign", NodeIncDec: "IncDec",
 	NodeIf: "If", NodeFor: "For", NodeRange: "Range", NodeSwitch: "Switch", NodeCase: "Case",

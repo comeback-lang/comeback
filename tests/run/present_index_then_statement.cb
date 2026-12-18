@@ -1,0 +1,14 @@
+package main
+
+type Point struct {
+	x int
+	y int
+}
+
+func main() {
+	m := map[string]int{"a": 1}
+	xs := []int{4, 5}
+	if v := m["a"] { println(v) }; p := Point{1, 2}
+	if v := m["b"] { println(v) }; ys := []int{xs[1], 6}
+	println(p.x, p.y, ys[0], ys[1])
+}

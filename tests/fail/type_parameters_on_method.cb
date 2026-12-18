@@ -1,0 +1,15 @@
+package main
+
+type Counter struct {
+	n int
+}
+
+// A method may have type parameters of its own.
+func (c Counter) Scale[N int | float64](by N) N {
+	return by
+}
+
+func main() {
+	c := Counter{n: 1}
+	println(c.n, c.Scale(2), c.Scale[float64](1.5))
+}

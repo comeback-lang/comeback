@@ -77,6 +77,7 @@ func (c *checker) interfaceType(node int32) types.Type {
 	methods := []types.IMethod{}
 	from := []int32{} // where each method comes from: its name, or the embedded type
 	valid := true
+	tilde := false
 	lists, twoLists := int32(0), false
 	for i := 0; i < c.tree.ListLen(n.A); i++ {
 		e := c.tree.ListAt(n.A, i)
@@ -160,6 +161,14 @@ func (c *checker) interfaceType(node int32) types.Type {
 		} else {
 			for k := 0; k < terms; k++ {
 				term := c.tree.ListAt(en.A, k)
+				if c.tree.Node(term).Kind == syntax.NodeTilde {
+					// One message speaks for every `~T` term of the interface.
+					if tilde {
+						valid = false
+						continue
+					}
+					tilde = true
+				}
 				t := c.typeExpr(term)
 				if t == types.Invalid {
 					valid = false

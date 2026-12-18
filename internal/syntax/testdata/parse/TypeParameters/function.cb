@@ -1,0 +1,5 @@
+package main
+
+func Max[T Ordered](a, b T) T {
+	return a
+}

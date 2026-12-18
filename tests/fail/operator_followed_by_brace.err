@@ -1,0 +1,8 @@
+error[E0101]: expected a value after `*`, found `{`
+  at fail/operator_followed_by_brace.cb:4:11
+  |
+4 |     x := 1 * {}
+  |            ~ this `*` needs a value on its right
+  |              ^ this cannot start an expression
+
+cb: found 1 error; run `cb explain E0101` to read more about it

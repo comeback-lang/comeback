@@ -1,0 +1,6 @@
+package main
+
+func main() {
+	f := Zero[func(int) int ! error]()
+	println(f)
+}

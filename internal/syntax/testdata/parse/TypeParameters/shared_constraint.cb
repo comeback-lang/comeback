@@ -1,0 +1,5 @@
+package main
+
+func Map[T, U any](xs []T, f func(T) U) []U {
+	return []U{}
+}

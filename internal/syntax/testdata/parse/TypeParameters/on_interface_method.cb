@@ -1,0 +1,5 @@
+package main
+
+type Mapper interface {
+	Map[T any](x T) T
+}

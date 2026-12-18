@@ -1,0 +1,17 @@
+error[E0199]: type arguments are not supported yet
+  at fail/type_arguments_on_plain_type_in_expression.cb:9:12
+  |
+9 |     p := Point[int]{1, 2}
+  |               ^^^^^ not supported by this version of cb
+  |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+
+error[E0199]: type arguments are not supported yet
+  at fail/type_arguments_on_plain_type_in_expression.cb:10:12
+   |
+10 |     q := Point[int, int]{1, 2}
+   |               ^^^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+
+cb: found 2 errors; run `cb explain E0199` to read more about the first

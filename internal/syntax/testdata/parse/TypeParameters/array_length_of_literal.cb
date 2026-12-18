@@ -1,0 +1,5 @@
+package main
+
+type Buf [len([3]int{})]byte
+
+type Wide [cap([4]byte{}) * 2]int

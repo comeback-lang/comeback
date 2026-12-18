@@ -1,0 +1,13 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Bad
+
+error[E0101]: expected `]`, found `,`
+  at Instance/window.cb:4:16
+  |
+4 |     println(xs[1:2, 3])
+  |               ~ the index opens here
+  |                   ^ the index is still open here

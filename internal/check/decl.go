@@ -45,7 +45,9 @@ func (c *checker) collect() []int32 {
 				}
 			case syntax.NodeTypeDecl:
 				for j := 0; j < c.tree.ListLen(decl.A); j++ {
-					c.declareType(c.tree.ListAt(decl.A, j))
+					if spec := c.tree.ListAt(decl.A, j); c.tree.Node(spec).Kind == syntax.NodeTypeSpec {
+						c.declareType(spec)
+					}
 				}
 			case syntax.NodeFuncDecl:
 				extern := decl.Flag&syntax.FlagExtern != 0
@@ -458,7 +460,7 @@ func (c *checker) entryPoints() {
 		return
 	}
 	clause := c.clause(c.goal)
-	if clause == 0 || c.tree.Name(clause) != "main" {
+	if clause == 0 || c.tree.Name(clause) != "main" || c.entryLeftOut {
 		return
 	}
 	d := diag.Diagnostic{
@@ -1494,6 +1496,9 @@ func (c *checker) typeOf(node int32) types.Type {
 			c.typeExpr(n.B)
 			return types.Invalid
 		}
+		if c.listMeant(node) {
+			return types.Invalid
+		}
 		length, ok := c.arrayLength(n.A)
 		elem := c.typeExpr(n.B)
 		if !ok || elem == types.Invalid {
@@ -1565,12 +1570,22 @@ func (c *checker) typeOf(node int32) types.Type {
 			}
 			return c.instance(node, obj, args)
 		}
+		if c.nothingNamed(n.A) {
+			return types.Invalid
+		}
 		c.notYet(source.Span{Start: c.span(n.A).End, End: n.Span.End}, "type arguments", []string{})
 		return types.Invalid
 	case syntax.NodeIndex:
 		// `unsafe.Ptr[T]` where an expression was read, as in `unsafe.Ptr[T](p)`.
 		if obj, ok := c.generic(n.A); ok {
 			return c.instance(node, obj, []int32{n.B})
+		}
+		if c.namesLeftOut(n.A) || c.namesType(n.A) {
+			c.argsNotYet(node)
+			return types.Invalid
+		}
+		if c.nothingNamed(n.A) {
+			return types.Invalid
 		}
 	case syntax.NodePointerType:
 		// What a pointer owns lives on the heap, so a type may hold itself behind one.
@@ -1583,6 +1598,9 @@ func (c *checker) typeOf(node int32) types.Type {
 		return c.info.Types.Pointer(elem)
 	case syntax.NodeFuncType:
 		return c.funcType(node)
+	case syntax.NodeTilde:
+		c.tildeNotYet(node)
+		return types.Invalid
 	}
 	c.report(diag.Diagnostic{
 		Code:    diag.NotAType,
@@ -1623,7 +1641,12 @@ func (c *checker) structType(node int32) types.Type {
 		}
 		idents := []int32{}
 		if embedded {
-			idents = append(idents, f.B)
+			// A type with type arguments gives the field the name of the type alone.
+			named := c.strip(f.B)
+			if c.tree.Node(named).Kind == syntax.NodeInstance {
+				named = c.strip(c.tree.Node(named).A)
+			}
+			idents = append(idents, named)
 		}
 		if is, _ := c.isInterface(t); embedded && t != types.Invalid && is {
 			name := bare(c.tree.Name(f.B))
@@ -1720,6 +1743,7 @@ func (c *checker) bodies() {
 		}
 		decl := c.tree.Node(f.Decl)
 		c.fn = fi
+		c.leftLocal = map[string]bool{}
 		c.depends = f.Object
 		c.enterFile(f.File)
 		c.current = c.home()

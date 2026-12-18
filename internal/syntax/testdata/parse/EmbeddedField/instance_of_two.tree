@@ -1,0 +1,12 @@
+File package=main
+  TypeDecl
+    TypeSpec
+      name: Ident Index
+      type: StructType
+        Field embedded
+          type: Instance
+            type: Ident Table
+            arguments:
+              Ident string
+              SliceType
+                element: Ident int

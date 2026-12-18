@@ -1,0 +1,14 @@
+File package=main
+  TypeDecl
+    TypeSpec
+      name: Ident Stack
+      type: StructType
+        Field embedded
+          type: Instance
+            type: Ident List
+            arguments:
+              Ident int
+        Field
+          names:
+            Ident depth
+          type: Ident int

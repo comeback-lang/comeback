@@ -1,0 +1,6 @@
+package main
+
+func main() {
+	if v := m["a"] { println(v) }; p := Point{1, 2}
+	println(p.x)
+}

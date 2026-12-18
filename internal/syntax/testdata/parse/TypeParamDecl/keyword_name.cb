@@ -1,0 +1,5 @@
+package main
+
+func Id[type any](x int) int {
+	return x
+}

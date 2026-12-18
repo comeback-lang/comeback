@@ -1,0 +1,9 @@
+error[E0213]: `xs[i]` is a value, and the `{` after it starts a composite literal
+  at fail/value_before_brace.cb:6:7
+  |
+6 |     x := xs[i] {
+  |          ^^^^^ a composite literal starts with its type
+  |
+note: the block of an `if`, `for` or `switch` follows the header of its statement; after any other operand, `{` starts a literal of the type that is written before it
+
+cb: found 1 error; run `cb explain E0213` to read more about it

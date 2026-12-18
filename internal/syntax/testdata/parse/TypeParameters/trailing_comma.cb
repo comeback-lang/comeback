@@ -1,0 +1,8 @@
+package main
+
+type Tree[
+	K comparable,
+	V any,
+] struct {
+	root *Node[K, V]
+}

@@ -1,0 +1,10 @@
+error[E0199]: type parameters are not supported yet
+  at fail/type_parameters_on_method.cb:8:23
+  |
+8 | func (c Counter) Scale[N int | float64](by N) N {
+  |                       ^^^^^^^^^^^^^^^^^ not supported by this version of cb
+  |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the method for the concrete types it is used with
+
+cb: found 1 error; run `cb explain E0199` to read more about it

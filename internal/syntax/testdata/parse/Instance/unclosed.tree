@@ -1,0 +1,13 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Bad
+
+error[E0101]: expected `,` or `]`, found `)`
+  at Instance/unclosed.cb:4:29
+  |
+4 |     println(Map[int, string(xs))
+  |                ~ the list starts here
+  |                                ^ the list is still open here

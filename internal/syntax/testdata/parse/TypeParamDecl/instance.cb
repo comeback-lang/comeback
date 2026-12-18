@@ -1,0 +1,4 @@
+package main
+
+func Walk[T Node[T]](x T) {
+}

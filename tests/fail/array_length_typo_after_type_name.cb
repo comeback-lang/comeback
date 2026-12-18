@@ -1,0 +1,12 @@
+package main
+
+const N = 3
+
+// A product after the name of a type is the length of an array, and a mistyped name
+// in it is an undefined name, not a type parameter.
+type Row[n * 2]int
+
+func main() {
+	var r Row
+	println(len(r))
+}

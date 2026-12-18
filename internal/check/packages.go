@@ -554,6 +554,11 @@ func (c *checker) notInPackage(node int32, q int32) {
 	o := c.info.Objects[q]
 	p := c.info.Packages[o.Imported]
 	name := c.tree.Name(n.B)
+	if c.leftOut[c.leftKey(o.Imported, name)] {
+		// A function or a type with type parameters: reported where it is declared.
+		c.leftSel[node] = true
+		return
+	}
 	d := diag.Diagnostic{
 		Code:    diag.NotInPackage,
 		Message: "package `" + o.Name + "` has no `" + name + "`",

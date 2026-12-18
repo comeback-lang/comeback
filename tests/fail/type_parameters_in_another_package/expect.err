@@ -1,0 +1,43 @@
+error[E0199]: type arguments are not supported yet
+  at fail/type_parameters_in_another_package/main.cb:8:16
+  |
+8 |     v := lists.Vec[int]{}
+  |                   ^^^^^ not supported by this version of cb
+  |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+
+error[E0199]: type arguments are not supported yet
+  at fail/type_parameters_in_another_package/main.cb:10:17
+   |
+10 |     ys := lists.Map[int, string]([]int{1}, 2)
+   |                    ^^^^^^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+
+error[E0911]: package `lists` has no `Nope`
+  at fail/type_parameters_in_another_package/main.cb:12:45
+   |
+12 |     println(v, w, ys, zs, lists.Plain(), lists.Nope())
+   |                                                ^^^^ nothing in `example.com/app/lists` is declared with this name
+   |
+note: package `lists` exports `Plain`
+
+error[E0199]: type parameters are not supported yet
+  at fail/type_parameters_in_another_package/lists/lists.cb:3:9
+  |
+3 | type Vec[T any] struct {
+  |         ^^^^^^^ not supported by this version of cb
+  |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: declare the type for the concrete types it is used with
+
+error[E0199]: type parameters are not supported yet
+  at fail/type_parameters_in_another_package/lists/lists.cb:7:9
+  |
+7 | func Map[T, U any](xs []T, f func(T) U) []U {
+  |         ^^^^^^^^^^ not supported by this version of cb
+  |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+cb: found 5 errors; run `cb explain E0199` to read more about the first

@@ -1,0 +1,24 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      If
+        condition: Binary ==
+          Ident p
+          Paren
+            CompositeLit
+              type: Instance
+                type: Ident Pair
+                arguments:
+                  Ident string
+                  Ident int
+              elements:
+                String "a"
+                Int 1
+        then: Block
+          ExprStmt
+            Call
+              function: Ident println
+              arguments:
+                Int 1

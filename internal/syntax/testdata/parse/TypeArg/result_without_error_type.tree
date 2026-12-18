@@ -1,0 +1,18 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Bad
+      ExprStmt
+        Call
+          function: Ident println
+          arguments:
+            Ident r
+
+error[E0101]: expected a type, found `]`
+  at TypeArg/result_without_error_type.cb:4:17
+  |
+4 |     r := Zero[int !]()
+  |                   ~ in a type, `!` is followed by the type of the error, as in `int ! error`
+  |                    ^ the type of the error goes here

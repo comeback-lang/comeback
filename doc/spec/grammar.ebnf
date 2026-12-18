@@ -151,7 +151,23 @@ ConstDecl = "const" ( ConstSpec | "(" { ConstSpec ";" } ")" ) .
 ConstSpec = IdentifierList [ [ Type ] "=" ExpressionList ] .
 
 TypeDecl = "type" ( TypeSpec | "(" { TypeSpec ";" } ")" ) .
-TypeSpec = identifier ( [ "=" ] Type | EnumType ) .
+TypeSpec = identifier ( "=" Type | [ TypeParameters ] Type | EnumType ) .
+
+// Type parameters (specification, Generics) make a type, a function or a method one
+// for each list of type arguments. Each parameter has a constraint, the set of types
+// it may stand for: an interface, or the members of a union written without
+// "interface { }". A "~T" term stands for every type whose underlying type is T.
+// An alias, an enum, an extern function, a function literal and a method of an
+// interface have no type parameters.
+//
+// After the name of a type, "[" opens a list of type parameters where a name follows
+// it and then something that an array length cannot go on with: in
+// "type T[P any] struct{}" it does, and "type T [N]int" and "type T [N * 2]int" are
+// arrays. "type T[P *C] ..." is read as an array of length P * C, as in Go; a comma
+// after the constraint, or "interface{ *C }", makes it a list.
+
+TypeParameters = "[" TypeParamDecl { "," TypeParamDecl } [ "," ] "]" .
+TypeParamDecl  = IdentifierList TypeUnion .
 
 // A closed enum (specification, Enums): a type whose only values are the members
 // declared with it. Only a type declaration holds one. A member is written as a line of
@@ -182,8 +198,8 @@ ExpressionList = Expression { "," Expression } .
 // block. An "extern" declaration names a function that is written in C: its name is the
 // symbol of that function, and it has no body.
 
-FunctionDecl = [ "unsafe" ] "func" identifier Signature Block .
-MethodDecl   = [ "unsafe" ] "func" Receiver identifier Signature Block .
+FunctionDecl = [ "unsafe" ] "func" identifier [ TypeParameters ] Signature Block .
+MethodDecl   = [ "unsafe" ] "func" Receiver identifier [ TypeParameters ] Signature Block .
 ExternDecl   = "extern" "func" identifier Signature .
 Receiver     = "(" [ identifier [ Mode ] ] Type ")" .
 Mode         = "inout" [ "var" ] | "sink" .
@@ -206,13 +222,13 @@ ParameterDecl = [ IdentifierList [ Mode ] ] [ "..." ] Type .
 //
 // Type arguments follow the name of a type that takes types, with no space before the
 // "[": unsafe.Ptr[int] is a raw pointer to an int. In an expression such a type is a
-// PrimaryExpr with an Index, as in the conversion unsafe.Ptr[int](p).
+// PrimaryExpr with an Index or an Instance, as in the conversion unsafe.Ptr[int](p).
 
 Type      = [ PlainType ] "!" PlainType | PlainType .
 PlainType = CoreType { "?" } .
 CoreType  = TypeName [ TypeArgs ] | TypeLit | "(" Type ")" .
 TypeName  = identifier | QualifiedIdent .
-TypeArgs  = "[" TypeList [ "," ] "]" .
+TypeArgs  = "[" Type { "," Type } [ "," ] "]" .
 
 // A name of another package is written with the name the file knows the package by.
 // In an expression it is a PrimaryExpr with a Selector; whether the name before the dot
@@ -246,11 +262,12 @@ FunctionType = [ "mutating" ] "func" Signature .
 InterfaceType = "interface" "{" { InterfaceElem ";" } "}" .
 InterfaceElem = MethodSpec | TypeUnion .
 MethodSpec    = [ Mode ] identifier Signature .
-TypeUnion     = PlainType { "|" PlainType } .
+TypeUnion     = TypeTerm { "|" TypeTerm } .
+TypeTerm      = [ "~" ] PlainType .
 
 StructType    = "struct" "{" { FieldDecl ";" } "}" .
 FieldDecl     = IdentifierList Type | EmbeddedField .
-EmbeddedField = TypeName .
+EmbeddedField = TypeName [ TypeArgs ] .
 
 // ---- Statements
 //
@@ -338,10 +355,21 @@ unary_op  = "+" | "-" | "!" | "^" | "&" | "*" .
 assign_op = "=" | "+=" | "-=" | "|=" | "^=" | "*=" | "/=" | "%=" | "<<=" | ">>=" | "&=" | "&^=" .
 
 PrimaryExpr = Operand | Conversion | PrimaryExpr Selector | PrimaryExpr Index |
-              PrimaryExpr Slice | PrimaryExpr Arguments | PrimaryExpr TypeAssertion .
+              PrimaryExpr Instance | PrimaryExpr Slice | PrimaryExpr Arguments |
+              PrimaryExpr TypeAssertion .
+
+// One operand in brackets is an Index: the element of a value, or one type argument of
+// a name that takes types. Which of the two is known when the names are. A comma makes
+// the brackets an Instance, a name with its type arguments, as in Pair[string, int].
+// A type argument is read as an expression, which every type but a result type is
+// written as; at the "!" of a result type what was read is the type of the value. A "?"
+// that follows the brackets of a name inside such brackets makes an optional type, as
+// in Tree[List[int]?].
 
 Selector      = "." identifier .
-Index         = "[" Expression "]" .
+Index         = "[" TypeArg "]" .
+Instance      = "[" TypeArg "," { TypeArg "," } [ TypeArg ] "]" .
+TypeArg       = Expression | Type .
 Slice         = "[" [ Expression ] ":" [ Expression ] "]" .
 Arguments     = "(" [ ExpressionList [ "..." ] [ "," ] ] ")" .
 TypeAssertion = "." "(" PlainType ")" .
@@ -355,7 +383,7 @@ OperandName = identifier .
 FunctionLit = "func" Signature Block .
 
 CompositeLit = LiteralType LiteralValue .
-LiteralType  = TypeName | ArrayType | SliceType | MapType | StructType .
+LiteralType  = TypeName [ TypeArgs ] | ArrayType | SliceType | MapType | StructType .
 LiteralValue = "{" [ ElementList [ "," ] ] "}" .
 ElementList  = KeyedElement { "," KeyedElement } .
 KeyedElement = [ Key ":" ] Element .

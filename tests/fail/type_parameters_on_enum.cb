@@ -1,0 +1,10 @@
+package main
+
+type Level[T any] enum {
+	Low
+	High
+}
+
+func main() {
+	println(Low == High)
+}

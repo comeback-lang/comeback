@@ -1,0 +1,11 @@
+File package=main
+  VarDecl
+    VarSpec
+      names:
+        Ident pending
+      type: Instance
+        type: Ident List
+        arguments:
+          ResultType
+            value: Ident int
+            error: Ident error

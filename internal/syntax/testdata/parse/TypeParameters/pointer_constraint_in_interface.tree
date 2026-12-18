@@ -1,0 +1,17 @@
+File package=main
+  TypeDecl
+    TypeSpec
+      name: Ident Ref
+      type: StructType
+        Field
+          names:
+            Ident p
+          type: Ident P
+      typeparams:
+        TypeParam
+          names:
+            Ident P
+          constraint: InterfaceType
+            Union
+              PointerType
+                element: Ident C

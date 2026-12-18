@@ -1,0 +1,25 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Assign :=
+        left:
+          Ident v
+        right:
+          CompositeLit
+            type: Index
+              operand: Selector
+                operand: Ident vecs
+                name: Ident Vec
+              index: Ident int
+      ExprStmt
+        Call
+          function: Ident println
+          arguments:
+            Call
+              function: Ident len
+              arguments:
+                Selector
+                  operand: Ident v
+                  name: Ident items

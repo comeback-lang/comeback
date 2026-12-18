@@ -1,0 +1,6 @@
+package main
+
+type Level[T any] enum {
+	Low
+	High
+}

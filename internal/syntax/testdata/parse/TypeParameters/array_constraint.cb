@@ -1,0 +1,5 @@
+package main
+
+type Fixed[P [4]int] struct {
+	p P
+}

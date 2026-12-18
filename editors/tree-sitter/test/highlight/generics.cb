@@ -1,0 +1,40 @@
+package main
+
+type Pair[K comparable, V any] struct {
+//        ^ type
+//          ^ type
+//                      ^ type
+//                        ^ type.builtin
+	key K
+	val V
+}
+
+type Integer interface{ ~int | ~int64 }
+//                      ^ operator
+//                       ^ type.builtin
+//                             ^ operator
+
+func Map[T, U any](xs []T, f func(T) U) []U {
+//   ^ function
+//       ^ type
+//          ^ type
+//            ^ type.builtin
+	return []U{}
+}
+
+func main() {
+	p := Pair[string, int]{"a", 1}
+	//   ^ type
+	//        ^ type.builtin
+	//                ^ type.builtin
+	q := Map[int, Name](ids, name)
+	//   ^ function.call
+	//       ^ type.builtin
+	//            ^ type
+	//                  ^ variable
+	r := Zero[int ! error]()
+	//            ^ operator.result
+	println(p, q, r, grid[i][j])
+	//               ^ variable
+	//                    ^ variable
+}

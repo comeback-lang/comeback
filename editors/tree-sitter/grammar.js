@@ -28,7 +28,7 @@
 // the compiler reads; it reports the other forms of the language as valid comeback that
 // it does not compile yet (E0199). They are read here too, so that a file that holds
 // one is colored as the language has it. Some are Go's, which the specification keeps
-// unchanged: goroutines, channels, select, goto, type parameters and struct tags. The
+// unchanged: goroutines, channels, select, goto and struct tags. The
 // others are comeback's own, as the specification writes them: shared T, view struct,
 // the from clause and extern blocking declarations. The comment above each such rule
 // says which.
@@ -99,6 +99,9 @@ module.exports = grammar({
     [$._primary_expression, $._type_identifier],
     // (int?) is an operand in parentheses or a type in parentheses.
     [$._plain_type, $._expression],
+    // In a struct, List[int] embeds a type with its type arguments, and list [4]int is a
+    // field of an array type: what follows the brackets shows which.
+    [$._field_identifier, $._type_identifier],
   ],
 
   rules: {
@@ -155,9 +158,9 @@ module.exports = grammar({
     // TypeDecl = "type" ( TypeSpec | "(" { TypeSpec ";" } ")" ) .
     type_declaration: $ => seq('type', choice($.type_spec, $.type_alias, group($, choice($.type_spec, $.type_alias)))),
 
-    // TypeSpec = identifier ( [ "=" ] Type | EnumType ) .
-    // Go's type parameters and comeback's view struct are read too. A type named enum,
-    // as in Go code, is still a name: type T enum.
+    // TypeSpec = identifier ( "=" Type | [ TypeParameters ] Type | EnumType ) .
+    // comeback's view struct is read too, and type parameters on an alias, which the
+    // compiler refuses. A type named enum, as in Go code, is still a name: type T enum.
     type_spec: $ => seq(
       field('name', $._type_identifier),
       optional(field('type_parameters', $.type_parameter_list)),
@@ -196,8 +199,7 @@ module.exports = grammar({
       )),
     )),
 
-    // Go's TypeParameters = "[" TypeParamList [ "," ] "]" .
-    // TypeParamList = TypeParamDecl { "," TypeParamDecl } .
+    // TypeParameters = "[" TypeParamDecl { "," TypeParamDecl } [ "," ] "]" .
     type_parameter_list: $ => seq(
       '[',
       commaSep1($.type_parameter_declaration),
@@ -205,8 +207,7 @@ module.exports = grammar({
       ']',
     ),
 
-    // Go's TypeParamDecl = IdentifierList TypeConstraint .
-    // TypeConstraint = TypeElem .
+    // TypeParamDecl = IdentifierList TypeUnion .
     type_parameter_declaration: $ => seq(
       commaSep1(field('name', $._type_identifier)),
       field('constraint', alias($.type_elem, $.type_constraint)),
@@ -229,8 +230,7 @@ module.exports = grammar({
 
     // ---- Functions and methods
 
-    // FunctionDecl = [ "unsafe" ] "func" identifier Signature Block .
-    // Go's type parameters are read too.
+    // FunctionDecl = [ "unsafe" ] "func" identifier [ TypeParameters ] Signature Block .
     function_declaration: $ => seq(
       optional('unsafe'),
       'func',
@@ -240,7 +240,7 @@ module.exports = grammar({
       field('body', $.block),
     ),
 
-    // MethodDecl = [ "unsafe" ] "func" Receiver identifier Signature Block .
+    // MethodDecl = [ "unsafe" ] "func" Receiver identifier [ TypeParameters ] Signature Block .
     method_declaration: $ => seq(
       optional('unsafe'),
       'func',
@@ -344,7 +344,7 @@ module.exports = grammar({
     ),
 
     // A TypeName with its TypeArgs, as in unsafe.Ptr[int].
-    // TypeArgs = "[" TypeList [ "," ] "]" .
+    // TypeArgs = "[" Type { "," Type } [ "," ] "]" .
     generic_type: $ => seq(
       field('type', $._type_name),
       field('type_arguments', $.type_arguments),
@@ -413,12 +413,12 @@ module.exports = grammar({
       ...signature($),
     ),
 
-    // TypeUnion = PlainType { "|" PlainType } .
-    // Go's term ~T, which stands for every type whose underlying type is T, is read too.
+    // TypeUnion = TypeTerm { "|" TypeTerm } .
+    // TypeTerm = [ "~" ] PlainType .
     type_elem: $ => seq($._type_term, repeat(seq('|', $._type_term))),
     _type_term: $ => choice($._plain_type, $.underlying_type),
 
-    // Go's UnderlyingType = "~" Type .
+    // The term ~T, which stands for every type whose underlying type is T.
     underlying_type: $ => seq('~', $._plain_type),
 
     // StructType = "struct" "{" { FieldDecl ";" } "}" .
@@ -426,12 +426,12 @@ module.exports = grammar({
     field_declaration_list: $ => block($, $.field_declaration),
 
     // FieldDecl = IdentifierList Type | EmbeddedField .
-    // EmbeddedField = TypeName .
+    // EmbeddedField = TypeName [ TypeArgs ] .
     // Go's tag, a string after the field, is read too.
     field_declaration: $ => seq(
       choice(
         seq(commaSep1(field('name', $._field_identifier)), field('type', $._type)),
-        field('type', $._type_name),
+        field('type', choice($._type_name, $.generic_type)),
       ),
       optional(field('tag', $._string_literal)),
     ),
@@ -703,7 +703,8 @@ module.exports = grammar({
     ),
 
     // PrimaryExpr = Operand | Conversion | PrimaryExpr Selector | PrimaryExpr Index |
-    //               PrimaryExpr Slice | PrimaryExpr Arguments | PrimaryExpr TypeAssertion .
+    //               PrimaryExpr Instance | PrimaryExpr Slice | PrimaryExpr Arguments |
+    //               PrimaryExpr TypeAssertion .
     // Operand = Literal | OperandName | "(" Expression ")" .
     // Literal = BasicLit | CompositeLit | FunctionLit .
     // BasicLit = int_lit | float_lit | rune_lit | string_lit .
@@ -720,6 +721,7 @@ module.exports = grammar({
       $.parenthesized_expression,
       $.selector_expression,
       $.index_expression,
+      $.instance_expression,
       $.slice_expression,
       $.call_expression,
       $.type_assertion_expression,
@@ -735,15 +737,44 @@ module.exports = grammar({
       field('field', $._field_identifier),
     )),
 
-    // Index = "[" Expression "]" .
+    // Index = "[" TypeArg "]" .
+    // TypeArg = Expression | Type .
     // A type may stand as the index, as in argument_list: in an expression, a type with
     // its type arguments reads as an index, and unsafe.Ptr[[]byte](p) as a call of one.
     index_expression: $ => prec(PREC.primary, seq(
       field('operand', $._primary_expression),
       '[',
-      field('index', choice($._expression, $._argument_type)),
+      field('index', $._type_argument),
       ']',
     )),
+
+    // Instance = "[" TypeArg "," { TypeArg "," } [ TypeArg ] "]" .
+    // A name with a list of type arguments, as in Pair[string, int]. The arguments are
+    // read as expressions where they can be, as the compiler reads them.
+    instance_expression: $ => prec(PREC.primary, seq(
+      field('operand', $._primary_expression),
+      field('type_arguments', alias($.instance_arguments, $.type_arguments)),
+    )),
+    instance_arguments: $ => seq(
+      '[',
+      $._type_argument,
+      ',',
+      optional(seq(commaSep1($._type_argument), optional(','))),
+      ']',
+    ),
+    _type_argument: $ => choice(
+      $._expression,
+      $._argument_type,
+      $.function_type,
+      alias($.argument_result_type, $.result_type),
+    ),
+    // A result type as a type argument: what stands before the "!" was read as an
+    // expression, and is the type of the value.
+    argument_result_type: $ => seq(
+      field('value', choice($._expression, $._argument_type, $.function_type)),
+      '!',
+      field('error', $._plain_type),
+    ),
 
     // Slice = "[" [ Expression ] ":" [ Expression ] "]" .
     slice_expression: $ => prec(PREC.primary, seq(
@@ -818,12 +849,13 @@ module.exports = grammar({
     func_literal: $ => seq('func', ...signature($), field('body', $.block)),
 
     // CompositeLit = LiteralType LiteralValue .
-    // LiteralType = TypeName | ArrayType | SliceType | MapType | StructType .
+    // LiteralType = TypeName [ TypeArgs ] | ArrayType | SliceType | MapType | StructType .
     // In the header of an if, for or switch statement, a "{" after a name opens the
     // block of the statement: the low precedence says so.
     composite_literal: $ => prec(PREC.composite_literal, seq(
       field('type', choice(
         $._type_name,
+        $.generic_type,
         $.array_type,
         $.slice_type,
         $.map_type,

@@ -415,7 +415,7 @@ func (p *parser) tested(init int32, expr int32, kind int) (int32, int32, bool) {
 		last = p.tree.ListAt(n.B, p.tree.ListLen(n.B)-1)
 	}
 	switch {
-	case p.tok().Kind == LeftBrace && last != 0 && p.tree.Nodes[last].Kind == NodeIdent && p.literalInHeader(last, true):
+	case p.tok().Kind == LeftBrace && last != 0 && (p.tree.Nodes[last].Kind == NodeIdent || p.tree.Nodes[last].Kind == NodeInstance) && p.literalInHeader(last, true):
 	case n.Kind == NodeAssign && n.Op == Define && p.tok().Kind == LeftBrace:
 		return init, expr, true
 	case n.Kind == NodeAssign && n.Op == Assign && p.tok().Kind == LeftBrace && last != 0 && p.guard(last):

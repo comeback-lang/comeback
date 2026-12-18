@@ -1676,6 +1676,10 @@ Example of the mistake:
 The elements of an array of 7 are numbered 0 to 6:
 
     println(days[6])
+
+An index is one value. A list in brackets, as in Pair[string, int], gives type
+arguments to a function or a type that has type parameters, and a value has none: the
+element of an element is reached with two indexes, grid[i][j], and not with grid[i, j].
 `},
 	{InvalidSlice, "a slice expression that cannot be used", `
 x[low:high] takes part of a string, an array or a slice. The bounds are integers that
@@ -1839,6 +1843,12 @@ Example of the mistake:
 Use a constant, or a slice when the length is known only when the program runs:
 
     a := make([]int, n)
+
+After the name of a type, a "[" starts an array type wherever what follows can be read
+as an expression. So "type Ref[P *C] struct{}" declares an array of P * C structs, as
+it does in Go, and not a type with the type parameter P. A list of type parameters is
+told apart by a comma, "type Ref[P *C,] struct{}", or by a constraint that no
+expression can be, "type Ref[P interface{ *C }] struct{}".
 `},
 	{MultipleValues, "a call that returns several values used where one is needed", `
 A call of a function with several results yields all of them together. It can stand on

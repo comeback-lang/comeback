@@ -1,0 +1,6 @@
+package main
+
+type Pair[K comparable, V] struct {
+	key K
+	val V
+}

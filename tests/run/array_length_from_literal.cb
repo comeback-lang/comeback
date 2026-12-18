@@ -1,0 +1,12 @@
+package main
+
+// The length of an array may be computed from a literal, after the name of a type too.
+type Buf [len([3]int{})]byte
+
+type Wide [cap([4]byte{}) * 2]int
+
+func main() {
+	var b Buf
+	var w Wide
+	println(len(b), len(w))
+}

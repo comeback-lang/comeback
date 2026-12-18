@@ -1,0 +1,563 @@
+======================
+TypeArg: function type
+======================
+
+package main
+
+func main() {
+	f := Zero[func(int) int ! error]()
+	println(f)
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (call_expression
+            (index_expression
+              (identifier)
+              (function_type
+                (parameter_list
+                  (parameter_declaration
+                    (type_identifier)))
+                (type_identifier)
+                (type_identifier)))
+            (argument_list))))
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (identifier)))))))
+
+=================
+TypeArg: map type
+=================
+
+package main
+
+func main() {
+	m := Zero[map[string]int, bool]()
+	println(len(m))
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (call_expression
+            (instance_expression
+              (identifier)
+              (type_arguments
+                (map_type
+                  (type_identifier)
+                  (type_identifier))
+                (identifier)))
+            (argument_list))))
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (call_expression
+              (identifier)
+              (argument_list
+                (identifier)))))))))
+
+==========================
+TypeArg: optional instance
+==========================
+
+package main
+
+func main() {
+	o := Zero[List[int]?]()
+	println(o)
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (call_expression
+            (index_expression
+              (identifier)
+              (optional_type
+                (generic_type
+                  (type_identifier)
+                  (type_arguments
+                    (type_identifier)))))
+            (argument_list))))
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (identifier)))))))
+
+==================================
+TypeArg: optional instance in list
+==================================
+
+package main
+
+func main() {
+	o := Pair[List[int]?, Pair[int, bool]?]{}
+	println(o)
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (composite_literal
+            (generic_type
+              (type_identifier)
+              (type_arguments
+                (optional_type
+                  (generic_type
+                    (type_identifier)
+                    (type_arguments
+                      (type_identifier))))
+                (optional_type
+                  (generic_type
+                    (type_identifier)
+                    (type_arguments
+                      (type_identifier)
+                      (type_identifier))))))
+            (literal_value))))
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (identifier)))))))
+
+======================
+TypeArg: optional type
+======================
+
+package main
+
+func main() {
+	o := Zero[int?]()
+	println(o)
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (call_expression
+            (index_expression
+              (identifier)
+              (optional_type
+                (type_identifier)))
+            (argument_list))))
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (identifier)))))))
+
+========================================
+TypeArg: parenthesized optional instance
+========================================
+
+package main
+
+func main() {
+	o := List[(List[int]?)]{}
+	println(o)
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (composite_literal
+            (generic_type
+              (type_identifier)
+              (type_arguments
+                (parenthesized_type
+                  (optional_type
+                    (generic_type
+                      (type_identifier)
+                      (type_arguments
+                        (type_identifier)))))))
+            (literal_value))))
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (identifier)))))))
+
+=============================
+TypeArg: parenthesized result
+=============================
+
+package main
+
+func main() {
+	r := Pair[(int ! error), string]{}
+	println(r)
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (composite_literal
+            (generic_type
+              (type_identifier)
+              (type_arguments
+                (parenthesized_type
+                  (result_type
+                    (type_identifier)
+                    (type_identifier)))
+                (type_identifier)))
+            (literal_value))))
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (identifier)))))))
+
+=====================
+TypeArg: pointer type
+=====================
+
+package main
+
+func main() {
+	p := Zero[*int, string]()
+	println(p)
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (call_expression
+            (instance_expression
+              (identifier)
+              (type_arguments
+                (unary_expression
+                  (identifier))
+                (identifier)))
+            (argument_list))))
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (identifier)))))))
+
+=============================
+TypeArg: question after index
+=============================
+
+package main
+
+func main() {
+	println(xs[ys[i]?])
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (index_expression
+              (identifier)
+              (optional_type
+                (generic_type
+                  (type_identifier)
+                  (type_arguments
+                    (type_identifier)))))))))))
+
+====================
+TypeArg: result type
+====================
+
+package main
+
+func main() {
+	r := Zero[int ! error]()
+	println(r)
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (call_expression
+            (index_expression
+              (identifier)
+              (result_type
+                (identifier)
+                (type_identifier)))
+            (argument_list))))
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (identifier)))))))
+
+============================
+TypeArg: result type in list
+============================
+
+package main
+
+func main() {
+	r := Pair[string ! error, []int ! ParseError]{}
+	println(r)
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (composite_literal
+            (generic_type
+              (type_identifier)
+              (type_arguments
+                (result_type
+                  (type_identifier)
+                  (type_identifier))
+                (result_type
+                  (slice_type
+                    (type_identifier))
+                  (type_identifier))))
+            (literal_value))))
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (identifier)))))))
+
+===================
+TypeArg: slice type
+===================
+
+package main
+
+func main() {
+	println(len(Zero[[]int]()))
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (call_expression
+              (identifier)
+              (argument_list
+                (call_expression
+                  (index_expression
+                    (identifier)
+                    (slice_type
+                      (type_identifier)))
+                  (argument_list))))))))))
+
+====================
+TypeArg: struct type
+====================
+
+package main
+
+func main() {
+	s := Zero[struct{ n int }]()
+	println(s.n)
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (call_expression
+            (index_expression
+              (identifier)
+              (struct_type
+                (field_declaration_list
+                  (field_declaration
+                    (field_identifier)
+                    (type_identifier)))))
+            (argument_list))))
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (selector_expression
+              (identifier)
+              (field_identifier))))))))
+
+==================
+TypeArg: type name
+==================
+
+package main
+
+func main() {
+	println(Zero[int]())
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (call_expression
+              (index_expression
+                (identifier)
+                (identifier))
+              (argument_list))))))))
+
+==============
+TypeArg: value
+==============
+
+package main
+
+func main() {
+	println(xs[i+1])
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (expression_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (index_expression
+              (identifier)
+              (binary_expression
+                (identifier)
+                (int_literal)))))))))

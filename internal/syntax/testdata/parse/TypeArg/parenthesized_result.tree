@@ -1,0 +1,23 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Assign :=
+        left:
+          Ident r
+        right:
+          CompositeLit
+            type: Instance
+              type: Ident Pair
+              arguments:
+                Paren
+                  ResultType
+                    value: Ident int
+                    error: Ident error
+                Ident string
+      ExprStmt
+        Call
+          function: Ident println
+          arguments:
+            Ident r

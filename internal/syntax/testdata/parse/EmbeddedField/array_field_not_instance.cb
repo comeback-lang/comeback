@@ -1,0 +1,7 @@
+package main
+
+type Board struct {
+	cells [9]int
+	rows  [3][3]int
+	names []string
+}

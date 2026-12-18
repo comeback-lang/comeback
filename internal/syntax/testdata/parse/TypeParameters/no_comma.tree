@@ -1,0 +1,13 @@
+File package=main
+
+error[E0101]: expected `,` or `]`, found identifier `V`
+  at TypeParameters/no_comma.cb:3:24
+  |
+3 | type Pair[K comparable V any] struct{}
+  |          ~ the list of type parameters starts here
+  |                        ^ the list of type parameters is still open here
+  |
+help: separate the type parameters with a comma
+  |
+3 | type Pair[K comparable, V any] struct{}
+  |                       +

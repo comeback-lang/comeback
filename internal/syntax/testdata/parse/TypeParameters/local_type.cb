@@ -1,0 +1,9 @@
+package main
+
+func main() {
+	type Cell[T any] struct {
+		v T
+	}
+	var c Cell[int]
+	println(c.v)
+}

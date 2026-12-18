@@ -1,0 +1,13 @@
+File package=main
+
+error[E0101]: the list of type parameters is empty
+  at TypeParameters/empty.cb:3:10
+  |
+3 | func Zero[]() int {
+  |          ^^ expected a type parameter, as in `[T any]`
+  |
+note: brackets after the name of a function hold its type parameters, each a name and the constraint its type arguments satisfy
+help: remove the brackets
+  |
+3 | func Zero[]() int {
+  |          --

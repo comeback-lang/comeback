@@ -1,0 +1,17 @@
+package main
+
+import "unsafe"
+
+// An embedded type with a type argument gives its field the name of the type.
+type Slot struct {
+	unsafe.Ptr[int]
+	n int
+}
+
+func main() {
+	x := 7
+	s := Slot{Ptr: unsafe.Addr(&x), n: 1}
+	unsafe {
+		println(*s.Ptr, s.n)
+	}
+}

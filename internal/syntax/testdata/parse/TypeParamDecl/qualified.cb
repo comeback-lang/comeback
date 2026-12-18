@@ -1,0 +1,5 @@
+package main
+
+func Min[T cmp.Ordered](a, b T) T {
+	return a
+}

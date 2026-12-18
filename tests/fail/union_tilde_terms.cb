@@ -1,0 +1,10 @@
+package main
+
+// One message speaks for every `~T` term of an interface.
+type Integer interface {
+	~int | ~int32 | ~int64
+}
+
+func main() {
+	println(1)
+}

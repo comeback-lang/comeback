@@ -1,0 +1,10 @@
+File package=main
+  TypeDecl
+    TypeSpec
+      name: Ident Box
+      type: SliceType
+        element: StructType
+          Field
+            names:
+              Ident n
+            type: Ident int

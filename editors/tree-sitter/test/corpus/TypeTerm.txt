@@ -1,0 +1,96 @@
+===============
+TypeTerm: plain
+===============
+
+package main
+
+type Number interface {
+	int | float64
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (interface_type
+        (type_elem
+          (type_identifier)
+          (type_identifier))))))
+
+===============
+TypeTerm: tilde
+===============
+
+package main
+
+type Integer interface {
+	~int | ~int64
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (interface_type
+        (type_elem
+          (underlying_type
+            (type_identifier))
+          (underlying_type
+            (type_identifier)))))))
+
+=====================
+TypeTerm: tilde alone
+=====================
+
+package main
+
+type Text interface {
+	~string
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (interface_type
+        (type_elem
+          (underlying_type
+            (type_identifier)))))))
+
+=====================
+TypeTerm: tilde slice
+=====================
+
+package main
+
+type Bytes interface {
+	~[]byte | ~string
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (interface_type
+        (type_elem
+          (underlying_type
+            (slice_type
+              (type_identifier)))
+          (underlying_type
+            (type_identifier)))))))

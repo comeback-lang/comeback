@@ -1,0 +1,25 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Assign :=
+        left:
+          Ident m
+        right:
+          Call
+            function: Instance
+              type: Ident Zero
+              arguments:
+                MapType
+                  key: Ident string
+                  value: Ident int
+                Ident bool
+      ExprStmt
+        Call
+          function: Ident println
+          arguments:
+            Call
+              function: Ident len
+              arguments:
+                Ident m

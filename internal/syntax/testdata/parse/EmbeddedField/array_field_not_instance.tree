@@ -1,0 +1,24 @@
+File package=main
+  TypeDecl
+    TypeSpec
+      name: Ident Board
+      type: StructType
+        Field
+          names:
+            Ident cells
+          type: ArrayType
+            length: Int 9
+            element: Ident int
+        Field
+          names:
+            Ident rows
+          type: ArrayType
+            length: Int 3
+            element: ArrayType
+              length: Int 3
+              element: Ident int
+        Field
+          names:
+            Ident names
+          type: SliceType
+            element: Ident string

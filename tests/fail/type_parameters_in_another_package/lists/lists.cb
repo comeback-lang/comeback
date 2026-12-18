@@ -1,0 +1,13 @@
+package lists
+
+type Vec[T any] struct {
+	items []T
+}
+
+func Map[T, U any](xs []T, f func(T) U) []U {
+	return []U{}
+}
+
+func Plain() int {
+	return 1
+}

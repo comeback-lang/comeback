@@ -113,7 +113,15 @@ func (c *checker) statement(node int32) {
 		}
 	case syntax.NodeTypeDecl:
 		for i := 0; i < c.tree.ListLen(n.A); i++ {
-			c.resolveType(c.declareType(c.tree.ListAt(n.A, i)))
+			spec := c.tree.ListAt(n.A, i)
+			c.noteArray(spec)
+			if s := c.tree.Node(spec); s.Kind == syntax.NodeTypeSpec && s.C != 0 {
+				// A type with type parameters, declared in a function.
+				c.leftLocal[c.tree.Name(s.A)] = true
+				c.notYet(c.brackets(c.span(s.A).End, s.C, s.Span.End), "type parameters", []string{"declare the type for the concrete types it is used with"})
+				continue
+			}
+			c.resolveType(c.declareType(spec))
 		}
 	case syntax.NodeIf:
 		c.open()

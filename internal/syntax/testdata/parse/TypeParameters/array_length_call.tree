@@ -1,0 +1,10 @@
+File package=main
+  TypeDecl
+    TypeSpec
+      name: Ident Row
+      type: ArrayType
+        length: Call
+          function: Ident N
+          arguments:
+            Int 4
+        element: Ident int

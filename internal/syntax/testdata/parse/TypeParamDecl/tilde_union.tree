@@ -1,0 +1,30 @@
+File package=main
+  FuncDecl
+    name: Ident Sum
+    signature: Signature
+      parameters:
+        Param
+          names:
+            Ident xs
+          type: SliceType
+            element: Ident T
+      results:
+        Param
+          type: Ident T
+      typeparams:
+        TypeParam
+          names:
+            Ident T
+          constraint: Union
+            Tilde
+              type: Ident int
+            Tilde
+              type: Ident float64
+    body: Block
+      VarDecl
+        VarSpec
+          names:
+            Ident total
+          type: Ident T
+      Return
+        Ident total

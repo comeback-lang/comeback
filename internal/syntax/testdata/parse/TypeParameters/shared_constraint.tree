@@ -1,0 +1,36 @@
+File package=main
+  FuncDecl
+    name: Ident Map
+    signature: Signature
+      parameters:
+        Param
+          names:
+            Ident xs
+          type: SliceType
+            element: Ident T
+        Param
+          names:
+            Ident f
+          type: FuncType
+            signature: Signature
+              parameters:
+                Param
+                  type: Ident T
+              results:
+                Param
+                  type: Ident U
+      results:
+        Param
+          type: SliceType
+            element: Ident U
+      typeparams:
+        TypeParam
+          names:
+            Ident T
+            Ident U
+          constraint: Ident any
+    body: Block
+      Return
+        CompositeLit
+          type: SliceType
+            element: Ident U

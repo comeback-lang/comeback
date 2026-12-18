@@ -1,0 +1,5 @@
+package main
+
+func First[T any(xs []T) T {
+	return xs[0]
+}

@@ -1,0 +1,5 @@
+package main
+
+type Bytes interface {
+	~[]byte | ~string
+}

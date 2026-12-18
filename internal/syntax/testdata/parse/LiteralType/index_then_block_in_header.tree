@@ -1,0 +1,24 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      If
+        condition: Index
+          operand: Ident flags
+          index: Ident i
+        then: Block
+          ExprStmt
+            Call
+              function: Ident println
+              arguments:
+                Int 1
+      Range
+        over: Index
+          operand: Ident rows
+          index: Int 0
+        body: Block
+      Switch
+        tag: Index
+          operand: Ident kinds
+          index: Ident i

@@ -1,0 +1,9 @@
+package main
+
+func zero[]() int {
+	return 0
+}
+
+func main() {
+	println(zero())
+}

@@ -1,0 +1,20 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Bad
+      ExprStmt
+        Call
+          function: Ident println
+          arguments:
+            Ident r
+
+error[E0101]: a result type has one `!`
+  at TypeArg/result_twice.cb:4:24
+  |
+4 |     r := Zero[int ! error ! error]()
+  |                   ~ the error type starts after this `!`
+  |                           ^ a second `!` cannot follow here
+  |
+help: when the value or the error is itself a result, put it in parentheses, as in `(int ! ParseError) ! error`

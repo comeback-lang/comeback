@@ -1,0 +1,9 @@
+File package=main
+  TypeDecl
+    TypeSpec
+      name: Ident Row
+      type: ArrayType
+        length: Binary *
+          Ident N
+          Int 2
+        element: Ident int

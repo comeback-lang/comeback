@@ -1,0 +1,7 @@
+File package=main
+
+error[E0101]: expected a type after `|`, found `]`
+  at TypeParamDecl/union_unfinished.cb:3:17
+  |
+3 | func Sum[T int |](xs []T) T {
+  |                 ^ the next term of the union goes here

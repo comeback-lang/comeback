@@ -1,0 +1,8 @@
+package main
+
+func main() {
+	type Cell[T any] struct {
+		v T
+	}
+	println(1)
+}

@@ -1,0 +1,8 @@
+File package=main
+
+error[E0101]: expected the name of a type parameter, found keyword `type`
+  at TypeParamDecl/keyword_name.cb:3:9
+  |
+3 | func Id[type any](x int) int {
+  |        ~ the list of type parameters starts here
+  |         ^^^^ a type parameter is a name and its constraint, as in `T any`

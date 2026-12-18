@@ -1,0 +1,6 @@
+package main
+
+func main() {
+	p := Pair[string, int]{"a", 1}
+	println(p.key)
+}

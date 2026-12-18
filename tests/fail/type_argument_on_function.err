@@ -1,0 +1,13 @@
+error[E0418]: `double` takes no type arguments, but 1 was given
+  at fail/type_argument_on_function.cb:8:16
+  |
+8 |     println(double[int](2))
+  |                   ^^^^^ unexpected
+  |
+note: a list in brackets gives type arguments to a function that has type parameters; `double` is a function without them, of the type `func(int) int`
+help: remove the brackets
+  |
+8 |     println(double[int](2))
+  |                   -----
+
+cb: found 1 error; run `cb explain E0418` to read more about it

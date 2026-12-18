@@ -1,0 +1,12 @@
+package main
+
+type Point struct {
+	x int
+	y int
+}
+
+func main() {
+	p := Point[int]{1, 2}
+	q := Point[int, int]{1, 2}
+	println(p.x, q.y)
+}

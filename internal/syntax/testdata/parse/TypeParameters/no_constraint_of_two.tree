@@ -1,0 +1,13 @@
+File package=main
+
+error[E0101]: the type parameter `V` has no constraint
+  at TypeParameters/no_constraint_of_two.cb:3:25
+  |
+3 | type Pair[K comparable, V] struct {
+  |                         ^ expected a constraint after this
+  |
+note: a constraint says which types the parameter may stand for, and so what the type may do with a value of it; `any` admits every type
+help: admit every type
+  |
+3 | type Pair[K comparable, V any] struct {
+  |                           +++

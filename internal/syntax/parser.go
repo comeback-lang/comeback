@@ -35,6 +35,11 @@ type parser struct {
 	// ofC is set while the signature of an `extern` function is parsed, where a C
 	// programmer writes the last parameter as C does, `...` alone.
 	ofC bool
+	// listParens and listBraces are the counts of open brackets and braces right inside
+	// the innermost `[` that follows an operand, and -1 outside one. There a `?` after
+	// `G[int]` makes an optional type, where the checker says what `G` is.
+	listParens int
+	listBraces int
 }
 
 // contextual lists the words comeback adds to Go's keywords. They are keywords only where
@@ -45,7 +50,7 @@ var contextual = []string{"inout", "sink", "view", "from", "shared", "or", "exte
 // program one after the other, each ended by its EOF token. The parser never looks
 // from one file into the next.
 func Parse(file source.File, toks []Token) (Tree, []diag.Diagnostic) {
-	p := parser{file: file}
+	p := parser{file: file, listParens: -1, listBraces: -1}
 	p.tree = Tree{File: file, Nodes: []Node{{Kind: NodeNone}}, Lists: []int32{0}, Names: intern.New(), Files: []FileRoot{}, Marks: []Mark{}, Directives: []Directive{}}
 	part := []Token{}
 	for _, tok := range toks {
@@ -190,11 +195,18 @@ func (p *parser) valueAfter(op Token) bool {
 	if p.tok().Kind == LeftBrace || p.startsExpression(p.tok()) {
 		return true
 	}
+	p.noValueAfter(op)
+	return false
+}
+
+// noValueAfter reports that no expression starts at the current token, right after an
+// operator. An operand of an operator is never a literal without its type, so a `{`
+// there is reported too.
+func (p *parser) noValueAfter(op Token) {
 	text := "`" + op.Kind.String() + "`"
 	d := p.expected("a value after "+text, "this cannot start an expression")
 	d.Related = []diag.Label{{Span: op.Span, Text: "this " + text + " needs a value on its right"}}
 	p.fail(d)
-	return false
 }
 
 // openBrace checks that the block of a function or statement starts at the current
@@ -330,11 +342,16 @@ func (p *parser) describe(tok Token) string {
 
 // expected builds the usual syntax error: what the grammar wants here and what is there.
 func (p *parser) expected(what string, label string) diag.Diagnostic {
-	return diag.Diagnostic{
+	d := diag.Diagnostic{
 		Code:    diag.UnexpectedToken,
 		Message: "expected " + what + ", found " + p.describe(p.tok()),
 		Primary: diag.Label{Span: p.tok().Span, Text: label},
 	}
+	if p.tok().Kind == Tilde && len(what) >= 6 && what[:6] == "a type" {
+		// `var n ~int`: a term of a constraint where a type is read.
+		d.Notes = []string{"`~T` stands for every type whose underlying type is `T`, and is no type itself; it is written in a constraint only: in the union of an interface, or after the name of a type parameter"}
+	}
+	return d
 }
 
 // unsupported reports a construct that is comeback but that this compiler cannot handle yet.
@@ -400,6 +417,26 @@ func (p *parser) group() source.Span {
 		}
 	}
 	return open
+}
+
+// afterBrackets returns the token after the bracket that closes the one at offset from
+// the current token, or the end of the file when it is not closed.
+func (p *parser) afterBrackets(offset int) Token {
+	depth := 0
+	for i := p.pos + offset; i < len(p.toks); i++ {
+		switch p.toks[i].Kind {
+		case LeftParen, LeftBracket, LeftBrace:
+			depth++
+		case RightParen, RightBracket, RightBrace:
+			depth--
+			if depth == 0 && i+1 < len(p.toks) {
+				return p.toks[i+1]
+			}
+		case EOF:
+			return p.toks[i]
+		}
+	}
+	return p.toks[len(p.toks)-1]
 }
 
 // through returns the span from the current token to the last token before the next

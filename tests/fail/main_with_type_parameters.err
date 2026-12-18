@@ -1,0 +1,13 @@
+error[E0217]: function `main` takes no type parameters
+  at fail/main_with_type_parameters.cb:3:10
+  |
+3 | func main[T any]() {
+  |          ^^^^^^^ nothing gives `main` a type argument
+  |
+note: `main` is called when the program starts, and not by code that could say which types it is for
+help: remove the type parameters
+  |
+3 | func main[T any]() {
+  |          -------
+
+cb: found 1 error; run `cb explain E0217` to read more about it

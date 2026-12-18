@@ -1,0 +1,13 @@
+package main
+
+import "example.com/app/lists"
+
+// The declarations with type parameters are reported in their package, and their uses
+// here say what is not supported; a name the package does not have is still reported.
+func main() {
+	v := lists.Vec[int]{}
+	w := lists.Vec{}
+	ys := lists.Map[int, string]([]int{1}, 2)
+	zs := lists.Map([]int{1}, 2)
+	println(v, w, ys, zs, lists.Plain(), lists.Nope())
+}

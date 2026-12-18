@@ -1,0 +1,6 @@
+package main
+
+func main() {
+	grid := [][]int{{1, 2}, {3, 4}}
+	println(grid[0, 1])
+}

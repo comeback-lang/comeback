@@ -1,0 +1,18 @@
+package main
+
+// A type with type parameters and its methods: one message, at the list of the type.
+type Stack[T any] struct {
+	items []T
+}
+
+func (s inout Stack[T]) Push(x T) {
+	s.items = append(s.items, x)
+}
+
+func (s Stack[T]) Len() int {
+	return len(s.items)
+}
+
+func main() {
+	println(1)
+}

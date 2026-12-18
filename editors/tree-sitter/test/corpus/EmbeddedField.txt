@@ -49,3 +49,129 @@ type Circle struct {
           (field_declaration
             (field_identifier)
             (type_identifier)))))))
+
+=======================
+EmbeddedField: instance
+=======================
+
+package main
+
+type Stack struct {
+	List[int]
+	depth int
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (struct_type
+        (field_declaration_list
+          (field_declaration
+            (generic_type
+              (type_identifier)
+              (type_arguments
+                (type_identifier))))
+          (field_declaration
+            (field_identifier)
+            (type_identifier)))))))
+
+==============================
+EmbeddedField: instance of two
+==============================
+
+package main
+
+type Index struct {
+	Table[string, []int]
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (struct_type
+        (field_declaration_list
+          (field_declaration
+            (generic_type
+              (type_identifier)
+              (type_arguments
+                (type_identifier)
+                (slice_type
+                  (type_identifier))))))))))
+
+=================================
+EmbeddedField: instance qualified
+=================================
+
+package main
+
+type Stack struct {
+	lists.List[int]
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (struct_type
+        (field_declaration_list
+          (field_declaration
+            (generic_type
+              (qualified_type
+                (package_identifier)
+                (type_identifier))
+              (type_arguments
+                (type_identifier)))))))))
+
+=======================================
+EmbeddedField: array field not instance
+=======================================
+
+package main
+
+type Board struct {
+	cells [9]int
+	rows  [3][3]int
+	names []string
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (struct_type
+        (field_declaration_list
+          (field_declaration
+            (field_identifier)
+            (array_type
+              (int_literal)
+              (type_identifier)))
+          (field_declaration
+            (field_identifier)
+            (array_type
+              (int_literal)
+              (array_type
+                (int_literal)
+                (type_identifier))))
+          (field_declaration
+            (field_identifier)
+            (slice_type
+              (type_identifier))))))))
+
