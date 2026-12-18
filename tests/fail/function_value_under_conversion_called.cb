@@ -1,0 +1,34 @@
+package main
+
+// A conversion between two names for one type shows the function where it is: the
+// place that holds it is still only read, and the function is not called through it.
+type Run func(int)
+
+type Handler struct {
+	run func(int)
+}
+
+type Twin struct {
+	run func(int)
+}
+
+var first Run = func(v int) { println(v) }
+
+func call(f Run) { f(1) }
+
+func use(h Handler) {
+	call(Run(h.run))
+	Run(h.run)(2)
+	call(Twin(h).run)
+}
+
+func (h Handler) Fire() {
+	call(Run(h.run))
+}
+
+func main() {
+	h := Handler{run: func(v int) { println(v) }}
+	use(h)
+	h.Fire()
+	call(Run(first))
+}

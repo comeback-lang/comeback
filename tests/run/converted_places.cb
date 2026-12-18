@@ -1,0 +1,77 @@
+package main
+
+// A place seen through a conversion between two names for one type is that place: it
+// is written, lent and called through the other name where the place itself may be.
+type Node struct {
+	v    int
+	kids []int
+}
+
+type Ref *Node
+
+type Pair [2][]int
+
+type Maybe Node?
+
+type Run func(int)
+
+type Hook (func(int))?
+
+type Names []string
+
+type Holder struct {
+	ref   *Node
+	pair  [2][]int
+	some  Node?
+	run   func(int)
+	hook  (func(int))?
+	names []string
+}
+
+func bump(x inout int) { x++ }
+
+func fill(xs inout []int) { xs[0] = 7 }
+
+func drop(m inout Maybe) { m = none }
+
+func call(f Run) { f(1) }
+
+func set(h inout Hook) { h = none }
+
+func use(h inout Holder) {
+	bump(&Ref(h.ref).v)
+	Pair(h.pair)[0][0] = 3
+	fill(&Pair(h.pair)[1])
+	w := &Pair(h.pair)[0]
+	w[0] += 10
+	drop(&Maybe(h.some))
+	call(Run(h.run))
+	Run(h.run)(2)
+	set(&Hook(h.hook))
+}
+
+func lent(f func(int)) {
+	call(Run(f))
+	Run(f)(4)
+}
+
+func main() {
+	total := 0
+	h := Holder{ref: new(Node), pair: [2][]int{{1}, {2}}, some: Node{v: 5}, run: func(v int) {
+		total += v
+		println("run", total)
+	}, hook: func(v int) { println("hook", v) }, names: []string{"first"}}
+	use(&h)
+	println(h.ref.v, h.pair[0][0], h.pair[1][0], h.some == none, h.hook == none)
+	call(Run(h.run))
+	Run(h.run)(8)
+	count := 0
+	lent(func(v int) {
+		count += v
+		println("lent", count)
+	})
+	names := []string{"a"}
+	names = append(Names(names), "b")
+	more := append(Names(names), "c")
+	println(len(more))
+}

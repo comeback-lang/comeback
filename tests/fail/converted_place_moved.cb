@@ -1,0 +1,25 @@
+package main
+
+// A place seen through a conversion between two names for one type is that place: a
+// value that cannot be moved out of it cannot be moved out under the other name.
+type Pair [2][]int
+
+type Names []string
+
+type Holder struct {
+	pair  [2][]int
+	names []string
+}
+
+func take(xs sink []int) {}
+
+func use(h inout Holder) int {
+	take(Pair(h.pair)[0])
+	more := append(Names(h.names), "last")
+	return len(more)
+}
+
+func main() {
+	h := Holder{pair: [2][]int{{1}, {2}}, names: []string{"first"}}
+	println(use(&h))
+}

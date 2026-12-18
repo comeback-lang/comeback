@@ -1,0 +1,48 @@
+error[E0410]: `&Ref(h.ref).v` lends `Ref(h.ref).v` for writing, but the parameter `h` is read only
+  at fail/converted_place_lent_for_writing.cb:29:7
+   |
+28 | func use(h Holder) {
+   |          ~ `h` is declared in the default mode, which borrows it for reading
+29 |     bump(&Ref(h.ref).v)
+   |          ^^^^^^^^^^^^^ this would change what the caller lent
+   |
+note: a `Holder` holds an owning pointer, which makes it a move type, and a parameter of a move type is lent by the caller; only the mode `inout` lets the function change it
+help: to change the caller's value, declare the parameter `inout`: `h inout Holder`; the caller then passes it with `&`
+
+error[E0410]: `Pair(h.pair)[0][0]` is assigned, but the parameter `h` is read only
+  at fail/converted_place_lent_for_writing.cb:30:2
+   |
+28 | func use(h Holder) {
+   |          ~ `h` is declared in the default mode, which borrows it for reading
+29 |     bump(&Ref(h.ref).v)
+30 |     Pair(h.pair)[0][0] = 3
+   |     ^^^^^^^^^^^^^^^^^^ this would change what the caller lent
+   |
+note: a `Holder` holds an owning pointer, which makes it a move type, and a parameter of a move type is lent by the caller; only the mode `inout` lets the function change it
+help: to change the caller's value, declare the parameter `inout`: `h inout Holder`; the caller then passes it with `&`
+
+error[E0410]: `&Pair(h.pair)[1]` lends `Pair(h.pair)[1]` for writing, but the parameter `h` is read only
+  at fail/converted_place_lent_for_writing.cb:31:7
+   |
+28 | func use(h Holder) {
+   |          ~ `h` is declared in the default mode, which borrows it for reading
+  ...
+31 |     fill(&Pair(h.pair)[1])
+   |          ^^^^^^^^^^^^^^^^ this would change what the caller lent
+   |
+note: a `Holder` holds an owning pointer, which makes it a move type, and a parameter of a move type is lent by the caller; only the mode `inout` lets the function change it
+help: to change the caller's value, declare the parameter `inout`: `h inout Holder`; the caller then passes it with `&`
+
+error[E0410]: `&Maybe(h.some)` lends `Maybe(h.some)` for writing, but the parameter `h` is read only
+  at fail/converted_place_lent_for_writing.cb:32:7
+   |
+28 | func use(h Holder) {
+   |          ~ `h` is declared in the default mode, which borrows it for reading
+  ...
+32 |     drop(&Maybe(h.some))
+   |          ^^^^^^^^^^^^^^ this would change what the caller lent
+   |
+note: a `Holder` holds an owning pointer, which makes it a move type, and a parameter of a move type is lent by the caller; only the mode `inout` lets the function change it
+help: to change the caller's value, declare the parameter `inout`: `h inout Holder`; the caller then passes it with `&`
+
+cb: found 4 errors; run `cb explain E0410` to read more about the first

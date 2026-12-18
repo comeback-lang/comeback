@@ -1,0 +1,39 @@
+package main
+
+// A place seen through a conversion between two names for one type is that place: what
+// is read only stays read only under the other name.
+type Node struct {
+	v    int
+	kids []int
+}
+
+type Ref *Node
+
+type Pair [2][]int
+
+type Maybe Node?
+
+type Holder struct {
+	ref  *Node
+	pair [2][]int
+	some Node?
+}
+
+func bump(x inout int) { x++ }
+
+func fill(xs inout []int) { xs[0] = 7 }
+
+func drop(m inout Maybe) { m = none }
+
+func use(h Holder) {
+	bump(&Ref(h.ref).v)
+	Pair(h.pair)[0][0] = 3
+	fill(&Pair(h.pair)[1])
+	drop(&Maybe(h.some))
+}
+
+func main() {
+	h := Holder{ref: new(Node), pair: [2][]int{{1}, {2}}, some: Node{}}
+	use(h)
+	println(h.ref.v, h.pair[0][0])
+}

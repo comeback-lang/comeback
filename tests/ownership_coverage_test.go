@@ -386,6 +386,11 @@ var ownershipRules = []rule{
 		fails: []string{"borrow_of_conversion_that_copies_variable", "borrow_of_conversion_that_copies_element", "borrow_of_conversion_between_kinds", "borrow_kept_of_conversion_that_copies", "borrow_of_conversion_of_conversion_that_copies", "conversion_to_interface_lent_copies_variable", "conversion_to_optional_lent_copies_variable", "part_of_conversion_that_copies_lent"},
 	},
 	{
+		section: values, rule: "A place seen through a conversion between two names for one type is that place: what is read only stays read only, and what cannot be moved out stays where it is",
+		runs:  []use{{"converted_places", "bump(&Ref(h.ref).v)"}, {"converted_places", "fill(&Pair(h.pair)[1])"}, {"converted_places", "drop(&Maybe(h.some))"}, {"converted_places", "more := append(Names(names), \"c\")"}},
+		fails: []string{"converted_place_lent_for_writing", "converted_place_moved", "function_value_under_conversion_called"},
+	},
+	{
 		section: values, rule: "A value is out of the place it is freed from before its cleanup method runs: the method cannot come to it by the name of a package variable",
 		runs:     []use{{"cleanup_reads_package_variable_it_was_freed_from", "delete(byID, 2)"}, {"cleanup_reads_package_variable_it_was_freed_from", "byID[1] = Res{id: 1, buf: []int{11, 11}}"}, {"cleanup_reads_package_variable_it_was_freed_from", "clear(byID)"}, {"cleanup_reads_package_variable_it_was_freed_from", "kept.all = kept.all[:3]"}, {"cleanup_reads_package_variable_it_was_freed_from", "kept.all = kept.all[:0]"}},
 		onlyRuns: "the order is the compiler's own: the address sanitizer judges it, and the case prints what the method finds",
@@ -449,8 +454,8 @@ var ownershipRules = []rule{
 	},
 	{
 		section: functions, rule: "Calling a function value needs exclusive access to the place that holds it",
-		runs:  []use{{"callbacks", "b.handlers[i](text)"}, {"closures_places", "b.click(b.label)"}, {"method_calls_receiver_that_is_function", "func (h inout Handler) Serve(code int) {"}},
-		fails: []string{"function_value_in_read_only_field", "function_value_in_package_variable_called", "function_value_in_field_lent_to_be_called", "function_value_in_package_variable_lent", "receiver_that_is_function_called", "receiver_that_is_function_lent_to_be_called", "method_that_calls_receiver_through_read_only_interface"},
+		runs:  []use{{"callbacks", "b.handlers[i](text)"}, {"closures_places", "b.click(b.label)"}, {"method_calls_receiver_that_is_function", "func (h inout Handler) Serve(code int) {"}, {"converted_places", "Run(h.run)(2)"}},
+		fails: []string{"function_value_in_read_only_field", "function_value_in_package_variable_called", "function_value_in_field_lent_to_be_called", "function_value_in_package_variable_lent", "receiver_that_is_function_called", "receiver_that_is_function_lent_to_be_called", "method_that_calls_receiver_through_read_only_interface", "function_value_under_conversion_called"},
 	},
 	{
 		section: functions, rule: "A method value holds its receiver by the rules for function literals; a method with a `sink` receiver has none",

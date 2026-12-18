@@ -1796,11 +1796,18 @@ func (c *checker) converted(node int32, target types.Type) operand {
 					c.copiedPlace[node] = true
 				}
 			}
+			from := x
 			c.follow(&x, w, target)
 			if x.mode == modeInvalid {
 				return invalid()
 			}
-			return operand{mode: modeValue, typ: target}
+			y := operand{mode: modeValue, typ: target}
+			if len(w.steps) == 0 && c.staysPut(from, target) {
+				// The same value under another name for its type, as `Hook(h.f)` for
+				// `type Hook (func())?`: it still lives in its place (see below).
+				y.place, y.root, y.reach = true, from.root, from.reach
+			}
+			return y
 		case w.state == wayAmbiguous:
 			c.ambiguous(x, w, "`"+c.typeName(target)+"`")
 			return invalid()
@@ -1960,19 +1967,30 @@ func (c *checker) converted(node int32, target types.Type) operand {
 			y.root = x.root
 		}
 	}
-	if (x.mode == modeVar || x.place) && !T.IsCopy(x.typ) && T.Underlying(x.typ) == T.Underlying(target) {
-		// A value of a move type has one owner, so the same value under another
-		// type still lives in its place. A conversion of a value of a copy type,
-		// as `Fd(n)` of an int, makes a value of its own and leaves `n` what it
-		// was; so does a conversion between kinds, as `[]byte(s)` of a string.
-		// Lowering draws the same line (see path), and the two must agree: a place
-		// that only one of them sees is a write that the other did not check.
+	if c.staysPut(x, target) {
 		y.place, y.root, y.reach = true, x.root, x.reach
 	}
 	if held && !y.place {
 		c.copiedPlace[node] = true
 	}
 	return y
+}
+
+// staysPut reports whether a conversion of x to the target shows the value where it
+// is. A value of a move type has one owner, so the same value under another type
+// still lives in its place, and so does a function seen under a type that asks its
+// callers for more. A conversion of a value of a copy type, as `Fd(n)` of an int,
+// makes a value of its own and leaves `n` what it was; so does a conversion between
+// kinds, as `[]byte(s)` of a string.
+//
+// Lowering draws the same line (see path there), and the two must agree: a place that
+// only one of them sees is a write, or a call, that the other did not check.
+func (c *checker) staysPut(x operand, target types.Type) bool {
+	T := &c.info.Types
+	if (x.mode != modeVar && !x.place) || T.IsCopy(x.typ) {
+		return false
+	}
+	return T.Underlying(x.typ) == T.Underlying(target) || T.Widens(x.typ, target)
 }
 
 // given counts arguments in words: "2 were given".

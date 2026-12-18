@@ -622,6 +622,11 @@ func (c *checker) index(node int32) operand {
 		if x.mode == modeVar {
 			return operand{mode: modeVar, typ: elem, root: x.root}
 		}
+		if x.place {
+			// An element of an array that a conversion shows under another type: it
+			// is still a part of the place the array lives in.
+			return operand{mode: modeValue, typ: elem, place: true, root: x.root}
+		}
 		return operand{mode: modeValue, typ: elem}
 	case types.KindSlice:
 		if _, ok := c.indexValue(n.B, false, -1, ""); !ok {

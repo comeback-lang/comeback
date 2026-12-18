@@ -1,0 +1,26 @@
+error[E0701]: `Pair(h.pair)[0]` cannot be passed to parameter `xs` of `take`, which is `sink`: that would move it out of the parameter `h`, which the caller lent for writing
+  at fail/converted_place_moved.cb:17:7
+   |
+16 | func use(h inout Holder) int {
+   |          ~ `h` is declared in the mode `inout`, which borrows it from the caller
+17 |     take(Pair(h.pair)[0])
+   |          ^^^^^^^^^^^^^^^ a `[]int` is moved, not copied
+   |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(Pair(h.pair)[0])`
+help: to take the value and leave another in its place, write `replace(&Pair(h.pair)[0], ...)`
+
+error[E0701]: `Names(h.names)` cannot be taken over by `append`: that would move it out of the parameter `h`, which the caller lent for writing
+  at fail/converted_place_moved.cb:18:17
+   |
+16 | func use(h inout Holder) int {
+   |          ~ `h` is declared in the mode `inout`, which borrows it from the caller
+17 |     take(Pair(h.pair)[0])
+18 |     more := append(Names(h.names), "last")
+   |                    ^^^^^^^^^^^^^^ a `Names` is moved, not copied
+   |
+note: a `Names` is a slice, and a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(h.names)`
+help: to take the value and leave another in its place, write `replace(&h.names, ...)`
+
+cb: found 2 errors; run `cb explain E0701` to read more about the first

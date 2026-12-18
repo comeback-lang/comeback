@@ -3311,6 +3311,10 @@ from anywhere.
 Passing a function value on for a parameter counts as calling it, since the function
 that receives it may call it. So call(b.onClick) in press above is the same mistake as
 b.onClick(), and has the same ways out.
+
+A conversion between two names for one type makes no second function value. With
+type Click func(), the call Click(b.onClick)() calls the function where it is, and
+call(Click(b.onClick)) lends it where it is: both are the same mistake again.
 `},
 	{HeldByLoop, "a slice or a map assigned inside a loop that ranges over it", `
 A range loop holds the slice or the map it ranges over until it ends. The body may

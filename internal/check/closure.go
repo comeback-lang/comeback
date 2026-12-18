@@ -532,7 +532,9 @@ func (c *checker) callValue(node int32, f operand) operand {
 // it: the place that holds it is reached for writing, since the call may change what
 // the function captured. doing is "called" or "lent to be called".
 func (c *checker) alone(node int32, f operand, doing string) bool {
-	if f.mode != modeVar || f.root == 0 {
+	if (f.mode != modeVar && !f.place) || f.root == 0 {
+		// A value that no place holds. A place seen through a conversion between two
+		// names for one type is still that place, and is held to the rule.
 		return true
 	}
 	o := c.info.Objects[f.root]

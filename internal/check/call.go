@@ -1130,6 +1130,17 @@ func (c *checker) appendCall(node int32) operand {
 		if s.mode != modeInvalid && s.window {
 			return grows("a slice expression yields a window", 0)
 		}
+		if s.mode != modeInvalid && s.place {
+			// A slice in its place, seen under another name for its type, as
+			// `Names(t.list)`: `append` takes it over as it takes a value, so the
+			// place has to be one that can give its value away.
+			before := s
+			before.node = first
+			if !c.consume(&before, "taken over by `append`") {
+				c.rest(n.B, 1)
+				return invalid()
+			}
+		}
 	}
 	if s.mode == modeInvalid {
 		c.rest(n.B, 1)

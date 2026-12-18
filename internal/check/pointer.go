@@ -24,6 +24,14 @@ func (c *checker) pointee(x operand) operand {
 			y.reach = reachPointee
 		}
 	}
+	if x.mode != modeVar && x.place {
+		// What a pointer owns that a conversion shows under another type: still a
+		// part of the place the pointer lives in.
+		y.place, y.root = true, x.root
+		if x.reach == reachWhole || x.reach == reachField {
+			y.reach = reachPointee
+		}
+	}
 	return y
 }
 

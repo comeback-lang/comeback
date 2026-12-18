@@ -1,0 +1,63 @@
+error[E0808]: `Run(h.run)` cannot be lent to be called: it is reached through the parameter `h`, which is read only
+  at fail/function_value_under_conversion_called.cb:20:7
+   |
+19 | func use(h Handler) {
+   |          ~ `h` is declared here
+20 |     call(Run(h.run))
+   |          ^^^^^^^^^^ the function may change what it captured
+   |
+note: the type of a function does not say whether calling it changes what it captured, so every call through a function value counts as a write to the place that holds it
+note: a function that is passed for a parameter is lent to be called, which counts as a call
+help: to change the caller's value, declare the parameter `inout`: `h inout Handler`; the caller then passes it with `&`
+
+error[E0808]: `Run(h.run)` cannot be called: it is reached through the parameter `h`, which is read only
+  at fail/function_value_under_conversion_called.cb:21:2
+   |
+19 | func use(h Handler) {
+   |          ~ `h` is declared here
+20 |     call(Run(h.run))
+21 |     Run(h.run)(2)
+   |     ^^^^^^^^^^ the function may change what it captured
+   |
+note: the type of a function does not say whether calling it changes what it captured, so every call through a function value counts as a write to the place that holds it
+help: to change the caller's value, declare the parameter `inout`: `h inout Handler`; the caller then passes it with `&`
+
+error[E0808]: `Twin(h).run` cannot be lent to be called: it is reached through the parameter `h`, which is read only
+  at fail/function_value_under_conversion_called.cb:22:7
+   |
+19 | func use(h Handler) {
+   |          ~ `h` is declared here
+  ...
+22 |     call(Twin(h).run)
+   |          ^^^^^^^^^^^ the function may change what it captured
+   |
+note: the type of a function does not say whether calling it changes what it captured, so every call through a function value counts as a write to the place that holds it
+note: a function that is passed for a parameter is lent to be called, which counts as a call
+help: to change the caller's value, declare the parameter `inout`: `h inout Handler`; the caller then passes it with `&`
+
+error[E0808]: `Run(h.run)` cannot be lent to be called: it is reached through the receiver `h`, which is read only
+  at fail/function_value_under_conversion_called.cb:26:7
+   |
+25 | func (h Handler) Fire() {
+   |       ~ `h` is declared here
+26 |     call(Run(h.run))
+   |          ^^^^^^^^^^ the function may change what it captured
+   |
+note: the type of a function does not say whether calling it changes what it captured, so every call through a function value counts as a write to the place that holds it
+note: a function that is passed for a parameter is lent to be called, which counts as a call
+help: to change the caller's value, declare the receiver `inout`: `h inout Handler`; a call of the method is written as before
+
+error[E0808]: `Run(first)` cannot be lent to be called: it is held in the package variable `first`, which is read only once the program is initialized
+  at fail/function_value_under_conversion_called.cb:33:7
+   |
+15 | var first Run = func(v int) { println(v) }
+   |     ~~~~~ `first` is a package variable
+  ...
+33 |     call(Run(first))
+   |          ^^^^^^^^^^ the function may change what it captured
+   |
+note: the type of a function does not say whether calling it changes what it captured, so every call through a function value counts as a write to the place that holds it
+note: a function that is passed for a parameter is lent to be called, which counts as a call
+help: for a choice among functions that are known, call them by name in a `switch`; a function that is passed along goes through a parameter
+
+cb: found 5 errors; run `cb explain E0808` to read more about the first
