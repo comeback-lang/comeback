@@ -8,7 +8,7 @@ error[E1403]: `Pair` does not satisfy `lists.Ordered`
  9 | func Min[T Ordered](a T, b T) T {
    |          ~ `T` is declared here, with the constraint `lists.Ordered`
    |
-note: `T` is `Pair` in this call: parameter `f` of `fold` asks for a `func(Pair, Pair) Pair`, and `lists.Min` is passed without its type arguments, so cb took them from that type
+note: `T` is `Pair` here: parameter `f` of `fold` asks for a `func(Pair, Pair) Pair`, and `lists.Min` is written without its type arguments, so cb took them from that type
 help: where another `Min` is meant, say which with its type arguments: `lists.Min[T]`
 
 error[E0402]: `lists.Min` is a `func(T, T) T` for every `T`, but parameter `f` of `first` is `func(int) int`
@@ -21,7 +21,7 @@ error[E0402]: `lists.Min` is a `func(T, T) T` for every `T`, but parameter `f` o
  9 | func Min[T Ordered](a T, b T) T {
    |      ~~~ `Min` is declared here
    |
-note: where a function with type parameters is passed as an argument, cb works its type arguments out from the type of the parameter: the instance is the one that is of that type, and here there is none
+note: where a function type is expected of a function with type parameters, cb works its type arguments out from that type: the instance is the one that is of that type, and here there is none
 note: `lists.Min` takes 2 parameters, and a `func(int) int` takes 1 parameter
 
 error[E0808]: `s` cannot be called: `s` is lent to this function literal for reading only

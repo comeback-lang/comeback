@@ -30,15 +30,6 @@ error[E1402]: `int ! error` is listed as a term, and no type parameter stands fo
    |
 note: a type argument is the type of a value that is there; a result is handled first, with `or` or with `if v := ...`
 
-error[E0199]: type parameters are not supported yet
-  at fail/constraint_term_that_is_no_type_list.cb:49:16
-   |
-49 | func (g G) Each[T ~int | Shown](x T) {}
-   |                ^^^^^^^^^^^^^^^^ not supported by this version of cb
-   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: write the method for the concrete types it is used with
-
 error[E1402]: `Shown` asks for methods, and is listed as a term beside others
   at fail/constraint_term_that_is_no_type_list.cb:49:26
    |
@@ -47,14 +38,14 @@ error[E1402]: `Shown` asks for methods, and is listed as a term beside others
    |
 note: the terms of a list are types, and interfaces that only list types; an interface with methods stands on a line of its own in an interface, where every type the other lines admit must have its methods
 
-error[E0199]: type parameters are not supported yet
+error[E0199]: type parameters on a type that is declared in a function are not supported yet
   at fail/constraint_term_that_is_no_type_list.cb:52:12
    |
 52 |     type Local[T ~int | comparable] struct{}
    |               ^^^^^^^^^^^^^^^^^^^^^ not supported by this version of cb
    |
 note: this is part of the comeback language, but this version of cb does not compile it yet
-help: declare the type for the concrete types it is used with
+help: declare the type outside the function: a type of a package may have type parameters
 
 error[E1402]: `comparable` is listed as a term beside others
   at fail/constraint_term_that_is_no_type_list.cb:52:22
@@ -64,4 +55,4 @@ error[E1402]: `comparable` is listed as a term beside others
    |
 note: `comparable`, `copyable` and `cloneable` stand alone as a constraint, or on a line of their own in an interface, where they narrow the types the other lines admit
 
-cb: found 8 errors; run `cb explain E1402` to read more about the first
+cb: found 7 errors; run `cb explain E1402` to read more about the first

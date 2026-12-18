@@ -155,6 +155,26 @@ func (c *checker) instFunc(gfi int32, targs []types.Type) int32 {
 	for _, t := range targs {
 		inst.Open = inst.Open || T.Mentions(t)
 	}
+	shown := inst.Name
+	if g.Method {
+		// A method of an instance of its type: `List[int].Push`. The type arguments
+		// that its name shows are those of its own type parameters.
+		inst.RecvType = T.Subst(g.RecvType, from, targs)
+		own := len(targs) - len(T.TypeArgs(g.RecvType))
+		inst.Name = g.Name
+		if own > 0 && own <= len(targs) {
+			inst.Name = c.instName(g.Name, targs[len(targs)-own:])
+		}
+		shown = T.String(inst.RecvType) + "." + inst.Name
+		if g.Recv != 0 {
+			o := c.info.Objects[g.Recv]
+			declared := o.Type
+			o.Type, o.Func = inst.RecvType, index
+			o.Whole = o.Whole || T.WholeFor(declared, o.Mode, o.Type)
+			c.info.Objects = append(c.info.Objects, o)
+			inst.Recv = int32(len(c.info.Objects) - 1)
+		}
+	}
 	inst.Params, inst.Results = []int32{}, []int32{}
 	for _, p := range g.Params {
 		o := c.info.Objects[p]
@@ -172,7 +192,7 @@ func (c *checker) instFunc(gfi int32, targs []types.Type) int32 {
 		inst.Results = append(inst.Results, int32(len(c.info.Objects)-1))
 	}
 	o := c.info.Objects[g.Object]
-	o.Name, o.Type, o.Func, o.Used = inst.Name, inst.Sig, index, true
+	o.Name, o.Type, o.Func, o.Used = shown, inst.Sig, index, true
 	c.info.Objects = append(c.info.Objects, o)
 	inst.Object = int32(len(c.info.Objects) - 1)
 	c.info.Funcs = append(c.info.Funcs, inst)
@@ -214,7 +234,7 @@ func (c *checker) needsTypeArgs(node int32, fi int32) {
 		Message: "`" + f.Name + "` is no value without its type arguments",
 		Primary: diag.Label{Span: at, Text: "a function with type parameters, used as a value"},
 		Related: []diag.Label{{Span: c.span(c.tree.Node(f.Decl).A), Text: "`" + f.Name + "` is declared with " + counted(count, "type parameter") + " here"}},
-		Notes:   []string{"a function with type parameters stands for one function for each list of type arguments, so the value has to say which one it is; cb works the type arguments out only where the function is called, or where it is passed for a parameter whose function type says them"},
+		Notes:   []string{"a function with type parameters stands for one function for each list of type arguments, so the value has to say which one it is; cb works the type arguments out only where the function is called, or where a function type that says them is expected of it, as for a parameter or a variable that is declared with its type"},
 		Help:    []string{"write the type arguments in brackets: `" + name + "[" + list + "]`, with " + each},
 	})
 }
@@ -362,6 +382,10 @@ func (c *checker) instances() {
 	// twice as many at each one when the template holds two such lists. The first
 	// list that passes the limit ends the work: no instance is made after it.
 	//
+	//
+	// The methods that the program reaches without naming them join the list as they
+	// are found: by code outside the templates first, then by each instance.
+	queue = c.takeWanted(queue, -1)
 	// above[i] is the entry of the stack under queue[i], and top the one to take next.
 	above := make([]int32, len(queue))
 	top := int32(-1)
@@ -415,7 +439,12 @@ func (c *checker) instances() {
 		if endless {
 			break
 		}
+		made := T.NumInstances()
 		c.formed(index, within[gfi])
+		if c.tooDeepType(c.askedRoot(index), made) {
+			break
+		}
+		queue = c.takeWanted(queue, index)
 		for len(above) < len(queue) {
 			above = append(above, -1)
 		}
@@ -433,6 +462,48 @@ func (c *checker) instances() {
 	c.enterFile(c.firstFile(c.goal))
 }
 
+// takeWanted puts the instances of methods that the program reaches without naming
+// them on the list of those to look at: by is the instance whose body asked for them,
+// or -1 for code outside the templates.
+func (c *checker) takeWanted(queue []int32, by int32) []int32 {
+	c.wantCleanups()
+	for i := 0; i < len(c.wantedInsts); i++ {
+		fi := c.wantedInsts[i]
+		f := c.info.Funcs[fi]
+		if f.Live || f.Open {
+			continue
+		}
+		if by >= 0 {
+			c.askedBy[fi] = by
+		}
+		// Nothing wrote a list for it: what is said about it is said where its
+		// type was first written, or else at its declaration.
+		at := c.typeAt[f.RecvType]
+		if at == 0 {
+			at = c.tree.Node(c.info.Funcs[f.Of-1].Decl).A
+		}
+		c.askedAt[fi] = at
+		c.info.Funcs[fi].Asked = at
+		queue = c.live(queue, fi)
+	}
+	c.wantedInsts = []int32{}
+	return queue
+}
+
+// askedRoot returns where the program asked for the first instance of the chain that
+// led to an instance.
+func (c *checker) askedRoot(index int32) int32 {
+	root := index
+	for {
+		by, asked := c.askedBy[root]
+		if !asked {
+			break
+		}
+		root = by
+	}
+	return c.askedAt[root]
+}
+
 // unformed says what is wrong with a type that type arguments made: nothing, a result
 // type whose value and error cannot be told apart, or a type whose values take more
 // room than a value may.
@@ -446,6 +517,7 @@ const (
 	formedWell uint8 = iota
 	formedIndistinct
 	formedTooLarge
+	formedTwice
 )
 
 // malformed looks, in a type that type arguments made, for a part that is no type of
@@ -489,12 +561,31 @@ func (c *checker) malformed(t types.Type, depth int) unformed {
 		for i := 0; i < T.NumFields(t); i++ {
 			parts = append(parts, T.Field(t, i).Type)
 		}
+	case types.KindInterface:
+		for i := 0; i < T.NumMembers(t); i++ {
+			parts = append(parts, T.Member(t, i))
+		}
+		for i := 0; i < T.NumIMethods(t); i++ {
+			parts = append(parts, T.IMethod(t, i).Sig)
+		}
+		if _, twice := c.memberTwice(t); twice {
+			bad = unformed{kind: formedTwice, typ: t}
+		}
+	case types.KindNamed:
+		// An instance of a type: what the type arguments make of its declaration.
+		if T.Origin(t) != types.Invalid && !T.IsGeneric(t) && T.Expanded(t) {
+			parts = append(parts, T.Underlying(t))
+		}
 	}
 	for _, part := range parts {
 		if bad.kind != formedWell {
 			break
 		}
 		bad = c.malformed(part, depth+1)
+	}
+	if bad.kind == formedTwice && T.Kind(t) == types.KindNamed && bad.typ == T.Underlying(t) {
+		// The union has a name: the instance is the type that lists a member twice.
+		bad.typ = t
 	}
 	if bad.kind == formedWell && T.Kind(t) != types.KindTuple && T.Kind(t) != types.KindFunc {
 		if large, own := T.TooLarge(t, c.on.Layout); large && own {
@@ -503,6 +594,86 @@ func (c *checker) malformed(t types.Type, depth int) unformed {
 	}
 	c.formedAs[t] = bad
 	return bad
+}
+
+// memberTwice returns a member that a closed union lists twice, which type arguments
+// can make of two members that are written differently.
+func (c *checker) memberTwice(t types.Type) (types.Type, bool) {
+	T := &c.info.Types
+	if !T.IsUnion(t) {
+		return types.Invalid, false
+	}
+	for i := 0; i < T.NumMembers(t); i++ {
+		for k := 0; k < i; k++ {
+			if T.Member(t, k) == T.Member(t, i) {
+				return T.Member(t, i), true
+			}
+		}
+	}
+	return types.Invalid, false
+}
+
+// notFormedText fills in what a message on a type that is no type says of it: needs is
+// how the message begins, as in "`f[int]` needs".
+func (c *checker) notFormedText(d *diag.Diagnostic, bad unformed, needs string) {
+	T := &c.info.Types
+	switch bad.kind {
+	case formedIndistinct:
+		value, err := T.Value(bad.typ), T.Err(bad.typ)
+		d.Message = needs + " the type `" + c.inResult(value) + " ! " + c.inResult(err) + "`, whose value and error cannot be told apart"
+		d.Primary.Text = "these type arguments make the type `" + c.inResult(value) + " ! " + c.inResult(err) + "`"
+		d.Notes = []string{"where a `T ! E` is expected, a `T` is the value and an `E` is the error, with no keyword to say which; so neither type may be assignable to the other"}
+		d.Help = []string{"use a type argument that no error can be stored in and that cannot be stored as one: a struct that holds the value, for one"}
+	case formedTooLarge:
+		d.Message = needs + " the type `" + c.typeName(bad.typ) + "`, whose values are too large"
+		d.Notes = []string{"a value of type `" + c.typeName(bad.typ) + "` would take more than " + strconv.FormatInt(c.on.Layout.Max, 10) + " bytes, the most a value may take"}
+		d.Help = []string{"what is that large belongs in a slice, which gets its room when the program runs"}
+	case formedTwice:
+		member, _ := c.memberTwice(bad.typ)
+		d.Message = needs + " the union `" + c.typeName(bad.typ) + "`, which lists `" + c.typeName(member) + "` twice"
+		d.Primary.Text = "these type arguments make two members of the union one type, `" + c.typeName(member) + "`"
+		d.Notes = []string{"the members of a union are different types, each listed once: the value says which of them it holds, and a `switch` on it has one case for each"}
+		d.Help = []string{"use type arguments that make every member of the union a type of its own"}
+	}
+}
+
+// writtenInstances checks every instance of a type that the program wrote with type
+// arguments that name no type parameter: what the type arguments make of the
+// declaration, and of every type that it holds, must be types of the language. What is
+// checked for a function with type parameters where it is asked for (see formed) is
+// checked here for a type, and reported where the program first wrote the instance.
+func (c *checker) writtenInstances() {
+	T := &c.info.Types
+	for i := 0; i < T.NumInstances(); i++ {
+		t := T.InstanceAt(i)
+		node, written := c.typeAt[t]
+		if !written || T.Mentions(t) || !T.Expanded(t) {
+			continue
+		}
+		bad := c.malformed(t, 0)
+		if bad.kind == formedWell {
+			continue
+		}
+		c.enterFile(c.fileOf(node))
+		c.from(node)
+		d := diag.Diagnostic{
+			Code:    diag.TypeNotFormed,
+			Message: "`" + c.typeName(t) + "` needs the type `" + c.typeName(bad.typ) + "`, which is no type",
+			Primary: diag.Label{Span: c.span(node), Text: "these type arguments make the type `" + c.typeName(bad.typ) + "`"},
+		}
+		c.notFormedText(&d, bad, "`"+c.typeName(t)+"` needs")
+		if bad.typ == t {
+			d.Message = strings.Replace(d.Message, "needs the union `"+c.typeName(t)+"`, which lists", "lists", 1)
+		}
+		origin := T.Origin(t)
+		names := []string{}
+		for k, p := range T.TypeArgs(origin) {
+			names = append(names, "`"+T.String(p)+"` is `"+c.typeName(T.TypeArgs(t)[k])+"`")
+		}
+		d.Notes = append(d.Notes, "an instance of a type is made of what the type is declared as, with the type arguments in place: in `"+c.typeName(t)+"` "+strings.Join(names, ", "))
+		c.report(d)
+	}
+	c.enterFile(c.firstFile(c.goal))
 }
 
 // formed checks that the type arguments of an instance make, of every type that its
@@ -553,18 +724,7 @@ func (c *checker) formed(index int32, nodes []int32) {
 		Message: "`" + inst.Name + "` needs the type `" + c.typeName(bad.typ) + "`, which is no type",
 		Primary: diag.Label{Span: c.span(list), Text: "these type arguments make the type `" + c.typeName(bad.typ) + "`"},
 	}
-	switch bad.kind {
-	case formedIndistinct:
-		value, err := T.Value(bad.typ), T.Err(bad.typ)
-		d.Message = "`" + inst.Name + "` needs the type `" + c.inResult(value) + " ! " + c.inResult(err) + "`, whose value and error cannot be told apart"
-		d.Primary.Text = "these type arguments make the type `" + c.inResult(value) + " ! " + c.inResult(err) + "`"
-		d.Notes = []string{"where a `T ! E` is expected, a `T` is the value and an `E` is the error, with no keyword to say which; so neither type may be assignable to the other"}
-		d.Help = []string{"use a type argument that no error can be stored in and that cannot be stored as one: a struct that holds the value, for one"}
-	case formedTooLarge:
-		d.Message = "`" + inst.Name + "` needs the type `" + c.typeName(bad.typ) + "`, whose values are too large"
-		d.Notes = []string{"a value of type `" + c.typeName(bad.typ) + "` would take more than " + strconv.FormatInt(c.on.Layout.Max, 10) + " bytes, the most a value may take"}
-		d.Help = []string{"what is that large belongs in a slice, which gets its room when the program runs"}
-	}
+	c.notFormedText(&d, bad, "`"+inst.Name+"` needs")
 	if len(chain) > 1 {
 		steps := []string{}
 		for i := len(chain) - 1; i >= 0 && len(steps) < 5; i-- {
@@ -629,12 +789,14 @@ func (c *checker) depending(index int32) {
 			}
 			if sel := T.LookupFrom(arg, asked.Name, asked.Pkg); sel.Kind == types.MethodSel {
 				c.uses[inst.Object] = added(c.uses[inst.Object], c.info.Funcs[sel.Method.Func].Object)
+				c.want(sel)
 			}
 			// A union that lists the method: the call goes to the method of the
 			// member the value holds, so the instance depends on each of them.
 			for k := 0; k < T.NumMembers(arg); k++ {
 				if own := T.LookupFrom(T.Member(arg, k), asked.Name, asked.Pkg); own.Kind == types.MethodSel {
 					c.uses[inst.Object] = added(c.uses[inst.Object], c.info.Funcs[own.Method.Func].Object)
+					c.want(own)
 				}
 			}
 		}
@@ -681,7 +843,11 @@ func (c *checker) settle(index int32) {
 	made.generic, made.TParams = 0, []types.Type{}
 	made.Name, made.Sig, made.Err, made.Object = own.Name, own.Sig, own.Err, own.Object
 	made.Params, made.Results = own.Params, own.Results
+	made.Recv, made.RecvType = own.Recv, own.RecvType
 	c.info.Funcs[index] = made
+	if g.Recv != 0 && own.Recv != 0 {
+		c.refresh(g.Recv, own.Recv)
+	}
 	for i, p := range g.Params {
 		c.refresh(p, own.Params[i])
 	}
@@ -724,7 +890,8 @@ func (c *checker) tooDeep(node int32, by int32, of int32, targs []types.Type) {
 	}
 	steps := []string{}
 	for i := len(chain) - 1; i >= 0 && len(steps) < 4; i-- {
-		steps = append(steps, "`"+c.info.Funcs[chain[i]].Name+"`")
+		// The name of the object says the instance of the type for a method.
+		steps = append(steps, "`"+c.info.Objects[c.info.Funcs[chain[i]].Object].Name+"`")
 	}
 	deepest := targs[0]
 	for _, t := range targs {
@@ -737,15 +904,22 @@ func (c *checker) tooDeep(node int32, by int32, of int32, targs []types.Type) {
 		shown = shown[:28] + " ... " + shown[len(shown)-28:]
 	}
 	g := c.info.Funcs[of]
+	name, why, help := g.Name, "cb makes one function for each list of type arguments, so a function that asks for itself with a type that grows each time would need functions without end", "call `"+g.Name+"` with a type argument that does not grow from one call to the next"
+	if g.Method {
+		// The type arguments of a method are those of its type, and then its own.
+		name = c.info.Objects[g.Object].Name
+		why = "cb makes one method for each instance of its type, and for each list of type arguments of its own, so a method that asks for itself on a type that grows each time would need methods without end"
+		help = "call `" + g.Name + "` on a value of a type that does not grow from one call to the next, and with type arguments of its own that do not grow either"
+	}
 	c.report(diag.Diagnostic{
 		Code:    diag.TypeTooDeep,
-		Message: "`" + g.Name + "` is asked for with a type argument that is more than " + strconv.Itoa(maxTypeDepth) + " types deep",
+		Message: "`" + name + "` is asked for with a type argument that is more than " + strconv.Itoa(maxTypeDepth) + " types deep",
 		Primary: diag.Label{Span: c.span(node), Text: "each instance asks for another one here, with a larger type argument"},
 		Notes: []string{
 			"the instances start with " + strings.Join(steps, ", then ") + ", and go on without end",
 			"the type argument that passed the limit is `" + shown + "`",
-			"cb makes one function for each list of type arguments, so a function that asks for itself with a type that grows each time would need functions without end",
+			why,
 		},
-		Help: []string{"call `" + g.Name + "` with a type argument that does not grow from one call to the next"},
+		Help: []string{help},
 	})
 }

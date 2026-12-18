@@ -1,0 +1,135 @@
+package main
+
+// The methods of a type use what the constraints of its type parameters give them:
+// `==` for a key, `<` for an ordered type. A type with type parameters may declare a
+// cleanup method, and then every instance has it. A method whose result is a deeper
+// instance of its own type, as `Wrap` here, is made only where it is called.
+type Ordered interface {
+	~int | ~string | ~float64
+}
+
+type Res struct {
+	id int
+}
+
+func (r inout Res) cleanup() {
+	println("free", r.id)
+}
+
+type Set[K comparable] map[K]bool
+
+func (s inout Set[K]) Add(k sink K) {
+	s[k] = true
+}
+
+func (s Set[K]) Has(k K) bool {
+	return s[k] or { false }
+}
+
+type Sorted[T Ordered] struct {
+	items []T
+}
+
+func (s inout Sorted[T]) Insert(x T) {
+	s.items = append(s.items, x)
+	for i := len(s.items) - 1; i > 0 && s.items[i] < s.items[i-1]; i-- {
+		s.items[i], s.items[i-1] = s.items[i-1], s.items[i]
+	}
+}
+
+func (s Sorted[T]) Min() T? {
+	if len(s.items) == 0 {
+		return none
+	}
+	return s.items[0]
+}
+
+type Guard[T any] struct {
+	held T
+	tag  string
+}
+
+func (g inout Guard[T]) cleanup() {
+	println("guard done", g.tag)
+}
+
+type List[T any] struct {
+	items []T
+}
+
+func (l List[T]) Wrap() List[List[T]] {
+	return List[List[T]]{}
+}
+
+func (l List[T]) Pairs() List[Pair[int, T]] {
+	return List[Pair[int, T]]{}
+}
+
+func (l List[T]) Len() int {
+	return len(l.items)
+}
+
+func (l inout List[T]) Push(x sink T) {
+	l.items = append(l.items, x)
+}
+
+type Pair[A, B any] struct {
+	a A
+	b B
+}
+
+type Lener interface {
+	Len() int
+}
+
+func AsLener[T any](x sink T) Lener {
+	var l List[T]
+	l.Push(x)
+	return l
+}
+
+func Kind[T any](x sink T) string {
+	switch any(x).(type) {
+	case List[int]:
+		return "list of int"
+	case Pair[T, T]:
+		return "pair of T"
+	}
+	return "other"
+}
+
+type Key[T comparable] struct {
+	k T
+	n int
+}
+
+func main() {
+	var s Set[string] = Set[string]{}
+	s.Add("a")
+	println(s.Has("a"), s.Has("b"))
+	var so Sorted[string]
+	so.Insert("pear")
+	so.Insert("apple")
+	println(so.Min() or { "none" })
+	var sf Sorted[float64]
+	println(sf.Min() or { -1.0 })
+	{
+		g := Guard[Res]{held: Res{id: 1}, tag: "res"}
+		h := Guard[int]{held: 2, tag: "int"}
+		println(g.held.id, h.held)
+	}
+	var l List[int]
+	l.Push(1)
+	println(l.Len(), l.Wrap().Len())
+	println(AsLener("x").Len(), AsLener(Res{id: 9}).Len())
+	println(Kind(clone(l)), Kind(Pair[string, string]{}), Kind(3))
+	m := map[Key[string]]int{}
+	m[Key[string]{k: "a", n: 1}] = 5
+	println(m[Key[string]{k: "a", n: 1}] or { 0 })
+	f := l.Len
+	println(f())
+	u := []int(Vec[int]{1, 2})
+	println(len(u))
+}
+
+type Vec[T any] []T

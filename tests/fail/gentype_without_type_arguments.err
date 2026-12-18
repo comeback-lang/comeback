@@ -1,0 +1,49 @@
+error[E1404]: `List` is no type without its type arguments
+  at fail/gentype_without_type_arguments.cb:10:6
+   |
+ 5 | type List[T any] struct {
+   |      ~~~~ `List` is declared with 1 type parameter here
+  ...
+10 |     all List
+   |         ^^^^ `List` of what?
+   |
+note: a type with type parameters stands for one type for each list of type arguments, and is written with all of them wherever it is used as a type
+help: write the type arguments in brackets: `List[T]`, with a type for `T`
+
+error[E1404]: `List` is no type without its type arguments
+  at fail/gentype_without_type_arguments.cb:13:14
+   |
+ 5 | type List[T any] struct {
+   |      ~~~~ `List` is declared with 1 type parameter here
+  ...
+13 | func total(l List) int {
+   |              ^^^^ `List` of what?
+   |
+note: a type with type parameters stands for one type for each list of type arguments, and is written with all of them wherever it is used as a type
+help: write the type arguments in brackets: `List[T]`, with a type for `T`
+
+error[E1404]: `List` is no type without its type arguments
+  at fail/gentype_without_type_arguments.cb:18:8
+   |
+ 5 | type List[T any] struct {
+   |      ~~~~ `List` is declared with 1 type parameter here
+  ...
+18 |     var l List
+   |           ^^^^ `List` of what?
+   |
+note: a type with type parameters stands for one type for each list of type arguments, and is written with all of them wherever it is used as a type
+help: write the type arguments in brackets: `List[T]`, with a type for `T`
+
+error[E1404]: `List` is no type without its type arguments
+  at fail/gentype_without_type_arguments.cb:19:7
+   |
+ 5 | type List[T any] struct {
+   |      ~~~~ `List` is declared with 1 type parameter here
+  ...
+19 |     m := List{}
+   |          ^^^^ `List` of what?
+   |
+note: a type with type parameters stands for one type for each list of type arguments, and is written with all of them wherever it is used as a type
+help: write the type arguments in brackets: `List[T]`, with a type for `T`
+
+cb: found 4 errors; run `cb explain E1404` to read more about the first

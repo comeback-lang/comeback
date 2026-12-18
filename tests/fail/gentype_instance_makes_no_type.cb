@@ -1,0 +1,62 @@
+package main
+
+// What the type arguments make of a declaration must be types of the language. It is
+// checked where the program writes the instance, for every type that the instance holds.
+
+type R[T any] struct {
+	get func() T ! error
+}
+
+type Keep[T any] struct {
+	r R[T]
+}
+
+type Big[T any] struct {
+	a [1000000]T
+	b [1000000]T
+}
+
+type Huge[T any] struct {
+	a [100000]Big[T]
+}
+
+type Vec[T any] []T
+
+type Two[A, B any] interface {
+	Vec[A] | Vec[B]
+}
+
+func name[A, B any](t Two[A, B]) string {
+	switch t.(type) {
+	case Vec[A]:
+		return "first"
+	case Vec[B]:
+		return "second"
+	}
+}
+
+func pick[A, B any](a sink A) int {
+	var u interface{ []A | []B } = []A{a}
+	switch v := u.(type) {
+	case []A:
+		return len(v)
+	case []B:
+		return 100 + len(v)
+	}
+}
+
+func main() {
+	var x R[error]
+	_ = x.get
+	var k Keep[error]
+	_ = k.r.get
+	var b *Huge[[1000000]int]?
+	_ = b == none
+	var t Two[int, int] = Vec[int]{1}
+	_ = t
+	var fine Two[int, string] = Vec[int]{1}
+	println(name[int, string](fine))
+	println(name[string, string](Vec[string]{"a"}))
+	println(pick[int, string](1))
+	println(pick[int, int](1))
+}

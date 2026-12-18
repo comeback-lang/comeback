@@ -1,10 +1,15 @@
-error[E0199]: type arguments are not supported yet
-  at fail/type_parameters_in_another_package/main.cb:8:16
+error[E1404]: `lists.Vec` is no type without its type arguments
+  at fail/type_parameters_in_another_package/main.cb:9:7
   |
-8 |     v := lists.Vec[int]{}
-  |                   ^^^^^ not supported by this version of cb
+9 |     w := lists.Vec{}
+  |          ^^^^^^^^^ `Vec` of what?
+  at fail/type_parameters_in_another_package/lists/lists.cb:3:6
   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
+3 | type Vec[T any] struct {
+  |      ~~~ `Vec` is declared with 1 type parameter here
+  |
+note: a type with type parameters stands for one type for each list of type arguments, and is written with all of them wherever it is used as a type
+help: write the type arguments in brackets: `lists.Vec[T]`, with a type for `T`
 
 error[E0402]: `2` is an integer constant, but parameter `f` of `lists.Map[int, string]` is `func(int) string`
   at fail/type_parameters_in_another_package/main.cb:10:41
@@ -29,6 +34,15 @@ error[E1409]: cb cannot work out the type argument `U` of `Map` from this call
 note: a constant without a type says what a type parameter is only where the parameter is of that type itself, as in `x U`; parameter `f` is `mutating func(T) U`
 help: write the type arguments in brackets: `lists.Map[int, U](...)`, with a type for `U`
 
+error[E0422]: `println` cannot write `v`, which is of type `lists.Vec[int]`
+  at fail/type_parameters_in_another_package/main.cb:12:10
+   |
+12 |     println(v, w, ys, zs, lists.Plain(), lists.Nope())
+   |             ^ not a number, a string or a boolean
+   |
+note: the builtin `println` writes numbers, strings and booleans; formatting of other values arrives with the standard library
+help: write its parts one by one
+
 error[E0422]: `println` cannot write `ys`, which is of type `[]string`
   at fail/type_parameters_in_another_package/main.cb:12:16
    |
@@ -44,15 +58,6 @@ error[E0911]: package `lists` has no `Nope`
 12 |     println(v, w, ys, zs, lists.Plain(), lists.Nope())
    |                                                ^^^^ nothing in `example.com/app/lists` is declared with this name
    |
-note: package `lists` exports `Map` and `Plain`
+note: package `lists` exports `Map`, `Plain` and `Vec`
 
-error[E0199]: type parameters are not supported yet
-  at fail/type_parameters_in_another_package/lists/lists.cb:3:9
-  |
-3 | type Vec[T any] struct {
-  |         ^^^^^^^ not supported by this version of cb
-  |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: declare the type for the concrete types it is used with
-
-cb: found 6 errors; run `cb explain E0199` to read more about the first
+cb: found 6 errors; run `cb explain E1404` to read more about the first

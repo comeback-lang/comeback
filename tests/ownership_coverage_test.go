@@ -45,7 +45,7 @@ var ownershipRules = []rule{
 	{
 		section: yields, rule: "`y := place` of any other place, move type: an error that offers a borrow, `clone`, or a builtin that takes the value out",
 		runs:  []use{{"clone", "d := clone(b.items)"}, {"owners_in_every_place", "old := replace(&ptr.items, []int{1})"}, {"resources", "old := replace(&s.backup, must(\"spare\"))"}},
-		fails: []string{"move_out_of_element", "move_out_of_element_field", "move_out_of_pointee_field", "move_whole_parameter", "pointer_copied", "replace_with_borrowed_value", "move_into_literal", "move_into_append", "map_key_moved_from_slice", "new_of_borrowed_value", "move_out_of_value_with_cleanup", "slice_parameter_kept", "slice_parameter_copied", "function_parameter_stored", "range_borrow_moved_out", "conversion_field_of_value_with_cleanup"},
+		fails: []string{"move_out_of_element", "move_out_of_element_field", "move_out_of_pointee_field", "move_whole_parameter", "pointer_copied", "replace_with_borrowed_value", "move_into_literal", "move_into_append", "map_key_moved_from_slice", "new_of_borrowed_value", "move_out_of_value_with_cleanup", "field_promoted_out_of_embedded_value_with_cleanup", "slice_parameter_kept", "slice_parameter_copied", "function_parameter_stored", "range_borrow_moved_out", "conversion_field_of_value_with_cleanup"},
 	},
 	{
 		section: yields, rule: "`y := &place`: a local borrow",

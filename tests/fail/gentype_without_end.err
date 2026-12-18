@@ -1,0 +1,23 @@
+error[E1407]: `Grow` is asked for with a type argument that is more than 64 types deep
+  at fail/gentype_without_end.cb:5:6
+  |
+5 | type Grow[T any] struct {
+  |      ^^^^ this asks for an instance of `Grow` that asks for another one, with a larger type argument each time
+  |
+note: the instances start with `Grow[[]T]`, then `Grow[[][]T]`, then `Grow[[][][]T]`, and go on without end
+note: the instance that passed the limit is `Grow[[][][][][][][][][][][][ ... [][][][][][][][][][][][][]T]`
+note: an instance of a type is made of what the type is declared as, with the type arguments in place; a type that holds an instance of itself with a type argument that grows would need instances without end
+help: hold an instance whose type argument does not grow: the type itself with its own type parameters, as in `*Grow[T]?`
+
+error[E1407]: `Q` is asked for with a type argument that is more than 64 types deep
+  at fail/gentype_without_end.cb:13:6
+   |
+13 | type Q[T any] struct {
+   |      ^ this asks for an instance of `Q` that asks for another one, with a larger type argument each time
+   |
+note: the instances start with `P[T]`, then `Q[[]T]`, then `P[map[int]T]`, and go on without end
+note: the instance that passed the limit is `Q[[][][][][][][][][][][][][] ... [][][][][][][][][][][][][]T]`
+note: an instance of a type is made of what the type is declared as, with the type arguments in place; a type that holds an instance of itself with a type argument that grows would need instances without end
+help: hold an instance whose type argument does not grow: the type itself with its own type parameters, as in `*Q[T]?`
+
+cb: found 2 errors; run `cb explain E1407` to read more about the first

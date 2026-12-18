@@ -1,0 +1,38 @@
+package main
+
+// The receiver of a method of a type with type parameters names them, all of them,
+// each with a name that is no type in scope and no type made of one.
+type List[T any] struct {
+	items []T
+}
+
+type Pair[A, B any] struct {
+	a A
+	b B
+}
+
+type Plain struct {
+	n int
+}
+
+func (l List) Len() int {
+	return len(l.items)
+}
+
+func (l List[int]) Trap(x int) int {
+	return x
+}
+
+func (l List[A, B]) Two() {}
+
+func (p Pair[A]) One() {}
+
+func (l List[[]T]) Deep() {}
+
+func (p Pair[Plain, B]) Half() {}
+
+func (p Plain[T]) Extra() {}
+
+func main() {
+	println(1)
+}

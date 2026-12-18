@@ -118,6 +118,11 @@ func (c *checker) collect() []int32 {
 		obj := c.add(Object{Kind: ObjFunc, Name: name, Ident: decl.A, Func: fi, Used: true})
 		c.info.Funcs = append(c.info.Funcs, Func{Decl: index, Object: obj, Name: name, Pkg: c.at, File: c.file, Unsafe: decl.Flag&syntax.FlagUnsafe != 0, generic: c.gFuncs[index]})
 		c.info.Ref[decl.A] = obj
+		if decl.D != 0 {
+			// A method: of a type with type parameters, or with some of its own.
+			methods = append(methods, fi)
+			continue
+		}
 		if c.leftOut[c.leftKey(c.at, name)] {
 			// Still reported as a whole (see generics): no use finds it.
 			continue
@@ -142,6 +147,11 @@ func (c *checker) declareType(spec int32) int32 {
 	if n.Flag&syntax.FlagAlias == 0 {
 		o.Type = c.info.Types.NewNamed(name, spec)
 		c.info.Types.SetPackage(o.Type, c.at)
+		if g := c.gTypes[spec]; g != 0 {
+			// A type with type parameters (see gentype.go).
+			o.generic = g
+			c.gdecls[g-1].typ = o.Type
+		}
 	}
 	obj := c.add(o)
 	c.declare(obj)
@@ -183,16 +193,34 @@ func (c *checker) collectMethod(fi int32) {
 	for c.tree.Node(base).Kind == syntax.NodeParen {
 		base = c.tree.Node(base).A
 	}
+	// `func (l List[T]) Len() int`: the list names the type parameters of the type.
+	whole, listed, with := base, []int32{}, false
+	if b := c.tree.Node(base); b.Kind == syntax.NodeInstance || b.Kind == syntax.NodeIndex {
+		with = true
+		if b.Kind == syntax.NodeInstance {
+			for i := 0; i < c.tree.ListLen(b.B); i++ {
+				listed = append(listed, c.tree.ListAt(b.B, i))
+			}
+		} else {
+			listed = append(listed, b.B)
+		}
+		base = b.A
+		for c.tree.Node(base).Kind == syntax.NodeParen {
+			base = c.tree.Node(base).A
+		}
+	}
+	template := c.info.Funcs[fi].generic != 0
+	if template {
+		// Whatever is wrong with the receiver, the method is checked no further:
+		// its type parameters would have no names.
+		c.info.Funcs[fi].dropped = true
+	}
 	name := c.tree.Name(decl.A)
 	if b := c.tree.Node(base); b.Kind == syntax.NodeSelector && c.tree.Node(b.A).Kind == syntax.NodeIdent {
 		if q := c.lookup(c.tree.Name(b.A)); q != 0 && c.info.Objects[q].Kind == ObjPackage {
 			c.methodElsewhere(fi, base, q)
 			return
 		}
-	}
-	if b := c.tree.Node(base); b.Kind == syntax.NodeInstance {
-		c.notYet(source.Span{Start: c.span(b.A).End, End: b.Span.End}, "type arguments", []string{})
-		return
 	}
 	if c.tree.Node(base).Kind != syntax.NodeIdent {
 		c.report(diag.Diagnostic{
@@ -256,19 +284,42 @@ func (c *checker) collectMethod(fi int32) {
 		})
 		return
 	}
+	if T := &c.info.Types; T.Origin(named) != types.Invalid && !T.IsGeneric(named) {
+		// Another name, declared with `=`, for one instance of a type.
+		origin := T.Origin(named)
+		c.report(diag.Diagnostic{
+			Code:    diag.BadReceiver,
+			Message: "a method cannot be declared on `" + typeName + "`, which is another name for `" + c.typeName(named) + "`, one instance of `" + T.Name(origin) + "`",
+			Primary: diag.Label{Span: c.span(base), Text: "this is an alias of an instance, not a type of its own"},
+			Related: []diag.Label{{Span: c.span(c.info.Objects[obj].Ident), Text: "declared here with `=`"}},
+			Notes:   []string{"a method of a type with type parameters is declared once, for every instance of the type: no instance has a method that the others lack"},
+			Help: []string{
+				"declare it on the type, as in `func (x " + c.typeName(origin) + ") " + name + "()`, if every instance can have it",
+				"or write a function that takes " + article(typeName) + ", as in `func " + name + "(x " + typeName + ")`",
+			},
+		})
+		return
+	}
 	if pkg := c.info.Types.Package(named); pkg >= 0 && pkg != c.at {
 		// Another name, declared with `=`, for a type of another package.
 		c.methodThroughAlias(fi, base, obj, named)
 		return
 	}
 	if T := &c.info.Types; T.Under(named) == types.KindPointer {
-		c.report(diag.Diagnostic{
+		d := diag.Diagnostic{
 			Code:    diag.BadReceiver,
 			Message: "a method cannot be declared on `" + typeName + "`, which is a pointer type",
 			Primary: diag.Label{Span: c.span(base), Text: "the methods of what a pointer owns are called through the pointer"},
 			Related: []diag.Label{{Span: c.span(c.info.Objects[obj].Ident), Text: "`" + typeName + "` is declared here"}},
 			Help:    []string{"declare the method on `" + c.typeName(T.Elem(named)) + "`: it is called on " + c.a(named) + " as it is"},
-		})
+		}
+		if T.IsParam(T.Elem(named)) {
+			// What the pointer owns is a type parameter, which has no methods of
+			// its own to add to.
+			list, taken := c.asDeclared(obj, typeName)
+			d.Help = []string{"write a function that takes the pointer, as in `func " + name + list + "(x " + taken + ")`"}
+		}
+		c.report(d)
 		return
 	}
 	if T := &c.info.Types; T.IsConstraintOnly(named) {
@@ -289,6 +340,9 @@ func (c *checker) collectMethod(fi int32) {
 			Related: []diag.Label{{Span: c.span(c.info.Objects[obj].Ident), Text: "`" + typeName + "` is declared here"}},
 			Help:    []string{"write a function that takes " + c.a(named) + ", as in `func " + name + "(x " + typeName + ")`"},
 		}
+		if list, taken := c.asDeclared(obj, typeName); list != "" {
+			d.Help = []string{"write a function that takes " + article(taken) + ", as in `func " + name + list + "(x " + taken + ")`"}
+		}
 		if T.IsUnion(named) {
 			d.Message = "a method cannot be declared on `" + typeName + "`, which is a union"
 			d.Primary.Text = "a union has the methods that its declaration lists, and each member implements them"
@@ -300,9 +354,26 @@ func (c *checker) collectMethod(fi int32) {
 		c.report(d)
 		return
 	}
+	if !c.receiverList(fi, obj, base, with, whole, listed) {
+		return
+	}
+	own := c.ownTypeParams(fi)
+	if name == types.Cleanup && own > 0 {
+		sig := c.tree.Node(decl.B)
+		list := c.brackets(sig.Span.Start, sig.D, sig.Span.End)
+		c.report(diag.Diagnostic{
+			Code:    diag.BadCleanup,
+			Message: "the cleanup method of `" + typeName + "` cannot have type parameters of its own",
+			Primary: diag.Label{Span: list, Text: "nothing gives these a type argument"},
+			Notes:   []string{"the compiler calls `cleanup` when the owner of " + article(typeName) + " dies, and it has no type argument to give"},
+			Fixes:   []diag.Fix{{Span: list, Replacement: "", Text: "remove the type parameters"}},
+		})
+		return
+	}
 	if name == types.Cleanup && !c.cleanupDecl(c.info.Funcs[fi].Decl, typeName) {
 		return
 	}
+	c.info.Funcs[fi].dropped = false
 	if name == types.Cleanup {
 		c.calledByItself(fi, "the cleanup method of `"+typeName+"`", "the compiler calls `cleanup` by itself when the owner of "+article(typeName)+" dies")
 	}
@@ -332,7 +403,7 @@ func (c *checker) collectMethod(fi int32) {
 	case recv.Flag&syntax.FlagSink != 0:
 		mode = types.ModeSink
 	}
-	c.info.Types.AddMethod(named, types.Method{Name: name, Mode: mode, Whole: mode == types.ModeInout && recv.Flag&syntax.FlagVar != 0, Unsafe: c.info.Funcs[fi].Unsafe, Func: fi})
+	c.info.Types.AddMethod(named, types.Method{Name: name, Mode: mode, Whole: mode == types.ModeInout && recv.Flag&syntax.FlagVar != 0, Unsafe: c.info.Funcs[fi].Unsafe, Func: fi, Generic: template, Own: own})
 }
 
 func (c *checker) notAType(node int32, obj int32) {
@@ -413,11 +484,15 @@ func (c *checker) resolve(obj int32) {
 			c.leave(s)
 		}
 	case ObjFunc:
+		if c.info.Funcs[o.Func].dropped {
+			c.info.Objects[obj].state = resolved
+			return
+		}
 		s := c.enterPackage(o.Ident)
 		opened := c.openTypeParams(o.Func)
 		c.signature(o.Func)
 		if opened {
-			c.close()
+			c.closeTypeParams()
 		}
 		c.leave(s)
 	}
@@ -432,6 +507,9 @@ func (c *checker) resolveAll() {
 		if o := c.info.Objects[obj]; o.Ident != 0 && o.Kind == ObjType {
 			c.resolve(obj)
 		}
+	}
+	for obj := int32(1); obj < last; obj++ {
+		c.holdsItself(obj)
 	}
 	for obj := int32(1); obj < last; obj++ {
 		if o := c.info.Objects[obj]; o.Ident != 0 && (o.Kind != ObjVar || o.Func == -1) {
@@ -550,7 +628,17 @@ func (c *checker) resolveType(obj int32) {
 		c.depth--
 		return
 	}
+	// What a type with type parameters is declared as is read with them in scope.
+	generic := c.info.Objects[obj].generic
+	instances := c.info.Types.NumInstances()
+	if generic != 0 {
+		c.typeParams(generic - 1)
+		c.openParams(generic - 1)
+	}
 	under := c.constraintExpr(spec.B)
+	if generic != 0 {
+		c.close()
+	}
 	c.depth--
 	o := c.info.Objects[obj]
 	switch {
@@ -561,10 +649,17 @@ func (c *checker) resolveType(obj int32) {
 	case c.isEnum(under):
 		c.overEnum(o, spec.B, under)
 		o.Type = types.Invalid
+	case generic != 0 && c.info.Types.IsParam(under):
+		c.declaredAsParam(obj, spec.B, under)
+		c.info.Types.SetUnderlying(o.Type, c.info.Types.Struct([]types.Field{}))
+		o.Type = types.Invalid
 	default:
-		c.info.Types.SetUnderlying(o.Type, under)
 		c.info.Types.SetOfC(o.Type, c.info.Types.OfC(under))
+		c.info.Types.SetUnderlying(o.Type, under)
 		c.namedAs[spec.B] = o.Type
+		if c.endless(obj, instances) {
+			o.Type = types.Invalid
+		}
 	}
 	o.state = resolved
 	c.info.Objects[obj] = o
@@ -997,6 +1092,9 @@ func (c *checker) initializers(names int32, declared types.Type, typeNode int32,
 				// The blank name takes no value (ruling of 2026-12-13): what is
 				// written for it is looked at where it is, as in `_ = x`, and
 				// nothing is moved out of its place.
+				if typed {
+					c.expects(value, declared, "variable `_`")
+				}
 				x := c.expr(value)
 				if typed {
 					c.assign(&x, declared, "variable `_`", typeNode)
@@ -1012,7 +1110,10 @@ func (c *checker) initializers(names int32, declared types.Type, typeNode int32,
 			}
 			if len(globals) == 0 {
 				// A local variable: an owner, a window or a borrow, by its value.
-				x, kind := c.initial(value, name, typed)
+				if typed {
+					c.expects(value, declared, "variable `"+name+"`")
+				}
+				x, kind := c.initial(value, name, typed, declared)
 				switch {
 				case x.mode == modeInvalid:
 				case typed && c.isBorrow(value) && c.tree.Node(c.strip(c.operandOf(value))).Kind != syntax.NodeSlice && c.otherForm(x.typ, declared):
@@ -1064,6 +1165,9 @@ func (c *checker) initializers(names int32, declared types.Type, typeNode int32,
 			// Each package variable with a value of its own is a step of
 			// initialization of its own.
 			c.depends = globals[i]
+			if typed {
+				c.expects(value, declared, "variable `"+name+"`")
+			}
 			x := c.expr(value)
 			before := x
 			if typed {
@@ -1577,6 +1681,10 @@ func (c *checker) typeOf(node int32) types.Type {
 			c.notAType(node, obj)
 			return types.Invalid
 		}
+		if o.generic != 0 {
+			c.bareType(node, obj)
+			return types.Invalid
+		}
 		named := o.Type != types.Invalid && c.info.Types.Kind(o.Type) == types.KindNamed
 		switch {
 		case o.state == resolved:
@@ -1680,6 +1788,9 @@ func (c *checker) typeOf(node int32) types.Type {
 			args = append(args, c.tree.ListAt(n.B, i))
 		}
 		if g, ok := c.genericOf(n.A); ok {
+			if c.namesGenericType(n.A) {
+				return c.instanceType(node, g, args)
+			}
 			if !c.typeArgs(g, node, args) {
 				return types.Invalid
 			}
@@ -1698,6 +1809,9 @@ func (c *checker) typeOf(node int32) types.Type {
 		}
 		if c.namesLeftOut(n.A) || c.namesType(n.A) {
 			g, ok := c.genericOf(n.A)
+			if ok && c.namesGenericType(n.A) {
+				return c.instanceType(node, g, []int32{n.B})
+			}
 			if ok && !c.typeArgs(g, node, []int32{n.B}) {
 				return types.Invalid
 			}
@@ -1916,7 +2030,7 @@ func (c *checker) arrayLength(node int32) (int64, bool) {
 func (c *checker) bodies() {
 	for fi := int32(0); fi < int32(len(c.info.Funcs)); fi++ {
 		f := c.info.Funcs[fi]
-		if f.Abstract || f.Lit || f.Extern || f.Of != 0 || (f.Sig == types.Invalid && c.info.Objects[f.Object].state != resolved) {
+		if f.Abstract || f.Lit || f.Extern || f.Of != 0 || f.dropped || (f.Sig == types.Invalid && c.info.Objects[f.Object].state != resolved) {
 			// An instance has the body of its template, which is checked once.
 			continue
 		}
@@ -1955,7 +2069,7 @@ func (c *checker) bodies() {
 		c.copyRecv = 0
 		c.closeScope()
 		if template {
-			c.close()
+			c.closeTypeParams()
 		}
 		c.tmpl = 0
 	}

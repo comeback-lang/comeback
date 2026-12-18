@@ -1,0 +1,21 @@
+error[E0402]: `fine.one` is of type `func(func(int) int) int`, but variable `e` is `func(mutating func(int) int) int`
+  at fail/gentype_function_type_from_type_argument.cb:16:34
+   |
+16 |     var e func(func(int) int) int = fine.one
+   |           ~~~~~~~~~~~~~~~~~~~~~~~ variable `e` is declared here
+   |                                     ^^^^^^^^ expected `func(mutating func(int) int) int`, found `func(func(int) int) int`
+   |
+note: the two types differ only in the word `mutating`: a function type that is written as the type of a parameter is a `mutating func`, and one that a type argument puts where a declaration wrote a type parameter is the plain function type, which promises that a call changes nothing
+help: a function type with a name is one type wherever it is written: declare it, as in `type Visit func(int) int`, and use the name as the type argument and in the types that are written
+
+error[E0402]: `[]func(func(int) int) int{}` is of type `[]func(mutating func(int) int) int`, but field `all` of `Hooks[func(int) int]` is `[]func(func(int) int) int`
+  at fail/gentype_function_type_from_type_argument.cb:17:33
+   |
+17 |     h := Hooks[func(int) int]{all: []func(func(int) int) int{}, one: func(f func(int) int) int {
+   |                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `[]func(func(int) int) int`, found `[]func(mutating func(int) int) int`
+   |
+note: the two types differ only in the word `mutating`: a function type that is written as the type of a parameter is a `mutating func`, and one that a type argument puts where a declaration wrote a type parameter is the plain function type, which promises that a call changes nothing
+help: leave the type of the literal out, as in `{ ... }`: it then takes the type that is expected here
+help: a function type with a name is one type wherever it is written: declare it, as in `type Visit func(int) int`, and use the name as the type argument and in the types that are written
+
+cb: found 2 errors; run `cb explain E0402` to read more about the first

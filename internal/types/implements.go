@@ -22,6 +22,10 @@ const (
 	// MethodUnsafe is a method declared `unsafe func`. Only an `unsafe` block may call
 	// it, and a call through an interface value has no block that answers for it.
 	MethodUnsafe
+	// MethodHasTypeParams is a method with type parameters of its own. It is one
+	// method for each list of type arguments, and a call through an interface value
+	// has no list to say which of them it calls.
+	MethodHasTypeParams
 	// HoldsError is a result, or an optional of one: a value that may hold an error
 	// that nothing has handled. Stored in an interface value it would look like any
 	// other value, and the error would be forgotten without a word.
@@ -59,7 +63,7 @@ type Flaw struct {
 // those it lists, every method that all of its members have: it is stored in an
 // interface as the member it holds, so the members are what must fit. Any other type
 // has the methods declared on it and those promoted from its embedded fields.
-func (t Table) Implements(x Type, iface Type) Flaw {
+func (t *Table) Implements(x Type, iface Type) Flaw {
 	if t.CarriesError(x) {
 		return Flaw{Kind: HoldsError}
 	}
@@ -108,7 +112,7 @@ func (t Table) Implements(x Type, iface Type) Flaw {
 
 // has reports whether a type that is not an interface has a method an interface asks
 // for, declared on it or promoted from an embedded field.
-func (t Table) has(x Type, asked IMethod) Flaw {
+func (t *Table) has(x Type, asked IMethod) Flaw {
 	sel := t.LookupFrom(x, asked.Name, asked.Pkg)
 	switch sel.Kind {
 	case NotFound:
@@ -136,6 +140,8 @@ func (t Table) has(x Type, asked IMethod) Flaw {
 		return Flaw{}
 	}
 	switch {
+	case sel.Method.Own > 0:
+		return Flaw{Kind: MethodHasTypeParams, Asked: asked, Found: sel}
 	case sel.Method.Unsafe:
 		return Flaw{Kind: MethodUnsafe, Asked: asked, Found: sel}
 	case sel.Method.Mode > asked.Mode, sel.Method.Whole && !asked.Whole && asked.Mode != ModeSink:

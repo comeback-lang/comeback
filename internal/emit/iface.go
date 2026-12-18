@@ -196,8 +196,8 @@ func (e *emitter) thunk(c types.Type, method string, pkg int32, consumes bool) s
 	name := "@cb.thunk." + strconv.Itoa(len(e.thunks))
 	e.thunks[k] = name
 	sel := T.LookupFrom(c, method, pkg)
-	if sel.Kind != types.MethodSel {
-		broken("a method table for " + T.String(c) + ", which has no method " + method)
+	if sel.Kind != types.MethodSel || sel.Method.Func < 0 || int(sel.Method.Func) >= len(e.p.Funcs) {
+		broken("a method table for " + T.String(c) + ", which has no method " + method + " that a table could hold")
 	}
 	callee := e.p.Funcs[sel.Method.Func]
 	if callee.Unsafe || sel.Method.Unsafe {

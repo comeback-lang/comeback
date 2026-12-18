@@ -1,0 +1,103 @@
+error[E1410]: the receiver of `Len` does not name the type parameters of `List`
+  at fail/gentype_receiver_list.cb:18:9
+   |
+ 5 | type List[T any] struct {
+   |      ~~~~ `List` is declared with 1 type parameter here
+  ...
+18 | func (l List) Len() int {
+   |         ^^^^ `List` is no type without `T`
+   |
+note: the list after the type of a receiver names the type parameters of the type for the method; it chooses no instance: a method is declared for every instance of its type at once
+help: name the type parameters
+   |
+18 | func (l List[T]) Len() int {
+   |             +++
+
+error[E1410]: the receiver of `Trap` gives the type parameter `T` of `List` the name `int`, which is a type
+  at fail/gentype_receiver_list.cb:22:14
+   |
+ 5 | type List[T any] struct {
+   |      ~~~~ `List` is declared with 1 type parameter here
+  ...
+22 | func (l List[int]) Trap(x int) int {
+   |              ^^^ in `Trap` this would be a new name for `T`, and no longer the type `int`
+   |
+note: the list after the type of a receiver names the type parameters of the type for the method; it chooses no instance: a method is declared for every instance of its type at once
+help: name the type parameter as the type does: `List[T]`; a method for one instance only is written as a function that takes a `List[int]`
+
+error[E1410]: `List` has 1 type parameter, but the receiver of `Two` names 2
+  at fail/gentype_receiver_list.cb:26:13
+   |
+ 5 | type List[T any] struct {
+   |      ~~~~ `List` is declared with 1 type parameter here
+  ...
+26 | func (l List[A, B]) Two() {}
+   |             ^^^^^^ expected 1 name
+   |
+note: the list after the type of a receiver names the type parameters of the type for the method; it chooses no instance: a method is declared for every instance of its type at once
+help: name the type parameters as the type does
+   |
+26 | func (l List[T]) Two() {}
+   |              ~
+
+error[E1410]: `Pair` has 2 type parameters, but the receiver of `One` names 1
+  at fail/gentype_receiver_list.cb:28:13
+   |
+ 9 | type Pair[A, B any] struct {
+   |      ~~~~ `Pair` is declared with 2 type parameters here
+  ...
+28 | func (p Pair[A]) One() {}
+   |             ^^^ expected 2 names
+   |
+note: the list after the type of a receiver names the type parameters of the type for the method; it chooses no instance: a method is declared for every instance of its type at once
+help: name the type parameters as the type does
+   |
+28 | func (p Pair[A, B]) One() {}
+   |               +++
+
+error[E1410]: the receiver of `Deep` writes `[]T` where it names the type parameter `T` of `List`
+  at fail/gentype_receiver_list.cb:30:14
+   |
+ 5 | type List[T any] struct {
+   |      ~~~~ `List` is declared with 1 type parameter here
+  ...
+30 | func (l List[[]T]) Deep() {}
+   |              ^^^ expected a name
+   |
+note: the list after the type of a receiver names the type parameters of the type for the method; it chooses no instance: a method is declared for every instance of its type at once
+help: name the type parameters as the type does
+   |
+30 | func (l List[[]T]) Deep() {}
+   |              --
+
+error[E1410]: the receiver of `Half` gives the type parameter `A` of `Pair` the name `Plain`, which is a type
+  at fail/gentype_receiver_list.cb:32:14
+   |
+ 9 | type Pair[A, B any] struct {
+   |      ~~~~ `Pair` is declared with 2 type parameters here
+  ...
+14 | type Plain struct {
+   |      ~~~~~ the type `Plain` is declared here
+  ...
+32 | func (p Pair[Plain, B]) Half() {}
+   |              ^^^^^ in `Half` this would be a new name for `A`, and no longer the type `Plain`
+   |
+note: the list after the type of a receiver names the type parameters of the type for the method; it chooses no instance: a method is declared for every instance of its type at once
+help: name the type parameter as the type does: `Pair[A, B]`; a method for one instance only is written as a function that takes a `Pair[Plain, B]`
+
+error[E1404]: `Plain` takes no type arguments, but 1 was given
+  at fail/gentype_receiver_list.cb:34:14
+   |
+14 | type Plain struct {
+   |      ~~~~~ `Plain` is declared here, without type parameters
+  ...
+34 | func (p Plain[T]) Extra() {}
+   |              ^^^ unexpected
+   |
+note: a list in brackets gives type arguments to a type that is declared with type parameters, as `type Plain[T any]` would be; `Plain` is declared without them
+help: remove the brackets
+   |
+34 | func (p Plain[T]) Extra() {}
+   |              ---
+
+cb: found 7 errors; run `cb explain E1410` to read more about the first

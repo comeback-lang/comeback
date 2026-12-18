@@ -1,0 +1,32 @@
+package main
+
+// A type with type parameters of another package: its instances, its methods, an
+// alias of an instance, an instance embedded here and one stored in an interface.
+import "example.com/app/box"
+
+type Named struct {
+	box.Box[string]
+	id int
+}
+
+func size(s box.Sizer) int {
+	return s.Count()
+}
+
+func main() {
+	b := box.New(41)
+	b.Set(42)
+	println(b.Value, b.Count())
+	var c box.Box[int] = b
+	var i box.Ints = c
+	println(i.Value, size(i))
+	s := box.Map(b, func(n int) string {
+		return "mapped"
+	})
+	println(s.Value, s.Count())
+	n := Named{Box: box.New("name"), id: 7}
+	println(n.Value, n.Count(), n.id, size(n))
+	println(box.Shared.Value)
+	var d box.Box[box.Box[int]] = box.New(box.New(1))
+	println(d.Value.Value)
+}

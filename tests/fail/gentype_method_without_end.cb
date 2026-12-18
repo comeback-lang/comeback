@@ -1,0 +1,32 @@
+package main
+
+// A method that asks for itself on a type that grows, or with a type argument of its
+// own that grows, would need methods without end: the limit of 64 types deep stops it.
+type List[T any] struct {
+	items []T
+}
+
+func (l List[T]) Deep(n int) int {
+	if n == 0 {
+		return 0
+	}
+	inner := List[List[T]]{}
+	return inner.Deep(n-1) + 1
+}
+
+type Counter struct {
+	n int
+}
+
+func (c Counter) Grow[T any](n int, x sink T) int {
+	if n == 0 {
+		return c.n
+	}
+	return c.Grow[[]T](n-1, []T{x})
+}
+
+func main() {
+	l := List[int]{}
+	c := Counter{n: 1}
+	println(l.Deep(3), c.Grow(3, 1))
+}

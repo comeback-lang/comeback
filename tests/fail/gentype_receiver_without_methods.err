@@ -1,0 +1,23 @@
+error[E0222]: a method cannot be declared on `Getter`, which is an interface
+  at fail/gentype_receiver_without_methods.cb:12:9
+   |
+ 6 | type Getter[T any] interface {
+   |      ~~~~~~ `Getter` is declared here
+  ...
+12 | func (g Getter[T]) Twice() int {
+   |         ^^^^^^ an interface lists the methods of other types and has none of its own
+   |
+help: write a function that takes a `Getter[T]`, as in `func Twice[T any](x Getter[T])`
+
+error[E0222]: a method cannot be declared on `Ref`, which is a pointer type
+  at fail/gentype_receiver_without_methods.cb:16:9
+   |
+10 | type Ref[T any] *T
+   |      ~~~ `Ref` is declared here
+  ...
+16 | func (r Ref[T]) Twice() int {
+   |         ^^^ the methods of what a pointer owns are called through the pointer
+   |
+help: write a function that takes the pointer, as in `func Twice[T any](x Ref[T])`
+
+cb: found 2 errors; run `cb explain E0222` to read more about the first

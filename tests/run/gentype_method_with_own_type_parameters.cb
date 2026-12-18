@@ -1,0 +1,57 @@
+package main
+
+// A method may have type parameters of its own, on a plain type and on a type with
+// type parameters. Those of the type are said by the value the method is called on;
+// its own by the arguments of the call, by a list, or by both.
+type Counter struct {
+	n int
+}
+
+func (c Counter) Scale[N int | float64](by N) N {
+	return N(c.n) * by
+}
+
+type Mutex[T any] struct {
+	v T
+}
+
+func (m inout Mutex[T]) LockGet[R any](f func(v inout T) R) R {
+	return f(&m.v)
+}
+
+func (m Mutex[T]) Pair[A, B any](a sink A, b sink B) (A, B) {
+	return a, b
+}
+
+type Namer interface {
+	Name() string
+}
+
+func (m Mutex[T]) Name() string {
+	return "mutex"
+}
+
+func main() {
+	c := Counter{n: 3}
+	println(c.n, c.Scale(2), c.Scale[float64](1.5))
+	m := Mutex[int]{v: 5}
+	n := m.LockGet(func(v inout int) string {
+		v++
+		return "locked"
+	})
+	println(n, m.v)
+	k := m.LockGet[int](func(v inout int) int {
+		return v * 2
+	})
+	println(k)
+	a, b := m.Pair[string](("x"), 2.5)
+	println(a, b)
+	f := c.Scale[int]
+	println(f(4))
+	cs := []Counter{Counter{n: 2}}
+	println(cs[0].Scale[float64](1.5), cs[len(cs)-1].Scale[int](4))
+	held := cs[0].Scale[int]
+	println(held(5))
+	var nm Namer = Mutex[string]{v: "s"}
+	println(nm.Name())
+}

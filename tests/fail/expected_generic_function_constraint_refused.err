@@ -8,7 +8,7 @@ error[E1403]: `T` does not satisfy `copyable`
    |                    ^^^^ `T` may stand for a move type
    |
 note: a type parameter is a type argument where its own constraint admits no type that the constraint asked for refuses
-note: `X` is `T` in this call: parameter `f` of `Map` asks for a `func(T) U`, and `Same` is passed without its type arguments, so cb took them from that type
+note: `X` is `T` here: parameter `f` of `Map` asks for a `func(T) U`, and `Same` is written without its type arguments, so cb took them from that type
 help: give `T` the constraint `copyable`, alone or embedded in the interface that constrains it
 help: where another `Same` is meant, say which with its type arguments: `Same[X]`
 
@@ -21,7 +21,7 @@ error[E1403]: `string` does not satisfy `int | float64`
 61 |     println(texts(Double))
    |                   ^^^^^^ `string` is none of `int`, `float64`
    |
-note: `X` is `string` in this call: parameter `f` of `texts` asks for a `func(string) string`, and `Double` is passed without its type arguments, so cb took them from that type
+note: `X` is `string` here: parameter `f` of `texts` asks for a `func(string) string`, and `Double` is written without its type arguments, so cb took them from that type
 help: where another `Double` is meant, say which with its type arguments: `Double[X]`
 
 error[E1403]: `string` does not satisfy `int | float64`
@@ -33,7 +33,7 @@ error[E1403]: `string` does not satisfy `int | float64`
 62 |     println(len(Map([]string{"a"}, Double)), len(MapFirst(Double, []string{"a"})))
    |                                    ^^^^^^ `string` is none of `int`, `float64`
    |
-note: `X` is `string` in this call: parameter `f` of `Map` asks for a `func(string) U`, and `Double` is passed without its type arguments, so cb took them from that type
+note: `X` is `string` here: parameter `f` of `Map` asks for a `func(string) U`, and `Double` is written without its type arguments, so cb took them from that type
 help: where another `Double` is meant, say which with its type arguments: `Double[X]`
 
 error[E1403]: `string` does not satisfy `int | float64`
@@ -45,7 +45,7 @@ error[E1403]: `string` does not satisfy `int | float64`
 62 |     println(len(Map([]string{"a"}, Double)), len(MapFirst(Double, []string{"a"})))
    |                                                           ^^^^^^ `string` is none of `int`, `float64`
    |
-note: `X` is `string` in this call: parameter `f` of `MapFirst` asks for a `func(string) U`, and `Double` is passed without its type arguments, so cb took them from that type
+note: `X` is `string` here: parameter `f` of `MapFirst` asks for a `func(string) U`, and `Double` is written without its type arguments, so cb took them from that type
 help: where another `Double` is meant, say which with its type arguments: `Double[X]`
 
 error[E1403]: `Celsius` does not satisfy `int | float64`
@@ -58,7 +58,7 @@ error[E1403]: `Celsius` does not satisfy `int | float64`
    |                                     ^^^^^^ `Celsius` is none of `int`, `float64`
    |
 note: the constraint lists `float64` itself: a term written `~float64` admits every type declared as a `float64`, `Celsius` among them
-note: `X` is `Celsius` in this call: parameter `f` of `Map` asks for a `func(Celsius) U`, and `Double` is passed without its type arguments, so cb took them from that type
+note: `X` is `Celsius` here: parameter `f` of `Map` asks for a `func(Celsius) U`, and `Double` is written without its type arguments, so cb took them from that type
 help: where another `Double` is meant, say which with its type arguments: `Double[X]`
 
 error[E1403]: `Res` does not satisfy `copyable`
@@ -72,7 +72,7 @@ error[E1403]: `Res` does not satisfy `copyable`
    |
 note: a `Res` is a type with a cleanup method, and a type with a cleanup method is a move type
 note: `copyable` admits the copy types: numbers, booleans, strings, and the arrays, structs, optionals and unions made of them alone
-note: `X` is `Res` in this call: parameter `f` of `Map` asks for a `func(Res) U`, and `Same` is passed without its type arguments, so cb took them from that type
+note: `X` is `Res` here: parameter `f` of `Map` asks for a `func(Res) U`, and `Same` is written without its type arguments, so cb took them from that type
 help: where another `Same` is meant, say which with its type arguments: `Same[X]`
 
 error[E1403]: `string` does not satisfy `int | float64`
@@ -84,7 +84,7 @@ error[E1403]: `string` does not satisfy `int | float64`
 70 |     println(Then("s", Double, Text))
    |                       ^^^^^^ `string` is none of `int`, `float64`
    |
-note: `X` is `string` in this call: parameter `f` of `Then` asks for a `func(string) B`, and `Double` is passed without its type arguments, so cb took them from that type
+note: `X` is `string` here: parameter `f` of `Then` asks for a `func(string) B`, and `Double` is written without its type arguments, so cb took them from that type
 help: where another `Double` is meant, say which with its type arguments: `Double[X]`
 
 error[E1403]: `int` does not satisfy `float64`
@@ -96,7 +96,7 @@ error[E1403]: `int` does not satisfy `float64`
 72 |     println(Then(1, Half, Text))
    |                     ^^^^ `int` is not `float64`
    |
-note: `X` is `int` in this call: parameter `f` of `Then` asks for a `func(int) B`, and `Half` is passed without its type arguments, so cb took them from that type
+note: `X` is `int` here: parameter `f` of `Then` asks for a `func(int) B`, and `Half` is written without its type arguments, so cb took them from that type
 help: where another `Half` is meant, say which with its type arguments: `Half[X]`
 
 cb: found 8 errors; run `cb explain E1403` to read more about the first

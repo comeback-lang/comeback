@@ -1,0 +1,21 @@
+error[E1411]: the type `Tagged` is declared as its type parameter `T` alone
+  at fail/gentype_declared_as_type_parameter.cb:6:20
+  |
+6 | type Tagged[T any] T
+  |             ~ `T` is declared here
+  |                    ^ a type parameter is all that `Tagged` is made of
+  |
+note: a declared type has one shape, and what it may do is checked once, where it is declared: whether it can have methods, how its fields are reached, what a value of it holds. A type that is its type parameter and nothing more would be a struct for one type argument, an interface for another and a pointer for a third
+help: give the type a shape of its own that holds the type parameter, as in `type Tagged[T any] struct { value T }`
+
+error[E1411]: the type `Second` is declared as its type parameter `B` alone
+  at fail/gentype_declared_as_type_parameter.cb:12:23
+   |
+12 | type Second[A, B any] (B)
+   |                ~ `B` is declared here
+   |                       ^^^ a type parameter is all that `Second` is made of
+   |
+note: a declared type has one shape, and what it may do is checked once, where it is declared: whether it can have methods, how its fields are reached, what a value of it holds. A type that is its type parameter and nothing more would be a struct for one type argument, an interface for another and a pointer for a third
+help: give the type a shape of its own that holds the type parameter, as in `type Second[A, B any] struct { value B }`
+
+cb: found 2 errors; run `cb explain E1411` to read more about the first

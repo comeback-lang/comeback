@@ -1,0 +1,25 @@
+error[E0223]: the cleanup method of `Guard` cannot have type parameters of its own
+  at fail/gentype_cleanup_with_type_parameters.cb:9:32
+  |
+9 | func (g inout Guard[T]) cleanup[R any]() {}
+  |                                ^^^^^^^ nothing gives these a type argument
+  |
+note: the compiler calls `cleanup` when the owner of a `Guard` dies, and it has no type argument to give
+help: remove the type parameters
+  |
+9 | func (g inout Guard[T]) cleanup[R any]() {}
+  |                                -------
+
+error[E0223]: the cleanup method of `File` cannot have type parameters of its own
+  at fail/gentype_cleanup_with_type_parameters.cb:15:28
+   |
+15 | func (f inout File) cleanup[T any]() {}
+   |                            ^^^^^^^ nothing gives these a type argument
+   |
+note: the compiler calls `cleanup` when the owner of a `File` dies, and it has no type argument to give
+help: remove the type parameters
+   |
+15 | func (f inout File) cleanup[T any]() {}
+   |                            -------
+
+cb: found 2 errors; run `cb explain E0223` to read more about the first

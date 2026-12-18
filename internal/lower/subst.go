@@ -80,11 +80,32 @@ func (l *lowerer) selection(at int32) types.Selection {
 			if found.Kind != types.MethodSel && found.Kind != types.InterfaceSel {
 				broken("a type argument without a method that its constraint lists")
 			}
-			return found
+			return l.reached(found)
 		}
 	}
 	s.Type, s.Recv = l.sub(s.Type), l.sub(s.Recv)
+	if s.Kind == types.MethodSel {
+		// A method of an instance of a type: the instance of the method for the
+		// type arguments that the function being lowered gives the type.
+		s.Method.Func, s.Method.Sig = l.funcFor(s.Method.Func), l.sub(s.Method.Sig)
+	}
 	return s
+}
+
+// reached returns a method that a lookup found with the function that is compiled for
+// it. The methods of an instance of a type with type parameters are found as their
+// templates, since the type table does not copy them: the function is the instance
+// of the method for the type arguments of the type it was found on.
+func (l *lowerer) reached(sel types.Selection) types.Selection {
+	if sel.Kind != types.MethodSel || !sel.Method.Generic {
+		return sel
+	}
+	at, ok := l.instAt[check.InstKey(sel.Method.Func, l.info.Types.TypeArgs(sel.Recv))]
+	if !ok {
+		broken("a method of an instance of a type that the checker did not make")
+	}
+	sel.Method.Func = at
+	return sel
 }
 
 // callOf returns what a call expression does, with the function that the function
@@ -156,7 +177,7 @@ func (l *lowerer) self(fi int32) check.Func {
 	f := l.info.Funcs[fi]
 	if f.Of != 0 && !f.Lit {
 		g := l.info.Funcs[f.Of-1]
-		f.Params, f.Results = g.Params, g.Results
+		f.Params, f.Results, f.Recv = g.Params, g.Results, g.Recv
 	}
 	return f
 }

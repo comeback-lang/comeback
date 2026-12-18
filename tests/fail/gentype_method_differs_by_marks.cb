@@ -1,0 +1,37 @@
+package main
+
+// The method of an instance is shown with the type arguments in place, and where it
+// differs from what the interface asks for only by a parameter that is only read, the
+// message says so.
+
+type Step mutating func()
+
+type Box[T any] struct {
+	v T
+}
+
+func (b Box[T]) Each(f func(T)) {
+	f(b.v)
+}
+
+type Eacher interface {
+	Each(f func(Step))
+}
+
+func viaC[E Eacher](e E) {
+	e.Each(func(g Step) {
+		g()
+	})
+}
+
+func main() {
+	count := 0
+	b := Box[Step]{v: func() {
+		count++
+	}}
+	var e Eacher = b
+	e.Each(func(g Step) {
+		g()
+	})
+	println(count)
+}

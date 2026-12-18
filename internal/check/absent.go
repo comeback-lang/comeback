@@ -1730,7 +1730,16 @@ func (c *checker) returnResult(node int32) {
 		})
 	case count == 1:
 		value := c.tree.ListAt(n.A, 0)
+		if results == 1 {
+			// The one value of a function that may fail: what is expected of a
+			// function literal, or of a function with type parameters, is the
+			// type of the result.
+			c.expects(value, c.info.Objects[f.Results[0]].Type, "the result of "+f.shown())
+		}
 		x := c.expr(value)
+		if results == 1 && !c.expected(&x, c.info.Objects[f.Results[0]].Type, "the result of "+f.shown()) {
+			return
+		}
 		if x.mode == modeValue && T.Kind(x.typ) == types.KindTuple && T.Count(x.typ) == results && results > 1 {
 			// The values of a call become the values of this function.
 			for i := 0; i < results; i++ {
@@ -1780,6 +1789,7 @@ func (c *checker) returnResult(node int32) {
 		c.given(before, &x, "returned")
 	case count == results:
 		for i := 0; i < count; i++ {
+			c.expects(c.tree.ListAt(n.A, i), c.info.Objects[f.Results[i]].Type, "result "+strconv.Itoa(i+1)+" of "+f.shown())
 			x := c.expr(c.tree.ListAt(n.A, i))
 			before := x
 			c.assign(&x, c.info.Objects[f.Results[i]].Type, "result "+strconv.Itoa(i+1)+" of "+f.shown(), c.resultNode(c.fn, i))

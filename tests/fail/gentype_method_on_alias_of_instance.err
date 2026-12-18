@@ -1,0 +1,25 @@
+error[E0222]: a method cannot be declared on `IntPair`, which is another name for `Pair[int, int]`, one instance of `Pair`
+  at fail/gentype_method_on_alias_of_instance.cb:12:9
+   |
+10 | type IntPair = Pair[int, int]
+   |      ~~~~~~~ declared here with `=`
+11 |
+12 | func (p IntPair) Sum() int {
+   |         ^^^^^^^ this is an alias of an instance, not a type of its own
+   |
+note: a method of a type with type parameters is declared once, for every instance of the type: no instance has a method that the others lack
+help: declare it on the type, as in `func (x Pair[A, B]) Sum()`, if every instance can have it
+help: or write a function that takes an `IntPair`, as in `func Sum(x IntPair)`
+
+error[E0219]: `Pair[int, int]` has no field or method `Sum`
+  at fail/gentype_method_on_alias_of_instance.cb:18:13
+   |
+ 5 | type Pair[A, B any] struct {
+   |      ~~~~ `Pair[int, int]` is declared here
+  ...
+18 |     println(ip.Sum())
+   |                ^^^ nothing in `Pair[int, int]` has this name
+   |
+note: its fields are `a` and `b`
+
+cb: found 2 errors; run `cb explain E0222` to read more about the first

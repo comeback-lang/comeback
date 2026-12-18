@@ -1,12 +1,3 @@
-error[E0199]: type parameters are not supported yet
-  at fail/type_argument_is_result.cb:5:9
-  |
-5 | type Box[T any] struct {
-  |         ^^^^^^^ not supported by this version of cb
-  |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: declare the type for the concrete types it is used with
-
 error[E1403]: `int ! error` cannot be a type argument
   at fail/type_argument_is_result.cb:14:12
    |
@@ -40,4 +31,4 @@ error[E1403]: `string ! error` cannot be a type argument
    |
 note: a type parameter stands for the type of a value that is there; a result is handled first, with `or` or with `if v := ...`, and what it held has a type that can be given here
 
-cb: found 4 errors; run `cb explain E0199` to read more about the first
+cb: found 3 errors; run `cb explain E1403` to read more about the first

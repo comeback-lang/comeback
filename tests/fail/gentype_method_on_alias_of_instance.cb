@@ -1,0 +1,19 @@
+package main
+
+// A method is declared for every instance of its type at once: none is declared on
+// another name for one instance.
+type Pair[A, B any] struct {
+	a A
+	b B
+}
+
+type IntPair = Pair[int, int]
+
+func (p IntPair) Sum() int {
+	return p.a + p.b
+}
+
+func main() {
+	var ip IntPair = Pair[int, int]{a: 1, b: 2}
+	println(ip.Sum())
+}

@@ -121,13 +121,15 @@ func (c *checker) statement(node int32) {
 			}
 			if s := c.tree.Node(spec); s.Kind == syntax.NodeTypeSpec && s.C != 0 {
 				// A type with type parameters, declared in a function.
-				c.notYet(c.brackets(c.span(s.A).End, s.C, s.Span.End), "type parameters", []string{"declare the type for the concrete types it is used with"})
+				c.notYet(c.brackets(c.span(s.A).End, s.C, s.Span.End), "type parameters on a type that is declared in a function", []string{"declare the type outside the function: a type of a package may have type parameters"})
 				g := c.addGeneric("", genericDecl{node: spec, list: s.C, name: c.tree.Name(s.A), isType: true, local: true, scope: c.current})
 				c.typeParams(g)
 				continue
 			}
 			c.unsettled++
-			c.resolveType(c.declareType(spec))
+			declared := c.declareType(spec)
+			c.resolveType(declared)
+			c.holdsItself(declared)
 			c.unsettled--
 			if c.declsDone && c.unsettled == 0 {
 				c.checkArgsLater()
@@ -1113,6 +1115,10 @@ func (c *checker) assignValue(l int32, r int32) {
 	if c.tree.Node(value).Kind == syntax.NodeCall {
 		c.appendFor, c.appendTo = value, l
 	}
+	if lhs.mode != modeInvalid {
+		expectedBy, _ := c.contextOf(l)
+		c.expects(r, lhs.typ, expectedBy)
+	}
 	x := c.expr(r)
 	c.appendFor, c.appendTo = 0, 0
 	if lhs.mode == modeInvalid {
@@ -1336,7 +1342,7 @@ func (c *checker) shortDecl(node int32) {
 				c.single(&x)
 				c.defaultType(&x)
 			default:
-				x, kind := c.initial(r, c.tree.Name(l), false)
+				x, kind := c.initial(r, c.tree.Name(l), false, types.Invalid)
 				if x.mode != modeInvalid {
 					typesOf[i], kinds[i], roots[i] = x.typ, kind, x.root
 				}
@@ -2387,11 +2393,12 @@ func (c *checker) returnStmt(node int32) {
 		c.report(d)
 	case count == results:
 		for i := 0; i < count; i++ {
-			x := c.expr(c.tree.ListAt(n.A, i))
 			context := "the result of " + f.shown()
 			if results > 1 {
 				context = "result " + strconv.Itoa(i+1) + " of " + f.shown()
 			}
+			c.expects(c.tree.ListAt(n.A, i), c.info.Objects[f.Results[i]].Type, context)
+			x := c.expr(c.tree.ListAt(n.A, i))
 			before := x
 			c.assign(&x, c.info.Objects[f.Results[i]].Type, context, c.resultNode(c.fn, i))
 			c.noWindow(x, "returned")

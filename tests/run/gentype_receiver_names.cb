@@ -1,0 +1,45 @@
+package main
+
+// The receiver of a method names the type parameters of its type for the method: it
+// may give them other names than the declaration does, or `_` where the method does
+// not use one.
+type Box[T copyable] struct {
+	v T
+}
+
+func (b Box[Elem]) Get() Elem {
+	var out Elem = b.v
+	return out
+}
+
+func (b inout Box[E]) Set(v E) {
+	b.v = v
+}
+
+func (b Box[_]) Size() int {
+	return 1
+}
+
+type Pair[A, B any] struct {
+	a A
+	b B
+}
+
+func (p Pair[_, Right]) Second() Right? {
+	var none Right?
+	return none
+}
+
+func (p Pair[First, _]) Swap[Other any](o sink Other) Pair[Other, int] {
+	return Pair[Other, int]{a: o, b: 1}
+}
+
+func main() {
+	b := Box[string]{v: "a"}
+	b.Set("b")
+	println(b.Get(), b.Size())
+	p := Pair[int, string]{a: 1, b: "x"}
+	println(p.Second() or { "none" })
+	s := p.Swap(2.5)
+	println(s.a, s.b)
+}

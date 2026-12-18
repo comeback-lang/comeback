@@ -1181,7 +1181,16 @@ func (p *parser) parameters(what string) ([]int32, bool) {
 		}
 		// `mutating func(...)` is a type: the word in front of `func` is no name.
 		marked := p.isWord(p.tok(), "mutating") && p.peek().Kind == Func
-		if p.tok().Kind == Ident && !marked && (p.startsType(p.peek()) || p.peek().Kind == Ellipsis) {
+		named := p.tok().Kind == Ident && !marked && (p.startsType(p.peek()) || p.peek().Kind == Ellipsis)
+		if named && p.peek().Kind == LeftBracket {
+			// `Box[int]` alone is a type with its type arguments; `xs []int` and
+			// `a [4]int` are a name and its type. What tells them apart is what
+			// follows the brackets: the element type of a slice or an array.
+			if end := p.closing(p.pos + 1); end >= 0 && end+1 < len(p.toks) && !p.startsType(p.toks[end+1]) {
+				named = false
+			}
+		}
+		if named {
 			e.name = p.ident()
 			if p.isMode(p.tok()) && (p.startsType(p.peek()) || p.peek().Kind == Ellipsis || p.peek().Kind == Var) {
 				if what == "result" {

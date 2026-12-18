@@ -1,0 +1,42 @@
+package main
+
+// `Error` with type parameters of its own is no `Error() string`: the report of a panic
+// shows the value without a text, and calls no function for it. The functions with type
+// parameters before it move the numbers that the compiler gives its functions.
+
+type E struct {
+	n int
+}
+
+func id[T any](x sink T) T {
+	println("id runs")
+	return x
+}
+
+func (e E) Error[U any]() string {
+	return "E with type parameters of its own"
+}
+
+type Low struct {
+	k int
+}
+
+func (l Low) Error() string {
+	return "the hidden Error of Low"
+}
+
+type Mid struct {
+	Low
+}
+
+type Outer struct {
+	E
+	Mid
+}
+
+func main() {
+	println(id(1), id("s"), id(2.5))
+	println(E{n: 1}.Error[int]())
+	var a any = Outer{E: E{n: 2}, Mid: Mid{Low: Low{k: 3}}}
+	panic(a)
+}

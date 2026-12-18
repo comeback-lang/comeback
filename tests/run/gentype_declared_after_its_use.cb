@@ -1,0 +1,30 @@
+package main
+
+// What an instance is made of does not depend on the order of the declarations: the
+// instance `User[Ints]` is asked for, behind a pointer, before `User` and `Ints` are
+// read, and `inout T` is `inout var Ints` in it all the same.
+type A struct {
+	u *User[Ints]?
+}
+
+type User[T any] struct {
+	f func(x inout T)
+	n int
+}
+
+func (u User[T]) Grow(x inout T) {
+	u.f(&x)
+}
+
+type Ints []int
+
+func main() {
+	u := User[Ints]{f: func(x inout var Ints) {
+		x = append(x, 1)
+	}, n: 1}
+	var xs Ints
+	u.Grow(&xs)
+	println(len(xs))
+	a := A{}
+	_ = a
+}

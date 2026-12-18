@@ -1,0 +1,22 @@
+package main
+
+// A type with type parameters is no type without its type arguments: not where a type
+// is written, and not where a literal names it.
+type List[T any] struct {
+	items []T
+}
+
+type Holder struct {
+	all List
+}
+
+func total(l List) int {
+	return 0
+}
+
+func main() {
+	var l List
+	m := List{}
+	var h Holder
+	println(total(l), m, h)
+}

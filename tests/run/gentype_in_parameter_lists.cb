@@ -1,0 +1,56 @@
+package main
+
+// An instance of a type is a type like any other in a list of parameters or results,
+// also where the list gives no names: `(List[T], List[T])` is two results, and
+// `xs []int` is still a name and its type.
+type List[T any] struct {
+	items []T
+}
+
+type Pair[A, B any] struct {
+	a A
+	b B
+}
+
+type Take func(List[int]) int
+
+type Taker interface {
+	Take(List[int], Pair[int, string]) int
+}
+
+type Sum struct {
+	base int
+}
+
+func (s Sum) Take(l List[int], p Pair[int, string]) int {
+	return s.base + len(l.items) + p.a
+}
+
+func (l List[T]) Split() (List[T], List[T]) {
+	return List[T]{}, List[T]{}
+}
+
+func one() (List[int]) {
+	return List[int]{items: []int{1}}
+}
+
+func two() (Pair[int, string], int) {
+	return Pair[int, string]{a: 1, b: "s"}, 2
+}
+
+func sized(xs []int, grid [2]int, opt (List[int])?) int {
+	return len(xs) + grid[1]
+}
+
+func main() {
+	var l List[string]
+	a, b := l.Split()
+	println(len(a.items), len(b.items), len(one().items))
+	p, n := two()
+	println(p.a, p.b, n)
+	var take Take = func(l List[int]) int {
+		return len(l.items) + 10
+	}
+	var t Taker = Sum{base: 100}
+	println(take(one()), t.Take(one(), p), sized([]int{1}, [2]int{3, 4}, none))
+}

@@ -1,29 +1,3 @@
-error[E0199]: type parameters are not supported yet
-  at fail/type_argument_closed_enum.cb:14:13
-   |
-14 | type Counter[T ~int] struct{}
-   |             ^^^^^^^^ not supported by this version of cb
-   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: declare the type for the concrete types it is used with
-
-error[E0199]: type parameters are not supported yet
-  at fail/type_argument_closed_enum.cb:16:13
-   |
-16 | type Printer[T Shown] struct{}
-   |             ^^^^^^^^^ not supported by this version of cb
-   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: declare the type for the concrete types it is used with
-
-error[E0199]: type arguments are not supported yet
-  at fail/type_argument_closed_enum.cb:18:14
-   |
-18 | var a Counter[Color]
-   |              ^^^^^^^ not supported by this version of cb
-   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-
 error[E1403]: `Color` does not satisfy `~int`
   at fail/type_argument_closed_enum.cb:18:15
    |
@@ -35,14 +9,6 @@ error[E1403]: `Color` does not satisfy `~int`
    |
 note: a closed enum is in no `~U` term: no other type has its members, and code written for `~U` makes values the enum does not list
 help: a constraint admits `Color` where it lists it by name
-
-error[E0199]: type arguments are not supported yet
-  at fail/type_argument_closed_enum.cb:20:35
-   |
-20 | func Print[B comparable, P Printer[B]]() {}
-   |                                   ^^^ not supported by this version of cb
-   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
 
 error[E1403]: `B` does not satisfy `Shown`: it has no method `Show`
   at fail/type_argument_closed_enum.cb:20:36
@@ -59,4 +25,4 @@ error[E1403]: `B` does not satisfy `Shown`: it has no method `Show`
 note: a type parameter has the methods that its constraint lists
 help: list the method in the constraint of `B`: `Show() string`
 
-cb: found 6 errors; run `cb explain E0199` to read more about the first
+cb: found 2 errors; run `cb explain E1403` to read more about the first

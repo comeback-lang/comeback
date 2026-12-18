@@ -1,0 +1,33 @@
+error[E0701]: `p.a` cannot be returned: that would move it out of the receiver `p`, which the caller lent
+  at fail/gentype_receiver_names_in_messages.cb:11:9
+   |
+10 | func (p Pair[B, A]) First() B {
+   |       ~ `p` is declared in the default mode, which borrows it from the caller
+11 |     return p.a
+   |            ^^^ a `B` is moved, not copied
+   |
+note: `B` stands for any type its constraint admits, and its constraint does not say `copyable`, so a `B` is moved: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to take the caller's value over, declare the receiver `sink`
+
+error[E0701]: `p.b` cannot be returned: that would move it out of the receiver `p`, which the caller lent
+  at fail/gentype_receiver_names_in_messages.cb:15:9
+   |
+14 | func (p Pair[_, X]) Second() X {
+   |       ~ `p` is declared in the default mode, which borrows it from the caller
+15 |     return p.b
+   |            ^^^ a `X` is moved, not copied
+   |
+note: `X` stands for any type its constraint admits, and its constraint does not say `copyable`, so a `X` is moved: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to take the caller's value over, declare the receiver `sink`
+
+error[E0401]: `p.a == p.b` mixes two types: `K` and `V`
+  at fail/gentype_receiver_names_in_messages.cb:19:13
+   |
+19 |     return p.a == p.b
+   |            ~~~ this is `K`
+   |                ^^ `==` needs both sides to be of one type
+   |                   ~~~ this is `V`
+   |
+note: comeback, like Go, never converts between types by itself
+
+cb: found 3 errors; run `cb explain E0701` to read more about the first

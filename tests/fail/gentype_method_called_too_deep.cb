@@ -1,0 +1,87 @@
+package main
+
+// The signature of `Wrap` names a type two deeper than the type it belongs to: one
+// report, where the method is called.
+
+type List[T any] struct {
+	items []T
+}
+
+func (l List[T]) Wrap() List[List[T]] {
+	return List[List[T]]{}
+}
+
+func (l List[T]) Len() int {
+	return len(l.items)
+}
+
+type D1 = List[int]
+type D2 = List[D1]
+type D3 = List[D2]
+type D4 = List[D3]
+type D5 = List[D4]
+type D6 = List[D5]
+type D7 = List[D6]
+type D8 = List[D7]
+type D9 = List[D8]
+type D10 = List[D9]
+type D11 = List[D10]
+type D12 = List[D11]
+type D13 = List[D12]
+type D14 = List[D13]
+type D15 = List[D14]
+type D16 = List[D15]
+type D17 = List[D16]
+type D18 = List[D17]
+type D19 = List[D18]
+type D20 = List[D19]
+type D21 = List[D20]
+type D22 = List[D21]
+type D23 = List[D22]
+type D24 = List[D23]
+type D25 = List[D24]
+type D26 = List[D25]
+type D27 = List[D26]
+type D28 = List[D27]
+type D29 = List[D28]
+type D30 = List[D29]
+type D31 = List[D30]
+type D32 = List[D31]
+type D33 = List[D32]
+type D34 = List[D33]
+type D35 = List[D34]
+type D36 = List[D35]
+type D37 = List[D36]
+type D38 = List[D37]
+type D39 = List[D38]
+type D40 = List[D39]
+type D41 = List[D40]
+type D42 = List[D41]
+type D43 = List[D42]
+type D44 = List[D43]
+type D45 = List[D44]
+type D46 = List[D45]
+type D47 = List[D46]
+type D48 = List[D47]
+type D49 = List[D48]
+type D50 = List[D49]
+type D51 = List[D50]
+type D52 = List[D51]
+type D53 = List[D52]
+type D54 = List[D53]
+type D55 = List[D54]
+type D56 = List[D55]
+type D57 = List[D56]
+type D58 = List[D57]
+type D59 = List[D58]
+type D60 = List[D59]
+type D61 = List[D60]
+type D62 = List[D61]
+type D63 = List[D62]
+type D64 = List[D63]
+
+func main() {
+	var x D64
+	y := x.Wrap()
+	println(y.Len())
+}

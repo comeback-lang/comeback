@@ -540,7 +540,7 @@ func (c *checker) instanceFor(x *operand, want types.Type, open []types.Type, wh
 		}
 	}
 	check := inferCheck{g: gi, node: x.node, blame: []int32{}, bound: bound, given: 0, worked: []bool{}, consts: []bool{}}
-	check.asked = what + " asks for a `" + c.typeName(T.Promising(T.Underlying(w))) + "`, and `" + c.text(x.node) + "` is passed without its type arguments, so cb took them from that type"
+	check.asked = what + " asks for a `" + c.typeName(T.Promising(T.Underlying(w))) + "`, and `" + c.text(x.node) + "` is written without its type arguments, so cb took them from that type"
 	for range d.params {
 		check.blame = append(check.blame, x.node)
 		check.worked = append(check.worked, true)
@@ -587,7 +587,7 @@ func (c *checker) neverFits(node int32, gfi int32, want types.Type, what string,
 		Message: "`" + c.text(node) + "` is a `" + c.typeName(f.Sig) + "` for every " + said + ", but " + what + " is `" + c.typeName(shown) + "`",
 		Primary: diag.Label{Span: c.span(node), Text: found},
 		Related: []diag.Label{{Span: c.span(c.tree.Node(f.Decl).A), Text: "`" + f.Name + "` is declared here"}},
-		Notes:   []string{"where a function with type parameters is passed as an argument, cb works its type arguments out from the type of the parameter: the instance is the one that is of that type, and here there is none"},
+		Notes:   []string{"where a function type is expected of a function with type parameters, cb works its type arguments out from that type: the instance is the one that is of that type, and here there is none"},
 	}
 	if why != "" {
 		d.Notes = append(d.Notes, why)
@@ -603,9 +603,9 @@ func modeSaid(m types.Mode) string {
 	return "`" + modeName(m) + "`"
 }
 
-// notFromExpected reports a function with type parameters that is passed as an
-// argument and whose type arguments the function type of the parameter does not
-// give: why says what stands in the way.
+// notFromExpected reports a function with type parameters that is used where a
+// function type is expected, as an argument is, and whose type arguments that type
+// does not give: why says what stands in the way.
 func (c *checker) notFromExpected(node int32, gfi int32, d genericDecl, bound []types.Type, want types.Type, what string, why string) {
 	f := c.info.Funcs[gfi]
 	count := len(d.params)
@@ -623,11 +623,11 @@ func (c *checker) notFromExpected(node int32, gfi int32, d genericDecl, bound []
 	c.report(diag.Diagnostic{
 		Code:    diag.GenericNotValue,
 		Message: "`" + c.text(node) + "` is no value without its type arguments",
-		Primary: diag.Label{Span: c.span(node), Text: "a function with type parameters, passed for " + what},
+		Primary: diag.Label{Span: c.span(node), Text: "a function with type parameters, given for " + what},
 		Related: []diag.Label{{Span: c.span(c.tree.Node(f.Decl).A), Text: "`" + f.Name + "` is declared with " + counted(count, "type parameter") + " here"}},
 		Notes: []string{
 			"a function with type parameters stands for one function for each list of type arguments, so the value has to say which one it is",
-			"where such a function is passed as an argument, cb works its type arguments out from the function type of the parameter; here " + why,
+			"where a function type is expected of such a function, cb works its type arguments out from that type; here " + why,
 		},
 		Help: []string{"write the type arguments in brackets: `" + c.text(node) + "[" + list + "]`, with " + each},
 	})
@@ -685,6 +685,12 @@ func (c *checker) saysWorkedOut(from int, a inferCheck, d genericDecl, i int) {
 	}
 	switch {
 	case a.asked != "":
+		// The function is not called where it is written: a type that is expected
+		// of it said its type arguments.
+		is = "`" + param + "` is `" + name + "` here"
+		if param == name {
+			is = "here, the `" + param + "` of `" + d.name + "` is the `" + name + "` of the function around it"
+		}
 		c.diags[from].Notes = append(c.diags[from].Notes, is+": "+a.asked)
 		names, _ := c.typeParamNames(a.g)
 		c.diags[from].Help = append(c.diags[from].Help, "where another `"+d.name+"` is meant, say which with its type arguments: `"+c.text(a.node)+"["+names+"]`")
@@ -730,9 +736,14 @@ func (c *checker) checkInfersLater() {
 // that are not.
 func (c *checker) listWith(d genericDecl, bound []types.Type, last int) string {
 	parts := []string{}
+	lead := c.lead(d)
 	for k, p := range d.params {
 		if k > last {
 			break
+		}
+		if k < lead {
+			// A type parameter of the type of a method: no list writes it.
+			continue
 		}
 		if bound[k] != types.Invalid {
 			parts = append(parts, c.typeName(bound[k]))

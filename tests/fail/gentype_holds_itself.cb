@@ -1,0 +1,60 @@
+package main
+
+// A type cannot hold itself in place, also not through an instance of a type with
+// type parameters. Behind a pointer or in a slice it can.
+type Box[T any] struct {
+	v T
+}
+
+type Rec struct {
+	b Box[Rec]
+}
+
+type A[T any] struct {
+	b B[T]
+}
+
+type B[T any] struct {
+	a A[T]
+}
+
+type Self[T any] struct {
+	s Self[T]
+}
+
+type F[T any] struct {
+	g G[F[T]]
+}
+
+type G[U any] struct {
+	u U?
+}
+
+type X struct {
+	y Box[Y]
+}
+
+type Y struct {
+	x [2]Box[X]
+}
+
+// A circle of instances that the type itself is no part of.
+type G[T any] struct {
+	x Box[G[int]]
+}
+
+type Fine struct {
+	next *Box[Fine]?
+	all  []Box[Fine]
+}
+
+func main() {
+	type L struct {
+		b Box[L]
+	}
+	var r Rec
+	var a A[int]
+	var f Fine
+	var g G[string]
+	_, _, _, _ = r, a, f, g
+}

@@ -174,6 +174,18 @@ func (t Table) unify(x Type, y Type, params []Type, bound []Type, fixed []bool, 
 			}
 		}
 		return t.unify(n.results, m.results, params, bound, fixed, open, false)
+	case KindNamed:
+		// Two instances of one declaration: `List[T]` meets `List[int]`, type
+		// argument by type argument.
+		if n.origin == Invalid || n.origin != m.origin || n.count != m.count {
+			return false
+		}
+		for i := 0; i < int(n.count); i++ {
+			if !t.unify(t.elems[int(n.first)+i], t.elems[int(m.first)+i], params, bound, fixed, open, false) {
+				return false
+			}
+		}
+		return true
 	case KindStruct:
 		if n.cell != m.cell || n.count != m.count {
 			return false
@@ -311,6 +323,12 @@ func (t Table) MentionsParam(x Type, p Type) bool {
 	case KindStruct:
 		for i := 0; i < int(n.count); i++ {
 			if t.MentionsParam(t.fields[int(n.first)+i].Type, p) {
+				return true
+			}
+		}
+	case KindNamed:
+		for i := 0; i < int(n.count); i++ {
+			if t.MentionsParam(t.elems[int(n.first)+i], p) {
 				return true
 			}
 		}

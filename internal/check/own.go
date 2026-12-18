@@ -1565,6 +1565,34 @@ func (c *checker) mayBeCleaned(t types.Type) bool {
 	return false
 }
 
+// cleanedOnTheWay looks at the embedded fields that a selector passes on its way from
+// the value at node to the field it names, and returns the one nearest to the field
+// whose type is cleaned up as a whole, as the program would write it, with its type;
+// an empty text when there is none.
+func (c *checker) cleanedOnTheWay(node int32, sel types.Selection) (string, types.Type) {
+	T := &c.info.Types
+	t := c.info.TypeOf[c.bare(node)]
+	if sel.Kind != types.FieldSel || len(sel.Path) < 2 || t == types.Invalid {
+		return "", types.Invalid
+	}
+	written, found, foundType := c.text(node), "", types.Invalid
+	for i := 0; i+1 < len(sel.Path); i++ {
+		if T.Under(t) == types.KindPointer || T.Under(t) == types.KindRaw {
+			t = T.Elem(T.Underlying(t))
+		}
+		if T.Under(t) != types.KindStruct || int(sel.Path[i]) >= T.NumFields(t) {
+			break
+		}
+		f := T.Field(t, int(sel.Path[i]))
+		written += "." + f.Name
+		t = f.Type
+		if c.mayBeCleaned(t) {
+			found, foundType = written, t
+		}
+	}
+	return found, foundType
+}
+
 // movable reports whether a value of a move type can be taken out of a place: the
 // place is a whole local variable or `sink` parameter, or a field of one. When it
 // cannot, the second result says what the place is part of, to follow "out of".
@@ -1574,9 +1602,15 @@ func (c *checker) movable(x operand) (bool, string) {
 	// a map. A field of it is as much inside the collection as the element is.
 	inner := c.bare(x.node)
 	pointer, cleaned := int32(0), int32(0)
+	// A field that is reached through embedded fields belongs to each of them: one
+	// with a cleanup method is cleaned up as a whole, as the value written is.
+	through, throughType := "", types.Invalid
 	for {
 		n := c.tree.Node(inner)
 		if n.Kind == syntax.NodeSelector {
+			if at := c.info.Sel[inner]; at != 0 && cleaned == 0 && through == "" {
+				through, throughType = c.cleanedOnTheWay(n.A, c.info.Selections[at])
+			}
 			inner = c.bare(n.A)
 		} else if n.Kind == syntax.NodeCall && c.info.Calls[inner].Kind == CallConversion && c.tree.ListLen(n.B) == 1 {
 			// A conversion shows the same value under another type: the value is
@@ -1588,7 +1622,7 @@ func (c *checker) movable(x operand) (bool, string) {
 		if t := c.info.TypeOf[inner]; pointer == 0 && t != types.Invalid && T.Under(t) == types.KindPointer {
 			pointer = inner // the field is read through this pointer
 		}
-		if t := c.info.TypeOf[inner]; cleaned == 0 && t != types.Invalid && c.mayBeCleaned(t) {
+		if t := c.info.TypeOf[inner]; cleaned == 0 && through == "" && t != types.Invalid && c.mayBeCleaned(t) {
 			cleaned = inner // the field belongs to a value that is cleaned up as a whole
 		}
 	}
@@ -1636,6 +1670,10 @@ func (c *checker) movable(x operand) (bool, string) {
 		return false, "the " + c.what(x.root) + " " + name + ", which the caller lent for writing"
 	case part != "":
 		return false, part
+	case through != "" && T.Under(throughType) == types.KindParam:
+		return false, "`" + through + "`, " + mayHaveCleanup(c.typeName(throughType))
+	case through != "":
+		return false, "`" + through + "`, " + hasCleanup(c.typeName(throughType))
 	case cleaned != 0:
 		if t := c.info.TypeOf[cleaned]; T.Under(t) == types.KindParam {
 			// A type parameter: the type with the cleanup method is one it may stand for.
@@ -2199,9 +2237,9 @@ func (c *checker) rooted(x operand, value int32, window bool, name string) bool 
 }
 
 // initial checks the value a new local variable is declared from, and says what kind
-// of variable that makes. With typed set the declaration names a type, and a constant
-// keeps its kind until it is assigned to that type.
-func (c *checker) initial(value int32, name string, typed bool) (operand, local) {
+// of variable that makes. With typed set the declaration names a type, declared, and
+// a constant keeps its kind until it is assigned to that type.
+func (c *checker) initial(value int32, name string, typed bool, declared types.Type) (operand, local) {
 	T := &c.info.Types
 	if c.isBorrow(value) {
 		x := c.borrowed(value)
@@ -2237,6 +2275,9 @@ func (c *checker) initial(value int32, name string, typed bool) (operand, local)
 	c.useNode, c.heldLit, c.heldBound, c.selfName = 0, 0, 0, self
 	if typed && x.mode == modeNone {
 		return x, local{} // `none`, for the type the declaration names
+	}
+	if typed && !c.expected(&x, declared, "variable `"+name+"`") {
+		return x, local{}
 	}
 	c.single(&x)
 	if !typed {

@@ -1,0 +1,54 @@
+package main
+
+// A field that is reached through an embedded field belongs to the embedded value. When
+// that value has a cleanup method it is cleaned up as a whole, and no field is moved
+// out of it, whether the embedded field is written or not.
+type File struct {
+	name string
+}
+
+func (f inout File) cleanup() {
+	println("close", f.name)
+}
+
+type Res struct {
+	v File
+}
+
+func (r inout Res) cleanup() {
+	println("res", r.v.name)
+}
+
+type Wrap struct {
+	Res
+}
+
+func (w sink Wrap) Unwrap() File {
+	return w.v
+}
+
+func (w sink Wrap) Written() File {
+	return w.Res.v
+}
+
+type Held[T any] struct {
+	v T
+}
+
+func (h inout Held[T]) cleanup() {
+	println("held")
+}
+
+type Outer[T any] struct {
+	Held[T]
+}
+
+func (o sink Outer[T]) Unwrap() T {
+	return o.v
+}
+
+func main() {
+	w := Wrap{Res: Res{v: File{name: "c"}}}
+	h := w.Unwrap()
+	println(h.name)
+}

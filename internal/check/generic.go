@@ -12,15 +12,19 @@ import (
 
 // generics finds the declarations with type parameters. A function with type
 // parameters is a template: it is taken out of the declarations that the passes walk,
-// and comes back as a function of its own kind (see collect and instance.go). What the
-// checker does not compile yet answers here: a type with type parameters, a method of
-// such a type, and a method with type parameters of its own. Each of those is reported
-// once, where it is written, and is then left out as a declaration that could not be
-// parsed is, so that no later pass meets it. The list of type parameters is noted
-// either way: the constraints are checked, and so are the type arguments that the
-// declaration is given (see constraint.go).
+// and comes back as a function of its own kind (see collect and instance.go). So is a
+// method of a type that is declared with type parameters, and a method with type
+// parameters of its own. A type with type parameters stays where it is, and is noted
+// (see gentype.go). What the checker does not compile answers here: another name for a
+// type, or a closed enum, written with type parameters, and a function with type
+// parameters and no body. Each of those is reported once, where it is written, and is
+// then left out as a declaration that could not be parsed is, so that no later pass
+// meets it. The list of type parameters is noted either way: the constraints are
+// checked, and so are the type arguments that the declaration is given (see
+// constraint.go).
 func (c *checker) generics() {
 	generic := map[string]bool{}
+	left := map[string]bool{}
 	for f, file := range c.tree.Files {
 		pkg := c.filePkg[f]
 		root := c.tree.Node(file.Root)
@@ -36,29 +40,44 @@ func (c *checker) generics() {
 						continue
 					}
 					c.noteArray(spec)
-					if s.C != 0 {
-						generic[c.leftKey(pkg, c.tree.Name(s.A))] = true
-						c.leftOut[c.leftKey(pkg, c.tree.Name(s.A))] = true
-						c.addGeneric(c.leftKey(pkg, c.tree.Name(s.A)), genericDecl{node: spec, list: s.C, name: c.tree.Name(s.A), isType: true})
-						c.notYet(c.brackets(c.span(s.A).End, s.C, s.Span.End), "type parameters", []string{"declare the type for the concrete types it is used with"})
-						c.leaveOut(spec)
+					if s.C == 0 {
+						continue
 					}
+					key := c.leftKey(pkg, c.tree.Name(s.A))
+					list := c.brackets(c.span(s.A).End, s.C, s.Span.End)
+					enum := s.B != 0 && c.tree.Node(s.B).Kind == syntax.NodeEnumType
+					if s.Flag&syntax.FlagAlias == 0 && !enum {
+						generic[key] = true
+						c.gTypes[spec] = c.addGeneric("", genericDecl{node: spec, list: s.C, name: c.tree.Name(s.A), isType: true}) + 1
+						continue
+					}
+					left[key] = true
+					c.leftOut[key] = true
+					c.addGeneric(key, genericDecl{node: spec, list: s.C, name: c.tree.Name(s.A), isType: true})
+					if enum {
+						c.enterFile(int32(f))
+						c.report(diag.Diagnostic{
+							Code:    diag.BadEnum,
+							Message: "the closed enum `" + c.tree.Name(s.A) + "` cannot have type parameters",
+							Primary: diag.Label{Span: list, Text: "a closed enum is one type, with the members it lists"},
+							Notes:   []string{"the members of a closed enum are constants of one integer type, so there is nothing in it that a type argument could change"},
+							Fixes:   []diag.Fix{{Span: list, Replacement: "", Text: "remove the type parameters"}},
+						})
+					} else {
+						c.notYet(list, "type parameters on another name for a type", []string{"declare a type of its own with the type parameters, without `=`"})
+					}
+					c.leaveOut(spec)
 				}
 			case syntax.NodeFuncDecl:
 				sig := c.tree.Node(decl.B)
-				what := "function"
-				if decl.D != 0 {
-					what = "method"
-				}
-				if decl.B == 0 || sig.D == 0 {
+				if decl.B == 0 || sig.D == 0 || decl.D != 0 {
+					// A method is looked at below, when the types with type
+					// parameters are known.
 					continue
 				}
 				name := c.tree.Name(decl.A)
 				list := c.brackets(sig.Span.Start, sig.D, sig.Span.End)
 				switch {
-				case decl.D != 0:
-					c.leftMethods[name] = true
-					c.addGeneric("", genericDecl{node: index, list: sig.D, name: name})
 				case name == "init" || (name == "main" && pkg == c.goal):
 					// The functions the program starts in are called by no code that
 					// could give them type arguments.
@@ -82,16 +101,14 @@ func (c *checker) generics() {
 					c.leaveOut(index)
 					continue
 				}
-				c.notYet(list, "type parameters", []string{"write the " + what + " for the concrete types it is used with"})
+				c.notYet(list, "type parameters", []string{"write the function for the concrete types it is used with"})
 				c.leaveOut(index)
 			}
 		}
 	}
-	if len(generic) == 0 {
-		return
-	}
-	// The methods of a type that was left out go with it: the message at the type
-	// speaks for them.
+	// The methods. One of a type with type parameters is a template, and so is one
+	// with type parameters of its own. The methods of a type that was left out go
+	// with it: the message at the type speaks for them.
 	for f, file := range c.tree.Files {
 		pkg := c.filePkg[f]
 		root := c.tree.Node(file.Root)
@@ -108,9 +125,34 @@ func (c *checker) generics() {
 					base = n.A
 				}
 			}
-			if base != 0 && c.tree.Node(base).Kind == syntax.NodeIdent && generic[c.leftKey(pkg, c.tree.Name(base))] {
+			named := base != 0 && c.tree.Node(base).Kind == syntax.NodeIdent
+			if named && left[c.leftKey(pkg, c.tree.Name(base))] {
 				c.leaveOut(index)
+				continue
 			}
+			own := decl.B != 0 && c.tree.Node(decl.B).D != 0
+			if !own && !(named && generic[c.leftKey(pkg, c.tree.Name(base))]) {
+				continue
+			}
+			name := c.tree.Name(decl.A)
+			list := int32(0)
+			if own {
+				list = c.tree.Node(decl.B).D
+			}
+			if decl.B != 0 && decl.C != 0 && decl.Flag&syntax.FlagExtern == 0 {
+				c.gFuncs[index] = c.addGeneric("", genericDecl{node: index, list: list, name: name, method: true}) + 1
+				c.leaveOut(index)
+				continue
+			}
+			// A method without a body: nothing to make instances of.
+			c.leftMethods[name] = true
+			if own {
+				sig := c.tree.Node(decl.B)
+				c.addGeneric("", genericDecl{node: index, list: list, name: name})
+				c.enterFile(int32(f))
+				c.notYet(c.brackets(sig.Span.Start, sig.D, sig.Span.End), "type parameters", []string{"write the method for the concrete types it is used with"})
+			}
+			c.leaveOut(index)
 		}
 	}
 }
@@ -187,7 +229,7 @@ func (c *checker) argsNotYet(node int32) {
 func (c *checker) instanceExpr(node int32) operand {
 	T := &c.info.Types
 	n := c.tree.Node(node)
-	if _, ok := c.generic(n.A); ok || c.namesLeftOut(n.A) {
+	if _, ok := c.generic(n.A); ok || c.namesLeftOut(n.A) || c.namesGenericType(n.A) {
 		t := c.typ(node)
 		if t == types.Invalid {
 			return invalid()
@@ -201,9 +243,22 @@ func (c *checker) instanceExpr(node int32) operand {
 		}
 		return c.instanceOf(node, fi, args)
 	}
+	called := c.usedAs(node) == useCalled
+	if sel := c.strip(n.A); c.tree.Node(sel).Kind == syntax.NodeSelector {
+		c.listed = sel
+	}
 	x := c.expr(n.A)
+	c.listed = 0
 	if x.mode == modeInvalid {
 		return invalid()
+	}
+	if x.mode == modeMethod && c.info.Funcs[c.info.Objects[x.obj].Func].Template() {
+		// `m.Convert[int, string]`: a method with type parameters of its own.
+		args := []int32{}
+		for i := 0; i < c.tree.ListLen(n.B); i++ {
+			args = append(args, c.tree.ListAt(n.B, i))
+		}
+		return c.methodWithList(node, x, args, called)
 	}
 	if x.mode == modeType {
 		c.argsNotYet(node)

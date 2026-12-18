@@ -1,0 +1,65 @@
+error[E1408]: `R[error]` needs the type `error ! error`, whose value and error cannot be told apart
+  at fail/gentype_instance_makes_no_type.cb:49:8
+   |
+49 |     var x R[error]
+   |           ^^^^^^^^ these type arguments make the type `error ! error`
+   |
+note: where a `T ! E` is expected, a `T` is the value and an `E` is the error, with no keyword to say which; so neither type may be assignable to the other
+note: an instance of a type is made of what the type is declared as, with the type arguments in place: in `R[error]` `T` is `error`
+help: use a type argument that no error can be stored in and that cannot be stored as one: a struct that holds the value, for one
+
+error[E1408]: `Keep[error]` needs the type `error ! error`, whose value and error cannot be told apart
+  at fail/gentype_instance_makes_no_type.cb:51:8
+   |
+51 |     var k Keep[error]
+   |           ^^^^^^^^^^^ these type arguments make the type `error ! error`
+   |
+note: where a `T ! E` is expected, a `T` is the value and an `E` is the error, with no keyword to say which; so neither type may be assignable to the other
+note: an instance of a type is made of what the type is declared as, with the type arguments in place: in `Keep[error]` `T` is `error`
+help: use a type argument that no error can be stored in and that cannot be stored as one: a struct that holds the value, for one
+
+error[E1408]: `Huge[[1000000]int]` needs the type `[1000000][1000000]int`, whose values are too large
+  at fail/gentype_instance_makes_no_type.cb:53:9
+   |
+53 |     var b *Huge[[1000000]int]?
+   |            ^^^^^^^^^^^^^^^^^^ these type arguments make the type `[1000000][1000000]int`
+   |
+note: a value of type `[1000000][1000000]int` would take more than 1099511627776 bytes, the most a value may take
+note: an instance of a type is made of what the type is declared as, with the type arguments in place: in `Huge[[1000000]int]` `T` is `[1000000]int`
+help: what is that large belongs in a slice, which gets its room when the program runs
+
+error[E1408]: `Two[int, int]` lists `Vec[int]` twice
+  at fail/gentype_instance_makes_no_type.cb:55:8
+   |
+55 |     var t Two[int, int] = Vec[int]{1}
+   |           ^^^^^^^^^^^^^ these type arguments make two members of the union one type, `Vec[int]`
+   |
+note: the members of a union are different types, each listed once: the value says which of them it holds, and a `switch` on it has one case for each
+note: an instance of a type is made of what the type is declared as, with the type arguments in place: in `Two[int, int]` `A` is `int`, `B` is `int`
+help: use type arguments that make every member of the union a type of its own
+
+error[E1408]: `name[string, string]` needs the union `Two[string, string]`, which lists `Vec[string]` twice
+  at fail/gentype_instance_makes_no_type.cb:59:10
+   |
+29 | func name[A, B any](t Two[A, B]) string {
+   |          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ the signature of `name` is written here, and in `name[string, string]` `A` is `string`, `B` is `string`
+  ...
+59 |     println(name[string, string](Vec[string]{"a"}))
+   |             ^^^^^^^^^^^^^^^^^^^^ these type arguments make two members of the union one type, `Vec[string]`
+   |
+note: the members of a union are different types, each listed once: the value says which of them it holds, and a `switch` on it has one case for each
+help: use type arguments that make every member of the union a type of its own
+
+error[E1408]: `pick[int, int]` needs the union `interface{ []int | []int }`, which lists `[]int` twice
+  at fail/gentype_instance_makes_no_type.cb:61:10
+   |
+39 |     var u interface{ []A | []B } = []A{a}
+   |         ~ `interface{ []A | []B }` is written here, and in `pick[int, int]` `A` is `int`, `B` is `int`
+  ...
+61 |     println(pick[int, int](1))
+   |             ^^^^^^^^^^^^^^ these type arguments make two members of the union one type, `[]int`
+   |
+note: the members of a union are different types, each listed once: the value says which of them it holds, and a `switch` on it has one case for each
+help: use type arguments that make every member of the union a type of its own
+
+cb: found 6 errors; run `cb explain E1408` to read more about the first

@@ -1,0 +1,35 @@
+package box
+
+type Box[T any] struct {
+	Value T
+	count int
+}
+
+func New[T any](v sink T) Box[T] {
+	return Box[T]{Value: v, count: 1}
+}
+
+func (b Box[T]) Count() int {
+	return b.count
+}
+
+func (b inout Box[T]) Set(v sink T) {
+	b.Value = v
+	b.count++
+}
+
+func (b Box[T]) hidden() int {
+	return 0
+}
+
+func Map[T, U any](b Box[T], f func(T) U) Box[U] {
+	return Box[U]{Value: f(b.Value), count: b.count}
+}
+
+type Ints = Box[int]
+
+type Sizer interface {
+	Count() int
+}
+
+var Shared = New("shared")

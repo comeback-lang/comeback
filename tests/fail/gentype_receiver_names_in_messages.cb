@@ -1,0 +1,25 @@
+package main
+
+// A message on a method names the type parameters as its receiver does, whatever the
+// declaration of the type calls them.
+type Pair[A, B any] struct {
+	a A
+	b B
+}
+
+func (p Pair[B, A]) First() B {
+	return p.a
+}
+
+func (p Pair[_, X]) Second() X {
+	return p.b
+}
+
+func (p Pair[K, V]) Same() bool {
+	return p.a == p.b
+}
+
+func main() {
+	p := Pair[int, string]{a: 1, b: "x"}
+	println(p.First(), p.Second(), p.Same())
+}

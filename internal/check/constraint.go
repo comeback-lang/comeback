@@ -26,6 +26,17 @@ type genericDecl struct {
 	params []types.Type
 	idents []int32 // where each parameter is named
 	objs   []int32 // the object of each parameter
+	// typ is, for a type that a package declares, the named type.
+	typ types.Type
+	// method is set for a method that is a template: one of a type with type
+	// parameters, or one with type parameters of its own. recv is then the
+	// declaration of its type when that has type parameters, as its position plus
+	// one, and names are the names that the receiver gives them, as in
+	// `func (l List[T]) Len() int`. The parameters of the method are those of its
+	// type, under these names, followed by its own.
+	method bool
+	recv   int32
+	names  []int32
 }
 
 // rawTerm is one term of a list as it is written: a type, or `~T`.
@@ -64,6 +75,9 @@ type argCheck struct {
 	args  []int32
 	given []types.Type
 	valid bool
+	// lead counts the type arguments at the start of given that no list wrote: those
+	// of the type of a method, which stand for the type parameters of the type.
+	lead int
 }
 
 // valueUse is a declared type that stands where a type of values is expected, met
@@ -87,16 +101,21 @@ func (c *checker) addGeneric(key string, d genericDecl) int32 {
 // genericOf finds the declaration with type parameters that a node names.
 func (c *checker) genericOf(node int32) (int32, bool) {
 	node = c.strip(node)
-	n := c.tree.Node(node)
-	switch n.Kind {
-	case syntax.NodeSelector:
+	if c.tree.Node(node).Kind == syntax.NodeSelector {
 		c.qualify(node)
 		if g := c.gSel[node]; g != 0 {
 			return g - 1, true
 		}
+	}
+	n := c.tree.Node(node)
+	switch n.Kind {
 	case syntax.NodeIdent:
 		name := c.tree.Name(node)
-		if c.lookup(name) != 0 {
+		if obj := c.lookup(name); obj != 0 {
+			// A type that a package declares with type parameters.
+			if o := c.info.Objects[obj]; o.Kind == ObjType && o.generic != 0 {
+				return o.generic - 1, true
+			}
 			return 0, false
 		}
 		if g, ok := c.localGeneric(name); ok {
@@ -755,7 +774,38 @@ func (c *checker) typeParams(g int32) {
 	c.keysLater = []keyLater{}
 	c.inList++
 	params, idents, objs := []types.Type{}, []int32{}, []int32{}
-	entries := c.tree.ListLen(d.list)
+	if d.method && d.recv != 0 {
+		// The type parameters of the type of a method, under the names that the
+		// receiver gives them. A name that the receiver has too many is no type.
+		c.typeParams(d.recv - 1)
+		owner := c.gdecls[d.recv-1].params
+		for i, ident := range d.names {
+			p := types.Invalid
+			if i < len(owner) {
+				p = owner[i]
+			}
+			obj := c.add(Object{Kind: ObjType, Name: c.tree.Name(ident), Ident: ident, Type: p, Used: true, state: resolved, Func: -1})
+			if c.tree.Node(ident).Kind == syntax.NodeIdent && c.tree.Name(ident) != "_" {
+				c.declare(obj)
+			}
+			if i < len(owner) {
+				c.info.TypeOf[ident] = p
+				params = append(params, p)
+				idents = append(idents, ident)
+				objs = append(objs, obj)
+			}
+		}
+		for i := len(d.names); i < len(owner); i++ {
+			// A receiver that names too few: the rest have no name in the method.
+			params = append(params, owner[i])
+			idents = append(idents, d.node)
+			objs = append(objs, c.add(Object{Kind: ObjType, Name: "_", Ident: d.node, Type: owner[i], Used: true, state: resolved, Func: -1}))
+		}
+	}
+	entries := 0
+	if d.list != 0 {
+		entries = c.tree.ListLen(d.list)
+	}
 	for i := 0; i < entries; i++ {
 		e := c.tree.Node(c.tree.ListAt(d.list, i))
 		if e.Kind != syntax.NodeTypeParam {
@@ -773,7 +823,19 @@ func (c *checker) typeParams(g int32) {
 		}
 	}
 	c.gdecls[g].params, c.gdecls[g].idents, c.gdecls[g].objs = params, idents, objs
+	if d.isType && d.typ != types.Invalid {
+		// Before the constraints are read: one of them may name the type.
+		T.SetTypeParams(d.typ, params)
+	}
 	at := 0
+	if d.method && d.recv != 0 {
+		at = len(c.gdecls[d.recv-1].params)
+	}
+	// A constraint is no part of what the declaration holds: it may name a type
+	// that is being declared, and the list of a type is read from wherever the
+	// type is first given type arguments, which may be inside that declaration.
+	inPlace := c.indirect
+	c.indirect = 1
 	for i := 0; i < entries; i++ {
 		e := c.tree.Node(c.tree.ListAt(d.list, i))
 		if e.Kind != syntax.NodeTypeParam {
@@ -788,6 +850,7 @@ func (c *checker) typeParams(g int32) {
 			at++
 		}
 	}
+	c.indirect = inPlace
 	c.inList--
 	later := c.keysLater
 	c.keysLater = outer
@@ -810,6 +873,34 @@ func (c *checker) openTypeParams(fi int32) bool {
 		return false
 	}
 	c.typeParams(g - 1)
+	c.openParams(g - 1)
+	c.info.Funcs[fi].TParams = c.gdecls[g-1].params
+	if d := c.gdecls[g-1]; d.method && d.recv != 0 {
+		// The names that the receiver gives the type parameters of its type are
+		// the names that a message on the method uses. `_` names nothing, and
+		// the type parameter keeps the name of its declaration.
+		params, names := []types.Type{}, []string{}
+		for i, ident := range d.names {
+			if name := c.tree.Name(ident); i < len(d.params) && c.tree.Node(ident).Kind == syntax.NodeIdent && name != "_" {
+				params = append(params, d.params[i])
+				names = append(names, name)
+			}
+		}
+		c.info.Types.ShowAs(params, names)
+	}
+	return true
+}
+
+// closeTypeParams closes what openTypeParams opened.
+func (c *checker) closeTypeParams() {
+	c.close()
+	c.info.Types.ShowAsDeclared()
+}
+
+// openParams opens a scope with the type parameters of a declaration in it, whose
+// list was resolved.
+func (c *checker) openParams(g int32) {
+	g++
 	c.open()
 	for i, obj := range c.gdecls[g-1].objs {
 		o := c.info.Objects[obj]
@@ -825,8 +916,6 @@ func (c *checker) openTypeParams(fi int32) bool {
 			c.scopes[c.current].names[o.Name] = obj
 		}
 	}
-	c.info.Funcs[fi].TParams = c.gdecls[g-1].params
-	return true
 }
 
 // allTypeParams resolves the list of every declaration with type parameters that no
@@ -892,7 +981,13 @@ func (c *checker) typeArgs(g int32, node int32, args []int32) bool {
 // typeArgsOf is typeArgs for one who needs the types that were given: it returns them
 // as they were read, in the order of the list.
 func (c *checker) typeArgsOf(g int32, node int32, args []int32) ([]types.Type, bool) {
-	a := argCheck{g: g, node: node, args: args, given: []types.Type{}, valid: true}
+	return c.typeArgsAfter(g, node, args, []types.Type{})
+}
+
+// typeArgsAfter is typeArgsOf for a method with type parameters of its own: lead holds
+// the type arguments of its type, which come before those that the list writes.
+func (c *checker) typeArgsAfter(g int32, node int32, args []int32, lead []types.Type) ([]types.Type, bool) {
+	a := argCheck{g: g, node: node, args: args, given: types.CopyOf(lead), valid: true, lead: len(lead)}
 	// A type argument is no part of the type that is given it: whether a type holds
 	// itself through an instance is asked of the instance.
 	outer := c.indirect
@@ -937,19 +1032,25 @@ func (c *checker) checkTypeArgs(a argCheck) bool {
 		what = "type"
 	}
 	list := source.Span{Start: c.span(c.tree.Node(node).A).End, End: c.span(node).End}
-	if len(args) > len(d.params) || (d.isType && len(args) < len(d.params)) {
+	// What a list can write: the type parameters after those of the type of a method.
+	own := len(d.params) - a.lead
+	if len(args) > own || (d.isType && len(args) < own) {
 		r := diag.Diagnostic{
 			Code:    diag.TypeArgCount,
-			Message: "`" + name + "` has " + counted(len(d.params), "type parameter") + ", but " + counted(len(args), "type argument") + " " + pick(len(args) == 1, "was", "were") + " given",
-			Primary: diag.Label{Span: list, Text: "expected " + counted(len(d.params), "type argument")},
+			Message: "`" + name + "` has " + counted(own, "type parameter") + ", but " + counted(len(args), "type argument") + " " + pick(len(args) == 1, "was", "were") + " given",
+			Primary: diag.Label{Span: list, Text: "expected " + counted(own, "type argument")},
 		}
-		if len(args) > len(d.params) {
-			r.Primary = diag.Label{Span: source.Span{Start: c.span(args[len(d.params)]).Start, End: c.span(args[len(args)-1]).End}, Text: "unexpected"}
+		if a.lead > 0 {
+			r.Message = "`" + name + "` has " + counted(own, "type parameter") + " of its own, but " + counted(len(args), "type argument") + " " + pick(len(args) == 1, "was", "were") + " given"
+			r.Notes = []string{"the type parameters of the type of a method take their type arguments from the value that the method is called on; a list after the name of the method is for those that the method declares itself"}
+		}
+		if len(args) > own {
+			r.Primary = diag.Label{Span: source.Span{Start: c.span(args[own]).Start, End: c.span(args[len(args)-1]).End}, Text: "unexpected"}
 		} else {
 			r.Notes = []string{"a " + what + " with type parameters is written with all of its type arguments wherever it is used as a type"}
 		}
-		if len(d.idents) > 0 {
-			r.Related = []diag.Label{{Span: source.Span{Start: c.span(d.idents[0]).Start, End: c.span(d.idents[len(d.idents)-1]).End}, Text: "the type parameters of `" + name + "`"}}
+		if len(d.idents) > a.lead {
+			r.Related = []diag.Label{{Span: source.Span{Start: c.span(d.idents[a.lead]).Start, End: c.span(d.idents[len(d.idents)-1]).End}, Text: "the type parameters of `" + name + "`"}}
 		}
 		c.report(r)
 		return false
@@ -962,6 +1063,10 @@ func (c *checker) checkTypeArgs(a argCheck) bool {
 		params = append(params, d.params[i])
 	}
 	for i, arg := range given {
+		if i < a.lead {
+			// Checked where the type of the receiver was written.
+			continue
+		}
 		constraint := T.ParamConstraint(d.params[i])
 		if constraint == types.Invalid {
 			continue
@@ -977,7 +1082,7 @@ func (c *checker) checkTypeArgs(a argCheck) bool {
 			c.flaw(arg, constraint)
 		}
 		if u := T.Satisfies(arg, constraint); u.Kind != types.Met {
-			c.unsatisfied(args[i], arg, constraint, u, d, i)
+			c.unsatisfied(args[i-a.lead], arg, constraint, u, d, i)
 			valid = false
 		}
 	}
@@ -1162,6 +1267,10 @@ func (c *checker) takesNone(node int32, args []int32) bool {
 	outer := c.indirect
 	c.indirect = 1
 	for _, arg := range args {
+		if c.namesOnly {
+			// The list of a receiver: its entries would be names, not types.
+			break
+		}
 		c.typeExpr(arg)
 	}
 	c.indirect = outer
@@ -1172,7 +1281,7 @@ func (c *checker) takesNone(node int32, args []int32) bool {
 		Code:    diag.TypeArgCount,
 		Message: "`" + name + "` takes no type arguments, but " + given(len(args)),
 		Primary: diag.Label{Span: list, Text: "unexpected"},
-		Notes:   []string{"a list in brackets gives type arguments to a type that is declared with type parameters, as `type " + name + "[T any]` would be; `" + name + "` is declared without them"},
+		Notes:   []string{"a list in brackets gives type arguments to a type that is declared with type parameters, as `type " + o.Name + "[T any]` would be; `" + name + "` is declared without them"},
 		Fixes:   []diag.Fix{{Span: list, Replacement: "", Text: "remove the brackets"}},
 	}
 	switch {

@@ -174,7 +174,15 @@ type Method struct {
 	Unsafe bool
 	Func   int32 // what the checker needs to find the function: its own index for it
 	Sig    Type  // a function type, without the receiver; invalid until SetMethodSig
-	next   int32 // the next method of the same type, or -1
+	// Generic is set for a method of a type that is declared with type parameters,
+	// while the checker works: Func is then the method as it is declared, a template,
+	// and the function that a call reaches is its instance for the type arguments of
+	// the type the method was found on.
+	Generic bool
+	// Own is the number of type parameters that the method declares itself, after
+	// those of its type. Such a method implements no method of an interface.
+	Own  int32
+	next int32 // the next method of the same type, or -1
 }
 
 // IMethod is one method that an interface asks for.
@@ -204,7 +212,7 @@ type info struct {
 	elem     Type   // Array, Slice and Optional: the element; Map: the value; Named: the underlying type; Result: the value
 	key      Type   // Map: the key; Result: the error
 	length   int64  // Array
-	first    int32  // Struct: its fields in Table.fields; Tuple, Func and Interface: its types in Table.elems
+	first    int32  // Struct: its fields in Table.fields; Tuple, Func and Interface: its types in Table.elems; Named: its type arguments there
 	count    int32  // how many of them
 	mfirst   int32  // Interface: its methods in Table.imethods; Func: the modes of its parameters in Table.modes
 	mcount   int32  // how many of them
@@ -221,6 +229,12 @@ type info struct {
 	ofC      uint8  // Named: a type of package `c`, or a type defined over one (see OfC)
 	tildes   int32  // Interface: one more than where the `~` marks of its terms start in Table.tildes; 0 when no term has one
 	cflags   uint8  // Interface: what it says as a constraint (ConsComparable and the others)
+	// origin is, for a named type, the declaration with type parameters that it is an
+	// instance of: the type itself for such a declaration, and Invalid for a named
+	// type without type parameters.
+	origin Type
+	// unexpanded is set for an instance that has no underlying type yet.
+	unexpanded bool
 }
 
 // Table holds every type of a program.
@@ -249,6 +263,20 @@ type Table struct {
 	// unsafe is the package `unsafe` among those of the program, plus one; 0 when the
 	// program does not import it. The raw pointer types are written with its name.
 	unsafe int32
+	// insts holds the instances of declared types in the order they were asked for,
+	// and deep those that were asked for with a type argument that is too deep. While
+	// endless is set no instance is given its underlying type (see instance.go).
+	insts   []Type
+	deep    []Type
+	endless bool
+	// backend is set for the table of the passes after the checker, in which an
+	// instance has the methods that were written into it (see BindMethod).
+	backend bool
+	// shownFor and shownAs give some type parameters another name in what String
+	// writes: those of a type, under the names that the receiver of the method
+	// being checked gives them (see ShowAs).
+	shownFor []Type
+	shownAs  []string
 }
 
 // SetPackages says how the types of each package are named in messages.
@@ -289,6 +317,9 @@ func (t *Table) SetOfC(named Type, class uint8) {
 func (t Table) OfC(x Type) uint8 {
 	if x == Invalid || t.types[x].kind != KindNamed {
 		return NotOfC
+	}
+	if o := t.types[x].origin; o != Invalid {
+		return t.types[o].ofC
 	}
 	return t.types[x].ofC
 }
@@ -596,6 +627,16 @@ func (t Table) holdsReading(x Type, depth int) bool {
 				return true
 			}
 		}
+	case KindNamed:
+		// An instance is told from another by its type arguments, marks included.
+		if n.origin == Invalid {
+			return false
+		}
+		for i := 0; i < int(n.count); i++ {
+			if t.holdsReading(t.elems[int(n.first)+i], depth+1) {
+				return true
+			}
+		}
 	case KindFunc:
 		if n.mutating {
 			return t.holdsReading(n.plain, depth+1)
@@ -853,6 +894,18 @@ func (t *Table) NewNamed(name string, decl int32) Type {
 // itself a named type.
 func (t *Table) SetUnderlying(named Type, underlying Type) {
 	t.types[named].elem = t.Underlying(underlying)
+	// The instances that waited for this declaration: those of it, and those that have
+	// it among their type arguments. One that is made now may be what another waited
+	// for, so the list is read until nothing more is made.
+	for again := true; again; {
+		again = false
+		for i := 0; i < len(t.insts); i++ {
+			if x := t.insts[i]; t.types[x].unexpanded {
+				t.expand(x)
+				again = again || !t.types[x].unexpanded
+			}
+		}
+	}
 }
 
 // AddMethod adds a method to a named type.
@@ -890,12 +943,19 @@ func (t Table) NumTypes() int {
 }
 
 // Methods returns the methods of a named type itself, in the order they were added.
+//
+// While the checker works, the methods of an instance are those of its declaration,
+// each as it is declared: a lookup returns a method as the instance has it.
 func (t Table) Methods(x Type) []Method {
 	list := []Method{}
 	if t.types[x].kind != KindNamed {
 		return list
 	}
-	for i := t.types[x].methods; i >= 0; i = t.methods[i].next {
+	for i := t.types[t.declared(x)].methods; i >= 0; i = t.methods[i].next {
+		if t.backend && t.methods[i].Own > 0 {
+			// Only a name is left of it after the checker (see Backend).
+			continue
+		}
 		list = append(list, t.methods[i])
 	}
 	return list
@@ -1171,6 +1231,11 @@ func (t Table) String(x Type) string {
 		}
 		return t.String(n.elem) + " ! " + err
 	case KindParam:
+		for i, p := range t.shownFor {
+			if p == x {
+				return t.shownAs[i]
+			}
+		}
 		return n.name
 	case KindInterface:
 		if n.count == 0 && n.mcount == 0 {
@@ -1239,10 +1304,18 @@ func (t Table) String(x Type) string {
 		}
 		return "struct{ " + strings.Join(parts, "; ") + " }"
 	case KindNamed:
-		if at := int(n.pkg) - 1; at >= 0 && at != int(t.viewer) && at < len(t.shown) && t.shown[at] != "" {
-			return t.shown[at] + "." + n.name
+		name := n.name
+		if n.origin != Invalid {
+			args := []string{}
+			for i := 0; i < int(n.count); i++ {
+				args = append(args, t.String(t.elems[int(n.first)+i]))
+			}
+			name += "[" + strings.Join(args, ", ") + "]"
 		}
-		return n.name
+		if at := int(n.pkg) - 1; at >= 0 && at != int(t.viewer) && at < len(t.shown) && t.shown[at] != "" {
+			return t.shown[at] + "." + name
+		}
+		return name
 	case KindTuple:
 		parts := []string{}
 		for i := 0; i < int(n.count); i++ {
@@ -1743,6 +1816,41 @@ func (t Table) ConvertibleTo(v Type, target Type) bool {
 		return true
 	}
 	return false
+}
+
+// Backend returns the table for the passes after the checker. In it an instance of a
+// type declared with type parameters has the methods that were written into it, and
+// no others (see BindMethod), and such a declaration has none itself: its methods are
+// templates, for which no code is made.
+func (t Table) Backend() Table {
+	kept := t
+	kept.backend = true
+	kept.types, kept.methods = []info{}, []Method{}
+	for i, n := range t.types {
+		first := n.methods
+		n.methods = -1
+		kept.types = append(kept.types, n)
+		if n.kind == KindNamed && n.origin == Type(i) {
+			continue
+		}
+		for m := first; m >= 0; m = t.methods[m].next {
+			kept.AddMethod(Type(i), nameOnly(t.methods[m]))
+		}
+	}
+	return kept
+}
+
+// nameOnly returns a method as the passes after the checker are given it. A method with
+// type parameters of its own is one function for each list of type arguments, so the
+// table has no function and no signature for it. Its name stays: it still hides a method
+// of the same name that an embedded field has, and makes one at its own depth ambiguous,
+// as it does for the checker. Whoever finds it has found a method that no interface value
+// reaches and that nothing can call by this entry.
+func nameOnly(m Method) Method {
+	if m.Own > 0 {
+		m.Func, m.Sig = -1, Invalid
+	}
+	return m
 }
 
 // MethodFuncs returns the function of every method of every named type, by the number the

@@ -1,0 +1,86 @@
+package main
+
+// A method with type parameters of its own implements no method of an interface, and
+// it still hides a method of the same name that an embedded field has deeper down, and
+// makes one at its own depth ambiguous. What the checker says of it and what a type
+// assertion finds when the program runs are the same.
+
+type Box[T any] struct {
+	v T
+}
+
+func (b Box[T]) M[U any]() string {
+	return "generic M of Box"
+}
+
+type Plain struct {
+	n int
+}
+
+func (p Plain) M[U any]() string {
+	return "generic M of Plain"
+}
+
+type Low struct {
+	k int
+}
+
+func (l Low) M() string {
+	return "M of Low"
+}
+
+type Mid struct {
+	Low
+}
+
+// Hidden has M from Box[int] at depth 1, which hides the M of Low at depth 2.
+type Hidden struct {
+	Box[int]
+	Mid
+}
+
+// HiddenByPlain is the same with a type that has no type parameters.
+type HiddenByPlain struct {
+	Plain
+	Mid
+}
+
+// Twice has M from Box[int] and from Low at the same depth.
+type Twice struct {
+	Box[int]
+	Low
+}
+
+// Reached has no M but the one of Low.
+type Reached struct {
+	Mid
+}
+
+type I interface {
+	M() string
+}
+
+func ask(name string, a any) {
+	if i := &a.(I) {
+		println(name, "is an I:", i.M())
+	} else {
+		println(name, "is no I")
+	}
+	switch a.(type) {
+	case I:
+		println(name, "switch: I")
+	default:
+		println(name, "switch: no I")
+	}
+}
+
+func main() {
+	ask("Hidden", Hidden{Box: Box[int]{v: 1}, Mid: Mid{Low: Low{k: 2}}})
+	ask("HiddenByPlain", HiddenByPlain{Plain: Plain{n: 1}, Mid: Mid{Low: Low{k: 2}}})
+	ask("Twice", Twice{Box: Box[int]{v: 1}, Low: Low{k: 2}})
+	ask("Reached", Reached{Mid: Mid{Low: Low{k: 2}}})
+	ask("Box[int]", Box[int]{v: 1})
+	ask("Plain", Plain{n: 1})
+	h := Hidden{Box: Box[int]{v: 1}, Mid: Mid{Low: Low{k: 2}}}
+	println(h.M[string](), h.Mid.M())
+}

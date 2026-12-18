@@ -1,5 +1,6 @@
 package main
 
+// Type arguments where an expression stands: on a composite literal and on a call.
 type Pair[K comparable, V any] struct {
 	key K
 	val V

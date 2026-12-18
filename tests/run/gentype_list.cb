@@ -1,0 +1,34 @@
+package main
+
+// A type with type parameters and its methods. `List[int]` and `List[string]` are two
+// types, each with the methods of the declaration, and an instance is a type argument
+// like any other type.
+type List[T any] struct {
+	items []T
+}
+
+func (l inout List[T]) Push(x sink T) {
+	l.items = append(l.items, x)
+}
+
+func (l List[T]) Len() int {
+	return len(l.items)
+}
+
+type Pair[A, B any] struct {
+	a A
+	b B
+}
+
+func main() {
+	var l List[int]
+	l.Push(1)
+	p := Pair[int, string]{a: 1, b: "x"}
+	println(l.Len(), p.a, p.b)
+	var names List[string]
+	names.Push("a")
+	names.Push("b")
+	println(names.Len(), names.items[1])
+	q := Pair[List[int], bool]{a: l, b: true}
+	println(q.a.Len(), q.b)
+}

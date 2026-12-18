@@ -45,7 +45,26 @@ func (c *checker) methodLine(t types.Type, m types.IMethod) string {
 	case types.ModeSink:
 		mode = "sink "
 	}
-	return "func (x " + mode + c.typeName(t) + ") " + m.Name + strings.TrimPrefix(c.typeName(m.Sig), "func")
+	return "func (x " + mode + c.typeName(c.declaring(t)) + ") " + m.Name + strings.TrimPrefix(c.typeName(m.Sig), "func")
+}
+
+// declaring returns the type whose declaration gives a type its methods: for an
+// instance of a type with type parameters that is the type itself, since a method is
+// declared for every instance at once.
+func (c *checker) declaring(t types.Type) types.Type {
+	if origin := c.info.Types.Origin(t); origin != types.Invalid {
+		return origin
+	}
+	return t
+}
+
+// declaredOn names the type that a method of t is declared on, as a message says it.
+func (c *checker) declaredOn(t types.Type) string {
+	T := &c.info.Types
+	if origin := T.Origin(t); origin != types.Invalid && origin != t {
+		return "`" + T.Name(origin) + "`, for every instance of it"
+	}
+	return "`" + c.typeName(t) + "`"
 }
 
 // isInterface reports whether a type is an interface. For a type whose declaration is
@@ -514,7 +533,13 @@ func (c *checker) lack(v types.Type, iface types.Type, f types.Flaw) lack {
 		}
 		have := c.info.Funcs[f.Found.Method.Func]
 		decl := c.tree.Node(have.Decl)
-		text := "`" + c.typeName(f.Found.Recv) + "` has `" + c.tree.Text(decl.A) + strings.TrimPrefix(c.typeName(have.Sig), "func") + "`"
+		// The signature as the type has it: for an instance of a type, with its
+		// type arguments in place.
+		sig := have.Sig
+		if f.Found.Kind == types.MethodSel {
+			sig = c.methodSig(f.Found)
+		}
+		text := "`" + c.typeName(f.Found.Recv) + "` has `" + c.tree.Text(decl.A) + strings.TrimPrefix(c.typeName(sig), "func") + "`"
 		return []diag.Label{{Span: source.Span{Start: c.span(decl.A).Start, End: c.span(decl.B).End}, Text: text}}
 	}
 	switch f.Kind {
@@ -530,7 +555,7 @@ func (c *checker) lack(v types.Type, iface types.Type, f types.Flaw) lack {
 		case T.Kind(v) == types.KindNamed && T.Decl(v) != 0 && c.declaredElsewhere(v):
 			l.notes = append(l.notes, "`"+c.typeName(v)+"` is a type of another package, and its methods are declared there")
 		case T.Kind(v) == types.KindNamed && T.Decl(v) != 0:
-			l.help = append(l.help, "declare the method on `"+c.typeName(v)+"`: `"+c.methodLine(v, f.Asked)+" { ... }`")
+			l.help = append(l.help, "declare the method on "+c.declaredOn(v)+": `"+c.methodLine(v, f.Asked)+" { ... }`")
 		case T.Under(v) == types.KindPointer:
 			l.notes = append(l.notes, "a pointer has no methods of its own: the methods of `"+c.typeName(T.Elem(v))+"` are called through it, and it is what the pointer owns that implements an interface")
 			if T.LookupFrom(T.Elem(v), name, f.Asked.Pkg).Kind == types.MethodSel {
@@ -570,6 +595,22 @@ func (c *checker) lack(v types.Type, iface types.Type, f types.Flaw) lack {
 		if T.IsInterface(v) {
 			l.notes = append(l.notes, "`"+c.typeName(v)+"` asks for `"+name+strings.TrimPrefix(c.typeName(f.Have), "func")+"`")
 		}
+		if f.Found.Kind == types.MethodSel {
+			if sig := c.methodSig(f.Found); sig != f.Asked.Sig && c.typeName(sig) == c.typeName(f.Asked.Sig) && (T.HoldsReading(sig) || T.HoldsReading(f.Asked.Sig)) {
+				l.notes = append(l.notes,
+					"the two signatures are written alike, and they are two types: in one of them a function type has a parameter that the function only reads and never calls, and in the other the function may call it",
+					"a function type gets such a parameter from a declaration with type parameters that writes the parameter with a type parameter: code that is written for every type calls no value of such a type; no type that a program writes says so",
+				)
+			}
+		}
+	case types.MethodHasTypeParams:
+		l.reason = "has the method `" + name + "` with type parameters of its own, and such a method implements no method of an interface"
+		method := c.info.Funcs[f.Found.Method.Func]
+		related := []diag.Label{{Span: c.span(c.tree.Node(method.Decl).A), Text: "`" + name + "` is declared with type parameters of its own here"}}
+		related = append(related, l.related...)
+		l.related = related
+		l.notes = append(l.notes, "a method with type parameters of its own is one method for each list of type arguments, and a call through an interface value has no list to say which of them it reaches")
+		l.help = append(l.help, "give `"+c.typeName(v)+"` a method `"+name+"` without type parameters of its own, written for the types that `"+c.typeName(iface)+"` asks for; it may call the one that has them")
 	case types.MethodUnsafe:
 		l.reason = "has the method `" + name + "` as an `unsafe func`, which implements no method of an interface"
 		related := c.declaredUnsafe(f.Found.Method.Func)
@@ -647,11 +688,11 @@ func (c *checker) lackChanges(l lack, v types.Type, iface types.Type, f types.Fl
 		call := "x" + path + "." + name + pick(T.Count(f.Asked.Sig) == 0, "()", "(...)")
 		l.notes = append(l.notes, "a method with a `sink` receiver takes ownership of the value it is called on; reached through the outer value it would take a field out of it with nothing to show it, so such a method is not promoted, and `"+c.typeName(v)+"` has no `"+name+"` of its own")
 		if f.Asked.Mode == types.ModeSink && T.Kind(v) == types.KindNamed && T.Decl(v) != 0 {
-			l.help = append(l.help, "declare the method on `"+c.typeName(v)+"`, which gives the field away by name: `"+c.methodLine(v, f.Asked)+" { "+call+" }`")
+			l.help = append(l.help, "declare the method on "+c.declaredOn(v)+", which gives the field away by name: `"+c.methodLine(v, f.Asked)+" { "+call+" }`")
 		} else if T.Kind(v) == types.KindNamed && T.Decl(v) != 0 {
 			want := f.Asked
 			want.Mode, want.Whole = types.ModeSink, false
-			l.help = append(l.help, "list the method as `"+c.asked(want)+"` in `"+c.typeName(iface)+"`, and declare it on `"+c.typeName(v)+"`: `"+c.methodLine(v, want)+" { "+call+" }`")
+			l.help = append(l.help, "list the method as `"+c.asked(want)+"` in `"+c.typeName(iface)+"`, and declare it on "+c.declaredOn(v)+": `"+c.methodLine(v, want)+" { "+call+" }`")
 		}
 		return l
 	}
@@ -754,6 +795,7 @@ func (c *checker) stores(v types.Type) {
 	}
 	c.stored[v] = true
 	c.storedList = append(c.storedList, v)
+	c.wantMethods(v, map[types.Type]bool{})
 }
 
 // throughInterfaces gives every call through an interface the functions it may reach:

@@ -76,7 +76,7 @@ func (c *checker) call(node int32) operand {
 		return c.builtin(node, c.info.Objects[f.obj].Builtin)
 	case modeFunc, modeMethod:
 		fi := c.info.Objects[f.obj].Func
-		if f.mode == modeFunc && c.info.Funcs[fi].Template() {
+		if c.info.Funcs[fi].Template() {
 			// The type arguments, or those the call did not write, are worked out
 			// from the arguments.
 			list, partly := c.partial[c.strip(n.A)]
@@ -339,7 +339,14 @@ func (c *checker) argumentsFor(node int32, fi int32, infer bool, written []types
 		}
 		fi = worked.inst
 		f = c.info.Funcs[fi]
-		c.info.Calls[node] = Call{Kind: CallFunc, Func: fi}
+		kind := CallFunc
+		if f.Method {
+			// A method with type parameters of its own: what was selected is
+			// this instance of it.
+			kind = CallMethod
+			c.selected(c.strip(n.A), fi)
+		}
+		c.info.Calls[node] = Call{Kind: kind, Func: fi}
 		if f.Unsafe {
 			c.crossing(node, n.A, crossCall)
 		}
@@ -1185,8 +1192,7 @@ func (c *checker) textMethod(t types.Type) (string, bool) {
 				return name, true
 			}
 		case types.MethodSel:
-			c.resolve(c.info.Funcs[sel.Method.Func].Object)
-			if c.info.Funcs[sel.Method.Func].Sig == want && sel.Method.Mode == types.ModeDefault {
+			if c.methodSig(sel) == want && sel.Method.Mode == types.ModeDefault {
 				return name, true
 			}
 		}
@@ -1388,6 +1394,7 @@ func (c *checker) appendCall(node int32) operand {
 		return operand{mode: modeValue, typ: s.typ}
 	}
 	for i := 1; i < count; i++ {
+		c.expects(c.tree.ListAt(n.B, i), elem, "an element of `"+c.typeName(s.typ)+"`")
 		x := c.argument(c.tree.ListAt(n.B, i))
 		before := x
 		c.assign(&x, elem, "an element of `"+c.typeName(s.typ)+"`", 0)

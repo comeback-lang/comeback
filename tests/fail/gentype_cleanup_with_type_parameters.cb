@@ -1,0 +1,19 @@
+package main
+
+// The cleanup method is called by the compiler, which has no type argument to give
+// it: it has no type parameters of its own. Those of its type are another matter.
+type Guard[T any] struct {
+	held T
+}
+
+func (g inout Guard[T]) cleanup[R any]() {}
+
+type File struct {
+	fd int
+}
+
+func (f inout File) cleanup[T any]() {}
+
+func main() {
+	println(1)
+}

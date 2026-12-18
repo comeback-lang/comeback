@@ -1,0 +1,34 @@
+error[E1407]: `A` is asked for with a type argument that is more than 64 types deep
+  at fail/gentype_without_end_through_an_interface.cb:5:6
+  |
+5 | type A[T any] struct {
+  |      ^ this asks for an instance of `A` that asks for another one, with a larger type argument each time
+  |
+note: the instances start with `A[interface{ M() T }]`, then `A[interface{ M() interface{ M() T } }]`, then `A[interface{ M() interface{ M() interface{ M() T } } }]`, and go on without end
+note: the instance that passed the limit is `A[interface{ M() interface{  ... } } } } } } } } } } } } } }]`
+note: an instance of a type is made of what the type is declared as, with the type arguments in place; a type that holds an instance of itself with a type argument that grows would need instances without end
+help: hold an instance whose type argument does not grow: the type itself with its own type parameters, as in `*A[T]?`
+
+error[E1407]: `B` is asked for with a type argument that is more than 64 types deep
+  at fail/gentype_without_end_through_an_interface.cb:9:6
+  |
+9 | type B[T any] struct {
+  |      ^ this asks for an instance of `B` that asks for another one, with a larger type argument each time
+  |
+note: the instances start with `B[interface{ int | []T }]`, then `B[interface{ int | []interface{ int | []T } }]`, then `B[interface{ int | []interfa ... ]interface{ int | []T } } }]`, and go on without end
+note: the instance that passed the limit is `B[interface{ int | []interfa ... } } } } } } } } } } } } } }]`
+note: an instance of a type is made of what the type is declared as, with the type arguments in place; a type that holds an instance of itself with a type argument that grows would need instances without end
+help: hold an instance whose type argument does not grow: the type itself with its own type parameters, as in `*B[T]?`
+
+error[E1407]: `grow` is asked for with a type argument that is more than 64 types deep
+  at fail/gentype_without_end_through_an_interface.cb:17:9
+   |
+17 |     return grow[interface{ M() T }](n - 1)
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^ each instance asks for another one here, with a larger type argument
+   |
+note: the instances start with `grow[int]`, then `grow[interface{ M() int }]`, then `grow[interface{ M() interface{ M() int } }]`, then `grow[interface{ M() interface{ M() interface{ M() int } } }]`, and go on without end
+note: the type argument that passed the limit is `interface{ M() interface{ M( ...  } } } } } } } } } } } } } }`
+note: cb makes one function for each list of type arguments, so a function that asks for itself with a type that grows each time would need functions without end
+help: call `grow` with a type argument that does not grow from one call to the next
+
+cb: found 3 errors; run `cb explain E1407` to read more about the first

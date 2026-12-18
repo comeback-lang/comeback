@@ -1,0 +1,26 @@
+package main
+
+// Two instances of one type are two types: a value of one is no value of the other.
+// What an instance lacks is said of the declaration, where a method would be declared.
+type Pair[A, B any] struct {
+	a A
+	b B
+}
+
+type Set[K comparable] map[K]bool
+
+type Lener interface {
+	Len() int
+}
+
+func noop() {}
+
+func main() {
+	var a Pair[int, int]
+	var b Pair[int, string] = a
+	var l Lener = a
+	var s Set[string] = Set[int]{}
+	f := Pair[func(), int]{a: noop}
+	g := Pair[func(), int]{a: noop}
+	println(f == g, b.b, l.Len(), len(s))
+}

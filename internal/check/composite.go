@@ -22,6 +22,10 @@ func (c *checker) selector(node int32) operand {
 	n := c.tree.Node(node)
 	name := c.tree.Name(n.B)
 	called := c.usedAs(node) == useCalled
+	// Whether a list of type arguments follows this very selector: asked before the
+	// operand is read, which may hold a list of its own, as in `xs[0].Scale[int]`.
+	listed := c.listed == node
+	c.listed = 0
 	x := c.expr(n.A)
 	if x.mode == modeInvalid {
 		return invalid()
@@ -135,11 +139,45 @@ func (c *checker) selector(node int32) operand {
 			c.cleanupUsed(node, x, sel)
 			return invalid()
 		}
+		declared := c.info.Funcs[sel.Method.Func]
+		c.resolve(declared.Object)
+		c.use(declared.Object)
+		if sel.Method.Generic {
+			// A method of a type with type parameters: the instance of the method
+			// for the type arguments of the type it was found on.
+			if c.info.Funcs[sel.Method.Func].Sig == types.Invalid || !c.sound(sel.Method.Func) {
+				// What is wrong with the signature was said at the declaration.
+				return invalid()
+			}
+			if sel.Method.Own > 0 {
+				// A method with type parameters of its own. Those of its type are
+				// said by the value; the rest by a list, or by the arguments of
+				// the call.
+				with := listed
+				if !called && !with {
+					c.methodNeedsTypeArgs(node, sel)
+					return invalid()
+				}
+				c.partial[node] = types.CopyOf(T.TypeArgs(sel.Recv))
+				c.info.Selections = append(c.info.Selections, sel)
+				c.info.Sel[node] = int32(len(c.info.Selections) - 1)
+				if with {
+					c.heldRecv, c.heldSel = x, sel
+				} else if !c.receiver(node, x, sel) {
+					return invalid()
+				}
+				return operand{mode: modeMethod, typ: c.info.Objects[declared.Object].Type, obj: declared.Object}
+			}
+			inst := c.methodFunc(sel, node)
+			sel.Method.Func = inst
+			c.info.Inst[node] = inst + 1
+			if !c.info.Funcs[inst].Open {
+				c.use(c.info.Funcs[inst].Object)
+			}
+		}
 		c.info.Selections = append(c.info.Selections, sel)
 		c.info.Sel[node] = int32(len(c.info.Selections) - 1)
 		f := c.info.Funcs[sel.Method.Func]
-		c.resolve(f.Object)
-		c.use(f.Object)
 		if !called {
 			// `x.M` as a value: a function that holds x.
 			if sel.Method.Mode == types.ModeInout && !c.receiver(node, x, sel) {
@@ -156,6 +194,11 @@ func (c *checker) selector(node int32) operand {
 		// of the member the value holds, so the call depends on each of them.
 		c.info.Selections = append(c.info.Selections, sel)
 		c.info.Sel[node] = int32(len(c.info.Selections) - 1)
+		if T.NumMembers(x.typ) > 0 {
+			// The method of a member that is an instance of a type with type
+			// parameters is an instance too, and this call is what asks for it.
+			c.stores(x.typ)
+		}
 		for i := 0; i < T.NumMembers(x.typ); i++ {
 			if own := T.LookupFrom(T.Member(x.typ, i), name, sel.Pkg); own.Kind == types.MethodSel {
 				f := c.info.Funcs[own.Method.Func]
@@ -308,8 +351,7 @@ func (c *checker) noSuchName(node int32, t types.Type, name string, literal stri
 				shared = false
 				break
 			}
-			c.resolve(c.info.Funcs[own.Method.Func].Object)
-			have := c.info.Funcs[own.Method.Func].Sig
+			have := c.methodSig(own)
 			if i > 0 && have != sig {
 				shared = false
 				break
@@ -382,8 +424,7 @@ func (c *checker) noSuchNameInParam(node int32, t types.Type, name string) {
 			method = false
 			continue
 		}
-		c.resolve(c.info.Funcs[own.Method.Func].Object)
-		have := c.info.Funcs[own.Method.Func].Sig
+		have := c.methodSig(own)
 		if i > 0 && have != sig {
 			sig = types.Invalid
 		} else if i == 0 {
@@ -652,6 +693,14 @@ func (c *checker) index(node int32) operand {
 		}
 		return operand{mode: modeType, typ: t}
 	}
+	if c.namesGenericType(n.A) {
+		// `List[int]`, a type that stands where an expression is read.
+		t := c.typ(node)
+		if t == types.Invalid {
+			return invalid()
+		}
+		return operand{mode: modeType, typ: t}
+	}
 	if c.namesLeftOut(n.A) {
 		if g, ok := c.genericOf(n.A); ok && !c.typeArgs(g, node, []int32{n.B}) {
 			return invalid()
@@ -663,7 +712,16 @@ func (c *checker) index(node int32) operand {
 		// `Map[int]`: a function with type parameters, and its type arguments.
 		return c.instanceOf(node, fi, []int32{n.B})
 	}
+	called := c.usedAs(node) == useCalled
+	if sel := c.strip(n.A); c.tree.Node(sel).Kind == syntax.NodeSelector {
+		c.listed = sel
+	}
 	x := c.expr(n.A)
+	c.listed = 0
+	if x.mode == modeMethod && c.info.Funcs[c.info.Objects[x.obj].Func].Template() {
+		// `c.Scale[float64]`: a method with type parameters of its own.
+		return c.methodWithList(node, x, []int32{n.B}, called)
+	}
 	if x.mode == modeType {
 		c.argsNotYet(node)
 		return invalid()
@@ -1078,6 +1136,7 @@ func (c *checker) element(node int32, t types.Type, context string) bool {
 		c.info.TypeOf[node] = x.typ
 		return true
 	}
+	c.expects(node, t, context)
 	x := c.expr(node)
 	if x.mode == modeNoValue {
 		c.noValue(node, "so it cannot be an element")

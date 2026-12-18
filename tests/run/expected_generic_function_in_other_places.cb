@@ -1,0 +1,83 @@
+package main
+
+// A function with type parameters takes its type arguments from the function type
+// that is expected of it, also where no call expects it: a variable that is declared
+// with its type, an assignment, a result, a field or an element of a literal, and
+// what `append` adds.
+type Step struct {
+	n int
+}
+
+type Visit func(s Step) int
+
+type Box[F any] struct {
+	visit F
+	name  string
+}
+
+func Id[T copyable](x T) T {
+	return x
+}
+
+func Twice[T int | float64](x T) T {
+	return x * 2
+}
+
+func Each[T any](xs []T, f func(T)) {
+	for i := 0; i < len(xs); i++ {
+		f(xs[i])
+	}
+}
+
+var global func(int) int = Twice
+
+func pick() func(float64) float64 {
+	return Twice
+}
+
+func picked() (func(string) string, int) {
+	return Id, 1
+}
+
+func may(ok bool) (func(int) int) ! error {
+	return Twice
+}
+
+type Table struct {
+	conv  func(int) int
+	hooks []func(float64) float64
+	named map[string]func(int) int
+	opt   (func(string) string)?
+}
+
+func show(f func(n int)) {
+	f(7)
+}
+
+func main() {
+	var f func(int) int = Id
+	var g func(float64) float64
+	g = Twice
+	t := Table{conv: Twice, hooks: []func(float64) float64{Twice, Id}, named: map[string]func(int) int{"id": Id}, opt: Id}
+	fs := []func(int) int{}
+	fs = append(fs, Id, Twice)
+	println(f(1), g(1.5), global(4), pick()(2.5), t.conv(3), t.hooks[0](0.5), t.hooks[1](0.25), fs[1](8))
+	h, n := picked()
+	println(h("s"), n)
+	m := may(true) or { panic("no") }
+	println(m(21))
+	b := Box[Visit]{visit: func(s Step) int {
+		return s.n
+	}, name: "b"}
+	println(b.visit(Step{n: 5}), b.name)
+	total := 0
+	var add mutating func(n int) = func(n int) {
+		total += n
+	}
+	show(add)
+	var each func(xs []int, f func(int)) = Each
+	each([]int{1, 2}, add)
+	println(total)
+	var arr [2]func(int) int = [2]func(int) int{Id, Twice}
+	println(arr[1](5))
+}

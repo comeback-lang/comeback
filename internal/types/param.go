@@ -216,6 +216,17 @@ func (t Table) Mentions(x Type) bool {
 				return true
 			}
 		}
+	case KindNamed:
+		// An instance mentions what its type arguments mention, and a type declared
+		// with type parameters those parameters.
+		if n.origin == Invalid {
+			return false
+		}
+		for i := 0; i < int(n.count); i++ {
+			if t.Mentions(t.elems[int(n.first)+i]) {
+				return true
+			}
+		}
 	}
 	return false
 }
@@ -248,6 +259,23 @@ func (t Table) Depth(x Type) int {
 	case KindStruct:
 		for i := 0; i < int(n.count); i++ {
 			deepest = max(deepest, t.Depth(t.fields[int(n.first)+i].Type))
+		}
+	case KindInterface:
+		// An interface written in place is made of what its members and the
+		// signatures of its methods name, as a struct is made of its fields.
+		for i := 0; i < int(n.count); i++ {
+			deepest = max(deepest, t.Depth(t.elems[int(n.first)+i]))
+		}
+		for i := 0; i < int(n.mcount); i++ {
+			deepest = max(deepest, t.Depth(t.imethods[int(n.mfirst)+i].Sig))
+		}
+	case KindNamed:
+		// An instance is as deep as its type arguments, and one more.
+		if n.origin == Invalid {
+			return 1
+		}
+		for i := 0; i < int(n.count); i++ {
+			deepest = max(deepest, t.Depth(t.elems[int(n.first)+i]))
 		}
 	default:
 		return 1
@@ -335,6 +363,15 @@ func (t *Table) remake(x Type, params []Type, args []Type, plainly bool) Type {
 			fields = append(fields, f)
 		}
 		return t.Struct(fields)
+	case KindNamed:
+		if n.origin == Invalid {
+			return x
+		}
+		made := []Type{}
+		for i := 0; i < int(n.count); i++ {
+			made = append(made, t.remake(t.elems[int(n.first)+i], params, args, plainly))
+		}
+		return t.Instance(n.origin, made)
 	case KindInterface:
 		methods := []IMethod{}
 		for i := 0; i < int(n.mcount); i++ {
@@ -822,7 +859,7 @@ type Unmet struct {
 // a value of the type is accepted: an interface, a union among them, has the methods it
 // lists. A type parameter is a type argument when its own constraint says as much as
 // the one asked: every type of its set is admitted, and it lists the methods.
-func (t Table) Satisfies(x Type, constraint Type) Unmet {
+func (t *Table) Satisfies(x Type, constraint Type) Unmet {
 	if x == Invalid || constraint == Invalid {
 		return Unmet{}
 	}
@@ -886,7 +923,7 @@ func (t Table) Satisfies(x Type, constraint Type) Unmet {
 // methods it lists, and not those that all of its members have. Generic code calls the
 // method on a value of the type, and a call on a union is accepted for a method the
 // union lists. A type parameter has the methods its constraint lists.
-func (t Table) lists(x Type, constraint Type) Flaw {
+func (t *Table) lists(x Type, constraint Type) Flaw {
 	from := x
 	if t.types[x].kind == KindParam {
 		from = t.types[x].elem

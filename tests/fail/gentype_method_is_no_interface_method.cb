@@ -1,0 +1,29 @@
+package main
+
+// A method with type parameters of its own implements no method of an interface and
+// satisfies no method of a constraint, and it is no value until it has its type
+// arguments.
+type Counter struct {
+	n int
+}
+
+func (c Counter) Scale[N int | float64](by N) N {
+	return N(c.n) * by
+}
+
+type Scaler interface {
+	Scale(by int) int
+}
+
+func Use[S Scaler](s S) int {
+	return s.Scale(2)
+}
+
+func main() {
+	c := Counter{n: 3}
+	var s Scaler = c
+	f := c.Scale
+	g := c.Scale[int, int]
+	h := c.Scale[string]
+	println(Use(c), s.Scale(1), f, g, h)
+}

@@ -273,6 +273,10 @@ func (c *checker) ident(node int32) operand {
 		if o.Type == types.Invalid {
 			return invalid()
 		}
+		if o.generic != 0 {
+			c.bareType(node, obj)
+			return invalid()
+		}
 		c.names(o.Type)
 		if c.info.Types.IsConstraintOnly(o.Type) {
 			c.constraintAsType(node, o.Type)
@@ -750,6 +754,7 @@ func (c *checker) wrongType(node int32, found string, is string, target types.Ty
 	}
 	if !twins {
 		c.wordWritten(&d, node, target)
+		c.onlyTheWord(&d, node, target)
 	}
 	switch T := &c.info.Types; {
 	case twins:
@@ -832,6 +837,9 @@ func (c *checker) holdsWider(found types.Type, target types.Type) bool {
 // as "parameter `n` of `fib`", and decl is the node that declares it, or 0.
 func (c *checker) assign(x *operand, target types.Type, context string, decl int32) {
 	T := &c.info.Types
+	if !c.expected(x, target, context) {
+		return
+	}
 	if x.mode != modeNone {
 		c.single(x)
 	}

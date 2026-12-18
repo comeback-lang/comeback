@@ -1,11 +1,11 @@
-error[E0199]: type parameters are not supported yet
+error[E0199]: type parameters on a type that is declared in a function are not supported yet
   at fail/generic_type_declared_in_block.cb:6:11
   |
 6 |         type Set[T comparable] struct{}
   |                 ^^^^^^^^^^^^^^ not supported by this version of cb
   |
 note: this is part of the comeback language, but this version of cb does not compile it yet
-help: declare the type for the concrete types it is used with
+help: declare the type outside the function: a type of a package may have type parameters
 
 error[E1403]: `[]int` does not satisfy `comparable`
   at fail/generic_type_declared_in_block.cb:7:13
@@ -17,14 +17,14 @@ error[E1403]: `[]int` does not satisfy `comparable`
   |
 note: slices and maps have no `==`, and neither has a struct or an array that holds one
 
-error[E0199]: type parameters are not supported yet
+error[E0199]: type parameters on a type that is declared in a function are not supported yet
   at fail/generic_type_declared_in_block.cb:9:12
   |
 9 |             type Set[T copyable] struct{}
   |                     ^^^^^^^^^^^^ not supported by this version of cb
   |
 note: this is part of the comeback language, but this version of cb does not compile it yet
-help: declare the type for the concrete types it is used with
+help: declare the type outside the function: a type of a package may have type parameters
 
 error[E1403]: `[]int` does not satisfy `copyable`
   at fail/generic_type_declared_in_block.cb:10:14

@@ -2,6 +2,7 @@ package check
 
 import (
 	"strconv"
+	"strings"
 
 	"github.com/comeback-lang/comeback/internal/diag"
 	"github.com/comeback-lang/comeback/internal/source"
@@ -330,6 +331,67 @@ func (c *checker) expecting(node int32, t types.Type, open []types.Type, what st
 	if inner := c.strip(node); t != types.Invalid && c.tree.Node(inner).Kind == syntax.NodeFuncLit {
 		c.wantLit, c.wantType, c.wantOpen, c.wantFor = inner+1, t, open, what
 	}
+}
+
+// onlyTheWord adds, to a message on a value of the wrong type, what is the matter when
+// the two types are written alike apart from the word `mutating` somewhere inside
+// them. That happens where the type that is expected was made by a type argument: a
+// function type put where a declaration wrote a type parameter is the plain type, and
+// the same function type written as the type of a parameter is a `mutating func`. No
+// type that a program writes is then the type that is expected; a literal that leaves
+// its type out takes it.
+func (c *checker) onlyTheWord(d *diag.Diagnostic, node int32, target types.Type) {
+	found := c.info.TypeOf[c.strip(node)]
+	if found == types.Invalid || target == types.Invalid {
+		return
+	}
+	a, b := c.typeName(found), c.typeName(target)
+	if a == b || strings.ReplaceAll(a, "mutating ", "") != strings.ReplaceAll(b, "mutating ", "") {
+		return
+	}
+	d.Notes = append(d.Notes, "the two types differ only in the word `mutating`: a function type that is written as the type of a parameter is a `mutating func`, and one that a type argument puts where a declaration wrote a type parameter is the plain function type, which promises that a call changes nothing")
+	lit := c.tree.Node(c.strip(node))
+	if lit.Kind == syntax.NodeCompositeLit && lit.A != 0 {
+		d.Help = append(d.Help, "leave the type of the literal out, as in `{ ... }`: it then takes the type that is expected here")
+	}
+	if lit.Kind != syntax.NodeFuncLit {
+		// A literal function is told to drop the word; for any other value the type
+		// has to be one that the program can write.
+		d.Help = append(d.Help, "a function type with a name is one type wherever it is written: declare it, as in `type Visit func(int) int`, and use the name as the type argument and in the types that are written")
+	}
+}
+
+// expects is expecting for a value that no call takes: a variable that is declared with
+// a type, an assignment, a result, a field or an element of a literal, an element that
+// `append` adds. The type is known as it is written, and no type parameter of a call
+// waits to be said.
+func (c *checker) expects(node int32, t types.Type, what string) {
+	c.expecting(node, t, []types.Type{}, what)
+}
+
+// expected makes of a function with type parameters, used where a function type is
+// expected by what, the instance that the type asks for, as instanceFor does for an
+// argument of a call. It reports whether x can be looked at further: any other
+// operand, and any other type that is expected, is left as it is.
+func (c *checker) expected(x *operand, target types.Type, what string) bool {
+	T := &c.info.Types
+	if x.mode != modeFunc || x.obj == 0 || target == types.Invalid {
+		return true
+	}
+	fi := c.info.Objects[x.obj].Func
+	if fi < 0 || !c.info.Funcs[fi].Template() {
+		return true
+	}
+	w := T.Underlying(target)
+	if T.Kind(w) == types.KindOptional {
+		w = T.Underlying(T.Elem(w))
+	}
+	if T.Kind(w) != types.KindFunc {
+		// No function type: the function is no value without its type arguments,
+		// which is said as everywhere else.
+		return true
+	}
+	return c.instanceFor(x, target, []types.Type{}, what, false)
 }
 
 // wordWritten adds, to a message on a function literal of the wrong type, the

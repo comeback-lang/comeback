@@ -1,0 +1,17 @@
+error[E0606]: `Box[Step]` does not implement `Eacher`: it has the method `Each` with another signature
+  at fail/gentype_method_differs_by_marks.cb:32:17
+   |
+13 | func (b Box[T]) Each(f func(T)) {
+   |                 ~~~~~~~~~~~~~~~ `Box[Step]` has `Each(mutating func(Step))`
+  ...
+18 |     Each(f func(Step))
+   |     ~~~~~~~~~~~~~~~~~~ the interface asks for `Each(mutating func(Step))`
+  ...
+32 |     var e Eacher = b
+   |           ~~~~~~ variable `e` is declared here
+   |                    ^ this is of type `Box[Step]`, and variable `e` is an `Eacher`
+   |
+note: the two signatures are written alike, and they are two types: in one of them a function type has a parameter that the function only reads and never calls, and in the other the function may call it
+note: a function type gets such a parameter from a declaration with type parameters that writes the parameter with a type parameter: code that is written for every type calls no value of such a type; no type that a program writes says so
+
+cb: found 1 error; run `cb explain E0606` to read more about it

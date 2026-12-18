@@ -7,6 +7,7 @@ package lower
 
 import (
 	"strconv"
+	"strings"
 
 	"github.com/comeback-lang/comeback/internal/check"
 	"github.com/comeback-lang/comeback/internal/constant"
@@ -245,13 +246,17 @@ func Lower(tree syntax.Tree, info check.Info, turns bool) mir.Program {
 			// program writes. Each instance is a function of its own, with a name of
 			// its own; the literals in it are named after it.
 			name = l.prefix(cf.Pkg) + "." + l.instName(cf)
+			if cf.Method {
+				// A method of an instance of its type: `main.List[int].Push`.
+				name = l.prefix(cf.Pkg) + "." + strings.ReplaceAll(info.Types.String(cf.RecvType), ", ", ",") + "." + strings.ReplaceAll(cf.Name, ", ", ",")
+			}
 			first := name
 			for n := 2; instNames[name]; n++ {
 				name = first + "$" + strconv.Itoa(n)
 			}
 			instNames[name] = true
 		}
-		if cf.Method {
+		if cf.Method && cf.Of == 0 {
 			name = l.prefix(cf.Pkg) + "." + info.Types.Name(cf.RecvType) + "." + cf.Name
 		}
 		if n, ok := isInit[int32(fi)]; ok {
@@ -342,8 +347,49 @@ func Lower(tree syntax.Tree, info check.Info, turns bool) mir.Program {
 			}
 		}
 	}
-	l.prog.Types = l.info.Types
+	l.prog.Types = l.bound()
 	return l.prog
+}
+
+// bound returns the table of types for the passes that follow. An instance of a type
+// that is declared with type parameters gets its methods here: those that the program
+// reaches, each with the function that was made for it. The cleanup method of an
+// instance is among them whenever the type has one: a value whose cleanup method
+// nothing would call is a mistake of the compiler, and it stops here.
+func (l *lowerer) bound() types.Table {
+	T := &l.info.Types
+	for fi, cf := range l.info.Funcs {
+		if cf.Of == 0 || cf.Lit || !cf.Method || !l.info.Compiled(int32(fi)) || T.Origin(cf.RecvType) == types.Invalid {
+			continue
+		}
+		for _, m := range T.Methods(T.Origin(cf.RecvType)) {
+			if m.Name == l.info.Funcs[cf.Of-1].Name && m.Own == 0 {
+				m.Func, m.Sig = l.funcAt[fi], cf.Sig
+				T.BindMethod(cf.RecvType, m)
+			}
+		}
+	}
+	for i := 0; i < T.NumInstances(); i++ {
+		t := T.InstanceAt(i)
+		if T.Mentions(t) {
+			continue
+		}
+		for _, m := range T.Methods(t) {
+			if m.Own > 0 {
+				// One function for each list of type arguments of its own: the
+				// instance keeps the name alone, which hides what it hid.
+				T.BindMethod(t, m)
+				continue
+			}
+			if m.Name != types.Cleanup {
+				continue
+			}
+			if _, made := l.instAt[check.InstKey(m.Func, T.TypeArgs(t))]; !made {
+				broken("an instance of a type whose cleanup method the checker did not ask for: " + T.String(t))
+			}
+		}
+	}
+	return T.Backend()
 }
 
 // blocksAt returns the `unsafe` blocks that a function has to do with: those written

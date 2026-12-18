@@ -191,6 +191,8 @@ const (
 	TypeTooDeep           = "E1407"
 	TypeNotFormed         = "E1408"
 	NotInferred           = "E1409"
+	ReceiverTypeParams    = "E1410"
+	DeclaredAsParam       = "E1411"
 )
 
 // Entry is the long explanation of one code, as `cb explain` prints it.
@@ -647,6 +649,21 @@ itself:
         value    int
         children []Node
     }
+
+An instance of a type with type parameters holds what its declaration says, with the
+type arguments in place. A Box[T] that is declared as struct { v T } holds a T, so a
+type cannot hold a Box of itself either:
+
+    type Box[T any] struct {
+        v T
+    }
+
+    type Rec struct {
+        b Box[Rec]
+    }
+
+The message shows the chain from the type back to itself. Behind a pointer or in a
+slice the same instance is fine: *Box[Rec]? and []Box[Rec] hold no Rec in place.
 `},
 	{InitCycle, "a declaration that depends on itself", `
 Package variables are initialized in dependency order: each after the variables that
@@ -844,6 +861,23 @@ Declare a type of your own and put the method on it:
     func (n Count) Double() Count {
         return n * 2
     }
+
+A method of a type with type parameters is declared once, for every instance of the
+type. So no method is declared on another name for one instance:
+
+    type Pair[A, B any] struct {
+        a A
+        b B
+    }
+
+    type IntPair = Pair[int, int]
+
+    func (p IntPair) Sum() int {
+        return p.a + p.b
+    }
+
+Declare it on the type, func (p Pair[A, B]) ..., where every instance can have it, or
+write a function that takes an IntPair.
 `},
 	{BadCleanup, "a cleanup method that is declared or used the wrong way", `
 A type may declare a cleanup method. The compiler calls it when the owner of a value of
@@ -863,7 +897,9 @@ and a lock released without a line of code at every exit.
 The method has one shape. Its receiver is inout: it is called on the value itself and
 leaves it in place, and the fields are freed after it returns. It has no parameters,
 since the compiler has nothing to pass, and no results, since an error would have
-nowhere to go.
+nowhere to go. For the same reason it has no type parameters of its own; a type with
+type parameters may declare one, func (g inout Guard[T]) cleanup(), and every instance
+then has it.
 
 Example of the mistake:
 
@@ -6066,6 +6102,16 @@ Example of the mistake:
 Give every type parameter its type argument:
 
     var p Pair[string, int]
+
+The name of such a type alone is no type: var p Pair and Pair{} are refused the same
+way, since there would be nothing to say which Pair is meant.
+
+A method with type parameters of its own takes a list for those only. The type
+parameters of its type are said by the value that the method is called on:
+
+    func (p Pair[K, V]) With[W any](w sink W) Pair[K, W] { ... }
+
+    q := p.With[bool](true)
 `},
 	{EmbeddedParam, "a type parameter embedded in a struct", `
 An embedded field gives a struct the fields and the methods of the field's type, under
@@ -6091,10 +6137,12 @@ Give the field a name, and call the methods that the constraint lists through it
 A function that is declared with type parameters stands for one function for each list
 of type arguments: Map[int, string] and Map[string, bool] are two functions, with two
 types. A value is one of them, so the name alone is no value. Where the function is
-called, cb can work the type arguments out from the arguments of the call. Where it is
-passed as an argument, cb works them out from the function type of the parameter:
-Map(xs, Text) passes the Text that takes what xs holds. Where it is stored, or where
-the type of the parameter does not say every type argument, the list is written.
+called, cb can work the type arguments out from the arguments of the call. Where a
+function type is expected of it, cb works them out from that type: Map(xs, Text) passes
+the Text that takes what xs holds, and var pick func(int, int) int = Max stores the Max
+of int. The same holds for an assignment, a result, a field or an element of a
+literal, and what append adds. Where no type is expected, or where the type does not
+say every type argument, the list is written.
 
 Example of the mistake:
 
@@ -6114,16 +6162,22 @@ Say which function is meant:
 
     pick := Max[int]
 
-Passed as an argument, the same name needs no list when the parameter says it:
+Where a function type is expected, the same name needs no list when the type says it:
 
     func fold(xs []int, f func(int, int) int) int { ... }
 
     fold(xs, Max)
 
+    var pick func(int, int) int = Max
+
 A parameter says too little when its own type is still open, as in Look(Max) for
 func Look[T any](x T), or when a type parameter of the function that is passed
 appears in none of its parameters and in no result. The message then says which type
 argument is missing, and the list is written: Look(Max[int]).
+
+A method with type parameters of its own is no value without them either. With
+func (c Counter) Scale[N int | float64](by N) N, the value c.Scale names one method
+for each N, and c.Scale[int] names one of them.
 `},
 	{TypeTooDeep, "a type argument that grows without end", `
 cb makes one function for each list of type arguments that the program uses. A function
@@ -6154,6 +6208,24 @@ with a type argument that stays what it is, and keep what grows in a value:
         }
         return 1 + Nest[T](depth-1, xs)
     }
+
+A type can ask for instances of itself without end in the same way:
+
+    type Grow[T any] struct {
+        next *Grow[[]T]?
+    }
+
+A Grow[int] holds a pointer to a Grow[[]int], which holds one to a Grow[[][]int], and
+each of them is a type of its own that cb would have to lay out. The same limit of 64
+stops it. Hold an instance whose type argument does not grow, as in *Grow[T]?.
+
+The limit counts every type that a type argument is made of: the parts of a slice or a
+map, the fields of a struct, and what the methods and members of an interface type name.
+A method whose signature names a deeper instance than the type it belongs to, such as
+Wrap() List[List[T]], passes the limit on a value that is itself at the limit: the message
+then stands where the method is called, or where the instance is written when the value is
+stored in an interface, which has all its methods. Use the method on a value whose type
+is less deep.
 `},
 	{TypeNotFormed, "type arguments that make a type the language does not have", `
 A function with type parameters is checked once, as it is written, and a body that passes
@@ -6193,6 +6265,29 @@ that holds the error.
     }
 
     c := Try[Cause](Cause{err: cause}, true) or { return }
+
+The same holds for an instance of a type: what the type arguments make of its
+declaration, and of every type that it holds, must be types of the language. It is
+checked where the program writes the instance.
+
+    type Reply[T any] struct {
+        get func() T ! error
+    }
+
+    var r Reply[error]       // needs the type error ! error
+
+A third type that only type arguments can make is a union that lists one member twice.
+The members of a union are different types: the value says which of them it holds.
+
+    type Vec[T any] []T
+
+    type Either[A, B any] interface {
+        Vec[A] | Vec[B]
+    }
+
+    var e Either[int, int]   // lists Vec[int] twice
+
+Give the instance type arguments that make every member a type of its own.
 `},
 	{NotInferred, "a call that does not say what a type parameter is", `
 A call of a function with type parameters may leave the type arguments out: cb works
@@ -6221,6 +6316,75 @@ Write the type arguments that the call does not say, from the first one on; the 
 is still worked out:
 
     println(Convert[float64](3))
+`},
+	{ReceiverTypeParams, "a receiver that does not name the type parameters of its type", `
+A method of a type with type parameters is declared for every instance of the type at
+once. Its receiver writes the type with a list in brackets, and the list names the type
+parameters for the method: one name for each, in the order of the declaration.
+
+    type List[T any] struct {
+        items []T
+    }
+
+    func (l List[T]) Len() int {
+        return len(l.items)
+    }
+
+The names are new names. They may differ from those of the declaration, and _ stands
+for a type parameter that the method does not use. Since the list declares names, it
+chooses no instance: there is no method for List[int] alone.
+
+Example of the mistake:
+
+    func (l List[int]) Sum() int {
+        total := 0
+        for _, x := range l.items {
+            total += x
+        }
+        return total
+    }
+
+In Go this compiles, and int is then a new name for T inside Sum: the type int is
+hidden, and total += x is refused with a message about T. In comeback a name in the
+list that is a type in scope is an error where it is written. Name the type parameter,
+and write what holds for one instance only as a function:
+
+    func Sum(l List[int]) int {
+        total := 0
+        for _, x := range l.items {
+            total += x
+        }
+        return total
+    }
+
+The same code is reported for a receiver that leaves the list out, func (l List) ...,
+for one with too few or too many names, and for an entry that is no name, as in
+List[[]T].
+`},
+	{DeclaredAsParam, "a type declared as its type parameter alone", `
+A type with type parameters is declared as a type that may mention them: a struct with a
+field of type T, a slice of T, a function that takes a T. It is not declared as the type
+parameter itself and nothing more.
+
+Example of the mistake:
+
+    type Tagged[T any] T
+
+    func (t Tagged[T]) Tag() string {
+        return "tagged"
+    }
+
+What a declared type may do is checked where it is declared. An interface and a pointer
+type have no methods of their own, for one: a method called on an interface value is the
+method of the value it holds. Tagged[error] would be an interface with a method Tag of
+its own, and Tagged[*int] a pointer with one, and the declaration cannot be checked for
+either, since it is read once for every T. Go refuses the form for the same reason.
+
+Give the type a shape of its own that holds the type parameter:
+
+    type Tagged[T any] struct {
+        value T
+    }
 `},
 }
 

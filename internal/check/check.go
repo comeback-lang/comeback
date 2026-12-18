@@ -126,9 +126,12 @@ type Object struct {
 	// Info.Packages; Imported is, for an ObjPackage, the package that is imported.
 	Pkg      int32
 	Imported int32
-	Param    bool       // a parameter or a receiver
-	Result   bool       // a result of a function
-	Mode     types.Mode // of a parameter or a receiver
+	// generic is set for a type that is declared with type parameters: the position
+	// of its declaration in the checker's list of them, plus one.
+	generic int32
+	Param   bool       // a parameter or a receiver
+	Result  bool       // a result of a function
+	Mode    types.Mode // of a parameter or a receiver
 	// Whole is set with ModeInout for a slice parameter or receiver declared `inout
 	// var`: it is lent the variable that owns the slice, not a window, so the function
 	// may grow it, cut it short and assign it as a whole.
@@ -303,6 +306,9 @@ type Func struct {
 	// generic is, for a template, its entry in the declarations with type parameters,
 	// plus one.
 	generic int32
+	// dropped is set for a method whose receiver could not be read as one of a type
+	// with type parameters: it was reported, and nothing more is checked of it.
+	dropped bool
 	// Of is set for an instance: the entry of the template it was made from, plus one,
 	// and TArgs has its type arguments. An instance has a signature of its own, with
 	// the type arguments in place of the type parameters, and parameters and results
@@ -825,6 +831,30 @@ type checker struct {
 	// gFuncs finds the entry in gdecls of a function with type parameters by its
 	// declaration, whose body is checked as a template: the position plus one.
 	gFuncs map[int32]int32
+	// gTypes finds the entry in gdecls of a type with type parameters that a package
+	// declares, by its type spec: the position plus one.
+	gTypes map[int32]int32
+	// wantedInsts holds the instances of methods that the program reaches without naming
+	// them: the methods of an instance of a type that is stored in an interface, the
+	// cleanup method of an instance, and a method that a constraint lists. seenInsts
+	// counts the instances of types that were looked at for their cleanup method.
+	wantedInsts []int32
+	seenInsts   int
+	// typeAt gives, for an instance of a type, where the program first wrote it.
+	typeAt map[types.Type]int32
+	// deepSaid holds the types with type parameters that were reported for an instance
+	// with a type argument past the limit.
+	deepSaid map[types.Type]bool
+	// listed is the selector that a list of type arguments follows, while it is
+	// checked, as `c.Scale` in `c.Scale[float64]`. Where it selects a method with type
+	// parameters of its own, heldRecv and heldSel keep the value it was selected on
+	// and what was selected, for the one who reads the list (see methodWithList).
+	// namesOnly is set while the list of a receiver is reported on a type that
+	// takes none: its entries are not read as types.
+	namesOnly bool
+	listed    int32
+	heldRecv  operand
+	heldSel   types.Selection
 	// declsDone is set once every declaration of the packages is resolved, and unsettled
 	// counts the types that a function declares and that are being resolved. Until
 	// then, the type arguments a declaration is given wait in argsLater: what a type
@@ -1076,7 +1106,7 @@ func checkAll(tree syntax.Tree, packages []Package, imports []Import, goal int, 
 	copy(nodes, tree.Nodes)
 	tree.Nodes = nodes
 	tree.Names = tree.Names.Clone()
-	c := checker{tree: tree, fn: -1, enums: map[int32][]int32{}, bases: map[int32]types.Type{}, circled: map[int32]bool{}, basing: map[int32]bool{}, importOf: map[int32]int32{}, refusedName: map[int32]bool{}, copiedPlace: map[int32]bool{}, unsure: map[int32]bool{}, uses: map[int32][]int32{}, broken: map[int32]bool{}, embedded: map[int32]bool{}, namedAs: map[int32]types.Type{}, stored: map[types.Type]bool{}, indirectUse: map[edge]bool{}, cleanupUse: map[edge]types.Type{}, funcOf: map[types.Type]int32{}, methodOf: map[methodAs]int32{}, partial: map[int32][]types.Type{}, infersLater: []inferCheck{}, litFor: map[int32]string{}, wantOpen: []types.Type{}, refused: map[string]bool{}, bound: map[int32]operand{}, windowLent: map[int32]source.Span{}, loopLent: map[int32]source.Span{}, kept: map[int32]source.Span{}, asValue: map[int32]bool{}, rebinds: map[int32]map[string]int32{}, assignedAgain: map[int32]bool{}, refusedAgain: map[int32]bool{}, windowGiven: map[int32]bool{}, standGiven: map[int32]string{}, standPlace: map[int32]string{}, placed: map[int32]int32{}, externs: map[string]int32{}, paramGroup: map[int32]int32{}, markNoName: map[int32]int32{}, leftOut: map[string]bool{}, leftLocal: map[string]bool{}, leftMethods: map[string]bool{}, leftSel: map[int32]bool{}, afterName: map[int32]int32{}, gdecls: []genericDecl{}, gAt: map[string]int32{}, gFuncs: map[int32]int32{}, insts: map[string]int32{}, askedBy: map[int32]int32{}, askedAt: map[int32]int32{}, formedAs: map[types.Type]unformed{}, paramStored: []typeUse{}, notFormed: map[int64]diag.Diagnostic{}, notFormedAt: []int64{}, inListLit: map[int32]bool{}, argsLater: []argCheck{}, gSel: map[int32]int32{}, asConstraint: map[int32]bool{}, valueUses: []valueUse{}, keysLater: []keyLater{}}
+	c := checker{tree: tree, fn: -1, enums: map[int32][]int32{}, bases: map[int32]types.Type{}, circled: map[int32]bool{}, basing: map[int32]bool{}, importOf: map[int32]int32{}, refusedName: map[int32]bool{}, copiedPlace: map[int32]bool{}, unsure: map[int32]bool{}, uses: map[int32][]int32{}, broken: map[int32]bool{}, embedded: map[int32]bool{}, namedAs: map[int32]types.Type{}, stored: map[types.Type]bool{}, indirectUse: map[edge]bool{}, cleanupUse: map[edge]types.Type{}, funcOf: map[types.Type]int32{}, methodOf: map[methodAs]int32{}, partial: map[int32][]types.Type{}, infersLater: []inferCheck{}, litFor: map[int32]string{}, wantOpen: []types.Type{}, refused: map[string]bool{}, bound: map[int32]operand{}, windowLent: map[int32]source.Span{}, loopLent: map[int32]source.Span{}, kept: map[int32]source.Span{}, asValue: map[int32]bool{}, rebinds: map[int32]map[string]int32{}, assignedAgain: map[int32]bool{}, refusedAgain: map[int32]bool{}, windowGiven: map[int32]bool{}, standGiven: map[int32]string{}, standPlace: map[int32]string{}, placed: map[int32]int32{}, externs: map[string]int32{}, paramGroup: map[int32]int32{}, markNoName: map[int32]int32{}, leftOut: map[string]bool{}, leftLocal: map[string]bool{}, leftMethods: map[string]bool{}, leftSel: map[int32]bool{}, afterName: map[int32]int32{}, gdecls: []genericDecl{}, gAt: map[string]int32{}, gFuncs: map[int32]int32{}, gTypes: map[int32]int32{}, wantedInsts: []int32{}, typeAt: map[types.Type]int32{}, deepSaid: map[types.Type]bool{}, insts: map[string]int32{}, askedBy: map[int32]int32{}, askedAt: map[int32]int32{}, formedAs: map[types.Type]unformed{}, paramStored: []typeUse{}, notFormed: map[int64]diag.Diagnostic{}, notFormedAt: []int64{}, inListLit: map[int32]bool{}, argsLater: []argCheck{}, gSel: map[int32]int32{}, asConstraint: map[int32]bool{}, valueUses: []valueUse{}, keysLater: []keyLater{}}
 	n := len(tree.Nodes)
 	c.info = Info{
 		Types:      types.New(),
@@ -1110,12 +1140,18 @@ func checkAll(tree syntax.Tree, packages []Package, imports []Import, goal int, 
 		c.enterFile(c.info.Funcs[fi].File)
 		c.current = c.home()
 		c.collectMethod(fi)
+		if c.info.Funcs[fi].dropped {
+			// The receiver was refused where it is written: a use of the method
+			// is not reported on top of that.
+			c.leftMethods[c.info.Funcs[fi].Name] = true
+		}
 	}
 	c.enterFile(c.firstFile(c.goal))
 	c.current = c.pkg
 	c.resolveAll()
 	c.bodies()
 	c.recoveries()
+	c.writtenInstances()
 	c.instances()
 	c.checkUnions()
 	c.sizes()

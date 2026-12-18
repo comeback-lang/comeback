@@ -1,0 +1,37 @@
+error[E0701]: `w.v` cannot be returned: that would move it out of `w.Res`, whose type `Res` has a cleanup method
+  at fail/field_promoted_out_of_embedded_value_with_cleanup.cb:27:9
+   |
+26 | func (w sink Wrap) Unwrap() File {
+   |       ~ `w` is declared here
+27 |     return w.v
+   |            ^^^ a `File` is moved, not copied
+   |
+note: a `File` is a type with a cleanup method, and a type with a cleanup method is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: the cleanup method runs when the owner of the value dies, and it must find every field in place
+help: to take the value and leave another in its place, write `replace(&w.v, ...)`
+
+error[E0701]: `w.Res.v` cannot be returned: that would move it out of `w.Res`, whose type `Res` has a cleanup method
+  at fail/field_promoted_out_of_embedded_value_with_cleanup.cb:31:9
+   |
+30 | func (w sink Wrap) Written() File {
+   |       ~ `w` is declared here
+31 |     return w.Res.v
+   |            ^^^^^^^ a `File` is moved, not copied
+   |
+note: a `File` is a type with a cleanup method, and a type with a cleanup method is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: the cleanup method runs when the owner of the value dies, and it must find every field in place
+help: to take the value and leave another in its place, write `replace(&w.Res.v, ...)`
+
+error[E0701]: `o.v` cannot be returned: that would move it out of `o.Held`, whose type `Held[T]` has a cleanup method
+  at fail/field_promoted_out_of_embedded_value_with_cleanup.cb:47:9
+   |
+46 | func (o sink Outer[T]) Unwrap() T {
+   |       ~ `o` is declared here
+47 |     return o.v
+   |            ^^^ a `T` is moved, not copied
+   |
+note: `T` stands for any type its constraint admits, and its constraint does not say `copyable`, so a `T` is moved: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: the cleanup method runs when the owner of the value dies, and it must find every field in place
+help: to take the value and leave another in its place, write `replace(&o.v, ...)`
+
+cb: found 3 errors; run `cb explain E0701` to read more about the first

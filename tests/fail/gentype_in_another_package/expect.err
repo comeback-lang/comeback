@@ -1,0 +1,106 @@
+error[E0914]: a method cannot be declared on `box.Box`, a type of another package
+  at fail/gentype_in_another_package/main.cb:7:9
+  |
+7 | func (b box.Box[T]) Extra() int {
+  |         ^^^^^^^ `Box` is declared in package `example.com/app/box`
+  at fail/gentype_in_another_package/box/box.cb:3:6
+  |
+3 | type Box[T any] struct {
+  |      ~~~ `Box` is declared here, and its methods are declared in the same package
+  |
+note: if a package could add methods to the types of another, it could change what those types do in all of the program, and two packages could give one type two methods of one name
+help: write a function that takes the value: `func Extra[T any](b box.Box[T], ...)`
+help: or declare a type of this package over it, `type MyBox[T any] box.Box[T]`, and declare the method on `MyBox`; a value converts between the two where the conversion is written
+
+error[E0222]: a method cannot be declared on `Local`, which is another name for `box.Box[int]`, one instance of `Box`
+  at fail/gentype_in_another_package/main.cb:13:9
+   |
+11 | type Local = box.Box[int]
+   |      ~~~~~ declared here with `=`
+12 |
+13 | func (l Local) More() int {
+   |         ^^^^^ this is an alias of an instance, not a type of its own
+   |
+note: a method of a type with type parameters is declared once, for every instance of the type: no instance has a method that the others lack
+help: declare it on the type, as in `func (x box.Box[T]) More()`, if every instance can have it
+help: or write a function that takes a `Local`, as in `func More(x Local)`
+
+error[E0910]: the field `count` of `box.Box[int]` is not exported
+  at fail/gentype_in_another_package/main.cb:19:12
+   |
+19 |     println(b.count, b.hidden())
+   |               ^^^^^ this field can be used inside `example.com/app/box` only
+  at fail/gentype_in_another_package/box/box.cb:5:2
+   |
+ 5 |     count int
+   |     ~~~~~ `count` is declared here: a name that starts with a lower case letter belongs to its package
+   |
+note: a package decides what the rest of the program may use by the first letter of each name: upper case is exported, lower case is not. That holds for fields and methods as for the names of the package
+help: use what the type exports; to use this field from other packages, name it `Count` where it is declared
+
+error[E0910]: the method `hidden` of `box.Box[int]` is not exported
+  at fail/gentype_in_another_package/main.cb:19:21
+   |
+19 |     println(b.count, b.hidden())
+   |                        ^^^^^^ this method can be used inside `example.com/app/box` only
+  at fail/gentype_in_another_package/box/box.cb:21:17
+   |
+21 | func (b Box[T]) hidden() int {
+   |                 ~~~~~~ `hidden` is declared here: a name that starts with a lower case letter belongs to its package
+   |
+note: a package decides what the rest of the program may use by the first letter of each name: upper case is exported, lower case is not. That holds for fields and methods as for the names of the package
+help: use what the type exports; to use this method from other packages, name it `Hidden` where it is declared
+
+error[E1404]: `box.Box` is no type without its type arguments
+  at fail/gentype_in_another_package/main.cb:20:8
+   |
+20 |     var c box.Box
+   |           ^^^^^^^ `Box` of what?
+  at fail/gentype_in_another_package/box/box.cb:3:6
+   |
+ 3 | type Box[T any] struct {
+   |      ~~~ `Box` is declared with 1 type parameter here
+   |
+note: a type with type parameters stands for one type for each list of type arguments, and is written with all of them wherever it is used as a type
+help: write the type arguments in brackets: `box.Box[T]`, with a type for `T`
+
+error[E0910]: the field `count` of `box.Box[int]` is not exported
+  at fail/gentype_in_another_package/main.cb:22:30
+   |
+22 |     d := box.Box[int]{Value: 1, count: 2}
+   |                                 ^^^^^ this field can be used inside `example.com/app/box` only
+  at fail/gentype_in_another_package/box/box.cb:5:2
+   |
+ 5 |     count int
+   |     ~~~~~ `count` is declared here: a name that starts with a lower case letter belongs to its package
+   |
+note: a package decides what the rest of the program may use by the first letter of each name: upper case is exported, lower case is not. That holds for fields and methods as for the names of the package
+help: use what the type exports; to use this field from other packages, name it `Count` where it is declared
+
+error[E1404]: `Box` has 1 type parameter, but 2 type arguments were given
+  at fail/gentype_in_another_package/main.cb:24:21
+   |
+24 |     var e box.Box[int, int]
+   |                        ^^^ unexpected
+  at fail/gentype_in_another_package/box/box.cb:3:10
+   |
+ 3 | type Box[T any] struct {
+   |          ~ the type parameters of `Box`
+
+error[E1404]: `box.Ints` takes no type arguments, but 1 was given
+  at fail/gentype_in_another_package/main.cb:26:16
+   |
+26 |     var f box.Ints[int]
+   |                   ^^^^^ unexpected
+  at fail/gentype_in_another_package/box/box.cb:29:6
+   |
+29 | type Ints = Box[int]
+   |      ~~~~ `box.Ints` is declared here, without type parameters
+   |
+note: a list in brackets gives type arguments to a type that is declared with type parameters, as `type Ints[T any]` would be; `box.Ints` is declared without them
+help: remove the brackets
+   |
+26 |     var f box.Ints[int]
+   |                   -----
+
+cb: found 8 errors; run `cb explain E0914` to read more about the first

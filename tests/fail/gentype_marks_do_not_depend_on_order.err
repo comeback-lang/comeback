@@ -1,0 +1,13 @@
+error[E0808]: `g` cannot be called: `g` is lent to this function literal for reading only
+  at fail/gentype_marks_do_not_depend_on_order.cb:26:3
+   |
+25 |     u := User[Step]{f: func(g Step) {
+   |                             ~ `g` is a parameter of a function literal that is passed for field `f` of `User[Step]`
+26 |         g()
+   |         ^ the function may change what it captured
+   |
+note: a `mutating func` may change what it captured, so every call through a value of such a type counts as a write to the place that holds it; a parameter of a function type in the default mode is one, with the word or without it
+note: the type of field `f` of `User[Step]` comes from a function that is written with a type parameter where `g` is a `Step`. Code that is written for every type only reads a value of that type, and promises so to whoever calls it; the function that is passed keeps the promise, so it may not call what it is given
+help: where the functions have to be called, do it in a function whose parameter is written with the type itself, such as `g Step`, and not with a type parameter
+
+cb: found 1 error; run `cb explain E0808` to read more about it

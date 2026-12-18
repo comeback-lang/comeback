@@ -1,0 +1,121 @@
+error[E0402]: `Id` is a `func(_ sink T) T` for every `T`, but the result of `pick` is `func(int) int`
+  at fail/expected_generic_function_in_other_places.cb:25:9
+   |
+ 6 | func Id[T any](x sink T) T {
+   |      ~~ `Id` is declared here
+  ...
+25 |     return Id
+   |            ^^ no type arguments make `Id` a `func(int) int`
+   |
+note: where a function type is expected of a function with type parameters, cb works its type arguments out from that type: the instance is the one that is of that type, and here there is none
+note: parameter 1 of `Id` is `sink`, and that of a `func(int) int` is in the default mode: the mode of a parameter is a part of a function type
+
+error[E0402]: `Zero` is a `func() T` for every `T`, but variable `f` is `func(int) int`
+  at fail/expected_generic_function_in_other_places.cb:29:24
+   |
+14 | func Zero[T any]() T {
+   |      ~~~~ `Zero` is declared here
+  ...
+29 |     var f func(int) int = Zero
+   |                           ^^^^ no type arguments make `Zero` a `func(int) int`
+   |
+note: where a function type is expected of a function with type parameters, cb works its type arguments out from that type: the instance is the one that is of that type, and here there is none
+note: `Zero` takes no parameters, and a `func(int) int` takes 1 parameter
+
+error[E1403]: `string` does not satisfy `int | float64`
+  at fail/expected_generic_function_in_other_places.cb:30:30
+   |
+10 | func Twice[T int | float64](x T) T {
+   |            ~ `T` is declared here, with the constraint `int | float64`
+  ...
+30 |     var g func(string) string = Twice
+   |                                 ^^^^^ `string` is none of `int`, `float64`
+   |
+note: `T` is `string` here: variable `g` asks for a `func(string) string`, and `Twice` is written without its type arguments, so cb took them from that type
+help: where another `Twice` is meant, say which with its type arguments: `Twice[T]`
+
+error[E1406]: `Twice` is no value without its type arguments
+  at fail/expected_generic_function_in_other_places.cb:31:14
+   |
+10 | func Twice[T int | float64](x T) T {
+   |      ~~~~~ `Twice` is declared with 1 type parameter here
+  ...
+31 |     var a any = Twice
+   |                 ^^^^^ a function with type parameters, used as a value
+   |
+note: a function with type parameters stands for one function for each list of type arguments, so the value has to say which one it is; cb works the type arguments out only where the function is called, or where a function type that says them is expected of it, as for a parameter or a variable that is declared with its type
+help: write the type arguments in brackets: `Twice[T]`, with a type for `T`
+
+error[E1406]: `Twice` is no value without its type arguments
+  at fail/expected_generic_function_in_other_places.cb:32:14
+   |
+10 | func Twice[T int | float64](x T) T {
+   |      ~~~~~ `Twice` is declared with 1 type parameter here
+  ...
+32 |     var n int = Twice
+   |                 ^^^^^ a function with type parameters, used as a value
+   |
+note: a function with type parameters stands for one function for each list of type arguments, so the value has to say which one it is; cb works the type arguments out only where the function is called, or where a function type that says them is expected of it, as for a parameter or a variable that is declared with its type
+help: write the type arguments in brackets: `Twice[T]`, with a type for `T`
+
+error[E1403]: `string` does not satisfy `int | float64`
+  at fail/expected_generic_function_in_other_places.cb:33:19
+   |
+10 | func Twice[T int | float64](x T) T {
+   |            ~ `T` is declared here, with the constraint `int | float64`
+  ...
+33 |     t := Table{conv: Twice, hooks: []func(int) int{Zero}}
+   |                      ^^^^^ `string` is none of `int`, `float64`
+   |
+note: `T` is `string` here: field `conv` of `Table` asks for a `func(string) string`, and `Twice` is written without its type arguments, so cb took them from that type
+help: where another `Twice` is meant, say which with its type arguments: `Twice[T]`
+
+error[E0402]: `Zero` is a `func() T` for every `T`, but an element of `[]func(int) int` is `func(int) int`
+  at fail/expected_generic_function_in_other_places.cb:33:49
+   |
+14 | func Zero[T any]() T {
+   |      ~~~~ `Zero` is declared here
+  ...
+33 |     t := Table{conv: Twice, hooks: []func(int) int{Zero}}
+   |                                                    ^^^^ no type arguments make `Zero` a `func(int) int`
+   |
+note: where a function type is expected of a function with type parameters, cb works its type arguments out from that type: the instance is the one that is of that type, and here there is none
+note: `Zero` takes no parameters, and a `func(int) int` takes 1 parameter
+
+error[E1403]: `bool` does not satisfy `int | float64`
+  at fail/expected_generic_function_in_other_places.cb:35:18
+   |
+10 | func Twice[T int | float64](x T) T {
+   |            ~ `T` is declared here, with the constraint `int | float64`
+  ...
+35 |     fs = append(fs, Twice)
+   |                     ^^^^^ `bool` is none of `int`, `float64`
+   |
+note: `T` is `bool` here: an element of `[]func(bool) bool` asks for a `func(bool) bool`, and `Twice` is written without its type arguments, so cb took them from that type
+help: where another `Twice` is meant, say which with its type arguments: `Twice[T]`
+
+error[E0402]: `Zero` is a `func() T` for every `T`, but variable `g` is `func(string) string`
+  at fail/expected_generic_function_in_other_places.cb:36:6
+   |
+14 | func Zero[T any]() T {
+   |      ~~~~ `Zero` is declared here
+  ...
+36 |     g = Zero
+   |         ^^^^ no type arguments make `Zero` a `func(string) string`
+   |
+note: where a function type is expected of a function with type parameters, cb works its type arguments out from that type: the instance is the one that is of that type, and here there is none
+note: `Zero` takes no parameters, and a `func(string) string` takes 1 parameter
+
+error[E1406]: `Twice` is no value without its type arguments
+  at fail/expected_generic_function_in_other_places.cb:37:7
+   |
+10 | func Twice[T int | float64](x T) T {
+   |      ~~~~~ `Twice` is declared with 1 type parameter here
+  ...
+37 |     h := Twice
+   |          ^^^^^ a function with type parameters, used as a value
+   |
+note: a function with type parameters stands for one function for each list of type arguments, so the value has to say which one it is; cb works the type arguments out only where the function is called, or where a function type that says them is expected of it, as for a parameter or a variable that is declared with its type
+help: write the type arguments in brackets: `Twice[T]`, with a type for `T`
+
+cb: found 10 errors; run `cb explain E0402` to read more about the first

@@ -1,0 +1,76 @@
+error[E0215]: type `Rec` contains itself
+  at fail/gentype_holds_itself.cb:9:6
+  |
+9 | type Rec struct {
+  |      ^^^ a `Rec` would hold another `Rec`, without end
+  |
+note: a `Rec` holds a `Box[Rec]`, which holds a `Rec`, each in place
+note: a struct, an array, an optional and a union hold their parts in place, so a type cannot be a part of itself, also not through an instance of a type with type parameters
+help: hold it behind a pointer or in a slice, as in `*Rec?` or `[]Rec`
+
+error[E0215]: type `A` contains itself
+  at fail/gentype_holds_itself.cb:18:4
+   |
+13 | type A[T any] struct {
+   |      ~ `A` is declared here
+  ...
+18 |     a A[T]
+   |       ^^^^ an `A` would hold another `A` here, without end
+   |
+note: a struct, an array, an optional and a union hold their parts in place, so a type cannot be a part of itself
+help: a slice can refer to the type it is part of, as in `[]A`
+
+error[E0215]: type `Self` contains itself
+  at fail/gentype_holds_itself.cb:22:4
+   |
+21 | type Self[T any] struct {
+   |      ~~~~ `Self` is declared here
+22 |     s Self[T]
+   |       ^^^^^^^ a `Self` would hold another `Self` here, without end
+   |
+note: a struct, an array, an optional and a union hold their parts in place, so a type cannot be a part of itself
+help: a slice can refer to the type it is part of, as in `[]Self`
+
+error[E0215]: type `F` contains itself
+  at fail/gentype_holds_itself.cb:25:6
+   |
+25 | type F[T any] struct {
+   |      ^ a `F[T]` would hold another `F[T]`, without end
+   |
+note: a `F[T]` holds a `G[F[T]]`, which holds a `F[T]`, each in place
+note: a struct, an array, an optional and a union hold their parts in place, so a type cannot be a part of itself, also not through an instance of a type with type parameters
+help: hold it behind a pointer or in a slice, as in `*F[T]?` or `[]F[T]`
+
+error[E0215]: type `X` contains itself
+  at fail/gentype_holds_itself.cb:33:6
+   |
+33 | type X struct {
+   |      ^ a `X` would hold another `X`, without end
+   |
+note: a `X` holds a `Box[Y]`, which holds a `Y`, which holds a `Box[X]`, which holds a `X`, each in place
+note: a struct, an array, an optional and a union hold their parts in place, so a type cannot be a part of itself, also not through an instance of a type with type parameters
+help: hold it behind a pointer or in a slice, as in `*X?` or `[]X`
+
+error[E0204]: `G` is declared twice
+  at fail/gentype_holds_itself.cb:42:6
+   |
+29 | type G[U any] struct {
+   |      ~ first declared here
+  ...
+42 | type G[T any] struct {
+   |      ^ declared again here
+   |
+note: a name can be declared only once in a package
+help: remove one of the two declarations, or give one a different name
+
+error[E0215]: type `L` contains itself
+  at fail/gentype_holds_itself.cb:52:7
+   |
+52 |     type L struct {
+   |          ^ a `L` would hold another `L`, without end
+   |
+note: a `L` holds a `Box[L]`, which holds a `L`, each in place
+note: a struct, an array, an optional and a union hold their parts in place, so a type cannot be a part of itself, also not through an instance of a type with type parameters
+help: hold it behind a pointer or in a slice, as in `*L?` or `[]L`
+
+cb: found 7 errors; run `cb explain E0215` to read more about the first

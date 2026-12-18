@@ -1,0 +1,12 @@
+error[E1407]: `List.Deep` is asked for with a type argument that is more than 64 types deep
+  at fail/gentype_method_without_end.cb:14:9
+   |
+14 |     return inner.Deep(n-1) + 1
+   |            ^^^^^^^^^^ each instance asks for another one here, with a larger type argument
+   |
+note: the instances start with `List[int].Deep`, then `List[List[int]].Deep`, then `List[List[List[int]]].Deep`, then `List[List[List[List[int]]]].Deep`, and go on without end
+note: the type argument that passed the limit is `List[List[List[List[List[Lis ... ]]]]]]]]]]]]]]]]]]]]]]]]]]]]`
+note: cb makes one method for each instance of its type, and for each list of type arguments of its own, so a method that asks for itself on a type that grows each time would need methods without end
+help: call `Deep` on a value of a type that does not grow from one call to the next, and with type arguments of its own that do not grow either
+
+cb: found 1 error; run `cb explain E1407` to read more about it

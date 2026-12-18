@@ -1,0 +1,28 @@
+package main
+
+// A type with type parameters of another package keeps what it does not export, takes
+// no method from this package, and is no type without its type arguments.
+import "example.com/app/box"
+
+func (b box.Box[T]) Extra() int {
+	return 1
+}
+
+type Local = box.Box[int]
+
+func (l Local) More() int {
+	return 2
+}
+
+func main() {
+	b := box.New(41)
+	println(b.count, b.hidden())
+	var c box.Box
+	_ = c
+	d := box.Box[int]{Value: 1, count: 2}
+	_ = d
+	var e box.Box[int, int]
+	_ = e
+	var f box.Ints[int]
+	_ = f
+}

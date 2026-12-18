@@ -1,0 +1,40 @@
+package main
+
+// Where a function type is expected of a function with type parameters, the type has
+// to say every type argument, and some instance has to be of that type. Where no
+// function type is expected, the list is written.
+func Id[T any](x sink T) T {
+	return x
+}
+
+func Twice[T int | float64](x T) T {
+	return x * 2
+}
+
+func Zero[T any]() T {
+	var zero T
+	return zero
+}
+
+type Table struct {
+	conv  func(string) string
+	hooks []func(int) int
+}
+
+func pick() func(int) int {
+	return Id
+}
+
+func main() {
+	var f func(int) int = Zero
+	var g func(string) string = Twice
+	var a any = Twice
+	var n int = Twice
+	t := Table{conv: Twice, hooks: []func(int) int{Zero}}
+	fs := []func(bool) bool{}
+	fs = append(fs, Twice)
+	g = Zero
+	h := Twice
+	_ = a
+	println(f(1), g("s"), n, t.conv("x"), len(fs), pick()(1), h)
+}

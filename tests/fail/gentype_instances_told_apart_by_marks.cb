@@ -1,0 +1,32 @@
+package main
+
+// Two instances that differ in nothing but a parameter that a function type only
+// reads are two types, written alike: the message says what sets them apart.
+
+type Step mutating func()
+
+type Box[T any] struct {
+	v T
+	n int
+}
+
+func (b inout Box[T]) cleanup() {
+	println("box done", b.n)
+}
+
+func wrap[T any](f sink func(T), n int) Box[func(T)] {
+	return Box[func(T)]{v: f, n: n}
+}
+
+func use(b Box[func(Step)]) {
+	println("use", b.n)
+}
+
+func main() {
+	a := wrap(func(g Step) {}, 1)
+	var b Box[func(Step)] = Box[func(Step)]{v: func(g Step) {}, n: 2}
+	use(b)
+	use(a)
+	var c Box[func(Step)] = wrap(func(g Step) {}, 3)
+	println(c.n)
+}

@@ -1,0 +1,127 @@
+package main
+
+// Instances as members of a union that lists a method, also where the union has type
+// parameters itself; an instance stored in an interface inside a function with type
+// parameters; an instance of a move type, which runs the cleanup methods of what it
+// holds; an embedded instance; and a type that refers to itself through an optional
+// pointer.
+type File struct {
+	name string
+}
+
+func (f inout File) cleanup() {
+	println("close", f.name)
+}
+
+type Pair[A, B any] struct {
+	a A
+	b B
+}
+
+func (p Pair[A, B]) Name() string {
+	return "pair"
+}
+
+type Vec[T any] []T
+
+func (v Vec[T]) Name() string {
+	return "vec"
+}
+
+type Named interface {
+	Name() string
+}
+
+type Shape interface {
+	Pair[int, int] | Vec[int]
+	Name() string
+}
+
+type Either[L, R any] interface {
+	Pair[L, R] | Vec[L]
+	Name() string
+}
+
+type Stack[T any] struct {
+	items []T
+}
+
+func (s inout Stack[T]) Push(x sink T) {
+	s.items = append(s.items, x)
+}
+
+func (s inout Stack[T]) Clear() int {
+	n := len(s.items)
+	s.items = []T{}
+	return n
+}
+
+func (s Stack[T]) Len() int {
+	return len(s.items)
+}
+
+type Counter[T any] struct {
+	Stack[T]
+	pushes int
+}
+
+func (c inout Counter[T]) Add(x sink T) {
+	c.pushes++
+	c.Push(x)
+}
+
+func Say[L, R any](e Either[L, R]) string {
+	return e.Name()
+}
+
+func Hold[T any](x sink T) Named {
+	return Vec[T]{x}
+}
+
+func Keep[T any](x sink T) Pair[T, int] {
+	return Pair[T, int]{a: x, b: 1}
+}
+
+type Tree[T any] struct {
+	left  *Tree[T]?
+	right *Tree[T]?
+	val   T
+}
+
+func (t Tree[T]) Size() int {
+	n := 1
+	if l := &t.left {
+		n += l.Size()
+	}
+	if r := &t.right {
+		n += r.Size()
+	}
+	return n
+}
+
+func main() {
+	var s Shape = Pair[int, int]{a: 1, b: 2}
+	println(s.Name())
+	s = Vec[int]{1}
+	println(s.Name())
+	var e Either[string, bool] = Vec[string]{"x"}
+	println(Say(e))
+	println(Hold(3).Name(), Hold("x").Name())
+	var st Stack[File]
+	st.Push(File{name: "a"})
+	st.Push(File{name: "b"})
+	println("cleared", st.Clear())
+	st.Push(File{name: "c"})
+	println(st.Len())
+	var c Counter[string]
+	c.Add("x")
+	c.Add("y")
+	println(c.pushes, c.Len(), c.items[1])
+	k := Keep(File{name: "k"})
+	println(k.a.name, k.b)
+	p := Pair[int, int]{a: 1, b: 2}
+	q := p
+	println(p.a + q.b)
+	t := Tree[int]{val: 1, left: new(Tree[int]{val: 2}), right: new(Tree[int]{val: 3, left: new(Tree[int]{val: 4})})}
+	println(t.Size())
+}

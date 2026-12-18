@@ -7,6 +7,7 @@ error[E0402]: `func(f mutating func(int)) { f(1) }` is of type `func(mutating fu
 19 |     Apply[func(int)](show, func(f mutating func(int)) { f(1) })
    |                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `func(func(int))`, found `func(mutating func(int))`
    |
+note: the two types differ only in the word `mutating`: a function type that is written as the type of a parameter is a `mutating func`, and one that a type argument puts where a declaration wrote a type parameter is the plain function type, which promises that a call changes nothing
 help: the parameter `f` is given a `func(int)`, a function that changes nothing it captured: write its type without `mutating`, and the literal is of the type that is expected
 
 error[E0402]: `func(f mutating func(int)) { f(2) }` is of type `func(mutating func(int))`, but parameter `g` of `Apply` is `func(func(int))`
@@ -18,6 +19,7 @@ error[E0402]: `func(f mutating func(int)) { f(2) }` is of type `func(mutating fu
 20 |     Apply(show, func(f mutating func(int)) { f(2) })
    |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `func(func(int))`, found `func(mutating func(int))`
    |
+note: the two types differ only in the word `mutating`: a function type that is written as the type of a parameter is a `mutating func`, and one that a type argument puts where a declaration wrote a type parameter is the plain function type, which promises that a call changes nothing
 note: `T` is `func(int)` in this call: cb worked it out from `show`, the first argument that says what `T` is
 help: the parameter `f` is given a `func(int)`, a function that changes nothing it captured: write its type without `mutating`, and the literal is of the type that is expected
 help: to call `Apply` with another type for `T`, write the type arguments: `Apply[mutating func(int)](...)`

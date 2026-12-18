@@ -1,0 +1,16 @@
+package main
+
+// A constraint of a type may name the type, but not a type that holds an instance of
+// it in place: the constraint could not be read before the instance, nor the instance
+// before the constraint.
+type Num[T Addable[T]] struct {
+	v T
+}
+
+type Addable[T any] interface {
+	int | Num[int]
+}
+
+func main() {
+	println(1)
+}

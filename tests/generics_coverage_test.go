@@ -14,6 +14,7 @@ const (
 	instances  = "Generics: instances of functions"
 	inference  = "Generics: type arguments worked out from a call"
 	expected   = "Generics: what a call expects of a function that is passed"
+	gentypes   = "Generics: types with type parameters and their methods"
 )
 
 // A bodyRule is one rule on the body of a function with type parameters, with the uses
@@ -434,9 +435,134 @@ var expectedRules = []bodyRule{
 		fails:   []string{"expected_generic_function_constraint_refused", "expected_in_another_package"},
 	},
 	{
-		section: expected, rule: "A function with type parameters that is stored or returned says which function it is with its list",
+		section: expected, rule: "A function with type parameters takes its type arguments from the function type that is expected of it wherever a type is known: a variable that is declared with its type, an assignment, a result, a field or an element of a literal, and what `append` adds",
+		accepts: []use{{"expected_generic_function_in_other_places", "var f func(int) int = Id"}, {"expected_generic_function_in_other_places", "g = Twice"}, {"expected_generic_function_in_other_places", "return Id, 1"}, {"expected_generic_function_in_other_places", "t := Table{conv: Twice, hooks: []func(float64) float64{Twice, Id}, named: map[string]func(int) int{\"id\": Id}, opt: Id}"}, {"expected_generic_function_in_other_places", "fs = append(fs, Id, Twice)"}, {"expected_generic_function_in_other_places", "var global func(int) int = Twice"}},
+		fails:   []string{"expected_generic_function_in_other_places"},
+	},
+	{
+		section: expected, rule: "Where no function type is expected, a function with type parameters that is stored says which function it is with its list",
 		accepts: []use{{"instance_as_value", "id := Id[int]"}, {"instance_as_value", "ops := Ops{double: Twice[int], echo: Id[Res]}"}},
-		fails:   []string{"expected_generic_function_outside_arguments", "instance_without_type_arguments"},
+		fails:   []string{"expected_generic_function_in_other_places", "instance_without_type_arguments"},
+	},
+	{
+		section: expected, rule: "A function literal takes what the expected function type says about its parameters wherever a type is known, as it does where it is passed",
+		accepts:     []use{{"expected_function_literal_in_other_places", "b := Box[Step]{visit: func(s Step) int {"}, {"expected_function_literal_in_other_places", "d.visit = func(f func(int) int) int {"}, {"expected_function_literal_in_other_places", "h.all = append(h.all, func(f func(int) int) int {"}, {"expected_function_literal_in_other_places", "h.by[\"k\"] = func(f func(int) int) int {"}, {"expected_function_literal_in_other_places", "return Box[func(int) int]{visit: func(f func(int) int) int {"}},
+		onlyAccepts: "what a literal may not do with a parameter that the expected type only reads is checked as where the literal is passed, and the cases of that rule hold it",
+	},
+}
+
+// typeRules has a row for each rule on a type with type parameters, on its instances
+// and on its methods.
+var typeRules = []bodyRule{
+	{
+		section: gentypes, rule: "Two instances of one type are two types, and two mentions of one instance are one type",
+		accepts: []use{{"gentype_list", "var names List[string]"}, {"gentype_in_packages", "var c box.Box[int] = b"}},
+		fails:   []string{"gentype_instances_are_different_types"},
+	},
+	{
+		section: gentypes, rule: "A type with type parameters is written with all of its type arguments, as a type and in a literal",
+		accepts: []use{{"gentype_arguments_in_expression", "p := Pair[string, int]{\"a\", 1}"}, {"gentype_list", "q := Pair[List[int], bool]{a: l, b: true}"}},
+		fails:   []string{"gentype_without_type_arguments", "type_arguments_wrong_count"},
+	},
+	{
+		section: gentypes, rule: "A type argument of a type is held to the constraint of its type parameter, and the methods use what the constraint gives",
+		accepts: []use{{"gentype_constraints", "var s Set[string] = Set[string]{}"}, {"gentype_constraints", "for i := len(s.items) - 1; i > 0 && s.items[i] < s.items[i-1]; i-- {"}},
+		fails:   []string{"type_argument_not_comparable", "type_argument_names_type_being_declared"},
+	},
+	{
+		section: gentypes, rule: "Whether an instance is copied or moved follows from what it holds with the type arguments in place",
+		accepts: []use{{"gentype_union_embedding_and_moves", "q := p"}, {"gentype_union_embedding_and_moves", "st.Push(File{name: \"a\"})"}},
+		fails:   []string{"gentype_instance_moved"},
+	},
+	{
+		section: gentypes, rule: "A type with type parameters may declare a cleanup method, and every instance then has it; the method has no type parameters of its own",
+		accepts: []use{{"gentype_constraints", "func (g inout Guard[T]) cleanup() {"}, {"gentype_methods_and_interfaces", "func (b inout Box[T]) cleanup() {"}},
+		fails:   []string{"gentype_cleanup_with_type_parameters"},
+	},
+	{
+		section: gentypes, rule: "An instance has the methods of its declaration and implements an interface with them",
+		accepts: []use{{"gentype_methods_and_interfaces", "show(b)"}, {"gentype_methods_and_interfaces", "var any Shower = Make(3.5, \"three\")"}},
+		fails:   []string{"gentype_instances_are_different_types"},
+	},
+	{
+		section: gentypes, rule: "A method of an instance that is reached through an interface, a constraint or a union is compiled for that instance, also where the instance is made inside a function with type parameters",
+		accepts:     []use{{"gentype_shapes", "Total[int](v)"}, {"gentype_union_embedding_and_moves", "println(s.Name())"}, {"gentype_union_embedding_and_moves", "return Vec[T]{x}"}, {"gentype_constraints", "println(AsLener(\"x\").Len(), AsLener(Res{id: 9}).Len())"}},
+		onlyAccepts: "which methods of an instance are compiled is the compiler's own business: no program can ask for one that is not made",
+	},
+	{
+		section: gentypes, rule: "An instance may be embedded in a struct; a type parameter may not",
+		accepts: []use{{"gentype_methods_and_interfaces", "w := Wrapper{Box: Box[int]{v: 7, name: \"inner\"}, extra: 1}"}, {"gentype_union_embedding_and_moves", "println(c.pushes, c.Len(), c.items[1])"}},
+		fails:   []string{"generic_type_parameter_embedded"},
+	},
+	{
+		section: gentypes, rule: "A type holds itself through an instance only behind a pointer or in a slice",
+		accepts: []use{{"gentype_union_embedding_and_moves", "left  *Tree[T]?"}, {"gentype_methods_and_interfaces", "next *Node[T]?"}},
+		fails:   []string{"gentype_holds_itself", "gentype_needed_by_its_constraint"},
+	},
+	{
+		section: gentypes, rule: "A type that asks for deeper instances of itself without end is stopped at 64 types deep; a method whose result is a deeper instance is made only where it is called",
+		accepts: []use{{"gentype_constraints", "func (l List[T]) Wrap() List[List[T]] {"}, {"gentype_constraints", "println(l.Len(), l.Wrap().Len())"}},
+		fails:   []string{"gentype_without_end", "gentype_without_end_through_an_interface", "gentype_method_without_end", "gentype_method_signature_too_deep", "gentype_method_called_too_deep"},
+	},
+	{
+		section: gentypes, rule: "The receiver of a method names the type parameters of its type, under any names or `_`; a name that is a type in scope is an error",
+		accepts: []use{{"gentype_receiver_names", "func (b Box[Elem]) Get() Elem {"}, {"gentype_receiver_names", "func (b Box[_]) Size() int {"}, {"gentype_receiver_names", "func (p Pair[_, Right]) Second() Right? {"}},
+		fails:   []string{"gentype_receiver_list", "gentype_receiver_names_in_messages"},
+	},
+	{
+		section: gentypes, rule: "No method is declared on an alias of an instance, nor on a type with type parameters that is declared over an interface or a pointer; the alias is the instance, with its methods",
+		accepts: []use{{"gentype_in_packages", "var i box.Ints = c"}},
+		fails:   []string{"gentype_method_on_alias_of_instance", "gentype_in_another_package", "gentype_receiver_without_methods"},
+	},
+	{
+		section: gentypes, rule: "A method may have type parameters of its own, said by the arguments, by a list, or by both; it implements no method of an interface, satisfies none of a constraint, and is no value without its list",
+		accepts: []use{{"gentype_method_with_own_type_parameters", "println(c.n, c.Scale(2), c.Scale[float64](1.5))"}, {"gentype_method_with_own_type_parameters", "a, b := m.Pair[string]((\"x\"), 2.5)"}, {"gentype_method_with_own_type_parameters", "f := c.Scale[int]"}, {"gentype_receiver_names", "s := p.Swap(2.5)"}},
+		fails:   []string{"gentype_method_is_no_interface_method"},
+	},
+	{
+		section: gentypes, rule: "A method with type parameters of its own still hides a method of the same name deeper down and makes one at its depth ambiguous, for the checker and for the program that runs; it is no `Error() string` of a panic",
+		accepts:     []use{{"gentype_own_method_keeps_its_name", "ask(\"Hidden\", Hidden{Box: Box[int]{v: 1}, Mid: Mid{Low: Low{k: 2}}})"}, {"gentype_own_method_keeps_its_name", "ask(\"Twice\", Twice{Box: Box[int]{v: 1}, Low: Low{k: 2}})"}, {"gentype_own_method_is_no_text_of_a_panic", "panic(a)"}},
+		onlyAccepts: "what a type assertion finds is seen when the program runs; that such a method implements no interface is refused in the rule before this one",
+	},
+	{
+		section: gentypes, rule: "The type arguments of a function are worked out through an instance in the type of a parameter",
+		accepts:     []use{{"gentype_methods_and_interfaces", "s := Make(\"text\", \"two\")"}, {"gentype_shapes", "println(First(p), Count(v), Total[int](v))"}, {"gentype_in_packages", "s := box.Map(b, func(n int) string {"}},
+		onlyAccepts: "what a call cannot work out is the subject of the table of inference, whose cases hold it",
+	},
+	{
+		section: gentypes, rule: "A type with type parameters may be declared over a slice, a map, a function type, an interface and a union; an enum takes none, and an alias with type parameters is not built yet",
+		accepts: []use{{"gentype_shapes", "type Vec[T any] []T"}, {"gentype_shapes", "type Dict[K comparable, V any] map[K]V"}, {"gentype_shapes", "type Fn[A, B any] func(A) B"}, {"gentype_shapes", "type Container[T any] interface {"}, {"gentype_union_embedding_and_moves", "type Either[L, R any] interface {"}},
+		fails:   []string{"type_parameters_on_enum", "type_parameters_on_alias", "type_parameters_on_local_type"},
+	},
+	{
+		section: gentypes, rule: "A type with type parameters has a shape of its own: one declared as its type parameter alone is refused",
+		accepts: []use{{"gentype_shapes", "type Vec[T any] []T"}},
+		fails:   []string{"gentype_declared_as_type_parameter"},
+	},
+	{
+		section: gentypes, rule: "An instance is a type like any other in a list of parameters or results, also where the list gives no names",
+		accepts:     []use{{"gentype_in_parameter_lists", "func (l List[T]) Split() (List[T], List[T]) {"}, {"gentype_in_parameter_lists", "type Take func(List[int]) int"}, {"gentype_in_parameter_lists", "Take(List[int], Pair[int, string]) int"}},
+		onlyAccepts: "the lists are read by the parser, and what is no type in one is an error of the tables of syntax",
+	},
+	{
+		section: gentypes, rule: "What an instance is made of does not depend on the order of the declarations",
+		accepts: []use{{"gentype_declared_after_its_use", "u.Grow(&xs)"}},
+		fails:   []string{"gentype_marks_do_not_depend_on_order"},
+	},
+	{
+		section: gentypes, rule: "What the type arguments make of a declaration must be types of the language: a result whose value and error can be told apart, a value that is not too large, a union whose members are different types",
+		accepts: []use{{"gentype_union_embedding_and_moves", "type Either[L, R any] interface {"}},
+		fails:   []string{"gentype_instance_makes_no_type"},
+	},
+	{
+		section: gentypes, rule: "Two instances are told apart by their type arguments, down to a parameter that a function type only reads; a message on two that are written alike says what sets them apart",
+		accepts: []use{{"expected_function_literal_in_other_places", "h := Hooks[func(int) int]{all: {}, by: {}}"}},
+		fails:   []string{"gentype_instances_told_apart_by_marks", "gentype_method_differs_by_marks", "gentype_function_type_from_type_argument"},
+	},
+	{
+		section: gentypes, rule: "A type with type parameters of another package keeps what it does not export and takes no method from outside",
+		accepts: []use{{"gentype_in_packages", "b := box.New(41)"}, {"gentype_in_packages", "n := Named{Box: box.New(\"name\"), id: 7}"}},
+		fails:   []string{"gentype_in_another_package"},
 	},
 }
 
@@ -465,6 +591,11 @@ func genericNamed() map[string]bool {
 			named[name] = true
 		}
 	}
+	for _, r := range typeRules {
+		for _, name := range r.fails {
+			named[name] = true
+		}
+	}
 	return named
 }
 
@@ -486,6 +617,12 @@ func TestEveryRuleOnInferenceHasItsCases(t *testing.T) {
 // of a function that is passed in the same way, with the cases named `expected_`.
 func TestEveryRuleOnExpectedFunctionsHasItsCases(t *testing.T) {
 	rulesHaveTheirCases(t, expectedRules, "expected_", "of expected function types")
+}
+
+// TestEveryRuleOnGenericTypesHasItsCases checks the table of types with type parameters
+// in the same way, with the cases named `gentype_`.
+func TestEveryRuleOnGenericTypesHasItsCases(t *testing.T) {
+	rulesHaveTheirCases(t, typeRules, "gentype_", "of types with type parameters")
 }
 
 // rulesHaveTheirCases checks one table: each rule has a run case that still holds the

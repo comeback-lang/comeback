@@ -1,0 +1,64 @@
+package main
+
+// A function literal takes what the expected function type says about its parameters
+// wherever a type is known, not only as an argument: here the fields of an instance
+// are of a type that no literal could write, since the type argument `func(int) int`
+// stands where the declaration wrote `T`.
+type Step struct {
+	n int
+}
+
+type Box[T any] struct {
+	visit func(T) int
+}
+
+type Hooks[T any] struct {
+	all []func(T) int
+	by  map[string]func(T) int
+}
+
+func (b Box[T]) Run(x T) int {
+	return b.visit(x)
+}
+
+func make[T any]() func(T) int {
+	return func(x T) int {
+		return 1
+	}
+}
+
+func visitor() Box[func(int) int] {
+	return Box[func(int) int]{visit: func(f func(int) int) int {
+		return 3
+	}}
+}
+
+func main() {
+	b := Box[Step]{visit: func(s Step) int {
+		return s.n
+	}}
+	println(b.Run(Step{n: 4}))
+	c := Box[func(int) int]{visit: func(f func(int) int) int {
+		return 2
+	}}
+	println(c.Run(func(n int) int {
+		return n
+	}))
+	var d Box[func(int) int]
+	d = visitor()
+	d.visit = func(f func(int) int) int {
+		return 5
+	}
+	println(d.visit(func(n int) int {
+		return n
+	}))
+	h := Hooks[func(int) int]{all: {}, by: {}}
+	h.all = append(h.all, func(f func(int) int) int {
+		return 6
+	})
+	h.by["k"] = func(f func(int) int) int {
+		return 7
+	}
+	println(len(h.all), len(h.by))
+	println(make[Step]()(Step{n: 1}))
+}

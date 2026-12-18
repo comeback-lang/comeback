@@ -1,0 +1,31 @@
+package main
+
+// What an instance is made of does not depend on the order of the declarations: the
+// instance `User[Step]` is asked for, behind a pointer, before `User` and `Step` are
+// read, and its field `f` only reads the `Step` it is lent all the same.
+type A struct {
+	u *User[Step]?
+}
+
+type User[T any] struct {
+	f func(T)
+	n int
+}
+
+func (u User[T]) Run(x T) {
+	u.f(x)
+}
+
+type Step mutating func()
+
+func main() {
+	var s Step = func() {
+		println("step runs")
+	}
+	u := User[Step]{f: func(g Step) {
+		g()
+	}, n: 1}
+	u.Run(s)
+	a := A{}
+	_ = a
+}

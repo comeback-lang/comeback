@@ -1,0 +1,22 @@
+package main
+
+// A type with type parameters over an interface or a pointer has no methods of its
+// own, as a plain type over one has none: the help writes the function with the type
+// parameters that it needs.
+type Getter[T any] interface {
+	Get() T
+}
+
+type Ref[T any] *T
+
+func (g Getter[T]) Twice() int {
+	return 2
+}
+
+func (r Ref[T]) Twice() int {
+	return 2
+}
+
+func main() {
+	println(1)
+}

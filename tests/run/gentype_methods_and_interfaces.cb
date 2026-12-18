@@ -1,0 +1,75 @@
+package main
+
+// An instance of a type with type parameters implements an interface with the methods
+// of its declaration, has the cleanup method the declaration gives it, may refer to
+// itself through a pointer and may be embedded. The type arguments of a function are
+// inferred through an instance: `Make("text", "two")` returns a `Box[string]`.
+type Shower interface {
+	Show() string
+}
+
+type Box[T any] struct {
+	v    T
+	name string
+}
+
+func (b Box[T]) Show() string {
+	return "box " + b.name
+}
+
+func (b inout Box[T]) Set(v sink T) {
+	b.v = v
+}
+
+func (b inout Box[T]) cleanup() {
+	println("cleanup", b.name)
+}
+
+type Node[T any] struct {
+	v    T
+	next *Node[T]?
+}
+
+type List[T any] struct {
+	head *Node[T]?
+	n    int
+}
+
+func (l inout List[T]) Push(v sink T) {
+	l.head = new(Node[T]{v: v, next: take(&l.head)})
+	l.n++
+}
+
+func (l List[T]) Len() int {
+	return l.n
+}
+
+type Wrapper struct {
+	Box[int]
+	extra int
+}
+
+func show(s Shower) {
+	println(s.Show())
+}
+
+func Make[T any](v sink T, name string) Box[T] {
+	return Box[T]{v: v, name: name}
+}
+
+func main() {
+	b := Box[int]{v: 1, name: "one"}
+	b.Set(2)
+	println(b.v, b.Show())
+	show(b)
+	s := Make("text", "two")
+	println(s.v)
+	var l List[string]
+	l.Push("a")
+	l.Push("b")
+	println(l.Len())
+	w := Wrapper{Box: Box[int]{v: 7, name: "inner"}, extra: 1}
+	println(w.Show(), w.v, w.extra)
+	var any Shower = Make(3.5, "three")
+	println(any.Show())
+}

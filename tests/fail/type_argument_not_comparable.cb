@@ -30,6 +30,7 @@ func main() {
 	var b Set[Mixed]
 	var c Set[func()]
 	var d Set[Shape]
+	_ = d
 	e := Index[map[string]int]([]map[string]int{}, map[string]int{})
 	var f Set[*int]
 	println(1)

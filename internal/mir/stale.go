@@ -1010,9 +1010,10 @@ func Implementing(p Program, iface types.Type, slot int32) ([]int32, bool) {
 			if sel.Kind != types.MethodSel || sel.Method.Sig != asked.Sig || sel.Method.Mode > asked.Mode || (sel.Method.Whole && !asked.Whole) {
 				fits = false
 			}
-			if sel.Kind == types.MethodSel && sel.Method.Unsafe {
-				// An `unsafe func` implements no method of an interface: no method
-				// table holds it, so no call through an interface value reaches it.
+			if sel.Kind == types.MethodSel && (sel.Method.Unsafe || sel.Method.Own > 0) {
+				// An `unsafe func` implements no method of an interface, and neither
+				// does a method with type parameters of its own: no method table
+				// holds it, so no call through an interface value reaches it.
 				fits = false
 			}
 			if asked.Name == wanted {

@@ -834,6 +834,9 @@ func (c *checker) methodElsewhere(fi int32, base int32, q int32) {
 		param = c.tree.Name(recv.A)
 	}
 	own := "My" + o.Name
+	// For a type with type parameters, a function or a type over it declares them
+	// as the type does.
+	list, taken := c.asDeclared(obj, written)
 	d := diag.Diagnostic{
 		Code:    diag.MethodOnOtherPackage,
 		Message: "a method cannot be declared on `" + written + "`, a type of another package",
@@ -841,8 +844,8 @@ func (c *checker) methodElsewhere(fi int32, base int32, q int32) {
 		Related: []diag.Label{{Span: c.span(o.Ident), Text: "`" + o.Name + "` is declared here, and its methods are declared in the same package"}},
 		Notes:   []string{"if a package could add methods to the types of another, it could change what those types do in all of the program, and two packages could give one type two methods of one name"},
 		Help: []string{
-			"write a function that takes the value: `func " + name + "(" + param + " " + written + ", ...)`",
-			"or declare a type of this package over it, `type " + own + " " + written + "`, and declare the method on `" + own + "`; a value converts between the two where the conversion is written",
+			"write a function that takes the value: `func " + name + list + "(" + param + " " + taken + ", ...)`",
+			"or declare a type of this package over it, `type " + own + list + " " + taken + "`, and declare the method on `" + own + "`; a value converts between the two where the conversion is written",
 		},
 	}
 	if p.Builtin {
@@ -944,7 +947,10 @@ func (c *checker) twins(d *diag.Diagnostic, found types.Type, target types.Type,
 			return true
 		}
 	}
-	if found != types.Invalid && target != types.Invalid && found != target && T.Kind(found) != types.KindNamed && T.Kind(target) != types.KindNamed && c.typeName(found) == c.typeName(target) {
+	// An instance of a type is told from another by its type arguments, as a type
+	// without a name is by its parts.
+	unnamed := found != types.Invalid && target != types.Invalid && (T.Kind(found) != types.KindNamed || T.Origin(found) != types.Invalid) && (T.Kind(target) != types.KindNamed || T.Origin(target) != types.Invalid)
+	if unnamed && found != target && c.typeName(found) == c.typeName(target) {
 		// Two types without a name that are written alike: what tells them apart is
 		// a name in them that is not exported, which belongs to the package that
 		// wrote it.

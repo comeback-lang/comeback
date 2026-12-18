@@ -1,0 +1,36 @@
+error[E0402]: `a` is of type `Pair[int, int]`, but variable `b` is `Pair[int, string]`
+  at fail/gentype_instances_are_different_types.cb:20:28
+   |
+20 |     var b Pair[int, string] = a
+   |           ~~~~~~~~~~~~~~~~~ variable `b` is declared here
+   |                               ^ expected `Pair[int, string]`, found `Pair[int, int]`
+
+error[E0606]: `Pair[int, int]` does not implement `Lener`: it has no method `Len`
+  at fail/gentype_instances_are_different_types.cb:21:16
+   |
+13 |     Len() int
+   |     ~~~~~~~~~ the interface asks for `Len() int`
+  ...
+21 |     var l Lener = a
+   |           ~~~~~ variable `l` is declared here
+   |                   ^ this is of type `Pair[int, int]`, and variable `l` is a `Lener`
+   |
+help: declare the method on `Pair`, for every instance of it: `func (x Pair[A, B]) Len() int { ... }`
+
+error[E0402]: `Set[int]{}` is of type `Set[int]`, but variable `s` is `Set[string]`
+  at fail/gentype_instances_are_different_types.cb:22:22
+   |
+22 |     var s Set[string] = Set[int]{}
+   |           ~~~~~~~~~~~ variable `s` is declared here
+   |                         ^^^^^^^^^^ expected `Set[string]`, found `Set[int]`
+
+error[E0425]: values of type `Pair[func(), int]` cannot be compared with `==`
+  at fail/gentype_instances_are_different_types.cb:25:12
+   |
+25 |     println(f == g, b.b, l.Len(), len(s))
+   |               ^^ `==` is not defined on `Pair[func(), int]`
+   |
+note: slices and maps have no `==`, and neither has a struct or an array that holds one
+help: compare the lengths and then the elements, one by one
+
+cb: found 4 errors; run `cb explain E0402` to read more about the first

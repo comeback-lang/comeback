@@ -292,8 +292,9 @@ func (l *lowerer) funcLit(node int32) mir.Operand {
 // namedFunc returns the function a name stands for where it is used as a value, or
 // -1.
 func (l *lowerer) namedFunc(node int32) int32 {
-	if at := l.info.Inst[node]; at != 0 {
-		// A function with type parameters, with its type arguments.
+	if at := l.info.Inst[node]; at != 0 && !l.info.Funcs[at-1].Method {
+		// A function with type parameters, with its type arguments. A method of an
+		// instance of a type is selected on a value, and is no function by itself.
 		return l.funcFor(at - 1)
 	}
 	if l.tree.Node(node).Kind != syntax.NodeIdent {
@@ -476,6 +477,7 @@ func (l *lowerer) dispatch(held int32, ut types.Type, name string, pkg int32, co
 		if own.Kind != types.MethodSel {
 			broken("a member of a union without a method the union lists")
 		}
+		own = l.reached(own)
 		method := l.info.Funcs[own.Method.Func]
 		place := mir.Payload(held, i)
 		for _, field := range own.Path {

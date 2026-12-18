@@ -1,0 +1,20 @@
+package main
+
+// A type with type parameters is not declared as one of them and nothing more: what a
+// declared type may do is checked once, and such a type would be a struct for one type
+// argument and an interface or a pointer for another.
+type Tagged[T any] T
+
+func (t Tagged[T]) Tag() string {
+	return "tagged"
+}
+
+type Second[A, B any] (B)
+
+type Opt[T any] T?
+
+func main() {
+	var o Opt[int] = 1
+	var t Tagged[error]
+	println(o or { 0 }, t.Tag())
+}

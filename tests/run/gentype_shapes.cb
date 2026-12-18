@@ -1,0 +1,102 @@
+package main
+
+// Types with type parameters over a slice, a map, an optional in a struct and a
+// function type; an interface with a type parameter; instances as members of a union,
+// in a type switch, compared with `==` and converted to.
+type Vec[T any] []T
+
+func (v Vec[T]) Len() int {
+	return len(v)
+}
+
+func (v inout var Vec[T]) Add(x sink T) {
+	v = append(v, x)
+}
+
+type Dict[K comparable, V any] map[K]V
+
+func (d Dict[K, V]) Has(k K) bool {
+	if _ := &d[k] {
+		return true
+	}
+	return false
+}
+
+type Opt[T any] struct {
+	v T?
+}
+
+func (o Opt[T]) IsSome() bool {
+	if _ := &o.v {
+		return true
+	}
+	return false
+}
+
+type Fn[A, B any] func(A) B
+
+type Container[T any] interface {
+	Len() int
+	Add(x sink T)
+}
+
+type Pair[A, B any] struct {
+	a A
+	b B
+}
+
+type Shape interface {
+	Pair[int, int] | Vec[int]
+}
+
+func First[A, B copyable](p Pair[A, B]) A {
+	return p.a
+}
+
+func Count[T any](v Vec[T]) int {
+	return v.Len()
+}
+
+func Total[T any, C interface{ Len() int }](c C) int {
+	return c.Len()
+}
+
+func describe(x any) string {
+	switch v := x.(type) {
+	case Pair[int, string]:
+		return "pair of int and string " + v.b
+	case Vec[int]:
+		return "vec of int"
+	}
+	return "other"
+}
+
+func main() {
+	var v Vec[int]
+	v.Add(1)
+	v.Add(2)
+	println(v.Len(), v[0]+v[1], len(v))
+	d := Dict[string, int]{"a": 1}
+	println(d.Has("a"), d.Has("b"), d["a"] or { 0 })
+	o := Opt[string]{v: "x"}
+	println(o.IsSome())
+	var f Fn[int, string] = func(n int) string {
+		return "n"
+	}
+	println(f(1))
+	p := Pair[int, string]{a: 4, b: "four"}
+	println(First(p), Count(v), Total[int](v))
+	println(describe(p), describe(v), describe(1))
+	q := Pair[int, int]{a: 1, b: 2}
+	r := Pair[int, int]{a: 1, b: 2}
+	println(q == r)
+	var s Shape = q
+	switch w := s.(type) {
+	case Pair[int, int]:
+		println("pair", w.a)
+	case Vec[int]:
+		println("vec")
+	}
+	w := Vec[string]([]string{"a", "b"})
+	println(w.Len())
+}

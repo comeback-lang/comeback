@@ -1,0 +1,22 @@
+package main
+
+// A type whose instances ask for deeper instances of it without end: the limit of 64
+// types deep stands in for a check that would have to follow every type argument.
+type Grow[T any] struct {
+	next *Grow[[]T]?
+}
+
+type P[T any] struct {
+	q *Q[[]T]?
+}
+
+type Q[T any] struct {
+	p *P[T]?
+	x *P[map[int]T]?
+}
+
+func main() {
+	var g Grow[int]
+	var p P[string]
+	_, _ = g, p
+}

@@ -1,0 +1,26 @@
+package main
+
+// A type argument that grows inside an interface type grows as any other does.
+
+type A[T any] struct {
+	next *A[interface{ M() T }]?
+}
+
+type B[T any] struct {
+	next *B[interface{ int | []T }]?
+}
+
+func grow[T any](n int) int {
+	if n == 0 {
+		return 0
+	}
+	return grow[interface{ M() T }](n - 1)
+}
+
+func main() {
+	var a A[int]
+	_ = a.next == none
+	var b B[int]
+	_ = b.next == none
+	println(grow[int](3))
+}

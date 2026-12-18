@@ -44,7 +44,7 @@ func (t Table) method(x Type, name string) (Method, bool) {
 	if t.types[x].kind != KindNamed {
 		return Method{}, false
 	}
-	for i := t.types[x].methods; i >= 0; i = t.methods[i].next {
+	for i := t.types[t.declared(x)].methods; i >= 0; i = t.methods[i].next {
 		if t.methods[i].Name == name {
 			return t.methods[i], true
 		}
@@ -60,7 +60,7 @@ const bySpelling = int32(-2)
 // x, whichever package declares it. It serves the names that the language itself gives
 // a meaning, the cleanup method for one, and the messages that say what a name would
 // have been had it been in reach; a name that a program writes is found by LookupFrom.
-func (t Table) Lookup(x Type, name string) Selection {
+func (t *Table) Lookup(x Type, name string) Selection {
 	return t.lookup(x, name, bySpelling)
 }
 
@@ -68,14 +68,14 @@ func (t Table) Lookup(x Type, name string) Selection {
 // package, or asked for by an interface of that package. A name that is not exported
 // belongs to the package that declares it: the `run` of one package and the `run` of
 // another are two names, and neither hides the other nor makes the other ambiguous.
-func (t Table) LookupFrom(x Type, name string, pkg int32) Selection {
+func (t *Table) LookupFrom(x Type, name string, pkg int32) Selection {
 	return t.lookup(x, name, pkg)
 }
 
 // lookup finds a name by Go's rule: the shallowest one wins, and two at the same depth
 // are ambiguous. A type that is embedded by two paths of the same depth is there
 // twice, so what is found in it, or below it, is ambiguous as well.
-func (t Table) lookup(x Type, name string, pkg int32) Selection {
+func (t *Table) lookup(x Type, name string, pkg int32) Selection {
 	// same reports whether the name, declared by a package, is the name looked for.
 	same := func(declared int32) bool {
 		return pkg == bySpelling || Exported(name) || declared == pkg
@@ -108,6 +108,10 @@ func (t Table) lookup(x Type, name string, pkg int32) Selection {
 				done = append(done, c.typ)
 				twice = times[c.typ] > 1
 				if m, ok := t.method(c.typ, name); ok && same(t.declaring(c.typ)) {
+					if o := t.types[c.typ].origin; o != Invalid && o != c.typ && !t.backend {
+						// A method of an instance, as the instance has it.
+						m.Sig = t.Subst(m.Sig, t.TypeArgs(o), t.TypeArgs(c.typ))
+					}
 					sel := Selection{Kind: MethodSel, Path: c.path, Recv: c.typ, Method: m, Pkg: t.declaring(c.typ)}
 					found = append(found, sel)
 					if twice {

@@ -1,0 +1,23 @@
+error[E0402]: `a` is of type `Box[func(Step)]`, but parameter `b` of `use` is `Box[func(Step)]`
+  at fail/gentype_instances_told_apart_by_marks.cb:29:6
+   |
+21 | func use(b Box[func(Step)]) {
+   |          ~ parameter `b` of `use` is declared here
+  ...
+29 |     use(a)
+   |         ^ expected `Box[func(Step)]`, found `Box[func(Step)]`
+   |
+note: the two types are written alike, and they are two types: in one of them a function type has a parameter that the function only reads and never calls, and in the other the function may call it
+note: a function type gets such a parameter from a function with type parameters that writes the parameter with a type parameter: code that is written for every type calls no value of such a type; no type that a program writes says so
+
+error[E0402]: `wrap(func(g Step) {}, 3)` is of type `Box[func(Step)]`, but variable `c` is `Box[func(Step)]`
+  at fail/gentype_instances_told_apart_by_marks.cb:30:26
+   |
+30 |     var c Box[func(Step)] = wrap(func(g Step) {}, 3)
+   |           ~~~~~~~~~~~~~~~ variable `c` is declared here
+   |                             ^^^^^^^^^^^^^^^^^^^^^^^^ expected `Box[func(Step)]`, found `Box[func(Step)]`
+   |
+note: the two types are written alike, and they are two types: in one of them a function type has a parameter that the function only reads and never calls, and in the other the function may call it
+note: a function type gets such a parameter from a function with type parameters that writes the parameter with a type parameter: code that is written for every type calls no value of such a type; no type that a program writes says so
+
+cb: found 2 errors; run `cb explain E0402` to read more about the first

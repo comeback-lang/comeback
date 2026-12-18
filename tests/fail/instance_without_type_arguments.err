@@ -7,7 +7,7 @@ error[E1406]: `Id` is no value without its type arguments
 19 |     f := Id
    |          ^^ a function with type parameters, used as a value
    |
-note: a function with type parameters stands for one function for each list of type arguments, so the value has to say which one it is; cb works the type arguments out only where the function is called, or where it is passed for a parameter whose function type says them
+note: a function with type parameters stands for one function for each list of type arguments, so the value has to say which one it is; cb works the type arguments out only where the function is called, or where a function type that says them is expected of it, as for a parameter or a variable that is declared with its type
 help: write the type arguments in brackets: `Id[T]`, with a type for `T`
 
 error[E0402]: `Id` is a `func(_ sink T) T` for every `T`, but parameter `f` of `apply` is `func(int) int`
@@ -19,20 +19,20 @@ error[E0402]: `Id` is a `func(_ sink T) T` for every `T`, but parameter `f` of `
 20 |     n := apply(Id)
    |                ^^ no type arguments make `Id` a `func(int) int`
    |
-note: where a function with type parameters is passed as an argument, cb works its type arguments out from the type of the parameter: the instance is the one that is of that type, and here there is none
+note: where a function type is expected of a function with type parameters, cb works its type arguments out from that type: the instance is the one that is of that type, and here there is none
 note: parameter 1 of `Id` is `sink`, and that of a `func(int) int` is in the default mode: the mode of a parameter is a part of a function type
 
-error[E1406]: `Id` is no value without its type arguments
+error[E0402]: `Id` is a `func(_ sink T) T` for every `T`, but variable `g` is `func(int) int`
   at fail/instance_without_type_arguments.cb:21:24
    |
  6 | func Id[T any](x sink T) T {
-   |      ~~ `Id` is declared with 1 type parameter here
+   |      ~~ `Id` is declared here
   ...
 21 |     var g func(int) int = Id
-   |                           ^^ a function with type parameters, used as a value
+   |                           ^^ no type arguments make `Id` a `func(int) int`
    |
-note: a function with type parameters stands for one function for each list of type arguments, so the value has to say which one it is; cb works the type arguments out only where the function is called, or where it is passed for a parameter whose function type says them
-help: write the type arguments in brackets: `Id[T]`, with a type for `T`
+note: where a function type is expected of a function with type parameters, cb works its type arguments out from that type: the instance is the one that is of that type, and here there is none
+note: parameter 1 of `Id` is `sink`, and that of a `func(int) int` is in the default mode: the mode of a parameter is a part of a function type
 
 error[E1406]: `Pair[string]` is no value without the rest of its type arguments
   at fail/instance_without_type_arguments.cb:22:11

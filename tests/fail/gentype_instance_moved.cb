@@ -1,0 +1,26 @@
+package main
+
+// Whether an instance is a copy type or a move type follows from what it holds once
+// the type arguments are in place: a `Pair[int, int]` is copied, a `Pair[File, int]`
+// is moved.
+type File struct {
+	name string
+}
+
+func (f inout File) cleanup() {
+	println("close", f.name)
+}
+
+type Pair[A, B any] struct {
+	a A
+	b B
+}
+
+func main() {
+	c := Pair[int, int]{a: 1, b: 2}
+	d := c
+	println(c.a, d.a)
+	p := Pair[File, int]{a: File{name: "a"}, b: 1}
+	q := p
+	println(p.b, q.b)
+}

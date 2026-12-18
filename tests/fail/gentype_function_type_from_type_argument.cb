@@ -1,0 +1,23 @@
+package main
+
+// A function type that a type argument puts where a declaration wrote a type parameter
+// is the plain function type, and the same type written as the type of a parameter is
+// a `mutating func`. No type that a program writes is then the type of the field; the
+// message says so, and a literal that leaves its type out takes it.
+type Hooks[T any] struct {
+	all []func(T) int
+	one func(T) int
+}
+
+func main() {
+	fine := Hooks[func(int) int]{all: {}, one: func(f func(int) int) int {
+		return f(1)
+	}}
+	var e func(func(int) int) int = fine.one
+	h := Hooks[func(int) int]{all: []func(func(int) int) int{}, one: func(f func(int) int) int {
+		return f(2)
+	}}
+	println(len(fine.all), len(h.all), e(func(n int) int {
+		return n
+	}))
+}
