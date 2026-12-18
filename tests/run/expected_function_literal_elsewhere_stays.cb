@@ -1,0 +1,47 @@
+package main
+
+// Where the expected type says nothing else than the literal, the literal is what it
+// is written as: a parameter of a function type is lent to be called, and is called.
+type Step mutating func() int
+
+func run(g func(Step)) {
+	g(counter())
+}
+
+func over(xs []int, g func(f func(int))) {
+	for _, x := range xs {
+		g(func(n int) { println("got", n+x) })
+	}
+}
+
+func Each[A any](xs []A, g func(A)) {
+	for _, x := range &xs {
+		g(x)
+	}
+}
+
+func counter() Step {
+	n := 0
+	return func() int {
+		n++
+		return n
+	}
+}
+
+func main() {
+	// No type parameter anywhere: `s` is a `Step` that is lent to be called.
+	run(func(s Step) { println(s(), s()) })
+	total := 0
+	over([]int{10, 20}, func(f func(int)) {
+		f(1)
+		total++
+	})
+	println(total)
+	// A type argument that is no function: nothing changes for the literal.
+	Each([]int{1, 2}, func(n int) { println(n) })
+	Each([]string{"a"}, func(s string) { println(s) })
+	// A literal that is kept first is of the type it is written as, and fits where
+	// that type is expected.
+	keep := func(s Step) { println("kept", s()) }
+	run(keep)
+}

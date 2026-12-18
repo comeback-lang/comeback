@@ -1,6 +1,7 @@
 package mir
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/comeback-lang/comeback/internal/source"
@@ -354,5 +355,54 @@ func TestOwnershipRules(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			named(t, p, c.wants)
 		})
+	}
+}
+
+// TestFunctionLentForReadingIsNotCalledLater: a function that a parameter holds for
+// reading only is lent to no deferred call and to no function value that may call it,
+// as it is lent to no call that may. The deferred call that only reads it is right.
+func TestFunctionLentForReadingIsNotCalledLater(t *testing.T) {
+	const wants = "to be called, a function that was lent for reading"
+	build := func(reads bool) Program {
+		table := types.New()
+		step := table.Mutating(table.Func([]types.Type{}, []types.Mode{}, []bool{}, false, table.Tuple([]types.Type{types.Int})))
+		later := Func{
+			Name:   "main.run.defer1",
+			Params: []int32{0},
+			Locals: []Local{
+				{Kind: LocalParam, Name: "s", Type: step, Dependent: true, ReadOnly: reads},
+				{Kind: LocalTemp, Type: types.Int},
+			},
+			Blocks: []Block{{Stmts: []Stmt{}, Term: Term{Kind: TermReturn}}},
+		}
+		run := Func{
+			Name:   "main.run",
+			Params: []int32{0},
+			Locals: []Local{
+				{Kind: LocalParam, Name: "s", Type: step, Dependent: true, ReadOnly: true},
+				{Kind: LocalTemp, Type: types.Int, Dependent: true},
+			},
+			Blocks: []Block{{
+				Stmts: []Stmt{
+					{Kind: StmtAssign, Rv: RvDefer, Dest: LocalPlace(1), Func: 0, Args: []Operand{Copy(LocalPlace(0), step)}, Passes: []PassKind{PassLend}},
+				},
+				Term: Term{Kind: TermReturn},
+			}},
+		}
+		return Program{Types: table, File: source.New("later.cb", ""), Funcs: []Func{later, run}, Globals: []Global{}, Start: []int32{}, Main: 1}
+	}
+	found := func(p Program) bool {
+		for _, problem := range Verify(p) {
+			if strings.Contains(problem, wants) {
+				return true
+			}
+		}
+		return false
+	}
+	if !found(build(false)) {
+		t.Error("a deferred call that may call a function is lent one that was lent for reading, and the verifier does not say so")
+	}
+	if found(build(true)) {
+		t.Error("a deferred call that only reads a function is refused the one that was lent for reading")
 	}
 }

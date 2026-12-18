@@ -1,0 +1,32 @@
+package main
+
+// Only a function literal that is written where the function type is expected takes
+// its parameter types from it. A literal that is kept in a variable first, and a
+// function that is declared, are of the type they are written as: a function that
+// may call the `Step` it is given, which is no function that only reads it.
+type Step mutating func() int
+
+func Each[A any](xs []A, g func(A)) {
+	for _, x := range &xs {
+		g(x)
+	}
+}
+
+func counter() Step {
+	n := 0
+	return func() int {
+		n++
+		return n
+	}
+}
+
+func see(s Step) {
+	println("see")
+}
+
+func main() {
+	steps := []Step{counter(), counter()}
+	kept := func(s Step) { println("kept") }
+	Each(steps, kept)
+	Each(steps, see)
+}

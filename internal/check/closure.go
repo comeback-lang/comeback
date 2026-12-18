@@ -278,6 +278,10 @@ func (c *checker) funcLit(node int32) operand {
 	obj := c.add(Object{Kind: ObjFunc, Func: fi})
 	c.info.Funcs = append(c.info.Funcs, Func{Decl: node, Object: obj, Lit: true, Outer: c.fn, Pkg: c.at, File: c.file})
 	c.signature(fi)
+	if c.wantLit == node+1 {
+		c.shapeLit(fi, c.fromLit(fi, c.wantType, c.wantOpen), c.wantFor)
+	}
+	c.wantLit = 0
 	writes := len(c.litWrites)
 	saved := c.enter(fi)
 	c.open()
@@ -316,6 +320,220 @@ func (c *checker) funcLit(node int32) operand {
 		c.heldLit = fi + 1
 	}
 	return operand{mode: modeValue, typ: sig}
+}
+
+// expecting says that node is read where the type t is expected by what, which a message
+// can name, as in "parameter `g` of `Each[Step]`". It matters when node is a function
+// literal and t a function type: see shapeLit.
+func (c *checker) expecting(node int32, t types.Type, open []types.Type, what string) {
+	c.wantLit = 0
+	if inner := c.strip(node); t != types.Invalid && c.tree.Node(inner).Kind == syntax.NodeFuncLit {
+		c.wantLit, c.wantType, c.wantOpen, c.wantFor = inner+1, t, open, what
+	}
+}
+
+// wordWritten adds, to a message on a function literal of the wrong type, the
+// parameters that the literal writes `mutating func` where the type that is expected
+// has the function type without the word: the literal would have taken the plain
+// type, had it not written the word (see shapeLit).
+func (c *checker) wordWritten(d *diag.Diagnostic, node int32, target types.Type) {
+	T := &c.info.Types
+	lit := c.strip(node)
+	if c.tree.Node(lit).Kind != syntax.NodeFuncLit || target == types.Invalid {
+		return
+	}
+	w := T.Underlying(target)
+	if T.Kind(w) == types.KindOptional {
+		w = T.Underlying(T.Elem(w))
+	}
+	if T.Kind(w) != types.KindFunc {
+		return
+	}
+	w = T.Promising(w)
+	for fi := range c.info.Funcs {
+		f := c.info.Funcs[fi]
+		if !f.Lit || f.Decl != lit || len(f.Params) != T.Count(w) {
+			continue
+		}
+		for i, p := range f.Params {
+			o := c.info.Objects[p]
+			wi := T.At(w, i)
+			if o.Type == types.Invalid || wi == types.Invalid || o.Mode != types.ModeDefault || T.ParamMode(w, i) != types.ModeDefault {
+				continue
+			}
+			if c.sameButWord(T.Unmarked(o.Type), T.Unmarked(wi)) {
+				d.Help = append(d.Help, "the parameter `"+c.asWritten(p)+"` is given a `"+c.typeName(wi)+"`, a function that changes nothing it captured: write its type without `mutating`, and the literal is of the type that is expected")
+			}
+		}
+	}
+}
+
+// readParam returns the parameter of a function literal that is lent to it for reading
+// only (see shapeLit) and that obj is, or that obj is a borrow of; 0 when obj is
+// neither.
+func (c *checker) readParam(obj int32) int32 {
+	o := c.info.Objects[obj]
+	if o.Borrow && !o.Param && o.Source != 0 {
+		obj = o.Source
+		o = c.info.Objects[obj]
+	}
+	if o.Param && o.NoCall && o.Func >= 0 && c.litFor[o.Func] != "" {
+		return obj
+	}
+	return 0
+}
+
+// readsOnly adds, to a message on a call through a parameter of a function literal that
+// took the reading of the function type it was expected as, where the parameter is,
+// why it is only read and what to do. o is the parameter, with its name as written.
+func (c *checker) readsOnly(d *diag.Diagnostic, o Object) {
+	what := c.litFor[o.Func]
+	d.Related = []diag.Label{{Span: c.span(o.Ident), Text: "`" + o.Name + "` is a parameter of a function literal that is passed for " + what}}
+	d.Notes = append(d.Notes, "the type of "+what+" comes from a function that is written with a type parameter where `"+o.Name+"` is a `"+c.typeName(o.Type)+"`. Code that is written for every type only reads a value of that type, and promises so to whoever calls it; the function that is passed keeps the promise, so it may not call what it is given")
+	d.Help = []string{"where the functions have to be called, do it in a function whose parameter is written with the type itself, such as `" + o.Name + " " + c.typeName(o.Type) + "`, and not with a type parameter"}
+}
+
+// fromLit returns the function type want, which is expected of the literal fi, with the
+// type parameters that nothing has said yet (open) replaced by what the parameters of
+// the literal say they are. A literal that is written before the argument that says a
+// type parameter says it itself, and what it says is fixed as every type that is
+// compared as written is; so the type that the instance will have for the literal is
+// known here, and the literal is shaped for it as for a type that was known before.
+// The parameter that is written `f func(int)` says the plain type that it writes.
+//
+// Where an argument that comes later says another type, the call is refused as for
+// any two arguments that disagree. The literal is then checked for a type that no
+// instance has, which costs nothing: what it was shaped for is the stricter reading.
+func (c *checker) fromLit(fi int32, want types.Type, open []types.Type) types.Type {
+	T := &c.info.Types
+	f := c.info.Funcs[fi]
+	if len(open) == 0 || f.Sig == types.Invalid || !T.Mentions(want) {
+		return want
+	}
+	w := T.Underlying(want)
+	if T.Kind(w) == types.KindOptional {
+		w = T.Underlying(T.Elem(w))
+	}
+	if T.Kind(w) != types.KindFunc || T.Count(w) != len(f.Params) {
+		return want
+	}
+	bound, fixed := nothingSaid(len(open))
+	// A parameter that writes its type in full says it first: one that is written
+	// `f func(int)` says the plain type only where no other parameter says more.
+	for _, plain := range []bool{false, true} {
+		for i, p := range f.Params {
+			o := c.info.Objects[p]
+			wi, have := T.At(w, i), o.Type
+			if have == types.Invalid || wi == types.Invalid || !T.Mentions(wi) || c.saidPlain(p) != plain {
+				continue
+			}
+			if plain && T.Kind(have) == types.KindOptional {
+				have = T.Optional(T.Promising(T.Elem(have)))
+			} else if plain {
+				have = T.Promising(have)
+			}
+			before, was := types.CopyOf(bound), copyFlags(fixed)
+			if !T.Unify(wi, have, open, bound, fixed, false) {
+				for k := range bound {
+					bound[k], fixed[k] = before[k], was[k]
+				}
+			}
+		}
+	}
+	from, to := []types.Type{}, []types.Type{}
+	for k, p := range open {
+		if bound[k] != types.Invalid {
+			from, to = append(from, p), append(to, bound[k])
+		}
+	}
+	return T.Subst(want, from, to)
+}
+
+// shapeLit gives the parameters of a function literal what the function type that is
+// expected where the literal is written says about them, wherever the two are written
+// alike. Two things about a parameter have no spelling, so that a literal could never
+// be of a type that says them:
+//
+//   - That a function of the type only reads the parameter (the mark that type
+//     arguments make, see types.Reading). The parameter of the literal is then lent
+//     for reading only, and the body may not call it.
+//   - That a parameter in the default mode is a function that changes nothing it
+//     captured: `f func(int)` written as a parameter is a `mutating func(int)`, and
+//     a type argument put where a template wrote a type parameter is the plain type.
+//     The parameter of the literal is then of the plain type, unless the literal
+//     writes the word `mutating` itself.
+//
+// Everything else about the literal stays as it is written, and a literal that is not
+// written alike is refused where it is passed, as before.
+func (c *checker) shapeLit(fi int32, want types.Type, what string) {
+	T := &c.info.Types
+	f := c.info.Funcs[fi]
+	w := T.Underlying(want)
+	if T.Kind(w) == types.KindOptional {
+		// An optional callback: the literal is wrapped for it.
+		w = T.Underlying(T.Elem(w))
+	}
+	w = T.Promising(w)
+	if f.Sig == types.Invalid || T.Kind(w) != types.KindFunc || T.Count(w) != len(f.Params) || T.Variadic(w) != T.Variadic(f.Sig) {
+		return
+	}
+	ptypes, modes, wholes, reads := []types.Type{}, []types.Mode{}, []bool{}, []bool{}
+	took := false
+	for i, p := range f.Params {
+		o := c.info.Objects[p]
+		wi := T.At(w, i)
+		read := false
+		if o.Type != types.Invalid && wi != types.Invalid && T.ParamMode(w, i) == o.Mode && o.Mode == types.ModeDefault {
+			if alike := T.Unmarked(o.Type) == T.Unmarked(wi); o.Type != wi && (alike || (c.saidPlain(p) && c.sameButWord(T.Unmarked(o.Type), T.Unmarked(wi)))) {
+				// Written alike: the parameter is of the type that is expected,
+				// which is the type of every value the literal is called with.
+				o.Type = wi
+				c.info.TypeOf[o.Ident] = wi
+				took = true
+			}
+			if o.Type == wi && T.ParamReads(w, i) {
+				o.NoCall, read, took = true, true, true
+			}
+			c.info.Objects[p] = o
+		}
+		ptypes = append(ptypes, o.Type)
+		modes = append(modes, o.Mode)
+		wholes = append(wholes, o.Whole)
+		reads = append(reads, read)
+	}
+	if !took {
+		return
+	}
+	c.info.Funcs[fi].Sig = T.Reading(T.Func(ptypes, modes, wholes, T.Variadic(f.Sig), T.Results(f.Sig)), reads)
+	c.litFor[fi] = what
+}
+
+// saidPlain reports whether a parameter is written with a function type, or an
+// optional of one, that does not have the word `mutating`: the type of such a
+// parameter in the default mode is a `mutating func` by the rule on parameters, not
+// by what the program wrote.
+func (c *checker) saidPlain(param int32) bool {
+	group, known := c.paramGroup[c.info.Objects[param].Ident]
+	if !known {
+		return false
+	}
+	node := c.strip(c.tree.Node(group).B)
+	if n := c.tree.Node(node); n.Kind == syntax.NodeOptionalType {
+		node = c.strip(n.A)
+	}
+	n := c.tree.Node(node)
+	return n.Kind == syntax.NodeFuncType && n.Flag&syntax.FlagMutating == 0
+}
+
+// sameButWord reports whether the type have, of a parameter in the default mode, is
+// the type want with the word `mutating` that the rule on parameters adds: for a
+// function type, and for an optional of one.
+func (c *checker) sameButWord(have types.Type, want types.Type) bool {
+	T := &c.info.Types
+	if T.Kind(want) == types.KindOptional && T.Kind(have) == types.KindOptional {
+		have, want = T.Elem(have), T.Elem(want)
+	}
+	return T.Kind(want) == types.KindFunc && !T.IsMutating(want) && have == T.Mutating(want)
 }
 
 // captures finds the places of the functions around a literal that its body uses. A
@@ -700,6 +918,11 @@ func (c *checker) lentInside(obj int32) bool {
 	if !src.Param || src.Mode != types.ModeDefault || T.Under(src.Type) != types.KindOptional || !T.HoldsMutating(src.Type) {
 		return false
 	}
+	if src.NoCall {
+		// A parameter of a function literal that is lent to it for reading only
+		// (see shapeLit): nothing it holds is called.
+		return false
+	}
 	if src.Func >= 0 && c.info.Funcs[src.Func].Recv == o.Source {
 		return false
 	}
@@ -781,6 +1004,14 @@ func (c *checker) alone(node int32, f operand, doing string) bool {
 		d.Notes = append(d.Notes, "a function that is passed for a parameter is lent to be called, which counts as a call")
 	}
 	switch {
+	case o.Param && o.NoCall:
+		// A parameter of a function literal that took the reading of the function
+		// type it was expected as: the function that calls the literal promised
+		// that the value is only read.
+		d.Message = "`" + c.text(node) + "` cannot be " + doing + ": `" + o.Name + "` is lent to this function literal for reading only"
+		c.readsOnly(&d, o)
+		c.report(d)
+		return false
 	case o.Func == -1 && !c.starting():
 		d.Message = "`" + c.text(node) + "` cannot be " + doing + ": it is held in the package variable `" + o.Name + "`, which is read only once the program is initialized"
 		d.Related = []diag.Label{{Span: c.span(o.Ident), Text: "`" + o.Name + "` is a package variable"}}
@@ -818,6 +1049,22 @@ func (c *checker) alone(node int32, f operand, doing string) bool {
 		}
 		d.Message = "`" + c.text(node) + "` cannot be " + doing + ": it is reached through " + what
 		d.Related = []diag.Label{{Span: c.span(o.Ident), Text: "`" + o.Name + "` is declared here"}}
+		if lit := c.readParam(f.root); lit != 0 {
+			// A parameter of a function literal that holds such a function, and
+			// that the type which is expected of the literal only reads: declared
+			// `inout`, the literal would be of another type than the one expected.
+			p := c.info.Objects[lit]
+			p.Name = c.asWritten(lit)
+			d.Message = "`" + c.text(node) + "` cannot be " + doing + ": it is reached through the parameter `" + p.Name + "`, which is lent to this function literal for reading only"
+			if lit != f.root && direct {
+				d.Message = "`" + c.text(node) + "` cannot be " + doing + ": it is a borrow of the parameter `" + p.Name + "`, which is lent to this function literal for reading only"
+			} else if lit != f.root {
+				d.Message = "`" + c.text(node) + "` cannot be " + doing + ": it is reached through `" + o.Name + "`, a borrow of the parameter `" + p.Name + "`, which is lent to this function literal for reading only"
+			}
+			c.readsOnly(&d, p)
+			c.report(d)
+			return false
+		}
 		if o.Param {
 			d.Help = []string{c.modeHelp(f.root, types.ModeInout)}
 		}

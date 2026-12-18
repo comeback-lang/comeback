@@ -256,10 +256,29 @@ func (t Table) Depth(x Type) int {
 }
 
 // Subst returns x with every type parameter of params replaced by the type argument at
-// the same position of args. It is the one place that knows how a type is put together
-// from others. A type that mentions none of the parameters is returned as it is.
+// the same position of args. A type that mentions none of the parameters is returned
+// as it is.
 func (t *Table) Subst(x Type, params []Type, args []Type) Type {
-	if len(params) == 0 || !t.Mentions(x) {
+	return t.remake(x, params, args, false)
+}
+
+// Unmarked returns x without the mark of Reading on any function type that it is, or
+// that it is made with: the type as a program writes it. Two types that are written
+// alike and differ in such marks only have one unmarked type, which is how they are
+// told to be written alike.
+func (t *Table) Unmarked(x Type) Type {
+	return t.remake(x, []Type{}, []Type{}, true)
+}
+
+// remake builds x again from its parts, with every type parameter of params replaced
+// by the type argument at the same position of args, or, where plainly is set, with
+// nothing replaced and without the marks of Reading. It is the one place that knows
+// how a type is put together from others.
+func (t *Table) remake(x Type, params []Type, args []Type, plainly bool) Type {
+	if plainly && !t.HoldsReading(x) {
+		return x
+	}
+	if !plainly && (len(params) == 0 || !t.Mentions(x)) {
 		return x
 	}
 	n := t.types[x]
@@ -272,47 +291,47 @@ func (t *Table) Subst(x Type, params []Type, args []Type) Type {
 		}
 		return x
 	case KindArray:
-		return t.Array(t.Subst(n.elem, params, args), n.length)
+		return t.Array(t.remake(n.elem, params, args, plainly), n.length)
 	case KindSlice:
-		return t.Slice(t.Subst(n.elem, params, args))
+		return t.Slice(t.remake(n.elem, params, args, plainly))
 	case KindPointer:
-		return t.Pointer(t.Subst(n.elem, params, args))
+		return t.Pointer(t.remake(n.elem, params, args, plainly))
 	case KindRaw:
-		return t.Raw(t.Subst(n.elem, params, args))
+		return t.Raw(t.remake(n.elem, params, args, plainly))
 	case KindOptional:
-		return t.Optional(t.Subst(n.elem, params, args))
+		return t.Optional(t.remake(n.elem, params, args, plainly))
 	case KindMap:
-		return t.Map(t.Subst(n.key, params, args), t.Subst(n.elem, params, args))
+		return t.Map(t.remake(n.key, params, args, plainly), t.remake(n.elem, params, args, plainly))
 	case KindResult:
-		return t.Result(t.Subst(n.elem, params, args), t.Subst(n.key, params, args))
+		return t.Result(t.remake(n.elem, params, args, plainly), t.remake(n.key, params, args, plainly))
 	case KindTuple:
 		elems := []Type{}
 		for i := 0; i < int(n.count); i++ {
-			elems = append(elems, t.Subst(t.elems[int(n.first)+i], params, args))
+			elems = append(elems, t.remake(t.elems[int(n.first)+i], params, args, plainly))
 		}
 		return t.Tuple(elems)
 	case KindFunc:
 		if n.mutating {
-			return t.Mutating(t.Subst(n.plain, params, args))
+			return t.Mutating(t.remake(n.plain, params, args, plainly))
 		}
 		elems, modes, wholes, reads := []Type{}, []Mode{}, []bool{}, []bool{}
 		for i := 0; i < int(n.count); i++ {
 			from := t.elems[int(n.first)+i]
-			to := t.Subst(from, params, args)
+			to := t.remake(from, params, args, plainly)
 			elems = append(elems, to)
 			modes = append(modes, t.ParamMode(x, i))
-			wholes = append(wholes, t.ParamWhole(x, i) || t.WholeFor(from, t.ParamMode(x, i), to))
-			reads = append(reads, t.ParamReads(x, i) || t.ReadsFor(from, t.ParamMode(x, i), to))
+			wholes = append(wholes, t.ParamWhole(x, i) || (!plainly && t.WholeFor(from, t.ParamMode(x, i), to)))
+			reads = append(reads, !plainly && (t.ParamReads(x, i) || t.ReadsFor(from, t.ParamMode(x, i), to)))
 		}
-		return t.Reading(t.Func(elems, modes, wholes, n.variadic, t.Subst(n.results, params, args)), reads)
+		return t.Reading(t.Func(elems, modes, wholes, n.variadic, t.remake(n.results, params, args, plainly)), reads)
 	case KindStruct:
 		if n.cell {
-			return t.Cell(t.Subst(t.fields[n.first].Type, params, args))
+			return t.Cell(t.remake(t.fields[n.first].Type, params, args, plainly))
 		}
 		fields := []Field{}
 		for i := 0; i < int(n.count); i++ {
 			f := t.fields[int(n.first)+i]
-			f.Type = t.Subst(f.Type, params, args)
+			f.Type = t.remake(f.Type, params, args, plainly)
 			fields = append(fields, f)
 		}
 		return t.Struct(fields)
@@ -320,13 +339,13 @@ func (t *Table) Subst(x Type, params []Type, args []Type) Type {
 		methods := []IMethod{}
 		for i := 0; i < int(n.mcount); i++ {
 			m := t.imethods[int(n.mfirst)+i]
-			m.Sig = t.Subst(m.Sig, params, args)
+			m.Sig = t.remake(m.Sig, params, args, plainly)
 			methods = append(methods, m)
 		}
 		terms := []Term{}
 		for i := 0; i < int(n.count); i++ {
 			term := t.TermAt(x, i)
-			term.Type = t.Subst(term.Type, params, args)
+			term.Type = t.remake(term.Type, params, args, plainly)
 			terms = append(terms, term)
 		}
 		if n.cflags&ConsOnly != 0 {

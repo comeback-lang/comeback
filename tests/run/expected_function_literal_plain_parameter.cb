@@ -1,0 +1,47 @@
+package main
+
+// A parameter that is written `f func(int)` is a `mutating func(int)`, with the word
+// or without it. A type argument put where a template wrote a type parameter is the
+// type as it is: `func(int)` promises that a call changes nothing. A function literal
+// written where such a type is expected has the plain type for its parameter, and
+// calls it as any function that promises is called.
+func Apply[T any](x T, g func(T)) {
+	g(x)
+}
+
+func Maybe[T any](x T?, g func(T?)) {
+	g(x)
+}
+
+func show(n int) {
+	println("show", n)
+}
+
+func twice(n int) int {
+	return n * 2
+}
+
+func main() {
+	Apply[func(int)](show, func(f func(int)) { f(1) })
+	Apply(show, func(f func(int)) { f(2) })
+	Apply(twice, func(f func(int) int) { println(f(21)) })
+	// The parameter is an optional of the function type.
+	Maybe(show, func(f (func(int))?) {
+		if g := &f {
+			g(3)
+		}
+	})
+	Maybe[func(int)](none, func(f (func(int))?) {
+		if f == none {
+			println("no function")
+		}
+	})
+	// A function that may change what it captured is another type argument, and a
+	// function literal for it only reads the function, whichever way it is written.
+	n := 0
+	count := func(k int) { n += k }
+	Apply(count, func(f mutating func(int)) { println("lent for reading") })
+	Apply(count, func(f func(int)) { println("lent for reading, without the word") })
+	count(5)
+	println(n)
+}

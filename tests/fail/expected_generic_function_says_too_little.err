@@ -1,0 +1,66 @@
+error[E1406]: `Text` is no value without its type arguments
+  at fail/expected_generic_function_says_too_little.cb:45:15
+   |
+ 6 | func Text[X any](x X) string {
+   |      ~~~~ `Text` is declared with 1 type parameter here
+  ...
+45 |     println(Look(Text))
+   |                  ^^^^ a function with type parameters, passed for parameter `x` of `Look`
+   |
+note: a function with type parameters stands for one function for each list of type arguments, so the value has to say which one it is
+note: where such a function is passed as an argument, cb works its type arguments out from the function type of the parameter; here the type of parameter `x` of `Look` is `T`, which this very argument would have to say
+help: write the type arguments in brackets: `Text[X]`, with a type for `X`
+
+error[E1406]: `Make` is no value without its type arguments
+  at fail/expected_generic_function_says_too_little.cb:47:14
+   |
+10 | func Make[X copyable]() X {
+   |      ~~~~ `Make` is declared with 1 type parameter here
+  ...
+47 |     println(Gen(Make))
+   |                 ^^^^ a function with type parameters, passed for parameter `g` of `Gen`
+   |
+note: a function with type parameters stands for one function for each list of type arguments, so the value has to say which one it is
+note: where such a function is passed as an argument, cb works its type arguments out from the function type of the parameter; here `func() T` does not say what `X` is, and no other argument of the call does
+help: write the type arguments in brackets: `Make[X]`, with a type for `X`
+
+error[E1406]: `Zero` is no value without its type arguments
+  at fail/expected_generic_function_says_too_little.cb:49:16
+   |
+15 | func Zero[X any]() int {
+   |      ~~~~ `Zero` is declared with 1 type parameter here
+  ...
+49 |     println(count(Zero), Gen[int](Zero))
+   |                   ^^^^ a function with type parameters, passed for parameter `g` of `count`
+   |
+note: a function with type parameters stands for one function for each list of type arguments, so the value has to say which one it is
+note: where such a function is passed as an argument, cb works its type arguments out from the function type of the parameter; here `func() int` does not say what `X` is
+help: write the type arguments in brackets: `Zero[X]`, with a type for `X`
+
+error[E1406]: `Zero` is no value without its type arguments
+  at fail/expected_generic_function_says_too_little.cb:49:32
+   |
+15 | func Zero[X any]() int {
+   |      ~~~~ `Zero` is declared with 1 type parameter here
+  ...
+49 |     println(count(Zero), Gen[int](Zero))
+   |                                   ^^^^ a function with type parameters, passed for parameter `g` of `Gen[int]`
+   |
+note: a function with type parameters stands for one function for each list of type arguments, so the value has to say which one it is
+note: where such a function is passed as an argument, cb works its type arguments out from the function type of the parameter; here `func() int` does not say what `X` is
+help: write the type arguments in brackets: `Zero[X]`, with a type for `X`
+
+error[E1406]: `Pair` is no value without its type arguments
+  at fail/expected_generic_function_says_too_little.cb:51:28
+   |
+19 | func Pair[X any, Y any](x X) Y? {
+   |      ~~~~ `Pair` is declared with 2 type parameters here
+  ...
+51 |     println(len(Map([]int{1}, Pair)))
+   |                               ^^^^ a function with type parameters, passed for parameter `f` of `Map`
+   |
+note: a function with type parameters stands for one function for each list of type arguments, so the value has to say which one it is
+note: where such a function is passed as an argument, cb works its type arguments out from the function type of the parameter; here `func(int) U` does not say what `Y` is, and no other argument of the call does
+help: write the type arguments in brackets: `Pair[int, Y]`, with a type for `Y`
+
+cb: found 5 errors; run `cb explain E1406` to read more about the first

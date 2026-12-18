@@ -324,6 +324,9 @@ func (v *verifier) ownership(index int) {
 						continue
 					}
 					v.passed(arg, what)
+					// A deferred call, or a function value, that is lent a function
+					// and may call it: as an argument of a call that is made here.
+					v.lentToCall(arg, !param.ReadOnly, what)
 					if arg.Pass == PassInout && arg.Value.Kind == OperandCopy {
 						lentWhole(arg.Value.Place)
 					}

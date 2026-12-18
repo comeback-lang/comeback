@@ -1,0 +1,51 @@
+package main
+
+// A function with type parameters that no list of type arguments makes of the type
+// the parameter asks for is a value of the wrong type: cb says so, and offers no
+// list.
+func Id[T any](x sink T) T {
+	return x
+}
+
+func Zero[X any]() int {
+	return 0
+}
+
+func Same[X copyable](x X) X {
+	return x
+}
+
+func Pair[X any](a X, b X) X? {
+	return none
+}
+
+func Map[T any, U any](xs []T, f func(T) U) []U {
+	out := []U{}
+	for _, x := range &xs {
+		out = append(out, f(x))
+	}
+	return out
+}
+
+func apply(f func(int) int) int {
+	return f(1)
+}
+
+func mixed(f func(int, string) int?) int {
+	return 0
+}
+
+func num(n int) int {
+	return n
+}
+
+func main() {
+	// The mode of the parameter is part of a function type.
+	println(apply(Id), len(Map([]int{1}, Id)))
+	// The number of parameters.
+	println(len(Map([]int{1}, Zero)))
+	// One type parameter that two parameters say differently.
+	println(mixed(Pair))
+	// A parameter that takes no function at all.
+	println(num(Same))
+}

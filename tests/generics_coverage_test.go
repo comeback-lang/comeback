@@ -13,6 +13,7 @@ const (
 	reading    = "Generics: how a generic body is read"
 	instances  = "Generics: instances of functions"
 	inference  = "Generics: type arguments worked out from a call"
+	expected   = "Generics: what a call expects of a function that is passed"
 )
 
 // A bodyRule is one rule on the body of a function with type parameters, with the uses
@@ -371,9 +372,9 @@ var inferenceRules = []bodyRule{
 		fails:   []string{"inference_inout_lends_the_place_as_it_is", "inference_ownership_holds_in_inferred_calls"},
 	},
 	{
-		section: inference, rule: "A function that is passed says the type parameters of a function type, with the same modes; a function with type parameters is passed with its list",
+		section: inference, rule: "A function that is passed says the type parameters of a function type, with the same modes",
 		accepts: []use{{"inference_function_arguments", "Each(&xs, func(x inout int) { x *= 10 })"}, {"inference_function_arguments", "Visit(steps, Look[Step])"}, {"inference_function_arguments", "Try(failing, -1)"}, {"inference_function_arguments", "Feed(Res{name: \"fed\"}, swallow)"}, {"inference_function_arguments", "Result(counter)"}},
-		fails:   []string{"inference_function_modes_disagree", "inference_function_passed_without_list"},
+		fails:   []string{"inference_function_modes_disagree"},
 	},
 	{
 		section: inference, rule: "The arguments of a `...` parameter, a slice that is spread and a call that returns several values say type parameters too",
@@ -389,6 +390,53 @@ var inferenceRules = []bodyRule{
 		section: inference, rule: "A type argument that was worked out is checked against its constraint as one that was written",
 		accepts: []use{{"inference_inside_templates", "Two(x, 1) + Two(x, x)"}, {"inference_constants_come_last", "Half(7.0)"}},
 		fails:   []string{"inference_worked_out_type_not_admitted"},
+	},
+}
+
+// expectedRules has a row for each rule on what the function type of a parameter says
+// about a function that is passed for it: a function literal, which takes the types
+// of its parameters from it, and a function with type parameters, which is the
+// instance it asks for.
+var expectedRules = []bodyRule{
+	{
+		section: expected, rule: "A function literal that is passed takes the type of each parameter that is written alike from the function type that is expected; a parameter that the type only reads is lent to the literal for reading only, for a type that is copied and for one that is moved",
+		accepts: []use{{"expected_function_literal_reads_what_it_is_given", "Each[Step](steps, func(s Step) { println(\"one\") })"}, {"expected_function_literal_reads_what_it_is_given", "Each(steps, func(s Step) { println(Look(s)) })"}, {"expected_function_literal_reads_what_it_is_given", "Each(held, func(r Res) { println(r.name) })"}, {"expected_function_literal_reads_what_it_is_given", "Opt(s, func(x Step) { println(\"opt worked out\") })"}, {"expected_function_literal_reads_what_it_is_given", "Deep(s, func(h func(Step)) { h(counter()) })"}, {"expected_function_literal_reads_what_it_is_given", "each(steps, func(x Step) { println(\"through a value\") })"}, {"expected_in_packages", "lists.Each(steps, func(s lists.Step) { println(\"step\") })"}},
+		fails:   []string{"expected_function_literal_calls_what_it_reads", "instance_function_would_call", "instance_asked_with_function_parameter", "expected_in_another_package"},
+	},
+	{
+		section: expected, rule: "A parameter that the literal writes `f func(int)` is of the plain type where the type that is expected has the plain type; one that writes the word `mutating` stays as written",
+		accepts: []use{{"expected_function_literal_plain_parameter", "Apply[func(int)](show, func(f func(int)) { f(1) })"}, {"expected_function_literal_plain_parameter", "Apply(show, func(f func(int)) { f(2) })"}, {"expected_function_literal_plain_parameter", "Maybe(show, func(f (func(int))?) {"}, {"expected_function_literal_plain_parameter", "Apply(count, func(f func(int)) { println(\"lent for reading, without the word\") })"}},
+		fails:   []string{"expected_function_literal_writes_mutating"},
+	},
+	{
+		section: expected, rule: "A function literal that comes before the argument which says a type parameter says it itself, with its parameter types as written; one that writes `f func(int)` says the plain type unless another parameter says more",
+		accepts: []use{{"expected_function_literal_before_the_argument_that_says", "EachOf(func(s Step) { println(\"first\") }, steps)"}, {"expected_function_literal_before_the_argument_that_says", "With(func(f func(int)) { f(3) }, show)"}, {"expected_function_literal_before_the_argument_that_says", "With(func(x float64) { println(x / 2) }, 5)"}, {"expected_function_literal_before_the_argument_that_says", "Two(func(a func() int, b mutating func() int) { println(\"word last\") }, steps[0], steps[1])"}},
+		fails:   []string{"expected_function_literal_writes_mutating", "expected_function_literal_calls_what_it_reads"},
+	},
+	{
+		section: expected, rule: "Everything else is as written: a literal where the expected type says nothing else, a literal that is kept first, and a function that is declared",
+		accepts: []use{{"expected_function_literal_elsewhere_stays", "run(func(s Step) { println(s(), s()) })"}, {"expected_function_literal_elsewhere_stays", "Each([]int{1, 2}, func(n int) { println(n) })"}, {"expected_function_literal_elsewhere_stays", "run(keep)"}},
+		fails:   []string{"expected_function_kept_first_is_as_written"},
+	},
+	{
+		section: expected, rule: "A function with type parameters that is passed as an argument is the instance that the function type of the parameter asks for, for a type that is copied and for one that is moved",
+		accepts: []use{{"expected_generic_function_as_argument", "apply(Text), use(Same), opt(Same)"}, {"expected_generic_function_as_argument", "apply((Text)), Look(Same[int]), Look((Same)[int])"}, {"expected_generic_function_as_argument", "Map[int, string]([]int{1, 2}, Text)"}, {"expected_generic_function_as_argument", "b.each(Text)"}, {"expected_generic_function_as_argument", "All[int](1, Text, Text)"}, {"expected_generic_function_as_argument", "Feed[Res](Res{name: \"fed\"}, Id)"}, {"expected_in_packages", "fold([]int{3, 1, 2}, lists.Min)"}},
+		fails:   []string{"expected_generic_function_never_fits", "instance_without_type_arguments", "expected_in_another_package"},
+	},
+	{
+		section: expected, rule: "In a call that works its type arguments out, such a function waits for every other argument, constants included, and then says the rest from left to right",
+		accepts: []use{{"expected_generic_function_waits_for_arguments", "Map([]int{1, 2}, Text)"}, {"expected_generic_function_waits_for_arguments", "MapFirst(Text, []int{1, 2})"}, {"expected_generic_function_waits_for_arguments", "Then(1, Text, Text)"}, {"expected_generic_function_waits_for_arguments", "Rev(Text, Double, 1)"}, {"expected_generic_function_waits_for_arguments", "Deep(counter(), TakeFn)"}, {"expected_generic_function_waits_for_arguments", "Fold([]int{1, 2}, \"s\", Later)"}, {"expected_generic_function_waits_for_arguments", "Last([]int{1}, Text, Ints{2})"}, {"expected_generic_function_waits_for_arguments", "Feed(Res{name: \"fed\"}, Id)"}, {"expected_in_packages", "lists.Fold([]Level{3, 1}, 9, lists.Min)"}},
+		fails:   []string{"expected_generic_function_says_too_little"},
+	},
+	{
+		section: expected, rule: "The type arguments that a parameter gives such a function are held to its constraints, also inside a function with type parameters",
+		accepts: []use{{"expected_generic_function_constraints", "Map(cs, Double)[1] == 5.0"}, {"expected_generic_function_constraints", "return Map(Map(xs, Same), Same)"}, {"expected_generic_function_constraints", "return Map(xs, Double)"}},
+		fails:   []string{"expected_generic_function_constraint_refused", "expected_in_another_package"},
+	},
+	{
+		section: expected, rule: "A function with type parameters that is stored or returned says which function it is with its list",
+		accepts: []use{{"instance_as_value", "id := Id[int]"}, {"instance_as_value", "ops := Ops{double: Twice[int], echo: Id[Res]}"}},
+		fails:   []string{"expected_generic_function_outside_arguments", "instance_without_type_arguments"},
 	},
 }
 
@@ -412,6 +460,11 @@ func genericNamed() map[string]bool {
 			named[name] = true
 		}
 	}
+	for _, r := range expectedRules {
+		for _, name := range r.fails {
+			named[name] = true
+		}
+	}
 	return named
 }
 
@@ -427,6 +480,12 @@ func TestEveryRuleOnInstancesHasItsCases(t *testing.T) {
 // with the cases named `inference_`.
 func TestEveryRuleOnInferenceHasItsCases(t *testing.T) {
 	rulesHaveTheirCases(t, inferenceRules, "inference_", "of inference")
+}
+
+// TestEveryRuleOnExpectedFunctionsHasItsCases checks the table of what a call expects
+// of a function that is passed in the same way, with the cases named `expected_`.
+func TestEveryRuleOnExpectedFunctionsHasItsCases(t *testing.T) {
+	rulesHaveTheirCases(t, expectedRules, "expected_", "of expected function types")
 }
 
 // rulesHaveTheirCases checks one table: each rule has a run case that still holds the

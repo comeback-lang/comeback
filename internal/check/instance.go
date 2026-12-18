@@ -214,7 +214,7 @@ func (c *checker) needsTypeArgs(node int32, fi int32) {
 		Message: "`" + f.Name + "` is no value without its type arguments",
 		Primary: diag.Label{Span: at, Text: "a function with type parameters, used as a value"},
 		Related: []diag.Label{{Span: c.span(c.tree.Node(f.Decl).A), Text: "`" + f.Name + "` is declared with " + counted(count, "type parameter") + " here"}},
-		Notes:   []string{"a function with type parameters stands for one function for each list of type arguments, so the value has to say which one it is; the type arguments are worked out only where the function is called"},
+		Notes:   []string{"a function with type parameters stands for one function for each list of type arguments, so the value has to say which one it is; cb works the type arguments out only where the function is called, or where it is passed for a parameter whose function type says them"},
 		Help:    []string{"write the type arguments in brackets: `" + name + "[" + list + "]`, with " + each},
 	})
 }

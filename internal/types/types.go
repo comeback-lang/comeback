@@ -520,15 +520,26 @@ func (t *Table) Reading(x Type, reads []bool) Type {
 	return typ
 }
 
-// ReadsApart reports whether two function types, or two optionals of them, differ in
-// nothing but which parameters are lent for reading only, and returns the first
-// parameter that only the second one marks so, or -1.
+// ReadsApart reports whether a function type x and the function type y that is
+// expected of it differ in nothing but which parameters are lent for reading only, and
+// returns the first parameter that only the second one marks so, or -1. What stands
+// for y without being y is seen through: a function for an optional of a function, and
+// a function that promises for one that may change what it captured.
 func (t Table) ReadsApart(x Type, y Type) (int, bool) {
 	a, b := t.Underlying(x), t.Underlying(y)
-	if t.Kind(a) == KindOptional && t.Kind(b) == KindOptional {
-		a, b = t.Underlying(t.Elem(a)), t.Underlying(t.Elem(b))
+	if t.Kind(b) == KindOptional {
+		b = t.Underlying(t.Elem(b))
+		if t.Kind(a) == KindOptional {
+			a = t.Underlying(t.Elem(a))
+		}
 	}
-	if a == b || t.Kind(a) != KindFunc || t.Kind(b) != KindFunc || t.types[a].mutating != t.types[b].mutating {
+	if t.Kind(a) != KindFunc || t.Kind(b) != KindFunc {
+		return -1, false
+	}
+	if t.types[b].mutating {
+		a, b = t.Promising(a), t.Promising(b)
+	}
+	if a == b || t.types[a].mutating != t.types[b].mutating {
 		return -1, false
 	}
 	if t.Count(a) != t.Count(b) || t.Variadic(a) != t.Variadic(b) || t.Results(a) != t.Results(b) {

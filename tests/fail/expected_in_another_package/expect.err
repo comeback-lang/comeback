@@ -1,0 +1,38 @@
+error[E1403]: `Pair` does not satisfy `lists.Ordered`
+  at fail/expected_in_another_package/main.cb:25:41
+   |
+25 |     println(fold([]Pair{Pair{a: 1, b: 2}}, lists.Min).a)
+   |                                            ^^^^^^^^^ `Pair` is none of `~int`, `~float64`, `~string`
+  at fail/expected_in_another_package/lists/lists.cb:9:10
+   |
+ 9 | func Min[T Ordered](a T, b T) T {
+   |          ~ `T` is declared here, with the constraint `lists.Ordered`
+   |
+note: `T` is `Pair` in this call: parameter `f` of `fold` asks for a `func(Pair, Pair) Pair`, and `lists.Min` is passed without its type arguments, so cb took them from that type
+help: where another `Min` is meant, say which with its type arguments: `lists.Min[T]`
+
+error[E0402]: `lists.Min` is a `func(T, T) T` for every `T`, but parameter `f` of `first` is `func(int) int`
+  at fail/expected_in_another_package/main.cb:26:26
+   |
+26 |     println(first([]int{1}, lists.Min))
+   |                             ^^^^^^^^^ no type arguments make `lists.Min` a `func(int) int`
+  at fail/expected_in_another_package/lists/lists.cb:9:6
+   |
+ 9 | func Min[T Ordered](a T, b T) T {
+   |      ~~~ `Min` is declared here
+   |
+note: where a function with type parameters is passed as an argument, cb works its type arguments out from the type of the parameter: the instance is the one that is of that type, and here there is none
+note: `lists.Min` takes 2 parameters, and a `func(int) int` takes 1 parameter
+
+error[E0808]: `s` cannot be called: `s` is lent to this function literal for reading only
+  at fail/expected_in_another_package/main.cb:28:49
+   |
+28 |     lists.Each(steps, func(s lists.Step) { println(s()) })
+   |                            ~ `s` is a parameter of a function literal that is passed for parameter `g` of `lists.Each`
+   |                                                    ^ the function may change what it captured
+   |
+note: a `mutating func` may change what it captured, so every call through a value of such a type counts as a write to the place that holds it; a parameter of a function type in the default mode is one, with the word or without it
+note: the type of parameter `g` of `lists.Each` comes from a function that is written with a type parameter where `s` is a `lists.Step`. Code that is written for every type only reads a value of that type, and promises so to whoever calls it; the function that is passed keeps the promise, so it may not call what it is given
+help: where the functions have to be called, do it in a function whose parameter is written with the type itself, such as `s lists.Step`, and not with a type parameter
+
+cb: found 3 errors; run `cb explain E1403` to read more about the first

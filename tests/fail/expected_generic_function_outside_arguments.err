@@ -1,0 +1,49 @@
+error[E1406]: `Text` is no value without its type arguments
+  at fail/expected_generic_function_outside_arguments.cb:15:9
+   |
+ 6 | func Text[X any](x X) string {
+   |      ~~~~ `Text` is declared with 1 type parameter here
+  ...
+15 |     return Text
+   |            ^^^^ a function with type parameters, used as a value
+   |
+note: a function with type parameters stands for one function for each list of type arguments, so the value has to say which one it is; cb works the type arguments out only where the function is called, or where it is passed for a parameter whose function type says them
+help: write the type arguments in brackets: `Text[X]`, with a type for `X`
+
+error[E1406]: `Text` is no value without its type arguments
+  at fail/expected_generic_function_outside_arguments.cb:19:27
+   |
+ 6 | func Text[X any](x X) string {
+   |      ~~~~ `Text` is declared with 1 type parameter here
+  ...
+19 |     var f func(int) string = Text
+   |                              ^^^^ a function with type parameters, used as a value
+   |
+note: a function with type parameters stands for one function for each list of type arguments, so the value has to say which one it is; cb works the type arguments out only where the function is called, or where it is passed for a parameter whose function type says them
+help: write the type arguments in brackets: `Text[X]`, with a type for `X`
+
+error[E1406]: `Text` is no value without its type arguments
+  at fail/expected_generic_function_outside_arguments.cb:21:6
+   |
+ 6 | func Text[X any](x X) string {
+   |      ~~~~ `Text` is declared with 1 type parameter here
+  ...
+21 |     g = Text
+   |         ^^^^ a function with type parameters, used as a value
+   |
+note: a function with type parameters stands for one function for each list of type arguments, so the value has to say which one it is; cb works the type arguments out only where the function is called, or where it is passed for a parameter whose function type says them
+help: write the type arguments in brackets: `Text[X]`, with a type for `X`
+
+error[E1406]: `Text` is no value without its type arguments
+  at fail/expected_generic_function_outside_arguments.cb:22:20
+   |
+ 6 | func Text[X any](x X) string {
+   |      ~~~~ `Text` is declared with 1 type parameter here
+  ...
+22 |     s := Shower{show: Text}
+   |                       ^^^^ a function with type parameters, used as a value
+   |
+note: a function with type parameters stands for one function for each list of type arguments, so the value has to say which one it is; cb works the type arguments out only where the function is called, or where it is passed for a parameter whose function type says them
+help: write the type arguments in brackets: `Text[X]`, with a type for `X`
+
+cb: found 4 errors; run `cb explain E1406` to read more about the first

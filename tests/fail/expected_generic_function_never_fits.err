@@ -1,0 +1,59 @@
+error[E0402]: `Id` is a `func(_ sink T) T` for every `T`, but parameter `f` of `apply` is `func(int) int`
+  at fail/expected_generic_function_never_fits.cb:44:16
+   |
+ 6 | func Id[T any](x sink T) T {
+   |      ~~ `Id` is declared here
+  ...
+44 |     println(apply(Id), len(Map([]int{1}, Id)))
+   |                   ^^ no type arguments make `Id` a `func(int) int`
+   |
+note: where a function with type parameters is passed as an argument, cb works its type arguments out from the type of the parameter: the instance is the one that is of that type, and here there is none
+note: parameter 1 of `Id` is `sink`, and that of a `func(int) int` is in the default mode: the mode of a parameter is a part of a function type
+
+error[E0402]: `Id` is a `func(_ sink T) T` for every `T`, but parameter `f` of `Map` is `func(int) U`
+  at fail/expected_generic_function_never_fits.cb:44:39
+   |
+ 6 | func Id[T any](x sink T) T {
+   |      ~~ `Id` is declared here
+  ...
+44 |     println(apply(Id), len(Map([]int{1}, Id)))
+   |                                          ^^ no type arguments make `Id` a `func(int) U`
+   |
+note: where a function with type parameters is passed as an argument, cb works its type arguments out from the type of the parameter: the instance is the one that is of that type, and here there is none
+note: parameter 1 of `Id` is `sink`, and that of a `func(int) U` is in the default mode: the mode of a parameter is a part of a function type
+
+error[E0402]: `Zero` is a `func() int` for every `X`, but parameter `f` of `Map` is `func(int) U`
+  at fail/expected_generic_function_never_fits.cb:46:28
+   |
+10 | func Zero[X any]() int {
+   |      ~~~~ `Zero` is declared here
+  ...
+46 |     println(len(Map([]int{1}, Zero)))
+   |                               ^^^^ no type arguments make `Zero` a `func(int) U`
+   |
+note: where a function with type parameters is passed as an argument, cb works its type arguments out from the type of the parameter: the instance is the one that is of that type, and here there is none
+note: `Zero` takes no parameters, and a `func(int) U` takes 1 parameter
+
+error[E0402]: `Pair` is a `func(X, X) X?` for every `X`, but parameter `f` of `mixed` is `func(int, string) int?`
+  at fail/expected_generic_function_never_fits.cb:48:16
+   |
+18 | func Pair[X any](a X, b X) X? {
+   |      ~~~~ `Pair` is declared here
+  ...
+48 |     println(mixed(Pair))
+   |                   ^^^^ no type arguments make `Pair` a `func(int, string) int?`
+   |
+note: where a function with type parameters is passed as an argument, cb works its type arguments out from the type of the parameter: the instance is the one that is of that type, and here there is none
+
+error[E0402]: `Same` is a `func(X) X` for every `X`, but parameter `n` of `num` is `int`
+  at fail/expected_generic_function_never_fits.cb:50:14
+   |
+14 | func Same[X copyable](x X) X {
+   |      ~~~~ `Same` is declared here
+  ...
+50 |     println(num(Same))
+   |                 ^^^^ expected `int`, found a function
+   |
+note: where a function with type parameters is passed as an argument, cb works its type arguments out from the type of the parameter: the instance is the one that is of that type, and here there is none
+
+cb: found 5 errors; run `cb explain E0402` to read more about the first

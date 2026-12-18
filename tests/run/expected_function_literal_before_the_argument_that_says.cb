@@ -1,0 +1,55 @@
+package main
+
+// A function literal that is written before the argument that says a type parameter
+// says it itself, with the types of its own parameters, as they are written: a
+// parameter `f func(int)` says the plain type, unless another parameter of the literal
+// says more.
+type Step mutating func() int
+
+func EachOf[A any](g func(A), xs []A) {
+	for _, x := range &xs {
+		g(x)
+	}
+}
+
+func With[T any](g func(T), x T) {
+	g(x)
+}
+
+func Then[A any, B any, C any](a A, f func(A) B, g func(B) C) C {
+	return g(f(a))
+}
+
+func Two[T any](g func(T, T), x T, y T) {
+	g(x, y)
+}
+
+func show(n int) {
+	println("show", n)
+}
+
+func counter() Step {
+	n := 0
+	return func() int {
+		n++
+		return n
+	}
+}
+
+func main() {
+	steps := []Step{counter(), counter()}
+	EachOf(func(s Step) { println("first") }, steps)
+	EachOf[Step](func(s Step) { println("first, with the list") }, steps)
+	// The plain type that the literal writes is the type argument.
+	With(func(f func(int)) { f(3) }, show)
+	With[func(int)](func(f func(int)) { f(4) }, show)
+	// A constant follows what the literal says.
+	With(func(x float64) { println(x / 2) }, 5)
+	// Each literal says what the one after it is given.
+	println(Then(1, func(n int) string { return "one" }, func(s string) int { return len(s) }))
+	// Two parameters of one type parameter: the one that writes the word says the
+	// type, wherever it stands, and both are then lent for reading.
+	Two(func(a mutating func() int, b func() int) { println("word first") }, steps[0], steps[1])
+	Two(func(a func() int, b mutating func() int) { println("word last") }, steps[0], steps[1])
+	println(steps[0]())
+}

@@ -1,0 +1,28 @@
+package lists
+
+type Ordered interface {
+	~int | ~float64 | ~string
+}
+
+type Step mutating func() int
+
+func Min[T Ordered](a T, b T) T {
+	if b < a {
+		return b
+	}
+	return a
+}
+
+func Each[A any](xs []A, g func(A)) {
+	for _, x := range &xs {
+		g(x)
+	}
+}
+
+func Counter() Step {
+	n := 0
+	return func() int {
+		n++
+		return n
+	}
+}

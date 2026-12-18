@@ -27,6 +27,9 @@ type inference struct {
 // inferCheck is the check of worked out type arguments against their constraints,
 // kept for later when it is asked for before every declaration is read.
 type inferCheck struct {
+	// asked says, for the type arguments that the type of a parameter gave a
+	// function which is passed, what asked for them; it is empty for a call.
+	asked  string
 	g      int32
 	node   int32   // the function as the call names it
 	blame  []int32 // for each type parameter, the node that said what it is
@@ -135,6 +138,7 @@ func (c *checker) infer(node int32, gfi int32, given []types.Type, args []operan
 	// missing, and a type parameter that stays open is no second mistake.
 	quiet := false
 	misfit := []int{}
+	waiting := []int{}
 	for i := 0; i < count && nparams > 0; i++ {
 		p := c.info.Objects[g.Params[min(i, nparams-1)]]
 		want := p.Type
@@ -158,10 +162,9 @@ func (c *checker) infer(node int32, gfi int32, given []types.Type, args []operan
 				quiet = true
 				continue
 			case x.mode == modeFunc && c.info.Funcs[c.info.Objects[x.obj].Func].Template():
-				// A function with type parameters that is passed on without its
-				// list: its type arguments are not worked out from this call.
-				c.funcValue(&args[i])
-				quiet = true
+				// A function with type parameters whose type arguments wait for
+				// what the other arguments say: it is asked when they all spoke.
+				waiting = append(waiting, i)
 				continue
 			case x.mode == modeType || x.mode == modeBuiltin || x.mode == modeNoValue:
 				// No value at all: that is reported where the argument is passed.
@@ -229,6 +232,72 @@ func (c *checker) infer(node int32, gfi int32, given []types.Type, args []operan
 			c.notBuiltAsConstraint(node, d, bad, bound, said, args, len(given), byConst)
 		}
 		return failed
+	}
+	// The functions with type parameters, passed where a function type is asked for:
+	// each is the instance that the type of its parameter makes of it, with what is
+	// known by now in place, and what the instance is says the rest, as any argument
+	// does. So `Then(1, Text, Text)` is worked out from left to right. One whose
+	// parameter does not say enough yet is asked again when another has spoken, and
+	// the last round, in which none can speak, says what is missing for the first.
+	done := []bool{}
+	for range waiting {
+		done = append(done, false)
+	}
+	left, lastRound := len(waiting), false
+	for left > 0 && !quiet {
+		spoke := false
+		for w := 0; w < len(waiting) && !quiet; w++ {
+			i := waiting[w]
+			if done[w] {
+				continue
+			}
+			p := c.info.Objects[g.Params[min(i, nparams-1)]]
+			want := p.Type
+			if variadic && i >= nparams-1 && !spread {
+				want = T.Elem(want)
+			}
+			from, to, open := []types.Type{}, []types.Type{}, []types.Type{}
+			for k, tp := range params {
+				if bound[k] != types.Invalid {
+					from, to = append(from, tp), append(to, bound[k])
+				} else {
+					open = append(open, tp)
+				}
+			}
+			_, context, _ := c.parameter(gfi, c.text(n.A), i)
+			if !c.instanceFor(&args[i], T.Subst(want, from, to), open, context, !lastRound) {
+				// Refused, which was said and is the one mistake to report, or still
+				// waiting for another argument.
+				quiet = args[i].mode == modeInvalid
+				continue
+			}
+			done[w], spoke = true, true
+			left--
+			before, was := types.CopyOf(bound), copyFlags(fixed)
+			fits, bad := c.argumentSays(want, args[i].typ, params, bound, fixed, true)
+			if !fits {
+				misfit = append(misfit, i)
+				continue
+			}
+			direct := types.CopyOf(before)
+			T.Unify(want, args[i].typ, params, direct, was, true)
+			for k := range bound {
+				if before[k] != direct[k] {
+					rebound[k] = before[k] != types.Invalid
+					said[k] = i
+				}
+			}
+			if bad >= 0 {
+				if !quiet {
+					c.notBuiltAsConstraint(node, d, bad, bound, said, args, len(given), byConst)
+				}
+				return failed
+			}
+		}
+		if lastRound {
+			break
+		}
+		lastRound = !spoke
 	}
 	missing := []int{}
 	for k := range params {
@@ -307,26 +376,26 @@ func nothingSaid(n int) ([]types.Type, []bool) {
 	return bound, fixed
 }
 
-// saidSoFar returns what the list of a call and the arguments read so far make of the
-// type parameter tp of the function gfi, or Invalid where they do not say. It is asked
-// before an argument is read whose parameter is of the type tp: how such an argument
-// is read depends on whether the type is a function type, and the argument itself
-// decides that only when nothing before it has.
-func (c *checker) saidSoFar(gfi int32, given []types.Type, args []operand, spread bool, tp types.Type) types.Type {
+// boundSoFar returns what the list of a call and the arguments read so far make of
+// the type parameters of the function gfi, with Invalid for one that nothing has said,
+// and whether there is such a list at all (not for a function whose declaration is
+// broken). It is asked before an argument is read, where how the argument is read
+// depends on its parameter's type.
+func (c *checker) boundSoFar(gfi int32, given []types.Type, args []operand, spread bool) ([]types.Type, bool) {
 	T := &c.info.Types
 	gi := c.info.Funcs[gfi].generic - 1
 	c.typeParams(gi)
 	d := c.gdecls[gi]
 	g := c.info.Funcs[gfi]
 	if d.state != resolved || len(given) > len(d.params) || g.Sig == types.Invalid {
-		return types.Invalid
+		return []types.Type{}, false
 	}
 	bound, fixed := nothingSaid(len(d.params))
 	for i := range given {
 		bound[i], fixed[i] = given[i], true
 	}
 	if T.InferCore(d.params, bound, fixed) >= 0 {
-		return types.Invalid
+		return []types.Type{}, false
 	}
 	nparams := len(g.Params)
 	variadic := T.Variadic(g.Sig)
@@ -344,15 +413,224 @@ func (c *checker) saidSoFar(gfi int32, given []types.Type, args []operand, sprea
 			continue
 		}
 		if _, bad := c.argumentSays(want, x.typ, d.params, bound, fixed, p.Mode != types.ModeInout); bad >= 0 {
-			return types.Invalid
+			return []types.Type{}, false
 		}
 	}
-	for k, p := range d.params {
+	return bound, true
+}
+
+// saidSoFar returns what the list of a call and the arguments read so far make of the
+// type parameter tp of the function gfi, or Invalid where they do not say. It is asked
+// before an argument is read whose parameter is of the type tp: how such an argument
+// is read depends on whether the type is a function type, and the argument itself
+// decides that only when nothing before it has.
+func (c *checker) saidSoFar(gfi int32, given []types.Type, args []operand, spread bool, tp types.Type) types.Type {
+	bound, ok := c.boundSoFar(gfi, given, args, spread)
+	if !ok {
+		return types.Invalid
+	}
+	for k, p := range c.gdecls[c.info.Funcs[gfi].generic-1].params {
 		if p == tp {
 			return bound[k]
 		}
 	}
 	return types.Invalid
+}
+
+// expectedSoFar returns the type that a parameter of the function gfi, written as
+// declared, has by what the list of a call and the arguments read so far say, and the
+// type parameters in it that nothing has said yet. The type is what a function
+// literal, or a function with type parameters, that is the next argument is expected
+// as, as far as it is known.
+func (c *checker) expectedSoFar(gfi int32, given []types.Type, args []operand, spread bool, declared types.Type) (types.Type, []types.Type) {
+	T := &c.info.Types
+	open := []types.Type{}
+	bound, ok := c.boundSoFar(gfi, given, args, spread)
+	if !ok || declared == types.Invalid {
+		return types.Invalid, open
+	}
+	from, to := []types.Type{}, []types.Type{}
+	for k, p := range c.gdecls[c.info.Funcs[gfi].generic-1].params {
+		if bound[k] != types.Invalid {
+			from, to = append(from, p), append(to, bound[k])
+		} else {
+			open = append(open, p)
+		}
+	}
+	return T.Subst(declared, from, to), open
+}
+
+// instanceFor makes of a function with type parameters that is passed as an argument
+// the instance that the function type want asks for: the type arguments are what
+// makes the function of that type. open lists the type parameters of the call that
+// nothing has said yet, where the call itself is still being worked out: what the
+// function has in their place says nothing here, and says what they are afterwards.
+// what names the parameter for messages. It reports whether x is the instance now;
+// when it is not, the reason is reported and x is no value. With wait set, a function
+// whose type arguments another argument of the call may still say is left as it is,
+// and nothing is reported: the call asks again.
+func (c *checker) instanceFor(x *operand, want types.Type, open []types.Type, what string, wait bool) bool {
+	T := &c.info.Types
+	gfi := c.info.Objects[x.obj].Func
+	gi := c.info.Funcs[gfi].generic - 1
+	c.typeParams(gi)
+	d := c.gdecls[gi]
+	c.resolve(c.info.Funcs[gfi].Object)
+	g := c.info.Funcs[gfi]
+	failed := func(why string, bound []types.Type) bool {
+		c.notFromExpected(x.node, gfi, d, bound, want, what, why)
+		x.mode = modeInvalid
+		c.info.TypeOf[x.node] = types.Invalid
+		return false
+	}
+	never := func(found string, why string) bool {
+		c.neverFits(x.node, gfi, want, what, found, why)
+		x.mode = modeInvalid
+		c.info.TypeOf[x.node] = types.Invalid
+		return false
+	}
+	bound, fixed := nothingSaid(len(d.params))
+	if d.state != resolved || g.Sig == types.Invalid || !c.sound(gfi) || want == types.Invalid {
+		// What is wrong was said at the declaration, or where the type was written.
+		x.mode = modeInvalid
+		c.info.TypeOf[x.node] = types.Invalid
+		return false
+	}
+	w := want
+	if T.Under(w) == types.KindOptional {
+		// An optional callback: the function is wrapped for it.
+		w = T.Elem(T.Underlying(w))
+	}
+	if T.Under(w) != types.KindFunc {
+		for _, o := range open {
+			if w == o && wait {
+				return false
+			}
+			if w == o {
+				return failed("the type of "+what+" is `"+c.typeName(w)+"`, which this very argument would have to say", bound)
+			}
+		}
+		return never("expected `"+c.typeName(want)+"`, found a function", "")
+	}
+	if !T.UnifyOpen(g.Sig, w, d.params, bound, fixed, open, true) || T.InferCore(d.params, bound, fixed) >= 0 {
+		// What stands in the way, where it is the number of parameters or the mode
+		// of one, which no type argument changes.
+		why, asked := "", T.Promising(T.Underlying(w))
+		if have, wanted := T.Count(g.Sig), T.Count(asked); have != wanted {
+			why = "`" + c.text(x.node) + "` takes " + counted(have, "parameter") + ", and a `" + c.typeName(asked) + "` takes " + counted(wanted, "parameter")
+		} else {
+			for i := 0; i < have && why == ""; i++ {
+				if a, b := T.ParamMode(g.Sig, i), T.ParamMode(asked, i); a != b {
+					why = "parameter " + strconv.Itoa(i+1) + " of `" + c.text(x.node) + "` is " + modeSaid(a) + ", and that of a `" + c.typeName(asked) + "` is " + modeSaid(b) + ": the mode of a parameter is a part of a function type"
+				}
+			}
+		}
+		return never("no type arguments make `"+c.text(x.node)+"` a `"+c.typeName(asked)+"`", why)
+	}
+	for k, p := range d.params {
+		if bound[k] == types.Invalid && wait && len(open) > 0 {
+			return false
+		}
+		if bound[k] == types.Invalid {
+			why := "`" + c.typeName(T.Promising(T.Underlying(w))) + "` does not say what `" + c.typeName(p) + "` is"
+			if len(open) > 0 {
+				why += ", and no other argument of the call does"
+			}
+			return failed(why, bound)
+		}
+	}
+	check := inferCheck{g: gi, node: x.node, blame: []int32{}, bound: bound, given: 0, worked: []bool{}, consts: []bool{}}
+	check.asked = what + " asks for a `" + c.typeName(T.Promising(T.Underlying(w))) + "`, and `" + c.text(x.node) + "` is passed without its type arguments, so cb took them from that type"
+	for range d.params {
+		check.blame = append(check.blame, x.node)
+		check.worked = append(check.worked, true)
+		check.consts = append(check.consts, false)
+	}
+	if !c.declsDone || c.unsettled > 0 {
+		c.infersLater = append(c.infersLater, check)
+	} else if !c.checkInferred(check) {
+		x.mode = modeInvalid
+		c.info.TypeOf[x.node] = types.Invalid
+		return false
+	}
+	inst := c.instFunc(gfi, bound)
+	c.info.Inst[c.strip(x.node)] = inst + 1
+	if !c.info.Funcs[inst].Open {
+		c.use(c.info.Funcs[inst].Object)
+	}
+	// The name is of the type of the instance, also where it is written in
+	// parentheses.
+	for at := x.node; ; at = c.tree.Node(at).A {
+		c.info.TypeOf[at] = c.info.Funcs[inst].Sig
+		if c.tree.Node(at).Kind != syntax.NodeParen {
+			break
+		}
+	}
+	*x = operand{mode: modeFunc, typ: c.info.Funcs[inst].Sig, obj: c.info.Funcs[inst].Object, node: x.node}
+	return true
+}
+
+// neverFits reports a function with type parameters that is passed as an argument
+// where no list of type arguments makes it what the parameter asks for: a list would
+// not help, so none is offered. found is what the place of the argument says.
+func (c *checker) neverFits(node int32, gfi int32, want types.Type, what string, found string, why string) {
+	f := c.info.Funcs[gfi]
+	_, said := c.typeParamNames(f.generic - 1)
+	shown := want
+	if T := &c.info.Types; T.Kind(want) == types.KindFunc {
+		// The word `mutating` plays no part in what is wrong, and a parameter has it
+		// without having been written with it.
+		shown = T.Promising(want)
+	}
+	d := diag.Diagnostic{
+		Code:    diag.WrongType,
+		Message: "`" + c.text(node) + "` is a `" + c.typeName(f.Sig) + "` for every " + said + ", but " + what + " is `" + c.typeName(shown) + "`",
+		Primary: diag.Label{Span: c.span(node), Text: found},
+		Related: []diag.Label{{Span: c.span(c.tree.Node(f.Decl).A), Text: "`" + f.Name + "` is declared here"}},
+		Notes:   []string{"where a function with type parameters is passed as an argument, cb works its type arguments out from the type of the parameter: the instance is the one that is of that type, and here there is none"},
+	}
+	if why != "" {
+		d.Notes = append(d.Notes, why)
+	}
+	c.report(d)
+}
+
+// modeSaid returns the mode of a parameter as a message says it.
+func modeSaid(m types.Mode) string {
+	if m == types.ModeDefault {
+		return "in the default mode"
+	}
+	return "`" + modeName(m) + "`"
+}
+
+// notFromExpected reports a function with type parameters that is passed as an
+// argument and whose type arguments the function type of the parameter does not
+// give: why says what stands in the way.
+func (c *checker) notFromExpected(node int32, gfi int32, d genericDecl, bound []types.Type, want types.Type, what string, why string) {
+	f := c.info.Funcs[gfi]
+	count := len(d.params)
+	missing := []string{}
+	for k, p := range d.params {
+		if k >= len(bound) || bound[k] == types.Invalid {
+			missing = append(missing, "`"+c.typeName(p)+"`")
+		}
+	}
+	each := "a type for " + strings.Join(missing, ", ")
+	if k := len(missing); k > 1 {
+		each = "a type for each of " + strings.Join(missing[:k-1], ", ") + " and " + missing[k-1]
+	}
+	list := c.listWith(d, bound, count-1)
+	c.report(diag.Diagnostic{
+		Code:    diag.GenericNotValue,
+		Message: "`" + c.text(node) + "` is no value without its type arguments",
+		Primary: diag.Label{Span: c.span(node), Text: "a function with type parameters, passed for " + what},
+		Related: []diag.Label{{Span: c.span(c.tree.Node(f.Decl).A), Text: "`" + f.Name + "` is declared with " + counted(count, "type parameter") + " here"}},
+		Notes: []string{
+			"a function with type parameters stands for one function for each list of type arguments, so the value has to say which one it is",
+			"where such a function is passed as an argument, cb works its type arguments out from the function type of the parameter; here " + why,
+		},
+		Help: []string{"write the type arguments in brackets: `" + c.text(node) + "[" + list + "]`, with " + each},
+	})
 }
 
 // checkInferred checks type arguments that were worked out against the constraints of
@@ -406,6 +684,10 @@ func (c *checker) saysWorkedOut(from int, a inferCheck, d genericDecl, i int) {
 		is = "in this call, the `" + param + "` of `" + d.name + "` is the `" + name + "` of the function that makes the call"
 	}
 	switch {
+	case a.asked != "":
+		c.diags[from].Notes = append(c.diags[from].Notes, is+": "+a.asked)
+		names, _ := c.typeParamNames(a.g)
+		c.diags[from].Help = append(c.diags[from].Help, "where another `"+d.name+"` is meant, say which with its type arguments: `"+c.text(a.node)+"["+names+"]`")
 	case a.consts[i]:
 		c.diags[from].Notes = append(c.diags[from].Notes, is+": `"+c.text(a.blame[i])+"` is a constant without a type, and where no other argument says what `"+param+"` is, such a constant is the type it has by itself")
 		other := types.CopyOf(a.bound)

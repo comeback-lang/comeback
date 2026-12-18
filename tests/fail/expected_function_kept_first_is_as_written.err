@@ -1,0 +1,31 @@
+error[E0402]: `kept` is of type `func(Step)`, but parameter `g` of `Each` is `func(Step)`
+  at fail/expected_function_kept_first_is_as_written.cb:30:14
+   |
+ 9 | func Each[A any](xs []A, g func(A)) {
+   |                          ~ parameter `g` of `Each` is declared here
+  ...
+30 |     Each(steps, kept)
+   |                 ^^^^ expected `func(Step)`, found `func(Step)`
+   |
+note: the two types are written alike, and they are two types: a function of the type that is expected only reads the `Step` it is given, and never calls it; a function of the type that was found may call it
+note: the type that is expected comes from a function with type parameters, which declares this parameter with a type parameter: code that is written for every type calls no value of such a type, and holds every function it is given to the same
+note: `A` is `Step` in this call: cb worked it out from `steps`, the first argument that says what `A` is
+help: a function that only reads the `Step` it is given is written as a function literal where it is passed: there it is of the type that is expected
+help: a function that calls the `Step` it is given is used where the code is written for `Step` itself, without a type parameter
+
+error[E0402]: `see` is of type `func(Step)`, but parameter `g` of `Each` is `func(Step)`
+  at fail/expected_function_kept_first_is_as_written.cb:31:14
+   |
+ 9 | func Each[A any](xs []A, g func(A)) {
+   |                          ~ parameter `g` of `Each` is declared here
+  ...
+31 |     Each(steps, see)
+   |                 ^^^ expected `func(Step)`, found `func(Step)`
+   |
+note: the two types are written alike, and they are two types: a function of the type that is expected only reads the `Step` it is given, and never calls it; a function of the type that was found may call it
+note: the type that is expected comes from a function with type parameters, which declares this parameter with a type parameter: code that is written for every type calls no value of such a type, and holds every function it is given to the same
+note: `A` is `Step` in this call: cb worked it out from `steps`, the first argument that says what `A` is
+help: a function that only reads the `Step` it is given is written as a function literal where it is passed: there it is of the type that is expected
+help: a function that calls the `Step` it is given is used where the code is written for `Step` itself, without a type parameter
+
+cb: found 2 errors; run `cb explain E0402` to read more about the first

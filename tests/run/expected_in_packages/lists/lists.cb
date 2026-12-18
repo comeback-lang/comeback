@@ -1,0 +1,39 @@
+package lists
+
+type Ordered interface {
+	~int | ~float64 | ~string
+}
+
+type Step mutating func() int
+
+func Min[T Ordered](a T, b T) T {
+	if b < a {
+		return b
+	}
+	return a
+}
+
+func Text[T any](x T) string {
+	return "text"
+}
+
+func Each[A any](xs []A, g func(A)) {
+	for _, x := range &xs {
+		g(x)
+	}
+}
+
+func Fold[A copyable](xs []A, z A, f func(A, A) A) A {
+	for _, x := range xs {
+		z = f(z, x)
+	}
+	return z
+}
+
+func Counter() Step {
+	n := 0
+	return func() int {
+		n++
+		return n
+	}
+}

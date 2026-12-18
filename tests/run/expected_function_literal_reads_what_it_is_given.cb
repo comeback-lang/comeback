@@ -1,0 +1,93 @@
+package main
+
+// A function literal that is written where a function type is expected takes the
+// types of its parameters from that type, wherever the two are written alike. Code
+// with type parameters only reads a value of a type parameter, so the `func(A)` of an
+// instance is a function that only reads what it is given: no type that a program
+// writes says so, and the literal is of that type because it is written there.
+type Step mutating func() int
+
+type Res struct {
+	name string
+	step Step
+}
+
+func (r inout Res) cleanup() {
+	println("cleanup", r.name)
+}
+
+func Each[A any](xs []A, g func(A)) {
+	for _, x := range &xs {
+		g(x)
+	}
+}
+
+func Both[A any, B any](a A, b B, g func(A, B)) {
+	g(a, b)
+}
+
+func Opt[T any](x T, g (func(T))?) {
+	if h := &g {
+		h(x)
+	}
+}
+
+// The parameter of `g` is itself a function of the type parameter.
+func Deep[T any](x T, g func(func(T))) {
+	g(func(y T) {
+		println("deep called")
+	})
+}
+
+func Look[T any](x T) int {
+	return 1
+}
+
+func counter() Step {
+	n := 0
+	return func() int {
+		n++
+		return n
+	}
+}
+
+func main() {
+	steps := []Step{counter(), counter()}
+	// With the list written, and worked out from `steps`.
+	Each[Step](steps, func(s Step) { println("one") })
+	Each(steps, func(s Step) { println("two") })
+	// What is only read may be read, and passed on to code that only reads it.
+	Each(steps, func(s Step) { println(Look(s)) })
+	// The literal may change what it captured: that is what `g` is lent for.
+	seen := 0
+	Each(steps, func(s Step) { seen++ })
+	println(seen)
+	// A type that is moved, with a function in a field.
+	held := []Res{Res{name: "a", step: counter()}, Res{name: "b", step: counter()}}
+	Each(held, func(r Res) { println(r.name) })
+	// An optional of the function type, and a slice of it.
+	opts := [](Step?){counter(), none}
+	Each(opts, func(s Step?) {
+		if s == none {
+			println("none")
+		} else {
+			println("some")
+		}
+	})
+	Both(steps, 2, func(ss []Step, n int) { println(len(ss), n) })
+	// Two parameters, one of them only read.
+	s := counter()
+	Both(s, 3, func(x Step, n int) { println(n) })
+	Both(4, s, func(n int, x Step) { println(n) })
+	// An optional callback.
+	Opt[Step](s, func(x Step) { println("opt") })
+	Opt(s, func(x Step) { println("opt worked out") })
+	Opt(s, none)
+	// A function type inside the type of the parameter.
+	Deep(s, func(h func(Step)) { h(counter()) })
+	// The same through a function value.
+	each := Each[Step]
+	each(steps, func(x Step) { println("through a value") })
+	// The functions were never called by any of it.
+	println(steps[0](), steps[1](), s())
+}

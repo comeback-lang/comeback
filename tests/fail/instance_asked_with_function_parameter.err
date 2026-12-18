@@ -1,14 +1,12 @@
-error[E0402]: `func(f F) { println(f()) }` is of type `func(F)`, but parameter `g` of `Each[F]` is `func(F)`
-  at fail/instance_asked_with_function_parameter.cb:27:14
+error[E0808]: `f` cannot be called: `f` is lent to this function literal for reading only
+  at fail/instance_asked_with_function_parameter.cb:27:34
    |
-16 | func Each[B any](xs []B, g func(B)) {
-   |                          ~ parameter `g` of `Each[F]` is declared here
-  ...
 27 |     Each[F](xs, func(f F) { println(f()) })
-   |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `func(F)`, found `func(F)`
+   |                      ~ `f` is a parameter of a function literal that is passed for parameter `g` of `Each[F]`
+   |                                     ^ the function may change what it captured
    |
-note: the two types are written alike, and they are two types: a function of the type that is expected only reads the `F` it is given, and never calls it; a function of the type that was found may call it
-note: the type that is expected comes from a function with type parameters, which declares this parameter with a type parameter: code that is written for every type calls no value of such a type, and holds every function it is given to the same
-help: a function that calls the `F` it is given is used where the code is written for `F` itself, without a type parameter
+note: a `mutating func` may change what it captured, so every call through a value of such a type counts as a write to the place that holds it; a parameter of a function type in the default mode is one, with the word or without it
+note: the type of parameter `g` of `Each[F]` comes from a function that is written with a type parameter where `f` is a `F`. Code that is written for every type only reads a value of that type, and promises so to whoever calls it; the function that is passed keeps the promise, so it may not call what it is given
+help: where the functions have to be called, do it in a function whose parameter is written with the type itself, such as `f F`, and not with a type parameter
 
-cb: found 1 error; run `cb explain E0402` to read more about it
+cb: found 1 error; run `cb explain E0808` to read more about it

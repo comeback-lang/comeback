@@ -160,6 +160,27 @@ func (c *checker) results(fi int32) operand {
 	return operand{mode: modeValue, typ: T.Tuple(list)}
 }
 
+// expectedAt returns the type that argument i of the call node is expected as, the
+// type parameters of the call that nothing has said yet, and what a message calls the
+// parameter. Where the call works its type arguments out (infer), the type is that of
+// the parameter with what the written list and the arguments in args say so far in
+// place.
+func (c *checker) expectedAt(node int32, fi int32, name string, i int, infer bool, written []types.Type, args []operand) (types.Type, []types.Type, string) {
+	T := &c.info.Types
+	f := c.info.Funcs[fi]
+	want, context, _ := c.parameter(fi, name, i)
+	unsaid := []types.Type{}
+	if nparams := len(f.Params); infer && nparams > 0 {
+		spread := c.tree.Node(node).Flag&syntax.FlagVariadic != 0
+		declared := c.info.Objects[f.Params[min(i, nparams-1)]].Type
+		if T.Variadic(f.Sig) && i >= nparams-1 && !spread && declared != types.Invalid {
+			declared = T.Elem(declared)
+		}
+		want, unsaid = c.expectedSoFar(fi, written, args, spread, declared)
+	}
+	return want, unsaid, context
+}
+
 // parameter returns the type argument i of a call must have, what to call the
 // parameter in a message, and the node that declares it.
 func (c *checker) parameter(fi int32, name string, i int) (types.Type, string, int32) {
@@ -214,6 +235,16 @@ func (c *checker) argumentsFor(node int32, fi int32, infer bool, written []types
 				// the type argument is one; the argument is read as one that may be,
 				// and checked once the type argument is known.
 				open := infer && p.Type != types.Invalid && T.IsParam(p.Type) && T.Under(p.Type) != types.KindFunc
+				// What the argument is expected as, where it is a function literal
+				// or a function with type parameters: the type of its parameter, as
+				// far as the list and the arguments before it say it.
+				// Only a function literal, and a function with type parameters where
+				// the type of the parameter is known, ask what is expected of them.
+				want, unsaid, context := types.Invalid, []types.Type{}, ""
+				if !infer || c.tree.Node(c.strip(arg)).Kind == syntax.NodeFuncLit {
+					want, unsaid, context = c.expectedAt(node, fi, name, i, infer, written, args)
+				}
+				c.expecting(arg, want, unsaid, context)
 				if open && p.Mode == types.ModeDefault {
 					// Unless the list or an argument before this one has said that
 					// the type argument is no function type: the argument is then
@@ -238,6 +269,15 @@ func (c *checker) argumentsFor(node int32, fi int32, infer bool, written []types
 						}
 					} else if open {
 						later = append(later, i)
+					}
+					if !infer && x.mode == modeFunc && c.info.Funcs[c.info.Objects[x.obj].Func].Template() {
+						// A function with type parameters: the instance that the type
+						// of the parameter asks for. Where the call still works out
+						// its own type arguments, that waits until every argument
+						// has said what it says (see infer).
+						c.instanceFor(&x, want, unsaid, context, false)
+					}
+					if open {
 					} else if x.mode != modeInvalid && !p.NoCall && T.Under(x.typ) == types.KindFunc && !c.alone(arg, x, "lent to be called") {
 						x.mode = modeInvalid
 					}
@@ -250,6 +290,11 @@ func (c *checker) argumentsFor(node int32, fi int32, infer bool, written []types
 			c.useNode = 0
 			if nparams > 0 && c.info.Objects[f.Params[min(i, nparams-1)]].Mode != types.ModeInout {
 				c.borrowThroughLocal(arg, before)
+			}
+			if !infer && nparams > 0 && x.mode == modeFunc && c.info.Funcs[c.info.Objects[x.obj].Func].Template() {
+				// A function with type parameters, as above.
+				want, unsaid, context := c.expectedAt(node, fi, name, i, infer, written, args)
+				c.instanceFor(&x, want, unsaid, context, false)
 			}
 			if nparams > 0 && x.mode != modeInvalid && T.Under(x.typ) == types.KindOptional && T.HoldsMutating(x.typ) && !(variadic && i >= nparams-1) {
 				// An optional that may hold a `mutating func`, lent to a parameter in
@@ -279,6 +324,13 @@ func (c *checker) argumentsFor(node int32, fi int32, infer bool, written []types
 				if args[i].mode != modeInvalid && args[i].typ == types.UntypedNull {
 					// The null pointer, which was to take its type from the
 					// parameter: that there is none yet is what was reported.
+					continue
+				}
+				if args[i].mode == modeFunc && c.info.Funcs[c.info.Objects[args[i].obj].Func].Template() {
+					// A function with type parameters that waited for the type
+					// arguments of this call: that they were not found is what
+					// was reported, and it is no second mistake.
+					args[i].mode = modeInvalid
 					continue
 				}
 				c.discard(&args[i])
@@ -365,11 +417,13 @@ func (c *checker) argumentsFor(node int32, fi int32, infer bool, written []types
 			}
 			return result
 		}
+		c.asArgument = true
 		for i := range args {
 			o := c.info.Objects[f.Params[i]]
 			_, context, decl := c.parameter(fi, name, i)
 			c.pass(&args[i], o.Mode, o.Type, context, decl, false, f.Params[i])
 		}
+		c.asArgument = false
 		return result
 	}
 
@@ -380,6 +434,7 @@ func (c *checker) argumentsFor(node int32, fi int32, infer bool, written []types
 		}
 		return result
 	}
+	c.asArgument = true
 	for i := range args {
 		t, context, decl := c.parameter(fi, name, i)
 		before := len(c.diags)
@@ -393,6 +448,7 @@ func (c *checker) argumentsFor(node int32, fi int32, infer bool, written []types
 			c.workedOutFrom(before, node, template, worked, i, had, args)
 		}
 	}
+	c.asArgument = false
 	return result
 }
 

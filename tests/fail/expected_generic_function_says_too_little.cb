@@ -1,0 +1,52 @@
+package main
+
+// The function type of the parameter has to say every type argument of the function
+// that is passed. Where it leaves one open, and no other argument of the call says
+// it, the list is written.
+func Text[X any](x X) string {
+	return "text"
+}
+
+func Make[X copyable]() X {
+	var x X
+	return x
+}
+
+func Zero[X any]() int {
+	return 0
+}
+
+func Pair[X any, Y any](x X) Y? {
+	return none
+}
+
+func Look[T any](x T) int {
+	return 1
+}
+
+func Gen[T any](g func() T) T {
+	return g()
+}
+
+func Map[T any, U any](xs []T, f func(T) U) []U {
+	out := []U{}
+	for _, x := range &xs {
+		out = append(out, f(x))
+	}
+	return out
+}
+
+func count(g func() int) int {
+	return g()
+}
+
+func main() {
+	// The parameter is a type parameter that this argument alone would say.
+	println(Look(Text))
+	// Each of the two waits for the other.
+	println(Gen(Make))
+	// A type parameter that appears in no parameter and in no result.
+	println(count(Zero), Gen[int](Zero))
+	// One of two is said, and the other only by a type parameter that is open.
+	println(len(Map([]int{1}, Pair)))
+}

@@ -1,0 +1,89 @@
+package main
+
+// A parameter of a function literal that the expected type only reads is lent to the
+// literal for reading only: nothing in the literal calls it, by any path.
+type Step mutating func() int
+
+type Res struct {
+	name string
+	step Step
+}
+
+func (r inout Res) cleanup() {
+	println("cleanup", r.name)
+}
+
+func Each[A any](xs []A, g func(A)) {
+	for _, x := range &xs {
+		g(x)
+	}
+}
+
+func EachOf[A any](g func(A), xs []A) {
+	for _, x := range &xs {
+		g(x)
+	}
+}
+
+func Opt[T any](x T, g (func(T))?) {
+	if h := &g {
+		h(x)
+	}
+}
+
+func counter() Step {
+	n := 0
+	return func() int {
+		n++
+		return n
+	}
+}
+
+func call(s Step) int {
+	return s()
+}
+
+func maybe(s Step?) int {
+	if g := &s {
+		return g()
+	}
+	return 0
+}
+
+func main() {
+	steps := []Step{counter(), counter()}
+	// Called, with the list written and without it.
+	Each[Step](steps, func(s Step) { println(s()) })
+	Each(steps, func(s Step) { println(s()) })
+	// Lent to be called, which counts as a call.
+	Each(steps, func(s Step) { println(call(s)) })
+	// Called later, by a function literal inside, and through a borrow.
+	Each(steps, func(s Step) {
+		defer s()
+	})
+	Each(steps, func(s Step) {
+		f := func() int { return s() }
+		println(f())
+	})
+	Each(steps, func(s Step) {
+		p := &s
+		println(p())
+	})
+	// An optional of the function type: through a borrow of what it holds, and
+	// passed on to a function that may call what it holds.
+	opts := [](Step?){counter(), none}
+	Each(opts, func(s Step?) {
+		if g := &s {
+			println(g())
+		}
+	})
+	Each(opts, func(s Step?) { println(maybe(s)) })
+	// An optional callback, and a literal that comes before the argument which says
+	// the type.
+	Opt(counter(), func(s Step) { println(s()) })
+	EachOf(func(s Step) { println(s()) }, steps)
+	// A type that is moved and holds such a function: its field is reached through
+	// a parameter that is read only, as in any function.
+	held := []Res{Res{name: "a", step: counter()}}
+	Each(held, func(r Res) { println(r.step()) })
+}

@@ -158,3 +158,86 @@ func TestInferCore(t *testing.T) {
 		t.Errorf("nothing known: S is `%s` and K is `%s`, want neither", T.String(bound[0]), T.String(bound[2]))
 	}
 }
+
+// TestUnifyOpen checks how a function with type parameters is laid on a function type
+// that still has type parameters of the call in it: one of those fits anything and
+// says nothing, and everything else says what it says to Unify.
+func TestUnifyOpen(t *testing.T) {
+	T := New()
+	x, y, u := T.NewParam("X", 0), T.NewParam("Y", 0), T.NewParam("U", 0)
+	one := func(a Type) []Type { return []Type{a} }
+	fn := func(param Type, result Type) Type {
+		return T.Func(one(param), []Mode{ModeDefault}, []bool{false}, false, T.Tuple(one(result)))
+	}
+	params := []Type{x, y}
+	// func(X) Y on func(int) U: X is int, and Y stays open.
+	bound, fixed := []Type{Invalid, Invalid}, []bool{false, false}
+	if !T.UnifyOpen(fn(x, y), fn(Int, u), params, bound, fixed, one(u), true) {
+		t.Fatal("func(X) Y does not fit func(int) U")
+	}
+	if bound[0] != Int || bound[1] != Invalid {
+		t.Errorf("func(X) Y on func(int) U: X is %s and Y is %s", T.String(bound[0]), T.String(bound[1]))
+	}
+	// func(X) X on func(int) U: the result says nothing against X.
+	bound, fixed = []Type{Invalid, Invalid}, []bool{false, false}
+	if !T.UnifyOpen(fn(x, x), fn(Int, u), params, bound, fixed, one(u), true) || bound[0] != Int {
+		t.Errorf("func(X) X on func(int) U: X is %s", T.String(bound[0]))
+	}
+	// func(X) string on func(int) U: a type that is written fits an open one.
+	bound, fixed = []Type{Invalid, Invalid}, []bool{false, false}
+	if !T.UnifyOpen(fn(x, String), fn(Int, u), params, bound, fixed, one(u), true) || bound[0] != Int {
+		t.Errorf("func(X) string on func(int) U: X is %s", T.String(bound[0]))
+	}
+	// func([]X) string on func([]U) string: nothing is said, and nothing is wrong.
+	bound, fixed = []Type{Invalid, Invalid}, []bool{false, false}
+	if !T.UnifyOpen(fn(T.Slice(x), String), fn(T.Slice(u), String), params, bound, fixed, one(u), true) || bound[0] != Invalid {
+		t.Errorf("func([]X) string on func([]U) string: X is %s", T.String(bound[0]))
+	}
+	// Without the open list the same type parameter is a type like any other.
+	bound, fixed = []Type{Invalid, Invalid}, []bool{false, false}
+	if !T.Unify(fn(x, y), fn(Int, u), params, bound, fixed, true) || bound[1] != u {
+		t.Errorf("func(X) Y on func(int) U, U not open: Y is %s", T.String(bound[1]))
+	}
+	// What does not fit still does not: the result of func(X) bool is no string.
+	bound, fixed = []Type{Invalid, Invalid}, []bool{false, false}
+	if T.UnifyOpen(fn(x, Bool), fn(Int, String), params, bound, fixed, one(u), true) {
+		t.Error("func(X) bool fits func(int) string")
+	}
+}
+
+// TestUnmarked checks that a type without the marks of Reading is the type as it is
+// written, at any depth, and that a type without marks is returned as it is.
+func TestUnmarked(t *testing.T) {
+	T := New()
+	one := func(a Type) []Type { return []Type{a} }
+	step := T.Mutating(T.Func([]Type{}, []Mode{}, []bool{}, false, T.Tuple(one(Int))))
+	plain := T.Func(one(step), []Mode{ModeDefault}, []bool{false}, false, T.Tuple([]Type{}))
+	marked := T.Reading(plain, []bool{true})
+	if marked == plain {
+		t.Fatal("the mark makes no other type")
+	}
+	if T.Unmarked(marked) != plain || T.Unmarked(plain) != plain {
+		t.Error("func(Step) with the mark is not func(Step) without it")
+	}
+	// A type that still has a type parameter where the other has the mark meets it:
+	// the mark is made by the type argument, and is compared where the value is
+	// passed. A type that is written in full does not.
+	u := T.NewParam("U", 0)
+	open := T.Func(one(u), []Mode{ModeDefault}, []bool{false}, false, T.Tuple([]Type{}))
+	wrap := func(inner Type) Type {
+		return T.Func(one(T.Mutating(inner)), []Mode{ModeDefault}, []bool{false}, false, T.Tuple([]Type{}))
+	}
+	bound, fixed := []Type{Invalid}, []bool{false}
+	if !T.Unify(wrap(open), wrap(marked), one(u), bound, fixed, true) || bound[0] != step {
+		t.Errorf("func(func(U)) does not meet func(func(Step)) with the mark: U is %s", T.String(bound[0]))
+	}
+	bound, fixed = []Type{Invalid}, []bool{false}
+	if T.Unify(wrap(plain), wrap(marked), one(u), bound, fixed, true) {
+		t.Error("func(func(Step)) without the mark meets the one with it")
+	}
+	outer := T.Mutating(T.Func(one(T.Slice(T.Optional(marked))), []Mode{ModeDefault}, []bool{false}, false, T.Tuple([]Type{})))
+	want := T.Mutating(T.Func(one(T.Slice(T.Optional(plain))), []Mode{ModeDefault}, []bool{false}, false, T.Tuple([]Type{})))
+	if outer == want || T.Unmarked(outer) != want {
+		t.Error("a mark inside the type of a parameter is not taken off")
+	}
+}

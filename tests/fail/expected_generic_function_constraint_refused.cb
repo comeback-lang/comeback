@@ -1,0 +1,73 @@
+package main
+
+// The type arguments that the type of a parameter gives a function with type
+// parameters are held to the constraints of that function.
+type Res struct {
+	name string
+}
+
+func (r inout Res) cleanup() {
+	println("cleanup", r.name)
+}
+
+type Celsius float64
+
+func Double[X int | float64](x X) X {
+	return x + x
+}
+
+func Same[X copyable](x X) X {
+	return x
+}
+
+func Map[T any, U any](xs []T, f func(T) U) []U {
+	out := []U{}
+	for _, x := range &xs {
+		out = append(out, f(x))
+	}
+	return out
+}
+
+func MapFirst[T any, U any](f func(T) U, xs []T) []U {
+	out := []U{}
+	for _, x := range &xs {
+		out = append(out, f(x))
+	}
+	return out
+}
+
+func texts(f func(string) string) string {
+	return f("a")
+}
+
+func Then[A any, B any, C any](a A, f func(A) B, g func(B) C) C {
+	return g(f(a))
+}
+
+func Half[X float64](x X) X {
+	return x / 2
+}
+
+func Text[X any](x X) string {
+	return "text"
+}
+
+// Inside a template the constraint of the type parameter answers.
+func Twice[T any](xs []T) []T {
+	return Map(xs, Same)
+}
+
+func main() {
+	println(texts(Double))
+	println(len(Map([]string{"a"}, Double)), len(MapFirst(Double, []string{"a"})))
+	// A declared type is not one of the types the constraint lists.
+	println(len(Map([]Celsius{1.5}, Double)))
+	// A type that is moved, for a type parameter that asks for `copyable`.
+	held := []Res{Res{name: "a"}}
+	println(len(Map(held, Same)), len(Twice([]int{1})))
+	// One mistake is reported once: the function after the one that is refused has
+	// nothing to be asked with, and that is no second mistake.
+	println(Then("s", Double, Text))
+	// The constant decided, and the message says where the type came from.
+	println(Then(1, Half, Text))
+}

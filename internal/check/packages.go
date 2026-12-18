@@ -920,8 +920,9 @@ func (c *checker) from(node int32) {
 
 // twins adds, to a message on a value of the wrong type, that the two types have one
 // name and are declared by two packages: read without their packages they look like
-// one type.
-func (c *checker) twins(d *diag.Diagnostic, found types.Type, target types.Type) bool {
+// one type. passed says that the value is an argument and no function literal: one
+// that is written there takes what the type of the parameter says (see shapeLit).
+func (c *checker) twins(d *diag.Diagnostic, found types.Type, target types.Type, passed bool) bool {
 	T := &c.info.Types
 	if found != types.Invalid && target != types.Invalid {
 		if at, apart := T.ReadsApart(found, target); apart && at >= 0 {
@@ -936,6 +937,9 @@ func (c *checker) twins(d *diag.Diagnostic, found types.Type, target types.Type)
 				"the two types are written alike, and they are two types: a function of the type that is expected only reads the "+held+" it is given, and never calls it; a function of the type that was found may call it",
 				"the type that is expected comes from a function with type parameters, which declares this parameter with a type parameter: code that is written for every type calls no value of such a type, and holds every function it is given to the same",
 			)
+			if passed {
+				d.Help = append(d.Help, "a function that only reads the "+held+" it is given is written as a function literal where it is passed: there it is of the type that is expected")
+			}
 			d.Help = append(d.Help, "a function that calls the "+held+" it is given is used where the code is written for "+held+" itself, without a type parameter")
 			return true
 		}

@@ -1,0 +1,41 @@
+error[E0402]: `func(f mutating func(int)) { f(1) }` is of type `func(mutating func(int))`, but parameter `g` of `Apply[func(int)]` is `func(func(int))`
+  at fail/expected_function_literal_writes_mutating.cb:19:25
+   |
+ 6 | func Apply[T any](x T, g func(T)) {
+   |                        ~ parameter `g` of `Apply[func(int)]` is declared here
+  ...
+19 |     Apply[func(int)](show, func(f mutating func(int)) { f(1) })
+   |                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `func(func(int))`, found `func(mutating func(int))`
+   |
+help: the parameter `f` is given a `func(int)`, a function that changes nothing it captured: write its type without `mutating`, and the literal is of the type that is expected
+
+error[E0402]: `func(f mutating func(int)) { f(2) }` is of type `func(mutating func(int))`, but parameter `g` of `Apply` is `func(func(int))`
+  at fail/expected_function_literal_writes_mutating.cb:20:14
+   |
+ 6 | func Apply[T any](x T, g func(T)) {
+   |                        ~ parameter `g` of `Apply` is declared here
+  ...
+20 |     Apply(show, func(f mutating func(int)) { f(2) })
+   |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `func(func(int))`, found `func(mutating func(int))`
+   |
+note: `T` is `func(int)` in this call: cb worked it out from `show`, the first argument that says what `T` is
+help: the parameter `f` is given a `func(int)`, a function that changes nothing it captured: write its type without `mutating`, and the literal is of the type that is expected
+help: to call `Apply` with another type for `T`, write the type arguments: `Apply[mutating func(int)](...)`
+
+error[E0402]: `count` may change what it captured, but parameter `x` of `With` is `func(int)`, which promises that a call changes nothing
+  at fail/expected_function_literal_writes_mutating.cb:27:35
+   |
+10 | func With[T any](g func(T), x T) {
+   |                             ~ parameter `x` of `With` is declared here
+  ...
+26 |     count := func(k int) { n += k }
+   |                            ~ the literal that `count` holds changes `n` here, a variable of the function around it
+27 |     With(func(f func(int)) { f(3) }, count)
+   |                                      ^^^^^ this is a `mutating func(int)`
+   |
+note: a function type without `mutating` promises that calling the function changes nothing the function captured, so a function of such a type can be called through a place that is only read. A function that keeps a state of its own has a `mutating func` type, and a call through a value of that type needs the place that holds it for writing
+note: `T` is `func(int)` in this call: cb worked it out from `func(f func(int)) { f(3) }`, the first argument that says what `T` is
+help: a place for a function that changes what it captured has the type `mutating func(int)`
+help: to call `With` with another type for `T`, write the type arguments: `With[mutating func(int)](...)`
+
+cb: found 3 errors; run `cb explain E0402` to read more about the first

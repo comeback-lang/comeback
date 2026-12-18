@@ -1,0 +1,41 @@
+package main
+
+// The type arguments that the type of a parameter gives a function with type
+// parameters are held to its constraints, as those of a call are.
+type Celsius float64
+
+type Number interface {
+	~int | ~float64
+}
+
+func Double[X Number](x X) X {
+	return x + x
+}
+
+func Same[X copyable](x X) X {
+	return x
+}
+
+func Map[T any, U any](xs []T, f func(T) U) []U {
+	out := []U{}
+	for _, x := range &xs {
+		out = append(out, f(x))
+	}
+	return out
+}
+
+// Inside a template the type argument is a type parameter, and its constraint
+// answers for it.
+func Twice[T copyable](xs []T) []T {
+	return Map(Map(xs, Same), Same)
+}
+
+func Doubled[T Number](xs []T) []T {
+	return Map(xs, Double)
+}
+
+func main() {
+	cs := []Celsius{1.5, 2.5}
+	println(Map(cs, Double)[1] == 5.0, Map([]int{2}, Double)[0])
+	println(len(Twice([]string{"a", "b"})), Doubled([]int{4})[0], Doubled(cs)[0] == 3.0)
+}

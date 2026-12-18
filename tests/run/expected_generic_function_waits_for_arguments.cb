@@ -1,0 +1,140 @@
+package main
+
+// In a call that works its own type arguments out, a function with type parameters
+// among the arguments waits until every other argument has said what it says,
+// constants included. Then it is the instance that the type of its parameter asks
+// for, and what that instance is says the rest, from left to right.
+type Step mutating func() int
+
+type Ints []int
+
+type Res struct {
+	name string
+}
+
+func (r inout Res) cleanup() {
+	println("cleanup", r.name)
+}
+
+func Id[T any](x sink T) T {
+	return x
+}
+
+func Same[X copyable](x X) X {
+	return x
+}
+
+func Text[X any](x X) string {
+	return "text"
+}
+
+func Double[X int | float64](x X) X {
+	return x + x
+}
+
+func Later[X copyable, Y copyable](x X, y Y) Y {
+	return y
+}
+
+func Map[T any, U any](xs []T, f func(T) U) []U {
+	out := []U{}
+	for _, x := range &xs {
+		out = append(out, f(x))
+	}
+	return out
+}
+
+func MapFirst[T any, U any](f func(T) U, xs []T) []U {
+	out := []U{}
+	for _, x := range &xs {
+		out = append(out, f(x))
+	}
+	return out
+}
+
+func Then[A any, B any, C any](a A, f func(A) B, g func(B) C) C {
+	return g(f(a))
+}
+
+// The same with the parameters the other way round: the last argument speaks first.
+func Rev[A any, B any, C any](g func(B) C, f func(A) B, a A) C {
+	return g(f(a))
+}
+
+// The parameter of `g` is itself a function of the type parameter.
+func Deep[T any](x T, g func(func(T))) {
+	g(func(y T) {
+		println("deep called")
+	})
+}
+
+func TakeFn[U any](h func(U)) {
+	println("took a function")
+}
+
+func Fold[A copyable, B copyable](xs []A, z B, f func(A, B) B) B {
+	for _, x := range xs {
+		z = f(x, z)
+	}
+	return z
+}
+
+func Last[T any](a T, f func(T) string, b T) string {
+	return f(b)
+}
+
+func MapOpt[T any, U any](xs []T, f (func(T) U)?) int {
+	n := 0
+	if g := &f {
+		for _, x := range &xs {
+			g(x)
+			n++
+		}
+	}
+	return n
+}
+
+func All[T any](x T, fs ...func(T) string) int {
+	return len(fs)
+}
+
+func Feed[T any](x sink T, f func(x sink T) T) T {
+	return f(x)
+}
+
+func counter() Step {
+	n := 0
+	return func() int {
+		n++
+		return n
+	}
+}
+
+func main() {
+	// An argument before the function says what it takes; the function says the rest.
+	println(len(Map([]int{1, 2}, Text)), Map([]int{4, 5}, Same)[1])
+	// The function comes first.
+	println(len(MapFirst(Text, []int{1, 2})), MapFirst(Same, []int{4, 5})[1])
+	// A chain: each function says what the next one takes.
+	println(Then(1, Text, Text), Then("a", Same, Same), Then(3, Same, Same))
+	// A function that waits for one after it is asked again when that one has
+	// spoken.
+	println(Rev(Text, Double, 1), Rev(Double, Double, 1.5), (Rev)(Text, (Same), "s"))
+	// Constants decide before the functions do.
+	println(Then(2, Double, Double), Then(2.5, Double, Text), Fold([]int{1, 2}, "s", Later))
+	// A declared type that comes after the function still decides.
+	println(Last([]int{1}, Text, Ints{2}))
+	// A function literal and a function with type parameters in one call.
+	println(Then(1, Text, func(s string) int { return len(s) }), Then(1, func(n int) string { return "lit" }, Text))
+	// An optional callback and a `...` parameter.
+	println(MapOpt([]int{1, 2}, Text), MapOpt([]int{1, 2, 3}, Same), All(1, Text, Text), All("a", Text))
+	// A type argument that is a function which may change what it captured: the
+	// instance only reads it.
+	steps := []Step{counter(), counter()}
+	println(len(Map(steps, Text)))
+	Deep(counter(), TakeFn)
+	Deep(1, TakeFn)
+	// A type that is moved.
+	r := Feed(Res{name: "fed"}, Id)
+	println(r.name, Feed(7, Id))
+}

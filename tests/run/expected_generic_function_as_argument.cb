@@ -1,0 +1,115 @@
+package main
+
+// A function with type parameters that is passed as an argument is the instance that
+// the function type of the parameter asks for: the type arguments are those that make
+// the function of that type.
+type Res struct {
+	name string
+}
+
+func (r inout Res) cleanup() {
+	println("cleanup", r.name)
+}
+
+type Bag struct {
+	xs []int
+}
+
+func (b Bag) each(f func(int) string) int {
+	n := 0
+	for _, x := range b.xs {
+		n += len(f(x))
+	}
+	return n
+}
+
+func Id[T any](x sink T) T {
+	return x
+}
+
+func Same[X copyable](x X) X {
+	return x
+}
+
+func Text[X any](x X) string {
+	return "text"
+}
+
+func Make[X copyable]() X {
+	var x X
+	return x
+}
+
+func Count[X any](xs []X) int {
+	return len(xs)
+}
+
+func Feed[T any](x sink T, f func(x sink T) T) T {
+	return f(x)
+}
+
+func Map[T any, U any](xs []T, f func(T) U) []U {
+	out := []U{}
+	for _, x := range &xs {
+		out = append(out, f(x))
+	}
+	return out
+}
+
+func Gen[T any](g func() T) T {
+	return g()
+}
+
+func Look[T any](x T) int {
+	return 1
+}
+
+func All[T any](x T, fs ...func(T) string) int {
+	n := 0
+	for _, f := range &fs {
+		n += len(f(x))
+	}
+	return n
+}
+
+func apply(f func(int) string) string {
+	return f(1)
+}
+
+func use(f mutating func(int) int) int {
+	return f(2)
+}
+
+func opt(f (func(int) int)?) int {
+	if g := &f {
+		return g(5)
+	}
+	return 0
+}
+
+func rows(xss [][]int, f func([]int) int) int {
+	n := 0
+	for _, xs := range &xss {
+		n += f(xs)
+	}
+	return n
+}
+
+func main() {
+	// The parameter is written without a type parameter.
+	println(apply(Text), use(Same), opt(Same), rows([][]int{{1, 2}, {3}}, Count))
+	// In parentheses it is the same function.
+	println(apply((Text)), Look(Same[int]), Look((Same)[int]))
+	// The list of the call is written: the type of the parameter is known from it.
+	println(len(Map[int, string]([]int{1, 2}, Text)), Map[int, int]([]int{4}, Same)[0])
+	println(Gen[int](Make), Gen[string](Make) == "")
+	// A method, a function value, and a `...` parameter.
+	b := Bag{xs: []int{1, 2}}
+	println(b.each(Text))
+	f := apply
+	println(f(Text))
+	println(All[int](1, Text, Text))
+	// A type that is moved goes through an instance that takes it over.
+	r := Feed[Res](Res{name: "fed"}, Id)
+	println(r.name, Feed[int](7, Id))
+}

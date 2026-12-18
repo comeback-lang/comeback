@@ -1,0 +1,35 @@
+package main
+
+import "example.com/app/lists"
+
+type Level int
+
+func fold(xs []int, f func(int, int) int) int {
+	z := xs[0]
+	for _, x := range xs {
+		z = f(z, x)
+	}
+	return z
+}
+
+func Map[T any, U any](xs []T, f func(T) U) []U {
+	out := []U{}
+	for _, x := range &xs {
+		out = append(out, f(x))
+	}
+	return out
+}
+
+// What a call expects of a function is read the same way across packages: a function
+// with type parameters of another package is the instance that the parameter asks
+// for, with the types of either package, and a function literal takes what the
+// function type of another package says about its parameters.
+func main() {
+	println(fold([]int{3, 1, 2}, lists.Min))
+	println(lists.Fold([]Level{3, 1}, 9, lists.Min), lists.Fold([]string{"b", "a"}, "c", lists.Min))
+	println(len(Map([]Level{1, 2}, lists.Text)))
+	steps := []lists.Step{lists.Counter(), lists.Counter()}
+	lists.Each(steps, func(s lists.Step) { println("step") })
+	lists.Each[lists.Step](steps, func(s lists.Step) { println("step, with the list") })
+	println(steps[0]())
+}

@@ -9,19 +9,18 @@ error[E0402]: `run` is of type `func(Step)`, but parameter `g` of `Each[Step]` i
    |
 note: the two types are written alike, and they are two types: a function of the type that is expected only reads the `Step` it is given, and never calls it; a function of the type that was found may call it
 note: the type that is expected comes from a function with type parameters, which declares this parameter with a type parameter: code that is written for every type calls no value of such a type, and holds every function it is given to the same
+help: a function that only reads the `Step` it is given is written as a function literal where it is passed: there it is of the type that is expected
 help: a function that calls the `Step` it is given is used where the code is written for `Step` itself, without a type parameter
 
-error[E0402]: `func(s Step) { println(s()) }` is of type `func(Step)`, but parameter `g` of `Each[Step]` is `func(Step)`
-  at fail/instance_function_would_call.cb:28:20
+error[E0808]: `s` cannot be called: `s` is lent to this function literal for reading only
+  at fail/instance_function_would_call.cb:28:43
    |
- 7 | func Each[A any](xs []A, g func(A)) {
-   |                          ~ parameter `g` of `Each[Step]` is declared here
-  ...
 28 |     Each[Step](steps, func(s Step) { println(s()) })
-   |                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `func(Step)`, found `func(Step)`
+   |                            ~ `s` is a parameter of a function literal that is passed for parameter `g` of `Each[Step]`
+   |                                              ^ the function may change what it captured
    |
-note: the two types are written alike, and they are two types: a function of the type that is expected only reads the `Step` it is given, and never calls it; a function of the type that was found may call it
-note: the type that is expected comes from a function with type parameters, which declares this parameter with a type parameter: code that is written for every type calls no value of such a type, and holds every function it is given to the same
-help: a function that calls the `Step` it is given is used where the code is written for `Step` itself, without a type parameter
+note: a `mutating func` may change what it captured, so every call through a value of such a type counts as a write to the place that holds it; a parameter of a function type in the default mode is one, with the word or without it
+note: the type of parameter `g` of `Each[Step]` comes from a function that is written with a type parameter where `s` is a `Step`. Code that is written for every type only reads a value of that type, and promises so to whoever calls it; the function that is passed keeps the promise, so it may not call what it is given
+help: where the functions have to be called, do it in a function whose parameter is written with the type itself, such as `s Step`, and not with a type parameter
 
 cb: found 2 errors; run `cb explain E0402` to read more about the first

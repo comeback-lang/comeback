@@ -3418,6 +3418,26 @@ An optional of a function type as a parameter in the default mode follows the ru
 of the function parameter: with visit (func(Node))?, the caller lends what it passes
 to be called, or passes none, and the function inside is called through a borrow of
 the parameter, as in if g := &visit { g(n) }.
+
+One more place only reads a function: a parameter of a function literal that is
+passed where code with type parameters asks for a function of the type parameter.
+With
+
+    func Each[A any](xs []A, visit func(A)) { ... }
+
+    type Step mutating func() int
+
+the call Each(steps, func(s Step) { ... }) passes a function that is given each Step
+of the slice. Each was written for every type A, so it only reads the values it hands
+on, and it promises its caller that nothing calls them. The function literal takes
+its parameter as Each lends it: s can be read and passed on to code that only reads
+it, and s() is refused. To call the steps, write the loop for the type itself:
+
+    func runAll(steps inout []Step) {
+        for i := range steps {
+            steps[i]()
+        }
+    }
 `},
 	{HeldByLoop, "a slice or a map assigned inside a loop that ranges over it", `
 A range loop holds the slice or the map it ranges over until it ends. The body may
@@ -6071,8 +6091,10 @@ Give the field a name, and call the methods that the constraint lists through it
 A function that is declared with type parameters stands for one function for each list
 of type arguments: Map[int, string] and Map[string, bool] are two functions, with two
 types. A value is one of them, so the name alone is no value. Where the function is
-called, cb can work the type arguments out from the arguments of the call; where it is
-stored or passed on there are none to read, and the list is written.
+called, cb can work the type arguments out from the arguments of the call. Where it is
+passed as an argument, cb works them out from the function type of the parameter:
+Map(xs, Text) passes the Text that takes what xs holds. Where it is stored, or where
+the type of the parameter does not say every type argument, the list is written.
 
 Example of the mistake:
 
@@ -6091,6 +6113,17 @@ Example of the mistake:
 Say which function is meant:
 
     pick := Max[int]
+
+Passed as an argument, the same name needs no list when the parameter says it:
+
+    func fold(xs []int, f func(int, int) int) int { ... }
+
+    fold(xs, Max)
+
+A parameter says too little when its own type is still open, as in Look(Max) for
+func Look[T any](x T), or when a type parameter of the function that is passed
+appears in none of its parameters and in no result. The message then says which type
+argument is missing, and the list is written: Look(Max[int]).
 `},
 	{TypeTooDeep, "a type argument that grows without end", `
 cb makes one function for each list of type arguments that the program uses. A function

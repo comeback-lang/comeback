@@ -1,0 +1,130 @@
+error[E0808]: `s` cannot be called: `s` is lent to this function literal for reading only
+  at fail/expected_function_literal_calls_what_it_reads.cb:56:43
+   |
+56 |     Each[Step](steps, func(s Step) { println(s()) })
+   |                            ~ `s` is a parameter of a function literal that is passed for parameter `g` of `Each[Step]`
+   |                                              ^ the function may change what it captured
+   |
+note: a `mutating func` may change what it captured, so every call through a value of such a type counts as a write to the place that holds it; a parameter of a function type in the default mode is one, with the word or without it
+note: the type of parameter `g` of `Each[Step]` comes from a function that is written with a type parameter where `s` is a `Step`. Code that is written for every type only reads a value of that type, and promises so to whoever calls it; the function that is passed keeps the promise, so it may not call what it is given
+help: where the functions have to be called, do it in a function whose parameter is written with the type itself, such as `s Step`, and not with a type parameter
+
+error[E0808]: `s` cannot be called: `s` is lent to this function literal for reading only
+  at fail/expected_function_literal_calls_what_it_reads.cb:57:37
+   |
+57 |     Each(steps, func(s Step) { println(s()) })
+   |                      ~ `s` is a parameter of a function literal that is passed for parameter `g` of `Each`
+   |                                        ^ the function may change what it captured
+   |
+note: a `mutating func` may change what it captured, so every call through a value of such a type counts as a write to the place that holds it; a parameter of a function type in the default mode is one, with the word or without it
+note: the type of parameter `g` of `Each` comes from a function that is written with a type parameter where `s` is a `Step`. Code that is written for every type only reads a value of that type, and promises so to whoever calls it; the function that is passed keeps the promise, so it may not call what it is given
+help: where the functions have to be called, do it in a function whose parameter is written with the type itself, such as `s Step`, and not with a type parameter
+
+error[E0808]: `s` cannot be lent to be called: `s` is lent to this function literal for reading only
+  at fail/expected_function_literal_calls_what_it_reads.cb:59:42
+   |
+59 |     Each(steps, func(s Step) { println(call(s)) })
+   |                      ~ `s` is a parameter of a function literal that is passed for parameter `g` of `Each`
+   |                                             ^ the function may change what it captured
+   |
+note: a `mutating func` may change what it captured, so every call through a value of such a type counts as a write to the place that holds it; a parameter of a function type in the default mode is one, with the word or without it
+note: a function that is passed for a parameter is lent to be called, which counts as a call
+note: the type of parameter `g` of `Each` comes from a function that is written with a type parameter where `s` is a `Step`. Code that is written for every type only reads a value of that type, and promises so to whoever calls it; the function that is passed keeps the promise, so it may not call what it is given
+help: where the functions have to be called, do it in a function whose parameter is written with the type itself, such as `s Step`, and not with a type parameter
+
+error[E0808]: `s` cannot be called: `s` is lent to this function literal for reading only
+  at fail/expected_function_literal_calls_what_it_reads.cb:62:9
+   |
+61 |     Each(steps, func(s Step) {
+   |                      ~ `s` is a parameter of a function literal that is passed for parameter `g` of `Each`
+62 |         defer s()
+   |               ^ the function may change what it captured
+   |
+note: a `mutating func` may change what it captured, so every call through a value of such a type counts as a write to the place that holds it; a parameter of a function type in the default mode is one, with the word or without it
+note: the type of parameter `g` of `Each` comes from a function that is written with a type parameter where `s` is a `Step`. Code that is written for every type only reads a value of that type, and promises so to whoever calls it; the function that is passed keeps the promise, so it may not call what it is given
+help: where the functions have to be called, do it in a function whose parameter is written with the type itself, such as `s Step`, and not with a type parameter
+
+error[E0808]: `s` cannot be called: `s` is lent to this function literal for reading only
+  at fail/expected_function_literal_calls_what_it_reads.cb:65:28
+   |
+64 |     Each(steps, func(s Step) {
+   |                      ~ `s` is a parameter of a function literal that is passed for parameter `g` of `Each`
+65 |         f := func() int { return s() }
+   |                                  ^ the function may change what it captured
+   |
+note: a `mutating func` may change what it captured, so every call through a value of such a type counts as a write to the place that holds it; a parameter of a function type in the default mode is one, with the word or without it
+note: the type of parameter `g` of `Each` comes from a function that is written with a type parameter where `s` is a `Step`. Code that is written for every type only reads a value of that type, and promises so to whoever calls it; the function that is passed keeps the promise, so it may not call what it is given
+help: where the functions have to be called, do it in a function whose parameter is written with the type itself, such as `s Step`, and not with a type parameter
+
+error[E0808]: `p` cannot be called: it is a borrow of the parameter `s`, which is lent to this function literal for reading only
+  at fail/expected_function_literal_calls_what_it_reads.cb:70:11
+   |
+68 |     Each(steps, func(s Step) {
+   |                      ~ `s` is a parameter of a function literal that is passed for parameter `g` of `Each`
+69 |         p := &s
+70 |         println(p())
+   |                 ^ the function may change what it captured
+   |
+note: a `mutating func` may change what it captured, so every call through a value of such a type counts as a write to the place that holds it; a parameter of a function type in the default mode is one, with the word or without it
+note: the type of parameter `g` of `Each` comes from a function that is written with a type parameter where `s` is a `Step`. Code that is written for every type only reads a value of that type, and promises so to whoever calls it; the function that is passed keeps the promise, so it may not call what it is given
+help: where the functions have to be called, do it in a function whose parameter is written with the type itself, such as `s Step`, and not with a type parameter
+
+error[E0808]: `g` cannot be called: it is a borrow of the parameter `s`, which is lent to this function literal for reading only
+  at fail/expected_function_literal_calls_what_it_reads.cb:77:12
+   |
+75 |     Each(opts, func(s Step?) {
+   |                     ~ `s` is a parameter of a function literal that is passed for parameter `g` of `Each`
+76 |         if g := &s {
+77 |             println(g())
+   |                     ^ the function may change what it captured
+   |
+note: a `mutating func` may change what it captured, so every call through a value of such a type counts as a write to the place that holds it; a parameter of a function type in the default mode is one, with the word or without it
+note: the type of parameter `g` of `Each` comes from a function that is written with a type parameter where `s` is a `Step?`. Code that is written for every type only reads a value of that type, and promises so to whoever calls it; the function that is passed keeps the promise, so it may not call what it is given
+help: where the functions have to be called, do it in a function whose parameter is written with the type itself, such as `s Step?`, and not with a type parameter
+
+error[E0808]: `s` cannot be lent to be called: `s` is lent to this function literal for reading only
+  at fail/expected_function_literal_calls_what_it_reads.cb:80:43
+   |
+80 |     Each(opts, func(s Step?) { println(maybe(s)) })
+   |                     ~ `s` is a parameter of a function literal that is passed for parameter `g` of `Each`
+   |                                              ^ the function may change what it captured
+   |
+note: a `mutating func` may change what it captured, so every call through a value of such a type counts as a write to the place that holds it; a parameter of a function type in the default mode is one, with the word or without it
+note: a function that is passed for a parameter is lent to be called, which counts as a call
+note: the type of parameter `g` of `Each` comes from a function that is written with a type parameter where `s` is a `Step?`. Code that is written for every type only reads a value of that type, and promises so to whoever calls it; the function that is passed keeps the promise, so it may not call what it is given
+help: where the functions have to be called, do it in a function whose parameter is written with the type itself, such as `s Step?`, and not with a type parameter
+
+error[E0808]: `s` cannot be called: `s` is lent to this function literal for reading only
+  at fail/expected_function_literal_calls_what_it_reads.cb:83:40
+   |
+83 |     Opt(counter(), func(s Step) { println(s()) })
+   |                         ~ `s` is a parameter of a function literal that is passed for parameter `g` of `Opt`
+   |                                           ^ the function may change what it captured
+   |
+note: a `mutating func` may change what it captured, so every call through a value of such a type counts as a write to the place that holds it; a parameter of a function type in the default mode is one, with the word or without it
+note: the type of parameter `g` of `Opt` comes from a function that is written with a type parameter where `s` is a `Step`. Code that is written for every type only reads a value of that type, and promises so to whoever calls it; the function that is passed keeps the promise, so it may not call what it is given
+help: where the functions have to be called, do it in a function whose parameter is written with the type itself, such as `s Step`, and not with a type parameter
+
+error[E0808]: `s` cannot be called: `s` is lent to this function literal for reading only
+  at fail/expected_function_literal_calls_what_it_reads.cb:84:32
+   |
+84 |     EachOf(func(s Step) { println(s()) }, steps)
+   |                 ~ `s` is a parameter of a function literal that is passed for parameter `g` of `EachOf`
+   |                                   ^ the function may change what it captured
+   |
+note: a `mutating func` may change what it captured, so every call through a value of such a type counts as a write to the place that holds it; a parameter of a function type in the default mode is one, with the word or without it
+note: the type of parameter `g` of `EachOf` comes from a function that is written with a type parameter where `s` is a `Step`. Code that is written for every type only reads a value of that type, and promises so to whoever calls it; the function that is passed keeps the promise, so it may not call what it is given
+help: where the functions have to be called, do it in a function whose parameter is written with the type itself, such as `s Step`, and not with a type parameter
+
+error[E0808]: `r.step` cannot be called: it is reached through the parameter `r`, which is read only
+  at fail/expected_function_literal_calls_what_it_reads.cb:88:35
+   |
+88 |     Each(held, func(r Res) { println(r.step()) })
+   |                     ~ `r` is declared here
+   |                                      ^^^^^^ the function may change what it captured
+   |
+note: a `mutating func` may change what it captured, so every call through a value of such a type counts as a write to the place that holds it; a parameter of a function type in the default mode is one, with the word or without it
+help: to change the caller's value, declare the parameter `inout`: `r inout Res`; the caller then passes it with `&`
+help: where the function that is kept there changes nothing it captured, its type is written without `mutating`, and it is called through any place that can be read
+
+cb: found 11 errors; run `cb explain E0808` to read more about the first

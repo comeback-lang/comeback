@@ -1,0 +1,102 @@
+error[E1403]: `T` does not satisfy `copyable`
+  at fail/expected_generic_function_constraint_refused.cb:57:17
+   |
+19 | func Same[X copyable](x X) X {
+   |           ~ `X` is declared here, with the constraint `copyable`
+  ...
+57 |     return Map(xs, Same)
+   |                    ^^^^ `T` may stand for a move type
+   |
+note: a type parameter is a type argument where its own constraint admits no type that the constraint asked for refuses
+note: `X` is `T` in this call: parameter `f` of `Map` asks for a `func(T) U`, and `Same` is passed without its type arguments, so cb took them from that type
+help: give `T` the constraint `copyable`, alone or embedded in the interface that constrains it
+help: where another `Same` is meant, say which with its type arguments: `Same[X]`
+
+error[E1403]: `string` does not satisfy `int | float64`
+  at fail/expected_generic_function_constraint_refused.cb:61:16
+   |
+15 | func Double[X int | float64](x X) X {
+   |             ~ `X` is declared here, with the constraint `int | float64`
+  ...
+61 |     println(texts(Double))
+   |                   ^^^^^^ `string` is none of `int`, `float64`
+   |
+note: `X` is `string` in this call: parameter `f` of `texts` asks for a `func(string) string`, and `Double` is passed without its type arguments, so cb took them from that type
+help: where another `Double` is meant, say which with its type arguments: `Double[X]`
+
+error[E1403]: `string` does not satisfy `int | float64`
+  at fail/expected_generic_function_constraint_refused.cb:62:33
+   |
+15 | func Double[X int | float64](x X) X {
+   |             ~ `X` is declared here, with the constraint `int | float64`
+  ...
+62 |     println(len(Map([]string{"a"}, Double)), len(MapFirst(Double, []string{"a"})))
+   |                                    ^^^^^^ `string` is none of `int`, `float64`
+   |
+note: `X` is `string` in this call: parameter `f` of `Map` asks for a `func(string) U`, and `Double` is passed without its type arguments, so cb took them from that type
+help: where another `Double` is meant, say which with its type arguments: `Double[X]`
+
+error[E1403]: `string` does not satisfy `int | float64`
+  at fail/expected_generic_function_constraint_refused.cb:62:56
+   |
+15 | func Double[X int | float64](x X) X {
+   |             ~ `X` is declared here, with the constraint `int | float64`
+  ...
+62 |     println(len(Map([]string{"a"}, Double)), len(MapFirst(Double, []string{"a"})))
+   |                                                           ^^^^^^ `string` is none of `int`, `float64`
+   |
+note: `X` is `string` in this call: parameter `f` of `MapFirst` asks for a `func(string) U`, and `Double` is passed without its type arguments, so cb took them from that type
+help: where another `Double` is meant, say which with its type arguments: `Double[X]`
+
+error[E1403]: `Celsius` does not satisfy `int | float64`
+  at fail/expected_generic_function_constraint_refused.cb:64:34
+   |
+15 | func Double[X int | float64](x X) X {
+   |             ~ `X` is declared here, with the constraint `int | float64`
+  ...
+64 |     println(len(Map([]Celsius{1.5}, Double)))
+   |                                     ^^^^^^ `Celsius` is none of `int`, `float64`
+   |
+note: the constraint lists `float64` itself: a term written `~float64` admits every type declared as a `float64`, `Celsius` among them
+note: `X` is `Celsius` in this call: parameter `f` of `Map` asks for a `func(Celsius) U`, and `Double` is passed without its type arguments, so cb took them from that type
+help: where another `Double` is meant, say which with its type arguments: `Double[X]`
+
+error[E1403]: `Res` does not satisfy `copyable`
+  at fail/expected_generic_function_constraint_refused.cb:67:24
+   |
+19 | func Same[X copyable](x X) X {
+   |           ~ `X` is declared here, with the constraint `copyable`
+  ...
+67 |     println(len(Map(held, Same)), len(Twice([]int{1})))
+   |                           ^^^^ `Res` is a move type
+   |
+note: a `Res` is a type with a cleanup method, and a type with a cleanup method is a move type
+note: `copyable` admits the copy types: numbers, booleans, strings, and the arrays, structs, optionals and unions made of them alone
+note: `X` is `Res` in this call: parameter `f` of `Map` asks for a `func(Res) U`, and `Same` is passed without its type arguments, so cb took them from that type
+help: where another `Same` is meant, say which with its type arguments: `Same[X]`
+
+error[E1403]: `string` does not satisfy `int | float64`
+  at fail/expected_generic_function_constraint_refused.cb:70:20
+   |
+15 | func Double[X int | float64](x X) X {
+   |             ~ `X` is declared here, with the constraint `int | float64`
+  ...
+70 |     println(Then("s", Double, Text))
+   |                       ^^^^^^ `string` is none of `int`, `float64`
+   |
+note: `X` is `string` in this call: parameter `f` of `Then` asks for a `func(string) B`, and `Double` is passed without its type arguments, so cb took them from that type
+help: where another `Double` is meant, say which with its type arguments: `Double[X]`
+
+error[E1403]: `int` does not satisfy `float64`
+  at fail/expected_generic_function_constraint_refused.cb:72:18
+   |
+47 | func Half[X float64](x X) X {
+   |           ~ `X` is declared here, with the constraint `float64`
+  ...
+72 |     println(Then(1, Half, Text))
+   |                     ^^^^ `int` is not `float64`
+   |
+note: `X` is `int` in this call: parameter `f` of `Then` asks for a `func(int) B`, and `Half` is passed without its type arguments, so cb took them from that type
+help: where another `Half` is meant, say which with its type arguments: `Half[X]`
+
+cb: found 8 errors; run `cb explain E1403` to read more about the first

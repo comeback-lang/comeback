@@ -743,10 +743,13 @@ func (c *checker) wrongType(node int32, found string, is string, target types.Ty
 	if decl != 0 {
 		d.Related = []diag.Label{{Span: c.span(decl), Text: context + " is declared here"}}
 	}
-	twins := c.twins(&d, c.info.TypeOf[node], target)
+	twins := c.twins(&d, c.info.TypeOf[node], target, c.asArgument && c.tree.Node(c.strip(node)).Kind != syntax.NodeFuncLit)
 	if !twins && c.rawWanted(&d, node, c.info.TypeOf[c.strip(node)], target) {
 		c.report(d)
 		return
+	}
+	if !twins {
+		c.wordWritten(&d, node, target)
 	}
 	switch T := &c.info.Types; {
 	case twins:

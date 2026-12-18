@@ -1,0 +1,29 @@
+package main
+
+import "example.com/app/lists"
+
+type Pair struct {
+	a int
+	b int
+}
+
+func fold(xs []Pair, f func(Pair, Pair) Pair) Pair {
+	z := xs[0]
+	for _, x := range xs {
+		z = f(z, x)
+	}
+	return z
+}
+
+func first(xs []int, f func(int) int) int {
+	return f(xs[0])
+}
+
+// The messages name the function, the parameter and the types as this package
+// writes them.
+func main() {
+	println(fold([]Pair{Pair{a: 1, b: 2}}, lists.Min).a)
+	println(first([]int{1}, lists.Min))
+	steps := []lists.Step{lists.Counter()}
+	lists.Each(steps, func(s lists.Step) { println(s()) })
+}

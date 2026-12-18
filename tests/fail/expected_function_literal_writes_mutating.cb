@@ -1,0 +1,29 @@
+package main
+
+// A function literal takes the plain type for a parameter that it writes without the
+// word `mutating`. One that writes the word says another type than the one that is
+// expected, and is refused as any value of another type is.
+func Apply[T any](x T, g func(T)) {
+	g(x)
+}
+
+func With[T any](g func(T), x T) {
+	g(x)
+}
+
+func show(n int) {
+	println("show", n)
+}
+
+func main() {
+	Apply[func(int)](show, func(f mutating func(int)) { f(1) })
+	Apply(show, func(f mutating func(int)) { f(2) })
+	// The literal comes first and says the plain type, as it is written; a function
+	// that may change what it captured is no value of it. Written after `count`, the
+	// same literal is lent the function for reading (see the run case on the plain
+	// parameter): here the order of the arguments decides what the literal says.
+	n := 0
+	count := func(k int) { n += k }
+	With(func(f func(int)) { f(3) }, count)
+	println(n)
+}

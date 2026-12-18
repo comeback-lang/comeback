@@ -188,6 +188,9 @@ func (l *lowerer) path(node int32) path {
 		if l.info.ValueOf[node].Kind != constant.Unknown || l.under(l.typeOf(n.A)) == types.KindMap {
 			break // a constant, or what a map holds under a key: a value, not a place
 		}
+		if l.namedFunc(node) >= 0 {
+			break // a function with its type arguments, used as a value
+		}
 		p := l.path(n.A)
 		index := mir.Operand{}
 		if v := l.info.ValueOf[n.B]; v.Kind != constant.Unknown {
