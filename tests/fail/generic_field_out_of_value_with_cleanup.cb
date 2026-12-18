@@ -19,9 +19,9 @@ type OnlyRes interface {
 	Res
 }
 
-func taken[T OnlyRes](x sink T) []int {
+func taken[T OnlyRes](x sink T) int {
 	y := Plain(x).buf
-	return y
+	return len(y)
 }
 
 func main() {

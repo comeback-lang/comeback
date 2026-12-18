@@ -1,0 +1,34 @@
+package main
+
+// A type parameter whose constraint says that it is a `mutating func` is one as a
+// type argument too: the instance that a template asks for with it only reads the
+// functions it is lent, so a literal that calls them does not stand there.
+type Step mutating func() int
+
+func counter() Step {
+	n := 0
+	return func() int {
+		n++
+		return n
+	}
+}
+
+func Each[B any](xs []B, g func(B)) {
+	for _, v := range &xs {
+		g(v)
+	}
+}
+
+func Count[B any](x B) int {
+	return 1
+}
+
+func Outer[F ~mutating func() int](xs []F) int {
+	Each[F](xs, func(f F) { println(f()) })
+	return Count[F](xs[0])
+}
+
+func main() {
+	steps := []Step{counter(), counter()}
+	println(Outer[Step](steps))
+}

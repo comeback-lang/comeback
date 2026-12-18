@@ -5,8 +5,20 @@ import "unsafe"
 // What ownership means in a body over a type parameter: a parameter in the default mode
 // is lent, `sink` takes the value, `inout` lends the caller's variable, and a `T` is
 // moved unless its constraint says `copyable`.
+// In an instance the same body copies an `int` and moves a `Res`, which says when it
+// is freed.
 func show(x any) {
 }
+
+type Res struct {
+	name string
+}
+
+func (r inout Res) cleanup() {
+	println("free", r.name)
+}
+
+type Num int?
 
 // A type parameter whose every type is an optional takes `none`, as it takes a constant
 // that fits; and a value of a type parameter is held by an optional of it.
@@ -97,5 +109,56 @@ func passed[T any](x T) {
 }
 
 func main() {
-	println(1)
+	var absent Num = nothing[Num]()
+	println(absent == none)
+	if w := wrapped[int](3); w != none {
+		println("wrapped")
+	}
+	if w := wrapped[Res](Res{name: "wrapped"}); w != none {
+		println("wrapped a Res")
+	}
+	println(room[int32](1), room[[2]int64]([2]int64{}))
+
+	println(kept[int](1), kept[string]("kept"))
+	r := kept[Res](Res{name: "kept"})
+	println(r.name)
+
+	set[Res](&r, Res{name: "set"})
+	println(r.name)
+	n := 1
+	set[int](&n, 2)
+	println(n)
+	list := []int{1}
+	set[[]int](&list, []int{4, 5, 6})
+	println(len(list))
+
+	other := Res{name: "other"}
+	exchanged[Res](&r, &other)
+	println(r.name, other.name)
+	a, b := "a", "b"
+	exchanged[string](&a, &b)
+	println(a, b)
+
+	old := put[Res](&r, Res{name: "put"})
+	println(old.name, r.name)
+	println(put[int](&n, 9), n)
+
+	rs := []Res{{name: "r0"}, {name: "r1"}, {name: "r2"}}
+	turned[Res](&rs, 0, 2)
+	println(rs[0].name, rs[2].name)
+	rs = pushed[Res](rs, Res{name: "r3"})
+	println(len(rs), visited[Res](rs), visited[int]([]int{1, 2, 3}))
+
+	l := later[Res](Res{name: "later"})
+	println(l.name, later[int](5))
+	x, y := twice[int](7)
+	println(x, y)
+
+	names, ages := copied[string]([]string{"a", "b"}, map[string]string{"k": "v"})
+	println(len(names), len(ages), second[[]int]([]int{1, 2})[1])
+
+	m := indexed[string, Res]("key", Res{name: "indexed"})
+	println(len(m))
+	passed[Res](other)
+	passed[int](1)
 }

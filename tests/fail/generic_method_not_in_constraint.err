@@ -1,12 +1,3 @@
-error[E0199]: type parameters are not supported yet
-  at fail/generic_method_not_in_constraint.cb:24:11
-   |
-24 | func plain[A any](a A) string {
-   |           ^^^^^^^ not supported by this version of cb
-   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: write the function for the concrete types it is used with
-
 error[E0219]: `A` has no method `Text`
   at fail/generic_method_not_in_constraint.cb:25:11
    |
@@ -17,15 +8,6 @@ error[E0219]: `A` has no method `Text`
    |
 note: a method is called on a value of a type parameter only when the constraint lists it: the function is checked once, for every type `A` may stand for
 help: give `A` a constraint that lists the method: an interface with `Text` in it, alone or beside what constrains `A` now
-
-error[E0199]: type parameters are not supported yet
-  at fail/generic_method_not_in_constraint.cb:28:11
-   |
-28 | func close[B Shown](b B) string {
-   |           ^^^^^^^^^ not supported by this version of cb
-   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: write the function for the concrete types it is used with
 
 error[E0219]: `B` has no method `Shov`
   at fail/generic_method_not_in_constraint.cb:29:11
@@ -41,15 +23,6 @@ help: the constraint lists a method with a similar name
 29 |     return b.Show()
    |                 ~
 
-error[E0199]: type parameters are not supported yet
-  at fail/generic_method_not_in_constraint.cb:32:11
-   |
-32 | func named[C Lengths](c C) string {
-   |           ^^^^^^^^^^^ not supported by this version of cb
-   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: write the function for the concrete types it is used with
-
 error[E0219]: the constraint of `C` does not list a method `Name`
   at fail/generic_method_not_in_constraint.cb:33:11
    |
@@ -60,15 +33,6 @@ error[E0219]: the constraint of `C` does not list a method `Name`
    |
 note: a method is called on a value of a type parameter only when the constraint lists it: the function is checked once, for every type `C` may stand for
 help: add `Name() string` to the constraint of `C`
-
-error[E0199]: type parameters are not supported yet
-  at fail/generic_method_not_in_constraint.cb:36:11
-   |
-36 | func other[D Shown](d D) int {
-   |           ^^^^^^^^^ not supported by this version of cb
-   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: write the function for the concrete types it is used with
 
 error[E0219]: `D` has no method `Size`
   at fail/generic_method_not_in_constraint.cb:37:11
@@ -81,4 +45,4 @@ error[E0219]: `D` has no method `Size`
 note: a method is called on a value of a type parameter only when the constraint lists it: the function is checked once, for every type `D` may stand for
 help: add `Size` to the methods the constraint of `D` lists; every type given for `D` then has to have it
 
-cb: found 8 errors; run `cb explain E0199` to read more about the first
+cb: found 4 errors; run `cb explain E0219` to read more about the first

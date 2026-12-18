@@ -1,12 +1,3 @@
-error[E0199]: type parameters are not supported yet
-  at fail/generic_set_without_one_underlying_type.cb:14:12
-   |
-14 | func summed[A Logs](a A) int {
-   |            ^^^^^^^^ not supported by this version of cb
-   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: write the function for the concrete types it is used with
-
 error[E0421]: `a` is of type `A`, which a loop cannot range over
   at fail/generic_set_without_one_underlying_type.cb:16:21
    |
@@ -20,15 +11,6 @@ note: the constraint of `A` lists `Log`, which has a cleanup method: a value of 
 note: the function is checked once, for every type `A` may stand for: a loop over a value is allowed when all of them have one underlying type, and that type allows it
 help: a function for `Log` alone takes that type and needs no type parameter; a constraint `~[]int` admits every type that is built that way and has no cleanup method
 
-error[E0199]: type parameters are not supported yet
-  at fail/generic_set_without_one_underlying_type.cb:22:10
-   |
-22 | func part[B Logs](b B) int {
-   |          ^^^^^^^^ not supported by this version of cb
-   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: write the function for the concrete types it is used with
-
 error[E0419]: `b` is of type `B` and has no part to take
   at fail/generic_set_without_one_underlying_type.cb:23:13
    |
@@ -40,15 +22,6 @@ error[E0419]: `b` is of type `B` and has no part to take
 note: the constraint of `B` lists `Log`, which has a cleanup method: a value of it is not built or copied as a value of its underlying type is
 note: the function is checked once, for every type `B` may stand for: a slice expression is allowed when all of them have one underlying type, and that type allows it
 help: a function for `Log` alone takes that type and needs no type parameter; a constraint `~[]int` admits every type that is built that way and has no cleanup method
-
-error[E0199]: type parameters are not supported yet
-  at fail/generic_set_without_one_underlying_type.cb:26:11
-   |
-26 | func fresh[C Logs]() C {
-   |           ^^^^^^^^ not supported by this version of cb
-   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: write the function for the concrete types it is used with
 
 error[E0422]: `make` cannot build a `C`: the types it may stand for are not built in one way
   at fail/generic_set_without_one_underlying_type.cb:27:14
@@ -62,13 +35,4 @@ note: the constraint of `C` lists `Log`, which has a cleanup method: a value of 
 note: the function is checked once, for every type `C` may stand for: `make` is allowed when all of them have one underlying type, and that type allows it
 help: a function for `Log` alone takes that type and needs no type parameter; a constraint `~[]int` admits every type that is built that way and has no cleanup method
 
-error[E0199]: type parameters are not supported yet
-  at fail/generic_set_without_one_underlying_type.cb:30:10
-   |
-30 | func last[D Logs](d D) int {
-   |          ^^^^^^^^ not supported by this version of cb
-   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: write the function for the concrete types it is used with
-
-cb: found 7 errors; run `cb explain E0199` to read more about the first
+cb: found 3 errors; run `cb explain E0421` to read more about the first

@@ -41,7 +41,7 @@ import (
 // itself, so that `panic("text")` needs nothing here but the text.
 func (l *lowerer) thrown(node int32) mir.Operand {
 	if at := l.info.Conv[node]; at != 0 {
-		step := l.info.Convs[at]
+		step := l.conv(at)
 		if step.Kind == check.ConvInterface && step.Next == 0 && l.under(l.typeOf(node)) != types.KindInterface {
 			return l.give(l.plain(node, types.Invalid))
 		}
@@ -55,13 +55,13 @@ func (l *lowerer) thrown(node int32) mir.Operand {
 // the results that are variables of the body, which a function that can fail gathers into
 // its one result.
 func (l *lowerer) asks(recovered int32) (int32, []int32) {
-	cf := l.info.Funcs[l.fn]
+	cf := l.self(l.fn)
 	end := source.Span{Start: l.f.Span.End - 1, End: l.f.Span.End}
 	values, results := []mir.Operand{}, []int32{}
 	if cf.Fails {
 		for _, obj := range cf.Results {
 			place := l.variable(obj)
-			values = append(values, mir.Copy(place, l.info.Objects[obj].Type))
+			values = append(values, mir.Copy(place, l.obj(obj).Type))
 			results = append(results, place.Root)
 		}
 	}

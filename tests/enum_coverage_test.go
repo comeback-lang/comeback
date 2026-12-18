@@ -296,7 +296,7 @@ func TestEveryRuleOfEnumsHasItsCases(t *testing.T) {
 		expected, _ := readCase(path)
 		m := errorHeader.FindStringSubmatch(expected)
 		family := m != nil && m[1] >= "E1200" && m[1] < "E1300"
-		if (family || strings.HasPrefix(name, "enum_")) && !named[name] {
+		if (family || strings.HasPrefix(name, "enum_")) && !named[name] && !genericNamed()[name] {
 			code := "no code"
 			if m != nil {
 				code = m[1]

@@ -1,21 +1,3 @@
-error[E0199]: type parameters are not supported yet
-  at fail/constraint_map_key_type_parameter.cb:5:10
-  |
-5 | func Keys[M ~map[K]V, K comparable, V any](m M) []K {
-  |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not supported by this version of cb
-  |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: write the function for the concrete types it is used with
-
-error[E0199]: type parameters are not supported yet
-  at fail/constraint_map_key_type_parameter.cb:9:12
-  |
-9 | func Values[M ~map[K]V, K any, V any](m M) []V {
-  |            ^^^^^^^^^^^^^^^^^^^^^^^^^^ not supported by this version of cb
-  |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: write the function for the concrete types it is used with
-
 error[E0425]: `K` cannot be the key type of a map
   at fail/constraint_map_key_type_parameter.cb:9:20
   |
@@ -45,4 +27,4 @@ error[E0425]: `K` cannot be the key type of a map
 note: a map finds an entry by comparing keys, so its key type must be comparable; a type parameter is, when its constraint says so
 help: give `K` the constraint `comparable`, alone or embedded in the interface that constrains it
 
-cb: found 5 errors; run `cb explain E0199` to read more about the first
+cb: found 3 errors; run `cb explain E0425` to read more about the first

@@ -1,12 +1,3 @@
-error[E0199]: type parameters are not supported yet
-  at fail/generic_make_and_literal_of_type_parameter.cb:9:11
-  |
-9 | func fresh[A any]() A {
-  |           ^^^^^^^ not supported by this version of cb
-  |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: write the function for the concrete types it is used with
-
 error[E0422]: `make` cannot build a `A`: the types it may stand for are not built in one way
   at fail/generic_make_and_literal_of_type_parameter.cb:10:14
    |
@@ -18,15 +9,6 @@ error[E0422]: `make` cannot build a `A`: the types it may stand for are not buil
 note: `A` may stand for any type that its constraint admits, and nothing says how those types are built
 note: the function is checked once, for every type `A` may stand for: `make` is allowed when all of them have one underlying type, and that type allows it
 help: give `A` a constraint that says how its types are built, such as `~[]int`
-
-error[E0199]: type parameters are not supported yet
-  at fail/generic_make_and_literal_of_type_parameter.cb:13:11
-   |
-13 | func empty[B any]() B {
-   |           ^^^^^^^ not supported by this version of cb
-   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: write the function for the concrete types it is used with
 
 error[E0420]: `B` has no literal written with braces
   at fail/generic_make_and_literal_of_type_parameter.cb:14:9
@@ -40,15 +22,6 @@ note: `B` may stand for any type that its constraint admits, and nothing says ho
 note: the function is checked once, for every type `B` may stand for: a literal is allowed when all of them have one underlying type, and that type allows it
 help: give `B` a constraint that says how its types are built, such as `~[]int`
 
-error[E0199]: type parameters are not supported yet
-  at fail/generic_make_and_literal_of_type_parameter.cb:17:11
-   |
-17 | func sized[C Lists]() C {
-   |           ^^^^^^^^^ not supported by this version of cb
-   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: write the function for the concrete types it is used with
-
 error[E0422]: `make` cannot build a `C`: the types it may stand for are not built in one way
   at fail/generic_make_and_literal_of_type_parameter.cb:18:14
    |
@@ -60,15 +33,6 @@ error[E0422]: `make` cannot build a `C`: the types it may stand for are not buil
 note: `C` may stand for a `[]int` and for a `[]string`, which are built differently
 note: the function is checked once, for every type `C` may stand for: `make` is allowed when all of them have one underlying type, and that type allows it
 help: give `C` a constraint with one underlying type, such as `~[]int`, or write the function once for each way its types are built
-
-error[E0199]: type parameters are not supported yet
-  at fail/generic_make_and_literal_of_type_parameter.cb:21:12
-   |
-21 | func listed[D Lists]() D {
-   |            ^^^^^^^^^ not supported by this version of cb
-   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: write the function for the concrete types it is used with
 
 error[E0420]: `D` has no literal written with braces
   at fail/generic_make_and_literal_of_type_parameter.cb:22:9
@@ -82,15 +46,6 @@ note: `D` may stand for a `[]int` and for a `[]string`, which are built differen
 note: the function is checked once, for every type `D` may stand for: a literal is allowed when all of them have one underlying type, and that type allows it
 help: give `D` a constraint with one underlying type, such as `~[]int`, or write the function once for each way its types are built
 
-error[E0199]: type parameters are not supported yet
-  at fail/generic_make_and_literal_of_type_parameter.cb:25:10
-   |
-25 | func zero[E ~int]() E {
-   |          ^^^^^^^^ not supported by this version of cb
-   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: write the function for the concrete types it is used with
-
 error[E0420]: `E` has no literal written with braces
   at fail/generic_make_and_literal_of_type_parameter.cb:26:9
    |
@@ -101,4 +56,4 @@ error[E0420]: `E` has no literal written with braces
    |
 note: every type that `E` may stand for has the underlying type `int`
 
-cb: found 10 errors; run `cb explain E0199` to read more about the first
+cb: found 5 errors; run `cb explain E0422` to read more about the first

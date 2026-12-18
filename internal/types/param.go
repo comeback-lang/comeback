@@ -220,6 +220,41 @@ func (t Table) Mentions(x Type) bool {
 	return false
 }
 
+// Depth returns how many types deep x is written: 1 for a type with a name or a basic
+// type, and one more than the deepest type it is made of for any other. It is what the
+// limit on type arguments measures.
+func (t Table) Depth(x Type) int {
+	n := t.types[x]
+	deepest := 0
+	switch n.kind {
+	case KindArray, KindSlice, KindPointer, KindOptional, KindRaw:
+		deepest = t.Depth(n.elem)
+	case KindMap, KindResult:
+		deepest = max(t.Depth(n.elem), t.Depth(n.key))
+	case KindFunc:
+		if n.mutating {
+			return t.Depth(n.plain)
+		}
+		deepest = t.Depth(n.results)
+		for i := 0; i < int(n.count); i++ {
+			deepest = max(deepest, t.Depth(t.elems[int(n.first)+i]))
+		}
+	case KindTuple:
+		for i := 0; i < int(n.count); i++ {
+			deepest = max(deepest, t.Depth(t.elems[int(n.first)+i]))
+		}
+		// A list of results is no type of its own.
+		return deepest
+	case KindStruct:
+		for i := 0; i < int(n.count); i++ {
+			deepest = max(deepest, t.Depth(t.fields[int(n.first)+i].Type))
+		}
+	default:
+		return 1
+	}
+	return deepest + 1
+}
+
 // Subst returns x with every type parameter of params replaced by the type argument at
 // the same position of args. It is the one place that knows how a type is put together
 // from others. A type that mentions none of the parameters is returned as it is.
@@ -260,13 +295,16 @@ func (t *Table) Subst(x Type, params []Type, args []Type) Type {
 		if n.mutating {
 			return t.Mutating(t.Subst(n.plain, params, args))
 		}
-		elems, modes, wholes := []Type{}, []Mode{}, []bool{}
+		elems, modes, wholes, reads := []Type{}, []Mode{}, []bool{}, []bool{}
 		for i := 0; i < int(n.count); i++ {
-			elems = append(elems, t.Subst(t.elems[int(n.first)+i], params, args))
+			from := t.elems[int(n.first)+i]
+			to := t.Subst(from, params, args)
+			elems = append(elems, to)
 			modes = append(modes, t.ParamMode(x, i))
-			wholes = append(wholes, t.ParamWhole(x, i))
+			wholes = append(wholes, t.ParamWhole(x, i) || t.WholeFor(from, t.ParamMode(x, i), to))
+			reads = append(reads, t.ParamReads(x, i) || t.ReadsFor(from, t.ParamMode(x, i), to))
 		}
-		return t.Func(elems, modes, wholes, n.variadic, t.Subst(n.results, params, args))
+		return t.Reading(t.Func(elems, modes, wholes, n.variadic, t.Subst(n.results, params, args)), reads)
 	case KindStruct:
 		if n.cell {
 			return t.Cell(t.Subst(t.fields[n.first].Type, params, args))
@@ -300,6 +338,39 @@ func (t *Table) Subst(x Type, params []Type, args []Type) Type {
 		return t.Constraint(methods, terms, n.cflags)
 	}
 	return x
+}
+
+// ReadsFor reports whether a parameter in the default mode that the template declares
+// with the type from is lent for reading only once from has become the type to: a
+// function type that may change what it captured, or an optional of one. Lending a
+// value of such a type to a parameter of that type means that the function may call
+// it. Code that is written over type parameters calls a value only where its type is
+// known to be a function there, and lends one to be called only where it is known to
+// hold a `mutating func`; what it does with any other value it may do through a place
+// that is only read. So the parameter keeps what the template was checked for.
+//
+// The rule asks two things. The template did not take from for a function or for
+// something that holds a `mutating func`: a type parameter without such a core type,
+// or an optional of one. And to holds a `mutating func`, also when to is itself a type
+// parameter whose core type says so, as in an instance that one template asks of
+// another. Asked this way the answer does not depend on the number of steps in which
+// the type arguments arrive: `func(B)` made `func(A?)` and then `func(Step?)` carries
+// the mark that `func(B)` made `func(Step?)` at once carries.
+func (t Table) ReadsFor(from Type, mode Mode, to Type) bool {
+	if mode != ModeDefault || !t.Mentions(from) || t.Under(from) == KindFunc || t.HoldsMutating(from) {
+		return false
+	}
+	return t.HoldsMutating(to)
+}
+
+// WholeFor reports whether a parameter declared `inout T`, for a type parameter T,
+// lends the caller's variable when T stands for the type to. In generic code `inout T`
+// is the caller's variable, which the function may give another value; for a slice
+// type that is what `inout var` says, where `inout` alone lends a window. A type
+// parameter whose type set is made of slices keeps the two forms slices have, and as a
+// type argument it is a slice type: `inout T` with such a parameter for T is whole.
+func (t Table) WholeFor(from Type, mode Mode, to Type) bool {
+	return mode == ModeInout && t.types[from].kind == KindParam && t.Under(from) == KindParam && t.Under(to) == KindSlice
 }
 
 // Covers reports whether a term admits a type: the term names it, or the term is `~U`

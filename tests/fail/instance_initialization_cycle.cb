@@ -1,0 +1,15 @@
+package main
+
+// A package variable whose value reads itself through an instance has no order to be
+// initialized in: what an instance reads is followed as what any function reads.
+var first = Twice[int](1)
+
+var second = first + 1
+
+func Twice[T ~int](x T) T {
+	return x*2 + T(second)
+}
+
+func main() {
+	println(first, second)
+}

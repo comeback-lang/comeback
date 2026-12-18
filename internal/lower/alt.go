@@ -29,8 +29,8 @@ func (l *lowerer) wrap(o mir.Operand, first int32, span source.Span) mir.Operand
 // what is built around it borrows it.
 func (l *lowerer) wrapAs(o mir.Operand, first int32, lend bool, span source.Span) mir.Operand {
 	T := &l.info.Types
-	for at := first; at != 0; at = l.info.Convs[at].Next {
-		conv := l.info.Convs[at]
+	for at := first; at != 0; at = l.conv(at).Next {
+		conv := l.conv(at)
 		// stays is set when the value is not the conversion's to take over.
 		stays := lend && o.Kind == mir.OperandCopy && !T.IsCopy(o.Type) && (!l.isTemp(o) || l.bits(o.Place))
 		s := mir.Stmt{Rv: mir.RvBuild, Args: []mir.Operand{}}
@@ -92,7 +92,7 @@ func (l *lowerer) isNone(node int32) bool {
 		return false
 	}
 	obj := l.info.Ref[node]
-	return obj != 0 && l.info.Objects[obj].Kind == check.ObjAbsent
+	return obj != 0 && l.obj(obj).Kind == check.ObjAbsent
 }
 
 // absent returns the boolean that says whether an optional holds nothing or, with
@@ -173,12 +173,14 @@ func (l *lowerer) resultType(cf check.Func) types.Type {
 	T := &l.info.Types
 	list := []types.Type{}
 	for _, obj := range cf.Results {
-		list = append(list, l.info.Objects[obj].Type)
+		list = append(list, l.obj(obj).Type)
 	}
+	// The signature of a function type that a template writes holds the error as the
+	// template wrote it, with its type parameters.
 	if len(list) == 1 {
-		return T.Result(list[0], cf.Err)
+		return T.Result(list[0], l.sub(cf.Err))
 	}
-	return T.Result(T.Tuple(list), cf.Err)
+	return T.Result(T.Tuple(list), l.sub(cf.Err))
 }
 
 // ---- or
@@ -328,7 +330,7 @@ func (l *lowerer) probe(node int32, write bool, span source.Span) spot {
 		s.value, s.vt = ref, T.Elem(u)
 	case n.Kind == syntax.NodeTypeAssert:
 		xt := l.typeOf(n.A)
-		t := l.info.TypeOf[n.B]
+		t := l.nodeType(n.B)
 		place, _ := l.place(n.A)
 		held := l.stand(place, xt, write, span)
 		ways := l.ask(held, xt, t, write, span)
@@ -372,7 +374,7 @@ func (l *lowerer) orPlace(node int32, looked bool) path {
 	span := n.Span
 	write := l.writes
 	if obj := l.info.Implicit[node]; obj != 0 {
-		write = write || l.info.Objects[obj].Written // through the error, in the block
+		write = write || l.obj(obj).Written // through the error, in the block
 	}
 	s := l.probe(n.A, write, span)
 	handler := l.tree.Node(n.C)
@@ -430,7 +432,7 @@ func (l *lowerer) ifBorrowed(node int32, operand int32) {
 		bound = l.info.Ref[name]
 	}
 	failed := l.info.Implicit[node]
-	write := (bound != 0 && l.info.Objects[bound].Written) || (failed != 0 && l.info.Objects[failed].Written)
+	write := (bound != 0 && l.obj(bound).Written) || (failed != 0 && l.obj(failed).Written)
 	s := l.probe(operand, write, span)
 	done := l.block()
 	l.cur = s.present
@@ -878,13 +880,13 @@ func (l *lowerer) typeSwitch(node int32) {
 	// reads is given nothing.
 	takes := l.info.Aux[l.strip(guard)] == check.SwitchTakes
 	wants := func(obj int32) bool {
-		return amp || takes || T.IsCopy(l.info.Objects[obj].Type)
+		return amp || takes || T.IsCopy(l.obj(obj).Type)
 	}
 	held := int32(0)
 	if amp {
 		write := false
 		for i := 0; i < l.tree.ListLen(n.C); i++ {
-			if obj := l.info.Implicit[l.tree.ListAt(n.C, i)]; obj != 0 && l.info.Objects[obj].Written {
+			if obj := l.info.Implicit[l.tree.ListAt(n.C, i)]; obj != 0 && l.obj(obj).Written {
 				write = true
 			}
 		}
@@ -939,14 +941,14 @@ func (l *lowerer) typeSwitch(node int32) {
 		obj := l.info.Implicit[clause]
 		narrowed := obj != 0 && l.tree.ListLen(c.A) == 1 && wants(obj)
 		for j := 0; j < l.tree.ListLen(c.A); j++ {
-			t := l.info.TypeOf[l.tree.ListAt(c.A, j)]
+			t := l.nodeType(l.tree.ListAt(c.A, j))
 			if !T.IsUnion(xt) {
-				ways := l.ask(held, xt, t, obj != 0 && amp && l.info.Objects[obj].Written, c.Span)
+				ways := l.ask(held, xt, t, obj != 0 && amp && l.obj(obj).Written, c.Span)
 				next := l.cur
 				for _, way := range ways {
 					l.cur = way.block
 					if narrowed {
-						bind(obj, l.early(obj), l.seen(way.value, t, amp, l.info.Objects[obj].Written, c.Span), c.Span)
+						bind(obj, l.early(obj), l.seen(way.value, t, amp, l.obj(obj).Written, c.Span), c.Span)
 					}
 					l.jump(bodies[i], c.Span)
 				}
@@ -968,7 +970,7 @@ func (l *lowerer) typeSwitch(node int32) {
 					// stored in one on the way to the case.
 					targets[m] = l.block()
 					l.cur = targets[m]
-					bind(obj, l.early(obj), l.seen(mir.Copy(mir.Payload(held, m), member), t, amp, l.info.Objects[obj].Written, c.Span), c.Span)
+					bind(obj, l.early(obj), l.seen(mir.Copy(mir.Payload(held, m), member), t, amp, l.obj(obj).Written, c.Span), c.Span)
 					l.jump(bodies[i], c.Span)
 				}
 			}
@@ -996,7 +998,7 @@ func (l *lowerer) typeSwitch(node int32) {
 		if obj := l.info.Implicit[clause]; obj != 0 {
 			// The variable of the case lives as long as the case does.
 			v := l.adopt(obj)
-			vt := l.info.Objects[obj].Type
+			vt := l.obj(obj).Type
 			switch {
 			case !wants(obj):
 			case direct[i] >= 0:
@@ -1083,7 +1085,7 @@ func (l *lowerer) returnFailing(node int32) {
 	T := &l.info.Types
 	n := l.tree.Node(node)
 	span := n.Span
-	cf := l.info.Funcs[l.fn]
+	cf := l.self(l.fn)
 	res := l.f.Results[0]
 	rt := l.f.Locals[res].Type
 	count := l.tree.ListLen(n.A)
@@ -1092,7 +1094,7 @@ func (l *lowerer) returnFailing(node int32) {
 		first = l.tree.ListAt(n.A, 0)
 	}
 	resultType := func(i int) types.Type {
-		return l.info.Objects[cf.Results[i]].Type
+		return l.obj(cf.Results[i]).Type
 	}
 	// A deferred call may read and assign the results the function gives names to,
 	// so the values of the `return` are stored in them first, the deferred calls run,
@@ -1130,7 +1132,7 @@ func (l *lowerer) returnFailing(node int32) {
 			l.runDefers(span, true)
 		}
 		l.succeed(standing(), span)
-	case count == 1 && len(cf.Results) > 1 && T.Kind(l.info.TypeOf[first]) == types.KindTuple:
+	case count == 1 && len(cf.Results) > 1 && T.Kind(l.nodeType(first)) == types.KindTuple:
 		// The values of a call become the values of this function.
 		for i, v := range l.call(first) {
 			v = l.part(first, i, v)

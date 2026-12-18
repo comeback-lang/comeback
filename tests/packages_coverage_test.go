@@ -208,7 +208,7 @@ func TestEveryDecisionOfStep5bHasItsCases(t *testing.T) {
 		}
 		// A case about a package that cb holds itself belongs to milestone 6.
 		// One about a file for another target belongs to milestone 7.
-		if !named[name] && !unsafeNamed()[name] && !panicNamed()[name] {
+		if !named[name] && !unsafeNamed()[name] && !panicNamed()[name] && !genericNamed()[name] {
 			t.Errorf("the must-fail case %s (%s) belongs to no decision of the table of step 5b", name, m[1])
 		}
 	}

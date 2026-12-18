@@ -143,6 +143,12 @@ type Object struct {
 	// with `&` (rulings of 2026-12-12). It holds the address of the place, where
 	// another window holds a length.
 	Stands bool
+	// NoCall is set for a parameter in the default mode that holds a function which
+	// its own function never calls: one that a template writes with a type parameter,
+	// `x T`, in an instance where T stands for a function type that may change what it
+	// captured. Such a parameter is lent for reading, where any other parameter of a
+	// function type is lent to be called.
+	NoCall bool
 	// ReadOnly is set for a window or a borrow that nothing can be written through.
 	ReadOnly bool
 	// Written is set for a window or a borrow that the function writes through
@@ -297,6 +303,27 @@ type Func struct {
 	// generic is, for a template, its entry in the declarations with type parameters,
 	// plus one.
 	generic int32
+	// Of is set for an instance: the entry of the template it was made from, plus one,
+	// and TArgs has its type arguments. An instance has a signature of its own, with
+	// the type arguments in place of the type parameters, and parameters and results
+	// of its own for those who call it; its body is the body of the template. Open is
+	// set for an instance that a template asks for with its own type parameters among
+	// the type arguments, as `One[[]T]` is: no code is made for it either, and every
+	// instance of the template around it asks for one that is closed.
+	//
+	// Live is set, when every body has been checked, for an instance that the program
+	// reaches with type arguments that mention no type parameter, and for the entry
+	// that each function literal of its template gets for it: code is made for these.
+	// Such a literal has the literal of the template in Of, the type arguments of its
+	// instance in TArgs, and the entry of the function around it in Outer.
+	//
+	// Asked is, for an instance that is Live, the list of type arguments that first
+	// asked for it: a node, or 0.
+	Of    int32
+	TArgs []types.Type
+	Open  bool
+	Live  bool
+	Asked int32
 }
 
 // Template reports whether a function is declared with type parameters: checked as it
@@ -444,10 +471,18 @@ type Info struct {
 	// `or` expression, and an `if` that tests for presence: the error its block sees. A
 	// case of a type switch: the variable of the switch, with the type it has there.
 	Implicit []int32
+	// Inst has, for a function with type parameters that is given its type arguments,
+	// as `Map[int, string]`, the entry of Funcs that the node stands for, plus one: the
+	// node is the name with its brackets.
+	Inst []int32
 
 	// Error and Any are the predeclared types `error` and `any`.
 	Error types.Type
 	Any   types.Type
+	// Layout is the layout of the machine the program is checked for: what a value of
+	// a type takes there. Lowering asks it for the sizes that depend on the type
+	// arguments of an instance.
+	Layout types.Layout
 }
 
 // NewOfType marks a call of `new` whose argument is a type: the value on the heap starts
@@ -754,7 +789,22 @@ type checker struct {
 	// such types declared in the function that is being checked, leftMethods the names
 	// of methods with type parameters of their own, and leftSel the selectors that name
 	// such a declaration of another package.
-	leftOut     map[string]bool
+	leftOut map[string]bool
+	// insts finds the instance of a function for a list of type arguments (instKey).
+	insts map[string]int32
+	// askedBy gives, for an instance that another instance asked for first, that one.
+	askedBy map[int32]int32
+	// askedAt gives, for an instance, the list of type arguments that asked for it
+	// first, and formedAs what was found about a type that type arguments made.
+	askedAt  map[int32]int32
+	formedAs map[types.Type]unformed
+	// paramStored has the types with a type parameter in them whose values a template
+	// stores in an interface: from is the template.
+	paramStored []typeUse
+	// notFormed has the reports of types that type arguments made and that are no
+	// types, by the list that asked and the type, and notFormedAt their order.
+	notFormed   map[int64]diag.Diagnostic
+	notFormedAt []int64
 	leftLocal   map[string]bool
 	leftMethods map[string]bool
 	leftSel     map[int32]bool
@@ -827,6 +877,9 @@ type checker struct {
 	// funcOf gives, for a function type, the function that calls through a value of
 	// the type are checked against.
 	funcOf map[types.Type]int32
+	// methodOf gives, for a method of an interface type that type arguments made, the
+	// function that uses of it are checked against (see methodFor).
+	methodOf map[methodAs]int32
 	// selfName is the variable that is being declared from a function literal.
 	selfName string
 	// refused holds the captures that a literal that escapes could not take, so that a
@@ -1005,7 +1058,7 @@ func checkAll(tree syntax.Tree, packages []Package, imports []Import, goal int, 
 	copy(nodes, tree.Nodes)
 	tree.Nodes = nodes
 	tree.Names = tree.Names.Clone()
-	c := checker{tree: tree, fn: -1, enums: map[int32][]int32{}, bases: map[int32]types.Type{}, circled: map[int32]bool{}, basing: map[int32]bool{}, importOf: map[int32]int32{}, refusedName: map[int32]bool{}, copiedPlace: map[int32]bool{}, unsure: map[int32]bool{}, uses: map[int32][]int32{}, broken: map[int32]bool{}, embedded: map[int32]bool{}, namedAs: map[int32]types.Type{}, stored: map[types.Type]bool{}, indirectUse: map[edge]bool{}, cleanupUse: map[edge]types.Type{}, funcOf: map[types.Type]int32{}, refused: map[string]bool{}, bound: map[int32]operand{}, windowLent: map[int32]source.Span{}, loopLent: map[int32]source.Span{}, kept: map[int32]source.Span{}, asValue: map[int32]bool{}, rebinds: map[int32]map[string]int32{}, assignedAgain: map[int32]bool{}, refusedAgain: map[int32]bool{}, windowGiven: map[int32]bool{}, standGiven: map[int32]string{}, standPlace: map[int32]string{}, placed: map[int32]int32{}, externs: map[string]int32{}, paramGroup: map[int32]int32{}, markNoName: map[int32]int32{}, leftOut: map[string]bool{}, leftLocal: map[string]bool{}, leftMethods: map[string]bool{}, leftSel: map[int32]bool{}, afterName: map[int32]int32{}, gdecls: []genericDecl{}, gAt: map[string]int32{}, gFuncs: map[int32]int32{}, inListLit: map[int32]bool{}, argsLater: []argCheck{}, gSel: map[int32]int32{}, asConstraint: map[int32]bool{}, valueUses: []valueUse{}, keysLater: []keyLater{}}
+	c := checker{tree: tree, fn: -1, enums: map[int32][]int32{}, bases: map[int32]types.Type{}, circled: map[int32]bool{}, basing: map[int32]bool{}, importOf: map[int32]int32{}, refusedName: map[int32]bool{}, copiedPlace: map[int32]bool{}, unsure: map[int32]bool{}, uses: map[int32][]int32{}, broken: map[int32]bool{}, embedded: map[int32]bool{}, namedAs: map[int32]types.Type{}, stored: map[types.Type]bool{}, indirectUse: map[edge]bool{}, cleanupUse: map[edge]types.Type{}, funcOf: map[types.Type]int32{}, methodOf: map[methodAs]int32{}, refused: map[string]bool{}, bound: map[int32]operand{}, windowLent: map[int32]source.Span{}, loopLent: map[int32]source.Span{}, kept: map[int32]source.Span{}, asValue: map[int32]bool{}, rebinds: map[int32]map[string]int32{}, assignedAgain: map[int32]bool{}, refusedAgain: map[int32]bool{}, windowGiven: map[int32]bool{}, standGiven: map[int32]string{}, standPlace: map[int32]string{}, placed: map[int32]int32{}, externs: map[string]int32{}, paramGroup: map[int32]int32{}, markNoName: map[int32]int32{}, leftOut: map[string]bool{}, leftLocal: map[string]bool{}, leftMethods: map[string]bool{}, leftSel: map[int32]bool{}, afterName: map[int32]int32{}, gdecls: []genericDecl{}, gAt: map[string]int32{}, gFuncs: map[int32]int32{}, insts: map[string]int32{}, askedBy: map[int32]int32{}, askedAt: map[int32]int32{}, formedAs: map[types.Type]unformed{}, paramStored: []typeUse{}, notFormed: map[int64]diag.Diagnostic{}, notFormedAt: []int64{}, inListLit: map[int32]bool{}, argsLater: []argCheck{}, gSel: map[int32]int32{}, asConstraint: map[int32]bool{}, valueUses: []valueUse{}, keysLater: []keyLater{}}
 	n := len(tree.Nodes)
 	c.info = Info{
 		Types:      types.New(),
@@ -1020,12 +1073,14 @@ func checkAll(tree syntax.Tree, packages []Package, imports []Import, goal int, 
 		Selections: []types.Selection{{}},
 		Conv:       make([]int32, n),
 		Tag:        make([]int32, n),
+		Inst:       make([]int32, n),
 		Convs:      []Conv{{}},
 		Implicit:   make([]int32, n),
 	}
 	c.universe = c.push(-1)
 	c.declareUniverse()
 	c.on = machine.Or(on)
+	c.info.Layout = c.on.Layout
 	c.setUp(packages, imports, goal)
 	c.generics()
 	if program {
@@ -1043,6 +1098,7 @@ func checkAll(tree syntax.Tree, packages []Package, imports []Import, goal int, 
 	c.resolveAll()
 	c.bodies()
 	c.recoveries()
+	c.instances()
 	c.checkUnions()
 	c.sizes()
 	c.throughInterfaces()
@@ -1057,6 +1113,8 @@ func checkAll(tree syntax.Tree, packages []Package, imports []Import, goal int, 
 	c.wantedVars()
 	c.unusedImports()
 	c.fixAtDeclarations()
+	c.settleInstances()
+	c.adoptAll()
 	// The passes that follow name types as the package that is built does, and each
 	// sets the names of the file it speaks of.
 	c.enterFile(c.firstFile(c.goal))

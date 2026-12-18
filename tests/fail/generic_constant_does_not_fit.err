@@ -1,12 +1,3 @@
-error[E0199]: type parameters are not supported yet
-  at fail/generic_constant_does_not_fit.cb:12:12
-   |
-12 | func raised[A Small](a A) A {
-   |            ^^^^^^^^^ not supported by this version of cb
-   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: write the function for the concrete types it is used with
-
 error[E0404]: the constant `300` is no value of `uint8`, which `A` may stand for
   at fail/generic_constant_does_not_fit.cb:13:13
    |
@@ -17,15 +8,6 @@ error[E0404]: the constant `300` is no value of `uint8`, which `A` may stand for
    |
 note: a constant that is used as an `A` must be a value of every type that `A` may stand for: the function is compiled for each of them
 note: `uint8` holds whole numbers from 0 to 255
-
-error[E0199]: type parameters are not supported yet
-  at fail/generic_constant_does_not_fit.cb:16:12
-   |
-16 | func halved[B Whole](b B) B {
-   |            ^^^^^^^^^ not supported by this version of cb
-   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: write the function for the concrete types it is used with
 
 error[E0404]: the constant `2.5` is no value of `int`, which `B` may stand for
   at fail/generic_constant_does_not_fit.cb:17:13
@@ -38,15 +20,6 @@ error[E0404]: the constant `2.5` is no value of `int`, which `B` may stand for
 note: a constant that is used as a `B` must be a value of every type that `B` may stand for: the function is compiled for each of them
 note: `int` holds only whole numbers, and a constant is never rounded silently
 
-error[E0199]: type parameters are not supported yet
-  at fail/generic_constant_does_not_fit.cb:20:11
-   |
-20 | func named[C Whole]() C {
-   |           ^^^^^^^^^ not supported by this version of cb
-   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: write the function for the concrete types it is used with
-
 error[E0402]: `"one"` is a string, but the result of `named` is `C`
   at fail/generic_constant_does_not_fit.cb:21:9
    |
@@ -58,4 +31,4 @@ error[E0402]: `"one"` is a string, but the result of `named` is `C`
    |
 note: a value is assignable to a type parameter only when it has that very type: `C` may stand for a type other than `untyped string`
 
-cb: found 6 errors; run `cb explain E0199` to read more about the first
+cb: found 3 errors; run `cb explain E0404` to read more about the first

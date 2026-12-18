@@ -1,0 +1,31 @@
+package main
+
+// A function with several type parameters and its list of type arguments is a
+// function value like any other: kept in a variable, passed on, and called later.
+type Res struct {
+	name string
+}
+
+func (r inout Res) cleanup() {
+	println("clean", r.name)
+}
+
+func Pair[A any, B any](x A, y B) int {
+	return 2
+}
+
+func Keep[A any, B any](x sink A, y sink B) (A, B) {
+	return x, y
+}
+
+func Run[A any, B any](x A, y B, g func(A, B) int) int {
+	return g(x, y)
+}
+
+func main() {
+	k := Pair[int, string]
+	println(k(1, "a"), Run[int, string](1, "a", Pair[int, string]))
+	keep := Keep[Res, int]
+	r, n := keep(Res{name: "kept"}, 3)
+	println(r.name, n)
+}

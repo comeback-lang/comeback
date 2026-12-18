@@ -1,0 +1,44 @@
+package main
+
+// Two lists of type arguments that are written alike may be two lists: types of one
+// name declared in two functions, beside a type of the package, and a function type
+// that an instance made beside the one the program writes. Each is a function of its
+// own.
+func Id[T any](x sink T) T {
+	return x
+}
+
+func Size[T any](x T) int {
+	return 1
+}
+
+func Inner[T any](x T) int {
+	return Size[func(T)](func(g T) {})
+}
+
+type Item struct {
+	n int
+}
+
+func one() int {
+	type Item struct {
+		a string
+	}
+	return len(Id[Item](Item{a: "aa"}).a)
+}
+
+func two() float64 {
+	type Item struct {
+		f float64
+	}
+	return Id[Item](Item{f: 2.5}).f
+}
+
+func main() {
+	println(Id[Item](Item{n: 1}).n, one(), two())
+	n := 0
+	inc := func() { n++ }
+	a := Inner[mutating func()](inc)
+	b := Size[func(mutating func())](func(g mutating func()) { g() })
+	println(a, b, n)
+}

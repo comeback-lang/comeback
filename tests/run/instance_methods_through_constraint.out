@@ -1,0 +1,6 @@
+<rex>
+<cat>
+<a.txt>
+rex+cat
+<dyn>
+close a.txt

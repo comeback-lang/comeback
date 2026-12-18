@@ -1,12 +1,3 @@
-error[E0199]: type parameters are not supported yet
-  at fail/type_argument_is_the_union.cb:14:9
-   |
-14 | func Sum[T Number](xs []T) T {
-   |         ^^^^^^^^^^ not supported by this version of cb
-   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: write the function for the concrete types it is used with
-
 error[E1403]: `Number` is a union, and the constraint `Number` means one of the types it lists
   at fail/type_argument_is_the_union.cb:19:11
    |
@@ -31,4 +22,4 @@ error[E1403]: `Small` is a union, and the constraint `Number` means one of the t
 note: a type parameter stands for one type in the whole function: code written for `T` may add two values of it, and two values of a union may hold different members
 help: to take values of the union, declare them as `Small` in `Sum`, in place of the type parameter `T`
 
-cb: found 3 errors; run `cb explain E0199` to read more about the first
+cb: found 2 errors; run `cb explain E1403` to read more about the first

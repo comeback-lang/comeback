@@ -1,0 +1,14 @@
+package main
+
+// One function is made for each list of type arguments, so a function that asks for
+// itself with a type that grows each time is refused, at the list that grows.
+func Grow[T any](n int, x sink T) int {
+	if n == 0 {
+		return 0
+	}
+	return Grow[[]T](n-1, []T{x})
+}
+
+func main() {
+	println(Grow[int](3, 1))
+}

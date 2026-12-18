@@ -1,0 +1,14 @@
+error[E0819]: parameter `x` of `Set[[]int]` takes a whole slice, and `s[1:2]` is a window
+  at fail/instance_window_for_inout_slice.cb:18:14
+   |
+ 6 | func Set[T any](x inout T, y sink T) {
+   |                 ~ declared `inout T` here, with a type parameter that stands for `[]int` in this call: the function may give it another slice
+  ...
+18 |     Set[[]int](&s[1:2], []int{9, 9, 9, 9})
+   |                 ^^^^^^ a part of `s`: a window
+   |
+note: what is lent as `inout var` is the variable that owns a slice: the function may grow the slice, cut it short and give the variable another one. A window has no length of its own to change, and what it refers to belongs to another variable
+help: lend the whole slice: `&s`
+help: a function that only writes elements names the slice in its parameter, as in `inout []E`, and then takes a window
+
+cb: found 1 error; run `cb explain E0819` to read more about it

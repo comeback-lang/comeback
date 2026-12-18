@@ -1,0 +1,53 @@
+package main
+
+// A method called through a type parameter is, in an instance, the method of the type
+// argument: of a struct, of a declared integer, of a type with a cleanup method, and
+// of an interface type, whose method is still found when the program runs.
+type Named interface {
+	Name() string
+}
+
+type Dog struct {
+	name string
+}
+
+func (d Dog) Name() string {
+	return d.name
+}
+
+type Cat int
+
+func (c Cat) Name() string {
+	return "cat"
+}
+
+type File struct {
+	path string
+}
+
+func (f File) Name() string {
+	return f.path
+}
+
+func (f inout File) cleanup() {
+	println("close", f.path)
+}
+
+func Show[T Named](x T) string {
+	return "<" + x.Name() + ">"
+}
+
+func Both[T Named, U Named](x T, y U) string {
+	return x.Name() + "+" + y.Name()
+}
+
+func main() {
+	d := Dog{name: "rex"}
+	println(Show[Dog](d))
+	println(Show[Cat](Cat(3)))
+	f := File{path: "a.txt"}
+	println(Show[File](f))
+	println(Both[Dog, Cat](d, Cat(1)))
+	var n Named = Dog{name: "dyn"}
+	println(Show[Named](n))
+}

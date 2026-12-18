@@ -12,5 +12,5 @@ func main() {
 	a := Grow[Names, int](Names{}, 1)
 	b := Grow[map[string]int, string](map[string]int{}, 1)
 	c := Grow[Names, string](Names{}, 1)
-	println(1)
+	println(len(c))
 }

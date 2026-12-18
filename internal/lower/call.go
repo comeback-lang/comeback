@@ -35,7 +35,7 @@ type pending struct {
 // whatever the mode: the copy is a value of its own. A move type is lent unless the
 // function asks for more: `inout` to write it, `sink` to keep it.
 func (l *lowerer) passOf(obj int32) mir.PassKind {
-	o := l.info.Objects[obj]
+	o := l.obj(obj)
 	switch {
 	case o.Mode == types.ModeInout:
 		return mir.PassInout
@@ -95,7 +95,7 @@ func (l *lowerer) call(node int32) []mir.Operand {
 	if v := l.info.ValueOf[node]; v.Kind != constant.Unknown {
 		return []mir.Operand{l.value(node, types.Invalid)}
 	}
-	target := l.info.Calls[node]
+	target := l.callOf(node)
 	switch target.Kind {
 	case check.CallConversion:
 		return []mir.Operand{l.conversion(node)}
@@ -122,14 +122,14 @@ func (l *lowerer) call(node int32) []mir.Operand {
 		// The receiver: the value the method was selected on, or the embedded field
 		// that has the method.
 		selector := l.strip(n.A)
-		sel := l.info.Selections[l.info.Sel[selector]]
+		sel := l.selection(l.info.Sel[selector])
 		receiver := l.selected(l.tree.Node(selector).A, sel)
 		for _, field := range sel.Path {
 			receiver.steps = append(receiver.steps, step{field: int(field)})
 		}
 		// The method of an embedded pointer is called on what the pointer owns.
 		receiver.steps = append(receiver.steps, step{deref: true})
-		recv := pending{pass: l.passOf(callee.Recv), typ: l.info.Objects[callee.Recv].Type, span: l.span(l.tree.Node(selector).A)}
+		recv := pending{pass: l.passOf(callee.Recv), typ: l.obj(callee.Recv).Type, span: l.span(l.tree.Node(selector).A)}
 		if recv.pass == mir.PassLend || recv.pass == mir.PassInout {
 			// The method works on the place itself. It is checked after the arguments
 			// are computed: computing them may have changed what its indices are
@@ -171,7 +171,7 @@ func (l *lowerer) arguments(node int32, callee check.Func) []pending {
 	T := &l.info.Types
 	n := l.tree.Node(node)
 	span := n.Span
-	target := l.info.Calls[node]
+	target := l.callOf(node)
 	params := len(callee.Params)
 	variadic := T.Variadic(callee.Sig)
 	spread := n.Flag&syntax.FlagVariadic != 0
@@ -190,7 +190,7 @@ func (l *lowerer) arguments(node int32, callee check.Func) []pending {
 			v = l.part(from, i, v)
 			if i < fixed {
 				obj := callee.Params[i]
-				out = append(out, pending{pass: l.passOf(obj), typ: l.info.Objects[obj].Type, value: v})
+				out = append(out, pending{pass: l.passOf(obj), typ: l.obj(obj).Type, value: v})
 				continue
 			}
 			extra = append(extra, v)
@@ -198,18 +198,18 @@ func (l *lowerer) arguments(node int32, callee check.Func) []pending {
 	} else {
 		for i := 0; i < l.tree.ListLen(n.B); i++ {
 			if i >= fixed {
-				elem := T.Elem(T.Underlying(l.info.Objects[callee.Params[fixed]].Type))
+				elem := T.Elem(T.Underlying(l.obj(callee.Params[fixed]).Type))
 				extra = append(extra, l.argument(n.B, i, elem))
 				continue
 			}
 			obj := callee.Params[i]
-			t, pass := l.info.Objects[obj].Type, l.passOf(obj)
+			t, pass := l.obj(obj).Type, l.passOf(obj)
 			if pass == mir.PassLend || pass == mir.PassInout {
 				p := l.lent(l.tree.ListAt(n.B, i), pass, t)
 				if l.after(n.B, i) {
 					// A slice parameter declared `inout` without `var` is lent a
 					// window, also where the argument is written `&st`.
-					window := pass == mir.PassInout && T.Under(t) == types.KindSlice && !l.info.Objects[obj].Whole
+					window := pass == mir.PassInout && T.Under(t) == types.KindSlice && !l.obj(obj).Whole
 					if local, ok := l.reserve(p, window); ok {
 						reserved = append(reserved, local)
 					}
@@ -228,7 +228,7 @@ func (l *lowerer) arguments(node int32, callee check.Func) []pending {
 		// The slice is made for the call, and holds the values: one of a move type
 		// leaves the place it is read from.
 		obj := callee.Params[fixed]
-		st := l.info.Objects[obj].Type
+		st := l.obj(obj).Type
 		packed := mir.Zero(st)
 		if len(extra) > 0 {
 			size := mir.Int(int64(len(extra)))
@@ -556,7 +556,7 @@ func (l *lowerer) renamed(node int32) (int32, types.Type, bool) {
 	for {
 		node = l.strip(node)
 		n := l.tree.Node(node)
-		if n.Kind != syntax.NodeCall || l.info.ValueOf[node].Kind != constant.Unknown || l.info.Calls[node].Kind != check.CallConversion || l.tree.ListLen(n.B) != 1 {
+		if n.Kind != syntax.NodeCall || l.info.ValueOf[node].Kind != constant.Unknown || l.callOf(node).Kind != check.CallConversion || l.tree.ListLen(n.B) != 1 {
 			break
 		}
 		arg := l.tree.ListAt(n.B, 0)
@@ -590,8 +590,8 @@ func (l *lowerer) asInterfaces(node int32) bool {
 	if l.info.ValueOf[node].Kind != constant.Unknown || l.info.Conv[node] == 0 {
 		return false
 	}
-	for at := l.info.Conv[node]; at != 0; at = l.info.Convs[at].Next {
-		if l.info.Convs[at].Kind != check.ConvInterface {
+	for at := l.info.Conv[node]; at != 0; at = l.conv(at).Next {
+		if l.conv(at).Kind != check.ConvInterface {
 			return false
 		}
 	}
@@ -605,8 +605,8 @@ func (l *lowerer) widerOnly(node int32) bool {
 	if l.info.ValueOf[node].Kind != constant.Unknown || l.info.Conv[node] == 0 {
 		return false
 	}
-	for at := l.info.Conv[node]; at != 0; at = l.info.Convs[at].Next {
-		if l.info.Convs[at].Kind != check.ConvFunc {
+	for at := l.info.Conv[node]; at != 0; at = l.conv(at).Next {
+		if l.conv(at).Kind != check.ConvFunc {
 			return false
 		}
 	}
@@ -618,8 +618,8 @@ func (l *lowerer) widerOnly(node int32) bool {
 // written when write is set.
 func (l *lowerer) shownAs(o mir.Operand, first int32, write bool, span source.Span) mir.Operand {
 	from := o
-	for at := first; at != 0; at = l.info.Convs[at].Next {
-		o = l.lendInterface(o, l.info.Convs[at].To, write, span)
+	for at := first; at != 0; at = l.conv(at).Next {
+		o = l.lendInterface(o, l.conv(at).To, write, span)
 	}
 	if o.Kind == mir.OperandCopy && !o.Place.Global && len(o.Place.Proj) == 0 && l.isTemp(o) {
 		l.shows[o.Place.Root] = shown{from: from, first: first, write: write}
@@ -640,7 +640,7 @@ func (l *lowerer) yields(callee check.Func, span source.Span) ([]mir.Place, []mi
 		results = append(results, mir.Copy(dest, t))
 	} else {
 		for _, obj := range callee.Results {
-			t := l.info.Objects[obj].Type
+			t := l.obj(obj).Type
 			dest := mir.LocalPlace(l.temp(t, span))
 			dests = append(dests, dest)
 			results = append(results, mir.Copy(dest, t))
@@ -671,9 +671,9 @@ func (l *lowerer) callInterface(node int32) []mir.Operand {
 	T := &l.info.Types
 	n := l.tree.Node(node)
 	span := n.Span
-	callee := l.info.Funcs[l.info.Calls[node].Func]
+	callee := l.info.Funcs[l.callOf(node).Func]
 	selector := l.strip(n.A)
-	sel := l.info.Selections[l.info.Sel[selector]]
+	sel := l.selection(l.info.Sel[selector])
 	from := l.tree.Node(selector).A
 	xt := l.typeOf(from)
 	receiver := l.base(from)
@@ -773,7 +773,7 @@ func (l *lowerer) callConsuming(node int32, sel types.Selection, receiver path, 
 	T := &l.info.Types
 	n := l.tree.Node(node)
 	span := n.Span
-	callee := l.info.Funcs[l.info.Calls[node].Func]
+	callee := l.info.Funcs[l.callOf(node).Func]
 	from := l.tree.Node(l.strip(n.A)).A
 	place, _ := l.commit(receiver)
 	v := mir.Copy(place, xt)
@@ -1070,6 +1070,20 @@ func (l *lowerer) builtin(node int32, b check.Builtin) []mir.Operand {
 			return []mir.Operand{x}
 		}
 		return []mir.Operand{l.compute(t, mir.Stmt{Rv: mir.RvClone, A: l.read(x, span)}, span)}
+	case check.BuiltinSizeof, check.BuiltinAlignof:
+		// A constant wherever the type is known when the program is checked. In a
+		// function with type parameters it is known for each instance, which is here;
+		// the operand is not evaluated.
+		size := T.Size(l.typeOf(arg(0)), l.info.Layout)
+		if b == check.BuiltinAlignof {
+			size = T.Align(l.typeOf(arg(0)), l.info.Layout)
+		}
+		return []mir.Operand{mir.Const(constant.MakeInt(constant.FromInt64(size)), types.Uintptr)}
+	case check.BuiltinOffsetof:
+		sel := l.strip(arg(0))
+		field := l.selection(l.info.Sel[sel])
+		offset := T.Offset(l.typeOf(l.tree.Node(sel).A), int(field.Path[0]), l.info.Layout)
+		return []mir.Operand{mir.Const(constant.MakeInt(constant.FromInt64(offset)), types.Uintptr)}
 	case check.BuiltinPrint, check.BuiltinPrintln:
 		args := []mir.Operand{}
 		for i := 0; i < count; i++ {

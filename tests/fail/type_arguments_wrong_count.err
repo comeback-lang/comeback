@@ -7,15 +7,6 @@ error[E0199]: type parameters are not supported yet
 note: this is part of the comeback language, but this version of cb does not compile it yet
 help: declare the type for the concrete types it is used with
 
-error[E0199]: type parameters are not supported yet
-  at fail/type_arguments_wrong_count.cb:10:9
-   |
-10 | func Map[T any, U any](xs []T, f func(T) U) []U {
-   |         ^^^^^^^^^^^^^^ not supported by this version of cb
-   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: write the function for the concrete types it is used with
-
 error[E1404]: `Pair` has 2 type parameters, but 1 type argument was given
   at fail/type_arguments_wrong_count.cb:15:12
    |
@@ -56,4 +47,4 @@ error[E1404]: `Pair` has 2 type parameters, but 1 type argument was given
    |
 note: a type with type parameters is written with all of its type arguments wherever it is used as a type
 
-cb: found 6 errors; run `cb explain E0199` to read more about the first
+cb: found 5 errors; run `cb explain E0199` to read more about the first

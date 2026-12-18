@@ -1,0 +1,52 @@
+package main
+
+// A parameter that an instance only reads is lent as any other value is, also when
+// it holds a `mutating func`: twice to one call, to a call inside a function literal,
+// and beside a borrow of the variable.
+type Step mutating func() int
+
+func counter() Step {
+	n := 0
+	return func() int {
+		n++
+		return n
+	}
+}
+
+func Same[A any](x A, eq func(A, A) bool) bool {
+	return eq(x, x)
+}
+
+func Never[A any](a A, b A) bool {
+	return false
+}
+
+func Two[A any](x A, y A) int {
+	return 2
+}
+
+func Pass[A any](x A, g func(A)) {
+	h := func() {
+		g(x)
+	}
+	h()
+}
+
+func Look[A any](x A) {
+	println("look")
+}
+
+func main() {
+	s := counter()
+	println(Same[int](1, Never[int]))
+	println(Same[Step](s, Never[Step]))
+	println(Two[Step](s, s))
+	steps := []Step{counter(), counter()}
+	println(Two[Step](steps[0], steps[1]))
+	for _, v := range &steps {
+		println(Two[Step](v, steps[0]))
+	}
+	Pass[Step](s, Look[Step])
+	Pass[int](1, Look[int])
+	println(s(), steps[0]())
+}

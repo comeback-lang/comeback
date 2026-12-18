@@ -1,0 +1,86 @@
+package main
+
+// An instance keeps the modes of its template: `inout var` grows the caller's slice,
+// `inout` writes through, `sink` takes the value, with copy types and with types that
+// have a cleanup method. An instance may ask for another instance, also with a type
+// made of its own type argument.
+type Res struct {
+	name string
+}
+
+func (r inout Res) cleanup() {
+	println("free", r.name)
+}
+
+func Keep[T any](xs inout var []T, x sink T) {
+	xs = append(xs, x)
+}
+
+func Set[T any](dst inout T, v sink T) {
+	dst = v
+}
+
+func Swap[T any](a inout T, b inout T) {
+	swap(&a, &b)
+}
+
+func With[T any](x sink T, f func(T)) {
+	defer println("done")
+	f(x)
+}
+
+func Apply[T, U any](xs []T, f func(T) U) []U {
+	out := []U{}
+	for i := range xs {
+		out = append(out, f(xs[i]))
+	}
+	return out
+}
+
+func Count[T comparable](xs []T, want T) int {
+	n := 0
+	for i := range xs {
+		if xs[i] == want {
+			n++
+		}
+	}
+	return n
+}
+
+func Wrap[T any](x sink T) []T {
+	return One[T](x)
+}
+
+func One[T any](x sink T) []T {
+	return []T{x}
+}
+
+func Deep[T any](x sink T) [][]T {
+	return One[[]T](One[T](x))
+}
+
+var table = One[string]("first")
+
+func main() {
+	rs := []Res{}
+	Keep[Res](&rs, Res{name: "a"})
+	Keep[Res](&rs, Res{name: "b"})
+	println(len(rs))
+	r := Res{name: "old"}
+	Set[Res](&r, Res{name: "new"})
+	println(r.name)
+	s := []int{1, 2}
+	Set[[]int](&s, []int{7, 8, 9})
+	println(len(s))
+	a, b := 1, 2
+	Swap[int](&a, &b)
+	println(a, b)
+	x, y := Res{name: "x"}, Res{name: "y"}
+	Swap[Res](&x, &y)
+	println(x.name, y.name)
+	With[Res](Res{name: "w"}, func(r Res) { println("got", r.name) })
+	lens := Apply[string, int]([]string{"a", "bcd"}, func(s string) int { return len(s) })
+	println(lens[0], lens[1])
+	println(Count[string]([]string{"a", "b", "a"}, "a"))
+	println(len(Wrap[int](1)), len(Deep[string]("z")[0]), table[0])
+}

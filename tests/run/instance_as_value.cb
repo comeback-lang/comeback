@@ -1,0 +1,91 @@
+package main
+
+// An instance is a function like any other: it is bound to a variable, passed where
+// a function type is expected, kept in a struct and in a slice, returned, and
+// captured by a function literal. Two uses of one list of type arguments name one
+// function.
+type Res struct {
+	id int
+}
+
+func (r inout Res) cleanup() {
+	println("cleanup", r.id)
+}
+
+func Id[T any](x sink T) T {
+	return x
+}
+
+func Echo[T copyable](x T) T {
+	return x
+}
+
+func Twice[T ~int | ~string](x T) T {
+	return x + x
+}
+
+func Const[T copyable](x T) func() T {
+	return func() T {
+		return x
+	}
+}
+
+func Compose[A any, B any, C any](f sink func(A) B, g sink func(B) C) func(A) C {
+	return func(a A) C {
+		return g(f(a))
+	}
+}
+
+func Pick[T any](first bool) func(_ sink T, _ sink T) T {
+	if first {
+		return First[T]
+	}
+	return Second[T]
+}
+
+func First[T any](a sink T, b sink T) T {
+	return a
+}
+
+func Second[T any](a sink T, b sink T) T {
+	return b
+}
+
+type Ops struct {
+	double func(int) int
+	echo   func(_ sink Res) Res
+}
+
+func apply(f func(int) int, n int) int {
+	return f(n)
+}
+
+func length(s string) int {
+	return len(s)
+}
+
+func main() {
+	id := Id[int]
+	println(id(4), apply(Echo[int], 5), apply(Twice[int], 6))
+
+	ops := Ops{double: Twice[int], echo: Id[Res]}
+	r := ops.echo(Res{id: 1})
+	println(ops.double(8), r.id)
+
+	fs := []func(string) string{Echo[string], Twice[string]}
+	for _, f := range &fs {
+		println(f("ab"))
+	}
+
+	seven := Const[int](7)
+	word := Const[string]("w")
+	println(seven(), word())
+
+	both := Compose[string, int, int](length, Twice[int])
+	println(both("four"))
+
+	pick := Pick[Res](false)
+	kept := pick(Res{id: 2}, Res{id: 3})
+	println("kept", kept.id)
+	println(Pick[string](true)("a", "b"))
+}

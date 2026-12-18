@@ -1,0 +1,15 @@
+error[E0216]: the value of `suffix` depends on itself
+  at fail/instance_initialization_cycle_through_method.cb:15:5
+   |
+ 7 | func (n Named) Name() string {
+   |                ~~~~ `Named.Name` reads `suffix`
+  ...
+15 | var suffix = NameOf[Named]("s")
+   |     ^^^^^^ to compute `suffix`, `NameOf[Named]` is called
+16 |
+17 | func NameOf[T Namer](x T) string {
+   |      ~~~~~~ `NameOf[Named]` calls `Named.Name`
+   |
+note: a package variable is initialized after the variables its value uses, directly or through the functions it calls; here that order has no start
+
+cb: found 1 error; run `cb explain E0216` to read more about it

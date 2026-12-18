@@ -60,7 +60,7 @@ func (c *checker) selector(node int32) operand {
 			raw = true
 		}
 	}
-	sel := T.LookupFrom(x.typ, name, c.at)
+	sel := c.through(T.LookupFrom(x.typ, name, c.at), x.typ)
 	if sel.Kind == types.NotFound {
 		// Nothing that this package can name. What the spelling selects among the
 		// names of other packages is reported below as not exported.
@@ -658,6 +658,10 @@ func (c *checker) index(node int32) operand {
 		}
 		c.argsNotYet(node)
 		return invalid()
+	}
+	if fi, ok := c.genericFunc(n.A); ok {
+		// `Map[int]`: a function with type parameters, and its type arguments.
+		return c.instanceOf(node, fi, []int32{n.B})
 	}
 	x := c.expr(n.A)
 	if x.mode == modeType {

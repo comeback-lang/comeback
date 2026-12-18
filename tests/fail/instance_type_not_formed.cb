@@ -1,0 +1,48 @@
+package main
+
+// A type argument is checked again where it makes a type that cannot be: a `T ! E`
+// whose value and error cannot be told apart, or a type too large. The report stands
+// at the list the program wrote, and names the place in the function and the
+// instances between.
+type Failed struct{}
+
+func (f Failed) Error() string {
+	return "failed"
+}
+
+func Try[T any](x sink T, ok bool) T ! error {
+	if !ok {
+		return Failed{}
+	}
+	return x
+}
+
+func Outer[U any](x sink U) int {
+	_ = Try[U](x, true) or {
+		return 0
+	}
+	return 1
+}
+
+func Inside[T any](x sink T) int {
+	var r T ! Failed = x
+	_ = r or {
+		return 0
+	}
+	return 1
+}
+
+func Big[T any](x sink T) int {
+	var a [1 << 30][1 << 20]T
+	return len(a)
+}
+
+func main() {
+	var cause error = Failed{}
+	e := Try[error](cause, true) or { return }
+	println(e.Error())
+	println(Outer[any](1))
+	println(Inside[Failed](Failed{}))
+	println(Try[int](1, true) or { return })
+	println(Big[int](1))
+}

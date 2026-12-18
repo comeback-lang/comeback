@@ -115,6 +115,49 @@ func sized[T any](xs []T) int {
 	return len(xs) + cap(xs)
 }
 
+type Marks []int
+
+type Board map[string]int
+
+type Pair struct {
+	x int
+	y int
+}
+
+type Name string
+
+type Turns int
+
 func main() {
-	println(1)
+	println(total[[]int]([]int{1, 2, 3}), total[Marks](Marks{4, 5}))
+	b := built[Marks](2)
+	println(len(b), b[0], b[5])
+
+	xs := []int{1, 2, 3}
+	doubled[[]int](&xs)
+	doubled[[]int](&xs[2:])
+	println(xs[0], xs[2])
+	grown[[]int](&xs, 7)
+	m := Marks{1}
+	grown[Marks](&m, 2)
+	doubled[Marks](&m)
+	println(len(xs), m[1])
+
+	board := Board{"b": 2, "cc": 3}
+	println(tally[Board](&board), len(board))
+	plain := map[string]int{"x": 1}
+	println(tally[map[string]int](&plain))
+
+	println(twice[func(int) int](func(n int) int { return n + 3 }, 1))
+	p := origin[Pair]()
+	println(p.x, p.y)
+
+	println(first[string]("abc"), first[[]byte]([]byte{66}), first[Name](Name("z")))
+	dst := make([]byte, 2)
+	println(filled[string](&dst, "xyz"), string(dst), filled[[]byte](&dst, []byte{65}), string(dst))
+	println(string(joined[string]([]byte("a"), "bc")), string(joined[Name]([]byte{}, Name("n"))))
+
+	println(corner[[4]int]([4]int{9, 0, 0, 0}), corner[[]int]([]int{1, 2}))
+	println(turns[Turns](4), turns[int](2))
+	println(sized[string]([]string{"a"}), sized[Pair]([]Pair{}))
 }

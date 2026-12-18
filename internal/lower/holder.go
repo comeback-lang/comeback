@@ -35,19 +35,20 @@ type pair struct {
 // is read from the function lowered without holders, which is then given up.
 func (l *lowerer) handed(fi int32) {
 	T := &l.info.Types
-	cf := l.info.Funcs[fi]
+	l.enter(fi)
+	cf := l.self(fi)
 	pairs := []pair{}
 	for _, node := range cf.Defers {
 		fn := l.strip(l.tree.Node(l.strip(l.tree.Node(node).A)).A)
 		if l.tree.Node(fn).Kind != syntax.NodeFuncLit {
 			continue
 		}
-		lit, ok := l.litAt[fn]
+		lit, ok := l.literal(fn)
 		if !ok {
 			continue
 		}
 		for _, obj := range cf.Results {
-			if o := l.info.Objects[obj]; o.Name == "" || o.Name == "_" || T.HasZero(o.Type) {
+			if o := l.obj(obj); o.Name == "" || o.Name == "_" || T.HasZero(o.Type) {
 				continue
 			}
 			for _, c := range l.lits[lit] {
@@ -99,7 +100,7 @@ func (l *lowerer) handed(fi int32) {
 			if holds(captives(caps), p.obj) {
 				continue // another part of the same result
 			}
-			o := l.info.Objects[p.obj]
+			o := l.obj(p.obj)
 			caps = append(caps, capture{obj: p.obj, fields: []int32{}, typ: T.Optional(o.Type), name: o.Name, node: c.node, holder: kinds[i]})
 		}
 		l.lits[p.lit] = caps
@@ -128,7 +129,7 @@ func holds(list []int32, x int32) bool {
 // empty makes the holders of the function, each of which starts empty.
 func (l *lowerer) empty(fi int32) {
 	for _, obj := range l.given[fi] {
-		o := l.info.Objects[obj]
+		o := l.obj(obj)
 		t := l.info.Types.Optional(o.Type)
 		l.f.Locals = append(l.f.Locals, mir.Local{Kind: mir.LocalTemp, Name: o.Name, Type: t, Holder: mir.HolderOpen, Span: l.span(o.Ident)})
 		local := int32(len(l.f.Locals) - 1)
@@ -143,7 +144,7 @@ func (l *lowerer) empty(fi int32) {
 func (l *lowerer) filled(maybe bool, span source.Span) []mir.Stmt {
 	out := []mir.Stmt{}
 	for _, obj := range l.given[l.fn] {
-		result := mir.Move(l.variable(obj), l.info.Objects[obj].Type)
+		result := mir.Move(l.variable(obj), l.obj(obj).Type)
 		out = append(out, mir.Stmt{Kind: mir.StmtAssign, Rv: mir.RvBuild, Dest: mir.LocalPlace(l.held[obj]), Alt: mir.AltPresent, Args: []mir.Operand{result}, Flag: maybe, Span: span})
 	}
 	return out
@@ -152,7 +153,7 @@ func (l *lowerer) filled(maybe bool, span source.Span) []mir.Stmt {
 // back moves what the holders hold into the results, where the function returns them.
 func (l *lowerer) back(span source.Span) {
 	for _, obj := range l.given[l.fn] {
-		holder, t := l.held[obj], l.info.Objects[obj].Type
+		holder, t := l.held[obj], l.obj(obj).Type
 		l.check(mir.PanicHeld, mir.Copy(mir.LocalPlace(holder), l.f.Locals[holder].Type), mir.Operand{}, span)
 		l.use(l.variable(obj), mir.Copy(mir.Payload(holder, mir.AltPresent), t), span)
 	}
@@ -162,7 +163,7 @@ func (l *lowerer) back(span source.Span) {
 // the holder holds, which has to be there.
 func (l *lowerer) opened(c capture, param int32, at source.Span) path {
 	l.check(mir.PanicHeld, mir.Copy(mir.LocalPlace(param), c.typ), mir.Operand{}, at)
-	return path{root: mir.Payload(param, mir.AltPresent), typ: l.info.Objects[c.obj].Type, steps: []step{}}
+	return path{root: mir.Payload(param, mir.AltPresent), typ: l.obj(c.obj).Type, steps: []step{}}
 }
 
 // whole returns the holder that stands for a path, when that is the whole of a result

@@ -1,0 +1,15 @@
+error[E0216]: the value of `first` depends on itself
+  at fail/instance_initialization_cycle.cb:5:5
+  |
+5 | var first = Twice[int](1)
+  |     ^^^^^ to compute `first`, `Twice` is called
+6 |
+7 | var second = first + 1
+  |     ~~~~~~ to compute `second`, `first` is needed
+8 |
+9 | func Twice[T ~int](x T) T {
+  |      ~~~~~ `Twice` reads `second`
+  |
+note: a package variable is initialized after the variables its value uses, directly or through the functions it calls; here that order has no start
+
+cb: found 1 error; run `cb explain E0216` to read more about it

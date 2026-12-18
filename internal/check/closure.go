@@ -61,6 +61,133 @@ func (c *checker) signatureOf(sig types.Type, fi int32) {
 	}
 }
 
+// signatureFor returns the function that calls through a value of a function type
+// are checked against. A function type that the program writes nowhere, as the type
+// `func(int) string` that the type arguments of `Map[int, string]` make of `func(T) U`,
+// gets one from the type itself, with parameters and results that have no names.
+func (c *checker) signatureFor(sig types.Type) (int32, bool) {
+	T := &c.info.Types
+	if fi, known := c.funcOf[sig]; known {
+		return fi, true
+	}
+	if sig == types.Invalid || T.Kind(sig) != types.KindFunc {
+		return 0, false
+	}
+	fi := c.shaped(sig)
+	c.funcOf[sig] = fi
+	return fi, true
+}
+
+// shaped makes a function that is declared nowhere of a function type: its parameters
+// and results are those of the type, without names, and a parameter that the type
+// lends for reading only is one that the function may not call.
+func (c *checker) shaped(sig types.Type) int32 {
+	T := &c.info.Types
+	fi := int32(len(c.info.Funcs))
+	obj := c.add(Object{Kind: ObjFunc, Func: fi, Type: sig, state: resolved})
+	f := Func{Object: obj, Abstract: true, Value: true, Outer: -1, Pkg: c.at, File: c.file, Sig: sig, Params: []int32{}, Results: []int32{}}
+	params := []int32{}
+	for i := 0; i < T.Count(sig); i++ {
+		params = append(params, c.add(Object{Kind: ObjVar, Type: T.At(sig, i), Func: fi, Param: true, Mode: T.ParamMode(sig, i), Whole: T.ParamWhole(sig, i), NoCall: T.ParamReads(sig, i), state: resolved}))
+	}
+	f.Params = params
+	values := []types.Type{}
+	list := T.Results(sig)
+	for i := 0; i < T.Count(list); i++ {
+		values = append(values, T.At(list, i))
+	}
+	if len(values) == 1 && T.Kind(values[0]) == types.KindResult {
+		whole := values[0]
+		f.Fails, f.Err = true, T.Err(whole)
+		values = []types.Type{T.Value(whole)}
+		if T.Kind(values[0]) == types.KindTuple {
+			values = []types.Type{}
+			for i := 0; i < T.Count(T.Value(whole)); i++ {
+				values = append(values, T.At(T.Value(whole), i))
+			}
+		}
+	}
+	results := []int32{}
+	for _, t := range values {
+		results = append(results, c.add(Object{Kind: ObjVar, Type: t, Func: fi, Result: true, state: resolved}))
+	}
+	f.Results = results
+	c.info.Funcs = append(c.info.Funcs, f)
+	return fi
+}
+
+// methodAs names a method of an interface type as type arguments made it: the
+// declaration the program wrote, and the signature the method has now.
+type methodAs struct {
+	decl int32
+	sig  types.Type
+}
+
+// methodFor returns the function that uses of a method of an interface type are
+// checked against. That is the declaration the program wrote, unless the type was made
+// by type arguments: `interface{ Put(x A) }` in a function with the type parameter `A`
+// becomes `interface{ Put(int) }` in an instance, and that type is the one the program
+// may also write, or reach through a value, where no `A` is known. Such a method gets
+// a function of its own from its signature, with the names of the declaration.
+func (c *checker) methodFor(m types.IMethod) int32 {
+	if m.Func < 0 || int(m.Func) >= len(c.info.Funcs) || c.info.Funcs[m.Func].Sig == m.Sig || c.info.Types.Kind(m.Sig) != types.KindFunc {
+		return m.Func
+	}
+	key := methodAs{decl: m.Func, sig: m.Sig}
+	if fi, known := c.methodOf[key]; known {
+		return fi
+	}
+	like := c.info.Funcs[m.Func]
+	fi := c.shaped(m.Sig)
+	made := c.info.Funcs[fi]
+	// What a message shows of the method is where the program wrote it.
+	made.Value, made.Decl, made.Name, made.Unsafe, made.Pkg, made.File = false, like.Decl, like.Name, like.Unsafe, like.Pkg, like.File
+	c.info.Objects[made.Object].Name, c.info.Objects[made.Object].Ident = like.Name, c.info.Objects[like.Object].Ident
+	if len(like.Params) == len(made.Params) {
+		for i, p := range like.Params {
+			c.info.Objects[made.Params[i]].Name, c.info.Objects[made.Params[i]].Ident = c.info.Objects[p].Name, c.info.Objects[p].Ident
+		}
+	}
+	c.info.Funcs[fi] = made
+	c.methodOf[key] = fi
+	return fi
+}
+
+// adopt gives the methods of an interface type the functions they are checked
+// against (see methodFor), so that every later reader of the type finds them.
+func (c *checker) adopt(x types.Type) {
+	T := &c.info.Types
+	if x == types.Invalid || T.Under(x) != types.KindInterface {
+		return
+	}
+	for i := 0; i < T.NumIMethods(x); i++ {
+		if m := T.IMethod(x, i); c.methodFor(m) != m.Func {
+			T.SetIMethodFunc(x, i, c.methodFor(m))
+		}
+	}
+}
+
+// adoptAll does the same for every interface type the checker made, before the
+// program is lowered: what follows reads the declarations from the types.
+func (c *checker) adoptAll() {
+	for x := 0; x < c.info.Types.NumTypes(); x++ {
+		c.adopt(types.Type(x))
+	}
+}
+
+// through returns a selection of a method that an interface asks for with the function
+// the use is checked against. on is the type the method was looked up in.
+func (c *checker) through(sel types.Selection, on types.Type) types.Selection {
+	if sel.Kind != types.InterfaceSel {
+		return sel
+	}
+	if fi := c.methodFor(sel.Asked); fi != sel.Asked.Func {
+		sel.Asked.Func = fi
+		c.adopt(on)
+	}
+	return sel
+}
+
 // funcType resolves `func(...) ...` written as a type.
 func (c *checker) funcType(node int32) types.Type {
 	fi := int32(len(c.info.Funcs))
@@ -415,6 +542,12 @@ func (c *checker) wroteGlobal(node int32, global int32) {
 // named by its declaration captures nothing, so it can be written any number of times.
 func (c *checker) funcValue(x *operand) {
 	fi := c.info.Objects[x.obj].Func
+	if c.info.Funcs[fi].Template() {
+		c.needsTypeArgs(x.node, fi, false)
+		x.mode = modeInvalid
+		c.info.TypeOf[x.node] = types.Invalid
+		return
+	}
 	c.resolve(x.obj)
 	sig := c.info.Funcs[fi].Sig
 	if c.info.Funcs[fi].Unsafe {
@@ -432,6 +565,10 @@ func (c *checker) funcValue(x *operand) {
 	}
 	c.signatureOf(sig, fi)
 	c.asValue[fi] = true
+	if of := c.info.Funcs[fi].Of; of != 0 {
+		// An instance used as a value: its template is written under a function type.
+		c.asValue[of-1] = true
+	}
 	*x = operand{mode: modeValue, typ: sig, node: x.node}
 	c.info.TypeOf[x.node] = sig
 }
@@ -471,6 +608,10 @@ func (c *checker) methodValue(node int32, x operand, mode types.Mode, sig types.
 	}
 	c.signatureOf(sig, fi)
 	c.asValue[fi] = true
+	if of := c.info.Funcs[fi].Of; of != 0 {
+		// An instance used as a value: its template is written under a function type.
+		c.asValue[of-1] = true
+	}
 	if mode == types.ModeInout {
 		// A call of the value changes the receiver it holds.
 		sig = c.info.Types.Mutating(sig)
@@ -533,7 +674,7 @@ func (c *checker) unbind(obj int32) {
 func (c *checker) callValue(node int32, f operand) operand {
 	T := &c.info.Types
 	n := c.tree.Node(node)
-	fi, known := c.funcOf[T.Promising(T.Underlying(f.typ))]
+	fi, known := c.signatureFor(T.Promising(T.Underlying(f.typ)))
 	if !known {
 		c.rest(n.B, 0)
 		return invalid()

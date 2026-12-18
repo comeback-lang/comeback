@@ -43,7 +43,7 @@ func (l *lowerer) capturedPlace(node int32) (int32, []int32) {
 		return l.info.Ref[node], []int32{}
 	case syntax.NodeSelector:
 		obj, fields := l.capturedPlace(n.A)
-		sel := l.info.Selections[l.info.Sel[node]]
+		sel := l.selection(l.info.Sel[node])
 		fields = append(fields, sel.Path...)
 		return obj, fields
 	}
@@ -92,7 +92,7 @@ func (l *lowerer) effective(cf check.Func) []capture {
 		if covered {
 			continue
 		}
-		o := l.info.Objects[c.obj]
+		o := l.obj(c.obj)
 		c.typ, c.name = o.Type, o.Name
 		for _, f := range c.fields {
 			u := T.Underlying(c.typ)
@@ -139,7 +139,7 @@ func (l *lowerer) lentGlobals(node int32, caps []capture) []capture {
 				return caps
 			}
 		}
-		o := l.info.Objects[obj]
+		o := l.obj(obj)
 		caps = append(caps, capture{obj: obj, fields: []int32{}, typ: o.Type, name: o.Name, node: node})
 		return caps
 	}
@@ -156,7 +156,7 @@ func (l *lowerer) foreign(obj int32) bool {
 	if l.fn < 0 || !l.info.Funcs[l.fn].Lit {
 		return false
 	}
-	o := l.info.Objects[obj]
+	o := l.obj(obj)
 	if o.Kind == check.ObjVar && o.Func == -1 {
 		for _, c := range l.caps {
 			if c.obj == obj {
@@ -165,7 +165,7 @@ func (l *lowerer) foreign(obj int32) bool {
 		}
 		return false
 	}
-	return o.Kind == check.ObjVar && o.Func != -1 && o.Func != l.fn
+	return o.Kind == check.ObjVar && o.Func != -1 && o.Func != l.origin(l.fn)
 }
 
 // resolve turns a path that starts at a variable of a function around the literal
@@ -231,7 +231,7 @@ func (l *lowerer) captured(fi int32, owning bool, span source.Span) []mir.Arg {
 	callee := l.prog.Funcs[l.funcAt[fi]]
 	out := []mir.Arg{}
 	for i, c := range l.lits[fi] {
-		p := path{typ: l.info.Objects[c.obj].Type, steps: []step{}, at: l.span(c.node)}
+		p := path{typ: l.obj(c.obj).Type, steps: []step{}, at: l.span(c.node)}
 		switch {
 		case c.holder != mir.NotHolder:
 			p.root, p.typ = mir.LocalPlace(l.held[c.obj]), c.typ
@@ -280,7 +280,7 @@ func (l *lowerer) closure(t types.Type, fn int32, held []mir.Arg, owning bool, s
 
 // funcLit lowers a function literal that is not called where it is written.
 func (l *lowerer) funcLit(node int32) mir.Operand {
-	fi, ok := l.litAt[node]
+	fi, ok := l.literal(node)
 	if !ok {
 		broken("a function literal the checker did not record")
 	}
@@ -292,14 +292,18 @@ func (l *lowerer) funcLit(node int32) mir.Operand {
 // namedFunc returns the function a name stands for where it is used as a value, or
 // -1.
 func (l *lowerer) namedFunc(node int32) int32 {
+	if at := l.info.Inst[node]; at != 0 {
+		// A function with type parameters, with its type arguments.
+		return l.funcFor(at - 1)
+	}
 	if l.tree.Node(node).Kind != syntax.NodeIdent {
 		return -1
 	}
 	obj := l.info.Ref[node]
-	if obj == 0 || l.info.Objects[obj].Kind != check.ObjFunc {
+	if obj == 0 || l.obj(obj).Kind != check.ObjFunc {
 		return -1
 	}
-	return l.info.Objects[obj].Func
+	return l.obj(obj).Func
 }
 
 // isMethodValue reports whether a selector is a method that is not called.
@@ -307,7 +311,7 @@ func (l *lowerer) isMethodValue(node int32) bool {
 	if l.tree.Node(node).Kind != syntax.NodeSelector || l.info.Sel[node] == 0 {
 		return false
 	}
-	kind := l.info.Selections[l.info.Sel[node]].Kind
+	kind := l.selection(l.info.Sel[node]).Kind
 	return kind == types.MethodSel || kind == types.InterfaceSel
 }
 
@@ -341,7 +345,7 @@ func (l *lowerer) methodValue(node int32) mir.Operand {
 	T := &l.info.Types
 	n := l.tree.Node(node)
 	span := n.Span
-	sel := l.info.Selections[l.info.Sel[node]]
+	sel := l.selection(l.info.Sel[node])
 	owning := l.info.Aux[node] != check.ValueLent
 	receiver := l.selected(n.A, sel)
 	xt := l.typeOf(n.A)
@@ -358,7 +362,7 @@ func (l *lowerer) methodValue(node int32) mir.Operand {
 		}
 		receiver.steps = append(receiver.steps, step{deref: true})
 		callee = l.info.Funcs[sel.Method.Func]
-		recvType = l.info.Objects[callee.Recv].Type
+		recvType = l.obj(callee.Recv).Type
 		if l.passOf(callee.Recv) == mir.PassInout {
 			recvPass = mir.PassInout
 		}
@@ -390,7 +394,7 @@ func (l *lowerer) methodValue(node int32) mir.Operand {
 		params := []mir.Local{paramFor("", recvType, recvPass)}
 		passes := []mir.PassKind{}
 		for _, obj := range callee.Params {
-			o := l.info.Objects[obj]
+			o := l.obj(obj)
 			passes = append(passes, l.passOf(obj))
 			param := paramFor(o.Name, o.Type, l.passOf(obj))
 			param.Whole = param.Ref && o.Whole
@@ -401,7 +405,7 @@ func (l *lowerer) methodValue(node int32) mir.Operand {
 			results = append(results, l.resultType(callee))
 		} else {
 			for _, obj := range callee.Results {
-				results = append(results, l.info.Objects[obj].Type)
+				results = append(results, l.obj(obj).Type)
 			}
 		}
 		fn = l.thunk(name, span, params, results, 1, func(ps []int32, rs []int32) {
@@ -478,12 +482,12 @@ func (l *lowerer) dispatch(held int32, ut types.Type, name string, pkg int32, co
 			place = mir.Field(place, int(field))
 		}
 		pass := l.passOf(method.Recv)
-		args := []mir.Arg{{Value: mir.Copy(place, l.info.Objects[method.Recv].Type), Pass: pass}}
+		args := []mir.Arg{{Value: mir.Copy(place, l.obj(method.Recv).Type), Pass: pass}}
 		if pass == mir.PassMove {
 			if !consumes || len(own.Path) > 0 {
 				broken("a method of a member of a union that takes over a receiver it is only lent")
 			}
-			args[0].Value = mir.Move(place, l.info.Objects[method.Recv].Type)
+			args[0].Value = mir.Move(place, l.obj(method.Recv).Type)
 		}
 		args = append(args, rest()...)
 		if l.f.Blocks[l.cur].Term.Kind != mir.TermNone {
@@ -501,10 +505,10 @@ func (l *lowerer) dispatch(held int32, ut types.Type, name string, pkg int32, co
 func (l *lowerer) callValue(node int32) []mir.Operand {
 	n := l.tree.Node(node)
 	span := n.Span
-	callee := l.info.Funcs[l.info.Calls[node].Func]
+	callee := l.info.Funcs[l.callOf(node).Func]
 	fn := l.strip(n.A)
 	if l.tree.Node(fn).Kind == syntax.NodeFuncLit {
-		fi, ok := l.litAt[fn]
+		fi, ok := l.literal(fn)
 		if !ok {
 			broken("a function literal the checker did not record")
 		}
@@ -613,6 +617,10 @@ type heldCall struct {
 	pkg    int32 // the package whose name `name` is, when it is not exported
 	print  bool  // a call of `print` or `println`: term.Args are what it prints, newline says which
 	line   bool
+	// quiet is set for a call that the template writes through a type parameter: the
+	// method that the type argument has is never handed a panic, as one that is called
+	// through an interface value is not.
+	quiet bool
 }
 
 // made makes a call, or holds it back when it is the call of a `defer` statement.
@@ -621,7 +629,7 @@ func (l *lowerer) made(t mir.Term, node int32) {
 		l.invoke(t)
 		return
 	}
-	held := heldCall{term: t, yields: []types.Type{}}
+	held := heldCall{term: t, yields: []types.Type{}, quiet: l.throughParam(node)}
 	for _, d := range t.Dests {
 		held.yields = append(held.yields, l.f.Locals[d.Root].Type)
 	}
@@ -640,7 +648,7 @@ func (l *lowerer) deferStmt(node int32) {
 	held := heldCall{yields: []types.Type{}}
 	// The interface values that the arguments of the call were shown as.
 	made := map[int32]shown{}
-	if target := l.info.Calls[call]; target.Kind == check.CallBuiltin {
+	if target := l.callOf(call); target.Kind == check.CallBuiltin {
 		c := l.tree.Node(call)
 		switch target.Builtin {
 		case check.BuiltinPrint, check.BuiltinPrintln:
@@ -725,9 +733,12 @@ func (l *lowerer) deferStmt(node int32) {
 		passes = append(passes, pass)
 		param := paramFor("", v.Type, pass)
 		param.Whole = param.Ref && whole
+		// What the call that is held back only reads, the function that holds it
+		// only reads: it hands the value on and does nothing else with it.
+		param.ReadOnly = param.ReadOnly || (pass == mir.PassLend && l.onlyReads(held, i))
 		params = append(params, param)
 	}
-	hands := held.term.Kind == mir.TermCall && l.prog.Funcs[held.term.Func].Recovers && held.union == types.Invalid && !held.print
+	hands := held.term.Kind == mir.TermCall && l.prog.Funcs[held.term.Func].Recovers && held.union == types.Invalid && !held.print && !held.quiet
 	if hands {
 		// The function behind the statement hands the panic on to the one it calls.
 		params = append(params, l.panicPassed(span))
@@ -781,6 +792,23 @@ func (l *lowerer) deferStmt(node int32) {
 		broken("a `defer` statement the checker did not record")
 	}
 	l.emit(mir.Stmt{Kind: mir.StmtAssign, Rv: mir.RvDefer, Dest: mir.LocalPlace(holder), Func: fn, Args: args, Passes: passes, Flag: l.loops > 0, Span: span})
+}
+
+// onlyReads reports whether piece i of a call that is held back goes to a parameter
+// that only reads what it is lent (see mir.OnlyRead): a function that is lent there
+// is not called. A function value that is called comes first among the pieces.
+func (l *lowerer) onlyReads(held heldCall, i int) bool {
+	t := held.term
+	if held.print || held.union != types.Invalid {
+		return false
+	}
+	// The program gets its types when lowering ends; the question needs them now.
+	now := l.prog
+	now.Types = l.info.Types
+	if t.Kind == mir.TermCallValue {
+		return i >= 1 && mir.OnlyRead(now, t, i-1)
+	}
+	return mir.OnlyRead(now, t, i)
 }
 
 // takesWhole reports whether piece i of a call that is held back goes to a parameter

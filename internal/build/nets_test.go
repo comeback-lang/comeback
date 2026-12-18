@@ -519,6 +519,82 @@ func TestReceiverThatIsFunctionIsNotCalled(t *testing.T) {
 	t.Errorf("the verifier accepts a call through a receiver that is lent for reading: %v", mir.Verify(program))
 }
 
+// TestInstanceOnlyReadsFunctionOfTypeParameter takes a program in which an instance
+// is lent a `mutating func` for its type parameter and passes it on to a function
+// value of type `func(A)`. It checks what lowering hands the second net: the parameter
+// of the instance is lent for reading, and the type of the function value carries the
+// mark "lent for reading only", without which the verifier refuses the call (see
+// TestCallThroughValueThatOnlyReads in package mir).
+func TestInstanceOnlyReadsFunctionOfTypeParameter(t *testing.T) {
+	program := loweredCase(t, "run", "instance_reads_function_value")
+	if problems := mir.Verify(program); len(problems) > 0 {
+		t.Fatalf("the verifier rejects the program: %v", problems)
+	}
+	T := program.Types
+	found := false
+	for _, f := range program.Funcs {
+		if f.Name != "main.Pass[Step]" {
+			continue
+		}
+		found = true
+		x, g := f.Locals[f.Params[0]], f.Locals[f.Params[1]]
+		if !x.ReadOnly || x.Ref {
+			t.Errorf("parameter `x` of main.Pass[Step] is not lent for reading")
+		}
+		if !T.ParamReads(g.Type, 0) {
+			t.Errorf("parameter `g` of main.Pass[Step] is of type `%s` without the mark", T.String(g.Type))
+		}
+	}
+	if !found {
+		t.Fatal("the program has no main.Pass[Step]")
+	}
+}
+
+// TestNoTypeParameterReachesMIR checks that the functions of every run case on
+// generics are lowered for their type arguments, and that the verifier refuses a
+// function in which a type parameter is left.
+func TestNoTypeParameterReachesMIR(t *testing.T) {
+	for _, name := range []string{"generic_body_methods", "generic_body_operators", "generic_body_ownership", "generic_body_structure", "instance_as_value", "instance_statements", "instance_modes_and_nesting"} {
+		program := loweredCase(t, "run", name)
+		T := program.Types
+		for _, f := range program.Funcs {
+			for i, l := range f.Locals {
+				if T.Mentions(l.Type) {
+					t.Errorf("%s: %s: local _%d has the type `%s`", name, f.Name, i, T.String(l.Type))
+				}
+			}
+		}
+	}
+	program := loweredCase(t, "run", "instance_as_value")
+	T := program.Types
+	param := types.Invalid
+	for x := types.Type(0); int(x) < T.NumTypes(); x++ {
+		if T.Kind(x) == types.KindParam {
+			param = x
+			break
+		}
+	}
+	if param == types.Invalid {
+		t.Fatal("the type table of a program with instances holds no type parameter")
+	}
+	planted := false
+	for i, f := range program.Funcs {
+		if f.Name == "main.Id[int]" && len(f.Params) == 1 {
+			program.Funcs[i].Locals[f.Params[0]].Type = param
+			planted = true
+		}
+	}
+	if !planted {
+		t.Fatal("the program has no main.Id[int]")
+	}
+	for _, problem := range mir.Verify(program) {
+		if strings.Contains(problem, "which holds a type parameter") {
+			return
+		}
+	}
+	t.Errorf("the verifier accepts a local of a type parameter: %v", mir.Verify(program))
+}
+
 // loweredProgram returns the MIR of a must-fail case that is a directory, a program of
 // several packages, as lowering wrote it.
 func loweredProgram(t *testing.T, name string) mir.Program {

@@ -6,13 +6,37 @@ error[E0199]: type arguments are not supported yet
   |
 note: this is part of the comeback language, but this version of cb does not compile it yet
 
-error[E0199]: type arguments are not supported yet
-  at fail/type_parameters_in_another_package/main.cb:10:17
+error[E0402]: `2` is an integer constant, but parameter `f` of `lists.Map[int, string]` is `func(int) string`
+  at fail/type_parameters_in_another_package/main.cb:10:41
    |
 10 |     ys := lists.Map[int, string]([]int{1}, 2)
-   |                    ^^^^^^^^^^^^^ not supported by this version of cb
+   |                                            ^ expected `func(int) string`, found an integer constant
+  at fail/type_parameters_in_another_package/lists/lists.cb:7:28
+   |
+ 7 | func Map[T, U any](xs []T, f func(T) U) []U {
+   |                            ~ parameter `f` of `lists.Map[int, string]` is declared here
+
+error[E0199]: working out the type arguments of `Map` from the arguments of a call is not supported yet
+  at fail/type_parameters_in_another_package/main.cb:11:8
+   |
+11 |     zs := lists.Map([]int{1}, 2)
+   |           ^^^^^^^^^ `Map` is called without type arguments
+  at fail/type_parameters_in_another_package/lists/lists.cb:7:6
+   |
+ 7 | func Map[T, U any](xs []T, f func(T) U) []U {
+   |      ~~~ `Map` is declared with 2 type parameters here
    |
 note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the type arguments in brackets: `lists.Map[T, U](...)`, with a type for each of `T` and `U`
+
+error[E0422]: `println` cannot write `ys`, which is of type `[]string`
+  at fail/type_parameters_in_another_package/main.cb:12:16
+   |
+12 |     println(v, w, ys, zs, lists.Plain(), lists.Nope())
+   |                   ^^ not a number, a string or a boolean
+   |
+note: the builtin `println` writes numbers, strings and booleans; formatting of other values arrives with the standard library
+help: write its parts one by one
 
 error[E0911]: package `lists` has no `Nope`
   at fail/type_parameters_in_another_package/main.cb:12:45
@@ -20,7 +44,7 @@ error[E0911]: package `lists` has no `Nope`
 12 |     println(v, w, ys, zs, lists.Plain(), lists.Nope())
    |                                                ^^^^ nothing in `example.com/app/lists` is declared with this name
    |
-note: package `lists` exports `Plain`
+note: package `lists` exports `Map` and `Plain`
 
 error[E0199]: type parameters are not supported yet
   at fail/type_parameters_in_another_package/lists/lists.cb:3:9
@@ -31,13 +55,4 @@ error[E0199]: type parameters are not supported yet
 note: this is part of the comeback language, but this version of cb does not compile it yet
 help: declare the type for the concrete types it is used with
 
-error[E0199]: type parameters are not supported yet
-  at fail/type_parameters_in_another_package/lists/lists.cb:7:9
-  |
-7 | func Map[T, U any](xs []T, f func(T) U) []U {
-  |         ^^^^^^^^^^ not supported by this version of cb
-  |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: write the function for the concrete types it is used with
-
-cb: found 5 errors; run `cb explain E0199` to read more about the first
+cb: found 6 errors; run `cb explain E0199` to read more about the first

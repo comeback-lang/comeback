@@ -10,12 +10,15 @@ import (
 	"github.com/comeback-lang/comeback/internal/types"
 )
 
-// generics answers for what the parser reads of generic code and the checker does not
-// compile yet: a declaration with type parameters, and a method of a type that has
-// them. Each is reported once, where it is written, and the declaration is then left
-// out as one that could not be parsed is, so that no later pass meets it. Its list of
-// type parameters is noted: the constraints are checked, and so are the type arguments
-// that the declaration is given (see constraint.go).
+// generics finds the declarations with type parameters. A function with type
+// parameters is a template: it is taken out of the declarations that the passes walk,
+// and comes back as a function of its own kind (see collect and instance.go). What the
+// checker does not compile yet answers here: a type with type parameters, a method of
+// such a type, and a method with type parameters of its own. Each of those is reported
+// once, where it is written, and is then left out as a declaration that could not be
+// parsed is, so that no later pass meets it. The list of type parameters is noted
+// either way: the constraints are checked, and so are the type arguments that the
+// declaration is given (see constraint.go).
 func (c *checker) generics() {
 	generic := map[string]bool{}
 	for f, file := range c.tree.Files {
@@ -69,9 +72,15 @@ func (c *checker) generics() {
 					})
 					c.leaveOut(index)
 					continue
-				default:
+				case decl.C == 0 || decl.Flag&syntax.FlagExtern != 0:
+					// A function of C, or one without a body: nothing to make
+					// instances of.
 					c.leftOut[c.leftKey(pkg, name)] = true
 					c.gFuncs[index] = c.addGeneric(c.leftKey(pkg, name), genericDecl{node: index, list: sig.D, name: name}) + 1
+				default:
+					c.gFuncs[index] = c.addGeneric(c.leftKey(pkg, name), genericDecl{node: index, list: sig.D, name: name}) + 1
+					c.leaveOut(index)
+					continue
 				}
 				c.notYet(list, "type parameters", []string{"write the " + what + " for the concrete types it is used with"})
 				c.leaveOut(index)
@@ -184,6 +193,13 @@ func (c *checker) instanceExpr(node int32) operand {
 			return invalid()
 		}
 		return operand{mode: modeType, typ: t}
+	}
+	if fi, ok := c.genericFunc(n.A); ok {
+		args := []int32{}
+		for i := 0; i < c.tree.ListLen(n.B); i++ {
+			args = append(args, c.tree.ListAt(n.B, i))
+		}
+		return c.instanceOf(node, fi, args)
 	}
 	x := c.expr(n.A)
 	if x.mode == modeInvalid {

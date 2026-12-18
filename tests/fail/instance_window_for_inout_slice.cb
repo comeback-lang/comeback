@@ -1,0 +1,24 @@
+package main
+
+// A parameter `inout T` of an instance whose `T` is a slice may be given another
+// slice, of another length. So it takes the whole slice, as `inout var` does, and not
+// a window on a part of one.
+func Set[T any](x inout T, y sink T) {
+	x = y
+}
+
+func Fill[T copyable](xs inout []T, v T) {
+	for i := range xs {
+		xs[i] = v
+	}
+}
+
+func main() {
+	s := []int{1, 2, 3}
+	Set[[]int](&s[1:2], []int{9, 9, 9, 9})
+	Set[[]int](&s, []int{9, 9, 9, 9})
+	Fill[int](&s[1:2], 0)
+	n := 1
+	Set[int](&n, 2)
+	println(len(s), n)
+}

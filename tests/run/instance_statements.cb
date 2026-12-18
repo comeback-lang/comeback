@@ -1,0 +1,126 @@
+package main
+
+// Every statement of a body works in an instance as it does in a function written for
+// the type: deferred calls and `recover`, a type switch, function literals that
+// capture, optionals and results.
+type Res struct {
+	name string
+}
+
+func (r inout Res) cleanup() {
+	println("free", r.name)
+}
+
+type Bad struct{}
+
+func (b Bad) Error() string {
+	return "bad"
+}
+
+type Shape interface {
+	Area() int
+}
+
+type Sq struct {
+	side int
+}
+
+func (s Sq) Area() int {
+	return s.side * s.side
+}
+
+func Later[T any](x sink T, show func(T)) (n int) {
+	defer func() {
+		n++
+		show(x)
+	}()
+	n = 10
+	return n
+}
+
+func Guard[T any](x sink T, f func(T) int) (out int) {
+	defer func() {
+		if p := recover(); p != none {
+			out = -1
+		}
+	}()
+	return f(x)
+}
+
+func Kind[T any](x sink T) string {
+	var a any = x
+	switch a.(type) {
+	case int:
+		return "int"
+	case string:
+		return "string"
+	case Shape:
+		return "shape"
+	}
+	return "other"
+}
+
+func Total[T Shape](xs []T) int {
+	sum := 0
+	area := func(s T) int { return s.Area() }
+	for i := range xs {
+		sum += area(xs[i])
+	}
+	return sum
+}
+
+func Fact[T ~int](n T) T {
+	if n <= 1 {
+		return 1
+	}
+	return n * Fact[T](n-1)
+}
+
+func Counter[T copyable](start T, step sink func(T) T) mutating func() T {
+	cur := start
+	return func() T {
+		cur = step(cur)
+		return cur
+	}
+}
+
+func Opt[T any](x sink T, keep bool) T? {
+	if keep {
+		return x
+	}
+	return none
+}
+
+func Try[T any](x sink T, ok bool) T ! error {
+	if !ok {
+		return Bad{}
+	}
+	return x
+}
+
+func main() {
+	println(Later[Res](Res{name: "r"}, func(r Res) { println("show", r.name) }))
+	println(Guard[int](0, func(n int) int { return 10 / n }))
+	println(Guard[int](5, func(n int) int { return 10 / n }))
+	println(Kind[int](1), Kind[string]("s"), Kind[Sq](Sq{side: 2}), Kind[bool](true))
+	println(Total[Sq]([]Sq{{side: 2}, {side: 3}}))
+	println(Fact[int](5))
+	next := Counter[int](0, func(n int) int { return n + 2 })
+	next()
+	println(next())
+	if v := Opt[string]("yes", true); v != none {
+		println("some")
+	}
+	if r := Opt[Res](Res{name: "gone"}, false); r == none {
+		println("none")
+	}
+	v := Try[int](3, true) or {
+		println("failed")
+		return
+	}
+	println(v)
+	_ = Try[Res](Res{name: "t"}, false) or {
+		println("failed", err.Error())
+		return
+	}
+}

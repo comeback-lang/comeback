@@ -1,12 +1,3 @@
-error[E0199]: type parameters are not supported yet
-  at fail/type_parameter_declared_twice.cb:4:10
-  |
-4 | func Pair[T, T any](a T, b T) {}
-  |          ^^^^^^^^^^ not supported by this version of cb
-  |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: write the function for the concrete types it is used with
-
 error[E0204]: `T` is declared twice
   at fail/type_parameter_declared_twice.cb:4:14
   |
@@ -36,4 +27,4 @@ error[E0204]: `K` is declared twice
 note: a name can be declared only once in a block
 help: remove one of the two declarations, or give one a different name
 
-cb: found 4 errors; run `cb explain E0199` to read more about the first
+cb: found 3 errors; run `cb explain E0204` to read more about the first

@@ -885,6 +885,13 @@ func (c *checker) mapKey(node int32, key types.Type) bool {
 // While declarations are still being resolved the check waits (see argCheck), and what
 // is reported here is only an argument that is no type.
 func (c *checker) typeArgs(g int32, node int32, args []int32) bool {
+	_, ok := c.typeArgsOf(g, node, args)
+	return ok
+}
+
+// typeArgsOf is typeArgs for one who needs the types that were given: it returns them
+// as they were read, in the order of the list.
+func (c *checker) typeArgsOf(g int32, node int32, args []int32) ([]types.Type, bool) {
 	a := argCheck{g: g, node: node, args: args, given: []types.Type{}, valid: true}
 	// A type argument is no part of the type that is given it: whether a type holds
 	// itself through an instance is asked of the instance.
@@ -898,9 +905,9 @@ func (c *checker) typeArgs(g int32, node int32, args []int32) bool {
 	c.indirect = outer
 	if !c.declsDone || c.unsettled > 0 {
 		c.argsLater = append(c.argsLater, a)
-		return a.valid
+		return a.given, a.valid
 	}
-	return c.checkTypeArgs(a)
+	return a.given, c.checkTypeArgs(a)
 }
 
 // checkArgsLater checks the type arguments that typeArgs met too early.
@@ -1070,8 +1077,13 @@ func (c *checker) unsatisfied(node int32, arg types.Type, constraint types.Type,
 			r.Primary.Text = "`" + name + "` may stand for a type that cannot be compared with `==`"
 			narrow("the constraint `comparable`, alone or embedded in the interface that constrains it")
 		} else {
-			why, _ := c.noEquality(arg)
+			why, help := c.noEquality(arg)
 			r.Notes = append(r.Notes, why...)
+			if c.paramWithoutEquality(arg, 0) != types.Invalid {
+				// The type is made with a type parameter, and the way out is its
+				// constraint.
+				r.Help = append(r.Help, help...)
+			}
 		}
 	case types.UnmetCopyable:
 		r.Primary.Text = "`" + name + "` is a move type"

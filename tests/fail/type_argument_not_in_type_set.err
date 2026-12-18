@@ -1,21 +1,3 @@
-error[E0199]: type parameters are not supported yet
-  at fail/type_argument_not_in_type_set.cb:11:9
-   |
-11 | func Max[T ~int | ~float64](a T, b T) T {
-   |         ^^^^^^^^^^^^^^^^^^^ not supported by this version of cb
-   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: write the function for the concrete types it is used with
-
-error[E0199]: type parameters are not supported yet
-  at fail/type_argument_not_in_type_set.cb:15:9
-   |
-15 | func Sum[T Number](xs []T) T {
-   |         ^^^^^^^^^^ not supported by this version of cb
-   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: write the function for the concrete types it is used with
-
 error[E1403]: `string` does not satisfy `~int | ~float64`
   at fail/type_argument_not_in_type_set.cb:20:11
    |
@@ -24,14 +6,6 @@ error[E1403]: `string` does not satisfy `~int | ~float64`
   ...
 20 |     a := Max[string]("a", "b")
    |              ^^^^^^ `string` is none of `~int`, `~float64`
-
-error[E0199]: type arguments are not supported yet
-  at fail/type_argument_not_in_type_set.cb:21:10
-   |
-21 |     b := Max[Celsius](1.5, 2.5)
-   |             ^^^^^^^^^ not supported by this version of cb
-   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
 
 error[E1403]: `Celsius` does not satisfy `Number`
   at fail/type_argument_not_in_type_set.cb:22:11
@@ -44,12 +18,4 @@ error[E1403]: `Celsius` does not satisfy `Number`
    |
 note: the constraint lists `float64` itself: a term written `~float64` admits every type declared as a `float64`, `Celsius` among them
 
-error[E0199]: type arguments are not supported yet
-  at fail/type_argument_not_in_type_set.cb:23:10
-   |
-23 |     d := Sum[int]([]int{1})
-   |             ^^^^^ not supported by this version of cb
-   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-
-cb: found 6 errors; run `cb explain E0199` to read more about the first
+cb: found 2 errors; run `cb explain E1403` to read more about the first

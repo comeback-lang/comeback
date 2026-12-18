@@ -1,0 +1,27 @@
+error[E0402]: `runOpt` is of type `func(Step?)`, but parameter `g` of `EachOpt[Step]` is `func(Step?)`
+  at fail/instance_optional_function_would_be_called.cb:47:23
+   |
+26 | func EachOpt[A any](xs [](A?), g func(A?)) {
+   |                                ~ parameter `g` of `EachOpt[Step]` is declared here
+  ...
+47 |     EachOpt[Step](steps, runOpt)
+   |                          ^^^^^^ expected `func(Step?)`, found `func(Step?)`
+   |
+note: the two types are written alike, and they are two types: a function of the type that is expected only reads the `Step?` it is given, and never calls it; a function of the type that was found may call it
+note: the type that is expected comes from a function with type parameters, which declares this parameter with a type parameter: code that is written for every type calls no value of such a type, and holds every function it is given to the same
+help: a function that calls the `Step?` it is given is used where the code is written for `Step?` itself, without a type parameter
+
+error[E0402]: `runOpt` is of type `func(Step?)`, but parameter `g` of `Nested[Step]` is `func(Step?)`
+  at fail/instance_optional_function_would_be_called.cb:48:22
+   |
+32 | func Nested[A any](xs [](A?), g func(A?)) {
+   |                               ~ parameter `g` of `Nested[Step]` is declared here
+  ...
+48 |     Nested[Step](steps, runOpt)
+   |                         ^^^^^^ expected `func(Step?)`, found `func(Step?)`
+   |
+note: the two types are written alike, and they are two types: a function of the type that is expected only reads the `Step?` it is given, and never calls it; a function of the type that was found may call it
+note: the type that is expected comes from a function with type parameters, which declares this parameter with a type parameter: code that is written for every type calls no value of such a type, and holds every function it is given to the same
+help: a function that calls the `Step?` it is given is used where the code is written for `Step?` itself, without a type parameter
+
+cb: found 2 errors; run `cb explain E0402` to read more about the first

@@ -1,12 +1,3 @@
-error[E0199]: type parameters are not supported yet
-  at fail/generic_constant_of_type_parameter.cb:10:14
-   |
-10 | func declared[A Count](a A) A {
-   |              ^^^^^^^^^ not supported by this version of cb
-   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: write the function for the concrete types it is used with
-
 error[E0406]: a constant cannot have the type `A`, which is a type parameter
   at fail/generic_constant_of_type_parameter.cb:11:10
    |
@@ -18,15 +9,6 @@ error[E0406]: a constant cannot have the type `A`, which is a type parameter
 note: the value of a constant is known when the program is compiled, and a value of a type parameter is made when the program runs, for the type that stands for it
 help: declare it with `var` instead, or leave the type out: a constant without a type fits every type that can hold it
 
-error[E0199]: type parameters are not supported yet
-  at fail/generic_constant_of_type_parameter.cb:15:15
-   |
-15 | func converted[B Count](b B) B {
-   |               ^^^^^^^^^ not supported by this version of cb
-   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: write the function for the concrete types it is used with
-
 error[E0406]: the value of constant `j` is not constant
   at fail/generic_constant_of_type_parameter.cb:16:12
    |
@@ -36,15 +18,6 @@ error[E0406]: the value of constant `j` is not constant
 note: the value of a constant is known when the program is compiled: it is built from literals, other constants and operators
 note: `B(2)` is no constant here: a constant converted to a type parameter is a value, made when the program runs for the type that stands for `B`
 help: declare `j` with `var` instead of `const`: a variable holds what is computed when the program runs
-
-error[E0199]: type parameters are not supported yet
-  at fail/generic_constant_of_type_parameter.cb:20:11
-   |
-20 | func sized[C Count](c C) int {
-   |           ^^^^^^^^^ not supported by this version of cb
-   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: write the function for the concrete types it is used with
 
 error[E0426]: the length of an array must be a constant integer that is not negative
   at fail/generic_constant_of_type_parameter.cb:21:12
@@ -56,4 +29,4 @@ note: an array has the same length for its whole life; for a length that is know
 note: `C(3)` is no constant here: a constant converted to a type parameter is a value, made when the program runs for the type that stands for `C`
 help: keep the constant without the conversion, and convert where it is used
 
-cb: found 6 errors; run `cb explain E0199` to read more about the first
+cb: found 3 errors; run `cb explain E0406` to read more about the first

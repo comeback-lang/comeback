@@ -1,0 +1,12 @@
+error[E1407]: `Grow` is asked for with a type argument that is more than 64 types deep
+  at fail/instance_type_argument_grows.cb:9:9
+  |
+9 |     return Grow[[]T](n-1, []T{x})
+  |            ^^^^^^^^^ each instance asks for another one here, with a larger type argument
+  |
+note: the instances start with `Grow[int]`, then `Grow[[]int]`, then `Grow[[][]int]`, then `Grow[[][][]int]`, and go on without end
+note: the type argument that passed the limit is `[][][][][][][][][][][][][][] ... ][][][][][][][][][][][][]int`
+note: cb makes one function for each list of type arguments, so a function that asks for itself with a type that grows each time would need functions without end
+help: call `Grow` with a type argument that does not grow from one call to the next
+
+cb: found 1 error; run `cb explain E1407` to read more about it

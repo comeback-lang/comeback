@@ -1,0 +1,23 @@
+package main
+
+// Between the brackets of a list of type arguments `*T` is the pointer type, and
+// `*T?` the optional of a pointer, as everywhere a type is read.
+type Plain struct {
+	n int
+}
+
+func Id[T any](x sink T) T {
+	return x
+}
+
+func Len[T any](xs []T) int {
+	return len(xs)
+}
+
+func main() {
+	p := Id[*Plain](new(Plain))
+	p.n = 4
+	q := Id[*Plain?](none)
+	r := Id[(*Plain)](new(Plain))
+	println(p.n, q == none, r.n, Len[*Plain]([]*Plain{}), Len[*Plain?]([](*Plain?){none}))
+}

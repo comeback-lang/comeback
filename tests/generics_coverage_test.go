@@ -3,7 +3,6 @@ package tests
 import (
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"testing"
 )
@@ -12,15 +11,15 @@ const (
 	operations = "Generics: operations on a value of a type parameter"
 	bodies     = "Generics: what ownership means in a body over a type parameter"
 	reading    = "Generics: how a generic body is read"
+	instances  = "Generics: instances of functions"
 )
 
 // A bodyRule is one rule on the body of a function with type parameters, with the uses
 // that the compiler accepts and the programs it must reject.
 //
-// Until instances are made, the declaration of a generic function is itself refused as
-// not supported yet, so a body that is accepted cannot run: an accepted use is a line of
-// a must-fail case whose expected output holds no other error than that one. When
-// instances exist these become run cases.
+// An accepted use is a line of a run case, whose main runs instances of the function
+// that holds the line with copy types and with move types, so that the line is compiled
+// and its effect is in the expected output.
 type bodyRule struct {
 	section string
 	rule    string
@@ -237,17 +236,173 @@ var genericBodies = []bodyRule{
 	},
 	{
 		section: reading, rule: "`*T` and `! E` between the brackets of a type argument are read as types",
-		fails: []string{"type_argument_read_as_operation"},
-		later: "a use that is accepted needs an instance, which the stage on instances makes",
+		accepts: []use{{"type_argument_pointer_types", "p := Id[*Plain](new(Plain))"}, {"type_argument_pointer_types", "q := Id[*Plain?](none)"}, {"type_argument_pointer_types", "r := Id[(*Plain)](new(Plain))"}},
+		fails:   []string{"type_argument_read_as_operation"},
 	},
 }
 
-var anyError = regexp.MustCompile(`(?m)^error\[(E\d{4})\]`)
+// instanceRules has a row for each rule on instances of functions: what a list of type
+// arguments makes, what an instance does where its type argument decides, and what is
+// checked again for each list.
+var instanceRules = []bodyRule{
+	{
+		section: instances, rule: "A function with type parameters and a list of type arguments is a function, called or used as a value",
+		accepts: []use{{"instance_as_value", "id := Id[int]"}, {"instance_as_value", "apply(Echo[int], 5)"}, {"instance_as_value", "ops := Ops{double: Twice[int], echo: Id[Res]}"}, {"instance_as_value", "return First[T]"}, {"instance_error_type_of_function_value", "PassE[int, MyErr](failing) or err {"}, {"instance_with_several_type_arguments_as_value", "k := Pair[int, string]"}},
+		fails:   []string{"instance_without_type_arguments", "instance_where_type_expected"},
+	},
+	{
+		section: instances, rule: "An instance of a function of another package is written `pkg.F[A]`, and reads what its own package holds",
+		accepts: []use{{"instance_in_packages", "lists.Min[string](\"b\", \"a\")"}, {"instance_in_packages", "f := lists.Min[int]"}, {"instance_in_packages", "lists.Told[Name](\"x\")"}},
+		fails:   []string{"type_argument_in_another_package"},
+	},
+	{
+		section: instances, rule: "An instance may ask for another instance, also with a type made of its type argument; one that grows without end is refused",
+		accepts: []use{{"instance_modes_and_nesting", "return One[[]T](One[T](x))"}, {"instance_as_value", "return Second[T]"}},
+		fails:   []string{"instance_type_argument_grows", "instance_two_type_arguments_grow"},
+	},
+	{
+		section: instances, rule: "A method called through a type parameter is the method of the type argument",
+		accepts:     []use{{"instance_methods_through_constraint", "return x.Name()"}},
+		onlyAccepts: "the call is checked once against the constraint, which has its cases among the rules on bodies; no list of type arguments can break it",
+	},
+	{
+		section: instances, rule: "Every statement means in an instance what it means in a function written for the type",
+		accepts:     []use{{"instance_statements", "defer"}, {"instance_statements", "switch"}, {"instance_statements", "Try[int](3, true) or {"}},
+		onlyAccepts: "the body is checked once, by the rules on bodies; an instance adds nothing that can be refused here",
+	},
+	{
+		section: instances, rule: "A parameter `inout T` whose type argument is a slice takes the whole slice (decision 28)",
+		accepts: []use{{"instance_modes_and_nesting", "Set[[]int](&s, []int{7, 8, 9})"}},
+		fails:   []string{"instance_window_for_inout_slice", "instance_window_passed_on_to_instance"},
+	},
+	{
+		section: instances, rule: "A value of a type parameter is lent for reading in an instance, also when it is a function that may be called (decision 29)",
+		accepts: []use{{"instance_reads_function_value", "Each[Step](steps, Look[Step])"}, {"instance_reads_function_value", "Pass[Step](steps[1], Look[Step])"}, {"instance_deferred_call_only_reads", "defer Look2[A](x, x)"}, {"instance_deferred_call_only_reads", "defer g(x, x)"}},
+		fails:   []string{"instance_function_would_call", "instance_optional_function_would_be_called", "instance_asked_with_function_parameter"},
+	},
+	{
+		section: instances, rule: "A parameter of a function type that an instance only reads is lent freely, and a function that only reads stands where one that may call is asked for",
+		accepts: []use{
+			{"instance_reading_parameter_lent_freely", "Two[Step](s, s)"}, {"instance_reading_parameter_lent_freely", "Pass[Step](s, Look[Step])"},
+			{"instance_function_that_only_reads_stands_for_any", "var h func(Step) int = Hold[Step]"}, {"instance_function_that_only_reads_stands_for_any", "var o (func(Step))? = Look[Step]"},
+			{"instance_function_that_only_reads_stands_for_any", "both := []func(Step){Look[Step], run}"},
+		},
+		onlyAccepts: "the rule widens what is accepted; the other direction, a function that may call where one that only reads is asked for, has its cases under decision 29",
+	},
+	{
+		section: instances, rule: "An interface type written with a type parameter is, in an instance, the type the program writes with the type argument",
+		accepts: []use{{"instance_interface_type_made_by_type_arguments", "i.Put(3, 4)"}, {"instance_interface_type_made_by_type_arguments", "x := w.Get()"}},
+		fails:   []string{"instance_interface_type_made_by_type_arguments"},
+	},
+	{
+		section: instances, rule: "Two lists of type arguments that are written alike and name different types make two functions",
+		accepts:     []use{{"instance_type_arguments_written_alike", "Id[Item](Item{f: 2.5}).f"}, {"instance_type_arguments_written_alike", "Inner[mutating func()](inc)"}},
+		onlyAccepts: "the rule is about which function a list names once the program is built; it refuses nothing",
+	},
+	{
+		section: instances, rule: "What a function does with its values is followed in each instance, and a mistake found there is reported once, with the instances it was found in",
+		accepts: []use{{"generic_body_ownership", "exchanged[Res](&r, &other)"}, {"generic_body_ownership", "set[[]int](&list, []int{4, 5, 6})"}},
+		fails:   []string{"instance_mistake_found_in_instances"},
+	},
+	{
+		section: instances, rule: "A method deferred through a type parameter is never handed a panic by `recover`",
+		accepts:     []use{{"instance_deferred_method_gets_no_panic", "defer x.Stop()"}},
+		onlyAccepts: "the rule decides what `recover` returns when the program runs; it refuses nothing",
+	},
+	{
+		section: instances, rule: "The types that a list of type arguments makes are checked for each list (decision 30)",
+		accepts: []use{{"instance_statements", "Try[Res](Res{name: \"t\"}, false) or {"}},
+		fails:   []string{"instance_type_not_formed"},
+	},
+	{
+		section: instances, rule: "A package variable is initialized after what an instance in its value reads",
+		accepts: []use{{"instance_initialization_order", "var total = Sum[int](1, 2)"}, {"instance_initialization_order", "var dropped = Drop[Res](Res{id: 1})"}, {"instance_in_packages", "var shown = shows[Marked](\"n\")"}, {"instance_initialization_order_through_union", "var first = viaParam[U](M(1))"}},
+		fails:   []string{"instance_initialization_cycle", "instance_initialization_cycle_through_method"},
+	},
+}
+
+// genericNamed lists the must-fail cases that the tables of generics name, for the
+// tables of earlier milestones: a case on a generic body or on an instance may end in
+// a code of one of their families.
+func genericNamed() map[string]bool {
+	named := map[string]bool{}
+	for _, r := range genericBodies {
+		for _, name := range r.fails {
+			named[name] = true
+		}
+	}
+	for _, r := range instanceRules {
+		for _, name := range r.fails {
+			named[name] = true
+		}
+	}
+	return named
+}
+
+// TestEveryRuleOnInstancesHasItsCases checks the table of instances: each rule has a
+// run case that still holds the use it is named for, with its expected output, and a
+// must-fail case or the reason why none is possible; and every case named `instance_`
+// belongs to a rule.
+func TestEveryRuleOnInstancesHasItsCases(t *testing.T) {
+	named := map[string]bool{}
+	for _, r := range instanceRules {
+		if len(r.accepts) == 0 {
+			t.Errorf("%s: no run case", r.rule)
+		}
+		if (len(r.fails) == 0) == (r.onlyAccepts == "") {
+			t.Errorf("%s: a must-fail case or the reason why none is possible, and not both", r.rule)
+		}
+		for _, u := range r.accepts {
+			named[u.file] = true
+			text, ok := readCase(filepath.Join("run", u.file+".cb"))
+			out := filepath.Join("run", u.file+".out")
+			if !ok {
+				// A case of several packages is a directory.
+				text, ok = readCase(filepath.Join("run", u.file, "main.cb"))
+				out = filepath.Join("run", u.file, "expect.out")
+			}
+			if !ok {
+				t.Errorf("%s: no run case %s", r.rule, u.file)
+				continue
+			}
+			if !strings.Contains(text, u.text) {
+				t.Errorf("%s: the case %s no longer holds %q", r.rule, u.file, u.text)
+			}
+			if _, ok := readCase(out); !ok {
+				t.Errorf("%s: the run case %s has no expected output", r.rule, u.file)
+			}
+		}
+		for _, name := range r.fails {
+			named[name] = true
+			expected, ok := readCase(filepath.Join("fail", name+".err"))
+			if !ok {
+				expected, ok = readCase(filepath.Join("fail", name, "expect.err"))
+			}
+			if !ok || !errorHeader.MatchString(expected) {
+				t.Errorf("%s: the must-fail case %s has no expected diagnostic", r.rule, name)
+			}
+		}
+	}
+	for _, dir := range []string{"fail", "run"} {
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, e := range entries {
+			name := strings.TrimSuffix(e.Name(), ".cb")
+			if !strings.HasPrefix(e.Name(), "instance_") || (name == e.Name() && !e.IsDir()) {
+				continue
+			}
+			if !named[name] {
+				t.Errorf("the case %s/%s of instances belongs to no rule", dir, name)
+			}
+		}
+	}
+}
 
 // TestEveryRuleOnGenericBodiesHasItsCases checks the table above: each rule has what it
-// accepts and what it refuses, or says why not; each accepted use stands in a case whose
-// only errors are the declarations that are not supported yet; and each must-fail case
-// of generic bodies belongs to a rule.
+// accepts and what it refuses, or says why not; each accepted use stands in a run case
+// with its expected output; and each must-fail case of generic bodies belongs to a rule.
 func TestEveryRuleOnGenericBodiesHasItsCases(t *testing.T) {
 	named := map[string]bool{}
 	counts := map[string]int{}
@@ -263,24 +418,16 @@ func TestEveryRuleOnGenericBodiesHasItsCases(t *testing.T) {
 		}
 		for _, u := range r.accepts {
 			named[u.file] = true
-			text, ok := readCase(filepath.Join("fail", u.file+".cb"))
+			text, ok := readCase(filepath.Join("run", u.file+".cb"))
 			if !ok {
-				t.Errorf("%s: %s: no case %s", r.section, r.rule, u.file)
+				t.Errorf("%s: %s: no run case %s", r.section, r.rule, u.file)
 				continue
 			}
 			if !strings.Contains(text, u.text) {
 				t.Errorf("%s: %s: the case %s no longer holds %q", r.section, r.rule, u.file, u.text)
 			}
-			expected, ok := readCase(filepath.Join("fail", u.file+".err"))
-			if !ok {
-				t.Errorf("%s: %s: the case %s has no expected output", r.section, r.rule, u.file)
-				continue
-			}
-			for _, m := range anyError.FindAllStringSubmatch(expected, -1) {
-				if m[1] != "E0199" {
-					t.Errorf("%s: %s: the case %s is refused with %s, so its body is not accepted", r.section, r.rule, u.file, m[1])
-					break
-				}
+			if _, ok := readCase(filepath.Join("run", u.file+".out")); !ok {
+				t.Errorf("%s: %s: the run case %s has no expected output", r.section, r.rule, u.file)
 			}
 		}
 		for _, name := range r.fails {

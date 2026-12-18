@@ -1,0 +1,45 @@
+package main
+
+// A value of a type parameter is never called by code written for every type. So when
+// the type argument is a `mutating func`, the instance only reads the function it is
+// lent, and a function it is given for a parameter `func(A)` only reads its `A` too:
+// another instance stands there, and a function that would call does not.
+type Step mutating func() int
+
+func Each[A any](xs []A, g func(A)) {
+	for _, v := range &xs {
+		g(v)
+	}
+}
+
+func Hold[A any](x A) int {
+	return 1
+}
+
+func Pass[A any](x A, g func(A)) {
+	g(x)
+}
+
+func Look[A any](x A) {
+}
+
+func counter() Step {
+	n := 0
+	return func() int {
+		n++
+		return n
+	}
+}
+
+func main() {
+	steps := []Step{counter(), counter()}
+	Each[Step](steps, Look[Step])
+	println(Hold[Step](steps[0]))
+	Pass[Step](steps[1], Look[Step])
+	n := 0
+	println(Hold[Step](func() int {
+		n++
+		return n
+	}))
+	println(steps[0](), n)
+}

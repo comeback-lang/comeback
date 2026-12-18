@@ -1,0 +1,18 @@
+error[E0819]: parameter `x` of `Inner[S]` takes a whole slice, and `x` is a window
+  at fail/instance_window_passed_on_to_instance.cb:12:12
+   |
+ 7 | func Inner[T any](x inout T, y sink T) {
+   |                   ~ declared `inout T` here, with a type parameter that stands for `S` in this call: the function may give it another slice
+  ...
+11 | func Outer[S ~[]int](x inout S, y sink S) {
+   |                      ~ `x` is declared `inout`, without `var`
+12 |     Inner[S](&x, y)
+   |               ^ `x` is an `inout` slice: a window of the caller's slice
+   |
+note: what is lent as `inout var` is the variable that owns a slice: the function may grow the slice, cut it short and give the variable another one. A window has no length of its own to change, and what it refers to belongs to another variable
+help: declare the parameter `inout var`: it is then lent the variable that owns the slice
+   |
+11 | func Outer[S ~[]int](x inout var S, y sink S) {
+   |                              +++
+
+cb: found 1 error; run `cb explain E0819` to read more about it

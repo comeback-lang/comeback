@@ -1,0 +1,39 @@
+package main
+
+// An interface type that is written with a type parameter becomes, in an instance, the
+// type the program may also write by itself: `interface{ Put(x A, y A); Get() A }` with
+// `int` for `A` is `interface{ Put(x int, y int); Get() int }`, whichever of the two the
+// program meets first. A call through a value of it takes and gives `int`.
+type S struct {
+	n int
+}
+
+func (s S) Put(x int, y int) {
+	println("put", x+s.n, y+s.n)
+}
+
+func (s S) Get() int {
+	return s.n
+}
+
+func Wrap[A any](v sink interface {
+	Put(x A, y A)
+	Get() A
+}) interface {
+	Put(x A, y A)
+	Get() A
+} {
+	return v
+}
+
+func main() {
+	w := Wrap[int](S{n: 5})
+	x := w.Get()
+	w.Put(x, 1)
+	var i interface {
+		Put(x int, y int)
+		Get() int
+	} = Wrap[int](S{n: 1})
+	i.Put(3, 4)
+	println(x+i.Get(), w.Get())
+}

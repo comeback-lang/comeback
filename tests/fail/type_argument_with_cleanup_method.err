@@ -1,21 +1,3 @@
-error[E0199]: type parameters are not supported yet
-  at fail/type_argument_with_cleanup_method.cb:9:12
-  |
-9 | func Double[T ~int](x sink T) T {
-  |            ^^^^^^^^ not supported by this version of cb
-  |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: write the function for the concrete types it is used with
-
-error[E0199]: type parameters are not supported yet
-  at fail/type_argument_with_cleanup_method.cb:13:10
-   |
-13 | func Keep[T ~int | Handle](x sink T) T {
-   |          ^^^^^^^^^^^^^^^^^ not supported by this version of cb
-   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: write the function for the concrete types it is used with
-
 error[E1403]: `Handle` does not satisfy `~int`
   at fail/type_argument_with_cleanup_method.cb:18:14
    |
@@ -31,12 +13,4 @@ error[E1403]: `Handle` does not satisfy `~int`
 note: code written for `~int` copies its values and makes new ones, and a `Handle` is never copied and never made in silence
 help: a constraint admits `Handle` where it lists it by name, as in `~int | Handle`
 
-error[E0199]: type arguments are not supported yet
-  at fail/type_argument_with_cleanup_method.cb:19:11
-   |
-19 |     b := Keep[Handle](Handle(3))
-   |              ^^^^^^^^ not supported by this version of cb
-   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-
-cb: found 4 errors; run `cb explain E0199` to read more about the first
+cb: found 1 error; run `cb explain E1403` to read more about it

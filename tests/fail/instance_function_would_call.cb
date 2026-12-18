@@ -1,0 +1,30 @@
+package main
+
+// In an instance, a parameter `func(A)` whose `A` is a `mutating func` only reads the
+// function it is given. A function that may call it has another type, written alike.
+type Step mutating func() int
+
+func Each[A any](xs []A, g func(A)) {
+	for _, v := range &xs {
+		g(v)
+	}
+}
+
+func counter() Step {
+	n := 0
+	return func() int {
+		n++
+		return n
+	}
+}
+
+func run(s Step) {
+	println(s())
+}
+
+func main() {
+	steps := []Step{counter(), counter()}
+	Each[Step](steps, run)
+	Each[Step](steps, func(s Step) { println(s()) })
+	Each[int]([]int{1}, func(n int) { println(n) })
+}

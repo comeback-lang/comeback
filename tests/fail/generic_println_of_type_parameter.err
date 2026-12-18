@@ -1,12 +1,3 @@
-error[E0199]: type parameters are not supported yet
-  at fail/generic_println_of_type_parameter.cb:5:11
-  |
-5 | func shown[T ~int | ~int64](x T) {
-  |           ^^^^^^^^^^^^^^^^^ not supported by this version of cb
-  |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: write the function for the concrete types it is used with
-
 error[E0422]: `println` cannot write `x`, which is of type `T`
   at fail/generic_println_of_type_parameter.cb:6:10
   |
@@ -18,4 +9,4 @@ error[E0422]: `println` cannot write `x`, which is of type `T`
 note: the builtin `println` writes numbers, strings and booleans, and is given the type of each when the program is compiled; a type parameter stands for another type in each use of the function
 help: convert the value to the type to write, as in `println(int64(x))`, where every type `T` may stand for converts to it
 
-cb: found 2 errors; run `cb explain E0199` to read more about the first
+cb: found 1 error; run `cb explain E0422` to read more about it

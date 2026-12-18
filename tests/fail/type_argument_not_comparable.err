@@ -7,15 +7,6 @@ error[E0199]: type parameters are not supported yet
 note: this is part of the comeback language, but this version of cb does not compile it yet
 help: declare the type for the concrete types it is used with
 
-error[E0199]: type parameters are not supported yet
-  at fail/type_argument_not_comparable.cb:18:11
-   |
-18 | func Index[K comparable](xs []K, x K) int {
-   |           ^^^^^^^^^^^^^^ not supported by this version of cb
-   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: write the function for the concrete types it is used with
-
 error[E0199]: type arguments are not supported yet
   at fail/type_argument_not_comparable.cb:22:13
    |
@@ -117,4 +108,4 @@ error[E1403]: `*int` does not satisfy `comparable`
    |
 note: an owning pointer is the only pointer to its value, so two of them are never the same
 
-cb: found 12 errors; run `cb explain E0199` to read more about the first
+cb: found 11 errors; run `cb explain E0199` to read more about the first

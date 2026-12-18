@@ -23,6 +23,8 @@ func Check(p mir.Program) []diag.Diagnostic {
 // that would be a mistake of cb is left out too: the verifier has reported one.
 func CheckBut(p mir.Program, skip []bool) []diag.Diagnostic {
 	diags := []diag.Diagnostic{}
+	made := map[string]int{}
+	found := []inInstances{}
 	names := named(p)
 	again := runAgain(p)
 	for i := range p.Funcs {
@@ -47,11 +49,56 @@ func CheckBut(p mir.Program, skip []bool) []diag.Diagnostic {
 			if len(skip) > 0 && d.Code == diag.InternalError {
 				continue
 			}
+			if c.f.Inst == "" {
+				diags = append(diags, d)
+				continue
+			}
+			// A function with type parameters is followed once for each list of type
+			// arguments: a mistake that several of them make is one message, which
+			// names them.
+			key := d.Code + " " + strconv.Itoa(d.Primary.Span.Start) + " " + strconv.Itoa(d.Primary.Span.End) + " " + d.Message
+			if k, seen := made[key]; seen {
+				known := false
+				for _, name := range found[k].insts {
+					known = known || name == c.f.Inst
+				}
+				if !known {
+					found[k].insts = append(found[k].insts, c.f.Inst)
+				}
+				continue
+			}
+			made[key] = len(found)
+			found = append(found, inInstances{at: len(diags), insts: []string{c.f.Inst}, asked: c.f.Asked})
 			diags = append(diags, d)
 		}
 	}
+	for _, in := range found {
+		d := diags[in.at]
+		names := []string{}
+		for _, name := range in.insts {
+			names = append(names, "`"+name+"`")
+		}
+		where := names[0] + ", the function that is made for these type arguments"
+		if len(names) > 1 {
+			where = strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1] + ", the functions that are made for these type arguments"
+		}
+		d.Notes = append(d.Notes, "this was found in "+where+": this version of cb follows the values of a function with type parameters once for each list of type arguments that the program uses")
+		if in.asked.End > in.asked.Start {
+			d.Related = append(d.Related, diag.Label{Span: in.asked, Text: names[0] + " is asked for here"})
+		}
+		diags[in.at] = d
+	}
 	diag.Sort(diags)
 	return diags
+}
+
+// inInstances is a message about a function that is made of a function with type
+// parameters: where it stands in the list, the instances it was found in, and the
+// list of type arguments that asked for the first of them.
+type inInstances struct {
+	at    int
+	insts []string
+	asked source.Span
 }
 
 type checker struct {

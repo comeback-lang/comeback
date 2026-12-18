@@ -1352,11 +1352,38 @@ func (c *checker) lentTo(x *operand, param int32, context string, decl int32) {
 		return
 	}
 	declared := diag.Label{}
+	if written, ok := c.wholeByArgument(param); ok {
+		// The declaration says `inout T`, and the type argument is a slice.
+		if decl != 0 {
+			declared = diag.Label{Span: c.span(decl), Text: "declared `inout " + T.String(written) + "` here, with a type parameter that stands for `" + T.String(o.Type) + "` in this call: the function may give it another slice"}
+		}
+		c.wholeNeeded(*x, c.operandOf(x.node), context+" takes a whole slice", declared, "a function that only writes elements names the slice in its parameter, as in `inout []E`, and then takes a window")
+		x.mode = modeInvalid
+		return
+	}
 	if decl != 0 {
 		declared = diag.Label{Span: c.span(decl), Text: "declared `inout var` here: the function may grow it"}
 	}
 	c.wholeNeeded(*x, c.operandOf(x.node), context+" is `inout var`", declared, "a function that only writes elements needs no `var`: "+context+" can then be declared `inout`, and takes a window")
 	x.mode = modeInvalid
+}
+
+// wholeByArgument reports whether a parameter of an instance takes the whole slice
+// only because its type parameter stands for a slice, as `x inout T` does in `F[[]int]`,
+// and gives the type as the declaration writes it.
+func (c *checker) wholeByArgument(param int32) (types.Type, bool) {
+	o := c.info.Objects[param]
+	if o.Func < 0 || c.info.Funcs[o.Func].Of == 0 {
+		return types.Invalid, false
+	}
+	f := c.info.Funcs[o.Func]
+	t := c.info.Funcs[f.Of-1]
+	for k, p := range f.Params {
+		if p == param && k < len(t.Params) && !c.info.Objects[t.Params[k]].Whole {
+			return c.info.Objects[t.Params[k]].Type, true
+		}
+	}
+	return types.Invalid, false
 }
 
 // wholeNeeded reports a window where the variable that owns a slice is needed: what is

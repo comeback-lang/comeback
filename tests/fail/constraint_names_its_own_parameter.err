@@ -7,15 +7,6 @@ error[E0199]: type parameters are not supported yet
 note: this is part of the comeback language, but this version of cb does not compile it yet
 help: declare the type for the concrete types it is used with
 
-error[E0199]: type parameters are not supported yet
-  at fail/constraint_names_its_own_parameter.cb:9:10
-  |
-9 | func Pair[K ~[2]K, M ~map[K]int]() {}
-  |          ^^^^^^^^^^^^^^^^^^^^^^^ not supported by this version of cb
-  |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: write the function for the concrete types it is used with
-
 error[E0425]: `K` cannot be the key type of a map
   at fail/constraint_names_its_own_parameter.cb:9:27
   |
@@ -25,24 +16,6 @@ error[E0425]: `K` cannot be the key type of a map
   |
 note: a map finds an entry by comparing keys, so its key type must be comparable; a type parameter is, when its constraint says so
 help: give `K` the constraint `comparable`, alone or embedded in the interface that constrains it
-
-error[E0199]: type parameters are not supported yet
-  at fail/constraint_names_its_own_parameter.cb:11:10
-   |
-11 | func Both[A ~[2]A, B interface {
-   |          ^^^^^^^^^^^^^^^^^^^^^^^ not supported by this version of cb
-   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: write the function for the concrete types it is used with
-
-error[E0199]: type parameters are not supported yet
-  at fail/constraint_names_its_own_parameter.cb:17:10
-   |
-17 | func Kept[K ~struct{ next K? }, S Set[K]]() {}
-   |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not supported by this version of cb
-   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: write the function for the concrete types it is used with
 
 error[E0199]: type arguments are not supported yet
   at fail/constraint_names_its_own_parameter.cb:17:38
@@ -64,13 +37,4 @@ error[E1403]: `K` does not satisfy `comparable`
 note: a type parameter is a type argument where its own constraint admits no type that the constraint asked for refuses
 help: give `K` the constraint `comparable`, alone or embedded in the interface that constrains it
 
-error[E0199]: type parameters are not supported yet
-  at fail/constraint_names_its_own_parameter.cb:19:10
-   |
-19 | func Ring[A ~[]B, B ~[]A, C interface {
-   |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not supported by this version of cb
-   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: write the function for the concrete types it is used with
-
-cb: found 8 errors; run `cb explain E0199` to read more about the first
+cb: found 4 errors; run `cb explain E0199` to read more about the first

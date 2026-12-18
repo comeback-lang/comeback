@@ -76,6 +76,11 @@ func (c *checker) call(node int32) operand {
 		return c.builtin(node, c.info.Objects[f.obj].Builtin)
 	case modeFunc, modeMethod:
 		fi := c.info.Objects[f.obj].Func
+		if f.mode == modeFunc && c.info.Funcs[fi].Template() {
+			c.needsTypeArgs(n.A, fi, true)
+			c.rest(n.B, 0)
+			return invalid()
+		}
 		kind := CallFunc
 		if f.mode == modeMethod {
 			kind = CallMethod
@@ -193,7 +198,8 @@ func (c *checker) arguments(node int32, fi int32) operand {
 					c.useNode = 0
 					// The function that is called may call it: the place that holds
 					// it is reached as a call reaches it.
-					if x.mode != modeInvalid && T.Under(x.typ) == types.KindFunc && !c.alone(arg, x, "lent to be called") {
+					// One that an instance only reads is lent as any other value is.
+					if x.mode != modeInvalid && !p.NoCall && T.Under(x.typ) == types.KindFunc && !c.alone(arg, x, "lent to be called") {
 						x.mode = modeInvalid
 					}
 					args = append(args, x)
@@ -211,7 +217,7 @@ func (c *checker) arguments(node int32, fi int32) operand {
 				// the default mode: the function that is called may call what it
 				// holds, so the place is reached as a call reaches it. A value that
 				// is wrapped for the parameter is the call's own and needs no check.
-				if p := c.info.Objects[f.Params[min(i, nparams-1)]]; p.Mode == types.ModeDefault && T.HoldsMutating(p.Type) && !c.alone(arg, x, "lent to be called") {
+				if p := c.info.Objects[f.Params[min(i, nparams-1)]]; p.Mode == types.ModeDefault && !p.NoCall && T.HoldsMutating(p.Type) && !c.alone(arg, x, "lent to be called") {
 					x.mode = modeInvalid
 				}
 			}

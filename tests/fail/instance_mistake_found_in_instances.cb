@@ -1,0 +1,33 @@
+package main
+
+// What a function with type parameters does with its values is followed once for each
+// list of type arguments. A mistake that several of the functions make is one
+// message, which names them and shows the list that asked for the first; one that
+// only some type arguments make names those.
+type Res struct {
+	id int
+}
+
+func (r inout Res) cleanup() {
+}
+
+func Swp[T any](xs inout []T) {
+	a := &xs[0]
+	swap(&a, &xs[1])
+}
+
+func zero[T any]() int {
+	var y T
+	w := &y
+	_ = w
+	return 1
+}
+
+func main() {
+	a := []int{1, 2}
+	b := []string{"x", "y"}
+	Swp[int](&a)
+	Swp[string](&b)
+	println(a[0], b[0])
+	println(zero[int](), zero[Res](), zero[[2]Res]())
+}

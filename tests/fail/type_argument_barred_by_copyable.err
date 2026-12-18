@@ -1,21 +1,3 @@
-error[E0199]: type parameters are not supported yet
-  at fail/type_argument_barred_by_copyable.cb:10:10
-   |
-10 | func Keep[T interface {
-   |          ^^^^^^^^^^^^^^ not supported by this version of cb
-   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: write the function for the concrete types it is used with
-
-error[E0199]: type parameters are not supported yet
-  at fail/type_argument_barred_by_copyable.cb:16:10
-   |
-16 | func Find[T interface {
-   |          ^^^^^^^^^^^^^^ not supported by this version of cb
-   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: write the function for the concrete types it is used with
-
 error[E1403]: `Names` does not satisfy `interface{ copyable; ~[]string | ~int }`
   at fail/type_argument_barred_by_copyable.cb:23:7
    |
@@ -39,4 +21,4 @@ error[E1403]: `Key` does not satisfy `interface{ comparable; Key | string }`
    |
 note: slices and maps have no `==`, and neither has a struct or an array that holds one
 
-cb: found 4 errors; run `cb explain E0199` to read more about the first
+cb: found 2 errors; run `cb explain E1403` to read more about the first

@@ -1,0 +1,23 @@
+package main
+
+// What an instance reads includes what the methods of its type argument read, when
+// the instance calls them through its constraint.
+type Named string
+
+func (n Named) Name() string {
+	return string(n) + suffix
+}
+
+type Namer interface {
+	Name() string
+}
+
+var suffix = NameOf[Named]("s")
+
+func NameOf[T Namer](x T) string {
+	return x.Name()
+}
+
+func main() {
+	println(suffix)
+}

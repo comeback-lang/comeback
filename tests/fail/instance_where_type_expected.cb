@@ -1,0 +1,17 @@
+package main
+
+// Type arguments after the name of a function make a function, which is no type.
+func Id[T any](x sink T) T {
+	return x
+}
+
+func plain() {}
+
+func main() {
+	n := 1
+	var t Id[int]
+	var u n[int]
+	var v plain[int, int]
+	var w map[string]Id[string]
+	println(n)
+}

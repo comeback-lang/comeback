@@ -735,6 +735,14 @@ func (c *checker) stores(v types.Type) {
 	if v == types.Invalid || T.IsUntyped(v) {
 		return
 	}
+	if T.Mentions(v) {
+		// A value of a type parameter, or of a type made of one: which type is
+		// stored is known for each instance of the function being checked.
+		if c.depends != 0 {
+			c.paramStored = append(c.paramStored, typeUse{from: c.depends, typ: v})
+		}
+		return
+	}
 	if T.IsUnion(v) {
 		for i := 0; i < T.NumMembers(v); i++ {
 			c.stores(T.Member(v, i))

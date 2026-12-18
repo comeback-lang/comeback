@@ -211,6 +211,7 @@ type info struct {
 	results  Type   // Func: a tuple
 	variadic bool   // Func: the last parameter is `...T`; its type here is the slice
 	mutating bool   // Func: the type is written `mutating func`
+	reads    int32  // Func: where its marks of parameters that are only read start in Table.reads, plus one
 	plain    Type   // Func: for a `mutating func` type, the same type without the word
 	name     string // Named
 	decl     int32  // Named: the syntax node of the declaration
@@ -231,6 +232,7 @@ type Table struct {
 	imethods []IMethod
 	modes    []Mode
 	wholes   []bool // beside modes: the parameter is declared `inout var`
+	reads    []bool // the parameters of a function type that are lent for reading only
 	members  []EnumMember
 	tildes   []bool // beside elems, for an interface with a `~T` term: which of its terms have the mark
 	interned map[string]Type
@@ -476,6 +478,125 @@ func (t *Table) Mutating(x Type) Type {
 	}
 	n.mutating, n.plain = true, x
 	return t.add(n, "mutating "+id(x))
+}
+
+// Reading returns the function type x with some of its parameters marked as lent for
+// reading only: a function of the type never calls what such a parameter holds. The
+// mark has no spelling. It is what the type arguments of an instance make of a
+// parameter that the template writes with a type parameter, `func(T)`, when T stands
+// for a function type that may change what it captured: code that was checked for
+// every T only reads the value, and an instance keeps that promise. A function type
+// with the mark and the one without it are two types; a value of the first stands
+// where the second is asked for (see Widens), and never the other way round.
+func (t *Table) Reading(x Type, reads []bool) Type {
+	n := t.types[x]
+	some := false
+	for i, r := range reads {
+		some = some || (r && i < int(n.count))
+	}
+	if n.kind != KindFunc || !some {
+		return x
+	}
+	if n.mutating {
+		return t.Mutating(t.Reading(n.plain, reads))
+	}
+	var key strings.Builder
+	key.WriteString("reads ")
+	for i := 0; i < int(n.count); i++ {
+		if i < len(reads) && reads[i] {
+			key.WriteString("r")
+		} else {
+			key.WriteString("-")
+		}
+	}
+	before := len(t.types)
+	n.reads = int32(len(t.reads)) + 1
+	typ := t.add(n, key.String()+" "+id(x))
+	if int(typ) == before {
+		for i := 0; i < int(n.count); i++ {
+			t.reads = append(t.reads, i < len(reads) && reads[i])
+		}
+	}
+	return typ
+}
+
+// ReadsApart reports whether two function types, or two optionals of them, differ in
+// nothing but which parameters are lent for reading only, and returns the first
+// parameter that only the second one marks so, or -1.
+func (t Table) ReadsApart(x Type, y Type) (int, bool) {
+	a, b := t.Underlying(x), t.Underlying(y)
+	if t.Kind(a) == KindOptional && t.Kind(b) == KindOptional {
+		a, b = t.Underlying(t.Elem(a)), t.Underlying(t.Elem(b))
+	}
+	if a == b || t.Kind(a) != KindFunc || t.Kind(b) != KindFunc || t.types[a].mutating != t.types[b].mutating {
+		return -1, false
+	}
+	if t.Count(a) != t.Count(b) || t.Variadic(a) != t.Variadic(b) || t.Results(a) != t.Results(b) {
+		return -1, false
+	}
+	first := -1
+	for i := 0; i < t.Count(a); i++ {
+		if t.At(a, i) != t.At(b, i) || t.ParamMode(a, i) != t.ParamMode(b, i) || t.ParamWhole(a, i) != t.ParamWhole(b, i) {
+			return -1, false
+		}
+		if first < 0 && t.ParamReads(b, i) && !t.ParamReads(a, i) {
+			first = i
+		}
+	}
+	return first, true
+}
+
+// ParamReads reports whether one parameter of a function type is lent for reading
+// only: see Reading.
+func (t Table) ParamReads(x Type, i int) bool {
+	n := t.types[x]
+	if n.kind != KindFunc || n.reads == 0 {
+		return false
+	}
+	return t.reads[int(n.reads)-1+i]
+}
+
+// HoldsReading reports whether a type without a name is, or is made with, a function
+// type that carries the mark of Reading on a parameter. Two types that are written
+// alike may differ in nothing else, and a message about them says so.
+func (t Table) HoldsReading(x Type) bool {
+	return t.holdsReading(x, 0)
+}
+
+func (t Table) holdsReading(x Type, depth int) bool {
+	if x == Invalid || depth > 32 {
+		return false
+	}
+	n := t.types[x]
+	switch n.kind {
+	case KindArray, KindSlice, KindPointer, KindOptional, KindRaw:
+		return t.holdsReading(n.elem, depth+1)
+	case KindMap, KindResult:
+		return t.holdsReading(n.elem, depth+1) || t.holdsReading(n.key, depth+1)
+	case KindTuple:
+		for i := 0; i < int(n.count); i++ {
+			if t.holdsReading(t.elems[int(n.first)+i], depth+1) {
+				return true
+			}
+		}
+	case KindStruct:
+		for i := 0; i < int(n.count); i++ {
+			if t.holdsReading(t.fields[int(n.first)+i].Type, depth+1) {
+				return true
+			}
+		}
+	case KindFunc:
+		if n.mutating {
+			return t.holdsReading(n.plain, depth+1)
+		}
+		for i := 0; i < int(n.count); i++ {
+			if t.ParamReads(x, i) || t.holdsReading(t.elems[int(n.first)+i], depth+1) {
+				return true
+			}
+		}
+		return t.holdsReading(n.results, depth+1)
+	}
+	return false
 }
 
 // IsMutating reports whether a type is a function type written `mutating func`, or a
@@ -868,6 +989,19 @@ func (t Table) NumIMethods(x Type) int {
 // position of a method is its slot in every method table of the interface.
 func (t Table) IMethod(x Type, i int) IMethod {
 	return t.imethods[int(t.types[t.Underlying(x)].mfirst)+i]
+}
+
+// SetIMethodFunc gives method i of an interface type another declaration. Which
+// declaration a method has is no part of what makes two interface types one type, so
+// the type stays the type it was. The checker uses this for an interface type that
+// type arguments made of one written with type parameters: its methods are declared
+// nowhere with the types they have now.
+func (t *Table) SetIMethodFunc(x Type, i int, fi int32) {
+	n := t.types[t.Underlying(x)]
+	if n.kind != KindInterface || i < 0 || i >= int(n.mcount) {
+		return
+	}
+	t.imethods[int(n.mfirst)+i].Func = fi
 }
 
 // GrowsThrough returns the first method that an interface type lists as `inout var`,
@@ -1534,6 +1668,10 @@ func (t Table) Widens(v Type, target Type) bool {
 			return false
 		}
 		if t.ParamWhole(a, i) && !t.ParamWhole(b, i) {
+			return false
+		}
+		if !t.ParamReads(a, i) && t.ParamReads(b, i) {
+			// A function that may call what it is lent is none that only reads it.
 			return false
 		}
 	}

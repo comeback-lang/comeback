@@ -116,7 +116,7 @@ func (l *lowerer) varSpec(spec int32) {
 				// A variable of a type without a zero value has no value until it is
 				// assigned, which the ownership checker sees to before every use.
 				v := l.variable(obj)
-				if t := l.info.Objects[obj].Type; l.info.Types.HasZero(t) {
+				if t := l.obj(obj).Type; l.info.Types.HasZero(t) {
 					l.use(v, mir.Zero(t), l.span(ident))
 				}
 			}
@@ -158,7 +158,7 @@ func (l *lowerer) declare(ident int32, value int32) {
 		l.discard(l.value(value, types.Invalid), l.span(value))
 		return
 	}
-	o := l.info.Objects[obj]
+	o := l.obj(obj)
 	if (borrows(o) || windows(o)) && l.depend(obj, value) {
 		return
 	}
@@ -185,7 +185,7 @@ func windows(o check.Object) bool {
 // refer makes a variable that borrows stand for a place: a borrow gets its address, a
 // window the bits of the slice that is there.
 func (l *lowerer) refer(obj int32, place mir.Place, span source.Span) {
-	l.emit(mir.Stmt{Kind: mir.StmtBorrow, Dest: l.variable(obj), Base: place, Mut: l.info.Objects[obj].Written, Span: span})
+	l.emit(mir.Stmt{Kind: mir.StmtBorrow, Dest: l.variable(obj), Base: place, Mut: l.obj(obj).Written, Span: span})
 }
 
 // cutUnder reports whether an expression is `&x[low:high]`, with bounds that are
@@ -203,7 +203,7 @@ func (l *lowerer) depend(obj int32, value int32) bool {
 	if !ok {
 		return false
 	}
-	o := l.info.Objects[obj]
+	o := l.obj(obj)
 	span := l.span(value)
 	if l.tree.Node(inner).Kind == syntax.NodeSlice && l.info.ValueOf[inner].Kind == constant.Unknown {
 		c := l.cut(inner)
@@ -242,10 +242,10 @@ func (l *lowerer) dependent(node int32) int32 {
 		return 0
 	}
 	obj := l.info.Ref[node]
-	if obj == 0 || l.info.Objects[obj].Kind != check.ObjVar {
+	if obj == 0 || l.obj(obj).Kind != check.ObjVar {
 		return 0
 	}
-	o := l.info.Objects[obj]
+	o := l.obj(obj)
 	if borrows(o) || windows(o) {
 		return obj
 	}
@@ -358,7 +358,7 @@ func (l *lowerer) isPlace(node int32) bool {
 	switch n.Kind {
 	case syntax.NodeIdent:
 		obj := l.info.Ref[node]
-		return obj != 0 && l.info.Objects[obj].Kind == check.ObjVar
+		return obj != 0 && l.obj(obj).Kind == check.ObjVar
 	case syntax.NodeSelector:
 		return l.isPlace(n.A)
 	case syntax.NodeIndex:
@@ -380,7 +380,7 @@ func (l *lowerer) appendCall(node int32) int32 {
 	if n.Kind != syntax.NodeCall {
 		return 0
 	}
-	if c := l.info.Calls[node]; c.Kind != check.CallBuiltin || c.Builtin != check.BuiltinAppend {
+	if c := l.callOf(node); c.Kind != check.CallBuiltin || c.Builtin != check.BuiltinAppend {
 		return 0
 	}
 	if !l.isPlace(l.tree.ListAt(n.B, 0)) {
@@ -443,7 +443,7 @@ func (l *lowerer) assignment(node int32) {
 			// `u = &place` gives a borrow another place to stand for, and a variable
 			// that holds a window is given another window. `u = value` without `&`
 			// writes through the borrow, as an assignment to the place would.
-			o := l.info.Objects[obj]
+			o := l.obj(obj)
 			if _, amp := l.borrowOf(rhs); amp || windows(o) || o.Param {
 				if !l.depend(obj, rhs) {
 					v := l.value(rhs, o.Type)
@@ -529,7 +529,7 @@ func (l *lowerer) assignment(node int32) {
 			}
 			if obj := l.dependent(l.tree.ListAt(n.A, i)); obj != 0 {
 				if inner, amp := l.borrowOf(rhs); amp {
-					o := l.info.Objects[obj]
+					o := l.obj(obj)
 					bound[i] = obj
 					if l.tree.Node(inner).Kind == syntax.NodeSlice && l.info.ValueOf[inner].Kind == constant.Unknown {
 						c := l.cut(inner)
@@ -544,7 +544,7 @@ func (l *lowerer) assignment(node int32) {
 					spreads = append(spreads, false)
 					continue
 				}
-				if o := l.info.Objects[obj]; windows(o) {
+				if o := l.obj(obj); windows(o) {
 					// A variable that holds a window is given another one: the bits
 					// of a window, or a window of a slice that is where it is.
 					v := l.value(rhs, o.Type)
@@ -582,7 +582,7 @@ func (l *lowerer) assignment(node int32) {
 				continue
 			}
 			if obj := bound[i]; obj != 0 {
-				if borrows(l.info.Objects[obj]) {
+				if borrows(l.obj(obj)) {
 					l.refer(obj, values[i].Place, span)
 				} else {
 					l.use(l.variable(obj), values[i], span)
@@ -606,7 +606,7 @@ func (l *lowerer) left(node int32, define bool) target {
 	if obj == 0 || l.blank(node) {
 		return target{blank: true}
 	}
-	t := l.info.Objects[obj].Type
+	t := l.obj(obj).Type
 	return target{path: path{root: l.variable(obj), typ: t, steps: []step{}}, typ: t}
 }
 
@@ -615,7 +615,7 @@ func (l *lowerer) left(node int32, define bool) target {
 func (l *lowerer) declares(node int32) bool {
 	node = l.strip(node)
 	obj := l.info.Ref[node]
-	return obj != 0 && l.info.Objects[obj].Ident == node
+	return obj != 0 && l.obj(obj).Ident == node
 }
 
 // ---- Control flow
@@ -703,7 +703,7 @@ func (l *lowerer) turn(init int32, span source.Span, read source.Span) {
 		if obj == 0 || !l.copied[obj] {
 			continue
 		}
-		o := l.info.Objects[obj]
+		o := l.obj(obj)
 		if borrows(o) || windows(o) || !l.info.Types.IsCopy(o.Type) {
 			continue
 		}
@@ -792,7 +792,7 @@ func (l *lowerer) rangeStmt(node int32) {
 	}
 	write := false
 	for _, variable := range []int32{keyNode, valueNode} {
-		if obj := lent(variable); obj != 0 && l.info.Objects[obj].Written {
+		if obj := lent(variable); obj != 0 && l.obj(obj).Written {
 			write = true
 		}
 	}
@@ -953,11 +953,11 @@ func (l *lowerer) rangeStmt(node int32) {
 		// map holds it, and reports whether the variable is one that borrows.
 		part := func(variable int32, rv mir.RvalueKind) bool {
 			obj := lent(variable)
-			if obj == 0 || !(borrows(l.info.Objects[obj]) || windows(l.info.Objects[obj])) {
+			if obj == 0 || !(borrows(l.obj(obj)) || windows(l.obj(obj))) {
 				return false
 			}
 			dest := l.variable(obj)
-			mut := rv == mir.RvMapValue && l.info.Objects[obj].Written
+			mut := rv == mir.RvMapValue && l.obj(obj).Written
 			l.emit(mir.Stmt{Kind: mir.StmtAssign, Rv: rv, Dest: dest, Base: m, A: at, Flag: l.f.Locals[dest.Root].Ref, Mut: mut, Span: l.span(variable)})
 			return true
 		}
@@ -1046,8 +1046,8 @@ func (l *lowerer) switchStmt(node int32) {
 				// side of `==` would be.
 				first := l.info.Tag[v]
 				to := types.Invalid
-				for at := first; at != 0; at = l.info.Convs[at].Next {
-					to = l.info.Convs[at].To
+				for at := first; at != 0; at = l.conv(at).Next {
+					to = l.conv(at).To
 				}
 				wide := l.read(l.wrapAs(tag, first, true, l.span(v)), l.span(v))
 				cond = l.compare(mir.OpEq, types.Bool, wide, l.looked(v, to), l.span(v))
@@ -1147,7 +1147,7 @@ func (l *lowerer) changes(node int32) bool {
 	case syntax.NodeAssign, syntax.NodeIncDec:
 		return true
 	case syntax.NodeCall:
-		switch call := l.info.Calls[node]; call.Kind {
+		switch call := l.callOf(node); call.Kind {
 		case check.CallConversion:
 		case check.CallBuiltin:
 			switch call.Builtin {

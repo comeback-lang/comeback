@@ -1,12 +1,3 @@
-error[E0199]: type parameters are not supported yet
-  at fail/generic_operator_not_in_every_type.cb:17:10
-   |
-17 | func less[A Text](a A, b A) A {
-   |          ^^^^^^^^ not supported by this version of cb
-   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: write the function for the concrete types it is used with
-
 error[E0403]: the operator `-` is not defined on `A`
   at fail/generic_operator_not_in_every_type.cb:18:11
    |
@@ -18,15 +9,6 @@ error[E0403]: the operator `-` is not defined on `A`
    |
 note: `A` may stand for a `string`, or for a type declared as one, and the operation works on numbers
 note: an operation on a value of a type parameter is allowed when every type the parameter may stand for allows it: the function is checked once, for all of them
-
-error[E0199]: type parameters are not supported yet
-  at fail/generic_operator_not_in_every_type.cb:21:10
-   |
-21 | func rest[B Real](a B, b B) B {
-   |          ^^^^^^^^ not supported by this version of cb
-   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: write the function for the concrete types it is used with
 
 error[E0403]: the operator `%` is not defined on `B`
   at fail/generic_operator_not_in_every_type.cb:22:11
@@ -41,15 +23,6 @@ note: `B` may stand for a `float32`, or for a type declared as one, and the oper
 note: an operation on a value of a type parameter is allowed when every type the parameter may stand for allows it: the function is checked once, for all of them
 help: the remainder of floating point numbers is a library function, which arrives with the standard library
 
-error[E0199]: type parameters are not supported yet
-  at fail/generic_operator_not_in_every_type.cb:25:12
-   |
-25 | func before[C any](a C, b C) bool {
-   |            ^^^^^^^ not supported by this version of cb
-   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: write the function for the concrete types it is used with
-
 error[E0403]: the operator `<` is not defined on `C`
   at fail/generic_operator_not_in_every_type.cb:26:11
    |
@@ -63,15 +36,6 @@ note: `C` may stand for any type that its constraint admits, and the operation w
 note: an operation on a value of a type parameter is allowed when every type the parameter may stand for allows it: the function is checked once, for all of them
 help: give `C` a constraint that lists the types the operation works on, such as `~int | ~float64 | ~string`
 
-error[E0199]: type parameters are not supported yet
-  at fail/generic_operator_not_in_every_type.cb:29:10
-   |
-29 | func same[D any](a D, b D) bool {
-   |          ^^^^^^^ not supported by this version of cb
-   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: write the function for the concrete types it is used with
-
 error[E0425]: values of type `D` cannot be compared with `==`
   at fail/generic_operator_not_in_every_type.cb:30:11
    |
@@ -84,15 +48,6 @@ note: `D` may stand for any type that its constraint admits, and the operation w
 note: an operation on a value of a type parameter is allowed when every type the parameter may stand for allows it: the function is checked once, for all of them
 help: give `D` the constraint `comparable`, alone or embedded in the interface that constrains it
 
-error[E0199]: type parameters are not supported yet
-  at fail/generic_operator_not_in_every_type.cb:33:9
-   |
-33 | func not[E Mixed](a E) E {
-   |         ^^^^^^^^^ not supported by this version of cb
-   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: write the function for the concrete types it is used with
-
 error[E0403]: `!` needs a boolean, and `a` is of type `E`
   at fail/generic_operator_not_in_every_type.cb:34:9
    |
@@ -103,15 +58,6 @@ error[E0403]: `!` needs a boolean, and `a` is of type `E`
    |
 note: `E` may stand for an `int`, or for a type declared as one, and the operation works on booleans
 note: an operation on a value of a type parameter is allowed when every type the parameter may stand for allows it: the function is checked once, for all of them
-
-error[E0199]: type parameters are not supported yet
-  at fail/generic_operator_not_in_every_type.cb:37:11
-   |
-37 | func minus[F Text](a F) F {
-   |           ^^^^^^^^ not supported by this version of cb
-   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: write the function for the concrete types it is used with
 
 error[E0403]: `-` needs a number, and `a` is of type `F`
   at fail/generic_operator_not_in_every_type.cb:38:9
@@ -124,4 +70,4 @@ error[E0403]: `-` needs a number, and `a` is of type `F`
 note: `F` may stand for a `string`, or for a type declared as one, and the operation works on numbers
 note: an operation on a value of a type parameter is allowed when every type the parameter may stand for allows it: the function is checked once, for all of them
 
-cb: found 12 errors; run `cb explain E0199` to read more about the first
+cb: found 6 errors; run `cb explain E0403` to read more about the first

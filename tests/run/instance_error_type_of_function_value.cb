@@ -1,0 +1,38 @@
+package main
+
+// The error of a function type that a template writes with a type parameter is, in
+// an instance, the type argument.
+type MyErr struct {
+	code int
+}
+
+func (e MyErr) Error() string {
+	return "myerr"
+}
+
+func TryE[E error](f func() int ! E) int {
+	return f() or { 5 }
+}
+
+func PassE[T any, E error](f func() T ! E) T ! E {
+	v := f() or return
+	return v
+}
+
+func failing() int ! MyErr {
+	return MyErr{code: 1}
+}
+
+func fine() int ! MyErr {
+	return 3
+}
+
+func main() {
+	println(TryE[MyErr](failing), TryE[MyErr](fine))
+	println(PassE[int, MyErr](fine) or { -1 })
+	n := PassE[int, MyErr](failing) or err {
+		println(err.code)
+		return
+	}
+	println(n)
+}

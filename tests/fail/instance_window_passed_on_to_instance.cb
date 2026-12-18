@@ -1,0 +1,24 @@
+package main
+
+// A type parameter whose constraint says that it is a slice keeps the two forms a
+// slice has, so `x inout S` may be a window. As a type argument it is a slice type:
+// the `inout T` of the instance it asks for takes the whole slice, and a window is
+// not passed on to it.
+func Inner[T any](x inout T, y sink T) {
+	x = y
+}
+
+func Outer[S ~[]int](x inout S, y sink S) {
+	Inner[S](&x, y)
+}
+
+func Whole[S ~[]int](x inout var S, y sink S) {
+	Inner[S](&x, y)
+}
+
+func main() {
+	s := []int{1, 2, 3}
+	Outer[[]int](&s, []int{9, 9, 9, 9})
+	Whole[[]int](&s, []int{9, 9, 9, 9})
+	println(len(s))
+}

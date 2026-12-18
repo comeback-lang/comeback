@@ -1,0 +1,145 @@
+package main
+
+// A method is called on a value of a type parameter when the constraint lists it, in
+// the mode the constraint gives it. In an instance the call goes to the method that
+// the type argument has: one of a declared type, or one that an interface asks for.
+type Shown interface {
+	Show() string
+}
+
+type Counter interface {
+	Shown
+	inout Add(n int)
+	Total() int
+}
+
+type Closer interface {
+	sink Close() int
+}
+
+type Sized interface {
+	~[]int
+	Len() int
+}
+
+func text[T Shown](x T) string {
+	return x.Show()
+}
+
+func later[T Shown](x T) string {
+	f := x.Show
+	return f()
+}
+
+func bump[T Counter](c inout T) int {
+	c.Add(2)
+	return c.Total() + len(c.Show())
+}
+
+func drained[T Counter](c sink T) int {
+	c.Add(1)
+	return c.Total()
+}
+
+func closed[T Closer](c sink T) int {
+	return c.Close()
+}
+
+func measured[T Sized](s T) int {
+	return s.Len() + len(s) + s[0]
+}
+
+// A type parameter implements an interface whose methods its constraint lists.
+func told(s Shown) string {
+	return s.Show()
+}
+
+func passed[T Counter](c T) string {
+	return told(c)
+}
+
+func held[T Counter](c sink T) Shown {
+	return c
+}
+
+type Tally struct {
+	name  string
+	total int
+}
+
+func (t Tally) Show() string {
+	return t.name
+}
+
+func (t inout Tally) Add(n int) {
+	t.total += n
+}
+
+func (t Tally) Total() int {
+	return t.total
+}
+
+// A type with a cleanup method: each value says when it is freed.
+type Meter struct {
+	name  string
+	total int
+}
+
+func (m Meter) Show() string {
+	return m.name
+}
+
+func (m inout Meter) Add(n int) {
+	m.total += n
+}
+
+func (m Meter) Total() int {
+	return m.total
+}
+
+func (m inout Meter) cleanup() {
+	println("free", m.name, m.total)
+}
+
+type Door struct {
+	name string
+}
+
+func (d sink Door) Close() int {
+	println("close", d.name)
+	return len(d.name)
+}
+
+type Ints []int
+
+func (s Ints) Len() int {
+	return len(s)
+}
+
+type Word string
+
+func (w Word) Show() string {
+	return string(w)
+}
+
+func main() {
+	println(text[Tally](Tally{name: "t"}), text[Word](Word("w")))
+	println(later[Word](Word("later")))
+	var shown Shown = Word("dyn")
+	println(text[Shown](shown), later[Shown](shown))
+
+	t := Tally{name: "ab"}
+	println(bump[Tally](&t), t.total)
+	m := Meter{name: "m"}
+	println(bump[Meter](&m), m.total)
+	println(drained[Tally](t), drained[Meter](Meter{name: "gone"}))
+
+	println(closed[Door](Door{name: "front"}))
+	println(measured[Ints](Ints{7, 8, 9}))
+
+	println(passed[Tally](t), passed[Meter](m))
+	h := held[Meter](Meter{name: "held"})
+	println(h.Show())
+	g := held[Tally](Tally{name: "plain"})
+	println(g.Show())
+}

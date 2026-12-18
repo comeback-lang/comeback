@@ -571,7 +571,7 @@ func TestEveryRuleOfMilestone5HasItsCases(t *testing.T) {
 			continue
 		}
 		name := strings.TrimSuffix(filepath.Base(path), ".err")
-		if !named[name] && !unsafeNamed()[name] && !enumNamed()[name] && !panicNamed()[name] {
+		if !named[name] && !unsafeNamed()[name] && !enumNamed()[name] && !panicNamed()[name] && !genericNamed()[name] {
 			t.Errorf("the must-fail case %s (%s) belongs to no rule of the ownership table", name, m[1])
 		}
 	}

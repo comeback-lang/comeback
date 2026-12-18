@@ -1,12 +1,3 @@
-error[E0199]: type parameters are not supported yet
-  at fail/generic_unused_variable_of_type_parameter.cb:6:10
-  |
-6 | func held[T any](x sink T) {
-  |          ^^^^^^^ not supported by this version of cb
-  |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: write the function for the concrete types it is used with
-
 error[E0209]: variable `y` is declared and never used
   at fail/generic_unused_variable_of_type_parameter.cb:7:2
   |
@@ -14,15 +5,6 @@ error[E0209]: variable `y` is declared and never used
   |     ^ nothing reads `y`
   |
 help: remove the variable, or assign what it would hold to `_` if only the side effect is wanted
-
-error[E0199]: type parameters are not supported yet
-  at fail/generic_unused_variable_of_type_parameter.cb:10:12
-   |
-10 | func listed[U any](x sink U) {
-   |            ^^^^^^^ not supported by this version of cb
-   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: write the function for the concrete types it is used with
 
 error[E0209]: variable `zs` is declared and never used
   at fail/generic_unused_variable_of_type_parameter.cb:13:2
@@ -32,4 +14,4 @@ error[E0209]: variable `zs` is declared and never used
    |
 help: remove the variable, or assign what it would hold to `_` if only the side effect is wanted
 
-cb: found 4 errors; run `cb explain E0199` to read more about the first
+cb: found 2 errors; run `cb explain E0209` to read more about the first

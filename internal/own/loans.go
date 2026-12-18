@@ -342,9 +342,10 @@ func (ls *loans) lent(s mir.Stmt) []loan {
 		case mir.PassInout:
 			l.kind = loanExcl
 		case mir.PassLend:
-			if mir.Mutates(ls.p, ls.f, o) {
+			if mir.Mutates(ls.p, ls.f, o) && !mir.OnlyReadHeld(ls.p, s, i) {
 				// A function that is lent is called, and one that may change what
-				// it captured needs it alone.
+				// it captured needs it alone. One that is lent to a parameter that
+				// only reads it is not called, and is lent as any other value is.
 				l.kind = loanExcl
 			}
 		default:
@@ -689,8 +690,8 @@ func (ls *loans) writes(b int, j int) []through {
 	s, ok := ls.stmtAt(b, j)
 	if !ok {
 		t := f.Blocks[b].Term
-		for _, arg := range t.Args {
-			if (arg.Pass == mir.PassInout && arg.Value.Reads()) || called(arg) {
+		for k, arg := range t.Args {
+			if (arg.Pass == mir.PassInout && arg.Value.Reads()) || (called(arg) && !mir.OnlyRead(ls.p, t, k)) {
 				out = append(out, through{place: arg.Value.Place, span: pick(arg.Value, t.Span)})
 			}
 		}
@@ -739,8 +740,8 @@ func (ls *loans) writes(b int, j int) []through {
 				out = append(out, through{place: s.A.Place, span: pick(s.A, s.Span)})
 			}
 		case mir.RvClosure, mir.RvDefer:
-			for _, arg := range s.Passed() {
-				if (arg.Pass == mir.PassInout && arg.Value.Reads()) || called(arg) {
+			for k, arg := range s.Passed() {
+				if (arg.Pass == mir.PassInout && arg.Value.Reads()) || (called(arg) && !mir.OnlyReadHeld(ls.p, s, k)) {
 					out = append(out, through{place: arg.Value.Place, span: pick(arg.Value, s.Span)})
 				}
 			}
@@ -1071,9 +1072,10 @@ func (ls *loans) termAccesses(b int) []access {
 			case arg.Pass == mir.PassCopy && ls.p.Types.IsCopy(o.Type) && !ls.p.Types.HoldsCell(o.Type):
 				// The function gets the bytes, read before it is lent anything.
 				a.value = true
-			case arg.Pass == mir.PassLend && mir.Mutates(ls.p, ls.f, o):
+			case arg.Pass == mir.PassLend && mir.Mutates(ls.p, ls.f, o) && !mir.OnlyRead(ls.p, t, i):
 				// A function that is lent is called, and one that may change what it
-				// captured needs it alone.
+				// captured needs it alone. One that is lent to a parameter which only
+				// reads it is lent as any other value is.
 				a.how = accLendMut
 				a.called = true
 			case arg.Pass == mir.PassLend || arg.Pass == mir.PassRef:

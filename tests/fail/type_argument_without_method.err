@@ -1,21 +1,3 @@
-error[E0199]: type parameters are not supported yet
-  at fail/type_argument_without_method.cb:36:10
-   |
-36 | func Show[T Shown](x T) string {
-   |          ^^^^^^^^^ not supported by this version of cb
-   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: write the function for the concrete types it is used with
-
-error[E0199]: type parameters are not supported yet
-  at fail/type_argument_without_method.cb:40:13
-   |
-40 | func ShowInt[T interface {
-   |             ^^^^^^^^^^^^^^ not supported by this version of cb
-   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: write the function for the concrete types it is used with
-
 error[E1403]: `int` does not satisfy `Shown`: it has no method `String`
   at fail/type_argument_without_method.cb:48:12
    |
@@ -93,20 +75,20 @@ error[E1403]: `int` does not satisfy `interface{ String() string; ~int }`: it ha
    |
 note: `int` has no methods: only a type that the program declares with `type` can have them
 
-error[E0199]: type arguments are not supported yet
-  at fail/type_argument_without_method.cb:53:11
+error[E0209]: variable `f` is declared and never used
+  at fail/type_argument_without_method.cb:53:2
    |
 53 |     f := Show[Celsius](Celsius(1))
-   |              ^^^^^^^^^ not supported by this version of cb
+   |     ^ nothing reads `f`
    |
-note: this is part of the comeback language, but this version of cb does not compile it yet
+help: remove the variable, or assign what it would hold to `_` if only the side effect is wanted
 
-error[E0199]: type arguments are not supported yet
-  at fail/type_argument_without_method.cb:54:11
+error[E0209]: variable `g` is declared and never used
+  at fail/type_argument_without_method.cb:54:2
    |
 54 |     g := Show[Shown](Celsius(1))
-   |              ^^^^^^^ not supported by this version of cb
+   |     ^ nothing reads `g`
    |
-note: this is part of the comeback language, but this version of cb does not compile it yet
+help: remove the variable, or assign what it would hold to `_` if only the side effect is wanted
 
-cb: found 9 errors; run `cb explain E0199` to read more about the first
+cb: found 7 errors; run `cb explain E1403` to read more about the first

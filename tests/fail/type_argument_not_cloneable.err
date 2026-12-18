@@ -1,12 +1,3 @@
-error[E0199]: type parameters are not supported yet
-  at fail/type_argument_not_cloneable.cb:16:12
-   |
-16 | func Copies[T cloneable](xs []T) []T {
-   |            ^^^^^^^^^^^^^ not supported by this version of cb
-   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: write the function for the concrete types it is used with
-
 error[E1403]: `func()` does not satisfy `cloneable`
   at fail/type_argument_not_cloneable.cb:21:14
    |
@@ -40,22 +31,6 @@ error[E1403]: `any` does not satisfy `cloneable`
    |
 note: `cloneable` admits what `clone` copies and holds no raw pointer: every type but one with a cleanup method or a `nocopy` field, a function value, an interface value, a cell, and a type that holds a raw pointer
 
-error[E0199]: type arguments are not supported yet
-  at fail/type_argument_not_cloneable.cb:24:13
-   |
-24 |     d := Copies[[]string]([][]string{})
-   |                ^^^^^^^^^^ not supported by this version of cb
-   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-
-error[E0199]: type arguments are not supported yet
-  at fail/type_argument_not_cloneable.cb:25:13
-   |
-25 |     e := Copies[int]([]int{})
-   |                ^^^^^ not supported by this version of cb
-   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-
 error[E1403]: `unsafe.Pointer` does not satisfy `cloneable`
   at fail/type_argument_not_cloneable.cb:26:14
    |
@@ -80,4 +55,4 @@ error[E1403]: `Marked` does not satisfy `cloneable`
 note: `cloneable` admits no type that holds a raw pointer: a slice, a map or a struct of a `cloneable` type is cloned, and a raw pointer in what a value owns would be copied as the number it is, to point into the storage of the first value
 help: a type that holds a raw pointer knows what the pointer points at: give it a method that copies its values, and ask for that method in a constraint
 
-cb: found 8 errors; run `cb explain E0199` to read more about the first
+cb: found 5 errors; run `cb explain E1403` to read more about the first

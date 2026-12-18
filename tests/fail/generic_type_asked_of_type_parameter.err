@@ -1,12 +1,3 @@
-error[E0199]: type parameters are not supported yet
-  at fail/generic_type_asked_of_type_parameter.cb:5:10
-  |
-5 | func kind[A any](a A) int {
-  |          ^^^^^^^ not supported by this version of cb
-  |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: write the function for the concrete types it is used with
-
 error[E0605]: `a` is of type `A`, so there is no type to ask for
   at fail/generic_type_asked_of_type_parameter.cb:6:10
   |
@@ -18,15 +9,6 @@ error[E0605]: `a` is of type `A`, so there is no type to ask for
   |
 note: `A` stands for one type in each use of the function, which is known when that use is compiled: there is nothing to ask when the program runs, and the function is checked once, for every such type
 help: a function that does different things for different types takes an interface or a union, as in `a any`, and asks that
-
-error[E0199]: type parameters are not supported yet
-  at fail/generic_type_asked_of_type_parameter.cb:13:11
-   |
-13 | func whole[B any](b B) int {
-   |           ^^^^^^^ not supported by this version of cb
-   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: write the function for the concrete types it is used with
 
 error[E0605]: `b` is of type `B`, so there is no type to ask for
   at fail/generic_type_asked_of_type_parameter.cb:14:8
@@ -40,4 +22,4 @@ error[E0605]: `b` is of type `B`, so there is no type to ask for
 note: `B` stands for one type in each use of the function, which is known when that use is compiled: there is nothing to ask when the program runs, and the function is checked once, for every such type
 help: a function that does different things for different types takes an interface or a union, as in `b any`, and asks that
 
-cb: found 4 errors; run `cb explain E0199` to read more about the first
+cb: found 2 errors; run `cb explain E0605` to read more about the first

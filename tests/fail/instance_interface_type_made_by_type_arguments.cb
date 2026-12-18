@@ -1,0 +1,19 @@
+package main
+
+// A call through a value of an interface type that type arguments made is checked
+// against the types the methods have there: `int` for the type parameter `A`.
+type S struct {
+	n int
+}
+
+func (s S) Put(x int, y int) {
+}
+
+func Wrap[A any](v sink interface{ Put(x A, y A) }) interface{ Put(x A, y A) } {
+	return v
+}
+
+func main() {
+	w := Wrap[int](S{n: 5})
+	w.Put("three", 4)
+}

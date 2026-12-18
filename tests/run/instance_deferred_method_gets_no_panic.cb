@@ -1,0 +1,57 @@
+package main
+
+// A method that is deferred through a type parameter is never handed a panic by
+// `recover`: whether `recover` returns one may not depend on the type argument. The
+// same method deferred in a function written for its type recovers.
+type Stopper interface {
+	Stop()
+}
+
+type Quiet struct{}
+
+func (q Quiet) Stop() {
+	println("quiet stop")
+}
+
+type Catcher struct{}
+
+func (c Catcher) Stop() {
+	if p := recover(); p != none {
+		println("caught")
+	} else {
+		println("nothing to catch")
+	}
+}
+
+func Run[T Stopper](x T, fail bool) int {
+	defer x.Stop()
+	if fail {
+		panic("boom")
+	}
+	return 1
+}
+
+func plain(c Catcher, fail bool) (n int) {
+	defer c.Stop()
+	if fail {
+		panic("boom")
+	}
+	return 1
+}
+
+func outer() (n int) {
+	defer func() {
+		if p := recover(); p != none {
+			println("outer caught")
+			n = -1
+		}
+	}()
+	return Run[Catcher](Catcher{}, true)
+}
+
+func main() {
+	println(Run[Quiet](Quiet{}, false))
+	println(Run[Catcher](Catcher{}, false))
+	println(plain(Catcher{}, true))
+	println(outer())
+}

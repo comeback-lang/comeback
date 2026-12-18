@@ -1,12 +1,3 @@
-error[E0199]: type parameters are not supported yet
-  at fail/generic_value_of_another_type.cb:10:11
-   |
-10 | func mixed[A Number, B Number](a A, b B) A {
-   |           ^^^^^^^^^^^^^^^^^^^^ not supported by this version of cb
-   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: write the function for the concrete types it is used with
-
 error[E0401]: `a + b` mixes two types: `A` and `B`
   at fail/generic_value_of_another_type.cb:11:11
    |
@@ -21,15 +12,6 @@ help: convert one side to the type of the other
 11 |     return a + A(b)
    |                ++ +
 
-error[E0199]: type parameters are not supported yet
-  at fail/generic_value_of_another_type.cb:14:12
-   |
-14 | func beside[C Number](c C, n int) C {
-   |            ^^^^^^^^^^ not supported by this version of cb
-   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: write the function for the concrete types it is used with
-
 error[E0401]: `c + n` mixes two types: `C` and `int`
   at fail/generic_value_of_another_type.cb:15:11
    |
@@ -43,15 +25,6 @@ help: convert one side to the type of the other
    |
 15 |     return int(c) + n
    |            ++++ +
-
-error[E0199]: type parameters are not supported yet
-  at fail/generic_value_of_another_type.cb:18:12
-   |
-18 | func stored[D Number](d D) int {
-   |            ^^^^^^^^^^ not supported by this version of cb
-   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: write the function for the concrete types it is used with
 
 error[E0402]: `d` is of type `D`, but variable `n` is `int`
   at fail/generic_value_of_another_type.cb:19:14
@@ -69,15 +42,6 @@ help: convert the value
 19 |     var n int = int(d)
    |                 ++++ +
 
-error[E0199]: type parameters are not supported yet
-  at fail/generic_value_of_another_type.cb:23:10
-   |
-23 | func made[E Number](n int) E {
-   |          ^^^^^^^^^^ not supported by this version of cb
-   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: write the function for the concrete types it is used with
-
 error[E0402]: `n` is of type `int`, but variable `e` is `E`
   at fail/generic_value_of_another_type.cb:24:12
    |
@@ -93,15 +57,6 @@ help: convert the value
    |
 24 |     var e E = E(n)
    |               ++ +
-
-error[E0199]: type parameters are not supported yet
-  at fail/generic_value_of_another_type.cb:28:11
-   |
-28 | func given[F Number, G Number](f F) G {
-   |           ^^^^^^^^^^^^^^^^^^^^ not supported by this version of cb
-   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: write the function for the concrete types it is used with
 
 error[E0402]: `f` is of type `F`, but the result of `given` is `G`
   at fail/generic_value_of_another_type.cb:29:9
@@ -120,4 +75,4 @@ help: convert the value
 29 |     return G(f)
    |            ++ +
 
-cb: found 10 errors; run `cb explain E0199` to read more about the first
+cb: found 5 errors; run `cb explain E0401` to read more about the first

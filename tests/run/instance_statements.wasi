@@ -1,0 +1,2 @@
+panic: runtime error: integer divide by zero
+  at instance_statements.cb:103:54, in main.main.func2

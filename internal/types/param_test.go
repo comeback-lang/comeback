@@ -662,3 +662,222 @@ func TestParamOperations(t *testing.T) {
 		t.Errorf("a type parameter over `int?` has the element %s, want int", T.String(T.Elem(maybe)))
 	}
 }
+
+// TestReadingMark covers the mark "lent for reading only" that a parameter of a
+// function type carries in an instance: how Subst sets it, that it makes another type,
+// which way Widens lets a value pass, and what a message is told about two types that
+// differ in nothing else.
+func TestReadingMark(t *testing.T) {
+	c := newConstraints()
+	T := &c.T
+	anyType := T.Interface([]IMethod{}, []Type{})
+	p := c.param("A", anyType)
+	step := T.Mutating(T.Func([]Type{}, []Mode{}, []bool{}, false, T.Tuple([]Type{Int})))
+	plain := T.Func([]Type{}, []Mode{}, []bool{}, false, T.Tuple([]Type{Int}))
+	over := T.Func([]Type{p, Int}, []Mode{ModeDefault, ModeDefault}, []bool{false, false}, false, c.none)
+
+	// The rule itself: a default mode parameter written as a type parameter that
+	// stands for a function which may change what it captured, or an optional of one.
+	rules := []struct {
+		from Type
+		mode Mode
+		to   Type
+		want bool
+	}{
+		{p, ModeDefault, step, true},
+		{p, ModeDefault, T.Optional(step), true},
+		{p, ModeDefault, plain, false},
+		{p, ModeDefault, Int, false},
+		{p, ModeSink, step, false},
+		{p, ModeInout, step, false},
+		{step, ModeDefault, step, false},
+		{p, ModeDefault, p, false},
+	}
+	for i, r := range rules {
+		if got := T.ReadsFor(r.from, r.mode, r.to); got != r.want {
+			t.Errorf("rule %d: ReadsFor says %v, want %v", i, got, r.want)
+		}
+	}
+
+	// Subst marks the parameter, and only that one.
+	marked := T.Subst(over, []Type{p}, []Type{step})
+	written := T.Func([]Type{step, Int}, []Mode{ModeDefault, ModeDefault}, []bool{false, false}, false, c.none)
+	if marked == written {
+		t.Fatalf("an instance of `func(A, int)` for a `mutating func` is the type that is written `func(Step, int)`")
+	}
+	if !T.ParamReads(marked, 0) || T.ParamReads(marked, 1) {
+		t.Errorf("the marks of the instance are %v and %v, want true and false", T.ParamReads(marked, 0), T.ParamReads(marked, 1))
+	}
+	if T.ParamReads(written, 0) {
+		t.Errorf("a function type that the program writes has a mark")
+	}
+	if again := T.Subst(over, []Type{p}, []Type{step}); again != marked {
+		t.Errorf("the same instance made twice gives two types")
+	}
+	if T.Subst(over, []Type{p}, []Type{Int}) != T.Func([]Type{Int, Int}, []Mode{ModeDefault, ModeDefault}, []bool{false, false}, false, c.none) {
+		t.Errorf("an instance for `int` is not the type that is written")
+	}
+	if T.Reading(written, []bool{false, false}) != written {
+		t.Errorf("a list of marks that marks nothing makes another type")
+	}
+	if T.Reading(written, []bool{true, false}) != marked {
+		t.Errorf("Reading and Subst make two types of one mark")
+	}
+
+	// A function that only reads stands where one that may call is asked for, and
+	// never the other way round.
+	if !T.Widens(marked, written) {
+		t.Errorf("a function that only reads its parameter is refused where one that may call it is expected")
+	}
+	if T.Widens(written, marked) {
+		t.Errorf("a function that may call its parameter is accepted where one that only reads it is expected")
+	}
+
+	// The mark holds in a `mutating func` type too.
+	both := T.Reading(T.Mutating(written), []bool{true, false})
+	if !T.IsMutating(both) || !T.ParamReads(T.Underlying(both), 0) {
+		t.Errorf("the mark is lost in a `mutating func` type")
+	}
+
+	// What a message is told.
+	if k, ok := T.ReadsApart(written, marked); !ok || k != 0 {
+		t.Errorf("ReadsApart(written, marked) = %d, %v; want 0, true", k, ok)
+	}
+	if k, ok := T.ReadsApart(marked, written); !ok || k != -1 {
+		t.Errorf("ReadsApart(marked, written) = %d, %v; want -1, true", k, ok)
+	}
+	if _, ok := T.ReadsApart(T.Optional(written), T.Optional(marked)); !ok {
+		t.Errorf("two optionals of types that differ in the mark alone are not told apart by it")
+	}
+	other := T.Func([]Type{step, String}, []Mode{ModeDefault, ModeDefault}, []bool{false, false}, false, c.none)
+	if _, ok := T.ReadsApart(other, marked); ok {
+		t.Errorf("two types that differ in a parameter are said to differ in the mark alone")
+	}
+	if _, ok := T.ReadsApart(written, written); ok {
+		t.Errorf("a type is said to differ from itself")
+	}
+}
+
+// TestReadingMarkThroughSteps covers the two shapes that a review found the first form
+// of the rule to miss, each of which let a function that was lent for reading be
+// called: an optional of the type parameter, and a type argument that is itself a type
+// parameter whose constraint says it is a `mutating func`. The answer must not depend
+// on the number of steps in which the type arguments arrive.
+func TestReadingMarkThroughSteps(t *testing.T) {
+	c := newConstraints()
+	T := &c.T
+	anyType := T.Interface([]IMethod{}, []Type{})
+	a, b := c.param("A", anyType), c.param("B", anyType)
+	step := T.Mutating(T.Func([]Type{}, []Mode{}, []bool{}, false, T.Tuple([]Type{Int})))
+	f := c.param("F", T.Constraint([]IMethod{}, []Term{{Type: step, Tilde: true}}, 0))
+	one := func(x Type) Type {
+		return T.Func([]Type{x}, []Mode{ModeDefault}, []bool{false}, false, c.none)
+	}
+
+	// `func(A?)` for a `mutating func`.
+	if got := T.Subst(one(T.Optional(a)), []Type{a}, []Type{step}); !T.ParamReads(got, 0) {
+		t.Errorf("`func(A?)` for a `mutating func` may call what the optional holds")
+	}
+	// `func(B)` made `func(A?)` and then `func(Step?)` is what `func(B)` made
+	// `func(Step?)` at once is.
+	stepwise := T.Subst(T.Subst(one(b), []Type{b}, []Type{T.Optional(a)}), []Type{a}, []Type{step})
+	atOnce := T.Subst(one(b), []Type{b}, []Type{T.Optional(step)})
+	if stepwise != atOnce || !T.ParamReads(atOnce, 0) {
+		t.Errorf("the mark depends on the steps: `%s` with mark %v, `%s` with mark %v", T.String(stepwise), T.ParamReads(stepwise, 0), T.String(atOnce), T.ParamReads(atOnce, 0))
+	}
+	// `func(B)` asked for with F, whose constraint says `~mutating func() int`.
+	asked := T.Subst(one(b), []Type{b}, []Type{f})
+	if !T.ParamReads(asked, 0) {
+		t.Errorf("`func(B)` for a type parameter that is a `mutating func` may call it")
+	}
+	if closed := T.Subst(asked, []Type{f}, []Type{step}); !T.ParamReads(closed, 0) {
+		t.Errorf("the mark is lost when the type parameter gets its type argument")
+	}
+	// A template that takes its parameter for a function keeps the type that is
+	// written: `func(F)` for Step is `func(Step)`.
+	if kept := T.Subst(one(f), []Type{f}, []Type{step}); T.ParamReads(kept, 0) || kept != one(step) {
+		t.Errorf("`func(F)` with `F ~mutating func() int` is not the type that is written for its type argument")
+	}
+	// Decision 28 the same way: `inout T` asked for with S, whose constraint says
+	// `~[]int`, takes the whole slice.
+	s := c.param("S", T.Constraint([]IMethod{}, []Term{{Type: T.Slice(Int), Tilde: true}}, 0))
+	if !T.WholeFor(a, ModeInout, s) {
+		t.Errorf("`inout T` for a type parameter that is a slice takes a window")
+	}
+
+	// HoldsReading finds the mark wherever a type holds the function type.
+	marked := T.Subst(one(a), []Type{a}, []Type{step})
+	for _, holder := range []Type{marked, T.Slice(marked), T.Map(String, marked), T.Optional(marked), T.Array(marked, 2), T.Struct([]Field{{Name: "g", Type: marked}}), one(marked), T.Mutating(one(marked)), T.Func([]Type{}, []Mode{}, []bool{}, false, T.Tuple([]Type{marked}))} {
+		if !T.HoldsReading(holder) {
+			t.Errorf("`%s` is said to hold no function type with the mark", T.String(holder))
+		}
+	}
+	for _, plain := range []Type{one(step), T.Slice(one(step)), Int, c.names} {
+		if T.HoldsReading(plain) {
+			t.Errorf("`%s` is said to hold a function type with the mark", T.String(plain))
+		}
+	}
+}
+
+// TestWholeFor covers decision 28: `inout T` lends the caller's variable, so for a
+// slice type it is `inout var`.
+func TestWholeFor(t *testing.T) {
+	c := newConstraints()
+	T := &c.T
+	anyType := T.Interface([]IMethod{}, []Type{})
+	p := c.param("T", anyType)
+	slices := c.param("S", T.Constraint([]IMethod{}, []Term{{Type: T.Slice(Int), Tilde: true}}, 0))
+	rules := []struct {
+		from Type
+		mode Mode
+		to   Type
+		want bool
+	}{
+		{p, ModeInout, T.Slice(Int), true},
+		{p, ModeInout, c.names, true},
+		{p, ModeInout, Int, false},
+		{p, ModeInout, T.Array(Int, 3), false},
+		{p, ModeDefault, T.Slice(Int), false},
+		{p, ModeSink, T.Slice(Int), false},
+		{T.Slice(p), ModeInout, T.Slice(Int), false},
+		{p, ModeInout, p, false},
+		// A type parameter whose set is made of slices keeps the two forms.
+		{slices, ModeInout, T.Slice(Int), false},
+	}
+	for i, r := range rules {
+		if got := T.WholeFor(r.from, r.mode, r.to); got != r.want {
+			t.Errorf("rule %d: WholeFor says %v, want %v", i, got, r.want)
+		}
+	}
+	over := T.Func([]Type{p, T.Slice(p)}, []Mode{ModeInout, ModeInout}, []bool{false, false}, false, c.none)
+	made := T.Subst(over, []Type{p}, []Type{T.Slice(Int)})
+	if !T.ParamWhole(made, 0) || T.ParamWhole(made, 1) {
+		t.Errorf("`func(inout T, inout []T)` for a slice has wholes %v and %v, want true and false", T.ParamWhole(made, 0), T.ParamWhole(made, 1))
+	}
+}
+
+// TestDepth covers what the limit on type arguments measures.
+func TestDepth(t *testing.T) {
+	c := newConstraints()
+	T := &c.T
+	cases := []struct {
+		x    Type
+		want int
+	}{
+		{Int, 1},
+		{c.names, 1},
+		{T.Slice(Int), 2},
+		{T.Slice(T.Slice(c.names)), 3},
+		{T.Map(String, T.Slice(Int)), 3},
+		{T.Optional(T.Pointer(Int)), 3},
+		{T.Result(T.Slice(Int), Int), 3},
+		{T.Func([]Type{T.Slice(T.Slice(Int))}, []Mode{ModeDefault}, []bool{false}, false, T.Tuple([]Type{Int})), 4},
+		{T.Mutating(T.Func([]Type{Int}, []Mode{ModeDefault}, []bool{false}, false, c.none)), 2},
+		{T.Struct([]Field{{Name: "a", Type: T.Slice(Int)}}), 3},
+	}
+	for i, k := range cases {
+		if got := T.Depth(k.x); got != k.want {
+			t.Errorf("case %d: `%s` is %d deep, want %d", i, T.String(k.x), got, k.want)
+		}
+	}
+}

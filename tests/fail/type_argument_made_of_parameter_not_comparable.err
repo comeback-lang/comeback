@@ -1,0 +1,25 @@
+error[E1403]: `struct{ x T }` does not satisfy `comparable`
+  at fail/type_argument_made_of_parameter_not_comparable.cb:10:12
+   |
+ 5 | func Eq[U comparable](a U, b U) bool {
+   |         ~ `U` is declared here, with the constraint `comparable`
+  ...
+10 |     return Eq[struct{ x T }](struct{ x T }{x: a}, struct{ x T }{x: b})
+   |               ^^^^^^^^^^^^^ `struct{ x T }` cannot be compared with `==`
+   |
+note: a `struct{ x T }` can be compared when `T` can, and `T` stands for every type its constraint admits, also for one that has no `==`
+help: give `T` the constraint `comparable`
+
+error[E1403]: `[2]T` does not satisfy `comparable`
+  at fail/type_argument_made_of_parameter_not_comparable.cb:14:12
+   |
+ 5 | func Eq[U comparable](a U, b U) bool {
+   |         ~ `U` is declared here, with the constraint `comparable`
+  ...
+14 |     return Eq[[2]T]([2]T{a, b}, [2]T{a, b})
+   |               ^^^^ `[2]T` cannot be compared with `==`
+   |
+note: a `[2]T` can be compared when `T` can, and `T` stands for every type its constraint admits, also for one that has no `==`
+help: give `T` the constraint `comparable`
+
+cb: found 2 errors; run `cb explain E1403` to read more about the first

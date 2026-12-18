@@ -21,7 +21,7 @@ func (l *lowerer) value(node int32, want types.Type) mir.Operand {
 		return l.plain(node, want)
 	}
 	o := mir.Operand{}
-	if l.info.Convs[first].Kind != check.ConvNone {
+	if l.conv(first).Kind != check.ConvNone {
 		// The expression has its own type here, and the first step says what it becomes.
 		o = l.plain(node, types.Invalid)
 	}
@@ -37,7 +37,7 @@ func (l *lowerer) looked(node int32, want types.Type) mir.Operand {
 		return l.plain(node, want)
 	}
 	o := mir.Operand{}
-	if l.info.Convs[first].Kind != check.ConvNone {
+	if l.conv(first).Kind != check.ConvNone {
 		o = l.plain(node, types.Invalid)
 	}
 	return l.wrapAs(o, first, true, l.span(node))
@@ -58,7 +58,7 @@ func (l *lowerer) plain(node int32, want types.Type) mir.Operand {
 		return l.value(n.A, want)
 	case syntax.NodeFuncLit:
 		return l.funcLit(node)
-	case syntax.NodeIdent, syntax.NodeSelector, syntax.NodeIndex:
+	case syntax.NodeIdent, syntax.NodeSelector, syntax.NodeIndex, syntax.NodeInstance:
 		if n.Kind == syntax.NodeIndex && l.under(l.typeOf(n.A)) == types.KindMap {
 			return l.lookup(node)
 		}
@@ -161,13 +161,13 @@ func (l *lowerer) path(node int32) path {
 		if l.namedFunc(node) >= 0 {
 			break // a function used as a value
 		}
-		if obj == 0 || l.info.Objects[obj].Kind != check.ObjVar {
+		if obj == 0 || l.obj(obj).Kind != check.ObjVar {
 			broken("the name `" + l.tree.Name(node) + "` used as a variable")
 		}
 		if l.foreign(obj) {
-			return path{cap: obj, at: n.Span, typ: l.info.Objects[obj].Type, steps: []step{}}
+			return path{cap: obj, at: n.Span, typ: l.obj(obj).Type, steps: []step{}}
 		}
-		return path{root: l.variable(obj), typ: l.info.Objects[obj].Type, steps: []step{}}
+		return path{root: l.variable(obj), typ: l.obj(obj).Type, steps: []step{}}
 	case syntax.NodeSelector:
 		if l.info.ValueOf[node].Kind != constant.Unknown {
 			break
@@ -175,7 +175,7 @@ func (l *lowerer) path(node int32) path {
 		if l.isMethodValue(node) {
 			break // a method used as a value
 		}
-		sel := l.info.Selections[l.info.Sel[node]]
+		sel := l.selection(l.info.Sel[node])
 		if sel.Kind != types.FieldSel {
 			broken("a selector that is not a field")
 		}
@@ -206,7 +206,7 @@ func (l *lowerer) path(node int32) path {
 		// `len(Names(t.list))` reads the slice where it is. The same holds for a
 		// function seen under a type that takes by `inout var` what it takes by `inout`.
 		T := &l.info.Types
-		if l.info.ValueOf[node].Kind == constant.Unknown && l.info.Calls[node].Kind == check.CallConversion && l.tree.ListLen(n.B) == 1 {
+		if l.info.ValueOf[node].Kind == constant.Unknown && l.callOf(node).Kind == check.CallConversion && l.tree.ListLen(n.B) == 1 {
 			arg := l.tree.ListAt(n.B, 0)
 			same := T.Underlying(l.typeOf(node)) == T.Underlying(l.typeOf(arg)) || T.Widens(l.typeOf(arg), l.typeOf(node))
 			if same && !T.IsCopy(l.typeOf(arg)) && l.info.Conv[arg] == 0 && l.placeUnder(arg) {
@@ -231,7 +231,7 @@ func (l *lowerer) placeUnder(node int32) bool {
 	}
 	node = l.strip(node)
 	n := l.tree.Node(node)
-	if n.Kind != syntax.NodeCall || l.info.ValueOf[node].Kind != constant.Unknown || l.info.Calls[node].Kind != check.CallConversion || l.tree.ListLen(n.B) != 1 {
+	if n.Kind != syntax.NodeCall || l.info.ValueOf[node].Kind != constant.Unknown || l.callOf(node).Kind != check.CallConversion || l.tree.ListLen(n.B) != 1 {
 		return false
 	}
 	arg := l.tree.ListAt(n.B, 0)
@@ -388,7 +388,7 @@ func (l *lowerer) calls(node int32) bool {
 		return true // the block may run anything
 	}
 	if n.Kind == syntax.NodeCall {
-		call := l.info.Calls[node]
+		call := l.callOf(node)
 		pure := call.Kind == check.CallConversion
 		if call.Kind == check.CallBuiltin {
 			switch call.Builtin {
@@ -602,7 +602,7 @@ func (l *lowerer) binary(node int32) mir.Operand {
 			return l.absent(l.value(other, types.Invalid), op == mir.OpNe, t, span)
 		}
 		// The operands have one type: that of the side that is not an untyped constant.
-		operands := l.info.TypeOf[n.A]
+		operands := l.nodeType(n.A)
 		if T.IsUntyped(operands) || operands == types.Invalid {
 			operands = l.typeOf(n.B)
 		}
@@ -641,7 +641,7 @@ func (l *lowerer) shift(op mir.Op, t types.Type, x mir.Operand, count int32, spa
 // be negative.
 func (l *lowerer) count(node int32, span source.Span) mir.Operand {
 	T := &l.info.Types
-	ct := l.info.TypeOf[node]
+	ct := l.nodeType(node)
 	if T.IsUntyped(ct) || ct == types.Invalid {
 		ct = types.Uint
 	}

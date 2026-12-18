@@ -1,0 +1,43 @@
+error[E0213]: `Id[int]` is a function, not a type
+  at fail/instance_where_type_expected.cb:12:8
+   |
+ 4 | func Id[T any](x sink T) T {
+   |      ~~ `Id` is declared here, as a function
+  ...
+12 |     var t Id[int]
+   |           ^^^^^^^ a type is expected here, and this is the function `Id` with its type arguments
+   |
+note: type arguments after the name of a type make a type; after the name of a function they make a function, which is a value
+help: a variable takes the type of the function from its value, as in `f := Id[int]`; written out, the type of a function starts with `func`
+
+error[E0213]: `n` is not a type
+  at fail/instance_where_type_expected.cb:13:8
+   |
+11 |     n := 1
+   |     ~ `n` is declared here
+12 |     var t Id[int]
+13 |     var u n[int]
+   |           ^ a type is expected here, and `n` is a variable
+
+error[E0213]: `plain` is not a type
+  at fail/instance_where_type_expected.cb:14:8
+   |
+ 8 | func plain() {}
+   |      ~~~~~ `plain` is declared here
+  ...
+14 |     var v plain[int, int]
+   |           ^^^^^ a type is expected here, and `plain` is a function
+
+error[E0213]: `Id[string]` is a function, not a type
+  at fail/instance_where_type_expected.cb:15:19
+   |
+ 4 | func Id[T any](x sink T) T {
+   |      ~~ `Id` is declared here, as a function
+  ...
+15 |     var w map[string]Id[string]
+   |                      ^^^^^^^^^^ a type is expected here, and this is the function `Id` with its type arguments
+   |
+note: type arguments after the name of a type make a type; after the name of a function they make a function, which is a value
+help: a variable takes the type of the function from its value, as in `f := Id[string]`; written out, the type of a function starts with `func`
+
+cb: found 4 errors; run `cb explain E0213` to read more about the first

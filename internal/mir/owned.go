@@ -461,7 +461,7 @@ func (v *verifier) ownership(index int) {
 					continue
 				}
 				v.passed(arg, what)
-				v.lentToCall(arg, true, what)
+				v.lentToCall(arg, !T.ParamReads(m.Sig, k-1), what)
 			}
 			for _, d := range t.Dests {
 				written(d)
@@ -489,7 +489,9 @@ func (v *verifier) ownership(index int) {
 					continue
 				}
 				v.passed(arg, what)
-				v.lentToCall(arg, true, what)
+				// A parameter that the type marks as only read is one of an instance,
+				// whose template calls no value of a type parameter.
+				v.lentToCall(arg, !T.ParamReads(sig, k), what)
 				if arg.Pass == PassInout && arg.Value.Kind == OperandCopy {
 					lentOn(arg.Value.Place)
 				}

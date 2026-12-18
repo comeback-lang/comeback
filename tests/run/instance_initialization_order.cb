@@ -1,0 +1,68 @@
+package main
+
+// A package variable is initialized after every package variable that its value
+// reads, also when the reading is done by an instance: in its own body, in a method
+// of its type argument, in the cleanup method of its type argument, and in an
+// instance that it asks for.
+type Res struct {
+	id int
+}
+
+func (r inout Res) cleanup() {
+	println("cleanup", r.id, "with", base)
+}
+
+type Named string
+
+func (n Named) Name() string {
+	return prefix + string(n)
+}
+
+type Namer interface {
+	Name() string
+}
+
+var total = Sum[int](1, 2)
+
+var dropped = Drop[Res](Res{id: 1})
+
+var name = NameOf[Named]("n")
+
+var deep = Outer[int](5)
+
+var prefix = made[string]("prefix", "<")
+
+var scale = made[int]("scale", 10)
+
+var base = made[int]("base", 100)
+
+var inner = made[int]("inner", 1000)
+
+func made[T any](what string, x sink T) T {
+	println("made", what)
+	return x
+}
+
+func Sum[T ~int](a T, b T) T {
+	return (a + b) * T(scale)
+}
+
+func Drop[T any](x sink T) int {
+	return 1
+}
+
+func NameOf[T Namer](x T) string {
+	return x.Name()
+}
+
+func Outer[T ~int](x T) T {
+	return Inner[T](x)
+}
+
+func Inner[T ~int](x T) T {
+	return x + T(inner)
+}
+
+func main() {
+	println(total, dropped, name, deep)
+}

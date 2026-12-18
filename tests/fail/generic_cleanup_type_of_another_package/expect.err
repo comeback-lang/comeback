@@ -1,12 +1,3 @@
-error[E0199]: type parameters are not supported yet
-  at fail/generic_cleanup_type_of_another_package/main.cb:8:9
-  |
-8 | func sum[A ~int | files.Fd](a sink A, b sink A) A {
-  |         ^^^^^^^^^^^^^^^^^^^ not supported by this version of cb
-  |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: write the function for the concrete types it is used with
-
 error[E0918]: `a + b` computes an `A`, which only package `example.com/app/files` does
   at fail/generic_cleanup_type_of_another_package/main.cb:9:9
   |
@@ -20,15 +11,6 @@ error[E0918]: `a + b` computes an `A`, which only package `example.com/app/files
 note: `A` may stand for `files.Fd`, and the function is checked once, for every type it may stand for
 note: `files.Fd` has a cleanup method, which runs once for every value of the type, where the value dies. The method counts on what its package put in the value, so the package that declares the type is the one place where a value of it is made out of something else
 help: use what package `example.com/app/files` exports to make a `files.Fd`
-
-error[E0199]: type parameters are not supported yet
-  at fail/generic_cleanup_type_of_another_package/main.cb:12:10
-   |
-12 | func next[B files.Fd](b sink B) B {
-   |          ^^^^^^^^^^^^ not supported by this version of cb
-   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: write the function for the concrete types it is used with
 
 error[E0918]: `b++` computes a `B`, which only package `example.com/app/files` does
   at fail/generic_cleanup_type_of_another_package/main.cb:13:2
@@ -44,15 +26,6 @@ note: `B` may stand for `files.Fd`, and the function is checked once, for every 
 note: `files.Fd` has a cleanup method, which runs once for every value of the type, where the value dies. The method counts on what its package put in the value, so the package that declares the type is the one place where a value of it is made out of something else
 help: use what package `example.com/app/files` exports to make a `files.Fd`
 
-error[E0199]: type parameters are not supported yet
-  at fail/generic_cleanup_type_of_another_package/main.cb:17:10
-   |
-17 | func five[C ~int | files.Fd]() C {
-   |          ^^^^^^^^^^^^^^^^^^^ not supported by this version of cb
-   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: write the function for the concrete types it is used with
-
 error[E0918]: `5` is a constant that would become a `C`, which only package `example.com/app/files` does
   at fail/generic_cleanup_type_of_another_package/main.cb:18:9
    |
@@ -66,15 +39,6 @@ error[E0918]: `5` is a constant that would become a `C`, which only package `exa
 note: `C` may stand for `files.Fd`, and the function is checked once, for every type it may stand for
 note: `files.Fd` has a cleanup method, which runs once for every value of the type, where the value dies. The method counts on what its package put in the value, so the package that declares the type is the one place where a value of it is made out of something else
 help: use what package `example.com/app/files` exports to make a `files.Fd`
-
-error[E0199]: type parameters are not supported yet
-  at fail/generic_cleanup_type_of_another_package/main.cb:21:10
-   |
-21 | func made[D files.Fd](n int) D {
-   |          ^^^^^^^^^^^^ not supported by this version of cb
-   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: write the function for the concrete types it is used with
 
 error[E0918]: `D(n)` makes a `files.Fd` out of an `int`, which only package `example.com/app/files` does
   at fail/generic_cleanup_type_of_another_package/main.cb:22:9
@@ -90,15 +54,6 @@ note: `files.Fd` has a cleanup method, which runs once for every value of the ty
 note: `D` may stand for `files.Fd`, and the function is checked once, for every type its type parameters may stand for
 help: use what package `example.com/app/files` exports to make a `files.Fd`, outside this function
 
-error[E0199]: type parameters are not supported yet
-  at fail/generic_cleanup_type_of_another_package/main.cb:25:12
-   |
-25 | func number[E files.Fd](e sink E) int {
-   |            ^^^^^^^^^^^^ not supported by this version of cb
-   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: write the function for the concrete types it is used with
-
 error[E0918]: `int(e)` turns a `files.Fd` into `int`, which only package `example.com/app/files` does
   at fail/generic_cleanup_type_of_another_package/main.cb:26:9
    |
@@ -111,15 +66,6 @@ error[E0918]: `int(e)` turns a `files.Fd` into `int`, which only package `exampl
    |
 note: `files.Fd` has a cleanup method, which runs once for every value of the type, where the value dies. A value that is turned into `int` dies as that, and the method never runs for it; so the package that declares the type is the one place where a value of it is taken apart
 help: use what package `example.com/app/files` exports to get at what `e` holds
-
-error[E0199]: type parameters are not supported yet
-  at fail/generic_cleanup_type_of_another_package/main.cb:29:12
-   |
-29 | func longer[F ~string | files.Name](f sink F) F {
-   |            ^^^^^^^^^^^^^^^^^^^^^^^^ not supported by this version of cb
-   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: write the function for the concrete types it is used with
 
 error[E0918]: `f + "x"` computes a `F`, which only package `example.com/app/files` does
   at fail/generic_cleanup_type_of_another_package/main.cb:30:9
@@ -135,4 +81,4 @@ note: `F` may stand for `files.Name`, and the function is checked once, for ever
 note: `files.Name` has a cleanup method, which runs once for every value of the type, where the value dies. The method counts on what its package put in the value, so the package that declares the type is the one place where a value of it is made out of something else
 help: use what package `example.com/app/files` exports to make a `files.Name`
 
-cb: found 12 errors; run `cb explain E0199` to read more about the first
+cb: found 6 errors; run `cb explain E0918` to read more about the first

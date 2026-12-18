@@ -1,0 +1,28 @@
+package main
+
+// A function with type parameters stands for one function for each list of type
+// arguments. Used as a value it says which one it is, with every type argument; the
+// arguments of a call do not say it yet.
+func Id[T any](x sink T) T {
+	return x
+}
+
+func Pair[K comparable, V any](k sink K, v sink V) (K, V) {
+	return k, v
+}
+
+func apply(f func(int) int) int {
+	return f(1)
+}
+
+func main() {
+	f := Id
+	n := apply(Id)
+	var g func(int) int = Id
+	a := Id(3)
+	k, v := Pair("k", 2)
+	h := Pair[string]
+	s, t := Pair[string]("k", 2)
+	println(f(1), n, g(1), a, k, v, s, t)
+	h("k", 2)
+}

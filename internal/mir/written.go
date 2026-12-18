@@ -1,5 +1,7 @@
 package mir
 
+import "github.com/comeback-lang/comeback/internal/types"
+
 // Written finds the locals a function writes through: a local that stands for a place
 // or holds the bits of a value, and that some statement assigns a part of, lends for
 // writing or borrows for writing, and every local whose bits such a local was given.
@@ -10,6 +12,8 @@ package mir
 // A function value that is lent to a call, to a function value or to a deferred call
 // is called there, and a call may change what the function captured: lending it counts
 // as writing through the local that holds it.
+//
+// One that is lent to a parameter which only reads it is not called: see OnlyRead.
 func Written(p Program, f Func) []bool {
 	out := make([]bool, len(f.Locals))
 	called := func(arg Arg) bool {
@@ -59,8 +63,8 @@ func Written(p Program, f Func) []bool {
 					// A place that is lent to be written is written when the function
 					// runs. A function value that is lent is called then, which needs
 					// it alone.
-					for _, arg := range s.Passed() {
-						if (arg.Pass == PassInout && arg.Value.Reads()) || called(arg) {
+					for k, arg := range s.Passed() {
+						if (arg.Pass == PassInout && arg.Value.Reads()) || (called(arg) && !OnlyReadHeld(p, s, k)) {
 							mark(arg.Value.Place)
 						}
 					}
@@ -68,8 +72,8 @@ func Written(p Program, f Func) []bool {
 			}
 		}
 		t := block.Term
-		for _, arg := range t.Args {
-			if (arg.Pass == PassInout && arg.Value.Reads()) || called(arg) {
+		for k, arg := range t.Args {
+			if (arg.Pass == PassInout && arg.Value.Reads()) || (called(arg) && !OnlyRead(p, t, k)) {
 				mark(arg.Value.Place)
 			}
 		}
@@ -98,4 +102,52 @@ func Written(p Program, f Func) []bool {
 		}
 	}
 	return out
+}
+
+// OnlyRead reports whether argument k of a call goes to a parameter that only reads
+// what it is lent: a function that is lent to it is not called by the one that takes
+// it, so the lend is a read of the place that holds the function, and needs it no more
+// alone than any other read does.
+//
+// Such a parameter is the receiver of a method on a function type in the default mode,
+// and a parameter of an instance that its template declares with a type parameter: the
+// body was checked with the value as one that is never called. For a call of a
+// function the parameter itself says so; for a call through a function value or an
+// interface value the type of what is called says it (types.Reading).
+func OnlyRead(p Program, t Term, k int) bool {
+	T := p.Types
+	switch t.Kind {
+	case TermCall:
+		if int(t.Func) < 0 || int(t.Func) >= len(p.Funcs) {
+			return false
+		}
+		callee := p.Funcs[t.Func]
+		return k < len(callee.Params) && callee.Locals[callee.Params[k]].ReadOnly
+	case TermCallMethod:
+		if k == 0 || len(t.Args) == 0 {
+			return false
+		}
+		iface := T.Underlying(t.Args[0].Value.Type)
+		if T.Kind(iface) != types.KindInterface || int(t.Slot) < 0 || int(t.Slot) >= T.NumIMethods(iface) {
+			return false
+		}
+		sig := T.IMethod(iface, int(t.Slot)).Sig
+		return k-1 < T.Count(sig) && T.ParamReads(sig, k-1)
+	case TermCallValue:
+		sig := T.Underlying(t.A.Type)
+		return T.Kind(sig) == types.KindFunc && k < T.Count(sig) && T.ParamReads(sig, k)
+	}
+	return false
+}
+
+// OnlyReadHeld reports the same of value k that a function value or a deferred call is
+// given (RvClosure, RvDefer): the function behind the statement takes it in a
+// parameter that only reads it. For a deferred call that is the function the compiler
+// writes to hold the call, whose parameters say what the call itself says.
+func OnlyReadHeld(p Program, s Stmt, k int) bool {
+	if int(s.Func) < 0 || int(s.Func) >= len(p.Funcs) {
+		return false
+	}
+	callee := p.Funcs[s.Func]
+	return k >= 0 && k < len(callee.Params) && callee.Locals[callee.Params[k]].ReadOnly
 }

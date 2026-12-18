@@ -17,7 +17,7 @@ func main() {
 	var e Shown[sets.Point]
 	var f sets.hiddenBox[int]
 	sets.hidden[int](1)
-	println(1)
+	println(d)
 }
 
 type Shown[T interface{ Show() string }] struct{}

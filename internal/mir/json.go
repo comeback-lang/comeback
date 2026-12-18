@@ -75,6 +75,14 @@ func JSON(p Program) string {
 // kind is made of.
 func writeTypeJSON(b *strings.Builder, t types.Table, x types.Type) {
 	kind := t.Kind(x)
+	if kind == types.KindParam {
+		// The table of a program with generic functions still holds their type
+		// parameters, and the types written with them. No function of MIR has a
+		// value of such a type: each is lowered for its type arguments, and the
+		// verifier refuses a local whose type holds a parameter. So the entry is
+		// written as what it is to a reader of MIR, no type of a value.
+		kind = types.KindInvalid
+	}
 	b.WriteString("{\"kind\":" + quoteJSON(typeKindJSON(kind)))
 	switch kind {
 	case types.KindArray:

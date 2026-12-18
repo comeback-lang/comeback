@@ -204,6 +204,12 @@ type Func struct {
 	Locals  []Local
 	Blocks  []Block // block 0 is the entry
 	Flags   []Flag  // the drop flags, which drop elaboration adds
+	// Inst is set for a function that is made of a function with type parameters, and
+	// for a function literal in one: the instance as the program writes it, as in
+	// `Map[int, string]`, and Asked is the list of type arguments that first asked
+	// for it. A message about such a function says which one it is about.
+	Inst  string
+	Asked source.Span
 	// Captures is how many of the first parameters are what a function literal
 	// captured from the functions around it, or the receiver a method value holds:
 	// each stands for a place. A call of the literal where it is written passes them

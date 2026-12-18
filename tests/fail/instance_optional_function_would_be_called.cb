@@ -1,0 +1,52 @@
+package main
+
+// The rule on a function that an instance is lent for reading reaches through one
+// optional, as the rule on a callback does: in an instance a parameter `func(A?)`
+// whose `A` is a `mutating func` only reads the optional it is given, and a function
+// that may call what the optional holds is another type.
+type Step mutating func() int
+
+func counter() Step {
+	n := 0
+	return func() int {
+		n++
+		return n
+	}
+}
+
+func runOpt(s Step?) {
+	if f := &s {
+		println(f())
+	}
+}
+
+func lookOpt(s Step?) {
+}
+
+func EachOpt[A any](xs [](A?), g func(A?)) {
+	for _, v := range &xs {
+		g(v)
+	}
+}
+
+func Nested[A any](xs [](A?), g func(A?)) {
+	Each[A?](xs, g)
+}
+
+func Each[B any](xs []B, g func(B)) {
+	for _, v := range &xs {
+		g(v)
+	}
+}
+
+func Seen[A any](x A?) {
+}
+
+func main() {
+	steps := [](Step?){counter(), counter()}
+	EachOpt[Step](steps, runOpt)
+	Nested[Step](steps, runOpt)
+	EachOpt[Step](steps, Seen[Step])
+	Nested[Step](steps, Seen[Step])
+	EachOpt[int]([](int?){1, none}, func(n int?) { println(n or { 0 }) })
+}

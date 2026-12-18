@@ -923,6 +923,23 @@ func (c *checker) from(node int32) {
 // one type.
 func (c *checker) twins(d *diag.Diagnostic, found types.Type, target types.Type) bool {
 	T := &c.info.Types
+	if found != types.Invalid && target != types.Invalid {
+		if at, apart := T.ReadsApart(found, target); apart && at >= 0 {
+			// The parameter of an instance that its template writes with a type
+			// parameter: lent for reading, which no type says in so many words.
+			sig := T.Underlying(target)
+			if T.Kind(sig) == types.KindOptional {
+				sig = T.Underlying(T.Elem(sig))
+			}
+			held := "`" + c.typeName(T.At(sig, at)) + "`"
+			d.Notes = append(d.Notes,
+				"the two types are written alike, and they are two types: a function of the type that is expected only reads the "+held+" it is given, and never calls it; a function of the type that was found may call it",
+				"the type that is expected comes from a function with type parameters, which declares this parameter with a type parameter: code that is written for every type calls no value of such a type, and holds every function it is given to the same",
+			)
+			d.Help = append(d.Help, "a function that calls the "+held+" it is given is used where the code is written for "+held+" itself, without a type parameter")
+			return true
+		}
+	}
 	if found != types.Invalid && target != types.Invalid && found != target && T.Kind(found) != types.KindNamed && T.Kind(target) != types.KindNamed && c.typeName(found) == c.typeName(target) {
 		// Two types without a name that are written alike: what tells them apart is
 		// a name in them that is not exported, which belongs to the package that
@@ -930,6 +947,15 @@ func (c *checker) twins(d *diag.Diagnostic, found types.Type, target types.Type)
 		if name, a, b := c.toldApart(found, target); name != "" {
 			d.Notes = append(d.Notes, "the two types are written alike, and they are two types: `"+name+"` is not exported, so it is one name in package `"+c.info.Packages[a].Path+"` and another in package `"+c.info.Packages[b].Path+"`")
 			d.Help = append(d.Help, "give the type a name in one package, export it, and use that name in both")
+			return true
+		}
+		if T.HoldsReading(found) != T.HoldsReading(target) || T.HoldsReading(target) {
+			// The mark of a parameter that an instance only reads, deeper in the
+			// types than the function type that is compared.
+			d.Notes = append(d.Notes,
+				"the two types are written alike, and they are two types: in one of them a function type has a parameter that the function only reads and never calls, and in the other the function may call it",
+				"a function type gets such a parameter from a function with type parameters that writes the parameter with a type parameter: code that is written for every type calls no value of such a type; no type that a program writes says so",
+			)
 			return true
 		}
 		return false

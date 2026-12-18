@@ -474,7 +474,10 @@ func MethodsBehind(p mir.Program, iface types.Type, slot int32) implementers {
 	name := T.IMethod(T.Underlying(iface), int(slot)).Name
 	from := T.IMethod(T.Underlying(iface), int(slot)).Pkg
 	for x := types.Type(0); int(x) < T.NumTypes(); x++ {
-		if T.Under(x) == types.KindInterface || T.Implements(x, iface).Kind != types.NoFlaw {
+		if T.Under(x) == types.KindInterface || T.Kind(x) == types.KindParam || T.Implements(x, iface).Kind != types.NoFlaw {
+			// A type parameter has the methods of its constraint and no function
+			// behind them: no value of one exists in a program that is lowered,
+			// where every function is written for its type arguments.
 			continue
 		}
 		sel := T.LookupFrom(x, name, from)

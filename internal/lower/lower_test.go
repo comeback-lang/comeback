@@ -102,3 +102,36 @@ func main() {
 		t.Fatalf("found %d methods named Fire, and expected 2", seen)
 	}
 }
+
+// TestTablesOfTheCheckerAreReadThroughTheView holds the lowerer to one rule: what the
+// checker recorded about a function with type parameters is recorded once, for the
+// parameters, and a function that is lowered for a list of type arguments reads it with
+// the arguments in their place. The methods of subst.go do that; a read of one of the
+// tables anywhere else would hand a type parameter to MIR.
+func TestTablesOfTheCheckerAreReadThroughTheView(t *testing.T) {
+	files, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := 0
+	for _, name := range files {
+		if name == "subst.go" || strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		data, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		read++
+		for i, line := range strings.Split(string(data), "\n") {
+			for _, table := range []string{"Objects", "TypeOf", "Convs", "Selections", "Calls"} {
+				if strings.Contains(line, "l.info."+table+"[") || strings.Contains(line, "range l.info."+table) {
+					t.Errorf("%s:%d reads the table %s of the checker directly; read it through the methods of subst.go", name, i+1, table)
+				}
+			}
+		}
+	}
+	if read == 0 {
+		t.Fatal("no file of the lowerer was read")
+	}
+}

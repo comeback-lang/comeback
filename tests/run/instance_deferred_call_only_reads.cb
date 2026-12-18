@@ -1,0 +1,48 @@
+package main
+
+// A deferred call holds what it is lent until the function returns. A function that
+// is lent to a parameter which only reads it is not called by the deferred call, so it
+// is lent as any other value is: the function may go on using it, and lend it again.
+// That is the case for a parameter of an instance that the template declares with a
+// type parameter, and for the receiver of a method on a function type.
+type Step mutating func() int
+
+func (s Step) Name() string {
+	return "step"
+}
+
+func counter() Step {
+	n := 0
+	return func() int {
+		n++
+		return n
+	}
+}
+
+func Look[A any](x A) {
+	println("look")
+}
+
+func Look2[A any](x A, y A) {
+	println("look twice")
+}
+
+func Run[A any](x A) {
+	defer Look[A](x)
+	defer Look2[A](x, x)
+	Look[A](x)
+}
+
+func Through[A any](x A, g func(A, A)) {
+	defer g(x, x)
+	Look[A](x)
+}
+
+func main() {
+	s := counter()
+	Run[int](1)
+	Run[Step](s)
+	Through[Step](s, Look2[Step])
+	defer println(s.Name())
+	println(s.Name(), s(), s())
+}

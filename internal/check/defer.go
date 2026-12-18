@@ -161,14 +161,27 @@ func (c *checker) deferredError(node int32, keyword source.Span, x operand) {
 func (c *checker) recoveries() {
 	for fi := range c.info.Funcs {
 		f := c.info.Funcs[fi]
+		if f.Of != 0 {
+			// An instance has the body of its template, and is given what was found
+			// about it when the instances are settled.
+			continue
+		}
 		for i, node := range f.Defers {
-			if f.DeferTo[i] < 0 || c.info.Funcs[f.DeferTo[i]].Recovers == 0 {
+			if f.DeferTo[i] < 0 {
+				continue
+			}
+			// What the body of an instance does is known from its template.
+			by := c.info.Funcs[f.DeferTo[i]]
+			if by.Of != 0 {
+				by = c.info.Funcs[by.Of-1]
+			}
+			if by.Recovers == 0 {
 				continue
 			}
 			f.Recovery = node
 			c.info.Funcs[fi] = f
 			c.enterFile(f.File)
-			c.resultsNamed(f, node, c.info.Funcs[f.DeferTo[i]])
+			c.resultsNamed(f, node, by)
 			break
 		}
 	}

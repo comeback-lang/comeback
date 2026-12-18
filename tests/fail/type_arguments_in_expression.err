@@ -7,28 +7,11 @@ error[E0199]: type parameters are not supported yet
 note: this is part of the comeback language, but this version of cb does not compile it yet
 help: declare the type for the concrete types it is used with
 
-error[E0199]: type parameters are not supported yet
-  at fail/type_arguments_in_expression.cb:8:10
-  |
-8 | func Zero[T any]() T {
-  |          ^^^^^^^ not supported by this version of cb
-  |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: write the function for the concrete types it is used with
-
 error[E0199]: type arguments are not supported yet
   at fail/type_arguments_in_expression.cb:14:11
    |
 14 |     p := Pair[string, int]{"a", 1}
    |              ^^^^^^^^^^^^^ not supported by this version of cb
-   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-
-error[E0199]: type arguments are not supported yet
-  at fail/type_arguments_in_expression.cb:15:11
-   |
-15 |     n := Zero[int]()
-   |              ^^^^^ not supported by this version of cb
    |
 note: this is part of the comeback language, but this version of cb does not compile it yet
 
@@ -40,4 +23,4 @@ error[E0199]: type arguments are not supported yet
    |
 note: this is part of the comeback language, but this version of cb does not compile it yet
 
-cb: found 5 errors; run `cb explain E0199` to read more about the first
+cb: found 3 errors; run `cb explain E0199` to read more about the first

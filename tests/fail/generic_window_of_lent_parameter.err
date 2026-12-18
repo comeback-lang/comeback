@@ -1,12 +1,3 @@
-error[E0199]: type parameters are not supported yet
-  at fail/generic_window_of_lent_parameter.cb:10:10
-   |
-10 | func rest[A Ints](a A) A {
-   |          ^^^^^^^^ not supported by this version of cb
-   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: write the function for the concrete types it is used with
-
 error[E0804]: `part` is a window and cannot be returned
   at fail/generic_window_of_lent_parameter.cb:12:9
    |
@@ -22,15 +13,6 @@ help: to keep the elements, copy them into a slice of their own
 12 |     return clone(part)
    |            ++++++    +
 
-error[E0199]: type parameters are not supported yet
-  at fail/generic_window_of_lent_parameter.cb:15:11
-   |
-15 | func grown[B Ints](b inout B) {
-   |           ^^^^^^^^ not supported by this version of cb
-   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: write the function for the concrete types it is used with
-
 error[E0422]: `b` is a window and cannot grow
   at fail/generic_window_of_lent_parameter.cb:16:13
    |
@@ -43,15 +25,6 @@ help: declare the parameter `inout var`: it is then lent the variable that owns 
    |
 15 | func grown[B Ints](b inout var B) {
    |                            +++
-
-error[E0199]: type parameters are not supported yet
-  at fail/generic_window_of_lent_parameter.cb:19:11
-   |
-19 | func whole[C Ints](c inout C, d sink C) {
-   |           ^^^^^^^^ not supported by this version of cb
-   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: write the function for the concrete types it is used with
 
 error[E0806]: `c` is a window of the caller's slice, and cannot be given another value
   at fail/generic_window_of_lent_parameter.cb:20:2
@@ -68,15 +41,6 @@ help: declare the parameter `inout var`: it is then lent the variable that owns 
 19 | func whole[C Ints](c inout var C, d sink C) {
    |                            +++
 
-error[E0199]: type parameters are not supported yet
-  at fail/generic_window_of_lent_parameter.cb:23:10
-   |
-23 | func kept[D Ints](d D) []D {
-   |          ^^^^^^^^ not supported by this version of cb
-   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: write the function for the concrete types it is used with
-
 error[E0701]: `d` cannot be stored in a slice: that would move it out of the parameter `d`, which the caller lent
   at fail/generic_window_of_lent_parameter.cb:25:18
    |
@@ -90,4 +54,4 @@ note: `D` stands for any type its constraint admits, and its constraint lists a 
 help: to store a copy of its own, write `clone(d)`
 help: to take the caller's value over, declare the parameter `sink`
 
-cb: found 8 errors; run `cb explain E0199` to read more about the first
+cb: found 4 errors; run `cb explain E0804` to read more about the first

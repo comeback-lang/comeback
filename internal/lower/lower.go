@@ -43,8 +43,17 @@ type lowerer struct {
 
 	// The function being lowered. fn is its index among the functions of the checker,
 	// or -1 for the function that gives the package variables their values.
-	fn      int32
-	f       mir.Func
+	fn int32
+	f  mir.Func
+	// from and to are the type parameters and the type arguments that the tables of
+	// the checker are read under, for an instance (see enter); root is that instance,
+	// or -1. instAt finds an instance by its template and its type arguments, and
+	// litCopy the entry that an instance has for a literal of its template.
+	from    []types.Type
+	to      []types.Type
+	root    int32
+	instAt  map[string]int32
+	litCopy map[int64]int32
 	cur     int32           // the block statements are added to
 	locals  map[int32]int32 // the object of a variable to its local
 	jumps   map[int32]jump  // a loop or switch statement to its blocks
@@ -147,6 +156,21 @@ func Lower(tree syntax.Tree, info check.Info, turns bool) mir.Program {
 		}
 	}
 	l.funcAt, l.lits, l.litAt, l.thunks = []int32{}, map[int32][]capture{}, map[int32]int32{}, map[string]int32{}
+	l.from, l.to, l.root = []types.Type{}, []types.Type{}, -1
+	l.instAt, l.litCopy = map[string]int32{}, map[int64]int32{}
+	for fi, f := range info.Funcs {
+		switch {
+		case f.Lit && f.Of == 0:
+			// A literal of a template too: the body of an instance finds its own
+			// through it.
+			l.litAt[f.Decl] = int32(fi)
+		case f.Of == 0 || !f.Live:
+		case f.Lit:
+			l.litCopy[litKey(info.Root(int32(fi)), f.Of-1)] = int32(fi)
+		default:
+			l.instAt[check.InstKey(f.Of-1, f.TArgs)] = int32(fi)
+		}
+	}
 	l.valueName = map[string]string{}
 	l.pins, l.copied = map[int32]bool{}, map[int32]bool{}
 	l.given, l.held = map[int32][]int32{}, map[int32]int32{}
@@ -202,13 +226,31 @@ func Lower(tree syntax.Tree, info check.Info, turns bool) mir.Program {
 		numbered[at]++
 	}
 	names := map[int32]string{}
+	instNames := map[string]bool{}
 	inside := map[int32]int{}
-	for fi, cf := range info.Funcs {
-		if cf.Abstract {
+	for fi := range info.Funcs {
+		if !info.Compiled(int32(fi)) {
+			// A signature without a body, a template, or an instance that nothing
+			// reaches.
 			l.funcAt = append(l.funcAt, -1)
 			continue
 		}
+		l.enter(int32(fi))
+		cf := l.self(int32(fi))
 		name := l.prefix(cf.Pkg) + "." + cf.Name
+		if cf.Of != 0 && !cf.Lit {
+			// Two lists of type arguments may be written alike and be two lists: a
+			// type declared in two functions, a struct without a name in two
+			// packages, a function type that an instance made beside the one the
+			// program writes. Each instance is a function of its own, with a name of
+			// its own; the literals in it are named after it.
+			name = l.prefix(cf.Pkg) + "." + l.instName(cf)
+			first := name
+			for n := 2; instNames[name]; n++ {
+				name = first + "$" + strconv.Itoa(n)
+			}
+			instNames[name] = true
+		}
 		if cf.Method {
 			name = l.prefix(cf.Pkg) + "." + info.Types.Name(cf.RecvType) + "." + cf.Name
 		}
@@ -226,18 +268,26 @@ func Lower(tree syntax.Tree, info check.Info, turns bool) mir.Program {
 			}
 			inside[cf.Outer]++
 			name = outer + ".func" + strconv.Itoa(inside[cf.Outer])
-			l.litAt[cf.Decl] = int32(fi)
 			l.lits[int32(fi)] = l.effective(cf)
 			if l.initial(int32(fi)) {
 				l.lits[int32(fi)] = l.lentGlobals(cf.Decl, l.lits[int32(fi)])
 			}
-		} else if len(l.prog.Funcs) != fi {
+		} else if len(l.prog.Funcs) != fi && cf.Of == 0 {
 			broken("a function the file declares after a signature without a body")
 		}
 		names[int32(fi)] = name
 		l.funcAt = append(l.funcAt, int32(len(l.prog.Funcs)))
-		l.prog.Funcs = append(l.prog.Funcs, l.signature(name, cf, l.lits[int32(fi)]))
+		made := l.signature(name, cf, l.lits[int32(fi)])
+		if root := info.Root(int32(fi)); cf.Of != 0 && root >= 0 && info.Funcs[root].Of != 0 {
+			// What a message says about the function, or about a literal in it.
+			made.Inst = info.Funcs[root].Name
+			if asked := info.Funcs[root].Asked; asked != 0 {
+				made.Asked = tree.Node(asked).Span
+			}
+		}
+		l.prog.Funcs = append(l.prog.Funcs, made)
 	}
+	l.enter(-1)
 	if info.Main >= 0 {
 		l.prog.Main = l.funcAt[info.Main]
 	}
@@ -257,7 +307,7 @@ func Lower(tree syntax.Tree, info check.Info, turns bool) mir.Program {
 	// Which results a deferred literal is handed through a holder is found first: it says
 	// what the literal takes.
 	for fi, cf := range info.Funcs {
-		if !cf.Abstract && !cf.Extern && len(cf.Defers) > 0 {
+		if info.Compiled(int32(fi)) && !cf.Extern && len(cf.Defers) > 0 {
 			l.handed(int32(fi))
 		}
 	}
@@ -265,7 +315,7 @@ func Lower(tree syntax.Tree, info check.Info, turns bool) mir.Program {
 	// whether it writes what it captured is read from its body, and decides how the
 	// function around it hands the captured places over.
 	for fi := len(info.Funcs) - 1; fi >= 0; fi-- {
-		if info.Funcs[fi].Lit {
+		if info.Funcs[fi].Lit && info.Compiled(int32(fi)) {
 			l.function(int32(fi))
 			l.settleCaptures(int32(fi))
 		}
@@ -274,7 +324,7 @@ func Lower(tree syntax.Tree, info check.Info, turns bool) mir.Program {
 		switch {
 		case cf.Extern:
 			l.extern(int32(fi))
-		case !cf.Abstract && !cf.Lit:
+		case !cf.Lit && info.Compiled(int32(fi)):
 			l.function(int32(fi))
 		}
 	}
@@ -327,7 +377,7 @@ func (l *lowerer) signature(name string, cf check.Func, caps []capture) mir.Func
 	}
 	f.Captures = int32(len(caps))
 	add := func(obj int32, kind mir.LocalKind) int32 {
-		o := l.info.Objects[obj]
+		o := l.obj(obj)
 		local := mir.Local{Kind: kind, Name: o.Name, Type: o.Type, Span: f.Span}
 		if o.Ident != 0 {
 			local.Span = l.tree.Node(o.Ident).Span
@@ -352,6 +402,11 @@ func (l *lowerer) signature(name string, cf check.Func, caps []capture) mir.Func
 				// says that the place which holds the function is written. The same
 				// holds for an optional of a function, `type Hook (mutating func())?`.
 				if cf.Method && cf.Recv == obj && (l.info.Types.Under(o.Type) == types.KindFunc || l.info.Types.HoldsMutating(o.Type)) {
+					local.ReadOnly = true
+				}
+				// So is a parameter of an instance that the template writes with a
+				// type parameter: code checked for every type calls none.
+				if o.NoCall {
 					local.ReadOnly = true
 				}
 			}
@@ -416,7 +471,8 @@ func (l *lowerer) extern(fi int32) {
 
 // body is function with the results that are returned by name as answers has them.
 func (l *lowerer) body(fi int32) {
-	cf := l.info.Funcs[fi]
+	l.enter(fi)
+	cf := l.self(fi)
 	l.fn = fi
 	l.f = l.prog.Funcs[l.funcAt[fi]]
 	l.locals = map[int32]int32{}
@@ -525,6 +581,7 @@ func (l *lowerer) prefix(pkg int32) string {
 func (l *lowerer) initializer(at int32, pkg int32) {
 	span := l.tree.Node(l.tree.Files[l.info.Packages[pkg].Files[0]].Root).Span
 	l.fn = -1
+	l.enter(-1)
 	l.f = mir.Func{Pkg: pkg, File: int32(l.info.Packages[pkg].Files[0]), Name: l.prefix(pkg) + ".$init", Span: span, Params: []int32{}, Results: []int32{}, Locals: []mir.Local{}, Blocks: []mir.Block{}}
 	l.locals = map[int32]int32{}
 	l.jumps = map[int32]jump{}
@@ -567,7 +624,7 @@ func (l *lowerer) initializer(at int32, pkg int32) {
 // namesResults reports whether a function gives its results names. Either all of them
 // have one or none has.
 func (l *lowerer) namesResults(cf check.Func) bool {
-	return len(cf.Results) > 0 && l.info.Objects[cf.Results[0]].Name != ""
+	return len(cf.Results) > 0 && l.obj(cf.Results[0]).Name != ""
 }
 
 // finish ends the function: a block that control can still leave returns, or is
@@ -975,7 +1032,7 @@ func (l *lowerer) span(node int32) source.Span {
 // typeOf returns the type of an expression. A constant nothing gave a type has the
 // default type of its kind.
 func (l *lowerer) typeOf(node int32) types.Type {
-	return l.info.Types.Default(l.info.TypeOf[node])
+	return l.info.Types.Default(l.nodeType(node))
 }
 
 func (l *lowerer) under(t types.Type) types.Kind {
@@ -1020,7 +1077,7 @@ func (l *lowerer) variable(obj int32) mir.Place {
 		return mir.LocalPlace(local)
 	}
 	// A variable declared in the body: it gets its local when it is first met.
-	o := l.info.Objects[obj]
+	o := l.obj(obj)
 	local := mir.Local{Kind: mir.LocalVar, Name: o.Name, Type: o.Type, Span: l.f.Span}
 	if o.Ident != 0 {
 		local.Span = l.span(o.Ident)

@@ -998,7 +998,8 @@ func Implementing(p Program, iface types.Type, slot int32) ([]int32, bool) {
 	wanted := T.IMethod(u, int(slot)).Name
 	for at := 0; at < T.NumTypes(); at++ {
 		x := types.Type(at)
-		if T.Kind(T.Underlying(x)) == types.KindInterface {
+		if T.Kind(T.Underlying(x)) == types.KindInterface || T.Kind(x) == types.KindParam {
+			// No value of a type parameter exists in MIR, so none is behind a call.
 			continue
 		}
 		fits := true
@@ -1176,6 +1177,39 @@ func (c *staleCheck) unnamed(t Term) {
 	for i, arg := range t.Args {
 		c.unnamedIn(i, arg, uses)
 	}
+}
+
+// readsArg reports whether argument i of a call goes to a parameter that only reads it,
+// so that a function lent there is not called: the receiver of a method on a function
+// type, or a parameter of an instance that its template wrote with a type parameter.
+// The parameter of the function says so, or the type of the value that is called. The
+// test is written here and not shared with the ownership checker, which decides the
+// same thing: one mistake in either is found by the other. That the body keeps to it
+// is checked where the body is followed (see lentToCall).
+func (c *staleCheck) readsArg(t Term, i int) bool {
+	T := c.p.Types
+	switch t.Kind {
+	case TermCall:
+		if t.Func < 0 || int(t.Func) >= len(c.p.Funcs) {
+			return false
+		}
+		callee := c.p.Funcs[t.Func]
+		return i < len(callee.Params) && callee.Locals[callee.Params[i]].ReadOnly
+	case TermCallMethod:
+		if i == 0 || len(t.Args) == 0 || T.Under(t.Args[0].Value.Type) != types.KindInterface {
+			return false
+		}
+		iface := T.Underlying(t.Args[0].Value.Type)
+		if t.Slot < 0 || int(t.Slot) >= T.NumIMethods(iface) {
+			return false
+		}
+		sig := T.IMethod(iface, int(t.Slot)).Sig
+		return i-1 < T.Count(sig) && T.ParamReads(sig, i-1)
+	case TermCallValue:
+		sig := T.Underlying(t.A.Type)
+		return T.Kind(sig) == types.KindFunc && i < T.Count(sig) && T.ParamReads(sig, i)
+	}
+	return false
 }
 
 // unnamedIn checks one argument of a call, or of a call that is held back, against
@@ -2412,6 +2446,16 @@ func (c *staleCheck) wholeOf(fn int32, i int) bool {
 	return f.Locals[f.Params[i]].Whole
 }
 
+// readsOf reports whether parameter i of a function only reads what it is lent, so
+// that a function which is lent to it is not called. Written here, as readsArg is.
+func (c *staleCheck) readsOf(fn int32, i int) bool {
+	if fn < 0 || int(fn) >= len(c.p.Funcs) {
+		return false
+	}
+	f := c.p.Funcs[fn]
+	return i >= 0 && i < len(f.Params) && f.Locals[f.Params[i]].ReadOnly
+}
+
 // wholeArg reports the same of argument i of a call: by the function that is called,
 // by the type of a function value, or by the method an interface asks for.
 func (c *staleCheck) wholeArg(t Term, i int) bool {
@@ -2571,13 +2615,17 @@ func (c *staleCheck) say(key string, text string) {
 // function type that is lent to be written, as a function literal is lent the
 // variable it calls: the callee calls the function value or gives the variable
 // another one, and neither writes what the value only reads.
-func (c *staleCheck) alone(args []Arg, whole func(i int) bool) {
+//
+// reads says of an argument that the parameter it goes to only reads it: a function
+// value that is lent there is not called, and is an argument like any other that is
+// lent for reading.
+func (c *staleCheck) alone(args []Arg, whole func(i int) bool, reads func(i int) bool) {
 	for i, arg := range args {
 		if !arg.Value.Reads() {
 			continue
 		}
 		gives := arg.Value.Kind == OperandMove && c.wholeDep(arg.Value.Place) < 0
-		calls := arg.Pass == PassLend && Mutates(c.p, c.f, arg.Value)
+		calls := arg.Pass == PassLend && Mutates(c.p, c.f, arg.Value) && !reads(i)
 		if arg.Pass != PassInout && !gives && !calls {
 			continue
 		}
@@ -2777,7 +2825,7 @@ func (c *staleCheck) stmtStep(s Stmt) {
 		}
 	case RvClosure, RvDefer:
 		// The function reaches everything it is given at once when it runs.
-		c.alone(s.Passed(), func(i int) bool { return c.wholeOf(s.Func, i) })
+		c.alone(s.Passed(), func(i int) bool { return c.wholeOf(s.Func, i) }, func(i int) bool { return c.readsOf(s.Func, i) })
 		if s.Rv == RvDefer && s.Func >= 0 && int(s.Func) < len(c.names.byFunc) {
 			// A call that is held back lends what it is given until it runs.
 			for i, arg := range s.Passed() {
@@ -2926,7 +2974,7 @@ func (c *staleCheck) termStep(t Term, edge func(to int32)) {
 			edge(to)
 		}
 	case TermCall, TermCallMethod, TermCallValue:
-		c.alone(t.Args, func(i int) bool { return c.wholeArg(t, i) })
+		c.alone(t.Args, func(i int) bool { return c.wholeArg(t, i) }, func(i int) bool { return c.readsArg(t, i) })
 		c.unnamed(t)
 		captures := 0
 		if t.Kind == TermCall && t.Func >= 0 && int(t.Func) < len(c.p.Funcs) {
@@ -2938,8 +2986,9 @@ func (c *staleCheck) termStep(t Term, edge func(to int32)) {
 		}
 		for i, arg := range t.Args {
 			c.moved(arg.Value)
-			if arg.Pass == PassLend && arg.Value.Reads() && Mutates(c.p, c.f, arg.Value) {
-				// A function that is lent may be called.
+			if arg.Pass == PassLend && arg.Value.Reads() && Mutates(c.p, c.f, arg.Value) && !c.readsArg(t, i) {
+				// A function that is lent may be called, unless the parameter it
+				// goes to only reads it.
 				c.called(arg.Value.Place)
 			}
 			if arg.Pass == PassInout && arg.Value.Reads() {

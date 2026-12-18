@@ -1,0 +1,2 @@
+panic: boom
+  at instance_deferred_method_gets_no_panic.cb:37:3, in main.plain

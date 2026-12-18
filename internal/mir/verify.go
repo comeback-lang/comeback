@@ -172,6 +172,17 @@ func (v *verifier) asksMore(from types.Type, to types.Type) bool {
 		default:
 			return false
 		}
+		// A function that only reads a function it is lent stands where one that
+		// may call it is asked for: whoever calls through to lends the function
+		// alone, which a function that never calls it can always be given. The
+		// other way round a function that may call would be lent one for reading.
+		switch {
+		case T.ParamReads(a, i) == T.ParamReads(b, i):
+		case T.ParamReads(a, i):
+			more = true
+		default:
+			return false
+		}
 	}
 	return more
 }
@@ -189,6 +200,11 @@ func (v *verifier) function() {
 	for i, l := range v.f.Locals {
 		if l.Type == types.Invalid || T.IsUntyped(l.Type) || T.Kind(l.Type) == types.KindTuple {
 			v.fail("local _" + strconv.Itoa(i) + " has the type " + v.name(l.Type))
+		}
+		if T.Mentions(l.Type) {
+			// A function with type parameters is lowered once for each list of type
+			// arguments, with the arguments in the place of the parameters.
+			v.fail("local _" + strconv.Itoa(i) + " has the type " + v.name(l.Type) + ", which holds a type parameter")
 		}
 		// A local that holds the bits of a value it does not own holds a copy of
 		// them. A parameter is the exception: a value with a cell reaches it as the
@@ -1284,6 +1300,12 @@ func (v *verifier) closure(s Stmt, dest types.Type) {
 		// so: a caller through any other type may lend a window.
 		if param.Whole && !T.ParamWhole(sig, i) {
 			v.fail("parameter " + strconv.Itoa(i+1) + " of " + callee.Name + " is the variable that owns a slice, and " + v.name(dest) + " lends it as a slice that keeps its length")
+		}
+		// A function that may call what it is lent is a value only of a type that
+		// lets it: a caller through a type that marks the parameter as only read
+		// lends a function that others reach.
+		if T.ParamReads(sig, i) && !param.ReadOnly {
+			v.fail("parameter " + strconv.Itoa(i+1) + " of " + callee.Name + " may call the function it is lent, and " + v.name(dest) + " lends it for reading only")
 		}
 	}
 	for i, r := range callee.Results {

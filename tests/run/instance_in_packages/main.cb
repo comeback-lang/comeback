@@ -1,0 +1,60 @@
+package main
+
+import "example.com/app/lists"
+
+type Name string
+
+func (n Name) Show() string {
+	return string(n)
+}
+
+// An instance of a function of another package is asked for by `pkg.F[A]`, called or
+// used as a value, and is compiled once however many packages ask for it.
+//
+// first and shown are written before what their values read: the instance
+// `scaled[int]` reads `factor`, and `shows[Marked]` calls a method of its type
+// argument that reads `mark`. Both are initialized first.
+var first = lists.Min[int](3, 2) + scaled[int](1) + lists.Above[int](0)
+
+var shown = shows[Marked]("n")
+
+var factor = made("factor", 100)
+
+var mark = made("mark", 7)
+
+func made(what string, n int) int {
+	println("main:", what)
+	return n
+}
+
+func scaled[T ~int](x T) T {
+	return x * T(factor)
+}
+
+func shows[T lists.Shown](x T) string {
+	return x.Show()
+}
+
+type Marked string
+
+func (m Marked) Show() string {
+	println(mark)
+	return string(m)
+}
+
+func main() {
+	println(first, shown, shows[Marked]("m"))
+	println(lists.Min[string]("b", "a"), lists.Min[float64](1.5, 2.5))
+	words := lists.Map[int, string]([]int{1, 2}, func(n int) string {
+		if n == 1 {
+			return "one"
+		}
+		return "more"
+	})
+	println(len(words), words[0], words[1])
+	println(lists.Told[Name]("x"))
+	s, n := lists.Twice[[]int]([]int{1, 2, 3})
+	println(len(s), n)
+	f := lists.Min[int]
+	println(f(9, 8), lists.Above[int64](5))
+}

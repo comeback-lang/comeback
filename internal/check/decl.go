@@ -18,6 +18,7 @@ import (
 // file of the package they are written. The files come in the order of their names.
 func (c *checker) collect() []int32 {
 	methods := []int32{}
+	templates := []int32{}
 	order := []int{}
 	for _, p := range c.info.Packages {
 		order = append(order, p.Files...)
@@ -50,18 +51,12 @@ func (c *checker) collect() []int32 {
 					}
 				}
 			case syntax.NodeBad:
-				// A function with type parameters, left out as a declaration: no use
-				// finds it yet. It is a template, whose signature and body are checked
-				// as they are written.
-				g := c.gFuncs[index]
-				if g == 0 || decl.B == 0 || decl.C == 0 || decl.Flag&syntax.FlagExtern != 0 {
-					continue
+				// A function with type parameters: a template. It gets its place
+				// after every function that is compiled as it is written (see
+				// below).
+				if g := c.gFuncs[index]; g != 0 && decl.B != 0 && decl.C != 0 && decl.Flag&syntax.FlagExtern == 0 {
+					templates = append(templates, index, int32(fi))
 				}
-				name := c.tree.Name(decl.A)
-				fi := int32(len(c.info.Funcs))
-				obj := c.add(Object{Kind: ObjFunc, Name: name, Ident: decl.A, Func: fi, Used: true})
-				c.info.Funcs = append(c.info.Funcs, Func{Decl: index, Object: obj, Name: name, Pkg: c.at, File: c.file, Unsafe: decl.Flag&syntax.FlagUnsafe != 0, generic: g})
-				c.info.Ref[decl.A] = obj
 			case syntax.NodeFuncDecl:
 				extern := decl.Flag&syntax.FlagExtern != 0
 				if extern && c.externReserved(index) {
@@ -108,6 +103,30 @@ func (c *checker) collect() []int32 {
 				}
 			}
 		}
+	}
+	// The templates: functions with type parameters, whose signature and body are
+	// checked as they are written, and for which no code is made. They come after
+	// the functions above, which keep the places that the methods in the table of
+	// types go by.
+	for i := 0; i+1 < len(templates); i += 2 {
+		index := templates[i]
+		decl := c.tree.Node(index)
+		c.enterFile(templates[i+1])
+		c.current = c.pkg
+		name := c.tree.Name(decl.A)
+		fi := int32(len(c.info.Funcs))
+		obj := c.add(Object{Kind: ObjFunc, Name: name, Ident: decl.A, Func: fi, Used: true})
+		c.info.Funcs = append(c.info.Funcs, Func{Decl: index, Object: obj, Name: name, Pkg: c.at, File: c.file, Unsafe: decl.Flag&syntax.FlagUnsafe != 0, generic: c.gFuncs[index]})
+		c.info.Ref[decl.A] = obj
+		if c.leftOut[c.leftKey(c.at, name)] {
+			// Still reported as a whole (see generics): no use finds it.
+			continue
+		}
+		c.declare(obj)
+	}
+	if len(order) > 0 {
+		c.enterFile(int32(order[len(order)-1]))
+		c.current = c.pkg
 	}
 	c.reservedNames()
 	c.declareError()
@@ -1667,6 +1686,9 @@ func (c *checker) typeOf(node int32) types.Type {
 		} else if c.takesNone(node, args) {
 			return types.Invalid
 		}
+		if c.valueWithList(node) {
+			return types.Invalid
+		}
 		c.notYet(source.Span{Start: c.span(n.A).End, End: n.Span.End}, "type arguments", []string{})
 		return types.Invalid
 	case syntax.NodeIndex:
@@ -1894,7 +1916,8 @@ func (c *checker) arrayLength(node int32) (int64, bool) {
 func (c *checker) bodies() {
 	for fi := int32(0); fi < int32(len(c.info.Funcs)); fi++ {
 		f := c.info.Funcs[fi]
-		if f.Abstract || f.Lit || f.Extern || (f.Sig == types.Invalid && c.info.Objects[f.Object].state != resolved) {
+		if f.Abstract || f.Lit || f.Extern || f.Of != 0 || (f.Sig == types.Invalid && c.info.Objects[f.Object].state != resolved) {
+			// An instance has the body of its template, which is checked once.
 			continue
 		}
 		decl := c.tree.Node(f.Decl)

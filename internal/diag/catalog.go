@@ -187,6 +187,9 @@ const (
 	UnsatisfiedConstraint = "E1403"
 	TypeArgCount          = "E1404"
 	EmbeddedParam         = "E1405"
+	GenericNotValue       = "E1406"
+	TypeTooDeep           = "E1407"
+	TypeNotFormed         = "E1408"
 )
 
 // Entry is the long explanation of one code, as `cb explain` prints it.
@@ -6062,6 +6065,100 @@ Give the field a name, and call the methods that the constraint lists through it
         w := struct{ value T }{x}
         return w.value.Name()
     }
+`},
+	{GenericNotValue, "a function with type parameters used as a value without type arguments", `
+A function that is declared with type parameters stands for one function for each list
+of type arguments: Map[int, string] and Map[string, bool] are two functions, with two
+types. A value is one of them, so the name alone is no value. Where the function is
+called, cb can work the type arguments out from the arguments of the call; where it is
+stored or passed on there are none to read, and the list is written.
+
+Example of the mistake:
+
+    func Max[T int | float64](a, b T) T {
+        if a > b {
+            return a
+        }
+        return b
+    }
+
+    func main() {
+        pick := Max
+        println(pick(1, 2))
+    }
+
+Say which function is meant:
+
+    pick := Max[int]
+`},
+	{TypeTooDeep, "a type argument that grows without end", `
+cb makes one function for each list of type arguments that the program uses. A function
+with type parameters that calls itself with a larger type each time asks for a new
+function at every step: for a slice of T, then a slice of slices of T, and so on without
+end. cb stops when a type argument is more than 64 types deep, and shows the first steps.
+
+Example of the mistake:
+
+    func Nest[T any](depth int, x sink T) int {
+        if depth == 0 {
+            return 0
+        }
+        return 1 + Nest[[]T](depth-1, []T{x})
+    }
+
+    func main() {
+        println(Nest[int](3, 1))
+    }
+
+The call would stop when it runs, since depth counts down; which functions a program
+needs is decided when it is compiled, and there the chain has no end. Call the function
+with a type argument that stays what it is, and keep what grows in a value:
+
+    func Nest[T any](depth int, xs sink []T) int {
+        if depth == 0 {
+            return len(xs)
+        }
+        return 1 + Nest[T](depth-1, xs)
+    }
+`},
+	{TypeNotFormed, "type arguments that make a type the language does not have", `
+A function with type parameters is checked once, as it is written, and a body that passes
+is good for every type argument its constraints admit. One thing remains for each use: the
+types that the type arguments make must be types of the language. A result type T ! E
+needs a value and an error that can be told apart, and a value has a largest size. A
+declaration that writes T ! error is fine; used with error for T it would need the type
+error ! error, which nobody can write either.
+
+Example of the mistake:
+
+    type Failed struct{}
+
+    func (f Failed) Error() string {
+        return "failed"
+    }
+
+    func Try[T any](x sink T, ok bool) T ! error {
+        if !ok {
+            return Failed{}
+        }
+        return x
+    }
+
+    func main() {
+        var cause error = Failed{}
+        e := Try[error](cause, true) or { return }
+        println(e.Error())
+    }
+
+The message points at the type arguments, and shows the place in the declaration where
+the type is written. Use a type argument that the declaration can take: here a struct
+that holds the error.
+
+    type Cause struct {
+        err error
+    }
+
+    c := Try[Cause](Cause{err: cause}, true) or { return }
 `},
 }
 

@@ -1,12 +1,3 @@
-error[E0199]: type parameters are not supported yet
-  at fail/generic_switch_needs_default.cb:15:10
-   |
-15 | func same[A comparable](a A, b A) int {
-   |          ^^^^^^^^^^^^^^ not supported by this version of cb
-   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: write the function for the concrete types it is used with
-
 error[E1204]: this `switch` on an `A` needs a `default`: `A` may stand for a closed enum
   at fail/generic_switch_needs_default.cb:16:9
    |
@@ -20,15 +11,6 @@ help: add a `default`
    |
 19 |     default:
    |     ++++++++
-
-error[E0199]: type parameters are not supported yet
-  at fail/generic_switch_needs_default.cb:23:11
-   |
-23 | func shade[B Shade](a B, b B) int {
-   |           ^^^^^^^^^ not supported by this version of cb
-   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: write the function for the concrete types it is used with
 
 error[E1204]: this `switch` on a `B` needs a `default`: `B` may stand for a closed enum
   at fail/generic_switch_needs_default.cb:24:9
@@ -44,4 +26,4 @@ help: add a `default`
 27 |     default:
    |     ++++++++
 
-cb: found 4 errors; run `cb explain E0199` to read more about the first
+cb: found 2 errors; run `cb explain E1204` to read more about the first

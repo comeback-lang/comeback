@@ -113,9 +113,9 @@ func (l *lowerer) stays(node int32, list int32, i int, result int32) bool {
 	if local, known := l.locals[obj]; !known || local != result {
 		return false
 	}
-	results := l.info.Funcs[l.fn].Results
+	results := l.self(l.fn).Results
 	uses := func(j int) bool {
-		return l.names(l.tree.ListAt(list, j), obj) && !l.info.Types.IsCopy(l.info.Objects[results[j]].Type)
+		return l.names(l.tree.ListAt(list, j), obj) && !l.info.Types.IsCopy(l.obj(results[j]).Type)
 	}
 	for j := 0; j < i; j++ {
 		if uses(j) {

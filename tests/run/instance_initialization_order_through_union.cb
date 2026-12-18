@@ -1,0 +1,42 @@
+package main
+
+// A type argument that is a union with a method: a call of the method goes to the
+// member the value holds, so a package variable whose value comes from the instance
+// is initialized after what the methods of every member read.
+type Shower interface {
+	Show() string
+}
+
+type M int
+
+func (m M) Show() string {
+	return late
+}
+
+type M2 int
+
+func (m M2) Show() string {
+	return "m2"
+}
+
+type U interface {
+	M | M2
+	Show() string
+}
+
+var first = viaParam[U](M(1))
+
+var late = made("late")
+
+func made(what string) string {
+	println("made", what)
+	return what
+}
+
+func viaParam[T Shower](x T) string {
+	return "[" + x.Show() + "]"
+}
+
+func main() {
+	println(first)
+}

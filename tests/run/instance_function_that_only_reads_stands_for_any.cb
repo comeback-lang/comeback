@@ -1,0 +1,65 @@
+package main
+
+// A function of an instance that only reads the function it is lent stands wherever
+// a function that may call it is asked for: in a variable, a field, a slice beside a
+// function that calls, a conversion to a declared type, and as a result.
+type Step mutating func() int
+
+func counter() Step {
+	n := 0
+	return func() int {
+		n++
+		return n
+	}
+}
+
+func run(s Step) {
+	println("run", s())
+}
+
+func Hold[A any](x A) int {
+	return 7
+}
+
+func Look[A any](x A) {
+	println("look")
+}
+
+type Fn func(Step)
+
+type Box struct {
+	g func(Step)
+}
+
+func pick(first bool) func(Step) {
+	if first {
+		return Look[Step]
+	}
+	return run
+}
+
+func main() {
+	s := counter()
+	var h func(Step) int = Hold[Step]
+	println(h(s))
+	m := Look[Step]
+	var k func(Step)
+	k = m
+	k(s)
+	var o (func(Step))? = Look[Step]
+	if f := &o {
+		f(s)
+	}
+	var f Fn = Look[Step]
+	f(s)
+	Fn(Look[Step])(s)
+	b := Box{g: Look[Step]}
+	b.g(s)
+	both := []func(Step){Look[Step], run}
+	for _, g := range &both {
+		g(s)
+	}
+	pick(true)(s)
+	pick(false)(s)
+	println(s())
+}

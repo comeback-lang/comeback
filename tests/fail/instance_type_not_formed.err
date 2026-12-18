@@ -1,0 +1,50 @@
+error[E1408]: `Try[error]` needs the type `error ! error`, whose value and error cannot be told apart
+  at fail/instance_type_not_formed.cb:42:7
+   |
+13 | func Try[T any](x sink T, ok bool) T ! error {
+   |         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ the signature of `Try` is written here, and in `Try[error]` `T` is `error`
+  ...
+42 |     e := Try[error](cause, true) or { return }
+   |          ^^^^^^^^^^ these type arguments make the type `error ! error`
+   |
+note: where a `T ! E` is expected, a `T` is the value and an `E` is the error, with no keyword to say which; so neither type may be assignable to the other
+help: use a type argument that no error can be stored in and that cannot be stored as one: a struct that holds the value, for one
+
+error[E1408]: `Try[any]` needs the type `any ! error`, whose value and error cannot be told apart
+  at fail/instance_type_not_formed.cb:44:10
+   |
+13 | func Try[T any](x sink T, ok bool) T ! error {
+   |         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ the signature of `Try` is written here, and in `Try[any]` `T` is `any`
+  ...
+44 |     println(Outer[any](1))
+   |             ^^^^^^^^^^ these type arguments make the type `any ! error`
+   |
+note: where a `T ! E` is expected, a `T` is the value and an `E` is the error, with no keyword to say which; so neither type may be assignable to the other
+note: the type arguments reach `Try` through `Outer[any]`, which asks for `Try[any]`
+help: use a type argument that no error can be stored in and that cannot be stored as one: a struct that holds the value, for one
+
+error[E1408]: `Inside[Failed]` needs the type `Failed ! Failed`, whose value and error cannot be told apart
+  at fail/instance_type_not_formed.cb:45:10
+   |
+28 |     var r T ! Failed = x
+   |         ~ `T ! Failed` is written here, and in `Inside[Failed]` `T` is `Failed`
+  ...
+45 |     println(Inside[Failed](Failed{}))
+   |             ^^^^^^^^^^^^^^ these type arguments make the type `Failed ! Failed`
+   |
+note: where a `T ! E` is expected, a `T` is the value and an `E` is the error, with no keyword to say which; so neither type may be assignable to the other
+help: use a type argument that no error can be stored in and that cannot be stored as one: a struct that holds the value, for one
+
+error[E1408]: `Big[int]` needs the type `[1073741824][1048576]int`, whose values are too large
+  at fail/instance_type_not_formed.cb:47:10
+   |
+36 |     var a [1 << 30][1 << 20]T
+   |         ~ `[1073741824][1048576]T` is written here, and in `Big[int]` `T` is `int`
+  ...
+47 |     println(Big[int](1))
+   |             ^^^^^^^^ these type arguments make the type `[1073741824][1048576]int`
+   |
+note: a value of type `[1073741824][1048576]int` would take more than 1099511627776 bytes, the most a value may take
+help: what is that large belongs in a slice, which gets its room when the program runs
+
+cb: found 4 errors; run `cb explain E1408` to read more about the first

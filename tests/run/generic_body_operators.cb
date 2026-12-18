@@ -1,8 +1,9 @@
 package main
 
 // The body of a function with type parameters is checked once, with the parameters as
-// types: an operator is allowed when every type of the set allows it. Until instances
-// are made the declaration itself is all that is refused here.
+// types: an operator is allowed when every type of the set allows it. An instance
+// computes with the operator of its type argument: of integers, of floating point
+// numbers, of strings.
 type Number interface {
 	~int | ~int64 | ~float64
 }
@@ -88,7 +89,7 @@ type Counts interface {
 	~int | ~uint8
 }
 
-func counted[N Counts](n N, m N) int {
+func matched[N Counts](n N, m N) int {
 	switch n {
 	case m:
 		return 1
@@ -96,6 +97,27 @@ func counted[N Counts](n N, m N) int {
 	return 0
 }
 
+type Celsius float64
+
+type Small uint8
+
+type Label string
+
+type Yes bool
+
 func main() {
-	println(1)
+	println(sum[int](1, 2), sum[float64](1.5, 0.25), sum[Celsius](1, 1))
+	println(scale[int](9), scale[float64](9), scale[int64](-9))
+	println(rest[int](7, 3), rest[uint8](200, 7), rest[Small](255, 254))
+	println(joined[int](1, 2), joined[string]("a", "b"), string(joined[Label]("l", "m")))
+	println(least[int](3, 2), least[string]("b", "a"))
+	println(same[string]("x", "x"), same[int](1, 2), same[[2]int]([2]int{1, 2}, [2]int{1, 2}))
+	println(both[bool](true, false), bool(both[Yes](true, true)))
+	println(negated[int](3), negated[float64](2.5))
+	println(widened[uint8, float64](7), widened[int64, int](-2))
+	println(counted[int](3), counted[float64](0.5), counted[int64](-5))
+	written[uint8](255)
+	written[int64](-1)
+	println(chosen[string]("a", "a"), chosen[bool](true, false))
+	println(matched[int](1, 1), matched[uint8](1, 2))
 }

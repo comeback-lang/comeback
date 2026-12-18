@@ -1502,10 +1502,43 @@ func (c *checker) conversionFix(x operand, y operand) []diag.Fix {
 	}}
 }
 
+// paramWithoutEquality finds, in a type whose values hold values of other types in
+// themselves, a type parameter that may stand for a type without `==`, or Invalid.
+func (c *checker) paramWithoutEquality(typ types.Type, depth int) types.Type {
+	T := &c.info.Types
+	if typ == types.Invalid || depth > 16 {
+		return types.Invalid
+	}
+	if T.IsParam(typ) {
+		if T.Comparable(typ) {
+			return types.Invalid
+		}
+		return typ
+	}
+	switch T.Kind(T.Underlying(typ)) {
+	case types.KindArray, types.KindOptional:
+		return c.paramWithoutEquality(T.Elem(typ), depth+1)
+	case types.KindStruct:
+		u := T.Underlying(typ)
+		for i := 0; i < T.NumFields(u); i++ {
+			if p := c.paramWithoutEquality(T.Field(u, i).Type, depth+1); p != types.Invalid {
+				return p
+			}
+		}
+	}
+	return types.Invalid
+}
+
 // noEquality says why the values of a type have no `==`, and what to do in its
 // place: the notes and the help of a message. `==`, `!=` and a `switch` say the same.
 func (c *checker) noEquality(typ types.Type) ([]string, []string) {
 	T := &c.info.Types
+	if p := c.paramWithoutEquality(typ, 0); p != types.Invalid && p != typ {
+		// A type made with a type parameter that may stand for a type without `==`.
+		name := "`" + c.typeName(p) + "`"
+		return []string{c.a(typ) + " can be compared when " + name + " can, and " + name + " stands for every type its constraint admits, also for one that has no `==`"},
+			[]string{"give " + name + " the constraint `comparable`"}
+	}
 	switch {
 	case T.HoldsCell(typ):
 		what := "a cell"

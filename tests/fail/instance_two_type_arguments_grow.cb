@@ -1,0 +1,15 @@
+package main
+
+// A template that asks for itself twice, each time with a larger type, would need
+// twice as many functions at every step. The first list that passes the limit is
+// reported, and no function is made after it.
+func F[T any](n int) int {
+	if n == 0 {
+		return 0
+	}
+	return F[[]T](n-1) + F[T?](n-1)
+}
+
+func main() {
+	println(F[int](0))
+}

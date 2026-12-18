@@ -1,0 +1,19 @@
+package main
+
+// A type made with a type parameter can be compared when the parameter can: the
+// message says which parameter stands in the way, and how its constraint lets it.
+func Eq[U comparable](a U, b U) bool {
+	return a == b
+}
+
+func Same[T any](a sink T, b sink T) bool {
+	return Eq[struct{ x T }](struct{ x T }{x: a}, struct{ x T }{x: b})
+}
+
+func Pair[T any](a sink T, b sink T) bool {
+	return Eq[[2]T]([2]T{a, b}, [2]T{a, b})
+}
+
+func main() {
+	println(Same[int](1, 1), Pair[int](1, 2))
+}
