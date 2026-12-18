@@ -85,6 +85,9 @@ The features themselves are described, with programs, in the pages of the
 * Operands are computed strictly from left to right, and what a call was lent stays as it
   is while the rest of the call is computed: in `st.Show(push(&st))` the argument would
   change the receiver, which is an error with the fix of a statement before the call.
+  This is the order in which operands are computed, not the order in which operators are
+  applied: operators are grouped by Go's levels of precedence, so `1 + 2*3` is 7, and in
+  `a() + b()*c()` the three calls are made in the order `a`, `b`, `c`.
 * `s[a:b]` is a window with no spare capacity, and `p = append(p, v)` must name the same
   place on both sides.
 * A variable that is only ever written counts as unused.

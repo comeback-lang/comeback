@@ -27,7 +27,10 @@ platform:
 * Every integer operation has one defined result: arithmetic wraps, a shift by the width of
   the type or more gives 0 or -1, and a float that does not fit an integer type converts to
   the nearest value that does.
-* Operands are computed strictly from left to right.
+* Operands are computed strictly from left to right. This is the order in which operands
+  are computed, not the order in which operators are applied: operators are grouped by
+  Go's levels of precedence, so `1 + 2*3` is 7, and in `a() + b()*c()` the three calls are
+  made in the order `a`, `b`, `c`.
 * A variable that is only ever written counts as unused.
 
 The milestone was closed when a set of small programs in the style of Go (FizzBuzz, a word
