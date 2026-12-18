@@ -282,7 +282,7 @@ func TestNoConversionOfFunctionValues(t *testing.T) {
 // where another function could be put in its place. A function variable of the same
 // type is lent that way, and so is a parameter that the caller lent with `inout`.
 func TestFunctionParameterIsNotLentOn(t *testing.T) {
-	build := func(dependent bool, ref bool, param bool) []string {
+	build := func(dependent bool, ref bool, param bool, captured bool) []string {
 		table := types.New()
 		none := table.Tuple([]types.Type{})
 		plain := table.Func([]types.Type{}, []types.Mode{}, []bool{}, false, none)
@@ -292,6 +292,11 @@ func TestFunctionParameterIsNotLentOn(t *testing.T) {
 			Params: []int32{0},
 			Locals: []Local{{Kind: LocalParam, Name: "dst", Type: changing, Ref: true}},
 			Blocks: []Block{{Term: Term{Kind: TermReturn}}},
+		}
+		if captured {
+			// The function that is called is a literal, and what it is handed is
+			// what it captured.
+			set.Captures = 1
 		}
 		free := Func{Name: "main.free", Blocks: []Block{{Term: Term{Kind: TermReturn}}}}
 		via := Func{
@@ -311,14 +316,14 @@ func TestFunctionParameterIsNotLentOn(t *testing.T) {
 		main := Func{Name: "main.main", Blocks: []Block{{Term: Term{Kind: TermReturn}}}}
 		return Verify(Program{Types: table, File: source.New("sample.cb", ""), Funcs: []Func{set, free, via, main}, Main: 3})
 	}
-	if problems := build(false, false, false); len(problems) != 0 {
+	if problems := build(false, false, false, false); len(problems) != 0 {
 		t.Errorf("a function variable lent for writing is refused:\n  %s", strings.Join(problems, "\n  "))
 	}
-	if problems := build(false, true, true); len(problems) != 0 {
+	if problems := build(false, true, true, false); len(problems) != 0 {
 		t.Errorf("a function parameter that was lent with `inout`, lent on for writing, is refused:\n  %s", strings.Join(problems, "\n  "))
 	}
 	found := false
-	problems := build(true, false, true)
+	problems := build(true, false, true, false)
 	for _, p := range problems {
 		if strings.Contains(p, "a function that was lent to be called, is lent on to a call for writing") {
 			found = true
@@ -326,5 +331,10 @@ func TestFunctionParameterIsNotLentOn(t *testing.T) {
 	}
 	if !found {
 		t.Errorf("a function parameter in the default mode, lent on for writing: the verifier says %q", problems)
+	}
+	// A function literal that is called where it is written reaches the function in
+	// order to call it, as a function value that captured it does.
+	if problems := build(true, false, true, true); len(problems) != 0 {
+		t.Errorf("a function parameter in the default mode, captured by a literal that is called where it is written, is refused:\n  %s", strings.Join(problems, "\n  "))
 	}
 }

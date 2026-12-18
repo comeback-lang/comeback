@@ -412,7 +412,15 @@ func (v *verifier) ownership(index int) {
 				v.passed(arg, what)
 				v.lentToCall(arg, !callee.Locals[callee.Params[k]].ReadOnly, what)
 				if arg.Pass == PassInout && arg.Value.Kind == OperandCopy {
-					lentOn(arg.Value.Place)
+					if k < int(callee.Captures) {
+						// A function literal that is called where it is written is
+						// handed what it captured as a function value is: a function
+						// that the function around it was lent to call may be reached
+						// by the literal in order to call it.
+						lentWhole(arg.Value.Place)
+					} else {
+						lentOn(arg.Value.Place)
+					}
 				}
 			}
 			for _, d := range t.Dests {

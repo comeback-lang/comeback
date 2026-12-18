@@ -1,0 +1,37 @@
+package main
+
+// A function literal that is called where it is written captures what it names, as a
+// function value does. One of the things it may capture is a function that the
+// function around it was lent in order to call it: the literal calls it, also with a
+// deferred call of its own beside it, and also from a literal inside a literal.
+type Res struct {
+	name string
+}
+
+func (r inout Res) cleanup() { println("clean", r.name) }
+
+func Each(xs []Res, f mutating func(Res)) {
+	for i := range xs {
+		func() {
+			defer println("after", i)
+			f(xs[i])
+		}()
+	}
+}
+
+func twice(f mutating func() int) int {
+	return func() int {
+		return f() + func() int { return f() }()
+	}()
+}
+
+func main() {
+	seen := []string{}
+	Each([]Res{{name: "a"}, {name: "b"}}, func(r Res) { seen = append(seen, r.name) })
+	println(len(seen), seen[0], seen[1])
+	n := 0
+	println(twice(func() int {
+		n++
+		return n
+	}))
+}
