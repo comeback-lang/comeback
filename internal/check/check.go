@@ -287,6 +287,19 @@ type Func struct {
 	// end in it, and it returns.
 	Recovers int32
 	Recovery int32
+	// TParams holds the type parameters of a function that is declared with them. Such
+	// a function is a template: its signature and its body are checked once, with the
+	// type parameters as types, and no code is made for it.
+	TParams []types.Type
+	// generic is, for a template, its entry in the declarations with type parameters,
+	// plus one.
+	generic int32
+}
+
+// Template reports whether a function is declared with type parameters: checked as it
+// is written, and compiled only as its instances.
+func (f Func) Template() bool {
+	return f.generic != 0
 }
 
 // shown names the function in a message: its name, or what a function without one is.
@@ -493,6 +506,9 @@ type operand struct {
 	// reach says how far a place is from its root: the variable itself, a field of it
 	// through structs only, or something inside it that cannot be left empty.
 	reach uint8
+	// known is set for a value that was a constant until it took the type of a type
+	// parameter: val still holds it, for the mistakes a constant shows, as a divisor 0.
+	known bool
 }
 
 type mode uint8
@@ -747,6 +763,15 @@ type checker struct {
 	gdecls []genericDecl
 	gAt    map[string]int32
 	gSel   map[int32]int32
+	// unsized holds the calls of `unsafe.Sizeof`, `Alignof` and `Offsetof` that are no
+	// constants because they ask about a type parameter, with the text that names it.
+	unsized []unsizedCall
+	// tmpl is the function with type parameters whose body is being checked, as its
+	// index plus one, or zero in any other function.
+	tmpl int32
+	// gFuncs finds the entry in gdecls of a function with type parameters by its
+	// declaration, whose body is checked as a template: the position plus one.
+	gFuncs map[int32]int32
 	// declsDone is set once every declaration of the packages is resolved, and unsettled
 	// counts the types that a function declares and that are being resolved. Until
 	// then, the type arguments a declaration is given wait in argsLater: what a type
@@ -977,7 +1002,7 @@ func checkAll(tree syntax.Tree, packages []Package, imports []Import, goal int, 
 	copy(nodes, tree.Nodes)
 	tree.Nodes = nodes
 	tree.Names = tree.Names.Clone()
-	c := checker{tree: tree, fn: -1, enums: map[int32][]int32{}, bases: map[int32]types.Type{}, circled: map[int32]bool{}, basing: map[int32]bool{}, importOf: map[int32]int32{}, refusedName: map[int32]bool{}, copiedPlace: map[int32]bool{}, unsure: map[int32]bool{}, uses: map[int32][]int32{}, broken: map[int32]bool{}, embedded: map[int32]bool{}, namedAs: map[int32]types.Type{}, stored: map[types.Type]bool{}, indirectUse: map[edge]bool{}, cleanupUse: map[edge]types.Type{}, funcOf: map[types.Type]int32{}, refused: map[string]bool{}, bound: map[int32]operand{}, windowLent: map[int32]source.Span{}, loopLent: map[int32]source.Span{}, kept: map[int32]source.Span{}, asValue: map[int32]bool{}, rebinds: map[int32]map[string]int32{}, assignedAgain: map[int32]bool{}, refusedAgain: map[int32]bool{}, windowGiven: map[int32]bool{}, standGiven: map[int32]string{}, standPlace: map[int32]string{}, placed: map[int32]int32{}, externs: map[string]int32{}, paramGroup: map[int32]int32{}, markNoName: map[int32]int32{}, leftOut: map[string]bool{}, leftLocal: map[string]bool{}, leftMethods: map[string]bool{}, leftSel: map[int32]bool{}, afterName: map[int32]int32{}, gdecls: []genericDecl{}, gAt: map[string]int32{}, inListLit: map[int32]bool{}, argsLater: []argCheck{}, gSel: map[int32]int32{}, asConstraint: map[int32]bool{}, valueUses: []valueUse{}, keysLater: []keyLater{}}
+	c := checker{tree: tree, fn: -1, enums: map[int32][]int32{}, bases: map[int32]types.Type{}, circled: map[int32]bool{}, basing: map[int32]bool{}, importOf: map[int32]int32{}, refusedName: map[int32]bool{}, copiedPlace: map[int32]bool{}, unsure: map[int32]bool{}, uses: map[int32][]int32{}, broken: map[int32]bool{}, embedded: map[int32]bool{}, namedAs: map[int32]types.Type{}, stored: map[types.Type]bool{}, indirectUse: map[edge]bool{}, cleanupUse: map[edge]types.Type{}, funcOf: map[types.Type]int32{}, refused: map[string]bool{}, bound: map[int32]operand{}, windowLent: map[int32]source.Span{}, loopLent: map[int32]source.Span{}, kept: map[int32]source.Span{}, asValue: map[int32]bool{}, rebinds: map[int32]map[string]int32{}, assignedAgain: map[int32]bool{}, refusedAgain: map[int32]bool{}, windowGiven: map[int32]bool{}, standGiven: map[int32]string{}, standPlace: map[int32]string{}, placed: map[int32]int32{}, externs: map[string]int32{}, paramGroup: map[int32]int32{}, markNoName: map[int32]int32{}, leftOut: map[string]bool{}, leftLocal: map[string]bool{}, leftMethods: map[string]bool{}, leftSel: map[int32]bool{}, afterName: map[int32]int32{}, gdecls: []genericDecl{}, gAt: map[string]int32{}, gFuncs: map[int32]int32{}, inListLit: map[int32]bool{}, argsLater: []argCheck{}, gSel: map[int32]int32{}, asConstraint: map[int32]bool{}, valueUses: []valueUse{}, keysLater: []keyLater{}}
 	n := len(tree.Nodes)
 	c.info = Info{
 		Types:      types.New(),

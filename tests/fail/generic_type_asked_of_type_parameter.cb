@@ -1,0 +1,22 @@
+package main
+
+// A value of a type parameter is of one type in each use of the function: there is no
+// type to ask for when the program runs.
+func kind[A any](a A) int {
+	switch a.(type) {
+	case int:
+		return 1
+	}
+	return 0
+}
+
+func whole[B any](b B) int {
+	n := b.(int) or {
+		return 0
+	}
+	return n
+}
+
+func main() {
+	println(1)
+}

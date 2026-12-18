@@ -1,0 +1,40 @@
+error[E0199]: type parameters are not supported yet
+  at fail/generic_type_parameter_in_union.cb:5:10
+  |
+5 | func held[A any](a sink A) int {
+  |          ^^^^^^^ not supported by this version of cb
+  |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E0603]: the type parameter `A` is listed as a member of a union
+  at fail/generic_type_parameter_in_union.cb:6:19
+  |
+5 | func held[A any](a sink A) int {
+  |           ~ `A` is declared here, with the constraint `any`
+6 |     var v interface{ A | int } = 1
+  |                      ^ `A` stands for a type that is not known here
+  |
+note: the members of a union are types that are told apart when the program runs: a type parameter may stand for another member of the list, for an interface or for a union, and then they could not be
+help: list a type that holds the value, such as a struct with one field of type `A`: that is a member of its own for every type `A` may stand for
+
+error[E0199]: type parameters are not supported yet
+  at fail/generic_type_parameter_in_union.cb:11:12
+   |
+11 | func either[B any](b B, other interface{ B | string }) {
+   |            ^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E0603]: the type parameter `B` is listed as a member of a union
+  at fail/generic_type_parameter_in_union.cb:11:42
+   |
+11 | func either[B any](b B, other interface{ B | string }) {
+   |             ~ `B` is declared here, with the constraint `any`
+   |                                          ^ `B` stands for a type that is not known here
+   |
+note: the members of a union are types that are told apart when the program runs: a type parameter may stand for another member of the list, for an interface or for a union, and then they could not be
+help: list a type that holds the value, such as a struct with one field of type `B`: that is a member of its own for every type `B` may stand for
+
+cb: found 4 errors; run `cb explain E0199` to read more about the first

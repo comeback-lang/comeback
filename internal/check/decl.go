@@ -49,6 +49,19 @@ func (c *checker) collect() []int32 {
 						c.declareType(spec)
 					}
 				}
+			case syntax.NodeBad:
+				// A function with type parameters, left out as a declaration: no use
+				// finds it yet. It is a template, whose signature and body are checked
+				// as they are written.
+				g := c.gFuncs[index]
+				if g == 0 || decl.B == 0 || decl.C == 0 || decl.Flag&syntax.FlagExtern != 0 {
+					continue
+				}
+				name := c.tree.Name(decl.A)
+				fi := int32(len(c.info.Funcs))
+				obj := c.add(Object{Kind: ObjFunc, Name: name, Ident: decl.A, Func: fi, Used: true})
+				c.info.Funcs = append(c.info.Funcs, Func{Decl: index, Object: obj, Name: name, Pkg: c.at, File: c.file, Unsafe: decl.Flag&syntax.FlagUnsafe != 0, generic: g})
+				c.info.Ref[decl.A] = obj
 			case syntax.NodeFuncDecl:
 				extern := decl.Flag&syntax.FlagExtern != 0
 				if extern && c.externReserved(index) {
@@ -382,7 +395,11 @@ func (c *checker) resolve(obj int32) {
 		}
 	case ObjFunc:
 		s := c.enterPackage(o.Ident)
+		opened := c.openTypeParams(o.Func)
 		c.signature(o.Func)
+		if opened {
+			c.close()
+		}
 		c.leave(s)
 	}
 }
@@ -663,6 +680,20 @@ func (c *checker) constValue(obj int32) (types.Type, constant.Value) {
 		if declared == types.Invalid {
 			return types.Invalid, constant.Value{}
 		}
+		if c.info.Types.IsParam(declared) {
+			d := diag.Diagnostic{
+				Code:    diag.NotConstant,
+				Message: "a constant cannot have the type `" + c.typeName(declared) + "`, which is a type parameter",
+				Primary: diag.Label{Span: c.span(from.B), Text: "this type is known for each use of the function"},
+				Notes:   []string{"the value of a constant is known when the program is compiled, and a value of a type parameter is made when the program runs, for the type that stands for it"},
+				Help:    []string{"declare it with `var` instead, or leave the type out: a constant without a type fits every type that can hold it"},
+			}
+			if label, ok := c.declaredParam(declared); ok {
+				d.Related = append(d.Related, label)
+			}
+			c.report(d)
+			return types.Invalid, constant.Value{}
+		}
 		if !c.info.Types.IsBasic(declared) && !c.isEnum(declared) {
 			c.report(diag.Diagnostic{
 				Code:    diag.NotConstant,
@@ -679,13 +710,18 @@ func (c *checker) constValue(obj int32) (types.Type, constant.Value) {
 	if x.mode != modeConst {
 		c.single(&x)
 		if x.mode != modeInvalid {
-			c.report(diag.Diagnostic{
+			d := diag.Diagnostic{
 				Code:    diag.NotConstant,
 				Message: "the value of constant `" + o.Name + "` is not constant",
 				Primary: diag.Label{Span: c.span(value), Text: "this is computed when the program runs"},
 				Notes:   []string{"the value of a constant is known when the program is compiled: it is built from literals, other constants and operators"},
 				Help:    []string{"declare `" + o.Name + "` with `var` instead of `const`"},
-			})
+			}
+			c.unsizedIn(&d, value)
+			if len(d.Notes) > 1 {
+				d.Help = []string{"declare `" + o.Name + "` with `var` instead of `const`: a variable holds what is computed when the program runs"}
+			}
+			c.report(d)
 		}
 		return types.Invalid, constant.Value{}
 	}
@@ -865,6 +901,13 @@ func (c *checker) lentAs(x operand, declared types.Type) bool {
 	if declared == types.Invalid || !T.IsDynamic(declared) || T.IsUnion(declared) || T.IsDynamic(x.typ) {
 		return false
 	}
+	if T.Under(x.typ) == types.KindParam {
+		// The type parameter may stand for an interface type, and no interface value
+		// holds a borrow of another interface value.
+		if _, known := T.StandsFor(x.typ); !known {
+			return false
+		}
+	}
 	w := c.way(x, declared)
 	return w.state == wayFound && len(w.steps) == 1 && w.steps[0].Kind == ConvInterface
 }
@@ -884,6 +927,24 @@ func (c *checker) borrowAs(x operand, value int32, declared types.Type, name str
 			Notes:   []string{"a variable of an interface type that is declared from `&place` is lent the place: for a slice that is the variable or the element that owns it, which a method of the interface may be allowed to grow, or a slice that the function only reads. A window that can be written through is neither: it has no place that could grow"},
 			Help:    []string{"declare the borrow as what it is, `" + name + " := " + c.text(value) + "`: the methods of `" + c.typeName(x.typ) + "` that do not grow it can be called on it, and it can be passed where " + c.a(declared) + " is asked for"},
 		})
+		return
+	}
+	if T := &c.info.Types; T.Under(x.typ) == types.KindParam && T.IsDynamic(declared) {
+		p := c.typeName(x.typ)
+		d := diag.Diagnostic{
+			Code:    diag.DependentEscapes,
+			Message: "`" + c.text(value) + "` borrows `" + place + "`, and a borrow of a `" + p + "` cannot be stored in " + c.a(declared),
+			Primary: diag.Label{Span: c.span(value), Text: "this refers to a `" + p + "` where it is"},
+			Notes: []string{
+				"`" + p + "` may stand for an interface type, and no interface value holds a borrow of another interface value: " + c.a(declared) + " made from a borrow is lent the place, which works for a value of a type that is known when the program is compiled",
+				"the function is checked once, for every type `" + p + "` may stand for",
+			},
+			Help: []string{"declare the borrow as what it is, `" + name + " := " + c.text(value) + "`; where a function takes " + c.a(declared) + ", pass `" + place + "` to it"},
+		}
+		if label, ok := c.declaredParam(x.typ); ok {
+			d.Related = append(d.Related, label)
+		}
+		c.report(d)
 		return
 	}
 	c.report(diag.Diagnostic{
@@ -1632,6 +1693,38 @@ func (c *checker) typeOf(node int32) types.Type {
 		return c.info.Types.Pointer(elem)
 	case syntax.NodeFuncType:
 		return c.funcType(node)
+	case syntax.NodeUnary:
+		// Where an expression is read, as between the brackets of `F[*T](x)`, the
+		// parser takes `*T` and `! E` for operations. Read as types they are the
+		// pointer type and the result type without a value.
+		switch n.Op {
+		case syntax.Mul:
+			// `*T?` is the optional of a pointer where a type is read, and the star
+			// of `T?` where an expression is: the marks are taken off, and put back
+			// around the pointer.
+			inner, marks := n.A, []int32{}
+			for c.tree.Node(inner).Kind == syntax.NodeOptionalType {
+				marks = append(marks, inner)
+				inner = c.tree.Node(inner).A
+			}
+			c.indirect++
+			elem := c.typeExpr(inner)
+			c.indirect--
+			if elem == types.Invalid {
+				return types.Invalid
+			}
+			t := c.info.Types.Pointer(elem)
+			for i := len(marks) - 1; i >= 0 && t != types.Invalid; i-- {
+				t = c.optional(t, marks[i])
+			}
+			return t
+		case syntax.Not:
+			err := c.typeExpr(n.A)
+			if err == types.Invalid {
+				return types.Invalid
+			}
+			return c.result(c.info.Types.Tuple([]types.Type{}), err, node)
+		}
 	case syntax.NodeTilde:
 		// A term is read by the code that reads constraints; here a type is expected.
 		c.report(diag.Diagnostic{
@@ -1687,6 +1780,22 @@ func (c *checker) structType(node int32) types.Type {
 				named = c.strip(c.tree.Node(named).A)
 			}
 			idents = append(idents, named)
+		}
+		if embedded && c.info.Types.IsParam(t) {
+			name := c.typeName(t)
+			d := diag.Diagnostic{
+				Code:    diag.EmbeddedParam,
+				Message: "the type parameter `" + name + "` is embedded in a struct",
+				Primary: diag.Label{Span: c.span(f.B), Text: "an embedded field gives the struct the fields and methods of its type"},
+				Notes:   []string{"which fields and methods `" + name + "` has is known for each use of the declaration, and the struct is checked once: no field is reached through a type parameter"},
+				Help:    []string{"give the field a name, as in `value " + name + "`, and call the methods of the constraint through it"},
+			}
+			if label, ok := c.declaredParam(t); ok {
+				d.Related = append(d.Related, label)
+			}
+			c.report(d)
+			valid = false
+			continue
 		}
 		if is, _ := c.isInterface(t); embedded && t != types.Invalid && is {
 			name := bare(c.tree.Name(f.B))
@@ -1744,6 +1853,7 @@ func (c *checker) arrayLength(node int32) (int64, bool) {
 		if note != "" {
 			d.Notes = []string{note}
 		}
+		c.unsizedIn(&d, node)
 		c.report(d)
 		return 0, false
 	}
@@ -1787,6 +1897,11 @@ func (c *checker) bodies() {
 		c.depends = f.Object
 		c.enterFile(f.File)
 		c.current = c.home()
+		template := c.openTypeParams(fi)
+		c.tmpl = 0
+		if template {
+			c.tmpl = fi + 1
+		}
 		c.open()
 		if f.Recv != 0 {
 			c.declare(f.Recv)
@@ -1810,6 +1925,10 @@ func (c *checker) bodies() {
 		c.copyChanged(fi)
 		c.copyRecv = 0
 		c.closeScope()
+		if template {
+			c.close()
+		}
+		c.tmpl = 0
 	}
 	c.fn = -1
 	c.depends = 0
@@ -1893,8 +2012,37 @@ func (c *checker) labelSpan(ident int32) source.Span {
 // when it dies: it owns a value of a type with a cleanup method, in the variable
 // itself. Such a variable counts as used by its declaration, since the end of its
 // scope runs code the program asked for. A borrow or a window owns nothing.
+//
+// In a function with type parameters the question is asked for every type they stand
+// for: a variable of type `T` is kept to be freed only when every such type has a
+// cleanup method, and for any other `T` it is the variable that nothing reads.
 func (c *checker) keptToBeFreed(o Object) bool {
-	return !o.Borrow && !o.Window && c.info.Types.HoldsCleanup(o.Type)
+	T := &c.info.Types
+	if o.Borrow || o.Window {
+		return false
+	}
+	t := o.Type
+	if c.tmpl != 0 && T.Mentions(t) {
+		params := c.info.Funcs[c.tmpl-1].TParams
+		plain := []types.Type{}
+		for _, p := range params {
+			// A type that holds nothing to free stands in, unless the constraint
+			// lists only types that do.
+			in := types.Type(types.Int)
+			if set, known := T.StandsFor(p); known {
+				every := true
+				for _, each := range set {
+					every = every && T.HoldsCleanup(each)
+				}
+				if every {
+					in = set[0]
+				}
+			}
+			plain = append(plain, in)
+		}
+		t = T.Subst(t, params, plain)
+	}
+	return T.HoldsCleanup(t)
 }
 
 // closeScope leaves the current scope and reports the local variables it declared

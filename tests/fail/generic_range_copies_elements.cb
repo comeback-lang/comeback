@@ -1,0 +1,16 @@
+package main
+
+// A loop over a `[]T` with a value variable would copy each element, and a `T` is
+// moved: the loop lends the elements with `range &xs`, for every `T`.
+func show(x any) {
+}
+
+func visited[T any](xs []T) {
+	for _, v := range xs {
+		show(v)
+	}
+}
+
+func main() {
+	println(1)
+}

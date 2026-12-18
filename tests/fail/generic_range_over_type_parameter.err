@@ -1,0 +1,87 @@
+error[E0199]: type parameters are not supported yet
+  at fail/generic_range_over_type_parameter.cb:12:10
+   |
+12 | func each[A any](a A) int {
+   |          ^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E0421]: `a` is of type `A`, which a loop cannot range over
+  at fail/generic_range_over_type_parameter.cb:14:17
+   |
+12 | func each[A any](a A) int {
+   |           ~ `A` is declared here, with the constraint `any`
+13 |     n := 0
+14 |     for i := range a {
+   |                    ^ the types `A` stands for have no one underlying type
+   |
+note: `A` may stand for any type that its constraint admits, and nothing says how those types are built
+note: the function is checked once, for every type `A` may stand for: a loop over a value is allowed when all of them have one underlying type, and that type allows it
+help: give `A` a constraint that says how its types are built, such as `~[]int`
+
+error[E0199]: type parameters are not supported yet
+  at fail/generic_range_over_type_parameter.cb:20:11
+   |
+20 | func every[B Lists](b B) int {
+   |           ^^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E0421]: `b` is of type `B`, which a loop cannot range over
+  at fail/generic_range_over_type_parameter.cb:22:17
+   |
+20 | func every[B Lists](b B) int {
+   |            ~ `B` is declared here, with the constraint `Lists`
+21 |     n := 0
+22 |     for i := range b {
+   |                    ^ the types `B` stands for have no one underlying type
+   |
+note: `B` may stand for a `[]int` and for a `[]string`, which are built differently
+note: the function is checked once, for every type `B` may stand for: a loop over a value is allowed when all of them have one underlying type, and that type allows it
+help: give `B` a constraint with one underlying type, such as `~[]int`, or write the function once for each way its types are built
+
+error[E0199]: type parameters are not supported yet
+  at fail/generic_range_over_type_parameter.cb:28:11
+   |
+28 | func turns[C Counts](c C) int {
+   |           ^^^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E0421]: `c` is of type `C`, which a loop cannot range over
+  at fail/generic_range_over_type_parameter.cb:30:12
+   |
+28 | func turns[C Counts](c C) int {
+   |            ~ `C` is declared here, with the constraint `Counts`
+29 |     n := 0
+30 |     for range c {
+   |               ^ the types `C` stands for have no one underlying type
+   |
+note: `C` may stand for an `int` and for an `int64`, which are built differently
+note: the function is checked once, for every type `C` may stand for: a loop over a value is allowed when all of them have one underlying type, and that type allows it
+help: give `C` a constraint with one underlying type, such as `~[]int`, or write the function once for each way its types are built
+
+error[E0199]: type parameters are not supported yet
+  at fail/generic_range_over_type_parameter.cb:36:11
+   |
+36 | func flags[D ~bool](d D) int {
+   |           ^^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E0421]: `d` is of type `D`, which a loop cannot range over
+  at fail/generic_range_over_type_parameter.cb:38:12
+   |
+36 | func flags[D ~bool](d D) int {
+   |            ~ `D` is declared here, with the constraint `~bool`
+37 |     n := 0
+38 |     for range d {
+   |               ^ not a number, a string, an array, a slice or a map
+   |
+note: every type that `D` may stand for has the underlying type `bool`
+
+cb: found 8 errors; run `cb explain E0199` to read more about the first

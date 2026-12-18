@@ -1,0 +1,42 @@
+package main
+
+// A method is called on a value of a type parameter only when its constraint lists it.
+type Shown interface {
+	Show() string
+}
+
+type Meter int
+
+func (m Meter) Name() string {
+	return "m"
+}
+
+type Foot int
+
+func (f Foot) Name() string {
+	return "ft"
+}
+
+type Lengths interface {
+	Meter | Foot
+}
+
+func plain[A any](a A) string {
+	return a.Text()
+}
+
+func close[B Shown](b B) string {
+	return b.Shov()
+}
+
+func named[C Lengths](c C) string {
+	return c.Name()
+}
+
+func other[D Shown](d D) int {
+	return d.Size()
+}
+
+func main() {
+	println(1)
+}

@@ -1,0 +1,62 @@
+package main
+
+// On a type parameter whose types are built in more than one way an index reads the
+// element: it is no place, so nothing is written through it, and a constant index is
+// held to the shortest array the parameter may stand for.
+type Rows interface {
+	~[3]int | ~[]int
+}
+
+type Short interface {
+	~[3]int | ~[8]int
+}
+
+type Bytes interface {
+	~[]byte | ~string
+}
+
+type Point struct {
+	n int
+}
+
+func (p inout Point) Set(n int) {
+	p.n = n
+}
+
+type Points interface {
+	~[3]Point | ~[]Point
+}
+
+func raise(x inout int) {
+	x = 9
+}
+
+func mark(x inout byte) {
+	x = 'z'
+}
+
+func lent[A Rows](a inout A) {
+	raise(&a[0])
+}
+
+func marked[B Bytes](b inout B) {
+	mark(&b[0])
+}
+
+func set[C Points](c inout C) {
+	c[0].Set(1)
+}
+
+func later[D Points](d inout D) {
+	f := d[0].Set
+	f(2)
+}
+
+func far[E Short](e E) int {
+	const last = 6
+	return e[5] + e[last-2] + e[2]
+}
+
+func main() {
+	println(1)
+}

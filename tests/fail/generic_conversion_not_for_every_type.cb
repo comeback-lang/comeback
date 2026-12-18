@@ -1,0 +1,31 @@
+package main
+
+// A conversion that involves a type parameter is allowed when every type it may stand
+// for converts.
+type Number interface {
+	~int | ~float64
+}
+
+type Text interface {
+	~string | ~int
+}
+
+func spelled[A Number](a A) string {
+	return string(a)
+}
+
+func counted[B any](b B) int {
+	return int(b)
+}
+
+func turned[C Number, D Text](c C) D {
+	return D(c)
+}
+
+func wrapped[E any](n int) E {
+	return E(n)
+}
+
+func main() {
+	println(1)
+}

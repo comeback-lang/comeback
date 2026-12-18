@@ -1,0 +1,31 @@
+package main
+
+// `make` and a literal with braces build a value of a type parameter when every type
+// it may stand for has one underlying type.
+type Lists interface {
+	~[]int | ~[]string
+}
+
+func fresh[A any]() A {
+	return make(A, 3)
+}
+
+func empty[B any]() B {
+	return B{}
+}
+
+func sized[C Lists]() C {
+	return make(C, 2)
+}
+
+func listed[D Lists]() D {
+	return D{}
+}
+
+func zero[E ~int]() E {
+	return E{}
+}
+
+func main() {
+	println(1)
+}

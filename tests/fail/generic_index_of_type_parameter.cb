@@ -1,0 +1,47 @@
+package main
+
+// An index on a value of a type parameter needs types with elements: one underlying
+// type, or strings, arrays and slices whose elements are of one type that is copied.
+type Lists interface {
+	~[]int | ~[]string
+}
+
+type Either interface {
+	~[]int | ~map[int]int
+}
+
+type Rows interface {
+	~[][]int | ~[2][]int
+}
+
+type Row interface {
+	~[4]int | ~[]int
+}
+
+func first[A any](a A) int {
+	return a[0]
+}
+
+func second[B Lists](b B) int {
+	return len(b[1])
+}
+
+func third[C Either](c C) int {
+	return c[2]
+}
+
+func fourth[D Rows](d D) int {
+	return len(d[3])
+}
+
+func fifth[E Row](e inout E) {
+	e[4] = 1
+}
+
+func sixth[F ~int](f F) int {
+	return f[5]
+}
+
+func main() {
+	println(1)
+}

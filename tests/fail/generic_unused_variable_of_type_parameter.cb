@@ -1,0 +1,18 @@
+package main
+
+// A variable of a type parameter that nothing reads is the error it is for a type
+// without a cleanup method: only for a type that has one would the variable be kept
+// for what happens when it dies.
+func held[T any](x sink T) {
+	y := x
+}
+
+func listed[U any](x sink U) {
+	ys := []U{}
+	ys = append(ys, x)
+	zs := ys
+}
+
+func main() {
+	println(1)
+}

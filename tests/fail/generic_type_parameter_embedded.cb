@@ -1,0 +1,31 @@
+package main
+
+// A type parameter is not embedded in a struct: an embedded field gives the struct the
+// fields and methods of its type, and those of a type parameter are known for each use.
+type Point interface {
+	~struct {
+		x int
+		y int
+	}
+}
+
+type Named interface {
+	Name() string
+}
+
+func first[P Point](p P) int {
+	w := struct{ P }{p}
+	return w.x
+}
+
+func named[T Named](x sink T) string {
+	w := struct {
+		T
+		n int
+	}{x, 1}
+	return w.Name()
+}
+
+func main() {
+	println(1)
+}

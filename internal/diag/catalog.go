@@ -186,6 +186,7 @@ const (
 	BadConstraint         = "E1402"
 	UnsatisfiedConstraint = "E1403"
 	TypeArgCount          = "E1404"
+	EmbeddedParam         = "E1405"
 )
 
 // Entry is the long explanation of one code, as `cb explain` prints it.
@@ -1540,6 +1541,27 @@ A variable that only reads walks the slice as in Go:
         }
         return n
     }
+
+An index on a string reads a byte: it is no place in the string, and nothing is written
+through it. A string is never changed, since every value made from it shares it.
+
+Example of the mistake:
+
+    func upper(x inout byte) { x -= 32 }
+
+    func main() {
+        s := "abc"
+        upper(&s[0])
+    }
+
+Work on the bytes, and make a string of them again:
+
+    b := []byte(s)
+    upper(&b[0])
+    s = string(b)
+
+The same holds for an index on a value of a type parameter whose types are built in more
+than one way, as with the constraint ~[]byte | ~string: the index reads the element.
 `},
 	{AssignmentCount, "an assignment with a different number of places and values", `
 Each place on the left of an assignment or declaration takes one value from the right.
@@ -5576,6 +5598,11 @@ optional of the enum yet.
 
 A value that is no member can only be made in unsafe code. Where one reaches a switch
 that names every member, the program ends there with a fatal error.
+
+A switch on a value of a type parameter that may stand for a closed enum needs a default:
+the function is checked once, for every type the parameter may stand for, and which
+members an enum has is known for each use only. That is every type parameter whose
+constraint lists no types (any, comparable) or lists a closed enum.
 `},
 	{EnumConversion, "a conversion between a closed enum and a type that is no integer", `
 A closed enum converts with the integer types and with other closed enums, and with
@@ -6002,6 +6029,26 @@ Example of the mistake:
 Give every type parameter its type argument:
 
     var p Pair[string, int]
+`},
+	{EmbeddedParam, "a type parameter embedded in a struct", `
+An embedded field gives a struct the fields and the methods of the field's type, under
+their own names. Which fields and methods a type parameter has is known for each use of
+the declaration, and the declaration is checked once, for every type the parameter may
+stand for. So a type parameter is not embedded, as in Go.
+
+Example of the mistake:
+
+    func wrap[T Named](x sink T) string {
+        w := struct{ T }{x}
+        return w.Name()
+    }
+
+Give the field a name, and call the methods that the constraint lists through it:
+
+    func wrap[T Named](x sink T) string {
+        w := struct{ value T }{x}
+        return w.value.Name()
+    }
 `},
 }
 

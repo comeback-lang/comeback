@@ -1,0 +1,43 @@
+package main
+
+// An operator on a value of a type parameter is allowed when every type the parameter
+// may stand for allows it.
+type Text interface {
+	~int | ~string
+}
+
+type Real interface {
+	~float32 | ~float64
+}
+
+type Mixed interface {
+	~int | ~bool
+}
+
+func less[A Text](a A, b A) A {
+	return a - b
+}
+
+func rest[B Real](a B, b B) B {
+	return a % b
+}
+
+func before[C any](a C, b C) bool {
+	return a < b
+}
+
+func same[D any](a D, b D) bool {
+	return a == b
+}
+
+func not[E Mixed](a E) E {
+	return !a
+}
+
+func minus[F Text](a F) F {
+	return -a
+}
+
+func main() {
+	println(1)
+}

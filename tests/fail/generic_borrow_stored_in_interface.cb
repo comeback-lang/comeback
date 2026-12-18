@@ -1,0 +1,12 @@
+package main
+
+// A borrow of a value of a type parameter is not stored in an interface value: the
+// parameter may stand for an interface type.
+func wrapped[T any](x T) {
+	var a any = &x
+	_ = a
+}
+
+func main() {
+	println(1)
+}

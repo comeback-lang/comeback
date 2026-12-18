@@ -24,9 +24,12 @@ type Selection struct {
 	// Path leads from the type to what was found: the index of an embedded field at
 	// each step, and for a field its own index last. A method of the type itself has
 	// an empty path.
-	Path   []int32
-	Type   Type   // FieldSel: the type of the field
-	Recv   Type   // MethodSel and SinkNotPromoted: the named type that declares the method
+	Path []int32
+	Type Type // FieldSel: the type of the field
+	// Recv is the named type that declares the method, for MethodSel and
+	// SinkNotPromoted. For an InterfaceSel it is the type parameter whose constraint
+	// lists the method, or Invalid for a method called on a value of an interface type.
+	Recv   Type
 	Method Method // MethodSel and SinkNotPromoted
 	Index  int32  // InterfaceSel
 	Asked  IMethod
@@ -112,6 +115,16 @@ func (t Table) lookup(x Type, name string, pkg int32) Selection {
 					}
 					continue
 				}
+			}
+			if len(c.path) == 0 && t.types[c.typ].kind == KindParam {
+				// A value of a type parameter has the methods its constraint lists, and
+				// no others: every type the parameter stands for has those.
+				if cons := t.types[c.typ].elem; cons != Invalid {
+					if at := t.imethodIndex(cons, name, pkg); at >= 0 {
+						return Selection{Kind: InterfaceSel, Path: c.path, Recv: c.typ, Index: int32(at), Asked: t.IMethod(cons, at), Pkg: t.IMethod(cons, at).Pkg}
+					}
+				}
+				continue
 			}
 			if len(c.path) == 0 && t.Under(c.typ) == KindInterface {
 				if at := t.imethodIndex(c.typ, name, pkg); at >= 0 {

@@ -1,0 +1,35 @@
+package main
+
+import "example.com/app/files"
+
+// A type with a cleanup method is made and taken apart by the package that declares it
+// alone. The rule holds through a type parameter that may stand for the type: the body
+// is checked once, for every type of the set.
+func sum[A ~int | files.Fd](a sink A, b sink A) A {
+	return a + b
+}
+
+func next[B files.Fd](b sink B) B {
+	b++
+	return b
+}
+
+func five[C ~int | files.Fd]() C {
+	return 5
+}
+
+func made[D files.Fd](n int) D {
+	return D(n)
+}
+
+func number[E files.Fd](e sink E) int {
+	return int(e)
+}
+
+func longer[F ~string | files.Name](f sink F) F {
+	return f + "x"
+}
+
+func main() {
+	println(1)
+}

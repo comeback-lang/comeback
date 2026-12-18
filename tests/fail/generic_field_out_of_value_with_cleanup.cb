@@ -1,0 +1,29 @@
+package main
+
+// A field is not moved out of a value that is cleaned up as a whole, also when the
+// value is of a type parameter that may stand for the type with the cleanup method.
+type Res struct {
+	buf []int
+	n   int
+}
+
+func (r inout Res) cleanup() {
+}
+
+type Plain struct {
+	buf []int
+	n   int
+}
+
+type OnlyRes interface {
+	Res
+}
+
+func taken[T OnlyRes](x sink T) []int {
+	y := Plain(x).buf
+	return y
+}
+
+func main() {
+	println(1)
+}

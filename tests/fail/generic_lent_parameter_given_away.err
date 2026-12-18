@@ -1,0 +1,62 @@
+error[E0199]: type parameters are not supported yet
+  at fail/generic_lent_parameter_given_away.cb:5:10
+  |
+5 | func back[A any](a A) A {
+  |          ^^^^^^^ not supported by this version of cb
+  |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E0701]: `a` cannot be returned: that would move it out of the parameter `a`, which the caller lent
+  at fail/generic_lent_parameter_given_away.cb:6:9
+  |
+5 | func back[A any](a A) A {
+  |                  ~ `a` is declared in the default mode, which borrows it from the caller
+6 |     return a
+  |            ^ an `A` is moved, not copied
+  |
+note: `A` stands for any type its constraint admits, and its constraint does not say `copyable`, so an `A` is moved: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to take the caller's value over, declare the parameter `sink`
+
+error[E0199]: type parameters are not supported yet
+  at fail/generic_lent_parameter_given_away.cb:9:10
+  |
+9 | func kept[B any](b B) []B {
+  |          ^^^^^^^ not supported by this version of cb
+  |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E0701]: `b` cannot be stored in `bs`: that would move it out of the parameter `b`, which the caller lent
+  at fail/generic_lent_parameter_given_away.cb:11:18
+   |
+ 9 | func kept[B any](b B) []B {
+   |                  ~ `b` is declared in the default mode, which borrows it from the caller
+10 |     bs := []B{}
+11 |     bs = append(bs, b)
+   |                     ^ a `B` is moved, not copied
+   |
+note: `B` stands for any type its constraint admits, and its constraint does not say `copyable`, so a `B` is moved: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to take the caller's value over, declare the parameter `sink`
+
+error[E0199]: type parameters are not supported yet
+  at fail/generic_lent_parameter_given_away.cb:15:13
+   |
+15 | func changed[C any](c C, d sink C) {
+   |             ^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E0410]: `c` is assigned, but the parameter `c` is read only
+  at fail/generic_lent_parameter_given_away.cb:16:2
+   |
+15 | func changed[C any](c C, d sink C) {
+   |                     ~ `c` is declared in the default mode, which borrows it for reading
+16 |     c = d
+   |     ^ this would change what the caller lent
+   |
+note: `C` stands for any type its constraint admits, and its constraint does not say `copyable`, so a `C` is moved, and a parameter of a move type is lent by the caller; only the mode `inout` lets the function change it
+help: to change the caller's value, declare the parameter `inout`: `c inout C`; the caller then passes it with `&`
+
+cb: found 6 errors; run `cb explain E0199` to read more about the first

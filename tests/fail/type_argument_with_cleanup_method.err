@@ -1,7 +1,7 @@
 error[E0199]: type parameters are not supported yet
   at fail/type_argument_with_cleanup_method.cb:9:12
   |
-9 | func Double[T ~int](x T) T {
+9 | func Double[T ~int](x sink T) T {
   |            ^^^^^^^^ not supported by this version of cb
   |
 note: this is part of the comeback language, but this version of cb does not compile it yet
@@ -10,7 +10,7 @@ help: write the function for the concrete types it is used with
 error[E0199]: type parameters are not supported yet
   at fail/type_argument_with_cleanup_method.cb:13:10
    |
-13 | func Keep[T ~int | Handle](x T) T {
+13 | func Keep[T ~int | Handle](x sink T) T {
    |          ^^^^^^^^^^^^^^^^^ not supported by this version of cb
    |
 note: this is part of the comeback language, but this version of cb does not compile it yet
@@ -22,7 +22,7 @@ error[E1403]: `Handle` does not satisfy `~int`
  7 | func (h inout Handle) cleanup() {}
    |                       ~~~~~~~ the cleanup method of `Handle`
  8 |
- 9 | func Double[T ~int](x T) T {
+ 9 | func Double[T ~int](x sink T) T {
    |             ~ `T` is declared here, with the constraint `~int`
   ...
 18 |     a := Double[Handle](Handle(3))

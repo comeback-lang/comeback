@@ -1,0 +1,21 @@
+package main
+
+// A parameter of a type parameter in the default mode is lent by the caller and read
+// only, as a parameter of a move type is.
+func back[A any](a A) A {
+	return a
+}
+
+func kept[B any](b B) []B {
+	bs := []B{}
+	bs = append(bs, b)
+	return bs
+}
+
+func changed[C any](c C, d sink C) {
+	c = d
+}
+
+func main() {
+	println(1)
+}

@@ -97,6 +97,7 @@ func (c *checker) call(node int32) operand {
 		return invalid()
 	}
 	c.single(&f)
+	called := f.typ
 	if T := &c.info.Types; f.mode != modeInvalid && T.Under(f.typ) == types.KindFunc {
 		return c.callValue(node, f)
 	}
@@ -106,12 +107,14 @@ func (c *checker) call(node int32) operand {
 		return invalid()
 	}
 	if f.mode != modeInvalid {
-		c.report(diag.Diagnostic{
+		d := diag.Diagnostic{
 			Code:    diag.NotCallable,
 			Message: "`" + c.text(n.A) + "` is " + c.describe(f) + " and cannot be called",
 			Primary: diag.Label{Span: c.span(n.A), Text: "this is not a function"},
 			Notes:   []string{"only functions can be called"},
-		})
+		}
+		c.shapeless(&d, called, "a call", "~func(int) int", "")
+		c.report(d)
 	}
 	c.rest(n.B, 0)
 	return invalid()
@@ -632,6 +635,15 @@ func (c *checker) builtin(node int32, b Builtin) operand {
 		if x.mode == modeInvalid {
 			return invalid()
 		}
+		measured, lacking := x.typ, ""
+		if T.Under(x.typ) == types.KindParam {
+			// Types that are built differently, each with a length of its own.
+			has, which := c.lengthy(x.typ, b == BuiltinCap)
+			if has {
+				return operand{mode: modeValue, typ: types.Int}
+			}
+			lacking = which
+		}
 		switch T.Under(x.typ) {
 		case types.KindString:
 			if b == BuiltinLen {
@@ -661,7 +673,10 @@ func (c *checker) builtin(node int32, b Builtin) operand {
 				[]string{has, "a raw pointer is an address and nothing more: it does not know how many elements lie there"},
 				[]string{"keep the count in a variable beside the pointer, as C does"})
 		}
-		return c.badArgument(arg(0), "`"+name+"` cannot be applied to `"+c.text(arg(0))+"`, which is "+c.describe(x), lacks, []string{has}, []string{})
+		if lacking != "" {
+			return c.badShapeFor(arg(0), measured, "`"+name+"` cannot be applied to `"+c.text(arg(0))+"`, which is "+c.describe(x), lacks, []string{has}, []string{}, "`"+name+"`", "", lacking)
+		}
+		return c.badShape(arg(0), measured, "`"+name+"` cannot be applied to `"+c.text(arg(0))+"`, which is "+c.describe(x), lacks, []string{has}, []string{}, "`"+name+"`", "~[]int")
 
 	case BuiltinCopy:
 		if !c.builtinCount(node, 2, 2) {
@@ -675,8 +690,9 @@ func (c *checker) builtin(node int32, b Builtin) operand {
 		if dst.mode == modeInvalid || src.mode == modeInvalid {
 			return invalid()
 		}
+		into, from := dst.typ, src.typ
 		if T.Under(dst.typ) != types.KindSlice {
-			return c.badArgument(arg(0), "`copy` writes into a slice, and `"+c.text(arg(0))+"` is "+c.describe(dst), "not a slice", []string{}, []string{})
+			return c.badShape(arg(0), into, "`copy` writes into a slice, and `"+c.text(arg(0))+"` is "+c.describe(dst), "not a slice", []string{}, []string{}, "`copy`", "~[]int")
 		}
 		if !c.writable(dst, "`copy` writes into `"+c.text(arg(0))+"`") {
 			return invalid()
@@ -689,8 +705,10 @@ func (c *checker) builtin(node int32, b Builtin) operand {
 				return invalid()
 			}
 		case T.Under(src.typ) == types.KindString && T.IsByte(elem):
+		case T.IsByte(elem) && c.bytesOrStrings(src.typ):
+			// A string or a slice of bytes, whichever the type parameter stands for.
 		default:
-			return c.badArgument(arg(1), "`copy` cannot copy from `"+c.text(arg(1))+"`, which is "+c.describe(src), "the destination holds `"+c.typeName(elem)+"` elements", []string{"`copy(dst, src)` needs two slices with the same element type; a string may be copied into a slice of bytes"}, []string{})
+			return c.badShape(arg(1), from, "`copy` cannot copy from `"+c.text(arg(1))+"`, which is "+c.describe(src), "the destination holds `"+c.typeName(elem)+"` elements", []string{"`copy(dst, src)` needs two slices with the same element type; a string may be copied into a slice of bytes"}, []string{}, "`copy`", "~[]int")
 		}
 		return operand{mode: modeValue, typ: types.Int}
 
@@ -704,13 +722,14 @@ func (c *checker) builtin(node int32, b Builtin) operand {
 			c.rest(n.B, 1)
 			return invalid()
 		}
+		emptied := m.typ
 		if T.Under(m.typ) != types.KindMap {
 			c.rest(n.B, 1)
 			help := []string{}
 			if T.Under(m.typ) == types.KindSlice {
 				help = []string{"a slice has no `delete`; to drop its last element, shorten it: `s = s[:len(s)-1]`"}
 			}
-			return c.badArgument(arg(0), "`delete` removes an entry from a map, and `"+c.text(arg(0))+"` is "+c.describe(m), "not a map", []string{}, help)
+			return c.badShape(arg(0), emptied, "`delete` removes an entry from a map, and `"+c.text(arg(0))+"` is "+c.describe(m), "not a map", []string{}, help, "`delete`", "~map[string]int")
 		}
 		// The key is only compared with those of the map: it is lent.
 		k := c.argument(arg(1))
@@ -731,8 +750,9 @@ func (c *checker) builtin(node int32, b Builtin) operand {
 		if x.mode == modeInvalid {
 			return invalid()
 		}
+		cleared := x.typ
 		if k := T.Under(x.typ); k != types.KindMap && k != types.KindSlice {
-			return c.badArgument(arg(0), "`clear` empties a map or zeroes a slice, and `"+c.text(arg(0))+"` is "+c.describe(x), "neither a map nor a slice", []string{}, []string{})
+			return c.badShape(arg(0), cleared, "`clear` empties a map or zeroes a slice, and `"+c.text(arg(0))+"` is "+c.describe(x), "neither a map nor a slice", []string{}, []string{}, "`clear`", "~[]int")
 		}
 		if !c.writable(x, "`clear` writes to `"+c.text(arg(0))+"`") {
 			return invalid()
@@ -770,6 +790,7 @@ func (c *checker) builtin(node int32, b Builtin) operand {
 			c.rest(n.B, 1)
 			return c.badArgument(arg(0), "the first argument of `make` is a type, and `"+c.text(arg(0))+"` is not one", "a slice or map type is expected here", []string{}, []string{"as in `make([]int, 10)` or `make(map[string]int)`"})
 		}
+		made := t.typ
 		if k := T.Under(t.typ); k == types.KindSlice || k == types.KindMap {
 			if pkg := c.elsewhere(t.typ); pkg >= 0 {
 				// Outside its package, a value of a type with a cleanup method is
@@ -817,7 +838,15 @@ func (c *checker) builtin(node int32, b Builtin) operand {
 			}
 		default:
 			c.rest(n.B, 1)
-			return c.badArgument(arg(0), "`make` builds slices and maps, and `"+c.typeName(t.typ)+"` is neither", "not a slice or map type", []string{}, []string{"a variable of this type starts at its zero value: `var x " + c.text(arg(0)) + "`"})
+			help := []string{"a variable of this type starts at its zero value: `var x " + c.text(arg(0)) + "`"}
+			if T.IsParam(made) {
+				help = []string{}
+			}
+			headline, label := "`make` builds slices and maps, and `"+c.typeName(made)+"` is neither", "not a slice or map type"
+			if T.Under(made) == types.KindParam {
+				headline, label = "`make` cannot build a `"+c.typeName(made)+"`: the types it may stand for are not built in one way", "a type parameter without one underlying type"
+			}
+			return c.badShape(arg(0), made, headline, label, []string{}, help, "`make`", "~[]int")
 		}
 		return operand{mode: modeValue, typ: t.typ}
 
@@ -960,6 +989,18 @@ func (c *checker) builtin(node int32, b Builtin) operand {
 				c.badArgument(arg(i), "`"+name+"` cannot write `"+c.text(arg(i))+"`, which is "+c.describe(x), "a raw pointer is an address", []string{"the builtin `" + name + "` writes numbers, strings and booleans; formatting of other values arrives with the standard library"}, []string{"to write the address as a number, convert it: `uintptr(" + c.text(arg(i)) + ")`"})
 			case T.IsDynamic(x.typ):
 				c.badArgument(arg(i), "`"+name+"` cannot write `"+c.text(arg(i))+"`, which is "+c.describe(x), "an interface value holds a value of a type that is known only when the program runs", []string{"the builtin `" + name + "` writes numbers, strings and booleans; formatting of other values arrives with the standard library"}, []string{"switch on the type it holds, as in `switch v := " + c.text(arg(i)) + ".(type) { ... }`, and write that"})
+			case T.IsParam(x.typ):
+				d := diag.Diagnostic{
+					Code:    diag.InvalidArgument,
+					Message: "`" + name + "` cannot write `" + c.text(arg(i)) + "`, which is " + c.describe(x),
+					Primary: diag.Label{Span: c.span(arg(i)), Text: "a value of a type parameter"},
+					Notes:   []string{"the builtin `" + name + "` writes numbers, strings and booleans, and is given the type of each when the program is compiled; a type parameter stands for another type in each use of the function"},
+					Help:    []string{"convert the value to the type to write, as in `" + name + "(int64(" + c.text(arg(i)) + "))`, where every type `" + c.typeName(x.typ) + "` may stand for converts to it"},
+				}
+				if label, ok := c.declaredParam(x.typ); ok {
+					d.Related = append(d.Related, label)
+				}
+				c.report(d)
 			default:
 				c.badArgument(arg(i), "`"+name+"` cannot write `"+c.text(arg(i))+"`, which is "+c.describe(x), "not a number, a string or a boolean", []string{"the builtin `" + name + "` writes numbers, strings and booleans; formatting of other values arrives with the standard library"}, []string{"write its parts one by one"})
 			}
@@ -1146,9 +1187,10 @@ func (c *checker) appendCall(node int32) operand {
 		c.rest(n.B, 1)
 		return invalid()
 	}
+	grown := s.typ
 	if T.Under(s.typ) != types.KindSlice {
 		c.rest(n.B, 1)
-		return c.badArgument(first, "`append` adds to a slice, and `"+c.text(first)+"` is "+c.describe(s), "not a slice", []string{}, []string{})
+		return c.badShape(first, grown, "`append` adds to a slice, and `"+c.text(first)+"` is "+c.describe(s), "not a slice", []string{}, []string{}, "`append`", "~[]int")
 	}
 	elem := T.Elem(s.typ)
 	if n.Flag&syntax.FlagVariadic != 0 {
@@ -1169,6 +1211,7 @@ func (c *checker) appendCall(node int32) operand {
 		if y.mode == modeInvalid {
 			return invalid()
 		}
+		added := y.typ
 		switch {
 		case T.Under(y.typ) == types.KindSlice && T.Elem(y.typ) == elem:
 			d, s := c.text(first), c.text(last)
@@ -1176,8 +1219,10 @@ func (c *checker) appendCall(node int32) operand {
 				return invalid()
 			}
 		case T.Under(y.typ) == types.KindString && T.IsByte(elem):
+		case T.IsByte(elem) && c.bytesOrStrings(y.typ):
+			// A string or a slice of bytes, whichever the type parameter stands for.
 		default:
-			return c.badArgument(last, "`"+c.text(last)+"...` cannot be added to a `"+c.typeName(s.typ)+"`: it is "+c.describe(y), "the elements must be `"+c.typeName(elem)+"`", []string{}, []string{})
+			return c.badShape(last, added, "`"+c.text(last)+"...` cannot be added to a `"+c.typeName(grown)+"`: it is "+c.describe(y), "the elements must be `"+c.typeName(elem)+"`", []string{}, []string{}, "`append` with `...`", "~[]"+c.typeName(elem))
 		}
 		return operand{mode: modeValue, typ: s.typ}
 	}

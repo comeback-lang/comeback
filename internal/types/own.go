@@ -58,6 +58,9 @@ func (t Table) NeedsDrop(x Type) bool {
 // type in place. The none of an optional, an empty slice or map and a pointer hold
 // nothing to clean up.
 func (t Table) ZeroCleans(x Type) bool {
+	if t.types[x].kind == KindParam && t.grants(x, ConsCopyable) {
+		return false
+	}
 	if t.HasCleanup(x) {
 		return true
 	}
@@ -91,6 +94,9 @@ func (t Table) ZeroCleans(x Type) bool {
 // optional, a result or a union with a part of such a type. A slice, a map and a
 // pointer keep their values elsewhere and do not count.
 func (t Table) HoldsCleanup(x Type) bool {
+	if t.types[x].kind == KindParam && t.grants(x, ConsCopyable) {
+		return false
+	}
 	if t.HasCleanup(x) {
 		return true
 	}
@@ -228,6 +234,10 @@ func (T Table) owns(t Type, seen map[Type]bool) (string, bool) {
 // with a cleanup method or a `nocopy` field, a cell, a function value, an interface
 // value, and a move type that holds a raw pointer.
 func (T Table) Cloneable(t Type) bool {
+	if t != Invalid && T.types[t].kind == KindParam && T.grants(t, ConsCloneable|ConsCopyable) {
+		// What the constraint says holds whatever the types of the set are built as.
+		return true
+	}
 	if t != Invalid && T.Under(t) == KindParam {
 		u := T.Underlying(t)
 		return T.grants(u, ConsCloneable|ConsCopyable) || T.every(u, propCloneable)
@@ -295,6 +305,9 @@ func (T Table) clones(t Type, seen map[Type]bool) bool {
 		return true
 	}
 	seen[t] = true
+	if T.types[t].kind == KindParam && T.grants(t, ConsCloneable|ConsCopyable) {
+		return true
+	}
 	if T.HasCleanup(t) {
 		return false
 	}

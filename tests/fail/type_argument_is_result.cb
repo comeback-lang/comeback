@@ -6,7 +6,7 @@ type Box[T any] struct {
 	value T
 }
 
-func Keep[T any](x T) T {
+func Keep[T any](x sink T) T {
 	return x
 }
 

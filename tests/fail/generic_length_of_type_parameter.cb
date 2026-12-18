@@ -1,0 +1,31 @@
+package main
+
+// `len` and `cap` are allowed on a value of a type parameter when every type it may
+// stand for has a length, or a capacity.
+type Bytes interface {
+	~[]byte | ~string
+}
+
+type Either interface {
+	~[]int | ~int
+}
+
+func long[A any](a A) int {
+	return len(a)
+}
+
+func room[B Bytes](b B) int {
+	return cap(b)
+}
+
+func size[C Either](c C) int {
+	return len(c)
+}
+
+func wide[D ~int](d D) int {
+	return len(d)
+}
+
+func main() {
+	println(1)
+}

@@ -480,6 +480,9 @@ func (c *checker) limits(t types.Type) string {
 // hold is reported.
 func (c *checker) represent(val constant.Value, target types.Type, node int32) (constant.Value, bool) {
 	T := &c.info.Types
+	if T.Under(target) == types.KindParam {
+		return c.representEach(val, target, node)
+	}
 	switch {
 	case T.IsRaw(target):
 		// The null pointer, which is the one constant of a raw pointer type.
@@ -566,6 +569,45 @@ func (c *checker) represent(val constant.Value, target types.Type, node int32) (
 	return val, false
 }
 
+// representEach checks a constant that is used as a value of a type parameter: it must
+// be a value of every type the parameter may stand for. The constant keeps the value
+// it has: which type it becomes is known for each instance.
+func (c *checker) representEach(val constant.Value, target types.Type, node int32) (constant.Value, bool) {
+	T := &c.info.Types
+	set, known := T.StandsFor(target)
+	if !known {
+		return val, false
+	}
+	name := c.typeName(target)
+	for _, each := range set {
+		before := c.diags
+		_, ok := c.represent(val, each, node)
+		c.diags = before
+		if ok {
+			continue
+		}
+		d := diag.Diagnostic{
+			Code:    diag.ConstantOverflow,
+			Message: "the constant `" + val.String() + "` is no value of `" + c.typeName(each) + "`, which `" + name + "` may stand for",
+			Primary: diag.Label{Span: c.span(node), Text: "used as " + c.a(target)},
+			Notes:   []string{"a constant that is used as " + c.a(target) + " must be a value of every type that `" + name + "` may stand for: the function is compiled for each of them"},
+		}
+		if T.IsInteger(each) && !T.IsUntyped(each) && (val.Kind == constant.Integer || val.Kind == constant.Float) {
+			if _, whole := constant.ToInt(val); whole {
+				d.Notes = append(d.Notes, c.limits(each))
+			} else {
+				d.Notes = append(d.Notes, "`"+c.typeName(each)+"` holds only whole numbers, and a constant is never rounded silently")
+			}
+		}
+		if p := T.Underlying(target); T.Decl(p) != 0 {
+			d.Related = []diag.Label{{Span: c.span(T.Decl(p)), Text: "`" + c.typeName(p) + "` is declared here, with the constraint `" + c.constraintName(T.ParamConstraint(p)) + "`"}}
+		}
+		c.report(d)
+		return val, false
+	}
+	return val, true
+}
+
 // convertUntyped gives an untyped operand a type. It returns false when the operand is
 // not the kind of value the type holds, and leaves the report to the caller. A constant
 // that is the right kind but does not fit is reported here, and the operand becomes
@@ -610,6 +652,12 @@ func (c *checker) convertUntyped(x *operand, target types.Type) bool {
 		x.val, x.typ = v, target
 		c.info.TypeOf[x.node] = target
 		c.info.ValueOf[x.node] = v
+		if T.IsParam(target) {
+			// No constant any more: what it is as a value is known for each instance,
+			// so what is computed from it is computed when the program runs.
+			x.mode = modeValue
+			x.known = true
+		}
 		return true
 	}
 	// A value computed when the program runs that has no type yet: the result of a
@@ -727,6 +775,21 @@ func (c *checker) wrongType(node int32, found string, is string, target types.Ty
 	case fix:
 		d.Notes = []string{"comeback, like Go, never converts between types by itself"}
 		d.Fixes = []diag.Fix{{Span: c.span(node), Replacement: c.typeName(target) + "(" + c.tree.Text(node) + ")", Text: "convert the value"}}
+	}
+	if T, found := &c.info.Types, c.info.TypeOf[c.strip(node)]; !twins && found != types.Invalid && target != types.Invalid {
+		switch {
+		case T.IsParam(target) && T.IsParam(found):
+			d.Notes = append(d.Notes, "two type parameters are two types, also when their constraints are the same: each stands for a type of its own in a use of the function")
+		case T.IsParam(target):
+			d.Notes = append(d.Notes, "a value is assignable to a type parameter only when it has that very type: `"+c.typeName(target)+"` may stand for a type other than `"+c.typeName(found)+"`")
+		case T.IsParam(found):
+			d.Notes = append(d.Notes, "a value of a type parameter is assignable only where that very type is expected: `"+c.typeName(found)+"` may stand for a type other than `"+c.typeName(target)+"`")
+		}
+		for i, p := range []types.Type{target, found} {
+			if label, ok := c.declaredParam(p); ok && T.IsParam(p) && (i == 0 || p != target) {
+				d.Related = append(d.Related, label)
+			}
+		}
 	}
 	c.report(d)
 }
@@ -1226,6 +1289,7 @@ func (c *checker) unaryOf(node int32) operand {
 		if n.Op == syntax.Not && T.IsNumeric(x.typ) {
 			d.Fixes = []diag.Fix{{Span: n.Span, Replacement: c.tree.Text(n.A) + " == 0", Text: "to test a number for zero, compare it"}}
 		}
+		c.forEvery(&d, x.typ, needOf(n.Op, true))
 		c.report(d)
 		return invalid()
 	}
@@ -1568,7 +1632,7 @@ func (c *checker) binaryOpOf(node int32, op syntax.Kind, x operand, y operand) o
 	ok, works := false, ""
 	switch op {
 	case syntax.Add:
-		ok, works = T.IsNumeric(typ) || T.IsString(typ), "numbers and strings"
+		ok, works = T.Adds(typ), "numbers and strings"
 	case syntax.Sub, syntax.Mul, syntax.Quo:
 		ok, works = T.IsNumeric(typ), "numbers"
 	case syntax.Rem, syntax.And, syntax.Or, syntax.Xor, syntax.AndNot:
@@ -1584,6 +1648,10 @@ func (c *checker) binaryOpOf(node int32, op syntax.Kind, x operand, y operand) o
 				Primary: diag.Label{Span: at, Text: "`" + text + "` is not defined on `" + c.typeName(typ) + "`"},
 			}
 			d.Notes, d.Help = c.noEquality(typ)
+			if T.Under(typ) == types.KindParam {
+				d.Notes, d.Help = []string{}, []string{}
+				c.forEvery(&d, typ, needEqual)
+			}
 			c.report(d)
 			return invalid()
 		}
@@ -1602,6 +1670,7 @@ func (c *checker) binaryOpOf(node int32, op syntax.Kind, x operand, y operand) o
 			Related: []diag.Label{{Span: c.span(x.node), Text: "this is " + c.kindOf(before)}},
 		}
 		c.rawOperands(&d, op, x, y)
+		c.forEvery(&d, typ, needOf(op, false))
 		switch {
 		case op == syntax.Rem && T.IsFloat(typ):
 			d.Help = []string{"the remainder of floating point numbers is a library function, which arrives with the standard library"}
@@ -1613,7 +1682,7 @@ func (c *checker) binaryOpOf(node int32, op syntax.Kind, x operand, y operand) o
 	}
 	// A float that is not a constant may be divided by zero: the result is an
 	// infinity or not a number, as the arithmetic of floats defines.
-	if (op == syntax.Quo || op == syntax.Rem) && y.mode == modeConst && isZero(y.val) && (T.IsInteger(typ) || x.mode == modeConst) {
+	if (op == syntax.Quo || op == syntax.Rem) && (y.mode == modeConst || y.known) && isZero(y.val) && (T.IsInteger(typ) || x.mode == modeConst) {
 		c.report(diag.Diagnostic{
 			Code:    diag.DivisionByZero,
 			Message: "division by zero",
@@ -1894,6 +1963,14 @@ func (c *checker) conversion(node int32, target types.Type) operand {
 	y := c.converted(node, target)
 	from := c.convertedFrom
 	c.convertedFrom = types.Invalid
+	if y.mode == modeConst && c.info.Types.IsParam(target) {
+		// A constant converted to a type parameter is no constant any more, also
+		// where every type of the set is built alike: `T(100) + T(100)` is computed
+		// when the program runs.
+		y.mode = modeValue
+		y.known = true
+		c.unsized = append(c.unsized, unsizedCall{node: node, of: target, conv: true})
+	}
 	if y.mode == modeInvalid || from == types.Invalid {
 		return y
 	}
@@ -2078,6 +2155,7 @@ func (c *checker) converted(node int32, target types.Type) operand {
 			}
 		}
 		c.rawConversion(&d, arg, x.typ, target)
+		c.eachConverts(&d, x.typ, target)
 		c.report(d)
 		return invalid()
 	}
@@ -2091,6 +2169,31 @@ func (c *checker) converted(node int32, target types.Type) operand {
 			return invalid()
 		}
 		return operand{mode: modeConst, typ: target, val: x.val}
+	}
+	if set, known := T.StandsFor(target); x.mode == modeConst && T.Under(target) == types.KindParam && known {
+		// A constant converted to a type parameter must be a value of every type the
+		// parameter may stand for, and what comes out is no constant: `T(100) + T(100)`
+		// is computed when the program runs.
+		basic := true
+		for _, each := range set {
+			basic = basic && T.IsBasic(each)
+		}
+		numeric := x.val.Kind == constant.Integer || x.val.Kind == constant.Float
+		kind := (numeric && T.IsNumeric(target)) || (x.val.Kind == constant.String && T.IsString(target)) || (x.val.Kind == constant.Bool && T.IsBoolean(target))
+		if basic && kind && (T.IsUntyped(x.typ) || T.IsBasic(x.typ)) {
+			if _, fits := c.represent(x.val, target, arg); !fits {
+				return invalid()
+			}
+			if T.IsUntyped(x.typ) {
+				c.info.TypeOf[arg] = target
+			}
+			c.unsized = append(c.unsized, unsizedCall{node: node, of: target, conv: true})
+			if x.val.Kind == constant.Integer && T.IsInteger(target) {
+				// The number is the same in every type: a divisor 0 is still seen.
+				return operand{mode: modeValue, typ: target, val: x.val, known: true}
+			}
+			return operand{mode: modeValue, typ: target}
+		}
 	}
 	if x.mode == modeConst && T.IsBasic(target) {
 		switch {
@@ -2133,6 +2236,47 @@ func (c *checker) converted(node int32, target types.Type) operand {
 		return impossible()
 	}
 	y := operand{mode: modeValue, typ: target}
+	if T.Under(x.typ) == types.KindParam || T.Under(target) == types.KindParam {
+		// One conversion for each type that the parameter may stand for. Between two
+		// types that are built alike it shows the same value, which stays in its
+		// place; between two kinds it makes a value of its own. What the function may
+		// do with the result differs, so it has to be one or the other for all.
+		from, _ := T.StandsFor(x.typ)
+		to, _ := T.StandsFor(target)
+		same, other := types.Invalid, types.Invalid
+		sameTo, otherTo := types.Invalid, types.Invalid
+		for _, a := range from {
+			for _, b := range to {
+				if !T.IsCopy(a) && T.Underlying(a) == T.Underlying(b) {
+					same, sameTo = a, b
+				} else {
+					other, otherTo = a, b
+				}
+			}
+		}
+		if same != types.Invalid && other != types.Invalid {
+			d := diag.Diagnostic{
+				Code:    diag.InvalidConversion,
+				Message: "`" + c.text(node) + "` is the same value for one type and a copy for another",
+				Primary: diag.Label{Span: n.Span, Text: "from " + c.a(same) + " to " + c.a(sameTo) + " this is the value itself, and from " + c.a(other) + " to " + c.a(otherTo) + " a new one"},
+				Notes: []string{
+					"a conversion between two types that are built alike shows the same value under another type: the value stays where it is, with the owner it has. A conversion between two kinds makes a value of its own",
+					"the function is checked once, for every type its type parameters may stand for, and what it may do with the result is not the same in the two cases",
+				},
+				Help: []string{"write the function once for each case, or build the new value in the function, where every type gives one"},
+			}
+			for _, p := range []types.Type{x.typ, target} {
+				if label, ok := c.declaredParam(p); ok && T.IsParam(p) {
+					d.Related = append(d.Related, label)
+				}
+			}
+			c.report(d)
+			return invalid()
+		}
+		if same != types.Invalid && (x.mode == modeVar || x.place) {
+			y.place, y.root, y.reach = true, x.root, x.reach
+		}
+	}
 	if T.Under(x.typ) == types.KindSlice && T.Under(target) == types.KindSlice {
 		// The same slice under another type: still a window if it was one.
 		y.window, y.lent, y.ro = x.window, x.lent, x.ro

@@ -6,11 +6,11 @@ type Handle int
 
 func (h inout Handle) cleanup() {}
 
-func Double[T ~int](x T) T {
+func Double[T ~int](x sink T) T {
 	return x + x
 }
 
-func Keep[T ~int | Handle](x T) T {
+func Keep[T ~int | Handle](x sink T) T {
 	return x
 }
 

@@ -1,0 +1,85 @@
+error[E0199]: type parameters are not supported yet
+  at fail/generic_clone_needs_cloneable.cb:8:11
+  |
+8 | func again[A any](a A) A {
+  |           ^^^^^^^ not supported by this version of cb
+  |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E0702]: `clone` cannot copy an `A`
+  at fail/generic_clone_needs_cloneable.cb:9:15
+  |
+8 | func again[A any](a A) A {
+  |            ~ `A` is declared here, with the constraint `any`
+9 |     return clone(a)
+  |                  ^ this cannot be copied
+  |
+note: `A` may stand for a type that `clone` cannot copy: one with a cleanup method, a function, an interface; its constraint does not say `cloneable`
+note: the function is checked once, for every type `A` may stand for
+help: give `A` the constraint `cloneable`, alone or embedded in the interface that constrains it; with `copyable` a plain assignment copies, and `clone` is not needed
+
+error[E0199]: type parameters are not supported yet
+  at fail/generic_clone_needs_cloneable.cb:12:11
+   |
+12 | func shown[B Shown](b B) B {
+   |           ^^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E0702]: `clone` cannot copy a `B`
+  at fail/generic_clone_needs_cloneable.cb:13:15
+   |
+12 | func shown[B Shown](b B) B {
+   |            ~ `B` is declared here, with the constraint `Shown`
+13 |     return clone(b)
+   |                  ^ this cannot be copied
+   |
+note: `B` may stand for a type that `clone` cannot copy: one with a cleanup method, a function, an interface; its constraint does not say `cloneable`
+note: the function is checked once, for every type `B` may stand for
+help: give `B` the constraint `cloneable`, alone or embedded in the interface that constrains it; with `copyable` a plain assignment copies, and `clone` is not needed
+
+error[E0199]: type parameters are not supported yet
+  at fail/generic_clone_needs_cloneable.cb:16:9
+   |
+16 | func all[C any](c []C) []C {
+   |         ^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E0702]: `clone` cannot copy a `[]C`
+  at fail/generic_clone_needs_cloneable.cb:17:15
+   |
+16 | func all[C any](c []C) []C {
+   |          ~ `C` is declared here, with the constraint `any`
+17 |     return clone(c)
+   |                  ^ this cannot be copied
+   |
+note: `C` may stand for a type that `clone` cannot copy: one with a cleanup method, a function, an interface; its constraint does not say `cloneable`
+note: the function is checked once, for every type `C` may stand for
+help: give `C` the constraint `cloneable`, alone or embedded in the interface that constrains it; with `copyable` a plain assignment copies, and `clone` is not needed
+
+error[E0199]: type parameters are not supported yet
+  at fail/generic_clone_needs_cloneable.cb:20:10
+   |
+20 | func each[D cloneable](d []D) []D {
+   |          ^^^^^^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E0702]: `clone` cannot copy a `[]D`: `D` may stand for a type that holds a raw pointer
+  at fail/generic_clone_needs_cloneable.cb:21:15
+   |
+20 | func each[D cloneable](d []D) []D {
+   |           ~ `D` is declared here, with the constraint `cloneable`
+21 |     return clone(d)
+   |                  ^ this cannot be copied
+   |
+note: `cloneable` admits a copy type that holds a raw pointer, which `clone` copies as an assignment does; a `[]D` is moved, not copied, and in a move type a raw pointer nearly always points into what the value owns, so the copy would point into the first value
+note: the function is checked once, for every type `D` may stand for
+help: list the types `D` may stand for in its constraint, as in `~int | ~string`: none of those holds a raw pointer
+
+cb: found 8 errors; run `cb explain E0199` to read more about the first

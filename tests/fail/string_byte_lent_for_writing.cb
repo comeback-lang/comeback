@@ -1,0 +1,18 @@
+package main
+
+// An index on a string reads a byte: it is no place, and nothing is written through it.
+// A string is shared by every value made from it, so a write would change them all.
+type Text string
+
+func mark(x inout byte) {
+	x = 'z'
+}
+
+func main() {
+	s := "abc"
+	t := s
+	mark(&s[0])
+	var named Text = "abc"
+	mark(&named[1])
+	println(s, t, string(named))
+}

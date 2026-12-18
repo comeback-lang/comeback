@@ -1,0 +1,25 @@
+package main
+
+// A divisor that is the constant 0 is refused when every type the type parameter may
+// stand for is an integer, as it is for an integer type: the division would stop the
+// program. The constant takes the type of the parameter and is a value from then on.
+type Whole interface {
+	~int | ~uint8
+}
+
+func halved[A Whole](a A) A {
+	return a / 0
+}
+
+func left[B Whole](b B) B {
+	b %= 0
+	return b
+}
+
+func inverse[C Whole](c C) C {
+	return c + 1/C(0)
+}
+
+func main() {
+	println(1)
+}

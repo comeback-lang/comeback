@@ -96,6 +96,16 @@ func (c *checker) wholeSlice(t types.Type, what string, name string, from int, t
 		Notes:   []string{"`inout` lends a value of any type but a slice as the variable that holds it, and the function may assign it as a whole; only a slice needs `var`, because an `inout` slice without it is a window, which may be a part of the caller's slice"},
 		Fixes:   []diag.Fix{{Span: at, Replacement: "", Text: "remove `var`"}},
 	}
+	if T.Under(t) == types.KindParam {
+		// A type parameter whose set has no one underlying type: `inout` lends the
+		// variable whatever the type stands for, a slice included.
+		name := c.typeName(t)
+		d.Message = "`inout var` is for a type that is known to be a slice, and " + subject + " is " + c.a(t)
+		d.Notes = []string{"`inout " + name + "` lends the variable for every type `" + name + "` may stand for, and the function may assign it as a whole: a caller with a slice lends the variable that owns it, as `inout var` asks for a slice type that is written out", "only a type parameter whose constraint gives every type one underlying type that is a slice, as `~[]int` does, has the two forms of a slice: `inout` for a window and `inout var` for the variable"}
+		if label, ok := c.declaredParam(t); ok {
+			d.Related = append(d.Related, label)
+		}
+	}
 	if T.IsDynamic(t) && !T.IsUnion(t) {
 		// An interface value that is lent holds the caller's value where it is: it
 		// is not the caller's variable, and the word `var` would not make it one.
@@ -1293,6 +1303,10 @@ func (c *checker) lend(x *operand, t types.Type, context string, decl int32) {
 		x.mode = modeInvalid
 		return
 	}
+	if c.onlyRead(inner, "`"+c.text(node)+"` lends for writing what") {
+		x.mode = modeInvalid
+		return
+	}
 	if c.sealed(x.root, node) {
 		c.frozen(node, x.root, "`"+c.text(node)+"` lends `"+c.text(inner)+"` for writing")
 		x.mode = modeInvalid
@@ -1505,6 +1519,25 @@ func (c *checker) wrapped(node int32) bool {
 	return false
 }
 
+// mayBeCleaned reports whether a value of a type is cleaned up as a whole: the type
+// has a cleanup method, or is a type parameter that may stand for a type that has one.
+func (c *checker) mayBeCleaned(t types.Type) bool {
+	T := &c.info.Types
+	if T.Under(t) != types.KindParam {
+		return T.HasCleanup(t)
+	}
+	set, known := T.StandsFor(t)
+	if !known {
+		return true
+	}
+	for _, each := range set {
+		if T.HasCleanup(each) {
+			return true
+		}
+	}
+	return false
+}
+
 // movable reports whether a value of a move type can be taken out of a place: the
 // place is a whole local variable or `sink` parameter, or a field of one. When it
 // cannot, the second result says what the place is part of, to follow "out of".
@@ -1528,7 +1561,7 @@ func (c *checker) movable(x operand) (bool, string) {
 		if t := c.info.TypeOf[inner]; pointer == 0 && t != types.Invalid && T.Under(t) == types.KindPointer {
 			pointer = inner // the field is read through this pointer
 		}
-		if t := c.info.TypeOf[inner]; cleaned == 0 && t != types.Invalid && T.HasCleanup(t) {
+		if t := c.info.TypeOf[inner]; cleaned == 0 && t != types.Invalid && c.mayBeCleaned(t) {
 			cleaned = inner // the field belongs to a value that is cleaned up as a whole
 		}
 	}
@@ -1577,6 +1610,10 @@ func (c *checker) movable(x operand) (bool, string) {
 	case part != "":
 		return false, part
 	case cleaned != 0:
+		if t := c.info.TypeOf[cleaned]; T.Under(t) == types.KindParam {
+			// A type parameter: the type with the cleanup method is one it may stand for.
+			return false, "`" + c.text(cleaned) + "`, " + mayHaveCleanup(c.typeName(t))
+		}
 		return false, "`" + c.text(cleaned) + "`, " + hasCleanup(c.typeName(c.info.TypeOf[cleaned]))
 	case x.reach == reachWhole || x.reach == reachField:
 		return true, ""
@@ -1610,6 +1647,12 @@ func (c *checker) starred(pointer int32) string {
 
 // rawStorage is how movable starts the name of a place behind a raw pointer.
 const rawStorage = "the storage that "
+
+// mayHaveCleanup is how movable names a value of a type parameter whose fields stay
+// together in the uses of the function for a type with a cleanup method.
+func mayHaveCleanup(name string) string {
+	return "whose type `" + name + "` may stand for a type with a cleanup method"
+}
 
 // hasCleanup is how movable names a value whose fields stay together.
 func hasCleanup(name string) string {
@@ -2361,6 +2404,10 @@ func (c *checker) escapes(x operand, how string) {
 // such text.
 func (c *checker) cloneText(node int32, t types.Type, text string) (string, bool) {
 	T := &c.info.Types
+	if T.Mentions(t) && !T.Cloneable(t) {
+		// A type parameter that its constraint does not make cloneable.
+		return "", false
+	}
 	if !T.HasCleanup(t) {
 		return "clone(" + text + ")", true
 	}

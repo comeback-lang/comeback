@@ -1,16 +1,25 @@
 package main
 
-// Where an expression is read, a pointer type as a type argument is taken for an
-// operation: nothing is said of it until instances are made.
+// Where an expression is read, the parser takes a pointer type or a result type without
+// a value for an operation. As a type argument it is read as the type it is, and `*T?`
+// is the optional of a pointer there as everywhere.
 type Plain struct {
 	n int
 }
 
-func Keep[T any](x T) {}
+type Other struct {
+	n int
+}
+
+type Small[T copyable] struct {
+	v T
+}
 
 func main() {
-	Keep[*Plain](1)
-	Keep[*Plain?](1)
-	Keep[(*Plain)](1)
+	a := Small[*Plain]{}
+	b := Small[*Plain?]{}
+	c := Small[(*Other)]{}
+	d := Small[! Plain]{}
+	e := Small[*Missing]{}
 	println(1)
 }

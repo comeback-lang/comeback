@@ -1,0 +1,23 @@
+error[E0199]: type parameters are not supported yet
+  at fail/generic_range_copies_elements.cb:8:13
+  |
+8 | func visited[T any](xs []T) {
+  |             ^^^^^^^ not supported by this version of cb
+  |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E0431]: this loop would copy each element of `xs`, and a `T` is never copied silently
+  at fail/generic_range_copies_elements.cb:9:9
+  |
+9 |     for _, v := range xs {
+  |            ^ `v` would be a copy of an element
+  |
+note: `T` stands for any type its constraint admits, and its constraint does not say `copyable`, so a `T` is moved: each value has one owner, and a copy has to be asked for
+help: to use the indices alone, loop over them: `for i := range xs`
+help: to use each element in place, borrow them
+  |
+9 |     for _, v := range &xs {
+  |                       +
+
+cb: found 2 errors; run `cb explain E0199` to read more about the first

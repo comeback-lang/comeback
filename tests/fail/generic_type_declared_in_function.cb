@@ -1,0 +1,17 @@
+package main
+
+// A type declared in a function with type parameters would be one type for each use
+// of the function, which this version does not build.
+func paired[T any](a sink T, b sink T) int {
+	type pair struct {
+		a T
+		b T
+	}
+	p := pair{a: a, b: b}
+	_ = p
+	return 2
+}
+
+func main() {
+	println(1)
+}

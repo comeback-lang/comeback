@@ -1,0 +1,118 @@
+error[E0199]: type parameters are not supported yet
+  at fail/generic_body_operators.cb:22:9
+   |
+22 | func sum[T Number](a T, b T) T {
+   |         ^^^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E0199]: type parameters are not supported yet
+  at fail/generic_body_operators.cb:26:11
+   |
+26 | func scale[T Number](a T) T {
+   |           ^^^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E0199]: type parameters are not supported yet
+  at fail/generic_body_operators.cb:31:10
+   |
+31 | func rest[T Whole](a T, b T) T {
+   |          ^^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E0199]: type parameters are not supported yet
+  at fail/generic_body_operators.cb:35:12
+   |
+35 | func joined[T Text](a T, b T) T {
+   |            ^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E0199]: type parameters are not supported yet
+  at fail/generic_body_operators.cb:39:11
+   |
+39 | func least[T Text](a T, b T) T {
+   |           ^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E0199]: type parameters are not supported yet
+  at fail/generic_body_operators.cb:46:10
+   |
+46 | func same[T comparable](a T, b T) bool {
+   |          ^^^^^^^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E0199]: type parameters are not supported yet
+  at fail/generic_body_operators.cb:50:10
+   |
+50 | func both[T Flag](a T, b T) T {
+   |          ^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E0199]: type parameters are not supported yet
+  at fail/generic_body_operators.cb:54:13
+   |
+54 | func negated[T Number](a T) T {
+   |             ^^^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E0199]: type parameters are not supported yet
+  at fail/generic_body_operators.cb:58:13
+   |
+58 | func widened[T Whole, U Number](a T) U {
+   |             ^^^^^^^^^^^^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E0199]: type parameters are not supported yet
+  at fail/generic_body_operators.cb:62:13
+   |
+62 | func counted[T Number](a T) int {
+   |             ^^^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E0199]: type parameters are not supported yet
+  at fail/generic_body_operators.cb:72:13
+   |
+72 | func written[T Whole](a T) {
+   |             ^^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E0199]: type parameters are not supported yet
+  at fail/generic_body_operators.cb:78:12
+   |
+78 | func chosen[T comparable](a T, b T) int {
+   |            ^^^^^^^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E0199]: type parameters are not supported yet
+  at fail/generic_body_operators.cb:91:13
+   |
+91 | func counted[N Counts](n N, m N) int {
+   |             ^^^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+cb: found 13 errors; run `cb explain E0199` to read more about the first

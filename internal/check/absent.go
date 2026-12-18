@@ -101,6 +101,11 @@ func (c *checker) way(x operand, target types.Type) way {
 		return way{state: wayFound, leaf: target}
 	}
 	c.resolveNamed(target)
+	if x.mode != modeNone && !untyped && T.IsParam(target) {
+		// A value is assignable to a type parameter only when it has that type: no
+		// step leads into one, also where every type of its set would take the value.
+		return way{}
+	}
 	if x.mode != modeNone && !untyped && T.Widens(x.typ, target) && (!T.IsDefined(x.typ) || !T.IsDefined(target)) {
 		// A function that takes `inout` where one that takes `inout var` is asked for.
 		return way{state: wayFound, leaf: x.typ, steps: []Conv{{Kind: ConvFunc, To: target}}}
@@ -690,6 +695,7 @@ func (c *checker) compareNone(node int32, x operand, y operand) operand {
 			Primary: diag.Label{Span: c.span(none.node), Text: "only an optional, written `T?`, can be compared with `none`"},
 			Related: []diag.Label{{Span: c.span(other.node), Text: "this is " + c.kindOf(*other)}},
 		}
+		c.oneValue(&d, other.node, other.typ)
 		if T.Under(other.typ) == types.KindResult {
 			d.Message = "`" + c.text(other.node) + "` is a result, not an optional: it is " + c.describe(*other)
 			d.Help = []string{"to act on the error, write `" + c.text(other.node) + " or { ... }`; to act on the value, `if v := " + c.text(other.node) + " { ... }`"}
@@ -762,6 +768,7 @@ func (c *checker) orExpr(node int32) operand {
 			Related: []diag.Label{{Span: c.span(n.A), Text: "this is " + c.kindOf(x) + ", which is neither an optional nor a result"}},
 			Fixes:   []diag.Fix{{Span: source.Span{Start: c.span(n.A).End, End: n.Span.End}, Replacement: "", Text: "remove the `or`"}},
 		}
+		c.oneValue(&d, n.A, x.typ)
 		if star := c.starBefore(n.A); star >= 0 && T.Under(x.typ) == types.KindPointer && c.wraps(T.Elem(x.typ)) {
 			// `*p or { ... }` handles `p`, which a unary operator does not take
 			// along: what the pointer owns is the optional.
@@ -1303,6 +1310,7 @@ func (c *checker) ifPresent(node int32) {
 				Primary: diag.Label{Span: c.span(value), Text: "`if v := x` tests whether an optional or a result holds a value"},
 				Help:    []string{"Go's form takes a condition after a semicolon, as in `if v := " + c.text(value) + "; v > 0 { ... }`"},
 			}
+			c.oneValue(&d, value, x.typ)
 			if T.IsBoolean(x.typ) && nl == 1 {
 				end := c.span(value).End
 				d.Fixes = []diag.Fix{{Span: source.Span{Start: end, End: end}, Replacement: "; " + c.tree.Text(c.tree.ListAt(decl.A, 0)), Text: "to test the value itself, name it as the condition"}}

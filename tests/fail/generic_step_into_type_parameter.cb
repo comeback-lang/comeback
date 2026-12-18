@@ -1,0 +1,61 @@
+package main
+
+import "unsafe"
+
+// A value is assignable to a type parameter only when it has that type: no step that a
+// declared type would take leads into one or out of one. And a value of a type
+// parameter is one value: it is not asked whether it is there.
+type Maybe interface {
+	~int?
+}
+
+type Plain interface {
+	~func()
+}
+
+type Changing interface {
+	~mutating func()
+}
+
+type Counter interface {
+	~unsafe.Cell[int]
+}
+
+func lifted[A Maybe](v int) A {
+	return v
+}
+
+func crossed[B Plain, C Changing](b sink B) C {
+	return b
+}
+
+func widened[D Changing](f sink func()) D {
+	return f
+}
+
+func narrowed[E Plain](f sink E) mutating func() {
+	return f
+}
+
+func celled[F Counter](v int) F {
+	return F(v)
+}
+
+func tested[G any](x G) int {
+	if x == none {
+		return 1
+	}
+	if v := x {
+		return 2
+	}
+	return 3
+}
+
+func handled[H any](x sink H) H {
+	y := x or { return x }
+	return y
+}
+
+func main() {
+	println(1)
+}

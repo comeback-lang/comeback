@@ -376,6 +376,11 @@ func (c *checker) unsafeCall(node int32, b Builtin) operand {
 				[]string{"write a value of the type: `" + name + "(" + c.zeroOf(x.typ, c.text(arg(0))) + ")`"})
 		}
 		c.complete(x.typ)
+		if T.Mentions(x.typ) {
+			// What the value takes is known for each instance: no constant here.
+			c.unsized = append(c.unsized, unsizedCall{node: node, of: x.typ})
+			return operand{mode: modeValue, typ: types.Uintptr}
+		}
 		size := T.Size(x.typ, c.on.Layout)
 		if b == BuiltinAlignof {
 			size = T.Align(x.typ, c.on.Layout)
@@ -410,6 +415,11 @@ func (c *checker) unsafeCall(node int32, b Builtin) operand {
 				[]string{"the offset is counted from the start of the struct, which a pointer is not"}, []string{})
 		}
 		c.complete(base)
+		if T.Mentions(base) {
+			// Where the field lies is known for each instance: no constant here.
+			c.unsized = append(c.unsized, unsizedCall{node: node, of: base, field: true})
+			return operand{mode: modeValue, typ: types.Uintptr}
+		}
 		return operand{mode: modeConst, typ: types.Uintptr, val: constant.MakeInt(constant.FromInt64(T.Offset(base, int(s.Path[0]), c.on.Layout)))}
 	}
 	c.rest(n.B, 0)

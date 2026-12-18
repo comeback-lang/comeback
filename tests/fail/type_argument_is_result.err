@@ -10,7 +10,7 @@ help: declare the type for the concrete types it is used with
 error[E0199]: type parameters are not supported yet
   at fail/type_argument_is_result.cb:9:10
   |
-9 | func Keep[T any](x T) T {
+9 | func Keep[T any](x sink T) T {
   |          ^^^^^^^ not supported by this version of cb
   |
 note: this is part of the comeback language, but this version of cb does not compile it yet
@@ -41,7 +41,7 @@ note: a type parameter stands for the type of a value that is there; a result is
 error[E1403]: `string ! error` cannot be a type argument
   at fail/type_argument_is_result.cb:16:12
    |
- 9 | func Keep[T any](x T) T {
+ 9 | func Keep[T any](x sink T) T {
    |           ~ `T` is declared here, with the constraint `any`
   ...
 16 |     c := Keep[(string ! error)]("a")

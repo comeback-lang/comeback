@@ -1,0 +1,12 @@
+package main
+
+// The builtin `println` is given the type of each value when the program is compiled,
+// and a type parameter stands for another type in each use.
+func shown[T ~int | ~int64](x T) {
+	println(x)
+	println(int64(x))
+}
+
+func main() {
+	println(1)
+}

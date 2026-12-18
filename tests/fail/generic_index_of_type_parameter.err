@@ -1,0 +1,121 @@
+error[E0199]: type parameters are not supported yet
+  at fail/generic_index_of_type_parameter.cb:21:11
+   |
+21 | func first[A any](a A) int {
+   |           ^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E0418]: `a` is of type `A` and has no elements to index
+  at fail/generic_index_of_type_parameter.cb:22:9
+   |
+21 | func first[A any](a A) int {
+   |            ~ `A` is declared here, with the constraint `any`
+22 |     return a[0]
+   |            ^ not a string, an array, a slice or a map
+   |
+note: `A` may stand for any type that its constraint admits, and nothing says how those types are built
+note: the function is checked once, for every type `A` may stand for: an index is allowed when all of them have one underlying type, and that type allows it
+help: give `A` a constraint that says how its types are built, such as `~[]int`
+
+error[E0199]: type parameters are not supported yet
+  at fail/generic_index_of_type_parameter.cb:25:12
+   |
+25 | func second[B Lists](b B) int {
+   |            ^^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E0418]: `b` is of type `B` and has no elements to index
+  at fail/generic_index_of_type_parameter.cb:26:13
+   |
+25 | func second[B Lists](b B) int {
+   |             ~ `B` is declared here, with the constraint `Lists`
+26 |     return len(b[1])
+   |                ^ not a string, an array, a slice or a map
+   |
+note: `B` may stand for a `[]int` and for a `[]string`, whose elements are of different types: `int` and `string`
+help: give `B` a constraint with one underlying type, such as `~[]int`: an index then does all that it does on that type
+
+error[E0199]: type parameters are not supported yet
+  at fail/generic_index_of_type_parameter.cb:29:11
+   |
+29 | func third[C Either](c C) int {
+   |           ^^^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E0418]: `c` is of type `C` and has no elements to index
+  at fail/generic_index_of_type_parameter.cb:30:9
+   |
+29 | func third[C Either](c C) int {
+   |            ~ `C` is declared here, with the constraint `Either`
+30 |     return c[2]
+   |            ^ not a string, an array, a slice or a map
+   |
+note: `C` may stand for a `map[int]int` beside types that are built differently: an index is a key there and a position elsewhere
+help: give `C` a constraint with one underlying type, such as `~[]int`: an index then does all that it does on that type
+
+error[E0199]: type parameters are not supported yet
+  at fail/generic_index_of_type_parameter.cb:33:12
+   |
+33 | func fourth[D Rows](d D) int {
+   |            ^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E0418]: `d` is of type `D` and has no elements to index
+  at fail/generic_index_of_type_parameter.cb:34:13
+   |
+33 | func fourth[D Rows](d D) int {
+   |             ~ `D` is declared here, with the constraint `Rows`
+34 |     return len(d[3])
+   |                ^ not a string, an array, a slice or a map
+   |
+note: the types that `D` may stand for are built differently, so an element can only be read out of a `D`, and a `[]int` is moved, not copied
+help: give `D` a constraint with one underlying type, such as `~[]int`: an index then does all that it does on that type
+
+error[E0199]: type parameters are not supported yet
+  at fail/generic_index_of_type_parameter.cb:37:11
+   |
+37 | func fifth[E Row](e inout E) {
+   |           ^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E0409]: `e[4]` cannot be assigned to: the types `E` may stand for are built differently
+  at fail/generic_index_of_type_parameter.cb:38:2
+   |
+37 | func fifth[E Row](e inout E) {
+   |            ~ `E` is declared here, with the constraint `Row`
+38 |     e[4] = 1
+   |     ^^^^ an index on an `E` only reads
+   |
+note: `E` may stand for a `[4]int` and for a `[]int`: an element is read out of either, and stored in a way that each of them has for itself
+help: give `E` a constraint with one underlying type, such as `~[]int`: an index then does all that it does on that type
+
+error[E0199]: type parameters are not supported yet
+  at fail/generic_index_of_type_parameter.cb:41:11
+   |
+41 | func sixth[F ~int](f F) int {
+   |           ^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E0418]: `f` is of type `F` and has no elements to index
+  at fail/generic_index_of_type_parameter.cb:42:9
+   |
+41 | func sixth[F ~int](f F) int {
+   |            ~ `F` is declared here, with the constraint `~int`
+42 |     return f[5]
+   |            ^ not a string, an array, a slice or a map
+   |
+note: every type that `F` may stand for has the underlying type `int`
+
+cb: found 12 errors; run `cb explain E0199` to read more about the first

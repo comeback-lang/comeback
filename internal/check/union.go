@@ -150,6 +150,22 @@ func (c *checker) interfaceType(node int32) types.Type {
 			continue
 		}
 		for _, r := range line.raw {
+			if T := &c.info.Types; r.typ != types.Invalid && T.IsParam(r.typ) {
+				name := c.typeName(r.typ)
+				d := diag.Diagnostic{
+					Code:    diag.BadUnionMember,
+					Message: "the type parameter `" + name + "` is listed as a member of a union",
+					Primary: diag.Label{Span: c.span(r.node), Text: "`" + name + "` stands for a type that is not known here"},
+					Notes:   []string{"the members of a union are types that are told apart when the program runs: a type parameter may stand for another member of the list, for an interface or for a union, and then they could not be"},
+					Help:    []string{"list a type that holds the value, such as a struct with one field of type `" + name + "`: that is a member of its own for every type `" + name + "` may stand for"},
+				}
+				if label, ok := c.declaredParam(r.typ); ok {
+					d.Related = append(d.Related, label)
+				}
+				c.report(d)
+				valid = false
+				continue
+			}
 			members = append(members, r.typ)
 			at = append(at, r.node)
 		}
@@ -520,6 +536,9 @@ func (c *checker) lack(v types.Type, iface types.Type, f types.Flaw) lack {
 			if T.LookupFrom(T.Elem(v), name, f.Asked.Pkg).Kind == types.MethodSel {
 				l.help = append(l.help, "pass what the pointer owns: write `*` before the value")
 			}
+		case T.IsParam(v):
+			l.notes = append(l.notes, "a value of the type parameter `"+c.typeName(v)+"` has the methods its constraint lists, and no others: the function is checked once, for every type it may stand for")
+			l.help = append(l.help, "list `"+name+"` in the constraint of `"+c.typeName(v)+"`, as the interface asks for it")
 		default:
 			l.notes = append(l.notes, "`"+c.typeName(v)+"` has no methods: only a type that the program declares with `type` can have them")
 		}
@@ -879,6 +898,15 @@ func (c *checker) notAUnion(x operand, at source.Span, what string) {
 	}
 	if c.wraps(x.typ) {
 		d.Help = []string{"to find out whether a value is there, write `" + c.text(x.node) + " or { ... }` or `if v := " + c.text(x.node) + " { ... }`"}
+	}
+	if T := &c.info.Types; T.IsParam(x.typ) {
+		p := c.typeName(x.typ)
+		d.Related = []diag.Label{{Span: c.span(x.node), Text: "a value of the type parameter `" + p + "`"}}
+		d.Notes = []string{"`" + p + "` stands for one type in each use of the function, which is known when that use is compiled: there is nothing to ask when the program runs, and the function is checked once, for every such type"}
+		d.Help = []string{"a function that does different things for different types takes an interface or a union, as in `" + c.text(x.node) + " any`, and asks that"}
+		if label, ok := c.declaredParam(x.typ); ok {
+			d.Related = append(d.Related, label)
+		}
 	}
 	c.report(d)
 }

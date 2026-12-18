@@ -1,0 +1,19 @@
+error[E0410]: `&s[0]` lends for writing what is a byte read out of a string
+  at fail/string_byte_lent_for_writing.cb:14:8
+   |
+14 |     mark(&s[0])
+   |           ^^^^ this reads a byte of `s`, and is no place in it
+   |
+note: a string is never changed: it is shared as it is, by every value that was made from it. An index on a string gives the byte, and nothing can be written through it
+help: to change the bytes, work on a `[]byte`: `b := []byte(s)`; to change a copy of the one byte, put it in a variable and lend that
+
+error[E0410]: `&named[1]` lends for writing what is a byte read out of a string
+  at fail/string_byte_lent_for_writing.cb:16:8
+   |
+16 |     mark(&named[1])
+   |           ^^^^^^^^ this reads a byte of `named`, and is no place in it
+   |
+note: a string is never changed: it is shared as it is, by every value that was made from it. An index on a string gives the byte, and nothing can be written through it
+help: to change the bytes, work on a `[]byte`: `b := []byte(named)`; to change a copy of the one byte, put it in a variable and lend that
+
+cb: found 2 errors; run `cb explain E0410` to read more about the first

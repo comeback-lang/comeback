@@ -1,0 +1,101 @@
+package main
+
+// The body of a function with type parameters is checked once, with the parameters as
+// types: an operator is allowed when every type of the set allows it. Until instances
+// are made the declaration itself is all that is refused here.
+type Number interface {
+	~int | ~int64 | ~float64
+}
+
+type Whole interface {
+	~int | ~uint8 | ~int64
+}
+
+type Text interface {
+	~int | ~string
+}
+
+type Flag interface {
+	~bool
+}
+
+func sum[T Number](a T, b T) T {
+	return a + b*2 - 1
+}
+
+func scale[T Number](a T) T {
+	// A constant converted to a type parameter is a value: computed when the program runs.
+	return a/T(4) + T(100) + T(100)
+}
+
+func rest[T Whole](a T, b T) T {
+	return (a%b)<<2 | a&b ^ 1
+}
+
+func joined[T Text](a T, b T) T {
+	return a + b
+}
+
+func least[T Text](a T, b T) T {
+	if a < b {
+		return a
+	}
+	return b
+}
+
+func same[T comparable](a T, b T) bool {
+	return a == b || !(a != b)
+}
+
+func both[T Flag](a T, b T) T {
+	return a && !b
+}
+
+func negated[T Number](a T) T {
+	return -a
+}
+
+func widened[T Whole, U Number](a T) U {
+	return U(a) + U(float64(a))
+}
+
+func counted[T Number](a T) int {
+	n := 0
+	if a > 0 {
+		n++
+	}
+	a += 1
+	a *= a
+	return n + int(a)
+}
+
+func written[T Whole](a T) {
+	println(int64(a))
+}
+
+// A switch on a value of a type parameter that may stand for a closed enum has a
+// `default`; one over a set that lists no closed enum needs none.
+func chosen[T comparable](a T, b T) int {
+	switch a {
+	case b:
+		return 1
+	default:
+		return 0
+	}
+}
+
+type Counts interface {
+	~int | ~uint8
+}
+
+func counted[N Counts](n N, m N) int {
+	switch n {
+	case m:
+		return 1
+	}
+	return 0
+}
+
+func main() {
+	println(1)
+}

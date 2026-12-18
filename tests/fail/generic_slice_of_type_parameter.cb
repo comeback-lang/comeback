@@ -1,0 +1,26 @@
+package main
+
+// A slice expression on a value of a type parameter needs one underlying type.
+type Lists interface {
+	~[]int | ~[]string
+}
+
+type Bytes interface {
+	~[]byte | ~string
+}
+
+func head[A any](a A) int {
+	return len(a[:1])
+}
+
+func tail[B Lists](b B) int {
+	return len(b[1:])
+}
+
+func middle[C Bytes](c C) int {
+	return len(c[1:2])
+}
+
+func main() {
+	println(1)
+}

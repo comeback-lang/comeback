@@ -1,0 +1,26 @@
+package main
+
+// `clone` copies a value of a type parameter when its constraint says `cloneable`.
+type Shown interface {
+	Show() string
+}
+
+func again[A any](a A) A {
+	return clone(a)
+}
+
+func shown[B Shown](b B) B {
+	return clone(b)
+}
+
+func all[C any](c []C) []C {
+	return clone(c)
+}
+
+func each[D cloneable](d []D) []D {
+	return clone(d)
+}
+
+func main() {
+	println(1)
+}

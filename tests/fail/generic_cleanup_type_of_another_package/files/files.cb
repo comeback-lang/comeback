@@ -1,0 +1,25 @@
+package files
+
+// Fd is a number that the package hands out, and takes back when the value dies.
+type Fd int
+
+func (f inout Fd) cleanup() {
+	println("closed", int(f))
+}
+
+// Open returns the value for a number.
+func Open(n int) Fd {
+	return Fd(n)
+}
+
+// Name is a text with a cleanup method.
+type Name string
+
+func (n inout Name) cleanup() {
+	println("forgotten", string(n))
+}
+
+// Named returns the value for a text.
+func Named(s string) Name {
+	return Name(s)
+}

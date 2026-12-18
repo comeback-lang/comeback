@@ -1,0 +1,27 @@
+package main
+
+// A constant converted to a type parameter is a value: it is made when the program
+// runs, for the type that stands for the parameter. So it is no value of a constant
+// and no length of an array, and no constant is declared with such a type.
+type Count interface {
+	~int
+}
+
+func declared[A Count](a A) A {
+	const k A = 1
+	return a + k
+}
+
+func converted[B Count](b B) B {
+	const j = B(2)
+	return b + j
+}
+
+func sized[C Count](c C) int {
+	var room [C(3)]int
+	return len(room) + int(c)
+}
+
+func main() {
+	println(1)
+}

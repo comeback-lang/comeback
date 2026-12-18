@@ -1,34 +1,65 @@
 error[E0199]: type parameters are not supported yet
-  at fail/type_argument_read_as_operation.cb:9:10
-  |
-9 | func Keep[T any](x T) {}
-  |          ^^^^^^^ not supported by this version of cb
-  |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: write the function for the concrete types it is used with
-
-error[E0199]: type arguments are not supported yet
-  at fail/type_argument_read_as_operation.cb:12:6
+  at fail/type_argument_read_as_operation.cb:14:11
    |
-12 |     Keep[*Plain](1)
-   |         ^^^^^^^^ not supported by this version of cb
+14 | type Small[T copyable] struct {
+   |           ^^^^^^^^^^^^ not supported by this version of cb
    |
 note: this is part of the comeback language, but this version of cb does not compile it yet
+help: declare the type for the concrete types it is used with
 
-error[E0199]: type arguments are not supported yet
-  at fail/type_argument_read_as_operation.cb:13:6
+error[E1403]: `*Plain` does not satisfy `copyable`
+  at fail/type_argument_read_as_operation.cb:19:13
    |
-13 |     Keep[*Plain?](1)
-   |         ^^^^^^^^^ not supported by this version of cb
+14 | type Small[T copyable] struct {
+   |            ~ `T` is declared here, with the constraint `copyable`
+  ...
+19 |     a := Small[*Plain]{}
+   |                ^^^^^^ `*Plain` is a move type
    |
-note: this is part of the comeback language, but this version of cb does not compile it yet
+note: an owning pointer is a move type
+note: `copyable` admits the copy types: numbers, booleans, strings, and the arrays, structs, optionals and unions made of them alone
 
-error[E0199]: type arguments are not supported yet
-  at fail/type_argument_read_as_operation.cb:14:6
+error[E1403]: `*Plain?` does not satisfy `copyable`
+  at fail/type_argument_read_as_operation.cb:20:13
    |
-14 |     Keep[(*Plain)](1)
-   |         ^^^^^^^^^^ not supported by this version of cb
+14 | type Small[T copyable] struct {
+   |            ~ `T` is declared here, with the constraint `copyable`
+  ...
+20 |     b := Small[*Plain?]{}
+   |                ^^^^^^^ `*Plain?` is a move type
    |
-note: this is part of the comeback language, but this version of cb does not compile it yet
+note: a `*Plain?` holds an owning pointer, which makes it a move type
+note: `copyable` admits the copy types: numbers, booleans, strings, and the arrays, structs, optionals and unions made of them alone
 
-cb: found 4 errors; run `cb explain E0199` to read more about the first
+error[E1403]: `*Other` does not satisfy `copyable`
+  at fail/type_argument_read_as_operation.cb:21:13
+   |
+14 | type Small[T copyable] struct {
+   |            ~ `T` is declared here, with the constraint `copyable`
+  ...
+21 |     c := Small[(*Other)]{}
+   |                ^^^^^^^^ `*Other` is a move type
+   |
+note: an owning pointer is a move type
+note: `copyable` admits the copy types: numbers, booleans, strings, and the arrays, structs, optionals and unions made of them alone
+
+error[E1403]: `! Plain` cannot be a type argument
+  at fail/type_argument_read_as_operation.cb:22:13
+   |
+14 | type Small[T copyable] struct {
+   |            ~ `T` is declared here, with the constraint `copyable`
+  ...
+22 |     d := Small[! Plain]{}
+   |                ^^^^^^^ a result may hold an error that nothing has handled
+   |
+note: a type parameter stands for the type of a value that is there; a result is handled first, with `or` or with `if v := ...`, and what it held has a type that can be given here
+
+error[E0201]: undefined name `Missing`
+  at fail/type_argument_read_as_operation.cb:23:14
+   |
+23 |     e := Small[*Missing]{}
+   |                 ^^^^^^^ nothing with this name is declared
+   |
+help: check the spelling, or declare a variable with this name before this line
+
+cb: found 6 errors; run `cb explain E0199` to read more about the first

@@ -4,7 +4,7 @@ package main
 // checked against the constraint as the other type arguments make it.
 type Names []string
 
-func Grow[S ~[]E, E any](s S, n int) S {
+func Grow[S ~[]E, E any](s sink S, n int) S {
 	return s
 }
 

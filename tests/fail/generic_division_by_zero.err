@@ -1,0 +1,52 @@
+error[E0199]: type parameters are not supported yet
+  at fail/generic_division_by_zero.cb:10:12
+   |
+10 | func halved[A Whole](a A) A {
+   |            ^^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E0405]: division by zero
+  at fail/generic_division_by_zero.cb:11:13
+   |
+11 |     return a / 0
+   |                ^ this divisor is the constant 0
+   |
+note: dividing an integer by zero stops the program with a panic, so a divisor that is known to be zero is rejected when the program is compiled
+
+error[E0199]: type parameters are not supported yet
+  at fail/generic_division_by_zero.cb:14:10
+   |
+14 | func left[B Whole](b B) B {
+   |          ^^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E0405]: division by zero
+  at fail/generic_division_by_zero.cb:15:7
+   |
+15 |     b %= 0
+   |          ^ this divisor is the constant 0
+   |
+note: dividing an integer by zero stops the program with a panic, so a divisor that is known to be zero is rejected when the program is compiled
+
+error[E0199]: type parameters are not supported yet
+  at fail/generic_division_by_zero.cb:19:13
+   |
+19 | func inverse[C Whole](c C) C {
+   |             ^^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E0405]: division by zero
+  at fail/generic_division_by_zero.cb:20:15
+   |
+20 |     return c + 1/C(0)
+   |                  ^^^^ this divisor is the constant 0
+   |
+note: dividing an integer by zero stops the program with a panic, so a divisor that is known to be zero is rejected when the program is compiled
+
+cb: found 6 errors; run `cb explain E0199` to read more about the first

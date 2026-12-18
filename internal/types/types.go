@@ -539,6 +539,9 @@ func (t *Table) Cell(elem Type) Type {
 
 // CellElem returns the type that a cell holds: the T of `unsafe.Cell[T]`.
 func (t Table) CellElem(x Type) Type {
+	if !t.IsCell(x) {
+		return Invalid
+	}
 	return t.fields[t.types[t.Underlying(x)].first].Type
 }
 
@@ -557,6 +560,9 @@ func (t Table) IsCell(x Type) bool {
 // a second cell, and what is written through one would not be seen through the other.
 func (t Table) HoldsCell(x Type) bool {
 	if x == Invalid {
+		return false
+	}
+	if t.types[x].kind == KindParam && t.grants(x, ConsCopyable) {
 		return false
 	}
 	u := t.Underlying(x)
@@ -654,7 +660,7 @@ func (t Table) IsEnum(x Type) bool {
 // EnumBase returns the integer type under a closed enum: the type its values are
 // stored as, and the one `U(v)` yields without a change of width.
 func (t Table) EnumBase(x Type) Type {
-	return t.types[t.Underlying(x)].elem
+	return t.types[t.shaped(x)].elem
 }
 
 // EnumMembers returns the members of a closed enum, in the order they are written. The
@@ -759,9 +765,19 @@ func (t Table) Kind(x Type) Kind {
 
 // Underlying returns the underlying type: of a named type the type it was declared as,
 // of any other type the type itself.
+//
+// A type parameter whose constraint gives every type of its set one underlying type has
+// that type as its own: it then is to the rest of the compiler what a declared type over
+// that type is, a slice where the set is made of types built as one slice. Any other
+// type parameter is its own underlying type, of the kind KindParam.
 func (t Table) Underlying(x Type) Type {
-	if t.types[x].kind == KindNamed {
+	switch t.types[x].kind {
+	case KindNamed:
 		return t.types[x].elem
+	case KindParam:
+		if core := t.Core(x); core != Invalid {
+			return core
+		}
 	}
 	return x
 }
@@ -774,12 +790,23 @@ func (t Table) Under(x Type) Kind {
 // Elem returns the element type of an array, a slice or an optional, the value type
 // of a map, or the type of what a pointer owns.
 func (t Table) Elem(x Type) Type {
-	return t.types[t.Underlying(x)].elem
+	return t.types[t.shaped(x)].elem
+}
+
+// shaped returns the underlying type of x, and Invalid for a type parameter whose set
+// has no one underlying type: such a type has no element, and what its entry holds in
+// that place is its constraint.
+func (t Table) shaped(x Type) Type {
+	u := t.Underlying(x)
+	if t.types[u].kind == KindParam {
+		return Invalid
+	}
+	return u
 }
 
 // Value returns what a result type holds when it is not an error: one type, or a tuple.
 func (t Table) Value(x Type) Type {
-	return t.types[t.Underlying(x)].elem
+	return t.types[t.shaped(x)].elem
 }
 
 // Err returns the error type of a result type.
@@ -1113,44 +1140,75 @@ func (t Table) IsUntyped(x Type) bool {
 	return x >= UntypedBool && x <= UntypedNull
 }
 
-// IsDefined reports whether x has a name of its own: a predeclared type or a declared
-// one. Go's assignability rule turns on this.
+// IsDefined reports whether x has a name of its own: a predeclared type, a declared one
+// or a type parameter. Go's assignability rule turns on this.
 func (t Table) IsDefined(x Type) bool {
-	return t.types[x].kind == KindNamed || (x >= Bool && x <= String)
+	k := t.types[x].kind
+	return k == KindNamed || k == KindParam || (x >= Bool && x <= String)
 }
 
 // IsBoolean reports whether x is a boolean type, typed or untyped.
 func (t Table) IsBoolean(x Type) bool {
 	k := t.Under(x)
+	if k == KindParam {
+		return t.every(t.Underlying(x), propBoolean)
+	}
 	return k == KindBool || k == KindUntypedBool
 }
 
 // IsInteger reports whether x is an integer type, typed or untyped.
+//
+// A type parameter is one when every type of its set is: the same holds for the
+// questions that follow, each of which an operator asks before it is applied.
 func (t Table) IsInteger(x Type) bool {
 	k := t.Under(x)
+	if k == KindParam {
+		return t.every(t.Underlying(x), propInteger)
+	}
 	return (k >= KindInt && k <= KindUintptr) || k == KindUntypedInt || k == KindUntypedRune
 }
 
 // IsUnsigned reports whether x is an unsigned integer type.
 func (t Table) IsUnsigned(x Type) bool {
 	k := t.Under(x)
+	if k == KindParam {
+		return t.every(t.Underlying(x), propUnsigned)
+	}
 	return k >= KindUint && k <= KindUintptr
 }
 
 // IsFloat reports whether x is a floating point type, typed or untyped.
 func (t Table) IsFloat(x Type) bool {
 	k := t.Under(x)
+	if k == KindParam {
+		return t.every(t.Underlying(x), propFloat)
+	}
 	return k == KindFloat32 || k == KindFloat64 || k == KindUntypedFloat
 }
 
 // IsNumeric reports whether x is an integer or floating point type.
 func (t Table) IsNumeric(x Type) bool {
+	if t.Under(x) == KindParam {
+		// Integers and floats may stand side by side in the set.
+		return t.every(t.Underlying(x), propNumeric)
+	}
 	return t.IsInteger(x) || t.IsFloat(x)
+}
+
+// Adds reports whether `+` is defined on x: numbers and strings.
+func (t Table) Adds(x Type) bool {
+	if t.Under(x) == KindParam {
+		return t.every(t.Underlying(x), propAdds)
+	}
+	return t.IsNumeric(x) || t.IsString(x)
 }
 
 // IsString reports whether x is a string type, typed or untyped.
 func (t Table) IsString(x Type) bool {
 	k := t.Under(x)
+	if k == KindParam {
+		return t.every(t.Underlying(x), propString)
+	}
 	return k == KindString || k == KindUntypedString
 }
 
@@ -1201,6 +1259,10 @@ func (t Table) Default(x Type) Type {
 // compared. An interface without members is comparable: whether the two values it holds
 // are is found when the program runs.
 func (t Table) Comparable(x Type) bool {
+	if t.types[x].kind == KindParam && t.grants(x, ConsComparable) {
+		// What the constraint says holds whatever the types of the set are built as.
+		return true
+	}
 	u := t.Underlying(x)
 	n := t.types[u]
 	switch n.kind {
@@ -1274,6 +1336,9 @@ func (t Table) HoldsDynamic(x Type) bool {
 // Ordered reports whether values of x can be compared with `<`: numbers and strings,
 // and the members of a closed enum, by their values.
 func (t Table) Ordered(x Type) bool {
+	if t.Under(x) == KindParam {
+		return t.every(t.Underlying(x), propOrdered)
+	}
 	return t.IsNumeric(x) || t.IsString(x) || t.IsEnum(x)
 }
 
@@ -1286,6 +1351,9 @@ func (t Table) Ordered(x Type) bool {
 // copy would be cleaned up, or released, twice. A cell is a move type, and so is
 // whatever holds one.
 func (t Table) IsCopy(x Type) bool {
+	if t.types[x].kind == KindParam && t.grants(x, ConsCopyable) {
+		return true
+	}
 	if t.HasCleanup(x) {
 		return false
 	}
@@ -1397,6 +1465,11 @@ func (t Table) AssignableTo(v Type, target Type) bool {
 	if v == target {
 		return true
 	}
+	if t.types[v].kind == KindParam || t.types[target].kind == KindParam {
+		// A type parameter is assignable from itself alone: it may stand for a type
+		// that the program declared, whatever the types of its set are built as.
+		return false
+	}
 	if t.HasCleanup(v) || t.HasCleanup(target) {
 		return false
 	}
@@ -1408,6 +1481,10 @@ func (t Table) AssignableTo(v Type, target Type) bool {
 // the address is the same, and what it pointed at is no longer said, as with a `T*`
 // that is given to a `void*` in C. The other way round is always written.
 func (t Table) Forgets(v Type, target Type) bool {
+	if t.types[v].kind == KindParam {
+		// A value takes no step out of a type parameter but the ones that hold it.
+		return false
+	}
 	return t.IsRawTyped(v) && t.Kind(target) == KindRaw && t.types[target].elem == Invalid
 }
 
@@ -1422,6 +1499,10 @@ func (t Table) Forgets(v Type, target Type) bool {
 // called by one who may lend a window, and a function that may change what it captured
 // cannot be called through a place that others read.
 func (t Table) Widens(v Type, target Type) bool {
+	if t.types[v].kind == KindParam || t.types[target].kind == KindParam {
+		// A value takes no step into or out of a type parameter: it has that type.
+		return false
+	}
 	a, b := t.Underlying(v), t.Underlying(target)
 	if a == b || t.Kind(a) != KindFunc || t.Kind(b) != KindFunc {
 		return false
@@ -1454,7 +1535,26 @@ func (t Table) isBytesOrRunes(x Type) bool {
 
 // ConvertibleTo reports whether a value of type v, which is not an untyped constant,
 // can be converted to target with `target(v)`.
+//
+// A conversion that names a type parameter is one conversion for each type the
+// parameter may stand for, so every pair must convert, also between two type
+// parameters. A parameter whose constraint lists no types converts with itself alone.
 func (t Table) ConvertibleTo(v Type, target Type) bool {
+	if v != target && (t.Under(v) == KindParam || t.Under(target) == KindParam) {
+		from, known := t.StandsFor(v)
+		to, also := t.StandsFor(target)
+		if !known || !also {
+			return false
+		}
+		for _, a := range from {
+			for _, b := range to {
+				if !t.ConvertibleTo(a, b) {
+					return false
+				}
+			}
+		}
+		return true
+	}
 	switch {
 	case t.AssignableTo(v, target):
 		return true

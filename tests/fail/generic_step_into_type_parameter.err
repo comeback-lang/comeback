@@ -1,0 +1,159 @@
+error[E0199]: type parameters are not supported yet
+  at fail/generic_step_into_type_parameter.cb:24:12
+   |
+24 | func lifted[A Maybe](v int) A {
+   |            ^^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E0402]: `v` is of type `int`, but the result of `lifted` is `A`
+  at fail/generic_step_into_type_parameter.cb:25:9
+   |
+24 | func lifted[A Maybe](v int) A {
+   |             ~ `A` is declared here, with the constraint `Maybe`
+   |                             ~ the result of `lifted` is declared here
+25 |     return v
+   |            ^ expected `A`, found `int`
+   |
+note: a value is assignable to a type parameter only when it has that very type: `A` may stand for a type other than `int`
+
+error[E0199]: type parameters are not supported yet
+  at fail/generic_step_into_type_parameter.cb:28:13
+   |
+28 | func crossed[B Plain, C Changing](b sink B) C {
+   |             ^^^^^^^^^^^^^^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E0402]: `b` is of type `B`, but the result of `crossed` is `C`
+  at fail/generic_step_into_type_parameter.cb:29:9
+   |
+28 | func crossed[B Plain, C Changing](b sink B) C {
+   |              ~ `B` is declared here, with the constraint `Plain`
+   |                       ~ `C` is declared here, with the constraint `Changing`
+   |                                             ~ the result of `crossed` is declared here
+29 |     return b
+   |            ^ expected `C`, found `B`
+   |
+note: two type parameters are two types, also when their constraints are the same: each stands for a type of its own in a use of the function
+
+error[E0199]: type parameters are not supported yet
+  at fail/generic_step_into_type_parameter.cb:32:13
+   |
+32 | func widened[D Changing](f sink func()) D {
+   |             ^^^^^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E0402]: `f` is of type `func()`, but the result of `widened` is `D`
+  at fail/generic_step_into_type_parameter.cb:33:9
+   |
+32 | func widened[D Changing](f sink func()) D {
+   |              ~ `D` is declared here, with the constraint `Changing`
+   |                                         ~ the result of `widened` is declared here
+33 |     return f
+   |            ^ expected `D`, found `func()`
+   |
+note: a value is assignable to a type parameter only when it has that very type: `D` may stand for a type other than `func()`
+
+error[E0199]: type parameters are not supported yet
+  at fail/generic_step_into_type_parameter.cb:36:14
+   |
+36 | func narrowed[E Plain](f sink E) mutating func() {
+   |              ^^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E0402]: `f` is of type `E`, but the result of `narrowed` is `mutating func()`
+  at fail/generic_step_into_type_parameter.cb:37:9
+   |
+36 | func narrowed[E Plain](f sink E) mutating func() {
+   |               ~ `E` is declared here, with the constraint `Plain`
+   |                                  ~~~~~~~~~~~~~~~ the result of `narrowed` is declared here
+37 |     return f
+   |            ^ expected `mutating func()`, found `E`
+   |
+note: a value of a type parameter is assignable only where that very type is expected: `E` may stand for a type other than `mutating func()`
+
+error[E0199]: type parameters are not supported yet
+  at fail/generic_step_into_type_parameter.cb:40:12
+   |
+40 | func celled[F Counter](v int) F {
+   |            ^^^^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E1009]: `v`, which is of type `int`, cannot be converted to `F`
+  at fail/generic_step_into_type_parameter.cb:41:9
+   |
+41 |     return F(v)
+   |            ^^^^ a value does not become a cell by a conversion
+   |
+note: a cell is made from the value it holds with `unsafe.Cell[T](v)`, which is no conversion: the cell is a new value that takes `v` over. A type that is defined over a cell is converted from a cell
+help: write `F(unsafe.Cell[int](v))`
+
+error[E0199]: type parameters are not supported yet
+  at fail/generic_step_into_type_parameter.cb:44:12
+   |
+44 | func tested[G any](x G) int {
+   |            ^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E0503]: `x` is of the type parameter `G`, and a value of a type parameter is not asked whether it is there
+  at fail/generic_step_into_type_parameter.cb:45:10
+   |
+44 | func tested[G any](x G) int {
+   |             ~ `G` is declared here, with the constraint `any`
+45 |     if x == none {
+   |        ~ this is `G`
+   |             ^^^^ only an optional, written `T?`, can be compared with `none`
+   |
+note: `G` may stand for an optional type and for one that is none, and the function is checked once, for every type `G` may stand for: in it a `G` is one value, whatever it holds
+help: to take a value that may be missing, give the parameter the type `G?`
+
+error[E0503]: `x` is of the type parameter `G`, and a value of a type parameter is not asked whether it is there
+  at fail/generic_step_into_type_parameter.cb:48:10
+   |
+44 | func tested[G any](x G) int {
+   |             ~ `G` is declared here, with the constraint `any`
+  ...
+48 |     if v := x {
+   |             ^ `if v := x` tests whether an optional or a result holds a value
+   |
+note: `G` may stand for an optional type and for one that is none, and the function is checked once, for every type `G` may stand for: in it a `G` is one value, whatever it holds
+help: Go's form takes a condition after a semicolon, as in `if v := x; v > 0 { ... }`
+help: to take a value that may be missing, give the parameter the type `G?`
+
+error[E0199]: type parameters are not supported yet
+  at fail/generic_step_into_type_parameter.cb:54:13
+   |
+54 | func handled[H any](x sink H) H {
+   |             ^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E0503]: `x` is of the type parameter `H`, and a value of a type parameter is not asked whether it is there
+  at fail/generic_step_into_type_parameter.cb:55:9
+   |
+54 | func handled[H any](x sink H) H {
+   |              ~ `H` is declared here, with the constraint `any`
+55 |     y := x or { return x }
+   |          ~ this is `H`, which is neither an optional nor a result
+   |            ^^^^^^^^^^^^^^^ `or` handles a value that is missing, or an error
+   |
+note: `H` may stand for an optional type and for one that is none, and the function is checked once, for every type `H` may stand for: in it a `H` is one value, whatever it holds
+help: to take a value that may be missing, give the parameter the type `H?`
+help: remove the `or`
+   |
+55 |     y := x or { return x }
+   |            ---------------
+
+cb: found 15 errors; run `cb explain E0199` to read more about the first

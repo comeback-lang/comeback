@@ -1,0 +1,33 @@
+package main
+
+// A switch on a closed enum names every member or has a `default`. A type parameter
+// that may stand for a closed enum is checked once, for every type, and which members
+// there are is known for each use: so its switch has a `default`.
+type Color enum {
+	Red
+	Green
+}
+
+type Shade interface {
+	~int | Color
+}
+
+func same[A comparable](a A, b A) int {
+	switch a {
+	case b:
+		return 1
+	}
+	return 0
+}
+
+func shade[B Shade](a B, b B) int {
+	switch a {
+	case b:
+		return 1
+	}
+	return 0
+}
+
+func main() {
+	println(1)
+}

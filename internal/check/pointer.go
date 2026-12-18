@@ -148,6 +148,10 @@ func (c *checker) uncloneable(t types.Type, seen map[types.Type]bool) string {
 		return ""
 	}
 	seen[t] = true
+	if T.IsParam(t) && T.Cloneable(t) {
+		// What its constraint says holds whatever the types of its set are built as.
+		return ""
+	}
 	name := "`" + c.typeName(t) + "`"
 	if T.HasCleanup(t) {
 		return name + " has a cleanup method: a copy would release twice what the value holds"
@@ -156,6 +160,11 @@ func (c *checker) uncloneable(t types.Type, seen map[types.Type]bool) string {
 		return c.uncloneable(u, seen)
 	}
 	switch T.Under(t) {
+	case types.KindParam:
+		if !T.Cloneable(t) {
+			return name + " may stand for a type that `clone` cannot copy: one with a cleanup method, a function, an interface; its constraint does not say `cloneable`"
+		}
+		return ""
 	case types.KindFunc:
 		return name + " is a function type: what a function value captured cannot be copied"
 	case types.KindNoCopy:
@@ -192,6 +201,110 @@ func (c *checker) uncloneable(t types.Type, seen map[types.Type]bool) string {
 		}
 	}
 	return ""
+}
+
+// cloneParam completes the message on a `clone` that is refused because of a type
+// parameter: it names the parameter and the constraint that would allow the copy. It
+// reports whether a type parameter is what stands in the way.
+func (c *checker) cloneParam(d *diag.Diagnostic, t types.Type) bool {
+	T := &c.info.Types
+	p := c.uncloneableParam(t, map[types.Type]bool{})
+	if p == types.Invalid {
+		return false
+	}
+	name := c.typeName(p)
+	d.Notes = append(d.Notes, "the function is checked once, for every type `"+name+"` may stand for")
+	if _, known := T.StandsFor(p); known {
+		d.Help = []string{"embed `cloneable` in the constraint of `" + name + "`; the types it lists that `clone` cannot copy are then no longer admitted"}
+	} else {
+		d.Help = []string{"give `" + name + "` the constraint `cloneable`, alone or embedded in the interface that constrains it; with `copyable` a plain assignment copies, and `clone` is not needed"}
+	}
+	if label, ok := c.declaredParam(p); ok {
+		d.Related = append(d.Related, label)
+	}
+	return true
+}
+
+// uncloneableParam finds the type parameter in a type whose constraint does not make
+// its values cloneable, or returns an invalid type.
+func (c *checker) uncloneableParam(t types.Type, seen map[types.Type]bool) types.Type {
+	T := &c.info.Types
+	if t == types.Invalid || seen[t] {
+		return types.Invalid
+	}
+	seen[t] = true
+	if T.IsParam(t) && T.Cloneable(t) {
+		return types.Invalid
+	}
+	if T.HasCleanup(t) {
+		return types.Invalid
+	}
+	inside := func(u types.Type) types.Type {
+		return c.uncloneableParam(u, seen)
+	}
+	switch T.Under(t) {
+	case types.KindParam:
+		if !T.Cloneable(t) {
+			return T.Underlying(t)
+		}
+	case types.KindArray, types.KindOptional, types.KindSlice, types.KindPointer:
+		return inside(T.Elem(t))
+	case types.KindMap:
+		if p := inside(T.Key(t)); p != types.Invalid {
+			return p
+		}
+		return inside(T.Elem(t))
+	case types.KindResult:
+		if p := inside(T.Value(t)); p != types.Invalid {
+			return p
+		}
+		return inside(T.Err(t))
+	case types.KindStruct:
+		for i := 0; i < T.NumFields(t) && !T.IsCell(t); i++ {
+			if p := inside(T.Field(t, i).Type); p != types.Invalid {
+				return p
+			}
+		}
+	}
+	return types.Invalid
+}
+
+// paramInside finds a type parameter that a value of a type holds and that may stand
+// for a type with a raw pointer in it, or returns an invalid type.
+func (c *checker) paramInside(t types.Type, seen map[types.Type]bool) types.Type {
+	T := &c.info.Types
+	if t == types.Invalid || seen[t] {
+		return types.Invalid
+	}
+	seen[t] = true
+	inside := func(u types.Type) types.Type {
+		return c.paramInside(u, seen)
+	}
+	switch T.Under(t) {
+	case types.KindParam:
+		if T.HoldsRaw(t) {
+			return T.Underlying(t)
+		}
+	case types.KindArray, types.KindOptional, types.KindSlice, types.KindPointer:
+		return inside(T.Elem(t))
+	case types.KindMap:
+		if p := inside(T.Key(t)); p != types.Invalid {
+			return p
+		}
+		return inside(T.Elem(t))
+	case types.KindResult:
+		if p := inside(T.Value(t)); p != types.Invalid {
+			return p
+		}
+		return inside(T.Err(t))
+	case types.KindStruct:
+		for i := 0; i < T.NumFields(t) && !T.IsCell(t); i++ {
+			if p := inside(T.Field(t, i).Type); p != types.Invalid {
+				return p
+			}
+		}
+	}
+	return types.Invalid
 }
 
 // rawInside finds a raw pointer that a value of a type holds, for the message of a
@@ -286,6 +399,8 @@ func (c *checker) cloneCall(node int32) operand {
 			Notes:   []string{why},
 		}
 		switch {
+		case T.Mentions(x.typ) && c.cloneParam(&d, x.typ):
+			// A type parameter that its constraint does not make cloneable.
 		case T.IsDynamic(x.typ):
 			d.Help = []string{"an interface whose values should be copied lists a method for it, as in `Clone() " + c.typeName(x.typ) + "`"}
 		case T.HasCleanup(x.typ) && c.elsewhere(x.typ) >= 0:
@@ -299,10 +414,34 @@ func (c *checker) cloneCall(node int32) operand {
 		c.report(d)
 		return invalid()
 	}
+	if T.Under(x.typ) == types.KindParam {
+		// Its constraint says `cloneable`: each type it stands for is one that `clone`
+		// copies, a copy type that holds a raw pointer among them.
+		return operand{mode: modeValue, typ: x.typ}
+	}
 	if !T.IsCopy(x.typ) && T.HoldsRaw(x.typ) {
 		// A move type that holds a raw pointer: the pointer would be copied as the
 		// number it is, and nearly always it points into what the value owns.
 		path, raw := c.rawInside(x.typ, map[types.Type]bool{})
+		if p := c.paramInside(x.typ, map[types.Type]bool{}); raw == types.Invalid && p != types.Invalid {
+			// The pointer is one that a type parameter may stand for.
+			name := c.typeName(p)
+			d := diag.Diagnostic{
+				Code:    diag.CannotClone,
+				Message: "`clone` cannot copy " + c.a(x.typ) + ": `" + name + "` may stand for a type that holds a raw pointer",
+				Primary: diag.Label{Span: c.span(arg), Text: "this cannot be copied"},
+				Notes: []string{
+					"`cloneable` admits a copy type that holds a raw pointer, which `clone` copies as an assignment does; " + c.a(x.typ) + " is moved, not copied, and in a move type a raw pointer nearly always points into what the value owns, so the copy would point into the first value",
+					"the function is checked once, for every type `" + name + "` may stand for",
+				},
+				Help: []string{"list the types `" + name + "` may stand for in its constraint, as in `~int | ~string`: none of those holds a raw pointer"},
+			}
+			if label, ok := c.declaredParam(p); ok {
+				d.Related = append(d.Related, label)
+			}
+			c.report(d)
+			return invalid()
+		}
 		where := "a raw pointer of type `" + c.typeName(raw) + "`"
 		if path != "" {
 			// The field is the pointer itself, or something that holds it.

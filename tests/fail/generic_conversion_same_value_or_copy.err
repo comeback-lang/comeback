@@ -1,0 +1,43 @@
+error[E0199]: type parameters are not supported yet
+  at fail/generic_conversion_same_value_or_copy.cb:10:9
+   |
+10 | func raw[A Bytes](a A) []byte {
+   |         ^^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E0408]: `[]byte(a)` is the same value for one type and a copy for another
+  at fail/generic_conversion_same_value_or_copy.cb:11:9
+   |
+10 | func raw[A Bytes](a A) []byte {
+   |          ~ `A` is declared here, with the constraint `Bytes`
+11 |     return []byte(a)
+   |            ^^^^^^^^^ from a `[]uint8` to a `[]uint8` this is the value itself, and from a `string` to a `[]uint8` a new one
+   |
+note: a conversion between two types that are built alike shows the same value under another type: the value stays where it is, with the owner it has. A conversion between two kinds makes a value of its own
+note: the function is checked once, for every type its type parameters may stand for, and what it may do with the result is not the same in the two cases
+help: write the function once for each case, or build the new value in the function, where every type gives one
+
+error[E0199]: type parameters are not supported yet
+  at fail/generic_conversion_same_value_or_copy.cb:14:10
+   |
+14 | func back[B Bytes](b []byte) B {
+   |          ^^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E0408]: `B(b)` is the same value for one type and a copy for another
+  at fail/generic_conversion_same_value_or_copy.cb:15:9
+   |
+14 | func back[B Bytes](b []byte) B {
+   |           ~ `B` is declared here, with the constraint `Bytes`
+15 |     return B(b)
+   |            ^^^^ from a `[]uint8` to a `[]uint8` this is the value itself, and from a `[]uint8` to a `string` a new one
+   |
+note: a conversion between two types that are built alike shows the same value under another type: the value stays where it is, with the owner it has. A conversion between two kinds makes a value of its own
+note: the function is checked once, for every type its type parameters may stand for, and what it may do with the result is not the same in the two cases
+help: write the function once for each case, or build the new value in the function, where every type gives one
+
+cb: found 4 errors; run `cb explain E0199` to read more about the first

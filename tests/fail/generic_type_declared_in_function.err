@@ -1,0 +1,19 @@
+error[E0199]: type parameters are not supported yet
+  at fail/generic_type_declared_in_function.cb:5:12
+  |
+5 | func paired[T any](a sink T, b sink T) int {
+  |            ^^^^^^^ not supported by this version of cb
+  |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E0199]: types declared in a function with type parameters are not supported yet
+  at fail/generic_type_declared_in_function.cb:6:7
+  |
+6 |     type pair struct {
+  |          ^^^^^^^^^^^^^ not supported by this version of cb
+  |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: declare the type outside the function, with type parameters of its own where it uses those of the function
+
+cb: found 2 errors; run `cb explain E0199` to read more about the first

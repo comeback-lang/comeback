@@ -1,0 +1,120 @@
+package main
+
+// Operations that look inside a value of a type parameter are checked against the one
+// underlying type that every type of its set has. `len`, `cap` and an index that reads
+// work on a set that is built in more than one way too.
+type Ints interface {
+	~[]int
+}
+
+type Scores interface {
+	~map[string]int
+}
+
+type Step interface {
+	~func(int) int
+}
+
+type Point interface {
+	~struct {
+		x int
+		y int
+	}
+}
+
+type Bytes interface {
+	~[]byte | ~string
+}
+
+type Row interface {
+	~[4]int | ~[]int
+}
+
+type Count interface {
+	~int
+}
+
+func total[S Ints](s S) int {
+	n := len(s) + cap(s)
+	for i, v := range s {
+		n += i + v
+	}
+	part := &s[1:]
+	return n + s[0] + len(part)
+}
+
+func built[S Ints](n int) S {
+	a := make(S, n)
+	b := S{1, 2, 3}
+	a[0] = b[1]
+	a = append(a, 4)
+	a = append(a, b...)
+	copy(a, b)
+	clear(a)
+	return a
+}
+
+// A type parameter whose set has one underlying type made of slices keeps the two
+// forms a slice has: `inout S` is a window, and `inout var S` is the variable.
+func doubled[S Ints](s inout S) {
+	for i := range s {
+		s[i] = s[i] * 2
+	}
+}
+
+func grown[S Ints](s inout var S, n int) {
+	s = append(s, n)
+}
+
+func tally[M Scores](m inout M) int {
+	m["a"] = 1
+	delete(m, "b")
+	n := 0
+	for k, v := range m {
+		n += len(k) + v
+	}
+	clear(m)
+	return n + len(m)
+}
+
+func twice[F Step](f F, n int) int {
+	return f(f(n))
+}
+
+func origin[P Point]() P {
+	return P{x: 1, y: 2}
+}
+
+func first[B Bytes](b B) int {
+	return len(b) + int(b[0])
+}
+
+func filled[B Bytes](dst inout []byte, src B) int {
+	n := copy(dst, src)
+	return n
+}
+
+func joined[B Bytes](dst sink []byte, src B) []byte {
+	dst = append(dst, src...)
+	return dst
+}
+
+func corner[R Row](r R) int {
+	return r[0] + len(r) + cap(r)
+}
+
+func turns[C Count](c C) C {
+	var last C
+	for i := range c {
+		last = i
+	}
+	return last
+}
+
+func sized[T any](xs []T) int {
+	return len(xs) + cap(xs)
+}
+
+func main() {
+	println(1)
+}

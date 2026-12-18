@@ -1,0 +1,170 @@
+error[E0199]: type parameters are not supported yet
+  at fail/generic_builtin_on_type_parameter.cb:17:11
+   |
+17 | func grown[A any](a sink A) A {
+   |           ^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E0422]: `append` adds to a slice, and `a` is of type `A`
+  at fail/generic_builtin_on_type_parameter.cb:18:13
+   |
+17 | func grown[A any](a sink A) A {
+   |            ~ `A` is declared here, with the constraint `any`
+18 |     a = append(a, 1)
+   |                ^ not a slice
+   |
+note: `A` may stand for any type that its constraint admits, and nothing says how those types are built
+note: the function is checked once, for every type `A` may stand for: `append` is allowed when all of them have one underlying type, and that type allows it
+help: give `A` a constraint that says how its types are built, such as `~[]int`
+
+error[E0199]: type parameters are not supported yet
+  at fail/generic_builtin_on_type_parameter.cb:22:12
+   |
+22 | func longer[B Lists](b sink B) B {
+   |            ^^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E0422]: `append` adds to a slice, and `b` is of type `B`
+  at fail/generic_builtin_on_type_parameter.cb:23:13
+   |
+22 | func longer[B Lists](b sink B) B {
+   |             ~ `B` is declared here, with the constraint `Lists`
+23 |     b = append(b, 2)
+   |                ^ not a slice
+   |
+note: `B` may stand for a `[]int` and for a `[]string`, which are built differently
+note: the function is checked once, for every type `B` may stand for: `append` is allowed when all of them have one underlying type, and that type allows it
+help: give `B` a constraint with one underlying type, such as `~[]int`, or write the function once for each way its types are built
+
+error[E0199]: type parameters are not supported yet
+  at fail/generic_builtin_on_type_parameter.cb:27:12
+   |
+27 | func filled[C Lists](c inout C, from []int) int {
+   |            ^^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E0422]: `copy` writes into a slice, and `c` is of type `C`
+  at fail/generic_builtin_on_type_parameter.cb:28:14
+   |
+27 | func filled[C Lists](c inout C, from []int) int {
+   |             ~ `C` is declared here, with the constraint `Lists`
+28 |     return copy(c, from)
+   |                 ^ not a slice
+   |
+note: `C` may stand for a `[]int` and for a `[]string`, which are built differently
+note: the function is checked once, for every type `C` may stand for: `copy` is allowed when all of them have one underlying type, and that type allows it
+help: give `C` a constraint with one underlying type, such as `~[]int`, or write the function once for each way its types are built
+
+error[E0199]: type parameters are not supported yet
+  at fail/generic_builtin_on_type_parameter.cb:31:11
+   |
+31 | func taken[D Lists](to inout []int, d D) int {
+   |           ^^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E0422]: `copy` cannot copy from `d`, which is of type `D`
+  at fail/generic_builtin_on_type_parameter.cb:32:18
+   |
+31 | func taken[D Lists](to inout []int, d D) int {
+   |            ~ `D` is declared here, with the constraint `Lists`
+32 |     return copy(to, d)
+   |                     ^ the destination holds `int` elements
+   |
+note: `copy(dst, src)` needs two slices with the same element type; a string may be copied into a slice of bytes
+note: `D` may stand for a `[]int` and for a `[]string`, which are built differently
+note: the function is checked once, for every type `D` may stand for: `copy` is allowed when all of them have one underlying type, and that type allows it
+help: give `D` a constraint with one underlying type, such as `~[]int`, or write the function once for each way its types are built
+
+error[E0199]: type parameters are not supported yet
+  at fail/generic_builtin_on_type_parameter.cb:35:13
+   |
+35 | func emptied[E any](e inout E) {
+   |             ^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E0422]: `clear` empties a map or zeroes a slice, and `e` is of type `E`
+  at fail/generic_builtin_on_type_parameter.cb:36:8
+   |
+35 | func emptied[E any](e inout E) {
+   |              ~ `E` is declared here, with the constraint `any`
+36 |     clear(e)
+   |           ^ neither a map nor a slice
+   |
+note: `E` may stand for any type that its constraint admits, and nothing says how those types are built
+note: the function is checked once, for every type `E` may stand for: `clear` is allowed when all of them have one underlying type, and that type allows it
+help: give `E` a constraint that says how its types are built, such as `~[]int`
+
+error[E0199]: type parameters are not supported yet
+  at fail/generic_builtin_on_type_parameter.cb:39:13
+   |
+39 | func removed[F Tables](f inout F) {
+   |             ^^^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E0422]: `delete` removes an entry from a map, and `f` is of type `F`
+  at fail/generic_builtin_on_type_parameter.cb:40:9
+   |
+39 | func removed[F Tables](f inout F) {
+   |              ~ `F` is declared here, with the constraint `Tables`
+40 |     delete(f, "a")
+   |            ^ not a map
+   |
+note: `F` may stand for a `map[string]int` and for a `map[string]bool`, which are built differently
+note: the function is checked once, for every type `F` may stand for: `delete` is allowed when all of them have one underlying type, and that type allows it
+help: give `F` a constraint with one underlying type, such as `~map[string]int`, or write the function once for each way its types are built
+
+error[E0199]: type parameters are not supported yet
+  at fail/generic_builtin_on_type_parameter.cb:43:13
+   |
+43 | func dropped[G any](g inout G) {
+   |             ^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E0422]: `delete` removes an entry from a map, and `g` is of type `G`
+  at fail/generic_builtin_on_type_parameter.cb:44:9
+   |
+43 | func dropped[G any](g inout G) {
+   |              ~ `G` is declared here, with the constraint `any`
+44 |     delete(g, "b")
+   |            ^ not a map
+   |
+note: `G` may stand for any type that its constraint admits, and nothing says how those types are built
+note: the function is checked once, for every type `G` may stand for: `delete` is allowed when all of them have one underlying type, and that type allows it
+help: give `G` a constraint that says how its types are built, such as `~map[string]int`
+
+error[E0199]: type parameters are not supported yet
+  at fail/generic_builtin_on_type_parameter.cb:47:12
+   |
+47 | func spread[H Bytes](to sink []int, h H) []int {
+   |            ^^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E0422]: `h...` cannot be added to a `[]int`: it is of type `H`
+  at fail/generic_builtin_on_type_parameter.cb:48:18
+   |
+47 | func spread[H Bytes](to sink []int, h H) []int {
+   |             ~ `H` is declared here, with the constraint `Bytes`
+48 |     to = append(to, h...)
+   |                     ^ the elements must be `int`
+   |
+note: `H` may stand for a `[]uint8` and for a `string`, which are built differently
+note: the function is checked once, for every type `H` may stand for: `append` with `...` is allowed when all of them have one underlying type, and that type allows it
+help: give `H` a constraint with one underlying type, such as `~[]int`, or write the function once for each way its types are built
+
+cb: found 16 errors; run `cb explain E0199` to read more about the first

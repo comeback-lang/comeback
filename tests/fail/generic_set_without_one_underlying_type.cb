@@ -1,0 +1,36 @@
+package main
+
+// A set that lists a type with a cleanup method has no one underlying type: a value of
+// that type is not built or copied as a value of its underlying type is.
+type Log []int
+
+func (l inout Log) cleanup() {
+}
+
+type Logs interface {
+	Log
+}
+
+func summed[A Logs](a A) int {
+	n := 0
+	for _, v := range &a {
+		n += v
+	}
+	return n
+}
+
+func part[B Logs](b B) int {
+	return len(b[1:])
+}
+
+func fresh[C Logs]() C {
+	return make(C, 4)
+}
+
+func last[D Logs](d D) int {
+	return d[len(d)-1]
+}
+
+func main() {
+	println(1)
+}

@@ -1,0 +1,31 @@
+package main
+
+// A field is never reached through a type parameter, also when every type of its set
+// has the field.
+type Point struct {
+	x int
+	y int
+}
+
+type Points interface {
+	~struct {
+		x int
+		y int
+	}
+}
+
+type OnlyPoint interface {
+	Point
+}
+
+func across[A Points](a A) int {
+	return a.x
+}
+
+func down[B OnlyPoint](b B) int {
+	return b.y
+}
+
+func main() {
+	println(1)
+}

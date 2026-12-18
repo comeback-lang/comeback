@@ -1,0 +1,19 @@
+package main
+
+// A value of a type parameter is called when every type it may stand for is a function
+// type with one signature.
+type Steps interface {
+	~func(int) int | ~func(int) string
+}
+
+func once[A any](a A) int {
+	return a(1)
+}
+
+func either[B Steps](b B) int {
+	return len(b(2))
+}
+
+func main() {
+	println(1)
+}

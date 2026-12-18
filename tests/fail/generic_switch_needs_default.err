@@ -1,0 +1,47 @@
+error[E0199]: type parameters are not supported yet
+  at fail/generic_switch_needs_default.cb:15:10
+   |
+15 | func same[A comparable](a A, b A) int {
+   |          ^^^^^^^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E1204]: this `switch` on an `A` needs a `default`: `A` may stand for a closed enum
+  at fail/generic_switch_needs_default.cb:16:9
+   |
+15 | func same[A comparable](a A, b A) int {
+   |           ~ `A` is declared here, with the constraint `comparable`
+16 |     switch a {
+   |            ^ this is an `A`, a type parameter
+   |
+note: a `switch` on a closed enum has a case for every member, or a `default`. The function is checked once, for every type `A` may stand for, and which members a closed enum has is known for each use only
+help: add a `default`
+   |
+19 |     default:
+   |     ++++++++
+
+error[E0199]: type parameters are not supported yet
+  at fail/generic_switch_needs_default.cb:23:11
+   |
+23 | func shade[B Shade](a B, b B) int {
+   |           ^^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E1204]: this `switch` on a `B` needs a `default`: `B` may stand for a closed enum
+  at fail/generic_switch_needs_default.cb:24:9
+   |
+23 | func shade[B Shade](a B, b B) int {
+   |            ~ `B` is declared here, with the constraint `Shade`
+24 |     switch a {
+   |            ^ this is a `B`, a type parameter
+   |
+note: a `switch` on a closed enum has a case for every member, or a `default`. The function is checked once, for every type `B` may stand for, and which members a closed enum has is known for each use only
+help: add a `default`
+   |
+27 |     default:
+   |     ++++++++
+
+cb: found 4 errors; run `cb explain E0199` to read more about the first

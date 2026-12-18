@@ -123,6 +123,17 @@ func (t Table) has(x Type, asked IMethod) Flaw {
 		return Flaw{Kind: MethodAmbiguous, Asked: asked}
 	case SinkNotPromoted:
 		return Flaw{Kind: MethodChanges, Asked: asked, Found: sel}
+	case InterfaceSel:
+		// A type parameter has the methods its constraint lists, each as the
+		// constraint lists it.
+		have := sel.Asked
+		switch {
+		case have.Sig != asked.Sig && have.Sig != Invalid:
+			return Flaw{Kind: MethodDiffers, Asked: asked, Have: have.Sig}
+		case have.Mode > asked.Mode, have.Whole && !asked.Whole && asked.Mode != ModeSink:
+			return Flaw{Kind: MethodChanges, Asked: asked, Found: Selection{Kind: InterfaceSel, Index: sel.Index, Asked: have}}
+		}
+		return Flaw{}
 	}
 	switch {
 	case sel.Method.Unsafe:

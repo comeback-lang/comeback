@@ -496,3 +496,162 @@ func TestSubstNormalizes(t *testing.T) {
 		t.Errorf("a union lost a member in substitution: `%s`", T.String(got))
 	}
 }
+
+// TestParamOperations pins the questions that the checker asks about the operators, the
+// conversions and the structure of a type parameter: each is answered for every type
+// the parameter may stand for.
+func TestParamOperations(t *testing.T) {
+	c := newConstraints()
+	T := &c.T
+	set := func(terms ...Term) Type {
+		return T.Constraint([]IMethod{}, terms, ConsOnly)
+	}
+	tilde := func(x Type) Term {
+		return Term{Type: x, Tilde: true}
+	}
+	any := c.param("A", T.Interface([]IMethod{}, []Type{}))
+	ints := c.param("I", set(tilde(Int), tilde(Int64)))
+	unsigned := c.param("U", set(tilde(Uint8), tilde(Uint)))
+	numbers := c.param("N", set(tilde(Int), tilde(Float64)))
+	floats := c.param("F", set(tilde(Float32), tilde(Float64)))
+	texts := c.param("S", set(tilde(String)))
+	added := c.param("P", set(tilde(Int), tilde(String)))
+	flags := c.param("B", set(tilde(Bool)))
+	mixed := c.param("M", set(tilde(Int), tilde(Bool)))
+	nested := c.param("Q", set(Term{Type: ints}, tilde(Uint8)))
+	open := c.param("O", set(Term{Type: any}, tilde(Int)))
+	type answers struct {
+		boolean, integer, unsigned, float, numeric, text, adds, ordered bool
+	}
+	for _, s := range []struct {
+		name string
+		typ  Type
+		want answers
+	}{
+		{"any", any, answers{}},
+		{"~int | ~int64", ints, answers{integer: true, numeric: true, adds: true, ordered: true}},
+		{"~uint8 | ~uint", unsigned, answers{integer: true, unsigned: true, numeric: true, adds: true, ordered: true}},
+		{"~int | ~float64", numbers, answers{numeric: true, adds: true, ordered: true}},
+		{"~float32 | ~float64", floats, answers{float: true, numeric: true, adds: true, ordered: true}},
+		{"~string", texts, answers{text: true, adds: true, ordered: true}},
+		{"~int | ~string", added, answers{adds: true, ordered: true}},
+		{"~bool", flags, answers{boolean: true}},
+		{"~int | ~bool", mixed, answers{}},
+		{"I | ~uint8", nested, answers{integer: true, numeric: true, adds: true, ordered: true}},
+		{"A | ~int", open, answers{}},
+		{"int", Int, answers{integer: true, numeric: true, adds: true, ordered: true}},
+	} {
+		got := answers{T.IsBoolean(s.typ), T.IsInteger(s.typ), T.IsUnsigned(s.typ), T.IsFloat(s.typ), T.IsNumeric(s.typ), T.IsString(s.typ), T.Adds(s.typ), T.Ordered(s.typ)}
+		if got != s.want {
+			t.Errorf("%s: the kind questions answer %+v, want %+v", s.name, got, s.want)
+		}
+	}
+
+	// The types a parameter stands for.
+	for _, s := range []struct {
+		name  string
+		typ   Type
+		want  []Type
+		known bool
+	}{
+		{"any", any, []Type{}, false},
+		{"~int | ~int64", ints, []Type{Int, Int64}, true},
+		{"I | ~uint8", nested, []Type{Uint8, Int, Int64}, true},
+		{"A | ~int", open, []Type{}, false},
+		{"Celsius", c.celsius, []Type{c.celsius}, true},
+	} {
+		got, known := T.StandsFor(s.typ)
+		same := known == s.known && len(got) == len(s.want)
+		for _, w := range s.want {
+			found := false
+			for _, g := range got {
+				found = found || g == w
+			}
+			same = same && found
+		}
+		if !same {
+			t.Errorf("%s stands for %v (known %v), want %v (known %v)", s.name, got, known, s.want, s.known)
+		}
+	}
+
+	// Conversions: every pair converts.
+	for _, s := range []struct {
+		name     string
+		from, to Type
+		want     bool
+	}{
+		{"I to float64", ints, Float64, true},
+		{"float64 to I", Float64, ints, true},
+		{"I to N", ints, numbers, true},
+		{"N to string", numbers, String, false},
+		{"I to string", ints, String, true},
+		{"S to []byte", texts, T.Slice(Uint8), true},
+		{"P to []byte", added, T.Slice(Uint8), false},
+		{"A to int", any, Int, false},
+		{"int to A", Int, any, false},
+		{"A to A", any, any, true},
+		{"O to int", open, Int, false},
+		{"M to int", mixed, Int, false},
+	} {
+		if got := T.ConvertibleTo(s.from, s.to); got != s.want {
+			t.Errorf("%s: ConvertibleTo answers %v, want %v", s.name, got, s.want)
+		}
+	}
+
+	// The one underlying type of a set.
+	slices := c.param("L", set(tilde(T.Slice(String))))
+	listed := c.param("L2", set(Term{Type: c.names}, tilde(T.Slice(String))))
+	two := c.param("L3", set(tilde(T.Slice(String)), tilde(T.Slice(Int))))
+	cleaned := c.param("H", set(Term{Type: c.handle}))
+	over := c.param("V", set(Term{Type: ints}))
+	onlyCopies := c.param("C", T.Constraint([]IMethod{}, []Term{tilde(T.Slice(String)), tilde(Int)}, ConsCopyable|ConsOnly))
+	for _, s := range []struct {
+		name string
+		typ  Type
+		want Type
+	}{
+		{"any", any, Invalid},
+		{"~[]string", slices, T.Slice(String)},
+		{"Names | ~[]string", listed, T.Slice(String)},
+		{"~[]string | ~[]int", two, Invalid},
+		{"~int | ~int64", ints, Invalid},
+		{"~string", texts, String},
+		{"Handle, which has a cleanup method", cleaned, Invalid},
+		{"a term that is a type parameter", over, Invalid},
+		{"copyable; ~[]string | ~int, where the slices are barred", onlyCopies, Int},
+		{"no type parameter", c.names, Invalid},
+	} {
+		if got := T.Core(s.typ); got != s.want {
+			t.Errorf("%s: the underlying type of the set is %s, want %s", s.name, T.String(got), T.String(s.want))
+		}
+	}
+
+	// A type parameter has a name of its own, and no step leads into or out of one,
+	// also where its one underlying type would take the step.
+	plain := T.Func([]Type{}, []Mode{}, []bool{}, false, T.Tuple([]Type{}))
+	changing := T.Mutating(plain)
+	calls := c.param("C", set(tilde(plain)))
+	changes := c.param("D", set(tilde(changing)))
+	if !T.IsDefined(calls) || !T.IsDefined(any) {
+		t.Errorf("a type parameter has no name of its own")
+	}
+	if !T.Widens(plain, changing) {
+		t.Errorf("a function that changes nothing does not stand for one that may")
+	}
+	if T.Widens(calls, changes) || T.Widens(plain, changes) || T.Widens(calls, changing) {
+		t.Errorf("a function steps into or out of a type parameter")
+	}
+	if T.AssignableTo(calls, changes) || T.AssignableTo(plain, calls) || T.AssignableTo(calls, plain) {
+		t.Errorf("a value of another type is assignable to a type parameter, or one of a type parameter to another type")
+	}
+
+	// A type parameter without one underlying type has no element: what its entry
+	// holds in that place is its constraint.
+	maybe := c.param("E", set(tilde(T.Optional(Int))))
+	if T.Elem(any) != Invalid || T.Value(any) != Invalid || T.EnumBase(any) != Invalid || T.CellElem(any) != Invalid {
+		t.Errorf("a type parameter without one underlying type has an element")
+	}
+	if T.Elem(maybe) != Int {
+		t.Errorf("a type parameter over `int?` has the element %s, want int", T.String(T.Elem(maybe)))
+	}
+}

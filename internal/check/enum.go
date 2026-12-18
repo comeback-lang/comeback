@@ -653,7 +653,10 @@ func (c *checker) noSuchMember(node int32, value string, t types.Type) {
 	if len(c.info.Types.EnumMembers(t)) == 0 {
 		d.Notes = []string{"a closed enum has only the values of its members"}
 	}
-	if decl := c.info.Types.Decl(t); decl != 0 {
+	if label, ok := c.declaredParam(t); ok && c.info.Types.IsParam(t) {
+		d.Related = []diag.Label{label}
+		d.Notes = append(d.Notes, "`"+name+"` stands for a closed enum, and a number is converted to one only when it is the value of a member")
+	} else if decl := c.info.Types.Decl(t); decl != 0 {
 		d.Related = []diag.Label{{Span: c.span(c.tree.Node(decl).A), Text: "`" + name + "` is declared here, and its members are its only values"}}
 		// A value that the declaration leaves out on purpose: the line that does it.
 		if typeObj := c.info.Ref[c.tree.Node(decl).A]; typeObj != 0 {

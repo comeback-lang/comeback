@@ -45,6 +45,14 @@ error[E0199]: type parameters are not supported yet
 note: this is part of the comeback language, but this version of cb does not compile it yet
 help: write the function for the concrete types it is used with
 
+error[E0199]: type arguments are not supported yet
+  at fail/type_argument_closed_enum.cb:20:35
+   |
+20 | func Print[B comparable, P Printer[B]]() {}
+   |                                   ^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+
 error[E1403]: `B` does not satisfy `Shown`: it has no method `Show`
   at fail/type_argument_closed_enum.cb:20:36
    |
@@ -60,4 +68,4 @@ error[E1403]: `B` does not satisfy `Shown`: it has no method `Show`
 note: a type parameter has the methods that its constraint lists
 help: list the method in the constraint of `B`: `Show() string`
 
-cb: found 6 errors; run `cb explain E0199` to read more about the first
+cb: found 7 errors; run `cb explain E0199` to read more about the first

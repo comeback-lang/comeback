@@ -1,0 +1,26 @@
+package main
+
+// An untyped constant must fit every type that the type parameter may stand for.
+type Small interface {
+	~uint8 | ~int
+}
+
+type Whole interface {
+	~int | ~int64
+}
+
+func raised[A Small](a A) A {
+	return a + 300
+}
+
+func halved[B Whole](b B) B {
+	return b * 2.5
+}
+
+func named[C Whole]() C {
+	return "one"
+}
+
+func main() {
+	println(1)
+}

@@ -1,0 +1,96 @@
+error[E0199]: type parameters are not supported yet
+  at fail/generic_constraint_method_differs.cb:21:12
+   |
+21 | func number[A Counted](a sink A) Shown {
+   |            ^^^^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E0606]: `A` does not implement `Shown`: it has the method `Show` with another signature
+  at fail/generic_constraint_method_differs.cb:22:9
+   |
+ 6 |     Show() string
+   |     ~~~~~~~~~~~~~ the interface asks for `Show() string`
+  ...
+21 | func number[A Counted](a sink A) Shown {
+   |                                  ~~~~~ the result of `number` is declared here
+22 |     return a
+   |            ^ this is of type `A`, and the result of `number` is a `Shown`
+
+error[E0199]: type parameters are not supported yet
+  at fail/generic_constraint_method_differs.cb:25:13
+   |
+25 | func changed[B Changing](b sink B) Shown {
+   |             ^^^^^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E0606]: `B` does not implement `Shown`: it asks for `inout Show() string`, which may change the value, and `Shown` only lets `Show` read it
+  at fail/generic_constraint_method_differs.cb:26:9
+   |
+ 6 |     Show() string
+   |     ~~~~~~~~~~~~~ the interface asks for `Show() string`
+  ...
+14 |     inout Show() string
+   |     ~~~~~~~~~~~~~~~~~~~ `B` lists the method as `inout`
+  ...
+25 | func changed[B Changing](b sink B) Shown {
+   |                                    ~~~~~ the result of `changed` is declared here
+26 |     return b
+   |            ^ this is of type `B`, and the result of `changed` is a `Shown`
+   |
+note: an interface grants each method what it may do to the value: a method listed as `sink M()` may take it over, one listed as `inout M()` may change it, and one listed without a mode only reads it; a value fits when its methods ask for no more than the interface grants
+help: list the method as `inout Show() string` in `Shown`
+
+error[E0199]: type parameters are not supported yet
+  at fail/generic_constraint_method_differs.cb:29:11
+   |
+29 | func taken[C Taking](c sink C) Shown {
+   |           ^^^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E0606]: `C` does not implement `Shown`: it asks for `sink Show() string`, which takes the value over, and `Shown` only lets `Show` read it
+  at fail/generic_constraint_method_differs.cb:30:9
+   |
+ 6 |     Show() string
+   |     ~~~~~~~~~~~~~ the interface asks for `Show() string`
+  ...
+18 |     sink Show() string
+   |     ~~~~~~~~~~~~~~~~~~ `C` lists the method as `sink`
+  ...
+29 | func taken[C Taking](c sink C) Shown {
+   |                                ~~~~~ the result of `taken` is declared here
+30 |     return c
+   |            ^ this is of type `C`, and the result of `taken` is a `Shown`
+   |
+note: an interface grants each method what it may do to the value: a method listed as `sink M()` may take it over, one listed as `inout M()` may change it, and one listed without a mode only reads it; a value fits when its methods ask for no more than the interface grants
+help: list the method as `sink Show() string` in `Shown`
+
+error[E0199]: type parameters are not supported yet
+  at fail/generic_constraint_method_differs.cb:33:10
+   |
+33 | func bare[D any](d sink D) Shown {
+   |          ^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E0606]: `D` does not implement `Shown`: it has no method `Show`
+  at fail/generic_constraint_method_differs.cb:34:9
+   |
+ 6 |     Show() string
+   |     ~~~~~~~~~~~~~ the interface asks for `Show() string`
+  ...
+33 | func bare[D any](d sink D) Shown {
+   |                            ~~~~~ the result of `bare` is declared here
+34 |     return d
+   |            ^ this is of type `D`, and the result of `bare` is a `Shown`
+   |
+note: a value of the type parameter `D` has the methods its constraint lists, and no others: the function is checked once, for every type it may stand for
+help: list `Show` in the constraint of `D`, as the interface asks for it
+
+cb: found 8 errors; run `cb explain E0199` to read more about the first

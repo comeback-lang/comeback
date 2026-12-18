@@ -1,0 +1,95 @@
+package main
+
+import "unsafe"
+
+// What ownership means in a body over a type parameter: a parameter in the default mode
+// is lent, `sink` takes the value, `inout` lends the caller's variable, and a `T` is
+// moved unless its constraint says `copyable`.
+func show(x any) {
+}
+
+// A type parameter whose every type is an optional takes `none`, as it takes a constant
+// that fits; and a value of a type parameter is held by an optional of it.
+type Maybe interface {
+	~int?
+}
+
+func nothing[T Maybe]() T {
+	return none
+}
+
+func wrapped[T any](x sink T) T? {
+	var held T? = x
+	return held
+}
+
+// What a value of a type parameter takes is a number of the running program.
+func room[T any](x T) uintptr {
+	n := unsafe.Sizeof(x)
+	return n + unsafe.Alignof(x)
+}
+
+func kept[T any](x sink T) T {
+	y := x
+	return y
+}
+
+func set[T any](dst inout T, v sink T) {
+	dst = v
+}
+
+func exchanged[T any](a inout T, b inout T) {
+	swap(&a, &b)
+}
+
+func put[T any](dst inout T, v sink T) T {
+	return replace(&dst, v)
+}
+
+func turned[T any](xs inout []T, i int, j int) {
+	swap(&xs[i], &xs[j])
+}
+
+func pushed[T any](xs sink []T, x sink T) []T {
+	xs = append(xs, x)
+	return xs
+}
+
+func visited[T any](xs []T) int {
+	n := 0
+	for i, v := range &xs {
+		show(v)
+		n += i
+	}
+	return n
+}
+
+func later[T any](x sink T) T {
+	var y T
+	y = x
+	return y
+}
+
+func twice[T copyable](x T) (T, T) {
+	y := x
+	z := x
+	return y, z
+}
+
+func second[T cloneable](x T) T {
+	return clone(x)
+}
+
+func indexed[K comparable, V any](k sink K, v sink V) map[K]V {
+	m := map[K]V{}
+	m[k] = v
+	return m
+}
+
+func passed[T any](x T) {
+	show(x)
+}
+
+func main() {
+	println(1)
+}

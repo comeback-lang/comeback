@@ -1,0 +1,39 @@
+package main
+
+// A value of a type parameter has the methods its constraint lists, each as the
+// constraint lists it: it is stored in an interface only when those fit.
+type Shown interface {
+	Show() string
+}
+
+type Counted interface {
+	Show() int
+}
+
+type Changing interface {
+	inout Show() string
+}
+
+type Taking interface {
+	sink Show() string
+}
+
+func number[A Counted](a sink A) Shown {
+	return a
+}
+
+func changed[B Changing](b sink B) Shown {
+	return b
+}
+
+func taken[C Taking](c sink C) Shown {
+	return c
+}
+
+func bare[D any](d sink D) Shown {
+	return d
+}
+
+func main() {
+	println(1)
+}

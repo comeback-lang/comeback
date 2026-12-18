@@ -25,6 +25,7 @@ type genericDecl struct {
 	state  uint8 // unresolved, resolving or resolved
 	params []types.Type
 	idents []int32 // where each parameter is named
+	objs   []int32 // the object of each parameter
 }
 
 // rawTerm is one term of a list as it is written: a type, or `~T`.
@@ -481,6 +482,16 @@ func (c *checker) flatten(l termLine) ([]types.Term, bool, bool) {
 		plain = append(plain, false)
 		if r.tilde {
 			plain[len(plain)-1] = true
+			if T.CarriesError(r.typ) {
+				c.report(diag.Diagnostic{
+					Code:    diag.BadConstraint,
+					Message: "`" + c.text(r.node) + "` is listed as a term, and no type parameter stands for a result",
+					Primary: diag.Label{Span: c.span(r.node), Text: "a result may hold an error that nothing has handled"},
+					Notes:   []string{"a type argument is the type of a value that is there; a result is handled first, with `or` or with `if v := ...`"},
+				})
+				valid = false
+				continue
+			}
 			terms = append(terms, types.Term{Type: r.typ, Tilde: true})
 			continue
 		}
@@ -743,7 +754,7 @@ func (c *checker) typeParams(g int32) {
 	outer := c.keysLater
 	c.keysLater = []keyLater{}
 	c.inList++
-	params, idents := []types.Type{}, []int32{}
+	params, idents, objs := []types.Type{}, []int32{}, []int32{}
 	entries := c.tree.ListLen(d.list)
 	for i := 0; i < entries; i++ {
 		e := c.tree.Node(c.tree.ListAt(d.list, i))
@@ -753,13 +764,15 @@ func (c *checker) typeParams(g int32) {
 		for k := 0; k < c.tree.ListLen(e.A); k++ {
 			ident := c.tree.ListAt(e.A, k)
 			p := T.NewParam(c.tree.Name(ident), ident)
-			c.declare(c.add(Object{Kind: ObjType, Name: c.tree.Name(ident), Ident: ident, Type: p, Used: true, state: resolved, Func: -1}))
+			obj := c.add(Object{Kind: ObjType, Name: c.tree.Name(ident), Ident: ident, Type: p, Used: true, state: resolved, Func: -1})
+			c.declare(obj)
 			c.info.TypeOf[ident] = p
 			params = append(params, p)
 			idents = append(idents, ident)
+			objs = append(objs, obj)
 		}
 	}
-	c.gdecls[g].params, c.gdecls[g].idents = params, idents
+	c.gdecls[g].params, c.gdecls[g].idents, c.gdecls[g].objs = params, idents, objs
 	at := 0
 	for i := 0; i < entries; i++ {
 		e := c.tree.Node(c.tree.ListAt(d.list, i))
@@ -786,6 +799,34 @@ func (c *checker) typeParams(g int32) {
 		c.leave(s)
 	}
 	c.gdecls[g].state = resolved
+}
+
+// openTypeParams opens a scope with the type parameters of a template in it, for its
+// signature or its body, and reports whether it did: a function without type
+// parameters gets none.
+func (c *checker) openTypeParams(fi int32) bool {
+	g := c.info.Funcs[fi].generic
+	if g == 0 {
+		return false
+	}
+	c.typeParams(g - 1)
+	c.open()
+	for i, obj := range c.gdecls[g-1].objs {
+		o := c.info.Objects[obj]
+		if c.info.Types.ParamConstraint(c.gdecls[g-1].params[i]) == types.Invalid {
+			// What is wrong with the constraint was said where it is written. The
+			// name is then no type to check the function against, so that nothing
+			// more is said of what the function does with it.
+			o.Type = types.Invalid
+			obj = c.add(o)
+		}
+		// A name that the list declares twice was reported when the list was read.
+		if _, twice := c.scopes[c.current].names[o.Name]; !twice && o.Name != "_" {
+			c.scopes[c.current].names[o.Name] = obj
+		}
+	}
+	c.info.Funcs[fi].TParams = c.gdecls[g-1].params
+	return true
 }
 
 // allTypeParams resolves the list of every declaration with type parameters that no
@@ -845,13 +886,6 @@ func (c *checker) mapKey(node int32, key types.Type) bool {
 // is reported here is only an argument that is no type.
 func (c *checker) typeArgs(g int32, node int32, args []int32) bool {
 	a := argCheck{g: g, node: node, args: args, given: []types.Type{}, valid: true}
-	for _, arg := range args {
-		if c.unaryInside(arg) {
-			// `F[*T]` where an expression is read: the parser took the argument for an
-			// operation, and what it is as a type is read when instances are made.
-			return true
-		}
-	}
 	// A type argument is no part of the type that is given it: whether a type holds
 	// itself through an instance is asked of the instance.
 	outer := c.indirect
@@ -867,22 +901,6 @@ func (c *checker) typeArgs(g int32, node int32, args []int32) bool {
 		return a.valid
 	}
 	return c.checkTypeArgs(a)
-}
-
-// unaryInside reports whether a type argument was read as an operation on a value, as
-// `*T` and `!T` are where an expression stands.
-func (c *checker) unaryInside(node int32) bool {
-	for {
-		n := c.tree.Node(node)
-		switch n.Kind {
-		case syntax.NodeParen, syntax.NodeOptionalType:
-			node = n.A
-		case syntax.NodeUnary:
-			return true
-		default:
-			return false
-		}
-	}
 }
 
 // checkArgsLater checks the type arguments that typeArgs met too early.
@@ -1118,9 +1136,7 @@ func (c *checker) takesNone(node int32, args []int32) bool {
 	outer := c.indirect
 	c.indirect = 1
 	for _, arg := range args {
-		if !c.unaryInside(arg) {
-			c.typeExpr(arg)
-		}
+		c.typeExpr(arg)
 	}
 	c.indirect = outer
 	name := c.tree.Name(c.strip(n.A))

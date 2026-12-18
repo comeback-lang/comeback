@@ -329,13 +329,39 @@ func (c *checker) keptBy(from types.Type, to types.Type) (int32, types.Type) {
 	if from == to {
 		return -1, types.Invalid
 	}
-	if T.HasCleanup(to) && T.Package(to) >= 0 && T.Package(to) != c.at {
-		return T.Package(to), to
+	if pkg, kept := c.foreignType(to); pkg >= 0 {
+		return pkg, kept
 	}
-	if from != types.Invalid && T.HasCleanup(from) && T.Package(from) >= 0 && T.Package(from) != c.at {
-		return T.Package(from), from
+	if from != types.Invalid && !T.IsUntyped(from) {
+		if pkg, kept := c.foreignType(from); pkg >= 0 {
+			return pkg, kept
+		}
 	}
 	return -1, types.Invalid
+}
+
+// foreignType returns the package that declares a type with a cleanup method, when that is
+// not the package being checked, and the type; or -1. For a type parameter it answers
+// for the first such type that the parameter may stand for: what only the other
+// package does with a value of the type, a function does not do through a parameter.
+func (c *checker) foreignType(t types.Type) (int32, types.Type) {
+	T := &c.info.Types
+	if t == types.Invalid {
+		return -1, types.Invalid
+	}
+	if T.Under(t) == types.KindParam {
+		set, _ := T.StandsFor(t)
+		for _, each := range set {
+			if T.HasCleanup(each) && T.Package(each) >= 0 && T.Package(each) != c.at {
+				return T.Package(each), each
+			}
+		}
+		return -1, types.Invalid
+	}
+	if !T.HasCleanup(t) || T.Package(t) < 0 || T.Package(t) == c.at {
+		return -1, types.Invalid
+	}
+	return T.Package(t), t
 }
 
 // notOurs says, in a message that would offer a conversion between two types, that only
@@ -374,14 +400,20 @@ func (c *checker) conversionElsewhere(node int32, from types.Type, to types.Type
 		Notes:   []string{"`" + c.typeName(with) + "` has a cleanup method, which runs once for every value of the type, where the value dies. The method counts on what its package put in the value, so the package that declares the type is the one place where a value of it is made out of something else"},
 		Help:    []string{"use what package `" + path + "` exports to make " + c.a(with)},
 	}
-	if with != to {
+	toward, _ := c.foreignType(to)
+	if toward >= 0 && with != to {
+		// The target is a type parameter that may stand for the type.
+		d.Notes = append(d.Notes, "`"+c.typeName(to)+"` may stand for `"+c.typeName(with)+"`, and the function is checked once, for every type its type parameters may stand for")
+		d.Help = []string{"use what package `" + path + "` exports to make " + c.a(with) + ", outside this function"}
+	}
+	if toward < 0 {
 		// The type is named as the conversion writes it: `[]byte`, not `[]uint8`.
 		written := c.text(c.strip(n.A))
 		d.Message = "`" + c.text(node) + "` turns " + c.a(with) + " into `" + written + "`, which only package `" + path + "` does"
 		d.Primary.Text = "a conversion from `" + c.typeName(with) + "`, written outside the package that declares the type"
 		d.Notes = []string{"`" + c.typeName(with) + "` has a cleanup method, which runs once for every value of the type, where the value dies. A value that is turned into `" + written + "` dies as that, and the method never runs for it; so the package that declares the type is the one place where a value of it is taken apart"}
 		d.Help = []string{"use what package `" + path + "` exports to get at what `" + c.text(arg) + "` holds"}
-	} else if T.Under(to) == types.KindStruct {
+	} else if with == to && T.Under(to) == types.KindStruct {
 		d.Help = append(d.Help, "where the type exports its fields, a literal builds a value from them: `"+c.typeName(to)+"{...}`")
 	}
 	if sel := T.Lookup(with, types.Cleanup); sel.Kind == types.MethodSel {
@@ -396,17 +428,20 @@ func (c *checker) conversionElsewhere(node int32, from types.Type, to types.Type
 // elsewhere returns the package that declares a type with a cleanup method, when that
 // is not the package being checked, and -1 otherwise.
 func (c *checker) elsewhere(t types.Type) int32 {
-	T := &c.info.Types
-	if t == types.Invalid || !T.HasCleanup(t) || T.Package(t) < 0 || T.Package(t) == c.at {
-		return -1
-	}
-	return T.Package(t)
+	pkg, _ := c.foreignType(t)
+	return pkg
 }
 
 // madeElsewhere reports a value of a type with a cleanup method that is made outside
 // the package that declares the type, by something other than a conversion.
 func (c *checker) madeElsewhere(node int32, t types.Type, pkg int32, message string, label string) {
 	path := c.info.Packages[pkg].Path
+	stands := []string{}
+	if _, kept := c.foreignType(t); kept != types.Invalid && kept != t {
+		// A type parameter: the type with the cleanup method is one it may stand for.
+		stands = []string{"`" + c.typeName(t) + "` may stand for `" + c.typeName(kept) + "`, and the function is checked once, for every type it may stand for"}
+		t = kept
+	}
 	d := diag.Diagnostic{
 		Code:    diag.ConversionElsewhere,
 		Message: message + ", which only package `" + path + "` does",
@@ -414,6 +449,10 @@ func (c *checker) madeElsewhere(node int32, t types.Type, pkg int32, message str
 		Notes:   []string{"`" + c.typeName(t) + "` has a cleanup method, which runs once for every value of the type, where the value dies. The method counts on what its package put in the value, so the package that declares the type is the one place where a value of it is made out of something else"},
 		Help:    []string{"use what package `" + path + "` exports to make " + c.a(t)},
 	}
+	for _, note := range d.Notes {
+		stands = append(stands, note)
+	}
+	d.Notes = stands
 	if sel := c.info.Types.Lookup(t, types.Cleanup); sel.Kind == types.MethodSel {
 		if decl := c.info.Funcs[sel.Method.Func].Decl; decl != 0 {
 			d.Related = []diag.Label{{Span: c.span(c.tree.Node(decl).A), Text: "the cleanup method of `" + c.typeName(t) + "` is declared here, in package `" + path + "`"}}

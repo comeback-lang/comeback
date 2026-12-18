@@ -1,0 +1,34 @@
+package main
+
+// A value is assignable to a type parameter only when it has that type, or is an
+// untyped constant that fits: two type parameters are two types, and so are a type
+// parameter and a type of its set.
+type Number interface {
+	~int | ~int64
+}
+
+func mixed[A Number, B Number](a A, b B) A {
+	return a + b
+}
+
+func beside[C Number](c C, n int) C {
+	return c + n
+}
+
+func stored[D Number](d D) int {
+	var n int = d
+	return n
+}
+
+func made[E Number](n int) E {
+	var e E = n
+	return e
+}
+
+func given[F Number, G Number](f F) G {
+	return f
+}
+
+func main() {
+	println(1)
+}

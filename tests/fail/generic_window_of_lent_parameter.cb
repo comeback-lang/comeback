@@ -1,0 +1,31 @@
+package main
+
+// A type parameter whose types are all built as one slice is a slice to every rule on
+// windows and lending: what it is lent is not given away, and an `inout` one is a window
+// that is not given another value or another length.
+type Ints interface {
+	~[]int
+}
+
+func rest[A Ints](a A) A {
+	part := a[1:]
+	return part
+}
+
+func grown[B Ints](b inout B) {
+	b = append(b, 1)
+}
+
+func whole[C Ints](c inout C, d sink C) {
+	c = d
+}
+
+func kept[D Ints](d D) []D {
+	ds := []D{}
+	ds = append(ds, d)
+	return ds
+}
+
+func main() {
+	println(1)
+}

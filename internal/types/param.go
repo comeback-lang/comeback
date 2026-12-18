@@ -391,6 +391,15 @@ const (
 	propHoldsCell
 	propHoldsDynamic
 	propHoldsRaw
+	propBoolean
+	propInteger
+	propUnsigned
+	propFloat
+	propNumeric
+	propString
+	propAdds
+	propOrdered
+	propCore
 )
 
 func (t Table) has1(x Type, p property) bool {
@@ -415,6 +424,22 @@ func (t Table) has1(x Type, p property) bool {
 		return t.HoldsDynamic(x)
 	case propHoldsRaw:
 		return t.HoldsRaw(x)
+	case propBoolean:
+		return t.IsBoolean(x)
+	case propInteger:
+		return t.IsInteger(x)
+	case propUnsigned:
+		return t.IsUnsigned(x)
+	case propFloat:
+		return t.IsFloat(x)
+	case propNumeric:
+		return t.IsNumeric(x)
+	case propString:
+		return t.IsString(x)
+	case propAdds:
+		return t.Adds(x)
+	case propOrdered:
+		return t.Ordered(x)
 	}
 	return false
 }
@@ -433,7 +458,7 @@ func (t Table) every(param Type, p property) bool {
 	if c == Invalid || t.NumTerms(c) == 0 {
 		return false
 	}
-	key := int(param)*16 + int(p)
+	key := int(param)*64 + int(p)
 	if t.asking[key] {
 		return false
 	}
@@ -471,7 +496,7 @@ func (t Table) some(param Type, p property) bool {
 	if c == Invalid || t.NumTerms(c) == 0 {
 		return true
 	}
-	key := int(param)*16 + int(p)
+	key := int(param)*64 + int(p)
 	if t.asking[key] {
 		return true
 	}
@@ -486,6 +511,161 @@ func (t Table) some(param Type, p property) bool {
 	}
 	delete(t.asking, key)
 	return found || counted == 0
+}
+
+// Core returns the one underlying type that every type of the set of a type parameter
+// has, or Invalid: for a parameter whose constraint lists no terms, or terms that are
+// built in different ways. An operation that looks inside a value (an index, a loop, a
+// literal, a call) is allowed on a type parameter that has one, and is checked against
+// it: every type of the set is built that way, so what holds for it holds for each.
+//
+// A set that lists a type with a cleanup method, or a type of package `c`, has none: a
+// value of such a type is not built or copied as its underlying type is.
+func (t Table) Core(x Type) Type {
+	if t.types[x].kind != KindParam {
+		return Invalid
+	}
+	c := t.types[x].elem
+	if c == Invalid {
+		return Invalid
+	}
+	// A question about a term may come back to the parameter, as it does for a
+	// parameter that its own constraint mentions: it then has no underlying type but
+	// itself.
+	key := int(x)*64 + int(propCore)
+	if t.asking[key] {
+		return Invalid
+	}
+	t.asking[key] = true
+	flags := t.ConstraintFlags(c)
+	core, one := Invalid, true
+	for i := 0; i < t.NumTerms(c) && one; i++ {
+		term := t.TermAt(c, i)
+		if t.types[term.Type].kind == KindParam {
+			one = false
+			break
+		}
+		if t.Barred(flags, term) {
+			continue
+		}
+		if t.HasCleanup(term.Type) || t.OfC(term.Type) != NotOfC {
+			one = false
+			break
+		}
+		u := term.Type
+		if t.types[u].kind == KindNamed {
+			u = t.types[u].elem
+		}
+		if u == Invalid || (core != Invalid && u != core) {
+			one = false
+			break
+		}
+		core = u
+	}
+	if one && core != Invalid && t.inlines(core, x, map[Type]bool{}) {
+		// A value of the type would hold a value of the parameter in itself: such a
+		// set is not looked into, as a declared type of that form is not allowed.
+		one = false
+	}
+	delete(t.asking, key)
+	if !one {
+		return Invalid
+	}
+	return core
+}
+
+// inlines reports whether a value of type u holds a value of the type parameter target
+// in itself, not behind a slice, a map, a pointer or a function: in an element of an
+// array, a field, an optional, a result or a member.
+func (t Table) inlines(u Type, target Type, visited map[Type]bool) bool {
+	if u == Invalid || visited[u] {
+		return false
+	}
+	visited[u] = true
+	n := t.types[u]
+	switch n.kind {
+	case KindParam:
+		if u == target {
+			return true
+		}
+		return t.inlines(t.Core(u), target, visited)
+	case KindNamed, KindArray, KindOptional:
+		return t.inlines(n.elem, target, visited)
+	case KindResult:
+		return t.inlines(n.elem, target, visited) || t.inlines(n.key, target, visited)
+	case KindStruct:
+		for i := 0; i < t.NumFields(u); i++ {
+			if t.inlines(t.Field(u, i).Type, target, visited) {
+				return true
+			}
+		}
+	case KindTuple:
+		for i := 0; i < t.Count(u); i++ {
+			if t.inlines(t.At(u, i), target, visited) {
+				return true
+			}
+		}
+	case KindInterface:
+		for i := 0; i < t.NumMembers(u); i++ {
+			if t.inlines(t.Member(u, i), target, visited) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// StandsFor returns the types that the terms of a type parameter name, for a question
+// that is asked of each of them: a `~U` term gives U, since the types it admits are
+// built as U is. known is false for a type parameter whose constraint lists no terms,
+// which may stand for types of every sort. A type that is no type parameter stands for
+// itself.
+//
+// A term that is itself a type parameter gives the types of its own terms, and makes
+// the set unknown when it lists none: what holds for every type of the set then holds
+// for whatever that parameter stands for.
+func (t Table) StandsFor(x Type) (set []Type, known bool) {
+	set = []Type{}
+	first := x
+	if t.types[first].kind == KindNamed {
+		first = t.types[first].elem
+	}
+	if first == Invalid || t.types[first].kind != KindParam {
+		set = append(set, x)
+		return set, true
+	}
+	known = true
+	visited := map[Type]bool{}
+	pending := []Type{first}
+	for at := 0; at < len(pending); at++ {
+		p := pending[at]
+		if visited[p] {
+			continue
+		}
+		visited[p] = true
+		c := t.types[p].elem
+		if c == Invalid || t.NumTerms(c) == 0 {
+			known = false
+			continue
+		}
+		flags := t.ConstraintFlags(c)
+		for i := 0; i < t.NumTerms(c); i++ {
+			term := t.TermAt(c, i)
+			switch {
+			case t.types[term.Type].kind == KindParam:
+				pending = append(pending, term.Type)
+			case !t.Barred(flags, term):
+				set = append(set, term.Type)
+			}
+		}
+	}
+	if len(set) == 0 {
+		known = false
+	}
+	if !known {
+		return []Type{}, false
+	}
+	return set, true
 }
 
 // grants reports whether the constraint of a type parameter holds one of the flags.

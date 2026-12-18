@@ -1,0 +1,89 @@
+error[E0199]: type parameters are not supported yet
+  at fail/generic_conversion_not_for_every_type.cb:13:13
+   |
+13 | func spelled[A Number](a A) string {
+   |             ^^^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E0408]: `a`, which is of type `A`, cannot be converted to `string`
+  at fail/generic_conversion_not_for_every_type.cb:14:9
+   |
+13 | func spelled[A Number](a A) string {
+   |              ~ `A` is declared here, with the constraint `Number`
+14 |     return string(a)
+   |            ^^^^^^^^^ no conversion from `A` to `string`
+   |
+note: conversions exist between the numeric types, between a string and a slice of bytes or of runes, and between types that are built the same way
+note: `A` may stand for a `float64`, which does not convert to a `string`
+note: a conversion that involves a type parameter is allowed when every type it may stand for converts: the function is checked once, for all of them
+help: turning text into a number, or a number into text, is the work of library functions, which arrive with the standard library
+
+error[E0199]: type parameters are not supported yet
+  at fail/generic_conversion_not_for_every_type.cb:17:13
+   |
+17 | func counted[B any](b B) int {
+   |             ^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E0408]: `b`, which is of type `B`, cannot be converted to `int`
+  at fail/generic_conversion_not_for_every_type.cb:18:9
+   |
+17 | func counted[B any](b B) int {
+   |              ~ `B` is declared here, with the constraint `any`
+18 |     return int(b)
+   |            ^^^^^^ no conversion from `B` to `int`
+   |
+note: conversions exist between the numeric types, between a string and a slice of bytes or of runes, and between types that are built the same way
+note: `B` may stand for any type that its constraint admits, and not every type converts
+note: a conversion that involves a type parameter is allowed when every type it may stand for converts: the function is checked once, for all of them
+help: give `B` a constraint that lists types which convert, such as `~int | ~float64`
+
+error[E0199]: type parameters are not supported yet
+  at fail/generic_conversion_not_for_every_type.cb:21:12
+   |
+21 | func turned[C Number, D Text](c C) D {
+   |            ^^^^^^^^^^^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E0408]: `c`, which is of type `C`, cannot be converted to `D`
+  at fail/generic_conversion_not_for_every_type.cb:22:9
+   |
+21 | func turned[C Number, D Text](c C) D {
+   |             ~ `C` is declared here, with the constraint `Number`
+   |                       ~ `D` is declared here, with the constraint `Text`
+22 |     return D(c)
+   |            ^^^^ no conversion from `C` to `D`
+   |
+note: conversions exist between the numeric types, between a string and a slice of bytes or of runes, and between types that are built the same way
+note: `C` may stand for a `float64`, which does not convert to a `string`, which `D` may stand for
+note: a conversion that involves a type parameter is allowed when every type it may stand for converts: the function is checked once, for all of them
+
+error[E0199]: type parameters are not supported yet
+  at fail/generic_conversion_not_for_every_type.cb:25:13
+   |
+25 | func wrapped[E any](n int) E {
+   |             ^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E0408]: `n`, which is of type `int`, cannot be converted to `E`
+  at fail/generic_conversion_not_for_every_type.cb:26:9
+   |
+25 | func wrapped[E any](n int) E {
+   |              ~ `E` is declared here, with the constraint `any`
+26 |     return E(n)
+   |            ^^^^ no conversion from `int` to `E`
+   |
+note: conversions exist between the numeric types, between a string and a slice of bytes or of runes, and between types that are built the same way
+note: `E` may stand for any type that its constraint admits, and not every type converts
+note: a conversion that involves a type parameter is allowed when every type it may stand for converts: the function is checked once, for all of them
+help: give `E` a constraint that lists types which convert, such as `~int | ~float64`
+
+cb: found 8 errors; run `cb explain E0199` to read more about the first

@@ -1,0 +1,66 @@
+package main
+
+// A method is called on a value of a type parameter when the constraint lists it, in
+// the mode the constraint gives it.
+type Shown interface {
+	Show() string
+}
+
+type Counter interface {
+	Shown
+	inout Add(n int)
+	Total() int
+}
+
+type Closer interface {
+	sink Close() int
+}
+
+type Sized interface {
+	~[]int
+	Len() int
+}
+
+func text[T Shown](x T) string {
+	return x.Show()
+}
+
+func later[T Shown](x T) string {
+	f := x.Show
+	return f()
+}
+
+func bump[T Counter](c inout T) int {
+	c.Add(2)
+	return c.Total() + len(c.Show())
+}
+
+func drained[T Counter](c sink T) int {
+	c.Add(1)
+	return c.Total()
+}
+
+func closed[T Closer](c sink T) int {
+	return c.Close()
+}
+
+func measured[T Sized](s T) int {
+	return s.Len() + len(s) + s[0]
+}
+
+// A type parameter implements an interface whose methods its constraint lists.
+func told(s Shown) string {
+	return s.Show()
+}
+
+func passed[T Counter](c T) string {
+	return told(c)
+}
+
+func held[T Counter](c sink T) Shown {
+	return c
+}
+
+func main() {
+	println(1)
+}

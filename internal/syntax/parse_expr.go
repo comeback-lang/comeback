@@ -833,11 +833,36 @@ func (p *parser) headerGoesOn(i int) bool {
 // Element      = Expression | LiteralValue .
 //
 // typ is 0 for a value inside another literal, whose type is left out.
+// markResults classes the `!` that opens a type argument of the type of a literal as
+// the mark of a result, as in `Small[! E]{}`: the brackets were read as an index, where
+// `!` is the operator, and in front of a literal they hold types.
+func (p *parser) markResults(typ int32) {
+	n := p.tree.Node(typ)
+	args := []int32{}
+	switch n.Kind {
+	case NodeIndex:
+		args = append(args, n.B)
+	case NodeInstance:
+		for i := 0; i < p.tree.ListLen(n.B); i++ {
+			args = append(args, p.tree.ListAt(n.B, i))
+		}
+	}
+	for _, arg := range args {
+		if arg == 0 {
+			continue
+		}
+		if a := p.tree.Node(arg); a.Kind == NodeUnary && a.Op == Not {
+			p.tree.Marks = append(p.tree.Marks, Mark{At: a.Span.Start, Class: ClassResult})
+		}
+	}
+}
+
 func (p *parser) literalValue(typ int32) (int32, bool) {
 	open := p.tok()
 	start := open.Span.Start
 	if typ != 0 {
 		start = p.start(typ)
+		p.markResults(typ)
 	}
 	p.advance()
 	p.braces++

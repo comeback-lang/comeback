@@ -1,0 +1,16 @@
+package main
+
+// A type parameter is no member of a union: it may stand for another member, for an
+// interface or for a union.
+func held[A any](a sink A) int {
+	var v interface{ A | int } = 1
+	_ = v
+	return 0
+}
+
+func either[B any](b B, other interface{ B | string }) {
+}
+
+func main() {
+	println(1)
+}

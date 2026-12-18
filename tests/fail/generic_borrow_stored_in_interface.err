@@ -1,0 +1,22 @@
+error[E0199]: type parameters are not supported yet
+  at fail/generic_borrow_stored_in_interface.cb:5:13
+  |
+5 | func wrapped[T any](x T) {
+  |             ^^^^^^^ not supported by this version of cb
+  |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E0804]: `&x` borrows `x`, and a borrow of a `T` cannot be stored in an `any`
+  at fail/generic_borrow_stored_in_interface.cb:6:14
+  |
+5 | func wrapped[T any](x T) {
+  |              ~ `T` is declared here, with the constraint `any`
+6 |     var a any = &x
+  |                 ^^ this refers to a `T` where it is
+  |
+note: `T` may stand for an interface type, and no interface value holds a borrow of another interface value: an `any` made from a borrow is lent the place, which works for a value of a type that is known when the program is compiled
+note: the function is checked once, for every type `T` may stand for
+help: declare the borrow as what it is, `a := &x`; where a function takes an `any`, pass `x` to it
+
+cb: found 2 errors; run `cb explain E0199` to read more about the first

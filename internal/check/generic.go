@@ -71,7 +71,7 @@ func (c *checker) generics() {
 					continue
 				default:
 					c.leftOut[c.leftKey(pkg, name)] = true
-					c.addGeneric(c.leftKey(pkg, name), genericDecl{node: index, list: sig.D, name: name})
+					c.gFuncs[index] = c.addGeneric(c.leftKey(pkg, name), genericDecl{node: index, list: sig.D, name: name}) + 1
 				}
 				c.notYet(list, "type parameters", []string{"write the " + what + " for the concrete types it is used with"})
 				c.leaveOut(index)

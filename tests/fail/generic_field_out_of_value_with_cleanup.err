@@ -1,0 +1,27 @@
+error[E0199]: type parameters are not supported yet
+  at fail/generic_field_out_of_value_with_cleanup.cb:22:11
+   |
+22 | func taken[T OnlyRes](x sink T) []int {
+   |           ^^^^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E0701]: `Plain(x).buf` cannot be stored in the new variable `y`: that would move it out of `x`, whose type `T` may stand for a type with a cleanup method
+  at fail/generic_field_out_of_value_with_cleanup.cb:23:7
+   |
+22 | func taken[T OnlyRes](x sink T) []int {
+   |                       ~ `x` is declared here
+23 |     y := Plain(x).buf
+   |          ^^^^^^^^^^^^ a `[]int` is moved, not copied
+   |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: the cleanup method runs when the owner of the value dies, and it must find every field in place
+help: to store a copy of its own, write `clone(Plain(x).buf)`
+help: to take the value and leave another in its place, write `replace(&Plain(x).buf, ...)`
+help: to look at the value where it is, borrow it
+   |
+23 |     y := &Plain(x).buf
+   |          +
+
+cb: found 2 errors; run `cb explain E0199` to read more about the first

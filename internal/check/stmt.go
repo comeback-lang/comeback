@@ -115,6 +115,10 @@ func (c *checker) statement(node int32) {
 		for i := 0; i < c.tree.ListLen(n.A); i++ {
 			spec := c.tree.ListAt(n.A, i)
 			c.noteArray(spec)
+			if c.tmpl != 0 {
+				// One type for each use of the function: not built yet.
+				c.notYet(c.span(spec), "types declared in a function with type parameters", []string{"declare the type outside the function, with type parameters of its own where it uses those of the function"})
+			}
 			if s := c.tree.Node(spec); s.Kind == syntax.NodeTypeSpec && s.C != 0 {
 				// A type with type parameters, declared in a function.
 				c.notYet(c.brackets(c.span(s.A).End, s.C, s.Span.End), "type parameters", []string{"declare the type for the concrete types it is used with"})
@@ -1549,7 +1553,18 @@ func (c *checker) rangeStmt(node int32, label string) {
 	key, value := types.Invalid, types.Invalid
 	if x.mode != modeInvalid {
 		c.complete(x.typ)
+		// A loop over a value of a type parameter whose types all have one underlying
+		// type is the loop over that type.
+		ranged := x.typ
 		switch {
+		case T.Under(x.typ) == types.KindParam:
+			d := diag.Diagnostic{
+				Code:    diag.InvalidRange,
+				Message: "`" + c.text(over) + "` is " + c.describe(x) + ", which a loop cannot range over",
+				Primary: diag.Label{Span: c.span(over), Text: "the types `" + c.typeName(x.typ) + "` stands for have no one underlying type"},
+			}
+			c.shapeless(&d, x.typ, "a loop over a value", "~[]int", "")
+			c.report(d)
 		case T.IsInteger(x.typ):
 			c.defaultType(&x)
 			if x.mode == modeInvalid {
@@ -1584,11 +1599,13 @@ func (c *checker) rangeStmt(node int32, label string) {
 		case c.enumAsNumber(x, over, diag.InvalidRange, "the count of a loop"):
 			// A member is no count: the loop would make values of the enum by adding.
 		default:
-			c.report(diag.Diagnostic{
+			d := diag.Diagnostic{
 				Code:    diag.InvalidRange,
 				Message: "`" + c.text(over) + "` is " + c.describe(x) + ", which a loop cannot range over",
 				Primary: diag.Label{Span: c.span(over), Text: "not a number, a string, an array, a slice or a map"},
-			})
+			}
+			c.shapeless(&d, ranged, "a loop over a value", "~[]int", "")
+			c.report(d)
 		}
 	}
 	lends := x.mode != modeInvalid && (T.Under(x.typ) == types.KindArray || T.Under(x.typ) == types.KindSlice || T.Under(x.typ) == types.KindMap)
@@ -1890,12 +1907,14 @@ func (c *checker) switchStmt(node int32, label string) {
 				switch {
 				case tag.mode == modeInvalid:
 				case T.Under(tag.typ) != types.KindOptional:
-					c.report(diag.Diagnostic{
+					d := diag.Diagnostic{
 						Code:    diag.NeverAbsent,
 						Message: "`" + c.text(n.B) + "` is always there: it is " + c.describe(tag),
 						Primary: diag.Label{Span: c.span(v), Text: "only an optional, written `T?`, can be compared with `none`"},
 						Related: []diag.Label{{Span: c.span(n.B), Text: "this is " + c.kindOf(tag)}},
-					})
+					}
+					c.oneValue(&d, n.B, tag.typ)
+					c.report(d)
 				default:
 					if first, twice := seen["none"]; twice {
 						c.report(diag.Diagnostic{
@@ -2056,6 +2075,8 @@ func (c *checker) switchStmt(node int32, label string) {
 		c.closeScope()
 	}
 	switch {
+	case !closed && defaultAt == 0 && tag.mode != modeInvalid && n.B != 0:
+		c.needsDefault(node, n.B, tag.typ)
 	case closed && defaultAt == 0 && !flawed:
 		c.enumSwitch(node, tag.typ, named, opaque)
 	case closed && defaultAt == 0:

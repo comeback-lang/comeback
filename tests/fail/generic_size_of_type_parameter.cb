@@ -1,0 +1,29 @@
+package main
+
+import "unsafe"
+
+// What a value of a type parameter takes is known for each use of the function, so
+// `unsafe.Sizeof` of it is no constant.
+func sized[A any](a A) int {
+	var room [unsafe.Sizeof(a)]int
+	return len(room)
+}
+
+func aligned[B any](b B) int {
+	const need = unsafe.Alignof(b)
+	return int(need)
+}
+
+func behind[C any]() int {
+	var s struct {
+		first C?
+		second int
+	}
+	const off = unsafe.Offsetof(s.second)
+	_ = s
+	return int(off)
+}
+
+func main() {
+	println(1)
+}

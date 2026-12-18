@@ -264,6 +264,10 @@ func (c *checker) noSuchName(node int32, t types.Type, name string, literal stri
 			return
 		}
 	}
+	if literal == "" && T.IsParam(t) {
+		c.noSuchNameInParam(node, t, name)
+		return
+	}
 	candidates := T.Names(t, c.at)
 	what := "field or method"
 	if literal != "" {
@@ -349,6 +353,66 @@ func (c *checker) noSuchName(node int32, t types.Type, name string, literal stri
 	c.report(d)
 }
 
+// noSuchNameInParam reports a selector on a value of a type parameter that names no
+// method its constraint lists: a field of the types it stands for, a method that they
+// have and the constraint does not list, or nothing at all.
+func (c *checker) noSuchNameInParam(node int32, t types.Type, name string) {
+	T := &c.info.Types
+	n := c.tree.Node(node)
+	p := c.typeName(t)
+	cons := T.ParamConstraint(t)
+	d := diag.Diagnostic{
+		Code:    diag.NoFieldOrMethod,
+		Message: "`" + p + "` has no method `" + name + "`",
+		Primary: diag.Label{Span: c.span(n.B), Text: "the constraint of `" + p + "` lists no method of this name"},
+		Notes:   []string{"a method is called on a value of a type parameter only when the constraint lists it: the function is checked once, for every type `" + p + "` may stand for"},
+	}
+	listed := []string{}
+	if cons != types.Invalid {
+		listed = T.Names(cons, c.at)
+	}
+	set, known := T.StandsFor(t)
+	field, method, sig := known, known, types.Invalid
+	for i, each := range set {
+		own := T.LookupFrom(each, name, c.at)
+		if own.Kind != types.FieldSel {
+			field = false
+		}
+		if own.Kind != types.MethodSel {
+			method = false
+			continue
+		}
+		c.resolve(c.info.Funcs[own.Method.Func].Object)
+		have := c.info.Funcs[own.Method.Func].Sig
+		if i > 0 && have != sig {
+			sig = types.Invalid
+		} else if i == 0 {
+			sig = have
+		}
+	}
+	switch similar, found := closest(name, listed); {
+	case field:
+		d.Message = "`" + c.text(node) + "` reads a field through the type parameter `" + p + "`"
+		d.Primary.Text = "a field is never reached through a type parameter"
+		d.Notes = []string{"a constraint lists types and methods, and no fields: the types `" + p + "` stands for today have a field `" + name + "`, and nothing holds a later one to it (as in Go)"}
+		d.Help = []string{"list a method in the constraint that returns the field, and call that; or take the struct type itself as the parameter, where the function needs no other"}
+	case found:
+		d.Fixes = []diag.Fix{{Span: c.span(n.B), Replacement: similar, Text: "the constraint lists a method with a similar name"}}
+	case method && sig != types.Invalid:
+		d.Message = "the constraint of `" + p + "` does not list a method `" + name + "`"
+		d.Primary.Text = "every type `" + p + "` stands for has this method, but the constraint does not ask for it"
+		d.Help = []string{"add `" + name + strings.TrimPrefix(c.typeName(sig), "func") + "` to the constraint of `" + p + "`"}
+	case !known && len(listed) == 0:
+		d.Help = []string{"give `" + p + "` a constraint that lists the method: an interface with `" + name + "` in it, alone or beside what constrains `" + p + "` now"}
+	default:
+		d.Help = []string{"add `" + name + "` to the methods the constraint of `" + p + "` lists; every type given for `" + p + "` then has to have it"}
+	}
+	if label, ok := c.declaredParam(t); ok {
+		d.Related = append(d.Related, label)
+	}
+	c.report(d)
+}
+
 // receiver checks that a method may be called on an operand: a method that changes or
 // consumes its receiver needs one that the function may change.
 func (c *checker) receiver(node int32, x operand, sel types.Selection) bool {
@@ -374,7 +438,9 @@ func (c *checker) receiver(node int32, x operand, sel types.Selection) bool {
 		mode = "inout var"
 	}
 	declared := diag.Label{}
-	if asked {
+	if asked && sel.Recv != types.Invalid {
+		declared = diag.Label{Span: c.span(c.info.Funcs[sel.Method.Func].Decl), Text: "the constraint of `" + c.typeName(sel.Recv) + "` lists `" + name + "` as `" + mode + "`"}
+	} else if asked {
 		declared = diag.Label{Span: c.span(c.info.Funcs[sel.Method.Func].Decl), Text: "the interface lists `" + name + "` as `" + mode + "`: it may " + pick(sel.Method.Mode == types.ModeSink, "take the value over", "change the value")}
 	} else {
 		recv := c.tree.Node(c.tree.Node(c.info.Funcs[sel.Method.Func].Decl).D)
@@ -388,6 +454,9 @@ func (c *checker) receiver(node int32, x operand, sel types.Selection) bool {
 		// The method could store a function that grows its parameter in a place whose
 		// own type lets a window be lent.
 		c.notWider(conv, "`"+name+"` changes its receiver, and `"+c.text(n.A)+"` would lend", c.span(n.A), "there it", "call `"+name+"` on that", []diag.Label{declared})
+		return false
+	}
+	if sel.Method.Mode == types.ModeInout && c.onlyRead(n.A, "`"+name+"` changes its receiver, and `"+c.text(n.A)+"`") {
 		return false
 	}
 	if conv := c.copiedUnder(n.A); conv != 0 && sel.Method.Mode == types.ModeInout {
@@ -607,6 +676,40 @@ func (c *checker) index(node int32) operand {
 		return invalid()
 	}
 	c.complete(x.typ)
+	indexed, why := x.typ, ""
+	if T.Under(x.typ) == types.KindParam {
+		// Types that are built differently: an index reads an element when each of
+		// them has elements of one type that is copied.
+		elem, reason := c.elementOf(x.typ)
+		if elem != types.Invalid && len(c.written) > 0 && c.written[0] == node {
+			// The statement stores the element, and only one underlying type says
+			// where an element is stored.
+			set, _ := T.StandsFor(x.typ)
+			d := diag.Diagnostic{
+				Code:    diag.NotAssignable,
+				Message: "`" + c.text(node) + "` cannot be assigned to: the types `" + c.typeName(x.typ) + "` may stand for are built differently",
+				Primary: diag.Label{Span: c.span(node), Text: "an index on " + c.a(x.typ) + " only reads"},
+				Notes:   []string{"`" + c.typeName(x.typ) + "` may stand for " + c.a(set[0]) + " and for " + c.a(set[len(set)-1]) + ": an element is read out of either, and stored in a way that each of them has for itself"},
+				Help:    []string{"give `" + c.typeName(x.typ) + "` a constraint with one underlying type, such as `~[]" + c.typeName(elem) + "`: an index then does all that it does on that type"},
+			}
+			if label, ok := c.declaredParam(x.typ); ok {
+				d.Related = append(d.Related, label)
+			}
+			c.report(d)
+			y := c.expr(n.B)
+			c.discard(&y)
+			return invalid()
+		}
+		if elem != types.Invalid {
+			// A constant index is held to the shortest array of the set, as Go does.
+			length, of := c.shortest(x.typ)
+			if _, ok := c.indexValue(n.B, false, length, of); !ok {
+				return invalid()
+			}
+			return operand{mode: modeValue, typ: elem}
+		}
+		why = reason
+	}
 	if c.wraps(x.typ) {
 		y := c.expr(n.B)
 		c.discard(&y)
@@ -688,6 +791,7 @@ func (c *checker) index(node int32) operand {
 		Message: "`" + c.text(n.A) + "` is " + c.describe(x) + " and has no elements to index",
 		Primary: diag.Label{Span: c.span(n.A), Text: "not a string, an array, a slice or a map"},
 	}
+	c.shapeless(&d, indexed, "an index", "~[]int", why)
 	if T.IsRaw(x.typ) {
 		u := c.unsafeName()
 		d.Notes = []string{"a raw pointer is an address and nothing more: it does not know how many elements lie there, so no index can be checked against it"}
@@ -723,6 +827,7 @@ func (c *checker) sliceExpr(node int32) operand {
 	x := c.expr(n.A)
 	c.single(&x)
 	c.defaultType(&x)
+	cut := x.typ
 	bounds := func(limit int64, of string) bool {
 		low, high, ok := int64(-1), int64(-1), true
 		if n.B != 0 {
@@ -801,11 +906,13 @@ func (c *checker) sliceExpr(node int32) operand {
 		return operand{mode: modeValue, typ: x.typ, root: x.root, window: true, ro: true}
 	}
 	bounds(-1, "")
-	c.report(diag.Diagnostic{
+	d := diag.Diagnostic{
 		Code:    diag.InvalidSlice,
 		Message: "`" + c.text(n.A) + "` is " + c.describe(x) + " and has no part to take",
 		Primary: diag.Label{Span: c.span(n.A), Text: "not a string, an array or a slice"},
-	})
+	}
+	c.shapeless(&d, cut, "a slice expression", "~[]int", "")
+	c.report(d)
 	return invalid()
 }
 
@@ -849,6 +956,7 @@ func (c *checker) composite(node int32, hint types.Type) operand {
 		}
 	}
 	c.complete(t)
+	written := t
 	if pkg := c.elsewhere(t); pkg >= 0 && !c.fieldsExported(t) {
 		// Outside its package, a value of a type with a cleanup method is made by
 		// what the package exports (ruling of 2026-12-13). A struct with exported
@@ -900,12 +1008,17 @@ func (c *checker) composite(node int32, hint types.Type) operand {
 	case types.KindMap:
 		ok = c.mapLit(node, t)
 	default:
-		c.report(diag.Diagnostic{
+		d := diag.Diagnostic{
 			Code:    diag.InvalidLiteral,
-			Message: "`" + c.typeName(t) + "` has no literal written with braces",
+			Message: "`" + c.typeName(written) + "` has no literal written with braces",
 			Primary: diag.Label{Span: n.Span, Text: "braces build structs, arrays, slices and maps"},
-			Help:    []string{"to convert a value to `" + c.typeName(t) + "`, use parentheses: `" + c.typeName(t) + "(x)`"},
-		})
+			Help:    []string{"to convert a value to `" + c.typeName(written) + "`, use parentheses: `" + c.typeName(written) + "(x)`"},
+		}
+		if T.IsParam(written) {
+			d.Help = []string{}
+			c.shapeless(&d, written, "a literal", "~[]int", "")
+		}
+		c.report(d)
 		c.elementsOnly(n.B)
 		ok = false
 	}

@@ -1,0 +1,20 @@
+package main
+
+// A conversion between two types that are built alike shows the same value, and one
+// between two kinds makes a new value. For a type parameter that may stand for either,
+// a conversion would be both, and the function is checked once.
+type Bytes interface {
+	~[]byte | ~string
+}
+
+func raw[A Bytes](a A) []byte {
+	return []byte(a)
+}
+
+func back[B Bytes](b []byte) B {
+	return B(b)
+}
+
+func main() {
+	println(1)
+}
