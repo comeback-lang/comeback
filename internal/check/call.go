@@ -77,9 +77,13 @@ func (c *checker) call(node int32) operand {
 	case modeFunc, modeMethod:
 		fi := c.info.Objects[f.obj].Func
 		if f.mode == modeFunc && c.info.Funcs[fi].Template() {
-			c.needsTypeArgs(n.A, fi, true)
-			c.rest(n.B, 0)
-			return invalid()
+			// The type arguments, or those the call did not write, are worked out
+			// from the arguments.
+			list, partly := c.partial[c.strip(n.A)]
+			if !partly {
+				list = []types.Type{}
+			}
+			return c.argumentsFor(node, fi, true, list)
 		}
 		kind := CallFunc
 		if f.mode == modeMethod {
@@ -175,15 +179,29 @@ func (c *checker) parameter(fi int32, name string, i int) (types.Type, string, i
 
 // arguments checks the arguments of a call of a function or method of the file.
 func (c *checker) arguments(node int32, fi int32) operand {
+	return c.argumentsFor(node, fi, false, []types.Type{})
+}
+
+// argumentsFor does the work of arguments. With infer, fi is a function with type
+// parameters, and written are the type arguments that the call wrote: the arguments are
+// checked by themselves, the rest of the type arguments is worked out from them (see
+// infer), and they are then passed to the instance, as to any function.
+func (c *checker) argumentsFor(node int32, fi int32, infer bool, written []types.Type) operand {
 	T := &c.info.Types
 	n := c.tree.Node(node)
 	c.resolve(c.info.Funcs[fi].Object)
 	f := c.info.Funcs[fi]
 	name := c.text(n.A)
-	result := c.results(fi)
+	result := invalid()
+	if !infer {
+		result = c.results(fi)
+	}
 	variadic := T.Variadic(f.Sig)
 	nparams, nargs := len(f.Params), c.tree.ListLen(n.B)
 	args := []operand{}
+	// later lists the arguments whose check as a function that is lent waits for the
+	// type arguments: what their parameter is depends on them.
+	later := []int{}
 	for i := 0; i < nargs; i++ {
 		if arg := c.tree.ListAt(n.B, i); c.isBorrow(arg) {
 			args = append(args, c.borrowed(arg))
@@ -192,14 +210,35 @@ func (c *checker) arguments(node int32, fi int32) operand {
 				// A function passed for a parameter in the default mode is lent for the
 				// call, so a literal there may borrow what it captures.
 				p := c.info.Objects[f.Params[min(i, nparams-1)]]
-				if p.Mode == types.ModeDefault && p.Type != types.Invalid && T.Under(p.Type) == types.KindFunc && !(variadic && i >= nparams-1) {
+				// A parameter whose type is a type parameter takes a function when
+				// the type argument is one; the argument is read as one that may be,
+				// and checked once the type argument is known.
+				open := infer && p.Type != types.Invalid && T.IsParam(p.Type) && T.Under(p.Type) != types.KindFunc
+				if open && p.Mode == types.ModeDefault {
+					// Unless the list or an argument before this one has said that
+					// the type argument is no function type: the argument is then
+					// read as for any other parameter, and a function literal in it
+					// is a value that is kept.
+					said := c.saidSoFar(fi, written, args, n.Flag&syntax.FlagVariadic != 0, p.Type)
+					open = said == types.Invalid || T.Under(said) == types.KindFunc
+				}
+				if p.Mode == types.ModeDefault && p.Type != types.Invalid && (T.Under(p.Type) == types.KindFunc || open) && !(variadic && i >= nparams-1) {
+					before := len(c.diags)
 					c.expect(arg, useLent)
 					x := c.argument(arg)
 					c.useNode = 0
 					// The function that is called may call it: the place that holds
 					// it is reached as a call reaches it.
 					// One that an instance only reads is lent as any other value is.
-					if x.mode != modeInvalid && !p.NoCall && T.Under(x.typ) == types.KindFunc && !c.alone(arg, x, "lent to be called") {
+					if open && (x.mode == modeInvalid || T.Under(x.typ) != types.KindFunc) {
+						// No function after all: what every other argument gets.
+						c.borrowThroughLocal(arg, before)
+						if x.mode != modeInvalid && T.Under(x.typ) == types.KindOptional && T.HoldsMutating(x.typ) {
+							later = append(later, i)
+						}
+					} else if open {
+						later = append(later, i)
+					} else if x.mode != modeInvalid && !p.NoCall && T.Under(x.typ) == types.KindFunc && !c.alone(arg, x, "lent to be called") {
 						x.mode = modeInvalid
 					}
 					args = append(args, x)
@@ -217,11 +256,53 @@ func (c *checker) arguments(node int32, fi int32) operand {
 				// the default mode: the function that is called may call what it
 				// holds, so the place is reached as a call reaches it. A value that
 				// is wrapped for the parameter is the call's own and needs no check.
-				if p := c.info.Objects[f.Params[min(i, nparams-1)]]; p.Mode == types.ModeDefault && !p.NoCall && T.HoldsMutating(p.Type) && !c.alone(arg, x, "lent to be called") {
+				if infer && T.Mentions(c.info.Objects[f.Params[min(i, nparams-1)]].Type) {
+					later = append(later, i)
+				} else if p := c.info.Objects[f.Params[min(i, nparams-1)]]; p.Mode == types.ModeDefault && !p.NoCall && T.HoldsMutating(p.Type) && !c.alone(arg, x, "lent to be called") {
 					x.mode = modeInvalid
 				}
 			}
 			args = append(args, x)
+		}
+	}
+	worked := inference{bound: []types.Type{}, said: []int{}}
+	template := fi
+	if infer && c.countsFit(node, args, nparams, variadic) {
+		worked = c.infer(node, fi, written, args)
+		if !worked.ok {
+			if nargs == 1 && args[0].mode == modeValue && T.Kind(args[0].typ) == types.KindTuple {
+				// The results of a call that were to be the arguments: nothing
+				// more is said about them.
+				return invalid()
+			}
+			for i := range args {
+				if args[i].mode != modeInvalid && args[i].typ == types.UntypedNull {
+					// The null pointer, which was to take its type from the
+					// parameter: that there is none yet is what was reported.
+					continue
+				}
+				c.discard(&args[i])
+			}
+			return invalid()
+		}
+		fi = worked.inst
+		f = c.info.Funcs[fi]
+		c.info.Calls[node] = Call{Kind: CallFunc, Func: fi}
+		if f.Unsafe {
+			c.crossing(node, n.A, crossCall)
+		}
+		result = c.results(fi)
+		for _, i := range later {
+			// What was left open above, for the parameter the instance has.
+			p := c.info.Objects[f.Params[min(i, nparams-1)]]
+			arg := c.tree.ListAt(n.B, i)
+			switch {
+			case args[i].mode == modeInvalid || p.Mode != types.ModeDefault || p.NoCall:
+			case T.Under(p.Type) == types.KindFunc && T.Under(args[i].typ) == types.KindFunc && !c.alone(arg, args[i], "lent to be called"):
+				args[i].mode = modeInvalid
+			case T.Under(p.Type) != types.KindFunc && T.Under(args[i].typ) == types.KindOptional && T.HoldsMutating(args[i].typ) && T.HoldsMutating(p.Type) && !c.alone(arg, args[i], "lent to be called"):
+				args[i].mode = modeInvalid
+			}
 		}
 	}
 	spread := n.Flag&syntax.FlagVariadic != 0
@@ -301,8 +382,16 @@ func (c *checker) arguments(node int32, fi int32) operand {
 	}
 	for i := range args {
 		t, context, decl := c.parameter(fi, name, i)
+		before := len(c.diags)
+		had := args[i].typ
+		if args[i].mode == modeInvalid || args[i].mode == modeNone {
+			had = types.Invalid
+		}
 		// The values of a `...` parameter are stored in a new slice.
 		c.pass(&args[i], c.paramMode(fi, i), t, context, decl, variadic && i >= nparams-1, c.paramOf(fi, i))
+		if worked.ok && len(c.diags) > before {
+			c.workedOutFrom(before, node, template, worked, i, had, args)
+		}
 	}
 	return result
 }

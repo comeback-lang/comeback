@@ -1,0 +1,48 @@
+package main
+
+// A constant without a type says nothing while another argument says what the type
+// parameter is: it is then converted to that type. Where only constants are left, the
+// type is the one the constant has by itself, and of several numbers the widest kind
+// decides: an integer, then a code point, then a number with a point.
+type Celsius float64
+
+func Two[T ~int | ~int32 | ~float64](a T, b T) T {
+	return a + b
+}
+
+func Id[T any](x sink T) T {
+	return x
+}
+
+func Half[T ~int | ~float64](x T) T {
+	return x / 2
+}
+
+func Opt[T copyable](x T?) T {
+	if v := x {
+		return v
+	}
+	var zero T
+	return zero
+}
+
+func Fill[T copyable](n int, x T) []T {
+	out := []T{}
+	for i := 0; i < n; i++ {
+		out = append(out, x)
+	}
+	return out
+}
+
+func main() {
+	f := 2.0
+	var c Celsius = 4
+	println(Two(1, 2), Two(1, 2.5), Two(2.5, 1), Two('a', 1))
+	println(Two(f, 1), Two(1, f), Two(c, 1))
+	println(Id('a'), Id(true), Id("s"), Id(2.5), Id(7))
+	println(Half(7), Half(7.0), Half(c))
+	println(Opt(5), Opt(2.5), Opt("o"))
+	xs := Fill(2, 1.5)
+	ys := Fill(3, "x")
+	println(len(xs), xs[1], len(ys), ys[2])
+}

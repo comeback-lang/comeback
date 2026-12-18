@@ -918,6 +918,7 @@ func (c *checker) checkArgsLater() {
 		c.checkTypeArgs(a)
 	}
 	c.argsLater = []argCheck{}
+	c.checkInfersLater()
 }
 
 // checkTypeArgs checks type arguments that were read: their number, and each against

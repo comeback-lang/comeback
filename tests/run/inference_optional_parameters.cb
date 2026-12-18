@@ -1,0 +1,56 @@
+package main
+
+// For a parameter `T?` an optional says what `T` is by the type it holds, and any
+// other value says it by its own type: the value is wrapped, as it is in every call.
+// `none` says nothing, so another argument or the list has to.
+type Res struct {
+	name string
+}
+
+func (r inout Res) cleanup() {
+	println("cleanup", r.name)
+}
+
+func Or[T copyable](x T?, d T) T {
+	if v := x {
+		return v
+	}
+	return d
+}
+
+func OrElse[T any](x sink T?, d sink T) T {
+	if v := x {
+		return v
+	}
+	return d
+}
+
+func Has[T any](x T?) bool {
+	return x != none
+}
+
+func Both[T copyable](a T?, b T?) int {
+	n := 0
+	if _ := a {
+		n++
+	}
+	if _ := b {
+		n++
+	}
+	return n
+}
+
+func main() {
+	var o int? = 5
+	var e int? = none
+	println(Or(o, 1), Or(e, 2), Or(none, 3), Or(4, 0), Or(none, "d"))
+	println(Has(o), Has(e), Has(7), Has("s"), Has[int](none))
+	println(Both(o, none), Both(none, 2.5), Both(1, 2), Both(1, 2.5), Both(o, 6))
+	k := OrElse(Res{name: "given"}, Res{name: "default"})
+	println(k.name)
+	var held Res? = Res{name: "held"}
+	m := OrElse(held, Res{name: "second"})
+	println(m.name)
+	g := OrElse(none, Res{name: "third"})
+	println(g.name, Has(g))
+}

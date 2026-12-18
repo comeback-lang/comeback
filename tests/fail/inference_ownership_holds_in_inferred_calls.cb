@@ -1,0 +1,44 @@
+package main
+
+// A call whose type arguments were worked out is the call of an instance: what it
+// moves is moved, and what it is lent for writing is lent as in every other call.
+type Res struct {
+	name string
+}
+
+func (r inout Res) cleanup() {
+	println("cleanup", r.name)
+}
+
+func Keep[T any](x sink T) T {
+	return x
+}
+
+func Join[T any](a inout T, b inout T) {
+}
+
+func Run[T any](f T, g mutating func() int) int {
+	return g()
+}
+
+func moved() {
+	a := Res{name: "a"}
+	kept := Keep(a)
+	println(kept.name, a.name)
+}
+
+func lentTwice() {
+	b := Res{name: "b"}
+	Join(&b, &b)
+}
+
+func main() {
+	moved()
+	lentTwice()
+	n := 0
+	step := func() int {
+		n++
+		return n
+	}
+	println(Run(step, step))
+}

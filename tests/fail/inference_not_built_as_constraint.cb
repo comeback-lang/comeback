@@ -1,0 +1,32 @@
+package main
+
+// A constraint of one term that names other type parameters is a pattern that the
+// type argument is laid on. A type that is not built that way says nothing about the
+// other type parameters, and is refused for its own.
+func First[S ~[]E, E copyable](s S) E {
+	return s[0]
+}
+
+func Size[M ~map[K]V, K comparable, V any](m M) int {
+	return len(m)
+}
+
+type Ints []int
+
+type Level int
+
+func Has[S ~[]E, E comparable](s S, e E) bool {
+	return len(s) > 0 && s[0] == e
+}
+
+func In[S ~[]E, E comparable](e E, s S) bool {
+	return len(s) > 0 && s[0] == e
+}
+
+func main() {
+	var level Level = 1
+	println(First(5))
+	println(Size([]int{1}))
+	println(First[map[string]int]("x"))
+	println(Has(Ints{1}, level), In(level, Ints{1}))
+}

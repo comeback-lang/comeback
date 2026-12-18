@@ -1,0 +1,61 @@
+package main
+
+// The mode of a parameter does not change what an argument says: `&v` for `inout T`
+// says the type of `v`, and nothing is converted there, since the function writes a
+// `T` back into `v`. A `sink` argument is moved into the instance as into any
+// function.
+type Res struct {
+	name string
+}
+
+func (r inout Res) cleanup() {
+	println("cleanup", r.name)
+}
+
+type Celsius float64
+
+type Ints []int
+
+func Set[T any](dst inout T, v sink T) {
+	dst = v
+}
+
+func Swap[T copyable](a inout T, b inout T) {
+	a, b = b, a
+}
+
+func Push[T any](xs inout var []T, x sink T) {
+	xs = append(xs, x)
+}
+
+func Bump[T ~int | ~float64](x inout T) {
+	x += 1
+}
+
+func Take[T any](x sink T) int {
+	return 1
+}
+
+func main() {
+	n := 1
+	Set(&n, 9)
+	var c Celsius = 1.5
+	Set(&c, 4.5)
+	Bump(&c)
+	Bump(&n)
+	println(n, c)
+	ints := Ints{1}
+	Set(&ints, []int{1, 2, 3})
+	plain := []int{1, 2, 3}
+	Push(&plain, 4)
+	println(len(ints), len(plain), plain[3])
+	x, y := "x", "y"
+	Swap(&x, &y)
+	println(x, y)
+	r := Res{name: "first"}
+	Set(&r, Res{name: "second"})
+	println(r.name)
+	held := []Res{}
+	Push(&held, Res{name: "pushed"})
+	println(len(held), Take(Res{name: "taken"}), Take(n))
+}

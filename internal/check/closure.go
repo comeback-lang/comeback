@@ -543,7 +543,7 @@ func (c *checker) wroteGlobal(node int32, global int32) {
 func (c *checker) funcValue(x *operand) {
 	fi := c.info.Objects[x.obj].Func
 	if c.info.Funcs[fi].Template() {
-		c.needsTypeArgs(x.node, fi, false)
+		c.needsTypeArgs(x.node, fi)
 		x.mode = modeInvalid
 		c.info.TypeOf[x.node] = types.Invalid
 		return

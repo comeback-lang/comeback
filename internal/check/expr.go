@@ -251,12 +251,14 @@ func (c *checker) ident(node int32) operand {
 		if o.Lit != 0 {
 			// A local that holds a function literal: the literal borrows what it
 			// captured for as long as the local is only called, or lent to a call.
-			if use := c.usedAs(node); use != useCalled && use != useLent {
+			// A local of a type that is no function type, such as an optional, is
+			// lent as a value and not as a function: what reads it may keep it.
+			if use := c.usedAs(node); use != useCalled && !(use == useLent && c.info.Types.Under(o.Type) == types.KindFunc) {
 				c.escape(o.Lit-1, node)
 			}
 		}
 		if o.Bound != 0 {
-			if use := c.usedAs(node); use != useCalled && use != useLent {
+			if use := c.usedAs(node); use != useCalled && !(use == useLent && c.info.Types.Under(o.Type) == types.KindFunc) {
 				c.unbind(obj)
 			}
 		}

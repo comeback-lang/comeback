@@ -1,0 +1,44 @@
+package main
+
+// A type argument that was worked out is checked against the constraint as one that
+// was written. The message says that cb worked it out, and from what: a constant
+// without a type is the type it has by itself, also where the constraint admits only
+// another one.
+type Res struct {
+	name string
+}
+
+func (r inout Res) cleanup() {
+	println("cleanup", r.name)
+}
+
+func Max[T int | float64 | string](a T, b T) T {
+	if a > b {
+		return a
+	}
+	return b
+}
+
+func Half[T ~float64](a T) T {
+	return a / 2
+}
+
+func Dup[T copyable](x T) (T, T) {
+	return x, x
+}
+
+func Sum[T ~int](a T, b T) T {
+	return a + b
+}
+
+func Outer[T copyable](x T) T {
+	return Sum(x, x)
+}
+
+func main() {
+	println(Max(true, false))
+	println(Half(1))
+	println(Sum(1, 2.5))
+	a, b := Dup(Res{name: "r"})
+	println(a.name, b.name, Outer(1))
+}

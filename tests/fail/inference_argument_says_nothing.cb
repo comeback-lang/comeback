@@ -1,0 +1,44 @@
+package main
+
+import "unsafe"
+
+// An argument says what a type parameter is by its type. `none` and the null pointer
+// have no type of their own, and a constant without a type says a type only where the
+// parameter is of the type parameter itself or an optional of it. A `...` parameter
+// without arguments says nothing, and neither does a result of a call of another
+// structure than its parameter.
+func Len[T any](xs []T) int {
+	return len(xs)
+}
+
+func Either[T copyable](a T?, b T?) int {
+	return 1
+}
+
+func Apply[T any, U any](x T, f func(T) U) int {
+	return 1
+}
+
+func Id[T any](x sink T) T {
+	return x
+}
+
+func Count[T any](xs ...T) int {
+	return len(xs)
+}
+
+func Row[T any](xs []T, n int) int {
+	return len(xs) + n
+}
+
+func pair() (int, int) {
+	return 1, 2
+}
+
+func main() {
+	println(Len(7))
+	println(Either(none, none))
+	println(Apply(1, 2))
+	p := Id(unsafe.Null)
+	println(Count(), Row(pair()), p == unsafe.Null)
+}

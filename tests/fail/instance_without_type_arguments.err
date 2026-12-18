@@ -34,52 +34,16 @@ error[E1406]: `Id` is no value without its type arguments
 note: a function with type parameters stands for one function for each list of type arguments, so the value has to say which one it is; the type arguments are worked out only where the function is called
 help: write the type arguments in brackets: `Id[T]`, with a type for `T`
 
-error[E0199]: working out the type arguments of `Id` from the arguments of a call is not supported yet
-  at fail/instance_without_type_arguments.cb:22:7
-   |
- 6 | func Id[T any](x sink T) T {
-   |      ~~ `Id` is declared with 1 type parameter here
-  ...
-22 |     a := Id(3)
-   |          ^^ `Id` is called without type arguments
-   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: write the type arguments in brackets: `Id[T](...)`, with a type for `T`
-
-error[E0199]: working out the type arguments of `Pair` from the arguments of a call is not supported yet
-  at fail/instance_without_type_arguments.cb:23:10
+error[E1406]: `Pair[string]` is no value without the rest of its type arguments
+  at fail/instance_without_type_arguments.cb:22:11
    |
 10 | func Pair[K comparable, V any](k sink K, v sink V) (K, V) {
    |      ~~~~ `Pair` is declared with 2 type parameters here
   ...
-23 |     k, v := Pair("k", 2)
-   |             ^^^^ `Pair` is called without type arguments
-   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: write the type arguments in brackets: `Pair[K, V](...)`, with a type for each of `K` and `V`
-
-error[E0199]: working out the remaining type arguments of `Pair` is not supported yet
-  at fail/instance_without_type_arguments.cb:24:11
-   |
-10 | func Pair[K comparable, V any](k sink K, v sink V) (K, V) {
-   |      ~~~~ `Pair` is declared with 2 type parameters here
-  ...
-24 |     h := Pair[string]
+22 |     h := Pair[string]
    |              ^^^^^^^^ 1 type argument for 2 type parameters
    |
-note: this is part of the comeback language, but this version of cb does not compile it yet
+note: a function with type parameters stands for one function for each list of type arguments, so the value has to say which one it is; the type arguments that a list leaves out are worked out only where the function is called, from the arguments of the call
 help: write a type argument for every type parameter: `Pair[K, V]`
 
-error[E0199]: working out the remaining type arguments of `Pair` is not supported yet
-  at fail/instance_without_type_arguments.cb:25:14
-   |
-10 | func Pair[K comparable, V any](k sink K, v sink V) (K, V) {
-   |      ~~~~ `Pair` is declared with 2 type parameters here
-  ...
-25 |     s, t := Pair[string]("k", 2)
-   |                 ^^^^^^^^ 1 type argument for 2 type parameters
-   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: write a type argument for every type parameter: `Pair[K, V]`
-
-cb: found 7 errors; run `cb explain E1406` to read more about the first
+cb: found 4 errors; run `cb explain E1406` to read more about the first

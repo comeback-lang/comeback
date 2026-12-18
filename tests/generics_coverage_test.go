@@ -12,6 +12,7 @@ const (
 	bodies     = "Generics: what ownership means in a body over a type parameter"
 	reading    = "Generics: how a generic body is read"
 	instances  = "Generics: instances of functions"
+	inference  = "Generics: type arguments worked out from a call"
 )
 
 // A bodyRule is one rule on the body of a function with type parameters, with the uses
@@ -321,6 +322,76 @@ var instanceRules = []bodyRule{
 	},
 }
 
+// inferenceRules has a row for each rule by which a call works its type arguments out
+// from its arguments, and for what stays as it is when it has.
+var inferenceRules = []bodyRule{
+	{
+		section: inference, rule: "Each argument says what the type parameters in the type of its parameter are, for a type that is copied and for one that is moved",
+		accepts: []use{{"inference_from_typed_arguments", "Max(n, m)"}, {"inference_from_typed_arguments", "Map(held, named)"}, {"inference_from_typed_arguments", "Keep(Res{name: \"kept\"})"}, {"inference_in_packages", "lists.Min(3, 2)"}, {"inference_in_packages", "lists.Above(Level(1))"}},
+		fails:   []string{"inference_arguments_disagree", "inference_argument_says_nothing"},
+	},
+	{
+		section: inference, rule: "A declared type meets the unnamed type it is declared as, whichever comes first, and the declared type is kept; inside a type nothing is converted",
+		accepts: []use{{"inference_declared_and_unnamed_types", "Two(2, c)"}, {"inference_declared_and_unnamed_types", "Same([]int{4}, ints)"}, {"inference_declared_and_unnamed_types", "Last(Bytes{7, 8})"}, {"inference_declared_and_unnamed_types", "Count(ints, even)"}},
+		fails:   []string{"inference_arguments_disagree"},
+	},
+	{
+		section: inference, rule: "A constant without a type decides last, as the type it has by itself, and of several numbers the widest kind decides",
+		accepts: []use{{"inference_constants_come_last", "Two(1, 2.5)"}, {"inference_constants_come_last", "Two('a', 1)"}, {"inference_constants_come_last", "Two(f, 1)"}, {"inference_constants_come_last", "Opt(5)"}},
+		fails:   []string{"inference_worked_out_type_not_admitted", "inference_argument_says_nothing"},
+	},
+	{
+		section: inference, rule: "A constraint of one term that names type parameters is read as a pattern, from the type argument to its parts and back",
+		accepts: []use{{"inference_through_constraints", "First(ints)"}, {"inference_through_constraints", "Size(ages)"}, {"inference_through_constraints", "Test(even, 4)"}, {"inference_through_constraints", "Make[Ints](5)"}},
+		fails:   []string{"inference_not_built_as_constraint"},
+	},
+	{
+		section: inference, rule: "A list may give the first type arguments of a call, and the arguments say the rest; a type parameter in no parameter is said by the list",
+		accepts: []use{{"inference_list_given_in_part", "Convert[float64](3)"}, {"inference_list_given_in_part", "Pair[float64](1, \"one\")"}, {"inference_list_given_in_part", "Zero[int](\"x\")"}},
+		fails:   []string{"inference_list_in_part_is_no_value", "inference_type_parameter_in_no_parameter"},
+	},
+	{
+		section: inference, rule: "A type argument that the list says, or that was said where types are compared as written, stays; a declared type that comes later is converted where it is passed",
+		accepts: []use{{"inference_type_arguments_that_stay", "Pass[[]int](ints, show, \"u\")"}, {"inference_type_arguments_that_stay", "Fill(&plain, ints)"}, {"inference_type_arguments_that_stay", "Filled(ints, &plain)"}, {"inference_type_arguments_that_stay", "Each(plain, ints, shown)"}},
+		fails:   []string{"inference_written_type_argument_stays"},
+	},
+	{
+		section: inference, rule: "A function passed for a parameter of the type `T` is lent when `T` is a function type, and a value that is kept when the list or an earlier argument says another type",
+		accepts: []use{{"inference_function_for_a_type_that_is_no_function", "Count(opt, func() {})"}, {"inference_function_for_a_type_that_is_no_function", "Later[(func())?](func() {}, 1)"}, {"inference_function_for_a_type_that_is_no_function", "Names(nm, g)"}, {"inference_function_for_a_type_that_is_no_function", "Count(step, step)"}, {"inference_function_for_a_type_that_is_no_function", "Look(held)"}, {"inference_function_for_a_type_that_is_no_function", "Held(slots, hello)"}},
+		fails:   []string{"inference_function_kept_where_type_is_no_function"},
+	},
+	{
+		section: inference, rule: "For a parameter `T?` an optional says what it holds and any other value says its own type; `none` says nothing",
+		accepts: []use{{"inference_optional_parameters", "Or(o, 1)"}, {"inference_optional_parameters", "Or(none, 3)"}, {"inference_optional_parameters", "Has(7)"}, {"inference_optional_parameters", "OrElse(held, Res{name: \"second\"})"}, {"inference_optional_parameters", "Has(g)"}},
+		fails:   []string{"inference_argument_says_nothing"},
+	},
+	{
+		section: inference, rule: "`&v` for an `inout` parameter says the type of `v` with no conversion, and the call moves and lends as the call of any function",
+		accepts: []use{{"inference_inout_and_sink_arguments", "Set(&c, 4.5)"}, {"inference_inout_and_sink_arguments", "Set(&ints, []int{1, 2, 3})"}, {"inference_inout_and_sink_arguments", "Push(&held, Res{name: \"pushed\"})"}, {"inference_inout_and_sink_arguments", "Swap(&x, &y)"}},
+		fails:   []string{"inference_inout_lends_the_place_as_it_is", "inference_ownership_holds_in_inferred_calls"},
+	},
+	{
+		section: inference, rule: "A function that is passed says the type parameters of a function type, with the same modes; a function with type parameters is passed with its list",
+		accepts: []use{{"inference_function_arguments", "Each(&xs, func(x inout int) { x *= 10 })"}, {"inference_function_arguments", "Visit(steps, Look[Step])"}, {"inference_function_arguments", "Try(failing, -1)"}, {"inference_function_arguments", "Feed(Res{name: \"fed\"}, swallow)"}, {"inference_function_arguments", "Result(counter)"}},
+		fails:   []string{"inference_function_modes_disagree", "inference_function_passed_without_list"},
+	},
+	{
+		section: inference, rule: "The arguments of a `...` parameter, a slice that is spread and a call that returns several values say type parameters too",
+		accepts: []use{{"inference_variadic_and_tuples", "Sum(1, c, 2)"}, {"inference_variadic_and_tuples", "Sum([]int{4, 5}...)"}, {"inference_variadic_and_tuples", "Both(pair())"}, {"inference_variadic_and_tuples", "Count[int](\"empty\")"}},
+		fails:   []string{"inference_arguments_disagree"},
+	},
+	{
+		section: inference, rule: "A call inside a function with type parameters is worked out once and found again for each instance; a package variable and a deferred call work alike",
+		accepts: []use{{"inference_inside_templates", "return 1 + Count(xs[1:])"}, {"inference_inside_templates", "Pair(Twice(x))"}, {"inference_inside_templates", "var total = Count([]int{1, 2, 3})"}, {"inference_inside_templates", "defer Look(r)"}},
+		fails:   []string{"inference_type_argument_grows"},
+	},
+	{
+		section: inference, rule: "A type argument that was worked out is checked against its constraint as one that was written",
+		accepts: []use{{"inference_inside_templates", "Two(x, 1) + Two(x, x)"}, {"inference_constants_come_last", "Half(7.0)"}},
+		fails:   []string{"inference_worked_out_type_not_admitted"},
+	},
+}
+
 // genericNamed lists the must-fail cases that the tables of generics name, for the
 // tables of earlier milestones: a case on a generic body or on an instance may end in
 // a code of one of their families.
@@ -336,6 +407,11 @@ func genericNamed() map[string]bool {
 			named[name] = true
 		}
 	}
+	for _, r := range inferenceRules {
+		for _, name := range r.fails {
+			named[name] = true
+		}
+	}
 	return named
 }
 
@@ -344,8 +420,22 @@ func genericNamed() map[string]bool {
 // must-fail case or the reason why none is possible; and every case named `instance_`
 // belongs to a rule.
 func TestEveryRuleOnInstancesHasItsCases(t *testing.T) {
+	rulesHaveTheirCases(t, instanceRules, "instance_", "of instances")
+}
+
+// TestEveryRuleOnInferenceHasItsCases checks the table of inference in the same way,
+// with the cases named `inference_`.
+func TestEveryRuleOnInferenceHasItsCases(t *testing.T) {
+	rulesHaveTheirCases(t, inferenceRules, "inference_", "of inference")
+}
+
+// rulesHaveTheirCases checks one table: each rule has a run case that still holds the
+// use it is named for, with its expected output, and a must-fail case or the reason
+// why none is possible; and every case whose name starts with prefix belongs to a
+// rule.
+func rulesHaveTheirCases(t *testing.T, rules []bodyRule, prefix string, what string) {
 	named := map[string]bool{}
-	for _, r := range instanceRules {
+	for _, r := range rules {
 		if len(r.accepts) == 0 {
 			t.Errorf("%s: no run case", r.rule)
 		}
@@ -390,11 +480,11 @@ func TestEveryRuleOnInstancesHasItsCases(t *testing.T) {
 		}
 		for _, e := range entries {
 			name := strings.TrimSuffix(e.Name(), ".cb")
-			if !strings.HasPrefix(e.Name(), "instance_") || (name == e.Name() && !e.IsDir()) {
+			if !strings.HasPrefix(e.Name(), prefix) || (name == e.Name() && !e.IsDir()) {
 				continue
 			}
 			if !named[name] {
-				t.Errorf("the case %s/%s of instances belongs to no rule", dir, name)
+				t.Errorf("the case %s/%s %s belongs to no rule", dir, name, what)
 			}
 		}
 	}

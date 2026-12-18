@@ -190,6 +190,7 @@ const (
 	GenericNotValue       = "E1406"
 	TypeTooDeep           = "E1407"
 	TypeNotFormed         = "E1408"
+	NotInferred           = "E1409"
 )
 
 // Entry is the long explanation of one code, as `cb explain` prints it.
@@ -6159,6 +6160,34 @@ that holds the error.
     }
 
     c := Try[Cause](Cause{err: cause}, true) or { return }
+`},
+	{NotInferred, "a call that does not say what a type parameter is", `
+A call of a function with type parameters may leave the type arguments out: cb works
+them out from the arguments of the call. An argument says what the type parameters in
+the type of its parameter stand for: with xs []T, a []string says that T is string. A
+constraint that gives its types one structure says it too: with S ~[]E, a slice type for
+S says what E is. A constant without a type comes last, and is the type it has by
+itself: 1 is an int, 2.5 a float64.
+
+Nothing else is looked at. A type parameter that is in the type of no parameter, or
+whose argument says nothing (none, or a value whose type is built another way), stays
+open, and the call is refused. What the value of the call is used for does not count:
+var f float64 = Convert(3) does not say what Convert returns.
+
+Example of the mistake:
+
+    func Convert[To int | float64, From int | float64](x From) To {
+        return To(x)
+    }
+
+    func main() {
+        println(Convert(3))
+    }
+
+Write the type arguments that the call does not say, from the first one on; the rest
+is still worked out:
+
+    println(Convert[float64](3))
 `},
 }
 

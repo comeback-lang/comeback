@@ -1,0 +1,39 @@
+error[E1409]: cb cannot work out the type argument `T` of `Double` from this call
+  at fail/inference_inout_lends_the_place_as_it_is.cb:24:9
+   |
+ 8 | func Double[T ~int | ~float64](xs inout []T) {
+   |             ~ `T` is declared here
+   |                                ~~ parameter `xs` is declared as `inout []T`
+  ...
+24 |     Double(&ints)
+   |            ^^^^^ this lends a place of type `Ints`, as the place it is
+   |
+note: `&` lends the place itself, and a place has one type: the function writes a `[]T` back into it. So for an `inout` parameter nothing is converted, and `Ints` says what `T` is only where it is written as `[]T` is
+help: lend a variable whose type is written as `[]T` is; the type arguments in brackets would not change what `&ints` lends
+
+error[E0402]: `g` is of type `float32`, but parameter `b` of `Swap` is `float64`
+  at fail/inference_inout_lends_the_place_as_it_is.cb:27:12
+   |
+14 | func Swap[T copyable](a inout T, b inout T) {
+   |                                  ~ parameter `b` of `Swap` is declared here
+  ...
+27 |     Swap(&f, &g)
+   |               ^ expected `float64`, found `float32`
+   |
+note: `T` is `float64` in this call: cb worked it out from `&f`, the first argument that says what `T` is
+help: to call `Swap` with another type for `T`, write the type arguments: `Swap[float32](...)`
+
+error[E1409]: cb cannot work out the type argument `T` of `Clear` from this call
+  at fail/inference_inout_lends_the_place_as_it_is.cb:29:8
+   |
+18 | func Clear[T any](x inout T?) {
+   |            ~ `T` is declared here
+   |                   ~ parameter `x` is declared as `inout T?`
+  ...
+29 |     Clear(&n)
+   |           ^^ this lends a place of type `int`, as the place it is
+   |
+note: `&` lends the place itself, and a place has one type: the function writes a `T?` back into it. So for an `inout` parameter nothing is converted, and `int` says what `T` is only where it is written as `T?` is
+help: lend a variable whose type is written as `T?` is; the type arguments in brackets would not change what `&n` lends
+
+cb: found 3 errors; run `cb explain E1409` to read more about the first

@@ -1,0 +1,19 @@
+package main
+
+// The type arguments of a call are worked out from its arguments. A type parameter
+// that is in the type of no parameter is said by the list, and what the value of the
+// call is used for is not looked at.
+func Zero[T copyable]() T {
+	var zero T
+	return zero
+}
+
+func Convert[To ~int | ~float64, From ~int | ~float64](x From) To {
+	return To(x)
+}
+
+func main() {
+	var n int = Zero()
+	var f float64 = Convert(3)
+	println(n, f)
+}

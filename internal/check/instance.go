@@ -76,6 +76,7 @@ func (c *checker) valueWithList(node int32) bool {
 // used as a value.
 func (c *checker) instanceOf(node int32, gfi int32, args []int32) operand {
 	n := c.tree.Node(node)
+	called := c.usedAs(node) == useCalled
 	f := c.expr(n.A)
 	g := c.info.Funcs[gfi].generic - 1
 	given, ok := c.typeArgsOf(g, node, args)
@@ -87,6 +88,11 @@ func (c *checker) instanceOf(node int32, gfi int32, args []int32) operand {
 	if d.state != resolved || len(given) > len(d.params) {
 		// Too many arguments are reported when the arguments are checked.
 		return invalid()
+	}
+	if len(given) < len(d.params) && called {
+		// The call works out the rest from its arguments.
+		c.partial[node] = given
+		return operand{mode: modeFunc, typ: c.info.Funcs[gfi].Sig, obj: c.info.Funcs[gfi].Object}
 	}
 	if len(given) < len(d.params) {
 		c.restNotInferred(node, gfi, len(given))
@@ -190,11 +196,10 @@ func (c *checker) typeParamNames(g int32) (string, string) {
 	return strings.Join(names, ", "), said
 }
 
-// needsTypeArgs reports a function with type parameters that is named without type
-// arguments: called is set for one that is called, which waits for the type arguments
-// to be worked out from the arguments of the call, and unset for one that is used as a
-// value, which is never a function until it has them.
-func (c *checker) needsTypeArgs(node int32, fi int32, called bool) {
+// needsTypeArgs reports a function with type parameters that is used as a value
+// without type arguments: it is no function until it has them, and only a call works
+// them out.
+func (c *checker) needsTypeArgs(node int32, fi int32) {
 	f := c.info.Funcs[fi]
 	list, said := c.typeParamNames(f.generic - 1)
 	count := len(c.gdecls[f.generic-1].params)
@@ -203,17 +208,6 @@ func (c *checker) needsTypeArgs(node int32, fi int32, called bool) {
 	each := "a type for " + said
 	if count > 1 {
 		each = "a type for each of " + said
-	}
-	if called {
-		c.report(diag.Diagnostic{
-			Code:    diag.NotImplemented,
-			Message: "working out the type arguments of `" + f.Name + "` from the arguments of a call is not supported yet",
-			Primary: diag.Label{Span: at, Text: "`" + f.Name + "` is called without type arguments"},
-			Related: []diag.Label{{Span: c.span(c.tree.Node(f.Decl).A), Text: "`" + f.Name + "` is declared with " + counted(count, "type parameter") + " here"}},
-			Notes:   []string{"this is part of the comeback language, but this version of cb does not compile it yet"},
-			Help:    []string{"write the type arguments in brackets: `" + name + "[" + list + "](...)`, with " + each},
-		})
-		return
 	}
 	c.report(diag.Diagnostic{
 		Code:    diag.GenericNotValue,
@@ -225,19 +219,20 @@ func (c *checker) needsTypeArgs(node int32, fi int32, called bool) {
 	})
 }
 
-// restNotInferred reports a list of type arguments that is shorter than the list of
-// type parameters: the rest waits for the type arguments to be worked out.
+// restNotInferred reports a function with type parameters that is used as a value with
+// a list of type arguments that is shorter than its list of type parameters. A call
+// works the rest out from its arguments; a value has none to read.
 func (c *checker) restNotInferred(node int32, fi int32, given int) {
 	f := c.info.Funcs[fi]
 	n := c.tree.Node(node)
 	list, _ := c.typeParamNames(f.generic - 1)
 	count := len(c.gdecls[f.generic-1].params)
 	c.report(diag.Diagnostic{
-		Code:    diag.NotImplemented,
-		Message: "working out the remaining type arguments of `" + f.Name + "` is not supported yet",
+		Code:    diag.GenericNotValue,
+		Message: "`" + c.text(node) + "` is no value without the rest of its type arguments",
 		Primary: diag.Label{Span: source.Span{Start: c.span(n.A).End, End: c.span(node).End}, Text: counted(given, "type argument") + " for " + counted(count, "type parameter")},
 		Related: []diag.Label{{Span: c.span(c.tree.Node(f.Decl).A), Text: "`" + f.Name + "` is declared with " + counted(count, "type parameter") + " here"}},
-		Notes:   []string{"this is part of the comeback language, but this version of cb does not compile it yet"},
+		Notes:   []string{"a function with type parameters stands for one function for each list of type arguments, so the value has to say which one it is; the type arguments that a list leaves out are worked out only where the function is called, from the arguments of the call"},
 		Help:    []string{"write a type argument for every type parameter: `" + c.text(n.A) + "[" + list + "]`"},
 	})
 }

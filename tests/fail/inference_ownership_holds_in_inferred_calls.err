@@ -1,0 +1,32 @@
+error[E0703]: `a.name` is used after `a` was moved
+  at fail/inference_ownership_holds_in_inferred_calls.cb:27:21
+   |
+26 |     kept := Keep(a)
+   |                  ~ `a` is moved here
+27 |     println(kept.name, a.name)
+   |                        ^^^^^^ `a` holds no value here
+   |
+note: a `Res` is a type with a cleanup method, and a type with a cleanup method is a move type: each value has one owner, and a value that is moved is no longer where it was
+help: a function that only reads a value borrows it: a parameter without `sink` leaves `a` with its caller
+
+error[E0814]: `b` is lent for writing twice by one call
+  at fail/inference_ownership_holds_in_inferred_calls.cb:32:7
+   |
+32 |     Join(&b, &b)
+   |          ^^ `b` is lent for writing here
+   |              ~~ and `b` is lent for writing here
+   |
+note: what a call is lent for writing, or takes over, has to be the only way it reaches that value: the function could change or free the value while it still reads it through the other argument
+help: give the call values that do not overlap: read or `clone` one of them into a variable before the call
+
+error[E0814]: `step` is lent to be called and for reading by one call
+  at fail/inference_ownership_holds_in_inferred_calls.cb:43:20
+   |
+43 |     println(Run(step, step))
+   |                 ~~~~ and `step` is lent for reading here
+   |                       ^^^^ `step` is lent to be called here
+   |
+note: a `mutating func` may change what it captured each time it is called, so one that a call is lent has to be the only way the call reaches it, as what it is lent for writing has to be: the function could change or free the value through one argument while it still reads it through the other
+help: give the call values that do not overlap: read or `clone` one of them into a variable before the call
+
+cb: found 3 errors; run `cb explain E0703` to read more about the first

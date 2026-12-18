@@ -1,0 +1,23 @@
+package main
+
+// A function with type parameters that is passed as an argument is a value: it says
+// which function it is with its own list. Its type arguments are not worked out from
+// the function type the call expects.
+func Id[T any](x sink T) T {
+	return x
+}
+
+func Apply[T copyable](x T, f func(x sink T) T) T {
+	return f(x)
+}
+
+func Map[T copyable, U any](xs []T, f func(x sink T) U) int {
+	return len(xs)
+}
+
+func main() {
+	n := 1
+	println(Apply(n, Id))
+	println(Map([]int{1}, Id))
+	println(Apply(n, Id[int]))
+}

@@ -1,0 +1,65 @@
+package main
+
+// A constraint of one term that names other type parameters is read as a pattern: with
+// `S ~[]E`, a slice type for `S` says what `E` is, and a type argument for `E` says
+// what `S` is where no argument does. The result keeps the declared type of the
+// argument, which is what such a constraint is written for.
+type Res struct {
+	name string
+}
+
+func (r inout Res) cleanup() {
+	println("cleanup", r.name)
+}
+
+type Ints []int
+
+type Ages map[string]int
+
+type Check func(int) bool
+
+func First[S ~[]E, E copyable](s S) E {
+	return s[0]
+}
+
+func Tail[S ~[]E, E any](s sink S) S {
+	return s
+}
+
+func Size[M ~map[K]V, K comparable, V any](m M) int {
+	return len(m)
+}
+
+func Get[M ~map[K]V, K comparable, V copyable](m M, k K, d V) V {
+	return m[k] or { d }
+}
+
+func Test[F ~func(A) bool, A copyable](f F, x A) bool {
+	return f(x)
+}
+
+func Make[S ~[]E, E copyable](x E) S {
+	out := S{}
+	out = append(out, x)
+	return out
+}
+
+func Held[S ~[]E, E any](s S) int {
+	return len(s)
+}
+
+func main() {
+	ints := Ints{7, 8}
+	println(First(ints), First([]string{"x"}))
+	t := Tail(Ints{1, 2, 3})
+	println(len(t), First(t))
+	ages := Ages{"ann": 31}
+	println(Size(ages), Size(map[int]bool{1: true, 2: false}), Get(ages, "ann", 0))
+	var even Check = func(x int) bool { return x%2 == 0 }
+	println(Test(even, 4), Test(func(s string) bool { return s == "" }, "a"))
+	made := Make[Ints](5)
+	println(len(made), made[0])
+	held := []Res{}
+	held = append(held, Res{name: "held"})
+	println(Held(held), held[0].name)
+}

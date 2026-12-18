@@ -1,0 +1,31 @@
+package main
+
+// `&v` lends the place `v`, and a place has one type: for an `inout` parameter the
+// type of the variable is what the type parameter is, with no conversion between a
+// declared type and the type it is declared as, nor from a value to an optional.
+type Ints []int
+
+func Double[T ~int | ~float64](xs inout []T) {
+	for i := range xs {
+		xs[i] *= 2
+	}
+}
+
+func Swap[T copyable](a inout T, b inout T) {
+	a, b = b, a
+}
+
+func Clear[T any](x inout T?) {
+	x = none
+}
+
+func main() {
+	ints := Ints{1, 2}
+	Double(&ints)
+	var f float64 = 1
+	var g float32 = 2
+	Swap(&f, &g)
+	n := 3
+	Clear(&n)
+	println(ints[0], f, g, n)
+}

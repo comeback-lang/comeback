@@ -1,0 +1,52 @@
+package main
+
+// The first argument that says what a type parameter is decides it. A later argument
+// of another type is refused as it is in every call, and the message says where the
+// type comes from. Two declared types never meet, and neither do a declared type and
+// an unnamed type it is not declared as.
+type Celsius float64
+
+type Kelvin float64
+
+func Max[T int | float64 | string](a T, b T) T {
+	if a > b {
+		return a
+	}
+	return b
+}
+
+func Two[T ~int | ~float64](a T, b T) T {
+	return a + b
+}
+
+func Same[T any](a []T, b []T) int {
+	return len(a) + len(b)
+}
+
+func Sum[T ~int | ~float64](xs ...T) T {
+	var total T
+	for _, x := range xs {
+		total += x
+	}
+	return total
+}
+
+func Map[A any, B any](xs []A, f func(A) B) int {
+	return len(xs)
+}
+
+func length(s string) int { return len(s) }
+
+func main() {
+	n, s := 1, "a"
+	var c Celsius = 1
+	var k Kelvin = 2
+	f := 2.5
+	println(Max(n, s))
+	println(Two(c, k))
+	println(Two(c, f))
+	println(Two(n, 2.5))
+	println(Same([]int{1}, []string{"a"}))
+	println(Sum(n, f, 3))
+	println(Map[int]([]string{"a"}, length), Map([]int{1}, length))
+}

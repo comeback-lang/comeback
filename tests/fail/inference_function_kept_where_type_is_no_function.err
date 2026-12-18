@@ -1,0 +1,39 @@
+error[E0703]: `q.name` is used after `q` was moved
+  at fail/inference_function_kept_where_type_is_no_function.cb:45:19
+   |
+44 |     var o (func())? = func() { println(q.name) }
+   |                       ~~~~~~~~~~~~~~~~~~~~~~~~~~ `q` is moved here, into the function literal, which may be called later and so owns what it holds
+45 |     println(Look(o), q.name)
+   |                      ^^^^^^ `q` holds no value here
+   |
+note: a `Res` is a type with a cleanup method, and a type with a cleanup method is a move type: each value has one owner, and a value that is moved is no longer where it was
+note: a function literal that escapes takes a value with a cleanup method whole, also where it uses only a part of it: the value is then cleaned up with the literal, and not while the literal can still be called
+help: use `q` before it is moved, or read the value afterwards from where it went
+
+error[E0703]: `r.name` is used after `r` was moved
+  at fail/inference_function_kept_where_type_is_no_function.cb:54:19
+   |
+51 |     println(Count(opt, func() {
+   |                        ~~~~~~~~ `r` is moved here, into the function literal, which may be called later and so owns what it holds
+  ...
+54 |     println("after", r.name)
+   |                      ^^^^^^ `r` holds no value here
+   |
+note: a `Res` is a type with a cleanup method, and a type with a cleanup method is a move type: each value has one owner, and a value that is moved is no longer where it was
+note: a function literal that escapes takes a value with a cleanup method whole, also where it uses only a part of it: the value is then cleaned up with the literal, and not while the literal can still be called
+help: use `r` before it is moved, or read the value afterwards from where it went
+
+error[E0703]: `xs` is used after it was moved
+  at fail/inference_function_kept_where_type_is_no_function.cb:67:14
+   |
+62 |     var g Fn = func() {
+   |                ~~~~~~~~ `xs` is moved here, into the function literal, which may be called later and so owns what it holds
+  ...
+67 |     println(len(xs))
+   |                 ^^ `xs` holds no value here
+   |
+note: a slice is a move type: each value has one owner, and a value that is moved is no longer where it was
+help: to keep `xs`, move a copy of it: `clone(xs)`
+help: use `xs` before it is moved, or read the value afterwards from where it went
+
+cb: found 3 errors; run `cb explain E0703` to read more about the first

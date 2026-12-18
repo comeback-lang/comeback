@@ -1,0 +1,74 @@
+package main
+
+// An argument for a parameter of the type `T` is a function that the call is lent
+// when `T` is a function type. When the list, or an argument before it, has said that
+// `T` is another type, such as an optional or an interface type, the function is a
+// value that is wrapped and kept, as with the list written in full: a function
+// literal there owns what it captures.
+type Res struct {
+	name string
+}
+
+func (r inout Res) cleanup() {
+	println("cleanup", r.name)
+}
+
+type Named interface {
+	Name() string
+}
+
+type Fn func()
+
+func (f Fn) Name() string {
+	f()
+	return "fn"
+}
+
+type Plain struct{}
+
+func (p Plain) Name() string { return "plain" }
+
+func Count[T any](a T, b T) int {
+	return 2
+}
+
+func Names[T Named](a T, b T) string {
+	return a.Name() + " " + b.Name()
+}
+
+func Later[T any, U any](a T, u U) int {
+	return 1
+}
+
+func Look[T any](x T) int {
+	return 1
+}
+
+func Held[S ~[]E, E any](s S, e E) int {
+	return len(s)
+}
+
+func hello() {
+	println("hello")
+}
+
+func main() {
+	var opt (func())? = none
+	println(Count(opt, func() {}), Count(opt, hello), Later[(func())?](func() {}, 1))
+	r := Res{name: "kept"}
+	var nm Named = Plain{}
+	var g Fn = func() {
+		println("called with", r.name)
+	}
+	println(Names(nm, g))
+	step := func() { println("step") }
+	println(Count(step, step), Count(hello, step))
+	step()
+	// A local of an optional type that was given a literal is a value like any
+	// other optional, and the type of the elements of a slice is said by the slice
+	// before a function is read for it.
+	q := Res{name: "held"}
+	var held (func())? = func() { println(q.name) }
+	slots := []((func())?){}
+	println(Look(held), Held(slots, hello), Held(slots, func() {}))
+}

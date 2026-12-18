@@ -1,0 +1,94 @@
+package main
+
+// A function that is passed says what the type parameters in a function type are, by
+// its parameters, its results and its error type; the modes of the parameters have to
+// be the ones the function type is written with. A function with type parameters is
+// passed with its list, which makes it a function like any other.
+type Res struct {
+	name string
+}
+
+func (r inout Res) cleanup() {
+	println("cleanup", r.name)
+}
+
+type Step mutating func() int
+
+type MyErr struct{}
+
+func (e MyErr) Error() string { return "mine" }
+
+func Each[T any](xs inout []T, f func(x inout T)) {
+	for i := range xs {
+		f(&xs[i])
+	}
+}
+
+func Visit[A any](xs []A, g func(A)) {
+	for _, x := range &xs {
+		g(x)
+	}
+}
+
+func Look[A any](x A) {
+	println("look")
+}
+
+func Feed[T any](x sink T, eat func(x sink T)) {
+	eat(x)
+}
+
+func Try[T copyable, E error](f func() T ! E, d T) T {
+	return f() or { d }
+}
+
+func Result[T any](f func() T) T {
+	return f()
+}
+
+func Twice[T copyable](f mutating func() T) T {
+	f()
+	return f()
+}
+
+func failing() int ! MyErr {
+	return MyErr{}
+}
+
+func working() string ! MyErr {
+	return "worked"
+}
+
+func counter() Step {
+	n := 0
+	return func() int {
+		n++
+		return n
+	}
+}
+
+func swallow(r sink Res) {
+	println("swallowed", r.name)
+}
+
+func main() {
+	xs := []int{1, 2}
+	Each(&xs, func(x inout int) { x *= 10 })
+	println(xs[0], xs[1])
+	held := []Res{}
+	held = append(held, Res{name: "a"})
+	Each(&held, func(r inout Res) { r.name = r.name + "!" })
+	Visit(held, func(r Res) { println("visit", r.name) })
+	steps := []Step{counter(), counter()}
+	Visit(steps, Look[Step])
+	Feed(Res{name: "fed"}, swallow)
+	println(Try(failing, -1), Try(working, "default"))
+	made := Result(func() Res { return Res{name: "made"} })
+	next := Result(counter)
+	println(made.name, next(), next())
+	n := 0
+	println(Twice(func() int {
+		n++
+		return n
+	}), n)
+}

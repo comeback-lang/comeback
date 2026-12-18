@@ -1,0 +1,111 @@
+error[E0402]: `s` is of type `string`, but parameter `b` of `Max` is `int`
+  at fail/inference_arguments_disagree.cb:45:17
+   |
+11 | func Max[T int | float64 | string](a T, b T) T {
+   |                                         ~ parameter `b` of `Max` is declared here
+  ...
+45 |     println(Max(n, s))
+   |                    ^ expected `int`, found `string`
+   |
+note: `T` is `int` in this call: cb worked it out from `n`, the first argument that says what `T` is
+help: to call `Max` with another type for `T`, write the type arguments: `Max[string](...)`
+
+error[E0402]: `k` is of type `Kelvin`, but parameter `b` of `Two` is `Celsius`
+  at fail/inference_arguments_disagree.cb:46:17
+   |
+18 | func Two[T ~int | ~float64](a T, b T) T {
+   |                                  ~ parameter `b` of `Two` is declared here
+  ...
+46 |     println(Two(c, k))
+   |                    ^ expected `Celsius`, found `Kelvin`
+   |
+note: comeback, like Go, never converts between types by itself
+note: `T` is `Celsius` in this call: cb worked it out from `c`, the first argument that says what `T` is
+help: to call `Two` with another type for `T`, write the type arguments: `Two[Kelvin](...)`
+help: convert the value
+   |
+46 |     println(Two(c, Celsius(k)))
+   |                    ++++++++ +
+
+error[E0402]: `f` is of type `float64`, but parameter `b` of `Two` is `Celsius`
+  at fail/inference_arguments_disagree.cb:47:17
+   |
+18 | func Two[T ~int | ~float64](a T, b T) T {
+   |                                  ~ parameter `b` of `Two` is declared here
+  ...
+47 |     println(Two(c, f))
+   |                    ^ expected `Celsius`, found `float64`
+   |
+note: comeback, like Go, never converts between types by itself
+note: `T` is `Celsius` in this call: cb worked it out from `c`, the first argument that says what `T` is
+help: to call `Two` with another type for `T`, write the type arguments: `Two[float64](...)`
+help: convert the value
+   |
+47 |     println(Two(c, Celsius(f)))
+   |                    ++++++++ +
+
+error[E0407]: the constant `2.5` is not a whole number, and `int` holds only whole numbers
+  at fail/inference_arguments_disagree.cb:48:17
+   |
+48 |     println(Two(n, 2.5))
+   |                    ^^^ this would lose its fraction
+   |
+note: a constant is never rounded silently; a value computed when the program runs can be converted, and then the fraction is cut off
+note: `T` is `int` in this call: cb worked it out from `n`, the first argument that says what `T` is
+help: to call `Two` with another type for `T`, write the type arguments: `Two[float64](...)`
+
+error[E0402]: `[]string{"a"}` is of type `[]string`, but parameter `b` of `Same` is `[]int`
+  at fail/inference_arguments_disagree.cb:49:25
+   |
+22 | func Same[T any](a []T, b []T) int {
+   |                         ~ parameter `b` of `Same` is declared here
+  ...
+49 |     println(Same([]int{1}, []string{"a"}))
+   |                            ^^^^^^^^^^^^^ expected `[]int`, found `[]string`
+   |
+note: `T` is `int` in this call: cb worked it out from `[]int{1}`, the first argument that says what `T` is
+help: to call `Same` with another type for `T`, write the type arguments: `Same[string](...)`
+
+error[E0402]: `f` is of type `float64`, but parameter `xs` of `Sum` is `int`
+  at fail/inference_arguments_disagree.cb:50:17
+   |
+26 | func Sum[T ~int | ~float64](xs ...T) T {
+   |                             ~~ parameter `xs` of `Sum` is declared here
+  ...
+50 |     println(Sum(n, f, 3))
+   |                    ^ expected `int`, found `float64`
+   |
+note: comeback, like Go, never converts between types by itself
+note: `T` is `int` in this call: cb worked it out from `n`, the first argument that says what `T` is
+help: convert the value
+   |
+50 |     println(Sum(n, int(f), 3))
+   |                    ++++ +
+
+error[E1409]: cb cannot work out the type argument `B` of `Map` from this call
+  at fail/inference_arguments_disagree.cb:51:34
+   |
+34 | func Map[A any, B any](xs []A, f func(A) B) int {
+   |                 ~ `B` is declared here
+   |                                ~ parameter `f` is declared as `mutating func(A) B`
+  ...
+51 |     println(Map[int]([]string{"a"}, length), Map([]int{1}, length))
+   |                                     ^^^^^^ of type `func(string) int`, which says that `A` is `string`
+   |
+note: `A` is `int` in this call: the list of type arguments says so. An argument that says another type for it says nothing, so nothing says what `B` is
+help: make the argument agree with `int` for `A`, or change what says that `A` is `int`: `B` is then worked out from this argument
+
+error[E1409]: cb cannot work out the type argument `B` of `Map` from this call
+  at fail/inference_arguments_disagree.cb:51:57
+   |
+34 | func Map[A any, B any](xs []A, f func(A) B) int {
+   |                 ~ `B` is declared here
+   |                                ~ parameter `f` is declared as `mutating func(A) B`
+  ...
+51 |     println(Map[int]([]string{"a"}, length), Map([]int{1}, length))
+   |                                                            ^^^^^^ of type `func(string) int`, which says that `A` is `string`
+   |
+note: `A` is `int` in this call: cb worked it out from `[]int{1}`. An argument that says another type for it says nothing, so nothing says what `B` is
+help: make the argument agree with `int` for `A`, or change what says that `A` is `int`: `B` is then worked out from this argument
+
+cb: found 8 errors; run `cb explain E0402` to read more about the first

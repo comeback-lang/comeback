@@ -1,0 +1,59 @@
+package main
+
+// A declared type and the unnamed type it is declared as meet where one argument has
+// the first and another the second: the type parameter is the declared type, whichever
+// comes first. Inside a type nothing is converted: `[]T` with a `Bytes` says that `T`
+// is `byte`, since `Bytes` is declared as `[]byte`.
+type Celsius float64
+
+type Ints []int
+
+type Bytes []byte
+
+type Check func(int) bool
+
+func Two[T ~int | ~float64](a T, b T) T {
+	return a + b
+}
+
+func Len[T any](xs []T) int {
+	return len(xs)
+}
+
+func Last[T copyable](xs []T) T {
+	return xs[len(xs)-1]
+}
+
+func Same[T any](a []T, b []T) int {
+	return len(a) + len(b)
+}
+
+func Count[T copyable](xs []T, ok func(T) bool) int {
+	n := 0
+	for _, x := range xs {
+		if ok(x) {
+			n++
+		}
+	}
+	return n
+}
+
+func Longer[S ~[]int](a sink S, b sink S) S {
+	if len(a) >= len(b) {
+		return a
+	}
+	return b
+}
+
+func main() {
+	var c Celsius = 1.5
+	println(Two(c, 2), Two(2, c), Two(c, c))
+	ints := Ints{1, 2, 3}
+	println(Len(ints), Last(ints), Same(ints, []int{4}), Same([]int{4}, ints))
+	println(Last(Bytes{7, 8}))
+	var even Check = func(x int) bool { return x%2 == 0 }
+	println(Count(ints, even), Count([]int{2, 4}, even))
+	p := Longer(Ints{1, 2}, []int{9})
+	q := Longer([]int{9}, Ints{1, 2})
+	println(len(p), len(q), Len(p))
+}

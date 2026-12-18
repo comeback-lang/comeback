@@ -1,0 +1,17 @@
+package main
+
+// A list that gives only the first type arguments is completed from the arguments of
+// a call. Where there is no call there is nothing to complete it from.
+func Convert[To ~int | ~float64, From ~int | ~float64](x From) To {
+	return To(x)
+}
+
+func apply(f func(int) float64) float64 {
+	return f(1)
+}
+
+func main() {
+	f := Convert[float64]
+	println(f(1), apply(Convert[float64]))
+	println(Convert[float64](1), apply(Convert[float64, int]))
+}

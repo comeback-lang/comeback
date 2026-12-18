@@ -1,0 +1,25 @@
+error[E1409]: cb cannot work out the type argument `T` of `Zero` from this call
+  at fail/inference_type_parameter_in_no_parameter.cb:16:14
+   |
+ 6 | func Zero[T copyable]() T {
+   |           ~ `T` is declared here
+  ...
+16 |     var n int = Zero()
+   |                 ^^^^ `T` is in the type of no parameter
+   |
+note: the type arguments of a call are worked out from its arguments, and no parameter of `Zero` has `T` in its type; what the value of the call is used for is not looked at
+help: write the type arguments in brackets: `Zero[T](...)`, with a type for `T`
+
+error[E1409]: cb cannot work out the type argument `To` of `Convert` from this call
+  at fail/inference_type_parameter_in_no_parameter.cb:17:18
+   |
+11 | func Convert[To ~int | ~float64, From ~int | ~float64](x From) To {
+   |              ~~ `To` is declared here
+  ...
+17 |     var f float64 = Convert(3)
+   |                     ^^^^^^^ `To` is in the type of no parameter
+   |
+note: the type arguments of a call are worked out from its arguments, and no parameter of `Convert` has `To` in its type; what the value of the call is used for is not looked at
+help: write the type arguments in brackets: `Convert[To](...)`, with a type for `To`; the type arguments after it are worked out from the arguments
+
+cb: found 2 errors; run `cb explain E1409` to read more about the first

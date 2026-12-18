@@ -1,0 +1,18 @@
+package main
+
+import "example.com/app/lists"
+
+type Level int
+
+// The type arguments of a function of another package are worked out from the
+// arguments as those of a function of this one, with the types of either package.
+var first = lists.Above(Level(1))
+
+func length(s string) int { return len(s) }
+
+func main() {
+	var n lists.Named = "n"
+	println(first, lists.Min(3, 2), lists.Min(n, "m"), lists.Min(2.5, 1))
+	sizes := lists.Map([]string{"a", "bcd"}, length)
+	println(sizes[1], lists.Smallest(sizes), lists.Smallest([]string{"q", "p"}))
+}

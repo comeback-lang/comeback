@@ -1,0 +1,45 @@
+package main
+
+// A type argument that the program wrote is not changed by an argument, and neither is
+// one that was said where types are compared as written: by `&v` for an `inout`
+// parameter, or inside a type. A value of a declared type that comes after it is
+// converted where it is passed, as it is for any parameter. Only a type parameter
+// that values alone have said takes the declared type of a later one.
+type Ints []int
+
+func (xs Ints) Kind() string { return "Ints" }
+
+func show(xs []int) {
+	println("plain", len(xs))
+}
+
+func shown(xs Ints) {
+	println(xs.Kind(), len(xs))
+}
+
+func Pass[T any, U any](a T, f func(T), u U) {
+	f(a)
+}
+
+func Fill[T any](a inout T, b T) int {
+	return 1
+}
+
+func Filled[T any](b T, a inout T) int {
+	return 2
+}
+
+func Each[T any](a T, b T, f func(T)) {
+	f(a)
+	f(b)
+}
+
+func main() {
+	ints := Ints{1, 2}
+	plain := []int{7}
+	Pass[[]int](ints, show, "u")
+	Pass[Ints](plain, shown, "u")
+	println(Fill(&plain, ints), Filled(ints, &plain), Fill(&ints, plain))
+	Each(plain, ints, shown)
+	Each(ints, plain, shown)
+}

@@ -1,0 +1,25 @@
+error[E1406]: `Convert[float64]` is no value without the rest of its type arguments
+  at fail/inference_list_in_part_is_no_value.cb:14:14
+   |
+ 5 | func Convert[To ~int | ~float64, From ~int | ~float64](x From) To {
+   |      ~~~~~~~ `Convert` is declared with 2 type parameters here
+  ...
+14 |     f := Convert[float64]
+   |                 ^^^^^^^^^ 1 type argument for 2 type parameters
+   |
+note: a function with type parameters stands for one function for each list of type arguments, so the value has to say which one it is; the type arguments that a list leaves out are worked out only where the function is called, from the arguments of the call
+help: write a type argument for every type parameter: `Convert[To, From]`
+
+error[E1406]: `Convert[float64]` is no value without the rest of its type arguments
+  at fail/inference_list_in_part_is_no_value.cb:15:29
+   |
+ 5 | func Convert[To ~int | ~float64, From ~int | ~float64](x From) To {
+   |      ~~~~~~~ `Convert` is declared with 2 type parameters here
+  ...
+15 |     println(f(1), apply(Convert[float64]))
+   |                                ^^^^^^^^^ 1 type argument for 2 type parameters
+   |
+note: a function with type parameters stands for one function for each list of type arguments, so the value has to say which one it is; the type arguments that a list leaves out are worked out only where the function is called, from the arguments of the call
+help: write a type argument for every type parameter: `Convert[To, From]`
+
+cb: found 2 errors; run `cb explain E1406` to read more about the first

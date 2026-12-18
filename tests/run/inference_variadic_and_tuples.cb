@@ -1,0 +1,38 @@
+package main
+
+// The arguments of a `...` parameter each say what its element type is, a slice that
+// is spread says it as a slice, and a call that returns several values says the type
+// parameters of the parameters its values go to.
+type Celsius float64
+
+func Sum[T ~int | ~float64](xs ...T) T {
+	var total T
+	for _, x := range xs {
+		total += x
+	}
+	return total
+}
+
+func Count[T any](label string, xs ...T) int {
+	return len(xs)
+}
+
+func Join[A copyable, B copyable](a A, b B) (B, A) {
+	return b, a
+}
+
+func Both[A any, B any](a A, b B) int {
+	return 2
+}
+
+func pair() (int, string) {
+	return 4, "four"
+}
+
+func main() {
+	var c Celsius = 0.5
+	println(Sum(1, 2, 3), Sum(1.5, 2), Sum(1, c, 2), Sum([]int{4, 5}...))
+	println(Count("none", 1), Count("two", "a", "b"), Count("spread", []bool{true}...), Count[int]("empty"))
+	s, n := Join(pair())
+	println(s, n, Both(pair()), Both(Join(pair())))
+}

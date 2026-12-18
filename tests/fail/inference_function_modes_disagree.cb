@@ -1,0 +1,29 @@
+package main
+
+// A function type says how each parameter is passed. A function that is passed for a
+// function type with type parameters has to take its parameters in the same modes: a
+// function with another mode says nothing, and is refused where it is passed.
+func Each[T any](xs inout []T, f func(x inout T)) {
+	for i := range xs {
+		f(&xs[i])
+	}
+}
+
+func Fold[T copyable, U copyable](xs []T, f func(U, T) U) int {
+	return len(xs)
+}
+
+func show(x int) {
+	println(x)
+}
+
+func add(acc inout int, x int) int {
+	acc += x
+	return acc
+}
+
+func main() {
+	xs := []int{1}
+	Each(&xs, show)
+	println(Fold(xs, add))
+}

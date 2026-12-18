@@ -1,0 +1,24 @@
+error[E0402]: `b` is of type `Buf`, but parameter `s` of `Sum[[]int]` is `[]int`
+  at fail/inference_written_type_argument_stays.cb:28:21
+   |
+17 | func Sum[S ~[]int, U any](s S, u U) int {
+   |                           ~ parameter `s` of `Sum[[]int]` is declared here
+  ...
+28 |     println(Sum[[]int](b, 1))
+   |                        ^ expected `[]int`, found `Buf`
+   |
+note: `Buf` has a cleanup method, which runs once for every value of the type, where the value dies. `[]int` has the same form and no such method, so the two are told apart everywhere: a value goes from one to the other only where a conversion says so, and never by an assignment, an argument or a result alone
+help: write the conversion
+   |
+28 |     println(Sum[[]int]([]int(b), 1))
+   |                        ++++++ +
+
+error[E0219]: `[]int` has no field or method `Kind`
+  at fail/inference_written_type_argument_stays.cb:31:12
+   |
+31 |     println(e.Kind())
+   |               ^^^^ nothing in `[]int` has this name
+   |
+note: `[]int` has no fields and no methods
+
+cb: found 2 errors; run `cb explain E0402` to read more about the first

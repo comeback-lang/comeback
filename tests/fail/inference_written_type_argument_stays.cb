@@ -1,0 +1,32 @@
+package main
+
+// A type argument that the program wrote is the one the instance has: an argument of
+// a declared type does not put its own type in its place. The argument is checked
+// against the written type as in every call, and what the instance returns is of the
+// written type.
+type Buf []int
+
+func (b inout Buf) cleanup() {
+	println("cleanup Buf of", len(b))
+}
+
+type Ints []int
+
+func (xs Ints) Kind() string { return "Ints" }
+
+func Sum[S ~[]int, U any](s S, u U) int {
+	made := S{1, 2, 3}
+	return len(made) + len(s)
+}
+
+func Echo[T any, U any](x sink T, u U) T {
+	return x
+}
+
+func main() {
+	b := Buf{10}
+	println(Sum[[]int](b, 1))
+	ints := Ints{1}
+	e := Echo[[]int](ints, 1)
+	println(e.Kind())
+}

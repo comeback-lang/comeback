@@ -1,0 +1,37 @@
+package main
+
+// A list may give the first type arguments and leave the rest to the arguments of the
+// call: that is how a type parameter that is in no parameter, such as the type of a
+// result, is said.
+type Celsius float64
+
+func Convert[To ~int | ~float64, From ~int | ~float64](x From) To {
+	return To(x)
+}
+
+func Zero[T copyable, U any](x U) T {
+	var zero T
+	return zero
+}
+
+func Pair[A copyable, B copyable](a A, b B) (A, B) {
+	return a, b
+}
+
+func Fold[Acc copyable, T copyable](xs []T, start Acc, f func(Acc, T) Acc) Acc {
+	acc := start
+	for _, x := range xs {
+		acc = f(acc, x)
+	}
+	return acc
+}
+
+func main() {
+	var c Celsius = 2.5
+	println(Convert[float64](3), Convert[int](2.75), Convert[int](c), Convert[Celsius](4))
+	println(Zero[int]("x"), Zero[string](1) == "", Zero[float64, bool](true))
+	a, b := Pair[float64](1, "one")
+	println(a, b)
+	total := Fold[float64]([]int{1, 2, 3}, 0.5, func(acc float64, x int) float64 { return acc + float64(x) })
+	println(total)
+}

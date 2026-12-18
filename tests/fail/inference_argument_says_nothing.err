@@ -1,0 +1,74 @@
+error[E1409]: cb cannot work out the type argument `T` of `Len` from this call
+  at fail/inference_argument_says_nothing.cb:39:14
+   |
+10 | func Len[T any](xs []T) int {
+   |          ~ `T` is declared here
+  ...
+39 |     println(Len(7))
+   |                 ^ a constant without a type
+   |
+note: a constant without a type says what a type parameter is only where the parameter is of that type itself, as in `x T`; parameter `xs` is `[]T`
+help: write the type arguments in brackets: `Len[T](...)`, with a type for `T`
+
+error[E1409]: cb cannot work out the type argument `T` of `Either` from this call
+  at fail/inference_argument_says_nothing.cb:40:17
+   |
+14 | func Either[T copyable](a T?, b T?) int {
+   |             ~ `T` is declared here
+  ...
+40 |     println(Either(none, none))
+   |                    ^^^^ `none` has no type of its own
+   |
+note: `none` is the absent value of every optional type, so it does not say which one parameter `a` is
+help: write the type arguments in brackets: `Either[T](...)`, with a type for `T`
+
+error[E1409]: cb cannot work out the type argument `U` of `Apply` from this call
+  at fail/inference_argument_says_nothing.cb:41:19
+   |
+18 | func Apply[T any, U any](x T, f func(T) U) int {
+   |                   ~ `U` is declared here
+  ...
+41 |     println(Apply(1, 2))
+   |                      ^ a constant without a type
+   |
+note: a constant without a type says what a type parameter is only where the parameter is of that type itself, as in `x U`; parameter `f` is `mutating func(T) U`
+help: write the type arguments in brackets: `Apply[int, U](...)`, with a type for `U`
+
+error[E1409]: cb cannot work out the type argument `T` of `Id` from this call
+  at fail/inference_argument_says_nothing.cb:42:10
+   |
+22 | func Id[T any](x sink T) T {
+   |         ~ `T` is declared here
+  ...
+42 |     p := Id(unsafe.Null)
+   |             ^^^^^^^^^^^ the null pointer has no type of its own
+   |
+note: `unsafe.Null` is a value of every raw pointer type, so it does not say which one parameter `x` is
+help: write the type arguments in brackets: `Id[T](...)`, with a type for `T`
+
+error[E1409]: cb cannot work out the type argument `T` of `Count` from this call
+  at fail/inference_argument_says_nothing.cb:43:10
+   |
+26 | func Count[T any](xs ...T) int {
+   |            ~ `T` is declared here
+  ...
+43 |     println(Count(), Row(pair()), p == unsafe.Null)
+   |             ^^^^^ no argument says what `T` is
+   |
+note: the type arguments of a call are worked out from its arguments, and this call passes no argument for parameter `xs`, the only one that could say what `T` is
+help: write the type arguments in brackets: `Count[T](...)`, with a type for `T`
+
+error[E1409]: cb cannot work out the type argument `T` of `Row` from this call
+  at fail/inference_argument_says_nothing.cb:43:23
+   |
+30 | func Row[T any](xs []T, n int) int {
+   |          ~ `T` is declared here
+   |                 ~~ parameter `xs` is declared as `[]T`
+  ...
+43 |     println(Count(), Row(pair()), p == unsafe.Null)
+   |                          ^^^^^^ result 1 is of type `int`, which is not built as `[]T` is
+   |
+note: an argument says what a type parameter is when its type has the structure of the parameter's type: `int` has not that of `[]T`, so it says nothing about `T`
+help: write the type arguments in brackets: `Row[T](...)`, with a type for `T`
+
+cb: found 6 errors; run `cb explain E1409` to read more about the first

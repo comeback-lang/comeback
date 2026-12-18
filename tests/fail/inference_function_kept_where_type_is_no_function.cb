@@ -1,0 +1,68 @@
+package main
+
+// When an argument before it has said that the type parameter is no function type,
+// a function that is passed for a parameter of that type is a value that the call
+// keeps: a literal owns what it captures from then on, as it does with the list
+// written.
+type Res struct {
+	name string
+}
+
+func (r inout Res) cleanup() {
+	println("cleanup", r.name)
+}
+
+type Named interface {
+	Name() string
+}
+
+type Fn func()
+
+func (f Fn) Name() string {
+	f()
+	return "fn"
+}
+
+type Plain struct{}
+
+func (p Plain) Name() string { return "plain" }
+
+func Count[T any](a T, b T) int {
+	return 2
+}
+
+func Names[T Named](a T, b T) string {
+	return a.Name() + b.Name()
+}
+
+func Look[T any](x T) int {
+	return 1
+}
+
+func held() {
+	q := Res{name: "q"}
+	var o (func())? = func() { println(q.name) }
+	println(Look(o), q.name)
+}
+
+func wrapped() {
+	r := Res{name: "r"}
+	var opt (func())? = none
+	println(Count(opt, func() {
+		println(r.name)
+	}))
+	println("after", r.name)
+}
+
+func main() {
+	wrapped()
+	held()
+	xs := []int{1, 2, 3}
+	var nm Named = Plain{}
+	var g Fn = func() {
+		println(len(xs))
+	}
+	println(Names(nm, g))
+	g()
+	println(len(xs))
+}

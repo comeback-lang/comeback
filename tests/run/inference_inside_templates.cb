@@ -1,0 +1,69 @@
+package main
+
+// A call inside a function with type parameters works its type arguments out from
+// types that name those type parameters; the instance it asks for is found again for
+// each instance of the function around it. A function that calls itself with a type
+// that grows at each call is refused, and one that calls itself with its own type
+// parameter is one instance. A package variable and a deferred call ask for instances
+// as every other call does.
+type Res struct {
+	name string
+}
+
+func (r inout Res) cleanup() {
+	println("cleanup", r.name)
+}
+
+func Count[T any](xs []T) int {
+	if len(xs) == 0 {
+		return 0
+	}
+	return 1 + Count(xs[1:])
+}
+
+func Wrap[T any](x sink T) []T {
+	out := []T{}
+	out = append(out, x)
+	return out
+}
+
+func Two[T ~int | ~float64](a T, b T) T {
+	return a + b
+}
+
+func Inner[T ~int | ~float64](x T) T {
+	return Two(x, 1) + Two(x, x)
+}
+
+func Twice[T copyable](x T) (T, T) {
+	return x, x
+}
+
+func Pair[A any, B any](a A, b B) int {
+	return 2
+}
+
+func Pairs[T copyable](x T) int {
+	return Pair(Twice(x)) + Pair(x, Wrap(x))
+}
+
+func Look[T any](x T) {
+	println("look")
+}
+
+func Wrapped[T any](x sink T) int {
+	w := Wrap(Wrap(x))
+	return len(w) + len(w[0])
+}
+
+var total = Count([]int{1, 2, 3})
+
+func main() {
+	println(total, Count([]string{"a"}), Count(Wrap(Res{name: "w"})))
+	println(Inner(2), Inner(1.5), Pairs("p"), Pairs(1))
+	println(Wrapped(Res{name: "deep"}), Wrapped(7))
+	defer Look(total)
+	r := Res{name: "lent"}
+	defer Look(r)
+	Look(r)
+}

@@ -1,0 +1,26 @@
+error[E0402]: `show` is of type `func(int)`, but parameter `f` of `Each` is `mutating func(_ inout int)`
+  at fail/inference_function_modes_disagree.cb:27:12
+   |
+ 6 | func Each[T any](xs inout []T, f func(x inout T)) {
+   |                                ~ parameter `f` of `Each` is declared here
+  ...
+27 |     Each(&xs, show)
+   |               ^^^^ this takes parameter 1 in the default mode, and `mutating func(_ inout int)` takes it by `inout`
+   |
+note: the type of a function says how each parameter is passed, since that is what a call does with its arguments: two function types are the same only when every parameter is passed the same way
+note: `T` is `int` in this call: cb worked it out from `&xs`, the first argument that says what `T` is
+
+error[E1409]: cb cannot work out the type argument `U` of `Fold` from this call
+  at fail/inference_function_modes_disagree.cb:28:19
+   |
+12 | func Fold[T copyable, U copyable](xs []T, f func(U, T) U) int {
+   |                       ~ `U` is declared here
+   |                                           ~ parameter `f` is declared as `mutating func(U, T) U`
+  ...
+28 |     println(Fold(xs, add))
+   |                      ^^^ of type `func(_ inout int, _ int) int`, which is not built as `mutating func(U, T) U` is
+   |
+note: an argument says what a type parameter is when its type has the structure of the parameter's type: `func(_ inout int, _ int) int` has not that of `mutating func(U, T) U`, so it says nothing about `U`
+help: write the type arguments in brackets: `Fold[int, U](...)`, with a type for `U`
+
+cb: found 2 errors; run `cb explain E0402` to read more about the first

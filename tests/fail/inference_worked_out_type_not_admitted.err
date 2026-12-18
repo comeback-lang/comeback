@@ -1,0 +1,62 @@
+error[E1403]: `T` does not satisfy `~int`
+  at fail/inference_worked_out_type_not_admitted.cb:35:13
+   |
+30 | func Sum[T ~int](a T, b T) T {
+   |          ~ `T` is declared here, with the constraint `~int`
+  ...
+35 |     return Sum(x, x)
+   |                ^ `T` may stand for a type that is none of `~int`
+   |
+note: a type parameter is a type argument where its own constraint admits no type that the constraint asked for refuses
+note: in this call, the `T` of `Sum` is the `T` of the function that makes the call: cb worked it out from this argument
+help: give `T` a constraint that lists types, such as `~int`
+
+error[E1403]: `bool` does not satisfy `int | float64 | string`
+  at fail/inference_worked_out_type_not_admitted.cb:39:14
+   |
+15 | func Max[T int | float64 | string](a T, b T) T {
+   |          ~ `T` is declared here, with the constraint `int | float64 | string`
+  ...
+39 |     println(Max(true, false))
+   |                 ^^^^ `bool` is none of `int`, `float64`, `string`
+   |
+note: `T` is `bool` in this call: `true` is a constant without a type, and where no other argument says what `T` is, such a constant is the type it has by itself
+help: to call `Max` with another type for `T`, write the type arguments: `Max[T](...)`, with a type for `T`
+
+error[E1403]: `int` does not satisfy `~float64`
+  at fail/inference_worked_out_type_not_admitted.cb:40:15
+   |
+22 | func Half[T ~float64](a T) T {
+   |           ~ `T` is declared here, with the constraint `~float64`
+  ...
+40 |     println(Half(1))
+   |                  ^ `~float64` does not admit `int`
+   |
+note: `T` is `int` in this call: `1` is a constant without a type, and where no other argument says what `T` is, such a constant is the type it has by itself
+help: to call `Half` with another type for `T`, write the type arguments: `Half[float64](...)`
+
+error[E1403]: `float64` does not satisfy `~int`
+  at fail/inference_worked_out_type_not_admitted.cb:41:17
+   |
+30 | func Sum[T ~int](a T, b T) T {
+   |          ~ `T` is declared here, with the constraint `~int`
+  ...
+41 |     println(Sum(1, 2.5))
+   |                    ^^^ `~int` does not admit `float64`
+   |
+note: `T` is `float64` in this call: `2.5` is a constant without a type, and where no other argument says what `T` is, such a constant is the type it has by itself
+
+error[E1403]: `Res` does not satisfy `copyable`
+  at fail/inference_worked_out_type_not_admitted.cb:42:14
+   |
+26 | func Dup[T copyable](x T) (T, T) {
+   |          ~ `T` is declared here, with the constraint `copyable`
+  ...
+42 |     a, b := Dup(Res{name: "r"})
+   |                 ^^^^^^^^^^^^^^ `Res` is a move type
+   |
+note: a `Res` is a type with a cleanup method, and a type with a cleanup method is a move type
+note: `copyable` admits the copy types: numbers, booleans, strings, and the arrays, structs, optionals and unions made of them alone
+note: `T` is `Res` in this call: cb worked it out from this argument
+
+cb: found 5 errors; run `cb explain E1403` to read more about the first

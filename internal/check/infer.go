@@ -1,0 +1,710 @@
+package check
+
+import (
+	"strconv"
+	"strings"
+
+	"github.com/comeback-lang/comeback/internal/diag"
+	"github.com/comeback-lang/comeback/internal/syntax"
+	"github.com/comeback-lang/comeback/internal/types"
+)
+
+// inference is what the arguments of a call said about the type parameters of the
+// function that is called: the instance that is called then, and for each type
+// parameter the type it stands for and the argument that said so first (-1 for a type
+// argument that the program wrote, or one that a constraint gave).
+type inference struct {
+	ok    bool
+	inst  int32
+	bound []types.Type
+	said  []int
+	// rebound says which type arguments a later argument changed: a declared type
+	// that took the place of the unnamed type it is declared as.
+	rebound []bool
+	given   int // how many type arguments the program wrote
+}
+
+// inferCheck is the check of worked out type arguments against their constraints,
+// kept for later when it is asked for before every declaration is read.
+type inferCheck struct {
+	g      int32
+	node   int32   // the function as the call names it
+	blame  []int32 // for each type parameter, the node that said what it is
+	bound  []types.Type
+	given  int // how many type arguments the program wrote
+	worked []bool
+	// consts says which type arguments a constant without a type decided.
+	consts []bool
+}
+
+// mentionsAny reports whether one of the type parameters is a part of the type x.
+func (c *checker) mentionsAny(x types.Type, params []types.Type) bool {
+	for _, p := range params {
+		if c.info.Types.MentionsParam(x, p) {
+			return true
+		}
+	}
+	return false
+}
+
+// countsFit reports whether a call gives as many arguments as the function takes.
+// When it does not, the type arguments are not worked out: the count is what is wrong.
+func (c *checker) countsFit(node int32, args []operand, nparams int, variadic bool) bool {
+	T := &c.info.Types
+	spread := c.tree.Node(node).Flag&syntax.FlagVariadic != 0
+	count := len(args)
+	if count == 1 && !spread && args[0].mode == modeValue && T.Kind(args[0].typ) == types.KindTuple {
+		count = T.Count(args[0].typ)
+	}
+	if spread {
+		return variadic && count == nparams
+	}
+	return count == nparams || (variadic && count >= nparams-1)
+}
+
+// infer works out the type arguments of a call of a function with type parameters
+// from its arguments, which have been checked by themselves: gfi is the function, given
+// the type arguments that the program wrote, the first ones of the list or none. The
+// rules are Go's:
+//
+//   - An argument with a type says what the type parameters in the type of its
+//     parameter stand for. A declared type meets an unnamed type of the same
+//     structure, and the first argument that says what a type parameter is decides it.
+//   - A constraint that gives every type of its set one structure says what the type
+//     parameters in that structure stand for: with `S ~[]E`, a slice type for `S` says
+//     what `E` is.
+//   - Constants without a type come last: a type parameter that nothing else decided
+//     is the type such a constant has by itself, `float64` when one of several is
+//     written with a point.
+//
+// And for what Go does not have: an argument for a parameter of type `T?` says what
+// `T` is when it is an optional and when it is not; `none` says nothing; an argument
+// written `&v` for an `inout` parameter says the type of `v` itself.
+//
+// A type parameter that nothing decided is reported, with the list to write. A type
+// argument that does not satisfy its constraint is reported as one that was written.
+func (c *checker) infer(node int32, gfi int32, given []types.Type, args []operand) inference {
+	T := &c.info.Types
+	n := c.tree.Node(node)
+	failed := inference{bound: []types.Type{}, said: []int{}}
+	gi := c.info.Funcs[gfi].generic - 1
+	c.typeParams(gi)
+	d := c.gdecls[gi]
+	if d.state != resolved || len(given) > len(d.params) {
+		// Too many type arguments are reported where the list is read.
+		return failed
+	}
+	c.resolve(c.info.Funcs[gfi].Object)
+	g := c.info.Funcs[gfi]
+	if g.Sig == types.Invalid || !c.sound(gfi) {
+		// What is wrong with the signature was said at the declaration.
+		return failed
+	}
+	params := d.params
+	bound, said := []types.Type{}, []int{}
+	// A type argument that the program wrote is not changed by an argument.
+	fixed, rebound := []bool{}, []bool{}
+	consts, constAt, byConst := []types.Type{}, []int{}, []bool{}
+	for i := range params {
+		fixed = append(fixed, i < len(given))
+		rebound = append(rebound, false)
+		byConst = append(byConst, false)
+		if i < len(given) {
+			bound = append(bound, given[i])
+		} else {
+			bound = append(bound, types.Invalid)
+		}
+		said = append(said, -1)
+		consts = append(consts, types.Invalid)
+		constAt = append(constAt, -1)
+	}
+	nparams := len(g.Params)
+	variadic := T.Variadic(g.Sig)
+	spread := n.Flag&syntax.FlagVariadic != 0
+	count := len(args)
+	tuple := count == 1 && !spread && args[0].mode == modeValue && T.Kind(args[0].typ) == types.KindTuple
+	if tuple {
+		count = T.Count(args[0].typ)
+	}
+	// What the list says may say more through the constraints, before any argument.
+	if bad := T.InferCore(params, bound, fixed); bad >= 0 {
+		c.notBuiltAsConstraint(node, d, bad, bound, said, args, len(given), byConst)
+		return failed
+	}
+	// quiet is set once an argument is wrong by itself: what it would have said is
+	// missing, and a type parameter that stays open is no second mistake.
+	quiet := false
+	misfit := []int{}
+	for i := 0; i < count && nparams > 0; i++ {
+		p := c.info.Objects[g.Params[min(i, nparams-1)]]
+		want := p.Type
+		if variadic && i >= nparams-1 && !spread && want != types.Invalid {
+			want = T.Elem(want)
+		}
+		if want == types.Invalid {
+			quiet = true
+			continue
+		}
+		if !c.mentionsAny(want, params) {
+			continue
+		}
+		have := types.Invalid
+		if tuple {
+			have = T.At(args[0].typ, i)
+		} else {
+			x := args[i]
+			switch {
+			case x.mode == modeInvalid:
+				quiet = true
+				continue
+			case x.mode == modeFunc && c.info.Funcs[c.info.Objects[x.obj].Func].Template():
+				// A function with type parameters that is passed on without its
+				// list: its type arguments are not worked out from this call.
+				c.funcValue(&args[i])
+				quiet = true
+				continue
+			case x.mode == modeType || x.mode == modeBuiltin || x.mode == modeNoValue:
+				// No value at all: that is reported where the argument is passed.
+				quiet = true
+				continue
+			case x.mode == modeNone || x.typ == types.UntypedNull:
+				// `none` and the null pointer have no type of their own.
+				continue
+			case T.IsUntyped(x.typ):
+				// For a parameter `T` or `T?`: the constant is wrapped for the second.
+				plain := want
+				if T.Kind(plain) == types.KindOptional {
+					plain = T.Elem(plain)
+				}
+				for k, tp := range params {
+					if tp != plain {
+						continue
+					}
+					// Of several numbers the widest kind decides, as in Go: an
+					// integer, then a code point, then a number with a point.
+					number := x.typ >= types.UntypedInt && x.typ <= types.UntypedFloat
+					wider := number && consts[k] >= types.UntypedInt && consts[k] < x.typ
+					if consts[k] == types.Invalid || wider {
+						consts[k] = x.typ
+					}
+					if constAt[k] < 0 || wider {
+						constAt[k] = i
+					}
+				}
+				continue
+			}
+			have = x.typ
+		}
+		before, was := types.CopyOf(bound), copyFlags(fixed)
+		fits, bad := c.argumentSays(want, have, params, bound, fixed, p.Mode != types.ModeInout)
+		if !fits {
+			// An argument that does not fit its parameter says nothing. Whether it
+			// may be passed is decided against the instance.
+			misfit = append(misfit, i)
+			continue
+		}
+		// What the argument itself said: the constraints may have said more.
+		direct := types.CopyOf(before)
+		T.Unify(want, have, params, direct, was, p.Mode != types.ModeInout)
+		for k := range bound {
+			if before[k] != direct[k] {
+				rebound[k] = before[k] != types.Invalid
+				said[k] = i
+			}
+		}
+		if bad >= 0 {
+			if !quiet {
+				c.notBuiltAsConstraint(node, d, bad, bound, said, args, len(given), byConst)
+			}
+			return failed
+		}
+	}
+	for k := range params {
+		if bound[k] == types.Invalid && consts[k] != types.Invalid {
+			bound[k], said[k], byConst[k] = T.Default(consts[k]), constAt[k], true
+		}
+	}
+	if bad := T.InferCore(params, bound, fixed); bad >= 0 {
+		if !quiet {
+			c.notBuiltAsConstraint(node, d, bad, bound, said, args, len(given), byConst)
+		}
+		return failed
+	}
+	missing := []int{}
+	for k := range params {
+		if bound[k] == types.Invalid {
+			missing = append(missing, k)
+		}
+	}
+	if len(missing) > 0 {
+		if !quiet {
+			parts := types.Invalid
+			if tuple {
+				parts = args[0].typ
+			}
+			c.notInferred(node, gfi, d, bound, missing, misfit, args, said, len(given), parts)
+		}
+		return failed
+	}
+	check := inferCheck{g: gi, node: n.A, blame: []int32{}, bound: bound, given: len(given), worked: []bool{}, consts: byConst}
+	for k := range params {
+		at := n.A
+		if said[k] >= 0 && !tuple {
+			at = args[said[k]].node
+		}
+		check.blame = append(check.blame, at)
+		check.worked = append(check.worked, said[k] >= 0)
+	}
+	if !c.declsDone || c.unsettled > 0 {
+		c.infersLater = append(c.infersLater, check)
+	} else if !c.checkInferred(check) {
+		return failed
+	}
+	inst := c.instFunc(gfi, bound)
+	c.info.Inst[c.strip(n.A)] = inst + 1
+	if !c.info.Funcs[inst].Open {
+		c.use(c.info.Funcs[inst].Object)
+	}
+	return inference{ok: true, inst: inst, bound: bound, said: said, rebound: rebound, given: len(given)}
+}
+
+// argumentSays lets the type have of one argument say what the type parameters in
+// the type want of its parameter are, and then lets the constraints say what follows
+// from it. An argument that does not fit leaves bound and fixed as they were. It
+// returns whether the argument fit, and the first type parameter that is not built as
+// its constraint says, or -1. The call and the question that is asked before an
+// argument is read (saidSoFar) both go this way, so they never disagree.
+func (c *checker) argumentSays(want types.Type, have types.Type, params []types.Type, bound []types.Type, fixed []bool, loose bool) (bool, int) {
+	T := &c.info.Types
+	before, was := types.CopyOf(bound), copyFlags(fixed)
+	if !T.Unify(want, have, params, bound, fixed, loose) {
+		for k := range bound {
+			bound[k], fixed[k] = before[k], was[k]
+		}
+		return false, -1
+	}
+	return true, T.InferCore(params, bound, fixed)
+}
+
+// copyFlags returns a list of its own with the values of xs.
+func copyFlags(xs []bool) []bool {
+	out := []bool{}
+	for _, x := range xs {
+		out = append(out, x)
+	}
+	return out
+}
+
+// nothingSaid returns, for n type parameters, a list of types that says nothing yet and the
+// list that says that none of them is fixed: what a question to the unifier starts
+// from when it is asked apart from the call.
+func nothingSaid(n int) ([]types.Type, []bool) {
+	bound, fixed := []types.Type{}, []bool{}
+	for i := 0; i < n; i++ {
+		bound = append(bound, types.Invalid)
+		fixed = append(fixed, false)
+	}
+	return bound, fixed
+}
+
+// saidSoFar returns what the list of a call and the arguments read so far make of the
+// type parameter tp of the function gfi, or Invalid where they do not say. It is asked
+// before an argument is read whose parameter is of the type tp: how such an argument
+// is read depends on whether the type is a function type, and the argument itself
+// decides that only when nothing before it has.
+func (c *checker) saidSoFar(gfi int32, given []types.Type, args []operand, spread bool, tp types.Type) types.Type {
+	T := &c.info.Types
+	gi := c.info.Funcs[gfi].generic - 1
+	c.typeParams(gi)
+	d := c.gdecls[gi]
+	g := c.info.Funcs[gfi]
+	if d.state != resolved || len(given) > len(d.params) || g.Sig == types.Invalid {
+		return types.Invalid
+	}
+	bound, fixed := nothingSaid(len(d.params))
+	for i := range given {
+		bound[i], fixed[i] = given[i], true
+	}
+	if T.InferCore(d.params, bound, fixed) >= 0 {
+		return types.Invalid
+	}
+	nparams := len(g.Params)
+	variadic := T.Variadic(g.Sig)
+	for i := 0; i < len(args) && nparams > 0; i++ {
+		p := c.info.Objects[g.Params[min(i, nparams-1)]]
+		want, x := p.Type, args[i]
+		if variadic && i >= nparams-1 && !spread && want != types.Invalid {
+			want = T.Elem(want)
+		}
+		typed := x.mode != modeInvalid && x.mode != modeNone && x.mode != modeType && x.mode != modeBuiltin && x.mode != modeNoValue
+		if typed && x.mode == modeFunc {
+			typed = !c.info.Funcs[c.info.Objects[x.obj].Func].Template()
+		}
+		if want == types.Invalid || !typed || x.typ == types.Invalid || T.IsUntyped(x.typ) || T.Kind(x.typ) == types.KindTuple {
+			continue
+		}
+		if _, bad := c.argumentSays(want, x.typ, d.params, bound, fixed, p.Mode != types.ModeInout); bad >= 0 {
+			return types.Invalid
+		}
+	}
+	for k, p := range d.params {
+		if p == tp {
+			return bound[k]
+		}
+	}
+	return types.Invalid
+}
+
+// checkInferred checks type arguments that were worked out against the constraints of
+// their type parameters, and with them the written ones whose constraint names a type
+// parameter that was worked out: those waited for this.
+func (c *checker) checkInferred(a inferCheck) bool {
+	T := &c.info.Types
+	d := c.gdecls[a.g]
+	valid := true
+	written, first := []types.Type{}, []types.Type{}
+	for i := 0; i < a.given; i++ {
+		written = append(written, d.params[i])
+		first = append(first, a.bound[i])
+	}
+	for i, arg := range a.bound {
+		declared := T.ParamConstraint(d.params[i])
+		if declared == types.Invalid {
+			continue
+		}
+		if i < a.given && !T.Mentions(T.Subst(declared, written, first)) {
+			// Checked where the list was read.
+			continue
+		}
+		constraint := T.Subst(declared, d.params, a.bound)
+		c.complete(arg)
+		if T.NumIMethods(constraint) > 0 {
+			c.flaw(arg, constraint)
+		}
+		if u := T.Satisfies(arg, constraint); u.Kind != types.Met {
+			before := len(c.diags)
+			c.unsatisfied(a.blame[i], arg, constraint, u, d, i)
+			if len(c.diags) > before {
+				c.saysWorkedOut(before, a, d, i)
+			}
+			valid = false
+		}
+	}
+	return valid
+}
+
+// saysWorkedOut adds to the diagnostic at from, which refuses the type argument that was
+// worked out for type parameter i, where that type comes from: the reader did not write
+// it. For a constant without a type it says which type the constant is by itself, and
+// offers the list to write.
+func (c *checker) saysWorkedOut(from int, a inferCheck, d genericDecl, i int) {
+	T := &c.info.Types
+	param, name := c.typeName(d.params[i]), c.typeName(a.bound[i])
+	is := "`" + param + "` is `" + name + "` in this call"
+	if param == name {
+		// Inside a function with type parameters, both may have one name.
+		is = "in this call, the `" + param + "` of `" + d.name + "` is the `" + name + "` of the function that makes the call"
+	}
+	switch {
+	case a.consts[i]:
+		c.diags[from].Notes = append(c.diags[from].Notes, is+": `"+c.text(a.blame[i])+"` is a constant without a type, and where no other argument says what `"+param+"` is, such a constant is the type it has by itself")
+		other := types.CopyOf(a.bound)
+		other[i] = types.Invalid
+		if core := T.Core(d.params[i]); core != types.Invalid && !T.Mentions(core) {
+			// The one type the constraint is made of, where the constant may be
+			// of that type: a number with a point is no integer.
+			had := a.bound[i]
+			number := T.IsNumeric(had) && T.IsNumeric(core) && (T.IsFloat(core) || !T.IsFloat(had))
+			if !number && !(T.IsString(had) && T.IsString(core)) && !(T.IsBoolean(had) && T.IsBoolean(core)) {
+				return
+			}
+			other[i] = core
+		}
+		callee := c.text(c.bareCallee(a.node))
+		help := "to call `" + d.name + "` with another type for `" + param + "`, write the type arguments: `" + callee + "[" + c.listWith(d, other, i) + "](...)`"
+		if other[i] == types.Invalid {
+			help += ", with a type for `" + param + "`"
+		}
+		c.diags[from].Help = append(c.diags[from].Help, help)
+	case a.worked[i]:
+		c.diags[from].Notes = append(c.diags[from].Notes, is+": cb worked it out from this argument")
+	default:
+		c.diags[from].Notes = append(c.diags[from].Notes, is+": cb worked it out from the arguments and the constraints of `"+d.name+"`")
+	}
+}
+
+// checkInfersLater checks the worked out type arguments that were met too early.
+func (c *checker) checkInfersLater() {
+	for i := 0; i < len(c.infersLater); i++ {
+		a := c.infersLater[i]
+		c.from(a.node)
+		c.checkInferred(a)
+	}
+	c.infersLater = []inferCheck{}
+}
+
+// listWith writes the list of type arguments that a call could be given, as far as
+// type parameter last: the types that are known, and the names of the type parameters
+// that are not.
+func (c *checker) listWith(d genericDecl, bound []types.Type, last int) string {
+	parts := []string{}
+	for k, p := range d.params {
+		if k > last {
+			break
+		}
+		if bound[k] != types.Invalid {
+			parts = append(parts, c.typeName(bound[k]))
+		} else {
+			parts = append(parts, c.typeName(p))
+		}
+	}
+	return strings.Join(parts, ", ")
+}
+
+// notInferred reports a call whose arguments leave a type parameter open.
+func (c *checker) notInferred(node int32, gfi int32, d genericDecl, bound []types.Type, missing []int, misfit []int, args []operand, said []int, given int, parts types.Type) {
+	T := &c.info.Types
+	n := c.tree.Node(node)
+	g := c.info.Funcs[gfi]
+	names := []string{}
+	for _, k := range missing {
+		names = append(names, "`"+c.typeName(d.params[k])+"`")
+	}
+	what := "the type argument " + names[0]
+	if len(names) > 1 {
+		what = "the type arguments " + strings.Join(names, ", ")
+	}
+	first := d.params[missing[0]]
+	name := c.typeName(first)
+	r := diag.Diagnostic{
+		Code:    diag.NotInferred,
+		Message: "cb cannot work out " + what + " of `" + g.Name + "` from this call",
+		Primary: diag.Label{Span: c.span(n.A), Text: "no argument says what `" + name + "` is"},
+		Related: []diag.Label{{Span: c.span(d.idents[missing[0]]), Text: "`" + name + "` is declared here"}},
+		Notes:   []string{},
+		Help:    []string{"write the type arguments in brackets: `" + c.text(c.bareCallee(n.A)) + "[" + c.listWith(d, bound, missing[len(missing)-1]) + "](...)`, with a type for " + pick(len(names) == 1, names[0], "each of "+strings.Join(names, ", "))},
+	}
+	if missing[len(missing)-1] < len(d.params)-1 {
+		r.Help[0] += "; the type arguments after it are worked out from the arguments"
+	}
+	// Why nothing said it: no parameter has the type parameter in its type, or the
+	// argument for the one that has is of another structure, or has no type.
+	inParam := -1
+	for i, p := range g.Params {
+		if t := c.info.Objects[p].Type; t != types.Invalid && T.MentionsParam(t, first) && inParam < 0 {
+			inParam = i
+		}
+	}
+	switch {
+	case inParam < 0:
+		r.Primary.Text = "`" + name + "` is in the type of no parameter"
+		r.Notes = append(r.Notes, "the type arguments of a call are worked out from its arguments, and no parameter of `"+g.Name+"` has `"+name+"` in its type; what the value of the call is used for is not looked at")
+	default:
+		p := c.info.Objects[g.Params[inParam]]
+		ptype := c.typeName(p.Type)
+		at := -1
+		for _, i := range misfit {
+			if min(i, len(g.Params)-1) == inParam && at < 0 {
+				at = i
+			}
+		}
+		// The argument that did not fit, which is one result of a call where the
+		// results of that call are the arguments.
+		have, where, lead := types.Invalid, int32(0), "of type"
+		if at >= 0 && parts != types.Invalid && at < T.Count(parts) {
+			have, where, lead = T.At(parts, at), args[0].node, "result "+strconv.Itoa(at+1)+" is of type"
+		} else if at >= 0 && parts == types.Invalid && at < len(args) {
+			have, where = args[at].typ, args[at].node
+		}
+		want := p.Type
+		if T.Variadic(g.Sig) && at >= len(g.Params)-1 && n.Flag&syntax.FlagVariadic == 0 {
+			want = T.Elem(want)
+		}
+		// What the argument says by itself, to tell an argument of another structure
+		// from one that says another type than the call has already.
+		alone, unfixed := nothingSaid(len(d.params))
+		clash := -1
+		if have != types.Invalid && T.Unify(want, have, d.params, alone, unfixed, p.Mode != types.ModeInout) {
+			for k := range bound {
+				if clash < 0 && bound[k] != types.Invalid && alone[k] != types.Invalid && alone[k] != bound[k] {
+					clash = k
+				}
+			}
+		}
+		loosely, flags := types.CopyOf(bound), copyFlags(unfixed)
+		switch {
+		case clash >= 0:
+			other := c.typeName(d.params[clash])
+			from := "the list of type arguments says so"
+			if clash >= given && said[clash] >= 0 && said[clash] < len(args) && parts == types.Invalid {
+				from = "cb worked it out from `" + c.text(args[said[clash]].node) + "`"
+			} else if clash >= given {
+				from = "cb worked it out from the arguments before it"
+			}
+			r.Primary = diag.Label{Span: c.span(where), Text: lead + " `" + c.typeName(have) + "`, which says that `" + other + "` is `" + c.typeName(alone[clash]) + "`"}
+			r.Related = append(r.Related, diag.Label{Span: c.span(p.Ident), Text: "parameter `" + p.Name + "` is declared as `" + ptype + "`"})
+			r.Notes = append(r.Notes, "`"+other+"` is `"+c.typeName(bound[clash])+"` in this call: "+from+". An argument that says another type for it says nothing, so nothing says what `"+name+"` is")
+			r.Help = []string{"make the argument agree with `" + c.typeName(bound[clash]) + "` for `" + other + "`, or change what says that `" + other + "` is `" + c.typeName(bound[clash]) + "`: `" + name + "` is then worked out from this argument"}
+		case have != types.Invalid && p.Mode == types.ModeInout && T.Unify(p.Type, have, d.params, loosely, flags, true):
+			// The argument would say it where a value is passed: `&` lends the
+			// place, and nothing is converted on the way.
+			r.Primary = diag.Label{Span: c.span(where), Text: "this lends a place of type `" + c.typeName(have) + "`, as the place it is"}
+			r.Related = append(r.Related, diag.Label{Span: c.span(p.Ident), Text: "parameter `" + p.Name + "` is declared as `" + pick(p.Whole, "inout var ", "inout ") + ptype + "`"})
+			r.Notes = append(r.Notes, "`&` lends the place itself, and a place has one type: the function writes a `"+ptype+"` back into it. So for an `inout` parameter nothing is converted, and `"+c.typeName(have)+"` says what `"+name+"` is only where it is written as `"+ptype+"` is")
+			r.Help = []string{"lend a variable whose type is written as `" + ptype + "` is; the type arguments in brackets would not change what `" + c.text(where) + "` lends"}
+		case have != types.Invalid:
+			r.Primary = diag.Label{Span: c.span(where), Text: lead + " `" + c.typeName(have) + "`, which is not built as `" + c.typeName(want) + "` is"}
+			r.Related = append(r.Related, diag.Label{Span: c.span(p.Ident), Text: "parameter `" + p.Name + "` is declared as `" + ptype + "`"})
+			r.Notes = append(r.Notes, "an argument says what a type parameter is when its type has the structure of the parameter's type: `"+c.typeName(have)+"` has not that of `"+c.typeName(want)+"`, so it says nothing about `"+name+"`")
+		case parts != types.Invalid:
+			r.Notes = append(r.Notes, "the type arguments of a call are worked out from the types of its arguments; the results of `"+c.text(args[0].node)+"` do not say what `"+name+"` is")
+		case inParam >= len(args):
+			r.Notes = append(r.Notes, "the type arguments of a call are worked out from its arguments, and this call passes no argument for parameter `"+p.Name+"`, the only one that could say what `"+name+"` is")
+		case args[inParam].mode != modeInvalid && args[inParam].typ == types.UntypedNull:
+			r.Primary = diag.Label{Span: c.span(args[inParam].node), Text: "the null pointer has no type of its own"}
+			r.Notes = append(r.Notes, "`"+c.text(args[inParam].node)+"` is a value of every raw pointer type, so it does not say which one parameter `"+p.Name+"` is")
+		case inParam < len(args) && args[inParam].mode == modeNone:
+			r.Primary = diag.Label{Span: c.span(args[inParam].node), Text: "`none` has no type of its own"}
+			r.Notes = append(r.Notes, "`none` is the absent value of every optional type, so it does not say which one parameter `"+p.Name+"` is")
+		case inParam < len(args) && args[inParam].mode != modeInvalid && T.IsUntyped(args[inParam].typ):
+			r.Primary = diag.Label{Span: c.span(args[inParam].node), Text: "a constant without a type"}
+			r.Notes = append(r.Notes, "a constant without a type says what a type parameter is only where the parameter is of that type itself, as in `x "+name+"`; parameter `"+p.Name+"` is `"+ptype+"`")
+		default:
+			r.Notes = append(r.Notes, "the type arguments of a call are worked out from the types of its arguments; the argument for parameter `"+p.Name+"`, of type `"+ptype+"`, does not say what `"+name+"` is")
+		}
+	}
+	c.report(r)
+}
+
+// bareCallee returns the name of a function as a call writes it, without a list of
+// type arguments that the call wrote in part.
+func (c *checker) bareCallee(node int32) int32 {
+	node = c.strip(node)
+	if k := c.tree.Node(node).Kind; (k == syntax.NodeIndex || k == syntax.NodeInstance) && c.hasPartial(node) {
+		return c.tree.Node(node).A
+	}
+	return node
+}
+
+// hasPartial reports whether a node is a function with type parameters and the first
+// ones of its type arguments, as a call may write it.
+func (c *checker) hasPartial(node int32) bool {
+	_, ok := c.partial[node]
+	return ok
+}
+
+// notBuiltAsConstraint reports a call where the type that the arguments give a type
+// parameter is not built as the constraint of the parameter says, as a slice type
+// would be for `S ~[]E`.
+func (c *checker) notBuiltAsConstraint(node int32, d genericDecl, k int, bound []types.Type, said []int, args []operand, given int, byConst []bool) {
+	T := &c.info.Types
+	n := c.tree.Node(node)
+	at := n.A
+	if said[k] >= 0 && said[k] < len(args) {
+		at = args[said[k]].node
+	}
+	declared := T.ParamConstraint(d.params[k])
+	name, param := c.typeName(bound[k]), c.typeName(d.params[k])
+	r := diag.Diagnostic{
+		Code:    diag.UnsatisfiedConstraint,
+		Message: "`" + name + "` does not satisfy `" + c.constraintName(declared) + "`",
+		Primary: diag.Label{Span: c.span(at), Text: "`" + name + "` is not built as `" + c.typeName(T.Core(d.params[k])) + "` is"},
+		Related: []diag.Label{{Span: c.span(d.idents[k]), Text: "`" + param + "` is declared here, with the constraint `" + c.constraintName(declared) + "`"}},
+		Notes:   []string{},
+	}
+	// A type that is built as the constraint says, with another type for a part
+	// than the call has for it already.
+	alone, unfixed := nothingSaid(len(d.params))
+	if core := T.Core(d.params[k]); core != types.Invalid && T.Unify(core, T.Underlying(bound[k]), d.params, alone, unfixed, false) {
+		for j := range bound {
+			if bound[j] == types.Invalid || alone[j] == types.Invalid || alone[j] == bound[j] {
+				continue
+			}
+			other := c.typeName(d.params[j])
+			r.Primary.Text = "`" + name + "` is built as `" + c.typeName(core) + "` is with `" + c.typeName(alone[j]) + "` for `" + other + "`, and `" + other + "` is `" + c.typeName(bound[j]) + "` in this call"
+			from := "the list of type arguments says that `" + other + "` is `" + c.typeName(bound[j]) + "`"
+			if j >= given && said[j] >= 0 && said[j] < len(args) {
+				from = "cb worked out that `" + other + "` is `" + c.typeName(bound[j]) + "` from `" + c.text(args[said[j]].node) + "`"
+			} else if j >= given {
+				from = "cb worked out that `" + other + "` is `" + c.typeName(bound[j]) + "` from the arguments"
+			}
+			r.Notes = append(r.Notes, from)
+			break
+		}
+	}
+	// Where the type comes from, unless the program wrote it in the list.
+	switch {
+	case k < given:
+	case byConst[k]:
+		r.Notes = append(r.Notes, "`"+param+"` is `"+name+"` in this call: `"+c.text(at)+"` is a constant without a type, and where no other argument says what `"+param+"` is, such a constant is the type it has by itself")
+	case said[k] >= 0 && said[k] < len(args):
+		r.Notes = append(r.Notes, "`"+param+"` is `"+name+"` in this call: cb worked it out from this argument")
+	default:
+		r.Notes = append(r.Notes, "`"+param+"` is `"+name+"` in this call: cb worked it out from the arguments and the constraints of `"+d.name+"`")
+	}
+	c.report(r)
+}
+
+// workedOutFrom adds, to what was reported when argument i was passed, where the type
+// of its parameter comes from: a type parameter that another argument decided. The
+// message names the instance, and without this nothing says why it is that one. had is
+// the type the argument had before it was passed, or Invalid.
+func (c *checker) workedOutFrom(from int, node int32, template int32, worked inference, i int, had types.Type, args []operand) {
+	T := &c.info.Types
+	g := c.info.Funcs[template]
+	d := c.gdecls[g.generic-1]
+	if len(g.Params) == 0 {
+		return
+	}
+	declared := c.info.Objects[g.Params[min(i, len(g.Params)-1)]].Type
+	if declared == types.Invalid {
+		return
+	}
+	for k, p := range d.params {
+		by := worked.said[k]
+		if by < 0 && k >= worked.given && T.MentionsParam(declared, p) {
+			// No argument said it: a constraint did, from what the arguments said.
+			c.diags[from].Notes = append(c.diags[from].Notes, "`"+c.typeName(p)+"` is `"+c.typeName(worked.bound[k])+"` in this call: cb worked it out from the constraints of `"+g.Name+"` and the arguments before this one")
+			return
+		}
+		if by < 0 || by == i || by >= len(args) || !T.MentionsParam(declared, p) {
+			continue
+		}
+		name := c.typeName(p)
+		how := ", the first argument that says what `" + name + "` is"
+		if worked.rebound[k] {
+			how = ": a declared type is what the type parameter stands for, also where an argument before it has the unnamed type it is declared as"
+		}
+		c.diags[from].Notes = append(c.diags[from].Notes, "`"+name+"` is `"+c.typeName(worked.bound[k])+"` in this call: cb worked it out from `"+c.text(args[by].node)+"`"+how)
+		// What this argument would have made of it, where it says anything.
+		other := types.CopyOf(worked.bound)
+		other[k] = types.Invalid
+		switch {
+		case had == types.Invalid || had == types.UntypedNull:
+		case T.IsUntyped(had):
+			if declared == p {
+				other[k] = T.Default(had)
+			}
+		default:
+			_, unfixed := nothingSaid(len(d.params))
+			if !T.Unify(declared, had, d.params, other, unfixed, true) {
+				other[k] = types.Invalid
+			}
+		}
+		if other[k] == types.Invalid || other[k] == worked.bound[k] {
+			// The argument is wrong in another way: no other type for the type
+			// parameter would let it through.
+			return
+		}
+		if constraint := T.ParamConstraint(p); constraint != types.Invalid {
+			// A list that the constraint refuses is no way out.
+			asked := T.Subst(constraint, d.params, other)
+			if T.Mentions(asked) || T.Satisfies(other[k], asked).Kind != types.Met {
+				return
+			}
+		}
+		callee := c.text(c.bareCallee(c.tree.Node(node).A))
+		c.diags[from].Help = append(c.diags[from].Help, "to call `"+g.Name+"` with another type for `"+name+"`, write the type arguments: `"+callee+"["+c.listWith(d, other, k)+"](...)`")
+		return
+	}
+}

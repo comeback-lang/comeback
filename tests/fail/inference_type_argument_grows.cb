@@ -1,0 +1,21 @@
+package main
+
+// A function that calls itself with a type made of its own type parameter asks for a
+// new instance at each call, also where the type arguments are worked out: the list
+// is never written, and it grows all the same.
+func Wrap[T any](x sink T) []T {
+	out := []T{}
+	out = append(out, x)
+	return out
+}
+
+func Deep[T any](x sink T, n int) int {
+	if n == 0 {
+		return 0
+	}
+	return 1 + Deep(Wrap(x), n-1)
+}
+
+func main() {
+	println(Deep(1, 3))
+}

@@ -16,18 +16,18 @@ error[E0402]: `2` is an integer constant, but parameter `f` of `lists.Map[int, s
  7 | func Map[T, U any](xs []T, f func(T) U) []U {
    |                            ~ parameter `f` of `lists.Map[int, string]` is declared here
 
-error[E0199]: working out the type arguments of `Map` from the arguments of a call is not supported yet
-  at fail/type_parameters_in_another_package/main.cb:11:8
+error[E1409]: cb cannot work out the type argument `U` of `Map` from this call
+  at fail/type_parameters_in_another_package/main.cb:11:28
    |
 11 |     zs := lists.Map([]int{1}, 2)
-   |           ^^^^^^^^^ `Map` is called without type arguments
-  at fail/type_parameters_in_another_package/lists/lists.cb:7:6
+   |                               ^ a constant without a type
+  at fail/type_parameters_in_another_package/lists/lists.cb:7:13
    |
  7 | func Map[T, U any](xs []T, f func(T) U) []U {
-   |      ~~~ `Map` is declared with 2 type parameters here
+   |             ~ `U` is declared here
    |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: write the type arguments in brackets: `lists.Map[T, U](...)`, with a type for each of `T` and `U`
+note: a constant without a type says what a type parameter is only where the parameter is of that type itself, as in `x U`; parameter `f` is `mutating func(T) U`
+help: write the type arguments in brackets: `lists.Map[int, U](...)`, with a type for `U`
 
 error[E0422]: `println` cannot write `ys`, which is of type `[]string`
   at fail/type_parameters_in_another_package/main.cb:12:16

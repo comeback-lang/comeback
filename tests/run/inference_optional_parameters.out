@@ -1,0 +1,11 @@
+5 2 3 4 d
+true false true true false
+1 1 2 2 2
+cleanup default
+given
+cleanup second
+held
+third true
+cleanup third
+cleanup held
+cleanup given

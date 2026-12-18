@@ -1,0 +1,36 @@
+package lists
+
+type Ordered interface {
+	~int | ~float64 | ~string
+}
+
+type Named string
+
+var floor = 10
+
+func Min[T Ordered](a T, b T) T {
+	if b < a {
+		return b
+	}
+	return a
+}
+
+func Map[A any, B any](xs []A, f func(A) B) []B {
+	out := []B{}
+	for _, x := range &xs {
+		out = append(out, f(x))
+	}
+	return out
+}
+
+func Above[T ~int | ~int64](x T) T {
+	return x + T(floor)
+}
+
+func Smallest[T Ordered](xs []T) T {
+	least := xs[0]
+	for _, x := range xs {
+		least = Min(least, x)
+	}
+	return least
+}

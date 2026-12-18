@@ -1,0 +1,60 @@
+error[E1403]: `int` does not satisfy `~[]E`
+  at fail/inference_not_built_as_constraint.cb:28:16
+   |
+ 6 | func First[S ~[]E, E copyable](s S) E {
+   |            ~ `S` is declared here, with the constraint `~[]E`
+  ...
+28 |     println(First(5))
+   |                   ^ `int` is not built as `[]E` is
+   |
+note: `S` is `int` in this call: `5` is a constant without a type, and where no other argument says what `S` is, such a constant is the type it has by itself
+
+error[E1403]: `[]int` does not satisfy `~map[K]V`
+  at fail/inference_not_built_as_constraint.cb:29:15
+   |
+10 | func Size[M ~map[K]V, K comparable, V any](m M) int {
+   |           ~ `M` is declared here, with the constraint `~map[K]V`
+  ...
+29 |     println(Size([]int{1}))
+   |                  ^^^^^^^^ `[]int` is not built as `map[K]V` is
+   |
+note: `M` is `[]int` in this call: cb worked it out from this argument
+
+error[E1403]: `map[string]int` does not satisfy `~[]E`
+  at fail/inference_not_built_as_constraint.cb:30:10
+   |
+ 6 | func First[S ~[]E, E copyable](s S) E {
+   |            ~ `S` is declared here, with the constraint `~[]E`
+  ...
+30 |     println(First[map[string]int]("x"))
+   |             ^^^^^^^^^^^^^^^^^^^^^ `map[string]int` is not built as `[]E` is
+
+error[E0402]: `level` is of type `Level`, but parameter `e` of `Has` is `int`
+  at fail/inference_not_built_as_constraint.cb:31:23
+   |
+18 | func Has[S ~[]E, E comparable](s S, e E) bool {
+   |                                     ~ parameter `e` of `Has` is declared here
+  ...
+31 |     println(Has(Ints{1}, level), In(level, Ints{1}))
+   |                          ^^^^^ expected `int`, found `Level`
+   |
+note: comeback, like Go, never converts between types by itself
+note: `E` is `int` in this call: cb worked it out from the constraints of `Has` and the arguments before this one
+help: convert the value
+   |
+31 |     println(Has(Ints{1}, int(level)), In(level, Ints{1}))
+   |                          ++++     +
+
+error[E1403]: `Ints` does not satisfy `~[]E`
+  at fail/inference_not_built_as_constraint.cb:31:41
+   |
+22 | func In[S ~[]E, E comparable](e E, s S) bool {
+   |         ~ `S` is declared here, with the constraint `~[]E`
+  ...
+31 |     println(Has(Ints{1}, level), In(level, Ints{1}))
+   |                                            ^^^^^^^ `Ints` is built as `[]E` is with `int` for `E`, and `E` is `Level` in this call
+   |
+note: cb worked out that `E` is `Level` from `level`
+note: `S` is `Ints` in this call: cb worked it out from this argument
+
+cb: found 5 errors; run `cb explain E1403` to read more about the first

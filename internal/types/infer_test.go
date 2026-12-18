@@ -1,0 +1,160 @@
+package types
+
+import "testing"
+
+// TestUnify holds the rules by which an argument says what a type parameter stands
+// for: by the structure of the types, loosely at the top and as written inside.
+func TestUnify(t *testing.T) {
+	T := New()
+	P, Q := T.NewParam("P", 0), T.NewParam("Q", 0)
+	params := []Type{P, Q}
+	ints := T.Slice(Int)
+	named := T.NewNamed("Ints", 0)
+	T.SetUnderlying(named, ints)
+	celsius := T.NewNamed("Celsius", 0)
+	T.SetUnderlying(celsius, Float64)
+	maybe := T.NewNamed("Maybe", 0)
+	T.SetUnderlying(maybe, T.Optional(Int))
+	none := T.Tuple([]Type{})
+	failure := T.NewNamed("Failure", 0)
+	plain := T.Func([]Type{Int}, []Mode{ModeDefault}, []bool{false}, false, T.Tuple([]Type{String}))
+	inout := T.Func([]Type{Int}, []Mode{ModeInout}, []bool{false}, false, T.Tuple([]Type{String}))
+	cases := []struct {
+		name  string
+		x, y  Type
+		loose bool
+		fits  bool
+		p, q  Type
+	}{
+		{"a type parameter by itself", P, Int, true, true, Int, Invalid},
+		{"the element of a slice", T.Slice(P), ints, true, true, Int, Invalid},
+		{"a slice against a type that is none", T.Slice(P), Int, true, false, Invalid, Invalid},
+		{"a declared slice type, for an unnamed one with a type parameter", T.Slice(P), named, true, true, Int, Invalid},
+		{"the same, where nothing is taken loosely", T.Slice(P), named, false, false, Invalid, Invalid},
+		{"key and element of a map", T.Map(P, Q), T.Map(String, ints), true, true, String, ints},
+		{"an optional against an optional", T.Optional(P), T.Optional(Int), true, true, Int, Invalid},
+		{"an optional against a value that is wrapped", T.Optional(P), Int, true, true, Int, Invalid},
+		{"the same for `inout`, which takes no conversion", T.Optional(P), Int, false, false, Invalid, Invalid},
+		{"an optional against a declared type, which is wrapped as it is", T.Optional(P), named, true, true, named, Invalid},
+		{"an optional of a slice against a declared slice type", T.Optional(T.Slice(P)), named, true, true, Int, Invalid},
+		{"an optional against a type declared as an optional", T.Optional(P), maybe, true, true, Int, Invalid},
+		{"an optional inside a type is compared as written", T.Slice(T.Optional(P)), ints, true, false, Invalid, Invalid},
+		{"parameter and result of a function", T.Func([]Type{P}, []Mode{ModeDefault}, []bool{false}, false, T.Tuple([]Type{Q})), plain, true, true, Int, String},
+		{"a function whose mode differs", T.Func([]Type{P}, []Mode{ModeDefault}, []bool{false}, false, T.Tuple([]Type{Q})), inout, true, false, Invalid, Invalid},
+		{"a `mutating func` against a function that promises", T.Mutating(T.Func([]Type{P}, []Mode{ModeDefault}, []bool{false}, false, T.Tuple([]Type{Q}))), plain, true, true, Int, String},
+		{"the same, compared as written", T.Mutating(T.Func([]Type{P}, []Mode{ModeDefault}, []bool{false}, false, T.Tuple([]Type{Q}))), plain, false, false, Invalid, Invalid},
+		{"value and error of a result type", T.Result(P, Q), T.Result(Int, failure), true, true, Int, failure},
+		{"an array of another length", T.Array(P, 3), T.Array(Int, 4), true, false, Invalid, Invalid},
+		{"a function without results", T.Func([]Type{P}, []Mode{ModeDefault}, []bool{false}, false, none), T.Func([]Type{celsius}, []Mode{ModeDefault}, []bool{false}, false, none), true, true, celsius, Invalid},
+	}
+	for _, c := range cases {
+		bound := []Type{Invalid, Invalid}
+		fits := T.Unify(c.x, c.y, params, bound, []bool{false, false}, c.loose)
+		if fits != c.fits {
+			t.Errorf("%s: `%s` against `%s` fits: %v, want %v", c.name, T.String(c.x), T.String(c.y), fits, c.fits)
+			continue
+		}
+		if fits && (bound[0] != c.p || bound[1] != c.q) {
+			t.Errorf("%s: P is `%s` and Q is `%s`, want `%s` and `%s`", c.name, T.String(bound[0]), T.String(bound[1]), T.String(c.p), T.String(c.q))
+		}
+	}
+}
+
+// TestUnifyMeetsAgain holds what happens to a type parameter that an earlier argument
+// decided: it meets the same type, or loosely a declared type and the unnamed type it
+// is declared as, of which the declared one is kept. Two types with names of their own
+// never meet, whichever came first.
+func TestUnifyMeetsAgain(t *testing.T) {
+	T := New()
+	P := T.NewParam("P", 0)
+	ints := T.Slice(Int)
+	named := T.NewNamed("Ints", 0)
+	T.SetUnderlying(named, ints)
+	celsius := T.NewNamed("Celsius", 0)
+	T.SetUnderlying(celsius, Float64)
+	cases := []struct {
+		name          string
+		first, second Type
+		loose, fits   bool
+		is            Type
+	}{
+		{"the same type again", Int, Int, true, true, Int},
+		{"another type", Int, String, true, false, Int},
+		{"unnamed, then the declared type", ints, named, true, true, named},
+		{"the declared type, then unnamed", named, ints, true, true, named},
+		{"unnamed, then declared, compared as written", ints, named, false, false, ints},
+		{"`float64`, then a type declared as it", Float64, celsius, true, false, Float64},
+		{"a type declared as `float64`, then `float64`", celsius, Float64, true, false, celsius},
+	}
+	for _, c := range cases {
+		bound, fixed := []Type{Invalid}, []bool{false}
+		T.Unify(P, c.first, []Type{P}, bound, fixed, c.loose)
+		fits := T.Unify(P, c.second, []Type{P}, bound, fixed, c.loose)
+		if fits != c.fits || bound[0] != c.is {
+			t.Errorf("%s: fits %v and P is `%s`, want %v and `%s`", c.name, fits, T.String(bound[0]), c.fits, T.String(c.is))
+		}
+	}
+	// A type parameter of the code that calls is a type like any other there, also
+	// when it is the one that is being worked out: a function that calls itself with
+	// `[]P` for its `P` asks for the instance of `[]P`, and nothing is put into it.
+	// What was compared as written stays: a declared type that comes later loosely
+	// says nothing new, and the value is converted where it is passed. The other way
+	// round, the type that is written is the one the type parameter stands for.
+	bound, fixed := []Type{Invalid}, []bool{false}
+	T.Unify(P, ints, []Type{P}, bound, fixed, false)
+	if !T.Unify(P, named, []Type{P}, bound, fixed, true) || bound[0] != ints {
+		t.Errorf("as written, then a declared type loosely: P is `%s`, want `%s`", T.String(bound[0]), T.String(ints))
+	}
+	bound, fixed = []Type{Invalid}, []bool{false}
+	T.Unify(P, named, []Type{P}, bound, fixed, true)
+	if !T.Unify(P, ints, []Type{P}, bound, fixed, false) || bound[0] != ints || !fixed[0] {
+		t.Errorf("a declared type loosely, then the unnamed one as written: P is `%s`, want `%s`", T.String(bound[0]), T.String(ints))
+	}
+	if T.Unify(P, named, []Type{P}, bound, fixed, false) {
+		t.Errorf("two types as written that differ fit")
+	}
+	// A type argument of the list is fixed from the start.
+	bound, fixed = []Type{ints}, []bool{true}
+	if !T.Unify(P, named, []Type{P}, bound, fixed, true) || bound[0] != ints {
+		t.Errorf("a written type argument, then a declared type: P is `%s`, want `%s`", T.String(bound[0]), T.String(ints))
+	}
+	// A type with a cleanup method and the unnamed type it is declared as are told
+	// apart everywhere, so they do not meet.
+	held := T.NewNamed("Held", 0)
+	T.SetUnderlying(held, ints)
+	T.AddMethod(held, Method{Name: Cleanup})
+	bound, fixed = []Type{ints}, []bool{false}
+	if T.Unify(P, held, []Type{P}, bound, fixed, true) || bound[0] != ints {
+		t.Errorf("a type with a cleanup method met the unnamed type it is declared as")
+	}
+	bound = []Type{Invalid}
+	if !T.Unify(T.Slice(P), T.Slice(T.Slice(P)), []Type{P}, bound, []bool{false}, true) || bound[0] != T.Slice(P) {
+		t.Errorf("a function that calls itself with a slice of its type parameter: P is `%s`", T.String(bound[0]))
+	}
+}
+
+// TestInferCore holds what a constraint says about type parameters: the structure it
+// gives every type of its set says what the type parameters in it stand for, and a
+// constraint that is one type without `~` is that type.
+func TestInferCore(t *testing.T) {
+	T := New()
+	S, E, K := T.NewParam("S", 0), T.NewParam("E", 0), T.NewParam("K", 0)
+	T.SetConstraint(S, T.Constraint([]IMethod{}, []Term{{Type: T.Slice(E), Tilde: true}}, 0))
+	T.SetConstraint(E, T.Constraint([]IMethod{}, []Term{}, 0))
+	T.SetConstraint(K, T.Constraint([]IMethod{}, []Term{{Type: T.Map(String, E)}}, 0))
+	params := []Type{S, E, K}
+	named := T.NewNamed("Ints", 0)
+	T.SetUnderlying(named, T.Slice(Int))
+	bound := []Type{named, Invalid, Invalid}
+	if bad := T.InferCore(params, bound, []bool{false, false, false}); bad != -1 || bound[1] != Int || bound[2] != T.Map(String, Int) {
+		t.Errorf("`S ~[]E` with `Ints` for S: the first that does not fit is %d, E is `%s` and K is `%s`", bad, T.String(bound[1]), T.String(bound[2]))
+	}
+	bound = []Type{Int, Invalid, Invalid}
+	if bad := T.InferCore(params, bound, []bool{false, false, false}); bad != 0 {
+		t.Errorf("`S ~[]E` with `int` for S: the first that does not fit is %d, want 0", bad)
+	}
+	bound = []Type{Invalid, Invalid, Invalid}
+	if bad := T.InferCore(params, bound, []bool{false, false, false}); bad != -1 || bound[0] != Invalid || bound[2] != Invalid {
+		t.Errorf("nothing known: S is `%s` and K is `%s`, want neither", T.String(bound[0]), T.String(bound[2]))
+	}
+}

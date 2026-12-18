@@ -1,0 +1,65 @@
+package main
+
+// A call of a function with type parameters may leave the list of type arguments out:
+// each argument says what the type parameters in the type of its parameter are, and
+// the call is the call of that instance. It works alike for a type that is copied and
+// for a type that is moved.
+type Res struct {
+	name string
+}
+
+func (r inout Res) cleanup() {
+	println("cleanup", r.name)
+}
+
+func Max[T int | float64 | string](a T, b T) T {
+	if a > b {
+		return a
+	}
+	return b
+}
+
+func Map[T any, U any](xs []T, f func(T) U) []U {
+	out := []U{}
+	for _, x := range &xs {
+		out = append(out, f(x))
+	}
+	return out
+}
+
+func Keep[T any](x sink T) T {
+	return x
+}
+
+func Look[T any](x T) int {
+	return 1
+}
+
+func Entry[K comparable, V copyable](m map[K]V, k K, d V) V {
+	return m[k] or { d }
+}
+
+func double(x int) int { return 2 * x }
+
+func named(r Res) string { return r.name }
+
+func main() {
+	n, m := 3, 4
+	s, t := "a", "b"
+	println(Max(n, m), Max(s, t), Max(Max(n, m), 2))
+	ys := Map([]int{1, 2, 3}, double)
+	zs := Map(ys, func(x int) string { return "s" })
+	println(len(ys), ys[2], len(zs), zs[0])
+	held := []Res{}
+	held = append(held, Res{name: "one"})
+	held = append(held, Res{name: "two"})
+	names := Map(held, named)
+	println(names[0], names[1])
+	r := Res{name: "lent"}
+	println(Look(r), Look(n), r.name)
+	k := Keep(Res{name: "kept"})
+	j := Keep(n)
+	println(k.name, j, n)
+	ages := map[string]int{"ann": 31}
+	println(Entry(ages, "ann", 0), Entry(ages, "bob", -1))
+}
