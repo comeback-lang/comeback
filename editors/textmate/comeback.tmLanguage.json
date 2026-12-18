@@ -568,8 +568,8 @@
           }
         },
         {
-          "comment": "The type of a function that may change what it captured: next mutating func() int, each func(f mutating func(int)). The word is a keyword only before func on the same line; everywhere else it is a name.",
-          "match": "(?<![\\p{L}\\p{Nd}_.])(mutating)(?=\\s+(?:/\\*.*?\\*/\\s*)*func\\b)",
+          "comment": "The type of a function that may change what it captured: next mutating func() int, each func(f mutating func(int)). The word is a keyword only before func on the same line; everywhere else it is a name. After a dot it is a field, but not after the three dots of a variadic parameter: steps ...mutating func() int.",
+          "match": "(?:(?<![\\p{L}\\p{Nd}_.])|(?<=\\.\\.\\.))(mutating)(?=\\s+(?:/\\*.*?\\*/\\s*)*func\\b)",
           "captures": {
             "1": {
               "name": "storage.modifier.ownership.comeback"
