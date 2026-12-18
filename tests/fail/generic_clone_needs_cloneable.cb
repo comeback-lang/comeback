@@ -17,8 +17,17 @@ func all[C any](c []C) []C {
 	return clone(c)
 }
 
-func each[D cloneable](d []D) []D {
+func each[D copyable](d []D) []D {
 	return clone(d)
+}
+
+type Kept[K cloneable] struct {
+	items []K
+}
+
+func kept[E copyable](e E) int {
+	var k Kept[E]
+	return len(k.items)
 }
 
 func main() {

@@ -431,10 +431,10 @@ func (c *checker) cloneCall(node int32) operand {
 				Message: "`clone` cannot copy " + c.a(x.typ) + ": `" + name + "` may stand for a type that holds a raw pointer",
 				Primary: diag.Label{Span: c.span(arg), Text: "this cannot be copied"},
 				Notes: []string{
-					"`cloneable` admits a copy type that holds a raw pointer, which `clone` copies as an assignment does; " + c.a(x.typ) + " is moved, not copied, and in a move type a raw pointer nearly always points into what the value owns, so the copy would point into the first value",
+					"a copy type may be a raw pointer or hold one, and `clone` copies it as an assignment does; " + c.a(x.typ) + " is moved, not copied, and in a move type a raw pointer nearly always points into what the value owns, so the copy would point into the first value",
 					"the function is checked once, for every type `" + name + "` may stand for",
 				},
-				Help: []string{"list the types `" + name + "` may stand for in its constraint, as in `~int | ~string`: none of those holds a raw pointer"},
+				Help: []string{"give `" + name + "` the constraint `cloneable`, which admits no type that holds a raw pointer; or list the types it may stand for, as in `~int | ~string`"},
 			}
 			if label, ok := c.declaredParam(p); ok {
 				d.Related = append(d.Related, label)

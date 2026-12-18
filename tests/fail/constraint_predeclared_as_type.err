@@ -31,7 +31,7 @@ error[E1401]: `cloneable` is a constraint, and no value has it as its type
 11 |     var d []cloneable
    |             ^^^^^^^^^ a type of values is expected here
    |
-note: `cloneable` is the set of the types that `clone` accepts: it says which types a type parameter may stand for, and is no type itself
+note: `cloneable` is the set of the types that `clone` accepts and that hold no raw pointer: it says which types a type parameter may stand for, and is no type itself
 help: declare a type parameter with this constraint, as in `func f[T cloneable](x T)`, and give the value the type `T`
 
 error[E1401]: `comparable` is a constraint, and no value has it as its type

@@ -40,8 +40,8 @@ error[E1402]: no type satisfies this constraint
   at fail/constraint_that_admits_no_type.cb:29:2
    |
 29 |     ~func() | ~func(int)
-   |     ^^^^^^^^^^^^^^^^^^^^ `~func()`, `~func(int)` admit no type that `clone` accepts
+   |     ^^^^^^^^^^^^^^^^^^^^ `~func()`, `~func(int)` admit no type that `clone` accepts and that holds no raw pointer
    |
-note: the interface embeds `cloneable`, which narrows the types its list admits to the types that `clone` accepts
+note: the interface embeds `cloneable`, which narrows the types its list admits to the types that `clone` accepts and that hold no raw pointer
 
 cb: found 5 errors; run `cb explain E1402` to read more about the first

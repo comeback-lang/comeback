@@ -151,7 +151,7 @@ var genericBodies = []bodyRule{
 	},
 	{
 		section: bodies, rule: "`clone(x)` needs `cloneable`",
-		accepts: []use{{"generic_body_ownership", "return clone(x)"}},
+		accepts: []use{{"generic_body_ownership", "return clone(x)"}, {"generic_body_ownership", "return clone(xs), clone(m)"}},
 		fails:   []string{"generic_clone_needs_cloneable"},
 	},
 	{

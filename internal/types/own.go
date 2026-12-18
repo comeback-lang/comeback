@@ -251,6 +251,14 @@ func (T Table) Cloneable(t Type) bool {
 	return T.IsCopy(t) || !T.HoldsRaw(t)
 }
 
+// Clones reports whether `cloneable` admits a type: one that `clone` accepts and that
+// holds no raw pointer. A raw pointer by itself is a copy type, which `clone` copies as
+// an assignment does; inside a slice or a map it would be copied as the number it is,
+// so a type parameter that a slice of it is to be cloned for stands for none.
+func (T Table) Clones(t Type) bool {
+	return T.Cloneable(t) && !T.HoldsRaw(t)
+}
+
 // HoldsRaw reports whether a value of a type holds a raw pointer anywhere: in a field,
 // an element, a member, or in what it owns through a slice, a map or a pointer.
 func (T Table) HoldsRaw(t Type) bool {
@@ -263,6 +271,10 @@ func (T Table) holdsRaw(t Type, seen map[Type]bool) bool {
 		return false
 	}
 	seen[t] = true
+	if T.types[t].kind == KindParam && T.grants(t, ConsCloneable) {
+		// `cloneable` admits no type that holds a raw pointer.
+		return false
+	}
 	switch T.Under(t) {
 	case KindRaw:
 		return true

@@ -63,7 +63,7 @@ error[E1403]: `func()` does not satisfy `cloneable`
 27 |     Third[func(), []func()]()
    |           ^^^^^^ `clone` does not accept a `func()`
    |
-note: `cloneable` admits what `clone` copies: every type but one with a cleanup method or a `nocopy` field, a function value, an interface value, a cell, and a move type that holds a raw pointer
+note: `cloneable` admits what `clone` copies and holds no raw pointer: every type but one with a cleanup method or a `nocopy` field, a function value, an interface value, a cell, and a type that holds a raw pointer
 
 error[E1403]: `[]func()` does not satisfy `interface{ cloneable; ~[]E }`
   at fail/type_argument_for_term_of_parameter.cb:27:16
@@ -75,6 +75,6 @@ error[E1403]: `[]func()` does not satisfy `interface{ cloneable; ~[]E }`
    |                   ^^^^^^^^ `clone` does not accept a `[]func()`
    |
 note: with these type arguments, the constraint of `S` is `interface{ cloneable; ~[]func() }`
-note: `cloneable` admits what `clone` copies: every type but one with a cleanup method or a `nocopy` field, a function value, an interface value, a cell, and a move type that holds a raw pointer
+note: `cloneable` admits what `clone` copies and holds no raw pointer: every type but one with a cleanup method or a `nocopy` field, a function value, an interface value, a cell, and a type that holds a raw pointer
 
 cb: found 8 errors; run `cb explain E0199` to read more about the first

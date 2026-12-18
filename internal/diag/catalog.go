@@ -5974,8 +5974,8 @@ for: its constraint. A type argument satisfies a constraint when
     method;
   - it has every method the constraint asks for, with a receiver that asks for no more than
     the constraint grants: a method listed without a mode only reads the value;
-  - it can be compared with ==, is a copy type, or is accepted by clone, where the
-    constraint holds comparable, copyable or cloneable.
+  - it can be compared with ==, is a copy type, or is accepted by clone and holds no raw
+    pointer, where the constraint holds comparable, copyable or cloneable.
 
 The message names the one thing that is missing.
 
@@ -6011,6 +6011,14 @@ without a type parameter.
 
 No constraint admits a result type such as int ! error: a type parameter stands for the type
 of a value that is there. Handle the result first, and give the type of what it held.
+
+cloneable admits no type that holds a raw pointer, unsafe.Pointer and unsafe.Ptr[T]
+included. clone copies a raw pointer by itself as an assignment does; inside a slice, a map
+or another value that owns storage, the copy of the pointer would point into the storage of
+the first value. With raw pointers left out, a slice, a map or a struct of a cloneable
+type is cloned, which is what a container needs. So copyable does not grant cloneable: a
+type parameter that is copyable may stand for a raw pointer. A constraint that lists its
+types, such as ~int | ~string, grants both.
 `},
 	{TypeArgCount, "the wrong number of type arguments", `
 A declaration with type parameters is given at most one type argument for each of them, in

@@ -231,7 +231,7 @@ func flagMeans(flags uint8) string {
 	case flags&types.ConsCopyable != 0:
 		return "whose values are copied, the copy types"
 	}
-	return "that `clone` accepts"
+	return "that `clone` accepts and that hold no raw pointer"
 }
 
 // flagHas says what a type of the first predeclared constraint among flags has: it
@@ -243,7 +243,7 @@ func flagHas(flags uint8) string {
 	case flags&types.ConsCopyable != 0:
 		return "that is a copy type"
 	}
-	return "that `clone` accepts"
+	return "that `clone` accepts and that holds no raw pointer"
 }
 
 // constraintName writes a constraint for a message. The short form is written as it
@@ -1087,7 +1087,20 @@ func (c *checker) unsatisfied(node int32, arg types.Type, constraint types.Type,
 			r.Primary.Text = "`" + name + "` may stand for a type that `clone` does not accept"
 			narrow("the constraint `cloneable`, alone or embedded in the interface that constrains it")
 		} else {
-			r.Notes = append(r.Notes, "`cloneable` admits what `clone` copies: every type but one with a cleanup method or a `nocopy` field, a function value, an interface value, a cell, and a move type that holds a raw pointer")
+			r.Notes = append(r.Notes, "`cloneable` admits what `clone` copies and holds no raw pointer: every type but one with a cleanup method or a `nocopy` field, a function value, an interface value, a cell, and a type that holds a raw pointer")
+		}
+	case types.UnmetRaw:
+		r.Primary.Text = c.a(arg) + " holds a raw pointer"
+		r.Notes = append(r.Notes, "`cloneable` admits no type that holds a raw pointer: a slice, a map or a struct of a `cloneable` type is cloned, and a raw pointer in what a value owns would be copied as the number it is, to point into the storage of the first value")
+		if isParam {
+			r.Primary.Text = "`" + name + "` may stand for a type that holds a raw pointer"
+			narrow("the constraint `cloneable`, alone or embedded in the interface that constrains it; `copyable` admits raw pointers, which are copy types")
+		} else {
+			if T.Under(arg) == types.KindRaw {
+				r.Help = append(r.Help, "`clone` of a raw pointer by itself needs no type parameter: it copies the pointer, as an assignment does")
+			} else {
+				r.Help = append(r.Help, "a type that holds a raw pointer knows what the pointer points at: give it a method that copies its values, and ask for that method in a constraint")
+			}
 		}
 	case types.UnmetMethod:
 		from := arg

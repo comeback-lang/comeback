@@ -64,8 +64,8 @@ help: give `C` the constraint `cloneable`, alone or embedded in the interface th
 error[E0199]: type parameters are not supported yet
   at fail/generic_clone_needs_cloneable.cb:20:10
    |
-20 | func each[D cloneable](d []D) []D {
-   |          ^^^^^^^^^^^^^ not supported by this version of cb
+20 | func each[D copyable](d []D) []D {
+   |          ^^^^^^^^^^^^ not supported by this version of cb
    |
 note: this is part of the comeback language, but this version of cb does not compile it yet
 help: write the function for the concrete types it is used with
@@ -73,13 +73,44 @@ help: write the function for the concrete types it is used with
 error[E0702]: `clone` cannot copy a `[]D`: `D` may stand for a type that holds a raw pointer
   at fail/generic_clone_needs_cloneable.cb:21:15
    |
-20 | func each[D cloneable](d []D) []D {
-   |           ~ `D` is declared here, with the constraint `cloneable`
+20 | func each[D copyable](d []D) []D {
+   |           ~ `D` is declared here, with the constraint `copyable`
 21 |     return clone(d)
    |                  ^ this cannot be copied
    |
-note: `cloneable` admits a copy type that holds a raw pointer, which `clone` copies as an assignment does; a `[]D` is moved, not copied, and in a move type a raw pointer nearly always points into what the value owns, so the copy would point into the first value
+note: a copy type may be a raw pointer or hold one, and `clone` copies it as an assignment does; a `[]D` is moved, not copied, and in a move type a raw pointer nearly always points into what the value owns, so the copy would point into the first value
 note: the function is checked once, for every type `D` may stand for
-help: list the types `D` may stand for in its constraint, as in `~int | ~string`: none of those holds a raw pointer
+help: give `D` the constraint `cloneable`, which admits no type that holds a raw pointer; or list the types it may stand for, as in `~int | ~string`
 
-cb: found 8 errors; run `cb explain E0199` to read more about the first
+error[E0199]: type parameters are not supported yet
+  at fail/generic_clone_needs_cloneable.cb:24:10
+   |
+24 | type Kept[K cloneable] struct {
+   |          ^^^^^^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: declare the type for the concrete types it is used with
+
+error[E0199]: type parameters are not supported yet
+  at fail/generic_clone_needs_cloneable.cb:28:10
+   |
+28 | func kept[E copyable](e E) int {
+   |          ^^^^^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E1403]: `E` does not satisfy `cloneable`
+  at fail/generic_clone_needs_cloneable.cb:29:13
+   |
+24 | type Kept[K cloneable] struct {
+   |           ~ `K` is declared here, with the constraint `cloneable`
+  ...
+29 |     var k Kept[E]
+   |                ^ `E` may stand for a type that holds a raw pointer
+   |
+note: `cloneable` admits no type that holds a raw pointer: a slice, a map or a struct of a `cloneable` type is cloned, and a raw pointer in what a value owns would be copied as the number it is, to point into the storage of the first value
+note: a type parameter is a type argument where its own constraint admits no type that the constraint asked for refuses
+help: give `E` the constraint `cloneable`, alone or embedded in the interface that constrains it; `copyable` admits raw pointers, which are copy types
+
+cb: found 11 errors; run `cb explain E0199` to read more about the first

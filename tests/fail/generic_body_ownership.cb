@@ -76,6 +76,12 @@ func twice[T copyable](x T) (T, T) {
 	return y, z
 }
 
+// A slice, a map or a struct of a `cloneable` type is cloned: `cloneable` admits no
+// type that holds a raw pointer.
+func copied[C cloneable](xs []C, m map[string]C) ([]C, map[string]C) {
+	return clone(xs), clone(m)
+}
+
 func second[T cloneable](x T) T {
 	return clone(x)
 }

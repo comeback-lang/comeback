@@ -257,9 +257,13 @@ func TestParamPredicates(t *testing.T) {
 	if T.Cloneable(T.Slice(open)) || !T.Cloneable(T.Array(copies, 2)) {
 		t.Errorf("what `clone` accepts of types made of a type parameter is wrong")
 	}
-	// A slice of a cloneable parameter may be a slice of raw pointers, which `clone`
-	// refuses: the strict side.
-	if T.Cloneable(T.Slice(clones)) || T.Cloneable(T.Slice(copies)) {
+	// `cloneable` admits no type that holds a raw pointer, so a slice of such a
+	// parameter is cloned; a copyable parameter may be a raw pointer, and a slice of
+	// raw pointers is not cloned.
+	if !T.Cloneable(T.Slice(clones)) || !T.Cloneable(T.Map(String, clones)) || !T.Cloneable(T.Struct([]Field{{Name: "v", Type: T.Slice(clones)}})) {
+		t.Errorf("a slice, a map or a struct of a cloneable type parameter is not cloned")
+	}
+	if T.Cloneable(T.Slice(copies)) || T.HoldsRaw(clones) || !T.HoldsRaw(copies) {
 		t.Errorf("a slice of a type parameter that may be a raw pointer is cloned")
 	}
 	if numbers := c.param("N", c.number); !T.Cloneable(T.Slice(numbers)) || !T.Comparable(T.Array(numbers, 3)) {
@@ -325,7 +329,9 @@ func TestSatisfies(t *testing.T) {
 		{"a type with a cleanup method for copyable", c.handle, c.copyable, UnmetCopyable},
 		{"a slice for cloneable", T.Slice(Int), c.cloneable, Met},
 		{"a function for cloneable", text, c.cloneable, UnmetCloneable},
-		{"a raw pointer for cloneable", raw, c.cloneable, Met},
+		{"a raw pointer for cloneable", raw, c.cloneable, UnmetRaw},
+		{"a slice of raw pointers for cloneable", T.Slice(raw), c.cloneable, UnmetCloneable},
+		{"a struct that holds a raw pointer for cloneable", T.Struct([]Field{{Name: "p", Type: raw}}), c.cloneable, UnmetRaw},
 		{"a slice of raw pointers for cloneable", T.Slice(raw), c.cloneable, UnmetCloneable},
 		{"a type with the method", c.celsius, stringer, Met},
 		{"a type without the method", Int, stringer, UnmetMethod},
@@ -370,7 +376,8 @@ func TestSatisfies(t *testing.T) {
 		{"numbers for comparable", c.number, c.comparable, Met},
 		{"numbers for copyable", c.number, c.copyable, Met},
 		{"numbers for cloneable", c.number, c.cloneable, Met},
-		{"copyable for cloneable", c.copyable, c.cloneable, Met},
+		{"copyable for cloneable", c.copyable, c.cloneable, UnmetRaw},
+		{"numbers that are copied for cloneable", T.Constraint([]IMethod{}, []Term{{Type: Int, Tilde: true}, {Type: String, Tilde: true}}, ConsOnly|ConsCopyable), c.cloneable, Met},
 		{"cloneable for copyable", c.cloneable, c.copyable, UnmetCopyable},
 		{"any for a method", anyType, stringer, UnmetMethod},
 		{"the method for the method", stringer, stringer, Met},

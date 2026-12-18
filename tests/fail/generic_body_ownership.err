@@ -107,30 +107,39 @@ note: this is part of the comeback language, but this version of cb does not com
 help: write the function for the concrete types it is used with
 
 error[E0199]: type parameters are not supported yet
-  at fail/generic_body_ownership.cb:79:12
+  at fail/generic_body_ownership.cb:81:12
    |
-79 | func second[T cloneable](x T) T {
+81 | func copied[C cloneable](xs []C, m map[string]C) ([]C, map[string]C) {
    |            ^^^^^^^^^^^^^ not supported by this version of cb
    |
 note: this is part of the comeback language, but this version of cb does not compile it yet
 help: write the function for the concrete types it is used with
 
 error[E0199]: type parameters are not supported yet
-  at fail/generic_body_ownership.cb:83:13
+  at fail/generic_body_ownership.cb:85:12
    |
-83 | func indexed[K comparable, V any](k sink K, v sink V) map[K]V {
+85 | func second[T cloneable](x T) T {
+   |            ^^^^^^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E0199]: type parameters are not supported yet
+  at fail/generic_body_ownership.cb:89:13
+   |
+89 | func indexed[K comparable, V any](k sink K, v sink V) map[K]V {
    |             ^^^^^^^^^^^^^^^^^^^^^ not supported by this version of cb
    |
 note: this is part of the comeback language, but this version of cb does not compile it yet
 help: write the function for the concrete types it is used with
 
 error[E0199]: type parameters are not supported yet
-  at fail/generic_body_ownership.cb:89:12
+  at fail/generic_body_ownership.cb:95:12
    |
-89 | func passed[T any](x T) {
+95 | func passed[T any](x T) {
    |            ^^^^^^^ not supported by this version of cb
    |
 note: this is part of the comeback language, but this version of cb does not compile it yet
 help: write the function for the concrete types it is used with
 
-cb: found 15 errors; run `cb explain E0199` to read more about the first
+cb: found 16 errors; run `cb explain E0199` to read more about the first

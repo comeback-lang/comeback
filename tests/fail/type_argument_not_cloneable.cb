@@ -1,7 +1,15 @@
 package main
 
-// `cloneable` admits what `clone` copies, and every copy type is among them.
+import "unsafe"
+
+// `cloneable` admits what `clone` copies and holds no raw pointer, so that a slice or a
+// map of such a type is cloned too.
 type Handle int
+
+type Marked struct {
+	at unsafe.Pointer
+	n  int
+}
 
 func (h inout Handle) cleanup() {}
 
@@ -15,5 +23,7 @@ func main() {
 	c := Copies[any]([]any{})
 	d := Copies[[]string]([][]string{})
 	e := Copies[int]([]int{})
+	f := Copies[unsafe.Pointer]([]unsafe.Pointer{})
+	g := Copies[Marked]([]Marked{})
 	println(1)
 }

@@ -22,7 +22,8 @@ const (
 	// of the set are copy types.
 	ConsCopyable
 	// ConsCloneable is set for `cloneable` and for an interface that embeds it: the
-	// types of the set are those `clone` accepts.
+	// types of the set are those `clone` accepts that hold no raw pointer (ruling of
+	// 2026-12-17), so that a slice, a map or a struct of such a type is cloned too.
 	ConsCloneable
 	// ConsOnly is set for an interface that is a constraint and nothing else: it has a
 	// `~T` term, or it embeds a predeclared constraint or another interface that is a
@@ -486,7 +487,7 @@ func (t Table) Barred(flags uint8, term Term) bool {
 		return false
 	}
 	x := term.Type
-	return (flags&ConsComparable != 0 && !t.Comparable(x)) || (flags&ConsCopyable != 0 && !t.IsCopy(x)) || (flags&ConsCloneable != 0 && !t.Cloneable(x))
+	return (flags&ConsComparable != 0 && !t.Comparable(x)) || (flags&ConsCopyable != 0 && !t.IsCopy(x)) || (flags&ConsCloneable != 0 && !t.Clones(x))
 }
 
 // some reports whether a property may hold for a type that a type parameter stands
@@ -699,6 +700,9 @@ const (
 	UnmetComparable
 	UnmetCopyable
 	UnmetCloneable
+	// UnmetRaw is a type that `clone` accepts and that holds a raw pointer, or may:
+	// `cloneable` admits none.
+	UnmetRaw
 	// UnmetMethod is a type without a method the constraint asks for, or with one that
 	// does not fit: Flaw says which.
 	UnmetMethod
@@ -778,6 +782,8 @@ func (t Table) Satisfies(x Type, constraint Type) Unmet {
 		return Unmet{Kind: UnmetCopyable}
 	case flags&ConsCloneable != 0 && !t.Cloneable(x):
 		return Unmet{Kind: UnmetCloneable}
+	case flags&ConsCloneable != 0 && t.HoldsRaw(x):
+		return Unmet{Kind: UnmetRaw}
 	}
 	if f := t.lists(x, constraint); f.Kind != NoFlaw {
 		return Unmet{Kind: UnmetMethod, Flaw: f}
