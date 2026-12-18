@@ -210,6 +210,10 @@ type Func struct {
 	// for it. A message about such a function says which one it is about.
 	Inst  string
 	Asked source.Span
+	// Stood is set with Inst for an instance of a function whose body was followed
+	// once on stand in types, for every type its parameters admit. What is found in
+	// the instance and was not found there is a mistake of cb.
+	Stood bool
 	// Captures is how many of the first parameters are what a function literal
 	// captured from the functions around it, or the receiver a method value holds:
 	// each stands for a place. A call of the literal where it is written passes them

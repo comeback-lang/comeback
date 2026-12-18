@@ -1,0 +1,14 @@
+error[E0402]: `&c` lends a `Cell`, and parameter `s` of `put` takes a variable of type `Setter`
+  at fail/inout_var_interface_lent_value_of_other_type.cb:19:6
+   |
+13 | func put(s inout var Setter) {
+   |          ~ declared `inout var` here: the function may give it another value
+  ...
+19 |     put(&c)
+   |         ^^ `c` holds a `Cell` alone, and the function may store any `Setter` in what it is lent
+   |
+note: a parameter of an interface type that is declared `inout var` is the caller's variable, which the function may give another value: the variable has to be of the interface type itself, so that every value the function may store fits in it
+help: declare a variable of type `Setter`, and lend that
+help: a function that only calls the methods of the value needs no `var`: parameter `s` of `put` can then be declared `inout`, and takes a value of any type that implements `Setter`
+
+cb: found 1 error; run `cb explain E0402` to read more about it

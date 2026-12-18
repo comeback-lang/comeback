@@ -18,7 +18,7 @@ func Half[T ~int | ~float64](x T) T {
 	return x / 2
 }
 
-func Opt[T copyable](x T?) T {
+func Opt[T ~int | ~float64 | ~string](x T?) T {
 	if v := x {
 		return v
 	}

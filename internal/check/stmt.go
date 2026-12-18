@@ -1397,8 +1397,9 @@ func (c *checker) shortDecl(node int32) {
 					x.mode = modeConst
 					c.notAssignable(l, x)
 				case o.Type != types.Invalid:
-					if c.place(&x, l, "`"+o.Name+"` is assigned") && nr == 1 {
-						c.takesOwner(l, x, c.tree.ListAt(n.B, 0))
+					if c.place(&x, l, "`"+o.Name+"` is assigned") && nr == 1 && !c.takesOwner(l, x, c.tree.ListAt(n.B, 0)) {
+						// One value of a call is a whole value, as in an assignment.
+						c.lentInterface(l, x, "given another value")
 					}
 				}
 			}

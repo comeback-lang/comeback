@@ -425,8 +425,18 @@ func (t Table) ReadsFor(from Type, mode Mode, to Type) bool {
 // type that is what `inout var` says, where `inout` alone lends a window. A type
 // parameter whose type set is made of slices keeps the two forms slices have, and as a
 // type argument it is a slice type: `inout T` with such a parameter for T is whole.
+//
+// The same holds for an interface type: `inout` alone lends the caller's value under
+// the interface, and `inout var` the caller's variable.
 func (t Table) WholeFor(from Type, mode Mode, to Type) bool {
-	return mode == ModeInout && t.types[from].kind == KindParam && t.Under(from) == KindParam && t.Under(to) == KindSlice
+	return mode == ModeInout && t.types[from].kind == KindParam && t.Under(from) == KindParam && (t.Under(to) == KindSlice || t.LendsUnder(to))
+}
+
+// LendsUnder reports whether an `inout` parameter of type x is lent the caller's value
+// under an interface: x is an interface type that is no closed union. Such a parameter
+// is not the caller's variable unless it is declared `inout var`.
+func (t Table) LendsUnder(x Type) bool {
+	return x != Invalid && t.IsDynamic(x) && !t.IsUnion(x)
 }
 
 // Covers reports whether a term admits a type: the term names it, or the term is `~U`
@@ -528,6 +538,7 @@ const (
 	propAdds
 	propOrdered
 	propCore
+	propInterface
 )
 
 func (t Table) has1(x Type, p property) bool {
@@ -568,8 +579,68 @@ func (t Table) has1(x Type, p property) bool {
 		return t.Adds(x)
 	case propOrdered:
 		return t.Ordered(x)
+	case propInterface:
+		return t.Under(x) == KindInterface
 	}
 	return false
+}
+
+// MayCopy reports whether x is a copy type for some of the types its type parameters
+// may stand for: IsCopy, with every type parameter taken to be a copy type wherever its
+// constraint admits one. A struct that holds a `T` is moved as long as `T` may be, and
+// is a copy all the same in the instances whose type argument is copied: a rule that
+// holds for copy types alone is asked this.
+func (t Table) MayCopy(x Type) bool {
+	if t.IsCopy(x) {
+		return true
+	}
+	if !t.Mentions(x) || t.HasCleanup(x) {
+		return false
+	}
+	u := t.Underlying(x)
+	n := t.types[u]
+	switch n.kind {
+	case KindParam:
+		return t.some(u, propCopy)
+	case KindTuple:
+		for i := 0; i < int(n.count); i++ {
+			if !t.MayCopy(t.elems[int(n.first)+i]) {
+				return false
+			}
+		}
+		return true
+	case KindArray, KindOptional:
+		return t.MayCopy(n.elem)
+	case KindResult:
+		return t.MayCopy(n.elem) && t.MayCopy(n.key)
+	case KindInterface:
+		for i := 0; i < int(n.count); i++ {
+			if !t.MayCopy(t.elems[int(n.first)+i]) {
+				return false
+			}
+		}
+		return n.count > 0
+	case KindStruct:
+		for i := 0; i < int(n.count); i++ {
+			if !t.MayCopy(t.fields[int(n.first)+i].Type) {
+				return false
+			}
+		}
+		return !n.cell
+	}
+	return false
+}
+
+// MayBeInterface reports whether x is an interface type, a closed union among them, or
+// a type parameter that may stand for one: its constraint lists no terms, or a term
+// that is one. A value of such a type that an interface value holds is not stored as
+// that type, so no place of the type is found in it.
+func (t Table) MayBeInterface(x Type) bool {
+	u := t.Underlying(x)
+	if t.types[u].kind == KindParam {
+		return t.some(u, propInterface)
+	}
+	return t.types[u].kind == KindInterface
 }
 
 // every reports whether a property holds for every type a type parameter may stand

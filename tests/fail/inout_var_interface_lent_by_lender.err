@@ -1,0 +1,63 @@
+error[E0806]: `s` lends the caller's value, not the caller's variable, and cannot be lent as the variable that holds it
+  at fail/inout_var_interface_lent_by_lender.cb:28:9
+   |
+27 | func viaParameter(s inout Shape) {
+   |                   ~ `s` is an `inout` parameter of an interface type
+28 |     reset(&s)
+   |            ^ the caller's variable may be of a type that another `Shape` does not fit in
+   |
+note: an `inout` parameter of an interface type borrows the caller's value under the interface: the caller may have lent a variable of any type that implements `Shape`, so the methods of the value can be called and it can be passed on, and it cannot be replaced by a value of another type
+help: to give the caller another value, return it, and let the caller assign it: `x = f(...)`
+help: to change the caller's variable where it is, declare `s` as `inout var Shape`: the caller then lends a variable of type `Shape` itself, and no value of another type under the interface
+
+error[E0806]: `s` lends the caller's value, not the caller's variable, and cannot be lent as the variable that holds it
+  at fail/inout_var_interface_lent_by_lender.cb:32:7
+   |
+31 | func viaTypeParameter(s inout Shape) {
+   |                       ~ `s` is an `inout` parameter of an interface type
+32 |     Set(&s, Sq{n: 2})
+   |          ^ the caller's variable may be of a type that another `Shape` does not fit in
+   |
+note: an `inout` parameter of an interface type borrows the caller's value under the interface: the caller may have lent a variable of any type that implements `Shape`, so the methods of the value can be called and it can be passed on, and it cannot be replaced by a value of another type
+help: to give the caller another value, return it, and let the caller assign it: `x = f(...)`
+help: to change the caller's variable where it is, declare `s` as `inout var Shape`: the caller then lends a variable of type `Shape` itself, and no value of another type under the interface
+
+error[E0806]: `b` borrows `s`, which lends the caller's value, not the caller's variable, and cannot be lent as the variable that holds it
+  at fail/inout_var_interface_lent_by_lender.cb:37:9
+   |
+35 | func viaBorrow(s inout Shape) {
+   |                ~ `s` is an `inout` parameter of an interface type
+36 |     b := &s
+   |     ~ `b` is a borrow that can stand for `s`
+37 |     reset(&b)
+   |            ^ the caller's variable may be of a type that another `Shape` does not fit in
+   |
+note: an `inout` parameter of an interface type borrows the caller's value under the interface: the caller may have lent a variable of any type that implements `Shape`, so the methods of the value can be called and it can be passed on, and it cannot be replaced by a value of another type
+help: to give the caller another value, return it, and let the caller assign it: `x = f(...)`
+help: to change the caller's variable where it is, declare `s` as `inout var Shape`: the caller then lends a variable of type `Shape` itself, and no value of another type under the interface
+
+error[E0806]: `v` lends `q`, seen as a `Shape`, and cannot be lent as the variable that holds it
+  at fail/inout_var_interface_lent_by_lender.cb:43:9
+   |
+42 |     var v Shape = &q
+   |         ~ `v` borrows `q` here, as a `Shape`
+43 |     reset(&v)
+   |            ^ `q` is a place that another `Shape` may not fit in
+   |
+note: a borrow of what a value holds under an interface type reaches the value where it is: its methods can be called, also those that change it, and it can be passed on; it cannot be replaced, since the place it lives in holds only the types it was declared for, and another `Shape` may be of none of them
+help: to store another value, assign to `q` itself: `q = ...`
+
+error[E0806]: `s` lends the caller's value, not the caller's variable, and cannot be lent as the variable that holds it
+  at fail/inout_var_interface_lent_by_lender.cb:48:5
+   |
+46 | func viaFunctionValue(s inout Shape) {
+   |                       ~ `s` is an `inout` parameter of an interface type
+47 |     f := reset
+48 |     f(&s)
+   |        ^ the caller's variable may be of a type that another `Shape` does not fit in
+   |
+note: an `inout` parameter of an interface type borrows the caller's value under the interface: the caller may have lent a variable of any type that implements `Shape`, so the methods of the value can be called and it can be passed on, and it cannot be replaced by a value of another type
+help: to give the caller another value, return it, and let the caller assign it: `x = f(...)`
+help: to change the caller's variable where it is, declare `s` as `inout var Shape`: the caller then lends a variable of type `Shape` itself, and no value of another type under the interface
+
+cb: found 5 errors; run `cb explain E0806` to read more about the first

@@ -1,0 +1,13 @@
+error[E0820]: `inout var` is for a slice or an interface type, and `s` is a `Size`, which is a closed union
+  at fail/inout_var_on_union_parameter.cb:10:20
+   |
+10 | func reset(s inout var Size) {
+   |                    ^^^ `inout` lends the variable already
+   |
+note: a value of a closed union is kept in the variable itself, as a struct is: `inout` lends that variable, and the function may assign it as a whole. Every other interface type is different: a caller may lend a value of any type that fits it, so `var` is what asks for a variable of the interface type itself
+help: remove `var`
+   |
+10 | func reset(s inout var Size) {
+   |                    ---
+
+cb: found 1 error; run `cb explain E0820` to read more about it

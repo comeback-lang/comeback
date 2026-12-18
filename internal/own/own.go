@@ -68,7 +68,7 @@ func CheckBut(p mir.Program, skip []bool) []diag.Diagnostic {
 				continue
 			}
 			made[key] = len(found)
-			found = append(found, inInstances{at: len(diags), insts: []string{c.f.Inst}, asked: c.f.Asked})
+			found = append(found, inInstances{at: len(diags), insts: []string{c.f.Inst}, asked: c.f.Asked, stood: c.f.Stood})
 			diags = append(diags, d)
 		}
 	}
@@ -81,6 +81,29 @@ func CheckBut(p mir.Program, skip []bool) []diag.Diagnostic {
 		where := names[0] + ", the function that is made for these type arguments"
 		if len(names) > 1 {
 			where = strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1] + ", the functions that are made for these type arguments"
+		}
+		if in.stood {
+			// The body was followed once for every type that its type parameters
+			// admit, and nothing was found: what an instance shows beyond that, cb
+			// failed to see there. The program is refused all the same, and the
+			// message says whose mistake it is.
+			m := diag.Diagnostic{
+				Code:    diag.InternalError,
+				Message: "cb made a mistake while checking a function with type parameters",
+				Primary: d.Primary,
+				Related: d.Related,
+				Notes: []string{
+					"cb follows the body of a function with type parameters once, for every type that its type parameters admit, and it found nothing wrong there",
+					"in " + where + ", it then found this: " + d.Message,
+					"a function that passes the first check should pass for every list of type arguments, so the first check missed something; the program is refused, since cb cannot tell which of the two is right",
+				},
+				Help: []string{"please report this as a defect in cb, with the program"},
+			}
+			if in.asked.End > in.asked.Start {
+				m.Related = append(m.Related, diag.Label{Span: in.asked, Text: names[0] + " is asked for here"})
+			}
+			diags[in.at] = m
+			continue
 		}
 		d.Notes = append(d.Notes, "this was found in "+where+": this version of cb follows the values of a function with type parameters once for each list of type arguments that the program uses")
 		if in.asked.End > in.asked.Start {
@@ -97,6 +120,7 @@ func CheckBut(p mir.Program, skip []bool) []diag.Diagnostic {
 // list of type arguments that asked for the first of them.
 type inInstances struct {
 	at    int
+	stood bool // the body of the function was followed on stand in types
 	insts []string
 	asked source.Span
 }
@@ -362,6 +386,13 @@ func (c *checker) noValue(facts Facts, pr problem) {
 		} else {
 			d.Help = append(d.Help, "use `"+goneName+"` before it is moved, or read the value afterwards from where it went")
 		}
+		if p := T.StandInFor(t); p != types.Invalid && !T.Cloneable(t) {
+			// A type parameter whose constraint could say more.
+			if constraint := T.ParamConstraint(p); constraint == types.Invalid || T.NumTerms(constraint) == 0 {
+				name := T.String(p)
+				d.Help = append(d.Help, "or let the constraint say what the function needs: with `"+name+" copyable` "+T.A(p)+" is copied, and with `"+name+" cloneable` a second value is made by `clone("+goneName+")`")
+			}
+		}
 	}
 	c.diags = append(c.diags, d)
 }
@@ -479,7 +510,19 @@ func (c *checker) neverGiven(pr problem, local mir.Local, root string, maybe boo
 		d.Related = []diag.Label{{Span: local.Span, Text: root + " is declared here without a value"}}
 	}
 	d.Notes = []string{typeName + " has no zero value, so " + root + " holds nothing until it is assigned"}
-	if T.HasCleanup(local.Type) {
+	if T.StandInFor(local.Type) != types.Invalid {
+		// A type parameter, in the body that is followed for every type.
+		d.Notes = []string{
+			typeName + " stands for any type its constraint admits, and not every type has a zero value, so " + root + " holds nothing until it is assigned",
+			"where a value may be missing, an optional says so: `" + T.String(local.Type) + "?` has the zero value `none`",
+		}
+	} else if p := T.HoldsStandIn(local.Type); p != types.Invalid && !T.HasCleanup(local.Type) {
+		// A type that is built from a type parameter.
+		d.Notes = []string{
+			typeName + " holds " + T.A(p) + ", which stands for any type its constraint admits, and not every type has a zero value, so " + root + " holds nothing until it is assigned",
+			"where a value may be missing, an optional says so: an optional of " + typeName + " has the zero value `none`",
+		}
+	} else if T.HasCleanup(local.Type) {
 		d.Notes = []string{typeName + " has a cleanup method, which only ever sees a value that the program made: the type has no zero value, so " + root + " holds nothing until it is assigned"}
 	} else if T.IsCell(local.Type) {
 		d.Notes = []string{typeName + " has no zero value: a cell starts as the zero value of what it holds, and " + T.A(T.CellElem(local.Type)) + " has none. So " + root + " holds nothing until it is assigned"}

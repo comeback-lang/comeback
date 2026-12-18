@@ -1,0 +1,37 @@
+// `&e.(T)` borrows what an interface value holds as the type it is stored as. A type
+// parameter without terms may stand for an interface type, and no value is stored as
+// one: for a set of methods the borrow would only lend what is held, and for a closed
+// union there would be nothing to borrow. The body is right for every type argument,
+// so the form is refused where it is written, in all three places.
+package main
+
+func assigned[T any](e inout any, b sink T) {
+	v := &e.(T) or {
+		return
+	}
+	v = b
+}
+
+func tested[T comparable](e inout any, b T) bool {
+	if v := &e.(T) {
+		return v == b
+	}
+	return false
+}
+
+func switched[T any](e inout any, b sink T) {
+	switch v := &e.(type) {
+	case T:
+		v = b
+	}
+}
+
+func taken[T any](e sink any) T? {
+	return e.(T)
+}
+
+func main() {
+	var e any = 1
+	assigned(&e, 2)
+	println(tested(&e, 2))
+}

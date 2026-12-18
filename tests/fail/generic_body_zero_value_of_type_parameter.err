@@ -1,0 +1,37 @@
+error[E0704]: `zero` is used before it has a value
+  at fail/generic_body_zero_value_of_type_parameter.cb:8:9
+  |
+7 |     var zero T
+  |         ~~~~ `zero` is declared here without a value
+8 |     return zero
+  |            ^^^^ `zero` has no value here
+  |
+note: `T` stands for any type its constraint admits, and not every type has a zero value, so `zero` holds nothing until it is assigned
+note: where a value may be missing, an optional says so: `T?` has the zero value `none`
+help: assign `zero` on every way that leads here, or give it a value where it is declared
+
+error[E0704]: `zero` is used before it has a value
+  at fail/generic_body_zero_value_of_type_parameter.cb:13:9
+   |
+12 |     var zero T
+   |         ~~~~ `zero` is declared here without a value
+13 |     return zero
+   |            ^^^^ `zero` has no value here
+   |
+note: `T` stands for any type its constraint admits, and not every type has a zero value, so `zero` holds nothing until it is assigned
+note: where a value may be missing, an optional says so: `T?` has the zero value `none`
+help: assign `zero` on every way that leads here, or give it a value where it is declared
+
+error[E0704]: the result `out` has no value where the function returns
+  at fail/generic_body_zero_value_of_type_parameter.cb:17:2
+   |
+16 | func first[T any](xs []T) (out T) {
+   |                            ~~~ `out` is declared here without a value
+17 |     return
+   |     ^^^^^^ the function returns here, and `out` was never assigned
+   |
+note: `T` stands for any type its constraint admits, and not every type has a zero value, so `out` holds nothing until it is assigned
+note: where a value may be missing, an optional says so: `T?` has the zero value `none`
+help: assign `out` on every way to a `return`, or name the value there: `return ...`
+
+cb: found 3 errors; run `cb explain E0704` to read more about the first

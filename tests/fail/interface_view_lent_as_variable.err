@@ -1,0 +1,52 @@
+error[E0806]: `&a.(Shape)` lends what `a` holds, seen as a `Shape`, and cannot be lent as the variable that holds it
+  at fail/interface_view_lent_as_variable.cb:29:9
+   |
+29 |     reset(&a.(Shape) or {
+   |            ^^^^^^^^^^^^^^ what `a` holds lives in a place that another `Shape` may not fit in
+   |
+note: a borrow of what a value holds under an interface type reaches the value where it is: its methods can be called, also those that change it, and it can be passed on; it cannot be replaced, since the place it lives in holds only the types it was declared for, and another `Shape` may be of none of them
+help: `a` lends the caller's value itself: to give the caller another value, return it, and let the caller assign it
+help: or declare `a` as `inout var any`: the caller then lends a variable of type `any` itself, which `a = ...` gives another value
+
+error[E0806]: `&a.(Shape)` lends what `a` holds, seen as a `Shape`, and cannot be lent as the variable that holds it
+  at fail/interface_view_lent_as_variable.cb:36:14
+   |
+36 |     Set[Shape](&a.(Shape) or {
+   |                 ^^^^^^^^^^^^^^ what `a` holds lives in a place that another `Shape` may not fit in
+   |
+note: a borrow of what a value holds under an interface type reaches the value where it is: its methods can be called, also those that change it, and it can be passed on; it cannot be replaced, since the place it lives in holds only the types it was declared for, and another `Shape` may be of none of them
+help: to store another value, assign to `a` itself: `a = ...`
+
+error[E0806]: `&a.(Shape)` lends what `a` holds, seen as a `Shape`, and cannot be changed as a whole by `swap`
+  at fail/interface_view_lent_as_variable.cb:42:8
+   |
+42 |     swap(&a.(Shape) or {
+   |           ^^^^^^^^^^^^^^ what `a` holds lives in a place that another `Shape` may not fit in
+   |
+note: a borrow of what a value holds under an interface type reaches the value where it is: its methods can be called, also those that change it, and it can be passed on; it cannot be replaced, since the place it lives in holds only the types it was declared for, and another `Shape` may be of none of them
+help: `a` lends the caller's value itself: to give the caller another value, return it, and let the caller assign it
+help: or declare `a` as `inout var any`: the caller then lends a variable of type `any` itself, which `a = ...` gives another value
+
+error[E0806]: `&a.(Shape)` lends what `a` holds, seen as a `Shape`, and cannot be changed as a whole by `replace`
+  at fail/interface_view_lent_as_variable.cb:48:18
+   |
+48 |     old := replace(&a.(Shape) or {
+   |                     ^^^^^^^^^^^^^^ what `a` holds lives in a place that another `Shape` may not fit in
+   |
+note: a borrow of what a value holds under an interface type reaches the value where it is: its methods can be called, also those that change it, and it can be passed on; it cannot be replaced, since the place it lives in holds only the types it was declared for, and another `Shape` may be of none of them
+help: `a` lends the caller's value itself: to give the caller another value, return it, and let the caller assign it
+help: or declare `a` as `inout var any`: the caller then lends a variable of type `any` itself, which `a = ...` gives another value
+
+error[E0806]: `b` may lend what `t` holds, seen as a `Shape`, and cannot be lent as the variable that holds it
+  at fail/interface_view_lent_as_variable.cb:61:9
+   |
+57 |         b = &t.(Shape) or {
+   |             ~~~~~~~~~~~~~~~ `b` is given what `t` holds here, as a `Shape`
+  ...
+61 |     reset(&b)
+   |            ^ what `t` holds lives in a place that another `Shape` may not fit in
+   |
+note: a borrow of what a value holds under an interface type reaches the value where it is: its methods can be called, also those that change it, and it can be passed on; it cannot be replaced, since the place it lives in holds only the types it was declared for, and another `Shape` may be of none of them
+help: to store another value, assign to `t` itself: `t = ...`
+
+cb: found 5 errors; run `cb explain E0806` to read more about the first

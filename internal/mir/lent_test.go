@@ -131,6 +131,9 @@ func TestLentInterfaceIsNeverReplaced(t *testing.T) {
 			p.Funcs[lentLiteral].Blocks[0].Stmts[0] = whole(0)
 			p.Funcs[lentMain].Blocks[0].Term.Func = lentLiteral
 		}, "a whole value is stored by main.reset.func1 through _1, an interface value that lends what another value holds"},
+		{"an interface value that is lent, lent on as the caller's variable", func(p *Program) {
+			p.Funcs[lentReset].Locals[0].Whole = true
+		}, "main.main, b0 terminator: _1, an interface value that lends what another value holds, is lent to a call as the caller's variable"},
 		{"an exchange with an interface value that is lent", put(lentMain, 1, Stmt{Kind: StmtSwap, Dest: LocalPlace(1), Base: LocalPlace(1)}),
 			"a whole value is stored in _1, an interface value that lends what another value holds"},
 		{"an interface value that is lent, replaced", func(p *Program) {
@@ -264,10 +267,10 @@ func TestWindowIsNeverReplaced(t *testing.T) {
 		}, "a whole value is stored by main.put.func1 through _1, a window of a slice that another variable owns"},
 		{"the mark of `inout var` on a parameter that is only read", func(p *Program) {
 			p.Funcs[growFill].Locals[0].ReadOnly = true
-		}, "_0 is marked as a variable that owns its slice, and is no slice parameter that is lent for writing"},
+		}, "_0 is marked as the caller's variable, and is no parameter of a slice or an interface type that is lent for writing"},
 		{"the mark of `inout var` on a local", func(p *Program) {
 			p.Funcs[growFill].Locals[1].Whole = true
-		}, "_1 is marked as a variable that owns its slice, and is no parameter"},
+		}, "_1 is marked as the caller's variable, and is no parameter"},
 	}
 	for _, c := range cases {
 		p, _ := growers()

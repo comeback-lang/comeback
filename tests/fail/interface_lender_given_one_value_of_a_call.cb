@@ -1,0 +1,46 @@
+// `s, n := two()` with `s` declared before assigns `s` one value of the call, a whole
+// value as in any assignment: an interface value that only lends what it holds is not
+// given one, whether it is a parameter or what an assertion found.
+package main
+
+type Shape interface {
+	Area() int
+}
+
+type Sq struct{ n int }
+
+func (s Sq) Area() int { return s.n * s.n }
+
+type Tri struct{ tag []int }
+
+func (t Tri) Area() int { return len(t.tag) }
+
+func two() (Shape, int) {
+	return Tri{tag: []int{1, 2}}, 1
+}
+
+func parameter(s inout Shape) {
+	s, n := two()
+	println(n, s.Area())
+}
+
+func view(a inout var any) {
+	v := &a.(Shape) or {
+		return
+	}
+	v, n := two()
+	println(n, v.Area())
+}
+
+func variable(s inout var Shape) {
+	s, n := two()
+	println(n, s.Area())
+}
+
+func main() {
+	q := Sq{n: 3}
+	parameter(&q)
+	var s Shape = Sq{n: 2}
+	variable(&s)
+	println(q.Area(), s.Area())
+}

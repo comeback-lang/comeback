@@ -1,0 +1,49 @@
+package main
+
+// Nothing calls these functions, and their bodies are followed all the same: once, for
+// every type that their type parameters may stand for. What a body does with a value
+// of a type parameter is judged as for a type that is moved, since the parameter may
+// stand for one.
+func Dup[T any](x sink T) (T, T) {
+	y := x
+	return x, y
+}
+
+// A method that the constraint lists is called by its signature alone.
+type Closer interface {
+	inout Close()
+}
+
+func closeBoth[T Closer](x sink T) {
+	y := x
+	y.Close()
+	x.Close()
+}
+
+// A method of a type with type parameters is a function with type parameters.
+type Box[T any] struct {
+	held T
+}
+
+func (b sink Box[T]) Both() (T, T) {
+	first := b.held
+	return first, b.held
+}
+
+// So is a function literal in one.
+func later[T any]() func() {
+	return func() {
+		var held T
+		seen := &held
+		_ = seen
+	}
+}
+
+// A type parameter whose constraint lists a term is followed as that term.
+func turn[S ~[]int](xs inout S) {
+	a := &xs[0]
+	swap(&a, &xs[1])
+}
+
+func main() {
+}

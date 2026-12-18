@@ -1,0 +1,27 @@
+package main
+
+// `inout T` is the caller's variable for every type that `T` stands for. Where it
+// stands for an interface type, the variable is one of that type: a value of a type
+// that implements the interface is not lent under it, as it would be to a parameter
+// declared `inout Shape`.
+type Shape interface {
+	Area() int
+}
+
+type Sq struct {
+	n int
+}
+
+func (s Sq) Area() int {
+	return s.n * s.n
+}
+
+func Set[T any](dst inout T, v sink T) {
+	dst = v
+}
+
+func main() {
+	q := Sq{n: 2}
+	Set[Shape](&q, Sq{n: 3})
+	println(q.Area())
+}

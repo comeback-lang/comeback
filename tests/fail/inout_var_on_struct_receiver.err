@@ -1,10 +1,10 @@
-error[E0820]: `inout var` is for a slice, and `c` is a `Counter`
+error[E0820]: `inout var` is for a slice or an interface type, and `c` is a `Counter`
   at fail/inout_var_on_struct_receiver.cb:5:15
   |
 5 | func (c inout var Counter) Bump() {
   |               ^^^ `inout` lends the variable already
   |
-note: `inout` lends a value of any type but a slice as the variable that holds it, and the function may assign it as a whole; only a slice needs `var`, because an `inout` slice without it is a window, which may be a part of the caller's slice
+note: `inout` lends a value of any other type as the variable that holds it, and the function may assign it as a whole. A slice and an interface value need `var` for that: an `inout` slice without it is a window, which may be a part of the caller's slice, and an `inout` interface value without it holds the caller's value where it is, which may be of any type that implements the interface
 help: remove `var`
   |
 5 | func (c inout var Counter) Bump() {

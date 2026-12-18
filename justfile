@@ -43,7 +43,7 @@ test:
 # package `c` on every target. Last, the debug line information of every run case is read
 # back.
 golden: build
-    CB_GOLDEN=1 CB_BIN="{{justfile_directory()}}/{{bin}}" go test ./tests -run '^(TestGolden|TestCheck|TestFixes|TestDocs|TestTwoNamesForAMap|TestLargeFrameIsReported|TestCTypesAgreeWithClang|TestAddingAMemberBreaksEverySwitch|TestRuntimeTexts|TestRuntimeReadsTables|TestLines|TestSymbolizer)$' -count=1 -v
+    CB_GOLDEN=1 CB_BIN="{{justfile_directory()}}/{{bin}}" go test ./tests -run '^(TestGolden|TestCheck|TestFixes|TestDocs|TestTwoNamesForAMap|TestLargeFrameIsReported|TestCTypesAgreeWithClang|TestAddingAMemberBreaksEverySwitch|TestRuntimeTexts|TestRuntimeReadsTables|TestLines|TestSymbolizer|TestFamilyOfTypes)$' -count=1 -v
 
 # Rewrite the golden expectation files from what cb produces now. Review the diff afterwards.
 golden-update: build

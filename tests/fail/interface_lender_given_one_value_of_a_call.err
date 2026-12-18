@@ -1,0 +1,25 @@
+error[E0806]: `s` lends the caller's value, not the caller's variable, and cannot be given another value
+  at fail/interface_lender_given_one_value_of_a_call.cb:23:2
+   |
+22 | func parameter(s inout Shape) {
+   |                ~ `s` is an `inout` parameter of an interface type
+23 |     s, n := two()
+   |     ^ the caller's variable may be of a type that another `Shape` does not fit in
+   |
+note: an `inout` parameter of an interface type borrows the caller's value under the interface: the caller may have lent a variable of any type that implements `Shape`, so the methods of the value can be called and it can be passed on, and it cannot be replaced by a value of another type
+help: to give the caller another value, return it, and let the caller assign it: `x = f(...)`
+help: to change the caller's variable where it is, declare `s` as `inout var Shape`: the caller then lends a variable of type `Shape` itself, and no value of another type under the interface
+
+error[E0806]: `v` lends what `a` holds, seen as a `Shape`, and cannot be given another value
+  at fail/interface_lender_given_one_value_of_a_call.cb:31:2
+   |
+28 |     v := &a.(Shape) or {
+   |     ~ `v` borrows what `a` holds here, as a `Shape`
+  ...
+31 |     v, n := two()
+   |     ^ `a` is a place that another `Shape` may not fit in
+   |
+note: a borrow of what a value holds under an interface type reaches the value where it is: its methods can be called, also those that change it, and it can be passed on; it cannot be replaced, since the place it lives in holds only the types it was declared for, and another `Shape` may be of none of them
+help: to store another value, assign to `a` itself: `a = ...`
+
+cb: found 2 errors; run `cb explain E0806` to read more about the first

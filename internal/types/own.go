@@ -147,6 +147,10 @@ func article(name string) string {
 // WhyMoves says why a type is a move type, as a clause: "a slice is a move type", "a
 // `Box` holds a slice, which makes it a move type".
 func (T Table) WhyMoves(t Type) string {
+	if p := T.StandInFor(t); p != Invalid {
+		// What stands in for a type parameter is moved for the parameter's reason.
+		t = p
+	}
 	part, direct := T.owns(t, map[Type]bool{})
 	switch {
 	case part == "":
@@ -174,6 +178,10 @@ func (T Table) owns(t Type, seen map[Type]bool) (string, bool) {
 		return "", false
 	}
 	seen[t] = true
+	if T.StandInFor(t) != Invalid {
+		// What stands in for a type parameter is named as the parameter is.
+		return "a value of a type parameter that may stand for a move type", true
+	}
 	if T.HasCleanup(t) {
 		return "a type with a cleanup method", true
 	}

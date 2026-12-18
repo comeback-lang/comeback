@@ -235,6 +235,9 @@ type info struct {
 	origin Type
 	// unexpanded is set for an instance that has no underlying type yet.
 	unexpanded bool
+	// stands is, for a named type that stands in for a type parameter while a body is
+	// followed for every type, that parameter (see standin.go).
+	stands Type
 }
 
 // Table holds every type of a program.
@@ -1311,6 +1314,10 @@ func (t Table) String(x Type) string {
 				args = append(args, t.String(t.elems[int(n.first)+i]))
 			}
 			name += "[" + strings.Join(args, ", ") + "]"
+		}
+		if n.stands != Invalid {
+			// A stand in is written as its type parameter is, which has no package.
+			return name
 		}
 		if at := int(n.pkg) - 1; at >= 0 && at != int(t.viewer) && at < len(t.shown) && t.shown[at] != "" {
 			return t.shown[at] + "." + name

@@ -1,0 +1,36 @@
+// A value of a type parameter is moved by `y := x` unless the constraint says
+// `copyable`: the body is followed once for every type the parameter admits, and a
+// slice is among them. Nothing here is called with a type that moves, and nothing has
+// to be: the mistake is in the body. With `copyable` the same lines copy.
+package main
+
+func Both[T any](x sink T) (T, T) {
+	y := x
+	return x, y
+}
+
+type Pair[T any] struct {
+	a T
+	b T
+}
+
+func (p sink Pair[T]) Twice() (Pair[T], T) {
+	whole := p
+	return whole, p.a
+}
+
+func Passed[T any](x sink T, keep func(_ sink T)) T {
+	keep(x)
+	return x
+}
+
+func Copies[T copyable](x T) (T, T) {
+	y := x
+	return x, y
+}
+
+func main() {
+	a, b := Both(1)
+	c, d := Copies(2)
+	println(a + b + c + d)
+}

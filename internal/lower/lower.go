@@ -126,6 +126,11 @@ type shown struct {
 
 // Lower returns the MIR of a program. With turns set it is a program for tests: each of
 // its functions starts with a check that fails when its turn has come (PanicInjected).
+//
+// For tables with Probe set it returns the program that is followed for the functions
+// with type parameters and never built: the instances for stand in types with their
+// bodies, and every other function as a signature (see stub). The package variables
+// are given no values in it.
 func Lower(tree syntax.Tree, info check.Info, turns bool) mir.Program {
 	l := lowerer{tree: tree, info: info, turns: turns, pkg: info.Packages[info.Target].Name, globals: map[int32]int32{}}
 	l.prog = mir.Program{File: tree.File, Funcs: []mir.Func{}, Globals: []mir.Global{}, Start: []int32{}, Main: -1, Packages: []mir.Package{}, Files: []mir.File{}}
@@ -259,6 +264,15 @@ func Lower(tree syntax.Tree, info check.Info, turns bool) mir.Program {
 		if cf.Method && cf.Of == 0 {
 			name = l.prefix(cf.Pkg) + "." + info.Types.Name(cf.RecvType) + "." + cf.Name
 		}
+		if cf.Method && cf.Of == 0 && cf.StandIn != 0 {
+			// A method of a stand in type: the stand ins of one type parameter share
+			// its name.
+			first := name
+			for n := 2; instNames[name]; n++ {
+				name = first + "$" + strconv.Itoa(n)
+			}
+			instNames[name] = true
+		}
 		if n, ok := isInit[int32(fi)]; ok {
 			// The init functions of a package share one name in the source, so each
 			// gets a number, in the order they run. No other function can have such
@@ -277,15 +291,18 @@ func Lower(tree syntax.Tree, info check.Info, turns bool) mir.Program {
 			if l.initial(int32(fi)) {
 				l.lits[int32(fi)] = l.lentGlobals(cf.Decl, l.lits[int32(fi)])
 			}
-		} else if len(l.prog.Funcs) != fi && cf.Of == 0 {
+		} else if len(l.prog.Funcs) != fi && cf.Of == 0 && cf.StandIn == 0 {
 			broken("a function the file declares after a signature without a body")
 		}
 		names[int32(fi)] = name
 		l.funcAt = append(l.funcAt, int32(len(l.prog.Funcs)))
 		made := l.signature(name, cf, l.lits[int32(fi)])
-		if root := info.Root(int32(fi)); cf.Of != 0 && root >= 0 && info.Funcs[root].Of != 0 {
-			// What a message says about the function, or about a literal in it.
+		if root := info.Root(int32(fi)); cf.Of != 0 && root >= 0 && info.Funcs[root].Of != 0 && info.Funcs[root].StandIn == 0 {
+			// What a message says about the function, or about a literal in it. An
+			// instance for stand in types is the function as it is written, and a
+			// message about it says no more than that.
 			made.Inst = info.Funcs[root].Name
+			made.Stood = info.Funcs[info.Funcs[root].Of-1].Stood
 			if asked := info.Funcs[root].Asked; asked != 0 {
 				made.Asked = tree.Node(asked).Span
 			}
@@ -304,7 +321,7 @@ func Lower(tree syntax.Tree, info check.Info, turns bool) mir.Program {
 		starts[p] = -1
 	}
 	for _, g := range info.Globals {
-		if starts[g.Pkg] < 0 {
+		if starts[g.Pkg] < 0 && !info.Probe {
 			starts[g.Pkg] = int32(len(l.prog.Funcs))
 			l.prog.Funcs = append(l.prog.Funcs, mir.Func{})
 		}
@@ -312,7 +329,7 @@ func Lower(tree syntax.Tree, info check.Info, turns bool) mir.Program {
 	// Which results a deferred literal is handed through a holder is found first: it says
 	// what the literal takes.
 	for fi, cf := range info.Funcs {
-		if info.Compiled(int32(fi)) && !cf.Extern && len(cf.Defers) > 0 {
+		if info.Compiled(int32(fi)) && info.Bodied(int32(fi)) && !cf.Extern && len(cf.Defers) > 0 {
 			l.handed(int32(fi))
 		}
 	}
@@ -329,8 +346,10 @@ func Lower(tree syntax.Tree, info check.Info, turns bool) mir.Program {
 		switch {
 		case cf.Extern:
 			l.extern(int32(fi))
-		case !cf.Lit && info.Compiled(int32(fi)):
+		case !cf.Lit && info.Compiled(int32(fi)) && info.Bodied(int32(fi)):
 			l.function(int32(fi))
+		case !cf.Lit && info.Compiled(int32(fi)):
+			l.stub(int32(fi))
 		}
 	}
 	// What runs before `main`: the packages one after the other, each one that a
@@ -342,7 +361,7 @@ func Lower(tree syntax.Tree, info check.Info, turns bool) mir.Program {
 			l.prog.Start = append(l.prog.Start, starts[p])
 		}
 		for _, fi := range info.Inits {
-			if info.Funcs[fi].Pkg == int32(p) {
+			if info.Funcs[fi].Pkg == int32(p) && !info.Probe {
 				l.prog.Start = append(l.prog.Start, l.funcAt[fi])
 			}
 		}
@@ -388,6 +407,11 @@ func (l *lowerer) bound() types.Table {
 				broken("an instance of a type whose cleanup method the checker did not ask for: " + T.String(t))
 			}
 		}
+	}
+	if !l.info.Probe {
+		// The stand in types were made for the functions that are followed once, in
+		// a program of their own. This one holds no value of them.
+		T.ForgetStandIns()
 	}
 	return T.Backend()
 }
@@ -512,6 +536,16 @@ func (l *lowerer) extern(fi int32) {
 		Stmts: []mir.Stmt{{Kind: mir.StmtAssign, Rv: mir.RvExtern, Dest: mir.LocalPlace(dest), Span: f.Span}},
 		Term:  mir.Term{Kind: mir.TermReturn, Span: f.Span},
 	}}
+	l.prog.Funcs[l.funcAt[fi]] = f
+}
+
+// stub gives a function that the program being lowered has for its signature alone a
+// body that never returns: one block that goes on at itself. The program that is
+// followed for the stand in instances has every other function so. What calls such a
+// function is followed by what the signature says, as every call is.
+func (l *lowerer) stub(fi int32) {
+	f := l.prog.Funcs[l.funcAt[fi]]
+	f.Blocks = []mir.Block{{Stmts: []mir.Stmt{}, Term: mir.Term{Kind: mir.TermGoto, Then: 0, Span: f.Span}}}
 	l.prog.Funcs[l.funcAt[fi]] = f
 }
 

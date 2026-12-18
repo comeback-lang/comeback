@@ -1,0 +1,32 @@
+// A function literal that is only called borrows the variables it uses, a variable of
+// a type parameter as any other: it is not assigned while the function value is still
+// used, with `copyable` or without.
+package main
+
+func use[T any](x T) {}
+
+func Later[T any](x sink T, y sink T) {
+	v := x
+	show := func() { use(v) }
+	v = y
+	show()
+}
+
+func LaterCopy[T copyable](x T, y T) {
+	v := x
+	show := func() { use(v) }
+	v = y
+	show()
+}
+
+func Before[T any](x sink T, y sink T) {
+	v := x
+	show := func() { use(v) }
+	show()
+	v = y
+	use(v)
+}
+
+func main() {
+	Before(1, 2)
+}

@@ -1,0 +1,61 @@
+error[E0703]: `x` is used after it was moved
+  at fail/generic_body_followed_though_never_called.cb:9:9
+  |
+8 |     y := x
+  |          ~ `x` is moved here
+9 |     return x, y
+  |            ^ `x` holds no value here
+  |
+note: `T` stands for any type its constraint admits, and its constraint does not say `copyable`, so a `T` is moved: each value has one owner, and a value that is moved is no longer where it was
+help: use `x` before it is moved, or read the value afterwards from where it went
+help: or let the constraint say what the function needs: with `T copyable` a `T` is copied, and with `T cloneable` a second value is made by `clone(x)`
+
+error[E0703]: `x` is used after it was moved
+  at fail/generic_body_followed_though_never_called.cb:20:2
+   |
+18 |     y := x
+   |          ~ `x` is moved here
+19 |     y.Close()
+20 |     x.Close()
+   |     ^ `x` holds no value here
+   |
+note: `T` stands for any type its constraint admits, and its constraint does not say `copyable`, so a `T` is moved: each value has one owner, and a value that is moved is no longer where it was
+help: use `x` before it is moved, or read the value afterwards from where it went
+help: or let the constraint say what the function needs: with `T copyable` a `T` is copied, and with `T cloneable` a second value is made by `clone(x)`
+
+error[E0703]: `b.held` is used after it was moved
+  at fail/generic_body_followed_though_never_called.cb:30:16
+   |
+29 |     first := b.held
+   |              ~~~~~~ `b.held` is moved here
+30 |     return first, b.held
+   |                   ^^^^^^ `b.held` holds no value here
+   |
+note: `T` stands for any type its constraint admits, and its constraint does not say `copyable`, so a `T` is moved: each value has one owner, and a value that is moved is no longer where it was
+help: use `b.held` before it is moved, or read the value afterwards from where it went
+help: or let the constraint say what the function needs: with `T copyable` a `T` is copied, and with `T cloneable` a second value is made by `clone(b.held)`
+
+error[E0704]: `held` is used before it has a value
+  at fail/generic_body_followed_though_never_called.cb:37:11
+   |
+36 |         var held T
+   |             ~~~~ `held` is declared here without a value
+37 |         seen := &held
+   |                 ^^^^^ `held` has no value here
+   |
+note: `T` stands for any type its constraint admits, and not every type has a zero value, so `held` holds nothing until it is assigned
+note: where a value may be missing, an optional says so: `T?` has the zero value `none`
+help: assign `held` on every way that leads here, or give it a value where it is declared
+
+error[E0812]: `xs` is changed while `a` borrows from it for writing
+  at fail/generic_body_followed_though_never_called.cb:45:2
+   |
+44 |     a := &xs[0]
+   |          ~~~~~~ `a` borrows `xs` here, to write through it
+45 |     swap(&a, &xs[1])
+   |     ^^^^^^^^^^^^^^^^ `xs` is changed here
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+help: use `a` for the last time before this, or reach the value through `a` until then
+
+cb: found 5 errors; run `cb explain E0703` to read more about the first

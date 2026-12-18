@@ -20,9 +20,12 @@ import (
 // program cb compiles to the rule again, from MIR alone:
 //
 //  1. Nothing is stored as a whole through a parameter of an interface type that the
-//     function is lent for writing.
+//     function is lent for writing, unless the parameter is declared `inout var`: it
+//     is then the caller's variable, of the interface type itself, and what is lent
+//     to it counts as stored as a whole, as in rule 4.
 //  2. Nothing is stored as a whole through a local that stands for a dependent local
-//     of an interface type, and such a local is itself never exchanged or replaced.
+//     of an interface type, and such a local is itself never exchanged, replaced, or
+//     lent to a parameter that is declared `inout var`.
 //
 // A store through a local that stands for another counts for that one, and a store
 // that a function literal makes through a variable it captured counts for the
@@ -323,15 +326,15 @@ func (v *verifier) lends(index int) {
 			// The variable a literal captured, in a function written for a deferred
 			// call: the rules are held where the `defer` statement is.
 			if l.Whole {
-				v.fail("_" + strconv.Itoa(int(at)) + " is marked as a variable that owns its slice, and is what a literal captured")
+				v.fail("_" + strconv.Itoa(int(at)) + " is marked as the caller's variable, and is what a literal captured")
 			}
 			continue
 		}
-		if k >= int(f.Captures) && l.Ref && !l.ReadOnly && T.IsDynamic(l.Type) && stored[at] {
+		if k >= int(f.Captures) && l.Ref && !l.ReadOnly && !l.Whole && T.IsDynamic(l.Type) && stored[at] {
 			v.fail("a whole value is stored through _" + strconv.Itoa(int(at)) + ", an interface value that lends what the caller's value holds")
 		}
-		if l.Whole && (k < int(f.Captures) || !l.Ref || l.ReadOnly || T.Under(l.Type) != types.KindSlice) {
-			v.fail("_" + strconv.Itoa(int(at)) + " is marked as a variable that owns its slice, and is no slice parameter that is lent for writing")
+		if l.Whole && (k < int(f.Captures) || !l.Ref || l.ReadOnly || (T.Under(l.Type) != types.KindSlice && !T.LendsUnder(l.Type))) {
+			v.fail("_" + strconv.Itoa(int(at)) + " is marked as the caller's variable, and is no parameter of a slice or an interface type that is lent for writing")
 		}
 		if k >= int(f.Captures) && l.Ref && !l.ReadOnly && !l.Whole && T.Under(l.Type) == types.KindSlice && stored[at] {
 			v.fail("the slice that _" + strconv.Itoa(int(at)) + " is a window of is replaced, given another length, or lent as the variable that owns it")
@@ -339,7 +342,7 @@ func (v *verifier) lends(index int) {
 	}
 	for at, l := range f.Locals {
 		if l.Whole && l.Kind != LocalParam {
-			v.fail("_" + strconv.Itoa(at) + " is marked as a variable that owns its slice, and is no parameter")
+			v.fail("_" + strconv.Itoa(at) + " is marked as the caller's variable, and is no parameter")
 		}
 	}
 	// bits returns the dependent local that a place is the whole of, when the local
@@ -370,6 +373,10 @@ func (v *verifier) lends(index int) {
 			v.fail("_" + strconv.Itoa(int(b)) + ", a window, is lent to " + to + " as the variable that owns the slice")
 		} else if b >= 0 && len(arg.Value.Place.Proj) > 0 {
 			v.fail("what _" + strconv.Itoa(int(b)) + ", " + what(b) + ", holds is lent to " + to + " as the variable that owns the slice")
+		} else if b >= 0 {
+			// An interface value that was made to lend a value of another type: the
+			// function would store its new value there, and free what it finds.
+			v.fail("_" + strconv.Itoa(int(b)) + ", " + what(b) + ", is lent to " + to + " as the caller's variable")
 		}
 	}
 	captured := func(callee int32, args []Arg) {

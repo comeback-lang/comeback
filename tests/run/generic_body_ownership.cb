@@ -108,6 +108,16 @@ func passed[T any](x T) {
 	show(x)
 }
 
+// A literal that is only called borrows `v` up to the last use of the function value:
+// after that `v` is assigned again.
+func shown[T any](x sink T, y sink T) T {
+	v := x
+	once := func() { show(v) }
+	once()
+	v = y
+	return v
+}
+
 func main() {
 	var absent Num = nothing[Num]()
 	println(absent == none)
@@ -161,4 +171,5 @@ func main() {
 	println(len(m))
 	passed[Res](other)
 	passed[int](1)
+	println(len(shown[[]int]([]int{1}, []int{2, 3})), shown(4, 5))
 }

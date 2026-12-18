@@ -1,0 +1,97 @@
+package main
+
+type Shape interface {
+	Area() int
+}
+
+type Sq struct {
+	n int
+}
+
+func (s Sq) Area() int {
+	return s.n * s.n
+}
+
+type Tri struct {
+	n   int
+	tag []int
+}
+
+func (t Tri) Area() int {
+	return t.n
+}
+
+type Res struct {
+	name string
+}
+
+func (r Res) Area() int {
+	return 7
+}
+
+func (r inout Res) cleanup() {
+	println("closed", r.name)
+}
+
+type Box struct {
+	held Shape
+}
+
+func reset(s inout var Shape) {
+	s = Tri{n: 1, tag: []int{1, 2, 3}}
+}
+
+func pass(s inout var Shape) {
+	reset(&s)
+}
+
+func look(s inout Shape) int {
+	return s.Area()
+}
+
+func both(s inout var Shape) int {
+	return look(&s)
+}
+
+func Set[T any](dst inout T, v sink T) {
+	dst = v
+}
+
+func Swap[T any](a inout T, b inout T) {
+	swap(&a, &b)
+}
+
+func Put[T any](dst inout T, v sink T) T {
+	return replace(&dst, v)
+}
+
+func main() {
+	var s Shape = Sq{n: 3}
+	reset(&s)
+	println(s.Area())
+	var r Shape = Res{name: "first"}
+	pass(&r)
+	println(r.Area(), both(&r))
+	b := Box{held: Res{name: "boxed"}}
+	reset(&b.held)
+	println(b.held.Area())
+	xs := []Shape{Sq{n: 2}, Res{name: "in slice"}}
+	reset(&xs[1])
+	println(xs[0].Area(), xs[1].Area())
+	var t Shape = Res{name: "set"}
+	Set(&t, Sq{n: 5})
+	println(t.Area())
+	var u Shape = Res{name: "u"}
+	Swap(&t, &u)
+	println(t.Area(), u.Area())
+	old := Put(&t, Res{name: "put"})
+	println(old.Area(), t.Area())
+	var a any = 1
+	Set[any](&a, "text")
+	if v := a.(string) {
+		println(v)
+	}
+	f := reset
+	f(&u)
+	println(u.Area())
+}

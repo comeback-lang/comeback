@@ -1,0 +1,24 @@
+error[E0812]: `xs` is changed while `a` borrows from it for writing
+  at fail/generic_body_mistake_found_once.cb:15:2
+   |
+14 |     a := &xs[0]
+   |          ~~~~~~ `a` borrows `xs` here, to write through it
+15 |     swap(&a, &xs[1])
+   |     ^^^^^^^^^^^^^^^^ `xs` is changed here
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+help: use `a` for the last time before this, or reach the value through `a` until then
+
+error[E0704]: `y` is used before it has a value
+  at fail/generic_body_mistake_found_once.cb:20:7
+   |
+19 |     var y T
+   |         ~ `y` is declared here without a value
+20 |     w := &y
+   |          ^^ `y` has no value here
+   |
+note: `T` stands for any type its constraint admits, and not every type has a zero value, so `y` holds nothing until it is assigned
+note: where a value may be missing, an optional says so: `T?` has the zero value `none`
+help: assign `y` on every way that leads here, or give it a value where it is declared
+
+cb: found 2 errors; run `cb explain E0812` to read more about the first

@@ -1,9 +1,8 @@
 package main
 
-// What a function with type parameters does with its values is followed once for each
-// list of type arguments. A mistake that several of the functions make is one
-// message, which names them and shows the list that asked for the first; one that
-// only some type arguments make names those.
+// What a function with type parameters does with its values is followed once, for the
+// function, whatever the program calls it with and whether it calls it at all. A
+// mistake is one message, about the body, in terms of the type parameter.
 type Res struct {
 	id int
 }

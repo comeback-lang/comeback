@@ -1,6 +1,7 @@
 package build
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -773,5 +774,108 @@ func main() {
 	}
 	if found[1].Code != diag.UsedAfterMove {
 		t.Errorf("the second message is %s, want %s", found[1].Code, diag.UsedAfterMove)
+	}
+}
+
+// TestFindingInAnInstanceIsAMistakeOfCb plants a use after a move in the function that
+// is made for one list of type arguments. The body of the function with type
+// parameters was followed for every type and passed, so what the ownership checker
+// finds in the instance is reported as a mistake of cb: by its code, with the instance
+// named and the finding kept in a note.
+func TestFindingInAnInstanceIsAMistakeOfCb(t *testing.T) {
+	const text = `package main
+
+func Keep[T any](x sink T) T {
+	y := x
+	return y
+}
+
+func main() {
+	xs := Keep([]int{1, 2})
+	println(len(xs))
+}
+`
+	prog, found := load.Single(source.New("keep.cb", text), target.Native)
+	program, _, diags := front(prog, found, target.Native, true, false, []string{})
+	if len(diags) > 0 {
+		t.Fatalf("the front end rejects the program: %s", diags[0].Message)
+	}
+	planted := false
+	for i := range program.Funcs {
+		f := program.Funcs[i]
+		if f.Inst != "Keep[[]int]" {
+			continue
+		}
+		if !f.Stood {
+			t.Fatalf("the instance is not marked as one of a function that was followed on stand in types")
+		}
+		for b := range f.Blocks {
+			for s := range f.Blocks[b].Stmts {
+				st := f.Blocks[b].Stmts[s]
+				if st.Kind == mir.StmtAssign && st.Rv == mir.RvUse && st.A.Kind == mir.OperandMove && f.Locals[st.A.Place.Root].Name == "y" {
+					// `return y` becomes `return x`, after `y := x`.
+					st.A.Place.Root = f.Params[0]
+					program.Funcs[i].Blocks[b].Stmts[s] = st
+					planted = true
+				}
+			}
+		}
+	}
+	if !planted {
+		t.Fatalf("no move of `y` was found in the instance to plant the mistake in")
+	}
+	_, found = checked(program)
+	if len(found) != 1 {
+		t.Fatalf("want one message, got %d: %v", len(found), found)
+	}
+	d := found[0]
+	if d.Code != diag.InternalError || !strings.Contains(d.Message, "while checking a function with type parameters") {
+		t.Fatalf("want the mistake of cb, got %s: %s", d.Code, d.Message)
+	}
+	notes := strings.Join(d.Notes, "\n")
+	if !strings.Contains(notes, "`Keep[[]int]`") || !strings.Contains(notes, "`x` is used after it was moved") {
+		t.Fatalf("the notes do not name the instance and the finding:\n%s", notes)
+	}
+}
+
+// TestStandInsLeaveTheProgramAsItIs builds every run case that has a function with type
+// parameters twice, with the program that is followed for the stand in instances and
+// without it, and compares the two: what is lowered to be followed and given up changes
+// nothing in what is compiled.
+func TestStandInsLeaveTheProgramAsItIs(t *testing.T) {
+	paths, err := filepath.Glob(filepath.Join("..", "..", "tests", "run", "*.cb"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	compared := 0
+	for _, path := range paths {
+		text, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(text), "[T ") && !strings.Contains(string(text), " any]") {
+			continue
+		}
+		with := loweredAt(t, path)
+		noStandIns = true
+		without := loweredAt(t, path)
+		noStandIns = false
+		if a, b := mir.Text(with), mir.Text(without); a != b {
+			t.Errorf("%s: the program differs when the stand in instances are followed first", path)
+			continue
+		}
+		first, problems := checked(with)
+		second, more := checked(without)
+		if len(problems) > 0 || len(more) > 0 {
+			t.Errorf("%s: the program is refused after lowering", path)
+			continue
+		}
+		if mir.Text(first) != mir.Text(second) {
+			t.Errorf("%s: the program with its frees differs when the stand in instances are followed first", path)
+		}
+		compared++
+	}
+	if compared < 30 {
+		t.Fatalf("only %d programs were compared", compared)
 	}
 }

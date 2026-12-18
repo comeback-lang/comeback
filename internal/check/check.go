@@ -330,6 +330,11 @@ type Func struct {
 	Open  bool
 	Live  bool
 	Asked int32
+	// Stood is set for a template whose body is followed on stand in types, once for
+	// the function. StandIn is set for the entries that are made for that: see
+	// StandInBody and StandInReached. No code is made for them.
+	Stood   bool
+	StandIn uint8
 }
 
 // Template reports whether a function is declared with type parameters: checked as it
@@ -431,6 +436,11 @@ type Global struct {
 // Info is what the checker learned about a file, for the passes that follow. The slices
 // TypeOf, ValueOf, Ref, Sel, Aux and Calls are indexed by syntax node.
 type Info struct {
+	// Probe is set for the copy of the tables that the stand in instances are lowered
+	// from: a program that is followed and given up, in which those instances have
+	// their bodies and every other function has its signature alone (see Compiled and
+	// Bodied).
+	Probe   bool
 	Types   types.Table
 	Objects []Object
 	Funcs   []Func
@@ -722,6 +732,8 @@ type checker struct {
 	// interface type: whether the borrow may stand for a value that is only lent is
 	// known when every function has been checked.
 	wholes []wholeWrite
+	// wholesAsked are the `inout var` marks on types that were still being declared.
+	wholesAsked []wholeAsked
 	// renewals has each way a method gives its receiver a new value, and each call of
 	// a method on the receiver of another, for the cleanup methods that call them:
 	// which methods do is known when every function has been checked.
@@ -820,8 +832,11 @@ type checker struct {
 	// position in gdecls plus one. A type declared in a function is found by its name
 	// and the block that declares it (see localGeneric).
 	gdecls []genericDecl
-	gAt    map[string]int32
-	gSel   map[int32]int32
+	// standInEnum is the closed enum without a member of the value 0 that the copy
+	// types among the stand ins hold (see standin.go).
+	standInEnum types.Type
+	gAt         map[string]int32
+	gSel        map[int32]int32
 	// unsized holds the calls of `unsafe.Sizeof`, `Alignof` and `Offsetof` that are no
 	// constants because they ask about a type parameter, with the text that names it.
 	unsized []unsizedCall
@@ -1172,6 +1187,7 @@ func checkAll(tree syntax.Tree, packages []Package, imports []Import, goal int, 
 	c.narrowedWindows()
 	c.ofParameter()
 	c.ownerCuts()
+	c.wholesLate()
 	c.lentWholes()
 	c.renewingCalls()
 	c.wantedVars()

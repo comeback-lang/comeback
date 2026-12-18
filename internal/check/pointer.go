@@ -577,7 +577,8 @@ func (c *checker) exchanged(arg int32, name string) operand {
 // lender reports whether a variable is an interface value that only lends what it
 // holds: an `inout` parameter of an interface type, which has the caller's value under
 // the interface and not the caller's variable, or a variable that sees what another
-// value holds as an interface type, under `&`.
+// value holds as an interface type, under `&`. A parameter that is declared `inout var`
+// is the caller's variable, and no lender.
 func (c *checker) lender(obj int32) bool {
 	if obj == 0 {
 		return false
@@ -586,7 +587,7 @@ func (c *checker) lender(obj int32) bool {
 	if o.Kind != ObjVar || !c.info.Types.IsDynamic(o.Type) {
 		return false
 	}
-	return (o.Param && o.Mode == types.ModeInout) || o.Seen || (o.Borrow && c.seenFrom(o.From))
+	return (o.Param && o.Mode == types.ModeInout && !o.Whole) || o.Seen || (o.Borrow && c.seenFrom(o.From))
 }
 
 // askedToGrow reports an interface value that only lends what it holds and is asked,
@@ -725,10 +726,28 @@ func (c *checker) lentSeen(node int32, held int32, seen types.Type, doing string
 	c.report(d)
 }
 
+// lentGiven reports a borrow that is changed as a whole and that an assignment gave
+// what an assertion found, seen as a set of methods: at is the value it was given, and
+// held the value that was asked.
+func (c *checker) lentGiven(w wholeWrite, at int32, held int32) {
+	b := c.info.Objects[w.borrow]
+	t := c.typeName(b.Type)
+	source := c.text(held)
+	d := diag.Diagnostic{
+		Code:    diag.WindowLength,
+		Message: "`" + b.Name + "` may lend what `" + source + "` holds, seen as a `" + t + "`, and cannot be " + w.doing,
+		Primary: diag.Label{Span: c.span(w.node), Text: "what `" + source + "` holds lives in a place that another `" + t + "` may not fit in"},
+		Related: []diag.Label{{Span: c.span(at), Text: "`" + b.Name + "` is given what `" + source + "` holds here, as a `" + t + "`"}},
+		Notes:   []string{"a borrow of what a value holds under an interface type reaches the value where it is: its methods can be called, also those that change it, and it can be passed on; it cannot be replaced, since the place it lives in holds only the types it was declared for, and another `" + t + "` may be of none of them"},
+	}
+	d.Help = c.storeHelp(held)
+	c.report(d)
+}
+
 // storeHelp says how another value is stored in a value that an assertion asked: by an
 // assignment to it, where it can be assigned. A parameter that only lends the caller's
-// value cannot, and the way out of that is named in its place; a variable that is
-// itself a view has none.
+// value cannot, and the two ways out of that are named in its place; a variable that is
+// itself a view has neither.
 func (c *checker) storeHelp(held int32) []string {
 	source := c.text(held)
 	if inner := c.bare(held); c.tree.Node(inner).Kind == syntax.NodeIdent {
@@ -737,7 +756,11 @@ func (c *checker) storeHelp(held int32) []string {
 			if !o.Param {
 				return []string{}
 			}
-			return []string{"`" + o.Name + "` lends the caller's value itself: to give the caller another value, return it, and let the caller assign it"}
+			t := c.typeName(o.Type)
+			return []string{
+				"`" + o.Name + "` lends the caller's value itself: to give the caller another value, return it, and let the caller assign it",
+				"or declare `" + o.Name + "` as `inout var " + t + "`: the caller then lends a variable of type `" + t + "` itself, which `" + o.Name + " = ...` gives another value",
+			}
 		}
 	}
 	return []string{"to store another value, assign to `" + source + "` itself: `" + source + " = ...`"}
@@ -759,9 +782,19 @@ func (c *checker) lentWholes() {
 			for _, b := range c.binds {
 				if b.borrow == queue[at] {
 					sources = append(sources, b.source)
+					if held, _, viewed := c.seenHere(b.at); viewed && found == 0 {
+						// Given, by an assignment, what an assertion found as a set
+						// of methods: the borrow is then an interface value that is
+						// lent, whatever the value that was asked.
+						c.lentGiven(w, b.at, held)
+						found = -1
+					}
 				}
 			}
 			for _, s := range sources {
+				if found != 0 {
+					break
+				}
 				if s == 0 || seen[s] || !T.IsDynamic(c.info.Objects[s].Type) {
 					continue
 				}
@@ -775,7 +808,7 @@ func (c *checker) lentWholes() {
 				}
 			}
 		}
-		if found != 0 {
+		if found > 0 {
 			c.lentWhole(w.node, w.borrow, found, w.doing)
 		}
 	}
@@ -800,7 +833,10 @@ func (c *checker) lentWhole(node int32, through int32, lender int32, doing strin
 		d.Primary = diag.Label{Span: c.span(node), Text: "the caller's variable may be of a type that another `" + t + "` does not fit in"}
 		d.Related = append(d.Related, diag.Label{Span: c.span(o.Ident), Text: name + " is an `inout` " + c.what(lender) + " of an interface type"})
 		d.Notes = []string{"an `inout` " + c.what(lender) + " of an interface type borrows the caller's value under the interface: the caller may have lent a variable of any type that implements `" + t + "`, so the methods of the value can be called and it can be passed on, and it cannot be replaced by a value of another type"}
-		d.Help = []string{"to give the caller another value, return it, and let the caller assign it: `x = f(...)`"}
+		d.Help = []string{
+			"to give the caller another value, return it, and let the caller assign it: `x = f(...)`",
+			"to change the caller's variable where it is, declare " + name + " as `inout var " + t + "`: the caller then lends a variable of type `" + t + "` itself, and no value of another type under the interface",
+		}
 		c.report(d)
 		return
 	}

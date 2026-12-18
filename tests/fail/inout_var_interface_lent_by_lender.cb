@@ -1,0 +1,52 @@
+package main
+
+// A parameter of an interface type that is declared `inout var` is the caller's
+// variable. An interface value that only lends what it holds is no variable of the
+// interface type: an `inout` parameter without `var`, a borrow of one, and a local that
+// sees a value of another type under the interface.
+type Shape interface {
+	Area() int
+}
+
+type Sq struct {
+	n int
+}
+
+func (s Sq) Area() int {
+	return s.n * s.n
+}
+
+func reset(s inout var Shape) {
+	s = Sq{n: 1}
+}
+
+func Set[T any](dst inout T, v sink T) {
+	dst = v
+}
+
+func viaParameter(s inout Shape) {
+	reset(&s)
+}
+
+func viaTypeParameter(s inout Shape) {
+	Set(&s, Sq{n: 2})
+}
+
+func viaBorrow(s inout Shape) {
+	b := &s
+	reset(&b)
+}
+
+func viaLocal() {
+	q := Sq{n: 2}
+	var v Shape = &q
+	reset(&v)
+}
+
+func viaFunctionValue(s inout Shape) {
+	f := reset
+	f(&s)
+}
+
+func main() {
+}

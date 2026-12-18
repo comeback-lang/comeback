@@ -72,15 +72,25 @@ func (c *checker) varSpan(from int, to int) source.Span {
 	return source.Span{Start: from + at, End: end}
 }
 
-// wholeSlice checks `inout var` on a parameter or a receiver: the type is a slice.
-// what is "parameter" or "receiver", name the name it was given, or nothing. from and
-// to are where the mode stands. It reports whether the mark holds.
+// wholeSlice checks `inout var` on a parameter or a receiver: the type is a slice, or
+// an interface type, whose `inout` without the word lends the caller's value under the
+// interface and not the caller's variable. what is "parameter" or "receiver", name the
+// name it was given, or nothing. from and to are where the mode stands. It reports
+// whether the mark holds.
 func (c *checker) wholeSlice(t types.Type, what string, name string, from int, to int) bool {
 	T := &c.info.Types
 	if t == types.Invalid {
 		return false
 	}
-	if T.Under(t) == types.KindSlice {
+	c.resolveNamed(t)
+	if T.Kind(t) == types.KindNamed && T.Underlying(t) == types.Invalid {
+		// A type that is being declared, and names itself in its own declaration, as
+		// an interface type does in a method it lists: what it is declared as is
+		// known when the declarations are done, and the question is asked then.
+		c.wholesAsked = append(c.wholesAsked, wholeAsked{t: t, what: what, name: name, from: from, to: to})
+		return true
+	}
+	if T.Under(t) == types.KindSlice || T.LendsUnder(t) {
 		return true
 	}
 	at := c.varSpan(from, to)
@@ -91,29 +101,51 @@ func (c *checker) wholeSlice(t types.Type, what string, name string, from int, t
 	}
 	d := diag.Diagnostic{
 		Code:    diag.VarNotSlice,
-		Message: "`inout var` is for a slice, and " + subject + " is " + c.a(t),
+		Message: "`inout var` is for a slice or an interface type, and " + subject + " is " + c.a(t),
 		Primary: diag.Label{Span: word, Text: "`inout` lends the variable already"},
-		Notes:   []string{"`inout` lends a value of any type but a slice as the variable that holds it, and the function may assign it as a whole; only a slice needs `var`, because an `inout` slice without it is a window, which may be a part of the caller's slice"},
+		Notes:   []string{"`inout` lends a value of any other type as the variable that holds it, and the function may assign it as a whole. A slice and an interface value need `var` for that: an `inout` slice without it is a window, which may be a part of the caller's slice, and an `inout` interface value without it holds the caller's value where it is, which may be of any type that implements the interface"},
 		Fixes:   []diag.Fix{{Span: at, Replacement: "", Text: "remove `var`"}},
 	}
 	if T.Under(t) == types.KindParam {
 		// A type parameter whose set has no one underlying type: `inout` lends the
 		// variable whatever the type stands for, a slice included.
 		name := c.typeName(t)
-		d.Message = "`inout var` is for a type that is known to be a slice, and " + subject + " is " + c.a(t)
+		d.Message = "`inout var` is for a type that is known to be a slice or an interface type, and " + subject + " is " + c.a(t)
 		d.Notes = []string{"`inout " + name + "` lends the variable for every type `" + name + "` may stand for, and the function may assign it as a whole: a caller with a slice lends the variable that owns it, as `inout var` asks for a slice type that is written out", "only a type parameter whose constraint gives every type one underlying type that is a slice, as `~[]int` does, has the two forms of a slice: `inout` for a window and `inout var` for the variable"}
 		if label, ok := c.declaredParam(t); ok {
 			d.Related = append(d.Related, label)
 		}
 	}
-	if T.IsDynamic(t) && !T.IsUnion(t) {
-		// An interface value that is lent holds the caller's value where it is: it
-		// is not the caller's variable, and the word `var` would not make it one.
-		d.Primary.Text = "`var` asks for the variable that owns a slice, and this is an interface value"
-		d.Notes = []string{"an `inout` parameter of an interface type is lent the value the caller keeps, under the methods of the interface: those listed as `inout` may change it, and the parameter is not assigned as a whole. To let a method grow a slice through the interface, list that method as `inout var` in the interface"}
+	if T.IsUnion(t) {
+		// A closed union is written as an interface and held as a value.
+		d.Message = "`inout var` is for a slice or an interface type, and " + subject + " is " + c.a(t) + ", which is a closed union"
+		d.Notes = []string{"a value of a closed union is kept in the variable itself, as a struct is: `inout` lends that variable, and the function may assign it as a whole. Every other interface type is different: a caller may lend a value of any type that fits it, so `var` is what asks for a variable of the interface type itself"}
 	}
 	c.report(d)
 	return false
+}
+
+// wholeAsked is an `inout var` on a type that was still being declared where the word
+// was read.
+type wholeAsked struct {
+	t        types.Type
+	what     string
+	name     string
+	from, to int
+}
+
+// wholesLate asks wholeSlice again for the types that were being declared.
+func (c *checker) wholesLate() {
+	asked := c.wholesAsked
+	c.wholesAsked = []wholeAsked{}
+	for _, w := range asked {
+		if c.info.Types.Underlying(w.t) != types.Invalid {
+			if len(c.fileScopes) > 0 {
+				c.enterFile(int32(c.tree.File.Index(w.from)))
+			}
+			c.wholeSlice(w.t, w.what, w.name, w.from, w.to)
+		}
+	}
 }
 
 // paramMode returns the mode of the parameter that argument i of a call goes to.
@@ -1333,6 +1365,10 @@ func (c *checker) ranged(root int32) bool {
 func (c *checker) lentTo(x *operand, param int32, context string, decl int32) {
 	T := &c.info.Types
 	o := c.info.Objects[param]
+	if o.Type != types.Invalid && o.Whole && T.LendsUnder(o.Type) {
+		c.lentVariable(x, param, context, decl)
+		return
+	}
 	if o.Type == types.Invalid || T.Under(o.Type) != types.KindSlice || T.Under(x.typ) != types.KindSlice {
 		return
 	}
@@ -1366,6 +1402,54 @@ func (c *checker) lentTo(x *operand, param int32, context string, decl int32) {
 	}
 	c.wholeNeeded(*x, c.operandOf(x.node), context+" is `inout var`", declared, "a function that only writes elements needs no `var`: "+context+" can then be declared `inout`, and takes a window")
 	x.mode = modeInvalid
+}
+
+// lentVariable checks what is lent to a parameter of an interface type that is declared
+// `inout var`, or that an instance has for an `inout T` whose T stands for the interface
+// type: the function may give the caller's variable another value of the interface, so
+// what is lent is a variable of the interface type itself. A variable of a type that
+// implements the interface is none, and neither is an interface value that only lends
+// what it holds.
+func (c *checker) lentVariable(x *operand, param int32, context string, decl int32) {
+	T := &c.info.Types
+	o := c.info.Objects[param]
+	inner := c.operandOf(x.node)
+	written, byArgument := c.wholeByArgument(param)
+	if c.info.Conv[x.node] != 0 {
+		// The value would be lent under the interface, where it is.
+		c.info.Conv[x.node] = 0
+		t := c.typeName(o.Type)
+		primary := "`" + c.text(inner) + "` holds " + c.a(x.typ) + " alone, and the function may store any `" + t + "` in what it is lent"
+		if T.IsDynamic(x.typ) {
+			// Another interface type: what it holds may fit, and the variable is of
+			// one type all the same.
+			primary = "`" + c.text(inner) + "` is a variable of type `" + c.typeName(x.typ) + "`, and what the function is lent is a variable of type `" + t + "`: a variable has one type"
+		}
+		d := diag.Diagnostic{
+			Code:    diag.WrongType,
+			Message: "`" + c.text(x.node) + "` lends " + c.a(x.typ) + ", and " + context + " takes a variable of type `" + t + "`",
+			Primary: diag.Label{Span: c.span(x.node), Text: primary},
+			Notes:   []string{"a parameter of an interface type that is declared `inout var` is the caller's variable, which the function may give another value: the variable has to be of the interface type itself, so that every value the function may store fits in it"},
+			Help:    []string{"declare a variable of type `" + t + "`, and lend that"},
+		}
+		if byArgument {
+			d.Notes = []string{"`inout " + T.String(written) + "` is the caller's variable for every type `" + T.String(written) + "` may stand for, and the function may give it another value: here `" + T.String(written) + "` stands for `" + t + "`, so the variable has to be of that type itself, and every value the function may store then fits in it"}
+			if decl != 0 {
+				d.Related = append(d.Related, diag.Label{Span: c.span(decl), Text: "declared `inout " + T.String(written) + "` here, with a type parameter that stands for `" + t + "` in this call"})
+			}
+		} else {
+			if decl != 0 {
+				d.Related = append(d.Related, diag.Label{Span: c.span(decl), Text: "declared `inout var` here: the function may give it another value"})
+			}
+			d.Help = append(d.Help, "a function that only calls the methods of the value needs no `var`: "+context+" can then be declared `inout`, and takes a value of any type that implements `"+t+"`")
+		}
+		c.report(d)
+		x.mode = modeInvalid
+		return
+	}
+	if c.lentInterface(inner, *x, "lent as the variable that holds it") {
+		x.mode = modeInvalid
+	}
 }
 
 // wholeByArgument reports whether a parameter of an instance takes the whole slice
@@ -2783,13 +2867,14 @@ type selfWindow struct {
 // whichever parameter the function reaches it, and however deep: an element of a
 // `[][]int`, a field of a struct, what a pointer owns (ruling of 2026-12-12). A
 // parameter of a copy type is not lent: it is a copy of the function's own, which the
-// function may change.
+// function may change. Neither is one of a type that is a copy type for some of the
+// types its type parameters admit: the body is right for each of them.
 func (c *checker) lentBeside(other int32, param int32) bool {
 	if other == 0 {
 		return false
 	}
 	o := c.info.Objects[other]
-	return o.Kind == ObjVar && o.Param && o.Func != -1 && o.Func == c.info.Objects[param].Func && o.Mode == types.ModeDefault && o.Type != types.Invalid && !c.info.Types.IsCopy(o.Type)
+	return o.Kind == ObjVar && o.Param && o.Func != -1 && o.Func == c.info.Objects[param].Func && o.Mode == types.ModeDefault && o.Type != types.Invalid && !c.info.Types.MayCopy(o.Type)
 }
 
 // rebindParameter checks `p = r` for a slice parameter in the default mode. The
@@ -2910,6 +2995,9 @@ func (c *checker) notOfItself(l int32, r int32, obj int32, other int32, at int32
 				d.Related = append(d.Related, diag.Label{Span: c.span(s.Ident), Text: name + " is declared `sink`: the function owns it, and frees it when it returns"})
 			case s.Mode == types.ModeDefault && s.Type != types.Invalid && c.info.Types.IsCopy(s.Type):
 				d.Related = append(d.Related, diag.Label{Span: c.span(s.Ident), Text: name + " is a copy of the function's own: the function may change it"})
+			case s.Mode == types.ModeDefault && s.Type != types.Invalid && c.info.Types.MayCopy(s.Type):
+				d.Related = append(d.Related, diag.Label{Span: c.span(s.Ident), Text: name + " is " + c.a(s.Type) + ", a copy type for some type arguments: " + name + " is then a copy of the function's own, which goes away when the function returns"})
+				d.Notes = append(d.Notes, "a parameter in the default mode is lent by the caller only when its type is moved. The body of a function with type parameters is checked once, for every type they admit, so "+name+" counts as lent only if "+c.a(s.Type)+" is moved for every type argument")
 			}
 		}
 	}

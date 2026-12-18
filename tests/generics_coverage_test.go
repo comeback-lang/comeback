@@ -139,7 +139,7 @@ var genericBodies = []bodyRule{
 	{
 		section: bodies, rule: "`y := x` moves, and with `copyable` it copies",
 		accepts: []use{{"generic_body_ownership", "y := x\n\treturn y"}, {"generic_body_ownership", "z := x\n\treturn y, z"}},
-		later:   "a value used after it was moved is found by the ownership pass, which reads generic bodies in the stage on ownership",
+		fails:   []string{"generic_body_value_used_after_move"},
 	},
 	{
 		section: bodies, rule: "A loop over a `[]T` lends each element with `range &xs`",
@@ -169,7 +169,7 @@ var genericBodies = []bodyRule{
 	{
 		section: bodies, rule: "A variable of type `T` is assigned before it is used",
 		accepts: []use{{"generic_body_ownership", "var y T\n\ty = x"}},
-		later:   "a variable read before it has a value is found by the ownership pass, which reads generic bodies in the stage on ownership",
+		fails:   []string{"generic_body_variable_used_before_value"},
 	},
 	{
 		section: bodies, rule: "`y := x` with `y` never used is an error",
@@ -178,12 +178,23 @@ var genericBodies = []bodyRule{
 	},
 	{
 		section: bodies, rule: "A variable that a function literal captured is not assigned afterwards",
-		later: "the rule is the ownership pass's, which reads generic bodies in the stage on ownership",
+		accepts: []use{{"generic_body_ownership", "once()\n\tv = y"}},
+		fails:   []string{"generic_body_captured_variable_assigned"},
 	},
 	{
 		section: bodies, rule: "A borrow of a `T` is not stored in an interface value, and a `T` is passed to a parameter of type `any`",
 		accepts: []use{{"generic_body_ownership", "show(x)"}},
 		fails:   []string{"generic_borrow_stored_in_interface"},
+	},
+	{
+		section: bodies, rule: "What a function with type parameters does with its values is followed once, for every type its type parameters admit, whether the program calls the function or not; a mistake is one message about the body, in terms of the type parameter",
+		accepts: []use{{"generic_body_ownership", "exchanged[Res](&r, &other)"}, {"generic_body_ownership", "set[[]int](&list, []int{4, 5, 6})"}},
+		fails:   []string{"generic_body_mistake_found_once", "generic_body_followed_though_never_called"},
+	},
+	{
+		section: bodies, rule: "A type parameter has a zero value only when every type of its set has one: a variable of it holds nothing until it is assigned",
+		accepts: []use{{"gentype_arguments_in_expression", "func Zero[T ~int | ~float64]() T {"}, {"inference_constants_come_last", "var zero T"}},
+		fails:   []string{"generic_body_zero_value_of_type_parameter"},
 	},
 
 	// ---- What else the checker decides about a generic body.
@@ -236,6 +247,21 @@ var genericBodies = []bodyRule{
 		section: reading, rule: "A switch on a type parameter that may stand for a closed enum has a `default`",
 		accepts: []use{{"generic_body_operators", "switch a {\n\tcase b:\n\t\treturn 1\n\tdefault:"}, {"generic_body_operators", "switch n {\n\tcase m:"}},
 		fails:   []string{"generic_switch_needs_default"},
+	},
+	{
+		section: reading, rule: "What an interface value holds is borrowed as a type parameter only when the parameter stands for no interface type",
+		accepts: []use{{"generic_held_value_borrowed_with_terms", "v := &e.(N) or {"}, {"generic_held_value_borrowed_with_terms", "v := &e.(S) or {"}},
+		fails:   []string{"generic_held_value_borrowed_as_type_parameter"},
+	},
+	{
+		section: reading, rule: "A parameter whose type is copied for some type arguments is no value the caller lent for the whole call",
+		accepts: []use{{"generic_held_value_borrowed_with_terms", "q = g.cells[1:]"}},
+		fails:   []string{"generic_window_of_parameter_copied_for_some_types"},
+	},
+	{
+		section: reading, rule: "A method that a constraint lists as `inout var` is called on a value of the type parameter that is lent for writing",
+		accepts:     []use{{"generic_held_value_borrowed_with_terms", "x.Push(1)"}},
+		onlyAccepts: "the rule refuses nothing of its own: a value that is only read is refused as for every `inout` method",
 	},
 	{
 		section: reading, rule: "`*T` and `! E` between the brackets of a type argument are read as types",
@@ -303,9 +329,9 @@ var instanceRules = []bodyRule{
 		onlyAccepts: "the rule is about which function a list names once the program is built; it refuses nothing",
 	},
 	{
-		section: instances, rule: "What a function does with its values is followed in each instance, and a mistake found there is reported once, with the instances it was found in",
-		accepts: []use{{"generic_body_ownership", "exchanged[Res](&r, &other)"}, {"generic_body_ownership", "set[[]int](&list, []int{4, 5, 6})"}},
-		fails:   []string{"instance_mistake_found_in_instances"},
+		section: instances, rule: "`inout T` is the caller's variable for every type argument: for an interface type it is a variable of that type itself, as `inout var` says where the type is written",
+		accepts: []use{{"inout_var_interface_parameter", "Set(&t, Sq{n: 5})"}, {"inout_var_interface_parameter", "Swap(&t, &u)"}, {"inout_var_interface_parameter", "Set[any](&a, \"text\")"}},
+		fails:   []string{"inout_type_parameter_lent_value_under_interface", "inout_var_interface_lent_by_lender"},
 	},
 	{
 		section: instances, rule: "A method deferred through a type parameter is never handed a panic by `recover`",
@@ -736,12 +762,13 @@ func TestEveryRuleOnGenericBodiesHasItsCases(t *testing.T) {
 			}
 		}
 	}
-	// The rule on operations names nineteen things, and the rule on bodies ten.
+	// The rule on operations names nineteen things, and the rule on bodies ten; two
+	// more say how a body is followed: once, and with no zero value taken for granted.
 	if counts[operations] != 19 {
 		t.Errorf("%s: %d rules, want 19", operations, counts[operations])
 	}
-	if counts[bodies] != 10 {
-		t.Errorf("%s: %d rules, want 10", bodies, counts[bodies])
+	if counts[bodies] != 12 {
+		t.Errorf("%s: %d rules, want 12", bodies, counts[bodies])
 	}
 	entries, err := os.ReadDir("fail")
 	if err != nil {

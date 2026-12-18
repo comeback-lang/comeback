@@ -1,0 +1,71 @@
+// A type parameter whose constraint lists its types stands for no interface type, so
+// what an interface value holds is borrowed as it, where it is.
+package main
+
+func bump[N ~int | ~int64](e inout any, by N) bool {
+	v := &e.(N) or {
+		return false
+	}
+	v += by
+	return true
+}
+
+func put[S ~[]int](e inout var any, s S) bool {
+	v := &e.(S) or {
+		return false
+	}
+	for i, x := range s {
+		if i < len(v) {
+			v[i] = x
+		}
+	}
+	return true
+}
+
+type Grower interface {
+	inout var Push(x int)
+}
+
+type Stack []int
+
+func (s inout var Stack) Push(x int) {
+	s = append(s, x)
+}
+
+type Count struct{ n int }
+
+func (c inout Count) Push(x int) {
+	c.n += x
+}
+
+func push[T Grower](x inout T) {
+	x.Push(1)
+	x.Push(2)
+}
+
+type Grid[T any] struct {
+	mark  T
+	cells [4]int
+}
+
+func rest[T ~[]int](g Grid[T], q []int) int {
+	q = g.cells[1:]
+	return len(q) + q[0]
+}
+
+func main() {
+	var e any = 40
+	println(bump(&e, 2), bump(&e, int64(1)))
+	println(e.(int) or { 0 })
+	var f any = []int{1}
+	println(put(&f, []int{5, 6, 7}))
+	if s := &f.([]int) {
+		println(len(s), s[0])
+	}
+	st := Stack{}
+	push(&st)
+	c := Count{}
+	push(&c)
+	println(len(st), c.n)
+	println(rest(Grid[[]int]{mark: []int{7}, cells: [4]int{1, 2, 3, 4}}, []int{}))
+}

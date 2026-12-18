@@ -1,0 +1,13 @@
+error[E0402]: `&q` lends a `Sq`, and parameter `dst` of `Set[Shape]` takes a variable of type `Shape`
+  at fail/inout_type_parameter_lent_value_under_interface.cb:25:13
+   |
+19 | func Set[T any](dst inout T, v sink T) {
+   |                 ~~~ declared `inout T` here, with a type parameter that stands for `Shape` in this call
+  ...
+25 |     Set[Shape](&q, Sq{n: 3})
+   |                ^^ `q` holds a `Sq` alone, and the function may store any `Shape` in what it is lent
+   |
+note: `inout T` is the caller's variable for every type `T` may stand for, and the function may give it another value: here `T` stands for `Shape`, so the variable has to be of that type itself, and every value the function may store then fits in it
+help: declare a variable of type `Shape`, and lend that
+
+cb: found 1 error; run `cb explain E0402` to read more about it

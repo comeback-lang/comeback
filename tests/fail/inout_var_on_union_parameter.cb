@@ -1,0 +1,23 @@
+// A closed union is written as an interface and kept as a value: `inout` lends the
+// variable that holds it, and the function assigns it as a whole. `var` has nothing to
+// add there, and it is refused as on a struct.
+package main
+
+type Size interface {
+	int | []int
+}
+
+func reset(s inout var Size) {
+	s = 0
+}
+
+func main() {
+	var s Size = []int{1, 2}
+	reset(&s)
+	switch v := s.(type) {
+	case int:
+		println(v)
+	case []int:
+		println(len(v))
+	}
+}

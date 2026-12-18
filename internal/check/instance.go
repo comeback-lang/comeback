@@ -277,16 +277,41 @@ func (info Info) Root(fi int32) int32 {
 // Compiled reports whether code is made for an entry of Funcs: not for a signature
 // without a body, not for a template nor a literal in one, and of the instances only
 // for those that the program can reach.
+//
+// The entries that are made to follow a template on stand in types are compiled only
+// into the program that is lowered for that, and the function literals of that program
+// are those of the bodies it has.
 func (info Info) Compiled(fi int32) bool {
 	f := info.Funcs[fi]
-	if f.Abstract {
+	if f.Abstract || (f.StandIn != 0 && !info.Probe) {
 		return false
+	}
+	if info.Probe && f.Lit {
+		return f.StandIn == StandInBody
 	}
 	if f.Of != 0 {
 		return f.Live
 	}
 	root := info.Root(fi)
 	return root < 0 || !info.Funcs[root].Template()
+}
+
+// Bodied reports whether a function that is compiled has its body in the program that
+// is lowered: every one has it in the program that is built, and only the instances
+// for stand in types, with their function literals, in the one that is followed for
+// them.
+func (info Info) Bodied(fi int32) bool {
+	return !info.Probe || info.Funcs[fi].StandIn == StandInBody
+}
+
+// StandIns reports whether the checker made instances for stand in types.
+func (info Info) StandIns() bool {
+	for _, f := range info.Funcs {
+		if f.StandIn == StandInBody {
+			return true
+		}
+	}
+	return false
 }
 
 // InstKey is the key that an instance of a template is found by among the functions:
@@ -460,6 +485,88 @@ func (c *checker) instances() {
 		c.report(c.notFormed[key])
 	}
 	c.enterFile(c.firstFile(c.goal))
+	if endless || len(c.diags) > 0 {
+		// A program that is not compiled: nothing follows its bodies.
+		return
+	}
+	// The instances for stand in types come last: an instance that the program
+	// reaches is compiled, and is none of them. Each is one body to follow. What it
+	// asks for is given a signature and is not followed in turn: the body of every
+	// template is followed for itself.
+	for gfi := int32(0); gfi < declared; gfi++ {
+		g := c.info.Funcs[gfi]
+		if !g.Template() || g.Lit || g.dropped {
+			continue
+		}
+		from := c.gdecls[g.generic-1].params
+		lists := c.standIns(gfi)
+		stood := len(lists) > 0
+		for _, list := range lists {
+			index := c.instFunc(gfi, list)
+			inst := c.info.Funcs[index]
+			inst.Live, inst.StandIn = true, StandInBody
+			c.info.Funcs[index] = inst
+			c.depending(index)
+			for _, node := range asked[gfi] {
+				target := c.info.Inst[node] - 1
+				if e := c.info.Funcs[target]; e.Open {
+					targs := []types.Type{}
+					for _, t := range e.TArgs {
+						t = T.Subst(t, from, inst.TArgs)
+						targs = append(targs, t)
+						stood = stood && T.Depth(t) <= maxTypeDepth
+					}
+					if !stood {
+						break
+					}
+					target = c.instFunc(e.Of-1, targs)
+				}
+				c.reachedByStandIn(target)
+			}
+			made := T.NumInstances()
+			for _, node := range within[gfi] {
+				if t := c.info.TypeOf[node]; stood && t != types.Invalid && T.Mentions(t) {
+					T.Subst(t, from, inst.TArgs)
+				}
+			}
+			if stood && len(T.Deep()) > 0 {
+				stood = false
+				for i := made; i < T.NumInstances(); i++ {
+					T.Blank(T.InstanceAt(i))
+				}
+				T.Resume()
+			}
+			if !stood {
+				// A type that is too deep to make: the body is not followed with
+				// this list, and the instances of the template are followed as
+				// they are compiled.
+				inst.Live, inst.StandIn = false, StandInReached
+				c.info.Funcs[index] = inst
+				break
+			}
+			for _, fi := range c.takeWanted([]int32{}, index) {
+				c.info.Funcs[fi].StandIn = StandInReached
+			}
+			entry := map[int32]int32{gfi: index}
+			for _, li := range lits[gfi] {
+				lit := c.info.Funcs[li]
+				lit.Of, lit.TArgs, lit.Live, lit.StandIn = li+1, inst.TArgs, true, StandInBody
+				lit.Outer = entry[lit.Outer]
+				c.info.Funcs = append(c.info.Funcs, lit)
+				entry[li] = int32(len(c.info.Funcs) - 1)
+			}
+		}
+		c.info.Funcs[gfi].Stood = stood
+	}
+}
+
+// reachedByStandIn gives an entry that the body of a stand in instance names its place
+// in the program that is followed, unless the program that is built reaches it too.
+func (c *checker) reachedByStandIn(fi int32) {
+	if f := c.info.Funcs[fi]; f.Of != 0 && !f.Live && !f.Open {
+		f.Live, f.StandIn = true, StandInReached
+		c.info.Funcs[fi] = f
+	}
 }
 
 // takeWanted puts the instances of methods that the program reaches without naming
@@ -826,6 +933,7 @@ func (c *checker) settle(index int32) {
 	own := c.info.Funcs[index]
 	made := c.info.Funcs[own.Of-1]
 	made.Of, made.TArgs, made.Live, made.Asked = own.Of, own.TArgs, true, own.Asked
+	made.StandIn, made.Stood = own.StandIn, false
 	if own.Lit {
 		from, to := c.info.Subst(index)
 		made.Outer = own.Outer

@@ -10,5 +10,6 @@ error[E0806]: `b` borrows `s`, which lends the caller's value, not the caller's 
    |
 note: an `inout` parameter of an interface type borrows the caller's value under the interface: the caller may have lent a variable of any type that implements `Stepper`, so the methods of the value can be called and it can be passed on, and it cannot be replaced by a value of another type
 help: to give the caller another value, return it, and let the caller assign it: `x = f(...)`
+help: to change the caller's variable where it is, declare `s` as `inout var Stepper`: the caller then lends a variable of type `Stepper` itself, and no value of another type under the interface
 
 cb: found 1 error; run `cb explain E0806` to read more about it

@@ -1111,14 +1111,29 @@ func (c *checker) wrongModes(x operand, target types.Type, context string, decl 
 		d.Notes = append(d.Notes, "a function that takes `inout` can stand where one that takes `inout var` is asked for, since whoever calls it lends the variable that owns the slice, which is more than it needs; but `"+c.typeName(x.typ)+"` and `"+c.typeName(target)+"` are two types with names of their own, and a value goes from one such type to another only where a conversion says so")
 		d.Fixes = []diag.Fix{{Span: c.span(x.node), Replacement: c.typeName(target) + "(" + c.tree.Text(x.node) + ")", Text: "convert it"}}
 	case T.ParamWhole(a, i) && T.ParamMode(b, i) == types.ModeInout:
-		d.Notes = append(d.Notes, "a function that takes a slice by `inout var` may grow it, and one that is called through `"+c.typeName(target)+"` may be lent a window, which cannot grow")
+		d.Notes = append(d.Notes, c.wholeNote(a, i, target))
 	case T.ParamWhole(b, i) && T.ParamMode(a, i) == types.ModeInout:
-		d.Help = []string{"a function literal of the type asked for can call it and lend its own parameter on, since the variable that owns a slice can be lent as a window"}
+		since := "the variable that owns a slice can be lent as a window"
+		if T.LendsUnder(T.At(a, i)) {
+			since = "a variable of an interface type can be lent as the value it holds"
+		}
+		d.Help = []string{"a function literal of the type asked for can call it and lend its own parameter on, since " + since}
 		if T.Count(a) == 1 && T.Count(T.Results(a)) == 0 && c.tree.Node(c.strip(x.node)).Kind == syntax.NodeIdent {
-			d.Help = []string{"a function literal of the type asked for can call it, since the variable that owns a slice can be lent as a window: `func(s inout var " + c.typeName(T.At(a, i)) + ") { " + c.text(x.node) + "(&s) }`"}
+			d.Help = []string{"a function literal of the type asked for can call it, since " + since + ": `func(s inout var " + c.typeName(T.At(a, i)) + ") { " + c.text(x.node) + "(&s) }`"}
 		}
 	}
 	c.report(d)
+}
+
+// wholeNote says why a function that takes parameter i by `inout var` does not stand
+// where a function that takes it by `inout` is asked for: sig is its type, and target
+// the type that is asked for.
+func (c *checker) wholeNote(sig types.Type, i int, target types.Type) string {
+	T := &c.info.Types
+	if t := T.At(sig, i); T.LendsUnder(t) {
+		return "a function that takes an interface value by `inout var` may give the caller's variable another value, and one that is called through `" + c.typeName(target) + "` may be lent a value of any type that implements `" + c.typeName(t) + "`, in whose place another `" + c.typeName(t) + "` may not fit"
+	}
+	return "a function that takes a slice by `inout var` may grow it, and one that is called through `" + c.typeName(target) + "` may be lent a window, which cannot grow"
 }
 
 // assignable checks one value of a call that returns several: a value of type v, stored
@@ -2197,7 +2212,7 @@ func (c *checker) converted(node int32, target types.Type) operand {
 			d.Primary.Text = "this takes parameter " + strconv.Itoa(i+1) + " " + c.passing(a, i) + ", and `" + c.typeName(target) + "` takes it " + c.passing(b, i)
 			d.Notes = []string{"the type of a function says how each parameter is passed, since that is what a call does with its arguments: the one conversion between such types is from a function that takes a parameter by `inout` to a type that takes it by `inout var`"}
 			if T.ParamWhole(a, i) && T.ParamMode(b, i) == types.ModeInout {
-				d.Notes = append(d.Notes, "a function that takes a slice by `inout var` may grow it, and one that is called through `"+c.typeName(target)+"` may be lent a window, which cannot grow")
+				d.Notes = append(d.Notes, c.wholeNote(a, i, target))
 			}
 			d.Help = []string{"a function literal of the type that is wanted can call the function, when what it is given fits"}
 			if T.ParamWhole(a, i) && T.ParamMode(b, i) == types.ModeInout {

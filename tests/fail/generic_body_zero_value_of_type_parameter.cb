@@ -1,0 +1,28 @@
+package main
+
+// No constraint promises a zero value: `any` admits types that have none, and so does
+// `copyable`. A variable of a type parameter holds nothing until it is assigned, in
+// the body as it is written, whatever the function is called with.
+func Zero[T any]() T {
+	var zero T
+	return zero
+}
+
+func ZeroOfCopy[T copyable]() T {
+	var zero T
+	return zero
+}
+
+func first[T any](xs []T) (out T) {
+	return
+}
+
+// Every type that these terms admit has a zero value, so the type parameter has one.
+func ZeroOfNumber[T ~int | ~float64]() T {
+	var zero T
+	return zero
+}
+
+func main() {
+	println(Zero[int](), ZeroOfCopy[string](), ZeroOfNumber[int]())
+}

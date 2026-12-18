@@ -1,0 +1,24 @@
+// A parameter in the default mode is lent by the caller when its type is moved, and is
+// a copy of the function's own when its type is copied. A `Grid[T]` is copied for the
+// type arguments that are, and its array then lives in the function alone: a slice
+// parameter is not given a window of it, whatever the type argument of a call.
+package main
+
+type Grid[T any] struct {
+	mark  T
+	cells [4]int
+}
+
+func first[T any](g Grid[T], q []int) int {
+	q = g.cells[1:]
+	return len(q) + q[0]
+}
+
+func (g Grid[T]) rest(q []int) int {
+	q = g.cells[2:]
+	return len(q)
+}
+
+func main() {
+	println(first(Grid[[]int]{mark: []int{1}}, []int{}))
+}

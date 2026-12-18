@@ -120,11 +120,43 @@ func front(prog load.Program, found []diag.Diagnostic, on target.Target, asProgr
 	if len(checkDiags) > 0 {
 		return mir.Program{}, prog.File, leftOut(prog, forOtherTargets(prog, checkDiags, on), on)
 	}
+	// The functions with type parameters are followed first, each once, on stand in
+	// types: in a program of its own, lowered from a copy of the tables, which is
+	// given up when it has been followed.
+	inGeneric := []diag.Diagnostic{}
+	if info.StandIns() && !noStandIns {
+		probe := info
+		probe.Probe = true
+		probe.Types = info.Types.Clone()
+		followed := lower.Lower(tree, probe, false)
+		for i := range followed.Files {
+			if i < len(prog.Names) {
+				followed.Files[i].Name = prog.Names[i]
+			}
+		}
+		// It is checked and never built: it starts nowhere, and gives the package
+		// variables no values.
+		followed.Library = true
+		inGeneric = inStandIns(followed)
+	}
 	lowered := lower.Lower(tree, info, turns)
 	for i := range lowered.Files {
 		if i < len(prog.Names) {
 			lowered.Files[i].Name = prog.Names[i]
 		}
+	}
+	if len(inGeneric) > 0 {
+		// What is wrong in the other functions is reported beside it. The instances
+		// are left out: what they would say has been said about their functions.
+		if found := mir.VerifyEach(lowered); len(found.Problems) == 0 {
+			skip := make([]bool, len(lowered.Funcs))
+			for i, f := range lowered.Funcs {
+				skip[i] = f.Inst != ""
+			}
+			inGeneric = append(inGeneric, own.CheckBut(lowered, skip)...)
+			diag.Sort(inGeneric)
+		}
+		return mir.Program{}, prog.File, inGeneric
 	}
 	// Every program is compiled with the package `runtime` and keeps what it reaches of
 	// it.
@@ -174,6 +206,31 @@ func checked(program mir.Program) (mir.Program, []diag.Diagnostic) {
 		return mir.Program{}, mistake(problems)
 	}
 	return program, []diag.Diagnostic{}
+}
+
+// noStandIns is set by a test that compares what is compiled with and without the
+// program that is followed for the stand in instances.
+var noStandIns = false
+
+// inStandIns follows the program that was lowered for the stand in instances and
+// returns what is wrong in the functions with type parameters: each finding once,
+// though several lists of stand in types may show it.
+func inStandIns(followed mir.Program) []diag.Diagnostic {
+	_, found := checked(followed)
+	once := []diag.Diagnostic{}
+	seen := map[string]bool{}
+	for _, d := range found {
+		key := d.Code + " " + strconv.Itoa(d.Primary.Span.Start) + " " + strconv.Itoa(d.Primary.Span.End) + " " + d.Message
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		if d.Code == diag.InternalError {
+			d.Notes = append(d.Notes, "this was found while cb followed the body of a function with type parameters for every type that its type parameters admit")
+		}
+		once = append(once, d)
+	}
+	return once
 }
 
 // mistake returns the diagnostic for what the verifier found in a program that passed

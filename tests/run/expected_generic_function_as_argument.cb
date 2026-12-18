@@ -35,7 +35,7 @@ func Text[X any](x X) string {
 	return "text"
 }
 
-func Make[X copyable]() X {
+func Make[X ~int | ~string]() X {
 	var x X
 	return x
 }

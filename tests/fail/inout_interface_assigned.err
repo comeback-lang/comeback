@@ -8,6 +8,7 @@ error[E0806]: `s` lends the caller's value, not the caller's variable, and canno
    |
 note: an `inout` parameter of an interface type borrows the caller's value under the interface: the caller may have lent a variable of any type that implements `Shape`, so the methods of the value can be called and it can be passed on, and it cannot be replaced by a value of another type
 help: to give the caller another value, return it, and let the caller assign it: `x = f(...)`
+help: to change the caller's variable where it is, declare `s` as `inout var Shape`: the caller then lends a variable of type `Shape` itself, and no value of another type under the interface
 
 error[E0806]: `s` lends the caller's value, not the caller's variable, and cannot be changed as a whole by `replace`
   at fail/inout_interface_assigned.cb:13:11
@@ -20,5 +21,6 @@ error[E0806]: `s` lends the caller's value, not the caller's variable, and canno
    |
 note: an `inout` parameter of an interface type borrows the caller's value under the interface: the caller may have lent a variable of any type that implements `Shape`, so the methods of the value can be called and it can be passed on, and it cannot be replaced by a value of another type
 help: to give the caller another value, return it, and let the caller assign it: `x = f(...)`
+help: to change the caller's variable where it is, declare `s` as `inout var Shape`: the caller then lends a variable of type `Shape` itself, and no value of another type under the interface
 
 cb: found 2 errors; run `cb explain E0806` to read more about the first

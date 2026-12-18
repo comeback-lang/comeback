@@ -1,0 +1,27 @@
+error[E0410]: the parameter `q` can be given a window of a slice that the caller lent for reading, and `g.cells[1:]` is not one
+  at fail/generic_window_of_parameter_copied_for_some_types.cb:13:6
+   |
+12 | func first[T any](g Grid[T], q []int) int {
+   |                   ~ `g` is a `Grid[T]`, a copy type for some type arguments: `g` is then a copy of the function's own, which goes away when the function returns
+   |                              ~ `q` is declared in the default mode: a read only window of what the caller lent
+13 |     q = g.cells[1:]
+   |         ^^^^^^^^^^^ a window of `g.cells`
+   |
+note: `q` is the function's own view of a slice the caller lent for reading. It may move its ends, as in `q = q[1:]`, and it may stand for a window of any slice that is reached through a parameter in the default mode, as another slice parameter, an element of one or a field of a struct: the caller keeps all of those unchanged until the function returns. Anything else could change or go away while `q` still refers to it
+note: a parameter in the default mode is lent by the caller only when its type is moved. The body of a function with type parameters is checked once, for every type they admit, so `g` counts as lent only if a `Grid[T]` is moved for every type argument
+help: to look at other elements, declare a variable for the window: `rest := g.cells[1:]`
+
+error[E0410]: the parameter `q` can be given a window of a slice that the caller lent for reading, and `g.cells[2:]` is not one
+  at fail/generic_window_of_parameter_copied_for_some_types.cb:18:6
+   |
+17 | func (g Grid[T]) rest(q []int) int {
+   |       ~ `g` is a `Grid[T]`, a copy type for some type arguments: `g` is then a copy of the function's own, which goes away when the function returns
+   |                       ~ `q` is declared in the default mode: a read only window of what the caller lent
+18 |     q = g.cells[2:]
+   |         ^^^^^^^^^^^ a window of `g.cells`
+   |
+note: `q` is the function's own view of a slice the caller lent for reading. It may move its ends, as in `q = q[1:]`, and it may stand for a window of any slice that is reached through a parameter in the default mode, as another slice parameter, an element of one or a field of a struct: the caller keeps all of those unchanged until the function returns. Anything else could change or go away while `q` still refers to it
+note: a parameter in the default mode is lent by the caller only when its type is moved. The body of a function with type parameters is checked once, for every type they admit, so `g` counts as lent only if a `Grid[T]` is moved for every type argument
+help: to look at other elements, declare a variable for the window: `rest := g.cells[2:]`
+
+cb: found 2 errors; run `cb explain E0410` to read more about the first

@@ -1,0 +1,41 @@
+// An interface type may list a method that takes a variable of the interface type
+// itself by `inout var`, and two types may name each other so.
+package main
+
+type Node interface {
+	Next(into inout var Node) int
+}
+
+type Leaf struct {
+	tag []int
+}
+
+func (l Leaf) Next(into inout var Node) int {
+	into = Leaf{tag: []int{9}}
+	return l.tag[0]
+}
+
+type Visit func(n inout var Later)
+
+type Later interface {
+	Size() int
+}
+
+type One struct{}
+
+func (o One) Size() int { return 1 }
+
+type Two struct{ pad []int }
+
+func (t Two) Size() int { return 2 }
+
+func main() {
+	var n Node = Leaf{tag: []int{1, 2, 3}}
+	var m Node = Leaf{tag: []int{4}}
+	println(n.Next(&m))
+	println(m.Next(&n))
+	var grow Visit = func(n inout var Later) { n = Two{pad: []int{1}} }
+	var l Later = One{}
+	grow(&l)
+	println(l.Size())
+}

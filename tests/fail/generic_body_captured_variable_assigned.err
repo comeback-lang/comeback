@@ -1,0 +1,31 @@
+error[E0810]: `v` is changed while `show` captures it
+  at fail/generic_body_captured_variable_assigned.cb:11:2
+   |
+10 |     show := func() { use(v) }
+   |                          ~ the function literal uses `v` here
+11 |     v = y
+   |     ^^^^^ `v` is changed here
+12 |     show()
+   |     ~~~~~~ `show` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: a function literal that is only called, or lent to a call, borrows the variables it uses from the function around it: from where the literal is written to the last use of the function value
+help: use `show` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `v` is changed while `show` captures it
+  at fail/generic_body_captured_variable_assigned.cb:18:2
+   |
+17 |     show := func() { use(v) }
+   |                          ~ the function literal uses `v` here
+18 |     v = y
+   |     ^^^^^ `v` is changed here
+19 |     show()
+   |     ~~~~~~ `show` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: a function literal that is only called, or lent to a call, borrows the variables it uses from the function around it: from where the literal is written to the last use of the function value
+help: use `show` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+cb: found 2 errors; run `cb explain E0810` to read more about the first

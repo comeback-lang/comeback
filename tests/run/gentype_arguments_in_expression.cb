@@ -6,7 +6,7 @@ type Pair[K comparable, V any] struct {
 	val V
 }
 
-func Zero[T any]() T {
+func Zero[T ~int | ~float64]() T {
 	var zero T
 	return zero
 }

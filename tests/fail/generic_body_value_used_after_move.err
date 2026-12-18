@@ -1,0 +1,37 @@
+error[E0703]: `x` is used after it was moved
+  at fail/generic_body_value_used_after_move.cb:9:9
+  |
+8 |     y := x
+  |          ~ `x` is moved here
+9 |     return x, y
+  |            ^ `x` holds no value here
+  |
+note: `T` stands for any type its constraint admits, and its constraint does not say `copyable`, so a `T` is moved: each value has one owner, and a value that is moved is no longer where it was
+help: use `x` before it is moved, or read the value afterwards from where it went
+help: or let the constraint say what the function needs: with `T copyable` a `T` is copied, and with `T cloneable` a second value is made by `clone(x)`
+
+error[E0703]: `p.a` is used after it was moved
+  at fail/generic_body_value_used_after_move.cb:19:16
+   |
+18 |     whole := p
+   |              ~ `p.a` is moved here
+19 |     return whole, p.a
+   |                   ^^^ `p.a` holds no value here
+   |
+note: `T` stands for any type its constraint admits, and its constraint does not say `copyable`, so a `T` is moved: each value has one owner, and a value that is moved is no longer where it was
+help: use `p.a` before it is moved, or read the value afterwards from where it went
+help: or let the constraint say what the function needs: with `T copyable` a `T` is copied, and with `T cloneable` a second value is made by `clone(p.a)`
+
+error[E0703]: `x` is used after it was moved
+  at fail/generic_body_value_used_after_move.cb:24:9
+   |
+23 |     keep(x)
+   |          ~ `x` is moved here
+24 |     return x
+   |            ^ `x` holds no value here
+   |
+note: `T` stands for any type its constraint admits, and its constraint does not say `copyable`, so a `T` is moved: each value has one owner, and a value that is moved is no longer where it was
+help: a function that only reads a value borrows it: a parameter without `sink` leaves `x` with its caller
+help: or let the constraint say what the function needs: with `T copyable` a `T` is copied, and with `T cloneable` a second value is made by `clone(x)`
+
+cb: found 3 errors; run `cb explain E0703` to read more about the first

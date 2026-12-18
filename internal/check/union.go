@@ -1009,6 +1009,10 @@ func (c *checker) typeAssert(node int32) operand {
 		return invalid()
 	case amp:
 		found.root, found.place, found.amp = x.root, true, true
+		if T.Under(t) == types.KindParam && T.MayBeInterface(t) {
+			c.seenAsParam(n.B, n.A, t, "where `"+c.text(n.A)+"` can be given away, take the value out, without the `&`: `"+c.text(n.A)+".("+c.typeName(t)+")` is a `"+c.typeName(t)+"` of its own")
+			return invalid()
+		}
 		if T.IsUnion(t) && T.MemberIndex(x.typ, t) < 0 {
 			// What is found is seen as a union it is no member of: a borrow of it
 			// would be a value that is built, which is no place. As a set of methods
@@ -1064,6 +1068,41 @@ func (c *checker) seenAsUnion(node int32, held int32, stored types.Type, u types
 			taken,
 		},
 	})
+}
+
+// seenAsParam reports a borrow of what an interface value holds as a type parameter
+// that may stand for an interface type. A borrow names a type the value is stored as:
+// for an interface type that is a set of methods the borrow would be an interface value
+// that is lent, which is never given another value, and for a closed union there would
+// be nothing to borrow. A body is right for every type its type parameters admit, so
+// the form is refused where it is written. node names the type parameter and held is
+// the value that is asked.
+func (c *checker) seenAsParam(node int32, held int32, param types.Type, taken string) {
+	name := c.typeName(param)
+	d := diag.Diagnostic{
+		Code:    diag.NotBorrowable,
+		Message: "what `" + c.text(held) + "` holds cannot be borrowed as `" + name + "`, which may stand for an interface type",
+		Primary: diag.Label{Span: c.span(node), Text: "for an interface type this would be no place that holds a `" + name + "`"},
+		Notes: []string{
+			"a borrow of what a value holds names a type the value is stored as. No value is stored as an interface type: with `" + name + "` standing for a set of methods the borrow would only lend what is held, and could not be given another value, and with a closed union there would be nothing to borrow",
+			"the body of a function with type parameters is checked once, for every type its type parameters admit",
+		},
+		Help: []string{},
+	}
+	// The value is taken out only of what can be given away: a variable of the
+	// function's own or a `sink` parameter.
+	if inner := c.bare(held); c.tree.Node(inner).Kind == syntax.NodeIdent {
+		if o := c.info.Objects[c.info.Ref[inner]]; o.Kind == ObjVar && !o.Borrow && !o.Window && !o.Seen && (!o.Param || o.Mode == types.ModeSink) {
+			d.Help = append(d.Help, taken)
+		}
+	}
+	if label, ok := c.declaredParam(param); ok {
+		d.Related = append(d.Related, label)
+	}
+	if constraint := c.info.Types.ParamConstraint(param); constraint == types.Invalid || c.info.Types.NumTerms(constraint) == 0 {
+		d.Help = append(d.Help, "list the types `"+name+"` may stand for in its constraint, as in `["+name+" ~int | ~string]`: none of them is an interface type then, and the borrow is a place")
+	}
+	c.report(d)
 }
 
 // typeSwitch checks a type switch.
@@ -1197,6 +1236,9 @@ func (c *checker) typeSwitch(node int32, label string) {
 					// names. As a set of methods it is an interface value that is lent,
 					// which can be read. As a union it would have to be built.
 					o.Seen = T.IsDynamic(t)
+					if T.Under(t) == types.KindParam && T.MayBeInterface(t) {
+						c.seenAsParam(c.tree.ListAt(cn.A, 0), value, t, "switch on the value without the `&`: the variable of this case is then a `"+c.typeName(t)+"` of its own")
+					}
 					if T.IsUnion(t) && T.MemberIndex(x.typ, t) < 0 {
 						c.seenAsUnion(c.tree.ListAt(cn.A, 0), value, x.typ, t, "`case ", ":`", "or switch on the value without the `&`: the variable of this case is then a `"+c.typeName(t)+"` of its own")
 					}

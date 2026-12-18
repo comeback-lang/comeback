@@ -1,0 +1,38 @@
+error[E0803]: what `e` holds cannot be borrowed as `T`, which may stand for an interface type
+  at fail/generic_held_value_borrowed_as_type_parameter.cb:9:11
+  |
+8 | func assigned[T any](e inout any, b sink T) {
+  |               ~ `T` is declared here, with the constraint `any`
+9 |     v := &e.(T) or {
+  |              ^ for an interface type this would be no place that holds a `T`
+  |
+note: a borrow of what a value holds names a type the value is stored as. No value is stored as an interface type: with `T` standing for a set of methods the borrow would only lend what is held, and could not be given another value, and with a closed union there would be nothing to borrow
+note: the body of a function with type parameters is checked once, for every type its type parameters admit
+help: list the types `T` may stand for in its constraint, as in `[T ~int | ~string]`: none of them is an interface type then, and the borrow is a place
+
+error[E0803]: what `e` holds cannot be borrowed as `T`, which may stand for an interface type
+  at fail/generic_held_value_borrowed_as_type_parameter.cb:16:14
+   |
+15 | func tested[T comparable](e inout any, b T) bool {
+   |             ~ `T` is declared here, with the constraint `comparable`
+16 |     if v := &e.(T) {
+   |                 ^ for an interface type this would be no place that holds a `T`
+   |
+note: a borrow of what a value holds names a type the value is stored as. No value is stored as an interface type: with `T` standing for a set of methods the borrow would only lend what is held, and could not be given another value, and with a closed union there would be nothing to borrow
+note: the body of a function with type parameters is checked once, for every type its type parameters admit
+help: list the types `T` may stand for in its constraint, as in `[T ~int | ~string]`: none of them is an interface type then, and the borrow is a place
+
+error[E0803]: what `e` holds cannot be borrowed as `T`, which may stand for an interface type
+  at fail/generic_held_value_borrowed_as_type_parameter.cb:24:7
+   |
+22 | func switched[T any](e inout any, b sink T) {
+   |               ~ `T` is declared here, with the constraint `any`
+23 |     switch v := &e.(type) {
+24 |     case T:
+   |          ^ for an interface type this would be no place that holds a `T`
+   |
+note: a borrow of what a value holds names a type the value is stored as. No value is stored as an interface type: with `T` standing for a set of methods the borrow would only lend what is held, and could not be given another value, and with a closed union there would be nothing to borrow
+note: the body of a function with type parameters is checked once, for every type its type parameters admit
+help: list the types `T` may stand for in its constraint, as in `[T ~int | ~string]`: none of them is an interface type then, and the borrow is a place
+
+cb: found 3 errors; run `cb explain E0803` to read more about the first

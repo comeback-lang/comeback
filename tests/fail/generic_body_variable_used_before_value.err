@@ -1,0 +1,29 @@
+error[E0704]: `y` is used where it may have no value yet
+  at fail/generic_body_variable_used_before_value.cb:11:9
+   |
+ 7 |     var y T
+   |         ~ `y` is declared here without a value
+  ...
+11 |     return y
+   |            ^ `y` has no value on some of the ways to this point
+   |
+note: `T` stands for any type its constraint admits, and not every type has a zero value, so `y` holds nothing until it is assigned
+note: where a value may be missing, an optional says so: `T?` has the zero value `none`
+note: the compiler follows every way through the function, and one that leaves `y` without a value is enough
+help: assign `y` on every way that leads here, or give it a value where it is declared
+
+error[E0704]: `last` is used where it may have no value yet
+  at fail/generic_body_variable_used_before_value.cb:19:9
+   |
+15 |     var last T
+   |         ~~~~ `last` is declared here without a value
+  ...
+19 |     return last
+   |            ^^^^ `last` has no value on some of the ways to this point
+   |
+note: `T` stands for any type its constraint admits, and not every type has a zero value, so `last` holds nothing until it is assigned
+note: where a value may be missing, an optional says so: `T?` has the zero value `none`
+note: the compiler follows every way through the function, and one that leaves `last` without a value is enough
+help: assign `last` on every way that leads here, or give it a value where it is declared
+
+cb: found 2 errors; run `cb explain E0704` to read more about the first

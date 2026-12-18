@@ -1,0 +1,69 @@
+// What an assertion finds as a set of methods is an interface value that is lent what
+// the asked value holds: written where it is used, with no variable of its own, it is
+// still no variable of the interface type. It is not lent where `inout var` asks for
+// the caller's variable, not exchanged, not replaced; and a borrow that is given such
+// a view by an assignment is none either.
+package main
+
+type Shape interface {
+	Area() int
+}
+
+type Sq struct{ n int }
+
+func (s Sq) Area() int { return s.n * s.n }
+
+type Tri struct{ tag []int }
+
+func (t Tri) Area() int { return len(t.tag) }
+
+func reset(s inout var Shape) {
+	s = Tri{tag: []int{1, 2, 3}}
+}
+
+func Set[T any](dst inout T, v sink T) {
+	dst = v
+}
+
+func lent(a inout any) {
+	reset(&a.(Shape) or {
+		return
+	})
+}
+
+func owned() {
+	var a any = Sq{n: 1}
+	Set[Shape](&a.(Shape) or {
+		return
+	}, Tri{tag: []int{4}})
+}
+
+func exchanged(a inout any, other inout var Shape) {
+	swap(&a.(Shape) or {
+		return
+	}, &other)
+}
+
+func replaced(a inout any) {
+	old := replace(&a.(Shape) or {
+		return
+	}, Tri{tag: []int{5}})
+	println(old.Area())
+}
+
+func given(o inout var Shape, t inout var any, c bool) {
+	b := &o
+	if c {
+		b = &t.(Shape) or {
+			return
+		}
+	}
+	reset(&b)
+}
+
+func main() {
+	q := Sq{n: 1}
+	lent(&q)
+	owned()
+	println(q.Area())
+}

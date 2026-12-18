@@ -1,0 +1,13 @@
+// A type that names itself in its own declaration is asked late whether `inout var`
+// fits it: a struct is no slice and no interface type, here as anywhere.
+package main
+
+type Step struct {
+	n    int
+	next func(s inout var Step)
+}
+
+func main() {
+	s := Step{n: 1, next: func(s inout Step) { s.n++ }}
+	println(s.n)
+}

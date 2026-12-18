@@ -1,0 +1,30 @@
+// A variable of a type parameter holds nothing until it is assigned, whatever the
+// constraint: no constraint without terms promises a zero value. The paths of the body
+// are followed once, with the type parameter as it is written.
+package main
+
+func Pick[T any](x sink T, first bool) T {
+	var y T
+	if first {
+		y = x
+	}
+	return y
+}
+
+func Fill[T copyable](xs []T) T {
+	var last T
+	for _, v := range xs {
+		last = v
+	}
+	return last
+}
+
+func Given[T any](x sink T) T {
+	var y T
+	y = x
+	return y
+}
+
+func main() {
+	println(Given(1))
+}

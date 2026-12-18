@@ -1103,6 +1103,13 @@ message, where it could otherwise give a program that runs and does the wrong th
 
 Please report it, with the program that triggered it. Changing the statement the message
 points near often gets a build through in the meantime.
+
+One form of the message is about a function with type parameters. Its body is checked
+once, for every type that its type parameters admit, and each function that is made of
+it for a list of type arguments is checked again. When the second check finds what the
+first did not, the first one missed a rule. The message names the function with its type
+arguments and shows what was found; the program is refused, since cb cannot tell which
+of the two checks is right.
 `},
 	{WASISysrootNotFound, "the WASI sysroot was not found", `
 A program built with --target=wasm32-wasip1 is a WebAssembly module for WASI, and clang
@@ -3037,6 +3044,27 @@ When big is false, s was never assigned. Assign it on every way that leads to th
 The same holds for a named result: it must have a value on every way to a return. One
 of the type "! E", as in func stop() (err (! error)), starts as success, which is what
 a function without values returns when nothing failed.
+
+A type parameter has a zero value only when every type it may stand for has one. The
+constraints any and copyable admit types that have none, so a variable of such a type
+parameter holds nothing until it is assigned, whatever the function is called with:
+
+    func Zero[T any]() T {
+        var zero T
+        return zero
+    }
+
+Where a value may be missing, an optional says so, and T? has the zero value none:
+
+    func Pick[T any](x sink T, wanted bool) T? {
+        if wanted {
+            return x
+        }
+        return none
+    }
+
+A constraint that lists types which all have a zero value gives one to its type
+parameter, as [T ~int | ~float64] does.
 `},
 	{BorrowMisplaced, "an & where no borrow can be written", `
 The prefix & borrows a place: it lends the variable, field or element itself, not a copy
@@ -3202,6 +3230,24 @@ holds for it:
 Warm would change a copy of c, and c would stay as it was. Convert, call the method and
 store the result back, or keep the converted value in a variable and call the method on
 that. A value that a call makes may be changed: Kelvin(read()).Warm(1).
+
+In a function with type parameters, what an interface value holds is not borrowed as a
+type parameter that may stand for an interface type:
+
+    func over[T any](e inout any, v sink T) {
+        held := &e.(T) or {
+            return
+        }
+        held = v
+    }
+
+A borrow of what a value holds names a type the value is stored as, and no value is
+stored as an interface type. With T standing for a set of methods, held would only lend
+what e holds and could not be given another value; with a closed union there would be
+nothing to borrow. The body is checked once, for every type T may stand for, so the form
+is refused where it is written. Take the value out, without the &: e.(T) is a T of its
+own. Or list the types of T in its constraint, as in [T ~int | ~string]: none of them is
+an interface type then, and the borrow is a place.
 `},
 	{DependentEscapes, "a window that would outlive what it borrows from", `
 A slice expression, s[a:b], copies no elements: it makes a window, a value that refers
@@ -3351,7 +3397,9 @@ An inout parameter of an interface type borrows the caller's value under the int
 The caller may have lent a variable of any type that implements it, so another value of
 the interface may not fit in that variable. The methods of the value can be called, also
 those the interface lists as inout, which change the caller's value where it is, and it
-can be passed on. To give the caller another value, return it.
+can be passed on. To give the caller another value, return it, or declare the parameter
+inout var: it is then the caller's variable, of the interface type itself, and the
+caller lends a variable that is declared with the interface type.
 
     type Stepper interface {
         inout Step() int
@@ -3380,10 +3428,11 @@ for, and the new value may be of none of them. Assign to shape itself instead.
 The same holds where such a borrow is written without a variable of its own, as an
 argument:
 
-    swap(&shape.(Grower) or { return }, &other)
+    reset(&shape.(Grower) or { return })
 
-What an assertion found as a set of methods is no variable of the interface type: it is
-neither exchanged by swap nor replaced by replace.
+A parameter that is declared inout var is lent the caller's variable, and what an
+assertion found as a set of methods is none. Neither is it exchanged by swap nor
+replaced by replace.
 `},
 	{CaptureEscapes, "a function literal that escapes captures a borrow or a window", `
 A function literal can use the variables of the function it is written in. How it holds
@@ -4367,13 +4416,16 @@ Declare the parameter a inout Pusher: the caller then lends a variable that owns
 slice, and a.Push(1) needs no test. An interface value that owns what it holds, as in
 var a any = Stack{1, 2, 3}, never holds a window and may be asked.
 `},
-	{VarNotSlice, "inout var on a value that is no slice", `
-The word var after inout is for slices alone. An inout parameter of any other type is
-lent the caller's variable already: the function may assign it as a whole, add entries to
-a map, and change every field of a struct. Only an inout slice is different, because the
-caller may lend a part of a slice, as in &buf[4:], so that an inout slice is a window
-whose length is fixed. inout var asks for the variable that owns the slice instead, and
-lets the function grow it.
+	{VarNotSlice, "inout var on a value that is no slice and no interface value", `
+The word var after inout is for slices and for interface types. An inout parameter of
+any other type is lent the caller's variable already: the function may assign it as a
+whole, add entries to a map, and change every field of a struct. Two kinds of type are
+different. The caller may lend a part of a slice, as in &buf[4:], so that an inout slice
+is a window whose length is fixed. And the caller may lend, as an interface type, a
+variable of any type that implements it, so that an inout parameter of an interface type
+holds the caller's value where it is and cannot be given another one. inout var asks for
+the caller's variable instead: one that owns its slice, which the function may grow, or
+one of the interface type itself, which the function may give another value.
 
 Example of the mistake:
 
@@ -4397,6 +4449,33 @@ slice is a slice here, so this is right:
     func (s inout var Stack) Push(v int) {
         s = append(s, v)
     }
+
+And so is this, for an interface type:
+
+    type Shape interface {
+        Area() int
+    }
+
+    type Square struct{ side int }
+
+    func (s Square) Area() int { return s.side * s.side }
+
+    func shrink(s inout var Shape) {
+        s = Square{1}
+    }
+
+    func main() {
+        var s Shape = Square{4}
+        shrink(&s)
+        println(s.Area())
+    }
+
+What is lent to shrink is a variable that is declared as a Shape. A variable of type
+Square is none: the function may store any Shape in what it is lent.
+
+A closed union, as in type Size interface { int | []int }, is written as an interface
+and is none of the two kinds: its value is kept in the variable itself, as a struct is,
+so inout lends the variable and var is refused on it.
 `},
 	{ReachedThroughTarget, "a place reached through what the same statement assigns", `
 An assignment with several places on the left stores its values from left to right. A
