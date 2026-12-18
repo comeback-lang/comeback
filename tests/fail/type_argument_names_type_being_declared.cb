@@ -1,0 +1,47 @@
+package main
+
+// A type argument is no part of the type it is given to: a type may name itself there,
+// and a constraint may name a type that is declared with it. What the type argument
+// lacks is still found, once the declarations are read.
+type List[T any] struct{}
+
+type Set[T comparable] struct{}
+
+type Node struct {
+	kids []List[Node]
+	next *List[Node]?
+	in   List[Node]
+}
+
+type Holder struct {
+	g Either[int]
+}
+
+type Either[T Holder | int] struct{}
+
+type Shape interface {
+	Fits(g Frame[Shape]) bool
+}
+
+type Frame[T Shape] struct{}
+
+type Index struct {
+	byName Set[Name]
+	byTags Set[Tags]
+}
+
+type Name struct {
+	text string
+}
+
+type Tags struct {
+	all []string
+}
+
+func main() {
+	type Tree struct {
+		kids []List[Tree]
+		seen Set[[]Tree]
+	}
+	println(1)
+}

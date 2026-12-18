@@ -1,0 +1,26 @@
+package main
+
+// The constraint is shown as it is written, and the one thing that is missing is said.
+type Names []string
+
+type Key struct {
+	parts []string
+}
+
+func Keep[T interface {
+	copyable
+	~[]string | ~int
+}](x T) {
+}
+
+func Find[T interface {
+	comparable
+	Key | string
+}](x T) {
+}
+
+func main() {
+	Keep[Names](Names{})
+	Find[Key](Key{})
+	println(1)
+}

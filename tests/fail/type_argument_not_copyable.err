@@ -1,0 +1,66 @@
+error[E0199]: type parameters are not supported yet
+  at fail/type_argument_not_copyable.cb:17:10
+   |
+17 | func Fill[T copyable](xs []T, v T) {}
+   |          ^^^^^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E1403]: `[]int` does not satisfy `copyable`
+  at fail/type_argument_not_copyable.cb:20:7
+   |
+17 | func Fill[T copyable](xs []T, v T) {}
+   |           ~ `T` is declared here, with the constraint `copyable`
+  ...
+20 |     Fill[[]int]([][]int{}, []int{})
+   |          ^^^^^ `[]int` is a move type
+   |
+note: a slice is a move type
+note: `copyable` admits the copy types: numbers, booleans, strings, and the arrays, structs, optionals and unions made of them alone
+
+error[E1403]: `Handle` does not satisfy `copyable`
+  at fail/type_argument_not_copyable.cb:21:7
+   |
+17 | func Fill[T copyable](xs []T, v T) {}
+   |           ~ `T` is declared here, with the constraint `copyable`
+  ...
+21 |     Fill[Handle]([]Handle{}, Handle(1))
+   |          ^^^^^^ `Handle` is a move type
+   |
+note: a `Handle` is a type with a cleanup method, and a type with a cleanup method is a move type
+note: `copyable` admits the copy types: numbers, booleans, strings, and the arrays, structs, optionals and unions made of them alone
+
+error[E1403]: `Names` does not satisfy `copyable`
+  at fail/type_argument_not_copyable.cb:22:7
+   |
+17 | func Fill[T copyable](xs []T, v T) {}
+   |           ~ `T` is declared here, with the constraint `copyable`
+  ...
+22 |     Fill[Names]([]Names{}, Names{})
+   |          ^^^^^ `Names` is a move type
+   |
+note: a `Names` holds a slice, which makes it a move type
+note: `copyable` admits the copy types: numbers, booleans, strings, and the arrays, structs, optionals and unions made of them alone
+
+error[E1403]: `any` does not satisfy `copyable`
+  at fail/type_argument_not_copyable.cb:23:7
+   |
+17 | func Fill[T copyable](xs []T, v T) {}
+   |           ~ `T` is declared here, with the constraint `copyable`
+  ...
+23 |     Fill[any]([]any{}, 1)
+   |          ^^^ `any` is a move type
+   |
+note: an interface value owns what it holds, so `any` is a move type
+note: `copyable` admits the copy types: numbers, booleans, strings, and the arrays, structs, optionals and unions made of them alone
+
+error[E0199]: type arguments are not supported yet
+  at fail/type_argument_not_copyable.cb:24:6
+   |
+24 |     Fill[Point]([]Point{}, Point{})
+   |         ^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+
+cb: found 6 errors; run `cb explain E0199` to read more about the first

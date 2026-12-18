@@ -1,0 +1,57 @@
+package main
+
+// A program may declare constraints that nothing uses yet: interfaces with `~T` terms,
+// with the predeclared constraints, and with lines that narrow each other.
+type Celsius float64
+
+type Integer interface {
+	~int | ~int8 | ~int16 | ~int32 | ~int64
+}
+
+type Float interface {
+	~float32 | ~float64
+}
+
+type Ordered interface {
+	Integer | Float | ~string
+}
+
+type Key interface {
+	comparable
+	String() string
+}
+
+type Small interface {
+	Ordered
+	copyable
+}
+
+type Warm interface {
+	~float64 | ~int
+	Celsius | string
+}
+
+type Same = Integer
+
+type Again Integer
+
+// A closed union stays a type for values, and is a constraint as well.
+type Number interface {
+	int | float64
+}
+
+func describe(n Number) string {
+	switch n.(type) {
+	case int:
+		return "int"
+	case float64:
+		return "float64"
+	}
+}
+
+func main() {
+	var n Number = int(3)
+	println(describe(n))
+	n = 2.5
+	println(describe(n))
+}

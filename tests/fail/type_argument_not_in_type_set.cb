@@ -1,0 +1,25 @@
+package main
+
+// A type argument is one of the types its constraint lists. A term `int` admits `int`
+// alone, and a term `~int` every type declared as an `int`.
+type Celsius float64
+
+type Number interface {
+	int | float64
+}
+
+func Max[T ~int | ~float64](a T, b T) T {
+	return a
+}
+
+func Sum[T Number](xs []T) T {
+	return xs[0]
+}
+
+func main() {
+	a := Max[string]("a", "b")
+	b := Max[Celsius](1.5, 2.5)
+	c := Sum[Celsius]([]Celsius{1.5})
+	d := Sum[int]([]int{1})
+	println(1)
+}

@@ -1,0 +1,56 @@
+package main
+
+// A type argument has the methods its constraint asks for, each with a receiver that
+// asks for no more than the constraint grants. A union has the methods it lists.
+type Shown interface {
+	String() string
+}
+
+type Celsius float64
+
+func (c Celsius) String() string {
+	return "C"
+}
+
+type Counter struct {
+	n int
+}
+
+func (c inout Counter) String() string {
+	c.n++
+	return "counter"
+}
+
+type Label struct {
+	text string
+}
+
+func (l Label) String() int {
+	return 0
+}
+
+type Either interface {
+	Celsius | Counter
+}
+
+func Show[T Shown](x T) string {
+	return x.String()
+}
+
+func ShowInt[T interface {
+	~int
+	String() string
+}](x T) string {
+	return x.String()
+}
+
+func main() {
+	a := Show[int](1)
+	b := Show[Counter](Counter{})
+	c := Show[Label](Label{})
+	d := Show[Either](Celsius(1))
+	e := ShowInt[int](1)
+	f := Show[Celsius](Celsius(1))
+	g := Show[Shown](Celsius(1))
+	println(1)
+}

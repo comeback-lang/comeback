@@ -1,0 +1,24 @@
+package main
+
+// A constraint that is used as the type of a field before it is declared is reported
+// there, once, and the values that would have it say nothing more.
+type Chain struct {
+	next  *Chain?
+	steps []Step
+}
+
+type Step interface {
+	~int
+}
+
+func total(c Chain) int {
+	for _, s := range c.steps {
+		return s
+	}
+	first := c.steps[0]
+	return first + len(c.steps)
+}
+
+func main() {
+	println(1)
+}

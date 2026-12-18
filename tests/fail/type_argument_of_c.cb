@@ -1,0 +1,24 @@
+package main
+
+import "c"
+
+// A type of C is in no `~U` term: the number under it differs from target to target.
+type Integer interface {
+	~int32 | ~int64
+}
+
+type Sized interface {
+	~int64 | c.long
+}
+
+type Sum[T Integer] struct{}
+
+type Size[T Sized] struct{}
+
+var a Sum[c.long]
+var b Sum[c.int]
+var d Size[c.long]
+
+func main() {
+	println(1)
+}

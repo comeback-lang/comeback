@@ -1,0 +1,20 @@
+package main
+
+// A declaration is given at most one type argument for each of its type parameters,
+// and a type is written with all of them.
+type Pair[K comparable, V any] struct {
+	key   K
+	value V
+}
+
+func Map[T any, U any](xs []T, f func(T) U) []U {
+	return []U{}
+}
+
+func main() {
+	var a Pair[string]
+	var b Pair[string, int, bool]
+	c := Map[int, string, bool, byte]([]int{})
+	d := Pair[int]{}
+	println(1)
+}

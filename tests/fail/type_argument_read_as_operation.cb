@@ -1,0 +1,16 @@
+package main
+
+// Where an expression is read, a pointer type as a type argument is taken for an
+// operation: nothing is said of it until instances are made.
+type Plain struct {
+	n int
+}
+
+func Keep[T any](x T) {}
+
+func main() {
+	Keep[*Plain](1)
+	Keep[*Plain?](1)
+	Keep[(*Plain)](1)
+	println(1)
+}

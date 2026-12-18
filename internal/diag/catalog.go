@@ -182,6 +182,10 @@ const (
 	ResultNotGiven        = "E1304"
 	ResultUnsure          = "E1305"
 	ResultLentBeside      = "E1306"
+	ConstraintAsType      = "E1401"
+	BadConstraint         = "E1402"
+	UnsatisfiedConstraint = "E1403"
+	TypeArgCount          = "E1404"
 )
 
 // Entry is the long explanation of one code, as `cb explain` prints it.
@@ -5856,6 +5860,148 @@ literal written there, deferred or not, may name it and may give it another valu
 A result that surely holds a value where the defer statement stands, and wherever the
 function is left after it, is not handed over: it stays in its place, and any number of
 deferred calls may borrow it.
+`},
+	{ConstraintAsType, "a constraint where a type of values is expected", `
+An interface is a constraint only, and no type for values, when it has a ~T term, when it
+embeds comparable, copyable or cloneable, or when it embeds an interface that is a
+constraint only. It describes a set of types: the types a type parameter may stand for. No
+value holds "some type of the set", so a variable, a parameter, a field or a result cannot
+have it as its type. The three predeclared constraints are constraints only as well.
+
+Example of the mistake:
+
+    type Integer interface {
+        ~int | ~int64
+    }
+
+    func double(n Integer) Integer {
+        return n + n
+    }
+
+Declare a type parameter with the constraint, and give the values its type:
+
+    func double[T Integer](n T) T {
+        return n + n
+    }
+
+An interface that lists types by name alone, without ~, is a closed union, and that is a
+type for values: a value of it holds one of the types it lists.
+
+    type Number interface {
+        int | float64
+    }
+
+    var n Number = 2.5
+`},
+	{BadConstraint, "a mistake in a constraint", `
+A constraint says which types a type parameter may stand for. It is an interface, or the
+short form of one: a list of terms such as ~int | ~string. The rules for its terms are
+those of Go.
+
+A term ~U admits every type whose underlying type is U, so U must be a type that is its own
+underlying type: int, []string, map[string]int. A declared type, an interface and a type
+parameter cannot follow the ~.
+
+    type Celsius float64
+
+    type Temperature interface {
+        ~Celsius            // reported: write ~float64, or Celsius
+    }
+
+A term names a type that is known where the constraint is written. A type parameter is no
+term, and it is no constraint either. An interface is a term only when it lists types and
+nothing else; one that asks for methods, and comparable, copyable and cloneable, stand on a
+line of their own. No term is a result type: no type parameter stands for a result.
+
+    type Shown interface {
+        ~int | Stringer      // reported: Stringer asks for a method
+    }
+
+    type Shown interface {
+        ~int
+        Stringer            // every type declared as an int that has the method
+    }
+
+A type is admitted by one term. A term that is listed twice, and a type listed beside the
+~U term that admits it already, are reported.
+
+An interface that lists types on several lines admits the types that every line admits,
+and comparable, copyable and cloneable narrow the list to the types that have the property.
+When nothing is left, no type argument could ever be given, and the constraint is reported.
+
+    type Nothing interface {
+        ~int
+        ~string             // reported: no type is declared as both
+    }
+
+A type with a cleanup method is in no ~U term. Code written over ~int copies its values and
+makes new ones, and a type with a cleanup method is never copied and never made in silence.
+A term that names such a type itself admits it.
+`},
+	{UnsatisfiedConstraint, "a type argument that does not satisfy its constraint", `
+A function or a type with type parameters says, for each of them, which types it may stand
+for: its constraint. A type argument satisfies a constraint when
+
+  - one of the terms the constraint lists admits it, where it lists any: a term T admits
+    the type T, and a term ~T every type whose underlying type is T and that has no cleanup
+    method;
+  - it has every method the constraint asks for, with a receiver that asks for no more than
+    the constraint grants: a method listed without a mode only reads the value;
+  - it can be compared with ==, is a copy type, or is accepted by clone, where the
+    constraint holds comparable, copyable or cloneable.
+
+The message names the one thing that is missing.
+
+Example of the mistake:
+
+    func Max[T ~int | ~float64](a T, b T) T {
+        if a > b {
+            return a
+        }
+        return b
+    }
+
+    longest := Max[string]("a", "b")
+
+string is none of the types the constraint lists. Use a type it lists, or widen the
+constraint where that is what the function means:
+
+    func Max[T ~int | ~float64 | ~string](a T, b T) T
+
+A closed union used as a constraint means its members. The union itself is not one of
+them: code written for T may add two values of T, and two values of a union may hold
+different members. To take values of the union, declare them with the union as their type,
+without a type parameter.
+
+    type Number interface {
+        int | float64
+    }
+
+    func Sum[T Number](xs []T) T
+
+    total := Sum[int](counts)       // T is int
+    total := Sum[Number](mixed)     // reported
+
+No constraint admits a result type such as int ! error: a type parameter stands for the type
+of a value that is there. Handle the result first, and give the type of what it held.
+`},
+	{TypeArgCount, "the wrong number of type arguments", `
+A declaration with type parameters is given at most one type argument for each of them, in
+the order they are declared. A type is written with all of its type arguments wherever it
+is used.
+
+Example of the mistake:
+
+    type Pair[K comparable, V any] struct {
+        key   K
+        value V
+    }
+
+    var p Pair[string]
+
+Give every type parameter its type argument:
+
+    var p Pair[string, int]
 `},
 }
 

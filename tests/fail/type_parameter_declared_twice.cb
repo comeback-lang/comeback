@@ -1,0 +1,10 @@
+package main
+
+// The type parameters of one list have different names.
+func Pair[T, T any](a T, b T) {}
+
+type Table[K comparable, V any, K any] struct{}
+
+func main() {
+	println(1)
+}

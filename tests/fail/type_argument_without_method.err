@@ -1,0 +1,112 @@
+error[E0199]: type parameters are not supported yet
+  at fail/type_argument_without_method.cb:36:10
+   |
+36 | func Show[T Shown](x T) string {
+   |          ^^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E0199]: type parameters are not supported yet
+  at fail/type_argument_without_method.cb:40:13
+   |
+40 | func ShowInt[T interface {
+   |             ^^^^^^^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E1403]: `int` does not satisfy `Shown`: it has no method `String`
+  at fail/type_argument_without_method.cb:48:12
+   |
+ 6 |     String() string
+   |     ~~~~~~~~~~~~~~~ the interface asks for `String() string`
+  ...
+36 | func Show[T Shown](x T) string {
+   |           ~ `T` is declared here, with the constraint `Shown`
+  ...
+48 |     a := Show[int](1)
+   |               ^^^ the type argument for `T`
+   |
+note: `int` has no methods: only a type that the program declares with `type` can have them
+
+error[E1403]: `Counter` does not satisfy `Shown`: it has the method `String` with an `inout` receiver, and the interface only lets `String` read the value
+  at fail/type_argument_without_method.cb:49:12
+   |
+ 6 |     String() string
+   |     ~~~~~~~~~~~~~~~ the interface asks for `String() string`
+  ...
+19 | func (c inout Counter) String() string {
+   |      ~~~~~~~~~~~~~~~~~ `String` takes its receiver by `inout`
+  ...
+36 | func Show[T Shown](x T) string {
+   |           ~ `T` is declared here, with the constraint `Shown`
+  ...
+49 |     b := Show[Counter](Counter{})
+   |               ^^^^^^^ the type argument for `T`
+   |
+note: an interface grants each method what it may do to the value: a method listed as `sink M()` may take it over, one listed as `inout M()` may change it, and one listed without a mode only reads it; a type implements the method when its own receiver asks for no more than the interface grants
+help: to let the method change the value through the interface, list it as `inout String() string` in `Shown`
+help: or declare the receiver of `String` without `inout`, when the method changes nothing
+
+error[E1403]: `Label` does not satisfy `Shown`: it has the method `String` with another signature
+  at fail/type_argument_without_method.cb:50:12
+   |
+ 6 |     String() string
+   |     ~~~~~~~~~~~~~~~ the interface asks for `String() string`
+  ...
+28 | func (l Label) String() int {
+   |                ~~~~~~~~~~~~ `Label` has `String() int`
+  ...
+36 | func Show[T Shown](x T) string {
+   |           ~ `T` is declared here, with the constraint `Shown`
+  ...
+50 |     c := Show[Label](Label{})
+   |               ^^^^^ the type argument for `T`
+
+error[E1403]: `Either` does not satisfy `Shown`: it has no method `String`
+  at fail/type_argument_without_method.cb:51:12
+   |
+ 6 |     String() string
+   |     ~~~~~~~~~~~~~~~ the interface asks for `String() string`
+  ...
+36 | func Show[T Shown](x T) string {
+   |           ~ `T` is declared here, with the constraint `Shown`
+  ...
+51 |     d := Show[Either](Celsius(1))
+   |               ^^^^^^ the type argument for `T`
+   |
+note: a union has the methods it lists: code written for `T` calls the method on a value of the union, whatever member it holds
+help: when every member of `Either` has the method, list it in `Either` as `String() string`
+
+error[E1403]: `int` does not satisfy `interface{ String() string; ~int }`: it has no method `String`
+  at fail/type_argument_without_method.cb:52:15
+   |
+40 | func ShowInt[T interface {
+   |              ~ `T` is declared here, with the constraint `interface{ String() string; ~int }`
+41 |     ~int
+42 |     String() string
+   |     ~~~~~~~~~~~~~~~ the interface asks for `String() string`
+  ...
+52 |     e := ShowInt[int](1)
+   |                  ^^^ the type argument for `T`
+   |
+note: `int` has no methods: only a type that the program declares with `type` can have them
+
+error[E0199]: type arguments are not supported yet
+  at fail/type_argument_without_method.cb:53:11
+   |
+53 |     f := Show[Celsius](Celsius(1))
+   |              ^^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+
+error[E0199]: type arguments are not supported yet
+  at fail/type_argument_without_method.cb:54:11
+   |
+54 |     g := Show[Shown](Celsius(1))
+   |              ^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+
+cb: found 9 errors; run `cb explain E0199` to read more about the first

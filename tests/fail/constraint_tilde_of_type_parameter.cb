@@ -1,0 +1,15 @@
+package main
+
+// A type parameter stands for a type that is not known where the constraint is written:
+// it follows no `~`, it is no term, and it is no constraint.
+func first[T any, S ~T](x S) T {
+	return T(x)
+}
+
+func second[T any, S []T | T](x S) {}
+
+func third[T any, U T](x T, y U) {}
+
+func main() {
+	println(1)
+}

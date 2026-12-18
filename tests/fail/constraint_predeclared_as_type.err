@@ -1,0 +1,46 @@
+error[E1401]: `comparable` is a constraint, and no value has it as its type
+  at fail/constraint_predeclared_as_type.cb:5:13
+  |
+5 | func same(a comparable, b comparable) bool {
+  |             ^^^^^^^^^^ a type of values is expected here
+  |
+note: `comparable` is the set of the types that can be compared with `==`: it says which types a type parameter may stand for, and is no type itself
+help: declare a type parameter with this constraint, as in `func f[T comparable](x T)`, and give the value the type `T`
+
+error[E1401]: `comparable` is a constraint, and no value has it as its type
+  at fail/constraint_predeclared_as_type.cb:5:27
+  |
+5 | func same(a comparable, b comparable) bool {
+  |                           ^^^^^^^^^^ a type of values is expected here
+  |
+note: `comparable` is the set of the types that can be compared with `==`: it says which types a type parameter may stand for, and is no type itself
+help: declare a type parameter with this constraint, as in `func f[T comparable](x T)`, and give the value the type `T`
+
+error[E1401]: `copyable` is a constraint, and no value has it as its type
+  at fail/constraint_predeclared_as_type.cb:10:8
+   |
+10 |     var c copyable
+   |           ^^^^^^^^ a type of values is expected here
+   |
+note: `copyable` is the set of the types whose values are copied, the copy types: it says which types a type parameter may stand for, and is no type itself
+help: declare a type parameter with this constraint, as in `func f[T copyable](x T)`, and give the value the type `T`
+
+error[E1401]: `cloneable` is a constraint, and no value has it as its type
+  at fail/constraint_predeclared_as_type.cb:11:10
+   |
+11 |     var d []cloneable
+   |             ^^^^^^^^^ a type of values is expected here
+   |
+note: `cloneable` is the set of the types that `clone` accepts: it says which types a type parameter may stand for, and is no type itself
+help: declare a type parameter with this constraint, as in `func f[T cloneable](x T)`, and give the value the type `T`
+
+error[E1401]: `comparable` is a constraint, and no value has it as its type
+  at fail/constraint_predeclared_as_type.cb:12:7
+   |
+12 |     e := interface{ comparable }(3)
+   |          ^^^^^^^^^^^^^^^^^^^^^^^ a type of values is expected here
+   |
+note: `comparable` is the set of the types that can be compared with `==`: it says which types a type parameter may stand for, and is no type itself
+help: declare a type parameter with this constraint, as in `func f[T comparable](x T)`, and give the value the type `T`
+
+cb: found 5 errors; run `cb explain E1401` to read more about the first

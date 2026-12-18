@@ -1,0 +1,24 @@
+package main
+
+// A closed enum is in no `~U` term, and a type parameter has the methods that its
+// constraint lists.
+type Color enum {
+	Red
+	Green
+}
+
+type Shown interface {
+	Show() string
+}
+
+type Counter[T ~int] struct{}
+
+type Printer[T Shown] struct{}
+
+var a Counter[Color]
+
+func Print[B comparable, P Printer[B]]() {}
+
+func main() {
+	println(1)
+}

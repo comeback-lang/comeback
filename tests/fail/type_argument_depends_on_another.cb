@@ -1,0 +1,16 @@
+package main
+
+// A constraint may name the other type parameters of its list. A type argument is
+// checked against the constraint as the other type arguments make it.
+type Names []string
+
+func Grow[S ~[]E, E any](s S, n int) S {
+	return s
+}
+
+func main() {
+	a := Grow[Names, int](Names{}, 1)
+	b := Grow[map[string]int, string](map[string]int{}, 1)
+	c := Grow[Names, string](Names{}, 1)
+	println(1)
+}

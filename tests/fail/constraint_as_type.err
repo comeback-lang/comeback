@@ -1,0 +1,128 @@
+error[E1401]: `Integer` is a constraint, and no value has it as its type
+  at fail/constraint_as_type.cb:7:10
+   |
+ 7 |     cells []Integer
+   |             ^^^^^^^ a type of values is expected here
+  ...
+10 | type Integer interface {
+   |      ~~~~~~~ `Integer` is declared here
+   |
+note: `Integer` has the term `~int`, which stands for every type declared as an `int`: such an interface is a set of types for a type parameter to stand for
+help: declare a type parameter with this constraint, as in `func f[T Integer](x T)`, and give the value the type `T`
+help: a value that holds one of several types has a closed union as its type: an interface that lists them by name, without `~`
+
+error[E1401]: `Ordered` is a constraint, and no value has it as its type
+  at fail/constraint_as_type.cb:33:8
+   |
+14 | type Ordered interface {
+   |      ~~~~~~~ `Ordered` is declared here
+  ...
+33 |     var a Ordered
+   |           ^^^^^^^ a type of values is expected here
+   |
+note: `Ordered` has the term `~int`, which stands for every type declared as an `int`: such an interface is a set of types for a type parameter to stand for
+help: declare a type parameter with this constraint, as in `func f[T Ordered](x T)`, and give the value the type `T`
+help: a value that holds one of several types has a closed union as its type: an interface that lists them by name, without `~`
+
+error[E1401]: `Key` is a constraint, and no value has it as its type
+  at fail/constraint_as_type.cb:34:8
+   |
+18 | type Key interface {
+   |      ~~~ `Key` is declared here
+  ...
+34 |     var b Key
+   |           ^^^ a type of values is expected here
+   |
+note: `Key` embeds `comparable`, the set of the types that can be compared with `==`: such an interface is a set of types for a type parameter to stand for
+help: declare a type parameter with this constraint, as in `func f[T Key](x T)`, and give the value the type `T`
+
+error[E1401]: `Small` is a constraint, and no value has it as its type
+  at fail/constraint_as_type.cb:35:8
+   |
+23 | type Small interface {
+   |      ~~~~~ `Small` is declared here
+  ...
+35 |     var c Small
+   |           ^^^^^ a type of values is expected here
+   |
+note: `Small` has the term `~int`, which stands for every type declared as an `int`: such an interface is a set of types for a type parameter to stand for
+help: declare a type parameter with this constraint, as in `func f[T Small](x T)`, and give the value the type `T`
+
+error[E1401]: `Integer` is a constraint, and no value has it as its type
+  at fail/constraint_as_type.cb:36:8
+   |
+10 | type Integer interface {
+   |      ~~~~~~~ `Integer` is declared here
+  ...
+36 |     var d Same
+   |           ^^^^ a type of values is expected here
+   |
+note: `Integer` has the term `~int`, which stands for every type declared as an `int`: such an interface is a set of types for a type parameter to stand for
+help: declare a type parameter with this constraint, as in `func f[T Integer](x T)`, and give the value the type `T`
+help: a value that holds one of several types has a closed union as its type: an interface that lists them by name, without `~`
+
+error[E1401]: `Again` is a constraint, and no value has it as its type
+  at fail/constraint_as_type.cb:37:8
+   |
+30 | type Again Integer
+   |      ~~~~~ `Again` is declared here
+  ...
+37 |     var e Again
+   |           ^^^^^ a type of values is expected here
+   |
+note: `Again` has the term `~int`, which stands for every type declared as an `int`: such an interface is a set of types for a type parameter to stand for
+help: declare a type parameter with this constraint, as in `func f[T Again](x T)`, and give the value the type `T`
+help: a value that holds one of several types has a closed union as its type: an interface that lists them by name, without `~`
+
+error[E1401]: `Integer` is a constraint, and no value has it as its type
+  at fail/constraint_as_type.cb:38:7
+   |
+10 | type Integer interface {
+   |      ~~~~~~~ `Integer` is declared here
+  ...
+38 |     f := Integer(3)
+   |          ^^^^^^^ a type of values is expected here
+   |
+note: `Integer` has the term `~int`, which stands for every type declared as an `int`: such an interface is a set of types for a type parameter to stand for
+help: declare a type parameter with this constraint, as in `func f[T Integer](x T)`, and give the value the type `T`
+help: a value that holds one of several types has a closed union as its type: an interface that lists them by name, without `~`
+
+error[E1401]: `Ordered` is a constraint, and no value has it as its type
+  at fail/constraint_as_type.cb:39:9
+   |
+14 | type Ordered interface {
+   |      ~~~~~~~ `Ordered` is declared here
+  ...
+39 |     var g *Ordered?
+   |            ^^^^^^^ a type of values is expected here
+   |
+note: `Ordered` has the term `~int`, which stands for every type declared as an `int`: such an interface is a set of types for a type parameter to stand for
+help: declare a type parameter with this constraint, as in `func f[T Ordered](x T)`, and give the value the type `T`
+help: a value that holds one of several types has a closed union as its type: an interface that lists them by name, without `~`
+
+error[E1401]: `Key` is a constraint, and no value has it as its type
+  at fail/constraint_as_type.cb:40:18
+   |
+18 | type Key interface {
+   |      ~~~ `Key` is declared here
+  ...
+40 |     h := map[string]Key{}
+   |                     ^^^ a type of values is expected here
+   |
+note: `Key` embeds `comparable`, the set of the types that can be compared with `==`: such an interface is a set of types for a type parameter to stand for
+help: declare a type parameter with this constraint, as in `func f[T Key](x T)`, and give the value the type `T`
+
+error[E1401]: `Local` is a constraint, and no value has it as its type
+  at fail/constraint_as_type.cb:44:8
+   |
+41 |     type Local interface {
+   |          ~~~~~ `Local` is declared here
+  ...
+44 |     var i Local
+   |           ^^^^^ a type of values is expected here
+   |
+note: `Local` has the term `~string`, which stands for every type declared as a `string`: such an interface is a set of types for a type parameter to stand for
+help: declare a type parameter with this constraint, as in `func f[T Local](x T)`, and give the value the type `T`
+help: a value that holds one of several types has a closed union as its type: an interface that lists them by name, without `~`
+
+cb: found 10 errors; run `cb explain E1401` to read more about the first

@@ -1,0 +1,48 @@
+error[E0199]: type parameters are not supported yet
+  at fail/constraint_map_key_type_parameter.cb:5:10
+  |
+5 | func Keys[M ~map[K]V, K comparable, V any](m M) []K {
+  |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not supported by this version of cb
+  |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E0199]: type parameters are not supported yet
+  at fail/constraint_map_key_type_parameter.cb:9:12
+  |
+9 | func Values[M ~map[K]V, K any, V any](m M) []V {
+  |            ^^^^^^^^^^^^^^^^^^^^^^^^^^ not supported by this version of cb
+  |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E0425]: `K` cannot be the key type of a map
+  at fail/constraint_map_key_type_parameter.cb:9:20
+  |
+9 | func Values[M ~map[K]V, K any, V any](m M) []V {
+  |                    ^ `K` may stand for a type that cannot be compared with `==`
+  |                         ~ `K` is declared here, with the constraint `any`
+  |
+note: a map finds an entry by comparing keys, so its key type must be comparable; a type parameter is, when its constraint says so
+help: give `K` the constraint `comparable`, alone or embedded in the interface that constrains it
+
+error[E0199]: type parameters are not supported yet
+  at fail/constraint_map_key_type_parameter.cb:13:11
+   |
+13 | type Index[K any, V map[K]int] struct {
+   |           ^^^^^^^^^^^^^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: declare the type for the concrete types it is used with
+
+error[E0425]: `K` cannot be the key type of a map
+  at fail/constraint_map_key_type_parameter.cb:13:25
+   |
+13 | type Index[K any, V map[K]int] struct {
+   |            ~ `K` is declared here, with the constraint `any`
+   |                         ^ `K` may stand for a type that cannot be compared with `==`
+   |
+note: a map finds an entry by comparing keys, so its key type must be comparable; a type parameter is, when its constraint says so
+help: give `K` the constraint `comparable`, alone or embedded in the interface that constrains it
+
+cb: found 5 errors; run `cb explain E0199` to read more about the first

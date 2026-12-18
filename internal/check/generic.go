@@ -13,8 +13,9 @@ import (
 // generics answers for what the parser reads of generic code and the checker does not
 // compile yet: a declaration with type parameters, and a method of a type that has
 // them. Each is reported once, where it is written, and the declaration is then left
-// out as one that could not be parsed is, so that no later pass meets it. A `~T` term
-// is reported where its type is read.
+// out as one that could not be parsed is, so that no later pass meets it. Its list of
+// type parameters is noted: the constraints are checked, and so are the type arguments
+// that the declaration is given (see constraint.go).
 func (c *checker) generics() {
 	generic := map[string]bool{}
 	for f, file := range c.tree.Files {
@@ -35,6 +36,7 @@ func (c *checker) generics() {
 					if s.C != 0 {
 						generic[c.leftKey(pkg, c.tree.Name(s.A))] = true
 						c.leftOut[c.leftKey(pkg, c.tree.Name(s.A))] = true
+						c.addGeneric(c.leftKey(pkg, c.tree.Name(s.A)), genericDecl{node: spec, list: s.C, name: c.tree.Name(s.A), isType: true})
 						c.notYet(c.brackets(c.span(s.A).End, s.C, s.Span.End), "type parameters", []string{"declare the type for the concrete types it is used with"})
 						c.leaveOut(spec)
 					}
@@ -53,6 +55,7 @@ func (c *checker) generics() {
 				switch {
 				case decl.D != 0:
 					c.leftMethods[name] = true
+					c.addGeneric("", genericDecl{node: index, list: sig.D, name: name})
 				case name == "init" || (name == "main" && pkg == c.goal):
 					// The functions the program starts in are called by no code that
 					// could give them type arguments.
@@ -68,6 +71,7 @@ func (c *checker) generics() {
 					continue
 				default:
 					c.leftOut[c.leftKey(pkg, name)] = true
+					c.addGeneric(c.leftKey(pkg, name), genericDecl{node: index, list: sig.D, name: name})
 				}
 				c.notYet(list, "type parameters", []string{"write the " + what + " for the concrete types it is used with"})
 				c.leaveOut(index)
@@ -110,12 +114,6 @@ func (c *checker) leaveOut(index int32) {
 	c.tree.Nodes[index] = n
 }
 
-// tildeNotYet reports a `~T` term, at its `~`.
-func (c *checker) tildeNotYet(tilde int32) {
-	at := c.span(tilde).Start
-	c.notYet(source.Span{Start: at, End: at + 1}, "`~T` terms", []string{"`~T` describes a set of types for generic code; a union that is used as a value lists its member types by name"})
-}
-
 // brackets returns the span of a list of type parameters with its brackets: from the
 // `[` at or after from to the `]` after the last parameter, which stands before limit.
 func (c *checker) brackets(from int, list int32, limit int) source.Span {
@@ -140,6 +138,9 @@ func (c *checker) leftKey(pkg int32, name string) string {
 // isLeftOut reports whether a name that nothing declares is the name of a function or
 // a type with type parameters, of this package or of the function being checked.
 func (c *checker) isLeftOut(name string) bool {
+	if _, ok := c.localGeneric(name); ok {
+		return true
+	}
 	return c.leftOut[c.leftKey(c.at, name)] || c.leftLocal[name]
 }
 

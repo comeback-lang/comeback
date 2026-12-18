@@ -1,0 +1,50 @@
+error[E1402]: `~Celsius` names a declared type
+  at fail/constraint_tilde_of_declared_type.cb:17:2
+   |
+17 |     ~Celsius
+   |     ^^^^^^^^ the underlying type of `Celsius` is `float64`
+   |
+note: `~U` admits every type whose underlying type is `U`, so `U` is a type that is its own underlying type, such as `int`, `[]string` or `map[string]int`
+help: to admit every type declared as a `float64`, `Celsius` among them
+   |
+17 |     ~float64
+   |      ~~~~~~~
+help: to admit `Celsius` alone, remove the `~`
+   |
+17 |     ~Celsius
+   |     -
+
+error[E1402]: `~Color` names a declared type
+  at fail/constraint_tilde_of_declared_type.cb:21:2
+   |
+21 |     ~Color | ~int
+   |     ^^^^^^ `Color` is a closed enum, and no other type has its members
+   |
+note: `~U` admits every type whose underlying type is `U`; a closed enum is admitted by its name alone
+help: remove the `~`, to admit `Color` itself
+   |
+21 |     ~Color | ~int
+   |     -
+
+error[E1402]: `~Shown` names an interface
+  at fail/constraint_tilde_of_declared_type.cb:25:2
+   |
+25 |     ~Shown
+   |     ^^^^^^ `~` stands before a type such as `int` or `[]string`, and `Shown` is an interface
+   |
+note: `~U` admits every type whose underlying type is `U`; an interface is named without `~`, and gives what it asks for to the interface that names it
+help: remove the `~`
+   |
+25 |     ~Shown
+   |     -
+
+error[E1402]: `~error` names an interface
+  at fail/constraint_tilde_of_declared_type.cb:29:2
+   |
+29 |     ~error | ~string
+   |     ^^^^^^ `~` stands before a type such as `int` or `[]string`, and `error` is an interface
+   |
+note: `~U` admits every type whose underlying type is `U`; an interface is named without `~`, and gives what it asks for to the interface that names it
+help: `error` asks for more than a list of types: name it on a line of its own in an interface, without `~`, where it narrows what the other lines admit
+
+cb: found 4 errors; run `cb explain E1402` to read more about the first

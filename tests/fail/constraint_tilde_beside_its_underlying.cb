@@ -1,0 +1,39 @@
+package main
+
+// The fix that is offered for a term leaves a list that is right.
+type Celsius float64
+
+type Kelvin float64
+
+type Meters int
+
+type Feet int
+
+type Named interface {
+	Name() string
+}
+
+type Warm interface {
+	~float64 | ~Celsius
+}
+
+type Cold interface {
+	~Kelvin | ~float64
+}
+
+type Called interface {
+	~Named | ~string
+}
+
+type Long interface {
+	Meters /* the metric one */ | ~int
+}
+
+type Tall interface {
+	Feet |
+		~int
+}
+
+func main() {
+	println(1)
+}

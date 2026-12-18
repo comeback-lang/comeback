@@ -1,0 +1,63 @@
+error[E1402]: `~Celsius` names a declared type
+  at fail/constraint_tilde_beside_its_underlying.cb:17:13
+   |
+17 |     ~float64 | ~Celsius
+   |                ^^^^^^^^ the underlying type of `Celsius` is `float64`
+   |
+note: `~U` admits every type whose underlying type is `U`, so `U` is a type that is its own underlying type, such as `int`, `[]string` or `map[string]int`
+help: remove `~Celsius`: `~float64` admits `Celsius` already
+   |
+17 |     ~float64 | ~Celsius
+   |              ----------
+
+error[E1402]: `~Kelvin` names a declared type
+  at fail/constraint_tilde_beside_its_underlying.cb:21:2
+   |
+21 |     ~Kelvin | ~float64
+   |     ^^^^^^^ the underlying type of `Kelvin` is `float64`
+   |
+note: `~U` admits every type whose underlying type is `U`, so `U` is a type that is its own underlying type, such as `int`, `[]string` or `map[string]int`
+help: remove `~Kelvin`: `~float64` admits `Kelvin` already
+   |
+21 |     ~Kelvin | ~float64
+   |     ---------
+
+error[E1402]: `~Named` names an interface
+  at fail/constraint_tilde_beside_its_underlying.cb:25:2
+   |
+25 |     ~Named | ~string
+   |     ^^^^^^ `~` stands before a type such as `int` or `[]string`, and `Named` is an interface
+   |
+note: `~U` admits every type whose underlying type is `U`; an interface is named without `~`, and gives what it asks for to the interface that names it
+help: `Named` asks for more than a list of types: name it on a line of its own in an interface, without `~`, where it narrows what the other lines admit
+
+error[E1402]: `Meters` is listed beside `~int`, which admits it already
+  at fail/constraint_tilde_beside_its_underlying.cb:29:2
+   |
+29 |     Meters /* the metric one */ | ~int
+   |     ^^^^^^ the underlying type of `Meters` is `int`
+   |                                   ~~~~ `~int` admits every type declared as an `int`
+   |
+note: each type of a constraint is admitted by one term
+help: remove `Meters`
+   |
+29 |     Meters /* the metric one */ | ~int
+   |     -----------------------------
+
+error[E1402]: `Feet` is listed beside `~int`, which admits it already
+  at fail/constraint_tilde_beside_its_underlying.cb:33:2
+   |
+33 |     Feet |
+   |     ^^^^ the underlying type of `Feet` is `int`
+34 |         ~int
+   |         ~~~~ `~int` admits every type declared as an `int`
+   |
+note: each type of a constraint is admitted by one term
+help: remove `Feet`
+   |
+33 |     Feet |
+   |     ------
+34 |         ~int
+   | --------
+
+cb: found 5 errors; run `cb explain E1402` to read more about the first

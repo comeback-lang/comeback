@@ -1,0 +1,46 @@
+package main
+
+// An interface that lists types on several lines admits the types every line admits,
+// and `comparable`, `copyable` and `cloneable` narrow the list. When nothing is left,
+// no type argument could be given.
+type Celsius float64
+
+type Nothing interface {
+	~int
+	~string
+}
+
+type Neither interface {
+	int | Celsius
+	~string | float64
+}
+
+type Uncomparable interface {
+	~[]int | ~map[string]int
+	comparable
+}
+
+type Moved interface {
+	~[]string | ~func()
+	copyable
+}
+
+type Unclonable interface {
+	~func() | ~func(int)
+	cloneable
+}
+
+// These admit a type: `Celsius`, and every type declared as an `int`.
+type Narrowed interface {
+	~float64 | ~int
+	Celsius | string
+}
+
+type Counted interface {
+	~int | ~[]int
+	comparable
+}
+
+func main() {
+	println(1)
+}

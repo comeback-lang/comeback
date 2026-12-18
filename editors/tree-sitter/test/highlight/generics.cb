@@ -2,7 +2,7 @@ package main
 
 type Pair[K comparable, V any] struct {
 //        ^ type
-//          ^ type
+//          ^ type.builtin
 //                      ^ type
 //                        ^ type.builtin
 	key K

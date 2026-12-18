@@ -1,0 +1,14 @@
+package main
+
+// `comparable`, `copyable` and `cloneable` are sets of types, for a type parameter to
+// stand for. No value has one of them as its type.
+func same(a comparable, b comparable) bool {
+	return true
+}
+
+func main() {
+	var c copyable
+	var d []cloneable
+	e := interface{ comparable }(3)
+	println(same(1, 2))
+}

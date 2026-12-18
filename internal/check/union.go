@@ -77,7 +77,8 @@ func (c *checker) interfaceType(node int32) types.Type {
 	methods := []types.IMethod{}
 	from := []int32{} // where each method comes from: its name, or the embedded type
 	valid := true
-	tilde := false
+	only := false
+	lines := []termLine{}
 	lists, twoLists := int32(0), false
 	for i := 0; i < c.tree.ListLen(n.A); i++ {
 		e := c.tree.ListAt(n.A, i)
@@ -119,76 +120,50 @@ func (c *checker) interfaceType(node int32) types.Type {
 			}
 			continue
 		}
-		terms := c.tree.ListLen(en.A)
-		if terms == 1 {
-			// One type alone on a line is an embedded interface, or a union of one member.
-			term := c.tree.ListAt(en.A, 0)
-			if c.embedsItself(term) {
-				valid = false
+		line := c.termLine(e, &methods, &from)
+		valid = valid && line.valid
+		only = only || line.only
+		lines = append(lines, line)
+	}
+	if !only && c.inListLit[node] {
+		// Written as the constraint of a type parameter: it is no type of values, so
+		// lists on several lines are read as a constraint's are, and a type parameter
+		// among them is reported as the term it is.
+		listing := 0
+		for _, line := range lines {
+			if !line.listed {
 				continue
 			}
-			t := c.typeExpr(term)
-			if t == types.Invalid {
-				valid = false
-				continue
+			listing++
+			for _, r := range line.raw {
+				only = only || T.IsParam(r.typ)
 			}
-			is, known := c.isInterface(t)
-			if is && !known {
-				// Still being declared, and reached through a slice or a map.
-				c.embedsItself(term)
-				valid = false
-				continue
-			}
-			if is {
-				c.embedded[term] = true
-				for k := 0; k < T.NumIMethods(t); k++ {
-					if !c.method(&methods, &from, T.IMethod(t, k), term, false) {
-						valid = false
-					}
-				}
-				if !T.IsUnion(t) {
-					continue
-				}
-				// A union that is embedded gives its members to this interface.
-				for k := 0; k < T.NumMembers(t); k++ {
-					members = append(members, T.Member(t, k))
-					at = append(at, term)
-				}
-			} else {
-				members = append(members, t)
-				at = append(at, term)
-			}
-		} else {
-			for k := 0; k < terms; k++ {
-				term := c.tree.ListAt(en.A, k)
-				if c.tree.Node(term).Kind == syntax.NodeTilde {
-					// One message speaks for every `~T` term of the interface.
-					if tilde {
-						valid = false
-						continue
-					}
-					tilde = true
-				}
-				t := c.typeExpr(term)
-				if t == types.Invalid {
-					valid = false
-					continue
-				}
-				members = append(members, t)
-				at = append(at, term)
-			}
+		}
+		only = only || listing > 1
+	}
+	if only {
+		// A constraint: the types it admits are those that every line admits.
+		return c.typeSet(node, methods, lines, valid)
+	}
+	for _, line := range lines {
+		if !line.listed {
+			continue
+		}
+		for _, r := range line.raw {
+			members = append(members, r.typ)
+			at = append(at, r.node)
 		}
 		if lists != 0 {
 			c.report(diag.Diagnostic{
 				Code:    diag.BadUnionMember,
 				Message: "this interface lists its member types in two places",
-				Primary: diag.Label{Span: en.Span, Text: "a second list of members"},
+				Primary: diag.Label{Span: c.span(line.node), Text: "a second list of members"},
 				Related: []diag.Label{{Span: c.span(lists), Text: "the first list is here"}},
 				Notes:   []string{"a union lists all of its members in one list, separated by `|`; the list may run over several lines when each line but the last ends in `|`"},
 			})
 			valid, twoLists = false, true
 		} else {
-			lists = e
+			lists = line.node
 		}
 	}
 	for i := 0; i < len(members) && !twoLists; i++ {
@@ -225,6 +200,13 @@ func (c *checker) interfaceType(node int32) types.Type {
 		c.unions = append(c.unions, node)
 	}
 	return T.Interface(methods, members)
+}
+
+// declaredElsewhere reports whether a declared type belongs to another package than
+// the one being checked.
+func (c *checker) declaredElsewhere(t types.Type) bool {
+	obj := c.info.Ref[c.tree.Node(c.info.Types.Decl(t)).A]
+	return obj != 0 && c.info.Objects[obj].Pkg != c.at
 }
 
 // embedsItself reports an interface that stands alone on a line of an interface while
@@ -529,6 +511,8 @@ func (c *checker) lack(v types.Type, iface types.Type, f types.Flaw) lack {
 		case T.IsInterface(v):
 		case c.wraps(v):
 			l.notes = append(l.notes, "an optional or a result has no methods of its own; what it holds is taken out first, with `or` or with `if v := ...`")
+		case T.Kind(v) == types.KindNamed && T.Decl(v) != 0 && c.declaredElsewhere(v):
+			l.notes = append(l.notes, "`"+c.typeName(v)+"` is a type of another package, and its methods are declared there")
 		case T.Kind(v) == types.KindNamed && T.Decl(v) != 0:
 			l.help = append(l.help, "declare the method on `"+c.typeName(v)+"`: `"+c.methodLine(v, f.Asked)+" { ... }`")
 		case T.Under(v) == types.KindPointer:

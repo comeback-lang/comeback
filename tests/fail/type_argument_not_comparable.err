@@ -1,0 +1,120 @@
+error[E0199]: type parameters are not supported yet
+  at fail/type_argument_not_comparable.cb:14:9
+   |
+14 | type Set[K comparable] struct {
+   |         ^^^^^^^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: declare the type for the concrete types it is used with
+
+error[E0199]: type parameters are not supported yet
+  at fail/type_argument_not_comparable.cb:18:11
+   |
+18 | func Index[K comparable](xs []K, x K) int {
+   |           ^^^^^^^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E0199]: type arguments are not supported yet
+  at fail/type_argument_not_comparable.cb:22:13
+   |
+22 | var seen Set[[]string]
+   |             ^^^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+
+error[E1403]: `[]string` does not satisfy `comparable`
+  at fail/type_argument_not_comparable.cb:22:14
+   |
+14 | type Set[K comparable] struct {
+   |          ~ `K` is declared here, with the constraint `comparable`
+  ...
+22 | var seen Set[[]string]
+   |              ^^^^^^^^ `[]string` cannot be compared with `==`
+   |
+note: slices and maps have no `==`, and neither has a struct or an array that holds one
+
+error[E0199]: type arguments are not supported yet
+  at fail/type_argument_not_comparable.cb:25:8
+   |
+25 |     at Set[map[string]bool]
+   |           ^^^^^^^^^^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+
+error[E1403]: `map[string]bool` does not satisfy `comparable`
+  at fail/type_argument_not_comparable.cb:25:9
+   |
+14 | type Set[K comparable] struct {
+   |          ~ `K` is declared here, with the constraint `comparable`
+  ...
+25 |     at Set[map[string]bool]
+   |            ^^^^^^^^^^^^^^^ `map[string]bool` cannot be compared with `==`
+   |
+note: slices and maps have no `==`, and neither has a struct or an array that holds one
+
+error[E1403]: `[]int` does not satisfy `comparable`
+  at fail/type_argument_not_comparable.cb:29:12
+   |
+14 | type Set[K comparable] struct {
+   |          ~ `K` is declared here, with the constraint `comparable`
+  ...
+29 |     var a Set[[]int]
+   |               ^^^^^ `[]int` cannot be compared with `==`
+   |
+note: slices and maps have no `==`, and neither has a struct or an array that holds one
+
+error[E1403]: `Mixed` does not satisfy `comparable`
+  at fail/type_argument_not_comparable.cb:30:12
+   |
+14 | type Set[K comparable] struct {
+   |          ~ `K` is declared here, with the constraint `comparable`
+  ...
+30 |     var b Set[Mixed]
+   |               ^^^^^ `Mixed` cannot be compared with `==`
+   |
+note: a union can be compared when every member can, and slices and maps have no `==`
+
+error[E1403]: `func()` does not satisfy `comparable`
+  at fail/type_argument_not_comparable.cb:31:12
+   |
+14 | type Set[K comparable] struct {
+   |          ~ `K` is declared here, with the constraint `comparable`
+  ...
+31 |     var c Set[func()]
+   |               ^^^^^^ `func()` cannot be compared with `==`
+   |
+note: function values are never compared: two of them are the same function only if they are one value, and a value has one owner
+
+error[E0199]: type arguments are not supported yet
+  at fail/type_argument_not_comparable.cb:32:11
+   |
+32 |     var d Set[Shape]
+   |              ^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+
+error[E1403]: `map[string]int` does not satisfy `comparable`
+  at fail/type_argument_not_comparable.cb:33:13
+   |
+18 | func Index[K comparable](xs []K, x K) int {
+   |            ~ `K` is declared here, with the constraint `comparable`
+  ...
+33 |     e := Index[map[string]int]([]map[string]int{}, map[string]int{})
+   |                ^^^^^^^^^^^^^^ `map[string]int` cannot be compared with `==`
+   |
+note: slices and maps have no `==`, and neither has a struct or an array that holds one
+
+error[E1403]: `*int` does not satisfy `comparable`
+  at fail/type_argument_not_comparable.cb:34:12
+   |
+14 | type Set[K comparable] struct {
+   |          ~ `K` is declared here, with the constraint `comparable`
+  ...
+34 |     var f Set[*int]
+   |               ^^^^ `*int` cannot be compared with `==`
+   |
+note: an owning pointer is the only pointer to its value, so two of them are never the same
+
+cb: found 12 errors; run `cb explain E0199` to read more about the first

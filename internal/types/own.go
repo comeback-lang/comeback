@@ -19,6 +19,9 @@ func (t Table) NeedsDrop(x Type) bool {
 	switch n.kind {
 	case KindString, KindSlice, KindMap, KindPointer, KindFunc:
 		return true
+	case KindParam:
+		// A copy type may own memory, as a string does.
+		return t.some(u, propNeedsDrop)
 	case KindArray:
 		return n.length > 0 && t.NeedsDrop(n.elem)
 	case KindOptional:
@@ -61,6 +64,8 @@ func (t Table) ZeroCleans(x Type) bool {
 	u := t.Underlying(x)
 	n := t.types[u]
 	switch n.kind {
+	case KindParam:
+		return !t.grants(u, ConsCopyable) && t.some(u, propZeroCleans)
 	case KindArray:
 		return n.length > 0 && t.ZeroCleans(n.elem)
 	case KindResult:
@@ -92,6 +97,8 @@ func (t Table) HoldsCleanup(x Type) bool {
 	u := t.Underlying(x)
 	n := t.types[u]
 	switch n.kind {
+	case KindParam:
+		return !t.grants(u, ConsCopyable) && t.some(u, propHoldsCleanup)
 	case KindArray:
 		return n.length > 0 && t.HoldsCleanup(n.elem)
 	case KindOptional:
@@ -138,6 +145,12 @@ func (T Table) WhyMoves(t Type) string {
 	switch {
 	case part == "":
 		return "`" + T.String(t) + "` is a move type"
+	case T.Kind(t) == KindParam:
+		why := "its constraint does not say `copyable`"
+		if c := T.ParamConstraint(t); c != Invalid && T.NumTerms(c) > 0 {
+			why = "its constraint lists a move type"
+		}
+		return "`" + T.String(t) + "` stands for any type its constraint admits, and " + why + ", so " + article(T.String(t)) + " is moved"
 	case direct && T.IsDynamic(t):
 		return "an interface value owns what it holds, so `" + T.String(t) + "` is a move type"
 	case direct && T.Kind(t) == KindNamed:
@@ -163,6 +176,8 @@ func (T Table) owns(t Type, seen map[Type]bool) (string, bool) {
 		return part
 	}
 	switch T.Under(t) {
+	case KindParam:
+		return "a value of a type parameter that may stand for a move type", true
 	case KindSlice:
 		return "a slice", true
 	case KindMap:
@@ -213,6 +228,10 @@ func (T Table) owns(t Type, seen map[Type]bool) (string, bool) {
 // with a cleanup method or a `nocopy` field, a cell, a function value, an interface
 // value, and a move type that holds a raw pointer.
 func (T Table) Cloneable(t Type) bool {
+	if t != Invalid && T.Under(t) == KindParam {
+		u := T.Underlying(t)
+		return T.grants(u, ConsCloneable|ConsCopyable) || T.every(u, propCloneable)
+	}
 	if !T.clones(t, map[Type]bool{}) {
 		return false
 	}
@@ -237,6 +256,9 @@ func (T Table) holdsRaw(t Type, seen map[Type]bool) bool {
 	switch T.Under(t) {
 	case KindRaw:
 		return true
+	case KindParam:
+		// A copy type may be a raw pointer, or hold one.
+		return T.some(T.Underlying(t), propHoldsRaw)
 	case KindInterface:
 		for i := 0; i < T.NumMembers(t); i++ {
 			if T.holdsRaw(T.Member(t, i), seen) {
@@ -279,6 +301,8 @@ func (T Table) clones(t Type, seen map[Type]bool) bool {
 	switch T.Under(t) {
 	case KindFunc, KindNoCopy:
 		return false
+	case KindParam:
+		return T.Cloneable(T.Underlying(t))
 	case KindInterface:
 		if T.IsDynamic(t) {
 			return false

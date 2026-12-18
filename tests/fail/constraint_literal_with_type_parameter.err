@@ -1,0 +1,100 @@
+error[E0199]: type parameters are not supported yet
+  at fail/constraint_literal_with_type_parameter.cb:5:9
+  |
+5 | func One[T any, U interface{ T | int }](x T) {}
+  |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not supported by this version of cb
+  |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E1402]: the type parameter `T` is listed as a term
+  at fail/constraint_literal_with_type_parameter.cb:5:30
+  |
+5 | func One[T any, U interface{ T | int }](x T) {}
+  |          ~ `T` is a type parameter
+  |                              ^ `T` stands for a type that is not known here
+  |
+note: the terms of a constraint are types that are known where it is written; what a type parameter stands for is said by its own constraint
+
+error[E0199]: type parameters are not supported yet
+  at fail/constraint_literal_with_type_parameter.cb:7:9
+  |
+7 | func Two[T any, U interface{ T }](x T) {}
+  |         ^^^^^^^^^^^^^^^^^^^^^^^^^ not supported by this version of cb
+  |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E1402]: the type parameter `T` is listed as a term
+  at fail/constraint_literal_with_type_parameter.cb:7:30
+  |
+7 | func Two[T any, U interface{ T }](x T) {}
+  |          ~ `T` is a type parameter
+  |                              ^ `T` stands for a type that is not known here
+  |
+note: the terms of a constraint are types that are known where it is written; what a type parameter stands for is said by its own constraint
+
+error[E0199]: type parameters are not supported yet
+  at fail/constraint_literal_with_type_parameter.cb:9:11
+  |
+9 | func Three[T interface{ T }](x T) {}
+  |           ^^^^^^^^^^^^^^^^^^ not supported by this version of cb
+  |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E1402]: the type parameter `T` is listed as a term
+  at fail/constraint_literal_with_type_parameter.cb:9:25
+  |
+9 | func Three[T interface{ T }](x T) {}
+  |            ~ `T` is a type parameter
+  |                         ^ `T` stands for a type that is not known here
+  |
+note: the terms of a constraint are types that are known where it is written; what a type parameter stands for is said by its own constraint
+
+error[E0199]: type parameters are not supported yet
+  at fail/constraint_literal_with_type_parameter.cb:11:10
+   |
+11 | func Four[T any, U interface {
+   |          ^^^^^^^^^^^^^^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E1402]: the type parameter `T` is listed as a term
+  at fail/constraint_literal_with_type_parameter.cb:12:2
+   |
+11 | func Four[T any, U interface {
+   |           ~ `T` is a type parameter
+12 |     T
+   |     ^ `T` stands for a type that is not known here
+   |
+note: the terms of a constraint are types that are known where it is written; what a type parameter stands for is said by its own constraint
+
+error[E0199]: type parameters are not supported yet
+  at fail/constraint_literal_with_type_parameter.cb:17:10
+   |
+17 | func Five[T interface {
+   |          ^^^^^^^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E0199]: type arguments are not supported yet
+  at fail/constraint_literal_with_type_parameter.cb:24:6
+   |
+24 |     Five[string]("a")
+   |         ^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+
+error[E1403]: `int` does not satisfy `string`
+  at fail/constraint_literal_with_type_parameter.cb:25:7
+   |
+17 | func Five[T interface {
+   |           ~ `T` is declared here, with the constraint `string`
+  ...
+25 |     Five[int](1)
+   |          ^^^ `int` is not `string`
+
+cb: found 11 errors; run `cb explain E0199` to read more about the first

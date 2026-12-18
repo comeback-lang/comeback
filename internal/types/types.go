@@ -7,7 +7,6 @@
 package types
 
 import (
-	"sort"
 	"strconv"
 	"strings"
 	"unicode"
@@ -68,6 +67,11 @@ const (
 	// type and of nothing else. It is no integer kind: a rule that asks for a number
 	// does not meet it, and the rules for a closed enum name it (specification, Enums).
 	KindEnum
+	// KindParam is a type parameter of a generic declaration: a type that stands for
+	// the type argument an instance is made with. Every declaration of one is a type of
+	// its own. What is known of it is what its constraint says, and each question the
+	// table answers is answered toward the stricter side (see param.go).
+	KindParam
 )
 
 // The predeclared types. `byte` is Uint8 and `rune` is Int32.
@@ -214,6 +218,8 @@ type info struct {
 	methods  int32  // Named: the first method in Table.methods, or -1
 	cell     bool   // Struct: the type is an `unsafe.Cell[T]`, whose one field is the T
 	ofC      uint8  // Named: a type of package `c`, or a type defined over one (see OfC)
+	tildes   int32  // Interface: one more than where the `~` marks of its terms start in Table.tildes; 0 when no term has one
+	cflags   uint8  // Interface: what it says as a constraint (ConsComparable and the others)
 }
 
 // Table holds every type of a program.
@@ -226,7 +232,12 @@ type Table struct {
 	modes    []Mode
 	wholes   []bool // beside modes: the parameter is declared `inout var`
 	members  []EnumMember
+	tildes   []bool // beside elems, for an interface with a `~T` term: which of its terms have the mark
 	interned map[string]Type
+	// asking holds the questions about the type set of a type parameter that are being
+	// answered: a constraint may name its own parameter, as in `[T ~[2]T]`, and the
+	// question then meets itself (see every and some in param.go).
+	asking map[int]bool
 	// shown has, for each package of the program, what a type of it is written with
 	// in a message that is about another package: the name of the package, or its
 	// import path where two packages share a name. viewer is the package the
@@ -329,7 +340,7 @@ func (t Table) declaring(x Type) int32 {
 
 // New returns a table that holds the predeclared types.
 func New() Table {
-	t := Table{interned: map[string]Type{}}
+	t := Table{interned: map[string]Type{}, asking: map[int]bool{}}
 	for k := KindInvalid; k < kindBasicEnd; k++ {
 		t.types = append(t.types, info{kind: k, methods: -1})
 	}
@@ -551,6 +562,8 @@ func (t Table) HoldsCell(x Type) bool {
 	u := t.Underlying(x)
 	n := t.types[u]
 	switch n.kind {
+	case KindParam:
+		return !t.grants(u, ConsCopyable) && t.some(u, propHoldsCell)
 	case KindArray:
 		return n.length > 0 && t.HoldsCell(n.elem)
 	case KindOptional:
@@ -609,46 +622,11 @@ const MaxMembers = 256
 // interfaces are identical when they ask for the same methods and list the same
 // members, in any order.
 func (t *Table) Interface(methods []IMethod, members []Type) Type {
-	sorted := make([]IMethod, len(methods))
-	copy(sorted, methods)
-	sort.Slice(sorted, func(i int, j int) bool {
-		if sorted[i].Name != sorted[j].Name {
-			return sorted[i].Name < sorted[j].Name
-		}
-		// One spelling from two packages: two names that are not exported.
-		return sorted[i].Pkg < sorted[j].Pkg
-	})
-	ids := []int{}
+	terms := []Term{}
 	for _, m := range members {
-		ids = append(ids, int(m))
+		terms = append(terms, Term{Type: m})
 	}
-	sort.Ints(ids)
-	var key strings.Builder
-	key.WriteString("interface{")
-	for _, m := range sorted {
-		key.WriteString(m.Name + owner(m.Name, m.Pkg) + " " + id(m.Sig) + ";")
-		if m.Mode != ModeDefault {
-			key.WriteString("mode" + strconv.Itoa(int(m.Mode)) + ";")
-		}
-		if m.Whole {
-			key.WriteString("var;")
-		}
-	}
-	for _, m := range ids {
-		key.WriteString("|" + strconv.Itoa(m))
-	}
-	key.WriteString("}")
-	if found, ok := t.interned[key.String()]; ok {
-		return found
-	}
-	n := info{kind: KindInterface}
-	n.first = int32(len(t.elems))
-	n.count = int32(len(members))
-	t.elems = append(t.elems, members...)
-	n.mfirst = int32(len(t.imethods))
-	n.mcount = int32(len(sorted))
-	t.imethods = append(t.imethods, sorted...)
-	return t.add(n, key.String())
+	return t.Constraint(methods, terms, 0)
 }
 
 // Enum adds what a closed enum is declared as: the integer type under it and its
@@ -1009,11 +987,31 @@ func (t Table) String(x Type) string {
 			return "(" + t.String(n.elem) + ") ! " + err
 		}
 		return t.String(n.elem) + " ! " + err
+	case KindParam:
+		return n.name
 	case KindInterface:
 		if n.count == 0 && n.mcount == 0 {
-			return "any"
+			switch n.cflags &^ ConsOnly {
+			case 0:
+				return "any"
+			case ConsComparable:
+				return "comparable"
+			case ConsCopyable:
+				return "copyable"
+			case ConsCloneable:
+				return "cloneable"
+			}
 		}
 		parts := []string{}
+		if n.cflags&ConsComparable != 0 {
+			parts = append(parts, "comparable")
+		}
+		if n.cflags&ConsCopyable != 0 {
+			parts = append(parts, "copyable")
+		}
+		if n.cflags&ConsCloneable != 0 {
+			parts = append(parts, "cloneable")
+		}
 		for i := 0; i < int(n.mcount); i++ {
 			m := t.imethods[int(n.mfirst)+i]
 			// What the interface grants the method is part of the type.
@@ -1031,7 +1029,11 @@ func (t Table) String(x Type) string {
 		if n.count > 0 {
 			members := []string{}
 			for i := 0; i < int(n.count); i++ {
-				members = append(members, t.String(t.elems[int(n.first)+i]))
+				mark := ""
+				if n.tildes != 0 && t.tildes[int(n.tildes)-1+i] {
+					mark = "~"
+				}
+				members = append(members, mark+t.String(t.elems[int(n.first)+i]))
 			}
 			parts = append(parts, strings.Join(members, " | "))
 		}
@@ -1204,6 +1206,10 @@ func (t Table) Comparable(x Type) bool {
 	switch n.kind {
 	case KindInvalid, KindSlice, KindMap, KindTuple, KindFunc, KindResult, KindPointer:
 		return false
+	case KindParam:
+		// A copy type is not always one that compares: a result is neither compared
+		// nor a type argument, but a struct may hold one.
+		return t.grants(u, ConsComparable) || t.every(u, propComparable)
 	case KindArray, KindOptional:
 		return t.Comparable(n.elem)
 	case KindInterface:
@@ -1234,6 +1240,8 @@ func (t Table) HoldsDynamic(x Type) bool {
 	u := t.Underlying(x)
 	n := t.types[u]
 	switch n.kind {
+	case KindParam:
+		return t.some(u, propHoldsDynamic)
 	case KindArray, KindOptional:
 		return t.HoldsDynamic(n.elem)
 	case KindResult:
@@ -1286,6 +1294,8 @@ func (t Table) IsCopy(x Type) bool {
 	switch n.kind {
 	case KindSlice, KindMap, KindFunc, KindPointer, KindNoCopy:
 		return false
+	case KindParam:
+		return t.grants(u, ConsCopyable) || t.every(u, propCopy)
 	case KindTuple:
 		for i := 0; i < int(n.count); i++ {
 			if !t.IsCopy(t.elems[int(n.first)+i]) {
@@ -1347,6 +1357,9 @@ func (t Table) HasZero(x Type) bool {
 	switch n.kind {
 	case KindInvalid, KindResult, KindInterface, KindPointer, KindFunc:
 		return false
+	case KindParam:
+		// No constraint promises a zero value: an optional of the type says it better.
+		return t.every(u, propZero)
 	case KindEnum:
 		// The member whose value is 0, when there is one.
 		_, has := t.EnumMemberOf(u, 0)

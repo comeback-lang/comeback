@@ -1,0 +1,14 @@
+error[E1401]: `Step` is a constraint, and no value has it as its type
+  at fail/constraint_value_before_declaration.cb:7:10
+   |
+ 7 |     steps []Step
+   |             ^^^^ a type of values is expected here
+  ...
+10 | type Step interface {
+   |      ~~~~ `Step` is declared here
+   |
+note: `Step` has the term `~int`, which stands for every type declared as an `int`: such an interface is a set of types for a type parameter to stand for
+help: declare a type parameter with this constraint, as in `func f[T Step](x T)`, and give the value the type `T`
+help: a value that holds one of several types has a closed union as its type: an interface that lists them by name, without `~`
+
+cb: found 1 error; run `cb explain E1401` to read more about it

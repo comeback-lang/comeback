@@ -1,0 +1,80 @@
+error[E0199]: type parameters are not supported yet
+  at fail/type_argument_for_term_of_parameter.cb:5:11
+  |
+5 | func First[S interface {
+  |           ^^^^^^^^^^^^^^ not supported by this version of cb
+  |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E0199]: type parameters are not supported yet
+  at fail/type_argument_for_term_of_parameter.cb:11:12
+   |
+11 | func Second[E any, S interface {
+   |            ^^^^^^^^^^^^^^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E0199]: type parameters are not supported yet
+  at fail/type_argument_for_term_of_parameter.cb:17:11
+   |
+17 | func Third[E cloneable, S interface {
+   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E0199]: type arguments are not supported yet
+  at fail/type_argument_for_term_of_parameter.cb:24:8
+   |
+24 |     Second[int, [2]int]()
+   |           ^^^^^^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+
+error[E0199]: type arguments are not supported yet
+  at fail/type_argument_for_term_of_parameter.cb:25:8
+   |
+25 |     Second[string, int]()
+   |           ^^^^^^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+
+error[E1403]: `[2][]int` does not satisfy `interface{ copyable; ~[2]E | ~int }`
+  at fail/type_argument_for_term_of_parameter.cb:26:16
+   |
+11 | func Second[E any, S interface {
+   |                    ~ `S` is declared here, with the constraint `interface{ copyable; ~[2]E | ~int }`
+  ...
+26 |     Second[[]int, [2][]int]()
+   |                   ^^^^^^^^ `[2][]int` is a move type
+   |
+note: with these type arguments, the constraint of `S` is `interface{ copyable; ~[2][]int | ~int }`
+note: a `[2][]int` holds a slice, which makes it a move type
+note: `copyable` admits the copy types: numbers, booleans, strings, and the arrays, structs, optionals and unions made of them alone
+
+error[E1403]: `func()` does not satisfy `cloneable`
+  at fail/type_argument_for_term_of_parameter.cb:27:8
+   |
+17 | func Third[E cloneable, S interface {
+   |            ~ `E` is declared here, with the constraint `cloneable`
+  ...
+27 |     Third[func(), []func()]()
+   |           ^^^^^^ `clone` does not accept a `func()`
+   |
+note: `cloneable` admits what `clone` copies: every type but one with a cleanup method or a `nocopy` field, a function value, an interface value, a cell, and a move type that holds a raw pointer
+
+error[E1403]: `[]func()` does not satisfy `interface{ cloneable; ~[]E }`
+  at fail/type_argument_for_term_of_parameter.cb:27:16
+   |
+17 | func Third[E cloneable, S interface {
+   |                         ~ `S` is declared here, with the constraint `interface{ cloneable; ~[]E }`
+  ...
+27 |     Third[func(), []func()]()
+   |                   ^^^^^^^^ `clone` does not accept a `[]func()`
+   |
+note: with these type arguments, the constraint of `S` is `interface{ cloneable; ~[]func() }`
+note: `cloneable` admits what `clone` copies: every type but one with a cleanup method or a `nocopy` field, a function value, an interface value, a cell, and a move type that holds a raw pointer
+
+cb: found 8 errors; run `cb explain E0199` to read more about the first

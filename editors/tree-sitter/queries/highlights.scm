@@ -54,8 +54,9 @@
 
 ((type_identifier) @type.builtin
   (#any-of? @type.builtin
-    "any" "bool" "byte" "error" "float32" "float64" "int" "int8" "int16" "int32" "int64"
-    "nocopy" "rune" "string" "uint" "uint8" "uint16" "uint32" "uint64" "uintptr"))
+    "any" "bool" "byte" "cloneable" "comparable" "copyable" "error" "float32" "float64"
+    "int" "int8" "int16" "int32" "int64" "nocopy" "rune" "string" "uint" "uint8" "uint16"
+    "uint32" "uint64" "uintptr"))
 
 ; A list of type arguments in an expression is read as names, as the compiler reads it;
 ; the names stand for types.
@@ -67,8 +68,9 @@
   type_arguments: (type_arguments
     (identifier) @type.builtin))
   (#any-of? @type.builtin
-    "any" "bool" "byte" "error" "float32" "float64" "int" "int8" "int16" "int32" "int64"
-    "nocopy" "rune" "string" "uint" "uint8" "uint16" "uint32" "uint64" "uintptr"))
+    "any" "bool" "byte" "cloneable" "comparable" "copyable" "error" "float32" "float64"
+    "int" "int8" "int16" "int32" "int64" "nocopy" "rune" "string" "uint" "uint8" "uint16"
+    "uint32" "uint64" "uintptr"))
 
 ; ---- Functions
 

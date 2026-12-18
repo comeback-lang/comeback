@@ -1,0 +1,22 @@
+package main
+
+// A closed union as a constraint means its members. The union itself is none of them:
+// code written for `T` may add two values of `T`, and two values of the union may hold
+// different members.
+type Number interface {
+	int | float64
+}
+
+type Small interface {
+	int
+}
+
+func Sum[T Number](xs []T) T {
+	return xs[0]
+}
+
+func main() {
+	a := Sum[Number]([]Number{int(1), 2.5})
+	b := Sum[Small]([]Small{1})
+	println(1)
+}

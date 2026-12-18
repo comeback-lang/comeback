@@ -1,0 +1,34 @@
+error[E0222]: a method cannot be declared on `Integer`, which is a constraint
+  at fail/method_on_constraint.cb:8:9
+  |
+4 | type Integer interface {
+  |      ~~~~~~~ `Integer` is declared here
+ ...
+8 | func (i Integer) Double() Integer {
+  |         ^^^^^^^ a constraint says which types a type parameter may stand for, and no value has it as its type
+  |
+help: write a function with a type parameter that has this constraint, as in `func Double[T Integer](x T)`
+
+error[E1401]: `Integer` is a constraint, and no value has it as its type
+  at fail/method_on_constraint.cb:8:27
+  |
+4 | type Integer interface {
+  |      ~~~~~~~ `Integer` is declared here
+ ...
+8 | func (i Integer) Double() Integer {
+  |                           ^^^^^^^ a type of values is expected here
+  |
+note: `Integer` has the term `~int`, which stands for every type declared as an `int`: such an interface is a set of types for a type parameter to stand for
+help: declare a type parameter with this constraint, as in `func f[T Integer](x T)`, and give the value the type `T`
+help: a value that holds one of several types has a closed union as its type: an interface that lists them by name, without `~`
+
+error[E0222]: a method cannot be declared on the predeclared constraint `comparable`
+  at fail/method_on_constraint.cb:12:9
+   |
+12 | func (c comparable) Same() bool {
+   |         ^^^^^^^^^^ a constraint says which types a type parameter may stand for, and no value has it as its type
+   |
+note: a method belongs to a type that the same package declares with `type`
+help: write a function with a type parameter that has this constraint, as in `func f[T comparable](x T)`
+
+cb: found 3 errors; run `cb explain E0222` to read more about the first

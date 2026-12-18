@@ -1,0 +1,21 @@
+package main
+
+// A type with a cleanup method is in no `~U` term: code written for `~int` copies its
+// values and makes new ones. A term that names the type admits it.
+type Handle int
+
+func (h inout Handle) cleanup() {}
+
+func Double[T ~int](x T) T {
+	return x + x
+}
+
+func Keep[T ~int | Handle](x T) T {
+	return x
+}
+
+func main() {
+	a := Double[Handle](Handle(3))
+	b := Keep[Handle](Handle(3))
+	println(1)
+}

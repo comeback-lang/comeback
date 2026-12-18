@@ -1,0 +1,40 @@
+error[E0199]: type parameters are not supported yet
+  at fail/type_argument_depends_on_another.cb:7:10
+  |
+7 | func Grow[S ~[]E, E any](s S, n int) S {
+  |          ^^^^^^^^^^^^^^^ not supported by this version of cb
+  |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E1403]: `Names` does not satisfy `~[]E`
+  at fail/type_argument_depends_on_another.cb:12:12
+   |
+ 7 | func Grow[S ~[]E, E any](s S, n int) S {
+   |           ~ `S` is declared here, with the constraint `~[]E`
+  ...
+12 |     a := Grow[Names, int](Names{}, 1)
+   |               ^^^^^ `~[]int` does not admit `Names`
+   |
+note: with these type arguments, the constraint of `S` is `~[]int`
+
+error[E1403]: `map[string]int` does not satisfy `~[]E`
+  at fail/type_argument_depends_on_another.cb:13:12
+   |
+ 7 | func Grow[S ~[]E, E any](s S, n int) S {
+   |           ~ `S` is declared here, with the constraint `~[]E`
+  ...
+13 |     b := Grow[map[string]int, string](map[string]int{}, 1)
+   |               ^^^^^^^^^^^^^^ `~[]string` does not admit `map[string]int`
+   |
+note: with these type arguments, the constraint of `S` is `~[]string`
+
+error[E0199]: type arguments are not supported yet
+  at fail/type_argument_depends_on_another.cb:14:11
+   |
+14 |     c := Grow[Names, string](Names{}, 1)
+   |              ^^^^^^^^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+
+cb: found 4 errors; run `cb explain E0199` to read more about the first

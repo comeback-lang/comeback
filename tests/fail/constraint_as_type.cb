@@ -1,0 +1,46 @@
+package main
+
+// An interface that embeds a constraint is a constraint itself, and so is an alias of
+// one and a type declared as one. None of them is the type of a value, also not in a
+// conversion or behind a pointer, and wherever the declaration of the constraint stands.
+type Row struct {
+	cells []Integer
+}
+
+type Integer interface {
+	~int | ~int64
+}
+
+type Ordered interface {
+	Integer | ~float64 | ~string
+}
+
+type Key interface {
+	comparable
+	String() string
+}
+
+type Small interface {
+	Ordered
+	copyable
+}
+
+type Same = Integer
+
+type Again Integer
+
+func main() {
+	var a Ordered
+	var b Key
+	var c Small
+	var d Same
+	var e Again
+	f := Integer(3)
+	var g *Ordered?
+	h := map[string]Key{}
+	type Local interface {
+		~string
+	}
+	var i Local
+	println(1)
+}

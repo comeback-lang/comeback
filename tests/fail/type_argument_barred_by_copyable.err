@@ -1,0 +1,42 @@
+error[E0199]: type parameters are not supported yet
+  at fail/type_argument_barred_by_copyable.cb:10:10
+   |
+10 | func Keep[T interface {
+   |          ^^^^^^^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E0199]: type parameters are not supported yet
+  at fail/type_argument_barred_by_copyable.cb:16:10
+   |
+16 | func Find[T interface {
+   |          ^^^^^^^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E1403]: `Names` does not satisfy `interface{ copyable; ~[]string | ~int }`
+  at fail/type_argument_barred_by_copyable.cb:23:7
+   |
+10 | func Keep[T interface {
+   |           ~ `T` is declared here, with the constraint `interface{ copyable; ~[]string | ~int }`
+  ...
+23 |     Keep[Names](Names{})
+   |          ^^^^^ `Names` is a move type
+   |
+note: a `Names` is a slice, and a slice is a move type
+note: `copyable` admits the copy types: numbers, booleans, strings, and the arrays, structs, optionals and unions made of them alone
+
+error[E1403]: `Key` does not satisfy `interface{ comparable; Key | string }`
+  at fail/type_argument_barred_by_copyable.cb:24:7
+   |
+16 | func Find[T interface {
+   |           ~ `T` is declared here, with the constraint `interface{ comparable; Key | string }`
+  ...
+24 |     Find[Key](Key{})
+   |          ^^^ `Key` cannot be compared with `==`
+   |
+note: slices and maps have no `==`, and neither has a struct or an array that holds one
+
+cb: found 4 errors; run `cb explain E0199` to read more about the first

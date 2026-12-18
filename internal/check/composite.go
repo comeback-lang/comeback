@@ -584,6 +584,9 @@ func (c *checker) index(node int32) operand {
 		return operand{mode: modeType, typ: t}
 	}
 	if c.namesLeftOut(n.A) {
+		if g, ok := c.genericOf(n.A); ok && !c.typeArgs(g, node, []int32{n.B}) {
+			return invalid()
+		}
 		c.argsNotYet(node)
 		return invalid()
 	}

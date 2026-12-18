@@ -1,0 +1,40 @@
+error[E1402]: `~int` is listed twice
+  at fail/constraint_term_listed_twice.cb:10:19
+   |
+10 |     ~int | ~string | ~int
+   |     ~~~~ first listed here
+   |                      ^^^^ listed again here
+   |
+note: each term of a constraint is listed once
+help: remove the second one
+   |
+10 |     ~int | ~string | ~int
+   |                    ------
+
+error[E1402]: `Celsius` is listed beside `~float64`, which admits it already
+  at fail/constraint_term_listed_twice.cb:14:13
+   |
+14 |     ~float64 | Celsius
+   |     ~~~~~~~~ `~float64` admits every type declared as a `float64`
+   |                ^^^^^^^ the underlying type of `Celsius` is `float64`
+   |
+note: each type of a constraint is admitted by one term
+help: remove `Celsius`
+   |
+14 |     ~float64 | Celsius
+   |              ---------
+
+error[E1402]: `Kelvin` is listed beside `~float64`, which admits it already
+  at fail/constraint_term_listed_twice.cb:18:2
+   |
+18 |     Kelvin | string | ~float64
+   |     ^^^^^^ the underlying type of `Kelvin` is `float64`
+   |                       ~~~~~~~~ `~float64` admits every type declared as a `float64`
+   |
+note: each type of a constraint is admitted by one term
+help: remove `Kelvin`
+   |
+18 |     Kelvin | string | ~float64
+   |     --------
+
+cb: found 3 errors; run `cb explain E1402` to read more about the first

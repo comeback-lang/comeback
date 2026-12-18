@@ -1,0 +1,59 @@
+error[E0199]: type parameters are not supported yet
+  at fail/type_arguments_wrong_count.cb:5:10
+  |
+5 | type Pair[K comparable, V any] struct {
+  |          ^^^^^^^^^^^^^^^^^^^^^ not supported by this version of cb
+  |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: declare the type for the concrete types it is used with
+
+error[E0199]: type parameters are not supported yet
+  at fail/type_arguments_wrong_count.cb:10:9
+   |
+10 | func Map[T any, U any](xs []T, f func(T) U) []U {
+   |         ^^^^^^^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E1404]: `Pair` has 2 type parameters, but 1 type argument was given
+  at fail/type_arguments_wrong_count.cb:15:12
+   |
+ 5 | type Pair[K comparable, V any] struct {
+   |           ~~~~~~~~~~~~~~~ the type parameters of `Pair`
+  ...
+15 |     var a Pair[string]
+   |               ^^^^^^^^ expected 2 type arguments
+   |
+note: a type with type parameters is written with all of its type arguments wherever it is used as a type
+
+error[E1404]: `Pair` has 2 type parameters, but 3 type arguments were given
+  at fail/type_arguments_wrong_count.cb:16:26
+   |
+ 5 | type Pair[K comparable, V any] struct {
+   |           ~~~~~~~~~~~~~~~ the type parameters of `Pair`
+  ...
+16 |     var b Pair[string, int, bool]
+   |                             ^^^^ unexpected
+
+error[E1404]: `Map` has 2 type parameters, but 4 type arguments were given
+  at fail/type_arguments_wrong_count.cb:17:24
+   |
+10 | func Map[T any, U any](xs []T, f func(T) U) []U {
+   |          ~~~~~~~~ the type parameters of `Map`
+  ...
+17 |     c := Map[int, string, bool, byte]([]int{})
+   |                           ^^^^^^^^^^ unexpected
+
+error[E1404]: `Pair` has 2 type parameters, but 1 type argument was given
+  at fail/type_arguments_wrong_count.cb:18:11
+   |
+ 5 | type Pair[K comparable, V any] struct {
+   |           ~~~~~~~~~~~~~~~ the type parameters of `Pair`
+  ...
+18 |     d := Pair[int]{}
+   |              ^^^^^ expected 2 type arguments
+   |
+note: a type with type parameters is written with all of its type arguments wherever it is used as a type
+
+cb: found 6 errors; run `cb explain E0199` to read more about the first

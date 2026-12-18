@@ -1,0 +1,131 @@
+error[E0199]: type parameters are not supported yet
+  at fail/type_argument_names_type_being_declared.cb:6:10
+  |
+6 | type List[T any] struct{}
+  |          ^^^^^^^ not supported by this version of cb
+  |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: declare the type for the concrete types it is used with
+
+error[E0199]: type parameters are not supported yet
+  at fail/type_argument_names_type_being_declared.cb:8:9
+  |
+8 | type Set[T comparable] struct{}
+  |         ^^^^^^^^^^^^^^ not supported by this version of cb
+  |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: declare the type for the concrete types it is used with
+
+error[E0199]: type arguments are not supported yet
+  at fail/type_argument_names_type_being_declared.cb:11:13
+   |
+11 |     kids []List[Node]
+   |                ^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+
+error[E0199]: type arguments are not supported yet
+  at fail/type_argument_names_type_being_declared.cb:12:12
+   |
+12 |     next *List[Node]?
+   |               ^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+
+error[E0199]: type arguments are not supported yet
+  at fail/type_argument_names_type_being_declared.cb:13:11
+   |
+13 |     in   List[Node]
+   |              ^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+
+error[E0199]: type arguments are not supported yet
+  at fail/type_argument_names_type_being_declared.cb:17:10
+   |
+17 |     g Either[int]
+   |             ^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+
+error[E0199]: type parameters are not supported yet
+  at fail/type_argument_names_type_being_declared.cb:20:12
+   |
+20 | type Either[T Holder | int] struct{}
+   |            ^^^^^^^^^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: declare the type for the concrete types it is used with
+
+error[E0199]: type arguments are not supported yet
+  at fail/type_argument_names_type_being_declared.cb:23:14
+   |
+23 |     Fits(g Frame[Shape]) bool
+   |                 ^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+
+error[E0199]: type parameters are not supported yet
+  at fail/type_argument_names_type_being_declared.cb:26:11
+   |
+26 | type Frame[T Shape] struct{}
+   |           ^^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: declare the type for the concrete types it is used with
+
+error[E0199]: type arguments are not supported yet
+  at fail/type_argument_names_type_being_declared.cb:29:12
+   |
+29 |     byName Set[Name]
+   |               ^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+
+error[E0199]: type arguments are not supported yet
+  at fail/type_argument_names_type_being_declared.cb:30:12
+   |
+30 |     byTags Set[Tags]
+   |               ^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+
+error[E1403]: `Tags` does not satisfy `comparable`
+  at fail/type_argument_names_type_being_declared.cb:30:13
+   |
+ 8 | type Set[T comparable] struct{}
+   |          ~ `T` is declared here, with the constraint `comparable`
+  ...
+30 |     byTags Set[Tags]
+   |                ^^^^ `Tags` cannot be compared with `==`
+   |
+note: slices and maps have no `==`, and neither has a struct or an array that holds one
+
+error[E0199]: type arguments are not supported yet
+  at fail/type_argument_names_type_being_declared.cb:43:14
+   |
+43 |         kids []List[Tree]
+   |                    ^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+
+error[E0199]: type arguments are not supported yet
+  at fail/type_argument_names_type_being_declared.cb:44:11
+   |
+44 |         seen Set[[]Tree]
+   |                 ^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+
+error[E1403]: `[]Tree` does not satisfy `comparable`
+  at fail/type_argument_names_type_being_declared.cb:44:12
+   |
+ 8 | type Set[T comparable] struct{}
+   |          ~ `T` is declared here, with the constraint `comparable`
+  ...
+44 |         seen Set[[]Tree]
+   |                  ^^^^^^ `[]Tree` cannot be compared with `==`
+   |
+note: slices and maps have no `==`, and neither has a struct or an array that holds one
+
+cb: found 15 errors; run `cb explain E0199` to read more about the first

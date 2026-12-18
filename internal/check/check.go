@@ -739,6 +739,32 @@ type checker struct {
 	leftLocal   map[string]bool
 	leftMethods map[string]bool
 	leftSel     map[int32]bool
+	// gdecls holds the declarations with type parameters, whose lists are resolved
+	// while their bodies are not compiled yet. gAt finds one by its package and its
+	// name, and gSel by the selector that names one of another package: each holds the
+	// position in gdecls plus one. A type declared in a function is found by its name
+	// and the block that declares it (see localGeneric).
+	gdecls []genericDecl
+	gAt    map[string]int32
+	gSel   map[int32]int32
+	// declsDone is set once every declaration of the packages is resolved, and unsettled
+	// counts the types that a function declares and that are being resolved. Until
+	// then, the type arguments a declaration is given wait in argsLater: what a type
+	// argument is, and what a constraint names, is known when the declarations are.
+	declsDone bool
+	unsettled int
+	argsLater []argCheck
+	// inListLit marks the interfaces that are written as the constraint of a type
+	// parameter, in its list: no value has such an interface as its type.
+	inListLit map[int32]bool
+	// asConstraint marks the nodes where a type is read that may be a constraint only.
+	// valueUses holds the declared types met where a value has its type before their
+	// declaration was resolved. keysLater holds the map types whose key waits for the
+	// list of type parameters that is being read, which inList counts.
+	asConstraint map[int32]bool
+	valueUses    []valueUse
+	keysLater    []keyLater
+	inList       int
 	// entryLeftOut is set when `main` was declared with type parameters, and reported.
 	entryLeftOut bool
 	// afterName holds the array types that are written right after the name of the type
@@ -951,7 +977,7 @@ func checkAll(tree syntax.Tree, packages []Package, imports []Import, goal int, 
 	copy(nodes, tree.Nodes)
 	tree.Nodes = nodes
 	tree.Names = tree.Names.Clone()
-	c := checker{tree: tree, fn: -1, enums: map[int32][]int32{}, bases: map[int32]types.Type{}, circled: map[int32]bool{}, basing: map[int32]bool{}, importOf: map[int32]int32{}, refusedName: map[int32]bool{}, copiedPlace: map[int32]bool{}, unsure: map[int32]bool{}, uses: map[int32][]int32{}, broken: map[int32]bool{}, embedded: map[int32]bool{}, namedAs: map[int32]types.Type{}, stored: map[types.Type]bool{}, indirectUse: map[edge]bool{}, cleanupUse: map[edge]types.Type{}, funcOf: map[types.Type]int32{}, refused: map[string]bool{}, bound: map[int32]operand{}, windowLent: map[int32]source.Span{}, loopLent: map[int32]source.Span{}, kept: map[int32]source.Span{}, asValue: map[int32]bool{}, rebinds: map[int32]map[string]int32{}, assignedAgain: map[int32]bool{}, refusedAgain: map[int32]bool{}, windowGiven: map[int32]bool{}, standGiven: map[int32]string{}, standPlace: map[int32]string{}, placed: map[int32]int32{}, externs: map[string]int32{}, paramGroup: map[int32]int32{}, markNoName: map[int32]int32{}, leftOut: map[string]bool{}, leftLocal: map[string]bool{}, leftMethods: map[string]bool{}, leftSel: map[int32]bool{}, afterName: map[int32]int32{}}
+	c := checker{tree: tree, fn: -1, enums: map[int32][]int32{}, bases: map[int32]types.Type{}, circled: map[int32]bool{}, basing: map[int32]bool{}, importOf: map[int32]int32{}, refusedName: map[int32]bool{}, copiedPlace: map[int32]bool{}, unsure: map[int32]bool{}, uses: map[int32][]int32{}, broken: map[int32]bool{}, embedded: map[int32]bool{}, namedAs: map[int32]types.Type{}, stored: map[types.Type]bool{}, indirectUse: map[edge]bool{}, cleanupUse: map[edge]types.Type{}, funcOf: map[types.Type]int32{}, refused: map[string]bool{}, bound: map[int32]operand{}, windowLent: map[int32]source.Span{}, loopLent: map[int32]source.Span{}, kept: map[int32]source.Span{}, asValue: map[int32]bool{}, rebinds: map[int32]map[string]int32{}, assignedAgain: map[int32]bool{}, refusedAgain: map[int32]bool{}, windowGiven: map[int32]bool{}, standGiven: map[int32]string{}, standPlace: map[int32]string{}, placed: map[int32]int32{}, externs: map[string]int32{}, paramGroup: map[int32]int32{}, markNoName: map[int32]int32{}, leftOut: map[string]bool{}, leftLocal: map[string]bool{}, leftMethods: map[string]bool{}, leftSel: map[int32]bool{}, afterName: map[int32]int32{}, gdecls: []genericDecl{}, gAt: map[string]int32{}, inListLit: map[int32]bool{}, argsLater: []argCheck{}, gSel: map[int32]int32{}, asConstraint: map[int32]bool{}, valueUses: []valueUse{}, keysLater: []keyLater{}}
 	n := len(tree.Nodes)
 	c.info = Info{
 		Types:      types.New(),
@@ -1281,6 +1307,13 @@ func (c *checker) declareUniverse() {
 	T := &c.info.Types
 	c.info.Any = T.Interface([]types.IMethod{}, []types.Type{})
 	c.declare(c.add(Object{Kind: ObjType, Name: "any", Type: c.info.Any, state: resolved, Func: -1}))
+	// The predeclared constraints: sets of types, for a type parameter to stand for.
+	for _, p := range []struct {
+		name string
+		flag uint8
+	}{{"comparable", types.ConsComparable}, {"copyable", types.ConsCopyable}, {"cloneable", types.ConsCloneable}} {
+		c.declare(c.add(Object{Kind: ObjType, Name: p.name, Type: T.Constraint([]types.IMethod{}, []types.Term{}, p.flag|types.ConsOnly), state: resolved, Func: -1}))
+	}
 	c.info.Error = T.NewNamed("error", 0)
 	c.declare(c.add(Object{Kind: ObjType, Name: "error", Type: c.info.Error, state: resolved, Func: -1}))
 	for b := BuiltinAppend; b <= BuiltinTake; b++ {
@@ -1307,7 +1340,7 @@ func later(name string) (string, bool) {
 	switch name {
 	case "close", "complex", "imag", "real", "shared":
 		return "builtin function", true
-	case "comparable", "complex64", "complex128":
+	case "complex64", "complex128":
 		return "predeclared type", true
 	}
 	return "", false

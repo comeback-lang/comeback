@@ -1,0 +1,26 @@
+package main
+
+// `copyable` admits the copy types.
+type Handle int
+
+func (h inout Handle) cleanup() {}
+
+type Point struct {
+	x int
+	y int
+}
+
+type Names struct {
+	list []string
+}
+
+func Fill[T copyable](xs []T, v T) {}
+
+func main() {
+	Fill[[]int]([][]int{}, []int{})
+	Fill[Handle]([]Handle{}, Handle(1))
+	Fill[Names]([]Names{}, Names{})
+	Fill[any]([]any{}, 1)
+	Fill[Point]([]Point{}, Point{})
+	println(1)
+}

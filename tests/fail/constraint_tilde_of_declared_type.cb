@@ -1,0 +1,34 @@
+package main
+
+// `~U` admits every type whose underlying type is `U`, so `U` is its own underlying
+// type: no declared type, no closed enum and no interface.
+type Celsius float64
+
+type Color enum {
+	Red
+	Green
+}
+
+type Shown interface {
+	String() string
+}
+
+type Temperature interface {
+	~Celsius
+}
+
+type Paint interface {
+	~Color | ~int
+}
+
+type Text interface {
+	~Shown
+}
+
+type Failure interface {
+	~error | ~string
+}
+
+func main() {
+	println(1)
+}

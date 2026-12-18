@@ -1,0 +1,19 @@
+package main
+
+// `cloneable` admits what `clone` copies, and every copy type is among them.
+type Handle int
+
+func (h inout Handle) cleanup() {}
+
+func Copies[T cloneable](xs []T) []T {
+	return []T{}
+}
+
+func main() {
+	a := Copies[func()]([]func(){})
+	b := Copies[Handle]([]Handle{})
+	c := Copies[any]([]any{})
+	d := Copies[[]string]([][]string{})
+	e := Copies[int]([]int{})
+	println(1)
+}

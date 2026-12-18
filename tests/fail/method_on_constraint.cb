@@ -1,0 +1,18 @@
+package main
+
+// A constraint is no type of values, and has no methods of its own.
+type Integer interface {
+	~int | ~int64
+}
+
+func (i Integer) Double() Integer {
+	return i
+}
+
+func (c comparable) Same() bool {
+	return true
+}
+
+func main() {
+	println(1)
+}

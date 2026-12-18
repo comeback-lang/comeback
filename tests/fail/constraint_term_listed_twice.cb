@@ -1,0 +1,23 @@
+package main
+
+// A type is admitted by one term: a term is listed once, and no type is listed beside
+// the `~U` term that admits it.
+type Celsius float64
+
+type Kelvin float64
+
+type Twice interface {
+	~int | ~string | ~int
+}
+
+type Both interface {
+	~float64 | Celsius
+}
+
+type First interface {
+	Kelvin | string | ~float64
+}
+
+func main() {
+	println(1)
+}

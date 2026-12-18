@@ -1,17 +1,31 @@
-error[E0199]: type arguments are not supported yet
+error[E1404]: `Point` takes no type arguments, but 1 was given
   at fail/type_arguments_on_plain_type_in_expression.cb:9:12
   |
+3 | type Point struct {
+  |      ~~~~~ `Point` is declared here, without type parameters
+ ...
 9 |     p := Point[int]{1, 2}
-  |               ^^^^^ not supported by this version of cb
+  |               ^^^^^ unexpected
   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
+note: a list in brackets gives type arguments to a type that is declared with type parameters, as `type Point[T any]` would be; `Point` is declared without them
+help: remove the brackets
+  |
+9 |     p := Point[int]{1, 2}
+  |               -----
 
-error[E0199]: type arguments are not supported yet
+error[E1404]: `Point` takes no type arguments, but 2 were given
   at fail/type_arguments_on_plain_type_in_expression.cb:10:12
    |
+ 3 | type Point struct {
+   |      ~~~~~ `Point` is declared here, without type parameters
+  ...
 10 |     q := Point[int, int]{1, 2}
-   |               ^^^^^^^^^^ not supported by this version of cb
+   |               ^^^^^^^^^^ unexpected
    |
-note: this is part of the comeback language, but this version of cb does not compile it yet
+note: a list in brackets gives type arguments to a type that is declared with type parameters, as `type Point[T any]` would be; `Point` is declared without them
+help: remove the brackets
+   |
+10 |     q := Point[int, int]{1, 2}
+   |               ----------
 
-cb: found 2 errors; run `cb explain E0199` to read more about the first
+cb: found 2 errors; run `cb explain E1404` to read more about the first

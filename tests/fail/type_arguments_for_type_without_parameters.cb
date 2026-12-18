@@ -1,0 +1,15 @@
+package main
+
+// A type that is declared without type parameters takes no type arguments.
+type Plain struct{}
+
+type Bare struct{}
+
+var a Plain[int]
+var b int[string]
+var c Bare[Missing]
+
+func main() {
+	var d Plain[int, string]
+	println(1)
+}

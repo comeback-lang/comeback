@@ -1,0 +1,69 @@
+error[E0199]: type parameters are not supported yet
+  at fail/type_argument_of_c.cb:14:9
+   |
+14 | type Sum[T Integer] struct{}
+   |         ^^^^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: declare the type for the concrete types it is used with
+
+error[E0199]: type parameters are not supported yet
+  at fail/type_argument_of_c.cb:16:10
+   |
+16 | type Size[T Sized] struct{}
+   |          ^^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: declare the type for the concrete types it is used with
+
+error[E0199]: type arguments are not supported yet
+  at fail/type_argument_of_c.cb:18:10
+   |
+18 | var a Sum[c.long]
+   |          ^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+
+error[E1403]: `c.long` does not satisfy `Integer`
+  at fail/type_argument_of_c.cb:18:11
+   |
+14 | type Sum[T Integer] struct{}
+   |          ~ `T` is declared here, with the constraint `Integer`
+  ...
+18 | var a Sum[c.long]
+   |           ^^^^^^ `c.long` is a type of C, and `~int64` admits no such type
+   |
+note: the number under a type of C differs from one target to another: a term that admitted `c.long` by that number would admit it for one target and refuse it for the next
+help: a constraint admits `c.long` where it lists it by name, as in `~int64 | c.long`
+help: or convert the value to `int64` where it is given, and give that type here
+
+error[E0199]: type arguments are not supported yet
+  at fail/type_argument_of_c.cb:19:10
+   |
+19 | var b Sum[c.int]
+   |          ^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+
+error[E1403]: `c.int` does not satisfy `Integer`
+  at fail/type_argument_of_c.cb:19:11
+   |
+14 | type Sum[T Integer] struct{}
+   |          ~ `T` is declared here, with the constraint `Integer`
+  ...
+19 | var b Sum[c.int]
+   |           ^^^^^ `c.int` is a type of C, and `~int32` admits no such type
+   |
+note: the number under a type of C differs from one target to another: a term that admitted `c.int` by that number would admit it for one target and refuse it for the next
+help: a constraint admits `c.int` where it lists it by name, as in `~int32 | c.int`
+help: or convert the value to `int32` where it is given, and give that type here
+
+error[E0199]: type arguments are not supported yet
+  at fail/type_argument_of_c.cb:20:11
+   |
+20 | var d Size[c.long]
+   |           ^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+
+cb: found 7 errors; run `cb explain E0199` to read more about the first

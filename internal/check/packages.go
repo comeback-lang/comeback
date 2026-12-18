@@ -556,7 +556,21 @@ func (c *checker) notInPackage(node int32, q int32) {
 	name := c.tree.Name(n.B)
 	if c.leftOut[c.leftKey(o.Imported, name)] {
 		// A function or a type with type parameters: reported where it is declared.
+		if g := c.gAt[c.leftKey(o.Imported, name)]; g != 0 && !types.Exported(name) {
+			d := c.gdecls[g-1]
+			what := pick(d.isType, "type", "function")
+			c.report(diag.Diagnostic{
+				Code:    diag.NotExported,
+				Message: "`" + name + "` is not exported by package `" + o.Name + "`",
+				Primary: diag.Label{Span: c.span(n.B), Text: "this " + what + " can be used inside `" + p.Path + "` only"},
+				Related: []diag.Label{{Span: c.span(c.tree.Node(d.node).A), Text: "`" + name + "` is declared here: a name that starts with a lower case letter belongs to its package"}},
+				Notes:   []string{"a package decides what the rest of the program may use by the first letter of each name: upper case is exported, lower case is not"},
+				Help:    []string{"use what the package exports; to use this " + what + " from other packages, name it `" + upperFirst(name) + "` where it is declared"},
+			})
+			return
+		}
 		c.leftSel[node] = true
+		c.gSel[node] = c.gAt[c.leftKey(o.Imported, name)]
 		return
 	}
 	d := diag.Diagnostic{

@@ -1,0 +1,18 @@
+package main
+
+// No constraint admits a result type: a type parameter stands for the type of a value
+// that is there.
+type Box[T any] struct {
+	value T
+}
+
+func Keep[T any](x T) T {
+	return x
+}
+
+func main() {
+	var a Box[int ! error]
+	var b Box[(int ! error)?]
+	c := Keep[(string ! error)]("a")
+	println(1)
+}

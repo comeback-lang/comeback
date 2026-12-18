@@ -1,0 +1,47 @@
+error[E1402]: no type satisfies this constraint
+  at fail/constraint_that_admits_no_type.cb:10:2
+   |
+ 9 |     ~int
+   |     ~~~~ the lines up to here admit `~int`
+10 |     ~string
+   |     ^^^^^^^ `~string` admits no type that the lines before admit
+   |
+note: an interface that lists types on several lines admits the types that every one of the lines admits
+help: to admit the types of both lines, join them in one list with `|`
+
+error[E1402]: no type satisfies this constraint
+  at fail/constraint_that_admits_no_type.cb:15:2
+   |
+14 |     int | Celsius
+   |     ~~~~~~~~~~~~~ the lines up to here admit `int`, `Celsius`
+15 |     ~string | float64
+   |     ^^^^^^^^^^^^^^^^^ `~string`, `float64` admit no type that the lines before admit
+   |
+note: an interface that lists types on several lines admits the types that every one of the lines admits
+help: to admit the types of both lines, join them in one list with `|`
+
+error[E1402]: no type satisfies this constraint
+  at fail/constraint_that_admits_no_type.cb:19:2
+   |
+19 |     ~[]int | ~map[string]int
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^ `~[]int`, `~map[string]int` admit no type that can be compared with `==`
+   |
+note: the interface embeds `comparable`, which narrows the types its list admits to the types that can be compared with `==`
+
+error[E1402]: no type satisfies this constraint
+  at fail/constraint_that_admits_no_type.cb:24:2
+   |
+24 |     ~[]string | ~func()
+   |     ^^^^^^^^^^^^^^^^^^^ `~[]string`, `~func()` admit no type that is a copy type
+   |
+note: the interface embeds `copyable`, which narrows the types its list admits to the types whose values are copied, the copy types
+
+error[E1402]: no type satisfies this constraint
+  at fail/constraint_that_admits_no_type.cb:29:2
+   |
+29 |     ~func() | ~func(int)
+   |     ^^^^^^^^^^^^^^^^^^^^ `~func()`, `~func(int)` admit no type that `clone` accepts
+   |
+note: the interface embeds `cloneable`, which narrows the types its list admits to the types that `clone` accepts
+
+cb: found 5 errors; run `cb explain E1402` to read more about the first

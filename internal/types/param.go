@@ -1,0 +1,649 @@
+package types
+
+import "sort"
+
+// This file holds what generic code adds to the table: the type parameter, the
+// constraint with its type set, substitution, and the question whether a type argument
+// satisfies a constraint.
+
+// Term is one term of a constraint: a type, or with Tilde every type whose underlying
+// type it is.
+type Term struct {
+	Type  Type
+	Tilde bool
+}
+
+// What a constraint says beyond its methods and its terms.
+const (
+	// ConsComparable is set for `comparable` and for an interface that embeds it: the
+	// types of the set can be compared with `==`.
+	ConsComparable uint8 = 1 << iota
+	// ConsCopyable is set for `copyable` and for an interface that embeds it: the types
+	// of the set are copy types.
+	ConsCopyable
+	// ConsCloneable is set for `cloneable` and for an interface that embeds it: the
+	// types of the set are those `clone` accepts.
+	ConsCloneable
+	// ConsOnly is set for an interface that is a constraint and nothing else: it has a
+	// `~T` term, or it embeds a predeclared constraint or another interface that is a
+	// constraint only. No value has such a type.
+	ConsOnly
+)
+
+// Constraint returns an interface type with all that a constraint may say: the methods
+// it asks for, the terms of its type set in the order they are written, and the flags
+// above. Without a `~T` term and without flags it is the type that Interface returns
+// for the same methods and members, so that a closed union is one type whether it
+// stands for a value or for a set of types. An interface without terms admits every
+// type that has its methods and what its flags ask.
+func (t *Table) Constraint(methods []IMethod, terms []Term, flags uint8) Type {
+	sorted := make([]IMethod, len(methods))
+	copy(sorted, methods)
+	sort.Slice(sorted, func(i int, j int) bool {
+		if sorted[i].Name != sorted[j].Name {
+			return sorted[i].Name < sorted[j].Name
+		}
+		// One spelling from two packages: two names that are not exported.
+		return sorted[i].Pkg < sorted[j].Pkg
+	})
+	ids := []int{}
+	tilde := false
+	for _, m := range terms {
+		n := int(m.Type) * 2
+		if m.Tilde {
+			n++
+			tilde = true
+		}
+		ids = append(ids, n)
+	}
+	sort.Ints(ids)
+	if tilde || flags != 0 {
+		// Such an interface is a constraint and nothing else, whoever builds it.
+		flags |= ConsOnly
+	}
+	key := "interface{"
+	for _, m := range sorted {
+		key += m.Name + owner(m.Name, m.Pkg) + " " + id(m.Sig) + ";"
+		if m.Mode != ModeDefault {
+			key += "mode" + id(Type(m.Mode)) + ";"
+		}
+		if m.Whole {
+			key += "var;"
+		}
+	}
+	for _, n := range ids {
+		key += "|"
+		if n%2 == 1 {
+			key += "~"
+		}
+		key += id(Type(n / 2))
+	}
+	if flags != 0 {
+		key += "#" + id(Type(flags))
+	}
+	key += "}"
+	if found, ok := t.interned[key]; ok {
+		return found
+	}
+	n := info{kind: KindInterface, cflags: flags}
+	n.first = int32(len(t.elems))
+	n.count = int32(len(terms))
+	for _, m := range terms {
+		t.elems = append(t.elems, m.Type)
+	}
+	if tilde {
+		n.tildes = int32(len(t.tildes)) + 1
+		for _, m := range terms {
+			t.tildes = append(t.tildes, m.Tilde)
+		}
+	}
+	n.mfirst = int32(len(t.imethods))
+	n.mcount = int32(len(sorted))
+	t.imethods = append(t.imethods, sorted...)
+	return t.add(n, key)
+}
+
+// ConstraintFlags returns what an interface says as a constraint beyond its methods and
+// its terms.
+func (t Table) ConstraintFlags(x Type) uint8 {
+	n := t.types[t.Underlying(x)]
+	if n.kind != KindInterface {
+		return 0
+	}
+	return n.cflags
+}
+
+// IsConstraintOnly reports whether x is an interface that only a constraint may name:
+// no value has it as its type.
+func (t Table) IsConstraintOnly(x Type) bool {
+	return t.ConstraintFlags(x)&ConsOnly != 0
+}
+
+// NumTerms returns the number of terms an interface lists. For a closed union they are
+// its members.
+func (t Table) NumTerms(x Type) int {
+	return t.NumMembers(x)
+}
+
+// TermAt returns one term of an interface, in the order they are written.
+func (t Table) TermAt(x Type, i int) Term {
+	n := t.types[t.Underlying(x)]
+	term := Term{Type: t.elems[int(n.first)+i]}
+	if n.tildes != 0 {
+		term.Tilde = t.tildes[int(n.tildes)-1+i]
+	}
+	return term
+}
+
+// Terms returns the terms an interface lists.
+func (t Table) Terms(x Type) []Term {
+	terms := []Term{}
+	for i := 0; i < t.NumTerms(x); i++ {
+		terms = append(terms, t.TermAt(x, i))
+	}
+	return terms
+}
+
+// NewParam adds a type parameter. Every declaration of one is a type of its own, never
+// interned: two parameters named `T` are two types. Its constraint is set once it is
+// resolved; until then the parameter is treated as one that `any` constrains.
+func (t *Table) NewParam(name string, decl int32) Type {
+	return t.add(info{kind: KindParam, name: name, decl: decl}, "")
+}
+
+// SetConstraint gives a type parameter its constraint, an interface type.
+func (t *Table) SetConstraint(param Type, constraint Type) {
+	t.types[param].elem = constraint
+}
+
+// IsParam reports whether x is a type parameter.
+func (t Table) IsParam(x Type) bool {
+	return t.types[x].kind == KindParam
+}
+
+// ParamConstraint returns the constraint of a type parameter: an interface type, or
+// Invalid when it is not known.
+func (t Table) ParamConstraint(param Type) Type {
+	n := t.types[param]
+	if n.kind != KindParam {
+		return Invalid
+	}
+	return n.elem
+}
+
+// Mentions reports whether a type parameter appears in x: x is one, or is made of one.
+// The methods and the fields of a declared type are not looked into: a declared type
+// that is no instance mentions none.
+func (t Table) Mentions(x Type) bool {
+	n := t.types[x]
+	switch n.kind {
+	case KindParam:
+		return true
+	case KindArray, KindSlice, KindPointer, KindOptional, KindRaw:
+		return t.Mentions(n.elem)
+	case KindMap, KindResult:
+		return t.Mentions(n.elem) || t.Mentions(n.key)
+	case KindFunc:
+		if t.Mentions(n.results) {
+			return true
+		}
+		for i := 0; i < int(n.count); i++ {
+			if t.Mentions(t.elems[int(n.first)+i]) {
+				return true
+			}
+		}
+	case KindTuple:
+		for i := 0; i < int(n.count); i++ {
+			if t.Mentions(t.elems[int(n.first)+i]) {
+				return true
+			}
+		}
+	case KindInterface:
+		for i := 0; i < int(n.count); i++ {
+			if t.Mentions(t.elems[int(n.first)+i]) {
+				return true
+			}
+		}
+		for i := 0; i < int(n.mcount); i++ {
+			if t.Mentions(t.imethods[int(n.mfirst)+i].Sig) {
+				return true
+			}
+		}
+	case KindStruct:
+		for i := 0; i < int(n.count); i++ {
+			if t.Mentions(t.fields[int(n.first)+i].Type) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// Subst returns x with every type parameter of params replaced by the type argument at
+// the same position of args. It is the one place that knows how a type is put together
+// from others. A type that mentions none of the parameters is returned as it is.
+func (t *Table) Subst(x Type, params []Type, args []Type) Type {
+	if len(params) == 0 || !t.Mentions(x) {
+		return x
+	}
+	n := t.types[x]
+	switch n.kind {
+	case KindParam:
+		for i, p := range params {
+			if p == x && i < len(args) {
+				return args[i]
+			}
+		}
+		return x
+	case KindArray:
+		return t.Array(t.Subst(n.elem, params, args), n.length)
+	case KindSlice:
+		return t.Slice(t.Subst(n.elem, params, args))
+	case KindPointer:
+		return t.Pointer(t.Subst(n.elem, params, args))
+	case KindRaw:
+		return t.Raw(t.Subst(n.elem, params, args))
+	case KindOptional:
+		return t.Optional(t.Subst(n.elem, params, args))
+	case KindMap:
+		return t.Map(t.Subst(n.key, params, args), t.Subst(n.elem, params, args))
+	case KindResult:
+		return t.Result(t.Subst(n.elem, params, args), t.Subst(n.key, params, args))
+	case KindTuple:
+		elems := []Type{}
+		for i := 0; i < int(n.count); i++ {
+			elems = append(elems, t.Subst(t.elems[int(n.first)+i], params, args))
+		}
+		return t.Tuple(elems)
+	case KindFunc:
+		if n.mutating {
+			return t.Mutating(t.Subst(n.plain, params, args))
+		}
+		elems, modes, wholes := []Type{}, []Mode{}, []bool{}
+		for i := 0; i < int(n.count); i++ {
+			elems = append(elems, t.Subst(t.elems[int(n.first)+i], params, args))
+			modes = append(modes, t.ParamMode(x, i))
+			wholes = append(wholes, t.ParamWhole(x, i))
+		}
+		return t.Func(elems, modes, wholes, n.variadic, t.Subst(n.results, params, args))
+	case KindStruct:
+		if n.cell {
+			return t.Cell(t.Subst(t.fields[n.first].Type, params, args))
+		}
+		fields := []Field{}
+		for i := 0; i < int(n.count); i++ {
+			f := t.fields[int(n.first)+i]
+			f.Type = t.Subst(f.Type, params, args)
+			fields = append(fields, f)
+		}
+		return t.Struct(fields)
+	case KindInterface:
+		methods := []IMethod{}
+		for i := 0; i < int(n.mcount); i++ {
+			m := t.imethods[int(n.mfirst)+i]
+			m.Sig = t.Subst(m.Sig, params, args)
+			methods = append(methods, m)
+		}
+		terms := []Term{}
+		for i := 0; i < int(n.count); i++ {
+			term := t.TermAt(x, i)
+			term.Type = t.Subst(term.Type, params, args)
+			terms = append(terms, term)
+		}
+		if n.cflags&ConsOnly != 0 {
+			// Two terms may have become one type. A closed union, a type for values,
+			// keeps its members as they are written: one that lists a type twice is
+			// no type, and whoever makes the instance says so.
+			terms = t.Normalize(terms)
+		}
+		return t.Constraint(methods, terms, n.cflags)
+	}
+	return x
+}
+
+// Covers reports whether a term admits a type: the term names it, or the term is `~U`
+// and the type is one whose underlying type is U. A type with a cleanup method is in no
+// `~U` term: code written over `~int` copies its values and makes new ones, and a type
+// with a cleanup method is never copied and never made in silence. A type parameter is
+// in no `~U` term either: what it stands for is asked of its own constraint. And a type
+// of package `c`, or one defined over it, is in none: the number under it differs by
+// target, so a term that admitted it by that number would admit it for one target and
+// refuse it for another.
+func (t Table) Covers(term Term, x Type) bool {
+	if term.Type == x {
+		return true
+	}
+	return term.Tilde && t.types[x].kind != KindParam && t.Underlying(x) == term.Type && !t.HasCleanup(x) && t.OfC(x) == NotOfC
+}
+
+// within reports whether every type a term admits is admitted by one of terms.
+func (t Table) within(term Term, terms []Term) bool {
+	for _, other := range terms {
+		if term.Tilde {
+			if other.Tilde && other.Type == term.Type {
+				return true
+			}
+			continue
+		}
+		if t.Covers(other, term.Type) {
+			return true
+		}
+	}
+	return false
+}
+
+// Normalize returns a list of terms without the ones that say nothing new: a term that
+// is listed before, and a type that a `~U` term of the list admits already.
+func (t Table) Normalize(terms []Term) []Term {
+	kept := []Term{}
+	for i, term := range terms {
+		others := []Term{}
+		for k, other := range terms {
+			// Of two equal terms the first one stays.
+			if k != i && (other != term || k < i) {
+				others = append(others, other)
+			}
+		}
+		if !t.within(term, others) {
+			kept = append(kept, term)
+		}
+	}
+	return kept
+}
+
+// Intersect returns the terms that admit exactly the types both lists admit: the type
+// set of an interface that lists its terms on two lines.
+func (t Table) Intersect(a []Term, b []Term) []Term {
+	both := []Term{}
+	for _, x := range a {
+		for _, y := range b {
+			switch {
+			case x.Tilde && y.Tilde:
+				if x.Type == y.Type {
+					both = append(both, x)
+				}
+			case x.Tilde:
+				if t.Covers(x, y.Type) {
+					both = append(both, y)
+				}
+			default:
+				if t.Covers(y, x.Type) {
+					both = append(both, x)
+				}
+			}
+		}
+	}
+	return t.Normalize(both)
+}
+
+// property is one thing the table can say of a type, asked of the type set of a type
+// parameter.
+type property uint8
+
+const (
+	propCopy property = iota
+	propComparable
+	propZero
+	propCloneable
+	propNeedsDrop
+	propZeroCleans
+	propHoldsCleanup
+	propHoldsCell
+	propHoldsDynamic
+	propHoldsRaw
+)
+
+func (t Table) has1(x Type, p property) bool {
+	switch p {
+	case propCopy:
+		return t.IsCopy(x)
+	case propComparable:
+		return t.Comparable(x)
+	case propZero:
+		return t.HasZero(x)
+	case propCloneable:
+		return t.Cloneable(x)
+	case propNeedsDrop:
+		return t.NeedsDrop(x)
+	case propZeroCleans:
+		return t.ZeroCleans(x)
+	case propHoldsCleanup:
+		return t.HoldsCleanup(x)
+	case propHoldsCell:
+		return t.HoldsCell(x)
+	case propHoldsDynamic:
+		return t.HoldsDynamic(x)
+	case propHoldsRaw:
+		return t.HoldsRaw(x)
+	}
+	return false
+}
+
+// every reports whether a property holds for every type a type parameter may stand
+// for, as far as its terms say: it does when the constraint lists terms and every one
+// has the property. A constraint without terms admits types of every sort, so the
+// answer is no. A `~U` term has what U has: the types it admits differ from U by their
+// names and their methods alone, and one with a cleanup method is not among them.
+//
+// A term may mention the parameter itself, as in `[T ~[2]T]`, or two parameters may name
+// each other. No type is in such a set, and the question that meets itself is answered
+// the strict way.
+func (t Table) every(param Type, p property) bool {
+	c := t.types[param].elem
+	if c == Invalid || t.NumTerms(c) == 0 {
+		return false
+	}
+	key := int(param)*16 + int(p)
+	if t.asking[key] {
+		return false
+	}
+	t.asking[key] = true
+	all, counted := true, 0
+	flags := t.ConstraintFlags(c)
+	for i := 0; i < t.NumTerms(c) && all; i++ {
+		if term := t.TermAt(c, i); !t.Barred(flags, term) {
+			all = t.has1(term.Type, p)
+			counted++
+		}
+	}
+	delete(t.asking, key)
+	return all && counted > 0
+}
+
+// Barred reports whether a term admits no type at all in a constraint that also says
+// flags: `~[]int` beside `copyable` admits none, as no type declared as a slice is a
+// copy type. A `~U` term is judged by U: the types it admits differ from U by their
+// names and their methods, which can take a property away and never give one. A term
+// that mentions a type parameter is not judged: what it admits depends on the type
+// argument, and is asked of the instance.
+func (t Table) Barred(flags uint8, term Term) bool {
+	if flags&(ConsComparable|ConsCopyable|ConsCloneable) == 0 || t.Mentions(term.Type) {
+		return false
+	}
+	x := term.Type
+	return (flags&ConsComparable != 0 && !t.Comparable(x)) || (flags&ConsCopyable != 0 && !t.IsCopy(x)) || (flags&ConsCloneable != 0 && !t.Cloneable(x))
+}
+
+// some reports whether a property may hold for a type that a type parameter stands
+// for: it may when the constraint lists no terms, or when one of them has it.
+func (t Table) some(param Type, p property) bool {
+	c := t.types[param].elem
+	if c == Invalid || t.NumTerms(c) == 0 {
+		return true
+	}
+	key := int(param)*16 + int(p)
+	if t.asking[key] {
+		return true
+	}
+	t.asking[key] = true
+	found, counted := false, 0
+	flags := t.ConstraintFlags(c)
+	for i := 0; i < t.NumTerms(c) && !found; i++ {
+		if term := t.TermAt(c, i); !t.Barred(flags, term) {
+			found = t.has1(term.Type, p)
+			counted++
+		}
+	}
+	delete(t.asking, key)
+	return found || counted == 0
+}
+
+// grants reports whether the constraint of a type parameter holds one of the flags.
+func (t Table) grants(param Type, flags uint8) bool {
+	c := t.types[param].elem
+	return c != Invalid && t.ConstraintFlags(c)&flags != 0
+}
+
+// UnmetKind says why a type argument does not satisfy a constraint.
+type UnmetKind uint8
+
+// The reasons a type argument does not satisfy a constraint.
+const (
+	Met UnmetKind = iota
+	// UnmetResult is a result type, or an optional of one: no constraint admits a value
+	// that may hold an error nothing has handled.
+	UnmetResult
+	// UnmetTerm is a type that no term of the constraint admits.
+	UnmetTerm
+	// UnmetItself is a closed union given where the constraint means its members: the
+	// union is none of them.
+	UnmetItself
+	// UnmetCleanup is a type with a cleanup method whose underlying type a `~U` term
+	// names: Term is that term.
+	UnmetCleanup
+	// UnmetOfC is a type of package `c`, or one defined over it, whose underlying type on
+	// this target a `~U` term names: Term is that term.
+	UnmetOfC
+	// UnmetComparable, UnmetCopyable and UnmetCloneable are a type without what the
+	// constraint asks by `comparable`, `copyable` or `cloneable`.
+	UnmetComparable
+	UnmetCopyable
+	UnmetCloneable
+	// UnmetMethod is a type without a method the constraint asks for, or with one that
+	// does not fit: Flaw says which.
+	UnmetMethod
+)
+
+// Unmet is the first thing that keeps a type argument from satisfying a constraint.
+type Unmet struct {
+	Kind UnmetKind
+	Flaw Flaw // UnmetMethod
+	// Term is, for UnmetCleanup and UnmetOfC, the `~U` term that would admit the type. For UnmetTerm
+	// and a type argument that is a type parameter, it is the term of that parameter's
+	// own constraint which the constraint asked for does not admit; Open is set instead
+	// when the parameter's constraint lists no terms at all.
+	Term Term
+	Open bool
+}
+
+// Satisfies reports whether x may be the type argument of a type parameter with the
+// given constraint: the zero Unmet when it may, and otherwise the first thing that is
+// missing. The constraint is the one of the instantiation: whoever asks has replaced
+// the type parameters it mentions by their arguments.
+//
+// A type argument satisfies a constraint when a term admits it, or the constraint lists
+// none; when it has what `comparable`, `copyable` and `cloneable` ask, where the
+// constraint holds them; and when it has the methods, each with a receiver that asks
+// for no more than the constraint grants. A type has a method here when a call of it on
+// a value of the type is accepted: an interface, a union among them, has the methods it
+// lists. A type parameter is a type argument when its own constraint says as much as
+// the one asked: every type of its set is admitted, and it lists the methods.
+func (t Table) Satisfies(x Type, constraint Type) Unmet {
+	if x == Invalid || constraint == Invalid {
+		return Unmet{}
+	}
+	if t.CarriesError(x) {
+		return Unmet{Kind: UnmetResult}
+	}
+	terms := t.Terms(constraint)
+	param := t.types[x].kind == KindParam
+	switch {
+	case len(terms) == 0:
+	case param:
+		own := t.types[x].elem
+		if own == Invalid || t.NumTerms(own) == 0 {
+			return Unmet{Kind: UnmetTerm, Open: true}
+		}
+		for i := 0; i < t.NumTerms(own); i++ {
+			// A term that the parameter's own constraint bars stands for no type.
+			if term := t.TermAt(own, i); !t.Barred(t.ConstraintFlags(own), term) && !t.within(term, terms) {
+				return Unmet{Kind: UnmetTerm, Term: term}
+			}
+		}
+	case !t.within(Term{Type: x}, terms):
+		for _, term := range terms {
+			if term.Tilde && t.Underlying(x) == term.Type && t.HasCleanup(x) {
+				return Unmet{Kind: UnmetCleanup, Term: term}
+			}
+			if term.Tilde && t.Underlying(x) == term.Type && t.OfC(x) != NotOfC {
+				return Unmet{Kind: UnmetOfC, Term: term}
+			}
+		}
+		if t.IsUnion(x) {
+			members := true
+			for i := 0; i < t.NumTerms(x); i++ {
+				members = members && t.within(t.TermAt(x, i), terms)
+			}
+			if members {
+				return Unmet{Kind: UnmetItself}
+			}
+		}
+		return Unmet{Kind: UnmetTerm}
+	}
+	flags := t.ConstraintFlags(constraint)
+	switch {
+	case flags&ConsComparable != 0 && !t.Comparable(x):
+		return Unmet{Kind: UnmetComparable}
+	case flags&ConsCopyable != 0 && !t.IsCopy(x):
+		return Unmet{Kind: UnmetCopyable}
+	case flags&ConsCloneable != 0 && !t.Cloneable(x):
+		return Unmet{Kind: UnmetCloneable}
+	}
+	if f := t.lists(x, constraint); f.Kind != NoFlaw {
+		return Unmet{Kind: UnmetMethod, Flaw: f}
+	}
+	return Unmet{}
+}
+
+// lists reports whether x has every method a constraint asks for, as Implements does
+// for an interface a value is stored in, with one difference: a union has only the
+// methods it lists, and not those that all of its members have. Generic code calls the
+// method on a value of the type, and a call on a union is accepted for a method the
+// union lists. A type parameter has the methods its constraint lists.
+func (t Table) lists(x Type, constraint Type) Flaw {
+	from := x
+	if t.types[x].kind == KindParam {
+		from = t.types[x].elem
+		if from == Invalid {
+			if t.NumIMethods(constraint) > 0 {
+				return Flaw{Kind: MethodMissing, Asked: t.IMethod(constraint, 0)}
+			}
+			return Flaw{}
+		}
+	}
+	for i := 0; i < t.NumIMethods(constraint); i++ {
+		asked := t.IMethod(constraint, i)
+		if t.Under(from) != KindInterface {
+			if f := t.has(from, asked); f.Kind != NoFlaw {
+				return f
+			}
+			continue
+		}
+		at := t.IMethodIndex(from, asked.Name, asked.Pkg)
+		if at < 0 {
+			if other := t.IMethodSpelled(from, asked.Name); other >= 0 {
+				have := t.IMethod(from, other)
+				return Flaw{Kind: MethodOfOtherPackage, Asked: asked, Found: Selection{Kind: InterfaceSel, Index: int32(other), Asked: have, Pkg: have.Pkg}}
+			}
+			return Flaw{Kind: MethodMissing, Asked: asked}
+		}
+		have := t.IMethod(from, at)
+		if have.Sig != asked.Sig {
+			return Flaw{Kind: MethodDiffers, Asked: asked, Have: have.Sig}
+		}
+		if have.Mode > asked.Mode || (have.Whole && !asked.Whole && asked.Mode != ModeSink) {
+			return Flaw{Kind: MethodChanges, Asked: asked, Found: Selection{Kind: InterfaceSel, Index: int32(at), Asked: have}}
+		}
+	}
+	return Flaw{}
+}

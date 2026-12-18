@@ -61,6 +61,12 @@ func (c *checker) expr(node int32) operand {
 	if x.mode == modeInvalid || x.mode == modeNoValue || x.mode == modeBuiltin || x.mode == modeNone {
 		x.typ = types.Invalid
 	}
+	if x.typ != types.Invalid && x.mode != modeType && c.info.Types.IsConstraintOnly(x.typ) {
+		// A value of a type that is a constraint only. There is none: the mistake is
+		// reported where the type is written, and nothing more is said of the value.
+		x = invalid()
+		x.node = node
+	}
 	c.info.TypeOf[node] = x.typ
 	if x.mode == modeConst {
 		c.info.ValueOf[node] = x.val
@@ -266,6 +272,10 @@ func (c *checker) ident(node int32) operand {
 			return invalid()
 		}
 		c.names(o.Type)
+		if c.info.Types.IsConstraintOnly(o.Type) {
+			c.constraintAsType(node, o.Type)
+			return invalid()
+		}
 		return operand{mode: modeType, typ: o.Type}
 	case ObjFunc:
 		c.use(obj)

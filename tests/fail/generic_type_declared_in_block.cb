@@ -1,0 +1,16 @@
+package main
+
+// A type with type parameters that a block declares is known in that block alone.
+func main() {
+	{
+		type Set[T comparable] struct{}
+		var a Set[[]int]
+		{
+			type Set[T copyable] struct{}
+			var b Set[[]int]
+		}
+		var c Set[func()]
+	}
+	var d Set[int]
+	println(1)
+}

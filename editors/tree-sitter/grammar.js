@@ -767,6 +767,9 @@ module.exports = grammar({
       $._argument_type,
       $.function_type,
       alias($.argument_result_type, $.result_type),
+      // A result in parentheses, as in Keep[(int ! error)]: where an expression in
+      // parentheses stands too, as for F[(T)], the expression wins.
+      prec.dynamic(-1, $.parenthesized_type),
     ),
     // A result type as a type argument: what stands before the "!" was read as an
     // expression, and is the type of the value.

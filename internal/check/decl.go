@@ -181,6 +181,16 @@ func (c *checker) collectMethod(fi int32) {
 		return
 	}
 	if !ok {
+		if u, predeclared := c.scopes[c.universe].names[typeName]; predeclared && c.info.Objects[u].Kind == ObjType && c.info.Types.IsConstraintOnly(c.info.Objects[u].Type) {
+			c.report(diag.Diagnostic{
+				Code:    diag.BadReceiver,
+				Message: "a method cannot be declared on the predeclared constraint `" + typeName + "`",
+				Primary: diag.Label{Span: c.span(base), Text: "a constraint says which types a type parameter may stand for, and no value has it as its type"},
+				Notes:   []string{"a method belongs to a type that the same package declares with `type`"},
+				Help:    []string{"write a function with a type parameter that has this constraint, as in `func f[T " + typeName + "](x T)`"},
+			})
+			return
+		}
 		if u, predeclared := c.scopes[c.universe].names[typeName]; predeclared && c.info.Objects[u].Kind == ObjType {
 			c.report(diag.Diagnostic{
 				Code:    diag.BadReceiver,
@@ -226,6 +236,16 @@ func (c *checker) collectMethod(fi int32) {
 			Primary: diag.Label{Span: c.span(base), Text: "the methods of what a pointer owns are called through the pointer"},
 			Related: []diag.Label{{Span: c.span(c.info.Objects[obj].Ident), Text: "`" + typeName + "` is declared here"}},
 			Help:    []string{"declare the method on `" + c.typeName(T.Elem(named)) + "`: it is called on " + c.a(named) + " as it is"},
+		})
+		return
+	}
+	if T := &c.info.Types; T.IsConstraintOnly(named) {
+		c.report(diag.Diagnostic{
+			Code:    diag.BadReceiver,
+			Message: "a method cannot be declared on `" + typeName + "`, which is a constraint",
+			Primary: diag.Label{Span: c.span(base), Text: "a constraint says which types a type parameter may stand for, and no value has it as its type"},
+			Related: []diag.Label{{Span: c.span(c.info.Objects[obj].Ident), Text: "`" + typeName + "` is declared here"}},
+			Help:    []string{"write a function with a type parameter that has this constraint, as in `func " + name + "[T " + typeName + "](x T)`"},
 		})
 		return
 	}
@@ -382,6 +402,10 @@ func (c *checker) resolveAll() {
 			c.resolve(obj)
 		}
 	}
+	c.declsDone = true
+	c.allTypeParams()
+	c.checkArgsLater()
+	c.checkValueUses()
 	// A struct type cannot have a field and a method of one name.
 	for obj := int32(1); obj < last; obj++ {
 		o := c.info.Objects[obj]
@@ -490,7 +514,7 @@ func (c *checker) resolveType(obj int32) {
 		c.depth--
 		return
 	}
-	under := c.typeExpr(spec.B)
+	under := c.constraintExpr(spec.B)
 	c.depth--
 	o := c.info.Objects[obj]
 	switch {
@@ -1414,6 +1438,9 @@ func (c *checker) typ(node int32) types.Type {
 // typeExpr resolves a type expression.
 func (c *checker) typeExpr(node int32) types.Type {
 	t := c.typeOf(node)
+	if t != types.Invalid && !c.asConstraint[node] {
+		t = c.forValue(node, t)
+	}
 	c.info.TypeOf[node] = t
 	return t
 }
@@ -1521,21 +1548,10 @@ func (c *checker) typeOf(node int32) types.Type {
 		if key == types.Invalid || value == types.Invalid {
 			return types.Invalid
 		}
-		c.resolveNamed(key)
-		if !c.info.Types.Comparable(key) {
-			d := diag.Diagnostic{
-				Code:    diag.NotComparable,
-				Message: "`" + c.typeName(key) + "` cannot be the key type of a map",
-				Primary: diag.Label{Span: c.span(n.A), Text: "values of this type cannot be compared with `==`"},
-				Notes:   []string{"a map finds an entry by comparing keys, so its key type must be comparable: slices and maps are not, and neither is a struct or array that holds one"},
-			}
-			if c.info.Types.HoldsCell(key) {
-				// A key is hashed and compared, which reads it; a cell is not read.
-				why, _ := c.noEquality(key)
-				d.Notes = []string{"a map finds an entry by comparing keys, so its key type must be comparable", why[0]}
-				d.Help = []string{"use as the key what tells two values apart and never changes, such as a name or a number"}
-			}
-			c.report(d)
+		if c.inList > 0 && c.info.Types.Mentions(key) {
+			// The constraints of the list that is being read are not all known yet.
+			c.keysLater = append(c.keysLater, keyLater{node: n.A, key: key})
+		} else if !c.mapKey(n.A, key) {
 			return types.Invalid
 		}
 		return c.info.Types.Map(key, value)
@@ -1573,6 +1589,17 @@ func (c *checker) typeOf(node int32) types.Type {
 		if c.nothingNamed(n.A) {
 			return types.Invalid
 		}
+		args := []int32{}
+		for i := 0; i < c.tree.ListLen(n.B); i++ {
+			args = append(args, c.tree.ListAt(n.B, i))
+		}
+		if g, ok := c.genericOf(n.A); ok {
+			if !c.typeArgs(g, node, args) {
+				return types.Invalid
+			}
+		} else if c.takesNone(node, args) {
+			return types.Invalid
+		}
 		c.notYet(source.Span{Start: c.span(n.A).End, End: n.Span.End}, "type arguments", []string{})
 		return types.Invalid
 	case syntax.NodeIndex:
@@ -1581,6 +1608,13 @@ func (c *checker) typeOf(node int32) types.Type {
 			return c.instance(node, obj, []int32{n.B})
 		}
 		if c.namesLeftOut(n.A) || c.namesType(n.A) {
+			g, ok := c.genericOf(n.A)
+			if ok && !c.typeArgs(g, node, []int32{n.B}) {
+				return types.Invalid
+			}
+			if !ok && c.takesNone(node, []int32{n.B}) {
+				return types.Invalid
+			}
 			c.argsNotYet(node)
 			return types.Invalid
 		}
@@ -1599,7 +1633,13 @@ func (c *checker) typeOf(node int32) types.Type {
 	case syntax.NodeFuncType:
 		return c.funcType(node)
 	case syntax.NodeTilde:
-		c.tildeNotYet(node)
+		// A term is read by the code that reads constraints; here a type is expected.
+		c.report(diag.Diagnostic{
+			Code:    diag.BadConstraint,
+			Message: "`" + c.text(node) + "` is a term of a constraint, not a type",
+			Primary: diag.Label{Span: c.span(node), Text: "a type is expected here"},
+			Notes:   []string{"`~T` stands for every type whose underlying type is `T`; it is written in an interface that is used as a constraint, and in the constraint of a type parameter"},
+		})
 		return types.Invalid
 	}
 	c.report(diag.Diagnostic{
@@ -1773,6 +1813,7 @@ func (c *checker) bodies() {
 	}
 	c.fn = -1
 	c.depends = 0
+	c.checkValueUses()
 	c.enterFile(c.firstFile(c.goal))
 	c.current = c.pkg
 }

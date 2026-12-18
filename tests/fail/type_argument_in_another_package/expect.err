@@ -1,0 +1,132 @@
+error[E1403]: `[]int` does not satisfy `comparable`
+  at fail/type_argument_in_another_package/main.cb:13:17
+   |
+13 |     var a sets.Set[[]int]
+   |                    ^^^^^ `[]int` cannot be compared with `==`
+  at fail/type_argument_in_another_package/sets/sets.cb:7:10
+   |
+ 7 | type Set[K comparable] struct {
+   |          ~ `K` is declared here, with the constraint `comparable`
+   |
+note: slices and maps have no `==`, and neither has a struct or an array that holds one
+
+error[E1404]: `Set` has 1 type parameter, but 2 type arguments were given
+  at fail/type_argument_in_another_package/main.cb:14:24
+   |
+14 |     var b sets.Set[Point, int]
+   |                           ^^^ unexpected
+  at fail/type_argument_in_another_package/sets/sets.cb:7:10
+   |
+ 7 | type Set[K comparable] struct {
+   |          ~ the type parameters of `Set`
+
+error[E1403]: `Point` does not satisfy `sets.Ordered`
+  at fail/type_argument_in_another_package/main.cb:15:16
+   |
+15 |     c := sets.Min[Point](Point{}, Point{})
+   |                   ^^^^^ `Point` is none of `~int`, `~float64`, `~string`
+  at fail/type_argument_in_another_package/sets/sets.cb:11:10
+   |
+11 | func Min[T Ordered](a T, b T) T {
+   |          ~ `T` is declared here, with the constraint `sets.Ordered`
+
+error[E0199]: type arguments are not supported yet
+  at fail/type_argument_in_another_package/main.cb:16:15
+   |
+16 |     d := sets.Min[int](1, 2)
+   |                  ^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+
+error[E1403]: `sets.Point` does not satisfy `interface{ Show() string }`: it has no method `Show`
+  at fail/type_argument_in_another_package/main.cb:17:14
+   |
+17 |     var e Shown[sets.Point]
+   |                 ^^^^^^^^^^ the type argument for `T`
+  ...
+23 | type Shown[T interface{ Show() string }] struct{}
+   |            ~ `T` is declared here, with the constraint `interface{ Show() string }`
+   |                         ~~~~~~~~~~~~~ the interface asks for `Show() string`
+   |
+note: `sets.Point` is a type of another package, and its methods are declared there
+
+error[E0910]: `hiddenBox` is not exported by package `sets`
+  at fail/type_argument_in_another_package/main.cb:18:13
+   |
+18 |     var f sets.hiddenBox[int]
+   |                ^^^^^^^^^ this type can be used inside `example.com/app/sets` only
+  at fail/type_argument_in_another_package/sets/sets.cb:19:6
+   |
+19 | type hiddenBox[T any] struct{}
+   |      ~~~~~~~~~ `hiddenBox` is declared here: a name that starts with a lower case letter belongs to its package
+   |
+note: a package decides what the rest of the program may use by the first letter of each name: upper case is exported, lower case is not
+help: use what the package exports; to use this type from other packages, name it `HiddenBox` where it is declared
+
+error[E0199]: type arguments are not supported yet
+  at fail/type_argument_in_another_package/main.cb:18:22
+   |
+18 |     var f sets.hiddenBox[int]
+   |                         ^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+
+error[E0910]: `hidden` is not exported by package `sets`
+  at fail/type_argument_in_another_package/main.cb:19:7
+   |
+19 |     sets.hidden[int](1)
+   |          ^^^^^^ this function can be used inside `example.com/app/sets` only
+  at fail/type_argument_in_another_package/sets/sets.cb:21:6
+   |
+21 | func hidden[T any](x T) {}
+   |      ~~~~~~ `hidden` is declared here: a name that starts with a lower case letter belongs to its package
+   |
+note: a package decides what the rest of the program may use by the first letter of each name: upper case is exported, lower case is not
+help: use what the package exports; to use this function from other packages, name it `Hidden` where it is declared
+
+error[E0199]: type parameters are not supported yet
+  at fail/type_argument_in_another_package/main.cb:23:11
+   |
+23 | type Shown[T interface{ Show() string }] struct{}
+   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: declare the type for the concrete types it is used with
+
+error[E0199]: type parameters are not supported yet
+  at fail/type_argument_in_another_package/sets/sets.cb:7:9
+  |
+7 | type Set[K comparable] struct {
+  |         ^^^^^^^^^^^^^^ not supported by this version of cb
+  |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: declare the type for the concrete types it is used with
+
+error[E0199]: type parameters are not supported yet
+  at fail/type_argument_in_another_package/sets/sets.cb:11:9
+   |
+11 | func Min[T Ordered](a T, b T) T {
+   |         ^^^^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E0199]: type parameters are not supported yet
+  at fail/type_argument_in_another_package/sets/sets.cb:19:15
+   |
+19 | type hiddenBox[T any] struct{}
+   |               ^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: declare the type for the concrete types it is used with
+
+error[E0199]: type parameters are not supported yet
+  at fail/type_argument_in_another_package/sets/sets.cb:21:12
+   |
+21 | func hidden[T any](x T) {}
+   |            ^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+cb: found 13 errors; run `cb explain E1403` to read more about the first

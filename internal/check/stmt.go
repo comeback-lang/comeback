@@ -117,11 +117,17 @@ func (c *checker) statement(node int32) {
 			c.noteArray(spec)
 			if s := c.tree.Node(spec); s.Kind == syntax.NodeTypeSpec && s.C != 0 {
 				// A type with type parameters, declared in a function.
-				c.leftLocal[c.tree.Name(s.A)] = true
 				c.notYet(c.brackets(c.span(s.A).End, s.C, s.Span.End), "type parameters", []string{"declare the type for the concrete types it is used with"})
+				g := c.addGeneric("", genericDecl{node: spec, list: s.C, name: c.tree.Name(s.A), isType: true, local: true, scope: c.current})
+				c.typeParams(g)
 				continue
 			}
+			c.unsettled++
 			c.resolveType(c.declareType(spec))
+			c.unsettled--
+			if c.declsDone && c.unsettled == 0 {
+				c.checkArgsLater()
+			}
 		}
 	case syntax.NodeIf:
 		c.open()

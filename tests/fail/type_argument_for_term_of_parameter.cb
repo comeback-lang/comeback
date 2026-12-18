@@ -1,0 +1,29 @@
+package main
+
+// What a term that mentions a type parameter admits is known for its type arguments:
+// the constraint is read whatever the order of the list, and each use is checked.
+func First[S interface {
+	copyable
+	~[2]E
+}, E copyable]() {
+}
+
+func Second[E any, S interface {
+	copyable
+	~[2]E | ~int
+}]() {
+}
+
+func Third[E cloneable, S interface {
+	~[]E
+	cloneable
+}]() {
+}
+
+func main() {
+	Second[int, [2]int]()
+	Second[string, int]()
+	Second[[]int, [2][]int]()
+	Third[func(), []func()]()
+	println(1)
+}

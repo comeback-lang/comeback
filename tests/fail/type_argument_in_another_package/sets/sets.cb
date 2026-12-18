@@ -1,0 +1,21 @@
+package sets
+
+type Ordered interface {
+	~int | ~float64 | ~string
+}
+
+type Set[K comparable] struct {
+	items map[K]bool
+}
+
+func Min[T Ordered](a T, b T) T {
+	return a
+}
+
+type Point struct {
+	X int
+}
+
+type hiddenBox[T any] struct{}
+
+func hidden[T any](x T) {}

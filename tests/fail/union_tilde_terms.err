@@ -1,10 +1,40 @@
-error[E0199]: `~T` terms are not supported yet
-  at fail/union_tilde_terms.cb:5:2
-  |
-5 |     ~int | ~int32 | ~int64
-  |     ^ not supported by this version of cb
-  |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: `~T` describes a set of types for generic code; a union that is used as a value lists its member types by name
+error[E1401]: `Integer` is a constraint, and no value has it as its type
+  at fail/union_tilde_terms.cb:10:4
+   |
+ 5 | type Integer interface {
+   |      ~~~~~~~ `Integer` is declared here
+  ...
+10 |     n Integer
+   |       ^^^^^^^ a type of values is expected here
+   |
+note: `Integer` has the term `~int`, which stands for every type declared as an `int`: such an interface is a set of types for a type parameter to stand for
+help: declare a type parameter with this constraint, as in `func f[T Integer](x T)`, and give the value the type `T`
+help: a value that holds one of several types has a closed union as its type: an interface that lists them by name, without `~`
 
-cb: found 1 error; run `cb explain E0199` to read more about it
+error[E1401]: `Integer` is a constraint, and no value has it as its type
+  at fail/union_tilde_terms.cb:13:17
+   |
+ 5 | type Integer interface {
+   |      ~~~~~~~ `Integer` is declared here
+  ...
+13 | func total(xs []Integer) Integer {
+   |                 ^^^^^^^ a type of values is expected here
+   |
+note: `Integer` has the term `~int`, which stands for every type declared as an `int`: such an interface is a set of types for a type parameter to stand for
+help: declare a type parameter with this constraint, as in `func f[T Integer](x T)`, and give the value the type `T`
+help: a value that holds one of several types has a closed union as its type: an interface that lists them by name, without `~`
+
+error[E1401]: `Integer` is a constraint, and no value has it as its type
+  at fail/union_tilde_terms.cb:13:26
+   |
+ 5 | type Integer interface {
+   |      ~~~~~~~ `Integer` is declared here
+  ...
+13 | func total(xs []Integer) Integer {
+   |                          ^^^^^^^ a type of values is expected here
+   |
+note: `Integer` has the term `~int`, which stands for every type declared as an `int`: such an interface is a set of types for a type parameter to stand for
+help: declare a type parameter with this constraint, as in `func f[T Integer](x T)`, and give the value the type `T`
+help: a value that holds one of several types has a closed union as its type: an interface that lists them by name, without `~`
+
+cb: found 3 errors; run `cb explain E1401` to read more about the first

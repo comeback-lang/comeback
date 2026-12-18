@@ -1,0 +1,59 @@
+error[E0199]: type parameters are not supported yet
+  at fail/type_argument_not_cloneable.cb:8:12
+  |
+8 | func Copies[T cloneable](xs []T) []T {
+  |            ^^^^^^^^^^^^^ not supported by this version of cb
+  |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the function for the concrete types it is used with
+
+error[E1403]: `func()` does not satisfy `cloneable`
+  at fail/type_argument_not_cloneable.cb:13:14
+   |
+ 8 | func Copies[T cloneable](xs []T) []T {
+   |             ~ `T` is declared here, with the constraint `cloneable`
+  ...
+13 |     a := Copies[func()]([]func(){})
+   |                 ^^^^^^ `clone` does not accept a `func()`
+   |
+note: `cloneable` admits what `clone` copies: every type but one with a cleanup method or a `nocopy` field, a function value, an interface value, a cell, and a move type that holds a raw pointer
+
+error[E1403]: `Handle` does not satisfy `cloneable`
+  at fail/type_argument_not_cloneable.cb:14:14
+   |
+ 8 | func Copies[T cloneable](xs []T) []T {
+   |             ~ `T` is declared here, with the constraint `cloneable`
+  ...
+14 |     b := Copies[Handle]([]Handle{})
+   |                 ^^^^^^ `clone` does not accept a `Handle`
+   |
+note: `cloneable` admits what `clone` copies: every type but one with a cleanup method or a `nocopy` field, a function value, an interface value, a cell, and a move type that holds a raw pointer
+
+error[E1403]: `any` does not satisfy `cloneable`
+  at fail/type_argument_not_cloneable.cb:15:14
+   |
+ 8 | func Copies[T cloneable](xs []T) []T {
+   |             ~ `T` is declared here, with the constraint `cloneable`
+  ...
+15 |     c := Copies[any]([]any{})
+   |                 ^^^ `clone` does not accept an `any`
+   |
+note: `cloneable` admits what `clone` copies: every type but one with a cleanup method or a `nocopy` field, a function value, an interface value, a cell, and a move type that holds a raw pointer
+
+error[E0199]: type arguments are not supported yet
+  at fail/type_argument_not_cloneable.cb:16:13
+   |
+16 |     d := Copies[[]string]([][]string{})
+   |                ^^^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+
+error[E0199]: type arguments are not supported yet
+  at fail/type_argument_not_cloneable.cb:17:13
+   |
+17 |     e := Copies[int]([]int{})
+   |                ^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+
+cb: found 6 errors; run `cb explain E0199` to read more about the first

@@ -1,8 +1,17 @@
 package main
 
-// One message speaks for every `~T` term of an interface.
+// An interface with `~T` terms is a constraint, wherever a type of values is read:
+// as a parameter, an element, a result and a field.
 type Integer interface {
 	~int | ~int32 | ~int64
+}
+
+type Counter struct {
+	n Integer
+}
+
+func total(xs []Integer) Integer {
+	return xs[0]
 }
 
 func main() {

@@ -1,0 +1,36 @@
+package main
+
+// `comparable` admits the types that `==` compares. An interface type is one of them,
+// and a union when every member is. The check is the same where the type is written
+// outside a function.
+type Shape interface {
+	Area() float64
+}
+
+type Mixed interface {
+	int | []int
+}
+
+type Set[K comparable] struct {
+	items map[K]bool
+}
+
+func Index[K comparable](xs []K, x K) int {
+	return 0
+}
+
+var seen Set[[]string]
+
+type Visited struct {
+	at Set[map[string]bool]
+}
+
+func main() {
+	var a Set[[]int]
+	var b Set[Mixed]
+	var c Set[func()]
+	var d Set[Shape]
+	e := Index[map[string]int]([]map[string]int{}, map[string]int{})
+	var f Set[*int]
+	println(1)
+}

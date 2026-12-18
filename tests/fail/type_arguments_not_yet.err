@@ -1,9 +1,16 @@
-error[E0199]: type arguments are not supported yet
+error[E1404]: `Box` takes no type arguments, but 1 was given
   at fail/type_arguments_not_yet.cb:6:11
   |
+3 | type Box struct{ n int }
+  |      ~~~ `Box` is declared here, without type parameters
+ ...
 6 |     var b Box[int]
-  |              ^^^^^ not supported by this version of cb
+  |              ^^^^^ unexpected
   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
+note: a list in brackets gives type arguments to a type that is declared with type parameters, as `type Box[T any]` would be; `Box` is declared without them
+help: remove the brackets
+  |
+6 |     var b Box[int]
+  |              -----
 
-cb: found 1 error; run `cb explain E0199` to read more about it
+cb: found 1 error; run `cb explain E1404` to read more about it

@@ -1,0 +1,54 @@
+package main
+
+// The terms of a list are types, and interfaces that only list types. An interface
+// with methods and the predeclared constraints stand on a line of their own, and no
+// term is a result type.
+type Shown interface {
+	String() string
+}
+
+type Number interface {
+	int | float64
+}
+
+type A interface {
+	~int | Shown
+}
+
+type B interface {
+	~string | comparable
+}
+
+type Hashed interface {
+	comparable
+	Hash() uint64
+}
+
+type C interface {
+	Number | Hashed
+}
+
+type D interface {
+	~int | (int ! error)
+}
+
+// These are well formed: a union stands for its members, and `any` for every type.
+type E interface {
+	~string | Number
+}
+
+type F interface {
+	~int
+	Shown
+	comparable
+}
+
+// The same holds in the short form, in a method and in a type declared in a function.
+type G struct{}
+
+func (g G) Each[T ~int | Shown](x T) {}
+
+func main() {
+	type Local[T ~int | comparable] struct{}
+	println(1)
+}

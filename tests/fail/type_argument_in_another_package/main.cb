@@ -1,0 +1,23 @@
+package main
+
+import "example.com/app/sets"
+
+// The type arguments of a declaration of another package are checked against its
+// constraints, which are named as this file names them.
+type Point struct {
+	x int
+	y int
+}
+
+func main() {
+	var a sets.Set[[]int]
+	var b sets.Set[Point, int]
+	c := sets.Min[Point](Point{}, Point{})
+	d := sets.Min[int](1, 2)
+	var e Shown[sets.Point]
+	var f sets.hiddenBox[int]
+	sets.hidden[int](1)
+	println(1)
+}
+
+type Shown[T interface{ Show() string }] struct{}

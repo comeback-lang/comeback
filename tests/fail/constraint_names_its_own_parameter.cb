@@ -1,0 +1,27 @@
+package main
+
+// A constraint may name the parameter it constrains, and two may name each other. No
+// type is in such a set, and what is asked of it has the strict answer.
+type Set[T comparable] struct {
+	items []T
+}
+
+func Pair[K ~[2]K, M ~map[K]int]() {}
+
+func Both[A ~[2]A, B interface {
+	~[2]A
+	copyable
+}]() {
+}
+
+func Kept[K ~struct{ next K? }, S Set[K]]() {}
+
+func Ring[A ~[]B, B ~[]A, C interface {
+	~[]A
+	cloneable
+}]() {
+}
+
+func main() {
+	println(1)
+}

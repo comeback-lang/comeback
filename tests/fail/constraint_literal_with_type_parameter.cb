@@ -1,0 +1,27 @@
+package main
+
+// An interface written in a list of type parameters is a constraint: a type parameter
+// is none of its terms, and its lines admit the types that each of them admits.
+func One[T any, U interface{ T | int }](x T) {}
+
+func Two[T any, U interface{ T }](x T) {}
+
+func Three[T interface{ T }](x T) {}
+
+func Four[T any, U interface {
+	T
+	String() string
+}](x T) {
+}
+
+func Five[T interface {
+	int | string
+	string | bool
+}](x T) {
+}
+
+func main() {
+	Five[string]("a")
+	Five[int](1)
+	println(1)
+}
