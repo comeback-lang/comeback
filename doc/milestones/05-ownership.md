@@ -121,10 +121,9 @@ help: use `names` before it is moved, or read the value afterwards from where it
 cb: found 1 error; run `cb explain E0703` to read more about it
 ```
 
-## Step 5a: the rulings at the exit
+## Step 5a: Growing slices and lending places
 
-The exit of milestone 5 left questions that the language designer ruled on, and step 5a
-built the rulings. Among them:
+Step 5a completed the rules on what is lent and how. Among them:
 
 * A slice that a method may grow is declared `inout var`, as in
   `func (s inout var Stack) Push(v int)`: it is lent the variable that owns the slice,
