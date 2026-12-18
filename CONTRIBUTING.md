@@ -39,6 +39,38 @@ Lean: see [proof/README.md](proof/README.md).
 
 comeback is built with `just`. Please do not add a Makefile.
 
+## Where things are
+
+| Path | Contents |
+| --- | --- |
+| `cmd/cb` | the `cb` command |
+| `internal/` | the compiler's packages |
+| `internal/host` | the only package that talks to the operating system |
+| `internal/diag` | diagnostics: their structure, text and JSON forms, and the explanations behind `cb explain` |
+| `internal/syntax` | lexer, parser and syntax tree |
+| `internal/constant`, `internal/types` | exact constant values, and the table of types |
+| `internal/check` | the checker: names, types, constants, statements |
+| `internal/mir` | the middle representation: a control flow graph over places, with its verifier and the two passes that check the frees and the borrows a second time |
+| `internal/lower` | the checked tree to MIR |
+| `internal/own` | the ownership checker: moves and initialization, then borrows and the aliasing rule |
+| `internal/drop` | drop elaboration: the frees, cleanup calls and drop flags where owners die |
+| `internal/emit`, `internal/llvmir` | MIR to LLVM IR |
+| `internal/rtir` | what a program needs at run time (printing, strings, slices, maps), in LLVM IR |
+| `runtime/` | the package `runtime`, in comeback: the values and the report of a panic, and the unwinding; cb holds it and compiles it with every program |
+| `internal/target` | the targets cb builds for: this machine, and wasm32 with WASI |
+| `internal/build` | the driver: source file to LLVM IR to executable, through clang |
+| `doc/spec/grammar.ebnf` | the grammar; the tests keep it in step with the lexer and the parser |
+| `doc/milestones/`, `doc/*.md` | the documentation: what each milestone brought, the differences from Go, the editors and WebAssembly; the tests run every program it shows |
+| `tools/cbvet` | the analyzer that keeps Stage 0 inside Convertible Go |
+| `tools/cbtokens` | what the compiler reads each token as, for the tests of the grammars |
+| `editors/` | the TextMate and tree-sitter grammars and the VS Code extension |
+| `proof/` | the model of the ownership rules in Lean 4, the proof that its checker is sound, and `cbmodel`, which CI runs beside `cb` |
+| `tests/` | the golden harness, with programs that must run (`run/`), programs the compiler must reject (`fail/`), programs with their expected MIR (`mir/`) and libraries that only `cb check` takes (`check/`) |
+
+A change that the documentation describes changes the documentation too. Every program
+shown in the README and in `doc/` is followed by what cb does with it, and `just golden`
+holds the compiler to that, word for word.
+
 ## Diagnostics are part of every feature
 
 comeback's compiler messages are meant to be as clear and helpful as Rust's. A change that

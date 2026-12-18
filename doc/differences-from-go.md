@@ -1,0 +1,90 @@
+# Different from Go
+
+comeback keeps Go's syntax, and Go's meaning wherever nothing speaks against it. This page
+lists every place where the language, as it is built today, is different from Go. A
+difference is made only for a reason of safety or correctness; where there is none, comeback
+does what Go does.
+
+The features themselves are described, with programs, in the pages of the
+[milestones](milestones/) that brought them.
+
+* There is no `nil`. A value that may be missing has the type `T?`, and it cannot be used
+  as a `T` before the program has said what happens without it. An interface value always
+  holds a value.
+* A function returns its values or an error, never both, and an error cannot be ignored:
+  a call whose result may be an error is handled with `or`, or discarded in writing with
+  `_ = f()`. `func main() ! error` ends the program with the error it returns.
+* Go's two value forms yield an optional instead: `m[k]`, `delete(m, k)` and `x.(T)`.
+* A type switch over a closed union must name every member or carry a `default`, and so
+  must a `switch` on a closed enum. One that names every member ends its function when
+  each of its cases does, so no `return` is written after it.
+* A method that changes its receiver declares it `inout` where Go takes a pointer. An
+  `inout` slice is a window: its elements can be written and its length is fixed, since
+  the caller may have lent a part, as in `&buf[4:]`. Go's `func (s *Stack) Push(v int)` on
+  `type Stack []int`, which grows the slice, is `func (s inout var Stack) Push(v int)`:
+  `inout var` is lent the variable that owns the slice, never a part of one. A borrow of
+  such a place, as `row := &grid[i]`, stands for the place and is lent on with `&row`,
+  and a function that takes `inout []T` may be used where one that takes
+  `inout var []T` is asked for, never the other way round.
+* A method on a function type that calls its receiver declares it `inout` too: calling
+  a function may change what it captured. Go's
+  `func (f HandlerFunc) Serve(code int) { f(code) }` is
+  `func (f inout HandlerFunc) Serve(code int) { f(code) }`, and an interface lists the
+  method as `inout Serve(code int)`.
+* There is no garbage collector and no pointer that shares. `b := a` moves a slice or a
+  map, and `a` cannot be used afterwards; `&x` borrows, for as long as the borrow is used,
+  and while it is, what it borrows from cannot be changed, moved or freed. `&` lends a
+  place and never a copy of one: `&float64(c)` is an error, whose message offers to lend
+  `c` itself or a variable that holds the converted value, and so is `Kelvin(c).Warm()`
+  for a method that changes its receiver.
+* A slice passed to a function is lent for the call: the function may read it and pass it
+  on, and may not return it or keep it. It returns a slice of its own instead, such as
+  `clone(s)`. A parameter declared `sink` takes the slice over.
+* A function literal that is only called, or passed to a function, borrows the variables
+  it uses. One that is stored or returned owns what it captured: values of copy types are
+  copied into it, so it does not share a counter with the function that made it. A
+  program that Go would run differently for that reason is an error, not a surprise: a
+  variable used again after a literal changed its copy, a kept literal that copies an
+  `inout` parameter, a kept method value of a method that changes its receiver.
+* A package variable is written while the program starts, by its own value and by `init`
+  functions, and is read only from the moment `main` runs.
+* A program can be several packages. A file `cb.mod` at its root names the module
+  (`cb mod init example.com/app` writes it), a package is every `.cb` file of one
+  directory, and its import path is the module path followed by the directory. A name
+  that starts with an upper case letter is exported: names of the package, fields and
+  methods alike. An import is plain, grouped, given a name of its own, or blank; there is
+  no dot import, so a name of another package is always written with its package, and an
+  import that a file does not use is an error. `internal` packages and the order of
+  initialization are those of Go. The methods of a type are declared in its package. Two
+  import paths that differ only by upper and lower case, or by the Unicode form of a
+  letter (`ü` as one code point or as `u` and a mark), are an error on every system, and
+  a path is written as its directories are named, code point for code point.
+* A deferred call holds what it was given until it runs: a value it was lent cannot be
+  changed in between. The deferred calls run the last one first, each to its end, and the
+  checker follows that order. A deferred function literal reaches the variables, the
+  borrows and the windows it names where they are, so the function goes on using them, as
+  in Go; so does a literal that a variable held, and an argument written with `&`.
+* `recover()` yields an `any?`, which is none when there is nothing to recover:
+  `r := recover() or { return }`. It yields a panic only in the function that a `defer`
+  statement names, a literal or not, and `defer recover()` is an error.
+* A function that defers a call which can recover gives its results names, since it returns
+  what they hold after a recovery. The deferred literal may assign them. A result whose type
+  has no zero value, such as a pointer or a `T ! error`, has to be given a value there, and
+  the compiler checks that it is. `(err (! error))` names the result of a function that
+  returns nothing but an error, with the type in parentheses; it starts as success.
+  `defer func() { &err or { log(err.Error()) } }()` looks at that error where it is, and the
+  caller still gets it.
+* A panic that would leave a cleanup method is a fatal error, which nothing recovers: a
+  value that could not be cleaned up is never taken for one that was. The report also shows
+  the panic that was on its way when the cleanup began, if there was one.
+* A map keeps its entries in the order they were inserted, and a loop over a map may assign,
+  delete and insert.
+* Every integer operation has one defined result: arithmetic wraps, a shift by the width of
+  the type or more gives 0 or -1, and a float that does not fit an integer type converts to
+  the nearest value that does.
+* Operands are computed strictly from left to right, and what a call was lent stays as it
+  is while the rest of the call is computed: in `st.Show(push(&st))` the argument would
+  change the receiver, which is an error with the fix of a statement before the call.
+* `s[a:b]` is a window with no spare capacity, and `p = append(p, v)` must name the same
+  place on both sides.
+* A variable that is only ever written counts as unused.

@@ -488,99 +488,121 @@ func TestSanitize(t *testing.T) {
 	fmt.Printf("sanitize: %d run cases\n", len(cases))
 }
 
-// TestReadme runs what the README shows. Its five programs must print exactly what the
-// README says they print, and the four programs with a mistake must get exactly the
-// messages the README quotes.
-func TestReadme(t *testing.T) {
+// TestDocs runs what the README and the documentation in doc/ show. Every program in a
+// block marked go is followed by a block that says what cb does with it: `$ cb run
+// name.cb` and the exact output of the program, or `$ cb build name.cb` and the exact
+// messages with which the compiler rejects it. So an example that stops compiling, or a
+// message that is quoted wrong, is caught here.
+func TestDocs(t *testing.T) {
 	if os.Getenv("CB_GOLDEN") == "" {
 		t.Skip("golden suite is off; run `just golden`")
 	}
 	run := runner(os.Getenv("CB_BIN"))
-	data, err := os.ReadFile("../README.md")
+	files := []string{"../README.md"}
+	err := filepath.WalkDir("../doc", func(path string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if !d.IsDir() && strings.HasSuffix(path, ".md") {
+			files = append(files, path)
+		}
+		return nil
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	// block returns the text of the first fenced block after a marker, and the text
-	// that follows the block.
-	block := func(text string, fence string) (string, string) {
-		_, after, ok := strings.Cut(text, "\n"+fence+"\n")
-		if !ok {
-			t.Fatalf("the README has no block that opens with %q", fence)
+	programs := 0
+	for _, file := range files {
+		data, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
 		}
-		body, rest, ok := strings.Cut(after, "\n```\n")
-		if !ok {
-			t.Fatalf("a block of the README does not close")
+		doc := strings.TrimPrefix(filepath.ToSlash(file), "../")
+		blocks, err := fences(string(data))
+		if err != nil {
+			t.Errorf("%s: %v", doc, err)
+			continue
 		}
-		return body + "\n", rest
+		for i, b := range blocks {
+			if b.info != "go" {
+				continue
+			}
+			if i+1 == len(blocks) || blocks[i+1].info != "" {
+				t.Errorf("%s:%d: the program is not followed by a block that says what cb does with it", doc, b.line)
+				continue
+			}
+			programs++
+			checkShown(t, run, doc, b, blocks[i+1])
+		}
+	}
+	if programs == 0 {
+		t.Fatal("the documentation shows no program")
+	}
+	fmt.Printf("docs: %d programs in %d files\n", programs, len(files))
+}
+
+// fence is a fenced block of a Markdown file: the word after its opening backticks, the
+// line it opens on, and its text.
+type fence struct {
+	info string
+	line int
+	text string
+}
+
+// fences returns the fenced blocks of a Markdown text, in order.
+func fences(text string) ([]fence, error) {
+	var out []fence
+	lines := strings.Split(text, "\n")
+	for i := 0; i < len(lines); i++ {
+		if !strings.HasPrefix(lines[i], "```") {
+			continue
+		}
+		j := i + 1
+		for j < len(lines) && lines[j] != "```" {
+			j++
+		}
+		if j == len(lines) {
+			return nil, fmt.Errorf("the block that opens on line %d does not close", i+1)
+		}
+		out = append(out, fence{info: strings.TrimPrefix(lines[i], "```"), line: i + 1, text: strings.Join(lines[i+1:j], "\n") + "\n"})
+		i = j
+	}
+	return out, nil
+}
+
+// checkShown holds a program of the documentation to the session shown after it: a
+// program that is run prints exactly what the session says, and one that is built is
+// rejected with exactly the messages the session quotes.
+func checkShown(t *testing.T, run golden.Runner, doc string, program fence, session fence) {
+	command, want, _ := strings.Cut(session.text, "\n")
+	verb, name, _ := strings.Cut(strings.TrimPrefix(command, "$ cb "), " ")
+	if !strings.HasPrefix(command, "$ cb ") || (verb != "run" && verb != "build") || !strings.HasSuffix(name, ".cb") || strings.ContainsAny(name, " /") {
+		t.Errorf("%s:%d: the block after the program starts with %q, where `$ cb run name.cb` or `$ cb build name.cb` is expected", doc, session.line, command)
+		return
 	}
 	dir := t.TempDir()
-	rest := string(data)
-	// runs takes the next program of the README, with the session that follows it,
-	// and holds the program to what the session says it prints.
-	runs := func(name string) {
-		program, after := block(rest, "```go")
-		session, after := block(after, "```")
-		rest = after
-		command, want, _ := strings.Cut(session, "\n")
-		if command != "$ cb run "+name {
-			t.Fatalf("the block after the program %s starts with %q", name, command)
-		}
-		path := filepath.Join(dir, name)
-		if err := os.WriteFile(path, []byte(program), 0o644); err != nil {
-			t.Fatal(err)
-		}
+	path := filepath.Join(dir, name)
+	if err := os.WriteFile(path, []byte(program.text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if verb == "run" {
 		res, err := run([]string{"run", path})
 		if err != nil {
-			t.Fatal(err)
+			t.Errorf("%s:%d: %s: %v", doc, program.line, name, err)
+			return
 		}
 		if res.Exit != 0 || res.Stderr != "" || res.Stdout != want {
-			t.Errorf("the program %s of the README: exit code %d\nstdout:\n%s\nstderr:\n%s\nthe README says:\n%s", name, res.Exit, res.Stdout, res.Stderr, want)
+			t.Errorf("%s:%d: the program %s: exit code %d\nstdout:\n%s\nstderr:\n%s\nthe documentation says:\n%s", doc, program.line, name, res.Exit, res.Stdout, res.Stderr, want)
 		}
+		return
 	}
-	// refuses takes the next program of the README that the compiler must reject,
-	// and holds the compiler to the message the README quotes.
-	refuses := func(name string) {
-		rejected, after := block(rest, "```go")
-		session, after := block(after, "```")
-		rest = after
-		command, quoted, _ := strings.Cut(session, "\n")
-		if command != "$ cb build "+name {
-			t.Fatalf("the block after the rejected program %s starts with %q", name, command)
-		}
-		path := filepath.Join(dir, name)
-		if err := os.WriteFile(path, []byte(rejected), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		refused, err := run([]string{"build", "-o", filepath.Join(dir, strings.TrimSuffix(name, ".cb")), path})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if said := strings.ReplaceAll(refused.Stderr, path, name); refused.Exit != 1 || said != quoted {
-			t.Errorf("the rejected program %s of the README: exit code %d\ngot:\n%s\nthe README says:\n%s", name, refused.Exit, said, quoted)
-		}
-	}
-	runs("count.cb")
-	runs("reply.cb")
-	runs("owners.cb")
-	refuses("grown.cb")
-	runs("names.cb")
-	refuses("raw.cb")
-	runs("opcodes.cb")
-	refuses("added.cb")
-
-	// The diagnostic the README quotes, for Hello World with `println` misspelled.
-	message, _ := block(rest, "```")
-	hello := filepath.Join(dir, "hello.cb")
-	if err := os.WriteFile(hello, []byte("package main\n\nfunc main() {\n\tprinln(\"Hello, World!\")\n}\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	res, err := run([]string{"build", "-o", filepath.Join(dir, "hello"), hello})
+	res, err := run([]string{"build", "-o", filepath.Join(dir, strings.TrimSuffix(name, ".cb")), path})
 	if err != nil {
-		t.Fatal(err)
+		t.Errorf("%s:%d: %s: %v", doc, program.line, name, err)
+		return
 	}
-	got := strings.ReplaceAll(res.Stderr, hello, "hello.cb")
-	if res.Exit != 1 || got != message {
-		t.Errorf("the diagnostic of the README: exit code %d\ngot:\n%s\nthe README says:\n%s", res.Exit, got, message)
+	if said := strings.ReplaceAll(res.Stderr, path, name); res.Exit != 1 || said != want {
+		t.Errorf("%s:%d: the rejected program %s: exit code %d\ngot:\n%s\nthe documentation says:\n%s", doc, program.line, name, res.Exit, said, want)
 	}
 }
 
