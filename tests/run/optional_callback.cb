@@ -1,0 +1,63 @@
+package main
+
+// An optional function parameter in the default mode is lent to be called, as a
+// function parameter is: the callee calls what it holds through a borrow, and the
+// caller passes `none`, a function, a literal or a stored optional of either kind.
+type Node struct {
+	v    int
+	kids []Node
+}
+
+type Hooks struct {
+	seen (func(int))?
+	loud (mutating func(int))?
+}
+
+func walk(n Node, visit (func(int))?) {
+	if g := &visit {
+		g(n.v)
+	}
+	for _, k := range &n.kids {
+		walk(k, visit)
+	}
+}
+
+func each(xs []int, visit (func(int))?) int {
+	g := &visit or {
+		return 0
+	}
+	for _, x := range xs {
+		g(x)
+	}
+	return len(xs)
+}
+
+func show(v int) {
+	println("show", v)
+}
+
+func main() {
+	t := Node{v: 1, kids: []Node{{v: 2}, {v: 3}}}
+	walk(t, none)
+	walk(t, show)
+	var stored (func(int))? = show
+	walk(t, stored)
+	h := Hooks{seen: show}
+	walk(t, h.seen)
+	walk(t, h.loud)
+	sum := 0
+	var add (mutating func(int))? = func(v int) {
+		sum += v
+		println("sum", sum)
+	}
+	walk(t, add)
+	walk(t, add)
+	tens := 0
+	h.loud = func(v int) {
+		tens += 10 * v
+		println("tens", tens)
+	}
+	walk(t, h.loud)
+	println(each([]int{4, 5}, show), each([]int{6}, none))
+	walk(t, func(v int) { println("literal", v) })
+}

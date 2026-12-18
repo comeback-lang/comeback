@@ -934,15 +934,18 @@ func RootType(p Program, f Func, place Place) types.Type {
 // captured. The type of the place decides, and not the type the operand is read as: a
 // function that promises to change nothing is still one when it is lent to a parameter
 // of a `mutating func` type, so a call through it there is a read of its place.
+//
+// An optional of a `mutating func` counts as the function it may hold: a parameter of
+// that type in the default mode is lent to be called as a function parameter is.
 func Mutates(p Program, f Func, o Operand) bool {
 	if !o.Reads() {
-		return p.Types.IsMutating(o.Type)
+		return p.Types.HoldsMutating(o.Type)
 	}
 	t := PlaceType(p, f, o.Place)
 	if t == types.Invalid {
-		return p.Types.IsMutating(o.Type)
+		return p.Types.HoldsMutating(o.Type)
 	}
-	return p.Types.IsMutating(t)
+	return p.Types.HoldsMutating(t)
 }
 
 // PlaceType returns the type of what a place holds.

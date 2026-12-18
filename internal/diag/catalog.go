@@ -3409,6 +3409,11 @@ b.onClick(), and has the same ways out.
 A conversion between two names for one type makes no second function value. With
 type Click mutating func(), the call Click(b.onClick)() calls the function where it
 is, and call(Click(b.onClick)) lends it where it is: both are the same mistake again.
+
+An optional of a function type as a parameter in the default mode follows the rule
+of the function parameter: with visit (func(Node))?, the caller lends what it passes
+to be called, or passes none, and the function inside is called through a borrow of
+the parameter, as in if g := &visit { g(n) }.
 `},
 	{HeldByLoop, "a slice or a map assigned inside a loop that ranges over it", `
 A range loop holds the slice or the map it ranges over until it ends. The body may

@@ -1,0 +1,16 @@
+package main
+
+// The function that an optional parameter in the default mode holds may change what
+// it captured: it is no value of an optional of a function that promises, and it is
+// not called without a look at whether it is there.
+func keeps(visit (func(int))?) ((func(int))?) {
+	return visit
+}
+
+func direct(visit (func(int))?) {
+	visit(3)
+}
+
+func main() {
+	direct(none)
+}

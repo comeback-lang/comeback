@@ -62,3 +62,43 @@ func TestRunProgramsVerify(t *testing.T) {
 		}
 	}
 }
+
+// TestFunctionReceiverIsReadOnly pins what the second net holds a method to whose
+// receiver is a function, or an optional of one: the receiver is lent for reading, so
+// the method cannot call it, whatever the checker let through.
+func TestFunctionReceiverIsReadOnly(t *testing.T) {
+	src := `package main
+
+type Fn mutating func(int)
+
+type Hook (mutating func(int))?
+
+func (f Fn) Fire() int { return 1 }
+
+func (h Hook) Fire() int { return 2 }
+
+func main() {
+	var f Fn = func(v int) { println(v) }
+	var h Hook = func(v int) { println(v) }
+	println(f.Fire(), h.Fire())
+}
+`
+	path := filepath.Join(t.TempDir(), "receiver.cb")
+	if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	p := lowerFile(t, path)
+	seen := 0
+	for _, f := range p.Funcs {
+		if !strings.HasSuffix(f.Name, ".Fire") {
+			continue
+		}
+		seen++
+		if recv := f.Locals[f.Params[0]]; !recv.ReadOnly {
+			t.Errorf("%s: the receiver, of type %s, is not marked as lent for reading", f.Name, p.Types.String(recv.Type))
+		}
+	}
+	if seen != 2 {
+		t.Fatalf("found %d methods named Fire, and expected 2", seen)
+	}
+}

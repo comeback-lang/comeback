@@ -146,6 +146,11 @@ func (v *verifier) kind(t types.Type) types.Kind {
 func (v *verifier) asksMore(from types.Type, to types.Type) bool {
 	T := v.p.Types
 	a, b := T.Underlying(from), T.Underlying(to)
+	if T.Kind(a) == types.KindOptional && T.Kind(b) == types.KindOptional {
+		// One optional deep: an optional of a function is read as an optional of a
+		// function that asks more, as the function it may hold is.
+		a, b = T.Underlying(T.Elem(a)), T.Underlying(T.Elem(b))
+	}
 	if T.Kind(a) != types.KindFunc || T.Kind(b) != types.KindFunc {
 		return false
 	}

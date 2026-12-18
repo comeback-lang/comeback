@@ -453,6 +453,11 @@ var ownershipRules = []rule{
 		fails: []string{"closure_grows_lent_slice", "closure_grows_beside_window", "closure_grows_ranged_slice", "closure_lent_twice", "borrow_beside_writing_closure", "literal_captures_slice_and_its_writer", "literal_passes_on_writer_in_loop", "literal_captures_receiver_and_method_value", "literal_lends_two_writers", "deferred_call_beside_writing_literal", "window_rebound_while_captured", "window_rebound_while_captured_for_writing"},
 	},
 	{
+		section: functions, rule: "An optional function parameter in the default mode is lent to be called, as a function parameter is",
+		runs:  []use{{"optional_callback", "if g := &visit {"}, {"optional_callback", "g := &visit or {"}, {"optional_callback", "walk(t, h.loud)"}, {"optional_callback", "walk(t, stored)"}},
+		fails: []string{"optional_callback_borrow_given_another_place", "optional_callback_lent_twice_to_one_call", "optional_callback_through_read_only_place", "optional_callback_kept", "optional_callback_under_conversion"},
+	},
+	{
 		section: functions, rule: "A call through a `mutating func` needs exclusive access to the place that holds it, and so does lending it to a call",
 		runs:  []use{{"callbacks", "b.handlers[i](text)"}, {"closures_places", "b.click(b.label)"}, {"method_calls_receiver_that_is_function", "func (h inout Handler) Serve(code int) {"}, {"mutating_function_values", "func (b inout Button) Press() int { return b.click() }"}, {"mutating_function_values", "println(drain(&next, 3))"}, {"converted_places", "Run(h.run)(2)"}},
 		fails: []string{"function_value_in_read_only_field", "function_value_in_package_variable_called", "function_value_in_field_lent_to_be_called", "function_value_in_package_variable_lent", "receiver_that_is_function_called", "receiver_that_is_function_lent_to_be_called", "method_that_calls_receiver_through_read_only_interface", "mutating_function_in_table_called", "mutating_parameter_called_as_interface_value", "mutating_function_lent_twice_to_one_call", "mutating_parameter_lent_twice_to_one_call", "mutating_function_called_through_borrow", "function_value_under_conversion_called"},

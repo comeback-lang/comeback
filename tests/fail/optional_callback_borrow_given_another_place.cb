@@ -1,0 +1,18 @@
+package main
+
+// A borrow of the function that an optional parameter holds may call it while it
+// stands for that parameter alone.
+func other(first (func(int))?, second (func(int))?) {
+	g := &first or {
+		return
+	}
+	g(1)
+	g = &second or {
+		return
+	}
+	g(2)
+}
+
+func main() {
+	other(none, none)
+}

@@ -1,0 +1,47 @@
+package main
+
+// A conversion between two names for one type shows an optional function where it is.
+// What is only read stays only read under the other name, and the optional parameter
+// that was lent to be called is lent on for nothing else.
+type Hook (mutating func(int))?
+
+type Handler struct {
+	hook (mutating func(int))?
+}
+
+func maybe(visit (func(int))?) {
+	if g := &visit {
+		g(1)
+	}
+}
+
+func set(h inout Hook) { h = none }
+
+func use(h Handler) {
+	maybe(Hook(h.hook))
+	maybe(((mutating func(int))?)(h.hook))
+	set(&Hook(h.hook))
+}
+
+func pass(visit (func(int))?) {
+	set(&Hook(visit))
+}
+
+func (h Hook) Fire() {
+	if g := &h {
+		g(2)
+	}
+}
+
+func (h Hook) Pass() {
+	maybe(h)
+}
+
+func main() {
+	h := Handler{hook: func(v int) { println(v) }}
+	use(h)
+	pass(none)
+	var k Hook = func(v int) { println(v) }
+	k.Fire()
+	k.Pass()
+}

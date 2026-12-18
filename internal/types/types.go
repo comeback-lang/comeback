@@ -485,6 +485,17 @@ func (t Table) IsMutating(x Type) bool {
 	return n.kind == KindFunc && n.mutating
 }
 
+// HoldsMutating reports whether a type is a `mutating func` type or an optional of one:
+// the types whose values a call is lent in order to call the function, which may
+// change what it captured.
+func (t Table) HoldsMutating(x Type) bool {
+	if t.IsMutating(x) {
+		return true
+	}
+	u := t.Underlying(x)
+	return t.types[u].kind == KindOptional && t.IsMutating(t.Elem(u))
+}
+
 // Promising returns a function type without the word `mutating`: the type itself when
 // it has none. For any other type it returns the type.
 func (t Table) Promising(x Type) Type {
@@ -1504,6 +1515,11 @@ func (t Table) Widens(v Type, target Type) bool {
 		return false
 	}
 	a, b := t.Underlying(v), t.Underlying(target)
+	if a != b && t.Kind(a) == KindOptional && t.Kind(b) == KindOptional {
+		// One optional deep (ruling of 2026-12-17): an optional of a function stands
+		// where an optional of a function that asks its callers for more is asked for.
+		a, b = t.Underlying(t.Elem(a)), t.Underlying(t.Elem(b))
+	}
 	if a == b || t.Kind(a) != KindFunc || t.Kind(b) != KindFunc {
 		return false
 	}

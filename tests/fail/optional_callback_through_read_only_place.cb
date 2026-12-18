@@ -1,0 +1,22 @@
+package main
+
+// An optional of a function that changes what it captured is lent to be called
+// through a place that may be written, as the function itself is.
+type Hooks struct {
+	loud (mutating func(int))?
+}
+
+func call(visit (func(int))?, v int) {
+	if g := &visit {
+		g(v)
+	}
+}
+
+func reads(h Hooks) {
+	call(h.loud, 1)
+}
+
+func main() {
+	var h Hooks
+	reads(h)
+}

@@ -1,0 +1,15 @@
+error[E0808]: `g` cannot be given another place: the function of the parameter `first` is called through it
+  at fail/optional_callback_borrow_given_another_place.cb:10:6
+   |
+ 6 |     g := &first or {
+   |     ~ `g` borrows what `first` holds
+  ...
+ 9 |     g(1)
+   |     ~ the function is called through `g` here
+10 |     g = &second or {
+   |         ^^^^^^^^^^^^ `g` would stand for this from here on
+   |
+note: an optional function parameter in the default mode is lent to be called, and a borrow of the function it holds may call it. That holds while the borrow stands for the parameter alone: through any other place it only reads, and a call of a `mutating func` is a write
+help: declare a second variable for the other place
+
+cb: found 1 error; run `cb explain E0808` to read more about it

@@ -1190,6 +1190,12 @@ func (c *checker) signature(fi int32) {
 			// and a call through the parameter is a write of it.
 			t = c.info.Types.Mutating(t)
 		}
+		if inner := c.tree.Node(c.strip(g.B)); mode == types.ModeDefault && g.Flag&syntax.FlagVariadic == 0 && inner.Kind == syntax.NodeOptionalType && c.tree.Node(c.strip(inner.A)).Kind == syntax.NodeFuncType && t != types.Invalid {
+			// The rule reaches through one optional (ruling of 2026-12-17): an
+			// optional callback is lent to be called as a callback is, so the
+			// function it may hold is a `mutating func`, with the word or without.
+			t = c.info.Types.Optional(c.info.Types.Mutating(c.info.Types.Elem(t)))
+		}
 		whole := false
 		if g.Flag&syntax.FlagVar != 0 && mode == types.ModeInout {
 			from, name := c.span(group).Start, ""

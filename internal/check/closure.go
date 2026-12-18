@@ -546,6 +546,63 @@ func (c *checker) callValue(node int32, f operand) operand {
 	return c.arguments(node, fi)
 }
 
+// lentInside reports whether a variable is a borrow of the function that an optional
+// parameter in the default mode holds, declared from the whole parameter and given no
+// other place since: `if g := &visit`, where `visit` is a `(func(Node))?`.
+func (c *checker) lentInside(obj int32) bool {
+	o := c.info.Objects[obj]
+	if !o.Borrow || o.Param || o.Source == 0 || o.From == 0 {
+		return false
+	}
+	src := c.info.Objects[o.Source]
+	T := &c.info.Types
+	if !src.Param || src.Mode != types.ModeDefault || T.Under(src.Type) != types.KindOptional || !T.HoldsMutating(src.Type) {
+		return false
+	}
+	if src.Func >= 0 && c.info.Funcs[src.Func].Recv == o.Source {
+		return false
+	}
+	// `&visit`, `&visit or { ... }` and `&(visit or { ... })`: the whole parameter.
+	from := c.strip(o.From)
+	for step := 0; step < 3; step++ {
+		switch n := c.tree.Node(from); {
+		case n.Kind == syntax.NodeOr:
+			from = c.strip(n.A)
+		case n.Kind == syntax.NodeUnary && n.Op == syntax.And:
+			from = c.strip(n.A)
+		}
+	}
+	if c.tree.Node(from).Kind != syntax.NodeIdent || c.info.Ref[from] != o.Source {
+		return false
+	}
+	for _, b := range c.binds {
+		if b.borrow == obj && b.at != 0 {
+			return false
+		}
+	}
+	return true
+}
+
+// givenAfterCall reports a borrow that is given another place after the function it
+// borrowed from an optional parameter was called through it: the call was allowed
+// because the borrow stood for that parameter and nothing else.
+func (c *checker) givenAfterCall(obj int32, r int32) bool {
+	o := c.info.Objects[obj]
+	if o.calledLent == 0 {
+		return false
+	}
+	src := c.info.Objects[o.Source]
+	c.report(diag.Diagnostic{
+		Code:    diag.CallNeedsExclusive,
+		Message: "`" + o.Name + "` cannot be given another place: the function of the parameter `" + src.Name + "` is called through it",
+		Primary: diag.Label{Span: c.span(r), Text: "`" + o.Name + "` would stand for this from here on"},
+		Related: []diag.Label{{Span: c.span(o.calledLent), Text: "the function is called through `" + o.Name + "` here"}, {Span: c.span(o.Ident), Text: "`" + o.Name + "` borrows what `" + src.Name + "` holds"}},
+		Notes:   []string{"an optional function parameter in the default mode is lent to be called, and a borrow of the function it holds may call it. That holds while the borrow stands for the parameter alone: through any other place it only reads, and a call of a `mutating func` is a write"},
+		Help:    []string{"declare a second variable for the other place"},
+	})
+	return true
+}
+
 // alone checks a function value that is called, or lent to a function that may call
 // it: the place that holds it is reached for writing, since the call may change what
 // the function captured. doing is "called" or "lent to be called".
@@ -562,7 +619,7 @@ func (c *checker) alone(node int32, f operand, doing string) bool {
 		// a function that changes nothing it captured.
 		held = c.info.TypeOf[inner]
 	}
-	if !c.info.Types.IsMutating(held) {
+	if !c.info.Types.HoldsMutating(held) {
 		// The type promises that a call changes nothing the function captured: the
 		// place is only read.
 		return true
@@ -605,6 +662,14 @@ func (c *checker) alone(node int32, f operand, doing string) bool {
 		// literal that calls the parameter of a function around it may change what
 		// that function captured, as one that calls any other `mutating func` may.
 		c.changes(f.root, node, how)
+	case direct && c.lentInside(f.root):
+		// A borrow of the function inside an optional parameter in the default
+		// mode. The call site lent the optional as it lends a function, so the
+		// function is called through the borrow; nothing else is written through
+		// it, and it stands for nothing else.
+		c.info.Objects[f.root].calledLent = node
+		c.changes(f.root, node, how)
+		c.wrote(f.root, node)
 	case c.locked(f.root):
 		what := "the " + c.what(f.root) + " `" + o.Name + "`, which is read only"
 		if !o.Param {

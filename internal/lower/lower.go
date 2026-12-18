@@ -349,8 +349,9 @@ func (l *lowerer) signature(name string, cf check.Func, caps []capture) mir.Func
 				local.Dependent = true
 				// The receiver of a method on a function type is lent for reading:
 				// the method does not call it, since nothing at a call of the method
-				// says that the place which holds the function is written.
-				if cf.Method && cf.Recv == obj && l.info.Types.Under(o.Type) == types.KindFunc {
+				// says that the place which holds the function is written. The same
+				// holds for an optional of a function, `type Hook (mutating func())?`.
+				if cf.Method && cf.Recv == obj && (l.info.Types.Under(o.Type) == types.KindFunc || l.info.Types.HoldsMutating(o.Type)) {
 					local.ReadOnly = true
 				}
 			}

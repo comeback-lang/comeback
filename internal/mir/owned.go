@@ -214,7 +214,7 @@ func (v *verifier) ownership(index int) {
 	// captures it in order to call it is the one that reaches it this way.
 	lentOn := func(p Place) {
 		if !p.Global && len(p.Proj) == 0 {
-			if l := f.Locals[p.Root]; l.Kind == LocalParam && l.Dependent && !l.Ref && T.Under(l.Type) == types.KindFunc {
+			if l := f.Locals[p.Root]; l.Kind == LocalParam && l.Dependent && !l.Ref && (T.Under(l.Type) == types.KindFunc || T.HoldsMutating(l.Type)) {
 				v.fail("_" + strconv.Itoa(int(p.Root)) + ", a function that was lent to be called, is lent on to a call for writing")
 				return
 			}
@@ -522,7 +522,7 @@ func Writable(p Program, f Func) []bool {
 	}
 	for _, at := range f.Params {
 		l := f.Locals[at]
-		if (l.Dependent && !l.Ref && !p.Types.IsMutating(l.Type)) || l.ReadOnly {
+		if (l.Dependent && !l.Ref && !p.Types.HoldsMutating(l.Type)) || l.ReadOnly {
 			can[at] = false
 		}
 	}

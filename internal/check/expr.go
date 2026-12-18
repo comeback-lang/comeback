@@ -949,6 +949,11 @@ func (c *checker) promised(target types.Type, v types.Type) types.Type {
 	for depth := 0; depth < 4 && t != types.Invalid && c.wraps(t); depth++ {
 		t = c.inside(t)
 	}
+	if T.Under(v) == types.KindOptional && c.wraps(target) {
+		// An optional of a function that may change what it captured, where an
+		// optional of one that promises is asked for.
+		v = T.Elem(v)
+	}
 	if t != types.Invalid && c.promisesLess(t, v) && T.Promising(T.Underlying(v)) == T.Underlying(t) {
 		return t
 	}

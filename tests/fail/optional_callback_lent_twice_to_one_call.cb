@@ -1,0 +1,21 @@
+package main
+
+// One function that changes what it captured is lent to be called once by a call, also
+// inside an optional.
+func twice(first (func(int))?, second (func(int))?) {
+	if g := &first {
+		g(1)
+	}
+	if k := &second {
+		k(2)
+	}
+}
+
+func main() {
+	n := 0
+	var count (mutating func(int))? = func(v int) {
+		n += v
+		println(n)
+	}
+	twice(count, count)
+}

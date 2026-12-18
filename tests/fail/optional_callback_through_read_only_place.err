@@ -1,0 +1,14 @@
+error[E0808]: `h.loud` cannot be lent to be called: it is reached through the parameter `h`, which is read only
+  at fail/optional_callback_through_read_only_place.cb:16:7
+   |
+15 | func reads(h Hooks) {
+   |            ~ `h` is declared here
+16 |     call(h.loud, 1)
+   |          ^^^^^^ the function may change what it captured
+   |
+note: a `mutating func` may change what it captured, so every call through a value of such a type counts as a write to the place that holds it; a parameter of a function type in the default mode is one, with the word or without it
+note: a function that is passed for a parameter is lent to be called, which counts as a call
+help: to change the caller's value, declare the parameter `inout`: `h inout Hooks`; the caller then passes it with `&`
+help: where the function that is kept there changes nothing it captured, its type is written without `mutating`, and it is called through any place that can be read
+
+cb: found 1 error; run `cb explain E0808` to read more about it

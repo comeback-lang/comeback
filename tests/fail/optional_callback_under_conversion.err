@@ -1,0 +1,75 @@
+error[E0808]: `Hook(h.hook)` cannot be lent to be called: it is reached through the parameter `h`, which is read only
+  at fail/optional_callback_under_conversion.cb:21:8
+   |
+20 | func use(h Handler) {
+   |          ~ `h` is declared here
+21 |     maybe(Hook(h.hook))
+   |           ^^^^^^^^^^^^ the function may change what it captured
+   |
+note: a `mutating func` may change what it captured, so every call through a value of such a type counts as a write to the place that holds it; a parameter of a function type in the default mode is one, with the word or without it
+note: a function that is passed for a parameter is lent to be called, which counts as a call
+help: to change the caller's value, declare the parameter `inout`: `h inout Handler`; the caller then passes it with `&`
+help: where the function that is kept there changes nothing it captured, its type is written without `mutating`, and it is called through any place that can be read
+
+error[E0808]: `((mutating func(int))?)(h.hook)` cannot be lent to be called: it is reached through the parameter `h`, which is read only
+  at fail/optional_callback_under_conversion.cb:22:8
+   |
+20 | func use(h Handler) {
+   |          ~ `h` is declared here
+21 |     maybe(Hook(h.hook))
+22 |     maybe(((mutating func(int))?)(h.hook))
+   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the function may change what it captured
+   |
+note: a `mutating func` may change what it captured, so every call through a value of such a type counts as a write to the place that holds it; a parameter of a function type in the default mode is one, with the word or without it
+note: a function that is passed for a parameter is lent to be called, which counts as a call
+help: to change the caller's value, declare the parameter `inout`: `h inout Handler`; the caller then passes it with `&`
+help: where the function that is kept there changes nothing it captured, its type is written without `mutating`, and it is called through any place that can be read
+
+error[E0410]: `&Hook(h.hook)` lends `Hook(h.hook)` for writing, but the parameter `h` is read only
+  at fail/optional_callback_under_conversion.cb:23:6
+   |
+20 | func use(h Handler) {
+   |          ~ `h` is declared in the default mode, which borrows it for reading
+  ...
+23 |     set(&Hook(h.hook))
+   |         ^^^^^^^^^^^^^ this would change what the caller lent
+   |
+note: a `Handler` holds a function value, which makes it a move type, and a parameter of a move type is lent by the caller; only the mode `inout` lets the function change it
+help: to change the caller's value, declare the parameter `inout`: `h inout Handler`; the caller then passes it with `&`
+
+error[E0410]: `&Hook(visit)` lends `Hook(visit)` for writing, but the parameter `visit` is read only
+  at fail/optional_callback_under_conversion.cb:27:6
+   |
+26 | func pass(visit (func(int))?) {
+   |           ~~~~~ `visit` is declared in the default mode, which borrows it for reading
+27 |     set(&Hook(visit))
+   |         ^^^^^^^^^^^^ this would change what the caller lent
+   |
+note: a `(mutating func(int))?` holds a function value, which makes it a move type, and a parameter of a move type is lent by the caller; only the mode `inout` lets the function change it
+help: to change the caller's value, declare the parameter `inout`: `visit inout (mutating func(int))?`; the caller then passes it with `&`
+
+error[E0808]: `g` cannot be called: it is a borrow that only reads what it refers to
+  at fail/optional_callback_under_conversion.cb:32:3
+   |
+31 |     if g := &h {
+   |        ~ `g` is declared here, and it lends `h` for reading
+32 |         g(2)
+   |         ^ the function may change what it captured
+   |
+note: a `mutating func` may change what it captured, so every call through a value of such a type counts as a write to the place that holds it; a parameter of a function type in the default mode is one, with the word or without it
+help: where the function that is kept there changes nothing it captured, its type is written without `mutating`, and it is called through any place that can be read
+
+error[E0808]: `h` cannot be lent to be called: it is the receiver of `Pass`, which is lent for reading
+  at fail/optional_callback_under_conversion.cb:37:8
+   |
+36 | func (h Hook) Pass() {
+   |       ~ `h` is a receiver in the default mode
+37 |     maybe(h)
+   |           ^ the function may change what it captured
+   |
+note: a `mutating func` may change what it captured, so every call through a value of such a type counts as a write to the place that holds it; a parameter of a function type in the default mode is one, with the word or without it
+note: a function that is passed for a parameter is lent to be called, which counts as a call
+note: a call of `Pass` does not say that it writes: it is accepted on a value that can only be read, through an interface value too. A method that calls its receiver therefore takes it `inout`, and its callers then need the place that holds the function for writing
+help: to call the receiver, declare it `inout`: `h inout Hook`; a call of the method is written as before
+
+cb: found 6 errors; run `cb explain E0808` to read more about the first

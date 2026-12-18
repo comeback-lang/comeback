@@ -190,6 +190,9 @@ type Object struct {
 	rootless   bool
 	consumedAt int32
 	writtenAt  int32
+	// calledLent is, for a borrow of the function inside an optional parameter in
+	// the default mode, the first call through it, a node, or 0.
+	calledLent int32
 	// open is set for a variable that holds a window and was given, without `&`, a
 	// slice that can be written through: `v := w` with `w inout []T`. It is a window
 	// to write through when the function writes through it anywhere, and a read only

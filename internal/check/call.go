@@ -201,11 +201,21 @@ func (c *checker) arguments(node int32, fi int32) operand {
 				}
 			}
 			before := len(c.diags)
-			args = append(args, c.argument(arg))
+			x := c.argument(arg)
 			c.useNode = 0
 			if nparams > 0 && c.info.Objects[f.Params[min(i, nparams-1)]].Mode != types.ModeInout {
 				c.borrowThroughLocal(arg, before)
 			}
+			if nparams > 0 && x.mode != modeInvalid && T.Under(x.typ) == types.KindOptional && T.HoldsMutating(x.typ) && !(variadic && i >= nparams-1) {
+				// An optional that may hold a `mutating func`, lent to a parameter in
+				// the default mode: the function that is called may call what it
+				// holds, so the place is reached as a call reaches it. A value that
+				// is wrapped for the parameter is the call's own and needs no check.
+				if p := c.info.Objects[f.Params[min(i, nparams-1)]]; p.Mode == types.ModeDefault && T.HoldsMutating(p.Type) && !c.alone(arg, x, "lent to be called") {
+					x.mode = modeInvalid
+				}
+			}
+			args = append(args, x)
 		}
 	}
 	spread := n.Flag&syntax.FlagVariadic != 0
