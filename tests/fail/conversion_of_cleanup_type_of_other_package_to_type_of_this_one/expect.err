@@ -1,7 +1,7 @@
 error[E0918]: `Mine(f)` turns a `files.File` into `Mine`, which only package `example.com/app/files` does
-  at fail/conversion_of_cleanup_type_of_other_package_to_type_of_this_one/main.cb:9:7
+  at fail/conversion_of_cleanup_type_of_other_package_to_type_of_this_one/main.cb:13:7
    |
- 9 |     m := Mine(f)
+13 |     m := Mine(f)
    |          ^^^^^^^ a conversion from `files.File`, written outside the package that declares the type
   at fail/conversion_of_cleanup_type_of_other_package_to_type_of_this_one/files/files.cb:25:21
    |

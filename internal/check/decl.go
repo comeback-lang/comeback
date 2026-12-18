@@ -657,6 +657,12 @@ func (c *checker) resolveType(obj int32) {
 		c.info.Types.SetOfC(o.Type, c.info.Types.OfC(under))
 		c.info.Types.SetUnderlying(o.Type, under)
 		c.namedAs[spec.B] = o.Type
+		c.declaredOver[obj] = under
+		if c.methodsKnown {
+			c.overCleanup(obj)
+		} else {
+			c.overWaits = append(c.overWaits, obj)
+		}
 		if c.endless(obj, instances) {
 			o.Type = types.Invalid
 		}
@@ -664,6 +670,41 @@ func (c *checker) resolveType(obj int32) {
 	o.state = resolved
 	c.info.Objects[obj] = o
 	c.info.TypeOf[spec.A] = o.Type
+}
+
+// overCleanup reports a type that is declared over a type with a cleanup method. A
+// declared type has none of the methods of the type under it, so its values would hold
+// what the other type releases and never release it. The declaration stands as it is
+// written, so that nothing else is reported on its uses.
+func (c *checker) overCleanup(obj int32) {
+	T := &c.info.Types
+	over := c.declaredOver[obj]
+	if over == types.Invalid || T.Kind(over) != types.KindNamed || !T.HasCleanup(over) {
+		return
+	}
+	o := c.info.Objects[obj]
+	spec := c.tree.Node(o.spec)
+	file := c.file
+	c.from(spec.B)
+	list, _ := c.asDeclared(obj, o.Name)
+	written := c.tree.File.Slice(c.span(spec.B))
+	d := diag.Diagnostic{
+		Code:    diag.OverCleanupType,
+		Message: "`" + o.Name + "` is declared over `" + c.typeName(over) + "`, which has a cleanup method",
+		Primary: diag.Label{Span: c.span(spec.B), Text: "`" + o.Name + "` would hold what a `" + c.typeName(over) + "` holds, without its cleanup method"},
+		Notes:   []string{"a type that is declared over another has what that type is declared as and none of its methods, the cleanup method included: nothing would release what a value of `" + o.Name + "` holds when it dies"},
+		Help:    []string{"to keep the cleanup method, embed the type: `type " + o.Name + list + " struct { " + written + " }`"},
+	}
+	if list == "" {
+		d.Help = append(d.Help, "to give `"+c.typeName(over)+"` a second name, declare an alias: `type "+o.Name+" = "+written+"`")
+	}
+	if sel := T.Lookup(over, types.Cleanup); sel.Kind == types.MethodSel && sel.Method.Func >= 0 && int(sel.Method.Func) < len(c.info.Funcs) {
+		if decl := c.info.Funcs[sel.Method.Func].Decl; decl != 0 {
+			d.Related = []diag.Label{{Span: c.span(c.tree.Node(decl).A), Text: "the cleanup method of `" + c.typeName(over) + "` is declared here"}}
+		}
+	}
+	c.report(d)
+	c.enterFile(file)
 }
 
 // recursive reports a type that contains itself.

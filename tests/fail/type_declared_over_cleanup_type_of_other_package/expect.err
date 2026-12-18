@@ -1,0 +1,29 @@
+error[E0226]: `Log` is declared over `files.File`, which has a cleanup method
+  at fail/type_declared_over_cleanup_type_of_other_package/main.cb:8:10
+  |
+8 | type Log files.File
+  |          ^^^^^^^^^^ `Log` would hold what a `files.File` holds, without its cleanup method
+  at fail/type_declared_over_cleanup_type_of_other_package/files/files.cb:7:21
+  |
+7 | func (f inout File) cleanup() {
+  |                     ~~~~~~~ the cleanup method of `files.File` is declared here
+  |
+note: a type that is declared over another has what that type is declared as and none of its methods, the cleanup method included: nothing would release what a value of `Log` holds when it dies
+help: to keep the cleanup method, embed the type: `type Log struct { files.File }`
+help: to give `files.File` a second name, declare an alias: `type Log = files.File`
+
+error[E0226]: `ViaAlias` is declared over `files.File`, which has a cleanup method
+  at fail/type_declared_over_cleanup_type_of_other_package/main.cb:10:15
+   |
+10 | type ViaAlias files.Second
+   |               ^^^^^^^^^^^^ `ViaAlias` would hold what a `files.File` holds, without its cleanup method
+  at fail/type_declared_over_cleanup_type_of_other_package/files/files.cb:7:21
+   |
+ 7 | func (f inout File) cleanup() {
+   |                     ~~~~~~~ the cleanup method of `files.File` is declared here
+   |
+note: a type that is declared over another has what that type is declared as and none of its methods, the cleanup method included: nothing would release what a value of `ViaAlias` holds when it dies
+help: to keep the cleanup method, embed the type: `type ViaAlias struct { files.Second }`
+help: to give `files.File` a second name, declare an alias: `type ViaAlias = files.Second`
+
+cb: found 2 errors; run `cb explain E0226` to read more about the first

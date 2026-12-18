@@ -44,6 +44,7 @@ const (
 	BadCleanup            = "E0223"
 	BadNoCopy             = "E0224"
 	ConstantWithCleanup   = "E0225"
+	OverCleanupType       = "E0226"
 	ClangNotFound         = "E0301"
 	ClangUnsupported      = "E0302"
 	ClangFailed           = "E0303"
@@ -1013,6 +1014,44 @@ of Fd is made where the constant is given that type, which only the package that
 declares Fd may do:
 
     const std = 1
+`},
+	{OverCleanupType, "a type declared over a type with a cleanup method", `
+A type that is declared over another type has what that type is declared as, and none
+of its methods. The cleanup method is one of them. So a type declared over a type with
+a cleanup method would hold what the other holds, a file that is open or memory that
+some other code handed out, and nothing would release it when the value dies.
+
+Example of the mistake:
+
+    type File struct {
+        name string
+    }
+
+    func (f inout File) cleanup() { println("closing", f.name) }
+
+    type Log File
+
+A Log made from a File would carry the name of a file that nobody closes for it.
+
+To make a type of your own that still closes the file, embed the type. The new type
+holds a File, the cleanup method of the File runs when a value of the new type dies,
+and the methods of File are reached through it:
+
+    type Log struct {
+        File
+    }
+
+To give the type a second name and nothing else, declare an alias. Both names are then
+one type:
+
+    type Log = File
+
+The same holds for a type with type parameters and for an instance of one: declare
+type Shelf[T any] struct { Box[T] } where Box has a cleanup method, not
+type Shelf[T any] Box[T].
+
+A type declared over a type that only holds such a value, as a field or as an element,
+is fine: the value it holds keeps its cleanup method.
 `},
 	{ClangNotFound, "the clang compiler was not found", `
 cb turns a program into LLVM IR and uses clang to produce the executable. No clang was

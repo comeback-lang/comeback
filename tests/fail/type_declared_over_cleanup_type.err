@@ -1,0 +1,65 @@
+error[E0226]: `Mine` is declared over `File`, which has a cleanup method
+  at fail/type_declared_over_cleanup_type.cb:7:11
+   |
+ 7 | type Mine File
+   |           ^^^^ `Mine` would hold what a `File` holds, without its cleanup method
+  ...
+13 | func (f inout File) cleanup() {
+   |                     ~~~~~~~ the cleanup method of `File` is declared here
+   |
+note: a type that is declared over another has what that type is declared as and none of its methods, the cleanup method included: nothing would release what a value of `Mine` holds when it dies
+help: to keep the cleanup method, embed the type: `type Mine struct { File }`
+help: to give `File` a second name, declare an alias: `type Mine = File`
+
+error[E0226]: `ViaAlias` is declared over `File`, which has a cleanup method
+  at fail/type_declared_over_cleanup_type.cb:19:15
+   |
+13 | func (f inout File) cleanup() {
+   |                     ~~~~~~~ the cleanup method of `File` is declared here
+  ...
+19 | type ViaAlias Second
+   |               ^^^^^^ `ViaAlias` would hold what a `File` holds, without its cleanup method
+   |
+note: a type that is declared over another has what that type is declared as and none of its methods, the cleanup method included: nothing would release what a value of `ViaAlias` holds when it dies
+help: to keep the cleanup method, embed the type: `type ViaAlias struct { Second }`
+help: to give `File` a second name, declare an alias: `type ViaAlias = Second`
+
+error[E0226]: `Shelf` is declared over `Box[T]`, which has a cleanup method
+  at fail/type_declared_over_cleanup_type.cb:29:19
+   |
+25 | func (b inout Box[T]) cleanup() {
+   |                       ~~~~~~~ the cleanup method of `Box[T]` is declared here
+  ...
+29 | type Shelf[T any] Box[T]
+   |                   ^^^^^^ `Shelf` would hold what a `Box[T]` holds, without its cleanup method
+   |
+note: a type that is declared over another has what that type is declared as and none of its methods, the cleanup method included: nothing would release what a value of `Shelf` holds when it dies
+help: to keep the cleanup method, embed the type: `type Shelf[T any] struct { Box[T] }`
+
+error[E0226]: `Ints` is declared over `Box[int]`, which has a cleanup method
+  at fail/type_declared_over_cleanup_type.cb:31:11
+   |
+25 | func (b inout Box[T]) cleanup() {
+   |                       ~~~~~~~ the cleanup method of `Box[int]` is declared here
+  ...
+31 | type Ints Box[int]
+   |           ^^^^^^^^ `Ints` would hold what a `Box[int]` holds, without its cleanup method
+   |
+note: a type that is declared over another has what that type is declared as and none of its methods, the cleanup method included: nothing would release what a value of `Ints` holds when it dies
+help: to keep the cleanup method, embed the type: `type Ints struct { Box[int] }`
+help: to give `Box[int]` a second name, declare an alias: `type Ints = Box[int]`
+
+error[E0226]: `Local` is declared over `File`, which has a cleanup method
+  at fail/type_declared_over_cleanup_type.cb:54:13
+   |
+13 | func (f inout File) cleanup() {
+   |                     ~~~~~~~ the cleanup method of `File` is declared here
+  ...
+54 |     type Local File
+   |                ^^^^ `Local` would hold what a `File` holds, without its cleanup method
+   |
+note: a type that is declared over another has what that type is declared as and none of its methods, the cleanup method included: nothing would release what a value of `Local` holds when it dies
+help: to keep the cleanup method, embed the type: `type Local struct { File }`
+help: to give `File` a second name, declare an alias: `type Local = File`
+
+cb: found 5 errors; run `cb explain E0226` to read more about the first

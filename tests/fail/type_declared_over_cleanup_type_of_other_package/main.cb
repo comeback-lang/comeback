@@ -1,0 +1,19 @@
+package main
+
+import "example.com/app/files"
+
+// The type of another package keeps its cleanup method where it is embedded, and
+// loses it where a type is declared over it.
+
+type Log files.File
+
+type ViaAlias files.Second
+
+type Kept struct {
+	files.File
+}
+
+func main() {
+	k := Kept{File: files.File{Name: "k"}}
+	println(k.Name)
+}

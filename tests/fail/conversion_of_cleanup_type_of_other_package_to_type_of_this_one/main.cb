@@ -2,7 +2,11 @@ package main
 
 import "example.com/app/files"
 
-type Mine files.File
+// Mine has the shape of files.File, written out: a type declared over files.File
+// itself is refused where it is declared.
+type Mine struct {
+	Name string
+}
 
 func main() {
 	f := files.Wrap(files.Raw{Name: "f"})
