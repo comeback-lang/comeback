@@ -222,7 +222,11 @@ func TestElaborationKeepsWhatAFunctionIs(t *testing.T) {
 		case reflect.Struct:
 			field.Set(reflect.ValueOf(source.Span{Start: 3, End: 9}))
 		case reflect.Slice:
-			field.Set(reflect.ValueOf([]source.Span{{Start: 3, End: 9}}))
+			if field.Type().Elem().Kind() == reflect.Int32 {
+				field.Set(reflect.ValueOf([]int32{7})) // a list of locals
+			} else {
+				field.Set(reflect.ValueOf([]source.Span{{Start: 3, End: 9}}))
+			}
 		default:
 			t.Fatalf("the field %s of a function has a kind this test does not set", name)
 		}

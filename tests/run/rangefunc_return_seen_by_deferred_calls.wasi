@@ -1,0 +1,2 @@
+panic: after the loop ended
+  at rangefunc_return_seen_by_deferred_calls.cb:11:4, in main.rude

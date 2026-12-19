@@ -1,0 +1,2 @@
+panic: after the loop ended
+  at rangefunc_return_kept_when_panic_follows.cb:12:4, in main.rude

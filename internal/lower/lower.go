@@ -99,6 +99,10 @@ type lowerer struct {
 	// outs has, in the body of a loop over a function that a `return` leaves, the
 	// locals that the values of the `return` are given in (see rets).
 	outs []int32
+	// sites has the blocks of the function being lowered that a panic leaves while
+	// a `return` in the body of a loop over a function may be on its way: the call
+	// that the loop is, and the check after it (see takeOver).
+	sites []int32
 	// given has the results of each function, by its index, that its deferred literals are
 	// handed through holders, and held the holder of each in the function being lowered.
 	given map[int32][]int32
@@ -572,6 +576,7 @@ func (l *lowerer) body(fi int32) {
 	l.holders, l.order, l.loops, l.defers = map[int32]int32{}, []int32{}, 0, 0
 	l.held = map[int32]int32{}
 	l.outs = []int32{}
+	l.sites = []int32{}
 	at := len(l.caps)
 	for i, c := range l.caps {
 		if len(c.fields) == 0 {
@@ -645,6 +650,7 @@ func (l *lowerer) body(fi int32) {
 		// What holds the values of a `return` in the body of a loop over a function
 		// holds nothing until then.
 		l.build(l.unseen(ret), mir.AltAbsent, []mir.Operand{}, span)
+		l.f.Handed = append(l.f.Handed, l.unseen(ret).Root)
 	}
 	l.stmts(l.tree.Node(body).A)
 	end := source.Span{Start: l.tree.Node(body).Span.End - 1, End: l.tree.Node(body).Span.End}

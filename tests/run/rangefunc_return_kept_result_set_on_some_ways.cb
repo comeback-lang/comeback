@@ -1,0 +1,113 @@
+// A result without a zero value may hold a value on some ways only where a loop over a
+// function starts. When the body returns and a panic follows, the function takes the
+// returned value over as that result: what the result held is freed first, where it
+// held something. The deferred call then gives the result another value, as it must
+// where it stops a panic, and the value that the body returned is freed.
+package main
+
+type Guard struct {
+	name string
+}
+
+func (g inout Guard) cleanup() {
+	println("  freed", g.name)
+}
+
+type Failed struct {
+	why string
+}
+
+func (f Failed) Error() string { return f.why }
+
+// rude panics once the loop has ended.
+func rude(yield func(int) bool) {
+	for i := range 3 {
+		if !yield(i) {
+			panic("after the loop ended")
+		}
+	}
+}
+
+func some(set bool) (g Guard) {
+	defer func() {
+		if recover() != none {
+			g = Guard{name: "from the deferred call"}
+		}
+	}()
+	if set {
+		g = Guard{name: "old"}
+	}
+	for i := range rude {
+		if i == 1 {
+			return Guard{name: "returned by the body"}
+		}
+	}
+	return Guard{name: "end"}
+}
+
+// The same in a function that can fail, where the body returns values or an error.
+func fails(set bool, err bool) (g Guard, n int) ! Failed {
+	defer func() {
+		if recover() != none {
+			g = Guard{name: "from the deferred call"}
+		}
+	}()
+	if set {
+		g = Guard{name: "old"}
+	}
+	for i := range rude {
+		if i == 1 {
+			if err {
+				return Failed{why: "the body failed"}
+			}
+			return Guard{name: "returned by the body"}, 2
+		}
+	}
+	return Guard{name: "end"}, 3
+}
+
+// A function that stops no panic takes the value over as well: its deferred call may
+// read the result. The value is freed where the panic leaves the function.
+func passes(set bool) (g Guard) {
+	defer func() {
+		println("deferred")
+	}()
+	if set {
+		g = Guard{name: "old"}
+	}
+	for i := range rude {
+		if i == 1 {
+			return Guard{name: "returned and lost to the panic"}
+		}
+	}
+	return Guard{name: "end"}
+}
+
+func show(set bool, err bool) {
+	g, n := fails(set, err) or {
+		println("failed:", err.Error())
+		return
+	}
+	println(g.name, n)
+}
+
+func caught(set bool) {
+	defer func() {
+		println(recover() != none)
+	}()
+	g := passes(set)
+	println(g.name)
+}
+
+func main() {
+	a := some(true)
+	println(a.name)
+	b := some(false)
+	println(b.name)
+	show(true, false)
+	show(false, false)
+	show(true, true)
+	show(false, true)
+	caught(true)
+	caught(false)
+}

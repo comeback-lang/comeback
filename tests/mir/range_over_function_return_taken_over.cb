@@ -1,0 +1,29 @@
+// Where a panic leaves a loop over a function, a function that can stop the panic takes
+// over what the body of the loop returned, before its deferred calls run: the blocks
+// that the call of `rude` unwinds to ask the variable that the body handed the value
+// in, and move what it holds into the result.
+package main
+
+func rude(yield func(int) bool) {
+	for i := range 3 {
+		if !yield(i) {
+			panic("after the loop ended")
+		}
+	}
+}
+
+func find() (names []string) {
+	defer func() {
+		recover()
+	}()
+	for i := range rude {
+		if i == 1 {
+			return []string{"found"}
+		}
+	}
+	return []string{}
+}
+
+func main() {
+	println(len(find()))
+}

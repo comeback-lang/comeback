@@ -1,0 +1,243 @@
+func main.rude(_0 yield lent mutating func(int) bool) {
+    _1 int
+    _2 bool
+    _3 i int
+    _4 bool
+    _5 bool
+b0:
+    _1 = 0
+    goto b1
+b1:
+    _2 = _1 < 3
+    branch _2, b2, b4
+b2:
+    _3 = _1
+    _4 = call value _0(_3) -> b5
+b3:
+    _1 = _1 + 1
+    goto b1
+b4:
+    return
+b5:
+    _5 = !_4
+    branch _5, b6, b7
+b6:
+    panic "after the loop ended"
+b7:
+    end _3
+    goto b3
+b8:
+    goto b7
+}
+
+stops func main.find() (_0 names []string) {
+    _1 lent int
+    _2 []string?
+    _3 int
+    _4 lent mutating func(int) bool
+    _5 bool
+    _6 bool
+    _7 []string
+    _8 int
+    _9 []string
+    _10 int
+    _11 bool
+    _12 []string
+    _13 flag of _2.some bool
+b0:
+    _13 = false
+    _1 = 0
+    _0 = zero []string
+    _2 = build none
+    _13 = true
+    _1 = defer main.find.defer1()
+    _3 = 0
+    _4 = closure main.find.func2[&_3, &_2]
+    call main.rude(lend _4) -> b1 unwind b22
+b1:
+    _5 = _3 == 1
+    branch _5, b2, b3
+b2:
+    call runtime.rangeFailed(2) -> b4 unwind b22
+b3:
+    _6 = _3 == 3
+    branch _6, b6, b7
+b4:
+    unreachable
+b5:
+    unreachable
+b6:
+    switch _2 [none: b9, some: b8]
+b7:
+    end _7
+    end _3
+    _9 = make([]string, 0, 0)
+    _0 = move _9, old dropped
+    _10 = run deferred _1
+    check deferred calls returned -> b12 unwind b18
+b8:
+    _7 = move _2.some
+    _13 = false
+    _0 = move _7, old dropped
+    _8 = run deferred _1
+    check deferred calls returned -> b10 unwind b17
+b9:
+    unreachable
+b10:
+    end _7
+    end _3
+    end _2
+    _13 = false
+    return
+b11:
+    unreachable
+b12:
+    end _9
+    drop _2
+    end _2
+    _13 = false
+    return
+b13:
+    unreachable
+b14:
+    return
+b15:
+    drop _0
+    resume
+b16:
+    branch _11, b14, b15
+b17:
+    end _7
+    goto b19
+b18:
+    end _9
+    goto b19
+b19:
+    branch _13, b27, b28
+b20:
+    goto b23
+b21:
+    _12 = move _2.some
+    _13 = false
+    _0 = move _12, old dropped
+    goto b20
+b22:
+    switch _2 [none: b20, some: b21]
+b23:
+    _11 = run deferred _1
+    goto b24
+b24:
+    end _12
+    goto b25
+b25:
+    branch _13, b31, b32
+b26:
+    goto b29
+b27:
+    drop _2
+    goto b29
+b28:
+    goto b26
+b29:
+    end _2
+    _13 = false
+    drop _0
+    resume
+b30:
+    goto b33
+b31:
+    drop _2
+    goto b33
+b32:
+    goto b30
+b33:
+    end _2
+    _13 = false
+    goto b16
+}
+
+func main.main() {
+    _0 []string
+    _1 int
+b0:
+    _0 = call main.find() -> b1
+b1:
+    _1 = len(_0)
+    println(_1)
+    drop _0
+    end _0
+    return
+}
+
+recovers func main.find.func1(_0 unsafe.Pointer) {
+    _1 any?
+b0:
+    _1 = call runtime.recovered(_0) -> b1 unwind b2
+b1:
+    drop _1
+    end _1
+    return
+b2:
+    resume
+}
+
+func main.find.func2(_0 ref int, _1 ref []string?, _2 i int) (_3 bool) {
+    _4 bool
+    _5 bool
+    _6 []string
+    _7 bool
+    _8 []string
+    _9 []string?
+b0:
+    _4 = _0 == 0
+    branch _4, b1, b2
+b1:
+    _0 = 1
+    _7 = _2 == 1
+    branch _7, b9, b10
+b2:
+    _5 = _0 == 1
+    branch _5, b3, b4
+b3:
+    call runtime.rangeFailed(1) -> b5
+b4:
+    _0 = 1
+    call runtime.rangeFailed(0) -> b7
+b5:
+    unreachable
+b6:
+    unreachable
+b7:
+    unreachable
+b8:
+    unreachable
+b9:
+    _8 = make([]string, 1, 1)
+    _8[0] = "found", first value
+    _6 = move _8
+    _9 = build some(move _6)
+    _1 = move _9, old dropped
+    _0 = 3
+    _3 = false
+    end _9, _8
+    end _6
+    return
+b10:
+    _0 = 0
+    _3 = true
+    end _6
+    return
+b11:
+    goto b10
+b12:
+    unreachable
+}
+
+recovers func main.find.defer1(_0 unsafe.Pointer) {
+b0:
+    call main.find.func1(_0) -> b1 unwind b2
+b1:
+    return
+b2:
+    resume
+}

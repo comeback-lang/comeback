@@ -53,8 +53,9 @@ func (l *lowerer) thrown(node int32) mir.Operand {
 // deferred calls recovered it, and what follows: the return of what the named results
 // hold, or the unwinding. recovered is the local that says so. It returns the block and
 // the results that are variables of the body, which a function that can fail gathers into
-// its one result.
-func (l *lowerer) asks(recovered int32) (int32, []int32) {
+// its one result. With failing set, the function was returning an error when the panic
+// came, which its result holds already: it returns that, and gathers nothing.
+func (l *lowerer) asks(recovered int32, failing bool) (int32, []int32) {
 	cf := l.self(l.fn)
 	end := source.Span{Start: l.f.Span.End - 1, End: l.f.Span.End}
 	values, results := []mir.Operand{}, []int32{}
@@ -72,7 +73,7 @@ func (l *lowerer) asks(recovered int32) (int32, []int32) {
 	for _, obj := range l.given[l.fn] {
 		results = append(results, l.held[obj])
 	}
-	if cf.Fails {
+	if cf.Fails && !failing {
 		l.succeed(values, end)
 	}
 	if len(results) > 0 {
@@ -128,6 +129,12 @@ func (l *lowerer) unwinds() {
 	deferred := mir.Stmt{}
 	if len(l.order) > 0 {
 		deferred = l.running(l.f.Span)
+	}
+	// A function with deferred calls takes over what the body of a loop over a
+	// function handed it (see takeOver), in locals that are ended like any other.
+	givens := []int32{}
+	if len(l.order) > 0 && l.fn >= 0 && len(l.sites) > 0 {
+		givens = l.takers()
 	}
 	locals := len(l.f.Locals)
 	// owns has the locals that may own something: not one that stands for a place or
@@ -228,17 +235,45 @@ func (l *lowerer) unwinds() {
 	// In a function that can stop a panic the frees end in the block asked, and the results
 	// that are variables of the body are not freed before it.
 	asked, isResult := int32(0), map[int32]bool{}
+	// takes has the blocks that a panic leaves while the body of a loop over a function
+	// may have returned (see takeOver), and erring the block asked of a function that
+	// was returning an error then.
+	takes, erring := map[int]bool{}, int32(0)
 	if l.f.Stops {
 		l.f.Locals[deferred.Dest.Root].Type = types.Bool
 		for i := 0; i < count && asked == 0; i++ {
 			if !before(i) {
 				continue
 			}
-			to, results := l.asks(deferred.Dest.Root)
+			to, results := l.asks(deferred.Dest.Root, false)
 			asked = to
 			for _, r := range results {
 				isResult[r] = true
 			}
+		}
+	}
+	if len(givens) > 0 {
+		// What is taken over at a site may be held when the locals are ended: the
+		// locals of takers, and in a function that can fail the named results, which
+		// are variables of the body. Where the function can stop the panic, those
+		// are ended in the block asked.
+		held := []int32{}
+		held = append(held, givens...)
+		if cf := l.self(l.fn); cf.Fails && !l.f.Stops {
+			for _, obj := range cf.Results {
+				held = append(held, l.variable(obj).Root)
+			}
+		}
+		for _, site := range l.sites {
+			if int(site) < count && before(int(site)) {
+				takes[int(site)] = true
+				for _, g := range held {
+					at[site][g/64] |= uint64(1) << uint(g%64)
+				}
+			}
+		}
+		if l.f.Stops && len(takes) > 0 && l.self(l.fn).Fails {
+			erring, _ = l.asks(deferred.Dest.Root, true)
 		}
 	}
 	made := len(l.f.Blocks) // the first block of the chains
@@ -249,23 +284,23 @@ func (l *lowerer) unwinds() {
 	rest := map[string]int32{}
 	first := map[int32]int32{}
 	last := int32(0) // the block that ends nothing, when there is one
-	for i := 0; i < count; i++ {
-		if !reached[i] || !l.f.Blocks[i].Term.MayPanic() {
-			continue
-		}
+	// chain returns the block that a panic out of block i comes to, where the frees end
+	// in the block final when deferred calls are waiting; -1 where the panic leaves
+	// the function with nothing to do on the way.
+	chain := func(i int, final int32) int32 {
 		span := l.f.Blocks[i].Term.Span
 		any := false
 		to := int32(0)
 		defers := before(i)
 		if defers {
-			to = asked
+			to = final
 		}
 		for k := 0; k < locals; k++ {
 			if at[i][k/64]&(uint64(1)<<uint(k%64)) == 0 || !owns[k] {
 				continue
 			}
 			any = true
-			if kind := l.f.Locals[k].Kind; kind == mir.LocalParam || kind == mir.LocalResult || to == asked && defers && isResult[int32(k)] {
+			if kind := l.f.Locals[k].Kind; kind == mir.LocalParam || kind == mir.LocalResult || to == final && defers && isResult[int32(k)] {
 				continue
 			}
 			key := strconv.Itoa(k) + " " + strconv.Itoa(int(to))
@@ -282,7 +317,7 @@ func (l *lowerer) unwinds() {
 			to = next
 		}
 		if !any && !defers {
-			continue // the panic leaves the function with nothing to do on the way
+			return -1
 		}
 		if defers {
 			start, ok := first[to]
@@ -307,6 +342,34 @@ func (l *lowerer) unwinds() {
 			}
 			to = last
 		}
+		return to
+	}
+	// over has the block of takeOver that leads to a block of the chains.
+	over := map[int32]int32{}
+	for i := 0; i < count; i++ {
+		if !reached[i] || !l.f.Blocks[i].Term.MayPanic() {
+			continue
+		}
+		to := chain(i, asked)
+		if to < 0 {
+			continue
+		}
+		if takes[i] {
+			// Two sites with the same locals to end share the blocks.
+			entry, ok := over[to]
+			if !ok {
+				at := i
+				failing := func() int32 { return chain(at, erring) }
+				if !l.f.Stops {
+					// No deferred call stops the panic: the error that the body was
+					// returning goes the way of the values.
+					failing = func() int32 { return to }
+				}
+				entry = l.takeOver(to, failing, givens, l.f.Blocks[i].Term.Span)
+				over[to] = entry
+			}
+			to = entry
+		}
 		l.f.Blocks[i].Term.Unwind = to
 	}
 	// A chain was made from its far end, so each block came before the one that leads to
@@ -328,8 +391,16 @@ func (l *lowerer) unwinds() {
 	}
 	for i := total - 1; i >= made; i-- {
 		b := l.f.Blocks[i]
-		if b.Term.Kind == mir.TermGoto {
+		switch b.Term.Kind {
+		case mir.TermGoto:
 			b.Term.Then = turned(b.Term.Then)
+		case mir.TermSwitch:
+			// The blocks of takeOver, which ask what the body of a loop left.
+			targets := []int32{}
+			for _, target := range b.Term.Targets {
+				targets = append(targets, turned(target))
+			}
+			b.Term.Targets = targets
 		}
 		blocks = append(blocks, b)
 	}

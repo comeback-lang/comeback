@@ -1,0 +1,102 @@
+// compat: go
+// A deferred call reads the results of its function while a panic passes, whether it
+// stops the panic or not. Where the body of a loop over a function has returned by
+// then, the results it reads are those that the `return` gave.
+package main
+
+// rude panics once the loop has ended.
+func rude(yield func(int) bool) {
+	for i := range 3 {
+		if !yield(i) {
+			panic("after the loop ended")
+		}
+	}
+}
+
+// early panics before the first turn.
+func early(yield func(int) bool) {
+	panic("before the first turn")
+}
+
+// reads has a deferred call that only looks.
+func reads() (n int, s string) {
+	n, s = 1, "before"
+	defer func() {
+		println("deferred reads", n, s)
+	}()
+	for i := range rude {
+		if i == 1 {
+			return 2, "returned"
+		}
+	}
+	return 3, "end"
+}
+
+// both has a deferred call that looks and one that changes what the other sees.
+func both() (n int) {
+	n = 1
+	defer func() {
+		println("first deferred reads", n)
+	}()
+	defer func() {
+		println("second deferred reads", n)
+		n += 10
+	}()
+	for i := range rude {
+		if i == 1 {
+			return 2
+		}
+	}
+	return 3
+}
+
+// some reaches its `defer` statement on one way only, and returns from a loop in a
+// loop.
+func some(late bool) (n int) {
+	n = 1
+	if late {
+		defer func() {
+			println("late deferred reads", n)
+		}()
+	}
+	for i := range rude {
+		for j := range rude {
+			if i == 0 && j == 1 {
+				return 5
+			}
+		}
+	}
+	return n
+}
+
+// untouched has a body that has not returned when the panic comes.
+func untouched() (n int) {
+	n = 1
+	defer func() {
+		println("deferred reads", n)
+	}()
+	for i := range early {
+		return i + 100
+	}
+	return 3
+}
+
+// try runs a function and stops its panic.
+func try(run func()) {
+	defer func() {
+		recover()
+		println("stopped")
+	}()
+	run()
+}
+
+func main() {
+	try(func() {
+		n, s := reads()
+		println(n, s)
+	})
+	try(func() { println(both()) })
+	try(func() { println(some(true)) })
+	try(func() { println(some(false)) })
+	try(func() { println(untouched()) })
+}

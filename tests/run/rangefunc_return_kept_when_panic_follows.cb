@@ -1,0 +1,117 @@
+// compat: go
+// A `return` in the body of a loop over a function gives the function around the loop
+// its results at once. The function that is ranged over still runs to its end, and may
+// panic on the way: a deferred call that recovers that panic finds the results that the
+// `return` gave, and the function returns them.
+package main
+
+// rude panics once the loop has ended.
+func rude(yield func(int) bool) {
+	for i := range 3 {
+		if !yield(i) {
+			panic("after the loop ended")
+		}
+	}
+}
+
+// late panics in a deferred call, when it returns.
+func late(yield func(int) bool) {
+	defer func() {
+		panic("in a deferred call of the sequence")
+	}()
+	for i := range 3 {
+		if !yield(i) {
+			return
+		}
+	}
+}
+
+// calm ends as it should.
+func calm(yield func(int) bool) {
+	for i := range 3 {
+		if !yield(i) {
+			return
+		}
+	}
+}
+
+func one() (n int) {
+	n = 1
+	defer func() {
+		recover()
+	}()
+	for i := range rude {
+		if i == 1 {
+			return 2
+		}
+	}
+	return 3
+}
+
+func two() (n int, name string) {
+	n, name = 1, "before"
+	defer func() {
+		recover()
+		name += ", recovered"
+	}()
+	for i := range late {
+		if i == 2 {
+			return i * 10, "returned"
+		}
+	}
+	return 3, "end"
+}
+
+// inner returns from the body of a loop inside the body of another.
+func inner() (n int) {
+	n = 1
+	defer func() {
+		recover()
+	}()
+	for i := range calm {
+		for j := range rude {
+			if i == 1 && j == 1 {
+				return 7
+			}
+		}
+	}
+	return 3
+}
+
+// none of the bodies returns before the panic: the results stay as they are.
+func untouched() (n int) {
+	n = 1
+	defer func() {
+		recover()
+	}()
+	for i := range rude {
+		if i == 1 {
+			break
+		}
+	}
+	return 3
+}
+
+// A bare return leaves the results as the body assigned them.
+func bare() (n int) {
+	n = 1
+	defer func() {
+		recover()
+	}()
+	for i := range rude {
+		if i == 1 {
+			n = 5
+			return
+		}
+	}
+	return 3
+}
+
+func main() {
+	println(one())
+	n, name := two()
+	println(n, name)
+	println(inner())
+	println(untouched())
+	println(bare())
+}

@@ -1,0 +1,2 @@
+panic: after the loop ended
+  at rangefunc_return_kept_owned_values.cb:25:4, in main.rude

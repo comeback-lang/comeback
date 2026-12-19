@@ -1,0 +1,129 @@
+// What a `return` in the body of a loop over a function gives is kept when a panic
+// follows and is recovered, also where it owns something, and where the function can
+// fail: a value is returned as a success, and an error as the error that the function
+// was returning. What the results held before is freed, and every value once.
+package main
+
+type Guard struct {
+	name string
+}
+
+func (g inout Guard) cleanup() {
+	println("  freed", g.name)
+}
+
+type Failed struct {
+	why string
+}
+
+func (f Failed) Error() string { return f.why }
+
+// rude panics once the loop has ended.
+func rude(yield func(int) bool) {
+	for i := range 3 {
+		if !yield(i) {
+			panic("after the loop ended")
+		}
+	}
+}
+
+// deaf calls `yield` again after it returned false, and swallows the check that fails.
+func deaf(yield func(int) bool) {
+	defer func() {
+		recover()
+	}()
+	yield(1)
+	yield(2)
+}
+
+func owned() (names []string, g Guard?) {
+	names = []string{"before"}
+	defer func() {
+		if recover() != none {
+			names = append(names, "recovered")
+		}
+	}()
+	for i := range rude {
+		if i == 1 {
+			return []string{"returned"}, Guard{name: "returned by the body"}
+		}
+	}
+	return []string{"end"}, none
+}
+
+func succeeds() (n int, names []string) ! Failed {
+	n, names = 1, []string{"before"}
+	defer func() {
+		recover()
+	}()
+	for i := range rude {
+		if i == 1 {
+			return 2, []string{"returned"}
+		}
+	}
+	return 3, []string{"end"}
+}
+
+func fails() (names []string) ! Failed {
+	names = []string{"before"}
+	defer func() {
+		recover()
+	}()
+	for i := range rude {
+		if i == 1 {
+			return Failed{why: "the body returned an error"}
+		}
+	}
+	return []string{"end"}
+}
+
+// The loop fails its own check, after the body returned: the value is kept too.
+func checked() (n int) {
+	n = 1
+	defer func() {
+		recover()
+	}()
+	for range deaf {
+		return 2
+	}
+	return 3
+}
+
+// Nothing recovers here: the panic passes, and what the body returned is freed.
+func passes() Guard {
+	for i := range rude {
+		if i == 1 {
+			return Guard{name: "returned, and lost to the panic"}
+		}
+	}
+	return Guard{name: "end"}
+}
+
+func caught() (ok bool) {
+	defer func() {
+		ok = recover() != none
+	}()
+	g := passes()
+	println(g.name)
+	return false
+}
+
+func main() {
+	names, g := owned()
+	println(names[0], len(names), names[len(names)-1])
+	if held := g {
+		println(held.name)
+	}
+	n, more := succeeds() or e {
+		println("failed:", e.why)
+		return
+	}
+	println(n, more[0])
+	rest := fails() or e {
+		println("failed:", e.why)
+		[]string{"none"}
+	}
+	println(rest[0])
+	println(checked())
+	println(caught())
+}

@@ -1,0 +1,10 @@
+deferred reads 2 returned
+stopped
+second deferred reads 2
+first deferred reads 12
+stopped
+late deferred reads 5
+stopped
+stopped
+deferred reads 1
+stopped

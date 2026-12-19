@@ -254,6 +254,11 @@ type Func struct {
 	// is: the function that is ranged over calls it for every turn. A message about
 	// what it captured speaks of the body of the loop, not of a function literal.
 	Loop bool
+	// Handed has the locals in which the body of a loop over a function hands the
+	// values of a `return` to this function, which returns them, and the locals this
+	// function takes them over in where a panic leaves the loop (see the verifier's
+	// rules on the blocks a panic comes through).
+	Handed []int32
 	// Recovers is set for a function that calls `recover`, and for the function behind a
 	// `defer` statement that names one. Its last parameter is then one that the program
 	// does not see: the address of the place where the function that stops the panic

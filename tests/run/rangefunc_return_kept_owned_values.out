@@ -1,0 +1,9 @@
+returned 2 recovered
+returned by the body
+  freed returned by the body
+2 returned
+failed: the body returned an error
+none
+2
+  freed returned, and lost to the panic
+true

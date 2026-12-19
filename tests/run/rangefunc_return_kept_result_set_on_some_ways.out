@@ -1,0 +1,26 @@
+  freed old
+  freed returned by the body
+from the deferred call
+  freed returned by the body
+from the deferred call
+  freed old
+  freed returned by the body
+from the deferred call 2
+  freed from the deferred call
+  freed returned by the body
+from the deferred call 2
+  freed from the deferred call
+  freed old
+  freed from the deferred call
+failed: the body failed
+  freed from the deferred call
+failed: the body failed
+  freed old
+deferred
+  freed returned and lost to the panic
+true
+deferred
+  freed returned and lost to the panic
+true
+  freed from the deferred call
+  freed from the deferred call

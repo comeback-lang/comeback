@@ -141,9 +141,18 @@ func (l *lowerer) rangeFunc(node int32, fi int32) {
 	l.use(state, mir.Int(loopReady), over)
 	// The loop: one call, which the function makes the turns of.
 	l.call(n.D)
+	// A panic may leave the call, or the check after it, when the body has returned
+	// already: the function that returns takes over what the body gave (see takeOver).
+	waits := cf.Returns && !l.inBody()
+	if waits {
+		l.sites = append(l.sites, l.calledFrom(l.cur))
+	}
 	// A body that did not return left the loop marked as running. The call returned
 	// all the same: the function recovered the panic and did not pass it on.
 	rest := l.stateIs(state, loopRunning, over)
+	if waits {
+		l.sites = append(l.sites, l.cur)
+	}
 	l.rangeFailed(rangeRecovered, over)
 	l.cur = rest
 	if cf.Returns {
@@ -162,6 +171,98 @@ func (l *lowerer) rangeFunc(node int32, fi int32) {
 		l.cur = rest
 	}
 	l.close(end)
+}
+
+// calledFrom returns the block whose call goes on in a block: the call that was
+// lowered last.
+func (l *lowerer) calledFrom(next int32) int32 {
+	for i := len(l.f.Blocks) - 1; i >= 0; i-- {
+		t := l.f.Blocks[i].Term
+		if t.Then == next && (t.Kind == mir.TermCall || t.Kind == mir.TermCallMethod || t.Kind == mir.TermCallValue) {
+			return int32(i)
+		}
+	}
+	broken("a loop over a function without the call that it is")
+	return 0
+}
+
+// takeOver builds what a function with deferred calls does where a panic leaves a
+// loop over a function whose body has returned: the values of that `return` wait in
+// the variables that the body put them in (see returnOut), and the function takes
+// them over as its results before its deferred calls run, as it would have after the
+// call. A deferred call so finds the results that the `return` gave, whether it
+// recovers or only reads them, and after a recovery the function returns them, as in
+// Go. Where the body has not returned, the variables hold nothing and the results
+// stay as they are.
+//
+// start is the block that runs the deferred calls and goes on: in a function that can
+// stop the panic, to the return of the named results as a success. In a function
+// that can fail, the body may have been returning an error: the function then
+// returns that error after a recovery, and failing is the block that runs the
+// deferred calls and goes on to that return.
+// givens has a local for what each variable holds (see takers), which the blocks
+// that follow end. takeOver returns the block a panic comes to.
+func (l *lowerer) takeOver(start int32, failing func() int32, givens []int32, span source.Span) int32 {
+	T := &l.info.Types
+	cf := l.self(l.fn)
+	entry := l.block()
+	l.cur = entry
+	for i, ret := range cf.Rets {
+		held := l.unseen(ret)
+		opt := l.f.Locals[held.Root].Type
+		t := mir.Holds(*T, opt, mir.AltPresent)
+		present, next := l.block(), l.block()
+		targets := make([]int32, 2)
+		targets[mir.AltPresent], targets[mir.AltAbsent] = present, next
+		l.end(mir.Term{Kind: mir.TermSwitch, A: mir.Copy(held, opt), Targets: targets, Span: span})
+		l.cur = present
+		given := givens[i]
+		l.use(mir.LocalPlace(given), mir.Copy(mir.Payload(held.Root, mir.AltPresent), t), span)
+		if !cf.Fails {
+			l.use(l.variable(cf.Results[i]), mir.Copy(mir.LocalPlace(given), t), span)
+			l.jump(next, span)
+			l.cur = next
+			continue
+		}
+		// The whole result of a function that can fail: its values go to the named
+		// results, and an error to the result itself.
+		succeeded, failed := l.block(), l.block()
+		targets = make([]int32, 2)
+		targets[mir.AltPresent], targets[mir.AltAbsent] = succeeded, failed
+		l.end(mir.Term{Kind: mir.TermSwitch, A: mir.Copy(mir.LocalPlace(given), t), Targets: targets, Span: span})
+		l.cur = failed
+		l.use(mir.LocalPlace(l.f.Results[0]), mir.Copy(mir.LocalPlace(given), t), span)
+		l.jump(failing(), span)
+		l.cur = succeeded
+		values := mir.Holds(*T, t, mir.AltPresent)
+		switch {
+		case values == types.Invalid:
+		case T.Kind(values) != types.KindTuple:
+			l.use(l.variable(cf.Results[0]), mir.Copy(mir.Payload(given, mir.AltPresent), values), span)
+		default:
+			for k := 0; k < T.Count(values); k++ {
+				l.use(l.variable(cf.Results[k]), mir.Copy(mir.Field(mir.Payload(given, mir.AltPresent), k), T.At(values, k)), span)
+			}
+		}
+		l.jump(next, span)
+		l.cur = next
+	}
+	l.jump(start, span)
+	return entry
+}
+
+// takers makes the locals that takeOver puts what the body of a loop handed over in:
+// one for each variable of the function that holds a value of a `return`.
+func (l *lowerer) takers() []int32 {
+	T := &l.info.Types
+	out := []int32{}
+	for _, ret := range l.self(l.fn).Rets {
+		t := mir.Holds(*T, l.f.Locals[l.unseen(ret).Root].Type, mir.AltPresent)
+		l.f.Locals = append(l.f.Locals, mir.Local{Kind: mir.LocalTemp, Type: t, Span: l.f.Span})
+		out = append(out, int32(len(l.f.Locals)-1))
+		l.f.Handed = append(l.f.Handed, int32(len(l.f.Locals)-1))
+	}
+	return out
 }
 
 // leaveTo lowers a `break` or a `continue` (again) of a statement. One that the

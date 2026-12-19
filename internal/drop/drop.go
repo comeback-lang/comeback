@@ -67,7 +67,9 @@ func maybe(bits uint8) bool {
 
 func elaborate(p mir.Program, f mir.Func) mir.Func {
 	b := builder{p: p, f: f, facts: own.Analyze(p, f), flags: map[int32]int32{}, flagged: []int32{}}
-	b.out = mir.Func{Pkg: f.Pkg, File: f.File, Name: f.Name, Inst: f.Inst, Asked: f.Asked, Stood: f.Stood, Span: f.Span, Kept: f.Kept, Unsafe: f.Unsafe, NoPreempt: f.NoPreempt, Unwinds: f.Unwinds, NoPanic: f.NoPanic, Made: f.Made, Loop: f.Loop, Recovers: f.Recovers, Stops: f.Stops, Extern: f.Extern, UnsafeBlocks: f.UnsafeBlocks, Params: f.Params, Results: f.Results, Captures: f.Captures, Bound: f.Bound, Locals: []mir.Local{}, Blocks: []mir.Block{}, Flags: []mir.Flag{}}
+	b.out = mir.Func{Pkg: f.Pkg, File: f.File, Name: f.Name, Inst: f.Inst, Asked: f.Asked, Stood: f.Stood, Span: f.Span, Kept: f.Kept, Unsafe: f.Unsafe, NoPreempt: f.NoPreempt, Unwinds: f.Unwinds, NoPanic: f.NoPanic, Made: f.Made, Loop: f.Loop, Handed: []int32{}, Recovers: f.Recovers, Stops: f.Stops, Extern: f.Extern, UnsafeBlocks: f.UnsafeBlocks, Params: f.Params, Results: f.Results, Captures: f.Captures, Bound: f.Bound, Locals: []mir.Local{}, Blocks: []mir.Block{}, Flags: []mir.Flag{}}
+	// Elaboration adds to the list: it gets one of its own.
+	b.out.Handed = append(b.out.Handed, f.Handed...)
 	b.out.Locals = append(b.out.Locals, f.Locals...)
 	traces := []own.Trace{}
 	for i := range f.Blocks {
@@ -494,6 +496,16 @@ func (b *builder) replaces(s mir.Stmt) bool {
 	return b.p.Types.NeedsDrop(mir.PlaceType(b.p, b.f, s.Dest))
 }
 
+// handed reports whether a local is one of Handed.
+func (b *builder) handed(local int32) bool {
+	for _, h := range b.out.Handed {
+		if h == local {
+			return true
+		}
+	}
+	return false
+}
+
 // assign writes an assignment that may replace a value. mid has the states between
 // what the statement reads and what it stores.
 func (b *builder) assign(s mir.Stmt, mid []uint8) {
@@ -520,6 +532,11 @@ func (b *builder) assign(s mir.Stmt, mid []uint8) {
 		dest := s.Dest
 		b.out.Locals = append(b.out.Locals, mir.Local{Kind: mir.LocalTemp, Type: mir.PlaceType(b.p, b.f, dest), Span: s.Span})
 		held := mir.LocalPlace(int32(len(b.out.Locals) - 1))
+		if s.Rv == mir.RvUse && (s.A.Kind == mir.OperandCopy || s.A.Kind == mir.OperandMove) && !s.A.Place.Global && b.handed(s.A.Place.Root) {
+			// What the body of a loop over a function handed over goes on through
+			// this local, on the way of a panic (see mir.Func.Handed).
+			b.out.Handed = append(b.out.Handed, held.Root)
+		}
 		s.Dest = held
 		b.emit(s)
 		b.drop(at, s.Span)

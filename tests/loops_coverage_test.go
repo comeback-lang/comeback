@@ -23,8 +23,8 @@ var rangeFuncRules = []bodyRule{
 	},
 	{
 		section: rangeFuncs, rule: "`break`, `continue` and `return` in the body mean what they mean in every loop: they reach the loops around the loop, also by a label, and a `return` returns from the function around the loop with its values, its error, or its results as they stand",
-		accepts:     []use{{"rangefunc_as_in_go", "continue outer"}, {"rangefunc_as_in_go", "break loop"}, {"rangefunc_as_in_go", "return a + b, \"found\""}, {"rangefunc_results_and_type_parameters", "n += parse(w) or return"}, {"rangefunc_results_and_type_parameters", "return 7, clone(w)"}},
-		onlyAccepts: "they are the statements of every loop, and each is refused where every loop refuses it; Go is the oracle of the case `rangefunc_as_in_go`",
+		accepts:     []use{{"rangefunc_as_in_go", "continue outer"}, {"rangefunc_as_in_go", "break loop"}, {"rangefunc_as_in_go", "return a + b, \"found\""}, {"rangefunc_results_and_type_parameters", "n += parse(w) or return"}, {"rangefunc_results_and_type_parameters", "return 7, clone(w)"}, {"rangefunc_return_kept_when_panic_follows", "return i * 10, \"returned\""}, {"rangefunc_return_kept_owned_values", "return Failed{why: \"the body returned an error\"}"}, {"rangefunc_return_seen_by_deferred_calls", "println(\"deferred reads\", n, s)"}, {"rangefunc_return_kept_result_set_on_some_ways", "return Guard{name: \"returned and lost to the panic\"}"}},
+		onlyAccepts: "they are the statements of every loop, and each is refused where every loop refuses it; Go is the oracle of the cases `rangefunc_as_in_go`, `rangefunc_return_kept_when_panic_follows` and `rangefunc_return_seen_by_deferred_calls`",
 	},
 	{
 		section: rangeFuncs, rule: "The loop variables are the parameters of `yield` with their modes: the default mode lends the value for the turn, `inout` lends it to be changed where it is, and `sink` gives it to the loop",
