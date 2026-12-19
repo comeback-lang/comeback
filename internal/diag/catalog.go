@@ -3219,6 +3219,14 @@ A borrow that sees what a value holds as an interface type is the same kind of v
 Here v reaches what shape holds, where it is, as a Grower. Its methods can change that
 value. Another Grower cannot be assigned to v: shape holds only the types it was declared
 for, and the new value may be of none of them. Assign to shape itself instead.
+
+The same holds where such a borrow is written without a variable of its own, as an
+argument:
+
+    swap(&shape.(Grower) or { return }, &other)
+
+What an assertion found as a set of methods is no variable of the interface type: it is
+neither exchanged by swap nor replaced by replace.
 `},
 	{CaptureEscapes, "a function literal that escapes captures a borrow or a window", `
 A function literal can use the variables of the function it is written in. How it holds

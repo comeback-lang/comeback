@@ -497,7 +497,7 @@ var ownershipRules = []rule{
 	{
 		section: lending, rule: "An `inout` parameter of an interface type lends what the caller's variable holds, and never the variable: it is not given another value as a whole",
 		runs:  []use{{"interface_lent_for_writing", "inout"}, {"interface_lent_narrowed", "inout"}, {"interface_lent_inspected", "inout"}, {"deferred_literal_assigns_captured_interface", "s = B{}"}, {"window_lent_as_inout_interface", "named(&b.st[:2], 1)"}},
-		fails: []string{"inout_interface_assigned", "interface_parameters_swapped", "interface_parameter_replaced_through_borrow", "interface_parameter_replaced_before_rebinding", "interface_parameter_replaced_in_default_case", "interface_lend_of_read_only_parameter", "interface_lend_of_package_variable", "interface_lent_for_writing_twice", "interface_lent_for_writing_and_read", "interface_lent_beside_borrow", "interface_lent_beside_loop_borrow", "interface_value_lent_given_by_several_results"},
+		fails: []string{"inout_interface_assigned", "interface_view_exchanged_where_written", "interface_parameters_swapped", "interface_parameter_replaced_through_borrow", "interface_parameter_replaced_before_rebinding", "interface_parameter_replaced_in_default_case", "interface_lend_of_read_only_parameter", "interface_lend_of_package_variable", "interface_lent_for_writing_twice", "interface_lent_for_writing_and_read", "interface_lent_beside_borrow", "interface_lent_beside_loop_borrow", "interface_value_lent_given_by_several_results"},
 	},
 	{
 		section: lending, rule: "A borrow of a value seen as an interface it implements lends the value in place, for writing where the function writes through it",

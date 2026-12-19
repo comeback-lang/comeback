@@ -131,6 +131,15 @@ func TestLentInterfaceIsNeverReplaced(t *testing.T) {
 			p.Funcs[lentLiteral].Blocks[0].Stmts[0] = whole(0)
 			p.Funcs[lentMain].Blocks[0].Term.Func = lentLiteral
 		}, "a whole value is stored by main.reset.func1 through _1, an interface value that lends what another value holds"},
+		{"an exchange with an interface value that is lent", put(lentMain, 1, Stmt{Kind: StmtSwap, Dest: LocalPlace(1), Base: LocalPlace(1)}),
+			"a whole value is stored in _1, an interface value that lends what another value holds"},
+		{"an interface value that is lent, replaced", func(p *Program) {
+			f := &p.Funcs[lentMain]
+			f.Locals = append(f.Locals, Local{Kind: LocalTemp, Type: any}, Local{Kind: LocalTemp, Type: any})
+			stmts := f.Blocks[0].Stmts
+			stmts[len(stmts)-1] = Stmt{Kind: StmtAssign, Rv: RvInterface, Dest: LocalPlace(4), A: Int(2)}
+			f.Blocks[0].Stmts = append(stmts, Stmt{Kind: StmtAssign, Rv: RvReplace, Dest: LocalPlace(5), Base: LocalPlace(1), A: Move(LocalPlace(4), any)})
+		}, "a whole value is stored in _1, an interface value that lends what another value holds"},
 	}
 	for _, c := range cases {
 		p, _ := lenders()

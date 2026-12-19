@@ -1,0 +1,31 @@
+error[E0806]: `&a.(Shape)` lends what `a` holds, seen as a `Shape`, and cannot be changed as a whole by `swap`
+  at fail/interface_view_exchanged_where_written.cb:22:8
+   |
+22 |     swap(&a.(Shape) or {
+   |           ^^^^^^^^^^^^^^ what `a` holds lives in a place that another `Shape` may not fit in
+   |
+note: a borrow of what a value holds under an interface type reaches the value where it is: its methods can be called, also those that change it, and it can be passed on; it cannot be replaced, since the place it lives in holds only the types it was declared for, and another `Shape` may be of none of them
+help: `a` lends the caller's value itself: to give the caller another value, return it, and let the caller assign it
+
+error[E0806]: `&a.(Shape)` lends what `a` holds, seen as a `Shape`, and cannot be changed as a whole by `replace`
+  at fail/interface_view_exchanged_where_written.cb:29:18
+   |
+29 |     old := replace(&a.(Shape) or {
+   |                     ^^^^^^^^^^^^^^ what `a` holds lives in a place that another `Shape` may not fit in
+   |
+note: a borrow of what a value holds under an interface type reaches the value where it is: its methods can be called, also those that change it, and it can be passed on; it cannot be replaced, since the place it lives in holds only the types it was declared for, and another `Shape` may be of none of them
+help: to store another value, assign to `a` itself: `a = ...`
+
+error[E0806]: `v` lends what `a` holds, seen as a `Shape`, and cannot be changed as a whole by `swap`
+  at fail/interface_view_exchanged_where_written.cb:40:8
+   |
+36 |     v := &a.(Shape) or {
+   |     ~ `v` borrows what `a` holds here, as a `Shape`
+  ...
+40 |     swap(&v, &mine)
+   |           ^ `a` is a place that another `Shape` may not fit in
+   |
+note: a borrow of what a value holds under an interface type reaches the value where it is: its methods can be called, also those that change it, and it can be passed on; it cannot be replaced, since the place it lives in holds only the types it was declared for, and another `Shape` may be of none of them
+help: `a` lends the caller's value itself: to give the caller another value, return it, and let the caller assign it
+
+cb: found 3 errors; run `cb explain E0806` to read more about the first

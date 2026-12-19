@@ -1,0 +1,49 @@
+// What an assertion finds as a set of methods is an interface value that is lent what
+// the asked value holds: written where it is used, with no variable of its own, it is
+// still no variable of the interface type, and is neither exchanged nor replaced. The
+// place it reaches may be of a type that another value of the interface does not fit
+// in.
+package main
+
+type Shape interface {
+	Area() int
+}
+
+type Sq struct{ n int }
+
+func (s Sq) Area() int { return s.n * s.n }
+
+type Tri struct{ tag []int }
+
+func (t Tri) Area() int { return len(t.tag) }
+
+func exchanged(a inout any) {
+	var mine Shape = Tri{tag: []int{1, 2, 3}}
+	swap(&a.(Shape) or {
+		return
+	}, &mine)
+}
+
+func replaced() {
+	var a any = Sq{n: 1}
+	old := replace(&a.(Shape) or {
+		return
+	}, Tri{tag: []int{5}})
+	println(old.Area())
+}
+
+func named(a inout any) {
+	v := &a.(Shape) or {
+		return
+	}
+	var mine Shape = Tri{tag: []int{4}}
+	swap(&v, &mine)
+}
+
+func main() {
+	q := Sq{n: 1}
+	exchanged(&q)
+	replaced()
+	named(&q)
+	println(q.Area())
+}

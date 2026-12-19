@@ -22,7 +22,7 @@ import (
 //  1. Nothing is stored as a whole through a parameter of an interface type that the
 //     function is lent for writing.
 //  2. Nothing is stored as a whole through a local that stands for a dependent local
-//     of an interface type.
+//     of an interface type, and such a local is itself never exchanged or replaced.
 //
 // A store through a local that stands for another counts for that one, and a store
 // that a function literal makes through a variable it captured counts for the
@@ -297,6 +297,17 @@ func replaces(p Program, carried [][]bool) [][]bool {
 	return out
 }
 
+// direct returns the places that a statement exchanges or replaces as a whole.
+func direct(s Stmt) []Place {
+	switch {
+	case s.Kind == StmtSwap:
+		return []Place{s.Dest, s.Base}
+	case s.Kind == StmtAssign && s.Rv == RvReplace:
+		return []Place{s.Base}
+	}
+	return []Place{}
+}
+
 // lends checks the four rules above on one function.
 func (v *verifier) lends(index int) {
 	f := v.f
@@ -384,6 +395,14 @@ func (v *verifier) lends(index int) {
 	for i, block := range f.Blocks {
 		for j, s := range block.Stmts {
 			v.where = "b" + strconv.Itoa(i) + " statement " + strconv.Itoa(j)
+			// An interface value that lends what another value holds, written where
+			// it is exchanged or replaced: no local stands for it, and it is stored
+			// in as a whole all the same.
+			for _, place := range direct(s) {
+				if b := bits(place); b >= 0 && T.IsDynamic(f.Locals[b].Type) {
+					v.fail("a whole value is stored in _" + strconv.Itoa(int(b)) + ", " + what(b))
+				}
+			}
 			switch {
 			case s.Kind == StmtBorrow:
 				b, d := bits(s.Base), wholeRef(f, s.Dest)

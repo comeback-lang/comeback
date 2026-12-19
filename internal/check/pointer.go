@@ -527,6 +527,10 @@ type wholeWrite struct {
 // function has been checked (lentWholes).
 func (c *checker) lentInterface(node int32, x operand, doing string) bool {
 	inner := c.bare(node)
+	if held, t, seen := c.seenHere(inner); seen {
+		c.lentSeen(node, held, t, doing)
+		return true
+	}
 	if c.tree.Node(inner).Kind != syntax.NodeIdent {
 		return false
 	}
@@ -543,6 +547,61 @@ func (c *checker) lentInterface(node int32, x operand, doing string) bool {
 		c.wholes = append(c.wholes, wholeWrite{borrow: obj, node: node, doing: doing})
 	}
 	return false
+}
+
+// seenHere reports whether an expression is what an assertion found, seen as a set of
+// methods: `x.(I)`, with `&` in front of it or `or` behind it. Written where a place
+// is asked for, it is an interface value that is lent what x holds, as a variable
+// declared from it is (seenFrom). It returns x and the type I.
+func (c *checker) seenHere(node int32) (int32, types.Type, bool) {
+	for hops := 0; hops < 8 && node != 0; hops++ {
+		n := c.tree.Node(c.strip(node))
+		switch {
+		case n.Kind == syntax.NodeOr:
+			node = n.A
+		case n.Kind == syntax.NodeUnary && n.Op == syntax.And:
+			node = n.A
+		case n.Kind == syntax.NodeTypeAssert && n.B != 0:
+			t := c.info.TypeOf[n.B]
+			return n.A, t, t != types.Invalid && c.info.Types.IsDynamic(t)
+		default:
+			return 0, types.Invalid, false
+		}
+	}
+	return 0, types.Invalid, false
+}
+
+// lentSeen reports a whole value given to what an assertion found, seen as a set of
+// methods and written where it is used: held is the value that was asked.
+func (c *checker) lentSeen(node int32, held int32, seen types.Type, doing string) {
+	t := c.typeName(seen)
+	source := c.text(held)
+	d := diag.Diagnostic{
+		Code:    diag.WindowLength,
+		Message: "`&" + source + ".(" + t + ")` lends what `" + source + "` holds, seen as a `" + t + "`, and cannot be " + doing,
+		Primary: diag.Label{Span: c.span(node), Text: "what `" + source + "` holds lives in a place that another `" + t + "` may not fit in"},
+		Notes:   []string{"a borrow of what a value holds under an interface type reaches the value where it is: its methods can be called, also those that change it, and it can be passed on; it cannot be replaced, since the place it lives in holds only the types it was declared for, and another `" + t + "` may be of none of them"},
+	}
+	d.Help = c.storeHelp(held)
+	c.report(d)
+}
+
+// storeHelp says how another value is stored in a value that an assertion asked: by an
+// assignment to it, where it can be assigned. A parameter that only lends the caller's
+// value cannot, and the way out of that is named in its place; a variable that is
+// itself a view has none.
+func (c *checker) storeHelp(held int32) []string {
+	source := c.text(held)
+	if inner := c.bare(held); c.tree.Node(inner).Kind == syntax.NodeIdent {
+		if obj := c.info.Ref[inner]; obj != 0 && c.lender(obj) {
+			o := c.info.Objects[obj]
+			if !o.Param {
+				return []string{}
+			}
+			return []string{"`" + o.Name + "` lends the caller's value itself: to give the caller another value, return it, and let the caller assign it"}
+		}
+	}
+	return []string{"to store another value, assign to `" + source + "` itself: `" + source + " = ...`"}
 }
 
 // lentWholes reports every borrow that is changed as a whole and that may stand for an
@@ -608,19 +667,28 @@ func (c *checker) lentWhole(node int32, through int32, lender int32, doing strin
 	}
 	// A variable that sees what another value holds as an interface type.
 	held, place, source := "what another value holds", "the value lives in a place", ""
+	from := int32(0)
 	if lentPlace, ok := c.lentPlace(o); ok {
 		// A variable that was declared with an interface type from `&place`.
 		source = lentPlace
 		held, place = "`"+source+"`", "`"+source+"` is a place"
 	} else if o.Source != 0 && c.info.Objects[o.Source].Name != "" {
 		source = c.info.Objects[o.Source].Name
+		from = o.Source
 		held, place = "what `"+source+"` holds", "`"+source+"` is a place"
 	}
 	d.Message = subject + " " + held + ", seen as a `" + t + "`, and cannot be " + doing
 	d.Primary = diag.Label{Span: c.span(node), Text: place + " that another `" + t + "` may not fit in"}
 	d.Related = append(d.Related, diag.Label{Span: c.span(o.Ident), Text: name + " borrows " + held + " here, as a `" + t + "`"})
 	d.Notes = []string{"a borrow of what a value holds under an interface type reaches the value where it is: its methods can be called, also those that change it, and it can be passed on; it cannot be replaced, since the place it lives in holds only the types it was declared for, and another `" + t + "` may be of none of them"}
-	if source != "" {
+	switch {
+	case from != 0 && c.lender(from) && c.info.Objects[from].Param:
+		// What it sees is the caller's value, which no assignment here replaces.
+		d.Help = []string{"`" + source + "` lends the caller's value itself: to give the caller another value, return it, and let the caller assign it"}
+	case from != 0 && c.lender(from):
+		// What it sees is seen through another view, and nothing is stored through
+		// that one either.
+	case source != "":
 		d.Help = []string{"to store another value, assign to `" + source + "` itself: `" + source + " = ...`"}
 	}
 	c.report(d)
