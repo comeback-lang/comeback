@@ -859,7 +859,11 @@ func (c *checker) lentWhole(node int32, through int32, lender int32, doing strin
 	switch {
 	case from != 0 && c.lender(from) && c.info.Objects[from].Param:
 		// What it sees is the caller's value, which no assignment here replaces.
-		d.Help = []string{"`" + source + "` lends the caller's value itself: to give the caller another value, return it, and let the caller assign it"}
+		t := c.typeName(c.info.Objects[from].Type)
+		d.Help = []string{
+			"`" + source + "` lends the caller's value itself: to give the caller another value, return it, and let the caller assign it",
+			"or declare `" + source + "` as `inout var " + t + "`: the caller then lends a variable of type `" + t + "` itself, which `" + source + " = ...` gives another value",
+		}
 	case from != 0 && c.lender(from):
 		// What it sees is seen through another view, and nothing is stored through
 		// that one either.
