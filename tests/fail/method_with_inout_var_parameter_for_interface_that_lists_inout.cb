@@ -1,0 +1,66 @@
+// The other way round is no widening: a method that takes a parameter by `inout var`
+// may grow the slice or store a value of another type, and one who calls it through an
+// interface that lists `inout` may have lent a window, or a value where it is. So the
+// type does not implement the interface, an interface value is not taken as the other
+// one, and a type parameter does not stand for it either.
+package main
+
+type Shape interface {
+	Area() int
+}
+
+type Sq struct{ n int }
+
+func (s Sq) Area() int { return s.n * s.n }
+
+type Gentle interface {
+	Edit(s inout Shape)
+}
+
+type Editor interface {
+	Edit(s inout var Shape)
+}
+
+type Reset struct{}
+
+func (r Reset) Edit(s inout var Shape) { s = Sq{n: 1} }
+
+type Packer interface {
+	Pack(xs inout []int, s inout var Shape)
+}
+
+type Wrong struct{}
+
+func (w Wrong) Pack(xs inout var []int, s inout Shape) {}
+
+// The word may come from a type parameter: `inout T` is the caller's variable for every
+// type argument, so for a slice it says what `inout var` says.
+type Box[T any] struct{ n int }
+
+func (b Box[T]) Fill(dst inout T) { println(b.n) }
+
+type Filler interface {
+	Fill(dst inout []int)
+}
+
+func down(e sink Editor) Gentle { return e }
+
+func soft[G Gentle](g G, s inout Shape) { g.Edit(&s) }
+
+func lower[E Editor](e sink E) Gentle { return e }
+
+func pass[E Editor](e E, s inout Shape) { soft(e, &s) }
+
+func main() {
+	var g Gentle = Reset{}
+	var p Packer = Wrong{}
+	q := Sq{n: 2}
+	g.Edit(&q)
+	var s Shape = Sq{n: 1}
+	xs := []int{}
+	p.Pack(&xs, &s)
+	soft(Reset{}, &q)
+	soft[Editor](Reset{}, &q)
+	var f Filler = Box[[]int]{n: 1}
+	f.Fill(&xs[1:])
+}

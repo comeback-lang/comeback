@@ -209,7 +209,10 @@ func (l *lowerer) arguments(node int32, callee check.Func) []pending {
 				if l.after(n.B, i) {
 					// A slice parameter declared `inout` without `var` is lent a
 					// window, also where the argument is written `&st`.
-					window := pass == mir.PassInout && T.Under(t) == types.KindSlice && !l.obj(obj).Whole
+					// One that the constraint of a type parameter lists as the
+					// caller's variable is lent the variable, whatever the method
+					// of the type argument takes: see listedWhole.
+					window := pass == mir.PassInout && T.Under(t) == types.KindSlice && !l.obj(obj).Whole && !l.listedWhole(node, i)
 					if local, ok := l.reserve(p, window); ok {
 						reserved = append(reserved, local)
 					}

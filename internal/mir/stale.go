@@ -1007,7 +1007,7 @@ func Implementing(p Program, iface types.Type, slot int32) ([]int32, bool) {
 		for m := 0; m < count && fits; m++ {
 			asked := T.IMethod(u, m)
 			sel := T.LookupFrom(x, asked.Name, asked.Pkg)
-			if sel.Kind != types.MethodSel || sel.Method.Sig != asked.Sig || sel.Method.Mode > asked.Mode || (sel.Method.Whole && !asked.Whole) {
+			if sel.Kind != types.MethodSel || !stands(T, sel.Method.Sig, asked.Sig) || sel.Method.Mode > asked.Mode || (sel.Method.Whole && !asked.Whole) {
 				fits = false
 			}
 			if sel.Kind == types.MethodSel && (sel.Method.Unsafe || sel.Method.Own > 0) {
@@ -1035,6 +1035,49 @@ func Implementing(p Program, iface types.Type, slot int32) ([]int32, bool) {
 		}
 	}
 	return funcs, true
+}
+
+// stands reports whether a method with the signature have is the method that an
+// interface type lists with the signature asked: the same signature, or one from which
+// asked differs only in parameters that it takes by `inout var` and have by `inout`.
+// Who calls through the interface then lends the variable itself, which a method that
+// takes `inout` can always be given. The types package has the same rule for the
+// checker; it is written here a second time, for the third pass alone.
+func stands(T types.Table, have types.Type, asked types.Type) bool {
+	if have == asked {
+		return true
+	}
+	if T.Kind(have) != types.KindFunc || T.Kind(asked) != types.KindFunc || T.IsMutating(have) != T.IsMutating(asked) {
+		return false
+	}
+	if T.Count(have) != T.Count(asked) || T.Variadic(have) != T.Variadic(asked) || T.Results(have) != T.Results(asked) {
+		return false
+	}
+	for i := 0; i < T.Count(have); i++ {
+		if T.At(have, i) != T.At(asked, i) || T.ParamMode(have, i) != T.ParamMode(asked, i) || T.ParamReads(have, i) != T.ParamReads(asked, i) {
+			return false
+		}
+		if T.ParamWhole(have, i) && !T.ParamWhole(asked, i) {
+			return false
+		}
+	}
+	return true
+}
+
+// takenAs reports whether every method that an interface type asks for, and that the
+// type x has as a method of its own, is one whose signature stands for the listed one.
+// A method that takes a parameter by `inout var` where the interface lists `inout`
+// would be called by one who lent a window, or a value seen under an interface, and
+// could then grow or replace what is not the caller's variable.
+func takenAs(T types.Table, x types.Type, iface types.Type) bool {
+	u := T.Underlying(iface)
+	for m := 0; m < T.NumIMethods(u); m++ {
+		asked := T.IMethod(u, m)
+		if sel := T.LookupFrom(x, asked.Name, asked.Pkg); sel.Kind == types.MethodSel && !stands(T, sel.Method.Sig, asked.Sig) {
+			return false
+		}
+	}
+	return true
 }
 
 // methodNames returns the package variables that the functions behind a call through

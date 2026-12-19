@@ -1129,6 +1129,9 @@ func (v *verifier) stmt(s Stmt) {
 			v.fail("a " + v.name(a) + " is stored in an interface value as if it were of a type that is no interface")
 		case T.Implements(a, dest).Kind != types.NoFlaw:
 			v.fail("a " + v.name(a) + " is stored in a " + v.name(dest) + ", which it does not implement")
+		case !takenAs(T, a, dest):
+			// The rule on which signature stands for which, held here a second time.
+			v.fail("a " + v.name(a) + " is stored in a " + v.name(dest) + ", and one of its methods takes as the caller's variable a parameter that the interface lists without `var`, or differs from the listed one in more")
 		case s.Flag && (s.Dest.Global || len(s.Dest.Proj) > 0 || !v.f.Locals[s.Dest.Root].Dependent):
 			v.fail("a value is lent as an interface value to something that is not a dependent local")
 		case s.Flag && s.A.Kind == OperandMove:
@@ -1163,7 +1166,7 @@ func (v *verifier) stmt(s Stmt) {
 			// Every method the new type asks for is one the old type asks for too.
 			for i := 0; i < T.NumIMethods(to); i++ {
 				m := T.IMethod(to, i)
-				if k := T.IMethodIndex(a, m.Name, m.Pkg); k < 0 || T.IMethod(a, k).Sig != m.Sig {
+				if k := T.IMethodIndex(a, m.Name, m.Pkg); k < 0 || !stands(T, T.IMethod(a, k).Sig, m.Sig) {
 					v.fail("a " + v.name(a) + " is taken as a " + v.name(to) + ", which asks for a method `" + m.Name + "` that it may lack")
 				}
 			}

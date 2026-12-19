@@ -702,6 +702,86 @@ func TestWidens(t *testing.T) {
 	}
 }
 
+// TestWidensWhole checks which signature of a method stands for which signature that an
+// interface lists: the one difference allowed is a parameter that the method takes by
+// `inout` and the interface lists as `inout var`, and a type implements the interface
+// then, one way only.
+func TestWidensWhole(t *testing.T) {
+	T := New()
+	ints := T.Slice(Int)
+	none := T.Tuple([]Type{})
+	sig := func(modes []Mode, wholes []bool) Type {
+		params := []Type{}
+		for i := 0; i < len(modes); i++ {
+			params = append(params, ints)
+		}
+		return T.Func(params, modes, wholes, false, none)
+	}
+	plain := sig([]Mode{ModeInout}, []bool{false})
+	whole := sig([]Mode{ModeInout}, []bool{true})
+	read := sig([]Mode{ModeDefault}, []bool{false})
+	plainWhole := sig([]Mode{ModeInout, ModeInout}, []bool{false, true})
+	wholePlain := sig([]Mode{ModeInout, ModeInout}, []bool{true, false})
+	wholeWhole := sig([]Mode{ModeInout, ModeInout}, []bool{true, true})
+	plainPlain := sig([]Mode{ModeInout, ModeInout}, []bool{false, false})
+	counted := T.Func([]Type{ints}, []Mode{ModeInout}, []bool{true}, false, T.Tuple([]Type{Int}))
+	changing := T.Mutating(whole)
+	for _, c := range []struct {
+		have, asked Type
+		want        bool
+		lost        int
+		alike       bool
+	}{
+		{plain, whole, true, -1, true},
+		{whole, plain, false, 0, true},
+		{plain, plain, false, -1, true}, // the same signature needs no widening
+		{read, whole, false, -1, false},
+		{plainPlain, wholeWhole, true, -1, true},
+		{plainPlain, plainWhole, true, -1, true},
+		{plainWhole, wholeWhole, true, -1, true},
+		{plainWhole, wholePlain, false, 1, true}, // one parameter the right way, one the wrong way
+		{wholePlain, plainWhole, false, 0, true},
+		{wholeWhole, plainPlain, false, 0, true},
+		{plain, counted, false, -1, false},  // other results
+		{plain, changing, false, -1, false}, // the word `mutating` is no part of this rule
+		{plain, plainPlain, false, -1, false},
+		{Int, whole, false, -1, false},
+	} {
+		if got := T.WidensWhole(c.have, c.asked); got != c.want {
+			t.Errorf("WidensWhole(%s, %s) = %v", T.String(c.have), T.String(c.asked), got)
+		}
+		if got := T.WholeLost(c.have, c.asked); got != c.lost {
+			t.Errorf("WholeLost(%s, %s) = %d, want %d", T.String(c.have), T.String(c.asked), got, c.lost)
+		}
+		if got := T.SameButWhole(c.have, c.asked); got != c.alike {
+			t.Errorf("SameButWhole(%s, %s) = %v", T.String(c.have), T.String(c.asked), got)
+		}
+	}
+	// A type with the method as `inout` implements both interfaces; one with the
+	// method as `inout var` implements only the interface that lists it so.
+	gentle := named(&T, "Gentle", T.Interface([]IMethod{{Name: "Edit", Sig: plain}}, []Type{}))
+	editor := named(&T, "Editor", T.Interface([]IMethod{{Name: "Edit", Sig: whole}}, []Type{}))
+	bump := named(&T, "Bump", T.Struct([]Field{}))
+	T.AddMethod(bump, Method{Name: "Edit", Sig: plain})
+	reset := named(&T, "Reset", T.Struct([]Field{}))
+	T.AddMethod(reset, Method{Name: "Edit", Sig: whole})
+	for _, c := range []struct {
+		x, iface Type
+		want     FlawKind
+	}{
+		{bump, gentle, NoFlaw},
+		{bump, editor, NoFlaw},
+		{reset, editor, NoFlaw},
+		{reset, gentle, MethodDiffers},
+		{gentle, editor, NoFlaw},
+		{editor, gentle, MethodDiffers},
+	} {
+		if got := T.Implements(c.x, c.iface).Kind; got != c.want {
+			t.Errorf("Implements(%s, %s) gives the flaw %d, want %d", T.String(c.x), T.String(c.iface), got, c.want)
+		}
+	}
+}
+
 // A closed enum is a type of its own kind: no number to the rules that ask for one, a
 // value that is compared, ordered and copied, stored as the integer type under it, with
 // a zero value only when a member has the value 0.

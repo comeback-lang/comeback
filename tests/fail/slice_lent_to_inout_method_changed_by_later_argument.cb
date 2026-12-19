@@ -1,0 +1,25 @@
+// A method that takes a slice by `inout` is lent a window, whose ends are fixed where
+// the argument is written: an argument after it does not change the variable. Called
+// through a type parameter whose constraint lists the parameter as `inout var`, the
+// same method is lent the variable, and the later argument may change it; written on
+// the method itself, the call says `inout`.
+package main
+
+type Setter struct{}
+
+func (s Setter) Put(dst inout []int, v int) {
+	if len(dst) > 0 {
+		dst[0] = v
+	}
+}
+
+func more(xs inout var []int) int {
+	xs = append(xs, 1)
+	return 7
+}
+
+func main() {
+	xs := []int{1, 2}
+	Setter{}.Put(&xs, more(&xs))
+	println(len(xs), xs[0])
+}

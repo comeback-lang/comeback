@@ -1022,7 +1022,7 @@ func (t *Table) lists(x Type, constraint Type) Flaw {
 			return Flaw{Kind: MethodMissing, Asked: asked}
 		}
 		have := t.IMethod(from, at)
-		if have.Sig != asked.Sig {
+		if have.Sig != asked.Sig && !t.WidensWhole(have.Sig, asked.Sig) {
 			return Flaw{Kind: MethodDiffers, Asked: asked, Have: have.Sig}
 		}
 		if have.Mode > asked.Mode || (have.Whole && !asked.Whole && asked.Mode != ModeSink) {

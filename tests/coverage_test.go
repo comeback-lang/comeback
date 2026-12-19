@@ -257,6 +257,11 @@ var rules = []rule{
 		fails: []string{"inout_var_method_for_interface_that_lists_inout", "interface_with_inout_var_method_as_interface_with_inout"},
 	},
 	{
+		section: interfaces, rule: "A parameter is weighed as a receiver is: a method that takes it by `inout` implements one that is listed with `inout var` there, and a method that takes it by `inout var` does not implement one listed with `inout`",
+		runs:  []use{{"method_inout_where_interface_lists_inout_var", "func (s Setter) Put(dst inout []int, v int) {"}, {"method_inout_where_interface_lists_inout_var", "func (b Bump) Edit(s inout Shape) { s.Grow() }"}, {"method_inout_where_interface_lists_inout_var", "func boxed[T Gentle](x sink T) Editor { return x }"}},
+		fails: []string{"method_with_inout_var_parameter_for_interface_that_lists_inout", "interface_embeds_method_as_inout_and_inout_var"},
+	},
+	{
 		section: interfaces, rule: "An interface lists each method once, may embed other interfaces, and has no methods of its own declared on it",
 		runs:  []use{{"interface_embedding", "interface {"}, {"shapes_iface", "type Scaler interface {\n\tShape"}, {"interface_overlap", "Wide\n\tNarrow\n\tA() int"}},
 		fails: []string{"interface_method_twice", "interface_method_two_signatures", "interface_method_blank", "interface_embeds_itself", "interface_embeds_through_another", "interface_embedded_disagree", "method_on_interface", "interface_method_arguments", "error_method_arguments"},

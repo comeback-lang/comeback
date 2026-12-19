@@ -1,0 +1,24 @@
+error[E0607]: this interface asks for the method `Edit` with two signatures
+  at fail/interface_embeds_method_as_inout_and_inout_var.cb:17:2
+   |
+16 |     Gentle
+   |     ~~~~~~ `Gentle` asks for `Edit(_ inout []int)`
+17 |     Editor
+   |     ^^^^^^ `Editor` asks for `Edit(_ inout var []int)`
+   |
+note: the two differ only in a parameter that one takes by `inout var` and the other by `inout`, and an interface asks for each method in one way: a call through it lends either the variable itself or a value where it is
+note: a method that takes the parameter by `inout` implements both of the two
+help: embed `Gentle` alone: every type that implements it implements `Editor` too, and a value of this interface is then stored where `Editor` is asked for
+
+error[E0607]: this interface asks for the method `Pack` with two signatures
+  at fail/interface_embeds_method_as_inout_and_inout_var.cb:30:2
+   |
+29 |     Crossed
+   |     ~~~~~~~ `Crossed` asks for `Pack(_ inout var []int, _ inout []int)`
+30 |     Packer
+   |     ^^^^^^ `Packer` asks for `Pack(_ inout []int, _ inout var []int)`
+   |
+note: the two differ only in a parameter that one takes by `inout var` and the other by `inout`, and an interface asks for each method in one way: a call through it lends either the variable itself or a value where it is
+note: a method that takes the parameter by `inout` implements both of the two
+
+cb: found 2 errors; run `cb explain E0607` to read more about the first

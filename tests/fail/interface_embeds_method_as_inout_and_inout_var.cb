@@ -1,0 +1,33 @@
+// An interface asks for each method in one way. Two embedded interfaces that list one
+// method with `inout` and with `inout var` are two signatures, though a method that
+// takes `inout` implements both: a call through the interface has to lend either the
+// variable itself or a value where it is.
+package main
+
+type Gentle interface {
+	Edit(xs inout []int)
+}
+
+type Editor interface {
+	Edit(xs inout var []int)
+}
+
+type Both interface {
+	Gentle
+	Editor
+}
+
+type Crossed interface {
+	Pack(a inout var []int, b inout []int)
+}
+
+type Packer interface {
+	Pack(a inout []int, b inout var []int)
+}
+
+type Mixed interface {
+	Crossed
+	Packer
+}
+
+func main() {}

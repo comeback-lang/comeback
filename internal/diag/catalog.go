@@ -2743,6 +2743,36 @@ a method of the union can be called whichever member the value holds.
 A method declared unsafe func implements no method of an interface: a call through the
 interface would not stand in an unsafe block.
 
+What a parameter asks of the caller is weighed in the same way. An interface that lists a
+parameter as inout var says that whoever calls the method lends the variable itself, so a
+method that takes that parameter by inout implements it: it is lent more than it needs.
+
+    type Sink interface {
+        Put(dst inout var []int, v int)
+    }
+
+    type Setter struct{}
+
+    func (s Setter) Put(dst inout []int, v int) {
+        if len(dst) > 0 {
+            dst[0] = v
+        }
+    }
+
+    func main() {
+        var s Sink = Setter{}
+        xs := []int{1, 2}
+        s.Put(&xs, 7)
+        println(xs[0])
+    }
+
+The other way round is refused. A method that takes the parameter by inout var may grow
+the slice, or store a value of another type in a variable of an interface type, and
+whoever calls it through an interface that lists inout may have lent a window, or a value
+where it is. Declare the parameter inout in the method when it never gives it another
+value as a whole, or list it as inout var in the interface. The same holds between two
+interfaces, and for a type parameter and its constraint.
+
 A union that lists no methods can still be stored in an interface when every one of its
 members has the methods the interface asks for: it is stored as the member it holds. The
 message then names the member that does not have one.
@@ -2750,8 +2780,9 @@ message then names the member that does not have one.
 	{BadInterface, "a mistake in the declaration of an interface", `
 An interface asks for each method once. Its methods are those it lists and those of the
 interfaces it embeds. Two of them may have the same name only when they come from embedded
-interfaces and have the same signature; with two signatures no type could have both. Every
-method has a name, and an interface cannot embed itself.
+interfaces and have the same signature; with two signatures a call through the interface
+could not say which of the two it makes. Every method has a name, and an interface cannot
+embed itself.
 
 Example of the mistake:
 
@@ -2770,6 +2801,12 @@ Give one of the two methods another name, or the same signature:
         Reader
         ReadNumber() int
     }
+
+Two signatures that differ only in a parameter that one takes by inout var and the other
+by inout are refused as well, though a method that takes the parameter by inout
+implements both: a call through the interface has to lend either the variable itself or a
+value where it is, so the interface asks for the method in one way. Embed the one that
+lists inout alone. Every type that implements it implements the other too.
 `},
 	{ImpossibleAssertion, "a question about a type that the value can never hold", `
 A type assertion x.(T) and the cases of a type switch ask which type an interface value
@@ -6156,7 +6193,9 @@ for: its constraint. A type argument satisfies a constraint when
     the type T, and a term ~T every type whose underlying type is T and that has no cleanup
     method;
   - it has every method the constraint asks for, with a receiver that asks for no more than
-    the constraint grants: a method listed without a mode only reads the value;
+    the constraint grants: a method listed without a mode only reads the value. A parameter
+    is weighed in the same way: a method that takes it by inout satisfies one that is listed
+    with inout var, and not the other way round (cb explain E0606 says why);
   - it can be compared with ==, is a copy type, or is accepted by clone and holds no raw
     pointer, where the constraint holds comparable, copyable or cloneable.
 

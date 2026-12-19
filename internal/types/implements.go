@@ -88,7 +88,9 @@ func (t *Table) Implements(x Type, iface Type) Flaw {
 			return Flaw{Kind: MethodOfOtherPackage, Asked: asked, Found: Selection{Kind: InterfaceSel, Index: int32(other), Asked: have, Pkg: have.Pkg}}
 		case at >= 0:
 			have := t.IMethod(x, at)
-			if have.Sig != asked.Sig {
+			if have.Sig != asked.Sig && !t.WidensWhole(have.Sig, asked.Sig) {
+				// Every type behind the value has the method as this one lists it,
+				// or with fewer of its parameters taken as the caller's variable.
 				return Flaw{Kind: MethodDiffers, Asked: asked, Have: have.Sig}
 			}
 			if have.Mode > asked.Mode || (have.Whole && !asked.Whole && asked.Mode != ModeSink) {
@@ -132,7 +134,7 @@ func (t *Table) has(x Type, asked IMethod) Flaw {
 		// constraint lists it.
 		have := sel.Asked
 		switch {
-		case have.Sig != asked.Sig && have.Sig != Invalid:
+		case have.Sig != asked.Sig && have.Sig != Invalid && !t.WidensWhole(have.Sig, asked.Sig):
 			return Flaw{Kind: MethodDiffers, Asked: asked, Have: have.Sig}
 		case have.Mode > asked.Mode, have.Whole && !asked.Whole && asked.Mode != ModeSink:
 			return Flaw{Kind: MethodChanges, Asked: asked, Found: Selection{Kind: InterfaceSel, Index: sel.Index, Asked: have}}
@@ -148,7 +150,9 @@ func (t *Table) has(x Type, asked IMethod) Flaw {
 		return Flaw{Kind: MethodChanges, Asked: asked, Found: sel}
 	case sel.Method.Sig == Invalid:
 		// The signature of the method has a mistake that was reported.
-	case sel.Method.Sig != asked.Sig:
+	case sel.Method.Sig != asked.Sig && !t.WidensWhole(sel.Method.Sig, asked.Sig):
+		// A method that takes a parameter by `inout` stands for one that is listed
+		// with `inout var` there: see WidensWhole.
 		return Flaw{Kind: MethodDiffers, Asked: asked, Found: sel, Have: sel.Method.Sig}
 	}
 	return Flaw{}

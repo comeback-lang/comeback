@@ -623,6 +623,11 @@ type heldCall struct {
 	// method that the type argument has is never handed a panic, as one that is called
 	// through an interface value is not.
 	quiet bool
+	// listed is set for a call that the template writes through a type parameter,
+	// whatever the type argument is: for each parameter of the method, whether the
+	// constraint lists it as the caller's variable. The call is held as the constraint
+	// lists it, also where what the type argument has takes `inout` there.
+	listed []bool
 }
 
 // made makes a call, or holds it back when it is the call of a `defer` statement.
@@ -631,7 +636,11 @@ func (l *lowerer) made(t mir.Term, node int32) {
 		l.invoke(t)
 		return
 	}
-	held := heldCall{term: t, yields: []types.Type{}, quiet: l.throughParam(node)}
+	held := heldCall{term: t, yields: []types.Type{}, quiet: l.throughParam(node), listed: []bool{}}
+	// The value the method is called on comes first among the arguments of the call.
+	for i := 0; i+1 < len(t.Args); i++ {
+		held.listed = append(held.listed, l.listedWhole(node, i))
+	}
 	for _, d := range t.Dests {
 		held.yields = append(held.yields, l.f.Locals[d.Root].Type)
 	}
@@ -822,13 +831,28 @@ func (l *lowerer) takesWhole(held heldCall, i int) bool {
 	switch {
 	case held.print || t.Kind == mir.TermPanic:
 		return false
+	case i >= 1 && i-1 < len(held.listed) && held.listed[i-1]:
+		// As the constraint of a type parameter lists it.
+		return true
 	case held.union != types.Invalid:
 		// The union value comes first, then what each member's method takes.
 		if i == 0 || T.NumMembers(held.union) == 0 {
 			return false
 		}
-		own := T.LookupFrom(T.Member(held.union, 0), held.name, held.pkg)
-		return own.Kind == types.MethodSel && own.Method.Sig != types.Invalid && i-1 < T.Count(own.Method.Sig) && T.ParamWhole(own.Method.Sig, i-1)
+		// The union lists the method, and its members have it as listed or with
+		// `inout` where the union lists `inout var`: what is listed is what the call
+		// may be given, and no one member speaks for the others.
+		if at := T.IMethodIndex(held.union, held.name, held.pkg); at >= 0 {
+			sig := T.IMethod(held.union, at).Sig
+			return sig != types.Invalid && i-1 < T.Count(sig) && T.ParamWhole(sig, i-1)
+		}
+		for m := 0; m < T.NumMembers(held.union); m++ {
+			own := T.LookupFrom(T.Member(held.union, m), held.name, held.pkg)
+			if own.Kind == types.MethodSel && own.Method.Sig != types.Invalid && i-1 < T.Count(own.Method.Sig) && T.ParamWhole(own.Method.Sig, i-1) {
+				return true
+			}
+		}
+		return false
 	case t.Kind == mir.TermCallValue:
 		// The function value comes first.
 		sig := t.A.Type

@@ -317,6 +317,27 @@ func (c *checker) method(methods *[]types.IMethod, from *[]int32, m types.IMetho
 		if !own {
 			d.Primary.Text = "`" + c.text(where) + "` asks for `" + c.asked(m) + "`"
 		}
+		if T := &c.info.Types; have.Mode == m.Mode && T.SameButWhole(have.Sig, m.Sig) {
+			// A type may implement both: one whose method takes `inout` where either
+			// of the two lists `inout var`. The interface still has to say which of
+			// the two a call through it makes.
+			d.Notes = []string{
+				"the two differ only in a parameter that one takes by `inout var` and the other by `inout`, and an interface asks for each method in one way: a call through it lends either the variable itself or a value where it is",
+				"a method that takes the parameter by `inout` implements both of the two",
+			}
+			if !own && first != "first listed here" {
+				keep, other := "", ""
+				switch {
+				case T.WidensWhole(have.Sig, m.Sig):
+					keep, other = c.text(origin[i]), c.text(where)
+				case T.WidensWhole(m.Sig, have.Sig):
+					keep, other = c.text(where), c.text(origin[i])
+				}
+				if keep != "" {
+					d.Help = []string{"embed `" + keep + "` alone: every type that implements it implements `" + other + "` too, and a value of this interface is then stored where `" + other + "` is asked for"}
+				}
+			}
+		}
 		c.report(d)
 		return false
 	}
@@ -594,6 +615,39 @@ func (c *checker) lack(v types.Type, iface types.Type, f types.Flaw) lack {
 		l.related = related
 		if T.IsInterface(v) {
 			l.notes = append(l.notes, "`"+c.typeName(v)+"` asks for `"+name+strings.TrimPrefix(c.typeName(f.Have), "func")+"`")
+		}
+		if at := T.WholeLost(f.Have, f.Asked.Sig); at >= 0 {
+			// The one difference is a parameter that the method takes as the
+			// caller's variable and the interface lists without the word.
+			param := "parameter " + strconv.Itoa(at+1)
+			if words := []string{"its first parameter", "its second parameter", "its third parameter", "its fourth parameter"}; at < len(words) {
+				param = words[at]
+			}
+			if f.Found.Kind == types.MethodSel {
+				if ps := c.info.Funcs[f.Found.Method.Func].Params; at < len(ps) && c.info.Objects[ps[at]].Name != "" && c.info.Objects[ps[at]].Name != "_" {
+					param = "`" + c.info.Objects[ps[at]].Name + "`"
+				}
+			}
+			pt := T.At(f.Have, at)
+			may, could, never := "a window, or a slice that another variable owns", "grow it", "never grows "+param+" and never gives it another slice"
+			if T.IsDynamic(pt) {
+				may, could, never = "a value of any type that implements `"+c.typeName(pt)+"`, where it is", "store a value of another type there", "never gives "+param+" another value as a whole"
+			}
+			l.notes = append(l.notes, "`"+name+"` takes "+param+" by `inout var`, as the caller's variable, and the interface lists it by `inout`: who calls the method through the interface may lend "+may+", and a method that takes `inout var` could "+could)
+			l.notes = append(l.notes, "the other way round is accepted: a method that takes a parameter by `inout` implements one that is listed with `inout var`, since the caller then lends more than the method needs")
+			if f.Found.Kind == types.MethodSel {
+				// The word may be written in the method, or come from a type
+				// parameter of its type that stands for a slice or an interface type.
+				decl := c.info.Funcs[f.Found.Method.Func]
+				c.resolve(decl.Object)
+				decl = c.info.Funcs[f.Found.Method.Func]
+				if decl.Sig != types.Invalid && at < T.Count(decl.Sig) && !T.ParamWhole(decl.Sig, at) {
+					written := T.At(decl.Sig, at)
+					l.notes = append(l.notes, "the method declares "+param+" `inout "+c.typeName(written)+"`, which is the caller's variable for every type `"+c.typeName(written)+"` may stand for: here it stands for `"+c.typeName(pt)+"`, where that is what `inout var` says")
+				} else {
+					l.help = append(l.help, "if `"+name+"` "+never+", declare the parameter `inout` there, without `var`")
+				}
+			}
 		}
 		if f.Found.Kind == types.MethodSel {
 			if sig := c.methodSig(f.Found); sig != f.Asked.Sig && c.typeName(sig) == c.typeName(f.Asked.Sig) && (T.HoldsReading(sig) || T.HoldsReading(f.Asked.Sig)) {
@@ -900,7 +954,9 @@ func (c *checker) canHold(xt types.Type, t types.Type, at int32, value int32, wh
 		for i := 0; i < T.NumIMethods(t); i++ {
 			m := T.IMethod(t, i)
 			k := T.IMethodIndex(xt, m.Name, m.Pkg)
-			if k < 0 || T.IMethod(xt, k).Sig == m.Sig {
+			if k < 0 || T.SameButWhole(T.IMethod(xt, k).Sig, m.Sig) {
+				// One method stands for both where the two differ only in which
+				// parameters are the caller's variable: one that takes `inout`.
 				continue
 			}
 			d.Message = "no type implements both `" + c.typeName(xt) + "` and `" + c.typeName(t) + "`"

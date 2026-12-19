@@ -301,6 +301,16 @@ var ownershipRules = []rule{
 		fails: []string{"inout_var_method_called_on_window", "inout_var_method_value_of_window", "window_lent_as_interface_with_inout_var_method", "inout_var_method_for_interface_that_lists_inout", "interface_with_inout_var_method_as_interface_with_inout", "inout_var_method_called_through_type_switch", "function_with_var_for_type_without", "function_converted_to_type_that_passes_otherwise"},
 	},
 	{
+		section: containers, rule: "A method that takes a parameter by `inout` implements a method that an interface lists with `inout var` there, for a slice and for an interface type, and never the other way round: who calls through the interface lends the variable itself",
+		runs:  []use{{"method_inout_where_interface_lists_inout_var", "fill(Setter{n: 1}, &xs)"}, {"method_inout_where_interface_lists_inout_var", "edit(Bump{}, &s)"}, {"method_inout_where_interface_lists_inout_var", "func asEditor(g sink Gentle) Editor { return g }"}, {"method_inout_where_interface_lists_inout_var", "if e := a.(Editor) {"}, {"method_inout_where_interface_lists_inout_var", "func pass[G Gentle](g G, s inout var Shape) { run(g, &s) }"}, {"method_inout_where_interface_lists_inout_var", "through[Shape](Look{}, &s, Sq{n: 1})"}},
+		fails: []string{"method_with_inout_var_parameter_for_interface_that_lists_inout", "interface_embeds_method_as_inout_and_inout_var"},
+	},
+	{
+		section: containers, rule: "A call through a type parameter is made as the constraint lists the method, and a call through a closed union as the union lists it: a parameter listed as `inout var` is lent the variable itself, also where the method behind takes `inout`, so an argument written after it may change the variable",
+		runs:  []use{{"method_called_as_constraint_lists", "func now[S Sink](s S, xs inout var []int) { s.Put(&xs, more(&xs)) }"}, {"method_called_as_constraint_lists", "defer s.Put(&xs, more(&xs))"}, {"method_called_as_constraint_lists", "defer e.Put(&xs, 5)"}, {"method_called_as_constraint_lists", "later[Either](b, &xs)"}},
+		fails: []string{"slice_lent_to_inout_method_changed_by_later_argument"},
+	},
+	{
 		section: containers, rule: "A function that takes a slice by `inout` stands where one that takes it by `inout var` is asked for, as a value of its own, and never the other way round: what holds such functions keeps its type, and the place of one is not lent for writing under the other type",
 		runs:  []use{{"function_inout_where_inout_var_asked", "var e Editor = double"}, {"function_inout_where_inout_var_asked", "apply(lit, &xs)"}, {"function_inout_where_inout_var_asked", "f := Editor(w)"}, {"function_inout_where_inout_var_asked", "return double"}, {"function_inout_where_inout_var_asked", "var k Editor = s.Set"}, {"function_literal_lends_inout_var_as_window", "put(&s)"}},
 		fails: []string{"function_with_var_for_type_without", "function_converted_to_type_that_passes_otherwise", "function_inout_var_among_parameters_for_inout", "function_inout_between_named_types", "function_inout_lent_for_writing_as_inout_var", "borrow_of_function_seen_as_inout_var", "local_borrow_of_function_seen_as_inout_var", "inout_method_on_function_seen_as_inout_var", "functions_inout_in_slice_for_inout_var", "window_lent_through_function_seen_as_inout_var"},

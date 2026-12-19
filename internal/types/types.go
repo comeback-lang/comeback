@@ -1769,6 +1769,55 @@ func (t Table) Widens(v Type, target Type) bool {
 	return true
 }
 
+// WidensWhole reports whether a method with the signature have stands for a method
+// that an interface lists with the signature asked, though the two are different
+// types: asked takes by `inout var` one or more parameters that have takes by `inout`,
+// and nothing else differs. Who calls the method through the interface lends the
+// variable itself, which is more than a method that never gives its parameter another
+// value as a whole needs. The other way round is never true: a method that may grow a
+// slice or store a value of another type cannot be called by one who may lend a window
+// or a value seen under the interface.
+func (t Table) WidensWhole(have Type, asked Type) bool {
+	return have != asked && t.SameButWhole(have, asked) && t.WholeLost(have, asked) < 0
+}
+
+// SameButWhole reports whether two signatures are the same but for which of their
+// `inout` parameters are declared `inout var`. One method may then stand for both: a
+// method that takes each of those parameters by `inout`.
+func (t Table) SameButWhole(a Type, b Type) bool {
+	if a == b {
+		return a != Invalid
+	}
+	if t.Kind(a) != KindFunc || t.Kind(b) != KindFunc || t.types[a].mutating != t.types[b].mutating {
+		return false
+	}
+	if t.Count(a) != t.Count(b) || t.Variadic(a) != t.Variadic(b) || t.Results(a) != t.Results(b) {
+		return false
+	}
+	for i := 0; i < t.Count(a); i++ {
+		if t.At(a, i) != t.At(b, i) || t.ParamMode(a, i) != t.ParamMode(b, i) || t.ParamReads(a, i) != t.ParamReads(b, i) {
+			return false
+		}
+	}
+	return true
+}
+
+// WholeLost returns, for two signatures that are the same but for their `inout var`
+// parameters, the first parameter that have declares `inout var` and asked does not:
+// what keeps a method with the signature have from standing for one that is listed
+// with asked. It returns -1 when there is none, or when the two differ in more.
+func (t Table) WholeLost(have Type, asked Type) int {
+	if have == asked || !t.SameButWhole(have, asked) {
+		return -1
+	}
+	for i := 0; i < t.Count(have); i++ {
+		if t.ParamWhole(have, i) && !t.ParamWhole(asked, i) {
+			return i
+		}
+	}
+	return -1
+}
+
 // isBytesOrRunes reports whether x is a slice of bytes or of runes.
 func (t Table) isBytesOrRunes(x Type) bool {
 	if t.Under(x) != KindSlice {

@@ -219,3 +219,30 @@ func (l *lowerer) instName(cf check.Func) string {
 func (l *lowerer) throughParam(node int32) bool {
 	return len(l.from) > 0 && l.info.Calls[node].Kind == check.CallInterface && l.callOf(node).Kind == check.CallMethod
 }
+
+// listedWhole reports whether a call that the template writes through a type parameter
+// passes argument i to a parameter that the constraint lists as the caller's variable:
+// one written `inout var`, or `inout T` for a type parameter that stands for a slice
+// or an interface type here. What the type argument has may take that parameter by
+// `inout`, which implements the listed one: a method of a declared type, or a method
+// that an interface type or a closed union lists so. The call is then made as the
+// constraint lists it, so that the body means the same for every type argument, as a
+// call through an interface value does for every type behind it: the method is lent
+// the variable as it is when the call is made, and an argument written after it may
+// have changed it.
+func (l *lowerer) listedWhole(node int32, i int) bool {
+	if len(l.from) == 0 || l.info.Calls[node].Kind != check.CallInterface {
+		return false
+	}
+	at := l.info.Sel[l.strip(l.tree.Node(node).A)]
+	if at == 0 {
+		return false
+	}
+	T := &l.info.Types
+	s := l.info.Selections[at]
+	if s.Kind != types.InterfaceSel || s.Recv == types.Invalid || !T.IsParam(s.Recv) {
+		return false
+	}
+	sig := l.sub(s.Asked.Sig)
+	return sig != types.Invalid && T.Kind(sig) == types.KindFunc && i < T.Count(sig) && T.ParamWhole(sig, i)
+}

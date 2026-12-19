@@ -1,0 +1,132 @@
+error[E0606]: `Editor` does not implement `Gentle`: it has the method `Edit` with another signature
+  at fail/method_with_inout_var_parameter_for_interface_that_lists_inout.cb:46:42
+   |
+17 |     Edit(s inout Shape)
+   |     ~~~~~~~~~~~~~~~~~~~ the interface asks for `Edit(_ inout Shape)`
+  ...
+46 | func down(e sink Editor) Gentle { return e }
+   |                          ~~~~~~ the result of `down` is declared here
+   |                                          ^ this is of type `Editor`, and the result of `down` is a `Gentle`
+   |
+note: `Editor` asks for `Edit(_ inout var Shape)`
+note: `Edit` takes its first parameter by `inout var`, as the caller's variable, and the interface lists it by `inout`: who calls the method through the interface may lend a value of any type that implements `Shape`, where it is, and a method that takes `inout var` could store a value of another type there
+note: the other way round is accepted: a method that takes a parameter by `inout` implements one that is listed with `inout var`, since the caller then lends more than the method needs
+
+error[E0606]: `E` does not implement `Gentle`: it has the method `Edit` with another signature
+  at fail/method_with_inout_var_parameter_for_interface_that_lists_inout.cb:50:48
+   |
+17 |     Edit(s inout Shape)
+   |     ~~~~~~~~~~~~~~~~~~~ the interface asks for `Edit(_ inout Shape)`
+  ...
+50 | func lower[E Editor](e sink E) Gentle { return e }
+   |                                ~~~~~~ the result of `lower` is declared here
+   |                                                ^ this is of type `E`, and the result of `lower` is a `Gentle`
+   |
+note: `Edit` takes its first parameter by `inout var`, as the caller's variable, and the interface lists it by `inout`: who calls the method through the interface may lend a value of any type that implements `Shape`, where it is, and a method that takes `inout var` could store a value of another type there
+note: the other way round is accepted: a method that takes a parameter by `inout` implements one that is listed with `inout var`, since the caller then lends more than the method needs
+
+error[E1403]: `E` does not satisfy `Gentle`: it has the method `Edit` with another signature
+  at fail/method_with_inout_var_parameter_for_interface_that_lists_inout.cb:52:48
+   |
+17 |     Edit(s inout Shape)
+   |     ~~~~~~~~~~~~~~~~~~~ the interface asks for `Edit(_ inout Shape)`
+  ...
+48 | func soft[G Gentle](g G, s inout Shape) { g.Edit(&s) }
+   |           ~ `G` is declared here, with the constraint `Gentle`
+  ...
+52 | func pass[E Editor](e E, s inout Shape) { soft(e, &s) }
+   |                                                ^ the type argument for `G`
+   |
+note: `Editor` asks for `Edit(_ inout var Shape)`
+note: `Edit` takes its first parameter by `inout var`, as the caller's variable, and the interface lists it by `inout`: who calls the method through the interface may lend a value of any type that implements `Shape`, where it is, and a method that takes `inout var` could store a value of another type there
+note: the other way round is accepted: a method that takes a parameter by `inout` implements one that is listed with `inout var`, since the caller then lends more than the method needs
+note: `G` is `E` in this call: cb worked it out from this argument
+
+error[E0606]: `Reset` does not implement `Gentle`: it has the method `Edit` with another signature
+  at fail/method_with_inout_var_parameter_for_interface_that_lists_inout.cb:55:17
+   |
+17 |     Edit(s inout Shape)
+   |     ~~~~~~~~~~~~~~~~~~~ the interface asks for `Edit(_ inout Shape)`
+  ...
+26 | func (r Reset) Edit(s inout var Shape) { s = Sq{n: 1} }
+   |                ~~~~~~~~~~~~~~~~~~~~~~~ `Reset` has `Edit(_ inout var Shape)`
+  ...
+55 |     var g Gentle = Reset{}
+   |           ~~~~~~ variable `g` is declared here
+   |                    ^^^^^^^ this is of type `Reset`, and variable `g` is a `Gentle`
+   |
+note: `Edit` takes `s` by `inout var`, as the caller's variable, and the interface lists it by `inout`: who calls the method through the interface may lend a value of any type that implements `Shape`, where it is, and a method that takes `inout var` could store a value of another type there
+note: the other way round is accepted: a method that takes a parameter by `inout` implements one that is listed with `inout var`, since the caller then lends more than the method needs
+help: if `Edit` never gives `s` another value as a whole, declare the parameter `inout` there, without `var`
+
+error[E0606]: `Wrong` does not implement `Packer`: it has the method `Pack` with another signature
+  at fail/method_with_inout_var_parameter_for_interface_that_lists_inout.cb:56:17
+   |
+29 |     Pack(xs inout []int, s inout var Shape)
+   |     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ the interface asks for `Pack(_ inout []int, _ inout var Shape)`
+  ...
+34 | func (w Wrong) Pack(xs inout var []int, s inout Shape) {}
+   |                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ `Wrong` has `Pack(_ inout var []int, _ inout Shape)`
+  ...
+56 |     var p Packer = Wrong{}
+   |           ~~~~~~ variable `p` is declared here
+   |                    ^^^^^^^ this is of type `Wrong`, and variable `p` is a `Packer`
+   |
+note: `Pack` takes `xs` by `inout var`, as the caller's variable, and the interface lists it by `inout`: who calls the method through the interface may lend a window, or a slice that another variable owns, and a method that takes `inout var` could grow it
+note: the other way round is accepted: a method that takes a parameter by `inout` implements one that is listed with `inout var`, since the caller then lends more than the method needs
+help: if `Pack` never grows `xs` and never gives it another slice, declare the parameter `inout` there, without `var`
+
+error[E1403]: `Reset` does not satisfy `Gentle`: it has the method `Edit` with another signature
+  at fail/method_with_inout_var_parameter_for_interface_that_lists_inout.cb:62:7
+   |
+17 |     Edit(s inout Shape)
+   |     ~~~~~~~~~~~~~~~~~~~ the interface asks for `Edit(_ inout Shape)`
+  ...
+26 | func (r Reset) Edit(s inout var Shape) { s = Sq{n: 1} }
+   |                ~~~~~~~~~~~~~~~~~~~~~~~ `Reset` has `Edit(_ inout var Shape)`
+  ...
+48 | func soft[G Gentle](g G, s inout Shape) { g.Edit(&s) }
+   |           ~ `G` is declared here, with the constraint `Gentle`
+  ...
+62 |     soft(Reset{}, &q)
+   |          ^^^^^^^ the type argument for `G`
+   |
+note: `Edit` takes `s` by `inout var`, as the caller's variable, and the interface lists it by `inout`: who calls the method through the interface may lend a value of any type that implements `Shape`, where it is, and a method that takes `inout var` could store a value of another type there
+note: the other way round is accepted: a method that takes a parameter by `inout` implements one that is listed with `inout var`, since the caller then lends more than the method needs
+note: `G` is `Reset` in this call: cb worked it out from this argument
+help: if `Edit` never gives `s` another value as a whole, declare the parameter `inout` there, without `var`
+
+error[E1403]: `Editor` does not satisfy `Gentle`: it has the method `Edit` with another signature
+  at fail/method_with_inout_var_parameter_for_interface_that_lists_inout.cb:63:7
+   |
+17 |     Edit(s inout Shape)
+   |     ~~~~~~~~~~~~~~~~~~~ the interface asks for `Edit(_ inout Shape)`
+  ...
+48 | func soft[G Gentle](g G, s inout Shape) { g.Edit(&s) }
+   |           ~ `G` is declared here, with the constraint `Gentle`
+  ...
+63 |     soft[Editor](Reset{}, &q)
+   |          ^^^^^^ the type argument for `G`
+   |
+note: `Editor` asks for `Edit(_ inout var Shape)`
+note: `Edit` takes its first parameter by `inout var`, as the caller's variable, and the interface lists it by `inout`: who calls the method through the interface may lend a value of any type that implements `Shape`, where it is, and a method that takes `inout var` could store a value of another type there
+note: the other way round is accepted: a method that takes a parameter by `inout` implements one that is listed with `inout var`, since the caller then lends more than the method needs
+
+error[E0606]: `Box[[]int]` does not implement `Filler`: it has the method `Fill` with another signature
+  at fail/method_with_inout_var_parameter_for_interface_that_lists_inout.cb:64:17
+   |
+40 | func (b Box[T]) Fill(dst inout T) { println(b.n) }
+   |                 ~~~~~~~~~~~~~~~~~ `Box[[]int]` has `Fill(_ inout var []int)`
+  ...
+43 |     Fill(dst inout []int)
+   |     ~~~~~~~~~~~~~~~~~~~~~ the interface asks for `Fill(_ inout []int)`
+  ...
+64 |     var f Filler = Box[[]int]{n: 1}
+   |           ~~~~~~ variable `f` is declared here
+   |                    ^^^^^^^^^^^^^^^^ this is of type `Box[[]int]`, and variable `f` is a `Filler`
+   |
+note: `Fill` takes `dst` by `inout var`, as the caller's variable, and the interface lists it by `inout`: who calls the method through the interface may lend a window, or a slice that another variable owns, and a method that takes `inout var` could grow it
+note: the other way round is accepted: a method that takes a parameter by `inout` implements one that is listed with `inout var`, since the caller then lends more than the method needs
+note: the method declares `dst` `inout T`, which is the caller's variable for every type `T` may stand for: here it stands for `[]int`, where that is what `inout var` says
+
+cb: found 8 errors; run `cb explain E0606` to read more about the first

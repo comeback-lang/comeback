@@ -1,0 +1,102 @@
+// A call that a function with type parameters makes through a type parameter is made
+// as the constraint lists the method, whatever the method of the type argument takes:
+// a parameter listed as `inout var` is lent the variable itself, so an argument written
+// after it may change the variable, and the method sees it as it is when the call is
+// made. A deferred call is held the same way, and a closed union that lists a method is
+// called as the union lists it, whichever member takes `inout` and which `inout var`.
+package main
+
+type Sink interface {
+	Put(dst inout var []int, v int)
+}
+
+type Setter struct{}
+
+func (s Setter) Put(dst inout []int, v int) {
+	if len(dst) > 0 {
+		dst[0] = v
+	}
+}
+
+type Grower struct{}
+
+func (g Grower) Put(dst inout var []int, v int) { dst = append(dst, v) }
+
+func more(xs inout var []int) int {
+	xs = append(xs, 1)
+	return 7
+}
+
+func now[S Sink](s S, xs inout var []int) { s.Put(&xs, more(&xs)) }
+
+func later[S Sink](s S, xs inout var []int) {
+	defer s.Put(&xs, more(&xs))
+}
+
+// Through an interface value the call is made the same way.
+func held(s Sink, xs inout var []int) { s.Put(&xs, more(&xs)) }
+
+// An interface type and a closed union that list `inout` are type arguments too.
+type Gentle interface {
+	Put(dst inout []int, v int)
+}
+
+type Soft interface {
+	Setter | Third
+	Put(dst inout []int, v int)
+}
+
+type Third struct{}
+
+func (t Third) Put(dst inout []int, v int) {
+	if len(dst) > 1 {
+		dst[1] = v
+	}
+}
+
+type Putter[T any] interface {
+	Put(dst inout T, v int)
+}
+
+func put[T any, P Putter[T]](p P, dst inout T, v int) { p.Put(&dst, v) }
+
+type Either interface {
+	Setter | Grower
+	Put(dst inout var []int, v int)
+}
+
+func last(e Either, xs inout var []int) {
+	defer e.Put(&xs, 5)
+}
+
+func main() {
+	xs := []int{1, 2}
+	now(Setter{}, &xs)
+	println(len(xs), xs[0])
+	now(Grower{}, &xs)
+	println(len(xs), xs[4])
+	later(Setter{}, &xs)
+	println(len(xs), xs[0])
+	held(Setter{}, &xs)
+	println(len(xs), xs[0])
+	put[[]int](Setter{}, &xs, 9)
+	println(xs[0])
+
+	var a Either = Setter{}
+	var b Either = Grower{}
+	last(a, &xs)
+	println(len(xs), xs[0])
+	last(b, &xs)
+	println(len(xs), xs[len(xs)-1])
+	later[Either](b, &xs)
+	println(len(xs), xs[len(xs)-1])
+
+	var g Gentle = Setter{}
+	now(g, &xs)
+	later(g, &xs)
+	println(len(xs), xs[0])
+	var soft Soft = Third{}
+	now(soft, &xs)
+	later(soft, &xs)
+	println(len(xs), xs[1])
+}

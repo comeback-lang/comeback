@@ -1,0 +1,146 @@
+// A method that takes a parameter by `inout` implements a method that an interface
+// lists with `inout var` there: who calls through the interface lends the variable
+// itself, which is more than such a method needs. It holds for a slice and for an
+// interface type, for a value stored in the interface, for one interface value taken
+// as another, for an assertion, and for a type parameter and its constraint.
+package main
+
+type Sink interface {
+	Put(dst inout var []int, v int)
+}
+
+type Setter struct{ n int }
+
+func (s Setter) Put(dst inout []int, v int) {
+	if len(dst) > 0 {
+		dst[0] = v + s.n
+	}
+}
+
+type Grower struct{}
+
+func (g Grower) Put(dst inout var []int, v int) { dst = append(dst, v) }
+
+func fill(s Sink, xs inout var []int) { s.Put(&xs, 7) }
+
+type Shape interface {
+	Area() int
+	inout Grow()
+}
+
+type Sq struct{ n int }
+
+func (s Sq) Area() int   { return s.n * s.n }
+func (s inout Sq) Grow() { s.n++ }
+
+type Tri struct{ tag []int }
+
+func (t Tri) Area() int   { return len(t.tag) }
+func (t inout Tri) Grow() { t.tag = append(t.tag, 0) }
+
+type Editor interface {
+	Edit(s inout var Shape)
+}
+
+type Gentle interface {
+	Edit(s inout Shape)
+}
+
+type Bump struct{}
+
+func (b Bump) Edit(s inout Shape) { s.Grow() }
+
+type Reset struct{}
+
+func (r Reset) Edit(s inout var Shape) { s = Tri{tag: []int{1, 2, 3}} }
+
+type Box[T any] struct{ held T }
+
+func (b Box[T]) Edit(s inout Shape) { println("box", s.Area()) }
+
+func edit(e Editor, s inout var Shape) { e.Edit(&s) }
+
+func asEditor(g sink Gentle) Editor { return g }
+
+// A type parameter has the methods of its constraint, each as the constraint lists it.
+func boxed[T Gentle](x sink T) Editor { return x }
+
+func run[E Editor](e E, s inout var Shape) { e.Edit(&s) }
+
+func pass[G Gentle](g G, s inout var Shape) { run(g, &s) }
+
+// For an interface type or a slice as the type argument, `inout T` is the caller's
+// variable, so the instance of the interface lists `inout var`.
+type Putter[T any] interface {
+	Put(dst inout T, v sink T)
+}
+
+type Look struct{}
+
+func (l Look) Put(dst inout Shape, v sink Shape) { println("look", dst.Area(), v.Area()) }
+
+type Store struct{}
+
+func (s Store) Put(dst inout var Shape, v sink Shape) { dst = v }
+
+type First struct{}
+
+func (f First) Put(dst inout []int, v sink []int) {
+	if len(dst) > 0 && len(v) > 0 {
+		dst[0] = v[0]
+	}
+}
+
+func put[T any, P Putter[T]](p P, dst inout T, v sink T) { p.Put(&dst, v) }
+
+func through[T any](p Putter[T], dst inout T, v sink T) { p.Put(&dst, v) }
+
+func main() {
+	xs := []int{1, 2}
+	fill(Setter{n: 1}, &xs)
+	fill(Grower{}, &xs)
+	println(xs[0], len(xs), xs[2])
+
+	var s Shape = Sq{n: 2}
+	edit(Bump{}, &s)
+	println(s.Area())
+	edit(Reset{}, &s)
+	println(s.Area())
+	edit(asEditor(Bump{}), &s)
+	println(s.Area())
+
+	var a any = Bump{}
+	if e := a.(Editor) {
+		e.Edit(&s)
+		println("editor", s.Area())
+	}
+	var e Editor = Reset{}
+	if g := e.(Gentle) {
+		g.Edit(&s)
+		println("wrong")
+	} else {
+		println("reset is not gentle")
+	}
+	e = Bump{}
+	if g := e.(Gentle) {
+		g.Edit(&s)
+		println("gentle", s.Area())
+	}
+
+	b := boxed(Bump{})
+	b.Edit(&s)
+	run(Bump{}, &s)
+	pass(Bump{}, &s)
+	println(s.Area())
+	run(Box[int]{held: 1}, &s)
+	var held Editor = Box[bool]{held: true}
+	held.Edit(&s)
+
+	put(Look{}, &s, Sq{n: 1})
+	put(Store{}, &s, Sq{n: 4})
+	through[Shape](Look{}, &s, Sq{n: 1})
+	println(s.Area())
+	put(First{}, &xs, []int{9})
+	through[[]int](First{}, &xs, []int{5})
+	println(xs[0], len(xs))
+}

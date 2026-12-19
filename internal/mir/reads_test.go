@@ -143,6 +143,64 @@ func TestReadingMarkWidens(t *testing.T) {
 	}
 }
 
+// TestMethodStandsForListedOne holds the third pass's own rule on which method is the
+// one an interface lists: the same signature, or one that takes by `inout` a parameter
+// that is listed as `inout var`, and never the other way round. A type that has the
+// method the wrong way is found where its value is stored as the interface.
+func TestMethodStandsForListedOne(t *testing.T) {
+	table := types.New()
+	none := table.Tuple([]types.Type{})
+	ints := table.Slice(types.Int)
+	sig := func(wholes []bool) types.Type {
+		params, modes := []types.Type{}, []types.Mode{}
+		for i := 0; i < len(wholes); i++ {
+			params = append(params, ints)
+			modes = append(modes, types.ModeInout)
+		}
+		return table.Func(params, modes, wholes, false, none)
+	}
+	plain, whole := sig([]bool{false}), sig([]bool{true})
+	read := table.Func([]types.Type{ints}, []types.Mode{types.ModeDefault}, []bool{false}, false, none)
+	cases := []struct {
+		name        string
+		have, asked types.Type
+		want        bool
+	}{
+		{"the same signature", plain, plain, true},
+		{"`inout`, listed as `inout var`", plain, whole, true},
+		{"`inout var`, listed as `inout`", whole, plain, false},
+		{"one parameter each way", sig([]bool{false, true}), sig([]bool{true, false}), false},
+		{"both parameters widened", sig([]bool{false, false}), sig([]bool{true, true}), true},
+		{"another mode", read, whole, false},
+		{"another count", plain, sig([]bool{false, false}), false},
+		{"with the word `mutating`", plain, table.Mutating(whole), false},
+	}
+	for _, c := range cases {
+		if got := stands(table, c.have, c.asked); got != c.want {
+			t.Errorf("%s: stands says %v, want %v", c.name, got, c.want)
+		}
+	}
+	iface := func(name string, s types.Type) types.Type {
+		n := table.NewNamed(name, 0)
+		table.SetUnderlying(n, table.Interface([]types.IMethod{{Name: "Edit", Sig: s}}, []types.Type{}))
+		return n
+	}
+	with := func(name string, s types.Type) types.Type {
+		n := table.NewNamed(name, 0)
+		table.SetUnderlying(n, table.Struct([]types.Field{}))
+		table.AddMethod(n, types.Method{Name: "Edit", Sig: s})
+		return n
+	}
+	gentle, editor := iface("Gentle", plain), iface("Editor", whole)
+	bump, reset := with("Bump", plain), with("Reset", whole)
+	if !takenAs(table, bump, gentle) || !takenAs(table, bump, editor) || !takenAs(table, reset, editor) {
+		t.Error("a method that is lent no less than it asks for is refused")
+	}
+	if takenAs(table, reset, gentle) {
+		t.Error("a method that takes `inout var` is taken for one that is listed as `inout`")
+	}
+}
+
 // TestOnlyRead covers what the ownership checker asks of a call: whether a function
 // that is lent to an argument is called by the one that takes it.
 func TestOnlyRead(t *testing.T) {
