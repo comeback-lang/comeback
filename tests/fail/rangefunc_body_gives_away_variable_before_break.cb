@@ -1,0 +1,17 @@
+package main
+
+func one(yield func(int) bool) {
+	yield(1)
+}
+
+func keep(xs sink []int) {}
+
+func main() {
+	xs := []int{1}
+	for v := range one {
+		if v == 1 {
+			keep(xs)
+			break
+		}
+	}
+}

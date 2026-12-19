@@ -1,0 +1,21 @@
+error[E0504]: a loop on `next(&n)` would end at its first error, and drop it
+  at fail/forpresent_on_result.cb:25:11
+   |
+25 |     for v := next(&n) {
+   |              ^^^^^^^^ this is an `int ! Stop`: an `int`, or an error of type `Stop`
+   |
+note: `for v := x { ... }` runs while an optional holds a value, and ends without a word when it holds none; an error is handled, passed on to the caller, or discarded in writing
+help: write the loop without a header, and say in its body what an error does: `for { v := next(&n) or return; ... }`
+help: or, to end the loop at an error and discard it in writing: `for { v := next(&n) or { break }; ... }`
+
+error[E0504]: a loop on `maybe(&n)` would end at its first error, and drop it
+  at fail/forpresent_on_result.cb:28:11
+   |
+28 |     for v := maybe(&n) {
+   |              ^^^^^^^^^ this is an `int? ! Stop`: an `int?`, or an error of type `Stop`
+   |
+note: `for v := x { ... }` runs while an optional holds a value, and ends without a word when it holds none; an error is handled, passed on to the caller, or discarded in writing
+help: say in the header what an error does, and the loop runs on the optional that is left: `for v := maybe(&n) or return { ... }`
+help: or, to end the loop at an error and discard it in writing: `for v := maybe(&n) or { break } { ... }`
+
+cb: found 2 errors; run `cb explain E0504` to read more about the first

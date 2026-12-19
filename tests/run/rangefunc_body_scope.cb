@@ -1,0 +1,60 @@
+// The block of a loop over a function is a scope of its own, as the block of every
+// loop is: a loop variable may be declared again in it. A loop variable that is lent
+// for writing is used by assigning it, and one that is lent as the variable that owns
+// a slice may change its length.
+package main
+
+type Table struct {
+	rows [][]int
+	sums []int
+}
+
+func (t inout Table) Sums(yield func(_ inout int) bool) {
+	for i := range t.sums {
+		if !yield(&t.sums[i]) {
+			return
+		}
+	}
+}
+
+func (t inout Table) Rows(yield func(_ inout var []int) bool) {
+	for i := range t.rows {
+		if !yield(&t.rows[i]) {
+			return
+		}
+	}
+}
+
+func three(yield func(int) bool) {
+	for i := range 3 {
+		if !yield(i) {
+			return
+		}
+	}
+}
+
+func main() {
+	for v := range three {
+		v := v * 10
+		println(v)
+	}
+	t := Table{rows: [][]int{{1, 2}, {3}}, sums: []int{5, 6}}
+	for s := range t.Sums {
+		s = 0
+	}
+	println(t.sums[0], t.sums[1])
+	for row := range t.Rows {
+		row = append(row, 9)
+	}
+	println(len(t.rows[0]), len(t.rows[1]), t.rows[1][1])
+	// Inside a loop that walks a slice, the body of a loop over a function changes an
+	// element through a borrow that was made before the inner loop.
+	xs := []int{1, 2, 3}
+	for i := range xs {
+		e := &xs[i]
+		for j := range three {
+			e += j
+		}
+	}
+	println(xs[0], xs[1], xs[2])
+}

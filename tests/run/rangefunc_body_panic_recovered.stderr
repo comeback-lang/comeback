@@ -1,0 +1,2 @@
+panic: runtime error: range function recovered a loop body panic and did not resume panicking
+  at rangefunc_body_panic_recovered.cb:22:17, in main.main

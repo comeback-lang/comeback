@@ -421,6 +421,11 @@ func (c *checker) mayBeType(node int32) bool {
 // it, and says whether it did.
 func (c *checker) nothingNamed(node int32) bool {
 	node = c.strip(node)
+	if c.tree.Node(node).Kind == syntax.NodeSelector {
+		// A name that its package does not have was reported where it was looked up.
+		c.qualify(node)
+		return c.refusedName[node]
+	}
 	if c.tree.Node(node).Kind != syntax.NodeIdent || c.lookup(c.tree.Name(node)) != 0 || c.isLeftOut(c.tree.Name(node)) {
 		return false
 	}

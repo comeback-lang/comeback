@@ -717,6 +717,16 @@ func genericNamed() map[string]bool {
 			named[name] = true
 		}
 	}
+	for _, r := range rangeFuncRules {
+		for _, name := range r.fails {
+			named[name] = true
+		}
+	}
+	for _, r := range forPresentRules {
+		for _, name := range r.fails {
+			named[name] = true
+		}
+	}
 	return named
 }
 

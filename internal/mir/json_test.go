@@ -160,8 +160,9 @@ func typeKinds() map[string]*shape {
 // case first letter. A field added to one of these structs fails it until the writer
 // writes the field, the model under proof/ reads it, and its shape here names it. A
 // program leaves out its source text and adds the format and the version of the form. A
-// function leaves out what only the messages about it use: the instance it is, and
-// where the program asked for that instance.
+// function leaves out what only the messages about it use: the instance it is, where
+// the program asked for that instance, and whether it is the body of a loop over a
+// function.
 func TestJSONWritesEveryField(t *testing.T) {
 	structs := []struct {
 		v     any
@@ -174,7 +175,7 @@ func TestJSONWritesEveryField(t *testing.T) {
 		{File{}, fileShape, nil, nil},
 		{Import{}, importShape, nil, nil},
 		{Global{}, globalShape, nil, nil},
-		{Func{}, funcShape, []string{"inst", "asked", "stood"}, nil},
+		{Func{}, funcShape, []string{"inst", "asked", "stood", "loop"}, nil},
 		{Local{}, localShape, nil, nil},
 		{Flag{}, flagShape, nil, nil},
 		{Block{}, blockShape, nil, nil},

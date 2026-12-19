@@ -1,0 +1,11 @@
+error[E0703]: `cur` is used after it was moved in an earlier turn of the loop
+  at fail/forpresent_moved_in_earlier_turn.cb:19:11
+   |
+19 |     for n := cur {
+   |              ^^^ `cur` is moved here, and a later turn of the loop comes here again
+   |
+note: a `*Node?` holds an owning pointer, which makes it a move type: each value has one owner, and a value that is moved is no longer where it was
+note: a loop that runs while `cur` holds a value takes the value out before each turn, so each turn has to leave in `cur` what the next one finds
+help: give `cur` a new value before the turn ends, or `none` to end the loop
+
+cb: found 1 error; run `cb explain E0703` to read more about it

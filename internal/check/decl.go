@@ -2242,7 +2242,7 @@ func (c *checker) closeScope() {
 	names := c.scopes[c.current].names
 	for _, name := range sortedNames(names) {
 		o := c.info.Objects[names[name]]
-		if o.Kind != ObjVar || o.Param || o.Result || o.Used || o.Type == types.Invalid {
+		if o.Kind != ObjVar || (o.Param && !o.Loop) || o.Result || o.Used || o.Type == types.Invalid {
 			continue
 		}
 		if c.keptToBeFreed(o) {

@@ -1,0 +1,10 @@
+error[E0421]: a loop cannot range over `Gen` without its type arguments
+  at fail/rangefunc_function_with_type_parameters.cb:6:17
+  |
+6 |     for v := range Gen {
+  |                    ^^^ `Gen` is declared with type parameters, and nothing here says what they are
+  |
+note: the type arguments of a call are worked out from its arguments; the one argument of this call is the body of the loop, whose variables take their types from the function
+help: write the type arguments, as in `range Gen[int]`
+
+cb: found 1 error; run `cb explain E0421` to read more about it

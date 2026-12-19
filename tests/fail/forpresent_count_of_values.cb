@@ -1,0 +1,11 @@
+package main
+
+func main() {
+	var o int? = 1
+	for a, b := o, o {
+		println(a, b)
+	}
+	for a, b := o {
+		println(a, b)
+	}
+}

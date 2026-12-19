@@ -1,0 +1,9 @@
+error[E0209]: variable `v` is declared and never used
+  at fail/rangefunc_variable_never_used.cb:8:6
+  |
+8 |     for v := range one {
+  |         ^ nothing reads `v`
+  |
+help: remove the variable, or assign what it would hold to `_` if only the side effect is wanted
+
+cb: found 1 error; run `cb explain E0209` to read more about it

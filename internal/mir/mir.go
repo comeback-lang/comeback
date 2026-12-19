@@ -250,6 +250,10 @@ type Func struct {
 	// statement, a method value, a function under another type. The program has no name
 	// for it, and the trace of a panic does not show it.
 	Made bool
+	// Loop is set for the function that the body of a `range` loop over a function
+	// is: the function that is ranged over calls it for every turn. A message about
+	// what it captured speaks of the body of the loop, not of a function literal.
+	Loop bool
 	// Recovers is set for a function that calls `recover`, and for the function behind a
 	// `defer` statement that names one. Its last parameter is then one that the program
 	// does not see: the address of the place where the function that stops the panic

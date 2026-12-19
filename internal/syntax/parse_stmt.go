@@ -525,9 +525,12 @@ func (p *parser) ifStmt() (int32, bool) {
 	return p.add(Node{Kind: NodeIf, Span: p.span(start), A: init, B: condition, C: then, D: otherwise}), true
 }
 
-// ForStmt   = "for" [ Condition | ForClause | RangeClause ] Block .
+// ForStmt   = "for" [ Condition | ShortVarDecl | ForClause | RangeClause ] Block .
 // Condition = Expression .
 // ForClause = [ SimpleStmt ] ";" [ Condition ] ";" [ SimpleStmt ] .
+//
+// With a short declaration as its whole header the loop runs while an optional holds a
+// value: the declaration is made anew before each turn.
 func (p *parser) forStmt() (int32, bool) {
 	keyword := p.tok()
 	start := keyword.Span.Start
@@ -548,11 +551,42 @@ func (p *parser) forStmt() (int32, bool) {
 	body := p.block()
 	if p.tree.Nodes[node].Kind == NodeRange {
 		p.tree.Nodes[node].C = body
+		// The loop as a call, for a loop over a function (see NodeRange).
+		over := p.tree.Nodes[node].B
+		lit := p.add(Node{Kind: NodeFuncLit, Flag: FlagLoop, Span: p.tree.Nodes[body].Span, C: body})
+		p.tree.Nodes[node].D = p.add(Node{Kind: NodeCall, Span: p.tree.Nodes[over].Span, A: over, B: p.addList([]int32{lit})})
+	} else if p.tree.Nodes[node].Flag&FlagLoop != 0 {
+		// `for v := x { ... }` is the loop `for { if v := x { ... } else { break } }`.
+		decl := p.tree.Nodes[node].B
+		at := p.tree.Nodes[decl].Span
+		leave := p.add(Node{Kind: NodeBreak, Span: at})
+		absent := p.add(Node{Kind: NodeBlock, Span: at, A: p.addList([]int32{leave})})
+		test := p.add(Node{Kind: NodeIf, Flag: FlagLoop, Span: source.Span{Start: at.Start, End: p.tree.Nodes[body].Span.End}, B: decl, C: body, D: absent})
+		p.tree.Nodes[node].B = 0
+		p.tree.Nodes[node].D = test
 	} else {
 		p.tree.Nodes[node].D = body
 	}
 	p.tree.Nodes[node].Span = p.span(start)
 	return node, true
+}
+
+// whilePresent reports whether the first part of a `for` header is the whole header of
+// a loop that runs while an optional holds a value: a short declaration that the block
+// of the loop follows. The second result is false when the `{` was meant to open a
+// composite literal, which has been reported.
+func (p *parser) whilePresent(expr int32, kind int) (bool, bool) {
+	n := p.tree.Nodes[expr]
+	if kind == simpleExpr || n.Kind != NodeAssign || n.Op != Define || p.tok().Kind != LeftBrace {
+		return false, true
+	}
+	if p.tree.ListLen(n.B) > 0 {
+		last := p.tree.ListAt(n.B, p.tree.ListLen(n.B)-1)
+		if k := p.tree.Nodes[last].Kind; (k == NodeIdent || k == NodeInstance) && p.literalInHeader(last, true) {
+			return true, false
+		}
+	}
+	return true, true
 }
 
 // forHeader parses what stands between `for` and the `{`, and returns a NodeFor or a
@@ -576,10 +610,16 @@ func (p *parser) forHeader(start int) (int32, bool) {
 			return expr, true
 		}
 		if !written(p.tok()) {
+			if is, ok := p.whilePresent(expr, kind); is {
+				return p.add(Node{Kind: NodeFor, Flag: FlagLoop, Span: p.span(start), B: expr}), ok
+			}
 			if kind != simpleExpr {
 				d := p.expected("`;`", "a loop that starts with a statement goes on with `;` and its condition")
 				d.Related = []diag.Label{{Span: p.tree.Nodes[expr].Span, Text: "this is a statement, not a condition"}}
 				d.Help = []string{full}
+				if n := p.tree.Nodes[expr]; n.Kind == NodeAssign && n.Op == Assign && p.tok().Kind == LeftBrace && p.tree.ListLen(n.A) == 1 && p.tree.ListLen(n.B) == 1 {
+					d.Help = append(d.Help, "a loop that runs while an optional holds a value declares its variable with `:=`, as in `for v := next() { ... }`")
+				}
 				p.fail(d)
 				return 0, false
 			}

@@ -1,0 +1,20 @@
+// A function that calls `yield` after it returned false, recovers the panic of that
+// check and returns, has swallowed a failed check. The loop finds that out when the
+// function returns, and panics in its turn: it does not go on as if nothing happened.
+package main
+
+func deaf(yield func(int) bool) {
+	defer func() {
+		recover()
+	}()
+	yield(1)
+	yield(2)
+}
+
+func main() {
+	for v := range deaf {
+		println(v)
+		break
+	}
+	println("not reached")
+}

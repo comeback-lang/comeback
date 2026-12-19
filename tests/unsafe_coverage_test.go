@@ -353,8 +353,9 @@ func TestEveryDecisionOfMilestone6HasItsCases(t *testing.T) {
 			continue
 		}
 		name := strings.TrimSuffix(filepath.Base(path), ".err")
-		// A case about a `//cb:build` line belongs to milestone 7.
-		if !named[name] && !enumNamed()[name] && !panicNamed()[name] {
+		// A case about a `//cb:build` line belongs to milestone 7, and one about an
+		// unsafe operation in the header of a loop of milestone 8 to that milestone.
+		if !named[name] && !enumNamed()[name] && !panicNamed()[name] && !genericNamed()[name] {
 			t.Errorf("the must-fail case %s (%s) belongs to no decision of the table of milestone 6", name, m[1])
 		}
 	}

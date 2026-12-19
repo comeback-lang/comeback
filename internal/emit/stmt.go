@@ -861,6 +861,12 @@ func (e *emitter) term(t mir.Term) {
 		}
 		e.resume(e.def("load ptr, ptr " + e.slotOfPanic()))
 	case mir.TermCall:
+		if at, ok := e.flight.at["rangeFailed"]; ok && at == t.Func {
+			// The call raises the panic of a loop over a function: it is a failed
+			// check, written where the loop stands.
+			e.requests(t.Span)
+			e.where(t.Span)
+		}
 		e.leaving(e.flight.panics.Crosses[t.Func], "", "void "+e.symbol(t.Func)+"("+strings.Join(e.arguments(t, 0), ", ")+")", t.Span, t.Unwind)
 		e.given(t)
 		e.line("br " + block(t.Then))

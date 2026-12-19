@@ -12,17 +12,27 @@ import (
 )
 
 func (c *checker) stmtList(list int32) {
-	for i := 0; i < c.tree.ListLen(list); i++ {
+	outer := c.after
+	count := c.tree.ListLen(list)
+	for i := 0; i < count; i++ {
+		c.after = 0
+		if i+1 < count {
+			c.after = c.tree.ListAt(list, i+1)
+		}
 		c.stmt(c.tree.ListAt(list, i))
 	}
+	c.after = outer
 }
 
 // stmt checks a statement, and keeps track of which statement is being checked: the
 // innermost one that is no block, which is what a fix puts in an `unsafe` block.
 func (c *checker) stmt(node int32) {
 	outer := c.inStmt
-	switch c.tree.Node(node).Kind {
-	case syntax.NodeBlock, syntax.NodeUnsafe, syntax.NodeLabeled:
+	n := c.tree.Node(node)
+	switch {
+	case n.Kind == syntax.NodeBlock || n.Kind == syntax.NodeUnsafe || n.Kind == syntax.NodeLabeled:
+	case n.Kind == syntax.NodeIf && n.Flag&syntax.FlagLoop != 0:
+		// What the parser made of `for v := x { ... }`: the statement is the loop.
 	default:
 		c.inStmt = node
 	}
@@ -164,7 +174,7 @@ func (c *checker) statement(node int32) {
 		if n.C != 0 {
 			c.header(n.C)
 		}
-		c.targets = append(c.targets, target{node: node, label: label, loop: true})
+		c.targets = append(c.targets, target{node: node, label: label, loop: true, fn: c.fn})
 		c.stmt(n.D)
 		c.leaveTarget()
 		c.closeScope()
@@ -396,6 +406,20 @@ func (c *checker) wholeWindow(l int32, x operand, value int32) bool {
 			Related: []diag.Label{{Span: c.span(o.Ident), Text: "`" + o.Name + "` is an `inout` slice: its elements can be written, its length cannot change"}},
 			Notes:   []string{"an `inout` slice stands for what the caller lent, a slice or a part of one: its length is the caller's, and the function sees it and does not change it"},
 			Help:    []string{"to walk the slice, keep a window of your own: `rest := " + o.Name + "` before the loop, then `rest = rest[" + c.cutText(c.strip(value)) + "]`; `" + o.Name + "` stays as the caller lent it"},
+		})
+		return true
+	}
+	if o.Loop {
+		// A variable of a loop over a function: the slice is lent by that function,
+		// which is where the word `var` would have to be written.
+		t := c.typeName(o.Type)
+		c.report(diag.Diagnostic{
+			Code:    diag.WindowLength,
+			Message: "`" + o.Name + "` is a window of a slice that the loop was lent, and cannot be given another value",
+			Primary: diag.Label{Span: c.span(l), Text: "this would change the length of the slice that `" + o.Name + "` is in this turn"},
+			Related: []diag.Label{{Span: c.span(o.Ident), Text: "the function that the loop ranges over lends `" + o.Name + "` as an `inout` slice: its elements can be written, its length cannot change"}},
+			Notes:   []string{"an `inout` slice is a window: what is lent may be a part of a slice, as in `&buf[4:]`, and a part cannot grow or shrink. A slice that is declared `inout var` is lent as the variable that owns it, and its length may change"},
+			Help:    []string{"to assign the elements, write them one by one, as in `" + o.Name + "[0] = ...`", "or let the function lend the variable that owns the slice: it declares the parameter of `yield` as `inout var " + t + "`"},
 		})
 		return true
 	}
@@ -1554,7 +1578,16 @@ func (c *checker) rangeStmt(node int32, label string) {
 			borrowing = false
 		}
 	} else {
+		// A loop over a function calls it: a literal there is called where it is
+		// written, and a method is not made a value of.
+		c.expect(n.B, useCalled)
 		x = c.expr(n.B)
+		c.useNode = 0
+		if c.overFunc(x) {
+			c.rangeFunc(node, label, x)
+			c.closeScope()
+			return
+		}
 		c.single(&x)
 	}
 	key, value := types.Invalid, types.Invalid
@@ -1605,11 +1638,20 @@ func (c *checker) rangeStmt(node int32, label string) {
 			c.mayBeAbsent(x, "a loop cannot range over `"+c.text(over)+"`, which "+c.lost(x.typ), false)
 		case c.enumAsNumber(x, over, diag.InvalidRange, "the count of a loop"):
 			// A member is no count: the loop would make values of the enum by adding.
+		case borrowing && T.Under(x.typ) == types.KindFunc:
+			c.report(diag.Diagnostic{
+				Code:    diag.BorrowMisplaced,
+				Message: "`range &" + c.text(over) + "` has no elements to borrow: `" + c.text(over) + "` is " + c.describe(x),
+				Primary: diag.Label{Span: c.ampSpan(over), Text: "`range &` lends the elements of an array, a slice or a map"},
+				Notes:   []string{"a loop over a function calls it, and the function says how it gives each value: lent for reading, lent with `inout` to be changed, or given away with `sink`"},
+				Fixes:   []diag.Fix{{Span: c.ampSpan(over), Replacement: "", Text: "remove the `&`"}},
+			})
+			borrowing = false
 		default:
 			d := diag.Diagnostic{
 				Code:    diag.InvalidRange,
 				Message: "`" + c.text(over) + "` is " + c.describe(x) + ", which a loop cannot range over",
-				Primary: diag.Label{Span: c.span(over), Text: "not a number, a string, an array, a slice or a map"},
+				Primary: diag.Label{Span: c.span(over), Text: "not a number, a string, an array, a slice, a map or a function"},
 			}
 			c.shapeless(&d, ranged, "a loop over a value", "~[]int", "")
 			c.report(d)
@@ -1750,7 +1792,7 @@ func (c *checker) rangeStmt(node int32, label string) {
 	if x.mode != modeInvalid && x.root != 0 && (T.Under(x.typ) == types.KindSlice || T.Under(x.typ) == types.KindMap) {
 		c.ranging = append(c.ranging, ranged{root: x.root, over: over, fn: c.fn, isMap: T.Under(x.typ) == types.KindMap})
 	}
-	c.targets = append(c.targets, target{node: node, label: label, loop: true})
+	c.targets = append(c.targets, target{node: node, label: label, loop: true, fn: c.fn})
 	c.stmt(n.C)
 	c.leaveTarget()
 	kept := []ranged{}
@@ -1877,7 +1919,7 @@ func (c *checker) switchStmt(node int32, label string) {
 			tag.mode = modeInvalid
 		}
 	}
-	c.targets = append(c.targets, target{node: node, label: label})
+	c.targets = append(c.targets, target{node: node, label: label, fn: c.fn})
 	seen := map[string]int32{}
 	defaultAt := int32(0)
 	cases := c.tree.ListLen(n.C)
@@ -2189,6 +2231,7 @@ func (c *checker) branch(node int32) {
 		if n.Kind == syntax.NodeBreak {
 			c.broken[t.node] = true
 		}
+		c.leavesThrough(t, n.Kind == syntax.NodeContinue)
 	}
 	if n.A == 0 {
 		for i := len(c.targets) - 1; i >= 0; i-- {
@@ -2332,7 +2375,10 @@ func (c *checker) returnStmt(node int32) {
 		})
 		return
 	}
-	f := c.info.Funcs[c.fn]
+	// In the body of a loop over a function, the function around the loop returns.
+	fn := c.returnsFrom()
+	c.returnsThrough(c.tree.ListLen(n.A) == 0)
+	f := c.info.Funcs[fn]
 	decl := c.tree.Node(f.Decl)
 	count, results := c.tree.ListLen(n.A), len(f.Results)
 	if f.Fails {
@@ -2367,7 +2413,7 @@ func (c *checker) returnStmt(node int32) {
 			Code:    diag.WrongResultCount,
 			Message: "this `return` gives no value, but " + f.shown() + " returns " + plural(results, "value"),
 			Primary: diag.Label{Span: n.Span, Text: "a value is missing"},
-			Related: []diag.Label{{Span: c.resultsSpan(c.fn), Text: f.shown() + " promises this"}},
+			Related: []diag.Label{{Span: c.resultsSpan(fn), Text: f.shown() + " promises this"}},
 		}
 		if rt := c.info.Objects[f.Results[0]].Type; results == 1 && c.info.Types.Kind(rt) == types.KindOptional {
 			d.Primary.Text = "a value, or `none`, is missing"
@@ -2380,7 +2426,7 @@ func (c *checker) returnStmt(node int32) {
 			Code:    diag.WrongResultCount,
 			Message: f.shown() + " has no result, but this `return` gives " + plural(count, "value"),
 			Primary: diag.Label{Span: values, Text: "unexpected"},
-			Related: []diag.Label{{Span: c.nameSpan(c.fn), Text: f.shown() + " is declared here without a result"}},
+			Related: []diag.Label{{Span: c.nameSpan(fn), Text: f.shown() + " is declared here without a result"}},
 		}
 		entry := !f.Method && (f.Name == "main" || f.Name == "init")
 		switch {
@@ -2403,7 +2449,7 @@ func (c *checker) returnStmt(node int32) {
 			x := c.expr(c.tree.ListAt(n.A, i))
 			c.returning, c.returningTo = 0, types.Invalid
 			before := x
-			c.assign(&x, c.info.Objects[f.Results[i]].Type, context, c.resultNode(c.fn, i))
+			c.assign(&x, c.info.Objects[f.Results[i]].Type, context, c.resultNode(fn, i))
 			c.noWindow(x, "returned")
 			c.given(before, &x, "returned")
 		}
@@ -2412,7 +2458,7 @@ func (c *checker) returnStmt(node int32) {
 		x := c.expr(value)
 		if x.mode == modeValue && T.Kind(x.typ) == types.KindTuple && T.Count(x.typ) == results {
 			for i := 0; i < results; i++ {
-				c.assignable(T.At(x.typ, i), c.info.Objects[f.Results[i]].Type, value, i, "result "+strconv.Itoa(i+1)+" of `"+c.text(value)+"`", "result "+strconv.Itoa(i+1)+" of "+f.shown(), c.resultNode(c.fn, i))
+				c.assignable(T.At(x.typ, i), c.info.Objects[f.Results[i]].Type, value, i, "result "+strconv.Itoa(i+1)+" of `"+c.text(value)+"`", "result "+strconv.Itoa(i+1)+" of "+f.shown(), c.resultNode(fn, i))
 			}
 			return
 		}
@@ -2433,7 +2479,7 @@ func (c *checker) returnStmt(node int32) {
 			Code:    diag.WrongResultCount,
 			Message: f.shown() + " returns " + plural(results, "value") + ", but this `return` gives " + gives,
 			Primary: diag.Label{Span: values, Text: gives},
-			Related: []diag.Label{{Span: c.resultsSpan(c.fn), Text: f.shown() + " promises " + plural(results, "value")}},
+			Related: []diag.Label{{Span: c.resultsSpan(fn), Text: f.shown() + " promises " + plural(results, "value")}},
 		})
 	default:
 		check()
@@ -2441,7 +2487,7 @@ func (c *checker) returnStmt(node int32) {
 			Code:    diag.WrongResultCount,
 			Message: f.shown() + " returns " + plural(results, "value") + ", but this `return` gives " + strconv.Itoa(count),
 			Primary: diag.Label{Span: values, Text: plural(count, "value")},
-			Related: []diag.Label{{Span: c.resultsSpan(c.fn), Text: f.shown() + " promises " + plural(results, "value")}},
+			Related: []diag.Label{{Span: c.resultsSpan(fn), Text: f.shown() + " promises " + plural(results, "value")}},
 		})
 	}
 }

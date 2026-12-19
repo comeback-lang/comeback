@@ -1,0 +1,21 @@
+// The function that a loop ranges over is held for the whole loop: the body does not
+// put another function in its place.
+package main
+
+func Count(to int) func(yield func(int) bool) {
+	return func(yield func(int) bool) {
+		for i := range to {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+func main() {
+	seq := Count(3)
+	for v := range seq {
+		seq = Count(5)
+		println(v)
+	}
+}

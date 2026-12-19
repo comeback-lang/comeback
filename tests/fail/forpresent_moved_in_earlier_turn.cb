@@ -1,0 +1,23 @@
+package main
+
+type Node struct {
+	v    int
+	next *Node?
+}
+
+func list(n int) *Node? {
+	var head *Node? = none
+	for i := n; i > 0; i-- {
+		head = new(Node{v: i, next: head})
+	}
+	return head
+}
+
+func main() {
+	cur := list(4)
+	sum := 0
+	for n := cur {
+		sum += n.v
+	}
+	println(sum)
+}

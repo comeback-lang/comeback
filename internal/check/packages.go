@@ -573,6 +573,10 @@ func (c *checker) notInPackage(node int32, q int32) {
 		c.gSel[node] = c.gAt[c.leftKey(o.Imported, name)]
 		return
 	}
+	if p.Held && p.Path == "iter" && name == "Pull" {
+		c.notYet(c.span(n.B), "sequences that are pulled one value at a time, with `iter.Pull`,", []string{"`iter.Pull` runs a sequence on a stack of its own, which this version of cb does not have; until then a sequence is used by a loop, or handed on to another function"})
+		return
+	}
 	d := diag.Diagnostic{
 		Code:    diag.NotInPackage,
 		Message: "package `" + o.Name + "` has no `" + name + "`",

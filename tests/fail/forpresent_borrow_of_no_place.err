@@ -1,0 +1,13 @@
+error[E0803]: `next()` is a value that no variable holds, so there is nothing to borrow
+  at fail/forpresent_borrow_of_no_place.cb:8:11
+  |
+8 |     for v := &next() {
+  |              ^ `&` borrows what is inside a variable, a field or an element
+  |
+note: a value that no variable holds is owned by its statement: what is inside it can be taken out as it is
+help: remove the `&`
+  |
+8 |     for v := &next() {
+  |              -
+
+cb: found 1 error; run `cb explain E0803` to read more about it

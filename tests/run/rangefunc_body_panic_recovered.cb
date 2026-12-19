@@ -1,0 +1,27 @@
+// A function that recovers a panic of the body and returns as if nothing happened is
+// stopped where the loop would go on: the panic is the body's, and the function that
+// is ranged over cannot swallow it.
+package main
+
+func safely(f func()) {
+	defer func() {
+		if recover() != none {
+			println("recovered in the function")
+		}
+	}()
+	f()
+}
+
+func swallow(yield func(int) bool) {
+	safely(func() {
+		yield(1)
+	})
+}
+
+func main() {
+	for v := range swallow {
+		println(v)
+		panic("the body panics")
+	}
+	println("not reached")
+}

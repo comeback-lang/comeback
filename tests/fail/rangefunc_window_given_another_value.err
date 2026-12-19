@@ -1,0 +1,13 @@
+error[E0806]: `row` is a window of a slice that the loop was lent, and cannot be given another value
+  at fail/rangefunc_window_given_another_value.cb:21:3
+   |
+20 |     for row := range t.Rows {
+   |         ~~~ the function that the loop ranges over lends `row` as an `inout` slice: its elements can be written, its length cannot change
+21 |         row = []int{0}
+   |         ^^^ this would change the length of the slice that `row` is in this turn
+   |
+note: an `inout` slice is a window: what is lent may be a part of a slice, as in `&buf[4:]`, and a part cannot grow or shrink. A slice that is declared `inout var` is lent as the variable that owns it, and its length may change
+help: to assign the elements, write them one by one, as in `row[0] = ...`
+help: or let the function lend the variable that owns the slice: it declares the parameter of `yield` as `inout var []int`
+
+cb: found 1 error; run `cb explain E0806` to read more about it

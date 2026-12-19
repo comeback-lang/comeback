@@ -1,0 +1,12 @@
+error[E0701]: `xs` cannot be passed to parameter `xs` of `keep`, which is `sink`: that would move it out of the variable `xs`, which the body of the loop borrows from the function around it
+  at fail/rangefunc_body_gives_away_variable_around.cb:12:8
+   |
+12 |         keep(xs)
+   |              ^^ a `[]int` is moved, not copied
+   |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: the body of a loop over a function is called by that function for every turn, so it cannot give away a variable of the function around the loop: the next turn would find nothing; this holds also where the body leaves the loop right after
+help: to store a copy of its own, write `clone(xs)`
+help: to take the value and leave another in its place, write `replace(&xs, ...)`
+
+cb: found 1 error; run `cb explain E0701` to read more about it

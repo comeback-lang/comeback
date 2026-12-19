@@ -1,0 +1,39 @@
+package main
+
+func one(yield func(int) bool) {
+	yield(1)
+}
+
+type Point struct {
+	x int
+}
+
+func main() {
+	xs := []int{1, 2}
+	for v := range xs {
+		println(v)
+	}
+	for v := xs {
+		println(v)
+	}
+	ages := map[string]int{"a": 1}
+	for k := ages {
+		println(k)
+	}
+	for c := "text" {
+		println(c)
+	}
+	for i := 10 {
+		println(i)
+	}
+	for v := one {
+		println(v)
+	}
+	ok := true
+	for b := ok {
+		println(b)
+	}
+	for p := (Point{x: 1}) {
+		println(p.x)
+	}
+}

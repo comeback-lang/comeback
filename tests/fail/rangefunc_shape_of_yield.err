@@ -1,0 +1,45 @@
+error[E0421]: a loop cannot range over `silent`, a function of the type `func(mutating func(int))`
+  at fail/rangefunc_shape_of_yield.cb:16:17
+   |
+16 |     for v := range silent {
+   |                    ^^^^^^ its `yield` returns nothing, and the body of a loop returns a `bool`: false says that the loop has ended, and the function must then return
+   |
+note: a loop ranges over a function that takes one parameter and returns nothing, as `func(yield func(V) bool)` is: the function calls `yield` with the value of each turn, and `yield` returns false when the loop has ended
+help: declare the parameter as `yield func(...) bool`, and return when a call of it gives false
+
+error[E0421]: a loop cannot range over `counts`, a function of the type `func(mutating func(int) int)`
+  at fail/rangefunc_shape_of_yield.cb:19:17
+   |
+19 |     for v := range counts {
+   |                    ^^^^^^ its `yield` returns an `int`, and the body of a loop returns a `bool`: false says that the loop has ended, and the function must then return
+   |
+note: a loop ranges over a function that takes one parameter and returns nothing, as `func(yield func(V) bool)` is: the function calls `yield` with the value of each turn, and `yield` returns false when the loop has ended
+help: declare the parameter as `yield func(...) bool`, and return when a call of it gives false
+
+error[E0421]: a loop cannot range over `three`, a function of the type `func(mutating func(int, int, int) bool)`
+  at fail/rangefunc_shape_of_yield.cb:22:17
+   |
+22 |     for v := range three {
+   |                    ^^^^^ its `yield` takes 3 values, and a loop has variables for at most two
+   |
+note: a loop ranges over a function that takes one parameter and returns nothing, as `func(yield func(V) bool)` is: the function calls `yield` with the value of each turn, and `yield` returns false when the loop has ended
+help: yield the values in a struct, and range over that
+
+error[E0421]: a loop cannot range over `promises`, a function of the type `func(Yield)`
+  at fail/rangefunc_shape_of_yield.cb:25:17
+   |
+25 |     for v := range promises {
+   |                    ^^^^^^^^ its parameter is a `Yield`, a function that changes nothing it captured, and the body of a loop changes the function around it: its variables, and where the loop stands
+   |
+note: a loop ranges over a function that takes one parameter and returns nothing, as `func(yield func(V) bool)` is: the function calls `yield` with the value of each turn, and `yield` returns false when the loop has ended
+help: write the type of the parameter as `func(int) bool`: a function type that is written as the type of a parameter is a `mutating func`
+
+error[E0421]: a loop cannot range over `many`, a function of the type `func(mutating func(...int) bool)`
+  at fail/rangefunc_shape_of_yield.cb:28:17
+   |
+28 |     for v := range many {
+   |                    ^^^^ its `yield` takes any number of values, and a loop has variables for at most two
+   |
+note: a loop ranges over a function that takes one parameter and returns nothing, as `func(yield func(V) bool)` is: the function calls `yield` with the value of each turn, and `yield` returns false when the loop has ended
+
+cb: found 5 errors; run `cb explain E0421` to read more about the first

@@ -360,8 +360,14 @@ func (c *checker) noValue(facts Facts, pr problem) {
 		d.Notes = append(d.Notes, "the move is written after the use and is done before it: every operand of a statement is worked out before the statement uses any of them")
 	}
 	switch {
+	case again && pr.here == pr.from && whileThere(c.header(move.span)):
+		d.Notes = append(d.Notes, "a loop that runs while `"+goneName+"` holds a value takes the value out before each turn, so each turn has to leave in `"+goneName+"` what the next one finds")
+		d.Help = []string{"give `" + goneName + "` a new value before the turn ends, or `none` to end the loop"}
 	case again:
 		d.Help = []string{"give `" + goneName + "` a new value before the turn ends, or move it once, outside the loop"}
+	case !goneHeld && whole && whileThere(c.header(move.span)):
+		d.Notes = append(d.Notes, "a loop that runs while `"+goneName+"` holds a value takes the value out before each turn, and ends when there is none: after the loop `"+goneName+"` holds nothing")
+		d.Help = []string{"give `" + goneName + "` a value after the loop, before it is used"}
 	case goneHeld:
 		d.Help = []string{"to look at what `" + goneName + "` holds and leave it there, borrow it: write `&" + goneName + "` where it is taken out"}
 	case !whole:
@@ -425,7 +431,7 @@ func (c *checker) givenTo(move site, gone mir.Place) (string, bool) {
 }
 
 // header returns what stands before a span on its line when that is the start of a
-// statement which unwraps a value into a new variable, as `if v := ` and
+// statement which unwraps a value into a new variable, as `if v := `, `for v := ` and
 // `switch v := `, and "" otherwise.
 func (c *checker) header(span source.Span) string {
 	if span.End <= span.Start {
@@ -445,7 +451,21 @@ func (c *checker) header(span source.Span) string {
 	if strings.HasPrefix(before, "if ") || strings.HasPrefix(before, "switch ") || strings.HasPrefix(before, "} else if ") {
 		return before
 	}
+	if strings.HasPrefix(before, "for ") {
+		// `for v := x {` runs while `x` holds a value; `for v := x; ...; ... {` is a
+		// loop with three clauses, whose first statement is a plain declaration.
+		rest := c.p.File.Line(line)[cut+len(before):]
+		if open := strings.Index(rest, "{"); open >= 0 && !strings.Contains(rest[:open], ";") {
+			return before
+		}
+	}
 	return ""
+}
+
+// whileThere reports whether what header returned is the start of a loop that runs
+// while an optional holds a value, `for v := `.
+func whileThere(before string) bool {
+	return strings.HasPrefix(before, "for ")
 }
 
 // restOfHeader returns what follows a span in the header of its statement, up to the
@@ -551,11 +571,12 @@ func (c *checker) neverGiven(pr problem, local mir.Local, root string, maybe boo
 	if maybe {
 		d.Notes = append(d.Notes, "the compiler follows every way through the function, and one that leaves "+root+" without a value is enough")
 	}
-	captured := false
+	captured, loop := false, false
 	for _, block := range c.f.Blocks {
 		for _, s := range block.Stmts {
 			if s.Kind == mir.StmtAssign && s.Rv == mir.RvClosure && s.Span.Start <= pr.span.Start && pr.span.End <= s.Span.End {
 				captured = true
+				loop = loop || (int(s.Func) < len(c.p.Funcs) && c.p.Funcs[s.Func].Loop)
 			}
 		}
 	}
@@ -566,11 +587,23 @@ func (c *checker) neverGiven(pr problem, local mir.Local, root string, maybe boo
 		d.Primary.Text = "the function literal uses " + root + " here, and " + root + " has no value yet"
 		d.Notes = append(d.Notes, "a function literal borrows the variables it uses where it is written, also one that it only assigns: the variable has to hold a value there")
 		d.Help = []string{"give " + root + " a value where it is declared, or let the function literal return the value and assign " + root + " from the call"}
+		if loop {
+			d.Message = root + " is used by the body of a loop over a function before it has a value"
+			d.Primary.Text = "the body of the loop uses " + root + " here, and " + root + " has no value yet"
+			d.Notes[len(d.Notes)-1] = "the body of a loop over a function borrows the variables it uses for the whole loop, also one that it only assigns: the variable has to hold a value where the loop starts"
+			d.Help = []string{"give " + root + " a value where it is declared"}
+		}
 		return d
 	}
 	switch {
 	case pr.how == howPart:
 		d.Help = []string{"give " + root + " a whole value first, with every part in it: `" + local.Name + " = " + T.String(local.Type) + "{...}`"}
+	case result && captured && loop && pr.how == howRead && local.Name != "_":
+		// The body of a loop assigns a result that holds nothing where the loop starts.
+		d.Message = root + " is used by the body of a loop over a function before it has a value"
+		d.Primary.Text = "the body of the loop uses " + root + " here, and " + root + " has no value where the loop starts"
+		d.Notes = append(d.Notes, "the body of a loop over a function borrows the variables it uses for the whole loop, also one that it only assigns: the variable has to hold a value where the loop starts")
+		d.Help = []string{"name the value where the body returns, as in `return " + T.String(local.Type) + "{...}`, or assign " + root + " before the loop"}
 	case result && local.Name == "_":
 		d.Help = []string{"give the value in every `return`, or give the result a name: nothing can be assigned to `_`"}
 	case result:

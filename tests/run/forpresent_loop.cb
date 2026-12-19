@@ -1,0 +1,96 @@
+// `for v := x { ... }` runs while an optional holds a value: `x` is computed before
+// each turn, `v` is what it holds, and the loop ends at the first turn that finds
+// nothing. The operand is any expression of an optional type: a call, a variable, a
+// map entry. With `_` the value is only asked for and stays where it is.
+package main
+
+type Node struct {
+	v    int
+	next *Node?
+}
+
+type Counter struct {
+	n int
+}
+
+func (c inout Counter) Next() int? {
+	if c.n >= 3 {
+		return none
+	}
+	c.n++
+	return c.n
+}
+
+func list(n int) *Node? {
+	var head *Node? = none
+	for i := n; i > 0; i-- {
+		head = new(Node{v: i, next: head})
+	}
+	return head
+}
+
+func pop(xs inout var []string) string? {
+	if len(xs) == 0 {
+		return none
+	}
+	last := xs[len(xs)-1]
+	xs = xs[:len(xs)-1]
+	return last
+}
+
+func main() {
+	c := Counter{}
+	for v := c.Next() {
+		println("turn", v)
+	}
+	// A list walked by taking each node out.
+	cur := list(4)
+	sum := 0
+	for n := cur {
+		sum += n.v
+		cur = take(&n.next)
+	}
+	println("sum", sum)
+	// The same list looked at where it is.
+	head := list(3)
+	count := 0
+	for _ := head {
+		count++
+		if count == 2 {
+			break
+		}
+	}
+	println("count", count)
+	// break, continue and a label.
+	words := []string{"a", "b", "skip", "c"}
+	out := ""
+outer:
+	for w := pop(&words) {
+		if w == "skip" {
+			continue
+		}
+		for i := range 3 {
+			if i == 1 {
+				continue outer
+			}
+			out += w
+		}
+	}
+	println(out, len(words))
+	// An optional variable of a copy type: the loop reads it anew each turn.
+	var left int? = 3
+	for k := left {
+		println("left", k)
+		if k == 1 {
+			left = none
+		} else {
+			left = k - 1
+		}
+	}
+	// A map entry.
+	m := map[string]int{"a": 1}
+	for v := m["a"] {
+		println("entry", v)
+		delete(m, "a")
+	}
+}

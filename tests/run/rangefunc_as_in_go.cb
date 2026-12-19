@@ -1,0 +1,192 @@
+// compat: go
+// Loops over functions, written so that the program is a Go program too: Go must print
+// the same. The loop variables are the parameters of `yield`, `break` and `continue`
+// reach the loops around the loop, also by a label, and a `return` in the body returns
+// from the function around the loop.
+package main
+
+import "iter"
+
+func upTo(yield func(int) bool) {
+	for i := range 5 {
+		if !yield(i) {
+			return
+		}
+	}
+}
+
+func count(n int) func(yield func(int) bool) {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+// fib is a sequence with a state of its own: a second loop goes on where the first
+// one stopped.
+func fib() iter.Seq[int] {
+	a, b := 0, 1
+	return func(yield func(int) bool) {
+		for {
+			if !yield(a) {
+				return
+			}
+			a, b = b, a+b
+		}
+	}
+}
+
+func pairs(yield func(int, string) bool) {
+	if !yield(1, "one") {
+		return
+	}
+	if !yield(2, "two") {
+		return
+	}
+	yield(3, "three")
+}
+
+func find(want int) int {
+	for i := range upTo {
+		if i == want {
+			return i * 2
+		}
+	}
+	return -1
+}
+
+func product() (int, string) {
+	for a := range upTo {
+		for b := range upTo {
+			if a*b == 6 {
+				return a + b, "found"
+			}
+		}
+	}
+	return 0, "none"
+}
+
+func labels() int {
+	n := 0
+outer:
+	for a := range upTo {
+		for b := range upTo {
+			if b > a {
+				continue outer
+			}
+			if a == 4 {
+				break outer
+			}
+			n += b
+		}
+	}
+	return n
+}
+
+func mixed() int {
+	n := 0
+	for i := 0; i < 3; i++ {
+		for v := range upTo {
+			if v == 2 {
+				break
+			}
+			if i == 1 {
+				continue
+			}
+			n += 10
+		}
+		n++
+	}
+loop:
+	for i := 0; i < 3; i++ {
+		for v := range upTo {
+			if v == i {
+				continue loop
+			}
+			if i == 2 {
+				break loop
+			}
+			n += 100
+		}
+	}
+	return n
+}
+
+// The deferred call runs when the function around the loop returns, also when it
+// returns from inside the body, and it sees the result.
+func deferred() (n int) {
+	defer func() {
+		n += 100
+	}()
+	for v := range upTo {
+		switch v {
+		case 0:
+			continue
+		case 1:
+			break
+		case 3:
+			return v
+		}
+		n += v
+	}
+	return -1
+}
+
+func main() {
+	sum := 0
+	for v := range upTo {
+		sum += v
+	}
+	println(sum)
+	for v := range upTo {
+		if v == 3 {
+			break
+		}
+		if v == 1 {
+			continue
+		}
+		println("v", v)
+	}
+	for range upTo {
+		sum++
+	}
+	println(sum)
+	for i := range count(3) {
+		println("count", i)
+	}
+	var last int
+	for last = range count(4) {
+	}
+	println("last", last)
+	numbers := fib()
+	for v := range numbers {
+		if v > 10 {
+			break
+		}
+		println("fib", v)
+	}
+	for v := range numbers {
+		if v > 60 {
+			break
+		}
+		println("goes on", v)
+	}
+	for k, name := range pairs {
+		println(k, name)
+		if k == 2 {
+			break
+		}
+	}
+	for k := range pairs {
+		println("key", k)
+	}
+	println(find(3), find(9))
+	a, s := product()
+	println(a, s)
+	println(labels())
+	println(mixed())
+	println(deferred())
+}

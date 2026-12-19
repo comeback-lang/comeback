@@ -1,0 +1,31 @@
+package main
+
+type Yield func(int) bool
+
+func silent(yield func(int)) {}
+
+func counts(yield func(int) int) {}
+
+func three(yield func(int, int, int) bool) {}
+
+func promises(yield Yield) {}
+
+func many(yield func(...int) bool) {}
+
+func main() {
+	for v := range silent {
+		println(v)
+	}
+	for v := range counts {
+		println(v)
+	}
+	for v := range three {
+		println(v)
+	}
+	for v := range promises {
+		println(v)
+	}
+	for v := range many {
+		println(v)
+	}
+}

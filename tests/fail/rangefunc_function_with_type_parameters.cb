@@ -1,0 +1,9 @@
+package main
+
+func Gen[T any](yield func(T) bool) {}
+
+func main() {
+	for v := range Gen {
+		println(v)
+	}
+}

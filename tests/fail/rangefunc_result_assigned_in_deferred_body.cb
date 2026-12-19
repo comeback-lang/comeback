@@ -1,0 +1,43 @@
+// In a deferred function literal, the body of a loop over a function borrows a named
+// result where the loop starts. One without a zero value may hold nothing there, when a
+// panic passed the function before it was assigned.
+package main
+
+type Guard struct {
+	name string
+}
+
+func (g inout Guard) cleanup() {
+	println("freed", g.name)
+}
+
+func three(yield func(int) bool) {
+	for i := range 3 {
+		if !yield(i) {
+			return
+		}
+	}
+}
+
+func check(n int) {
+	if n < 0 {
+		panic("negative")
+	}
+}
+
+func build(n int) (g Guard) {
+	defer func() {
+		for i := range three {
+			if i == 1 {
+				g = Guard{name: "set by the deferred call"}
+			}
+		}
+	}()
+	check(n)
+	return Guard{name: "returned"}
+}
+
+func main() {
+	g := build(1)
+	println(g.name)
+}

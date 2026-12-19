@@ -1,0 +1,14 @@
+error[E0812]: `f` is called by the loop for all its turns, and the body of the loop calls it too
+  at fail/rangefunc_loop_inside_loop_over_same_function.cb:4:17
+  |
+4 |     for a := range f {
+  |                    ^ the loop calls `f` here, and the call is over when the loop has ended
+5 |         for b := range f {
+  |                        ~ the body of the loop calls `f` here
+  |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: a loop over a function is one call of that function, which runs the body of the loop for every turn: what the call is lent stays lent until the loop has ended, and the body borrows the variables it uses for as long
+note: a call through a `mutating func` may change what the function captured, so it needs the function to itself for as long as it runs; a function parameter in the default mode is such a function, with the word or without it
+help: a function that is declared with a name, and one of a function type that is written without `mutating`, change nothing they captured: a loop over such a function may stand inside another loop over it
+
+cb: found 1 error; run `cb explain E0812` to read more about it

@@ -1,0 +1,17 @@
+error[E0810]: `xs` is changed by the body of the loop while `seq` captures it
+  at fail/rangefunc_body_changes_what_the_sequence_reads.cb:13:3
+   |
+ 6 |         for i := range xs {
+   |                        ~~ the function literal uses `xs` here
+  ...
+12 |     for v := range seq {
+   |                    ~~~ the loop uses `seq` here, and runs its body from inside that use
+13 |         xs = append(xs, v)
+   |         ^^ `xs` is changed here, by the body of the loop
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: a function literal that is only called, or lent to a call, borrows the variables it uses from the function around it: from where the literal is written to the last use of the function value
+note: a loop over a function is one call of that function, which runs the body of the loop for every turn: the body borrows the variables it uses until the loop has ended
+help: do this after the loop, where `seq` is no longer used
+
+cb: found 1 error; run `cb explain E0810` to read more about it

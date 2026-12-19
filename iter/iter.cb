@@ -1,0 +1,44 @@
+// Package iter has the types of the functions that a `range` loop ranges over. It is
+// part of comeback: cb holds it, and compiles it with a program that imports it.
+//
+// A loop over a function calls the function once, with the body of the loop as the
+// function `yield`. The function calls `yield` with the values of each turn, and
+// returns when a call of it gives false, which says that the loop has ended:
+//
+//	func Count(n int) iter.Seq[int] {
+//		return func(yield func(int) bool) {
+//			for i := range n {
+//				if !yield(i) {
+//					return
+//				}
+//			}
+//		}
+//	}
+//
+//	for i := range Count(3) {
+//		println(i)
+//	}
+//
+// How `yield` takes a value says what the loop may do with it. A parameter in the
+// default mode lends the value: the variable of the loop is the value where it is, to
+// read, and a copy for a copy type. The two types of this package are written so. A
+// function whose `yield` takes the value with `inout` lets the loop change it in
+// place, and one whose `yield` takes it with `sink` gives it to the loop; such a
+// function is ranged over without a type of this package.
+package iter
+
+// Seq is a function that hands the values of a sequence to `yield`, one with each
+// call, and stops when `yield` returns false. A loop with one variable ranges over
+// it. The values are lent to the loop, so a sequence can hand out what a container
+// holds without giving it away.
+//
+// A Seq may change what it captured when it is called, as a function that counts its
+// calls does, so a call of it needs the place that holds it to itself.
+type Seq[V any] mutating func(yield func(V) bool)
+
+// Seq2 is a function that hands pairs of values to `yield`, one pair with each call,
+// and stops when `yield` returns false. A loop with two variables ranges over it: the
+// keys and the values of a map, or the indices and the elements of a list.
+//
+// A Seq2 may change what it captured when it is called, as a Seq may.
+type Seq2[K any, V any] mutating func(yield func(K, V) bool)

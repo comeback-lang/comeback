@@ -1,0 +1,14 @@
+error[E0703]: `cur` is used after it was moved
+  at fail/forpresent_operand_used_after_loop.cb:23:15
+   |
+19 |     for n := cur {
+   |              ~~~ `cur` is moved here
+  ...
+23 |     println(sum, cur == none)
+   |                  ^^^^^^^^^^^ `cur` holds no value here
+   |
+note: a `*Node?` holds an owning pointer, which makes it a move type: each value has one owner, and a value that is moved is no longer where it was
+note: a loop that runs while `cur` holds a value takes the value out before each turn, and ends when there is none: after the loop `cur` holds nothing
+help: give `cur` a value after the loop, before it is used
+
+cb: found 1 error; run `cb explain E0703` to read more about it

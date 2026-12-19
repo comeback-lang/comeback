@@ -1,0 +1,14 @@
+error[E0810]: `l` is lent for writing while the body of the loop uses it
+  at fail/rangefunc_receiver_changed_by_method_ranged_over.cb:17:17
+   |
+17 |     for s := range l.Each {
+   |                    ^ `l` is lent for writing here: the call may change it
+18 |         s = s + "!"
+19 |         println(len(l.items))
+   |                     ~~~~~~~ the body of the loop uses `l.items` here
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: a loop over a function is one call of that function, which runs the body of the loop for every turn: what the call is lent stays lent until the loop has ended, and the body borrows the variables it uses for as long
+help: let the body work on what each turn hands it, gather in a variable that is declared before the loop what is to be done, and do that to `l` after the loop
+
+cb: found 1 error; run `cb explain E0810` to read more about it

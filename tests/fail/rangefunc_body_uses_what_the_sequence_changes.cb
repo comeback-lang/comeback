@@ -1,0 +1,30 @@
+package main
+
+func main() {
+	xs := []int{1, 2, 3}
+	total := 0
+	seq := func(yield func(int) bool) {
+		for i := range xs {
+			total++
+			if !yield(xs[i]) {
+				return
+			}
+		}
+	}
+	for v := range seq {
+		total += v
+	}
+	println(total)
+	strs := []string{"a", "b"}
+	each := func(yield func(_ inout string) bool) {
+		for i := range strs {
+			if !yield(&strs[i]) {
+				return
+			}
+		}
+	}
+	for s := range each {
+		s = s + "!"
+		println(len(strs))
+	}
+}

@@ -1,0 +1,22 @@
+package main
+
+type Node struct {
+	v    int
+	next *Node?
+}
+
+func list(n int) *Node? {
+	var head *Node? = none
+	for i := n; i > 0; i-- {
+		head = new(Node{v: i, next: head})
+	}
+	return head
+}
+
+func main() {
+	head := list(2)
+	for n := &head {
+		head = none
+		println(n.v)
+	}
+}

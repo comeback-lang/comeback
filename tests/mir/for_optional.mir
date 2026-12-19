@@ -1,0 +1,77 @@
+func main.next(_0 n ref int) (_1 int?) {
+    _2 bool
+    _3 int?
+    _4 int?
+b0:
+    _2 = _0 == 0
+    branch _2, b1, b2
+b1:
+    _3 = build none
+    _1 = _3
+    end _3
+    return
+b2:
+    _0 = _0 - 1
+    _4 = build some(_0)
+    _1 = _4
+    end _4
+    return
+b3:
+    goto b2
+b4:
+    unreachable
+}
+
+func main.drain(_0 n ref int) (_1 int) {
+    _2 sum int
+    _3 int?
+    _4 int
+    _5 v int
+    _6 int
+    _7 int
+b0:
+    _2 = 0
+    goto b1
+b1:
+    goto b2
+b2:
+    _3 = call main.next(&_0) -> b5
+b3:
+    goto b1
+b4:
+    _1 = _2
+    end _2
+    return
+b5:
+    switch _3 [none: b7, some: b6]
+b6:
+    _4 = _3.some
+    _5 = _4
+    end _3
+    _6 = _5
+    _7 = _2 + _6
+    _2 = _7
+    end _5
+    goto b8
+b7:
+    end _3
+    goto b4
+b8:
+    goto b3
+b9:
+    goto b8
+b10:
+    unreachable
+}
+
+func main.main() {
+    _0 n int
+    _1 int
+b0:
+    _0 = 3
+    _1 = call main.drain(&_0) -> b1
+b1:
+    println(_1)
+    end _0
+    return
+}

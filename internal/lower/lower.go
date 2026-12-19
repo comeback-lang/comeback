@@ -96,6 +96,9 @@ type lowerer struct {
 	order   []int32
 	loops   int
 	defers  int
+	// outs has, in the body of a loop over a function that a `return` leaves, the
+	// locals that the values of the `return` are given in (see rets).
+	outs []int32
 	// given has the results of each function, by its index, that its deferred literals are
 	// handed through holders, and held the holder of each in the function being lowered.
 	given map[int32][]int32
@@ -442,6 +445,7 @@ func (l *lowerer) signature(name string, cf check.Func, caps []capture) mir.Func
 		f.Kept = l.tree.Node(cf.EscapesAt).Span
 	}
 	f.Unsafe = cf.Unsafe
+	f.Loop = cf.Loop
 	f.NoPreempt, f.NoPanic = cf.NoPreempt, cf.NoPanic
 	f.UnsafeBlocks = l.blocksAt(f.Span)
 	// What a literal captures comes first: each is a place of the function around it,
@@ -567,6 +571,7 @@ func (l *lowerer) body(fi int32) {
 	l.caps = l.lits[fi]
 	l.holders, l.order, l.loops, l.defers = map[int32]int32{}, []int32{}, 0, 0
 	l.held = map[int32]int32{}
+	l.outs = []int32{}
 	at := len(l.caps)
 	for i, c := range l.caps {
 		if len(c.fields) == 0 {
@@ -633,8 +638,20 @@ func (l *lowerer) body(fi int32) {
 		l.check(mir.PanicInjected, mir.Operand{}, mir.Operand{}, span)
 	}
 	body := l.tree.Node(cf.Decl).C
+	if cf.Loop {
+		l.enterBody(cf, span)
+	}
+	for _, ret := range cf.Rets {
+		// What holds the values of a `return` in the body of a loop over a function
+		// holds nothing until then.
+		l.build(l.unseen(ret), mir.AltAbsent, []mir.Operand{}, span)
+	}
 	l.stmts(l.tree.Node(body).A)
 	end := source.Span{Start: l.tree.Node(body).Span.End - 1, End: l.tree.Node(body).Span.End}
+	if cf.Loop {
+		// The end of the body is the end of a turn: the loop goes on.
+		l.handBack(loopReady, true, end)
+	}
 	if cf.Fails && len(cf.Results) == 0 {
 		// Reaching the end of a function that returns nothing but an error is success.
 		l.succeed([]mir.Operand{}, end)

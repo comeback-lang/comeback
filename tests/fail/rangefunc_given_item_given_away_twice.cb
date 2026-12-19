@@ -1,0 +1,14 @@
+package main
+
+func rows(yield func(_ sink []int) bool) {
+	yield([]int{1})
+}
+
+func keep(xs sink []int) {}
+
+func main() {
+	for v := range rows {
+		keep(v)
+		keep(v)
+	}
+}

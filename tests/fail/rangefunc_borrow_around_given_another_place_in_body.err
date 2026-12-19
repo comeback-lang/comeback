@@ -1,0 +1,27 @@
+error[E0816]: `p` is a borrow of the function around the loop, and cannot be given another place in the body of a loop over a function
+  at fail/rangefunc_borrow_around_given_another_place_in_body.cb:21:3
+   |
+18 |     p := &xs[0]
+   |     ~ `p` is declared here, before the loop
+  ...
+21 |         p = &v[0]
+   |         ^ this would change what `p` refers to
+   |
+note: what a borrow refers to must outlive it, and cb checks that in the function that declares it; the body of a loop over a function is called by that function for every turn, which that check cannot follow
+help: to write the value that `p` borrows, assign without `&`
+help: or keep in a variable what says where `p` is to refer to, an index or a key, and give `p` its new value after the loop
+
+error[E0816]: `w` is a window of the function around the loop, and cannot be given other elements in the body of a loop over a function
+  at fail/rangefunc_borrow_around_given_another_place_in_body.cb:22:3
+   |
+19 |     w := xs[0:1]
+   |     ~ `w` is declared here, before the loop
+  ...
+22 |         w = v[0:1]
+   |         ^ this would change what `w` refers to
+   |
+note: what a window refers to must outlive it, and cb checks that in the function that declares it; the body of a loop over a function is called by that function for every turn, which that check cannot follow
+help: to look at other elements in the body of the loop, declare a window there: `mine := ...`
+help: or keep in a variable what says where `w` is to refer to, an index or a key, and give `w` its new value after the loop
+
+cb: found 2 errors; run `cb explain E0816` to read more about the first

@@ -1,0 +1,2 @@
+panic: in the body
+  at rangefunc_through_other_functions.cb:140:4, in main.panics.func2

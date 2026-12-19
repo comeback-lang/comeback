@@ -57,6 +57,9 @@ type loan struct {
 	// literal is set for what a deferred function literal uses of the function around
 	// it: the words for it speak of the literal, not of a call that was lent a value.
 	literal bool
+	// loop is set for what the body of a `range` loop over a function uses of the
+	// function around it: the words for it speak of the loop.
+	loop bool
 	// reach is set for a loanKeep of a borrow of the function, which a deferred call
 	// reaches where it is: the borrow is not given another place while the call waits.
 	reach bool
@@ -126,6 +129,9 @@ type access struct {
 	// captured is set for a place that a function literal takes for its function
 	// value: the words for it say so.
 	captured bool
+	// loop is set with captured when that literal is the body of a loop over a
+	// function.
+	loop bool
 	// by is where the statement names a function value that makes the access when it
 	// is called: the access itself is where that function value was made.
 	by source.Span
@@ -333,6 +339,8 @@ func (ls *loans) lent(s mir.Stmt) []loan {
 			l.via = viaDefer
 		} else if int(s.Func) >= 0 && int(s.Func) < len(ls.p.Funcs) && ls.p.Funcs[s.Func].Bound {
 			l.via = viaMethod
+		} else if int(s.Func) >= 0 && int(s.Func) < len(ls.p.Funcs) && ls.p.Funcs[s.Func].Loop {
+			l.loop = true
 		}
 		// The address of a variable that holds a window or a function value: the
 		// function reaches the variable where it is.
@@ -933,6 +941,7 @@ func (ls *loans) accesses(b int, j int) []access {
 			}
 			a.quiet = l.kind == loanKeep
 			a.captured = l.via == viaClosure
+			a.loop = l.loop
 			a.by = l.carrier
 			out = append(out, a)
 		}

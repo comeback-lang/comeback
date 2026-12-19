@@ -1,0 +1,20 @@
+error[E0421]: `one` yields 1 value on each turn, and this loop has 2 variables
+  at fail/rangefunc_more_variables_than_values.cb:12:9
+   |
+12 |     for a, b := range one {
+   |            ^ there is nothing for this variable
+   |                       ~~~ its `yield` is a `mutating func(int) bool`
+   |
+note: the variables of a loop over a function are the parameters of its `yield`, in their order
+
+error[E0421]: `ticks` yields no value, and this loop has 1 variable
+  at fail/rangefunc_more_variables_than_values.cb:15:6
+   |
+15 |     for a := range ticks {
+   |         ^ there is nothing for this variable
+   |                    ~~~~~ its `yield` is a `mutating func() bool`
+   |
+note: the variables of a loop over a function are the parameters of its `yield`, in their order
+help: write the loop without variables: `for range ticks { ... }`
+
+cb: found 2 errors; run `cb explain E0421` to read more about the first

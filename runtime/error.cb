@@ -7,7 +7,7 @@ package runtime
 // the two apart by it:
 //
 //	if r := recover() {
-//		if e, ok := r.(runtime.Error); ok {
+//		if e := r.(runtime.Error) {
 //			println("a check failed:", e.Error())
 //		}
 //	}
@@ -31,6 +31,13 @@ const (
 	checkTurn      = 10 // the check that a build for tests has at the start of a function
 	leadingText    = "runtime error: "
 	smallestNumber = "-9223372036854775808"
+)
+
+// The rules of a `range` loop over a function, as the compiler numbers them.
+const (
+	rangeAfterEnd   = 0 // the function called the body after the body returned false
+	rangeAfterPanic = 1 // the function called the body after the body panicked
+	rangeRecovered  = 2 // the function recovered a panic of the body, and returned
 )
 
 // A boundsError is an index or a bound outside what it is for.
@@ -78,6 +85,26 @@ func (e shiftError) Error() string { return leadingText + "negative shift amount
 
 // RuntimeError makes a shiftError an Error.
 func (e shiftError) RuntimeError() {}
+
+// A rangeError is a function that a `range` loop ranges over and that did not keep to
+// the rules of such loops: how is the rule, as the compiler numbers them.
+type rangeError struct {
+	how int
+}
+
+// Error names the rule.
+func (e rangeError) Error() string {
+	switch e.how {
+	case rangeAfterPanic:
+		return leadingText + "range function continued iteration after loop body panic"
+	case rangeRecovered:
+		return leadingText + "range function recovered a loop body panic and did not resume panicking"
+	}
+	return leadingText + "range function continued iteration after function for loop body returned false"
+}
+
+// RuntimeError makes a rangeError an Error.
+func (e rangeError) RuntimeError() {}
 
 // A makeError is a length or a capacity that `make` cannot give.
 type makeError struct {

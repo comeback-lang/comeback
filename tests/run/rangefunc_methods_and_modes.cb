@@ -1,0 +1,100 @@
+// Loops over methods and over functions whose `yield` has modes: `l.All` hands each
+// item on as it is, lent for the turn; `l.Each` lends each item to be changed where it
+// is; a `yield` with `sink` gives each item to the loop, which may keep it or return
+// it. A string is copied, so the loop variable of `l.All` is a variable like another.
+package main
+
+type List struct {
+	items []string
+}
+
+func (l List) All(yield func(int, string) bool) {
+	for i := range l.items {
+		if !yield(i, l.items[i]) {
+			return
+		}
+	}
+}
+
+func (l inout List) Each(yield func(_ inout string) bool) {
+	for i := range l.items {
+		if !yield(&l.items[i]) {
+			return
+		}
+	}
+}
+
+func give(yield func(_ sink []int) bool) {
+	for i := range 3 {
+		if !yield([]int{i, i * 2}) {
+			return
+		}
+	}
+}
+
+func collect() [][]int {
+	out := [][]int{}
+	for xs := range give {
+		out = append(out, xs)
+	}
+	return out
+}
+
+func keepOne() []int {
+	for xs := range give {
+		if xs[0] == 1 {
+			return xs
+		}
+	}
+	return []int{}
+}
+
+func find(l List, want string) int {
+	for i, s := range l.All {
+		if s == want {
+			return i
+		}
+	}
+	return -1
+}
+
+func longest(l List) string {
+	best := ""
+	for _, s := range l.All {
+		if len(s) > len(best) {
+			best = clone(s)
+		}
+	}
+	return best
+}
+
+// The body uses the variables of the function around the loop as its own: it reads
+// them, changes them and appends to them.
+func gather(l List) ([]string, int) {
+	long := []string{}
+	n := 0
+	for i, s := range l.All {
+		n += i
+		if len(s) > 1 {
+			long = append(long, s)
+		}
+		s = s + "?"
+		n += len(s)
+	}
+	return long, n
+}
+
+func main() {
+	l := List{items: []string{"a", "bcd", "ef"}}
+	println(find(l, "ef"), find(l, "zz"))
+	println(longest(l))
+	long, n := gather(l)
+	println(len(long), long[0], long[1], n)
+	println(len(collect()), keepOne()[1])
+	for s := range l.Each {
+		s = s + "!"
+	}
+	for _, s := range l.All {
+		println(s)
+	}
+}

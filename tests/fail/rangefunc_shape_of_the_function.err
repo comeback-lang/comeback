@@ -1,0 +1,52 @@
+error[E0421]: a loop cannot range over `two`, a function of the type `func(int, mutating func(int) bool)`
+  at fail/rangefunc_shape_of_the_function.cb:16:17
+   |
+16 |     for v := range two {
+   |                    ^^^ this function takes 2 parameters, and one that a loop ranges over takes one: the function `yield`, which the body of the loop becomes
+   |
+note: a loop ranges over a function that takes one parameter and returns nothing, as `func(yield func(V) bool)` is: the function calls `yield` with the value of each turn, and `yield` returns false when the loop has ended
+
+error[E0421]: a loop cannot range over `gives`, a function of the type `func(mutating func(int) bool) int`
+  at fail/rangefunc_shape_of_the_function.cb:19:17
+   |
+19 |     for v := range gives {
+   |                    ^^^^^ this function returns a value, and a loop has no place for what the function it ranges over returns
+   |
+note: a loop ranges over a function that takes one parameter and returns nothing, as `func(yield func(V) bool)` is: the function calls `yield` with the value of each turn, and `yield` returns false when the loop has ended
+help: to hand a value out of the loop, assign it to a variable that is declared before the loop
+
+error[E0421]: a loop cannot range over `plain`, a function of the type `func(int)`
+  at fail/rangefunc_shape_of_the_function.cb:22:17
+   |
+22 |     for v := range plain {
+   |                    ^^^^^ its parameter is an `int`, not a function: there is nothing the body of the loop could be passed as
+   |
+note: a loop ranges over a function that takes one parameter and returns nothing, as `func(yield func(V) bool)` is: the function calls `yield` with the value of each turn, and `yield` returns false when the loop has ended
+
+error[E0421]: a loop cannot range over `keeps`, a function of the type `func(_ sink func(int) bool)`
+  at fail/rangefunc_shape_of_the_function.cb:25:17
+   |
+25 |     for v := range keeps {
+   |                    ^^^^^ its parameter is taken with `sink`, and the body of a loop is only lent to be called: a function that is given away may be kept and called after the loop has ended
+   |
+note: a loop ranges over a function that takes one parameter and returns nothing, as `func(yield func(V) bool)` is: the function calls `yield` with the value of each turn, and `yield` returns false when the loop has ended
+help: declare the parameter without `sink`: a function parameter in the default mode is lent to be called
+
+error[E0421]: a loop cannot range over `changes`, a function of the type `func(_ inout func(int) bool)`
+  at fail/rangefunc_shape_of_the_function.cb:28:17
+   |
+28 |     for v := range changes {
+   |                    ^^^^^^^ its parameter is taken with `inout`, and the body of a loop is only lent to be called: the function could put another function in its place
+   |
+note: a loop ranges over a function that takes one parameter and returns nothing, as `func(yield func(V) bool)` is: the function calls `yield` with the value of each turn, and `yield` returns false when the loop has ended
+help: declare the parameter without `inout`: a function parameter in the default mode is lent to be called
+
+error[E0421]: a loop cannot range over `more`, a function of the type `func(...func(int) bool)`
+  at fail/rangefunc_shape_of_the_function.cb:31:17
+   |
+31 |     for v := range more {
+   |                    ^^^^ this function takes any number of arguments, and one that a loop ranges over takes one: the function `yield`, which the body of the loop becomes
+   |
+note: a loop ranges over a function that takes one parameter and returns nothing, as `func(yield func(V) bool)` is: the function calls `yield` with the value of each turn, and `yield` returns false when the loop has ended
+
+cb: found 6 errors; run `cb explain E0421` to read more about the first

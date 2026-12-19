@@ -1,0 +1,12 @@
+error[E0209]: variable `v` is declared and never used
+  at fail/forpresent_variable_never_used.cb:5:6
+  |
+5 |     for v := o {
+  |         ^ nothing reads `v`
+  |
+help: to ask only whether a value is there, compare with `none`
+  |
+5 |     for o != none {
+  |         ~~~~~~~~~
+
+cb: found 1 error; run `cb explain E0209` to read more about it

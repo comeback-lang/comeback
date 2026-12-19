@@ -1,0 +1,36 @@
+// A function that recovers a panic of the body and calls `yield` again is stopped
+// there. The failure is a `runtime.Error`, as every failed check of the run time is.
+package main
+
+import "runtime"
+
+func safely(f func()) {
+	defer func() {
+		if recover() != none {
+			println("recovered in the function")
+		}
+	}()
+	f()
+}
+
+func goesOn(yield func(int) bool) {
+	safely(func() {
+		yield(1)
+	})
+	yield(2)
+}
+
+func main() {
+	defer func() {
+		if r := recover() {
+			if e := r.(runtime.Error) {
+				println("a check failed:", e.Error())
+			}
+		}
+	}()
+	for v := range goesOn {
+		println(v)
+		panic("the body panics")
+	}
+	println("not reached")
+}

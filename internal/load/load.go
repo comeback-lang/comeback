@@ -196,6 +196,7 @@ type problem struct {
 type loader struct {
 	on       target.Target // what the program is built for, which decides its files
 	runtime  int           // the package `runtime` among the packages, or 0 before it has a place
+	iter     int           // the package `iter` among the packages, or 0 when nothing imports it
 	cwd      string
 	root     string // the directory of `cb.mod`, absolute; empty when there is none
 	module   string
@@ -600,6 +601,9 @@ func (l *loader) resolve(from int, at place, path string) int {
 	if path == runtimePath {
 		return l.runtimePackage()
 	}
+	if path == iterPath {
+		return l.iterPackage()
+	}
 	inModule := l.hasMod && (path == l.module || strings.HasPrefix(path, l.module+"/"))
 	// Two paths that differ only by case, or by the Unicode form of a letter, are two
 	// directories on one disk and one directory on another: a program never has both.
@@ -974,6 +978,7 @@ func distance(a string, b string) int {
 // finish puts the packages in the order they are initialized and reports what was
 // found on the way.
 func (l *loader) finish(target int, name string) (Program, []diag.Diagnostic) {
+	l.addIter()
 	l.addRuntime()
 	// Go's order since its version 1.21, which does not depend on how the files of a
 	// program are listed: the packages are sorted by import path, and the first one in
@@ -1050,7 +1055,7 @@ func (l *loader) finish(target int, name string) (Program, []diag.Diagnostic) {
 	prog := Program{Module: l.module, Packages: []Package{}, Target: position[target], name: name}
 	for _, p := range order {
 		from := l.pkgs[p]
-		out := Package{Path: from.path, Name: l.name(p), Dir: from.shown, Files: from.files, Left: from.left, Held: p == l.runtime, Imports: []Import{}, Deps: []int{}}
+		out := Package{Path: from.path, Name: l.name(p), Dir: from.shown, Files: from.files, Left: from.left, Held: p == l.runtime || (l.iter != 0 && p == l.iter), Imports: []Import{}, Deps: []int{}}
 		if out.Path == "" {
 			out.Path = out.Name
 		}

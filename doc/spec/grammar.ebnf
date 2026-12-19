@@ -323,7 +323,11 @@ TypeCaseClause  = TypeSwitchCase ":" StatementList .
 TypeSwitchCase  = "case" TypeList | "default" .
 TypeList        = PlainType { "," PlainType } .
 
-ForStmt     = "for" [ Condition | ForClause | RangeClause ] Block .
+// With a short declaration as its whole header, a "for" runs while an optional holds a
+// value: the declaration is made anew before each turn, and the loop ends at the
+// first turn that finds nothing.
+
+ForStmt     = "for" [ Condition | ShortVarDecl | ForClause | RangeClause ] Block .
 Condition   = Expression .
 ForClause   = [ SimpleStmt ] ";" [ Condition ] ";" [ SimpleStmt ] .
 RangeClause = [ ExpressionList "=" | IdentifierList ":=" ] "range" Expression .

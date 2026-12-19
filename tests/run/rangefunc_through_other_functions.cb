@@ -1,0 +1,164 @@
+// Loops over functions that go through other functions: a tree walked by a method that
+// calls itself, a function that hands on what another yields, sequences made of
+// sequences, a function literal in the body with loops and returns of its own. What
+// the function that is ranged over holds is freed, and its deferred calls run, when
+// the loop is left: by its end, by a `return` in the body, or by a panic in the body.
+package main
+
+import "iter"
+
+type Guard struct {
+	name string
+}
+
+func (g inout Guard) cleanup() {
+	println("  freed", g.name)
+}
+
+type Tree struct {
+	v     int
+	left  *Tree?
+	right *Tree?
+}
+
+func (t Tree) walk(yield func(int) bool) bool {
+	if l := &t.left {
+		if !l.walk(yield) {
+			return false
+		}
+	}
+	if !yield(t.v) {
+		return false
+	}
+	if r := &t.right {
+		if !r.walk(yield) {
+			return false
+		}
+	}
+	return true
+}
+
+func (t Tree) All(yield func(int) bool) {
+	t.walk(yield)
+}
+
+func upTo(yield func(int) bool) {
+	for i := range 5 {
+		if !yield(i) {
+			return
+		}
+	}
+}
+
+// A function that hands on what another yields.
+func evens(yield func(int) bool) {
+	for v := range upTo {
+		if v%2 == 0 && !yield(v) {
+			return
+		}
+	}
+}
+
+func Filter[V any](seq sink iter.Seq[V], keep sink func(V) bool) iter.Seq[V] {
+	return func(yield func(V) bool) {
+		for v := range seq {
+			if keep(v) && !yield(v) {
+				return
+			}
+		}
+	}
+}
+
+func Map[V any, W any](seq sink iter.Seq[V], f sink func(V) W) iter.Seq[W] {
+	return func(yield func(W) bool) {
+		for v := range seq {
+			if !yield(f(v)) {
+				return
+			}
+		}
+	}
+}
+
+// The function that is ranged over has a value to free and a deferred call: both are
+// done when the loop is left, before the function around the loop goes on.
+func guarded(yield func(int) bool) {
+	g := Guard{name: "guard of the sequence"}
+	defer println("  deferred in the sequence")
+	for i := range 3 {
+		if !yield(i) {
+			println("  the sequence was told to stop", g.name != "")
+			return
+		}
+	}
+}
+
+func leaves() (n int) {
+	defer func() {
+		println("  deferred around the loop sees", n)
+		n += 100
+	}()
+	own := Guard{name: "guard around the loop"}
+	for v := range guarded {
+		inner := Guard{name: "guard of the turn"}
+		if v == 1 {
+			return v + 10
+		}
+		println("  turn", v, inner.name != "", own.name != "")
+	}
+	return -1
+}
+
+// A function literal in the body has loops and returns of its own.
+func literals() int {
+	total := 0
+	for v := range upTo {
+		g := func(x int) int {
+			for w := range upTo {
+				if w == x {
+					return w * 10
+				}
+			}
+			return -1
+		}
+		total += g(v)
+	}
+	return total
+}
+
+// A panic in the body goes through the function that is ranged over, which frees what
+// it holds, and is recovered around the loop.
+func panics() (s string) {
+	defer func() {
+		if r := recover() {
+			if text := r.(string) {
+				s = "recovered: " + text
+			}
+		}
+	}()
+	for v := range guarded {
+		if v == 1 {
+			panic("in the body")
+		}
+	}
+	return "not reached"
+}
+
+func main() {
+	t := Tree{v: 4, left: new(Tree{v: 2, left: new(Tree{v: 1})}), right: new(Tree{v: 6})}
+	for v := range t.All {
+		if v > 4 {
+			break
+		}
+		println(v)
+	}
+	for v := range evens {
+		println("even", v)
+	}
+	squares := Map(Filter(iter.Seq[int](upTo), func(v int) bool { return v != 2 }), func(v int) int { return v * v })
+	for v := range squares {
+		println("square", v)
+	}
+	println(leaves())
+	println(literals())
+	println(panics())
+}

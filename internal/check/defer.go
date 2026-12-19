@@ -24,6 +24,16 @@ func (c *checker) deferStmt(node int32) {
 	n := c.tree.Node(node)
 	keyword := source.Span{Start: n.Span.Start, End: n.Span.Start + len("defer")}
 	inner := c.strip(n.A)
+	if c.inLoopBody() {
+		// The call would run when the function around the loop returns, which the
+		// body, a function of its own for the one that is ranged over, cannot arrange.
+		c.notYet(keyword, "`defer` statements in the body of a loop over a function", []string{"the call would run when the function around the loop returns; write the `defer` statement before the loop, or call the function where the body ends"})
+		x := c.expr(n.A)
+		if x.mode != modeNoValue {
+			c.discard(&x)
+		}
+		return
+	}
 	first := int32(len(c.info.Funcs))
 	before := c.deferring
 	if callee := c.strip(c.tree.Node(inner).A); c.tree.Node(inner).Kind == syntax.NodeCall && c.tree.Node(callee).Kind == syntax.NodeFuncLit {

@@ -1,0 +1,12 @@
+error[E0410]: `v[0]` is assigned, but the loop variable `v` is read only
+  at fail/rangefunc_item_written.cb:18:3
+   |
+17 |     for v := range s.All {
+   |         ~ `v` is the value where `s.All` has it: its `yield` takes the value in the default mode, which lends it for reading
+18 |         v[0] = len(v)
+   |         ^^^^ this would change what `s.All` lends for reading
+   |
+note: a slice is a move type, and the function that a loop ranges over lends each value as its `yield` says: only a `yield` that takes the value with `inout` lets the loop change it
+help: to change the values where they are, range over a function whose `yield` takes them with `inout`, as `func(yield func(_ inout []int) bool)` does
+
+cb: found 1 error; run `cb explain E0410` to read more about it

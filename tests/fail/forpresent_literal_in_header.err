@@ -1,0 +1,13 @@
+error[E0101]: a composite literal that starts with a type name needs parentheses here
+  at fail/forpresent_literal_in_header.cb:15:11
+   |
+15 |     for v := Source{left: 0}.Next() {
+   |              ^^^^^^^^^^^^^^^ this literal stands in the header of a statement
+   |
+note: in the header of an `if`, `for` or `switch` statement, a `{` after a name opens the block of the statement
+help: put the literal in parentheses
+   |
+15 |     for v := (Source{left: 0}).Next() {
+   |              +               +
+
+cb: found 1 error; run `cb explain E0101` to read more about it

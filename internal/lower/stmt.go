@@ -82,17 +82,7 @@ func (l *lowerer) statement(node int32) {
 	case syntax.NodeReturn:
 		l.returnStmt(node)
 	case syntax.NodeBreak, syntax.NodeContinue:
-		j, ok := l.jumps[l.info.Aux[node]]
-		if !ok {
-			broken("a `break` or `continue` without a statement to refer to")
-		}
-		l.ends(j.depth, n.Span)
-		if n.Kind == syntax.NodeBreak {
-			l.jump(j.exit, n.Span)
-		} else {
-			l.jump(j.next, n.Span)
-		}
-		l.dead()
+		l.leaveTo(n.Kind == syntax.NodeContinue, l.info.Aux[node], n.Span)
 	case syntax.NodeFallthrough:
 		l.ends(l.falls, n.Span)
 		l.jump(l.through, n.Span)
@@ -718,6 +708,10 @@ func (l *lowerer) turn(init int32, span source.Span, read source.Span) {
 }
 
 func (l *lowerer) rangeStmt(node int32) {
+	if body, ok := l.loopBodyOf(node); ok {
+		l.rangeFunc(node, body)
+		return
+	}
 	T := &l.info.Types
 	n := l.tree.Node(node)
 	span := n.Span
@@ -1085,14 +1079,19 @@ func (l *lowerer) switchStmt(node int32) {
 // returnStmt lowers a `return`. A named result that is returned in its own position stays
 // where it is (stays).
 func (l *lowerer) returnStmt(node int32) {
-	if l.fn >= 0 && l.info.Funcs[l.fn].Fails {
+	if l.fails() {
 		l.returnFailing(node)
 		return
 	}
 	n := l.tree.Node(node)
 	span := n.Span
 	count := l.tree.ListLen(n.A)
-	results := l.f.Results
+	if l.inBody() && count == 0 {
+		// The results as they stand, which the function around the loop has.
+		l.handBack(loopBare, false, span)
+		return
+	}
+	results := l.rets()
 	values := []mir.Operand{}
 	stays := make([]bool, len(results))
 	switch {

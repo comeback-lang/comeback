@@ -392,7 +392,7 @@ func (c *checker) breaks(ls loans, x clash) {
 		made.Text = "the function literal uses " + lent + " here"
 		if l.kind == loanExcl {
 			made.Text = "the function literal writes " + lent + " here"
-			if c.p.Types.Under(mir.PlaceType(c.p, c.f, l.place)) == types.KindFunc {
+			if c.p.Types.Under(mir.PlaceType(c.p, c.f, l.place)) == types.KindFunc && c.called(l) {
 				made.Text = "the function literal calls " + lent + " here"
 			}
 		}
@@ -637,7 +637,121 @@ func (c *checker) breaks(ls loans, x clash) {
 	if deferred && holder != "" && x.acc.how != accFree && !x.again && (d.Code == diag.UsedWhileLent || d.Code == diag.ChangedWhileBorrowed) {
 		c.deferredHolder(ls, &d, x, l, holder, maker, what, lent)
 	}
+	if l.via == viaClosure && l.loop {
+		c.loopWords(&d, l, what)
+	} else if x.acc.captured && x.acc.loop {
+		c.bodyWords(&d, x, whose)
+	}
 	c.diags = append(c.diags, d)
+}
+
+// bodyWords gives a message about a place that a function literal takes, while a
+// loan of it is in use, the words of a `range` loop over a function where the literal
+// is the body of such a loop. whose names what holds the loan.
+func (c *checker) bodyWords(d *diag.Diagnostic, x clash, whose string) {
+	reword := func(text string) string {
+		for _, pair := range [][2]string{
+			{" is captured by a function literal that writes it here", " is changed here, by the body of the loop"},
+			{" is captured by a function literal here", " is used here, by the body of the loop"},
+			{" is captured by a function literal that writes it", " is changed by the body of the loop"},
+			{" is captured by a function literal", " is used by the body of the loop"},
+		} {
+			text = strings.ReplaceAll(text, pair[0], pair[1])
+		}
+		return text
+	}
+	d.Message, d.Primary.Text = reword(d.Message), reword(d.Primary.Text)
+	for i, r := range d.Related {
+		if r.Span == x.use && strings.Contains(r.Text, " is used here") {
+			// The loop is where the body is made, and where what holds the loan is
+			// used: by the call that the loop is.
+			d.Related[i].Text = "the loop uses " + whose + " here, and runs its body from inside that use"
+		}
+	}
+	d.Notes = append(d.Notes, "a loop over a function is one call of that function, which runs the body of the loop for every turn: the body borrows the variables it uses until the loop has ended")
+	help := []string{}
+	for _, h := range d.Help {
+		switch {
+		case strings.HasPrefix(h, "do this after the loop, where "+whose+" is no longer used"), strings.HasPrefix(h, "use "+whose+" for the last time before this"):
+			help = append(help, "do this after the loop, where "+whose+" is no longer used")
+		case h == "or borrow again after the change":
+		default:
+			help = append(help, reword(h))
+		}
+	}
+	d.Help = help
+}
+
+// called reports whether a function literal that needs a function value to itself
+// has it called where it uses it, by a call, a loop or the function it passes it to,
+// and does not assign it: the text after the name tells the two apart.
+func (c *checker) called(l loan) bool {
+	after := strings.TrimLeft(c.text(source.Span{Start: l.span.End, End: l.span.End + 3}), " ")
+	return !strings.HasPrefix(after, "=") || strings.HasPrefix(after, "==")
+}
+
+// loopWords gives a message about what a function literal captured the words of a
+// `range` loop over a function, where the literal is the body of such a loop: the
+// program wrote a loop, and no literal. what is the place, as a message names it.
+func (c *checker) loopWords(d *diag.Diagnostic, l loan, what string) {
+	calls := c.p.Types.Under(mir.PlaceType(c.p, c.f, l.place)) == types.KindFunc && l.kind == loanExcl && c.called(l)
+	does := "changes"
+	if calls {
+		does = "calls"
+	}
+	reword := func(text string) string {
+		for _, pair := range [][2]string{
+			{"a function literal captures it for writing", "the body of the loop " + does + " it"},
+			{"a function literal captures it", "the body of the loop uses it"},
+			{"the function literal writes ", "the body of the loop changes "},
+			{"the function literal calls ", "the body of the loop calls "},
+			{"the function literal uses ", "the body of the loop uses "},
+			{"the function literal", "the body of the loop"},
+		} {
+			text = strings.ReplaceAll(text, pair[0], pair[1])
+		}
+		return text
+	}
+	d.Message, d.Primary.Text = reword(d.Message), reword(d.Primary.Text)
+	switch {
+	case calls && strings.HasSuffix(d.Primary.Text, " is lent for writing here"):
+		d.Message = what + " is called by the loop for all its turns, and the body of the loop calls it too"
+		d.Primary.Text = "the loop calls " + what + " here, and the call is over when the loop has ended"
+	case strings.HasSuffix(d.Primary.Text, " is lent for reading here"), strings.HasSuffix(d.Primary.Text, " is lent for writing here"):
+		d.Primary.Text += ", for the whole loop"
+	}
+	related := []diag.Label{}
+	for _, r := range d.Related {
+		if strings.HasPrefix(r.Text, "the function literal is used here") {
+			// The loop is where the body is used: there is nothing more to show.
+			continue
+		}
+		r.Text = reword(r.Text)
+		related = append(related, r)
+	}
+	d.Related = related
+	notes := []string{}
+	for _, note := range d.Notes {
+		if strings.HasPrefix(note, "a function literal that is only called, or lent to a call, borrows") {
+			note = "a loop over a function is one call of that function, which runs the body of the loop for every turn: what the call is lent stays lent until the loop has ended, and the body borrows the variables it uses for as long"
+		}
+		notes = append(notes, reword(note))
+	}
+	if calls {
+		notes = append(notes, "a call through a `mutating func` may change what the function captured, so it needs the function to itself for as long as it runs; a function parameter in the default mode is such a function, with the word or without it")
+	}
+	d.Notes = notes
+	help := []string{}
+	for _, h := range d.Help {
+		if strings.HasPrefix(h, "the call takes the function literal while ") {
+			h = "let the body work on what each turn hands it, gather in a variable that is declared before the loop what is to be done, and do that to " + what + " after the loop"
+			if calls {
+				h = "a function that is declared with a name, and one of a function type that is written without `mutating`, change nothing they captured: a loop over such a function may stand inside another loop over it"
+			}
+		}
+		help = append(help, reword(h))
+	}
+	d.Help = help
 }
 
 // deferredHolder gives the words of a message about a loan that a deferred call
@@ -1292,6 +1406,20 @@ func (c *checker) heldByLoop(x clash, l loan, what string, lent string) {
 	} else {
 		d.Notes = []string{"a `range` loop holds the slice it ranges over while it runs: the body of the loop may assign elements, and may not grow, shorten or replace the slice"}
 		d.Help = []string{"a loop that counts, `for i := 0; i < len(" + strings.Trim(lent, "`") + "); i++`, holds nothing: its body may change " + lent + " freely"}
+	}
+	if x.acc.captured && x.acc.loop && x.acc.how == accBorrowMut && what == lent {
+		// The body of a loop over a function, inside the loop that walks the place:
+		// nobody wrote a borrow, and what the body does may be what the loop allows.
+		d.Message = what + " cannot be changed by the body of a loop over a function inside a loop that ranges over it"
+		d.Primary.Text = "the body of the inner loop changes " + what + " here, and borrows all of " + what + " for writing until the inner loop ends"
+		d.Notes = append(d.Notes, "the body of a loop over a function borrows each variable it changes as a whole, for the whole loop, also where it changes only one element or entry")
+		if kind == "map" {
+			d.Help = []string{"gather in a variable that is declared before the inner loop what is to be done, and do that to " + what + " after the inner loop"}
+		} else {
+			help := []string{"borrow the element before the inner loop, as in `e := &" + strings.Trim(what, "`") + "[i]`, and change it through `e` in the body"}
+			help = append(help, "or let the outer loop count: "+d.Help[0])
+			d.Help = help
+		}
 	}
 	c.diags = append(c.diags, d)
 }

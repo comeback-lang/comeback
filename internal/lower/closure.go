@@ -75,6 +75,12 @@ func (l *lowerer) effective(cf check.Func) []capture {
 	T := &l.info.Types
 	all := []capture{}
 	for _, c := range cf.Captures {
+		if c.Node == 0 {
+			// A variable that no name reaches, which the body of a loop over a
+			// function takes whole (see check.Func.State).
+			all = append(all, capture{obj: c.Obj, fields: []int32{}, node: cf.Decl})
+			continue
+		}
 		obj, fields := l.capturedPlace(c.Node)
 		all = append(all, capture{obj: obj, fields: fields, node: c.Node})
 	}

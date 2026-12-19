@@ -1,0 +1,21 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      For loop
+        body: If loop
+          condition: Assign :=
+            left:
+              Ident v
+            right:
+              Call
+                function: Ident next
+          then: Block
+            ExprStmt
+              Call
+                function: Ident use
+                arguments:
+                  Ident v
+          else: Block
+            Break

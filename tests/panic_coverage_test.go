@@ -196,7 +196,8 @@ func TestEveryDecisionOfMilestone7HasItsCases(t *testing.T) {
 		if m == nil || m[1] < "E1300" || m[1] >= "E1400" {
 			continue
 		}
-		if name := strings.TrimSuffix(filepath.Base(path), ".err"); !named[name] {
+		// A case about a loop over a function in a deferred call belongs to milestone 8.
+		if name := strings.TrimSuffix(filepath.Base(path), ".err"); !named[name] && !genericNamed()[name] {
 			t.Errorf("the must-fail case %s (%s) belongs to no decision of the table of milestone 7", name, m[1])
 		}
 	}

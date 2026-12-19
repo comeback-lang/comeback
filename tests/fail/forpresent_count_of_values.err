@@ -1,0 +1,17 @@
+error[E0411]: a loop that runs while a value is there takes one value, and here are 2
+  at fail/forpresent_count_of_values.cb:5:14
+  |
+5 |     for a, b := o, o {
+  |                 ^^^^ 2 values
+  |
+note: `for v := x { ... }` looks at one optional before each turn, and runs the turn when it holds a value
+help: to declare the variables of a loop with a condition, end the declaration with `;` and go on with the condition and a second `;`, as in `for i, j := 0, n; i < j; i++ { ... }`
+
+error[E0411]: `o` holds 1 value, but there are 2 names on the left
+  at fail/forpresent_count_of_values.cb:8:14
+  |
+8 |     for a, b := o {
+  |         ~~~~ 2 names
+  |                 ^ this is an `int`, or nothing
+
+cb: found 2 errors; run `cb explain E0411` to read more about the first

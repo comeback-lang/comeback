@@ -1,0 +1,16 @@
+package main
+
+func main() {
+	xs := []int{1, 2, 3}
+	seq := func(yield func(int) bool) {
+		for i := range xs {
+			if !yield(xs[i]) {
+				return
+			}
+		}
+	}
+	for v := range seq {
+		xs = append(xs, v)
+	}
+	println(len(xs))
+}

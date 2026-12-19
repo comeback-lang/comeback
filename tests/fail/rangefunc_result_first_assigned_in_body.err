@@ -1,0 +1,14 @@
+error[E0704]: `g` is used by the body of a loop over a function before it has a value
+  at fail/rangefunc_result_first_assigned_in_body.cb:25:4
+   |
+22 | func find() (g Guard) {
+   |              ~ `g` is declared here without a value
+  ...
+25 |             g = Guard{name: "found"}
+   |             ^ the body of the loop uses `g` here, and `g` has no value where the loop starts
+   |
+note: `Guard` has a cleanup method, which only ever sees a value that the program made: the type has no zero value, so `g` holds nothing until it is assigned
+note: the body of a loop over a function borrows the variables it uses for the whole loop, also one that it only assigns: the variable has to hold a value where the loop starts
+help: name the value where the body returns, as in `return Guard{...}`, or assign `g` before the loop
+
+cb: found 1 error; run `cb explain E0704` to read more about it

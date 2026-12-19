@@ -1,0 +1,11 @@
+package main
+
+func next() []int? {
+	return none
+}
+
+func main() {
+	for v := &next() {
+		println(len(v))
+	}
+}

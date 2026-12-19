@@ -1,0 +1,13 @@
+error[E0703]: `v` is used after it was moved
+  at fail/rangefunc_given_item_given_away_twice.cb:12:8
+   |
+11 |         keep(v)
+   |              ~ `v` is moved here
+12 |         keep(v)
+   |              ^ `v` holds no value here
+   |
+note: a slice is a move type: each value has one owner, and a value that is moved is no longer where it was
+help: to keep `v`, move a copy of it: `clone(v)`
+help: a function that only reads a value borrows it: a parameter without `sink` leaves `v` with its caller
+
+cb: found 1 error; run `cb explain E0703` to read more about it

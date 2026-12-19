@@ -55,14 +55,6 @@ error[E0910]: `hiddenBox` is not exported by package `sets`
 note: a package decides what the rest of the program may use by the first letter of each name: upper case is exported, lower case is not
 help: use what the package exports; to use this type from other packages, name it `HiddenBox` where it is declared
 
-error[E0199]: type arguments are not supported yet
-  at fail/type_argument_in_another_package/main.cb:18:22
-   |
-18 |     var f sets.hiddenBox[int]
-   |                         ^^^^^ not supported by this version of cb
-   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-
 error[E0910]: `hidden` is not exported by package `sets`
   at fail/type_argument_in_another_package/main.cb:19:7
    |
@@ -76,4 +68,4 @@ error[E0910]: `hidden` is not exported by package `sets`
 note: a package decides what the rest of the program may use by the first letter of each name: upper case is exported, lower case is not
 help: use what the package exports; to use this function from other packages, name it `Hidden` where it is declared
 
-cb: found 7 errors; run `cb explain E1403` to read more about the first
+cb: found 6 errors; run `cb explain E1403` to read more about the first

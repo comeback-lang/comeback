@@ -63,6 +63,13 @@ func (c *checker) call(node int32) operand {
 	c.expect(n.A, useCalled)
 	f := c.expr(n.A)
 	c.useNode = 0
+	return c.callAs(node, f)
+}
+
+// callAs checks a call whose function has been read as f. A `range` loop over a
+// function is such a call: the loop has read what it ranges over to see what it is.
+func (c *checker) callAs(node int32, f operand) operand {
+	n := c.tree.Node(node)
 	switch f.mode {
 	case modeInvalid:
 		c.rest(n.B, 0)
@@ -625,6 +632,12 @@ func (c *checker) frozen(node int32, root int32, action string) {
 		Primary: diag.Label{Span: c.span(node), Text: "this would change what the caller lent"},
 		Related: []diag.Label{{Span: c.span(o.Ident), Text: "`" + o.Name + "` is declared in the default mode, which borrows it for reading"}},
 		Notes:   []string{c.moves(o.Type) + ", and a " + what + " of a move type is lent by the caller; only the mode `inout` lets the function change it"},
+	}
+	if o.Loop {
+		by := c.rangedBy(root)
+		d.Primary.Text = "this would change what " + by + " lends for reading"
+		d.Related = []diag.Label{{Span: c.span(o.Ident), Text: "`" + o.Name + "` is the value where " + by + " has it: its `yield` takes the value in the default mode, which lends it for reading"}}
+		d.Notes = []string{c.moves(o.Type) + ", and the function that a loop ranges over lends each value as its `yield` says: only a `yield` that takes the value with `inout` lets the loop change it"}
 	}
 	f := c.info.Funcs[o.Func]
 	if f.Recv == root {

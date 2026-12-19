@@ -1,0 +1,13 @@
+error[E0812]: `s` is lent for reading while the body of the loop changes it
+  at fail/rangefunc_body_changes_what_the_loop_lends.cb:21:17
+   |
+21 |     for v := range s.All {
+   |                    ^ `s` is lent for reading here, for the whole loop
+22 |         s.Add(clone(v))
+   |         ~ the body of the loop changes `s` here
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: a loop over a function is one call of that function, which runs the body of the loop for every turn: what the call is lent stays lent until the loop has ended, and the body borrows the variables it uses for as long
+help: let the body work on what each turn hands it, gather in a variable that is declared before the loop what is to be done, and do that to `s` after the loop
+
+cb: found 1 error; run `cb explain E0812` to read more about it

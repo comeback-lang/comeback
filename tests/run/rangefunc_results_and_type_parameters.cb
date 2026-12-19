@@ -1,0 +1,118 @@
+// What a `return` in the body of a loop over a function returns: the value of a
+// function that can fail, and its error by `or return`; an optional; results with
+// names, by their names and by a `return` without values. Then loops in functions with
+// type parameters: over a function type written out, over a type parameter whose core
+// type is a function type, and with a variable that is assigned and not declared.
+package main
+
+type Err struct {
+	why string
+}
+
+func (e Err) Error() string { return e.why }
+
+func words(yield func(string) bool) {
+	for _, w := range []string{"alpha", "beta", "gamma"} {
+		if !yield(w) {
+			return
+		}
+	}
+}
+
+func parse(s string) int ! Err {
+	if s == "beta" {
+		return Err{why: "no beta"}
+	}
+	return len(s)
+}
+
+func total(stop string) int ! Err {
+	n := 0
+	for w := range words {
+		if w == stop {
+			return n
+		}
+		n += parse(w) or return
+	}
+	return n
+}
+
+func first(prefix string) string? {
+	for w := range words {
+		if len(w) > 0 && w[0] == prefix[0] {
+			return clone(w)
+		}
+	}
+	return none
+}
+
+func named() (n int, s string) {
+	for w := range words {
+		n += len(w)
+		if w == "beta" {
+			s = "stopped"
+			return
+		}
+	}
+	return n, "all"
+}
+
+func named2() (n int, s string) {
+	for w := range words {
+		if w == "gamma" {
+			return 7, clone(w)
+		}
+	}
+	return
+}
+
+func Seq[T any](xs sink []T) func(yield func(T) bool) {
+	return func(yield func(T) bool) {
+		for i := range xs {
+			if !yield(xs[i]) {
+				return
+			}
+		}
+	}
+}
+
+func Sum[T int | float64](seq func(yield func(T) bool)) T {
+	var sum T
+	for v := range seq {
+		sum += v
+	}
+	return sum
+}
+
+func Has[T comparable, F ~func(yield func(T) bool)](seq F, want T) bool {
+	for v := range seq {
+		if v == want {
+			return true
+		}
+	}
+	return false
+}
+
+func main() {
+	a := total("gamma") or e { println("error:", e.why); -1 }
+	b := total("alpha") or e { println("error:", e.why); -1 }
+	println(a, b)
+	if w := first("g") {
+		println(w)
+	}
+	if _ := first("z") {
+		println("found z")
+	}
+	n, s := named()
+	println(n, s)
+	n, s = named2()
+	println(n, s)
+	println(Sum(Seq([]int{1, 2, 3})), Sum(Seq([]float64{1.5, 2.5})))
+	println(Has(Seq([]string{"x", "y"}), "y"), Has(Seq([]int{1}), 2))
+	var k int
+	var count int
+	for k = range Seq([]int{4, 5, 6}) {
+		count++
+	}
+	println(k, count)
+}

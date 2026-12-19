@@ -1,0 +1,21 @@
+package main
+
+type List struct {
+	items []string
+}
+
+func (l inout List) Each(yield func(_ inout string) bool) {
+	for i := range l.items {
+		if !yield(&l.items[i]) {
+			return
+		}
+	}
+}
+
+func main() {
+	l := List{items: []string{"a"}}
+	for s := range l.Each {
+		s = s + "!"
+		println(len(l.items))
+	}
+}

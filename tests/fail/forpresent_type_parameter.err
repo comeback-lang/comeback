@@ -1,0 +1,12 @@
+error[E0503]: `next` is of the type parameter `T`, and a value of a type parameter is not asked whether it is there
+  at fail/forpresent_type_parameter.cb:4:11
+  |
+3 | func Drain[T any](next T) {
+  |            ~ `T` is declared here, with the constraint `any`
+4 |     for v := next {
+  |              ^^^^ `for v := x` runs while an optional holds a value
+  |
+note: `T` may stand for an optional type and for one that is none, and the function is checked once, for every type `T` may stand for: in it a `T` is one value, whatever it holds
+help: a loop with a condition declares its variables before a `;`, as in `for i := 0; i < n; i++ { ... }`
+
+cb: found 1 error; run `cb explain E0503` to read more about it

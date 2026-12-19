@@ -1,0 +1,16 @@
+// A function that calls `yield` again after it returned false is stopped: the loop was
+// left, and its body does not run again.
+package main
+
+func again(yield func(int) bool) {
+	yield(1)
+	yield(2)
+}
+
+func main() {
+	for v := range again {
+		println(v)
+		break
+	}
+	println("not reached")
+}

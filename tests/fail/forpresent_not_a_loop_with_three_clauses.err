@@ -1,0 +1,23 @@
+error[E0703]: `xs` is used after it was moved
+  at fail/forpresent_not_a_loop_with_three_clauses.cb:11:14
+   |
+ 8 |     for q := xs; len(q) > 5; {
+   |              ~~ `xs` is moved here
+  ...
+11 |     println(len(xs))
+   |                 ^^ `xs` holds no value here
+   |
+note: a slice is a move type: each value has one owner, and a value that is moved is no longer where it was
+help: to keep `xs`, move a copy of it: `clone(xs)`
+help: use `xs` before it is moved, or read the value afterwards from where it went
+
+error[E0703]: `ys` is used after it was moved in an earlier turn of the loop
+  at fail/forpresent_not_a_loop_with_three_clauses.cb:15:13
+   |
+15 |             for q := ys; len(q) > 5; {
+   |                      ^^ `ys` is moved here, and a later turn of the loop comes here again
+   |
+note: a slice is a move type: each value has one owner, and a value that is moved is no longer where it was
+help: give `ys` a new value before the turn ends, or move it once, outside the loop
+
+cb: found 2 errors; run `cb explain E0703` to read more about the first

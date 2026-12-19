@@ -1,0 +1,13 @@
+error[E0801]: `range &one` has no elements to borrow: `one` is of type `func(mutating func(int) bool)`
+  at fail/rangefunc_borrowed_operand.cb:8:17
+  |
+8 |     for v := range &one {
+  |                    ^ `range &` lends the elements of an array, a slice or a map
+  |
+note: a loop over a function calls it, and the function says how it gives each value: lent for reading, lent with `inout` to be changed, or given away with `sink`
+help: remove the `&`
+  |
+8 |     for v := range &one {
+  |                    -
+
+cb: found 1 error; run `cb explain E0801` to read more about it

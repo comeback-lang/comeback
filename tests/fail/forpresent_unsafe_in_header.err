@@ -1,0 +1,13 @@
+error[E1003]: `*p` reaches through a raw pointer, which only an `unsafe` block may do
+  at fail/forpresent_unsafe_in_header.cb:17:16
+   |
+17 |     for v := next(*p) { println(v) }
+   |                   ^^ `p` is an `unsafe.Ptr[int]`: the compiler cannot check what it points at
+   |
+note: the compiler does not know what is behind a raw pointer: that the storage is still there, that it holds a value of the type, and that nothing else is using it is for the program to get right. An `unsafe` block marks where it does
+help: put the statement in an `unsafe` block
+   |
+17 |     unsafe { for v := next(*p) { println(v) } }
+   |     ++++++++                                  +
+
+cb: found 1 error; run `cb explain E1003` to read more about it

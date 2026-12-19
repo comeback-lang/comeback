@@ -167,6 +167,10 @@ type Object struct {
 	From   int32
 	Source int32
 	Used   bool // a local variable whose value is read somewhere
+	// Loop is set for a variable of a `range` loop over a function. It is a parameter
+	// of the function that the body of the loop is, in the mode that the function
+	// which is ranged over gives the value in.
+	Loop bool
 	// Lit is, for a local that is declared from a function literal, the index of the
 	// literal in Info.Funcs plus one. While the local is only called, or lent to a
 	// function parameter, the literal borrows what it captured.
@@ -330,6 +334,28 @@ type Func struct {
 	Open  bool
 	Live  bool
 	Asked int32
+	// Loop is set for the function that the body of a `range` loop over a function
+	// is: a literal that is lent to the call of what the loop ranges over, with the
+	// variables of the loop as its parameters. Its Decl is the NodeFuncLit that the
+	// parser made of the body, and Range is the loop. State is a variable of the
+	// function around the loop that no name reaches, an `int` that says how the body
+	// was left; the body captures it.
+	//
+	// Exits lists the ways out of the body that go further than the loop: a `break`
+	// or a `continue` of a statement around it. Returns is set where a `return` in
+	// the body, or in the body of such a loop inside it, leaves the function around
+	// them with values, and Bare where one leaves it with the results as they stand.
+	// That function has Rets: variables that no name reaches, which hold the values
+	// of such a `return` on their way out. There is one for each result, an optional
+	// of its type, and one for the whole result of a function that can fail. Every
+	// body on the way captures them.
+	Loop    bool
+	Range   int32
+	State   int32
+	Exits   []Exit
+	Returns bool
+	Bare    bool
+	Rets    []int32
 	// Stood is set for a template whose body is followed on stand in types, once for
 	// the function. StandIn is set for the entries that are made for that: see
 	// StandInBody and StandInReached. No code is made for them.
@@ -340,6 +366,13 @@ type Func struct {
 	// for the stand in, which is that type itself. Code is made for it, and its body
 	// is followed among the stand ins too.
 	Built bool
+}
+
+// Exit is a `break` or a `continue` in the body of a loop over a function that
+// refers to a statement around the loop.
+type Exit struct {
+	Continue bool  // `continue`; otherwise `break`
+	Target   int32 // the statement it refers to
 }
 
 // Template reports whether a function is declared with type parameters: checked as it
@@ -595,7 +628,8 @@ type scope struct {
 type target struct {
 	node  int32 // the statement
 	label string
-	loop  bool // a `for` statement; otherwise a `switch`
+	loop  bool  // a `for` statement; otherwise a `switch`
+	fn    int32 // the function the statement is written in
 }
 
 type label struct {
@@ -662,6 +696,8 @@ type checker struct {
 	inStmt      int32
 	crossedIn   int32
 	refusedName map[int32]bool
+	// after is the statement that follows the one being checked in its list, or 0.
+	after int32
 
 	// State of the function whose body is being checked.
 	// fn is the function being checked, an index into info.Funcs. Outside a function
@@ -972,6 +1008,9 @@ type checker struct {
 	wantOpen   []types.Type
 	wantFor    string
 	litFor     map[int32]string
+	// loopOf has, for the NodeFuncLit that the parser made of the body of a `range`
+	// loop, the loop, once it is known to range over a function.
+	loopOf map[int32]int32
 	// methodOf gives, for a method of an interface type that type arguments made, the
 	// function that uses of it are checked against (see methodFor).
 	methodOf map[methodAs]int32
@@ -1153,7 +1192,7 @@ func checkAll(tree syntax.Tree, packages []Package, imports []Import, goal int, 
 	copy(nodes, tree.Nodes)
 	tree.Nodes = nodes
 	tree.Names = tree.Names.Clone()
-	c := checker{tree: tree, fn: -1, enums: map[int32][]int32{}, bases: map[int32]types.Type{}, circled: map[int32]bool{}, basing: map[int32]bool{}, importOf: map[int32]int32{}, refusedName: map[int32]bool{}, copiedPlace: map[int32]bool{}, unsure: map[int32]bool{}, uses: map[int32][]int32{}, broken: map[int32]bool{}, embedded: map[int32]bool{}, namedAs: map[int32]types.Type{}, stored: map[types.Type]bool{}, indirectUse: map[edge]bool{}, cleanupUse: map[edge]types.Type{}, funcOf: map[types.Type]int32{}, methodOf: map[methodAs]int32{}, partial: map[int32][]types.Type{}, infersLater: []inferCheck{}, litFor: map[int32]string{}, wantOpen: []types.Type{}, refused: map[string]bool{}, bound: map[int32]operand{}, windowLent: map[int32]source.Span{}, loopLent: map[int32]source.Span{}, kept: map[int32]source.Span{}, asValue: map[int32]bool{}, rebinds: map[int32]map[string]int32{}, assignedAgain: map[int32]bool{}, refusedAgain: map[int32]bool{}, windowGiven: map[int32]bool{}, standGiven: map[int32]string{}, standPlace: map[int32]string{}, placed: map[int32]int32{}, externs: map[string]int32{}, paramGroup: map[int32]int32{}, markNoName: map[int32]int32{}, leftOut: map[string]bool{}, leftLocal: map[string]bool{}, leftMethods: map[string]bool{}, leftSel: map[int32]bool{}, afterName: map[int32]int32{}, gdecls: []genericDecl{}, gAt: map[string]int32{}, gFuncs: map[int32]int32{}, gTypes: map[int32]int32{}, wantedInsts: []int32{}, typeAt: map[types.Type]int32{}, deepSaid: map[types.Type]bool{}, unmetSaid: map[int64]bool{}, declaredOver: map[int32]types.Type{}, insts: map[string]int32{}, askedBy: map[int32]int32{}, askedAt: map[int32]int32{}, formedAs: map[types.Type]unformed{}, paramStored: []typeUse{}, notFormed: map[int64]diag.Diagnostic{}, notFormedAt: []int64{}, inListLit: map[int32]bool{}, argsLater: []argCheck{}, gSel: map[int32]int32{}, asConstraint: map[int32]bool{}, valueUses: []valueUse{}, keysLater: []keyLater{}, resultsLater: []resultLater{}, termsLater: []rawTerm{}}
+	c := checker{tree: tree, fn: -1, enums: map[int32][]int32{}, bases: map[int32]types.Type{}, circled: map[int32]bool{}, basing: map[int32]bool{}, importOf: map[int32]int32{}, refusedName: map[int32]bool{}, copiedPlace: map[int32]bool{}, unsure: map[int32]bool{}, uses: map[int32][]int32{}, broken: map[int32]bool{}, embedded: map[int32]bool{}, namedAs: map[int32]types.Type{}, stored: map[types.Type]bool{}, indirectUse: map[edge]bool{}, cleanupUse: map[edge]types.Type{}, funcOf: map[types.Type]int32{}, methodOf: map[methodAs]int32{}, partial: map[int32][]types.Type{}, infersLater: []inferCheck{}, litFor: map[int32]string{}, loopOf: map[int32]int32{}, wantOpen: []types.Type{}, refused: map[string]bool{}, bound: map[int32]operand{}, windowLent: map[int32]source.Span{}, loopLent: map[int32]source.Span{}, kept: map[int32]source.Span{}, asValue: map[int32]bool{}, rebinds: map[int32]map[string]int32{}, assignedAgain: map[int32]bool{}, refusedAgain: map[int32]bool{}, windowGiven: map[int32]bool{}, standGiven: map[int32]string{}, standPlace: map[int32]string{}, placed: map[int32]int32{}, externs: map[string]int32{}, paramGroup: map[int32]int32{}, markNoName: map[int32]int32{}, leftOut: map[string]bool{}, leftLocal: map[string]bool{}, leftMethods: map[string]bool{}, leftSel: map[int32]bool{}, afterName: map[int32]int32{}, gdecls: []genericDecl{}, gAt: map[string]int32{}, gFuncs: map[int32]int32{}, gTypes: map[int32]int32{}, wantedInsts: []int32{}, typeAt: map[types.Type]int32{}, deepSaid: map[types.Type]bool{}, unmetSaid: map[int64]bool{}, declaredOver: map[int32]types.Type{}, insts: map[string]int32{}, askedBy: map[int32]int32{}, askedAt: map[int32]int32{}, formedAs: map[types.Type]unformed{}, paramStored: []typeUse{}, notFormed: map[int64]diag.Diagnostic{}, notFormedAt: []int64{}, inListLit: map[int32]bool{}, argsLater: []argCheck{}, gSel: map[int32]int32{}, asConstraint: map[int32]bool{}, valueUses: []valueUse{}, keysLater: []keyLater{}, resultsLater: []resultLater{}, termsLater: []rawTerm{}}
 	n := len(tree.Nodes)
 	c.info = Info{
 		Types:      types.New(),
@@ -1392,6 +1431,8 @@ func (c *checker) what(obj int32) string {
 		switch {
 		case o.Param && o.Func >= 0 && c.info.Funcs[o.Func].Recv == obj:
 			return "receiver"
+		case o.Param && o.Loop:
+			return "loop variable"
 		case o.Param:
 			return "parameter"
 		case o.Result:

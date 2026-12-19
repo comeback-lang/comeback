@@ -153,6 +153,11 @@ func (l *lowerer) build(dest mir.Place, alt int, values []mir.Operand, span sour
 // leave ends the current block with a return, which leaves every scope. The deferred
 // calls run first, while everything the function declared is still there.
 func (l *lowerer) leave(span source.Span) {
+	if l.inBody() {
+		// The function around the loop returns, with what the body gave.
+		l.returnOut(span)
+		return
+	}
 	l.runDefers(span, l.fn < 0 || !l.info.Funcs[l.fn].Fails)
 	l.exit(span)
 }
@@ -277,11 +282,11 @@ func (l *lowerer) passOn(held int32, wt types.Type, handler int32) {
 	case T.Under(wt) == types.KindResult:
 		e := l.taken(held, wt, mir.AltAbsent, span)[0]
 		e = l.wrap(e, l.info.Conv[handler], span)
-		res := l.f.Results[0]
+		res := l.rets()[0]
 		e.Type = T.Err(l.f.Locals[res].Type)
 		l.build(mir.LocalPlace(res), mir.AltAbsent, []mir.Operand{e}, span)
-	case len(l.f.Results) == 1:
-		l.build(mir.LocalPlace(l.f.Results[0]), mir.AltAbsent, []mir.Operand{}, span)
+	case len(l.rets()) == 1:
+		l.build(mir.LocalPlace(l.rets()[0]), mir.AltAbsent, []mir.Operand{}, span)
 	}
 	l.over(held, span)
 	l.leave(span)
@@ -385,11 +390,11 @@ func (l *lowerer) orPlace(node int32, looked bool) path {
 		switch {
 		case s.fails:
 			e := l.wrap(mir.Copy(s.err, s.et), l.info.Conv[n.C], handler.Span)
-			res := l.f.Results[0]
+			res := l.rets()[0]
 			e.Type = T.Err(l.f.Locals[res].Type)
 			l.build(mir.LocalPlace(res), mir.AltAbsent, []mir.Operand{e}, handler.Span)
-		case len(l.f.Results) == 1:
-			l.build(mir.LocalPlace(l.f.Results[0]), mir.AltAbsent, []mir.Operand{}, handler.Span)
+		case len(l.rets()) == 1:
+			l.build(mir.LocalPlace(l.rets()[0]), mir.AltAbsent, []mir.Operand{}, handler.Span)
 		}
 		l.leave(handler.Span)
 	} else {
@@ -1077,21 +1082,40 @@ func (l *lowerer) compare(op mir.Op, t types.Type, x mir.Operand, y mir.Operand,
 // succeed assigns to the result of a function that can fail the success that holds
 // values: one for each result the function declares.
 func (l *lowerer) succeed(values []mir.Operand, span source.Span) {
-	l.build(mir.LocalPlace(l.f.Results[0]), mir.AltPresent, values, span)
+	l.build(mir.LocalPlace(l.rets()[0]), mir.AltPresent, values, span)
 }
 
 // returnFailing lowers a `return` in a function declared with `! E`.
 func (l *lowerer) returnFailing(node int32) {
-	T := &l.info.Types
 	n := l.tree.Node(node)
-	span := n.Span
-	cf := l.self(l.fn)
-	res := l.f.Results[0]
+	if l.inBody() && l.tree.ListLen(n.A) == 0 {
+		// The results as they stand, which the function around the loop has.
+		l.handBack(loopBare, false, n.Span)
+		return
+	}
+	l.returnFailingAs(node, mir.Operand{}, false, n.Span)
+}
+
+// returnFailingAs does the work of returnFailing. It also returns for the body of a
+// loop over a function that was left by a `return`: node is 0 then, and the function
+// returns its results as they stand, or, with given, the result that the body
+// computed, whole.
+func (l *lowerer) returnFailingAs(node int32, whole mir.Operand, given bool, span source.Span) {
+	T := &l.info.Types
+	cf := l.self(l.returner())
+	res := l.rets()[0]
 	rt := l.f.Locals[res].Type
-	count := l.tree.ListLen(n.A)
+	count, list := 0, int32(0)
+	if node != 0 {
+		list = l.tree.Node(node).A
+		count = l.tree.ListLen(list)
+	}
 	first := int32(0)
 	if count > 0 {
-		first = l.tree.ListAt(n.A, 0)
+		first = l.tree.ListAt(list, 0)
+	}
+	if given {
+		count = 1
 	}
 	resultType := func(i int) types.Type {
 		return l.obj(cf.Results[i]).Type
@@ -1102,8 +1126,8 @@ func (l *lowerer) returnFailing(node int32) {
 	named := len(l.order) > 0 && l.namesResults(cf)
 	// A result that is returned by its name in its own position stays where it is.
 	stays := make([]bool, len(cf.Results))
-	if named && count == 1 && len(cf.Results) == 1 {
-		stays[0] = l.stays(node, n.A, 0, l.variable(cf.Results[0]).Root)
+	if named && !given && count == 1 && len(cf.Results) == 1 {
+		stays[0] = l.stays(node, list, 0, l.variable(cf.Results[0]).Root)
 	}
 	standing := func() []mir.Operand {
 		out := []mir.Operand{}
@@ -1132,7 +1156,7 @@ func (l *lowerer) returnFailing(node int32) {
 			l.runDefers(span, true)
 		}
 		l.succeed(standing(), span)
-	case count == 1 && len(cf.Results) > 1 && T.Kind(l.nodeType(first)) == types.KindTuple:
+	case !given && count == 1 && len(cf.Results) > 1 && T.Kind(l.nodeType(first)) == types.KindTuple:
 		// The values of a call become the values of this function.
 		for i, v := range l.call(first) {
 			v = l.part(first, i, v)
@@ -1143,7 +1167,10 @@ func (l *lowerer) returnFailing(node int32) {
 	case count == 1:
 		// One expression is the whole result: the checker recorded whether it is the
 		// value or the error, unless it is a result of this type already.
-		v := l.value(first, rt)
+		v := whole
+		if !given {
+			v = l.value(first, rt)
+		}
 		v.Type = rt
 		if named {
 			// Success goes through the named results; an error leaves them behind.
@@ -1163,14 +1190,14 @@ func (l *lowerer) returnFailing(node int32) {
 	default:
 		for i := 0; i < count; i++ {
 			if named {
-				stays[i] = l.stays(node, n.A, i, l.variable(cf.Results[i]).Root)
+				stays[i] = l.stays(node, list, i, l.variable(cf.Results[i]).Root)
 			}
 			if stays[i] {
 				values = append(values, mir.Operand{})
 				continue
 			}
 			// A result may be named in the value of another.
-			v := l.fix(l.value(l.tree.ListAt(n.A, i), resultType(i)), span)
+			v := l.fix(l.value(l.tree.ListAt(list, i), resultType(i)), span)
 			v.Type = resultType(i)
 			values = append(values, v)
 		}

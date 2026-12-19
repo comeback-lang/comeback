@@ -64,8 +64,18 @@ const (
 	NodeAssign // Op: `=`, `:=` or an operator with assignment such as `+=`
 	NodeIncDec // Op: `++` or `--`
 	NodeIf
+	// NodeFor is a `for` loop without `range`. With FlagLoop it was written
+	// `for v := x { ... }`, the loop that runs while an optional holds a value, and the
+	// parser made of it the loop that it is: `for { if v := x { ... } else { break } }`,
+	// whose NodeIf has FlagLoop too. The block of the `else` and its `break` have the
+	// span of the declaration.
 	NodeFor
-	NodeRange // Op: `:=`, `=`, or EOF when the loop has no variables
+	// NodeRange is a `range` loop. Op: `:=`, `=`, or EOF when the loop has no variables.
+	// D is the loop as a call, which is what a loop over a function is: a NodeCall of
+	// what the loop ranges over, with one argument, a NodeFuncLit with FlagLoop whose
+	// body is the body of the loop. The two nodes are reached from here only, and are
+	// no children of the loop: they are read where the loop ranges over a function.
+	NodeRange
 	NodeSwitch
 	NodeTypeSwitch // the guard is `x.(type)` or the short declaration `v := x.(type)`
 	NodeCase       // Flag: FlagDefault for the default clause; the values of a type switch are types
@@ -116,6 +126,7 @@ const (
 	FlagUnsafe
 	FlagExtern
 	FlagMutating // a function type written `mutating func`
+	FlagLoop     // a node that the parser made of a loop: see NodeFor and NodeRange
 )
 
 // Node is one node of the syntax tree. Nodes refer to each other by index, never by
@@ -402,7 +413,7 @@ func dumpNode(b *strings.Builder, t Tree, index int32, depth int, label string) 
 		{FlagVariadic, "variadic"}, {FlagGrouped, "grouped"}, {FlagAlias, "alias"},
 		{FlagEllipsis, "ellipsis"}, {FlagEmbedded, "embedded"}, {FlagDefault, "default"},
 		{FlagInout, "inout"}, {FlagSink, "sink"}, {FlagVar, "var"}, {FlagDot, "dot"},
-		{FlagUnsafe, "unsafe"}, {FlagExtern, "extern"}, {FlagMutating, "mutating"},
+		{FlagUnsafe, "unsafe"}, {FlagExtern, "extern"}, {FlagMutating, "mutating"}, {FlagLoop, "loop"},
 	} {
 		if n.Flag&flag.bit != 0 {
 			b.WriteString(" " + flag.text)

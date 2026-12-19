@@ -1,0 +1,37 @@
+// The body of a loop over a function borrows each variable it changes as a whole. A
+// loop that walks a slice or a map lets its body change elements and entries, and no
+// more: so the body of an inner loop over a function does not change them by the name
+// of the slice or the map.
+package main
+
+func three(yield func(int) bool) {
+	for i := range 3 {
+		if !yield(i) {
+			return
+		}
+	}
+}
+
+func main() {
+	xs := []int{1, 2, 3}
+	for i := range xs {
+		for j := range three {
+			xs[i] += j
+		}
+	}
+	println(xs[0])
+	names := [][]string{{"a"}, {"b"}}
+	for i := range names {
+		for range three {
+			names[i] = append(names[i], "c")
+		}
+	}
+	println(len(names[0]))
+	m := map[string]int{"a": 1}
+	for k := range m {
+		for j := range three {
+			m[k] = j
+		}
+	}
+	println(len(m))
+}

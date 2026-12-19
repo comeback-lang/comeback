@@ -1,0 +1,34 @@
+package main
+
+func two(a int, yield func(int) bool) {}
+
+func gives(yield func(int) bool) int { return 0 }
+
+func plain(n int) {}
+
+func keeps(yield sink func(int) bool) {}
+
+func changes(yield inout func(int) bool) {}
+
+func more(yield ...func(int) bool) {}
+
+func main() {
+	for v := range two {
+		println(v)
+	}
+	for v := range gives {
+		println(v)
+	}
+	for v := range plain {
+		println(v)
+	}
+	for v := range keeps {
+		println(v)
+	}
+	for v := range changes {
+		println(v)
+	}
+	for v := range more {
+		println(v)
+	}
+}

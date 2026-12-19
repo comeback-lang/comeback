@@ -1,0 +1,24 @@
+package main
+
+type Words struct {
+	items []string
+}
+
+func (w Words) All(yield func(string) bool) {
+	for i := range w.items {
+		if !yield(w.items[i]) {
+			return
+		}
+	}
+}
+
+func (w inout Words) Add(v string) {
+	w.items = append(w.items, v)
+}
+
+func main() {
+	w := Words{items: []string{"a"}}
+	for v := range w.All {
+		w.Add(v)
+	}
+}

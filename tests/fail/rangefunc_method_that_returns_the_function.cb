@@ -1,0 +1,23 @@
+package main
+
+type Counter struct {
+	n int
+}
+
+func (c Counter) All() func(yield func(int) bool) {
+	n := c.n
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+func main() {
+	c := Counter{n: 2}
+	for v := range c.All {
+		println(v)
+	}
+}

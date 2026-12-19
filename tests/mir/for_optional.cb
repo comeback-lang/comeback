@@ -1,0 +1,23 @@
+package main
+
+func next(n inout int) int? {
+	if n == 0 {
+		return none
+	}
+	n--
+	return n
+}
+
+// drain runs while `next` yields a value: the operand is computed before each turn.
+func drain(n inout int) int {
+	sum := 0
+	for v := next(&n) {
+		sum += v
+	}
+	return sum
+}
+
+func main() {
+	n := 3
+	println(drain(&n))
+}

@@ -273,6 +273,9 @@ func (c *checker) leaveFunc(f frame) {
 // written in, and what it captures.
 func (c *checker) funcLit(node int32) operand {
 	n := c.tree.Node(node)
+	if n.Flag&syntax.FlagLoop != 0 {
+		return c.loopBody(node)
+	}
 	use := c.usedAs(node)
 	c.useNode = 0
 	fi := int32(len(c.info.Funcs))

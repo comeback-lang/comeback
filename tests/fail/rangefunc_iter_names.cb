@@ -1,0 +1,13 @@
+package main
+
+import "iter"
+
+func one(yield func(int) bool) {
+	yield(1)
+}
+
+func main() {
+	next, stop := iter.Pull(iter.Seq[int](one))
+	println(next != none, stop != none)
+	var s iter.Seq3[int]
+}

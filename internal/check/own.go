@@ -1603,6 +1603,12 @@ func (c *checker) starting() bool {
 // modeHelp says how a parameter gets the mode a function needs for what it does.
 func (c *checker) modeHelp(obj int32, mode types.Mode) string {
 	o := c.info.Objects[obj]
+	if o.Loop && mode == types.ModeSink {
+		return "a function whose `yield` takes the value with `sink` gives each value to the loop, as `func(yield func(_ sink " + c.typeName(o.Type) + ") bool)` does"
+	}
+	if o.Loop {
+		return "to change the values where they are, range over a function whose `yield` takes them with `inout`, as `func(yield func(_ inout " + c.typeName(o.Type) + ") bool)` does"
+	}
 	if mode == types.ModeSink {
 		return "to take the value over, declare the " + c.what(obj) + " `sink`: `" + o.Name + " sink " + c.typeName(o.Type) + "`; the caller then gives it away"
 	}
@@ -1739,6 +1745,9 @@ func (c *checker) movable(x operand) (bool, string) {
 		c.info.Objects[x.root].consumedAt = x.node
 	}
 	if c.captured(x.root) {
+		if c.inLoopBody() {
+			return false, "the variable " + name + ", which the body of the loop borrows from the function around it"
+		}
 		return false, "the variable " + name + ", which the function literal captured"
 	}
 	switch {
@@ -1748,6 +1757,10 @@ func (c *checker) movable(x operand) (bool, string) {
 		return false, "`" + c.borrowedPlace(o.From) + "`, which " + name + " only borrows"
 	case o.Borrow:
 		return false, "the place that " + name + " only borrows"
+	case o.Param && o.Loop && o.Mode == types.ModeDefault:
+		return false, "the loop variable " + name + ", which " + c.rangedBy(x.root) + " lends for the turn"
+	case o.Param && o.Loop && o.Mode == types.ModeInout:
+		return false, "the loop variable " + name + ", which " + c.rangedBy(x.root) + " lends for the turn, to be changed where it is"
 	case o.Param && o.Mode == types.ModeDefault:
 		return false, "the " + c.what(x.root) + " " + name + ", which the caller lent"
 	case o.Param && o.Mode == types.ModeInout:
@@ -1898,6 +1911,9 @@ func (c *checker) cannotMove(x operand, how string, from string) {
 		// Inside a literal that captured the parameter, the literal is what stands
 		// in the way, and not the mode of the parameter.
 		d.Related = []diag.Label{{Span: c.span(o.Ident), Text: "`" + o.Name + "` is declared in the " + pick(o.Mode == types.ModeInout, "mode `inout`", "default mode") + ", which borrows it from the caller"}}
+		if o.Loop {
+			d.Related = []diag.Label{{Span: c.span(o.Ident), Text: "`" + o.Name + "` is the value where " + c.rangedBy(x.root) + " has it: its `yield` takes the value " + pick(o.Mode == types.ModeInout, "with `inout`", "in the default mode") + ", which lends it"}}
+		}
 	}
 	// open is set for a value of a type parameter whose constraint lists no types and
 	// says neither `copyable` nor `cloneable`.
@@ -1913,9 +1929,14 @@ func (c *checker) cannotMove(x operand, how string, from string) {
 		help = append(help, "to store a copy of its own, write `clone("+place+")`")
 	}
 	inLiteral := c.captured(x.root)
-	if inLiteral && how == capturing {
+	switch {
+	case inLiteral && how == capturing && c.inLoopBody():
+		d.Notes = append(d.Notes, "the body of a loop over a function is called for every turn, so a function literal in it cannot take over a variable of the function around the loop: the next turn would find nothing")
+	case inLiteral && c.inLoopBody():
+		d.Notes = append(d.Notes, "the body of a loop over a function is called by that function for every turn, so it cannot give away a variable of the function around the loop: the next turn would find nothing; this holds also where the body leaves the loop right after")
+	case inLiteral && how == capturing:
 		d.Notes = append(d.Notes, "the function literal around this one may be called more than once, so the one inside cannot take over what the one around it captured: the second call would find nothing")
-	} else if inLiteral {
+	case inLiteral:
 		d.Notes = append(d.Notes, "a function literal may be called more than once, so it cannot give away what it captured: the second call would find nothing")
 	}
 	if strings.Contains(from, "`, whose type `") {
@@ -1936,6 +1957,15 @@ func (c *checker) cannotMove(x operand, how string, from string) {
 			return
 		}
 		help = []string{}
+	case inLiteral && how == "returned" && c.inLoopBody() && o.Result && o.Name != "" && o.Func == c.returnsFrom() && x.node == c.bare(x.node) && c.tree.Node(x.node).Kind == syntax.NodeIdent:
+		// A result with a name is returned where it is by a `return` without values.
+		help = []string{"`" + o.Name + "` is a result of the function: a `return` without values returns what the results hold, and moves nothing"}
+	case inLiteral && c.inLoopBody() && how == "returned" && x.node == c.bare(x.node) && c.tree.Node(x.node).Kind == syntax.NodeIdent:
+		// After the loop the variable is the function's own again.
+		help = append(help, "to return `"+o.Name+"` itself, leave the loop with `break`, and return it after the loop")
+	case inLiteral && c.inLoopBody() && how != "returned" && how != unwrapping && x.node == c.bare(x.node) && c.tree.Node(x.node).Kind == syntax.NodeIdent && c.leavesNext():
+		// The body gives the variable away and leaves the loop: after the loop it can.
+		help = append(help, "to give `"+o.Name+"` away where the loop is left, leave the loop first, and give it away after the loop")
 	case inLiteral && T.Under(x.typ) == types.KindOptional:
 		help = append(help, "to take the value and leave none behind, write `take(&"+place+")`")
 	case inLiteral && !open:
@@ -1945,6 +1975,9 @@ func (c *checker) cannotMove(x operand, how string, from string) {
 		// and a `sink` parameter would be captured all the same.
 	case how == capturing && !lent:
 		// What the literal uses cannot be moved, so it cannot own it.
+	case lent && o.Loop:
+		// What the loop may do with a value is said by the function it ranges over.
+		help = append(help, "a function whose `yield` takes the value with `sink` gives each value to the loop, as `func(yield func(_ sink "+c.typeName(o.Type)+") bool)` does")
 	case lent && c.info.Funcs[o.Func].Lit:
 		// The type of a function literal is mostly given by what it is passed or
 		// assigned to: a `sink` parameter would make it another type.
@@ -2242,8 +2275,9 @@ func (c *checker) wrote(obj int32, node int32) {
 	if o.Borrow || o.Window || o.undecided {
 		c.info.Objects[obj].Written = true
 	}
-	if o.Borrow {
-		// The write reaches what the variable borrows, so the variable is of use.
+	if o.Borrow || (o.Loop && o.Mode == types.ModeInout) {
+		// The write reaches what the variable borrows, so the variable is of use. So
+		// is a variable of a loop over a function that lends each value for writing.
 		c.info.Objects[obj].Used = true
 	}
 	// A write through a borrow or a window of a package variable writes the variable.
@@ -3150,14 +3184,25 @@ func (c *checker) reboundInLiteral(l int32, obj int32) {
 	if !o.Borrow {
 		what, other, help = "a window", "other elements", "to look at other elements inside the literal, declare a window there: `mine := ...`"
 	}
-	c.report(diag.Diagnostic{
+	d := diag.Diagnostic{
 		Code:    diag.CaptureRebound,
 		Message: name + " is " + what + " of the function around this literal, and cannot be given " + other + " inside it",
 		Primary: diag.Label{Span: c.span(l), Text: "this would change what " + name + " refers to"},
 		Related: []diag.Label{{Span: c.span(o.Ident), Text: name + " is declared here, outside the function literal"}},
 		Notes:   []string{"what " + what + " refers to must outlive it, and cb checks that in the function that declares it; a function literal runs when it is called, which that check cannot follow"},
 		Help:    []string{help, "or give " + name + " its new value in the function that declares it, with what the literal returns"},
-	})
+	}
+	if c.inLoopBody() {
+		// The body of a loop over a function is such a literal, which nobody wrote.
+		if !o.Borrow {
+			help = "to look at other elements in the body of the loop, declare a window there: `mine := ...`"
+		}
+		d.Message = name + " is " + what + " of the function around the loop, and cannot be given " + other + " in the body of a loop over a function"
+		d.Related = []diag.Label{{Span: c.span(o.Ident), Text: name + " is declared here, before the loop"}}
+		d.Notes = []string{"what " + what + " refers to must outlive it, and cb checks that in the function that declares it; the body of a loop over a function is called by that function for every turn, which that check cannot follow"}
+		d.Help = []string{help, "or keep in a variable what says where " + name + " is to refer to, an index or a key, and give " + name + " its new value after the loop"}
+	}
+	c.report(d)
 }
 
 // readOnlyWindow reports a window to read through that is assigned to a variable

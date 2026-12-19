@@ -1,0 +1,11 @@
+error[E0701]: `out` cannot be returned: that would move it out of the variable `out`, which the body of the loop borrows from the function around it
+  at fail/rangefunc_named_result_returned_by_name.cb:11:11
+   |
+11 |             return out
+   |                    ^^^ a `[]int` is moved, not copied
+   |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: the body of a loop over a function is called by that function for every turn, so it cannot give away a variable of the function around the loop: the next turn would find nothing; this holds also where the body leaves the loop right after
+help: `out` is a result of the function: a `return` without values returns what the results hold, and moves nothing
+
+cb: found 1 error; run `cb explain E0701` to read more about it

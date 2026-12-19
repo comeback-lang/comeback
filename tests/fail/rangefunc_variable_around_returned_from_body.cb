@@ -1,0 +1,20 @@
+package main
+
+func one(yield func(int) bool) {
+	yield(1)
+}
+
+func gather() []int {
+	out := []int{}
+	for v := range one {
+		out = append(out, v)
+		if v == 1 {
+			return out
+		}
+	}
+	return out
+}
+
+func main() {
+	println(len(gather()))
+}

@@ -1,0 +1,31 @@
+// `recover` stops a panic where the deferred function itself calls it. The body of a
+// loop over a function is called by the function that the loop ranges over, so there
+// `recover` yields none, as it does in Go: the panic waits for the call after the loop.
+package main
+
+func three(yield func(int) bool) {
+	for i := range 3 {
+		if !yield(i) {
+			return
+		}
+	}
+}
+
+func work() (s string) {
+	defer func() {
+		for range three {
+			if recover() != none {
+				s = "recovered in the body of the loop"
+				return
+			}
+		}
+		if recover() != none {
+			s = "recovered after the loop"
+		}
+	}()
+	panic("stopped after the loop")
+}
+
+func main() {
+	println(work())
+}

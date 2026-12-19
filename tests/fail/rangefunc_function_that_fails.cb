@@ -1,0 +1,22 @@
+// A loop has no place for what the function it ranges over returns, and none for its
+// error: a function that can fail is no function to range over.
+package main
+
+type Err struct {
+	why string
+}
+
+func (e Err) Error() string { return e.why }
+
+func gen(yield func(int) bool) ! Err {
+	if !yield(1) {
+		return
+	}
+	return Err{why: "no more"}
+}
+
+func main() {
+	for v := range gen {
+		println(v)
+	}
+}

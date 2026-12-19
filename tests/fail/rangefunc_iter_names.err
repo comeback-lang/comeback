@@ -1,0 +1,21 @@
+error[E0199]: sequences that are pulled one value at a time, with `iter.Pull`, are not supported yet
+  at fail/rangefunc_iter_names.cb:10:21
+   |
+10 |     next, stop := iter.Pull(iter.Seq[int](one))
+   |                        ^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: `iter.Pull` runs a sequence on a stack of its own, which this version of cb does not have; until then a sequence is used by a loop, or handed on to another function
+
+error[E0911]: package `iter` has no `Seq3`
+  at fail/rangefunc_iter_names.cb:12:13
+   |
+12 |     var s iter.Seq3[int]
+   |                ^^^^ `iter` exports nothing with this name
+   |
+help: the package has a type with a similar name
+   |
+12 |     var s iter.Seq3[int]
+   |                   -
+
+cb: found 2 errors; run `cb explain E0199` to read more about the first

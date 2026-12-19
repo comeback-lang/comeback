@@ -630,11 +630,15 @@ module.exports = grammar({
       optional($._statement_list),
     ),
 
-    // ForStmt = "for" [ Condition | ForClause | RangeClause ] Block .
+    // ForStmt = "for" [ Condition | ShortVarDecl | ForClause | RangeClause ] Block .
     // Condition = Expression .
     for_statement: $ => seq(
       'for',
-      optional(choice(field('condition', $._expression), $.for_clause, $.range_clause)),
+      optional(choice(
+        field('condition', choice($._expression, $.short_var_declaration)),
+        $.for_clause,
+        $.range_clause,
+      )),
       field('body', $.block),
     ),
 

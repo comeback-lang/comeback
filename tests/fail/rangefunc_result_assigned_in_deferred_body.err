@@ -1,0 +1,11 @@
+error[E1305]: the result `g` may hold no value in this deferred call
+  at fail/rangefunc_result_assigned_in_deferred_body.cb:32:5
+   |
+32 |                 g = Guard{name: "set by the deferred call"}
+   |                 ^ `g` is used here by the body of a loop over a function, and may hold nothing where the loop starts
+   |
+note: a `Guard` has no zero value, so `g` holds nothing until it is assigned, and a panic may pass the function before that
+note: the body of a loop over a function borrows the variables it uses for the whole loop, also one that it only assigns: `g` has to hold a value where the loop starts
+help: give `g` a value in the deferred function literal before the loop
+
+cb: found 1 error; run `cb explain E1305` to read more about it

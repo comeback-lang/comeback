@@ -1,0 +1,18 @@
+package main
+
+type Source struct {
+	left int
+}
+
+func (s Source) Next() int? {
+	if s.left == 0 {
+		return none
+	}
+	return s.left
+}
+
+func main() {
+	for v := Source{left: 0}.Next() {
+		println(v)
+	}
+}

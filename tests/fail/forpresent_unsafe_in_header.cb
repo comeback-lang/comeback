@@ -1,0 +1,18 @@
+// An unsafe operation in the header of a loop that runs while an optional holds a
+// value: the block that the fix writes goes around the whole loop.
+package main
+
+import "unsafe"
+
+func next(n int) int? {
+	if n > 0 {
+		return none
+	}
+	return n
+}
+
+func main() {
+	x := 5
+	p := unsafe.Addr(&x)
+	for v := next(*p) { println(v) }
+}

@@ -1244,7 +1244,7 @@ func (c *checker) typeSwitch(node int32, label string) {
 	if union {
 		covered = make([]bool, T.NumMembers(x.typ))
 	}
-	c.targets = append(c.targets, target{node: node, label: label})
+	c.targets = append(c.targets, target{node: node, label: label, fn: c.fn})
 	seen := map[types.Type]int32{}
 	defaultAt := int32(0)
 	used, open := false, false

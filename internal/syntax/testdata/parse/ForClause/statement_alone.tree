@@ -6,10 +6,11 @@ File package=main
       Bad
 
 error[E0101]: expected `;`, found `{`
-  at ForClause/statement_alone.cb:4:13
+  at ForClause/statement_alone.cb:4:12
   |
-4 |     for i := 0 {
-  |         ~~~~~~ this is a statement, not a condition
-  |                ^ a loop that starts with a statement goes on with `;` and its condition
+4 |     for i = 0 {
+  |         ~~~~~ this is a statement, not a condition
+  |               ^ a loop that starts with a statement goes on with `;` and its condition
   |
 help: the full form is `for i := 0; i < n; i++ { ... }`
+help: a loop that runs while an optional holds a value declares its variable with `:=`, as in `for v := next() { ... }`

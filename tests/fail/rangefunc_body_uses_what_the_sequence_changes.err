@@ -1,0 +1,34 @@
+error[E0812]: `total` is changed by the body of the loop while `seq` captures it for writing
+  at fail/rangefunc_body_uses_what_the_sequence_changes.cb:15:3
+   |
+ 8 |             total++
+   |             ~~~~~ the function literal writes `total` here
+  ...
+14 |     for v := range seq {
+   |                    ~~~ the loop uses `seq` here, and runs its body from inside that use
+15 |         total += v
+   |         ^^^^^ `total` is changed here, by the body of the loop
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: a function literal that is only called, or lent to a call, borrows the variables it uses from the function around it: from where the literal is written to the last use of the function value
+note: a loop over a function is one call of that function, which runs the body of the loop for every turn: the body borrows the variables it uses until the loop has ended
+help: do this after the loop, where `seq` is no longer used
+
+error[E0812]: `strs` is used by the body of the loop while `each` captures it for writing
+  at fail/rangefunc_body_uses_what_the_sequence_changes.cb:28:15
+   |
+20 |         for i := range strs {
+   |                        ~~~~ the function literal writes `strs` here
+  ...
+26 |     for s := range each {
+   |                    ~~~~ the loop uses `each` here, and runs its body from inside that use
+27 |         s = s + "!"
+28 |         println(len(strs))
+   |                     ^^^^ `strs` is used here, by the body of the loop
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: a function literal that is only called, or lent to a call, borrows the variables it uses from the function around it: from where the literal is written to the last use of the function value
+note: a loop over a function is one call of that function, which runs the body of the loop for every turn: the body borrows the variables it uses until the loop has ended
+help: do this after the loop, where `each` is no longer used
+
+cb: found 2 errors; run `cb explain E0812` to read more about the first

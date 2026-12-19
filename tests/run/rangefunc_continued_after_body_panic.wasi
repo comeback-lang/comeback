@@ -1,0 +1,2 @@
+panic: the body panics
+  at rangefunc_continued_after_body_panic.cb:33:3, in main.main.func2

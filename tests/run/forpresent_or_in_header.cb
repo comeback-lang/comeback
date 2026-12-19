@@ -1,0 +1,78 @@
+// A loop on a result would drop the error that ends it, so the program says what an
+// error does: with `or` in the header where the value is an optional, and in the body
+// of a loop without a header where it is not.
+package main
+
+type E struct{}
+
+func (e E) Error() string { return "stop" }
+
+func next(n inout int) int ! error {
+	n++
+	if n > 3 {
+		return E{}
+	}
+	return n
+}
+
+func maybe(n inout int) int? ! error {
+	n++
+	if n > 5 {
+		return E{}
+	}
+	if n > 3 {
+		return none
+	}
+	return n
+}
+
+func a(n inout int) int ! error {
+	sum := 0
+	for v := maybe(&n) or return {
+		sum += v
+	}
+	return sum
+}
+
+func b(n inout int) int {
+	sum := 0
+	for v := maybe(&n) or { break } {
+		sum += v
+	}
+	return sum
+}
+
+func c(n inout int) int ! error {
+	sum := 0
+	for {
+		v := next(&n) or return
+		sum += v
+	}
+	return sum
+}
+
+func d(n inout int) int {
+	sum := 0
+	for {
+		v := next(&n) or { break }
+		sum += v
+	}
+	return sum
+}
+
+func main() {
+	n := 0
+	println(a(&n) or { -1 })
+	n = 0
+	println(b(&n))
+	n = 0
+	println(c(&n) or { -1 })
+	n = 0
+	println(d(&n))
+	n = 4
+	println(a(&n) or { -1 })
+	n = 5
+	println(a(&n) or { -1 })
+	n = 5
+	println(b(&n))
+}

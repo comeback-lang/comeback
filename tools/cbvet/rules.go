@@ -36,9 +36,11 @@ var allowedImports = map[string]bool{
 var hostImports = map[string]bool{"os": true, "os/exec": true, "runtime": true}
 
 // embedImport holds the text of files in a program, as the comeback of the standard
-// library will. Only the package runtime imports it, which is the source in comeback
-// that cb carries.
+// library will. Only the packages in carried import it, each of which is source in
+// comeback that cb carries.
 const embedImport = "embed"
+
+var carried = map[string]bool{"runtime": true, "iter": true}
 
 // forbiddenImports get a message of their own, because the reason is not the allowlist.
 var forbiddenImports = map[string]string{
@@ -220,7 +222,7 @@ func (c *checker) checkImport(spec *ast.ImportSpec) {
 	if path == c.cfg.ModulePath || strings.HasPrefix(path, c.cfg.ModulePath+"/") {
 		return
 	}
-	if path == embedImport && c.pkg.Path() == c.cfg.ModulePath+"/runtime" {
+	if rest, inside := strings.CutPrefix(c.pkg.Path(), c.cfg.ModulePath+"/"); path == embedImport && inside && carried[rest] {
 		return
 	}
 	if hostImports[path] {

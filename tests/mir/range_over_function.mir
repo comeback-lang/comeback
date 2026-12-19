@@ -1,0 +1,152 @@
+func main.upTo(_0 yield lent mutating func(int) bool) {
+    _1 int
+    _2 bool
+    _3 i int
+    _4 bool
+    _5 bool
+b0:
+    _1 = 0
+    goto b1
+b1:
+    _2 = _1 < 3
+    branch _2, b2, b4
+b2:
+    _3 = _1
+    _4 = call value _0(_3) -> b5
+b3:
+    _1 = _1 + 1
+    goto b1
+b4:
+    return
+b5:
+    _5 = !_4
+    branch _5, b6, b7
+b6:
+    end _3
+    return
+b7:
+    end _3
+    goto b3
+b8:
+    goto b7
+}
+
+func main.find(_0 want int) (_1 int) {
+    _2 int?
+    _3 int
+    _4 lent mutating func(int) bool
+    _5 bool
+    _6 bool
+    _7 int
+b0:
+    _2 = build none
+    _3 = 0
+    _4 = closure main.find.func1[ref _0, &_3, &_2]
+    call main.upTo(lend _4) -> b1 unwind b12
+b1:
+    _5 = _3 == 1
+    branch _5, b2, b3
+b2:
+    call runtime.rangeFailed(2) -> b4 unwind b12
+b3:
+    _6 = _3 == 3
+    branch _6, b6, b7
+b4:
+    unreachable
+b5:
+    unreachable
+b6:
+    switch _2 [none: b9, some: b8]
+b7:
+    end _3
+    _1 = -1
+    end _2
+    return
+b8:
+    _7 = _2.some
+    _1 = _7
+    end _3
+    end _2
+    return
+b9:
+    unreachable
+b10:
+    unreachable
+b11:
+    unreachable
+b12:
+    end _2
+    resume
+}
+
+func main.main() {
+    _0 int
+b0:
+    _0 = call main.find(1) -> b1
+b1:
+    println(_0)
+    return
+}
+
+func main.find.func1(_0 want ref read int, _1 ref int, _2 ref int?, _3 v int) (_4 bool) {
+    _5 bool
+    _6 bool
+    _7 int
+    _8 bool
+    _9 bool
+    _10 int
+    _11 int?
+b0:
+    _5 = _1 == 0
+    branch _5, b1, b2
+b1:
+    _1 = 1
+    _8 = _3 < _0
+    branch _8, b9, b10
+b2:
+    _6 = _1 == 1
+    branch _6, b3, b4
+b3:
+    call runtime.rangeFailed(1) -> b5
+b4:
+    _1 = 1
+    call runtime.rangeFailed(0) -> b7
+b5:
+    unreachable
+b6:
+    unreachable
+b7:
+    unreachable
+b8:
+    unreachable
+b9:
+    _1 = 0
+    _4 = true
+    return
+b10:
+    _9 = _3 == _0
+    branch _9, b12, b13
+b11:
+    goto b10
+b12:
+    _10 = _3 * 2
+    _7 = _10
+    _11 = build some(_7)
+    _2 = _11
+    _1 = 3
+    _4 = false
+    end _11
+    return
+b13:
+    _1 = 2
+    _4 = false
+    return
+b14:
+    goto b13
+b15:
+    _1 = 0
+    _4 = true
+    return
+b16:
+    unreachable
+}

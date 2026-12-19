@@ -1,0 +1,73 @@
+error[E0503]: `xs` is always there: it is of type `[]int`
+  at fail/forpresent_operand_always_there.cb:16:11
+   |
+16 |     for v := xs {
+   |              ^^ `for v := x` runs while an optional holds a value
+   |
+help: to loop over the elements of a `[]int`, write `range`
+   |
+16 |     for v := range xs {
+   |              +++++
+
+error[E0503]: `ages` is always there: it is of type `map[string]int`
+  at fail/forpresent_operand_always_there.cb:20:11
+   |
+20 |     for k := ages {
+   |              ^^^^ `for v := x` runs while an optional holds a value
+   |
+help: to loop over the entries of a `map[string]int`, write `range`
+   |
+20 |     for k := range ages {
+   |              +++++
+
+error[E0503]: `"text"` is always there: it is of type `string`
+  at fail/forpresent_operand_always_there.cb:23:11
+   |
+23 |     for c := "text" {
+   |              ^^^^^^ `for v := x` runs while an optional holds a value
+   |
+help: to loop over the characters of a string, write `range`
+   |
+23 |     for c := range "text" {
+   |              +++++
+
+error[E0503]: `10` is always there: it is of type `int`
+  at fail/forpresent_operand_always_there.cb:26:11
+   |
+26 |     for i := 10 {
+   |              ^^ `for v := x` runs while an optional holds a value
+   |
+help: a loop with a condition declares its variables before a `;`, as in `for i := 0; i < n; i++ { ... }`
+help: to loop over the numbers below an integer, write `range`
+   |
+26 |     for i := range 10 {
+   |              +++++
+
+error[E0503]: `one` is always there: it is of type `func(mutating func(int) bool)`
+  at fail/forpresent_operand_always_there.cb:29:11
+   |
+29 |     for v := one {
+   |              ^^^ `for v := x` runs while an optional holds a value
+   |
+help: to loop over what a function yields, write `range`
+   |
+29 |     for v := range one {
+   |              +++++
+
+error[E0503]: `ok` is always there: it is of type `bool`
+  at fail/forpresent_operand_always_there.cb:33:11
+   |
+33 |     for b := ok {
+   |              ^^ `for v := x` runs while an optional holds a value
+   |
+help: a loop with a condition declares its variables before a `;`, as in `for i := 0; i < n; i++ { ... }`
+
+error[E0503]: `(Point{x: 1})` is always there: it is of type `Point`
+  at fail/forpresent_operand_always_there.cb:36:11
+   |
+36 |     for p := (Point{x: 1}) {
+   |              ^^^^^^^^^^^^^ `for v := x` runs while an optional holds a value
+   |
+help: a loop with a condition declares its variables before a `;`, as in `for i := 0; i < n; i++ { ... }`
+
+cb: found 7 errors; run `cb explain E0503` to read more about the first

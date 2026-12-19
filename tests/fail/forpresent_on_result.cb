@@ -1,0 +1,31 @@
+package main
+
+type Stop struct{}
+
+func (s Stop) Error() string { return "stop" }
+
+func next(n inout int) int ! Stop {
+	n++
+	if n > 3 {
+		return Stop{}
+	}
+	return n
+}
+
+func maybe(n inout int) int? ! Stop {
+	n++
+	if n > 3 {
+		return none
+	}
+	return n
+}
+
+func main() {
+	n := 0
+	for v := next(&n) {
+		println(v)
+	}
+	for v := maybe(&n) {
+		println(v)
+	}
+}

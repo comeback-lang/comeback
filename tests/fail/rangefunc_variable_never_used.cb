@@ -1,0 +1,10 @@
+package main
+
+func one(yield func(int) bool) {
+	yield(1)
+}
+
+func main() {
+	for v := range one {
+	}
+}

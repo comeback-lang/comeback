@@ -1,0 +1,18 @@
+package main
+
+func one(yield func(int) bool) {
+	yield(1)
+}
+
+func ticks(yield func() bool) {
+	yield()
+}
+
+func main() {
+	for a, b := range one {
+		println(a, b)
+	}
+	for a := range ticks {
+		println(a)
+	}
+}

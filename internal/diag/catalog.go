@@ -1835,8 +1835,9 @@ map[Event]int may give each a value, and an int(1) beside a uint8(1) are two key
 map[any]bool. The message names the key that is given twice.
 `},
 	{InvalidRange, "a range loop that cannot be written that way", `
-A loop can range over a number, a string, an array, a slice or a map. It has at most
-two variables: the index or key, and the element. A loop over a number has one.
+A loop can range over a number, a string, an array, a slice, a map or a function. It
+has at most two variables: the index or key, and the element. A loop over a number has
+one, and a loop over a function has as many as the function yields.
 
 Example of the mistake:
 
@@ -1859,6 +1860,32 @@ clean up. Count over the number that the value holds:
     for i := range int(n) {
         println(i)
     }
+
+A loop ranges over a function that takes one parameter, the function yield, and returns
+nothing. The function is called once. It calls yield with the values of each turn, and
+the body of the loop is what yield runs: yield returns false when the loop has ended,
+and the function then returns.
+
+    func upTo(yield func(int) bool) {
+        for i := range 3 {
+            if !yield(i) {
+                return
+            }
+        }
+    }
+
+    for v := range upTo {
+        println(v)
+    }
+
+The variables of such a loop are the parameters of yield, with their modes: a value is
+lent to the loop for the turn, lent with inout to be changed where it is, or given to
+the loop with sink. A function of another shape is refused with this code: one with
+other parameters or with a result, one whose yield does not return a bool, takes more
+than two values or is itself taken with sink or inout, and one whose parameter is of a
+named function type that is no mutating func, since the body of a loop changes the
+function around it. A method that returns the function to range over is called first:
+range s.All() and not range s.All.
 `},
 	{InvalidArgument, "an argument that a builtin function cannot take", `
 Each builtin function accepts certain types: len takes a string, array, slice or map;
@@ -2033,6 +2060,11 @@ Or loop over the indices and use each element where it is:
 
 For a map the same holds for the keys and the values: range &m lends each entry, the
 key for reading and the value as the map allows.
+
+A loop over a function has its values from the function, which lends each one for the
+turn. Written with = and a variable that exists, as in for last = range rows.All, the
+loop would copy each value into the variable. Declare the variables of the loop with
+:=, and each is the value where it is.
 `},
 	{InvalidVariadic, "a misuse of the three dots", `
 In a declaration, the last parameter of a function may be written name ...T, and then
@@ -2196,9 +2228,10 @@ may not be there:
     n := -count(k) or { 0 }      // the fallback first, then the minus
 `},
 	{NeverAbsent, "a test for absence on a value that is always there", `
-or, a test for presence written if v := x, and a comparison with none all ask whether a
-value is there. They apply to an optional (T?) and, the first two, to a result (T ! E). A
-value of any other type is always there, so the test could never choose the other way.
+or, a test for presence written if v := x, the loop for v := x and a comparison with
+none all ask whether a value is there. They apply to an optional (T?) and, the first
+two, to a result (T ! E). A value of any other type is always there, so the test could
+never choose the other way.
 
 Example of the mistake:
 
@@ -2215,6 +2248,14 @@ Remove the test:
 Go's form of if with a declaration takes a condition after a semicolon:
 
     if v := compute(); v > 0 {
+        println(v)
+    }
+
+for v := x { ... } runs while an optional holds a value: x is computed before each
+turn, and the loop ends at the first turn that finds nothing. On a slice, a map, a
+string, a number or a function the word range was left out:
+
+    for v := range items {
         println(v)
     }
 `},
@@ -2252,6 +2293,20 @@ err, and it may be empty, which is the written discard:
     if n := parse(text) {
         println(n)
     } else {
+    }
+
+The loop for v := x runs while an optional holds a value, and has no else block. On a
+result it would end at the first error and drop it, so a result is no operand of it.
+Say what an error does with or: in the header when the value of the result is an
+optional, and in the body of a loop without a header when it is not.
+
+    for line := next(file) or return {
+        println(line)
+    }
+
+    for {
+        n := read(file) or { break }
+        println(n)
     }
 
 A deferred call is no exception. It runs when the function returns, where no statement

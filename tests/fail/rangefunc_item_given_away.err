@@ -1,0 +1,13 @@
+error[E0701]: `v` cannot be passed to parameter `xs` of `keep`, which is `sink`: that would move it out of the loop variable `v`, which `s.All` lends for the turn
+  at fail/rangefunc_item_given_away.cb:20:8
+   |
+19 |     for v := range s.All {
+   |         ~ `v` is the value where `s.All` has it: its `yield` takes the value in the default mode, which lends it
+20 |         keep(v)
+   |              ^ a `[]int` is moved, not copied
+   |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(v)`
+help: a function whose `yield` takes the value with `sink` gives each value to the loop, as `func(yield func(_ sink []int) bool)` does
+
+cb: found 1 error; run `cb explain E0701` to read more about it

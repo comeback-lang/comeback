@@ -1,0 +1,123 @@
+package tests
+
+import "testing"
+
+const (
+	rangeFuncs = "Loops: range over functions"
+	forPresent = "Loops: the loop that runs while an optional holds a value"
+)
+
+// rangeFuncRules has a row for each thing that a loop over a function is held to: the
+// shape of the function, what the statements in the body mean, the modes of the loop
+// variables, what the body may do with the variables around it, the checks made while
+// the program runs, and the package `iter`.
+var rangeFuncRules = []bodyRule{
+	{
+		section: rangeFuncs, rule: "A loop ranges over a function that takes `yield` and returns nothing: the function is called once, the body of the loop is its `yield`, and the loop variables are the parameters of `yield`, none, one or two",
+		accepts: []use{{"rangefunc_as_in_go", "for v := range upTo {"}, {"rangefunc_as_in_go", "for k, name := range pairs {"}, {"rangefunc_as_in_go", "for range upTo {"}, {"rangefunc_as_in_go", "for last = range count(4) {"}},
+		fails: []string{
+			"rangefunc_shape_of_the_function", "rangefunc_shape_of_yield", "rangefunc_method_that_returns_the_function",
+			"rangefunc_more_variables_than_values", "rangefunc_borrowed_operand", "rangefunc_variable_never_used",
+			"rangefunc_function_that_fails",
+		},
+	},
+	{
+		section: rangeFuncs, rule: "`break`, `continue` and `return` in the body mean what they mean in every loop: they reach the loops around the loop, also by a label, and a `return` returns from the function around the loop with its values, its error, or its results as they stand",
+		accepts:     []use{{"rangefunc_as_in_go", "continue outer"}, {"rangefunc_as_in_go", "break loop"}, {"rangefunc_as_in_go", "return a + b, \"found\""}, {"rangefunc_results_and_type_parameters", "n += parse(w) or return"}, {"rangefunc_results_and_type_parameters", "return 7, clone(w)"}},
+		onlyAccepts: "they are the statements of every loop, and each is refused where every loop refuses it; Go is the oracle of the case `rangefunc_as_in_go`",
+	},
+	{
+		section: rangeFuncs, rule: "The loop variables are the parameters of `yield` with their modes: the default mode lends the value for the turn, `inout` lends it to be changed where it is, and `sink` gives it to the loop",
+		accepts: []use{
+			{"rangefunc_methods_and_modes", "best = clone(s)"}, {"rangefunc_methods_and_modes", "for s := range l.Each {"}, {"rangefunc_methods_and_modes", "out = append(out, xs)"},
+			{"rangefunc_body_scope", "s = 0"}, {"rangefunc_body_scope", "row = append(row, 9)"},
+		},
+		fails: []string{
+			"rangefunc_item_given_away", "rangefunc_item_written", "rangefunc_item_assigned_to_variable", "rangefunc_given_item_given_away_twice",
+			"rangefunc_window_given_another_value",
+		},
+	},
+	{
+		section: rangeFuncs, rule: "The body is a function that does not escape: it uses the variables of the function around the loop where they are, reads them and changes them, gives none of them away, and gives no borrow of that function another place; a `defer` statement in it waits for a later version",
+		accepts: []use{{"rangefunc_methods_and_modes", "long = append(long, s)"}, {"rangefunc_through_other_functions", "total += g(v)"}, {"rangefunc_body_scope", "e += j"}},
+		fails: []string{
+			"rangefunc_body_gives_away_variable_around", "rangefunc_body_gives_away_variable_before_break", "rangefunc_variable_around_returned_from_body",
+			"rangefunc_named_result_returned_by_name", "rangefunc_literal_in_body_takes_variable_around", "rangefunc_variable_without_value_in_body",
+			"rangefunc_defer_in_body", "rangefunc_borrow_around_given_another_place_in_body",
+			"rangefunc_result_first_assigned_in_body", "rangefunc_result_assigned_in_deferred_body", "rangefunc_element_changed_inside_plain_loop",
+		},
+	},
+	{
+		section: rangeFuncs, rule: "What the loop ranges over is computed once and held for the loop: the receiver of `s.All` stays lent until the loop has ended, so the body does not change it, a `mutating func` is called by the loop alone, and what a sequence captured is the sequence's until the loop has ended",
+		accepts: []use{{"rangefunc_methods_and_modes", "for i, s := range l.All {"}, {"rangefunc_iter", "for v := range fib {"}},
+		fails: []string{
+			"rangefunc_body_changes_what_the_loop_lends", "rangefunc_body_changes_what_the_loop_lends_copy_items",
+			"rangefunc_receiver_changed_by_method_ranged_over", "rangefunc_loop_inside_loop_over_same_function",
+			"rangefunc_body_changes_what_the_sequence_reads", "rangefunc_body_uses_what_the_sequence_changes",
+			"rangefunc_function_assigned_in_body",
+		},
+	},
+	{
+		section: rangeFuncs, rule: "The function is checked while the program runs: one that calls `yield` after it returned false or after the body panicked, and one that recovers a panic of the body and returns, is stopped with Go's words",
+		accepts:     []use{{"rangefunc_continued_after_end", "yield(2)"}, {"rangefunc_body_panic_recovered", "panic(\"the body panics\")"}, {"rangefunc_continued_after_body_panic", "if e := r.(runtime.Error) {"}, {"rangefunc_failed_check_recovered", "recover()"}},
+		onlyAccepts: "the checks are made while the program runs: each of the four run cases ends in one",
+	},
+	{
+		section: rangeFuncs, rule: "The block of the loop is a scope of its own inside that of the loop variables, and the body is a function that the function ranged over calls: a loop variable may be declared again in the block, and `recover` yields none in the body, as in every function that no `defer` statement names",
+		accepts:     []use{{"rangefunc_body_scope", "v := v * 10"}, {"rangefunc_recover_in_body", "if recover() != none {"}},
+		onlyAccepts: "both are what every block and every function that is called do: the two run cases print what follows from them",
+	},
+	{
+		section: rangeFuncs, rule: "What the function that is ranged over holds is freed, and its deferred calls run, when the loop is left: by its end, by `break`, by a `return` in the body or by a panic in the body",
+		accepts:     []use{{"rangefunc_through_other_functions", "defer println(\"  deferred in the sequence\")"}, {"rangefunc_through_other_functions", "panic(\"in the body\")"}},
+		onlyAccepts: "freeing is not written by the program, so no program can get it wrong: the run case prints each cleanup, and the sanitizer suite runs it with its leak checker",
+	},
+	{
+		section: rangeFuncs, rule: "In a function with type parameters a loop ranges over a function type written with them, and over a type parameter whose core type is such a function type; a function with type parameters is ranged over with its type arguments written",
+		accepts: []use{{"rangefunc_results_and_type_parameters", "func Sum[T int | float64](seq func(yield func(T) bool)) T {"}, {"rangefunc_results_and_type_parameters", "func Has[T comparable, F ~func(yield func(T) bool)](seq F, want T) bool {"}},
+		fails:   []string{"rangefunc_function_with_type_parameters"},
+	},
+	{
+		section: rangeFuncs, rule: "The package `iter` comes with cb and names the two types of sequences, `iter.Seq[V]` and `iter.Seq2[K, V]`, each a `mutating func`: a sequence may have a state of its own, and sequences are made of sequences; `iter.Pull` waits for a later version",
+		accepts: []use{{"rangefunc_iter", "func Fib() iter.Seq[int] {"}, {"rangefunc_iter", "func Enumerate(words sink []string) iter.Seq2[int, string] {"}, {"rangefunc_through_other_functions", "func Filter[V any](seq sink iter.Seq[V], keep sink func(V) bool) iter.Seq[V] {"}},
+		fails:   []string{"rangefunc_iter_names"},
+	},
+}
+
+// forPresentRules has a row for each thing that `for v := x { ... }` is held to.
+var forPresentRules = []bodyRule{
+	{
+		section: forPresent, rule: "`for v := x { ... }` runs while an optional holds a value: x is computed before each turn, `v` is what it holds, and the loop ends at the first turn that finds nothing; x is any expression of an optional type, and `break`, `continue` and labels work as in every loop",
+		accepts: []use{{"forpresent_loop", "for v := c.Next() {"}, {"forpresent_loop", "for w := pop(&words) {"}, {"forpresent_loop", "for k := left {"}, {"forpresent_loop", "for v := m[\"a\"] {"}},
+		fails: []string{
+			"forpresent_operand_always_there", "forpresent_type_parameter", "forpresent_count_of_values",
+			"forpresent_assigned_not_declared", "forpresent_literal_in_header", "forpresent_variable_never_used",
+			"forpresent_unsafe_in_header", "forpresent_unsafe_in_header_of_many_lines", "forpresent_not_a_loop_with_three_clauses",
+		},
+	},
+	{
+		section: forPresent, rule: "The value is taken out of a variable of a move type, so each turn leaves in it what the next turn finds; `_` only asks, and `&` borrows what the optional holds for the turn",
+		accepts: []use{{"forpresent_loop", "cur = take(&n.next)"}, {"forpresent_loop", "for _ := head {"}, {"forpresent_borrowed", "for n := &head {"}},
+		fails: []string{
+			"forpresent_moved_in_earlier_turn", "forpresent_operand_used_after_loop", "forpresent_borrow_changed_in_body",
+			"forpresent_cleanup_kept_whole", "forpresent_borrow_of_no_place",
+		},
+	},
+	{
+		section: forPresent, rule: "A result is no operand of the loop, which would end at the first error and drop it: the error is handled with `or`, in the header where the value is an optional, and in the body of a loop without a header where it is not",
+		accepts: []use{{"forpresent_or_in_header", "for v := maybe(&n) or return {"}, {"forpresent_or_in_header", "for v := maybe(&n) or { break } {"}, {"forpresent_or_in_header", "v := next(&n) or { break }"}},
+		fails:   []string{"forpresent_on_result"},
+	},
+}
+
+// TestEveryRuleOnRangeOverFunctionsHasItsCases checks the table of loops over
+// functions as the tables of generics are checked, with the cases named `rangefunc_`.
+func TestEveryRuleOnRangeOverFunctionsHasItsCases(t *testing.T) {
+	rulesHaveTheirCases(t, rangeFuncRules, "rangefunc_", "of loops over functions")
+}
+
+// TestEveryRuleOnTheLoopOverAnOptionalHasItsCases checks the table of the loop that
+// runs while an optional holds a value, with the cases named `forpresent_`.
+func TestEveryRuleOnTheLoopOverAnOptionalHasItsCases(t *testing.T) {
+	rulesHaveTheirCases(t, forPresentRules, "forpresent_", "of the loop over an optional")
+}

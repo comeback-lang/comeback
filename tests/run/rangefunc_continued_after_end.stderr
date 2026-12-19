@@ -1,0 +1,4 @@
+panic: runtime error: range function continued iteration after function for loop body returned false
+  at rangefunc_continued_after_end.cb:11:23, in main.main.func1
+  called from rangefunc_continued_after_end.cb:7:2, in main.again
+  called from rangefunc_continued_after_end.cb:11:17, in main.main

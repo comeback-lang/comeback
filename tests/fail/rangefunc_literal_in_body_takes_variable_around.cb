@@ -1,0 +1,16 @@
+package main
+
+func one(yield func(int) bool) {
+	yield(1)
+}
+
+func run(f sink func() int) int {
+	return f()
+}
+
+func main() {
+	xs := []int{1}
+	for v := range one {
+		println(run(func() int { return len(xs) + v }))
+	}
+}

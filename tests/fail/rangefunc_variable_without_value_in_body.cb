@@ -1,0 +1,18 @@
+package main
+
+func one(yield func(int) bool) {
+	yield(1)
+}
+
+func show(p *int) {
+	println(*p)
+}
+
+func main() {
+	var p *int
+	for v := range one {
+		show(p)
+		println(v)
+	}
+	p = new(1)
+}

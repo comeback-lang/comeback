@@ -929,7 +929,11 @@ func (c *checker) orReturn(node int32, x operand, quiet bool) bool {
 		}
 		return false
 	}
-	f := c.info.Funcs[c.fn]
+	fn := c.returnsFrom()
+	if !quiet {
+		c.returnsThrough(false)
+	}
+	f := c.info.Funcs[fn]
 	if T.Under(x.typ) == types.KindResult {
 		err := T.Err(x.typ)
 		switch {
@@ -948,7 +952,7 @@ func (c *checker) orReturn(node int32, x operand, quiet bool) bool {
 					Code:    diag.ErrorTypeMismatch,
 					Message: "`or return` passes on " + c.a(err) + ", but " + f.shown() + " returns errors of type `" + c.typeName(f.Err) + "`",
 					Primary: diag.Label{Span: c.handlerSpan(node), Text: c.a(err) + " is not " + c.a(f.Err)},
-					Related: []diag.Label{{Span: c.span(c.errNode(c.fn)), Text: f.shown() + " is declared with this error type"}},
+					Related: []diag.Label{{Span: c.span(c.errNode(fn)), Text: f.shown() + " is declared with this error type"}},
 					Notes:   []string{"`or return` passes the error on as it is, so its type must be assignable to the error type of the enclosing function"},
 					Help:    []string{"say which error the caller gets, in a block: `or { return ... }` with " + c.a(f.Err) + "; inside the block the error is named `err`"},
 				}
@@ -968,17 +972,17 @@ func (c *checker) orReturn(node int32, x operand, quiet bool) bool {
 				Code:    diag.ErrorDiscarded,
 				Message: "`or return` would discard the error of `" + c.text(c.tree.Node(node).A) + "`",
 				Primary: diag.Label{Span: c.handlerSpan(node), Text: f.shown() + " cannot return " + c.a(err)},
-				Related: []diag.Label{{Span: c.nameSpan(c.fn), Text: f.shown() + " is declared without an error type"}},
+				Related: []diag.Label{{Span: c.nameSpan(fn), Text: f.shown() + " is declared without an error type"}},
 				Notes:   []string{"`or return` passes the error on to the caller, which only a function declared with `! " + c.typeName(err) + "` can do"},
 				Help:    []string{"handle the error here, in a block: `or { ... }`"},
 			}
-			if !c.entry(c.fn) {
+			if !c.entry(fn) {
 				d.Help = []string{"declare that " + f.shown() + " can fail, by adding `! " + c.typeName(err) + "` after its results, or handle the error here, in a block: `or { ... }`"}
 			}
 			if len(f.Results) == 1 {
 				// A named type that is a result underneath: one value for the caller.
 				if rt := c.info.Objects[f.Results[0]].Type; rt != types.Invalid && T.Under(rt) == types.KindResult {
-					d.Related = []diag.Label{{Span: c.resultsSpan(c.fn), Text: f.shown() + " returns a `" + c.typeName(rt) + "`, a type of its own: for `or return` the function itself has to say `!`"}}
+					d.Related = []diag.Label{{Span: c.resultsSpan(fn), Text: f.shown() + " returns a `" + c.typeName(rt) + "`, a type of its own: for `or return` the function itself has to say `!`"}}
 					d.Help = []string{"write the result of " + f.shown() + " as `" + c.typeName(T.Underlying(rt)) + "`, or handle the error here, in a block: `or { ... }`"}
 					if name := c.info.Objects[f.Results[0]].Name; name != "" && name != "_" {
 						// The whole result has a name, as a function that recovers may need.
@@ -1013,10 +1017,10 @@ func (c *checker) orReturn(node int32, x operand, quiet bool) bool {
 		Notes:   []string{"on an optional, `or return` returns `none` from a function whose result is optional, and simply returns from a function without results"},
 	}
 	if f.Fails {
-		d.Related = []diag.Label{{Span: c.span(c.errNode(c.fn)), Text: f.shown() + " returns an error of this type, and absence is not an error"}}
+		d.Related = []diag.Label{{Span: c.span(c.errNode(fn)), Text: f.shown() + " returns an error of this type, and absence is not an error"}}
 		d.Help = []string{"say which error the caller gets, in a block: `or { return ... }` with " + c.a(f.Err)}
 	} else {
-		d.Related = []diag.Label{{Span: c.resultsSpan(c.fn), Text: f.shown() + " returns this, which is never absent"}}
+		d.Related = []diag.Label{{Span: c.resultsSpan(fn), Text: f.shown() + " returns this, which is never absent"}}
 		d.Help = []string{"say what is returned, in a block: `or { return ... }`, or give a value to go on with: `or { ... }`"}
 	}
 	c.report(d)
@@ -1259,6 +1263,8 @@ func (c *checker) ifPresent(node int32) {
 	parts := []types.Type{}
 	x := invalid()
 	amp := false
+	// The loop `for v := x { ... }` is this test, made before each turn.
+	loop := n.Flag&syntax.FlagLoop != 0
 	if nr != 1 {
 		for i := 0; i < nr; i++ {
 			y := c.expr(c.tree.ListAt(decl.B, i))
@@ -1266,13 +1272,19 @@ func (c *checker) ifPresent(node int32) {
 			c.defaultType(&y)
 		}
 		first, last := c.tree.ListAt(decl.B, 0), c.tree.ListAt(decl.B, nr-1)
-		c.report(diag.Diagnostic{
+		d := diag.Diagnostic{
 			Code:    diag.AssignmentCount,
 			Message: "a test for presence takes one value, and here are " + strconv.Itoa(nr),
 			Primary: diag.Label{Span: source.Span{Start: c.span(first).Start, End: c.span(last).End}, Text: plural(nr, "value")},
 			Notes:   []string{"`if v := x { ... }` tests one optional or one result, and runs the block when it holds a value"},
 			Help:    []string{"to declare variables for a condition, end the declaration with `;` and write the condition after it"},
-		})
+		}
+		if loop {
+			d.Message = "a loop that runs while a value is there takes one value, and here are " + strconv.Itoa(nr)
+			d.Notes = []string{"`for v := x { ... }` looks at one optional before each turn, and runs the turn when it holds a value"}
+			d.Help = []string{"to declare the variables of a loop with a condition, end the declaration with `;` and go on with the condition and a second `;`, as in `for i, j := 0, n; i < j; i++ { ... }`"}
+		}
+		c.report(d)
 	} else {
 		value := c.tree.ListAt(decl.B, 0)
 		if c.isBorrow(value) {
@@ -1316,12 +1328,18 @@ func (c *checker) ifPresent(node int32) {
 				Help:    []string{"Go's form takes a condition after a semicolon, as in `if v := " + c.text(value) + "; v > 0 { ... }`"},
 			}
 			c.oneValue(&d, value, x.typ)
-			if T.IsBoolean(x.typ) && nl == 1 {
+			if T.IsBoolean(x.typ) && nl == 1 && !loop {
 				end := c.span(value).End
 				d.Fixes = []diag.Fix{{Span: source.Span{Start: end, End: end}, Replacement: "; " + c.tree.Text(c.tree.ListAt(decl.A, 0)), Text: "to test the value itself, name it as the condition"}}
 				d.Help = []string{}
 			}
+			if loop {
+				c.alwaysThere(&d, value, x)
+			}
 			c.report(d)
+			x.mode = modeInvalid
+		case loop && T.Under(x.typ) == types.KindResult:
+			c.loopOnResult(decl, x)
 			x.mode = modeInvalid
 		case T.Under(x.typ) == types.KindOptional:
 			parts = append(parts, T.Elem(x.typ))
@@ -1368,7 +1386,12 @@ func (c *checker) ifPresent(node int32) {
 			c.notYet(c.ampSpan(c.operandOf(c.tree.ListAt(decl.B, 0))), "borrows of the values of a result that holds several", []string{"take the values out without `&`, from a variable of its own"})
 			x.mode = modeInvalid
 		case !amp && named && T.HasCleanup(x.typ):
-			c.keptWhole(x, c.tree.ListAt(decl.B, 0), x.mode == modeVar || x.place, func(name string) string { return "`if v := &" + name + " { ... }`" })
+			c.keptWhole(x, c.tree.ListAt(decl.B, 0), x.mode == modeVar || x.place, func(name string) string {
+				if loop {
+					return "`for v := &" + name + " { ... }`"
+				}
+				return "`if v := &" + name + " { ... }`"
+			})
 			x.mode = modeInvalid
 		case !amp && named && moves && (x.mode == modeVar || x.place):
 			// What the value holds is taken out of it.
@@ -1477,6 +1500,66 @@ func (c *checker) ifPresent(node int32) {
 	c.stmt(n.D)
 	c.closeScope()
 	c.gone = outer
+}
+
+// alwaysThere words for the loop `for v := x { ... }` the report of an operand that is
+// no optional. Where a `range` loop takes such an operand, the word was left out.
+func (c *checker) alwaysThere(d *diag.Diagnostic, value int32, x operand) {
+	T := &c.info.Types
+	d.Primary.Text = "`for v := x` runs while an optional holds a value"
+	d.Help = []string{"a loop with a condition declares its variables before a `;`, as in `for i := 0; i < n; i++ { ... }`"}
+	over := ""
+	switch T.Under(x.typ) {
+	case types.KindArray, types.KindSlice:
+		over = "the elements of " + c.a(x.typ)
+	case types.KindMap:
+		over = "the entries of " + c.a(x.typ)
+	case types.KindFunc:
+		over = "what a function yields"
+	default:
+		switch {
+		case T.IsString(x.typ):
+			over = "the characters of a string"
+		case T.IsInteger(x.typ):
+			over = "the numbers below an integer"
+		}
+	}
+	if over == "" {
+		return
+	}
+	start := c.span(value).Start
+	d.Fixes = []diag.Fix{{Span: source.Span{Start: start, End: start}, Replacement: "range ", Text: "to loop over " + over + ", write `range`"}}
+	if !T.IsInteger(x.typ) {
+		// After `for i := 0` the condition may be what was left out.
+		d.Help = []string{}
+	}
+}
+
+// loopOnResult reports `for v := x { ... }` on a result: the loop would end at the
+// first error and drop it.
+func (c *checker) loopOnResult(decl syntax.Node, x operand) {
+	T := &c.info.Types
+	value := c.tree.ListAt(decl.B, 0)
+	names := source.Span{Start: c.span(c.tree.ListAt(decl.A, 0)).Start, End: c.span(c.tree.ListAt(decl.A, c.tree.ListLen(decl.A)-1)).End}
+	left := c.tree.File.Slice(names)
+	d := diag.Diagnostic{
+		Code:    diag.IgnoredError,
+		Message: "a loop on `" + c.text(value) + "` would end at its first error, and drop it",
+		Primary: diag.Label{Span: c.span(value), Text: "this is " + c.a(x.typ) + ": " + c.holds(x.typ)},
+		Notes:   []string{"`for v := x { ... }` runs while an optional holds a value, and ends without a word when it holds none; an error is handled, passed on to the caller, or discarded in writing"},
+	}
+	if T.Under(T.Value(x.typ)) == types.KindOptional {
+		d.Help = []string{
+			"say in the header what an error does, and the loop runs on the optional that is left: `for " + left + " := " + c.text(value) + " or return { ... }`",
+			"or, to end the loop at an error and discard it in writing: `for " + left + " := " + c.text(value) + " or { break } { ... }`",
+		}
+	} else {
+		d.Help = []string{
+			"write the loop without a header, and say in its body what an error does: `for { " + left + " := " + c.text(value) + " or return; ... }`",
+			"or, to end the loop at an error and discard it in writing: `for { " + left + " := " + c.text(value) + " or { break }; ... }`",
+		}
+	}
+	c.report(d)
 }
 
 // ---- Errors that are ignored, and values without a zero
@@ -1874,9 +1957,11 @@ func (c *checker) distinctNow(value types.Type, err types.Type, valueNode int32,
 func (c *checker) returnResult(node int32) {
 	T := &c.info.Types
 	n := c.tree.Node(node)
-	f := c.info.Funcs[c.fn]
+	fn := c.returnsFrom()
+	c.returnsThrough(c.tree.ListLen(n.A) == 0)
+	f := c.info.Funcs[fn]
 	count, results := c.tree.ListLen(n.A), len(f.Results)
-	whole := c.results(c.fn)
+	whole := c.results(fn)
 	promises := func() string {
 		switch results {
 		case 0:
@@ -1886,9 +1971,9 @@ func (c *checker) returnResult(node int32) {
 		}
 		return strconv.Itoa(results) + " values, or an error"
 	}
-	declared := c.span(c.errNode(c.fn))
+	declared := c.span(c.errNode(fn))
 	if results > 0 && f.Through == 0 {
-		declared.Start = c.resultsSpan(c.fn).Start
+		declared.Start = c.resultsSpan(fn).Start
 	}
 	switch {
 	case count == 0:
@@ -1927,7 +2012,7 @@ func (c *checker) returnResult(node int32) {
 		if x.mode == modeValue && T.Kind(x.typ) == types.KindTuple && T.Count(x.typ) == results && results > 1 {
 			// The values of a call become the values of this function.
 			for i := 0; i < results; i++ {
-				c.assignable(T.At(x.typ, i), c.info.Objects[f.Results[i]].Type, value, i, "result "+strconv.Itoa(i+1)+" of `"+c.text(value)+"`", "result "+strconv.Itoa(i+1)+" of "+f.shown(), c.resultNode(c.fn, i))
+				c.assignable(T.At(x.typ, i), c.info.Objects[f.Results[i]].Type, value, i, "result "+strconv.Itoa(i+1)+" of `"+c.text(value)+"`", "result "+strconv.Itoa(i+1)+" of "+f.shown(), c.resultNode(fn, i))
 			}
 			return
 		}
@@ -1976,7 +2061,7 @@ func (c *checker) returnResult(node int32) {
 			c.expects(c.tree.ListAt(n.A, i), c.info.Objects[f.Results[i]].Type, "result "+strconv.Itoa(i+1)+" of "+f.shown())
 			x := c.expr(c.tree.ListAt(n.A, i))
 			before := x
-			c.assign(&x, c.info.Objects[f.Results[i]].Type, "result "+strconv.Itoa(i+1)+" of "+f.shown(), c.resultNode(c.fn, i))
+			c.assign(&x, c.info.Objects[f.Results[i]].Type, "result "+strconv.Itoa(i+1)+" of "+f.shown(), c.resultNode(fn, i))
 			c.noWindow(x, "returned")
 			c.given(before, &x, "returned")
 		}

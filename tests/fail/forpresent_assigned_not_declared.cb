@@ -1,0 +1,9 @@
+package main
+
+func main() {
+	var o int? = 1
+	v := 0
+	for v = o {
+		println(v)
+	}
+}

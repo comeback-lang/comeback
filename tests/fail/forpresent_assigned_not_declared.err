@@ -1,0 +1,11 @@
+error[E0101]: expected `;`, found `{`
+  at fail/forpresent_assigned_not_declared.cb:6:12
+  |
+6 |     for v = o {
+  |         ~~~~~ this is a statement, not a condition
+  |               ^ a loop that starts with a statement goes on with `;` and its condition
+  |
+help: the full form is `for i := 0; i < n; i++ { ... }`
+help: a loop that runs while an optional holds a value declares its variable with `:=`, as in `for v := next() { ... }`
+
+cb: found 1 error; run `cb explain E0101` to read more about it

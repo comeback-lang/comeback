@@ -1,0 +1,10 @@
+error[E0421]: a loop cannot range over `gen`, a function of the type `func(mutating func(int) bool) ! Err`
+  at fail/rangefunc_function_that_fails.cb:19:17
+   |
+19 |     for v := range gen {
+   |                    ^^^ this function can fail with an `Err`, and a loop has no place for the error of the function it ranges over
+   |
+note: a loop ranges over a function that takes one parameter and returns nothing, as `func(yield func(V) bool)` is: the function calls `yield` with the value of each turn, and `yield` returns false when the loop has ended
+help: to hand an error out of the loop, assign it to a variable that is declared before the loop
+
+cb: found 1 error; run `cb explain E0421` to read more about it

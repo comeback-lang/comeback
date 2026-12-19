@@ -1,0 +1,21 @@
+package main
+
+type Set struct {
+	items [][]int
+}
+
+func (s Set) All(yield func([]int) bool) {
+	for i := range s.items {
+		if !yield(s.items[i]) {
+			return
+		}
+	}
+}
+
+func main() {
+	s := Set{items: [][]int{{1}}}
+	var last []int
+	for last = range s.All {
+	}
+	println(len(last))
+}

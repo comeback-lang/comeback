@@ -560,14 +560,22 @@ func (c *checker) unsure(holder mir.Local, span source.Span, st rescue) {
 		Notes:   []string{c.why(holder)},
 	}
 	home, found := c.home(holder)
-	inner := false
+	inner, body := false, false
 	for _, g := range c.p.Funcs {
 		// A function literal that the deferred one holds is lent the result where it is
 		// written: what `recover` yields inside it comes too late to say anything.
 		inside := g.Span.Start > c.f.Span.Start && g.Span.End < c.f.Span.End && g.File == c.f.File
-		inner = inner || inside && !g.Made && g.Span.Start <= span.Start && span.End <= g.Span.End
+		holds := inside && !g.Made && g.Span.Start <= span.Start && span.End <= g.Span.End
+		inner = inner || holds
+		// Nothing but bodies of loops over functions around the use: the reader wrote
+		// a loop, and no function literal.
+		body = (body || !inner) && (!holds || g.Loop)
 	}
 	switch {
+	case inner && body:
+		d.Primary.Text = name + " is used here by the body of a loop over a function, and may hold nothing where the loop starts"
+		d.Notes = append(d.Notes, "the body of a loop over a function borrows the variables it uses for the whole loop, also one that it only assigns: "+name+" has to hold a value where the loop starts")
+		d.Help = []string{"give " + name + " a value in the deferred function literal before the loop"}
 	case inner:
 		d.Primary.Text = name + " is used here by a function literal inside the deferred one, and may hold nothing where that is written"
 		d.Notes = append(d.Notes, "a `recover` in the inner function literal says nothing about "+name+": it yields none also while a panic passes the function that "+name+" is a result of")

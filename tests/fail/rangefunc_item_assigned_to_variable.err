@@ -1,0 +1,10 @@
+error[E0431]: this loop would copy each value that `s.All` yields into `last`, and a `[]int` is never copied silently
+  at fail/rangefunc_item_assigned_to_variable.cb:18:6
+   |
+18 |     for last = range s.All {
+   |         ^^^^ `last` would be a copy of the value
+   |
+note: a slice is a move type: each value has one owner, and the function lends the value to the loop for one turn
+help: declare the variables of the loop with `:=`: each is then the value where it is, for that turn
+
+cb: found 1 error; run `cb explain E0431` to read more about it

@@ -1,0 +1,35 @@
+// The body of a loop over a function borrows the variables it uses for the whole loop,
+// so a named result without a zero value holds a value where the loop starts, or is
+// named in the `return` of the body.
+package main
+
+type Guard struct {
+	name string
+}
+
+func (g inout Guard) cleanup() {
+	println("freed", g.name)
+}
+
+func three(yield func(int) bool) {
+	for i := range 3 {
+		if !yield(i) {
+			return
+		}
+	}
+}
+
+func find() (g Guard) {
+	for i := range three {
+		if i == 1 {
+			g = Guard{name: "found"}
+			return
+		}
+	}
+	return Guard{name: "none"}
+}
+
+func main() {
+	g := find()
+	println(g.name)
+}

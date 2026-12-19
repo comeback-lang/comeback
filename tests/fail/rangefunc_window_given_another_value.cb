@@ -1,0 +1,24 @@
+// A loop variable that the function lends as an `inout` slice is a window: its elements
+// are written, and it is not given another slice. The word `var` that would allow it is
+// written by the function, in the type of `yield`.
+package main
+
+type Table struct {
+	rows [][]int
+}
+
+func (t inout Table) Rows(yield func(_ inout []int) bool) {
+	for i := range t.rows {
+		if !yield(&t.rows[i]) {
+			return
+		}
+	}
+}
+
+func main() {
+	t := Table{rows: [][]int{{1, 2}, {3}}}
+	for row := range t.Rows {
+		row = []int{0}
+	}
+	println(len(t.rows))
+}

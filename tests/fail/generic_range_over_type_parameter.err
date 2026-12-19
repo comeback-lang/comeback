@@ -44,7 +44,7 @@ error[E0421]: `d` is of type `D`, which a loop cannot range over
    |            ~ `D` is declared here, with the constraint `~bool`
 37 |     n := 0
 38 |     for range d {
-   |               ^ not a number, a string, an array, a slice or a map
+   |               ^ not a number, a string, an array, a slice, a map or a function
    |
 note: every type that `D` may stand for has the underlying type `bool`
 

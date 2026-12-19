@@ -1,0 +1,23 @@
+1
+2
+4
+even 0
+even 2
+even 4
+square 0
+square 1
+square 9
+square 16
+  turn 0 true true
+  freed guard of the turn
+  freed guard of the turn
+  the sequence was told to stop true
+  deferred in the sequence
+  freed guard of the sequence
+  deferred around the loop sees 11
+  freed guard around the loop
+111
+100
+  deferred in the sequence
+  freed guard of the sequence
+recovered: in the body

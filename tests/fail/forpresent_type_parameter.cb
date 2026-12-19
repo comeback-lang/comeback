@@ -1,0 +1,11 @@
+package main
+
+func Drain[T any](next T) {
+	for v := next {
+		_ = v
+	}
+}
+
+func main() {
+	Drain(1)
+}

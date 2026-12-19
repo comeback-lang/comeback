@@ -1,0 +1,14 @@
+error[E0704]: `p` is used by the body of a loop over a function before it has a value
+  at fail/rangefunc_variable_without_value_in_body.cb:14:8
+   |
+12 |     var p *int
+   |         ~ `p` is declared here without a value
+13 |     for v := range one {
+14 |         show(p)
+   |              ^ the body of the loop uses `p` here, and `p` has no value yet
+   |
+note: `*int` has no zero value, so `p` holds nothing until it is assigned
+note: the body of a loop over a function borrows the variables it uses for the whole loop, also one that it only assigns: the variable has to hold a value where the loop starts
+help: give `p` a value where it is declared
+
+cb: found 1 error; run `cb explain E0704` to read more about it

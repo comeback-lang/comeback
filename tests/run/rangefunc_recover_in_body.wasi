@@ -1,0 +1,2 @@
+panic: stopped after the loop
+  at rangefunc_recover_in_body.cb:26:2, in main.work

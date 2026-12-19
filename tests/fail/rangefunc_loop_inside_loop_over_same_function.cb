@@ -1,0 +1,17 @@
+package main
+
+func twice(f func(yield func(int) bool)) {
+	for a := range f {
+		for b := range f {
+			println(a, b)
+		}
+	}
+}
+
+func one(yield func(int) bool) {
+	yield(1)
+}
+
+func main() {
+	twice(one)
+}

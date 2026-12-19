@@ -26,6 +26,12 @@ func uncomparable(name string, key bool) {
 	raise(compareError{name: name, key: key})
 }
 
+// rangeFailed raises the panic of a `range` loop over a function, where the function
+// did not keep to the rules of such loops: how says which one.
+func rangeFailed(how int) {
+	raise(rangeError{how: how})
+}
+
 // What a report is written with: the routines of the runtime's own code.
 
 //cb:support cb.out.error

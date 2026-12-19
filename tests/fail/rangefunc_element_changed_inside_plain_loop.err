@@ -1,0 +1,42 @@
+error[E0809]: `xs` cannot be changed by the body of a loop over a function inside a loop that ranges over it
+  at fail/rangefunc_element_changed_inside_plain_loop.cb:19:4
+   |
+17 |     for i := range xs {
+   |                    ~~ the loop holds `xs` until it ends
+18 |         for j := range three {
+19 |             xs[i] += j
+   |             ^^ the body of the inner loop changes `xs` here, and borrows all of `xs` for writing until the inner loop ends
+   |
+note: a `range` loop holds the slice it ranges over while it runs: the body of the loop may assign elements, and may not grow, shorten or replace the slice
+note: the body of a loop over a function borrows each variable it changes as a whole, for the whole loop, also where it changes only one element or entry
+help: borrow the element before the inner loop, as in `e := &xs[i]`, and change it through `e` in the body
+help: or let the outer loop count: a loop that counts, `for i := 0; i < len(xs); i++`, holds nothing: its body may change `xs` freely
+
+error[E0809]: `names` cannot be changed by the body of a loop over a function inside a loop that ranges over it
+  at fail/rangefunc_element_changed_inside_plain_loop.cb:26:4
+   |
+24 |     for i := range names {
+   |                    ~~~~~ the loop holds `names` until it ends
+25 |         for range three {
+26 |             names[i] = append(names[i], "c")
+   |             ^^^^^ the body of the inner loop changes `names` here, and borrows all of `names` for writing until the inner loop ends
+   |
+note: a `range` loop holds the slice it ranges over while it runs: the body of the loop may assign elements, and may not grow, shorten or replace the slice
+note: the body of a loop over a function borrows each variable it changes as a whole, for the whole loop, also where it changes only one element or entry
+help: borrow the element before the inner loop, as in `e := &names[i]`, and change it through `e` in the body
+help: or let the outer loop count: a loop that counts, `for i := 0; i < len(names); i++`, holds nothing: its body may change `names` freely
+
+error[E0809]: `m` cannot be changed by the body of a loop over a function inside a loop that ranges over it
+  at fail/rangefunc_element_changed_inside_plain_loop.cb:33:4
+   |
+31 |     for k := range m {
+   |                    ~ the loop holds `m` until it ends
+32 |         for j := range three {
+33 |             m[k] = j
+   |             ^ the body of the inner loop changes `m` here, and borrows all of `m` for writing until the inner loop ends
+   |
+note: a `range` loop holds the map it ranges over while it runs: the body of the loop may assign, insert and delete entries, and may not replace the map
+note: the body of a loop over a function borrows each variable it changes as a whole, for the whole loop, also where it changes only one element or entry
+help: gather in a variable that is declared before the inner loop what is to be done, and do that to `m` after the inner loop
+
+cb: found 3 errors; run `cb explain E0809` to read more about the first
