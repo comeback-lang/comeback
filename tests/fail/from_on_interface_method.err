@@ -1,0 +1,10 @@
+error[E0199]: `from` clauses on the methods of an interface are not supported yet
+  at fail/from_on_interface_method.cb:6:22
+  |
+6 |     All() iter.Seq[int] from l
+  |                         ^^^^^^ not supported by this version of cb
+  |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: an interface may list a method that a loop ranges over by its name, as in `All(yield func(E) bool)`: `for v := range x.All` then calls the method with the body of the loop
+
+cb: found 1 error; run `cb explain E0199` to read more about it

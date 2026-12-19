@@ -1,0 +1,18 @@
+error[E0701]: `s.items` cannot be captured by a function literal that escapes: that would move it out of the parameter `s`, which the caller lent
+  at fail/from_literal_returned_without_clause.cb:66:21
+   |
+64 | func lit(s Set) iter.Seq[string] {
+   |          ~ `s` is declared in the default mode, which borrows it from the caller
+65 |     return func(yield func(string) bool) {
+66 |         for _, v := range s.items {
+   |                           ^^^^^^^ a `[]string` is moved, not copied
+   |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to give the function a copy of its own, make it before the literal and use that inside: `mine := clone(s.items)`
+help: to take the caller's value over, declare the parameter `sink`
+help: say in the signature that what `lit` returns borrows from `s`
+   |
+64 | func lit(s Set) iter.Seq[string] from s {
+   |                                  ++++++
+
+cb: found 1 error; run `cb explain E0701` to read more about it

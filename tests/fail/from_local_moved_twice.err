@@ -1,0 +1,12 @@
+error[E0703]: `seq` is used after it was moved
+  at fail/from_local_moved_twice.cb:92:12
+   |
+91 |     first := seq
+   |              ~~~ `seq` is moved here
+92 |     second := seq
+   |               ^^^ `seq` holds no value here
+   |
+note: an `iter.Seq[string]` is a function value, and a function value is a move type: each value has one owner, and a value that is moved is no longer where it was
+help: use `seq` before it is moved, or read the value afterwards from where it went
+
+cb: found 1 error; run `cb explain E0703` to read more about it

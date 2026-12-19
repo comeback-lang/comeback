@@ -1,0 +1,14 @@
+error[E0827]: the result of `Twice` cannot borrow `seq`, a function value that is lent
+  at fail/from_names_lent_function.cb:5:50
+  |
+5 | func Twice(seq iter.Seq[int]) iter.Seq[int] from seq {
+  |            ~~~~~~~~~~~~~~~~~ the parameter is lent here, as an `iter.Seq[int]`
+  |                                                  ^^^ `seq` is lent to `Twice` to be called, and to nothing else
+  |
+note: a function value that is lent is called by the one function it is lent to, while that function runs; a result that borrowed it would be a second way to call it, at a time when the caller may be calling it too
+help: take `seq` over: the result then borrows from what `seq` borrowed from
+  |
+5 | func Twice(seq sink iter.Seq[int]) iter.Seq[int] from seq {
+  |                ++++
+
+cb: found 1 error; run `cb explain E0827` to read more about it

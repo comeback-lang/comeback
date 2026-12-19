@@ -1,0 +1,7 @@
+package main
+
+func first(s []int) []int from {
+}
+
+func second(s []int) []int from 4 {
+}

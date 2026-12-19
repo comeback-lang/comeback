@@ -161,7 +161,7 @@ func (t Table) unify(x Type, y Type, params []Type, bound []Type, fixed []bool, 
 			}
 			return t.unify(a, b, params, bound, fixed, open, loose)
 		}
-		if n.count != m.count || n.variadic != m.variadic {
+		if n.count != m.count || n.variadic != m.variadic || n.borrows != m.borrows {
 			return false
 		}
 		for i := 0; i < int(n.count); i++ {

@@ -1,0 +1,218 @@
+// A set with sequences, in the shape of `collection/set`: `All` returns a sequence that
+// borrows from the set, as Go's does, and `Collect` makes a set of what a sequence
+// yields. `All` lends each element, so a loop over it reads the elements where they
+// are, whatever their type, and the set is not changed while the loop runs. `Collect`
+// keeps what it is lent, so it clones, and asks for elements that can be cloned.
+// `Moved` takes a sequence that gives its values away, and works for every type.
+package main
+
+import "iter"
+
+type Set[E comparable] map[E]struct{}
+
+// Kept is what `Of` and `Collect` ask of the elements they are lent: they keep a clone
+// of each.
+type Kept interface {
+	comparable
+	cloneable
+}
+
+// Of makes a set of the values it is lent.
+func Of[E Kept](vs ...E) Set[E] {
+	s := Set[E]{}
+	for i := range vs {
+		s[clone(vs[i])] = struct{}{}
+	}
+	return s
+}
+
+// Collect makes a set of the values that a sequence yields.
+func Collect[E Kept](seq iter.Seq[E]) Set[E] {
+	s := Set[E]{}
+	for v := range seq {
+		s[clone(v)] = struct{}{}
+	}
+	return s
+}
+
+// Moved makes a set of the values that a sequence gives away. Nothing is cloned.
+func Moved[E comparable](seq func(yield func(_ sink E) bool)) Set[E] {
+	s := Set[E]{}
+	for v := range seq {
+		s.Add(v)
+	}
+	return s
+}
+
+// Add puts a value into the set, and reports whether it was new.
+func (s inout Set[E]) Add(v sink E) bool {
+	if s.Contains(v) {
+		return false
+	}
+	s[v] = struct{}{}
+	return true
+}
+
+// Contains reports whether the set holds a value.
+func (s Set[E]) Contains(v E) bool {
+	_ = s[v] or { return false }
+	return true
+}
+
+// Len is the number of elements.
+func (s Set[E]) Len() int { return len(s) }
+
+// All returns the elements in the order of insertion, as a sequence that borrows from
+// the set: `for e := range s.All()`.
+func (s Set[E]) All() iter.Seq[E] from s {
+	return func(yield func(E) bool) {
+		for v := range &s {
+			if !yield(v) {
+				return
+			}
+		}
+	}
+}
+
+// Subset reports whether every element of s is in t.
+func (s Set[E]) Subset(t Set[E]) bool {
+	for v := range s.All() {
+		if !t.Contains(v) {
+			return false
+		}
+	}
+	return true
+}
+
+// First is the first element that a function accepts, cloned, or none.
+func First[E Kept](s Set[E], accept func(E) bool) E? {
+	for v := range s.All() {
+		if accept(v) {
+			return clone(v)
+		}
+	}
+	return none
+}
+
+// Evens yields the even numbers below n.
+func Evens(n int) iter.Seq[int] {
+	return func(yield func(int) bool) {
+		for i := 0; i < n; i += 2 {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+type Shape interface {
+	Area() int
+}
+
+type Square struct{ side int }
+
+func (s Square) Area() int { return s.side * s.side }
+
+type Circle struct{ r int }
+
+func (c Circle) Area() int { return 3 * c.r * c.r }
+
+// A value with a cleanup method, which says when it is freed. It is compared by its
+// name, and it cannot be cloned.
+type Handle struct {
+	name string
+}
+
+func (h inout Handle) cleanup() { println("  closed", h.name) }
+
+// Names gives three handles away, two of them with one name.
+func Names(yield func(_ sink Handle) bool) {
+	if !yield(Handle{name: "x"}) {
+		return
+	}
+	if !yield(Handle{name: "y"}) {
+		return
+	}
+	_ = yield(Handle{name: "x"})
+}
+
+type Suit enum { Clubs; Hearts; Spades }
+
+func main() {
+	// Numbers: a loop over `All`, and a set collected from a set and from a function.
+	odd := Of(1, 3, 5, 7)
+	sum := 0
+	for n := range odd.All() {
+		sum += n
+	}
+	println(sum)
+	same := Collect(odd.All())
+	println(same.Len(), same.Subset(odd), odd.Subset(same))
+	same.Add(9)
+	println(same.Subset(odd), odd.Subset(same), odd.Len())
+	even := Collect(Evens(7))
+	for n := range even.All() {
+		print(n, " ")
+	}
+	println()
+
+	// A loop that is left early, and a function that returns from its loop.
+	for n := range odd.All() {
+		if n > 3 {
+			break
+		}
+		print(n, " ")
+	}
+	println()
+	big := First(odd, func(n int) bool { return n > 4 }) or { -1 }
+	missing := First(odd, func(n int) bool { return n > 9 }) or { -1 }
+	println(big, missing)
+
+	// Strings are cloned by `Collect`: the two sets own their elements apart.
+	words := Of("b", "a")
+	copied := Collect(words.All())
+	delete(words, "b")
+	println(words.Len(), copied.Len(), copied.Contains("b"))
+	early := First(copied, func(w string) bool { return w < "b" }) or { "?" }
+	println(early)
+
+	// Members of an enum.
+	suits := Collect(Of(Hearts, Clubs).All())
+	for s := range suits.All() {
+		print(s == Hearts, " ")
+	}
+	println()
+
+	// Interface values and values with a cleanup method cannot be cloned, so no set of
+	// them is collected; `All` lends them all the same.
+	shapes := Set[Shape]{}
+	shapes.Add(Square{side: 2})
+	shapes.Add(Circle{r: 2})
+	area := 0
+	for s := range shapes.All() {
+		area += s.Area()
+	}
+	println(area)
+	open := Set[Handle]{}
+	open.Add(Handle{name: "a"})
+	open.Add(Handle{name: "b"})
+	for h := range open.All() {
+		print(h.name, " ")
+	}
+	println()
+
+	// A sequence that gives its values away fills a set of them: the second `x` is
+	// dropped by `Add`. In a loop over it, a value that the body does not keep is freed
+	// at the end of its turn.
+	println("moved")
+	given := Moved(Names)
+	println(given.Len())
+	for h := range Names {
+		if h.name == "y" {
+			println("keeping y")
+			given.Add(h)
+			break
+		}
+	}
+	println("end of main")
+}

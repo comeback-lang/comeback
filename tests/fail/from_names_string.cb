@@ -1,0 +1,9 @@
+package main
+
+import "iter"
+
+func Split(s string, sep string) iter.Seq[string] from s {
+	return func(yield func(string) bool) {}
+}
+
+func main() {}

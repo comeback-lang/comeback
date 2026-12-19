@@ -1,0 +1,10 @@
+error[E0822]: `from` names `seq`, which is no parameter of `Values`
+  at fail/from_names_result.cb:5:48
+  |
+5 | func Values(xs []int) (seq iter.Seq[int]) from seq {
+  |                                                ^^^ `seq` is a result of `Values`, not a parameter
+  |
+note: `from` names the parameter, or the receiver, that the result of the function borrows from
+help: name the parameter that the result borrows from, as in `from xs`
+
+cb: found 1 error; run `cb explain E0822` to read more about it

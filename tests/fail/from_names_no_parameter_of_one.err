@@ -1,0 +1,13 @@
+error[E0822]: `from` names `x`, which is no parameter of `Values`
+  at fail/from_names_no_parameter_of_one.cb:5:42
+  |
+5 | func Values(xs []int) iter.Seq[int] from x {
+  |                                          ^ no parameter and no receiver of `Values` has this name
+  |
+note: `from` names the parameter, or the receiver, that the result of the function borrows from
+help: name `xs`
+  |
+5 | func Values(xs []int) iter.Seq[int] from xs {
+  |                                           +
+
+cb: found 1 error; run `cb explain E0822` to read more about it

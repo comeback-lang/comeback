@@ -1,0 +1,28 @@
+File package=main
+  FuncDecl
+    name: Ident Zip
+    signature: Signature
+      parameters:
+        Param
+          names:
+            Ident a
+          type: SliceType
+            element: Ident int
+        Param
+          names:
+            Ident b
+          type: SliceType
+            element: Ident int
+      results:
+        Param
+          type: Instance
+            type: Selector
+              operand: Ident iter
+              name: Ident Seq
+            arguments:
+              Ident int
+      from: From
+        names:
+          Ident a
+          Ident b
+    body: Block

@@ -1,0 +1,15 @@
+error[E0826]: the result of `Upto` has nothing to borrow from `n`, which is copied
+  at fail/from_names_copied_value.cb:5:37
+  |
+5 | func Upto(n int) iter.Seq[int] from n {
+  |           ~~~~~ the function gets a copy of its own here
+  |                                     ^ `n` has the type `int`, a copy type
+  |
+note: a value of a copy type is copied into the function, and the function value that is returned holds a copy too: nothing of the caller is borrowed, and the caller's variable stays free
+note: this version of cb lets a result borrow a value of a copy type only where the parameter is `inout`, which lends the caller's variable itself
+help: remove the clause
+  |
+5 | func Upto(n int) iter.Seq[int] from n {
+  |                                ------
+
+cb: found 1 error; run `cb explain E0826` to read more about it

@@ -1,0 +1,12 @@
+error[E0804]: `f` holds a function literal that borrows from `s`, and cannot be stored or given away
+  at fail/from_literal_returned_and_stored.cb:73:10
+   |
+71 |         return f
+   |                ~ it is returned here, as a function value that borrows from `s`
+72 |     }
+73 |     h.seq = f
+   |             ^ this is more than a call or a `return` of the function value
+   |
+note: the function literal is returned by a function with a `from` clause, so it borrows the parameter that the clause names and owns the rest. Inside the function it is called, lent and returned, and nothing else: a copy that is kept somewhere would outlive the argument
+
+cb: found 1 error; run `cb explain E0804` to read more about it

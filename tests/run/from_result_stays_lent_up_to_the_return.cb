@@ -1,0 +1,86 @@
+// What a function with a `from` clause returns stays lent, with what it borrows from,
+// up to the `return`. Before the value is made the function changes its parameter as
+// it likes; once it is made the parameter is read, by the function and by its deferred
+// calls, and the value is returned from a variable, through an adapter, and from more
+// than one `return`.
+package main
+
+import "iter"
+
+type Set struct {
+	items []string
+	reads int
+}
+
+func (s Set) All() iter.Seq[string] from s {
+	return func(yield func(string) bool) {
+		for _, v := range s.items {
+			if !yield(v) {
+				return
+			}
+		}
+	}
+}
+
+func Filter[V any](seq sink iter.Seq[V], keep sink func(V) bool) iter.Seq[V] from seq {
+	return func(yield func(V) bool) {
+		for v := range seq {
+			if keep(v) && !yield(v) {
+				return
+			}
+		}
+	}
+}
+
+func Count[V any](seq iter.Seq[V]) int {
+	c := 0
+	for _ = range seq {
+		c++
+	}
+	return c
+}
+
+func long(v string) bool {
+	return len(v) > 3
+}
+
+// Grown changes the set first, and makes the value after that.
+func (s inout Set) Grown(more string) iter.Seq[string] from s {
+	s.items = append(s.items, more)
+	s.reads++
+	seq := s.All()
+	println("grown to", len(s.items), "after", s.reads, "calls")
+	return seq
+}
+
+// Told reads the set after the value is made, in a deferred call too.
+func Told(s inout Set) iter.Seq[string] from s {
+	defer func() {
+		println("told of", len(s.items))
+	}()
+	seq := s.All()
+	println("the first is", s.items[0])
+	return seq
+}
+
+// Longs returns what an adapter made of the sequence, from one of two returns.
+func Longs(s inout Set, all bool) iter.Seq[string] from s {
+	if all {
+		return s.All()
+	}
+	seq := Filter(s.All(), long)
+	println("counted", Count(s.All()), "before the return")
+	return seq
+}
+
+func main() {
+	s := Set{items: []string{"one", "two", "three"}}
+	for v := range s.Grown("four") {
+		println(v)
+	}
+	println(Count(s.Grown("five")))
+	println(Count(Told(&s)))
+	println(Count(Longs(&s, true)), Count(Longs(&s, false)))
+	s.items = append(s.items, "six")
+	println(len(s.items), s.reads)
+}

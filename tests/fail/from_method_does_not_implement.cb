@@ -1,0 +1,22 @@
+package main
+
+import "iter"
+
+type Set struct{ items []int }
+
+func (s Set) All() iter.Seq[int] from s {
+	return func(yield func(int) bool) {}
+}
+
+func Values(xs []int) iter.Seq[int] from xs {
+	return func(yield func(int) bool) {}
+}
+
+type Lister interface {
+	All() iter.Seq[int]
+}
+
+func main() {
+	var l Lister = Set{}
+	_ = l
+}

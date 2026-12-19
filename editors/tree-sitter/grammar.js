@@ -29,9 +29,8 @@
 // it does not compile yet (E0199). They are read here too, so that a file that holds
 // one is colored as the language has it. Some are Go's, which the specification keeps
 // unchanged: goroutines, channels, select, goto and struct tags. The
-// others are comeback's own, as the specification writes them: shared T, view struct,
-// the from clause and extern blocking declarations. The comment above each such rule
-// says which.
+// others are comeback's own, as the specification writes them: shared T, view struct
+// and extern blocking declarations. The comment above each such rule says which.
 
 /* eslint-disable arrow-parens, camelcase, max-len */
 
@@ -955,16 +954,17 @@ module.exports = grammar({
   },
 });
 
-// signature returns the rules of Signature = Parameters [ Result ] [ "!" PlainType ],
-// with Result = Parameters | PlainType, to be spread into the rule that has it. The
-// from clause of comeback, "from" identifier, which names the parameter a returned
-// value borrows from, is read too.
+// signature returns the rules of Signature = Parameters [ Result ] [ "!" PlainType ]
+// [ "from" identifier { "." identifier } { "," identifier { "." identifier } } ], with
+// Result = Parameters | PlainType, to be spread into the rule that has it. The from
+// clause names the parameter that the result borrows from; a list of sources and a
+// part of a parameter are read, and reported by the compiler as not compiled yet.
 function signature($) {
   return [
     field('parameters', $.parameter_list),
     optional(field('result', choice($.parameter_list, $._plain_type))),
     optional(seq('!', field('error', $._plain_type))),
-    optional(seq('from', field('from', name($)))),
+    optional(seq('from', commaSep1(field('from', seq(name($), repeat(seq('.', name($)))))))),
   ];
 }
 

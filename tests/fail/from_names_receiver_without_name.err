@@ -1,0 +1,10 @@
+error[E0822]: `from` names `s`, which is no parameter of `All`
+  at fail/from_names_receiver_without_name.cb:7:37
+  |
+7 | func (Set) All() iter.Seq[int] from s {
+  |                                     ^ no parameter and no receiver of `All` has this name
+  |
+note: `from` names the parameter, or the receiver, that the result of the function borrows from
+help: give the receiver a name, as in `(s Set)`, and name it after `from`
+
+cb: found 1 error; run `cb explain E0822` to read more about it

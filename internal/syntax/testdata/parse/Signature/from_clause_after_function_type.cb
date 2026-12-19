@@ -1,0 +1,16 @@
+package main
+
+func (s Set) All() func(yield func(int) bool) from s {
+}
+
+func Twice(xs []int) func() func(yield func(int) bool) from xs {
+}
+
+func Own() func(p []int) func(yield func(int) bool) from p {
+}
+
+func Parens(xs []int) (func(yield func(int) bool)) from xs {
+}
+
+func Failing(xs []int) func(yield func(int) bool) ! Stop from xs {
+}

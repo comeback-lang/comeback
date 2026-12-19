@@ -1,0 +1,14 @@
+error[E0807]: a function literal that escapes cannot capture `seq`, which holds a function value that may borrow from values of the caller
+  at fail/from_adapter_sequence_captured_elsewhere.cb:66:18
+   |
+64 | func Bad(seq sink iter.Seq[string], h inout Holder) iter.Seq[string] from seq {
+   |          ~~~ `seq` is the parameter that the `from` clause names: it is given with whatever it borrows from
+65 |     h.seq = func(yield func(string) bool) {
+   |             ~~~~ this function literal is stored, returned or given away, so it owns what it captures
+66 |         for v := range seq {
+   |                        ^^^ `seq` must not outlive what it borrows from
+   |
+note: a function value that is stored, returned or given away may be called after the function that made it has returned, so it owns everything it captured; a function value that borrows cannot be owned by it
+help: only the function literal that this function returns takes `seq` with it
+
+cb: found 1 error; run `cb explain E0807` to read more about it

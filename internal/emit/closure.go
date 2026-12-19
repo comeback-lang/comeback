@@ -31,9 +31,28 @@ const funcType = "{ ptr, ptr }"
 func (e *emitter) envType(f mir.Func) string {
 	fields := []string{"ptr"}
 	for i := 0; i < int(f.Captures); i++ {
+		if e.byAddress(f.Locals[f.Params[i]]) {
+			fields = append(fields, "ptr")
+			continue
+		}
 		fields = append(fields, e.ty(f.Locals[f.Params[i]].Type))
 	}
 	return "{ " + strings.Join(fields, ", ") + " }"
+}
+
+// byAddress reports whether the environment of a function value that owns it holds
+// the address of a place for a capture, and not a value.
+//
+// A capture that the function value borrows (mir.Local.Borrow) is held as the function
+// around the literal holds the parameter it is a place of. That function has the
+// address of the caller's place where the parameter is lent for writing, and where
+// its type holds a cell, which is never copied: the environment holds that address,
+// and the place outlives the function value since the caller keeps it lent. Every
+// other parameter the function has by its bits, in a slot of its own frame, which is
+// gone when it returns: the environment holds a copy of the bits, and frees nothing
+// through them. An address of a frame that ends is never stored.
+func (e *emitter) byAddress(l mir.Local) bool {
+	return l.Borrow == mir.BorrowWrite || l.Borrow == mir.BorrowRead && e.p.Types.HoldsCell(l.Type)
 }
 
 // sizeOf returns the size of an LLVM type in bytes, as a constant LLVM computes.
@@ -66,7 +85,11 @@ func (e *emitter) entry(index int32, owning bool) string {
 			continue
 		}
 		if k < int(f.Captures) {
-			if owning {
+			if owning && e.byAddress(l) {
+				// The environment holds the address of the place.
+				slot := e.def("getelementptr inbounds " + env + ", ptr %env, i32 0, i32 " + strconv.Itoa(k+1))
+				args = append(args, "ptr "+e.def("load ptr, ptr "+slot))
+			} else if owning {
 				args = append(args, "ptr "+e.def("getelementptr inbounds "+env+", ptr %env, i32 0, i32 "+strconv.Itoa(k+1)))
 			} else {
 				slot := e.def("getelementptr inbounds ptr, ptr %env, i64 " + strconv.Itoa(k))
@@ -113,6 +136,10 @@ func (e *emitter) envFree(index int32) string {
 	env := e.envType(f)
 	for i := 0; i < int(f.Captures); i++ {
 		t := f.Locals[f.Params[i]].Type
+		if f.Locals[f.Params[i]].Borrow != mir.BorrowNone {
+			// Borrowed, not owned: nothing of it is freed, and nothing of it is read.
+			continue
+		}
 		if e.p.Types.NeedsDrop(t) {
 			e.dropAt(e.def("getelementptr inbounds "+env+", ptr %p, i32 0, i32 "+strconv.Itoa(i+1)), t)
 		}
@@ -136,6 +163,17 @@ func (e *emitter) closure(s mir.Stmt) {
 		e.line("store ptr " + e.envFree(s.Func) + ", ptr " + env)
 		for i, arg := range s.Args {
 			field := e.def("getelementptr inbounds " + ty + ", ptr " + env + ", i32 0, i32 " + strconv.Itoa(i+1))
+			if held := f.Locals[f.Params[i]]; held.Borrow != mir.BorrowNone {
+				// A place that the function value borrows: its address, or a copy of
+				// its bits that owns nothing (see byAddress).
+				if e.byAddress(held) {
+					place, _ := e.address(arg.Place)
+					e.line("store ptr " + place + ", ptr " + field)
+				} else {
+					e.put(field, arg)
+				}
+				continue
+			}
 			e.put(field, arg)
 			e.kept(arg, field)
 		}

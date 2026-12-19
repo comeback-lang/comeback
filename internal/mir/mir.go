@@ -159,6 +159,19 @@ const (
 // Given is set on a temporary that holds a value on its way into the call of a method
 // which an interface lists as `sink`: the name of the method. The value was moved
 // there to be consumed. Only the messages of the ownership checker use it.
+//
+// Borrow is set on a parameter that stands for what a function literal captured, where
+// the function value owns its environment and still only borrows that place: the
+// parameter that the `from` clause of the function around the literal names. It is
+// BorrowRead where the place is lent for reading, and BorrowWrite where it is lent for
+// writing. The environment then holds the place as the function around the literal
+// has it, and never frees it (see the emitter).
+//
+// Carried is set on an owner that holds a function value which borrows: the result of
+// a call of a function with From, a function value that owns its environment and
+// borrows a place in it, the parameter that an adapter takes over, and the result of a
+// function with From. Such a local is moved, dropped, and lent to its carrier, and
+// nothing else (see Func.Carrier and the verifier's rules on what is carried).
 type Local struct {
 	Kind      LocalKind
 	Name      string // as the program wrote it; empty for a temporary
@@ -173,8 +186,18 @@ type Local struct {
 	Receiver  bool
 	Holder    HolderKind
 	Given     string
+	Borrow    uint8
+	Carried   bool
 	Span      source.Span
 }
+
+// What a capture of a function value that owns its environment borrows: see
+// Local.Borrow.
+const (
+	BorrowNone  uint8 = iota
+	BorrowRead        // the place is lent for reading
+	BorrowWrite       // the place is lent for writing
+)
 
 // HolderKind says whether a local is a holder, and what a deferred literal knows of the
 // one it is handed.
@@ -222,6 +245,17 @@ type Func struct {
 	// Bound is set for the function behind a method value: its one capture is the
 	// receiver, and it calls the method with what it is given.
 	Bound bool
+	// From is set for a function that is declared with a `from` clause: the place
+	// among Params of the parameter that the clause names, plus one. What the function
+	// returns borrows from the argument of that parameter where it is lent, and from
+	// what the argument borrowed from where it is taken over.
+	From int32
+	// Carrier is set for the function behind a carrier: a function value that borrows
+	// an owner with Carried set, its first capture, and what that owner borrows from,
+	// its other captures. It calls the owner with what it is given. Every call and
+	// every lending of the owner goes through its carrier, so that what the owner
+	// borrows from stays lent for as long as the owner is used.
+	Carrier bool
 	// Unsafe is set for a function declared `unsafe func`: a call of it stands in an
 	// `unsafe` block, nothing makes a function value of it, and neither the compiler
 	// nor the runtime calls it by itself.

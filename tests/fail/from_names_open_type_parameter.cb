@@ -1,0 +1,9 @@
+package main
+
+import "iter"
+
+func One[T any](x T) iter.Seq[T] from x {
+	return func(yield func(T) bool) {}
+}
+
+func main() {}

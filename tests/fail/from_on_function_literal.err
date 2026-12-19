@@ -1,0 +1,10 @@
+error[E0199]: `from` clauses on function literals are not supported yet
+  at fail/from_on_function_literal.cb:6:36
+  |
+6 |     g := func(xs []int) iter.Seq[int] from xs {
+  |                                       ^^^^^^^ not supported by this version of cb
+  |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: declare the function with a name at the top level of the file: a declared function or method may end its signature with `from`
+
+cb: found 1 error; run `cb explain E0199` to read more about it

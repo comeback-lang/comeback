@@ -1,0 +1,93 @@
+package main
+
+import "iter"
+
+type Set struct {
+	items []string
+	other []string
+}
+
+func (s Set) All() iter.Seq[string] from s {
+	return func(yield func(string) bool) {
+		for _, v := range s.items {
+			if !yield(v) {
+				return
+			}
+		}
+	}
+}
+
+func Values(xs []string) iter.Seq[string] from xs {
+	return func(yield func(string) bool) {
+		for _, v := range xs {
+			if !yield(v) {
+				return
+			}
+		}
+	}
+}
+
+func Filter(seq sink iter.Seq[string], keep sink func(string) bool) iter.Seq[string] from seq {
+	return func(yield func(string) bool) {
+		for v := range seq {
+			if keep(v) && !yield(v) {
+				return
+			}
+		}
+	}
+}
+
+func Count(seq iter.Seq[string]) int {
+	c := 0
+	for _ = range seq {
+		c++
+	}
+	return c
+}
+
+func long(v string) bool {
+	return len(v) > 1
+}
+
+func build() []string {
+	return []string{"t1", "t2"}
+}
+
+type Holder struct {
+	seq iter.Seq[string]
+}
+
+func take(seq sink iter.Seq[string]) int {
+	return Count(seq)
+}
+
+func (s inout Set) Each() iter.Seq[string] from s {
+	return func(yield func(string) bool) {
+		for i := range s.items {
+			if !yield(s.items[i]) {
+				return
+			}
+		}
+	}
+}
+
+func Keys(m map[string]int) iter.Seq[string] from m {
+	return func(yield func(string) bool) {
+		for k := range m {
+			if !yield(k) {
+				return
+			}
+		}
+	}
+}
+
+func eat(s sink Set) int {
+	return len(s.items)
+}
+
+func main() {
+	s := Set{items: build(), other: build()}
+	seq := s.All()
+	println(eat(s))
+	println(Count(seq))
+}

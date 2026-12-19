@@ -1,0 +1,17 @@
+error[E0810]: `m` is changed by the body of the loop while the result of `Keys(m)` borrows from it
+  at fail/from_map_changed_in_loop_over_keys.cb:93:10
+   |
+92 |     for k := range Keys(m) {
+   |                    ~~~~~~~ the loop uses the result of `Keys(m)` here, and runs its body from inside that use
+   |                         ~ the result of `Keys(m)` borrows `m` here
+93 |         delete(m, k)
+   |                ^ `m` is changed here, by the body of the loop
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: the function value that it returns borrows from that argument, which stays lent from the call to the last use of the function value
+note: Go lets the body of a loop insert and delete entries of the map that the loop ranges over; in comeback what a loop ranges over stays as it is until the loop has ended
+note: a loop over a function is one call of that function, which runs the body of the loop for every turn: the body borrows the variables it uses until the loop has ended
+help: do this after the loop, where the result of `Keys(m)` is no longer used
+help: gather in a variable of its own what is to be changed, and change `m` after the loop
+
+cb: found 1 error; run `cb explain E0810` to read more about it

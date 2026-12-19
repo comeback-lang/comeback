@@ -1,0 +1,16 @@
+error[E0804]: `(*p).All()` borrows from `(*p)`, and `All` may return only what borrows from `b`
+  at fail/from_result_through_raw_pointer_returned.cb:40:10
+   |
+20 | func (l List) All() iter.Seq[int] from l {
+   |                                   ~~~~~~ what `All` returns borrows from `l`
+  ...
+37 | func (b Box) All() iter.Seq[int] from b {
+   |                                  ~~~~~~ what `All` returns borrows from `b`
+  ...
+40 |         return (*p).All()
+   |                ^^^^^^^^^^ this function value borrows from `(*p)`
+   |
+note: the `from` clause of a function names the one parameter that its result may borrow from, and the callers keep that argument lent while they use the result. What is returned may therefore borrow from places of `b` and from nothing else: every other parameter is lent only while the function runs, and a local variable is gone when it returns
+help: what is returned may own a value where it cannot borrow one: return a function literal that reads a variable of this function, as one declared by `mine := clone(...)` before the literal
+
+cb: found 1 error; run `cb explain E0804` to read more about it

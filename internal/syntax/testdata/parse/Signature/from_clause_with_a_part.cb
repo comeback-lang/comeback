@@ -1,0 +1,4 @@
+package main
+
+func first(s Bag) iter.Seq[int] from s.items {
+}

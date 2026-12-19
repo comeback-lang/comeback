@@ -9,5 +9,9 @@ error[E0701]: `c.names` cannot be captured by a function literal that escapes: t
 note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
 help: to give the function a copy of its own, make it before the literal and use that inside: `mine := clone(c.names)`
 help: to take the caller's value over, declare the parameter `sink`
+help: say in the signature that what `counter` returns borrows from `c`
+  |
+5 | func counter(c Config) (func() int) from c {
+  |                        +          ++++++++
 
 cb: found 1 error; run `cb explain E0701` to read more about it

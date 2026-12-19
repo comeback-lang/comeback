@@ -1,0 +1,2 @@
+panic: boom
+  at from_arguments_that_are_calls.cb:50:2, in main.boom

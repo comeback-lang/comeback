@@ -1,0 +1,13 @@
+error[E0804]: `seq` holds a function value that borrows from `xs`, and cannot be assigned again
+  at fail/from_local_assigned_again.cb:69:2
+   |
+20 | func Values(xs []string) iter.Seq[string] from xs {
+   |                                           ~~~~~~~ what `Values` returns borrows from `xs`
+  ...
+69 |     seq = s.All()
+   |     ^^^ `seq` is assigned here
+   |
+note: a variable holds such a value from its declaration on, and is not assigned again: this version of cb follows one source for each variable, and a later one will accept an assignment where every way to it has the same source
+help: declare a new variable for the other value; where the source differs from one way to another, write the loop in a function of its own and call that on each way, with the function value as its argument
+
+cb: found 1 error; run `cb explain E0804` to read more about it

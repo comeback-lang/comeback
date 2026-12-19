@@ -1,0 +1,14 @@
+error[E0828]: `Values` is declared with `from` and cannot be used as a value
+  at fail/from_function_as_value.cb:16:8
+   |
+11 | func Values(xs []int) iter.Seq[int] from xs {
+   |                                     ~~~~~~~ what `Values` returns borrows from `xs`
+  ...
+16 |     mk := Values
+   |           ^^^^^^ `Values` is not called here
+   |
+note: what such a function returns borrows from an argument, which stays lent for as long as the result is used. A function value is called wherever it ends up, by code that cannot know of the clause: no function type can say `from` yet
+help: call the function where its result is needed: `Values(...)`
+help: where a function value is what is wanted, write a function literal that makes the call and uses the result itself; it cannot return what borrows
+
+cb: found 1 error; run `cb explain E0828` to read more about it

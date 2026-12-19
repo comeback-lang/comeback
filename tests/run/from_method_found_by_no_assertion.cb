@@ -1,0 +1,31 @@
+// A method with a `from` clause is not what an interface lists under the same name:
+// the interface's method returns a value that borrows nothing. So a type assertion to
+// the interface does not find the method, and no value that borrows is reached through
+// an interface.
+package main
+
+import "iter"
+
+type Set struct{ items []int }
+
+func (s Set) All() iter.Seq[int] from s {
+	return func(yield func(int) bool) {}
+}
+
+func Values(xs []int) iter.Seq[int] from xs {
+	return func(yield func(int) bool) {}
+}
+
+type Lister interface {
+	All() iter.Seq[int]
+}
+
+func main() {
+	var a any = Set{}
+	if l := a.(Lister) {
+		_ = l
+		println("is a Lister")
+	} else {
+		println("is none")
+	}
+}

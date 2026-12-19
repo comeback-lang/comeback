@@ -180,6 +180,12 @@ type Object struct {
 	// function parameter, the method value borrows its receiver, and Info.Aux of the
 	// node says ValueLent.
 	Bound int32
+	// Lenders is set for a variable that holds a function value which borrows: a local
+	// that is declared from the result of a call of a function with `from`, and the
+	// `sink` parameter that the `from` clause of an adapter names. Such a variable is
+	// called, ranged over, lent, given to an adapter, moved into a new local, or
+	// returned from a function whose own clause covers what it borrows from.
+	Lenders []lender
 
 	// For package level declarations, which are resolved when they are first needed.
 	state uint8 // unresolved, resolving or resolved
@@ -277,6 +283,9 @@ type Func struct {
 	// Mutates is set for a function literal whose body writes through a variable it
 	// took from a function around it: it has a `mutating func` type.
 	Mutates bool
+	// Waits is the parameter that a `from` clause names where this version of cb does
+	// not compile the clause yet: what the body does with it is not held against it.
+	Waits int32
 	// MutatesAt and MutatesWhat are, for such a literal, the first write: its node,
 	// and the variable it writes through. MutatesHow says what the write is.
 	MutatesAt   int32
@@ -284,6 +293,11 @@ type Func struct {
 	MutatesHow  uint8
 	Escapes     bool
 	EscapesAt   int32
+	// Returned is set, with Escapes, for a literal that a function with a `from`
+	// clause returns: it holds what the clause names, borrowed where the parameter is
+	// lent and taken over where it is given. Such a literal is called, lent and
+	// returned, and nothing else.
+	Returned bool
 	// writesGlobal is the first write to a package variable in a literal, and
 	// globalWritten that variable.
 	writesGlobal  int32
@@ -601,6 +615,8 @@ type operand struct {
 	// known is set for a value that was a constant until it took the type of a type
 	// parameter: val still holds it, for the mistakes a constant shows, as a divisor 0.
 	known bool
+	// lenders is set for a function value that borrows: what it borrows from.
+	lenders []lender
 }
 
 type mode uint8
@@ -923,6 +939,18 @@ type checker struct {
 	// the function promises.
 	returning   int32
 	returningTo types.Type
+	// captureNote and captureFix are what a report on a value that a function literal
+	// cannot take with it gains, while a literal that a function returns is checked: a
+	// word on the `from` clause of the function, and the fix that writes one.
+	captureNote string
+	captureFix  []diag.Fix
+	// assigning is the value that an assignment gives to a place, while the value is
+	// checked, and assignedHeld is set when the place is a variable that holds a
+	// function value which borrows, and was reported as one that is not assigned.
+	assigning    int32
+	assignedHeld bool
+	// deferredCall is the call of the `defer` statement that is being checked.
+	deferredCall int32
 	// listed is the selector that a list of type arguments follows, while it is
 	// checked, as `c.Scale` in `c.Scale[float64]`. Where it selects a method with type
 	// parameters of its own, heldRecv and heldSel keep the value it was selected on

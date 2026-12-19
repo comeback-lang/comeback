@@ -1,0 +1,6 @@
+package main
+
+func Show(xs []int) from xs {
+}
+
+func main() {}

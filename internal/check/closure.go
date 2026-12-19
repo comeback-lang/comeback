@@ -28,6 +28,10 @@ type Capture struct {
 	// Part is set for a value with a cleanup method that a literal which escapes takes
 	// whole because it uses a part of it: the first such part.
 	Part int32
+	// Lent is set for a place of the parameter that the `from` clause of the function
+	// around the literal names, in a literal which that function returns: the literal
+	// owns everything else it captured, and borrows this.
+	Lent bool
 }
 
 // How the function value that is about to be checked is used.
@@ -36,6 +40,15 @@ const (
 	useCalled              // called where it is written
 	useLent                // passed for a function parameter in the default mode
 	useHeld                // the value of a new local variable
+	// useReturned is the value of a `return` in a function that is declared with
+	// `from`: what it borrows from the parameter of the clause, it may keep borrowing.
+	useReturned
+	// useGiven is the argument for the `sink` parameter that the `from` clause of an
+	// adapter names: the function takes it over, with whatever it borrows from.
+	useGiven
+	// useDropped is the value of an expression statement, and what is assigned to
+	// `_`: it is dropped where it is made.
+	useDropped
 )
 
 // expect says how the function value at a node is used, for the check of that node.
@@ -318,8 +331,10 @@ func (c *checker) funcLit(node int32) operand {
 		sig = c.info.Types.Mutating(sig)
 	}
 	switch use {
-	case useStored:
+	case useStored, useGiven:
 		c.escape(fi, node)
+	case useReturned:
+		c.escapeBy(fi, node, true)
 	case useHeld:
 		c.heldLit = fi + 1
 	}
@@ -660,14 +675,46 @@ func (c *checker) capturePath(node int32, fi int32) int32 {
 // escape records that a literal is used where it may outlive the call it is written in,
 // and checks what it captured: it owns all of it from here on.
 func (c *checker) escape(fi int32, at int32) {
+	c.escapeBy(fi, at, false)
+}
+
+// escapeBy does the work of escape. returned is set where the literal is the value of
+// a `return` in a function that is declared with `from`: what the literal uses of the
+// parameter that the clause names it may borrow, where that parameter is lent, and
+// take over with its loans, where it is given.
+func (c *checker) escapeBy(fi int32, at int32, returned bool) {
 	T := &c.info.Types
 	f := c.info.Funcs[fi]
 	if f.Escapes {
+		if f.Returned && !returned {
+			c.keptBesides(fi, at)
+		}
 		return
 	}
-	f.Escapes, f.EscapesAt = true, at
+	// The parameter that the clause of the function around the literal names.
+	src := int32(0)
+	if returned && f.Outer >= 0 {
+		src = c.info.Source(c.info.Funcs[f.Outer])
+	}
+	borrowed := src != 0 && c.info.Objects[src].Mode != types.ModeSink
+	f.Escapes, f.EscapesAt, f.Returned = true, at, src != 0
 	f.Captures = c.takenWhole(f.Captures)
+	for i, cap := range f.Captures {
+		// A place of a lent parameter stays where it is; a copy type that is only
+		// read is copied, as into any literal that escapes.
+		if cap.Obj == src && borrowed && cap.Type != types.Invalid && (c.info.Objects[src].Mode == types.ModeInout || !T.IsCopy(cap.Type)) {
+			f.Captures[i].Lent = true
+		}
+	}
 	c.info.Funcs[fi] = f
+	if !returned && c.returning != 0 && c.returning == c.strip(at) {
+		// A literal that is returned from a function without the clause: where it
+		// borrows one parameter, the clause is what is missing.
+		c.captureFix = c.clauseFor(f.Outer, f.Captures)
+	}
+	if src != 0 && borrowed {
+		c.captureNote = "the `from` clause lets what is returned borrow `" + c.info.Objects[src].Name + "`, and nothing else: every other parameter is lent only while the function runs. Make a value of the function's own before the literal, with `clone`, or take the parameter with `sink`"
+	}
 	lit := c.tree.Node(f.Decl)
 	keyword := source.Span{Start: lit.Span.Start, End: lit.Span.Start + len("func")}
 	why := diag.Label{Span: keyword, Text: "this function literal is stored, returned or given away, so it owns what it captures"}
@@ -685,6 +732,16 @@ func (c *checker) escape(fi int32, at int32) {
 		key := strconv.Itoa(int(cap.Obj)) + " " + c.text(cap.Node)
 		if c.refused[key] {
 			// A literal inside this one could not take the place either, and said so.
+			continue
+		}
+		if cap.Lent {
+			continue
+		}
+		if len(o.Lenders) > 0 && cap.Obj != src {
+			// A function value that borrows goes with a literal only where a function
+			// with `from` returns the literal, and only as the parameter of its clause.
+			c.refused[key] = true
+			c.carriedCaptured(cap, f, at, why)
 			continue
 		}
 		if o.Lit != 0 {
@@ -736,6 +793,7 @@ func (c *checker) escape(fi int32, at int32) {
 		}
 	}
 	c.fn = fn
+	c.captureNote, c.captureFix = "", []diag.Fix{}
 	if f.writesGlobal != 0 {
 		o := c.info.Objects[f.globalWritten]
 		o.Name = c.asWritten(f.globalWritten)
@@ -841,6 +899,10 @@ func (c *checker) funcValue(x *operand) {
 		c.externValue(x.node, fi)
 		sig = types.Invalid
 	}
+	if _, borrows := c.info.Types.Borrows(sig); borrows {
+		c.fromValue(x.node, fi, false)
+		sig = types.Invalid
+	}
 	if sig == types.Invalid || !c.sound(fi) {
 		x.mode = modeInvalid
 		c.info.TypeOf[x.node] = types.Invalid
@@ -887,6 +949,10 @@ func (c *checker) methodValue(node int32, x operand, mode types.Mode, sig types.
 	}
 	if c.info.Funcs[fi].Unsafe {
 		c.unsafeValue(node, fi)
+		return invalid()
+	}
+	if _, borrows := c.info.Types.Borrows(sig); borrows {
+		c.fromValue(node, fi, true)
 		return invalid()
 	}
 	c.signatureOf(sig, fi)

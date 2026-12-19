@@ -1,0 +1,9 @@
+package main
+
+import "iter"
+
+func Values(xs []int) (seq iter.Seq[int]) from xs {
+	return func(yield func(int) bool) {}
+}
+
+func main() {}

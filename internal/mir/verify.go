@@ -71,6 +71,7 @@ func VerifyEach(p Program) Findings {
 			v.fresh()
 			v.alive()
 			v.ownership(i)
+			v.borrowing()
 			v.lends(i)
 			v.unwinding()
 			if !starts[i] {

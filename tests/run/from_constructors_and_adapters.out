@@ -1,0 +1,45 @@
+ranged over where it is made:
+  one words 5
+  two words 5
+  three words 5
+  of words 5
+  seven words 5
+held in a variable, used twice, and moved to another:
+  5
+  one
+  5 5
+a temporary as the source lives to the end of the loop:
+  4 seven
+  3 of
+  2 three
+  1 two
+  0 one
+  5
+adapters, in one line and in a variable:
+  3
+  3
+  5
+  5
+  4
+  one
+  two
+  three
+  seven
+returned through other functions with the clause:
+  made, and counted before it is returned: 5
+  5 4 5
+  nothing was borrowed
+  5
+a map and its keys, windows of a slice:
+  ada 36
+  2 one
+  2 three
+  1 seven
+items of a move type, lent by the loop:
+  6 3
+lent for writing: the loop changes the items where they are:
+  11
+  13
+  14
+the source is the caller's again after the last use:
+  6

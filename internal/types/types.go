@@ -221,6 +221,8 @@ type info struct {
 	mutating bool   // Func: the type is written `mutating func`
 	reads    int32  // Func: where its marks of parameters that are only read start in Table.reads, plus one
 	plain    Type   // Func: for a `mutating func` type, the same type without the word
+	borrows  int32  // Func: the result borrows from the receiver (1) or from parameter i (i+2); 0 when it borrows nothing
+	owning   Type   // Func: for a type whose result borrows, the same type without the mark
 	name     string // Named
 	decl     int32  // Named: the syntax node of the declaration
 	pkg      int32  // Named: the package that declares it, plus one; 0 for a predeclared type
@@ -514,6 +516,43 @@ func (t *Table) Mutating(x Type) Type {
 	return t.add(n, "mutating "+id(x))
 }
 
+// Borrowing returns the type of a function that is declared with `from`: the function
+// type x, whose one result borrows from parameter from, or from the receiver of the
+// method when from is -1. Whoever calls such a function holds a value that borrows from
+// an argument, so the mark is part of the type: a function with it stands for no
+// function without it, a method with it is none that an interface lists, and no
+// constraint is satisfied by it. No program writes such a type.
+func (t *Table) Borrowing(x Type, from int) Type {
+	n := t.types[x]
+	if n.kind != KindFunc || n.borrows != 0 || from < -1 || from >= int(n.count) {
+		return x
+	}
+	n.borrows, n.owning = int32(from)+2, x
+	return t.add(n, "from "+strconv.Itoa(from)+" "+id(x))
+}
+
+// Borrows reports whether x is the type of a function whose result borrows from one of
+// its parameters, and which: the index of the parameter, or -1 for the receiver.
+func (t Table) Borrows(x Type) (int, bool) {
+	if x == Invalid {
+		return 0, false
+	}
+	n := t.types[x]
+	if n.kind != KindFunc || n.borrows == 0 {
+		return 0, false
+	}
+	return int(n.borrows) - 2, true
+}
+
+// Owning returns a function type without the mark of Borrowing: the type itself when it
+// has none. For any other type it returns the type.
+func (t Table) Owning(x Type) Type {
+	if n := t.types[x]; n.kind == KindFunc && n.borrows != 0 {
+		return n.owning
+	}
+	return x
+}
+
 // Reading returns the function type x with some of its parameters marked as lent for
 // reading only: a function of the type never calls what such a parameter holds. The
 // mark has no spelling. It is what the type arguments of an instance make of a
@@ -573,7 +612,7 @@ func (t Table) ReadsApart(x Type, y Type) (int, bool) {
 	if t.types[b].mutating {
 		a, b = t.Promising(a), t.Promising(b)
 	}
-	if a == b || t.types[a].mutating != t.types[b].mutating {
+	if a == b || t.types[a].mutating != t.types[b].mutating || t.types[a].borrows != t.types[b].borrows {
 		return -1, false
 	}
 	if t.Count(a) != t.Count(b) || t.Variadic(a) != t.Variadic(b) || t.Results(a) != t.Results(b) {
@@ -1366,6 +1405,12 @@ func (t Table) String(x Type) string {
 		default:
 			text += " " + t.String(n.results)
 		}
+		switch {
+		case n.borrows == 1:
+			text += " from the receiver"
+		case n.borrows > 1:
+			text += " from parameter " + strconv.Itoa(int(n.borrows)-1)
+		}
 		return text
 	}
 	return basicNames[n.kind]
@@ -1753,6 +1798,11 @@ func (t Table) Widens(v Type, target Type) bool {
 	if t.types[a].mutating && !t.types[b].mutating {
 		return false
 	}
+	if t.types[a].borrows != t.types[b].borrows {
+		// A function whose result borrows stands for none whose result is an owner,
+		// and the other way round: see Borrowing.
+		return false
+	}
 	if t.Count(a) != t.Count(b) || t.Variadic(a) != t.Variadic(b) || t.Results(a) != t.Results(b) {
 		return false
 	}
@@ -1790,7 +1840,7 @@ func (t Table) SameButWhole(a Type, b Type) bool {
 	if a == b {
 		return a != Invalid
 	}
-	if t.Kind(a) != KindFunc || t.Kind(b) != KindFunc || t.types[a].mutating != t.types[b].mutating {
+	if t.Kind(a) != KindFunc || t.Kind(b) != KindFunc || t.types[a].mutating != t.types[b].mutating || t.types[a].borrows != t.types[b].borrows {
 		return false
 	}
 	if t.Count(a) != t.Count(b) || t.Variadic(a) != t.Variadic(b) || t.Results(a) != t.Results(b) {

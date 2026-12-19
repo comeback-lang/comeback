@@ -1,0 +1,217 @@
+// What a function value that borrows holds of its source, for every class of type: a
+// slice, a map, a struct by one field and as a whole, an interface value, a value with
+// a cell, and a source lent for writing. Nothing of the source is freed with the
+// value, and what the source is changed to through a cell is seen by it.
+package main
+
+import (
+	"iter"
+	"unsafe"
+)
+
+// A slice with elements of a move type, through a function with a type parameter.
+func Values[E any](xs []E) iter.Seq[E] from xs {
+	return func(yield func(E) bool) {
+		for _, v := range &xs {
+			if !yield(v) {
+				return
+			}
+		}
+	}
+}
+
+// A map.
+func Keys(m map[string]int) iter.Seq[string] from m {
+	return func(yield func(string) bool) {
+		for k := range m {
+			if !yield(k) {
+				return
+			}
+		}
+	}
+}
+
+// A struct: one field captured, and the whole value.
+type Bag struct {
+	items [][]int
+	n     int
+}
+
+func (b Bag) Sum() int {
+	t := 0
+	for _, x := range &b.items {
+		for _, y := range x {
+			t += y
+		}
+	}
+	return t
+}
+
+func (b Bag) All() iter.Seq[[]int] from b {
+	return func(yield func([]int) bool) {
+		for _, v := range &b.items {
+			if !yield(v) {
+				return
+			}
+		}
+	}
+}
+
+func (b Bag) Sums() iter.Seq[int] from b {
+	return func(yield func(int) bool) {
+		yield(b.Sum() + b.n)
+	}
+}
+
+// Chaining inside.
+func (b Bag) Again() iter.Seq[[]int] from b {
+	return Values(b.items)
+}
+
+func Outer(b Bag) iter.Seq[[]int] from b {
+	return b.All()
+}
+
+func OuterSums(b Bag) iter.Seq[int] from b {
+	return b.Sums()
+}
+
+// An interface value.
+type Lister interface {
+	Len() int
+	At(i int) string
+}
+
+type Names struct {
+	names []string
+}
+
+func (n Names) Len() int        { return len(n.names) }
+func (n Names) At(i int) string { return n.names[i] }
+
+func Each(l Lister) iter.Seq[string] from l {
+	return func(yield func(string) bool) {
+		for i := 0; i < l.Len(); i++ {
+			if !yield(l.At(i)) {
+				return
+			}
+		}
+	}
+}
+
+// A value with a cell.
+type Counter struct {
+	hits unsafe.Cell[int]
+	tags []string
+}
+
+func (c Counter) Hit() {
+	p := unsafe.CellData(&c.hits)
+	unsafe {
+		*p = *p + 1
+	}
+}
+
+func (c Counter) Hits() int {
+	p := unsafe.CellData(&c.hits)
+	unsafe {
+		return *p
+	}
+}
+
+func (c Counter) Tags() iter.Seq[string] from c {
+	return func(yield func(string) bool) {
+		for _, t := range c.tags {
+			c.Hit()
+			if !yield(t) {
+				return
+			}
+		}
+	}
+}
+
+func OuterTags(c Counter) iter.Seq[string] from c {
+	return c.Tags()
+}
+
+// An inout place.
+type List struct {
+	items []int
+}
+
+func (l inout List) Each() iter.Seq[int] from l {
+	return func(yield func(int) bool) {
+		for i := range l.items {
+			l.items[i] *= 2
+			if !yield(l.items[i]) {
+				return
+			}
+		}
+		l.items = append(l.items, 100)
+	}
+}
+
+func main() {
+	xs := [][]int{{1, 2}, {3}, {4, 5, 6}}
+	for v := range Values(xs) {
+		println(len(v))
+	}
+	seq := Values(xs)
+	for v := range seq {
+		if len(v) == 1 {
+			break
+		}
+		println(v[0])
+	}
+	m := map[string]int{"a": 1}
+	for k := range Keys(m) {
+		println(k)
+	}
+	b := Bag{items: [][]int{{1}, {2, 3}}, n: 10}
+	for v := range b.All() {
+		println(len(v))
+	}
+	for s := range b.Sums() {
+		println(s)
+	}
+	for v := range b.Again() {
+		println(len(v))
+	}
+	for v := range Outer(b) {
+		println(len(v))
+	}
+	for s := range OuterSums(b) {
+		println(s)
+	}
+	held := OuterSums(b)
+	other := Outer(b)
+	for s := range held {
+		println(s)
+	}
+	for v := range other {
+		println(v[0])
+	}
+	n := Names{names: []string{"x", "y"}}
+	for s := range Each(n) {
+		println(s)
+	}
+	var l Lister = Names{names: []string{"p", "q"}}
+	each := Each(l)
+	for s := range each {
+		println(s)
+	}
+	c := Counter{tags: []string{"t1", "t2", "t3"}}
+	for t := range c.Tags() {
+		println(t, c.Hits())
+	}
+	tags := OuterTags(c)
+	for t := range tags {
+		println(t, c.Hits())
+	}
+	println(c.Hits())
+	li := List{items: []int{1, 2, 3}}
+	for v := range li.Each() {
+		println(v)
+	}
+	println(len(li.items), li.items[0])
+}

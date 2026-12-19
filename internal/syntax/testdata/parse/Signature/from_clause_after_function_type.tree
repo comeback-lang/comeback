@@ -1,0 +1,102 @@
+File package=main
+  FuncDecl
+    name: Ident Own
+    signature: Signature
+      results:
+        Param
+          type: FuncType
+            signature: Signature
+              parameters:
+                Param
+                  names:
+                    Ident p
+                  type: SliceType
+                    element: Ident int
+              results:
+                Param
+                  type: FuncType
+                    signature: Signature
+                      parameters:
+                        Param
+                          names:
+                            Ident yield
+                          type: FuncType
+                            signature: Signature
+                              parameters:
+                                Param
+                                  type: Ident int
+                              results:
+                                Param
+                                  type: Ident bool
+                      from: From
+                        names:
+                          Ident p
+    body: Block
+  FuncDecl
+    name: Ident Parens
+    signature: Signature
+      parameters:
+        Param
+          names:
+            Ident xs
+          type: SliceType
+            element: Ident int
+      results:
+        Param
+          type: FuncType
+            signature: Signature
+              parameters:
+                Param
+                  names:
+                    Ident yield
+                  type: FuncType
+                    signature: Signature
+                      parameters:
+                        Param
+                          type: Ident int
+                      results:
+                        Param
+                          type: Ident bool
+      from: From
+        names:
+          Ident xs
+    body: Block
+
+error[E0101]: `from s` is read as part of the result type, not of `All`
+  at Signature/from_clause_after_function_type.cb:3:47
+  |
+3 | func (s Set) All() func(yield func(int) bool) from s {
+  |                    ~~~~~~~~~~~~~~~~~~~~~~~~~~ the result of `All` is this function type
+  |                                               ^^^^^^ this clause ends the function type on its left, which has no such parameter
+  |
+note: what follows a function type that is written out belongs to that type, as its result and its `! E` do; parentheses around the type end it
+help: put the result in parentheses, so that the clause ends the signature of the method
+  |
+3 | func (s Set) All() (func(yield func(int) bool)) from s {
+  |                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+error[E0101]: `from xs` is read as part of the result type, not of `Twice`
+  at Signature/from_clause_after_function_type.cb:6:56
+  |
+6 | func Twice(xs []int) func() func(yield func(int) bool) from xs {
+  |                      ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ the result of `Twice` is this function type
+  |                                                        ^^^^^^^ this clause ends the function type on its left, which has no such parameter
+  |
+note: what follows a function type that is written out belongs to that type, as its result and its `! E` do; parentheses around the type end it
+help: put the result in parentheses, so that the clause ends the signature of the function
+  |
+6 | func Twice(xs []int) (func() func(yield func(int) bool)) from xs {
+  |                      ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+error[E0101]: `from xs` is read as part of the result type, not of `Failing`
+  at Signature/from_clause_after_function_type.cb:15:58
+   |
+15 | func Failing(xs []int) func(yield func(int) bool) ! Stop from xs {
+   |                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ the result of `Failing` is this function type
+   |                                                          ^^^^^^^ this clause ends the function type on its left, which has no such parameter
+   |
+note: what follows a function type that is written out belongs to that type, as its result and its `! E` do; parentheses around the type end it
+help: put the result in parentheses, so that the clause ends the signature of the function
+   |
+15 | func Failing(xs []int) (func(yield func(int) bool) ! Stop) from xs {
+   |                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

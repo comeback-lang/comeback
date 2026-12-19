@@ -1,0 +1,16 @@
+error[E0810]: `s.items` is changed while the result of `s.All()` borrows from it
+  at fail/from_source_changed_by_deferred_call_at_return.cb:90:3
+   |
+90 |         s.items = append(s.items, "x")
+   |         ^^^^^^^ `s.items` is changed here, by a deferred call: it runs after the value to return was made
+91 |     }()
+92 |     return s.All()
+   |     ~~~~~~~~~~~~~~ the result of `s.All()` is returned here, and the caller uses it after that
+   |            ~ the result of `s.All()` borrows `s` here
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: the function value that it returns borrows from that argument, which stays lent from the call to the last use of the function value
+note: what a function with a `from` clause returns stays lent, with what it borrows from, up to the `return`: the caller reads through it what is there then
+help: do this in the function itself, before the result of `s.All()` is made: a deferred call runs when the value to return is already there
+
+cb: found 1 error; run `cb explain E0810` to read more about it

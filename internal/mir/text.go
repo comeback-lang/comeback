@@ -80,6 +80,15 @@ func FuncText(p Program, f Func) string {
 			text += " lent"
 		}
 		text += holderText[l.Holder]
+		switch l.Borrow {
+		case BorrowRead:
+			text += " borrowed"
+		case BorrowWrite:
+			text += " borrowed write"
+		}
+		if l.Carried {
+			text += " carried"
+		}
 		return text + " " + p.Types.String(l.Type)
 	}
 	list := func(locals []int32) string {
@@ -109,6 +118,12 @@ func FuncText(p Program, f Func) string {
 	}
 	if f.Extern != "" {
 		b.WriteString("extern ")
+	}
+	if f.Carrier {
+		b.WriteString("carrier ")
+	}
+	if f.From != 0 {
+		b.WriteString("from _" + strconv.Itoa(int(f.Params[f.From-1])) + " ")
 	}
 	b.WriteString("func " + f.Name + "(" + list(f.Params) + ")")
 	if len(f.Results) > 0 {

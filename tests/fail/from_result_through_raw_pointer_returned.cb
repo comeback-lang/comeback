@@ -1,0 +1,53 @@
+package main
+
+import (
+	"iter"
+	"unsafe"
+)
+
+type List struct {
+	items []int
+}
+
+func build() List {
+	return List{items: []int{7, 8}}
+}
+
+type Box struct {
+	inner unsafe.Cell[List]
+}
+
+func (l List) All() iter.Seq[int] from l {
+	return func(yield func(int) bool) {
+		for _, v := range l.items {
+			if !yield(v) {
+				return
+			}
+		}
+	}
+}
+
+func (b Box) Put(n int) {
+	p := unsafe.CellData(&b.inner)
+	unsafe {
+		(*p).items = append((*p).items, n, n, n, n, n, n, n, n)
+	}
+}
+
+func (b Box) All() iter.Seq[int] from b {
+	p := unsafe.CellData(&b.inner)
+	unsafe {
+		return (*p).All()
+	}
+}
+
+func main() {
+	b := Box{}
+	b.Put(1)
+	for v := range b.All() {
+		if v == 1 {
+			b.Put(2)
+		}
+	}
+	println("done")
+}

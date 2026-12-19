@@ -1,0 +1,10 @@
+error[E0199]: `from` clauses on function types are not supported yet
+  at fail/from_on_function_type.cb:5:40
+  |
+5 | type Cut func(b []byte) iter.Seq[byte] from b
+  |                                        ^^^^^^ not supported by this version of cb
+  |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: a declared function or method may say what its result borrows from, as in `func (s Set) All() iter.Seq[int] from s`; a value of a function type cannot say it yet
+
+cb: found 1 error; run `cb explain E0199` to read more about it

@@ -60,10 +60,17 @@ func (c *checker) call(node int32) operand {
 		c.rest(n.B, 0)
 		return invalid()
 	}
+	// How the value of the call is used, for a call whose result borrows.
+	use := c.usedAs(node)
 	c.expect(n.A, useCalled)
 	f := c.expr(n.A)
 	c.useNode = 0
-	return c.callAs(node, f)
+	x := c.callAs(node, f)
+	if len(x.lenders) > 0 {
+		x.node = node
+		c.carriedAt(node, &x, use)
+	}
+	return x
 }
 
 // callAs checks a call whose function has been read as f. A `range` loop over a
@@ -293,6 +300,10 @@ func (c *checker) argumentsFor(node int32, fi int32, infer bool, written []types
 				}
 			}
 			before := len(c.diags)
+			if nparams > 0 && i < nparams && c.info.Source(f) == f.Params[i] && c.info.Objects[f.Params[i]].Mode == types.ModeSink {
+				// The sequence that an adapter takes over, with what it borrows from.
+				c.expect(arg, useGiven)
+			}
 			x := c.argument(arg)
 			c.useNode = 0
 			if nparams > 0 && c.info.Objects[f.Params[min(i, nparams-1)]].Mode != types.ModeInout {
@@ -402,6 +413,7 @@ func (c *checker) argumentsFor(node int32, fi int32, infer bool, written []types
 		call := c.info.Calls[node]
 		call.Spread = true
 		c.info.Calls[node] = call
+		c.lends(node, fi, args, &result, true)
 		return result
 	}
 
@@ -438,6 +450,7 @@ func (c *checker) argumentsFor(node int32, fi int32, infer bool, written []types
 			c.pass(&args[i], o.Mode, o.Type, context, decl, false, f.Params[i])
 		}
 		c.asArgument = false
+		c.lends(node, fi, args, &result, false)
 		return result
 	}
 
@@ -468,6 +481,7 @@ func (c *checker) argumentsFor(node int32, fi int32, infer bool, written []types
 		}
 	}
 	c.asArgument = false
+	c.lends(node, fi, args, &result, false)
 	return result
 }
 

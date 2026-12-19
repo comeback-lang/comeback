@@ -1,0 +1,10 @@
+error[E0199]: function values that borrow, returned from inside a loop over a function, are not supported yet
+  at fail/from_result_returned_inside_loop_over_function.cb:91:11
+   |
+91 |             return s.All()
+   |                    ^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: leave the loop first, as with `break`, and return the function value after the loop: a `return` outside such a loop returns what borrows from `s`
+
+cb: found 1 error; run `cb explain E0199` to read more about it

@@ -244,6 +244,16 @@ func (c *checker) noValue(facts Facts, pr problem) {
 	gone := facts.paths.place(pr.at)
 	goneName, goneHeld, ok := c.name(gone)
 	usedName, _, _ := c.name(pr.place)
+	if !ok && !gone.Global && len(gone.Proj) == 0 {
+		// The owner of a function value that borrows has no name: the variable that
+		// the program wrote is its carrier.
+		if carrier := c.carrierOf(gone.Root); carrier != "" {
+			goneName, ok = carrier, true
+			if !pr.place.Global && pr.place.Root == gone.Root && len(pr.place.Proj) == 0 {
+				usedName = carrier
+			}
+		}
+	}
 	if pr.bits&empty == 0 || !ok {
 		// Its storage ended, or it is a temporary: lowering used a local it should not.
 		c.internal("_" + strconv.Itoa(int(gone.Root)) + " is used in b" + strconv.Itoa(int(pr.block)) + " where it holds no value")

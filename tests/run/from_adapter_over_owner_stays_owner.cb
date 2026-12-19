@@ -1,0 +1,64 @@
+// An adapter gives its result the loans of the sequence it took over. A sequence that
+// borrows nothing has none, so what the adapter returns owns everything it holds: it is
+// stored in a field and in a slice, assigned to a variable that exists, given away,
+// and returned by a function without a clause, as every function value of today is.
+package main
+
+import "iter"
+
+func UpTo(n int) iter.Seq[int] {
+	return func(yield func(int) bool) {
+		for i := 0; i < n; i++ {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+func Filter[V any](seq sink iter.Seq[V], keep sink func(V) bool) iter.Seq[V] from seq {
+	return func(yield func(V) bool) {
+		for v := range seq {
+			if keep(v) && !yield(v) {
+				return
+			}
+		}
+	}
+}
+
+func odd(n int) bool { return n%2 == 1 }
+
+type Box struct {
+	seq iter.Seq[int]
+}
+
+func Odds(n int) iter.Seq[int] {
+	return Filter(UpTo(n), odd)
+}
+
+func keep(seq sink iter.Seq[int]) Box {
+	return Box{seq: seq}
+}
+
+func main() {
+	b := Box{seq: Filter(UpTo(9), odd)}
+	for v := range b.seq {
+		println(v)
+	}
+	var later iter.Seq[int]
+	later = Filter(Odds(6), odd)
+	for v := range later {
+		println(v)
+	}
+	all := []iter.Seq[int]{Odds(4), Filter(UpTo(2), odd)}
+	for i := range all {
+		for v := range all[i] {
+			println(i, v)
+		}
+	}
+	own := UpTo(3)
+	c := keep(Filter(own, odd))
+	for v := range c.seq {
+		println(v)
+	}
+}

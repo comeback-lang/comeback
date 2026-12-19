@@ -1,0 +1,17 @@
+error[E0810]: `s.items` is changed while the result of `s.All()` borrows from it
+  at fail/from_source_changed_while_deferred_call_waits.cb:92:2
+   |
+90 |     seq := s.All()
+   |            ~ the result of `s.All()` borrows `s` here
+91 |     defer Count(seq)
+92 |     s.items = append(s.items, "x")
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `s.items` is changed here
+93 | }
+   | ~ a deferred call uses the result of `s.All()` here, when the function returns
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: the function value that it returns borrows from that argument, which stays lent from the call to the last use of the function value
+help: make the change before the result of `s.All()` is declared: the deferred call uses the result of `s.All()` when the function returns, so the borrow does not end before that
+help: or let the deferred call name the variable that owns the value, in place of the borrow: a deferred function literal uses such a variable as it is when the function returns
+
+cb: found 1 error; run `cb explain E0810` to read more about it

@@ -159,6 +159,23 @@ func (l *lowerer) leave(span source.Span) {
 		return
 	}
 	l.runDefers(span, l.fn < 0 || !l.info.Funcs[l.fn].Fails)
+	// A result that borrows is lent with what it borrows from up to here: between the
+	// statement that made the value and the return, and while the deferred calls
+	// ran, nothing has changed what the caller is about to read through it.
+	kept := l.kept
+	l.kept = []carried{}
+	if l.f.Blocks[l.cur].Term.Kind == mir.TermNone && !l.gone[l.cur] {
+		for _, c := range kept {
+			// The carrier is made where the program wrote the return: that is the
+			// use a message points at.
+			sources := []mir.Arg{}
+			for _, source := range c.sources {
+				source.Value.Span = span
+				sources = append(sources, source)
+			}
+			l.carry(c.owner, sources, span)
+		}
+	}
 	l.exit(span)
 }
 

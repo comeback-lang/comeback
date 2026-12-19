@@ -1,0 +1,13 @@
+error[E0813]: `Filter(Values(build()), long)` borrows from a value that no variable holds, and cannot be held in a variable
+  at fail/from_temporary_source_through_adapter_held.cb:66:23
+   |
+20 | func Values(xs []string) iter.Seq[string] from xs {
+   |                                           ~~~~~~~ what `Values` returns borrows from `xs`
+  ...
+66 |     seq := Filter(Values(build()), long)
+   |                          ^^^^^^^ this value has no name: it is dropped when the statement ends
+   |
+note: a function value that borrows is used only while what it borrows from is there. A value that no variable holds lives to the end of the statement that makes it; where the result is ranged over, to the end of the loop
+help: give the value a name first, and pass that: `items := build()`
+
+cb: found 1 error; run `cb explain E0813` to read more about it

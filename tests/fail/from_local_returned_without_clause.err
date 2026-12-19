@@ -1,0 +1,18 @@
+error[E0804]: `seq` borrows from `s`, and cannot be returned
+  at fail/from_local_returned_without_clause.cb:66:9
+   |
+10 | func (s Set) All() iter.Seq[string] from s {
+   |                                     ~~~~~~ what `All` returns borrows from `s`
+  ...
+65 |     seq := s.All()
+   |     ~~~ `seq` holds the result of `s.All()`
+66 |     return seq
+   |            ^^^ this function value borrows from `s`
+   |
+note: a function value that borrows must not outlive what it borrows from, so a function returns one only where its signature says so, with a `from` clause that names the parameter: its callers then keep the argument lent for as long as they use the result
+help: say in the signature that what `get` returns borrows from `s`
+   |
+64 | func get(s Set) iter.Seq[string] from s {
+   |                                  ++++++
+
+cb: found 1 error; run `cb explain E0804` to read more about it

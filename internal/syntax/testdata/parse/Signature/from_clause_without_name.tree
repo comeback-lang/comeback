@@ -1,0 +1,19 @@
+File package=main
+
+error[E0101]: `from` is not followed by the name of a parameter
+  at Signature/from_clause_without_name.cb:3:32
+  |
+3 | func first(s []int) []int from {
+  |                           ~~~~ `from` says which parameter the result borrows from
+  |                                ^ the name of a parameter or of the receiver is expected here
+  |
+note: a function whose result borrows from one of its parameters names that parameter after its result, as in `func (s Set) All() iter.Seq[int] from s`
+
+error[E0101]: `from` is not followed by the name of a parameter
+  at Signature/from_clause_without_name.cb:6:33
+  |
+6 | func second(s []int) []int from 4 {
+  |                            ~~~~ `from` says which parameter the result borrows from
+  |                                 ^ the name of a parameter or of the receiver is expected here
+  |
+note: a function whose result borrows from one of its parameters names that parameter after its result, as in `func (s Set) All() iter.Seq[int] from s`

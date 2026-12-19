@@ -1,0 +1,12 @@
+error[E0205]: the result of `s.All()` would not be used: the call only makes a function value, and a deferred call drops what it returns
+  at fail/from_constructor_deferred.cb:90:8
+   |
+10 | func (s Set) All() iter.Seq[string] from s {
+   |                                     ~~~~~~ what `All` returns borrows from `s`
+  ...
+90 |     defer s.All()
+   |           ^^^^^^^ this makes a function value that borrows from `s`, and drops it
+   |
+help: remove the statement; to run the function value when the function returns, defer a function literal that ranges over it
+
+cb: found 1 error; run `cb explain E0205` to read more about it

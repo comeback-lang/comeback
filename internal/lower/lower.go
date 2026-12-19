@@ -107,6 +107,12 @@ type lowerer struct {
 	// handed through holders, and held the holder of each in the function being lowered.
 	given map[int32][]int32
 	held  map[int32]int32
+	// carriers has, for each local of the function being lowered that is a carrier,
+	// the owner that it borrows and what that owner borrows from (see carry).
+	carriers map[int32]carried
+	// kept has what the value that a return statement gave a result borrows from: the
+	// result is lent with it up to the return itself (see leave).
+	kept []carried
 	// unsure has the results that the function being lowered returns by name beside a value
 	// that may change them, and answers what became of those of the functions so far.
 	unsure  []ask
@@ -192,6 +198,7 @@ func Lower(tree syntax.Tree, info check.Info, turns bool) mir.Program {
 	l.valueName = map[string]string{}
 	l.pins, l.copied = map[int32]bool{}, map[int32]bool{}
 	l.given, l.held = map[int32][]int32{}, map[int32]int32{}
+	l.carriers = map[int32]carried{}
 	l.shows = map[int32]shown{}
 	for _, f := range info.Funcs {
 		for _, c := range f.Captures {
@@ -455,7 +462,19 @@ func (l *lowerer) signature(name string, cf check.Func, caps []capture) mir.Func
 	// What a literal captures comes first: each is a place of the function around it,
 	// which the literal reaches where it is.
 	for _, c := range caps {
-		f.Locals = append(f.Locals, mir.Local{Kind: mir.LocalParam, Name: c.name, Type: c.typ, Ref: true, Holder: c.holder, Span: l.tree.Node(c.node).Span})
+		borrow := mir.BorrowNone
+		if c.lent {
+			// A place of the parameter that the `from` clause of the function around
+			// the literal names: the function value borrows it.
+			borrow = mir.BorrowRead
+			if l.obj(c.obj).Mode == types.ModeInout {
+				borrow = mir.BorrowWrite
+			}
+		}
+		// The function value that an adapter takes over stays one that borrows where
+		// a literal captures it.
+		taken := len(c.fields) == 0 && c.holder == mir.NotHolder && l.obj(c.obj).Param && len(l.obj(c.obj).Lenders) > 0
+		f.Locals = append(f.Locals, mir.Local{Kind: mir.LocalParam, Name: c.name, Type: c.typ, Ref: true, Holder: c.holder, Borrow: borrow, Carried: taken, Span: l.tree.Node(c.node).Span})
 		f.Params = append(f.Params, int32(len(f.Locals)-1))
 	}
 	f.Captures = int32(len(caps))
@@ -503,6 +522,23 @@ func (l *lowerer) signature(name string, cf check.Func, caps []capture) mir.Func
 	for _, obj := range cf.Params {
 		f.Params = append(f.Params, add(obj, mir.LocalParam))
 	}
+	if src := l.info.Source(cf); src != 0 {
+		// What the function returns borrows: from the argument of this parameter
+		// where it is lent, and from what the argument borrowed from where the
+		// function takes it over.
+		at := len(caps)
+		if src != cf.Recv || !cf.Method {
+			for i, obj := range cf.Params {
+				if obj == src {
+					at = len(f.Params) - len(cf.Params) + i
+				}
+			}
+		}
+		f.From = int32(at + 1)
+		if l.obj(src).Mode == types.ModeSink {
+			f.Locals[f.Params[at]].Carried = true
+		}
+	}
 	if cf.Recovers != 0 {
 		f.Recovers = true
 		f.Locals = append(f.Locals, l.panicPassed(f.Span))
@@ -523,6 +559,9 @@ func (l *lowerer) signature(name string, cf check.Func, caps []capture) mir.Func
 	}
 	for _, obj := range cf.Results {
 		f.Results = append(f.Results, add(obj, mir.LocalResult))
+	}
+	if f.From != 0 && len(f.Results) == 1 {
+		f.Locals[f.Results[0]].Carried = true
 	}
 	return f
 }
@@ -575,6 +614,7 @@ func (l *lowerer) body(fi int32) {
 	l.caps = l.lits[fi]
 	l.holders, l.order, l.loops, l.defers = map[int32]int32{}, []int32{}, 0, 0
 	l.held = map[int32]int32{}
+	l.carriers = map[int32]carried{}
 	l.outs = []int32{}
 	l.sites = []int32{}
 	at := len(l.caps)
@@ -698,6 +738,7 @@ func (l *lowerer) initializer(at int32, pkg int32) {
 	l.caps = []capture{}
 	l.holders, l.order, l.loops, l.defers = map[int32]int32{}, []int32{}, 0, 0
 	l.held = map[int32]int32{}
+	l.carriers = map[int32]carried{}
 	l.cur = l.block()
 	placed := false
 	for _, g := range l.info.Globals {
@@ -966,6 +1007,13 @@ func (l *lowerer) set(dest mir.Place, value mir.Operand, span source.Span) {
 // The bits of a dependent local are not its own to give: they go on as they are, and
 // the verifier sees to where.
 func (l *lowerer) give(o mir.Operand) mir.Operand {
+	if c, ok := l.carriedBy(o); ok {
+		// A function value that borrows is given away by its owner: the carrier
+		// that was read is left behind.
+		moved := mir.Move(mir.LocalPlace(c.owner), o.Type)
+		moved.Span = o.Span
+		return moved
+	}
 	if o.Kind != mir.OperandCopy || l.info.Types.IsCopy(o.Type) || l.bits(o.Place) {
 		return o
 	}
@@ -1073,6 +1121,12 @@ func (l *lowerer) hold(o mir.Operand, span source.Span) mir.Place {
 // is, anything else put in a temporary.
 func (l *lowerer) fix(o mir.Operand, span source.Span) mir.Operand {
 	if !o.Reads() || l.isTemp(o) {
+		return o
+	}
+	if _, ok := l.carriedBy(o); ok || (!o.Place.Global && len(o.Place.Proj) == 0 && l.f.Locals[o.Place.Root].Carried) {
+		// The carrier of a function value that borrows, or the parameter that an
+		// adapter takes over: a variable that holds one is never given another
+		// value, and a copy of it would be no carrier and no owner.
 		return o
 	}
 	return mir.Copy(l.hold(o, span), o.Type)
@@ -1201,6 +1255,11 @@ func (l *lowerer) variable(obj int32) mir.Place {
 	}
 	if o.Bound != 0 && l.info.Aux[o.Bound-1] == check.ValueLent {
 		// A method value that is only called or lent borrows its receiver.
+		local.Dependent = true
+	}
+	if l.carries(o) {
+		// A function value that borrows: the variable holds the carrier, and an
+		// owner without a name beside it holds the value (see carryInto).
 		local.Dependent = true
 	}
 	// A literal reaches what it captures by address. The variable of a window or of a

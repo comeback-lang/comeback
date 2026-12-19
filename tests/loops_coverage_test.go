@@ -79,7 +79,7 @@ var rangeFuncRules = []bodyRule{
 	},
 	{
 		section: rangeFuncs, rule: "The package `iter` comes with cb and names the two types of sequences, `iter.Seq[V]` and `iter.Seq2[K, V]`, each a `mutating func`: a sequence may have a state of its own, and sequences are made of sequences; `iter.Pull` waits for a later version",
-		accepts: []use{{"rangefunc_iter", "func Fib() iter.Seq[int] {"}, {"rangefunc_iter", "func Enumerate(words sink []string) iter.Seq2[int, string] {"}, {"rangefunc_through_other_functions", "func Filter[V any](seq sink iter.Seq[V], keep sink func(V) bool) iter.Seq[V] {"}},
+		accepts: []use{{"rangefunc_iter", "func Fib() iter.Seq[int] {"}, {"rangefunc_iter", "func Enumerate(words sink []string) iter.Seq2[int, string] {"}, {"rangefunc_through_other_functions", "func Filter[V any](seq sink iter.Seq[V], keep sink func(V) bool) iter.Seq[V] from seq {"}},
 		fails:   []string{"rangefunc_iter_names"},
 	},
 	{

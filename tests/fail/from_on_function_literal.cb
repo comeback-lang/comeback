@@ -1,0 +1,12 @@
+package main
+
+import "iter"
+
+func f() {
+	g := func(xs []int) iter.Seq[int] from xs {
+		return func(yield func(int) bool) {}
+	}
+	_ = g
+}
+
+func main() {}

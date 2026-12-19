@@ -156,12 +156,53 @@ func (l *lowerer) call(node int32) []mir.Operand {
 		l.stand(mir.LocalPlace(held), l.f.Locals[held].Type, false, span)
 	}
 	list = l.apart(list, span)
+	// A function with `from`: what its result borrows from.
+	from, sources, carries := -1, []mir.Arg{}, false
+	if src := l.info.Source(callee); src != 0 && l.deferring != node {
+		if callee.Method && src == callee.Recv {
+			from = 0
+		}
+		for i, obj := range callee.Params {
+			if obj == src && (src != callee.Recv || !callee.Method) {
+				from = i
+				if callee.Method {
+					from = i + 1
+				}
+			}
+		}
+	}
+	if from >= 0 && from < len(list) && list[from].pass == mir.PassMove {
+		// An adapter takes the function value over: the result borrows from what
+		// that borrowed from.
+		if c, ok := l.carriedBy(list[from].value); ok {
+			sources, carries = c.sources, true
+		} else if v := list[from].value; v.Reads() && !v.Place.Global && len(v.Place.Proj) == 0 && l.f.Locals[v.Place.Root].Carried {
+			carries = true
+		}
+	}
 	args := []mir.Arg{}
 	for _, p := range list {
 		args = append(args, l.settle(p))
 	}
+	if from >= 0 && from < len(args) && args[from].Value.Kind == mir.OperandCopy && (args[from].Pass == mir.PassLend || args[from].Pass == mir.PassInout) {
+		// A constructor: the argument stays lent for as long as the result is used.
+		// A temporary stands for it, for the call and for the carrier of the result.
+		at := args[from].Value
+		write := args[from].Pass == mir.PassInout
+		stood := mir.Copy(mir.LocalPlace(l.stand(at.Place, at.Type, write, at.Span)), at.Type)
+		stood.Span = at.Span
+		args[from].Value = stood
+		source := mir.Arg{Value: stood, Pass: mir.PassRef}
+		if write {
+			source.Pass = mir.PassInout
+		}
+		sources, carries = []mir.Arg{source}, true
+	}
 	dests, results := l.yields(callee, span)
 	l.made(mir.Term{Kind: mir.TermCall, Func: l.funcAt[target.Func], Args: args, Dests: dests, Span: span}, node)
+	if carries && len(results) == 1 {
+		return []mir.Operand{l.carry(results[0].Place.Root, sources, span)}
+	}
 	return results
 }
 

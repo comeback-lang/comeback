@@ -1,0 +1,40 @@
+// A function with type parameters and a `from` clause, used with a type argument that
+// makes its parameter a copy type and with one that makes it a move type. The caller
+// keeps the argument lent in both; in the first the function value has a copy of the
+// bits, in the second it reads the caller's value where it is.
+package main
+
+type Box[E any] struct {
+	v E
+	n int
+}
+
+func (b Box[E]) Len() (func() int) from b {
+	return func() int {
+		return b.n
+	}
+}
+
+func Of[E any](b Box[E]) (func() int) from b {
+	return func() int {
+		return b.n + 1
+	}
+}
+
+type Pair struct {
+	x int
+	y int
+}
+
+func main() {
+	b := Box[int]{v: 1, n: 2}
+	g := b.Len()
+	h := Of(b)
+	println(g(), h())
+	c := Box[[]int]{v: []int{1, 2, 3}, n: 7}
+	k := c.Len()
+	m := Of(c)
+	println(k(), m(), len(c.v))
+	p := Box[Pair]{v: Pair{x: 1, y: 2}, n: 9}
+	println(p.Len()(), Of(p)())
+}

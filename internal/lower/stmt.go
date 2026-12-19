@@ -152,6 +152,10 @@ func (l *lowerer) declare(ident int32, value int32) {
 	if (borrows(o) || windows(o)) && l.depend(obj, value) {
 		return
 	}
+	if l.carries(o) {
+		l.carryInto(obj, l.value(value, o.Type), l.span(ident))
+		return
+	}
 	v := l.value(value, o.Type)
 	if windows(o) {
 		v = l.windowOf(v, o.Written, l.span(value))
@@ -557,6 +561,12 @@ func (l *lowerer) assignment(node int32) {
 		}
 		for i, t := range targets {
 			if t.blank {
+				continue
+			}
+			if lhs := l.strip(l.tree.ListAt(n.A, i)); n.Op != syntax.Assign && l.declares(lhs) && l.carries(l.obj(l.info.Ref[lhs])) {
+				// A new variable that holds a function value which borrows is a
+				// carrier, with an owner beside it.
+				l.carryInto(l.info.Ref[lhs], values[i], l.span(lhs))
 				continue
 			}
 			if grows[i] {
@@ -1120,6 +1130,9 @@ func (l *lowerer) returnStmt(node int32) {
 			continue
 		}
 		v.Type = l.f.Locals[results[i]].Type
+		if c, borrowed := l.carriedBy(v); borrowed && len(c.sources) > 0 && !l.inBody() {
+			l.kept = append(l.kept, carried{owner: results[i], sources: c.sources})
+		}
 		l.use(mir.LocalPlace(results[i]), v, span)
 	}
 	l.leave(span)

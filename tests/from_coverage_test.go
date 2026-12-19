@@ -1,0 +1,176 @@
+package tests
+
+import "testing"
+
+const (
+	fromClause = "Iteration: the `from` clause"
+	fromInside = "Iteration: inside a function with `from`"
+	fromCalls  = "Iteration: a value that borrows, where the function is called"
+)
+
+// fromRules has a row for each thing that a function with a `from` clause, and the
+// function value it returns, are held to: what the clause may say, what the function
+// may return, what the caller may do with the value, and how long the source stays
+// lent.
+var fromRules = []bodyRule{
+	{
+		section: fromClause, rule: "A declared function or method whose one result is a function value may end its signature with `from p`, where `p` is its receiver or one of its parameters: one name, after the result, and after the parentheses of a result that is a function type written out",
+		accepts: []use{
+			{"from_constructors_and_adapters", "func (s Set[E]) All() iter.Seq[E] from s {"},
+			{"from_constructors_and_adapters", "func Keys[V any](m map[string]V) iter.Seq[string] from m {"},
+			{"from_plain_function_type_entered_twice", "func (s Set) All() (func(yield func([]int) bool)) from s {"},
+			{"from_set_with_all_as_in_go", "func (s Set[E]) All() iter.Seq[E] from s {"}, {"from_set_with_all_as_in_go", "same := Collect(odd.All())"},
+		},
+		fails: []string{
+			"from_names_no_parameter", "from_names_no_parameter_of_one", "from_names_receiver_without_name", "from_names_result",
+			"from_several_parameters", "from_without_result", "from_clause_taken_by_result_type",
+		},
+	},
+	{
+		section: fromClause, rule: "The clause stands on a declaration with one result of a function type and without a name: on a function type, a function literal, a method of an interface, and on a result that can fail, has a name or is no function value, it waits for a later version, and the message says what is accepted today",
+		accepts: []use{{"from_constructors_and_adapters", "func Backward[E any](xs []E) iter.Seq2[int, E] from xs {"}},
+		fails: []string{
+			"from_on_function_type", "from_on_function_literal", "from_on_interface_method", "from_on_function_that_fails",
+			"from_on_named_result", "from_on_result_that_is_no_function",
+		},
+	},
+	{
+		section: fromClause, rule: "The mode of `p` says what the function is. Lent, in the default mode or with `inout`, the result borrows `p` where it is, for reading or for writing. Given with `sink` and of a function type, the function is an adapter. A value that is copied has nothing to lend, a function value that is lent is lent to be called and to nothing else, and what is given with `sink` is the function's own",
+		accepts: []use{
+			{"from_constructors_and_adapters", "func Filter[V any](seq sink iter.Seq[V], keep sink func(V) bool) iter.Seq[V] from seq {"},
+			{"from_constructors_and_adapters", "func (s inout Set[E]) Each() (mutating func(yield func(_ inout E) bool)) from s {"},
+			{"from_environment_of_every_class", "func (l inout List) Each() iter.Seq[int] from l {"},
+			{"from_environment_of_every_class", "func Each(l Lister) iter.Seq[string] from l {"},
+			{"from_reader_over_source_lent_for_writing", "func mk(f inout File) (func() int) from f {"},
+			{"from_reader_over_source_lent_for_writing", "h := twice(named(&f))"},
+		},
+		fails: []string{
+			"from_names_copied_value", "from_names_string", "from_names_given_value", "from_names_lent_function",
+			"from_names_function_lent_for_writing", "from_names_open_type_parameter", "from_adapter_written_as_method",
+		},
+	},
+	{
+		section: fromClause, rule: "In a function with type parameters the parameter that the clause names may be a copy type for one list of type arguments and a move type for another. The caller keeps the argument lent in both; the function value holds a copy of the first and reads the second where it is",
+		accepts: []use{
+			{"from_instances_over_copy_and_move_types", "func (b Box[E]) Len() (func() int) from b {"}, {"from_instances_over_copy_and_move_types", "b := Box[int]{v: 1, n: 2}"},
+			{"from_instances_over_copy_and_move_types", "c := Box[[]int]{v: []int{1, 2, 3}, n: 7}"},
+		},
+		onlyAccepts: "the instances differ in what the function value holds, and in nothing that a program is refused for: a type that is always copied is refused where the clause is written, by the rule on the mode of `p`",
+	},
+	{
+		section: fromClause, rule: "The clause is never inferred: a function without it returns a value that owns all it holds, and where it returns what borrows one lent parameter, the message offers to write the clause",
+		accepts: []use{{"from_adapter_over_owner_stays_owner", "func UpTo(n int) iter.Seq[int] {"}, {"from_adapter_over_owner_stays_owner", "func Odds(n int) iter.Seq[int] {"}},
+		fails:   []string{"from_literal_returned_without_clause", "from_result_returned_without_clause", "from_local_returned_without_clause"},
+	},
+	{
+		section: fromClause, rule: "The clause is part of the type of the function, and no program writes such a type: a function with the clause is called, and is no value; its method is none that an interface or a constraint lists, also for a type assertion while the program runs",
+		accepts: []use{{"from_method_found_by_no_assertion", "if l := a.(Lister) {"}},
+		fails:   []string{"from_function_as_value", "from_method_as_value_in_range", "from_method_does_not_implement", "from_method_does_not_satisfy"},
+	},
+	{
+		section: fromInside, rule: "A function literal that is returned borrows `p` and owns the rest: what it uses of `p` stays the caller's, a copy type is copied, a local is moved, and another lent parameter is refused. A literal that changes `p` has a `mutating func` type, as every literal that changes what it captured",
+		accepts: []use{
+			{"from_constructors_and_adapters", "for i := len(xs) - 1; i >= 0; i-- {"},
+			{"from_environment_of_every_class", "yield(b.Sum() + b.n)"},
+			{"from_environment_of_every_class", "c.Hit()"},
+			{"from_environment_of_every_class", "l.items = append(l.items, 100)"},
+		},
+		fails: []string{"from_literal_captures_other_parameter", "from_writer_of_a_type_without_mutating"},
+	},
+	{
+		section: fromInside, rule: "A function value that holds `p` is called, lent and returned, and nothing else: it is not stored, given away, or captured by another literal that escapes, in a constructor and in an adapter alike",
+		accepts: []use{{"from_constructors_and_adapters", "println(\"  made, and counted before it is returned:\", Count(seq))"}, {"from_constructors_and_adapters", "return Map(Filter(seq, long), size)"}},
+		fails: []string{
+			"from_literal_returned_and_stored", "from_adapter_stores_its_sequence", "from_adapter_sequence_captured_elsewhere",
+			"from_literal_called_while_source_walked",
+		},
+	},
+	{
+		section: fromInside, rule: "A function with `from p` may return the result of another call whose loans are all on `p` or on a part of it, through a constructor, an adapter or a variable; and it may return a value that borrows nothing. What borrows from another parameter, from a local, or through a raw pointer is not returned",
+		accepts: []use{
+			{"from_constructors_and_adapters", "return Values(s.items)"}, {"from_constructors_and_adapters", "return Filter(s.All(), long)"},
+			{"from_constructors_and_adapters", "return seq"}, {"from_constructors_and_adapters", "return func(yield func(string) bool) {"},
+			{"from_environment_of_every_class", "return c.Tags()"},
+		},
+		fails: []string{"from_result_of_other_parameter_returned", "from_result_of_window_local_returned", "from_result_through_raw_pointer_returned"},
+	},
+	{
+		section: fromInside, rule: "What the function returns stays lent, with what it borrows from, up to the `return`. Before the value is made the function changes `p` as it likes; from there on `p` is read and not changed, moved or lent for writing, by the function and by its deferred calls, which run when the value is already made. Inside a loop over a function such a value is not returned yet",
+		accepts: []use{
+			{"from_result_stays_lent_up_to_the_return", "s.items = append(s.items, more)"}, {"from_result_stays_lent_up_to_the_return", "println(\"told of\", len(s.items))"},
+			{"from_result_stays_lent_up_to_the_return", "println(\"the first is\", s.items[0])"}, {"from_result_stays_lent_up_to_the_return", "println(\"counted\", Count(s.All()), \"before the return\")"},
+		},
+		fails: []string{
+			"from_source_changed_before_return", "from_source_changed_by_deferred_call_at_return",
+			"from_source_lent_for_writing_before_adapter_result_returned", "from_result_returned_inside_loop_over_function",
+		},
+	},
+	{
+		section: fromCalls, rule: "The result of a constructor borrows the argument of `p`, from the call to the last use of the result: an argument lent for reading is read meanwhile and not changed, moved or freed, by the body of a loop either; one lent for writing is not used at all. After the last use the argument is the caller's again",
+		accepts: []use{
+			{"from_constructors_and_adapters", "println(\" \", v, s.name, len(s.items))"},
+			{"from_constructors_and_adapters", "s.items = append(s.items, \"eleven\")"},
+			{"from_constructors_and_adapters", "row[0] += 10"},
+			{"from_values_in_loops_defers_and_panics", "for b := range t.Rows() {"},
+			{"from_values_in_loops_defers_and_panics", "for c := range r.Cells() {"},
+		},
+		fails: []string{
+			"from_source_changed_while_local_borrows", "from_source_moved_while_local_borrows", "from_source_appended_in_loop",
+			"from_element_assigned_in_loop", "from_map_changed_in_loop_over_keys", "from_source_changed_by_later_argument",
+			"from_source_read_while_lent_for_writing", "from_source_read_in_loop_over_writer", "from_source_lent_for_writing_twice",
+		},
+	},
+	{
+		section: fromCalls, rule: "The value is ranged over, called, lent to a function parameter, dropped, and held in a new variable of its type, from which it moves to another new variable. It is not stored, given away, assigned to a variable that exists, or captured by a literal that escapes, and a variable that holds it is not assigned again",
+		accepts: []use{
+			{"from_constructors_and_adapters", "seq := s.All()"}, {"from_constructors_and_adapters", "println(\" \", Count(seq))"},
+			{"from_constructors_and_adapters", "other := seq"}, {"from_constructors_and_adapters", "_ = s.All()"},
+			{"from_plain_function_type_entered_twice", "for b := range seq {"},
+			{"from_arguments_that_are_calls", "c, d := s.All(), t.All()"}, {"from_arguments_that_are_calls", "n, e := 7, Filter(t.All(), pick())"},
+		},
+		fails: []string{
+			"from_result_stored_in_field", "from_result_stored_in_element", "from_result_assigned_to_field", "from_result_assigned_to_variable",
+			"from_result_given_to_sink_parameter", "from_local_stored_in_field", "from_local_assigned_again",
+			"from_local_captured_by_literal_that_escapes", "from_local_used_after_move", "from_local_moved_twice",
+			"from_source_changed_after_local_moved",
+		},
+	},
+	{
+		section: fromCalls, rule: "A source that no variable holds lives to the end of its statement, or of the loop that ranges over the result, and the result dies there too: it is ranged over and lent where it is made, and not held in a variable or returned. A value that is made for the call is such a source: the interface value or the optional that an argument is converted to, and the slice of a `...` parameter. A value of a declared type that is passed as the type it is declared as is the same place",
+		accepts: []use{{"from_constructors_and_adapters", "for i, v := range Backward(words()) {"}, {"from_constructors_and_adapters", "println(\" \", Count(Values(words())))"}},
+		fails: []string{
+			"from_temporary_source_held", "from_temporary_source_through_adapter_held", "from_source_converted_for_the_call_held",
+			"from_source_converted_for_the_call_returned", "from_variadic_source_held", "from_variadic_source_gathered_held",
+		},
+	},
+	{
+		section: fromCalls, rule: "An adapter takes the sequence over, and its result has the loans that the sequence had: those of the constructor's result in `Filter(s.All(), keep)`, and none for a sequence that borrows nothing, which leaves the result free to be stored and given away",
+		accepts: []use{
+			{"from_constructors_and_adapters", "for n := range Map(Filter(s.All(), long), size) {"}, {"from_constructors_and_adapters", "sizes := LongSizes(s.All())"},
+			{"from_adapter_over_owner_stays_owner", "b := Box{seq: Filter(UpTo(9), odd)}"}, {"from_adapter_over_owner_stays_owner", "later = Filter(Odds(6), odd)"},
+			{"from_plain_function_type_entered_twice", "both := Pairs(seq)"}, {"rangefunc_through_other_functions", "from seq"},
+			{"from_arguments_that_are_calls", "x := Filter(s.All(), pick())"}, {"from_arguments_that_are_calls", "b := Filter(a, pick())"},
+			{"from_arguments_that_are_calls", "return Filter(seq, pick())"},
+		},
+		fails: []string{"from_adapter_result_stored", "from_source_changed_while_adapter_result_borrows", "from_source_changed_in_loop_over_adapter"},
+	},
+	{
+		section: fromCalls, rule: "A deferred call that is lent such a value keeps the source lent until the function returns: the value and its source live that long, in a variable of the outermost block. A deferred call of the constructor itself would use nothing",
+		accepts: []use{{"from_values_in_loops_defers_and_panics", "defer report(\"deferred with the value:\", rows)"}, {"from_values_in_loops_defers_and_panics", "for r := range t.Rows() {"}},
+		fails: []string{
+			"from_result_lent_to_deferred_call", "from_temporary_source_lent_to_deferred_call", "from_local_in_block_lent_to_deferred_call",
+			"from_source_changed_while_deferred_call_waits", "from_constructor_deferred",
+		},
+	},
+	{
+		section: fromCalls, rule: "A panic in the body of a loop over such a value, or in the function that is ranged over, frees the value once and leaves the source whole: it is the caller's again where the panic is recovered",
+		accepts:     []use{{"from_values_in_loops_defers_and_panics", "panic(\"the body gives up\")"}, {"from_values_in_loops_defers_and_panics", "panic(\"a row has no name\")"}, {"from_values_in_loops_defers_and_panics", "t.rows[len(t.rows)-1].name = \"e\""}},
+		onlyAccepts: "it is about what a program does while it runs; the run suite under the address sanitizer and its leak checker sees a value freed twice or never",
+	},
+}
+
+// TestEveryRuleOnFromHasItsCases checks the table of the `from` clause as the tables of
+// generics are checked, with the cases named `from_`.
+func TestEveryRuleOnFromHasItsCases(t *testing.T) {
+	rulesHaveTheirCases(t, fromRules, "from_", "of the `from` clause")
+}

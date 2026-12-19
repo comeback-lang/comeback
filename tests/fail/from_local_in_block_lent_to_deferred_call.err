@@ -1,0 +1,32 @@
+error[E0813]: `seq` does not live until the function returns, where a deferred call uses it
+  at fail/from_local_in_block_lent_to_deferred_call.cb:92:3
+   |
+92 |         seq := t.All()
+   |         ^^^ a deferred call uses `seq` here, and it runs when the function returns
+93 |         defer Count(seq)
+94 |     }
+   |     ~ `seq` is freed here, where its scope ends
+   |
+note: a deferred call runs when the function returns, and what it uses has to be there until then; a variable is freed where the block that declares it ends, and a variable that a loop declares at the end of every turn
+help: to use the value it has now, pass it to the deferred function as an argument: an argument is computed where the `defer` statement stands, and a copy, a `clone` or a value that is given away belongs to the call
+help: or declare `seq` in the outermost block of the function, so that it lives until the function returns
+
+error[E0813]: `t` does not live as long as the borrow of it
+  at fail/from_local_in_block_lent_to_deferred_call.cb:92:10
+   |
+92 |         seq := t.All()
+   |                ^ the result of `t.All()` borrows `t` here
+93 |         defer Count(seq)
+94 |     }
+   |     ~ `t` is freed here, where its scope ends
+95 |     println(len(s.items))
+96 | }
+   | ~ and a deferred call uses the result of `t.All()` here, when the function returns
+   |
+note: a borrow refers to a value where it is, so the value has to be there for as long as the borrow is used; a variable is freed where the block that declares it ends
+note: a deferred call runs when the function returns, and what it uses has to be there until then
+note: the function that is called there is declared with a `from` clause: the function value that it returns borrows from that argument, which stays lent from the call to the last use of the function value
+help: declare `t` in the outermost block of the function, so that it lives until the deferred call has run
+help: or give the deferred call a value of its own in place of the borrow: a copy, or a `clone`
+
+cb: found 2 errors; run `cb explain E0813` to read more about the first

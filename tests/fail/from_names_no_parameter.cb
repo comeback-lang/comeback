@@ -1,0 +1,11 @@
+package main
+
+import "iter"
+
+type Set struct{ items []int }
+
+func (s Set) All(n int) iter.Seq[int] from set {
+	return func(yield func(int) bool) {}
+}
+
+func main() {}

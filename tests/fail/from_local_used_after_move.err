@@ -1,0 +1,12 @@
+error[E0703]: `seq` is used after it was moved
+  at fail/from_local_used_after_move.cb:69:16
+   |
+68 |     t := seq
+   |          ~~~ `seq` is moved here
+69 |     println(Count(seq))
+   |                   ^^^ `seq` holds no value here
+   |
+note: a function value is a move type: each value has one owner, and a value that is moved is no longer where it was
+help: every call of the function that returned the value makes a new one: call it again here, or use the variable that the value went to
+
+cb: found 1 error; run `cb explain E0703` to read more about it

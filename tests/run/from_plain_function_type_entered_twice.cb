@@ -1,0 +1,51 @@
+// A function value of a type without `mutating` changes nothing it captured, so it
+// may be called while it runs. That holds for one that borrows as well: a loop over it
+// stands inside another loop over it, in the caller and in an adapter. The sequences of
+// `iter` are `mutating func` types, and are called alone.
+package main
+
+type Set struct {
+	items [][]int
+}
+
+func (s Set) All() (func(yield func([]int) bool)) from s {
+	return func(yield func([]int) bool) {
+		for _, x := range &s.items {
+			if !yield(x) {
+				return
+			}
+		}
+	}
+}
+
+func Pairs(seq sink func(yield func([]int) bool)) (func(yield func(int) bool)) from seq {
+	return func(yield func(int) bool) {
+		for a := range seq {
+			for b := range seq {
+				if !yield(len(a) * len(b)) {
+					return
+				}
+			}
+		}
+	}
+}
+
+func main() {
+	s := Set{items: [][]int{{1}, {2, 3}}}
+	seq := s.All()
+	for a := range seq {
+		for b := range seq {
+			println(len(a), len(b))
+		}
+	}
+	for n := range Pairs(s.All()) {
+		println(n)
+	}
+	both := Pairs(seq)
+	for n := range both {
+		for m := range both {
+			println(n, m)
+			break
+		}
+	}
+}

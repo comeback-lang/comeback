@@ -39,8 +39,10 @@ func (c *checker) deferStmt(node int32) {
 	if callee := c.strip(c.tree.Node(inner).A); c.tree.Node(inner).Kind == syntax.NodeCall && c.tree.Node(callee).Kind == syntax.NodeFuncLit {
 		c.deferring = callee
 	}
+	deferred := c.deferredCall
+	c.deferredCall = inner
 	x := c.expr(n.A)
-	c.deferring = before
+	c.deferring, c.deferredCall = before, deferred
 	call, names := c.info.Calls[inner], int32(-1)
 	if call.Kind == CallFunc || call.Kind == CallMethod {
 		names = call.Func

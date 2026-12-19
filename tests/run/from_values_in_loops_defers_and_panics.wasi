@@ -1,0 +1,2 @@
+panic: the body gives up
+  at from_values_in_loops_defers_and_panics.cb:130:4, in main.bodyPanics.func2

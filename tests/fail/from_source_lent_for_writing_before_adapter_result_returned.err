@@ -1,0 +1,16 @@
+error[E0810]: `s` is lent for writing while the result of `s.All()` borrows from it
+  at fail/from_source_lent_for_writing_before_adapter_result_returned.cb:94:8
+   |
+93 |     seq := Filter(s.All(), long)
+   |                   ~ the result of `s.All()` borrows `s` here
+94 |     touch(&s)
+   |           ^^ `s` is lent for writing here: the call may change it
+95 |     return seq
+   |     ~~~~~~~~~~ the result of `s.All()` is returned here, and the caller uses it after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: the function value that it returns borrows from that argument, which stays lent from the call to the last use of the function value
+note: what a function with a `from` clause returns stays lent, with what it borrows from, up to the `return`: the caller reads through it what is there then
+help: do this before the result of `s.All()` is made, or make the function value after it
+
+cb: found 1 error; run `cb explain E0810` to read more about it

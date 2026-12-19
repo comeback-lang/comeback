@@ -1,0 +1,14 @@
+error[E0101]: `from s` is read as part of the result type, not of `All`
+  at fail/from_clause_taken_by_result_type.cb:7:47
+  |
+7 | func (s Set) All() func(yield func(int) bool) from s {
+  |                    ~~~~~~~~~~~~~~~~~~~~~~~~~~ the result of `All` is this function type
+  |                                               ^^^^^^ this clause ends the function type on its left, which has no such parameter
+  |
+note: what follows a function type that is written out belongs to that type, as its result and its `! E` do; parentheses around the type end it
+help: put the result in parentheses, so that the clause ends the signature of the method
+  |
+7 | func (s Set) All() (func(yield func(int) bool)) from s {
+  |                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+cb: found 1 error; run `cb explain E0101` to read more about it

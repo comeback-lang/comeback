@@ -254,7 +254,7 @@ func (c *checker) ident(node int32) operand {
 			// A local of a type that is no function type, such as an optional, is
 			// lent as a value and not as a function: what reads it may keep it.
 			if use := c.usedAs(node); use != useCalled && !(use == useLent && c.info.Types.Under(o.Type) == types.KindFunc) {
-				c.escape(o.Lit-1, node)
+				c.escapeBy(o.Lit-1, node, use == useReturned)
 			}
 		}
 		if o.Bound != 0 {
@@ -267,6 +267,15 @@ func (c *checker) ident(node int32) operand {
 			// mode, and one to write through for `inout`. One that is declared `inout
 			// var` is the caller's variable, which owns its slice.
 			x.window, x.lent, x.ro = true, obj, o.Mode == types.ModeDefault
+		}
+		if len(o.Lenders) > 0 {
+			// A variable that holds a function value which borrows.
+			x.lenders = o.Lenders
+			x.node = node
+			c.carriedAt(node, &x, c.usedAs(node))
+			if x.mode == modeInvalid {
+				return invalid()
+			}
 		}
 		return x
 	case ObjType:

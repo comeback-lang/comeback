@@ -1,0 +1,13 @@
+error[E0813]: `Each(s)` borrows from a value that no variable holds, and cannot be held in a variable
+  at fail/from_source_converted_for_the_call_held.cb:113:14
+    |
+101 | func Each(l Lister) iter.Seq[string] from l {
+    |                                      ~~~~~~ what `Each` returns borrows from `l`
+   ...
+113 |     seq := Each(s)
+    |                 ^ `s` is made a `Lister` for the call: that value has no name, and is dropped when the statement ends
+    |
+note: a function value that borrows is used only while what it borrows from is there. A value that no variable holds lives to the end of the statement that makes it; where the result is ranged over, to the end of the loop
+help: hold the value in a variable of the type `Lister` first, and pass that variable
+
+cb: found 1 error; run `cb explain E0813` to read more about it

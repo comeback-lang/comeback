@@ -1,0 +1,7 @@
+package main
+
+import "iter"
+
+type Cut func(b []byte) iter.Seq[byte] from b
+
+func main() {}

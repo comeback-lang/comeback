@@ -640,6 +640,16 @@ func (c *checker) lack(v types.Type, iface types.Type, f types.Flaw) lack {
 			l.help = append(l.help, "use a type that package `"+asks.Name+"` offers for this, or export the method in the interface and in the type")
 		}
 	case types.MethodDiffers:
+		if _, borrows := T.Borrows(f.Have); borrows && f.Found.Kind == types.MethodSel {
+			// A method that is declared with `from`: no interface lists one.
+			l.reason = "has the method `" + name + "` with a `from` clause, and such a method is none that an interface or a constraint lists"
+			related := c.declaredWithFrom(f.Found.Method.Func)
+			related = append(related, l.related...)
+			l.related = related
+			l.notes = append(l.notes, "what a method with `from` returns borrows from an argument, which stays lent for as long as the result is used; code that calls the method through an interface value or a type parameter does not know of the clause, since no interface can list it yet")
+			l.help = append(l.help, "have the interface ask for a method that a loop ranges over by its name, as in `Each(yield func(E) bool)`, and declare that one on `"+c.typeName(v)+"`: it ranges over `"+name+"()` and passes each item to `yield`")
+			break
+		}
 		l.reason = "has the method `" + name + "` with another signature"
 		related := own()
 		related = append(related, l.related...)

@@ -1,0 +1,15 @@
+error[E0826]: the result of `Split` has nothing to borrow from `s`, which is copied
+  at fail/from_names_string.cb:5:56
+  |
+5 | func Split(s string, sep string) iter.Seq[string] from s {
+  |            ~~~~~~~~ the function gets a copy of its own here
+  |                                                        ^ `s` has the type `string`, a copy type
+  |
+note: a string is a copy type: the function gets the string itself, and the function value that is returned keeps it; nothing of the caller is borrowed, and the caller's variable stays free
+note: this version of cb lets a result borrow a value of a copy type only where the parameter is `inout`, which lends the caller's variable itself
+help: remove the clause
+  |
+5 | func Split(s string, sep string) iter.Seq[string] from s {
+  |                                                   ------
+
+cb: found 1 error; run `cb explain E0826` to read more about it

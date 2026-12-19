@@ -1,0 +1,7 @@
+package main
+
+func First(xs []int) []int from xs {
+	return xs
+}
+
+func main() {}

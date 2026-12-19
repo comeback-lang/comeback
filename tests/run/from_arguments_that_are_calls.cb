@@ -1,0 +1,99 @@
+// An adapter is given a function value that borrows beside arguments that are calls,
+// from a call, from a variable and from its own parameter; two variables that borrow
+// are declared by one statement; and a panic in a later argument, or in the body of the
+// loop, frees what the adapters hold and leaves the set as it was.
+package main
+
+import "iter"
+
+type Set struct {
+	items []string
+}
+
+func (s Set) All() iter.Seq[string] from s {
+	return func(yield func(string) bool) {
+		for _, v := range s.items {
+			if !yield(v) {
+				return
+			}
+		}
+	}
+}
+
+func Filter[V any](seq sink iter.Seq[V], keep sink func(V) bool) iter.Seq[V] from seq {
+	return func(yield func(V) bool) {
+		for v := range seq {
+			if keep(v) && !yield(v) {
+				return
+			}
+		}
+	}
+}
+
+func Count[V any](seq iter.Seq[V]) int {
+	c := 0
+	for _ = range seq {
+		c++
+	}
+	return c
+}
+
+func long(v string) bool {
+	return len(v) > 3
+}
+
+func pick() func(string) bool {
+	return long
+}
+
+func boom() func(string) bool {
+	panic("boom")
+}
+
+// Longs hands its parameter on, beside an argument that is a call.
+func Longs(seq sink iter.Seq[string]) iter.Seq[string] from seq {
+	return Filter(seq, pick())
+}
+
+func try(s Set) {
+	defer func() {
+		if recover() != none {
+			println("recovered with", len(s.items))
+		}
+	}()
+	x := Filter(s.All(), boom())
+	println(Count(x))
+}
+
+func stop(s Set, at string) {
+	defer func() {
+		if recover() != none {
+			println("recovered at", at)
+		}
+	}()
+	a := s.All()
+	b := Filter(a, pick())
+	for v := range b {
+		if v == at {
+			panic("in the body")
+		}
+	}
+}
+
+func main() {
+	s := Set{items: []string{"one", "two", "three", "four"}}
+	t := Set{items: []string{"five", "six"}}
+	x := Filter(s.All(), pick())
+	println(Count(x))
+	a := s.All()
+	b := Filter(a, pick())
+	println(Count(b))
+	println(Count(Longs(s.All())))
+	c, d := s.All(), t.All()
+	n, e := 7, Filter(t.All(), pick())
+	println(Count(c), Count(d), Count(e), n)
+	try(s)
+	stop(s, "three")
+	s.items = append(s.items, "seven")
+	println(len(s.items))
+}

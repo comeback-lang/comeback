@@ -22,8 +22,9 @@ const (
 	// which has no body and no receiver.
 	NodeFuncDecl
 	NodeReceiver  // Flag: FlagInout or FlagSink for those modes, FlagVar for `inout var`
-	NodeSignature // parameters and results; the error type of `T ! E`, when there is one; the type parameters of a function or method that has them
+	NodeSignature // parameters and results; the error type of `T ! E`, when there is one; the type parameters of a function or method that has them; the `from` clause, when there is one
 	NodeParam     // names that share one type; Flag: FlagVariadic, FlagInout or FlagSink for those modes, FlagVar for `inout var`
+	NodeFrom      // the `from` clause of a signature: the names of the parameters that the result borrows from
 	NodeConstDecl // Flag: FlagGrouped when written with parentheses
 	NodeConstSpec
 	NodeVarDecl
@@ -141,104 +142,107 @@ type Node struct {
 	B    int32
 	C    int32
 	D    int32
+	E    int32
 }
 
-// layout says what the fields A to D of a node kind hold. Each entry is empty, or a
+// layout says what the fields A to E of a node kind hold. Each entry is empty, or a
 // letter, a colon and a label: n for a node (0 when it is absent), l for a list.
-func layout(kind NodeKind) [4]string {
+func layout(kind NodeKind) [5]string {
 	switch kind {
 	case NodeFile, NodeBlock:
-		return [4]string{"l:"}
+		return [5]string{"l:"}
 	case NodeFuncDecl:
-		return [4]string{"n:name", "n:signature", "n:body", "n:receiver"}
+		return [5]string{"n:name", "n:signature", "n:body", "n:receiver"}
 	case NodeReceiver:
-		return [4]string{"n:name", "n:type"}
+		return [5]string{"n:name", "n:type"}
 	case NodeSignature:
-		return [4]string{"l:parameters", "l:results", "n:error", "l:typeparams"}
+		return [5]string{"l:parameters", "l:results", "n:error", "l:typeparams", "n:from"}
+	case NodeFrom:
+		return [5]string{"l:names"}
 	case NodeTypeParam:
-		return [4]string{"l:names", "n:constraint"}
+		return [5]string{"l:names", "n:constraint"}
 	case NodeTilde:
-		return [4]string{"n:type"}
+		return [5]string{"n:type"}
 	case NodeOptionalType, NodePointerType:
-		return [4]string{"n:element"}
+		return [5]string{"n:element"}
 	case NodeInstance:
-		return [4]string{"n:type", "l:arguments"}
+		return [5]string{"n:type", "l:arguments"}
 	case NodeUnsafe:
-		return [4]string{"n:body"}
+		return [5]string{"n:body"}
 	case NodeFuncType:
 		// The signature and the body stand where a function declaration has them.
-		return [4]string{"", "n:signature"}
+		return [5]string{"", "n:signature"}
 	case NodeFuncLit:
-		return [4]string{"", "n:signature", "n:body"}
+		return [5]string{"", "n:signature", "n:body"}
 	case NodeResultType:
-		return [4]string{"n:value", "n:error"}
+		return [5]string{"n:value", "n:error"}
 	case NodeInterfaceType, NodeUnion:
-		return [4]string{"l:"}
+		return [5]string{"l:"}
 	case NodeMethodSpec:
-		return [4]string{"n:name", "n:signature"}
+		return [5]string{"n:name", "n:signature"}
 	case NodeTypeSwitch:
-		return [4]string{"n:init", "n:guard", "l:cases"}
+		return [5]string{"n:init", "n:guard", "l:cases"}
 	case NodeOr:
-		return [4]string{"n:operand", "n:name", "n:handler"}
+		return [5]string{"n:operand", "n:name", "n:handler"}
 	case NodeTypeAssert:
-		return [4]string{"n:operand", "n:type"}
+		return [5]string{"n:operand", "n:type"}
 	case NodeParam, NodeField:
-		return [4]string{"l:names", "n:type"}
+		return [5]string{"l:names", "n:type"}
 	case NodeConstDecl, NodeVarDecl, NodeTypeDecl, NodeStructType, NodeReturn, NodeImportDecl:
-		return [4]string{"l:"}
+		return [5]string{"l:"}
 	case NodeImportSpec:
-		return [4]string{"n:name", "n:path"}
+		return [5]string{"n:name", "n:path"}
 	case NodeConstSpec, NodeVarSpec:
-		return [4]string{"l:names", "n:type", "l:values"}
+		return [5]string{"l:names", "n:type", "l:values"}
 	case NodeTypeSpec:
-		return [4]string{"n:name", "n:type", "l:typeparams"}
+		return [5]string{"n:name", "n:type", "l:typeparams"}
 	case NodeEnumType:
-		return [4]string{"n:underlying", "l:members"}
+		return [5]string{"n:underlying", "l:members"}
 	case NodeArrayType:
-		return [4]string{"n:length", "n:element"}
+		return [5]string{"n:length", "n:element"}
 	case NodeSliceType:
-		return [4]string{"n:element"}
+		return [5]string{"n:element"}
 	case NodeMapType:
-		return [4]string{"n:key", "n:value"}
+		return [5]string{"n:key", "n:value"}
 	case NodeExprStmt, NodeParen, NodeUnary, NodeIncDec, NodeDefer:
-		return [4]string{"n:"}
+		return [5]string{"n:"}
 	case NodeAssign:
-		return [4]string{"l:left", "l:right"}
+		return [5]string{"l:left", "l:right"}
 	case NodeIf:
-		return [4]string{"n:init", "n:condition", "n:then", "n:else"}
+		return [5]string{"n:init", "n:condition", "n:then", "n:else"}
 	case NodeFor:
-		return [4]string{"n:init", "n:condition", "n:post", "n:body"}
+		return [5]string{"n:init", "n:condition", "n:post", "n:body"}
 	case NodeRange:
-		return [4]string{"l:variables", "n:over", "n:body"}
+		return [5]string{"l:variables", "n:over", "n:body"}
 	case NodeSwitch:
-		return [4]string{"n:init", "n:tag", "l:cases"}
+		return [5]string{"n:init", "n:tag", "l:cases"}
 	case NodeCase:
-		return [4]string{"l:values", "l:body"}
+		return [5]string{"l:values", "l:body"}
 	case NodeBreak, NodeContinue:
-		return [4]string{"n:label"}
+		return [5]string{"n:label"}
 	case NodeLabeled:
-		return [4]string{"n:label", "n:statement"}
+		return [5]string{"n:label", "n:statement"}
 	case NodeBinary:
-		return [4]string{"n:", "n:"}
+		return [5]string{"n:", "n:"}
 	case NodeCall:
-		return [4]string{"n:function", "l:arguments"}
+		return [5]string{"n:function", "l:arguments"}
 	case NodeSelector:
-		return [4]string{"n:operand", "n:name"}
+		return [5]string{"n:operand", "n:name"}
 	case NodeIndex:
-		return [4]string{"n:operand", "n:index"}
+		return [5]string{"n:operand", "n:index"}
 	case NodeSlice:
-		return [4]string{"n:operand", "n:low", "n:high"}
+		return [5]string{"n:operand", "n:low", "n:high"}
 	case NodeCompositeLit:
-		return [4]string{"n:type", "l:elements"}
+		return [5]string{"n:type", "l:elements"}
 	case NodeKeyValue:
-		return [4]string{"n:key", "n:value"}
+		return [5]string{"n:key", "n:value"}
 	}
-	return [4]string{}
+	return [5]string{}
 }
 
 var nodeKindNames = [nodeKindCount]string{
 	NodeNone: "None", NodeBad: "Bad", NodeFile: "File",
-	NodeFuncDecl: "FuncDecl", NodeReceiver: "Receiver", NodeSignature: "Signature", NodeParam: "Param",
+	NodeFuncDecl: "FuncDecl", NodeReceiver: "Receiver", NodeSignature: "Signature", NodeParam: "Param", NodeFrom: "From",
 	NodeConstDecl: "ConstDecl", NodeConstSpec: "ConstSpec", NodeVarDecl: "VarDecl", NodeVarSpec: "VarSpec",
 	NodeTypeDecl: "TypeDecl", NodeTypeSpec: "TypeSpec",
 	NodeImportDecl: "ImportDecl", NodeImportSpec: "ImportSpec",
@@ -347,7 +351,7 @@ func (t Tree) Name(index int32) string {
 // Children returns the nodes directly below a node, in source order of their fields.
 func (t Tree) Children(index int32) []int32 {
 	n := t.Nodes[index]
-	fields := [4]int32{n.A, n.B, n.C, n.D}
+	fields := [5]int32{n.A, n.B, n.C, n.D, n.E}
 	children := []int32{}
 	for i, what := range layout(n.Kind) {
 		switch {
@@ -426,7 +430,7 @@ func dumpNode(b *strings.Builder, t Tree, index int32, depth int, label string) 
 		}
 	}
 	b.WriteString("\n")
-	fields := [4]int32{n.A, n.B, n.C, n.D}
+	fields := [5]int32{n.A, n.B, n.C, n.D, n.E}
 	for i, what := range layout(n.Kind) {
 		if what == "" {
 			continue

@@ -308,7 +308,7 @@ func (v *verifier) ownership(index int) {
 					param := callee.Locals[callee.Params[k]]
 					what := "value " + strconv.Itoa(k+1) + " of " + callee.Name
 					want := v.expected(param)
-					if s.Rv == RvClosure && s.Flag {
+					if s.Rv == RvClosure && s.Flag && param.Borrow == BorrowNone {
 						// The function value keeps the value itself, and the function
 						// reaches it where it is kept.
 						want = PassCopy

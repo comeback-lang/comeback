@@ -1,0 +1,234 @@
+// A function whose result is a function value says, with a `from` clause, which of its
+// parameters that value borrows from. A constructor is lent the parameter: its argument
+// stays lent for as long as the result is used, and may be read meanwhile. An adapter
+// takes a sequence over with `sink`: its result borrows from whatever that sequence
+// borrowed from. The result is ranged over, called, lent, held in a new variable, given
+// to an adapter, and returned by a function whose own clause covers it.
+package main
+
+import "iter"
+
+// A set of items, of a copy type or of a move type.
+type Set[E any] struct {
+	items []E
+	name  string
+}
+
+// The constructor that Go's containers have: `for v := range s.All()`.
+func (s Set[E]) All() iter.Seq[E] from s {
+	return func(yield func(E) bool) {
+		for _, v := range &s.items {
+			if !yield(v) {
+				return
+			}
+		}
+	}
+}
+
+// One that lends its items to be changed: the set is lent for writing.
+func (s inout Set[E]) Each() (mutating func(yield func(_ inout E) bool)) from s {
+	return func(yield func(_ inout E) bool) {
+		for i := range s.items {
+			if !yield(&s.items[i]) {
+				return
+			}
+		}
+	}
+}
+
+func Values[E any](xs []E) iter.Seq[E] from xs {
+	return func(yield func(E) bool) {
+		for _, v := range &xs {
+			if !yield(v) {
+				return
+			}
+		}
+	}
+}
+
+func Backward[E any](xs []E) iter.Seq2[int, E] from xs {
+	return func(yield func(int, E) bool) {
+		for i := len(xs) - 1; i >= 0; i-- {
+			if !yield(i, xs[i]) {
+				return
+			}
+		}
+	}
+}
+
+func Keys[V any](m map[string]V) iter.Seq[string] from m {
+	return func(yield func(string) bool) {
+		for k := range m {
+			if !yield(k) {
+				return
+			}
+		}
+	}
+}
+
+// Windows of the slice, each of at most n elements.
+func Chunk[E any](xs []E, n int) iter.Seq[[]E] from xs {
+	return func(yield func([]E) bool) {
+		for i := 0; i < len(xs); i += n {
+			if !yield(xs[i:min(i+n, len(xs))]) {
+				return
+			}
+		}
+	}
+}
+
+func Filter[V any](seq sink iter.Seq[V], keep sink func(V) bool) iter.Seq[V] from seq {
+	return func(yield func(V) bool) {
+		for v := range seq {
+			if keep(v) && !yield(v) {
+				return
+			}
+		}
+	}
+}
+
+func Map[V any, W any](seq sink iter.Seq[V], f sink func(V) W) iter.Seq[W] from seq {
+	return func(yield func(W) bool) {
+		for v := range seq {
+			if !yield(f(v)) {
+				return
+			}
+		}
+	}
+}
+
+// A function that is lent a sequence: it ranges over it and keeps nothing.
+func Count[V any](seq iter.Seq[V]) int {
+	n := 0
+	for _ = range seq {
+		n++
+	}
+	return n
+}
+
+func Collect(seq iter.Seq[string]) []string {
+	out := []string{}
+	for v := range seq {
+		out = append(out, v)
+	}
+	return out
+}
+
+func long(v string) bool {
+	return len(v) > 2
+}
+
+func size(v string) int {
+	return len(v)
+}
+
+func words() []string {
+	return []string{"one", "two", "three", "of", "seven"}
+}
+
+// What a function with `from` returns may come from another call, where every loan is
+// on its own parameter: through a constructor, through an adapter, and through a
+// variable.
+func (s Set[E]) Again() iter.Seq[E] from s {
+	return Values(s.items)
+}
+
+func LongOnes(s Set[string]) iter.Seq[string] from s {
+	return Filter(s.All(), long)
+}
+
+func Held(xs []string) iter.Seq[string] from xs {
+	seq := Values(xs)
+	println("  made, and counted before it is returned:", Count(seq))
+	return seq
+}
+
+// A function with `from` may return a value that borrows nothing.
+func Maybe(xs []string, real bool) iter.Seq[string] from xs {
+	if real {
+		return Values(xs)
+	}
+	return func(yield func(string) bool) {
+		yield("nothing was borrowed")
+	}
+}
+
+// An adapter may hand its sequence on, and return what another adapter made of it.
+func LongSizes(seq sink iter.Seq[string]) iter.Seq[int] from seq {
+	return Map(Filter(seq, long), size)
+}
+
+func main() {
+	s := Set[string]{items: words(), name: "words"}
+
+	println("ranged over where it is made:")
+	for v := range s.All() {
+		println(" ", v, s.name, len(s.items))
+	}
+
+	println("held in a variable, used twice, and moved to another:")
+	seq := s.All()
+	println(" ", Count(seq))
+	for v := range seq {
+		if v == "two" {
+			break
+		}
+		println(" ", v)
+	}
+	other := seq
+	println(" ", Count(other), len(s.items))
+
+	println("a temporary as the source lives to the end of the loop:")
+	for i, v := range Backward(words()) {
+		println(" ", i, v)
+	}
+	println(" ", Count(Values(words())))
+
+	println("adapters, in one line and in a variable:")
+	for n := range Map(Filter(s.All(), long), size) {
+		println(" ", n)
+	}
+	sizes := LongSizes(s.All())
+	println(" ", Count(sizes))
+	for _, w := range Collect(Filter(Values(s.items), long)) {
+		println(" ", w)
+	}
+
+	println("returned through other functions with the clause:")
+	println(" ", Count(s.Again()), Count(LongOnes(s)), Count(Held(s.items)))
+	for v := range Maybe(s.items, false) {
+		println(" ", v)
+	}
+	println(" ", Count(Maybe(s.items, true)))
+
+	println("a map and its keys, windows of a slice:")
+	ages := map[string]int{"ada": 36}
+	for k := range Keys(ages) {
+		println(" ", k, ages[k] or { 0 })
+	}
+	for part := range Chunk(s.items, 2) {
+		println(" ", len(part), part[0])
+	}
+
+	println("items of a move type, lent by the loop:")
+	rows := Set[[]int]{items: [][]int{{1, 2}, {3}, {4, 5, 6}}, name: "rows"}
+	total := 0
+	for row := range rows.All() {
+		total += len(row)
+	}
+	println(" ", total, Count(Values(rows.items)))
+
+	println("lent for writing: the loop changes the items where they are:")
+	for row := range rows.Each() {
+		row[0] += 10
+	}
+	for row := range rows.All() {
+		println(" ", row[0])
+	}
+
+	println("the source is the caller's again after the last use:")
+	s.items = append(s.items, "eleven")
+	println(" ", Count(s.All()))
+	s.All()
+	_ = s.All()
+}

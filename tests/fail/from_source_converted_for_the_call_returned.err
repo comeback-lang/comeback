@@ -1,0 +1,16 @@
+error[E0804]: `Each(s)` borrows from a value that no variable holds, and `ViaSet` may return only what borrows from `s`
+  at fail/from_source_converted_for_the_call_returned.cb:112:9
+    |
+101 | func Each(l Lister) iter.Seq[string] from l {
+    |                                      ~~~~~~ what `Each` returns borrows from `l`
+   ...
+111 | func ViaSet(s Set) iter.Seq[string] from s {
+    |                                     ~~~~~~ what `ViaSet` returns borrows from `s`
+112 |     return Each(s)
+    |            ^^^^^^^ this function value borrows from a value that no variable holds
+    |                 ~ `s` is made a `Lister` for the call, and that value is gone when `ViaSet` returns
+    |
+note: the `from` clause of a function names the one parameter that its result may borrow from, and the callers keep that argument lent while they use the result. What is returned may therefore borrow from places of `s` and from nothing else: every other parameter is lent only while the function runs, and a local variable is gone when it returns
+help: declare the parameter with the type `Lister`, so that the callers of `ViaSet` hold the value that is borrowed from
+
+cb: found 1 error; run `cb explain E0804` to read more about it

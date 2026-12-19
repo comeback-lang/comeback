@@ -1,0 +1,9 @@
+package main
+
+import "iter"
+
+func Upto(n int) iter.Seq[int] from n {
+	return func(yield func(int) bool) {}
+}
+
+func main() {}

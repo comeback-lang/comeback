@@ -1,0 +1,15 @@
+error[E0812]: `s` is borrowed for writing while `a` borrows from it for writing
+  at fail/from_source_lent_for_writing_twice.cb:91:7
+   |
+90 |     a := s.Each()
+   |          ~ the result of `s.Each()` borrows `s` here, to write through it
+91 |     b := s.Each()
+   |          ^ `s` is borrowed for writing here
+92 |     println(Count(a) + Count(b))
+   |                   ~ `a` is used here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: the function that is called there is declared with a `from` clause: the function value that it returns borrows from that argument, which stays lent from the call to the last use of the function value
+help: use `a` for the last time before this, or reach the value through `a` until then
+
+cb: found 1 error; run `cb explain E0812` to read more about it

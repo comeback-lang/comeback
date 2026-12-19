@@ -162,9 +162,41 @@ func (c *checker) variable(place mir.Place) (string, bool) {
 	}
 	local := c.f.Locals[place.Root]
 	if local.Name == "" {
+		if name := c.carrierOf(place.Root); name != "" && len(place.Proj) == 0 {
+			return name, true
+		}
 		return "", false
 	}
 	return c.fields(local.Name, local.Type, place), true
+}
+
+// carrierOf returns the name of the variable that stands for an owner without a name:
+// a variable that holds a function value which borrows is two locals, the owner of
+// the value and its carrier, and the program knows both by the name of the carrier
+// (see mir.Func.Carrier). Empty for every other local.
+func (c *checker) carrierOf(owner int32) string {
+	if l := c.f.Locals[owner]; !l.Carried || l.Kind != mir.LocalTemp {
+		return ""
+	}
+	carrier := int32(-1)
+	for _, block := range c.f.Blocks {
+		for _, s := range block.Stmts {
+			if s.Kind != mir.StmtAssign || s.Dest.Global || len(s.Dest.Proj) != 0 {
+				continue
+			}
+			switch {
+			case s.Rv == mir.RvClosure && len(s.Args) > 0 && int(s.Func) >= 0 && int(s.Func) < len(c.p.Funcs) && c.p.Funcs[s.Func].Carrier:
+				if o := s.Args[0]; o.Kind == mir.OperandCopy && !o.Place.Global && o.Place.Root == owner {
+					carrier = s.Dest.Root
+				}
+			case s.Rv == mir.RvUse && carrier >= 0 && s.A.Kind == mir.OperandCopy && !s.A.Place.Global && s.A.Place.Root == carrier && len(s.A.Place.Proj) == 0:
+				if name := c.f.Locals[s.Dest.Root].Name; name != "" {
+					return name
+				}
+			}
+		}
+	}
+	return ""
 }
 
 // part returns the name of a place as `variable` gives it, with the fields of what a
@@ -327,6 +359,20 @@ func (c *checker) breaks(ls loans, x clash) {
 			maker, holder, unwrapped = names[0], names[0], true
 		}
 	}
+	if x.acc.how == accMove && !l.place.Global && len(l.place.Proj) == 0 && c.carrierOf(l.place.Root) != "" && x.use.End > x.use.Start {
+		// The variable of a function value that borrows is used after the value was
+		// moved out of it: the loan is that of the carrier, which stayed behind.
+		name := "`" + c.carrierOf(l.place.Root) + "`"
+		c.diags = append(c.diags, diag.Diagnostic{
+			Code:    diag.UsedAfterMove,
+			Message: name + " is used after it was moved",
+			Primary: diag.Label{Span: x.use, Text: name + " holds no value here"},
+			Related: []diag.Label{{Span: x.acc.span, Text: name + " is moved here"}},
+			Notes:   []string{"a function value is a move type: each value has one owner, and a value that is moved is no longer where it was"},
+			Help:    []string{"every call of the function that returned the value makes a new one: call it again here, or use the variable that the value went to"},
+		})
+		return
+	}
 	if x.acc.how == accMove {
 		if s, isStmt := ls.stmtAt(int(x.block), int(x.stmt)); isStmt && fills(c.f, s) {
 			c.lentBeside(x, l, holder, deferred)
@@ -422,6 +468,24 @@ func (c *checker) breaks(ls loans, x clash) {
 		}
 		if l.kind == loanExcl {
 			who += " for writing"
+		}
+	}
+	if l.via == viaResult {
+		// The function value that a function with `from` returned borrows what the
+		// function was lent, for as long as the value is used.
+		result := "the result of the call"
+		if call := c.text(l.carrier); call != "" {
+			result = "the result of `" + call + "`"
+		}
+		made.Text = result + " borrows " + lent + " here"
+		if l.kind == loanExcl {
+			made.Text += ", to write through it"
+		}
+		if holder == "" {
+			who, whose, it = result+" borrows from it", result, result
+			if l.kind == loanExcl {
+				who += " for writing"
+			}
 		}
 	}
 	used := diag.Label{Span: x.use, Text: it + " is used here, after that"}
@@ -602,11 +666,21 @@ func (c *checker) breaks(ls loans, x clash) {
 	if maker != holder && holder != "" && maker != "" {
 		d.Notes = append(d.Notes, "`"+holder+"` was made from `"+maker+"`: a borrow that is made from another keeps in use what the first one borrowed")
 	}
-	if l.via == viaClosure {
+	if l.via == viaClosure && !(l.place.Root >= 0 && !l.place.Global && c.f.Locals[l.place.Root].Carried) {
+		// The carrier of a function value that borrows is no literal of the program.
 		d.Notes = append(d.Notes, "a function literal that is only called, or lent to a call, borrows the variables it uses from the function around it: from where the literal is written to the last use of the function value")
 	}
 	if l.via == viaMethod {
 		d.Notes = append(d.Notes, "a method value that is only called, or lent to a call, borrows its receiver: from where it is written to the last use of the function value")
+	}
+	if l.via == viaResult {
+		d.Notes = append(d.Notes, "the function that is called there is declared with a `from` clause: the function value that it returns borrows from that argument, which stays lent from the call to the last use of the function value")
+		if x.acc.captured && x.acc.loop && c.p.Types.Under(mir.PlaceType(c.p, c.f, l.place)) == types.KindMap {
+			d.Notes = append(d.Notes, "Go lets the body of a loop insert and delete entries of the map that the loop ranges over; in comeback what a loop ranges over stays as it is until the loop has ended")
+		}
+		if x.acc.captured && x.acc.loop && x.acc.how != accFree && x.acc.how != accMove {
+			d.Help = append(d.Help, "gather in a variable of its own what is to be changed, and change "+what+" after the loop")
+		}
 	}
 	if looped {
 		for i, help := range d.Help {
@@ -642,7 +716,63 @@ func (c *checker) breaks(ls loans, x clash) {
 	} else if x.acc.captured && x.acc.loop {
 		c.bodyWords(&d, x, whose)
 	}
+	if c.carriesResult(x.use) && (d.Code == diag.UsedWhileLent || d.Code == diag.ChangedWhileBorrowed) {
+		c.returnedWords(&d, x, whose)
+	}
 	c.diags = append(c.diags, d)
+}
+
+// carriesResult reports whether a use is the one that the carrier of the result of
+// the function makes: what a function with a `from` clause returns stays lent, with
+// what it borrows from, up to the return.
+func (c *checker) carriesResult(use source.Span) bool {
+	if use.End <= use.Start {
+		return false
+	}
+	for _, b := range c.f.Blocks {
+		for _, s := range b.Stmts {
+			if s.Kind != mir.StmtAssign || s.Rv != mir.RvClosure || s.Span != use || len(s.Args) == 0 {
+				continue
+			}
+			if int(s.Func) < 0 || int(s.Func) >= len(c.p.Funcs) || !c.p.Funcs[s.Func].Carrier {
+				continue
+			}
+			if owner := s.Args[0]; owner.Reads() && !owner.Place.Global && c.f.Locals[owner.Place.Root].Kind == mir.LocalResult {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// returnedWords gives a message about a loan that is broken the words of a function
+// value that the function returns: whose names it. The use that keeps the loan is the
+// return, so there is no earlier last use to offer.
+func (c *checker) returnedWords(d *diag.Diagnostic, x clash, whose string) {
+	for i, r := range d.Related {
+		if r.Span == x.use && strings.Contains(r.Text, " is used here") {
+			d.Related[i].Text = whose + " is returned here, and the caller uses it after that"
+		}
+	}
+	if x.atReturn {
+		d.Primary.Text += ", by a deferred call: it runs after the value to return was made"
+	}
+	help := []string{}
+	for _, h := range d.Help {
+		switch {
+		case strings.HasPrefix(h, "use "+whose+" for the last time before this"), strings.HasPrefix(h, "do this after the loop"):
+			if x.atReturn {
+				help = append(help, "do this in the function itself, before "+whose+" is made: a deferred call runs when the value to return is already there")
+			} else {
+				help = append(help, "do this before "+whose+" is made, or make the function value after it")
+			}
+		case h == "or borrow again after the change":
+		default:
+			help = append(help, h)
+		}
+	}
+	d.Help = help
+	d.Notes = append(d.Notes, "what a function with a `from` clause returns stays lent, with what it borrows from, up to the `return`: the caller reads through it what is there then")
 }
 
 // bodyWords gives a message about a place that a function literal takes, while a

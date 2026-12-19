@@ -357,7 +357,12 @@ func (t *Table) remake(x Type, params []Type, args []Type, plainly bool) Type {
 			wholes = append(wholes, t.ParamWhole(x, i) || (!plainly && t.WholeFor(from, t.ParamMode(x, i), to)))
 			reads = append(reads, !plainly && (t.ParamReads(x, i) || t.ReadsFor(from, t.ParamMode(x, i), to)))
 		}
-		return t.Reading(t.Func(elems, modes, wholes, n.variadic, t.remake(n.results, params, args, plainly)), reads)
+		made := t.Reading(t.Func(elems, modes, wholes, n.variadic, t.remake(n.results, params, args, plainly)), reads)
+		if n.borrows != 0 {
+			// The result of the function borrows whatever the type arguments are.
+			made = t.Borrowing(made, int(n.borrows)-2)
+		}
+		return made
 	case KindStruct:
 		if n.cell {
 			return t.Cell(t.remake(t.fields[n.first].Type, params, args, plainly))

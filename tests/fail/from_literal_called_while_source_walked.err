@@ -1,0 +1,15 @@
+error[E0812]: `l.items` is borrowed while `f` borrows from it for writing
+  at fail/from_literal_called_while_source_walked.cb:18:20
+   |
+15 |         l.items = append(l.items, 1, 2, 3, 4, 5, 6, 7, 8, 9)
+   |         ~~~~~~~ `f` borrows `l.items` here, to write through it
+  ...
+18 |     for _, v := range l.items {
+   |                       ^^^^^^^ `l.items` is borrowed here
+19 |         f(func(n int) bool { return true })
+   |         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ `f` is used here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+help: use `f` for the last time before this, or reach the value through `f` until then
+
+cb: found 1 error; run `cb explain E0812` to read more about it

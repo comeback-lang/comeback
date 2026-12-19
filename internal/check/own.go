@@ -1896,6 +1896,16 @@ func (c *checker) cannotMove(x operand, how string, from string) {
 	o := Object{}
 	if x.root != 0 {
 		o = c.info.Objects[x.root]
+		for fi := c.fn; fi >= 0; fi = c.info.Funcs[fi].Outer {
+			if c.info.Funcs[fi].Waits == x.root {
+				// The signature says that the result borrows from this parameter,
+				// and was told that cb does not compile that yet.
+				return
+			}
+			if !c.info.Funcs[fi].Lit {
+				break
+			}
+		}
 	}
 	d := diag.Diagnostic{
 		Code:    diag.MovedOutOfPlace,
@@ -1948,6 +1958,12 @@ func (c *checker) cannotMove(x operand, how string, from string) {
 	}
 	if how == capturing && c.escapesAt != 0 {
 		d.Related = append(d.Related, diag.Label{Span: c.span(c.escapesAt), Text: "the function literal is not only called here: it is stored, returned or given away, so it owns what it captures"})
+	}
+	if how == capturing && lent && c.captureNote != "" {
+		d.Notes = append(d.Notes, c.captureNote)
+	}
+	if how == capturing && lent {
+		d.Fixes = append(d.Fixes, c.captureFix...)
 	}
 	switch {
 	case inLiteral && how == capturing:
@@ -2091,6 +2107,9 @@ type local struct {
 	lit    int32 // the function literal it is declared from, plus one
 	bound  int32 // the method value it is declared from, plus one
 	seen   bool  // with borrow: an interface value that is lent the place it was declared from
+	// lenders is what the function value that the variable is declared from borrows
+	// from, for the result of a call of a function with `from`.
+	lenders []lender
 }
 
 // cut finds, in a place that is written or lent, a window that is written where it is
@@ -2439,16 +2458,20 @@ func (c *checker) initial(value int32, name string, typed bool, declared types.T
 		}
 		return x, local{window: true, ro: x.ro, open: !x.ro}
 	}
+	if len(x.lenders) > 0 && typed && declared != x.typ {
+		c.carriedAs(value, x, declared, name)
+		return invalid(), local{}
+	}
 	if !c.consume(&x, newVariable+" `"+name+"`") {
 		return invalid(), local{}
 	}
-	return x, local{lit: lit, bound: bound}
+	return x, local{lit: lit, bound: bound, lenders: x.lenders}
 }
 
 // variable declares a local variable of a kind. from is the value it is declared from,
 // and root the variable that value is part of.
 func (c *checker) variable(ident int32, t types.Type, kind local, from int32, root int32) int32 {
-	obj := c.add(Object{Kind: ObjVar, Name: c.tree.Name(ident), Type: t, Ident: ident, Func: c.fn, Window: kind.window, Borrow: kind.borrow, Seen: kind.seen, Stands: kind.window && kind.stands, ReadOnly: kind.ro, open: kind.open, From: from, Source: root, Lit: kind.lit, Bound: kind.bound, rootless: (kind.window || kind.borrow) && root == 0, state: resolved})
+	obj := c.add(Object{Kind: ObjVar, Name: c.tree.Name(ident), Type: t, Ident: ident, Func: c.fn, Window: kind.window, Borrow: kind.borrow, Seen: kind.seen, Stands: kind.window && kind.stands, ReadOnly: kind.ro, open: kind.open, From: from, Source: root, Lit: kind.lit, Bound: kind.bound, Lenders: kind.lenders, rootless: (kind.window || kind.borrow) && root == 0, state: resolved})
 	c.declare(obj)
 	c.info.TypeOf[ident] = t
 	if kind.borrow {

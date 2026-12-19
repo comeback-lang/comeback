@@ -233,6 +233,8 @@ func (c *checker) rangeable(sig types.Type) bool {
 // aFunction says what a function that a loop is written over is, for a message: "a
 // function of the type `func(int) int`".
 func (c *checker) aFunction(x operand, sig types.Type) string {
+	// The type as a program writes it: the mark of a `from` clause has no spelling.
+	sig = c.info.Types.Owning(sig)
 	switch x.mode {
 	case modeFunc:
 		return "a function of the type `" + c.typeName(sig) + "`"

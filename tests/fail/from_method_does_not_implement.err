@@ -1,0 +1,17 @@
+error[E0606]: `Set` does not implement `Lister`: it has the method `All` with a `from` clause, and such a method is none that an interface or a constraint lists
+  at fail/from_method_does_not_implement.cb:20:17
+   |
+ 7 | func (s Set) All() iter.Seq[int] from s {
+   |                                  ~~~~~~ what `All` returns borrows from `s`
+  ...
+16 |     All() iter.Seq[int]
+   |     ~~~~~~~~~~~~~~~~~~~ the interface asks for `All() iter.Seq[int]`
+  ...
+20 |     var l Lister = Set{}
+   |           ~~~~~~ variable `l` is declared here
+   |                    ^^^^^ this is of type `Set`, and variable `l` is a `Lister`
+   |
+note: what a method with `from` returns borrows from an argument, which stays lent for as long as the result is used; code that calls the method through an interface value or a type parameter does not know of the clause, since no interface can list it yet
+help: have the interface ask for a method that a loop ranges over by its name, as in `Each(yield func(E) bool)`, and declare that one on `Set`: it ranges over `All()` and passes each item to `yield`
+
+cb: found 1 error; run `cb explain E0606` to read more about it

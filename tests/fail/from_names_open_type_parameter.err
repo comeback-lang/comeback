@@ -1,0 +1,11 @@
+error[E0827]: the result of `One` cannot borrow `x`, whose type may be a function type
+  at fail/from_names_open_type_parameter.cb:5:39
+  |
+5 | func One[T any](x T) iter.Seq[T] from x {
+  |                 ~~~ the parameter is lent here
+  |                                       ^ `T` may stand for a function type, and a function value that is lent is only called
+  |
+note: a function value that is lent is called by the one function it is lent to, while that function runs; a result that borrowed it would be a second way to call it, at a time when the caller may be calling it too
+help: give the type of `x` a shape that is no function, as in `[]T`, or take it with `sink` and let the result own it
+
+cb: found 1 error; run `cb explain E0827` to read more about it

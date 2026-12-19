@@ -1,0 +1,9 @@
+package main
+
+import "iter"
+
+type Lister interface {
+	All() iter.Seq[int] from l
+}
+
+func main() {}

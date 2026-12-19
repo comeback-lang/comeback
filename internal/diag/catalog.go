@@ -131,6 +131,13 @@ const (
 	WindowLentWhole       = "E0819"
 	VarNotSlice           = "E0820"
 	ReachedThroughTarget  = "E0821"
+	FromNamesNothing      = "E0822"
+	FromSeveral           = "E0823"
+	FromNothingToBorrow   = "E0824"
+	FromGiven             = "E0825"
+	FromCopied            = "E0826"
+	FromLentFunction      = "E0827"
+	FromNotAValue         = "E0828"
 	NoModule              = "E0901"
 	BadModFile            = "E0902"
 	PackageNotFound       = "E0903"
@@ -3442,8 +3449,31 @@ inout parameter of an interface type the same way. What stays an error is an int
 value that owns what it holds: a variable, a field, a sink parameter, a value of a ...
 parameter.
 
-A function that returns a window of what it was lent says so in its signature with from,
-which arrives with a later version of cb.
+A function value that borrows is held to the same rule. A function that is declared
+with from returns a function value that borrows from an argument:
+
+    func (s Set) All() iter.Seq[int] from s { ... }
+
+What s.All() returns refers to s for as long as it is used. It can be ranged over,
+called, lent to a function, given to an adapter such as Filter(s.All(), keep), and held
+in a new local variable, seq := s.All(). It cannot be stored in a struct, a slice, a map
+or a package variable, given to a sink parameter, assigned to a variable that exists
+already, or returned by a function that does not say from itself: there it could
+outlive s.
+
+    type View struct{ items iter.Seq[int] }
+
+    v := View{items: s.All()}       refused: the field would outlive the loan of s
+
+Keep the set, and call All where the items are needed. A function that hands the
+sequence on says what it borrows from, and may then return it:
+
+    func (r Registry) Names() iter.Seq[string] from r {
+        return r.names.All()
+    }
+
+A function that returns a window of what it was lent will say so with from as well;
+this version of cb accepts the clause where the result is a function value.
 `},
 	{OwnerOrWindow, "a variable that would be an owner at one time and a window at another", `
 A local variable of a slice type is one of two things for its whole life. It owns its
@@ -3902,6 +3932,20 @@ Written the other way round, the program is accepted: the call that grows ps run
 the call that reads through p is over. A defer statement in a loop defers a call in
 every turn, and the calls of a later turn run before those of an earlier one, so two
 defer statements in one loop are held to the rule in either order.
+
+What a function with a from clause returns borrows from the parameter that the clause
+names, and stays lent with it up to the return: the caller reads through it what the
+parameter holds then.
+
+    func (s inout Set) Grown() iter.Seq[string] from s {
+        seq := s.All()
+        s.items = append(s.items, "x")       seq would read the old items
+        return seq
+    }
+
+Change the parameter first and make the function value after that. A deferred call
+runs when the value to return is already made, so it reads the parameter and does not
+change it.
 `},
 	{MovedWhileBorrowed, "a value moved while a borrow of it is still used", `
 A borrow refers to a value where it is. A value of a move type that is assigned to
@@ -4102,6 +4146,17 @@ the deferred call runs:
     defer show(load()[1:])
 
 Give the value a name first, in a block that lasts until the function returns.
+
+What a function with a from clause returns borrows from its argument, so it cannot be
+held in a variable where the argument is a value that no variable holds:
+
+    seq := Values(load())           refused: what load returned is freed at once
+
+Range over it where it is made, for v := range Values(load()), which keeps the value
+until the loop has ended, or name the value first:
+
+    loaded := load()
+    seq := Values(loaded)
 `},
 	{OperandsOverlap, "two operands of one call or builtin that reach the same value", `
 An argument that is lent for writing with &, or given away to a sink parameter, has
@@ -4665,6 +4720,192 @@ variable, with nothing in between, so this is accepted, and means what it means 
 An index is computed before anything is stored, as in Go, so this is accepted too:
 
     i, a[i] = 2, 7                 stores 7 in a[i] for the i of before
+`},
+	{FromNamesNothing, "a from clause that names no parameter", `
+A function whose result is a function value may say that the result borrows from one of
+its parameters. The clause ends the signature and names that parameter, or the receiver:
+
+    func (s Set) All() iter.Seq[int] from s {
+        return func(yield func(int) bool) {
+            for v := range &s.items {
+                if !yield(v) {
+                    return
+                }
+            }
+        }
+    }
+
+The name after the word must be the name of a parameter or of the receiver of the
+function. This is refused:
+
+    func (s Set) All() iter.Seq[int] from set { ... }      no parameter is named set
+
+So is the name of a result, and the name of a variable of the package: a result can
+borrow only from what the function is lent, because only that is certain to be there
+for as long as the caller says.
+
+Where the receiver has no name, give it one, and name it:
+
+    func (Set) All() iter.Seq[int] from s        becomes
+    func (s Set) All() iter.Seq[int] from s
+`},
+	{FromSeveral, "a from clause that names more than one parameter", `
+The result of a function borrows from one parameter:
+
+    func Zip(a []int, b []int) iter.Seq[int] from a, b { ... }      refused
+
+What the clause names stays lent for as long as the result is used. Every other
+parameter is lent only while the function runs, so the function value that is returned
+must own what it needs of it. There are two ways to do that. Take the other parameter
+with sink, so that the caller gives it away:
+
+    func Filter(seq sink iter.Seq[int], keep sink func(int) bool) iter.Seq[int] from seq
+
+Or make a value of the function's own before the function literal, and let the literal
+take that one along:
+
+    func Without(xs []int, skip []int) iter.Seq[int] from xs {
+        mine := clone(skip)
+        return func(yield func(int) bool) { ... uses xs and mine ... }
+    }
+`},
+	{FromNothingToBorrow, "a from clause on a function that returns nothing", `
+The clause speaks of what a function returns: it says that the function value which is
+returned borrows from a parameter. A function without a result has nothing that could
+borrow:
+
+    func (s Set) Show() from s { ... }       refused
+
+A parameter that the function only reads, or changes through inout, needs no clause:
+it is lent for the call, and is free again when the call has returned. Remove the
+clause.
+`},
+	{FromGiven, "a from clause that names a parameter the function is given", `
+A result borrows from what the caller still owns. A parameter that is declared sink was
+given to the function: it is the function's own, and the function value that is returned
+may take it along and own it. There is nothing left to borrow from:
+
+    func Each(xs sink []int) iter.Seq[int] from xs { ... }      refused
+
+Remove the clause. The function value then owns the slice, and the caller may keep the
+result for as long as it likes:
+
+    func Each(xs sink []int) iter.Seq[int] {
+        return func(yield func(int) bool) {
+            for _, v := range xs {
+                if !yield(v) {
+                    return
+                }
+            }
+        }
+    }
+
+One kind of parameter is different: a function value. An adapter takes a sequence over
+and returns another sequence that calls it. The sequence it was given may itself borrow,
+as the result of s.All() borrows s, and the adapter cannot know. Here sink with from
+says that the result borrows from whatever the argument borrowed from:
+
+    func Filter(seq sink iter.Seq[int], keep sink func(int) bool) iter.Seq[int] from seq
+
+    evens := Filter(s.All(), isEven)        evens borrows s
+    all := Filter(Count(10), isEven)        Count(10) owns what it holds, and so does all
+`},
+	{FromCopied, "a from clause that names a parameter which is copied", `
+A value of a copy type (a number, a string, a struct or an array of such) is copied into
+the function it is passed to. The function value that is returned holds a copy as well.
+Nothing of the caller is borrowed, so the clause would keep the caller's variable lent
+for no reason:
+
+    func Upto(n int) iter.Seq[int] from n { ... }      refused
+
+Remove the clause:
+
+    func Upto(n int) iter.Seq[int] {
+        return func(yield func(int) bool) {
+            for i := 0; i < n; i++ {
+                if !yield(i) {
+                    return
+                }
+            }
+        }
+    }
+
+A string is a copy type too: strings.SplitSeq(s, sep) keeps both strings and borrows
+nothing.
+
+Where the result is meant to change the caller's variable, lend the variable itself
+with inout. The clause is accepted then, for every type:
+
+    func (c inout Counter) Ticks() iter.Seq[int] from c
+`},
+	{FromLentFunction, "a from clause that names a function value which is lent", `
+A function value that is lent is lent to be called: by the function it is lent to, and
+while that function runs. A result that borrowed it would be a second way to call it,
+later, at a time when the caller may be calling it as well. For a function that changes
+what it captured, that is two writers of one value:
+
+    func Twice(seq iter.Seq[int]) iter.Seq[int] from seq { ... }      refused
+
+A function that returns a sequence made of another sequence takes that one over. Declare
+the parameter sink; with from, the result then borrows from whatever the argument
+borrowed from:
+
+    func Twice(seq sink iter.Seq[int]) iter.Seq[int] from seq {
+        return func(yield func(int) bool) {
+            for v := range seq {
+                if !yield(v) || !yield(v) {
+                    return
+                }
+            }
+        }
+    }
+
+    for v := range Twice(s.All()) { ... }       s is lent for the loop
+
+The same holds for an optional of a function, and for a parameter whose type is a type
+parameter that may stand for a function type. Give such a parameter a shape that is no
+function, as in []T, or take it with sink.
+`},
+	{FromNotAValue, "a function with a from clause used as a value", `
+A function or method that is declared with from returns a value that borrows from an
+argument. Whoever calls it must know that, so that the argument stays lent for as long
+as the result is used. A call through a function value does not know: no function type
+can say from yet. So such a function is called by its name, and is no value:
+
+    func Values(xs []int) iter.Seq[int] from xs { ... }
+
+    make := Values                  refused: a function value of Values
+    seqs := Map(lists, Values)      refused as well
+
+Call it where the result is needed:
+
+    for v := range Values(xs) { ... }
+
+Where a function value is what is wanted, write a function literal that makes the call.
+It must not return what borrows, so it does the work with the sequence itself:
+
+    total := func(xs []int) int { return Sum(Values(xs)) }
+
+A method that is declared with from is ranged over by its result, with the parentheses:
+
+    for v := range s.All { ... }        refused where All is declared with from
+    for v := range s.All() { ... }
+
+For the same reason a method with from is none of the methods that an interface lists,
+and no constraint is satisfied by it. An interface can list a method that a loop ranges
+over by its name, which needs no clause:
+
+    type Lister interface {
+        Each(yield func(int) bool)
+    }
+
+    func (s Set) Each(yield func(int) bool) {
+        for v := range s.All() {
+            if !yield(v) {
+                return
+            }
+        }
+    }
 `},
 	{NoModule, "an import of the program's own package, and no cb.mod", `
 A program of several packages has a file named cb.mod at its root. It names the module

@@ -1,0 +1,10 @@
+File package=main
+
+error[E0199]: `from` clauses that name a part of a parameter are not supported yet
+  at Signature/from_clause_with_a_part.cb:3:33
+  |
+3 | func first(s Bag) iter.Seq[int] from s.items {
+  |                                 ^^^^^^^^^^^^ not supported by this version of cb
+  |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: name the parameter itself: `from s`; the result then borrows the whole of it

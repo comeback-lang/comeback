@@ -1,0 +1,13 @@
+error[E0421]: a loop cannot range over `s.All`, a method of the type `func() iter.Seq[int]`
+  at fail/from_method_as_value_in_range.cb:17:17
+   |
+17 |     for v := range s.All {
+   |                    ^^^^^ this function takes no `yield`: it returns the function to range over
+   |
+note: a loop ranges over a function that takes one parameter and returns nothing, as `func(yield func(V) bool)` is: the function calls `yield` with the value of each turn, and `yield` returns false when the loop has ended
+help: call it, and range over what it returns
+   |
+17 |     for v := range s.All() {
+   |                         ++
+
+cb: found 1 error; run `cb explain E0421` to read more about it

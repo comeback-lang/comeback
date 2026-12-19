@@ -1,0 +1,30 @@
+package main
+
+import "iter"
+
+type List struct {
+	items []int
+}
+
+func build() List {
+	return List{items: []int{7, 8}}
+}
+
+func (l inout List) Grow() iter.Seq[int] from l {
+	f := func(yield func(int) bool) {
+		l.items = append(l.items, 1, 2, 3, 4, 5, 6, 7, 8, 9)
+		yield(len(l.items))
+	}
+	for _, v := range l.items {
+		f(func(n int) bool { return true })
+		println(v)
+	}
+	return f
+}
+
+func main() {
+	li := List{items: []int{1, 2}}
+	for v := range li.Grow() {
+		println(v)
+	}
+}

@@ -1,0 +1,10 @@
+error[E0199]: `from` clauses that name a receiver which is given with `sink` are not supported yet
+  at fail/from_adapter_written_as_method.cb:90:35
+   |
+90 | func (w sink Words) Twice() Words from w {
+   |                                   ^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write the adapter as a function that takes the function value as a parameter, as in `func Twice(w sink Words) ... from w`
+
+cb: found 1 error; run `cb explain E0199` to read more about it

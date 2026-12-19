@@ -1,0 +1,16 @@
+error[E0804]: `Values(w)` borrows from `w`, and `get` may return only what borrows from `s`
+  at fail/from_result_of_window_local_returned.cb:66:9
+   |
+20 | func Values(xs []string) iter.Seq[string] from xs {
+   |                                           ~~~~~~~ what `Values` returns borrows from `xs`
+  ...
+64 | func get(s Set) iter.Seq[string] from s {
+   |                                  ~~~~~~ what `get` returns borrows from `s`
+65 |     w := s.items[1:]
+66 |     return Values(w)
+   |            ^^^^^^^^^ this function value borrows from `w`
+   |
+note: the `from` clause of a function names the one parameter that its result may borrow from, and the callers keep that argument lent while they use the result. What is returned may therefore borrow from places of `s` and from nothing else: every other parameter is lent only while the function runs, and a local variable is gone when it returns
+help: pass the place of `s` itself: write `s.items[1:]` in the call, where it has `w`
+
+cb: found 1 error; run `cb explain E0804` to read more about it

@@ -1517,6 +1517,17 @@ func (c *checker) signature(fi int32) {
 		}
 	}
 	f.Sig = c.info.Types.Func(paramTypes, paramModes, paramWholes, variadic, results)
+	if index, ok := c.fromClause(fi, f, resultTypes); ok {
+		// The mark is part of the type, and is kept nowhere else: see types.Borrowing
+		// and Info.Source.
+		f.Sig = c.info.Types.Borrowing(f.Sig, index)
+		if src := c.info.Source(f); src != 0 && c.info.Objects[src].Mode == types.ModeSink {
+			// The function value that an adapter takes over may borrow, and the
+			// adapter cannot know: inside, it is a value that does.
+			c.info.Objects[src].Lenders = []lender{{root: src}}
+		}
+	}
+	f.Waits = c.info.Funcs[fi].Waits
 	c.info.Funcs[fi] = f
 	if f.Method && f.RecvType != types.Invalid && c.sound(fi) {
 		c.info.Types.SetMethodSig(f.RecvType, f.Name, f.Sig)

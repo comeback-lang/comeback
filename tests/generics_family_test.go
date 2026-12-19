@@ -141,6 +141,16 @@ func TestFamilyOfTypes(t *testing.T) {
 	var wait sync.WaitGroup
 	next := make(chan int)
 	finding := regexp.MustCompile(`(?m)^error\[(E0305|E07\d\d|E08\d\d|E13\d\d)\]`)
+	code := regexp.MustCompile(`(?m)^error\[(E\d+)\]`)
+	onlyValue := func(out []byte) bool {
+		all := code.FindAllSubmatch(out, -1)
+		for _, m := range all {
+			if string(m[1]) != "E0828" {
+				return false
+			}
+		}
+		return len(all) > 0
+	}
 	for w := 0; w < runtime.NumCPU(); w++ {
 		wait.Add(1)
 		go func(w int) {
@@ -156,6 +166,11 @@ func TestFamilyOfTypes(t *testing.T) {
 				switch {
 				case err == nil:
 					accepted++
+				case onlyValue(out):
+					// A function with a `from` clause is called, and is no value: its
+					// instances are those that the run cases call, with copy types
+					// and with move types.
+					refused++
 				case finding.Match(out) || !strings.Contains(string(out), "error[E"):
 					first := string(out)
 					if at := strings.Index(first, "\n\n"); at > 0 {

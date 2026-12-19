@@ -1,0 +1,15 @@
+error[E0825]: the result of `Each` cannot borrow from `xs`, which the function is given
+  at fail/from_names_given_value.cb:5:45
+  |
+5 | func Each(xs sink []int) iter.Seq[int] from xs {
+  |           ~~~~~~~~~~~~~ the parameter is given to the function here
+  |                                             ^^ `xs` is declared `sink`: it belongs to `Each`
+  |
+note: a result borrows from what the caller still owns; a value that the function was given is its own, and the function value it returns may take the value along and own it
+help: `sink` with `from` is for a parameter that is itself a function value, as the sequence of an adapter is: the result then borrows from what that function value borrowed from
+help: remove the clause
+  |
+5 | func Each(xs sink []int) iter.Seq[int] from xs {
+  |                                        -------
+
+cb: found 1 error; run `cb explain E0825` to read more about it

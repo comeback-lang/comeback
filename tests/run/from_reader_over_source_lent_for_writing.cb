@@ -1,0 +1,38 @@
+// A constructor that takes its source with `inout` and returns a function value of a
+// type that promises to change nothing it captured: the function changes the source
+// while it runs, the value only reads it, and the caller keeps the source to the value
+// alone for as long as the value is used. An adapter passes that on.
+package main
+
+type File struct {
+	fd    int
+	names []string
+}
+
+func mk(f inout File) (func() int) from f {
+	f.fd++
+	return func() int { return f.fd + len(f.names) }
+}
+
+type Reader func() int
+
+func named(f inout File) Reader from f {
+	f.names = append(f.names, "named")
+	return func() int { return f.fd * len(f.names) }
+}
+
+func twice(r sink Reader) Reader from r {
+	return func() int { return r() * 2 }
+}
+
+func main() {
+	f := File{fd: 3, names: []string{"a"}}
+	g := mk(&f)
+	println(g(), g())
+	h := twice(named(&f))
+	println(h(), h())
+	f.fd = 10
+	k := mk(&f)
+	println(k())
+	println(f.fd, len(f.names))
+}

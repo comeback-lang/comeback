@@ -7,6 +7,7 @@ func counter(c Config) func() int {
 }
 
 func main() {
-	f := counter(Config{})
+	c := Config{}
+	f := counter(c)
 	println(f())
 }

@@ -1,9 +1,95 @@
 File package=main
-
-error[E0199]: `from` clauses are not supported yet
-  at Signature/from_clause.cb:3:27
-  |
-3 | func first(s []int) []int from s {
-  |                           ^^^^^^ not supported by this version of cb
-  |
-note: this is part of the comeback language, but this version of cb does not compile it yet
+  FuncDecl
+    name: Ident first
+    signature: Signature
+      parameters:
+        Param
+          names:
+            Ident s
+          type: SliceType
+            element: Ident int
+      results:
+        Param
+          type: SliceType
+            element: Ident int
+      from: From
+        names:
+          Ident s
+    body: Block
+  FuncDecl
+    name: Ident All
+    signature: Signature
+      results:
+        Param
+          type: Instance
+            type: Selector
+              operand: Ident iter
+              name: Ident Seq
+            arguments:
+              Ident int
+      from: From
+        names:
+          Ident s
+    body: Block
+    receiver: Receiver
+      name: Ident s
+      type: Ident Set
+  FuncDecl
+    name: Ident Filter
+    signature: Signature
+      parameters:
+        Param sink
+          names:
+            Ident seq
+          type: Instance
+            type: Selector
+              operand: Ident iter
+              name: Ident Seq
+            arguments:
+              Ident V
+        Param sink
+          names:
+            Ident keep
+          type: FuncType
+            signature: Signature
+              parameters:
+                Param
+                  type: Ident V
+              results:
+                Param
+                  type: Ident bool
+      results:
+        Param
+          type: Instance
+            type: Selector
+              operand: Ident iter
+              name: Ident Seq
+            arguments:
+              Ident V
+      typeparams:
+        TypeParam
+          names:
+            Ident V
+          constraint: Ident any
+      from: From
+        names:
+          Ident seq
+    body: Block
+  TypeDecl
+    TypeSpec
+      name: Ident Cut
+      type: FuncType
+        signature: Signature
+          parameters:
+            Param
+              names:
+                Ident b
+              type: SliceType
+                element: Ident byte
+          results:
+            Param
+              type: SliceType
+                element: Ident byte
+          from: From
+            names:
+              Ident b

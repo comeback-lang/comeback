@@ -1,0 +1,17 @@
+error[E0807]: a function literal that escapes cannot capture `seq`, which holds a function value that borrows from `s`
+  at fail/from_local_captured_by_literal_that_escapes.cb:69:18
+   |
+10 | func (s Set) All() iter.Seq[string] from s {
+   |                                     ~~~~~~ what `All` returns borrows from `s`
+  ...
+67 |     seq := s.All()
+   |     ~~~ `seq` holds the result of `s.All()`
+68 |     h := Holder{seq: func(yield func(string) bool) {
+   |                      ~~~~ this function literal is stored, returned or given away, so it owns what it captures
+69 |         for v := range seq {
+   |                        ^^^ `seq` must not outlive what it borrows from
+   |
+note: a function value that is stored, returned or given away may be called after the function that made it has returned, so it owns everything it captured; a function value that borrows cannot be owned by it
+help: make the call in the literal, where `seq` is used: `s.All()`; a literal that a function with `from` returns may borrow the parameter of the clause there
+
+cb: found 1 error; run `cb explain E0807` to read more about it

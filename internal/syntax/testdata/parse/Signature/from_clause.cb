@@ -2,3 +2,11 @@ package main
 
 func first(s []int) []int from s {
 }
+
+func (s Set) All() iter.Seq[int] from s {
+}
+
+func Filter[V any](seq sink iter.Seq[V], keep sink func(V) bool) iter.Seq[V] from seq {
+}
+
+type Cut func(b []byte) []byte from b

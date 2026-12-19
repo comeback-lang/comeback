@@ -1,0 +1,22 @@
+package main
+
+type List struct {
+	items []int
+}
+
+func (l inout List) Each() (func(yield func(int) bool)) from l {
+	return func(yield func(int) bool) {
+		for i := range l.items {
+			l.items[i] *= 2
+			if !yield(l.items[i]) {
+				return
+			}
+		}
+		l.items = append(l.items, 100)
+	}
+}
+
+func main() {
+	li := List{items: []int{1, 2, 3}}
+	li.Each()
+}

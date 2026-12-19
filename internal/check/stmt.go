@@ -369,6 +369,10 @@ func (c *checker) target(node int32) (operand, bool) {
 				c.escapeHow = ""
 			}
 			c.unbind(obj)
+			if o := c.info.Objects[obj]; len(o.Lenders) > 0 {
+				c.carriedAssigned(node, obj)
+				return invalid(), false
+			}
 		}
 	}
 	x := c.lhs(node)
@@ -1120,9 +1124,12 @@ func (c *checker) assignValue(l int32, r int32) {
 	if c.rebind(l, r) {
 		return
 	}
+	c.assignedHeld = false
 	lhs, blank := c.target(l)
 	if blank {
+		c.expect(r, useDropped)
 		x := c.expr(r)
+		c.useNode = 0
 		c.single(&x)
 		c.defaultType(&x)
 		return
@@ -1143,7 +1150,11 @@ func (c *checker) assignValue(l int32, r int32) {
 		expectedBy, _ := c.contextOf(l)
 		c.expects(r, lhs.typ, expectedBy)
 	}
+	if c.tree.Node(c.strip(l)).Kind == syntax.NodeIdent {
+		c.assigning = value
+	}
 	x := c.expr(r)
+	c.assigning, c.assignedHeld = 0, false
 	c.appendFor, c.appendTo = 0, 0
 	if lhs.mode == modeInvalid {
 		// The place was reported. `none` would have taken its type from it: it is
@@ -1476,6 +1487,7 @@ func (c *checker) exprStmt(node int32) {
 	switch in.Kind {
 	case syntax.NodeCall:
 		c.appendStmt = inner
+		c.expect(n.A, useDropped)
 		x := c.expr(n.A)
 		c.appendStmt = 0
 		call := c.info.Calls[inner]
@@ -2445,9 +2457,17 @@ func (c *checker) returnStmt(node int32) {
 				context = "result " + strconv.Itoa(i+1) + " of " + f.shown()
 			}
 			c.expects(c.tree.ListAt(n.A, i), c.info.Objects[f.Results[i]].Type, context)
+			// A function literal in the value has `return` statements of its own.
+			outer, outerTo := c.returning, c.returningTo
 			c.returning, c.returningTo = c.strip(c.tree.ListAt(n.A, i)), c.info.Objects[f.Results[i]].Type
+			if fn == c.fn && c.info.Source(f) != 0 {
+				// What a function with `from` returns may borrow from the parameter
+				// that the clause names.
+				c.expect(c.tree.ListAt(n.A, i), useReturned)
+			}
 			x := c.expr(c.tree.ListAt(n.A, i))
-			c.returning, c.returningTo = 0, types.Invalid
+			c.useNode = 0
+			c.returning, c.returningTo = outer, outerTo
 			before := x
 			c.assign(&x, c.info.Objects[f.Results[i]].Type, context, c.resultNode(fn, i))
 			c.noWindow(x, "returned")

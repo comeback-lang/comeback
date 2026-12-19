@@ -1,0 +1,52 @@
+package main
+
+import "iter"
+
+func Values(xs []string) iter.Seq[string] from xs {
+	return func(yield func(string) bool) {
+		for _, v := range xs {
+			if !yield(v) {
+				return
+			}
+		}
+	}
+}
+
+type List struct {
+	items []int
+}
+
+func (l inout List) Each() iter.Seq[int] from l {
+	return func(yield func(int) bool) {
+		for i := range l.items {
+			l.items[i] *= 2
+			if !yield(l.items[i]) {
+				return
+			}
+		}
+	}
+}
+
+func build() []string {
+	return []string{"t1", "t2"}
+}
+
+func grow(xs inout var []string) int {
+	xs = append(xs, "more")
+	return len(xs)
+}
+
+func Count(seq iter.Seq[string], n int) int {
+	c := 0
+	for _ = range seq {
+		c++
+	}
+	return c + n
+}
+
+func main() {
+	li := List{items: []int{1, 2}}
+	for v := range li.Each() {
+		println(v, len(li.items))
+	}
+}

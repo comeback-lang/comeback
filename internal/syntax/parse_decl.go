@@ -953,6 +953,9 @@ func (p *parser) funcDecl(start int, flag uint16) (int32, bool) {
 	if !ok {
 		return 0, false
 	}
+	if single && !p.clauseOfDeclaration(signature, name, what) {
+		return 0, false
+	}
 	if tparams != 0 {
 		// The type parameters belong to the signature, which reaches from their `[`.
 		sig := p.tree.Nodes[signature]
@@ -1068,10 +1071,12 @@ func (p *parser) pointerReceiver(name int32, flag uint16) {
 	p.fail(d)
 }
 
-// Signature = Parameters [ Result ] [ "!" PlainType ] .
+// Signature = Parameters [ Result ] [ "!" PlainType ] [ "from" identifier ] .
 // Result    = Parameters | PlainType .
 //
 // The type after `!` is the error the function may return in place of its results.
+// The name after `from` is the parameter, or the receiver, that the result borrows
+// from.
 // The second result says whether the signature has one result written without
 // parentheses.
 func (p *parser) signature() (int32, bool, bool) {
@@ -1123,12 +1128,115 @@ func (p *parser) signature() (int32, bool, bool) {
 		failure = f
 		single = false
 	}
-	if p.isWord(p.tok(), "from") && p.peek().Kind != LeftBrace {
-		p.mark(ClassOwnership)
-		p.unsupported(p.through(), "`from` clauses")
-		return 0, false, false
+	from := int32(0)
+	// After a result the word can only be the clause. With no result,
+	// `func f() from {` is a function whose result has the type `from`.
+	if p.isWord(p.tok(), "from") && (p.peek().Kind != LeftBrace || len(results) > 0 || failure != 0) {
+		f, ok := p.fromClause()
+		if !ok {
+			return 0, false, false
+		}
+		from = f
 	}
-	return p.add(Node{Kind: NodeSignature, Span: p.span(start), A: p.addList(params), B: p.addList(results), C: failure}), single, true
+	return p.add(Node{Kind: NodeSignature, Span: p.span(start), A: p.addList(params), B: p.addList(results), C: failure, E: from}), single, true
+}
+
+// fromClause parses the `from` clause that ends a signature: the word, and the name of
+// the parameter or the receiver that the result borrows from. A list of names is read
+// as one, so that the checker can say that a result has one source.
+func (p *parser) fromClause() (int32, bool) {
+	word := p.tok()
+	p.mark(ClassOwnership)
+	p.advance()
+	names := []int32{}
+	for {
+		if p.tok().Kind != Ident {
+			p.fail(diag.Diagnostic{
+				Code:    diag.UnexpectedToken,
+				Message: "`from` is not followed by the name of a parameter",
+				Primary: diag.Label{Span: p.tok().Span, Text: "the name of a parameter or of the receiver is expected here"},
+				Related: []diag.Label{{Span: word.Span, Text: "`from` says which parameter the result borrows from"}},
+				Notes:   []string{"a function whose result borrows from one of its parameters names that parameter after its result, as in `func (s Set) All() iter.Seq[int] from s`"},
+			})
+			return 0, false
+		}
+		names = append(names, p.ident())
+		if p.tok().Kind == Period {
+			// `from s.items`: a part of a parameter as the source.
+			p.unsupportedWithHelp(source.Span{Start: word.Span.Start, End: p.through().End}, "`from` clauses that name a part of a parameter", []string{"name the parameter itself: `from " + p.tree.Name(names[len(names)-1]) + "`; the result then borrows the whole of it"})
+			return 0, false
+		}
+		if p.tok().Kind != Comma || p.peek().Kind != Ident {
+			break
+		}
+		p.advance()
+	}
+	return p.add(Node{Kind: NodeFrom, Span: p.span(word.Span.Start), A: p.addList(names)}), true
+}
+
+// clauseOfDeclaration reports a `from` clause that was meant for the declaration name
+// and that the function type of its result has taken, and returns whether there is no
+// such clause. What follows a function type that is written out is part of that type,
+// as its result and its `! E` are, so `func (s Set) All() func(yield func(int) bool)
+// from s` gives the clause to the type, of which `s` is no parameter.
+func (p *parser) clauseOfDeclaration(signature int32, name int32, what string) bool {
+	outer := p.tree.Nodes[signature]
+	if outer.E != 0 || p.tree.ListLen(outer.B) != 1 {
+		return true
+	}
+	result := p.tree.Nodes[p.tree.Nodes[p.tree.ListAt(outer.B, 0)].B]
+	// The clause ends the type of the result where it ends a function type that is the
+	// last thing written in it, however deep.
+	chain := []Node{}
+	sig := outer
+	for typ := result; sig.E == 0; {
+		if typ.Kind != NodeFuncType {
+			return true
+		}
+		sig = p.tree.Nodes[typ.B]
+		chain = append(chain, sig)
+		if sig.E != 0 || sig.C != 0 || p.tree.ListLen(sig.B) != 1 {
+			break
+		}
+		typ = p.tree.Nodes[p.tree.Nodes[p.tree.ListAt(sig.B, 0)].B]
+	}
+	if sig.E == 0 {
+		return true
+	}
+	clause := p.tree.Nodes[sig.E]
+	if clause.Span.End != result.Span.End {
+		return true
+	}
+	// A clause that names a parameter of one of the function types is theirs.
+	for i := 0; i < p.tree.ListLen(clause.A); i++ {
+		named := p.tree.Name(p.tree.ListAt(clause.A, i))
+		for _, inner := range chain {
+			for j := 0; j < p.tree.ListLen(inner.A); j++ {
+				group := p.tree.Nodes[p.tree.ListAt(inner.A, j)]
+				for k := 0; k < p.tree.ListLen(group.A); k++ {
+					if p.tree.Name(p.tree.ListAt(group.A, k)) == named {
+						return true
+					}
+				}
+			}
+		}
+	}
+	typeSpan := source.Span{Start: result.Span.Start, End: clause.Span.Start}
+	text := p.file.Text
+	for typeSpan.End > typeSpan.Start && text[typeSpan.End-1] == ' ' {
+		typeSpan.End--
+	}
+	written := "`" + p.file.Slice(clause.Span) + "`"
+	declared := "`" + p.tree.Name(name) + "`"
+	p.failParsed(diag.Diagnostic{
+		Code:    diag.UnexpectedToken,
+		Message: written + " is read as part of the result type, not of " + declared,
+		Primary: diag.Label{Span: clause.Span, Text: "this clause ends the function type on its left, which has no such parameter"},
+		Related: []diag.Label{{Span: typeSpan, Text: "the result of " + declared + " is this function type"}},
+		Notes:   []string{"what follows a function type that is written out belongs to that type, as its result and its `! E` do; parentheses around the type end it"},
+		Fixes:   []diag.Fix{{Span: source.Span{Start: result.Span.Start, End: clause.Span.End}, Replacement: "(" + p.file.Slice(typeSpan) + ") " + p.file.Slice(clause.Span), Text: "put the result in parentheses, so that the clause ends the signature of the " + what}},
+	})
+	return false
 }
 
 // resultMode reports a mode written on a result. The parser stands at the mode.

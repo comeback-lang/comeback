@@ -31,6 +31,9 @@ type capture struct {
 	// holder is set where the literal is handed the result through a holder: typ is then
 	// the optional, and the place is what that holds.
 	holder mir.HolderKind
+	// lent is set for a place that a literal which owns its environment borrows: a
+	// place of the parameter that the `from` clause of the function around it names.
+	lent bool
 }
 
 // capturedPlace returns the variable and the fields of a place a literal captures.
@@ -82,7 +85,7 @@ func (l *lowerer) effective(cf check.Func) []capture {
 			continue
 		}
 		obj, fields := l.capturedPlace(c.Node)
-		all = append(all, capture{obj: obj, fields: fields, node: c.Node})
+		all = append(all, capture{obj: obj, fields: fields, node: c.Node, lent: c.Lent})
 	}
 	out := []capture{}
 	for i, c := range all {
@@ -233,9 +236,18 @@ func (l *lowerer) settleCaptures(fi int32) {
 // what it captured. No code of the program runs here: the places are variables and
 // fields.
 func (l *lowerer) captured(fi int32, owning bool, span source.Span) []mir.Arg {
+	out, _ := l.capturedWith(fi, owning, span)
+	return out
+}
+
+// capturedWith is captured, and returns beside it what a literal that owns its
+// environment borrows: for each place that it holds without owning it, the temporary
+// that stands for the place, as the carrier of the function value takes it.
+func (l *lowerer) capturedWith(fi int32, owning bool, span source.Span) ([]mir.Arg, []mir.Arg) {
 	T := &l.info.Types
 	callee := l.prog.Funcs[l.funcAt[fi]]
 	out := []mir.Arg{}
+	sources := []mir.Arg{}
 	for i, c := range l.lits[fi] {
 		p := path{typ: l.obj(c.obj).Type, steps: []step{}, at: l.span(c.node)}
 		switch {
@@ -257,6 +269,16 @@ func (l *lowerer) captured(fi int32, owning bool, span source.Span) []mir.Arg {
 		}
 		arg := mir.Arg{Value: v, Pass: mir.PassInout}
 		switch {
+		case owning && c.lent:
+			// Borrowed where it is. A temporary stands for the place, for the
+			// function value and for its carrier.
+			if callee.Locals[callee.Params[i]].ReadOnly {
+				arg.Pass = mir.PassRef
+			}
+			at := l.stand(place, c.typ, arg.Pass == mir.PassInout, l.span(c.node))
+			arg.Value = mir.Copy(mir.LocalPlace(at), c.typ)
+			arg.Value.Span = l.span(c.node)
+			sources = append(sources, arg)
 		case owning && T.IsCopy(c.typ):
 			arg.Pass = mir.PassCopy
 		case owning:
@@ -266,7 +288,154 @@ func (l *lowerer) captured(fi int32, owning bool, span source.Span) []mir.Arg {
 		}
 		out = append(out, arg)
 	}
-	return out
+	return out, sources
+}
+
+// carried is what lowering knows of a carrier: the owner that it borrows, and what
+// that owner borrows from, as the carrier holds it.
+type carried struct {
+	owner   int32
+	sources []mir.Arg
+}
+
+// carriedBy returns what a carrier borrows, for an operand that reads one whole.
+func (l *lowerer) carriedBy(o mir.Operand) (carried, bool) {
+	if o.Kind != mir.OperandCopy || o.Place.Global || len(o.Place.Proj) != 0 {
+		return carried{}, false
+	}
+	c, ok := l.carriers[o.Place.Root]
+	return c, ok
+}
+
+// carries reports whether a variable holds a function value that borrows: the result
+// of a call of a function with `from`, or a function literal that such a function
+// returns. Lowering then makes two locals of it (see carryInto).
+func (l *lowerer) carries(o check.Object) bool {
+	if o.Param || o.Kind != check.ObjVar {
+		return false
+	}
+	return len(o.Lenders) > 0 || (o.Lit != 0 && l.info.Funcs[o.Lit-1].Returned)
+}
+
+// carry makes the carrier of an owner that holds a function value which borrows, and
+// returns it. sources is what the owner borrows from: temporaries that stand for
+// places, each passed as the carrier holds it.
+//
+// The owner is where the function value is: it is moved, and freed where it dies. The
+// ownership checker cannot see in it what it borrows from. The carrier is a function
+// value of the same type that borrows the owner and every source, and calls the owner
+// with what it is given. Every call and every lending goes through the carrier, so
+// the sources stay lent up to the last use, by the rules that hold for any function
+// value that borrows. A move takes the owner, and the new owner gets a carrier of its
+// own with the same sources.
+func (l *lowerer) carry(owner int32, sources []mir.Arg, span source.Span) mir.Operand {
+	T := &l.info.Types
+	t := l.f.Locals[owner].Type
+	l.f.Locals[owner].Carried = true
+	sig := T.Underlying(t)
+	held := mir.Arg{Value: mir.Copy(mir.LocalPlace(owner), t), Pass: mir.PassRef}
+	given := sources // as an adapter passes them on, to a value of another type
+	if T.IsMutating(t) {
+		held.Pass = mir.PassInout
+	} else {
+		// A function value of a type that promises to change nothing it captured
+		// writes through none of its sources, also where one was lent for writing:
+		// the temporary that stands for that source keeps it to itself all the same.
+		reading := []mir.Arg{}
+		for _, source := range sources {
+			if source.Pass == mir.PassInout {
+				source.Pass = mir.PassRef
+			}
+			reading = append(reading, source)
+		}
+		sources = reading
+	}
+	// One function for each type of function value and each list of sources.
+	key := "carrier " + strconv.Itoa(int(t)) + " " + strconv.Itoa(int(held.Pass))
+	for _, s := range sources {
+		key += " " + strconv.Itoa(int(s.Value.Type)) + " " + strconv.Itoa(int(s.Pass))
+	}
+	name := l.valueName[key]
+	if name == "" {
+		name = l.prefix(l.f.Pkg) + "." + T.String(t) + ".carrier"
+		first := name
+		for n := 2; l.written(name); n++ {
+			name = first + "$" + strconv.Itoa(n)
+		}
+		l.valueName[key] = name
+	}
+	fn, ok := l.thunks[name]
+	if !ok {
+		params := []mir.Local{paramFor("", t, held.Pass)}
+		for _, s := range sources {
+			params = append(params, paramFor("", s.Value.Type, s.Pass))
+		}
+		first := len(params)
+		passes := []mir.PassKind{}
+		for i := 0; i < T.Count(sig); i++ {
+			pt := T.At(sig, i)
+			pass := mir.PassLend
+			switch {
+			case T.ParamMode(sig, i) == types.ModeInout:
+				pass = mir.PassInout
+			case T.IsCopy(pt):
+				pass = mir.PassCopy
+			case T.ParamMode(sig, i) == types.ModeSink:
+				pass = mir.PassMove
+			}
+			passes = append(passes, pass)
+			params = append(params, paramFor("", pt, pass))
+		}
+		results := []types.Type{}
+		rt := T.Results(sig)
+		for i := 0; i < T.Count(rt); i++ {
+			results = append(results, T.At(rt, i))
+		}
+		fn = l.thunk(name, span, params, results, int32(first), func(ps []int32, rs []int32) {
+			args := []mir.Arg{}
+			for i, pass := range passes {
+				args = append(args, forward(ps[first+i], l.f.Locals[ps[first+i]].Type, pass))
+			}
+			dests := []mir.Place{}
+			for _, r := range rs {
+				dests = append(dests, mir.LocalPlace(r))
+			}
+			l.invoke(mir.Term{Kind: mir.TermCallValue, A: mir.Copy(mir.LocalPlace(ps[0]), t), Args: args, Dests: dests, Span: span})
+		})
+		made := l.prog.Funcs[fn]
+		made.Carrier = true
+		l.prog.Funcs[fn] = made
+		l.thunks[name] = fn
+	}
+	all := []mir.Arg{held}
+	all = append(all, sources...)
+	o := l.closure(t, fn, all, false, span)
+	l.carriers[o.Place.Root] = carried{owner: owner, sources: given}
+	return o
+}
+
+// carryInto declares a variable that holds a function value which borrows. The
+// variable is the carrier; the value goes to an owner without a name that lives as
+// long as the variable does, and is freed where the variable ends.
+func (l *lowerer) carryInto(obj int32, v mir.Operand, span source.Span) {
+	t := l.obj(obj).Type
+	sources := []mir.Arg{}
+	if c, ok := l.carriedBy(v); ok {
+		sources = c.sources
+	}
+	l.f.Locals = append(l.f.Locals, mir.Local{Kind: mir.LocalTemp, Type: t, Carried: true, Span: span})
+	owner := int32(len(l.f.Locals) - 1)
+	if l.loose {
+		l.keep(owner)
+	} else {
+		l.declared(owner)
+	}
+	v.Type = t
+	l.emit(mir.Stmt{Kind: mir.StmtAssign, Rv: mir.RvUse, Dest: mir.LocalPlace(owner), A: l.give(v), Span: span})
+	carrier := l.carry(owner, sources, span)
+	dest := l.variable(obj)
+	l.set(dest, carrier, span)
+	l.carriers[dest.Root] = carried{owner: owner, sources: sources}
 }
 
 // closure makes a function value from a function and what it holds.
@@ -292,7 +461,14 @@ func (l *lowerer) funcLit(node int32) mir.Operand {
 	}
 	owning := l.info.Funcs[fi].Escapes
 	span := l.span(node)
-	return l.closure(l.typeOf(node), l.funcAt[fi], l.captured(fi, owning, span), owning, span)
+	held, sources := l.capturedWith(fi, owning, span)
+	o := l.closure(l.typeOf(node), l.funcAt[fi], held, owning, span)
+	if owning && l.info.Funcs[fi].Returned {
+		// A function with `from` returns the literal: it borrows what the clause
+		// names, and is used through a carrier until it is returned.
+		return l.carry(o.Place.Root, sources, span)
+	}
+	return o
 }
 
 // namedFunc returns the function a name stands for where it is used as a value, or
@@ -598,6 +774,8 @@ func (l *lowerer) thunk(name string, span source.Span, params []mir.Local, resul
 	l.loose, l.writes, l.unused = false, false, 0
 	l.caps, l.holders, l.order, l.loops, l.defers = []capture{}, map[int32]int32{}, []int32{}, 0, 0
 	l.held = map[int32]int32{}
+	carriers := l.carriers
+	l.carriers = map[int32]carried{}
 	l.cur = l.block()
 	l.open(true)
 	body(l.f.Params, l.f.Results)
@@ -610,6 +788,7 @@ func (l *lowerer) thunk(name string, span source.Span, params []mir.Local, resul
 	l.scopes, l.falls, l.gone, l.loose, l.writes, l.unused = saved.scopes, saved.falls, saved.gone, saved.loose, saved.writes, saved.unused
 	l.caps, l.holders, l.order, l.loops, l.defers = saved.caps, saved.holders, saved.order, saved.loops, saved.defers
 	l.held = saved.held
+	l.carriers = carriers
 	return index
 }
 

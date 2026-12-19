@@ -1,0 +1,13 @@
+error[E0813]: `Of("one", "two")` borrows from a value that no variable holds, and cannot be held in a variable
+  at fail/from_variadic_source_gathered_held.cb:99:19
+   |
+88 | func Of(xs ...string) iter.Seq[string] from xs {
+   |                                        ~~~~~~~ what `Of` returns borrows from `xs`
+  ...
+99 |     seq := Of("one", "two")
+   |                      ^^^^^ what is passed for a `...` parameter is a slice made for the call: it has no name, and is dropped when the statement ends
+   |
+note: a function value that borrows is used only while what it borrows from is there. A value that no variable holds lives to the end of the statement that makes it; where the result is ranged over, to the end of the loop
+help: declare the parameter as a slice, without `...`, and pass a variable that holds one: the result then borrows from that variable
+
+cb: found 1 error; run `cb explain E0813` to read more about it

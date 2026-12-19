@@ -4,6 +4,7 @@ import (
 	"github.com/comeback-lang/comeback/internal/mir"
 	"github.com/comeback-lang/comeback/internal/source"
 	"github.com/comeback-lang/comeback/internal/types"
+	"strings"
 )
 
 // The second part of the ownership checker follows borrows. A local that is dependent
@@ -88,6 +89,10 @@ const (
 	viaClosure       // captured by a function value that borrows
 	viaMethod        // the receiver of a method value that borrows
 	viaDefer         // given to a deferred call
+	// viaResult is the loan of what a function with a `from` clause was lent: the
+	// function value that it returned borrows the argument, for as long as that
+	// value is used. The carrier of the loan is the call.
+	viaResult
 )
 
 // accessKind says what a statement does with a place.
@@ -165,6 +170,32 @@ type loans struct {
 	live    [][]bool    // by block and holder: used later, where the block starts
 	written []bool      // by local: the function writes through it
 	wrote   []written   // by loan: the write that makes it a loan for writing
+}
+
+// resultOf returns the call whose result borrows what a temporary stands for: a call
+// of a function with a `from` clause. The carrier of the result holds the temporary
+// (see mir.Func.Carrier), and has the span of the call. A function literal that such
+// a function returns has a carrier too, and is no call.
+func (ls *loans) resultOf(local int32) (source.Span, bool) {
+	if l := ls.f.Locals[local]; l.Kind != mir.LocalTemp || !l.Ref {
+		return source.Span{}, false
+	}
+	for _, block := range ls.f.Blocks {
+		for _, s := range block.Stmts {
+			if s.Kind != mir.StmtAssign || s.Rv != mir.RvClosure || int(s.Func) < 0 || int(s.Func) >= len(ls.p.Funcs) || !ls.p.Funcs[s.Func].Carrier {
+				continue
+			}
+			for k := 1; k < len(s.Args); k++ {
+				if o := s.Args[k]; o.Kind == mir.OperandCopy && !o.Place.Global && o.Place.Root == local {
+					if strings.HasPrefix(ls.p.File.Slice(s.Span), "func") {
+						return source.Span{}, false
+					}
+					return s.Span, true
+				}
+			}
+		}
+	}
+	return source.Span{}, false
 }
 
 // elems returns the place of the elements of a slice or an array, or of the entries of
@@ -588,6 +619,9 @@ func (ls *loans) makes(b int, j int) []loan {
 	ref := ls.f.Locals[dest].Ref
 	if s.Kind == mir.StmtBorrow {
 		l := loan{kind: kindOf(s.Mut), place: s.Base, holder: dest, span: s.Span, byUse: true}
+		if call, ok := ls.resultOf(dest); ok {
+			l.via, l.carrier = viaResult, call
+		}
 		switch {
 		case s.Flag:
 			l.kind = loanHold
@@ -1614,6 +1648,9 @@ type clash struct {
 	// loan and may still be waiting to run.
 	runs  int32
 	waits int32
+	// atReturn is set for a clashLoan whose access is what a deferred call does when
+	// the function returns, while a borrow is still in use after that.
+	atReturn bool
 }
 
 // pairs reports whether a position of a block names two places that must not overlap,
@@ -1735,6 +1772,20 @@ func (ls *loans) check(names naming) []clash {
 				// What each deferred call does with a variable it reaches where it
 				// is, against what the other deferred calls were lent.
 				found = ls.deferredPairs(found, st, s.Args, []int32{}, b, j)
+				// And against the borrows that are still in use once the calls have
+				// run: what a function with a `from` clause returns stays lent with
+				// what it borrows from up to the return.
+				for _, k := range ls.kept(st, s.Args) {
+					for id, l := range ls.list {
+						if across[id/64]&(uint64(1)<<(uint(id)%64)) == 0 || l.kind == loanKeep || l.via == viaDefer || !conflicts(k.acc, l) {
+							continue
+						}
+						c := clash{kind: clashLoan, acc: k.acc, loan: int32(id), block: int32(b), stmt: int32(j), user: -1, atReturn: true}
+						c.use, c.user, c.unwinds = ls.next(st, later[j], defs, int32(id), b, j)
+						found = append(found, c)
+						break
+					}
+				}
 			} else if len(defs) > 0 {
 				// The loans of the places that start at a borrow end where the borrow is
 				// given another place. The deferred calls that wait go on with the old
