@@ -251,6 +251,10 @@ func (e *emitter) dropping(t types.Type) string {
 	case types.KindPointer:
 		// Null is the none of an optional pointer, and a place that was set to zero.
 		q := e.def("load ptr, ptr %p")
+		if link := e.link(u); link >= 0 {
+			e.chain(q, u, link, name)
+			break
+		}
 		e.line("br i1 " + e.def("icmp eq ptr "+q+", null") + ", label %nothing, label %owned")
 		e.mark("owned")
 		e.dropAt(q, T.Elem(u))
@@ -268,6 +272,131 @@ func (e *emitter) dropping(t types.Type) string {
 		}
 	}
 	e.finish(state, "frees what "+article(T.String(t))+" owns", name)
+	return name
+}
+
+// link returns, for a pointer to a struct that holds a pointer to a value of its own
+// type, the field that does: the last one whose type is the pointer type itself or the
+// optional of it, which is one word that is the pointer or null. It returns -1 for
+// every other pointer. Such a struct is the node of a chain, a list or a tree, and the
+// function that frees it follows that field in a loop (see chain).
+func (e *emitter) link(u types.Type) int {
+	T := e.p.Types
+	node := T.Elem(u)
+	s := T.Stored(node)
+	if T.Kind(s) != types.KindStruct || T.IsCell(node) {
+		return -1
+	}
+	for i := T.NumFields(s) - 1; i >= 0; i-- {
+		ft := T.Stored(T.Field(s, i).Type)
+		if e.dense(ft) {
+			ft = T.Stored(T.Elem(ft))
+		}
+		if T.Kind(ft) == types.KindPointer && T.Elem(ft) == node {
+			return i
+		}
+	}
+	return -1
+}
+
+// chain emits the body of the function that frees a pointer to a node: a struct that
+// holds a pointer to another node in the field link (see link). A function that freed
+// the node and, with it, the node its field points at would call itself once for each
+// node of a list, and a long list would not fit the stack. This one walks the chain
+// twice, and needs no room that grows with its length.
+//
+// On the way down it runs for each node what comes before the field: the cleanup
+// method of the node, where it has one, and the frees of the fields in front of the
+// field. It then takes the pointer to the next node out of the field and leaves there
+// the pointer to the node it came from. On the way back, along those pointers, it
+// frees the fields after the field and gives up the storage of the node. That is the
+// order in which a function that calls itself does the same work, so no program can
+// tell the two apart.
+//
+// A node with two such fields, as that of a tree, is walked along the last of them:
+// the other is freed as any field is, by a call, to a depth of the height of the tree.
+// q is the pointer to the first node, u the type of the pointer, and name the name of
+// the function being written.
+func (e *emitter) chain(q string, u types.Type, link int, name string) {
+	T := e.p.Types
+	node := T.Elem(u)
+	ty := e.ty(T.Stored(node))
+	before := e.around(node, link, true, name+".before")
+	after := e.around(node, link, false, name+".after")
+	field := strconv.Itoa(link)
+	cur, prev := e.slot("ptr"), e.slot("ptr")
+	e.takes(2 * e.layout.Pointer)
+	e.line("store ptr " + q + ", ptr " + cur)
+	e.line("store ptr null, ptr " + prev)
+	e.line("br label %down")
+	e.mark("down")
+	at := e.def("load ptr, ptr " + cur)
+	e.line("br i1 " + e.def("icmp eq ptr "+at+", null") + ", label %up, label %node")
+	e.mark("node")
+	if before != "" {
+		e.freeing(node, "", "void "+before+"(ptr "+at+")")
+	}
+	// The cleanup method may have changed the field: it is read after the method ran.
+	held := e.def("getelementptr inbounds " + ty + ", ptr " + at + ", i32 0, i32 " + field)
+	next := e.def("load ptr, ptr " + held)
+	e.line("store ptr " + e.def("load ptr, ptr "+prev) + ", ptr " + held)
+	e.line("store ptr " + at + ", ptr " + prev)
+	e.line("store ptr " + next + ", ptr " + cur)
+	e.line("br label %down")
+	e.mark("up")
+	last := e.def("load ptr, ptr " + prev)
+	e.line("br i1 " + e.def("icmp eq ptr "+last+", null") + ", label %freed, label %back")
+	e.mark("back")
+	came := e.def("load ptr, ptr " + e.def("getelementptr inbounds "+ty+", ptr "+last+", i32 0, i32 "+field))
+	e.line("store ptr " + came + ", ptr " + prev)
+	if after != "" {
+		e.freeing(node, "", "void "+after+"(ptr "+last+")")
+	}
+	e.line("call void @free(ptr " + last + ")")
+	e.line("br label %up")
+	e.mark("freed")
+}
+
+// around writes the function that does, for the node of a chain at an address, the
+// part of its free that comes before the field link or the part that comes after it,
+// and returns its name: "" where that part is nothing. The cleanup method of the node
+// belongs to the part before, and the field itself to neither.
+func (e *emitter) around(node types.Type, link int, before bool, name string) string {
+	T := e.p.Types
+	s := T.Stored(node)
+	from, to := link+1, T.NumFields(s)
+	if before {
+		from, to = 0, link
+	}
+	work := before && T.HasCleanup(node)
+	for i := from; i < to; i++ {
+		work = work || T.NeedsDrop(T.Field(s, i).Type)
+	}
+	if !work {
+		return ""
+	}
+	state := e.aside()
+	if before && T.HasCleanup(node) {
+		sel := T.Lookup(node, types.Cleanup)
+		if sel.Kind != types.MethodSel {
+			broken("a cleanup method of " + T.String(node) + " that is no method")
+		}
+		if e.p.Funcs[sel.Method.Func].Unsafe {
+			broken("a cleanup method of " + T.String(node) + " that is an `unsafe func`")
+		}
+		e.cleaning(sel.Method.Func, node)
+	}
+	ty := e.ty(s)
+	for i := from; i < to; i++ {
+		if ft := T.Field(s, i).Type; T.NeedsDrop(ft) {
+			e.dropAt(e.def("getelementptr inbounds "+ty+", ptr %p, i32 0, i32 "+strconv.Itoa(i)), ft)
+		}
+	}
+	part := "after"
+	if before {
+		part = "before"
+	}
+	e.finish(state, "frees what "+article(T.String(node))+" owns "+part+" its field "+T.Field(s, link).Name, name)
 	return name
 }
 

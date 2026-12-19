@@ -1,0 +1,105 @@
+package main
+
+// A handle says when it is freed.
+type Handle struct {
+	name string
+	_    nocopy
+}
+
+func (h inout Handle) cleanup() {
+	println("  free", h.name)
+}
+
+// A node with a field that is freed before the link and one that is freed after it.
+type Node struct {
+	pre  Handle
+	next *Node?
+	post Handle
+}
+
+func (n inout Node) cleanup() {
+	println("node", n.pre.name)
+}
+
+func chain(names []string) *Node? {
+	var head *Node? = none
+	for i := len(names) - 1; i >= 0; i-- {
+		head = new(Node{pre: Handle{name: names[i] + ".pre"}, next: head, post: Handle{name: names[i] + ".post"}})
+	}
+	return head
+}
+
+// The node of a tree: the last link is walked, the first is freed by a call.
+type Tree struct {
+	left  *Tree?
+	name  Handle
+	right *Tree?
+}
+
+func leaf(name string) *Tree? {
+	return new(Tree{left: none, name: Handle{name: name}, right: none})
+}
+
+func tree(name string, left sink *Tree?, right sink *Tree?) *Tree? {
+	return new(Tree{left: left, name: Handle{name: name}, right: right})
+}
+
+// A node whose cleanup method cuts the chain behind it.
+type Cut struct {
+	name string
+	next *Cut?
+}
+
+func (c inout Cut) cleanup() {
+	println("cut", c.name)
+	if c.name == "b" {
+		rest := take(&c.next)
+		println("  b lets go of the rest")
+		if _ := &rest {
+			println("  it holds some")
+		}
+		println("  the rest is gone")
+	}
+}
+
+// A plain node, for a chain that no stack could hold a call for each node of.
+type Plain struct {
+	value int
+	next  *Plain?
+}
+
+func long(n int) int {
+	var head *Plain? = none
+	for i := 0; i < n; i++ {
+		head = new(Plain{value: i, next: head})
+	}
+	first := &head or { return -1 }
+	return first.value
+}
+
+func main() {
+	println("a chain")
+	{
+		c := chain([]string{"a", "b", "c"})
+		if _ := &c {
+			println("made")
+		}
+	}
+	println("a tree")
+	{
+		t := tree("root", tree("l", leaf("ll"), leaf("lr")), tree("r", leaf("rl"), leaf("rr")))
+		if _ := &t {
+			println("made")
+		}
+	}
+	println("a chain that is cut")
+	{
+		var c *Cut? = new(Cut{name: "a", next: new(Cut{name: "b", next: new(Cut{name: "c", next: new(Cut{name: "d", next: none})})})})
+		if _ := &c {
+			println("made")
+		}
+	}
+	println("a long chain")
+	println(long(1000000))
+	println("done")
+}

@@ -1,0 +1,32 @@
+a chain
+made
+node a.pre
+  free a.pre
+node b.pre
+  free b.pre
+node c.pre
+  free c.pre
+  free c.post
+  free b.post
+  free a.post
+a tree
+made
+  free ll
+  free l
+  free lr
+  free root
+  free rl
+  free r
+  free rr
+a chain that is cut
+made
+cut a
+cut b
+  b lets go of the rest
+  it holds some
+  the rest is gone
+cut c
+cut d
+a long chain
+999999
+done
