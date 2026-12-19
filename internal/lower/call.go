@@ -332,6 +332,15 @@ func (l *lowerer) lent(node int32, pass mir.PassKind, want types.Type) pending {
 					return p
 				}
 			}
+			if inner, ok := l.borrowOf(node); ok && pass == mir.PassInout && l.asInterfaces(node) && l.tree.Node(inner).Kind == syntax.NodeOr {
+				// What an `or` under the `&` finds in a place, as in
+				// `look(&a.(Named) or { return })` for a parameter of another interface
+				// type: it is lent to be written where it is, as a variable that holds
+				// the borrow would be. It is not stored in a value of the interface
+				// type, which would own what it holds.
+				p.path, p.as, p.write = l.pathFor(node, true), l.info.Conv[node], true
+				return p
+			}
 			o := l.value(node, want)
 			p.path = path{root: l.view(o, l.span(node)), typ: o.Type, steps: []step{}}
 			return p
