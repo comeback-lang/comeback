@@ -5,7 +5,7 @@ error[E0199]: packages of the standard library are not supported yet
   |        ^^^^^^^^^ `strings` is a package of the standard library
   |
 note: this is part of the comeback language, but this version of cb does not compile it yet
-note: this version of cb builds the packages of one module, and nothing comes with it but the builtin functions and the package `runtime`
+note: this version of cb builds the packages of one module, and nothing comes with it but the builtin functions and the packages `iter` and `runtime`
 
 error[E0904]: the files of the directory `fail/package_clause_differs_beside_another_mistake` name two packages, `main` and `names`
   at fail/package_clause_differs_beside_another_mistake/names.cb:1:9

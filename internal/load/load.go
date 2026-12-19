@@ -1155,7 +1155,7 @@ func (l *loader) describe(p problem, modStart int) (diag.Diagnostic, bool) {
 			Code:    diag.NotImplemented,
 			Message: "packages of the standard library are not supported yet",
 			Primary: diag.Label{Span: p.at.span, Text: quoted + " is a package of the standard library"},
-			Notes:   []string{"this is part of the comeback language, but this version of cb does not compile it yet", "this version of cb builds the packages of one module, and nothing comes with it but the builtin functions and the package `runtime`"},
+			Notes:   []string{"this is part of the comeback language, but this version of cb does not compile it yet", "this version of cb builds the packages of one module, and nothing comes with it but the builtin functions and the packages `iter` and `runtime`"},
 		}
 		if p.path == "fmt" || p.path == "log" {
 			d.Help = []string{"to print a line, call the builtin `println`, which needs no import"}

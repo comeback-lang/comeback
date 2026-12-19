@@ -51,6 +51,26 @@ The features themselves are described, with programs, in the pages of the
   program that Go would run differently for that reason is an error, not a surprise: a
   variable used again after a literal changed its copy, a kept literal that copies an
   `inout` parameter, a kept method value of a method that changes its receiver.
+* Generics are written as in Go, and a body over a type parameter is checked once, for
+  every type its constraint admits. A value of a type parameter over `any` is therefore
+  moved and never copied, and it has no zero value. Three constraints say more:
+  `copyable` admits the types that are copied, `cloneable` those that `clone` accepts,
+  and `returnable` every type and every result type, so that a function which returns
+  what another function returns is written once.
+* A loop over a function is Go's, `for v := range seq`, and its variables are the
+  parameters of `yield` with their modes: an item is lent to the body, lent to be
+  changed with `inout`, or given to it with `sink`. `iter.Seq[V]` lends its items, so a
+  function that keeps them, as a `Collect` does, asks for `cloneable` items and clones.
+  A `return` with values in the body hands them to the function around the loop once
+  the function that is ranged over has ended; until then that function reads the results
+  as they were, where in Go it reads the new ones.
+* A function that returns an iterator says what the iterator borrows from, since no
+  garbage collector keeps the container for it: `func (s Set[E]) All() iter.Seq[E] from
+  s`. The value is ranged over, called, lent and held in a local variable while the set
+  stays lent, and it is not stored or sent anywhere that could outlive the set. An
+  adapter such as `Filter` takes its sequence over with `sink` and names it after
+  `from`. A function without the clause returns a value that owns all it holds.
+* `for v := next() { ... }` runs while an optional holds a value, beside `if v := opt`.
 * A package variable is written while the program starts, by its own value and by `init`
   functions, and is read only from the moment `main` runs.
 * A program can be several packages. A file `cb.mod` at its root names the module

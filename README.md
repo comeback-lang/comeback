@@ -149,7 +149,7 @@ The compiler is built in seventeen milestones; with the last one, comeback compi
 | 5 | [Ownership](doc/milestones/05-ownership.md), with packages, editor basics and WebAssembly | done |
 | 6 | [Unsafe](doc/milestones/06-unsafe.md), with closed enums | done |
 | 7 | [Panics and recover](doc/milestones/07-panics-and-recover.md) | done |
-| 8 | Generics | in progress |
+| 8 | [Generics](doc/milestones/08-generics.md), with range over functions and iterators that borrow | done |
 | 9 | Views and sharing | |
 | 10 | Runtime | |
 | 11 | C interop and stack protection | |
@@ -160,13 +160,14 @@ The compiler is built in seventeen milestones; with the last one, comeback compi
 | 16 | `cb convert` | |
 | 17 | Self hosting | |
 
-Not there yet: a standard library and the packages of other modules, generics, goroutines
-and channels, and views, which let a function return a window or a borrow of what it was
-given. Until views arrive a function returns values it owns. Smaller limits of this
-version: a deferred `clear`, `delete`, `copy` or `swap` has to be wrapped in a function
-literal, and a function of C takes no struct by value, has no `...` parameters and is not
-declared `extern blocking` yet. `print` and `println` write no member of a closed enum,
-whose name `fmt` will write: `println(int(s))` writes its number.
+Not there yet: a standard library and the packages of other modules, goroutines and
+channels, and views, which let a function return a window or a borrow of what it was
+given. Until views arrive a function returns values it owns, or a function value that
+borrows from one of its parameters, as an iterator over a container does. Smaller limits
+of this version: a deferred `clear`, `delete`, `copy` or `swap` has to be wrapped in a
+function literal, and a function of C takes no struct by value, has no `...` parameters
+and is not declared `extern blocking` yet. `print` and `println` write no member of a
+closed enum, whose name `fmt` will write: `println(int(s))` writes its number.
 
 Whatever the compiler does not handle yet is reported with a diagnostic code of its own
 (`E0199`) that says what to write meanwhile, so a limit of the compiler is never mistaken
