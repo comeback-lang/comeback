@@ -1,0 +1,25 @@
+package main
+
+// A borrow of a place under another name for its interface type borrows the place, so
+// the slice it lies in is not changed while the borrow is written through.
+type Shape interface {
+	Area() int
+	inout Grow()
+}
+
+type MyShape Shape
+
+type Sq struct {
+	n int
+}
+
+func (s Sq) Area() int   { return s.n * s.n }
+func (s inout Sq) Grow() { s.n++ }
+
+func main() {
+	shapes := []Shape{Sq{n: 1}, Sq{n: 2}}
+	w := &MyShape(shapes[1])
+	shapes = append(shapes, Sq{n: 4})
+	w.Grow()
+	println(len(shapes), shapes[1].Area())
+}

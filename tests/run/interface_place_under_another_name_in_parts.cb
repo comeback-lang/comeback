@@ -1,0 +1,82 @@
+package main
+
+// A place of an interface type under another name for the type is the place itself
+// wherever it lies: an element of a slice, a field, what a pointer owns, a package
+// variable. It is lent, borrowed, exchanged and replaced where it is, as a place of any
+// other move type under another name is. A package variable is only read: it is frozen when
+// `main` starts.
+type Shape interface {
+	Area() int
+	inout Grow()
+}
+
+type MyShape Shape
+
+type Rows struct {
+	xs []int
+}
+
+type MyRows Rows
+
+func (r Rows) Area() int   { return len(r.xs) }
+func (r inout Rows) Grow() { r.xs = append(r.xs, 0) }
+
+type Sq struct {
+	n int
+}
+
+func (s Sq) Area() int   { return s.n * s.n }
+func (s inout Sq) Grow() { s.n++ }
+
+func grow(s inout MyShape) {
+	s.Grow()
+}
+
+func more(r inout MyRows) {
+	r.xs = append(r.xs, 1)
+}
+
+func area(s MyShape) int {
+	return s.Area()
+}
+
+type Hold struct {
+	s Shape
+	r Rows
+}
+
+var kept Shape = Rows{xs: []int{1, 2}}
+
+func main() {
+	shapes := []Shape{Rows{xs: []int{}}, Sq{n: 2}}
+	rows := []Rows{Rows{xs: []int{}}}
+	more(&MyRows(rows[0]))
+	grow(&MyShape(shapes[0]))
+	grow(&MyShape(shapes[1]))
+	println(len(rows[0].xs), shapes[0].Area(), shapes[1].Area())
+	h := Hold{s: Rows{xs: []int{}}, r: Rows{xs: []int{}}}
+	more(&MyRows(h.r))
+	grow(&MyShape(h.s))
+	println(len(h.r.xs), h.s.Area())
+	p := new(Hold{s: Sq{n: 4}, r: Rows{xs: []int{}}})
+	more(&MyRows(p.r))
+	grow(&MyShape(p.s))
+	println(len(p.r.xs), p.s.Area())
+	println(area(MyShape(kept)), MyShape(kept).Area(), area(MyShape(shapes[1])))
+	var a Shape = Rows{xs: []int{1}}
+	var b MyShape = Sq{n: 3}
+	swap(&MyShape(a), &b)
+	println(a.Area(), b.Area())
+	old := replace(&MyShape(shapes[0]), Sq{n: 5})
+	println(old.Area(), shapes[0].Area())
+	v := &MyShape(h.s)
+	v.Grow()
+	println(v.Area())
+	MyShape(shapes[1]).Grow()
+	if r := &MyShape(h.s).(Rows) {
+		r.xs = append(r.xs, 7)
+	} else {
+		println("no rows")
+	}
+	println(h.s.Area(), shapes[1].Area())
+}

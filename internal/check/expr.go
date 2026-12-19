@@ -2111,7 +2111,11 @@ func (c *checker) converted(node int32, target types.Type) operand {
 		w := c.way(x, target)
 		switch {
 		case w.state == wayFound:
-			if len(w.steps) != 0 && x.mode != modeNone {
+			// Two names for one interface type: the conversion makes no value of
+			// its own, and what it is given still lives in its place, as a value
+			// of any other move type under another name for its type does.
+			renames := x.mode != modeNone && T.IsDynamic(x.typ) && T.Underlying(x.typ) == T.Underlying(target)
+			if len(w.steps) != 0 && x.mode != modeNone && !renames {
 				// The conversion makes a value of its own, which holds what it is
 				// given: a value of a move type moves into it.
 				before := x
@@ -2132,7 +2136,7 @@ func (c *checker) converted(node int32, target types.Type) operand {
 				return invalid()
 			}
 			y := operand{mode: modeValue, typ: target}
-			if len(w.steps) == 0 && c.staysPut(from, target) {
+			if (len(w.steps) == 0 || renames) && c.staysPut(from, target) {
 				// The same value under another name for its type, as `Hook(h.f)` for
 				// `type Hook (func())?`: it still lives in its place (see below).
 				y.place, y.root, y.reach = true, from.root, from.reach

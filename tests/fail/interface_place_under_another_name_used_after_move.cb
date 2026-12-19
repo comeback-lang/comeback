@@ -1,0 +1,28 @@
+package main
+
+// A value that is moved under another name for its interface type has left its place,
+// as it has when it is moved under its own name.
+type Shape interface {
+	Area() int
+}
+
+type MyShape Shape
+
+type Rows struct {
+	xs []int
+}
+
+func (r Rows) Area() int { return len(r.xs) }
+
+type Hold struct {
+	s Shape
+}
+
+func main() {
+	h := Hold{s: Rows{xs: []int{}}}
+	u := MyShape(h.s)
+	println(u.Area(), h.s.Area())
+	var a Shape = Rows{xs: []int{}}
+	v := MyShape(a)
+	println(v.Area(), a.Area())
+}

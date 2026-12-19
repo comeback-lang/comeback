@@ -1,0 +1,14 @@
+error[E0812]: `shapes` is changed while `w` borrows from it for writing
+  at fail/interface_place_under_another_name_borrowed_then_changed.cb:22:2
+   |
+21 |     w := &MyShape(shapes[1])
+   |          ~~~~~~~~~~~~~~~~~~~ `w` borrows `shapes` here, to write through it
+22 |     shapes = append(shapes, Sq{n: 4})
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `shapes` is changed here
+23 |     w.Grow()
+   |     ~~~~~~~~ `w` is written through here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+help: use `w` for the last time before this, or reach the value through `w` until then
+
+cb: found 1 error; run `cb explain E0812` to read more about it

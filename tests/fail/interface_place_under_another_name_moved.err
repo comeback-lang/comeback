@@ -1,0 +1,53 @@
+error[E0701]: `MyShape(p.s)` cannot be returned: that would move it out of the parameter `p`, which the caller lent
+  at fail/interface_place_under_another_name_moved.cb:27:9
+   |
+26 | func owned(p *Hold) MyShape {
+   |            ~ `p` is declared in the default mode, which borrows it from the caller
+27 |     return MyShape(p.s)
+   |            ^^^^^^^^^^^^ a `MyShape` is moved, not copied
+   |
+note: an interface value owns what it holds, so `MyShape` is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+
+error[E0701]: `MyShape(s)` cannot be returned: that would move it out of the parameter `s`, which the caller lent
+  at fail/interface_place_under_another_name_moved.cb:31:9
+   |
+30 | func lent(s Shape) MyShape {
+   |           ~ `s` is declared in the default mode, which borrows it from the caller
+31 |     return MyShape(s)
+   |            ^^^^^^^^^^ a `MyShape` is moved, not copied
+   |
+note: an interface value owns what it holds, so `MyShape` is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to take the caller's value over, declare the parameter `sink`
+
+error[E0701]: `MyShape(shapes[0])` cannot be stored in the new variable `t`: that would move it out of the slice `shapes`
+  at fail/interface_place_under_another_name_moved.cb:38:7
+   |
+37 |     shapes := []Shape{Rows{xs: []int{}}}
+   |     ~~~~~~ `shapes` is declared here
+38 |     t := MyShape(shapes[0])
+   |          ^^^^^^^^^^^^^^^^^^ a `MyShape` is moved, not copied
+   |
+note: an interface value owns what it holds, so `MyShape` is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to take the value and leave another in its place, write `replace(&shapes[0], ...)`
+
+error[E0701]: `MyShape(shapes[0])` cannot be passed to parameter `s` of `eat`, which is `sink`: that would move it out of the slice `shapes`
+  at fail/interface_place_under_another_name_moved.cb:40:14
+   |
+37 |     shapes := []Shape{Rows{xs: []int{}}}
+   |     ~~~~~~ `shapes` is declared here
+  ...
+40 |     println(eat(MyShape(shapes[0])))
+   |                 ^^^^^^^^^^^^^^^^^^ a `MyShape` is moved, not copied
+   |
+note: an interface value owns what it holds, so `MyShape` is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to take the value and leave another in its place, write `replace(&shapes[0], ...)`
+
+error[E0701]: `MyShape(kept)` cannot be passed to parameter `s` of `eat`, which is `sink`: that would move it out of the package variable `kept`
+  at fail/interface_place_under_another_name_moved.cb:41:14
+   |
+41 |     println(eat(MyShape(kept)))
+   |                 ^^^^^^^^^^^^^ a `MyShape` is moved, not copied
+   |
+note: an interface value owns what it holds, so `MyShape` is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+
+cb: found 5 errors; run `cb explain E0701` to read more about the first

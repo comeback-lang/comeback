@@ -35,7 +35,7 @@ var ownershipRules = []rule{
 	{
 		section: yields, rule: "`y := x` of a whole local or `sink` parameter, move type: a move",
 		runs:  []use{{"moves_followed", "q := p"}, {"tree", "cur = next"}, {"list", "node := rest or { break }"}},
-		fails: []string{"moved_then_used", "moved_twice", "moved_in_one_branch", "moved_then_borrowed", "moved_then_assigned_from", "moved_before_fallthrough", "moved_in_or_block", "stored_in_literal_then_used", "field_moved_then_whole_used", "whole_moved_then_field_assigned", "whole_moved_then_field_used", "pointer_moved_then_used", "interface_value_moved_then_used"},
+		fails: []string{"moved_then_used", "interface_place_under_another_name_used_after_move", "moved_twice", "moved_in_one_branch", "moved_then_borrowed", "moved_then_assigned_from", "moved_before_fallthrough", "moved_in_or_block", "stored_in_literal_then_used", "field_moved_then_whole_used", "whole_moved_then_field_assigned", "whole_moved_then_field_used", "pointer_moved_then_used", "interface_value_moved_then_used"},
 	},
 	{
 		section: yields, rule: "`y := place` of any other place, copy type: a copy",
@@ -70,7 +70,7 @@ var ownershipRules = []rule{
 	{
 		section: yields, rule: "An argument to a `sink` parameter or the operand of `return`, move type: a move, only from a whole local, a `sink` parameter, or a movable field of one",
 		runs:  []use{{"resources", "pool.Put(c)"}, {"resources", "pool.Put(p.right)"}, {"tree", "return least"}, {"callbacks", "b.handlers = append(b.handlers, handler)"}, {"arguments_read_before_moves", "eat(d, d.n)"}},
-		fails: []string{"slice_parameter_returned", "move_into_sink_argument", "move_out_of_parameter", "move_out_of_lent_pointee", "move_out_of_package_variable", "move_through_conversion", "move_by_sink_receiver", "move_variadic_value", "sink_receiver_then_used", "borrow_on_sink_parameter", "wrapped_for_parameter_then_used", "value_moved_inside_statement_that_lends_it", "value_moved_and_lent_by_one_call"},
+		fails: []string{"slice_parameter_returned", "move_into_sink_argument", "move_out_of_parameter", "move_out_of_lent_pointee", "move_out_of_package_variable", "move_through_conversion", "interface_place_under_another_name_moved", "move_by_sink_receiver", "move_variadic_value", "sink_receiver_then_used", "borrow_on_sink_parameter", "wrapped_for_parameter_then_used", "value_moved_inside_statement_that_lends_it", "value_moved_and_lent_by_one_call"},
 	},
 	{
 		section: yields, rule: "`s[a:b]`: a read only window",
@@ -90,7 +90,7 @@ var ownershipRules = []rule{
 	{
 		section: yields, rule: "A local borrow is read only unless the function writes through it; then it is exclusive for as long as it is live",
 		runs:  []use{{"borrows_written", "u := &users[1]"}, {"tree", "node.count++"}},
-		fails: []string{"written_borrow_then_read", "written_borrow_then_lent", "two_elements_for_writing"},
+		fails: []string{"written_borrow_then_read", "written_borrow_then_lent", "two_elements_for_writing", "interface_place_under_another_name_borrowed_then_changed"},
 	},
 	{
 		section: yields, rule: "A value leaves a place that cannot be left empty through `swap`, `replace` or `take`, which leave a valid value behind",

@@ -1,0 +1,42 @@
+package main
+
+// A place of an interface type under another name for the type is the place itself,
+// so what moves it moves the value out of where it lies, and is refused where a value
+// cannot leave: the message names the move, and not the conversion.
+type Shape interface {
+	Area() int
+}
+
+type MyShape Shape
+
+type Rows struct {
+	xs []int
+}
+
+func (r Rows) Area() int { return len(r.xs) }
+
+type Hold struct {
+	s Shape
+}
+
+func eat(s sink MyShape) int {
+	return s.Area()
+}
+
+func owned(p *Hold) MyShape {
+	return MyShape(p.s)
+}
+
+func lent(s Shape) MyShape {
+	return MyShape(s)
+}
+
+var kept Shape = Rows{xs: []int{1, 2}}
+
+func main() {
+	shapes := []Shape{Rows{xs: []int{}}}
+	t := MyShape(shapes[0])
+	println(t.Area())
+	println(eat(MyShape(shapes[0])))
+	println(eat(MyShape(kept)))
+}
