@@ -8,7 +8,7 @@ error[E0402]: `s` is of type `string`, but parameter `b` of `Max` is `int`
    |                    ^ expected `int`, found `string`
    |
 note: `T` is `int` in this call: cb worked it out from `n`, the first argument that says what `T` is
-help: to call `Max` with another type for `T`, write the type arguments: `Max[string](...)`
+note: `T` stands for one type in a call, and the two arguments say two
 
 error[E0402]: `k` is of type `Kelvin`, but parameter `b` of `Two` is `Celsius`
   at fail/inference_arguments_disagree.cb:46:17
@@ -21,7 +21,7 @@ error[E0402]: `k` is of type `Kelvin`, but parameter `b` of `Two` is `Celsius`
    |
 note: comeback, like Go, never converts between types by itself
 note: `T` is `Celsius` in this call: cb worked it out from `c`, the first argument that says what `T` is
-help: to call `Two` with another type for `T`, write the type arguments: `Two[Kelvin](...)`
+note: `T` stands for one type in a call, and the two arguments say two
 help: convert the value
    |
 46 |     println(Two(c, Celsius(k)))
@@ -38,7 +38,7 @@ error[E0402]: `f` is of type `float64`, but parameter `b` of `Two` is `Celsius`
    |
 note: comeback, like Go, never converts between types by itself
 note: `T` is `Celsius` in this call: cb worked it out from `c`, the first argument that says what `T` is
-help: to call `Two` with another type for `T`, write the type arguments: `Two[float64](...)`
+note: `T` stands for one type in a call, and the two arguments say two
 help: convert the value
    |
 47 |     println(Two(c, Celsius(f)))
@@ -52,7 +52,7 @@ error[E0407]: the constant `2.5` is not a whole number, and `int` holds only who
    |
 note: a constant is never rounded silently; a value computed when the program runs can be converted, and then the fraction is cut off
 note: `T` is `int` in this call: cb worked it out from `n`, the first argument that says what `T` is
-help: to call `Two` with another type for `T`, write the type arguments: `Two[float64](...)`
+note: `T` stands for one type in a call, and the two arguments say two
 
 error[E0402]: `[]string{"a"}` is of type `[]string`, but parameter `b` of `Same` is `[]int`
   at fail/inference_arguments_disagree.cb:49:25
@@ -64,7 +64,7 @@ error[E0402]: `[]string{"a"}` is of type `[]string`, but parameter `b` of `Same`
    |                            ^^^^^^^^^^^^^ expected `[]int`, found `[]string`
    |
 note: `T` is `int` in this call: cb worked it out from `[]int{1}`, the first argument that says what `T` is
-help: to call `Same` with another type for `T`, write the type arguments: `Same[string](...)`
+note: `T` stands for one type in a call, and the two arguments say two
 
 error[E0402]: `f` is of type `float64`, but parameter `xs` of `Sum` is `int`
   at fail/inference_arguments_disagree.cb:50:17
@@ -82,30 +82,30 @@ help: convert the value
 50 |     println(Sum(n, int(f), 3))
    |                    ++++ +
 
-error[E1409]: cb cannot work out the type argument `B` of `Map` from this call
+error[E0402]: `length` is of type `func(string) int`, but parameter `f` of `Map` is `func(int) B` in this call
   at fail/inference_arguments_disagree.cb:51:34
    |
 34 | func Map[A any, B any](xs []A, f func(A) B) int {
-   |                 ~ `B` is declared here
-   |                                ~ parameter `f` is declared as `mutating func(A) B`
+   |          ~ `A` is declared here, with the constraint `any`
+   |                                ~ parameter `f` is declared as `func(A) B`
   ...
 51 |     println(Map[int]([]string{"a"}, length), Map([]int{1}, length))
-   |                                     ^^^^^^ of type `func(string) int`, which says that `A` is `string`
+   |                                     ^^^^^^ this says that `A` is `string`
    |
-note: `A` is `int` in this call: the list of type arguments says so. An argument that says another type for it says nothing, so nothing says what `B` is
-help: make the argument agree with `int` for `A`, or change what says that `A` is `int`: `B` is then worked out from this argument
+note: `A` is `int` in this call: the list of type arguments says so
+help: make the argument agree with `int` for `A`, or change what says that `A` is `int`
 
-error[E1409]: cb cannot work out the type argument `B` of `Map` from this call
+error[E0402]: `length` is of type `func(string) int`, but parameter `f` of `Map` is `func(int) B` in this call
   at fail/inference_arguments_disagree.cb:51:57
    |
 34 | func Map[A any, B any](xs []A, f func(A) B) int {
-   |                 ~ `B` is declared here
-   |                                ~ parameter `f` is declared as `mutating func(A) B`
+   |          ~ `A` is declared here, with the constraint `any`
+   |                                ~ parameter `f` is declared as `func(A) B`
   ...
 51 |     println(Map[int]([]string{"a"}, length), Map([]int{1}, length))
-   |                                                            ^^^^^^ of type `func(string) int`, which says that `A` is `string`
+   |                                                            ^^^^^^ this says that `A` is `string`
    |
-note: `A` is `int` in this call: cb worked it out from `[]int{1}`. An argument that says another type for it says nothing, so nothing says what `B` is
-help: make the argument agree with `int` for `A`, or change what says that `A` is `int`: `B` is then worked out from this argument
+note: `A` is `int` in this call: cb worked it out from `[]int{1}`
+help: make the argument agree with `int` for `A`, or change what says that `A` is `int`
 
 cb: found 8 errors; run `cb explain E0402` to read more about the first

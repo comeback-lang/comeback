@@ -7,7 +7,7 @@ error[E1403]: `T` does not satisfy `copyable`
 57 |     return Map(xs, Same)
    |                    ^^^^ `T` may stand for a move type
    |
-note: a type parameter is a type argument where its own constraint admits no type that the constraint asked for refuses
+note: `T` is a type parameter: it stands for every type its own constraint admits, and `copyable` refuses some of those
 note: `X` is `T` here: parameter `f` of `Map` asks for a `func(T) U`, and `Same` is written without its type arguments, so cb took them from that type
 help: give `T` the constraint `copyable`, alone or embedded in the interface that constrains it
 help: where another `Same` is meant, say which with its type arguments: `Same[X]`

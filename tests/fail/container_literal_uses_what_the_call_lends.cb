@@ -1,0 +1,39 @@
+package main
+
+type Bag[T any] struct {
+	items []T
+}
+
+func (b inout Bag[T]) Add(v sink T) {
+	b.items = append(b.items, v)
+}
+
+func (b Bag[T]) Len() int {
+	return len(b.items)
+}
+
+func (b Bag[T]) Each(visit func(T)) {
+	for i := range b.items {
+		visit(b.items[i])
+	}
+}
+
+func (b inout Bag[T]) Update(change func(_ inout T)) {
+	for i := range b.items {
+		change(&b.items[i])
+	}
+}
+
+func main() {
+	nums := Bag[int]{items: []int{}}
+	nums.Add(1)
+	// The literal is written in the call that lends `nums`: there is no earlier
+	// place to use it for the last time.
+	nums.Update(func(n inout int) {
+		nums.Add(n)
+	})
+	nums.Update(func(n inout int) {
+		n += nums.Len()
+	})
+	println(nums.Len())
+}

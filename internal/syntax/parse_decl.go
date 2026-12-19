@@ -1017,7 +1017,9 @@ func (p *parser) receiver() (int32, bool) {
 		p.pointerReceiver(name, flag)
 		return 0, false
 	}
+	p.inRecv = true
 	typ, ok := p.parseType()
+	p.inRecv = false
 	if !ok {
 		return 0, false
 	}

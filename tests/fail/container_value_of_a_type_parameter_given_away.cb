@@ -1,0 +1,31 @@
+package main
+
+type List[T any] struct {
+	items []T
+}
+
+func (l List[T]) Each(visit func(T)) {
+	for i := range l.items {
+		visit(l.items[i])
+	}
+}
+
+// The literal has its parameter by what `Each` asks for: `sink` would make it another
+// type, and the constraint is what can say more.
+func (l List[T]) ToSlice() []T {
+	out := []T{}
+	l.Each(func(v T) {
+		out = append(out, v)
+	})
+	return out
+}
+
+// An element is read out of a slice that is lent.
+func (l List[T]) First() T {
+	return l.items[0]
+}
+
+func main() {
+	l := List[int]{items: []int{1}}
+	println(len(l.ToSlice()), l.First())
+}

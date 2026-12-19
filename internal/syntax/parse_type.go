@@ -593,6 +593,64 @@ func (p *parser) field() (int32, bool) {
 	return node, true
 }
 
+// constraintInReceiver reports a receiver that repeats the constraints of its type, as
+// `func (p Pair[K comparable, V any]) Len() int`: the token is the first constraint.
+// Each constraint in the list is marked for removal.
+func (p *parser) constraintInReceiver(open Token) {
+	d := diag.Diagnostic{
+		Code:    diag.UnexpectedToken,
+		Message: "the receiver of a method names the type parameters of its type, and not their constraints",
+		Primary: diag.Label{Span: p.tok().Span, Text: "a constraint is written where the type is declared"},
+		Related: []diag.Label{{Span: open.Span, Text: "the names of the type parameters start here"}},
+		Notes:   []string{"the constraints of a type are said once, in its declaration; a method takes them from there, and gives the type parameters names of its own choice"},
+	}
+	// From the end of each name to the comma or the bracket that follows its
+	// constraint, as far as the list goes on this line.
+	src := p.file.Text
+	from, depth := p.previousEnd(0), 0
+	starts, ends := []int{}, []int{}
+	for at := from; at < len(src) && src[at] != '\n'; at++ {
+		switch ch := src[at]; {
+		case ch == '[' || ch == '(' || ch == '{':
+			depth++
+		case (ch == ',' || ch == ']') && depth == 0:
+			if from >= 0 && from < at {
+				starts = append(starts, from)
+				ends = append(ends, at)
+			}
+			from = -1
+			if ch == ']' {
+				at = len(src)
+				break
+			}
+			// The next name: its constraint starts at the first space after it.
+			next := at + 1
+			for next < len(src) && src[next] == ' ' {
+				next++
+			}
+			for next < len(src) && src[next] != ' ' && src[next] != ',' && src[next] != ']' && src[next] != '\n' {
+				next++
+			}
+			if next < len(src) && src[next] == ' ' {
+				from = next
+			}
+		case ch == ']' || ch == ')' || ch == '}':
+			depth--
+		}
+	}
+	if len(starts) > 0 {
+		// One fix takes every constraint out: a fix that left one of them in place
+		// would leave the mistake in place.
+		kept, pos := "", starts[0]
+		for i, start := range starts {
+			kept += src[pos:start]
+			pos = ends[i]
+		}
+		d.Fixes = []diag.Fix{{Span: source.Span{Start: starts[0], End: ends[len(ends)-1]}, Replacement: kept, Text: "name the type parameters alone"}}
+	}
+	p.fail(d)
+}
+
 // TypeArgs = "[" Type { "," Type } [ "," ] "]" .
 //
 // The arguments of a type that takes types, as in `unsafe.Ptr[int]`. The opening
@@ -616,6 +674,10 @@ func (p *parser) typeArgs() (int32, bool) {
 			return 0, false
 		}
 		args = append(args, arg)
+		if p.inRecv && p.parens == 2 && p.tree.Nodes[arg].Kind == NodeIdent && p.startsType(p.tok()) {
+			p.constraintInReceiver(open)
+			return 0, false
+		}
 		if !p.separator(open, "type argument list", "type argument", RightBracket) {
 			return 0, false
 		}

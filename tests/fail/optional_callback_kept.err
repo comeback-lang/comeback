@@ -1,16 +1,17 @@
-error[E0402]: `visit` may change what it captured, but the result of `keeps` is `(func(int))?`, and a `func(int)` promises that a call changes nothing
+error[E0701]: `visit` cannot be given to the result of `keeps`: that would move it out of the parameter `visit`, which the caller lent
   at fail/optional_callback_kept.cb:7:9
   |
 6 | func keeps(visit (func(int))?) ((func(int))?) {
-  |                                 ~~~~~~~~~~~~ the result of `keeps` is declared here
+  |            ~~~~~ `visit` is declared in the default mode, which borrows it from the caller
 7 |     return visit
-  |            ^^^^^ this is a `(mutating func(int))?`
+  |            ^^^^^ a function that is lent to be called stays with the caller
   |
-note: a function type without `mutating` promises that calling the function changes nothing the function captured, so a function of such a type can be called through a place that is only read. A function that keeps a state of its own has a `mutating func` type, and a call through a value of that type needs the place that holds it for writing
-help: say in the type that the function may change what it captured
+note: a function parameter in the default mode is lent for the call. It may be any function, also one that changes what it captured, which is why `visit` is a `(mutating func(int))?` here
+note: a function value is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to take the caller's function over, declare the parameter `sink`: its type is then the one that is written
   |
-6 | func keeps(visit (func(int))?) ((mutating func(int))?) {
-  |                                  ++++++++
+6 | func keeps(visit sink (func(int))?) ((func(int))?) {
+  |                  ++++
 
 error[E0502]: `visit` cannot be called: it may be absent
   at fail/optional_callback_kept.cb:11:2
@@ -27,4 +28,4 @@ help: to leave the function when there is no value, write `or return`
 11 |     (visit or return)(3)
    |     +      ++++++++++
 
-cb: found 2 errors; run `cb explain E0402` to read more about the first
+cb: found 2 errors; run `cb explain E0701` to read more about the first

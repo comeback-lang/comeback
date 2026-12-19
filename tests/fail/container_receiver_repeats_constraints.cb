@@ -1,0 +1,15 @@
+package main
+
+type Pair[K comparable, V any] struct {
+	key K
+	val V
+}
+
+func (p Pair[K comparable, V any]) Has(key K) bool {
+	return p.key == key
+}
+
+func main() {
+	p := Pair[int, string]{key: 1, val: "a"}
+	println(p.Has(1), p.val)
+}

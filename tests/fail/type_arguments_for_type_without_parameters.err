@@ -44,9 +44,9 @@ error[E0201]: undefined name `Missing`
   at fail/type_arguments_for_type_without_parameters.cb:10:12
    |
 10 | var c Bare[Missing]
-   |            ^^^^^^^ nothing with this name is declared
+   |            ^^^^^^^ no type with this name is declared
    |
-help: check the spelling, or declare a variable with this name before this line
+help: check the spelling, or declare a type with this name
 
 error[E1404]: `Plain` takes no type arguments, but 2 were given
   at fail/type_arguments_for_type_without_parameters.cb:13:13

@@ -1,0 +1,230 @@
+// An ordered map: a binary search tree of owning pointers over any key type and any
+// value type, ordered by a function the map is given. A node owns its key, its value
+// and its two subtrees. A value is lent to the caller where it lies, or taken out with
+// its entry; nothing is copied unless the caller asks for a type that can be.
+package main
+
+type Node[K any, V any] struct {
+	key   K
+	value V
+	left  *Node[K, V]?
+	right *Node[K, V]?
+}
+
+type Tree[K any, V any] struct {
+	root *Node[K, V]?
+	size int
+	less func(K, K) bool
+}
+
+// NewTree makes an empty map that orders its keys with less.
+func NewTree[K any, V any](less sink func(K, K) bool) Tree[K, V] {
+	return Tree[K, V]{root: none, size: 0, less: less}
+}
+
+// Put stores a value under a key. The value that was there is given back.
+func (t inout Tree[K, V]) Put(key sink K, value sink V) V? {
+	cur := &t.root
+	for {
+		node := &cur or { break }
+		if t.less(key, node.key) {
+			cur = &node.left
+		} else if t.less(node.key, key) {
+			cur = &node.right
+		} else {
+			return replace(&node.value, value)
+		}
+	}
+	cur = new(Node[K, V]{key: key, value: value, left: none, right: none})
+	t.size++
+	return none
+}
+
+// With lends the value under a key to a function, and reports whether there is one.
+func (t Tree[K, V]) With(key K, use func(V)) bool {
+	cur := &t.root
+	for {
+		node := &cur or { return false }
+		if t.less(key, node.key) {
+			cur = &node.left
+		} else if t.less(node.key, key) {
+			cur = &node.right
+		} else {
+			use(node.value)
+			return true
+		}
+	}
+}
+
+// Update lends the value under a key to a function that may change it where it is.
+func (t inout Tree[K, V]) Update(key K, change func(_ inout V)) bool {
+	cur := &t.root
+	for {
+		node := &cur or { return false }
+		if t.less(key, node.key) {
+			cur = &node.left
+		} else if t.less(node.key, key) {
+			cur = &node.right
+		} else {
+			change(&node.value)
+			return true
+		}
+	}
+}
+
+// takeMin unlinks the node with the smallest key under a link and returns it. The link
+// is left with the right subtree of that node.
+func takeMin[K any, V any](link inout *Node[K, V]?) *Node[K, V]? {
+	cur := &link
+	for {
+		node := &cur or { return none }
+		if node.left == none {
+			break
+		}
+		cur = &node.left
+	}
+	least := take(&cur) or { return none }
+	cur = take(&least.right)
+	return least
+}
+
+// Take removes a key and gives its value to the caller, or none when the map has no
+// such key. The key is dropped here.
+func (t inout Tree[K, V]) Take(key K) V? {
+	cur := &t.root
+	for {
+		node := &cur or { return none }
+		if t.less(key, node.key) {
+			cur = &node.left
+		} else if t.less(node.key, key) {
+			cur = &node.right
+		} else {
+			break
+		}
+	}
+	found := take(&cur) or { return none }
+	gone := *found
+	t.size--
+	// The node that takes the place of the one that is gone: the smallest of its right
+	// subtree, when there is one, and its left subtree otherwise.
+	right := gone.right
+	next := takeMin(&right) or {
+		cur = gone.left
+		return gone.value
+	}
+	next.left = gone.left
+	next.right = right
+	cur = next
+	return gone.value
+}
+
+func walk[K any, V any](n *Node[K, V]?, visit func(K, V)) {
+	node := &n or { return }
+	walk(node.left, visit)
+	visit(node.key, node.value)
+	walk(node.right, visit)
+}
+
+// Each lends every key and value to a function, in the order of the keys.
+func (t Tree[K, V]) Each(visit func(K, V)) {
+	walk(t.root, visit)
+}
+
+// Len is the number of keys.
+func (t Tree[K, V]) Len() int { return t.size }
+
+// Get copies a value out, for the value types that can be copied.
+func Get[K any, V copyable](t Tree[K, V], key K) V? {
+	var out V? = none
+	t.With(key, func(v V) { out = v })
+	return out
+}
+
+// A value with a cleanup method, which says when it is freed.
+type Handle struct {
+	name string
+	_    nocopy
+}
+
+func (h inout Handle) cleanup() { println("  closed", h.name) }
+
+type Point struct {
+	x int
+	y int
+}
+
+type Shape interface {
+	Area() int
+}
+
+type Square struct{ side int }
+
+func (s Square) Area() int { return s.side * s.side }
+
+func main() {
+	// Numbers under strings.
+	ages := NewTree[string, int](func(a string, b string) bool { return a < b })
+	for i, name := range []string{"mia", "bo", "zed", "al", "kim"} {
+		ages.Put(name, 20+i)
+	}
+	old := ages.Put("bo", 40) or { -1 }
+	fresh := ages.Put("cy", 7) or { -1 }
+	println(old, fresh, ages.Len())
+	ages.Update("al", func(n inout int) { n++ })
+	ages.Each(func(name string, age int) { print(name, "=", age, " ") })
+	println()
+	println(Get(ages, "kim") or { 0 }, Get(ages, "nobody") or { 0 }, ages.Take("mia") or { 0 }, ages.Take("mia") or { 0 }, ages.Len())
+
+	// Slices under a struct, ordered by a function of two fields; a key in reverse order.
+	paths := NewTree[Point, []string](func(a Point, b Point) bool {
+		if a.y != b.y {
+			return a.y > b.y
+		}
+		return a.x < b.x
+	})
+	paths.Put(Point{x: 1, y: 1}, []string{"a"})
+	paths.Put(Point{x: 0, y: 2}, []string{"b", "c"})
+	paths.Put(Point{x: 0, y: 1}, []string{})
+	paths.Update(Point{x: 0, y: 1}, func(p inout []string) {
+		if len(p) == 0 {
+			println("an empty slice is lent to be written")
+		}
+	})
+	paths.Each(func(at Point, p []string) { print("(", at.x, ",", at.y, "):", len(p), " ") })
+	println()
+	taken := paths.Take(Point{x: 0, y: 2}) or { []string{} }
+	println(len(taken), taken[1], paths.Len())
+
+	// Function values and interface values under numbers.
+	ops := NewTree[int, func(int) int](func(a int, b int) bool { return a < b })
+	ops.Put(2, func(n int) int { return n * n })
+	ops.Put(1, func(n int) int { return n + 1 })
+	acc := 3
+	ops.Each(func(order int, f func(int) int) { acc = f(acc) })
+	println(acc)
+	shapes := NewTree[int, Shape](func(a int, b int) bool { return a < b })
+	shapes.Put(1, Square{side: 2})
+	shapes.Put(0, Square{side: 5})
+	shapes.With(0, func(s Shape) { println(s.Area()) })
+
+	// Values with a cleanup method: one is replaced and comes back, one is taken out,
+	// and the rest is freed with the map.
+	files := NewTree[string, Handle](func(a string, b string) bool { return a < b })
+	files.Put("m", Handle{name: "m1"})
+	files.Put("d", Handle{name: "d1"})
+	files.Put("t", Handle{name: "t1"})
+	files.Put("a", Handle{name: "a1"})
+	println("replacing m")
+	before := files.Put("m", Handle{name: "m2"})
+	if h := &before {
+		println("had", h.name)
+	}
+	println("taking d")
+	took := files.Take("d") or { Handle{name: "none"} }
+	println("took", took.name, "of", files.Len()+1)
+	println("taking nothing")
+	if gone := files.Take("zz") {
+		println("unexpected", gone.name)
+	}
+	println("end of main")
+}

@@ -7,7 +7,7 @@ error[E1403]: `Tags` does not satisfy `comparable`
 30 |     byTags Set[Tags]
    |                ^^^^ `Tags` cannot be compared with `==`
    |
-note: slices and maps have no `==`, and neither has a struct or an array that holds one
+note: a `Tags` holds a slice in its field `all`, and slices and maps have no `==`
 
 error[E1403]: `[]Tree` does not satisfy `comparable`
   at fail/type_argument_names_type_being_declared.cb:44:12

@@ -431,11 +431,22 @@ func (c *checker) noSuchNameInParam(node int32, t types.Type, name string) {
 			sig = have
 		}
 	}
+	// A selector that is not called names a field: no method value is taken through a
+	// type parameter either.
+	called := false
+	if src, end := c.tree.File.Text, c.span(node).End; end <= len(src) {
+		called = strings.HasPrefix(strings.TrimLeft(src[end:], " \t"), "(")
+	}
 	switch similar, found := closest(name, listed); {
 	case field:
 		d.Message = "`" + c.text(node) + "` reads a field through the type parameter `" + p + "`"
 		d.Primary.Text = "a field is never reached through a type parameter"
 		d.Notes = []string{"a constraint lists types and methods, and no fields: the types `" + p + "` stands for today have a field `" + name + "`, and nothing holds a later one to it (as in Go)"}
+		d.Help = []string{"list a method in the constraint that returns the field, and call that; or take the struct type itself as the parameter, where the function needs no other"}
+	case !called && !method && !found:
+		d.Message = "`" + c.text(node) + "` reads a field through the type parameter `" + p + "`"
+		d.Primary.Text = "a field is never reached through a type parameter"
+		d.Notes = []string{"a constraint lists types and methods, and no fields: `" + p + "` stands for every type its constraint admits, and the function is checked once, for all of them"}
 		d.Help = []string{"list a method in the constraint that returns the field, and call that; or take the struct type itself as the parameter, where the function needs no other"}
 	case found:
 		d.Fixes = []diag.Fix{{Span: c.span(n.B), Replacement: similar, Text: "the constraint lists a method with a similar name"}}
@@ -1122,6 +1133,11 @@ func (c *checker) elementsOnly(list int32) {
 			continue
 		}
 		x := c.expr(e)
+		if x.mode == modeNone {
+			// The type of the literal would have said which optional: its type was
+			// reported, and `none` is not asked for one on top.
+			continue
+		}
 		c.single(&x)
 		c.defaultType(&x)
 	}

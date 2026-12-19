@@ -419,6 +419,7 @@ func (c *checker) instances() {
 		top = int32(i)
 	}
 	endless := false
+	c.deepSeen = false
 	for top >= 0 && !endless {
 		index := queue[top]
 		top = above[top]
@@ -436,6 +437,13 @@ func (c *checker) instances() {
 			entry[li] = int32(len(c.info.Funcs) - 1)
 		}
 		c.depending(index)
+		if c.deepSeen {
+			// A method of a value that the body stores in an interface names a type
+			// past the limit in its signature. It was reported; the instances that
+			// follow would each store a deeper value, without end.
+			endless = true
+			break
+		}
 		for _, node := range asked[gfi] {
 			target := c.info.Inst[node] - 1
 			if e := c.info.Funcs[target]; e.Open {
@@ -466,7 +474,7 @@ func (c *checker) instances() {
 		}
 		made := T.NumInstances()
 		c.formed(index, within[gfi])
-		if c.tooDeepType(c.askedRoot(index), made) {
+		if c.tooDeepTypeIn(index, made) {
 			break
 		}
 		queue = c.takeWanted(queue, index)
@@ -924,7 +932,17 @@ func (c *checker) depending(index int32) {
 	c.depends = saved
 	for _, kept := range c.paramStored {
 		if kept.from == g.Object {
-			c.stores(T.Subst(kept.typ, from, inst.TArgs))
+			// The type is made here, and its methods are asked for after. Those of
+			// a type past the limit are not: the type is the body's, and the pass
+			// over the instances reports it where it stands, by the call that grows
+			// or by the body, and not as the signature of one of the methods.
+			held := T.Subst(kept.typ, from, inst.TArgs)
+			if len(T.Deep()) > 0 {
+				return
+			}
+			c.following = index + 1
+			c.stores(held)
+			c.following = 0
 		}
 	}
 }

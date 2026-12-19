@@ -1,0 +1,200 @@
+// A singly linked list of owning pointers over any element type. Every node owns its
+// value and the next node, so the list is freed with its head, front to back, and a
+// value that is taken out belongs to the caller. The same code holds numbers, strings,
+// slices, values with a cleanup method, function values and interface values.
+package main
+
+type Node[T any] struct {
+	value T
+	next  *Node[T]?
+}
+
+type List[T any] struct {
+	head *Node[T]?
+	size int
+}
+
+// Push puts a value in front. The list takes the value over.
+func (l inout List[T]) Push(v sink T) {
+	rest := take(&l.head)
+	l.head = new(Node[T]{value: v, next: rest})
+	l.size++
+}
+
+// Append walks to the last link and stores a new node in it.
+func (l inout List[T]) Append(v sink T) {
+	cur := &l.head
+	for {
+		node := &cur or { break }
+		cur = &node.next
+	}
+	cur = new(Node[T]{value: v, next: none})
+	l.size++
+}
+
+// Pop takes the first value out and gives it to the caller, or none from an empty
+// list.
+func (l inout List[T]) Pop() T? {
+	first := take(&l.head) or { return none }
+	node := *first
+	l.head = node.next
+	l.size--
+	return node.value
+}
+
+// Len is the number of values.
+func (l List[T]) Len() int { return l.size }
+
+// Each lends every value to a function, first to last.
+func (l List[T]) Each(visit func(T)) {
+	cur := &l.head
+	for {
+		node := &cur or { break }
+		visit(node.value)
+		cur = &node.next
+	}
+}
+
+// Update lends every value to a function that may change it where it is.
+func (l inout List[T]) Update(change func(_ inout T)) {
+	cur := &l.head
+	for {
+		node := &cur or { break }
+		change(&node.value)
+		cur = &node.next
+	}
+}
+
+// Reverse turns the links around. Every node moves from one list to the other: no
+// value is copied, whatever its type.
+func (l inout List[T]) Reverse() {
+	var done *Node[T]? = none
+	rest := take(&l.head)
+	for {
+		node := rest or { break }
+		rest = take(&node.next)
+		node.next = done
+		done = node
+	}
+	l.head = done
+}
+
+// RemoveIf unlinks the first value a function accepts, and reports whether there was
+// one. The value is dropped where it is unlinked.
+func (l inout List[T]) RemoveIf(match func(T) bool) bool {
+	cur := &l.head
+	for {
+		node := &cur or { return false }
+		if match(node.value) {
+			break
+		}
+		cur = &node.next
+	}
+	gone := take(&cur) or { return false }
+	cur = take(&gone.next)
+	l.size--
+	return true
+}
+
+// Has asks for a type whose values can be compared: it is a function of its own, so
+// the list itself holds any type.
+func Has[T comparable](l List[T], v T) bool {
+	found := false
+	l.Each(func(x T) {
+		if x == v {
+			found = true
+		}
+	})
+	return found
+}
+
+// Sum adds up a list of numbers.
+func Sum[T ~int | ~float64](l List[T]) T {
+	var total T
+	l.Each(func(x T) { total += x })
+	return total
+}
+
+// A value with a cleanup method, which says when it is freed.
+type Handle struct {
+	name string
+	_    nocopy
+}
+
+func (h inout Handle) cleanup() { println("  closed", h.name) }
+
+type Shape interface {
+	Area() int
+}
+
+type Square struct{ side int }
+
+func (s Square) Area() int { return s.side * s.side }
+
+type Strip struct{ cells []int }
+
+func (s Strip) Area() int { return len(s.cells) }
+
+func main() {
+	// Numbers.
+	nums := List[int]{}
+	for i := 1; i <= 4; i++ {
+		nums.Push(i)
+	}
+	nums.Append(10)
+	nums.Reverse()
+	nums.Update(func(n inout int) { n *= 2 })
+	print(nums.Len(), ":")
+	nums.Each(func(n int) { print(" ", n) })
+	println()
+	println(Sum(nums), Has(nums, 20), Has(nums, 3), nums.RemoveIf(func(n int) bool { return n > 4 }), nums.Len())
+
+	// Strings.
+	words := List[string]{}
+	words.Append("a")
+	words.Append("list")
+	words.Push("such")
+	words.Each(func(w string) { print(w, " ") })
+	println(Has(words, "list"), Has(words, "tree"))
+
+	// Slices: each element owns its storage, and is changed where it lies.
+	rows := List[[]int]{}
+	rows.Append([]int{1})
+	rows.Append([]int{2, 3})
+	rows.Update(func(r inout []int) { r[len(r)-1] *= 7 })
+	rows.Each(func(r []int) { print(len(r), " ") })
+	first := rows.Pop() or { []int{} }
+	second := rows.Pop() or { []int{} }
+	println(first[0], second[1], rows.Len())
+
+	// Function values.
+	steps := List[func(int) int]{}
+	steps.Append(func(n int) int { return n + 1 })
+	steps.Append(func(n int) int { return n * 10 })
+	total := 2
+	steps.Each(func(f func(int) int) { total = f(total) })
+	println(total)
+
+	// Interface values.
+	shapes := List[Shape]{}
+	shapes.Append(Square{side: 3})
+	shapes.Append(Strip{cells: []int{1, 2}})
+	area := 0
+	shapes.Each(func(s Shape) { area += s.Area() })
+	println(area, shapes.RemoveIf(func(s Shape) bool { return s.Area() == 2 }), shapes.Len())
+
+	// Values with a cleanup method: one is taken out and lives on, one is unlinked and
+	// freed there, and the rest is freed with the list, front to back.
+	handles := List[Handle]{}
+	handles.Append(Handle{name: "one"})
+	handles.Append(Handle{name: "two"})
+	handles.Append(Handle{name: "three"})
+	handles.Append(Handle{name: "four"})
+	kept := handles.Pop() or { Handle{name: "none"} }
+	println("removing")
+	println(handles.RemoveIf(func(h Handle) bool { return h.name == "three" }))
+	println("replacing")
+	handles = List[Handle]{}
+	handles.Push(Handle{name: "five"})
+	println("end of main, with", kept.name, "and", handles.Len())
+}

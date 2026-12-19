@@ -1,0 +1,73 @@
+error[E0701]: `less` cannot be given to field `less` of `Sorter[T]`: that would move it out of the parameter `less`, which the caller lent
+  at fail/container_function_and_element_kept.cb:10:39
+   |
+ 9 | func NewSorter[T any](less func(T, T) bool) Sorter[T] {
+   |                       ~~~~ `less` is declared in the default mode, which borrows it from the caller
+10 |     return Sorter[T]{items: []T{}, less: less}
+   |                                          ^^^^ a function that is lent to be called stays with the caller
+   |
+note: a function parameter in the default mode is lent for the call. It may be any function, also one that changes what it captured, which is why `less` is a `mutating func(T, T) bool` here
+note: a function value is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to take the caller's function over, declare the parameter `sink`: its type is then the one that is written
+   |
+ 9 | func NewSorter[T any](less sink func(T, T) bool) Sorter[T] {
+   |                            ++++
+
+error[E0801]: `&` cannot be used here
+  at fail/container_function_and_element_kept.cb:15:9
+   |
+15 |     return &s.items[0]
+   |            ^ this would be a pointer to `s.items[0]`, a place that something else owns
+   |
+note: comeback has no pointers to variables, fields or elements: a `*T` owns a value that lives on the heap, and is made with `new`
+note: `&` lends a place for a call or to a local variable, and what is lent does not outlive either: a function cannot return it
+help: to hand out the value itself, declare the result `T` and return `s.items[0]`: a value of a copy type is copied, and one of a move type is cloned, or taken out with `replace`
+help: to let the caller use the value where it is, take a function and call it with the place: `use(s.items[0])` for a parameter `use func(T)`, or `change(&s.items[0])` for `change func(_ inout T)`
+
+error[E0801]: `&` cannot be used here
+  at fail/container_function_and_element_kept.cb:22:9
+   |
+22 |     return &s.items[i]
+   |            ^ this would be a pointer to `s.items[i]`, a place that something else owns
+   |
+note: comeback has no pointers to variables, fields or elements: a `*T` owns a value that lives on the heap, and is made with `new`
+note: `&` lends a place for a call or to a local variable, and what is lent does not outlive either: a function cannot return it
+help: to hand out the value itself, declare the result `T?` and return `s.items[i]`: a value of a copy type is copied, and one of a move type is cloned, or taken out with `replace`
+help: to let the caller use the value where it is, take a function and call it with the place: `use(s.items[i])` for a parameter `use func(T)`, or `change(&s.items[i])` for `change func(_ inout T)`
+
+error[E0701]: `v` cannot be returned: that would move it out of the variable `v`, which the function literal captured
+  at fail/container_function_and_element_kept.cb:28:27
+   |
+28 |     return func() T { return v }
+   |                              ^ a `T` is moved, not copied
+   |
+note: `T` stands for any type its constraint admits, and its constraint does not say `copyable`, so a `T` is moved: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: a function literal may be called more than once, so it cannot give away what it captured: the second call would find nothing
+help: let the constraint say what is needed: with `T copyable` a `T` is copied, and with `T cloneable` a copy of its own is made by `clone(v)`
+
+error[E0701]: `v` cannot be captured by a function literal that escapes: that would move it out of the parameter `v`, which the caller lent
+  at fail/container_function_and_element_kept.cb:28:27
+   |
+27 | func Const[T any](v T) func() T {
+   |                   ~ `v` is declared in the default mode, which borrows it from the caller
+28 |     return func() T { return v }
+   |                              ^ a `T` is moved, not copied
+   |
+note: `T` stands for any type its constraint admits, and its constraint does not say `copyable`, so a `T` is moved: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to take the caller's value over, declare the parameter `sink`
+help: let the constraint say what is needed: with `T copyable` the literal captures a copy, and with `T cloneable` a copy of its own is made before the literal, by `mine := clone(v)`
+
+error[E0410]: `cur` is assigned, but `cur` is a borrow that cannot be written through
+  at fail/container_function_and_element_kept.cb:47:3
+   |
+43 |     cur := &c.head
+   |     ~~~ `cur` borrows from the receiver `c`, which the caller lent for reading
+  ...
+47 |         cur = link.next
+   |         ^^^ this would change what `cur` only reads
+   |
+note: what can be done through a borrow or a window is what can be done to the place it was made from
+help: to make `cur` borrow another place from here on, lend it that place: `cur = &...`. Without `&` an assignment writes to the place that `cur` borrows
+help: to change what the caller lent, declare the receiver `c` in the mode `inout`
+
+cb: found 6 errors; run `cb explain E0701` to read more about the first

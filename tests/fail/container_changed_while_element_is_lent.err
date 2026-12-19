@@ -1,0 +1,55 @@
+error[E0810]: `s` is changed while it is borrowed
+  at fail/container_changed_while_element_is_lent.cb:59:4
+   |
+57 |     for v := range &s {
+   |     ~~~~~~~~~~~~~~~~~~~ the borrow is used here, after that
+   |                    ~~ `s` is borrowed here
+58 |         if !t.Contains(v) {
+59 |             delete(s, v)
+   |             ^^^^^^^^^^^^ `s` is changed here
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use the borrow for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0812]: `rows` is lent for reading while a function literal captures it for writing
+  at fail/container_changed_while_element_is_lent.cb:68:2
+   |
+68 |     rows.Each(func(r []int) {
+   |     ^^^^ `rows` is lent for reading here
+   |               ~~~~~~~~~~~~~~~ the function literal is used here, by the same statement
+69 |         rows.Push([]int{len(r)})
+   |         ~~~~ the function literal writes `rows` here
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: a function literal that is only called, or lent to a call, borrows the variables it uses from the function around it: from where the literal is written to the last use of the function value
+help: the call takes the function literal while `rows` is lent to it, so the literal cannot use `rows`: let it work on what the call hands it, gather in a variable of its own what is to be done, and do that to `rows` after the call
+
+error[E0810]: `rows` is lent for writing while `first` borrows from it
+  at fail/container_changed_while_element_is_lent.cb:72:2
+   |
+71 |     first := &rows.head or { return }
+   |               ~~~~~~~~~~~~~~~~~~~~~~~ `first` borrows from `rows` here
+72 |     rows.Push([]int{3})
+   |     ^^^^ `rows` is lent for writing here: the call may change it
+73 |     println(len(first.value))
+   |                 ~~~~~~~~~~~ `first` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `first` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `names` is lent for writing while it is borrowed
+  at fail/container_changed_while_element_is_lent.cb:77:3
+   |
+76 |     for n := range &names {
+   |     ~~~~~~~~~~~~~~~~~~~~~~~ the borrow is used here, after that
+   |                    ~~~~~~ `names` is borrowed here
+77 |         names.Add(n + n)
+   |         ^^^^^ `names` is lent for writing here: the call may change it
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use the borrow for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+cb: found 4 errors; run `cb explain E0810` to read more about the first

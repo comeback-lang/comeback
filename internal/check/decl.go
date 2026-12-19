@@ -261,7 +261,7 @@ func (c *checker) collectMethod(fi int32) {
 			})
 			return
 		}
-		c.undefined(base)
+		c.undefinedType(base)
 		return
 	}
 	c.info.Ref[base] = obj
@@ -1549,7 +1549,7 @@ func (c *checker) nameAsType(list int32, i int, failure int32, what string) int3
 	if _, known := later(name); known || name == "init" || name == "nil" || c.lookup(name) != 0 || c.byDot(name) {
 		return 0
 	}
-	if _, kind, found := c.similar(name); found && kind == "type" && name != "err" {
+	if _, kind, found := c.similar(name, false); found && kind == "type" && name != "err" {
 		return 0 // a type whose name is misspelled
 	}
 	at := c.span(ident)
@@ -1699,7 +1699,7 @@ func (c *checker) typeOf(node int32) types.Type {
 		}
 		if q := n.A; c.tree.Node(q).Kind == syntax.NodeIdent {
 			if obj := c.lookup(c.tree.Name(q)); obj == 0 {
-				c.undefined(q)
+				c.undefinedType(q)
 				return types.Invalid
 			} else if at := c.info.Objects[obj].Ident; at != 0 {
 				c.info.Objects[obj].Used = true
@@ -1713,7 +1713,7 @@ func (c *checker) typeOf(node int32) types.Type {
 		name := c.tree.Name(node)
 		obj := c.lookup(name)
 		if obj == 0 {
-			c.undefined(node)
+			c.undefinedType(node)
 			return types.Invalid
 		}
 		c.info.Ref[node] = obj

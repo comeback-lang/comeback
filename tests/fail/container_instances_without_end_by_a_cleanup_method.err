@@ -1,0 +1,14 @@
+error[E1407]: `Box` is asked for with a type argument that is more than 64 types deep
+  at fail/container_instances_without_end_by_a_cleanup_method.cb:18:7
+   |
+10 | func (b inout Box[T]) cleanup() {
+   |                       ~~~~~~~ the body of `cleanup` makes an instance of `Box` that is deeper than the one the method belongs to
+  ...
+18 |     b := Box[int]{}
+   |          ^^^^^^^^ this asks for the method `cleanup` of an instance of `Box`, which asks for the same method of a deeper one each time
+   |
+note: the instance that passed the limit is `Box[Box[Box[Box[Box[Box[Box[ ... ]]]]]]]]]]]]]]]]]]]]]]]]]]]]`
+note: one `cleanup` is made for each instance of `Box` that the program makes a value of, since it runs wherever such a value dies; a body that makes a deeper instance then asks for the method of that one, and so on without end
+help: make no instance of `Box` in `cleanup` whose type argument is the type of the receiver or holds it
+
+cb: found 1 error; run `cb explain E1407` to read more about it

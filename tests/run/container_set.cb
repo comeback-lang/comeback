@@ -1,0 +1,137 @@
+// A set in the shape of `collection/set`: a map from the elements to nothing, with
+// methods. It is a map, so `len`, `range`, `delete` and `clear` work on it, the zero
+// set is empty and can be written to, and it iterates in the order of insertion. An
+// element given to `Add` belongs to the set. `Difference` uses its receiver up and
+// reuses its map, so it works for every element type and copies nothing.
+package main
+
+type Set[E comparable] map[E]struct{}
+
+// Kept is what `Of` asks of the elements it is lent: it keeps a clone of each.
+type Kept interface {
+	comparable
+	cloneable
+}
+
+// Of makes a set of the values it is lent.
+func Of[E Kept](vs ...E) Set[E] {
+	s := Set[E]{}
+	for i := range vs {
+		s[clone(vs[i])] = struct{}{}
+	}
+	return s
+}
+
+// Add puts a value into the set, and reports whether it was new. A value that was
+// there already is dropped.
+func (s inout Set[E]) Add(v sink E) bool {
+	if s.Contains(v) {
+		return false
+	}
+	s[v] = struct{}{}
+	return true
+}
+
+// Contains reports whether the set holds a value.
+func (s Set[E]) Contains(v E) bool {
+	_ = s[v] or { return false }
+	return true
+}
+
+// Len is the number of elements.
+func (s Set[E]) Len() int { return len(s) }
+
+// Difference is the receiver without the elements of t. It uses the receiver up.
+func (s sink Set[E]) Difference(t Set[E]) Set[E] {
+	for v := range &t {
+		delete(s, v)
+	}
+	return s
+}
+
+// Subset reports whether every element of s is in t.
+func (s Set[E]) Subset(t Set[E]) bool {
+	for v := range &s {
+		if !t.Contains(v) {
+			return false
+		}
+	}
+	return true
+}
+
+type Shape interface {
+	Area() int
+}
+
+type Square struct{ side int }
+
+func (s Square) Area() int { return s.side * s.side }
+
+type Circle struct{ r int }
+
+func (c Circle) Area() int { return 3 * c.r * c.r }
+
+// A value with a cleanup method, which says when it is freed. It is compared by its
+// name.
+type Handle struct {
+	name string
+}
+
+func (h inout Handle) cleanup() { println("  closed", h.name) }
+
+type Suit enum { Clubs; Hearts; Spades }
+
+func main() {
+	// Numbers: a set is a map.
+	odd := Of(1, 3, 5, 7, 3)
+	small := Of(1, 2, 3)
+	println(odd.Len(), len(odd), odd.Add(9), odd.Add(9), odd.Contains(5), odd.Contains(2))
+	for n := range odd {
+		print(n, " ")
+	}
+	println()
+	delete(odd, 1)
+	println(small.Subset(odd), Of(3).Subset(odd), odd.Len())
+	rest := clone(odd).Difference(small)
+	println(rest.Len(), odd.Len(), rest.Contains(3), odd.Contains(3))
+	clear(odd)
+	println(odd.Len())
+
+	// The zero set is empty and can be written to.
+	var words Set[string]
+	println(words.Len(), words.Add("b"), words.Add("a"), words.Add("b"))
+	for w := range words {
+		print(w, " ")
+	}
+	println()
+
+	// Members of an enum, and interface values, which are compared by what they hold.
+	suits := Of(Hearts, Clubs)
+	println(suits.Contains(Clubs), suits.Contains(Spades))
+	shapes := Set[Shape]{}
+	println(shapes.Add(Square{side: 2}), shapes.Add(Circle{r: 2}), shapes.Add(Square{side: 2}))
+	var sq Shape = Square{side: 2}
+	println(shapes.Contains(sq), shapes.Len())
+	area := 0
+	for s := range &shapes {
+		area += s.Area()
+	}
+	println(area)
+
+	// Values with a cleanup method: one that the set has already is dropped by `Add`,
+	// one is dropped by `delete`, the rest by `Difference` and with the sets.
+	open := Set[Handle]{}
+	open.Add(Handle{name: "a"})
+	open.Add(Handle{name: "b"})
+	open.Add(Handle{name: "c"})
+	println("adding b again")
+	println(open.Add(Handle{name: "b"}))
+	println("deleting a")
+	probe := Handle{name: "a"}
+	delete(open, probe)
+	println("difference")
+	shut := Set[Handle]{}
+	shut.Add(Handle{name: "c"})
+	left := open.Difference(shut)
+	println("end of main, with", left.Len())
+}

@@ -17,7 +17,7 @@ error[E1403]: `K` does not satisfy `comparable`
 17 | func Kept[K ~struct{ next K? }, S Set[K]]() {}
    |                                       ^ `K` may stand for a type that cannot be compared with `==`
    |
-note: a type parameter is a type argument where its own constraint admits no type that the constraint asked for refuses
+note: `K` is a type parameter: it stands for every type its own constraint admits, and `comparable` refuses some of those
 help: give `K` the constraint `comparable`, alone or embedded in the interface that constrains it
 
 cb: found 2 errors; run `cb explain E0425` to read more about the first

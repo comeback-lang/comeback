@@ -8,14 +8,15 @@ import (
 )
 
 const (
-	operations = "Generics: operations on a value of a type parameter"
-	bodies     = "Generics: what ownership means in a body over a type parameter"
-	reading    = "Generics: how a generic body is read"
-	instances  = "Generics: instances of functions"
-	inference  = "Generics: type arguments worked out from a call"
-	expected   = "Generics: what a call expects of a function that is passed"
-	gentypes   = "Generics: types with type parameters and their methods"
-	returnable = "Generics: `returnable`, the constraint that admits result types"
+	operations     = "Generics: operations on a value of a type parameter"
+	bodies         = "Generics: what ownership means in a body over a type parameter"
+	reading        = "Generics: how a generic body is read"
+	instances      = "Generics: instances of functions"
+	inference      = "Generics: type arguments worked out from a call"
+	expected       = "Generics: what a call expects of a function that is passed"
+	gentypes       = "Generics: types with type parameters and their methods"
+	returnable     = "Generics: `returnable`, the constraint that admits result types"
+	exitContainers = "Generics: the containers of the exit"
 )
 
 // A bodyRule is one rule on the body of a function with type parameters, with the uses
@@ -625,6 +626,62 @@ var typeRules = []bodyRule{
 	},
 }
 
+// containerRules has a row for each thing the three containers of the exit must show:
+// a list on owning pointers, an ordered map with a comparator and a set that is a map,
+// each used with numbers, strings, slices where they can be, values with a cleanup
+// method, function values and interface values.
+var containerRules = []bodyRule{
+	{
+		section: exitContainers, rule: "A container holds any element type, copy types and move types alike, and what it is given belongs to it",
+		accepts: []use{{"container_list", "func (l inout List[T]) Push(v sink T) {"}, {"container_tree", "func (t inout Tree[K, V]) Put(key sink K, value sink V) V? {"}, {"container_set", "func (s inout Set[E]) Add(v sink E) bool {"}},
+		fails:   []string{"container_value_used_after_move_into"},
+	},
+	{
+		section: exitContainers, rule: "An element is lent where it lies, for reading and for writing, and the container is not changed meanwhile",
+		accepts: []use{{"container_list", "func (l inout List[T]) Update(change func(_ inout T)) {"}, {"container_tree", "func (t Tree[K, V]) With(key K, use func(V)) bool {"}, {"container_set", "for s := range &shapes {"}},
+		fails:   []string{"container_changed_while_element_is_lent"},
+	},
+	{
+		section: exitContainers, rule: "An element leaves a container by a move, and is copied out only by a function that asks for `copyable`",
+		accepts: []use{{"container_list", "func (l inout List[T]) Pop() T? {"}, {"container_tree", "func (t inout Tree[K, V]) Take(key K) V? {"}, {"container_tree", "func Get[K any, V copyable](t Tree[K, V], key K) V? {"}},
+		fails:   []string{"container_element_copied_out"},
+	},
+	{
+		section: exitContainers, rule: "What a container holds is freed with it, in order, once: a value with a cleanup method that is taken out lives on, and one that is unlinked or replaced is freed there",
+		accepts:     []use{{"container_list", "kept := handles.Pop() or { Handle{name: \"none\"} }"}, {"container_tree", "before := files.Put(\"m\", Handle{name: \"m2\"})"}, {"container_set", "left := open.Difference(shut)"}},
+		onlyAccepts: "freeing is not written by the program, so no program can get it wrong: the run cases print each cleanup, and the sanitizer suite runs them with its leak checker",
+	},
+	{
+		section: exitContainers, rule: "A function over a container asks of the element type only what it uses: `comparable`, `copyable`, a type set, or both of two constraints",
+		accepts: []use{{"container_list", "func Has[T comparable](l List[T], v T) bool {"}, {"container_list", "func Sum[T ~int | ~float64](l List[T]) T {"}, {"container_set", "func Of[E Kept](vs ...E) Set[E] {"}},
+		fails:   []string{"container_element_copied_out"},
+	},
+	{
+		section: exitContainers, rule: "A set is a map: `len`, `range`, `delete`, `clear` and `clone` work on it, the zero set can be written to, and an operation that makes a new set uses its receiver up",
+		accepts: []use{{"container_set", "rest := clone(odd).Difference(small)"}, {"container_set", "var words Set[string]"}, {"container_set", "delete(odd, 1)"}},
+		fails:   []string{"container_value_used_after_move_into"},
+	},
+	{
+		section: exitContainers, rule: "The mistakes that a first container brings are told by what they are: a name that no type has, a function or an element that is kept though it is lent, a type that does not fit, a literal that uses what its call lends",
+		accepts: []use{{"container_tree", "func NewTree[K any, V any](less sink func(K, K) bool) Tree[K, V] {"}, {"container_tree", "cur = &node.left"}},
+		fails: []string{
+			"container_receiver_repeats_constraints", "container_names_that_no_type_has", "container_function_and_element_kept",
+			"container_types_that_do_not_fit", "container_value_of_a_type_parameter_given_away", "container_literal_uses_what_the_call_lends",
+		},
+	},
+	{
+		section: exitContainers, rule: "A method whose body makes a deeper instance of its own type is refused when the program asks for it through an interface value or as a cleanup method: the instances would have no end. A signature that names a deeper instance is accepted",
+		accepts: []use{{"gentype_constraints", "func (l List[T]) Wrap() List[List[T]] {"}},
+		fails:   []string{"container_instances_without_end_by_a_stored_value", "container_instances_without_end_by_a_cleanup_method", "container_instances_without_end_by_two_types"},
+	},
+}
+
+// TestEveryRuleOnContainersHasItsCases checks the table of the containers in the same
+// way as the tables above, with the cases named `container_`.
+func TestEveryRuleOnContainersHasItsCases(t *testing.T) {
+	rulesHaveTheirCases(t, containerRules, "container_", "of the containers")
+}
+
 // genericNamed lists the must-fail cases that the tables of generics name, for the
 // tables of earlier milestones: a case on a generic body or on an instance may end in
 // a code of one of their families.
@@ -651,6 +708,11 @@ func genericNamed() map[string]bool {
 		}
 	}
 	for _, r := range typeRules {
+		for _, name := range r.fails {
+			named[name] = true
+		}
+	}
+	for _, r := range containerRules {
 		for _, name := range r.fails {
 			named[name] = true
 		}

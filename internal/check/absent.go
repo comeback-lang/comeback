@@ -1640,6 +1640,8 @@ func (c *checker) noZero(at int32, t types.Type, what string, label string, help
 	// The closed enum that leaves the type without one, when that is the reason.
 	enum := types.Invalid
 	switch k := T.Under(t); {
+	case T.IsParam(t):
+		why = "`" + c.typeName(t) + "` stands for every type its constraint admits, and some of those have no zero value: an owning pointer, a function value, an interface value. The function is checked once, for all of them"
 	case c.isEnum(t):
 		enum = t
 		why = "the zero value of a closed enum is the member with the value 0, and `" + c.typeName(t) + "` has none"
@@ -1679,6 +1681,12 @@ func (c *checker) noZero(at int32, t types.Type, what string, label string, help
 		Primary: diag.Label{Span: c.span(at), Text: label},
 		Notes:   []string{why},
 		Help:    []string{help},
+	}
+	if T.IsParam(t) {
+		d.Message = what + " needs a value: `" + c.typeName(t) + "` may stand for a type that has no zero value"
+		if label, found := c.declaredParam(t); found {
+			d.Related = append(d.Related, label)
+		}
 	}
 	if enum != types.Invalid {
 		if enum != t {

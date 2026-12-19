@@ -1,0 +1,22 @@
+package main
+
+type List[T any] struct {
+	items []T
+}
+
+// The body stores a deeper instance in an interface value, so the methods of that
+// instance are made, `Wrap` among them: instances without end. `Deeper` names a
+// deeper instance in its signature, which is no mistake by itself.
+func (l List[T]) Wrap() any {
+	return List[List[T]]{items: []List[T]{}}
+}
+
+func (l List[T]) Deeper() List[List[T]] {
+	return List[List[T]]{items: []List[T]{}}
+}
+
+func main() {
+	l := List[int]{items: []int{}}
+	a := l.Wrap()
+	_ = a
+}

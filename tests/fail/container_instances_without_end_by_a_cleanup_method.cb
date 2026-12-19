@@ -1,0 +1,20 @@
+package main
+
+type Box[T any] struct {
+	v T?
+	_ nocopy
+}
+
+// A cleanup method is made for every instance that the program makes a value of,
+// and this one makes a value of a deeper instance.
+func (b inout Box[T]) cleanup() {
+	inner := Box[Box[T]]{}
+	if _ := &inner.v {
+		println("holds")
+	}
+}
+
+func main() {
+	b := Box[int]{}
+	println(b.v or { 0 })
+}

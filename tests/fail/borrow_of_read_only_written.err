@@ -7,6 +7,7 @@ error[E0410]: `h` is assigned, but `h` is a borrow that cannot be written throug
    |     ^ this would change what `h` only reads
    |
 note: what can be done through a borrow or a window is what can be done to the place it was made from
+help: to make `h` borrow another place from here on, lend it that place: `h = &...`. Without `&` an assignment writes to the place that `h` borrows
 help: to change what the caller lent, declare the parameter `c` in the mode `inout`
 
 cb: found 1 error; run `cb explain E0410` to read more about it

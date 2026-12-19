@@ -2399,7 +2399,9 @@ func (c *checker) returnStmt(node int32) {
 				context = "result " + strconv.Itoa(i+1) + " of " + f.shown()
 			}
 			c.expects(c.tree.ListAt(n.A, i), c.info.Objects[f.Results[i]].Type, context)
+			c.returning, c.returningTo = c.strip(c.tree.ListAt(n.A, i)), c.info.Objects[f.Results[i]].Type
 			x := c.expr(c.tree.ListAt(n.A, i))
+			c.returning, c.returningTo = 0, types.Invalid
 			before := x
 			c.assign(&x, c.info.Objects[f.Results[i]].Type, context, c.resultNode(c.fn, i))
 			c.noWindow(x, "returned")

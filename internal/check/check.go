@@ -871,6 +871,22 @@ type checker struct {
 	// deepSaid holds the types with type parameters that were reported for an instance
 	// with a type argument past the limit.
 	deepSaid map[types.Type]bool
+	// deepSeen says that a type argument passed the limit since the flag was last
+	// lowered, reported or not: the pass over the instances ends on it, since every
+	// instance that follows would ask for a deeper one.
+	deepSeen bool
+	// unmetSaid holds, for a type parameter used as a type argument that does not
+	// satisfy the constraint of the type parameter it stands for, that the pair was
+	// reported: the first in the upper half of the key, the second in the lower.
+	unmetSaid map[int64]bool
+	// following is one more than the instance whose body the pass over the instances
+	// is following for what it stores in interfaces, and 0 outside of that.
+	following int32
+	// returning is the value of a `return` while it is checked, and returningTo the
+	// type of the result it is returned as: a report on the value may speak of what
+	// the function promises.
+	returning   int32
+	returningTo types.Type
 	// listed is the selector that a list of type arguments follows, while it is
 	// checked, as `c.Scale` in `c.Scale[float64]`. Where it selects a method with type
 	// parameters of its own, heldRecv and heldSel keep the value it was selected on
@@ -1137,7 +1153,7 @@ func checkAll(tree syntax.Tree, packages []Package, imports []Import, goal int, 
 	copy(nodes, tree.Nodes)
 	tree.Nodes = nodes
 	tree.Names = tree.Names.Clone()
-	c := checker{tree: tree, fn: -1, enums: map[int32][]int32{}, bases: map[int32]types.Type{}, circled: map[int32]bool{}, basing: map[int32]bool{}, importOf: map[int32]int32{}, refusedName: map[int32]bool{}, copiedPlace: map[int32]bool{}, unsure: map[int32]bool{}, uses: map[int32][]int32{}, broken: map[int32]bool{}, embedded: map[int32]bool{}, namedAs: map[int32]types.Type{}, stored: map[types.Type]bool{}, indirectUse: map[edge]bool{}, cleanupUse: map[edge]types.Type{}, funcOf: map[types.Type]int32{}, methodOf: map[methodAs]int32{}, partial: map[int32][]types.Type{}, infersLater: []inferCheck{}, litFor: map[int32]string{}, wantOpen: []types.Type{}, refused: map[string]bool{}, bound: map[int32]operand{}, windowLent: map[int32]source.Span{}, loopLent: map[int32]source.Span{}, kept: map[int32]source.Span{}, asValue: map[int32]bool{}, rebinds: map[int32]map[string]int32{}, assignedAgain: map[int32]bool{}, refusedAgain: map[int32]bool{}, windowGiven: map[int32]bool{}, standGiven: map[int32]string{}, standPlace: map[int32]string{}, placed: map[int32]int32{}, externs: map[string]int32{}, paramGroup: map[int32]int32{}, markNoName: map[int32]int32{}, leftOut: map[string]bool{}, leftLocal: map[string]bool{}, leftMethods: map[string]bool{}, leftSel: map[int32]bool{}, afterName: map[int32]int32{}, gdecls: []genericDecl{}, gAt: map[string]int32{}, gFuncs: map[int32]int32{}, gTypes: map[int32]int32{}, wantedInsts: []int32{}, typeAt: map[types.Type]int32{}, deepSaid: map[types.Type]bool{}, declaredOver: map[int32]types.Type{}, insts: map[string]int32{}, askedBy: map[int32]int32{}, askedAt: map[int32]int32{}, formedAs: map[types.Type]unformed{}, paramStored: []typeUse{}, notFormed: map[int64]diag.Diagnostic{}, notFormedAt: []int64{}, inListLit: map[int32]bool{}, argsLater: []argCheck{}, gSel: map[int32]int32{}, asConstraint: map[int32]bool{}, valueUses: []valueUse{}, keysLater: []keyLater{}, resultsLater: []resultLater{}, termsLater: []rawTerm{}}
+	c := checker{tree: tree, fn: -1, enums: map[int32][]int32{}, bases: map[int32]types.Type{}, circled: map[int32]bool{}, basing: map[int32]bool{}, importOf: map[int32]int32{}, refusedName: map[int32]bool{}, copiedPlace: map[int32]bool{}, unsure: map[int32]bool{}, uses: map[int32][]int32{}, broken: map[int32]bool{}, embedded: map[int32]bool{}, namedAs: map[int32]types.Type{}, stored: map[types.Type]bool{}, indirectUse: map[edge]bool{}, cleanupUse: map[edge]types.Type{}, funcOf: map[types.Type]int32{}, methodOf: map[methodAs]int32{}, partial: map[int32][]types.Type{}, infersLater: []inferCheck{}, litFor: map[int32]string{}, wantOpen: []types.Type{}, refused: map[string]bool{}, bound: map[int32]operand{}, windowLent: map[int32]source.Span{}, loopLent: map[int32]source.Span{}, kept: map[int32]source.Span{}, asValue: map[int32]bool{}, rebinds: map[int32]map[string]int32{}, assignedAgain: map[int32]bool{}, refusedAgain: map[int32]bool{}, windowGiven: map[int32]bool{}, standGiven: map[int32]string{}, standPlace: map[int32]string{}, placed: map[int32]int32{}, externs: map[string]int32{}, paramGroup: map[int32]int32{}, markNoName: map[int32]int32{}, leftOut: map[string]bool{}, leftLocal: map[string]bool{}, leftMethods: map[string]bool{}, leftSel: map[int32]bool{}, afterName: map[int32]int32{}, gdecls: []genericDecl{}, gAt: map[string]int32{}, gFuncs: map[int32]int32{}, gTypes: map[int32]int32{}, wantedInsts: []int32{}, typeAt: map[types.Type]int32{}, deepSaid: map[types.Type]bool{}, unmetSaid: map[int64]bool{}, declaredOver: map[int32]types.Type{}, insts: map[string]int32{}, askedBy: map[int32]int32{}, askedAt: map[int32]int32{}, formedAs: map[types.Type]unformed{}, paramStored: []typeUse{}, notFormed: map[int64]diag.Diagnostic{}, notFormedAt: []int64{}, inListLit: map[int32]bool{}, argsLater: []argCheck{}, gSel: map[int32]int32{}, asConstraint: map[int32]bool{}, valueUses: []valueUse{}, keysLater: []keyLater{}, resultsLater: []resultLater{}, termsLater: []rawTerm{}}
 	n := len(tree.Nodes)
 	c.info = Info{
 		Types:      types.New(),
@@ -1551,6 +1567,17 @@ func (c *checker) program() {
 
 // undefined reports a name that nothing declares.
 func (c *checker) undefined(ident int32) {
+	c.undefinedAs(ident, false)
+}
+
+// undefinedType is undefined for a name that stands where a type is written: only a
+// type is offered in its place, and only a type is said to be missing.
+func (c *checker) undefinedType(ident int32) {
+	c.undefinedAs(ident, true)
+}
+
+// undefinedAs is undefined, and undefinedType when typed is set.
+func (c *checker) undefinedAs(ident int32, typed bool) {
 	name := c.tree.Name(ident)
 	span := c.span(ident)
 	if c.isLeftOut(name) {
@@ -1632,7 +1659,22 @@ func (c *checker) undefined(ident int32) {
 			c.report(d)
 			return
 		}
-		similar, kind, found := c.similar(name)
+		if typed && c.renamedByReceiver(&d, name, span) {
+			c.report(d)
+			return
+		}
+		if typed && c.qualifier(span) {
+			// `constraints.Ordered`: the name of a package that no file imports.
+			d.Primary.Text = "no package with this name is imported"
+			d.Help = []string{"check the spelling, or import the package that declares what follows the dot"}
+			if name == "constraints" || name == "cmp" {
+				d.Notes = []string{"comeback has no package `" + name + "`. The constraints `any`, `comparable`, `copyable`, `cloneable` and `returnable` are predeclared, and any other is an interface that lists the types it admits"}
+				d.Help = []string{"declare the constraint in this package, as in `type Ordered interface { ~int | ~float64 | ~string }`, and name it without a package"}
+			}
+			c.report(d)
+			return
+		}
+		similar, kind, found := c.similar(name, typed)
 		if found && c.info.Objects[c.lookup(similar)].Kind == ObjBuiltin && !c.called(span) {
 			found = false // a builtin can only be called, and this name is not
 		}
@@ -1648,14 +1690,45 @@ func (c *checker) undefined(ident int32) {
 			if text := c.tree.File.Text; int(span.End) < len(text) && text[span.End] == '(' {
 				d.Help = []string{"check the spelling, or declare a function with this name"}
 			}
+			if typed {
+				d.Primary.Text = "no type with this name is declared"
+				d.Help = []string{"check the spelling, or declare a type with this name"}
+				if len(name) <= 2 && name[0] >= 'A' && name[0] <= 'Z' {
+					// The name of a type parameter, most likely, where none is declared.
+					d.Notes = []string{"a type parameter is a name of the function or the type that declares it, in brackets after its name, as in `func first[" + name + " any](xs []" + name + ") " + name + "`: outside that declaration the name does not exist"}
+					d.Help = []string{"write the type that is meant, such as `int`, or declare `" + name + "` as a type parameter of the function or type this stands in"}
+				}
+			}
 		}
 	}
 	c.report(d)
 }
 
+// renamedByReceiver completes the report of a name that no type has, where the name is
+// the one that the declaration of a type gives a type parameter, and the receiver of
+// the method being declared gives that type parameter another name. It reports
+// whether it did.
+func (c *checker) renamedByReceiver(d *diag.Diagnostic, name string, span source.Span) bool {
+	T := &c.info.Types
+	for s := c.current; s >= 0; s = c.scopes[s].parent {
+		for _, candidate := range sortedNames(c.scopes[s].names) {
+			o := c.info.Objects[c.scopes[s].names[candidate]]
+			if o.Kind != ObjType || candidate == name || o.Ident == 0 || !T.IsParam(o.Type) || T.Name(o.Type) != name {
+				continue
+			}
+			d.Primary.Text = "the type parameter `" + name + "` is named `" + candidate + "` in this method"
+			d.Related = []diag.Label{{Span: c.span(o.Ident), Text: "the receiver names it `" + candidate + "` here"}}
+			d.Notes = []string{"the list after the type of a receiver gives the type parameters of the type their names for the method: the names that the declaration of the type uses do not reach into its methods"}
+			d.Fixes = []diag.Fix{{Span: span, Replacement: candidate, Text: "use the name that the receiver gives"}}
+			return true
+		}
+	}
+	return false
+}
+
 // similar returns the visible name closest to a misspelled one, if one is close enough
 // to be what the programmer most likely meant.
-func (c *checker) similar(name string) (string, string, bool) {
+func (c *checker) similar(name string, typed bool) (string, string, bool) {
 	best, bestKind, bestDistance, found := "", "", 0, false
 	seen := map[string]bool{}
 	limit := min(len(name)/3+1, 3)
@@ -1667,6 +1740,9 @@ func (c *checker) similar(name string) (string, string, bool) {
 				continue
 			}
 			seen[candidate] = true
+			if kind := c.info.Objects[c.scopes[s].names[candidate]].Kind; typed && kind != ObjType && kind != ObjGeneric && kind != ObjPackage {
+				continue // no type, where only a type can stand
+			}
 			if len(name) <= 2 && !strings.EqualFold(name, candidate) {
 				continue // too short to guess from
 			}

@@ -1260,6 +1260,16 @@ func counted(n int, what string) string {
 // parameter: the one thing that is missing.
 func (c *checker) unsatisfied(node int32, arg types.Type, constraint types.Type, u types.Unmet, d genericDecl, at int) {
 	T := &c.info.Types
+	if T.IsParam(arg) {
+		// One type parameter that lacks what another asks for is one mistake, also
+		// where a function writes the type that needs it more than once: in its
+		// signature and again in its body.
+		key := int64(arg)<<32 | int64(d.params[at])
+		if c.unmetSaid[key] {
+			return
+		}
+		c.unmetSaid[key] = true
+	}
 	name, param := c.typeName(arg), c.typeName(d.params[at])
 	declared := T.ParamConstraint(d.params[at])
 	r := diag.Diagnostic{
@@ -1282,7 +1292,7 @@ func (c *checker) unsatisfied(node int32, arg types.Type, constraint types.Type,
 	}
 	narrow := func(with string) {
 		// A type parameter is a type argument when its own constraint says as much.
-		r.Notes = append(r.Notes, "a type parameter is a type argument where its own constraint admits no type that the constraint asked for refuses")
+		r.Notes = append(r.Notes, "`"+name+"` is a type parameter: it stands for every type its own constraint admits, and `"+c.constraintName(declared)+"` refuses some of those")
 		r.Help = append(r.Help, "give `"+name+"` "+with)
 	}
 	switch u.Kind {

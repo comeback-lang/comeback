@@ -1,0 +1,14 @@
+error[E0101]: the receiver of a method names the type parameters of its type, and not their constraints
+  at fail/container_receiver_repeats_constraints.cb:8:16
+  |
+8 | func (p Pair[K comparable, V any]) Has(key K) bool {
+  |             ~ the names of the type parameters start here
+  |                ^^^^^^^^^^ a constraint is written where the type is declared
+  |
+note: the constraints of a type are said once, in its declaration; a method takes them from there, and gives the type parameters names of its own choice
+help: name the type parameters alone
+  |
+8 | func (p Pair[K, V]) Has(key K) bool {
+  |               ~~~
+
+cb: found 1 error; run `cb explain E0101` to read more about it

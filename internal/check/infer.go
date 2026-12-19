@@ -827,17 +827,47 @@ func (c *checker) notInferred(node int32, gfi int32, d genericDecl, bound []type
 		loosely, flags := types.CopyOf(bound), copyFlags(unfixed)
 		switch {
 		case clash >= 0:
+			// The argument says another type for a type parameter that the call has
+			// already: that is the mistake, and the type parameter which is left
+			// open only follows from it.
 			other := c.typeName(d.params[clash])
 			from := "the list of type arguments says so"
-			if clash >= given && said[clash] >= 0 && said[clash] < len(args) && parts == types.Invalid {
+			switch {
+			case clash < c.lead(d) && c.tree.Node(c.strip(n.A)).Kind == syntax.NodeSelector:
+				from = "`" + c.text(c.tree.Node(c.strip(n.A)).A) + "` is " + c.a(c.info.TypeOf[c.strip(c.tree.Node(c.strip(n.A)).A)])
+			case clash < c.lead(d):
+				from = "the value the method is called on says so"
+			case clash >= given && said[clash] >= 0 && said[clash] < len(args) && parts == types.Invalid:
 				from = "cb worked it out from `" + c.text(args[said[clash]].node) + "`"
-			} else if clash >= given {
+			case clash >= given:
 				from = "cb worked it out from the arguments before it"
 			}
-			r.Primary = diag.Label{Span: c.span(where), Text: lead + " `" + c.typeName(have) + "`, which says that `" + other + "` is `" + c.typeName(alone[clash]) + "`"}
-			r.Related = append(r.Related, diag.Label{Span: c.span(p.Ident), Text: "parameter `" + p.Name + "` is declared as `" + ptype + "`"})
-			r.Notes = append(r.Notes, "`"+other+"` is `"+c.typeName(bound[clash])+"` in this call: "+from+". An argument that says another type for it says nothing, so nothing says what `"+name+"` is")
-			r.Help = []string{"make the argument agree with `" + c.typeName(bound[clash]) + "` for `" + other + "`, or change what says that `" + other + "` is `" + c.typeName(bound[clash]) + "`: `" + name + "` is then worked out from this argument"}
+			// The types that are known stand in the type of the parameter, and the
+			// others keep their names. A function parameter that was written without
+			// `mutating` is named as written.
+			so := types.CopyOf(bound)
+			for k := range so {
+				if so[k] == types.Invalid {
+					so[k] = d.params[k]
+				}
+			}
+			shown := want
+			if T.IsMutating(shown) && c.markUnsaid(p.Ident) {
+				shown = T.Promising(shown)
+				ptype = c.typeName(T.Promising(p.Type))
+			}
+			asked := c.typeName(T.Subst(shown, d.params, so))
+			r = diag.Diagnostic{
+				Code:    diag.WrongType,
+				Message: "`" + c.text(where) + "` is " + lead + " `" + c.typeName(have) + "`, but parameter `" + p.Name + "` of `" + g.Name + "` is `" + asked + "` in this call",
+				Primary: diag.Label{Span: c.span(where), Text: "this says that `" + other + "` is `" + c.typeName(alone[clash]) + "`"},
+				Related: []diag.Label{{Span: c.span(p.Ident), Text: "parameter `" + p.Name + "` is declared as `" + ptype + "`"}},
+				Notes:   []string{"`" + other + "` is `" + c.typeName(bound[clash]) + "` in this call: " + from},
+				Help:    []string{"make the argument agree with `" + c.typeName(bound[clash]) + "` for `" + other + "`, or change what says that `" + other + "` is `" + c.typeName(bound[clash]) + "`"},
+			}
+			if label, ok := c.declaredParam(d.params[clash]); ok {
+				r.Related = append(r.Related, label)
+			}
 		case have != types.Invalid && p.Mode == types.ModeInout && T.Unify(p.Type, have, d.params, loosely, flags, true):
 			// The argument would say it where a value is passed: `&` lends the
 			// place, and nothing is converted on the way.
@@ -996,6 +1026,22 @@ func (c *checker) workedOutFrom(from int, node int32, template int32, worked inf
 		if other[k] == types.Invalid || other[k] == worked.bound[k] {
 			// The argument is wrong in another way: no other type for the type
 			// parameter would let it through.
+			return
+		}
+		// The argument that said what the type parameter is must go with the other
+		// type as well: a literal that is a value of it. A value that has a type
+		// has that type alone, and the two arguments then never agree.
+		fits := false
+		switch first := args[by]; c.tree.Node(c.strip(first.node)).Kind {
+		case syntax.NodeInt, syntax.NodeRune:
+			fits = T.IsNumeric(other[k])
+		case syntax.NodeFloat:
+			fits = T.IsFloat(other[k])
+		case syntax.NodeString:
+			fits = T.IsString(other[k])
+		}
+		if !fits {
+			c.diags[from].Notes = append(c.diags[from].Notes, "`"+name+"` stands for one type in a call, and the two arguments say two")
 			return
 		}
 		if constraint := T.ParamConstraint(p); constraint != types.Invalid {

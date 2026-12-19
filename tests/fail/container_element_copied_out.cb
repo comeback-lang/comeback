@@ -1,0 +1,62 @@
+package main
+
+// An element leaves a container by a move or stays there and is lent. A method that
+// would copy it out is refused where it is declared, for every element type at once,
+// and a function that copies asks for `copyable` and is refused the types that are not.
+// The elements of a set are compared, so a type without `==` is no element type.
+type Set[E comparable] map[E]struct{}
+
+func (s Set[E]) Len() int { return len(s) }
+
+// The elements of t are lent by the loop, and a set keeps what it is given.
+func (s sink Set[E]) Union(t sink Set[E]) Set[E] {
+	for v := range &t {
+		s[v] = struct{}{}
+	}
+	return s
+}
+
+type Node[T any] struct {
+	value T
+	next  *Node[T]?
+}
+
+type List[T any] struct {
+	head *Node[T]?
+	size int
+}
+
+func (l inout List[T]) Push(v sink T) {
+	rest := take(&l.head)
+	l.head = new(Node[T]{value: v, next: rest})
+	l.size++
+}
+
+func (l List[T]) Each(visit func(T)) {
+	cur := &l.head
+	for {
+		node := &cur or { break }
+		visit(node.value)
+		cur = &node.next
+	}
+}
+
+func (l List[T]) First() T? {
+	node := &l.head or { return none }
+	return node.value
+}
+
+func Last[T copyable](l List[T]) T? {
+	var out T? = none
+	l.Each(func(v T) { out = v })
+	return out
+}
+
+func main() {
+	rows := List[[]int]{}
+	rows.Push([]int{1, 2})
+	last := Last(rows) or { []int{} }
+	println(len(last))
+	lines := Set[[]int]{}
+	println(lines.Len())
+}

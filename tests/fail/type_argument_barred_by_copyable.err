@@ -19,6 +19,6 @@ error[E1403]: `Key` does not satisfy `interface{ comparable; Key | string }`
 24 |     Find[Key](Key{})
    |          ^^^ `Key` cannot be compared with `==`
    |
-note: slices and maps have no `==`, and neither has a struct or an array that holds one
+note: a `Key` holds a slice in its field `parts`, and slices and maps have no `==`
 
 cb: found 2 errors; run `cb explain E1403` to read more about the first

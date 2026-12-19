@@ -1894,8 +1894,17 @@ func (c *checker) cannotMove(x operand, how string, from string) {
 		d.Related = []diag.Label{{Span: c.span(o.Ident), Text: "`" + o.Name + "` is declared here"}}
 	}
 	lent := o.Param && o.Mode != types.ModeSink && o.Func != -1
-	if lent {
+	if lent && (how == capturing || !c.captured(x.root)) {
+		// Inside a literal that captured the parameter, the literal is what stands
+		// in the way, and not the mode of the parameter.
 		d.Related = []diag.Label{{Span: c.span(o.Ident), Text: "`" + o.Name + "` is declared in the " + pick(o.Mode == types.ModeInout, "mode `inout`", "default mode") + ", which borrows it from the caller"}}
+	}
+	// open is set for a value of a type parameter whose constraint lists no types and
+	// says neither `copyable` nor `cloneable`.
+	open := false
+	if T.Kind(x.typ) == types.KindParam && !c.cloneable(x.typ) {
+		constraint := T.ParamConstraint(x.typ)
+		open = constraint == types.Invalid || T.NumTerms(constraint) == 0
 	}
 	help := []string{}
 	if c.cloneable(x.typ) && how == capturing {
@@ -1929,10 +1938,16 @@ func (c *checker) cannotMove(x operand, how string, from string) {
 		help = []string{}
 	case inLiteral && T.Under(x.typ) == types.KindOptional:
 		help = append(help, "to take the value and leave none behind, write `take(&"+place+")`")
-	case inLiteral:
+	case inLiteral && !open:
 		help = append(help, "to take the value and leave another in its place, write `replace(&"+place+", ...)`")
+	case inLiteral:
+		// A function over every type has no other value of the type to leave behind,
+		// and a `sink` parameter would be captured all the same.
 	case how == capturing && !lent:
 		// What the literal uses cannot be moved, so it cannot own it.
+	case lent && c.info.Funcs[o.Func].Lit:
+		// The type of a function literal is mostly given by what it is passed or
+		// assigned to: a `sink` parameter would make it another type.
 	case lent && c.tree.Node(c.bare(x.node)).Kind == syntax.NodeIdent:
 		help = append(help, "to take the caller's value over, declare the "+c.what(x.root)+" `sink`")
 	case lent && o.Mode == types.ModeDefault && (x.reach == reachField || x.reach == reachPointee):
@@ -1957,8 +1972,19 @@ func (c *checker) cannotMove(x operand, how string, from string) {
 		help = []string{}
 	case T.Under(x.typ) == types.KindOptional:
 		help = append(help, "to take the value and leave none behind, write `take(&"+place+")`")
+	case open:
+		// A function over every type has no other value of the type to leave behind.
 	default:
 		help = append(help, "to take the value and leave another in its place, write `replace(&"+place+", ...)`")
+	}
+	if open && how != capturing {
+		// A type parameter whose constraint could say more.
+		name := T.String(x.typ)
+		help = append(help, "let the constraint say what is needed: with `"+name+" copyable` "+c.a(x.typ)+" is copied, and with `"+name+" cloneable` a copy of its own is made by `clone("+place+")`")
+	}
+	if open && how == capturing {
+		name := T.String(x.typ)
+		help = append(help, "let the constraint say what is needed: with `"+name+" copyable` the literal captures a copy, and with `"+name+" cloneable` a copy of its own is made before the literal, by `mine := clone("+place+")`")
 	}
 	// A borrow is no help to a form that passes the error on: the error is moved all the same.
 	passes := how == passingOn
@@ -2478,6 +2504,15 @@ func (c *checker) frozenLocal(node int32, root int32, action string) {
 		}
 	default:
 		d.Related = []diag.Label{{Span: c.span(o.Ident), Text: "`" + o.Name + "` is declared here"}}
+	}
+	if bare := c.bare(node); o.Borrow && c.tree.Node(bare).Kind == syntax.NodeIdent && c.info.Ref[bare] == root {
+		// `cur = cur.next`: the whole borrow is assigned, which may be meant to move
+		// the borrow on to another place. That is written with `&`.
+		help := []string{"to make `" + o.Name + "` borrow another place from here on, lend it that place: `" + o.Name + " = &...`. Without `&` an assignment writes to the place that `" + o.Name + "` borrows"}
+		for _, other := range d.Help {
+			help = append(help, other)
+		}
+		d.Help = help
 	}
 	c.report(d)
 }

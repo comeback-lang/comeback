@@ -8,6 +8,7 @@ error[E0410]: `Set` changes its receiver, but `a` is a borrow that cannot be wri
    |     ^ this would change what `a` only reads
    |
 note: what can be done through a borrow or a window is what can be done to the place it was made from
+help: to make `a` borrow another place from here on, lend it that place: `a = &...`. Without `&` an assignment writes to the place that `a` borrows
 help: to change what the caller lent, declare the parameter `sts` in the mode `inout`
 
 cb: found 1 error; run `cb explain E0410` to read more about it

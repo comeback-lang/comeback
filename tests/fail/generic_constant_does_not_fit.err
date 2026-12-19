@@ -29,6 +29,7 @@ error[E0402]: `"one"` is a string, but the result of `named` is `C`
 21 |     return "one"
    |            ^^^^^ expected `C`, found a string
    |
-note: a value is assignable to a type parameter only when it has that very type: `C` may stand for a type other than `untyped string`
+note: `C` may stand for an `int`, or for a type declared as one, and `"one"` is no value of such a type
+note: a constant goes with a value of a type parameter when it is a value of every type the parameter may stand for: the function is checked once, for all of them
 
 cb: found 3 errors; run `cb explain E0404` to read more about the first

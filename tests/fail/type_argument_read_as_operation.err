@@ -50,8 +50,8 @@ error[E0201]: undefined name `Missing`
   at fail/type_argument_read_as_operation.cb:23:14
    |
 23 |     e := Small[*Missing]{}
-   |                 ^^^^^^^ nothing with this name is declared
+   |                 ^^^^^^^ no type with this name is declared
    |
-help: check the spelling, or declare a variable with this name before this line
+help: check the spelling, or declare a type with this name
 
 cb: found 5 errors; run `cb explain E1403` to read more about the first

@@ -1,0 +1,36 @@
+error[E0703]: `row` is used after it was moved
+  at fail/container_value_used_after_move_into.cb:60:14
+   |
+59 |     rows.Push(row)
+   |               ~~~ `row` is moved here
+60 |     println(len(row))
+   |                 ^^^ `row` holds no value here
+   |
+note: a slice is a move type: each value has one owner, and a value that is moved is no longer where it was
+help: to keep `row`, move a copy of it: `clone(row)`
+help: a function that only reads a value borrows it: a parameter without `sink` leaves `row` with its caller
+
+error[E0703]: `h.name` is used after `h` was moved
+  at fail/container_value_used_after_move_into.cb:64:10
+   |
+63 |     open.Add(h)
+   |              ~ `h` is moved here
+64 |     println(h.name, rows.size, open.Len())
+   |             ^^^^^^ `h` holds no value here
+   |
+note: a `Handle` is a type with a cleanup method, and a type with a cleanup method is a move type: each value has one owner, and a value that is moved is no longer where it was
+help: a function that only reads a value borrows it: a parameter without `sink` leaves `h` with its caller
+
+error[E0703]: `a` is used after it was moved
+  at fail/container_value_used_after_move_into.cb:69:19
+   |
+68 |     d := a.Difference(b)
+   |          ~ `a` is moved here
+69 |     println(d.Len(), a.Len())
+   |                      ^ `a` holds no value here
+   |
+note: a `Set[int]` is a map, and a map is a move type: each value has one owner, and a value that is moved is no longer where it was
+help: to keep `a`, move a copy of it: `clone(a)`
+help: a function that only reads a value borrows it: a parameter without `sink` leaves `a` with its caller
+
+cb: found 3 errors; run `cb explain E0703` to read more about the first

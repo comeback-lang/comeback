@@ -1,0 +1,57 @@
+package main
+
+type List[T any] struct {
+	items []T
+}
+
+func (l List[T]) Map[U any](f func(T) U) []U {
+	out := []U{}
+	for i := range l.items {
+		out = append(out, f(l.items[i]))
+	}
+	return out
+}
+
+func Has[T comparable](xs []T, v T) bool {
+	for i := range xs {
+		if xs[i] == v {
+			return true
+		}
+	}
+	return false
+}
+
+func Same[U comparable](a U, b U) bool { return a == b }
+
+type Cell struct {
+	value int
+	next  *Cell?
+}
+
+// A constant goes with a value of a type parameter when it is a value of every type
+// the parameter may stand for.
+func Grow[T ~int | ~string](v T) T {
+	return v + 1
+}
+
+// What is converted to a string is said by the type set.
+func Text[T any](v T) string {
+	return string(v)
+}
+
+// A type parameter is a type argument where its own constraint says as much, and the
+// mistake is one, also where the type is written twice.
+func Pairs[T any](v T) bool {
+	return Same(v, v) && Same(v, v)
+}
+
+func main() {
+	l := List[int]{items: []int{1}}
+	// The literal says another element type than the list has.
+	n := l.Map(func(s string) int { return len(s) })
+	// Two arguments say two types, and no type argument makes them one.
+	found := Has([]int{1}, "x")
+	// What makes a type not comparable is named.
+	same := Same(Cell{value: 1, next: none}, Cell{value: 1, next: none})
+	println(len(n), found, same, Grow(1), Text(1), Pairs(1))
+}

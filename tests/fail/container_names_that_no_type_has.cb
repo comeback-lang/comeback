@@ -1,0 +1,48 @@
+package main
+
+type Node[T any] struct {
+	value T
+	next  *Node[T]?
+}
+
+type Pair[K comparable, V any] struct {
+	key K
+	val V
+}
+
+// The receiver gives the type parameters names of its own: `V` is no name here.
+func (p Pair[A, B]) Val() V {
+	return p.val
+}
+
+// A constraint of another language's library.
+func Min[T constraints.Ordered](a T, b T) T {
+	return a
+}
+
+// A type that takes a type argument, written without it: `none` is not asked for a
+// type on top.
+func Leaf[T any](v sink T) *Node[T] {
+	return new(Node{value: v, next: none})
+}
+
+type Point struct {
+	x int
+}
+
+// A field is read through a type parameter.
+func X[T any](p T) int {
+	return p.x
+}
+
+// A zero value of a type parameter.
+func Zeros[T any](n int) []T {
+	return make([]T, n)
+}
+
+func main() {
+	// A type parameter where none is declared.
+	l := Node[T]{}
+	_ = l
+	println(X(Point{x: 1}), len(Zeros[int](2)))
+}

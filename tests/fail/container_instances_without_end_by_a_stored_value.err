@@ -1,0 +1,14 @@
+error[E1407]: `List` is asked for with a type argument that is more than 64 types deep
+  at fail/container_instances_without_end_by_a_stored_value.cb:20:7
+   |
+10 | func (l List[T]) Wrap() any {
+   |                  ~~~~ the body of `Wrap` makes an instance of `List` that is deeper than the one the method belongs to
+  ...
+20 |     a := l.Wrap()
+   |          ^^^^^^ this asks for the method `Wrap` of an instance of `List`, which asks for the same method of a deeper one each time
+   |
+note: the instance that passed the limit is `List[List[List[List[List[Lis ... ]]]]]]]]]]]]]]]]]]]]]]]]]]]]`
+note: one `Wrap` is made for each instance of `List` that is stored in an interface, since a call through the interface may reach it; a body that makes a deeper instance then asks for the method of that one, and so on without end
+help: make no instance of `List` in `Wrap` whose type argument is the type of the receiver or holds it
+
+cb: found 1 error; run `cb explain E1407` to read more about it

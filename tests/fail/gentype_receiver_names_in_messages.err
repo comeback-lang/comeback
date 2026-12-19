@@ -8,6 +8,7 @@ error[E0701]: `p.a` cannot be returned: that would move it out of the receiver `
    |
 note: `B` stands for any type its constraint admits, and its constraint does not say `copyable`, so a `B` is moved: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
 help: to take the caller's value over, declare the receiver `sink`
+help: let the constraint say what is needed: with `B copyable` a `B` is copied, and with `B cloneable` a copy of its own is made by `clone(p.a)`
 
 error[E0701]: `p.b` cannot be returned: that would move it out of the receiver `p`, which the caller lent
   at fail/gentype_receiver_names_in_messages.cb:15:9
@@ -19,6 +20,7 @@ error[E0701]: `p.b` cannot be returned: that would move it out of the receiver `
    |
 note: `X` stands for any type its constraint admits, and its constraint does not say `copyable`, so an `X` is moved: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
 help: to take the caller's value over, declare the receiver `sink`
+help: let the constraint say what is needed: with `X copyable` an `X` is copied, and with `X cloneable` a copy of its own is made by `clone(p.b)`
 
 error[E0401]: `p.a == p.b` mixes two types: `K` and `V`
   at fail/gentype_receiver_names_in_messages.cb:19:13

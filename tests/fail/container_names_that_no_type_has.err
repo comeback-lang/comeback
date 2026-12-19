@@ -1,0 +1,66 @@
+error[E0201]: undefined name `V`
+  at fail/container_names_that_no_type_has.cb:14:27
+   |
+14 | func (p Pair[A, B]) Val() V {
+   |                 ~ the receiver names it `B` here
+   |                           ^ the type parameter `V` is named `B` in this method
+   |
+note: the list after the type of a receiver gives the type parameters of the type their names for the method: the names that the declaration of the type uses do not reach into its methods
+help: use the name that the receiver gives
+   |
+14 | func (p Pair[A, B]) Val() B {
+   |                           ~
+
+error[E0201]: undefined name `constraints`
+  at fail/container_names_that_no_type_has.cb:19:12
+   |
+19 | func Min[T constraints.Ordered](a T, b T) T {
+   |            ^^^^^^^^^^^ no package with this name is imported
+   |
+note: comeback has no package `constraints`. The constraints `any`, `comparable`, `copyable`, `cloneable` and `returnable` are predeclared, and any other is an interface that lists the types it admits
+help: declare the constraint in this package, as in `type Ordered interface { ~int | ~float64 | ~string }`, and name it without a package
+
+error[E1404]: `Node` is no type without its type arguments
+  at fail/container_names_that_no_type_has.cb:26:13
+   |
+ 3 | type Node[T any] struct {
+   |      ~~~~ `Node` is declared with 1 type parameter here
+  ...
+26 |     return new(Node{value: v, next: none})
+   |                ^^^^ `Node` of what?
+   |
+note: a type with type parameters stands for one type for each list of type arguments, and is written with all of them wherever it is used as a type
+help: write the type arguments in brackets: `Node[T]`, with a type for `T`
+
+error[E0219]: `p.x` reads a field through the type parameter `T`
+  at fail/container_names_that_no_type_has.cb:35:11
+   |
+34 | func X[T any](p T) int {
+   |        ~ `T` is declared here, with the constraint `any`
+35 |     return p.x
+   |              ^ a field is never reached through a type parameter
+   |
+note: a constraint lists types and methods, and no fields: `T` stands for every type its constraint admits, and the function is checked once, for all of them
+help: list a method in the constraint that returns the field, and call that; or take the struct type itself as the parameter, where the function needs no other
+
+error[E0511]: each element of this slice needs a value: `T` may stand for a type that has no zero value
+  at fail/container_names_that_no_type_has.cb:40:19
+   |
+39 | func Zeros[T any](n int) []T {
+   |            ~ `T` is declared here, with the constraint `any`
+40 |     return make([]T, n)
+   |                      ^ `make` fills the slice with zero values
+   |
+note: `T` stands for every type its constraint admits, and some of those have no zero value: an owning pointer, a function value, an interface value. The function is checked once, for all of them
+help: make the slice empty and `append` its values: `make([]T, 0, n)`
+
+error[E0201]: undefined name `T`
+  at fail/container_names_that_no_type_has.cb:45:12
+   |
+45 |     l := Node[T]{}
+   |               ^ no type with this name is declared
+   |
+note: a type parameter is a name of the function or the type that declares it, in brackets after its name, as in `func first[T any](xs []T) T`: outside that declaration the name does not exist
+help: write the type that is meant, such as `int`, or declare `T` as a type parameter of the function or type this stands in
+
+cb: found 6 errors; run `cb explain E0201` to read more about the first

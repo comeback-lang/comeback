@@ -7,7 +7,7 @@ error[E1403]: `T` does not satisfy `~int`
 35 |     return Sum(x, x)
    |                ^ `T` may stand for a type that is none of `~int`
    |
-note: a type parameter is a type argument where its own constraint admits no type that the constraint asked for refuses
+note: `T` is a type parameter: it stands for every type its own constraint admits, and `~int` refuses some of those
 note: in this call, the `T` of `Sum` is the `T` of the function that makes the call: cb worked it out from this argument
 help: give `T` a constraint that lists types, such as `~int`
 

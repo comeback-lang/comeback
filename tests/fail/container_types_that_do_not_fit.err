@@ -1,0 +1,79 @@
+error[E0401]: `v + 1` mixes two types: `T` and an integer constant
+  at fail/container_types_that_do_not_fit.cb:34:11
+   |
+33 | func Grow[T ~int | ~string](v T) T {
+   |           ~ `T` is declared here, with the constraint `~int | ~string`
+34 |     return v + 1
+   |            ~ this is `T`
+   |              ^ `+` needs both sides to be of one type
+   |                ~ this is an integer constant
+   |
+note: `T` may stand for a `string`, or for a type declared as one, and `1` is no value of such a type
+note: a constant goes with a value of a type parameter when it is a value of every type the parameter may stand for: the function is checked once, for all of them
+
+error[E0408]: `v`, which is of type `T`, cannot be converted to `string`
+  at fail/container_types_that_do_not_fit.cb:39:9
+   |
+38 | func Text[T any](v T) string {
+   |           ~ `T` is declared here, with the constraint `any`
+39 |     return string(v)
+   |            ^^^^^^^^^ no conversion from `T` to `string`
+   |
+note: conversions exist between the numeric types, between a string and a slice of bytes or of runes, and between types that are built the same way
+note: `T` may stand for any type that its constraint admits, and not every type converts
+note: a conversion that involves a type parameter is allowed when every type it may stand for converts: the function is checked once, for all of them
+help: give `T` a constraint that lists types which convert, such as `~string`
+
+error[E1403]: `T` does not satisfy `comparable`
+  at fail/container_types_that_do_not_fit.cb:45:14
+   |
+24 | func Same[U comparable](a U, b U) bool { return a == b }
+   |           ~ `U` is declared here, with the constraint `comparable`
+  ...
+45 |     return Same(v, v) && Same(v, v)
+   |                 ^ `T` may stand for a type that cannot be compared with `==`
+   |
+note: `T` is a type parameter: it stands for every type its own constraint admits, and `comparable` refuses some of those
+note: `U` is `T` in this call: cb worked it out from this argument
+help: give `T` the constraint `comparable`, alone or embedded in the interface that constrains it
+
+error[E0402]: `func(s string) int { return len(s) }` is of type `func(string) int`, but parameter `f` of `Map` is `func(int) U` in this call
+  at fail/container_types_that_do_not_fit.cb:51:13
+   |
+ 3 | type List[T any] struct {
+   |           ~ `T` is declared here, with the constraint `any`
+  ...
+ 7 | func (l List[T]) Map[U any](f func(T) U) []U {
+   |                             ~ parameter `f` is declared as `func(T) U`
+  ...
+51 |     n := l.Map(func(s string) int { return len(s) })
+   |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this says that `T` is `string`
+   |
+note: `T` is `int` in this call: `l` is a `List[int]`
+help: make the argument agree with `int` for `T`, or change what says that `T` is `int`
+
+error[E0402]: `"x"` is a string, but parameter `v` of `Has` is `int`
+  at fail/container_types_that_do_not_fit.cb:53:25
+   |
+15 | func Has[T comparable](xs []T, v T) bool {
+   |                                ~ parameter `v` of `Has` is declared here
+  ...
+53 |     found := Has([]int{1}, "x")
+   |                            ^^^ expected `int`, found a string
+   |
+note: `T` is `int` in this call: cb worked it out from `[]int{1}`, the first argument that says what `T` is
+note: `T` stands for one type in a call, and the two arguments say two
+
+error[E1403]: `Cell` does not satisfy `comparable`
+  at fail/container_types_that_do_not_fit.cb:55:15
+   |
+24 | func Same[U comparable](a U, b U) bool { return a == b }
+   |           ~ `U` is declared here, with the constraint `comparable`
+  ...
+55 |     same := Same(Cell{value: 1, next: none}, Cell{value: 1, next: none})
+   |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^ `Cell` cannot be compared with `==`
+   |
+note: a `Cell` holds an owning pointer in its field `next`, and an owning pointer is the only pointer to its value, so two of them are never the same
+note: `U` is `Cell` in this call: cb worked it out from this argument
+
+cb: found 6 errors; run `cb explain E0401` to read more about the first

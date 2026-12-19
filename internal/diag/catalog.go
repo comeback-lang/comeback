@@ -6330,6 +6330,17 @@ the first value. With raw pointers left out, a slice, a map or a struct of a clo
 type is cloned, which is what a container needs. So copyable does not grant cloneable: a
 type parameter that is copyable may stand for a raw pointer. A constraint that lists its
 types, such as ~int | ~string, grants both.
+
+comparable admits the types that == compares: numbers, strings, booleans, enums,
+interface values, and a struct, an array or an optional made of such types. A
+slice, a map and a function value have no ==, and an owning pointer is the only pointer to
+its value, so two of them are never the same. A struct or an array that holds one of these
+is not comparable either, and the message names the field that stands in the way.
+
+A type parameter is a type argument where its own constraint says as much: inside
+func Find[T any], a T does not satisfy comparable, since T may stand for a slice. Give T
+the constraint that is asked for. One such mistake is reported once for a function, also
+where the function writes the type that needs it more than once.
 `},
 	{TypeArgCount, "the wrong number of type arguments", `
 A declaration with type parameters is given at most one type argument for each of them, in
@@ -6472,6 +6483,20 @@ Wrap() List[List[T]], passes the limit on a value that is itself at the limit: t
 then stands where the method is called, or where the instance is written when the value is
 stored in an interface, which has all its methods. Use the method on a value whose type
 is less deep.
+
+Two kinds of method are made without being called by name: every method of a value that
+is stored in an interface value, since a call through the interface may reach it, and the
+cleanup method of every instance that the program makes a value of. A body of such a
+method that makes a deeper instance of its own type asks for the same method again:
+
+    func (l List[T]) Wrap() any {
+        return List[List[T]]{}
+    }
+
+Storing a List[int] in an interface value asks for Wrap of List[int], whose body stores a
+List[List[int]], which asks for Wrap of that, without end. The message stands where the
+program asked for the first of them, and points at the body. Make no instance in such a
+method whose type argument is the type of the receiver or holds it.
 `},
 	{TypeNotFormed, "type arguments that make a type the language does not have", `
 A function with type parameters is checked once, as it is written, and a body that passes

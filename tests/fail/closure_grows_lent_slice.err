@@ -8,6 +8,6 @@ error[E0812]: `names` is lent for reading while a function literal captures it f
    |
 note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
 note: a function literal that is only called, or lent to a call, borrows the variables it uses from the function around it: from where the literal is written to the last use of the function value
-help: use the function literal for the last time before this, or reach the value through the function literal until then
+help: the call takes the function literal while `names` is lent to it, so the literal cannot use `names`: let it work on what the call hands it, gather in a variable of its own what is to be done, and do that to `names` after the call
 
 cb: found 1 error; run `cb explain E0812` to read more about it

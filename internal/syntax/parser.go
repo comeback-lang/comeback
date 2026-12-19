@@ -21,6 +21,7 @@ type parser struct {
 	quiet    bool // a mistake was reported and the parser has not resynchronized yet
 	unclosed bool // an unclosed block was reported; the blocks around it are unclosed too
 	parens   int  // parentheses and square brackets that are open at the current token
+	inRecv   bool // the receiver of a method is being parsed
 	braces   int  // braces of composite literals and struct types that are open there
 	// lexical is set when the statement being parsed holds a token the lexer reported.
 	// Such a token, an unclosed string above all, has usually swallowed the brackets

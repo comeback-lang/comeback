@@ -136,18 +136,41 @@ func (c *checker) bareType(node int32, obj int32) {
 // an instance, nor of those that were asked for after it, so that no later pass
 // follows them.
 func (c *checker) tooDeepType(at int32, from int) bool {
-	return c.tooDeepTypeBy(at, from, types.Selection{})
+	return c.tooDeepTypeBy(at, from, types.Selection{}, -1)
+}
+
+// tooDeepTypeIn is tooDeepType for a type that the body of an instance passed the
+// limit with: index is the instance. Where it is a method, the report says that the
+// body makes an instance of the method's own type that is deeper than its receiver:
+// the program asks for such a method by storing a value in an interface, or by making
+// a value that has a cleanup method, and each instance of the method then asks for
+// the next. The report stands where the program asked for the first of them.
+func (c *checker) tooDeepTypeIn(index int32, from int) bool {
+	if len(c.info.Types.Deep()) == 0 {
+		return false
+	}
+	file := c.file
+	at := c.askedRoot(index)
+	if at == 0 {
+		at = c.tree.Node(c.info.Funcs[c.info.Funcs[index].Of-1].Decl).A
+	}
+	c.from(at)
+	said := c.tooDeepTypeBy(at, from, types.Selection{}, index)
+	c.enterFile(file)
+	return said
 }
 
 // tooDeepTypeBy is tooDeepType for a type argument that the signature of a method
 // passed the limit with, when by is a method (see deepBy). One declaration is reported
 // once: what follows from the first report is the same mistake seen from another place.
-func (c *checker) tooDeepTypeBy(at int32, from int, by types.Selection) bool {
+// in is the instance whose body made the type, or -1 (see tooDeepTypeIn).
+func (c *checker) tooDeepTypeBy(at int32, from int, by types.Selection, in int32) bool {
 	T := &c.info.Types
 	deep := T.Deep()
 	if len(deep) == 0 {
 		return false
 	}
+	c.deepSeen = true
 	if c.deepSaid[T.Origin(deep[0])] {
 		for i := from; i < T.NumInstances(); i++ {
 			T.Blank(T.InstanceAt(i))
@@ -195,6 +218,24 @@ func (c *checker) tooDeepTypeBy(at int32, from int, by types.Selection) bool {
 			"every type that a signature names is made when the method is asked for, and a type argument may be at most " + strconv.Itoa(types.MaxDepth) + " types deep",
 		}
 		d.Help = []string{"use the method on a value whose type is less deep"}
+	}
+	if in >= 0 && by.Kind != types.MethodSel && c.info.Funcs[c.info.Funcs[in].Of-1].Method {
+		g := c.info.Funcs[c.info.Funcs[in].Of-1]
+		owner, makes := name, "that is deeper than the one the method belongs to"
+		if recv := c.gdecls[g.generic-1].recv; recv != 0 && c.gdecls[recv-1].name != name {
+			owner, makes = c.gdecls[recv-1].name, "whose type argument holds the type the method belongs to"
+		}
+		every := "one `" + g.Name + "` is made for each instance of `" + owner + "` that is stored in an interface, since a call through the interface may reach it"
+		if g.Name == "cleanup" {
+			every = "one `cleanup` is made for each instance of `" + owner + "` that the program makes a value of, since it runs wherever such a value dies"
+		}
+		d.Primary.Text = "this asks for the method `" + g.Name + "` of an instance of `" + owner + "`, which asks for the same method of a deeper one each time"
+		d.Related = append(d.Related, diag.Label{Span: c.span(c.tree.Node(g.Decl).A), Text: "the body of `" + g.Name + "` makes an instance of `" + name + "` " + makes})
+		d.Notes = []string{
+			"the instance that passed the limit is `" + shown + "`",
+			every + "; a body that makes a deeper instance then asks for the method of that one, and so on without end",
+		}
+		d.Help = []string{"make no instance of `" + name + "` in `" + g.Name + "` whose type argument is the type of the receiver or holds it"}
 	}
 	c.report(d)
 	for i := from; i < T.NumInstances(); i++ {
@@ -360,6 +401,10 @@ func (c *checker) deepBy(sel types.Selection, from int, at int32) {
 	if len(c.info.Types.Deep()) == 0 {
 		return
 	}
+	if at == 0 && c.following > 0 && c.growsIn(c.following-1, sel) {
+		c.tooDeepTypeIn(c.following-1, from)
+		return
+	}
 	file := c.file
 	if at == 0 {
 		written, found := c.typeAt[sel.Recv]
@@ -369,8 +414,29 @@ func (c *checker) deepBy(sel types.Selection, from int, at int32) {
 		at = written
 		c.from(at)
 	}
-	c.tooDeepTypeBy(at, from, sel)
+	c.tooDeepTypeBy(at, from, sel, -1)
 	c.enterFile(file)
+}
+
+// growsIn reports whether the type that a method was found on is deeper than the type
+// whose method the instance index is: the body of index then stored a value of a type
+// that grew from its own (an instance of its own type, or one of another type that
+// holds it), and the method is asked for because of that store.
+func (c *checker) growsIn(index int32, sel types.Selection) bool {
+	T := &c.info.Types
+	inst := c.info.Funcs[index]
+	g := c.info.Funcs[inst.Of-1]
+	if !g.Method || g.generic == 0 || c.gdecls[g.generic-1].recv == 0 {
+		return false
+	}
+	own, stored := 0, 0
+	for _, t := range inst.TArgs {
+		own = max(own, T.Depth(t))
+	}
+	for _, t := range T.TypeArgs(sel.Recv) {
+		stored = max(stored, T.Depth(t))
+	}
+	return stored > own
 }
 
 // methodSig returns the signature of a method found by a lookup, as the type it was

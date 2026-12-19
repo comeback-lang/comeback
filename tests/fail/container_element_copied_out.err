@@ -1,0 +1,45 @@
+error[E0701]: `v` cannot be stored as a key of `s`: that would move it out of the place that `v` only borrows
+  at fail/container_element_copied_out.cb:14:5
+   |
+14 |         s[v] = struct{}{}
+   |           ^ an `E` is moved, not copied
+   |
+note: `E` stands for any type its constraint admits, and its constraint does not say `copyable`, so an `E` is moved: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: let the constraint say what is needed: with `E copyable` an `E` is copied, and with `E cloneable` a copy of its own is made by `clone(v)`
+
+error[E0701]: `node.value` cannot be returned: that would move it out of `l.head`, which `node` only borrows
+  at fail/container_element_copied_out.cb:46:9
+   |
+45 |     node := &l.head or { return none }
+   |     ~~~~ `node` is declared here
+46 |     return node.value
+   |            ^^^^^^^^^^ a `T` is moved, not copied
+   |
+note: `T` stands for any type its constraint admits, and its constraint does not say `copyable`, so a `T` is moved: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: let the constraint say what is needed: with `T copyable` a `T` is copied, and with `T cloneable` a copy of its own is made by `clone(node.value)`
+
+error[E1403]: `[]int` does not satisfy `copyable`
+  at fail/container_element_copied_out.cb:58:15
+   |
+49 | func Last[T copyable](l List[T]) T? {
+   |           ~ `T` is declared here, with the constraint `copyable`
+  ...
+58 |     last := Last(rows) or { []int{} }
+   |                  ^^^^ `[]int` is a move type
+   |
+note: a slice is a move type
+note: `copyable` admits the copy types: numbers, booleans, strings, and the arrays, structs, optionals and unions made of them alone
+note: `T` is `[]int` in this call: cb worked it out from this argument
+
+error[E1403]: `[]int` does not satisfy `comparable`
+  at fail/container_element_copied_out.cb:60:15
+   |
+ 7 | type Set[E comparable] map[E]struct{}
+   |          ~ `E` is declared here, with the constraint `comparable`
+  ...
+60 |     lines := Set[[]int]{}
+   |                  ^^^^^ `[]int` cannot be compared with `==`
+   |
+note: slices and maps have no `==`, and neither has a struct or an array that holds one
+
+cb: found 4 errors; run `cb explain E0701` to read more about the first

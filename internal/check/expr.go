@@ -790,6 +790,9 @@ func (c *checker) wrongType(node int32, found string, is string, target types.Ty
 		switch {
 		case T.IsParam(target) && T.IsParam(found):
 			d.Notes = append(d.Notes, "two type parameters are two types, also when their constraints are the same: each stands for a type of its own in a use of the function")
+		case T.IsParam(target) && c.constantForEvery(&d, operand{mode: modeConst, typ: found, node: node}, target, false):
+			// A constant: the type of the set that it is no value of is named.
+			d.Fixes = []diag.Fix{}
 		case T.IsParam(target):
 			d.Notes = append(d.Notes, "a value is assignable to a type parameter only when it has that very type: `"+c.typeName(target)+"` may stand for a type other than `"+c.typeName(found)+"`")
 		case T.IsParam(found):
@@ -1000,6 +1003,9 @@ func (c *checker) writtenFunc(node int32) int32 {
 // optional or the result that is asked for holds.
 func (c *checker) wrongPromise(x operand, target types.Type, inner types.Type, context string, decl int32) {
 	T := &c.info.Types
+	if c.lentToBeCalled(x, context) {
+		return
+	}
 	marked := c.typeName(T.Mutating(T.Underlying(inner)))
 	d := diag.Diagnostic{
 		Code:    diag.WrongType,
@@ -1040,6 +1046,47 @@ func (c *checker) wrongPromise(x operand, target types.Type, inner types.Type, c
 		d.Fixes = []diag.Fix{{Span: source.Span{Start: start, End: start}, Replacement: "mutating ", Text: "say in the type that the function may change what it captured"}}
 	}
 	c.report(d)
+}
+
+// lentToBeCalled reports a function parameter in the default mode that is given to a
+// place of the type the parameter is written with, and reports whether it did. Such a
+// parameter is a `mutating func` only because it is lent to be called: what stands in
+// the way is that the function is the caller's, and not what the function may do.
+// The parameter declared `sink` has the type that is written, and its value to give.
+func (c *checker) lentToBeCalled(x operand, context string) bool {
+	node := c.bare(x.node)
+	if c.tree.Node(node).Kind != syntax.NodeIdent || c.info.Ref[node] <= 0 {
+		return false
+	}
+	o := c.info.Objects[c.info.Ref[node]]
+	group, param := c.paramGroup[o.Ident]
+	if !param || !o.Param || o.Mode != types.ModeDefault || o.Func < 0 {
+		return false
+	}
+	written := c.tree.Node(group).B
+	at := c.writtenFunc(written)
+	if at == 0 || c.tree.Node(at).Flag&syntax.FlagMutating != 0 {
+		return false
+	}
+	name := "`" + o.Name + "`"
+	d := diag.Diagnostic{
+		Code:    diag.MovedOutOfPlace,
+		Message: name + " cannot be given to " + context + ": that would move it out of the parameter " + name + ", which the caller lent",
+		Primary: diag.Label{Span: c.span(x.node), Text: "a function that is lent to be called stays with the caller"},
+		Related: []diag.Label{{Span: c.span(o.Ident), Text: name + " is declared in the default mode, which borrows it from the caller"}},
+		Notes: []string{
+			"a function parameter in the default mode is lent for the call. It may be any function, also one that changes what it captured, which is why " + name + " is " + c.a(x.typ) + " here",
+			"a function value is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away",
+		},
+	}
+	start := c.span(written).Start
+	if c.tree.ListLen(c.tree.Node(group).A) == 1 {
+		d.Fixes = []diag.Fix{{Span: source.Span{Start: start, End: start}, Replacement: "sink ", Text: "to take the caller's function over, declare the parameter `sink`: its type is then the one that is written"}}
+	} else {
+		d.Help = []string{"to take the caller's function over, declare the parameter `sink`, in a group of its own: its type is then the one that is written"}
+	}
+	c.report(d)
+	return true
 }
 
 // firstChange returns, for a function literal that may change what it captured, or for
@@ -1218,6 +1265,24 @@ func isComparison(op syntax.Kind) bool {
 	return false
 }
 
+// pointerAsked returns, for a place x written under `&` as the value node of a
+// `return` whose result is a pointer to the type of the place, or an optional of such
+// a pointer, the result type that hands out the value itself: `T`, or `T?`. It
+// returns "" for every other `&`.
+func (c *checker) pointerAsked(node int32, x operand) string {
+	T := &c.info.Types
+	if node != c.returning || c.returningTo == types.Invalid || x.typ == types.Invalid {
+		return ""
+	}
+	switch to := c.returningTo; {
+	case T.Kind(to) == types.KindPointer && T.Elem(to) == x.typ:
+		return c.typeName(x.typ)
+	case T.Kind(to) == types.KindOptional && T.Kind(T.Elem(to)) == types.KindPointer && T.Elem(T.Elem(to)) == x.typ:
+		return c.typeName(T.Optional(x.typ))
+	}
+	return ""
+}
+
 func (c *checker) unary(node int32) operand {
 	x := c.unaryOf(node)
 	if op := c.tree.Node(node).Op; x.mode != modeInvalid && op != syntax.And && op != syntax.Mul && op != syntax.Arrow && c.computedElsewhere(node, x.typ) {
@@ -1270,6 +1335,20 @@ func (c *checker) unaryOf(node int32) operand {
 			d.Message = "`&` before a literal does not exist in comeback"
 			d.Primary.Text = "this would be Go's pointer to a new value"
 			d.Fixes = []diag.Fix{{Span: n.Span, Replacement: "new(" + c.tree.Text(n.A) + ")", Text: "to put the value on the heap, write `new`"}}
+		} else if result := c.pointerAsked(node, x); result != "" {
+			// A pointer to the place is what the function promises: without the
+			// `&` the value would be no pointer either, so nothing is deleted.
+			place := c.text(inner)
+			d.Primary.Text = "this would be a pointer to `" + place + "`, a place that something else owns"
+			d.Notes = []string{
+				"comeback has no pointers to variables, fields or elements: " + c.a(T.Pointer(x.typ)) + " owns a value that lives on the heap, and is made with `new`",
+				"`&` lends a place for a call or to a local variable, and what is lent does not outlive either: a function cannot return it",
+			}
+			d.Fixes = []diag.Fix{}
+			d.Help = []string{
+				"to hand out the value itself, declare the result `" + result + "` and return `" + place + "`: a value of a copy type is copied, and one of a move type is cloned, or taken out with `replace`",
+				"to let the caller use the value where it is, take a function and call it with the place: `use(" + place + ")` for a parameter `use func(" + c.typeName(x.typ) + ")`, or `change(&" + place + ")` for `change func(_ inout " + c.typeName(x.typ) + ")`",
+			}
 		}
 		c.report(d)
 		return invalid()
@@ -1601,7 +1680,12 @@ func (c *checker) noEquality(typ types.Type) ([]string, []string) {
 		return []string{"a result is a value or an error; it is handled, not compared"},
 			[]string{"take the value out first, with `or` or with `if v := ...`, and compare that"}
 	case T.Under(typ) == types.KindOptional:
-		return []string{"an optional can be compared when the type it holds can, and `" + c.typeName(T.Elem(typ)) + "` cannot: slices and maps have no `==`"},
+		inner, _ := c.noEquality(T.Elem(typ))
+		why := "slices and maps have no `==`"
+		if len(inner) > 0 && !strings.HasPrefix(inner[0], "slices and maps") {
+			why = inner[0]
+		}
+		return []string{"an optional can be compared when the type it holds can, and `" + c.typeName(T.Elem(typ)) + "` cannot: " + why},
 			[]string{"to ask whether a value is there, compare with `none`"}
 	case T.IsUnion(typ):
 		return []string{"a union can be compared when every member can, and slices and maps have no `==`"},
@@ -1615,8 +1699,66 @@ func (c *checker) noEquality(typ types.Type) ([]string, []string) {
 		}
 		return []string{"an owning pointer is the only pointer to its value, so two of them are never the same"}, help
 	}
+	if part, field := c.partWithoutEquality(typ, "", 0); part != types.Invalid && part != typ {
+		// A struct or an array: the part that has no `==` is named, with its reason.
+		in := ""
+		if field != "" {
+			in = " in its field `" + field + "`"
+		}
+		help := []string{}
+		var what, why string
+		switch T.Under(part) {
+		case types.KindFunc:
+			what, why = "a function", "function values are never compared"
+		case types.KindPointer:
+			what, why = "an owning pointer", "an owning pointer is the only pointer to its value, so two of them are never the same"
+		case types.KindResult:
+			what, why = "a result", "a result is handled, not compared"
+		case types.KindMap:
+			what, why = "a map", "slices and maps have no `==`"
+		default:
+			what, why = "a slice", "slices and maps have no `==`"
+			help = []string{"compare the lengths and then the elements, one by one"}
+		}
+		if T.HoldsCell(part) {
+			what, why = "a cell", "a cell is never compared"
+		}
+		return []string{c.a(typ) + " holds " + what + in + ", and " + why}, help
+	}
+	if k := T.Under(typ); T.Kind(typ) == types.KindNamed && (k == types.KindSlice || k == types.KindMap) {
+		return []string{c.a(typ) + " is " + pick(k == types.KindMap, "a map", "a slice") + ", and slices and maps have no `==`"},
+			[]string{"compare the lengths and then the elements, one by one"}
+	}
 	return []string{"slices and maps have no `==`, and neither has a struct or an array that holds one"},
 		[]string{"compare the lengths and then the elements, one by one"}
+}
+
+// partWithoutEquality finds, in a struct, an array or an optional, the first part
+// whose values have no `==` by what it is, and the fields that lead to it, as
+// `head.next`. It returns the type itself for a type that is such a part.
+func (c *checker) partWithoutEquality(typ types.Type, path string, depth int) (types.Type, string) {
+	T := &c.info.Types
+	if typ == types.Invalid || depth > 16 || T.IsParam(typ) || T.Comparable(typ) {
+		return types.Invalid, ""
+	}
+	switch T.Kind(T.Underlying(typ)) {
+	case types.KindArray, types.KindOptional:
+		return c.partWithoutEquality(T.Elem(typ), path, depth+1)
+	case types.KindStruct:
+		u := T.Underlying(typ)
+		for i := 0; i < T.NumFields(u); i++ {
+			f := T.Field(u, i)
+			name := f.Name
+			if path != "" {
+				name = path + "." + f.Name
+			}
+			if part, at := c.partWithoutEquality(f.Type, name, depth+1); part != types.Invalid {
+				return part, at
+			}
+		}
+		return types.Invalid, ""
+	}
+	return typ, path
 }
 
 // binaryOp checks `x op y` for every operator but the shifts. node is the expression
@@ -1708,6 +1850,11 @@ func (c *checker) binaryOpOf(node int32, op syntax.Kind, x operand, y operand) o
 			if in := (diag.Diagnostic{}); c.constantInUnion(&in, number.node, union.typ, true) {
 				d.Notes, d.Help, d.Fixes = in.Notes, in.Help, in.Fixes
 			}
+		}
+		// A constant beside a value of a type parameter that may stand for a type
+		// the constant is no value of.
+		if c.constantForEvery(&d, before, after.typ, true) || c.constantForEvery(&d, after, before.typ, true) {
+			d.Fixes = []diag.Fix{}
 		}
 		c.rawOperands(&d, op, before, after)
 		c.report(d)

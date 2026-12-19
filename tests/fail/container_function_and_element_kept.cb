@@ -1,0 +1,57 @@
+package main
+
+type Sorter[T any] struct {
+	items []T
+	less  func(T, T) bool
+}
+
+// A function that is lent to be called is kept: the parameter has to be `sink`.
+func NewSorter[T any](less func(T, T) bool) Sorter[T] {
+	return Sorter[T]{items: []T{}, less: less}
+}
+
+// A pointer to an element is what the result promises.
+func (s Sorter[T]) Top() *T {
+	return &s.items[0]
+}
+
+func (s Sorter[T]) At(i int) *T? {
+	if i >= len(s.items) {
+		return none
+	}
+	return &s.items[i]
+}
+
+// A value of a type parameter is captured by a literal that escapes, and is given
+// away by it.
+func Const[T any](v T) func() T {
+	return func() T { return v }
+}
+
+type Link[T any] struct {
+	value T
+	next  *Link[T]?
+}
+
+type Chain[T any] struct {
+	head *Link[T]?
+}
+
+// A borrow is moved on without `&`.
+func (c Chain[T]) Count() int {
+	n := 0
+	cur := &c.head
+	for {
+		link := &cur or { break }
+		n++
+		cur = link.next
+	}
+	return n
+}
+
+func main() {
+	s := NewSorter(func(a int, b int) bool { return a < b })
+	f := Const(3)
+	c := Chain[int]{head: none}
+	println(len(s.items), f(), c.Count())
+}

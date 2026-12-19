@@ -1,0 +1,27 @@
+error[E0812]: `nums` is lent for writing while a function literal captures it for writing
+  at fail/container_literal_uses_what_the_call_lends.cb:32:2
+   |
+32 |     nums.Update(func(n inout int) {
+   |     ^^^^ `nums` is lent for writing here
+   |                 ~~~~~~~~~~~~~~~~~~~ the function literal is used here, by the same statement
+33 |         nums.Add(n)
+   |         ~~~~ the function literal writes `nums` here
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: a function literal that is only called, or lent to a call, borrows the variables it uses from the function around it: from where the literal is written to the last use of the function value
+help: the call takes the function literal while `nums` is lent to it, so the literal cannot use `nums`: let it work on what the call hands it, gather in a variable of its own what is to be done, and do that to `nums` after the call
+
+error[E0810]: `nums` is lent for writing while a function literal captures it
+  at fail/container_literal_uses_what_the_call_lends.cb:35:2
+   |
+35 |     nums.Update(func(n inout int) {
+   |     ^^^^ `nums` is lent for writing here: the call may change it
+   |                 ~~~~~~~~~~~~~~~~~~~ the function literal is used here, by the same statement
+36 |         n += nums.Len()
+   |              ~~~~ the function literal uses `nums` here
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: a function literal that is only called, or lent to a call, borrows the variables it uses from the function around it: from where the literal is written to the last use of the function value
+help: the call takes the function literal while `nums` is lent to it, so the literal cannot use `nums`: let it work on what the call hands it, gather in a variable of its own what is to be done, and do that to `nums` after the call
+
+cb: found 2 errors; run `cb explain E0812` to read more about the first

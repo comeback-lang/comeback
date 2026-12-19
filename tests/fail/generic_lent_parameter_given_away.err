@@ -8,6 +8,7 @@ error[E0701]: `a` cannot be returned: that would move it out of the parameter `a
   |
 note: `A` stands for any type its constraint admits, and its constraint does not say `copyable`, so an `A` is moved: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
 help: to take the caller's value over, declare the parameter `sink`
+help: let the constraint say what is needed: with `A copyable` an `A` is copied, and with `A cloneable` a copy of its own is made by `clone(a)`
 
 error[E0701]: `b` cannot be stored in `bs`: that would move it out of the parameter `b`, which the caller lent
   at fail/generic_lent_parameter_given_away.cb:11:18
@@ -20,6 +21,7 @@ error[E0701]: `b` cannot be stored in `bs`: that would move it out of the parame
    |
 note: `B` stands for any type its constraint admits, and its constraint does not say `copyable`, so a `B` is moved: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
 help: to take the caller's value over, declare the parameter `sink`
+help: let the constraint say what is needed: with `B copyable` a `B` is copied, and with `B cloneable` a copy of its own is made by `clone(b)`
 
 error[E0410]: `c` is assigned, but the parameter `c` is read only
   at fail/generic_lent_parameter_given_away.cb:16:2

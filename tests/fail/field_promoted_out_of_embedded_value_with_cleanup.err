@@ -32,6 +32,6 @@ error[E0701]: `o.v` cannot be returned: that would move it out of `o.Held`, whos
    |
 note: `T` stands for any type its constraint admits, and its constraint does not say `copyable`, so a `T` is moved: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
 note: the cleanup method runs when the owner of the value dies, and it must find every field in place
-help: to take the value and leave another in its place, write `replace(&o.v, ...)`
+help: let the constraint say what is needed: with `T copyable` a `T` is copied, and with `T cloneable` a copy of its own is made by `clone(o.v)`
 
 cb: found 3 errors; run `cb explain E0701` to read more about the first

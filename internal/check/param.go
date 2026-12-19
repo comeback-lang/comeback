@@ -116,6 +116,38 @@ func (c *checker) forEvery(d *diag.Diagnostic, typ types.Type, need uint8) {
 	}
 }
 
+// constantForEvery says, in the message on a constant that meets a value of a type
+// parameter, which type of the parameter's set the constant is no value of, and with
+// declared where the parameter is declared. It reports whether the message is about
+// such a pair.
+func (c *checker) constantForEvery(d *diag.Diagnostic, constant operand, typ types.Type, declared bool) bool {
+	T := &c.info.Types
+	if constant.mode == modeNone || typ == types.Invalid || !T.IsUntyped(constant.typ) || constant.typ == types.UntypedNull || T.Under(typ) != types.KindParam {
+		return false
+	}
+	p := T.Underlying(typ)
+	name, text := c.typeName(p), c.text(constant.node)
+	set, known := T.StandsFor(p)
+	found := false
+	for _, each := range set {
+		if known && !found && !c.fitsKind(constant.typ, each) {
+			d.Notes = []string{"`" + name + "` may stand for " + c.a(each) + ", or for a type declared as one, and `" + text + "` is no value of such a type"}
+			found = true
+		}
+	}
+	if !found {
+		d.Notes = []string{"`" + name + "` may stand for any type that its constraint admits, and `" + text + "` is a value of only some of them"}
+	}
+	d.Notes = append(d.Notes, "a constant goes with a value of a type parameter when it is a value of every type the parameter may stand for: the function is checked once, for all of them")
+	if !known {
+		d.Help = append(d.Help, "give `"+name+"` a constraint that lists types `"+text+"` is a value of, such as `"+pick(constant.typ == types.UntypedString, "~string", pick(constant.typ == types.UntypedBool, "~bool", "~int | ~float64"))+"`")
+	}
+	if label, ok := c.declaredParam(p); ok && declared {
+		d.Related = append(d.Related, label)
+	}
+	return true
+}
+
 // eachConverts adds, to the message on a conversion that involves a type parameter, the
 // types that do not convert: a conversion is allowed when every type the one side may
 // stand for converts to every type of the other.
@@ -130,7 +162,18 @@ func (c *checker) eachConverts(d *diag.Diagnostic, from types.Type, to types.Typ
 	for _, p := range []types.Type{from, to} {
 		if _, known := T.StandsFor(p); !known && !said {
 			d.Notes = append(d.Notes, "`"+c.typeName(p)+"` may stand for any type that its constraint admits, and not every type converts")
-			d.Help = append(d.Help, "give `"+c.typeName(p)+"` a constraint that lists types which convert, such as `~int | ~float64`")
+			// The example goes by the other side: a number is not converted to text.
+			other, such := to, ", such as `~int | ~float64`"
+			if p == to {
+				other = from
+			}
+			switch {
+			case T.IsString(other):
+				such = ", such as `~string`"
+			case T.Under(other) != types.KindParam && !T.IsNumeric(other):
+				such = ""
+			}
+			d.Help = append(d.Help, "give `"+c.typeName(p)+"` a constraint that lists types which convert"+such)
 			said = true
 		}
 	}
@@ -359,6 +402,13 @@ func (c *checker) declaredParam(p types.Type) (diag.Label, bool) {
 	label := diag.Label{Span: c.span(decl), Text: "`" + name + "` is declared here"}
 	if constraint := T.ParamConstraint(p); constraint != types.Invalid {
 		label.Text = "`" + name + "` is declared here, with the constraint `" + c.constraintName(constraint) + "`"
+	}
+	if declared := T.Name(p); declared != name && declared != "" {
+		// A method whose receiver gives the type parameter a name of its own.
+		label.Text = "`" + name + "` is the name that the receiver gives `" + declared + "`, which is declared here"
+		if constraint := T.ParamConstraint(p); constraint != types.Invalid {
+			label.Text += ", with the constraint `" + c.constraintName(constraint) + "`"
+		}
 	}
 	return label, true
 }

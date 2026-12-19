@@ -21,7 +21,7 @@ error[E0402]: `g` is of type `float32`, but parameter `b` of `Swap` is `float64`
    |               ^ expected `float64`, found `float32`
    |
 note: `T` is `float64` in this call: cb worked it out from `&f`, the first argument that says what `T` is
-help: to call `Swap` with another type for `T`, write the type arguments: `Swap[float32](...)`
+note: `T` stands for one type in a call, and the two arguments say two
 
 error[E1409]: cb cannot work out the type argument `T` of `Clear` from this call
   at fail/inference_inout_lends_the_place_as_it_is.cb:29:8

@@ -618,6 +618,18 @@ func (c *checker) breaks(ls loans, x clash) {
 			}
 		}
 	}
+	if (x.now || (before && !looped)) && l.via == viaClosure && holder == "" {
+		// `xs.Each(func(v T) { xs.Push(v) })`: the literal is written in the call that
+		// lends the value, so there is no earlier place to use it for the last time.
+		for _, help := range d.Help {
+			if strings.HasPrefix(help, "use "+whose+" for the last time before this") {
+				// The other ways that the help lists are ways around a use that
+				// could be moved, and this one cannot.
+				d.Help = []string{"the call takes the function literal while " + what + " is lent to it, so the literal cannot use " + what + ": let it work on what the call hands it, gather in a variable of its own what is to be done, and do that to " + what + " after the call"}
+				break
+			}
+		}
+	}
 	if at := x.acc.place; x.acc.how == accMove && !deferred && !at.Global && len(at.Proj) == 0 && c.isResult(at.Root) && returning(c.p.File, x.acc.span) && x.use.Start > x.acc.span.Start && c.p.File.LineOf(x.use.Start) == c.p.File.LineOf(x.acc.span.Start) {
 		// `return out, f()`, where the function value has `out` for writing.
 		d.Help = []string{computeFirst(what)}

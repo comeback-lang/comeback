@@ -30,7 +30,6 @@ error[E0425]: values of type `Pair[func(), int]` cannot be compared with `==`
 25 |     println(f == g, b.b, l.Len(), len(s))
    |               ^^ `==` is not defined on `Pair[func(), int]`
    |
-note: slices and maps have no `==`, and neither has a struct or an array that holds one
-help: compare the lengths and then the elements, one by one
+note: a `Pair[func(), int]` holds a function in its field `a`, and function values are never compared
 
 cb: found 4 errors; run `cb explain E0402` to read more about the first

@@ -1,0 +1,80 @@
+package main
+
+// While a container lends an element, the container is not changed: not by the
+// function that is lent the element, not while a borrow of an element is in use, and
+// not by a method that deletes from the set it walks.
+type Node[T any] struct {
+	value T
+	next  *Node[T]?
+}
+
+type List[T any] struct {
+	head *Node[T]?
+	size int
+}
+
+func (l inout List[T]) Push(v sink T) {
+	rest := take(&l.head)
+	l.head = new(Node[T]{value: v, next: rest})
+	l.size++
+}
+
+func (l List[T]) Each(visit func(T)) {
+	cur := &l.head
+	for {
+		node := &cur or { break }
+		visit(node.value)
+		cur = &node.next
+	}
+}
+
+type Set[E comparable] map[E]struct{}
+
+func (s inout Set[E]) Add(v sink E) bool {
+	_ = s[v] or {
+		s[v] = struct{}{}
+		return true
+	}
+	return false
+}
+
+func (s Set[E]) Len() int { return len(s) }
+
+func (s sink Set[E]) Difference(t Set[E]) Set[E] {
+	for v := range &t {
+		delete(s, v)
+	}
+	return s
+}
+
+func (s Set[E]) Contains(v E) bool {
+	_ = s[v] or { return false }
+	return true
+}
+
+// Declared for every element type, and refused for every one at once.
+func (s sink Set[E]) Intersection(t Set[E]) Set[E] {
+	for v := range &s {
+		if !t.Contains(v) {
+			delete(s, v)
+		}
+	}
+	return s
+}
+
+func main() {
+	rows := List[[]int]{}
+	rows.Push([]int{1, 2})
+	rows.Each(func(r []int) {
+		rows.Push([]int{len(r)})
+	})
+	first := &rows.head or { return }
+	rows.Push([]int{3})
+	println(len(first.value))
+	names := Set[string]{}
+	names.Add("a")
+	for n := range &names {
+		names.Add(n + n)
+	}
+	println(names.Len())
+}

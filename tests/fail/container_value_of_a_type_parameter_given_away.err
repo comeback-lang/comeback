@@ -1,0 +1,23 @@
+error[E0701]: `v` cannot be stored in `out`: that would move it out of the parameter `v`, which the caller lent
+  at fail/container_value_of_a_type_parameter_given_away.cb:18:21
+   |
+17 |     l.Each(func(v T) {
+   |                 ~ `v` is declared in the default mode, which borrows it from the caller
+18 |         out = append(out, v)
+   |                           ^ a `T` is moved, not copied
+   |
+note: `T` stands for any type its constraint admits, and its constraint does not say `copyable`, so a `T` is moved: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: let the constraint say what is needed: with `T copyable` a `T` is copied, and with `T cloneable` a copy of its own is made by `clone(v)`
+
+error[E0701]: `l.items[0]` cannot be returned: that would move it out of the receiver `l`, which the caller lent
+  at fail/container_value_of_a_type_parameter_given_away.cb:25:9
+   |
+24 | func (l List[T]) First() T {
+   |       ~ `l` is declared in the default mode, which borrows it from the caller
+25 |     return l.items[0]
+   |            ^^^^^^^^^^ a `T` is moved, not copied
+   |
+note: `T` stands for any type its constraint admits, and its constraint does not say `copyable`, so a `T` is moved: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: let the constraint say what is needed: with `T copyable` a `T` is copied, and with `T cloneable` a copy of its own is made by `clone(l.items[0])`
+
+cb: found 2 errors; run `cb explain E0701` to read more about the first

@@ -1,0 +1,70 @@
+package main
+
+// A value that is given to a container belongs to the container: it is used after
+// that through the container, not under its old name. A set that an operation uses up
+// to make a new one is gone as well, and the program that keeps it clones it.
+type Node[T any] struct {
+	value T
+	next  *Node[T]?
+}
+
+type List[T any] struct {
+	head *Node[T]?
+	size int
+}
+
+func (l inout List[T]) Push(v sink T) {
+	rest := take(&l.head)
+	l.head = new(Node[T]{value: v, next: rest})
+	l.size++
+}
+
+func (l List[T]) Each(visit func(T)) {
+	cur := &l.head
+	for {
+		node := &cur or { break }
+		visit(node.value)
+		cur = &node.next
+	}
+}
+
+type Set[E comparable] map[E]struct{}
+
+func (s inout Set[E]) Add(v sink E) bool {
+	_ = s[v] or {
+		s[v] = struct{}{}
+		return true
+	}
+	return false
+}
+
+func (s Set[E]) Len() int { return len(s) }
+
+func (s sink Set[E]) Difference(t Set[E]) Set[E] {
+	for v := range &t {
+		delete(s, v)
+	}
+	return s
+}
+
+type Handle struct {
+	name string
+}
+
+func (h inout Handle) cleanup() { println("closed", h.name) }
+
+func main() {
+	rows := List[[]int]{}
+	row := []int{1, 2}
+	rows.Push(row)
+	println(len(row))
+	open := Set[Handle]{}
+	h := Handle{name: "a"}
+	open.Add(h)
+	println(h.name, rows.size, open.Len())
+	a := Set[int]{}
+	a.Add(1)
+	b := Set[int]{}
+	d := a.Difference(b)
+	println(d.Len(), a.Len())
+}

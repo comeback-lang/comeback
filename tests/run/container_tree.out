@@ -1,0 +1,19 @@
+21 -1 6
+al=24 bo=40 cy=7 kim=24 mia=20 zed=22 
+24 0 20 0 5
+an empty slice is lent to be written
+(0,2):2 (0,1):0 (1,1):1 
+2 c 2
+16
+25
+replacing m
+had m1
+taking d
+took d1 of 4
+taking nothing
+end of main
+  closed d1
+  closed m1
+  closed m2
+  closed a1
+  closed t1
