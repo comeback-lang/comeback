@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -292,8 +293,14 @@ func TestBuildFlags(t *testing.T) {
 	if want := "clang -Wno-override-module -O2 -fsanitize=address -o " + out + " " + out + ".ll -lm\n"; string(command) != want {
 		t.Errorf("manifest holds %q, want %q", command, want)
 	}
+	// The line of a function goes on with its debug line information, which a program
+	// for macOS does not have: there the body follows.
+	after := "!dbg "
+	if runtime.GOOS == "darwin" {
+		after = "{"
+	}
 	ir, err := os.ReadFile(out + ".ll")
-	if err != nil || !strings.Contains(string(ir), "define internal void @main.double(i64 %p0, ptr %r0) \"probe-stack\"=\"inline-asm\" uwtable \"frame-pointer\"=\"all\" sanitize_address !dbg ") {
+	if err != nil || !strings.Contains(string(ir), "define internal void @main.double(i64 %p0, ptr %r0) \"probe-stack\"=\"inline-asm\" uwtable \"frame-pointer\"=\"all\" sanitize_address "+after) {
 		t.Errorf("the LLVM IR is not marked for the sanitizer: %v\n%s", err, ir)
 	}
 	middle, err := os.ReadFile(out + ".mir")
