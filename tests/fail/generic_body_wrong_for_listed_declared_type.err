@@ -1,0 +1,12 @@
+error[E0703]: `s` is used after it was moved
+  at fail/generic_body_wrong_for_listed_declared_type.cb:14:45
+   |
+14 | func dup[S AB](s sink S) (S, S) { return s, s }
+   |                                          ~ `s` is moved here
+   |                                             ^ `s` holds no value here
+   |
+note: a `B` holds a slice, which makes it a move type: each value has one owner, and a value that is moved is no longer where it was
+help: to keep `s`, move a copy of it: `clone(s)`
+help: use `s` before it is moved, or read the value afterwards from where it went
+
+cb: found 1 error; run `cb explain E0703` to read more about it

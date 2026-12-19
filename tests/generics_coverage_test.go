@@ -188,8 +188,8 @@ var genericBodies = []bodyRule{
 	},
 	{
 		section: bodies, rule: "What a function with type parameters does with its values is followed once, for every type its type parameters admit, whether the program calls the function or not; a mistake is one message about the body, in terms of the type parameter",
-		accepts: []use{{"generic_body_ownership", "exchanged[Res](&r, &other)"}, {"generic_body_ownership", "set[[]int](&list, []int{4, 5, 6})"}},
-		fails:   []string{"generic_body_mistake_found_once", "generic_body_followed_though_never_called"},
+		accepts: []use{{"generic_body_ownership", "exchanged[Res](&r, &other)"}, {"generic_body_ownership", "set[[]int](&list, []int{4, 5, 6})"}, {"generic_constraint_lists_declared_types", "println(show(A{n: 1}, 2))"}, {"generic_constraint_lists_declared_types", "c := Box[B]{held: B{tag: []int{1, 2}}}"}, {"generic_constraint_lists_instances_and_cleanup", "println(show(Box[int]{held: 1}))"}, {"generic_constraint_lists_instances_and_cleanup", "println(hold(B{tag: []int{2}}))"}, {"generic_constraint_lists_instances_and_cleanup", "var s Shower = Pack[T]{v: x}"}},
+		fails:   []string{"generic_body_mistake_found_once", "generic_body_followed_though_never_called", "generic_body_wrong_for_listed_declared_type"},
 	},
 	{
 		section: bodies, rule: "A type parameter has a zero value only when every type of its set has one: a variable of it holds nothing until it is assigned",

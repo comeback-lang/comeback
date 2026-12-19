@@ -1,0 +1,40 @@
+// A constraint that lists declared types admits those types alone, so the body is
+// followed for each of them as it is: the instance that the program asks for with one
+// of them is the same function, built and followed, with its function literals.
+package main
+
+type A struct{ n int }
+
+type B struct{ tag []int }
+
+type AB interface {
+	A | B
+}
+
+func helper[S AB](s S) int { return 1 }
+
+func show[S AB](s S, n int) int {
+	f := func() int { return n + 1 }
+	g := func(k int) int { return k * 2 }
+	return g(f()) + helper(s)
+}
+
+type Box[T AB] struct{ held T }
+
+func (b Box[T]) Size() int {
+	f := func() int { return 4 }
+	return f()
+}
+
+func keep[S AB](s sink S) S { return s }
+
+func main() {
+	println(show(A{n: 1}, 2))
+	println(show(B{tag: []int{1}}, 3))
+	b := Box[A]{held: A{}}
+	println(b.Size())
+	c := Box[B]{held: B{tag: []int{1, 2}}}
+	println(c.Size(), len(c.held.tag))
+	k := keep(B{tag: []int{1, 2, 3}})
+	println(len(k.tag))
+}

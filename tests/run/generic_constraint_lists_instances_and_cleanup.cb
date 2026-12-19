@@ -1,0 +1,72 @@
+// A constraint that lists declared types, where the program asks for one of them
+// alone: the instance for the other is followed and never built, with the methods it
+// asks for, their function literals and the functions those call. The terms may be
+// instances of a type with type parameters, and a method that is reached only through
+// the cleanup of a value or through an interface value is found the same way.
+package main
+
+type Box[T any] struct{ held T }
+
+func tag[T any](t T) string { return "tagged" }
+
+func (b Box[T]) Name() string {
+	f := func() string { return tag(b.held) }
+	return f()
+}
+
+type Boxes interface {
+	Box[int] | Box[string]
+	Name() string
+}
+
+func show[S Boxes](s S) string {
+	return s.Name()
+}
+
+type A struct{ n int }
+
+type B struct{ tag []int }
+
+type AB interface {
+	A | B
+}
+
+// Declared before the type whose cleanup method it reaches.
+func hold[T AB](x sink T) int {
+	g := Guard[T]{v: x, tag: "in hold"}
+	return len(g.tag)
+}
+
+type Guard[T AB] struct {
+	v   T
+	tag string
+}
+
+func (g inout Guard[T]) cleanup() {
+	f := func() string { return g.tag }
+	println("guard done", f())
+}
+
+type Shower interface {
+	Show() string
+}
+
+type Pack[T any] struct{ v T }
+
+func name[T any](x T) string { return "named" }
+
+func (p Pack[T]) Show() string {
+	return name(p.v)
+}
+
+func wrap[T any](x sink T) Shower {
+	var s Shower = Pack[T]{v: x}
+	return s
+}
+
+func main() {
+	println(show(Box[int]{held: 1}))
+	println(hold(B{tag: []int{2}}))
+	s := wrap(3)
+	println(s.Show())
+}

@@ -172,7 +172,12 @@ func Lower(tree syntax.Tree, info check.Info, turns bool) mir.Program {
 			l.litAt[f.Decl] = int32(fi)
 		case f.Of == 0 || !f.Live:
 		case f.Lit:
-			l.litCopy[litKey(info.Root(int32(fi)), f.Of-1)] = int32(fi)
+			// An instance that is built and is a stand in instance as well has two
+			// entries for each literal: the one of the program that is lowered here
+			// is the one it finds.
+			if info.Compiled(int32(fi)) {
+				l.litCopy[litKey(info.Root(int32(fi)), f.Of-1)] = int32(fi)
+			}
 		default:
 			l.instAt[check.InstKey(f.Of-1, f.TArgs)] = int32(fi)
 		}
@@ -297,7 +302,7 @@ func Lower(tree syntax.Tree, info check.Info, turns bool) mir.Program {
 		names[int32(fi)] = name
 		l.funcAt = append(l.funcAt, int32(len(l.prog.Funcs)))
 		made := l.signature(name, cf, l.lits[int32(fi)])
-		if root := info.Root(int32(fi)); cf.Of != 0 && root >= 0 && info.Funcs[root].Of != 0 && info.Funcs[root].StandIn == 0 {
+		if root := info.Root(int32(fi)); cf.Of != 0 && root >= 0 && info.Funcs[root].Of != 0 && (info.Funcs[root].StandIn == 0 || !info.Probe) {
 			// What a message says about the function, or about a literal in it. An
 			// instance for stand in types is the function as it is written, and a
 			// message about it says no more than that.

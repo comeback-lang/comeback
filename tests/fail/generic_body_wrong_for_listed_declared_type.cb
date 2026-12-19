@@ -1,0 +1,19 @@
+// The body is followed for every declared type that the constraint lists, also when
+// the program asks for the function with another one of them: `dup` is called with a
+// copy type, and is wrong for the move type beside it.
+package main
+
+type A struct{ n int }
+
+type B struct{ tag []int }
+
+type AB interface {
+	A | B
+}
+
+func dup[S AB](s sink S) (S, S) { return s, s }
+
+func main() {
+	x, y := dup(A{n: 1})
+	println(x.n, y.n)
+}

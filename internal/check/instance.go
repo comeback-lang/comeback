@@ -283,7 +283,7 @@ func (info Info) Root(fi int32) int32 {
 // are those of the bodies it has.
 func (info Info) Compiled(fi int32) bool {
 	f := info.Funcs[fi]
-	if f.Abstract || (f.StandIn != 0 && !info.Probe) {
+	if f.Abstract || (f.StandIn != 0 && !f.Built && !info.Probe) {
 		return false
 	}
 	if info.Probe && f.Lit {
@@ -504,6 +504,9 @@ func (c *checker) instances() {
 		for _, list := range lists {
 			index := c.instFunc(gfi, list)
 			inst := c.info.Funcs[index]
+			// A list may be one the program wrote itself, where a constraint lists
+			// declared types: that instance is built as well.
+			inst.Built = inst.Built || (inst.Live && inst.StandIn == 0)
 			inst.Live, inst.StandIn = true, StandInBody
 			c.info.Funcs[index] = inst
 			c.depending(index)
@@ -540,10 +543,12 @@ func (c *checker) instances() {
 				// A type that is too deep to make: the body is not followed with
 				// this list, and the instances of the template are followed as
 				// they are compiled.
-				inst.Live, inst.StandIn = false, StandInReached
+				inst.Live, inst.StandIn = inst.Built, StandInReached
 				c.info.Funcs[index] = inst
 				break
 			}
+			// What the body asks for and the program does not reach: takeWanted
+			// passes over every entry that is live already.
 			for _, fi := range c.takeWanted([]int32{}, index) {
 				c.info.Funcs[fi].StandIn = StandInReached
 			}
@@ -933,7 +938,7 @@ func (c *checker) settle(index int32) {
 	own := c.info.Funcs[index]
 	made := c.info.Funcs[own.Of-1]
 	made.Of, made.TArgs, made.Live, made.Asked = own.Of, own.TArgs, true, own.Asked
-	made.StandIn, made.Stood = own.StandIn, false
+	made.StandIn, made.Built, made.Stood = own.StandIn, own.Built, false
 	if own.Lit {
 		from, to := c.info.Subst(index)
 		made.Outer = own.Outer

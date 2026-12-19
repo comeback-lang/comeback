@@ -335,6 +335,11 @@ type Func struct {
 	// StandInBody and StandInReached. No code is made for them.
 	Stood   bool
 	StandIn uint8
+	// Built is set for an entry with StandIn that the program reaches as well: an
+	// instance for a declared type that a constraint lists as a term is the instance
+	// for the stand in, which is that type itself. Code is made for it, and its body
+	// is followed among the stand ins too.
+	Built bool
 }
 
 // Template reports whether a function is declared with type parameters: checked as it
