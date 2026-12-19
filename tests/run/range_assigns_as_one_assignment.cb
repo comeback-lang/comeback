@@ -1,0 +1,35 @@
+// compat: go
+// A `range` loop written with `=` assigns the two values of a turn as an assignment of
+// several values does: where each of them goes is worked out before either is assigned.
+// In `for i, ys[i] = range zs` the element is so the one at the `i` that the turn before
+// left, and not at the `i` of this turn.
+package main
+
+func main() {
+	ys := []int{0, 0, 0, 0}
+	zs := []int{10, 20, 30}
+	i := 3
+	for i, ys[i] = range zs {
+	}
+	println(ys[0], ys[1], ys[2], ys[3], i)
+
+	bs := []int{0, 0, 0, 0}
+	as := [3]int{7, 8, 9}
+	n := 3
+	for n, bs[n] = range as {
+	}
+	println(bs[0], bs[1], bs[2], bs[3], n)
+
+	var rs [5]int32
+	k := 4
+	for k, rs[k] = range "héy" {
+	}
+	println(rs[0], rs[1], rs[2], rs[3], rs[4], k)
+
+	names := []string{"", "", "", ""}
+	m := map[int]string{2: "two"}
+	j := 3
+	for j, names[j] = range m {
+	}
+	println(names[2] == "", names[3], j)
+}

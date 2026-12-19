@@ -729,12 +729,12 @@ func (l *lowerer) rangeStmt(node int32) {
 	if l.tree.ListLen(n.A) > 1 {
 		valueNode = l.tree.ListAt(n.A, 1)
 	}
-	// give assigns the value of one iteration to one of the loop's variables.
-	give := func(variable int32, v mir.Operand) {
-		if variable == 0 || l.blank(variable) {
-			return
-		}
-		t := l.left(variable, define)
+	used := func(variable int32) bool {
+		return variable != 0 && !l.blank(variable)
+	}
+	// store assigns the value of one iteration to where one of the loop's variables
+	// is, as left found it.
+	store := func(variable int32, t target, v mir.Operand) {
 		if first := l.info.PartConv(variable, 0); first != 0 {
 			// The variable is of a wider type: an optional of what the loop yields, say.
 			v = l.wrap(v, first, l.span(variable))
@@ -742,8 +742,25 @@ func (l *lowerer) rangeStmt(node int32) {
 		v.Type = t.typ
 		l.put(t, v, l.span(variable))
 	}
-	used := func(variable int32) bool {
-		return variable != 0 && !l.blank(variable)
+	// give assigns the value of one iteration to one of the loop's variables.
+	give := func(variable int32, v mir.Operand) {
+		if used(variable) {
+			store(variable, l.left(variable, define), v)
+		}
+	}
+	// both assigns the two values of one iteration as an assignment of several
+	// values does: where each of them goes is worked out before either is assigned,
+	// so that in `for i, xs[i] = range ys` the element is the one at the `i` that
+	// the turn before left.
+	both := func(key mir.Operand, value mir.Operand) {
+		if define || !used(keyNode) || !used(valueNode) {
+			give(keyNode, key)
+			give(valueNode, value)
+			return
+		}
+		first, second := l.left(keyNode, false), l.left(valueNode, false)
+		store(keyNode, first, key)
+		store(valueNode, second, value)
 	}
 	header, body, post, exit := l.block(), l.block(), l.block(), l.block()
 	l.jumps[node] = jump{exit: exit, next: post, depth: len(l.scopes)}
@@ -872,9 +889,14 @@ func (l *lowerer) rangeStmt(node int32) {
 		if T.Kind(u) == types.KindString {
 			packed := l.compute(types.Int, mir.Stmt{Rv: mir.RvDecode, A: mir.Copy(base, over), B: mir.Copy(i, types.Int)}, span)
 			by = l.compute(types.Int, mir.Stmt{Rv: mir.RvBinary, Op: mir.OpShr, A: packed, B: mir.Const(constant.MakeInt(constant.FromInt64(32)), types.Uint)}, span)
-			give(keyNode, mir.Copy(i, types.Int))
-			if used(valueNode) {
+			switch {
+			case used(valueNode) && used(keyNode) && !define:
+				both(mir.Copy(i, types.Int), l.compute(types.Int32, mir.Stmt{Rv: mir.RvConvert, A: packed}, span))
+			case used(valueNode):
+				give(keyNode, mir.Copy(i, types.Int))
 				give(valueNode, l.compute(types.Int32, mir.Stmt{Rv: mir.RvConvert, A: packed}, span))
+			default:
+				give(keyNode, mir.Copy(i, types.Int))
 			}
 		} else {
 			element := mir.Operand{}
@@ -885,11 +907,11 @@ func (l *lowerer) rangeStmt(node int32) {
 					element = l.fix(element, span)
 				}
 			}
-			give(keyNode, mir.Copy(i, types.Int))
 			if obj := lent(valueNode); obj != 0 {
+				give(keyNode, mir.Copy(i, types.Int))
 				l.refer(obj, mir.Index(base, i.Root), l.span(valueNode))
 			} else {
-				give(valueNode, element)
+				both(mir.Copy(i, types.Int), element)
 			}
 		}
 		l.stmt(n.C)
@@ -946,10 +968,12 @@ func (l *lowerer) rangeStmt(node int32) {
 		if used(valueNode) && !valueLent {
 			value = l.compute(T.Elem(u), mir.Stmt{Rv: mir.RvMapValue, Base: m, A: at}, span)
 		}
-		if !keyLent {
+		switch {
+		case !keyLent && !valueLent:
+			both(key, value)
+		case !keyLent:
 			give(keyNode, key)
-		}
-		if !valueLent {
+		case !valueLent:
 			give(valueNode, value)
 		}
 		l.stmt(n.C)
