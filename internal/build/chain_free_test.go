@@ -81,3 +81,75 @@ func TestAChainIsFreedInALoop(t *testing.T) {
 		}
 	}
 }
+
+// chainCloneProgram clones a list and a tree.
+const chainCloneProgram = `package main
+
+type Node struct {
+	name string
+	next *Node?
+	tail []int
+}
+
+type Tree struct {
+	left  *Tree?
+	name  string
+	right *Tree?
+}
+
+func main() {
+	var list *Node? = new(Node{name: "a", next: none, tail: []int{1}})
+	var tree *Tree? = new(Tree{left: none, name: "t", right: none})
+	other := clone(list)
+	second := clone(tree)
+	if _ := &other {
+		println("a list")
+	}
+	if _ := &second {
+		println("a tree")
+	}
+}
+`
+
+// TestAChainIsClonedInALoop reads the functions that make a pointer to the node of a
+// list and of a tree a pointer of its own. Neither calls itself: each follows the last
+// field that holds a node in a loop, so a list of any length is cloned in the room of
+// one call. The other field of a tree is cloned by a call, as any field that may hold a
+// node is.
+func TestAChainIsClonedInALoop(t *testing.T) {
+	for name, on := range everyTarget() {
+		ir := irFor(t, chainCloneProgram, on)
+		function := func(comment string) (string, string) {
+			at := strings.Index(ir, "; "+comment+"\n")
+			if at < 0 {
+				t.Fatalf("%s: the module has no function below %q", name, comment)
+			}
+			rest := ir[at:]
+			body := rest[:strings.Index(rest, "\n}\n")]
+			define := body[strings.Index(body, "define internal void ")+len("define internal void "):]
+			return define[:strings.Index(define, "(")], body
+		}
+		const copies = " a copy that owns what it holds"
+		list, listBody := function("makes the bytes of a *Node" + copies)
+		maybeList, _ := function("makes the bytes of a *Node?" + copies)
+		tree, treeBody := function("makes the bytes of a *Tree" + copies)
+		maybeTree, _ := function("makes the bytes of a *Tree?" + copies)
+		for _, tc := range []struct {
+			what string
+			in   string
+			part string
+			want int
+		}{
+			{"the function for a list does not call itself", listBody, "@" + list[1:] + "(ptr", 1},
+			{"nor the function for a node that may be absent", listBody, "call void " + maybeList + "(", 0},
+			{"it goes down the chain in a loop", listBody, "\nstep:\n", 1},
+			{"with one allocation at each step", listBody, "call ptr @cb.alloc(", 1},
+			{"the function for a tree does not call itself", treeBody, "@" + tree[1:] + "(ptr", 1},
+			{"the other field of a tree is cloned by a call", treeBody, "call void " + maybeTree + "(", 1},
+		} {
+			if got := strings.Count(tc.in, tc.part); got != tc.want {
+				t.Errorf("%s: %s: %q stands %d times, want %d, in:\n%s", name, tc.what, tc.part, got, tc.want, tc.in)
+			}
+		}
+	}
+}

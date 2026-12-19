@@ -501,6 +501,10 @@ func (e *emitter) cloning(t types.Type) string {
 		// An allocation of its own for a copy of what the pointer owns. Null is the
 		// none of an optional pointer.
 		elem := T.Elem(u)
+		if link := e.link(u); link >= 0 {
+			e.cloneChain(u, link)
+			break
+		}
 		q := e.def("load ptr, ptr %p")
 		e.line("br i1 " + e.def("icmp eq ptr "+q+", null") + ", label %nothing, label %owned")
 		e.mark("owned")
@@ -521,6 +525,53 @@ func (e *emitter) cloning(t types.Type) string {
 	}
 	e.finish(state, "makes the bytes of "+article(T.String(t))+" a copy that owns what it holds", name)
 	return name
+}
+
+// cloneChain emits the body of the function that makes a pointer to a node a pointer
+// of its own: a node is a struct that holds a pointer to another node in the field
+// link (see link). A function that copied the node and, with it, the node its field
+// points at would call itself once for each node of a list, and a long list would not
+// fit the stack. This one goes down the chain in a loop, in the room of one call.
+//
+// At each step the place it looks at holds the pointer to a node of the value that is
+// cloned. It gives the node an allocation of its own with the same bytes, puts the
+// pointer to that in the place, and makes every field but the one it follows a copy
+// that owns what it holds. The field it follows is then such a place itself: it still
+// holds the pointer of the other value, and the loop goes on there. No code of the
+// program runs while a value is cloned, so the order of the copies shows nowhere.
+//
+// A node with two such fields, as that of a tree, is followed along the last of them:
+// the other is cloned as any field is, by a call, to a depth of the height of the tree.
+func (e *emitter) cloneChain(u types.Type, link int) {
+	T := e.p.Types
+	node := T.Elem(u)
+	s := T.Stored(node)
+	ty := e.ty(s)
+	size := e.size(node)
+	if T.Size(node, e.layout) == 0 {
+		size = "1"
+	}
+	place := e.slot("ptr")
+	e.takes(e.layout.Pointer)
+	e.line("store ptr %p, ptr " + place)
+	e.line("br label %step")
+	e.mark("step")
+	at := e.def("load ptr, ptr " + place)
+	// Null is the none of an optional pointer, and the end of the chain.
+	q := e.def("load ptr, ptr " + at)
+	e.line("br i1 " + e.def("icmp eq ptr "+q+", null") + ", label %cloned, label %owned")
+	e.mark("owned")
+	box := e.def("call ptr " + e.rt("cb.alloc") + "(i64 " + size + ")")
+	e.move(box, q, node)
+	e.line("store ptr " + box + ", ptr " + at)
+	for i := 0; i < T.NumFields(s); i++ {
+		if ft := T.Field(s, i).Type; i != link && T.NeedsDrop(ft) {
+			e.cloneAt(e.def("getelementptr inbounds "+ty+", ptr "+box+", i32 0, i32 "+strconv.Itoa(i)), ft)
+		}
+	}
+	e.line("store ptr " + e.def("getelementptr inbounds "+ty+", ptr "+box+", i32 0, i32 "+strconv.Itoa(link)) + ", ptr " + place)
+	e.line("br label %step")
+	e.mark("cloned")
 }
 
 // Marks for the sanitizer.

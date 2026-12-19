@@ -1,0 +1,109 @@
+package main
+
+// A node with fields of its own on both sides of the pointer to the next node.
+type Node struct {
+	name string
+	nums []int
+	next *Node?
+	tags []string
+}
+
+func chain(names []string) *Node? {
+	var head *Node? = none
+	for i := len(names) - 1; i >= 0; i-- {
+		head = new(Node{name: names[i], nums: []int{i, i * 10}, next: head, tags: []string{names[i] + "!"}})
+	}
+	return head
+}
+
+func show(what string, head *Node?) {
+	print(what, ":")
+	cur := &head
+	for {
+		node := &cur or { break }
+		print(" ", node.name, "/", node.nums[0], "/", node.nums[1], "/", node.tags[0])
+		cur = &node.next
+	}
+	println()
+}
+
+// Every node of a chain gets one more number and another tag.
+func mark(head inout *Node?, with string) {
+	cur := &head
+	for {
+		node := &cur or { break }
+		node.nums[1] += 1
+		node.tags[0] = with
+		cur = &node.next
+	}
+}
+
+// The node of a tree: the last pointer is followed, the first is cloned by a call.
+type Tree struct {
+	left  *Tree?
+	name  string
+	right *Tree?
+}
+
+func tree(name string, left sink *Tree?, right sink *Tree?) *Tree? {
+	return new(Tree{left: left, name: name, right: right})
+}
+
+func walk(t *Tree?) {
+	node := &t or { return }
+	walk(node.left)
+	print(" ", node.name)
+	walk(node.right)
+}
+
+func rename(t inout *Tree?, with string) {
+	node := &t or { return }
+	node.name += with
+	rename(&node.left, with)
+	rename(&node.right, with)
+}
+
+// A plain node, for a chain that no stack could hold a call for each node of.
+type Plain struct {
+	value int
+	next  *Plain?
+}
+
+func long(n int) int {
+	var head *Plain? = none
+	for i := 0; i < n; i++ {
+		head = new(Plain{value: i, next: head})
+	}
+	copy := clone(head)
+	sum := 0
+	cur := &copy
+	for {
+		node := &cur or { break }
+		sum += node.value % 7
+		cur = &node.next
+	}
+	return sum
+}
+
+func main() {
+	first := chain([]string{"a", "b", "c"})
+	second := clone(first)
+	mark(&second, "copy")
+	show("first", first)
+	show("second", second)
+
+	var nothing *Node? = none
+	show("nothing", clone(nothing))
+
+	oak := tree("root", tree("l", tree("ll", none, none), none), tree("r", none, tree("rr", none, none)))
+	elm := clone(oak)
+	rename(&elm, "'")
+	print("oak:")
+	walk(oak)
+	println()
+	print("elm:")
+	walk(elm)
+	println()
+
+	println(long(1000000))
+}
