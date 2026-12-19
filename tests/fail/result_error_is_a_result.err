@@ -1,0 +1,51 @@
+error[E0509]: `int ! Missing` is a result type, and cannot be the error of a result type
+  at fail/result_error_is_a_result.cb:20:26
+   |
+20 | func load(name string) ! (int ! Missing) {
+   |                          ^^^^^^^^^^^^^^^ an error of this type may hold an error of its own
+   |
+note: an error is handled by `or`, and the block that handles it may ignore it: one that holds an error of its own would be lost there without a trace
+help: give the error a type of its own that says what went wrong, as in `type Failure struct { ... }`
+help: to pass a result on as it is, make it the value: a result as the value is handled after the error of the result that holds it
+
+error[E0509]: `int ! error` is a result type, and cannot be the error of a result type
+  at fail/result_error_is_a_result.cb:24:34
+   |
+24 | func count(name string) string ! (int ! error) {
+   |                                  ^^^^^^^^^^^^^ an error of this type may hold an error of its own
+   |
+note: an error is handled by `or`, and the block that handles it may ignore it: one that holds an error of its own would be lost there without a trace
+help: give the error a type of its own that says what went wrong, as in `type Failure struct { ... }`
+help: to pass a result on as it is, make it the value: a result as the value is handled after the error of the result that holds it
+
+error[E0509]: `int ! Missing` is a result type, and cannot be the error of a result type
+  at fail/result_error_is_a_result.cb:28:27
+   |
+28 | func named(name string) ! Found {
+   |                           ^^^^^ an error of this type may hold an error of its own
+   |
+note: an error is handled by `or`, and the block that handles it may ignore it: one that holds an error of its own would be lost there without a trace
+help: give the error a type of its own that says what went wrong, as in `type Failure struct { ... }`
+help: to pass a result on as it is, make it the value: a result as the value is handled after the error of the result that holds it
+
+error[E0509]: `(string ! Missing)?` may hold a result, and cannot be the error of a result type
+  at fail/result_error_is_a_result.cb:32:39
+   |
+32 | func maybe(name string) (bool, int) ! (string ! Missing)? {
+   |                                       ^^^^^^^^^^^^^^^^^^^ an error of this type may hold an error of its own
+   |
+note: an error is handled by `or`, and the block that handles it may ignore it: one that holds an error of its own would be lost there without a trace
+help: give the error a type of its own that says what went wrong, as in `type Failure struct { ... }`
+help: to pass a result on as it is, make it the value: a result as the value is handled after the error of the result that holds it
+
+error[E0509]: `bool ! Missing` is a result type, and cannot be the error of a result type
+  at fail/result_error_is_a_result.cb:37:16
+   |
+37 |     var kept [](! (bool ! Missing))
+   |                   ^^^^^^^^^^^^^^^^ an error of this type may hold an error of its own
+   |
+note: an error is handled by `or`, and the block that handles it may ignore it: one that holds an error of its own would be lost there without a trace
+help: give the error a type of its own that says what went wrong, as in `type Failure struct { ... }`
+help: to pass a result on as it is, make it the value: a result as the value is handled after the error of the result that holds it
+
+cb: found 5 errors; run `cb explain E0509` to read more about the first

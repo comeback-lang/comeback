@@ -1,0 +1,41 @@
+package main
+
+// The error of a result type is no result type, and no optional of one: `or` handles an
+// error, its block may ignore it, and an error inside the error would be lost there.
+type Missing struct {
+	name string
+}
+
+func (m Missing) Error() string { return "missing " + m.name }
+
+type Found = int ! Missing
+
+func find(name string) int ! Missing {
+	if name == "" {
+		return Missing{name: name}
+	}
+	return len(name)
+}
+
+func load(name string) ! (int ! Missing) {
+	return find(name)
+}
+
+func count(name string) string ! (int ! error) {
+	return name
+}
+
+func named(name string) ! Found {
+	return find(name)
+}
+
+func maybe(name string) (bool, int) ! (string ! Missing)? {
+	return true, len(name)
+}
+
+func main() {
+	var kept [](! (bool ! Missing))
+	println(len(kept))
+	load("") or {
+	}
+}

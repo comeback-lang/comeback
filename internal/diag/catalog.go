@@ -2426,6 +2426,21 @@ Give the error a type of its own:
         return 0
     }
 
+A result type is not the error of a result type, and neither is an optional of one. An
+error is handled by or, whose block may ignore it, and the error that such an error holds
+itself would be lost there without a word:
+
+    func load(name string) ! (int ! Missing) {     // reported
+        return find(name)
+    }
+
+Make the result the value, where it is handled after the error of the result that holds
+it, or give the error a type of its own:
+
+    func load(name string) (int ! Missing) ! Denied {
+        return find(name)
+    }
+
 A type parameter with the constraint returnable is neither the value nor the error of a
 result type. It may stand for a result type itself. As the value, the two could then not
 be told apart: where R stands for int ! Bad, an expression of type Bad would be the error

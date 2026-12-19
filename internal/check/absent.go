@@ -1723,7 +1723,8 @@ func (c *checker) needsValue(t types.Type) bool {
 }
 
 // errorHandled checks the error type of a result type, with a value or without one: it
-// is no type parameter with the constraint `returnable`, and no optional of one. An
+// is no result type, no type parameter with the constraint `returnable`, and no
+// optional of either. An
 // error is handled by `or`, whose block may ignore it, and by the `else` of a test for
 // presence: an error that may itself hold an error would be lost there without a word.
 //
@@ -1742,6 +1743,25 @@ func (c *checker) errorHandled(err types.Type, errNode int32) bool {
 // is known.
 func (c *checker) errorHandledNow(err types.Type, errNode int32) bool {
 	T := &c.info.Types
+	if T.CarriesError(err) {
+		// A result type, or an optional of one, written as the error.
+		name := "`" + c.typeName(err) + "`"
+		is := name + " is a result type"
+		if T.Under(err) != types.KindResult {
+			is = name + " may hold a result"
+		}
+		c.report(diag.Diagnostic{
+			Code:    diag.IndistinctResult,
+			Message: is + ", and cannot be the error of a result type",
+			Primary: diag.Label{Span: c.span(errNode), Text: "an error of this type may hold an error of its own"},
+			Notes:   []string{"an error is handled by `or`, and the block that handles it may ignore it: one that holds an error of its own would be lost there without a trace"},
+			Help: []string{
+				"give the error a type of its own that says what went wrong, as in `type Failure struct { ... }`",
+				"to pass a result on as it is, make it the value: a result as the value is handled after the error of the result that holds it",
+			},
+		})
+		return false
+	}
 	p := T.MayBeResult(err)
 	if p == types.Invalid {
 		return true
