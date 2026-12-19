@@ -1,0 +1,69 @@
+package main
+
+// A place of an interface type under another name for the type is the place itself:
+// `&MyShape(s)` lends `s` to be written, as `&s` would.
+type Shape interface {
+	Area() int
+	inout Grow()
+}
+
+type MyShape Shape
+
+type Sq struct {
+	n int
+}
+
+func (s Sq) Area() int   { return s.n * s.n }
+func (s inout Sq) Grow() { s.n++ }
+
+type Rows struct {
+	xs []int
+}
+
+func (r Rows) Area() int   { return len(r.xs) }
+func (r inout Rows) Grow() { r.xs = append(r.xs, 0) }
+
+func grow(s inout MyShape) int {
+	s.Grow()
+	return s.Area()
+}
+
+func area(s MyShape) int {
+	return s.Area()
+}
+
+type Held struct {
+	n int
+}
+
+func (h Held) Area() int   { return h.n }
+func (h inout Held) Grow() { h.n++ }
+func (h inout Held) cleanup() {
+	println("cleanup", h.n)
+}
+
+// seen takes any value, and only looks at it.
+func seen(a any) int {
+	s := &a.(Shape) or {
+		return -1
+	}
+	return s.Area()
+}
+
+func replace(s inout var MyShape) {
+	s = Sq{n: 10}
+}
+
+func main() {
+	var s Shape = Sq{n: 2}
+	println(grow(&MyShape(s)), s.Area(), area(MyShape(s)))
+	var r Shape = Rows{xs: []int{1}}
+	println(grow(&MyShape(r)), r.Area(), area(MyShape(r)))
+	replace(&MyShape(r))
+	println(r.Area())
+	// Lent for reading to a parameter of another interface type, the value stays where
+	// it is, as it does without the other name: it is used again, and freed at the end.
+	var h Shape = Held{n: 7}
+	println(seen(MyShape(h)), seen(MyShape(h)), seen(h))
+	println("after the calls")
+}

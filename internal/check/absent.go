@@ -795,6 +795,11 @@ func (c *checker) orExpr(node int32) operand {
 	case amp && failing && passes && !T.IsCopy(T.Err(x.typ)):
 		// The error would leave the place it is borrowed in.
 		_, from := c.movable(x)
+		if from == "" {
+			// A whole local variable, which could give its value away: here it is
+			// the borrow that keeps the error where it is.
+			from = "`" + c.text(x.node) + "`, which the `&` only borrows"
+		}
 		c.cannotMove(x, passingOn, from)
 		x.mode = modeInvalid
 	case amp && !statement && T.Kind(value) == types.KindTuple && T.Count(value) > 0:

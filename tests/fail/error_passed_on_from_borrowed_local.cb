@@ -1,0 +1,33 @@
+package main
+
+// `&r or return` borrows what `r` holds, and `or return` would move the error out of
+// it: a local variable could give its value away, and here it is the `&` that keeps
+// the error where it is. The message says so.
+type Bad struct {
+	path []string
+}
+
+type Box struct {
+	xs []int
+}
+
+func size(b inout Box) int {
+	b.xs = append(b.xs, 0)
+	return len(b.xs)
+}
+
+func pick(n int) Box ! Bad {
+	if n < 0 {
+		return Bad{path: []string{"n"}}
+	}
+	return Box{xs: []int{n}}
+}
+
+func via(n int) int ! Bad {
+	r := pick(n)
+	return size(&r or return)
+}
+
+func main() {
+	println(via(1) or { -1 })
+}

@@ -427,6 +427,15 @@ func (c *freeCheck) hollow(at int32, w uint64) bool {
 	taken := false
 	for _, kid := range c.spots[at].kids {
 		if down := c.spots[kid].down; w&down == down {
+			proj := c.spots[kid].place.Proj
+			if proj[len(proj)-1].Kind == ProjDeref && !c.p.Types.NeedsDrop(PlaceType(c.p, c.f, c.spots[kid].place)) {
+				// What a pointer keeps needs no free, as a struct that is a move
+				// type only by a `nocopy` field: the allocation is all there is to
+				// free, whether the value left it or is still there. An interface
+				// value is not taken so: the type of one thing it may hold says
+				// nothing of what it holds here.
+				taken = true
+			}
 			continue
 		}
 		taken = true

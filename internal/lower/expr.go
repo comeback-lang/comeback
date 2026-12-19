@@ -212,7 +212,7 @@ func (l *lowerer) path(node int32) path {
 		if l.info.ValueOf[node].Kind == constant.Unknown && l.callOf(node).Kind == check.CallConversion && l.tree.ListLen(n.B) == 1 {
 			arg := l.tree.ListAt(n.B, 0)
 			same := T.Underlying(l.typeOf(node)) == T.Underlying(l.typeOf(arg)) || T.Widens(l.typeOf(arg), l.typeOf(node))
-			if same && !T.IsCopy(l.typeOf(arg)) && l.info.Conv[arg] == 0 && l.placeUnder(arg) {
+			if same && !T.IsCopy(l.typeOf(arg)) && l.sameValue(arg) && l.placeUnder(arg) {
 				p := l.path(arg)
 				p.steps = append(p.steps, step{as: l.typeOf(node)})
 				return p
@@ -239,7 +239,24 @@ func (l *lowerer) placeUnder(node int32) bool {
 	}
 	arg := l.tree.ListAt(n.B, 0)
 	same := T.Underlying(l.typeOf(node)) == T.Underlying(l.typeOf(arg)) || T.Widens(l.typeOf(arg), l.typeOf(node))
-	return same && !T.IsCopy(l.typeOf(arg)) && l.info.Conv[arg] == 0 && l.placeUnder(arg)
+	return same && !T.IsCopy(l.typeOf(arg)) && l.sameValue(arg) && l.placeUnder(arg)
+}
+
+// sameValue reports whether the argument of a conversion goes into it as the value it
+// is: the checker recorded no conversion for it, or only conversions between names for
+// one interface type, as for the `s` of `MyShape(s)` with `type MyShape Shape`, which
+// change nothing of the value.
+func (l *lowerer) sameValue(node int32) bool {
+	T := &l.info.Types
+	from := l.typeOf(node)
+	for at := l.info.Conv[node]; at != 0; at = l.conv(at).Next {
+		conv := l.conv(at)
+		if conv.Kind != check.ConvInterface || !T.IsDynamic(from) || T.Underlying(from) != T.Underlying(conv.To) {
+			return false
+		}
+		from = conv.To
+	}
+	return true
 }
 
 // base lowers the expression that a field or a method is selected on, or that `*` is

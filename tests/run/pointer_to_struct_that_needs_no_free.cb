@@ -1,0 +1,48 @@
+package main
+
+// A struct that is a move type only by its `nocopy` field has nothing to free. Behind
+// a pointer it may leave the allocation on one way and still be there on another, as
+// where a call between the two panics: the allocation is freed on both.
+type Tok struct {
+	n int
+	_ nocopy
+}
+
+func eat(x sink Tok) int {
+	return x.n
+}
+
+func set(dst inout Tok, v sink Tok) {
+	dst = v
+}
+
+func check(n int) int {
+	if n < 0 {
+		panic("negative")
+	}
+	return n
+}
+
+func through(a sink Tok, b sink Tok) int {
+	p := new(a)
+	set(&*p, b)
+	v := *p
+	return eat(v)
+}
+
+func between(a sink Tok, n int) (out int) {
+	defer func() {
+		if recover() != none {
+			out = -1
+		}
+	}()
+	p := new(a)
+	m := check(n)
+	v := *p
+	return eat(v) + m
+}
+
+func main() {
+	println(through(Tok{n: 1}, Tok{n: 2}))
+	println(between(Tok{n: 3}, 4), between(Tok{n: 3}, -4))
+}

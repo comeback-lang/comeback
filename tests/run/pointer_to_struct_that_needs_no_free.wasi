@@ -1,0 +1,2 @@
+panic: negative
+  at pointer_to_struct_that_needs_no_free.cb:21:3, in main.check

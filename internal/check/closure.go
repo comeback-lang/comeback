@@ -964,6 +964,16 @@ func (c *checker) callValue(node int32, f operand) operand {
 		return invalid()
 	}
 	c.info.Calls[node] = Call{Kind: CallValue, Func: fi}
+	if lit := c.strip(n.A); c.tree.Node(lit).Kind == syntax.NodeFuncLit {
+		// A literal that is called where it is written: the arguments are checked
+		// against the literal itself, so that a message names its parameters, and
+		// not those of the first function that was written with the same type.
+		for i := len(c.info.Funcs) - 1; i >= 0; i-- {
+			if c.info.Funcs[i].Lit && c.info.Funcs[i].Decl == lit {
+				return c.arguments(node, int32(i))
+			}
+		}
+	}
 	return c.arguments(node, fi)
 }
 

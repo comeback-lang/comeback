@@ -1,0 +1,27 @@
+error[E0402]: `&x` lends a `Sq`, and parameter `second` of `func(second inout var any) { ...` takes a variable of type `any`
+  at fail/literal_called_in_place_names_its_own_parameters.cb:17:4
+   |
+15 |     func(second inout var any) {
+   |          ~~~~~~ declared `inout var` here: the function may give it another value
+16 |         second = 3
+17 |     }(&x)
+   |       ^^ `x` holds a `Sq` alone, and the function may store any `any` in what it is lent
+   |
+note: a parameter of an interface type that is declared `inout var` is the caller's variable, which the function may give another value: the variable has to be of the interface type itself, so that every value the function may store fits in it
+help: declare a variable of type `any`, and lend that
+help: a function that only calls the methods of the value needs no `var`: parameter `second` of `func(second inout var any) { ...` can then be declared `inout`, and takes a value of any type that implements `any`
+
+error[E0402]: `&y.(int) or { ...` lends an `int`, and parameter `third` of `func(third inout var any) { ...` takes a variable of type `any`
+  at fail/literal_called_in_place_names_its_own_parameters.cb:21:4
+   |
+19 |     func(third inout var any) {
+   |          ~~~~~ declared `inout var` here: the function may give it another value
+20 |         third = 4
+21 |     }(&y.(int) or {
+   |       ^^^^^^^^^^^^^ `y.(int) or { ...` holds an `int` alone, and the function may store any `any` in what it is lent
+   |
+note: a parameter of an interface type that is declared `inout var` is the caller's variable, which the function may give another value: the variable has to be of the interface type itself, so that every value the function may store fits in it
+help: declare a variable of type `any`, and lend that
+help: a function that only calls the methods of the value needs no `var`: parameter `third` of `func(third inout var any) { ...` can then be declared `inout`, and takes a value of any type that implements `any`
+
+cb: found 2 errors; run `cb explain E0402` to read more about the first

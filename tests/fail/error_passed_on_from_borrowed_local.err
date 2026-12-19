@@ -1,0 +1,12 @@
+error[E0701]: `r` cannot be handled by `or return`, which passes its error on: that would move it out of `r`, which the `&` only borrows
+  at fail/error_passed_on_from_borrowed_local.cb:28:15
+   |
+28 |     return size(&r or return)
+   |                  ^ a `Box ! Bad` is moved, not copied
+   |
+note: a `Box ! Bad` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(r)`
+help: to take the value and leave another in its place, write `replace(&r, ...)`
+help: to handle the error where it is, give the `or` a block: inside it, `err` borrows the error
+
+cb: found 1 error; run `cb explain E0701` to read more about it

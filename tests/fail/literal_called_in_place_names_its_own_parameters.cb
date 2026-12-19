@@ -1,0 +1,25 @@
+package main
+
+// A function literal that is called where it is written is checked against itself:
+// the message names its parameter, and not that of another function of the same type.
+type Sq struct {
+	n int
+}
+
+func other(first inout var any) {
+	first = 2
+}
+
+func main() {
+	x := Sq{n: 1}
+	func(second inout var any) {
+		second = 3
+	}(&x)
+	var y any = 1
+	func(third inout var any) {
+		third = 4
+	}(&y.(int) or {
+		return
+	})
+	other(&y)
+}

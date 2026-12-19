@@ -107,7 +107,7 @@ var ownershipRules = []rule{
 	{
 		section: unwraps, rule: "As a statement `&x or { ... }` lends the error of a result to the block, or runs it where an optional holds nothing, and what `x` holds stays in `x` (rulings of 2026-12-16)",
 		runs:  []use{{"error_looked_at_in_place", "defer func() { &err or {"}, {"error_written_under_borrow", "err.name += \"!\""}, {"value_looked_at_in_place", "&b.slot or {"}, {"value_looked_at_in_place", "&r or { err.name += \"!\" }"}, {"value_looked_at_in_place", "&any.(Held) or {"}, {"looked_at_in_place_in_literals", "&all[\"y\"] or {"}},
-		fails: []string{"error_looked_at_in_place_wrongly", "changed_while_looked_at_in_place", "error_changed_while_looked_at", "error_taken_where_it_is_lent", "error_taken_in_deferred_literal", "error_passed_on_where_it_is_lent", "error_looked_at_where_value_is_needed"},
+		fails: []string{"error_looked_at_in_place_wrongly", "changed_while_looked_at_in_place", "error_changed_while_looked_at", "error_taken_where_it_is_lent", "error_taken_in_deferred_literal", "error_passed_on_where_it_is_lent", "error_passed_on_from_borrowed_local", "error_looked_at_where_value_is_needed"},
 	},
 	{
 		section: unwraps, rule: "`if _ := x` asks whether `x` holds a value and takes nothing out of it, also where `x` is only lent (2026-12-16)",

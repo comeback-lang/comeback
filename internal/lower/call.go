@@ -563,7 +563,7 @@ func (l *lowerer) renamed(node int32) (int32, types.Type, bool) {
 			break
 		}
 		arg := l.tree.ListAt(n.B, 0)
-		if T.Underlying(l.typeOf(node)) != T.Underlying(l.typeOf(arg)) || T.IsCopy(l.typeOf(arg)) || l.info.Conv[arg] != 0 {
+		if T.Underlying(l.typeOf(node)) != T.Underlying(l.typeOf(arg)) || T.IsCopy(l.typeOf(arg)) || !l.sameValue(arg) {
 			break
 		}
 		if to == types.Invalid {

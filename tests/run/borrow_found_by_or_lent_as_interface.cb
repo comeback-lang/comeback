@@ -1,0 +1,95 @@
+package main
+
+// What an `or` under a `&` finds in a place is lent to be written where it is, also
+// to a parameter of another interface type: the callee changes the caller's value,
+// for a copy type as for a move type.
+type Shape interface {
+	Area() int
+	inout Grow()
+}
+
+type Named interface {
+	Area() int
+	inout Grow()
+	Name() int
+}
+
+type Sq struct{ n int }
+
+func (s Sq) Area() int      { return s.n * s.n }
+func (s Sq) Name() int      { return 1 }
+func (s inout Sq) Grow()    { s.n++ }
+
+type Box struct {
+	xs []int
+}
+
+func (b Box) Area() int   { return len(b.xs) }
+func (b Box) Name() int   { return 2 }
+func (b inout Box) Grow() { b.xs = append(b.xs, 0) }
+
+func look(s inout Shape) int {
+	s.Grow()
+	return s.Area()
+}
+
+func pick(n int) Sq ! error {
+	return Sq{n: n}
+}
+
+func main() {
+	var a any = Sq{n: 3}
+	println(look(&a.(Named) or {
+		return
+	}))
+	println(look(&a.(Named) or {
+		return
+	}))
+	var b any = Box{xs: []int{1, 2}}
+	println(look(&b.(Named) or {
+		return
+	}))
+	if n := &b.(Named) {
+		println(n.Area(), n.Name())
+	}
+	var opt Sq? = Sq{n: 5}
+	println(look(&opt or {
+		return
+	}))
+	if sq := opt {
+		println(sq.n)
+	}
+	var ob Box? = Box{xs: []int{1}}
+	println(look(&ob or {
+		return
+	}))
+	if bx := &ob {
+		println(len(bx.xs))
+	}
+	r := pick(7)
+	println(look(&r or {
+		return
+	}))
+	m := map[string]Box{"k": Box{xs: []int{}}}
+	println(look(&m["k"] or {
+		return
+	}))
+	if e := &m["k"] {
+		println(len(e.xs))
+	}
+	counts := map[string]Sq{"k": Sq{n: 1}}
+	println(look(&counts["k"] or {
+		return
+	}))
+	println((counts["k"] or { Sq{n: -1} }).n)
+	if v := &r {
+		println(v.n)
+	} else {
+		println("failed")
+	}
+	var missing any = 4
+	println(look(&missing.(Named) or {
+		println("no Named")
+		return
+	}))
+}
