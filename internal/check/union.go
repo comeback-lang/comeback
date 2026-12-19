@@ -410,6 +410,24 @@ func (c *checker) checkUnions() {
 					continue
 				}
 				where[t] = term
+				if p := T.MayBeResult(t); p != types.Invalid {
+					// An optional of a type parameter that may stand for a result.
+					union = types.Invalid
+					d := diag.Diagnostic{
+						Code:    diag.BadUnionMember,
+						Message: "`" + c.typeName(t) + "` may hold an error, and a member of a union cannot",
+						Primary: diag.Label{Span: c.span(term), Text: "this member is " + c.a(t) + ", and `" + c.typeName(p) + "` may stand for a result type"},
+						Notes: []string{
+							"a result is handled where it is made; inside a union it would travel on as one more member, and in an interface value the union is stored in, the error would be forgotten without a word",
+						},
+						Help: []string{"give `" + c.typeName(p) + "` the constraint `any`: it then stands for no result type"},
+					}
+					if decl := T.Decl(p); decl != 0 {
+						d.Related = []diag.Label{{Span: c.span(decl), Text: "`" + c.typeName(p) + "` is declared here, with the constraint " + c.asReturnable(p)}}
+					}
+					c.report(d)
+					continue
+				}
 				if T.CarriesError(t) {
 					// A union is stored in an interface as the member it holds, and a
 					// result is never stored in one: the error would be forgotten there.
@@ -537,6 +555,19 @@ func (c *checker) lack(v types.Type, iface types.Type, f types.Flaw) lack {
 		return l
 	}
 	l := lack{code: diag.DoesNotImplement, related: []diag.Label{}, notes: []string{}, help: []string{}}
+	if p := T.MayBeResult(v); f.Kind == types.HoldsError && p != types.Invalid {
+		// A type parameter with the constraint `returnable`, or an optional of one.
+		l.reason = "may stand for a result type, which may hold an error that nothing has handled"
+		if v != p {
+			l.reason = "may hold a result, with an error that nothing has handled"
+		}
+		if decl := T.Decl(p); decl != 0 {
+			l.related = append(l.related, diag.Label{Span: c.span(decl), Text: "`" + c.typeName(p) + "` is declared here, with the constraint " + c.asReturnable(p)})
+		}
+		l.notes = append(l.notes, "`returnable` admits result types such as `int ! error`; an interface value holds a value that is there, and a result stored in one would look like any other value")
+		l.help = append(l.help, "where the value has to be stored in an interface value, give `"+c.typeName(p)+"` the constraint `any`: it then stands for no result type")
+		return l
+	}
 	if f.Kind == types.HoldsError {
 		l.reason = "may hold an error that nothing has handled"
 		l.notes = append(l.notes, "an interface value holds a value that is there; a result is handled first, with `or` or with `if v := ...`, and what it held is stored")

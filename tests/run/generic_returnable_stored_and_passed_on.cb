@@ -1,0 +1,171 @@
+package main
+
+// A value of a type parameter with the constraint `returnable` is moved, returned,
+// passed on and stored, and nothing else: whatever it holds stays with it.
+type Bad struct {
+	code int
+}
+
+func (b Bad) Error() string { return "bad" }
+
+type Name struct {
+	text string
+}
+
+func (n inout Name) cleanup() {
+	println("gone", n.text)
+}
+
+// Cell holds a value that may be a result.
+type Cell[R returnable] struct {
+	held R?
+	puts int
+}
+
+func (c inout Cell[R]) Put(x sink R) {
+	c.held = x
+	c.puts++
+}
+
+func (c inout Cell[R]) Take() R? {
+	return take(&c.held)
+}
+
+func once[R returnable](f func() R) R {
+	return f()
+}
+
+// twice passes its function on to another function with a `returnable` parameter.
+func twice[R returnable](f func() R) (R, R) {
+	first := once(f)
+	return first, once[R](f)
+}
+
+func all[R returnable](n int, f func() R) []R {
+	out := []R{}
+	for i := 0; i < n; i++ {
+		out = append(out, f())
+	}
+	return out
+}
+
+func exchange[R returnable](a inout R, b inout R) {
+	swap(&a, &b)
+}
+
+func keep[R returnable](x sink R) R {
+	var held R? = x
+	return take(&held) or {
+		panic("empty")
+	}
+}
+
+// Passed is `returnable` under another name: an interface that embeds it and says
+// nothing else.
+type Passed interface {
+	returnable
+}
+
+func relay[R Passed](x sink R) R {
+	return x
+}
+
+// checked can fail by itself, and gives back what f returns beside a value of its own:
+// the two are told apart from the error whatever `R` stands for.
+func checked[R returnable](n int, f func() R) (R, int) ! Bad {
+	if n < 0 {
+		return Bad{code: n}
+	}
+	return f(), n
+}
+
+func discard[R returnable](f func() R) {
+	// Discarded in writing, with the error it may hold.
+	_ = f()
+}
+
+// refused fails for a negative number, and gives no value.
+func refused(n int) ! Bad {
+	if n < 0 {
+		return Bad{code: n}
+	}
+}
+
+// last takes out what a cell of results without a value holds.
+func last(c inout Cell[! Bad]) int {
+	if held := c.Take() {
+		held or {
+			return err.code
+		}
+		return 0
+	}
+	return 1
+}
+
+func parse(n int) int ! error {
+	if n < 0 {
+		return Bad{code: n}
+	}
+	return n * 10
+}
+
+func named(n int) Name ! error {
+	if n < 0 {
+		return Bad{code: n}
+	}
+	return Name{text: "n"}
+}
+
+func main() {
+	n := 0
+	a, b := twice(func() int ! error {
+		n--
+		return parse(n + 2)
+	})
+	println(a or { -1 }, b or { -1 })
+	rs := all(3, func() int ! error {
+		n++
+		return parse(n)
+	})
+	total := 0
+	for i := range rs {
+		v := &rs[i] or {
+			total += 100
+			continue
+		}
+		total += v
+	}
+	println(len(rs), total)
+	x, y := parse(1), parse(-1)
+	exchange(&x, &y)
+	println(x or { -1 }, y or { -1 })
+	c := Cell[int ! error]{}
+	c.Put(parse(4))
+	if held := c.Take() {
+		println(held or { -1 }, c.puts)
+	}
+	names := Cell[Name ! error]{}
+	names.Put(named(1))
+	names.Put(named(-1))
+	names.Put(named(2))
+	kept := keep(named(3)) or {
+		return
+	}
+	println(kept.text)
+	discard(func() Name ! error {
+		return named(4)
+	})
+	relayed := relay(parse(5)) or { -1 }
+	for _, n := range []int{-3, 2} {
+		got, count := checked(n, func() int ! error { return parse(6) }) or {
+			println("checked failed", err.code, relayed)
+			continue
+		}
+		println(got or { -1 }, count)
+	}
+	var marks Cell[! Bad]
+	marks.Put(refused(-3))
+	println(last(&marks), marks.puts, last(&marks))
+	plain := keep("text")
+	println(plain, once(func() int { return 7 }))
+}

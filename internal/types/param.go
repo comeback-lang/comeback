@@ -29,6 +29,12 @@ const (
 	// `~T` term, or it embeds a predeclared constraint or another interface that is a
 	// constraint only. No value has such a type.
 	ConsOnly
+	// ConsReturnable is set for `returnable`: what a function may return. Every type is
+	// in the set, and every result type with them, which no other constraint admits.
+	// A value of a type parameter with this constraint may hold an error that nothing
+	// has handled (MayCarryError). The constraint stands alone: no interface joins it
+	// with methods, with terms or with another predeclared constraint.
+	ConsReturnable
 )
 
 // Constraint returns an interface type with all that a constraint may say: the methods
@@ -879,8 +885,9 @@ type UnmetKind uint8
 // The reasons a type argument does not satisfy a constraint.
 const (
 	Met UnmetKind = iota
-	// UnmetResult is a result type, or an optional of one: no constraint admits a value
-	// that may hold an error nothing has handled.
+	// UnmetResult is a result type, an optional of one, or a type parameter that may
+	// stand for one: no constraint but `returnable` admits a value that may hold an
+	// error nothing has handled.
 	UnmetResult
 	// UnmetTerm is a type that no term of the constraint admits.
 	UnmetTerm
@@ -930,11 +937,14 @@ type Unmet struct {
 // a value of the type is accepted: an interface, a union among them, has the methods it
 // lists. A type parameter is a type argument when its own constraint says as much as
 // the one asked: every type of its set is admitted, and it lists the methods.
+//
+// A result type, and a type parameter that may stand for one, satisfy `returnable` and
+// no other constraint.
 func (t *Table) Satisfies(x Type, constraint Type) Unmet {
 	if x == Invalid || constraint == Invalid {
 		return Unmet{}
 	}
-	if t.CarriesError(x) {
+	if t.MayCarryError(x) && t.ConstraintFlags(constraint)&ConsReturnable == 0 {
 		return Unmet{Kind: UnmetResult}
 	}
 	terms := t.Terms(constraint)

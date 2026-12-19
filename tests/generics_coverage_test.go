@@ -15,6 +15,7 @@ const (
 	inference  = "Generics: type arguments worked out from a call"
 	expected   = "Generics: what a call expects of a function that is passed"
 	gentypes   = "Generics: types with type parameters and their methods"
+	returnable = "Generics: `returnable`, the constraint that admits result types"
 )
 
 // A bodyRule is one rule on the body of a function with type parameters, with the uses
@@ -267,6 +268,38 @@ var genericBodies = []bodyRule{
 		section: reading, rule: "`*T` and `! E` between the brackets of a type argument are read as types",
 		accepts: []use{{"type_argument_pointer_types", "p := Id[*Plain](new(Plain))"}, {"type_argument_pointer_types", "q := Id[*Plain?](none)"}, {"type_argument_pointer_types", "r := Id[(*Plain)](new(Plain))"}},
 		fails:   []string{"type_argument_read_as_operation"},
+	},
+
+	// ---- `returnable`: a type parameter that may stand for a result type.
+	{
+		section: returnable, rule: "`returnable` admits every type and every result type, and a type parameter with it is a type argument for `returnable` alone",
+		accepts: []use{{"generic_returnable_scoped_call", "func (m inout Mutex[T]) LockGet[R returnable](f func(v inout T) R) R {"}, {"generic_returnable_scoped_call", "o := m.LockGet(func(v inout int) int? {"}, {"generic_returnable_scoped_call", "m.LockGet(func(v inout int) ! error {"}, {"generic_returnable_scoped_call", "k := names.LockGet[int ! error](func(v inout string) int ! error {"}, {"generic_returnable_stored_and_passed_on", "return first, once[R](f)"}},
+		fails:   []string{"generic_returnable_as_type_argument", "generic_returnable_function_without_one_value"},
+	},
+	{
+		section: returnable, rule: "A value of such a type parameter is moved, returned, passed on and stored, and never looked at",
+		accepts: []use{{"generic_returnable_stored_and_passed_on", "first := once(f)"}, {"generic_returnable_stored_and_passed_on", "out = append(out, f())"}, {"generic_returnable_stored_and_passed_on", "c.held = x"}, {"generic_returnable_stored_and_passed_on", "swap(&a, &b)"}},
+		fails:   []string{"generic_returnable_not_looked_at"},
+	},
+	{
+		section: returnable, rule: "It is not stored in an interface value, and no interface value is asked whether it holds one",
+		fails:     []string{"generic_returnable_stored_in_interface"},
+		onlyFails: "the rule only forbids: what a function may do with the value is the subject of the row above",
+	},
+	{
+		section: returnable, rule: "A call statement does not drop it, and `_ =` discards it in writing",
+		accepts: []use{{"generic_returnable_stored_and_passed_on", "_ = f()"}},
+		fails:   []string{"generic_returnable_dropped_by_call"},
+	},
+	{
+		section: returnable, rule: "It is neither the value nor the error of a result type; beside another value, or in a struct, it is told apart from the error",
+		accepts: []use{{"generic_returnable_stored_and_passed_on", "func checked[R returnable](n int, f func() R) (R, int) ! Bad {"}},
+		fails:   []string{"generic_returnable_in_result_type", "generic_returnable_declared_later"},
+	},
+	{
+		section: returnable, rule: "`returnable` stands alone: an interface that embeds it says nothing else, and it is no term beside others",
+		accepts: []use{{"generic_returnable_stored_and_passed_on", "func relay[R Passed](x sink R) R {"}},
+		fails:   []string{"generic_returnable_joined"},
 	},
 }
 

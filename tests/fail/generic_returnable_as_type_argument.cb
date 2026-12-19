@@ -1,0 +1,37 @@
+package main
+
+// A type parameter with the constraint `returnable` may stand for a result type, so it
+// is a type argument for `returnable` alone: every other constraint admits no result.
+type Box[T any] struct {
+	v T
+}
+
+func id[T any](x sink T) T {
+	return x
+}
+
+func on[R returnable](x sink R) R {
+	return x
+}
+
+func pass[R returnable](x sink R) R {
+	return id(x)
+}
+
+func hold[R returnable](x sink R) Box[R] {
+	return Box[R]{v: x}
+}
+
+func explicit[R returnable](x sink R) R? {
+	return id[R?](x)
+}
+
+func fine[R returnable](x sink R) R {
+	return on(x)
+}
+
+func main() {
+	a := on[int ! error](1)
+	b := id[int ! error](2)
+	_, _ = a, b
+}

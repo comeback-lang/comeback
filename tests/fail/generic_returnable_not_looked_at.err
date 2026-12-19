@@ -1,0 +1,74 @@
+error[E0425]: values of type `R` cannot be compared with `==`
+  at fail/generic_returnable_not_looked_at.cb:7:11
+  |
+6 | func same[R returnable](a R, b R) bool {
+  |           ~ `R` is declared here, with the constraint `returnable`
+7 |     return a == b
+  |              ^^ `==` is not defined on `R`
+  |
+note: `R` may stand for any type that its constraint admits, and the operation works on types that can be compared
+note: an operation on a value of a type parameter is allowed when every type the parameter may stand for allows it: the function is checked once, for all of them
+help: give `R` the constraint `comparable` in place of `returnable`: `R` then stands for no result type
+
+error[E0702]: `clone` cannot copy an `R`
+  at fail/generic_returnable_not_looked_at.cb:11:15
+   |
+10 | func copyOf[R returnable](a R) R {
+   |             ~ `R` is declared here, with the constraint `returnable`
+11 |     return clone(a)
+   |                  ^ this cannot be copied
+   |
+note: `R` may stand for a type that `clone` cannot copy: one with a cleanup method, a function, an interface; its constraint does not say `cloneable`
+note: the function is checked once, for every type `R` may stand for
+help: give `R` the constraint `cloneable` in place of `returnable`: `R` then stands for no result type; with `copyable` a plain assignment copies, and `clone` is not needed
+
+error[E0425]: `R` cannot be the key type of a map
+  at fail/generic_returnable_not_looked_at.cb:14:39
+   |
+14 | func keys[R returnable](a sink R) map[R]int {
+   |           ~ `R` is declared here, with the constraint `returnable`
+   |                                       ^ `R` may stand for a type that cannot be compared with `==`
+   |
+note: a map finds an entry by comparing keys, so its key type must be comparable; a type parameter is, when its constraint says so
+help: give `R` the constraint `comparable` in place of `returnable`: `R` then stands for no result type
+
+error[E0425]: `R` cannot be the key type of a map
+  at fail/generic_returnable_not_looked_at.cb:15:13
+   |
+14 | func keys[R returnable](a sink R) map[R]int {
+   |           ~ `R` is declared here, with the constraint `returnable`
+15 |     return map[R]int{}
+   |                ^ `R` may stand for a type that cannot be compared with `==`
+   |
+note: a map finds an entry by comparing keys, so its key type must be comparable; a type parameter is, when its constraint says so
+help: give `R` the constraint `comparable` in place of `returnable`: `R` then stands for no result type
+
+error[E0503]: `a` is of the type parameter `R`, and a value of a type parameter is not asked whether it is there
+  at fail/generic_returnable_not_looked_at.cb:19:11
+   |
+18 | func value[R returnable](a sink R, other sink R) R {
+   |            ~ `R` is declared here, with the constraint `returnable`
+19 |     return a or { other }
+   |            ~ this is of type `R`, which is not known to be an optional or a result
+   |              ^^^^^^^^^^^^ `or` handles a value that is missing, or an error
+   |
+note: `R` may stand for an optional type, for a result type and for one that is neither, and the function is checked once, for every type `R` may stand for: in it an `R` is one value, whatever it holds
+help: to take a value that may be missing, give the parameter the type `R?`
+help: remove the `or`
+   |
+19 |     return a or { other }
+   |              ------------
+
+error[E0503]: `held` is of the type parameter `R`, and a value of a type parameter is not asked whether it is there
+  at fail/generic_returnable_not_looked_at.cb:23:10
+   |
+22 | func there[R returnable](held sink R) bool {
+   |            ~ `R` is declared here, with the constraint `returnable`
+23 |     if v := held {
+   |             ^^^^ `if v := x` tests whether an optional or a result holds a value
+   |
+note: `R` may stand for an optional type, for a result type and for one that is neither, and the function is checked once, for every type `R` may stand for: in it an `R` is one value, whatever it holds
+help: Go's form takes a condition after a semicolon, as in `if v := held; v > 0 { ... }`
+help: to take a value that may be missing, give the parameter the type `R?`
+
+cb: found 6 errors; run `cb explain E0425` to read more about the first

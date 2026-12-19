@@ -35,9 +35,9 @@ error[E0215]: type `F` contains itself
   at fail/gentype_holds_itself.cb:25:6
    |
 25 | type F[T any] struct {
-   |      ^ a `F[T]` would hold another `F[T]`, without end
+   |      ^ an `F[T]` would hold another `F[T]`, without end
    |
-note: a `F[T]` holds a `G[F[T]]`, which holds a `F[T]`, each in place
+note: an `F[T]` holds a `G[F[T]]`, which holds an `F[T]`, each in place
 note: a struct, an array, an optional and a union hold their parts in place, so a type cannot be a part of itself, also not through an instance of a type with type parameters
 help: hold it behind a pointer or in a slice, as in `*F[T]?` or `[]F[T]`
 
@@ -45,9 +45,9 @@ error[E0215]: type `X` contains itself
   at fail/gentype_holds_itself.cb:33:6
    |
 33 | type X struct {
-   |      ^ a `X` would hold another `X`, without end
+   |      ^ an `X` would hold another `X`, without end
    |
-note: a `X` holds a `Box[Y]`, which holds a `Y`, which holds a `Box[X]`, which holds a `X`, each in place
+note: an `X` holds a `Box[Y]`, which holds a `Y`, which holds a `Box[X]`, which holds an `X`, each in place
 note: a struct, an array, an optional and a union hold their parts in place, so a type cannot be a part of itself, also not through an instance of a type with type parameters
 help: hold it behind a pointer or in a slice, as in `*X?` or `[]X`
 
@@ -67,9 +67,9 @@ error[E0215]: type `L` contains itself
   at fail/gentype_holds_itself.cb:52:7
    |
 52 |     type L struct {
-   |          ^ a `L` would hold another `L`, without end
+   |          ^ an `L` would hold another `L`, without end
    |
-note: a `L` holds a `Box[L]`, which holds a `L`, each in place
+note: an `L` holds a `Box[L]`, which holds an `L`, each in place
 note: a struct, an array, an optional and a union hold their parts in place, so a type cannot be a part of itself, also not through an instance of a type with type parameters
 help: hold it behind a pointer or in a slice, as in `*L?` or `[]L`
 

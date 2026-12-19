@@ -1,0 +1,129 @@
+package main
+
+// `returnable` admits every type and every result type: what a function may return. A
+// scoped call that gives back what its function returns is written once, for a value,
+// for a value that may be absent, for a value or an error, and for an error alone. The
+// caller, who knows the type, handles the error; the method only moves the value on.
+type Mutex[T any] struct {
+	v     T
+	locks int
+}
+
+func (m inout Mutex[T]) LockGet[R returnable](f func(v inout T) R) R {
+	m.locks++
+	return f(&m.v)
+}
+
+type Empty struct{}
+
+func (e Empty) Error() string { return "empty" }
+
+type File struct {
+	name string
+}
+
+func (f inout File) cleanup() {
+	println("closed", f.name)
+}
+
+func open(name string) File ! error {
+	if name == "" {
+		return Empty{}
+	}
+	return File{name: name}
+}
+
+type Stack struct {
+	items []int
+}
+
+// pop passes the error of the scoped call on to its own caller.
+func pop(m inout Mutex[Stack]) int ! error {
+	n := m.LockGet(func(v inout Stack) int ! error {
+		if len(v.items) == 0 {
+			return Empty{}
+		}
+		last := v.items[len(v.items)-1]
+		v.items = v.items[:len(v.items)-1]
+		return last
+	}) or return
+	return n
+}
+
+func main() {
+	m := Mutex[int]{v: 5}
+	// A value.
+	n := m.LockGet(func(v inout int) int {
+		v++
+		return v * 2
+	})
+	println(n, m.v)
+	// A value that may be absent.
+	o := m.LockGet(func(v inout int) int? {
+		if v > 100 {
+			return v
+		}
+		return none
+	})
+	println(o or { -1 })
+	// A value or an error.
+	for i := 0; i < 2; i++ {
+		r := m.LockGet(func(v inout int) int ! error {
+			if v == 6 {
+				v = 7
+				return Empty{}
+			}
+			return v
+		}) or {
+			println("failed:", err.Error())
+			continue
+		}
+		println("held", r)
+	}
+	// An error alone.
+	m.LockGet(func(v inout int) ! error {
+		if v != 7 {
+			return Empty{}
+		}
+		v = 0
+	}) or {
+		println("unexpected:", err.Error())
+	}
+	// Several values, or an error.
+	a, b := m.LockGet(func(v inout int) (int, string) ! error {
+		return v, "zero"
+	}) or {
+		return
+	}
+	println(a, b, m.locks)
+	// A move type, and a result that holds one: whichever it holds is cleaned up once.
+	names := Mutex[string]{v: "log"}
+	f := names.LockGet(func(v inout string) File {
+		return File{name: v}
+	})
+	println(f.name)
+	for i := 0; i < 2; i++ {
+		g := names.LockGet(func(v inout string) File ! error {
+			name := v
+			v = ""
+			return open(name) or return
+		}) or {
+			println("not opened:", err.Error())
+			continue
+		}
+		println("opened", g.name)
+	}
+	// The type argument may be written, a result type among them.
+	k := names.LockGet[int ! error](func(v inout string) int ! error {
+		return len(v)
+	}) or { -1 }
+	println(k)
+	stack := Mutex[Stack]{v: Stack{items: []int{1, 2}}}
+	for i := 0; i < 3; i++ {
+		top := pop(&stack) or {
+			println("pop:", err.Error())
+			break
+		}
+		println("pop", top)
+	}
+}

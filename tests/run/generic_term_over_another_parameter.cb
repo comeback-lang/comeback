@@ -1,0 +1,31 @@
+package main
+
+// A term may mention another type parameter, and a line beside it may narrow what
+// is admitted: `~[2]R` with `comparable` admits an array of what can be compared, and
+// `~struct{ v R }` with `cloneable` a struct of what `clone` copies. The body is
+// checked for the types that both lines admit.
+type Box struct {
+	v []int
+}
+
+func same[R returnable, S interface{ ~[2]R; comparable }](x S, y S) bool {
+	return x == y
+}
+
+func dup[R any, S interface{ ~struct{ v R }; cloneable }](x S) S {
+	return clone(x)
+}
+
+func twin[R any, S interface{ ~struct{ v R }; copyable }](x S) (S, S) {
+	return x, x
+}
+
+func main() {
+	println(same([2]int{1, 2}, [2]int{1, 2}), same([2]string{"a", "b"}, [2]string{"a", "c"}))
+	b := Box{v: []int{1, 2, 3}}
+	c := dup(b)
+	c.v[0] = 9
+	println(b.v[0], c.v[0], len(c.v))
+	one, two := twin(struct{ v int }{v: 4})
+	println(one.v + two.v)
+}

@@ -90,6 +90,14 @@ func (c *checker) standInEnds(gfi int32) ([][]end, bool) {
 			if shape := field(c.standInEnum); fits(shape) && T.IsCopy(shape) {
 				ends = append(ends, end{shape: shape})
 			}
+			if flags&types.ConsReturnable != 0 && len(ends) == 2 {
+				// And, for `returnable`, a result type: one that holds a move type or
+				// an error, which is what a scoped call passes on. It stands between
+				// the two, so that the first list still holds what is moved and the
+				// last what is copied. Both are there: `returnable` stands alone, so
+				// nothing narrows the two ends above.
+				ends = []end{ends[0], {shape: T.Result(field(c.info.Any), c.info.Error)}, ends[1]}
+			}
 		}
 		if len(ends) == 0 {
 			return all, false
@@ -279,6 +287,15 @@ func (c *checker) standIns(gfi int32) [][]types.Type {
 			}
 			done = append(done, params[i])
 			to = append(to, list[i])
+			if constraint := T.ParamConstraint(params[i]); term != types.Invalid && constraint != types.Invalid && T.Barred(T.ConstraintFlags(constraint), types.Term{Type: list[i], Tilde: e.term.Tilde}) {
+				// A term that mentions another parameter is admitted for some of
+				// what that one stands for only, as `~[2]R` with `comparable` is for
+				// an `R` that can be compared. The stand in of the other parameter
+				// is not such a type, so no instance has the types of this list, and
+				// another stand in that fits both is not looked for: the instances
+				// are followed one by one.
+				return [][]types.Type{}
+			}
 		}
 		// The methods that the constraints list, each with the types of this list in
 		// its signature.

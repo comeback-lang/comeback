@@ -2270,6 +2270,18 @@ A type with a cleanup method releases what it holds when its owner dies, so the 
 call that Go needs is often not needed at all: the message offers to remove the line. A
 method that takes its receiver over, declared with a sink receiver, is not deferred: it
 is called where the value is last used, and its error is handled there.
+
+A function with type parameters meets the same rule for a value whose type is a type
+parameter with the constraint returnable. Such a parameter may stand for a result type,
+and which type it stands for is known where the function is called, not in its body. So a
+call statement does not drop the value there either:
+
+    func run[R returnable](f func() R) {
+        f()                 // reported: what f gives may hold an error
+    }
+
+Return the value or store it, so that the caller handles what it holds, or discard it in
+writing with _ = f().
 `},
 	{ErrorDiscarded, "or return in a function that cannot return the error", `
 or return passes an error on to the caller of the enclosing function. That works only when
@@ -2412,6 +2424,35 @@ Give the error a type of its own:
 
     func parse(s string) int ! BadNumber {
         return 0
+    }
+
+A type parameter with the constraint returnable is neither the value nor the error of a
+result type. It may stand for a result type itself. As the value, the two could then not
+be told apart: where R stands for int ! Bad, an expression of type Bad would be the error
+of an R ! Bad, and the error of the R that is its value. As the error, as in ! R, it
+would be handled by an or whose block may ignore it, and the error that the R holds
+itself would be lost there without a word.
+
+    func wrap[R returnable](f func() R) R ! Bad {      // reported
+        return f()
+    }
+
+Give back the R as it is. The caller knows what it stands for, and handles the error it
+may hold:
+
+    func wrap[R returnable](f func() R) R {
+        return f()
+    }
+
+A function that can fail by itself gives the R back beside another value, or inside a
+value of its own such as a struct with one field of type R. Either is told apart from the
+error whatever R stands for:
+
+    func checked[R returnable](n int, f func() R) (R, int) ! Bad {
+        if n < 0 {
+            return Bad{}
+        }
+        return f(), n
     }
 `},
 	{AmbiguousWrap, "a value that fits more than one alternative", `
@@ -6110,10 +6151,10 @@ deferred calls may borrow it.
 `},
 	{ConstraintAsType, "a constraint where a type of values is expected", `
 An interface is a constraint only, and no type for values, when it has a ~T term, when it
-embeds comparable, copyable or cloneable, or when it embeds an interface that is a
-constraint only. It describes a set of types: the types a type parameter may stand for. No
-value holds "some type of the set", so a variable, a parameter, a field or a result cannot
-have it as its type. The three predeclared constraints are constraints only as well.
+embeds comparable, copyable, cloneable or returnable, or when it embeds an interface that
+is a constraint only. It describes a set of types: the types a type parameter may stand
+for. No value holds "some type of the set", so a variable, a parameter, a field or a result
+cannot have it as its type. The four predeclared constraints are constraints only as well.
 
 Example of the mistake:
 
@@ -6158,7 +6199,8 @@ parameter cannot follow the ~.
 A term names a type that is known where the constraint is written. A type parameter is no
 term, and it is no constraint either. An interface is a term only when it lists types and
 nothing else; one that asks for methods, and comparable, copyable and cloneable, stand on a
-line of their own. No term is a result type: no type parameter stands for a result.
+line of their own. No term is a result type: the one constraint that admits result types is
+returnable.
 
     type Shown interface {
         ~int | Stringer      // reported: Stringer asks for a method
@@ -6184,6 +6226,17 @@ When nothing is left, no type argument could ever be given, and the constraint i
 A type with a cleanup method is in no ~U term. Code written over ~int copies its values and
 makes new ones, and a type with a cleanup method is never copied and never made in silence.
 A term that names such a type itself admits it.
+
+returnable stands alone. It admits every type, and every result type with them, such as
+int ! error and ! error: whatever a call gives back as one value. A result has no methods
+and is in no list of types, and a value that may hold an error is not compared, copied or
+cloned by code that does not know its type. So an interface that embeds returnable says
+nothing else, and returnable is no term beside others.
+
+    type Shown interface {
+        returnable
+        String() string     // reported: no result type has a method
+    }
 `},
 	{UnsatisfiedConstraint, "a type argument that does not satisfy its constraint", `
 A function or a type with type parameters says, for each of them, which types it may stand
@@ -6231,8 +6284,29 @@ without a type parameter.
     total := Sum[int](counts)       // T is int
     total := Sum[Number](mixed)     // reported
 
-No constraint admits a result type such as int ! error: a type parameter stands for the type
-of a value that is there. Handle the result first, and give the type of what it held.
+A result type such as int ! error satisfies no constraint but returnable: a type parameter
+stands for the type of a value that is there. Handle the result first, and give the type of
+what it held.
+
+returnable admits every type and every result type. A function declares a type parameter
+with it when it gives back what another function returns, whatever that is:
+
+    func (m inout Mutex[T]) LockGet[R returnable](f func(v inout T) R) R {
+        return f(&m.v)
+    }
+
+    n := m.LockGet(func(v inout int) int ! error {
+        return check(v)
+    }) or return
+
+In the body, a value of type R is moved, returned, passed on and stored, and nothing
+else. It is not stored in an interface value, it is not compared, a call statement does
+not drop it, and it is neither the value nor the error of a result type. The caller, who
+knows what R stands for, handles the error it may hold. A type parameter with the
+constraint returnable is a type argument for returnable alone.
+
+A function that returns nothing, or several values, gives no one value for the type
+parameter to stand for: the scoped call is then given a function that returns one.
 
 cloneable admits no type that holds a raw pointer, unsafe.Pointer and unsafe.Ptr[T]
 included. clone copies a raw pointer by itself as an assignment does; inside a slice, a map

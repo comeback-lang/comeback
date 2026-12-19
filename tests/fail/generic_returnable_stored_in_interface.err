@@ -1,0 +1,66 @@
+error[E0606]: `R` does not implement `any`: it may stand for a result type, which may hold an error that nothing has handled
+  at fail/generic_returnable_stored_in_interface.cb:9:14
+  |
+8 | func store[R returnable](x sink R) any {
+  |            ~ `R` is declared here, with the constraint `returnable`
+9 |     var a any = x
+  |           ~~~ variable `a` is declared here
+  |                 ^ this is of type `R`, and variable `a` is an `any`
+  |
+note: `returnable` admits result types such as `int ! error`; an interface value holds a value that is there, and a result stored in one would look like any other value
+help: where the value has to be stored in an interface value, give `R` the constraint `any`: it then stands for no result type
+
+error[E0606]: `R` does not implement `any`: it may stand for a result type, which may hold an error that nothing has handled
+  at fail/generic_returnable_stored_in_interface.cb:14:7
+   |
+ 6 | func show(x any) {}
+   |           ~ parameter `x` of `show` is declared here
+  ...
+13 | func lend[R returnable](x R) {
+   |           ~ `R` is declared here, with the constraint `returnable`
+14 |     show(x)
+   |          ^ this is of type `R`, and parameter `x` of `show` is an `any`
+   |
+note: `returnable` admits result types such as `int ! error`; an interface value holds a value that is there, and a result stored in one would look like any other value
+help: where the value has to be stored in an interface value, give `R` the constraint `any`: it then stands for no result type
+
+error[E0606]: `R?` does not implement `any`: it may hold a result, with an error that nothing has handled
+  at fail/generic_returnable_stored_in_interface.cb:18:9
+   |
+17 | func absent[R returnable](x sink R?) any {
+   |             ~ `R` is declared here, with the constraint `returnable`
+   |                                      ~~~ the result of `absent` is declared here
+18 |     return x
+   |            ^ this is of type `R?`, and the result of `absent` is an `any`
+   |
+note: `returnable` admits result types such as `int ! error`; an interface value holds a value that is there, and a result stored in one would look like any other value
+help: where the value has to be stored in an interface value, give `R` the constraint `any`: it then stands for no result type
+
+error[E0608]: `a` never holds an `R`: `R` does not implement `any`
+  at fail/generic_returnable_stored_in_interface.cb:22:12
+   |
+21 | func back[R returnable](a any) R? {
+   |           ~ `R` is declared here, with the constraint `returnable`
+22 |     return a.(R)
+   |            ~ this is an `any`
+   |               ^ `R` may stand for a result type, which may hold an error that nothing has handled
+   |
+note: an `any` holds a value of a type that implements it; this type assertion can never succeed because no such value is an `R`
+note: `returnable` admits result types such as `int ! error`; an interface value holds a value that is there, and a result stored in one would look like any other value
+help: where the value has to be stored in an interface value, give `R` the constraint `any`: it then stands for no result type
+
+error[E0608]: `a` never holds an `R`: `R` does not implement `any`
+  at fail/generic_returnable_stored_in_interface.cb:27:7
+   |
+25 | func which[R returnable](a any) int {
+   |            ~ `R` is declared here, with the constraint `returnable`
+26 |     switch a.(type) {
+   |            ~ this is an `any`
+27 |     case R:
+   |          ^ `R` may stand for a result type, which may hold an error that nothing has handled
+   |
+note: an `any` holds a value of a type that implements it; this case can never be chosen because no such value is an `R`
+note: `returnable` admits result types such as `int ! error`; an interface value holds a value that is there, and a result stored in one would look like any other value
+help: where the value has to be stored in an interface value, give `R` the constraint `any`: it then stands for no result type
+
+cb: found 5 errors; run `cb explain E0606` to read more about the first

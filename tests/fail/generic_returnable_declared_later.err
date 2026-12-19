@@ -1,0 +1,56 @@
+error[E0509]: `R` may stand for a result type, and cannot be the error of a result type
+  at fail/generic_returnable_declared_later.cb:11:32
+   |
+11 | func asked[S interface{ Do() ! R }, R returnable](s S) {
+   |                                ^ an error of this type may hold an error of its own
+   |                                     ~ `R` is declared here, with the constraint `returnable`
+   |
+note: `R` has the constraint `returnable`, which admits result types such as `int ! error`
+note: an error is handled by `or`, and the block that handles it may ignore it: one that holds an error of its own would be lost there without a trace
+help: give the `R` back as a value: alone, as the result `R`, or beside the other values
+
+error[E0509]: `Q` may stand for a result type, and cannot be the error of a result type
+  at fail/generic_returnable_declared_later.cb:16:39
+   |
+16 | func called[F ~func() (int, string) ! Q, Q returnable](f F) int {
+   |                                       ^ an error of this type may hold an error of its own
+   |                                          ~ `Q` is declared here, with the constraint `returnable`
+   |
+note: `Q` has the constraint `returnable`, which admits result types such as `int ! error`
+note: an error is handled by `or`, and the block that handles it may ignore it: one that holds an error of its own would be lost there without a trace
+help: give the `Q` back as a value: alone, as the result `Q`, or beside the other values
+
+error[E0509]: the value and the error of `P ! Bad` cannot be told apart for every type `P` stands for
+  at fail/generic_returnable_declared_later.cb:23:17
+   |
+23 | func held[S ~[](P ! Bad), P returnable](s S) int {
+   |                 ^^^^^^^ `P` may stand for a result type such as `int ! Bad`: a `Bad` would then be an error of the value as well
+   |                           ~ `P` is declared here, with the constraint `returnable`
+   |
+note: `P` has the constraint `returnable`, which admits result types
+note: where a `T ! E` is expected, a `T` is the value and an `E` is the error, with no keyword to say which; so neither type may be assignable to the other
+help: write `P` alone: the caller, who knows what it stands for, handles the error it may hold
+help: where the function can fail by itself, give the `P` back inside a value of its own, such as a struct with one field of type `P`, or beside another value: either is told apart from the error whatever `P` stands for
+help: or give `P` the constraint `any`, which admits no result type
+
+error[E1402]: `V?` is listed as a term, and no list of types holds a result
+  at fail/generic_returnable_declared_later.cb:27:15
+   |
+27 | func listed[S V?, V returnable](x sink S) S {
+   |               ^^ `V` may stand for a result type, which may hold an error that nothing has handled
+   |
+note: a type argument is the type of a value that is there; a result is handled first, with `or` or with `if v := ...`
+note: the one constraint that admits result types is `returnable`, which stands alone: a function with such a type parameter moves the value on, and never looks at it
+
+error[E0509]: `W` may stand for a result type, and cannot be the error of a result type
+  at fail/generic_returnable_declared_later.cb:31:19
+   |
+31 | type Kept[S ~[](! W), W returnable] struct {
+   |                   ^ an error of this type may hold an error of its own
+   |                       ~ `W` is declared here, with the constraint `returnable`
+   |
+note: `W` has the constraint `returnable`, which admits result types such as `int ! error`
+note: an error is handled by `or`, and the block that handles it may ignore it: one that holds an error of its own would be lost there without a trace
+help: give the `W` back as a value: alone, as the result `W`, or beside the other values
+
+cb: found 5 errors; run `cb explain E0509` to read more about the first

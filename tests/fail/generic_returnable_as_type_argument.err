@@ -1,0 +1,72 @@
+error[E1403]: `R` does not satisfy `any`
+  at fail/generic_returnable_as_type_argument.cb:18:12
+   |
+ 9 | func id[T any](x sink T) T {
+   |         ~ `T` is declared here, with the constraint `any`
+  ...
+17 | func pass[R returnable](x sink R) R {
+   |           ~ `R` is declared here, with the constraint `returnable`
+18 |     return id(x)
+   |               ^ `R` may stand for a result type, which may hold an error that nothing has handled
+   |
+note: `returnable` admits result types such as `int ! error`, and no other constraint does: code written for `any` may store the value in an interface value or drop it, and the error would be lost without a trace
+note: `T` is `R` in this call: cb worked it out from this argument
+help: where `id` only moves the value on, declare `T` with `returnable` as well
+help: or give `R` the constraint `any` in place of `returnable`: `R` then stands for no result type
+
+error[E1403]: `R` does not satisfy `any`
+  at fail/generic_returnable_as_type_argument.cb:21:39
+   |
+ 5 | type Box[T any] struct {
+   |          ~ `T` is declared here, with the constraint `any`
+  ...
+21 | func hold[R returnable](x sink R) Box[R] {
+   |           ~ `R` is declared here, with the constraint `returnable`
+   |                                       ^ `R` may stand for a result type, which may hold an error that nothing has handled
+   |
+note: `returnable` admits result types such as `int ! error`, and no other constraint does: code written for `any` may store the value in an interface value or drop it, and the error would be lost without a trace
+help: where `Box` only moves the value on, declare `T` with `returnable` as well
+help: or give `R` the constraint `any` in place of `returnable`: `R` then stands for no result type
+
+error[E1403]: `R` does not satisfy `any`
+  at fail/generic_returnable_as_type_argument.cb:22:13
+   |
+ 5 | type Box[T any] struct {
+   |          ~ `T` is declared here, with the constraint `any`
+  ...
+21 | func hold[R returnable](x sink R) Box[R] {
+   |           ~ `R` is declared here, with the constraint `returnable`
+22 |     return Box[R]{v: x}
+   |                ^ `R` may stand for a result type, which may hold an error that nothing has handled
+   |
+note: `returnable` admits result types such as `int ! error`, and no other constraint does: code written for `any` may store the value in an interface value or drop it, and the error would be lost without a trace
+help: where `Box` only moves the value on, declare `T` with `returnable` as well
+help: or give `R` the constraint `any` in place of `returnable`: `R` then stands for no result type
+
+error[E1403]: `R?` does not satisfy `any`
+  at fail/generic_returnable_as_type_argument.cb:26:12
+   |
+ 9 | func id[T any](x sink T) T {
+   |         ~ `T` is declared here, with the constraint `any`
+  ...
+25 | func explicit[R returnable](x sink R) R? {
+   |               ~ `R` is declared here, with the constraint `returnable`
+26 |     return id[R?](x)
+   |               ^^ `R` may stand for a result type, which may hold an error that nothing has handled
+   |
+note: `returnable` admits result types such as `int ! error`, and no other constraint does: code written for `any` may store the value in an interface value or drop it, and the error would be lost without a trace
+help: where `id` only moves the value on, declare `T` with `returnable` as well
+
+error[E1403]: `int ! error` does not satisfy `any`
+  at fail/generic_returnable_as_type_argument.cb:35:10
+   |
+ 9 | func id[T any](x sink T) T {
+   |         ~ `T` is declared here, with the constraint `any`
+  ...
+35 |     b := id[int ! error](2)
+   |             ^^^^^^^^^^^ a result may hold an error that nothing has handled
+   |
+note: a type parameter stands for the type of a value that is there; a result is handled first, with `or` or with `if v := ...`, and what it held has a type that can be given here
+note: the one constraint that admits result types is `returnable`: a function with such a type parameter moves the value on, and never looks at it
+
+cb: found 5 errors; run `cb explain E1403` to read more about the first

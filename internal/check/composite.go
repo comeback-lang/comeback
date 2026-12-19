@@ -445,6 +445,9 @@ func (c *checker) noSuchNameInParam(node int32, t types.Type, name string) {
 		d.Help = []string{"add `" + name + strings.TrimPrefix(c.typeName(sig), "func") + "` to the constraint of `" + p + "`"}
 	case !known && len(listed) == 0:
 		d.Help = []string{"give `" + p + "` a constraint that lists the method: an interface with `" + name + "` in it, alone or beside what constrains `" + p + "` now"}
+		if in := c.inPlace(t); in != "" {
+			d.Help = []string{"give `" + p + "` a constraint that lists the method, an interface with `" + name + "` in it," + in}
+		}
 	default:
 		d.Help = []string{"add `" + name + "` to the methods the constraint of `" + p + "` lists; every type given for `" + p + "` then has to have it"}
 	}

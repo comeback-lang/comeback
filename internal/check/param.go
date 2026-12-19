@@ -1,6 +1,8 @@
 package check
 
 import (
+	"strings"
+
 	"github.com/comeback-lang/comeback/internal/diag"
 	"github.com/comeback-lang/comeback/internal/source"
 	"github.com/comeback-lang/comeback/internal/syntax"
@@ -105,7 +107,7 @@ func (c *checker) forEvery(d *diag.Diagnostic, typ types.Type, need uint8) {
 	d.Notes = append(d.Notes, "an operation on a value of a type parameter is allowed when every type the parameter may stand for allows it: the function is checked once, for all of them")
 	switch {
 	case need == needEqual:
-		d.Help = append(d.Help, "give `"+name+"` the constraint `comparable`, alone or embedded in the interface that constrains it")
+		d.Help = append(d.Help, "give `"+name+"` the constraint `comparable`"+c.howGiven(typ))
 	case !known:
 		d.Help = append(d.Help, "give `"+name+"` a constraint that lists the types the operation works on, such as `"+such+"`")
 	}
@@ -276,7 +278,33 @@ func (c *checker) oneValue(d *diag.Diagnostic, node int32, typ types.Type) {
 	}
 	name := c.typeName(typ)
 	d.Message = "`" + c.text(node) + "` is of the type parameter `" + name + "`, and a value of a type parameter is not asked whether it is there"
-	d.Notes = append(d.Notes, "`"+name+"` may stand for an optional type and for one that is none, and the function is checked once, for every type `"+name+"` may stand for: in it a `"+name+"` is one value, whatever it holds")
+	if constraint := T.ParamConstraint(typ); constraint != types.Invalid && T.NumTerms(constraint) > 0 {
+		listed := false
+		for i := 0; i < T.NumTerms(constraint); i++ {
+			if k := T.Under(T.TermAt(constraint, i).Type); k == types.KindOptional || k == types.KindResult || k == types.KindParam {
+				listed = true
+			}
+		}
+		if !listed {
+			// Every type that the constraint lists is known, and none may be absent.
+			d.Notes = append(d.Notes, "the constraint of `"+name+"` lists no optional type: whatever `"+name+"` stands for, "+article(name)+" is one value, which is always there")
+			if label, ok := c.declaredParam(typ); ok {
+				d.Related = append(d.Related, label)
+			}
+			return
+		}
+	}
+	for i := range d.Related {
+		// What the parameter stands for is not known: the label says no more than that.
+		if strings.HasSuffix(d.Related[i].Text, "which is neither an optional nor a result") {
+			d.Related[i].Text = "this is of type `" + name + "`, which is not known to be an optional or a result"
+		}
+	}
+	kinds := "an optional type and for one that is none"
+	if T.MayBeResult(typ) != types.Invalid {
+		kinds = "an optional type, for a result type and for one that is neither"
+	}
+	d.Notes = append(d.Notes, "`"+name+"` may stand for "+kinds+", and the function is checked once, for every type `"+name+"` may stand for: in it "+article(name)+" is one value, whatever it holds")
 	d.Help = append(d.Help, "to take a value that may be missing, give the parameter the type `"+name+"?`")
 	if label, ok := c.declaredParam(typ); ok {
 		d.Related = append(d.Related, label)

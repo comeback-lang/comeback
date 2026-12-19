@@ -15,9 +15,9 @@ error[E0701]: `p.b` cannot be returned: that would move it out of the receiver `
 14 | func (p Pair[_, X]) Second() X {
    |       ~ `p` is declared in the default mode, which borrows it from the caller
 15 |     return p.b
-   |            ^^^ a `X` is moved, not copied
+   |            ^^^ an `X` is moved, not copied
    |
-note: `X` stands for any type its constraint admits, and its constraint does not say `copyable`, so a `X` is moved: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: `X` stands for any type its constraint admits, and its constraint does not say `copyable`, so an `X` is moved: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
 help: to take the caller's value over, declare the receiver `sink`
 
 error[E0401]: `p.a == p.b` mixes two types: `K` and `V`

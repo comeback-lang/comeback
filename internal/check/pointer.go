@@ -217,7 +217,7 @@ func (c *checker) cloneParam(d *diag.Diagnostic, t types.Type) bool {
 	if _, known := T.StandsFor(p); known {
 		d.Help = []string{"embed `cloneable` in the constraint of `" + name + "`; the types it lists that `clone` cannot copy are then no longer admitted"}
 	} else {
-		d.Help = []string{"give `" + name + "` the constraint `cloneable`, alone or embedded in the interface that constrains it; with `copyable` a plain assignment copies, and `clone` is not needed"}
+		d.Help = []string{"give `" + name + "` the constraint `cloneable`" + c.howGiven(p) + "; with `copyable` a plain assignment copies, and `clone` is not needed"}
 	}
 	if label, ok := c.declaredParam(p); ok {
 		d.Related = append(d.Related, label)

@@ -1,0 +1,27 @@
+package guard
+
+// Mutex holds a value that is reached only inside a scoped call.
+type Mutex[T any] struct {
+	value T
+	held  int
+}
+
+func New[T any](v sink T) Mutex[T] {
+	return Mutex[T]{value: v}
+}
+
+// LockGet runs f on the value and gives back what f returns, whatever that is: a value,
+// a value that may be absent, a value or an error, or an error alone.
+func (m inout Mutex[T]) LockGet[R returnable](f func(v inout T) R) R {
+	m.held++
+	return f(&m.value)
+}
+
+func (m Mutex[T]) Held() int {
+	return m.held
+}
+
+// Twice calls f two times and gives both answers back.
+func Twice[R returnable](f func() R) (R, R) {
+	return f(), f()
+}

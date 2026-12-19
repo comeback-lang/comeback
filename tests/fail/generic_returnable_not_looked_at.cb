@@ -1,0 +1,31 @@
+package main
+
+// A value of a type parameter with the constraint `returnable` is moved on and never
+// looked at: what it stands for is not known in the body, a result type no more than
+// any other, so it is not compared, cloned, unwrapped or used as a key.
+func same[R returnable](a R, b R) bool {
+	return a == b
+}
+
+func copyOf[R returnable](a R) R {
+	return clone(a)
+}
+
+func keys[R returnable](a sink R) map[R]int {
+	return map[R]int{}
+}
+
+func value[R returnable](a sink R, other sink R) R {
+	return a or { other }
+}
+
+func there[R returnable](held sink R) bool {
+	if v := held {
+		return true
+	}
+	return false
+}
+
+func main() {
+	println(1)
+}

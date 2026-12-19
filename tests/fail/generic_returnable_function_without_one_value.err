@@ -1,0 +1,27 @@
+error[E1409]: cb cannot work out the type argument `R` of `once` from this call
+  at fail/generic_returnable_function_without_one_value.cb:11:7
+   |
+ 5 | func once[R returnable](f func() R) R {
+   |           ~ `R` is declared here
+   |                         ~ parameter `f` is declared as `mutating func() R`
+  ...
+11 |     once(func() { n++ })
+   |          ^^^^^^^^^^^^^^ of type `mutating func()`, which is not built as `mutating func() R` is
+   |
+note: an argument says what a type parameter is when its type has the structure of the parameter's type: `mutating func()` has not that of `mutating func() R`, so it says nothing about `R`
+help: pass a function that returns one value: one that returns nothing gives no one type for `R` to stand for
+
+error[E1409]: cb cannot work out the type argument `R` of `once` from this call
+  at fail/generic_returnable_function_without_one_value.cb:12:15
+   |
+ 5 | func once[R returnable](f func() R) R {
+   |           ~ `R` is declared here
+   |                         ~ parameter `f` is declared as `mutating func() R`
+  ...
+12 |     a, b := once(func() (int, string) { return 1, "a" })
+   |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ of type `func() (int, string)`, which is not built as `mutating func() R` is
+   |
+note: an argument says what a type parameter is when its type has the structure of the parameter's type: `func() (int, string)` has not that of `mutating func() R`, so it says nothing about `R`
+help: pass a function that returns one value: one that returns several values gives no one type for `R` to stand for
+
+cb: found 2 errors; run `cb explain E1409` to read more about the first

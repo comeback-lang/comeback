@@ -1,0 +1,59 @@
+package main
+
+// A scoped call of another package, declared with `returnable`: the caller gives it a
+// function that can fail, and handles the error where the type is known.
+import "example.com/app/guard"
+
+type Low struct {
+	balance int
+}
+
+func (l Low) Error() string { return "balance too low" }
+
+type Account struct {
+	balance int
+	log     []string
+}
+
+func withdraw(m inout guard.Mutex[Account], amount int) int ! Low {
+	left := m.LockGet(func(a inout Account) int ! Low {
+		if a.balance < amount {
+			return Low{balance: a.balance}
+		}
+		a.balance -= amount
+		a.log = append(a.log, "withdraw")
+		return a.balance
+	}) or return
+	return left
+}
+
+func main() {
+	m := guard.New(Account{balance: 50})
+	for _, amount := range []int{30, 30} {
+		left := withdraw(&m, amount) or {
+			println("refused:", err.Error(), err.balance)
+			continue
+		}
+		println("left", left)
+	}
+	entries := m.LockGet(func(a inout Account) int {
+		return len(a.log)
+	})
+	println(entries, m.Held())
+	m.LockGet(func(a inout Account) ! Low {
+		if a.balance == 0 {
+			return Low{}
+		}
+	}) or {
+		println("empty")
+	}
+	n := 0
+	first, second := guard.Twice(func() int ! Low {
+		n++
+		if n == 2 {
+			return Low{balance: n}
+		}
+		return n
+	})
+	println(first or { -1 }, second or { -1 })
+}

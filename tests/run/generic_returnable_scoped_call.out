@@ -1,0 +1,14 @@
+12 6
+-1
+failed: empty
+held 7
+0 zero 6
+log
+opened log
+closed log
+not opened: empty
+0
+pop 2
+pop 1
+pop: empty
+closed log

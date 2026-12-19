@@ -596,14 +596,16 @@ func (p *parser) field() (int32, bool) {
 // TypeArgs = "[" Type { "," Type } [ "," ] "]" .
 //
 // The arguments of a type that takes types, as in `unsafe.Ptr[int]`. The opening
-// bracket stands right after the name of the type.
+// bracket stands right after the name of the type. An argument may be a result type,
+// with its value as in `Cell[int ! error]` or without one as in `Cell[! error]`.
 func (p *parser) typeArgs() (int32, bool) {
 	open := p.tok()
 	p.advance()
 	p.parens++
 	args := []int32{}
 	for {
-		if !p.startsType(p.tok()) {
+		// `! E` is a type argument as well: the result type without a value.
+		if !p.startsType(p.tok()) && p.tok().Kind != Not {
 			d := p.expected("a type", "a type argument goes here")
 			d.Related = []diag.Label{{Span: open.Span, Text: "the type argument list starts here"}}
 			p.fail(d)

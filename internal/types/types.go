@@ -1251,6 +1251,8 @@ func (t Table) String(x Type) string {
 				return "copyable"
 			case ConsCloneable:
 				return "cloneable"
+			case ConsReturnable:
+				return "returnable"
 			}
 		}
 		parts := []string{}

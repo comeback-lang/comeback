@@ -1,0 +1,46 @@
+package main
+
+// `returnable` stands alone as a constraint: a result has no methods, is in no list of
+// types, and is not compared.
+type Named interface {
+	returnable
+	Name() string
+}
+
+type Some interface {
+	int | string
+	returnable
+}
+
+type Equal interface {
+	comparable
+	returnable
+}
+
+// An interface that embeds it and says nothing else is the constraint itself.
+type Ret interface {
+	returnable
+}
+
+type More interface {
+	Ret
+	~int
+}
+
+func alone[R Ret](x sink R) R {
+	return x
+}
+
+func beside[R returnable | int](x sink R) R {
+	return x
+}
+
+func term[R (int ! error) | string](x sink R) R {
+	return x
+}
+
+var held returnable
+
+func main() {
+	println(alone(1))
+}

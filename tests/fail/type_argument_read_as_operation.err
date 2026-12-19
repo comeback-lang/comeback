@@ -34,7 +34,7 @@ error[E1403]: `*Other` does not satisfy `copyable`
 note: an owning pointer is a move type
 note: `copyable` admits the copy types: numbers, booleans, strings, and the arrays, structs, optionals and unions made of them alone
 
-error[E1403]: `! Plain` cannot be a type argument
+error[E1403]: `! Plain` does not satisfy `copyable`
   at fail/type_argument_read_as_operation.cb:22:13
    |
 14 | type Small[T copyable] struct {
@@ -44,6 +44,7 @@ error[E1403]: `! Plain` cannot be a type argument
    |                ^^^^^^^ a result may hold an error that nothing has handled
    |
 note: a type parameter stands for the type of a value that is there; a result is handled first, with `or` or with `if v := ...`, and what it held has a type that can be given here
+note: the one constraint that admits result types is `returnable`: a type with such a type parameter moves the value on, and never looks at it
 
 error[E0201]: undefined name `Missing`
   at fail/type_argument_read_as_operation.cb:23:14

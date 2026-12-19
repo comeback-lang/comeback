@@ -66,6 +66,14 @@ type keyLater struct {
 	key  types.Type
 }
 
+// resultLater is a result type that mentions a type parameter of a list that is being
+// read: its error, and with whole its value too, are checked when the list is read.
+type resultLater struct {
+	value, err         types.Type
+	valueNode, errNode int32
+	whole              bool
+}
+
 // argCheck is a use of a declaration with type parameters whose type arguments wait to
 // be checked: given holds them as they were read, and valid is unset when one of them
 // is no type.
@@ -216,7 +224,7 @@ func (c *checker) constraintAsType(node int32, t types.Type) {
 	case flags&^types.ConsOnly != 0:
 		d.Notes = []string{"`" + name + "` embeds `" + flagName(flags) + "`, the set of the types " + flagMeans(flags) + ": such an interface is a set of types for a type parameter to stand for"}
 	default:
-		d.Notes = []string{"an interface that has a `~T` term, or that embeds `comparable`, `copyable`, `cloneable` or another such interface, is a set of types for a type parameter to stand for"}
+		d.Notes = []string{"an interface that has a `~T` term, or that embeds `comparable`, `copyable`, `cloneable`, `returnable` or another such interface, is a set of types for a type parameter to stand for"}
 	}
 	d.Help = []string{"declare a type parameter with this constraint, as in `func f[T " + name + "](x T)`, and give the value the type `T`"}
 	if tilde != "" && T.NumIMethods(t) == 0 && flags&^types.ConsOnly == 0 {
@@ -230,6 +238,45 @@ func (c *checker) constraintAsType(node int32, t types.Type) {
 	c.report(d)
 }
 
+// resultTermNotes say why a result type is no term of a constraint, and which
+// constraint admits one.
+var resultTermNotes = []string{
+	"a type argument is the type of a value that is there; a result is handled first, with `or` or with `if v := ...`",
+	"the one constraint that admits result types is `returnable`, which stands alone: a function with such a type parameter moves the value on, and never looks at it",
+}
+
+// howGiven ends the help that offers a predeclared constraint for the type parameter p:
+// it says where the constraint goes. `returnable` stands alone, so there the new
+// constraint takes its place.
+func (c *checker) howGiven(p types.Type) string {
+	if in := c.inPlace(p); in != "" {
+		return in
+	}
+	return ", alone or embedded in the interface that constrains it"
+}
+
+// inPlace ends a help that offers the type parameter p another constraint, where its
+// own is `returnable`: that one stands alone, so the new one takes its place. For
+// every other parameter it is empty.
+func (c *checker) inPlace(p types.Type) string {
+	T := &c.info.Types
+	if q := T.MayBeResult(p); q != types.Invalid && q == T.Underlying(p) {
+		return " in place of `" + c.constraintName(T.ParamConstraint(q)) + "`: `" + c.typeName(q) + "` then stands for no result type"
+	}
+	return ""
+}
+
+// asReturnable names the constraint of the type parameter p, which is `returnable`, as
+// its declaration writes it: by another name where it is a declared interface that
+// embeds `returnable`.
+func (c *checker) asReturnable(p types.Type) string {
+	written := c.constraintName(c.info.Types.ParamConstraint(p))
+	if written == "returnable" {
+		return "`returnable`"
+	}
+	return "`" + written + "`, which is `returnable`"
+}
+
 // flagName names the first predeclared constraint among flags.
 func flagName(flags uint8) string {
 	switch {
@@ -237,6 +284,8 @@ func flagName(flags uint8) string {
 		return "comparable"
 	case flags&types.ConsCopyable != 0:
 		return "copyable"
+	case flags&types.ConsReturnable != 0:
+		return "returnable"
 	}
 	return "cloneable"
 }
@@ -249,6 +298,8 @@ func flagMeans(flags uint8) string {
 		return "that can be compared with `==`"
 	case flags&types.ConsCopyable != 0:
 		return "whose values are copied, the copy types"
+	case flags&types.ConsReturnable != 0:
+		return "a function may return, the result types among them"
 	}
 	return "that `clone` accepts and that hold no raw pointer"
 }
@@ -483,6 +534,26 @@ func (c *checker) termSpan(term int32) source.Span {
 	return span
 }
 
+// resultTerm is the message for a term that is a result type, or a type that may stand
+// for one: no list of types holds a result.
+func (c *checker) resultTerm(r rawTerm) diag.Diagnostic {
+	T := &c.info.Types
+	name := c.typeName(r.typ)
+	if r.tilde {
+		name = c.text(r.node)
+	}
+	d := diag.Diagnostic{
+		Code:    diag.BadConstraint,
+		Message: "`" + name + "` is listed as a term, and no list of types holds a result",
+		Primary: diag.Label{Span: c.span(r.node), Text: "a result may hold an error that nothing has handled"},
+		Notes:   resultTermNotes,
+	}
+	if p := T.MayBeResult(r.typ); p != types.Invalid {
+		d.Primary.Text = "`" + c.typeName(p) + "` may stand for a result type, which may hold an error that nothing has handled"
+	}
+	return d
+}
+
 // flatten turns the terms of one line, as they are written, into the terms of a type
 // set: an interface that lists types stands for them, and `any` for every type. It
 // reports the terms a type set cannot have. every is set when the line admits every
@@ -499,15 +570,14 @@ func (c *checker) flatten(l termLine) ([]types.Term, bool, bool) {
 	plain := []bool{}
 	for _, r := range l.raw {
 		plain = append(plain, false)
+		if c.inList > 0 && !T.MayCarryError(r.typ) && T.Mentions(r.typ) && (r.tilde || !T.IsParam(r.typ)) {
+			// The constraints of the list that is being read are not all known yet.
+			c.termsLater = append(c.termsLater, r)
+		}
 		if r.tilde {
 			plain[len(plain)-1] = true
-			if T.CarriesError(r.typ) {
-				c.report(diag.Diagnostic{
-					Code:    diag.BadConstraint,
-					Message: "`" + c.text(r.node) + "` is listed as a term, and no type parameter stands for a result",
-					Primary: diag.Label{Span: c.span(r.node), Text: "a result may hold an error that nothing has handled"},
-					Notes:   []string{"a type argument is the type of a value that is there; a result is handled first, with `or` or with `if v := ...`"},
-				})
+			if T.MayCarryError(r.typ) {
+				c.report(c.resultTerm(r))
 				valid = false
 				continue
 			}
@@ -526,10 +596,8 @@ func (c *checker) flatten(l termLine) ([]types.Term, bool, bool) {
 			if decl := T.Decl(r.typ); decl != 0 {
 				d.Related = []diag.Label{{Span: c.span(decl), Text: "`" + text + "` is a type parameter"}}
 			}
-		case T.CarriesError(r.typ):
-			d.Message = "`" + c.typeName(r.typ) + "` is listed as a term, and no type parameter stands for a result"
-			d.Primary.Text = "a result may hold an error that nothing has handled"
-			d.Notes = []string{"a type argument is the type of a value that is there; a result is handled first, with `or` or with `if v := ...`"}
+		case T.MayCarryError(r.typ):
+			d = c.resultTerm(r)
 		case is && !known:
 			if !c.embedsItself(r.node) {
 				d.Message = "`" + text + "` is listed in its own declaration"
@@ -546,6 +614,9 @@ func (c *checker) flatten(l termLine) ([]types.Term, bool, bool) {
 				d.Primary.Text = "`" + text + "` embeds `" + name + "`, which no list of types can be joined with"
 			}
 			d.Notes = []string{"`comparable`, `copyable` and `cloneable` stand alone as a constraint, or on a line of their own in an interface, where they narrow the types the other lines admit"}
+			if T.ConstraintFlags(r.typ)&types.ConsReturnable != 0 {
+				d.Notes = []string{"`returnable` stands alone as a constraint: it admits every type already, and every result type with them"}
+			}
 		case is && T.NumIMethods(r.typ) > 0:
 			d.Message = "`" + text + "` asks for methods, and is listed as a term beside others"
 			d.Primary.Text = "an interface with methods is no term of a list"
@@ -666,6 +737,17 @@ func (c *checker) typeSet(node int32, methods []types.IMethod, lines []termLine,
 	if !valid {
 		return types.Invalid
 	}
+	if flags&types.ConsReturnable != 0 {
+		// `any`, and `returnable` once more, say nothing that it does not say.
+		more := len(methods) > 0
+		for _, l := range lines {
+			more = more || saysMore(l)
+		}
+		if more {
+			c.returnableJoined(methods, lines)
+			return types.Invalid
+		}
+	}
 	if !all && flags != 0 {
 		// A type that cannot have what `comparable`, `copyable` or `cloneable` ask is
 		// not in the set. The terms stay as they are written: the table leaves out the
@@ -687,6 +769,56 @@ func (c *checker) typeSet(node int32, methods []types.IMethod, lines []termLine,
 		}
 	}
 	return T.Constraint(methods, acc, flags|types.ConsOnly)
+}
+
+// returnableJoined reports an interface that embeds `returnable` and says something
+// else as well. A type parameter with that constraint may stand for a result type, and
+// a result has no methods, is in no list of types, and is not compared or cloned as a
+// whole: whatever the interface joined with it, the body could not use, or a result
+// type would not have.
+func (c *checker) returnableJoined(methods []types.IMethod, lines []termLine) {
+	d := diag.Diagnostic{
+		Code:    diag.BadConstraint,
+		Message: "`returnable` is joined with something else in this constraint",
+		Notes:   []string{"`returnable` admits every type, and every result type with them, such as `int ! error`: a result has no methods and is in no list of types, and a value that may hold an error is not compared, copied or cloned in generic code"},
+		Help:    []string{"for a function that only moves a value on, write `returnable` alone", "to ask for methods or to list types, leave `returnable` out: the type parameter then stands for no result type"},
+	}
+	for _, l := range lines {
+		if l.flags&types.ConsReturnable != 0 && d.Primary.Span == (source.Span{}) {
+			d.Primary = diag.Label{Span: c.span(l.node), Text: "`returnable` stands alone as a constraint"}
+			if name := c.text(l.node); name != "returnable" {
+				d.Primary.Text = "`" + name + "` embeds `returnable`, which stands alone as a constraint"
+			}
+			continue
+		}
+		if len(d.Related) == 0 && saysMore(l) {
+			d.Related = []diag.Label{{Span: c.span(l.node), Text: "this line says more about the types"}}
+		}
+	}
+	if len(d.Related) == 0 && len(methods) > 0 {
+		m := methods[0]
+		if decl := c.info.Funcs[m.Func].Decl; decl != 0 && c.info.Funcs[m.Func].File == c.file {
+			d.Related = []diag.Label{{Span: c.span(c.tree.Node(decl).A), Text: "the method `" + m.Name + "` is asked for here"}}
+		}
+	}
+	if len(d.Related) == 0 && len(methods) > 0 {
+		// The methods come from an interface that is embedded, declared elsewhere.
+		for _, l := range lines {
+			if l.embeds && l.flags&types.ConsReturnable == 0 {
+				d.Related = []diag.Label{{Span: c.span(l.node), Text: "`" + c.text(l.node) + "` asks for the method `" + methods[0].Name + "`, which says more about the types"}}
+				break
+			}
+		}
+	}
+	c.report(d)
+}
+
+// saysMore reports whether a line of an interface says something that `returnable` does
+// not: it lists types, or it embeds an interface that lists some or that is another
+// predeclared constraint. The methods an embedded interface asks for are counted with
+// the methods of the interface.
+func saysMore(l termLine) bool {
+	return !l.embeds || !l.all || l.flags&^types.ConsReturnable != 0
 }
 
 // constraint resolves what follows the names of a type parameter: an interface, or the
@@ -772,6 +904,8 @@ func (c *checker) typeParams(g int32) {
 	c.open()
 	outer := c.keysLater
 	c.keysLater = []keyLater{}
+	outerResults, outerTerms := c.resultsLater, c.termsLater
+	c.resultsLater, c.termsLater = []resultLater{}, []rawTerm{}
 	c.inList++
 	params, idents, objs := []types.Type{}, []int32{}, []int32{}
 	if d.method && d.recv != 0 {
@@ -856,6 +990,22 @@ func (c *checker) typeParams(g int32) {
 	c.keysLater = outer
 	for _, k := range later {
 		c.mapKey(k.node, k.key)
+	}
+	// And the result types and the terms, now that it is known which parameters may
+	// stand for a result type, in whatever order the list declares them.
+	results, terms := c.resultsLater, c.termsLater
+	c.resultsLater, c.termsLater = outerResults, outerTerms
+	for _, r := range results {
+		if r.whole {
+			c.distinctNow(r.value, r.err, r.valueNode, r.errNode)
+		} else {
+			c.errorHandledNow(r.err, r.errNode)
+		}
+	}
+	for _, r := range terms {
+		if T.MayCarryError(r.typ) {
+			c.report(c.resultTerm(r))
+		}
 	}
 	c.close()
 	if !d.local {
@@ -948,6 +1098,12 @@ func (c *checker) mapKey(node int32, key types.Type) bool {
 		d.Notes = []string{"a map finds an entry by comparing keys, so its key type must be comparable", why[0]}
 		d.Help = []string{"use as the key what tells two values apart and never changes, such as a name or a number"}
 	}
+	if p := c.paramWithoutEquality(key, 0); p != types.Invalid && p != key && !c.neverCompared(key, 0) {
+		// A key type made with a type parameter that may stand for a type without `==`.
+		why, help := c.noEquality(key)
+		d.Notes = []string{"a map finds an entry by comparing keys, so its key type must be comparable", why[0]}
+		d.Help = help
+	}
 	if T.IsParam(key) {
 		// What the parameter stands for is said by its constraint.
 		name := c.typeName(key)
@@ -961,7 +1117,7 @@ func (c *checker) mapKey(node int32, key types.Type) bool {
 			}
 			d.Related = []diag.Label{label}
 		}
-		d.Help = []string{"give `" + name + "` the constraint `comparable`, alone or embedded in the interface that constrains it"}
+		d.Help = []string{"give `" + name + "` the constraint `comparable`" + c.howGiven(key)}
 	}
 	c.report(d)
 	return false
@@ -1131,9 +1287,24 @@ func (c *checker) unsatisfied(node int32, arg types.Type, constraint types.Type,
 	}
 	switch u.Kind {
 	case types.UnmetResult:
-		r.Message = "`" + name + "` cannot be a type argument"
+		if p := T.MayBeResult(arg); p != types.Invalid {
+			// A type parameter with the constraint `returnable`, or an optional of one.
+			r.Primary.Text = "`" + c.typeName(p) + "` may stand for a result type, which may hold an error that nothing has handled"
+			if decl := T.Decl(p); decl != 0 {
+				r.Related = append(r.Related, diag.Label{Span: c.span(decl), Text: "`" + c.typeName(p) + "` is declared here, with the constraint " + c.asReturnable(p)})
+			}
+			r.Notes = append(r.Notes, "`returnable` admits result types such as `int ! error`, and no other constraint does: code written for `"+c.constraintName(declared)+"` may store the value in an interface value or drop it, and the error would be lost without a trace")
+			r.Help = append(r.Help, "where `"+d.name+"` only moves the value on, declare `"+param+"` with `returnable` as well")
+			if p == T.Underlying(arg) {
+				// For an optional of the parameter the constraint asked for would
+				// not fit the parameter, and nothing is offered in its place.
+				r.Help = append(r.Help, "or give `"+c.typeName(p)+"` the constraint `"+c.constraintName(constraint)+"`"+c.inPlace(p))
+			}
+			break
+		}
 		r.Primary.Text = "a result may hold an error that nothing has handled"
 		r.Notes = append(r.Notes, "a type parameter stands for the type of a value that is there; a result is handled first, with `or` or with `if v := ...`, and what it held has a type that can be given here")
+		r.Notes = append(r.Notes, "the one constraint that admits result types is `returnable`: a "+pick(d.isType, "type", "function")+" with such a type parameter moves the value on, and never looks at it")
 	case types.UnmetTerm:
 		switch {
 		case isParam && u.Open:
@@ -1185,7 +1356,7 @@ func (c *checker) unsatisfied(node int32, arg types.Type, constraint types.Type,
 		} else {
 			why, help := c.noEquality(arg)
 			r.Notes = append(r.Notes, why...)
-			if c.paramWithoutEquality(arg, 0) != types.Invalid {
+			if c.paramWithoutEquality(arg, 0) != types.Invalid && !c.neverCompared(arg, 0) {
 				// The type is made with a type parameter, and the way out is its
 				// constraint.
 				r.Help = append(r.Help, help...)

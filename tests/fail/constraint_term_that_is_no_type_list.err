@@ -22,13 +22,14 @@ error[E1402]: `Hashed` is listed as a term beside others
    |
 note: `comparable`, `copyable` and `cloneable` stand alone as a constraint, or on a line of their own in an interface, where they narrow the types the other lines admit
 
-error[E1402]: `int ! error` is listed as a term, and no type parameter stands for a result
+error[E1402]: `int ! error` is listed as a term, and no list of types holds a result
   at fail/constraint_term_that_is_no_type_list.cb:32:9
    |
 32 |     ~int | (int ! error)
    |            ^^^^^^^^^^^^^ a result may hold an error that nothing has handled
    |
 note: a type argument is the type of a value that is there; a result is handled first, with `or` or with `if v := ...`
+note: the one constraint that admits result types is `returnable`, which stands alone: a function with such a type parameter moves the value on, and never looks at it
 
 error[E1402]: `Shown` asks for methods, and is listed as a term beside others
   at fail/constraint_term_that_is_no_type_list.cb:49:26

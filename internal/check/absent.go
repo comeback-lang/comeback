@@ -195,7 +195,7 @@ func (c *checker) way(x operand, target types.Type) way {
 		found := way{}
 		for i := 0; i < T.NumMembers(target); i++ {
 			member := T.Member(target, i)
-			if T.CarriesError(member) {
+			if T.MayCarryError(member) {
 				// A result cannot be a member, and was reported where it is listed.
 				continue
 			}
@@ -1479,6 +1479,10 @@ func (c *checker) ifPresent(node int32) {
 // ignoredError reports a call whose result is dropped although it may hold an error.
 func (c *checker) ignoredError(node int32, x operand) {
 	T := &c.info.Types
+	if p := c.carried(x.typ); T.IsParam(p) {
+		c.ignoredParam(node, x, p, source.Span{})
+		return
+	}
 	direct := T.Under(x.typ) == types.KindResult
 	err := c.a(T.Err(c.carried(x.typ)))
 	span := c.span(node)
@@ -1541,7 +1545,8 @@ func (c *checker) errNode(fi int32) int32 {
 
 // carried returns the result type whose error is lost when a value of type t is
 // dropped: t itself, a result that an optional may hold, or one of several values.
-// It returns types.Invalid when t carries no error.
+// A type parameter with the constraint `returnable` may stand for a result type, and
+// is returned as it is. It returns types.Invalid when t carries no error.
 func (c *checker) carried(t types.Type) types.Type {
 	T := &c.info.Types
 	if T.Kind(t) == types.KindTuple {
@@ -1558,7 +1563,66 @@ func (c *checker) carried(t types.Type) types.Type {
 	case types.KindOptional:
 		return c.carried(T.Elem(t))
 	}
-	return types.Invalid
+	return T.MayBeResult(t)
+}
+
+// ignoredParam reports a value that is dropped although its type is a type parameter
+// with the constraint `returnable`, or holds one: what the parameter stands for may be
+// a result type, and the error it holds would be lost. keyword is set for a deferred
+// call, and is where its `defer` stands.
+func (c *checker) ignoredParam(node int32, x operand, p types.Type, keyword source.Span) {
+	T := &c.info.Types
+	name, text := "`"+c.typeName(p)+"`", c.text(node)
+	span := c.span(node)
+	d := diag.Diagnostic{
+		Code:    diag.IgnoredError,
+		Message: "the value of `" + text + "` is dropped, and it may hold an error",
+		Primary: diag.Label{Span: span, Text: "this call gives " + c.a(x.typ) + ", which may stand for a result type, and nothing looks at it"},
+		Notes: []string{
+			name + " has the constraint `returnable`, which admits result types such as `int ! error`: what it stands for is known where the function is called, and not here",
+			"an error is handled, passed on to the caller, or discarded in writing; it is never dropped without a trace",
+		},
+		Help: []string{"return the value or store it, so that the caller, who knows its type, handles what it holds"},
+	}
+	switch {
+	case c.tree.Node(c.strip(node)).Kind != syntax.NodeCall:
+		d.Primary.Text = "what is left here is " + c.a(x.typ) + ", which may stand for a result type, and nothing looks at it"
+		if x.typ != p {
+			d.Primary.Text = "what is left here is " + c.a(x.typ) + ", and " + name + " may stand for a result type: nothing looks at the error it may hold"
+		}
+	case T.Kind(x.typ) == types.KindTuple:
+		one := p
+		for i := 0; i < T.Count(x.typ); i++ {
+			if T.MayBeResult(T.At(x.typ, i)) == p {
+				one = T.At(x.typ, i)
+				break
+			}
+		}
+		d.Primary.Text = "one of the values of this call is " + article(c.typeName(p)) + ", which may stand for a result type, and nothing looks at it"
+		if one != p {
+			d.Primary.Text = "one of the values of this call is " + c.a(one) + ", and " + name + " may stand for a result type: nothing looks at the error it may hold"
+		}
+	case x.typ != p:
+		d.Primary.Text = "this call gives " + c.a(x.typ) + ", and " + name + " may stand for a result type: nothing looks at the error it may hold"
+	}
+	if decl := T.Decl(p); decl != 0 {
+		d.Related = append(d.Related, diag.Label{Span: c.span(decl), Text: name + " is declared here, with the constraint " + c.asReturnable(p)})
+	}
+	blanks := "_"
+	if T.Kind(x.typ) == types.KindTuple {
+		for i := 1; i < T.Count(x.typ); i++ {
+			blanks += ", _"
+		}
+	}
+	if keyword != (source.Span{}) {
+		d.Message = "the value of the deferred call `" + text + "` is dropped, and it may hold an error"
+		d.Related = append(d.Related, diag.Label{Span: keyword, Text: "the call runs when the function returns, where no statement can take its value"})
+		d.Help = []string{"to discard the value on purpose, with the error it may hold, defer a function literal that says so: `defer func() { " + blanks + " = " + text + " }()`"}
+		c.report(d)
+		return
+	}
+	d.Fixes = append(d.Fixes, diag.Fix{Span: source.Span{Start: span.Start, End: span.Start}, Replacement: blanks + " = ", Text: "to discard the value on purpose, with the error it may hold, assign it to `_`"})
+	c.report(d)
 }
 
 // noZero reports a place that would start at the zero value of a type that has none.
@@ -1658,9 +1722,96 @@ func (c *checker) needsValue(t types.Type) bool {
 	return !c.info.Types.HasZero(t)
 }
 
+// errorHandled checks the error type of a result type, with a value or without one: it
+// is no type parameter with the constraint `returnable`, and no optional of one. An
+// error is handled by `or`, whose block may ignore it, and by the `else` of a test for
+// presence: an error that may itself hold an error would be lost there without a word.
+//
+// An error type that mentions a type parameter of a list that is being read waits for
+// the list: the constraint that says what the parameter may stand for may come later
+// in it.
+func (c *checker) errorHandled(err types.Type, errNode int32) bool {
+	if c.inList > 0 && c.info.Types.Mentions(err) {
+		c.resultsLater = append(c.resultsLater, resultLater{err: err, errNode: errNode})
+		return true
+	}
+	return c.errorHandledNow(err, errNode)
+}
+
+// errorHandledNow is errorHandled where every constraint that the error type mentions
+// is known.
+func (c *checker) errorHandledNow(err types.Type, errNode int32) bool {
+	T := &c.info.Types
+	p := T.MayBeResult(err)
+	if p == types.Invalid {
+		return true
+	}
+	name := "`" + c.typeName(p) + "`"
+	d := diag.Diagnostic{
+		Code:    diag.IndistinctResult,
+		Message: name + " may stand for a result type, and cannot be the error of a result type",
+		Primary: diag.Label{Span: c.span(errNode), Text: "an error of this type may hold an error of its own"},
+		Notes: []string{
+			name + " has the constraint `returnable`, which admits result types such as `int ! error`",
+			"an error is handled by `or`, and the block that handles it may ignore it: one that holds an error of its own would be lost there without a trace",
+		},
+		Help: []string{"give the " + name + " back as a value: alone, as the result `" + c.typeName(p) + "`, or beside the other values"},
+	}
+	if decl := T.Decl(p); decl != 0 {
+		d.Related = []diag.Label{{Span: c.span(decl), Text: name + " is declared here, with the constraint " + c.asReturnable(p)}}
+	}
+	c.report(d)
+	return false
+}
+
 // distinct checks that the value and the error of a result type can be told apart: no
-// expression may be assignable to both.
+// expression may be assignable to both. A type parameter with the constraint
+// `returnable` is not the value: it may stand for a result type whose own error is the
+// error. As the error it is refused by errorHandled, which is asked first.
+//
+// A result type that mentions a type parameter of a list that is being read waits for
+// the list, as its error does.
 func (c *checker) distinct(value types.Type, err types.Type, valueNode int32, errNode int32) bool {
+	if c.inList > 0 && (c.info.Types.Mentions(value) || c.info.Types.Mentions(err)) {
+		c.resultsLater = append(c.resultsLater, resultLater{value: value, err: err, valueNode: valueNode, errNode: errNode, whole: true})
+		return true
+	}
+	return c.distinctNow(value, err, valueNode, errNode)
+}
+
+// distinctNow is distinct where every constraint that the two types mention is known.
+func (c *checker) distinctNow(value types.Type, err types.Type, valueNode int32, errNode int32) bool {
+	T := &c.info.Types
+	if !c.errorHandledNow(err, errNode) {
+		return false
+	}
+	for _, t := range []types.Type{value} {
+		p := T.MayBeResult(t)
+		if p == types.Invalid {
+			continue
+		}
+		name := "`" + c.typeName(p) + "`"
+		whole := "`" + c.inResult(value) + " ! " + c.inResult(err) + "`"
+		d := diag.Diagnostic{
+			Code:    diag.IndistinctResult,
+			Message: "the value and the error of " + whole + " cannot be told apart for every type " + name + " stands for",
+			Primary: diag.Label{Span: source.Span{Start: c.span(valueNode).Start, End: c.span(errNode).End}, Text: name + " may stand for a result type such as `int ! " + c.inResult(err) + "`: " + c.a(err) + " would then be an error of the value as well"},
+			Notes: []string{
+				name + " has the constraint `returnable`, which admits result types",
+				"where a `T ! E` is expected, a `T` is the value and an `E` is the error, with no keyword to say which; so neither type may be assignable to the other",
+			},
+			Help: []string{
+				"write " + name + " alone: the caller, who knows what it stands for, handles the error it may hold",
+				"where the function can fail by itself, give the " + name + " back inside a value of its own, such as a struct with one field of type " + name + ", or beside another value: either is told apart from the error whatever " + name + " stands for",
+				"or give " + name + " the constraint `any`, which admits no result type",
+			},
+		}
+		if decl := T.Decl(p); decl != 0 {
+			d.Related = []diag.Label{{Span: c.span(decl), Text: name + " is declared here, with the constraint " + c.asReturnable(p)}}
+		}
+		c.report(d)
+		return false
+	}
 	forward, backward := c.way(typed(value), err), c.way(typed(err), value)
 	if forward.state == wayNone && backward.state == wayNone {
 		return true
@@ -1677,7 +1828,7 @@ func (c *checker) distinct(value types.Type, err types.Type, valueNode int32, er
 	} else if forward.state != wayNone {
 		d.Primary.Text = c.a(value) + " can be stored where " + c.a(err) + " is expected"
 	}
-	if T := &c.info.Types; value != err && T.IsDynamic(value) && backward.state != wayNone {
+	if value != err && T.IsDynamic(value) && backward.state != wayNone {
 		d.Help = []string{"say what the value can be with a type that an error is not: a struct that holds the `" + c.typeName(value) + "`, or a union that lists the types it may have"}
 	}
 	c.report(d)
@@ -1884,14 +2035,7 @@ func (c *checker) a(t types.Type) string {
 
 // article puts a name in a message with its article: "an `int`", "a `User`".
 func article(name string) string {
-	if len(name) > 7 && name[:7] == "unsafe." {
-		return "an `" + name + "`" // "un" as in "under", not as in "unit"
-	}
-	switch name[0] {
-	case 'a', 'e', 'i', 'o', 'A', 'E', 'I', 'O':
-		return "an `" + name + "`"
-	}
-	return "a `" + name + "`"
+	return types.Article(name)
 }
 
 // absentPlace reports `x++` or `x += y` on a place whose value may be absent. node is

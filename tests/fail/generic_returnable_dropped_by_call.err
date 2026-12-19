@@ -1,0 +1,78 @@
+error[E0504]: the value of `f()` is dropped, and it may hold an error
+  at fail/generic_returnable_dropped_by_call.cb:6:2
+  |
+5 | func run[R returnable](f func() R) {
+  |          ~ `R` is declared here, with the constraint `returnable`
+6 |     f()
+  |     ^^^ this call gives an `R`, which may stand for a result type, and nothing looks at it
+  |
+note: `R` has the constraint `returnable`, which admits result types such as `int ! error`: what it stands for is known where the function is called, and not here
+note: an error is handled, passed on to the caller, or discarded in writing; it is never dropped without a trace
+help: return the value or store it, so that the caller, who knows its type, handles what it holds
+help: to discard the value on purpose, with the error it may hold, assign it to `_`
+  |
+6 |     _ = f()
+  |     +++
+
+error[E0504]: the value of the deferred call `last()` is dropped, and it may hold an error
+  at fail/generic_returnable_dropped_by_call.cb:10:8
+   |
+ 9 | func later[R returnable](last func() R) {
+   |            ~ `R` is declared here, with the constraint `returnable`
+10 |     defer last()
+   |     ~~~~~ the call runs when the function returns, where no statement can take its value
+   |           ^^^^^^ this call gives an `R`, which may stand for a result type, and nothing looks at it
+   |
+note: `R` has the constraint `returnable`, which admits result types such as `int ! error`: what it stands for is known where the function is called, and not here
+note: an error is handled, passed on to the caller, or discarded in writing; it is never dropped without a trace
+help: to discard the value on purpose, with the error it may hold, defer a function literal that says so: `defer func() { _ = last() }()`
+
+error[E0504]: the value of `two()` is dropped, and it may hold an error
+  at fail/generic_returnable_dropped_by_call.cb:14:2
+   |
+13 | func pair[R returnable](two func() (int, R)) {
+   |           ~ `R` is declared here, with the constraint `returnable`
+14 |     two()
+   |     ^^^^^ one of the values of this call is an `R`, which may stand for a result type, and nothing looks at it
+   |
+note: `R` has the constraint `returnable`, which admits result types such as `int ! error`: what it stands for is known where the function is called, and not here
+note: an error is handled, passed on to the caller, or discarded in writing; it is never dropped without a trace
+help: return the value or store it, so that the caller, who knows its type, handles what it holds
+help: to discard the value on purpose, with the error it may hold, assign it to `_`
+   |
+14 |     _, _ = two()
+   |     ++++++
+
+error[E0504]: the value of `opt()` is dropped, and it may hold an error
+  at fail/generic_returnable_dropped_by_call.cb:18:2
+   |
+17 | func maybe[R returnable](opt func() R?) {
+   |            ~ `R` is declared here, with the constraint `returnable`
+18 |     opt()
+   |     ^^^^^ this call gives an `R?`, and `R` may stand for a result type: nothing looks at the error it may hold
+   |
+note: `R` has the constraint `returnable`, which admits result types such as `int ! error`: what it stands for is known where the function is called, and not here
+note: an error is handled, passed on to the caller, or discarded in writing; it is never dropped without a trace
+help: return the value or store it, so that the caller, who knows its type, handles what it holds
+help: to discard the value on purpose, with the error it may hold, assign it to `_`
+   |
+18 |     _ = opt()
+   |     +++
+
+error[E0504]: the value of `rest() or { ...` is dropped, and it may hold an error
+  at fail/generic_returnable_dropped_by_call.cb:22:2
+   |
+21 | func left[R returnable](rest func() R?) {
+   |           ~ `R` is declared here, with the constraint `returnable`
+22 |     rest() or {
+   |     ^^^^^^^^^^^ what is left here is an `R`, which may stand for a result type, and nothing looks at it
+   |
+note: `R` has the constraint `returnable`, which admits result types such as `int ! error`: what it stands for is known where the function is called, and not here
+note: an error is handled, passed on to the caller, or discarded in writing; it is never dropped without a trace
+help: return the value or store it, so that the caller, who knows its type, handles what it holds
+help: to discard the value on purpose, with the error it may hold, assign it to `_`
+   |
+22 |     _ = rest() or {
+   |     +++
+
+cb: found 5 errors; run `cb explain E0504` to read more about the first

@@ -1,0 +1,33 @@
+package main
+
+// A call statement does not drop a value of a type parameter with the constraint
+// `returnable`: it may hold an error. It is discarded in writing, as a result is.
+func run[R returnable](f func() R) {
+	f()
+}
+
+func later[R returnable](last func() R) {
+	defer last()
+}
+
+func pair[R returnable](two func() (int, R)) {
+	two()
+}
+
+func maybe[R returnable](opt func() R?) {
+	opt()
+}
+
+func left[R returnable](rest func() R?) {
+	rest() or {
+		return
+	}
+}
+
+func written[R returnable](job func() R) {
+	_ = job()
+}
+
+func main() {
+	println(1)
+}

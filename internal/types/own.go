@@ -132,14 +132,24 @@ func (t Table) A(x Type) string {
 	return article(t.String(x))
 }
 
+// Article puts a name in a message with its article: "an `int`", "a `User`".
+func Article(name string) string {
+	return article(name)
+}
+
 // article puts a name in a message with its article: "an `int`", "a `User`".
 func article(name string) string {
-	if len(name) > 6 && name[:7] == "unsafe." {
+	if len(name) > 7 && name[:7] == "unsafe." {
 		return "an `" + name + "`" // "un" as in "under", not as in "unit"
 	}
 	switch name[0] {
 	case 'a', 'e', 'i', 'o', 'A', 'E', 'I', 'O':
 		return "an `" + name + "`"
+	case 'F', 'H', 'L', 'M', 'N', 'R', 'S', 'X':
+		// A name of one capital letter is read as the letter: "an `R`", "an `S?`".
+		if len(name) == 1 || !(name[1] == '_' || name[1] >= '0' && name[1] <= '9' || name[1] >= 'a' && name[1] <= 'z' || name[1] >= 'A' && name[1] <= 'Z' || name[1] >= 0x80) {
+			return "an `" + name + "`"
+		}
 	}
 	return "a `" + name + "`"
 }

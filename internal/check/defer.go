@@ -104,6 +104,10 @@ func (c *checker) deferredError(node int32, keyword source.Span, x operand) {
 	n := c.tree.Node(node)
 	inner := c.strip(n.A)
 	text := c.text(n.A)
+	if p := c.carried(x.typ); T.IsParam(p) {
+		c.ignoredParam(n.A, x, p, keyword)
+		return
+	}
 	err := c.a(T.Err(c.carried(x.typ)))
 	d := diag.Diagnostic{
 		Code:    diag.IgnoredError,

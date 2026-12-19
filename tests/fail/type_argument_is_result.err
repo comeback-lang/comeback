@@ -1,4 +1,4 @@
-error[E1403]: `int ! error` cannot be a type argument
+error[E1403]: `int ! error` does not satisfy `any`
   at fail/type_argument_is_result.cb:14:12
    |
  5 | type Box[T any] struct {
@@ -8,8 +8,9 @@ error[E1403]: `int ! error` cannot be a type argument
    |               ^^^^^^^^^^^ a result may hold an error that nothing has handled
    |
 note: a type parameter stands for the type of a value that is there; a result is handled first, with `or` or with `if v := ...`, and what it held has a type that can be given here
+note: the one constraint that admits result types is `returnable`: a type with such a type parameter moves the value on, and never looks at it
 
-error[E1403]: `(int ! error)?` cannot be a type argument
+error[E1403]: `(int ! error)?` does not satisfy `any`
   at fail/type_argument_is_result.cb:15:12
    |
  5 | type Box[T any] struct {
@@ -19,8 +20,9 @@ error[E1403]: `(int ! error)?` cannot be a type argument
    |               ^^^^^^^^^^^^^^ a result may hold an error that nothing has handled
    |
 note: a type parameter stands for the type of a value that is there; a result is handled first, with `or` or with `if v := ...`, and what it held has a type that can be given here
+note: the one constraint that admits result types is `returnable`: a type with such a type parameter moves the value on, and never looks at it
 
-error[E1403]: `string ! error` cannot be a type argument
+error[E1403]: `string ! error` does not satisfy `any`
   at fail/type_argument_is_result.cb:16:12
    |
  9 | func Keep[T any](x sink T) T {
@@ -30,5 +32,6 @@ error[E1403]: `string ! error` cannot be a type argument
    |               ^^^^^^^^^^^^^^^^ a result may hold an error that nothing has handled
    |
 note: a type parameter stands for the type of a value that is there; a result is handled first, with `or` or with `if v := ...`, and what it held has a type that can be given here
+note: the one constraint that admits result types is `returnable`: a function with such a type parameter moves the value on, and never looks at it
 
 cb: found 3 errors; run `cb explain E1403` to read more about the first

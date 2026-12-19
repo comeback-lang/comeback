@@ -414,6 +414,56 @@ func TestSatisfies(t *testing.T) {
 
 // A constraint may name its own parameter, and two parameters may name each other. No
 // type is in such a set, and every question about it ends, with the strict answer.
+// TestReturnableAdmitsResults checks the one constraint that admits result types: every
+// type satisfies it, a result type and a type parameter that may stand for one satisfy
+// nothing else, and a value of such a parameter is stored in no interface value.
+func TestReturnableAdmitsResults(t *testing.T) {
+	c := newConstraints()
+	T := &c.T
+	anyType := T.Interface([]IMethod{}, []Type{})
+	returnable := T.Constraint([]IMethod{}, []Term{}, ConsReturnable|ConsOnly)
+	if got := T.String(returnable); got != "returnable" {
+		t.Errorf("the constraint is written %q, want returnable", got)
+	}
+	failure := T.NewNamed("Failure", 0)
+	T.SetUnderlying(failure, Int)
+	result := T.Result(Int, failure)
+	only := T.Result(c.none, failure)
+	parsed := T.NewNamed("Parsed", 0)
+	T.SetUnderlying(parsed, result)
+	r := c.param("R", returnable)
+	plain := c.param("T", anyType)
+	for _, x := range []Type{Int, String, c.names, c.handle, anyType, T.Optional(Int), result, only, parsed, T.Optional(result), r, T.Optional(r), plain} {
+		if u := T.Satisfies(x, returnable); u.Kind != Met {
+			t.Errorf("%s does not satisfy returnable: %d", T.String(x), u.Kind)
+		}
+	}
+	for _, x := range []Type{result, only, parsed, T.Optional(result), r, T.Optional(r)} {
+		for _, constraint := range []Type{anyType, c.comparable, c.copyable, c.cloneable} {
+			if u := T.Satisfies(x, constraint); u.Kind != UnmetResult {
+				t.Errorf("%s against %s: %d, want a result that no other constraint admits", T.String(x), T.String(constraint), u.Kind)
+			}
+		}
+		if !T.MayCarryError(x) {
+			t.Errorf("%s may hold an error, and MayCarryError does not say so", T.String(x))
+		}
+		if f := T.Implements(x, anyType); f.Kind != HoldsError {
+			t.Errorf("%s is stored in an interface value: %d", T.String(x), f.Kind)
+		}
+	}
+	for _, x := range []Type{Int, c.names, plain, T.Optional(plain), T.Slice(r), T.Slice(result)} {
+		if T.MayCarryError(x) {
+			t.Errorf("%s holds no error as a whole, and MayCarryError says it may", T.String(x))
+		}
+	}
+	if T.MayBeResult(r) != r || T.MayBeResult(T.Optional(r)) != r || T.MayBeResult(result) != Invalid || T.MayBeResult(plain) != Invalid {
+		t.Errorf("MayBeResult does not name the type parameter with returnable, and that one alone")
+	}
+	if T.Comparable(r) || T.IsCopy(r) || T.Cloneable(r) {
+		t.Errorf("a type parameter with returnable is compared, copied or cloned")
+	}
+}
+
 func TestParamCycles(t *testing.T) {
 	c := newConstraints()
 	T := &c.T

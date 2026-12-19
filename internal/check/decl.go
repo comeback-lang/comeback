@@ -1492,6 +1492,10 @@ func (c *checker) signature(fi int32) {
 		// `T ! E`: the call yields one value, a result that holds the values or the error.
 		f.Fails = true
 		f.Err = c.sigType(sig.C, f.Abstract)
+		if f.Err != types.Invalid && len(resultTypes) != 1 && !c.errorHandled(f.Err, sig.C) {
+			// With one value the check of the two types says so.
+			f.Err = types.Invalid
+		}
 		value, valid := results, f.Err != types.Invalid
 		for _, t := range resultTypes {
 			valid = valid && t != types.Invalid
@@ -1810,6 +1814,9 @@ func (c *checker) typeOf(node int32) types.Type {
 		if n.A != 0 && !c.distinct(value, err, n.A, n.B) {
 			return types.Invalid
 		}
+		if n.A == 0 && !c.errorHandled(err, n.B) {
+			return types.Invalid
+		}
 		return c.result(value, err, node)
 	case syntax.NodeInterfaceType:
 		return c.interfaceType(node)
@@ -1903,7 +1910,7 @@ func (c *checker) typeOf(node int32) types.Type {
 			return t
 		case syntax.Not:
 			err := c.typeExpr(n.A)
-			if err == types.Invalid {
+			if err == types.Invalid || !c.errorHandled(err, n.A) {
 				return types.Invalid
 			}
 			return c.result(c.info.Types.Tuple([]types.Type{}), err, node)

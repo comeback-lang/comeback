@@ -1,0 +1,35 @@
+package main
+
+// A value of a type parameter with the constraint `returnable` may be a result. It is
+// not stored in an interface value, where the error it holds would look like any other
+// value, and no interface value is asked whether it holds one.
+func show(x any) {}
+
+func store[R returnable](x sink R) any {
+	var a any = x
+	return a
+}
+
+func lend[R returnable](x R) {
+	show(x)
+}
+
+func absent[R returnable](x sink R?) any {
+	return x
+}
+
+func back[R returnable](a any) R? {
+	return a.(R)
+}
+
+func which[R returnable](a any) int {
+	switch a.(type) {
+	case R:
+		return 1
+	}
+	return 0
+}
+
+func main() {
+	println(1)
+}

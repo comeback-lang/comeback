@@ -853,7 +853,7 @@ func TestStandInsLeaveTheProgramAsItIs(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !strings.Contains(string(text), "[T ") && !strings.Contains(string(text), " any]") {
+		if !strings.Contains(string(text), "[T ") && !strings.Contains(string(text), " any]") && !strings.Contains(string(text), " returnable]") {
 			continue
 		}
 		with := loweredAt(t, path)

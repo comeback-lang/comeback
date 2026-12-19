@@ -1,0 +1,75 @@
+error[E1402]: `returnable` is joined with something else in this constraint
+  at fail/generic_returnable_joined.cb:6:2
+  |
+6 |     returnable
+  |     ^^^^^^^^^^ `returnable` stands alone as a constraint
+7 |     Name() string
+  |     ~~~~ the method `Name` is asked for here
+  |
+note: `returnable` admits every type, and every result type with them, such as `int ! error`: a result has no methods and is in no list of types, and a value that may hold an error is not compared, copied or cloned in generic code
+help: for a function that only moves a value on, write `returnable` alone
+help: to ask for methods or to list types, leave `returnable` out: the type parameter then stands for no result type
+
+error[E1402]: `returnable` is joined with something else in this constraint
+  at fail/generic_returnable_joined.cb:12:2
+   |
+11 |     int | string
+   |     ~~~~~~~~~~~~ this line says more about the types
+12 |     returnable
+   |     ^^^^^^^^^^ `returnable` stands alone as a constraint
+   |
+note: `returnable` admits every type, and every result type with them, such as `int ! error`: a result has no methods and is in no list of types, and a value that may hold an error is not compared, copied or cloned in generic code
+help: for a function that only moves a value on, write `returnable` alone
+help: to ask for methods or to list types, leave `returnable` out: the type parameter then stands for no result type
+
+error[E1402]: `returnable` is joined with something else in this constraint
+  at fail/generic_returnable_joined.cb:17:2
+   |
+16 |     comparable
+   |     ~~~~~~~~~~ this line says more about the types
+17 |     returnable
+   |     ^^^^^^^^^^ `returnable` stands alone as a constraint
+   |
+note: `returnable` admits every type, and every result type with them, such as `int ! error`: a result has no methods and is in no list of types, and a value that may hold an error is not compared, copied or cloned in generic code
+help: for a function that only moves a value on, write `returnable` alone
+help: to ask for methods or to list types, leave `returnable` out: the type parameter then stands for no result type
+
+error[E1402]: `returnable` is joined with something else in this constraint
+  at fail/generic_returnable_joined.cb:26:2
+   |
+26 |     Ret
+   |     ^^^ `Ret` embeds `returnable`, which stands alone as a constraint
+27 |     ~int
+   |     ~~~~ this line says more about the types
+   |
+note: `returnable` admits every type, and every result type with them, such as `int ! error`: a result has no methods and is in no list of types, and a value that may hold an error is not compared, copied or cloned in generic code
+help: for a function that only moves a value on, write `returnable` alone
+help: to ask for methods or to list types, leave `returnable` out: the type parameter then stands for no result type
+
+error[E1402]: `returnable` is listed as a term beside others
+  at fail/generic_returnable_joined.cb:34:15
+   |
+34 | func beside[R returnable | int](x sink R) R {
+   |               ^^^^^^^^^^ `returnable` is the set of the types a function may return, the result types among them, which no list of types can be joined with
+   |
+note: `returnable` stands alone as a constraint: it admits every type already, and every result type with them
+
+error[E1402]: `int ! error` is listed as a term, and no list of types holds a result
+  at fail/generic_returnable_joined.cb:38:13
+   |
+38 | func term[R (int ! error) | string](x sink R) R {
+   |             ^^^^^^^^^^^^^ a result may hold an error that nothing has handled
+   |
+note: a type argument is the type of a value that is there; a result is handled first, with `or` or with `if v := ...`
+note: the one constraint that admits result types is `returnable`, which stands alone: a function with such a type parameter moves the value on, and never looks at it
+
+error[E1401]: `returnable` is a constraint, and no value has it as its type
+  at fail/generic_returnable_joined.cb:42:10
+   |
+42 | var held returnable
+   |          ^^^^^^^^^^ a type of values is expected here
+   |
+note: `returnable` is the set of the types a function may return, the result types among them: it says which types a type parameter may stand for, and is no type itself
+help: declare a type parameter with this constraint, as in `func f[T returnable](x T)`, and give the value the type `T`
+
+cb: found 7 errors; run `cb explain E1402` to read more about the first

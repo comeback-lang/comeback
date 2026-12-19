@@ -83,10 +83,10 @@ error[E0503]: `x` is of the type parameter `H`, and a value of a type parameter 
 54 | func handled[H any](x sink H) H {
    |              ~ `H` is declared here, with the constraint `any`
 55 |     y := x or { return x }
-   |          ~ this is `H`, which is neither an optional nor a result
+   |          ~ this is of type `H`, which is not known to be an optional or a result
    |            ^^^^^^^^^^^^^^^ `or` handles a value that is missing, or an error
    |
-note: `H` may stand for an optional type and for one that is none, and the function is checked once, for every type `H` may stand for: in it a `H` is one value, whatever it holds
+note: `H` may stand for an optional type and for one that is none, and the function is checked once, for every type `H` may stand for: in it an `H` is one value, whatever it holds
 help: to take a value that may be missing, give the parameter the type `H?`
 help: remove the `or`
    |

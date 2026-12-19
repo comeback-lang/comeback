@@ -1,0 +1,14 @@
+package main
+
+// A type parameter with the constraint `returnable` stands for one type: a function that
+// returns nothing, or several values, gives no value of one type to pass on.
+func once[R returnable](f func() R) R {
+	return f()
+}
+
+func main() {
+	n := 0
+	once(func() { n++ })
+	a, b := once(func() (int, string) { return 1, "a" })
+	println(n, a, b)
+}

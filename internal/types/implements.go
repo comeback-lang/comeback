@@ -26,9 +26,10 @@ const (
 	// method for each list of type arguments, and a call through an interface value
 	// has no list to say which of them it calls.
 	MethodHasTypeParams
-	// HoldsError is a result, or an optional of one: a value that may hold an error
-	// that nothing has handled. Stored in an interface value it would look like any
-	// other value, and the error would be forgotten without a word.
+	// HoldsError is a result, an optional of one, or a type parameter that may stand
+	// for one: a value that may hold an error that nothing has handled. Stored in an
+	// interface value it would look like any other value, and the error would be
+	// forgotten without a word.
 	HoldsError
 )
 
@@ -41,6 +42,37 @@ func (t Table) CarriesError(x Type) bool {
 		return t.CarriesError(t.Elem(x))
 	}
 	return false
+}
+
+// MayCarryError reports whether a value of type x may hold an error that nothing has
+// handled: x is a result type, a type parameter that may stand for one, which is one
+// with the constraint `returnable`, or an optional of either. Such a value is moved,
+// returned, passed on and stored. It is not stored in an interface value, it is no type
+// argument for another constraint, and a call statement does not drop it.
+func (t Table) MayCarryError(x Type) bool {
+	return t.CarriesError(x) || t.MayBeResult(x) != Invalid
+}
+
+// MayBeResult returns the type parameter with the constraint `returnable` that x is, or
+// that x is an optional of, and Invalid for every other type: what such a parameter
+// stands for may be a result type.
+func (t Table) MayBeResult(x Type) Type {
+	if x == Invalid {
+		return Invalid
+	}
+	u := t.Underlying(x)
+	if u == Invalid {
+		return Invalid
+	}
+	switch t.types[u].kind {
+	case KindParam:
+		if t.grants(u, ConsReturnable) {
+			return u
+		}
+	case KindOptional:
+		return t.MayBeResult(t.types[u].elem)
+	}
+	return Invalid
 }
 
 // Flaw is the first method that keeps a type from implementing an interface.
@@ -64,7 +96,7 @@ type Flaw struct {
 // interface as the member it holds, so the members are what must fit. Any other type
 // has the methods declared on it and those promoted from its embedded fields.
 func (t *Table) Implements(x Type, iface Type) Flaw {
-	if t.CarriesError(x) {
+	if t.MayCarryError(x) {
 		return Flaw{Kind: HoldsError}
 	}
 	for i := 0; i < t.NumIMethods(iface); i++ {

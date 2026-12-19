@@ -1,0 +1,35 @@
+package main
+
+// A type parameter with the constraint `returnable` is no part of a result type and
+// no term, also where the list declares it after the constraint that mentions it.
+type Bad struct {
+	code int
+}
+
+func (b Bad) Error() string { return "bad" }
+
+func asked[S interface{ Do() ! R }, R returnable](s S) {
+	s.Do() or {
+	}
+}
+
+func called[F ~func() (int, string) ! Q, Q returnable](f F) int {
+	n, _ := f() or {
+		return -1
+	}
+	return n
+}
+
+func held[S ~[](P ! Bad), P returnable](s S) int {
+	return len(s)
+}
+
+func listed[S V?, V returnable](x sink S) S {
+	return x
+}
+
+type Kept[S ~[](! W), W returnable] struct {
+	s S
+}
+
+func main() {}

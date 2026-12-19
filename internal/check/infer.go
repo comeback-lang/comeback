@@ -849,6 +849,15 @@ func (c *checker) notInferred(node int32, gfi int32, d genericDecl, bound []type
 			r.Primary = diag.Label{Span: c.span(where), Text: lead + " `" + c.typeName(have) + "`, which is not built as `" + c.typeName(want) + "` is"}
 			r.Related = append(r.Related, diag.Label{Span: c.span(p.Ident), Text: "parameter `" + p.Name + "` is declared as `" + ptype + "`"})
 			r.Notes = append(r.Notes, "an argument says what a type parameter is when its type has the structure of the parameter's type: `"+c.typeName(have)+"` has not that of `"+c.typeName(want)+"`, so it says nothing about `"+name+"`")
+			if T.Under(want) == types.KindFunc && T.Under(have) == types.KindFunc {
+				// A function that returns nothing, or several values, where one that
+				// returns a value of the type parameter is asked for: no list of type
+				// arguments makes it fit.
+				asked, given := T.Results(T.Underlying(want)), T.Results(T.Underlying(have))
+				if T.Count(asked) == 1 && T.At(asked, 0) == first && T.Count(given) != 1 && T.Count(T.Underlying(want)) == T.Count(T.Underlying(have)) {
+					r.Help = []string{"pass a function that returns one value: one that returns " + pick(T.Count(given) == 0, "nothing", "several values") + " gives no one type for `" + name + "` to stand for"}
+				}
+			}
 		case parts != types.Invalid:
 			r.Notes = append(r.Notes, "the type arguments of a call are worked out from the types of its arguments; the results of `"+c.text(args[0].node)+"` do not say what `"+name+"` is")
 		case inParam >= len(args):

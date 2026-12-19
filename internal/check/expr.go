@@ -1557,15 +1557,37 @@ func (c *checker) paramWithoutEquality(typ types.Type, depth int) types.Type {
 	return types.Invalid
 }
 
+// neverCompared reports whether a type has no `==` whatever its type parameters stand
+// for: it holds, in itself, a value of a type that is never compared, such as a slice.
+func (c *checker) neverCompared(typ types.Type, depth int) bool {
+	T := &c.info.Types
+	if typ == types.Invalid || depth > 16 || T.IsParam(typ) {
+		return false
+	}
+	switch T.Kind(T.Underlying(typ)) {
+	case types.KindArray, types.KindOptional:
+		return c.neverCompared(T.Elem(typ), depth+1)
+	case types.KindStruct:
+		u := T.Underlying(typ)
+		for i := 0; i < T.NumFields(u); i++ {
+			if c.neverCompared(T.Field(u, i).Type, depth+1) {
+				return true
+			}
+		}
+		return false
+	}
+	return !T.Comparable(typ)
+}
+
 // noEquality says why the values of a type have no `==`, and what to do in its
 // place: the notes and the help of a message. `==`, `!=` and a `switch` say the same.
 func (c *checker) noEquality(typ types.Type) ([]string, []string) {
 	T := &c.info.Types
-	if p := c.paramWithoutEquality(typ, 0); p != types.Invalid && p != typ {
+	if p := c.paramWithoutEquality(typ, 0); p != types.Invalid && p != typ && !c.neverCompared(typ, 0) {
 		// A type made with a type parameter that may stand for a type without `==`.
 		name := "`" + c.typeName(p) + "`"
 		return []string{c.a(typ) + " can be compared when " + name + " can, and " + name + " stands for every type its constraint admits, also for one that has no `==`"},
-			[]string{"give " + name + " the constraint `comparable`"}
+			[]string{"give " + name + " the constraint `comparable`" + c.inPlace(p)}
 	}
 	switch {
 	case T.HoldsCell(typ):
