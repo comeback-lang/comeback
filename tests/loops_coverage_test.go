@@ -63,9 +63,9 @@ var rangeFuncRules = []bodyRule{
 		onlyAccepts: "the checks are made while the program runs: each of the four run cases ends in one",
 	},
 	{
-		section: rangeFuncs, rule: "The block of the loop is a scope of its own inside that of the loop variables, and the body is a function that the function ranged over calls: a loop variable may be declared again in the block, and `recover` yields none in the body, as in every function that no `defer` statement names",
-		accepts:     []use{{"rangefunc_body_scope", "v := v * 10"}, {"rangefunc_recover_in_body", "if recover() != none {"}},
-		onlyAccepts: "both are what every block and every function that is called do: the two run cases print what follows from them",
+		section: rangeFuncs, rule: "The block of the loop is a scope of its own inside that of the loop variables, and the body is a function that the function ranged over calls: a loop variable may be declared again in the block, and `recover`, which would yield none in the body, is reported there",
+		accepts: []use{{"rangefunc_body_scope", "v := v * 10"}},
+		fails:   []string{"rangefunc_recover_in_body"},
 	},
 	{
 		section: rangeFuncs, rule: "What the function that is ranged over holds is freed, and its deferred calls run, when the loop is left: by its end, by `break`, by a `return` in the body or by a panic in the body",

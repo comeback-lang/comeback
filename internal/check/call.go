@@ -1130,6 +1130,20 @@ func (c *checker) builtin(node int32, b Builtin) operand {
 		if !c.builtinCount(node, 0, 0) {
 			return invalid()
 		}
+		if c.fn >= 0 && c.info.Funcs[c.fn].Loop {
+			// The body of a loop over a function is called by that function, and by no
+			// `defer` statement: the call would yield none, whatever is panicking.
+			seq := c.text(c.tree.Node(c.info.Funcs[c.fn].Range).B)
+			c.report(diag.Diagnostic{
+				Code:    diag.RecoverInLoop,
+				Message: "`recover` in the body of a loop over a function never stops a panic",
+				Primary: diag.Label{Span: c.span(node), Text: "the body of the loop is called by `" + seq + "`, and by no `defer` statement: `recover` yields none here"},
+				Related: []diag.Label{{Span: c.span(c.tree.Node(c.info.Funcs[c.fn].Range).B), Text: "the loop is one call of `" + seq + "`, which calls the body of the loop for every turn"}},
+				Notes:   []string{"`recover` stops a panic when the function that a `defer` statement names calls it itself: in a function that such a function calls it yields none, and the panic goes on"},
+				Help:    []string{"ask before the loop, as in `r := recover()`, and use `r` in the body"},
+			})
+			return operand{mode: modeValue, typ: T.Optional(c.info.Any)}
+		}
 		if c.fn >= 0 && c.info.Funcs[c.fn].Recovers == 0 {
 			f := c.info.Funcs[c.fn]
 			f.Recovers = node

@@ -183,6 +183,7 @@ const (
 	ResultNotGiven        = "E1304"
 	ResultUnsure          = "E1305"
 	ResultLentBeside      = "E1306"
+	RecoverInLoop         = "E1307"
 	ConstraintAsType      = "E1401"
 	BadConstraint         = "E1402"
 	UnsatisfiedConstraint = "E1403"
@@ -6218,6 +6219,47 @@ literal written there, deferred or not, may name it and may give it another valu
 A result that surely holds a value where the defer statement stands, and wherever the
 function is left after it, is not handed over: it stays in its place, and any number of
 deferred calls may borrow it.
+`},
+	{RecoverInLoop, "recover in the body of a loop over a function", `
+A call of recover stops a panic when the function that a defer statement names makes
+it itself. A loop over a function is one call of that function, which is handed the body
+of the loop and calls it for every turn. A call of recover that is written in the body
+is so made by another function than the one it is read in, and yields none: the panic
+goes on. In Go the program compiles and recovers nothing.
+
+Example of the mistake:
+
+    func serve(jobs iter.Seq[Job]) (failed bool) {
+        defer func() {
+            for job := range jobs {
+                if recover() != none {
+                    failed = true
+                }
+                job.Close()
+            }
+        }()
+        work()
+        return false
+    }
+
+Ask before the loop, in the deferred function itself, and use the answer in the body:
+
+    func serve(jobs iter.Seq[Job]) (failed bool) {
+        defer func() {
+            r := recover()
+            for job := range jobs {
+                if r != none {
+                    failed = true
+                }
+                job.Close()
+            }
+        }()
+        work()
+        return false
+    }
+
+The body of a plain loop, over a slice, a map, a number or a condition, is part of the
+function it is written in, and recover works there as anywhere else in that function.
 `},
 	{ConstraintAsType, "a constraint where a type of values is expected", `
 An interface is a constraint only, and no type for values, when it has a ~T term, when it
