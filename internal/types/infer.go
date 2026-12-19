@@ -16,6 +16,9 @@ package types
 //
 //   - A declared type and an unnamed type of the same structure meet, and the type
 //     parameter stands for the declared one, whichever came first.
+//   - A declared type that is written with type parameters, as `iter.Seq[E]` is,
+//     meets an unnamed type by what it is declared as: `func(yield func(int) bool)`
+//     says that `E` is `int`. A type with a cleanup method meets no unnamed type.
 //   - An optional `T?` meets a type that is no optional as `T` does: the value is
 //     wrapped for the parameter.
 //   - A function type meets one that differs only in the word `mutating`, or in what
@@ -117,6 +120,12 @@ func (t Table) unify(x Type, y Type, params []Type, bound []Type, fixed []bool, 
 		// An unnamed type with type parameters meets a declared type by what the
 		// declared type is made of.
 		return t.unify(x, m.elem, params, bound, fixed, open, true)
+	}
+	if loose && n.kind == KindNamed && m.kind != KindNamed && m.kind != KindParam && !n.unexpanded && !t.HasCleanup(x) {
+		// A declared type with type parameters meets an unnamed type by what the
+		// declared type is made of: `iter.Seq[E]` meets `func(yield func(int) bool)`,
+		// and `E` is `int`.
+		return t.unify(n.elem, y, params, bound, fixed, open, true)
 	}
 	if n.kind != m.kind {
 		return false

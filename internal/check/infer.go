@@ -879,6 +879,13 @@ func (c *checker) notInferred(node int32, gfi int32, d genericDecl, bound []type
 			r.Primary = diag.Label{Span: c.span(where), Text: lead + " `" + c.typeName(have) + "`, which is not built as `" + c.typeName(want) + "` is"}
 			r.Related = append(r.Related, diag.Label{Span: c.span(p.Ident), Text: "parameter `" + p.Name + "` is declared as `" + ptype + "`"})
 			r.Notes = append(r.Notes, "an argument says what a type parameter is when its type has the structure of the parameter's type: `"+c.typeName(have)+"` has not that of `"+c.typeName(want)+"`, so it says nothing about `"+name+"`")
+			if T.HasCleanup(want) && !T.IsDefined(have) && T.Under(want) == T.Kind(have) {
+				// The form may well be the same: what keeps the two apart is the
+				// cleanup method, and no list of type arguments changes that.
+				r.Primary.Text = lead + " `" + c.typeName(have) + "`, an unnamed type, which is no `" + c.typeName(want) + "`"
+				r.Notes = []string{"`" + c.typeName(want) + "` has a cleanup method, which runs once for every value of the type, where the value dies. An unnamed type has no such method, so the two are told apart everywhere: a value of `" + c.typeName(have) + "` is no value of `" + c.typeName(want) + "`, and says nothing about `" + name + "`"}
+				r.Help = []string{"pass a value that is made as a `" + c.typeName(want) + "`: a literal of the type, or what a function of its package returns"}
+			}
 			if T.Under(want) == types.KindFunc && T.Under(have) == types.KindFunc {
 				// A function that returns nothing, or several values, where one that
 				// returns a value of the type parameter is asked for: no list of type

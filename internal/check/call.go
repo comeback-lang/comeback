@@ -446,6 +446,11 @@ func (c *checker) argumentsFor(node int32, fi int32, infer bool, written []types
 		for i := range args {
 			c.discard(&args[i])
 		}
+		if nargs == 0 && f.Sig != types.Invalid && c.rangeable(f.Sig) {
+			// The report offered the function itself: that the call has no value is
+			// not said on top of it.
+			result.mode = modeInvalid
+		}
 		return result
 	}
 	c.asArgument = true
@@ -533,6 +538,11 @@ func (c *checker) argumentCount(node int32, fi int32, count int, because string)
 		}
 		d.Primary = diag.Label{Span: source.Span{Start: n.Span.End - 1, End: n.Span.End}, Text: label}
 		d.Related = []diag.Label{{Span: c.span(decl.B), Text: "`" + name + "` declares " + plural(nparams, "parameter")}}
+		if count == 0 && nargs == 0 && f.Sig != types.Invalid && c.rangeable(f.Sig) {
+			// Go writes `range s.All()`, for a method that returns the function.
+			d.Notes = []string{"`" + name + "` is a function that a loop ranges over: " + list(missing) + " is the body of the loop, which the loop passes itself. Such a function is named, not called, where a loop ranges over it and where it is passed as a sequence"}
+			d.Fixes = []diag.Fix{{Span: source.Span{Start: c.span(n.A).End, End: n.Span.End}, Replacement: "", Text: "write `" + name + "` without `()`"}}
+		}
 	}
 	c.report(d)
 }

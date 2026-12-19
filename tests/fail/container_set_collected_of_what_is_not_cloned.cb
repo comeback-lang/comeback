@@ -1,0 +1,49 @@
+// `Collect` keeps a clone of what the sequence lends, so a set of values that cannot
+// be cloned is not collected: a value with a cleanup method has one owner.
+package main
+
+import "iter"
+
+type Set[E comparable] map[E]struct{}
+
+// Kept is what `Collect` asks of the elements it is lent: it keeps a clone of each.
+type Kept interface {
+	comparable
+	cloneable
+}
+
+// Collect makes a set of the values that a sequence yields.
+func Collect[E Kept](seq iter.Seq[E]) Set[E] {
+	s := Set[E]{}
+	for v := range seq {
+		s[clone(v)] = struct{}{}
+	}
+	return s
+}
+
+// Add puts a value into the set.
+func (s inout Set[E]) Add(v sink E) {
+	s[v] = struct{}{}
+}
+
+// All yields the elements. It is a method to range over: `for e := range s.All`.
+func (s Set[E]) All(yield func(E) bool) {
+	for v := range &s {
+		if !yield(v) {
+			return
+		}
+	}
+}
+
+type Handle struct {
+	name string
+}
+
+func (h inout Handle) cleanup() { println("closed", h.name) }
+
+func main() {
+	open := Set[Handle]{}
+	open.Add(Handle{name: "a"})
+	kept := Collect(open.All)
+	println(len(kept))
+}

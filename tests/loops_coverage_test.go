@@ -82,6 +82,11 @@ var rangeFuncRules = []bodyRule{
 		accepts: []use{{"rangefunc_iter", "func Fib() iter.Seq[int] {"}, {"rangefunc_iter", "func Enumerate(words sink []string) iter.Seq2[int, string] {"}, {"rangefunc_through_other_functions", "func Filter[V any](seq sink iter.Seq[V], keep sink func(V) bool) iter.Seq[V] {"}},
 		fails:   []string{"rangefunc_iter_names"},
 	},
+	{
+		section: rangeFuncs, rule: "A function to range over is named, not called: a call of it without arguments, as Go writes for a method that returns the function, is answered with the name alone as the fix, where a loop ranges over it and where it is passed as a sequence",
+		accepts: []use{{"container_set_sequences", "for n := range odd.All {"}, {"container_set_sequences", "same := Collect(odd.All)"}},
+		fails:   []string{"rangefunc_method_called_where_ranged_over", "rangefunc_method_called_where_passed"},
+	},
 }
 
 // forPresentRules has a row for each thing that `for v := x { ... }` is held to.

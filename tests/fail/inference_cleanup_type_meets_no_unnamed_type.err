@@ -1,0 +1,14 @@
+error[E1409]: cb cannot work out the type argument `T` of `Use` from this call
+  at fail/inference_cleanup_type_meets_no_unnamed_type.cb:15:14
+   |
+11 | func Use[T any](r Res[T]) int { return 1 }
+   |          ~ `T` is declared here
+   |                 ~ parameter `r` is declared as `Res[T]`
+  ...
+15 |     println(Use(struct{ v int }{v: 2}))
+   |                 ^^^^^^^^^^^^^^^^^^^^^ of type `struct{ v int }`, an unnamed type, which is no `Res[T]`
+   |
+note: `Res[T]` has a cleanup method, which runs once for every value of the type, where the value dies. An unnamed type has no such method, so the two are told apart everywhere: a value of `struct{ v int }` is no value of `Res[T]`, and says nothing about `T`
+help: pass a value that is made as a `Res[T]`: a literal of the type, or what a function of its package returns
+
+cb: found 1 error; run `cb explain E1409` to read more about it

@@ -1,0 +1,13 @@
+error[E1403]: `Handle` does not satisfy `Kept`
+  at fail/container_set_collected_of_what_is_not_cloned.cb:47:18
+   |
+16 | func Collect[E Kept](seq iter.Seq[E]) Set[E] {
+   |              ~ `E` is declared here, with the constraint `Kept`
+  ...
+47 |     kept := Collect(open.All)
+   |                     ^^^^^^^^ `clone` does not accept a `Handle`
+   |
+note: `cloneable` admits what `clone` copies and holds no raw pointer: every type but one with a cleanup method or a `nocopy` field, a function value, an interface value, a cell, and a type that holds a raw pointer
+note: `E` is `Handle` in this call: cb worked it out from this argument
+
+cb: found 1 error; run `cb explain E1403` to read more about it

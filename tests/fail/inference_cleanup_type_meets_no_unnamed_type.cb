@@ -1,0 +1,16 @@
+// A declared type with type parameters takes a value of an unnamed type of the same
+// structure, and the value says what the type parameters are. A type with a cleanup
+// method takes none: it and the unnamed type it is declared as are told apart
+// everywhere.
+package main
+
+type Res[T any] struct{ v T }
+
+func (r inout Res[T]) cleanup() { println("freed") }
+
+func Use[T any](r Res[T]) int { return 1 }
+
+func main() {
+	println(Use(Res[int]{v: 1}))
+	println(Use(struct{ v int }{v: 2}))
+}

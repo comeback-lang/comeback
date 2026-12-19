@@ -1,0 +1,13 @@
+error[E0701]: `v` cannot be stored as a key of `s`: that would move it out of the loop variable `v`, which `seq` lends for the turn
+  at fail/container_set_lent_item_kept_without_clone.cb:41:5
+   |
+40 |     for v := range seq {
+   |         ~ `v` is the value where `seq` has it: its `yield` takes the value in the default mode, which lends it
+41 |         s[v] = struct{}{}
+   |           ^ an `E` is moved, not copied
+   |
+note: `E` stands for any type its constraint admits, and its constraint does not say `copyable`, so an `E` is moved: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: a function whose `yield` takes the value with `sink` gives each value to the loop, as `func(yield func(_ sink E) bool)` does
+help: let the constraint say what is needed: with `E copyable` an `E` is copied, and with `E cloneable` a copy of its own is made by `clone(v)`
+
+cb: found 1 error; run `cb explain E0701` to read more about it

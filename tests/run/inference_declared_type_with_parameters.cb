@@ -1,0 +1,82 @@
+// A parameter of a declared type with type parameters takes a value of an unnamed
+// type of the same structure, and the value says what the type parameters are: a
+// method to range over is passed where an `iter.Seq[E]` is expected, a slice literal
+// where a `List[T]` is.
+package main
+
+import "iter"
+
+type List[T any] []T
+
+type Pair[K any, V any] struct {
+	key K
+	val V
+}
+
+type Table[K comparable, V any] map[K]V
+
+type Ints struct{ items []int }
+
+func (s Ints) All(yield func(int) bool) {
+	for i := range s.items {
+		if !yield(s.items[i]) {
+			return
+		}
+	}
+}
+
+func (s Ints) Indexed(yield func(int, int) bool) {
+	for i := range s.items {
+		if !yield(i, s.items[i]) {
+			return
+		}
+	}
+}
+
+func Words(yield func(string) bool) {
+	_ = yield("a") && yield("b")
+}
+
+func Count[E any](seq iter.Seq[E]) int {
+	n := 0
+	for range seq {
+		n++
+	}
+	return n
+}
+
+func Last[K any, V copyable](seq iter.Seq2[K, V], start V) V {
+	last := start
+	for _, v := range seq {
+		last = v
+	}
+	return last
+}
+
+func Len[T any](l List[T]) int { return len(l) }
+
+func Key[K copyable, V any](p Pair[K, V]) K { return p.key }
+
+func Size[K comparable, V any](t Table[K, V]) int { return len(t) }
+
+func First[T copyable](l List[T], other T) T {
+	if len(l) == 0 {
+		return other
+	}
+	return l[0]
+}
+
+type Celsius int
+
+func main() {
+	s := Ints{items: []int{4, 5, 6}}
+	println(Count(s.All), Count(Words), Last(s.Indexed, 0))
+	println(Count(func(yield func(bool) bool) { _ = yield(true) }))
+	println(Len([]string{"a", "b"}), Len(List[int]{1}), Size(map[string]int{"a": 1}))
+	println(Key(struct {
+		key string
+		val int
+	}{key: "k", val: 1}))
+	// What the unnamed type says is compared as written: `[]Celsius` says `Celsius`.
+	println(First([]Celsius{3}, 7), First(List[int]{}, 9))
+}

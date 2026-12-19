@@ -60,6 +60,61 @@ func TestUnify(t *testing.T) {
 	}
 }
 
+// TestUnifyDeclaredWithParameters covers a declared type that is written with type
+// parameters, against an unnamed type: the two meet by what the declared type is made
+// of, loosely alone, and never when the declared type has a cleanup method.
+func TestUnifyDeclaredWithParameters(t *testing.T) {
+	c := newConstraints()
+	T := &c.T
+	anyType := T.Interface([]IMethod{}, []Type{})
+	P := c.param("P", anyType)
+	params := []Type{P}
+	seq, v := c.generic("Seq")
+	yieldOf := func(item Type) Type {
+		return T.Mutating(T.Func([]Type{item}, []Mode{ModeDefault}, []bool{false}, false, T.Tuple([]Type{Bool})))
+	}
+	sequence := func(item Type) Type {
+		return T.Func([]Type{yieldOf(item)}, []Mode{ModeDefault}, []bool{false}, false, c.none)
+	}
+	T.SetUnderlying(seq, T.Mutating(sequence(v)))
+	list, e := c.generic("List")
+	T.SetUnderlying(list, T.Slice(e))
+	owned, o := c.generic("Owned")
+	T.SetUnderlying(owned, T.Slice(o))
+	T.AddMethod(owned, Method{Name: Cleanup, Mode: ModeInout, Func: 1})
+	other := T.NewNamed("Other", 0)
+	T.SetUnderlying(other, T.Slice(Int))
+	cases := []struct {
+		name  string
+		x, y  Type
+		loose bool
+		fits  bool
+		p     Type
+	}{
+		{"a sequence against a function that promises", T.Instance(seq, []Type{P}), sequence(Int), true, true, Int},
+		{"a sequence against a `mutating func`", T.Instance(seq, []Type{P}), T.Mutating(sequence(String)), true, true, String},
+		{"a declared slice type against a slice", T.Instance(list, []Type{P}), T.Slice(c.celsius), true, true, c.celsius},
+		{"the same, where nothing is taken loosely", T.Instance(list, []Type{P}), T.Slice(Int), false, false, Invalid},
+		{"a declared slice type against a map", T.Instance(list, []Type{P}), T.Map(String, Int), true, false, Invalid},
+		{"a declared slice type against another declared type", T.Instance(list, []Type{P}), other, true, false, Invalid},
+		{"against its own instance", T.Instance(list, []Type{P}), T.Instance(list, []Type{Int}), true, true, Int},
+		{"inside a type, compared as written", T.Slice(T.Instance(list, []Type{P})), T.Slice(T.Slice(Int)), true, false, Invalid},
+		{"a type with a cleanup method against a slice", T.Instance(owned, []Type{P}), T.Slice(Int), true, false, Invalid},
+		{"a type with a cleanup method against its own instance", T.Instance(owned, []Type{P}), T.Instance(owned, []Type{Int}), true, true, Int},
+	}
+	for _, k := range cases {
+		bound := []Type{Invalid}
+		fits := T.Unify(k.x, k.y, params, bound, []bool{false}, k.loose)
+		if fits != k.fits {
+			t.Errorf("%s: `%s` against `%s` fits: %v, want %v", k.name, T.String(k.x), T.String(k.y), fits, k.fits)
+			continue
+		}
+		if fits && bound[0] != k.p {
+			t.Errorf("%s: P is `%s`, want `%s`", k.name, T.String(bound[0]), T.String(k.p))
+		}
+	}
+}
+
 // TestUnifyMeetsAgain holds what happens to a type parameter that an earlier argument
 // decided: it meets the same type, or loosely a declared type and the unnamed type it
 // is declared as, of which the declared one is kept. Two types with names of their own

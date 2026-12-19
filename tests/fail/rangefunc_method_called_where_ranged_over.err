@@ -1,0 +1,16 @@
+error[E0206]: `odd.All` takes 1 argument, but none was given
+  at fail/rangefunc_method_called_where_ranged_over.cb:41:25
+   |
+30 | func (s Set[E]) All(yield func(E) bool) {
+   |                    ~~~~~~~~~~~~~~~~~~~~ `odd.All` declares 1 parameter
+  ...
+41 |     for n := range odd.All() {
+   |                            ^ an argument for `yield` is missing
+   |
+note: `odd.All` is a function that a loop ranges over: `yield` is the body of the loop, which the loop passes itself. Such a function is named, not called, where a loop ranges over it and where it is passed as a sequence
+help: write `odd.All` without `()`
+   |
+41 |     for n := range odd.All() {
+   |                           --
+
+cb: found 1 error; run `cb explain E0206` to read more about it

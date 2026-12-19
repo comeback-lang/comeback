@@ -1,0 +1,14 @@
+error[E0812]: `odd` is lent for reading while the body of the loop changes it
+  at fail/container_set_changed_in_loop_over_all.cb:42:17
+   |
+42 |     for n := range odd.All {
+   |                    ^^^ `odd` is lent for reading here, for the whole loop
+43 |         if n == 3 {
+44 |             odd.Add(4)
+   |             ~~~ the body of the loop changes `odd` here
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: a loop over a function is one call of that function, which runs the body of the loop for every turn: what the call is lent stays lent until the loop has ended, and the body borrows the variables it uses for as long
+help: let the body work on what each turn hands it, gather in a variable that is declared before the loop what is to be done, and do that to `odd` after the loop
+
+cb: found 1 error; run `cb explain E0812` to read more about it

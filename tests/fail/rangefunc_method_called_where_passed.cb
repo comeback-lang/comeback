@@ -1,0 +1,42 @@
+// A method to range over is passed as a sequence by its name, not by a call of it.
+package main
+
+import "iter"
+
+type Set[E comparable] map[E]struct{}
+
+// Kept is what `Collect` asks of the elements it is lent: it keeps a clone of each.
+type Kept interface {
+	comparable
+	cloneable
+}
+
+// Collect makes a set of the values that a sequence yields.
+func Collect[E Kept](seq iter.Seq[E]) Set[E] {
+	s := Set[E]{}
+	for v := range seq {
+		s[clone(v)] = struct{}{}
+	}
+	return s
+}
+
+// Add puts a value into the set.
+func (s inout Set[E]) Add(v sink E) {
+	s[v] = struct{}{}
+}
+
+// All yields the elements. It is a method to range over: `for e := range s.All`.
+func (s Set[E]) All(yield func(E) bool) {
+	for v := range &s {
+		if !yield(v) {
+			return
+		}
+	}
+}
+
+func main() {
+	odd := Set[int]{}
+	odd.Add(1)
+	even := Collect(odd.All())
+	println(len(even))
+}

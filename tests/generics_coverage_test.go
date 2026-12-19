@@ -398,6 +398,11 @@ var inferenceRules = []bodyRule{
 		fails:   []string{"inference_arguments_disagree"},
 	},
 	{
+		section: inference, rule: "A declared type that is written with type parameters meets an unnamed type by what it is declared as, so a method to range over says what the `E` of an `iter.Seq[E]` is; a type with a cleanup method meets no unnamed type",
+		accepts: []use{{"inference_declared_type_with_parameters", "Count(s.All)"}, {"inference_declared_type_with_parameters", "Len([]string{\"a\", \"b\"})"}, {"container_set_sequences", "same := Collect(odd.All)"}},
+		fails:   []string{"inference_cleanup_type_meets_no_unnamed_type"},
+	},
+	{
 		section: inference, rule: "A constant without a type decides last, as the type it has by itself, and of several numbers the widest kind decides",
 		accepts: []use{{"inference_constants_come_last", "Two(1, 2.5)"}, {"inference_constants_come_last", "Two('a', 1)"}, {"inference_constants_come_last", "Two(f, 1)"}, {"inference_constants_come_last", "Opt(5)"}},
 		fails:   []string{"inference_worked_out_type_not_admitted", "inference_argument_says_nothing"},
@@ -673,6 +678,11 @@ var containerRules = []bodyRule{
 		section: exitContainers, rule: "A method whose body makes a deeper instance of its own type is refused when the program asks for it through an interface value or as a cleanup method: the instances would have no end. A signature that names a deeper instance is accepted",
 		accepts: []use{{"gentype_constraints", "func (l List[T]) Wrap() List[List[T]] {"}},
 		fails:   []string{"container_instances_without_end_by_a_stored_value", "container_instances_without_end_by_a_cleanup_method", "container_instances_without_end_by_two_types"},
+	},
+	{
+		section: exitContainers, rule: "The set has `All`, a method to range over that lends each element whatever its type, and `Collect`, which keeps a clone of what a sequence lends and so asks for elements that are `cloneable`; a sequence that gives its values away fills a set of any element type",
+		accepts: []use{{"container_set_sequences", "func (s Set[E]) All(yield func(E) bool) {"}, {"container_set_sequences", "func Collect[E Kept](seq iter.Seq[E]) Set[E] {"}, {"container_set_sequences", "for s := range shapes.All {"}, {"container_set_sequences", "given := Moved(Names)"}},
+		fails:   []string{"container_set_collected_of_what_is_not_cloned", "container_set_changed_in_loop_over_all", "container_set_lent_item_kept_without_clone"},
 	},
 }
 
