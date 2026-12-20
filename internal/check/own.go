@@ -906,16 +906,23 @@ func (c *checker) rebinding(node int32, out map[string]int32) {
 // which owns its slice (ruling of 2026-12-13), the slice loses its last elements and
 // stays where it is.
 func (c *checker) cutsItself(l int32, r int32) bool {
+	if !c.slicesItself(l, r) {
+		return false
+	}
+	n := c.tree.Node(c.strip(r))
+	return n.B == 0 || c.text(n.B) == "0"
+}
+
+// slicesItself reports whether an assignment gives a variable a part of its own slice:
+// `s = s[a:b]`, with any bounds, and without `&`.
+func (c *checker) slicesItself(l int32, r int32) bool {
 	l, r = c.strip(l), c.strip(r)
 	n := c.tree.Node(r)
 	if n.Kind != syntax.NodeSlice || c.tree.Node(l).Kind != syntax.NodeIdent {
 		return false
 	}
 	of := c.strip(n.A)
-	if c.tree.Node(of).Kind != syntax.NodeIdent || c.tree.Name(of) != c.tree.Name(l) {
-		return false
-	}
-	return n.B == 0 || c.text(n.B) == "0"
+	return c.tree.Node(of).Kind == syntax.NodeIdent && c.tree.Name(of) == c.tree.Name(l)
 }
 
 // cutValue reports whether a value is written as a window: `s[a:b]`, with or without
@@ -2260,6 +2267,17 @@ func (c *checker) rebind(l int32, r int32) bool {
 		}
 	}
 	o := c.info.Objects[obj]
+	if o.undecided && c.slicesItself(inner, r) {
+		// `s = s[a:b]` before any other assignment: a cut fits a slice that owns its
+		// elements and a window alike, so it does not decide which the variable is,
+		// and writes nothing through it. Where the variable is an owner, which is
+		// known when every function has been checked, the cut shortens it in place.
+		c.lhs(l)
+		if x := c.expr(r); x.mode != modeInvalid {
+			c.selfCuts = append(c.selfCuts, selfCut{obj: obj, target: l, value: c.strip(r)})
+		}
+		return true
+	}
 	if c.lentSlice(obj) && c.windowLike(r) {
 		return c.rebindParameter(l, r, obj)
 	}
@@ -2607,6 +2625,32 @@ func (c *checker) notOfItself(l int32, r int32, obj int32, other int32, at int32
 		d.Help = []string{"to look at other elements, declare a variable for the window: `rest := " + written + "`"}
 	}
 	c.report(d)
+}
+
+// selfCut is an assignment `s = s[a:b]` that a local slice declared without a value is
+// given before any other assignment.
+type selfCut struct {
+	obj    int32
+	target int32
+	value  int32
+}
+
+// ownerCuts checks the cuts of slices declared without a value that came before any
+// assignment said what the slices are. Each is the cut of an owner where its slice
+// ended up one, and of a window elsewhere. It runs when every function has been
+// checked, since the assignment that decides may come after the cut in the text.
+func (c *checker) ownerCuts() {
+	for _, s := range c.selfCuts {
+		c.from(s.target)
+		switch o := c.info.Objects[s.obj]; {
+		case !o.Window && !o.Borrow:
+			c.ownerCut(s.target, s.value)
+		case o.Window && !o.ReadOnly && (!o.open || o.Written):
+			// A cut without `&` is a read only window, and the variable is one to
+			// write through, as it is after a cut of a window it was given before.
+			c.readOnlyWindow(s.obj, s.value, s.obj)
+		}
+	}
 }
 
 // ofParameter checks the windows that slice parameters were given through local

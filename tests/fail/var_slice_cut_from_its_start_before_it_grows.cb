@@ -1,0 +1,15 @@
+package main
+
+// A slice declared with `var` owns its elements, so a cut that moves its start is
+// refused, also when the cut comes before every other assignment in the text.
+
+func main() {
+	var q []int
+	for i := 0; i < 3; i++ {
+		if len(q) > 1 {
+			q = q[1:]
+		}
+		q = append(q, i)
+	}
+	println(len(q))
+}

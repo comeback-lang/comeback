@@ -1,0 +1,16 @@
+error[E0410]: `s` is a window to write through, and `s[:1]` is a read only window
+  at fail/var_slice_cut_without_ampersand_before_given_window_to_write.cb:11:8
+   |
+ 8 |     var s []int
+   |         ~ `s` is declared as a window to write through
+  ...
+11 |             s = s[:1]
+   |                 ^^^^^ nothing can be written through this
+   |
+note: `s[a:b]` is a window to read through; `&s[a:b]` is one that elements can be written through, and nothing else may use the slice while it is alive
+help: make the window with `&`
+   |
+11 |             s = &s[:1]
+   |                 +
+
+cb: found 1 error; run `cb explain E0410` to read more about it

@@ -667,7 +667,11 @@ type checker struct {
 	// selfWindows has the assignments that give a slice parameter a window held in a
 	// local variable, to be checked when every function has been.
 	selfWindows []selfWindow
-	narrowed    []narrowing
+	// selfCuts has the cuts `s = s[a:b]` of slices declared without a value that came
+	// before any assignment said what the slices are, to be checked when every
+	// function has been.
+	selfCuts []selfCut
+	narrowed []narrowing
 	// wanted holds the messages about a slice parameter that is declared `inout` and
 	// used as one declared `inout var` could be: whether the word can be offered as a
 	// fix is known when every call of the program has been checked. windowLent is by
@@ -950,6 +954,7 @@ func checkAll(tree syntax.Tree, packages []Package, imports []Import, goal int, 
 	c.spreadWrites()
 	c.narrowedWindows()
 	c.ofParameter()
+	c.ownerCuts()
 	c.lentWholes()
 	c.renewingCalls()
 	c.wantedVars()

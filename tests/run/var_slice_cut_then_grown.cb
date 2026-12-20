@@ -1,0 +1,82 @@
+package main
+
+// A slice declared with `var` and no value owns its elements from the start. An
+// assignment that cuts it short where it is, `s = s[:n]`, keeps it an owner, also when
+// that assignment comes before every other in the text, as in a loop that cuts before
+// it grows. The elements past the cut are freed there, and the slice grows again. Each
+// function below writes the cut first, with elements of another kind.
+
+type Pair struct{ a, b int }
+
+type Bag struct {
+	name  string
+	items []int
+}
+
+// stack takes a value above zero as a push, and zero as: pop two values, push their sum.
+func stack(ops []int) int {
+	var st []int
+	for _, op := range ops {
+		if op == 0 {
+			a, b := st[len(st)-2], st[len(st)-1]
+			st = st[:len(st)-2]
+			st = append(st, a+b)
+			continue
+		}
+		st = append(st, op)
+	}
+	return st[0]
+}
+
+func pairs() int {
+	var ps []Pair
+	for i := 0; i < 4; i++ {
+		if i == 3 {
+			ps = ps[:1]
+			ps = append(ps, Pair{10, 20})
+		} else {
+			ps = append(ps, Pair{i, i})
+		}
+	}
+	return len(ps) + ps[1].a + ps[1].b
+}
+
+func words() string {
+	var ws []string
+	for i, w := range []string{"a", "b", "c", "d"} {
+		if i == 2 {
+			ws = ws[:0]
+		}
+		ws = append(ws, w)
+	}
+	out := ""
+	for _, w := range ws {
+		out += w
+	}
+	return out
+}
+
+// The elements are of a move type: the bags past the cut are freed there.
+func bags() int {
+	var bs []Bag
+	for i := 0; i < 5; i++ {
+		if i%2 == 0 && len(bs) > 0 {
+			bs = bs[:len(bs)-1]
+		}
+		bs = append(bs, Bag{name: "bag", items: []int{i, i * 2}})
+	}
+	t := 0
+	for _, b := range &bs {
+		for _, v := range b.items {
+			t += v
+		}
+	}
+	return t
+}
+
+func main() {
+	println(stack([]int{3, 4, 0, 5, 0}))
+	println(pairs())
+	println(words())
+	println(bags())
+}

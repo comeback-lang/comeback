@@ -1,0 +1,79 @@
+package main
+
+// A cut of a slice declared with `var` and no value, `s = s[:n]`, fits a slice that
+// owns its elements and a window alike, so it does not say which one the variable is.
+// Where the cut comes first in the text and a window is given further down, the
+// variable is a window, and the cut is one of the window.
+
+type Bag struct {
+	name  string
+	items []int
+}
+
+// The window is given in the first turn of the loop, and cut in the second.
+func ints() int {
+	other := []int{1, 2, 3}
+	var s []int
+	for i := 0; i < 2; i++ {
+		if i == 1 {
+			s = s[:1]
+		}
+		if i == 0 {
+			s = other[0:2]
+		}
+	}
+	return len(s)*10 + s[0]
+}
+
+// A window can move its start: it owns nothing.
+func moved() int {
+	other := []int{1, 2, 3}
+	var s []int
+	for i := 0; i < 2; i++ {
+		if i == 1 {
+			s = s[1:]
+		}
+		if i == 0 {
+			s = other[0:3]
+		}
+	}
+	return len(s)*10 + s[0]
+}
+
+// Elements of a move type are looked at where they are.
+func bags() string {
+	all := []Bag{{"a", []int{1}}, {"b", []int{2, 3}}, {"c", []int{}}}
+	var s []Bag
+	for i := 0; i < 2; i++ {
+		if i == 1 {
+			s = s[1:2]
+		}
+		if i == 0 {
+			s = all[0:3]
+		}
+	}
+	return s[0].name
+}
+
+// A window to write through is cut with `&`.
+func written() int {
+	other := []int{1, 2, 3}
+	var s []int
+	for i := 0; i < 2; i++ {
+		if i == 1 {
+			s = &s[:1]
+			s[0] = 7
+		}
+		if i == 0 {
+			s = &other[0:2]
+		}
+	}
+	return other[0]
+}
+
+func main() {
+	println(ints())
+	println(moved())
+	println(bags())
+	println(written())
+}

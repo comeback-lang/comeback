@@ -1095,21 +1095,9 @@ func (c *checker) assignValue(l int32, r int32) {
 			c.noWindow(x, how)
 			return
 		}
-		// `s = s[:n]` shortens a slice in place. With a low bound it would move the
-		// start of a slice that owns its buffer.
-		if vn.B != 0 {
-			if low := c.info.ValueOf[c.strip(vn.B)]; low.Kind != constant.Integer || !low.I.IsZero() {
-				c.report(diag.Diagnostic{
-					Code:    diag.OwnerResliced,
-					Message: "`" + c.text(l) + "` owns its buffer from the first element, so its start cannot move",
-					Primary: diag.Label{Span: c.span(vn.B), Text: "a low bound above zero"},
-					Notes:   []string{"a slice that owns its buffer can be shortened at the end, as in `s = s[:n]`, but it always starts where the buffer starts"},
-					Help:    []string{"keep an index that says where the part still needed starts, or look at that part through a new variable: `rest := " + c.text(value) + "`"},
-				})
-				return
-			}
+		if !c.ownerCut(l, value) {
+			return
 		}
-		c.info.Aux[value] = 1
 	}
 	context, decl := c.contextOf(l)
 	before := x
@@ -1122,6 +1110,27 @@ func (c *checker) assignValue(l int32, r int32) {
 		start := c.span(r).Start
 		c.diags[reported].Fixes = append(c.diags[reported].Fixes, diag.Fix{Span: source.Span{Start: start, End: start}, Replacement: "&", Text: "to make `" + c.text(l) + "` stand for `" + c.text(r) + "` from here on, borrow it"})
 	}
+}
+
+// ownerCut checks `s = s[a:b]` for a slice that owns its elements: the slice is
+// shortened in place, so a low bound above zero, which would move the start of the
+// buffer it owns, is reported. It reports whether the cut is one an owner can make.
+func (c *checker) ownerCut(l int32, value int32) bool {
+	vn := c.tree.Node(value)
+	if vn.B != 0 {
+		if low := c.info.ValueOf[c.strip(vn.B)]; low.Kind != constant.Integer || !low.I.IsZero() {
+			c.report(diag.Diagnostic{
+				Code:    diag.OwnerResliced,
+				Message: "`" + c.text(l) + "` owns its buffer from the first element, so its start cannot move",
+				Primary: diag.Label{Span: c.span(vn.B), Text: "a low bound above zero"},
+				Notes:   []string{"a slice that owns its buffer can be shortened at the end, as in `s = s[:n]`, but it always starts where the buffer starts"},
+				Help:    []string{"keep an index that says where the part still needed starts, or look at that part through a new variable: `rest := " + c.text(value) + "`"},
+			})
+			return false
+		}
+	}
+	c.info.Aux[value] = 1
+	return true
 }
 
 // plainOp returns the operator of an assignment operator: `+` for `+=`.
