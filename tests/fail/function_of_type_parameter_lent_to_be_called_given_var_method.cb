@@ -1,0 +1,24 @@
+// A method that the constraint lists with an `inout var` receiver is not called on a
+// parameter that is declared `inout F`, where every `F` is a function type.
+package main
+
+type Gen mutating func() int
+
+func zero() int { return 0 }
+
+func (g inout var Gen) Reset() { g = zero }
+
+type Resetter interface {
+	~mutating func() int
+	inout var Reset()
+}
+
+func renew[F Resetter](f inout F) {
+	f.Reset()
+}
+
+func main() {
+	var g Gen = zero
+	renew(&g)
+	println(g())
+}

@@ -1,4 +1,4 @@
-error[E0820]: `inout var` is for a slice or an interface type, and `t` is a `Table`
+error[E0820]: `inout var` is for a slice, an interface type or a function type, and `t` is a `Table`
   at fail/inout_var_on_map_parameter.cb:5:18
   |
 5 | func set(t inout var Table) {

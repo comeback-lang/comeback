@@ -1,0 +1,19 @@
+// A function literal in the function does not replace the value either.
+package main
+
+type Gen mutating func() int
+
+func zero() int { return 0 }
+
+func restart(g inout Gen) {
+	later := func() {
+		g = zero
+	}
+	later()
+}
+
+func main() {
+	var g Gen = zero
+	restart(&g)
+	println(g())
+}

@@ -1,0 +1,17 @@
+// An `inout` parameter of a function type is lent the caller's function value to call
+// it: the function does not put another value in its place. The word `var` is offered.
+package main
+
+type Gen mutating func() int
+
+func zero() int { return 0 }
+
+func restart(g inout Gen) {
+	g = zero
+}
+
+func main() {
+	var g Gen = zero
+	restart(&g)
+	println(g())
+}

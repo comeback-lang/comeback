@@ -1,0 +1,18 @@
+error[E0606]: `Hard` does not implement `Editor`: it has the method `Edit` with another signature
+  at fail/method_with_inout_var_function_parameter_for_interface_that_lists_inout.cb:20:17
+   |
+11 |     Edit(g inout Gen)
+   |     ~~~~~~~~~~~~~~~~~ the interface asks for `Edit(_ inout Gen)`
+  ...
+16 | func (h Hard) Edit(g inout var Gen) { g = zero }
+   |               ~~~~~~~~~~~~~~~~~~~~~ `Hard` has `Edit(_ inout var Gen)`
+  ...
+20 |     var e Editor = Hard{}
+   |           ~~~~~~ variable `e` is declared here
+   |                    ^^^^^^ this is of type `Hard`, and variable `e` is an `Editor`
+   |
+note: `Edit` takes `g` by `inout var`, as the caller's variable, and the interface lists it by `inout`: who calls the method through the interface may lend a function value that is not the caller's to replace, as one that borrows, and a method that takes `inout var` could put another function value in its place
+note: the other way round is accepted: a method that takes a parameter by `inout` implements one that is listed with `inout var`, since the caller then lends more than the method needs
+help: if `Edit` never gives `g` another function value, declare the parameter `inout` there, without `var`
+
+cb: found 1 error; run `cb explain E0606` to read more about it

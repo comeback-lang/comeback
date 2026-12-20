@@ -1,0 +1,18 @@
+// `swap` would put another function value in the place of one that is lent to be
+// called.
+package main
+
+type Gen mutating func() int
+
+func zero() int { return 0 }
+
+func exchange(g inout Gen, h inout var Gen) {
+	swap(&g, &h)
+}
+
+func main() {
+	var g Gen = zero
+	var h Gen = zero
+	exchange(&g, &h)
+	println(g(), h())
+}

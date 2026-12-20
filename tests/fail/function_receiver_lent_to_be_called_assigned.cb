@@ -1,0 +1,16 @@
+// The same for the receiver of a method of a function type.
+package main
+
+type Gen mutating func() int
+
+func zero() int { return 0 }
+
+func (g inout Gen) Restart() {
+	g = zero
+}
+
+func main() {
+	var g Gen = zero
+	g.Restart()
+	println(g())
+}

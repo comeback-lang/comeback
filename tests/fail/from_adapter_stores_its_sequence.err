@@ -6,7 +6,7 @@ error[E0804]: `seq` may borrow from values of the caller, and cannot be stored o
 65 |     h.seq = seq
    |             ^^^ this function value may borrow from values of the caller
    |
-note: a function value that borrows is ranged over, called, passed for a function parameter or a receiver in the default mode, held in a new local variable, or given to a function whose `from` clause takes it over. It is never stored in a field, an element, a package variable, an interface value or an optional, and never given away otherwise: it must not outlive what it borrows from
+note: a function value that borrows is ranged over, called, passed for a function parameter or a receiver in the default mode, lent to one that is `inout` without `var`, held in a new local variable, or given to a function whose `from` clause takes it over. It is never stored in a field, an element, a package variable, an interface value or an optional, and never given away otherwise: it must not outlive what it borrows from
 help: `seq` is ranged over, called, lent, or captured by the function literal that this function returns
 
 cb: found 1 error; run `cb explain E0804` to read more about it

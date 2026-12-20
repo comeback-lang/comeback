@@ -1,0 +1,2 @@
+panic: boom
+  at inout_function_parameter_is_called.cb:86:2, in main.boom

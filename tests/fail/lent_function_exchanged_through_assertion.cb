@@ -1,0 +1,18 @@
+// Neither is it exchanged or replaced: `swap` would carry a function value that
+// borrows out of the place the caller lent.
+package main
+
+type Gen mutating func() int
+
+func zero() int { return 0 }
+
+func viaAny(a inout any, out inout var Gen) {
+	swap(&a.(Gen) or { return }, &out)
+}
+
+func main() {
+	var g Gen = zero
+	var out Gen = zero
+	viaAny(&g, &out)
+	println(g(), out())
+}

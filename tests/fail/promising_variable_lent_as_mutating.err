@@ -1,7 +1,7 @@
 error[E0402]: `&b.f` lends a `func() int`, but parameter `dst` of `set` is `mutating func() int`
   at fail/promising_variable_lent_as_mutating.cb:19:6
    |
- 7 | func set(dst inout mutating func() int) {
+ 7 | func set(dst inout var mutating func() int) {
    |          ~~~ parameter `dst` of `set` is declared here
   ...
 19 |     set(&b.f)

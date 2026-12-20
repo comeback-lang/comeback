@@ -1,4 +1,4 @@
-error[E0820]: `inout var` is for a slice or an interface type, and `s` is a `Step`
+error[E0820]: `inout var` is for a slice, an interface type or a function type, and `s` is a `Step`
   at fail/inout_var_on_struct_that_names_itself.cb:7:20
   |
 7 |     next func(s inout var Step)

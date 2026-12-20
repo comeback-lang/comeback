@@ -1,7 +1,7 @@
 error[E0402]: `&f` lends a `func(_ inout []int)`, but parameter `e` of `swapIn` is `Editor`
   at fail/function_inout_lent_for_writing_as_inout_var.cb:22:9
    |
-15 | func swapIn(e inout Editor) {
+15 | func swapIn(e inout var Editor) {
    |             ~ parameter `e` of `swapIn` is declared here
   ...
 22 |     swapIn(&f)

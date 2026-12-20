@@ -1,0 +1,132 @@
+// An `inout` parameter or receiver of a function type is lent a function value to call
+// it, and never replaces it. So it takes every function value: a variable's, a
+// field's, a function literal that a variable holds and that goes on borrowing what
+// it captured, and one that borrows from the argument of a function with `from`. It
+// is lent on, called through a function type and in a function with type parameters,
+// by deferred calls, and a panic in the function leaves everything as it was. Two values
+// that read one source are lent one after the other: lending one to be called changes
+// nothing the other refers to.
+package main
+
+type Gen mutating func() int
+
+type Strings func(yield func(string) bool)
+
+type Tally struct {
+	n     int
+	items []string
+}
+
+func (t inout Tally) Count() Gen from t {
+	return func() int {
+		t.n += 1
+		return t.n
+	}
+}
+
+func (t Tally) All() Strings from t {
+	return func(yield func(string) bool) {
+		for _, s := range t.items {
+			if !yield(s) {
+				return
+			}
+		}
+	}
+}
+
+func (g inout Gen) Twice() int {
+	g()
+	return g()
+}
+
+func twice(g inout Gen) int {
+	g()
+	return g()
+}
+
+func on(g inout Gen) int {
+	return twice(&g) + g.Twice() + g()
+}
+
+// What an interface value that is lent holds is reached as the function it is, and
+// called there.
+func held(a inout any) int {
+	return twice(&a.(Gen) or { return -1 })
+}
+
+func under(g inout Gen) int {
+	return held(&g)
+}
+
+func apply[F ~mutating func() int](f inout F) int {
+	return f() + f()
+}
+
+func length(q inout Strings) int {
+	n := 0
+	for s := range q {
+		n += len(s)
+	}
+	return n
+}
+
+type Box struct {
+	g Gen
+}
+
+func late(t inout Tally) int {
+	next := t.Count()
+	defer twice(&next)
+	defer next.Twice()
+	return next()
+}
+
+func boom(g inout Gen) int {
+	g()
+	panic("boom")
+}
+
+func try(t inout Tally) (n int) {
+	defer func() {
+		if recover() != none {
+			n = -1
+		}
+	}()
+	next := t.Count()
+	return boom(&next)
+}
+
+func main() {
+	t := Tally{items: []string{"ab", "cde"}}
+	next := t.Count()
+	println(next.Twice(), twice(&next), on(&next), apply(&next))
+	var through func(g inout Gen) int = twice
+	println(through(&next), t.Count().Twice())
+	println(t.n)
+
+	all := t.All()
+	println(length(&all), length(&all), len(t.items))
+	rest := t.All()
+	println(length(&rest), length(&all), length(&rest))
+	t.items = append(t.items, "f")
+
+	n := 0
+	var own Gen = func() int {
+		n += 10
+		return n
+	}
+	println(own.Twice(), twice(&own), on(&own), under(&own))
+	println(n)
+
+	b := Box{g: func() int {
+		n += 1
+		return n
+	}}
+	println(twice(&b.g), b.g.Twice(), under(&b.g))
+
+	last := t.Count()
+	println(under(&last), t.n)
+
+	println(late(&t), t.n)
+	println(try(&t), t.n)
+}

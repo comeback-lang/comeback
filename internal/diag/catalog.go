@@ -3613,6 +3613,40 @@ argument:
 A parameter that is declared inout var is lent the caller's variable, and what an
 assertion found as a set of methods is none. Neither is it exchanged by swap nor
 replaced by replace.
+
+A borrow may also reach what an interface value holds as the type it has:
+
+    func viaAny(a inout any) {
+        grow(&a.(Ints) or { return })
+    }
+
+An interface value that is lent holds the caller's value where it is, and the caller may
+have lent a part of a slice, or a function value that is only lent to be called (below).
+What is reached that way is read, written in its parts and called. It is not exchanged,
+replaced or lent to a parameter that is declared inout var.
+
+An inout parameter of a function type is lent the caller's function value to call it. A
+call may change what a mutating func captured, which is why the value is lent for
+writing; the function never puts another function value in its place.
+
+    type Gen mutating func() int
+
+    func restart(g inout Gen) {
+        g = zero
+    }
+
+The caller of restart may have lent a function value that borrows, such as the result of
+a function with a from clause, and such a value has to stay where its source can be
+watched. To give the caller another function value, return it, or declare the parameter
+inout var: it is then the caller's variable, and a value that borrows is not lent to it.
+
+    func restart(g inout var Gen) {
+        g = zero
+    }
+
+The same holds for the receiver of a method of a function type, and for swap, replace
+and a call that lends the parameter on as inout var. The compiler offers the word var
+when no call of the function lends a value that borrows.
 `},
 	{CaptureEscapes, "a function literal that escapes captures a borrow or a window", `
 A function literal can use the variables of the function it is written in. How it holds
@@ -4621,16 +4655,19 @@ Declare the parameter a inout Pusher: the caller then lends a variable that owns
 slice, and a.Push(1) needs no test. An interface value that owns what it holds, as in
 var a any = Stack{1, 2, 3}, never holds a window and may be asked.
 `},
-	{VarNotSlice, "inout var on a value that is no slice and no interface value", `
-The word var after inout is for slices and for interface types. An inout parameter of
-any other type is lent the caller's variable already: the function may assign it as a
-whole, add entries to a map, and change every field of a struct. Two kinds of type are
-different. The caller may lend a part of a slice, as in &buf[4:], so that an inout slice
-is a window whose length is fixed. And the caller may lend, as an interface type, a
-variable of any type that implements it, so that an inout parameter of an interface type
-holds the caller's value where it is and cannot be given another one. inout var asks for
-the caller's variable instead: one that owns its slice, which the function may grow, or
-one of the interface type itself, which the function may give another value.
+	{VarNotSlice, "inout var on a value that is no slice, interface value or function", `
+The word var after inout is for slices, for interface types and for function types. An
+inout parameter of any other type is lent the caller's variable already: the function
+may assign it as a whole, add entries to a map, and change every field of a struct.
+Three kinds of type are different. The caller may lend a part of a slice, as in
+&buf[4:], so that an inout slice is a window whose length is fixed. The caller may lend,
+as an interface type, a variable of any type that implements it, so that an inout
+parameter of an interface type holds the caller's value where it is and cannot be given
+another one. And the caller may lend a function value that borrows, so that an inout
+parameter of a function type is called and never replaced. inout var asks for the
+caller's variable instead: one that owns its slice, which the function may grow, one of
+the interface type itself, which the function may give another value, or one whose
+function value the function may replace.
 
 Example of the mistake:
 
@@ -4678,8 +4715,20 @@ And so is this, for an interface type:
 What is lent to shrink is a variable that is declared as a Shape. A variable of type
 Square is none: the function may store any Shape in what it is lent.
 
+And this, for a function type:
+
+    type Gen mutating func() int
+
+    func zero() int { return 0 }
+
+    func restart(g inout var Gen) {
+        g = zero
+    }
+
+Without var, restart could call g and could not assign it. See E0806.
+
 A closed union, as in type Size interface { int | []int }, is written as an interface
-and is none of the two kinds: its value is kept in the variable itself, as a struct is,
+and is none of the three kinds: its value is kept in the variable itself, as a struct is,
 so inout lends the variable and var is refused on it.
 `},
 	{ReachedThroughTarget, "a place reached through what the same statement assigns", `

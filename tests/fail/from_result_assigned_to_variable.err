@@ -7,7 +7,7 @@ error[E0804]: `s.All()` borrows from `s`, and cannot be assigned to a variable t
 68 |     seq = s.All()
    |           ^^^^^^^ this function value borrows from `s`
    |
-note: a function value that borrows is ranged over, called, passed for a function parameter or a receiver in the default mode, held in a new local variable, or given to a function whose `from` clause takes it over. It is never stored in a field, an element, a package variable, an interface value or an optional, and never given away otherwise: it must not outlive what it borrows from
+note: a function value that borrows is ranged over, called, passed for a function parameter or a receiver in the default mode, lent to one that is `inout` without `var`, held in a new local variable, or given to a function whose `from` clause takes it over. It is never stored in a field, an element, a package variable, an interface value or an optional, and never given away otherwise: it must not outlive what it borrows from
 note: a variable holds such a value from its declaration on, as in `seq := s.All()`, and is not assigned again: this version of cb follows one source for each variable
 help: where the source differs from one way to another, write the loop in a function of its own and call that on each way, with the function value as its argument
 

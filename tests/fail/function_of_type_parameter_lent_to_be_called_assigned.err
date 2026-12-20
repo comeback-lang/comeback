@@ -1,0 +1,15 @@
+error[E0806]: `f` is lent to be called, not as the caller's variable, and cannot be given another value
+  at fail/function_of_type_parameter_lent_to_be_called_assigned.cb:7:2
+  |
+6 | func renew[F ~mutating func() int](f inout F, g sink F) {
+  |                                    ~ `f` is an `inout` parameter of a function type: it is called, and is not replaced
+7 |     f = g
+  |     ^ this would put another function value in the caller's place
+  |
+note: an `inout` parameter of a function type lends the caller's function value to be called: a call may change what a `mutating func` captured, and the value stays the one the caller has. The caller may have lent a function value that borrows, as the result of a function with a `from` clause, which nothing may replace. A parameter that is declared `inout var` is the caller's variable, and takes another function value
+help: declare the parameter `inout var`: it is then lent the variable that holds the function value
+  |
+6 | func renew[F ~mutating func() int](f inout var F, g sink F) {
+  |                                            +++
+
+cb: found 1 error; run `cb explain E0806` to read more about it

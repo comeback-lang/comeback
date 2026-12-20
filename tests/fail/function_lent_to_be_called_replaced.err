@@ -1,0 +1,15 @@
+error[E0806]: `g` is lent to be called, not as the caller's variable, and cannot be changed as a whole by `replace`
+  at fail/function_lent_to_be_called_replaced.cb:10:18
+   |
+ 9 | func renew(g inout Gen) Gen {
+   |            ~ `g` is an `inout` parameter of a function type: it is called, and is not replaced
+10 |     return replace(&g, zero)
+   |                     ^ this would put another function value in the caller's place
+   |
+note: an `inout` parameter of a function type lends the caller's function value to be called: a call may change what a `mutating func` captured, and the value stays the one the caller has. The caller may have lent a function value that borrows, as the result of a function with a `from` clause, which nothing may replace. A parameter that is declared `inout var` is the caller's variable, and takes another function value
+help: declare the parameter `inout var`: it is then lent the variable that holds the function value
+   |
+ 9 | func renew(g inout var Gen) Gen {
+   |                    +++
+
+cb: found 1 error; run `cb explain E0806` to read more about it

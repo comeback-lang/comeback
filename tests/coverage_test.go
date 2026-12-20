@@ -254,12 +254,12 @@ var rules = []rule{
 	{
 		section: interfaces, rule: "`inout var` asks for more than `inout`: a method with an `inout var` receiver needs an interface that lists it as `inout var`, and such an interface takes every receiver",
 		runs:  []use{{"inout_var_through_interfaces", "inout var Push(v int)"}, {"inout_var_through_interfaces", "feed(&rg, 6)"}, {"inout_var_through_interfaces", "feed(&fx, 7)"}, {"inout_var_through_interfaces", "p = w"}},
-		fails: []string{"inout_var_method_for_interface_that_lists_inout", "interface_with_inout_var_method_as_interface_with_inout"},
+		fails: []string{"inout_var_method_for_interface_that_lists_inout", "interface_with_inout_var_method_as_interface_with_inout", "method_inout_var_on_function_where_interface_lists_inout"},
 	},
 	{
 		section: interfaces, rule: "A parameter is weighed as a receiver is: a method that takes it by `inout` implements one that is listed with `inout var` there, and a method that takes it by `inout var` does not implement one listed with `inout`",
 		runs:  []use{{"method_inout_where_interface_lists_inout_var", "func (s Setter) Put(dst inout []int, v int) {"}, {"method_inout_where_interface_lists_inout_var", "func (b Bump) Edit(s inout Shape) { s.Grow() }"}, {"method_inout_where_interface_lists_inout_var", "func boxed[T Gentle](x sink T) Editor { return x }"}},
-		fails: []string{"method_with_inout_var_parameter_for_interface_that_lists_inout", "interface_embeds_method_as_inout_and_inout_var"},
+		fails: []string{"method_with_inout_var_parameter_for_interface_that_lists_inout", "interface_embeds_method_as_inout_and_inout_var", "method_with_inout_var_function_parameter_for_interface_that_lists_inout"},
 	},
 	{
 		section: interfaces, rule: "An interface lists each method once, may embed other interfaces, and has no methods of its own declared on it",

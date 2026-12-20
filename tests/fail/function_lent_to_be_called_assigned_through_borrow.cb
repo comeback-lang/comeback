@@ -1,0 +1,18 @@
+// A local borrow of a function value that is lent to be called is that value: nothing
+// is assigned through it.
+package main
+
+type Gen mutating func() int
+
+func zero() int { return 0 }
+
+func restart(g inout Gen) {
+	u := &g
+	u = zero
+}
+
+func main() {
+	var g Gen = zero
+	restart(&g)
+	println(g())
+}

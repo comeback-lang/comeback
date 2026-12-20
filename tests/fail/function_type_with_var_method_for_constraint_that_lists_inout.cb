@@ -1,0 +1,25 @@
+// A function type whose method has an `inout var` receiver does not satisfy a
+// constraint that lists the method as `inout`.
+package main
+
+type Gen mutating func() int
+
+func zero() int { return 0 }
+
+func (g inout var Gen) Restart() {
+	g = zero
+}
+
+type Restarter interface {
+	inout Restart()
+}
+
+func again[R Restarter](r inout R) {
+	r.Restart()
+}
+
+func main() {
+	var g Gen = zero
+	again(&g)
+	println(g())
+}

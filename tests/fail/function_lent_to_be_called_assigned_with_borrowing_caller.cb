@@ -1,0 +1,29 @@
+// Where a caller lends a function value that borrows, the word `var` would not let the
+// program compile: the message shows that call and offers no edit.
+package main
+
+type Gen mutating func() int
+
+func zero() int { return 0 }
+
+type Tally struct {
+	n int
+}
+
+func (t inout Tally) Count() Gen from t {
+	return func() int {
+		t.n += 1
+		return t.n
+	}
+}
+
+func restart(g inout Gen) {
+	g = zero
+}
+
+func main() {
+	t := Tally{}
+	next := t.Count()
+	restart(&next)
+	println(next())
+}

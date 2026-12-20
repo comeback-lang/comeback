@@ -25,7 +25,9 @@ The features themselves are described, with programs, in the pages of the
   `inout var` is lent the variable that owns the slice, never a part of one. A borrow of
   such a place, as `row := &grid[i]`, stands for the place and is lent on with `&row`,
   and a function that takes `inout []T` may be used where one that takes
-  `inout var []T` is asked for, never the other way round.
+  `inout var []T` is asked for, never the other way round. The word has the same sense
+  for a function type: `g inout mutating func() int` is lent a function value to call
+  it, and only `inout var` may put another function value in the caller's variable.
 * A function type says whether a call may change what the function captured. A
   `func() int` promises that it changes nothing: it is the type of a named function, of
   a literal that only reads the variables around it, and of a method value that only

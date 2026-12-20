@@ -1,0 +1,11 @@
+error[E0402]: `reset` is of type `func(_ inout var Gen)`, but variable `edit` is `func(_ inout Gen)`
+  at fail/function_with_inout_var_function_parameter_as_inout.cb:15:31
+   |
+15 |     var edit func(g inout Gen) = reset
+   |              ~~~~~~~~~~~~~~~~~ variable `edit` is declared here
+   |                                  ^^^^^ this takes parameter 1 by `inout var`, and `func(_ inout Gen)` takes it by `inout`
+   |
+note: the type of a function says how each parameter is passed, since that is what a call does with its arguments: two function types are the same only when every parameter is passed the same way
+note: a function that takes a function value by `inout var` may put another one in the caller's variable, and one that is called through `func(_ inout Gen)` may be lent a function value that is not the caller's to replace, as one that borrows
+
+cb: found 1 error; run `cb explain E0402` to read more about it

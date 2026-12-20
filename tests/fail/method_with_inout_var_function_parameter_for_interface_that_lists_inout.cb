@@ -1,0 +1,23 @@
+// A method that takes a function value by `inout var` does not implement one that an
+// interface lists with `inout` there: who calls through the interface may lend a
+// function value that is not the caller's to replace.
+package main
+
+type Gen mutating func() int
+
+func zero() int { return 0 }
+
+type Editor interface {
+	Edit(g inout Gen)
+}
+
+type Hard struct{}
+
+func (h Hard) Edit(g inout var Gen) { g = zero }
+
+func main() {
+	var g Gen = zero
+	var e Editor = Hard{}
+	e.Edit(&g)
+	println(g())
+}

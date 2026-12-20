@@ -1,0 +1,13 @@
+error[E0806]: `&a.(Ints)` reaches what `a` holds, which `a` only lends, and cannot be lent as the variable that owns the slice
+  at fail/lent_slice_grown_through_assertion.cb:13:8
+   |
+12 | func viaAny(a inout any) {
+   |             ~ `a` is an `inout` parameter of an interface type: it lends the caller's value, not the caller's variable
+13 |     grow(&a.(Ints) or { return })
+   |           ^^^^^^^^^^^^^^^^^^^^^^ what `a` holds may be a window of a slice that another variable owns, whose length is not its own
+   |
+note: an interface value that is lent holds another value where it is. Reached as the type it has, that value is read, written in its parts and called, and it is not replaced or lent as a variable: whoever lent it may have lent a part of a slice, or a function value that is only lent to be called
+help: `a` lends the caller's value itself: to give the caller another value, return it, and let the caller assign it
+help: or declare `a` as `inout var any`: the caller then lends a variable of type `any` itself, which `a = ...` gives another value
+
+cb: found 1 error; run `cb explain E0806` to read more about it

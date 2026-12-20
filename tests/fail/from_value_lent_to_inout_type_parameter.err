@@ -1,0 +1,17 @@
+error[E0804]: `next` borrows from `t`, and cannot be lent as the variable that holds it
+  at fail/from_value_lent_to_inout_type_parameter.cb:27:7
+   |
+13 | func (t inout Tally) Count() Gen from t {
+   |                                  ~~~~~~ what `Count` returns borrows from `t`
+  ...
+20 | func put[T any](x inout T, v sink T) {
+   |                 ~ `x` is declared `inout` with a type parameter: that is the caller's variable, which the function may give another value
+  ...
+26 |     next := t.Count()
+   |     ~~~~ `next` holds the result of `t.Count()`
+27 |     put(&next, zero)
+   |          ^^^^ this function value borrows from `t`
+   |
+note: a function value that borrows is ranged over, called, passed for a function parameter or a receiver in the default mode, lent to one that is `inout` without `var`, held in a new local variable, or given to a function whose `from` clause takes it over. It is never stored in a field, an element, a package variable, an interface value or an optional, and never given away otherwise: it must not outlive what it borrows from
+
+cb: found 1 error; run `cb explain E0804` to read more about it

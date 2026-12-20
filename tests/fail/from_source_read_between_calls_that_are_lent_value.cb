@@ -1,0 +1,29 @@
+// A value that borrows for writing keeps its source to itself up to the last call
+// that is lent it, with `&` for an `inout` parameter too.
+package main
+
+type Gen mutating func() int
+
+type Tally struct {
+	n int
+}
+
+func (t inout Tally) Count() Gen from t {
+	return func() int {
+		t.n += 1
+		return t.n
+	}
+}
+
+func twice(g inout Gen) int {
+	g()
+	return g()
+}
+
+func main() {
+	t := Tally{}
+	next := t.Count()
+	println(twice(&next))
+	println(t.n)
+	println(twice(&next))
+}

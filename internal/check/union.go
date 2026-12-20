@@ -674,11 +674,15 @@ func (c *checker) lack(v types.Type, iface types.Type, f types.Flaw) lack {
 			if T.IsDynamic(pt) {
 				may, could, never = "a value of any type that implements `"+c.typeName(pt)+"`, where it is", "store a value of another type there", "never gives "+param+" another value as a whole"
 			}
+			if T.CalledUnder(pt) {
+				may, could, never = "a function value that is not the caller's to replace, as one that borrows", "put another function value in its place", "never gives "+param+" another function value"
+			}
 			l.notes = append(l.notes, "`"+name+"` takes "+param+" by `inout var`, as the caller's variable, and the interface lists it by `inout`: who calls the method through the interface may lend "+may+", and a method that takes `inout var` could "+could)
 			l.notes = append(l.notes, "the other way round is accepted: a method that takes a parameter by `inout` implements one that is listed with `inout var`, since the caller then lends more than the method needs")
 			if f.Found.Kind == types.MethodSel {
 				// The word may be written in the method, or come from a type
-				// parameter of its type that stands for a slice or an interface type.
+				// parameter of its type that stands for a slice, an interface type or a
+				// function type.
 				decl := c.info.Funcs[f.Found.Method.Func]
 				c.resolve(decl.Object)
 				decl = c.info.Funcs[f.Found.Method.Func]
@@ -806,11 +810,22 @@ func (c *checker) lackChanges(l lack, v types.Type, iface types.Type, f types.Fl
 			l.reason = "has the method `" + name + "` with an `inout var` receiver, and the interface lists `" + name + "` as `inout`, which lends a window"
 			recv := c.tree.Node(c.tree.Node(c.info.Funcs[f.Found.Method.Func].Decl).D)
 			related := []diag.Label{{Span: recv.Span, Text: "`" + name + "` takes its receiver by `inout var`: it may grow it"}}
+			if T.CalledUnder(f.Found.Recv) {
+				// A function type: the method may replace the function value.
+				l.reason = "has the method `" + name + "` with an `inout var` receiver, and the interface lists `" + name + "` as `inout`, which lends the function value to be called"
+				related = []diag.Label{{Span: recv.Span, Text: "`" + name + "` takes its receiver by `inout var`: it may put another function value in its place"}}
+			}
 			related = append(related, l.related...)
 			l.related = related
-			l.notes = append(l.notes, wholeNote)
-			l.help = append(l.help, "to let the method grow the value through the interface, list it as `"+c.asked(want)+"` in `"+c.typeName(iface)+"`")
-			l.help = append(l.help, "or declare the receiver of `"+name+"` `inout`, without `var`, when the method leaves the length as it is")
+			if T.CalledUnder(f.Found.Recv) {
+				l.notes = append(l.notes, "a method with an `inout var` receiver may give the variable it is called on another function value; a method listed as `inout M()` is lent the function value to call it, and never replaces it. A method listed as `inout var M()` gets the variable")
+				l.help = append(l.help, "to let the method replace the value through the interface, list it as `"+c.asked(want)+"` in `"+c.typeName(iface)+"`")
+				l.help = append(l.help, "or declare the receiver of `"+name+"` `inout`, without `var`, when the method only calls the function value")
+			} else {
+				l.notes = append(l.notes, wholeNote)
+				l.help = append(l.help, "to let the method grow the value through the interface, list it as `"+c.asked(want)+"` in `"+c.typeName(iface)+"`")
+				l.help = append(l.help, "or declare the receiver of `"+name+"` `inout`, without `var`, when the method leaves the length as it is")
+			}
 			return l
 		}
 		l.reason = "has the method `" + name + "` with " + article(mode) + " receiver"

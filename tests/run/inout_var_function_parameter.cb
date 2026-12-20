@@ -1,0 +1,73 @@
+// A parameter or receiver of a function type that is declared `inout var` is the
+// caller's variable: the function assigns it, exchanges it and replaces it, and lends
+// it on, as the variable and to be called. The caller lends a variable, a field or an
+// element that holds the function value. A function that takes the value by `inout`
+// stands where one that takes it by `inout var` is asked for.
+package main
+
+type Gen mutating func() int
+
+func zero() int { return 0 }
+
+func seven() int { return 7 }
+
+func twice(g inout Gen) int {
+	g()
+	return g()
+}
+
+func reset(g inout var Gen) {
+	g = zero
+}
+
+func (g inout var Gen) Restart() Gen {
+	return replace(&g, seven)
+}
+
+func exchange(g inout var Gen, h inout var Gen) {
+	swap(&g, &h)
+}
+
+func renew(g inout var Gen) int {
+	n := twice(&g) + g()
+	reset(&g)
+	old := g.Restart()
+	return n + old() + g()
+}
+
+type Renewed interface {
+	~mutating func() int
+	inout var Restart() Gen
+}
+
+func again[F Renewed](f inout var F, g sink F) int {
+	old := f.Restart()
+	n := old() + f()
+	f = g
+	return n
+}
+
+type Box struct {
+	g  Gen
+	gs []Gen
+}
+
+func main() {
+	n := 0
+	var count Gen = func() int {
+		n += 1
+		return n
+	}
+	println(renew(&count), count())
+
+	b := Box{g: seven, gs: []Gen{zero, seven}}
+	reset(&b.gs[1])
+	exchange(&b.g, &b.gs[0])
+	println(b.g(), b.gs[0](), b.gs[1]())
+	old := b.gs[0].Restart()
+	println(old(), b.gs[0]())
+
+	var edit func(g inout var Gen) int = twice
+	println(edit(&b.g))
+	println(again(&count, zero), count())
+}

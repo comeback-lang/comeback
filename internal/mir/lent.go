@@ -63,7 +63,25 @@ import (
 //
 //  7. A slice that is reached that way counts, for a store as a whole, as the interface
 //     value it was reached through, by rules 1 and 2: `a` may be lent a window, and
-//     `p` is then that window.
+//     `p` is then that window. So does a function value that is reached that way: `a`
+//     may be lent one that is only lent to be called (rule 8).
+//
+// A function value that is lent to be called is never replaced.
+//
+// A parameter of a function type that is lent for writing is lent the caller's
+// function value to call it: a call may change what the value captured, and the value
+// stays where it is. The caller may have lent a function value that borrows, which
+// lives beside the places it refers to; were another value put there, or that one
+// taken out, it would be kept past those places. A parameter that is declared `inout
+// var` is the caller's variable, and what holds a function value that borrows is not
+// lent to it. So:
+//
+//  8. Nothing is stored as a whole through a parameter of a function type that is lent
+//     for writing and is not declared `inout var`.
+//  9. A dependent local of a function type, which holds a function value that borrows,
+//     is never exchanged, replaced, or lent to a parameter that is declared `inout
+//     var`, by itself, through a local that stands for it, or in a function literal
+//     that captured it.
 
 // paramWhole reports whether parameter i of a function is declared `inout var`. A
 // function that is not known is taken to be.
@@ -121,14 +139,17 @@ func wholeRef(f Func, p Place) int32 {
 	return p.Root
 }
 
-// holder returns, for a place that is the slice an interface value holds, seen as the
-// type it has (`_6.(Stack)` and nothing after it), the place of the interface value;
-// and the place itself otherwise (rule 7).
+// holder returns, for a place that is the slice or the function value an interface
+// value holds, seen as the type it has (`_6.(Stack)` and nothing after it), the place
+// of the interface value; and the place itself otherwise (rule 7).
 func holder(p Program, f Func, place Place) Place {
 	if place.Global || len(place.Proj) != 1 || place.Proj[0].Kind != ProjConcrete {
 		return place
 	}
-	if int(place.Root) < 0 || int(place.Root) >= len(f.Locals) || p.Types.Under(PlaceType(p, f, place)) != types.KindSlice {
+	if int(place.Root) < 0 || int(place.Root) >= len(f.Locals) {
+		return place
+	}
+	if t := PlaceType(p, f, place); p.Types.Under(t) != types.KindSlice && !p.Types.CalledUnder(t) {
 		return place
 	}
 	return LocalPlace(place.Root)
@@ -311,7 +332,7 @@ func direct(s Stmt) []Place {
 	return []Place{}
 }
 
-// lends checks the four rules above on one function.
+// lends checks the rules above on one function.
 func (v *verifier) lends(index int) {
 	f := v.f
 	T := v.p.Types
@@ -333,8 +354,11 @@ func (v *verifier) lends(index int) {
 		if k >= int(f.Captures) && l.Ref && !l.ReadOnly && !l.Whole && T.IsDynamic(l.Type) && stored[at] {
 			v.fail("a whole value is stored through _" + strconv.Itoa(int(at)) + ", an interface value that lends what the caller's value holds")
 		}
-		if l.Whole && (k < int(f.Captures) || !l.Ref || l.ReadOnly || (T.Under(l.Type) != types.KindSlice && !T.LendsUnder(l.Type))) {
-			v.fail("_" + strconv.Itoa(int(at)) + " is marked as the caller's variable, and is no parameter of a slice or an interface type that is lent for writing")
+		if k >= int(f.Captures) && l.Ref && !l.ReadOnly && !l.Whole && T.CalledUnder(l.Type) && stored[at] {
+			v.fail("a whole value is stored through _" + strconv.Itoa(int(at)) + ", a function value that is lent to be called")
+		}
+		if l.Whole && (k < int(f.Captures) || !l.Ref || l.ReadOnly || (T.Under(l.Type) != types.KindSlice && !T.LendsUnder(l.Type) && !T.CalledUnder(l.Type))) {
+			v.fail("_" + strconv.Itoa(int(at)) + " is marked as the caller's variable, and is no parameter of a slice, an interface or a function type that is lent for writing")
 		}
 		if k >= int(f.Captures) && l.Ref && !l.ReadOnly && !l.Whole && T.Under(l.Type) == types.KindSlice && stored[at] {
 			v.fail("the slice that _" + strconv.Itoa(int(at)) + " is a window of is replaced, given another length, or lent as the variable that owns it")
@@ -346,13 +370,14 @@ func (v *verifier) lends(index int) {
 		}
 	}
 	// bits returns the dependent local that a place is the whole of, when the local
-	// is an interface value or holds a window, or -1.
+	// is an interface value, holds a window or holds a function value that borrows,
+	// or -1.
 	bits := func(place Place) int32 {
 		place = holder(v.p, f, place)
 		if place.Global || len(place.Proj) > 0 {
 			return -1
 		}
-		if l := f.Locals[place.Root]; !l.Dependent || l.Ref || !(T.IsDynamic(l.Type) || T.Under(l.Type) == types.KindSlice) {
+		if l := f.Locals[place.Root]; !l.Dependent || l.Ref || !(T.IsDynamic(l.Type) || T.Under(l.Type) == types.KindSlice || T.CalledUnder(l.Type)) {
 			return -1
 		}
 		return place.Root
@@ -361,6 +386,9 @@ func (v *verifier) lends(index int) {
 	what := func(b int32) string {
 		if T.IsDynamic(f.Locals[b].Type) {
 			return "an interface value that lends what another value holds"
+		}
+		if T.CalledUnder(f.Locals[b].Type) {
+			return "a function value that borrows"
 		}
 		return "a window of a slice that another variable owns"
 	}
@@ -406,7 +434,7 @@ func (v *verifier) lends(index int) {
 			// it is exchanged or replaced: no local stands for it, and it is stored
 			// in as a whole all the same.
 			for _, place := range direct(s) {
-				if b := bits(place); b >= 0 && T.IsDynamic(f.Locals[b].Type) {
+				if b := bits(place); b >= 0 && (T.IsDynamic(f.Locals[b].Type) || T.CalledUnder(f.Locals[b].Type)) {
 					v.fail("a whole value is stored in _" + strconv.Itoa(int(b)) + ", " + what(b))
 				}
 			}

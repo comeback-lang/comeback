@@ -1,0 +1,21 @@
+// A method with an `inout var` receiver of a function type does not implement one that
+// an interface lists as `inout`.
+package main
+
+type Gen mutating func() int
+
+func zero() int { return 0 }
+
+type Restarter interface {
+	inout Restart()
+}
+
+func (g inout var Gen) Restart() {
+	g = zero
+}
+
+func main() {
+	var g Gen = zero
+	var r Restarter = g
+	r.Restart()
+}

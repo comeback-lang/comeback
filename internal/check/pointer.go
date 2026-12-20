@@ -666,6 +666,12 @@ type wholeWrite struct {
 // is changed as a whole is remembered: what it may stand for is known when every
 // function has been checked (lentWholes).
 func (c *checker) lentInterface(node int32, x operand, doing string) bool {
+	if held, t, reached := c.heldHere(c.bare(node)); reached {
+		return c.heldWhole(node, held, t, doing)
+	}
+	if c.info.Types.CalledUnder(x.typ) {
+		return c.calledWhole(node, doing)
+	}
 	inner := c.bare(node)
 	if held, t, seen := c.seenHere(inner); seen {
 		c.lentSeen(node, held, t, doing)
@@ -709,6 +715,72 @@ func (c *checker) seenHere(node int32) (int32, types.Type, bool) {
 		}
 	}
 	return 0, types.Invalid, false
+}
+
+// heldHere reports whether an expression is what an assertion found as the type it
+// has, a slice or a function value, written where a place is asked for: `x.(T)` with
+// `&` in front of it or `or` behind it. It is the value that x holds, where it is,
+// and x may only lend that value. It returns x and the type T.
+func (c *checker) heldHere(node int32) (int32, types.Type, bool) {
+	T := &c.info.Types
+	for hops := 0; hops < 8 && node != 0; hops++ {
+		n := c.tree.Node(c.strip(node))
+		switch {
+		case n.Kind == syntax.NodeOr:
+			node = n.A
+		case n.Kind == syntax.NodeUnary && n.Op == syntax.And:
+			node = n.A
+		case n.Kind == syntax.NodeTypeAssert && n.B != 0:
+			t := c.info.TypeOf[n.B]
+			return n.A, t, t != types.Invalid && !T.IsDynamic(t) && (T.Under(t) == types.KindSlice || T.CalledUnder(t))
+		default:
+			return 0, types.Invalid, false
+		}
+	}
+	return 0, types.Invalid, false
+}
+
+// heldWhole checks a whole value given to what an assertion found as the type it has,
+// a slice or a function value, written where it is used: held is the value that was
+// asked. An interface value that only lends what it holds may hold a window, or a
+// function value that is lent to be called, and neither is replaced, given another
+// length or lent as a variable. A borrow of an interface type is remembered, as one
+// that is changed as a whole is (lentWholes).
+func (c *checker) heldWhole(node int32, held int32, t types.Type, doing string) bool {
+	inner := c.bare(held)
+	if c.tree.Node(inner).Kind != syntax.NodeIdent {
+		return false
+	}
+	obj := c.info.Ref[inner]
+	if obj == 0 {
+		return false
+	}
+	o := c.info.Objects[obj]
+	if !c.lender(obj) {
+		if o.Kind == ObjVar && o.Borrow && c.info.Types.IsDynamic(o.Type) {
+			c.wholes = append(c.wholes, wholeWrite{borrow: obj, node: node, doing: doing})
+		}
+		return false
+	}
+	name := "`" + o.Name + "`"
+	may := "a window of a slice that another variable owns, whose length is not its own"
+	if c.info.Types.CalledUnder(t) {
+		may = "a function value that is lent to be called, which nothing replaces"
+	}
+	d := diag.Diagnostic{
+		Code:    diag.WindowLength,
+		Message: "`&" + c.text(held) + ".(" + c.typeName(t) + ")` reaches what " + name + " holds, which " + name + " only lends, and cannot be " + doing,
+		Primary: diag.Label{Span: c.span(node), Text: "what " + name + " holds may be " + may},
+		Notes:   []string{"an interface value that is lent holds another value where it is. Reached as the type it has, that value is read, written in its parts and called, and it is not replaced or lent as a variable: whoever lent it may have lent a part of a slice, or a function value that is only lent to be called"},
+	}
+	if o.Param {
+		d.Related = []diag.Label{{Span: c.span(o.Ident), Text: name + " is an `inout` " + c.what(obj) + " of an interface type: it lends the caller's value, not the caller's variable"}}
+	} else {
+		d.Related = []diag.Label{{Span: c.span(o.Ident), Text: name + " lends what another value holds"}}
+	}
+	d.Help = c.storeHelp(held)
+	c.report(d)
+	return true
 }
 
 // lentSeen reports a whole value given to what an assertion found, seen as a set of
@@ -795,11 +867,11 @@ func (c *checker) lentWholes() {
 				if found != 0 {
 					break
 				}
-				if s == 0 || seen[s] || !T.IsDynamic(c.info.Objects[s].Type) {
+				if s == 0 || seen[s] || !(T.IsDynamic(c.info.Objects[s].Type) || T.CalledUnder(c.info.Objects[s].Type)) {
 					continue
 				}
 				seen[s] = true
-				if c.lender(s) {
+				if c.lender(s) || c.calledOnly(s) {
 					found = s
 					break
 				}
@@ -818,6 +890,10 @@ func (c *checker) lentWholes() {
 // holds: the variable lender, or the borrow through of it (0 when lender is written
 // itself).
 func (c *checker) lentWhole(node int32, through int32, lender int32, doing string) {
+	if c.calledOnly(lender) {
+		c.calledReplaced(node, through, lender, doing)
+		return
+	}
 	o := c.info.Objects[lender]
 	t := c.typeName(o.Type)
 	name := "`" + o.Name + "`"
@@ -871,6 +947,64 @@ func (c *checker) lentWhole(node int32, through int32, lender int32, doing strin
 		d.Help = []string{"to store another value, assign to `" + source + "` itself: `" + source + " = ...`"}
 	}
 	c.report(d)
+}
+
+// calledOnly reports whether a variable is a function value that is lent to be called:
+// an `inout` parameter or receiver of a function type that is not declared `inout
+// var`. The function calls it, which may change what it captured, and never puts
+// another function value in its place: the caller may have lent a value that borrows.
+func (c *checker) calledOnly(obj int32) bool {
+	if obj == 0 {
+		return false
+	}
+	o := c.info.Objects[obj]
+	return o.Kind == ObjVar && o.Param && o.Mode == types.ModeInout && !o.Whole && c.info.Types.CalledUnder(o.Type)
+}
+
+// calledWhole checks a place of a function type that is given a whole value, written
+// at node: a function value that is lent to be called is not replaced, and a borrow of
+// a function type that is changed as a whole is remembered, as one of an interface
+// type is (lentWholes).
+func (c *checker) calledWhole(node int32, doing string) bool {
+	inner := c.bare(node)
+	if c.tree.Node(inner).Kind != syntax.NodeIdent {
+		return false
+	}
+	obj := c.info.Ref[inner]
+	if obj == 0 {
+		return false
+	}
+	switch o := c.info.Objects[obj]; {
+	case c.calledOnly(obj):
+		c.calledReplaced(node, 0, obj, doing)
+		return true
+	case o.Kind == ObjVar && o.Borrow:
+		c.wholes = append(c.wholes, wholeWrite{borrow: obj, node: node, doing: doing})
+	}
+	return false
+}
+
+// calledReplaced reports a whole value given to a function value that is lent to be
+// called: the parameter lender, or the borrow through of it (0 when lender is written
+// itself). The word `var` is the way out, and is offered where the program compiles
+// with it.
+func (c *checker) calledReplaced(node int32, through int32, lender int32, doing string) {
+	o := c.info.Objects[lender]
+	name := "`" + o.Name + "`"
+	what := c.what(lender)
+	d := diag.Diagnostic{
+		Code:    diag.WindowLength,
+		Message: name + " is lent to be called, not as the caller's variable, and cannot be " + doing,
+		Primary: diag.Label{Span: c.span(node), Text: "this would put another function value in the caller's place"},
+		Related: []diag.Label{{Span: c.span(o.Ident), Text: name + " is an `inout` " + what + " of a function type: it is called, and is not replaced"}},
+		Notes:   []string{"an `inout` " + what + " of a function type lends the caller's function value to be called: a call may change what a `mutating func` captured, and the value stays the one the caller has. The caller may have lent a function value that borrows, as the result of a function with a `from` clause, which nothing may replace. A " + what + " that is declared `inout var` is the caller's variable, and takes another function value"},
+	}
+	if through != 0 {
+		b := c.info.Objects[through]
+		d.Message = "`" + b.Name + "` borrows " + name + ", which is lent to be called, not as the caller's variable, and cannot be " + doing
+		d.Related = append(d.Related, diag.Label{Span: c.span(b.Ident), Text: "`" + b.Name + "` is a borrow that can stand for " + name})
+	}
+	c.wantsVar(d, lender)
 }
 
 // swapCall checks `swap(&a, &b)`, which exchanges the values of two places.

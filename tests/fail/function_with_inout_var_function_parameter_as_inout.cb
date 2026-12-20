@@ -1,0 +1,19 @@
+// A function that takes a function value by `inout var` does not stand where one that
+// takes it by `inout` is asked for: whoever calls through that type may lend a
+// function value that is not the caller's to replace.
+package main
+
+type Gen mutating func() int
+
+func zero() int { return 0 }
+
+func reset(g inout var Gen) {
+	g = zero
+}
+
+func main() {
+	var edit func(g inout Gen) = reset
+	var g Gen = zero
+	edit(&g)
+	println(g())
+}

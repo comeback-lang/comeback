@@ -1,4 +1,4 @@
-error[E0820]: `inout var` is for a slice or an interface type, and `c` is a `Counter`
+error[E0820]: `inout var` is for a slice, an interface type or a function type, and `c` is a `Counter`
   at fail/inout_var_on_struct_receiver.cb:5:15
   |
 5 | func (c inout var Counter) Bump() {

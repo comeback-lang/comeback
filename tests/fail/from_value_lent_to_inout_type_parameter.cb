@@ -1,0 +1,29 @@
+// `inout T` is the caller's variable for every type argument, so a function value that
+// borrows is not lent to it.
+package main
+
+type Gen mutating func() int
+
+func zero() int { return 0 }
+
+type Tally struct {
+	n int
+}
+
+func (t inout Tally) Count() Gen from t {
+	return func() int {
+		t.n += 1
+		return t.n
+	}
+}
+
+func put[T any](x inout T, v sink T) {
+	x = v
+}
+
+func main() {
+	t := Tally{}
+	next := t.Count()
+	put(&next, zero)
+	println(next())
+}

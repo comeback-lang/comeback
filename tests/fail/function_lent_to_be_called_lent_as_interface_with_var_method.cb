@@ -1,0 +1,29 @@
+// A function value that is lent to be called is not lent on as an interface type that
+// lists a method as `inout var`: the method may replace the value.
+package main
+
+type Gen mutating func() int
+
+func zero() int { return 0 }
+
+type Resetter interface {
+	inout var Reset()
+}
+
+func (g inout var Gen) Reset() {
+	g = zero
+}
+
+func viaResetter(r inout Resetter) {
+	r.Reset()
+}
+
+func restart(g inout Gen) {
+	viaResetter(&g)
+}
+
+func main() {
+	var g Gen = zero
+	restart(&g)
+	println(g())
+}

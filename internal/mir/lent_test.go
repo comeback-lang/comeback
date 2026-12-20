@@ -180,6 +180,21 @@ const (
 func growers() (Program, types.Type) {
 	table := types.New()
 	ints := table.Slice(types.Int)
+	return growersOf(table, ints)
+}
+
+// callers builds the program of growers with a function type in the place of the
+// slice: fill takes its parameter by `inout var` and may replace the function value,
+// put is lent one to call it, and the local _1 of main holds a function value that
+// borrows.
+func callers() (Program, types.Type) {
+	table := types.New()
+	gen := table.Mutating(table.Func([]types.Type{}, []types.Mode{}, []bool{}, false, table.Tuple([]types.Type{types.Int})))
+	return growersOf(table, gen)
+}
+
+// growersOf builds the program of growers for one type of what is lent.
+func growersOf(table types.Table, ints types.Type) (Program, types.Type) {
 	spare := Stmt{Kind: StmtAssign, Rv: RvUse, Dest: LocalPlace(2), A: Int(0)}
 	body := func(name string, whole bool, captures int32) Func {
 		return Func{
@@ -267,13 +282,79 @@ func TestWindowIsNeverReplaced(t *testing.T) {
 		}, "a whole value is stored by main.put.func1 through _1, a window of a slice that another variable owns"},
 		{"the mark of `inout var` on a parameter that is only read", func(p *Program) {
 			p.Funcs[growFill].Locals[0].ReadOnly = true
-		}, "_0 is marked as the caller's variable, and is no parameter of a slice or an interface type that is lent for writing"},
+		}, "_0 is marked as the caller's variable, and is no parameter of a slice, an interface or a function type that is lent for writing"},
 		{"the mark of `inout var` on a local", func(p *Program) {
 			p.Funcs[growFill].Locals[1].Whole = true
 		}, "_1 is marked as the caller's variable, and is no parameter"},
 	}
 	for _, c := range cases {
 		p, _ := growers()
+		c.harm(&p)
+		problems := Verify(p)
+		found := false
+		for _, problem := range problems {
+			found = found || strings.Contains(problem, c.wants)
+		}
+		if !found {
+			t.Errorf("%s: the verifier says %q, want %q", c.name, problems, c.wants)
+		}
+	}
+}
+
+// TestLentFunctionIsNeverReplaced breaks the program of callers in one way at a time.
+// Each puts another function value in the place of one that is only lent to be called,
+// or of one that borrows: the caller may have lent a function value that lives beside
+// the places it refers to, and what replaces it, or takes it out, could keep it past
+// them. The checker reports such a program; the verifier must name each from MIR alone.
+func TestLentFunctionIsNeverReplaced(t *testing.T) {
+	sound, gen := callers()
+	if problems := Verify(sound); len(problems) != 0 {
+		t.Fatalf("the program of callers does not verify: %q", problems)
+	}
+	exchange := Stmt{Kind: StmtSwap, Dest: LocalPlace(0), Base: LocalPlace(1)}
+	lend := func(fn int32, local int32) Term {
+		return Term{Kind: TermCall, Func: fn, Args: []Arg{{Value: Copy(LocalPlace(local), gen), Pass: PassInout}}, Dests: []Place{}, Then: 1}
+	}
+	parameter := "main.put, the parameters: a whole value is stored through _0, a function value that is lent to be called"
+	cases := []struct {
+		name  string
+		harm  func(p *Program)
+		wants string
+	}{
+		{"an exchange with a parameter that is no `inout var`", func(p *Program) {
+			p.Funcs[growPut].Blocks[0].Stmts[0] = exchange
+		}, parameter},
+		{"the old value of such a parameter freed", func(p *Program) {
+			p.Funcs[growPut].Blocks[0].Stmts[0] = Stmt{Kind: StmtDrop, Base: LocalPlace(0)}
+		}, parameter},
+		{"such a parameter lent on to an `inout var` parameter", func(p *Program) {
+			p.Funcs[growPut].Blocks[0].Term = lend(growFill, 0)
+		}, parameter},
+		{"an exchange by a function literal that captured such a parameter", func(p *Program) {
+			p.Funcs[growLiteral].Blocks[0].Stmts[0] = exchange
+			p.Funcs[growPut].Blocks[0].Term = lend(growLiteral, 0)
+		}, parameter},
+		{"an exchange by a deferred function literal that captured such a parameter", func(p *Program) {
+			p.Funcs[growLiteral].Blocks[0].Stmts[0] = exchange
+			p.Funcs[growThunk].Blocks[0].Term = lend(growLiteral, 0)
+			p.Funcs[growPut].Blocks[0].Stmts[0] = Stmt{
+				Kind: StmtAssign, Rv: RvDefer, Dest: LocalPlace(3), Func: growThunk,
+				Args: []Operand{Copy(LocalPlace(0), gen)}, Passes: []PassKind{PassInout},
+			}
+		}, parameter},
+		{"a function value that borrows lent to an `inout var` parameter", func(p *Program) {
+			p.Funcs[growMain].Blocks[1].Term.Func = growFill
+		}, "_1, a function value that borrows, is lent to a call as the caller's variable"},
+		{"an exchange by a function literal that captured a function value that borrows", func(p *Program) {
+			p.Funcs[growLiteral].Blocks[0].Stmts[0] = exchange
+			p.Funcs[growMain].Blocks[1].Term.Func = growLiteral
+		}, "a whole value is stored by main.put.func1 through _1, a function value that borrows"},
+		{"an exchange with a function value that borrows", func(p *Program) {
+			p.Funcs[growMain].Blocks[1].Stmts[0] = Stmt{Kind: StmtSwap, Dest: LocalPlace(1), Base: LocalPlace(0)}
+		}, "a whole value is stored in _1, a function value that borrows"},
+	}
+	for _, c := range cases {
+		p, _ := callers()
 		c.harm(&p)
 		problems := Verify(p)
 		found := false
@@ -465,11 +546,15 @@ func TestLentInterfaceIsNeverAskedToGrow(t *testing.T) {
 // TestSliceHeldByLentInterfaceIsNeverReplaced checks rule 7: a slice that a borrow
 // reaches inside an interface value which only lends what it holds may be a window, so
 // it is not lent as the variable that owns the slice. The same borrow of what an
-// interface value owns is fine.
+// interface value owns is fine. A function value that is reached that way may be one
+// that is only lent to be called, and is held to the same.
 func TestSliceHeldByLentInterfaceIsNeverReplaced(t *testing.T) {
-	build := func(lent bool) []string {
+	build := func(lent bool, called bool) []string {
 		table := types.New()
 		ints := table.Slice(types.Int)
+		if called {
+			ints = table.Mutating(table.Func([]types.Type{}, []types.Mode{}, []bool{}, false, table.Tuple([]types.Type{types.Int})))
+		}
 		any := table.Interface([]types.IMethod{}, []types.Type{})
 		fill := Func{
 			Name:   "main.fill",
@@ -499,16 +584,18 @@ func TestSliceHeldByLentInterfaceIsNeverReplaced(t *testing.T) {
 		return Verify(Program{Types: table, File: source.New("held.cb", ""), Funcs: []Func{fill, through}, Globals: []Global{}, Start: []int32{}, Main: 1})
 	}
 	wants := "a whole value is stored through _0, an interface value that lends what the caller's value holds"
-	found := false
-	for _, problem := range build(true) {
-		found = found || strings.Contains(problem, wants)
-	}
-	if !found {
-		t.Errorf("a slice held by a lent interface value is lent as the variable that owns it: the verifier says %q, want %q", build(true), wants)
-	}
-	for _, problem := range build(false) {
-		if strings.Contains(problem, "an interface value that lends") {
-			t.Errorf("a slice held by an interface value that owns it: %q", problem)
+	for _, called := range []bool{false, true} {
+		found := false
+		for _, problem := range build(true, called) {
+			found = found || strings.Contains(problem, wants)
+		}
+		if !found {
+			t.Errorf("what a lent interface value holds is lent as the caller's variable (a function value: %v): the verifier says %q, want %q", called, build(true, called), wants)
+		}
+		for _, problem := range build(false, called) {
+			if strings.Contains(problem, "an interface value that lends") {
+				t.Errorf("what an interface value owns, lent as a variable (a function value: %v): %q", called, problem)
+			}
 		}
 	}
 }

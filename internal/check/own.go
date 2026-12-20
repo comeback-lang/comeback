@@ -90,7 +90,7 @@ func (c *checker) wholeSlice(t types.Type, what string, name string, from int, t
 		c.wholesAsked = append(c.wholesAsked, wholeAsked{t: t, what: what, name: name, from: from, to: to})
 		return true
 	}
-	if T.Under(t) == types.KindSlice || T.LendsUnder(t) {
+	if T.Under(t) == types.KindSlice || T.LendsUnder(t) || T.CalledUnder(t) {
 		return true
 	}
 	at := c.varSpan(from, to)
@@ -101,7 +101,7 @@ func (c *checker) wholeSlice(t types.Type, what string, name string, from int, t
 	}
 	d := diag.Diagnostic{
 		Code:    diag.VarNotSlice,
-		Message: "`inout var` is for a slice or an interface type, and " + subject + " is " + c.a(t),
+		Message: "`inout var` is for a slice, an interface type or a function type, and " + subject + " is " + c.a(t),
 		Primary: diag.Label{Span: word, Text: "`inout` lends the variable already"},
 		Notes:   []string{"`inout` lends a value of any other type as the variable that holds it, and the function may assign it as a whole. A slice and an interface value need `var` for that: an `inout` slice without it is a window, which may be a part of the caller's slice, and an `inout` interface value without it holds the caller's value where it is, which may be of any type that implements the interface"},
 		Fixes:   []diag.Fix{{Span: at, Replacement: "", Text: "remove `var`"}},
@@ -110,7 +110,7 @@ func (c *checker) wholeSlice(t types.Type, what string, name string, from int, t
 		// A type parameter whose set has no one underlying type: `inout` lends the
 		// variable whatever the type stands for, a slice included.
 		name := c.typeName(t)
-		d.Message = "`inout var` is for a type that is known to be a slice or an interface type, and " + subject + " is " + c.a(t)
+		d.Message = "`inout var` is for a type that is known to be a slice, an interface type or a function type, and " + subject + " is " + c.a(t)
 		d.Notes = []string{"`inout " + name + "` lends the variable for every type `" + name + "` may stand for, and the function may assign it as a whole: a caller with a slice lends the variable that owns it, as `inout var` asks for a slice type that is written out", "only a type parameter whose constraint gives every type one underlying type that is a slice, as `~[]int` does, has the two forms of a slice: `inout` for a window and `inout var` for the variable"}
 		if label, ok := c.declaredParam(t); ok {
 			d.Related = append(d.Related, label)
@@ -118,7 +118,7 @@ func (c *checker) wholeSlice(t types.Type, what string, name string, from int, t
 	}
 	if T.IsUnion(t) {
 		// A closed union is written as an interface and held as a value.
-		d.Message = "`inout var` is for a slice or an interface type, and " + subject + " is " + c.a(t) + ", which is a closed union"
+		d.Message = "`inout var` is for a slice, an interface type or a function type, and " + subject + " is " + c.a(t) + ", which is a closed union"
 		d.Notes = []string{"a value of a closed union is kept in the variable itself, as a struct is: `inout` lends that variable, and the function may assign it as a whole. Every other interface type is different: a caller may lend a value of any type that fits it, so `var` is what asks for a variable of the interface type itself"}
 	}
 	c.report(d)
@@ -1282,6 +1282,14 @@ func (c *checker) lend(x *operand, t types.Type, context string, decl int32) {
 				return
 			}
 		}
+		if m, grows := T.GrowsThrough(t); grows && T.CalledUnder(x.typ) {
+			// A method of the interface may replace the value, and a function value
+			// that is lent to be called is not replaced.
+			if c.lentInterface(inner, *x, "lent as a `"+c.typeName(t)+"`, which lists `"+m.Name+"` as `inout var`") {
+				x.mode = modeInvalid
+				return
+			}
+		}
 		c.info.Conv[node] = c.steps(w.steps, x.typ)
 	case w.state == wayFound && len(w.steps) == 1 && w.steps[0].Kind == ConvFunc:
 		// The function could store in the variable a function that grows its
@@ -1365,6 +1373,10 @@ func (c *checker) ranged(root int32) bool {
 func (c *checker) lentTo(x *operand, param int32, context string, decl int32) {
 	T := &c.info.Types
 	o := c.info.Objects[param]
+	if o.Type != types.Invalid && T.CalledUnder(o.Type) {
+		c.calledTo(x, param)
+		return
+	}
 	if o.Type != types.Invalid && o.Whole && T.LendsUnder(o.Type) {
 		c.lentVariable(x, param, context, decl)
 		return
@@ -1375,6 +1387,12 @@ func (c *checker) lentTo(x *operand, param int32, context string, decl int32) {
 	if !o.Whole && c.ranged(x.root) {
 		if _, seen := c.loopLent[param]; !seen {
 			c.loopLent[param] = c.span(x.node)
+		}
+	}
+	if o.Whole {
+		if held, t, reached := c.heldHere(c.bare(c.operandOf(x.node))); reached && c.heldWhole(c.operandOf(x.node), held, t, "lent as the variable that owns the slice") {
+			x.mode = modeInvalid
+			return
 		}
 	}
 	if !x.window || c.standsAt(x.node) {
@@ -1402,6 +1420,47 @@ func (c *checker) lentTo(x *operand, param int32, context string, decl int32) {
 	}
 	c.wholeNeeded(*x, c.operandOf(x.node), context+" is `inout var`", declared, "a function that only writes elements needs no `var`: "+context+" can then be declared `inout`, and takes a window")
 	x.mode = modeInvalid
+}
+
+// calledTo checks a function value that is lent for writing against the parameter it
+// goes to. A parameter that is declared `inout var` takes the variable that holds the
+// value, which a function value that is itself only lent to be called is not. One
+// without the word takes any function value; what a `var` parameter would not take is
+// remembered, so that no message offers the word for a parameter with such a caller.
+func (c *checker) calledTo(x *operand, param int32) {
+	o := c.info.Objects[param]
+	inner := c.operandOf(x.node)
+	if o.Whole {
+		if c.lentInterface(inner, *x, "lent as the variable that holds it") {
+			x.mode = modeInvalid
+		}
+		return
+	}
+	c.noteCalled(param, len(x.lenders) > 0, inner, x.node)
+}
+
+// noteCalled remembers, for a parameter or receiver of a function type that is lent
+// to be called, a use that lends it what the word `var` would not take as it is: a
+// function value that borrows, one that is itself lent to be called, a borrow, or a
+// local that holds a function literal or a method value, which borrows what it
+// captured for as long as it is only called.
+func (c *checker) noteCalled(param int32, borrows bool, inner int32, at int32) {
+	if param == 0 {
+		return
+	}
+	found := borrows
+	if id := c.bare(inner); c.tree.Node(id).Kind == syntax.NodeIdent {
+		if obj := c.info.Ref[id]; obj != 0 {
+			o := c.info.Objects[obj]
+			found = found || c.calledOnly(obj) || len(o.Lenders) > 0 || o.Borrow || o.Lit != 0 || o.Bound != 0
+		}
+	}
+	if !found {
+		return
+	}
+	if _, seen := c.calledLent[param]; !seen {
+		c.calledLent[param] = c.span(at)
+	}
 }
 
 // lentVariable checks what is lent to a parameter of an interface type that is declared

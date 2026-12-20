@@ -1,8 +1,8 @@
 error[E0803]: `Reset` changes its receiver, and `Editor(f)` would lend `f` for writing as an `Editor`, which it is not
   at fail/inout_method_on_function_seen_as_inout_var.cb:27:2
    |
-15 | func (e inout Editor) Reset() {
-   |               ~~~~~~ `Reset` takes its receiver by `inout`
+15 | func (e inout var Editor) Reset() {
+   |                   ~~~~~~ `Reset` takes its receiver by `inout var`
   ...
 27 |     Editor(f).Reset()
    |     ^^^^^^^^^ `f` is a `func(_ inout []int)`, and there it could be given a function that takes its parameter by `inout var`

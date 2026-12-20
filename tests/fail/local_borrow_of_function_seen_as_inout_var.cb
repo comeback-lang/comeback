@@ -12,7 +12,7 @@ func push(s inout var []int) {
 	s = append(s, 9)
 }
 
-func swapIn(e inout Editor) {
+func swapIn(e inout var Editor) {
 	e = push
 }
 

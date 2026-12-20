@@ -440,7 +440,15 @@ func (t Table) ReadsFor(from Type, mode Mode, to Type) bool {
 // The same holds for an interface type: `inout` alone lends the caller's value under
 // the interface, and `inout var` the caller's variable.
 func (t Table) WholeFor(from Type, mode Mode, to Type) bool {
-	return mode == ModeInout && t.types[from].kind == KindParam && t.Under(from) == KindParam && (t.Under(to) == KindSlice || t.LendsUnder(to))
+	return mode == ModeInout && t.types[from].kind == KindParam && t.Under(from) == KindParam && (t.Under(to) == KindSlice || t.LendsUnder(to) || t.CalledUnder(to))
+}
+
+// CalledUnder reports whether an `inout` parameter of type x is lent a function value
+// to call, and not the variable that holds it: x is a function type. The function may
+// call the value, which changes what a `mutating func` captured, and it never puts
+// another function value in its place unless the parameter is declared `inout var`.
+func (t Table) CalledUnder(x Type) bool {
+	return x != Invalid && t.Under(x) == KindFunc
 }
 
 // LendsUnder reports whether an `inout` parameter of type x is lent the caller's value

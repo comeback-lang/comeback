@@ -239,7 +239,20 @@ func (c *checker) argumentsFor(node int32, fi int32, infer bool, written []types
 	later := []int{}
 	for i := 0; i < nargs; i++ {
 		if arg := c.tree.ListAt(n.B, i); c.isBorrow(arg) {
+			if nparams > 0 {
+				at := f.Params[min(i, nparams-1)]
+				if p := c.info.Objects[at]; p.Mode == types.ModeInout && !p.Whole && T.CalledUnder(p.Type) {
+					// A function value that is lent to be called, and never replaced:
+					// one that borrows may stand there.
+					c.expect(c.operandOf(arg), useLent)
+				} else if p.Mode == types.ModeInout {
+					// Lent as the variable that holds it: the words for a function
+					// value that borrows, which is no such variable.
+					c.varArg, c.varParam = c.strip(c.operandOf(arg)), at
+				}
+			}
 			args = append(args, c.borrowed(arg))
+			c.useNode, c.varArg, c.varParam = 0, 0, 0
 		} else {
 			if nparams > 0 {
 				// A function passed for a parameter in the default mode is lent for the

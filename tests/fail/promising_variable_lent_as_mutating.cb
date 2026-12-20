@@ -4,7 +4,7 @@ type Box struct {
 	f func() int
 }
 
-func set(dst inout mutating func() int) {
+func set(dst inout var mutating func() int) {
 	n := 0
 	dst = func() int {
 		n++

@@ -153,7 +153,7 @@ func (c *checker) selector(node int32) operand {
 			c.cleanupUsed(node, x, sel)
 			return invalid()
 		}
-		if lend && !c.lentToMethod(n.A, &x, sel.Method.Mode, sel.Method.Func) {
+		if lend && !c.lentToMethod(n.A, &x, sel.Method.Mode, sel.Method.Whole, sel.Method.Func) {
 			return invalid()
 		}
 		declared := c.info.Funcs[sel.Method.Func]
@@ -227,7 +227,7 @@ func (c *checker) selector(node int32) operand {
 			// Which methods the call may reach is known when the whole file is checked.
 			c.dynamicCalls = append(c.dynamicCalls, dynamicCall{from: c.depends, iface: x.typ, name: name, pkg: sel.Pkg})
 		}
-		if lend && !c.lentToMethod(n.A, &x, sel.Asked.Mode, sel.Asked.Func) {
+		if lend && !c.lentToMethod(n.A, &x, sel.Asked.Mode, sel.Asked.Whole, sel.Asked.Func) {
 			return invalid()
 		}
 		// A method that the interface lists as `inout` changes what the value holds:
@@ -584,6 +584,10 @@ func (c *checker) receiver(node int32, x operand, sel types.Selection) bool {
 		return false
 	case x.window && c.info.Types.Under(x.typ) == types.KindSlice && sel.Method.Mode == types.ModeSink:
 		c.noWindow(x, "consumed by `"+name+"`")
+		return false
+	case sel.Method.Whole && c.info.Types.CalledUnder(x.typ) && c.lentInterface(n.A, x, "lent as the variable that holds it to `"+name+"`"):
+		// The method may put another function value in the place of its receiver,
+		// and the function value is only lent to be called.
 		return false
 	case x.window && c.info.Types.Under(x.typ) == types.KindSlice && sel.Method.Whole && !c.standsAt(n.A):
 		// The method may grow its receiver, and a window cannot grow.

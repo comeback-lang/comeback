@@ -1,4 +1,4 @@
-error[E0820]: `inout var` is for a slice or an interface type, and `s` is a `Size`, which is a closed union
+error[E0820]: `inout var` is for a slice, an interface type or a function type, and `s` is a `Size`, which is a closed union
   at fail/inout_var_on_union_parameter.cb:10:20
    |
 10 | func reset(s inout var Size) {

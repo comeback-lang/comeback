@@ -1,0 +1,17 @@
+// `replace` would put another function value in the place of one that is lent to be
+// called.
+package main
+
+type Gen mutating func() int
+
+func zero() int { return 0 }
+
+func renew(g inout Gen) Gen {
+	return replace(&g, zero)
+}
+
+func main() {
+	var g Gen = zero
+	old := renew(&g)
+	println(old(), g())
+}

@@ -3041,6 +3041,14 @@ func (c *staleCheck) termStep(t Term, edge func(to int32)) {
 				// captured is the variable itself.
 				if c.isSlice(arg.Value.Place) && i >= captures && !c.wholeArg(t, i) {
 					c.change(arg.Value.Place, []Proj{anyIndex()}, -1)
+				} else if i >= captures && c.p.Types.CalledUnder(arg.Value.Type) && !c.wholeArg(t, i) {
+					// A function value that is lent to be called and never replaced
+					// (the function that is called is held to that where its own
+					// parameters are checked, in lends): a call of it writes what
+					// the value writes, and nothing more.
+					if Mutates(c.p, c.f, arg.Value) {
+						c.called(arg.Value.Place)
+					}
 				} else {
 					c.change(arg.Value.Place, []Proj{}, -1)
 				}

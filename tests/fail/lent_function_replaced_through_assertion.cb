@@ -1,0 +1,26 @@
+// An interface value that is lent may hold a function value that is only lent to be
+// called. Reached as the type it has, with an assertion written where it is used, that
+// value is called, and is not lent as the variable that holds it.
+package main
+
+type Gen mutating func() int
+
+func zero() int { return 0 }
+
+func reset(g inout var Gen) {
+	g = zero
+}
+
+func viaAny(a inout any) {
+	reset(&a.(Gen) or { return })
+}
+
+func mid(g inout Gen) {
+	viaAny(&g)
+}
+
+func main() {
+	var g Gen = zero
+	mid(&g)
+	println(g())
+}

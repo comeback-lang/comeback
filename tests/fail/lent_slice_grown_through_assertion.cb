@@ -1,0 +1,20 @@
+// An interface value that is lent may hold a window. Reached as the slice it is, with an
+// assertion written where it is used, it is not lent as the variable that owns the
+// slice.
+package main
+
+type Ints []int
+
+func grow(xs inout var Ints) {
+	xs = append(xs, 1)
+}
+
+func viaAny(a inout any) {
+	grow(&a.(Ints) or { return })
+}
+
+func main() {
+	xs := Ints{1, 2, 3}
+	viaAny(&xs[1:])
+	println(len(xs))
+}

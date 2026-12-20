@@ -1,0 +1,21 @@
+// A function value that is lent to be called is not lent on to a parameter that is
+// declared `inout var`, which may replace it.
+package main
+
+type Gen mutating func() int
+
+func zero() int { return 0 }
+
+func reset(g inout var Gen) {
+	g = zero
+}
+
+func restart(g inout Gen) {
+	reset(&g)
+}
+
+func main() {
+	var g Gen = zero
+	restart(&g)
+	println(g())
+}

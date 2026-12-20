@@ -527,21 +527,30 @@ func (c *checker) canBeWhole(obj int32) bool {
 	if _, lent := c.windowLent[obj]; lent {
 		return false
 	}
+	if _, lent := c.calledLent[obj]; lent {
+		return false
+	}
 	if _, lent := c.loopLent[obj]; lent {
 		return false
 	}
 	if _, kept := c.kept[obj]; kept {
 		return false
 	}
-	if f.Method {
-		for _, g := range c.info.Funcs {
-			if g.Abstract && !g.Value && g.Name == f.Name {
-				return false
-			}
-		}
+	if f.Method && c.listsMethod(f.Name) {
+		return false
 	}
 	_, alone, _ := c.modeOf(obj)
 	return alone
+}
+
+// listsMethod reports whether an interface of the program lists a method of a name.
+func (c *checker) listsMethod(name string) bool {
+	for _, g := range c.info.Funcs {
+		if g.Abstract && !g.Value && g.Name == name {
+			return true
+		}
+	}
+	return false
 }
 
 // wantedVars reports the messages that were held back, each with the first way out:
@@ -560,6 +569,19 @@ func (c *checker) wantedVars() {
 		what := c.what(w.obj)
 		at, _, written := c.modeOf(w.obj)
 		switch {
+		case c.info.Types.CalledUnder(o.Type) && at != 0 && c.canBeWhole(w.obj):
+			d.Fixes = append(d.Fixes, diag.Fix{Span: source.Span{Start: at, End: at}, Replacement: " var", Text: "declare the " + what + " `inout var`: it is then lent the variable that holds the function value"})
+		case c.info.Types.CalledUnder(o.Type):
+			help := []string{"declare the " + what + " `" + o.Name + " inout var " + written + "`, and lend it a variable that holds the function value at every call"}
+			if lent, ok := c.calledLent[w.obj]; ok {
+				d.Related = append(d.Related, diag.Label{Span: lent, Text: "`" + o.Name + "` is lent a function value here that borrows, or is itself only lent, which an `inout var` " + what + " does not take as it is"})
+			} else if f := c.info.Funcs[o.Func]; o.Func >= 0 && c.asValue[o.Func] {
+				help[0] += "; `" + f.Name + "` is also used as a function value, and the function type it is used as has to say `inout var` too"
+			} else if o.Func >= 0 && f.Method && c.listsMethod(f.Name) {
+				help[0] += "; an interface that lists `" + f.Name + "` has to say `inout var` there too"
+			}
+			help = append(help, d.Help...)
+			d.Help = help
 		case at != 0 && c.canBeWhole(w.obj):
 			d.Fixes = append(d.Fixes, diag.Fix{Span: source.Span{Start: at, End: at}, Replacement: " var", Text: "declare the " + what + " `inout var`: it is then lent the variable that owns the slice"})
 		default:

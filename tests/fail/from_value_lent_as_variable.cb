@@ -1,0 +1,29 @@
+// A function value that borrows is not lent to a parameter that is declared `inout
+// var`: the function may put another value in its place.
+package main
+
+type Gen mutating func() int
+
+func zero() int { return 0 }
+
+type Tally struct {
+	n int
+}
+
+func (t inout Tally) Count() Gen from t {
+	return func() int {
+		t.n += 1
+		return t.n
+	}
+}
+
+func reset(g inout var Gen) {
+	g = zero
+}
+
+func main() {
+	t := Tally{}
+	next := t.Count()
+	reset(&next)
+	println(next())
+}

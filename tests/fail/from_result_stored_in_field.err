@@ -7,7 +7,7 @@ error[E0804]: `s.All()` borrows from `s`, and cannot be stored or given away
 67 |     h := Holder{seq: s.All()}
    |                      ^^^^^^^ this function value borrows from `s`
    |
-note: a function value that borrows is ranged over, called, passed for a function parameter or a receiver in the default mode, held in a new local variable, or given to a function whose `from` clause takes it over. It is never stored in a field, an element, a package variable, an interface value or an optional, and never given away otherwise: it must not outlive what it borrows from
+note: a function value that borrows is ranged over, called, passed for a function parameter or a receiver in the default mode, lent to one that is `inout` without `var`, held in a new local variable, or given to a function whose `from` clause takes it over. It is never stored in a field, an element, a package variable, an interface value or an optional, and never given away otherwise: it must not outlive what it borrows from
 help: to keep the items, gather them into a slice of their own while what they are read from is there: `for v := range s.All() { items = append(items, v) }`
 
 cb: found 1 error; run `cb explain E0804` to read more about it

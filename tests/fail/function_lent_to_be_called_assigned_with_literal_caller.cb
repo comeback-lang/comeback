@@ -1,0 +1,22 @@
+// A caller lends a local that holds a function literal, which borrows what it captured
+// for as long as it is only called. Lent to an `inout var` parameter the literal would
+// own a copy of `sum`, and the read after it would be refused: no edit is offered.
+package main
+
+type Gen mutating func() int
+
+func zero() int { return 0 }
+
+func restart(g inout Gen) {
+	g = zero
+}
+
+func main() {
+	sum := 0
+	var add Gen = func() int {
+		sum += 5
+		return sum
+	}
+	restart(&add)
+	println(sum)
+}

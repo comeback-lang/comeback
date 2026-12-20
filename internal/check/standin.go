@@ -342,10 +342,10 @@ func (c *checker) stubMethod(standIn types.Type, asked types.IMethod, gfi int32)
 	f.Abstract, f.Value = false, false
 	f.Pkg, f.File, f.Decl = g.Pkg, g.File, g.Decl
 	f.Name, f.Method, f.RecvType = asked.Name, true, standIn
-	// `inout var` is for a receiver that is a slice or an interface value: a method of
-	// any other type that is declared `inout` stands where one listed as `inout var`
-	// is asked for.
-	whole := asked.Whole && (T.Under(standIn) == types.KindSlice || T.LendsUnder(standIn))
+	// `inout var` is for a receiver that is a slice, an interface value or a function
+	// value: a method of any other type that is declared `inout` stands where one
+	// listed as `inout var` is asked for.
+	whole := asked.Whole && (T.Under(standIn) == types.KindSlice || T.LendsUnder(standIn) || T.CalledUnder(standIn))
 	f.Recv = c.add(Object{Kind: ObjVar, Type: standIn, Func: fi, Param: true, Mode: asked.Mode, Whole: whole, state: resolved})
 	f.StandIn = StandInReached
 	o := c.info.Objects[f.Object]

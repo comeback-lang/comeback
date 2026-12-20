@@ -1,0 +1,15 @@
+error[E0806]: `g` is lent to be called, not as the caller's variable, and cannot be given another value
+  at fail/function_receiver_lent_to_be_called_assigned_with_borrowing_caller.cb:21:2
+   |
+20 | func (g inout Gen) Restart() {
+   |       ~ `g` is an `inout` receiver of a function type: it is called, and is not replaced
+21 |     g = zero
+   |     ^ this would put another function value in the caller's place
+  ...
+27 |     next.Restart()
+   |     ~~~~ `g` is lent a function value here that borrows, or is itself only lent, which an `inout var` receiver does not take as it is
+   |
+note: an `inout` receiver of a function type lends the caller's function value to be called: a call may change what a `mutating func` captured, and the value stays the one the caller has. The caller may have lent a function value that borrows, as the result of a function with a `from` clause, which nothing may replace. A receiver that is declared `inout var` is the caller's variable, and takes another function value
+help: declare the receiver `g inout var Gen`, and lend it a variable that holds the function value at every call
+
+cb: found 1 error; run `cb explain E0806` to read more about it

@@ -28,6 +28,8 @@ What it brought:
 * `inout var` on a parameter of an interface type, which is lent the caller's variable, so
   the function may put a value of another type in it. A method that takes a parameter by
   `inout` implements an interface method that lists it as `inout var`.
+* `inout` and `inout var` on a parameter of a function type. The first is lent a function
+  value to call it, the second the caller's variable, whose function value it may replace.
 * Results as type arguments. `R returnable` stands for `int`, for `int?`, for
   `int ! error` or for `! error`, so a function that returns what another function
   returns is written once.
@@ -288,6 +290,72 @@ help: say in the type that the function may change what it captured
 
 cb: found 1 error; run `cb explain E0402` to read more about it
 ```
+
+A call through a `mutating func` changes what the function captured, so a function that
+calls one it is lent takes it with `inout`, and the caller writes `&`. Such a parameter
+or receiver is lent the function value to call it, and the value is never replaced by
+another: it is not assigned, and neither `swap` nor `replace` is given it. So every
+function value can be lent to it, also one that borrows what it captured. A function that
+puts another function value in the caller's variable says so with `inout var`, and is
+lent a variable whose function value owns what it captured.
+
+```go
+package main
+
+type Gen mutating func() int
+
+// g is lent to be called: the calls change what it captured, and g stays the function
+// value that the caller has.
+func skip(g inout Gen, n int) {
+	for i := 0; i < n; i++ {
+		g()
+	}
+}
+
+func zero() int { return 0 }
+
+// With var, g is the caller's variable, and takes another function value.
+func reset(g inout var Gen) {
+	g = zero
+}
+
+// A function value that owns its count.
+func counter(start int) Gen {
+	n := start
+	return func() int {
+		n++
+		return n
+	}
+}
+
+func main() {
+	// This literal borrows sum: it is lent to skip, and sum is read after it.
+	sum := 0
+	var add Gen = func() int {
+		sum += 5
+		return sum
+	}
+	skip(&add, 3)
+	println(sum)
+
+	next := counter(10)
+	skip(&next, 2)
+	println(next())
+	reset(&next)
+	println(next())
+}
+```
+
+```
+$ cb run lentcalls.cb
+15
+13
+0
+```
+
+Written `reset(&add)`, the last program is rejected: a literal that is lent as a variable
+may be kept by whatever replaces it, so it would hold a copy of `sum`, and the `sum` that
+`main` prints would never change.
 
 ## Lending a variable of an interface type
 
@@ -733,7 +801,9 @@ barbara
 A value that borrows is ranged over, called, lent to a function parameter in the default
 mode, given to an adapter, and held in a new local variable, from which it moves to
 another new one. A method of its type is called on it where the method takes its receiver
-in the default mode. It is never stored in a field, an element, a package variable, an
+in the default mode. With `&` it is lent to an `inout` parameter or receiver of its type,
+which calls it and never replaces it, and not to one that is declared `inout var`. It is
+never stored in a field, an element, a package variable, an
 interface value or an optional, never assigned to a variable that exists, and never
 captured by a function literal that escapes: it must not outlive what it borrows from. A
 source that no variable holds, such as the result of a call, lives to the end of its

@@ -1,0 +1,21 @@
+// A method whose receiver is declared `inout var` is not called on a function value
+// that is lent to be called.
+package main
+
+type Gen mutating func() int
+
+func zero() int { return 0 }
+
+func (g inout var Gen) Reset() {
+	g = zero
+}
+
+func restart(g inout Gen) {
+	g.Reset()
+}
+
+func main() {
+	var g Gen = zero
+	restart(&g)
+	println(g())
+}

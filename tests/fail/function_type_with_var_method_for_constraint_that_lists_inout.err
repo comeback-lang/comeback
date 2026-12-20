@@ -1,0 +1,21 @@
+error[E1403]: `Gen` does not satisfy `Restarter`: it has the method `Restart` with an `inout var` receiver, and the interface lists `Restart` as `inout`, which lends the function value to be called
+  at fail/function_type_with_var_method_for_constraint_that_lists_inout.cb:23:8
+   |
+ 9 | func (g inout var Gen) Restart() {
+   |      ~~~~~~~~~~~~~~~~~ `Restart` takes its receiver by `inout var`: it may put another function value in its place
+  ...
+14 |     inout Restart()
+   |     ~~~~~~~~~~~~~~~ the interface asks for `inout Restart()`
+  ...
+17 | func again[R Restarter](r inout R) {
+   |            ~ `R` is declared here, with the constraint `Restarter`
+  ...
+23 |     again(&g)
+   |           ^^ the type argument for `R`
+   |
+note: a method with an `inout var` receiver may give the variable it is called on another function value; a method listed as `inout M()` is lent the function value to call it, and never replaces it. A method listed as `inout var M()` gets the variable
+note: `R` is `Gen` in this call: cb worked it out from this argument
+help: to let the method replace the value through the interface, list it as `inout var Restart()` in `Restarter`
+help: or declare the receiver of `Restart` `inout`, without `var`, when the method only calls the function value
+
+cb: found 1 error; run `cb explain E1403` to read more about it

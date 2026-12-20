@@ -350,7 +350,7 @@ type lender struct {
 }
 
 // carriedNote says where a function value that borrows may stand.
-const carriedNote = "a function value that borrows is ranged over, called, passed for a function parameter or a receiver in the default mode, held in a new local variable, or given to a function whose `from` clause takes it over. It is never stored in a field, an element, a package variable, an interface value or an optional, and never given away otherwise: it must not outlive what it borrows from"
+const carriedNote = "a function value that borrows is ranged over, called, passed for a function parameter or a receiver in the default mode, lent to one that is `inout` without `var`, held in a new local variable, or given to a function whose `from` clause takes it over. It is never stored in a field, an element, a package variable, an interface value or an optional, and never given away otherwise: it must not outlive what it borrows from"
 
 // placeRoot returns the variable that the place written at node is rooted at. ok is
 // false for everything that is no place of a variable: the result of a call, a
@@ -546,12 +546,17 @@ func (c *checker) carriedAt(node int32, x *operand, use uint8) {
 //
 // mode is that of the receiver and fi the method: one that is declared, or one that an
 // interface or a constraint lists, which a value of a type parameter is called with.
-func (c *checker) lentToMethod(node int32, x *operand, mode types.Mode, fi int32) bool {
-	if mode == types.ModeDefault {
+func (c *checker) lentToMethod(node int32, x *operand, mode types.Mode, whole bool, fi int32) bool {
+	if mode == types.ModeDefault || (mode == types.ModeInout && !whole && c.info.Types.CalledUnder(x.typ)) {
+		// An `inout` receiver of a function type without `var` is lent the value to
+		// call it, and never replaces it.
+		if mode == types.ModeInout && fi >= 0 && int(fi) < len(c.info.Funcs) {
+			c.noteCalled(c.info.Funcs[fi].Recv, len(x.lenders) > 0, node, node)
+		}
 		return true
 	}
 	if len(x.lenders) > 0 {
-		c.carriedToMethod(node, *x, mode, fi)
+		c.carriedToMethod(node, *x, mode, whole, fi)
 		x.mode = modeInvalid
 		return false
 	}
@@ -569,12 +574,16 @@ func (c *checker) lentToMethod(node int32, x *operand, mode types.Mode, fi int32
 
 // carriedToMethod reports a function value that borrows, written at node, as what a
 // method with an `inout` or a `sink` receiver is called on.
-func (c *checker) carriedToMethod(node int32, x operand, recv types.Mode, fi int32) {
+func (c *checker) carriedToMethod(node int32, x operand, recv types.Mode, whole bool, fi int32) {
 	f := c.info.Funcs[fi]
 	text := "`" + c.text(node) + "`"
 	what := c.borrowedFrom(x.lenders)
 	mode, does := "`inout`", "may put another function value in its place"
 	help := "a function with a parameter in the default mode may call what it is passed, also where the type is a `mutating func`: write `" + f.Name + "` as such a function, and pass " + text + " to it"
+	if whole {
+		mode = "`inout var`"
+		help = "a method that calls its receiver and never replaces it needs no `var`: with the receiver declared `inout`, `" + f.Name + "` is called on " + text
+	}
 	if recv == types.ModeSink {
 		mode, does = "`sink`", "takes it over, and may keep it for longer than what it borrows from is there"
 		help = "a function takes such a value over only where its `from` clause names the parameter, and then returns what borrows as the value did; a function with a parameter in the default mode is lent it. Write `" + f.Name + "` as one of the two, and pass " + text + " to it"
@@ -647,6 +656,10 @@ func (c *checker) carriedKept(node int32, x operand) {
 		Notes:   []string{carriedNote},
 		Help:    []string{"to keep the items, gather them into a slice of their own while what they are read from is there: `for v := range " + c.text(node) + " { items = append(items, v) }`"},
 	}
+	if x.typ == types.Invalid || !c.rangeable(T.Underlying(x.typ)) {
+		// No sequence: a function value of another shape, which is called.
+		d.Help = []string{"to keep what it computes, call it while what it borrows from is there, and keep the values that the calls return"}
+	}
 	inside := len(x.lenders) == 1 && x.lenders[0].call == 0
 	if inside {
 		// The parameter of an adapter, inside it.
@@ -654,6 +667,17 @@ func (c *checker) carriedKept(node int32, x operand) {
 		d.Help = []string{"`" + name + "` is ranged over, called, lent, or captured by the function literal that this function returns"}
 	}
 	switch {
+	case c.varArg != 0 && c.varArg == c.strip(node):
+		// `reset(&seq)`: lent to a parameter that takes the variable itself.
+		p := c.info.Objects[c.varParam]
+		d.Message = text + " " + what + ", and cannot be lent as the variable that holds it"
+		d.Help = []string{}
+		if c.info.Types.CalledUnder(p.Type) {
+			d.Related = append(d.Related, diag.Label{Span: c.span(p.Ident), Text: "`" + p.Name + "` is declared `inout var`: the function may put another function value in its place"})
+			d.Help = []string{"a function that calls the value and never replaces it needs no `var`: with the parameter declared `inout`, " + text + " is lent to it"}
+		} else if p.Ident != 0 {
+			d.Related = append(d.Related, diag.Label{Span: c.span(p.Ident), Text: "`" + p.Name + "` is declared `inout` with a type parameter: that is the caller's variable, which the function may give another value"})
+		}
 	case c.deferredCall != 0 && c.deferredCall == c.strip(node):
 		// `defer s.All()`: the call would be made when the function returns, and
 		// what it returns dropped.

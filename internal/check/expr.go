@@ -1164,13 +1164,19 @@ func (c *checker) wrongModes(x operand, target types.Type, context string, decl 
 		// The conversion is another package's to write.
 	case T.Widens(x.typ, target):
 		// Both types have a name: the value goes from one to the other by a conversion.
-		d.Notes = append(d.Notes, "a function that takes `inout` can stand where one that takes `inout var` is asked for, since whoever calls it lends the variable that owns the slice, which is more than it needs; but `"+c.typeName(x.typ)+"` and `"+c.typeName(target)+"` are two types with names of their own, and a value goes from one such type to another only where a conversion says so")
+		owns := "the variable that owns the slice"
+		if T.CalledUnder(T.At(a, i)) {
+			owns = "the variable that holds the function value"
+		}
+		d.Notes = append(d.Notes, "a function that takes `inout` can stand where one that takes `inout var` is asked for, since whoever calls it lends "+owns+", which is more than it needs; but `"+c.typeName(x.typ)+"` and `"+c.typeName(target)+"` are two types with names of their own, and a value goes from one such type to another only where a conversion says so")
 		d.Fixes = []diag.Fix{{Span: c.span(x.node), Replacement: c.typeName(target) + "(" + c.tree.Text(x.node) + ")", Text: "convert it"}}
 	case T.ParamWhole(a, i) && T.ParamMode(b, i) == types.ModeInout:
 		d.Notes = append(d.Notes, c.wholeNote(a, i, target))
 	case T.ParamWhole(b, i) && T.ParamMode(a, i) == types.ModeInout:
 		since := "the variable that owns a slice can be lent as a window"
-		if T.LendsUnder(T.At(a, i)) {
+		if T.CalledUnder(T.At(a, i)) {
+			since = "a variable that holds a function value can be lent to have it called"
+		} else if T.LendsUnder(T.At(a, i)) {
 			since = "a variable of an interface type can be lent as the value it holds"
 		}
 		d.Help = []string{"a function literal of the type asked for can call it and lend its own parameter on, since " + since}
@@ -1186,6 +1192,9 @@ func (c *checker) wrongModes(x operand, target types.Type, context string, decl 
 // the type that is asked for.
 func (c *checker) wholeNote(sig types.Type, i int, target types.Type) string {
 	T := &c.info.Types
+	if t := T.At(sig, i); T.CalledUnder(t) {
+		return "a function that takes a function value by `inout var` may put another one in the caller's variable, and one that is called through `" + c.typeName(target) + "` may be lent a function value that is not the caller's to replace, as one that borrows"
+	}
 	if t := T.At(sig, i); T.LendsUnder(t) {
 		return "a function that takes an interface value by `inout var` may give the caller's variable another value, and one that is called through `" + c.typeName(target) + "` may be lent a value of any type that implements `" + c.typeName(t) + "`, in whose place another `" + c.typeName(t) + "` may not fit"
 	}

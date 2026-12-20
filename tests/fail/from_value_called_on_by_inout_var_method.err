@@ -1,0 +1,18 @@
+error[E0804]: `next` borrows from `t`, and `Restart` cannot be called on it: the method takes its receiver with `inout var`
+  at fail/from_value_called_on_by_inout_var_method.cb:26:2
+   |
+12 | func (t inout Tally) Count() Counter from t {
+   |                                      ~~~~~~ what `Count` returns borrows from `t`
+  ...
+19 | func (c inout var Counter) Restart() {
+   |                   ~~~~~~~ `Restart` takes its receiver with `inout var`: it may put another function value in its place
+  ...
+25 |     next := t.Count()
+   |     ~~~~ `next` holds the result of `t.Count()`
+26 |     next.Restart()
+   |     ^^^^ this function value borrows from `t`
+   |
+note: a function value that borrows is ranged over, called, passed for a function parameter or a receiver in the default mode, lent to one that is `inout` without `var`, held in a new local variable, or given to a function whose `from` clause takes it over. It is never stored in a field, an element, a package variable, an interface value or an optional, and never given away otherwise: it must not outlive what it borrows from
+help: a method that calls its receiver and never replaces it needs no `var`: with the receiver declared `inout`, `Restart` is called on `next`
+
+cb: found 1 error; run `cb explain E0804` to read more about it

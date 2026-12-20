@@ -1,0 +1,13 @@
+error[E0806]: `&a.(Gen)` reaches what `a` holds, which `a` only lends, and cannot be lent as the variable that holds it
+  at fail/lent_function_replaced_through_assertion.cb:15:9
+   |
+14 | func viaAny(a inout any) {
+   |             ~ `a` is an `inout` parameter of an interface type: it lends the caller's value, not the caller's variable
+15 |     reset(&a.(Gen) or { return })
+   |            ^^^^^^^^^^^^^^^^^^^^^ what `a` holds may be a function value that is lent to be called, which nothing replaces
+   |
+note: an interface value that is lent holds another value where it is. Reached as the type it has, that value is read, written in its parts and called, and it is not replaced or lent as a variable: whoever lent it may have lent a part of a slice, or a function value that is only lent to be called
+help: `a` lends the caller's value itself: to give the caller another value, return it, and let the caller assign it
+help: or declare `a` as `inout var any`: the caller then lends a variable of type `any` itself, which `a = ...` gives another value
+
+cb: found 1 error; run `cb explain E0806` to read more about it

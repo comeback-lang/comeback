@@ -1,0 +1,11 @@
+// A type parameter whose constraint gives every type a function type as what it is
+// made of keeps the two forms that function types have: `inout F` is called, and
+// `inout var F` is the caller's variable.
+package main
+
+func renew[F ~mutating func() int](f inout F, g sink F) {
+	f = g
+}
+
+func main() {
+}
