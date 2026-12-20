@@ -1,0 +1,26 @@
+error[E0402]: `h` is of type `H?`, but parameter `f` of `apo` is `(mutating func() int)?`
+  at fail/generic_step_through_optional_of_type_parameter.cb:16:13
+   |
+ 7 | func apo(f (mutating func() int)?) int {
+   |          ~ parameter `f` of `apo` is declared here
+  ...
+15 | func out[H ~func() int](h H?) int {
+   |          ~ `H` is declared here, with the constraint `~func() int`
+16 |     return apo(h)
+   |                ^ expected `(mutating func() int)?`, found `H?`
+   |
+note: one optional deep, as at the top, a value takes no step into a type parameter or out of one: `H` may stand for a type other than `mutating func() int`
+
+error[E0402]: `g` is of type `(func() int)?`, but variable `h` is `F?`
+  at fail/generic_step_through_optional_of_type_parameter.cb:21:13
+   |
+19 | func into[F ~mutating func() int](f F?) int {
+   |           ~ `F` is declared here, with the constraint `~mutating func() int`
+20 |     var g (func() int)? = one
+21 |     var h F? = g
+   |           ~~ variable `h` is declared here
+   |                ^ expected `F?`, found `(func() int)?`
+   |
+note: one optional deep, as at the top, a value takes no step into a type parameter or out of one: `F` may stand for a type other than `func() int`
+
+cb: found 2 errors; run `cb explain E0402` to read more about the first

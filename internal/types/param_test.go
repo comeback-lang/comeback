@@ -698,6 +698,12 @@ func TestParamOperations(t *testing.T) {
 	if T.Widens(calls, changes) || T.Widens(plain, changes) || T.Widens(calls, changing) {
 		t.Errorf("a function steps into or out of a type parameter")
 	}
+	if !T.Widens(T.Optional(plain), T.Optional(changing)) {
+		t.Errorf("an optional of a function that changes nothing does not stand for an optional of one that may")
+	}
+	if T.Widens(T.Optional(calls), T.Optional(changing)) || T.Widens(T.Optional(plain), T.Optional(changes)) || T.Widens(T.Optional(calls), T.Optional(changes)) {
+		t.Errorf("a function steps into or out of a type parameter one optional deep")
+	}
 	if T.AssignableTo(calls, changes) || T.AssignableTo(plain, calls) || T.AssignableTo(calls, plain) {
 		t.Errorf("a value of another type is assignable to a type parameter, or one of a type parameter to another type")
 	}

@@ -811,6 +811,17 @@ func (c *checker) wrongType(node int32, found string, is string, target types.Ty
 			d.Notes = append(d.Notes, "a value is assignable to a type parameter only when it has that very type: `"+c.typeName(target)+"` may stand for a type other than `"+c.typeName(found)+"`")
 		case T.IsParam(found):
 			d.Notes = append(d.Notes, "a value of a type parameter is assignable only where that very type is expected: `"+c.typeName(found)+"` may stand for a type other than `"+c.typeName(target)+"`")
+		case T.Under(found) == types.KindOptional && T.Under(target) == types.KindOptional && T.IsParam(T.Elem(T.Underlying(found))) != T.IsParam(T.Elem(T.Underlying(target))):
+			// One optional deep a function takes the step it takes at the top, and
+			// no step goes into a type parameter or out of one there either.
+			p, o := T.Elem(T.Underlying(found)), T.Elem(T.Underlying(target))
+			if T.IsParam(o) {
+				p, o = o, p
+			}
+			d.Notes = append(d.Notes, "one optional deep, as at the top, a value takes no step into a type parameter or out of one: `"+c.typeName(p)+"` may stand for a type other than `"+c.typeName(o)+"`")
+			if label, ok := c.declaredParam(p); ok {
+				d.Related = append(d.Related, label)
+			}
 		}
 		for i, p := range []types.Type{target, found} {
 			if label, ok := c.declaredParam(p); ok && T.IsParam(p) && (i == 0 || p != target) {

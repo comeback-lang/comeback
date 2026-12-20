@@ -1,0 +1,37 @@
+package main
+
+// One optional deep, two function types with names of their own take no step, and so
+// a `Hook?` says nothing about `T` for a `Gen[T]?`: the conversion is written. Between
+// `Hook?` and `Fn[int]?`, which promise the same, there is no conversion either.
+
+type Hook func() int
+
+type Gen[T any] mutating func() T
+
+type Fn[T any] func() T
+
+func apf[T any](f Fn[T]?) int {
+	if k := &f {
+		k()
+		return 1
+	}
+	return 0
+}
+
+func apg[T any](f Gen[T]?) int {
+	if k := &f {
+		k()
+		return 1
+	}
+	return 0
+}
+
+func one() int {
+	return 1
+}
+
+func main() {
+	var h Hook? = one
+	println(apg(h))
+	println(apf(h))
+}

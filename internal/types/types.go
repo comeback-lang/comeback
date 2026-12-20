@@ -1790,7 +1790,12 @@ func (t Table) Widens(v Type, target Type) bool {
 	if a != b && t.Kind(a) == KindOptional && t.Kind(b) == KindOptional {
 		// One optional deep (ruling of 2026-12-17): an optional of a function stands
 		// where an optional of a function that asks its callers for more is asked for.
-		a, b = t.Underlying(t.Elem(a)), t.Underlying(t.Elem(b))
+		// No step goes into or out of a type parameter there either.
+		ea, eb := t.Elem(a), t.Elem(b)
+		if t.types[ea].kind == KindParam || t.types[eb].kind == KindParam {
+			return false
+		}
+		a, b = t.Underlying(ea), t.Underlying(eb)
 	}
 	if a == b || t.Kind(a) != KindFunc || t.Kind(b) != KindFunc {
 		return false

@@ -894,22 +894,30 @@ func (c *checker) notInferred(node int32, gfi int32, d genericDecl, bound []type
 				r.Primary.Text = lead + " `" + c.typeName(have) + "`, an unnamed type, which is no `" + c.typeName(want) + "`"
 				r.Notes = []string{"`" + c.typeName(kw) + "` has a cleanup method, which runs once for every value of the type, where the value dies. An unnamed type has no such method, so the two are told apart everywhere: a value of `" + c.typeName(have) + "` is no value of `" + c.typeName(want) + "`, and says nothing about `" + name + "`"}
 				c.formHelp(&r, p, d.params, want, have, where, so, parts != types.Invalid, true)
-			case formed && !T.Mentions(T.Subst(want, d.params, so)) && c.stepAlone(have, T.Subst(want, d.params, so)):
-				// The argument takes a step one optional deep, and a type with a name
-				// of its own is on one side: no type argument is worked out through
-				// that step, though the written form takes it.
-				known := T.Subst(want, d.params, so)
-				ea, eb := c.stepped(have, known)
-				named := ea
-				if !T.IsDefined(named) {
-					named = eb
-				}
-				r.Primary.Text = lead + " `" + c.typeName(have) + "`, which is not `" + c.typeName(want) + "` with a type in place of `" + name + "`"
-				r.Notes = []string{"a function can stand where a function that asks its callers for more is asked for, one optional deep, as `" + c.typeName(have) + "` can where `" + c.typeName(known) + "` is asked for; but one optional deep that step says what the type parameters are only between unnamed function types, and `" + c.typeName(named) + "` has a name of its own: `" + c.typeName(have) + "` says nothing about `" + name + "`"}
-				r.Help = []string{"write the type arguments in brackets: `" + c.text(c.bareCallee(n.A)) + "[" + c.listWith(d, so, missing[len(missing)-1]) + "](...)`"}
 			case formed && T.IsDefined(have) && !T.IsParam(have):
 				r.Primary.Text = lead + " `" + c.typeName(have) + "`, a type with a name of its own, which is no `" + c.typeName(want) + "`"
 				r.Notes = []string{"`" + c.typeName(have) + "` has the form of `" + c.typeName(want) + "`, but the two are types with names of their own, and a value goes from one such type to another only where a conversion says so: a value of `" + c.typeName(have) + "` is no value of `" + c.typeName(want) + "`, and says nothing about `" + name + "`"}
+				c.formHelp(&r, p, d.params, want, have, where, so, parts != types.Invalid, false)
+			case formed && kw != want && T.Under(kw) == types.KindFunc && T.IsDefined(kw) && T.IsDefined(kh) && !T.IsParam(kh):
+				// Two function types with names of their own, one optional deep: the
+				// step looks through one name, never through two. Where the two promise
+				// the same, no conversion goes between the optionals either.
+				known := T.Subst(want, d.params, so)
+				goes := "a value goes from one such optional to the other only where a conversion says so"
+				if known == types.Invalid || T.Mentions(known) || !T.ConvertibleTo(have, known) {
+					goes = "no value goes from an optional of one such type to an optional of the other, by an assignment or by a conversion"
+				}
+				r.Primary.Text = lead + " `" + c.typeName(have) + "`, which holds a `" + c.typeName(kh) + "`, a type with a name of its own, and no `" + c.typeName(kw) + "`"
+				r.Notes = []string{"one optional deep, an argument says what the type parameters are through the function it holds where at most one of the two function types has a name of its own. `" + c.typeName(kh) + "` and `" + c.typeName(kw) + "` both have one, and " + goes + ": `" + c.typeName(have) + "` is no `" + c.typeName(want) + "`, and says nothing about `" + name + "`"}
+				c.formHelp(&r, p, d.params, want, have, where, so, parts != types.Invalid, false)
+			case formed && T.IsParam(kh) && !T.IsParam(kw):
+				// A type parameter of the function that makes the call is a type of
+				// its own there, compared as itself, whatever form its constraint
+				// gives its types; no step goes out of it, so no list of type
+				// arguments makes the call either.
+				held := pick(kh != have, "which holds a value of the type parameter `"+c.typeName(kh)+"`", "a type parameter of the function that makes this call")
+				r.Primary.Text = lead + " `" + c.typeName(have) + "`, " + held
+				r.Notes = []string{"`" + c.typeName(kh) + "` is a type parameter of the function that makes this call, and an argument of its type is compared as the type it is: the form that its constraint gives its types, `" + c.typeName(T.Underlying(kh)) + "`, says nothing about `" + name + "`"}
 				c.formHelp(&r, p, d.params, want, have, where, so, parts != types.Invalid, false)
 			case !formed && c.sameForm(want, have, d.params, types.CopyOf(bound), 0, marksAny):
 				// The form is the same but for what a function inside promises its

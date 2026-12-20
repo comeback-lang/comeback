@@ -1,0 +1,33 @@
+package main
+
+// A type parameter of the function that makes a call is compared as itself, also one
+// whose constraint gives each of its types the form of a function: `H?` says nothing
+// about `T` for `(mutating func() T)?`, and `H` says nothing for `mutating func() T`.
+
+type Hook func() int
+
+func apo[T any](f (mutating func() T)?) int {
+	if k := &f {
+		k()
+		return 1
+	}
+	return 0
+}
+
+func apt[T any](f mutating func() T) int {
+	f()
+	return 2
+}
+
+func outer[H ~func() int](h H?, g H) int {
+	return apo(h) + apt(g)
+}
+
+func one() int {
+	return 1
+}
+
+func main() {
+	var h Hook? = one
+	println(outer(h, Hook(one)))
+}

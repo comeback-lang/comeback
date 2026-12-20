@@ -1,0 +1,30 @@
+error[E1409]: cb cannot work out the type argument `T` of `apg` from this call
+  at fail/inference_two_declared_function_types_one_optional_deep.cb:35:14
+   |
+21 | func apg[T any](f Gen[T]?) int {
+   |          ~ `T` is declared here
+   |                 ~ parameter `f` is declared as `Gen[T]?`
+  ...
+35 |     println(apg(h))
+   |                 ^ of type `Hook?`, which holds a `Hook`, a type with a name of its own, and no `Gen[T]`
+   |
+note: one optional deep, an argument says what the type parameters are through the function it holds where at most one of the two function types has a name of its own. `Hook` and `Gen[T]` both have one, and a value goes from one such optional to the other only where a conversion says so: `Hook?` is no `Gen[T]?`, and says nothing about `T`
+help: write the conversion
+   |
+35 |     println(apg((Gen[int])?(h)))
+   |                 ++++++++++++ +
+
+error[E1409]: cb cannot work out the type argument `T` of `apf` from this call
+  at fail/inference_two_declared_function_types_one_optional_deep.cb:36:14
+   |
+13 | func apf[T any](f Fn[T]?) int {
+   |          ~ `T` is declared here
+   |                 ~ parameter `f` is declared as `Fn[T]?`
+  ...
+36 |     println(apf(h))
+   |                 ^ of type `Hook?`, which holds a `Hook`, a type with a name of its own, and no `Fn[T]`
+   |
+note: one optional deep, an argument says what the type parameters are through the function it holds where at most one of the two function types has a name of its own. `Hook` and `Fn[T]` both have one, and no value goes from an optional of one such type to an optional of the other, by an assignment or by a conversion: `Hook?` is no `Fn[T]?`, and says nothing about `T`
+help: pass a value whose type is written as `Fn[T]?` is, with a type in place of each type parameter
+
+cb: found 2 errors; run `cb explain E1409` to read more about the first

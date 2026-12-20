@@ -23,8 +23,9 @@ package types
 //     wrapped for the parameter.
 //   - A function type meets one that differs only in the word `mutating`, or in what
 //     it says about a slice or a function it is lent: whether the argument may stand
-//     there is decided where it is passed. So does an optional of an unnamed
-//     function type, one optional deep, as the step goes.
+//     there is decided where it is passed. So does an optional of a function, one
+//     optional deep, as the step goes: not between two declared types, and not
+//     for a type with a cleanup method.
 //
 // Inside a type everything is compared as it is written: `[]T` meets `[]int`, and no
 // declared type stands for the `int` there.
@@ -47,6 +48,12 @@ func (t Table) Unify(x Type, y Type, params []Type, bound []Type, fixed []bool, 
 // `func(x X) string` and says that X is `int`.
 func (t Table) UnifyOpen(x Type, y Type, params []Type, bound []Type, fixed []bool, open []Type, loose bool) bool {
 	return t.unify(x, y, params, bound, fixed, open, loose)
+}
+
+// funcOrNamed reports whether x is a function type or a declared type, and so neither
+// a type parameter nor anything else that the step one optional deep looks through.
+func (t Table) funcOrNamed(x Type) bool {
+	return t.types[x].kind == KindFunc || t.types[x].kind == KindNamed
 }
 
 // unify does the work of Unify and UnifyOpen.
@@ -136,11 +143,16 @@ func (t Table) unify(x Type, y Type, params []Type, bound []Type, fixed []bool, 
 		return n.length == m.length && t.unify(n.elem, m.elem, params, bound, fixed, open, false)
 	case KindOptional:
 		// One optional deep a function takes the step it takes at the top (ruling of
-		// 2026-12-17), and so it says what the type parameters are through it, where
-		// both functions are of unnamed types: `(func() int)?` meets
-		// `(mutating func() T)?`, and `T` is `int`.
-		inner := loose && t.types[n.elem].kind == KindFunc && t.types[m.elem].kind == KindFunc
-		return t.unify(n.elem, m.elem, params, bound, fixed, open, inner)
+		// 2026-12-17), and so it says what the type parameters are through it, as the
+		// written form takes it: `(func() int)?` meets `(mutating func() T)?`, and `T`
+		// is `int`; so does a `Hook?` for a declared `Hook`. Two types with names of
+		// their own take no step, and neither does a type with a cleanup method. A
+		// type parameter is compared as written, on either side, also one whose types
+		// are all functions of one form: `F?` meets what it is written against.
+		a, b := n.elem, m.elem
+		inner := loose && t.funcOrNamed(a) && t.funcOrNamed(b) && t.Kind(t.Underlying(a)) == KindFunc && t.Kind(t.Underlying(b)) == KindFunc &&
+			!(t.types[a].kind == KindNamed && t.types[b].kind == KindNamed) && !t.HasCleanup(a) && !t.HasCleanup(b)
+		return t.unify(a, b, params, bound, fixed, open, inner)
 	case KindSlice, KindPointer, KindRaw:
 		return t.unify(n.elem, m.elem, params, bound, fixed, open, false)
 	case KindMap, KindResult:

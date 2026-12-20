@@ -4,7 +4,16 @@ package main
 // callers for more is asked for, one optional deep, and says what the type parameters
 // are through that step, as the function itself does: a `(func() int)?` says that `T`
 // is `int` for `(mutating func() T)?`, and a function that takes `inout` says it for
-// one that takes `inout var`.
+// one that takes `inout var`. So does an optional of a declared function type, or one
+// asked for: a `Hook?` for `(mutating func() T)?`, a `(func() int)?` for `Gen[T]?`. A
+// type parameter inside the optional is compared as written: for `F?` a `(func() int)?`
+// says that `F` is `func() int`, and a `Hook` passed beside it is converted to that.
+
+type Hook func() int
+
+type Gen[T any] mutating func() T
+
+type Plain func(s inout []int)
 
 func apo[T any](f (mutating func() T)?) int {
 	if k := &f {
@@ -20,6 +29,30 @@ func apv[T any](f (func(s inout var []T))?, xs inout var []T) int {
 		return len(xs)
 	}
 	return -1
+}
+
+func aps[T any](f sink (mutating func() T)?) int {
+	if k := f {
+		k()
+		return 3
+	}
+	return 0
+}
+
+func apg[T any](f Gen[T]?) int {
+	if k := &f {
+		k()
+		return 2
+	}
+	return 0
+}
+
+func rev[F ~func() int](b F, a F?) int {
+	n := b()
+	if k := &a {
+		n += k()
+	}
+	return n
 }
 
 func fill(s inout []int) {
@@ -48,4 +81,12 @@ func main() {
 	var e (func(s inout []int))? = fill
 	xs := []int{1, 2}
 	println(apv(e, &xs), xs[0])
+	var k Hook? = one
+	var n Hook? = none
+	println(apo(k), apo(n), aps(k), apg(f))
+	var p Plain? = fill
+	ys := []int{1, 2, 3}
+	println(apv(p, &ys), ys[0])
+	var a (func() int)? = one
+	println(rev(Hook(one), a))
 }

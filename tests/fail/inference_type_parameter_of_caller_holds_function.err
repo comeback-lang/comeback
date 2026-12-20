@@ -1,0 +1,27 @@
+error[E1409]: cb cannot work out the type argument `T` of `apo` from this call
+  at fail/inference_type_parameter_of_caller_holds_function.cb:23:13
+   |
+ 9 | func apo[T any](f (mutating func() T)?) int {
+   |          ~ `T` is declared here
+   |                 ~ parameter `f` is declared as `(mutating func() T)?`
+  ...
+23 |     return apo(h) + apt(g)
+   |                ^ of type `H?`, which holds a value of the type parameter `H`
+   |
+note: `H` is a type parameter of the function that makes this call, and an argument of its type is compared as the type it is: the form that its constraint gives its types, `func() int`, says nothing about `T`
+help: pass a value whose type is written as `(mutating func() T)?` is, with a type in place of each type parameter
+
+error[E1409]: cb cannot work out the type argument `T` of `apt` from this call
+  at fail/inference_type_parameter_of_caller_holds_function.cb:23:22
+   |
+17 | func apt[T any](f mutating func() T) int {
+   |          ~ `T` is declared here
+   |                 ~ parameter `f` is declared as `mutating func() T`
+  ...
+23 |     return apo(h) + apt(g)
+   |                         ^ of type `H`, a type parameter of the function that makes this call
+   |
+note: `H` is a type parameter of the function that makes this call, and an argument of its type is compared as the type it is: the form that its constraint gives its types, `func() int`, says nothing about `T`
+help: pass a value whose type is written as `mutating func() T` is, with a type in place of each type parameter
+
+cb: found 2 errors; run `cb explain E1409` to read more about the first

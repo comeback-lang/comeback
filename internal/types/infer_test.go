@@ -19,6 +19,9 @@ func TestUnify(t *testing.T) {
 	failure := T.NewNamed("Failure", 0)
 	plain := T.Func([]Type{Int}, []Mode{ModeDefault}, []bool{false}, false, T.Tuple([]Type{String}))
 	inout := T.Func([]Type{Int}, []Mode{ModeInout}, []bool{false}, false, T.Tuple([]Type{String}))
+	hook := T.NewNamed("Hook", 0)
+	T.SetUnderlying(hook, plain)
+	stepped := T.Optional(T.Mutating(T.Func([]Type{P}, []Mode{ModeDefault}, []bool{false}, false, T.Tuple([]Type{Q}))))
 	cases := []struct {
 		name  string
 		x, y  Type
@@ -48,6 +51,10 @@ func TestUnify(t *testing.T) {
 		{"the same, two optionals deep", T.Optional(T.Optional(T.Mutating(T.Func([]Type{P}, []Mode{ModeDefault}, []bool{false}, false, T.Tuple([]Type{Q}))))), T.Optional(T.Optional(plain)), true, false, Invalid, Invalid},
 		{"the same, in a slice", T.Slice(T.Mutating(T.Func([]Type{P}, []Mode{ModeDefault}, []bool{false}, false, T.Tuple([]Type{Q})))), T.Slice(plain), true, false, Invalid, Invalid},
 		{"an optional of a type parameter against an optional of a declared type, as written", T.Optional(P), T.Optional(named), true, true, named, Invalid},
+		{"an optional of a `mutating func` against an optional of a declared function type", stepped, T.Optional(hook), true, true, Int, String},
+		{"the same, compared as written", stepped, T.Optional(hook), false, false, Invalid, Invalid},
+		{"the same, two optionals deep", T.Optional(stepped), T.Optional(T.Optional(hook)), true, false, Invalid, Invalid},
+		{"the same, in a slice", T.Slice(T.Mutating(T.Func([]Type{P}, []Mode{ModeDefault}, []bool{false}, false, T.Tuple([]Type{Q})))), T.Slice(hook), true, false, Invalid, Invalid},
 		{"value and error of a result type", T.Result(P, Q), T.Result(Int, failure), true, true, Int, failure},
 		{"an array of another length", T.Array(P, 3), T.Array(Int, 4), true, false, Invalid, Invalid},
 		{"a function without results", T.Func([]Type{P}, []Mode{ModeDefault}, []bool{false}, false, none), T.Func([]Type{celsius}, []Mode{ModeDefault}, []bool{false}, false, none), true, true, celsius, Invalid},
@@ -89,6 +96,19 @@ func TestUnifyDeclaredWithParameters(t *testing.T) {
 	T.AddMethod(owned, Method{Name: Cleanup, Mode: ModeInout, Func: 1})
 	other := T.NewNamed("Other", 0)
 	T.SetUnderlying(other, T.Slice(Int))
+	gives := func(item Type) Type {
+		return T.Func([]Type{}, []Mode{}, []bool{}, false, T.Tuple([]Type{item}))
+	}
+	gen, g := c.generic("Gen")
+	T.SetUnderlying(gen, gives(g))
+	hook := T.NewNamed("Hook", 0)
+	T.SetUnderlying(hook, gives(Int))
+	kept, k := c.generic("Kept")
+	T.SetUnderlying(kept, gives(k))
+	T.AddMethod(kept, Method{Name: Cleanup, Mode: ModeInout, Func: 1})
+	held := T.NewNamed("Held", 0)
+	T.SetUnderlying(held, gives(Int))
+	T.AddMethod(held, Method{Name: Cleanup, Mode: ModeInout, Func: 1})
 	cases := []struct {
 		name  string
 		x, y  Type
@@ -106,6 +126,11 @@ func TestUnifyDeclaredWithParameters(t *testing.T) {
 		{"inside a type, compared as written", T.Slice(T.Instance(list, []Type{P})), T.Slice(T.Slice(Int)), true, false, Invalid},
 		{"a type with a cleanup method against a slice", T.Instance(owned, []Type{P}), T.Slice(Int), true, false, Invalid},
 		{"a type with a cleanup method against its own instance", T.Instance(owned, []Type{P}), T.Instance(owned, []Type{Int}), true, true, Int},
+		{"an optional of a declared function type against an optional of an unnamed one", T.Optional(T.Instance(gen, []Type{P})), T.Optional(gives(Int)), true, true, Int},
+		{"an optional of a `mutating func` against an optional of a declared function type", T.Optional(T.Mutating(gives(P))), T.Optional(hook), true, true, Int},
+		{"an optional of a declared function type against an optional of another", T.Optional(T.Instance(gen, []Type{P})), T.Optional(hook), true, false, Invalid},
+		{"an optional of a type with a cleanup method against an optional of an unnamed one", T.Optional(T.Instance(kept, []Type{P})), T.Optional(gives(Int)), true, false, Invalid},
+		{"an optional of a `mutating func` against an optional of a type with a cleanup method", T.Optional(T.Mutating(gives(P))), T.Optional(held), true, false, Invalid},
 	}
 	for _, k := range cases {
 		bound := []Type{Invalid}
@@ -117,6 +142,27 @@ func TestUnifyDeclaredWithParameters(t *testing.T) {
 		if fits && bound[0] != k.p {
 			t.Errorf("%s: P is `%s`, want `%s`", k.name, T.String(bound[0]), T.String(k.p))
 		}
+	}
+}
+
+// TestUnifyParameterInOptional holds that a type parameter inside an optional is
+// compared as written, also one whose constraint gives each of its types the form of a
+// function: what it meets there is what it stands for, and a declared type that meets
+// it loosely afterwards does not take its place.
+func TestUnifyParameterInOptional(t *testing.T) {
+	c := newConstraints()
+	T := &c.T
+	plain := T.Func([]Type{}, []Mode{}, []bool{}, false, T.Tuple([]Type{Int}))
+	F := c.param("F", T.Constraint([]IMethod{}, []Term{{Type: plain, Tilde: true}}, 0))
+	hook := T.NewNamed("Hook", 0)
+	T.SetUnderlying(hook, plain)
+	params := []Type{F}
+	bound, fixed := []Type{Invalid}, []bool{false}
+	if !T.Unify(T.Optional(F), T.Optional(plain), params, bound, fixed, true) || bound[0] != plain || !fixed[0] {
+		t.Errorf("`F?` against `(func() int)?`: F is `%s`, as written: %v; want `func() int`, as written", T.String(bound[0]), fixed[0])
+	}
+	if !T.Unify(F, hook, params, bound, fixed, true) || bound[0] != plain {
+		t.Errorf("`F` against `Hook` afterwards: F is `%s`, want `func() int`", T.String(bound[0]))
 	}
 }
 

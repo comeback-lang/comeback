@@ -241,9 +241,9 @@ var genericBodies = []bodyRule{
 		onlyFails: "what is accepted is the rule on such types, which has its cases",
 	},
 	{
-		section: reading, rule: "A value of a type parameter is not asked whether it is there, and takes no step into another type",
+		section: reading, rule: "A value of a type parameter is not asked whether it is there, and takes no step into another type, one optional deep as well",
 		accepts: []use{{"generic_body_ownership", "return none"}, {"generic_body_ownership", "var held T? = x"}},
-		fails:   []string{"generic_step_into_type_parameter"},
+		fails:   []string{"generic_step_into_type_parameter", "generic_step_through_optional_of_type_parameter"},
 	},
 	{
 		section: reading, rule: "A switch on a type parameter that may stand for a closed enum has a `default`",
@@ -438,9 +438,9 @@ var inferenceRules = []bodyRule{
 		fails:   []string{"inference_inout_lends_the_place_as_it_is", "inference_ownership_holds_in_inferred_calls", "inference_functions_lent_to_be_called_disagree"},
 	},
 	{
-		section: inference, rule: "An optional of an unnamed function type says what the type parameters are through the step a function takes one optional deep, as the function itself does at the top; what holds functions keeps its type and says nothing through it",
-		accepts: []use{{"inference_through_step_one_optional_deep", "println(apo(f), apo(g), apo(h), apo[int](f))"}, {"inference_through_step_one_optional_deep", "println(apv(e, &xs), xs[0])"}},
-		fails:   []string{"inference_functions_in_slice_differ_in_words", "inference_declared_function_type_one_optional_deep"},
+		section: inference, rule: "An optional of a function says what the type parameters are through the step a function takes one optional deep, as the function itself does at the top, also where one of the two function types has a name of its own; two types with names of their own take no step, and what holds functions keeps its type and says nothing through it",
+		accepts: []use{{"inference_through_step_one_optional_deep", "println(apo(f), apo(g), apo(h), apo[int](f))"}, {"inference_through_step_one_optional_deep", "println(apv(e, &xs), xs[0])"}, {"inference_through_step_one_optional_deep", "println(apo(k), apo(n), aps(k), apg(f))"}, {"inference_through_step_one_optional_deep", "println(apv(p, &ys), ys[0])"}, {"inference_through_step_one_optional_deep", "println(rev(Hook(one), a))"}},
+		fails:   []string{"inference_functions_in_slice_differ_in_words", "inference_two_declared_function_types_one_optional_deep", "inference_type_parameter_of_caller_holds_function"},
 	},
 	{
 		section: inference, rule: "A function that is passed says the type parameters of a function type, with the same modes",

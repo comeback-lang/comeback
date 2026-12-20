@@ -7027,10 +7027,11 @@ a G[int] is asked for. Write the conversion, G[int](h), and lend a variable that
 its value.
 
 A function stands where one that asks its callers for more is asked for, one function
-at a time and one optional deep. Where both function types are unnamed it says what
-the type parameters are through that step; one optional deep, a type with a name of
-its own says nothing through it, and the type arguments are written in brackets. What
-holds functions keeps its type, and says nothing through it:
+at a time and one optional deep, and it says what the type parameters are through that
+step, also where one of the two function types has a name. Two types with names of
+their own take no step and say nothing through it, and a type parameter of the function
+that makes the call is compared as the type it is. What holds functions keeps its
+type, and says nothing through it:
 
     func aps[T any](fs []mutating func() T) int { return len(fs) }
 

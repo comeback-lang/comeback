@@ -1,0 +1,35 @@
+package main
+
+// One optional deep, as at the top, a function value takes no step into a type
+// parameter or out of one: `H?` is no `(mutating func() int)?`, and a
+// `(func() int)?` is no `F?`, though each type of the sets would take the step.
+
+func apo(f (mutating func() int)?) int {
+	if k := &f {
+		k()
+		return 1
+	}
+	return 0
+}
+
+func out[H ~func() int](h H?) int {
+	return apo(h)
+}
+
+func into[F ~mutating func() int](f F?) int {
+	var g (func() int)? = one
+	var h F? = g
+	if k := &h {
+		k()
+	}
+	return 0
+}
+
+func one() int {
+	return 1
+}
+
+func main() {
+	var h (func() int)? = one
+	println(out(h), into[mutating func() int](none))
+}
