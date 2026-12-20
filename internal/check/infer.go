@@ -895,11 +895,17 @@ func (c *checker) notInferred(node int32, gfi int32, d genericDecl, bound []type
 				r.Notes = []string{"`" + c.typeName(kw) + "` has a cleanup method, which runs once for every value of the type, where the value dies. An unnamed type has no such method, so the two are told apart everywhere: a value of `" + c.typeName(have) + "` is no value of `" + c.typeName(want) + "`, and says nothing about `" + name + "`"}
 				c.formHelp(&r, p, d.params, want, have, where, so, parts != types.Invalid, true)
 			case formed && !T.Mentions(T.Subst(want, d.params, so)) && c.stepAlone(have, T.Subst(want, d.params, so)):
-				// Both are unnamed, and the argument takes a step one optional deep: the
-				// type arguments are not worked out through it.
+				// The argument takes a step one optional deep, and a type with a name
+				// of its own is on one side: no type argument is worked out through
+				// that step, though the written form takes it.
 				known := T.Subst(want, d.params, so)
+				ea, eb := c.stepped(have, known)
+				named := ea
+				if !T.IsDefined(named) {
+					named = eb
+				}
 				r.Primary.Text = lead + " `" + c.typeName(have) + "`, which is not `" + c.typeName(want) + "` with a type in place of `" + name + "`"
-				r.Notes = []string{"a function can stand where a function that asks its callers for more is asked for, one optional deep, as `" + c.typeName(have) + "` can where `" + c.typeName(known) + "` is asked for; but the type arguments of a call are worked out from the types of its arguments as they are, and one optional deep no step is taken for that: `" + c.typeName(have) + "` says nothing about `" + name + "`"}
+				r.Notes = []string{"a function can stand where a function that asks its callers for more is asked for, one optional deep, as `" + c.typeName(have) + "` can where `" + c.typeName(known) + "` is asked for; but one optional deep that step says what the type parameters are only between unnamed function types, and `" + c.typeName(named) + "` has a name of its own: `" + c.typeName(have) + "` says nothing about `" + name + "`"}
 				r.Help = []string{"write the type arguments in brackets: `" + c.text(c.bareCallee(n.A)) + "[" + c.listWith(d, so, missing[len(missing)-1]) + "](...)`"}
 			case formed && T.IsDefined(have) && !T.IsParam(have):
 				r.Primary.Text = lead + " `" + c.typeName(have) + "`, a type with a name of its own, which is no `" + c.typeName(want) + "`"

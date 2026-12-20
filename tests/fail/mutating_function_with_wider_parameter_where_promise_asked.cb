@@ -1,0 +1,24 @@
+package main
+
+// A function that may change what it captured, where one that promises is asked for,
+// whose parameter differs as well, in the way a step allows: what keeps it out is the
+// promise, at the top and one optional deep, and the fix says so in the type.
+
+func grow(s inout var []int) {
+}
+
+func main() {
+	n := 0
+	m := func(s inout []int) {
+		n++
+		s[0] = n
+	}
+	var t func(s inout var []int) = m
+	var mo (mutating func(s inout []int))? = func(s inout []int) {
+		s[0] = 2
+	}
+	var o (func(s inout var []int))? = mo
+	_ = t
+	_ = o
+	_ = grow
+}

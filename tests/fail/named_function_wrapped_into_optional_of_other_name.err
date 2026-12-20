@@ -1,0 +1,14 @@
+error[E0402]: `p` is of type `Plain`, but variable `g` is `Grows?`
+  at fail/named_function_wrapped_into_optional_of_other_name.cb:18:17
+   |
+18 |     var g Grows? = p
+   |           ~~~~~~ variable `g` is declared here
+   |                    ^ expected `Grows?`, found `Plain`
+   |
+note: a function that takes `inout` can stand where one that takes `inout var` is asked for, but `Plain` and `Grows` are two types with names of their own, and a value goes from one such type to another only where a conversion says so
+help: convert it
+   |
+18 |     var g Grows? = Grows(p)
+   |                    ++++++ +
+
+cb: found 1 error; run `cb explain E0402` to read more about it

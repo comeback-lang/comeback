@@ -891,7 +891,7 @@ func (c *checker) assign(x *operand, target types.Type, context string, decl int
 		c.doesNotImplement(*x, T.Default(x.typ), target, context, decl)
 	case T.IsUntyped(x.typ):
 		c.wrongType(x.node, c.kindOf(*x), c.describe(*x), target, context, decl, false)
-	case c.wraps(x.typ) && c.inside(x.typ) != types.Invalid && c.way(typed(c.inside(x.typ)), target).state == wayFound:
+	case c.wraps(x.typ) && c.inside(x.typ) != types.Invalid && c.way(typed(c.inside(x.typ)), target).state == wayFound && !c.unsaid(x.typ, target):
 		c.mayBeAbsent(*x, "`"+c.text(x.node)+"` "+c.lost(x.typ)+", but "+context+" is `"+c.typeName(target)+"`", false)
 	case T.IsDynamic(target):
 		c.doesNotImplement(*x, x.typ, target, context, decl)
@@ -899,9 +899,9 @@ func (c *checker) assign(x *operand, target types.Type, context string, decl int
 		c.cleanupUnsaid(x.node, "`"+c.text(x.node)+"` is "+c.describe(*x), x.typ, target, context, decl)
 	case c.promised(target, x.typ) != types.Invalid:
 		c.wrongPromise(*x, target, c.promised(target, x.typ), context, decl)
-	case c.passedOtherwise(x.typ, target) >= 0:
+	case c.modesDiffer(x.typ, target):
 		c.wrongModes(*x, target, context, decl)
-	case c.namedApart(x.typ, target):
+	case c.namedApart(x.typ, target) || c.namedApart(c.heldPair(x.typ, target)):
 		c.namedApartWrong(*x, target, context, decl)
 	case c.holdsWider(x.typ, target):
 		d := diag.Diagnostic{
@@ -964,6 +964,28 @@ func (c *checker) passedOtherwise(found types.Type, target types.Type) int {
 	return first
 }
 
+// modesDiffer reports whether a function, or an optional of one, differs from the
+// type asked for in how a parameter is passed, for wrongModes. One optional deep that
+// is said only where the names are not what keeps the two apart: see namedApartWrong.
+func (c *checker) modesDiffer(found types.Type, target types.Type) bool {
+	return c.passedOtherwise(found, target) >= 0 || !c.namedApart(found, target) && !c.namedApart(c.heldPair(found, target)) && c.passedOtherwise(c.heldPair(found, target)) >= 0
+}
+
+// heldPair returns the function types that wrongModes compares for a value of type
+// found stored where target is asked for: what two optionals hold, the value itself
+// where an optional would wrap it, and otherwise the two types.
+func (c *checker) heldPair(found types.Type, target types.Type) (types.Type, types.Type) {
+	T := &c.info.Types
+	a, b := T.Underlying(found), T.Underlying(target)
+	if T.Kind(b) != types.KindOptional {
+		return found, target
+	}
+	if T.Kind(a) == types.KindOptional {
+		return T.Elem(a), T.Elem(b)
+	}
+	return found, T.Elem(b)
+}
+
 // passing names the way a function type passes a parameter, for a message.
 func (c *checker) passing(sig types.Type, i int) string {
 	T := &c.info.Types
@@ -1005,7 +1027,9 @@ func (c *checker) promised(target types.Type, v types.Type) types.Type {
 		// optional of one that promises is asked for.
 		v = T.Elem(v)
 	}
-	if t != types.Invalid && c.promisesLess(t, v) && T.Promising(T.Underlying(v)) == T.Underlying(t) {
+	if t != types.Invalid && c.promisesLess(t, v) && (T.Promising(T.Underlying(v)) == T.Underlying(t) || T.Widens(T.Promising(T.Underlying(v)), T.Underlying(t))) {
+		// Where the parameters differ as well, they differ only in the way a step
+		// allows: what keeps the function out is the promise.
 		return t
 	}
 	return types.Invalid
@@ -1189,13 +1213,23 @@ func (c *checker) firstChange(node int32) []diag.Label {
 // differs from its own only in how parameters are passed.
 func (c *checker) wrongModes(x operand, target types.Type, context string, decl int32) {
 	T := &c.info.Types
-	a, b := T.Underlying(x.typ), T.Underlying(target)
-	i := c.passedOtherwise(x.typ, target)
+	// One optional deep the functions are what the optionals hold, or the function an
+	// optional would wrap.
+	fa, fb := c.heldPair(x.typ, target)
+	a, b := T.Underlying(fa), T.Underlying(fb)
+	i := c.passedOtherwise(fa, fb)
 	ordinal := "parameter " + strconv.Itoa(i+1)
+	this, that := "this takes ", "`"+c.typeName(target)+"` takes it "
+	if fa != x.typ {
+		this = "the function this holds takes "
+	}
+	if fb != target {
+		that = "the function `" + c.typeName(target) + "` holds takes it "
+	}
 	d := diag.Diagnostic{
 		Code:    diag.WrongType,
 		Message: "`" + c.text(x.node) + "` is " + c.describe(x) + ", but " + context + " is `" + c.typeName(target) + "`",
-		Primary: diag.Label{Span: c.span(x.node), Text: "this takes " + ordinal + " " + c.passing(a, i) + ", and `" + c.typeName(target) + "` takes it " + c.passing(b, i)},
+		Primary: diag.Label{Span: c.span(x.node), Text: this + ordinal + " " + c.passing(a, i) + ", and " + that + c.passing(b, i)},
 		Notes:   []string{"the type of a function says how each parameter is passed, since that is what a call does with its arguments: two function types are the same only when every parameter is passed the same way"},
 	}
 	if decl != 0 {
@@ -1213,7 +1247,7 @@ func (c *checker) wrongModes(x operand, target types.Type, context string, decl 
 		d.Notes = append(d.Notes, "a function that takes `inout` can stand where one that takes `inout var` is asked for, since whoever calls it lends "+owns+", which is more than it needs; but `"+c.typeName(x.typ)+"` and `"+c.typeName(target)+"` are two types with names of their own, and a value goes from one such type to another only where a conversion says so")
 		d.Fixes = []diag.Fix{{Span: c.span(x.node), Replacement: c.typeName(target) + "(" + c.tree.Text(x.node) + ")", Text: "convert it"}}
 	case T.ParamWhole(a, i) && T.ParamMode(b, i) == types.ModeInout:
-		d.Notes = append(d.Notes, c.wholeNote(a, i, target))
+		d.Notes = append(d.Notes, c.wholeNote(a, i, fb))
 	case T.ParamWhole(b, i) && T.ParamMode(a, i) == types.ModeInout:
 		since := "the variable that owns a slice can be lent as a window"
 		if T.CalledUnder(T.At(a, i)) {
@@ -1222,7 +1256,7 @@ func (c *checker) wrongModes(x operand, target types.Type, context string, decl 
 			since = "a variable of an interface type can be lent as the value it holds"
 		}
 		d.Help = []string{"a function literal of the type asked for can call it and lend its own parameter on, since " + since}
-		if T.Count(a) == 1 && T.Count(T.Results(a)) == 0 && c.tree.Node(c.strip(x.node)).Kind == syntax.NodeIdent {
+		if T.Count(a) == 1 && T.Count(T.Results(a)) == 0 && c.tree.Node(c.strip(x.node)).Kind == syntax.NodeIdent && fa == x.typ && fb == target {
 			d.Help = []string{"a function literal of the type asked for can call it, since " + since + ": `func(s inout var " + c.typeName(T.At(a, i)) + ") { " + c.text(x.node) + "(&s) }`"}
 		}
 	}
@@ -1235,6 +1269,13 @@ func (c *checker) wrongModes(x operand, target types.Type, context string, decl 
 // for the names.
 func (c *checker) namedApartWrong(x operand, target types.Type, context string, decl int32) {
 	a, b := c.stepped(x.typ, target)
+	into := target
+	if !c.namedApart(x.typ, target) {
+		// A function that an optional of another declared type would wrap: the
+		// conversion is to what the optional holds, and the optional wraps that.
+		a, b = c.heldPair(x.typ, target)
+		into = b
+	}
 	note := c.mayStandFor(a, b) + ", but `" + c.typeName(a) + "` and `" + c.typeName(b) + "` are two types with names of their own, and a value goes from one such type to another only where a conversion says so"
 	if a != x.typ {
 		note = "an optional of a function can stand where an optional of a function that asks its callers for more is asked for, one optional deep, as the function itself can; but `" + c.typeName(a) + "` and `" + c.typeName(b) + "` are two types with names of their own, and a value goes from one such type to another only where a conversion says so"
@@ -1249,7 +1290,7 @@ func (c *checker) namedApartWrong(x operand, target types.Type, context string, 
 		d.Related = []diag.Label{{Span: c.span(decl), Text: context + " is declared here"}}
 	}
 	if !c.notOurs(&d, x.typ, target) {
-		d.Fixes = []diag.Fix{{Span: c.span(x.node), Replacement: c.convName(target) + "(" + c.tree.Text(x.node) + ")", Text: "convert it"}}
+		d.Fixes = []diag.Fix{{Span: c.span(x.node), Replacement: c.convName(into) + "(" + c.tree.Text(x.node) + ")", Text: "convert it"}}
 	}
 	c.report(d)
 }

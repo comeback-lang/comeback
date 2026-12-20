@@ -395,12 +395,12 @@ var inferenceRules = []bodyRule{
 	{
 		section: inference, rule: "A declared type meets the unnamed type it is declared as, whichever comes first, and the declared type is kept; inside a type nothing is converted",
 		accepts: []use{{"inference_declared_and_unnamed_types", "Two(2, c)"}, {"inference_declared_and_unnamed_types", "Same([]int{4}, ints)"}, {"inference_declared_and_unnamed_types", "Last(Bytes{7, 8})"}, {"inference_declared_and_unnamed_types", "Count(ints, even)"}, {"inference_with_conversion_to_named_function_type", "other := G[int](h)"}},
-		fails:   []string{"inference_arguments_disagree", "inference_two_named_function_types_of_one_form", "inference_names_inside_a_function_type", "inference_through_a_step_one_optional_deep"},
+		fails:   []string{"inference_arguments_disagree", "inference_two_named_function_types_of_one_form", "inference_names_inside_a_function_type"},
 	},
 	{
 		section: inference, rule: "A declared type that is written with type parameters meets an unnamed type by what it is declared as, so a method to range over says what the `E` of an `iter.Seq[E]` is; a type with a cleanup method meets no unnamed type",
 		accepts: []use{{"inference_declared_type_with_parameters", "Count(s.All)"}, {"inference_declared_type_with_parameters", "Len([]string{\"a\", \"b\"})"}, {"container_set_sequences", "same := Collect(odd.All)"}, {"inference_with_conversion_to_named_function_type", "lent := Gen[int](f)"}},
-		fails:   []string{"inference_cleanup_type_meets_no_unnamed_type", "inference_cleanup_function_type_meets_no_unnamed_function", "optional_function_into_optional_of_generic_cleanup_type"},
+		fails:   []string{"inference_cleanup_type_meets_no_unnamed_type", "inference_cleanup_function_type_meets_no_unnamed_function", "optional_function_into_optional_of_generic_cleanup_type", "cleanup_optional_type_to_generic_optional_parameter"},
 	},
 	{
 		section: inference, rule: "A constant without a type decides last, as the type it has by itself, and of several numbers the widest kind decides",
@@ -436,6 +436,11 @@ var inferenceRules = []bodyRule{
 		section: inference, rule: "`&v` for an `inout` parameter says the type of `v` with no conversion, and the call moves and lends as the call of any function. For a parameter of a function type that only calls what it is lent, `&v` says what a value would: through the step a function value may take, and under the other name of its form",
 		accepts: []use{{"inference_inout_and_sink_arguments", "Set(&c, 4.5)"}, {"inference_inout_and_sink_arguments", "Set(&ints, []int{1, 2, 3})"}, {"inference_inout_and_sink_arguments", "Push(&held, Res{name: \"pushed\"})"}, {"inference_inout_and_sink_arguments", "Swap(&x, &y)"}, {"inference_from_function_lent_to_be_called", "println(call(&f), call(&c), call(&s))"}, {"inference_from_function_lent_to_be_called", "println(named(&f), named(&s))"}, {"inference_from_function_lent_to_be_called", "each(&w, &xs)"}, {"inference_from_function_lent_to_be_called", "p := both(&f, &c)"}},
 		fails:   []string{"inference_inout_lends_the_place_as_it_is", "inference_ownership_holds_in_inferred_calls", "inference_functions_lent_to_be_called_disagree"},
+	},
+	{
+		section: inference, rule: "An optional of an unnamed function type says what the type parameters are through the step a function takes one optional deep, as the function itself does at the top; what holds functions keeps its type and says nothing through it",
+		accepts: []use{{"inference_through_step_one_optional_deep", "println(apo(f), apo(g), apo(h), apo[int](f))"}, {"inference_through_step_one_optional_deep", "println(apv(e, &xs), xs[0])"}},
+		fails:   []string{"inference_functions_in_slice_differ_in_words", "inference_declared_function_type_one_optional_deep"},
 	},
 	{
 		section: inference, rule: "A function that is passed says the type parameters of a function type, with the same modes",

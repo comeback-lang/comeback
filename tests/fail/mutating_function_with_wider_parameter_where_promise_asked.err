@@ -1,0 +1,30 @@
+error[E0402]: `m` may change what it captured, but variable `t` is `func(_ inout var []int)`, which promises that a call changes nothing
+  at fail/mutating_function_with_wider_parameter_where_promise_asked.cb:16:34
+   |
+13 |         n++
+   |         ~ the literal that `m` holds changes `n` here, a variable of the function around it
+  ...
+16 |     var t func(s inout var []int) = m
+   |           ~~~~~~~~~~~~~~~~~~~~~~~ variable `t` is declared here
+   |                                     ^ this is a `mutating func(_ inout []int)`
+   |
+note: a function type without `mutating` promises that calling the function changes nothing the function captured, so a function of such a type can be called through a place that is only read. A function that keeps a state of its own has a `mutating func` type, and a call through a value of that type needs the place that holds it for writing
+help: say in the type that the function may change what it captured
+   |
+16 |     var t mutating func(s inout var []int) = m
+   |           ++++++++
+
+error[E0402]: `mo` may change what it captured, but variable `o` is `(func(_ inout var []int))?`, and a `func(_ inout var []int)` promises that a call changes nothing
+  at fail/mutating_function_with_wider_parameter_where_promise_asked.cb:20:37
+   |
+20 |     var o (func(s inout var []int))? = mo
+   |           ~~~~~~~~~~~~~~~~~~~~~~~~~~ variable `o` is declared here
+   |                                        ^^ this is a `(mutating func(_ inout []int))?`
+   |
+note: a function type without `mutating` promises that calling the function changes nothing the function captured, so a function of such a type can be called through a place that is only read. A function that keeps a state of its own has a `mutating func` type, and a call through a value of that type needs the place that holds it for writing
+help: say in the type that the function may change what it captured
+   |
+20 |     var o (mutating func(s inout var []int))? = mo
+   |            ++++++++
+
+cb: found 2 errors; run `cb explain E0402` to read more about the first

@@ -1,0 +1,51 @@
+package main
+
+// An optional of a function stands where an optional of a function that asks its
+// callers for more is asked for, one optional deep, and says what the type parameters
+// are through that step, as the function itself does: a `(func() int)?` says that `T`
+// is `int` for `(mutating func() T)?`, and a function that takes `inout` says it for
+// one that takes `inout var`.
+
+func apo[T any](f (mutating func() T)?) int {
+	if k := &f {
+		k()
+		return 1
+	}
+	return 0
+}
+
+func apv[T any](f (func(s inout var []T))?, xs inout var []T) int {
+	if k := &f {
+		k(&xs)
+		return len(xs)
+	}
+	return -1
+}
+
+func fill(s inout []int) {
+	s[0] = 9
+}
+
+func one() int {
+	return 1
+}
+
+func word() string {
+	return "w"
+}
+
+func main() {
+	var f (func() int)? = one
+	var g (func() string)? = word
+	var h (func() int)? = none
+	println(apo(f), apo(g), apo(h), apo[int](f))
+	var c (mutating func() int)? = func() int {
+		n := 0
+		n++
+		return n
+	}
+	println(apo(c))
+	var e (func(s inout []int))? = fill
+	xs := []int{1, 2}
+	println(apv(e, &xs), xs[0])
+}

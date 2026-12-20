@@ -1,0 +1,14 @@
+error[E1409]: cb cannot work out the type argument `T` of `aps` from this call
+  at fail/inference_functions_in_slice_differ_in_words.cb:17:14
+   |
+ 7 | func aps[T any](fs []mutating func() T) int {
+   |          ~ `T` is declared here
+   |                 ~~ parameter `fs` is declared as `[]mutating func() T`
+  ...
+17 |     println(aps(fs))
+   |                 ^^ of type `[]func() int`, which holds functions that are not of the type `[]mutating func() T` asks for
+   |
+note: a function can stand where a function that asks its callers for more is asked for, such as a `mutating func`, one function at a time and one optional deep. What holds such functions keeps its type: `[]func() int` is no `[]mutating func() T` with a type in place of each type parameter, and says nothing about `T`
+help: pass a value whose type is written as `[]mutating func() T` is, with a type in place of each type parameter, and that is given each function as it is stored
+
+cb: found 1 error; run `cb explain E1409` to read more about it

@@ -23,7 +23,8 @@ package types
 //     wrapped for the parameter.
 //   - A function type meets one that differs only in the word `mutating`, or in what
 //     it says about a slice or a function it is lent: whether the argument may stand
-//     there is decided where it is passed.
+//     there is decided where it is passed. So does an optional of an unnamed
+//     function type, one optional deep, as the step goes.
 //
 // Inside a type everything is compared as it is written: `[]T` meets `[]int`, and no
 // declared type stands for the `int` there.
@@ -133,7 +134,14 @@ func (t Table) unify(x Type, y Type, params []Type, bound []Type, fixed []bool, 
 	switch n.kind {
 	case KindArray:
 		return n.length == m.length && t.unify(n.elem, m.elem, params, bound, fixed, open, false)
-	case KindSlice, KindPointer, KindRaw, KindOptional:
+	case KindOptional:
+		// One optional deep a function takes the step it takes at the top (ruling of
+		// 2026-12-17), and so it says what the type parameters are through it, where
+		// both functions are of unnamed types: `(func() int)?` meets
+		// `(mutating func() T)?`, and `T` is `int`.
+		inner := loose && t.types[n.elem].kind == KindFunc && t.types[m.elem].kind == KindFunc
+		return t.unify(n.elem, m.elem, params, bound, fixed, open, inner)
+	case KindSlice, KindPointer, KindRaw:
 		return t.unify(n.elem, m.elem, params, bound, fixed, open, false)
 	case KindMap, KindResult:
 		return t.unify(n.key, m.key, params, bound, fixed, open, false) && t.unify(n.elem, m.elem, params, bound, fixed, open, false)

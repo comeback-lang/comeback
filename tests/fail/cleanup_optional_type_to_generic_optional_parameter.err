@@ -1,0 +1,16 @@
+error[E0402]: `c` is of type `CO`, but parameter `f` of `apo` is `(mutating func() int)?`
+  at fail/cleanup_optional_type_to_generic_optional_parameter.cb:26:14
+   |
+13 | func apo[T any](f (mutating func() T)?) int {
+   |                 ~ parameter `f` of `apo` is declared here
+  ...
+26 |     println(apo(c))
+   |                 ^ expected `(mutating func() int)?`, found `CO`
+   |
+note: `CO` has a cleanup method, which runs once for every value of the type, where the value dies. `(mutating func() int)?` has no such method, so the two are told apart everywhere: a value goes from one to the other only where a conversion says so, also where a function of the one type could otherwise stand for one of the other
+help: write the conversion
+   |
+26 |     println(apo((mutating func() int)?(c)))
+   |                 +++++++++++++++++++++++ +
+
+cb: found 1 error; run `cb explain E0402` to read more about it

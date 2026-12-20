@@ -7026,15 +7026,16 @@ The type arguments in brackets would not change that: call[int](&h) lends a Hook
 a G[int] is asked for. Write the conversion, G[int](h), and lend a variable that holds
 its value.
 
-A function stands where one that asks its callers for more is asked for, one optional
-deep as well, but one optional deep no type argument is worked out through that step.
-There the type arguments in brackets do help:
+A function stands where one that asks its callers for more is asked for, one function
+at a time and one optional deep. Where both function types are unnamed it says what
+the type parameters are through that step; one optional deep, a type with a name of
+its own says nothing through it, and the type arguments are written in brackets. What
+holds functions keeps its type, and says nothing through it:
 
-    func apo[T any](f (mutating func() T)?) int { return 1 }
+    func aps[T any](fs []mutating func() T) int { return len(fs) }
 
-    var f (func() int)? = one
-    apo(f)                   says nothing about T
-    apo[int](f)              T is int, and f stands for a (mutating func() int)?
+    fs := []func() int{one}
+    aps(fs)                  a []func() int is no []mutating func() T
 `},
 	{ReceiverTypeParams, "a receiver that does not name the type parameters of its type", `
 A method of a type with type parameters is declared for every instance of the type at

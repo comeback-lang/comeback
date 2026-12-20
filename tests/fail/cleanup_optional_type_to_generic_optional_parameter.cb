@@ -1,0 +1,27 @@
+package main
+
+// A declared optional of a function with a cleanup method, passed for an optional of a
+// function with a type parameter: the type argument is worked out, and what keeps the
+// value out is the cleanup method, not that it may be absent.
+
+type CO (func() int)?
+
+func (c inout CO) cleanup() {
+	println("released")
+}
+
+func apo[T any](f (mutating func() T)?) int {
+	if f != none {
+		return 1
+	}
+	return 0
+}
+
+func one() int {
+	return 1
+}
+
+func main() {
+	var c CO = one
+	println(apo(c))
+}

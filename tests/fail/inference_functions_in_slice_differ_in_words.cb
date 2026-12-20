@@ -1,0 +1,18 @@
+package main
+
+// A slice of functions keeps its type: a slice of functions that promise is no slice of
+// `mutating func`, and says nothing about the type parameter of the one that is asked
+// for, though each function could stand for one of the other type.
+
+func aps[T any](fs []mutating func() T) int {
+	return len(fs)
+}
+
+func one() int {
+	return 1
+}
+
+func main() {
+	fs := []func() int{one}
+	println(aps(fs))
+}

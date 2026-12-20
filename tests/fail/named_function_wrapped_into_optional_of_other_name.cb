@@ -1,0 +1,20 @@
+package main
+
+// A function of a declared type, wrapped into an optional of another declared type: a
+// function that takes `inout` could stand where one that takes `inout var` is asked
+// for, but the two types have names of their own, and the conversion is written to
+// what the optional holds.
+
+type Plain func(s inout []int)
+
+type Grows func(s inout var []int)
+
+func fill(s inout []int) {
+	s[0] = 1
+}
+
+func main() {
+	p := Plain(fill)
+	var g Grows? = p
+	_ = g
+}

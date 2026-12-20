@@ -1,0 +1,21 @@
+package main
+
+// One optional deep, as at the top: a function that takes a slice by `inout var` does
+// not stand where one that takes it by `inout` is asked for, in an optional or wrapped
+// into one, and the message says why.
+
+func useo(g (func(s inout []int))?) int {
+	return 0
+}
+
+func grow(s inout var []int) {
+	s = append(s, 2)
+}
+
+func main() {
+	var y (func(s inout var []int))? = grow
+	println(useo(y))
+	var z func(s inout var []int) = grow
+	var o (func(s inout []int))? = z
+	println(o != none)
+}
