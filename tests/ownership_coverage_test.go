@@ -95,7 +95,7 @@ var ownershipRules = []rule{
 	{
 		section: yields, rule: "A value leaves a place that cannot be left empty through `swap`, `replace` or `take`, which leave a valid value behind",
 		runs:  []use{{"tree", "least := take(&cur) or { return none }"}, {"tree", "old := replace(&t, Tree{})"}, {"callbacks", "swap(&players[j], &players[j-1])"}, {"list", "take(&l.head)"}},
-		fails: []string{"swap_without_borrow", "swap_same_place", "swap_part_of_place", "replace_of_temporary", "replace_with_itself", "swap_of_windows"},
+		fails: []string{"swap_without_borrow", "swap_same_place", "swap_part_of_place", "replace_of_temporary", "replace_with_itself", "swap_of_windows", "move_type_elements_exchanged_by_tuple_assignment", "captured_move_type_elements_exchanged_by_tuple_assignment"},
 	},
 
 	// ---- Unwrapping, temporaries, and the decisions on dependent locals.

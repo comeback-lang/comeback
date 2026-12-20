@@ -1597,6 +1597,35 @@ func (c *checker) consume(x *operand, how string) bool {
 	return false
 }
 
+// swapFor returns, for a value of the assignment that exchanges two places, the call
+// of swap that does the same: `swap(&a, &b)`. For any other value it returns "".
+func (c *checker) swapFor(node int32) string {
+	if c.exchange == 0 {
+		return ""
+	}
+	n := c.tree.Node(c.exchange)
+	node = c.strip(node)
+	if node != c.strip(c.tree.ListAt(n.B, 0)) && node != c.strip(c.tree.ListAt(n.B, 1)) {
+		return ""
+	}
+	return "swap(&" + c.text(c.tree.ListAt(n.A, 0)) + ", &" + c.text(c.tree.ListAt(n.A, 1)) + ")"
+}
+
+// swapInstead turns the message about a value of the assignment that exchanges two
+// places into the one message of the statement, whose fix exchanges the values where
+// they are: `a, b = b, a` becomes `swap(&a, &b)`. It is offered only where replace or
+// take would be, since swap takes the places they take. It returns false for the
+// second value, whose message the first one already gave.
+func (c *checker) swapInstead(d *diag.Diagnostic, node int32) bool {
+	if c.exchangeSaid {
+		return false
+	}
+	c.exchangeSaid = true
+	d.Notes = append(d.Notes, "an assignment that exchanges two values takes each out of its place before it stores the other, and this place cannot be left empty in between; `swap` exchanges the two values where they are")
+	d.Fixes = append(d.Fixes, diag.Fix{Span: c.span(c.exchange), Replacement: c.swapFor(node), Text: "exchange the two values in place"})
+	return true
+}
+
 // cannotMove reports a value of a move type taken out of a place that cannot be left
 // empty, with the three choices of the place table.
 func (c *checker) cannotMove(x operand, how string, from string) {
@@ -1662,6 +1691,11 @@ func (c *checker) cannotMove(x operand, how string, from string) {
 	switch {
 	case inLiteral && how == capturing:
 		// The copy made before the literal is the way.
+	case inLiteral && c.swapFor(x.node) != "":
+		if !c.swapInstead(&d, x.node) {
+			return
+		}
+		help = []string{}
 	case inLiteral && T.Under(x.typ) == types.KindOptional:
 		help = append(help, "to take the value and leave none behind, write `take(&"+place+")`")
 	case inLiteral:
@@ -1685,6 +1719,11 @@ func (c *checker) cannotMove(x operand, how string, from string) {
 		if lentPlace, ok := c.lentPlace(lo); ok {
 			help = append(help, "`"+lo.Name+"` is lent `"+lentPlace+"` and stays in this function; a value that goes elsewhere is one of its own, made from `"+lentPlace+"`: a copy, or a `clone`")
 		}
+	case c.swapFor(x.node) != "":
+		if !c.swapInstead(&d, x.node) {
+			return
+		}
+		help = []string{}
 	case T.Under(x.typ) == types.KindOptional:
 		help = append(help, "to take the value and leave none behind, write `take(&"+place+")`")
 	default:

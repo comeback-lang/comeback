@@ -1,0 +1,18 @@
+package main
+
+type Person struct {
+	name string
+	pets []string
+}
+
+func reverse(people inout []Person) {
+	for i, j := 0, len(people)-1; i < j; i, j = i+1, j-1 {
+		people[i], people[j] = people[j], people[i]
+	}
+}
+
+func main() {
+	people := []Person{{"Ada", []string{"cat"}}, {"Bob", []string{}}, {"Cy", []string{"dog"}}}
+	reverse(&people)
+	println(people[0].name)
+}

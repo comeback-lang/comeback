@@ -2674,6 +2674,12 @@ To take the value out, leave another one behind:
 
     first := replace(&boxes[0], Box{})
 
+An assignment that exchanges two values, as a, b = b, a, takes each out of its place
+before it stores the other, so where the places are elements, or are reached through
+what a parameter lends, the values are exchanged where they are, by swap:
+
+    swap(&boxes[0], &boxes[1])
+
 For an optional, take(&place) takes the value and leaves none. A function that keeps what
 it is given declares the parameter sink, and its caller gives the value away:
 

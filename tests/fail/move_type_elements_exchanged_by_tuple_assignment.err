@@ -1,0 +1,17 @@
+error[E0701]: `people[j]` cannot be stored in `people[i]`: that would move it out of the parameter `people`, which the caller lent for writing
+  at fail/move_type_elements_exchanged_by_tuple_assignment.cb:10:26
+   |
+ 8 | func reverse(people inout []Person) {
+   |              ~~~~~~ `people` is declared in the mode `inout`, which borrows it from the caller
+ 9 |     for i, j := 0, len(people)-1; i < j; i, j = i+1, j-1 {
+10 |         people[i], people[j] = people[j], people[i]
+   |                                ^^^^^^^^^ a `Person` is moved, not copied
+   |
+note: a `Person` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: an assignment that exchanges two values takes each out of its place before it stores the other, and this place cannot be left empty in between; `swap` exchanges the two values where they are
+help: exchange the two values in place
+   |
+10 |         swap(&people[i], &people[j])
+   |         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+cb: found 1 error; run `cb explain E0701` to read more about it

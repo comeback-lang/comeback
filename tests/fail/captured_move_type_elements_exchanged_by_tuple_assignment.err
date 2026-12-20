@@ -1,0 +1,18 @@
+error[E0701]: `people[1]` cannot be stored in `people[0]`: that would move it out of the variable `people`, which the function literal captured
+  at fail/captured_move_type_elements_exchanged_by_tuple_assignment.cb:11:26
+   |
+ 9 |     people := []Person{{"Ada", []string{"cat"}}, {"Bob", []string{}}}
+   |     ~~~~~~ `people` is declared here
+10 |     flip := func() {
+11 |         people[0], people[1] = people[1], people[0]
+   |                                ^^^^^^^^^ a `Person` is moved, not copied
+   |
+note: a `Person` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: a function literal may be called more than once, so it cannot give away what it captured: the second call would find nothing
+note: an assignment that exchanges two values takes each out of its place before it stores the other, and this place cannot be left empty in between; `swap` exchanges the two values where they are
+help: exchange the two values in place
+   |
+11 |         swap(&people[0], &people[1])
+   |         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+cb: found 1 error; run `cb explain E0701` to read more about it

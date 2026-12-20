@@ -1,0 +1,15 @@
+package main
+
+type Person struct {
+	name string
+	pets []string
+}
+
+func main() {
+	people := []Person{{"Ada", []string{"cat"}}, {"Bob", []string{}}}
+	flip := func() {
+		people[0], people[1] = people[1], people[0]
+	}
+	flip()
+	println(people[0].name)
+}

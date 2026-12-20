@@ -752,6 +752,12 @@ type checker struct {
 	// partUsed is, while a capture of a whole value with a cleanup method is refused,
 	// the part of it that the literal uses.
 	partUsed int32
+	// exchange is, while its places are checked, an assignment that exchanges the values
+	// of two places, `a, b = b, a`. A value that cannot be moved out of its place is
+	// then reported once for the statement, with `swap` as the fix, and exchangeSaid
+	// records that it was.
+	exchange     int32
+	exchangeSaid bool
 	// gone holds the names that tests for presence declared for their first block,
 	// while their second block is checked.
 	gone []int32

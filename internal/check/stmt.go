@@ -578,6 +578,10 @@ func (c *checker) assignment(node int32) {
 	nl, nr := c.tree.ListLen(n.A), c.tree.ListLen(n.B)
 	switch {
 	case nl == nr:
+		if nl == 2 && n.Op == syntax.Assign && c.exchange == 0 && c.exchanges(node) {
+			c.exchange, c.exchangeSaid = node, false
+			defer func() { c.exchange = 0 }()
+		}
 		for i := 0; i < nl; i++ {
 			c.assignOne(c.tree.ListAt(n.A, i), c.tree.ListAt(n.B, i))
 		}
@@ -616,6 +620,39 @@ func (c *checker) assignment(node int32) {
 	if nl > 1 && n.Op == syntax.Assign {
 		c.reachedThroughTarget(node)
 	}
+}
+
+// exchanges reports whether an assignment of two places exchanges their values, as
+// `a, b = b, a` does, with no call in either place. Its names are not resolved yet, so
+// the places are compared as they are written: in one statement a name means one thing.
+func (c *checker) exchanges(node int32) bool {
+	n := c.tree.Node(node)
+	l0, l1 := c.tree.ListAt(n.A, 0), c.tree.ListAt(n.A, 1)
+	r0, r1 := c.tree.ListAt(n.B, 0), c.tree.ListAt(n.B, 1)
+	return c.pure(l0) && c.pure(l1) && c.writtenAlike(l0, r1) && c.writtenAlike(l1, r0) && !c.writtenAlike(l0, l1)
+}
+
+// writtenAlike reports whether two expressions are written alike: the same operations
+// on the same names and literals, whatever the spaces and parentheses.
+func (c *checker) writtenAlike(a int32, b int32) bool {
+	a, b = c.strip(a), c.strip(b)
+	na, nb := c.tree.Node(a), c.tree.Node(b)
+	if na.Kind != nb.Kind || na.Op != nb.Op || na.Flag != nb.Flag {
+		return false
+	}
+	ca, cb := c.tree.Children(a), c.tree.Children(b)
+	if len(ca) != len(cb) {
+		return false
+	}
+	if len(ca) == 0 {
+		return c.tree.Text(a) == c.tree.Text(b)
+	}
+	for i := range ca {
+		if !c.writtenAlike(ca[i], cb[i]) {
+			return false
+		}
+	}
+	return true
 }
 
 // reachedThroughTarget reports an assignment to several places of which a later one
