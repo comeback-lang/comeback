@@ -1,0 +1,24 @@
+// `x inout T` is the caller's variable for every type `T` may stand for: with `Gen` for
+// `T`, a variable of a type that promises is not lent to it, since `set` stores.
+package main
+
+type Gen mutating func() int
+
+func set[T any](x inout T, v sink T) {
+	x = v
+}
+
+func counter() Gen {
+	n := 0
+	return func() int {
+		n++
+		return n
+	}
+}
+
+func main() {
+	k := 3
+	var f func() int = func() int { return k }
+	set[Gen](&f, counter())
+	println(f())
+}

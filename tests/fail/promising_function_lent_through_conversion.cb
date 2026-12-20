@@ -1,0 +1,15 @@
+// A place is lent as what it is. A conversion to the type of the parameter is not
+// needed where the parameter only calls what it is lent, and no conversion makes the
+// place one of the other type.
+package main
+
+type Gen mutating func() int
+
+func one() int { return 1 }
+
+func twice(g inout Gen) int { return g() + g() }
+
+func main() {
+	var f func() int = one
+	println(twice(&Gen(f)))
+}

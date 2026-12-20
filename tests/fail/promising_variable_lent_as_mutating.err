@@ -9,5 +9,6 @@ error[E0402]: `&b.f` lends a `func() int`, but parameter `dst` of `set` is `muta
    |
 note: a function that changes nothing it captured can stand where a `mutating func` is asked for, but a variable that holds one cannot be lent for writing as if it held the other: what is stored in it through `mutating func() int` may change what it captured, and `b.f` is of a type through which a function is called while others read the place
 help: declare a variable of type `mutating func() int`, and lend that
+help: a function that only calls `dst` needs no `var`: declared `inout`, the parameter is lent a function to call it, and takes one of either type
 
 cb: found 1 error; run `cb explain E0402` to read more about it

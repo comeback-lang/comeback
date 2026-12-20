@@ -295,9 +295,11 @@ A call through a `mutating func` changes what the function captured, so a functi
 calls one it is lent takes it with `inout`, and the caller writes `&`. Such a parameter
 or receiver is lent the function value to call it, and the value is never replaced by
 another: it is not assigned, and neither `swap` nor `replace` is given it. So every
-function value can be lent to it, also one that borrows what it captured. A function that
+function value can be lent to it, also one that borrows what it captured, and a variable
+of a type that promises is lent to it where a `mutating func` is asked for: nothing is
+stored in the variable. A function that
 puts another function value in the caller's variable says so with `inout var`, and is
-lent a variable whose function value owns what it captured.
+lent a variable of that very type, whose function value owns what it captured.
 
 ```go
 package main

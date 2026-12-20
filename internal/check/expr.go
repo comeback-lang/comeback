@@ -254,7 +254,12 @@ func (c *checker) ident(node int32) operand {
 			// A local of a type that is no function type, such as an optional, is
 			// lent as a value and not as a function: what reads it may keep it.
 			if use := c.usedAs(node); use != useCalled && !(use == useLent && c.info.Types.Under(o.Type) == types.KindFunc) {
+				how := c.escapeHow
+				if c.varArg != 0 && c.varArg == c.strip(node) && how == "" {
+					c.escapeHow = "`" + o.Name + "` is lent as the variable that holds it here, and the function may take the function literal out of it: so the literal owns what it captures"
+				}
 				c.escapeBy(o.Lit-1, node, use == useReturned)
+				c.escapeHow = how
 			}
 		}
 		if o.Bound != 0 {

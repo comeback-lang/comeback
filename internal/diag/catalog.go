@@ -1264,9 +1264,11 @@ type for w that says inout var.
 
 The rule is for one function at a time, as a value. A []func(s inout []int) is not a
 []Editor, and a variable that holds a function that takes inout is not lent with & where
-a variable of type Editor is asked for: in both cases a function that grows its
-parameter could be stored where the other type lets a window be lent. Between two
-function types that both have a name, the conversion is written out: Editor(w).
+a variable of type Editor is asked for, by a parameter that is declared inout var: in
+both cases a function that grows its parameter could be stored where the other type lets
+a window be lent. A parameter e inout Editor, without var, only calls what it is lent
+and stores nothing there, so &w is lent to it. Between two function types that both have
+a name, the conversion is written out: Editor(w).
 
 The type of a function also says whether a call may change what the function captured.
 A func() int promises that it changes nothing, so it is called through any place that
@@ -1289,9 +1291,12 @@ promises that a call changes nothing. The declaration says what the function is:
     func counter() mutating func() int {
 
 A function that promises can stand where a mutating func is asked for, never the other
-way round, and a variable that holds the one is not lent with & as a variable of the
-other. A function parameter in the default mode takes both, with the word in its type
-or without it: func each(xs []int, visit func(int)) is given any literal, as in Go.
+way round. A variable that holds the one is lent with & as the other to a parameter that
+only calls it, one that is declared inout without var, and is not lent to a parameter
+that is declared inout var, which may store in the variable a function that changes
+what it captured. A function parameter in the default mode takes both, with the word in
+its type or without it: func each(xs []int, visit func(int)) is given any literal, as in
+Go.
 
 A type with a name and the type it is made of have the same form and are two types. As
 in Go, a value goes from one to the other by an assignment alone when one of the two has

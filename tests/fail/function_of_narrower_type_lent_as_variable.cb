@@ -1,0 +1,26 @@
+// A parameter that is declared `inout var` may store a function in the caller's
+// variable, so a variable whose type takes a window is not lent to it as one whose type
+// takes the caller's variable. Without `var` the parameter would only call it.
+package main
+
+func fill(dst inout []int) {
+	for i := range dst {
+		dst[i] = i + 1
+	}
+}
+
+func grow(dst inout var []int) {
+	dst = append(dst, 1)
+}
+
+func choose(f inout var func(dst inout var []int)) {
+	f = grow
+}
+
+func main() {
+	var w func(dst inout []int) = fill
+	choose(&w)
+	xs := []int{0}
+	w(&xs[0:1])
+	println(len(xs))
+}

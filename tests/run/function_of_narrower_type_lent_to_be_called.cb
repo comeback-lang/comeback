@@ -1,0 +1,89 @@
+// An `inout` parameter of a function type calls what it is lent and stores nothing in
+// its place. So a variable, a field or an element that holds a function of a type which
+// asks its callers for less is lent to it with `&`: a function that promises to change
+// nothing it captured where a `mutating func` is asked for, and a function that takes a
+// window where one that takes the caller's variable is asked for. The call may go
+// through a function value, a method of an interface, a function literal or a deferred
+// call. A function that promises only reads what it captured, so another argument of
+// the same call may read that too.
+package main
+
+type Gen mutating func() int
+
+type Box struct {
+	f  func() int
+	fs []func() int
+}
+
+func one() int { return 1 }
+
+func twice(g inout mutating func() int) int {
+	g()
+	return g()
+}
+
+func (g inout Gen) Twice() int { return g() + g() }
+
+func named(g inout Gen) int {
+	return g() + g.Twice()
+}
+
+func fill(dst inout []int) {
+	for i := range dst {
+		dst[i] = i + 1
+	}
+}
+
+func each(f inout func(dst inout var []int), xs inout var []int) {
+	f(&xs)
+}
+
+func beside(g inout Gen, ks []int) int { return g() + len(ks) }
+
+func pair(g inout Gen, h inout mutating func() int) int { return g() + h() }
+
+func same(g inout func() int, ks []int) int { return g() + ks[0] }
+
+type Caller interface {
+	Call(g inout mutating func() int) int
+}
+
+type Plain struct{}
+
+func (p Plain) Call(g inout mutating func() int) int { return g() }
+
+func main() {
+	k := 10
+	var f func() int = func() int { return k }
+	println(twice(&f), named(&f))
+
+	b := Box{f: one, fs: []func() int{one, func() int { return 3 }}}
+	println(twice(&b.f), twice(&b.fs[1]), named(&b.fs[0]))
+
+	var through func(g inout mutating func() int) int = twice
+	var c Caller = Plain{}
+	println(through(&f), c.Call(&f), Plain{}.Call(&b.f))
+
+	defer twice(&f)
+	lit := func(g inout mutating func() int) int { return g() }
+	println(lit(&f))
+
+	var w func(dst inout []int) = fill
+	xs := []int{0, 0, 0}
+	each(&w, &xs)
+	println(xs[0], xs[1], xs[2])
+
+	n := 0
+	var count Gen = func() int {
+		n++
+		return n
+	}
+	println(named(&count), twice(&f), k)
+
+	// What the function reads is read by another argument, and by a second function.
+	ks := []int{4, 5}
+	var size func() int = func() int { return len(ks) }
+	var first func() int = func() int { return ks[0] }
+	println(beside(&size, ks), pair(&size, &first), same(&first, ks))
+	println(func(g inout Gen) int { return g() + len(ks) }(&size))
+}

@@ -36,8 +36,11 @@ func (c *checker) selector(node int32) operand {
 		// value that borrows may stand there. Whether the method is such a one is
 		// known once it is found, and lentToMethod takes the word back where not.
 		c.expect(n.A, useLent)
+	} else {
+		c.selecting, c.selectedAt = c.strip(n.A), node
 	}
 	x := c.expr(n.A)
+	c.selecting, c.selectedAt = 0, 0
 	if lend {
 		c.useNode, c.useKind = useNode, useKind
 	}

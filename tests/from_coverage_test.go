@@ -148,7 +148,7 @@ var fromRules = []bodyRule{
 			"from_local_captured_by_literal_that_escapes", "from_local_used_after_move", "from_local_moved_twice",
 			"from_source_changed_after_local_moved", "from_value_called_on_by_inout_var_method", "from_value_called_on_by_sink_method",
 			"from_value_of_type_parameter_called_on_by_sink_method", "from_value_lent_as_variable", "from_value_lent_to_inout_type_parameter",
-			"function_lent_to_be_called_assigned_with_borrowing_caller",
+			"function_lent_to_be_called_assigned_with_borrowing_caller", "from_value_borrowed_by_local", "from_value_method_value", "from_value_method_value_of_var_method", "from_value_selector_names_no_method",
 		},
 	},
 	{

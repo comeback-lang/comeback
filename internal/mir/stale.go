@@ -2679,7 +2679,9 @@ func (c *staleCheck) alone(args []Arg, whole func(i int) bool, reads func(i int)
 		}
 		d := c.wholeDep(arg.Value.Place)
 		byCall := calls && !gives && arg.Pass != PassInout && d >= 0 && !c.st[d].lost && !c.holds(arg.Value.Place)
-		variable := arg.Pass == PassInout && !arg.Value.Place.Global && d >= 0 && !c.f.Locals[arg.Value.Place.Root].Ref && Mutates(c.p, c.f, arg.Value)
+		// A place of a function type that promises is such a variable too: a call
+		// through it writes nothing that the function captured.
+		variable := arg.Pass == PassInout && !arg.Value.Place.Global && d >= 0 && !c.f.Locals[arg.Value.Place.Root].Ref && (Mutates(c.p, c.f, arg.Value) || c.p.Types.CalledUnder(PlaceType(c.p, c.f, arg.Value.Place)))
 		if variable && !c.st[d].lost && !c.holds(arg.Value.Place) {
 			byCall = true
 		}

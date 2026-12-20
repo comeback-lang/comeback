@@ -1,0 +1,14 @@
+error[E0402]: `&w` lends a `func(_ inout []int)`, but parameter `f` of `choose` is `func(_ inout var []int)`
+  at fail/function_of_narrower_type_lent_as_variable.cb:22:9
+   |
+16 | func choose(f inout var func(dst inout var []int)) {
+   |             ~ parameter `f` of `choose` is declared here
+  ...
+22 |     choose(&w)
+   |            ^^ what is lent with `&` can be assigned: `w` could be given a function that takes its parameter by `inout var`
+   |
+note: a function that takes `inout` can stand where one that takes `inout var` is asked for, but a variable that holds one cannot be lent for writing as if it held the other: what is stored in it through `func(_ inout var []int)` may grow its parameter, and `w` is of a type through which a window may be lent
+help: declare a variable of type `func(_ inout var []int)`, and lend that
+help: a function that only calls `f` needs no `var`: declared `inout`, the parameter is lent a function to call it, and takes one of either type
+
+cb: found 1 error; run `cb explain E0402` to read more about it

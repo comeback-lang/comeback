@@ -1,0 +1,22 @@
+// A method is called on a function value that borrows where it is written. The method
+// value would hold the function value, and be a second holder of what it borrows.
+package main
+
+type Gen mutating func() int
+
+func (g inout Gen) Twice() int { return g() + g() }
+
+func counter(xs []int) Gen from xs {
+	i := 0
+	return func() int {
+		i++
+		return xs[i-1]
+	}
+}
+
+func main() {
+	xs := []int{1, 2, 3, 4}
+	next := counter(xs)
+	h := next.Twice
+	println(h())
+}

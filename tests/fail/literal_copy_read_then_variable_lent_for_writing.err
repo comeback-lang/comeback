@@ -6,7 +6,7 @@ error[E0818]: `n` is assigned after a function literal that holds a copy of it w
 10 |     bump(&n)
    |          ^^ this does not reach the copy the literal holds
 11 |     return get
-   |            ~~~ the literal is not only called: it is stored, returned or given away here, so it may run later
+   |            ~~~ the literal is not only called: here it is stored, returned, given away or lent as the variable that holds it, so it may run later
    |
 note: a function literal that is stored, returned or given away can run when the function that made it has returned, so it copies the variables of copy types that it uses
 note: in Go the literal and the function share one variable, and this program would behave differently there: cb reports it in place of letting the difference pass in silence

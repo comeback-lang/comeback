@@ -1,0 +1,10 @@
+error[E0803]: `&Gen(f)` would lend `f` through a conversion, and a place is lent as what it is
+  at fail/promising_function_lent_through_conversion.cb:14:16
+   |
+14 |     println(twice(&Gen(f)))
+   |                   ^^^^^^^ `f` is a `func() int`, and no conversion makes its place a `Gen`
+   |
+note: a function that changes nothing it captured can stand where a `mutating func` is asked for, and a place that holds one is lent with `&` to a parameter that only calls it, one that is declared `inout` without `var`. Nothing is converted for that: the place is lent as it is
+help: remove the conversion: `&f` is lent to be called
+
+cb: found 1 error; run `cb explain E0803` to read more about it

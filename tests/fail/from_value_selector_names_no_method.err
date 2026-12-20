@@ -1,0 +1,10 @@
+error[E0219]: `Gen` has no field or method `Again`
+  at fail/from_value_selector_names_no_method.cb:24:12
+   |
+ 5 | type Gen mutating func() int
+   |      ~~~ `Gen` is declared here
+  ...
+24 |     h := next.Again
+   |               ^^^^^ nothing in `Gen` has this name
+
+cb: found 1 error; run `cb explain E0219` to read more about it

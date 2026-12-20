@@ -1,0 +1,27 @@
+// A method whose receiver is declared `inout var` is not called on a function value
+// that borrows, so the message for its method value does not offer the call.
+package main
+
+type Gen mutating func() int
+
+func (g inout Gen) Twice() int { return g() + g() }
+
+func (g inout var Gen) Restart() {
+	g = func() int { return 0 }
+}
+
+func counter(xs []int) Gen from xs {
+	i := 0
+	return func() int {
+		i++
+		return xs[i-1]
+	}
+}
+
+func main() {
+	xs := []int{1, 2, 3, 4}
+	next := counter(xs)
+	h := next.Restart
+	h()
+	println(next.Twice())
+}

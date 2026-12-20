@@ -1,0 +1,16 @@
+error[E0804]: `next` borrows from `xs`, and `next.Restart` cannot be used as a value
+  at fail/from_value_method_value_of_var_method.cb:24:7
+   |
+13 | func counter(xs []int) Gen from xs {
+   |                            ~~~~~~~ what `counter` returns borrows from `xs`
+  ...
+23 |     next := counter(xs)
+   |     ~~~~ `next` holds the result of `counter(xs)`
+24 |     h := next.Restart
+   |          ^^^^ this function value borrows from `xs`
+   |
+note: a function value that borrows is ranged over, called, passed for a function parameter or a receiver in the default mode, lent to one that is `inout` without `var`, held in a new local variable, or given to a function whose `from` clause takes it over. It is never stored in a field, an element, a package variable, an interface value or an optional, and never given away otherwise: it must not outlive what it borrows from
+note: a method value holds what it was selected from, so `next.Restart` would be a second holder of what `next` borrows; this version of cb follows what such a value borrows from through the one variable that holds it
+help: `Restart` takes its receiver with `inout var`, so it is not called on a function value that borrows either: a method with a receiver in the default mode, or one that is declared `inout` without `var`, is called on it
+
+cb: found 1 error; run `cb explain E0804` to read more about it

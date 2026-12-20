@@ -1247,7 +1247,7 @@ func (v *verifier) given(s Stmt, callee Func, count int, what string) {
 			v.fail("value " + strconv.Itoa(i+1) + " of " + what + " is not a place that can be lent")
 		}
 		if pass := s.Passes[i]; pass == PassInout || pass == PassRef {
-			v.exact(arg, "value "+strconv.Itoa(i+1)+" of "+what)
+			v.exact(arg, i >= int(callee.Captures) && !param.Whole && v.p.Types.CalledUnder(param.Type), "value "+strconv.Itoa(i+1)+" of "+what)
 		}
 		v.lent(arg, s.Passes[i], "value "+strconv.Itoa(i+1)+" of "+what)
 	}
@@ -1256,9 +1256,15 @@ func (v *verifier) given(s Stmt, callee Func, count int, what string) {
 // exact checks an operand that lends a place for writing: whoever writes through it
 // stores values of the operand's type, so the place must be of that type and no other.
 // A function may be read under a type that asks its callers for more, and a place that
-// holds one is never written under that type.
-func (v *verifier) exact(o Operand, what string) {
+// holds one is never written under that type. called says that the place is lent to a
+// parameter of a function type that is not declared `inout var`: the function calls
+// what it is lent and stores nothing there (rule 8 of lends), so the place may hold a
+// function of a type that asks its callers for less.
+func (v *verifier) exact(o Operand, called bool, what string) {
 	if o.Kind != OperandCopy {
+		return
+	}
+	if t := v.place(o.Place); called && t != types.Invalid && o.Type != types.Invalid && v.p.Types.CalledUnder(t) && v.p.Types.Widens(t, o.Type) {
 		return
 	}
 	if t := v.place(o.Place); t != types.Invalid && o.Type != types.Invalid && !v.same(t, o.Type) {
@@ -1418,7 +1424,7 @@ func (v *verifier) term(t Term) {
 				v.fail("argument " + strconv.Itoa(i+1) + " of " + callee.Name + " lends what an interface value holds")
 			}
 			if arg.Pass == PassInout || arg.Pass == PassRef {
-				v.exact(arg.Value, "argument "+strconv.Itoa(i+1)+" of "+callee.Name)
+				v.exact(arg.Value, i >= int(callee.Captures) && !param.Whole && T.CalledUnder(param.Type), "argument "+strconv.Itoa(i+1)+" of "+callee.Name)
 			}
 			v.lent(arg.Value, arg.Pass, "argument "+strconv.Itoa(i+1)+" of "+callee.Name)
 		}
@@ -1486,7 +1492,7 @@ func (v *verifier) term(t Term) {
 				v.fail("argument " + strconv.Itoa(i) + " of " + name + " is passed the wrong way")
 			}
 			if t.Args[i].Pass == PassInout {
-				v.exact(t.Args[i].Value, "argument "+strconv.Itoa(i)+" of "+name)
+				v.exact(t.Args[i].Value, !T.ParamWhole(m.Sig, i-1) && T.CalledUnder(T.At(m.Sig, i-1)), "argument "+strconv.Itoa(i)+" of "+name)
 			}
 		}
 		yields := []types.Type{}
@@ -1519,7 +1525,7 @@ func (v *verifier) term(t Term) {
 				v.fail("argument " + strconv.Itoa(i+1) + " of " + name + " is not a place that can be lent")
 			}
 			if arg.Pass == PassInout || arg.Pass == PassRef {
-				v.exact(arg.Value, "argument "+strconv.Itoa(i+1)+" of "+name)
+				v.exact(arg.Value, !T.ParamWhole(sig, i) && T.CalledUnder(T.At(sig, i)), "argument "+strconv.Itoa(i+1)+" of "+name)
 			}
 			v.lent(arg.Value, arg.Pass, "argument "+strconv.Itoa(i+1)+" of "+name)
 		}

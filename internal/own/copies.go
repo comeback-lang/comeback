@@ -617,7 +617,7 @@ func (c *checker) strays(list []kept, x strayed) {
 	if k.stored.End > k.stored.Start && k.stored != d.Primary.Span {
 		// The literal is written like one that is only called: show what makes it one
 		// that may run later.
-		d.Related = append(d.Related, diag.Label{Span: k.stored, Text: "the literal is not only called: it is stored, returned or given away here, so it may run later"})
+		d.Related = append(d.Related, diag.Label{Span: k.stored, Text: "the literal is not only called: here it is stored, returned, given away or lent as the variable that holds it, so it may run later"})
 	}
 	if k.method != "" {
 		d.Related = []diag.Label{{Span: k.lit, Text: "this method value is kept, so it holds a copy of " + name + ": `" + k.method + "` changes that copy, and not " + name}}

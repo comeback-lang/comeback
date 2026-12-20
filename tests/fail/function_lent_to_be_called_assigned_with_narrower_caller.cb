@@ -1,0 +1,20 @@
+// A parameter that is lent to be called takes a variable of a type that promises. Were
+// it declared `inout var`, that variable would not be taken: the message does not offer
+// the word as an edit, and shows the call.
+package main
+
+type Gen mutating func() int
+
+func zero() int { return 0 }
+
+func one() int { return 1 }
+
+func reset(g inout Gen) {
+	g = zero
+}
+
+func main() {
+	var f func() int = one
+	reset(&f)
+	println(f())
+}

@@ -379,6 +379,8 @@ func (c *checker) borrowedIn(node int32, unwrap bool) operand {
 	if kind == syntax.NodeOr || kind == syntax.NodeTypeAssert {
 		c.ampFor = inner
 	}
+	// Whether the place is lent to a parameter of a function type that only calls it.
+	called := c.usedAs(n.A) == useLent
 	x := c.expr(n.A)
 	c.ampFor = 0
 	if kind == syntax.NodeOr && x.mode == modeVar && T.IsNothing(x.typ) {
@@ -457,7 +459,11 @@ func (c *checker) borrowedIn(node int32, unwrap bool) operand {
 		// The place holds a function that takes `inout`, and the borrow would be of
 		// one that takes `inout var`: whoever writes through it could store a function
 		// that grows its parameter where the place's own type lets a window be lent.
-		c.notWider(conv, "`"+c.text(amp)+"` would lend", c.span(amp), "through this borrow it", "borrow that", []diag.Label{})
+		if called {
+			c.convertedToCall(conv, amp)
+		} else {
+			c.notWider(conv, "`"+c.text(amp)+"` would lend", c.span(amp), "through this borrow it", "borrow that", []diag.Label{})
+		}
 		c.setType(node, types.Invalid)
 		return invalid()
 	}
@@ -695,6 +701,22 @@ func (c *checker) widened(node int32) int32 {
 	}
 }
 
+// convertedToCall reports a place that holds a function and is lent, through a
+// conversion to a type that asks its callers for more, to a parameter that only calls
+// what it is lent: the place is lent to it as it is, and the conversion is what is
+// wrong.
+func (c *checker) convertedToCall(conv int32, amp int32) {
+	arg := c.tree.ListAt(c.tree.Node(conv).B, 0)
+	to := c.info.TypeOf[conv]
+	c.report(diag.Diagnostic{
+		Code:    diag.NotBorrowable,
+		Message: "`" + c.text(amp) + "` would lend `" + c.text(arg) + "` through a conversion, and a place is lent as what it is",
+		Primary: diag.Label{Span: c.span(amp), Text: "`" + c.text(arg) + "` is " + c.a(c.info.TypeOf[arg]) + ", and no conversion makes its place " + c.a(to)},
+		Notes:   []string{c.mayStandFor(c.info.TypeOf[arg], to) + ", and a place that holds one is lent with `&` to a parameter that only calls it, one that is declared `inout` without `var`. Nothing is converted for that: the place is lent as it is"},
+		Help:    []string{"remove the conversion: `&" + c.text(arg) + "` is lent to be called"},
+	})
+}
+
 // notWider reports a place that holds a function and would be lent for writing through
 // a conversion to a type that asks its callers for more. lends starts the message, at
 // is what is marked, who names what could write the place, and then says what to do
@@ -716,6 +738,10 @@ func (c *checker) notWider(conv int32, lends string, at source.Span, who string,
 // not: the difference that lets a function of type from stand where to is asked for.
 func (c *checker) promisesLess(from types.Type, to types.Type) bool {
 	T := &c.info.Types
+	if T.Under(from) == types.KindOptional && T.Under(to) == types.KindOptional {
+		// One optional deep, as the step itself goes.
+		from, to = T.Elem(T.Underlying(from)), T.Elem(T.Underlying(to))
+	}
 	return T.Under(from) == types.KindFunc && T.IsMutating(to) && !T.IsMutating(from)
 }
 
@@ -1159,7 +1185,7 @@ func (c *checker) pass(x *operand, mode types.Mode, t types.Type, context string
 	case x.amp && c.receiverLent(node, t, context, decl, param):
 		x.mode = modeInvalid
 	case x.amp:
-		c.lend(x, t, context, decl)
+		c.lend(x, t, context, decl, param)
 		if x.mode != modeInvalid && param != 0 {
 			c.lentTo(x, param, context, decl)
 		}
@@ -1248,8 +1274,11 @@ func (c *checker) lentAsOther(node int32, found types.Type, asked types.Type, co
 }
 
 // lend checks an argument written with `&` against the `inout` parameter it is lent
-// to. Under `&` the only conversion is from a type to an interface it implements.
-func (c *checker) lend(x *operand, t types.Type, context string, decl int32) {
+// to, param when the call names it. Under `&` the only conversion is from a type to an
+// interface it implements. A function value that is lent to be called is not
+// converted, and is lent also where its type asks its callers for less than the
+// parameter's: the function calls it, and stores nothing in its place.
+func (c *checker) lend(x *operand, t types.Type, context string, decl int32, param int32) {
 	T := &c.info.Types
 	if t == types.Invalid {
 		x.mode = modeInvalid
@@ -1291,6 +1320,13 @@ func (c *checker) lend(x *operand, t types.Type, context string, decl int32) {
 			}
 		}
 		c.info.Conv[node] = c.steps(w.steps, x.typ)
+	case w.state == wayFound && len(w.steps) == 1 && w.steps[0].Kind == ConvFunc && c.calledOnly(param):
+		// Lent to be called: a call through the parameter's type gives the function
+		// more than its own type asks for, and nothing is stored in the variable.
+		// With `var` the parameter would not take this place.
+		if _, seen := c.narrowLent[param]; !seen {
+			c.narrowLent[param] = c.span(node)
+		}
 	case w.state == wayFound && len(w.steps) == 1 && w.steps[0].Kind == ConvFunc:
 		// The function could store in the variable a function that grows its
 		// parameter, and the variable's own type lets a window be lent through it.
@@ -1300,6 +1336,12 @@ func (c *checker) lend(x *operand, t types.Type, context string, decl int32) {
 			Primary: diag.Label{Span: c.span(node), Text: "what is lent with `&` can be assigned: `" + c.text(inner) + "` could be given " + c.storedThrough(x.typ, t)},
 			Notes:   []string{"a function that takes `inout` can stand where one that takes `inout var` is asked for, but a variable that holds one cannot be lent for writing as if it held the other: what is stored in it through `" + c.typeName(t) + "` may grow its parameter, and `" + c.text(inner) + "` is of a type through which a window may be lent"},
 			Help:    []string{"declare a variable of type `" + c.typeName(t) + "`, and lend that"},
+		}
+		if o := c.info.Objects[param]; param != 0 && o.Param && o.Mode == types.ModeInout && o.Whole && T.CalledUnder(o.Type) {
+			// Not for `x inout T` of an instance: there is no `var` to remove.
+			if _, byArgument := c.wholeByArgument(param); !byArgument {
+				d.Help = append(d.Help, "a function that only calls `"+o.Name+"` needs no `var`: declared `inout`, the parameter is lent a function to call it, and takes one of either type")
+			}
 		}
 		if c.promisesLess(x.typ, t) {
 			d.Notes = []string{"a function that changes nothing it captured can stand where a `mutating func` is asked for, but a variable that holds one cannot be lent for writing as if it held the other: what is stored in it through `" + c.typeName(t) + "` may change what it captured, and `" + c.text(inner) + "` is of a type through which a function is called while others read the place"}
@@ -2464,7 +2506,9 @@ func (c *checker) rooted(x operand, value int32, window bool, name string) bool 
 func (c *checker) initial(value int32, name string, typed bool, declared types.Type) (operand, local) {
 	T := &c.info.Types
 	if c.isBorrow(value) {
+		c.borrowing = c.strip(c.operandOf(value))
 		x := c.borrowed(value)
+		c.borrowing = 0
 		if x.mode == modeInvalid {
 			return x, local{}
 		}

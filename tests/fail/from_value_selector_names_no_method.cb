@@ -1,0 +1,26 @@
+// A selector on a function value that borrows which names no method is reported as
+// that, and not as a method value.
+package main
+
+type Gen mutating func() int
+
+func (g inout Gen) Twice() int { return g() + g() }
+
+func (g inout var Gen) Restart() {
+	g = func() int { return 0 }
+}
+
+func counter(xs []int) Gen from xs {
+	i := 0
+	return func() int {
+		i++
+		return xs[i-1]
+	}
+}
+
+func main() {
+	xs := []int{1, 2, 3, 4}
+	next := counter(xs)
+	h := next.Again
+	println(h())
+}

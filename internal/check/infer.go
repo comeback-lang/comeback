@@ -875,6 +875,12 @@ func (c *checker) notInferred(node int32, gfi int32, d genericDecl, bound []type
 			r.Related = append(r.Related, diag.Label{Span: c.span(p.Ident), Text: "parameter `" + p.Name + "` is declared as `" + pick(p.Whole, "inout var ", "inout ") + ptype + "`"})
 			r.Notes = append(r.Notes, "`&` lends the place itself, and a place has one type: the function writes a `"+ptype+"` back into it. So for an `inout` parameter nothing is converted, and `"+c.typeName(have)+"` says what `"+name+"` is only where it is written as `"+ptype+"` is")
 			r.Help = []string{"lend a variable whose type is written as `" + ptype + "` is; the type arguments in brackets would not change what `" + c.text(where) + "` lends"}
+			if !p.Whole && T.CalledUnder(p.Type) && T.CalledUnder(have) {
+				// Lent to be called: with the type arguments written, the place is
+				// lent as it is under the parameter's type.
+				r.Notes[len(r.Notes)-1] = "`&` lends the place itself, and nothing is converted on the way: cb takes a type argument from a place that is lent only where the type of the place is written as `" + ptype + "` is, which `" + c.typeName(have) + "` is not"
+				r.Help = []string{"write the type arguments in brackets, as in `" + g.Name + "[...](" + c.text(where) + ")`: `" + p.Name + "` only calls what it is lent, so the place is then lent to be called under the parameter's type"}
+			}
 		case have != types.Invalid:
 			r.Primary = diag.Label{Span: c.span(where), Text: lead + " `" + c.typeName(have) + "`, which is not built as `" + c.typeName(want) + "` is"}
 			r.Related = append(r.Related, diag.Label{Span: c.span(p.Ident), Text: "parameter `" + p.Name + "` is declared as `" + ptype + "`"})

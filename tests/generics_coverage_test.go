@@ -435,7 +435,7 @@ var inferenceRules = []bodyRule{
 	{
 		section: inference, rule: "`&v` for an `inout` parameter says the type of `v` with no conversion, and the call moves and lends as the call of any function",
 		accepts: []use{{"inference_inout_and_sink_arguments", "Set(&c, 4.5)"}, {"inference_inout_and_sink_arguments", "Set(&ints, []int{1, 2, 3})"}, {"inference_inout_and_sink_arguments", "Push(&held, Res{name: \"pushed\"})"}, {"inference_inout_and_sink_arguments", "Swap(&x, &y)"}},
-		fails:   []string{"inference_inout_lends_the_place_as_it_is", "inference_ownership_holds_in_inferred_calls"},
+		fails:   []string{"inference_inout_lends_the_place_as_it_is", "inference_ownership_holds_in_inferred_calls", "inference_function_lent_to_be_called"},
 	},
 	{
 		section: inference, rule: "A function that is passed says the type parameters of a function type, with the same modes",

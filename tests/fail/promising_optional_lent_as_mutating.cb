@@ -1,0 +1,13 @@
+// The rule for a function value that is lent to be called does not reach into an
+// optional: the function could put another optional in the caller's variable.
+package main
+
+func clear(g inout (mutating func() int)?) {
+	g = none
+}
+
+func main() {
+	var f (func() int)? = none
+	clear(&f)
+	println(f == none)
+}

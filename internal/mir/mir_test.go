@@ -305,11 +305,12 @@ func TestFunctionValueOfTypeThatLendsLess(t *testing.T) {
 }
 
 // TestFunctionPlaceNotWrittenUnderAnotherType checks that the place of a function that
-// takes `inout` is not lent for writing as the place of one that takes `inout var`:
-// the callee could store there a function that grows its parameter, and through the
-// place's own type a window may be lent.
+// takes `inout` is not lent for writing as the place of one that takes `inout var`,
+// where the parameter is the caller's variable: the callee could store there a
+// function that grows its parameter, and through the place's own type a window may be
+// lent. A parameter without the mark only calls what it is lent, and takes the place.
 func TestFunctionPlaceNotWrittenUnderAnotherType(t *testing.T) {
-	build := func(wider bool, pass PassKind) []string {
+	build := func(wider bool, pass PassKind, variable bool) []string {
 		table := types.New()
 		ints := table.Slice(types.Int)
 		none := table.Tuple([]types.Type{})
@@ -319,7 +320,7 @@ func TestFunctionPlaceNotWrittenUnderAnotherType(t *testing.T) {
 		if wider {
 			have = plain
 		}
-		param := Local{Kind: LocalParam, Name: "e", Type: whole, Ref: pass == PassInout, Dependent: pass == PassLend}
+		param := Local{Kind: LocalParam, Name: "e", Type: whole, Ref: pass == PassInout, Dependent: pass == PassLend, Whole: variable}
 		set := Func{
 			Name:   "main.set",
 			Params: []int32{0},
@@ -340,14 +341,17 @@ func TestFunctionPlaceNotWrittenUnderAnotherType(t *testing.T) {
 		main := Func{Name: "main.main", Locals: []Local{}, Blocks: []Block{{Term: Term{Kind: TermReturn}}}}
 		return Verify(Program{Types: table, File: source.New("sample.cb", ""), Funcs: []Func{set, pass2, main}, Main: 2})
 	}
-	if problems := build(false, PassInout); len(problems) != 0 {
+	if problems := build(false, PassInout, true); len(problems) != 0 {
 		t.Errorf("a place is not lent for writing under its own type:\n  %s", strings.Join(problems, "\n  "))
 	}
-	if problems := build(true, PassLend); len(problems) != 0 {
+	if problems := build(true, PassLend, false); len(problems) != 0 {
 		t.Errorf("a function that takes `inout` is not lent for reading as one that takes `inout var`:\n  %s", strings.Join(problems, "\n  "))
 	}
-	problems := build(true, PassInout)
+	if problems := build(true, PassInout, false); len(problems) != 0 {
+		t.Errorf("a function that takes `inout` is not lent to be called as one that takes `inout var`:\n  %s", strings.Join(problems, "\n  "))
+	}
+	problems := build(true, PassInout, true)
 	if !strings.Contains(strings.Join(problems, "\n"), "for writing as a") {
-		t.Errorf("a function that takes `inout` is lent for writing as one that takes `inout var`: %q", problems)
+		t.Errorf("a function that takes `inout` is lent as the caller's variable of one that takes `inout var`: %q", problems)
 	}
 }

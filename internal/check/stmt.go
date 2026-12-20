@@ -530,6 +530,9 @@ func (c *checker) canBeWhole(obj int32) bool {
 	if _, lent := c.calledLent[obj]; lent {
 		return false
 	}
+	if _, lent := c.narrowLent[obj]; lent {
+		return false
+	}
 	if _, lent := c.loopLent[obj]; lent {
 		return false
 	}
@@ -575,6 +578,8 @@ func (c *checker) wantedVars() {
 			help := []string{"declare the " + what + " `" + o.Name + " inout var " + written + "`, and lend it a variable that holds the function value at every call"}
 			if lent, ok := c.calledLent[w.obj]; ok {
 				d.Related = append(d.Related, diag.Label{Span: lent, Text: "`" + o.Name + "` is lent a function value here that borrows, or is itself only lent, which an `inout var` " + what + " does not take as it is"})
+			} else if lent, ok := c.narrowLent[w.obj]; ok {
+				d.Related = append(d.Related, diag.Label{Span: lent, Text: "`" + o.Name + "` is lent a place of another function type here, which an `inout var` " + what + " does not take: with `var`, what is lent has to be a variable of type `" + written + "`"})
 			} else if f := c.info.Funcs[o.Func]; o.Func >= 0 && c.asValue[o.Func] {
 				help[0] += "; `" + f.Name + "` is also used as a function value, and the function type it is used as has to say `inout var` too"
 			} else if o.Func >= 0 && f.Method && c.listsMethod(f.Name) {

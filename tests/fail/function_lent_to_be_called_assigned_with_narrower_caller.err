@@ -1,0 +1,15 @@
+error[E0806]: `g` is lent to be called, not as the caller's variable, and cannot be given another value
+  at fail/function_lent_to_be_called_assigned_with_narrower_caller.cb:13:2
+   |
+12 | func reset(g inout Gen) {
+   |            ~ `g` is an `inout` parameter of a function type: it is called, and is not replaced
+13 |     g = zero
+   |     ^ this would put another function value in the caller's place
+  ...
+18 |     reset(&f)
+   |           ~~ `g` is lent a place of another function type here, which an `inout var` parameter does not take: with `var`, what is lent has to be a variable of type `Gen`
+   |
+note: an `inout` parameter of a function type lends the caller's function value to be called: a call may change what a `mutating func` captured, and the value stays the one the caller has. The caller may have lent a function value that borrows, as the result of a function with a `from` clause, which nothing may replace. A parameter that is declared `inout var` is the caller's variable, and takes another function value
+help: declare the parameter `g inout var Gen`, and lend it a variable that holds the function value at every call
+
+cb: found 1 error; run `cb explain E0806` to read more about it

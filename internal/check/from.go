@@ -531,6 +531,14 @@ func (c *checker) carriedAt(node int32, x *operand, use uint8) {
 			return
 		}
 	}
+	if c.selecting != 0 && c.selecting == c.strip(node) {
+		// A selector that is not called. Where it names no method, the selector says
+		// so itself.
+		name := c.tree.Name(c.tree.Node(c.selectedAt).B)
+		if sel := c.info.Types.LookupFrom(x.typ, name, c.at); sel.Kind != types.MethodSel {
+			return
+		}
+	}
 	if !(c.assignedHeld && c.assigning != 0 && c.assigning == c.strip(node)) {
 		c.carriedKept(node, *x)
 	}
@@ -667,6 +675,23 @@ func (c *checker) carriedKept(node int32, x operand) {
 		d.Help = []string{"`" + name + "` is ranged over, called, lent, or captured by the function literal that this function returns"}
 	}
 	switch {
+	case c.borrowing != 0 && c.borrowing == c.strip(node):
+		// `u := &next`: a second name for the value.
+		d.Message = text + " " + what + ", and cannot be borrowed by a local variable"
+		d.Notes = append(d.Notes, "a local borrow would be a second name for the function value, and this version of cb follows what such a value borrows from through the one variable that holds it")
+		d.Help = []string{"use " + text + " itself where the borrow would be used: it is called, ranged over and lent under its own name"}
+	case c.selecting != 0 && c.selecting == c.strip(node):
+		// `h := next.Twice`: a method value, which would hold the function value.
+		sel := "`" + c.text(c.selectedAt) + "`"
+		d.Message = text + " " + what + ", and " + sel + " cannot be used as a value: a method is only called on it"
+		d.Notes = append(d.Notes, "a method value holds what it was selected from, so "+sel+" would be a second holder of what "+text+" borrows; this version of cb follows what such a value borrows from through the one variable that holds it")
+		d.Help = []string{"call the method where it is written, as in " + "`" + c.text(c.selectedAt) + "(...)`" + "; to call it elsewhere, pass " + text + " itself and call the method there"}
+		name := c.tree.Name(c.tree.Node(c.selectedAt).B)
+		if m := T.LookupFrom(x.typ, name, c.at).Method; m.Mode == types.ModeSink || m.Mode == types.ModeInout && m.Whole {
+			// A method that is not called on such a value either.
+			d.Message = text + " " + what + ", and " + sel + " cannot be used as a value"
+			d.Help = []string{"`" + name + "` takes its receiver with " + pick(m.Mode == types.ModeSink, "`sink`", "`inout var`") + ", so it is not called on a function value that borrows either: a method with a receiver in the default mode, or one that is declared `inout` without `var`, is called on it"}
+		}
 	case c.varArg != 0 && c.varArg == c.strip(node):
 		// `reset(&seq)`: lent to a parameter that takes the variable itself.
 		p := c.info.Objects[c.varParam]
