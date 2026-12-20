@@ -1,0 +1,16 @@
+error[E0402]: `h` is of type `H?`, but variable `w` is `(func() int)?`
+  at fail/optional_of_type_parameter_under_other_name.cb:7:24
+  |
+6 | func same[H ~func() int](h sink H?) int {
+  |           ~ `H` is declared here, with the constraint `~func() int`
+7 |     var w (func() int)? = h
+  |           ~~~~~~~~~~~~~ variable `w` is declared here
+  |                           ^ expected `(func() int)?`, found `H?`
+  |
+note: one optional deep, as at the top, a type parameter meets no other type, under another name or by a step: `H` may stand for a type other than `func() int`
+help: convert it
+  |
+7 |     var w (func() int)? = (func() int)?(h)
+  |                           ++++++++++++++ +
+
+cb: found 1 error; run `cb explain E0402` to read more about it

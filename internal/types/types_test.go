@@ -702,6 +702,102 @@ func TestWidens(t *testing.T) {
 	}
 }
 
+// TestOptionalsUnderName checks optionals of two types of one form (rulings of
+// 2026-12-20). One optional deep a declared function type and the unnamed type it is
+// declared as are assignable to each other, as at the top; two declared types, a type
+// with a cleanup method, a type parameter, another form and a second optional are not.
+// A conversion relabels at any depth where the values are only seen under another type,
+// and never where it would make a new value.
+func TestOptionalsUnderName(t *testing.T) {
+	T := New()
+	fn := T.Func([]Type{}, []Mode{}, []bool{}, false, T.Tuple([]Type{Int}))
+	mfn := T.Mutating(fn)
+	hk := named(&T, "Hk", fn)
+	g := named(&T, "G", fn)
+	hm := named(&T, "Hm", mfn)
+	ck := named(&T, "Ck", fn)
+	T.AddMethod(ck, Method{Name: Cleanup, Mode: ModeInout, Func: 1})
+	ints := T.Slice(Int)
+	list := named(&T, "List", ints)
+	other := named(&T, "Other", ints)
+	p := T.NewParam("P", 0)
+	// F ~func() int: its one underlying type is that of Hk, and still it is no step.
+	f := T.NewParam("F", 0)
+	T.SetConstraint(f, T.Constraint([]IMethod{}, []Term{{Type: fn, Tilde: true}}, ConsOnly))
+	// K ~func() int | Ck: no one underlying type, and every type of the set relabels.
+	k := T.NewParam("K", 0)
+	T.SetConstraint(k, T.Constraint([]IMethod{}, []Term{{Type: fn, Tilde: true}, {Type: ck}}, ConsOnly))
+	// M ~func() int | ~[]int: one type of the set would make a new value.
+	m := T.NewParam("M", 0)
+	T.SetConstraint(m, T.Constraint([]IMethod{}, []Term{{Type: fn, Tilde: true}, {Type: ints, Tilde: true}}, ConsOnly))
+	opt := T.Optional
+	of := named(&T, "OF", opt(fn)) // type OF (func() int)?
+	oh := named(&T, "OH", opt(hk)) // type OH Hook?
+	for _, c := range []struct {
+		from, to    Type
+		assignable  bool
+		convertible bool
+		relabels    bool
+	}{
+		{opt(hk), opt(fn), true, true, true},
+		{opt(fn), opt(hk), true, true, true},
+		{opt(hm), opt(mfn), true, true, true},
+		{opt(mfn), opt(hm), true, true, true},
+		{opt(hk), opt(g), false, true, true},     // two declared types
+		{opt(hk), opt(mfn), false, true, true},   // the step, which the checker takes as a way of its own
+		{opt(mfn), opt(hk), false, false, false}, // no step back
+		{opt(ck), opt(fn), false, true, true},    // a cleanup method: converted in its package only
+		{opt(fn), opt(ck), false, true, true},
+		{opt(list), opt(ints), false, true, true}, // not a function type
+		{opt(list), opt(other), false, true, true},
+		{opt(opt(hk)), opt(opt(fn)), false, true, true}, // two optionals deep
+		{opt(Int), opt(Float64), false, false, false},   // a new value
+		{opt(p), opt(fn), false, false, false},
+		{opt(fn), opt(p), false, false, false},
+		{opt(f), opt(fn), false, true, true}, // each type F stands for is a relabel
+		{opt(fn), opt(f), false, true, true},
+		{opt(f), opt(hk), false, true, true},
+		{opt(fn), opt(k), false, true, true}, // each type of the set, a cleanup type too
+		{opt(k), opt(hk), false, true, true},
+		{opt(f), opt(mfn), false, false, false}, // no step through a type parameter
+		{opt(opt(f)), opt(opt(mfn)), false, false, false},
+		{opt(fn), opt(m), false, false, false},
+		{opt(m), opt(fn), false, false, false},
+		{hk, fn, true, true, true},
+		{hk, g, false, true, true},
+		{opt(hk), of, false, true, true}, // two names at once
+		{of, opt(hk), false, true, true},
+		{opt(fn), of, true, true, true}, // a name and its unnamed form, as at the top
+		{oh, opt(fn), false, true, true},
+		{oh, opt(hk), true, true, true},
+	} {
+		if got := T.AssignableTo(c.from, c.to); got != c.assignable {
+			t.Errorf("AssignableTo(%s, %s) = %v", T.String(c.from), T.String(c.to), got)
+		}
+		if got := T.ConvertibleTo(c.from, c.to); got != c.convertible {
+			t.Errorf("ConvertibleTo(%s, %s) = %v", T.String(c.from), T.String(c.to), got)
+		}
+		if got := T.Relabels(c.from, c.to); got != c.relabels {
+			t.Errorf("Relabels(%s, %s) = %v", T.String(c.from), T.String(c.to), got)
+		}
+	}
+	for _, c := range []struct {
+		from, to Type
+		want     bool
+	}{
+		{opt(fn), opt(ck), true},
+		{opt(opt(fn)), opt(opt(ck)), true},
+		{opt(ck), opt(fn), false}, // the value dies as the type it is converted to
+		{fn, ck, false},           // at the top: not looked at here
+		{opt(hk), opt(g), false},
+		{opt(ck), opt(ck), false},
+	} {
+		if got := T.CleanedHeld(c.from, c.to); got != c.want {
+			t.Errorf("CleanedHeld(%s, %s) = %v", T.String(c.from), T.String(c.to), got)
+		}
+	}
+}
+
 // TestWidensWhole checks which signature of a method stands for which signature that an
 // interface lists: the one difference allowed is a parameter that the method takes by
 // `inout` and the interface lists as `inout var`, and a type implements the interface

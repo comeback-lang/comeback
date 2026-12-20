@@ -1,0 +1,61 @@
+package main
+
+// A conversion between optionals shows the place itself under the other type, so a
+// place is not lent with `&`, or as the receiver of a method that changes it, as an
+// optional whose values differ from its own in having a cleanup method: the method
+// would run on a value that never was of its type, or never on one that was.
+
+type Closer func() int
+
+func (c inout Closer) cleanup() {
+	println("closed")
+}
+
+type MaybeCloser Closer?
+
+func (m inout MaybeCloser) Set() {
+	m = MaybeCloser(Closer(two))
+}
+
+type Hook func() int
+
+type Own (func() int)?
+
+func (o inout Own) cleanup() {
+	println("released")
+}
+
+func one() int {
+	return 1
+}
+
+func two() int {
+	return 2
+}
+
+func set(c inout Closer?) {
+	c = Closer(two)
+}
+
+func clear(c inout (func() int)?) {
+	c = none
+}
+
+func give(o inout Own) {
+	o = Own(two)
+}
+
+func main() {
+	var w (func() int)? = one
+	set(&Closer?(w))
+	var cl Closer? = Closer(one)
+	clear(&(func() int)?(cl))
+	var h Hook? = one
+	give(&Own(h))
+	var m (func() int)? = one
+	MaybeCloser(m).Set()
+	var b (func() int)? = one
+	if k := &Closer?(b) {
+		k = Closer(two)
+	}
+}

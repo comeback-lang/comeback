@@ -1,0 +1,39 @@
+error[E0402]: `c` is of type `Closer?`, but variable `w` is `(func() int)?`
+  at fail/optional_of_cleanup_function_type_without_conversion.cb:26:24
+   |
+26 |     var w (func() int)? = c
+   |           ~~~~~~~~~~~~~ variable `w` is declared here
+   |                           ^ expected `(func() int)?`, found `Closer?`
+   |
+note: `Closer` has a cleanup method, which runs once for every value of the type, where the value dies. `func() int` has the same form and no such method, so the two are told apart everywhere: a value goes from one to the other only where a conversion says so, and never by an assignment, an argument or a result alone. So are optionals of the two, `Closer?` and `(func() int)?`
+help: write the conversion
+   |
+26 |     var w (func() int)? = (func() int)?(c)
+   |                           ++++++++++++++ +
+
+error[E0402]: `f` is of type `(func() int)?`, but variable `back` is `Closer?`
+  at fail/optional_of_cleanup_function_type_without_conversion.cb:28:21
+   |
+28 |     var back Closer? = f
+   |              ~~~~~~~ variable `back` is declared here
+   |                        ^ expected `Closer?`, found `(func() int)?`
+   |
+note: `Closer` has a cleanup method, which runs once for every value of the type, where the value dies. `func() int` has the same form and no such method, so the two are told apart everywhere: a value goes from one to the other only where a conversion says so, and never by an assignment, an argument or a result alone. So are optionals of the two, `(func() int)?` and `Closer?`
+help: write the conversion
+   |
+28 |     var back Closer? = Closer?(f)
+   |                        ++++++++ +
+
+error[E0402]: `&d` lends a `Closer?`, but parameter `g` of `call` is `(func() int)?`
+  at fail/optional_of_cleanup_function_type_without_conversion.cb:30:15
+   |
+17 | func call(g inout (func() int)?) int {
+   |           ~ parameter `g` of `call` is declared here
+  ...
+30 |     println(call(&d))
+   |                  ^^ `d` is a `Closer?`, and it is lent as the place it is
+   |
+note: `Closer` has a cleanup method, which runs once for every value of the type, where the value dies. `func() int` has the same form and no such method, so the two are told apart everywhere, and so are optionals of them: a value goes from one to the other only where a conversion says so, and a place of the one type is never lent as the other, also to a parameter that only calls what it holds
+help: declare a variable of type `(func() int)?` that is given the value by a conversion, and lend that
+
+cb: found 3 errors; run `cb explain E0402` to read more about the first

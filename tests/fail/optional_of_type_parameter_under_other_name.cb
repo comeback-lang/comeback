@@ -1,0 +1,21 @@
+package main
+
+// One optional deep, as at the top, a type parameter is no other type, also where every
+// type of its set is built as that one is: the conversion is written.
+
+func same[H ~func() int](h sink H?) int {
+	var w (func() int)? = h
+	if k := &w {
+		return k()
+	}
+	return 0
+}
+
+func one() int {
+	return 1
+}
+
+func main() {
+	var h (func() int)? = one
+	println(same(h))
+}

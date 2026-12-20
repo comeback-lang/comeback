@@ -1,0 +1,42 @@
+package main
+
+// A type parameter takes no step to another function type, in a conversion either:
+// `H` stands for types built as `func() int`, and that form takes the step once the
+// value is shown as it. One optional deep the same holds, in both directions.
+
+type Hook func() int
+
+func apo(f (mutating func() int)?) int {
+	if k := &f {
+		return k()
+	}
+	return 0
+}
+
+func apt(f mutating func() int) int {
+	return f()
+}
+
+func top[H ~func() int](g H) int {
+	return apt((mutating func() int)(g))
+}
+
+func held[H ~func() int](h H?) int {
+	return apo((mutating func() int)?(h))
+}
+
+func into[F ~mutating func() int](g sink (func() int)?) F? {
+	return F?(g)
+}
+
+func one() int {
+	return 1
+}
+
+func main() {
+	var h Hook? = one
+	var g (func() int)? = one
+	if k := into[mutating func() int](g) {
+		println(top(Hook(one)), held(h), k())
+	}
+}

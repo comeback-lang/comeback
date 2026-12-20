@@ -132,6 +132,9 @@ func TestReadingMarkWidens(t *testing.T) {
 		{"the same type", marked, marked, false},
 		{"only reads, in an optional", table.Optional(marked), table.Optional(written), true},
 		{"may call, in an optional", table.Optional(written), table.Optional(marked), false},
+		{"only reads, two optionals deep", table.Optional(table.Optional(marked)), table.Optional(table.Optional(written)), true},
+		{"may call, two optionals deep", table.Optional(table.Optional(written)), table.Optional(table.Optional(marked)), false},
+		{"only reads, at two depths", table.Optional(marked), table.Optional(table.Optional(written)), false},
 		{"only reads, as a `mutating func` that may call", marked, table.Mutating(written), true},
 		{"may call, as a `mutating func` that only reads", written, table.Mutating(marked), false},
 	}

@@ -1,0 +1,27 @@
+package main
+
+// A type parameter that may stand for a type with a cleanup method is told apart from
+// the types it is built as under `&`, as that type is: the place of a `func() int` is
+// not lent as an `F` that may be a `Closer`.
+
+type Closer func() int
+
+func (c inout Closer) cleanup() {
+	println("closed")
+}
+
+func two() int {
+	return 2
+}
+
+func set[F ~func() int | Closer](c inout F) {
+	c = F(two)
+}
+
+func lend[F ~func() int | Closer](x sink func() int) {
+	set(&F(x))
+}
+
+func main() {
+	lend[Closer](two)
+}

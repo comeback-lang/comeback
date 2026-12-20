@@ -1,0 +1,11 @@
+error[E0402]: `&F(x)` would lend a `func() int` as an `F`
+  at fail/generic_place_lent_as_cleanup_type_by_conversion.cb:22:6
+   |
+22 |     set(&F(x))
+   |         ^^^^^ `x` is a `func() int`, and the conversion is that same place under another type
+   |
+note: a value of a move type has one owner, so `F(x)` is no copy: it is `x` itself, seen as an `F`, and whatever is done through the borrow is done to `x`
+note: `F` may stand for `Closer`, and the function is checked once, for every type its type parameters may stand for. `Closer` has a cleanup method, which runs once for every value of the type, where the value dies. A value that is put in the place through a borrow as `F` dies as what `x` is, a `func() int`, and the method never runs for it
+help: lend the place as what it is, to a parameter or a variable of type `func() int`; or move the value into a variable of type `F` with the conversion, and lend that variable
+
+cb: found 1 error; run `cb explain E0402` to read more about it

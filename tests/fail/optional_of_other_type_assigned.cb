@@ -1,0 +1,53 @@
+package main
+
+// An optional is given where an optional of another type is asked for only one optional
+// deep, for a declared function type and the unnamed type it is declared as, one name
+// at a time; otherwise the conversion is written, which shows what the optional holds
+// under the other type. Saying that the value may be absent would offer `or return`,
+// which compiles there and changes what the program does.
+
+type Hook func() int
+
+type Ints []int
+
+type Celsius float64
+
+type Closer func() int
+
+func (c inout Closer) cleanup() {
+	println("closed")
+}
+
+type Named (func() int)?
+
+type Held Hook?
+
+func one() int {
+	return 1
+}
+
+func main() {
+	var i Ints? = Ints{1}
+	var s []int? = i
+	var h Hook? = one
+	var c Closer? = h
+	var w (func() int)?? = (func() int)?(one)
+	var c2 Closer?? = w
+	var hh Hook?? = w
+	var fl float64? = 1.5
+	var cel Celsius? = fl
+	var h2 Hook? = one
+	var n Named = h2
+	var o Held = Hook?(one)
+	var w2 (func() int)? = o
+	var w3 (func() int)?? = (func() int)?(one)
+	var g ((mutating func() int)?)? = w3
+	_ = s
+	_ = c
+	_ = c2
+	_ = hh
+	_ = cel
+	_ = n
+	_ = w2
+	_ = g
+}

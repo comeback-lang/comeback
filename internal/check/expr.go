@@ -812,16 +812,26 @@ func (c *checker) wrongType(node int32, found string, is string, target types.Ty
 		case T.IsParam(found):
 			d.Notes = append(d.Notes, "a value of a type parameter is assignable only where that very type is expected: `"+c.typeName(found)+"` may stand for a type other than `"+c.typeName(target)+"`")
 		case T.Under(found) == types.KindOptional && T.Under(target) == types.KindOptional && T.IsParam(T.Elem(T.Underlying(found))) != T.IsParam(T.Elem(T.Underlying(target))):
-			// One optional deep a function takes the step it takes at the top, and
-			// no step goes into a type parameter or out of one there either.
+			// One optional deep a function takes the step it takes at the top, and a
+			// declared function type meets its unnamed form; a type parameter meets
+			// no other type there either.
 			p, o := T.Elem(T.Underlying(found)), T.Elem(T.Underlying(target))
 			if T.IsParam(o) {
 				p, o = o, p
 			}
-			d.Notes = append(d.Notes, "one optional deep, as at the top, a value takes no step into a type parameter or out of one: `"+c.typeName(p)+"` may stand for a type other than `"+c.typeName(o)+"`")
+			d.Notes = append(d.Notes, "one optional deep, as at the top, a type parameter meets no other type, under another name or by a step: `"+c.typeName(p)+"` may stand for a type other than `"+c.typeName(o)+"`")
 			if label, ok := c.declaredParam(p); ok {
 				d.Related = append(d.Related, label)
 			}
+		}
+		if len(d.Fixes) == 0 && len(d.Help) == 0 && c.paramRelabels(node, found, target) {
+			// Every type of the set is built as the other type is: the conversion
+			// shows the value under it.
+			d.Fixes = []diag.Fix{{Span: c.span(node), Replacement: c.convName(target) + "(" + c.tree.Text(node) + ")", Text: "convert it"}}
+		}
+		if m, p, _ := c.paramStep(found, target); len(d.Fixes) == 0 && len(d.Help) == 0 && m != types.Invalid && !(c.tree.Node(c.strip(node)).Kind == syntax.NodeCall && T.Kind(c.info.TypeOf[c.strip(node)]) == types.KindTuple) {
+			// The step is taken from the form that every type of the set is built as.
+			d.Fixes = []diag.Fix{{Span: c.span(node), Replacement: c.convName(target) + "(" + c.convName(m) + "(" + c.tree.Text(node) + "))", Text: "convert it to `" + c.typeName(m) + "`, the form that every type of `" + c.typeName(p) + "` is built as, and take the step from there"}}
 		}
 		for i, p := range []types.Type{target, found} {
 			if label, ok := c.declaredParam(p); ok && T.IsParam(p) && (i == 0 || p != target) {
@@ -902,6 +912,8 @@ func (c *checker) assign(x *operand, target types.Type, context string, decl int
 		c.doesNotImplement(*x, T.Default(x.typ), target, context, decl)
 	case T.IsUntyped(x.typ):
 		c.wrongType(x.node, c.kindOf(*x), c.describe(*x), target, context, decl, false)
+	case c.optionalsApart(x.typ, target):
+		c.optionalsApartWrong(*x, target, context, decl)
 	case c.wraps(x.typ) && c.inside(x.typ) != types.Invalid && c.way(typed(c.inside(x.typ)), target).state == wayFound && !c.unsaid(x.typ, target):
 		c.mayBeAbsent(*x, "`"+c.text(x.node)+"` "+c.lost(x.typ)+", but "+context+" is `"+c.typeName(target)+"`", false)
 	case T.IsDynamic(target):
@@ -914,6 +926,8 @@ func (c *checker) assign(x *operand, target types.Type, context string, decl int
 		c.wrongModes(*x, target, context, decl)
 	case c.namedApart(x.typ, target) || c.namedApart(c.heldPair(x.typ, target)):
 		c.namedApartWrong(*x, target, context, decl)
+	case c.renamedApart(x.typ, target):
+		c.renamedApartWrong(*x, target, context, decl)
 	case c.holdsWider(x.typ, target):
 		d := diag.Diagnostic{
 			Code:    diag.WrongType,
@@ -1302,6 +1316,183 @@ func (c *checker) namedApartWrong(x operand, target types.Type, context string, 
 	}
 	if !c.notOurs(&d, x.typ, target) {
 		d.Fixes = []diag.Fix{{Span: c.span(x.node), Replacement: c.convName(into) + "(" + c.tree.Text(x.node) + ")", Text: "convert it"}}
+	}
+	c.report(d)
+}
+
+// optionalsApart reports a value of an optional type stored where an optional of another
+// type is asked for, when a conversion between the two only shows what they hold under
+// the other type: `Ints?` for `[]int?`, `(func() int)??` for `Hook??`, `Hook?` for `Gate?`.
+// The value is no value of the other optional, and saying that it may be absent would
+// offer `or return`, which compiles there and changes what the program does. The step
+// one optional deep is left to the messages about it, and so are a type with a cleanup
+// method where the other type is its unnamed form, and a type parameter.
+func (c *checker) optionalsApart(v types.Type, target types.Type) bool {
+	T := &c.info.Types
+	if v == target || v == types.Invalid || target == types.Invalid || T.IsUntyped(v) || T.Under(v) != types.KindOptional || T.Under(target) != types.KindOptional {
+		return false
+	}
+	if T.AssignableTo(v, target) || T.Widens(v, target) || !T.Relabels(v, target) || !T.ConvertibleTo(v, target) {
+		return false
+	}
+	if a, b := c.heldApart(v, target); T.IsParam(a) || T.IsParam(b) {
+		// A type parameter has a note of its own (see wrongType).
+		return false
+	}
+	return !c.unsaid(v, target)
+}
+
+// optionalsApartWrong reports such a value (see optionalsApart), with the conversion.
+func (c *checker) optionalsApartWrong(x operand, target types.Type, context string, decl int32) {
+	if c.renamedApart(x.typ, target) {
+		c.renamedApartWrong(x, target, context, decl)
+		return
+	}
+	T := &c.info.Types
+	a, b := c.heldApart(x.typ, target)
+	note := "`" + c.typeName(x.typ) + "` and `" + c.typeName(target) + "` are optionals of two types. An optional is given where one of another type is asked for only one optional deep, and only for a declared function type and the unnamed type it is declared as, or a function that can stand for the other; a conversion shows what the optional holds under the other type, and gives `none` for `none`"
+	switch {
+	case c.cleanedAs(a) != types.Invalid || c.cleanedAs(b) != types.Invalid:
+		with, other := a, b
+		if c.cleanedAs(a) == types.Invalid {
+			with, other = b, a
+		}
+		note = "`" + c.typeName(with) + "` has a cleanup method, which runs once for every value of the type, where the value dies. `" + c.typeName(other) + "` is no such type, so the two are told apart everywhere, and so are optionals of them: a value goes from one to the other only where a conversion says so"
+	case T.Widens(a, b):
+		note = c.mayStandFor(a, b) + ", one optional deep as well, and no deeper: `" + c.typeName(x.typ) + "` and `" + c.typeName(target) + "` are two types. A conversion shows what the optional holds under the other type, and gives `none` for `none`"
+	case T.IsDefined(x.typ) != T.IsDefined(target):
+		// An optional with a name of its own, and one that would meet what it is
+		// declared as only through a second name.
+		named, other := target, x.typ
+		if T.IsDefined(x.typ) {
+			named, other = x.typ, target
+		}
+		note = "`" + c.typeName(named) + "` is a type with a name of its own, declared as `" + c.typeName(T.Underlying(named)) + "`. A value is given for such a type where it is of that very type, and `" + c.typeName(other) + "` is not: one name is crossed at a time. A conversion shows what the optional holds under the other type, and gives `none` for `none`"
+	}
+	d := diag.Diagnostic{
+		Code:    diag.WrongType,
+		Message: "`" + c.text(x.node) + "` is " + c.describe(x) + ", but " + context + " is `" + c.typeName(target) + "`",
+		Primary: diag.Label{Span: c.span(x.node), Text: "expected `" + c.typeName(target) + "`, found `" + c.typeName(x.typ) + "`"},
+		Notes:   []string{note},
+	}
+	if decl != 0 {
+		d.Related = []diag.Label{{Span: c.span(decl), Text: context + " is declared here"}}
+	}
+	switch {
+	case c.notOurs(&d, x.typ, target):
+		// The conversion is another package's to write.
+	case c.tree.Node(c.strip(x.node)).Kind == syntax.NodeCall && T.Kind(c.info.TypeOf[c.strip(x.node)]) == types.KindTuple:
+		d.Help = []string{"store the values of the call in variables, and convert the one that is `" + c.typeName(x.typ) + "`: `" + c.convName(target) + "(...)`"}
+	default:
+		d.Fixes = []diag.Fix{{Span: c.span(x.node), Replacement: c.convName(target) + "(" + c.tree.Text(x.node) + ")", Text: "convert it"}}
+	}
+	c.report(d)
+}
+
+// paramRelabels reports whether the value of node, of type found, where target is asked
+// for, converts by being seen under the other type, where one of the two is a type
+// parameter or an optional of one: `(func() int)?(h)` for an `h H?` and `H ~func() int`.
+// A conversion between two type parameters, one that makes a new value and one that
+// only another package writes are not offered.
+func (c *checker) paramRelabels(node int32, found types.Type, target types.Type) bool {
+	T := &c.info.Types
+	if T.IsUntyped(found) || !T.Relabels(found, target) || !T.ConvertibleTo(found, target) {
+		return false
+	}
+	a, b := c.heldApart(found, target)
+	if T.IsParam(a) == T.IsParam(b) {
+		return false
+	}
+	if pkg, _ := c.keptBy(found, target); pkg >= 0 {
+		return false
+	}
+	return !(c.tree.Node(c.strip(node)).Kind == syntax.NodeCall && T.Kind(c.info.TypeOf[c.strip(node)]) == types.KindTuple)
+}
+
+// paramStep returns the type that a value of type v is converted to first, on its way
+// to target, where the two differ by the step of a function (see types.Widens) and one
+// of them is a type parameter, or an optional of one at the same depth as the other. A
+// type parameter takes no step, and the form that every type of its set is built as
+// does: `(func() int)?` for an `H?` on its way to a `(mutating func() int)?`, where
+// `H ~func() int`, and `(mutating func() int)?` for a `(func() int)?` on its way to an
+// `F?`, where `F ~mutating func() int`. param is the type parameter, and into tells
+// whether it is on the side of target. It returns Invalid where there is no such way,
+// or where a conversion on it is one that only another package writes.
+func (c *checker) paramStep(v types.Type, target types.Type) (middle types.Type, param types.Type, into bool) {
+	T := &c.info.Types
+	none := types.Invalid
+	if v == types.Invalid || target == types.Invalid || T.IsUntyped(v) || T.ConvertibleTo(v, target) {
+		return none, none, false
+	}
+	a, b := v, target
+	depth := 0
+	for ; depth < 64 && T.Under(a) == types.KindOptional && T.Under(b) == types.KindOptional; depth++ {
+		a, b = T.Elem(T.Underlying(a)), T.Elem(T.Underlying(b))
+	}
+	if T.IsParam(a) == T.IsParam(b) {
+		return none, none, false
+	}
+	param, into = a, false
+	if T.IsParam(b) {
+		param, into = b, true
+	}
+	middle = T.Underlying(param)
+	if T.IsParam(middle) || T.Kind(middle) != types.KindFunc {
+		// No one underlying type, or one that is no function type.
+		return none, none, false
+	}
+	for i := 0; i < depth; i++ {
+		middle = T.Optional(middle)
+	}
+	if !T.ConvertibleTo(v, middle) || !T.ConvertibleTo(middle, target) {
+		return none, none, false
+	}
+	if pkg, _ := c.keptBy(v, middle); pkg >= 0 {
+		return none, none, false
+	}
+	if pkg, _ := c.keptBy(middle, target); pkg >= 0 {
+		return none, none, false
+	}
+	return middle, param, into
+}
+
+// renamedApart reports whether a value of type v is one of target under another name,
+// where the two names are types of their own: `Hk` and `G` for `type Hk func() int` and
+// `type G func() int`, or optionals of them, at any depth. A conversion says so, and
+// nothing else does. Types with a cleanup method are left to the messages about them,
+// and numbers, strings and booleans to the message that says no type converts by
+// itself.
+func (c *checker) renamedApart(v types.Type, target types.Type) bool {
+	T := &c.info.Types
+	if v == target || v == types.Invalid || target == types.Invalid || T.IsUntyped(v) || !T.Relabels(v, target) {
+		return false
+	}
+	a, b := c.heldApart(v, target)
+	return a != b && T.IsDefined(a) && T.IsDefined(b) && !T.IsParam(a) && !T.IsParam(b) && T.Underlying(a) == T.Underlying(b) && !T.IsBasic(a) && !T.HasCleanup(a) && !T.HasCleanup(b)
+}
+
+// renamedApartWrong reports a value stored where another type of the same form is
+// asked for, when both types have names of their own (see renamedApart).
+func (c *checker) renamedApartWrong(x operand, target types.Type, context string, decl int32) {
+	T := &c.info.Types
+	a, b := c.heldApart(x.typ, target)
+	note := "`" + c.typeName(a) + "` and `" + c.typeName(b) + "` are built the same way, and they are two types with names of their own: a value goes from one such type to the other only where a conversion says so"
+	if a != x.typ {
+		note += ". The same holds for optionals of them, and `none` is given for `none` by the conversion between the optionals"
+	}
+	d := diag.Diagnostic{
+		Code:    diag.WrongType,
+		Message: "`" + c.text(x.node) + "` is " + c.describe(x) + ", but " + context + " is `" + c.typeName(target) + "`",
+		Primary: diag.Label{Span: c.span(x.node), Text: "expected `" + c.typeName(target) + "`, found `" + c.typeName(x.typ) + "`"},
+		Notes:   []string{note},
+	}
+	if decl != 0 {
+		d.Related = []diag.Label{{Span: c.span(decl), Text: context + " is declared here"}}
+	}
+	if c.tree.Node(c.strip(x.node)).Kind == syntax.NodeCall && T.Kind(c.info.TypeOf[c.strip(x.node)]) == types.KindTuple {
+		d.Help = []string{"store the values of the call in variables, and convert the one that is `" + c.typeName(x.typ) + "`: `" + c.convName(target) + "(...)`"}
+	} else {
+		d.Fixes = []diag.Fix{{Span: c.span(x.node), Replacement: c.convName(target) + "(" + c.tree.Text(x.node) + ")", Text: "convert it"}}
 	}
 	c.report(d)
 }
@@ -2399,6 +2590,9 @@ func (c *checker) converted(node int32, target types.Type) operand {
 			// its own, and what it is given still lives in its place, as a value
 			// of any other move type under another name for its type does.
 			renames := x.mode != modeNone && T.IsDynamic(x.typ) && T.Underlying(x.typ) == T.Underlying(target)
+			// So does the step one optional deep, as at the top (ruling of 2026-12-20):
+			// `(mutating func() int)?(f)` shows the function of a `Hook?` where it is.
+			renames = renames || x.mode != modeNone && len(w.steps) == 1 && w.steps[0].Kind == ConvFunc && T.Relabels(x.typ, target)
 			if len(w.steps) != 0 && x.mode != modeNone && !renames {
 				// The conversion makes a value of its own, which holds what it is
 				// given: a value of a move type moves into it.
@@ -2532,6 +2726,21 @@ func (c *checker) converted(node int32, target types.Type) operand {
 		}
 		c.rawConversion(&d, arg, x.typ, target)
 		c.eachConverts(&d, x.typ, target)
+		c.heldConverts(&d, arg, c.text(c.strip(n.A)), x.typ, target)
+		if m, p, into := c.paramStep(x.typ, target); m != types.Invalid {
+			// The step of a function, through a type parameter.
+			note := "a type parameter takes no step to another function type or from one, in a conversion either: `" + c.typeName(p) + "` stands for types that are built as `" + c.typeName(T.Underlying(p)) + "`, and that form takes the step. "
+			if into {
+				note += "The value is taken to `" + c.typeName(m) + "` by the step, and then shown as `" + c.typeName(target) + "`"
+			} else {
+				note += "The value is shown as `" + c.typeName(m) + "`, and then taken to `" + c.typeName(target) + "` by the step"
+			}
+			d.Notes = []string{note}
+			d.Help = []string{"convert it to `" + c.typeName(m) + "` first: `" + c.text(n.A) + "(" + c.convName(m) + "(" + c.text(arg) + "))`"}
+			if label, ok := c.declaredParam(p); ok {
+				d.Related = append(d.Related, label)
+			}
+		}
 		c.report(d)
 		return invalid()
 	}
@@ -2669,6 +2878,30 @@ func (c *checker) converted(node int32, target types.Type) operand {
 	return y
 }
 
+// heldConverts says, of two optionals that do not convert, that what they hold does,
+// where it does: `float64?(n)` for an `int?`. A conversion between optionals sees the
+// value they hold under another type and makes no new one, and `float64(v)` makes one.
+// written is the type of the conversion as the program writes it.
+func (c *checker) heldConverts(d *diag.Diagnostic, arg int32, written string, from types.Type, to types.Type) {
+	T := &c.info.Types
+	a, b := T.Underlying(from), T.Underlying(to)
+	if T.IsUntyped(from) || T.Kind(a) != types.KindOptional || T.Kind(b) != types.KindOptional {
+		return
+	}
+	ea, eb := T.Elem(a), T.Elem(b)
+	if !T.ConvertibleTo(ea, eb) || T.Relabels(ea, eb) || T.Under(ea) == types.KindParam || T.Under(eb) == types.KindParam {
+		// A type parameter may stand for types that are converted in either way.
+		return
+	}
+	conv := c.convName(eb)
+	if strings.HasSuffix(written, "?") && !T.IsDefined(to) {
+		// `[]byte?` as written, not `[]uint8?`.
+		conv = strings.TrimSuffix(written, "?")
+	}
+	d.Notes = []string{"an optional converts only where the value it holds is seen under another type, with nothing made: `" + conv + "(v)` makes a new value out of " + c.a(ea) + ", so `" + c.typeName(from) + "` does not convert to `" + c.typeName(to) + "`"}
+	d.Help = []string{"convert the value where there is one: `if v := " + c.text(arg) + " { ... " + conv + "(v) ... }`"}
+}
+
 // staysPut reports whether a conversion of x to the target shows the value where it
 // is. A value of a move type has one owner, so the same value under another type
 // still lives in its place, and so does a function seen under a type that asks its
@@ -2683,7 +2916,7 @@ func (c *checker) staysPut(x operand, target types.Type) bool {
 	if (x.mode != modeVar && !x.place) || T.IsCopy(x.typ) {
 		return false
 	}
-	return T.Underlying(x.typ) == T.Underlying(target) || T.Widens(x.typ, target)
+	return T.Relabels(x.typ, target)
 }
 
 // given counts arguments in words: "2 were given".

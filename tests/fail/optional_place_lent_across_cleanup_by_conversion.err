@@ -1,0 +1,51 @@
+error[E0402]: `&Closer?(w)` would lend a `(func() int)?` as a `Closer?`
+  at fail/optional_place_lent_across_cleanup_by_conversion.cb:50:6
+   |
+50 |     set(&Closer?(w))
+   |         ^^^^^^^^^^^ `w` is a `(func() int)?`, and the conversion is that same place under another type
+   |
+note: a value of a move type has one owner, so `Closer?(w)` is no copy: it is `w` itself, seen as a `Closer?`, and whatever is done through the borrow is done to `w`
+note: `Closer` has a cleanup method, which runs once for every value of the type, where the value dies. A value that is put in the place through a borrow as `Closer?` dies as what `w` is, a `(func() int)?`, and the method never runs for it
+help: lend the place as what it is, to a parameter or a variable of type `(func() int)?`; or move the value into a variable of type `Closer?` with the conversion, and lend that variable
+
+error[E0402]: `&(func() int)?(cl)` would lend a `Closer?` as a `(func() int)?`
+  at fail/optional_place_lent_across_cleanup_by_conversion.cb:52:8
+   |
+52 |     clear(&(func() int)?(cl))
+   |           ^^^^^^^^^^^^^^^^^^ `cl` is a `Closer?`, and the conversion is that same place under another type
+   |
+note: a value of a move type has one owner, so `(func() int)?(cl)` is no copy: it is `cl` itself, seen as a `(func() int)?`, and whatever is done through the borrow is done to `cl`
+note: `Closer` has a cleanup method, which runs once for every value of the type, where the value dies. Through a borrow as `(func() int)?`, a value could be put in the place or taken from it without that method knowing
+help: lend the place as what it is, to a parameter or a variable of type `Closer?`; or move the value into a variable of type `(func() int)?` with the conversion, and lend that variable
+
+error[E0402]: `&Own(h)` would lend a `Hook?` as an `Own`
+  at fail/optional_place_lent_across_cleanup_by_conversion.cb:54:7
+   |
+54 |     give(&Own(h))
+   |          ^^^^^^^ `h` is a `Hook?`, and the conversion is that same place under another type
+   |
+note: a value of a move type has one owner, so `Own(h)` is no copy: it is `h` itself, seen as an `Own`, and whatever is done through the borrow is done to `h`
+note: `Own` has a cleanup method, which runs once for every value of the type, where the value dies. A value that is put in the place through a borrow as `Own` dies as what `h` is, a `Hook?`, and the method never runs for it
+help: lend the place as what it is, to a parameter or a variable of type `Hook?`; or move the value into a variable of type `Own` with the conversion, and lend that variable
+
+error[E0402]: `Set` changes its receiver, and `MaybeCloser(m)` would lend a `(func() int)?` as a `MaybeCloser`
+  at fail/optional_place_lent_across_cleanup_by_conversion.cb:56:2
+   |
+56 |     MaybeCloser(m).Set()
+   |     ^^^^^^^^^^^^^^ `m` is a `(func() int)?`, and the conversion is that same place under another type
+   |
+note: a value of a move type has one owner, so `MaybeCloser(m)` is no copy: it is `m` itself, seen as a `MaybeCloser`, and whatever is done through the borrow is done to `m`
+note: `Closer` has a cleanup method, which runs once for every value of the type, where the value dies. A value that is put in the place through a borrow as `MaybeCloser` dies as what `m` is, a `(func() int)?`, and the method never runs for it
+help: lend the place as what it is, to a parameter or a variable of type `(func() int)?`; or move the value into a variable of type `MaybeCloser` with the conversion, and lend that variable
+
+error[E0402]: `&Closer?(b)` would lend a `(func() int)?` as a `Closer?`
+  at fail/optional_place_lent_across_cleanup_by_conversion.cb:58:10
+   |
+58 |     if k := &Closer?(b) {
+   |             ^^^^^^^^^^^ `b` is a `(func() int)?`, and the conversion is that same place under another type
+   |
+note: a value of a move type has one owner, so `Closer?(b)` is no copy: it is `b` itself, seen as a `Closer?`, and whatever is done through the borrow is done to `b`
+note: `Closer` has a cleanup method, which runs once for every value of the type, where the value dies. A value that is put in the place through a borrow as `Closer?` dies as what `b` is, a `(func() int)?`, and the method never runs for it
+help: lend the place as what it is, to a parameter or a variable of type `(func() int)?`; or move the value into a variable of type `Closer?` with the conversion, and lend that variable
+
+cb: found 5 errors; run `cb explain E0402` to read more about the first

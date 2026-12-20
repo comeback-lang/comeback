@@ -2,7 +2,8 @@ package main
 
 // What holds functions keeps its type, and a type with a cleanup method is told apart
 // from every other: a slice or an optional of plain functions is no slice or optional
-// of the type, and the help builds it from the functions, each converted.
+// of the type. The help builds the slice from the functions, each converted, and
+// converts the optional, which shows what it holds under the type.
 
 type CM mutating func() int
 

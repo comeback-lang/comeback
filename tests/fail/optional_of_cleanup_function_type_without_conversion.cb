@@ -1,0 +1,33 @@
+package main
+
+// One optional deep a declared function type meets the unnamed type it is declared as,
+// but not where it has a cleanup method: the conversion is written, and a place of the
+// one optional is not lent as the other.
+
+type Closer func() int
+
+func (c inout Closer) cleanup() {
+	println("closed")
+}
+
+func one() int {
+	return 1
+}
+
+func call(g inout (func() int)?) int {
+	if k := &g {
+		return k()
+	}
+	return 0
+}
+
+func main() {
+	var c Closer? = Closer(one)
+	var w (func() int)? = c
+	var f (func() int)? = one
+	var back Closer? = f
+	var d Closer? = Closer(one)
+	println(call(&d))
+	_ = w
+	_ = back
+}

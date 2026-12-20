@@ -1,0 +1,40 @@
+error[E0402]: `h` is of type `Hook?`, but variable `g` is `Gate?`
+  at fail/optional_of_two_declared_types_assigned.cb:21:16
+   |
+21 |     var g Gate? = h
+   |           ~~~~~ variable `g` is declared here
+   |                   ^ expected `Gate?`, found `Hook?`
+   |
+note: `Hook` and `Gate` are built the same way, and they are two types with names of their own: a value goes from one such type to the other only where a conversion says so. The same holds for optionals of them, and `none` is given for `none` by the conversion between the optionals
+help: convert it
+   |
+21 |     var g Gate? = Gate?(h)
+   |                   ++++++ +
+
+error[E0402]: `a` is of type `Ints`, but variable `n` is `Nums`
+  at fail/optional_of_two_declared_types_assigned.cb:23:15
+   |
+23 |     var n Nums = a
+   |           ~~~~ variable `n` is declared here
+   |                  ^ expected `Nums`, found `Ints`
+   |
+note: `Ints` and `Nums` are built the same way, and they are two types with names of their own: a value goes from one such type to the other only where a conversion says so
+help: convert it
+   |
+23 |     var n Nums = Nums(a)
+   |                  +++++ +
+
+error[E0402]: `hh` is of type `Hook??`, but variable `gg` is `Gate??`
+  at fail/optional_of_two_declared_types_assigned.cb:25:18
+   |
+25 |     var gg Gate?? = hh
+   |            ~~~~~~ variable `gg` is declared here
+   |                     ^^ expected `Gate??`, found `Hook??`
+   |
+note: `Hook` and `Gate` are built the same way, and they are two types with names of their own: a value goes from one such type to the other only where a conversion says so. The same holds for optionals of them, and `none` is given for `none` by the conversion between the optionals
+help: convert it
+   |
+25 |     var gg Gate?? = Gate??(hh)
+   |                     +++++++  +
+
+cb: found 3 errors; run `cb explain E0402` to read more about the first

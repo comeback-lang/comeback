@@ -694,7 +694,9 @@ func (c *checker) widened(node int32) int32 {
 			return 0
 		}
 		arg := c.tree.ListAt(n.B, 0)
-		if T.Widens(c.info.TypeOf[arg], c.info.TypeOf[node]) {
+		from, to := c.info.TypeOf[arg], c.info.TypeOf[node]
+		if a, b := c.heldApart(from, to); T.Widens(from, to) || a != from && T.Widens(a, b) {
+			// The step at the top, or in what two optionals hold, at any depth.
 			return node
 		}
 		node = arg
@@ -738,8 +740,9 @@ func (c *checker) notWider(conv int32, lends string, at source.Span, who string,
 // not: the difference that lets a function of type from stand where to is asked for.
 func (c *checker) promisesLess(from types.Type, to types.Type) bool {
 	T := &c.info.Types
-	if T.Under(from) == types.KindOptional && T.Under(to) == types.KindOptional {
-		// One optional deep, as the step itself goes.
+	for depth := 0; depth < 64 && T.Under(from) == types.KindOptional && T.Under(to) == types.KindOptional; depth++ {
+		// In what optionals hold, as a conversion between them takes the step at any
+		// depth.
 		from, to = T.Elem(T.Underlying(from)), T.Elem(T.Underlying(to))
 	}
 	return T.Under(from) == types.KindFunc && T.IsMutating(to) && !T.IsMutating(from)
@@ -1236,14 +1239,15 @@ func (c *checker) pass(x *operand, mode types.Mode, t types.Type, context string
 }
 
 // otherForm reports whether two types are different types of one form, of which one has
-// no name: `Row` and `[]int` for `type Row []int`. A value goes from one to the other
-// by an assignment; a place does not.
+// no name: `Row` and `[]int` for `type Row []int`, and one optional deep `Hook?` and
+// `(func() int)?` for a declared function type `Hook`. A value goes from one to the
+// other by an assignment; a place does not.
 func (c *checker) otherForm(found types.Type, asked types.Type) bool {
 	T := &c.info.Types
 	if found == asked || found == types.Invalid || asked == types.Invalid {
 		return false
 	}
-	return T.Underlying(found) == T.Underlying(asked) && (!T.IsDefined(found) || !T.IsDefined(asked))
+	return T.Underlying(found) == T.Underlying(asked) && (!T.IsDefined(found) || !T.IsDefined(asked)) || T.AssignableTo(found, asked)
 }
 
 // lentAsOther reports a place that is lent with `&` where a place of another type of
@@ -1287,19 +1291,28 @@ func (c *checker) lentAsOther(node int32, found types.Type, asked types.Type, co
 func (c *checker) lentAcrossCleanup(node int32, found types.Type, asked types.Type, context string, decl int32) {
 	inner := c.operandOf(node)
 	with, other := c.cleanupStep(found, asked)
+	note := "`" + c.typeName(with) + "` has a cleanup method, which runs once for every value of the type, where the value dies. `" + c.typeName(other) + "` has no such method, so the two are told apart everywhere: a value goes from one to the other only where a conversion says so, also where a function of the one type could otherwise stand for one of the other, and a place of the one type is never lent as the other, also to a parameter that only calls it"
+	what := "the function"
+	if with == types.Invalid {
+		// Optionals of a declared function type with a cleanup method and of the
+		// unnamed type it is declared as (see heldUnsaid).
+		with, other = c.heldUnsaid(found, asked)
+		note = "`" + c.typeName(with) + "` has a cleanup method, which runs once for every value of the type, where the value dies. `" + c.typeName(other) + "` has the same form and no such method, so the two are told apart everywhere, and so are optionals of them: a value goes from one to the other only where a conversion says so, and a place of the one type is never lent as the other, also to a parameter that only calls what it holds"
+		what = "the value"
+	}
 	d := diag.Diagnostic{
 		Code:    diag.WrongType,
 		Message: "`" + c.text(node) + "` lends " + c.a(found) + ", but " + context + " is `" + c.typeName(asked) + "`",
 		Primary: diag.Label{Span: c.span(node), Text: "`" + c.text(inner) + "` is " + c.a(found) + ", and it is lent as the place it is"},
-		Notes:   []string{"`" + c.typeName(with) + "` has a cleanup method, which runs once for every value of the type, where the value dies. `" + c.typeName(other) + "` has no such method, so the two are told apart everywhere: a value goes from one to the other only where a conversion says so, also where a function of the one type could otherwise stand for one of the other, and a place of the one type is never lent as the other, also to a parameter that only calls it"},
-		Help:    []string{"declare a variable of type `" + c.typeName(asked) + "` that is given the function by a conversion, and lend that"},
+		Notes:   []string{note},
+		Help:    []string{"declare a variable of type `" + c.typeName(asked) + "` that is given " + what + " by a conversion, and lend that"},
 	}
 	if decl != 0 {
 		d.Related = []diag.Label{{Span: c.span(decl), Text: context + " is declared here"}}
 	}
 	if !c.notOurs(&d, found, asked) && c.info.Types.IsDefined(asked) && c.tree.Node(c.strip(inner)).Kind == syntax.NodeIdent {
 		name := c.spare("lent", "given")
-		d.Help = []string{"declare a variable of type `" + c.typeName(asked) + "` that is given the function by a conversion, and lend that: `" + name + " := " + c.convName(asked) + "(" + c.text(inner) + ")`, then `&" + name + "`"}
+		d.Help = []string{"declare a variable of type `" + c.typeName(asked) + "` that is given " + what + " by a conversion, and lend that: `" + name + " := " + c.convName(asked) + "(" + c.text(inner) + ")`, then `&" + name + "`"}
 	}
 	c.report(d)
 }

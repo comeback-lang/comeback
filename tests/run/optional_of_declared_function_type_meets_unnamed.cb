@@ -1,0 +1,114 @@
+package main
+
+// One optional deep, a declared function type and the unnamed type it is declared as
+// meet as they do at the top: an optional of the one is assigned, passed and returned
+// where an optional of the other is asked for, with no conversion written. An inferred
+// call works its type arguments out the same way.
+
+type Hook func() int
+
+type Step mutating func() int
+
+type Gen[T any] func() T
+
+func one() int {
+	return 1
+}
+
+func calls(g (mutating func() int)?) int {
+	if k := &g {
+		return k() + k()
+	}
+	return 0
+}
+
+func reads(g Hook?) int {
+	if k := &g {
+		return k()
+	}
+	return -1
+}
+
+func keep(g sink (func() int)?) int {
+	if k := g {
+		return k() + 10
+	}
+	return 0
+}
+
+func give(h sink Hook?) ((func() int)?) {
+	return h
+}
+
+func use[T any](g (func() T)?) int {
+	if k := &g {
+		k()
+		return 1
+	}
+	return 0
+}
+
+func held[T any](g sink (func() T)?) ((func() T)?) {
+	return g
+}
+
+func back[T any](g sink Gen[T]?) Gen[T]? {
+	return g
+}
+
+func main() {
+	var h Hook? = one
+	var w (func() int)? = h
+	var again Hook? = w
+	if k := &again {
+		println(k())
+	}
+	var e (func() int)? = none
+	var empty Hook? = e
+	println(empty == none)
+
+	var s Step? = func() int {
+		return 7
+	}
+	var m (mutating func() int)? = s
+	var s2 Step? = m
+	if k := &s2 {
+		println(k())
+	}
+
+	count := 0
+	var c Step? = func() int {
+		count++
+		return count
+	}
+	println(calls(c), calls(c))
+
+	var f (func() int)? = func() int {
+		return 5
+	}
+	println(reads(f))
+	println(reads(none))
+
+	var h2 Hook? = one
+	println(keep(h2))
+	var h3 Hook? = one
+	r := give(h3)
+	if k := &r {
+		println(k())
+	}
+
+	var x Step? = func() int {
+		return 2
+	}
+	println(use(x))
+	var h4 Hook? = one
+	kept := held(h4)
+	if k := &kept {
+		println(k())
+	}
+	var w2 (func() int)? = one
+	b := back(w2)
+	if k := &b {
+		println(k())
+	}
+}

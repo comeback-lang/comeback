@@ -211,8 +211,7 @@ func (l *lowerer) path(node int32) path {
 		T := &l.info.Types
 		if l.info.ValueOf[node].Kind == constant.Unknown && l.callOf(node).Kind == check.CallConversion && l.tree.ListLen(n.B) == 1 {
 			arg := l.tree.ListAt(n.B, 0)
-			same := T.Underlying(l.typeOf(node)) == T.Underlying(l.typeOf(arg)) || T.Widens(l.typeOf(arg), l.typeOf(node))
-			if same && !T.IsCopy(l.typeOf(arg)) && l.sameValue(arg) && l.placeUnder(arg) {
+			if T.Relabels(l.typeOf(arg), l.typeOf(node)) && !T.IsCopy(l.typeOf(arg)) && l.sameValue(arg) && l.placeUnder(arg) {
 				p := l.path(arg)
 				p.steps = append(p.steps, step{as: l.typeOf(node)})
 				return p
@@ -238,8 +237,7 @@ func (l *lowerer) placeUnder(node int32) bool {
 		return false
 	}
 	arg := l.tree.ListAt(n.B, 0)
-	same := T.Underlying(l.typeOf(node)) == T.Underlying(l.typeOf(arg)) || T.Widens(l.typeOf(arg), l.typeOf(node))
-	return same && !T.IsCopy(l.typeOf(arg)) && l.sameValue(arg) && l.placeUnder(arg)
+	return T.Relabels(l.typeOf(arg), l.typeOf(node)) && !T.IsCopy(l.typeOf(arg)) && l.sameValue(arg) && l.placeUnder(arg)
 }
 
 // sameValue reports whether the argument of a conversion goes into it as the value it
@@ -252,7 +250,7 @@ func (l *lowerer) sameValue(node int32) bool {
 	from := l.typeOf(node)
 	for at := l.info.Conv[node]; at != 0; at = l.conv(at).Next {
 		conv := l.conv(at)
-		if conv.Kind == check.ConvFunc && T.Widens(from, conv.To) {
+		if conv.Kind == check.ConvFunc && T.Relabels(from, conv.To) {
 			from = conv.To
 			continue
 		}
@@ -684,14 +682,14 @@ func (l *lowerer) conversion(node int32) mir.Operand {
 	n := l.tree.Node(node)
 	to := l.typeOf(node)
 	x := l.value(l.tree.ListAt(n.B, 0), types.Invalid)
-	if T.Underlying(x.Type) == T.Underlying(to) || T.Widens(x.Type, to) {
+	if T.Relabels(x.Type, to) {
 		// The same values under another name, or the same function under a type that
-		// asks its callers for more. A value of a copy type that becomes one of a
-		// move type, as `Fd(n)` of an int where `Fd` has a cleanup method, is a value
-		// of its own from here on. It is copied first, so that giving it away does
-		// not take `n` with it, and it is held in a temporary of its new type, so
-		// that it is cleaned up as that type wherever it dies: also when nothing
-		// takes it, as in `use(&Fd(n))`.
+		// asks its callers for more, or optionals of such values. A value of a copy
+		// type that becomes one of a move type, as `Fd(n)` of an int where `Fd` has a
+		// cleanup method, is a value of its own from here on. It is copied first, so
+		// that giving it away does not take `n` with it, and it is held in a temporary
+		// of its new type, so that it is cleaned up as that type wherever it dies:
+		// also when nothing takes it, as in `use(&Fd(n))`.
 		if T.IsCopy(x.Type) && !T.IsCopy(to) {
 			x = l.fix(x, n.Span)
 			x.Type = to
@@ -707,6 +705,18 @@ func (l *lowerer) conversion(node int32) mir.Operand {
 			// for it. A place, as in `len(Row(xs))`, is left where it is: what uses
 			// the value decides whether it is only read or taken. So is a window, as
 			// in `len(Row(xs[1:]))`: its temporary only borrows what it shows.
+			x.Type = to
+			local := l.temp(to, n.Span)
+			l.use(mir.LocalPlace(local), x, n.Span)
+			return mir.Copy(mir.LocalPlace(local), to)
+		}
+		if T.CleanedHeld(x.Type, to) && l.isTemp(x) && !l.bits(x.Place) {
+			// An optional that the expression made, as `Ck?(mk())`, and that becomes
+			// one of a type with a cleanup method is moved to a temporary of its new
+			// type for the same reason: the temporary of the type it had would die as
+			// that, and the method would never run for what it holds. A place is left
+			// where it is: what uses the value decides whether it is only read or
+			// taken.
 			x.Type = to
 			local := l.temp(to, n.Span)
 			l.use(mir.LocalPlace(local), x, n.Span)

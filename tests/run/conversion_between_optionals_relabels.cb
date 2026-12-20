@@ -1,0 +1,203 @@
+package main
+
+// A conversion between optionals shows what they hold under another type, at any
+// depth, and gives none for none: the value is not copied, and a place converted and
+// lent is the place itself. Into an optional of a type with a cleanup method, the
+// value is cleaned up as that type, also where a temporary is converted; out of one, it
+// dies as what it is converted to. The step of a function one optional deep is such a
+// conversion too, and a type parameter takes it as the form its types are built as.
+
+type Ints []int
+
+type Nums []int
+
+type Hook func() int
+
+type Gate func() int
+
+type Point struct {
+	x int
+	y int
+}
+
+type Pair struct {
+	x int
+	y int
+}
+
+type Closer func() int
+
+func (c inout Closer) cleanup() {
+	println("closed")
+}
+
+func one() int {
+	return 1
+}
+
+func two() int {
+	return 2
+}
+
+func grow(n inout Nums?) {
+	n = Nums{7, 8, 9}
+}
+
+func clear(n inout Nums?) {
+	n = none
+}
+
+func size(n Nums?) int {
+	if v := &n {
+		return len(v)
+	}
+	return -1
+}
+
+func made() ((func() int)?) {
+	return two
+}
+
+func look(c Closer?) int {
+	if k := &c {
+		return k()
+	}
+	return 0
+}
+
+func take(c sink Closer?) int {
+	if k := &c {
+		return k()
+	}
+	return 0
+}
+
+func plain(f sink (func() int)?) int {
+	if k := &f {
+		return k() + 100
+	}
+	return 0
+}
+
+func relabel[F ~func() int](x sink (func() int)?) F? {
+	return F?(x)
+}
+
+func closing[F ~func() int | Closer](x sink (func() int)?) F? {
+	return F?(x)
+}
+
+func apo(f (mutating func() int)?) int {
+	if k := &f {
+		return k()
+	}
+	return 0
+}
+
+func apt(f mutating func() int) int {
+	return f()
+}
+
+func stepLent(h Hook?) int {
+	return apo((mutating func() int)?(h)) + apo((mutating func() int)?(h))
+}
+
+func outOf[H ~func() int](g H, h H?) int {
+	return apo((mutating func() int)?((func() int)?(h))) + apt((mutating func() int)((func() int)(g)))
+}
+
+func intoParam[F ~mutating func() int](g sink (func() int)?) F? {
+	return F?((mutating func() int)?(g))
+}
+
+func calls(g sink (mutating func() int)??) int {
+	if a := g {
+		if b := a {
+			return b() + b()
+		}
+	}
+	return 0
+}
+
+func main() {
+	var a Ints? = Ints{1, 2}
+	b := Nums?(a)
+	println(size(b))
+	var a2 Ints? = Ints{3, 4, 5}
+	c := []int?(a2)
+	if v := &c {
+		println(len(v), v[2])
+	}
+	var a3 Ints? = Ints{1}
+	grow(&Nums?(a3))
+	if v := &a3 {
+		println(len(v), v[2])
+	}
+	clear(&Nums?(a3))
+	println(a3 == none)
+	var e Ints? = none
+	println(Nums?(e) == none)
+	var a4 Ints? = Ints{6, 6, 6, 6}
+	println(size(Nums?(a4)), a4 != none)
+
+	var h Hook? = one
+	g := Gate?(h)
+	if k := &g {
+		println(k())
+	}
+	var hh Hook?? = Hook?(one)
+	gg := Gate??(hh)
+	if k := &gg {
+		if j := &k {
+			println(j())
+		}
+	}
+	var p Point? = Point{x: 3, y: 4}
+	q := Pair?(p)
+	if v := &q {
+		println(v.x + v.y)
+	}
+
+	println("into a cleanup type")
+	var w (func() int)? = one
+	println(take(Closer?(w)))
+	println(look(Closer?(made())))
+	_ = Closer?(made())
+	var empty (func() int)? = none
+	println(take(Closer?(empty)))
+	println("out of it")
+	var cl Closer? = Closer(two)
+	println(plain((func() int)?(cl)))
+
+	var w2 (func() int)? = one
+	r := relabel[Hook](w2)
+	if k := &r {
+		println(k())
+	}
+	var w3 (func() int)? = two
+	cc := closing[Closer](w3)
+	if k := &cc {
+		println(k())
+	}
+	var ww (func() int)?? = (func() int)?(two)
+	println(calls((mutating func() int)??(ww)))
+	var a5 Ints? = Ints{4}
+	if v := &Nums?(a5) {
+		v[0] = 8
+	}
+	if v := &a5 {
+		println(v[0])
+	}
+	var h6 Hook? = two
+	println(stepLent(h6))
+	n6 := apo((mutating func() int)?(h6))
+	if k := &h6 {
+		println(n6 + k())
+	}
+	println(outOf(Hook(one), h6))
+	var g6 (func() int)? = two
+	if k := intoParam[mutating func() int](g6) {
+		println(k())
+	}
+	println("end")
+}

@@ -361,6 +361,17 @@ Written `reset(&add)`, the last program is rejected: a literal that is lent as a
 may be kept by whatever replaces it, so it would hold a copy of `sum`, and the `sum` that
 `main` prints would never change.
 
+A declared function type and the unnamed type it is declared as are two names for one
+form, as `Row` and `[]int` are, and a value goes from one to the other by an assignment.
+So does an optional of it: a `Gen?` is given where a `(mutating func() int)?` is asked
+for, and the other way round. Two declared types stay apart, also where they are built
+the same way, and the conversion between their optionals is written, as in `Gen?(s)` for
+an `s Step?`: it shows the function under the other type, and gives `none` for `none`.
+A value of a type parameter takes no step to another function type, in a conversion
+either. For `H ~func() int`, the value is first shown as the form that every type of `H`
+is built as, and that form takes the step: `(mutating func() int)((func() int)(g))` for a
+`g H`, and `(mutating func() int)?((func() int)?(h))` for an `h H?`.
+
 ## Lending a variable of an interface type
 
 An `inout` parameter of an interface type holds the caller's value where it is, under the

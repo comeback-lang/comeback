@@ -31,6 +31,10 @@ error[E0402]: `f` is of type `func()`, but the result of `widened` is `D`
    |            ^ expected `D`, found `func()`
    |
 note: a value is assignable to a type parameter only when it has that very type: `D` may stand for a type other than `func()`
+help: convert it to `mutating func()`, the form that every type of `D` is built as, and take the step from there
+   |
+33 |     return D((mutating func())(f))
+   |            ++++++++++++++++++++ ++
 
 error[E0402]: `f` is of type `E`, but the result of `narrowed` is `mutating func()`
   at fail/generic_step_into_type_parameter.cb:37:9
@@ -42,6 +46,10 @@ error[E0402]: `f` is of type `E`, but the result of `narrowed` is `mutating func
    |            ^ expected `mutating func()`, found `E`
    |
 note: a value of a type parameter is assignable only where that very type is expected: `E` may stand for a type other than `mutating func()`
+help: convert it to `func()`, the form that every type of `E` is built as, and take the step from there
+   |
+37 |     return (mutating func())((func())(f))
+   |            +++++++++++++++++++++++++++ ++
 
 error[E1009]: `v`, which is of type `int`, cannot be converted to `F`
   at fail/generic_step_into_type_parameter.cb:41:9

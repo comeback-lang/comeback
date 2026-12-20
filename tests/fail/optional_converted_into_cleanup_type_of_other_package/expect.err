@@ -1,0 +1,51 @@
+error[E0918]: `fns.Closer?(w)` makes a `fns.Closer?` out of a `(func() int)?`, which only package `example.com/app/fns` does
+  at fail/optional_converted_into_cleanup_type_of_other_package/main.cb:18:7
+   |
+18 |     c := fns.Closer?(w)
+   |          ^^^^^^^^^^^^^^ a conversion to `fns.Closer`, written outside the package that declares the type
+  at fail/optional_converted_into_cleanup_type_of_other_package/fns/fns.cb:5:23
+   |
+ 5 | func (c inout Closer) cleanup() {
+   |                       ~~~~~~~ the cleanup method of `fns.Closer` is declared here, in package `example.com/app/fns`
+   |
+note: `fns.Closer` has a cleanup method, which runs once for every value of the type, where the value dies. The method counts on what its package put in the value, so the package that declares the type is the one place where a value of it is made out of something else
+help: use what package `example.com/app/fns` exports to make a `fns.Closer`
+
+error[E0918]: `(func() int)?(m)` turns a `fns.Closer?` into `(func() int)?`, which only package `example.com/app/fns` does
+  at fail/optional_converted_into_cleanup_type_of_other_package/main.cb:20:10
+   |
+20 |     back := (func() int)?(m)
+   |             ^^^^^^^^^^^^^^^^ a conversion from `fns.Closer`, written outside the package that declares the type
+  at fail/optional_converted_into_cleanup_type_of_other_package/fns/fns.cb:5:23
+   |
+ 5 | func (c inout Closer) cleanup() {
+   |                       ~~~~~~~ the cleanup method of `fns.Closer` is declared here, in package `example.com/app/fns`
+   |
+note: `fns.Closer` has a cleanup method, which runs once for every value of the type, where the value dies. A value that is turned into `(func() int)?` dies as that, and the method never runs for it; so the package that declares the type is the one place where a value of it is taken apart
+help: use what package `example.com/app/fns` exports to get at what `m` holds
+
+error[E0918]: `fns.File??(r)` makes a `fns.File??` out of a `Raw??`, which only package `example.com/app/fns` does
+  at fail/optional_converted_into_cleanup_type_of_other_package/main.cb:22:7
+   |
+22 |     f := fns.File??(r)
+   |          ^^^^^^^^^^^^^ a conversion to `fns.File`, written outside the package that declares the type
+  at fail/optional_converted_into_cleanup_type_of_other_package/fns/fns.cb:13:21
+   |
+13 | func (f inout File) cleanup() {
+   |                     ~~~~~~~ the cleanup method of `fns.File` is declared here, in package `example.com/app/fns`
+   |
+note: `fns.File` has a cleanup method, which runs once for every value of the type, where the value dies. The method counts on what its package put in the value, so the package that declares the type is the one place where a value of it is made out of something else
+help: use what package `example.com/app/fns` exports to make a `fns.File`
+
+error[E0402]: `w2` is of type `(func() int)?`, but variable `c2` is `fns.Closer?`
+  at fail/optional_converted_into_cleanup_type_of_other_package/main.cb:24:23
+   |
+24 |     var c2 fns.Closer? = w2
+   |            ~~~~~~~~~~~ variable `c2` is declared here
+   |                          ^^ expected `fns.Closer?`, found `(func() int)?`
+   |
+note: `fns.Closer` has a cleanup method, which runs once for every value of the type, where the value dies. `func() int` has the same form and no such method, so the two are told apart everywhere: a value goes from one to the other only where a conversion says so, and never by an assignment, an argument or a result alone. So are optionals of the two, `(func() int)?` and `fns.Closer?`
+note: a conversion between the two is written only in package `example.com/app/fns`, which declares `fns.Closer`: a type with a cleanup method has one place where its values are made and taken apart
+help: use what package `example.com/app/fns` exports to go from one to the other
+
+cb: found 4 errors; run `cb explain E0918` to read more about the first

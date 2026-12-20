@@ -1,0 +1,22 @@
+package main
+
+// A function that changes nothing it captured stands where a `mutating func` is asked
+// for, and so does an optional of one, at any depth through a conversion; its place is
+// never lent for writing under the other type.
+
+func put(g inout (mutating func() int)??, k sink (mutating func() int)) {
+	g = (mutating func() int)?(k)
+}
+
+func one() int {
+	return 1
+}
+
+func main() {
+	var f (func() int)?? = (func() int)?(one)
+	count := 0
+	put(&(mutating func() int)??(f), func() int {
+		count++
+		return count
+	})
+}

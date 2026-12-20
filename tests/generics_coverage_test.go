@@ -236,14 +236,19 @@ var genericBodies = []bodyRule{
 		onlyFails: "what is accepted is the rule on values with a cleanup method, which has its cases",
 	},
 	{
+		section: reading, rule: "A place is not lent with `&` through a conversion to a type parameter that may stand for a type with a cleanup method, or out of one, as that type is not; a value is converted",
+		accepts: []use{{"conversion_between_optionals_relabels", "cc := closing[Closer](w3)"}},
+		fails:   []string{"generic_place_lent_as_cleanup_type_by_conversion"},
+	},
+	{
 		section: reading, rule: "A type with a cleanup method of another package is not made or taken apart through a type parameter",
 		fails:     []string{"generic_cleanup_type_of_another_package"},
 		onlyFails: "what is accepted is the rule on such types, which has its cases",
 	},
 	{
-		section: reading, rule: "A value of a type parameter is not asked whether it is there, and takes no step into another type, one optional deep as well",
+		section: reading, rule: "A value of a type parameter is not asked whether it is there, and meets no other type, by a step or under another name, one optional deep as well",
 		accepts: []use{{"generic_body_ownership", "return none"}, {"generic_body_ownership", "var held T? = x"}},
-		fails:   []string{"generic_step_into_type_parameter", "generic_step_through_optional_of_type_parameter"},
+		fails:   []string{"generic_step_into_type_parameter", "generic_step_through_optional_of_type_parameter", "optional_of_type_parameter_under_other_name"},
 	},
 	{
 		section: reading, rule: "A switch on a type parameter that may stand for a closed enum has a `default`",

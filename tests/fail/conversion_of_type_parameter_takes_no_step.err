@@ -1,0 +1,34 @@
+error[E0408]: `g`, which is of type `H`, cannot be converted to `mutating func() int`
+  at fail/conversion_of_type_parameter_takes_no_step.cb:21:13
+   |
+20 | func top[H ~func() int](g H) int {
+   |          ~ `H` is declared here, with the constraint `~func() int`
+21 |     return apt((mutating func() int)(g))
+   |                ^^^^^^^^^^^^^^^^^^^^^^^^ no conversion from `H` to `mutating func() int`
+   |
+note: a type parameter takes no step to another function type or from one, in a conversion either: `H` stands for types that are built as `func() int`, and that form takes the step. The value is shown as `func() int`, and then taken to `mutating func() int` by the step
+help: convert it to `func() int` first: `(mutating func() int)((func() int)(g))`
+
+error[E0408]: `h`, which is of type `H?`, cannot be converted to `(mutating func() int)?`
+  at fail/conversion_of_type_parameter_takes_no_step.cb:25:13
+   |
+24 | func held[H ~func() int](h H?) int {
+   |           ~ `H` is declared here, with the constraint `~func() int`
+25 |     return apo((mutating func() int)?(h))
+   |                ^^^^^^^^^^^^^^^^^^^^^^^^^ no conversion from `H?` to `(mutating func() int)?`
+   |
+note: a type parameter takes no step to another function type or from one, in a conversion either: `H` stands for types that are built as `func() int`, and that form takes the step. The value is shown as `(func() int)?`, and then taken to `(mutating func() int)?` by the step
+help: convert it to `(func() int)?` first: `(mutating func() int)?((func() int)?(h))`
+
+error[E0408]: `g`, which is of type `(func() int)?`, cannot be converted to `F?`
+  at fail/conversion_of_type_parameter_takes_no_step.cb:29:9
+   |
+28 | func into[F ~mutating func() int](g sink (func() int)?) F? {
+   |           ~ `F` is declared here, with the constraint `~mutating func() int`
+29 |     return F?(g)
+   |            ^^^^^ no conversion from `(func() int)?` to `F?`
+   |
+note: a type parameter takes no step to another function type or from one, in a conversion either: `F` stands for types that are built as `mutating func() int`, and that form takes the step. The value is taken to `(mutating func() int)?` by the step, and then shown as `F?`
+help: convert it to `(mutating func() int)?` first: `F?((mutating func() int)?(g))`
+
+cb: found 3 errors; run `cb explain E0408` to read more about the first

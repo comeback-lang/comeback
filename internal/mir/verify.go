@@ -125,9 +125,15 @@ func (v *verifier) fail(text string) {
 }
 
 // same reports whether two types hold the same values: they are identical, or one is
-// a named type and the other its underlying type.
+// a named type and the other its underlying type, or they are optionals of such types,
+// at any depth. The test is written here and not taken from the checker.
 func (v *verifier) same(a types.Type, b types.Type) bool {
-	return v.p.Types.Underlying(a) == v.p.Types.Underlying(b)
+	T := v.p.Types
+	a, b = T.Underlying(a), T.Underlying(b)
+	for a != b && T.Kind(a) == types.KindOptional && T.Kind(b) == types.KindOptional {
+		a, b = T.Underlying(T.Elem(a)), T.Underlying(T.Elem(b))
+	}
+	return a == b
 }
 
 func (v *verifier) kind(t types.Type) types.Kind {
@@ -147,9 +153,10 @@ func (v *verifier) kind(t types.Type) types.Kind {
 func (v *verifier) asksMore(from types.Type, to types.Type) bool {
 	T := v.p.Types
 	a, b := T.Underlying(from), T.Underlying(to)
-	if T.Kind(a) == types.KindOptional && T.Kind(b) == types.KindOptional {
-		// One optional deep: an optional of a function is read as an optional of a
-		// function that asks more, as the function it may hold is.
+	for depth := 0; depth < 64 && T.Kind(a) == types.KindOptional && T.Kind(b) == types.KindOptional; depth++ {
+		// An optional of a function is read as an optional of a function that asks
+		// more, as the function it may hold is, at any depth: a conversion between
+		// optionals shows what they hold under the other type (ruling of 2026-12-20).
 		a, b = T.Underlying(T.Elem(a)), T.Underlying(T.Elem(b))
 	}
 	if T.Kind(a) != types.KindFunc || T.Kind(b) != types.KindFunc {

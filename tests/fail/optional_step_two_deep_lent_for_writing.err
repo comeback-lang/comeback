@@ -1,0 +1,10 @@
+error[E0803]: `&(mutating func() int)??(f)` would lend `f` for writing as a `(mutating func() int)??`, which it is not
+  at fail/optional_step_two_deep_lent_for_writing.cb:18:6
+   |
+18 |     put(&(mutating func() int)??(f), func() int {
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^ `f` is a `(func() int)??`, and through this borrow it could be given a function that changes what it captured
+   |
+note: a function that changes nothing it captured can stand where a `mutating func` is asked for, as a value that is read or moved. The place that holds it keeps its own type, through which the function is called while others read the place, so it is never lent for writing under the other type
+help: move the function into a variable of type `(mutating func() int)??`, and borrow that: `e := (mutating func() int)??(f)`
+
+cb: found 1 error; run `cb explain E0803` to read more about it

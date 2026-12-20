@@ -1,0 +1,29 @@
+package main
+
+import "example.com/app/fns"
+
+// A conversion between optionals that makes or takes apart a value of a type with a
+// cleanup method is written only in the package that declares the type, at any depth.
+
+type Raw struct {
+	Name string
+}
+
+func two() int {
+	return 2
+}
+
+func main() {
+	var w (func() int)? = two
+	c := fns.Closer?(w)
+	var m fns.Closer? = fns.Make()
+	back := (func() int)?(m)
+	var r Raw?? = Raw{Name: "x"}
+	f := fns.File??(r)
+	var w2 (func() int)? = two
+	var c2 fns.Closer? = w2
+	_ = c
+	_ = back
+	_ = f
+	_ = c2
+}

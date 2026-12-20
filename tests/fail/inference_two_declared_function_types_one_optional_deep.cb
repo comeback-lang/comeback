@@ -2,7 +2,7 @@ package main
 
 // One optional deep, two function types with names of their own take no step, and so
 // a `Hook?` says nothing about `T` for a `Gen[T]?`: the conversion is written. Between
-// `Hook?` and `Fn[int]?`, which promise the same, there is no conversion either.
+// `Hook?` and `Fn[int]?`, which promise the same, the conversion is written too.
 
 type Hook func() int
 

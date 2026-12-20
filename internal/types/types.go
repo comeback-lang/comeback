@@ -1744,6 +1744,12 @@ func (t Table) OnlyFails(x Type) bool {
 // cleanup method is assignable only to itself (ruling of 2026-12-13): a value that
 // went to or from its underlying type without a word would lose its cleanup, or be
 // handed to a cleanup that nothing of the type prepared it for.
+//
+// One optional deep a declared function type and the unnamed type it is declared as
+// meet as they do at the top (ruling of 2026-12-20): a `Hook?` is assignable to and
+// from a `(func() int)?`, as a function takes the step there too. Two declared types
+// stay apart, and so do a type with a cleanup method, a type parameter, and an optional
+// that has a name of its own.
 func (t Table) AssignableTo(v Type, target Type) bool {
 	if v == target {
 		return true
@@ -1756,7 +1762,97 @@ func (t Table) AssignableTo(v Type, target Type) bool {
 	if t.HasCleanup(v) || t.HasCleanup(target) {
 		return false
 	}
-	return t.Underlying(v) == t.Underlying(target) && (!t.IsDefined(v) || !t.IsDefined(target))
+	if t.IsDefined(v) && t.IsDefined(target) {
+		return false
+	}
+	if t.Underlying(v) == t.Underlying(target) {
+		return true
+	}
+	// One name at a time: an optional with a name of its own, as `type OF (func() int)?`,
+	// is not given for a `Hook?`, which would cross two names at once.
+	return !t.IsDefined(v) && !t.IsDefined(target) && t.heldUnderName(v, target)
+}
+
+// heldUnderName reports whether a and b are optionals that hold a declared function
+// type and the unnamed type it is declared as, neither with a cleanup method.
+func (t Table) heldUnderName(a Type, b Type) bool {
+	if t.Kind(a) != KindOptional || t.Kind(b) != KindOptional {
+		return false
+	}
+	ea, eb := t.Elem(a), t.Elem(b)
+	if ea == eb || t.types[ea].kind == KindParam || t.types[eb].kind == KindParam {
+		return false
+	}
+	if t.types[ea].kind == KindNamed && t.types[eb].kind == KindNamed || t.HasCleanup(ea) || t.HasCleanup(eb) {
+		return false
+	}
+	return t.Kind(t.Underlying(ea)) == KindFunc && t.Underlying(ea) == t.Underlying(eb)
+}
+
+// Relabels reports whether a value of type v is a value of type target with nothing
+// changed and nothing made: two names for one type, a function seen under a type that
+// asks its callers for more, or optionals that hold such values, at any depth (ruling
+// of 2026-12-20). A conversion between such types takes the value as it is, and a
+// place seen through it is the place itself. A type parameter relabels only under
+// another name, never by the step, as at the top: `(mutating func() int)?(h)` is no
+// conversion for an `H?`, where `H ~func() int`.
+func (t Table) Relabels(v Type, target Type) bool {
+	return t.relabels(v, target, true)
+}
+
+// relabels is Relabels, with the step of Widens taken only where step is true.
+func (t Table) relabels(v Type, target Type, step bool) bool {
+	if v == target || t.Underlying(v) == t.Underlying(target) || step && t.Widens(v, target) {
+		return true
+	}
+	if t.types[v].kind == KindParam || t.types[target].kind == KindParam {
+		// Every type the parameter may stand for, under another name only.
+		return t.eachRelabels(v, target)
+	}
+	a, b := t.Underlying(v), t.Underlying(target)
+	return t.Kind(a) == KindOptional && t.Kind(b) == KindOptional && t.relabels(t.Elem(a), t.Elem(b), step)
+}
+
+// CleanedHeld reports whether a value of type v, seen as one of target (see Relabels),
+// would be cleaned up as target where it would not be as v, below the top: target is an
+// optional that holds, at some depth, a type with a cleanup method where v holds
+// another type, as `Ck?` does for a `(func() int)?`. A type with a cleanup method at the
+// top is not looked at here.
+func (t Table) CleanedHeld(v Type, target Type) bool {
+	a, b := v, target
+	for depth := 0; depth < 64 && a != b; depth++ {
+		ua, ub := t.Underlying(a), t.Underlying(b)
+		if t.Kind(ua) != KindOptional || t.Kind(ub) != KindOptional {
+			return false
+		}
+		a, b = t.Elem(ua), t.Elem(ub)
+		if a != b && t.HasCleanup(b) {
+			return true
+		}
+	}
+	return false
+}
+
+// eachRelabels reports whether every type that v may stand for relabels to every type
+// that target may stand for under another name, where one of the two is a type
+// parameter: `F` for `F ~func() int | Ck` and `func() int`. No pair takes the step of
+// Widens, since a place of the parameter's type lent as the wider type could be given
+// a function that the parameter's types refuse. A type parameter that may stand for
+// types of every sort relabels to nothing.
+func (t Table) eachRelabels(v Type, target Type) bool {
+	from, knownFrom := t.StandsFor(v)
+	to, knownTo := t.StandsFor(target)
+	if !knownFrom || !knownTo || len(from) == 0 || len(to) == 0 {
+		return false
+	}
+	for _, a := range from {
+		for _, b := range to {
+			if a == v && b == target || !t.relabels(a, b, false) {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // Forgets reports whether a value of type v may stand where target is asked for
@@ -1912,6 +2008,11 @@ func (t Table) ConvertibleTo(v Type, target Type) bool {
 	case t.Underlying(v) == t.Underlying(target):
 		return true
 	case t.Widens(v, target):
+		return true
+	case t.Under(v) == KindOptional && t.Under(target) == KindOptional && t.Relabels(v, target):
+		// An optional converts where what it holds is only seen under another type
+		// (ruling of 2026-12-20): `Nums?(a)` for an `Ints?`, and `none` stays `none`.
+		// A conversion that makes a new value, as `float64?(n)`, is no such step.
 		return true
 	case t.IsRaw(v) && t.IsRaw(target):
 		// One address under another type.

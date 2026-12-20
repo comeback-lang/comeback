@@ -1306,6 +1306,13 @@ no name:
 
     var r Row = []int{1, 2}
 
+One optional deep, a declared function type and the unnamed type it is declared as meet
+in the same way: a Hook? is assigned, passed and returned where a (func() int)? is asked
+for, and the other way round. Two types that both have a name of their own stay apart,
+also where they are built the same way, and so do optionals of them; the conversion is
+written, as in Gate(h) and Gate?(h). So is it for a type parameter, which may stand for
+a type other than the one it is built as: (func() int)?(h) for an h H?.
+
 Two things are stricter. A place that is lent with & is lent as the type it has:
 
     func grow(dst inout var []int) { dst = append(dst, 1) }
@@ -1463,6 +1470,22 @@ convert to and from a string as its bytes, on every target and whatever sign the
 gives a char. A slice of another type of package c does not convert, on any target: the
 number under c.long is the target's to choose, and a conversion that looked at it would
 accept a program for one target and refuse it for the next. Convert the elements.
+
+Two optionals convert where what they hold is only seen under another type, at any depth,
+and none is given for none: Nums?(a) for an a Ints?, Gate??(h) for an h Hook??. Where the
+conversion of the value makes a new one, as float64(v) does of an int, the optional does
+not convert. Convert the value where there is one:
+
+    var f float64?
+    if v := n {
+        f = float64(v)
+    }
+
+A type parameter takes no step to another function type, at the top or in an optional:
+for H ~func() int, (mutating func() int)(g) is refused for a g H. The value is shown as
+the form that every type of H is built as, and that form takes the step:
+
+    m := (mutating func() int)((func() int)(g))
 `},
 	{NotAssignable, "an assignment to something that is not a place", `
 The left side of an assignment must be a place that holds a value: a variable, a field

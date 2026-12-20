@@ -1,7 +1,7 @@
 error[E0402]: `fs` is of type `[]func() int`, but variable `gs` is `[]CM`
-  at fail/holders_of_functions_into_cleanup_type.cb:19:16
+  at fail/holders_of_functions_into_cleanup_type.cb:20:16
    |
-19 |     var gs []CM = fs
+20 |     var gs []CM = fs
    |            ~~~~ variable `gs` is declared here
    |                   ^^ expected `[]CM`, found `[]func() int`
    |
@@ -9,13 +9,16 @@ note: `CM` has a cleanup method, which runs once for every value of the type, wh
 help: build the `[]CM` from the functions themselves, each with the conversion written: `CM(...)`
 
 error[E0402]: `o` is of type `(func() int)??`, but variable `c` is `CM??`
-  at fail/holders_of_functions_into_cleanup_type.cb:21:15
+  at fail/holders_of_functions_into_cleanup_type.cb:22:15
    |
-21 |     var c CM?? = o
+22 |     var c CM?? = o
    |           ~~~~ variable `c` is declared here
    |                  ^ expected `CM??`, found `(func() int)??`
    |
-note: `CM` has a cleanup method, which runs once for every value of the type, where the value dies. `func() int` has no such method, so the two are told apart everywhere: a value goes from one to the other only where a conversion says so, also where a function of the one type could otherwise stand for one of the other. What holds such functions keeps its type as well
-help: build the `CM??` from what `o` holds, with the conversion written: `CM?(...)`
+note: `CM` has a cleanup method, which runs once for every value of the type, where the value dies. `func() int` is no such type, so the two are told apart everywhere, and so are optionals of them: a value goes from one to the other only where a conversion says so
+help: convert it
+   |
+22 |     var c CM?? = CM??(o)
+   |                  +++++ +
 
 cb: found 2 errors; run `cb explain E0402` to read more about the first

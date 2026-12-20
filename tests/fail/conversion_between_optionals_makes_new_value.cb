@@ -1,0 +1,14 @@
+package main
+
+// A conversion between optionals shows what they hold under another type. Where the
+// conversion of the value makes a new one, as from an int to a float64, the optional
+// does not convert.
+
+func main() {
+	var n int? = 3
+	f := float64?(n)
+	var bs []byte? = []byte("ab")
+	s := string?(bs)
+	_ = f
+	_ = s
+}

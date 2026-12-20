@@ -9,7 +9,11 @@ error[E0402]: `h` is of type `H?`, but parameter `f` of `apo` is `(mutating func
 16 |     return apo(h)
    |                ^ expected `(mutating func() int)?`, found `H?`
    |
-note: one optional deep, as at the top, a value takes no step into a type parameter or out of one: `H` may stand for a type other than `mutating func() int`
+note: one optional deep, as at the top, a type parameter meets no other type, under another name or by a step: `H` may stand for a type other than `mutating func() int`
+help: convert it to `(func() int)?`, the form that every type of `H` is built as, and take the step from there
+   |
+16 |     return apo((mutating func() int)?((func() int)?(h)))
+   |                +++++++++++++++++++++++++++++++++++++ ++
 
 error[E0402]: `g` is of type `(func() int)?`, but variable `h` is `F?`
   at fail/generic_step_through_optional_of_type_parameter.cb:21:13
@@ -21,6 +25,10 @@ error[E0402]: `g` is of type `(func() int)?`, but variable `h` is `F?`
    |           ~~ variable `h` is declared here
    |                ^ expected `F?`, found `(func() int)?`
    |
-note: one optional deep, as at the top, a value takes no step into a type parameter or out of one: `F` may stand for a type other than `func() int`
+note: one optional deep, as at the top, a type parameter meets no other type, under another name or by a step: `F` may stand for a type other than `func() int`
+help: convert it to `(mutating func() int)?`, the form that every type of `F` is built as, and take the step from there
+   |
+21 |     var h F? = F?((mutating func() int)?(g))
+   |                ++++++++++++++++++++++++++ ++
 
 cb: found 2 errors; run `cb explain E0402` to read more about the first

@@ -67,7 +67,7 @@ var packageRules = []packageRule{
 	{
 		rule:  "A conversion from or to a type with a cleanup method is written only in the package that declares the type",
 		runs:  []held{{"conversion_of_cleanup_type_in_its_package", "files/files.cb", "return File(r)"}, {"conversion_of_cleanup_type_in_its_package", "files/files.cb", "return int(f)"}},
-		fails: []string{"conversion_to_cleanup_type_of_other_package", "conversion_from_cleanup_type_of_other_package", "optional_function_converted_into_cleanup_type_of_other_package", "conversion_of_constant_to_cleanup_type_of_other_package", "conversion_of_cleanup_type_of_other_package_to_type_of_this_one", "cleanup_type_of_other_package_passed_as_underlying_type", "unnamed_struct_passed_as_cleanup_type_of_other_package"},
+		fails: []string{"conversion_to_cleanup_type_of_other_package", "conversion_from_cleanup_type_of_other_package", "optional_function_converted_into_cleanup_type_of_other_package", "optional_converted_into_cleanup_type_of_other_package", "conversion_of_constant_to_cleanup_type_of_other_package", "conversion_of_cleanup_type_of_other_package_to_type_of_this_one", "cleanup_type_of_other_package_passed_as_underlying_type", "unnamed_struct_passed_as_cleanup_type_of_other_package"},
 	},
 	{
 		rule:      "The dot import is not in the language",
