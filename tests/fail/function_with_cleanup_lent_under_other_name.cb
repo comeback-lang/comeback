@@ -1,0 +1,18 @@
+// A type with a cleanup method is told apart from the type it is made of everywhere,
+// also where a function of it would only be called.
+package main
+
+type Gen mutating func() int
+
+func (g inout Gen) cleanup() { println("released") }
+
+func twice(g inout mutating func() int) int { return g() + g() }
+
+func main() {
+	n := 0
+	g := Gen(func() int {
+		n++
+		return n
+	})
+	println(twice(&g))
+}

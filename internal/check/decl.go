@@ -1160,7 +1160,7 @@ func (c *checker) initializers(names int32, declared types.Type, typeNode int32,
 				case typed && c.isBorrow(value) && c.tree.Node(c.strip(c.operandOf(value))).Kind != syntax.NodeSlice && c.otherForm(x.typ, declared):
 					// A place that is borrowed is of one type, and the variable asks
 					// for another of the same form.
-					c.lentAsOther(value, x.typ, declared, "variable `"+name+"`", typeNode)
+					c.lentAsOther(value, x.typ, declared, "variable `"+name+"`", typeNode, []string{}, false)
 					x.mode = modeInvalid
 				case typed && (kind.borrow || (kind.window && kind.stands) || (kind.window && kind.ro && c.isBorrow(value) && c.tree.Node(c.strip(c.operandOf(value))).Kind != syntax.NodeSlice)) && c.lentAs(x, declared):
 					// An interface value that is lent the place, as a parameter

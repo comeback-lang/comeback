@@ -1,0 +1,18 @@
+// Two types with a name stay two types, also for a parameter that only calls what it is
+// lent: the conversion between them is written, and a place is not converted.
+package main
+
+type Gen mutating func() int
+
+type Other mutating func() int
+
+func twice(g inout Gen) int { return g() + g() }
+
+func main() {
+	n := 0
+	var o Other = func() int {
+		n++
+		return n
+	}
+	println(twice(&o))
+}

@@ -1,0 +1,55 @@
+// A parameter of a function type that is declared `inout` without `var` calls what it
+// is lent and stores nothing in the place. So the place of a function is lent to it
+// under the other name of its form too: a `mutating func() int` variable to a parameter
+// of type `Gen`, and a `Gen` to a parameter of type `mutating func() int`. What is lent
+// to the one is lent on to the other. In an interface value the two stay two types.
+package main
+
+type Gen mutating func() int
+
+type P func() int
+
+type Box struct {
+	g  Gen
+	u  mutating func() int
+	us []mutating func() int
+}
+
+func (g inout Gen) Twice() int { return g() + g() }
+
+func named(g inout Gen) int { return g() + g.Twice() }
+
+func plain(g inout mutating func() int) int { return g() + g() }
+
+func on(g inout Gen) int { return plain(&g) }
+
+func back(g inout mutating func() int) int { return named(&g) }
+
+func held(a inout any) int { return named(&a.(Gen) or { return -1 }) }
+
+func under(g inout mutating func() int) int { return held(&g) }
+
+func counter(start int) Gen {
+	n := start
+	return func() int {
+		n++
+		return n
+	}
+}
+
+func main() {
+	k := 0
+	var u mutating func() int = func() int {
+		k++
+		return k
+	}
+	println(named(&u), on(&u), back(&u))
+	g := counter(10)
+	println(plain(&g), on(&g), back(&g), g())
+	b := Box{g: counter(100), u: counter(200), us: []mutating func() int{counter(300)}}
+	println(named(&b.u), named(&b.us[0]), plain(&b.g), under(&b.u), under(&b.g))
+	var p P = func() int { return 7 }
+	println(plain(&p))
+	defer named(&u)
+	println(func(h inout Gen) int { return h() }(&u))
+}

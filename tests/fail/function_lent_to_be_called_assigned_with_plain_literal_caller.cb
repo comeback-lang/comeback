@@ -1,0 +1,18 @@
+// A literal that captures nothing owns nothing it could copy, so a caller that lends a
+// variable holding one is no reason to keep the word `var` from the parameter: the
+// message offers it as an edit.
+package main
+
+type Gen mutating func() int
+
+func zero() int { return 0 }
+
+func reset(g inout Gen) {
+	g = zero
+}
+
+func main() {
+	var u Gen = func() int { return 1 }
+	reset(&u)
+	println(u())
+}

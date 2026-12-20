@@ -1,0 +1,15 @@
+// Two places that are lent to be called say what a type parameter stands for, and they
+// have to say the same.
+package main
+
+func one() int { return 1 }
+
+func word() string { return "s" }
+
+func both[T any](g inout mutating func() T, h inout mutating func() T) T { return g() }
+
+func main() {
+	var f func() int = one
+	var s func() string = word
+	println(both(&f, &s))
+}

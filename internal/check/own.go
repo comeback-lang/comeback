@@ -1251,7 +1251,10 @@ func (c *checker) otherForm(found types.Type, asked types.Type) bool {
 // same type, as Go asks of two pointers. What is done to the place through the other
 // type would be done to the caller's value: a value of the other type stored there, a
 // cleanup method run for a value that is none of its type, or skipped for one that is.
-func (c *checker) lentAsOther(node int32, found types.Type, asked types.Type, context string, decl int32) {
+// more is added to the help. called says that the place is lent to a parameter that
+// only calls it, which would take the other name of the form if not for a cleanup
+// method.
+func (c *checker) lentAsOther(node int32, found types.Type, asked types.Type, context string, decl int32, more []string, called bool) {
 	T := &c.info.Types
 	inner := c.operandOf(node)
 	d := diag.Diagnostic{
@@ -1266,10 +1269,15 @@ func (c *checker) lentAsOther(node int32, found types.Type, asked types.Type, co
 			with = asked
 		}
 		d.Notes = append(d.Notes, "`"+c.typeName(with)+"` has a cleanup method: through a borrow of the other type, a value would be put in the place or taken from it without that method knowing")
+		if called {
+			// The parameter stores nothing: the rule on cleanup types is what refuses.
+			d.Notes[len(d.Notes)-1] = "`" + c.typeName(with) + "` has a cleanup method, and a type with a cleanup method is told apart from the type it is made of everywhere: a value goes from one to the other only where a conversion is written, and a place is never lent as the other. That holds also for a parameter that only calls what it is lent"
+		}
 	}
 	if decl != 0 {
 		d.Related = []diag.Label{{Span: c.span(decl), Text: context + " is declared here"}}
 	}
+	d.Help = append(d.Help, more...)
 	c.report(d)
 }
 
@@ -1288,8 +1296,21 @@ func (c *checker) lend(x *operand, t types.Type, context string, decl int32, par
 	inner := c.operandOf(node)
 	w := c.way(*x, t)
 	switch {
+	case c.otherForm(x.typ, t) && T.CalledUnder(x.typ) && c.calledOnly(param) && !T.HasCleanup(x.typ) && !T.HasCleanup(t):
+		// Lent to be called under the other name of its form: nothing is stored in
+		// the place, which is what keeps two types of one form apart under `&`. A
+		// type with a cleanup method is told apart everywhere. With `var` the
+		// parameter would not take this place.
+		c.noteLent(c.narrowLent, param, c.span(node))
 	case c.otherForm(x.typ, t):
-		c.lentAsOther(node, x.typ, t, context, decl)
+		more := []string{}
+		if o := c.info.Objects[param]; param != 0 && o.Param && o.Mode == types.ModeInout && o.Whole && T.CalledUnder(o.Type) && !T.HasCleanup(x.typ) && !T.HasCleanup(t) {
+			// Not for `x inout T` of an instance: there is no `var` to remove.
+			if _, byArgument := c.wholeByArgument(param); !byArgument {
+				more = append(more, "a function that only calls `"+o.Name+"` needs no `var`: declared `inout`, the parameter is lent a function to call it, and takes one of either type")
+			}
+		}
+		c.lentAsOther(node, x.typ, t, context, decl, more, T.CalledUnder(x.typ) && c.calledOnly(param))
 		x.mode = modeInvalid
 		return
 	case w.state == wayFound && len(w.steps) == 0:
@@ -1324,9 +1345,7 @@ func (c *checker) lend(x *operand, t types.Type, context string, decl int32, par
 		// Lent to be called: a call through the parameter's type gives the function
 		// more than its own type asks for, and nothing is stored in the variable.
 		// With `var` the parameter would not take this place.
-		if _, seen := c.narrowLent[param]; !seen {
-			c.narrowLent[param] = c.span(node)
-		}
+		c.noteLent(c.narrowLent, param, c.span(node))
 	case w.state == wayFound && len(w.steps) == 1 && w.steps[0].Kind == ConvFunc:
 		// The function could store in the variable a function that grows its
 		// parameter, and the variable's own type lets a window be lent through it.
@@ -1494,15 +1513,47 @@ func (c *checker) noteCalled(param int32, borrows bool, inner int32, at int32) {
 	if id := c.bare(inner); c.tree.Node(id).Kind == syntax.NodeIdent {
 		if obj := c.info.Ref[id]; obj != 0 {
 			o := c.info.Objects[obj]
-			found = found || c.calledOnly(obj) || len(o.Lenders) > 0 || o.Borrow || o.Lit != 0 || o.Bound != 0
+			// A literal that captures nothing owns nothing it could copy: lent as the
+			// variable that holds it, it stays what it is.
+			lit := o.Lit != 0 && int(o.Lit-1) < len(c.info.Funcs) && len(c.info.Funcs[o.Lit-1].Captures) > 0
+			found = found || c.calledOnly(obj) || len(o.Lenders) > 0 || o.Borrow || lit || o.Bound != 0
 		}
 	}
 	if !found {
 		return
 	}
-	if _, seen := c.calledLent[param]; !seen {
-		c.calledLent[param] = c.span(at)
+	c.noteLent(c.calledLent, param, c.span(at))
+}
+
+// noteLent records, in one of the maps of what a parameter is lent, the first call
+// that lends param such a place. For a parameter of an instance the parameter of the
+// declaration is recorded too: that is the one a message on the body speaks of.
+func (c *checker) noteLent(lent map[int32]source.Span, param int32, at source.Span) {
+	if _, seen := lent[param]; !seen {
+		lent[param] = at
 	}
+	if declared := c.declaredParam0(param); declared != 0 {
+		if _, seen := lent[declared]; !seen {
+			lent[declared] = at
+		}
+	}
+}
+
+// declaredParam0 returns, for a parameter of an instance, the parameter of the
+// declaration that the instance was made from, and 0 for any other parameter.
+func (c *checker) declaredParam0(param int32) int32 {
+	o := c.info.Objects[param]
+	if o.Func < 0 || int(o.Func) >= len(c.info.Funcs) || c.info.Funcs[o.Func].Of == 0 {
+		return 0
+	}
+	f := c.info.Funcs[o.Func]
+	t := c.info.Funcs[f.Of-1]
+	for k, p := range f.Params {
+		if p == param && k < len(t.Params) {
+			return t.Params[k]
+		}
+	}
+	return 0
 }
 
 // lentVariable checks what is lent to a parameter of an interface type that is declared
@@ -2884,7 +2935,7 @@ func (c *checker) rebind(l int32, r int32) bool {
 			return true
 		}
 		if c.otherForm(x.typ, o.Type) {
-			c.lentAsOther(r, x.typ, o.Type, "variable "+name, o.Ident)
+			c.lentAsOther(r, x.typ, o.Type, "variable "+name, o.Ident, []string{}, false)
 			return true
 		}
 		if w := c.way(x, o.Type); w.state != wayFound || len(w.steps) != 0 {

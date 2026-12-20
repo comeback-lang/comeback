@@ -1,0 +1,10 @@
+error[E0402]: `o` is of type `Other`, but parameter `g` of `twice` is `Gen`
+  at fail/function_of_two_named_types_lent_to_be_called.cb:17:17
+   |
+ 9 | func twice(g inout Gen) int { return g() + g() }
+   |            ~ parameter `g` of `twice` is declared here
+  ...
+17 |     println(twice(&o))
+   |                    ^ expected `Gen`, found `Other`
+
+cb: found 1 error; run `cb explain E0402` to read more about it

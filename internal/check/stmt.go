@@ -576,10 +576,12 @@ func (c *checker) wantedVars() {
 			d.Fixes = append(d.Fixes, diag.Fix{Span: source.Span{Start: at, End: at}, Replacement: " var", Text: "declare the " + what + " `inout var`: it is then lent the variable that holds the function value"})
 		case c.info.Types.CalledUnder(o.Type):
 			help := []string{"declare the " + what + " `" + o.Name + " inout var " + written + "`, and lend it a variable that holds the function value at every call"}
-			if lent, ok := c.calledLent[w.obj]; ok {
-				d.Related = append(d.Related, diag.Label{Span: lent, Text: "`" + o.Name + "` is lent a function value here that borrows, or is itself only lent, which an `inout var` " + what + " does not take as it is"})
-			} else if lent, ok := c.narrowLent[w.obj]; ok {
+			// A place of another type is the first thing to say: `var` would not take it
+			// in any case.
+			if lent, ok := c.narrowLent[w.obj]; ok {
 				d.Related = append(d.Related, diag.Label{Span: lent, Text: "`" + o.Name + "` is lent a place of another function type here, which an `inout var` " + what + " does not take: with `var`, what is lent has to be a variable of type `" + written + "`"})
+			} else if lent, ok := c.calledLent[w.obj]; ok {
+				d.Related = append(d.Related, diag.Label{Span: lent, Text: "`" + o.Name + "` is lent a function value here that borrows, or is itself only lent, which an `inout var` " + what + " does not take as it is"})
 			} else if f := c.info.Funcs[o.Func]; o.Func >= 0 && c.asValue[o.Func] {
 				help[0] += "; `" + f.Name + "` is also used as a function value, and the function type it is used as has to say `inout var` too"
 			} else if o.Func >= 0 && f.Method && c.listsMethod(f.Name) {

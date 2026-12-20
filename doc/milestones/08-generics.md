@@ -297,7 +297,9 @@ or receiver is lent the function value to call it, and the value is never replac
 another: it is not assigned, and neither `swap` nor `replace` is given it. So every
 function value can be lent to it, also one that borrows what it captured, and a variable
 of a type that promises is lent to it where a `mutating func` is asked for: nothing is
-stored in the variable. A function that
+stored in the variable. For the same reason a `mutating func() int` variable is lent
+where a `Gen` is asked for, and a `Gen` where a `mutating func() int` is, and such an
+argument says what the type parameters of a generic function stand for. A function that
 puts another function value in the caller's variable says so with `inout var`, and is
 lent a variable of that very type, whose function value owns what it captured.
 

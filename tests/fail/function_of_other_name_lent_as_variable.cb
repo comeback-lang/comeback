@@ -1,0 +1,20 @@
+// A parameter that is declared `inout var` may store a function in the caller's
+// variable, so the variable has to be of the parameter's own type: the other name of
+// the same form is another type there.
+package main
+
+type Gen mutating func() int
+
+func reset(g inout var Gen) {
+	g = func() int { return 0 }
+}
+
+func main() {
+	n := 0
+	var u mutating func() int = func() int {
+		n++
+		return n
+	}
+	reset(&u)
+	println(u())
+}

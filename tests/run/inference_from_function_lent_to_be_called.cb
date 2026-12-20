@@ -1,0 +1,51 @@
+// A place that is lent to a parameter which only calls it says what the type
+// parameters stand for as a value does: through the step a function value may take,
+// and under the other name of its form.
+package main
+
+type Gen mutating func() int
+
+type G[T any] mutating func() T
+
+type Pair[A any, B any] struct {
+	a A
+	b B
+}
+
+func one() int { return 1 }
+
+func call[T any](g inout mutating func() T) T { return g() }
+
+func named[T any](g inout G[T]) T { return g() }
+
+func each[T any](f inout func(dst inout var []T), xs inout var []T) { f(&xs) }
+
+func fill(dst inout []int) {
+	for i := range dst {
+		dst[i] = i + 5
+	}
+}
+
+func both[T any](g inout mutating func() T, h inout mutating func() T) Pair[T, T] {
+	return Pair[T, T]{a: g(), b: h()}
+}
+
+func main() {
+	var f func() int = one
+	n := 0
+	var c Gen = func() int {
+		n++
+		return n
+	}
+	var s func() string = func() string { return "s" }
+	println(call(&f), call(&c), call(&s))
+	println(named(&f), named(&s))
+	var w func(dst inout []int) = fill
+	xs := []int{0, 0}
+	each(&w, &xs)
+	println(xs[0], xs[1])
+	p := both(&f, &c)
+	println(p.a, p.b)
+	var gi G[int] = one
+	println(call(&gi), named(&gi))
+}

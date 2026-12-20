@@ -1,0 +1,13 @@
+error[E0402]: `s` is of type `func() string`, but parameter `h` of `both` is `mutating func() int`
+  at fail/inference_functions_lent_to_be_called_disagree.cb:14:20
+   |
+ 9 | func both[T any](g inout mutating func() T, h inout mutating func() T) T { return g() }
+   |                                             ~ parameter `h` of `both` is declared here
+  ...
+14 |     println(both(&f, &s))
+   |                       ^ expected `mutating func() int`, found `func() string`
+   |
+note: `T` is `int` in this call: cb worked it out from `&f`, the first argument that says what `T` is
+note: `T` stands for one type in a call, and the two arguments say two
+
+cb: found 1 error; run `cb explain E0402` to read more about it

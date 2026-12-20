@@ -1,0 +1,11 @@
+error[E0410]: `&f` lends `f` for writing, but the parameter `f` is read only
+  at fail/function_parameter_in_default_mode_lent_to_be_called.cb:10:47
+   |
+10 | func through(f func() int) int { return twice(&f) }
+   |              ~ `f` is declared in the default mode, which borrows it for reading
+   |                                               ^^ this would change what the caller lent
+   |
+note: a function value is a move type, and a parameter of a move type is lent by the caller; only the mode `inout` lets the function change it
+help: to change the caller's value, declare the parameter `inout`: `f inout mutating func() int`; the caller then passes it with `&`
+
+cb: found 1 error; run `cb explain E0410` to read more about it

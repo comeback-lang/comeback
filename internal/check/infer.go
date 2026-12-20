@@ -199,7 +199,7 @@ func (c *checker) infer(node int32, gfi int32, given []types.Type, args []operan
 			have = x.typ
 		}
 		before, was := types.CopyOf(bound), copyFlags(fixed)
-		fits, bad := c.argumentSays(want, have, params, bound, fixed, p.Mode != types.ModeInout)
+		fits, bad := c.argumentSays(want, have, params, bound, fixed, c.saysLoosely(p))
 		if !fits {
 			// An argument that does not fit its parameter says nothing. Whether it
 			// may be passed is decided against the instance.
@@ -208,7 +208,7 @@ func (c *checker) infer(node int32, gfi int32, given []types.Type, args []operan
 		}
 		// What the argument itself said: the constraints may have said more.
 		direct := types.CopyOf(before)
-		T.Unify(want, have, params, direct, was, p.Mode != types.ModeInout)
+		T.Unify(want, have, params, direct, was, c.saysLoosely(p))
 		for k := range bound {
 			if before[k] != direct[k] {
 				rebound[k] = before[k] != types.Invalid
@@ -412,7 +412,7 @@ func (c *checker) boundSoFar(gfi int32, given []types.Type, args []operand, spre
 		if want == types.Invalid || !typed || x.typ == types.Invalid || T.IsUntyped(x.typ) || T.Kind(x.typ) == types.KindTuple {
 			continue
 		}
-		if _, bad := c.argumentSays(want, x.typ, d.params, bound, fixed, p.Mode != types.ModeInout); bad >= 0 {
+		if _, bad := c.argumentSays(want, x.typ, d.params, bound, fixed, c.saysLoosely(p)); bad >= 0 {
 			return []types.Type{}, false
 		}
 	}
@@ -817,7 +817,7 @@ func (c *checker) notInferred(node int32, gfi int32, d genericDecl, bound []type
 		// from one that says another type than the call has already.
 		alone, unfixed := nothingSaid(len(d.params))
 		clash := -1
-		if have != types.Invalid && T.Unify(want, have, d.params, alone, unfixed, p.Mode != types.ModeInout) {
+		if have != types.Invalid && T.Unify(want, have, d.params, alone, unfixed, c.saysLoosely(p)) {
 			for k := range bound {
 				if clash < 0 && bound[k] != types.Invalid && alone[k] != types.Invalid && alone[k] != bound[k] {
 					clash = k
@@ -875,12 +875,6 @@ func (c *checker) notInferred(node int32, gfi int32, d genericDecl, bound []type
 			r.Related = append(r.Related, diag.Label{Span: c.span(p.Ident), Text: "parameter `" + p.Name + "` is declared as `" + pick(p.Whole, "inout var ", "inout ") + ptype + "`"})
 			r.Notes = append(r.Notes, "`&` lends the place itself, and a place has one type: the function writes a `"+ptype+"` back into it. So for an `inout` parameter nothing is converted, and `"+c.typeName(have)+"` says what `"+name+"` is only where it is written as `"+ptype+"` is")
 			r.Help = []string{"lend a variable whose type is written as `" + ptype + "` is; the type arguments in brackets would not change what `" + c.text(where) + "` lends"}
-			if !p.Whole && T.CalledUnder(p.Type) && T.CalledUnder(have) {
-				// Lent to be called: with the type arguments written, the place is
-				// lent as it is under the parameter's type.
-				r.Notes[len(r.Notes)-1] = "`&` lends the place itself, and nothing is converted on the way: cb takes a type argument from a place that is lent only where the type of the place is written as `" + ptype + "` is, which `" + c.typeName(have) + "` is not"
-				r.Help = []string{"write the type arguments in brackets, as in `" + g.Name + "[...](" + c.text(where) + ")`: `" + p.Name + "` only calls what it is lent, so the place is then lent to be called under the parameter's type"}
-			}
 		case have != types.Invalid:
 			r.Primary = diag.Label{Span: c.span(where), Text: lead + " `" + c.typeName(have) + "`, which is not built as `" + c.typeName(want) + "` is"}
 			r.Related = append(r.Related, diag.Label{Span: c.span(p.Ident), Text: "parameter `" + p.Name + "` is declared as `" + ptype + "`"})
@@ -1068,4 +1062,14 @@ func (c *checker) workedOutFrom(from int, node int32, template int32, worked inf
 		c.diags[from].Help = append(c.diags[from].Help, "to call `"+g.Name+"` with another type for `"+name+"`, write the type arguments: `"+callee+"["+c.listWith(d, other, k)+"](...)`")
 		return
 	}
+}
+
+// saysLoosely reports whether the argument for the parameter p says what the type
+// parameters stand for as a value does, with what an assignment allows. An argument
+// that is lent with `&` is the place it is, and says it only as its type is written.
+// A parameter of a function type that is lent a function to call it stores nothing in
+// that place, and takes one whose type asks its callers for less or has the other name
+// of its form: there the place says what a value would.
+func (c *checker) saysLoosely(p Object) bool {
+	return p.Mode != types.ModeInout || !p.Whole && c.info.Types.CalledUnder(p.Type)
 }

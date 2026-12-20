@@ -1,0 +1,14 @@
+error[E0402]: `&g` lends a `Gen`, but parameter `g` of `twice` is `mutating func() int`
+  at fail/function_with_cleanup_lent_under_other_name.cb:17:16
+   |
+ 9 | func twice(g inout mutating func() int) int { return g() + g() }
+   |            ~ parameter `g` of `twice` is declared here
+  ...
+17 |     println(twice(&g))
+   |                   ^^ `g` is a `Gen`, and it is lent as the place it is
+   |
+note: `&` lends the place itself, and a place has one type. `Gen` and `mutating func() int` have the same form and are two types: a value goes from one to the other where it is assigned or converted, and a place that is lent stays what it is, since everything that is done through the borrow is done to it
+note: `Gen` has a cleanup method, and a type with a cleanup method is told apart from the type it is made of everywhere: a value goes from one to the other only where a conversion is written, and a place is never lent as the other. That holds also for a parameter that only calls what it is lent
+help: declare parameter `g` of `twice` as `Gen`, or lend a variable of type `mutating func() int`
+
+cb: found 1 error; run `cb explain E0402` to read more about it

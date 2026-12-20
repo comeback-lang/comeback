@@ -433,9 +433,9 @@ var inferenceRules = []bodyRule{
 		fails:   []string{"inference_argument_says_nothing"},
 	},
 	{
-		section: inference, rule: "`&v` for an `inout` parameter says the type of `v` with no conversion, and the call moves and lends as the call of any function",
-		accepts: []use{{"inference_inout_and_sink_arguments", "Set(&c, 4.5)"}, {"inference_inout_and_sink_arguments", "Set(&ints, []int{1, 2, 3})"}, {"inference_inout_and_sink_arguments", "Push(&held, Res{name: \"pushed\"})"}, {"inference_inout_and_sink_arguments", "Swap(&x, &y)"}},
-		fails:   []string{"inference_inout_lends_the_place_as_it_is", "inference_ownership_holds_in_inferred_calls", "inference_function_lent_to_be_called"},
+		section: inference, rule: "`&v` for an `inout` parameter says the type of `v` with no conversion, and the call moves and lends as the call of any function. For a parameter of a function type that only calls what it is lent, `&v` says what a value would: through the step a function value may take, and under the other name of its form",
+		accepts: []use{{"inference_inout_and_sink_arguments", "Set(&c, 4.5)"}, {"inference_inout_and_sink_arguments", "Set(&ints, []int{1, 2, 3})"}, {"inference_inout_and_sink_arguments", "Push(&held, Res{name: \"pushed\"})"}, {"inference_inout_and_sink_arguments", "Swap(&x, &y)"}, {"inference_from_function_lent_to_be_called", "println(call(&f), call(&c), call(&s))"}, {"inference_from_function_lent_to_be_called", "println(named(&f), named(&s))"}, {"inference_from_function_lent_to_be_called", "each(&w, &xs)"}, {"inference_from_function_lent_to_be_called", "p := both(&f, &c)"}},
+		fails:   []string{"inference_inout_lends_the_place_as_it_is", "inference_ownership_holds_in_inferred_calls", "inference_functions_lent_to_be_called_disagree"},
 	},
 	{
 		section: inference, rule: "A function that is passed says the type parameters of a function type, with the same modes",

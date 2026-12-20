@@ -1,0 +1,14 @@
+error[E0402]: `&u` lends a `mutating func() int`, but parameter `g` of `reset` is `Gen`
+  at fail/function_of_other_name_lent_as_variable.cb:18:8
+   |
+ 8 | func reset(g inout var Gen) {
+   |            ~ parameter `g` of `reset` is declared here
+  ...
+18 |     reset(&u)
+   |           ^^ `u` is a `mutating func() int`, and it is lent as the place it is
+   |
+note: `&` lends the place itself, and a place has one type. `mutating func() int` and `Gen` have the same form and are two types: a value goes from one to the other where it is assigned or converted, and a place that is lent stays what it is, since everything that is done through the borrow is done to it
+help: declare parameter `g` of `reset` as `mutating func() int`, or lend a variable of type `Gen`
+help: a function that only calls `g` needs no `var`: declared `inout`, the parameter is lent a function to call it, and takes one of either type
+
+cb: found 1 error; run `cb explain E0402` to read more about it

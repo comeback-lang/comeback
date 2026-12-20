@@ -1,0 +1,15 @@
+// A function parameter in the default mode is lent to be called, and is passed on as
+// it is. It is not lent with `&`: the parameter is no place that the function may lend
+// for writing.
+package main
+
+type Gen mutating func() int
+
+func twice(g inout Gen) int { return g() + g() }
+
+func through(f func() int) int { return twice(&f) }
+
+func main() {
+	k := 2
+	println(through(func() int { return k }))
+}

@@ -1,0 +1,20 @@
+// A generic function whose parameter is lent to be called takes a place under the other
+// name of its form. With `var` it would not: the message on the body does not offer the
+// word as an edit, and shows the call.
+package main
+
+type Gen mutating func() int
+
+func reset[T any](g inout mutating func() T, z sink mutating func() T) {
+	g = z
+}
+
+func one() int { return 1 }
+
+func zero() int { return 0 }
+
+func main() {
+	var u Gen = one
+	reset(&u, zero)
+	println(u())
+}

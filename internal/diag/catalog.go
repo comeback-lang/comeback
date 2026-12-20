@@ -1315,6 +1315,17 @@ Two things are stricter. A place that is lent with & is lent as the type it has:
 Whatever is done through the borrow is done to the place, so the two types are the
 same type, as Go asks of two pointers. Declare the parameter as Row, or lend a []int.
 
+A parameter of a function type that is declared inout without var only calls what it is
+lent, and stores nothing in the place. There the place of a function is lent under the
+other name of its form as well, where neither type has a cleanup method:
+
+    type Gen mutating func() int
+
+    func skip(g inout Gen) { g() }
+
+    var next mutating func() int = counter()
+    skip(&next)
+
 And a type with a cleanup method goes to or from the type it is made of only where a
 conversion is written:
 
