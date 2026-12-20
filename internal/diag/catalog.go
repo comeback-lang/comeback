@@ -3456,10 +3456,11 @@ with from returns a function value that borrows from an argument:
 
 What s.All() returns refers to s for as long as it is used. It can be ranged over,
 called, lent to a function, given to an adapter such as Filter(s.All(), keep), and held
-in a new local variable, seq := s.All(). It cannot be stored in a struct, a slice, a map
-or a package variable, given to a sink parameter, assigned to a variable that exists
-already, or returned by a function that does not say from itself: there it could
-outlive s.
+in a new local variable, seq := s.All(). A method of its type is called on it where the
+method takes its receiver in the default mode; one that takes it with inout or sink is
+not. It cannot be stored in a struct, a slice, a map or a package variable, given to a
+sink parameter, assigned to a variable that exists already, or returned by a function
+that does not say from itself: there it could outlive s.
 
     type View struct{ items iter.Seq[int] }
 

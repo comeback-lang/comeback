@@ -1,0 +1,40 @@
+// A method that is called on a value that borrows is lent the value for the call, and
+// the source stays lent with it: the same call cannot be lent the source for writing.
+package main
+
+type Strings func(yield func(string) bool)
+
+type Bag struct {
+	items []string
+}
+
+func (b Bag) All() Strings from b {
+	return func(yield func(string) bool) {
+		for _, s := range b.items {
+			if !yield(s) {
+				return
+			}
+		}
+	}
+}
+
+func (q Strings) Total() int {
+	n := 0
+	for s := range q {
+		n += len(s)
+	}
+	return n
+}
+
+func (q Strings) Into(b inout Bag) {
+	for s := range q {
+		b.items = append(b.items, s)
+	}
+}
+
+func main() {
+	b := Bag{items: []string{"ab", "cde"}}
+	all := b.All()
+	all.Into(&b)
+	println(len(b.items))
+}

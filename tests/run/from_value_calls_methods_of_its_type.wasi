@@ -1,0 +1,2 @@
+panic: there is a first one
+  at from_value_calls_methods_of_its_type.cb:63:3, in main.Seq[Name].First.func1

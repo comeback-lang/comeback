@@ -1,0 +1,17 @@
+error[E0810]: `words` is changed while `each` captures it
+  at fail/literal_in_variable_changed_between_method_calls.cb:27:2
+   |
+20 |         for _, s := range words {
+   |                           ~~~~~ the function literal uses `words` here
+  ...
+27 |     words = append(words, "f")
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^ `words` is changed here
+28 |     println(each.Total())
+   |             ~~~~ `each` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: a function literal that is only called, or lent to a call, borrows the variables it uses from the function around it: from where the literal is written to the last use of the function value
+help: use `each` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+cb: found 1 error; run `cb explain E0810` to read more about it

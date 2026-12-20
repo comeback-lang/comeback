@@ -1,0 +1,155 @@
+// A method whose receiver is in the default mode is called on a function value that
+// borrows as a function is passed one: on a variable, on the result of a call, on what
+// an adapter made and inside an adapter; a method with type parameters of its own,
+// with its list and without; in a deferred literal and in the body of a loop over the
+// value itself. The elements are of a copy type and of a move type. The source is the
+// caller's again after the last such call.
+package main
+
+type Seq[V any] func(yield func(V) bool)
+
+type Counter mutating func() int
+
+type Name struct {
+	s string
+}
+
+type Bag[V any] struct {
+	items []V
+	n     int
+}
+
+func (b Bag[V]) All() Seq[V] from b {
+	return func(yield func(V) bool) {
+		for i := 0; i < len(b.items); i++ {
+			if !yield(b.items[i]) {
+				return
+			}
+		}
+	}
+}
+
+func (b inout Bag[V]) Count() Counter from b {
+	return func() int {
+		b.n += 1
+		return b.n
+	}
+}
+
+func (q Seq[V]) Len() int {
+	n := 0
+	for _ = range q {
+		n += 1
+	}
+	return n
+}
+
+func (q Seq[V]) Fold[U any](start sink U, f func(U, V) U) U {
+	acc := start
+	for v := range q {
+		acc = f(acc, v)
+	}
+	return acc
+}
+
+func (q Seq[V]) Each(f mutating func(V)) {
+	for v := range q {
+		f(v)
+	}
+}
+
+func (q Seq[V]) First() int {
+	for _ = range q {
+		panic("there is a first one")
+	}
+	return 0
+}
+
+// Kind does not call its receiver, so it takes a `mutating func` in the default mode.
+func (c Counter) Kind() string {
+	return "counter"
+}
+
+func Rest[V any](seq sink Seq[V]) Seq[V] from seq {
+	if seq.Len() == 0 {
+		println("nothing to skip")
+	}
+	return func(yield func(V) bool) {
+		first := true
+		for v := range seq {
+			if first {
+				first = false
+				continue
+			}
+			if !yield(v) {
+				return
+			}
+		}
+	}
+}
+
+func (b Bag[V]) Tail() Seq[V] from b {
+	all := b.All()
+	if all.Len() == 0 {
+		println("an empty bag")
+	}
+	return Rest(all)
+}
+
+func late(b Bag[Name]) int {
+	all := b.All()
+	defer func() {
+		println("late:", all.Len())
+	}()
+	n := 0
+	for v := range all {
+		n += len(v.s) * all.Len()
+	}
+	return n
+}
+
+func first(b Bag[Name]) (n int) {
+	defer func() {
+		if recover() != none {
+			n = -1
+		}
+	}()
+	all := b.All()
+	return all.First()
+}
+
+func ints() Bag[int] {
+	return Bag[int]{items: []int{1, 2, 3}}
+}
+
+func names() Bag[Name] {
+	return Bag[Name]{items: []Name{Name{s: "ab"}, Name{s: "cde"}}}
+}
+
+func main() {
+	a := ints()
+	b := names()
+	x := a.All()
+	y := b.All()
+	println(x.Len(), y.Len(), a.All().Len(), names().All().Len())
+	println(x.Fold(0, func(acc int, v int) int { return acc + v }))
+	println(y.Fold(0, func(acc int, v Name) int { return acc + len(v.s) }))
+	println(y.Fold[int](10, func(acc int, v Name) int { return acc + len(v.s) }))
+	seen := 0
+	y.Each(func(v Name) {
+		seen += len(v.s)
+	})
+	println(seen)
+
+	rest := Rest(b.All())
+	println(rest.Len(), Rest(Rest(b.All())).Len(), b.Tail().Len())
+	println(late(b), first(b))
+
+	next := a.Count()
+	println(next.Kind(), next(), next.Kind(), next())
+	println(a.n)
+
+	a.items = append(a.items, 4)
+	b.items = append(b.items, Name{s: "f"})
+	println(a.All().Len(), b.All().Len())
+}

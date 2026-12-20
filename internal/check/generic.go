@@ -245,10 +245,10 @@ func (c *checker) instanceExpr(node int32) operand {
 	}
 	called := c.usedAs(node) == useCalled
 	if sel := c.strip(n.A); c.tree.Node(sel).Kind == syntax.NodeSelector {
-		c.listed = sel
+		c.listed, c.listedCalled = sel, called
 	}
 	x := c.expr(n.A)
-	c.listed = 0
+	c.listed, c.listedCalled = 0, false
 	if x.mode == modeInvalid {
 		return invalid()
 	}

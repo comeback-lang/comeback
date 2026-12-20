@@ -423,9 +423,9 @@ var ownershipRules = []rule{
 
 	// ---- Function values, defer and package variables.
 	{
-		section: functions, rule: "A function literal that is called where it is written, held in a local that is only called, or passed to a default parameter borrows what it uses; in any other position it escapes and owns it",
-		runs:  []use{{"callbacks", "sort(&players, func(a Player, b Player) bool {\n\t\tcalls++"}, {"callbacks", "return func() int {\n\t\tn += step\n\t\treturn n\n\t}"}, {"tree", "walk(t.root, func(key int, count int) { keys = append(keys, key) })"}, {"closures_borrow", "add := func(n int) { total += n }"}},
-		fails: []string{"literal_captures_lent_parameter", "literal_held_then_stored", "literal_in_literal_escapes", "literal_moves_captured", "literal_captures_borrow", "literal_captures_window", "closure_variable_given_other_function"},
+		section: functions, rule: "A function literal that is called where it is written, held in a local that is only called, lent, or called on by a method with a receiver in the default mode, or passed to a default parameter borrows what it uses; in any other position it escapes and owns it",
+		runs:  []use{{"literal_in_variable_calls_methods_of_its_type", "println(long.Total(), long.With(b), long.Total())"}, {"literal_in_variable_calls_methods_of_its_type", "println(walk.Total(), walk.With(b))"}, {"callbacks", "sort(&players, func(a Player, b Player) bool {\n\t\tcalls++"}, {"callbacks", "return func() int {\n\t\tn += step\n\t\treturn n\n\t}"}, {"tree", "walk(t.root, func(key int, count int) { keys = append(keys, key) })"}, {"closures_borrow", "add := func(n int) { total += n }"}},
+		fails: []string{"literal_captures_lent_parameter", "literal_held_then_stored", "literal_in_variable_changed_between_method_calls", "literal_in_literal_escapes", "literal_moves_captured", "literal_captures_borrow", "literal_captures_window", "closure_variable_given_other_function"},
 	},
 	{
 		section: functions, rule: "A literal that escapes holds copies of the variables of copy types it uses: once one changes its copy the variable is not used again, and once one reads its copy the variable is not assigned again",

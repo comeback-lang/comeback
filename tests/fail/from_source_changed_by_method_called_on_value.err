@@ -1,0 +1,15 @@
+error[E0810]: `b` is lent for writing while `all` borrows from it
+  at fail/from_source_changed_by_method_called_on_value.cb:38:11
+   |
+37 |     all := b.All()
+   |            ~ the result of `b.All()` borrows `b` here
+38 |     all.Into(&b)
+   |     ~~~ `all` is used here, by the same statement
+   |              ^^ `b` is lent for writing here: the call may change it
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: the function value that it returns borrows from that argument, which stays lent from the call to the last use of the function value
+help: use `all` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+cb: found 1 error; run `cb explain E0810` to read more about it

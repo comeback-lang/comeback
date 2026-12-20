@@ -732,7 +732,8 @@ barbara
 
 A value that borrows is ranged over, called, lent to a function parameter in the default
 mode, given to an adapter, and held in a new local variable, from which it moves to
-another new one. It is never stored in a field, an element, a package variable, an
+another new one. A method of its type is called on it where the method takes its receiver
+in the default mode. It is never stored in a field, an element, a package variable, an
 interface value or an optional, never assigned to a variable that exists, and never
 captured by a function literal that escapes: it must not outlive what it borrows from. A
 source that no variable holds, such as the result of a call, lives to the end of its

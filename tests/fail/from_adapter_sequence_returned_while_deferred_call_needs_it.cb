@@ -1,0 +1,47 @@
+// A deferred call that is lent the sequence of an adapter needs it when the adapter
+// returns: the result cannot take the sequence along.
+package main
+
+type Strings func(yield func(string) bool)
+
+type Bag struct {
+	items []string
+}
+
+func (b Bag) All() Strings from b {
+	return func(yield func(string) bool) {
+		for _, s := range b.items {
+			if !yield(s) {
+				return
+			}
+		}
+	}
+}
+
+func (q Strings) Total() int {
+	n := 0
+	for s := range q {
+		n += len(s)
+	}
+	return n
+}
+
+func show(what string, q Strings) {
+	println(what, q.Total())
+}
+
+func Loud(seq sink Strings) Strings from seq {
+	defer show("at the end:", seq)
+	return func(yield func(string) bool) {
+		for s := range seq {
+			if !yield(s) {
+				return
+			}
+		}
+	}
+}
+
+func main() {
+	b := Bag{items: []string{"ab", "cde"}}
+	println(Loud(b.All()).Total())
+}

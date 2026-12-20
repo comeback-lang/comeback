@@ -1,0 +1,15 @@
+error[E0804]: `(*p).All()` borrows from `(*p)`, and cannot be returned
+  at fail/from_result_through_raw_pointer_without_clause.cb:28:10
+   |
+15 | func (l List) All() iter.Seq[int] from l {
+   |                                   ~~~~~~ what `All` returns borrows from `l`
+  ...
+28 |         return (*p).All()
+   |                ^^^^^^^^^^ this function value borrows from `(*p)`
+   |                  ~ a raw pointer: what it refers to is not followed
+   |
+note: a function value that borrows must not outlive what it borrows from, so a function returns one only where its signature says so, with a `from` clause that names the parameter: its callers then keep the argument lent for as long as they use the result
+note: what a raw pointer refers to is not followed, so nothing says which variable `(*p)` is a place of
+help: where `(*p)` is a place of a parameter of this function, end the signature with `from` and the name of that parameter, and return a function literal that captures the raw pointer `p` and reaches through it inside `unsafe`; otherwise gather what is needed into a value of its own, and return that
+
+cb: found 1 error; run `cb explain E0804` to read more about it

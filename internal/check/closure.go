@@ -38,7 +38,7 @@ type Capture struct {
 const (
 	useStored uint8 = iota // anything but the three below: it escapes
 	useCalled              // called where it is written
-	useLent                // passed for a function parameter in the default mode
+	useLent                // passed for a function parameter or a receiver in the default mode
 	useHeld                // the value of a new local variable
 	// useReturned is the value of a `return` in a function that is declared with
 	// `from`: what it borrows from the parameter of the clause, it may keep borrowing.

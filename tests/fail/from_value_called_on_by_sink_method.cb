@@ -1,0 +1,37 @@
+// A method that takes its receiver with `sink` takes the value over, and may keep it
+// for longer than what it borrows from is there: it is not called on a value that
+// borrows.
+package main
+
+type Strings func(yield func(string) bool)
+
+type Bag struct {
+	items []string
+}
+
+func (b Bag) All() Strings from b {
+	return func(yield func(string) bool) {
+		for _, s := range b.items {
+			if !yield(s) {
+				return
+			}
+		}
+	}
+}
+
+func (q Strings) Total() int {
+	n := 0
+	for s := range q {
+		n += len(s)
+	}
+	return n
+}
+
+func (q sink Strings) Drain() int {
+	return q.Total()
+}
+
+func main() {
+	b := Bag{items: []string{"ab", "cde"}}
+	println(b.All().Drain())
+}

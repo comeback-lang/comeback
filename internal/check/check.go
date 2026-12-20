@@ -959,8 +959,11 @@ type checker struct {
 	// takes none: its entries are not read as types.
 	namesOnly bool
 	listed    int32
-	heldRecv  operand
-	heldSel   types.Selection
+	// listedCalled says that the selector with its list is called, as in
+	// `c.Scale[float64](x)`.
+	listedCalled bool
+	heldRecv     operand
+	heldSel      types.Selection
 	// declsDone is set once every declaration of the packages is resolved, and unsettled
 	// counts the types that a function declares and that are being resolved. Until
 	// then, the type arguments a declaration is given wait in argsLater: what a type

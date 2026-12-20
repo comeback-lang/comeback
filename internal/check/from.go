@@ -350,7 +350,7 @@ type lender struct {
 }
 
 // carriedNote says where a function value that borrows may stand.
-const carriedNote = "a function value that borrows is ranged over, called, passed for a function parameter in the default mode, held in a new local variable, or given to a function whose `from` clause takes it over. It is never stored in a field, an element, a package variable, an interface value or an optional, and never given away otherwise: it must not outlive what it borrows from"
+const carriedNote = "a function value that borrows is ranged over, called, passed for a function parameter or a receiver in the default mode, held in a new local variable, or given to a function whose `from` clause takes it over. It is never stored in a field, an element, a package variable, an interface value or an optional, and never given away otherwise: it must not outlive what it borrows from"
 
 // placeRoot returns the variable that the place written at node is rooted at. ok is
 // false for everything that is no place of a variable: the result of a call, a
@@ -537,6 +537,66 @@ func (c *checker) carriedAt(node int32, x *operand, use uint8) {
 	x.mode = modeInvalid
 }
 
+// lentToMethod checks the function value x, written at node, that a method is called
+// on. It was read as lent for the call, which holds where the receiver of the method
+// is in the default mode: the method calls it and keeps nothing of it. A receiver
+// that is declared `inout` or `sink` may replace the value or take it over, so the
+// value is then used as one that is stored, and what that breaks is reported. It
+// reports whether the call may go on.
+//
+// mode is that of the receiver and fi the method: one that is declared, or one that an
+// interface or a constraint lists, which a value of a type parameter is called with.
+func (c *checker) lentToMethod(node int32, x *operand, mode types.Mode, fi int32) bool {
+	if mode == types.ModeDefault {
+		return true
+	}
+	if len(x.lenders) > 0 {
+		c.carriedToMethod(node, *x, mode, fi)
+		x.mode = modeInvalid
+		return false
+	}
+	if c.info.Types.Under(x.typ) != types.KindFunc || x.mode != modeVar || x.root == 0 || x.reach != reachWhole {
+		return true
+	}
+	switch o := c.info.Objects[x.root]; {
+	case o.Lit != 0:
+		c.escapeBy(o.Lit-1, node, false)
+	case o.Bound != 0:
+		c.unbind(x.root)
+	}
+	return true
+}
+
+// carriedToMethod reports a function value that borrows, written at node, as what a
+// method with an `inout` or a `sink` receiver is called on.
+func (c *checker) carriedToMethod(node int32, x operand, recv types.Mode, fi int32) {
+	f := c.info.Funcs[fi]
+	text := "`" + c.text(node) + "`"
+	what := c.borrowedFrom(x.lenders)
+	mode, does := "`inout`", "may put another function value in its place"
+	help := "a function with a parameter in the default mode may call what it is passed, also where the type is a `mutating func`: write `" + f.Name + "` as such a function, and pass " + text + " to it"
+	if recv == types.ModeSink {
+		mode, does = "`sink`", "takes it over, and may keep it for longer than what it borrows from is there"
+		help = "a function takes such a value over only where its `from` clause names the parameter, and then returns what borrows as the value did; a function with a parameter in the default mode is lent it. Write `" + f.Name + "` as one of the two, and pass " + text + " to it"
+	}
+	d := diag.Diagnostic{
+		Code:    diag.DependentEscapes,
+		Message: text + " " + what + ", and `" + f.Name + "` cannot be called on it: the method takes its receiver with " + mode,
+		Primary: diag.Label{Span: c.span(node), Text: "this function value " + what},
+		Related: c.lentBy(node, x.lenders),
+		Notes:   []string{carriedNote},
+		Help:    []string{help},
+	}
+	switch decl := f.Decl; {
+	case decl != 0 && c.tree.Node(decl).Kind == syntax.NodeFuncDecl && c.tree.Node(decl).D != 0:
+		d.Related = append(d.Related, diag.Label{Span: c.span(c.tree.Node(c.tree.Node(decl).D).B), Text: "`" + f.Name + "` takes its receiver with " + mode + ": it " + does})
+	case decl != 0 && c.tree.Node(decl).Kind == syntax.NodeMethodSpec:
+		// A method that an interface or a constraint lists.
+		d.Related = append(d.Related, diag.Label{Span: c.span(decl), Text: "`" + f.Name + "` is listed as " + mode + ": the method " + does})
+	}
+	c.report(d)
+}
+
 // temporaryHeld reports a function value that borrows from a value that no place
 // holds, and is the value of a new variable: the value is dropped at the end of the
 // statement, and the variable would go on.
@@ -668,8 +728,40 @@ func (c *checker) carriedKept(node int32, x operand) {
 				d.Help = []string{"where the function value reads a parameter of this function, end the signature with `from` and the name of that parameter; what it reads of a local variable, it cannot take along"}
 			}
 		}
+		c.throughRaw(&d, x, src)
 	}
 	c.report(d)
+}
+
+// throughRaw gives the message d on a function value that is returned its words
+// where the value borrows from a place behind a raw pointer: nothing says which
+// variable such a place belongs to, so no `from` clause covers it. src is the
+// parameter that the clause of the function names, or 0.
+func (c *checker) throughRaw(d *diag.Diagnostic, x operand, src int32) {
+	for _, from := range x.lenders {
+		if from.arg == 0 {
+			continue
+		}
+		ptr := c.behindRaw(from.arg)
+		if ptr == 0 {
+			continue
+		}
+		place, pointer := "`"+c.text(from.arg)+"`", "the raw pointer"
+		if c.tree.Node(c.bare(ptr)).Kind == syntax.NodeIdent {
+			pointer = "the raw pointer `" + c.text(ptr) + "`"
+		}
+		d.Related = append(d.Related, diag.Label{Span: c.span(ptr), Text: "a raw pointer: what it refers to is not followed"})
+		d.Fixes = []diag.Fix{}
+		if src == 0 {
+			d.Notes = append(d.Notes, "what a raw pointer refers to is not followed, so nothing says which variable "+place+" is a place of")
+			d.Help = []string{"where " + place + " is a place of a parameter of this function, end the signature with `from` and the name of that parameter, and return a function literal that captures " + pointer + " and reaches through it inside `unsafe`; otherwise gather what is needed into a value of its own, and return that"}
+			return
+		}
+		name := "`" + c.info.Objects[src].Name + "`"
+		d.Notes = append(d.Notes, "what a raw pointer refers to is not followed: nothing says that "+place+" is a place of "+name+", so what borrows from it is not known to borrow from "+name)
+		d.Help = []string{"return a function literal that captures " + pointer + " and reaches through it inside `unsafe`, where it ranges over or calls what this `return` has: a raw pointer is a copy that owns nothing, and the `from` clause keeps " + name + " lent for as long as the callers use the result. That the pointer refers into " + name + " is then yours to hold"}
+		return
+	}
 }
 
 // carriedAs reports a new variable that is declared with a type of its own from a

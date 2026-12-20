@@ -60,7 +60,7 @@ var fromRules = []bodyRule{
 	{
 		section: fromClause, rule: "The clause is never inferred: a function without it returns a value that owns all it holds, and where it returns what borrows one lent parameter, the message offers to write the clause",
 		accepts: []use{{"from_adapter_over_owner_stays_owner", "func UpTo(n int) iter.Seq[int] {"}, {"from_adapter_over_owner_stays_owner", "func Odds(n int) iter.Seq[int] {"}},
-		fails:   []string{"from_literal_returned_without_clause", "from_result_returned_without_clause", "from_local_returned_without_clause"},
+		fails:   []string{"from_literal_returned_without_clause", "from_result_returned_without_clause", "from_local_returned_without_clause", "from_result_through_raw_pointer_without_clause"},
 	},
 	{
 		section: fromClause, rule: "The clause is part of the type of the function, and no program writes such a type: a function with the clause is called, and is no value; its method is none that an interface or a constraint lists, also for a type assertion while the program runs",
@@ -86,11 +86,12 @@ var fromRules = []bodyRule{
 		},
 	},
 	{
-		section: fromInside, rule: "A function with `from p` may return the result of another call whose loans are all on `p` or on a part of it, through a constructor, an adapter or a variable; and it may return a value that borrows nothing. What borrows from another parameter, from a local, or through a raw pointer is not returned",
+		section: fromInside, rule: "A function with `from p` may return the result of another call whose loans are all on `p` or on a part of it, through a constructor, an adapter or a variable; and it may return a value that borrows nothing. What borrows from another parameter, from a local, or through a raw pointer is not returned; a literal that captures the raw pointer and reaches through it inside `unsafe` is",
 		accepts: []use{
 			{"from_constructors_and_adapters", "return Values(s.items)"}, {"from_constructors_and_adapters", "return Filter(s.All(), long)"},
 			{"from_constructors_and_adapters", "return seq"}, {"from_constructors_and_adapters", "return func(yield func(string) bool) {"},
 			{"from_environment_of_every_class", "return c.Tags()"},
+			{"from_result_reaches_through_raw_pointer", "for v := range (*p).All() {"},
 		},
 		fails: []string{"from_result_of_other_parameter_returned", "from_result_of_window_local_returned", "from_result_through_raw_pointer_returned"},
 	},
@@ -113,26 +114,33 @@ var fromRules = []bodyRule{
 			{"from_constructors_and_adapters", "row[0] += 10"},
 			{"from_values_in_loops_defers_and_panics", "for b := range t.Rows() {"},
 			{"from_values_in_loops_defers_and_panics", "for c := range r.Cells() {"},
+			{"from_value_calls_methods_of_its_type", "a.items = append(a.items, 4)"},
 		},
 		fails: []string{
 			"from_source_changed_while_local_borrows", "from_source_moved_while_local_borrows", "from_source_appended_in_loop",
 			"from_element_assigned_in_loop", "from_map_changed_in_loop_over_keys", "from_source_changed_by_later_argument",
 			"from_source_read_while_lent_for_writing", "from_source_read_in_loop_over_writer", "from_source_lent_for_writing_twice",
+			"from_source_changed_by_method_called_on_value", "from_source_changed_between_method_calls_on_value",
 		},
 	},
 	{
-		section: fromCalls, rule: "The value is ranged over, called, lent to a function parameter, dropped, and held in a new variable of its type, from which it moves to another new variable. It is not stored, given away, assigned to a variable that exists, or captured by a literal that escapes, and a variable that holds it is not assigned again",
+		section: fromCalls, rule: "The value is ranged over, called, lent to a function parameter and to a method that takes its receiver in the default mode, dropped, and held in a new variable of its type, from which it moves to another new variable. A method that takes its receiver with `inout` or `sink` is not called on it. It is not stored, given away, assigned to a variable that exists, or captured by a literal that escapes, and a variable that holds it is not assigned again",
 		accepts: []use{
 			{"from_constructors_and_adapters", "seq := s.All()"}, {"from_constructors_and_adapters", "println(\" \", Count(seq))"},
 			{"from_constructors_and_adapters", "other := seq"}, {"from_constructors_and_adapters", "_ = s.All()"},
 			{"from_plain_function_type_entered_twice", "for b := range seq {"},
 			{"from_arguments_that_are_calls", "c, d := s.All(), t.All()"}, {"from_arguments_that_are_calls", "n, e := 7, Filter(t.All(), pick())"},
+			{"from_value_calls_methods_of_its_type", "println(x.Len(), y.Len(), a.All().Len(), names().All().Len())"},
+			{"from_value_calls_methods_of_its_type", "println(y.Fold[int](10, func(acc int, v Name) int { return acc + len(v.s) }))"},
+			{"from_value_calls_methods_of_its_type", "println(next.Kind(), next(), next.Kind(), next())"},
+			{"from_value_calls_methods_of_its_type", "if seq.Len() == 0 {"},
 		},
 		fails: []string{
 			"from_result_stored_in_field", "from_result_stored_in_element", "from_result_assigned_to_field", "from_result_assigned_to_variable",
 			"from_result_given_to_sink_parameter", "from_local_stored_in_field", "from_local_assigned_again",
 			"from_local_captured_by_literal_that_escapes", "from_local_used_after_move", "from_local_moved_twice",
-			"from_source_changed_after_local_moved",
+			"from_source_changed_after_local_moved", "from_value_called_on_by_inout_method", "from_value_called_on_by_sink_method",
+			"from_value_of_type_parameter_called_on_by_sink_method",
 		},
 	},
 	{
@@ -155,9 +163,14 @@ var fromRules = []bodyRule{
 		fails: []string{"from_adapter_result_stored", "from_source_changed_while_adapter_result_borrows", "from_source_changed_in_loop_over_adapter"},
 	},
 	{
-		section: fromCalls, rule: "A deferred call that is lent such a value keeps the source lent until the function returns: the value and its source live that long, in a variable of the outermost block. A deferred call of the constructor itself would use nothing",
-		accepts: []use{{"from_values_in_loops_defers_and_panics", "defer report(\"deferred with the value:\", rows)"}, {"from_values_in_loops_defers_and_panics", "for r := range t.Rows() {"}},
+		section: fromCalls, rule: "A deferred call that is lent such a value keeps the source lent until the function returns: the value and its source live that long, in a variable of the outermost block. An adapter lends the sequence it took over to its deferred calls in the same way, and then does not give it to its result. A deferred call of the constructor itself would use nothing",
+		accepts: []use{
+			{"from_values_in_loops_defers_and_panics", "defer report(\"deferred with the value:\", rows)"}, {"from_values_in_loops_defers_and_panics", "for r := range t.Rows() {"},
+			{"from_adapter_lends_its_sequence_to_deferred_calls", "defer show(\"a function:\", seq)"}, {"from_adapter_lends_its_sequence_to_deferred_calls", "defer seq.Total()"},
+			{"from_adapter_lends_its_sequence_to_deferred_calls", "println(\"a literal:\", n, seq.Total())"},
+		},
 		fails: []string{
+			"from_adapter_sequence_returned_while_deferred_call_needs_it",
 			"from_result_lent_to_deferred_call", "from_temporary_source_lent_to_deferred_call", "from_local_in_block_lent_to_deferred_call",
 			"from_source_changed_while_deferred_call_waits", "from_constructor_deferred",
 		},

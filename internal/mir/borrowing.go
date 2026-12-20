@@ -289,6 +289,16 @@ func (v *verifier) borrowing() {
 					}
 				}
 			}
+			if s.Kind == StmtAssign && s.Rv == RvDefer {
+				// The parameter that an adapter took over, lent to a deferred call
+				// where it is, as it is lent to a call, or read where it is by a
+				// deferred literal that captured it.
+				for k, o := range s.Args {
+					if lentParam(o) && marked(o.Place) && k < len(s.Passes) && (s.Passes[k] == PassLend || s.Passes[k] == PassRef) {
+						admitted++
+					}
+				}
+			}
 			if mentions != admitted {
 				v.fail("a function value that borrows is used otherwise than by a move, an end, or through its carrier")
 			}

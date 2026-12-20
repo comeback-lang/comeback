@@ -25,8 +25,22 @@ func (c *checker) selector(node int32) operand {
 	// Whether a list of type arguments follows this very selector: asked before the
 	// operand is read, which may hold a list of its own, as in `xs[0].Scale[int]`.
 	listed := c.listed == node
-	c.listed = 0
+	// Whether a method that is selected here is called: where it is written, or
+	// after its list of type arguments.
+	lend := called || listed && c.listedCalled
+	c.listed, c.listedCalled = 0, false
+	useNode, useKind := c.useNode, c.useKind
+	if lend {
+		// What a method is called on is lent for the call where the receiver is in
+		// the default mode, as an argument is for a function parameter: a function
+		// value that borrows may stand there. Whether the method is such a one is
+		// known once it is found, and lentToMethod takes the word back where not.
+		c.expect(n.A, useLent)
+	}
 	x := c.expr(n.A)
+	if lend {
+		c.useNode, c.useKind = useNode, useKind
+	}
 	if x.mode == modeInvalid {
 		return invalid()
 	}
@@ -139,6 +153,9 @@ func (c *checker) selector(node int32) operand {
 			c.cleanupUsed(node, x, sel)
 			return invalid()
 		}
+		if lend && !c.lentToMethod(n.A, &x, sel.Method.Mode, sel.Method.Func) {
+			return invalid()
+		}
 		declared := c.info.Funcs[sel.Method.Func]
 		c.resolve(declared.Object)
 		c.use(declared.Object)
@@ -209,6 +226,9 @@ func (c *checker) selector(node int32) operand {
 		if T.IsDynamic(x.typ) && c.depends != 0 {
 			// Which methods the call may reach is known when the whole file is checked.
 			c.dynamicCalls = append(c.dynamicCalls, dynamicCall{from: c.depends, iface: x.typ, name: name, pkg: sel.Pkg})
+		}
+		if lend && !c.lentToMethod(n.A, &x, sel.Asked.Mode, sel.Asked.Func) {
+			return invalid()
 		}
 		// A method that the interface lists as `inout` changes what the value holds:
 		// the value has to be one the function may change.
@@ -728,10 +748,10 @@ func (c *checker) index(node int32) operand {
 	}
 	called := c.usedAs(node) == useCalled
 	if sel := c.strip(n.A); c.tree.Node(sel).Kind == syntax.NodeSelector {
-		c.listed = sel
+		c.listed, c.listedCalled = sel, called
 	}
 	x := c.expr(n.A)
-	c.listed = 0
+	c.listed, c.listedCalled = 0, false
 	if x.mode == modeMethod && c.info.Funcs[c.info.Objects[x.obj].Func].Template() {
 		// `c.Scale[float64]`: a method with type parameters of its own.
 		return c.methodWithList(node, x, []int32{n.B}, called)

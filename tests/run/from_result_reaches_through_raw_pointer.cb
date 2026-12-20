@@ -1,0 +1,68 @@
+// A function with a `from` clause returns a function literal that captures a raw
+// pointer and reaches through it inside `unsafe`: the clause keeps the argument lent
+// while the callers use the result, and that the pointer refers into it is the
+// programmer's to hold.
+package main
+
+import (
+	"iter"
+	"unsafe"
+)
+
+type List struct {
+	items []int
+}
+
+func (l List) All() iter.Seq[int] from l {
+	return func(yield func(int) bool) {
+		for _, v := range l.items {
+			if !yield(v) {
+				return
+			}
+		}
+	}
+}
+
+type Box struct {
+	inner unsafe.Cell[List]
+}
+
+func (b Box) Put(n int) {
+	p := unsafe.CellData(&b.inner)
+	unsafe {
+		(*p).items = append((*p).items, n)
+	}
+}
+
+func (b Box) All() iter.Seq[int] from b {
+	p := unsafe.CellData(&b.inner)
+	return func(yield func(int) bool) {
+		unsafe {
+			for v := range (*p).All() {
+				if !yield(v) {
+					return
+				}
+			}
+		}
+	}
+}
+
+func main() {
+	b := Box{}
+	b.Put(7)
+	b.Put(8)
+	sum := 0
+	for v := range b.All() {
+		sum += v
+	}
+	all := b.All()
+	for v := range all {
+		sum += v
+	}
+	b.Put(9)
+	n := 0
+	for _ = range b.All() {
+		n += 1
+	}
+	println(sum, n)
+}

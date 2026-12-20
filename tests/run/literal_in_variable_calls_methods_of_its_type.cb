@@ -1,0 +1,67 @@
+// A function literal and a method value that a variable of a declared function type
+// holds are lent to a method whose receiver is in the default mode, as they are to a
+// function parameter: they go on borrowing what they captured, which is the
+// function's own again after the last use. A method with a `sink` receiver takes the
+// literal over, with what it captured.
+package main
+
+type Strings func(yield func(string) bool)
+
+type Bag struct {
+	items []string
+}
+
+func (b Bag) Walk(yield func(string) bool) {
+	for _, s := range b.items {
+		if !yield(s) {
+			return
+		}
+	}
+}
+
+func (q Strings) Total() int {
+	n := 0
+	for s := range q {
+		n += len(s)
+	}
+	return n
+}
+
+func (q Strings) With(b Bag) int {
+	return q.Total() + len(b.items)
+}
+
+func (q sink Strings) Drain() int {
+	return q.Total()
+}
+
+func main() {
+	b := Bag{items: []string{"ab", "cde"}}
+	least := 2
+	var long Strings = func(yield func(string) bool) {
+		for _, s := range b.items {
+			if len(s) > least && !yield(s) {
+				return
+			}
+		}
+	}
+	println(long.Total(), long.With(b), long.Total())
+	b.items = append(b.items, "fghi")
+	least = 3
+	println(len(b.items), least)
+
+	var walk Strings = b.Walk
+	println(walk.Total(), walk.With(b))
+	b.items = append(b.items, "j")
+	println(len(b.items))
+
+	var all Strings = func(yield func(string) bool) {
+		for _, s := range b.items {
+			if !yield(s) {
+				return
+			}
+		}
+	}
+	println(all.Total())
+	println(all.Drain())
+}

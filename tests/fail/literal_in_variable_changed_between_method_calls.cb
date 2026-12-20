@@ -1,0 +1,29 @@
+// A function literal that a variable of a declared function type holds borrows what it
+// captured for as long as the variable is called, lent, or has methods called on it
+// that take their receiver in the default mode: what it captured is not changed
+// between two such calls.
+package main
+
+type Strings func(yield func(string) bool)
+
+func (q Strings) Total() int {
+	n := 0
+	for s := range q {
+		n += len(s)
+	}
+	return n
+}
+
+func main() {
+	words := []string{"ab", "cde"}
+	var each Strings = func(yield func(string) bool) {
+		for _, s := range words {
+			if !yield(s) {
+				return
+			}
+		}
+	}
+	println(each.Total())
+	words = append(words, "f")
+	println(each.Total())
+}

@@ -1,0 +1,18 @@
+error[E0804]: `next` borrows from `t`, and `Twice` cannot be called on it: the method takes its receiver with `inout`
+  at fail/from_value_called_on_by_inout_method.cb:27:10
+   |
+12 | func (t inout Tally) Count() Counter from t {
+   |                                      ~~~~~~ what `Count` returns borrows from `t`
+  ...
+19 | func (c inout Counter) Twice() int {
+   |               ~~~~~~~ `Twice` takes its receiver with `inout`: it may put another function value in its place
+  ...
+26 |     next := t.Count()
+   |     ~~~~ `next` holds the result of `t.Count()`
+27 |     println(next.Twice())
+   |             ^^^^ this function value borrows from `t`
+   |
+note: a function value that borrows is ranged over, called, passed for a function parameter or a receiver in the default mode, held in a new local variable, or given to a function whose `from` clause takes it over. It is never stored in a field, an element, a package variable, an interface value or an optional, and never given away otherwise: it must not outlive what it borrows from
+help: a function with a parameter in the default mode may call what it is passed, also where the type is a `mutating func`: write `Twice` as such a function, and pass `next` to it
+
+cb: found 1 error; run `cb explain E0804` to read more about it

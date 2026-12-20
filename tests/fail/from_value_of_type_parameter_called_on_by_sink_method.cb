@@ -1,0 +1,24 @@
+// In a function with type parameters the sequence that an adapter took over has the
+// methods that its constraint lists. One that is listed as `sink` takes the value
+// over, and is not called on it: the value may borrow from values of the caller.
+package main
+
+type Strings func(yield func(string) bool)
+
+type Holder struct {
+	kept []string
+}
+
+type Drained interface {
+	~func(yield func(string) bool)
+	sink Into(h inout Holder)
+}
+
+func Keep[S Drained](seq sink S, h inout Holder) Strings from seq {
+	seq.Into(&h)
+	return func(yield func(string) bool) {
+	}
+}
+
+func main() {
+}

@@ -1,0 +1,62 @@
+// An adapter lends the sequence it took over to deferred calls: to a function, to a
+// method of its type, and to a deferred literal that ranges over it. They run when the
+// adapter returns, before its caller uses the result, and the sequence is freed after
+// them where the result did not take it along.
+package main
+
+type Strings func(yield func(string) bool)
+
+type Bag struct {
+	items []string
+}
+
+func (b Bag) All() Strings from b {
+	return func(yield func(string) bool) {
+		for _, s := range b.items {
+			if !yield(s) {
+				return
+			}
+		}
+	}
+}
+
+func (q Strings) Total() int {
+	n := 0
+	for s := range q {
+		n += len(s)
+	}
+	return n
+}
+
+func show(what string, q Strings) {
+	println(what, q.Total())
+}
+
+func Counted(seq sink Strings) Strings from seq {
+	defer show("a function:", seq)
+	defer seq.Total()
+	defer func() {
+		n := 0
+		for _ = range seq {
+			n += 1
+		}
+		println("a literal:", n, seq.Total())
+	}()
+	n := seq.Total()
+	return func(yield func(string) bool) {
+		if n > 0 {
+			yield("counted")
+		}
+	}
+}
+
+func main() {
+	b := Bag{items: []string{"ab", "cde"}}
+	for s := range Counted(b.All()) {
+		println(s)
+	}
+	c := Counted(Counted(b.All()))
+	println(c.Total())
+	b.items = append(b.items, "f")
+	println(len(b.items))
+}

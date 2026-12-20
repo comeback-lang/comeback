@@ -1,0 +1,13 @@
+error[E0811]: `seq` is moved while a deferred call still needs it
+  at fail/from_adapter_sequence_returned_while_deferred_call_needs_it.cb:35:9
+   |
+34 |     defer show("at the end:", seq)
+   |                               ~~~ `seq` is lent to a deferred call here, until the function returns
+35 |     return func(yield func(string) bool) {
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `seq` is moved here
+   |
+note: a deferred call runs when the function returns, and what it uses has to be there until then; a value that is moved is no longer there
+help: give the deferred call a value of its own: a copy or a `clone`
+help: or give the value to the deferred call itself, through a parameter that is declared `sink`
+
+cb: found 1 error; run `cb explain E0811` to read more about it

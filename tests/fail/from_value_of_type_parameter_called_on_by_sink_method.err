@@ -1,0 +1,15 @@
+error[E0804]: `seq` may borrow from values of the caller, and `Into` cannot be called on it: the method takes its receiver with `sink`
+  at fail/from_value_of_type_parameter_called_on_by_sink_method.cb:18:2
+   |
+14 |     sink Into(h inout Holder)
+   |     ~~~~~~~~~~~~~~~~~~~~~~~~~ `Into` is listed as `sink`: the method takes it over, and may keep it for longer than what it borrows from is there
+  ...
+17 | func Keep[S Drained](seq sink S, h inout Holder) Strings from seq {
+   |                      ~~~ `seq` is the parameter that the `from` clause names: it is given with whatever it borrows from
+18 |     seq.Into(&h)
+   |     ^^^ this function value may borrow from values of the caller
+   |
+note: a function value that borrows is ranged over, called, passed for a function parameter or a receiver in the default mode, held in a new local variable, or given to a function whose `from` clause takes it over. It is never stored in a field, an element, a package variable, an interface value or an optional, and never given away otherwise: it must not outlive what it borrows from
+help: a function takes such a value over only where its `from` clause names the parameter, and then returns what borrows as the value did; a function with a parameter in the default mode is lent it. Write `Into` as one of the two, and pass `seq` to it
+
+cb: found 1 error; run `cb explain E0804` to read more about it

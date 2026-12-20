@@ -9,8 +9,10 @@ error[E0804]: `(*p).All()` borrows from `(*p)`, and `All` may return only what b
   ...
 40 |         return (*p).All()
    |                ^^^^^^^^^^ this function value borrows from `(*p)`
+   |                  ~ a raw pointer: what it refers to is not followed
    |
 note: the `from` clause of a function names the one parameter that its result may borrow from, and the callers keep that argument lent while they use the result. What is returned may therefore borrow from places of `b` and from nothing else: every other parameter is lent only while the function runs, and a local variable is gone when it returns
-help: what is returned may own a value where it cannot borrow one: return a function literal that reads a variable of this function, as one declared by `mine := clone(...)` before the literal
+note: what a raw pointer refers to is not followed: nothing says that `(*p)` is a place of `b`, so what borrows from it is not known to borrow from `b`
+help: return a function literal that captures the raw pointer `p` and reaches through it inside `unsafe`, where it ranges over or calls what this `return` has: a raw pointer is a copy that owns nothing, and the `from` clause keeps `b` lent for as long as the callers use the result. That the pointer refers into `b` is then yours to hold
 
 cb: found 1 error; run `cb explain E0804` to read more about it
