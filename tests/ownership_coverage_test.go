@@ -366,8 +366,8 @@ var ownershipRules = []rule{
 		onlyRuns: "the frees are the compiler's own, and the address sanitizer with its leak checker judges them on every run case",
 	},
 	{
-		section: values, rule: "A type with a cleanup method and its underlying type are told apart: a value goes from one to the other only where a conversion is written, and a place of the one is never lent as the other, with a conversion or without",
-		runs:  []use{{"cleanup_type_converted_where_written", "show([]int(g))"}, {"cleanup_type_converted_where_written", "plain[0] = []int(h)"}, {"conversion_of_copy_to_cleanup_type", "println(look(H(raw)))"}, {"conversion_of_copy_to_cleanup_type", "hs := []H{H(raw), H(mk())}"}, {"conversion_of_copy_to_cleanup_type", "set(&H(mk()))"}, {"cleanup_of_number_and_string_types", "b := Name(s)"}},
+		section: values, rule: "A type with a cleanup method and its underlying type are told apart: a value goes from one to the other only where a conversion is written, and a place of the one is never lent as the other, with a conversion or without. A value that a conversion makes into the type is cleaned up as one, also as a temporary",
+		runs:  []use{{"cleanup_type_converted_where_written", "show([]int(g))"}, {"cleanup_type_converted_where_written", "plain[0] = []int(h)"}, {"conversion_of_copy_to_cleanup_type", "println(look(H(raw)))"}, {"conversion_of_copy_to_cleanup_type", "hs := []H{H(raw), H(mk())}"}, {"conversion_of_copy_to_cleanup_type", "set(&H(mk()))"}, {"cleanup_of_number_and_string_types", "b := Name(s)"}, {"conversion_temporary_of_cleanup_type", "println(rw(Row(mk(3))))"}, {"conversion_temporary_of_cleanup_type", "println(give(Gen(one)))"}},
 		fails: []string{"cleanup_type_passed_as_underlying_type", "cleanup_type_returned_as_underlying_type", "cleanup_type_stored_as_underlying_type", "cleanup_place_lent_as_underlying_type", "place_lent_as_cleanup_type", "cleanup_place_lent_as_underlying_type_by_conversion", "place_lent_as_cleanup_type_by_conversion", "cleanup_place_borrowed_as_underlying_type_by_conversion", "cleanup_receiver_lent_as_underlying_type_by_conversion"},
 	},
 	{

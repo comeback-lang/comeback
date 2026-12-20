@@ -674,6 +674,19 @@ func (l *lowerer) conversion(node int32) mir.Operand {
 			l.use(mir.LocalPlace(local), x, n.Span)
 			return mir.Copy(mir.LocalPlace(local), to)
 		}
+		if T.HasCleanup(to) && x.Type != to && l.isTemp(x) && !l.bits(x.Place) {
+			// A value of a move type that the expression made, as `Row(mk())` or
+			// `Gen(one)`, and that becomes one of a type with a cleanup method, is
+			// moved to a temporary of its new type for the same reason: the temporary
+			// of the type it had would die as that, and the method would never run
+			// for it. A place, as in `len(Row(xs))`, is left where it is: what uses
+			// the value decides whether it is only read or taken. So is a window, as
+			// in `len(Row(xs[1:]))`: its temporary only borrows what it shows.
+			x.Type = to
+			local := l.temp(to, n.Span)
+			l.use(mir.LocalPlace(local), x, n.Span)
+			return mir.Copy(mir.LocalPlace(local), to)
+		}
 		x.Type = to
 		return x
 	}

@@ -1,0 +1,84 @@
+package main
+
+// A value that a conversion makes into one of a type with a cleanup method is a value
+// of that type wherever it dies: the cleanup method runs once for it, also where the
+// value is a temporary that is lent, called, read or given to the blank name, and a
+// temporary of another such type is cleaned up as the type it is converted to. A place
+// that the conversion only reads stays what it is, and nothing is made of it; so does a
+// window, which only borrows what it shows.
+
+type Row []int
+
+func (r inout Row) cleanup() {
+	println("row released", len(r))
+}
+
+func (r Row) Sum() int {
+	s := 0
+	for _, v := range r {
+		s += v
+	}
+	return s
+}
+
+type Gen func() int
+
+func (g inout Gen) cleanup() {
+	println("gen released")
+}
+
+type Box struct {
+	v []int
+}
+
+func (b inout Box) cleanup() {
+	println("box released", len(b.v))
+}
+
+type Other []int
+
+func (o inout Other) cleanup() {
+	println("other released", len(o))
+}
+
+func other(n int) Other {
+	return Other(make([]int, n))
+}
+
+func rw(r Row) int {
+	return len(r)
+}
+
+func give(g Gen) int {
+	return g()
+}
+
+func mk(n int) []int {
+	return make([]int, n)
+}
+
+func one() int {
+	return 1
+}
+
+func main() {
+	println(rw(Row([]int{1, 2})))
+	println(rw(Row(mk(3))))
+	println(Row(mk(4)).Sum(), len(Row(mk(5))), Row(mk(6))[0])
+	for _, v := range Row([]int{7}) {
+		println(v)
+	}
+	println(Box(struct{ v []int }{v: mk(8)}).v[0])
+	_ = Row(mk(9))
+	println(give(Gen(one)))
+	println(Gen(one)())
+	_ = Gen(one)
+	xs := mk(10)
+	println(rw(Row(xs)), len(Row(xs)))
+	_ = Row(xs)
+	println(len(xs))
+	println(len(Row(xs[1:])), rw(Row(xs[2:])), Row(xs[3:]).Sum())
+	_ = Row(xs[4:])
+	println(len(Row(other(11))))
+	println("end")
+}
